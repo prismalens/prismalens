@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
+import { deviceCookieName } from "@prismalens/auth/device-cookie";
 import { afterEach, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => {
@@ -28,12 +29,22 @@ const h = vi.hoisted(() => {
 		emitted: [] as Array<{ kind: string }>,
 		flush: (() => Promise.resolve()) as () => Promise<void>,
 		flushes: 0,
+		/** True when the boot pairs through the real redemption, not a ready-made token. */
+		realPairing: false,
+		/** What the app's own session was asked to store. */
+		cookieSets: [] as Array<Record<string, unknown>>,
+		/** An `/api/*` answer the boot's fetch stub tries first; undefined falls through. */
+		answer: undefined as undefined | ((url: URL, init?: RequestInit) => Response | undefined),
 	};
 	return state;
 });
 
 vi.mock("./browser-session.js", async (original) => ({
 	...(await original<Record<string, unknown>>()),
+	// Runs before `ready` in main; the real one takes the profile lock and moves sessionData.
+	prepareBrowserSession: () => {
+		h.calls.push("prepareBrowserSession");
+	},
 	// Main hands this session to attachBrowser, which configures it once; no guest is emulated.
 	browserSession: () => ({
 		session: new Proxy({}, { get: (_t, k) => (k === "then" || typeof k === "symbol" ? undefined : () => {}) }),
@@ -50,7 +61,9 @@ vi.mock("./session.js", async (original) => {
 		...real,
 		// A booting test starts already paired; the redemption test pairs for real.
 		operatorToken: (deps: Parameters<typeof real.operatorToken>[0]) =>
-			h.boots ? Promise.resolve("device-token") : real.operatorToken(deps),
+			h.boots && !h.realPairing
+				? Promise.resolve("device-token")
+				: real.operatorToken(deps),
 		claimTerminalKeyInBackground: async () => {},
 	};
 });
@@ -108,7 +121,12 @@ vi.mock("electron", () => {
 	const defaultSession = deep({
 		getUserAgent: () => userAgent,
 		fetch: async () => new Response(null, { status: 404 }),
-		cookies: deep({ get: async () => [], set: async () => {} }),
+		cookies: deep({
+			get: async () => [],
+			set: async (cookie: Record<string, unknown>) => {
+				h.cookieSets.push(cookie);
+			},
+		}),
 	});
 	const fallback = (base: Record<string | symbol, unknown>) =>
 		new Proxy(base, {
@@ -193,6 +211,20 @@ vi.mock("electron", () => {
 		Tray: deep(),
 	};
 });
+// Only the pairing command is answered; every other child process is the real one.
+vi.mock("node:child_process", async (original) => {
+	const real = await original<typeof import("node:child_process")>();
+	return {
+		...real,
+		execFile: ((command: string, args: string[], ...rest: unknown[]) => {
+			if (!h.realPairing || !args.includes("pair"))
+				return (real.execFile as (...a: unknown[]) => unknown)(command, args, ...rest);
+			const done = rest.at(-1) as (e: null, out: string) => void;
+			done(null, `http://127.0.0.1:4321/pair#operator-link`);
+			return undefined;
+		}) as typeof real.execFile,
+	};
+});
 vi.mock("electron-context-menu", () => ({ default: vi.fn() }));
 vi.mock("electron-window-state", () => ({
 	default: vi.fn(() => ({ manage: vi.fn(), x: 0, y: 0, width: 1, height: 1 })),
@@ -274,7 +306,10 @@ afterEach(() => {
 });
 
 /** Boots main.ts to its main window, on this computer's server or a connected one. */
-async function bootWindow(server: typeof LOCAL | typeof REMOTE) {
+async function bootWindow(
+	server: typeof LOCAL | typeof REMOTE,
+	before: () => void = () => {},
+) {
 	const scratch = mkdtempSync(path.join(tmpdir(), "pl-window-"));
 	const home = path.join(scratch, "home");
 	const previous = { ...process.env };
@@ -296,6 +331,9 @@ async function bootWindow(server: typeof LOCAL | typeof REMOTE) {
 		emitted: [],
 		flush: () => Promise.resolve(),
 		flushes: 0,
+		realPairing: false,
+		cookieSets: [],
+		answer: undefined,
 	});
 	h.appOn.clear();
 	process.env.PRISMALENS_HOME = home;
@@ -313,8 +351,10 @@ async function bootWindow(server: typeof LOCAL | typeof REMOTE) {
 			JSON.stringify({ url: REMOTE }),
 		);
 	}
-	vi.stubGlobal("fetch", async (url: string) => {
+	vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
 		const { pathname } = new URL(url);
+		const answered = h.answer?.(new URL(url), init);
+		if (answered) return answered;
 		if (pathname === "/health") return new Response("ok");
 		if (pathname === "/api/instance")
 			return Response.json({
@@ -333,8 +373,11 @@ async function bootWindow(server: typeof LOCAL | typeof REMOTE) {
 		process.env = previous;
 		host.resourcesPath = resources;
 		h.boots = false;
+		h.realPairing = false;
+		h.answer = undefined;
 		rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
 	});
+	before();
 	vi.resetModules();
 	await import("./main.js");
 	h.resolveReady();
@@ -398,4 +441,43 @@ it("holds a quit with no backend of its own until the browser session is flushed
 	flushed();
 	await vi.waitFor(() => expect(h.calls).toContain("quit"));
 	expect(quit()).toBe(0);
+}, 60_000);
+
+it("pairs this computer's window again on the first boot after the browser session moved, redeeming a fresh operator link into the app's own session", async () => {
+	const redeems: Array<{ url: string; origin: string | null; body: unknown }> = [];
+	const { window } = await bootWindow(LOCAL, () => {
+		h.realPairing = true;
+		h.answer = (url, init) => {
+			if (url.pathname !== "/api/pairing/redeem") return undefined;
+			redeems.push({
+				url: url.href,
+				origin: new Headers(init?.headers).get("origin"),
+				body: JSON.parse(String(init?.body)),
+			});
+			return new Response("{}", {
+				headers: { "set-cookie": `${deviceCookieName("instance")}=device-from-redeem; Path=/` },
+			});
+		};
+	});
+	expect({
+		redeems,
+		cookies: h.cookieSets.map(({ url, name, value, httpOnly, sameSite, path: at }) => ({ url, name, value, httpOnly, sameSite, path: at })),
+		loads: window.loads,
+	}).toEqual({
+		redeems: [{ url: `${LOCAL}/api/pairing/redeem`, origin: LOCAL, body: { token: "operator-link", name: "Desktop app" } }],
+		cookies: [{ url: LOCAL, name: deviceCookieName("instance"), value: "device-from-redeem", httpOnly: true, sameSite: "lax", path: "/" }],
+		loads: [`${LOCAL}/`],
+	});
+}, 60_000);
+
+it("prepares the browser session once, after userData and before ready", async () => {
+	await bootWindow(LOCAL);
+	const order = h.calls.filter(
+		(call) => call === "prepareBrowserSession" || call === "whenReady" || call.startsWith("setPath:userData:"),
+	);
+	expect(order.map((call) => call.replace(/^(setPath:userData):.*/, "$1"))).toEqual([
+		"setPath:userData",
+		"prepareBrowserSession",
+		"whenReady",
+	]);
 }, 60_000);

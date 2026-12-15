@@ -4,20 +4,24 @@
 /**
  * The desktop browser is a `<webview>` guest isolated from the app (#973), with
  * sign-ins that outlive the app (#1411), proven in a real Electron. It runs
- * twice on one scratch PRISMALENS_HOME and userData: `write`, then `read`.
- * Run with `pnpm test:browser` (builds first).
+ * on one scratch PRISMALENS_HOME, started by `launch-browser-isolation.mjs`:
+ * `write` then `read` on one userData; `locked`, with another app holding the home's
+ * browser lock, on a different userData; then `rewrite` and `reread` after a holder
+ * that died without releasing (#1520). Run with `pnpm test:browser` (builds first).
  */
 
+import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
 	readFileSync,
+	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { homeTree } from "@prismalens/config";
+import { acquireBrowserLock, homeTree } from "@prismalens/config";
 import {
 	app,
 	BrowserWindow,
@@ -28,14 +32,22 @@ import {
 	webContents,
 } from "electron";
 import { attachBrowser, guardAppWindow } from "../dist/browser-pane.js";
+import {
+	flushBrowserSession,
+	prepareBrowserSession,
+} from "../dist/browser-session.js";
 
-const phase = ["write", "read"].find((p) => process.argv.includes(p));
+const phase = ["write", "read", "locked", "rewrite", "reread"].find((p) =>
+	process.argv.includes(p),
+);
+// `rewrite` and `reread` make the same claims as `write` and `read`, after a crashed holder.
+const mode = phase?.replace(/^re(?=write$|read$)/, "");
 
 // A GUI Electron on Windows has no console to print to; the report goes to a file.
 const report =
 	process.env.PL_BROWSER_REPORT ??
 	new URL("../dist/browser-isolation.txt", import.meta.url);
-if (phase !== "read") writeFileSync(report, "");
+if (phase === "write") writeFileSync(report, "");
 const log = (line) =>
 	appendFileSync(
 		report,
@@ -50,6 +62,14 @@ setTimeout(() => {
 app.on("window-all-closed", () => {});
 // An app name of our own, so the user-agent claim has a name to catch.
 app.setName("PrismaLens");
+// What main does before `ready`, where Electron still reads `sessionData`.
+const early = { ready: app.isReady(), error: null, sessionData: "" };
+try {
+	prepareBrowserSession();
+} catch (e) {
+	early.error = String(e?.stack ?? e);
+}
+early.sessionData = app.getPath("sessionData");
 // Top-level await in an ESM main holds back `ready`; the test runs once the app is up.
 app
 	.whenReady()
@@ -80,7 +100,8 @@ const preload = () =>
 	fileURLToPath(new URL("../dist/preload.cjs", import.meta.url));
 
 async function main() {
-	if (!phase) throw new Error("pass `write` or `read`");
+	if (!phase)
+		throw new Error("pass `write`, `read`, `locked`, `rewrite` or `reread`");
 	const home = process.env.PRISMALENS_HOME;
 	if (!home) throw new Error("PRISMALENS_HOME must name a scratch home");
 	log(`phase ${phase}`);
@@ -124,12 +145,12 @@ async function main() {
 	});
 	// localStorage and cookies belong to an origin, so `read` needs `write`'s port.
 	const portFile = path.join(home, "browser-isolation-port");
-	const port = phase === "read" ? Number(readFileSync(portFile, "utf8")) : 0;
+	const port = mode === "read" ? Number(readFileSync(portFile, "utf8")) : 0;
 	await new Promise((r, reject) => {
 		server.once("error", reject);
 		server.listen(port, "127.0.0.1", r);
 	});
-	if (phase === "write") writeFileSync(portFile, `${server.address().port}`);
+	if (mode === "write") writeFileSync(portFile, `${server.address().port}`);
 	const base = `http://127.0.0.1:${server.address().port}`;
 	const other = createServer((_req, res) => res.end("other"));
 	await new Promise((r) => other.listen(0, "127.0.0.1", r));
@@ -277,7 +298,7 @@ async function main() {
 		await wait(500);
 	};
 
-	const first = phase === "write" ? `${base}/sign-in` : `${base}/page`;
+	const first = mode === "read" ? `${base}/page` : `${base}/sign-in`;
 	const attached = await go(first);
 	check(
 		"one guest attaches and loads the page",
@@ -290,6 +311,50 @@ async function main() {
 	if (!attached) return finish();
 
 	const profile = homeTree.browserDesktop();
+	const sessionData = path.dirname(profile);
+	const opened = await state();
+	if (phase === "locked") {
+		const userData = app.getPath("userData");
+		const own = path.resolve(session.defaultSession.getStoragePath() ?? "");
+		const held = acquireBrowserLock(home);
+		held?.();
+		check("another app holds the home's browser lock", held === null, held);
+		check(
+			"a locked start prepares before ready and leaves sessionData in its own userData",
+			!early.ready &&
+				early.error === null &&
+				path.resolve(early.sessionData) !== path.resolve(sessionData) &&
+				path.resolve(early.sessionData).startsWith(path.resolve(userData)),
+			{ early, userData, sessionData },
+		);
+		check(
+			"a locked start's own default session stays in its userData, apart from the held profile",
+			own.startsWith(path.resolve(userData)) &&
+				!own.startsWith(path.resolve(sessionData)),
+			{ own, userData, sessionData },
+		);
+		check(
+			"a locked start's guest is a temporary profile that says locked",
+			opened?.temporary === "locked" &&
+				guest.session !== session.defaultSession &&
+				!guest.session.getStoragePath(),
+			{ opened, storagePath: guest.session.getStoragePath() },
+		);
+		const signedIn = await inGuest(
+			`({ local: localStorage.getItem("pl_local"), cookie: document.cookie })`,
+		);
+		await go(`${base}/page`);
+		const next = seen.find((s) => s.url === "/page");
+		check(
+			"a locked start's guest still signs in for the run and keeps the app's cookie out",
+			signedIn.local === "kept" &&
+				signedIn.cookie.includes("pl_js=kept") &&
+				next?.cookie?.includes("pl_server=kept") &&
+				!next.cookie.includes("app-secret"),
+			{ signedIn, next },
+		);
+		return finish();
+	}
 	check(
 		"the guest's profile is in the home, apart from the app's session",
 		guest.session !== session.defaultSession &&
@@ -297,18 +362,69 @@ async function main() {
 				path.resolve(profile),
 		{ storagePath: guest.session.getStoragePath(), profile },
 	);
-	const opened = await state();
 	check(
 		"a profile this instance holds is not called temporary, and the state says if it is focused",
 		opened?.temporary === null && typeof opened?.focused === "boolean",
 		opened,
 	);
+	check(
+		"main's session preparation ran before ready and moved sessionData to the home's desktop folder",
+		!early.ready &&
+			early.error === null &&
+			path.resolve(early.sessionData) === path.resolve(sessionData),
+		{ early, sessionData },
+	);
+	check(
+		"the app's default session lives at sessionData",
+		path.resolve(session.defaultSession.getStoragePath() ?? "") ===
+			path.resolve(sessionData),
+		{ storagePath: session.defaultSession.getStoragePath(), sessionData },
+	);
+	if (process.platform === "win32")
+		log(
+			"skip the profile and its parent are 0700 (Windows has no POSIX modes)",
+		);
+	else {
+		const modes = {
+			parent: statSync(sessionData).mode & 0o777,
+			profile: statSync(profile).mode & 0o777,
+		};
+		check(
+			"the profile folder and its parent are readable by the owner alone (0700)",
+			modes.parent === 0o700 && modes.profile === 0o700,
+			modes,
+		);
+	}
+
+	/** Windows: no ACE for CodexSandboxUsers flows into the desktop root or the guest's cookie file. */
+	const checkAcls = () => {
+		if (process.platform !== "win32")
+			return log("skip no inherited CodexSandboxUsers grant (not Windows)");
+		const cookies = [
+			path.join(profile, "Network", "Cookies"),
+			path.join(profile, "Cookies"),
+		].find(existsSync);
+		const found = {};
+		for (const target of [sessionData, cookies]) {
+			found[target] = target
+				? execFileSync("icacls", [target], { encoding: "utf8" })
+						.split(/\r?\n/)
+						.filter((l) => /CodexSandboxUsers/i.test(l) && /\(I\)/.test(l))
+				: ["missing"];
+		}
+		check(
+			"no inherited CodexSandboxUsers grant on the desktop root or the guest's Cookies",
+			cookies !== undefined &&
+				Object.values(found).every((l) => l.length === 0),
+			found,
+		);
+	};
 
 	const kept = () =>
 		inGuest(
 			`({ local: localStorage.getItem("pl_local"), cookie: document.cookie })`,
 		);
-	if (phase === "read") {
+	if (mode === "read") {
 		const request = seen.find((s) => s.url === "/page");
 		const values = await kept();
 		check(
@@ -325,6 +441,7 @@ async function main() {
 				existsSync(path.join(profile, "Local Storage")),
 			profile,
 		);
+		checkAcls();
 		return finish();
 	}
 
@@ -523,12 +640,15 @@ async function main() {
 	);
 
 	await go(before);
-	const started = Date.now();
-	await inGuest(`alert("x"); confirm("y"); 1`);
+	// A raised dialog blocks the page until someone answers: give it a deadline, not a stopwatch.
+	const dialogs = await Promise.race([
+		inGuest(`alert("x"); ({ confirmed: confirm("y") })`),
+		wait(10_000).then(() => "timed out"),
+	]);
 	check(
-		"a page cannot raise native dialogs",
-		Date.now() - started < 1000,
-		Date.now() - started,
+		"a page cannot raise native dialogs, and its confirm() answers false",
+		dialogs?.confirmed === false,
+		dialogs,
 	);
 
 	// Real key events, through the browser's input path rather than the DOM.
@@ -613,7 +733,7 @@ async function main() {
 	);
 
 	// What the app's quit does before it lets go.
-	const { flushBrowserSession } = await import("../dist/browser-session.js");
 	await flushBrowserSession();
+	checkAcls();
 	finish();
 }
