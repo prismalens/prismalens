@@ -302,7 +302,7 @@ function staleRemoteError(kind: "merge request" | "pull request") {
 async function assertStaleRemote(page: Page, id: string, firstUrl: string) {
 	const path = `/api/threads/${id}/pull-requests`;
 	const link = (url: string) =>
-		page.request.post(path, { data: { url }, timeout: 30_000 });
+		page.request.post(path, { data: { url }, maxRetries: 2, timeout: 30_000 });
 	await advanceBasicJourneyClock(stackWorkspace(), REMOTES_CACHE_MS);
 	const warmed = await link(firstUrl);
 	expect(warmed.status(), await warmed.text()).toBe(200);
