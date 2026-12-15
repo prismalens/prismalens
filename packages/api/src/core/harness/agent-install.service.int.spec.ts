@@ -12,10 +12,11 @@ import {
 	readFile,
 	rm,
 	stat,
+	symlink,
 	utimes,
 	writeFile,
 } from "node:fs/promises";
-import { createServer, type Server } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -153,13 +154,21 @@ const sri = (bytes: Buffer) =>
 	`sha512-${createHash("sha512").update(bytes).digest("base64")}`;
 
 type Artifact =
-	| { kind: "archive"; url: string; sha256?: string; format: "tar" | "zip" }
+	| {
+			kind: "archive";
+			url: string;
+			sha256?: string;
+			format: "tar" | "zip";
+			cmd?: string;
+			args?: string[];
+	  }
 	| { kind: "npm"; spec: string; integrity: string };
 
 interface Staged {
 	component: string;
 	version: string;
 	entry: string;
+	args?: string[];
 	tmp?: string;
 	pathDirs: string[];
 	env: Record<string, string | undefined>;
@@ -507,6 +516,74 @@ describe("install", () => {
 			expect(
 				(await stat(bin("grok", "2.0.0", "bin", "grok"))).mode & 0o777,
 			).toBe(0o755);
+		},
+	);
+});
+
+describe("a download the network drops is unavailable, not a bad archive", () => {
+	const drops: Record<string, (response: ServerResponse) => void> = {
+		"before any body": (response) => {
+			response.socket?.destroy();
+		},
+		"in the middle of the body": (response) => {
+			response.writeHead(200, { "content-length": "1000000" });
+			response.write("partial");
+			setTimeout(() => response.socket?.destroy(), 20);
+		},
+	};
+	const fixtures = {
+		archive: () => claudeArchive("1.0.0"),
+		npm: () => npm("claude-code", "1.0.0", claude("1.0.0")),
+	};
+	const closedOrigin = async () => {
+		const closed = createServer();
+		await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
+		const port = (closed.address() as AddressInfo).port;
+		await new Promise((done) => closed.close(done));
+		return `http://127.0.0.1:${port}`;
+	};
+	const unchanged = () => {
+		expect(existsSync(bin("claude-code", "state.json"))).toBe(false);
+		expect(leftovers()).toEqual([]);
+	};
+
+	describe.each(Object.keys(fixtures) as (keyof typeof fixtures)[])(
+		"an %s artifact",
+		(kind) => {
+			it.each(Object.keys(drops))(
+				"reports unavailable when the server drops the connection %s",
+				async (when) => {
+					fixtures[kind]();
+					server.removeAllListeners("request");
+					server.on("request", (_request, response) => drops[when]?.(response));
+
+					await refuses(service().install("claude-code", "1.0.0"), "unavailable");
+					unchanged();
+				},
+				60_000,
+			);
+
+			it("reports unavailable when the connection is refused", async () => {
+				const dead = await closedOrigin();
+				artifacts.set(
+					"claude-code@1.0.0",
+					kind === "archive"
+						? {
+								kind: "archive",
+								url: `${dead}/claude.tar`,
+								format: "tar",
+								sha256: "a".repeat(64),
+							}
+						: {
+								kind: "npm",
+								spec: `${dead}/claude.tgz`,
+								integrity: sri(Buffer.from("claude")),
+							},
+				);
+
+				await refuses(service().install("claude-code", "1.0.0"), "unavailable");
+				unchanged();
+			}, 60_000);
 		},
 	);
 });
@@ -1114,6 +1191,93 @@ describe("a corrupt .complete", () => {
 	);
 });
 
+describe("an unreadable state.json", () => {
+	const FAULTS = {
+		empty: "",
+		truncated: '{"active":"1.0.',
+		"the wrong shape": '{"active":5}',
+	} as const;
+
+	async function twoComponents(svc: AgentInstallService) {
+		await installedV1(svc);
+		npm("opencode", "1.19.6", [{ name: `bin/opencode${EXE}`, body: "o" }]);
+		await svc.install("opencode", "1.19.6");
+	}
+
+	it.each(Object.keys(FAULTS) as (keyof typeof FAULTS)[])(
+		"is isolated to its component when it is %s: status lists the others and the sweep still reaches them",
+		async (fault) => {
+			const svc = service();
+			await twoComponents(svc);
+			await writeFile(bin("claude-code", "state.json"), FAULTS[fault]);
+			const stale = bin("opencode", ".staging-old");
+			await mkdir(stale, { recursive: true });
+			await writeFile(join(stale, "part"), "left over");
+			const when = new Date(Date.now() - 120 * 60_000);
+			await utimes(join(stale, "part"), when, when);
+			await utimes(stale, when, when);
+
+			const status = await svc.status();
+			await svc.sweep();
+
+			expect(status["claude-code"]).toMatchObject({
+				active: null,
+				previous: null,
+				phase: "idle",
+			});
+			expect(status.opencode).toMatchObject({
+				active: "1.19.6",
+				previous: null,
+				phase: "idle",
+			});
+			expect(children(bin("opencode"))).toEqual(["1.19.6", "state.json"]);
+		},
+	);
+
+	it.each(Object.keys(FAULTS) as (keyof typeof FAULTS)[])(
+		"is healed by installing again when it is %s",
+		async (fault) => {
+			const svc = service();
+			await twoComponents(svc);
+			await writeFile(bin("claude-code", "state.json"), FAULTS[fault]);
+			claudeArchive("2.0.0");
+
+			await svc.install("claude-code", "2.0.0");
+
+			expect((await state("claude-code")).active).toBe("2.0.0");
+			expect((await svc.status())["claude-code"]).toMatchObject({
+				active: "2.0.0",
+				phase: "idle",
+			});
+			expect((await svc.status()).opencode.active).toBe("1.19.6");
+		},
+	);
+
+	it.each(Object.keys(FAULTS) as (keyof typeof FAULTS)[])(
+		"does not make repair reject when it is %s",
+		async (fault) => {
+			const svc = service();
+			await twoComponents(svc);
+			await writeFile(bin("claude-code", "state.json"), FAULTS[fault]);
+
+			await expect(svc.repair("claude-code")).resolves.toBeUndefined();
+
+			expect((await svc.status()).opencode.active).toBe("1.19.6");
+		},
+	);
+
+	it("is retired by remove, which then leaves the component empty", async () => {
+		const svc = service();
+		await twoComponents(svc);
+		await writeFile(bin("claude-code", "state.json"), "");
+
+		await svc.remove("claude-code");
+
+		expect(children(bin("claude-code"))).toEqual([]);
+		expect((await svc.status()).opencode.active).toBe("1.19.6");
+	});
+});
+
 describe("launchCopies", () => {
 	const claudeCopy = () => ({
 		version: "1.0.0",
@@ -1203,6 +1367,144 @@ describe("launchCopies", () => {
 		},
 	);
 });
+
+// The Windows registry entry is a .cmd that starts a .ps1, which runs node.exe index.js.
+describe.skipIf(process.platform !== "win32")(
+	"a Windows Cursor copy from the ACP registry",
+	() => {
+		const VERSION = "2026.12.04";
+		const FILES = {
+			"cursor-agent.cmd":
+				'@echo off\r\npowershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0cursor-agent.ps1" %*\r\n',
+			"cursor-agent.ps1": '& "$PSScriptRoot\\node.exe" "$PSScriptRoot\\index.js" @args\r\n',
+			"node.exe": "node runtime",
+			"index.js": "import('./123.index.js');",
+			"123.index.js": "export const lazy = 'chunk';",
+			"cursorsandbox.exe": "helper binary",
+		};
+		type Name = keyof typeof FILES;
+		const names = Object.keys(FILES) as Name[];
+		const installed = (name: Name) =>
+			bin("cursor", VERSION, "dist-package", name);
+		const launch = () => ({
+			version: VERSION,
+			entry: installed("node.exe"),
+			pathDirs: [],
+			args: [installed("index.js"), "acp"],
+		});
+		const onDisk = async () =>
+			Object.fromEntries(
+				await Promise.all(
+					names.map(async (name) => [
+						name,
+						await readFile(installed(name), "utf8").catch(() => null),
+					]),
+				),
+			);
+
+		async function installCursor(svc: AgentInstallService) {
+			const bytes = zip(
+				names.map((name) => ({
+					name: `dist-package/${name}`,
+					body: FILES[name],
+				})),
+			);
+			files.set("/cursor.zip", bytes);
+			artifacts.set(`cursor@${VERSION}`, {
+				kind: "archive",
+				url: `${origin}/cursor.zip`,
+				format: "zip",
+				sha256: sha256(bytes),
+				cmd: "./dist-package/cursor-agent.cmd",
+				args: ["acp"],
+			});
+			await svc.install("cursor", VERSION);
+		}
+
+		it("launches node.exe with index.js and acp, not the .cmd wrapper", async () => {
+			const svc = service();
+			await installCursor(svc);
+
+			expect((await svc.launchCopies()).cursor).toStrictEqual(launch());
+		});
+
+		it("qualifies the staged node.exe with the staged index.js and acp", async () => {
+			const seen: unknown[] = [];
+			qualify.mockImplementation(async (s) => {
+				const [script, ...args] = s.args ?? [];
+				if (!script) throw new Error("missing Cursor script");
+				seen.push({
+					entry: relative(bin("cursor"), s.entry).split("\\"),
+					script: relative(dirname(s.entry), script),
+					node: await readFile(s.entry, "utf8"),
+					main: await readFile(script, "utf8"),
+					args,
+				});
+			});
+			await installCursor(service());
+
+			expect(seen).toContainEqual({
+				entry: [expect.stringMatching(/^\.staging-.+$/), "dist-package", "node.exe"],
+				script: "index.js",
+				node: FILES["node.exe"],
+				main: FILES["index.js"],
+				args: ["acp"],
+			});
+		});
+
+		async function damagedCursor() {
+			const svc = service();
+			await installCursor(svc);
+			const target = join(sandbox, "outside");
+			await mkdir(target);
+			const sentinel = join(target, "keep.txt");
+			await writeFile(sentinel, "untouched");
+			await rm(installed("123.index.js"));
+			await symlink(target, installed("123.index.js"), "junction");
+			return { svc, sentinel };
+		}
+
+		it("repairs a Cursor payload containing a junction without changing its target", async () => {
+			const { svc, sentinel } = await damagedCursor();
+			await svc.repair("cursor");
+			expect(await onDisk()).toEqual(FILES);
+			expect((await svc.launchCopies()).cursor).toStrictEqual(launch());
+			expect(await readFile(sentinel, "utf8")).toBe("untouched");
+		});
+
+		it("removes a Cursor copy containing a junction without changing its target", async () => {
+			const { svc, sentinel } = await damagedCursor();
+			await svc.remove("cursor");
+			expect(existsSync(bin("cursor", VERSION))).toBe(false);
+			expect(await readFile(sentinel, "utf8")).toBe("untouched");
+		});
+
+		it.each(
+			names.flatMap((name) =>
+				(["changed", "deleted"] as const).map((fault) => [name, fault] as const),
+			),
+		)(
+			"gives null once %s is %s after discovery, and repair restores it",
+			async (name, fault) => {
+				const svc = service();
+				await installCursor(svc);
+				expect((await svc.launchCopies()).cursor).toStrictEqual(launch());
+
+				// Same length, so size alone cannot reveal the change.
+				if (fault === "changed")
+					await writeFile(installed(name), "x".repeat(FILES[name].length));
+				else await rm(installed(name));
+
+				expect((await svc.launchCopies()).cursor).toBeNull();
+
+				await svc.repair("cursor");
+
+				expect(await onDisk()).toEqual(FILES);
+				expect((await svc.launchCopies()).cursor).toStrictEqual(launch());
+			},
+		);
+	},
+);
 
 const holders = new Set<ChildProcess>();
 
@@ -1339,5 +1641,114 @@ describe.skipIf(process.platform !== "win32")(
 				await releaseHolders();
 			}
 		}, 7_500);
+	},
+);
+
+/** A live process that opens `path` without sharing delete, as a running exe is held. */
+async function lockFile(path: string): Promise<ChildProcess> {
+	const analysisCache = join(sandbox, "powershell-cache");
+	await mkdir(analysisCache, { recursive: true });
+	const child = spawn(
+		"powershell.exe",
+		[
+			"-NoProfile",
+			"-NonInteractive",
+			"-Command",
+			"$f=[IO.File]::Open($env:LOCK_PATH,'Open','Read','Read');[Console]::Out.Write('ready');Start-Sleep -Seconds 60",
+		],
+		{
+			env: {
+				...process.env,
+				LOCK_PATH: path,
+				PSModuleAnalysisCachePath: join(analysisCache, "ModuleAnalysisCache"),
+			},
+			stdio: ["ignore", "pipe", "ignore"],
+			timeout: 60_000,
+			windowsHide: true,
+		},
+	);
+	holders.add(child);
+	await new Promise<void>((ready, failed) => {
+		child.stdout?.once("data", () => ready());
+		child.once("error", failed);
+		child.once("exit", () => failed(new Error("lock holder exited early")));
+	});
+	return child;
+}
+
+describe.skipIf(process.platform !== "win32")(
+	"a Windows entry still locked by a running agent",
+	() => {
+		const versionOne = [
+			...claude("1.0.0"),
+			{ name: "lib/helper", body: "helper 1" },
+		];
+		const install = async (svc: AgentInstallService, version: string) => {
+			archive("claude-code", version, "tar", [
+				...claude(version),
+				{ name: "lib/helper", body: `helper ${version}` },
+			]);
+			await svc.install("claude-code", version);
+		};
+
+		it("remove retires the state and succeeds, keeping every file of the held version until the sweep", async () => {
+			const svc = service();
+			archive("claude-code", "1.0.0", "tar", versionOne);
+			await svc.install("claude-code", "1.0.0");
+			const held = await snapshot(bin("claude-code", "1.0.0"));
+			await lockFile(bin("claude-code", "1.0.0", `claude${EXE}`));
+
+			await expect(svc.remove("claude-code")).resolves.toBeUndefined();
+
+			expect(existsSync(bin("claude-code", "state.json"))).toBe(false);
+			expect((await svc.status())["claude-code"]).toMatchObject({
+				active: null,
+				previous: null,
+			});
+			expect(await snapshot(bin("claude-code", "1.0.0"))).toEqual(held);
+
+			await releaseHolders();
+			await svc.sweep();
+
+			expect(children(bin("claude-code"))).toEqual([]);
+		}, 30_000);
+
+		it("a second remove clears what the first left once the agent has exited", async () => {
+			const svc = service();
+			archive("claude-code", "1.0.0", "tar", versionOne);
+			await svc.install("claude-code", "1.0.0");
+			await lockFile(bin("claude-code", "1.0.0", `claude${EXE}`));
+			await refusal(svc.remove("claude-code"));
+
+			await releaseHolders();
+			await svc.remove("claude-code");
+
+			expect(children(bin("claude-code"))).toEqual([]);
+		}, 30_000);
+
+		it("the prune after two updates leaves the running old version whole, and the sweep removes it once unlocked", async () => {
+			const svc = service();
+			await install(svc, "1.0.0");
+			const held = await snapshot(bin("claude-code", "1.0.0"));
+			await lockFile(bin("claude-code", "1.0.0", `claude${EXE}`));
+			await install(svc, "2.0.0");
+
+			await expect(install(svc, "3.0.0")).resolves.toBeUndefined();
+
+			expect(await state("claude-code")).toEqual({
+				active: "3.0.0",
+				previous: "2.0.0",
+			});
+			expect(await snapshot(bin("claude-code", "1.0.0"))).toEqual(held);
+
+			await releaseHolders();
+			await svc.sweep();
+
+			expect(children(bin("claude-code"))).toEqual([
+				"2.0.0",
+				"3.0.0",
+				"state.json",
+			]);
+		}, 30_000);
 	},
 );

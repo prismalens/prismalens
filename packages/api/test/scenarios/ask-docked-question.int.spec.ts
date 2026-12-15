@@ -52,37 +52,9 @@ async function openAsk(runId: string, kind: PendingAsk["kind"]) {
 
 describe("Walk: the agent asks a question and for input, and the dock answers (#1024)", () => {
 	it("Given a run whose agent elicits a choice and a form, When the person answers both, Then the agent receives each answer and the thread list showed what it asked", async () => {
-		await pl.serviceWithRepo("books");
-		const alert = am.fire({
-			labels: {
-				alertname: "BooksListSlow fake-session:elicit",
-				service: "books",
-				severity: "medium",
-			},
-			annotations: { summary: "p99 of GET /books above 2s" },
-		});
-		expect(
-			(await am.post(pl.webhookUrl, pl.webhookToken)).status,
-		).toBeLessThan(300);
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		if (!incident) throw new Error("no incident");
-		// A person starts it, so its questions wait for them instead of being declined.
-		await pl.api(`/incidents/${incident.id}/investigate`, {
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		});
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run started",
-		);
-		if (!run) throw new Error("no run");
+		const runId = await pl.startChat("fake-session:elicit");
 
-		const question = await openAsk(run.id, "question");
+		const question = await openAsk(runId, "question");
 		expect(question).toMatchObject({
 			title: "Which environment is slow?",
 			requiresHost: false,
@@ -100,14 +72,14 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		const feed = await pl.api<{
 			units: { threads: { id: string; waitingAsk?: unknown }[] }[];
 		}>("/threads/feed");
-		const row = feed.units.flatMap((u) => u.threads).find((t) => t.id === run.id);
+		const row = feed.units.flatMap((u) => u.threads).find((t) => t.id === runId);
 		expect(row?.waitingAsk).toEqual({
 			kind: "question",
 			title: "Which environment is slow?",
 		});
 
 		const answered = await pl.api<{ outcome: string }>(
-			`${threadPath(run.id)}/asks/${question?.askId}`,
+			`${threadPath(runId)}/asks/${question?.askId}`,
 			{
 				method: "POST",
 				body: {
@@ -120,22 +92,22 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		);
 		expect(answered).toEqual({ outcome: "answered" });
 		await expect(
-			pl.api(`${threadPath(run.id)}/asks/${question?.askId}`, {
+			pl.api(`${threadPath(runId)}/asks/${question?.askId}`, {
 				method: "POST",
 				body: { answer: { kind: "decline" } },
 			}),
 		).rejects.toThrow(/409/);
 
-		const input = await openAsk(run.id, "input");
+		const input = await openAsk(runId, "input");
 		expect(input?.input?.schema.required).toEqual(["hours"]);
-		await pl.api(`${threadPath(run.id)}/asks/${input?.askId}`, {
+		await pl.api(`${threadPath(runId)}/asks/${input?.askId}`, {
 			method: "POST",
 			body: { answer: { kind: "input", values: { hours: 6, includeDeploys: true } } },
 		});
 
 		const said = await eventually(
 			async () =>
-				(await events(run.id))
+				(await events(runId))
 					.flatMap((e) => (e.kind === "agent_step" ? [e.text] : []))
 					.join(""),
 			(text) => text.includes('"hours":6'),
@@ -146,7 +118,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 			'You answered: {"action":"accept","content":{"question_0":"prod","question_0_custom":"canary too"}}',
 		);
 		expect(said).toContain('{"action":"accept","content":{"hours":6,"includeDeploys":true}}');
-		const closings = (await events(run.id)).flatMap((e) =>
+		const closings = (await events(runId)).flatMap((e) =>
 			e.kind === "ask_closed" ? [e.outcome] : [],
 		);
 		expect(closings).toEqual(["answered", "answered"]);
@@ -190,41 +162,16 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 	}, 60_000);
 
 	it("Given a permission ask, When the person denies it with a reason, Then the rejection reaches the agent and the reason follows as its next message", async () => {
-		await pl.serviceWithRepo("ledger");
-		const alert = am.fire({
-			labels: {
-				alertname: "LedgerSlow fake-session:ask",
-				service: "ledger",
-				severity: "medium",
-			},
-			annotations: { summary: "ledger latency" },
-		});
-		await am.post(pl.webhookUrl, pl.webhookToken);
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		if (!incident) throw new Error("no incident");
-		await pl.api(`/incidents/${incident.id}/investigate`, {
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		});
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run started",
-		);
-		if (!run) throw new Error("no run");
+		const runId = await pl.startChat("fake-session:ask");
 		const ask = await eventually(
-			async () => (await events(run.id)).find((e) => e.kind === "permission_ask"),
+			async () => (await events(runId)).find((e) => e.kind === "permission_ask"),
 			(e) => Boolean(e),
 			"the permission ask",
 			30_000,
 		);
 		if (ask?.kind !== "permission_ask") throw new Error("no ask");
 		const out = await pl.api<{ outcome: string }>(
-			`${threadPath(run.id)}/asks/${ask.askId}`,
+			`${threadPath(runId)}/asks/${ask.askId}`,
 			{
 				method: "POST",
 				body: {
@@ -238,7 +185,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		);
 		expect(out).toEqual({ outcome: "denied" });
 		const after = await eventually(
-			() => events(run.id),
+			() => events(runId),
 			(all) =>
 				all.some(
 					(e) =>

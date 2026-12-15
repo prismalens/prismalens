@@ -74,7 +74,7 @@
 				"resultContains": "problems"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

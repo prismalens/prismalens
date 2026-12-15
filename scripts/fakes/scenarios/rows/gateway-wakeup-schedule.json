@@ -1,7 +1,7 @@
 {
 	"row": "gateway-wakeup-schedule",
 	"kind": "happy",
-	"title": "Schedules its own wake through PrismaLens's pl_wakeup_schedule tool, then reports",
+	"title": "Schedules its own wake through PrismaLens's pl_wakeup_schedule tool, then answers",
 	"run": {},
 	"expect": "gateway",
 	"gateway": {
@@ -38,7 +38,7 @@
 				"hasToolResult": true
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		},
 		{
@@ -46,7 +46,7 @@
 				"inConversation": "[row:gateway-wakeup-schedule]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

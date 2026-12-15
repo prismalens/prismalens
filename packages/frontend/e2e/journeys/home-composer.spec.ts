@@ -6,32 +6,19 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { visit } from "../steps/product";
 
-/**
- * Home shows while the workspace has no incidents. The stack is shared with
- * seeded specs, so the empty counts are served here instead of resetting data.
- */
-async function looksNew(page: Page, services: "keep" | "none") {
-	await page.route("**/api/incidents/stats*", async (route) => {
-		const res = await route.fetch();
+async function withoutProjects(page: Page) {
+	await page.route("**/api/services*", async (route) => {
 		await route.fulfill({
-			response: res,
-			json: { ...(await res.json()), total: 0 },
+			contentType: "application/json",
+			json: { data: [], total: 0 },
 		});
 	});
-	if (services === "none") {
-		await page.route("**/api/services*", async (route) => {
-			await route.fulfill({
-				contentType: "application/json",
-				json: { data: [], total: 0 },
-			});
+	await page.route("**/api/repositories*", async (route) => {
+		await route.fulfill({
+			contentType: "application/json",
+			json: { data: [], total: 0 },
 		});
-		await page.route("**/api/repositories*", async (route) => {
-			await route.fulfill({
-				contentType: "application/json",
-				json: { data: [], total: 0 },
-			});
-		});
-	}
+	});
 }
 
 test.describe("Home on a new workspace", () => {
@@ -39,7 +26,6 @@ test.describe("Home on a new workspace", () => {
 		page,
 		agents,
 	}) => {
-		await looksNew(page, "keep");
 		agents.install(["claude-agent-acp"], "claude");
 		await page.request.post("/api/settings/harness/check", {
 			data: { id: "claude-code" },
@@ -47,7 +33,7 @@ test.describe("Home on a new workspace", () => {
 		await page.request.patch("/api/settings/harness", {
 			data: { harness: "claude-code" },
 		});
-		await visit(page, "/incidents");
+		await visit(page, "/new");
 		const home = page.getByTestId("home");
 		await expect(home).toBeVisible();
 		await home
@@ -71,7 +57,7 @@ test.describe("Home on a new workspace", () => {
 	test("the subject picker offers no Add a service, and the Services page opens the service form with its code field", async ({
 		page,
 	}) => {
-		await looksNew(page, "none");
+		await withoutProjects(page);
 		await visit(page, "/new");
 		await page.getByTestId("composer-subject").click();
 		await expect(
@@ -95,7 +81,7 @@ test.describe("Home on a new workspace", () => {
 	test("New in the sidebar opens the same box on a busy workspace", async ({
 		page,
 	}) => {
-		await visit(page, "/incidents");
+		await visit(page, "/settings");
 		await page.getByTestId("nav-new").click();
 		await expect(page).toHaveURL(/\/new$/);
 		await expect(
@@ -181,7 +167,7 @@ test.describe("Home on a new workspace", () => {
 		await page.request.post("/api/settings/harness/check", {
 			data: { id: "claude-code" },
 		});
-		await visit(page, "/new?incident=true&none=true");
+		await visit(page, "/new?none=true");
 		const trigger = page.getByTestId("agent-picker");
 		await expect(trigger).toBeVisible({ timeout: 15_000 });
 

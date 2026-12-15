@@ -30,7 +30,7 @@ export function injectedSecrets(
 }
 
 /** Each secret raw and JSON-escaped, longest first, so text holding encoded JSON is caught too. */
-function forms(secrets: readonly string[]): string[] {
+export function secretForms(secrets: readonly string[]): string[] {
 	return [
 		...new Set(secrets.flatMap((s) => [s, JSON.stringify(s).slice(1, -1)])),
 	].sort((x, y) => y.length - x.length);
@@ -151,7 +151,7 @@ function scrubKeys(
  */
 export function redactEvent<T>(event: T, secrets: readonly string[]): T {
 	if (!secrets.length) return event;
-	const all = forms(secrets);
+	const all = secretForms(secrets);
 	const { values, fields } = words();
 	let changed = false;
 	const touched = () => {
@@ -190,7 +190,7 @@ export function redactEvent<T>(event: T, secrets: readonly string[]): T {
  */
 export function redactLine(line: string, secrets: readonly string[]): string {
 	if (!secrets.length) return line;
-	const all = forms(secrets);
+	const all = secretForms(secrets);
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(line);
@@ -319,7 +319,7 @@ export class StreamScrubber {
 	private carry = new Map<string, string>();
 
 	constructor(secrets: readonly string[]) {
-		this.secrets = forms(secrets.filter((s) => s.length > 0));
+		this.secrets = secretForms(secrets.filter((s) => s.length > 0));
 		this.keep = Math.max(0, ...this.secrets.map((s) => s.length)) - 1;
 	}
 

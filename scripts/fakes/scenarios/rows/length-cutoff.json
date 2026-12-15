@@ -2,6 +2,7 @@
 	"row": "length-cutoff",
 	"kind": "negative",
 	"title": "Length cut-off",
+	"terminalFailure": ["codex"],
 	"run": {
 		"promptTimeoutMs": 40000
 	},

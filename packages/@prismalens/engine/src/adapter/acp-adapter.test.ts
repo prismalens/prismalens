@@ -271,6 +271,17 @@ describe("AcpAdapter.normalize", () => {
 		expect(r).toMatchObject({ result: { preview: "from content" } });
 	});
 
+	it("joins terminal chunks by call and prefers a complete final snapshot", () => {
+		const adapter = new AcpAdapter(ctx);
+		const chunk = (data: string) => ({ terminal_output_delta: { data } });
+		adapter.normalize({ sessionUpdate: "tool_call", toolCallId: "a", kind: "execute", _meta: chunk("one ") });
+		adapter.normalize({ sessionUpdate: "tool_call", toolCallId: "b", kind: "execute", _meta: chunk("other") });
+		const a = adapter.normalize({ sessionUpdate: "tool_call_update", toolCallId: "a", status: "completed", _meta: chunk("two") });
+		const b = adapter.normalize({ sessionUpdate: "tool_call_update", toolCallId: "b", status: "completed", rawOutput: "other result" });
+		expect(a).toMatchObject({ result: { preview: "one two" } });
+		expect(b).toMatchObject({ result: { preview: "other result" } });
+	});
+
 	it("keeps output an earlier update carried when the completed update is bare", () => {
 		const adapter = new AcpAdapter(ctx);
 		adapter.normalize({

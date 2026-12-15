@@ -7,20 +7,14 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
 const pl = new ScenarioApp({ mcp: true });
-let am: FakeAlertmanager;
 let device = "";
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 	// OpenCode: Claude Code and Codex ask through their own question tool instead.
 	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
@@ -28,7 +22,6 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -72,36 +65,9 @@ const completed = (threadId: string) =>
 	);
 
 async function startThread(service: string, session: string): Promise<string> {
-	const id = await launchThread(service, session);
+	const id = await pl.startChat(`fake-session:${session} ${service}`);
 	await completed(id);
 	return id;
-}
-
-/** A started thread whose first turn may still be running. */
-async function launchThread(service: string, session: string): Promise<string> {
-	await pl.serviceWithRepo(service);
-	const alert = am.fire({
-		labels: { alertname: `${service}Slow fake-session:${session}`, service, severity: "medium" },
-		annotations: { summary: `${service} latency` },
-	});
-	await am.post(pl.webhookUrl, pl.webhookToken);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		"an incident carrying the alert",
-	);
-	if (!incident) throw new Error("no incident");
-	await pl.api(`/incidents/${incident.id}/investigate`, {
-		method: "POST",
-		body: { accessLevel: "supervised" },
-	});
-	const [run] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		"the run started",
-	);
-	if (!run) throw new Error("no run");
-	return run.id;
 }
 
 /** The pending asks of one thread, as the paired device reads them. */
@@ -131,7 +97,7 @@ const reply = {
 describe("A paired device answers pl_ask_user (#1365)", () => {
 	it("Given a long question opened during one thread's turn, When an entitled paired device answers with choices and free text after a delay, Then that thread hears it exactly once, a second reply is refused and another thread is untouched", async () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const target = await launchThread("atlas", `ask-user-held ${hold}`);
+		const target = await pl.startChat(`fake-session:ask-user-held ${hold}`);
 		const decoy = await startThread("orion", "ask-user");
 		const decoyAsk = await ask(decoy);
 		const decoyBefore = (await pendingFor(decoy)).map((a) => a.askId);

@@ -74,12 +74,13 @@ export function probeVersion(
 	env?: NodeJS.ProcessEnv,
 	cwd?: string,
 	signal?: AbortSignal,
+	prefix: readonly string[] = [],
 ): Promise<VersionResult> {
 	return new Promise((resolve) => {
 		let out = "";
 		let child: ChildProcess;
 		try {
-			child = spawnProgram(bin, ["--version"], {
+			child = spawnProgram(bin, [...prefix, "--version"], {
 				cwd,
 				detached: process.platform !== "win32",
 				signal,

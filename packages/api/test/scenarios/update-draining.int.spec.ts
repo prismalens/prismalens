@@ -41,7 +41,7 @@ async function incidentFrom(service: string, severity: string) {
 }
 
 describe("Walk #724: work that arrives during an update install waits for the restart", () => {
-	it("Given admission drained, When a webhook, a manual start and a scheduled run arrive, Then each queues and starts after the restart", async () => {
+	it("Given admission drained, When a webhook, a manual investigation, a chat and a plain schedule arrive, Then each queues and starts after the restart", async () => {
 		(await pl.admission()).drain();
 
 		// A critical alert starts a run on its own: the webhook path.
@@ -65,11 +65,10 @@ describe("Walk #724: work that arrives during an update install waits for the re
 			).investigationId,
 		};
 
-		// A schedule fires.
-		const service = await pl.serviceWithRepo("books");
+		const chatId = await pl.startChat("Check books fake-session:success");
 		const input: ScheduleInput = {
 			name: "Books check",
-			serviceId: service.id,
+			serviceId: null,
 			runbook: null,
 			brief: "Check books fake-session:success",
 			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -80,7 +79,7 @@ describe("Walk #724: work that arrives during an update install waits for the re
 			catchUpMinutes: 60,
 			repositoryId: null,
 			accessLevel: null,
-			report: true,
+			report: false,
 			whenAsks: "decide",
 		};
 		const schedule = await pl.api<Schedule>("/schedules", { method: "POST", body: input });
@@ -90,7 +89,7 @@ describe("Walk #724: work that arrives during an update install waits for the re
 
 		await pl.tick();
 		await new Promise((r) => setTimeout(r, 1_500));
-		const ids = [webhookRun.id, manualRun.id, scheduledRun.id];
+		const ids = [webhookRun.id, manualRun.id, chatId, scheduledRun.id];
 		for (const id of ids) expect((await pl.investigation(id)).status).toBe("pending");
 
 		// The restart: a new process boots with admission open and claims what queued.
@@ -105,16 +104,11 @@ describe("Walk #724: work that arrives during an update install waits for the re
 	it("Given admission restored after an abort, Then queued work starts without a restart", async () => {
 		const admission = await pl.admission();
 		admission.drain();
-		const incident = await incidentFrom("search", "critical");
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run to be queued",
-		);
+		const chatId = await pl.startChat("Check search fake-session:success");
 		await pl.tick();
-		expect((await pl.investigation(run.id)).status).toBe("pending");
+		expect((await pl.investigation(chatId)).status).toBe("pending");
 		admission.restore();
-		const done = await eventually(() => pl.investigation(run.id), ended, "the run after admission is restored", 60_000);
+		const done = await eventually(() => pl.investigation(chatId), ended, "the run after admission is restored", 60_000);
 		expect(done.status).toBe("completed");
 	}, 120_000);
 });

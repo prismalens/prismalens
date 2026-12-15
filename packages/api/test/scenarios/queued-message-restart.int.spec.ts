@@ -4,10 +4,6 @@
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
-import {
 	eventually,
 	type Investigation,
 	ScenarioApp,
@@ -17,15 +13,12 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 vi.setConfig({ testTimeout: 46_000 }); // slowest test 15167 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -38,43 +31,17 @@ interface InvestigationWithApproval extends Investigation {
 // cause not yet found, so the Windows leg does not cover restart-resume.
 describe("Walk: a queued message survives a restart as \"not delivered\" (#820)", () => {
 	it("Given a run you started at Ask always that waits on an ask, with a queued message, When PrismaLens restarts, Then the message is not delivered and the ask is answered (#820)", async () => {
-		await pl.serviceWithRepo("books");
-		const alert = am.fire({
-			labels: {
-				alertname: "BooksListSlow fake-session:ask",
-				service: "books",
-				severity: "medium",
-			},
-			annotations: { summary: "p99 of GET /books above 2s" },
-		});
-		expect(
-			(await am.post(pl.webhookUrl, pl.webhookToken)).status,
-		).toBeLessThan(300);
-
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		await pl.api(`/incidents/${incident.id}/investigate`, {
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		});
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run started",
-		);
+		const runId = await pl.startChat("BooksListSlow fake-session:ask");
 
 		await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
+			() => pl.api<InvestigationWithApproval>(`${threadPath(runId)}`),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
 		);
 
 		const queuedResponse = await pl.api<{ state: string; messageId: string }>(
-			`${threadPath(run.id)}/messages`,
+			`${threadPath(runId)}/messages`,
 			{
 				method: "POST",
 				body: { text: "Also check the pool size.", mode: "queue" },
@@ -90,7 +57,7 @@ describe("Walk: a queued message survives a restart as \"not delivered\" (#820)"
 		await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`${threadPath(run.id)}/events`,
+					`${threadPath(runId)}/events`,
 				);
 				return page.events.find(
 					(e) =>
@@ -110,7 +77,7 @@ describe("Walk: a queued message survives a restart as \"not delivered\" (#820)"
 		const eventsAfterRestart = await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`${threadPath(run.id)}/events`,
+					`${threadPath(runId)}/events`,
 				);
 				return page.events;
 			},

@@ -44,6 +44,7 @@ export interface AgentFacts {
 	directories: AgentFact<boolean, "probe">;
 	/** AIR v1 supplies a typed terminal failure on the prompt result. */
 	sessionFailure?: AgentFact<true, "source">;
+	terminalOutputDelta?: AgentFact<true, "source">;
 	/** The brief goes in as `_meta.systemPrompt.append`; absent, in the first prompt. */
 	systemPromptVia?: AgentFact<"claude-meta", "source">;
 	/** The adapter joins every text block once a file goes as a link; absent, it keeps their order. */

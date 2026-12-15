@@ -178,6 +178,7 @@ const report = {
 };
 
 let turns = 0;
+let terminalDeltas = false;
 let retryOncePrompts = 0;
 // What session/set_config_option can switch, and the value each option holds now.
 const offered = {
@@ -275,6 +276,41 @@ async function turn(sessionId, promptText) {
 	turns += 1;
 	cancelLatched = false;
 	if (mode === "crash") process.exit(3);
+	if (mode === "codex-terminal") {
+		const call = { toolCallId: "shell", sessionUpdate: "tool_call_update" };
+		notify(sessionId, {
+			sessionUpdate: "tool_call",
+			toolCallId: "shell",
+			kind: "execute",
+			title: "command",
+			status: "in_progress",
+		});
+		if (terminalDeltas) {
+			for (const data of ["command ", "output"])
+				notify(sessionId, {
+					...call,
+					_meta: { terminal_output_delta: { terminal_id: "shell", data } },
+				});
+		}
+		notify(sessionId, {
+			...call,
+			status: "failed",
+			_meta: { terminal_exit: { terminal_id: "shell", exit_code: 7 } },
+		});
+		notify(sessionId, {
+			sessionUpdate: "tool_call",
+			toolCallId: "read",
+			kind: "read",
+			title: "file",
+			status: "completed",
+			rawOutput: "file output",
+		});
+		notify(sessionId, {
+			sessionUpdate: "agent_message_chunk",
+			content: { type: "text", text: "Read the file." },
+		});
+		return { stopReason: "end_turn" };
+	}
 	// FAKE_COMPACT_UPDATE: the agent compacts on its own before answering (#1180 §3.3).
 	if (process.env.FAKE_COMPACT_UPDATE) {
 		notify(sessionId, {
@@ -680,6 +716,9 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		return;
 	}
 	if (msg.method === "initialize") {
+		const meta = msg.params?.clientCapabilities?._meta;
+		terminalDeltas =
+			!meta?.jetbrains?.air || meta.terminal_output_delta === true;
 		clientElicits = !!msg.params?.clientCapabilities?.elicitation?.form;
 		// FAKE_INIT_DELAY_MS delays initialize in any mode; "slow-init" then never answers session/new.
 		if (process.env.FAKE_INIT_DELAY_MS)

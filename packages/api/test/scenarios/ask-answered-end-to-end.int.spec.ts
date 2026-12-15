@@ -70,37 +70,11 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(done.awaitingApprovalAt).toBeNull();
 	}, 60_000);
 
-	it("Given an alert with fake-session:ask, When the agent asks permission and operator approves, Then the run completes with a report and a second answer returns 409", async () => {
-		await pl.serviceWithRepo("books");
-		const alert = am.fire({
-			labels: {
-				alertname: "BooksListSlow fake-session:ask",
-				service: "books",
-				severity: "medium",
-			},
-			annotations: { summary: "p99 of GET /books above 2s" },
-		});
-		expect(
-			(await am.post(pl.webhookUrl, pl.webhookToken)).status,
-		).toBeLessThan(300);
-
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		await pl.api(`/incidents/${incident.id}/investigate`, {
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		});
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run started",
-		);
+	it("Given a supervised chat, When the agent asks permission and operator approves, Then the run completes and a second answer returns 409", async () => {
+		const runId = await pl.startChat("fake-session:ask");
 
 		const waiting = await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
+			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
@@ -110,7 +84,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askEvent = await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`${threadPath(run.id)}/events`,
+					`${threadPath(runId)}/events`,
 				);
 				return page.events.find((e) => e.kind === "permission_ask");
 			},
@@ -125,7 +99,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(
-			`${threadPath(run.id)}/asks/${askId}`,
+			`${threadPath(runId)}/asks/${askId}`,
 			{
 				method: "POST",
 				body: { decision: "approve" },
@@ -134,53 +108,27 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answer).toEqual({ outcome: "approved" });
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
+			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
 			(i) => i.status === "completed" && i.awaitingApprovalAt === null,
-			"the run to complete with report and awaitingApprovalAt null",
+			"the run to complete with awaitingApprovalAt null",
 			30_000,
 		);
-		expect(done.report?.rootCause).toContain("d37d888");
+		expect(done.status).toBe("completed");
 		expect(done.awaitingApprovalAt).toBeNull();
 
 		await expect(
-			pl.api(`${threadPath(run.id)}/asks/${askId}`, {
+			pl.api(`${threadPath(runId)}/asks/${askId}`, {
 				method: "POST",
 				body: { decision: "approve" },
 			}),
 		).rejects.toThrow(/409/);
 	}, 60_000);
 
-	it("Given an alert with fake-session:ask, When the operator denies permission, Then permission_answer outcome is denied and the run still completes", async () => {
-		await pl.serviceWithRepo("billing");
-		const alert = am.fire({
-			labels: {
-				alertname: "BillingSlow fake-session:ask",
-				service: "billing",
-				severity: "medium",
-			},
-			annotations: { summary: "billing latency" },
-		});
-		expect(
-			(await am.post(pl.webhookUrl, pl.webhookToken)).status,
-		).toBeLessThan(300);
-
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		await pl.api(`/incidents/${incident.id}/investigate`, {
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		});
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run started",
-		);
+	it("Given a supervised chat, When the operator denies permission, Then permission_answer outcome is denied and the run still completes", async () => {
+		const runId = await pl.startChat("fake-session:ask");
 
 		await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
+			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
 			(i) => Boolean(i.awaitingApprovalAt),
 			"awaitingApprovalAt to be set",
 			30_000,
@@ -189,7 +137,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askEvent = await eventually(
 			async () => {
 				const page = await pl.api<{ events: CanonicalEvent[] }>(
-					`${threadPath(run.id)}/events`,
+					`${threadPath(runId)}/events`,
 				);
 				return page.events.find((e) => e.kind === "permission_ask");
 			},
@@ -204,7 +152,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(
-			`${threadPath(run.id)}/asks/${askId}`,
+			`${threadPath(runId)}/asks/${askId}`,
 			{
 				method: "POST",
 				body: { decision: "deny" },
@@ -213,15 +161,15 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answer).toEqual({ outcome: "denied" });
 
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
+			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
 			(i) => i.status === "completed" && i.awaitingApprovalAt === null,
-			"the run to complete with report and awaitingApprovalAt null",
+			"the run to complete with awaitingApprovalAt null",
 			30_000,
 		);
-		expect(done.report?.rootCause).toContain("d37d888");
+		expect(done.status).toBe("completed");
 
 		const afterEvents = await pl.api<{ events: CanonicalEvent[] }>(
-			`${threadPath(run.id)}/events`,
+			`${threadPath(runId)}/events`,
 		);
 		const answerEvent = afterEvents.events.find(
 			(e) => e.kind === "permission_answer" && e.askId === askId,

@@ -34,7 +34,7 @@
 				"inConversation": "[row:cancel]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

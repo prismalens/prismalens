@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { AgentCompatSchema, rate } from "./agent-compat.js";
+import { AgentCompatSchema, rate, ratePair, readAgentCompat } from "./agent-compat.js";
 
 const EMPTY_COMPAT = {
 	schema: 1 as const,
@@ -199,6 +199,29 @@ describe("agent-compat Cursor zero-padded dates", () => {
 		},
 	});
 
+	it("rates an installed Cursor build by the date in its published range", () => {
+		expect(rate(cursor("=2026.12.04"), "cursor", "2026.12.04-bbb5732", "linux")).toEqual({
+			rating: "broken", note: "bad build",
+		});
+	});
+
+	it.each(["2026.12.10", "2026.09.04"])("distinguishes exact Cursor builds on %s", (date) => {
+		const version = `${date}-bbb5732`;
+		const rules = cursor(`=${version}`);
+		expect(AgentCompatSchema.safeParse(rules).success).toBe(true);
+		expect(rate(rules, "cursor", version, "linux")).toEqual({
+			rating: "broken", note: "bad build",
+		});
+		expect(rate(rules, "cursor", `${date}-aaa1111`, "linux")).toEqual({ rating: "supported" });
+	});
+
+	it("keeps a broken range effective on a semver prerelease", () => {
+		const compat = { schema: 1 as const, components: { opencode: cursor(">=2.5.0 <2.6.0").components.cursor } };
+		expect(rate(compat, "opencode", "2.5.1-beta.1", "linux")).toEqual({
+			rating: "broken", note: "bad build",
+		});
+	});
+
 	it.each([
 		"*",
 		"=2026.12.04",
@@ -247,6 +270,22 @@ describe("agent-compat Cursor zero-padded dates", () => {
 			},
 		},
 	};
+
+	it("compares padded Cursor requirements against the installed build", () => {
+		expect(ratePair(mixed, { codex: "0.180.0", cursor: "2026.08.31-aaa1111" }, "linux")).toEqual({
+			component: "codex", version: "0.180.0", rating: "broken", note: "requires cursor >=2026.09.01",
+		});
+		expect(ratePair(mixed, { codex: "0.180.0", cursor: "2026.09.02-aaa1111" }, "linux")).toEqual({
+			component: "codex", version: "0.180.0", rating: "graceful", note: "slow",
+		});
+	});
+
+	it("drops a malformed published range while preserving a padded date", () => {
+		const clean = cursor("=2026.12.04");
+		const published = cursor("=2026.12.04");
+		published.components.cursor.ranges.push(...cursor("invalid").components.cursor.ranges);
+		expect(readAgentCompat(published)).toEqual(clean);
+	});
 
 	it("parses a manifest with padded requires.cursor beside semver components", () => {
 		expect(AgentCompatSchema.safeParse(mixed)).toEqual({

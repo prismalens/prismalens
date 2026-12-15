@@ -1,15 +1,15 @@
 {
 	"row": "gateway-read",
 	"kind": "happy",
-	"title": "Reads the incident and a runbook through PrismaLens's core tools",
+	"title": "Reads the run status and a runbook through PrismaLens's core tools",
 	"run": {},
 	"expect": "gateway",
 	"gateway": {
 		"calls": [
 			{
-				"name": "pl_incident_get",
+				"name": "pl_run_status",
 				"ok": true,
-				"outputHas": "ScenarioIncident"
+				"outputHas": "ScenarioRepo"
 			},
 			{
 				"name": "pl_runbooks_read",
@@ -26,13 +26,13 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-read]",
-				"toolName": "$gw:pl_incident_get",
+				"toolName": "$gw:pl_run_status",
 				"hasToolResult": false
 			},
 			"response": {
 				"toolCalls": [
 					{
-						"name": "$gw:pl_incident_get",
+						"name": "$gw:pl_run_status",
 						"arguments": {}
 					}
 				]
@@ -41,8 +41,8 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-read]",
-				"afterTool": "$gw:pl_incident_get",
-				"resultContains": "ScenarioIncident"
+				"afterTool": "$gw:pl_run_status",
+				"resultContains": "ScenarioRepo"
 			},
 			"response": {
 				"toolCalls": [
@@ -63,7 +63,7 @@
 				"resultContains": "ScenarioRunbookStep"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

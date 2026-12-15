@@ -28,21 +28,21 @@ afterEach(() => {
 });
 
 describe("admission-fake verdictOf and signature", () => {
-	it("parses passing report with check results and R-lines", () => {
+	it("parses passing verdict with check results and R-lines", () => {
 		const report = {
 			pass: true,
 			checks: {
 				toolRan: true,
-				reportValid: true,
+				answerValid: true,
 				evidenceMatches: true,
 			},
 		};
 		const stdout = [
 			"preamble",
 			JSON.stringify(report, null, 2),
-			"R5 resume: pass (the reply named the alert)",
+			"R5 resume: pass (the reply recalled the marker)",
 			"R6 user model: pass (user model was respected)",
-			"R7 resume after a failed report: skipped (disabled in quick run)",
+			"R7 resume after a failed turn: skipped (disabled in quick run)",
 		].join("\n");
 
 		const verdict = verdictOf(stdout);
@@ -64,18 +64,18 @@ describe("admission-fake verdictOf and signature", () => {
 			pass: false,
 			checks: {
 				toolRan: false,
-				reportValid: false,
+				answerValid: false,
 				evidenceMatches: true,
 			},
 		};
 		const stdout = [
 			JSON.stringify(report, null, 2),
-			"R5 resume: pass (the reply named the alert)",
+			"R5 resume: pass (the reply recalled the marker)",
 		].join("\n");
 
 		const verdict = verdictOf(stdout);
 		expect(verdict.pass).toBe(false);
-		expect(verdict.failedChecks).toEqual(["toolRan", "reportValid"]);
+		expect(verdict.failedChecks).toEqual(["toolRan", "answerValid"]);
 		expect(verdict.r5).toBe("pass");
 		expect(verdict.r6).toBe("missing");
 		expect(verdict.r7).toBe("missing");
@@ -113,7 +113,7 @@ describe("admission-fake verdictOf and signature", () => {
 			JSON.stringify({ pass: true, checks: {} }),
 			"R5 resume: pass",
 			"R6 user model: pass",
-			"R7 resume after a failed report: pass",
+			"R7 resume after a failed turn: pass",
 			"R8 tool call, first turn: pass",
 			"R9 tool call, follow-up: pass",
 			"R10 resume streams no history: n/a (reopened by load-dedupe, not session/resume)",
@@ -121,6 +121,7 @@ describe("admission-fake verdictOf and signature", () => {
 		].join("\n");
 
 		const v = verdictOf(stdout);
+		expect(v.r7).toBe("pass");
 		expect(v.r8).toBe("pass");
 		expect(v.r9).toBe("pass");
 		expect(v.r10).toBe("n/a");

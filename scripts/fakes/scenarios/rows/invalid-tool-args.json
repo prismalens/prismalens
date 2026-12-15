@@ -3,7 +3,7 @@
 	"kind": "negative",
 	"title": "Invalid tool arguments",
 	"run": {},
-	"expect": "report",
+	"expect": "answer",
 	"fixtures": [
 		{
 			"match": {
@@ -50,7 +50,7 @@
 				"inConversation": "[row:invalid-tool-args]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

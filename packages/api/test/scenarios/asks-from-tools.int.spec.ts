@@ -5,10 +5,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
@@ -16,17 +12,14 @@ vi.setConfig({ testTimeout: 58_000 }); // slowest test 19068 ms; 3x, rounded up 
 
 // The fake agent takes the gateway, so its sessions call PrismaLens's tools.
 const pl = new ScenarioApp({ mcp: true });
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 	// OpenCode: Claude Code and Codex ask through their own question tool instead.
 	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -50,32 +43,6 @@ const openAsk = (runId: string, kind: PendingAsk["kind"]) =>
 		`an open ${kind} ask`,
 		30_000,
 	);
-
-async function startRun(service: string, session: string): Promise<string> {
-	await pl.serviceWithRepo(service);
-	const alert = am.fire({
-		labels: { alertname: `${service}Slow fake-session:${session}`, service, severity: "medium" },
-		annotations: { summary: `${service} latency` },
-	});
-	await am.post(pl.webhookUrl, pl.webhookToken);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		"an incident carrying the alert",
-	);
-	if (!incident) throw new Error("no incident");
-	await pl.api(`/incidents/${incident.id}/investigate`, {
-		method: "POST",
-		body: { accessLevel: "supervised" },
-	});
-	const [run] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		"the run started",
-	);
-	if (!run) throw new Error("no run");
-	return run.id;
-}
 
 /** How the tool ask `askId` ended, one entry per `ask_closed`. */
 const closesOf = (all: CanonicalEvent[], askId: string | undefined) =>
@@ -102,7 +69,7 @@ function filesHolding(dir: string, needle: string): string[] {
 
 describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 spec B)", () => {
 	it("Given pl_ask_user, When the user picks an option, Then the ask docks as the tool's, returns at once, and the answer reaches the agent as a message", async () => {
-		const runId = await startRun("atlas", "ask-user");
+		const runId = await pl.startChat("fake-session:ask-user atlas");
 		const ask = await openAsk(runId, "question");
 		expect(ask).toMatchObject({
 			title: "Roll back d37d888, or restore the index by hand?",
@@ -144,7 +111,7 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 	}, 180_000);
 
 	it("Given pl_secret_request, When the user gives the value and the agent echoes it everywhere, Then the agent reads it from its env and no event, transcript, log or push holds it", async () => {
-		const runId = await startRun("vault", "secret");
+		const runId = await pl.startChat("fake-session:secret vault");
 		const ask = await openAsk(runId, "secret");
 		expect(ask).toMatchObject({
 			title: "BOOKS_API_TOKEN",
@@ -197,11 +164,11 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		).toBe(true);
 	}, 180_000);
 	it("Given a question and a secret still waiting and a question already answered, When PrismaLens restarts, Then each waiting ask closes once as restarted and refuses a late reply, and the answered one is not delivered again", async () => {
-		const asking = await startRun("orion", "ask-user");
+		const asking = await pl.startChat("fake-session:ask-user orion");
 		const question = await openAsk(asking, "question");
-		const vaulted = await startRun("keys", "secret");
+		const vaulted = await pl.startChat("fake-session:secret keys");
 		const secret = await openAsk(vaulted, "secret");
-		const answered = await startRun("delta", "ask-user");
+		const answered = await pl.startChat("fake-session:ask-user delta");
 		const done = await openAsk(answered, "question");
 		for (const id of [asking, vaulted, answered])
 			await eventually(

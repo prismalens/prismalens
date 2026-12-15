@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
 	lstat,
 	mkdir,
@@ -17,6 +17,7 @@ import { basename, delimiter, dirname, join, relative } from "node:path";
 import { Logger } from "@nestjs/common";
 import { probeAgent, probeVersion } from "@prismalens/agent-host";
 import {
+	bundledAgentCompat,
 	type ComponentId,
 	homePaths,
 	managedComponents,
@@ -41,6 +42,7 @@ export { AgentInstallError };
 
 export interface StagedAgent {
 	archiveUrl?: string;
+	versionArgs?: string[];
 	args?: string[];
 	tmp?: string;
 	component: ComponentId;
@@ -119,7 +121,14 @@ export async function qualifyAgent(
 		} else {
 			// A cold Windows shim took 42 s on the hosted runner. Only installation waits this long.
 			const timeout = process.platform === "win32" ? 60_000 : 5_000;
-			const check = await probeVersion(entry, timeout, env, home, signal);
+			const check = await probeVersion(
+				entry,
+				timeout,
+				env,
+				home,
+				signal,
+				staged.versionArgs,
+			);
 			if ("failure" in check) throw new AgentInstallError("version", check);
 			const expected = expectedVersion(staged);
 			if (check.version !== expected)
@@ -177,6 +186,7 @@ const marker = z.object({
 	entry: localPath,
 	args: z.array(z.string()).default([]),
 	entrySha256: z.string().regex(/^[a-f0-9]{64}$/),
+	payloadSha256: z.string().optional(),
 	pathDirs: z.array(localPath),
 });
 interface Progress {
@@ -215,13 +225,15 @@ function absent(error: unknown) {
 	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-async function readState(dir: string): Promise<State | null> {
+// Missing state retires every version. Damaged state keeps them available for repair.
+async function readState(dir: string): Promise<State | null | undefined> {
 	try {
-		return stateSchema.parse(
+		return stateSchema.safeParse(
 			JSON.parse(await readFile(join(dir, "state.json"), "utf8")),
-		);
+		).data;
 	} catch (error) {
 		if (absent(error)) return null;
+		if (error instanceof SyntaxError) return undefined;
 		throw error;
 	}
 }
@@ -243,7 +255,41 @@ async function installedDirectory(root: string, parts: string[]) {
 	return dir;
 }
 
-async function verified(dir: string, hash = digest) {
+// The launcher loads sibling scripts, native modules and lazy chunks. Bind names and bytes together.
+async function payloadDigest(root: string, hash = digest) {
+	const manifest = createHash("sha256");
+	async function visit(dir: string) {
+		for (const name of (await readdir(dir)).sort()) {
+			if (dir === root && name === ".complete") continue;
+			const file = join(dir, name);
+			const stat = await lstat(file);
+			if (stat.isDirectory()) await visit(file);
+			else if (stat.isFile())
+				manifest.update(
+					JSON.stringify([relative(root, file), await hash(file)]),
+				);
+			else throw new AgentInstallError("archive");
+		}
+	}
+	await visit(root);
+	return manifest.digest("hex");
+}
+
+async function launchFiles(
+	component: ComponentId,
+	entry: string,
+	args: string[],
+) {
+	const script = managedComponents[component].windowsNodeScript;
+	if (!script || process.platform !== "win32") return { entry, args };
+	const node = join(dirname(entry), "node.exe");
+	const main = join(dirname(entry), script);
+	if (!(await executable(node)) || !(await lstat(main)).isFile())
+		throw new AgentInstallError("archive");
+	return { entry: node, args: [main, ...args] };
+}
+
+async function verified(component: ComponentId, dir: string, hash = digest) {
 	try {
 		const parsed = marker.safeParse(
 			JSON.parse(await readFile(join(dir, ".complete"), "utf8")),
@@ -265,8 +311,19 @@ async function verified(dir: string, hash = digest) {
 			}
 		}
 		if ((await hash(entry)) !== parsed.data.entrySha256) return false;
-		return { entry, pathDirs, args: parsed.data.args };
+		if (
+			managedComponents[component].windowsNodeScript &&
+			(!parsed.data.payloadSha256 ||
+				(await payloadDigest(dir, hash)) !== parsed.data.payloadSha256)
+		)
+			return false;
+		return {
+			...(await launchFiles(component, entry, parsed.data.args)),
+			pathDirs,
+		};
 	} catch (error) {
+		if (error instanceof AgentInstallError && error.code === "archive")
+			return false;
 		if (absent(error) || error instanceof SyntaxError) return false;
 		throw error;
 	}
@@ -318,25 +375,32 @@ async function activate(dir: string, state: State) {
 	}
 }
 
-async function prune(dir: string, state: State) {
-	for (const child of await readdir(dir, { withFileTypes: true })) {
+async function discardVersion(component: ComponentId, dir: string) {
+	if (process.platform === "win32") {
+		// Try the executable first so a sharing violation preserves its helpers and marker.
+		const files = await verified(component, dir);
+		if (files) await rm(files.entry, { force: true });
+	}
+	await discard(dir);
+}
+
+async function prune(component: ComponentId, dir: string, state: State | null) {
+	for (const child of await children(dir)) {
 		if (
 			child.isDirectory() &&
 			versionName.safeParse(child.name).success &&
-			child.name !== state.active &&
-			child.name !== state.previous
+			child.name !== state?.active &&
+			child.name !== state?.previous
 		)
-			await discard(join(dir, child.name)).catch(() => undefined);
+			await discardVersion(component, join(dir, child.name)).catch(
+				() => undefined,
+			);
 	}
 }
 
-type EntryCache = Map<ComponentId, { key: string; hash: Promise<string> }>;
+type EntryCache = Map<string, { key: string; hash: Promise<string> }>;
 
-async function entryDigest(
-	component: ComponentId,
-	entry: string,
-	cache: EntryCache,
-) {
+async function entryDigest(entry: string, cache: EntryCache) {
 	const stat = await lstat(entry, { bigint: true });
 	const key = [
 		entry,
@@ -346,14 +410,14 @@ async function entryDigest(
 		stat.mtimeNs,
 		stat.ctimeNs,
 	].join(":");
-	const existing = cache.get(component);
+	const existing = cache.get(entry);
 	if (existing?.key === key) return existing.hash;
 	const hash = digest(entry);
-	cache.set(component, { key, hash });
+	cache.set(entry, { key, hash });
 	try {
 		return await hash;
 	} catch (error) {
-		if (cache.get(component)?.hash === hash) cache.delete(component);
+		if (cache.get(entry)?.hash === hash) cache.delete(entry);
 		throw error;
 	}
 }
@@ -363,14 +427,21 @@ export async function readLaunchCopies(
 	cache: EntryCache = new Map(),
 ): Promise<LaunchCopies> {
 	const copies: LaunchCopies = {};
+	const activeFiles = new Set<string>();
 	await Promise.all(
 		components.map(async (component) => {
 			const dir = paths.agentBin(component);
 			try {
 				const state = await readState(dir);
+				if (state === undefined) copies[component] = null;
 				if (!state) return;
-				const files = await verified(join(dir, state.active), (entry) =>
-					entryDigest(component, entry, cache),
+				const files = await verified(
+					component,
+					join(dir, state.active),
+					(entry) => {
+						activeFiles.add(entry);
+						return entryDigest(entry, cache);
+					},
 				);
 				copies[component] = files ? { ...files, version: state.active } : null;
 			} catch {
@@ -378,6 +449,8 @@ export async function readLaunchCopies(
 			}
 		}),
 	);
+	for (const entry of cache.keys())
+		if (!activeFiles.has(entry)) cache.delete(entry);
 	return copies;
 }
 
@@ -454,6 +527,10 @@ export class AgentInstallService {
 		);
 	}
 
+	async compatibility() {
+		return this.options.channels?.compatibility() ?? bundledAgentCompat;
+	}
+
 	launchCopies() {
 		return readLaunchCopies(this.paths, this.entryCache);
 	}
@@ -491,7 +568,7 @@ export class AgentInstallService {
 				const dir = this.paths.agentBin(component);
 				await sweepOld(dir, ".staging-");
 				const state = await readState(dir);
-				if (state) await prune(dir, state);
+				if (state !== undefined) await prune(component, dir, state);
 			} finally {
 				this.busy.delete(component);
 			}
@@ -567,6 +644,10 @@ export class AgentInstallService {
 			signal?.throwIfAborted();
 			this.progress.set(component, { phase: "checking" });
 			const entrySha256 = await digest(files.entry);
+			const payloadSha256 = managedComponents[component].windowsNodeScript
+				? await payloadDigest(staging)
+				: undefined;
+			const launch = await launchFiles(component, files.entry, args ?? []);
 			try {
 				await this.options.qualify({
 					archiveUrl: artifact.kind === "archive" ? artifact.url : undefined,
@@ -574,7 +655,9 @@ export class AgentInstallService {
 					version,
 					...files,
 					signal,
-					args,
+					...(launch.entry !== files.entry
+						? { ...launch, versionArgs: launch.args.slice(0, 1) }
+						: { args }),
 					tmp,
 				});
 			} catch (error) {
@@ -590,6 +673,7 @@ export class AgentInstallService {
 					? { integrity: artifact.integrity }
 					: { sha256: artifact.sha256 ?? null }),
 				entrySha256,
+				payloadSha256,
 				installedAt: clock.date().toISOString(),
 				entry: relative(stagedRoot, files.entry),
 				pathDirs: files.pathDirs.map((folder) => relative(stagedRoot, folder)),
@@ -624,7 +708,7 @@ export class AgentInstallService {
 				throw error;
 			}
 			if (saved) await discard(backup).catch(() => undefined);
-			await prune(dir, next).catch(() => undefined);
+			await prune(component, dir, next).catch(() => undefined);
 		} catch (error) {
 			if (signal?.aborted) throw new AgentInstallError("cancelled", error);
 			throw error;
@@ -639,7 +723,7 @@ export class AgentInstallService {
 		return this.exclusive(component, async (dir) => {
 			const state = await readState(dir);
 			if (!state?.previous) throw new AgentInstallError("rollback");
-			if (!(await verified(join(dir, state.previous))))
+			if (!(await verified(component, join(dir, state.previous))))
 				throw new AgentInstallError("rollback");
 			await activate(dir, { active: state.previous, previous: state.active });
 		});
@@ -647,13 +731,31 @@ export class AgentInstallService {
 	repair(component: ComponentId) {
 		return this.exclusive(component, async (dir) => {
 			const state = await readState(dir);
+			if (state === undefined) {
+				const versions = (await children(dir)).filter(
+					(item) =>
+						item.isDirectory() && versionName.safeParse(item.name).success,
+				);
+				if (versions.length === 1 && versions[0])
+					return this.replace(dir, component, versions[0].name);
+			}
 			if (!state) throw new AgentInstallError("unavailable");
 			const active = join(dir, state.active);
-			if (await verified(active)) return;
+			if (await verified(component, active)) return;
 			await this.replace(dir, component, state.active);
 		});
 	}
 	remove(component: ComponentId) {
-		return this.exclusive(component, discard);
+		return this.exclusive(component, async (dir) => {
+			await rm(join(dir, "state.json"), { force: true });
+			await prune(component, dir, null);
+			if (
+				!(await children(dir)).some(
+					(item) =>
+						item.isDirectory() && versionName.safeParse(item.name).success,
+				)
+			)
+				await discard(dir);
+		});
 	}
 }

@@ -6,6 +6,14 @@
 name: Proofs
 
 on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Unit tests to run on the selected branch
+        type: choice
+        options: [windows-tests]
+        default: windows-tests
+        required: true
   workflow_call:
     inputs:
       ref:
@@ -140,7 +148,7 @@ jobs:
   # Same schedule as macos-tests; windows-latest is 4 CPUs, so two tasks at a time (#1303), and the api alone.
   windows-tests:
     name: Unit tests (windows-latest)
-    if: (inputs.full || inputs.code) && !inputs.ci
+    if: inputs.suite == 'windows-tests' || ((inputs.full || inputs.code) && !inputs.ci)
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
