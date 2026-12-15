@@ -256,6 +256,65 @@ describe("the box's chips (#673)", () => {
 		expect(html).toContain('data-locked=""');
 		expect(html).not.toContain('data-testid="access-mode-default"');
 	});
+
+	// The trigger alone: the menu rows beside it carry icons of their own.
+	const accessTrigger = (html: string) => {
+		const trigger = html.match(
+			/<button[^>]*data-testid="access-chip"[^>]*>[\s\S]*?<\/button>/,
+		);
+		expect(trigger).not.toBeNull();
+		return (trigger as RegExpMatchArray)[0];
+	};
+	const opencode = (agentMode?: string) =>
+		renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: claude({
+					id: "opencode",
+					label: "OpenCode",
+					checked: {
+						...(claude().checked as NonNullable<HarnessStatus["checked"]>),
+						modes: [
+							{ id: "build", name: "Build" },
+							{ id: "plan", name: "Plan" },
+						],
+					},
+				}),
+				level: "supervised",
+				agentMode,
+				onPick: () => {},
+			}),
+		);
+
+	it("shows the lock on the trigger when OpenCode's build runs as Ask always, never the unmapped dot", () => {
+		const trigger = accessTrigger(opencode());
+		expect(trigger).toContain('aria-label="Permission: Ask always"');
+		expect(trigger).toContain("lucide-lock");
+		expect(trigger).not.toContain("lucide-circle-dot");
+		expect(trigger).not.toContain("lucide-hand");
+	});
+
+	it("keeps the plan eye on the trigger where no level maps the mode", () => {
+		const trigger = accessTrigger(opencode("plan"));
+		expect(trigger).toContain('aria-label="Permission: Plan"');
+		expect(trigger).toContain("lucide-eye");
+		expect(trigger).not.toContain("lucide-lock");
+		expect(trigger).not.toContain("lucide-circle-dot");
+	});
+
+	it("shows the lock on the trigger for Ask always in the four-level fallback", () => {
+		const trigger = accessTrigger(
+			renderToStaticMarkup(
+				React.createElement(ModeChip, {
+					harness: claude({ checked: null }),
+					level: "supervised",
+					onPick: () => {},
+				}),
+			),
+		);
+		expect(trigger).toContain('aria-label="Permission: Ask always"');
+		expect(trigger).toContain("lucide-lock");
+		expect(trigger).not.toContain("lucide-hand");
+	});
 });
 
 describe("the model a run uses with none picked, by its real name (#907)", () => {
