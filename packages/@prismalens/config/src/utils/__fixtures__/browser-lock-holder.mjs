@@ -6,7 +6,9 @@
  * SQLite does across processes and after one dies without releasing.
  *
  * argv: <dist-entry> <home> <mode>
- *   hold    prints `held`, or `busy` when the lock is taken, then keeps it until stdin closes
+ *   hold    prints `held`, or `busy` when the lock is taken, then keeps it until stdin closes.
+ *           The release callback is dropped and garbage-collected first (run with --expose-gc),
+ *           so only the lock itself keeps it held.
  *   release prints `held`, releases, prints `released`, then waits for stdin to close
  *   crash   prints `held`, then exits without releasing
  */
@@ -18,16 +20,33 @@ const { acquireBrowserLock } = await import(
 	entry.startsWith("file:") ? entry : pathToFileURL(entry).href
 );
 
-const release = acquireBrowserLock(home);
-if (!release) {
-	stdout.write("busy\n");
-	exit(0);
+// Acquires and drops the callback inside a frame, so no binding keeps it reachable.
+function acquireAndDrop() {
+	return acquireBrowserLock(home) !== null;
 }
-stdout.write("held\n");
-if (mode === "crash") exit(0);
-if (mode === "release") {
-	release();
-	stdout.write("released\n");
+
+if (mode === "hold") {
+	if (!acquireAndDrop()) {
+		stdout.write("busy\n");
+		exit(0);
+	}
+	if (typeof globalThis.gc !== "function")
+		throw new Error("run with --expose-gc");
+	globalThis.gc();
+	globalThis.gc();
+	stdout.write("held\n");
+} else {
+	const release = acquireBrowserLock(home);
+	if (!release) {
+		stdout.write("busy\n");
+		exit(0);
+	}
+	stdout.write("held\n");
+	if (mode === "crash") exit(0);
+	if (mode === "release") {
+		release();
+		stdout.write("released\n");
+	}
 }
 stdin.resume();
 stdin.on("end", () => exit(0));

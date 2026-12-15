@@ -67,7 +67,7 @@ interface Holder {
 }
 
 function holder(home: string, mode: "hold" | "release" | "crash"): Holder {
-	const child = spawn(process.execPath, [HOLDER, ENTRY, home, mode], {
+	const child = spawn(process.execPath, ["--expose-gc", HOLDER, ENTRY, home, mode], {
 		stdio: ["pipe", "pipe", "inherit"],
 	});
 	cleanups.push(() => child.kill("SIGKILL"));
