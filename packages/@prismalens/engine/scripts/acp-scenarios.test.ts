@@ -4,7 +4,34 @@
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import { describe, expect, it } from "vitest";
 import type { Row } from "../../../../scripts/fakes/scripted-model.mjs";
-import { checkRow, expectationFor, type RowObservation } from "./acp-scenarios.js";
+import { checkRow, expectationFor, hasTerminalFailure, type RowObservation } from "./acp-scenarios.js";
+
+describe("hasTerminalFailure", () => {
+	const failure = (severity = "error", title = "Out of credit") => ({
+		jetbrains: { air: { version: 1, sessionFailure: { severity, title } } },
+	});
+	const reply = (_meta = failure(), stopReason = "end_turn") => ({
+		jsonrpc: "2.0", id: 1, result: { stopReason, _meta },
+	});
+	const line = (message: unknown, d: "in" | "out" = "in") => ({ t: 0, d, m: JSON.stringify(message) });
+	const garbage = { t: 0, d: "in", m: "{" } as const;
+
+	it("finds an incoming end_turn session error after malformed input", () => {
+		expect(hasTerminalFailure([garbage, line(reply())])).toBe(true);
+	});
+
+	it.each([
+		["warning", line(reply(failure("warning")))],
+		["blank title", line(reply(failure("error", "  ")))],
+		["update", line({ method: "session/update", params: { update: { _meta: failure() } } })],
+		["outgoing reply", line(reply(), "out")],
+		["cancelled turn", line(reply(failure(), "cancelled"))],
+		["malformed input", garbage],
+		["untyped error", line({ result: { stopReason: "end_turn", message: "Out of credit" } })],
+	] as const)("ignores %s", (_, entry) => {
+		expect(hasTerminalFailure([entry])).toBe(false);
+	});
+});
 
 const cancelled = {
 	kind: "error",

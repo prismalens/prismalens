@@ -42,7 +42,11 @@ import {
 	type PermissionPolicy,
 } from "../src/run/permission.js";
 import { AcpSession } from "../src/runner/acp-client.js";
-import { answered, parseTranscript } from "./admission-checks.js";
+import {
+	answered,
+	parseTranscript,
+	type WireLine,
+} from "./admission-checks.js";
 import { startStubGateway } from "./stub-gateway.js";
 
 export const ROW_RUN_ID = "00000000-0000-4000-8000-0000000000a1";
@@ -63,6 +67,27 @@ export const answerPolicy =
 			? { allow: true, optionId: allow.optionId, outcome: "approved" }
 			: deny(req, "denied", "the matrix row refuses every ask");
 	};
+
+/** A blank-turn fallback must not mask an adapter that dropped its terminal error. */
+export function hasTerminalFailure(lines: WireLine[]): boolean {
+	return lines.some(({ d, m }) => {
+		if (d !== "in") return false;
+		try {
+			const result = JSON.parse(m)?.result;
+			const air = result?._meta?.jetbrains?.air;
+			const fault = air?.sessionFailure;
+			return (
+				result?.stopReason === "end_turn" &&
+				air?.version === 1 &&
+				fault?.severity === "error" &&
+				typeof fault.title === "string" &&
+				!!fault.title.trim()
+			);
+		} catch {
+			return false;
+		}
+	});
+}
 
 /** What one row left behind, for `checkRow`. */
 export interface RowObservation {
@@ -189,11 +214,12 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 	const started = Date.now();
 	const env = row.run.signedOut ? base.signedOutEnv : base.env;
 	const transcript = join(runDir, "transcript.jsonl");
+	const wire = () =>
+		existsSync(transcript)
+			? parseTranscript(readFileSync(transcript, "utf8"))
+			: [];
 	const agentSpoke = () =>
-		existsSync(transcript) &&
-		parseTranscript(readFileSync(transcript, "utf8")).some(
-			(l) => l.d === "in" && l.m.includes('"result"'),
-		);
+		wire().some((l) => l.d === "in" && l.m.includes('"result"'));
 	const files = () =>
 		Object.fromEntries(
 			["scenario-allowed.txt", "scenario-declined.txt"].map((f) => [
@@ -266,6 +292,8 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 						}
 					: {}),
 				sandboxCheck: async () => ({}),
+				// Run the real retry loop without waiting out the provider backoff.
+				sleep: async () => {},
 				initTimeoutMs: 60_000,
 				promptTimeoutMs: promptMs,
 				signal: controller.signal,
@@ -306,6 +334,13 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 				}
 			}
 		}
+		if (
+			row.terminalFailure?.includes(base.harness) &&
+			!hasTerminalFailure(wire())
+		)
+			throw new Error(
+				"missing terminal AIR sessionFailure on the prompt result",
+			);
 		return {
 			events,
 			elapsedMs: Date.now() - started,

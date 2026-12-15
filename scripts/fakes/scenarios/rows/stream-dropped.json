@@ -2,6 +2,7 @@
 	"row": "stream-dropped",
 	"kind": "negative",
 	"title": "Stream dropped mid-answer",
+	"terminalFailure": ["codex"],
 	"run": {},
 	"expect": "fault",
 	"fixtures": [

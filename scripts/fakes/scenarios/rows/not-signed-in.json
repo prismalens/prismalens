@@ -2,6 +2,7 @@
 	"row": "not-signed-in",
 	"kind": "happy",
 	"title": "Not signed in",
+	"terminalFailure": ["codex"],
 	"run": {
 		"signedOut": true
 	},

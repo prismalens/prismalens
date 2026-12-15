@@ -89,6 +89,7 @@ export interface Row {
 	title: string;
 	run: RowRun;
 	expect: Expectation;
+	terminalFailure?: string[];
 	/** Where an agent legitimately differs: its outcome and the one-line reason. */
 	agents?: Record<
 		string,
