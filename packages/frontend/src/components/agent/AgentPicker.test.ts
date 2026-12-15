@@ -315,6 +315,65 @@ describe("the box's chips (#673)", () => {
 		expect(trigger).toContain("lucide-lock");
 		expect(trigger).not.toContain("lucide-hand");
 	});
+
+	// The menu rows, not the trigger: a row's left icon and its right-hand caution mark.
+	const modeRows = (harness: HarnessStatus, level: "supervised" | "full-access" = "supervised") => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, { harness, level, onPick: () => {} }),
+		);
+		const row = (id: string) => {
+			const from = html.indexOf(`data-testid="access-mode-${id}"`);
+			expect(from).toBeGreaterThan(-1);
+			const next = html.indexOf('data-testid="access-mode-', from + 1);
+			return html.slice(from, next < 0 ? undefined : next);
+		};
+		return row;
+	};
+	const withModes = (
+		modes: { id: string; name: string }[],
+		permission: { level: "full-access" } | null = null,
+	) =>
+		claude({
+			localDefault: {
+				permission: permission && { ...permission, file: "settings.json", value: "bypassPermissions" },
+			},
+			checked: { ...(claude().checked as NonNullable<HarnessStatus["checked"]>), modes },
+		});
+	const claudeModes = [
+		{ id: "default", name: "Manual" },
+		{ id: "acceptEdits", name: "Accept Edits" },
+		{ id: "auto", name: "Auto" },
+		{ id: "bypassPermissions", name: "Bypass Permissions" },
+		{ id: "yolo", name: "YOLO" },
+	];
+
+	it("warns on Full access only: Auto-accept edits and Auto rows carry no orange triangle", () => {
+		const row = modeRows(withModes(claudeModes));
+		for (const id of ["default", "acceptEdits", "auto"]) {
+			expect(row(id)).not.toContain("lucide-triangle-alert");
+		}
+		expect(row("acceptEdits")).toContain("lucide-pencil");
+		expect(row("auto")).toContain("lucide-shield");
+		expect(row("auto")).not.toContain("lucide-shield-off");
+		expect(row("bypassPermissions")).toContain("lucide-triangle-alert");
+	});
+
+	it("puts ShieldOff on the left and the triangle on the right of Full access, even as the agent's default", () => {
+		for (const permission of [null, { level: "full-access" as const }]) {
+			const full = modeRows(withModes(claudeModes, permission), "full-access")("bypassPermissions");
+			expect(full).toContain("lucide-shield-off");
+			expect(full).toContain("lucide-triangle-alert");
+			expect(full.indexOf("lucide-shield-off")).toBeLessThan(full.indexOf("lucide-triangle-alert"));
+			expect(full).not.toContain("lucide-circle-dot");
+		}
+	});
+
+	it("warns on a dangerous agent mode no level maps to (yolo), with ShieldOff on its left", () => {
+		const yolo = modeRows(withModes(claudeModes))("yolo");
+		expect(yolo).toContain("lucide-shield-off");
+		expect(yolo).toContain("lucide-triangle-alert");
+		expect(yolo.indexOf("lucide-shield-off")).toBeLessThan(yolo.indexOf("lucide-triangle-alert"));
+	});
 });
 
 describe("the model a run uses with none picked, by its real name (#907)", () => {
