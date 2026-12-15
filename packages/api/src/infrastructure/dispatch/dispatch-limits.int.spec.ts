@@ -42,6 +42,7 @@ beforeEach(async () => {
 	const prisma = await pl.prisma();
 	await prisma.job.deleteMany();
 	await prisma.setting.deleteMany();
+	await store({ ownAdapter: { codex: true, "claude-code": true } });
 });
 
 it("stores report as the default thread kind", async () => {

@@ -260,6 +260,7 @@ export async function readAgentLoadout(
 		env?: Record<string, string>;
 		policy?: LaunchPolicy;
 		binaryPath?: string;
+		launch?: import("@prismalens/config/harness-selection").HarnessLaunch;
 	},
 	repoRoot: string | null,
 	o: { budgetMs?: number; now?: () => Date } = {},
@@ -277,6 +278,7 @@ export async function readAgentLoadout(
 			env: runtime.env ?? {},
 			...(runtime.policy ? { policy: runtime.policy } : {}),
 			...(runtime.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
+			...(runtime.launch ? { launch: runtime.launch } : {}),
 		});
 		if (!runEnv.companionPath) return null;
 		return await readCodexLoadout(

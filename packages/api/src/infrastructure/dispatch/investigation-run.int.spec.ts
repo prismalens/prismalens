@@ -2061,7 +2061,7 @@ describe("follow-up on a finished run (#747)", () => {
 	});
 
 	it("hands off to a fresh session of another agent, carrying every message and refuted hypothesis, at the run's own level or narrower", async () => {
-		for (const bin of ["codex-acp", "codex-acp.cmd"])
+		for (const bin of ["codex", "codex.cmd"])
 			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
 		const report = {
 			summary: "Pool exhausted",
@@ -2174,7 +2174,7 @@ describe("follow-up on a finished run (#747)", () => {
 	});
 
 	it("refuses a recipient that is no longer runnable on handoff (handoff-L7)", async () => {
-		for (const bin of ["codex-acp", "codex-acp.cmd"])
+		for (const bin of ["codex", "codex.cmd"])
 			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
 		const report = {
 			summary: "Pool exhausted",
@@ -2386,7 +2386,7 @@ describe("follow-up on a finished run (#747)", () => {
 	});
 
 	it("the new session's usage is written after the handoff is recorded (handoff-L8)", async () => {
-		for (const bin of ["codex-acp", "codex-acp.cmd"])
+		for (const bin of ["codex", "codex.cmd"])
 			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
 		const report = {
 			summary: "Pool exhausted",

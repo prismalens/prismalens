@@ -9,12 +9,17 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	THREAD_RECORDS_PATH,
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
+import {
+	apiOriginOf,
+	optIntoOwnAdapters,
+	setFirstRunDone,
+} from "../steps/product";
 
 /** A git call as a person with a name would make it; the machine's own config never leaks in. */
 export function git(cwd: string, ...args: string[]): string {
@@ -62,6 +67,13 @@ export async function resetWorkspace(page: Page): Promise<void> {
 			{ timeout: 30_000, intervals: [1_000] },
 		)
 		.toBe(true);
+	// Factory reset also brings back first run's screen; journeys start past it, as pairing does.
+	await setFirstRunDone(
+		page,
+		true,
+		apiOriginOf(test.info().project.use.baseURL),
+	);
+	await optIntoOwnAdapters(page);
 	const { data } = (await (
 		await page.request.get("/api/repositories?limit=100")
 	).json()) as { data: { id: string }[] };

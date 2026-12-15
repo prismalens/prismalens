@@ -10,6 +10,10 @@ export type Api = (
 export function arg(name: string): string | undefined;
 export function sleep(ms: number): Promise<void>;
 export function stateDir(name: string): string;
+export function pairClient(
+	url: string,
+	env?: Record<string, string | undefined>,
+): Promise<{ api: Api; cookie: string }>;
 export function connect(url: string): Promise<{ api: Api; cookie: string }>;
 export function startThread(
 	api: Api,

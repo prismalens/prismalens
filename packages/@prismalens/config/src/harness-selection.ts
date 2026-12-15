@@ -3,8 +3,9 @@
 
 import { accessSync, constants as fsConstants, statSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
-import { shippedAdapter } from "@prismalens/agent-adapters";
+import { shippedAdapter, shippedVersion } from "@prismalens/agent-adapters";
 import {
+	type ComponentId,
 	HARNESS_AUTO_ORDER,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
@@ -89,8 +90,23 @@ export function windowsInstallOnPath(
 	return scanPath(bin, pathEnv, options).windowsOnly;
 }
 
-/** What to spawn for a row, and whether it is the adapter PrismaLens ships. */
+export interface LaunchCopy {
+	version: string;
+	entry: string;
+	pathDirs: string[];
+	args: string[];
+}
+
+export type LaunchCopies = Partial<Record<ComponentId, LaunchCopy | null>>;
+export type AgentSource = "managed" | "own";
+
 export interface HarnessLaunch {
+	pathDirs?: string[];
+	source: AgentSource;
+	version: string | null;
+	adapter: { source: AgentSource | "bundled"; version: string | null } | null;
+	companionPath?: string;
+	fellBack?: "managed-missing";
 	command: string;
 	/** Goes before the row's `acpArgs`. */
 	args: string[];
@@ -113,6 +129,9 @@ export function isExecutableFile(
 }
 
 export interface LaunchProbe {
+	copies?: LaunchCopies;
+	source?: AgentSource;
+	ownAdapter?: boolean;
 	isOnPath?: (bin: string) => boolean;
 	/** The shipped adapter's script; none when `isOnPath` is injected, as for `windowsInstall`. */
 	shippedAdapter?: (pkg: string) => string | null;
@@ -124,60 +143,74 @@ export interface LaunchProbe {
 	isExecutable?: (path: string) => boolean;
 }
 
-/**
- * How a row starts (#818): its binary on PATH, the user's own install, wins;
- * else the adapter PrismaLens ships, once its companion (the agent) is on PATH.
- * A set binary path replaces the PATH lookup of the agent itself (#907).
- * Null: not installed.
- */
-export function harnessLaunch(
-	d: Pick<HarnessDescriptor, "binary" | "companionBinary" | "adapterPackage">,
-	probe: LaunchProbe = {},
-): HarnessLaunch | null {
-	const onPath = probe.isOnPath ?? isOnPath;
-	const shipped =
-		probe.shippedAdapter ?? (probe.isOnPath ? () => null : shippedAdapter);
-	const pathLaunch = (): HarnessLaunch | null => {
-		if (!d.binary) return null;
-		let command = d.binary;
-		if (d.adapterPackage && !probe.isOnPath) {
-			const selected = resolveOnPath(d.binary);
-			if (!selected) return null;
-			command = resolve(selected);
-		} else if (!onPath(d.binary)) return null;
-		return { command, args: [], env: {}, shipped: false };
-	};
-	if (probe.binaryPath) {
-		const canRun = probe.isExecutable ?? ((p: string) => isExecutableFile(p));
-		if (!canRun(probe.binaryPath)) return null;
-		if (!d.companionBinary)
-			return {
-				command: probe.binaryPath,
-				args: probe.launchArgs ?? [],
-				env: {},
-				shipped: false,
-			};
-		// The path is the agent's CLI; the adapter that drives it is ours, else one on PATH.
-		const script = d.adapterPackage ? shipped(d.adapterPackage) : null;
-		return script ? shippedLaunch(script) : pathLaunch();
-	}
-	if (!d.binary) return null;
-	const selected = pathLaunch();
-	if (selected) return selected;
-	if (!d.adapterPackage || !d.companionBinary || !onPath(d.companionBinary))
-		return null;
-	const script = shipped(d.adapterPackage);
-	return script ? shippedLaunch(script) : null;
+export function selectedCopy(
+	row: Pick<HarnessDescriptor, "managed">,
+	probe: LaunchProbe,
+) {
+	return row.managed && probe.source !== "own"
+		? probe.copies?.[row.managed.cli]
+		: undefined;
 }
 
-function shippedLaunch(script: string): HarnessLaunch {
-	return {
-		command: process.execPath,
-		args: [script],
-		// The desktop's backend is Electron-as-Node; its child must be too.
-		env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {},
-		shipped: true,
+export function harnessLaunch(
+	row: Pick<
+		HarnessDescriptor,
+		"binary" | "companionBinary" | "adapterPackage" | "managed"
+	>,
+	probe: LaunchProbe = {},
+): HarnessLaunch | null {
+	const copy = selectedCopy(row, probe);
+	const binary = copy?.entry ?? probe.binaryPath;
+	const onPath = probe.isOnPath ?? isOnPath;
+	if (!copy && binary && !(probe.isExecutable ?? isExecutableFile)(binary))
+		return null;
+	const env: Record<string, string> = copy ? { ...row.managed?.env } : {};
+	const launch: HarnessLaunch = {
+		...(copy?.pathDirs.length ? { pathDirs: copy.pathDirs } : {}),
+		command: binary ?? row.binary,
+		args: copy?.args ?? probe.launchArgs ?? [],
+		env,
+		shipped: false,
+		source: copy ? "managed" : "own",
+		version: copy?.version ?? null,
+		adapter: null,
 	};
+	if (copy === null || (!copy && probe.source === "managed"))
+		launch.fellBack = "managed-missing";
+	if (!row.adapterPackage || !row.companionBinary)
+		return binary || (row.binary && onPath(row.binary)) ? launch : null;
+
+	const companion =
+		binary ?? (probe.isOnPath ? null : resolveOnPath(row.companionBinary));
+	if (companion) launch.companionPath = companion;
+	if (probe.ownAdapter) {
+		const own = probe.isOnPath
+			? onPath(row.binary) && row.binary
+			: resolveOnPath(row.binary);
+		if (!own) return null;
+		launch.command = probe.isOnPath ? own : resolve(own);
+		launch.adapter = { source: "own", version: null };
+		return launch;
+	}
+	if (!companion && !probe.isOnPath?.(row.companionBinary)) return null;
+	const adapter = row.managed?.adapter && probe.copies?.[row.managed.adapter];
+	const bundled =
+		probe.shippedAdapter ?? (probe.isOnPath ? () => null : shippedAdapter);
+	const script = adapter?.entry ?? bundled(row.adapterPackage);
+	if (!script) return null;
+	launch.command = process.execPath;
+	launch.args = [script];
+	launch.shipped = true;
+	launch.adapter = adapter
+		? { source: "managed", version: adapter.version }
+		: {
+				source: "bundled",
+				version: probe.shippedAdapter
+					? null
+					: shippedVersion(row.adapterPackage),
+			};
+	if (process.versions.electron) env.ELECTRON_RUN_AS_NODE = "1";
+	return launch;
 }
 
 /** The `local` agent's command and arguments, from Settings (#907). */
@@ -205,6 +238,9 @@ export type HarnessSelection =
 	  };
 
 export interface HarnessSelectionInput {
+	copies?: LaunchCopies;
+	agentSource?: Partial<Record<HarnessId, AgentSource>>;
+	ownAdapter?: Partial<Record<HarnessId, boolean>>;
 	/** The pinned harness id: PRISMALENS_HARNESS, or the persisted setting. */
 	envHarness?: string;
 	/** Which of the two pinned it; the refusal names that one (#337 run e, G15). */
@@ -286,6 +322,9 @@ export function launchProbeOf(
 	const local = id === "local" ? input.localAgent : null;
 	const binaryPath = local ? local.command : input.binaryPaths?.[id];
 	return {
+		...(input.copies ? { copies: input.copies } : {}),
+		...(input.agentSource?.[id] ? { source: input.agentSource[id] } : {}),
+		...(input.ownAdapter?.[id] ? { ownAdapter: true } : {}),
 		...(input.isOnPath ? { isOnPath: input.isOnPath } : {}),
 		...(input.shippedAdapter ? { shippedAdapter: input.shippedAdapter } : {}),
 		...(input.isExecutable ? { isExecutable: input.isExecutable } : {}),

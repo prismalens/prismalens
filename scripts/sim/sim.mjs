@@ -27,11 +27,11 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { cpuLoad } from "../../packages/@prismalens/registry/src/ui/stamp.ts";
 import { buildForSim } from "../build-cache.mjs";
-import { freePort } from "../fakes/conditions/lib.mjs";
+import { freePort, pairClient } from "../fakes/conditions/lib.mjs";
 import { installFakeAgent } from "../fakes/fake-acp-agent.mjs";
 import {
 	liveLinks,
@@ -103,6 +103,25 @@ function pairLink(
 	} catch {
 		return null;
 	}
+}
+
+/** Opts each agent whose adapter is one of the `installed` fakes into the copy on PATH. */
+async function useFakeAdapters(
+	/** @type {string} */ url,
+	/** @type {Record<string, string | undefined>} */ env,
+	/** @type {string[]} */ installed,
+) {
+	// Built output, so imported only once a sim needs it.
+	const { HARNESS_REGISTRY } = await import(
+		"../../packages/@prismalens/config/dist/harness.js"
+	);
+	const ownAdapter = Object.fromEntries(
+		Object.values(HARNESS_REGISTRY)
+			.filter((h) => h.adapterPackage && installed.includes(h.binary))
+			.map((h) => [h.id, true]),
+	);
+	const { api } = await pairClient(url, env);
+	await api("/settings/harness", { method: "PATCH", body: { ownAdapter } });
 }
 
 /** The selected conditions, read from the registry. @returns {SimCondition[]} */
@@ -539,7 +558,11 @@ async function up() {
 	mkdirSync(fakebin, { recursive: true });
 	// --real-agents: the agents installed on this machine answer, not the fakes (pnpm sim real-agent).
 	const fakeAgents = !foreground && !flag("--real-agents");
-	if (fakeAgents) installFakeAgent(fakebin, { mcp: true, stateDir: fakes });
+	const installed = fakeAgents
+		? installFakeAgent(fakebin, { mcp: true, stateDir: fakes }).map((p) =>
+				basename(p),
+			)
+		: [];
 	// The caller's PRISMALENS_CONDITIONS add preload-only fakes no condition names, e.g. fake-code-host.
 	const api = [
 		...new Set([
@@ -611,6 +634,8 @@ async function up() {
 	};
 	const url = booted.url;
 	save({ url, health: booted.health, workspace: booted.workspace });
+	// A run takes an adapter on PATH only when opted in; before any stage starts one.
+	if (fakeAgents) await useFakeAdapters(url, stageEnv, installed);
 	log(`app ready on ${url}; staging ${conditions.length} condition(s)`);
 
 	const rows = [];
