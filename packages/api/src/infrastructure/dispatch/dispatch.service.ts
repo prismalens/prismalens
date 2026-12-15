@@ -62,6 +62,7 @@ import {
 	ScheduledRunSchema,
 	systemWritten,
 } from "@prismalens/contracts";
+import type { Prisma } from "@prismalens/database";
 import {
 	type AskResult,
 	classifyFailure,
@@ -190,6 +191,15 @@ import type { RequestedSecrets, RunPorts } from "./run-ports.js";
 import { sweepSecretFiles } from "./secret-files.js";
 
 export type { InvestigationJobData };
+
+function jobInput(data: InvestigationJobData) {
+	return {
+		investigationId: data.threadId,
+		incidentId: data.incidentId,
+		payload: JSON.stringify(data),
+		priority: PRIORITY_ORDER[data.priority ?? "normal"] ?? 3,
+	};
+}
 
 /** What boot reads before it writes anything, to decide which cut-off runs resume (#981). */
 interface BootContext {
@@ -1384,12 +1394,16 @@ export class DispatchService
 		while (this.settling.size > 0) await Promise.all(this.settling);
 	}
 
-	/**
-	 * Enqueue an investigation. Returns the job id, or null when the row could not be
-	 * written — the caller treats that as an enqueue failure and marks the investigation
-	 * failed rather than leaving it pending forever.
-	 */
-	/** A run whose job a schedule committed in its own transaction (#979): open its relay and wake the loop. */
+	admitInvestigationJob(
+		tx: Prisma.TransactionClient,
+		data: InvestigationJobData,
+	) {
+		return new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue(
+			jobInput(data),
+		);
+	}
+
+	/** Only expose the run to the relay and dispatcher after its job commits. */
 	startAdmitted(investigationId: string): void {
 		this.streamRelay.attach(investigationId);
 		void this.dispatcher.tick();
@@ -1399,12 +1413,7 @@ export class DispatchService
 		data: InvestigationJobData,
 	): Promise<string | null> {
 		try {
-			const jobId = await this.store.enqueue({
-				investigationId: data.threadId,
-				incidentId: data.incidentId,
-				payload: JSON.stringify(data),
-				priority: PRIORITY_ORDER[data.priority ?? "normal"] ?? 3,
-			});
+			const jobId = await this.store.enqueue(jobInput(data));
 			// Attach the relay at enqueue time, exactly as the Redis subscription used to
 			// be opened here: the buffer must exist before the run's first event.
 			this.streamRelay.attach(data.threadId);

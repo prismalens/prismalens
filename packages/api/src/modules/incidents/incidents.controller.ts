@@ -41,6 +41,7 @@ import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
+import { startRun } from "../investigations/start-run.js";
 import { ReferencesService } from "../references/references.service.js";
 import type { CreateIncidentDto, UpdateIncidentDto } from "./dto/index.js";
 import { IncidentsService, type MergeRefusal } from "./incidents.service.js";
@@ -304,17 +305,16 @@ export class IncidentsController {
 					const choice = await this.requireReadyHarness(runChoice(input));
 
 					// A second click returns the running investigation instead of a second session on the user's quota (#637).
-					const { investigation, created } = await this.investigationsService
-						.startOrGet({
-							incidentId: input.id,
-							afterResolve: isIncidentEnded(incident.status),
-							triggerType: "manual",
-							title: input.brief?.trim().split("\n")[0]?.slice(0, 120) || null,
-							accessLevel: input.accessLevel ?? null,
-						})
-						.catch((error: unknown) =>
-							this.rethrowRunStartError(error, input.id),
-						);
+					const { investigation, created, jobId } = await this.startIncidentRun(
+						incident,
+						input.brief?.trim().split("\n")[0]?.slice(0, 120) || null,
+						{
+							...(input.brief ? { brief: input.brief } : {}),
+							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
+							...choice,
+							...(attachments.length ? { attachments } : {}),
+						},
+					);
 					if (!created) {
 						return {
 							incidentId: input.id,
@@ -323,14 +323,6 @@ export class IncidentsController {
 							queued: false,
 						};
 					}
-
-					const jobId = await this.enqueueRun(incident, investigation.id, {
-						...(input.brief ? { brief: input.brief } : {}),
-						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
-						...choice,
-						...(attachments.length ? { attachments } : {}),
-					});
-					// Only a stored job is a sent message: a failed admission keeps the draft (#1024).
 					if (jobId)
 						await consumeAfterSend(
 							this.drafts,
@@ -373,18 +365,20 @@ export class IncidentsController {
 						threadId: null,
 						scope: input.draftScope ?? `new:incident:${input.id}`,
 					});
-					const { investigation, created } = await this.investigationsService
-						.startOrGet({
-							incidentId: input.id,
-							afterResolve: isIncidentEnded(incident.status),
-							triggerType: "manual",
+					const { investigation, created, jobId } = await this.startIncidentRun(
+						incident,
+						(input.text || attachments[0]?.name || "").slice(0, 120),
+						{
 							kind: "chat",
-							title: (input.text || attachments[0]?.name || "").slice(0, 120),
-							accessLevel: input.accessLevel ?? null,
-						})
-						.catch((error: unknown) =>
-							this.rethrowRunStartError(error, input.id),
-						);
+							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
+							...choice,
+							chat: {
+								text: input.text,
+								...(attachments.length ? { attachments } : {}),
+								...(context ? { context } : {}),
+							},
+						},
+					);
 					// Never hand the message to the live run silently (#673 review M7).
 					if (!created) {
 						const runs = await this.investigationsService.findByIncidentId(
@@ -397,17 +391,6 @@ export class IncidentsController {
 							data: { liveInvestigationId: investigation.id },
 						});
 					}
-					const jobId = await this.enqueueRun(incident, investigation.id, {
-						kind: "chat",
-						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
-						...choice,
-						chat: {
-							text: input.text,
-							...(attachments.length ? { attachments } : {}),
-							...(context ? { context } : {}),
-						},
-					});
-					// Only a stored job is a sent message: a failed admission keeps the draft (#1024).
 					if (jobId) {
 						await this.references.cite(investigation.id, input);
 						await consumeAfterSend(
@@ -516,31 +499,43 @@ export class IncidentsController {
 	}
 
 	/** The job for a new run; only connectionIds ride in it, credentials are fetched on demand. */
-	private async enqueueRun(
+	private async startIncidentRun(
 		incident: NonNullable<Awaited<ReturnType<IncidentsService["findById"]>>>,
-		investigationId: string,
+		title: string | null,
 		extra: Partial<InvestigationJobData>,
-	): Promise<string | null> {
+	) {
 		const integrations =
 			await this.integrationsService.getIntegrationsForService(
 				incident.serviceId ?? undefined,
 			);
-		return this.dispatchService.addInvestigationJob({
-			incidentId: incident.id,
-			threadId: investigationId,
-			priority: this.mapPriorityToJobPriority(incident.priority),
-			context: {
-				title: incident.title,
-				severity: incident.severity,
-				alertCount: incident.alertCount,
-				serviceName: incident.service?.name,
+		return startRun(
+			this.investigationsService,
+			this.dispatchService,
+			{
+				incidentId: incident.id,
+				afterResolve: isIncidentEnded(incident.status),
+				triggerType: "manual",
+				...(extra.kind === "chat" ? { kind: "chat" } : {}),
+				title,
+				accessLevel: extra.accessLevel ?? null,
 			},
-			connectionIds: integrations.map((i) => i.connectionId),
-			alerts: incident.alerts
-				? incident.alerts.map((a: Record<string, unknown>) => toFiringAlert(a))
-				: undefined,
-			...extra,
-		});
+			{
+				priority: this.mapPriorityToJobPriority(incident.priority),
+				context: {
+					title: incident.title,
+					severity: incident.severity,
+					alertCount: incident.alertCount,
+					serviceName: incident.service?.name,
+				},
+				connectionIds: integrations.map((i) => i.connectionId),
+				alerts: incident.alerts
+					? incident.alerts.map((a: Record<string, unknown>) =>
+							toFiringAlert(a),
+						)
+					: undefined,
+				...extra,
+			},
+		).catch((error: unknown) => this.rethrowRunStartError(error, incident.id));
 	}
 
 	private mapPriorityToJobPriority(
