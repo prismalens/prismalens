@@ -16,9 +16,34 @@ import {
 } from "vitest";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { getEditor, settleEditor } from "./composer/editor/test-helpers";
+import { seedNewThread } from "./composer/quote";
 import { NewThread } from "./NewThread";
 
 const startThread = vi.fn(async () => ({ investigationId: "t1" }));
+const forkThread = vi.fn(async () => ({ investigationId: "child" }));
+const parent = { id: "t0", harness: "claude-code" } as const;
+const claude = {
+	id: parent.harness,
+	label: "Claude Code",
+	installed: true,
+	checked: { outcome: "answers-acp" },
+	models: { source: "harness", entries: [] },
+};
+const opencode = {
+	...claude,
+	id: "opencode",
+	label: "OpenCode",
+	readiness: {
+		rating: {
+			rating: "broken",
+			component: "opencode",
+			version: "2.5.1",
+			note: "cancel never returns",
+		},
+	},
+};
+let forking = false;
+vi.mock("./CarryLine", () => ({ CarryLine: () => null }));
 
 vi.mock("@/components/agent/AgentPicker", () => ({
 	ModelChip: () => <span data-testid="model-chip" />,
@@ -26,8 +51,8 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({
-		harnesses: [],
-		effective: undefined,
+		harnesses: forking ? [claude, opencode] : [],
+		effective: forking ? claude : undefined,
 		model: "",
 		models: {},
 		efforts: {},
@@ -43,7 +68,7 @@ vi.mock("@/lib/api/hooks", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: startThread }),
-	useForkThread: () => ({ mutateAsync: vi.fn() }),
+	useForkThread: () => ({ mutateAsync: forkThread }),
 	useThreadSettings: () => ({ data: undefined }),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
@@ -83,6 +108,8 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+	forking = false;
+	forkThread.mockClear();
 	startThread.mockClear();
 	localStorage.clear();
 	container = document.createElement("div");
@@ -116,6 +143,59 @@ const sendBtn = () =>
 	container.querySelector<HTMLButtonElement>('[data-testid="composer-send"]');
 const inputBox = () =>
 	container.querySelector<HTMLElement>('[data-testid="composer-input"]');
+
+it("Run anyway on a Claude Code fork warns about the selected OpenCode version and sends consent for OpenCode", async () => {
+	forking = true;
+	seedNewThread("fork", {
+		quotes: [],
+		references: [],
+		forkOf: { id: parent.id },
+		harness: parent.harness,
+	});
+	const draw = async (agent?: string) => {
+		await act(async () =>
+			root.render(
+				<NewThread
+					draft="fork"
+					subject={{ kind: "none" }}
+					branch={null}
+					agent={agent}
+				/>,
+			),
+		);
+		await settleEditor();
+	};
+	await draw();
+	const box = inputBox();
+	if (!box) throw new Error("composer-input missing");
+	await act(async () => {
+		getEditor(box).commands.insertContent("continue");
+	});
+	expect(sendBtn()?.disabled).toBe(false);
+	await draw("opencode");
+	expect(container.textContent).toContain(
+		"OpenCode 2.5.1 doesn't work with PrismaLens: cancel never returns.",
+	);
+	expect(sendBtn()?.disabled).toBe(true);
+	expect(forkThread).not.toHaveBeenCalled();
+	const accept = Array.from(container.querySelectorAll("button")).find(
+		(b) => b.textContent?.trim() === "Run anyway",
+	);
+	if (!accept) throw new Error("Run anyway missing");
+	await act(async () => accept.click());
+	expect(forkThread.mock.calls).toEqual([
+		[
+			{
+				id: "t0",
+				mode: "fork",
+				text: "continue",
+				harness: "opencode",
+				acceptRating: true,
+			},
+		],
+	]);
+	expect(startThread).not.toHaveBeenCalled();
+});
 
 describe("NewThread holds Send while runBaseLoading is true (COMP1)", () => {
 	it("disables Send and ignores Enter while runBaseLoading is true, then sends once runBase arrives", async () => {
