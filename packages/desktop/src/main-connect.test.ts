@@ -25,6 +25,8 @@ const h = vi.hoisted(() => {
 			options: { webPreferences?: Record<string, unknown> };
 			loads: string[];
 			sent: unknown[][];
+			/** What `webContents.isCrashed()` answers. */
+			crashed: boolean;
 		}>,
 		emitted: [] as Array<{ kind: string }>,
 		flush: (() => Promise.resolve()) as () => Promise<void>,
@@ -86,7 +88,7 @@ vi.mock("electron", () => {
 	};
 	const makeWindow = (options: { webPreferences?: Record<string, unknown> }) => {
 		const events = new EventEmitter();
-		const record = { options, loads: [] as string[], sent: [] as unknown[][] };
+		const record = { options, loads: [] as string[], sent: [] as unknown[][], crashed: false };
 		h.windows.push(record);
 		const webContents = deep({
 			on: events.on.bind(events),
@@ -95,6 +97,7 @@ vi.mock("electron", () => {
 			isLoading: () => false,
 			isLoadingMainFrame: () => false,
 			isDestroyed: () => false,
+			isCrashed: () => record.crashed,
 			send: (...args: unknown[]) => record.sent.push(args),
 		});
 		return deep({
@@ -403,7 +406,10 @@ it.each([
 	60_000,
 );
 
-it("sends a clicked notification's path to the loaded window as a route and reloads nothing", async () => {
+const NOTIFICATION_PATH = "/incidents/i1/conversation?thread=t1";
+
+/** Boots the local window, shows one notification, and clicks it with the renderer live or crashed. */
+async function clickNotification(crashed: boolean) {
 	const { window, records } = await bootWindow(LOCAL);
 	const emitted = (kind: string) => h.emitted.filter((e) => e.kind === kind);
 	await vi.waitFor(() => expect(emitted("tick")).not.toEqual([]));
@@ -416,11 +422,23 @@ it("sends a clicked notification's path to the loaded window as a route and relo
 	});
 	await vi.advanceTimersByTimeAsync(15_000);
 	await vi.waitFor(() => expect(emitted("notification")).toHaveLength(1));
+	window.crashed = crashed;
 	await h.command?.({ id: 1, op: "click-notification", index: 0 } as never);
+	return window;
+}
+
+it("sends a clicked notification's path to the loaded window as a route and reloads nothing", async () => {
+	const window = await clickNotification(false);
 	expect(window.sent.filter(([c]) => c === "prismalens:route")).toEqual([
-		["prismalens:route", "/incidents/i1/conversation?thread=t1"],
+		["prismalens:route", NOTIFICATION_PATH],
 	]);
 	expect(window.loads).toEqual([`${LOCAL}/`]);
+}, 60_000);
+
+it("loads a clicked notification's exact URL, and sends no route, when the window is on the app's origin but its renderer crashed", async () => {
+	const window = await clickNotification(true);
+	expect(window.sent.filter(([c]) => c === "prismalens:route")).toEqual([]);
+	expect(window.loads).toEqual([`${LOCAL}/`, `${LOCAL}${NOTIFICATION_PATH}`]);
 }, 60_000);
 
 it("holds a quit with no backend of its own until the browser session is flushed", async () => {
@@ -443,7 +461,7 @@ it("holds a quit with no backend of its own until the browser session is flushed
 	expect(quit()).toBe(0);
 }, 60_000);
 
-it("pairs this computer's window again on the first boot after the browser session moved, redeeming a fresh operator link into the app's own session", async () => {
+it("pairs this computer's window on a fresh pairing, redeeming a fresh operator link into the app's own session", async () => {
 	const redeems: Array<{ url: string; origin: string | null; body: unknown }> = [];
 	const { window } = await bootWindow(LOCAL, () => {
 		h.realPairing = true;

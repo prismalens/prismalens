@@ -202,15 +202,20 @@ function DesktopBrowserView({
 					className="col-start-1 row-start-1"
 					style={{ visibility: state?.focused ? "hidden" : undefined }}
 				>
-					{state?.refused
-						? `Not opened: ${state.refused}. PrismaLens opens only http and https pages here.`
-						: state?.login
-							? "This page asks for a browser login, which this panel does not answer. Open it in your browser."
-							: state?.temporary === "locked"
-								? "Another PrismaLens window is using this browser's sign-ins. Sign-ins here won't be kept after you quit."
-								: state?.temporary === "unavailable"
-									? "PrismaLens couldn't open the browser profile. Sign-ins here won't be kept after you quit."
-									: "Separate from PrismaLens. Sign-ins are kept on this computer."}
+					{state?.refused ? (
+						`Not opened: ${state.refused}. PrismaLens opens only http and https pages here.`
+					) : state?.login ? (
+						"This page asks for a browser login, which this panel does not answer. Open it in your browser."
+					) : state?.temporary ? (
+						<>
+							{state.temporary === "locked"
+								? "Profile in use elsewhere."
+								: "Browser profile unavailable."}{" "}
+							<span>Sign-ins here won't be kept after you quit.</span>
+						</>
+					) : (
+						"Separate from PrismaLens. Sign-ins are kept on this computer."
+					)}
 				</span>
 				{state?.focused && (
 					<span className="col-start-1 row-start-1">{LEAVE_HINT}</span>

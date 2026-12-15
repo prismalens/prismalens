@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -286,12 +286,13 @@ describe("reset and the browser lock", () => {
 
 	it("refuses a home whose browser lock another process holds, leaving the home intact", async () => {
 		const { env, ws } = useScratchEnv();
+		const manifest = readFileSync(join(ws, "home.json"));
 		await startHolder(ws, env);
 		const { exitCalls, errorCalls } = await runReset();
 		expect(errorCalls).toEqual([["PrismaLens is open on this home. Quit it first."]]);
 		expect(exitCalls).toEqual([[1]]);
-		expect(existsSync(join(ws, "home.json"))).toBe(true);
-		expect(existsSync(join(ws, "data", "nested", "app.db"))).toBe(true);
+		expect(readFileSync(join(ws, "home.json"))).toEqual(manifest);
+		expect(readFileSync(join(ws, "data", "nested", "app.db"), "utf8")).toBe("db");
 	});
 
 	it("resets a home whose lock holder crashed", async () => {

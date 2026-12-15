@@ -250,6 +250,11 @@
 	}
 }
 
+/* The page behind the desktop browser guest, always the light system canvas. */
+:root {
+	--browser-guest-surface: Canvas;
+}
+
 /* roles:begin, written by scripts/role-tokens.ts from styles/colors.ts */
 :root {
 	--canvas: oklch(0.975 0.004 235);

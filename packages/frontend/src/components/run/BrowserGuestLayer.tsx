@@ -37,7 +37,7 @@ export function BrowserGuestLayer() {
 				width: "anchor-size(width, 0px)",
 				height: "anchor-size(height, 0px)",
 				colorScheme: "light",
-				backgroundColor: "Canvas",
+				backgroundColor: "var(--browser-guest-surface)",
 			}}
 			src={`about:blank#${token}`}
 		/>

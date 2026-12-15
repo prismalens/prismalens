@@ -11,7 +11,10 @@ export function navigateWindow(
 	base: string,
 	path: string,
 ) {
-	if (isAppOrigin(window.webContents.getURL(), base))
+	if (
+		!window.webContents.isCrashed() &&
+		isAppOrigin(window.webContents.getURL(), base)
+	)
 		window.webContents.send("prismalens:route", path);
 	else void window.loadURL(base + path);
 }

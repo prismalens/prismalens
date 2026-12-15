@@ -120,6 +120,7 @@ async function main() {
 			cookie: req.headers.cookie ?? null,
 			ua: req.headers["user-agent"],
 			referer: req.headers.referer ?? null,
+			hasAuthorization: req.headers.authorization !== undefined,
 		});
 		if (req.url === "/to-tel") {
 			res.writeHead(302, { location: "tel:123" });
@@ -187,11 +188,35 @@ async function main() {
 	};
 
 	const appUa = app.userAgentFallback;
-	await session.defaultSession.cookies.set({
+	// Distinct values ensure the second restart cannot pass with the first cookie (#1520).
+	const deviceCookie = {
 		url: base,
 		name: "prismalens_device",
-		value: "app-secret",
-	});
+		value: `app-secret-${phase}`,
+	};
+	const cookieStore = session.defaultSession.cookies;
+	if (mode === "write") {
+		await cookieStore.set({
+			...deviceCookie,
+			expirationDate: Math.floor(Date.now() / 1000) + 3600,
+		});
+		await cookieStore.flushStore();
+	} else if (phase === "locked") await cookieStore.set(deviceCookie);
+	if (mode === "write" || mode === "read") {
+		const expected = `app-secret-${phase.replace(/read$/, "write")}`;
+		const [stored] = await cookieStore.get({
+			url: base,
+			name: "prismalens_device",
+		});
+		check(
+			`the app's persistent device cookie is ${mode === "write" ? "written and flushed" : "read back from the earlier phase"} in the default session`,
+			stored?.value === expected &&
+				stored.session === false &&
+				typeof stored.expirationDate === "number" &&
+				stored.expirationDate > Date.now() / 1000,
+			{ stored, expected },
+		);
+	}
 
 	const secret = path.join(home, "secret.txt");
 	writeFileSync(secret, "pl-file-secret");
@@ -251,6 +276,14 @@ async function main() {
 	});
 	guardAppWindow(win, () => base);
 	attachBrowser(win, () => base, true);
+	// Registered after the guard, so it sees each attach as the guard left it.
+	const attachEvents = [];
+	win.webContents.on("will-attach-webview", (event, _prefs, params) => {
+		attachEvents.push({
+			prevented: event.defaultPrevented,
+			params: { ...params },
+		});
+	});
 	await win.loadURL(`${base}/app`);
 
 	// The guest layer's webview carries only these; main drops both. Partition, preload
@@ -270,7 +303,7 @@ async function main() {
 			const old = document.querySelector("webview[data-guest]");
 			if (token && old?.getAttribute("src") === "about:blank#" + token) return;
 			old?.remove();
-			if (!token) return;
+			if (!token || window.__hold) return;
 			const w = document.createElement("webview");
 			w.dataset.guest = "";
 			for (const [k, v] of Object.entries(${JSON.stringify(hostile)})) w.setAttribute(k, v);
@@ -529,9 +562,6 @@ async function main() {
 	// Every webview main did not just authorise, the used token included.
 	const used = await app$("window.__tokens.at(-1)");
 	for (const attributes of [
-		{ src: `${base}/evil-partition`, partition: "persist:evil" },
-		{ src: `${base}/evil-preload`, preload: evilPreloadUrl },
-		{ src: `${base}/evil-node`, nodeintegration: "" },
 		{ src: fileUrl },
 		{ src: "about:blank#forged" },
 		{ src: `about:blank#${used}` },
@@ -543,6 +573,69 @@ async function main() {
 		guests().length === 1 && !seen.some((s) => s.url.startsWith("/evil-")),
 		{ guests: guests().map((g) => g.getURL()), used },
 	);
+
+	// Each hostile attribute meets a fresh, legitimately pending token: the guard must refuse
+	// it, keep the token, and then attach a clean webview carrying that same token. The
+	// observer above reads the real will-attach-webview event, so no timer decides denial.
+	const mint = async () => {
+		await app$("window.prismalensDesktop.browser.go('clear')");
+		await until(
+			async () =>
+				guests().length === 0 &&
+				(await app$("window.__tokens.at(-1)")) === null,
+		);
+		await app$("window.__hold = true");
+		await open(`${base}/page`);
+		await until(async () => !!(await app$("window.__tokens.at(-1)")));
+		return app$("window.__tokens.at(-1)");
+	};
+	for (const [name, attributes, key, value] of [
+		["partition", { partition: "persist:evil" }, "partition", "persist:evil"],
+		["preload", { preload: evilPreloadUrl }, "preload", evilPreloadUrl],
+		["nodeintegration", { nodeintegration: "" }, "nodeintegration", undefined],
+	]) {
+		const token = await mint();
+		const mark = attachEvents.length;
+		await inject(win, { src: `about:blank#${token}`, ...attributes });
+		await until(() => attachEvents.length > mark);
+		const refusal = attachEvents[mark];
+		// The guard's preventDefault is already in; this only lets a wrongful attach surface.
+		await wait(300);
+		const refusedOk =
+			typeof token === "string" &&
+			refusal?.prevented === true &&
+			refusal.params.src === `about:blank#${token}` &&
+			(value === undefined
+				? key in refusal.params
+				: refusal.params[key] === value) &&
+			guests().length === 0;
+		await app$(
+			`document.querySelectorAll("webview:not([data-guest])").forEach((w) => w.remove())`,
+		);
+		await app$(
+			`(() => { const w = document.createElement("webview"); w.dataset.guest = "";
+			w.setAttribute("src", "about:blank#" + ${JSON.stringify(token)});
+			w.style.cssText = "display:flex;width:600px;height:400px";
+			document.body.append(w); })()`,
+		);
+		const clean = await until(
+			() =>
+				attachEvents.length > mark + 1 &&
+				guests().length === 1 &&
+				guests()[0].getURL() === `${base}/page`,
+		);
+		guest = guests()[0];
+		check(
+			`a live token rejects ${name} and then admits a clean webview`,
+			refusedOk &&
+				clean &&
+				attachEvents[mark + 1].prevented === false &&
+				guest.session !== session.defaultSession,
+			{ token, refusal, clean, events: attachEvents.slice(mark) },
+		);
+	}
+	await app$("window.__hold = false");
+	await go(`${base}/page`);
 
 	for (const [name, code] of [
 		["webview.loadURL", `w.loadURL(${JSON.stringify(fileUrl)})`],
@@ -653,6 +746,16 @@ async function main() {
 		"a login box is never answered and is said (#977 OBJ-020)",
 		login?.login === true,
 		login,
+	);
+	const authRequests = seen.filter((s) => s.url === "/auth");
+	check(
+		"no credentials accompany the login notice: no Authorization header, no app cookie",
+		authRequests.length > 0 &&
+			authRequests.every(
+				(s) => !s.hasAuthorization && !s.cookie?.includes("app-secret"),
+			) &&
+			(await state())?.login === true,
+		authRequests,
 	);
 
 	await go(before);

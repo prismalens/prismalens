@@ -174,14 +174,14 @@ describe("BrowserTab", () => {
 			fake.emitState(makeState({ temporary: "locked", focused: false })),
 		);
 		expect(container.textContent).toContain(
-			"Another PrismaLens window is using this browser's sign-ins. Sign-ins here won't be kept after you quit.",
+			"Profile in use elsewhere. Sign-ins here won't be kept after you quit.",
 		);
 
 		await act(async () =>
 			fake.emitState(makeState({ temporary: "unavailable", focused: false })),
 		);
 		expect(container.textContent).toContain(
-			"PrismaLens couldn't open the browser profile. Sign-ins here won't be kept after you quit.",
+			"Browser profile unavailable. Sign-ins here won't be kept after you quit.",
 		);
 
 		await act(async () =>
@@ -263,7 +263,12 @@ describe("BrowserTab", () => {
 		expect(fake.open).toHaveBeenCalledWith("https://example.com/oauth");
 	});
 
-	it("wires back, forward, reload, and external buttons to browser.go", async () => {
+	it.each([
+		["Back", "back"],
+		["Forward", "forward"],
+		["Reload", "reload"],
+		["Open in your browser", "external"],
+	] as const)("sends %s to browser.go as %s", async (label, action) => {
 		const fake = makeFakeBrowser();
 		window.prismalensDesktop = {
 			platform: "win32",
@@ -277,17 +282,11 @@ describe("BrowserTab", () => {
 			fake.emitState(makeState({ canGoBack: true, canGoForward: true })),
 		);
 
-		for (const [label, action] of [
-			["Back", "back"],
-			["Forward", "forward"],
-			["Reload", "reload"],
-			["Open in your browser", "external"],
-		] as const) {
-			const btn = container.querySelector<HTMLButtonElement>(
-				`button[aria-label="${label}"]`,
-			);
-			await act(async () => btn?.click());
-			expect(fake.go).toHaveBeenCalledWith(action);
-		}
+		fake.go.mockClear();
+		const btn = container.querySelector<HTMLButtonElement>(
+			`button[aria-label="${label}"]`,
+		);
+		await act(async () => btn?.click());
+		expect(fake.go.mock.calls).toEqual([[action]]);
 	});
 });

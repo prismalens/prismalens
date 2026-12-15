@@ -12,6 +12,8 @@ const LPAC =
 const MODIFY = "0x1301bf";
 
 const state = vi.hoisted(() => ({
+	user: { sid: "", local: false },
+	onCall: undefined as ((args: string[]) => void) | undefined,
 	saves: [] as string[],
 	calls: [] as string[][],
 }));
@@ -21,6 +23,7 @@ vi.mock("@prismalens/config", () => ({
 	windowsUserSid: () => state.user.sid,
 	icacls: (args: string[]) => {
 		state.calls.push(args);
+		state.onCall?.(args);
 		if (args[1] !== "/save") return;
 		// Each /save reads the next scripted ACL; the last one repeats.
 		const sddl = state.saves.length > 1 ? state.saves.shift() : state.saves[0];
@@ -39,6 +42,7 @@ beforeEach(() => {
 	guest = join(scratch, "desktop", "guest");
 	state.saves = [];
 	state.calls = [];
+	state.onCall = undefined;
 	state.user = { sid: SID, local: true };
 	Object.defineProperty(process, "platform", { value: "win32" });
 });
@@ -53,6 +57,21 @@ const ace = (sid: string, rights = "FA", flags = "OICI") =>
 const reset = () => state.calls.filter((c) => c[1] === "/reset");
 
 describe("prepareProfileDirectory on Windows", () => {
+	it("repairs explicit extra grants by resetting and restoring the three private grants", () => {
+		const root = join(scratch, "desktop");
+		const safe = `D:P${ace(SID)}${ace("SY")}${ace("BA")}`;
+		state.saves = [safe + ace("S-1-5-32-545")];
+		const grants = [SID, "S-1-5-18", "S-1-5-32-544"].map(id => `*${id}:(OI)(CI)F`);
+		state.onCall = (args) => {
+			if (args[0] === root && args[1] === "/reset") state.saves = ["D:AI"];
+			if (state.saves[0] === "D:AI" && args[0] === root && args[1] === "/inheritance:r" &&
+				args[2] === "/grant:r" && args.slice(3).sort().join() === grants.sort().join())
+				state.saves = [safe];
+		};
+		expect(prepareProfileDirectory(guest)).toBe(root);
+		expect(state.saves).toEqual([safe]);
+	});
+
 	it.each([
 		["entries in another order", `D:PAI${ace("SY")}${ace(SID)}${ace("BA")}`],
 		["a protected ACL without AI", `D:P${ace("BA")}${ace("SY")}${ace(SID)}`],
@@ -81,10 +100,9 @@ describe("prepareProfileDirectory on Windows", () => {
 		const sddl = `D:PAI${ace("BA")}${ace("SY")}${ace(SID)}${extra}`;
 		state.saves = [sddl];
 		expect(() => prepareProfileDirectory(guest)).toThrow(
-			/Unexpected browser permissions/,
+			new Error(`Unexpected browser permissions for ${state.user.sid}: ${sddl}`),
 		);
-		expect(() => prepareProfileDirectory(guest)).toThrow(sddl);
-		expect(reset().length).toBeGreaterThan(0);
+		expect(reset()).toEqual([[join(scratch, "desktop"), "/reset"]]);
 	});
 });
 
@@ -103,20 +121,18 @@ describe("prepareProfileDirectory for a local Administrator", () => {
 		const sddl = `D:PAI${ace("BA")}${ace("SY")}${ace(SID)}${ace("LA")}`;
 		state.saves = [sddl];
 		expect(() => prepareProfileDirectory(guest)).toThrow(
-			/Unexpected browser permissions/,
+			new Error(`Unexpected browser permissions for ${state.user.sid}: ${sddl}`),
 		);
-		expect(() => prepareProfileDirectory(guest)).toThrow(sddl);
-		expect(reset().length).toBeGreaterThan(0);
+		expect(reset()).toEqual([[join(scratch, "desktop"), "/reset"]]);
 	});
 
 	it("refuses LA for a domain RID 500 user, with the actual SDDL", () => {
 		state.user = { sid: ADMIN_SID, local: false };
 		state.saves = [ADMIN_SDDL];
 		expect(() => prepareProfileDirectory(guest)).toThrow(
-			/Unexpected browser permissions/,
+			new Error(`Unexpected browser permissions for ${state.user.sid}: ${ADMIN_SDDL}`),
 		);
-		expect(() => prepareProfileDirectory(guest)).toThrow(ADMIN_SDDL);
-		expect(reset().length).toBeGreaterThan(0);
+		expect(reset()).toEqual([[join(scratch, "desktop"), "/reset"]]);
 	});
 
 	it("still accepts the numeric SID of a local RID 500 user", () => {

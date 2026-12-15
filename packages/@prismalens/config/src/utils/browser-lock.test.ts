@@ -151,6 +151,8 @@ describe("acquireBrowserLock", () => {
 		await other.line("released");
 		const release = taking(home);
 		expect(typeof release).toBe("function");
+		expect([other.child.exitCode, other.child.signalCode]).toEqual([null, null]);
+		expect(process.kill(other.child.pid!, 0)).toBe(true);
 		release?.();
 	});
 
