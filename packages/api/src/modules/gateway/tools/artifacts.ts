@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ARTIFACT_HTML_CHARS } from "@prismalens/contracts/schemas";
+import { ArtifactHtmlSchema } from "@prismalens/contracts/schemas";
 import {
 	defineHarnessTool,
 	fail,
@@ -28,7 +28,7 @@ export function artifactTools(data: ArtifactsData): HarnessTool[] {
 			serves: ANYWHERE,
 			input: z.object({
 				title: z.string().trim().min(1).max(120),
-				html: z.string().min(1).max(ARTIFACT_HTML_CHARS),
+				html: ArtifactHtmlSchema,
 			}),
 			run: async ({ title, html }, ctx) => {
 				const r = await data.publish(ctx.runId, { title, html });

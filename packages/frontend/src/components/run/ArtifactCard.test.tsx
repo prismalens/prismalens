@@ -3,7 +3,10 @@
 // Copyright 2026 Sumit Patel
 
 import type { Artifact, CanonicalEvent } from "@prismalens/contracts";
-import { ARTIFACT_HTML_CHARS } from "@prismalens/contracts/schemas";
+import {
+	ARTIFACT_HTML_CHARS,
+	ArtifactSchema,
+} from "@prismalens/contracts/schemas";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,6 +47,27 @@ const mount = async (a: Artifact) =>
 	act(async () => root.render(<ArtifactCard artifact={a} />));
 
 describe("ArtifactCard", () => {
+	it("draws a page at the Unicode code point cap inline and larger", async () => {
+		const html = `<p>${"🌙".repeat(ARTIFACT_HTML_CHARS - 7)}</p>`;
+		const page = ArtifactSchema.parse({ ...artifact, html });
+		expect(
+			ArtifactSchema.safeParse({ ...page, html: `${html}x` }).success,
+		).toBe(false);
+		await mount(page);
+		expect(
+			container.querySelector("iframe")?.getAttribute("srcdoc")?.endsWith(html),
+		).toBe(true);
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="artifact-open"]')
+				?.click(),
+		);
+		const larger = document.querySelector(
+			'[data-testid="artifact-frame-larger"]',
+		);
+		expect(larger?.getAttribute("srcdoc")?.endsWith(html)).toBe(true);
+	});
+
 	it("draws the title and the page in a frame that allows nothing", async () => {
 		await mount(artifact);
 		expect(container.textContent).toContain("Pool timeline");

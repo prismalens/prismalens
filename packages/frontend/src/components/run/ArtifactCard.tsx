@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { Artifact } from "@prismalens/contracts";
-import { ARTIFACT_HTML_CHARS } from "@prismalens/contracts/schemas";
+import { ArtifactHtmlSchema } from "@prismalens/contracts/schemas";
 import { Maximize2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { Block } from "@/components/kit/Block";
@@ -37,7 +37,7 @@ function themeStyle(): string {
 
 /** "" while the page cannot be drawn, else the srcdoc. */
 function drawable(html: string): string | null {
-	if (!html.trim() || html.length > ARTIFACT_HTML_CHARS) return null;
+	if (!html.trim() || !ArtifactHtmlSchema.safeParse(html).success) return null;
 	return html;
 }
 
