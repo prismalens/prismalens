@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { Logger } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import type { AgentInstallService } from "../harness/agent-install.service.js";
@@ -568,9 +569,18 @@ describe("autoInstallTick and managed agent releases", () => {
 			throw new Error("agent channels unreachable");
 		});
 		settings.set("update.prefs", notify);
-		await expect(s.autoInstallTick()).resolves.toBe(false);
-		await expect(s.autoInstallTick()).resolves.toBe(false);
-		expect(refresh.mock.calls).toEqual([[], []]);
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		try {
+			await expect(s.autoInstallTick()).resolves.toBe(false);
+			await expect(s.autoInstallTick()).resolves.toBe(false);
+			expect(refresh.mock.calls).toEqual([[], []]);
+			expect(warn.mock.calls).toEqual([
+				["Could not refresh agent updates: Error: agent channels unreachable"],
+				["Could not refresh agent updates: Error: agent channels unreachable"],
+			]);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });
 
