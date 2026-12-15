@@ -71,7 +71,7 @@ async function snapshot(home: string) {
 			select: { value: true },
 		});
 		return {
-			unreadable: servers && !readableSet(servers.value),
+			unreadable: servers && setReadFailure(servers.value),
 			settings: HarnessSettingsSchema.parse(
 				(await read("HARNESS")) ?? { harness: "auto" },
 			),
@@ -88,16 +88,16 @@ async function snapshot(home: string) {
 	}
 }
 
-function readableSet(value: string): boolean {
+function setReadFailure(value: string): "decrypt" | "schema" | null {
 	try {
 		const key = existingEncryptionKey();
-		if (!key) return false;
+		if (!key) return "decrypt";
 		const servers = TokenVault.fromHex(key).decryptJSON<unknown>(
 			Buffer.from(value, "base64"),
 		);
-		return StoredServersSchema.safeParse(servers).success;
+		return StoredServersSchema.safeParse(servers).success ? null : "schema";
 	} catch {
-		return false;
+		return "decrypt";
 	}
 }
 
@@ -123,6 +123,9 @@ export async function agentDoctor(): Promise<string[]> {
 	if (data?.unreadable)
 		lines.push(
 			"PrismaLens set: can't be read by this version; nothing is sent until it is.",
+		);
+	if (data?.unreadable === "schema")
+		lines.push(
 			"This affects shared servers only. Saved instructions still go to their recipients.",
 		);
 	const settings =

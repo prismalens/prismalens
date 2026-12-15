@@ -237,6 +237,7 @@ describe("agentDoctor (#1486)", () => {
 	});
 
 	const UNREADABLE = "PrismaLens set: can't be read by this version; nothing is sent until it is.";
+	const DELIVERY = "This affects shared servers only. Saved instructions still go to their recipients.";
 	const sharedServer = {
 		name: "docs",
 		def: { type: "http", url: "https://mcp.example/v1", query: [], headers: [] },
@@ -250,7 +251,7 @@ describe("agentDoctor (#1486)", () => {
 	const { hash: _, ...hashless } = sharedServer;
 
 	it.each([
-		["one element lacks `hash`", [sharedServer, { ...hashless, name: "web" }], [UNREADABLE]],
+		["one element lacks `hash`", [sharedServer, { ...hashless, name: "web" }], [UNREADABLE, DELIVERY]],
 		["every element is whole", [sharedServer], []],
 		["no set is stored", null, []],
 	])("says the stored PrismaLens set can't be read only when it can't: %s", async (_case, servers, expected) => {
@@ -263,7 +264,16 @@ describe("agentDoctor (#1486)", () => {
 		}
 		const before = structuredClone(store);
 		const lines = await doctor();
-		expect([lines.filter((l) => l.includes("PrismaLens set")), store]).toEqual([expected, before]);
+		expect([lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions")), store]).toEqual([expected, before]);
+	});
+
+	it("does not promise instruction delivery when the stored servers cannot be decrypted", async () => {
+		vi.stubEnv("PRISMALENS_ENCRYPTION_KEY", "ab".repeat(32));
+		const { store } = world();
+		const value = TokenVault.fromHex("cd".repeat(32)).encryptJSON([sharedServer]).toString("base64");
+		store.AGENT_SHARED_SERVERS = { key: "AGENT_SHARED_SERVERS", value, type: "encrypted" };
+		const lines = await doctor();
+		expect(lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions"))).toEqual([UNREADABLE]);
 	});
 
 	it("counts repeated failures to record what a run left running", async () => {

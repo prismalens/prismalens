@@ -572,6 +572,26 @@ describe("SharedSetSettings with a stored set this version can't read", () => {
 		]).toEqual([2, Node.DOCUMENT_POSITION_FOLLOWING]);
 	});
 
+	it("disables Save when the set becomes unreadable with unsaved instructions", async () => {
+		await render(false);
+		const area = byId("shared-set-instructions-input") as HTMLTextAreaElement;
+		const setter = Object.getOwnPropertyDescriptor(
+			HTMLTextAreaElement.prototype,
+			"value",
+		)?.set;
+		await act(async () => {
+			setter?.call(area, "Cite the runbook.");
+			area.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const save = () =>
+			byId("shared-set-instructions-save") as HTMLButtonElement;
+		expect(save().disabled).toBe(false);
+		await render(true);
+		expect(save().disabled).toBe(true);
+		await render(false);
+		expect([area.value, save().disabled]).toEqual(["Cite the runbook.", false]);
+	});
+
 	it("says nothing of it for a readable set", async () => {
 		await render(false);
 		expect([
