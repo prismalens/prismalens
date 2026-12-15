@@ -12,9 +12,8 @@
 import { execSync } from "node:child_process";
 import { join } from "node:path";
 import { expect, test as setup } from "@playwright/test";
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type { Stack } from "./stacks";
-import { setFirstRunDone } from "./steps/product";
+import { optIntoOwnAdapters, setFirstRunDone } from "./steps/product";
 
 const stacks = JSON.parse(process.env.PRISMALENS_E2E_STACKS ?? "[]") as Stack[];
 
@@ -55,16 +54,7 @@ for (const stack of stacks) {
 			expect(choice.ok(), await choice.text()).toBe(true);
 			// Journeys start past first run's one-time screen; first-run.spec brings it back (#1239).
 			await setFirstRunDone(page, true, `http://localhost:${stack.apiPort}`);
-			// The fake adapters are on PATH; a run takes them only when opted in.
-			const ownAdapter = Object.fromEntries(
-				HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].adapterPackage).map(
-					(id) => [id, true],
-				),
-			);
-			const own = await page.request.patch("/api/settings/harness", {
-				data: { ownAdapter },
-			});
-			expect(own.ok(), await own.text()).toBe(true);
+			await optIntoOwnAdapters(page);
 			await context.storageState({
 				path: join(stack.workspaceDir, "paired-state.json"),
 			});
