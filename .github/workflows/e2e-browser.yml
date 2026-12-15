@@ -115,6 +115,9 @@ jobs:
       # a replay for every unchanged package. A dispatch on its own takes the newest earlier one.
       - name: Restore the turbo cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        env:
+          # Leave time for a cold build and the tests if a cache segment stalls.
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: "2"
         with:
           path: .turbo-cache
           key: turbo-${{ runner.os }}-${{ github.sha }}
