@@ -20,7 +20,7 @@
 		"stage:backend": "node scripts/pack-desktop.mjs",
 		"dist": "pnpm run build && pnpm run stage:backend && node scripts/build-app.mjs dir",
 		"smoke": "node scripts/smoke-desktop.mjs",
-		"test:browser": "pnpm run build && electron scripts/browser-isolation.mjs",
+		"test:browser": "pnpm run build && node scripts/launch-browser-isolation.mjs",
 		"dist:native": "node scripts/build-app.mjs native"
 	},
 	"dependencies": {
