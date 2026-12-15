@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	Bell,
+	Bot,
 	CalendarClock,
 	FileText,
 	FolderGit2,
@@ -388,6 +389,16 @@ export function Palette({
 						],
 		),
 		...[
+			{
+				id: "add-agent",
+				label: "Add agent",
+				icon: Bot,
+				run: () =>
+					void navigate({
+						to: "/settings",
+						search: { tab: "agent", add: true },
+					}),
+			},
 			{
 				id: "add-project",
 				label: "Add project",

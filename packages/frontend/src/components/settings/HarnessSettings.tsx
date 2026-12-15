@@ -15,15 +15,16 @@ import {
 	UNATTENDED_TURN_MINUTES,
 	type UnattendedTurnMinutes,
 } from "@prismalens/contracts";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	AgentModelPicker,
 	EffortChip,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
+import { useManagedJobs } from "@/lib/api/hooks/use-managed-agents";
 import { AddAgentDialog } from "./AddAgentDialog";
 import { agentState, testedHint, versionText } from "./AgentDetail";
 import { UpdateAllButton, useAgentListCtx } from "./AgentLines";
@@ -39,6 +40,7 @@ import {
 	CompactIdleRow,
 	ResumeAfterLimitRow,
 } from "./ConversationSettings";
+import { installText } from "./install-text";
 import { RiskConfirm } from "./RiskConfirm";
 import { SharedSetOffer } from "./SharedSetOffer";
 import { SharedSetSettings } from "./SharedSetSettings";
@@ -78,7 +80,16 @@ import { cn } from "@/lib/utils";
 import { rewindSession, subagentsOnStop } from "./agent-threads.settings";
 import { StatePill } from "./source-words";
 
-export function HarnessSettings() {
+function OpenAddAgent({ open }: { open: (value: boolean) => void }) {
+	const navigate = useNavigate();
+	useEffect(() => {
+		open(true);
+		void navigate({ to: "/settings", search: { tab: "agent" }, replace: true });
+	}, [open, navigate]);
+	return null;
+}
+export function HarnessSettings({ add }: { add?: boolean } = {}) {
+	const jobs = useManagedJobs();
 	const { data, isLoading, isError, refetch } = useHarnesses();
 	const { data: settings, isLoading: settingsLoading } = useHarnessSettings();
 	const setting = settings?.harness ?? "auto";
@@ -90,6 +101,7 @@ export function HarnessSettings() {
 	const listed = harnesses.filter(
 		(h) =>
 			h.installed ||
+			jobs.some((j) => j.agent === h.id) ||
 			h.id === chosen ||
 			h.added ||
 			hasSavedLegacySetup(h, settings?.models?.[h.id as HarnessId]) ||
@@ -149,6 +161,7 @@ export function HarnessSettings() {
 					</AgentListActions>
 				}
 			>
+				{add && <OpenAddAgent open={setAdding} />}
 				{adding && <AddAgentDialog open onOpenChange={setAdding} />}
 				{listed.length === 0 ? (
 					<div className="flex flex-wrap items-center gap-3">
@@ -172,6 +185,7 @@ export function HarnessSettings() {
 						)}
 						{listed.map((harness) => (
 							<AgentRow
+								job={jobs.find((j) => j.agent === harness.id)}
 								key={harness.id}
 								harness={harness}
 								inUse={selection?.harness === harness.id}
@@ -526,9 +540,11 @@ function StrictEnvRow() {
  * row opens the agent's page.
  */
 function AgentRow({
+	job,
 	harness,
 	inUse,
 }: {
+	job?: ReturnType<typeof useManagedJobs>[number];
 	harness: HarnessStatus;
 	inUse: boolean;
 }) {
@@ -579,12 +595,14 @@ function AgentRow({
 				</span>
 			}
 			meta={
-				(note ||
+				(job ||
+					note ||
 					account ||
 					version ||
 					harness.checked ||
 					checkHarness.error) && (
 					<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 whitespace-normal">
+						{job && <span role="status">{installText(job)}</span>}
 						{account && (
 							<span data-testid={`harness-account-${harness.id}`}>
 								{account.label}

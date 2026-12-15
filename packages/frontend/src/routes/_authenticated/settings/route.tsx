@@ -65,7 +65,7 @@ export const validateSettingsSearch = (
 			: undefined;
 	const asked = search.add;
 	const add =
-		tab === "projects" &&
+		(tab === "projects" || (tab === "agent" && !agent)) &&
 		(asked === true || asked === 1 || asked === "1" || asked === "true");
 	return {
 		tab,

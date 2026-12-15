@@ -136,6 +136,11 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadFeed: () => ({ data: undefined }),
 }));
 
+const managed = vi.hoisted(() => ({ jobs: [] as unknown[] }));
+vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
+	useManagedJobs: () => managed.jobs,
+}));
+
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: owner.current }),
 }));
@@ -212,6 +217,32 @@ const allHints = () =>
 	Array.from(container.querySelectorAll("[aria-description]"), (e) =>
 		e.getAttribute("aria-description"),
 	).join("\n");
+
+describe("AboutSettings walked-away install", () => {
+	const FAILED = "1.2.3 failed. Download unavailable.";
+	afterEach(() => {
+		managed.jobs = [];
+	});
+
+	it("shows no install result without a job", async () => {
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(container.textContent).not.toContain(FAILED);
+	});
+
+	it("labels the failed install with its result", async () => {
+		managed.jobs = [
+			{
+				agent: "codex",
+				id: "run",
+				version: "1.2.3",
+				phase: "finished",
+				outcome: { result: "failed", reason: "Download unavailable." },
+			},
+		];
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(container.textContent).toContain(FAILED);
+	});
+});
 
 describe("AboutSettings release channel", () => {
 	it("shows no Release channel row when the API sends no channel", async () => {

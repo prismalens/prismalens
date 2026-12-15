@@ -16,12 +16,16 @@ import { AgentUpdatesService } from "./agent-updates.service.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import { HarnessProbeService } from "./harness-probe.service.js";
+import { ManagedAgentsController } from "./managed-agents.controller.js";
+import { ManagedAgentsService } from "./managed-agents.service.js";
 import { RepoSourceService } from "./repo-source.service.js";
 import { ThreadNamerService } from "./thread-namer.service.js";
 
 @Module({
 	imports: [PrismaModule, ConfigModule],
+	controllers: [ManagedAgentsController],
 	providers: [
+		ManagedAgentsService,
 		{
 			provide: AgentChannels,
 			inject: [PrismaService],
@@ -52,6 +56,7 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 		ThreadNamerService,
 	],
 	exports: [
+		ManagedAgentsService,
 		AgentChannels,
 		AgentInstallService,
 		AgentInstanceService,

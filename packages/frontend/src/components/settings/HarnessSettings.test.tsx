@@ -88,6 +88,11 @@ const { stageSpy, checkHarnessSpy } = vi.hoisted(() => ({
 	checkHarnessSpy: vi.fn(async () => ({})),
 }));
 
+const managed = vi.hoisted(() => ({ jobs: [] as unknown[] }));
+vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
+	useManagedJobs: () => managed.jobs,
+}));
+
 // Its rows have their own tests.
 // Each section has its own tests; this page's tests read only the page (#1180).
 vi.mock("./SharedSetOffer", () => ({ SharedSetOffer: () => null }));
@@ -888,6 +893,34 @@ describe("versionText", () => {
 			tested: null,
 		};
 		expect(versionText(h)).toBeNull();
+	});
+});
+
+describe("HarnessSettings walked-away install", () => {
+	const FAILED = "1.2.3 failed. Download unavailable.";
+	const codexRow = () =>
+		container.querySelector('[data-testid="harness-row-codex"]');
+	afterEach(() => {
+		managed.jobs = [];
+	});
+
+	it("shows no install result without a job", async () => {
+		await act(async () => root.render(<HarnessSettings />));
+		expect(container.textContent).not.toContain(FAILED);
+	});
+
+	it("shows the failure on the missing agent's own row", async () => {
+		managed.jobs = [
+			{
+				agent: "codex",
+				id: "run",
+				version: "1.2.3",
+				phase: "finished",
+				outcome: { result: "failed", reason: "Download unavailable." },
+			},
+		];
+		await act(async () => root.render(<HarnessSettings />));
+		expect(codexRow()?.textContent).toContain(FAILED);
 	});
 });
 
