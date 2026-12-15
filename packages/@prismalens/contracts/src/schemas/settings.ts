@@ -192,6 +192,7 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		label: z.string(),
 		binary: z.string(),
 		installed: z.boolean(),
+		replacementNotice: z.string().optional(),
 		/** The version a compatibility run passed on; null when none has run. */
 		tested: z
 			.object({

@@ -238,6 +238,7 @@ export type HarnessSelection =
 	  };
 
 export interface HarnessSelectionInput {
+	unavailable?: Partial<Record<HarnessId, string>>;
 	copies?: LaunchCopies;
 	agentSource?: Partial<Record<HarnessId, AgentSource>>;
 	ownAdapter?: Partial<Record<HarnessId, boolean>>;
@@ -333,6 +334,12 @@ export function launchProbeOf(
 	};
 }
 
+export function installHint(row: HarnessDescriptor): string {
+	return process.platform === "win32"
+		? (row.installWindows ?? row.install)
+		: row.install;
+}
+
 export function listHarnessStatus(
 	input: HarnessSelectionInput = {},
 ): HarnessStatus[] {
@@ -341,7 +348,8 @@ export function listHarnessStatus(
 		(input.isOnPath ? () => null : (bin: string) => windowsInstallOnPath(bin));
 	return HARNESS_IDS.map((id) => {
 		const d = HARNESS_REGISTRY[id];
-		const installed = !!harnessLaunch(d, launchProbeOf(input, id));
+		const installed =
+			!input.unavailable?.[id] && !!harnessLaunch(d, launchProbeOf(input, id));
 		return {
 			id,
 			label: d.label,
@@ -356,7 +364,7 @@ export function listHarnessStatus(
 			configDir: d.configDir ?? null,
 			providerKeys: [...(d.providerKeys ?? [])],
 			tested: d.tested ?? null,
-			install: d.install,
+			install: installHint(d),
 			defaultModel: d.defaultModel ?? null,
 			modelVia: d.modelVia,
 			loginHint: d.loginHint,
@@ -371,9 +379,12 @@ export function listHarnessStatus(
 /** Every auto-order row's install line, for the no-agent selection reason. */
 function installHints(): string {
 	// The local agent has nothing to install; Settings → Agent sets it up.
-	return HARNESS_AUTO_ORDER.filter((id) => id !== "local")
+	return HARNESS_AUTO_ORDER.filter(
+		(id) => id !== "local" && !HARNESS_REGISTRY[id].legacy,
+	)
 		.map(
-			(id) => `${HARNESS_REGISTRY[id].label}: ${HARNESS_REGISTRY[id].install}`,
+			(id) =>
+				`${HARNESS_REGISTRY[id].label}: ${installHint(HARNESS_REGISTRY[id])}`,
 		)
 		.join("; ");
 }
@@ -382,6 +393,7 @@ export function resolveHarnessSelection(
 	input: HarnessSelectionInput = {},
 ): HarnessSelection {
 	const present = (id: HarnessId) =>
+		!input.unavailable?.[id] &&
 		!!harnessLaunch(HARNESS_REGISTRY[id], launchProbeOf(input, id));
 	const pin = input.envHarness?.trim();
 	if (pin) {
@@ -400,7 +412,9 @@ export function resolveHarnessSelection(
 			return {
 				runnable: false,
 				failure: "pinned-harness-missing",
-				reason: `${pinLabel(source, id)} but ${d.label} is not installed. Install: ${d.install}`,
+				reason:
+					input.unavailable?.[id] ??
+					`${pinLabel(source, id)} but ${d.label} is not installed. Install: ${installHint(d)}`,
 				harness: id,
 				pinnedBy: source,
 			};

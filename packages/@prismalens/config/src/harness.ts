@@ -23,6 +23,7 @@ export {
 	type AuthenticateMethod,
 	type AuthPath,
 	authenticateMethod,
+	automaticRunNotice,
 	type CatalogueSource,
 	type CheckedModes,
 	type ConfigLayout,

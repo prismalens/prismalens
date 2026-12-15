@@ -322,6 +322,7 @@ export interface ComposerProps {
 	accessHint?: string;
 	/** Offer only modes a level maps to: the host stores a level alone (a schedule). */
 	levelModesOnly?: boolean;
+	scheduled?: boolean;
 	/** The message goes to no agent (a note): no agent chips. */
 	agentless?: boolean;
 	noRun?: boolean;
@@ -610,6 +611,7 @@ export function Composer({
 	boxRef,
 	accessHint,
 	levelModesOnly,
+	scheduled,
 	agentless,
 	noRun,
 	emptySend,
@@ -2121,6 +2123,7 @@ export function Composer({
 									{!agentless && (
 										<LockedWhy why={lockedWhy}>
 											<ModelChip
+												scheduled={scheduled}
 												harness={harness}
 												model={choice.model}
 												known={choice.recorded ?? "default"}

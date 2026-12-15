@@ -7,7 +7,7 @@ import { noMode, probed } from "../row.js";
 // Cursor's CLI on the user's own login or key; `acp` is a hidden command with no stability promise (#1235).
 export const cursor = {
 	id: "cursor",
-	label: "Cursor",
+	label: "Cursor (legacy)",
 	binary: "cursor-agent",
 	acpArgs: () => ["acp"],
 	// Signed out, cursor_login fails at once with its login URL instead of opening a browser

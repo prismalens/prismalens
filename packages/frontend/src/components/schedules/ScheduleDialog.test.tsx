@@ -352,6 +352,24 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(document.body.textContent).toContain("Folder needs git first");
 	});
 
+	it("never saves a copied schedule that uses Cursor (legacy), and says its terms bar automated use", async () => {
+		const cursor: Agent = { id: "cursor", label: "Cursor" };
+		agents = {
+			harnesses: [claude, cursor],
+			effective: claude,
+			model: "sonnet",
+		};
+		await render({
+			copyOf: { ...source, harness: "cursor", model: null } as Schedule,
+		});
+		expect(chip()).toBe("cursor:");
+		await send();
+		expect(create).not.toHaveBeenCalled();
+		expect(document.body.textContent).toContain(
+			"Cursor's terms don't allow automated use. Grok Build does.",
+		);
+	});
+
 	it("shows Couldn't load every project. with Retry when the project list has a partial failure", async () => {
 		const retry = vi.fn();
 		reposFailure = { error: new Error("page 2 failed"), partial: true, retry };

@@ -225,7 +225,7 @@ describe("agentDoctor (#1486)", () => {
 
 	it("sends an installed agent with no safe check to Settings without handshaking it", async () => {
 		onPath("cursor-agent");
-		expect(await doctor()).toContain("Cursor: Check in Settings → Agents.");
+		expect(await doctor()).toContain("Cursor (legacy): Check in Settings → Agents.");
 		expect(probeHarness).not.toHaveBeenCalled();
 	});
 

@@ -35,17 +35,20 @@ export const antigravity = defineAgent({
 				steps: ["terminal", "browser"],
 				acp: "oauth-personal",
 				terms: {
+					usagePolicy:
+						"https://policies.google.com/terms/generative-ai/use-policy",
 					runs: "allowed",
 					source: {
-						url: "https://antigravity.google/docs/ide/extensions/acp.md",
-						clause: "Any ACP client can launch Antigravity CLI.",
-						readOn: "2026-11-26",
+						url: "https://antigravity.google/terms/",
+						clause:
+							"such as wrapping it with a third-party user interface (e.g., via agent client protocol), calling it as a tool or subagent from another harness, using the Antigravity CLI in headless mode",
+						readOn: "2026-12-15",
 					},
 					against: {
 						url: "https://antigravity.google/terms",
 						clause:
-							"You must not abuse, harm, interfere with, or disrupt the Service. This includes, but is not limited to, using the Service in connection with products not provided by us.",
-						readOn: "2026-11-26",
+							"(a) using entitlements or credentials (such as OAuth tokens) provided by the Antigravity service directly within third-party software, tools, or services outside the official Antigravity runtime",
+						readOn: "2026-12-15",
 					},
 				},
 			},
@@ -56,12 +59,14 @@ export const antigravity = defineAgent({
 				env: [{ name: "GEMINI_API_KEY" }],
 				acp: "gemini-api-key",
 				terms: {
+					usagePolicy:
+						"https://policies.google.com/terms/generative-ai/use-policy",
 					runs: "allowed",
 					source: {
-						url: "https://antigravity.google/faq.md",
+						url: "https://antigravity.google/docs/ide/extensions/acp.md",
 						clause:
-							"To use a third-party coding agent with Gemini, we recommend using a Gemini Enterprise or Google AI Studio API key.",
-						readOn: "2026-11-26",
+							"Reads `GEMINI_API_KEY` from the agent\u2019s environment, or uses an API key passed by the client in `_meta`",
+						readOn: "2026-12-15",
 					},
 				},
 			},

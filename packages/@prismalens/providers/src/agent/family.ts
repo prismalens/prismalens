@@ -124,6 +124,7 @@ export interface AgentFacts {
 	};
 	/** One line the readiness check shows when the binary is missing; it names `channel`'s command. */
 	install: string;
+	installWindows?: string;
 	installUrl?: string;
 	/** Where `install` gets the agent's CLI from; the nightly probe installs from here (#1013). */
 	channel?: InstallChannel;
@@ -185,6 +186,7 @@ export interface AgentFacts {
 	picksOwnModel?: true;
 	/** The user sets its command and arguments in Settings; no binary is looked up. */
 	commandSetByUser?: true;
+	legacy?: { successor: string; scheduleNotice: string };
 	/** The file its own default permission is read from, as a Settings line names it. */
 	settingsFile?: string;
 	/** Where its own config lives, so What loads reads it from disk (#1180 §3.1); absent, not readable. */
@@ -286,8 +288,8 @@ export function codingPlan(
 			source: {
 				url: "https://www.alibabacloud.com/help/en/model-studio/coding-plan",
 				clause:
-					"Do not use the plan's API key for automated scripts, application backends, or other non-interactive scenarios.",
-				readOn: "2026-11-26",
+					"Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited.",
+				readOn: "2026-12-15",
 			},
 		},
 	};

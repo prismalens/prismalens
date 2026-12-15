@@ -155,11 +155,26 @@ test("check fetches a GitHub blob as its raw file", async () => {
 
 test("the shipped registry answers for Claude Code's Coding Plan key", async () => {
 	const lines = termsLines(await loadAgents(), "claude-code");
-	assert.deepEqual(lines.slice(0, 5), [
+	assert.deepEqual(lines.slice(0, 6), [
 		"claude-code",
 		"  login (Claude account): allowed",
 		'    "Nor does it prevent an end user from signing in to the unmodified Claude Code binary with their own Claude subscription, including where a platform hosts Claude Code as described under *Can customers offer Claude Code in their products?* above." https://code.claude.com/docs/en/legal-and-compliance (read 2026-11-26)',
+		"    usage policy: https://www.anthropic.com/legal/aup",
 		'    against: "Unless previously approved, Anthropic does not allow third party developers to offer claude.ai login or rate limits for their products, including agents built on the Claude Agent SDK." https://code.claude.com/docs/en/agent-sdk/overview (read 2026-11-26)',
 		"  coding-plan (Alibaba Coding Plan key (sk-sp-)): interactive-only",
+	]);
+});
+
+test("the shipped registry prints each agent's separate usage policy link", async () => {
+	const agents = await loadAgents();
+	const policies = (id) =>
+		termsLines(agents, id).filter((l) => l.startsWith("    usage policy: "));
+	assert.deepEqual(policies("codex"), [
+		"    usage policy: https://openai.com/policies/usage-policies/",
+		"    usage policy: https://openai.com/policies/usage-policies/",
+	]);
+	assert.deepEqual(policies("antigravity"), [
+		"    usage policy: https://policies.google.com/terms/generative-ai/use-policy",
+		"    usage policy: https://policies.google.com/terms/generative-ai/use-policy",
 	]);
 });

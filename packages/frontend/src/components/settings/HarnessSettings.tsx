@@ -92,6 +92,9 @@ export function HarnessSettings() {
 			h.installed ||
 			h.id === chosen ||
 			h.added ||
+			(agentFacts(h.id)?.legacy &&
+				(h.envVars?.some((v) => v.state === "set") ||
+					!!settings?.models?.[h.id as HarnessId])) ||
 			h.off ||
 			!!settings?.binaryPaths?.[h.id as HarnessId] ||
 			(!!agentFacts(h.id)?.commandSetByUser && !!settings?.localAgent),
@@ -541,13 +544,15 @@ function AgentRow({
 
 	// The sign-in step sits under its own line, so a narrow row keeps the name readable.
 	const signIn = outcome === "sign-in-needed" && !harness.off;
-	const note = harness.windowsOnlyPath
-		? `Windows install at ${harness.windowsOnlyPath}; can't run in WSL`
-		: signIn
-			? signInNext(harness, "Check")
-			: inUse
-				? "Used by the next run"
-				: null;
+	const note =
+		harness.replacementNotice ??
+		(harness.windowsOnlyPath
+			? `Windows install at ${harness.windowsOnlyPath}; can't run in WSL`
+			: signIn
+				? signInNext(harness, "Check")
+				: inUse
+					? "Used by the next run"
+					: null);
 
 	return (
 		<Row

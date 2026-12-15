@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
+import {
+	type AccessLevel,
+	automaticRunNotice,
+	type HarnessId,
+} from "@prismalens/config/harness";
 import {
 	AUTO_START_ACCESS_LEVEL,
 	projectKindOf,
@@ -251,6 +255,9 @@ export function ScheduleDialog({
 		}
 	}, [when]);
 	const preview = useSchedulePreview(useSettled(recurrence));
+	const unavailable = harness
+		? automaticRunNotice(harness as HarnessId)
+		: undefined;
 	const agent = agents.harnesses.find((h) => h.id === harness);
 	const set = (patch: Partial<WhenForm>) =>
 		setWhen((w) => ({ ...w, ...patch }));
@@ -265,7 +272,12 @@ export function ScheduleDialog({
 	const folder = !!project && projectKindOf(project) === "folder";
 	const level = accessLevel ?? AUTO_START_ACCESS_LEVEL;
 	const input = (text: string): ScheduleInput | null =>
-		recurrence && name.trim() && text.trim() && harness && !folder
+		recurrence &&
+		name.trim() &&
+		text.trim() &&
+		harness &&
+		!folder &&
+		!unavailable
 			? {
 					name: name.trim(),
 					serviceId,
@@ -386,8 +398,17 @@ export function ScheduleDialog({
 								if (next.accessLevel) setAccessLevel(next.accessLevel);
 							}}
 							sendLabel={editing ? "Save" : "Create schedule"}
-							holdSend={!!missing || create.isPending || update.isPending}
-							notice={brief.trim() ? (missing ?? undefined) : undefined}
+							holdSend={
+								!!unavailable ||
+								!!missing ||
+								create.isPending ||
+								update.isPending
+							}
+							scheduled
+							notice={
+								unavailable ??
+								(brief.trim() ? (missing ?? undefined) : undefined)
+							}
 							noFiles
 							levelModesOnly
 							top={

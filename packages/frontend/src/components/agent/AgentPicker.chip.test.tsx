@@ -39,6 +39,8 @@ const opencode: HarnessStatus = {
 	checked: null,
 };
 
+let mockHarnesses: HarnessStatus[] = [opencode];
+
 let mockSettings: Record<string, unknown> = {
 	harness: "opencode",
 	models: {},
@@ -47,7 +49,7 @@ let mockSettings: Record<string, unknown> = {
 vi.mock("@/lib/api/hooks", () => ({
 	useHarnesses: () => ({
 		data: {
-			harnesses: [opencode],
+			harnesses: mockHarnesses,
 			selection: { harness: "opencode" },
 		},
 		isLoading: false,
@@ -179,6 +181,66 @@ describe("ModelChip", () => {
 		} finally {
 			await act(async () => root.unmount());
 			mockSettings = { harness: "opencode", models: {} };
+			document.body.innerHTML = "";
+		}
+	});
+
+	it("on a schedule, a runnable Cursor (legacy) lists no model, says why, and Starred keeps only OpenCode", async () => {
+		const cursor: HarnessStatus = {
+			...opencode,
+			id: "cursor",
+			label: "Cursor",
+			binary: "cursor-agent",
+			models: {
+				source: "harness",
+				asOf: "",
+				entries: [{ id: "cursor-fast", name: "Cursor Fast", status: null }],
+			},
+		};
+		mockHarnesses = [cursor, opencode];
+		mockSettings = {
+			harness: "opencode",
+			models: { cursor: "cursor-fast", opencode: GOOGLE_MODEL },
+		};
+		const onPick = vi.fn();
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		try {
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<ModelChip harness={cursor} model="" onPick={onPick} scheduled />
+					</TooltipProvider>,
+				),
+			);
+			await act(async () =>
+				(
+					host.querySelector("[data-testid=agent-picker]") as HTMLButtonElement
+				).click(),
+			);
+			expect(document.body.textContent).toContain(
+				"Cursor's terms don't allow automated use. Grok Build does.",
+			);
+			const rows = () =>
+				Array.from(
+					document.body.querySelectorAll("[data-testid=model-option]"),
+				).map((r) => r.textContent);
+			expect(rows()).not.toContain("Cursor Fast");
+			await act(async () =>
+				(
+					document.body.querySelector(
+						"[data-testid=rail-starred]",
+					) as HTMLButtonElement
+				).click(),
+			);
+			expect(rows()).toEqual(["Gemini 4 Neon"]);
+			expect(onPick).not.toHaveBeenCalled();
+		} finally {
+			await act(async () => root.unmount());
+			mockHarnesses = [opencode];
+			mockSettings = { harness: "opencode", models: {} };
+			host.remove();
 			document.body.innerHTML = "";
 		}
 	});

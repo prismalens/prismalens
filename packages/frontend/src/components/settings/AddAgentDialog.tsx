@@ -128,7 +128,7 @@ export function AddAgentDialog({
 	const [result, setResult] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 	const agents = (data?.harnesses ?? []).filter(
-		(h) => !agentFacts(h.id)?.commandSetByUser,
+		(h) => !agentFacts(h.id)?.commandSetByUser && !agentFacts(h.id)?.legacy,
 	);
 	const agent = data?.harnesses.find((h) => h.id === picked);
 	const local = !!agentFacts(picked)?.commandSetByUser;

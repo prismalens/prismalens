@@ -15,7 +15,7 @@ const pathOf = (id: string, env: Record<string, string>, sent?: string) =>
 	authPathOf(agent(id).auth, env, sent)?.method.id;
 
 const CODING_PLAN =
-	'its terms say "Do not use the plan\'s API key for automated scripts, application backends, or other non-interactive scenarios." (https://www.alibabacloud.com/help/en/model-studio/coding-plan).';
+	'its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan).';
 
 describe("runsUnder", () => {
 	it("lets every starter use an allowed or unknown path, only a person an interactive-only one, and nobody a never one", () => {
@@ -106,6 +106,45 @@ describe("termsGate", () => {
 			termsGate(agent("antigravity"), {}, "alert", "oauth-personal"),
 			termsGate(agent("claude-code"), {}, "schedule"),
 		]).toEqual([null, null, null]);
+	});
+
+	const AUP = "https://cursor.com/acceptable-use-policy";
+	const AUP_CLAUSE = "Accessing the Service through automated or non-human means, whether through a bot, script, or otherwise";
+
+	it("holds every Cursor sign-in, its login and each env credential, to interactive-only on the acceptable-use clause", () => {
+		const methods = agent("cursor").auth.methods;
+		expect(methods.map((m) => [m.id, m.terms.runs, m.terms.source.url, m.terms.source.clause])).toEqual(
+			methods.map((m) => [m.id, "interactive-only", AUP, AUP_CLAUSE]),
+		);
+		expect(methods.flatMap((m) => (m.env ?? []).map((e) => e.name))).toEqual(expect.arrayContaining(["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"]));
+	});
+
+	const cursorEnvs: [string, Record<string, string>][] = [
+		["its login", {}],
+		["CURSOR_API_KEY", { CURSOR_API_KEY: "cred-1" }],
+		["CURSOR_AUTH_TOKEN", { CURSOR_AUTH_TOKEN: "cred-1" }],
+	];
+
+	it.each(cursorEnvs)("lets a person start Cursor on %s", (_name, env) => {
+		expect(termsGate(agent("cursor"), env, "person")).toBeNull();
+	});
+
+	it.each(cursorEnvs.flatMap(([name, env]) => (["alert", "schedule"] as const).map((starter) => [name, starter, env] as const)))(
+		"refuses a Cursor run on %s started by %s, with the acceptable-use clause",
+		(_name, starter, env) => {
+			expect(termsGate(agent("cursor"), env, starter)).toEqual({
+				refuse: expect.stringMatching(
+					new RegExp(`^Alert and scheduled runs can't use Cursor \\(legacy\\) on .+: its terms say "${AUP_CLAUSE}" \\(${AUP.replace(/\./g, "\\.")}\\)\\. Start it yourself`),
+				),
+			});
+		},
+	);
+
+	it.each(["person", "alert", "schedule"] as const)("lets a %s-started run use Grok's own sign-in and XAI_API_KEY", (starter) => {
+		expect([
+			termsGate(agent("grok"), {}, starter, "grok.com"),
+			termsGate(agent("grok"), { XAI_API_KEY: "xai-1" }, starter),
+		]).toEqual([null, null]);
 	});
 
 	it("refuses every run on a never path and lets every run use an unknown one", () => {

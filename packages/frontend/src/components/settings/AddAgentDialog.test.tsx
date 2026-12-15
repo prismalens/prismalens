@@ -88,6 +88,12 @@ const harnesses: HarnessStatus[] = [
 		checked: checked("failed-to-start", "failed to start"),
 	}),
 	status({
+		id: "grok",
+		label: "Grok Build",
+		runnable: false,
+		checked: checked("sign-in-needed", "sign in needed"),
+	}),
+	status({
 		id: "copilot",
 		label: "GitHub Copilot",
 		installed: false,
@@ -244,9 +250,6 @@ describe("Add agent tiles (#907)", () => {
 		expect(q("add-agent-tile-opencode-state")?.textContent).toBe(
 			"Not installed",
 		);
-		expect(q("add-agent-tile-cursor-state")?.textContent).toBe(
-			"Not responding",
-		);
 		expect(q("add-agent-tile-copilot-state")?.textContent).toBe(
 			"Windows install, can't run in WSL",
 		);
@@ -254,6 +257,14 @@ describe("Add agent tiles (#907)", () => {
 			"Local ACP command",
 		);
 		expect(tileState(status({ checked: null }))).toBe("Ready");
+	});
+
+	it("offers Grok Build and not Cursor (legacy), whose terms bar automated use", async () => {
+		await render();
+		expect(q("add-agent-tile-grok")?.textContent).toContain("Grok Build");
+		expect(q("add-agent-tile-grok-state")?.textContent).toBe("Sign-in needed");
+		expect(q("add-agent-tile-cursor")).toBeNull();
+		expect(q("add-agent-tile-cursor-state")).toBeNull();
 	});
 
 	it("searches the ACP registry under the tiles, without the agents the tiles already are (#911)", async () => {

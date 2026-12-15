@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { probeVersion } from "@prismalens/agent-host";
 import {
 	type AgentCompat,
 	bundledAgentCompat,
@@ -101,6 +102,38 @@ function identity(path: string | null) {
 	} catch {
 		return null;
 	}
+}
+
+export const CURSOR_MOVED =
+	"cursor-agent now runs Grok Build. Choose Grok Build and sign in there to use it.";
+
+let cursorProbe: { key: string; result: Promise<boolean> } | undefined;
+
+// Both CLIs answer ACP, but the unified installer can put Grok behind cursor-agent.
+export async function cursorMoved(settings: HarnessSettings) {
+	const row = HARNESS_REGISTRY.cursor;
+	if (selectedCopy(row, launchProbeOf(settings, "cursor"))) return false;
+	const binary = agentPair("cursor", settings).binary;
+	if (!binary) return false;
+	const key = JSON.stringify(binary);
+	if (cursorProbe?.key !== key) {
+		const result = probeVersion(binary[0], 2500, {
+			PATH: process.env.PATH,
+			SystemRoot: process.env.SystemRoot,
+			PATHEXT: process.env.PATHEXT,
+			ComSpec: process.env.ComSpec,
+			HOME: process.env.HOME,
+			USERPROFILE: process.env.USERPROFILE,
+		}).then((v) => {
+			if ("failure" in v) {
+				if (cursorProbe?.key === key) cursorProbe = undefined;
+				return false;
+			}
+			return v.product?.toLowerCase() === "grok";
+		});
+		cursorProbe = { key, result };
+	}
+	return cursorProbe.result;
 }
 
 export function agentPair(id: HarnessId, settings: HarnessSettings) {

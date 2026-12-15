@@ -85,6 +85,7 @@ export interface Terms {
 	readonly source: TermsSource;
 	/** The strongest clause that reads the other way, kept beside the ruling. */
 	readonly against?: TermsSource;
+	readonly usagePolicy?: string;
 	/** Pages that bear on this path and were not read; required when `runs` is `unknown`. */
 	readonly gaps?: readonly string[];
 }

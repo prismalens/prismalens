@@ -27,8 +27,10 @@ import type { ResolvedInstance } from "./core/harness/agent-instance.service.js"
 import {
 	agentPair,
 	agentReadiness,
+	CURSOR_MOVED,
 	checkInputs,
 	checkRuntimeKey,
+	cursorMoved,
 } from "./core/harness/agent-readiness.js";
 import {
 	ChecksSnapshotSchema,
@@ -144,6 +146,18 @@ export async function agentDoctor(): Promise<string[]> {
 	for (const id of HARNESS_IDS) {
 		const row = HARNESS_REGISTRY[id];
 		if (!row.binary && !settings.localAgent) continue;
+		if (row.legacy) {
+			const saved =
+				settings.harness === id ||
+				settings.added?.includes(id) ||
+				settings.binaryPaths?.[id] ||
+				process.env.PRISMALENS_HARNESS === id;
+			if (await cursorMoved(settings)) {
+				if (saved) lines.push(row.label + ": " + CURSOR_MOVED);
+				continue;
+			}
+			if (!saved && agentPair(id, settings).missing) continue;
+		}
 		const targets: (ResolvedInstance & { label: string })[] = [
 			{ key: id, harness: id, id: null, home: null, label: row.label },
 		];
