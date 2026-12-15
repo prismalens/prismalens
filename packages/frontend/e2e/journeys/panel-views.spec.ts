@@ -536,4 +536,63 @@ test.describe("Panel browser (#973)", () => {
 		expect(all.filter((c) => "bounds" in c)).toEqual([]);
 		expect(all.slice(before).filter((c) => "open" in c)).toEqual([]);
 	});
+
+	test("an older desktop shell without the guest bridge shows the host browser, no guest and none of its calls", async ({
+		page,
+	}) => {
+		await page.addInitScript(() => {
+			const calls: string[] = [];
+			(window as unknown as { __calls: string[] }).__calls = calls;
+			const seen =
+				(name: string) =>
+				(..._args: unknown[]) => {
+					calls.push(name);
+					return () => {};
+				};
+			(window as unknown as { prismalensDesktop: unknown }).prismalensDesktop =
+				{
+					platform: "win32",
+					setTheme: () => {},
+					browser: {
+						open: seen("open"),
+						owner: seen("owner"),
+						setBounds: seen("setBounds"),
+						go: seen("go"),
+						onState: seen("onState"),
+					},
+				};
+		});
+		const pageErrors: string[] = [];
+		page.on("pageerror", (e) => pageErrors.push(e.message));
+		await page.route(
+			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/browser`,
+			(route) =>
+				route.fulfill({
+					status: 200,
+					contentType: "application/json",
+					body: JSON.stringify({
+						engine: "running",
+						engineName: "Microsoft Edge",
+						canDrive: true,
+						tabs: [],
+						agentTab: null,
+					}),
+				}),
+		);
+		await setup(page);
+		await page.getByTestId("panel-toggle").click();
+		await page.getByTestId("panel-tab-browser").click();
+		await expect(page.getByTestId("host-browser")).toBeVisible();
+		await expect(page.getByTestId("browser-empty")).toBeVisible();
+		await expect(page.getByTestId("browser-tab")).toHaveCount(0);
+		await expect(page.getByTestId("browser-slot")).toHaveCount(0);
+		await expect(page.locator("webview")).toHaveCount(0);
+		await expect(page.getByTestId("run-page")).toBeVisible();
+		expect(
+			await page.evaluate(
+				() => (window as unknown as { __calls: string[] }).__calls,
+			),
+		).toEqual([]);
+		expect(pageErrors).toEqual([]);
+	});
 });
