@@ -117,6 +117,7 @@ export interface AgentFacts {
 			| { kind: "acp-registry"; id: string };
 		entry: string;
 		versionFormat?: "calendar";
+		windowsNodeScript?: string;
 		pathDirs?: string[];
 		decompress?: "br";
 		env?: Record<string, string>;

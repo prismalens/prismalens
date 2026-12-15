@@ -17,6 +17,24 @@ import {
 	AgentInstallService,
 } from "./agent-install.service.js";
 
+const libcHost = vi.hoisted(() => ({ family: null as string | null }));
+/** With a family set, the host reads as Linux x64 with that libc; unset, the real host. */
+vi.mock("npm-install-checks", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("npm-install-checks")>();
+	return {
+		...actual,
+		checkPlatform: (...[manifest, force, env]: Parameters<typeof actual.checkPlatform>) =>
+			libcHost.family
+				? actual.checkPlatform(manifest, force, {
+						...env,
+						os: env?.os ?? "linux",
+						cpu: env?.cpu ?? "x64",
+						libc: env?.libc ?? libcHost.family,
+					})
+				: actual.checkPlatform(manifest, force, env),
+	};
+});
+
 vi.setConfig({ testTimeout: 15_000 });
 const OS = process.platform === "win32" ? "windows" : process.platform;
 const HOST = `${OS}-${process.arch === "arm64" ? "aarch64" : "x86_64"}`;
@@ -31,11 +49,16 @@ const routes = new Map<string, unknown>();
 const requests: string[] = [];
 /** Each request's path and Authorization header, over every loopback server. */
 const auths: [string, string | undefined][] = [];
+/** Drops `libc` from answers to an abbreviated-metadata request, as npm's registry does. */
+let abbreviate = false;
 const handle: RequestListener = (req, res) => {
 	const path = decodeURIComponent((req.url ?? "").split("?")[0] ?? "");
 	requests.push(path);
 	auths.push([path, req.headers.authorization]);
-	const body = routes.get(path) ?? 404;
+	let body = routes.get(path) ?? 404;
+	if (abbreviate && typeof body === "object" && !Buffer.isBuffer(body) && String(req.headers.accept).includes("install-v1")) {
+		body = JSON.parse(JSON.stringify(body, (key, value) => (key === "libc" ? undefined : value)));
+	}
 	res.statusCode = typeof body === "number" ? body : 200;
 	const raw = typeof body === "string" || Buffer.isBuffer(body);
 	res.end(raw ? body : JSON.stringify(body));
@@ -57,6 +80,8 @@ beforeEach(async () => {
 afterEach(async () => {
 	vi.useRealTimers();
 	vi.unstubAllEnvs();
+	libcHost.family = null;
+	abbreviate = false;
 	if (user) await rm(user, { recursive: true, force: true });
 	user = "";
 	server.closeAllConnections();
@@ -158,6 +183,41 @@ describe("npm channel", () => {
 		await expect(
 			channels().resolve("copilot", "9.9.9"),
 		).rejects.toMatchObject({ code: "unavailable" });
+	});
+});
+
+describe("an optional dependency of another platform", () => {
+	const wrapperOf = (names: string[]) =>
+		publish("@github/copilot", "2.0.0", {
+			"2.0.0": {
+				optionalDependencies: Object.fromEntries(names.map((n) => [n, "2.0.0"])),
+			},
+		});
+
+	it("is skipped when its package is not published, and the host's package is offered", async () => {
+		publish("cp-host", "2.0.0", { "2.0.0": here });
+		wrapperOf(["cp-missing", "cp-host"]);
+
+		expect(await channels().newest("copilot")).toMatchObject({
+			version: "2.0.0",
+			artifact: npmOffer("cp-host", "2.0.0"),
+		});
+		expect(requests).toContain("/cp-missing");
+		expect(await channels().resolve("copilot", "2.0.0")).toMatchObject(
+			npmOffer("cp-host", "2.0.0"),
+		);
+	});
+
+	it("still fails on a registry fault other than not found, before trying the host's package", async () => {
+		publish("cp-host", "2.0.0", { "2.0.0": here });
+		wrapperOf(["cp-faulty", "cp-host"]);
+		routes.set("/cp-faulty", 403);
+
+		await expect(channels().newest("copilot")).rejects.toMatchObject({
+			code: "E403",
+		});
+		expect(requests).toContain("/cp-faulty");
+		expect(requests).not.toContain("/cp-host");
 	});
 });
 
@@ -408,5 +468,226 @@ describe("install from the npm channel", () => {
 			previous: null,
 			phase: "idle",
 		});
+	});
+});
+
+describe("musl hosts", () => {
+	const linux = { os: ["linux"], cpu: ["x64"] };
+	/** A wrapper whose optional dependencies are `entries`, in declared order. */
+	function wrapped(name: string, entries: [string, object][]) {
+		for (const [dependency, extra] of entries)
+			publish(dependency, "1.0.0", { "1.0.0": { ...linux, ...extra } });
+		const optionalDependencies = Object.fromEntries(entries.map(([key]) => [key, "1.0.0"]));
+		publish(name, "1.0.0", { "1.0.0": { optionalDependencies } });
+	}
+	const declared = (...libc: string[]) => ({ libc });
+
+	it("offers the package that declares musl although abbreviated metadata omits libc", async () => {
+		abbreviate = true;
+		libcHost.family = "musl";
+		wrapped("@github/copilot", [
+			["cp-gnu", declared("glibc")],
+			["cp-alpine", declared("musl")],
+		]);
+		expect(await channels().newest("copilot")).toMatchObject({
+			version: "1.0.0",
+			artifact: npmOffer("cp-alpine", "1.0.0"),
+		});
+	});
+
+	it("offers nothing on a musl host when only a glibc package is declared", async () => {
+		abbreviate = true;
+		libcHost.family = "musl";
+		wrapped("@github/copilot", [["cp-gnu", declared("glibc")]]);
+		expect(await channels().newest("copilot")).toBeNull();
+	});
+
+	it("offers the glibc package on a glibc host from the same metadata", async () => {
+		abbreviate = true;
+		libcHost.family = "glibc";
+		wrapped("@github/copilot", [
+			["cp-gnu", declared("glibc")],
+			["cp-alpine", declared("musl")],
+		]);
+		expect(await channels().newest("copilot")).toMatchObject({
+			artifact: npmOffer("cp-gnu", "1.0.0"),
+		});
+	});
+
+	const unmarked: [string, object][] = [
+		["oc-linux-x64", {}],
+		["oc-linux-x64-musl", {}],
+		["oc-linux-x64-baseline", {}],
+		["oc-linux-x64-baseline-musl", {}],
+	];
+
+	it("prefers the -musl package, primary and baseline, when none declares libc", async () => {
+		libcHost.family = "musl";
+		wrapped("opencode-ai", unmarked);
+		const subject = channels();
+		expect(await subject.newest("opencode")).toMatchObject({
+			artifact: npmOffer("oc-linux-x64-musl", "1.0.0"),
+		});
+		expect(await subject.resolve("opencode", "1.0.0", true)).toMatchObject(
+			npmOffer("oc-linux-x64-baseline-musl", "1.0.0"),
+		);
+	});
+
+	it("keeps the unmarked glibc packages on a glibc host", async () => {
+		libcHost.family = "glibc";
+		wrapped("opencode-ai", unmarked);
+		const subject = channels();
+		expect(await subject.newest("opencode")).toMatchObject({
+			artifact: npmOffer("oc-linux-x64", "1.0.0"),
+		});
+		expect(await subject.resolve("opencode", "1.0.0", true)).toMatchObject(
+			npmOffer("oc-linux-x64-baseline", "1.0.0"),
+		);
+	});
+});
+
+describe("through the npm proxy", () => {
+	let proxy: Server;
+	const proxied: [string, string | undefined][] = [];
+	beforeEach(async () => {
+		proxied.length = 0;
+		proxy = createServer((req, res) => {
+			proxied.push([req.url ?? "", req.headers.authorization]);
+			req.url = new URL(req.url ?? "", origin).pathname;
+			handle(req, res);
+		});
+		const at = await listen(proxy);
+		for (const key of ["NO_PROXY", "no_proxy", "npm_config_noproxy", "NPM_CONFIG_NOPROXY"])
+			vi.stubEnv(key, undefined);
+		await userConfig([
+			`proxy=${at}/`,
+			`https-proxy=${at}/`,
+			`//${new URL(origin).host}/:_authToken=\${PL_FAKE_TOKEN}`,
+		]);
+	});
+	afterEach(async () => {
+		proxy.closeAllConnections();
+		await new Promise((done) => proxy.close(done));
+	});
+
+	it("reads the compatibility manifest through it, without registry credentials", async () => {
+		routes.set("/compat.json", manifest("remote"));
+		const subject = channels();
+		await subject.refresh();
+		expect(proxied).toEqual([[`${origin}/compat.json`, undefined]]);
+		expect(await subject.compatibility()).toEqual(manifest("remote"));
+	});
+
+	it("reads the ACP registry through it, without registry credentials", async () => {
+		acp("1.2.0");
+		expect(await channels().newest("cursor")).toMatchObject(acpOffer("1.2.0"));
+		expect(proxied).toEqual([[`${origin}/acp.json`, undefined]]);
+	});
+
+	it("downloads an archive through it, without registry credentials", async () => {
+		const entry = `agent-cursor${process.platform === "win32" ? ".exe" : ""}`;
+		const cwd = join(home, "packs", "cursor");
+		await mkdir(cwd, { recursive: true });
+		await writeFile(join(cwd, entry), "cursor build", { mode: 0o755 });
+		// Windows launches Cursor as node.exe plus index.js beside the entry.
+		await writeFile(join(cwd, "node.exe"), "node", { mode: 0o755 });
+		await writeFile(join(cwd, "index.js"), "main");
+		await create({ cwd, file: join(cwd, "a.tgz"), gzip: true }, [entry, "node.exe", "index.js"]);
+		const bytes = await readFile(join(cwd, "a.tgz"));
+		routes.set("/cursor.tgz", bytes);
+		routes.set("/acp.json", {
+			version: "1.0.0",
+			agents: [
+				{
+					id: "cursor",
+					version: "1.2.0",
+					distribution: {
+						binary: {
+							[HOST]: {
+								archive: `${origin}/cursor.tgz`,
+								cmd: `./${entry}`,
+								args: ["acp"],
+								sha256: createHash("sha256").update(bytes).digest("hex"),
+							},
+						},
+					},
+				},
+			],
+		});
+		const service = new AgentInstallService({
+			home,
+			channels: channels(),
+			qualify: async () => {},
+		});
+		await service.refresh();
+		await service.install("cursor", "1.2.0");
+
+		expect((await service.status()).cursor).toMatchObject({ active: "1.2.0" });
+		const plain = [`${origin}/acp.json`, `${origin}/cursor.tgz`];
+		expect(proxied.filter(([url]) => plain.includes(url))).toEqual([
+			[plain[0], undefined],
+			[plain[1], undefined],
+		]);
+	});
+});
+
+describe("a manifest from a newer app", () => {
+	const rule = { range: ">=1.0.0", rating: "broken", note: "kept", by: "nightly" };
+	const kept = { schema: 1, components: { codex: { ranges: [rule], withdrawn: [] } } };
+	const fetched = async (body: unknown) => {
+		routes.set("/compat.json", body);
+		const subject = channels();
+		await subject.refresh();
+		return subject.compatibility();
+	};
+
+	it("keeps a known component's rule when the manifest names an unknown component", async () => {
+		const body = {
+			...kept,
+			components: { ...kept.components, "from-the-future": { ranges: [rule], withdrawn: [] } },
+		};
+		expect(await fetched(body)).toEqual(kept);
+	});
+
+	it("keeps a rule that carries an unknown field, at every level", async () => {
+		const body = {
+			schema: 1,
+			generated: "tomorrow",
+			components: { codex: { ranges: [{ ...rule, confidence: 0.9 }], withdrawn: [], owner: "x" } },
+		};
+		expect(await fetched(body)).toEqual(kept);
+	});
+
+	it("drops a malformed sibling rule and keeps the valid ones", async () => {
+		const body = {
+			schema: 1,
+			components: {
+				codex: {
+					ranges: [
+						{ ...rule, range: "not a range" },
+						rule,
+						{ ...rule, rating: "worse" },
+						{ range: ">=1.0.0" },
+					],
+					withdrawn: [],
+				},
+			},
+		};
+		expect(await fetched(body)).toEqual(kept);
+	});
+
+	it("replaces an earlier cached manifest with the tolerant reading", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		const start = Date.now();
+		const subject = channels();
+		routes.set("/compat.json", manifest("first"));
+		await subject.refresh();
+		vi.setSystemTime(start + 61 * 60_000);
+		routes.set("/compat.json", {
+			...manifest("second"),
+			components: { ...manifest("second").components, "from-the-future": { ranges: [], withdrawn: [] } },
+		});
+		await subject.refresh();
+		expect(await subject.compatibility()).toEqual(manifest("second"));
 	});
 });

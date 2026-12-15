@@ -603,6 +603,9 @@ importers:
       tar:
         specifier: 8.0.5
         version: 8.0.5
+      undici:
+        specifier: 7.30.5
+        version: 7.30.5
       unpdf:
         specifier: 3.0.0
         version: 3.0.0
@@ -17855,8 +17858,7 @@ snapshots:
 
   undici@6.29.2: {}
 
-  undici@7.30.5:
-    optional: true
+  undici@7.30.5: {}
 
   unicode-emoji-modifier-base@1.0.0: {}
 

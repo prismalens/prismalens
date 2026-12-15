@@ -43,6 +43,8 @@ export function agentCommand(
 	opts: CommandOpts,
 ): string | null {
 	const path = opts.copy?.entry ?? opts.binaryPath;
+	if (opts.platform === "win32" && row.managed?.windowsNodeScript && opts.copy)
+		args = [...opts.copy.args.slice(0, 1), ...args];
 	const program = path ?? row.companionBinary ?? row.binary;
 	if (!program) return null;
 	const instance = opts.instanceHome ? row.instanceCredentials : undefined;

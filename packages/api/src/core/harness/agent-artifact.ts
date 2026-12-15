@@ -14,11 +14,13 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative, resolve, win32 } from "node:path";
 import { pipeline } from "node:stream/promises";
+import { getCACertificates } from "node:tls";
 import { createBrotliDecompress } from "node:zlib";
 import type { ManagedComponent } from "@prismalens/config";
 import { networkSettings, readNpmConfig } from "@prismalens/config/npm-network";
 import pacote from "pacote";
 import { extract } from "tar";
+import { fetch as download, EnvHttpProxyAgent } from "undici";
 import { openPromise, parseExtraFields } from "yauzl";
 
 export type Artifact =
@@ -67,6 +69,39 @@ export async function npmOptions(registry?: string) {
 			: undefined,
 		ignoreScripts: true,
 	};
+}
+
+// Public URLs use the launcher's proxy and CA, without npm's registry credentials.
+export async function publicDownload(url: URL | string, signal?: AbortSignal) {
+	const net = networkSettings(process.env);
+	const tls = net.NODE_EXTRA_CA_CERTS
+		? {
+				ca: [
+					...getCACertificates(),
+					await readFile(net.NODE_EXTRA_CA_CERTS, "utf8"),
+				],
+			}
+		: undefined;
+	const dispatcher = new EnvHttpProxyAgent({
+		httpProxy: net.HTTP_PROXY,
+		httpsProxy: net.HTTPS_PROXY,
+		noProxy: net.NO_PROXY,
+		proxyTunnel: false,
+		connect: tls,
+		requestTls: tls,
+		proxyTls: tls,
+	});
+	try {
+		const response = await download(url, { signal, dispatcher });
+		if (!response.ok) {
+			await response.body?.cancel();
+			throw new AgentInstallError("unavailable");
+		}
+		return response;
+	} finally {
+		// Graceful close waits for the caller to drain the response body.
+		void dispatcher.close().catch(() => undefined);
+	}
 }
 
 export class AgentInstallError extends Error {
@@ -172,6 +207,13 @@ async function unpackZip(file: string, dir: string, signal?: AbortSignal) {
 	}
 }
 
+function downloadFailed(error: unknown): never {
+	if (error instanceof AgentInstallError) throw error;
+	if (error instanceof Error && "code" in error && error.code === "EINTEGRITY")
+		throw new AgentInstallError("integrity", error);
+	throw new AgentInstallError("unavailable", error);
+}
+
 async function unpack(
 	artifact: Artifact,
 	row: ManagedComponent,
@@ -190,7 +232,9 @@ async function unpack(
 				integrity: artifact.integrity,
 				signal,
 			};
-			await pacote.tarball.file(artifact.spec, file, options);
+			await pacote.tarball
+				.file(artifact.spec, file, options)
+				.catch(downloadFailed);
 			return unpackTar(file, dir, true);
 		}
 	}
@@ -203,12 +247,11 @@ async function unpack(
 		)
 	)
 		throw new AgentInstallError("unavailable");
-	const response = await fetch(url, { signal });
-	if (!response.ok || !response.body) {
-		await response.body?.cancel().catch(() => undefined);
-		throw new AgentInstallError("unavailable");
-	}
-	await pipeline(response.body, createWriteStream(file), { signal });
+	const response = await publicDownload(url, signal).catch(downloadFailed);
+	if (!response.body) throw new AgentInstallError("unavailable");
+	await pipeline(response.body, createWriteStream(file), { signal }).catch(
+		downloadFailed,
+	);
 	if (artifact.kind === "npm") {
 		const hash = await fileHash(file, "sha512");
 		if (`sha512-${hash.toString("base64")}` !== artifact.integrity)

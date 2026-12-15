@@ -105,7 +105,7 @@ function service(opts: {
 	spawn?: ReturnType<typeof fakeInstaller>;
 	build?: string | null;
 	env?: NodeJS.ProcessEnv;
-	agents?: Pick<AgentInstallService, "refresh">;
+	agents?: Pick<AgentInstallService, "refresh" | "sweep">;
 }) {
 	const { prisma, settings, prefsReads } = fakePrisma(opts.running ?? (() => 0));
 	const admission = new AdmissionService();
@@ -510,15 +510,32 @@ describe("autoInstallTick and managed agent releases", () => {
 	const checksOff = '{"autoInstall":"idle","checkForUpdates":false}';
 
 	function withAgents(refresh: () => Promise<void>, running = 0) {
-		const agents = { refresh: vi.fn(refresh) };
+		const agents = { refresh: vi.fn(refresh), sweep: vi.fn(async () => {}) };
 		const made = service({ agents, running: () => running });
 		const noNetwork = vi.fn<typeof fetch>(async () => {
 			throw new Error("no network in this test");
 		});
 		made.s.fetchImpl = noNetwork;
 		made.about.fetchImpl = noNetwork;
-		return { ...made, refresh: agents.refresh };
+		return { ...made, ...agents };
 	}
+
+	it("sweeps old agent files hourly even when network checks are off", async () => {
+		const { s, sweep, refresh, settings } = withAgents(async () => {});
+		settings.set("update.prefs", checksOff);
+		const start = s.now();
+		let now = start + 3_600_000;
+		s.now = () => now;
+		await s.autoInstallTick();
+		expect(sweep.mock.calls).toEqual([[]]);
+		now += 60_000;
+		await s.autoInstallTick();
+		expect(sweep.mock.calls).toEqual([[]]);
+		now += 3_540_000;
+		await s.autoInstallTick();
+		expect(sweep.mock.calls).toEqual([[], []]);
+		expect(refresh.mock.calls).toEqual([]);
+	});
 
 	it.each([
 		["with auto-install off", 0],
@@ -567,7 +584,7 @@ describe("autoInstallTick and managed agent releases", () => {
 	it("skips refresh and restarts the quiet window when reading preferences fails during live work", async () => {
 		let live = 1;
 		const refresh = vi.fn(async () => {});
-		const { s, installer } = service({ agents: { refresh }, running: () => live });
+		const { s, installer } = service({ agents: { refresh, sweep: async () => {} }, running: () => live });
 		await s.setPrefs({ autoInstall: "idle" }, true);
 		let now = Date.now() + 60 * 60_000;
 		s.now = () => now;

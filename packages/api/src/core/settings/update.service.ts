@@ -135,6 +135,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		version: this.version,
 	};
 	private quietSince = clock.now();
+	private nextAgentSweep = clock.now() + 3_600_000;
 	private timer: NodeJS.Timeout | undefined;
 
 	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
@@ -575,6 +576,14 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	/** About's "Install automatically when idle": the same install, once quiet for 15 minutes. */
 	async autoInstallTick(): Promise<boolean> {
 		const now = this.now();
+		if (this.agents && now >= this.nextAgentSweep) {
+			this.nextAgentSweep = now + 3_600_000;
+			void this.agents
+				.sweep()
+				.catch((error) =>
+					this.logger.warn(`Could not sweep agent copies: ${String(error)}`),
+				);
+		}
 		const prefs = await this.tickPrefs();
 		if (prefs && checksOnFor(prefs, this.env))
 			void this.agents
