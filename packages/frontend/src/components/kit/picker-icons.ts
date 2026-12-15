@@ -4,15 +4,15 @@
 import {
 	CircleDot,
 	Eye,
-	Hand,
+	Lock,
 	type LucideIcon,
 	Pencil,
 	Shield,
+	ShieldOff,
 	Signal,
 	SignalHigh,
 	SignalLow,
 	SignalMedium,
-	TriangleAlert,
 } from "lucide-react";
 
 /**
@@ -22,7 +22,7 @@ import {
 const MODE_ICONS: [RegExp, LucideIcon, string][] = [
 	[
 		/bypass|yolo|full|danger/,
-		TriangleAlert,
+		ShieldOff,
 		"Runs every action without asking you.",
 	],
 	[/read|plan/, Eye, "Reads and plans; makes no edits and runs no commands."],
@@ -36,7 +36,7 @@ const MODE_ICONS: [RegExp, LucideIcon, string][] = [
 		Shield,
 		"Acts on its own within the agent's own checks.",
 	],
-	[/manual|default|ask/, Hand, "Every action beyond reading waits for you."],
+	[/manual|default|ask/, Lock, "Every action beyond reading waits for you."],
 ];
 
 const modeRow = (id: string) => {
@@ -54,7 +54,7 @@ export function modeLine(id: string): string | null {
 }
 
 /** A mode that runs every action unasked. */
-export const modeIsDanger = (id: string) => modeRow(id)?.[1] === TriangleAlert;
+export const modeIsDanger = (id: string) => modeRow(id)?.[1] === ShieldOff;
 
 const EFFORT_ICONS: Record<string, LucideIcon> = {
 	minimal: SignalLow,

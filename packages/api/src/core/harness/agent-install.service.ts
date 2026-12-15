@@ -21,7 +21,7 @@ import {
 	homePaths,
 	managedComponents,
 } from "@prismalens/config";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { factMismatches, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type LaunchCopies,
 	shippedAdapter,
@@ -40,6 +40,7 @@ import type { AgentChannels } from "./agent-channels.js";
 export { AgentInstallError };
 
 export interface StagedAgent {
+	archiveUrl?: string;
 	args?: string[];
 	tmp?: string;
 	component: ComponentId;
@@ -50,7 +51,21 @@ export interface StagedAgent {
 	signal?: AbortSignal;
 }
 
-export async function qualifyAgent(staged: StagedAgent) {
+function expectedVersion({ component, version, archiveUrl }: StagedAgent) {
+	if (!archiveUrl || managedComponents[component]?.versionFormat !== "calendar")
+		return version;
+	// The registry gives the date, but Cursor prints the exact build in its download path.
+	const build =
+		/^https:\/\/downloads\.cursor\.com\/lab\/((\d+\.\d+\.\d+)-[a-f0-9]+)\//.exec(
+			archiveUrl,
+		);
+	return build?.[2] === version ? build[1] : version;
+}
+
+export async function qualifyAgent(
+	staged: StagedAgent,
+	reportFacts?: (mismatches: string[]) => void,
+) {
 	const { component, entry, version, signal } = staged;
 	const row = Object.values(HARNESS_REGISTRY).find(
 		(item) =>
@@ -101,7 +116,10 @@ export async function qualifyAgent(staged: StagedAgent) {
 			)?.[row.adapterPackage ?? ""];
 			if (bundled?.version !== version || bundled.script !== basename(entry))
 				throw new AgentInstallError("version");
-		} else if ((await versionOf(entry, 5000, env, home, signal)) !== version) {
+		} else if (
+			(await versionOf(entry, 5000, env, home, signal)) !==
+			expectedVersion(staged)
+		) {
 			throw new AgentInstallError("version");
 		}
 		const prepared = await isolateCheck(
@@ -125,6 +143,7 @@ export async function qualifyAgent(staged: StagedAgent) {
 		});
 		if (!result.raw.initialize)
 			throw new AgentInstallError("qualification", result.detail);
+		reportFacts?.(factMismatches(row.facts, result.raw.initialize));
 	} finally {
 		await discard(home);
 	}
@@ -523,6 +542,7 @@ export class AgentInstallService {
 			const entrySha256 = await digest(files.entry);
 			try {
 				await this.options.qualify({
+					archiveUrl: artifact.kind === "archive" ? artifact.url : undefined,
 					component,
 					version,
 					...files,

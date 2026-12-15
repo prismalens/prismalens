@@ -7,8 +7,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { Logger } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
+import type { AgentInstallService } from "../harness/agent-install.service.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
 import { restartExitCode } from "../lifecycle/restart-exit.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
@@ -103,6 +105,7 @@ function service(opts: {
 	spawn?: ReturnType<typeof fakeInstaller>;
 	build?: string | null;
 	env?: NodeJS.ProcessEnv;
+	agents?: Pick<AgentInstallService, "refresh">;
 }) {
 	const { prisma, settings, prefsReads } = fakePrisma(opts.running ?? (() => 0));
 	const admission = new AdmissionService();
@@ -118,7 +121,7 @@ function service(opts: {
 		...opts.env,
 	};
 	about.env = env;
-	const s = new UpdateService(prisma, about, admission);
+	const s = new UpdateService(prisma, about, admission, opts.agents as AgentInstallService | undefined);
 	s.env = env;
 	s.shutdown = vi.fn();
 	const handoff = vi.fn(() => ({ unref() {} }));
@@ -499,6 +502,111 @@ describe("autoInstallTick", () => {
 		live = 0;
 		now += 5 * 60_000;
 		expect(await s.autoInstallTick()).toBe(false);
+	});
+});
+
+describe("autoInstallTick and managed agent releases", () => {
+	const notify = '{"autoInstall":"notify","checkForUpdates":true}';
+	const checksOff = '{"autoInstall":"idle","checkForUpdates":false}';
+
+	function withAgents(refresh: () => Promise<void>, running = 0) {
+		const agents = { refresh: vi.fn(refresh) };
+		const made = service({ agents, running: () => running });
+		const noNetwork = vi.fn<typeof fetch>(async () => {
+			throw new Error("no network in this test");
+		});
+		made.s.fetchImpl = noNetwork;
+		made.about.fetchImpl = noNetwork;
+		return { ...made, refresh: agents.refresh };
+	}
+
+	it.each([
+		["with auto-install off", 0],
+		["with auto-install off and a run live", 1],
+	])("refreshes agent releases once on each tick %s", async (_name, running) => {
+		const { s, refresh, settings, installer } = withAgents(async () => {}, running);
+		settings.set("update.prefs", notify);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(refresh.mock.calls).toEqual([[]]);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(refresh.mock.calls).toEqual([[], []]);
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("refreshes agent releases during live work with Install when idle on", async () => {
+		const { s, refresh, settings, installer } = withAgents(async () => {}, 1);
+		settings.set("update.prefs", '{"autoInstall":"idle","checkForUpdates":true}');
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(refresh.mock.calls).toEqual([[]]);
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("stops refreshing agent releases once the saved prefs turn checks off", async () => {
+		const { s, refresh, settings } = withAgents(async () => {});
+		settings.set("update.prefs", notify);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(refresh.mock.calls).toEqual([[]]);
+		settings.set("update.prefs", checksOff);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(refresh.mock.calls).toEqual([[]]);
+	});
+
+	it.each([
+		["PRISMALENS_UPDATE_CHECK", "off"],
+		["DO_NOT_TRACK", "1"],
+	])("stops refreshing agent releases under %s=%s", async (name, value) => {
+		const { s, refresh, settings } = withAgents(async () => {});
+		settings.set("update.prefs", notify);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(refresh.mock.calls).toEqual([[]]);
+		s.env[name] = value;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(refresh.mock.calls).toEqual([[]]);
+	});
+
+	it("skips refresh and restarts the quiet window when reading preferences fails during live work", async () => {
+		let live = 1;
+		const refresh = vi.fn(async () => {});
+		const { s, installer } = service({ agents: { refresh }, running: () => live });
+		await s.setPrefs({ autoInstall: "idle" }, true);
+		let now = Date.now() + 60 * 60_000;
+		s.now = () => now;
+		vi.spyOn(s, "prefs").mockRejectedValueOnce(new Error("database unavailable"));
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		try {
+			await expect(s.autoInstallTick()).resolves.toBe(false);
+			expect(refresh.mock.calls).toEqual([]);
+			expect(warn.mock.calls).toEqual([["Could not read update preferences: Error: database unavailable"]]);
+			live = 0;
+			now += 5 * 60_000;
+			expect(await s.autoInstallTick()).toBe(false);
+			expect(installer).not.toHaveBeenCalled();
+			expect(refresh.mock.calls).toEqual([[]]);
+			now += 11 * 60_000;
+			expect(await s.autoInstallTick()).toBe(true);
+			await settled(s);
+		} finally {
+			warn.mockRestore();
+		}
+	});
+
+	it("resolves false when the agent refresh rejects, and tries again next tick", async () => {
+		const { s, refresh, settings } = withAgents(async () => {
+			throw new Error("agent channels unreachable");
+		});
+		settings.set("update.prefs", notify);
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		try {
+			await expect(s.autoInstallTick()).resolves.toBe(false);
+			await expect(s.autoInstallTick()).resolves.toBe(false);
+			expect(refresh.mock.calls).toEqual([[], []]);
+			expect(warn.mock.calls).toEqual([
+				["Could not refresh agent updates: Error: agent channels unreachable"],
+				["Could not refresh agent updates: Error: agent channels unreachable"],
+			]);
+		} finally {
+			warn.mockRestore();
+		}
 	});
 });
 

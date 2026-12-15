@@ -22,12 +22,13 @@ import {
 const live = vi.hoisted(() => ({
 	set: undefined as unknown,
 	sources: [] as unknown[],
+	harnesses: [] as unknown[],
 	sourcesLoading: false,
 	preview: vi.fn(),
 }));
 
 vi.mock("@/lib/api/hooks", () => ({
-	useHarnesses: () => ({ data: { harnesses: [] } }),
+	useHarnesses: () => ({ data: { harnesses: live.harnesses } }),
 	useHarnessSettings: () => ({ data: { canEditRuntime: true } }),
 }));
 
@@ -392,6 +393,7 @@ describe("SharedSetView", () => {
 		instructions: "Prefer read-only commands.",
 		instructionsFor: ["claude-code"],
 		revision: "r1",
+		unreadable: false,
 		servers: [
 			server({ missingValues: ["DOCS_TOKEN"], valueNames: ["DOCS_TOKEN"] }),
 			server({
@@ -540,6 +542,65 @@ describe("SharedSetView", () => {
 	});
 });
 
+describe("SharedSetSettings with a stored set this version can't read", () => {
+	const NOTE = "Can't be read by this version";
+	const render = async (unreadable: boolean) => {
+		live.set = {
+			decided: "shared",
+			instructions: "",
+			instructionsFor: [],
+			revision: "r1",
+			servers: [],
+			unreadable,
+		} satisfies SharedSet;
+		await act(async () => root.render(<SharedSetSettings />));
+	};
+	const notes = () =>
+		[...container.querySelectorAll("*")].filter(
+			(el) => el.textContent === NOTE,
+		);
+
+	it("says so once, above the instructions row", async () => {
+		await render(true);
+		const note = notes().at(-1);
+		const row = byId("shared-set-instructions");
+		expect([
+			container.textContent?.split(NOTE).length,
+			note && row
+				? note.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING
+				: null,
+		]).toEqual([2, Node.DOCUMENT_POSITION_FOLLOWING]);
+	});
+
+	it("disables Save when the set becomes unreadable with unsaved instructions", async () => {
+		await render(false);
+		const area = byId("shared-set-instructions-input") as HTMLTextAreaElement;
+		const setter = Object.getOwnPropertyDescriptor(
+			HTMLTextAreaElement.prototype,
+			"value",
+		)?.set;
+		await act(async () => {
+			setter?.call(area, "Cite the runbook.");
+			area.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		const save = () =>
+			byId("shared-set-instructions-save") as HTMLButtonElement;
+		expect(save().disabled).toBe(false);
+		await render(true);
+		expect(save().disabled).toBe(true);
+		await render(false);
+		expect([area.value, save().disabled]).toEqual(["Cite the runbook.", false]);
+	});
+
+	it("says nothing of it for a readable set", async () => {
+		await render(false);
+		expect([
+			byId("shared-set-instructions") !== null,
+			container.textContent?.includes(NOTE),
+		]).toEqual([true, false]);
+	});
+});
+
 describe("SharedSetSettings Copy again", () => {
 	const older = {
 		agent: "codex",
@@ -567,6 +628,7 @@ describe("SharedSetSettings Copy again", () => {
 					fromSource: from,
 				}),
 			],
+			unreadable: false,
 		} satisfies SharedSet;
 		await act(async () => root.render(<SharedSetSettings />));
 		await click("shared-server-copy-again");
@@ -608,5 +670,57 @@ describe("SharedSetSettings Copy again", () => {
 		const first = { ...older, path: "~/a/.codex/config.toml", key: "wiki" };
 		await copyAgain(null, [first, older]);
 		expect(live.preview.mock.calls).toEqual([[older]]);
+	});
+});
+
+describe("SharedSetSettings edits to a stored set this version can't read", () => {
+	const INSTRUCTIONS = "Prefer read-only commands.";
+	beforeEach(async () => {
+		live.harnesses = AGENTS.map((a) => ({ ...a, installed: true }));
+		live.set = {
+			decided: "shared",
+			instructions: INSTRUCTIONS,
+			instructionsFor: ["claude-code"],
+			revision: "r1",
+			servers: [],
+			unreadable: true,
+		} satisfies SharedSet;
+		await act(async () => root.render(<SharedSetSettings />));
+	});
+	afterEach(() => {
+		live.harnesses = [];
+	});
+	/** Omitted or disabled. */
+	const unavailable = (id: string) =>
+		byId(id) === null || (byId(id) as HTMLButtonElement).disabled;
+
+	it("offers no Share a server", () => {
+		expect(unavailable("shared-set-share")).toBe(true);
+	});
+
+	it("offers no membership change for any agent", () => {
+		expect(
+			AGENTS.map((a) => unavailable(`shared-set-agent-${a.id}-switch`)),
+		).toEqual([true, true]);
+	});
+
+	it("keeps the stored instructions visible and offers no edit or Save", () => {
+		const area = byId(
+			"shared-set-instructions-input",
+		) as HTMLTextAreaElement | null;
+		expect([
+			area
+				? area.value
+				: text("shared-set-instructions")?.includes(INSTRUCTIONS),
+			area === null || area.disabled || area.readOnly,
+			unavailable("shared-set-instructions-save"),
+		]).toEqual([area ? INSTRUCTIONS : true, true, true]);
+	});
+
+	it("does not say No shared servers yet", () => {
+		expect([
+			byId("shared-set-instructions") !== null,
+			container.textContent?.includes("No shared servers yet"),
+		]).toEqual([true, false]);
 	});
 });

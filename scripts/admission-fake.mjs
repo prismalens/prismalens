@@ -6,7 +6,13 @@
 // the admission (R1-R11) and the behaviour matrix, so a PR's verdict never depends on a live model (#884, #914).
 //   node scripts/admission-fake.mjs <agent> <cloneDir> [--repeat N] [--only admission|matrix] [--rows a,b] [--require] [--journal]
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -368,6 +374,19 @@ async function main() {
 					);
 				if (problem) {
 					run.failed = true;
+					// Only a completed, error-free exchange can establish a behaviour mismatch.
+					if (
+						process.env.GITHUB_OUTPUT &&
+						out.code === 1 &&
+						verdict.failedChecks.length > 0 &&
+						verdict.failedChecks.every((key) =>
+							["toolRan", "cwdProved", "readAllowed", "reportValid"].includes(
+								key,
+							),
+						) &&
+						run.seen[0].requests.length > 0
+					)
+						appendFileSync(process.env.GITHUB_OUTPUT, "mismatch=true\n");
 					console.log(problem);
 					console.log(out.stdout);
 					console.error(out.stderr.slice(-2000));

@@ -14,6 +14,7 @@ const set: SharedSet = {
 	instructionsFor: ["claude-code", "codex"],
 	revision: "rev-7",
 	servers: [],
+	unreadable: false,
 };
 
 const events = [

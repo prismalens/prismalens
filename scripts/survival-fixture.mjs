@@ -158,6 +158,53 @@ function archiveEntry(dir) {
 const STOP_MESSAGE = "prismalens:stop";
 const STOP_MS = 60_000;
 
+async function approveConnector(node, script, home, port, env) {
+	const pair = spawnSync(node, [script, "pair", "--operator", "--home", home], {
+		env,
+		encoding: "utf8",
+		timeout: 30_000,
+	});
+	const token = pair.stdout?.match(/\/pair#([^\s#]+)/)?.[1];
+	if (pair.status !== 0 || !token) throw new Error("producer pairing failed");
+	const origin = `http://127.0.0.1:${port}`;
+	const headers = { origin, "content-type": "application/json" };
+	const redeemed = await fetch(`${origin}/api/pairing/redeem`, {
+		method: "POST",
+		headers,
+		body: JSON.stringify({ token, name: "Survival fixture" }),
+		signal: AbortSignal.timeout(15_000),
+	});
+	const cookie = redeemed.headers
+		.getSetCookie()
+		.find((entry) => entry.startsWith("prismalens.device."))
+		?.split(";")[0];
+	if (!redeemed.ok || !cookie)
+		throw new Error(`producer redeem returned ${redeemed.status}`);
+	const approved = await fetch(
+		`${origin}/api/settings/agents/shared-set/servers`,
+		{
+			method: "PUT",
+			headers: { ...headers, cookie },
+			body: JSON.stringify({
+				name: "survival",
+				def: {
+					type: "stdio",
+					// Bind the small CLI entry. The bundled runtime exceeds the connector hash limit.
+					command: script,
+					args: ["--version"],
+					env: ["SEED_VALUE"],
+				},
+				values: { SEED_VALUE: "synthetic" },
+				recipients: ["codex"],
+				from: null,
+			}),
+			signal: AbortSignal.timeout(30_000),
+		},
+	);
+	if (!approved.ok)
+		throw new Error(`producer connector approval returned ${approved.status}`);
+}
+
 /**
  * Unpacks the producer archive, boots its own runtime on a scratch home in the run root, stops it,
  * and copies only the inventory's allowlist into a fresh `out` with the marker naming that archive.
@@ -181,18 +228,21 @@ async function seed({ producer, version, out }) {
 	const { node, script } = archiveEntry(unpacked);
 	const home = join(work, "home");
 	const port = await freePort();
+	// A public synthetic key lets a later harness reopen this seed without shipping secrets.
+	const env = {
+		...process.env,
+		PRISMALENS_ENCRYPTION_KEY: producerSha256,
+		PRISMALENS_INSTALL: "standalone",
+		PRISMALENS_TELEMETRY: "off",
+		PRISMALENS_UPDATE_CHECK: "off",
+		PRISMALENS_LOG_FILE_LOCATION: join(work, "logs"),
+	};
 	// The archive's own node, not its pl shim: a shell in between would be what we stop.
 	const child = spawn(
 		node,
 		[script, "up", "--home", home, "--port", String(port), "--no-open"],
 		{
-			env: {
-				...process.env,
-				PRISMALENS_INSTALL: "standalone",
-				PRISMALENS_TELEMETRY: "off",
-				PRISMALENS_UPDATE_CHECK: "off",
-				PRISMALENS_LOG_FILE_LOCATION: join(work, "logs"),
-			},
+			env,
 			stdio: ["ignore", "inherit", "inherit", "ipc"],
 		},
 	);
@@ -201,17 +251,24 @@ async function seed({ producer, version, out }) {
 		child.once("error", fail);
 	});
 	const ok = await Promise.race([ready(port, child), exited.then(() => false)]);
-	if (child.exitCode === null && child.signalCode === null) {
-		child.send(STOP_MESSAGE);
-		const stopped = await Promise.race([
-			exited.then(() => true),
-			new Promise((r) => setTimeout(r, STOP_MS, false).unref()),
-		]);
-		if (!stopped) {
-			child.kill("SIGKILL");
-			await exited;
-			throw new Error(`the producer didn't stop within ${STOP_MS} ms`);
+	const stop = async () => {
+		if (child.exitCode === null && child.signalCode === null) {
+			child.send(STOP_MESSAGE);
+			const stopped = await Promise.race([
+				exited.then(() => true),
+				new Promise((r) => setTimeout(r, STOP_MS, false).unref()),
+			]);
+			if (!stopped) {
+				child.kill("SIGKILL");
+				await exited;
+				throw new Error(`the producer didn't stop within ${STOP_MS} ms`);
+			}
 		}
+	};
+	try {
+		if (ok) await approveConnector(node, script, home, port, env);
+	} finally {
+		await stop();
 	}
 	if (!ok)
 		throw new Error(`the producer's up didn't answer /health/ready on ${port}`);

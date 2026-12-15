@@ -182,6 +182,12 @@ function binScript(prefix, pkg, binary) {
 /** Installs the probe's CLI from its channel under `dir`; returns the bin folder and any adapter. */
 async function install(built, row, probe, dir) {
 	const { channel } = probe;
+	if (process.env.MANAGED_AGENT_BIN && !probe.label?.includes("latest"))
+		return {
+			bin: process.env.MANAGED_AGENT_BIN,
+			adapter:
+				row.adapterPackage && built.adapters.shippedAdapter(row.adapterPackage),
+		};
 	if (row.adapterPackage) {
 		let adapter;
 		if (probe.adapter === "shipped") {
@@ -314,12 +320,20 @@ async function probeOne(built, probe) {
 			env: plan.env,
 			...(plan.sessionMeta ? { sessionMeta: plan.sessionMeta } : {}),
 		});
+		const mismatches = result.raw?.initialize
+			? host.factMismatches(factsFor(row, probe), result.raw.initialize)
+			: [];
+		const incompatible =
+			result.raw?.initialize &&
+			(mismatches.length > 0 ||
+				(typeof result.protocolVersion === "number" &&
+					result.protocolVersion !== host.CLIENT_PROTOCOL_VERSION));
+		if (incompatible && process.env.GITHUB_OUTPUT)
+			appendFileSync(process.env.GITHUB_OUTPUT, "mismatch=true\n");
 		return verdict(result, {
 			keyless: keyless(row.id),
 			protocol: host.CLIENT_PROTOCOL_VERSION,
-			mismatches: result.raw?.initialize
-				? host.factMismatches(factsFor(row, probe), result.raw.initialize)
-				: [],
+			mismatches,
 		});
 	} finally {
 		try {
@@ -356,7 +370,10 @@ async function main() {
 			built: { type: "string" },
 		},
 	});
-	const built = await loadBuilt(values.built ?? ROOT, Boolean(values.all));
+	const built = await loadBuilt(
+		values.built ?? ROOT,
+		Boolean(values.all || process.env.MANAGED_AGENT_BIN),
+	);
 	if (values.agent) {
 		const row = built.registry[values.agent];
 		if (!row?.channel || !values.version) {

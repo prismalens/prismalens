@@ -43,7 +43,11 @@ export function NotificationsSettings() {
 	return (
 		<>
 			<NotifyChoices />
-			<SettingGroup title="Reports" testId="slack-delivery">
+			<SettingGroup
+				title="Reports"
+				testId="slack-delivery"
+				description="Once you save the webhook, PrismaLens automatically posts to its Slack channel after every incident run. Posts include the incident number and title, plus the summary, root cause and next step when available. For failed runs, Slack gets the status and any error instead of a summary. Chats are never posted."
+			>
 				<Pool>
 					<SettingRow
 						label={
@@ -51,7 +55,7 @@ export function NotificationsSettings() {
 								<label htmlFor={switchId}>Post reports to Slack</label>
 								<Help
 									about="Post reports to Slack"
-									text="Each finished report goes to the channel of this webhook."
+									text="Turn this off to remove the webhook and stop automatic posts to its channel."
 								/>
 							</span>
 						}
@@ -146,8 +150,8 @@ export function NotificationsSettings() {
 
 /** What the page promises, stated once (#1101 cat 4 item 8): the browser's limits and what goes out. */
 const NOTIFY_FACTS = [
-	"Notifications and sound come from this browser tab and this instance; no outside service carries them.",
-	"A closed tab cannot notify. Browsers allow notifications only over HTTPS or on localhost, and an iPhone only after Add to Home Screen.",
-	"Phone push is opt-in under Devices. A push carries ids only; the phone fetches the words from this instance.",
-	"Only a report you choose to post to Slack leaves this machine, sent to the webhook above.",
+	"An open tab can show notifications and play sounds directly in your browser.",
+	"Browsers allow notifications only over HTTPS or on localhost, and an iPhone only after Add to Home Screen.",
+	"If you enable phone push under Devices, the push service carries the event type and IDs. Your phone fetches the text from this instance.",
+	"Slack posts are automatic while the webhook is set. If you turn on Share usage counts, PrismaLens also counts Slack delivery attempts without including the report text.",
 ] as const;

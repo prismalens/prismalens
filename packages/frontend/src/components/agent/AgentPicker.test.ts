@@ -256,6 +256,164 @@ describe("the box's chips (#673)", () => {
 		expect(html).toContain('data-locked=""');
 		expect(html).not.toContain('data-testid="access-mode-default"');
 	});
+
+	// The trigger alone: the menu rows beside it carry icons of their own.
+	const accessTrigger = (html: string) => {
+		const trigger = html.match(
+			/<button[^>]*data-testid="access-chip"[^>]*>[\s\S]*?<\/button>/,
+		);
+		expect(trigger).not.toBeNull();
+		return (trigger as RegExpMatchArray)[0];
+	};
+	const opencode = (agentMode?: string) =>
+		renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: claude({
+					id: "opencode",
+					label: "OpenCode",
+					checked: {
+						...(claude().checked as NonNullable<HarnessStatus["checked"]>),
+						modes: [
+							{ id: "build", name: "Build" },
+							{ id: "plan", name: "Plan" },
+						],
+					},
+				}),
+				level: "supervised",
+				agentMode,
+				onPick: () => {},
+			}),
+		);
+
+	it("shows the lock on the trigger when OpenCode's build runs as Ask always, never the unmapped dot", () => {
+		const trigger = accessTrigger(opencode());
+		expect(trigger).toContain('aria-label="Permission: Ask always"');
+		expect(trigger).toContain("lucide-lock");
+		expect(trigger).not.toContain("lucide-circle-dot");
+		expect(trigger).not.toContain("lucide-hand");
+	});
+
+	it("keeps the plan eye on the trigger where no level maps the mode", () => {
+		const trigger = accessTrigger(opencode("plan"));
+		expect(trigger).toContain('aria-label="Permission: Plan"');
+		expect(trigger).toContain("lucide-eye");
+		expect(trigger).not.toContain("lucide-lock");
+		expect(trigger).not.toContain("lucide-circle-dot");
+	});
+
+	it("shows the lock on the trigger for Ask always in the four-level fallback", () => {
+		const trigger = accessTrigger(
+			renderToStaticMarkup(
+				React.createElement(ModeChip, {
+					harness: claude({ checked: null }),
+					level: "supervised",
+					onPick: () => {},
+				}),
+			),
+		);
+		expect(trigger).toContain('aria-label="Permission: Ask always"');
+		expect(trigger).toContain("lucide-lock");
+		expect(trigger).not.toContain("lucide-hand");
+	});
+
+	// The menu rows, not the trigger: a row's left icon and its right-hand caution mark.
+	const modeRows = (harness: HarnessStatus, level: "supervised" | "full-access" = "supervised") => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, { harness, level, onPick: () => {} }),
+		);
+		const row = (id: string) => {
+			const from = html.indexOf(`data-testid="access-mode-${id}"`);
+			expect(from).toBeGreaterThan(-1);
+			const next = html.indexOf('data-testid="access-mode-', from + 1);
+			return html.slice(from, next < 0 ? undefined : next);
+		};
+		return row;
+	};
+	const withModes = (
+		modes: { id: string; name: string }[],
+		permission: { level: "full-access" } | null = null,
+	) =>
+		claude({
+			localDefault: {
+				permission: permission && { ...permission, file: "settings.json", value: "bypassPermissions" },
+			},
+			checked: { ...(claude().checked as NonNullable<HarnessStatus["checked"]>), modes },
+		});
+	const claudeModes = [
+		{ id: "default", name: "Manual" },
+		{ id: "acceptEdits", name: "Accept Edits" },
+		{ id: "auto", name: "Auto" },
+		{ id: "bypassPermissions", name: "Bypass Permissions" },
+		{ id: "yolo", name: "YOLO" },
+	];
+
+	it("warns on Full access only: Auto-accept edits and Auto rows carry no orange triangle", () => {
+		const row = modeRows(withModes(claudeModes));
+		expect(row("default")).not.toContain("lucide-triangle-alert");
+		expect(row("acceptEdits")).not.toContain("lucide-triangle-alert");
+		expect(row("auto")).not.toContain("lucide-triangle-alert");
+		expect(row("acceptEdits")).toContain("lucide-pencil");
+		expect(row("auto")).toContain("lucide-shield");
+		expect(row("auto")).not.toContain("lucide-shield-off");
+		expect(row("bypassPermissions")).toContain("lucide-triangle-alert");
+	});
+
+	it.each([
+		["no agent default", null],
+		["the agent's default", { level: "full-access" as const }],
+	])("puts ShieldOff on the left and the triangle on the right of Full access with %s", (_label, permission) => {
+		const full = modeRows(withModes(claudeModes, permission), "full-access")("bypassPermissions");
+		expect(full).toContain("lucide-shield-off");
+		expect(full).toContain("lucide-triangle-alert");
+		expect(full.indexOf("lucide-shield-off")).toBeLessThan(full.indexOf("lucide-triangle-alert"));
+		expect(full).not.toContain("lucide-circle-dot");
+	});
+
+	it("warns on a dangerous agent mode no level maps to (yolo), with ShieldOff on its left", () => {
+		const yolo = modeRows(withModes(claudeModes))("yolo");
+		expect(yolo).toContain("lucide-shield-off");
+		expect(yolo).toContain("lucide-triangle-alert");
+		expect(yolo.indexOf("lucide-shield-off")).toBeLessThan(yolo.indexOf("lucide-triangle-alert"));
+	});
+
+	// The four-level fallback (an agent that reports no modes): rows carry access-level-<level>.
+	const levelRow = (selected: "supervised" | "auto-edits" | "auto" | "full-access", id: string) => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: claude({ checked: null }),
+				level: selected,
+				onPick: () => {},
+			}),
+		);
+		const from = html.indexOf(`data-testid="access-level-${id}"`);
+		expect(from).toBeGreaterThan(-1);
+		const next = html.indexOf('data-testid="access-level-', from + 1);
+		return html.slice(from, next < 0 ? undefined : next);
+	};
+
+	it("shows a lock, not a hand, on the Ask always row of the four-level fallback", () => {
+		const row = levelRow("auto", "supervised");
+		expect(row).toContain("lucide-lock");
+		expect(row).not.toContain("lucide-hand");
+		expect(row).not.toContain("lucide-triangle-alert");
+	});
+
+	it.each(["auto-edits", "auto"] as const)(
+		"carries no orange triangle on the %s row of the four-level fallback",
+		(id) => {
+			expect(levelRow("supervised", id)).not.toContain("lucide-triangle-alert");
+		},
+	);
+
+	it.each(["supervised", "full-access"] as const)(
+		"puts ShieldOff on the left and the triangle on the right of the fallback's Full access row, with %s picked",
+		(selected) => {
+			const full = levelRow(selected, "full-access");
+			expect(full).toContain("lucide-shield-off");
+			expect(full).toContain("lucide-triangle-alert");
+			expect(full.indexOf("lucide-shield-off")).toBeLessThan(full.indexOf("lucide-triangle-alert"));
+		},
+	);
 });
 
 describe("the model a run uses with none picked, by its real name (#907)", () => {

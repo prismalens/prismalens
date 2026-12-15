@@ -17,6 +17,6 @@ export const notificationsLimits = define.setting({
 	anchor: "notify-limits",
 	label: "Limits and what leaves this machine",
 	sentence:
-		"HTTPS, Home Screen on iPhone, push carries ids only, and only Slack posts go out.",
+		"Browser requirements, phone push data and automatic Slack posts for incident runs.",
 	also: "privacy https ios iphone home screen push data leaves machine",
 });

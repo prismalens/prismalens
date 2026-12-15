@@ -227,13 +227,17 @@ async function main() {
 		redirected,
 	);
 
-	const started = Date.now();
-	await view.webContents.executeJavaScript(`alert("x"); confirm("y"); 1`);
-	check(
-		"a page cannot raise native dialogs",
-		Date.now() - started < 1000,
-		Date.now() - started,
-	);
+	const dialogCheck = "a page cannot raise native dialogs";
+	const confirmed = await Promise.race([
+		view.webContents.executeJavaScript(`alert("x"); confirm("y")`),
+		new Promise((_, reject) => {
+			setTimeout(
+				() => reject(new Error(`${dialogCheck}: timed out after 10 s`)),
+				10_000,
+			).unref();
+		}),
+	]);
+	check(dialogCheck, confirmed === false, confirmed);
 
 	await win.webContents.executeJavaScript(
 		`window.__s=[]; window.prismalensDesktop.browser.go("state")`,

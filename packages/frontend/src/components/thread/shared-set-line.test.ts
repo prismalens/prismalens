@@ -11,6 +11,7 @@ const set = (over: Partial<SharedSet> = {}): SharedSet => ({
 	instructionsFor: ["claude-code", "codex"],
 	revision: "rev-7",
 	servers: [],
+	unreadable: false,
 	...over,
 });
 const opened = (how: string, revision: string, harness = "claude-code") => ({
