@@ -193,7 +193,7 @@ describe("ThreadMenuService fork", () => {
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
 			investigationId: "fork-res-1",
 			jobId: "job-1",
-			queued: false,
+			queued: true,
 		});
 
 		const quoteId = randomUUID();
@@ -209,7 +209,7 @@ describe("ThreadMenuService fork", () => {
 		expect(res).toEqual({
 			investigationId: "fork-res-1",
 			jobId: "job-1",
-			queued: false,
+			queued: true,
 		});
 
 		expect(startSpy).toHaveBeenCalledTimes(1);
@@ -240,7 +240,7 @@ describe("ThreadMenuService fork", () => {
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
 			investigationId: "fork-level-1",
 			jobId: "job-1",
-			queued: false,
+			queued: true,
 		});
 		startSpy.mockClear();
 
@@ -269,7 +269,7 @@ describe("ThreadMenuService fork", () => {
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
 			investigationId: "side-res-1",
-			jobId: null,
+			jobId: "job-1",
 			queued: true,
 		});
 
@@ -277,7 +277,7 @@ describe("ThreadMenuService fork", () => {
 		const res = await menuService.fork(parentId, "side", text);
 		expect(res).toEqual({
 			investigationId: "side-res-1",
-			jobId: null,
+			jobId: "job-1",
 			queued: true,
 		});
 
@@ -301,16 +301,16 @@ describe("ThreadMenuService fork", () => {
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
 			investigationId: "none-res-1",
-			jobId: null,
-			queued: false,
+			jobId: "job-1",
+			queued: true,
 		});
 
 		const longLine = "a".repeat(100);
 		const res = await menuService.fork(parentId, "fork", longLine);
 		expect(res).toEqual({
 			investigationId: "none-res-1",
-			jobId: null,
-			queued: false,
+			jobId: "job-1",
+			queued: true,
 		});
 
 		expect(startSpy).toHaveBeenCalledTimes(1);

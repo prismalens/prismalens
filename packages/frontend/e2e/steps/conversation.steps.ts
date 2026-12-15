@@ -848,8 +848,8 @@ When("I pick an agent not yet checked", async ({ page, agents }) => {
 	await firstPaint(page);
 	await chipNames(page, HARNESS_REGISTRY.grok.label);
 	await expect(
-		page.getByTestId("agent-picker").getByTestId("agent-lettermark"),
-	).toHaveAttribute("data-letters", "GR");
+		page.getByTestId("agent-picker").getByTestId("agent-logo"),
+	).toHaveAttribute("data-brand", "grok");
 });
 
 Then(

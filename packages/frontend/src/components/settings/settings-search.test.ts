@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { allSettings } from "@/components/kit/registry";
 import { SETTINGS_SECTIONS } from "./SettingsFrame";
 import { searchSettings, settingRows } from "./settings-search";
+
+let mockDesktopBridge: {
+	keepAwake?: (enabled?: boolean) => Promise<boolean | null>;
+} | null = null;
+
+vi.mock("@/lib/desktop", () => ({
+	desktopBridge: () => mockDesktopBridge,
+}));
+
+beforeEach(() => {
+	mockDesktopBridge = null;
+});
 
 describe("settings search, read from the registry", () => {
 	it("ranks the Models page's New thread first for 'model'", () => {
@@ -41,5 +53,20 @@ describe("settings search, read from the registry", () => {
 	it("puts every registered setting on a page Settings has", () => {
 		const tabs = new Set<string>(SETTINGS_SECTIONS.map((s) => s.tab));
 		expect(allSettings().filter((s) => !tabs.has(s.page)).map((s) => s.id)).toEqual([]);
+	});
+
+	it("includes keep awake in search results only when desktopBridge().keepAwake is present", () => {
+		mockDesktopBridge = null;
+		expect(searchSettings("keep awake")).toEqual([]);
+
+		mockDesktopBridge = {};
+		expect(searchSettings("keep awake")).toEqual([]);
+
+		mockDesktopBridge = { keepAwake: vi.fn(async () => false) };
+		const hit = searchSettings("keep awake").find(
+			(r) => r.anchor === "general-keep-awake-row",
+		);
+		expect(hit?.name).toBe("Keep the computer awake while agents work");
+		expect(hit?.tab).toBe("general");
 	});
 });

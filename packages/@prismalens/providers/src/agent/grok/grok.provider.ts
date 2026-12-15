@@ -7,7 +7,7 @@ export const grok = defineAgent({
 	id: "agent.grok",
 	family: "agent",
 	name: "Grok Build",
-	mark: { letters: "GR" },
+	mark: { brand: "grok" },
 	order: 47,
 	launch: "grok",
 	skips: [

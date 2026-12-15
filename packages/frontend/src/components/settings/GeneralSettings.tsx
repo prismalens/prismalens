@@ -2,9 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadContextSettings } from "@prismalens/contracts";
+import { useCallback, useEffect, useState } from "react";
 import { settingOf } from "@/components/kit/registry";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
+import { Button } from "@/components/ui/button";
 import {
 	Select,
 	SelectContent,
@@ -12,6 +14,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { type SidebarRest, useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { useOperator } from "@/hooks/use-operator";
 import {
@@ -23,6 +26,7 @@ import {
 	useThreadSettings,
 	useUpdateThreadSettings,
 } from "@/lib/api/hooks/use-threads-orpc";
+import { desktopBridge } from "@/lib/desktop";
 
 const SETTLE_DAYS = [1, 3, 7, 14, 30] as const;
 
@@ -35,6 +39,7 @@ export function GeneralSettings() {
 	return (
 		<>
 			<SidebarGroup sidebarRest={sidebarRest} setSidebarRest={setSidebarRest} />
+			<PowerGroup />
 			<ThreadsGroup />
 			<FilesGroup />
 		</>
@@ -71,6 +76,74 @@ function SidebarGroup({
 							<SelectItem value="folded">Folded</SelectItem>
 						</SelectContent>
 					</Select>
+				</SettingRow>
+			</Pool>
+		</SettingGroup>
+	);
+}
+
+function PowerGroup() {
+	const power = desktopBridge()?.keepAwake;
+	const [enabled, setEnabled] = useState<boolean | null>();
+	const [saving, setSaving] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const apply = useCallback(
+		async (next?: boolean) => {
+			if (!power) return;
+			setSaving(true);
+			setFailed(false);
+			try {
+				setEnabled(await (next === undefined ? power() : power(next)));
+			} catch {
+				setFailed(true);
+			} finally {
+				setSaving(false);
+			}
+		},
+		[power],
+	);
+	useEffect(() => {
+		void apply();
+	}, [apply]);
+	if (!power) return null;
+	const setting = settingOf("general.keepAwake");
+	return (
+		<SettingGroup title="Power">
+			<Pool>
+				<SettingRow
+					label={setting.label}
+					testId={setting.anchor}
+					description={
+						<span>
+							{enabled === null
+								? "Available when agents run on this computer."
+								: setting.sentence}
+						</span>
+					}
+					below={
+						failed && (
+							<span role="alert">
+								{enabled === undefined
+									? "Could not load the power setting."
+									: "Could not save the power setting. Try again."}
+							</span>
+						)
+					}
+				>
+					{enabled === undefined && failed ? (
+						<Button size="sm" variant="ghost" onClick={() => void apply()}>
+							Try again
+						</Button>
+					) : (
+						enabled !== null && (
+							<Switch
+								aria-label={setting.label}
+								checked={enabled ?? false}
+								disabled={saving || enabled === undefined}
+								onCheckedChange={apply}
+							/>
+						)
+					)}
 				</SettingRow>
 			</Pool>
 		</SettingGroup>

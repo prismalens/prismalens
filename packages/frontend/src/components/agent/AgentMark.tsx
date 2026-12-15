@@ -1,19 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AcpMark } from "@prismalens/config/acp-marks";
-import { type ModelMaker, makerLetters } from "@prismalens/config/harness";
+import {
+	HARNESS_REGISTRY,
+	type ModelMaker,
+	makerLetters,
+} from "@prismalens/config/harness";
 import { Star } from "lucide-react";
 import type { CSSProperties } from "react";
-import { type Brand, brandOf, brandUrl } from "@/assets/brands";
+import { type Brand, brandOf, brandUrl, octiconUrl } from "@/assets/brands";
 import { type FactId, fact as factAttr } from "@/components/kit/fact";
 import { agentFacts } from "@/lib/agent-facts";
 import { cn } from "@/lib/utils";
 
-/**
- * An agent's mark is its owner's published logo, in the owner's own colours (`assets/brands.ts`);
- * only an agent with no published logo takes letters. No agent is drawn any other way.
- */
+export const acpOwners = new Map(
+	Object.entries(HARNESS_REGISTRY).flatMap(([id, agent]) =>
+		(agent.acpRegistryIds ?? []).map((alias) => [alias, id] as const),
+	),
+);
+
+/** Draw the mark declared by the agent, including its letter fallback. */
 export function AgentMark({
 	id,
 	className,
@@ -21,11 +27,29 @@ export function AgentMark({
 	id: string;
 	className?: string;
 }) {
-	const brand = brandOf(id);
+	const agent = agentFacts(id);
+	if (agent?.brand) {
+		const size = className?.split(/\s+/).includes("size-5") ? 24 : 16;
+		const src = octiconUrl(agent.brand, size);
+		if (src)
+			return (
+				<svg
+					aria-hidden
+					data-testid="agent-logo"
+					data-brand={agent.brand}
+					{...factAttr("agent")}
+					className={cn("size-4 shrink-0 dark:invert", className)}
+					viewBox={`0 0 ${size} ${size}`}
+				>
+					<image href={src} width={size} height={size} />
+				</svg>
+			);
+	}
+	const brand = brandOf(agent?.brand);
 	if (brand) return <Logo brand={brand} className={className} fact="agent" />;
 	return (
 		<Tile
-			letters={agentFacts(id)?.mark?.letters ?? makerLetters(id)}
+			letters={agent?.mark?.letters ?? makerLetters(id)}
 			className={className}
 			testId="agent-lettermark"
 			fact="agent"
@@ -52,28 +76,34 @@ export function MakerMark({
 	);
 }
 
-/** An ACP registry agent's tile: its registry icon is a single-colour glyph, so it takes letters (#1101). */
+/** Only registry agents without a built-in owner keep their initials. */
 export function RegistryMark({
+	id,
 	mark,
 	className,
 }: {
-	mark: AcpMark | undefined;
+	id: string;
+	mark: string | undefined;
 	className?: string;
 }) {
+	const owner = acpOwners.get(id);
+	if (owner) return <AgentMark id={owner} className={className} />;
 	return (
 		<Tile
-			letters={mark?.letters ?? "?"}
+			letters={mark ?? "?"}
 			className={className}
 			testId="registry-lettermark"
 		/>
 	);
 }
 
-function Logo({
+export function Logo({
+	integration,
 	brand,
 	className,
 	fact,
 }: {
+	integration?: boolean;
 	brand: Brand;
 	className?: string;
 	/** The fact it shows on the screen (`registry/closed/fact.ts`), for an agent's own mark. */
@@ -83,14 +113,17 @@ function Logo({
 	const style = {
 		"--logo-light": `url("${brandUrl(brand, "light")}")`,
 		"--logo-dark": `url("${brandUrl(brand, "dark")}")`,
+		backgroundSize: brand.backgroundSize,
 		minWidth: brand.min?.width,
 		minHeight: brand.min?.height,
 	} as CSSProperties;
 	return (
 		<span
 			aria-hidden
-			data-testid="agent-logo"
+			data-testid={integration ? undefined : "agent-logo"}
+			data-brand-mark={integration ? brand.id : undefined}
 			data-brand={brand.id}
+			data-clear-space={brand.clearSpace}
 			{...factAttr(fact)}
 			style={style}
 			className={cn(

@@ -23,6 +23,9 @@ export interface Brand {
 	source: string;
 	/** The smallest size its owner allows, in px. */
 	min?: { width: number; height: number };
+	verbatim?: boolean;
+	backgroundSize?: string;
+	clearSpace?: number;
 }
 
 const LOBE = "https://unpkg.com/@lobehub/icons-static-svg@1.106.0/icons";
@@ -37,13 +40,59 @@ const lobe = (id: string, file: string, ink = false): Brand => ({
 /** Anthropic's own marks, from its press kit: Claude's spark for Claude Code, the symbol for the maker. */
 const PRESS_KIT = "https://www.anthropic.com/press-kit";
 
+// Primer supplies distinct paths at 16 and 24 px. See NOTICE for the MIT licence.
+const octicons = import.meta.glob<string>("./octicons/*.svg", {
+	eager: true,
+	query: "?no-inline",
+	import: "default",
+});
+export function octiconUrl(brand: string, size: 16 | 24) {
+	return octicons[`./octicons/${brand}-${size}.svg`];
+}
+
+const blossom = {
+	files: { light: "codex-knot", dark: "codex-white" },
+	verbatim: true,
+	source: "https://cdn.openai.com/brand/openai-logos.zip",
+	// The 716-unit canvas includes clear space around a 354.67-unit symbol.
+	backgroundSize: "194%",
+	clearSpace: 8,
+};
+const grok = {
+	files: { light: "grok", dark: "grok" },
+	verbatim: true,
+	source: "https://grok.com/grok-marketing-site/favicon.svg",
+};
+
 export const BRANDS: readonly Brand[] = [
 	{
 		id: "claude-code",
 		files: { light: "claude-spark", dark: "claude-spark" },
+		verbatim: true,
 		source: PRESS_KIT,
 	},
-	lobe("codex", "codex-color"),
+	{ id: "codex", ...blossom },
+	{ id: "cursor", ...grok },
+	{ id: "grok", ...grok },
+	{
+		id: "antigravity",
+		files: { light: "ag", dark: "ag" },
+		verbatim: true,
+		source:
+			"https://antigravity.google/assets/image/brand/antigravity-icon__full-color.svg",
+	},
+	{
+		id: "github",
+		files: { light: "github-light", dark: "github-dark" },
+		verbatim: true,
+		source: "https://brand.github.com/GitHub_Logos.zip",
+	},
+	{
+		id: "git",
+		files: { light: "git", dark: "git" },
+		verbatim: true,
+		source: "https://git-scm.com/downloads/logos",
+	},
 	{
 		id: "opencode",
 		files: { light: "opencode-light", dark: "opencode-dark" },
@@ -56,7 +105,7 @@ export const BRANDS: readonly Brand[] = [
 		files: { light: "anthropic-slate", dark: "anthropic-ivory" },
 		source: PRESS_KIT,
 	},
-	lobe("openai", "openai", true),
+	{ id: "openai", ...blossom },
 	lobe("google", "google-color"),
 	lobe("deepseek", "deepseek-color"),
 	lobe("mistral", "mistral-color"),

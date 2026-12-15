@@ -17,7 +17,7 @@ export const copilot = defineAgent({
 	id: "agent.copilot",
 	family: "agent",
 	name: "GitHub Copilot",
-	mark: { letters: "CP" },
+	mark: { brand: "copilot" },
 	order: 45,
 	launch: "copilot",
 	skips: [

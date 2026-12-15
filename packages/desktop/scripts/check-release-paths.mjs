@@ -68,7 +68,7 @@ walk(join(release, dir));
 
 const longest = files.reduce((a, b) => (b.length > a.length ? b : a), "");
 console.log(
-	`${dir}: ${files.length} files (budget ${maxFiles}), ${(bytes / 1e6).toFixed(1)} MB (budget ${maxMb ?? "none"}); longest entry ${longest.length} chars: ${longest}`,
+	`${dir}: ${files.length} files (budget ${maxFiles}), ${(bytes / 1e6).toFixed(6)} MB (budget ${maxMb ?? "none"}); longest entry ${longest.length} chars: ${longest}`,
 );
 const problems = [];
 const warnings = [];

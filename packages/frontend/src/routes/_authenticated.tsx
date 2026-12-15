@@ -8,6 +8,7 @@ import {
 	useLocation,
 } from "@tanstack/react-router";
 import { useCallback, useState } from "react";
+import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
 import { useVisitTrail } from "@/hooks/use-back";
@@ -88,6 +89,7 @@ function AuthenticatedLayout() {
 				</ChunkFaults>
 				<TerminalDock />
 			</PanelShell>
+			<BrowserGuestLayer />
 			{helpMounted && (
 				<ShortcutSheet open={helpOpen} onOpenChange={setHelpOpen} />
 			)}

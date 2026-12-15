@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { access } from "node:fs/promises";
-import { Injectable, Optional } from "@nestjs/common";
+import { isDeepStrictEqual } from "node:util";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import type {
 	AutoPause,
@@ -230,6 +231,8 @@ const LISTED = { OR: [{ role: null }, { role: { not: SIDE_QUESTION } }] };
 
 @Injectable()
 export class ThreadsService {
+	private readonly logger = new Logger(ThreadsService.name);
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly investigations: InvestigationsService,
@@ -244,13 +247,17 @@ export class ThreadsService {
 		@Optional() private readonly status?: ThreadStatusService,
 	) {}
 
+	workingCount(): number {
+		return this.dispatch.workingCount();
+	}
+
 	async start(
 		input: StartThreadInput,
 		tree?: TreePlacement,
 	): Promise<{
 		investigationId: string;
-		jobId: string | null;
-		queued: boolean;
+		jobId: string;
+		queued: true;
 	}> {
 		const subject = input.subject;
 		const ids = {
@@ -261,24 +268,28 @@ export class ThreadsService {
 		// A report reads the subject, never a page helper's place.
 		const helperPlace =
 			subject.kind === "none" && kind === "chat" ? input.place : undefined;
+		const project = ids.repositoryId
+			? await this.prisma.repository.findUnique({
+					where: { id: ids.repositoryId },
+					select: {
+						id: true,
+						sourceKind: true,
+						plain: true,
+						url: true,
+						// Only a start that uses the saved choice must revalidate it at admission.
+						workIn: !input.workIn && !input.worktree && !tree,
+					},
+				})
+			: null;
 		let checkout: string | null = null;
 		if (ids.repositoryId) {
-			const found = await this.prisma.repository.findUnique({
-				where: { id: ids.repositoryId },
-				select: {
-					id: true,
-					sourceKind: true,
-					plain: true,
-					url: true,
-					workIn: true,
-				},
-			});
-			if (!found)
+			if (!project)
 				throw new ORPCError("NOT_FOUND", { message: "Project not found" });
+
 			if (!tree)
 				checkout = input.worktree
-					? await this.worktreeFor(found, input.worktree)
-					: await this.checkoutFor(found, input.workIn);
+					? await this.worktreeFor(project, input.worktree)
+					: await this.checkoutFor(project, input.workIn);
 		} else if (input.workIn === "checkout" || input.worktree)
 			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
 		if (ids.serviceId) {
@@ -318,7 +329,26 @@ export class ThreadsService {
 			});
 		const context = addendum ? { ...composed, addendum } : composed;
 
-		let attachments: JobAttachment[] = [];
+		const source = { ...ids, helperPlace: helperPlace ?? null };
+		const plain = await this.dispatch.threadRunOf(source);
+		const pin = tree?.at;
+		const pinned = pin
+			? {
+					...plain,
+					repos: plain.repos.map((r) => {
+						const at = pin(r);
+						return at ? { ...r, at } : r;
+					}),
+				}
+			: plain;
+		// A thread an agent starts never borrows the user's checkout (#1024).
+		const thread = tree
+			? { ...pinned, byAgent: true }
+			: { ...pinned, ...(checkout ? { checkout } : {}) };
+		const connections = ids.serviceId
+			? await this.integrations.getIntegrationsForService(ids.serviceId)
+			: [];
+		let jobId!: string;
 		const draftKey = input.draftKey;
 		const repositoryId = ids.repositoryId;
 		if (checkout) await this.dispatch.freeCheckout(checkout);
@@ -333,6 +363,14 @@ export class ThreadsService {
 			title: inlinePlain(named).slice(0, 120),
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
+				if (repositoryId || ids.serviceId) {
+					const current = await this.dispatch.threadRunOf(source, tx, project);
+					if (current.subject === "none" || !isDeepStrictEqual(current, plain))
+						throw new ORPCError("CONFLICT", {
+							message: "The thread source changed. Refresh and try again.",
+						});
+				}
+				let attachments: JobAttachment[] = [];
 				if (tree)
 					await tx.investigation.update({
 						where: { id },
@@ -359,90 +397,71 @@ export class ThreadsService {
 						files,
 						input.attachmentsAt,
 					);
+				if (
+					repositoryId &&
+					input.workIn &&
+					input.rememberWorkIn !== false &&
+					!tree
+				)
+					await tx.repository.update({
+						where: { id: repositoryId },
+						data: { workIn: input.workIn },
+					});
+
+				try {
+					jobId = await this.dispatch.enqueueThreadJob(
+						{
+							incidentId: null,
+							threadId: id,
+							thread,
+							kind,
+							...(connections.length
+								? { connectionIds: connections.map((c) => c.connectionId) }
+								: {}),
+							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
+							...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
+							...choice,
+							...(kind === "report"
+								? {
+										brief: input.text,
+										...(attachments.length ? { attachments } : {}),
+										...(context ? { briefContext: context } : {}),
+									}
+								: {
+										chat: {
+											text: input.text,
+											...(attachments.length ? { attachments } : {}),
+											...(context ? { context } : {}),
+										},
+									}),
+						},
+						tx,
+					);
+					if (!jobId) throw new Error("No job id returned");
+				} catch (cause) {
+					throw new ORPCError("INTERNAL_SERVER_ERROR", {
+						message: "The thread could not be queued. Try again.",
+						cause,
+					});
+				}
 			},
 		});
-		let jobId: string | null;
 		try {
-			const plain = await this.dispatch.threadRunOf({
-				...ids,
-				helperPlace: helperPlace ?? null,
-			});
-			const pin = tree?.at;
-			const pinned = pin
-				? {
-						...plain,
-						repos: plain.repos.map((r) => {
-							const at = pin(r);
-							return at ? { ...r, at } : r;
-						}),
-					}
-				: plain;
-			// A thread an agent starts never borrows the user's checkout (#1024).
-			const thread = tree
-				? { ...pinned, byAgent: true }
-				: { ...pinned, ...(checkout ? { checkout } : {}) };
-			// The project remembers the person's own choice for its next thread (#1024), never a stand-in.
-			if (
-				repositoryId &&
-				input.workIn &&
-				input.rememberWorkIn !== false &&
-				!tree
-			)
-				await this.prisma.repository.update({
-					where: { id: repositoryId },
-					data: { workIn: input.workIn },
-				});
-			const connections = ids.serviceId
-				? await this.integrations.getIntegrationsForService(ids.serviceId)
-				: [];
-			jobId = await this.dispatch.addInvestigationJob({
-				incidentId: null,
-				threadId: investigation.id,
-				thread,
-				kind,
-				...(connections.length
-					? { connectionIds: connections.map((c) => c.connectionId) }
-					: {}),
-				...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
-				...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
-				...choice,
-				...(kind === "report"
-					? {
-							brief: input.text,
-							...(attachments.length ? { attachments } : {}),
-							...(context ? { briefContext: context } : {}),
-						}
-					: {
-							chat: {
-								text: input.text,
-								...(attachments.length ? { attachments } : {}),
-								...(context ? { context } : {}),
-							},
-						}),
-			});
-		} catch (e) {
-			// The run exists and holds its lease, but no job will ever take it up.
-			await this.dispatch.abandonUnstarted(
-				investigation.id,
-				"The thread could not be started.",
+			await this.dispatch.startAdmitted(investigation.id);
+		} catch {
+			this.logger.warn(
+				"Could not notify the dispatcher for thread " + investigation.id,
 			);
-			throw e;
 		}
-		if (jobId === null)
-			await this.dispatch.abandonUnstarted(
-				investigation.id,
-				"The thread could not be queued.",
-			);
-		// Only a stored job is a sent message: a failed admission keeps the draft (#1024).
-		if (jobId) {
+		try {
 			await this.references.cite(investigation.id, input);
-			await consumeAfterSend(this.drafts, input.draftScope, input.draftRev);
+		} catch {
+			this.logger.warn(
+				"Could not cite references for thread " + investigation.id,
+			);
 		}
-		return {
-			investigationId: investigation.id,
-			jobId,
-			queued: jobId !== null,
-		};
+		await consumeAfterSend(this.drafts, input.draftScope, input.draftRev);
+		return { investigationId: investigation.id, jobId, queued: true };
 	}
 
 	/**

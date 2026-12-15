@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, parse } from "node:path";
+import { dirname, join, parse } from "node:path";
+import { fileURLToPath } from "node:url";
 import { openHome } from "@prismalens/config";
 import consola from "consola";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import resetCommand, { refuseReason } from "./reset.js";
 
 // reset imports the config package on first run; loading it with the file keeps that
@@ -165,4 +167,173 @@ describe("refuseReason", () => {
 			infoSpy.mockRestore();
 		}
 	});
+});
+
+// The browser lock is an OS-level SQLite lock. POSIX record locks never conflict inside one
+// process, so the holder is always a separate Node process.
+const SCRATCH_ENV = [
+	"HOME",
+	"USERPROFILE",
+	"LOCALAPPDATA",
+	"APPDATA",
+	"TEMP",
+	"TMP",
+	"TMPDIR",
+	"XDG_CONFIG_HOME",
+	"XDG_DATA_HOME",
+	"XDG_CACHE_HOME",
+	"XDG_STATE_HOME",
+	"XDG_RUNTIME_DIR",
+	"XDG_DATA_DIRS",
+	"XDG_CONFIG_DIRS",
+	"PRISMALENS_HOME",
+	"CODEX_HOME",
+	"TURBO_CONFIG_DIR_PATH",
+] as const;
+
+const HOLDER = `
+import { acquireBrowserLock } from "@prismalens/config";
+const release = acquireBrowserLock(process.argv[1]);
+console.log(release ? "held" : "busy");
+setInterval(() => {}, 1000);
+`;
+
+const cliDir = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+describe("reset and the browser lock", () => {
+	const scratch = mkdtempSync(join(tmpdir(), "pl-reset-lock-"));
+	const saved = new Map(SCRATCH_ENV.map((k) => [k, process.env[k]]));
+	const children: ChildProcess[] = [];
+	let n = 0;
+
+	// Fresh scratch paths for every variable; PRISMALENS_HOME is the home itself, a marked directory.
+	// `ownParent` nests it in a directory holding nothing else, so a test can read or lock that parent.
+	const useScratchEnv = (ownParent = false): { env: Record<string, string>; ws: string } => {
+		const dir = join(scratch, `env-${n++}`);
+		const env = Object.fromEntries(SCRATCH_ENV.map((k) => [k, join(dir, k)]));
+		for (const k of SCRATCH_ENV) {
+			mkdirSync(env[k]!, { recursive: true });
+			process.env[k] = env[k];
+		}
+		const ws = ownParent ? join(env.PRISMALENS_HOME!, "parent", "home") : env.PRISMALENS_HOME!;
+		mkdirSync(ws, { recursive: true });
+		env.PRISMALENS_HOME = ws;
+		process.env.PRISMALENS_HOME = ws;
+		openHome(ws);
+		mkdirSync(join(ws, "run"));
+		mkdirSync(join(ws, "data", "nested"), { recursive: true });
+		writeFileSync(join(ws, "data", "nested", "app.db"), "db");
+		return { env, ws };
+	};
+
+	const startHolder = async (home: string, env: Record<string, string>): Promise<ChildProcess> => {
+		const child = spawn(process.execPath, ["--input-type=module", "-e", HOLDER, home], {
+			cwd: cliDir,
+			env: { ...process.env, ...env },
+			stdio: ["ignore", "pipe", "pipe"],
+		});
+		children.push(child);
+		let out = "";
+		let err = "";
+		child.stderr!.on("data", (d) => {
+			err += String(d);
+		});
+		const line = await new Promise<string>((resolve, reject) => {
+			const timer = setTimeout(() => reject(new Error(`holder silent: ${err}`)), 30_000);
+			child.stdout!.on("data", (d) => {
+				out += String(d);
+				if (out.includes("\n")) {
+					clearTimeout(timer);
+					resolve(out.trim());
+				}
+			});
+			child.on("exit", (code) => {
+				clearTimeout(timer);
+				reject(new Error(`holder exited ${code}: ${err}`));
+			});
+		});
+		expect(line).toBe("held");
+		return child;
+	};
+
+	const runReset = async () => {
+		const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined as never));
+		const errorSpy = vi.spyOn(consola, "error").mockImplementation(() => {});
+		try {
+			await resetCommand.run!({ args: { yes: true }, rawArgs: [], cmd: resetCommand });
+			// mockRestore clears the call records, so hand back copies.
+			return { exitCalls: [...exitSpy.mock.calls], errorCalls: [...errorSpy.mock.calls] };
+		} finally {
+			exitSpy.mockRestore();
+			errorSpy.mockRestore();
+		}
+	};
+
+	afterAll(() => {
+		rmSync(scratch, { recursive: true, force: true });
+	});
+
+	afterEach(async () => {
+		const running = children.splice(0).filter((c) => c.exitCode === null && c.signalCode === null);
+		const gone = running.map((c) => new Promise((resolve) => c.once("exit", resolve)));
+		for (const c of running) c.kill("SIGKILL");
+		await Promise.all(gone);
+		for (const [k, v] of saved) {
+			if (v === undefined) delete process.env[k];
+			else process.env[k] = v;
+		}
+	});
+
+	it("refuses a home whose browser lock another process holds, leaving the home intact", async () => {
+		const { env, ws } = useScratchEnv();
+		const manifest = readFileSync(join(ws, "home.json"));
+		await startHolder(ws, env);
+		const { exitCalls, errorCalls } = await runReset();
+		expect(errorCalls).toEqual([["PrismaLens is open on this home. Quit it first."]]);
+		expect(exitCalls).toEqual([[1]]);
+		expect(readFileSync(join(ws, "home.json"))).toEqual(manifest);
+		expect(readFileSync(join(ws, "data", "nested", "app.db"), "utf8")).toBe("db");
+	});
+
+	it("resets a home whose lock holder crashed", async () => {
+		const { env, ws } = useScratchEnv(true);
+		const holder = await startHolder(ws, env);
+		const exited = new Promise((resolve) => holder.once("exit", resolve));
+		holder.kill("SIGKILL");
+		await exited;
+		const { exitCalls, errorCalls } = await runReset();
+		expect(errorCalls).toEqual([]);
+		expect(exitCalls).toEqual([]);
+		expect(existsSync(ws)).toBe(false);
+		expect(readdirSync(dirname(ws))).toEqual([]);
+	});
+
+	it("deletes the whole home, nested files included, when nothing holds the lock", async () => {
+		const { ws } = useScratchEnv(true);
+		const { exitCalls, errorCalls } = await runReset();
+		expect(errorCalls).toEqual([]);
+		expect(exitCalls).toEqual([]);
+		expect(existsSync(join(ws, "data", "nested", "app.db"))).toBe(false);
+		expect(existsSync(ws)).toBe(false);
+		// No sibling lock file or any other leftover beside the deleted home.
+		expect(readdirSync(dirname(ws))).toEqual([]);
+	});
+
+	it.skipIf(process.platform !== "linux" || process.getuid?.() === 0)(
+		"empties a home whose parent is unwritable, lock included, leaving only the empty directory (skipped off Linux and as root)",
+		async () => {
+			const { ws } = useScratchEnv(true);
+			const parent = dirname(ws);
+			chmodSync(parent, 0o555);
+			try {
+				const { exitCalls, errorCalls } = await runReset();
+				expect(errorCalls).toEqual([]);
+				expect(exitCalls).toEqual([]);
+				expect(readdirSync(parent)).toEqual(["home"]);
+				expect(readdirSync(ws)).toEqual([]);
+			} finally {
+				chmodSync(parent, 0o755);
+			}
+		},
+	);
 });
