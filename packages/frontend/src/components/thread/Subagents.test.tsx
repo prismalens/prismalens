@@ -66,7 +66,9 @@ vi.mock("@/components/investigation/Transcript", () => ({
 		</ol>
 	),
 }));
-vi.mock("@/components/run/RunDetailsPanel", () => ({ FilesPane: () => null }));
+vi.mock("@/components/thread/panel/ThreadFilesAndSteps", () => ({
+	FilesPane: () => null,
+}));
 vi.mock("@/components/run/BrowserTab", () => ({ BrowserTab: () => null }));
 vi.mock("./WorktreeDiff", () => ({
 	WorktreeDiff: () => null,

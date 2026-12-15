@@ -13,7 +13,6 @@ import type { OperatorState, TranscriptItem } from "@/lib/investigation-events";
 import { commandText } from "@/lib/report-view";
 import { skippedWord } from "./RunTools";
 import { shortCredential } from "./run-labels";
-import type { RunStep } from "./run-steps";
 
 export type DetailTone = "ok" | "live" | "warn" | "danger";
 
@@ -472,13 +471,4 @@ export function contextSections(input: {
 		out.push({ title: "Alert", rows });
 	}
 	return out;
-}
-
-/** The Steps tab's filters (#811). */
-export type StepFilter = "all" | "command" | "file" | "failed";
-
-export function filterSteps(steps: RunStep[], filter: StepFilter): RunStep[] {
-	if (filter === "all") return steps;
-	if (filter === "failed") return steps.filter((s) => s.ok === false);
-	return steps.filter((s) => s.kind === filter);
 }

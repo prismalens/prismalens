@@ -38,7 +38,7 @@ export function artifactTools(data: ArtifactsData): HarnessTool[] {
 					: fail(
 							"invalid_input",
 							r.error,
-							"Put the rest in fewer pages, or in your report.",
+							"Publish a shorter page or answer in chat.",
 						);
 			},
 		}),

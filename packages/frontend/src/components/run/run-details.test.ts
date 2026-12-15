@@ -14,10 +14,9 @@ import {
 	contextSections,
 	evidenceRow,
 	evidenceSections,
-	filterSteps,
 	summarySections,
 } from "./run-details";
-import type { RunStep } from "./run-steps";
+import { filterSteps, type RunStep } from "./run-steps";
 
 const report: InvestigationReport = {
 	summary: "get_notes_for_book sorts every note in Python since v1.42.",

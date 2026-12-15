@@ -40,6 +40,14 @@ export function formatElapsed(totalSeconds: number): string {
 	return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
 }
 
+const clockFmt = new Intl.DateTimeFormat(undefined, {
+	hour: "2-digit",
+	minute: "2-digit",
+	second: "2-digit",
+	hour12: false,
+});
+export const formatClockSeconds = (at: string) => clockFmt.format(new Date(at));
+
 const clock = new Intl.DateTimeFormat(undefined, {
 	hour: "2-digit",
 	minute: "2-digit",
