@@ -73,7 +73,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Show the operator an HTML page",
 		describe: withRules(
-			`Publish a self-contained HTML page in the thread when requested or when it helps explain a summary, report, table, timeline or impact chart. The user can read it inline or open it larger. Use static HTML, inline CSS and inline SVG. Scripts do not run and external resources do not load. Keep the HTML within ${ARTIFACT_HTML_CHARS} Unicode code points.`,
+			`Publish a self-contained HTML page in the thread. Use it when the user asks for a page or when it helps explain a summary, report, table, timeline or impact chart. The user can read it inline or open it larger. Use static HTML, inline CSS and inline SVG. Scripts do not run and external resources do not load. Keep the HTML within ${ARTIFACT_HTML_CHARS} Unicode code points.`,
 			"interactive pages or content that needs external resources. Answer in chat when plain text is enough.",
 		),
 	}),
