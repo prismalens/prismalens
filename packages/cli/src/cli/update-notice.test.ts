@@ -306,13 +306,20 @@ describe("updateNotice", () => {
 			latest: "0.5.4-nightly.20261111.7",
 			channel: "nightly",
 		});
+		let called = false;
+		const spy = (async () => {
+			called = true;
+			return new Response(null, { status: 302, headers: { location: TAG_URL } });
+		}) as unknown as typeof fetch;
 		const notice = updateNotice({
 			...enabled,
 			current: "0.5.3",
 			workspaceDir: workspace,
+			fetchImpl: spy,
 			now: 1_000,
 		});
 		await notice.refresh;
+		expect(called).toBe(false);
 		expect(notice.line).toBe(
 			"prismalens 0.5.4-nightly.20261111.7 is available (you have 0.5.3). Run: pl upgrade",
 		);
@@ -329,9 +336,13 @@ describe("updateNotice", () => {
 			...enabled,
 			current: "0.5.3",
 			workspaceDir: workspace,
+			fetchImpl: redirectTo(TAG_URL),
 			now: 1_000,
 		});
+		expect(notice.line).toBe(null);
 		await notice.refresh;
 		expect(notice.line).toBe(null);
+		// The other channel's cache counts as a miss, so stable's own check ran and replaced it.
+		expect(readCache(workspace)?.latest).toBe("0.5.1");
 	});
 });

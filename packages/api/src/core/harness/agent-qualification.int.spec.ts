@@ -2,6 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 // What a staged agent copy must answer before it is activated (#1398).
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { existsSync } from "node:fs";
 import {
 	chmod,
@@ -22,11 +24,11 @@ const SECRETS = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_HOME"] as const;
 
 /** Answers ACP `initialize` alone; argv is the report file and the protocol version. */
 const FAKE = `
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
-const [report, protocol] = process.argv.slice(2);
+const [report, protocol, gate] = process.argv.slice(2);
 const methods = [];
-createInterface({ input: process.stdin }).on("line", (line) => {
+createInterface({ input: process.stdin }).on("line", async (line) => {
 	const { id, method } = JSON.parse(line);
 	methods.push(method);
 	const { HOME, USERPROFILE, OPENAI_API_KEY, CODEX_API_KEY, CODEX_HOME } = process.env;
@@ -34,6 +36,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 	const reply = method === "initialize"
 		? { result: { protocolVersion: Number(protocol), agentCapabilities: {}, authMethods: [] } }
 		: { error: { code: -32601, message: "Method not found" } };
+	while (gate && !existsSync(gate)) await new Promise((done) => setTimeout(done, 20));
 	process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...reply }) + "\\n");
 });
 `;
@@ -158,7 +161,14 @@ describe("staged agent qualification", () => {
 				pathDirs: [],
 				env: {},
 			}),
-		).rejects.toMatchObject({ code: "version" });
+		).rejects.toMatchObject({
+			code: "version",
+			cause: {
+				failure: "mismatch",
+				expected: "0.0.1",
+				actual: process.versions.node,
+			},
+		});
 	});
 
 	it("accepts the Cursor build its archive URL names, then asks it to initialize", async () => {
@@ -202,4 +212,78 @@ describe("staged agent qualification", () => {
 		).rejects.toMatchObject({ code: "version" });
 		expect(existsSync(join(dir, "report.json"))).toBe(false);
 	});
+
+	// Windows only: hosted runners have taken up to 42 s to answer --version.
+	it.skipIf(process.platform !== "win32")(
+		"waits for a .cmd that reports its version after 5.5 seconds",
+		async () => {
+			const entry = join(dir, "slow-agent.cmd");
+			await writeFile(
+				entry,
+				`@"${process.execPath}" -e "setTimeout(() => console.log('1.2.3'), 5500)"\r\n`,
+			);
+			await expect(
+				qualifyAgent({
+					component: "opencode",
+					version: "0.0.1",
+					entry,
+					pathDirs: [],
+					env: {},
+				}),
+			).rejects.toMatchObject({
+				code: "version",
+				cause: { failure: "mismatch", expected: "0.0.1", actual: "1.2.3" },
+			});
+		},
+	);
 });
+
+/**
+ * Runs qualification while a process outside the adapter's tree sits in its
+ * disposable HOME, which on Windows makes removing that folder fail.
+ */
+async function qualifyWithLockedHome(protocol: number) {
+	const staged = await adapter(protocol);
+	const gate = join(dir, "locked");
+	staged.args.push(gate);
+	const outcome = qualifyAgent(staged).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	const home: string = await vi.waitFor(async () => (await report()).HOME, {
+		timeout: 8000,
+	});
+	const holder = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
+		cwd: home,
+		stdio: "ignore",
+	});
+	try {
+		await once(holder, "spawn");
+		await writeFile(gate, "");
+		const error = await outcome;
+		// The lock held: without this the test proves nothing about cleanup failing.
+		expect(existsSync(home)).toBe(true);
+		return error;
+	} finally {
+		const closed = once(holder, "close");
+		holder.kill();
+		await closed;
+		await rm(home, { recursive: true, force: true, maxRetries: 5 });
+	}
+}
+
+// Windows only: elsewhere a process's working directory does not block removal.
+describe.skipIf(process.platform !== "win32")(
+	"staged agent qualification when the disposable HOME cannot be removed",
+	() => {
+		it("still passes a supported adapter", async () => {
+			expect(await qualifyWithLockedHome(1)).toBeUndefined();
+		});
+
+		it("still reports the qualification refusal, not the cleanup error", async () => {
+			expect(await qualifyWithLockedHome(99)).toMatchObject({
+				code: "qualification",
+			});
+		});
+	},
+);

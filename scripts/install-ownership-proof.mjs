@@ -36,6 +36,7 @@ import {
 	resolveWindowsPowerShell,
 } from "../packages/@prismalens/config/dist/index.js";
 import { windowsSpawnPlan } from "../packages/cli/dist/src/cli/windows-spawn.js";
+import { checkUpgrade } from "./install/check-upgrade.mjs";
 import {
 	appCask,
 	archiveName,
@@ -650,7 +651,10 @@ async function verifyPair(first, second, childEnv, workspace, active) {
 				PRISMALENS_PROOF_GITHUB_PRELOAD: "1",
 			};
 			delete updateEnv.PRISMALENS_RELEASE_BASE_URL;
-			const update = await run(copy.pl, ["upgrade", "--check"], updateEnv);
+			const update = await checkUpgrade(
+				() => run(copy.pl, ["upgrade", "--check"], updateEnv),
+				() => delay(2_000),
+			);
 			assert.match(
 				update,
 				new RegExp(

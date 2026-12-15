@@ -256,7 +256,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				...(row.status === "failed" ? { endReason: "limited" } : {}),
 			},
 		});
-		const wakeId = await this.wakes.schedule(
+		await this.wakes.schedule(
 			row.id,
 			"limit",
 			at ?? now,
@@ -268,8 +268,6 @@ export class SessionLifecycleService implements OnModuleInit {
 			},
 			next,
 		);
-		if (gaveUp)
-			await this.wakes.finish(wakeId, "skipped", undefined, this.now());
 		const events: Array<Record<string, unknown>> = [
 			{
 				...this.stopWords(row, failure, text),
@@ -324,14 +322,10 @@ export class SessionLifecycleService implements OnModuleInit {
 				...(row.status === "failed" ? { endReason: "blocked" } : {}),
 			},
 		});
-		const wakeId = await this.wakes.schedule(
-			row.id,
-			"limit",
-			now,
-			"provider blocked",
-			{ mode: failure.mode, blocked: true },
-		);
-		await this.wakes.finish(wakeId, "skipped", undefined, now);
+		await this.wakes.schedule(row.id, "limit", now, "provider blocked", {
+			mode: failure.mode,
+			blocked: true,
+		});
 		await this.say(row.id, [
 			{
 				...this.stopWords(row, failure, text),
@@ -373,7 +367,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		}
 		if (wake?.state !== "pending") return false;
 		const due = wake;
-		await this.withThreadLock(id, () => this.fireLimit(due, row, now, true));
+		await this.fireLimit(due, row, now, true);
 		// Only an admission marks the wake done; a refusal or a lost race leaves it otherwise.
 		const after = await this.wakes.latest(id, "limit");
 		return after?.id === due.id && after.state === "done";
@@ -416,7 +410,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			},
 		];
 		if (!at) {
-			const id = await this.wakes.schedule(
+			await this.wakes.schedule(
 				row.id,
 				"limit",
 				now,
@@ -429,7 +423,6 @@ export class SessionLifecycleService implements OnModuleInit {
 				},
 				attempts,
 			);
-			await this.wakes.finish(id, "skipped", undefined, this.now());
 			events.push({
 				kind: "resume_scheduled",
 				at: null,
@@ -650,11 +643,24 @@ export class SessionLifecycleService implements OnModuleInit {
 	}
 
 	private async fireLimit(
-		wake: Wake,
+		due: Wake,
 		row: ThreadRow,
 		now: Date,
 		/** The user's Retry now: auto-resume being off does not hold it. */
 		asked = false,
+	): Promise<void> {
+		await this.withThreadLock(row.id, async () => {
+			const wake = await this.wakes.pending(due.id);
+			if (!wake || (!asked && wake.at > now)) return;
+			await this.resumeLimit(wake, row, now, asked);
+		});
+	}
+
+	private async resumeLimit(
+		wake: Wake,
+		row: ThreadRow,
+		now: Date,
+		asked: boolean,
 	): Promise<void> {
 		if (await this.endIfOff(wake, row)) return;
 		// Off: the wake waits, so turning auto-resume back on still resumes at once.
