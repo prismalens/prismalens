@@ -152,6 +152,18 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 			return found ?? undefined;
 		}, "a run for the test alert's incident");
 		expect(run.id).toMatch(/^[0-9a-f-]{36}$/);
+
+		// Let the incident's Git history finish saving before teardown deletes the service.
+		await expect
+			.poll(async () => {
+				const changes = await page.request.get(`/api/incidents/${id}/changes`);
+				return changes.json();
+			})
+			.toMatchObject({
+				incidentId: id,
+				refreshing: false,
+				sources: [{ repositoryId: project.id, status: "ok" }],
+			});
 	});
 
 	test("Triggers lists Pull alerts only after an Alertmanager source is added", async ({

@@ -6,11 +6,11 @@
  * spawn mock, so each fence is what git did, not the argv we built.
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EVIDENCE_BLOB_MAX_BYTES, type RunWorkspace } from "@prismalens/contracts";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mirrorPathFor } from "../../core/harness/repo-source.service.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 
@@ -61,16 +61,17 @@ function workspace(
 	};
 }
 
+let fixture: string;
 let root: string;
 let src: string;
 let head: string;
 let ws: RunWorkspace;
 
-beforeEach(() => {
-	root = mkdtempSync(join(tmpdir(), "pl-evidence-"));
-	src = join(root, "src-repo");
+beforeAll(() => {
+	fixture = mkdtempSync(join(tmpdir(), "pl-evidence-template-"));
+	const src = join(fixture, "src-repo");
 	mkdirSync(join(src, "src", "db"), { recursive: true });
-	git(["init", "-q", "-b", "main", src], root);
+	git(["init", "-q", "-b", "main", src], fixture);
 	writeFileSync(join(src, "src", "db", "pool.ts"), "const max = 10;\n");
 	writeFileSync(join(src, "logo.png"), Buffer.from([0x89, 0x50, 0, 0, 1, 2]));
 	git(["add", "-A"], src);
@@ -83,6 +84,15 @@ beforeEach(() => {
 		.split("\n")
 		.map((l) => l.slice(0, 6));
 	expect(modes).toEqual(["120000", "120000"]);
+});
+
+afterAll(() => rmSync(fixture, { recursive: true, force: true }));
+
+beforeEach(() => {
+	// Copy the index and object store too. Tests commit changes and remove .git independently.
+	root = mkdtempSync(join(tmpdir(), "pl-evidence-"));
+	src = join(root, "src-repo");
+	cpSync(join(fixture, "src-repo"), src, { recursive: true });
 	ws = workspace(head, { url: src });
 });
 

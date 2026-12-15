@@ -21,6 +21,12 @@ export async function openGallery(page: Page) {
 	// No `visit`: its first-paint cutoff is shorter than the gallery needs (#1394).
 	await page.goto("/_design");
 	await galleryComplete(page);
+	// A late surface menu takes focus when its placeholder is replaced, closing an open picker.
+	await expect(
+		page.locator(
+			'[data-testid="design-gallery"] [data-testid*="."][data-testid$="-more"]:not([aria-haspopup])',
+		),
+	).toHaveCount(0, GALLERY_COMPLETE);
 	await page.waitForFunction(() => {
 		const seen = globalThis as { __restsOn?: Element; __restsAt?: number };
 		const el = document.activeElement;
