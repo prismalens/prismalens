@@ -6,7 +6,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { valid } from "semver";
+import { validAgentVersion } from "../packages/@prismalens/config/dist/agent-compat.js";
 import {
 	homePaths,
 	managedComponents,
@@ -50,8 +50,8 @@ async function probeAll(file) {
 				continue;
 			}
 			version = offer.version;
-			if (!valid(version))
-				throw new Error(`Not a semantic version: ${version}`);
+			if (!validAgentVersion(component, version))
+				throw new Error(`Invalid component version: ${version}`);
 			await install(component, version);
 			rows.push([component, version, "pass", ""]);
 			console.log(`${component} ${version}: passed product qualification`);
@@ -79,7 +79,10 @@ else {
 		requested === "--candidate"
 			? agentPins().find((pin) => pin.agent === component)?.cli.version
 			: requested;
-	if (!Object.hasOwn(managedComponents, component) || !valid(version))
+	if (
+		!Object.hasOwn(managedComponents, component) ||
+		!validAgentVersion(component, version)
+	)
 		throw new Error("Expected a managed component and version");
 	const bins = await install(component, version);
 	const bin = bins.join(delimiter);

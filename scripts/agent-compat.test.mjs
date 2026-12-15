@@ -183,3 +183,67 @@ test("a malformed manifest is refused and left as it was", (t) => {
 	assert.ok(result.stderr.includes("agent-compat.json"), result.stderr);
 	assert.equal(result.after, result.before);
 });
+
+const CURSOR = "2026.12.04";
+const cursorEntry = entry({ range: `=${CURSOR}` });
+const cursorRow = probe(
+	"windows-latest",
+	`cursor\t${CURSOR}\tfail\tfirst failure\n`,
+);
+
+test("a padded Cursor failure is written with its exact version beside a semver one", (t) => {
+	const out = applied(t, EMPTY, [
+		probe("windows-latest", `${failRow[1]}${cursorRow[1]}`),
+	]);
+	assert.deepEqual(out, {
+		schema: 1,
+		components: {
+			codex: { ranges: [entry()], withdrawn: [] },
+			cursor: { ranges: [cursorEntry], withdrawn: [] },
+		},
+	});
+});
+
+test("a padded Cursor leg is written with its exact version", (t) => {
+	const out = applied(t, EMPTY, [
+		leg("ubuntu-latest", {
+			component: "cursor",
+			version: CURSOR,
+			tier: 1,
+			note: "first failure",
+		}),
+	]);
+	assert.deepEqual(out.components.cursor, {
+		ranges: [entry({ range: `=${CURSOR}`, os: ["linux"] })],
+		withdrawn: [],
+	});
+});
+
+test("a padded Cursor pass removes its nightly range", (t) => {
+	const initial = {
+		schema: 1,
+		components: { cursor: { ranges: [cursorEntry], withdrawn: [] } },
+	};
+	const out = applied(t, initial, [
+		probe("windows-latest", `cursor\t${CURSOR}\tpass\t\n`),
+	]);
+	assert.deepEqual(out.components.cursor ?? { ranges: [], withdrawn: [] }, {
+		ranges: [],
+		withdrawn: [],
+	});
+});
+
+for (const [component, version] of [
+	["codex", "0.180.00"],
+	["codex", "0.0180.0"],
+	["codex", CURSOR],
+	["opencode", "1.02.3"],
+]) {
+	test(`a padded ${component} version ${version} is refused and nothing is applied`, (t) => {
+		const bad = probe("ubuntu-latest", `${component}\t${version}\tfail\tx\n`);
+		const result = apply(t, EMPTY, [cursorRow, bad]);
+		assert.equal(result.status, 1, result.stderr);
+		assert.ok(result.stderr.includes(bad[0]), result.stderr);
+		assert.equal(result.after, result.before);
+	});
+}

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
-import { valid } from "semver";
-import { AgentCompatSchema } from "../packages/@prismalens/config/dist/agent-compat.js";
+import {
+	AgentCompatSchema,
+	validAgentVersion,
+} from "../packages/@prismalens/config/dist/agent-compat.js";
 import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
 
 const platforms = new Map([
@@ -43,7 +45,7 @@ function ratings(files) {
 		try {
 			for (const { component, version, os, tier, ok, note } of evidence(file)) {
 				assert.ok(Object.hasOwn(managedComponents, component));
-				assert.ok(valid(version) && valid(version) === version);
+				assert.ok(validAgentVersion(component, version));
 				assert.ok(platforms.has(os) && [1, 2].includes(tier));
 				assert.equal(typeof ok, "boolean");
 				assert.equal(typeof note, "string");

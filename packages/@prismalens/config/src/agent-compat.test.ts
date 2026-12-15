@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { rate } from "./agent-compat.js";
+import { AgentCompatSchema, rate } from "./agent-compat.js";
 
 const EMPTY_COMPAT = {
 	schema: 1 as const,
@@ -181,6 +181,115 @@ describe("agent-compat rate()", () => {
 		expect(rate(compat, "opencode", "2.5.2", "win32")).toEqual({
 			rating: "broken",
 			note: "hangs on exit",
+		});
+	});
+});
+
+describe("agent-compat Cursor zero-padded dates", () => {
+	const VERSION = "2026.12.04";
+	const cursor = (range: string) => ({
+		schema: 1 as const,
+		components: {
+			cursor: {
+				ranges: [
+					{ range, rating: "broken" as const, note: "bad build", by: "nightly" },
+				],
+				withdrawn: [],
+			},
+		},
+	});
+
+	it.each([
+		"*",
+		"=2026.12.04",
+		"2026.12.04",
+		">=2026.12.04",
+		"<=2026.12.04",
+		">2026.12.03",
+		"<2026.12.05",
+		"<2026.12.10",
+		">=2026.09.01 <2026.12.10",
+	])("parses the range %s and rates 2026.12.04 broken", (range) => {
+		expect(AgentCompatSchema.safeParse(cursor(range)).success).toBe(true);
+		expect(rate(cursor(range), "cursor", VERSION, "win32")).toEqual({
+			rating: "broken",
+			note: "bad build",
+		});
+	});
+
+	it.each([
+		"=2026.12.05",
+		">2026.12.04",
+		"<2026.12.04",
+		">=2026.09.01 <2026.12.04",
+	])("parses the range %s and leaves 2026.12.04 supported", (range) => {
+		expect(AgentCompatSchema.safeParse(cursor(range)).success).toBe(true);
+		expect(rate(cursor(range), "cursor", VERSION, "win32")).toEqual({
+			rating: "supported",
+		});
+	});
+
+	const mixed = {
+		schema: 1 as const,
+		components: {
+			...cursor("=2026.12.04").components,
+			codex: {
+				ranges: [
+					{
+						range: ">=0.180.0 <0.181.0",
+						rating: "graceful" as const,
+						note: "slow",
+						by: "nightly",
+						requires: { cursor: ">=2026.09.01" },
+					},
+				],
+				withdrawn: [],
+			},
+		},
+	};
+
+	it("parses a manifest with padded requires.cursor beside semver components", () => {
+		expect(AgentCompatSchema.safeParse(mixed)).toEqual({
+			success: true,
+			data: mixed,
+		});
+	});
+
+	it("rates both components of a mixed manifest and returns requires as written", () => {
+		expect(rate(mixed, "cursor", VERSION, "linux")).toEqual({
+			rating: "broken",
+			note: "bad build",
+		});
+		expect(rate(mixed, "codex", "0.180.0", "linux")).toEqual({
+			rating: "graceful",
+			note: "slow",
+			requires: { cursor: ">=2026.09.01" },
+		});
+	});
+
+	it.each(["=0.180.00", ">=0.0180.0", "<0.180.01"])(
+		"still refuses the padded non-Cursor range %s",
+		(range) => {
+			const compat = {
+				schema: 1,
+				components: {
+					codex: {
+						ranges: [{ range, rating: "broken", note: "x", by: "nightly" }],
+						withdrawn: [],
+					},
+				},
+			};
+			expect(AgentCompatSchema.safeParse(compat).success).toBe(false);
+		},
+	);
+
+	it("does not strip zeros from a non-Cursor version", () => {
+		const compat = {
+			schema: 1 as const,
+			components: { codex: cursor("=0.180.0").components.cursor },
+		};
+		expect(rate(compat, "codex", "0.180.00", "linux")).toEqual({
+			rating: "supported",
 		});
 	});
 });
