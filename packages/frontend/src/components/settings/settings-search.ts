@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { allSettings } from "@/components/kit/registry";
+import { allSettings, settingOf } from "@/components/kit/registry";
+import { desktopBridge } from "@/lib/desktop";
 import { shortcuts } from "@/lib/shortcuts";
 import type { SettingsTab } from "./SettingsFrame";
 
@@ -85,7 +86,11 @@ export function searchSettings(
 	const score = (s: SettingResult) =>
 		(PAGE_WORDS[s.tab].includes(first) ? 2 : 0) +
 		(s.name.toLowerCase().includes(first) ? 1 : 0);
+	const hidden = desktopBridge()?.keepAwake
+		? null
+		: settingOf("general.keepAwake").anchor;
 	return index
+		.filter((s) => s.anchor !== hidden)
 		.filter((s) => words.every((w) => hay(s).includes(w)))
 		.map((s, i) => ({ s, i, score: score(s) }))
 		.sort((a, b) => b.score - a.score || a.i - b.i)
