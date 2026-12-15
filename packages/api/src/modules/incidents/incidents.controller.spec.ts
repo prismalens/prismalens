@@ -297,7 +297,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			startOrGet: startOrGetFake("inv-456", events),
 		};
 		const dispatchService = {
-			admitInvestigationJob: vi.fn(async () => {
+			admitInvestigationJob: vi.fn(async (..._args: unknown[]) => {
 				events.push("admit");
 				return "job-789";
 			}),
@@ -516,7 +516,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
 				investigationsService as unknown as InvestigationsService,
 				dispatchService as unknown as DispatchService,
-				{ getIntegrationsForService: vi.fn() } as unknown as IntegrationsService,
+				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				ready(),
 				{} as never,
 				{ consume: async () => "none" } as never,
@@ -633,7 +633,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			{ getIntegrationsForService: vi.fn() } as unknown as IntegrationsService,
+			{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{} as never,
 			{ consume: async () => "none" } as never,
