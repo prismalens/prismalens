@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+
+export function answered(
+	events: readonly CanonicalEvent[],
+	expected: string,
+): boolean {
+	if (!expected || events.some((e) => e.kind === "error")) return false;
+	const last = events.filter((e) => e.kind === "agent_step").at(-1);
+	return last?.kind === "agent_step" && last.text?.trim() === expected;
+}
+
 /**
  * Pure assertions over an admission run's raw wire transcript.
  *
@@ -251,7 +262,7 @@ export function toolCallLine(
 
 /**
  * R9 on the follow-up. The scripted model is told to call a PrismaLens tool there; a live one is
- * only asked for the alert name, so on it the resumed session must reach the gateway again (#1085).
+ * only asked for the code word, so on it the resumed session must reach the gateway again (#1085).
  */
 export function followUpToolLine(
 	turn: Parameters<typeof toolCallLine>[0] & { reached: boolean },

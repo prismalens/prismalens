@@ -460,3 +460,19 @@ describe("isolated agent auth commands (#1398)", () => {
 		).toBe("for v in $(env | cut -d= -f1 | grep -ixE 'CODEX_API_KEY|OPENAI_API_KEY'); do unset \"$v\"; done; CODEX_HOME='/home/Work account' codex logout");
 	});
 });
+
+describe("Cursor's managed copy on Windows", () => {
+	it("signs in through index.js before login, without the copy's acp argument", () => {
+		expect(
+			agentCommand(HARNESS_REGISTRY.cursor, ["login"], {
+				platform: "win32",
+				copy: {
+					entry: "C:\\cursor\\node.exe",
+					args: ["C:\\cursor\\index.js", "acp"],
+					pathDirs: [],
+					version: "2026.12.10",
+				},
+			}),
+		).toBe("& 'C:\\cursor\\node.exe' 'C:\\cursor\\index.js' login");
+	});
+});

@@ -70,7 +70,7 @@
 				"resultContains": "ScenarioAttachment"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

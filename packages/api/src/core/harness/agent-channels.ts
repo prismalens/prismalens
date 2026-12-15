@@ -5,12 +5,12 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-	AgentCompatSchema,
 	bundledAgentCompat,
 	type ComponentId,
 	compareVersions,
 	isNewer,
 	managedComponents,
+	readAgentCompat,
 } from "@prismalens/config";
 import {
 	acpPlatform,
@@ -25,6 +25,7 @@ import {
 	AgentInstallError,
 	type Artifact,
 	npmOptions,
+	publicDownload,
 } from "./agent-artifact.js";
 
 interface ChannelOptions {
@@ -63,11 +64,7 @@ async function cacheJson(dir: string, name: string, value: unknown) {
 	}
 }
 async function json(url: string) {
-	const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
-	if (!response.ok) {
-		await response.body?.cancel();
-		throw new AgentInstallError("unavailable");
-	}
+	const response = await publicDownload(url, AbortSignal.timeout(15000));
 	return response.json();
 }
 
@@ -83,7 +80,7 @@ export class AgentChannels {
 
 	async compatibility() {
 		try {
-			return AgentCompatSchema.parse(
+			return readAgentCompat(
 				JSON.parse(await readFile(join(this.cache, "compat.json"), "utf8")),
 			);
 		} catch {
@@ -99,9 +96,7 @@ export class AgentChannels {
 			this.options.compatUrl ??
 				"https://raw.githubusercontent.com/prismalens/prismalens/agent-compat/agent-compat.json",
 		)
-			.then((raw) =>
-				cacheJson(this.cache, "compat.json", AgentCompatSchema.parse(raw)),
-			)
+			.then((raw) => cacheJson(this.cache, "compat.json", readAgentCompat(raw)))
 			.catch(() => undefined);
 		return true;
 	}
@@ -220,24 +215,47 @@ export class AgentChannels {
 		const wrapper = await pacote.packument(channel.package, options);
 		const version = pin ?? wrapper["dist-tags"][channel.distTag];
 		const dependencies = wrapper.versions[version]?.optionalDependencies ?? {};
+		let fallback: Offer | null = null;
 		for (const [key, range] of Object.entries(dependencies)) {
 			if (/-baseline(?:-musl)?$/.test(key) !== baseline) continue;
 			const spec = range.startsWith("npm:")
 				? range.slice(4)
 				: `${key}@${range}`;
 			if (!/^(?:@[\w.-]+\/)?[\w.-]+@\d[\w.+-]*$/.test(spec)) continue;
-			const manifest = await pacote.manifest(spec, options);
+			const manifest = await pacote
+				.manifest(spec, {
+					...options,
+					fullMetadata: true,
+				})
+				.catch((error: unknown) => {
+					if (
+						error instanceof Error &&
+						"code" in error &&
+						error.code === "E404"
+					)
+						return null;
+					throw error;
+				});
+			if (!manifest) continue;
+			const libc =
+				"libc" in manifest
+					? manifest.libc
+					: key.endsWith("-musl")
+						? ["musl"]
+						: undefined;
 			try {
-				checkPlatform(manifest);
+				checkPlatform({ ...manifest, libc });
 			} catch {
 				continue;
 			}
-			return {
+			const offer = {
 				version,
 				artifact: artifact(spec.slice(0, spec.lastIndexOf("@")), manifest),
 			};
+			if (libc || !manifest.os?.includes("linux")) return offer;
+			fallback ??= offer;
 		}
-		return null;
+		return fallback;
 	}
 
 	newest(component: ComponentId, active?: string) {
