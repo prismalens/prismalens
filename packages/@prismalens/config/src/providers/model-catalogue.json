@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"updatedAt": "2026-12-14T00:00:00Z",
+	"updatedAt": "2026-12-15T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
@@ -163,6 +163,12 @@
 				{
 					"id": "opencode/deepseek-v4.1-flash",
 					"name": "DeepSeek V4.1 Flash",
+					"status": "current",
+					"maker": "deepseek"
+				},
+				{
+					"id": "opencode/deepseek-v4.1-flash-fast",
+					"name": "DeepSeek V4.1 Flash Fast",
 					"status": "current",
 					"maker": "deepseek"
 				},
