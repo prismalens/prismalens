@@ -378,7 +378,7 @@ jobs:
         run: |
           png="$GITHUB_WORKSPACE/desktop-native-${RUNNER_OS}.png"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$png"
+            xvfb-run --auto-servernum bash packages/desktop/scripts/smoke-stock-linux.sh "$INSTALLER" "$png"
           else
             node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$png"
           fi

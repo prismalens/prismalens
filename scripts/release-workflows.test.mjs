@@ -4360,3 +4360,86 @@ test("launcher packs rehearsal drafts only in the rehearsal tag arm", () => {
 		],
 	);
 });
+
+test("the desktop build smokes the native installer on stock Ubuntu before anything relaxes its protections, and Windows and macOS keep smoke-native.mjs", () => {
+	const wf = workflow("build-desktop-app.yml");
+	const { steps } = wf.jobs.build;
+	const script = "packages/desktop/scripts/smoke-stock-linux.sh";
+	const stock = steps.filter((entry) =>
+		String(entry.run ?? "").includes(script),
+	);
+	assert.equal(stock.length, 1, `one build step runs ${script}`);
+	const [step] = stock;
+	const at = steps.indexOf(step);
+	const update = steps.findIndex(
+		(entry) =>
+			entry.name === "Prove signed native updates in both channel directions",
+	);
+	assert.equal(at < update, true, "stock smoke runs before the update smoke");
+	assert.equal(step.env.INSTALLER, "${{ steps.native.outputs.file }}");
+	assert.equal(step["continue-on-error"], undefined);
+	assert.equal([undefined, "runner.os == 'Linux'"].includes(step.if), true);
+
+	const restrictionOff =
+		/apparmor_restrict_unprivileged_userns\s*=\s*["']?0|\b0\b.*(\|\s*sudo\s+tee|>).*apparmor_restrict|\baa-(teardown|disable|complain)\b|apparmor_parser\s+(-R|--remove)|systemctl\s+(stop|disable|mask)\s+apparmor|service\s+apparmor\s+(stop|teardown)/;
+	const bypass =
+		/--appimage-extract|--no-sandbox|--disable-setuid-sandbox|(APPIMAGE_EXTRACT_AND_RUN(_GO)?|ELECTRON_DISABLE_SANDBOX)(=|":)/;
+	const source = readFileSync(
+		new URL(`../${script}`, import.meta.url),
+		"utf8",
+	).replace(/^\s*#.*$/gm, "");
+	const launch = `${step.run}\n${source}`;
+	assert.match(
+		launch,
+		/^\s*sudo sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1\s*$/m,
+	);
+	assert.match(
+		launch,
+		/^\s*unset(?=.*\bAPPIMAGE_EXTRACT_AND_RUN\b)(?=.*\bAPPIMAGE_EXTRACT_AND_RUN_GO\b)(?=.*\bELECTRON_DISABLE_SANDBOX\b)/m,
+	);
+	const earlierRuns = steps.slice(0, at).map((entry) => entry.run ?? "");
+	assert.doesNotMatch([...earlierRuns, launch].join("\n"), restrictionOff);
+	assert.doesNotMatch(launch, bypass);
+	assert.doesNotMatch(
+		JSON.stringify([wf.env, wf.jobs.build.env, step.env]),
+		bypass,
+	);
+
+	const record = (name) => `printf '%s|' ${name} "$@"; echo`;
+	const calls = (target, os) =>
+		runStep(
+			target,
+			{
+				RUNNER_OS: os,
+				GITHUB_WORKSPACE: "/work",
+				INSTALLER: "/work/native/the installer",
+			},
+			{ "xvfb-run": record("xvfb-run"), node: record("node") },
+		)
+			.stdout.trim()
+			.split("\n");
+	assert.equal(
+		calls(step, "Linux").filter((line) =>
+			/^xvfb-run\|--auto-servernum\|bash\|packages\/desktop\/scripts\/smoke-stock-linux\.sh\|\/work\/native\/the installer\|\/work\/[\w-]+\.png\|$/.test(
+				line,
+			),
+		).length,
+		1,
+		calls(step, "Linux").join("\n"),
+	);
+
+	const native = stepOf(
+		"build-desktop-app.yml",
+		"build",
+		"Install the native installer, open the app and uninstall it (xvfb on Linux)",
+	);
+	assert.equal(native.if, undefined);
+	assert.equal(native.env.INSTALLER, "${{ steps.native.outputs.file }}");
+	const systems = ["Windows", "macOS"];
+	assert.deepEqual(
+		systems.map((os) => calls(native, os)),
+		systems.map((os) => [
+			`node|packages/desktop/scripts/smoke-native.mjs|/work/native/the installer|/work/desktop-native-${os}.png|`,
+		]),
+	);
+});

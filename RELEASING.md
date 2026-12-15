@@ -60,7 +60,8 @@ A major release is not decided. `1.0.0` is a deliberate stability promise, set o
 ## 6. Nightly
 - After proofs pass, `.github/workflows/nightly.yml` publishes new main commits as `<next patch>-nightly.<YYYYMMDD>.<run number>` (`scripts/nightly-version.mjs`). Reruns reuse the draft prerelease with desktop builds, standalone archives and `SHA256SUMS`. Never mark it latest. `scripts/release-complete.mjs --public` verifies anonymous downloads.
 - npm carries stable launchers. `pl upgrade --channel nightly` selects a nightly archive. Desktop and script installs can follow nightly; Homebrew and Scoop have separate nightly packages. Selecting Stable on a nightly waits for a newer stable release, not a downgrade.
-- For in-app updates use the Windows installer or Linux AppImage. In About, download and restart or quit while idle. On macOS, verify the disk image in the app and replace it in Finder. On Debian, download and install the new DEB. ZIP and package-manager installs follow their owner's instructions.
+- Ubuntu: install the DEB. AppImage needs FUSE and Chromium sandbox support; check its direct launch verdict, not the extracted update smoke.
+- Windows installer and working AppImage: download in About, restart or quit idle. macOS: verify in-app, replace in Finder. ZIP and package managers follow owner instructions.
 - `scripts/prune-nightlies.mjs` keeps the newest 10 nightly prereleases. It never deletes a stable release, a draft or a tag a published npm launcher names; `--dry-run` prints what it would delete.
 
 Two repository variables switch it on, under Settings, Secrets and variables, Actions, Variables:
