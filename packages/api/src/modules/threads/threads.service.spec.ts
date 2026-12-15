@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { Logger } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadsController } from "./threads.controller.js";
 import { ThreadsService, threadView } from "./threads.service.js";
@@ -483,12 +484,22 @@ describe("ThreadsService (#1020)", () => {
 			{} as never,
 		);
 		dispatch.startAdmitted.mockRejectedValueOnce(new Error("relay down"));
+		// Only this send's two warnings are taken; any other warning still reaches the real logger.
+		const expected = [`Could not notify the dispatcher for thread ${RUN}`, `Could not cite references for thread ${RUN}`];
+		const real = Logger.prototype.warn;
+		const taken: unknown[] = [];
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(function (this: Logger, message, ...rest) {
+			if (typeof message === "string" && expected.includes(message)) taken.push(message);
+			else real.call(this, message, ...rest);
+		});
 		const out = await svc.start({
 			subject: { kind: "none" },
 			text: "x",
 			draftScope: "new:home",
 			draftRev: 1,
 		});
+		warn.mockRestore();
+		expect(taken).toEqual(expected);
 		expect(out).toMatchObject({ queued: true, jobId: "job-1" });
 		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});

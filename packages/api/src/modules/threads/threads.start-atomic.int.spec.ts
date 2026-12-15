@@ -3,7 +3,9 @@
 
 /** A thread start commits its files and its job together, so a failed queue leaves the draft sendable. */
 import { randomUUID } from "node:crypto";
+import { Logger as NestLogger } from "@nestjs/common";
 import { type CanonicalEvent, type ComposerDraft, messageRefId } from "@prismalens/contracts";
+import { Logger } from "@prismalens/logger";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 
@@ -50,6 +52,24 @@ const failEventInsert = async () =>
 	);
 const healEventInsert = async () => (await raw()).$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${FAIL_EVENTS}`);
 const healJobInsert = async () => (await raw()).$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${FAIL_JOBS}`);
+
+type Said = { context: string | undefined; text: string };
+/** Takes the lines `owns` names off one logger method; every other line still reaches the real logger. */
+function takeLogs(target: { prototype: object }, method: "warn" | "error", owns: (said: Said) => boolean) {
+	const proto = target.prototype as Record<string, (...args: unknown[]) => unknown>;
+	const real = proto[method] as (...args: unknown[]) => unknown;
+	const taken: string[] = [];
+	const spy = vi.spyOn(proto, method).mockImplementation(function (
+		this: { context?: string; getContext?: () => string | undefined },
+		message: unknown,
+		...rest: unknown[]
+	) {
+		const text = message instanceof Error ? `${message.name}: ${message.message}` : String(message);
+		if (!owns({ context: this.getContext?.() ?? this.context, text })) return real.call(this, message, ...rest);
+		taken.push(text);
+	});
+	return { taken, restore: () => spy.mockRestore() };
+}
 
 beforeEach(async () => {
 	const prisma = await pl.prisma();
@@ -212,7 +232,7 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		]);
 		// The send consumed the exact draft revision it came from.
 		expect(await pl.api<ComposerDraft>(`/drafts/${seeded.scope}`)).toMatchObject({ text: "", generation: 1 });
-	});
+	}, 26_000); // 8.34 s under coverage on Linux CI; 3x (#1154)
 
 	it("a start that works claims the file once, queues one job and consumes the draft", async () => {
 		const prisma = await pl.prisma();
@@ -311,7 +331,14 @@ describe("Start: a job insertion failure leaves the same draft file sendable", (
 		const seeded = await seedDraft();
 		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
 		vi.spyOn(DispatchService.prototype, "threadRunOf").mockRejectedValueOnce(new Error("metadata unavailable"));
+		const logs = takeLogs(
+			NestLogger,
+			"error",
+			({ context, text }) => context === "ExceptionsHandler" && text === "Error: metadata unavailable",
+		);
 		const failed = await send(seeded.body);
+		logs.restore();
+		expect(logs.taken).toEqual(["Error: metadata unavailable"]);
 		expect(failed).toEqual({ status: 500, body: { message: "Internal server error", statusCode: 500 } });
 		expect(await counts()).toEqual(EMPTY);
 		expect(await prisma.attachment.findUniqueOrThrow({ where: { id: seeded.file.id } })).toMatchObject({
@@ -362,7 +389,11 @@ describe("Start: guards and context", () => {
 		const seeded = await seedDraft();
 		const { SettingsService } = await import("../../core/settings/settings.service.js");
 		const reset = vi.spyOn(SettingsService.prototype, "resetSince").mockReturnValue(true);
+		const reply = "ResetInProgressError: A reset is in progress. Wait for it to finish, then start the run again.";
+		const logs = takeLogs(NestLogger, "error", ({ context, text }) => context === "ExceptionsHandler" && text === reply);
 		const failed = await send(seeded.body);
+		logs.restore();
+		expect(logs.taken).toEqual([reply]);
 		expect(reset).toHaveBeenCalled();
 		expect(failed).toEqual({ status: 500, body: { message: "Internal server error", statusCode: 500 } });
 		expect(await counts()).toEqual(EMPTY);
@@ -526,7 +557,14 @@ describe("Start: an agent-started child", () => {
 		await prisma.investigationEvent.deleteMany();
 		const before = await counts();
 		await failJobInsert();
+		const logs = takeLogs(
+			Logger,
+			"warn",
+			({ context, text }) => context === "PendingActions" && text === `pl_thread_start failed: ${QUEUE_ERROR}`,
+		);
 		const answer = await startChild(parent);
+		logs.restore();
+		expect(logs.taken).toEqual([`pl_thread_start failed: ${QUEUE_ERROR}`]);
 		expect(answer.isError).toBe(true);
 		expect(answer.text).toContain("pl_thread_start failed inside PrismaLens.");
 		expect(answer.text).toContain('"error": "internal"');
@@ -552,7 +590,15 @@ describe("Start: an agent-started child", () => {
 		const parent = (await send({ subject: { kind: "project", repositoryId }, text: "Parent thread" })).body
 			.investigationId as string;
 		await failEventInsert();
+		const logs = takeLogs(
+			Logger,
+			"warn",
+			({ context, text }) => context === "ThreadTree" && text.startsWith(`Could not record a tree event on ${parent}: `),
+		);
 		const answer = await startChild(parent);
+		logs.restore();
+		expect(logs.taken).toHaveLength(1);
+		expect(logs.taken[0]).toContain("Foreign key constraint violated");
 		expect(answer.isError).toBe(false);
 		const children = await prisma.investigation.findMany({ where: { parentId: parent } });
 		expect(children).toHaveLength(1);
