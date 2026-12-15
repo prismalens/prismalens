@@ -569,6 +569,33 @@ describe.skipIf(process.platform !== "win32")("a companion behind an npm .cmd sh
 	});
 });
 
+describe("planLaunch of a managed copy, external or isolated", () => {
+	const rows = [
+		{ agent: "claude-code", key: "ANTHROPIC_API_KEY", home: "CLAUDE_CONFIG_DIR" },
+		{ agent: "codex", key: "CODEX_API_KEY", home: "CODEX_HOME" },
+		{ agent: "opencode", key: "OPENAI_API_KEY", home: "XDG_DATA_HOME" },
+	] as const;
+	const launch = { command: "/managed/agent", args: ["serve"], env: {}, shipped: false };
+
+	it.each(rows)("$agent external: no home variable, and the stored API key reaches it", ({ agent, key }) => {
+		const p = plan({ agent, launch, hostEnv: { PATH: "/bin" }, stored: { [key]: "stored-key" } });
+		expect(p.env[key]).toBe("stored-key");
+		expect(p.env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
+		expect(p.env).not.toHaveProperty("CODEX_HOME");
+		expect(p.env).not.toHaveProperty("XDG_DATA_HOME");
+	});
+
+	it.each(rows.slice(0, 2))("$agent isolated: keeps the $home the caller stored", ({ agent, home }) => {
+		const p = plan({ agent, launch, hostEnv: { PATH: "/bin" }, instanceHome: "/instance", stored: { [home]: "/instance" } });
+		expect(p.env[home]).toBe("/instance");
+	});
+
+	it("opencode isolated: sets XDG_DATA_HOME under the instance home", () => {
+		const p = plan({ agent: "opencode", launch, hostEnv: { PATH: "/bin" }, instanceHome: "/instance" });
+		expect(p.env.XDG_DATA_HOME).toBe(join("/instance", "data"));
+	});
+});
+
 describe("planLaunch sub-agent limits (#1024 spec B)", () => {
 	it("Given depth and concurrency, Then Claude Code gets its two env keys and nothing is set when they are unset", () => {
 		const env = plan({ subagents: { depth: 2, concurrency: 3 } }).env;

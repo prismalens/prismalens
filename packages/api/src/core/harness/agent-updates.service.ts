@@ -23,7 +23,12 @@ import {
 	installChannelOf,
 	updateRoute,
 } from "@prismalens/config/harness";
-import { resolveOnPath } from "@prismalens/config/harness-selection";
+import {
+	type HarnessSelectionInput,
+	launchProbeOf,
+	resolveOnPath,
+	selectedCopy,
+} from "@prismalens/config/harness-selection";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { updateChecksOn } from "../settings/update.service.js";
@@ -40,8 +45,11 @@ export interface AgentCommands {
 }
 
 /** The Settings rows these lines read; values are never read. */
-export interface CommandSettings {
-	binaryPaths?: Partial<Record<HarnessId, string>>;
+export interface CommandSettings
+	extends Pick<
+		HarnessSelectionInput,
+		"copies" | "agentSource" | "binaryPaths"
+	> {
 	configDirs?: Partial<Record<HarnessId, string>>;
 	envNames?: Partial<Record<HarnessId, string[]>>;
 }
@@ -122,6 +130,7 @@ export class AgentUpdatesService {
 	): Promise<AgentCommands> {
 		const row = HARNESS_REGISTRY[id];
 		const opts: CommandOpts = {
+			copy: selectedCopy(row, launchProbeOf(s, id)) ?? undefined,
 			...(s.binaryPaths?.[id] ? { binaryPath: s.binaryPaths[id] } : {}),
 			...(s.configDirs?.[id] ? { configDir: s.configDirs[id] } : {}),
 			platform: this.platform,
@@ -138,10 +147,15 @@ export class AgentUpdatesService {
 		const npmPackage =
 			row.channel && "npm" in row.channel ? row.channel.npm : null;
 		const found =
-			row.updateArgs && !npmPackage ? null : await this.channelOf(id, s);
+			opts.copy || (row.updateArgs && !npmPackage)
+				? null
+				: await this.channelOf(id, s);
 		const latest = npmPackage ? (releases[npmPackage]?.latest ?? null) : null;
 		return {
-			update: row.commandSetByUser ? null : updateRoute(row, found, opts),
+			update:
+				opts.copy || row.commandSetByUser
+					? null
+					: updateRoute(row, found, opts),
 			newerRelease:
 				found === "npm" &&
 				latest &&

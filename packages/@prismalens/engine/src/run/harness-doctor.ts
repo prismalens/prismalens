@@ -37,6 +37,7 @@ import {
 	type HarnessId,
 	NO_MODE_KEY,
 } from "@prismalens/config/harness";
+import type { HarnessLaunch } from "@prismalens/config/harness-selection";
 import {
 	type AcpOfferedEffort,
 	type AcpOfferedMode,
@@ -359,6 +360,7 @@ export async function probeHarness(
 		/** The floor a run on this agent would get (#817). */
 		policy?: LaunchPolicy;
 		binaryPath?: string;
+		launch?: HarnessLaunch;
 		launchArgs?: string[];
 		/** Test-only: fills the check's scratch folder right after it is made. */
 		seedWorkspace?: (cwd: string) => void;
@@ -386,6 +388,7 @@ export async function probeHarness(
 	try {
 		const prepared = prepareRunEnv({
 			harness,
+			requireAdapter: true,
 			...(opts.descriptor ? { descriptor: opts.descriptor } : {}),
 			cwd,
 			runDir,
@@ -393,6 +396,7 @@ export async function probeHarness(
 			...(opts.instanceHome ? { instanceHome: opts.instanceHome } : {}),
 			...(opts.policy ? { policy: opts.policy } : {}),
 			...(opts.binaryPath ? { binaryPath: opts.binaryPath } : {}),
+			...(opts.launch ? { launch: opts.launch } : {}),
 			...(opts.launchArgs ? { launchArgs: opts.launchArgs } : {}),
 		});
 		const { runEnv, launch } = prepared;

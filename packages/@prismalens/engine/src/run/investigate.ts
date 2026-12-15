@@ -223,6 +223,7 @@ export interface RunInvestigationOptions {
 	hostEnv?: NodeJS.ProcessEnv;
 	/** Settings → Agent → Binary path; for `local`, its command (#907). */
 	binaryPath?: string;
+	launch?: HarnessLaunch;
 	/** `local` only: its command's arguments. */
 	launchArgs?: string[];
 	/** What Settings set for this run, recorded as `fidelity.runtime`; names only. */
@@ -762,6 +763,7 @@ export type PrepareRunEnvOptions = Pick<
 	| "accessLevel"
 	| "customModel"
 	| "binaryPath"
+	| "launch"
 	| "launchArgs"
 	| "gateway"
 	| "shared"
@@ -790,7 +792,9 @@ function cleanProfileInput(
 }
 
 /** Materialise the per-run config and data dirs, and the child's env, from the agent-host launch plan (#916). */
-export function prepareRunEnv(opts: PrepareRunEnvOptions): {
+export function prepareRunEnv(
+	opts: PrepareRunEnvOptions & { requireAdapter?: boolean },
+): {
 	env: Record<string, string>;
 	args: string[];
 	runEnv: HarnessRunEnv;
@@ -800,22 +804,39 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 	sessionMeta?: Record<string, unknown>;
 } {
 	const descriptor = opts.descriptor ?? HARNESS_REGISTRY[opts.harness];
-	const companionPath = descriptor.companionBinary
-		? (opts.binaryPath ?? resolveOnPath(descriptor.companionBinary))
-		: null;
 	// A swapped-in binary (tests, admission) runs as given; a row nobody installed fails to start.
-	const launch = (!opts.descriptor &&
-		harnessLaunch(descriptor, {
-			...(opts.binaryPath ? { binaryPath: opts.binaryPath } : {}),
-			...(opts.launchArgs ? { launchArgs: opts.launchArgs } : {}),
-		})) || {
+	const selected =
+		opts.launch ??
+		(!opts.descriptor &&
+			harnessLaunch(descriptor, {
+				...(opts.binaryPath ? { binaryPath: opts.binaryPath } : {}),
+				...(opts.launchArgs ? { launchArgs: opts.launchArgs } : {}),
+			}));
+	if (
+		!selected &&
+		!opts.descriptor &&
+		descriptor.adapterPackage &&
+		opts.requireAdapter
+	)
+		throw new Error(
+			`${HARNESS_REGISTRY[opts.harness].label} is no longer installed.`,
+		);
+	const launch: HarnessLaunch = selected || {
 		command: descriptor.companionBinary
 			? descriptor.binary
 			: (opts.binaryPath ?? descriptor.binary),
 		args: descriptor.companionBinary ? [] : (opts.launchArgs ?? []),
 		env: {},
 		shipped: false,
+		source: "own",
+		version: null,
+		adapter: null,
 	};
+	const companionPath =
+		launch.companionPath ??
+		(descriptor.companionBinary
+			? (opts.binaryPath ?? resolveOnPath(descriptor.companionBinary))
+			: null);
 	const host = opts.hostEnv ?? process.env;
 	const stored = Object.fromEntries(
 		Object.entries(opts.env ?? {}).filter(
@@ -831,7 +852,7 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 			command: launch.command,
 			args: launch.args,
 			env: launch.env,
-			shipped: launch.shipped,
+			shipped: launch.shipped || launch.source === "managed",
 			...(companionPath ? { companionPath } : {}),
 		},
 		cwd: opts.cwd,
@@ -857,7 +878,13 @@ export function prepareRunEnv(opts: PrepareRunEnvOptions): {
 		...(opts.instanceHome ? { instanceHome: opts.instanceHome } : {}),
 		...cleanProfileInput(opts),
 		...(opts.shared?.runFile ? { runFile: opts.shared.runFile } : {}),
-		descriptor: { ...AGENT_REGISTRY[opts.harness], ...descriptor },
+		descriptor: {
+			...AGENT_REGISTRY[opts.harness],
+			...descriptor,
+			...(launch.source === "managed" && !launch.adapter && launch.args.length
+				? { acpArgs: () => [] }
+				: {}),
+		},
 	});
 	writeLaunchFiles(plan);
 	return {
@@ -1097,6 +1124,7 @@ async function* sessionRun(
 		sessionMeta: cleanMeta,
 	} = prepareRunEnv({
 		...opts,
+		requireAdapter: true,
 		...(keepMode ? { accessLevel: undefined } : { accessLevel: level }),
 	});
 	const keyed = apiKeyIn(env, HARNESS_REGISTRY[opts.harness]?.providerKeys);

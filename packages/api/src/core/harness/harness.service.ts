@@ -43,12 +43,16 @@ import {
 	versionVsTested,
 } from "@prismalens/config/harness";
 import {
+	type AgentSource,
 	type AutoReadiness,
+	type HarnessLaunch,
 	type HarnessSelectionInput,
 	isExecutableFile,
+	type LaunchCopies,
 	type LaunchProbe,
 	launchProbeOf,
 	resolveOnPath,
+	selectedCopy,
 } from "@prismalens/config/harness-selection";
 import {
 	type AgentEnvVar,
@@ -84,6 +88,7 @@ import { CredentialsService } from "../../modules/integrations/crypto/credential
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
 	AgentInstanceService,
@@ -136,6 +141,7 @@ export { HarnessSettingsError };
 
 /** What a spawn of one agent uses from Settings (#907): the floor's host env < config dir < Environment rows. */
 export interface AgentRuntime {
+	launch?: HarnessLaunch;
 	/** The stored layer: the config dir and the Environment rows; the launch plan adds the host's. */
 	env: Record<string, string>;
 	/** Which host variables reach the agent: Settings' strict mode or not (#817); the default floor when absent. */
@@ -164,6 +170,8 @@ export interface AgentRuntime {
 }
 
 export interface HarnessSettings {
+	agentSource?: Partial<Record<HarnessId, AgentSource>>;
+	ownAdapter?: Partial<Record<HarnessId, boolean>>;
 	/** "auto" or a registry id. PRISMALENS_HARNESS always wins over this. */
 	harness: "auto" | HarnessId;
 	/** Model id per harness, in that harness's own format; absent means its default. */
@@ -313,6 +321,8 @@ const AXIS_VALUES: Record<Axis, readonly string[]> = {
 };
 
 export interface HarnessSettingsPatch {
+	agentSource?: Partial<Record<HarnessId, AgentSource | null>>;
+	ownAdapter?: Partial<Record<HarnessId, boolean | null>>;
 	harness?: "auto" | HarnessId;
 	/** Merged per harness; `null` clears that harness's model. */
 	models?: Partial<Record<HarnessId, string | null>>;
@@ -367,6 +377,8 @@ export interface HarnessSettingsPatch {
 }
 
 const RUNTIME_FIELDS = [
+	"agentSource",
+	"ownAdapter",
 	"binaryPaths",
 	"configDirs",
 	"env",
@@ -676,15 +688,15 @@ function cleanFavourites(raw: unknown): FavouriteModel[] {
 }
 
 /** Merges per agent; null clears; each set value goes through `clean`, which may refuse. */
-function mergeRuntime(
-	current: Partial<Record<HarnessId, string>> | undefined,
-	patch: Partial<Record<HarnessId, string | null>> | undefined,
-	clean: (id: HarnessId, raw: string) => string,
-): Partial<Record<HarnessId, string>> {
+function mergeRuntime<T extends string | boolean>(
+	current: Partial<Record<HarnessId, T>> | undefined,
+	patch: Partial<Record<HarnessId, T | null>> | undefined,
+	clean: (id: HarnessId, raw: T) => T = (_, raw) => raw,
+): Partial<Record<HarnessId, T>> {
 	const out = { ...current };
 	for (const [id, raw] of Object.entries(patch ?? {}) as [
 		HarnessId,
-		string | null | undefined,
+		T | null | undefined,
 	][]) {
 		if (raw === undefined) continue;
 		if (raw === null) delete out[id];
@@ -693,6 +705,8 @@ function mergeRuntime(
 	return out;
 }
 
+type LaunchSettings = HarnessSettings & { copies?: LaunchCopies };
+
 @Injectable()
 export class HarnessService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(HarnessService.name);
@@ -700,7 +714,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	private readonly inFlight = new Map<string, Promise<Check | null>>();
 
 	/** The last settings read, so the sync follow-up gate sees binary paths (#907). */
-	private lastSettings: HarnessSettings = { harness: "auto" };
+	private lastSettings: LaunchSettings = { harness: "auto" };
 	/** The last HARNESS_ENV read, ciphertext only, for the runtime key. */
 	private lastStored: Partial<Record<HarnessId, Record<string, string>>> = {};
 	/** Moves on each committed settings write: a read begun before it must not overwrite the cache after it. */
@@ -722,6 +736,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		private readonly instances: AgentInstanceService = new AgentInstanceService(
 			prisma,
 		),
+		@Optional() private readonly installs?: AgentInstallService,
 	) {}
 
 	/** Check each installed agent once, in the background, so the picker is right on first open. */
@@ -732,7 +747,7 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** At boot: each installed agent that is on and whose check runs isolated (#1180 R1). */
 	async sweep(): Promise<void> {
-		const settings = await this.getSettings();
+		const settings = await this.launchSettings();
 		const off = new Set(settings.off);
 		for (const h of listHarnessStatus(this.selectionInput(settings))) {
 			if (h.installed && !off.has(h.id) && checksInBackground(h.id))
@@ -742,7 +757,7 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** Every agent this machine can start, off or not. */
 	async installedIds(): Promise<HarnessId[]> {
-		const settings = await this.getSettings();
+		const settings = await this.launchSettings();
 		return listHarnessStatus(this.selectionInput(settings))
 			.filter((h) => h.installed)
 			.map((h) => h.id);
@@ -753,11 +768,14 @@ export class HarnessService implements OnApplicationBootstrap {
 	 * `personStarted`: Auto ranks by readiness, so a never-checked agent waits behind a ready one (#1239).
 	 */
 	private selectionInput(
-		s: HarnessSettings,
+		s: LaunchSettings,
 		personStarted = false,
 	): HarnessSelectionInput {
 		const off = new Set(s.off);
 		return {
+			copies: s.copies,
+			agentSource: s.agentSource,
+			ownAdapter: s.ownAdapter,
 			...(s.binaryPaths ? { binaryPaths: s.binaryPaths } : {}),
 			localAgent: s.localAgent ?? null,
 			isRunnable: (id) => !off.has(id) && this.checkPasses(id),
@@ -793,7 +811,7 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** Loads HARNESS_CHECKS; an unreadable row is logged once and the checks start empty. */
 	private async restoreChecks(): Promise<void> {
-		await this.getSettings();
+		await this.launchSettings();
 		const row = await this.prisma.setting.findUnique({
 			where: { key: CHECKS_KEY },
 		});
@@ -884,19 +902,22 @@ export class HarnessService implements OnApplicationBootstrap {
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
 		const row = HARNESS_REGISTRY[id];
-		const settings = await this.getSettings();
+		const settings = await this.launchSettings();
+		const copy = selectedCopy(row, launchProbeOf(settings, id));
 		if (inst.id && inst.home && row.instanceCredentials?.versions) {
 			// The binary that will launch, read now: a check up to a day old may predate an in-place upgrade.
-			const live = await versionOf(
-				settings.binaryPaths?.[id] ?? row.binary,
-				5_000,
-				instanceSideEnv(
-					row,
-					inst.home,
-					prismalensLaunchPolicy({ strict: settings.strictEnv === true }),
-					process.env,
-				),
-			);
+			const live =
+				copy?.version ??
+				(await versionOf(
+					settings.binaryPaths?.[id] ?? row.binary,
+					5_000,
+					instanceSideEnv(
+						row,
+						inst.home,
+						prismalensLaunchPolicy({ strict: settings.strictEnv === true }),
+						process.env,
+					),
+				));
 			const refusal = live
 				? instanceVersionRefusal(row, live)
 				: this.models.versionRefusal(id, inst.id);
@@ -914,14 +935,15 @@ export class HarnessService implements OnApplicationBootstrap {
 		const id = inst.harness;
 		const row = HARNESS_REGISTRY[id];
 		const local = id === "local" ? s.localAgent : undefined;
-		const binaryPath = local ? local.command : s.binaryPaths?.[id];
-		const configDir = row.configDir ? configDirOf(inst, s) : undefined;
 		const rows = this.decryptRows(rowsOf(stored, inst));
+		const inputs = checkInputs(inst, s, rows);
+		const binaryPath = inputs.binaryPath;
+		const configDir = row.configDir ? configDirOf(inst, s) : undefined;
 		const envNames = Object.keys(rows).sort();
 		const args = local?.args ?? [];
 		const set = !!binaryPath || !!configDir || envNames.length > 0;
 		return {
-			...checkInputs(inst, s, rows),
+			...inputs,
 			...(s.unattendedGithub === true ? { unattendedGithub: true } : {}),
 			unattendedTurnLimitMs:
 				(s.unattendedTurnMinutes ?? UNATTENDED_TURN_DEFAULT_MINUTES) * 60_000,
@@ -1069,7 +1091,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		let epoch: number;
 		do {
 			epoch = this.cacheEpoch;
-			settings = await this.getSettings();
+			settings = await this.launchSettings();
 			stored = await this.readEnv();
 		} while (epoch !== this.cacheEpoch);
 		const key = this.runtimeKey(inst, settings, stored);
@@ -1110,7 +1132,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		const off = { ready: false, reason: this.offMessage(id) } as const;
 		if (await this.isOff(id)) return off;
 		const inst = await this.instances.resolve({ harness: id, instance });
-		const settings = await this.getSettings();
+		const settings = await this.launchSettings();
 		const chosenBy = (c: Check) =>
 			model === null
 				? (c.servedModel ?? null)
@@ -1219,6 +1241,17 @@ export class HarnessService implements OnApplicationBootstrap {
 		return (await this.getSettings()).resumeAfterRestart !== false;
 	}
 
+	private async launchSettings(): Promise<LaunchSettings> {
+		const epoch = this.cacheEpoch;
+		const [settings, copies] = await Promise.all([
+			this.getSettings(),
+			this.installs?.launchCopies(),
+		]);
+		if (epoch !== this.cacheEpoch) return this.launchSettings();
+		this.lastSettings = { ...settings, copies };
+		return this.lastSettings;
+	}
+
 	async getSettings(): Promise<HarnessSettings> {
 		const epoch = this.cacheEpoch;
 		const row = await this.prisma.setting.findUnique({
@@ -1241,7 +1274,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			...rest,
 			...nonEmpty("envNames", envNames),
 		};
-		if (epoch === this.cacheEpoch) this.lastSettings = settings;
+		if (epoch === this.cacheEpoch)
+			this.lastSettings = { ...settings, copies: this.lastSettings.copies };
 		return settings;
 	}
 
@@ -1277,6 +1311,26 @@ export class HarnessService implements OnApplicationBootstrap {
 				...nonEmpty("hiddenModels", cleanLists(parsed.hiddenModels)),
 				...nonEmpty("modelOrder", cleanLists(parsed.modelOrder)),
 				...nonEmpty("binaryPaths", cleanModels(parsed.binaryPaths)),
+				...nonEmpty(
+					"agentSource",
+					Object.fromEntries(
+						HARNESS_IDS.flatMap((id) => {
+							const source = parsed.agentSource?.[id];
+							return source === "managed" || source === "own"
+								? [[id, source]]
+								: [];
+						}),
+					),
+				),
+				...nonEmpty(
+					"ownAdapter",
+					Object.fromEntries(
+						HARNESS_IDS.flatMap((id) => {
+							const own = parsed.ownAdapter?.[id];
+							return typeof own === "boolean" ? [[id, own]] : [];
+						}),
+					),
+				),
 				...nonEmpty("configDirs", cleanModels(parsed.configDirs)),
 				...(localAgent ? { localAgent } : {}),
 				...(parsed.strictEnv === true ? { strictEnv: true } : {}),
@@ -1395,6 +1449,14 @@ export class HarnessService implements OnApplicationBootstrap {
 			...nonEmpty("hiddenModels", hiddenModels),
 			...nonEmpty("modelOrder", modelOrder),
 			...nonEmpty("binaryPaths", binaryPaths),
+			...nonEmpty(
+				"agentSource",
+				mergeRuntime(current.agentSource, patch.agentSource),
+			),
+			...nonEmpty(
+				"ownAdapter",
+				mergeRuntime(current.ownAdapter, patch.ownAdapter),
+			),
 			...nonEmpty("configDirs", configDirs),
 			...(localAgent ? { localAgent } : {}),
 			...((patch.strictEnv ?? current.strictEnv) ? { strictEnv: true } : {}),
@@ -1469,6 +1531,11 @@ export class HarnessService implements OnApplicationBootstrap {
 				},
 			});
 		});
+		const launchChanges = [
+			...Object.keys(patch.binaryPaths ?? {}),
+			...Object.keys(patch.agentSource ?? {}),
+			...Object.keys(patch.ownAdapter ?? {}),
+		] as HarnessId[];
 		const changed = new Set<HarnessId>([
 			// The floor reaches every installed agent's env.
 			...(patch.strictEnv !== undefined &&
@@ -1477,7 +1544,7 @@ export class HarnessService implements OnApplicationBootstrap {
 						.filter((h) => h.installed)
 						.map((h) => h.id as HarnessId)
 				: []),
-			...(Object.keys(patch.binaryPaths ?? {}) as HarnessId[]),
+			...launchChanges,
 			...(Object.keys(patch.configDirs ?? {}) as HarnessId[]),
 			...(Object.keys(patch.env ?? {}) as HarnessId[]),
 			...(patch.localAgent !== undefined ? (["local"] as const) : []),
@@ -1492,7 +1559,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			patch.strictEnv !== (current.strictEnv === true)
 				? changed
 				: []),
-			...(Object.keys(patch.binaryPaths ?? {}) as HarnessId[]),
+			...launchChanges,
 		]);
 		for (const id of changed) {
 			this.models.forget(id);
@@ -1565,7 +1632,14 @@ export class HarnessService implements OnApplicationBootstrap {
 		requested: Pick<RunChoice, "harness" | "model"> = {},
 		opts: { personStarted?: boolean } = {},
 	): Promise<HarnessSelection> {
-		const settings = await this.getSettings();
+		return this.selectionFor(await this.launchSettings(), requested, opts);
+	}
+
+	private selectionFor(
+		settings: LaunchSettings,
+		requested: Pick<RunChoice, "harness" | "model">,
+		opts: { personStarted?: boolean },
+	): HarnessSelection {
 		const env = process.env.PRISMALENS_HARNESS?.trim();
 		const asked = requested.harness;
 		const input = this.selectionInput(settings, opts.personStarted);
@@ -1629,6 +1703,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		const stored = new Set(s.envNames?.[id]?.map((n) => n.toUpperCase()));
 		if (row.loginEnvKeys?.some((k) => stored.has(k.toUpperCase()))) return null;
 		const command = signInCommand(row, {
+			copy: selectedCopy(row, launchProbeOf(s, id)) ?? undefined,
 			...(s.binaryPaths?.[id] ? { binaryPath: s.binaryPaths[id] } : {}),
 			...(s.configDirs?.[id] ? { configDir: s.configDirs[id] } : {}),
 			platform: process.platform,
@@ -1660,7 +1735,7 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	async getStatus(): Promise<HarnessesResponse> {
 		const epoch = this.cacheEpoch;
-		const settings = await this.getSettings();
+		const settings = await this.launchSettings();
 		const stored = await this.readEnv();
 		if (epoch !== this.cacheEpoch) return this.getStatus();
 		const pairs = new Map(
@@ -1673,7 +1748,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				return [id, pair] as const;
 			}),
 		);
-		const selection = await this.resolveSelection({}, { personStarted: true });
+		const selection = this.selectionFor(settings, {}, { personStarted: true });
 		const runtimes = new Map(
 			HARNESS_IDS.map((id) => [id, this.listedRuntime(id, settings, stored)]),
 		);
@@ -1777,7 +1852,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	): Promise<AgentInstance> {
 		return this.instanceStatus(
 			await this.instances.create(harness, label),
-			await this.getSettings(),
+			await this.launchSettings(),
 		);
 	}
 
@@ -1804,6 +1879,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			versionRefusal,
 		});
 		const opts = {
+			copy: selectedCopy(row, launchProbeOf(s, i.harness)) ?? undefined,
 			...(s.binaryPaths?.[i.harness]
 				? { binaryPath: s.binaryPaths[i.harness] }
 				: {}),

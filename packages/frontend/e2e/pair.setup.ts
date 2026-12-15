@@ -54,6 +54,10 @@ for (const stack of stacks) {
 			expect(choice.ok(), await choice.text()).toBe(true);
 			// Journeys start past first run's one-time screen; first-run.spec brings it back (#1239).
 			await setFirstRunDone(page, true, `http://localhost:${stack.apiPort}`);
+			const own = await page.request.patch("/api/settings/harness", {
+				data: { ownAdapter: { codex: true, "claude-code": true } },
+			});
+			expect(own.ok(), await own.text()).toBe(true);
 			await context.storageState({
 				path: join(stack.workspaceDir, "paired-state.json"),
 			});

@@ -14,8 +14,10 @@ import {
 import {
 	harnessLaunch,
 	isExecutableFile,
+	type LaunchCopies,
 	launchProbeOf,
 	resolveOnPath,
+	selectedCopy,
 } from "@prismalens/config/harness-selection";
 import {
 	ACP_REFUSAL,
@@ -28,8 +30,13 @@ import type { HarnessSettings as RuntimeSettings } from "./harness.service.js";
 
 type HarnessSettings = Pick<
 	RuntimeSettings,
-	"binaryPaths" | "configDirs" | "localAgent" | "strictEnv"
->;
+	| "binaryPaths"
+	| "configDirs"
+	| "localAgent"
+	| "strictEnv"
+	| "agentSource"
+	| "ownAdapter"
+> & { copies?: LaunchCopies };
 
 export type StoredRows = Partial<Record<HarnessId, Record<string, string>>>;
 
@@ -52,8 +59,13 @@ export function checkInputs(
 		throw new Error(
 			`ANTHROPIC_BASE_URL must be https unless it points at this machine: ${gateway}`,
 		);
+	const probe = launchProbeOf(settings, id);
+	const launch = harnessLaunch(row, probe);
+	const binaryPath = selectedCopy(row, probe)?.entry ?? probe.binaryPath;
 	return {
-		...launchProbeOf(settings, id),
+		...(binaryPath ? { binaryPath } : {}),
+		...(probe.launchArgs ? { launchArgs: probe.launchArgs } : {}),
+		...(launch ? { launch } : {}),
 		...(inst.id && inst.home
 			? { agentInstance: inst.id, instanceHome: inst.home }
 			: {}),
@@ -90,10 +102,11 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 	const probe = launchProbeOf(settings, id);
 	const launch = harnessLaunch(row, probe);
 	const name = row.companionBinary ?? row.binary;
+	const path = selectedCopy(row, probe)?.entry ?? probe.binaryPath;
 	const binary = identity(
-		probe.binaryPath
-			? isExecutableFile(probe.binaryPath)
-				? probe.binaryPath
+		path
+			? isExecutableFile(path)
+				? path
 				: null
 			: name
 				? resolveOnPath(name)
@@ -104,7 +117,7 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 			? identity(launch.shipped ? (launch.args[0] ?? null) : launch.command)
 			: null;
 	const missing = !binary
-		? (probe.binaryPath ?? name)
+		? (path ?? name)
 		: !launch || (row.adapterPackage && !adapter)
 			? row.binary
 			: null;
@@ -119,6 +132,7 @@ export function checkRuntimeKey(
 ) {
 	const id = inst.harness;
 	const row = HARNESS_REGISTRY[id];
+	const { copies, ...probe } = launchProbeOf(settings, id);
 	const cipher = Object.entries(inst.id ? {} : (stored[id] ?? {})).sort(
 		([left], [right]) => left.localeCompare(right),
 	);
@@ -138,7 +152,12 @@ export function checkRuntimeKey(
 				pair,
 				instance: inst.key,
 				hostRoute: inst.id ? null : harnessAuthPath(id, process.env)?.method.id,
-				launch: launchProbeOf(settings, id),
+				launch: probe,
+				cli: selectedCopy(row, { ...probe, copies }),
+				adapter:
+					row.managed?.adapter && !probe.ownAdapter
+						? copies?.[row.managed.adapter]
+						: undefined,
 				configDir: inst.home ?? settings.configDirs?.[id] ?? null,
 				loginDirs,
 				strict: settings.strictEnv === true,

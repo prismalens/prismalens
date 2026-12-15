@@ -20,7 +20,7 @@ import {
 	isolateCheck,
 	removeRunDir,
 } from "./harness-doctor.js";
-import { prepareRunEnv } from "./investigate.js";
+import { type PrepareRunEnvOptions, prepareRunEnv } from "./investigate.js";
 import { toolFreePolicy } from "./permission.js";
 
 /** Starts with the readiness check's prefix, so its stale-folder sweep takes these too. */
@@ -34,6 +34,7 @@ export interface NameThreadOptions {
 	env?: Record<string, string>;
 	policy?: LaunchPolicy;
 	binaryPath?: string;
+	launch?: PrepareRunEnvOptions["launch"];
 	launchArgs?: string[];
 	timeoutMs?: number;
 	/** MCP server names found in the agent's config files; each is turned off by name. */
@@ -70,12 +71,14 @@ export async function nameThread(
 	try {
 		const prepared = prepareRunEnv({
 			harness,
+			requireAdapter: true,
 			cwd,
 			runDir,
 			env: opts.env ?? {},
 			accessLevel: "supervised",
 			...(opts.policy ? { policy: opts.policy } : {}),
 			...(opts.binaryPath ? { binaryPath: opts.binaryPath } : {}),
+			...(opts.launch ? { launch: opts.launch } : {}),
 			...(opts.launchArgs ? { launchArgs: opts.launchArgs } : {}),
 		});
 		const { launch, runEnv } = prepared;

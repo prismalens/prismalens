@@ -113,6 +113,12 @@ export class ScenarioApp {
 		this.url = `http://127.0.0.1:${port}`;
 		this.app = app;
 		if (!this.cookie) await this.pair();
+		const { HarnessService } = await import(
+			"../../../src/core/harness/harness.service.js"
+		);
+		await this.resolve<InstanceType<typeof HarnessService>>(
+			HarnessService,
+		)!.updateSettings({ ownAdapter: { codex: true, "claude-code": true } });
 	}
 
 	/** Dispatch's admission, which an update install drains (#724). */
