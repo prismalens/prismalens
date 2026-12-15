@@ -1,24 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { desktopBridge, LEAVE_HINT } from "@/lib/desktop";
 
 export function BrowserGuestLayer() {
-	const router = useRouter();
-	const desktop = desktopBridge();
-	const browser = desktop?.browser;
+	const browser = desktopBridge()?.browser;
 	const [token, setToken] = useState<string | null>(null);
 	const guest = useRef<HTMLWebViewElement>(null);
 
-	useEffect(
-		() =>
-			desktop?.onRoute?.((href) => {
-				void router.navigate({ href });
-			}),
-		[desktop, router],
-	);
 	useEffect(() => browser?.onGuest(setToken), [browser]);
 	useEffect(
 		() =>

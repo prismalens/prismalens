@@ -15,6 +15,14 @@ function subscribe<T>(channel: string) {
 	};
 }
 
+// A desktop command can arrive after document load but before React mounts.
+let route: ((path: string) => void) | undefined;
+const pending: string[] = [];
+subscribe<string>("prismalens:route")((path) => {
+	if (route) route(path);
+	else pending.push(path);
+});
+
 // The browser's channels match `browser.ts` (#973); main checks every sender.
 contextBridge.exposeInMainWorld("prismalensDesktop", {
 	platform: process.platform,
@@ -33,7 +41,13 @@ contextBridge.exposeInMainWorld("prismalensDesktop", {
 			ipcRenderer.off("prismalens:terminal-key-changed", on);
 		};
 	},
-	onRoute: subscribe<string>("prismalens:route"),
+	onRoute: (listener: (path: string) => void) => {
+		route = listener;
+		for (const path of pending.splice(0)) listener(path);
+		return () => {
+			if (route === listener) route = undefined;
+		};
+	},
 	...(process.argv.includes("--pl-browser")
 		? {
 				browser: {
