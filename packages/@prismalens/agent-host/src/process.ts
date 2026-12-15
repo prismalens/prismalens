@@ -81,6 +81,7 @@ export function probeVersion(
 		try {
 			child = spawnProgram(bin, ["--version"], {
 				cwd,
+				detached: process.platform !== "win32",
 				signal,
 				killSignal: "SIGKILL",
 				stdio: ["ignore", "pipe", "ignore"],
@@ -90,12 +91,14 @@ export function probeVersion(
 			resolve({ failure: "spawn" });
 			return;
 		}
-		const timer = setTimeout(() => {
+		let timedOut = false;
+		let timer = setTimeout(() => {
+			timedOut = true;
 			if (child.exitCode === null && child.signalCode === null) {
-				if (process.platform === "win32") killProcessTree(child, "SIGKILL");
-				else child.kill("SIGKILL");
+				killProcessTree(child, "SIGKILL");
 			}
-			resolve({ failure: signal?.aborted ? "cancelled" : "timeout" });
+			// A shim's descendants may still have stdout and the profile open until close.
+			timer = setTimeout(() => resolve({ failure: "timeout" }), 5000);
 		}, timeoutMs);
 		child.stdout?.setEncoding("utf8");
 		child.stdout?.on("data", (chunk: string) => {
@@ -114,6 +117,7 @@ export function probeVersion(
 		child.once("close", (code) => {
 			clearTimeout(timer);
 			if (signal?.aborted) return resolve({ failure: "cancelled" });
+			if (timedOut) return resolve({ failure: "timeout" });
 			if (code !== 0) return resolve({ failure: "exit", code });
 			const version = /\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0].replace(/\.$/, "");
 			resolve(version ? { version } : { failure: "output" });
