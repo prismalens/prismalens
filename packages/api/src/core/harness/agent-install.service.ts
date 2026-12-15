@@ -49,7 +49,8 @@ export interface StagedAgent {
 }
 
 function expectedVersion({ component, version, archiveUrl }: StagedAgent) {
-	if (component !== "cursor" || !archiveUrl) return version;
+	if (!archiveUrl || managedComponents[component]?.versionFormat !== "calendar")
+		return version;
 	// The registry gives the date, but Cursor prints the exact build in its download path.
 	const build =
 		/^https:\/\/downloads\.cursor\.com\/lab\/((\d+\.\d+\.\d+)-[a-f0-9]+)\//.exec(

@@ -9,9 +9,10 @@ import { type ComponentId, managedComponents } from "./providers/harness.js";
 const component = z.custom<ComponentId>(
 	(key) => typeof key === "string" && Object.hasOwn(managedComponents, key),
 );
-// Cursor publishes calendar dates. Preserve their spelling outside semver comparisons.
+// Keep published calendar dates intact outside semver comparisons.
 function comparable(id: string, text: string): string {
-	if (id !== "cursor") return text;
+	if (managedComponents[id as ComponentId]?.versionFormat !== "calendar")
+		return text;
 	return text.replace(
 		/(^|[\s|<>=~^])(\d{4})\.(\d{2})\.(\d{2})(?=$|[\s|])/g,
 		(_, prefix, year, month, day) =>
