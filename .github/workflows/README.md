@@ -24,7 +24,7 @@ It also sets `required_review_thread_resolution: true`: an unresolved review thr
 The `changes` job runs `scripts/ci-plan.mjs`, whose header lists the tiers and what turns each on. The tier outputs gate the jobs in `ci.yml`; `CI gate` waits on all of them.
 
 - Turbo's graph (`turbo ls --affected`) decides a package's tiers, so a new package needs no list. A path outside every package that `OUTSIDE` in `scripts/ci-plan.mjs` does not name turns every tier on, and so does a failed turbo call. An edit to `ci.yml` or `proofs.yml` runs the edited jobs and their dependents (`WORKFLOW_JOBS`). PR unit tests cover affected packages unless an outside path needs `code`. A renamed file counts under both its names.
-- Ordinary PRs skip agent qualification; `reused` release PRs skip tests and lint; `Base run passed` waits for their base's push run. The `full-ci` label is read at the next push. To run proofs on a branch without a release PR: `gh workflow run nightly.yml --ref <branch>`.
+- Agent pins and qualification edits run qualification alongside code. `reused` releases await successful base CI instead of repeating tests and lint. Push to apply `full-ci`. Manual proofs run with `gh workflow run nightly.yml --ref <branch>`.
 - A draft release PR plans `defer`: nothing runs and `CI gate` is red on purpose until the PR is marked ready, which starts the run.
 - A draft PR plans `draft`. It runs lint, `build`, affected unit tests, `e2e-changed` and, when planned, the Linux ownership proof; the rest waits for the ready run. Its plan job, `Plan (draft)`, never counts as a ready pass.
 - A PR check shows the job's `name:`; `needs:` uses the job id. Every check that runs the packed tarball starts with `Tarball:`.
