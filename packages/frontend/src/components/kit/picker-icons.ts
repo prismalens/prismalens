@@ -4,7 +4,7 @@
 import {
 	CircleDot,
 	Eye,
-	Hand,
+	Lock,
 	type LucideIcon,
 	Pencil,
 	Shield,
@@ -36,7 +36,7 @@ const MODE_ICONS: [RegExp, LucideIcon, string][] = [
 		Shield,
 		"Acts on its own within the agent's own checks.",
 	],
-	[/manual|default|ask/, Hand, "Every action beyond reading waits for you."],
+	[/manual|default|ask/, Lock, "Every action beyond reading waits for you."],
 ];
 
 const modeRow = (id: string) => {

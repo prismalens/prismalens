@@ -16,7 +16,7 @@ import {
 } from "@prismalens/contracts";
 import {
 	Gauge,
-	Hand,
+	Lock,
 	type LucideIcon,
 	Pencil,
 	Plus,
@@ -580,9 +580,9 @@ export function EffortChip({
 	);
 }
 
-/** The level-less fallback's icons, where an agent lists no modes. */
+/** Use the same level for the icon and label when an agent maps several levels to one mode. */
 const LEVEL_ICON: Record<AccessLevel, LucideIcon> = {
-	supervised: Hand,
+	supervised: Lock,
 	"auto-edits": Pencil,
 	auto: Shield,
 	"full-access": TriangleAlert,
@@ -679,7 +679,7 @@ export function ModeChip({
 				return {
 					id: m.id,
 					name,
-					icon: modeIcon(m.id),
+					icon: mapped ? LEVEL_ICON[mapped] : modeIcon(m.id),
 					...(said ? { description: said } : {}),
 					...(above(mapped) || modeIsDanger(m.id) ? { warn: true } : {}),
 					testId: `access-mode-${m.id}`,
