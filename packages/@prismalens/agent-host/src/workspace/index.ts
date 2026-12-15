@@ -235,6 +235,35 @@ export async function isChanged(
 	return out.trim().length > 0;
 }
 
+async function hasLocalWork(
+	dir: string,
+	env: Record<string, string>,
+	reason: RemovalReason,
+): Promise<boolean> {
+	if (await isChanged(dir, env)) return true;
+	if (reason !== "resolved" && reason !== "expired") return false;
+	const opts = { cwd: dir, env };
+	const admin = linkedGitDir(dir);
+	const common = admin && commonDirOf(admin);
+	if (admin && !common) return true;
+	if (common && isManagedMirror(common)) return !(await pushed(common, opts));
+
+	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies.
+	const branches = common
+		? [
+				"--exclude=pl/*",
+				"--exclude=pl-*",
+				"--exclude=prismalens/*",
+				"--branches",
+			]
+		: [];
+	const unique = await git(
+		["rev-list", "--max-count=1", "HEAD", "--not", ...branches, "--remotes"],
+		opts,
+	);
+	return unique.trim().length > 0;
+}
+
 function isInside(child: string, parent: string): boolean {
 	const rel = normalize(child) + sep;
 	return rel.startsWith(normalize(parent) + sep);
@@ -374,7 +403,7 @@ async function removeGuarded(
 	if (
 		keepIfChanged &&
 		side?.keptAt &&
-		(await isChanged(dir, judge.env).catch(() => true))
+		(await hasLocalWork(dir, judge.env, reason).catch(() => true))
 	)
 		return record(dir, id, side, false, "changed");
 	const cmd = commandFor(policy.teardown);
@@ -383,7 +412,10 @@ async function removeGuarded(
 		: undefined;
 	const after = guard(dir, id, side, judge);
 	if (after) return record(dir, id, side, false, after, teardown);
-	if (keepIfChanged && (await isChanged(dir, judge.env).catch(() => true)))
+	if (
+		keepIfChanged &&
+		(await hasLocalWork(dir, judge.env, reason).catch(() => true))
+	)
 		return record(dir, id, side, false, "changed", teardown);
 	// The awaits above leave a window for a follow-up to resume it; look once more right before removing.
 	const last = guard(dir, id, side, judge);
@@ -458,6 +490,7 @@ export async function createWorkspace(
 	// Names the attempt, so a late release never removes a later re-add at `dir` (#918).
 	const lock = `${input.lockPrefix}${input.lockLabel ?? input.id} ${randomUUID().slice(0, 8)}`;
 	const method = source.kind === "remote" ? "clone" : policy.method;
+	let head = source.kind === "local" ? source.commit : source.head;
 	const side: Sidecar = {
 		id: input.id,
 		...(input.project ? { project: input.project } : {}),
@@ -475,20 +508,22 @@ export async function createWorkspace(
 				`Commit ${source.commit} could not be checked out from this source`,
 			);
 		if (source.kind === "local" && method === "worktree") {
-			const branchArgs =
+			const branch =
 				policy.branch?.kind === "named"
-					? [
-							"-B",
-							await unblockedBranch(policy.branch.name, (ref) =>
-								gitOk(["show-ref", "--verify", "--quiet", ref], {
-									cwd: source.repo,
-									env,
-								}),
-							),
-						]
-					: ["--detach"];
-			// --no-checkout then reset keeps the user's post-checkout hook from firing; the path is
-			// ours, so double force re-adds one a crash left registered, even locked (#918).
+					? await unblockedBranch(policy.branch.name, (ref) =>
+							hasCommit(source.repo, ref, { env, ...sig }),
+						)
+					: undefined;
+			const existing =
+				branch &&
+				(await hasCommit(source.repo, `refs/heads/${branch}`, { env, ...sig }))
+					? branch
+					: undefined;
+			// Clear a stale registration at our own path without forcing an existing branch
+			// out of another checkout. A concurrent branch creation makes -b fail safely.
+			if (existing)
+				await dropRegistration(source.repo, dir, env, input.lockPrefix);
+			const branchArgs = existing ? [] : branch ? ["-b", branch] : ["--detach"];
 			await oneAdminCallAtATime(source.repo, () =>
 				git(
 					[
@@ -496,25 +531,20 @@ export async function createWorkspace(
 						"add",
 						...branchArgs,
 						"--no-checkout",
-						"-f",
-						"-f",
+						...(existing ? [] : ["-f", "-f"]),
 						dir,
-						source.commit,
+						existing ?? source.commit,
 					],
 					{ cwd: source.repo, env, ...sig },
 				),
 			);
+			// Populate the index and files without running post-checkout or moving the branch.
+			const opts = { cwd: dir, env, ...sig };
 			await git(
-				[
-					"-c",
-					"core.longpaths=true",
-					"reset",
-					"--hard",
-					"--quiet",
-					source.commit,
-				],
-				{ cwd: dir, env, ...sig },
+				["-c", "core.longpaths=true", "read-tree", "--reset", "-u", "HEAD"],
+				opts,
 			);
+			if (existing) head = (await git(["rev-parse", "HEAD"], opts)).trim();
 			await oneAdminCallAtATime(source.repo, () =>
 				git(["worktree", "lock", "--reason", lock, dir], {
 					cwd: source.repo,
@@ -593,7 +623,6 @@ export async function createWorkspace(
 				copied.push(rel);
 			}
 
-		const head = source.kind === "local" ? source.commit : source.head;
 		const workspace: Workspace = {
 			id: input.id,
 			dir,
@@ -1007,7 +1036,7 @@ export async function sweepWorkspaces(
 			dir,
 			id,
 			reason,
-			r.kind === "remove-unless-changed",
+			r.kind !== "always-remove",
 			policy,
 			judge,
 			cap,
