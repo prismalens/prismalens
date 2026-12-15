@@ -349,23 +349,24 @@ describe("the box's chips (#673)", () => {
 
 	it("warns on Full access only: Auto-accept edits and Auto rows carry no orange triangle", () => {
 		const row = modeRows(withModes(claudeModes));
-		for (const id of ["default", "acceptEdits", "auto"]) {
-			expect(row(id)).not.toContain("lucide-triangle-alert");
-		}
+		expect(row("default")).not.toContain("lucide-triangle-alert");
+		expect(row("acceptEdits")).not.toContain("lucide-triangle-alert");
+		expect(row("auto")).not.toContain("lucide-triangle-alert");
 		expect(row("acceptEdits")).toContain("lucide-pencil");
 		expect(row("auto")).toContain("lucide-shield");
 		expect(row("auto")).not.toContain("lucide-shield-off");
 		expect(row("bypassPermissions")).toContain("lucide-triangle-alert");
 	});
 
-	it("puts ShieldOff on the left and the triangle on the right of Full access, even as the agent's default", () => {
-		for (const permission of [null, { level: "full-access" as const }]) {
-			const full = modeRows(withModes(claudeModes, permission), "full-access")("bypassPermissions");
-			expect(full).toContain("lucide-shield-off");
-			expect(full).toContain("lucide-triangle-alert");
-			expect(full.indexOf("lucide-shield-off")).toBeLessThan(full.indexOf("lucide-triangle-alert"));
-			expect(full).not.toContain("lucide-circle-dot");
-		}
+	it.each([
+		["no agent default", null],
+		["the agent's default", { level: "full-access" as const }],
+	])("puts ShieldOff on the left and the triangle on the right of Full access with %s", (_label, permission) => {
+		const full = modeRows(withModes(claudeModes, permission), "full-access")("bypassPermissions");
+		expect(full).toContain("lucide-shield-off");
+		expect(full).toContain("lucide-triangle-alert");
+		expect(full.indexOf("lucide-shield-off")).toBeLessThan(full.indexOf("lucide-triangle-alert"));
+		expect(full).not.toContain("lucide-circle-dot");
 	});
 
 	it("warns on a dangerous agent mode no level maps to (yolo), with ShieldOff on its left", () => {
