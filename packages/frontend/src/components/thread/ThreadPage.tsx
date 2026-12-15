@@ -295,7 +295,7 @@ const PrView = lazyPart(
 	{ now: true },
 );
 const ThreadBrowser = lazyPart(
-	() => import("./panel/HostBrowserPane").then((m) => m.ThreadBrowser),
+	() => import("../run/BrowserTab").then((m) => m.ThreadBrowser),
 	<Loading />,
 	{ now: true },
 );
@@ -1153,13 +1153,9 @@ export function ThreadPage({ id }: { id: string }) {
 			</span>
 		</Hint>
 	);
-	// Settling clears the view the thread opened (#1024); leaving the page does too.
-	useEffect(
-		() => () => {
-			if (browserOpened) desktopBridge()?.browser?.go("clear");
-		},
-		[browserOpened],
-	);
+	useEffect(() => {
+		desktopBridge()?.browser?.owner(`thread:${id}`);
+	}, [id]);
 
 	/** Closes tabs from their menu; the shown one hands over to the next kept, or the panel closes. */
 	function closeTabs(ids: PanelId[]) {

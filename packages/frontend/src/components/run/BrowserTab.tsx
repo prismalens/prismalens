@@ -9,25 +9,35 @@ import {
 	RotateCw,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { HostBrowserPane } from "@/components/thread/panel/HostBrowserPane";
 import { Button } from "@/components/ui/button";
+import { useBrowserStatus } from "@/lib/api/hooks/use-browser-orpc";
 import {
 	type DesktopBrowser,
 	type DesktopBrowserState,
 	desktopBridge,
+	LEAVE_HINT,
 } from "@/lib/desktop";
 import type { RunLink } from "@/lib/run-links";
 
-// The native view paints above the page; it steps aside while any of these is open over it.
-const OVER =
-	"[role=dialog][data-state=open], [role=alertdialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper], [data-float=toast]";
+/** The thread's browser: the host's, or the desktop's own view when the host has no engine. */
+export function ThreadBrowser({ threadId }: { threadId: string }) {
+	const status = useBrowserStatus(threadId);
+	if (status.data?.engine === "missing" && desktopBridge()?.browser)
+		return <BrowserTab links={[]} />;
+	return <HostBrowserPane threadId={threadId} />;
+}
 
-/**
- * The Browser tab (#973). In the desktop app, a real page in a view of its
- * own beside the app; in a browser or on a phone, the run's links, each
- * opening in a new tab (operator ruling: desktop only).
- */
-export function BrowserTab({ links }: { links: RunLink[] }) {
-	const browser = desktopBridge()?.browser;
+export function BrowserTab({
+	links,
+	runId,
+}: {
+	links: RunLink[];
+	runId?: string;
+}) {
+	const desktop = desktopBridge();
+	const browser = desktop?.browser;
+	if (desktop && !browser && runId) return <HostBrowserPane threadId={runId} />;
 	return browser ? (
 		<DesktopBrowserView browser={browser} links={links} />
 	) : (
@@ -102,12 +112,9 @@ function DesktopBrowserView({
 	const [state, setState] = useState<DesktopBrowserState | null>(null);
 	// The address shows where the view is; a refused address is named in the note instead (#977 OBJ-007).
 	const [address, setAddress] = useState("");
-	const slot = useRef<HTMLDivElement>(null);
+	const bar = useRef<HTMLInputElement>(null);
 	const page = state?.url && state.url !== "about:blank" ? state.url : null;
 
-	// Ask where the view is on mount: switching tabs remounts this (#977 OBJ-006). What the
-	// user is typing is left alone (#977 OBJ-013).
-	// Unsent typing; Enter or leaving the field hands the bar back to the page (#977 OBJ-013).
 	const editing = useRef(false);
 	useEffect(() => {
 		const off = browser.onState((s) => {
@@ -119,48 +126,7 @@ function DesktopBrowserView({
 		return off;
 	}, [browser]);
 
-	// Lay the native view over the slot; hide it when the slot is gone, empty, or covered.
-	useEffect(() => {
-		const el = slot.current;
-		if (!el || !page) {
-			browser.setBounds(null);
-			return;
-		}
-		let frame = 0;
-		const place = () => {
-			cancelAnimationFrame(frame);
-			frame = requestAnimationFrame(() => {
-				const covered = Array.from(document.querySelectorAll(OVER)).some(
-					(o) => !o.contains(el),
-				);
-				const r = el.getBoundingClientRect();
-				browser.setBounds(
-					covered || r.width < 1 || r.height < 1
-						? null
-						: { x: r.left, y: r.top, width: r.width, height: r.height },
-				);
-			});
-		};
-		place();
-		const ro = new ResizeObserver(place);
-		ro.observe(el);
-		const mo = new MutationObserver(place);
-		mo.observe(document.body, {
-			subtree: true,
-			childList: true,
-			attributes: true,
-			attributeFilter: ["data-state", "role"],
-		});
-		window.addEventListener("resize", place);
-		return () => {
-			cancelAnimationFrame(frame);
-			ro.disconnect();
-			mo.disconnect();
-			window.removeEventListener("resize", place);
-			browser.setBounds(null);
-		};
-	}, [browser, page]);
-
+	useEffect(() => browser.onLeave(() => bar.current?.focus()), [browser]);
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
 		editing.current = false;
@@ -205,6 +171,7 @@ function DesktopBrowserView({
 					<RotateCw className="size-4" />
 				</Button>
 				<input
+					ref={bar}
 					value={address}
 					onChange={(e) => {
 						editing.current = true;
@@ -230,12 +197,24 @@ function DesktopBrowserView({
 					<ExternalLink className="size-4" />
 				</Button>
 			</form>
-			<p className="shrink-0 px-3 pb-1.5 text-meta text-text-3">
-				{state?.refused
-					? `Not opened: ${state.refused}. PrismaLens opens only http and https pages here.`
-					: state?.login
-						? "This page asks for a browser login, which this panel does not answer. Open it in your browser."
-						: "Separate session: not signed in to PrismaLens, and nothing is kept after you close the app."}
+			<p className="grid shrink-0 px-3 pb-1.5 text-meta text-text-3">
+				<span
+					className="col-start-1 row-start-1"
+					style={{ visibility: state?.focused ? "hidden" : undefined }}
+				>
+					{state?.refused
+						? `Not opened: ${state.refused}. PrismaLens opens only http and https pages here.`
+						: state?.login
+							? "This page asks for a browser login, which this panel does not answer. Open it in your browser."
+							: state?.temporary === "locked"
+								? "Another PrismaLens window is using this browser's sign-ins. Sign-ins here won't be kept after you quit."
+								: state?.temporary === "unavailable"
+									? "PrismaLens couldn't open the browser profile. Sign-ins here won't be kept after you quit."
+									: "Separate from PrismaLens. Sign-ins are kept on this computer."}
+				</span>
+				{state?.focused && (
+					<span className="col-start-1 row-start-1">{LEAVE_HINT}</span>
+				)}
 			</p>
 			{state?.popup && (
 				<p
@@ -257,7 +236,7 @@ function DesktopBrowserView({
 			)}
 			{page ? (
 				<div
-					ref={slot}
+					style={{ anchorName: "--browser-slot" }}
 					className="mx-2 mb-2 min-h-0 flex-1 rounded-surface bg-surface-2"
 					data-testid="browser-slot"
 				/>

@@ -11,13 +11,16 @@ export interface DesktopBrowserState {
 	refused: string | null;
 	popup: string | null;
 	login: boolean;
+	temporary: "locked" | "unavailable" | null;
+	focused: boolean;
 }
 
 export interface DesktopBrowser {
 	open: (url: string) => void;
-	setBounds: (
-		rect: { x: number; y: number; width: number; height: number } | null,
-	) => void;
+	owner: (id: string) => void;
+	onGuest: (listener: (token: string | null) => void) => () => void;
+	onLeave: (listener: () => void) => () => void;
+	onPress: (listener: () => void) => () => void;
 	go: (
 		to: "back" | "forward" | "reload" | "external" | "state" | "clear",
 	) => void;
@@ -37,7 +40,8 @@ interface DesktopBridge {
 	} | null>;
 	platform: string;
 	setTheme: (theme: "light" | "dark") => void;
-	/** Absent in a desktop build from before the panel's browser. */
+	onRoute?: (listener: (path: string) => void) => () => void;
+	/** Only a window on the local backend can host a guest. */
 	browser?: DesktopBrowser;
 	/** A native folder pick (#1020); `unavailable` when the server does not read this disk. */
 	pickFolder?: () => Promise<
@@ -66,3 +70,6 @@ export function titleRowHeight(): number {
 export function desktopBridge(): DesktopBridge | undefined {
 	return typeof window === "undefined" ? undefined : window.prismalensDesktop;
 }
+
+export const LEAVE_HINT =
+	"Your keys go to the page. Press Escape twice to leave.";
