@@ -202,7 +202,9 @@ vi.mock("electron", () => {
 		Menu: deep(),
 		nativeImage: deep(),
 		nativeTheme: deep(),
-		powerMonitor: Object.assign(new EventEmitter(), { isOnBatteryPower: () => false }),
+		powerMonitor: Object.assign(new EventEmitter(), {
+			isOnBatteryPower: () => false,
+		}),
 		powerSaveBlocker: { start: vi.fn(() => 1), stop: vi.fn() },
 		protocol: deep(),
 		screen: deep(),
