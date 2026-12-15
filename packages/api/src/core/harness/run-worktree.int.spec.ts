@@ -350,6 +350,121 @@ describe("a follow-up and the user's own Remove", () => {
 	});
 });
 
+function commitIn(dir: string): string {
+	writeFileSync(join(dir, "a.txt"), "agent's commit");
+	git(
+		["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-am", "agent"],
+		dir,
+	);
+	return git(["rev-parse", "HEAD"], dir);
+}
+
+/** A repo whose `main` is on a remote, so its starting commit counts as pushed. */
+function initPushedRepo() {
+	const repo = initRepo();
+	const origin = join(tmp, "origin.git");
+	git(["init", "-q", "--bare", origin], tmp);
+	git(["remote", "add", "origin", origin], repo.dir);
+	git(["push", "-q", "origin", "main"], repo.dir);
+	return repo;
+}
+
+/** Each automatic rule that falls due after a run: ends the run, then makes the rule due and sweeps. */
+const DUE = [
+	{
+		rule: "its incident is resolved",
+		retention: { kind: "keep-until-resolved" },
+		reason: "resolved",
+		endAndSweep: async (_dest: string) => {
+			await end("r1");
+			await sweepRunWorktrees({ isResolved: (id) => id === "r1" });
+		},
+	},
+	{
+		rule: "its keep-days have expired",
+		retention: { kind: "keep-days", days: 2 },
+		reason: "expired",
+		endAndSweep: async (dest: string) => {
+			await end("r1");
+			const keptAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+			writeFileSync(`${dest}.workspace.json`, JSON.stringify({ ...sidecar(dest), keptAt }));
+			await sweepRunWorktrees();
+		},
+	},
+] as const;
+
+describe.each(DUE)("automatic cleanup when $rule", ({ retention, reason, endAndSweep }) => {
+	beforeEach(() => {
+		global = { ...global, retention };
+	});
+
+	it("keeps a workspace holding an uncommitted file", async () => {
+		const { dest } = await run("r1", initRepo());
+		writeFileSync(join(dest, "notes.txt"), "agent's notes");
+		await endAndSweep(dest);
+		expect(existsSync(join(dest, "notes.txt"))).toBe(true);
+		expect(readFileSync(join(dest, "notes.txt"), "utf8")).toBe("agent's notes");
+		expect(recorded.filter((r) => r.removed)).toEqual([]);
+	});
+
+	it("keeps a clean workspace whose detached commit exists nowhere else", async () => {
+		const { dest } = await run("r1", initPushedRepo());
+		const commit = commitIn(dest);
+		expect(git(["status", "--porcelain"], dest)).toBe("");
+		await endAndSweep(dest);
+		expect(existsSync(join(dest, "a.txt"))).toBe(true);
+		expect(git(["rev-parse", "HEAD"], dest)).toBe(commit);
+		expect(recorded.filter((r) => r.removed)).toEqual([]);
+	});
+
+	it("still removes a clean workspace whose new commit was pushed", async () => {
+		const { dest } = await run("r1", initPushedRepo());
+		commitIn(dest);
+		git(["push", "-q", "origin", "HEAD:refs/heads/fix"], dest);
+		await endAndSweep(dest);
+		expect(existsSync(dest)).toBe(false);
+		expect(recorded.at(-1)).toMatchObject({ runId: "r1", removed: true, reason });
+	});
+});
+
+describe("the choices that discard local commits", () => {
+	it("always-remove removes a workspace with a commit that exists nowhere else", async () => {
+		global = { ...global, retention: { kind: "always-remove" } };
+		const { dest } = await run("r1", initRepo());
+		commitIn(dest);
+		await end("r1");
+		expect(existsSync(dest)).toBe(false);
+		expect(recorded.at(-1)).toMatchObject({ removed: true, reason: "always-remove" });
+	});
+
+	it("Remove takes away a workspace with a commit that exists nowhere else", async () => {
+		global = { ...global, retention: { kind: "keep-until-resolved" } };
+		const { dest } = await run("r1", initRepo());
+		commitIn(dest);
+		await end("r1");
+		expect(await removeKeptWorkspace(dest)).toEqual({ removed: true, reason: "removed-by-user" });
+		expect(existsSync(dest)).toBe(false);
+	});
+});
+
+describe("rebuilding a workspace that is gone", () => {
+	it("leaves the run's named branch at the tip the run committed", async () => {
+		global = { ...global, branch: "named", retention: { kind: "always-remove" } };
+		const repo = initRepo();
+		const { dest } = await run("r1", repo);
+		const commit = commitIn(dest);
+		await end("r1");
+		expect(existsSync(dest)).toBe(false);
+		expect(git(["rev-parse", "refs/heads/pl/inc-r1"], repo.dir)).toBe(commit);
+
+		await run("r1", repo);
+
+		expect(existsSync(join(dest, "a.txt"))).toBe(true);
+		expect(git(["rev-parse", "refs/heads/pl/inc-r1"], repo.dir)).toBe(commit);
+		await end("r1");
+	});
+});
+
 describe("review round 1 (#925)", () => {
 	it("a multi-repo run's folder stays while a clone in it has other worktrees hanging off it", async () => {
 		const parent = join(tmp, "app", "worktrees", "pl-r9");
