@@ -95,6 +95,55 @@ describe("AgentUpdatesService.commandsFor (#1180)", () => {
 	});
 });
 
+describe("AgentUpdatesService.commandsFor with a managed copy", () => {
+	const settings = {
+		...npmCodex,
+		copies: {
+			codex: {
+				entry: "C:\\managed\\codex.exe",
+				version: "0.171.0",
+				args: [],
+				pathDirs: ["C:\\managed\\helpers"],
+			},
+		},
+	};
+	const releases = { "@openai/codex": { checkedAt: 0, latest: "0.180.0" } };
+	const run =
+		"$env:PATH='C:\\managed\\helpers;' + $env:PATH; & 'C:\\managed\\codex.exe'";
+	const own = "& 'C:\\Users\\o\\AppData\\Roaming\\npm\\codex.cmd'";
+
+	it.each([
+		{
+			source: "managed" as const,
+			lines: {
+				update: null,
+				newerRelease: null,
+				signOut: { command: `${run} logout` },
+				switchAccount: { command: `${run} login` },
+			},
+		},
+		{
+			source: "own" as const,
+			lines: {
+				update: { command: "npm i -g @openai/codex@latest" },
+				newerRelease: "0.180.0",
+				signOut: { command: `${own} logout` },
+				switchAccount: { command: `${own} login` },
+			},
+		},
+	])("$source Codex: update, newer release, sign-out and change account", async ({ source, lines }) => {
+		const { svc } = service({}, "win32");
+		expect(
+			await svc.commandsFor(
+				"codex",
+				{ ...settings, agentSource: { codex: source } },
+				"0.171.0",
+				releases,
+			),
+		).toEqual(lines);
+	});
+});
+
 describe("AgentUpdatesService.releases (#1180)", () => {
 	it("Check for updates off: no npm fetch and nothing stored", async () => {
 		const { svc, urls, upsert } = service(

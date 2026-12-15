@@ -160,15 +160,47 @@ async function focusMark(page: Page): Promise<FocusMark> {
 	});
 }
 
-async function focusInside(page: Page) {
-	return page.evaluate(() => {
-		const el = document.activeElement as HTMLElement | null;
-		return {
+async function focusInside(
+	page: Page,
+	hold?: (typeof HOME)[keyof typeof HOME],
+) {
+	return page.evaluate(async (expected) => {
+		const read = (el: Element | null = document.activeElement) => ({
 			testId: el?.getAttribute("data-testid") ?? "",
 			role: el?.getAttribute("role") ?? "",
 			inOption: Boolean(el?.closest("[role='option']")),
-		};
-	});
+		});
+		if (!expected) return read();
+
+		// Keep the one-second deadline on the page clock, independent of trace transport.
+		const deadline = performance.now() + 1000;
+		for (;;) {
+			const el = document.activeElement;
+			const focus = read(el);
+			if (performance.now() > deadline)
+				throw new Error(
+					`Focus missed its deadline at ${JSON.stringify(focus)}`,
+				);
+			if (
+				el &&
+				focus.testId === expected.testId &&
+				focus.role === expected.role &&
+				focus.inOption === expected.inOption
+			) {
+				await new Promise<void>((resolve, reject) => {
+					const lost = () =>
+						reject(new Error("Picker lost focus within one second"));
+					el.addEventListener("blur", lost, { once: true });
+					setTimeout(() => {
+						el.removeEventListener("blur", lost);
+						resolve();
+					}, 1000);
+				});
+				return read();
+			}
+			await new Promise(requestAnimationFrame);
+		}
+	}, hold);
 }
 
 async function searchHome(page: Page, id: PickerId) {
@@ -673,13 +705,7 @@ async function openedOnce(page: Page, { trigger, home }: Reopened) {
 
 /** Focus arrives within 1 s of the reopen, and is still there (not on the trigger) 1 s on. */
 async function holdsFocus(page: Page, { trigger, popup, home }: Reopened) {
-	await expect
-		.poll(() => focusInside(page), { timeout: 1000 })
-		.toEqual(HOME[home]);
-	await page.evaluate(
-		() => new Promise<void>((done) => setTimeout(done, 1000)),
-	);
-	expect(await focusInside(page)).toEqual(HOME[home]);
+	expect(await focusInside(page, HOME[home])).toEqual(HOME[home]);
 	await expect(popup).toHaveCount(1);
 	await expect(trigger).not.toBeFocused();
 }

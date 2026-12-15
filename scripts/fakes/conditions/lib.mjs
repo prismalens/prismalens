@@ -30,13 +30,14 @@ export function stateDir(/** @type {string} */ name) {
 /**
  * Pairs as the host's own browser does (`pl pair --operator`) and returns a JSON client.
  * @param {string} url
+ * @param {Record<string, string | undefined>} [env] names the server's workspace
  */
-export async function connect(url) {
-	if (!process.env.PRISMALENS_HOME)
+export async function pairClient(url, env = process.env) {
+	if (!env.PRISMALENS_HOME)
 		throw new Error("Set PRISMALENS_HOME to the server's workspace.");
 	const out = execSync(
 		"pnpm --silent --filter prismalens dev pair --operator",
-		{ encoding: "utf8", env: process.env },
+		{ windowsHide: true, encoding: "utf8", env },
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
 	if (!token) throw new Error(`No pairing link in:\n${out}`);
@@ -77,6 +78,12 @@ export async function connect(url) {
 			);
 		return text ? JSON.parse(text) : undefined;
 	};
+	return { api, cookie };
+}
+
+/** A paired client on a server ready to run the fake agents. @param {string} url */
+export async function connect(url) {
+	const { api, cookie } = await pairClient(url);
 	// The fake agents answer as Claude Code; a server with no agent chosen takes it.
 	await api("/settings/harness/check", {
 		method: "POST",

@@ -28,6 +28,17 @@ const h = vi.hoisted(() => {
 		paths: new Map<string, string>(),
 		userDataDefault: "",
 		readyHandlers: [] as Array<() => void>,
+		openAtLogin: false,
+		loginReads: 0,
+		loginWrites: [] as unknown[],
+		trayMenus: [] as Array<
+			Array<{
+				label?: string;
+				type?: string;
+				checked?: boolean;
+				click?: () => void;
+			}>
+		>,
 		resolveReady: (() => {}) as () => void,
 		spawned: null as null | {
 			command: string;
@@ -87,7 +98,14 @@ vi.mock("electron", () => {
 		},
 		getVersion: () => "0.0.0-test",
 		isReady: () => true,
-		getLoginItemSettings: () => ({ openAtLogin: false }),
+		getLoginItemSettings: () => {
+			h.loginReads++;
+			return { openAtLogin: h.openAtLogin };
+		},
+		setLoginItemSettings: (settings: { openAtLogin: boolean }) => {
+			h.loginWrites.push(settings);
+			h.openAtLogin = settings.openAtLogin;
+		},
 	});
 	const dialog = fallback({
 		showMessageBox: async (options: { buttons: string[] }) => {
@@ -109,7 +127,7 @@ vi.mock("electron", () => {
 		dialog,
 		ipcMain: fallback({}),
 		clipboard: fallback({}),
-		Menu: fallback({}),
+		Menu: fallback({ buildFromTemplate: (template: unknown) => template }),
 		nativeImage: fallback({ createFromPath: () => fallback({}) }),
 		nativeTheme: fallback({}),
 		session: fallback({}),
@@ -121,7 +139,9 @@ vi.mock("electron", () => {
 				h.calls.push(`tooltip:${text}`);
 			}
 			setTitle = vi.fn();
-			setContextMenu = vi.fn();
+			setContextMenu(menu: (typeof h.trayMenus)[number]) {
+				h.trayMenus.push(menu);
+			}
 			on = vi.fn();
 		},
 	};
@@ -165,6 +185,7 @@ const KEYS = [
 	"PRISMALENS_WORKSPACE_DIR",
 	"PRISMALENS_DESKTOP_DEV_URL",
 	"PRISMALENS_DESKTOP_SMOKE",
+	"PRISMALENS_UPDATE_CHECK",
 	"USERPROFILE",
 	"HOME",
 	"VITEST",
@@ -228,6 +249,10 @@ beforeEach(() => {
 	h.resolveReady = () => {};
 	h.spawned = null;
 	h.packaged = true;
+	h.openAtLogin = false;
+	h.loginReads = 0;
+	h.loginWrites = [];
+	h.trayMenus = [];
 	for (const k of [
 		"PRISMALENS_HOME",
 		"PRISMALENS_WORKSPACE_DIR",
@@ -248,6 +273,85 @@ afterEach(async () => {
 	(process as { resourcesPath?: string }).resourcesPath = savedResources;
 	rmSync(scratch, { recursive: true, force: true });
 }, LOAD_TIMEOUT);
+
+/** Loads the shell and returns once its first tray menu is built, as `platform`. */
+async function buildTrayOn(platform: NodeJS.Platform): Promise<void> {
+	process.env.PRISMALENS_HOME = path.join(scratch, "home");
+	process.env.PRISMALENS_UPDATE_CHECK = "off";
+	vi.doMock("./splash.js", () => ({
+		startWithSplash: ({ openMain }: { openMain: () => void }) => openMain(),
+	}));
+	vi.stubGlobal(
+		"fetch",
+		vi.fn().mockResolvedValue(new Response(null, { status: 503 })),
+	);
+	vi.stubGlobal("setInterval", vi.fn());
+	await loadShell();
+	// Stubbed after the load: the home is resolved on the host's real platform.
+	Object.defineProperty(process, "platform", { value: platform });
+	await fireReady();
+	await vi.waitFor(() =>
+		expect(h.trayMenus.at(-1)?.at(-1)?.label).toBe("Quit"),
+	);
+}
+
+const loginItems = (menu: (typeof h.trayMenus)[number]) =>
+	menu.filter((item) => item.label === "Start at login");
+
+describe("the desktop tray's Start at login", { timeout: LOAD_TIMEOUT }, () => {
+	const platform = Object.getOwnPropertyDescriptor(
+		process,
+		"platform",
+	) as PropertyDescriptor;
+
+	afterEach(() => {
+		Object.defineProperty(process, "platform", platform);
+		vi.unstubAllGlobals();
+		vi.doUnmock("./splash.js");
+	});
+
+	it("is not offered on Linux, and login settings are never read or written", async () => {
+		await buildTrayOn("linux");
+
+		const menu = h.trayMenus.at(-1) ?? [];
+		expect({
+			loginItems: loginItems(menu),
+			last: menu.at(-1)?.label,
+			reads: h.loginReads,
+			writes: h.loginWrites,
+		}).toEqual({ loginItems: [], last: "Quit", reads: 0, writes: [] });
+	});
+
+	it.each([
+		["win32", false],
+		["win32", true],
+		["darwin", false],
+		["darwin", true],
+	] as const)(
+		"on packaged %s with openAtLogin %s, shows that value, writes its opposite on click and shows the new one",
+		async (os, initial) => {
+			h.openAtLogin = initial;
+			await buildTrayOn(os);
+
+			const shown = () => loginItems(h.trayMenus.at(-1) ?? []);
+			const checkbox = (checked: boolean) => [
+				{
+					label: "Start at login",
+					type: "checkbox",
+					checked,
+					click: expect.any(Function),
+				},
+			];
+			expect(shown()).toEqual(checkbox(initial));
+			expect(h.loginWrites).toEqual([]);
+
+			shown()[0]?.click?.();
+
+			expect(h.loginWrites).toEqual([{ openAtLogin: !initial }]);
+			await vi.waitFor(() => expect(shown()).toEqual(checkbox(!initial)));
+		},
+	);
+});
 
 describe("the desktop shell and the PrismaLens home", {
 	timeout: LOAD_TIMEOUT,

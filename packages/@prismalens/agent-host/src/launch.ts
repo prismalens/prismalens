@@ -14,7 +14,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, win32 } from "node:path";
+import { delimiter, dirname, join, win32 } from "node:path";
 import { AgentHostError } from "./errors.js";
 import {
 	type AccessLevel,
@@ -187,6 +187,7 @@ export interface LaunchPolicy {
 
 /** What starts the agent: its binary on PATH, a shipped adapter, or a user-set command. */
 export interface LaunchCommand {
+	pathDirs?: readonly string[];
 	command: string;
 	args?: readonly string[];
 	env?: Readonly<Record<string, string>>;
@@ -567,6 +568,12 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	if (endpointName && hostEndpoint !== undefined)
 		env[endpointName] = hostEndpoint;
 	for (const layer of [stored, input.launch.env ?? {}]) overlay(env, layer);
+	if (input.launch.pathDirs?.length)
+		overlay(env, {
+			PATH: [...input.launch.pathDirs, envValue(env, "PATH")]
+				.filter(Boolean)
+				.join(delimiter),
+		});
 	// The endpoint the child ends up with: overrides win, and a refused name is dropped.
 	const endpoint = { ...env };
 	overlay(endpoint, input.overrides ?? {});

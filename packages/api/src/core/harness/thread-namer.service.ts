@@ -161,6 +161,7 @@ export class ThreadNamerService {
 				env: runtime.env,
 				...(runtime.policy ? { policy: runtime.policy } : {}),
 				...(runtime.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
+				...(runtime.launch ? { launch: runtime.launch } : {}),
 				...(runtime.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
 			});
 			const title = generatedTitle(answer.text, maxLength);
