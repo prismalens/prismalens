@@ -8,14 +8,14 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
-	rename,
+	rename as renameOnce,
 	rm,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 import { Logger } from "@nestjs/common";
-import { probeAgent, versionOf } from "@prismalens/agent-host";
+import { probeAgent, probeVersion } from "@prismalens/agent-host";
 import {
 	type ComponentId,
 	homePaths,
@@ -104,31 +104,51 @@ export async function qualifyAgent(staged: StagedAgent) {
 			if (value) env[key] = value;
 		}
 		signal?.throwIfAborted();
-		if (component === "cursor" || component === "copilot") {
-			for (const attempt of [1, 2]) {
-				console.log(
-					"measurement",
-					component,
-					attempt,
-					await versionOf(entry, 90000, env, home, signal),
-				);
-			}
-			if (component === "cursor") {
-				console.log("cursor directory", await readdir(dirname(entry)));
-				console.log("shim", (await readFile(entry, "utf8")).slice(0, 900));
-			}
-		}
 		if (adapter) {
 			const bundled = JSON.parse(
 				await readFile(join(dirname(entry), "bundled.json"), "utf8"),
 			)?.[row.adapterPackage ?? ""];
 			if (bundled?.version !== version || bundled.script !== basename(entry))
 				throw new AgentInstallError("version");
-		} else if (
-			(await versionOf(entry, 5000, env, home, signal)) !==
-			expectedVersion(staged)
-		) {
-			throw new AgentInstallError("version");
+		} else {
+			const check = await probeVersion(entry, 60000, env, home, signal);
+			if ("failure" in check) throw new AgentInstallError("version", check);
+			const expected = expectedVersion(staged);
+			if (check.version !== expected)
+				throw new AgentInstallError("version", {
+					failure: "mismatch",
+					expected,
+					actual: check.version,
+				});
+		}
+		if (component === "cursor") {
+			const { spawnSync } = await import("node:child_process");
+			console.log(
+				"cursor scripts",
+				(await readdir(dirname(entry))).filter((name) =>
+					/\.(exe|ps1|cmd)$/.test(name),
+				),
+			);
+			for (const attempt of [1, 2]) {
+				const start = clock.now();
+				const result = spawnSync(
+					join(dirname(entry), "node.exe"),
+					[join(dirname(entry), "index.js"), "--version"],
+					{ cwd: home, env, timeout: 60000, encoding: "utf8" },
+				);
+				console.log(
+					"direct version",
+					attempt,
+					clock.now() - start,
+					result.status,
+					result.stdout?.slice(0, 120),
+					result.error?.message,
+				);
+			}
+			console.log(
+				"forced deadline",
+				await probeVersion(entry, 5000, env, home, signal),
+			);
 		}
 		const prepared = await isolateCheck(
 			row.managed.cli,
@@ -152,7 +172,7 @@ export async function qualifyAgent(staged: StagedAgent) {
 		if (!result.raw.initialize)
 			throw new AgentInstallError("qualification", result.detail);
 	} finally {
-		await discard(home);
+		await discard(home).catch(() => undefined);
 	}
 }
 
@@ -188,8 +208,28 @@ const stateSchema = z.object({
 	previous: versionName.nullable(),
 });
 type State = z.infer<typeof stateSchema>;
+async function withWindowsRetry(action: () => Promise<void>) {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await action();
+		} catch (error) {
+			if (
+				process.platform !== "win32" ||
+				attempt >= 5 ||
+				!(error instanceof Error && "code" in error) ||
+				!["EBUSY", "EPERM", "EACCES"].includes(String(error.code))
+			)
+				throw error;
+			await clock.sleep(100 * (attempt + 1));
+		}
+	}
+}
+const rename = (from: string, to: string) =>
+	withWindowsRetry(() => renameOnce(from, to));
 const discard = (path: string) =>
-	rm(path, { recursive: true, force: true, maxRetries: 2 });
+	withWindowsRetry(() =>
+		rm(path, { recursive: true, force: true, maxRetries: 2 }),
+	);
 function absent(error: unknown) {
 	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
@@ -549,8 +589,8 @@ export class AgentInstallService {
 			if (signal?.aborted) throw new AgentInstallError("cancelled", error);
 			throw error;
 		} finally {
-			if (staging) await discard(staging);
-			if (tmp) await discard(tmp);
+			if (staging) await discard(staging).catch(() => undefined);
+			if (tmp) await discard(tmp).catch(() => undefined);
 		}
 	}
 
