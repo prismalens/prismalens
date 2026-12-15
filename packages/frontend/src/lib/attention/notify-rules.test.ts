@@ -7,8 +7,8 @@ import {
 	decide,
 	eventWords,
 	notificationText,
-	threadName,
 	type TabFacts,
+	threadName,
 } from "./notify-rules.js";
 
 const fixedClock = (_at: string) => "06:12";
@@ -112,12 +112,12 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
-		it("focused, another thread, mode notifications, when unfocused -> {toast:true, os:false, sound:false}", () => {
+		it("focused, another thread, mode notifications, when unfocused -> all false (background only)", () => {
 			const e = makeEvent({ threadId: "thread-2" });
 			const prefs = makePrefs({ mode: "notifications", when: "unfocused" });
 			const tab = makeTab({ focused: true, viewing: "thread-1" });
 			expect(decide(e, prefs, tab)).toEqual({
-				toast: true,
+				toast: false,
 				os: false,
 				sound: false,
 			});
@@ -168,18 +168,18 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
-		it("mode off focused another thread -> toast true, os false", () => {
+		it("mode off focused another thread -> all false (Off wins before focused delivery)", () => {
 			const e = makeEvent({ threadId: "thread-2" });
 			const prefs = makePrefs({ mode: "off" });
 			const tab = makeTab({ focused: true, viewing: "thread-1" });
 			expect(decide(e, prefs, tab)).toEqual({
-				toast: true,
+				toast: false,
 				os: false,
 				sound: false,
 			});
 		});
 
-		it("when always focused another thread granted mode notifications -> os true", () => {
+		it("when always focused another thread granted mode notifications -> in-app only, no os", () => {
 			const e = makeEvent({ threadId: "thread-2" });
 			const prefs = makePrefs({ mode: "notifications", when: "always" });
 			const tab = makeTab({
@@ -189,7 +189,7 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 			expect(decide(e, prefs, tab)).toEqual({
 				toast: true,
-				os: true,
+				os: false,
 				sound: false,
 			});
 		});
@@ -200,6 +200,183 @@ describe("notify-rules (#1101 category 4)", () => {
 				toast: false,
 				os: false,
 				sound: false,
+			});
+		});
+
+		describe("groups.threads", () => {
+			const NONE = { toast: false, os: false, sound: false };
+			const another = { threadId: "thread-2" } as const;
+			const withGroup = (
+				threads: "off" | "background" | "always",
+				over: Partial<NotifyPrefs> = {},
+			) =>
+				makePrefs({
+					groups: {
+						threads,
+						pullRequests: "background",
+						projects: "background",
+						app: "always",
+					},
+					...over,
+				});
+
+			it("Off, focused, another thread, needs_you -> all false", () => {
+				const e = makeEvent({ ...another, kind: "needs_you" });
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				expect(decide(e, withGroup("off"), tab)).toEqual(NONE);
+			});
+
+			it("Off, unfocused, granted, mode both, needs_you -> no OS and no sound", () => {
+				const e = makeEvent({ kind: "needs_you" });
+				expect(
+					decide(e, withGroup("off", { mode: "both" }), makeTab()),
+				).toEqual(NONE);
+			});
+
+			it("Off, unfocused, finished -> all false", () => {
+				const e = makeEvent({ kind: "finished" });
+				expect(decide(e, withGroup("off"), makeTab())).toEqual(NONE);
+			});
+
+			it("Off wins over legacy when always", () => {
+				const e = makeEvent(another);
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				expect(decide(e, withGroup("off", { when: "always" }), tab)).toEqual(
+					NONE,
+				);
+			});
+
+			it("Always, focused, another thread, needs_you, unread -> in-app only, no OS, no sound", () => {
+				const e = makeEvent({ ...another, kind: "needs_you" });
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				expect(decide(e, withGroup("always", { mode: "both" }), tab)).toEqual({
+					toast: true,
+					os: false,
+					sound: false,
+				});
+			});
+
+			it("Always, focused, viewing that thread -> all false", () => {
+				const e = makeEvent({ kind: "needs_you" });
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				expect(decide(e, withGroup("always"), tab)).toEqual(NONE);
+			});
+
+			it("Always, focused, another thread, already read -> all false", () => {
+				const e = makeEvent({ ...another, readAt: "2026-11-12T06:01:00Z" });
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				expect(decide(e, withGroup("always"), tab)).toEqual(NONE);
+			});
+
+			it("Always, unfocused, granted, mode both, needs_you -> OS and sound, no toast", () => {
+				const e = makeEvent({ kind: "needs_you" });
+				expect(
+					decide(e, withGroup("always", { mode: "both" }), makeTab()),
+				).toEqual({
+					toast: false,
+					os: true,
+					sound: true,
+				});
+			});
+
+			it("Background, focused, another thread -> all false", () => {
+				const e = makeEvent(another);
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				expect(
+					decide(e, withGroup("background", { mode: "both" }), tab),
+				).toEqual(NONE);
+			});
+
+			it("Background, unfocused, granted, mode both, needs_you -> OS and sound", () => {
+				const e = makeEvent({ kind: "needs_you" });
+				expect(
+					decide(e, withGroup("background", { mode: "both" }), makeTab()),
+				).toEqual({
+					toast: false,
+					os: true,
+					sound: true,
+				});
+			});
+
+			it("Background, unfocused, finished -> OS, no sound", () => {
+				const e = makeEvent({ kind: "finished" });
+				expect(
+					decide(e, withGroup("background", { mode: "both" }), makeTab()),
+				).toEqual({
+					toast: false,
+					os: true,
+					sound: false,
+				});
+			});
+
+			it("channel opt-out: Background, mode notifications, needs_you -> OS, sound false", () => {
+				const e = makeEvent({ kind: "needs_you" });
+				expect(
+					decide(
+						e,
+						withGroup("background", { mode: "notifications" }),
+						makeTab(),
+					),
+				).toEqual({ toast: false, os: true, sound: false });
+			});
+
+			it("channel opt-out: Always, mode off, focused another thread -> all false", () => {
+				const e = makeEvent(another);
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				expect(decide(e, withGroup("always", { mode: "off" }), tab)).toEqual(
+					NONE,
+				);
+			});
+
+			it("event opt-out still wins under Always", () => {
+				const e = makeEvent({ ...another, kind: "finished" });
+				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				const prefs = withGroup("always", {
+					events: { needsYou: true, finished: false, failed: true },
+				});
+				expect(decide(e, prefs, tab)).toEqual(NONE);
+			});
+		});
+
+		describe("legacy mode and when, groups absent", () => {
+			const NONE = { toast: false, os: false, sound: false };
+			const tab = makeTab({ focused: true, viewing: "thread-1" });
+
+			it("mode off, unfocused, needs_you -> all false", () => {
+				const e = makeEvent({ kind: "needs_you" });
+				expect(decide(e, makePrefs({ mode: "off" }), makeTab())).toEqual(NONE);
+			});
+
+			it("mode off with when always, focused, another thread -> all false", () => {
+				const e = makeEvent({ threadId: "thread-2" });
+				expect(
+					decide(e, makePrefs({ mode: "off", when: "always" }), tab),
+				).toEqual(NONE);
+			});
+
+			it("when always (mode both), focused, another thread -> in-app only, no OS, no sound", () => {
+				const e = makeEvent({ threadId: "thread-2", kind: "needs_you" });
+				expect(
+					decide(e, makePrefs({ mode: "both", when: "always" }), tab),
+				).toEqual({
+					toast: true,
+					os: false,
+					sound: false,
+				});
+			});
+
+			it("when unfocused (mode both), focused, another thread -> all false", () => {
+				const e = makeEvent({ threadId: "thread-2" });
+				expect(
+					decide(e, makePrefs({ mode: "both", when: "unfocused" }), tab),
+				).toEqual(NONE);
+			});
+
+			it("when unfocused (mode both), unfocused, needs_you -> OS and sound", () => {
+				const e = makeEvent({ kind: "needs_you" });
+				expect(
+					decide(e, makePrefs({ mode: "both", when: "unfocused" }), makeTab()),
+				).toEqual({ toast: false, os: true, sound: true });
 			});
 		});
 	});
@@ -266,53 +443,113 @@ describe("notify-rules (#1101 category 4)", () => {
 	});
 
 	describe("notificationText", () => {
-		it("incident thread severity high, cause Pool cut to 5, finished -> title High · Done: <title>, body Likely cause: Pool cut to 5", () => {
-			const e = makeEvent({
-				kind: "finished",
+		const SECRET = "SECRET";
+		// Every field that could carry a name, path, summary, answer, cause, prompt or error.
+		const sensitive = (over: Partial<AttentionEvent> = {}) =>
+			makeEvent({
+				detail: "SECRET-DETAIL /home/u/repo/.env",
+				resetsAt: "2026-11-12T06:12:00Z",
 				thread: {
-					id: "thread-1",
-					title: "API outage",
+					id: "thread-SECRET",
+					title: "SECRET-TITLE acme-prod",
 					kind: "incident",
-					startedBy: null,
-					incident: { id: "inc-1", number: 42, severity: "high" },
-					cause: "Pool cut to 5",
-					nextCommand: null,
-					answer: null,
-					status: "done",
+					startedBy: { id: "parent-SECRET", title: "SECRET-PARENT" },
+					incident: { id: "inc-SECRET", number: 42, severity: "high" },
+					cause: "SECRET-CAUSE C:\\Users\\u\\log.txt",
+					nextCommand: "SECRET-CMD rm -rf /",
+					answer: "SECRET-ANSWER /home/u/repo/.env",
+					status: "working",
 					follow: null,
-					error: null,
-					endReason: null,
+					error: "SECRET-ERROR stack",
+					endReason: "SECRET-REASON",
 				},
+				...over,
 			});
-			expect(notificationText(e, fixedClock)).toEqual({
-				title: "High · Done: API outage",
-				body: "Likely cause: Pool cut to 5",
+
+		it("needs_you -> PrismaLens, A thread needs your answer.", () => {
+			expect(
+				notificationText(sensitive({ kind: "needs_you" }), fixedClock),
+			).toEqual({
+				title: "PrismaLens",
+				body: "A thread needs your answer.",
 			});
 		});
 
-		// 59b901d45: a thread is never "Untitled thread"; an untitled chat is named Chat.
-		it("chat thread with null title -> title Done: Chat", () => {
+		it("limited -> PrismaLens, A thread reached a limit.", () => {
+			expect(
+				notificationText(sensitive({ kind: "limited" }), fixedClock),
+			).toEqual({
+				title: "PrismaLens",
+				body: "A thread reached a limit.",
+			});
+		});
+
+		it("blocked -> PrismaLens, A thread is blocked.", () => {
+			expect(
+				notificationText(sensitive({ kind: "blocked" }), fixedClock),
+			).toEqual({
+				title: "PrismaLens",
+				body: "A thread is blocked.",
+			});
+		});
+
+		it("failed -> PrismaLens, A thread failed.", () => {
+			expect(
+				notificationText(sensitive({ kind: "failed" }), fixedClock),
+			).toEqual({
+				title: "PrismaLens",
+				body: "A thread failed.",
+			});
+		});
+
+		it("finished incident thread with severity, cause and title -> PrismaLens, A thread finished.", () => {
+			expect(
+				notificationText(sensitive({ kind: "finished" }), fixedClock),
+			).toEqual({
+				title: "PrismaLens",
+				body: "A thread finished.",
+			});
+		});
+
+		it("finished chat thread with null title and an answer -> PrismaLens, A thread finished.", () => {
 			const e = makeEvent({
 				kind: "finished",
 				thread: {
-					id: "thread-1",
+					...makeEvent().thread,
 					title: null,
 					kind: "chat",
-					startedBy: null,
-					incident: null,
-					cause: null,
-					nextCommand: null,
-					answer: "Completed successfully",
+					answer: "SECRET-ANSWER Completed successfully",
 					status: "done",
-					follow: null,
-					error: null,
-					endReason: null,
 				},
 			});
 			expect(notificationText(e, fixedClock)).toEqual({
-				title: "Done: Chat",
-				body: "Completed successfully",
+				title: "PrismaLens",
+				body: "A thread finished.",
 			});
+		});
+
+		it("started scheduled run with a starter thread -> PrismaLens, A thread started.", () => {
+			const e = sensitive({ kind: "started", detail: "scheduled" });
+			expect(notificationText(e, fixedClock)).toEqual({
+				title: "PrismaLens",
+				body: "A thread started.",
+			});
+		});
+
+		it("limited with a reset time and a clock -> no reset time in the text", () => {
+			const clock = (_at: string) => "SECRET-CLOCK";
+			expect(notificationText(sensitive({ kind: "limited" }), clock)).toEqual({
+				title: "PrismaLens",
+				body: "A thread reached a limit.",
+			});
+		});
+
+		it("serialised text carries none of the thread's names, paths, answers, causes, commands or errors", () => {
+			const text = JSON.stringify(
+				notificationText(sensitive({ kind: "finished" }), fixedClock),
+			);
+			expect(text).toBe('{"title":"PrismaLens","body":"A thread finished."}');
+			expect(text).not.toContain(SECRET);
 		});
 	});
 });

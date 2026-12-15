@@ -5,6 +5,7 @@ import { Controller } from "@nestjs/common";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import { attentionContract } from "@prismalens/contracts";
 import type { Request } from "express";
+import { isLoopbackPeer } from "../terminal/local-request.js";
 import { AttentionService } from "./attention.service.js";
 
 function deviceOf(request: Request | undefined): string {
@@ -22,6 +23,18 @@ export class AttentionController {
 	@Implement(attentionContract)
 	routes() {
 		return {
+			delivery: implement(attentionContract.delivery).handler(
+				({ input, context }) => {
+					const request = context.request as Request;
+					const device = deviceOf(request);
+					// This instance has one operator. The local shell and browser pair separately.
+					const local =
+						isLoopbackPeer(request.socket.remoteAddress) &&
+						!request.headers.forwarded &&
+						!request.headers["x-forwarded-for"];
+					return this.attention.delivery(local ? "local" : device, input);
+				},
+			),
 			events: implement(attentionContract.events).handler(({ input }) =>
 				this.attention.events(input),
 			),

@@ -467,7 +467,10 @@ describe("AttentionService.onApplicationBootstrap", () => {
 
 			expect(windowMock.registerPosition).toHaveBeenCalledTimes(1);
 			expect(prismaMock.attentionEvent.findMany).toHaveBeenCalledWith({
-				where: { readAt: null },
+				where: {
+					readAt: null,
+					kind: { in: ["finished", "started", "failed"] },
+				},
 				select: {
 					id: true,
 					investigationId: true,

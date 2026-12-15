@@ -9,12 +9,10 @@ import {
 	type AttentionEvent,
 	type AttentionKind,
 	type AttentionThread,
-	attentionGroup,
 	FAILURE_MODES,
 	HARNESS_DATA_NOTE,
 	HOST_STOPS,
-	type NotifyPrefs,
-	type Severity,
+	THREAD_NOTICES,
 } from "@prismalens/contracts";
 import { MARKS } from "@/components/kit/marks";
 import { statusWord } from "@/components/kit/Status";
@@ -25,52 +23,11 @@ import { plainExcerpt } from "@/lib/inbound-rows";
 import { stopRowWords } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 
-export interface TabFacts {
-	/** The tab is visible and its window has focus. */
-	focused: boolean;
-	/** The thread this tab shows, when it shows one. */
-	viewing: string | null;
-	permission: NotificationPermission | "unsupported";
-}
-
-export interface Decision {
-	toast: boolean;
-	os: boolean;
-	sound: boolean;
-}
-
-const NONE: Decision = { toast: false, os: false, sound: false };
-
-export function decide(
-	e: AttentionEvent,
-	prefs: NotifyPrefs,
-	tab: TabFacts,
-): Decision {
-	const group = attentionGroup(e.kind);
-	if (!group || !e.notify || e.silenced) return NONE;
-	if (e.threadId === tab.viewing && tab.focused) return NONE;
-	const chosen =
-		group === "needs_you"
-			? prefs.events.needsYou
-			: group === "finished"
-				? prefs.events.finished
-				: prefs.events.failed;
-	if (!chosen) return NONE;
-	// In the app, another thread's event is a toast whatever the mode.
-	const toast = tab.focused && e.threadId !== tab.viewing;
-	if (prefs.mode === "off") return { toast, os: false, sound: false };
-	const outward = prefs.when === "always" || !tab.focused;
-	const os =
-		outward &&
-		(prefs.mode === "notifications" || prefs.mode === "both") &&
-		tab.permission === "granted";
-	// Sound is for needs-you only.
-	const sound =
-		outward &&
-		group === "needs_you" &&
-		(prefs.mode === "sound" || prefs.mode === "both");
-	return { toast, os, sound };
-}
+export {
+	type Decision,
+	decideAttention as decide,
+	type TabFacts,
+} from "@prismalens/contracts";
 
 /** Why a run failed, in words: the report's cause, the recorded error, how it ended, or its last answer. */
 export function failedCause(t: AttentionEvent["thread"]): string {
@@ -107,14 +64,6 @@ export function cardExcerpt(text: string): string {
 		.replace(/[\s:;,]+$/, "")
 		.trim();
 }
-
-const SEVERITY_WORD: Record<Severity, string> = {
-	critical: "Critical",
-	high: "High",
-	medium: "Medium",
-	low: "Low",
-	info: "Info",
-};
 
 /** The event's one word and its detail line. */
 export function eventWords(
@@ -172,10 +121,6 @@ function stopEventWords(
 	return { word: w.word, detail: w.detail };
 }
 
-/**
- * A notification's title and body: an incident's carries its severity and its
- * report's cause, a chat its last answer.
- */
 /** A thread's name on a card or notification; never "Untitled thread" (#1101). */
 export function threadName(
 	t: Pick<AttentionThread, "title" | "startedBy" | "incident" | "kind">,
@@ -189,26 +134,8 @@ export function threadName(
 }
 
 export function notificationText(
-	e: AttentionEvent,
-	clock: (at: string) => string = formatClock,
+	e: Pick<AttentionEvent, "kind">,
+	_clock?: (at: string) => string,
 ): { title: string; body: string } {
-	const t = e.thread;
-	const name = threadName(t);
-	const { word, detail } = eventWords(e, clock);
-	const sev = t.incident ? `${SEVERITY_WORD[t.incident.severity]} · ` : "";
-	const body =
-		t.incident && t.cause && e.kind !== "needs_you"
-			? `Likely cause: ${t.cause}`
-			: e.kind === "finished" && !t.incident && t.answer
-				? firstLine(t.answer) || (detail ?? "")
-				: (detail ?? "");
-	return { title: `${sev}${word}: ${name}`, body: body.slice(0, 180) };
-}
-
-/** A plain thread's notification is one line: the answer's opening sentence. */
-function firstLine(text: string): string {
-	const para = text.trim().split(/\n\s*\n|\n\s*(?:[-*+]|\d+\.)\s/)[0] ?? "";
-	const line = cardExcerpt(para).replace(/[\s:;,]+$/, "");
-	const end = line.search(/[.!?](?:\s|$)/);
-	return end > 0 && end < 160 ? line.slice(0, end + 1) : line;
+	return { title: "PrismaLens", body: THREAD_NOTICES[e.kind].body };
 }

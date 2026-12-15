@@ -20,3 +20,12 @@ export const notificationsLimits = define.setting({
 		"Browser requirements, phone push data and automatic Slack posts for incident runs.",
 	also: "privacy https ios iphone home screen push data leaves machine",
 });
+
+export const notificationsThreads = define.setting({
+	id: "notifications.threads",
+	page: "notifications",
+	anchor: "notify-group-threads",
+	label: "Threads",
+	sentence: "Choose when threads can interrupt you.",
+	also: "background always off",
+});

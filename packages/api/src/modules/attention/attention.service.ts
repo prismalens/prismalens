@@ -13,16 +13,20 @@ import {
 	type OnApplicationBootstrap,
 } from "@nestjs/common";
 import {
+	ATTENTION_PREFS_KEY,
 	type AttentionEvent,
 	type AttentionEvents,
 	type AttentionEventsInput,
 	type AttentionKind,
 	AttentionKindSchema,
+	type AttentionSignal,
 	type AttentionThread,
 	type AwayView,
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	DEFAULT_NOTIFY_PREFS,
+	type DeliveryClient,
+	eligibleNotice,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
 	limitedResumesItself,
@@ -33,6 +37,7 @@ import {
 	pendingAsks,
 	SeveritySchema,
 	STOP_REASONS,
+	THREAD_NOTICES,
 	type ThreadRead,
 	type ThreadStatus,
 	ThreadStatusSchema,
@@ -47,11 +52,12 @@ import { SIDE_QUESTION } from "../threads/side-question.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { alertStarted } from "./alert-started.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
+import { DeliveryDesk } from "./delivery.js";
 import { PRESENCE_TTL_MS, PresenceLeases } from "./presence.js";
 
-const PREFS_KEY = "attention.prefs";
 const ACTIVITY_KEY = "attention.activity";
-/** A thread touched this recently is read again on each scan. */
+// Reading an answer cannot resolve a pending question or a blocked agent.
+const READ_BY_POSITION: AttentionKind[] = ["finished", "started", "failed"];
 const RECENT_MS = 15 * 60_000;
 /** A first sighting this soon after creation is the thread's start. */
 const FRESH_MS = 2 * 60_000;
@@ -141,6 +147,66 @@ export class AttentionService
 {
 	private readonly logger = new Logger(AttentionService.name);
 	readonly presence = new PresenceLeases();
+	private readonly desk = new DeliveryDesk();
+
+	async delivery(scope: string, client: DeliveryClient) {
+		const prefs = await this.prefs();
+		const rows = await this.prisma.attentionEvent.findMany({
+			where: { readAt: null, investigation: { archivedAt: null } },
+			select: {
+				id: true,
+				createdAt: true,
+				investigationId: true,
+				kind: true,
+				detail: true,
+				resetsAt: true,
+				notify: true,
+				silenced: true,
+				investigation: {
+					select: {
+						attention: { select: { follow: true } },
+						agentInstance: true,
+						harness: true,
+					},
+				},
+			},
+			orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+			take: 200,
+		});
+		const signals: AttentionSignal[] = [];
+		for (const row of rows.reverse()) {
+			const kind = AttentionKindSchema.safeParse(row.kind);
+			if (!kind.success) continue;
+			signals.push({
+				occurredAt: row.createdAt.getTime(),
+				id: row.id,
+				threadId: row.investigationId,
+				kind: kind.data,
+				readAt: null,
+				detail: row.detail,
+				resetsAt: row.resetsAt?.toISOString() ?? null,
+				notify: row.notify,
+				silenced: row.silenced,
+				thread: { follow: row.investigation.attention?.follow ?? null },
+				account:
+					row.investigation.agentInstance ??
+					row.investigation.harness ??
+					undefined,
+			});
+		}
+		const notice = this.desk.update(scope, client, signals, prefs, clock.now());
+		const active = signals
+			.filter((e) => eligibleNotice(e, prefs))
+			.map((e) => e.id);
+		const body =
+			!notice || (notice.channel === "native" && prefs.mode === "sound")
+				? ""
+				: notice.count > 1
+					? `${notice.count} threads have updates.`
+					: THREAD_NOTICES[notice.kind].body;
+		const target = this.desk.target(scope);
+		return { notice, active, body, ...(target ? { target } : {}) };
+	}
 	private readonly stop = new AbortController();
 	private timer: NodeJS.Timeout | undefined;
 	private scanning: Promise<number> | null = null;
@@ -222,9 +288,10 @@ export class AttentionService
 	private async scanOnce(now: Date): Promise<number> {
 		const since = new Date(now.getTime() - RECENT_MS);
 		const asked = await this.prisma.toolAsk.findMany({
-			where: { status: "open", openedAt: { gte: since } },
-			select: { threadId: true },
+			where: { status: "open" },
+			select: { threadId: true, openedAt: true },
 		});
+		const pending = new Set(asked.map((a) => a.threadId));
 		const rows = await this.prisma.investigation.findMany({
 			where: {
 				archivedAt: null,
@@ -233,7 +300,13 @@ export class AttentionService
 					{ updatedAt: { gte: since } },
 					{ lastActivityAt: { gte: since } },
 					{ attention: { is: { lastStatus: { in: STILL_GOING } } } },
-					{ id: { in: asked.map((a) => a.threadId) } },
+					{
+						id: {
+							in: asked
+								.filter((a) => a.openedAt >= since)
+								.map((a) => a.threadId),
+						},
+					},
 				],
 			},
 			select: THREAD_SELECT,
@@ -303,7 +376,12 @@ export class AttentionService
 					where: {
 						investigationId: row.id,
 						readAt: null,
-						kind: { in: staleKinds(next) },
+						kind: {
+							in: staleKinds(next).filter((k) => {
+								if (k === "needs_you") return !pending.has(row.id);
+								return seen?.lastStatus === k;
+							}),
+						},
 					},
 					data: { readAt: now },
 				}),
@@ -328,7 +406,8 @@ export class AttentionService
 				limitTold = true;
 			const read = reads.get(row.id);
 			events.push(
-				read &&
+				READ_BY_POSITION.includes(kind) &&
+					read &&
 					read.generation === row.eventGeneration &&
 					read.ordinal >= row.eventOrdinal
 					? { ...event, readAt: now }
@@ -365,6 +444,7 @@ export class AttentionService
 		const unread = await this.prisma.attentionEvent.findMany({
 			where: {
 				readAt: null,
+				kind: { in: READ_BY_POSITION },
 				...(ids ? { investigationId: { in: ids } } : {}),
 			},
 			select: {
@@ -810,7 +890,9 @@ export class AttentionService
 			where: {
 				investigationId: id,
 				readAt: null,
-				...(tail ? {} : { ordinal: { lte: event.ordinal } }),
+				kind: { in: READ_BY_POSITION },
+				generation: gen,
+				ordinal: { lte: event.ordinal },
 			},
 			data: { readAt: now },
 		});
@@ -880,13 +962,13 @@ export class AttentionService
 
 	async prefs(): Promise<NotifyPrefs> {
 		return (
-			NotifyPrefsSchema.safeParse(await this.readSetting(PREFS_KEY)).data ??
-			DEFAULT_NOTIFY_PREFS
+			NotifyPrefsSchema.safeParse(await this.readSetting(ATTENTION_PREFS_KEY))
+				.data ?? DEFAULT_NOTIFY_PREFS
 		);
 	}
 
 	async setPrefs(prefs: NotifyPrefs): Promise<NotifyPrefs> {
-		await this.writeSetting(PREFS_KEY, prefs);
+		await this.writeSetting(ATTENTION_PREFS_KEY, prefs);
 		liveChanges.noteTopic("attention");
 		return prefs;
 	}

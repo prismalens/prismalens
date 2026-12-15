@@ -9,24 +9,25 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef } from "react";
-import { kindStatus } from "@/components/home/AwayView";
-import { statusUrgency } from "@/components/kit/Status";
+
 import { useThreadListModel } from "@/components/shell/ThreadList";
 import { client, orpc } from "@/lib/api/orpc-client";
-import { useAttentionToastOwner } from "@/lib/attention/attention-toasts";
+import {
+	setAttentionToasts,
+	useAttentionToastOwner,
+} from "@/lib/attention/attention-toasts";
 import { setNeedsCount, useNeedsCount } from "@/lib/attention/needs-count";
-import { decide, notificationText } from "@/lib/attention/notify-rules";
 import { playNeedsYou } from "@/lib/attention/sound";
 import {
 	useNotifyPrefs,
 	useTabFocused,
-	useTabVisible,
 	useUnreadAttention,
 } from "@/lib/attention/use-attention";
+import { randomId } from "@/lib/random-id";
 
 /** Renewed well inside the server's 60 s lease. */
 const RENEW_MS = 25_000;
-const TOASTS_MAX = 2;
+
 const THREAD_PATH = /^\/threads\/([0-9a-f-]{36})(?:\/|$)/i;
 
 const ID = /^[0-9a-f-]{36}$/i;
@@ -52,8 +53,8 @@ function permission(): NotificationPermission | "unsupported" {
 		: Notification.permission;
 }
 
-function usePresence(threadId: string | null) {
-	const visible = useTabVisible();
+function usePresence(threadId: string | null, renew: () => void) {
+	const visible = useTabFocused();
 	const queryClient = useQueryClient();
 	useEffect(() => {
 		if (!visible) {
@@ -69,9 +70,12 @@ function usePresence(threadId: string | null) {
 		void hold().then(() =>
 			queryClient.invalidateQueries({ queryKey: orpc.attention.away.key() }),
 		);
-		const t = setInterval(() => void hold(), RENEW_MS);
+		const t = setInterval(() => {
+			void hold();
+			renew();
+		}, RENEW_MS);
 		return () => clearInterval(t);
-	}, [visible, threadId, queryClient]);
+	}, [visible, threadId, queryClient, renew]);
 	useEffect(() => {
 		const drop = () =>
 			void client.attention
@@ -109,7 +113,7 @@ export function AttentionRuntime() {
 				s.location.search as { thread?: unknown },
 			),
 	});
-	usePresence(viewing);
+
 	const needs = useNeedsYouCount();
 	useBadge(needs);
 	const titled = useNeedsCount();
@@ -124,83 +128,155 @@ export function AttentionRuntime() {
 	// Only unread events notify, so the shell's shared unread query is the feed (#1130).
 	const events = useUnreadAttention();
 	const navigate = useNavigate();
-	const seen = useRef<Set<string> | null>(null);
+	const sender = useRef<string>("");
+	const native = useRef<{
+		notification: Notification;
+		id: string;
+		threadId: string | null;
+	} | null>(null);
+	const reset = useRef(true);
 
 	const open = useCallback(
 		(threadId: string, eventId: string) => {
-			void client.attention.markRead({ ids: [eventId] }).catch(() => {});
-			void navigate({ to: "/threads/$id", params: { id: threadId } });
+			const trigger = document.activeElement;
+			if (threadId)
+				void client.attention.markRead({ ids: [eventId] }).catch(() => {});
+			const arriving = threadId
+				? navigate({ to: "/threads/$id", params: { id: threadId } })
+				: navigate({ to: "/" });
+			void arriving.then(() => {
+				if (
+					document.activeElement === trigger ||
+					document.activeElement === document.body
+				)
+					document.querySelector("main")?.focus({ preventScroll: true });
+			});
 		},
 		[navigate],
 	);
 	const raise = useAttentionToastOwner(open);
 
-	useEffect(() => {
-		const list = events.data?.events;
-		if (!list) return;
-		// What was there when the app opened is history, not news.
-		if (!seen.current) {
-			seen.current = new Set(list.map((e) => e.id));
-			return;
-		}
-		const fresh = list.filter((e) => !seen.current?.has(e.id)).reverse();
-		for (const e of fresh) seen.current.add(e.id);
-		let ring = false;
-		for (const e of fresh) {
-			if (e.readAt) continue;
-			const d = decide(e, prefs, {
+	const sync = useCallback(async () => {
+		if (!sender.current) return;
+		const id = sender.current;
+		try {
+			const {
+				notice,
+				active,
+				body,
+				target: current,
+			} = await client.attention.delivery({
+				id,
 				focused,
 				viewing,
-				permission: permission(),
+				shell: false,
+				reset: reset.current,
 			});
-			const text = notificationText(e);
-			if (d.toast)
-				raise(e.id, (t) =>
-					[
-						{
-							id: e.id,
-							title: text.title,
-							body: text.body,
-							threadId: e.threadId,
-							tone:
-								e.kind === "finished"
-									? ("default" as const)
-									: e.kind === "failed" || e.kind === "blocked"
-										? ("destructive" as const)
-										: ("neutral" as const),
-							urgency: statusUrgency(
-								kindStatus(e.kind, e.thread.status ?? null),
-							),
-						},
-						// One toast per thread: its newer event replaces the older (#1101 cat 4).
-						...t.filter((x) => x.threadId !== e.threadId),
-					]
-						.sort((a, b) => a.urgency - b.urgency)
-						.slice(0, TOASTS_MAX),
-				);
-			if (d.os) {
-				try {
-					const n = new Notification(text.title, {
-						body: text.body,
-						// One per thread: a newer event replaces the thread's last one.
-						tag: `thread-${e.threadId}`,
-						icon: "/favicon.svg",
-					});
-					n.onclick = () => {
-						window.focus();
-						open(e.threadId, e.id);
-						n.close();
-					};
-				} catch {
-					// Some browsers refuse page notifications without a service worker.
-				}
+			if (sender.current !== id) return;
+			reset.current = false;
+			if (native.current && current && active.includes(current.eventId)) {
+				native.current.id = current.eventId;
+				native.current.threadId = current.threadId;
+			} else if (native.current && !active.includes(native.current.id)) {
+				native.current.notification.close();
+				native.current = null;
 			}
-			if (d.sound) ring = true;
+			setAttentionToasts((all) => all.filter((t) => active.includes(t.id)));
+			if (!notice) return;
+			const { eventId, threadId, kind, sound, interrupt } = notice;
+			if (notice.channel === "app") {
+				if (document.hidden || !document.hasFocus()) return;
+				raise(eventId, () => [
+					{
+						id: eventId,
+						threadId: threadId ?? "",
+						title: body,
+						body: threadId ? "Open thread" : "Open Home",
+						tone:
+							kind === "failed" || kind === "blocked"
+								? "destructive"
+								: "neutral",
+						urgency: 0,
+					},
+				]);
+				return;
+			}
+			if (sound) playNeedsYou();
+			if (!body || permission() !== "granted") return;
+			// A matching tag replaces silently. Do not reopen a dismissed group.
+			const prior = interrupt ? null : native.current;
+			if (!interrupt && !prior) return;
+			const notification = new Notification("PrismaLens", {
+				body,
+				silent: true,
+				tag: "thread-updates",
+				icon: "/favicon.svg",
+			});
+			const target = prior ?? { notification, id: eventId, threadId };
+			Object.assign(target, { notification, id: eventId, threadId });
+			native.current = target;
+			notification.onclose = () => {
+				if (native.current?.notification === notification)
+					native.current = null;
+			};
+			notification.onclick = () => {
+				if (native.current !== target) return;
+				window.focus();
+				open(target.threadId ?? "", target.id);
+				target.notification.close();
+			};
+		} catch {
+			reset.current = true;
 		}
-		// A burst of events rings once.
-		if (ring) playNeedsYou();
-	}, [events.data, prefs, focused, viewing, open]);
-
-	// The toast layer draws them (AttentionToasts), so first paint ships no toast code.
+	}, [focused, viewing, raise, open]);
+	const latestSync = useRef(sync);
+	useEffect(() => {
+		latestSync.current = sync;
+	}, [sync]);
+	usePresence(viewing, sync);
+	useEffect(() => {
+		const id = randomId();
+		sender.current = id;
+		const leave = () => {
+			if (!sender.current) return;
+			sender.current = "";
+			reset.current = true;
+			native.current?.notification.close();
+			native.current = null;
+			void fetch("/api/attention/delivery", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				credentials: "include",
+				keepalive: true,
+				body: JSON.stringify({
+					id,
+					focused: false,
+					viewing: null,
+					shell: false,
+					leave: true,
+				}),
+			}).catch(() => {});
+		};
+		const restore = (event: PageTransitionEvent) => {
+			if (event.persisted) {
+				sender.current = id;
+				void latestSync.current();
+			}
+		};
+		window.addEventListener("pageshow", restore);
+		window.addEventListener("pagehide", leave);
+		return () => {
+			window.removeEventListener("pageshow", restore);
+			window.removeEventListener("pagehide", leave);
+			leave();
+		};
+	}, []);
+	useEffect(() => {
+		if (events.isError) {
+			reset.current = true;
+			return;
+		}
+		if (events.data) void sync();
+	}, [events.data, events.isError, prefs, sync]);
 	return null;
 }

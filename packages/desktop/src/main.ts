@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { type ChildProcess, execFile, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
 	accessSync,
 	appendFileSync,
@@ -124,18 +125,11 @@ import {
 import { readLoginShellEnv } from "./login-shell-path.js";
 import { appMenuTemplate } from "./menu.js";
 import {
-	askNotificationText,
-	askSnapshot,
 	createNotifier,
 	type InvestigationSummary,
-	newlyAsking,
-	newlyFinished,
-	notificationText,
 	oneAtATime,
 	reveal,
 	runningCount,
-	runPath,
-	snapshot,
 } from "./notifications.js";
 import { createUpdateSession, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
@@ -206,7 +200,7 @@ const GONE_GRACE_MS = 30_000;
 /** Every dialog's title; the default is the package name, `@prismalens/desktop` (#673 w50). */
 const TITLE = "PrismaLens";
 
-// Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 §2.3).
+// Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 Â§2.3).
 setHomeCreator(app.getVersion());
 const desktopHome = openDesktopHome(
 	resolveDesktopHome(
@@ -389,7 +383,7 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 		const { response } = await showBox({
 			title: TITLE,
 			message: "Download the PrismaLens update?",
-			detail: `PrismaLens will save ${image.name} in Downloads and check its checksum before showing it in Finder. You’ll replace the app yourself.`,
+			detail: `PrismaLens will save ${image.name} in Downloads and check its checksum before showing it in Finder. Youâ€™ll replace the app yourself.`,
 			buttons: ["Download", "Cancel"],
 			cancelId: 1,
 		});
@@ -402,12 +396,12 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 				title: TITLE,
 				message: "Disk image verified",
 				detail:
-					"Quit PrismaLens, open the disk image in Finder, drag PrismaLens to Applications and choose Replace. The app is not notarized. If macOS blocks the first open, go to System Settings → Privacy & Security and choose Open Anyway if offered.",
+					"Quit PrismaLens, open the disk image in Finder, drag PrismaLens to Applications and choose Replace. The app is not notarized. If macOS blocks the first open, go to System Settings â†’ Privacy & Security and choose Open Anyway if offered.",
 			});
 		} catch (error) {
 			await showBox({
 				title: TITLE,
-				message: "Couldn’t download the update",
+				message: "Couldnâ€™t download the update",
 				detail: String(error),
 			});
 		} finally {
@@ -613,10 +607,10 @@ async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
 const shownNotifications: Array<() => void> = [];
 
 function showNotification(
-	text: { title: string; body: string },
+	text: { title: string; body: string; silent?: boolean },
 	path: string,
+	click = () => openWindow(path),
 ): void {
-	const click = () => openWindow(path);
 	notify(text, click);
 	smokeControl?.emit({
 		kind: "notification",
@@ -768,7 +762,7 @@ class ConnectionNeedsLink extends Error {
 	}
 }
 
-/** Use the server saved by Connect to a server…; never starts anything here. */
+/** Use the server saved by Connect to a serverâ€¦; never starts anything here. */
 async function bootConnection(url: string): Promise<void> {
 	owned = false;
 	try {
@@ -826,7 +820,7 @@ async function showDialog(
 	return response;
 }
 
-/** Connect to a server…: check the server, redeem the link, save it, relaunch on it. */
+/** Connect to a serverâ€¦: check the server, redeem the link, save it, relaunch on it. */
 async function connectWithLink(text: string): Promise<void> {
 	const link = parseConnectLink(text);
 	if (!link) {
@@ -1199,7 +1193,7 @@ async function confirmUpdateRestart(): Promise<void> {
 		detail:
 			"Restarting interrupts running threads. They may need to be resumed manually." +
 			(process.platform === "win32"
-				? " The installer is unsigned. If SmartScreen appears, select More info → Run anyway if offered."
+				? " The installer is unsigned. If SmartScreen appears, select More info â†’ Run anyway if offered."
 				: ""),
 		buttons: ["Cancel", "Install and restart"],
 		defaultId: 0,
@@ -1467,17 +1461,17 @@ let afterFirstRun: string | null = null;
 const sessionFetch = (url: string, init: RequestInit) =>
 	session.defaultSession.fetch(url, init);
 
-function openWindow(path = "/"): void {
+function openWindow(path?: string): void {
 	// `second-instance` and `activate` can fire while the backend is booting.
 	if (!ready) return;
 	if (firstRun === "pending") {
-		if (path !== "/") afterFirstRun = path;
+		if (path) afterFirstRun = path;
 		if (welcome) reveal(welcome);
 		return;
 	}
 	if (window) {
 		reveal(window);
-		if (path !== "/") navigateWindow(window, baseUrl, path);
+		if (path) navigateWindow(window, baseUrl, path);
 		return;
 	}
 	// The smoke run proves the main window renders, so it never waits on first run.
@@ -1488,11 +1482,11 @@ function openWindow(path = "/"): void {
 	) {
 		firstRun = "pending";
 		void firstRunPending(sessionFetch, baseUrl).then((owed) =>
-			owed ? openWelcome() : endFirstRun(path),
+			owed ? openWelcome() : endFirstRun(path ?? "/"),
 		);
 		return;
 	}
-	endFirstRun(path);
+	endFirstRun(path ?? "/");
 }
 
 /** First run is over: the main window opens on its destination, or on a path asked for meanwhile. */
@@ -1712,7 +1706,7 @@ function applyTheme(next: Theme): void {
 		window.setTitleBarOverlay(titleBarOverlay(next));
 }
 
-/** Connect to a server… or Disconnect: one saved server, on every OS; none in dev. */
+/** Connect to a serverâ€¦ or Disconnect: one saved server, on every OS; none in dev. */
 function connectionTrayItems(): MenuItemConstructorOptions[] {
 	if (DEV_URL) return [];
 	return [
@@ -1720,7 +1714,7 @@ function connectionTrayItems(): MenuItemConstructorOptions[] {
 		connection
 			? { label: "Disconnect", click: () => disconnect() }
 			: {
-					label: "Connect to a server…",
+					label: "Connect to a serverâ€¦",
 					click: () =>
 						void clipboard.readText().then((text) => connectWithLink(text)),
 				},
@@ -1806,7 +1800,7 @@ function buildTray(): void {
 					: update && !update.download
 						? [
 								{
-									label: `Download PrismaLens ${update.version}…`,
+									label: `Download PrismaLens ${update.version}â€¦`,
 									click: () =>
 										nativeInstallAvailable(appOwner())
 											? void checkForUpdatesNow()
@@ -1815,7 +1809,10 @@ function buildTray(): void {
 							]
 						: []),
 				// Windows and Linux have no app menu, so the tray is where a check is asked for.
-				{ label: "Check for Updates…", click: () => void checkForUpdatesNow() },
+				{
+					label: "Check for Updatesâ€¦",
+					click: () => void checkForUpdatesNow(),
+				},
 				{ type: "separator" },
 				{ label: "Open PrismaLens", click: () => openWindow() },
 				{
@@ -1880,9 +1877,78 @@ function watchWorkingTurns(): void {
 }
 
 function startPolling(): void {
-	let previous = new Map<string, InvestigationSummary["status"]>();
-	let asking = new Map<string, string>();
-	let first = true;
+	const id = randomUUID();
+	let reset = true;
+	let target: { eventId: string; path: string } | undefined;
+	const pathOf = (id: string | null) =>
+		id && /^[a-f0-9-]{36}$/i.test(id) ? `/threads/${id}` : "/";
+	async function deliver() {
+		const response = await fetch(`${baseUrl}/api/attention/delivery`, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${deviceToken}`,
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({
+				id,
+				focused: false,
+				shell: true,
+				viewing: null,
+				reset,
+			}),
+			signal: AbortSignal.timeout(5000),
+		});
+		if (!response.ok) {
+			reset = true;
+			target = undefined;
+			return;
+		}
+		const {
+			notice,
+			active,
+			body,
+			target: current,
+		} = (await response.json()) as {
+			target?: { eventId: string; threadId: string | null };
+			notice: {
+				eventId: string;
+				threadId: string | null;
+				interrupt: boolean;
+				sound: boolean;
+				channel: string;
+			} | null;
+			active: string[];
+			body: string;
+		};
+		reset = false;
+		if (target && current && active.includes(current.eventId)) {
+			target.path = pathOf(current.threadId);
+			target.eventId = current.eventId;
+		} else if (target && !active.includes(target.eventId)) target = undefined;
+		if (
+			!notice ||
+			notice.channel !== "native" ||
+			window?.isFocused() ||
+			quitting
+		)
+			return;
+		const path = pathOf(notice.threadId);
+		if (!notice.interrupt) {
+			if (target) target.path = path;
+			return;
+		}
+		if (!body) {
+			if (notice.sound) shell.beep();
+			return;
+		}
+		const group = { eventId: notice.eventId, path };
+		target = group;
+		showNotification(
+			{ title: "PrismaLens", body, silent: !notice.sound },
+			path,
+			() => openWindow(target === group ? group.path : "/"),
+		);
+	}
 	let status: number | undefined;
 	const tick = async () => {
 		try {
@@ -1895,24 +1961,25 @@ function startPolling(): void {
 				console.log(`tray poll: ${res.status}`);
 			}
 			smokeControl?.emit({ kind: "tick", status: res.status });
-			if (!res.ok) return;
+			if (!res.ok) {
+				reset = true;
+				target = undefined;
+				return;
+			}
 			const body = (await res.json()) as { data: InvestigationSummary[] };
 			const current = body.data;
-			if (!first) {
-				for (const inv of newlyFinished(previous, current))
-					showNotification(notificationText(inv), runPath(inv));
-				for (const ask of newlyAsking(asking, current))
-					showNotification(askNotificationText(ask), runPath(ask));
-			}
-			previous = snapshot(current);
-			asking = askSnapshot(current);
-			first = false;
+			await deliver().catch(() => {
+				reset = true;
+				target = undefined;
+			});
 			const count = runningCount(current);
 			if (count !== running) {
 				running = count;
 				refreshTray();
 			}
 		} catch {
+			reset = true;
+			target = undefined;
 			smokeControl?.emit({ kind: "tick", status: null });
 			// A missed poll is retried; an attached backend that is gone is said so.
 			if (ready && !owned && !(await waitForHealth(baseUrl, GONE_GRACE_MS))) {
@@ -1920,7 +1987,7 @@ function startPolling(): void {
 			}
 		}
 	};
-	// A poll that outlasts the interval holds the next: a late answer would roll `previous` back.
+	// A poll that outlasts the interval holds the next: a late answer could claim an older event.
 	const once = oneAtATime(tick);
 	setInterval(once, POLL_MS);
 	void once();
@@ -1928,7 +1995,7 @@ function startPolling(): void {
 
 const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 
-/** "Check for Updates…" (tray, macOS menu): always answers, unlike the daily check. */
+/** "Check for Updatesâ€¦" (tray, macOS menu): always answers, unlike the daily check. */
 async function checkForUpdatesNow(): Promise<void> {
 	const result = await updateSession.run(
 		(message, detail) => void showBox({ title: TITLE, message, detail }),
@@ -1950,7 +2017,7 @@ async function showNoUpdate(result: UpdateCheck): Promise<void> {
 			? [
 					"Couldn't check for updates",
 					result.reason ??
-						"Could not retrieve or verify the release metadata. Choose Check for Updates… to try again.",
+						"Could not retrieve or verify the release metadata. Choose Check for Updatesâ€¦ to try again.",
 				]
 			: waiting
 				? [

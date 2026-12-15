@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { z } from "zod";
+import { lazySchema } from "../lazy-schema.js";
 /**
  * Attention (#1101 categories 3 and 4): what happened to threads while the operator
  * was not watching, where they have read each thread to, and how they want to hear.
  * Read state belongs to the one local operator, not to a device.
  */
-import { z } from "zod";
-import { lazySchema } from "../lazy-schema.js";
+import { THREAD_NOTICES } from "./attention-values.js";
 import { DateStringSchema, SeveritySchema } from "./common.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 
@@ -29,11 +30,7 @@ export type AttentionKind = z.infer<typeof AttentionKindSchema>;
 export type AttentionGroup = "needs_you" | "finished" | "failed";
 
 export function attentionGroup(kind: AttentionKind): AttentionGroup | null {
-	if (kind === "needs_you" || kind === "limited" || kind === "blocked")
-		return "needs_you";
-	if (kind === "failed") return "failed";
-	if (kind === "finished") return "finished";
-	return null;
+	return THREAD_NOTICES[kind].choice;
 }
 
 export const AttentionThreadSchema = /* @__PURE__ */ lazySchema(() =>
@@ -168,9 +165,20 @@ export const NotifyModeSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type NotifyMode = z.infer<typeof NotifyModeSchema>;
 
+export const NOTICE_GROUPS = [
+	"threads",
+	"pullRequests",
+	"projects",
+	"app",
+] as const;
+export type NoticeGroup = (typeof NOTICE_GROUPS)[number];
+export const NOTICE_POLICIES = ["off", "background", "always"] as const;
+export type NoticePolicy = (typeof NOTICE_POLICIES)[number];
+
 export const NotifyPrefsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		mode: NotifyModeSchema,
+		groups: z.record(z.enum(NOTICE_GROUPS), z.enum(NOTICE_POLICIES)).optional(),
 		events: z.object({
 			needsYou: z.boolean(),
 			finished: z.boolean(),
@@ -188,3 +196,28 @@ export const FollowInputSchema = /* @__PURE__ */ lazySchema(() =>
 		follow: z.enum(["watch", "mute"]).nullable(),
 	}),
 );
+
+export const DeliveryClientSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().min(1).max(100),
+		shell: z.boolean(),
+		focused: z.boolean(),
+		viewing: z.string().uuid().nullable(),
+		reset: z.boolean().optional(),
+		leave: z.boolean().optional(),
+	}),
+);
+export type DeliveryClient = z.infer<typeof DeliveryClientSchema>;
+
+export const DeliverySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		channel: z.enum(["app", "native"]),
+		interrupt: z.boolean(),
+		sound: z.boolean(),
+		threadId: z.string().nullable(),
+		eventId: z.string(),
+		count: z.number().int().positive(),
+		kind: AttentionKindSchema,
+	}),
+);
+export type Delivery = z.infer<typeof DeliverySchema>;

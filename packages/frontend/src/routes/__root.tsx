@@ -136,7 +136,7 @@ function RootLayout() {
 							<UnreadProvider>
 								<div className="min-h-dvh bg-canvas text-text-1">
 									<Sidebar />
-									<main className="min-w-0 md:pl-(--sidebar-w)">
+									<main tabIndex={-1} className="min-w-0 md:pl-(--sidebar-w)">
 										<ReconnectLine />
 										<div className="mx-auto max-w-7xl px-4 py-6 md:px-6">
 											<RouteOutlet />
