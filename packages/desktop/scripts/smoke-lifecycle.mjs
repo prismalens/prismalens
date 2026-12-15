@@ -465,7 +465,7 @@ export async function smokeLifecycle(executable, workspace) {
 		if (process.env.GITHUB_STEP_SUMMARY)
 			appendFileSync(
 				process.env.GITHUB_STEP_SUMMARY,
-				`### Packaged launch baseline (fresh workspace, RSS and unique resident bytes)\n\n    ${JSON.stringify(baseline)}\n\n`,
+				`### Packaged launch baseline (fresh workspace, RSS and ${baseline.privateMetric} in bytes)\n\n    ${JSON.stringify(baseline)}\n\n`,
 			);
 		const saved = stored();
 		if (process.platform === "win32")
