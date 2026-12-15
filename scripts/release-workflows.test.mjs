@@ -3378,9 +3378,21 @@ test("the standalone build runs each installer smoke once, as a fresh install of
 	assert.doesNotMatch(windows.run, /-OldDir|-OldVersion/);
 });
 
-test("the desktop build checks out the dispatching commit's budgets under .release-tools, unconditionally, after the tag and before the gate, then the pinned alpha client under .alpha only after the gate on an untagged, non-signing-verification run", () => {
+// An existing draft's tag holds no stock-Linux wrapper, so that comes from the dispatching commit too.
+test("the desktop build checks out the dispatching commit's budgets and stock-Linux smoke wrapper under .release-tools, unconditionally, after the tag and before the gate, then the pinned alpha client under .alpha only after the gate on an untagged, non-signing-verification run", () => {
+	const [tag, tools] = TAG_THEN_TOOLS_CHECKOUT;
 	assert.deepEqual(budgetCheckouts("build-desktop-app.yml"), [
-		...TAG_THEN_TOOLS_CHECKOUT,
+		tag,
+		{
+			...tools,
+			with: {
+				...tools.with,
+				"sparse-checkout": [
+					"scripts/artifact-budgets.json",
+					"packages/desktop/scripts/smoke-stock-linux.sh",
+				],
+			},
+		},
 		{
 			beforeGate: false,
 			if: "inputs.release-tag == '' && !inputs.verify-release-signing",
@@ -4418,15 +4430,9 @@ test("the desktop build smokes the native installer on stock Ubuntu before anyth
 		)
 			.stdout.trim()
 			.split("\n");
-	assert.equal(
-		calls(step, "Linux").filter((line) =>
-			/^xvfb-run\|--auto-servernum\|bash\|packages\/desktop\/scripts\/smoke-stock-linux\.sh\|\/work\/native\/the installer\|\/work\/[\w-]+\.png\|$/.test(
-				line,
-			),
-		).length,
-		1,
-		calls(step, "Linux").join("\n"),
-	);
+	assert.deepEqual(calls(step, "Linux"), [
+		`xvfb-run|--auto-servernum|bash|.release-tools/${script}|/work/native/the installer|/work/desktop-native-Linux.png|`,
+	]);
 
 	const native = stepOf(
 		"build-desktop-app.yml",

@@ -92,13 +92,15 @@ jobs:
         with:
           ref: ${{ inputs.release-tag }}
 
-      # A tag build is judged by the dispatching commit's budgets, so a release can still be finished.
+      # Older draft tags may lack the current smoke wrapper and budgets.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-tools
           persist-credentials: false
-          sparse-checkout: scripts/artifact-budgets.json
+          sparse-checkout: |
+            scripts/artifact-budgets.json
+            packages/desktop/scripts/smoke-stock-linux.sh
           sparse-checkout-cone-mode: false
 
       - name: Setup pnpm
@@ -378,7 +380,7 @@ jobs:
         run: |
           png="$GITHUB_WORKSPACE/desktop-native-${RUNNER_OS}.png"
           if [ "$RUNNER_OS" = "Linux" ]; then
-            xvfb-run --auto-servernum bash packages/desktop/scripts/smoke-stock-linux.sh "$INSTALLER" "$png"
+            xvfb-run --auto-servernum bash .release-tools/packages/desktop/scripts/smoke-stock-linux.sh "$INSTALLER" "$png"
           else
             node packages/desktop/scripts/smoke-native.mjs "$INSTALLER" "$png"
           fi
