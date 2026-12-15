@@ -1048,6 +1048,13 @@ function parseWire(line: string): unknown {
 	}
 }
 
+function hasNonTextContent(chunk: unknown): boolean {
+	if (Array.isArray(chunk)) return chunk.some(hasNonTextContent);
+	if (!chunk || typeof chunk !== "object") return false;
+	const block = chunk as Record<string, unknown>;
+	return block.type !== "text" && !!(block.data || block.uri || block.resource);
+}
+
 /** An inbound record's values, with message and thought chunks each read as one text. */
 function wireChannel(
 	r: WireRecord,
@@ -1355,7 +1362,7 @@ async function* sessionRun(
 
 	let text = "";
 	let sawEvidence = false;
-	let ranTool = false;
+	let responded = false;
 	const ownCalls = new Set<string>();
 	/** The context the agent last reported, and whether PrismaLens's own compact turn runs (#1024). */
 	let lastUsed: number | undefined = opts.resume?.compact?.before;
@@ -1403,13 +1410,12 @@ async function* sessionRun(
 					(u.sessionUpdate === "tool_call" ||
 						u.sessionUpdate === "tool_call_update")
 				)
-					ranTool = true;
+					responded = true;
 				if (main && u.sessionUpdate === "agent_message_chunk") {
 					const chunk = u.content;
-					text +=
-						typeof chunk === "string"
-							? chunk
-							: ((chunk as { text?: string } | undefined)?.text ?? "");
+					const words = flattenAcpContent(chunk);
+					text += words;
+					responded ||= !!words.trim() || hasNonTextContent(chunk);
 				}
 				if (main && u.sessionUpdate === "usage_update") {
 					const usage = parseUsageUpdate(u);
@@ -1568,7 +1574,7 @@ async function* sessionRun(
 			} else if (item.kind === "nudge") {
 				yield* recordQueued();
 			} else if (item.kind === "harness_tool_call") {
-				ranTool = true;
+				responded = true;
 				if (opts.gateway && shown(`call:${item.call.callId ?? item.call.at}`))
 					yield adapter.harnessToolCall(
 						opts.gateway.serverName,
@@ -2078,8 +2084,7 @@ async function* sessionRun(
 			parts: PromptPart[],
 			command = false,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
-			ranTool = false;
-			const textStart = text.length;
+			responded = false;
 			const receipt = carried;
 			carried = [];
 			// A stop during startup found no turn to cancel; prompting now would wait out the prompt timeout.
@@ -2153,8 +2158,7 @@ async function* sessionRun(
 						!opts.signal?.aborted &&
 						(opts.kind === "chat" ||
 							(opts.resume && opts.resume.kind !== "continue")) &&
-						!ranTool &&
-						!text.slice(textStart).trim()
+						!responded
 					)
 						return await ended({
 							error: "The agent stopped without an answer",

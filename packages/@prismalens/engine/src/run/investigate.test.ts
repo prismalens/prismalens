@@ -1140,6 +1140,19 @@ describe("runInvestigation over a fake ACP harness", () => {
 			expect(events.map((event) => event.kind)).not.toContain("branch_done");
 		});
 
+		it.each([
+			{
+				type: "image",
+				mimeType: "image/png",
+				data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+			},
+			{ type: "resource_link", uri: "file:///notes.txt", name: "notes.txt" },
+			{ type: "resource", resource: { uri: "file:///notes.txt", text: "The pool recovered." } },
+		])("completes a turn when the reply contains only $type content", async (content) => {
+			const events = await chat([{ sessionUpdate: "agent_message_chunk", content }]);
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		});
+
 		it("completes a tool-only turn", async () => {
 			const events = await chat([
 				{ sessionUpdate: "tool_call", toolCallId: "read", title: "Read notes", kind: "read", status: "completed" },
