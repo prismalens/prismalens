@@ -70,7 +70,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "post",
     "/threads/{id}/messages",
-    "51e409db00caae0b62b0bec0f345fd521c1a3499b4329fa9cd24b4e3095deac1",
+    "5b82567eb706d121fcd8fbae121b395ed8233d5fd428d72d2c750b8cc7907350",
   ],
   [
     "patch",
