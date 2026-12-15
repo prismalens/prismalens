@@ -57,6 +57,7 @@ export interface CodexCommand {
 }
 
 export interface SandboxCheckOptions {
+	companionPath?: string;
 	/** The env a run hands the agent (its launch plan's); the probe sees the same HOME and CODEX_HOME. */
 	env?: NodeJS.ProcessEnv;
 	timeoutMs?: number;
@@ -116,7 +117,7 @@ export function locateCodex(
 					name?: string;
 				};
 				if (name !== "@agentclientprotocol/codex-acp") continue;
-				// codex-acp src/CodexCli.ts runs this file with node unless CODEX_PATH, which the child env never carries.
+				// Without a selected companion, codex-acp runs its own dependency with Node.
 				const js = createRequire(pkg).resolve("@openai/codex/bin/codex.js");
 				return { command: process.execPath, args: [js], standIn: false };
 			}
@@ -176,7 +177,9 @@ export async function probeCodexSandbox(
 			state: "unknown",
 			reason: "PrismaLens does not check Codex's Windows sandbox",
 		};
-	const codex = (opts.locateCodex ?? locateCodex)();
+	const codex = opts.companionPath
+		? { command: opts.companionPath, args: [], standIn: false }
+		: (opts.locateCodex ?? locateCodex)();
 	if (!codex)
 		return {
 			state: "unknown",

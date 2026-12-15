@@ -3,7 +3,7 @@
 
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
 	AUTO_READINESS_ORDER,
@@ -18,6 +18,10 @@ import {
 import { HARNESS_REGISTRY } from "./providers/harness.js";
 
 const onPath = (present: string[]) => (bin: string) => present.includes(bin);
+
+const electronEnv: Record<string, string> = process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {};
+const OWN = { source: "own", version: null } as const;
+const BUNDLED = { source: "bundled", version: null } as const;
 
 describe("resolveHarnessSelection", () => {
 	it("refuses with install hints when nothing is on PATH", () => {
@@ -51,8 +55,23 @@ describe("resolveHarnessSelection", () => {
 		["codex", "codex-acp"],
 		["grok", "grok"],
 	])("honours a PRISMALENS_HARNESS pin to %s when %s is on PATH (#1235, #1236)", (harness, binary) => {
-		const s = resolveHarnessSelection({ envHarness: harness, isOnPath: onPath([binary]) });
+		const s = resolveHarnessSelection({ envHarness: harness, isOnPath: onPath([binary]), ownAdapter: { codex: true } });
 		expect(s).toMatchObject({ runnable: true, harness, auto: false });
+	});
+
+	it.each([
+		["claude-code", "claude-agent-acp"],
+		["codex", "codex-acp"],
+	] as const)("counts a PATH adapter for %s only once that agent is opted in", (harness, binary) => {
+		const input = { envHarness: harness, isOnPath: onPath([binary]) };
+		const missing = { runnable: false, failure: "pinned-harness-missing", harness };
+		const other = harness === "codex" ? "claude-code" : "codex";
+		expect(resolveHarnessSelection(input)).toMatchObject(missing);
+		expect(resolveHarnessSelection({ ...input, ownAdapter: { [other]: true } })).toMatchObject(missing);
+		expect(resolveHarnessSelection({ ...input, ownAdapter: { [harness]: true } })).toMatchObject({ runnable: true, harness });
+		const row = (extra: HarnessSelectionInput) => listHarnessStatus({ ...input, ...extra }).find((r) => r.id === harness);
+		expect(row({})?.installed).toBe(false);
+		expect(row({ ownAdapter: { [harness]: true } })?.installed).toBe(true);
 	});
 
 	it("refuses a pin whose binary is missing, and an unknown pin", () => {
@@ -121,6 +140,7 @@ describe("resolveHarnessSelection by readiness (#1215, #1239)", () => {
 		const states: Record<string, State> = { opencode: first, "claude-code": second };
 		return resolveHarnessSelection({
 			isOnPath: both,
+			ownAdapter: { "claude-code": true },
 			readiness: (id) => {
 				const s = states[id];
 				return s === "failed" ? "signed-out" : (s ?? "unchecked");
@@ -186,7 +206,7 @@ describe("resolveHarnessSelection by readiness (#1215, #1239)", () => {
 	});
 
 	it("without readiness takes the first agent in registry order, as before", () => {
-		const input = { isOnPath: both };
+		const input = { isOnPath: both, ownAdapter: { "claude-code": true } };
 		expect(resolveHarnessSelection(input)).toEqual({ runnable: true, harness: "opencode", auto: true });
 		expect(resolveHarnessSelection({ ...input, readiness: (id) => (id === "opencode" ? "unchecked" : "ready") })).toEqual({
 			runnable: true,
@@ -251,8 +271,9 @@ describe("listHarnessStatus", () => {
 });
 
 describe("harnessLaunch", () => {
-	it("Given both binary and companion on PATH, When harnessLaunch is called, Then it returns the PATH binary", () => {
+	it("Given an opted-in PATH adapter and companion, When harnessLaunch is called, Then it returns the PATH binary", () => {
 		const probe = {
+			ownAdapter: true,
 			isOnPath: (bin: string) => bin === "claude-agent-acp" || bin === "claude",
 			shippedAdapter: () => "/shipped/adapter.js",
 		};
@@ -261,6 +282,37 @@ describe("harnessLaunch", () => {
 			args: [],
 			env: {},
 			shipped: false,
+			source: "own",
+			version: null,
+			adapter: OWN,
+		});
+	});
+
+	it("never starts a PATH adapter without the opt-in", () => {
+		const claude = HARNESS_REGISTRY["claude-code"];
+		const isOnPath = onPath(["claude-agent-acp", "claude"]);
+		expect(harnessLaunch(claude, { isOnPath })).toBeNull();
+		expect(harnessLaunch(claude, { isOnPath, ownAdapter: false })).toBeNull();
+		expect(harnessLaunch(claude, { isOnPath, shippedAdapter: () => "/s/acp.js" })).toEqual({
+			command: process.execPath,
+			args: ["/s/acp.js"],
+			env: electronEnv,
+			shipped: true,
+			source: "own",
+			version: null,
+			adapter: BUNDLED,
+		});
+	});
+
+	it("starts an opted-in PATH adapter when it is all there is", () => {
+		expect(harnessLaunch(HARNESS_REGISTRY.codex, { isOnPath: onPath(["codex-acp"]), ownAdapter: true })).toEqual({
+			command: "codex-acp",
+			args: [],
+			env: {},
+			shipped: false,
+			source: "own",
+			version: null,
+			adapter: OWN,
 		});
 	});
 
@@ -274,6 +326,9 @@ describe("harnessLaunch", () => {
 			args: ["/shipped/claude-adapter.js"],
 			env: process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {},
 			shipped: true,
+			source: "own",
+			version: null,
+			adapter: BUNDLED,
 		});
 	});
 
@@ -319,21 +374,37 @@ describe("binary paths and the local agent (#907)", () => {
 			binaryPath: "/opt/oc/opencode",
 			isExecutable: canRun(["/opt/oc/opencode"]),
 		});
-		expect(launch).toEqual({ command: "/opt/oc/opencode", args: [], env: {}, shipped: false });
+		expect(launch).toEqual({ command: "/opt/oc/opencode", args: [], env: {}, shipped: false, source: "own", version: null, adapter: null });
 	});
 
-	it("gives a companion row's binary path to the shipped adapter, else the adapter on PATH", () => {
+	it("gives a companion row's binary path to the shipped adapter, else an opted-in adapter on PATH", () => {
 		const probe = {
 			isOnPath: onPath(["claude-agent-acp"]),
 			binaryPath: "/opt/claude/bin/claude",
 			isExecutable: canRun(["/opt/claude/bin/claude"]),
 		};
-		expect(harnessLaunch(claude, { ...probe, shippedAdapter: () => "/s/acp.js" })).toMatchObject({
+		expect(harnessLaunch(claude, { ...probe, shippedAdapter: () => "/s/acp.js" })).toEqual({
+			command: process.execPath,
 			args: ["/s/acp.js"],
+			env: electronEnv,
 			shipped: true,
+			source: "own",
+			version: null,
+			adapter: BUNDLED,
+			companionPath: "/opt/claude/bin/claude",
 		});
-		expect(harnessLaunch(claude, probe)).toMatchObject({ command: "claude-agent-acp", shipped: false });
-		expect(harnessLaunch(claude, { ...probe, isOnPath: onPath([]) })).toBeNull();
+		expect(harnessLaunch(claude, probe)).toBeNull();
+		expect(harnessLaunch(claude, { ...probe, ownAdapter: true })).toEqual({
+			command: "claude-agent-acp",
+			args: [],
+			env: {},
+			shipped: false,
+			source: "own",
+			version: null,
+			adapter: OWN,
+			companionPath: "/opt/claude/bin/claude",
+		});
+		expect(harnessLaunch(claude, { ...probe, ownAdapter: true, isOnPath: onPath([]) })).toBeNull();
 	});
 
 	it("reads a binary path that can't run as not installed, even with the agent on PATH", () => {
@@ -354,7 +425,7 @@ describe("binary paths and the local agent (#907)", () => {
 				launchArgs: ["agent.mjs", "--acp"],
 				isExecutable: canRun(["/usr/bin/node"]),
 			}),
-		).toEqual({ command: "/usr/bin/node", args: ["agent.mjs", "--acp"], env: {}, shipped: false });
+		).toEqual({ command: "/usr/bin/node", args: ["agent.mjs", "--acp"], env: {}, shipped: false, source: "own", version: null, adapter: null });
 		expect(harnessLaunch(local, { isOnPath: () => true })).toBeNull();
 	});
 
@@ -391,6 +462,7 @@ describe("binary paths and the local agent (#907)", () => {
 	it("comes last in auto order", () => {
 		const s = resolveHarnessSelection({
 			isOnPath: onPath(["codex-acp"]),
+			ownAdapter: { codex: true },
 			localAgent: { command: "/usr/bin/node", args: [] },
 			isExecutable: () => true,
 		});
@@ -398,7 +470,140 @@ describe("binary paths and the local agent (#907)", () => {
 	});
 });
 
+describe("harnessLaunch of managed copies", () => {
+	const copy = (version: string, entry: string, pathDirs: string[] = [], args: string[] = []) => ({ version, entry: resolve(entry), pathDirs, args });
+	const claude = HARNESS_REGISTRY["claude-code"];
+	const opencode = HARNESS_REGISTRY.opencode;
+	const bundled = () => "/s/acp.js";
+
+	it.each([
+		["opencode", "opencode"],
+		["grok", "grok"],
+	] as const)("starts the managed %s copy over the one on PATH", (id, bin) => {
+		const managed = copy("9.1.0", `/m/${id}/${bin}`, [], ["--from-copy"]);
+		expect(harnessLaunch(HARNESS_REGISTRY[id], { isOnPath: onPath([bin]), copies: { [id]: managed } })).toEqual({
+			command: managed.entry,
+			args: ["--from-copy"],
+			env: {},
+			shipped: false,
+			source: "managed",
+			version: "9.1.0",
+			adapter: null,
+		});
+	});
+
+	it("drives the managed Claude CLI with the shipped adapter and updates disabled", () => {
+		const cli = copy("2.1.0", "/m/claude/claude");
+		expect(harnessLaunch(claude, { isOnPath: onPath(["claude"]), shippedAdapter: bundled, copies: { "claude-code": cli } })).toEqual({
+			command: process.execPath,
+			args: ["/s/acp.js"],
+			env: { ...electronEnv, DISABLE_UPDATES: "1" },
+			shipped: true,
+			source: "managed",
+			version: "2.1.0",
+			adapter: BUNDLED,
+			companionPath: cli.entry,
+		});
+	});
+
+	it("returns the managed Codex helper folders as pathDirs, leaving PATH unset", () => {
+		const cli = copy("0.170.0", "/m/codex/codex", [resolve("/m/codex/path-a"), resolve("/m/codex/path-b")]);
+		expect(harnessLaunch(HARNESS_REGISTRY.codex, { isOnPath: onPath([]), shippedAdapter: bundled, copies: { codex: cli } })).toEqual({
+			command: process.execPath,
+			args: ["/s/acp.js"],
+			env: electronEnv,
+			pathDirs: cli.pathDirs,
+			shipped: true,
+			source: "managed",
+			version: "0.170.0",
+			adapter: BUNDLED,
+			companionPath: cli.entry,
+		});
+	});
+
+	it.each([
+		["claude-code", "claude-agent-acp"],
+		["codex", "codex-acp"],
+	] as const)("runs the managed adapter for %s ahead of the shipped one", (id, component) => {
+		const managed = copy("1.2.3", `/m/${component}/adapter.mjs`);
+		const companion = HARNESS_REGISTRY[id].companionBinary ?? "";
+		expect(harnessLaunch(HARNESS_REGISTRY[id], { isOnPath: onPath([companion]), shippedAdapter: bundled, copies: { [component]: managed } })).toEqual({
+			command: process.execPath,
+			args: [managed.entry],
+			env: electronEnv,
+			shipped: true,
+			source: "own",
+			version: null,
+			adapter: { source: "managed", version: "1.2.3" },
+		});
+	});
+
+	it("uses the shipped adapter when the managed one is damaged, reporting no CLI fallback", () => {
+		expect(harnessLaunch(claude, { isOnPath: onPath(["claude"]), shippedAdapter: bundled, copies: { "claude-agent-acp": null } })).toEqual({
+			command: process.execPath,
+			args: ["/s/acp.js"],
+			env: electronEnv,
+			shipped: true,
+			source: "own",
+			version: null,
+			adapter: BUNDLED,
+		});
+	});
+
+	it("uses the PATH install, not the managed copy, when the source is own", () => {
+		const probe = { source: "own" as const, copies: { opencode: copy("9.1.0", "/m/opencode/opencode") } };
+		expect(harnessLaunch(opencode, { ...probe, isOnPath: onPath(["opencode"]) })).toEqual({
+			command: "opencode",
+			args: [],
+			env: {},
+			shipped: false,
+			source: "own",
+			version: null,
+			adapter: null,
+		});
+		expect(harnessLaunch(opencode, { ...probe, isOnPath: onPath([]) })).toBeNull();
+	});
+
+	it.each([
+		["damaged", { copies: { opencode: null } }],
+		["asked for but absent", { source: "managed" as const, copies: {} }],
+	])("falls back to PATH and says so when the managed copy is %s", (_name, probe) => {
+		expect(harnessLaunch(opencode, { ...probe, isOnPath: onPath(["opencode"]) })).toEqual({
+			command: "opencode",
+			args: [],
+			env: {},
+			shipped: false,
+			source: "own",
+			version: null,
+			adapter: null,
+			fellBack: "managed-missing",
+		});
+		expect(harnessLaunch(opencode, { ...probe, isOnPath: onPath([]) })).toBeNull();
+	});
+
+});
+
 describe("harnessLaunch of an adapter on PATH (#1489)", () => {
+	it("names the PATH companion and adapter files it resolves", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-companion-"));
+		try {
+			const [companion, adapter] = ["claude", "claude-agent-acp"].map((bin) => {
+				const file = join(dir, process.platform === "win32" ? `${bin}.cmd` : bin);
+				writeFileSync(file, "");
+				chmodSync(file, 0o755);
+				return file;
+			});
+			vi.stubEnv("PATH", dir);
+			const launch = harnessLaunch(HARNESS_REGISTRY["claude-code"], { ownAdapter: true });
+			const same = (p: string | undefined) => (process.platform === "win32" ? p?.toLowerCase() : p);
+			expect(same(launch?.command)).toBe(same(adapter));
+			expect(same(launch?.companionPath)).toBe(same(companion));
+		} finally {
+			vi.unstubAllEnvs();
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it.each([
 		["claude-code", "claude-agent-acp"],
 		["codex", "codex-acp"],
@@ -411,14 +616,14 @@ describe("harnessLaunch of an adapter on PATH (#1489)", () => {
 				writeFileSync(file, "");
 				chmodSync(file, 0o755);
 				vi.stubEnv("PATH", `${dir}${delimiter}${process.env.PATH ?? ""}`);
-				const launch = harnessLaunch(HARNESS_REGISTRY[id]);
+				const launch = harnessLaunch(HARNESS_REGISTRY[id], { ownAdapter: true });
 				const command = launch?.command ?? "";
 				expect
 					.soft(process.platform === "win32" ? command.toLowerCase() : command)
 					.toBe(process.platform === "win32" ? file.toLowerCase() : file);
 				expect.soft(launch?.shipped).toBe(false);
 				expect(
-					harnessLaunch(HARNESS_REGISTRY[id], { isOnPath: onPath([bin]) })?.command,
+					harnessLaunch(HARNESS_REGISTRY[id], { isOnPath: onPath([bin]), ownAdapter: true })?.command,
 				).toBe(bin);
 			} finally {
 				vi.unstubAllEnvs();

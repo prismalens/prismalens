@@ -12,10 +12,11 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { harnessLaunch } from "@prismalens/config/harness-selection";
 import type {
 	CanonicalEvent,
 	InvestigationContext,
@@ -2436,7 +2437,7 @@ describe("Settings → Agent runtime at spawn (#907)", () => {
 			binaryPath: bin,
 			launchArgs: ["agent.mjs", "--acp"],
 		});
-		expect(launch).toEqual({ command: bin, args: ["agent.mjs", "--acp"], env: {}, shipped: false });
+		expect(launch).toEqual({ command: bin, args: ["agent.mjs", "--acp"], env: {}, shipped: false, source: "own", version: null, adapter: null });
 	});
 
 	it("records fidelity.runtime only when Settings set something", () => {
@@ -3972,6 +3973,78 @@ describe("runInvestigation follow-up reopen refusals (#1334 L3-04)", () => {
 	});
 });
 
+describe("a launch the caller selected", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	const managed = (over: { command: string; args: string[] }) => ({
+		source: "managed" as const,
+		version: "1.2.3",
+		adapter: null,
+		env: {},
+		shipped: false,
+		...over,
+	});
+
+	it("runs a managed launch over the adapter on PATH, with CODEX_PATH and the helper PATH", () => {
+		const { dir } = stubPathAdapter("codex-acp", "codex");
+		dirs.push(dir);
+		const helpers = tmp("helpers");
+		const companionPath = join(tmp("managed"), "codex.exe");
+		const script = join(tmp("managed-adapter"), "codex-acp.js");
+		const launch = {
+			...managed({ command: process.execPath, args: [script] }),
+			adapter: { source: "managed" as const, version: "2.0.0" },
+			env: { PATH: `${helpers}${delimiter}${process.env.PATH}` },
+			companionPath,
+			shipped: true,
+		};
+		const prepared = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), launch });
+		expect(prepared.launch).toEqual(launch);
+		expect(prepared.args).toEqual([script]);
+		expect(prepared.env.CODEX_PATH).toBe(companionPath);
+		expect(prepared.env.PATH?.split(delimiter)[0]).toBe(helpers);
+		expect(prepared.adapterPath).toBeUndefined();
+	});
+
+	it("uses a managed launch's args with no adapter instead of appending the row's ACP args", () => {
+		const command = join(tmp("managed"), "opencode");
+		const prepared = prepareRunEnv({
+			harness: "opencode",
+			cwd: tmp("clone"),
+			runDir: tmp("run"),
+			launch: managed({ command, args: ["acp", "--managed"] }),
+		});
+		expect(prepared.launch.command).toBe(command);
+		expect(prepared.args).toEqual(["acp", "--managed"]);
+	});
+
+	it("completes a run through a managed adapter while a protocol-2 adapter on PATH goes unused", async () => {
+		const { dir } = stubPathAdapter("claude-agent-acp", "claude");
+		dirs.push(dir);
+		const events: CanonicalEvent[] = [];
+		for await (const ev of runInvestigation({
+			runId: "11111111-1111-4111-8111-111111111111",
+			context,
+			harness: "claude-code",
+			cwd: tmp("clone"),
+			runDir: tmp("run"),
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default=Manual" },
+			launch: {
+				...managed({ command: process.execPath, args: [FAKE] }),
+				adapter: { source: "managed", version: "2.0.0" },
+				shipped: true,
+			},
+			initTimeoutMs: 10_000,
+			promptTimeoutMs: 10_000,
+		}))
+			events.push(ev);
+		expect(events.flatMap((e) => (e.kind === "error" ? [e.message] : []))).toEqual([]);
+		expect(events.at(-1)?.kind).toBe("report");
+	});
+});
+
 describe("runInvestigation on a refused adapter on PATH (#1489)", () => {
 	it("keeps the error message and records the adapter file and its version", async () => {
 		const { dir, adapter } = stubPathAdapter("claude-agent-acp", "claude");
@@ -3984,6 +4057,15 @@ describe("runInvestigation on a refused adapter on PATH (#1489)", () => {
 			cwd: tmp("clone"),
 			runDir: tmp("run"),
 			env: { ...process.env },
+			launch: {
+				source: "own",
+				version: null,
+				adapter: { source: "own", version: null },
+				command: adapter,
+				args: [],
+				env: {},
+				shipped: false,
+			},
 			initTimeoutMs: 10_000,
 			promptTimeoutMs: 10_000,
 		}))
@@ -3997,5 +4079,52 @@ describe("runInvestigation on a refused adapter on PATH (#1489)", () => {
 			adapterPath: samePath(adapter),
 			version: "9.8.7",
 		});
+	});
+});
+
+describe("a managed Codex copy with helper directories", () => {
+	const select = (script: string) => {
+		const helpers = tmp("helpers");
+		const entry = join(tmp("managed"), "codex.exe");
+		const launch = harnessLaunch(HARNESS_REGISTRY.codex, {
+			copies: { codex: { entry, version: "1.2.3", args: [], pathDirs: [helpers] } },
+			shippedAdapter: () => script,
+		});
+		if (!launch) throw new Error("no launch selected");
+		return { helpers, entry, launch };
+	};
+	const pathsOf = (env: Record<string, string>) => [
+		...new Set(Object.entries(env).flatMap(([k, v]) => (k.toUpperCase() === "PATH" ? [v] : []))),
+	];
+
+	it("puts the helpers before the operator's PATH", () => {
+		const { helpers, launch } = select(join(tmp("adapter"), "codex-acp.js"));
+		const operator = tmp("operator");
+		const { env } = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), launch, env: { PATH: operator } });
+		expect(pathsOf(env)).toEqual([`${helpers}${delimiter}${operator}`]);
+	});
+
+	it("puts the helpers before the host's PATH when the operator set none", () => {
+		const { helpers, launch } = select(join(tmp("adapter"), "codex-acp.js"));
+		const host = tmp("host");
+		const hostEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"));
+		const { env } = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), launch, hostEnv: { ...hostEnv, PATH: host } });
+		expect(pathsOf(env)).toEqual([`${helpers}${delimiter}${host}`]);
+	});
+
+	it("hands the sandbox check the selected Codex as companionPath", async () => {
+		const { entry, launch } = select(FAKE);
+		const asked: (string | undefined)[] = [];
+		await collect("ok", {
+			harness: "codex",
+			descriptor: undefined,
+			launch,
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "read-only,agent,agent-full-access" },
+			sandboxCheck: async (_h, _m, options) => {
+				asked.push((options as { companionPath?: string } | undefined)?.companionPath);
+				return {};
+			},
+		});
+		expect(asked).toEqual([entry]);
 	});
 });

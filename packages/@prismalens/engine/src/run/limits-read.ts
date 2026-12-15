@@ -104,6 +104,7 @@ export async function readAgentLimits(
 		env?: Record<string, string>;
 		policy?: LaunchPolicy;
 		binaryPath?: string;
+		launch?: import("@prismalens/config/harness-selection").HarnessLaunch;
 	} = {},
 	deps: LimitReadDeps = {},
 ): Promise<LimitRead | null> {
@@ -119,6 +120,7 @@ export async function readAgentLimits(
 			env: runtime.env ?? {},
 			...(runtime.policy ? { policy: runtime.policy } : {}),
 			...(runtime.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
+			...(runtime.launch ? { launch: runtime.launch } : {}),
 		});
 		if (!runEnv.companionPath) return null;
 		return await readLimits(

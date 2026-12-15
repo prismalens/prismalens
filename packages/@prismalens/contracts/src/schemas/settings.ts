@@ -8,7 +8,6 @@
 import {
 	ACCESS_LEVELS,
 	HARNESS_IDS,
-	type HarnessId,
 	SANDBOX_STATES,
 } from "@prismalens/config/harness";
 import { z } from "zod";
@@ -471,6 +470,10 @@ export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		/** The agent's own program, absolute; empty uses PATH. */
 		binaryPaths: z.partialRecord(z.enum(HARNESS_IDS), PathSchema).optional(),
+		agentSource: z
+			.partialRecord(z.enum(HARNESS_IDS), z.enum(["managed", "own"]))
+			.optional(),
+		ownAdapter: z.partialRecord(z.enum(HARNESS_IDS), z.boolean()).optional(),
 		/** The folder the agent's config-dir env var points at. */
 		configDirs: z.partialRecord(z.enum(HARNESS_IDS), PathSchema).optional(),
 		localAgent: LocalAgentSchema.optional(),
@@ -554,6 +557,15 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			/** Each merges per agent; `null` clears. Host only. */
 			binaryPaths: z
 				.partialRecord(z.enum(HARNESS_IDS), PathSchema.nullable())
+				.optional(),
+			agentSource: z
+				.partialRecord(
+					z.enum(HARNESS_IDS),
+					z.enum(["managed", "own"]).nullable(),
+				)
+				.optional(),
+			ownAdapter: z
+				.partialRecord(z.enum(HARNESS_IDS), z.boolean().nullable())
 				.optional(),
 			configDirs: z
 				.partialRecord(z.enum(HARNESS_IDS), PathSchema.nullable())

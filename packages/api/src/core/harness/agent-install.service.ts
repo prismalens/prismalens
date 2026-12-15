@@ -22,7 +22,10 @@ import {
 	managedComponents,
 } from "@prismalens/config";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
-import { shippedAdapter } from "@prismalens/config/harness-selection";
+import {
+	type LaunchCopies,
+	shippedAdapter,
+} from "@prismalens/config/harness-selection";
 import { isolateCheck } from "@prismalens/engine";
 import { z } from "zod";
 import * as clock from "../clock.js";
@@ -146,6 +149,7 @@ const localPath = z
 	);
 const marker = z.object({
 	entry: localPath,
+	args: z.array(z.string()).default([]),
 	entrySha256: z.string().regex(/^[a-f0-9]{64}$/),
 	pathDirs: z.array(localPath),
 });
@@ -193,7 +197,7 @@ async function installedDirectory(root: string, parts: string[]) {
 	return dir;
 }
 
-async function verified(dir: string) {
+async function verified(dir: string, hash = digest) {
 	try {
 		const parsed = marker.safeParse(
 			JSON.parse(await readFile(join(dir, ".complete"), "utf8")),
@@ -204,15 +208,18 @@ async function verified(dir: string) {
 		if (!parent) return false;
 		const entry = join(parent, parts[parts.length - 1]);
 		if (!(await executable(entry))) return false;
+		const pathDirs: string[] = [];
 		for (const path of parsed.data.pathDirs) {
 			const folder = await installedDirectory(dir, path.split(/[\\/]/));
 			if (!folder) return false;
+			pathDirs.push(folder);
 			for (const item of await readdir(folder, { withFileTypes: true })) {
 				if (item.isDirectory()) continue;
 				if (!(await executable(join(folder, item.name)))) return false;
 			}
 		}
-		return (await digest(entry)) === parsed.data.entrySha256;
+		if ((await hash(entry)) !== parsed.data.entrySha256) return false;
+		return { entry, pathDirs, args: parsed.data.args };
 	} catch (error) {
 		if (absent(error) || error instanceof SyntaxError) return false;
 		throw error;
@@ -277,7 +284,59 @@ async function prune(dir: string, state: State) {
 	}
 }
 
+type EntryCache = Map<ComponentId, { key: string; hash: Promise<string> }>;
+
+async function entryDigest(
+	component: ComponentId,
+	entry: string,
+	cache: EntryCache,
+) {
+	const stat = await lstat(entry, { bigint: true });
+	const key = [
+		entry,
+		stat.dev,
+		stat.ino,
+		stat.size,
+		stat.mtimeNs,
+		stat.ctimeNs,
+	].join(":");
+	const existing = cache.get(component);
+	if (existing?.key === key) return existing.hash;
+	const hash = digest(entry);
+	cache.set(component, { key, hash });
+	try {
+		return await hash;
+	} catch (error) {
+		if (cache.get(component)?.hash === hash) cache.delete(component);
+		throw error;
+	}
+}
+
+export async function readLaunchCopies(
+	paths: ReturnType<typeof homePaths>,
+	cache: EntryCache = new Map(),
+): Promise<LaunchCopies> {
+	const copies: LaunchCopies = {};
+	await Promise.all(
+		components.map(async (component) => {
+			const dir = paths.agentBin(component);
+			try {
+				const state = await readState(dir);
+				if (!state) return;
+				const files = await verified(join(dir, state.active), (entry) =>
+					entryDigest(component, entry, cache),
+				);
+				copies[component] = files ? { ...files, version: state.active } : null;
+			} catch {
+				copies[component] = null;
+			}
+		}),
+	);
+	return copies;
+}
+
 export class AgentInstallService {
+	private readonly entryCache: EntryCache = new Map();
 	private readonly latest = new Map<ComponentId, string>();
 	private nextRefresh = 0;
 	private refreshing?: Promise<void>;
@@ -347,6 +406,10 @@ export class AgentInstallService {
 				else this.latest.delete(component);
 			}),
 		);
+	}
+
+	launchCopies() {
+		return readLaunchCopies(this.paths, this.entryCache);
 	}
 
 	async status() {

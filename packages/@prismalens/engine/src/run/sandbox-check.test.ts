@@ -195,3 +195,21 @@ describe("checkSandbox", () => {
 		});
 	});
 });
+
+describe("checkSandbox with a selected Codex", () => {
+	it("runs the absolute companionPath rather than the codex on the injected PATH", async () => {
+		const onPath = tmp("path");
+		for (const name of ["codex", "codex.exe"]) {
+			writeFileSync(join(onPath, name), "");
+			chmodSync(join(onPath, name), 0o755);
+		}
+		expect(locateCodex(onPath)?.standIn).toBe(true);
+		const companionPath = join(tmp("managed"), "codex");
+		writeFileSync(companionPath, "");
+		chmodSync(companionPath, 0o755);
+		const seen: Parameters<ProbeRunner>[] = [];
+		const options = { companionPath, env: { PATH: onPath }, run: fakeRun(true, seen), platform: "linux" as const };
+		await checkSandbox("codex", ["read-only"], options);
+		expect(seen.map(([command, args]) => [command, args[0]])).toEqual([[companionPath, "sandbox"]]);
+	});
+});

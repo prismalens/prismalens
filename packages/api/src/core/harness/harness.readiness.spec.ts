@@ -257,6 +257,7 @@ describe("HarnessService.getStatus readiness (#1486)", () => {
 	it.each(["codex-acp", "codex"])("drops the pass and readiness once %s is replaced at the same path", async (replaced) => {
 		const dir = onPath("codex-acp", "codex");
 		const { svc } = world();
+		await svc.updateSettings({ ownAdapter: { codex: true } });
 		await svc.check("codex");
 		const before = await harnessRow(svc, "codex");
 		expect(before?.checked?.outcome).toBe("answers-acp");

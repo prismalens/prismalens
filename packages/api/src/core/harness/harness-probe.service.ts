@@ -10,6 +10,7 @@
 import { Injectable } from "@nestjs/common";
 import type { LaunchPolicy } from "@prismalens/agent-host";
 import type { HarnessId } from "@prismalens/config/harness";
+import type { HarnessLaunch } from "@prismalens/config/harness-selection";
 import type { HarnessProbeResult } from "@prismalens/contracts/schemas";
 import { probeHarness } from "@prismalens/engine";
 import * as clock from "../clock.js";
@@ -32,6 +33,7 @@ export class HarnessProbeService {
 			env: Record<string, string>;
 			policy?: LaunchPolicy;
 			binaryPath?: string;
+			launch?: HarnessLaunch;
 			launchArgs?: string[];
 			instanceHome?: string;
 		},
@@ -57,6 +59,7 @@ export class HarnessProbeService {
 			...(runtime?.instanceHome ? { instanceHome: runtime.instanceHome } : {}),
 			...(runtime?.policy ? { policy: runtime.policy } : {}),
 			...(runtime?.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
+			...(runtime?.launch ? { launch: runtime.launch } : {}),
 			...(runtime?.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
 		});
 		const current =

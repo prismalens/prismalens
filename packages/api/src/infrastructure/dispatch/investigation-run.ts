@@ -1172,7 +1172,7 @@ async function runFollowUp(
 			secrets,
 			data.unattended || resume.restart ? startedByOf(data) : "person",
 		);
-		if (!harnessLaunch(row, launchProbeOfRuntime(runtime)))
+		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);
 		const recorded = RunWorkspaceSchema.parse(JSON.parse(inv.workspace));
 		// Before the rebuild: a workspace still on disk is taken up as is, a missing one is rebuilt (#981).
@@ -1978,6 +1978,7 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 					: floorFor(startedBy, true, github),
 		},
 		...(runtime.binaryPath ? { binaryPath: runtime.binaryPath } : {}),
+		...(runtime.launch ? { launch: runtime.launch } : {}),
 		...(runtime.launchArgs ? { launchArgs: runtime.launchArgs } : {}),
 		...(runtime.note ? { runtimeNote: runtime.note } : {}),
 		...(runtime.agentInstance ? { agentInstance: runtime.agentInstance } : {}),

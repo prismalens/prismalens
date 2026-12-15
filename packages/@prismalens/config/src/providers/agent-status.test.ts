@@ -156,6 +156,45 @@ describe("agentCommand (#1180)", () => {
 	});
 });
 
+describe("managed CLI commands", () => {
+	const managed = (entry: string, pathDirs: string[] = []) => ({ entry, version: "1.2.3", pathDirs, args: [] });
+	const claude = HARNESS_REGISTRY["claude-code"];
+	const codex = HARNESS_REGISTRY.codex;
+
+	it("runs the managed entry with its helper folder ahead of the shell PATH, in POSIX and PowerShell", () => {
+		expect(agentCommand(codex, ["logout"], { platform: "linux", copy: managed("/bin/codex", ["/helpers"]) })).toBe(
+			'PATH=/helpers:"$PATH" /bin/codex logout',
+		);
+		expect(agentCommand(codex, ["logout"], { platform: "win32", copy: managed("C:\\bin\\codex.exe", ["C:\\helpers"]) })).toBe(
+			"$env:PATH='C:\\helpers;' + $env:PATH; & 'C:\\bin\\codex.exe' logout",
+		);
+	});
+
+	it("joins several helper folders in order, and leaves PATH alone with none", () => {
+		expect(agentCommand(codex, ["logout"], { platform: "linux", copy: managed("/bin/codex", ["/a", "/b"]) })).toBe(
+			'PATH=/a:/b:"$PATH" /bin/codex logout',
+		);
+		expect(agentCommand(codex, ["logout"], { platform: "win32", copy: managed("C:\\bin\\codex.exe", ["C:\\a", "C:\\b"]) })).toBe(
+			"$env:PATH='C:\\a;C:\\b;' + $env:PATH; & 'C:\\bin\\codex.exe' logout",
+		);
+		expect(agentCommand(codex, ["logout"], { platform: "linux", copy: managed("/bin/codex") })).toBe("/bin/codex logout");
+		expect(agentCommand(codex, ["logout"], { platform: "win32", copy: managed("C:\\bin\\codex.exe") })).toBe(
+			"& 'C:\\bin\\codex.exe' logout",
+		);
+	});
+
+	it("signs in with the managed Claude env, then the config folder, then PATH, in POSIX and PowerShell", () => {
+		expect(signInCommand(claude, { platform: "linux", configDir: "/cfg", copy: managed("/bin/claude", ["/helpers"]) })).toBe(
+			'DISABLE_UPDATES=1 CLAUDE_CONFIG_DIR=/cfg PATH=/helpers:"$PATH" /bin/claude auth login',
+		);
+		expect(
+			signInCommand(claude, { platform: "win32", configDir: "C:\\cfg", copy: managed("C:\\bin\\claude.exe", ["C:\\helpers"]) }),
+		).toBe(
+			"$env:DISABLE_UPDATES='1'; $env:CLAUDE_CONFIG_DIR='C:\\cfg'; $env:PATH='C:\\helpers;' + $env:PATH; & 'C:\\bin\\claude.exe' auth login",
+		);
+	});
+});
+
 describe("OpenCode isolated instances (#1398)", () => {
 	const row = HARNESS_REGISTRY.opencode;
 

@@ -3,9 +3,10 @@
 
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { homePaths, openHome } from "@prismalens/config";
-import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
+import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
 import { envVars } from "../../modules/integrations/telemetry-snapshot.service.js";
@@ -17,6 +18,7 @@ import {
 	storedUseDefault,
 } from "./harness.service.js";
 import { requireReadyHarness } from "./ready-harness.js";
+import type { AgentInstallService } from "./agent-install.service.js";
 import type { AgentUpdatesService } from "./agent-updates.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 import type { HarnessProbeService } from "./harness-probe.service.js";
@@ -358,7 +360,7 @@ describe("HarnessService", () => {
 
 	describe("resolveSelection precedence", () => {
 		it("lets PRISMALENS_HARNESS win over the persisted pin", async () => {
-			process.env.PATH = pathWith("codex-acp");
+			process.env.PATH = pathWith("codex-acp", "codex");
 			process.env.PRISMALENS_HARNESS = "codex";
 			mockPrismaService.setting.findUnique.mockResolvedValue(
 				settingRow({ harness: "opencode" }),
@@ -370,7 +372,7 @@ describe("HarnessService", () => {
 		});
 
 		it("uses the persisted pin when no env pin is set", async () => {
-			process.env.PATH = pathWith("codex-acp");
+			process.env.PATH = pathWith("codex-acp", "codex");
 			mockPrismaService.setting.findUnique.mockResolvedValue(
 				settingRow({ harness: "codex" }),
 			);
@@ -401,7 +403,7 @@ describe("HarnessService", () => {
 		});
 
 		it("takes the run's own agent over the persisted pin (#673 w52)", async () => {
-			process.env.PATH = pathWith("codex-acp", "opencode");
+			process.env.PATH = pathWith("codex-acp", "codex", "opencode");
 			mockPrismaService.setting.findUnique.mockResolvedValue(
 				settingRow({ harness: "opencode" }),
 			);
@@ -426,7 +428,7 @@ describe("HarnessService", () => {
 		});
 
 		it("keeps PRISMALENS_HARNESS over a run asking for another agent", async () => {
-			process.env.PATH = pathWith("codex-acp", "opencode");
+			process.env.PATH = pathWith("codex-acp", "codex", "opencode");
 			process.env.PRISMALENS_HARNESS = "opencode";
 			mockPrismaService.setting.findUnique.mockResolvedValue(null);
 			await expect(
@@ -1055,6 +1057,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 	});
 
 	it("forgets the agent's check after a runtime save, then checks it isolated with the new runtime", async () => {
+		process.env.PATH = pathWith("codex");
 		const fixture = runtimeService();
 		const { svc, models, forget, prisma } = fixture;
 		prisma.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
@@ -1227,6 +1230,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 	});
 
 	it("updateSettings off:true resets stored harness to auto, and off:false triggers an isolated check (#1171)", async () => {
+		process.env.PATH = pathWith("codex");
 		const fixture = runtimeService();
 		const { svc, models, prisma } = fixture;
 		prisma.agentInstance.findMany.mockResolvedValue([isolatedRow] as never);
@@ -1520,7 +1524,7 @@ describe("HarnessService provider sign-in (multi-provider agents)", () => {
 
 	it("reports the chosen model's login as the agent's providerSignIn in the status", async () => {
 		const original = process.env.PATH;
-		process.env.PATH = pathWith("opencode", "codex-acp");
+		process.env.PATH = pathWith("opencode", "codex-acp", "codex");
 		const status = async (providers: string[] | null) =>
 			Object.fromEntries(
 				(await seeded(providers).getStatus()).harnesses
@@ -1557,7 +1561,7 @@ describe("HarnessService provider sign-in (multi-provider agents)", () => {
 
 	it("auto skips an agent that holds no login for its model and picks one known to be signed in", async () => {
 		const original = process.env.PATH;
-		process.env.PATH = pathWith("opencode", "codex-acp");
+		process.env.PATH = pathWith("opencode", "codex-acp", "codex");
 		try {
 			const onlyGoogle = [{ id: "google/gemini-4-neon", name: "Gemini 4 Neon" }];
 			expect(await seeded([], onlyGoogle).resolveSelection()).toMatchObject({
@@ -1584,7 +1588,8 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 
 	/** `bins` are on PATH; each id in `answered` has a remembered passing check, every other agent was never checked. */
 	function world(bins: string[], answered: HarnessId[], opencode?: { providers: string[] | null; listed?: string[] }) {
-		process.env.PATH = pathWith(...bins);
+		const companions: Record<string, string> = { "codex-acp": "codex", "claude-agent-acp": "claude" };
+		process.env.PATH = pathWith(...bins, ...bins.flatMap((bin) => companions[bin] ?? []));
 		const models = new HarnessModelsService();
 		for (const id of answered) models.rememberCheck(id, answers);
 		if (opencode) {
@@ -1727,6 +1732,175 @@ describe("HarnessService auto order for a person-started run (#1215, #1239)", ()
 			const { svc, probe } = world(["codex-acp"], []);
 			probe.check.mockRejectedValue(new CheckNotIsolatedError("codex", "Codex cannot be checked in isolation here"));
 			await expect(svc.backgroundCheck("codex")).rejects.toBeInstanceOf(HarnessSettingsError);
+		});
+	});
+});
+
+describe("HarnessService managed agent launch", () => {
+	const originalPath = process.env.PATH;
+	const originalPin = process.env.PRISMALENS_HARNESS;
+	let copies: LaunchCopies;
+	let entry: string;
+
+	beforeEach(() => {
+		delete process.env.PRISMALENS_HARNESS;
+		process.env.PATH = mkdtempSync(join(tmpdir(), "harness-empty-"));
+		entry = join(pathWith("managed-opencode"), "managed-opencode");
+		copies = { opencode: { version: "1.19.4", entry, pathDirs: [], args: [] } };
+	});
+
+	afterEach(() => {
+		process.env.PATH = originalPath;
+		if (originalPin !== undefined) process.env.PRISMALENS_HARNESS = originalPin;
+	});
+
+	function managedService(check = vi.fn()) {
+		const store: Record<string, { key: string; value: string; type: string }> = {};
+		type Row = { value: string; type: string };
+		const prisma = {
+			agentInstance: {
+				findMany: vi.fn(async () => []),
+				findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+					where.id === isolatedId ? { ...isolatedRow, harness: "opencode" } : null,
+				),
+			},
+			setting: {
+				findUnique: vi.fn(async ({ where }: { where: { key: string } }) => store[where.key] ?? null),
+				upsert: vi.fn(async ({ where, create, update }: { where: { key: string }; create: Row; update: Row }) => {
+					const prev = store[where.key];
+					store[where.key] = prev ? { ...prev, ...update } : { ...create, key: where.key };
+				}),
+			},
+			$transaction: (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(prisma),
+		};
+		const install = { launchCopies: vi.fn(async () => copies) };
+		return new HarnessService(
+			prisma as unknown as PrismaService,
+			new HarnessModelsService(),
+			{ check } as unknown as HarnessProbeService,
+			undefined,
+			undefined,
+			undefined,
+			install as unknown as AgentInstallService,
+		);
+	}
+
+	it.each([
+		{ title: "no background probe without a PATH adapter", bins: ["codex"], probed: [] },
+		{ title: "one background probe with a PATH adapter", bins: ["codex", "codex-acp"], probed: ["codex"] },
+	])("saves ownAdapter and starts $title", async ({ bins, probed }) => {
+		copies = {};
+		process.env.PATH = pathWith(...bins);
+		const check = vi.fn();
+		const svc = managedService(check);
+		await svc.updateSettings({ ownAdapter: { codex: true } });
+		// Every double resolves in microtasks, which this drains under the tier's fake timers.
+		await vi.advanceTimersByTimeAsync(0);
+		expect((await svc.getSettings()).ownAdapter).toStrictEqual({ codex: true });
+		expect(check.mock.calls.map(([id]) => id)).toStrictEqual(probed);
+	});
+
+	it("round-trips agentSource and ownAdapter, and a null key clears only that agent", async () => {
+		const svc = managedService();
+		const saved = await svc.updateSettings({
+			agentSource: { opencode: "own", codex: "managed" },
+			ownAdapter: { codex: true, "claude-code": true },
+		});
+		const sources = { agentSource: { opencode: "own", codex: "managed" }, ownAdapter: { codex: true, "claude-code": true } };
+		expect([saved, await svc.getSettings()].map(({ agentSource, ownAdapter }) => ({ agentSource, ownAdapter }))).toStrictEqual([sources, sources]);
+		const cleared = await svc.updateSettings({
+			agentSource: { opencode: null },
+			ownAdapter: { codex: null },
+		});
+		const kept = { agentSource: { codex: "managed" }, ownAdapter: { "claude-code": true } };
+		expect([cleared, await svc.getSettings()].map(({ agentSource, ownAdapter }) => ({ agentSource, ownAdapter }))).toStrictEqual([kept, kept]);
+	});
+
+	it("launches the managed copy for the default sign-in and an isolated one, with a profile only when isolated", async () => {
+		const svc = managedService();
+		const launch = {
+			command: entry,
+			env: {},
+			args: [],
+			shipped: false,
+			source: "managed",
+			version: "1.19.4",
+			adapter: null,
+		};
+		const external = await svc.runtimeFor("opencode");
+		expect(external.launch).toStrictEqual(launch);
+		expect(external.env).toStrictEqual({});
+		expect(external.agentInstance).toBeUndefined();
+		expect(external.instanceHome).toBeUndefined();
+
+		const isolated = await svc.runtimeFor("opencode", isolatedId);
+		expect(isolated.launch).toStrictEqual(launch);
+		expect(isolated.agentInstance).toBe(isolatedId);
+		expect(isolated.instanceHome).toBe(join(homePaths().agentInstance(isolatedId), "home"));
+	});
+
+	it("launches the user's own path when the agent's source is own", async () => {
+		const svc = managedService();
+		const own = join(pathWith("my-opencode"), "my-opencode");
+		await svc.updateSettings({ agentSource: { opencode: "own" }, binaryPaths: { opencode: own } });
+		expect((await svc.runtimeFor("opencode")).launch).toStrictEqual({
+			command: own,
+			env: {},
+			args: [],
+			shipped: false,
+			source: "own",
+			version: null,
+			adapter: null,
+		});
+	});
+
+	it("falls back to the program on PATH and says so when the managed copy is damaged", async () => {
+		copies = { opencode: null };
+		process.env.PATH = pathWith("opencode");
+		expect((await managedService().runtimeFor("opencode")).launch).toStrictEqual({
+			command: "opencode",
+			env: {},
+			args: [],
+			shipped: false,
+			source: "own",
+			version: null,
+			adapter: null,
+			fellBack: "managed-missing",
+		});
+	});
+
+	it("runs the shipped adapter over a PATH adapter until ownAdapter opts in", async () => {
+		copies = {};
+		process.env.PATH = pathWith("codex", "codex-acp");
+		const svc = managedService();
+		const script = shippedAdapter(HARNESS_REGISTRY.codex.adapterPackage as string);
+		expect((await svc.runtimeFor("codex")).launch).toMatchObject({
+			command: process.execPath,
+			args: [script],
+			shipped: true,
+			adapter: { source: "bundled" },
+		});
+		await svc.updateSettings({ ownAdapter: { codex: true } });
+		expect((await svc.runtimeFor("codex")).launch).toMatchObject({
+			command: resolve(resolveOnPath("codex-acp") as string),
+			args: [],
+			shipped: false,
+			adapter: { source: "own", version: null },
+		});
+	});
+
+	it("refuses the bundled adapter while ownAdapter is on with no adapter on PATH, and uses it once cleared", async () => {
+		copies = {};
+		process.env.PATH = pathWith("codex");
+		const svc = managedService();
+		await svc.updateSettings({ ownAdapter: { codex: true } });
+		await expect(svc.runtimeFor("codex")).rejects.toThrow(/^Codex is no longer installed\.$/);
+		await svc.updateSettings({ ownAdapter: { codex: null } });
+		expect((await svc.runtimeFor("codex")).launch).toMatchObject({
+			command: process.execPath,
+			args: [shippedAdapter(HARNESS_REGISTRY.codex.adapterPackage as string)],
+			shipped: true,
+			adapter: { source: "bundled" },
 		});
 	});
 });

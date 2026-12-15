@@ -5,16 +5,18 @@ import { installCommand } from "@prismalens/providers/agents";
 /** What Settings → Agents says about an agent beside its check (#1171): its sign-in line and version. */
 import semver from "semver";
 import { quote } from "shell-quote";
+import type { LaunchCopy } from "../harness-selection.js";
 import type { HarnessDescriptor } from "./harness.js";
 
 type CommandRow = Pick<
 	HarnessDescriptor,
-	"binary" | "companionBinary" | "configDir" | "instanceCredentials"
+	"binary" | "companionBinary" | "configDir" | "instanceCredentials" | "managed"
 >;
 type SignInRow = CommandRow & Pick<HarnessDescriptor, "signInArgs">;
 
 /** Where the agent's own CLI runs from and which config folder it reads, as Settings sets them. */
 export interface CommandOpts {
+	copy?: LaunchCopy;
 	binaryPath?: string;
 	configDir?: string;
 	platform: string;
@@ -40,12 +42,14 @@ export function agentCommand(
 	args: readonly string[],
 	opts: CommandOpts,
 ): string | null {
-	const program = opts.binaryPath ?? row.companionBinary ?? row.binary;
+	const path = opts.copy?.entry ?? opts.binaryPath;
+	const program = path ?? row.companionBinary ?? row.binary;
 	if (!program) return null;
 	const instance = opts.instanceHome ? row.instanceCredentials : undefined;
 	const home = instance ? opts.instanceHome : undefined;
 	const configDir = row.configDir ? (home ?? opts.configDir ?? null) : null;
 	const set: [string, string][] = [
+		...Object.entries((opts.copy && row.managed?.env) ?? {}),
 		...(configDir && row.configDir
 			? [[row.configDir.envKey, configDir] as [string, string]]
 			: []),
@@ -57,22 +61,29 @@ export function agentCommand(
 		),
 	];
 	const unset = instance?.unset ?? [];
-	const values = [program, ...args, ...set.map(([, v]) => v)];
+	const dirs = opts.copy?.pathDirs ?? [];
+	const values = [program, ...args, ...dirs, ...set.map(([, v]) => v)];
 	if (values.some((v) => CONTROL.test(v))) return null;
 	if (opts.platform === "win32") {
 		const clear = unset.length
 			? `Remove-Item ${unset.map((k) => `Env:${k}`).join(", ")} -ErrorAction Ignore; `
 			: "";
 		const prefix = set.map(([k, v]) => `$env:${k}=${psQuote(v)}; `).join("");
-		const head = opts.binaryPath ? `& ${psQuote(program)}` : psArg(program);
-		return `${clear}${prefix}${[head, ...args.map(psArg)].join(" ")}`;
+		const helpers = dirs.length
+			? `$env:PATH=${psQuote(`${dirs.join(";")};`)} + $env:PATH; `
+			: "";
+		const head = path ? `& ${psQuote(program)}` : psArg(program);
+		return `${clear}${prefix}${helpers}${[head, ...args.map(psArg)].join(" ")}`;
 	}
 	// POSIX names are case-sensitive, so every exported spelling of an unset name is cleared.
 	const clear = unset.length
 		? `for v in $(env | cut -d= -f1 | grep -ixE '${unset.join("|")}'); do unset "$v"; done; `
 		: "";
 	const prefix = set.map(([k, v]) => `${k}=${quote([v])} `).join("");
-	return `${clear}${prefix}${quote([program, ...args])}`;
+	const helpers = dirs.length
+		? `PATH=${dirs.map((dir) => quote([dir])).join(":")}:"$PATH" `
+		: "";
+	return `${clear}${prefix}${helpers}${quote([program, ...args])}`;
 }
 
 /** The agent's own login as one shell line; null when it has none. */
