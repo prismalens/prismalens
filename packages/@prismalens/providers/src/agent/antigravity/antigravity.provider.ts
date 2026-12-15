@@ -7,7 +7,7 @@ export const antigravity = defineAgent({
 	id: "agent.antigravity",
 	family: "agent",
 	name: "Antigravity",
-	mark: { letters: "AG" },
+	mark: { brand: "antigravity" },
 	order: 44,
 	launch: "antigravity",
 	skips: [

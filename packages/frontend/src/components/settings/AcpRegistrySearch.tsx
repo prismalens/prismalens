@@ -7,21 +7,17 @@ import {
 	type AcpRegistryEntry,
 	installLineFor,
 } from "@prismalens/config/acp-registry";
-import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { CircleDashed, Search } from "lucide-react";
 import { useId, useState } from "react";
-import { RegistryMark } from "@/components/agent/AgentMark";
+import { acpOwners, RegistryMark } from "@/components/agent/AgentMark";
 import { CommandChip } from "@/components/ui/command-chip";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 /** Registry entries that are not already one of Add agent's tiles (#911). */
-export const OTHER_AGENTS: readonly AcpRegistryEntry[] = (() => {
-	const tiles = new Set(
-		Object.values(HARNESS_REGISTRY).flatMap((d) => d.acpRegistryIds ?? []),
-	);
-	return ACP_REGISTRY.filter((e) => !tiles.has(e.id));
-})();
+export const OTHER_AGENTS: readonly AcpRegistryEntry[] = ACP_REGISTRY.filter(
+	(e) => !acpOwners.has(e.id),
+);
 
 /** Up to `limit` entries whose name, id or description holds every word of the query. */
 export function searchRegistry(
@@ -98,7 +94,11 @@ export function AcpRegistrySearch({
 									)}
 									data-testid="acp-registry-entry"
 								>
-									<RegistryMark mark={ACP_MARKS[e.id]} className="mt-0.5" />
+									<RegistryMark
+										id={e.id}
+										mark={ACP_MARKS[e.id]?.letters}
+										className="mt-0.5"
+									/>
 									<span className="min-w-0 flex-1">
 										<span className="block font-semibold">{e.name}</span>
 										<span className="line-clamp-2 text-meta text-text-2">

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -13,7 +14,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { BRANDS, brandOf, brandUrl } from "@/assets/brands";
-import { AgentMark, MakerMark } from "./AgentMark";
+import { AgentMark, MakerMark, RegistryMark } from "./AgentMark";
 
 function render(node: React.ReactNode) {
 	const host = document.createElement("div");
@@ -65,13 +66,20 @@ function contrast(a: number, b: number): number {
 	return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-/** The colours an artwork paints with: its fills and gradient stops. */
+/** The colours an artwork paints with: its fills and gradient stops, excluding clipPath/mask definitions. */
 function colours(svg: string): string[] {
-	const named: Record<string, string> = { gold: "#FFD700", white: "#FFFFFF" };
-	return Array.from(svg.matchAll(/(?:fill|stop-color)="([^"]+)"/g))
+	const named: Record<string, string> = {
+		black: "#000000",
+		gold: "#FFD700",
+		white: "#FFFFFF",
+	};
+	const painted = svg
+		.replace(/<clipPath\b[\s\S]*?<\/clipPath>/g, "")
+		.replace(/<mask\b[\s\S]*?<\/mask>/g, "");
+	return Array.from(painted.matchAll(/(?:fill|stop-color)="([^"]+)"/g))
 		.map((m) => m[1] ?? "")
 		.filter((c) => c !== "none" && !c.startsWith("url("))
-		.map((c) => named[c] ?? c);
+		.map((c) => named[c.toLowerCase()] ?? c);
 }
 
 /** A neutral oklch lightness L has luminance L cubed; the marks sit on surface 1 to 3. */
@@ -97,26 +105,8 @@ const MIN_CONTRAST = 1.8;
 const THEMES = ["light", "dark"] as const;
 
 describe("AgentMark", () => {
-	it("draws an agent's logo where one ships, and letters for the rest", () => {
-		const lettered = {
-			cursor: "CU",
-			antigravity: "AG",
-			copilot: "CP",
-			grok: "GR",
-			local: "LA",
-		} as Record<string, string>;
-		expect(HARNESS_IDS.filter((id) => !brandOf(id))).toEqual([
-			"cursor",
-			"antigravity",
-			"copilot",
-			"grok",
-			"local",
-		]);
+	it("draws an agent's logo where one ships, and letters only for local", () => {
 		expect(HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].mark)).toEqual([
-			"cursor",
-			"antigravity",
-			"copilot",
-			"grok",
 			"local",
 		]);
 		const marks = HARNESS_IDS.map((id) => {
@@ -127,8 +117,26 @@ describe("AgentMark", () => {
 			];
 		});
 		expect(marks).toEqual(
-			HARNESS_IDS.map((id) => [id, lettered[id] ?? brandOf(id)?.id]),
+			HARNESS_IDS.map((id) => [id, id === "local" ? "LA" : id]),
 		);
+	});
+
+	it("ships the approved brand files for codex, cursor, grok, antigravity, github, and git", () => {
+		expect([
+			brandOf("codex")?.files,
+			brandOf("cursor")?.files,
+			brandOf("grok")?.files,
+			brandOf("antigravity")?.files,
+			brandOf("github")?.files,
+			brandOf("git")?.files,
+		]).toEqual([
+			{ light: "codex-knot", dark: "codex-white" },
+			{ light: "grok", dark: "grok" },
+			{ light: "grok", dark: "grok" },
+			{ light: "ag", dark: "ag" },
+			{ light: "github-light", dark: "github-dark" },
+			{ light: "git", dark: "git" },
+		]);
 	});
 
 	it.each(BRANDS.map((b) => b.id))(
@@ -175,15 +183,56 @@ describe("AgentMark", () => {
 			const square = Math.abs(h / view[3] - s) < 0.001;
 			return s >= 0.85 - 0.001 && s < 1 && centred && square ? [] : [f];
 		});
-		expect(padded.length).toBe(6);
+		expect(padded).toEqual([
+			"cohere-color",
+			"moonshot-dark",
+			"moonshot-light",
+			"openrouter-dark",
+			"openrouter-light",
+		]);
 		expect(off).toEqual([]);
 	});
 
-	it("pads codex-color to 0.85 of its box and leaves claude-spark unpadded", () => {
-		expect([boxes("codex-color"), boxes("claude-spark")]).toEqual([
-			{ view: [-2.118, -2.118, 28.235, 28.235], drawn: [0, 0, 24, 24] },
-			{ view: [0, 0, 94, 94], drawn: null },
-		]);
+	it("keeps every approved brand SVG byte-identical to SHA256SUMS", () => {
+		const approved: Record<string, string> = {
+			ag: "D775965EA1F8060538C15F758A3E22487317211FCB6051333B5E023F35AA726F",
+			"claude-spark":
+				"E55041F3C8B6CD7DE207E04A0EC50414B4A9614BF455BA66383AA68C3B6DC089",
+			"codex-knot":
+				"75C1E9FFFA5E8C437BEC1D67197A73992BCA45D166C6FF23215185DEA8FAE92A",
+			"codex-white":
+				"01D158767C4EEC0E47BD617E67759C33DA0ACCD1438BE1A8D29DFDB99CE87285",
+			git: "1080A5430EDB6278DC03E4B04EFC16C8BED5B943408D648AD721A28836814220",
+			"github-dark":
+				"CCD84C89B1056345608FC3489357F8ACC7397E49A3CDC2D418B6C8016911D47B",
+			"github-light":
+				"693D7ABE6F899646CC2E96856723B45E95F71885A54910B2749F6DECDF7E1EE1",
+			grok: "C3DB0DFAF760B702B8490C6CBEFE07FD8BFE00DB43CAE6A0ACCCF768F44D6179",
+			"opencode-dark":
+				"329237DCC845D7B8EC206F4F3A5EEE1C0B9F6CA51D01A9CB62C62F591B2CCAC0",
+			"opencode-light":
+				"E3C8CA3E0B0DD63A83C21482CBE6473FE8DA815B7A666DF88E445503C5A10E18",
+		};
+		const actual = Object.fromEntries(
+			Object.keys(approved).map((file) => [
+				file,
+				createHash("sha256")
+					.update(readFileSync(join(BRAND_DIR, `${file}.svg`)))
+					.digest("hex")
+					.toUpperCase(),
+			]),
+		);
+		expect(actual).toEqual(approved);
+	});
+
+	it("replaces codex-color with codex-knot and codex-white, and leaves claude-spark unpadded", () => {
+		expect(SHIPPED).not.toContain("codex-color");
+		expect(SHIPPED).toContain("codex-knot");
+		expect(SHIPPED).toContain("codex-white");
+		expect(boxes("claude-spark")).toEqual({
+			view: [0, 0, 94, 94],
+			drawn: null,
+		});
 	});
 
 	it("never pads a brand with an owner's minimum size (opencode)", () => {
@@ -250,6 +299,8 @@ describe("AgentMark", () => {
 				.sort(),
 		).toEqual([
 			"anthropic",
+			"codex",
+			"github",
 			"moonshotai",
 			"openai",
 			"opencode",
@@ -262,10 +313,22 @@ describe("AgentMark", () => {
 		BRANDS.filter((b) => b.files.light !== b.files.dark).map((b) => b.id),
 	)("gives %s two files that differ only in their ink", (id) => {
 		const { light, dark } = brandOf(id)?.files ?? { light: "", dark: "" };
-		const mask = (f: string) =>
-			art(f)
+		const mask = (f: string) => {
+			let svg = art(f)
+				.replace(/\r\n/g, "\n")
 				.replace(/#[0-9a-fA-F]{6}/g, "#")
+				.replace(/(fill|stop-color)="(?:black|white)"/gi, '$1="#"')
 				.replace(/fill-opacity="[^"]+"/g, "");
+			const clipIds = Array.from(
+				svg.matchAll(/<clipPath\b[^>]*\bid="([^"]+)"/g),
+			).map((m) => m[1] ?? "");
+			clipIds.forEach((cid, i) => {
+				svg = svg
+					.replaceAll(`id="${cid}"`, `id="clip-${i}"`)
+					.replaceAll(`url(#${cid})`, `url(#clip-${i})`);
+			});
+			return svg;
+		};
 		expect(mask(light)).toBe(mask(dark));
 		expect(art(light)).not.toBe(art(dark));
 	});
@@ -286,6 +349,22 @@ describe("AgentMark", () => {
 			);
 		},
 	);
+
+	it("draws copilot inline with Octicons 16 at size-4 or smaller and 24 at size-5", () => {
+		const viewBoxOf = (className: string) => {
+			const el = drawn(<AgentMark id="copilot" className={className} />);
+			const svg =
+				el?.tagName.toLowerCase() === "svg" ? el : el?.querySelector("svg");
+			return [
+				el?.getAttribute("data-brand"),
+				el?.getAttribute("aria-hidden"),
+				svg?.getAttribute("viewBox"),
+			];
+		};
+		expect(viewBoxOf("size-3.5")).toEqual(["copilot", "true", "0 0 16 16"]);
+		expect(viewBoxOf("size-4")).toEqual(["copilot", "true", "0 0 16 16"]);
+		expect(viewBoxOf("size-5")).toEqual(["copilot", "true", "0 0 24 24"]);
+	});
 
 	it("gives an unknown agent letters from its id, not a generic glyph", () => {
 		expect(
@@ -321,5 +400,32 @@ describe("MakerMark", () => {
 		expect(
 			drawn(<MakerMark maker={null} />)?.getAttribute("data-letters"),
 		).toBe("?");
+	});
+});
+
+describe("RegistryMark", () => {
+	it.each([
+		["claude-acp", "claude-code"],
+		["codex-acp", "codex"],
+		["opencode", "opencode"],
+		["opencode-v2", "opencode"],
+		["cursor", "cursor"],
+		["grok-build", "grok"],
+		["github-copilot-cli", "copilot"],
+		["antigravity-acp", "antigravity"],
+	])("maps ACP registry entry %s to canonical brand %s", (id, brand) => {
+		const el = drawn(<RegistryMark id={id} mark="ZZ" />);
+		expect([
+			el?.getAttribute("data-brand"),
+			el?.getAttribute("data-letters"),
+		]).toEqual([brand, null]);
+	});
+
+	it("keeps existing initials when an ACP entry has no brand alias", () => {
+		const el = drawn(<RegistryMark id="amp-acp" mark="AM" />);
+		expect([
+			el?.getAttribute("data-brand"),
+			el?.getAttribute("data-letters"),
+		]).toEqual([null, "AM"]);
 	});
 });

@@ -17,7 +17,7 @@ export const cursor = defineAgent({
 	id: "agent.cursor",
 	family: "agent",
 	name: "Cursor",
-	mark: { letters: "CU" },
+	mark: { brand: "cursor" },
 	order: 42,
 	launch: "cursor",
 	skips: [

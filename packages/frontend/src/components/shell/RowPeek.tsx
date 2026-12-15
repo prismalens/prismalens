@@ -101,7 +101,7 @@ export function Peek({
 			{(t.serviceName || t.projectName) && <RowPlace t={t} />}
 			{t.harness && (
 				<p
-					className="flex items-center gap-1.5 text-meta text-text-2"
+					className="flex items-center gap-1.5 has-[[data-clear-space]]:gap-2 text-meta text-text-2"
 					data-testid="peek-agent"
 					{...fact("agent")}
 				>
