@@ -24,6 +24,7 @@ import {
 	clipboard,
 	Menu,
 	session,
+	shell,
 	webContents,
 } from "electron";
 import { attachBrowser, guardAppWindow } from "../dist/browser-pane.js";
@@ -134,6 +135,13 @@ async function main() {
 	await new Promise((r) => other.listen(0, "127.0.0.1", r));
 	const foreign = `http://127.0.0.1:${other.address().port}`;
 
+	// Never launch the real default browser: record what the app asks the OS to open.
+	const realOpenExternal = shell.openExternal;
+	const externalOpens = [];
+	shell.openExternal = async (url) => {
+		externalOpens.push(url);
+	};
+
 	const results = {};
 	const check = (name, ok, detail) => {
 		results[name] = ok ? "pass" : "FAIL";
@@ -148,6 +156,7 @@ async function main() {
 				? `${phase}: ${failed.length} failed`
 				: `${phase}: all passed`,
 		);
+		shell.openExternal = realOpenExternal;
 		server.close();
 		other.close();
 		app.exit(failed.length ? 1 : 0);
@@ -437,14 +446,21 @@ async function main() {
 		refused,
 	);
 
+	externalOpens.length = 0;
 	await app$(`location.href = ${JSON.stringify(`${foreign}/`)}`).catch(
 		() => {},
 	);
+	await until(() => externalOpens.length > 0, 2_000);
 	await wait(500);
 	check(
 		"the app window does not leave its origin",
 		win.webContents.getURL() === `${base}/app`,
 		win.webContents.getURL(),
+	);
+	check(
+		"the app window hands a foreign address to the OS, exactly once",
+		externalOpens.length === 1 && externalOpens[0] === `${foreign}/`,
+		externalOpens,
 	);
 
 	const perm = await inGuest(
@@ -536,18 +552,17 @@ async function main() {
 	const held = await clipboard.readText();
 	await clipboard.writeText("-pasted");
 	if (process.platform === "darwin") {
-		// Sent input never reaches the application menu; its Paste item is what Cmd+V runs.
-		const find = (items) =>
-			items.flatMap((i) =>
-				i.role === "paste" ? [i] : find(i.submenu?.items ?? []),
-			);
-		const [item] = find(Menu.getApplicationMenu()?.items ?? []);
-		item?.click({}, win, guest);
+		// Sent input skips the menu, and a native Paste role's click() is a no-op on macOS.
+		Menu.sendActionToFirstResponder("paste:");
 	} else press("V", ["control"]);
 	await until(async () => (await field()) === "hi-pasted", 2_000);
 	const pasted = await field();
 	await clipboard.writeText(held);
-	check("Ctrl/Cmd+V pastes into a focused field", pasted === "hi-pasted", pasted);
+	check(
+		"Ctrl/Cmd+V pastes into a focused field",
+		pasted === "hi-pasted",
+		pasted,
+	);
 
 	// Escape twice within 500 ms hands focus back to the pane (browser.onLeave).
 	const left = () => app$("window.__left");
