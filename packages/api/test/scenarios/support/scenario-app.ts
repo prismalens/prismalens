@@ -112,13 +112,24 @@ export class ScenarioApp {
 		const { port } = app.getHttpServer().address() as { port: number };
 		this.url = `http://127.0.0.1:${port}`;
 		this.app = app;
-		if (!this.cookie) await this.pair();
-		const { HarnessService } = await import(
-			"../../../src/core/harness/harness.service.js"
-		);
-		await this.resolve<InstanceType<typeof HarnessService>>(
-			HarnessService,
-		)!.updateSettings({ ownAdapter: { codex: true, "claude-code": true } });
+		// The first boot only: a restart reads what the workspace already stored.
+		if (!this.cookie) {
+			await this.pair();
+			const { HARNESS_IDS, HARNESS_REGISTRY } = await import(
+				"@prismalens/config/harness"
+			);
+			const { HarnessService } = await import(
+				"../../../src/core/harness/harness.service.js"
+			);
+			// The fake adapters are on PATH; a run takes them only when opted in.
+			await app.get(HarnessService).updateSettings({
+				ownAdapter: Object.fromEntries(
+					HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].adapterPackage).map(
+						(id) => [id, true],
+					),
+				),
+			});
+		}
 	}
 
 	/** Dispatch's admission, which an update install drains (#724). */
