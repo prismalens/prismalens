@@ -120,9 +120,15 @@ export function NotifyChoicesView({
 		<SettingGroup title="Notifications" testId="notify-choices">
 			<Pool>
 				<SettingRow
-					label={setting.label}
-					description={
-						"Choose Always to see requests while working in another thread."
+					testId="setting-threads"
+					label={
+						<span className="flex items-center gap-1">
+							{setting.label}
+							<Help
+								about={setting.label}
+								text="Choose Always to see requests while working in another thread."
+							/>
+						</span>
 					}
 				>
 					<Select
@@ -209,8 +215,15 @@ export function NotifyChoicesView({
 					/>
 				</SettingRow>
 				<SettingRow
-					label={<label htmlFor={ids.sound}>Sound</label>}
-					description="Only when a thread needs your answer in the background."
+					label={
+						<span className="flex items-center gap-1">
+							<label htmlFor={ids.sound}>Sound</label>
+							<Help
+								about="Sound"
+								text="Only when a thread needs your answer in the background."
+							/>
+						</span>
+					}
 				>
 					<Switch
 						aria-disabled={saving}
@@ -264,7 +277,10 @@ export function NotifyChoicesView({
 						)}
 					</span>
 				</SettingRow>
-				<SettingRow label="Send a test" description={tested ?? undefined}>
+				<SettingRow
+					label="Send a test"
+					description={tested && <span role="status">{tested}</span>}
+				>
 					<Button
 						variant="secondary"
 						size="sm"
