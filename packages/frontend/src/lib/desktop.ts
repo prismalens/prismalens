@@ -68,7 +68,26 @@ export function titleRowHeight(): number {
 }
 
 export function desktopBridge(): DesktopBridge | undefined {
-	return typeof window === "undefined" ? undefined : window.prismalensDesktop;
+	const bridge =
+		typeof window === "undefined" ? undefined : window.prismalensDesktop;
+	const browser = bridge?.browser;
+	// An older shell can load a newer server UI. Keep its other capabilities
+	// and use the host browser when its preload cannot manage a guest (#1520).
+	if (
+		browser &&
+		[
+			browser.open,
+			browser.owner,
+			browser.go,
+			browser.onState,
+			browser.onGuest,
+			browser.onLeave,
+			browser.onPress,
+		].some((method) => typeof method !== "function")
+	) {
+		return { ...bridge, browser: undefined };
+	}
+	return bridge;
 }
 
 export const LEAVE_HINT =
