@@ -234,6 +234,8 @@ export interface AcpSessionConfig {
 	permission: PermissionPolicy;
 	/** Sent as `_meta` on `session/new`. */
 	sessionMeta?: Record<string, unknown>;
+	sessionFailure?: boolean;
+	terminalOutputDelta?: boolean;
 	/** An ACP `authenticate` method sent after `initialize` when the agent listed it, or it is `unlisted` (#1235). */
 	authenticate?: { methodId: string; unlisted?: boolean };
 	initTimeoutMs?: number;
@@ -347,6 +349,32 @@ const CONVERSATION: ReadonlySet<unknown> = new Set([
 	"tool_call_update",
 	"plan",
 ]);
+
+// Only the prompt result is terminal. Session updates can describe a retry still in flight.
+function terminalFailure(result: unknown): string | null {
+	const air = (
+		result as {
+			_meta?: {
+				jetbrains?: {
+					air?: {
+						version?: unknown;
+						sessionFailure?: { severity?: unknown; title?: unknown };
+					};
+				};
+			};
+		} | null
+	)?._meta?.jetbrains?.air;
+	const fault = air?.sessionFailure;
+	if (air?.version !== 1 || fault?.severity !== "error") return null;
+	const title = typeof fault.title === "string" ? fault.title.trim() : "";
+	if (
+		/^Missing environment variable: `[A-Z0-9_]+_(API_KEY|AUTH_TOKEN)`\.?$/.test(
+			title,
+		)
+	)
+		return "Authentication required";
+	return title || "The agent stopped without an answer";
+}
 
 /** ACP's `replay_complete` (RFD agent-client-protocol#2407), or claude-agent-acp's AIR `loadReplayEnd`. */
 function endsReplay(u: Record<string, unknown>): boolean {
@@ -839,7 +867,19 @@ export class AcpSession {
 					session: { replayComplete: {}, compaction: {} },
 					// ACP's unstable Subagent Sessions RFD; claude-agent-acp strips a child's words without the meta (#1025).
 					subagents: {},
-					_meta: { "subagent-transcript": true },
+					_meta: {
+						"subagent-transcript": true,
+						...(config.terminalOutputDelta
+							? { terminal_output_delta: true }
+							: {}),
+						...(config.sessionFailure
+							? {
+									jetbrains: {
+										air: { version: 1, capabilities: ["sessionFailure"] },
+									},
+								}
+							: {}),
+					},
 					// Form mode only: an agent-supplied URL needs its own trust ruling (#1024).
 					...(config.elicit ? { elicitation: { form: {} } } : {}),
 				},
@@ -1244,6 +1284,18 @@ export class AcpSession {
 			.then((res) => {
 				const stopReason = (res as { stopReason?: string } | null)?.stopReason;
 				this.drift("session/prompt", "stopReason", stopReason);
+				if (this.config.sessionFailure && stopReason !== "cancelled") {
+					const message = terminalFailure(res);
+					if (message) {
+						const failure = classifyFailure(message);
+						this.push({
+							kind: "error",
+							message,
+							...(failure ? { failure } : {}),
+						});
+						return;
+					}
+				}
 				const usage = turnUsageOf(res);
 				this.push({
 					kind: "done",

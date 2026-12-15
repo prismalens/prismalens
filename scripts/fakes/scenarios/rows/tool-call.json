@@ -3,7 +3,7 @@
 	"kind": "happy",
 	"title": "Tool call",
 	"run": {},
-	"expect": "tool-report",
+	"expect": "tool-answer",
 	"fixtures": [
 		{
 			"match": { "inConversation": "[row:tool-call]", "hasToolResult": false },
@@ -13,7 +13,7 @@
 		},
 		{
 			"match": { "inConversation": "[row:tool-call]" },
-			"response": { "content": "$report" }
+			"response": { "content": "SCENARIO-OK" }
 		}
 	]
 }

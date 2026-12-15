@@ -18,6 +18,13 @@ let mockSettings: { prStatus: boolean; editor: string } = {
 };
 const mockOperator = { managesPairing: true };
 let mockImportAvailable = false;
+let mockDesktopBridge: {
+	keepAwake?: (enabled?: boolean) => Promise<boolean | null>;
+} | null = null;
+
+vi.mock("@/lib/desktop", () => ({
+	desktopBridge: () => mockDesktopBridge,
+}));
 
 vi.mock("@/lib/api/hooks/use-project-import", () => ({
 	useImportAvailability: () => ({
@@ -186,6 +193,7 @@ beforeEach(() => {
 	mockSettings = { prStatus: true, editor: "system" };
 	mockOperator.managesPairing = true;
 	mockImportAvailable = false;
+	mockDesktopBridge = null;
 });
 
 afterEach(async () => {
@@ -239,5 +247,137 @@ describe("GeneralSettings (Projects group, #1239 (e))", () => {
 			container.querySelector('[data-testid="general-projects"]'),
 			container.querySelector('a[href="/welcome"]'),
 		]).toEqual([null, null]);
+	});
+});
+
+async function flushMicrotasks() {
+	await act(async () => {
+		await Promise.resolve();
+		await Promise.resolve();
+	});
+}
+
+function findKeepAwakeRow() {
+	return container.querySelector(
+		'#general-keep-awake-row, [data-testid="general-keep-awake-row"]',
+	);
+}
+
+describe("GeneralSettings (Keep awake)", () => {
+	it("hides the keep awake row in a browser without desktopBridge", async () => {
+		mockDesktopBridge = null;
+		await act(async () => {
+			root.render(<GeneralSettings />);
+		});
+		await flushMicrotasks();
+
+		expect(findKeepAwakeRow()).toBeNull();
+		expect(container.textContent).not.toContain(
+			"Keep the computer awake while agents work",
+		);
+	});
+
+	it("hides the keep awake row on an older desktop without keepAwake on the bridge", async () => {
+		mockDesktopBridge = {};
+		await act(async () => {
+			root.render(<GeneralSettings />);
+		});
+		await flushMicrotasks();
+
+		expect(findKeepAwakeRow()).toBeNull();
+		expect(container.textContent).not.toContain(
+			"Keep the computer awake while agents work",
+		);
+	});
+
+	it("reads saved keepAwake state on mount and toggles via Radix Switch on Electron", async () => {
+		let saved = false;
+		const keepAwake = vi.fn(async (enabled?: boolean) => {
+			if (enabled !== undefined) saved = enabled;
+			return saved;
+		});
+		mockDesktopBridge = { keepAwake };
+
+		await act(async () => {
+			root.render(<GeneralSettings />);
+		});
+		await flushMicrotasks();
+
+		expect(keepAwake).toHaveBeenCalledWith();
+		const row = findKeepAwakeRow();
+		expect(row?.textContent).toContain(
+			"Keep the computer awake while agents work",
+		);
+
+		const toggle = row?.querySelector<HTMLButtonElement>('[role="switch"]');
+		expect(toggle?.tagName).toBe("BUTTON");
+		expect(toggle?.getAttribute("aria-checked")).toBe("false");
+		expect(toggle?.getAttribute("data-state")).toBe("unchecked");
+
+		await act(async () => {
+			toggle?.click();
+		});
+		await flushMicrotasks();
+
+		expect(keepAwake).toHaveBeenCalledWith(true);
+		expect(toggle?.getAttribute("aria-checked")).toBe("true");
+		expect(toggle?.getAttribute("data-state")).toBe("checked");
+
+		await act(async () => {
+			toggle?.click();
+		});
+		await flushMicrotasks();
+
+		expect(keepAwake).toHaveBeenCalledWith(false);
+		expect(toggle?.getAttribute("aria-checked")).toBe("false");
+		expect(toggle?.getAttribute("data-state")).toBe("unchecked");
+	});
+
+	it("shows an unavailable explanation and no enabled switch when keepAwake returns null", async () => {
+		const keepAwake = vi.fn(async () => null);
+		mockDesktopBridge = { keepAwake };
+
+		await act(async () => {
+			root.render(<GeneralSettings />);
+		});
+		await flushMicrotasks();
+
+		const row = findKeepAwakeRow();
+		expect(row?.textContent).toContain(
+			"Keep the computer awake while agents work",
+		);
+		expect(row?.textContent?.trim()).not.toBe(
+			"Keep the computer awake while agents work",
+		);
+		const enabledSwitch = row?.querySelector(
+			'[role="switch"]:not([disabled]):not([aria-disabled="true"])',
+		);
+		expect(enabledSwitch ?? null).toBeNull();
+	});
+
+	it("retains the previous choice when keepAwake fails to persist", async () => {
+		const keepAwake = vi
+			.fn<(enabled?: boolean) => Promise<boolean | null>>()
+			.mockResolvedValueOnce(true)
+			.mockRejectedValueOnce(new Error("ipc failed"));
+		mockDesktopBridge = { keepAwake };
+
+		await act(async () => {
+			root.render(<GeneralSettings />);
+		});
+		await flushMicrotasks();
+
+		const row = findKeepAwakeRow();
+		const toggle = row?.querySelector<HTMLButtonElement>('[role="switch"]');
+		expect(toggle?.getAttribute("aria-checked")).toBe("true");
+
+		await act(async () => {
+			toggle?.click();
+		});
+		await flushMicrotasks();
+
+		expect(keepAwake).toHaveBeenCalledWith(false);
+		expect(toggle?.getAttribute("aria-checked")).toBe("true");
+		expect(toggle?.getAttribute("data-state")).toBe("checked");
 	});
 });

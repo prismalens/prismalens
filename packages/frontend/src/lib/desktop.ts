@@ -11,13 +11,16 @@ export interface DesktopBrowserState {
 	refused: string | null;
 	popup: string | null;
 	login: boolean;
+	temporary: "locked" | "unavailable" | null;
+	focused: boolean;
 }
 
 export interface DesktopBrowser {
 	open: (url: string) => void;
-	setBounds: (
-		rect: { x: number; y: number; width: number; height: number } | null,
-	) => void;
+	owner: (id: string) => void;
+	onGuest: (listener: (token: string | null) => void) => () => void;
+	onLeave: (listener: () => void) => () => void;
+	onPress: (listener: () => void) => () => void;
 	go: (
 		to: "back" | "forward" | "reload" | "external" | "state" | "clear",
 	) => void;
@@ -29,6 +32,7 @@ export interface DesktopBrowser {
 
 /** What the Electron preload exposes (`packages/desktop/src/preload.cts`); absent in a browser. */
 interface DesktopBridge {
+	keepAwake?: (enabled?: boolean) => Promise<boolean | null>;
 	update?: (action: "status" | "check" | "restart") => Promise<{
 		phase: "idle" | "checking" | "downloading" | "ready" | "failed" | "current";
 		channel: "stable" | "nightly";
@@ -37,7 +41,8 @@ interface DesktopBridge {
 	} | null>;
 	platform: string;
 	setTheme: (theme: "light" | "dark") => void;
-	/** Absent in a desktop build from before the panel's browser. */
+	onRoute?: (listener: (path: string) => void) => () => void;
+	/** Only a window on the local backend can host a guest. */
 	browser?: DesktopBrowser;
 	/** A native folder pick (#1020); `unavailable` when the server does not read this disk. */
 	pickFolder?: () => Promise<
@@ -64,5 +69,27 @@ export function titleRowHeight(): number {
 }
 
 export function desktopBridge(): DesktopBridge | undefined {
-	return typeof window === "undefined" ? undefined : window.prismalensDesktop;
+	const bridge =
+		typeof window === "undefined" ? undefined : window.prismalensDesktop;
+	const browser = bridge?.browser;
+	// An older shell can load a newer server UI. Keep its other capabilities
+	// and use the host browser when its preload cannot manage a guest (#1520).
+	if (
+		browser &&
+		[
+			browser.open,
+			browser.owner,
+			browser.go,
+			browser.onState,
+			browser.onGuest,
+			browser.onLeave,
+			browser.onPress,
+		].some((method) => typeof method !== "function")
+	) {
+		return { ...bridge, browser: undefined };
+	}
+	return bridge;
 }
+
+export const LEAVE_HINT =
+	"Your keys go to the page. Press Escape twice to leave.";

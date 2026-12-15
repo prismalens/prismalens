@@ -63,32 +63,43 @@ export function spawnAgent(
 	return spawnProgram(plan.command, plan.args, options) as AgentChild;
 }
 
-/** The first x.y.z in `<bin> --version`, or null; never longer than `timeoutMs`. */
-export function versionOf(
+type VersionResult =
+	| { version: string }
+	| { failure: "exit"; code: number | null }
+	| { failure: "spawn" | "timeout" | "output" | "cancelled" };
+
+export function probeVersion(
 	bin: string,
 	timeoutMs = 5_000,
 	env?: NodeJS.ProcessEnv,
 	cwd?: string,
 	signal?: AbortSignal,
-): Promise<string | null> {
+	prefix: readonly string[] = [],
+): Promise<VersionResult> {
 	return new Promise((resolve) => {
 		let out = "";
 		let child: ChildProcess;
 		try {
-			child = spawnProgram(bin, ["--version"], {
+			child = spawnProgram(bin, [...prefix, "--version"], {
 				cwd,
+				detached: process.platform !== "win32",
 				signal,
 				killSignal: "SIGKILL",
 				stdio: ["ignore", "pipe", "ignore"],
 				...(env ? { env } : {}),
 			});
 		} catch {
-			resolve(null);
+			resolve({ failure: "spawn" });
 			return;
 		}
-		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
-			if (!signal?.aborted) resolve(null);
+		let timedOut = false;
+		let timer = setTimeout(() => {
+			timedOut = true;
+			if (child.exitCode === null && child.signalCode === null) {
+				killProcessTree(child, "SIGKILL");
+			}
+			// A shim's descendants may still have stdout and the profile open until close.
+			timer = setTimeout(() => resolve({ failure: "timeout" }), 5000);
 		}, timeoutMs);
 		child.stdout?.setEncoding("utf8");
 		child.stdout?.on("data", (chunk: string) => {
@@ -97,22 +108,29 @@ export function versionOf(
 		child.once("error", () => {
 			if (signal?.aborted && child.pid !== undefined) return;
 			clearTimeout(timer);
-			resolve(null);
+			resolve({ failure: signal?.aborted ? "cancelled" : "spawn" });
 		});
 		child.once("exit", () => {
 			if (!signal?.aborted) return;
 			clearTimeout(timer);
-			resolve(null);
+			resolve({ failure: "cancelled" });
 		});
 		child.once("close", (code) => {
 			clearTimeout(timer);
-			resolve(
-				code === 0 && !signal?.aborted
-					? (/\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0].replace(/\.$/, "") ?? null)
-					: null,
-			);
+			if (signal?.aborted) return resolve({ failure: "cancelled" });
+			if (timedOut) return resolve({ failure: "timeout" });
+			if (code !== 0) return resolve({ failure: "exit", code });
+			const version = /\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0].replace(/\.$/, "");
+			resolve(version ? { version } : { failure: "output" });
 		});
 	});
+}
+
+export async function versionOf(
+	...args: Parameters<typeof probeVersion>
+): Promise<string | null> {
+	const result = await probeVersion(...args);
+	return "version" in result ? result.version : null;
 }
 
 export interface DetectOptions {

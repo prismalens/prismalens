@@ -59,6 +59,7 @@ export interface RunSink {
 
 /** A run in progress. `cancel` asks nicely; `kill` does not ask. */
 export interface RunningJob {
+	readonly working?: boolean;
 	readonly done: Promise<RunOutcome>;
 	cancel(): void;
 	kill(): void;
@@ -158,6 +159,13 @@ export class Dispatcher {
 	/** How many runs this loop currently owns. */
 	get running(): number {
 		return this.inFlight.size;
+	}
+
+	get working(): number {
+		let count = 0;
+		for (const run of this.inFlight.values())
+			if (run.working !== false) count++;
+		return count;
 	}
 
 	get ownerToken(): string {

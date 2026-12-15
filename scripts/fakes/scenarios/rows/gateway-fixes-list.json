@@ -70,7 +70,7 @@
 				"resultContains": "ScenarioFixTitle"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

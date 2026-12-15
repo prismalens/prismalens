@@ -14,7 +14,7 @@ export function comparableAgentVersion(id: string, text: string): string {
 	if (managedComponents[id as ComponentId]?.versionFormat !== "calendar")
 		return text;
 	return text.replace(
-		/(^|[\s|<>=~^])(\d{4})\.(\d{2})\.(\d{2})(?=$|[\s|])/g,
+		/(^|[\s|<>=~^])(\d{4})\.(\d{2})\.(\d{2})(?=$|[\s|-])/g,
 		(_, prefix, year, month, day) =>
 			prefix + year + "." + Number(month) + "." + Number(day),
 	);
@@ -68,11 +68,93 @@ export const AgentCompatSchema = z.strictObject({
 		),
 });
 export type AgentCompat = z.infer<typeof AgentCompatSchema>;
+
+function release(id: string, version: string) {
+	return managedComponents[id as ComponentId]?.versionFormat === "calendar"
+		? version.replace(/^(\d{4}\.\d{2}\.\d{2})-[a-f0-9]+$/, "$1")
+		: version;
+}
+
+function matches(id: string, version: string, constraint: string) {
+	const date = release(id, version);
+	// A date-only alternative covers all builds that day. A build constraint keeps the hash.
+	return constraint
+		.split("||")
+		.some((range) =>
+			satisfies(
+				comparableAgentVersion(
+					id,
+					/\d{4}\.\d+\.\d+-/.test(range) ? version : date,
+				),
+				comparableAgentVersion(id, range),
+				{ includePrerelease: true },
+			),
+		);
+}
+
+// The writer stays strict. Older apps can still apply known rules from a newer writer.
+const publishedEntry = z.object({
+	ranges: z.array(z.object(rule.shape).nullable().catch(null)),
+	withdrawn: z.array(z.object(withdrawal.shape).nullable().catch(null)),
+});
+export function readAgentCompat(value: unknown): AgentCompat {
+	const { components } = z
+		.object({
+			schema: z.literal(1),
+			components: z.record(z.string(), z.unknown()),
+		})
+		.parse(value);
+	const result: AgentCompat = { schema: 1, components: {} };
+	for (const [name, raw] of Object.entries(components)) {
+		const id = component.safeParse(name);
+		const entry = publishedEntry.safeParse(raw);
+		if (id.success && entry.success)
+			result.components[id.data] = {
+				ranges: entry.data.ranges
+					.filter((item) => item !== null)
+					.filter(
+						(item) =>
+							validRange(comparableAgentVersion(name, item.range)) !== null,
+					),
+				withdrawn: entry.data.withdrawn.filter((item) => item !== null),
+			};
+	}
+	return result;
+}
 export const bundledAgentCompat = AgentCompatSchema.parse(bundled);
 export type AgentRating = Pick<z.infer<typeof rule>, "rating" | "requires"> & {
 	note?: string;
 	use?: string;
 };
+
+export function ratePair(
+	compat: AgentCompat,
+	versions: Partial<Record<ComponentId, string | null>>,
+	os: NodeJS.Platform,
+) {
+	let limited:
+		| (AgentRating & { component: ComponentId; version: string })
+		| undefined;
+	for (const component of Object.keys(versions) as ComponentId[]) {
+		const version = versions[component];
+		if (!version) continue;
+		const { requires, ...result } = rate(compat, component, version, os);
+		const verdict = { ...result, component, version };
+		if (result.rating === "broken") return verdict;
+		for (const [other, range] of Object.entries(requires ?? {})) {
+			const installed = versions[other as ComponentId];
+			if (!installed || !matches(other, installed, range))
+				return {
+					component,
+					version,
+					rating: "broken" as const,
+					note: `requires ${other} ${range}`,
+				};
+		}
+		if (result.rating === "graceful") limited ??= verdict;
+	}
+	return limited ?? { rating: "supported" as const };
+}
 
 export function rate(
 	compat: AgentCompat,
@@ -81,7 +163,9 @@ export function rate(
 	os: NodeJS.Platform,
 ): AgentRating {
 	const entry = compat.components[id];
-	const withdrawn = entry?.withdrawn.find((item) => item.version === version);
+	const withdrawn = entry?.withdrawn.find(
+		(item) => item.version === version || item.version === release(id, version),
+	);
 	if (withdrawn)
 		return {
 			rating: "broken",
@@ -94,10 +178,7 @@ export function rate(
 		.find(
 			(item) =>
 				(!item.os || item.os.some((platform) => platform === os)) &&
-				satisfies(
-					comparableAgentVersion(id, version),
-					comparableAgentVersion(id, item.range),
-				),
+				matches(id, version, item.range),
 		);
 	if (!match) return { rating: "supported" };
 	return {

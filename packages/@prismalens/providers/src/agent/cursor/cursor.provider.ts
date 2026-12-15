@@ -17,7 +17,7 @@ export const cursor = defineAgent({
 	id: "agent.cursor",
 	family: "agent",
 	name: "Cursor",
-	mark: { letters: "CU" },
+	mark: { brand: "cursor" },
 	order: 42,
 	launch: "cursor",
 	skips: [
@@ -76,6 +76,7 @@ export const cursor = defineAgent({
 			channel: { kind: "acp-registry", id: "cursor" },
 			versionFormat: "calendar",
 			entry: "dist-package/cursor-agent{exe}",
+			windowsNodeScript: "index.js",
 		},
 		// No Cursor source states a cache lifetime, an auto-compact point or a compact command.
 		cacheTtlMinutes: null,

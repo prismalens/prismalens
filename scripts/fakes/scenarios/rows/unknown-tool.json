@@ -3,7 +3,7 @@
 	"kind": "negative",
 	"title": "Unknown tool",
 	"run": {},
-	"expect": "report",
+	"expect": "answer",
 	"fixtures": [
 		{
 			"match": {
@@ -50,7 +50,7 @@
 				"inConversation": "[row:unknown-tool]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

@@ -295,7 +295,11 @@ describe("admission per subject (#1020)", () => {
 			$transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
 		};
 		const timeline = { create: vi.fn() };
-		const settings = { isResetting: () => false, resetGeneration: () => 0 };
+		const settings = {
+			isResetting: () => false,
+			resetGeneration: () => 0,
+			resetSince: () => false,
+		};
 		const service = new InvestigationsService(
 			prisma as unknown as PrismaService,
 			timeline as unknown as TimelineService,

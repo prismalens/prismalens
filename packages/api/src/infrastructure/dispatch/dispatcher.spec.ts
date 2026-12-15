@@ -634,4 +634,116 @@ describe("Dispatcher", () => {
 			await dispatcher.stop();
 		});
 	});
+
+	describe("working count for keep-awake", () => {
+		/** A runner whose jobs expose a `working` flag the test flips, and whose done can reject. */
+		function workingRunner() {
+			const flags = new Map<string, boolean>();
+			const ends = new Map<
+				string,
+				{ resolve: (o: RunOutcome) => void; reject: (e: Error) => void }
+			>();
+			const runner: JobRunner = (j) => {
+				flags.set(j.id, true);
+				let resolve!: (o: RunOutcome) => void;
+				let reject!: (e: Error) => void;
+				const done = new Promise<RunOutcome>((res, rej) => {
+					resolve = res;
+					reject = rej;
+				});
+				ends.set(j.id, { resolve, reject });
+				return {
+					done,
+					cancel: () => {},
+					message: () => "sent",
+					answer: () => ({ outcome: "approved" }),
+					kill: () => resolve({ outcome: "cancelled" }),
+					get working() {
+						return flags.get(j.id) ?? true;
+					},
+				};
+			};
+			return { runner, flags, ends };
+		}
+
+		const working = (d: Dispatcher) => d.working;
+
+		it("is 0 with nothing running", async () => {
+			const { runner } = workingRunner();
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			expect(working(dispatcher)).toBe(0);
+			await dispatcher.stop();
+		});
+
+		it("drops a job that is waiting on an ask and counts it again once resumed", async () => {
+			const { runner, flags } = workingRunner();
+			store.pending = [job(1)];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			await dispatcher.tick();
+			expect(working(dispatcher)).toBe(1);
+
+			flags.set("job-1", false);
+			expect(working(dispatcher)).toBe(0);
+
+			flags.set("job-1", true);
+			expect(working(dispatcher)).toBe(1);
+			await dispatcher.stop();
+		});
+
+		it("counts only the working jobs among a mix of working and waiting", async () => {
+			const { runner, flags } = workingRunner();
+			store.pending = [job(1), job(2)];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			await dispatcher.tick();
+			expect(working(dispatcher)).toBe(2);
+
+			flags.set("job-2", false);
+			expect(working(dispatcher)).toBe(1);
+			await dispatcher.stop();
+		});
+
+		it("counts a job whose runner exposes no working flag as working", async () => {
+			const { runner } = controllableRunner();
+			store.pending = [job(1)];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			await dispatcher.tick();
+			expect(working(dispatcher)).toBe(1);
+			await dispatcher.stop();
+		});
+
+		it("drops a job once its run ends with a failed outcome", async () => {
+			const { runner, ends } = workingRunner();
+			store.pending = [job(1)];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			await dispatcher.tick();
+			expect(working(dispatcher)).toBe(1);
+
+			ends.get("job-1")?.resolve({ outcome: "failed", error: "harness exited early (code=1 signal=null)" });
+			await vi.waitFor(() => expect(working(dispatcher)).toBe(0));
+			await dispatcher.stop();
+		});
+
+		it("drops a job whose done promise rejects", async () => {
+			const { runner, ends } = workingRunner();
+			store.pending = [job(1), job(2)];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			await dispatcher.tick();
+			expect(working(dispatcher)).toBe(2);
+
+			ends.get("job-1")?.reject(new Error("runner crashed"));
+			await vi.waitFor(() => expect(working(dispatcher)).toBe(1));
+			await dispatcher.stop();
+		});
+
+		it("is 0 after stop", async () => {
+			const { runner } = workingRunner();
+			store.pending = [job(1), job(2)];
+			const dispatcher = new Dispatcher(store, bus, runner, OPTS);
+			await dispatcher.tick();
+			expect(working(dispatcher)).toBe(2);
+
+			await dispatcher.stop();
+			expect(working(dispatcher)).toBe(0);
+		});
+	});
 });

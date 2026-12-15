@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { openHome } from "./home-marker.js";
 import { pathToFileURL } from "node:url";
 import {
@@ -14,6 +16,7 @@ import {
 	isExactVersion,
 	readCache,
 	refreshUpdateCache,
+	releaseReadiness,
 	releaseReady,
 } from "./update-check.js";
 
@@ -278,5 +281,76 @@ describe("refreshAgentReleases (#1180)", () => {
 			fetchImpl,
 		});
 		expect(next).toEqual({ "opencode-ai": { checkedAt: 5, latest: null } });
+	});
+});
+
+describe("a slow GitHub answer (4 s)", () => {
+	let server: Server;
+	let local: string;
+
+	beforeAll(async () => {
+		server = createServer((req, res) => {
+			setTimeout(() => {
+				if (req.url?.endsWith("/releases/latest"))
+					res.writeHead(302, { location: "/releases/tag/v1.2.3" });
+				else res.writeHead(200);
+				res.end();
+			}, 4_000);
+		});
+		await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+		local = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+	});
+	afterAll(async () => {
+		server.closeAllConnections();
+		await new Promise((ok) => server.close(ok));
+	});
+
+	// Only the host changes; method, redirect and signal reach the real fetch.
+	const toLocal: typeof fetch = (url, init) =>
+		fetch(`${local}${new URL(String(url)).pathname}`, init);
+
+	it("manual lookup and readiness wait out the answer; background ones give up after 3 s", async () => {
+		const [manual, ready, background, notReady] = await Promise.all([
+			lookupLatestVersion(toLocal, "stable", false, "manual"),
+			releaseReadiness("1.2.3", toLocal, {}, "manual"),
+			lookupLatestVersion(toLocal, "stable", false, "background"),
+			releaseReadiness("1.2.3", toLocal, {}, "background"),
+		]);
+		expect(manual).toEqual({ version: "1.2.3" });
+		expect(ready).toBe("ready");
+		expect(background).toEqual({
+			version: null,
+			reason: "GitHub didn't answer within 3 s",
+		});
+		expect(notReady).toBe("failed");
+	}, 30_000);
+
+	it("caches a background timeout as failed and a manual answer as the latest", async () => {
+		const dir = makeTmpDir();
+		try {
+			expect(await refreshUpdateCache(dir, toLocal, 1_000, "stable", false, "background")).toEqual({
+				checkedAt: 1_000,
+				latest: null,
+				check: "failed",
+				channel: "stable",
+			});
+			expect(await refreshUpdateCache(dir, toLocal, 2_000, "stable", false, "manual")).toEqual({
+				checkedAt: 2_000,
+				latest: "1.2.3",
+				channel: "stable",
+			});
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 30_000);
+
+	it("names the 20 s budget in a manual timeout reason", async () => {
+		const timesOut: typeof fetch = async () => {
+			throw Object.assign(new Error("timed out"), { name: "TimeoutError" });
+		};
+		expect(await lookupLatestVersion(timesOut, "stable", false, "manual")).toEqual({
+			version: null,
+			reason: "GitHub didn't answer within 20 s",
+		});
 	});
 });

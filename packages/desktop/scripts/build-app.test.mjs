@@ -383,7 +383,12 @@ describe("the electron-builder settings the spec pins", () => {
 	});
 
 	it("packs exactly the listed files and extra resources, declared directly on build, mac and linux with no fileOptions", () => {
-		expect(pkg.build.files).toEqual(["dist/**", "assets/**", "package.json"]);
+		expect(pkg.build.files).toEqual([
+			"dist/**/*.js",
+			"dist/**/*.cjs",
+			"assets/**",
+			"package.json",
+		]);
 		expect(pkg.build.extraResources).toEqual([
 			{ from: "resources/prismalens.asar", to: "prismalens.asar" },
 			{

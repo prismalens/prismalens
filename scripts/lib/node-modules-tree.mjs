@@ -321,3 +321,39 @@ export function prune(nodeModules) {
 	pruneModules(nodeModules);
 	return count;
 }
+
+export function pruneStandaloneRxjs(nodeModules) {
+	const root = join(nodeModules, "rxjs");
+	if (!existsSync(root)) return 0;
+	const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+	// The standalone server runs in Node. Both import and require must select CJS
+	// before any browser or bundler fallback, including on subpaths.
+	if (!pkg.exports?.["."] || pkg.main !== pkg.exports["."].node)
+		throw new Error("Unexpected RxJS main entry");
+	for (const [name, conditions] of Object.entries(pkg.exports)) {
+		if (name === "./package.json" && conditions === name) continue;
+		const target = conditions?.node;
+		if (
+			typeof target !== "string" ||
+			!target.startsWith("./dist/cjs/") ||
+			Object.keys(conditions).find((key) => key !== "types") !== "node" ||
+			(!target.includes("*") && !existsSync(join(root, target)))
+		)
+			throw new Error(`Unexpected RxJS Node export: ${name}`);
+	}
+
+	const drop = [];
+	for (const entry of readdirSync(nodeModules, {
+		recursive: true,
+		withFileTypes: true,
+	})) {
+		if (!entry.isFile() || !/\.[cm]?js$/.test(entry.name)) continue;
+		const file = join(entry.parentPath, entry.name);
+		const path = relative(root, file).split(sep).join("/");
+		if (/^dist\/esm5?\/.*\.js$/.test(path)) drop.push(file);
+		else if (/rxjs\/dist\/esm5?\//.test(readFileSync(file, "utf8")))
+			throw new Error(`Direct RxJS browser build reference in ${file}`);
+	}
+	for (const file of drop) rmSync(file);
+	return drop.length;
+}

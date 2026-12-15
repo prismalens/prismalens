@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	siBitbucket,
-	siGithub,
-	siGitlab,
-	siPrometheus,
-	siRender,
-} from "simple-icons";
+import { CODE_HOSTS, memberOf } from "@prismalens/config/code-hosts";
+import { siBitbucket, siGitlab, siPrometheus, siRender } from "simple-icons";
+import { brandOf } from "@/assets/brands";
+import { Logo } from "@/components/agent/AgentMark";
 import { cn } from "@/lib/utils";
 
 /**
@@ -17,7 +14,6 @@ import { cn } from "@/lib/utils";
  */
 const MARKS: Record<string, { path: string; color: string | null }> = {
 	prometheus: { path: siPrometheus.path, color: `#${siPrometheus.hex}` },
-	github: { path: siGithub.path, color: null },
 	gitlab: { path: siGitlab.path, color: `#${siGitlab.hex}` },
 	bitbucket: { path: siBitbucket.path, color: `#${siBitbucket.hex}` },
 	render: { path: siRender.path, color: null },
@@ -26,7 +22,10 @@ const MARKS: Record<string, { path: string; color: string | null }> = {
 /** The mark id a source kind, template id or git host stands for, if it has one. */
 export function brandMarkId(id: string): string | undefined {
 	const key = id.replace(/-token$/, "");
-	return key in MARKS ? key : undefined;
+	if (key === "git" || key === "git-host") return "git";
+	const host = CODE_HOSTS.find((c) => memberOf(c) === key);
+	if (host && "brand" in host.mark) return host.mark.brand;
+	return Object.hasOwn(MARKS, key) ? key : undefined;
 }
 
 /** The integration's mark, or null when it has none so the caller keeps its own icon. */
@@ -38,13 +37,20 @@ export function BrandMark({
 	className?: string;
 }) {
 	const key = brandMarkId(id);
+	const brand = brandOf(key);
+	if (brand) return <Logo integration brand={brand} className={className} />;
 	const mark = key && MARKS[key];
 	if (!mark) return null;
 	return (
 		<svg
 			aria-hidden
 			viewBox="0 0 24 24"
-			className={cn("size-4 shrink-0", !mark.color && "text-text-1", className)}
+			className={cn(
+				"size-4 shrink-0",
+				!mark.color && "text-text-1",
+				key === "bitbucket" && "dark:rounded-[3px] dark:bg-white dark:p-px",
+				className,
+			)}
 			fill={mark.color ?? "currentColor"}
 			data-brand-mark={key}
 		>

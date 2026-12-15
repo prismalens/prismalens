@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { CanonicalEvent } from "@prismalens/contracts/schemas";
 import { describe, expect, it } from "vitest";
 import {
 	type AdmissionVerdictWords,
 	admissionExit,
+	answered,
 	firstWord,
 	toolCallLine,
 	contextKeptLine,
@@ -27,6 +29,33 @@ const wire = (d: "in" | "out", m: unknown): string =>
 	JSON.stringify({ t: 1, d, m: typeof m === "string" ? m : JSON.stringify(m) });
 
 const line = (d: "in" | "out", m: string): WireLine => ({ t: 1, d, m });
+
+describe("answered", () => {
+	const base = {
+		runId: "aac213e8-d636-475c-9085-4e05e675ad64",
+		branchId: "main",
+		path: [],
+		seq: 1,
+		ts: "2026-12-15T00:00:00Z",
+	};
+	const step = (text: string, seq = 1): CanonicalEvent => ({
+		...base, seq, kind: "agent_step", text, toolCalls: [],
+	});
+
+	it("compares the trimmed final answer to the requested text", () => {
+		expect(answered([step("checking"), step("  SCENARIO-OK\n", 2)], "SCENARIO-OK")).toBe(true);
+	});
+
+	it.each<[string, CanonicalEvent[]]>([
+		["missing", []],
+		["partial", [step("ADMISSION-")]],
+		["extra text", [step("ADMISSION-OK done")]],
+		["wrong final answer", [step("ADMISSION-OK"), step("wrong", 2)]],
+		["error", [step("ADMISSION-OK"), { ...base, seq: 2, kind: "error", message: "failed" }]],
+	])("rejects %s", (_, events) => {
+		expect(answered(events, "ADMISSION-OK")).toBe(false);
+	});
+});
 
 describe("parseTranscript", () => {
 	it("keeps well-formed lines and drops blanks", () => {
@@ -381,8 +410,8 @@ describe("replayedText (#942)", () => {
 	});
 
 	it("never counts the model saying the same thing again after the prompt", () => {
-		const wire = [prompt, update("agent_message_chunk", "the report text", "m2")];
-		expect(replayedText(wire, "the report text")).toBeNull();
+		const wire = [prompt, update("agent_message_chunk", "the answer text", "m2")];
+		expect(replayedText(wire, "the answer text")).toBeNull();
 	});
 
 	it("is null when the history never reached the reply", () => {

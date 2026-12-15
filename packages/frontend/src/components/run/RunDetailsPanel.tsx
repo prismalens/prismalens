@@ -265,7 +265,7 @@ export function RunDetailsPanel({
 				className="flex min-h-0 flex-1 flex-col"
 				data-testid="run-details-browser"
 			>
-				<BrowserTab links={files.links} />
+				<BrowserTab runId={files.runId} links={files.links} />
 			</div>
 		);
 	return (

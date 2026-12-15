@@ -603,6 +603,9 @@ importers:
       tar:
         specifier: 8.0.5
         version: 8.0.5
+      undici:
+        specifier: 6.29.2
+        version: 6.29.2
       unpdf:
         specifier: 3.0.0
         version: 3.0.0
