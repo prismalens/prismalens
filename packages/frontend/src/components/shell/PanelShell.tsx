@@ -13,6 +13,8 @@ import {
 import { createPortal } from "react-dom";
 import {
 	Group,
+	type Layout,
+	type LayoutChangedMeta,
 	Panel,
 	Separator,
 	useDefaultLayout,
@@ -191,8 +193,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
 	const [besideWide, setBesideWide] = useState(false);
 	const [floatWide, setFloatWide] = useState(false);
 	const [full, setFull] = useState(false);
-	// Only a drag or a key on the border sets the person's width; a pane's opening width does not.
-	const dragging = useRef(false);
+	const separator = useRef<HTMLDivElement>(null);
 	const narrowPx = useRef<number | null>(null);
 	const frame = useRef<HTMLDivElement>(null);
 	// A pane may ask before the panel beside the page has mounted; the ask waits for it.
@@ -213,14 +214,14 @@ export function PanelShell({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		if (!open) setFull(false);
 	}, [open]);
-	const keepWidth = () => {
-		if (!dragging.current) return;
-		dragging.current = false;
+	const keepWidth = (
+		layout: Layout,
+		{ isUserInteraction }: LayoutChangedMeta,
+	) => {
+		if (!isUserInteraction || !layout.right) return;
 		try {
-			// inPixels is the drawn width, one keyboard step behind the layout this callback announces.
-			const share = rightRef.current?.getSize().asPercentage ?? 0;
 			const framePx = frame.current?.getBoundingClientRect().width ?? 0;
-			const px = Math.round((share / 100) * framePx);
+			const px = Math.round((layout.right / 100) * framePx);
 			if (px >= MIN_RIGHT_PX) writePersonSetting(WIDTH, String(px));
 		} catch {}
 	};
@@ -230,7 +231,8 @@ export function PanelShell({ children }: { children: ReactNode }) {
 			onPersonSettings(() => {
 				const framePx = frame.current?.getBoundingClientRect().width ?? 0;
 				const p = rightRef.current;
-				if (!p || !framePx || dragging.current) return;
+				if (!p || !framePx || separator.current?.dataset.separator === "active")
+					return;
 				try {
 					const now = p.getSize().inPixels;
 					const to = personWidth(framePx);
@@ -424,13 +426,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
 								// Double-click resets to the default width, not the size the panel opened at.
 								disableDoubleClick
 								onDoubleClick={resetWidth}
-								// Capture: the library's own keydown on the separator resizes before a bubbling handler runs.
-								onPointerDown={() => {
-									dragging.current = true;
-								}}
-								onKeyDownCapture={() => {
-									dragging.current = true;
-								}}
+								elementRef={separator}
 								className={cn(
 									SEPARATOR,
 									"w-px bg-hairline after:inset-y-0 after:-left-1 after:w-2",
