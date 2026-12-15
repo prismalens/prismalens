@@ -264,7 +264,7 @@ function WindowTile({ w, now }: { w: UsageWindow; now: number }) {
 	);
 }
 
-/** An agent's missing usage data as one short line under a muted mark (sheet §7). */
+/** An agent's missing usage data beside a muted mark (sheet §7). */
 export function AgentGap({
 	agent,
 	silent,
@@ -286,7 +286,7 @@ export function AgentGap({
 			data-agent={agent}
 		>
 			<Icon aria-hidden className={cn("size-3.5 shrink-0", look.className)} />
-			<span className="truncate">{gap}</span>
+			<span className="wrap-anywhere">{gap}</span>
 		</span>
 	);
 }
