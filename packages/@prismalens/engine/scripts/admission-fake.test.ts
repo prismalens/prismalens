@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -244,6 +244,40 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 				expect(config.provider.fake.options.apiKey).toBeUndefined();
 				expect(config.model).toBe(FAKE_MODEL);
 			}
+		},
+	);
+
+	it.each([
+		["signed in", undefined],
+		["signed out", null],
+	])(
+		"seeds an installed plugin tree into the OpenCode config home, %s, so no background npm install starts",
+		(_label, key) => {
+			tempHome = mkdtempSync(join(tmpdir(), "pl-test-home-"));
+			const tree = join(tempHome, "plugin-tree");
+			const pluginDir = join(tree, "node_modules", "@opencode-ai", "plugin");
+			mkdirSync(pluginDir, { recursive: true });
+			const manifest = '{"dependencies":{"@opencode-ai/plugin":"1.19.6"}}';
+			const lock = '{"packages":{"":{"dependencies":{"@opencode-ai/plugin":"1.19.6"}}}}';
+			const pluginManifest = '{"name":"@opencode-ai/plugin","version":"1.19.6"}';
+			writeFileSync(join(tree, "package.json"), manifest);
+			writeFileSync(join(tree, "package-lock.json"), lock);
+			writeFileSync(join(pluginDir, "package.json"), pluginManifest);
+
+			const env = agentEnv("opencode", model, join(tempHome, "run"), key, tree);
+			const opencodeHome = join(env.XDG_CONFIG_HOME as string, "opencode");
+
+			expect(readFileSync(join(opencodeHome, "package.json"), "utf8")).toBe(manifest);
+			expect(readFileSync(join(opencodeHome, "package-lock.json"), "utf8")).toBe(lock);
+			expect(
+				readFileSync(
+					join(opencodeHome, "node_modules", "@opencode-ai", "plugin", "package.json"),
+					"utf8",
+				),
+			).toBe(pluginManifest);
+			const config = JSON.parse(readFileSync(join(opencodeHome, "opencode.json"), "utf8"));
+			expect(config.model).toBe(FAKE_MODEL);
+			expect(config.provider.fake.options.baseURL).toBe(model.openaiBaseUrl);
 		},
 	);
 

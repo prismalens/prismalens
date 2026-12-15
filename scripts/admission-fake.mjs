@@ -8,6 +8,7 @@
 import { spawn } from "node:child_process";
 import {
 	appendFileSync,
+	cpSync,
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
@@ -17,6 +18,7 @@ import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { installPluginDeps } from "./agent-locks.mjs";
 import { agentPins } from "./agent-pins.mjs";
 import {
 	agentTools,
@@ -44,9 +46,10 @@ const KEYS = [
  * @param {{ url: string, openaiBaseUrl: string }} model
  * @param {string} home
  * @param {string | null} [key]
+ * @param {string} [pluginTree] Installed from the agent's plugin lock once per invocation.
  * @returns {Record<string, string>}
  */
-export function agentEnv(harness, model, home, key = SCRIPTED_KEY) {
+export function agentEnv(harness, model, home, key = SCRIPTED_KEY, pluginTree) {
 	const withKey = (/** @type {string} */ name) => (key ? { [name]: key } : {});
 	if (harness === "claude-code")
 		return {
@@ -81,6 +84,8 @@ export function agentEnv(harness, model, home, key = SCRIPTED_KEY) {
 	}
 	const config = join(home, "config");
 	mkdirSync(join(config, "opencode"), { recursive: true });
+	if (pluginTree)
+		cpSync(pluginTree, join(config, "opencode"), { recursive: true });
 	writeFileSync(
 		join(config, "opencode", "opencode.json"),
 		JSON.stringify({
@@ -347,9 +352,14 @@ async function main() {
 	const lines = [];
 	let worst = 0;
 	try {
+		const pin = agentPins().find((p) => p.agent === args.harness);
+		// A timed-out row can interrupt OpenCode's background npm install and stall the next row's ACP updates.
+		const pluginTree = pin?.pluginDeps?.length
+			? installPluginDeps(pin.cli.package, join(home, "plugin-deps"))
+			: undefined;
 		if (args.admission) {
 			const model = await startModel();
-			const env = agentEnv(args.harness, model, home);
+			const env = agentEnv(args.harness, model, home, SCRIPTED_KEY, pluginTree);
 			// The admission writes its cwd probe into the one clone, so its runs take turns.
 			for (const run of runs) {
 				model.resetMatchCounts();
@@ -366,7 +376,7 @@ async function main() {
 					args.harness,
 					verdict,
 					out.code,
-					agentPins().find((p) => p.agent === args.harness)?.cli.version,
+					pin?.cli.version,
 				);
 				if (out.code !== 0 && !problem)
 					console.log(
@@ -406,6 +416,7 @@ async function main() {
 					model,
 					mkdtempSync(join(runHome, "signed-out-")),
 					null,
+					pluginTree,
 				);
 				/** @type {Record<string, string | null>} */
 				const overrides = Object.fromEntries(KEYS.map((k) => [k, null]));
@@ -418,7 +429,7 @@ async function main() {
 						...(args.require ? ["--require"] : []),
 					],
 					{
-						...agentEnv(args.harness, model, runHome),
+						...agentEnv(args.harness, model, runHome, SCRIPTED_KEY, pluginTree),
 						PL_MATRIX_SIGNED_OUT: JSON.stringify(overrides),
 						PL_MATRIX_WORKDIR: mkdtempSync(join(workdir, `run-${i + 1}-`)),
 					},
