@@ -8,14 +8,14 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
-	rename,
+	rename as renameOnce,
 	rm,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 import { Logger } from "@nestjs/common";
-import { probeAgent, versionOf } from "@prismalens/agent-host";
+import { probeAgent, probeVersion } from "@prismalens/agent-host";
 import {
 	type ComponentId,
 	homePaths,
@@ -116,11 +116,18 @@ export async function qualifyAgent(
 			)?.[row.adapterPackage ?? ""];
 			if (bundled?.version !== version || bundled.script !== basename(entry))
 				throw new AgentInstallError("version");
-		} else if (
-			(await versionOf(entry, 5000, env, home, signal)) !==
-			expectedVersion(staged)
-		) {
-			throw new AgentInstallError("version");
+		} else {
+			// A cold Windows shim took 42 s on the hosted runner. Only installation waits this long.
+			const timeout = process.platform === "win32" ? 60_000 : 5_000;
+			const check = await probeVersion(entry, timeout, env, home, signal);
+			if ("failure" in check) throw new AgentInstallError("version", check);
+			const expected = expectedVersion(staged);
+			if (check.version !== expected)
+				throw new AgentInstallError("version", {
+					failure: "mismatch",
+					expected,
+					actual: check.version,
+				});
 		}
 		const prepared = await isolateCheck(
 			row.managed.cli,
@@ -145,7 +152,7 @@ export async function qualifyAgent(
 			throw new AgentInstallError("qualification", result.detail);
 		reportFacts?.(factMismatches(row.facts, result.raw.initialize));
 	} finally {
-		await discard(home);
+		await discard(home).catch(() => undefined);
 	}
 }
 
@@ -182,8 +189,28 @@ const stateSchema = z.object({
 	previous: versionName.nullable(),
 });
 type State = z.infer<typeof stateSchema>;
+async function withWindowsRetry(action: () => Promise<void>) {
+	for (let attempt = 0; ; attempt++) {
+		try {
+			return await action();
+		} catch (error) {
+			if (
+				process.platform !== "win32" ||
+				attempt >= 5 ||
+				!(error instanceof Error && "code" in error) ||
+				!["EBUSY", "EPERM", "EACCES"].includes(String(error.code))
+			)
+				throw error;
+			await clock.sleep(100 * (attempt + 1));
+		}
+	}
+}
+const rename = (from: string, to: string) =>
+	withWindowsRetry(() => renameOnce(from, to));
 const discard = (path: string) =>
-	rm(path, { recursive: true, force: true, maxRetries: 2 });
+	withWindowsRetry(() =>
+		rm(path, { recursive: true, force: true, maxRetries: 2 }),
+	);
 function absent(error: unknown) {
 	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
@@ -602,8 +629,9 @@ export class AgentInstallService {
 			if (signal?.aborted) throw new AgentInstallError("cancelled", error);
 			throw error;
 		} finally {
-			if (staging) await discard(staging);
-			if (tmp) await discard(tmp);
+			// A locked scratch directory can wait for the sweep. Keep the activation or refusal result.
+			if (staging) await discard(staging).catch(() => undefined);
+			if (tmp) await discard(tmp).catch(() => undefined);
 		}
 	}
 

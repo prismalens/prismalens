@@ -65,10 +65,11 @@ export function latestBackup(workspaceDir: string): string | null {
 
 async function checkWithDesktop(
 	channel: UpdateChannel,
+	manual: boolean,
 ): Promise<string | null | undefined> {
 	const id = randomUUID();
 	const messages = on(process, "message", {
-		signal: AbortSignal.timeout(15_000),
+		signal: AbortSignal.timeout(manual ? 20_000 : 15_000),
 	});
 	try {
 		process.send?.({ kind: DESKTOP_UPDATE_CHECK, id, channel }, () => {});
@@ -95,6 +96,7 @@ export class AboutService {
 	private refreshing: {
 		channel: UpdateChannel;
 		nightlyOnly: boolean;
+		manual: boolean;
 		done: Promise<UpdateCheckCache>;
 	} | null = null;
 	private readonly desktopCache = new Map<UpdateChannel, UpdateCheckCache>();
@@ -110,16 +112,18 @@ export class AboutService {
 		channel: UpdateChannel,
 		nightlyOnly: boolean,
 		desktop: boolean,
+		manual: boolean,
 	): Promise<UpdateCheckCache> {
 		while (
 			this.refreshing &&
 			(this.refreshing.channel !== channel ||
-				this.refreshing.nightlyOnly !== nightlyOnly)
+				this.refreshing.nightlyOnly !== nightlyOnly ||
+				(manual && !this.refreshing.manual))
 		)
 			await this.refreshing.done;
 		if (!this.refreshing) {
 			const refresh = desktop
-				? checkWithDesktop(channel).then((latest) => {
+				? checkWithDesktop(channel, manual).then((latest) => {
 						const cache: UpdateCheckCache = {
 							checkedAt: this.now(),
 							channel,
@@ -135,11 +139,12 @@ export class AboutService {
 						this.now(),
 						channel,
 						nightlyOnly,
+						manual ? "manual" : "background",
 					);
 			const done = refresh.finally(() => {
 				if (this.refreshing?.done === done) this.refreshing = null;
 			});
-			this.refreshing = { channel, nightlyOnly, done };
+			this.refreshing = { channel, nightlyOnly, manual, done };
 		}
 		return this.refreshing.done;
 	}
@@ -179,6 +184,7 @@ export class AboutService {
 				updateChannel,
 				nightlyOnly,
 				desktop,
+				opts.force === true,
 			);
 		}
 		const check = !checking
