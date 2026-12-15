@@ -1,0 +1,101 @@
+import {
+	appendFileSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { validAgentVersion } from "../packages/@prismalens/config/dist/agent-compat.js";
+import {
+	homePaths,
+	managedComponents,
+} from "../packages/@prismalens/config/dist/index.js";
+import { AgentChannels } from "../packages/api/dist/src/core/harness/agent-channels.js";
+import {
+	AgentInstallService,
+	qualifyAgent,
+} from "../packages/api/dist/src/core/harness/agent-install.service.js";
+import { agentPins } from "./agent-pins.mjs";
+
+const home = mkdtempSync(join(tmpdir(), "agent qualification "));
+const channels = new AgentChannels({ home, checksOn: () => true });
+const paths = homePaths({ PRISMALENS_HOME: home }, process.platform, {
+	inspect: false,
+});
+
+async function install(component, version, reportFacts) {
+	const installer = new AgentInstallService({
+		home,
+		channels,
+		qualify: (staged) => qualifyAgent(staged, reportFacts),
+	});
+	await installer.install(component, version);
+	const dir = join(paths.agentBin(component), version);
+	const marker = JSON.parse(readFileSync(join(dir, ".complete"), "utf8"));
+	return [
+		dirname(join(dir, marker.entry)),
+		...marker.pathDirs.map((part) => join(dir, part)),
+	];
+}
+
+async function probeAll(file) {
+	const rows = [];
+	for (const component of Object.keys(managedComponents)) {
+		let version;
+		try {
+			const offer = await channels.newest(component);
+			if (!offer) {
+				console.warn(`${component}: no offer for ${process.platform}`);
+				continue;
+			}
+			version = offer.version;
+			if (!validAgentVersion(component, version))
+				throw new Error(`Invalid component version: ${version}`);
+			let mismatches;
+			await install(component, version, (facts) => {
+				mismatches = facts;
+			});
+			if (!mismatches) throw new Error("No initialize facts reported");
+			if (mismatches.length) {
+				const note = mismatches.join("; ");
+				rows.push([component, version, "fail", note]);
+				console.error(component, version, note);
+				process.exitCode = 1;
+				continue;
+			}
+			rows.push([component, version, "pass", ""]);
+			console.log(`${component} ${version}: passed product qualification`);
+		} catch (error) {
+			console.error(component, version, error);
+			// The installer also reports timeouts and runner errors as version or qualification failures.
+			if (validAgentVersion(component, version))
+				rows.push([component, version, "unrated", ""]);
+			process.exitCode = 1;
+		}
+	}
+	if (!rows.length)
+		throw new Error("No managed component produced a probe result");
+	writeFileSync(file, rows.map((row) => row.join("\t")).join("\n") + "\n");
+}
+
+const [component, requested] = process.argv.slice(2);
+if (component === "--all") await probeAll(requested);
+else {
+	const version =
+		requested === "--candidate"
+			? agentPins().find((pin) => pin.agent === component)?.cli.version
+			: requested;
+	if (
+		!Object.hasOwn(managedComponents, component) ||
+		!validAgentVersion(component, version)
+	)
+		throw new Error("Expected a managed component and version");
+	const bins = await install(component, version);
+	const bin = bins.join(delimiter);
+	if (requested === "--candidate") {
+		appendFileSync(process.env.GITHUB_PATH, bins.join("\n") + "\n");
+		appendFileSync(process.env.GITHUB_ENV, `MANAGED_AGENT_BIN=${bin}\n`);
+	}
+	console.log(bin);
+}

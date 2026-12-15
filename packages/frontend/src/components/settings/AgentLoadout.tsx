@@ -55,7 +55,12 @@ const GLOBAL = "global";
 
 /** The state's word; a PrismaLens item not sent says why in its own note. */
 export function loadedStateWord(item: LoadedItem): string {
-	if (item.state === "not-sent" && item.note) return item.note;
+	if (
+		item.note &&
+		(item.state === "not-sent" ||
+			(item.state === "failed" && item.scope === "prismalens"))
+	)
+		return item.note;
 	return MARKS.loadedState.words[item.state];
 }
 
@@ -157,7 +162,10 @@ export function AgentLoadoutView({
 				</p>
 			)}
 			{LOADED_KINDS.map((kind) => {
-				const items = loadout.items.filter((i) => i.kind === kind);
+				const items = loadout.items.filter(
+					(i) =>
+						i.kind === kind && (loadout.readable || i.scope === "prismalens"),
+				);
 				return (
 					<SettingGroup
 						key={kind}
@@ -166,10 +174,13 @@ export function AgentLoadoutView({
 						className="mt-5"
 						testId={`loadout-group-${kind}`}
 					>
-						{!loadout.readable ? (
+						{!loadout.readable && (
 							<p className="text-meta text-text-3">{NOT_READABLE}</p>
-						) : items.length === 0 ? (
-							<p className="text-meta text-text-3">None found</p>
+						)}
+						{items.length === 0 ? (
+							loadout.readable && (
+								<p className="text-meta text-text-3">None found</p>
+							)
 						) : (
 							<Pool>
 								{items.map((item) => (
@@ -193,6 +204,7 @@ function UseSharedSetRow({ id }: { id: string }) {
 	const set = useSharedSet().data;
 	const change = useSetSharedMembership();
 	const s = settingOf("agent.useSharedSet");
+	if (set?.unreadable) return null;
 	const member =
 		!!set &&
 		(set.instructionsFor.includes(id) ||

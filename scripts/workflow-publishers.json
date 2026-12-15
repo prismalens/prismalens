@@ -509,20 +509,9 @@
 		"call": null,
 		"steps": [
 			{
-				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-				"with": null,
-				"env": null
-			},
-			{
-				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
-				"with": null,
-				"env": null
-			},
-			{
 				"uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
 				"with": {
-					"node-version-file": ".nvmrc",
-					"cache": "pnpm",
+					"node-version": "24",
 					"registry-url": "https://registry.npmjs.org"
 				},
 				"env": null
@@ -533,23 +522,15 @@
 				"env": null
 			},
 			{
-				"run": "pnpm install --frozen-lockfile",
-				"cwd": ".",
+				"uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+				"with": {
+					"name": "adapter-release"
+				},
 				"env": null
 			},
 			{
-				"run": "pnpm --filter @prismalens/agent-adapters build",
+				"run": "npm publish ./prismalens-agent-adapters-*.tgz --access public --provenance",
 				"cwd": ".",
-				"env": null
-			},
-			{
-				"run": "node --test packages/@prismalens/agent-adapters/scripts/pack.test.mjs",
-				"cwd": ".",
-				"env": null
-			},
-			{
-				"run": "npm publish \"$(node scripts/pack.mjs | tail -1)\" --access public --provenance",
-				"cwd": "packages/@prismalens/agent-adapters",
 				"env": null
 			}
 		]
@@ -995,10 +976,58 @@
 			{
 				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
 				"with": {
-					"persist-credentials": false,
-					"sparse-checkout": ".github/actions\nscripts\n",
-					"sparse-checkout-cone-mode": false
+					"persist-credentials": false
 				},
+				"env": null
+			},
+			{
+				"uses": "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115",
+				"with": null,
+				"env": null
+			},
+			{
+				"uses": "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
+				"with": {
+					"node-version-file": ".nvmrc",
+					"cache": "pnpm"
+				},
+				"env": null
+			},
+			{
+				"run": "pnpm install --frozen-lockfile --ignore-scripts",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"run": "pnpm --filter \"@prismalens/config...\" build",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+				"with": {
+					"ref": "agent-compat",
+					"path": "compat-data",
+					"persist-credentials": "${{ !inputs.dry-run && github.ref == 'refs/heads/main' }}"
+				},
+				"env": null
+			},
+			{
+				"uses": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+				"with": {
+					"pattern": "managed-*",
+					"path": "evidence"
+				},
+				"env": null
+			},
+			{
+				"run": "shopt -s nullglob\nfiles=(\"$GITHUB_WORKSPACE\"/evidence/managed-probes-*/probe-failures-*.tsv \"$GITHUB_WORKSPACE\"/evidence/managed-leg-*/leg-*.json)\ncd compat-data\nnode ../scripts/agent-compat.mjs apply \"${files[@]}\"\ngit diff -- agent-compat.json",
+				"cwd": ".",
+				"env": null
+			},
+			{
+				"run": "git diff --quiet -- agent-compat.json && exit 0\ngit -c user.name=github-actions[bot] -c user.email=41898729+github-actions[bot]@users.noreply.github.com commit -m \"chore: refresh managed agent compatibility\" -- agent-compat.json\ngit push origin HEAD:agent-compat",
+				"cwd": "compat-data",
 				"env": null
 			},
 			{

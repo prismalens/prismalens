@@ -12,8 +12,10 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { registerHooks } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 const version = "0.6.0-nightly.20261213.1";
@@ -80,6 +82,7 @@ function archiveFixture(
 	empty = false,
 	exits = false,
 	wal = false,
+	sqlite = false,
 ) {
 	const source = join(args.root, "archive-source");
 	const archive = join(args.root, "producer.tar");
@@ -88,23 +91,60 @@ function archiveFixture(
 		const top = join(source, "prismalens-0.6.0-test");
 		const bin = join(top, "app", "dist", "bin");
 		mkdirSync(bin, { recursive: true });
+		writeFileSync(join(top, "app", "package.json"), '{"type":"module"}');
 		writeFileSync(
 			join(bin, "prismalens.js"),
 			`import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
+import crypto from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
 const argv = process.argv.slice(1);
 const args = argv.slice(1);
-const save = (stopped) => fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, stopped, install: process.env.PRISMALENS_INSTALL, log: process.env.PRISMALENS_LOG_FILE_LOCATION }));
-save(null);
 const home = args[args.indexOf("--home") + 1];
+if (args[0] === "pair") {
+ if (args.join("\\n") !== ["pair", "--operator", "--home", JSON.parse(fs.readFileSync(${JSON.stringify(record)})).argv[3]].join("\\n")) process.exit(2);
+ console.log("Open: http://127.0.0.1:1/pair#synthetic-token");
+ process.exit(0);
+}
+const requests = [];
+let row = null;
+const save = (stopped) => fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, stopped, requests, key: process.env.PRISMALENS_ENCRYPTION_KEY, install: process.env.PRISMALENS_INSTALL, log: process.env.PRISMALENS_LOG_FILE_LOCATION }));
+save(null);
 for (const name of ["home.json", "config/app.json", "data/prismalens.db", "secrets/encryption.key", "auth.secret", "webhook.secret", "logs/x.log"]) {
  const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "fixture:" + name);
 }
 if (${wal}) fs.writeFileSync(path.join(home, "data/prismalens.db-wal"), "pending");
-const server = http.createServer((req, res) => { res.statusCode = req.url === "/health/ready" ? 200 : 404; res.end(); });
+const seal = (value) => {
+ const iv = crypto.randomBytes(12);
+ const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(process.env.PRISMALENS_ENCRYPTION_KEY, "hex"), iv);
+ const sealed = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+ return Buffer.concat([iv, cipher.getAuthTag(), sealed]).toString("base64");
+};
+const server = http.createServer((req, res) => {
+ let text = "";
+ req.on("data", (chunk) => { text += chunk; });
+ req.on("end", () => {
+  const reply = (status, headers = {}) => { res.writeHead(status, headers); res.end("{}"); };
+  if (req.url === "/health/ready") return reply(200);
+  const sameOrigin = req.headers.origin === "http://" + req.headers.host;
+  if (req.method === "POST" && req.url === "/api/pairing/redeem") {
+   if (!sameOrigin || JSON.parse(text).token !== "synthetic-token") return reply(401);
+   requests.push("redeem");
+   return reply(200, { "set-cookie": "prismalens.device.synthetic=cookie; Path=/; HttpOnly" });
+  }
+  if (req.method === "PUT" && req.url === "/api/settings/agents/shared-set/servers") {
+   if (!sameOrigin || req.headers.cookie !== "prismalens.device.synthetic=cookie") return reply(401);
+   const body = JSON.parse(text);
+   requests.push(body);
+   row = seal([{ ...body, files: [], hash: "synthetic-hash", valuesFor: "synthetic-hash" }]);
+   return reply(200);
+  }
+  reply(404);
+ });
+});
 server.listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
-process.on("message", (message) => { if (message === "prismalens:stop") { setTimeout(() => { for (const name of ["home.json", "config/app.json", "data/prismalens.db"]) fs.writeFileSync(path.join(home, name), "final:" + name); save("message"); server.close(() => process.exit(0)); }, 500); } });
+process.on("message", (message) => { if (message === "prismalens:stop") { setTimeout(() => { for (const name of ["home.json", "config/app.json", "data/prismalens.db"]) fs.writeFileSync(path.join(home, name), "final:" + name); if (${sqlite} && row) { const file = path.join(home, "data/prismalens.db"); fs.rmSync(file); const db = new DatabaseSync(file); db.exec("create table settings (key text primary key, value text)"); db.prepare("insert into settings values (?, ?)").run("AGENT_SHARED_SERVERS", row); db.close(); } save("message"); server.close(() => process.exit(0)); }, 500); } });
 process.on("SIGTERM", () => { save("SIGTERM"); server.close(() => process.exit(0)); });
 `,
 		);
@@ -483,4 +523,105 @@ test("publish requires an asset matching the seed digest and accepts a match on 
 	writeFileSync(asset, bytes);
 	const accepted = publish();
 	assert.equal(accepted.status, 0, accepted.stderr);
+});
+
+// The script tests run unbuilt in CI, so the real schema loads from source.
+async function realStorage() {
+	const source = (path) =>
+		new URL(`../packages/@prismalens/${path}`, import.meta.url).href;
+	const redirects = {
+		"../lazy-schema.js": source("contracts/src/lazy-schema.ts"),
+		"@prismalens/config/lazy-schema": source("config/src/lazy-schema.ts"),
+	};
+	const hooks = registerHooks({
+		resolve: (specifier, context, next) =>
+			Object.hasOwn(redirects, specifier)
+				? { url: redirects[specifier], shortCircuit: true }
+				: next(specifier, context),
+	});
+	try {
+		const { TokenVault } = await import(
+			source("integrations/src/engine/token-vault.ts")
+		);
+		const { SharedMcpServerStoredSchema } = await import(
+			source("contracts/src/schemas/agent-setup.ts")
+		);
+		return { TokenVault, SharedMcpServerStoredSchema };
+	} finally {
+		hooks.deregister();
+	}
+}
+
+test("seed stores a shared server whose row decrypts under the producer digest and parses after an archive round trip with no key files", async (t) => {
+	const args = fixture(t);
+	const root = join(args.root, "run");
+	mkdirSync(root);
+	const out = join(root, "out");
+	const record = join(args.root, "pl-record.json");
+	const archive = archiveFixture(args, record, false, false, false, true);
+	const result = runSeed(root, archive, out);
+	assert.equal(result.status, 0, result.stderr);
+	const digest = createHash("sha256")
+		.update(readFileSync(archive))
+		.digest("hex");
+	const recorded = JSON.parse(readFileSync(record, "utf8"));
+	assert.equal(recorded.key, digest);
+	const server = {
+		name: "survival",
+		def: {
+			type: "stdio",
+			command: recorded.argv[0],
+			args: ["--version"],
+			env: ["SEED_VALUE"],
+		},
+		values: { SEED_VALUE: "synthetic" },
+		recipients: ["codex"],
+		from: null,
+	};
+	assert.deepEqual(recorded.requests, ["redeem", server]);
+
+	const packed = spawnSync("tar", ["-czf", "../../seed.tar.gz", "."], {
+		cwd: out,
+		encoding: "utf8",
+	});
+	assert.equal(packed.status, 0, packed.stderr);
+	const restored = join(args.root, "restored");
+	mkdirSync(restored);
+	const unpacked = spawnSync("tar", ["-xzf", "../seed.tar.gz"], {
+		cwd: restored,
+		encoding: "utf8",
+	});
+	assert.equal(unpacked.status, 0, unpacked.stderr);
+	assert.deepEqual(
+		["secrets", "auth.secret", "webhook.secret"].filter((name) =>
+			existsSync(join(restored, name)),
+		),
+		[],
+	);
+	const marked = JSON.parse(
+		readFileSync(join(restored, "synthetic.json"), "utf8"),
+	);
+	const db = new DatabaseSync(join(restored, "data/prismalens.db"), {
+		readOnly: true,
+	});
+	let row;
+	try {
+		row = db
+			.prepare("select value from settings where key = ?")
+			.get("AGENT_SHARED_SERVERS");
+	} finally {
+		db.close();
+	}
+	assert.equal(row.value.includes("synthetic"), false);
+	const { TokenVault, SharedMcpServerStoredSchema } = await realStorage();
+	const stored = TokenVault.fromHex(marked.producer.sha256).decryptJSON(
+		Buffer.from(row.value, "base64"),
+	);
+	assert.equal(stored.length, 1);
+	assert.deepEqual(SharedMcpServerStoredSchema.parse(stored[0]), {
+		...server,
+		files: [],
+		hash: "synthetic-hash",
+		valuesFor: "synthetic-hash",
+	});
 });

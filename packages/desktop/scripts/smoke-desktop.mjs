@@ -12,9 +12,11 @@
  *   node scripts/smoke-desktop.mjs <out.png>
  */
 
-import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
@@ -22,10 +24,12 @@ import {
 	statSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { listPackage } from "@electron/asar";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
+import { baseEnv, homeDirs } from "../../../scripts/lib/gate-portable.mjs";
 
 requireDisposableWindowsRunner();
 
@@ -55,17 +59,55 @@ function executable() {
 }
 
 const bin = executable();
-const workspace = mkdtempSync(join(tmpdir(), "pl-desktop-smoke-"));
+const resources = process.platform === "darwin" ? "../Resources" : "resources";
+const archive = resolve(dirname(bin), resources, "prismalens.asar");
+const files = listPackage(archive).map((name) => name.replaceAll("\\", "/"));
+const client = "/prismalens/node_modules/@prisma/client";
+const compilers = files.filter(
+	(name) =>
+		name.startsWith(`${client}/runtime/query_compiler_`) &&
+		name.includes(".wasm-base64."),
+);
+assert.deepEqual(
+	compilers.sort(),
+	["fast", "small"].flatMap((variant) =>
+		["js", "mjs"].map(
+			(ext) =>
+				`${client}/runtime/query_compiler_${variant}_bg.sqlite.wasm-base64.${ext}`,
+		),
+	),
+);
+assert(files.includes(`${client}/LICENSE`));
+assert(files.includes("/prismalens/THIRD_PARTY_NOTICES.txt"));
+console.log("Packaged Prisma compilers", compilers);
+
+const scratch = mkdtempSync(join(tmpdir(), "pl-desktop-smoke-"));
+const workspace = join(scratch, "workspace");
+const home = baseEnv({
+	home: join(scratch, "home"),
+	tmp: join(scratch, "tmp"),
+});
+for (const dir of [...homeDirs(home), workspace])
+	mkdirSync(dir, { recursive: true });
+const env = {
+	...process.env,
+	...home,
+	HTTP_PROXY: "http://127.0.0.1:1",
+	HTTPS_PROXY: "http://127.0.0.1:1",
+	NO_PROXY: "127.0.0.1,localhost,::1",
+	NODE_USE_ENV_PROXY: "1",
+	PRISMALENS_TELEMETRY: "off",
+	PRISMALENS_UPDATE_CHECK: "off",
+	PRISMALENS_HOME: workspace,
+};
 // A CI runner's Chromium sandbox helper is not setuid; the smoke runs unsandboxed there.
 const args = process.platform === "linux" ? ["--no-sandbox"] : [];
+args.push("--proxy-server=http://127.0.0.1:1");
 console.log(`launching ${bin} on ${workspace}`);
 rmSync(out, { force: true });
 const child = spawn(bin, args, {
 	env: {
-		...process.env,
-		// Keeps an exported `off`; otherwise a local run counts as internal (#1021).
-		PRISMALENS_TELEMETRY: process.env.PRISMALENS_TELEMETRY || "internal",
-		PRISMALENS_HOME: workspace,
+		...env,
 		PRISMALENS_DESKTOP_SMOKE: out,
 	},
 	stdio: ["inherit", "pipe", "inherit"],
@@ -115,4 +157,20 @@ child.on("close", (code, signal) => {
 	console.log(
 		`ok: ${out} (${bytes} bytes), app quit in ${Math.round(quitMs)}ms with ${code}, lock released`,
 	);
+	const pkg = join(archive, "prismalens");
+	const run = (...args) =>
+		execFileSync(bin, args, {
+			env: {
+				...env,
+				ELECTRON_RUN_AS_NODE: "1",
+				PRISMALENS_RUN_MODE: "electron",
+			},
+			windowsHide: true,
+			stdio: "inherit",
+			timeout: 60_000,
+		});
+	// Separate processes force a new SQLite connection to the database migrated at boot.
+	for (const action of ["write", "read"])
+		run(join(here, "smoke-sqlite.mjs"), pkg, action);
+	run(join(pkg, "dist/bin/prismalens.js"), "doctor");
 });

@@ -6,9 +6,10 @@ import { runFileAgent } from "../../../../@prismalens/agent-host/src/__fixtures_
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { Logger } from "@nestjs/common";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
 import { mcpSourceHash, prepareRunEnv, readMcpSource } from "@prismalens/engine";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const env = await vi.hoisted(async () => {
 	const fs = await import("node:fs");
@@ -54,6 +55,8 @@ const ARG = "arg-sentinel-path";
 
 let prisma: InstanceType<typeof PrismaService>;
 let service: InstanceType<typeof AgentSetupService>;
+let credentials: InstanceType<typeof CredentialsService>;
+let deps: ConstructorParameters<typeof AgentSetupService>;
 let installed = ["claude-code", "codex"];
 /** What each agent's last check said of `mcpCapabilities.http`; absent: never checked. */
 const httpById: Record<string, boolean> = {};
@@ -69,7 +72,7 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	const credentials = new CredentialsService({
+	credentials = new CredentialsService({
 		get: (key: string) =>
 			key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
 	} as unknown as ConstructorParameters<typeof CredentialsService>[0]);
@@ -80,7 +83,8 @@ beforeAll(async () => {
 	const models = {
 		checked: (id: string) => (id in httpById ? { mcpHttp: httpById[id] } : undefined),
 	} as unknown as HarnessModelsService;
-	service = new AgentSetupService(prisma, harness, credentials, models);
+	deps = [prisma, harness, credentials, models];
+	service = new AgentSetupService(...deps);
 	mkdirSync(bin, { recursive: true });
 	writeFileSync(command, "marker-A");
 	mkdirSync(home, { recursive: true });
@@ -533,6 +537,177 @@ describe("What loads merges only a matching session's report (#1180 §3.1)", () 
 		expect(view.items.filter((i) => i.name === "docs").map((i) => [i.scope, i.state])).toEqual([
 			["global", "found"],
 			["repo", "loads"],
+		]);
+	});
+});
+
+describe("a stored set this version can't read", () => {
+	const MESSAGE = "The saved PrismaLens set can't be read by this version; nothing was changed";
+	const unreadableRow = { kind: "mcp", name: "PrismaLens set", scope: "prismalens", state: "failed", note: "Can't be read by this version" };
+	const webDef = { type: "http" as const, url: "https://mcp.example/v1", query: ["key"], headers: [] };
+	const rows = () =>
+		prisma.setting.findMany({ where: { key: { in: [SHARED_SERVERS_KEY, SHARED_SET_KEY] } }, orderBy: { key: "asc" } });
+	const storedRow = () => prisma.setting.findUniqueOrThrow({ where: { key: SHARED_SERVERS_KEY } });
+	const outcome = (p: Promise<unknown>) =>
+		p.then(
+			() => "resolved",
+			(e: { name: string; code?: string; message: string }) => ({ name: e.name, code: e.code, message: e.message }),
+		);
+
+	// The corrupt fixture's one warning stays out of the test output; any other reaches the warnings gate.
+	const EXPECTED_WARNING = 'Unreadable PrismaLens set: [{"code":"invalid_type","path":[0,"hash"]}]';
+	let filtered: { mockRestore(): void };
+	beforeEach(() => {
+		const warn = Logger.prototype.warn;
+		filtered = vi.spyOn(Logger.prototype, "warn").mockImplementation(function (this: Logger, ...args: Parameters<Logger["warn"]>) {
+			if (args.length !== 1 || args[0] !== EXPECTED_WARNING) warn.apply(this, args);
+		});
+	});
+	afterEach(() => {
+		filtered.mockRestore();
+	});
+
+	/** Two servers approved, then `docs` loses `hash`; `web` stays valid, so a partial read would show it. */
+	async function breakStoredSet(recipients = ["claude-code", "codex"]) {
+		await approveDocs(recipients);
+		await approveWeb("/v1", { key: SECRET }, recipients);
+		await service.updateSharedSet({ instructionsFor: ["claude-code"] });
+		const stored = credentials.decryptFromBase64<Record<string, unknown>[]>((await storedRow()).value);
+		delete stored.find((s) => s.name === "docs")?.hash;
+		await prisma.setting.update({
+			where: { key: SHARED_SERVERS_KEY },
+			data: { value: credentials.encryptToBase64(stored) },
+		});
+	}
+
+	it("reads as unreadable with no servers", async () => {
+		await breakStoredSet();
+		const set = await service.sharedSet();
+		expect([set.unreadable, set.servers]).toEqual([true, []]);
+	});
+
+	it.each([
+		["approving a new server", () => service.approveSharedServer({ name: "extra", def: docsDef, values: {}, recipients: ["codex"], from: null })],
+		["a value update", () => service.approveSharedServer({ name: "web", def: webDef, values: { key: "new-value" }, recipients: ["claude-code", "codex"], from: null })],
+		["a recipients change", () => service.approveSharedServer({ name: "web", def: webDef, values: {}, recipients: [], from: null })],
+		["removing a server", () => service.removeSharedServer("docs")],
+		["removing a name that is not there", () => service.removeSharedServer("absent")],
+		["adding an agent's membership", () => service.setMembership("copilot", true)],
+		["dropping an agent's membership", () => service.setMembership("claude-code", false)],
+	])("refuses %s with the exact error and leaves both rows as they were", async (_path, write) => {
+		await breakStoredSet();
+		const before = await rows();
+		const got = await outcome(write());
+		expect([got, await rows()]).toEqual([{ name: "AgentSetupError", code: "BAD_REQUEST", message: MESSAGE }, before]);
+	});
+
+	it("What loads shows one failed row for the set and no server of it", async () => {
+		await breakStoredSet();
+		const items = (await service.loadout({ id: "codex" })).items.filter((i) => i.scope === "prismalens" && i.kind === "mcp");
+		expect(items).toMatchObject([unreadableRow]);
+	});
+
+	it("What loads keeps the failed set row among its 500 rows when 500 skills are on disk", async () => {
+		await breakStoredSet();
+		const skills = join(home, ".claude", "skills");
+		try {
+			for (let i = 0; i < 500; i++) {
+				mkdirSync(join(skills, `s${i}`), { recursive: true });
+				writeFileSync(join(skills, `s${i}`, "SKILL.md"), "x");
+			}
+			const { items } = await service.loadout({ id: "claude-code" });
+			expect([items.length, items.filter((i) => i.name === "PrismaLens set")]).toEqual([
+				500,
+				[{ ...unreadableRow, path: null, disk: false, reported: null }],
+			]);
+		} finally {
+			rmSync(skills, { recursive: true, force: true });
+		}
+	});
+
+	it("delivers no shared server and no stored value to a run, over ACP or through a run file", async () => {
+		await breakStoredSet(["claude-code", runFileAgent.id]);
+		const cwd = join(env.root, "unreadable-ws");
+		const runDir = join(env.root, "unreadable-run");
+		mkdirSync(cwd, { recursive: true });
+		const acp = await service.forRun("claude-code", cwd);
+		const shared = await service.forRun(runFileAgent.id, cwd);
+		const run = prepareRunEnv({ harness: runFileAgent.id, descriptor: runFileAgent, cwd, runDir, shared, hostEnv: {} });
+		const sent = JSON.stringify([acp, shared, run.args, run.env]);
+		expect([acp.servers, acp.hidden, shared.servers, shared.hidden, sent.includes("pl-"), sent.includes(SECRET)]).toEqual([
+			[],
+			[],
+			[],
+			[],
+			false,
+			false,
+		]);
+	});
+
+	it("logs the schema issue once however often the row is read, without a value, argument or URL", async () => {
+		await breakStoredSet();
+		vi.resetModules();
+		const fresh = await import("./agent-setup.service.js");
+		const spies = (["log", "warn", "error", "debug", "verbose"] as const).map((level) =>
+			vi.spyOn(Logger.prototype, level).mockImplementation(() => {}),
+		);
+		try {
+			const first = new fresh.AgentSetupService(...deps);
+			await first.sharedSet();
+			await first.sharedSet();
+			await first.loadout({ id: "codex" });
+			await first.forRun("codex", env.root);
+			await first.removeSharedServer("docs").catch(() => undefined);
+			await new fresh.AgentSetupService(...deps).sharedSet();
+			const calls = spies.flatMap((s) => s.mock.calls).map((args) => JSON.stringify(args));
+			const text = calls.join("\n");
+			expect([
+				calls.filter((c) => c.includes("hash")).length,
+				[SECRET, ARG, command.replaceAll("\\", "\\\\"), "mcp.example"].filter((v) => text.includes(v)),
+			]).toEqual([1, []]);
+		} finally {
+			for (const s of spies) s.mockRestore();
+		}
+	});
+
+	it("a row that does not decrypt still throws the cipher's error, and is left as it was", async () => {
+		await approveDocs();
+		await prisma.setting.update({ where: { key: SHARED_SERVERS_KEY }, data: { value: "bm90LWEtY2lwaGVydGV4dA==" } });
+		const before = await rows();
+		let cipher = "";
+		try {
+			credentials.decryptFromBase64(before[0]?.value ?? "");
+		} catch (e) {
+			cipher = (e as Error).message;
+		}
+		const thrown = async (p: Promise<unknown>) => p.then(() => "resolved", (e: Error) => e.message);
+		expect([
+			cipher.length > 0,
+			await thrown(service.sharedSet()),
+			await thrown(approveWeb("/v1", { key: SECRET })),
+			await rows(),
+		]).toEqual([true, cipher, cipher, before]);
+	});
+
+	it("a readable set, or none, is not marked unreadable through approve, value update, recipients and remove", async () => {
+		const state = async () => {
+			const set = await service.sharedSet();
+			return [set.unreadable, set.servers.map((s) => [s.name, s.recipients, s.missingValues])];
+		};
+		const none = await state();
+		await approveDocs(["codex"]);
+		await approveWeb("/v1", { key: SECRET });
+		await approveWeb("/v1", { key: "new-value" });
+		const updated = (await service.storedServers()).find((s) => s.name === "web")?.values;
+		await approveWeb("/v1", {}, ["codex"]);
+		await service.setMembership("claude-code", true);
+		const both = await state();
+		await service.removeSharedServer("docs");
+		expect([none, updated, both, await state()]).toEqual([
+			[false, []],
+			{ key: "new-value" },
+			[false, [["docs", ["codex", "claude-code"], []], ["web", ["codex", "claude-code"], []]]],
+			[false, [["web", ["codex", "claude-code"], []]]],
 		]);
 	});
 });

@@ -2,12 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { ChildProcess, type SpawnOptions } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { type SpawnImpl, spawnProgram } from "./spawn-program.js";
-import { versionOf } from "./process.js";
+import { probeVersion, versionOf } from "./process.js";
 
 it("aborting a version probe sends SIGKILL and returns no version", async () => {
 	const kill = vi.spyOn(ChildProcess.prototype, "kill");
@@ -21,6 +21,26 @@ it("aborting a version probe sends SIGKILL and returns no version", async () => 
 		expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
 	} finally {
 		kill.mockRestore();
+	}
+});
+
+it.each([
+	[
+		"Copilot's sentence-ending period",
+		"GitHub Copilot CLI 1.0.126.\nRun 'copilot update' to check for updates.\n",
+		"1.0.126",
+	],
+	["a dotted prerelease before a period", "tool 1.2.3-beta.1.\n", "1.2.3-beta.1"],
+	["Cursor's build suffix", "2026.12.10-bbb5732\n", "2026.12.10-bbb5732"],
+])("versionOf reads the version from output with %s", async (_name, printed, version) => {
+	const dir = mkdtempSync(join(tmpdir(), "version-of-"));
+	try {
+		const bin = join(dir, "tool");
+		writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(printed)});\n`);
+		chmodSync(bin, 0o755);
+		expect(await versionOf(bin)).toBe(version);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
 	}
 });
 
@@ -229,4 +249,98 @@ describe("spawnProgram starting real programs", () => {
 			});
 		},
 	);
+});
+
+/** A real program in the scratch dir that runs `body` under node, whatever arguments it is given. */
+function program(name: string, body: string): string {
+	const script = join(scratch, `${name}.cjs`);
+	if (process.platform === "win32") {
+		writeFileSync(script, body);
+		const cmd = join(scratch, `${name}.cmd`);
+		writeFileSync(cmd, `@"${process.execPath}" "${script}" %*\r\n`);
+		return cmd;
+	}
+	writeFileSync(script, `#!${process.execPath}\n${body}`, { mode: 0o755 });
+	return script;
+}
+
+function isAlive(pid: number): boolean {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (err) {
+		if ((err as NodeJS.ErrnoException).code === "ESRCH") return false;
+		throw err;
+	}
+}
+
+describe("probeVersion on real programs", () => {
+	it("returns the version a program prints", async () => {
+		expect(await probeVersion(process.execPath, 5000)).toEqual({ version: process.versions.node });
+	});
+
+	it("reports timeout for a program that does not answer in time", async () => {
+		const bin = program("slow", 'setTimeout(() => console.log("1.2.3"), 3000);');
+		expect(await probeVersion(bin, 300)).toEqual({ failure: "timeout" });
+	});
+
+	it.skipIf(WINDOWS_ONLY)(
+		"on timeout settles only after the child's close, with its descendant dead (Windows only: a .cmd shim puts the program behind cmd.exe)",
+		async () => {
+			const pidFile = join(scratch, "probe-tree.pid");
+			// The descendant inherits stdout and exits by itself if the probe leaves it running.
+			const bin = program(
+				"probe-tree",
+				`const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { stdio: ["ignore", "inherit", "ignore"] });
+require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(c.pid));
+setTimeout(() => {}, 20000);`,
+			);
+			const closed: ChildProcess[] = [];
+			const realEmit = ChildProcess.prototype.emit;
+			const emit = vi.spyOn(ChildProcess.prototype, "emit").mockImplementation(function (this: ChildProcess, event, ...args) {
+				if (event === "close" && this.spawnargs.some((a) => a.includes("probe-tree"))) closed.push(this);
+				return realEmit.call(this, event, ...args);
+			});
+			let pid: number | undefined;
+			try {
+				const result = await probeVersion(bin, 3000);
+				// Read at once: any wait here would let the kill finish after the probe settled.
+				const closedAtResult = closed.length;
+				pid = Number(readFileSync(pidFile, "utf8"));
+				const aliveAtResult = isAlive(pid);
+				expect(result).toEqual({ failure: "timeout" });
+				expect({ closedAtResult, aliveAtResult }).toEqual({ closedAtResult: 1, aliveAtResult: false });
+			} finally {
+				emit.mockRestore();
+				if (pid && isAlive(pid)) process.kill(pid);
+			}
+		},
+		30_000,
+	);
+
+	it("reports exit and the code for a program that exits 7", async () => {
+		const bin = program("exit7", "process.exit(7);");
+		expect(await probeVersion(bin, 5000)).toEqual({ failure: "exit", code: 7 });
+	});
+
+	it("reports output for a program that prints no version", async () => {
+		const bin = program("garbled", 'console.log("not a version");');
+		expect(await probeVersion(bin, 5000)).toEqual({ failure: "output" });
+	});
+
+	it("reports spawn for a command that does not exist", async () => {
+		expect(await probeVersion(join(scratch, "missing-command"), 5000)).toEqual({ failure: "spawn" });
+	});
+
+	it("reports cancelled when its signal aborts", async () => {
+		const controller = new AbortController();
+		const probe = probeVersion(process.execPath, 5000, process.env, process.cwd(), controller.signal);
+		controller.abort();
+		expect(await probe).toEqual({ failure: "cancelled" });
+	});
+
+	it("leaves versionOf returning the version string, or null on failure", async () => {
+		expect(await versionOf(process.execPath, 5000)).toBe(process.versions.node);
+		expect(await versionOf(program("exit7-string", "process.exit(7);"), 5000)).toBeNull();
+	});
 });

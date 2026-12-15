@@ -383,6 +383,7 @@ describe("schedule sign-in choice (#1398)", () => {
 		createdAt: "2026-01-01T00:00:00Z",
 		endpoint: null,
 		checked: null,
+		localDefault: { permission: null },
 	};
 	beforeEach(async () => {
 		agents = {

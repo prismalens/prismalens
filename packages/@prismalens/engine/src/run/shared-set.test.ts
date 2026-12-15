@@ -13,6 +13,7 @@ import {
 	resolveCommand,
 	ShareRefused,
 	sharedServerHash,
+	sharedServerName,
 } from "./shared-set.js";
 
 const dir = mkdtempSync(join(tmpdir(), "pl-shared-"));
@@ -62,6 +63,13 @@ const http = (over: Partial<SharedMcpServerStored> = {}): SharedMcpServerStored 
 		...over,
 	};
 };
+
+// Permission grants are keyed on this name, so it cannot change under an installed set.
+describe("sharedServerName", () => {
+	it("names the shared server github exactly pl-github", () => {
+		expect(sharedServerName("github")).toBe("pl-github");
+	});
+});
 
 describe("deliverShared (#1180 §3.3)", () => {
 	it("sends a recipient's bound stdio server as pl-<name>, values from storage, and lists every value to hide", async () => {

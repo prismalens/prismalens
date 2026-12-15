@@ -9,6 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { EffortChip, ModelChip } from "./AgentPicker";
 
+const h = vi.hoisted(() => ({ check: vi.fn() }));
+
 const GOOGLE_MODEL = "google/gemini-4-neon";
 
 const opencode: HarnessStatus = {
@@ -56,7 +58,7 @@ vi.mock("@/lib/api/hooks", () => ({
 		isLoading: false,
 	}),
 	useUpdateHarnessSettings: () => ({ mutate: vi.fn(), isPending: false }),
-	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+	useCheckHarness: () => ({ mutate: h.check, isPending: false }),
 }));
 
 (
@@ -179,6 +181,85 @@ describe("ModelChip", () => {
 			mockSettings = { harness: "opencode", models: {} };
 			document.body.innerHTML = "";
 		}
+	});
+
+	describe("an isolated instance", () => {
+		type IsolatedHarness = HarnessStatus & { agentInstance: string };
+
+		const openIsolated = async (isolated: IsolatedHarness) => {
+			const host = document.createElement("div");
+			document.body.appendChild(host);
+			const root = createRoot(host);
+			await act(async () =>
+				root.render(
+					<TooltipProvider>
+						<ModelChip harness={isolated} model="" onPick={vi.fn()} />
+					</TooltipProvider>,
+				),
+			);
+			await act(async () =>
+				(
+					host.querySelector("[data-testid=agent-picker]") as HTMLButtonElement
+				).click(),
+			);
+			return async () => {
+				await act(async () => root.unmount());
+				host.remove();
+				document.body.innerHTML = "";
+			};
+		};
+
+		it("lists the models its own login offered, not the external login's list", async () => {
+			h.check.mockReset();
+			const isolated: IsolatedHarness = {
+				...opencode,
+				agentInstance: "work",
+				models: {
+					source: "harness",
+					asOf: "",
+					entries: [
+						{ id: "work/alpha", name: "Work Alpha", status: null },
+						{ id: "work/beta", name: "Work Beta", status: null },
+					],
+				},
+			};
+			const close = await openIsolated(isolated);
+			try {
+				expect(
+					Array.from(
+						document.body.querySelectorAll("[data-testid=model-option]"),
+					).map((row) => row.textContent),
+				).toEqual(["Work Alpha", "Work Beta"]);
+			} finally {
+				await close();
+			}
+		});
+
+		it("asks for a check of that instance when its list is empty and unchecked", async () => {
+			h.check.mockReset();
+			const isolated: IsolatedHarness = {
+				...opencode,
+				agentInstance: "work",
+				models: { source: "harness", asOf: "", entries: [] },
+				checked: null,
+			};
+			const close = await openIsolated(isolated);
+			try {
+				const pending = document.body.querySelector(
+					"[data-testid=model-pending]",
+				) as HTMLButtonElement | null;
+				if (!pending) throw new Error("model-pending button not rendered");
+				expect(
+					document.body.querySelectorAll("[data-testid=model-option]"),
+				).toHaveLength(0);
+				await act(async () => pending.click());
+				expect(h.check.mock.calls).toEqual([
+					[{ id: "opencode", agentInstance: "work" }],
+				]);
+			} finally {
+				await close();
+			}
+		});
 	});
 
 	it("shows the OpenCode logo when the model names no maker", () => {

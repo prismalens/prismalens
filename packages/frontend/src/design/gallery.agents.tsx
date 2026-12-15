@@ -86,6 +86,7 @@ const loadout: AgentLoadout = {
 };
 
 const set: SharedSet = {
+	unreadable: false,
 	decided: "shared",
 	instructions:
 		"Prefer read-only commands. Name the file and line for every claim.",

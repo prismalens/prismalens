@@ -52,6 +52,7 @@ beforeEach(() => {
 		instructionsFor: [],
 		revision: "r0",
 		servers: [],
+		unreadable: false,
 	};
 	mockSources = [{ agent: "codex", path: "~/.codex/config.toml", key: "docs" }];
 });
@@ -88,6 +89,12 @@ describe("SharedSetOffer", () => {
 
 	it("is not shown once the person has chosen", async () => {
 		mockSet = { ...(mockSet as SharedSet), decided: "as-is" };
+		await render();
+		expect(byId("shared-set-offer")).toBeNull();
+	});
+
+	it("is not shown, though undecided, when the stored set can't be read", async () => {
+		mockSet = { ...(mockSet as SharedSet), unreadable: true };
 		await render();
 		expect(byId("shared-set-offer")).toBeNull();
 	});

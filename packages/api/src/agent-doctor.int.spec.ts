@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DATABASE_FILE, homePaths, openHome } from "@prismalens/config";
 import type { HarnessId } from "@prismalens/config/harness";
+import { TokenVault } from "@prismalens/integrations";
 import { HarnessModelsService } from "./core/harness/harness-models.service.js";
 import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
 import { HarnessService } from "./core/harness/harness.service.js";
@@ -233,6 +234,46 @@ describe("agentDoctor (#1486)", () => {
 		probeHarness.mockClear();
 		expect(await doctor()).toContain("Claude Code: Incompatible (shared sign-in)");
 		expect(probeHarness).not.toHaveBeenCalled();
+	});
+
+	const UNREADABLE = "PrismaLens set: can't be read by this version; nothing is sent until it is.";
+	const DELIVERY = "This affects shared servers only. Saved instructions still go to their recipients.";
+	const sharedServer = {
+		name: "docs",
+		def: { type: "http", url: "https://mcp.example/v1", query: [], headers: [] },
+		files: [],
+		values: {},
+		hash: "h1",
+		valuesFor: "h1",
+		recipients: ["claude-code"],
+		from: null,
+	};
+	const { hash: _, ...hashless } = sharedServer;
+
+	it.each([
+		["one element lacks `hash`", [sharedServer, { ...hashless, name: "web" }], [UNREADABLE, DELIVERY]],
+		["every element is whole", [sharedServer], []],
+		["no set is stored", null, []],
+	])("says the stored PrismaLens set can't be read only when it can't: %s", async (_case, servers, expected) => {
+		const key = "ab".repeat(32);
+		vi.stubEnv("PRISMALENS_ENCRYPTION_KEY", key);
+		const { store } = world();
+		if (servers) {
+			const value = TokenVault.fromHex(key).encryptJSON(servers).toString("base64");
+			store.AGENT_SHARED_SERVERS = { key: "AGENT_SHARED_SERVERS", value, type: "encrypted" };
+		}
+		const before = structuredClone(store);
+		const lines = await doctor();
+		expect([lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions")), store]).toEqual([expected, before]);
+	});
+
+	it("does not promise instruction delivery when the stored servers cannot be decrypted", async () => {
+		vi.stubEnv("PRISMALENS_ENCRYPTION_KEY", "ab".repeat(32));
+		const { store } = world();
+		const value = TokenVault.fromHex("cd".repeat(32)).encryptJSON([sharedServer]).toString("base64");
+		store.AGENT_SHARED_SERVERS = { key: "AGENT_SHARED_SERVERS", value, type: "encrypted" };
+		const lines = await doctor();
+		expect(lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions"))).toEqual([UNREADABLE]);
 	});
 
 	it("counts repeated failures to record what a run left running", async () => {

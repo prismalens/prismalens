@@ -30,6 +30,7 @@ import {
 } from "react";
 import {
 	defaultAccessOf,
+	forLogin,
 	modelName,
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
@@ -437,7 +438,9 @@ export function ThreadPage({ id }: { id: string }) {
 	usePageTitle(title);
 	const harness = harnesses.find((h) => h.id === inv?.harness);
 	// A thread whose agent never started recorded none: its next send runs the default (#1101 6).
-	const boxHarness = inv?.harness ? harness : effective;
+	const boxHarness = inv?.harness
+		? forLogin(harness, instances, inv.agentInstance)
+		: effective;
 	const repo = useRepository(inv?.repositoryId ?? "");
 	const service = useService(inv?.repositoryId ? "" : (inv?.serviceId ?? ""));
 	const workspace = inv?.workspace;

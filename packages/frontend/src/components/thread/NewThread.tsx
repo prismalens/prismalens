@@ -16,7 +16,7 @@ import {
 	defaultAccessOf,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
-import { composerGate } from "@/components/agent/agent-choice";
+import { composerGate, forLogin } from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
 import { CHIP } from "@/components/agent/chip";
 import { InstancePicker } from "@/components/agent/InstancePicker";
@@ -219,8 +219,9 @@ export function NewThread({
 			serviceId?: string;
 		};
 	} | null>(null);
-	const harness =
+	const selected =
 		choice.harnesses.find((h) => h.id === picked.harness) ?? choice.effective;
+	const harness = forLogin(selected, choice.instances, picked.agentInstance);
 	// A picked agent is sent even before the agent list loads.
 	const hid = (picked.harness ?? harness?.id) as HarnessId | undefined;
 	const model =
@@ -249,22 +250,9 @@ export function NewThread({
 	const accessLevel =
 		picked.accessLevel ?? defaultAccessOf(harness, choice.axes).level.level;
 	// A note starts no run, so nothing about the agent applies to it.
-	// A picked instance answers for itself: its own check, not the host login's.
-	const instance = picked.agentInstance
-		? choice.instances?.find((i) => i.id === picked.agentInstance)
-		: undefined;
 	const gate =
 		harness && !choice.isLoading && !(incident && note)
-			? composerGate(
-					instance
-						? {
-								...harness,
-								checked: instance.checked,
-								providerSignIn: undefined,
-							}
-						: harness,
-					model,
-				)
+			? composerGate(harness, model)
 			: {};
 
 	const agentMode = picked.agentMode ?? null;

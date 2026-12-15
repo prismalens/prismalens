@@ -16,15 +16,15 @@ import {
 } from "@prismalens/contracts";
 import {
 	Gauge,
-	Hand,
+	Lock,
 	type LucideIcon,
 	Pencil,
 	Plus,
 	RefreshCw,
 	Ruler,
 	Shield,
+	ShieldOff,
 	Star,
-	TriangleAlert,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
@@ -81,6 +81,7 @@ import {
 	chipModel,
 	defaultModel,
 	knownChip,
+	type LoginHarness,
 	modelName,
 	modelState,
 	rememberChip,
@@ -189,7 +190,7 @@ export function ModelChip({
 	emptyName,
 	known,
 }: {
-	harness: HarnessStatus | undefined;
+	harness: LoginHarness | undefined;
 	model: string;
 	/** Named while the agent list loads: a thread's recorded agent and model, or the default's last name. */
 	known?: { agent: string; model?: string | null } | "default";
@@ -216,6 +217,7 @@ export function ModelChip({
 		const pin =
 			prefs.selection?.pinnedBy === "env" ? prefs.selection.harness : null;
 		const onList = harnesses
+			.map((h) => (harness?.agentInstance && h.id === harness.id ? harness : h))
 			.filter((h) => (pin ? h.id === pin : true))
 			.filter(
 				(h) => (!h.off || h.id === pin) && (h.runnable || h.id === harness?.id),
@@ -312,7 +314,7 @@ export function ModelChip({
 				: (onList.find((h) => h.id === tile) ?? onList[0]);
 		const options: PickerOption[] = !shown
 			? starredRows
-			: ((h): PickerOption[] => {
+			: ((h: LoginHarness): PickerOption[] => {
 					const state = modelState(h);
 					if (state === "pending")
 						return [
@@ -320,7 +322,13 @@ export function ModelChip({
 								id: `check::${h.id}`,
 								name: check.isPending ? "Checking" : "List its models",
 								icon: RefreshCw,
-								run: () => check.mutate({ id: h.id as HarnessId }),
+								run: () =>
+									check.mutate({
+										id: h.id as HarnessId,
+										...(h.agentInstance
+											? { agentInstance: h.agentInstance }
+											: {}),
+									}),
 								testId: "model-pending",
 							},
 						];
@@ -365,15 +373,24 @@ export function ModelChip({
 			: undefined;
 	const shown =
 		!model && emptyName ? emptyName : (own ?? chipModel(harness, model));
-	const early = isLoading
-		? knownChip(known === "default" ? null : known)
-		: null;
+	const early =
+		isLoading && !harness?.agentInstance
+			? knownChip(known === "default" ? null : known)
+			: null;
 	const asDefault = known === "default";
 	const agentId = harness?.id;
 	useEffect(() => {
-		if (!isLoading && agentId && !emptyName)
+		if (!isLoading && agentId && !emptyName && !harness?.agentInstance)
 			rememberChip(agentId, model, shown, asDefault);
-	}, [isLoading, agentId, model, shown, emptyName, asDefault]);
+	}, [
+		isLoading,
+		agentId,
+		model,
+		shown,
+		emptyName,
+		asDefault,
+		harness?.agentInstance,
+	]);
 	const markId = harness?.id ?? early?.agent;
 	// The chip shows who makes the model it names, as its row does; the agent only while none is named.
 	const maker =
@@ -427,7 +444,7 @@ export function ModelChip({
 				value={harness ? pickId(harness, current ?? "") : ""}
 				onChange={(id) => {
 					const [hid, ...rest] = id.split("::");
-					const h = harnesses.find((x) => x.id === hid);
+					const h = onList.find((x) => x.id === hid);
 					if (h) onPick(h, rest.join("::"));
 				}}
 				display={{
@@ -580,12 +597,12 @@ export function EffortChip({
 	);
 }
 
-/** The level-less fallback's icons, where an agent lists no modes. */
+/** Use the same level for the icon and label when an agent maps several levels to one mode. */
 const LEVEL_ICON: Record<AccessLevel, LucideIcon> = {
-	supervised: Hand,
+	supervised: Lock,
 	"auto-edits": Pencil,
 	auto: Shield,
-	"full-access": TriangleAlert,
+	"full-access": ShieldOff,
 };
 
 /**
@@ -623,12 +640,6 @@ export function ModeChip({
 	testId?: string;
 }) {
 	const modes = agentModes(harness);
-	// A level above the agent's own default carries the warn mark (#1101 category 6 item 4).
-	const base = ACCESS_LEVELS.indexOf(
-		harness?.localDefault?.permission?.level ?? "supervised",
-	);
-	const above = (l: AccessLevel | null) =>
-		!!l && ACCESS_LEVELS.indexOf(l) > base;
 	if (!modes) {
 		return (
 			<Picker
@@ -638,7 +649,7 @@ export function ModeChip({
 					id: `level:${l}`,
 					name: ACCESS_LEVEL_LABEL[l],
 					description: ACCESS_LEVEL_LINE[l],
-					...(above(l) ? { warn: true } : {}),
+					warn: l === "full-access",
 					icon: LEVEL_ICON[l],
 					testId: `access-level-${l}`,
 				}))}
@@ -679,9 +690,9 @@ export function ModeChip({
 				return {
 					id: m.id,
 					name,
-					icon: modeIcon(m.id),
+					icon: mapped ? LEVEL_ICON[mapped] : modeIcon(m.id),
 					...(said ? { description: said } : {}),
-					...(above(mapped) || modeIsDanger(m.id) ? { warn: true } : {}),
+					warn: mapped === "full-access" || modeIsDanger(m.id),
 					testId: `access-mode-${m.id}`,
 				};
 			})}

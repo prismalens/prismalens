@@ -1,30 +1,61 @@
 name: Publish agent adapters
 
-# By hand only: the package's pins move with the agent registry, not with a release.
 on:
   workflow_dispatch:
+  workflow_call:
+  schedule:
+    - cron: "47 5 * * *"
+
+concurrency:
+  group: publish-agent-adapters
+  cancel-in-progress: false
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
-  publish:
+  prepare:
+    if: github.repository == 'prismalens/prismalens' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      tarball: ${{ steps.bundle.outputs.tarball }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-          registry-url: https://registry.npmjs.org
-      # Trusted publishing needs npm 11.5.1+, which an older Node 24 does not bundle.
-      - run: npm install --global npm@11.21.0
-      - run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter @prismalens/agent-adapters build
-      - run: node --test packages/@prismalens/agent-adapters/scripts/pack.test.mjs
-      - name: Publish
-        working-directory: packages/@prismalens/agent-adapters
-        run: npm publish "$(node scripts/pack.mjs | tail -1)" --access public --provenance
+      - run: node --test packages/@prismalens/agent-adapters/scripts/{pack,release}.test.mjs
+      - id: bundle
+        run: node packages/@prismalens/agent-adapters/scripts/release.mjs
+      - if: steps.bundle.outputs.tarball != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: adapter-release
+          path: ${{ steps.bundle.outputs.tarball }}
+          if-no-files-found: error
+
+  publish:
+    needs: prepare
+    if: needs.prepare.outputs.tarball != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+      - run: npm install --global npm@11.21.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: adapter-release
+      - run: npm publish ./prismalens-agent-adapters-*.tgz --access public --provenance

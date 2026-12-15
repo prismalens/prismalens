@@ -53,7 +53,7 @@ function toWake(row: Row): Wake {
 export class WakesService {
 	constructor(private readonly prisma: PrismaService) {}
 
-	/** Replaces the thread's pending wake of the same kind; answers the new wake's id. */
+	/** Replaces the thread's pending wake of the same kind, including when retries stop. */
 	async schedule(
 		threadId: string,
 		kind: WakeKind,
@@ -63,6 +63,9 @@ export class WakesService {
 		attempts = 1,
 		tx?: Pick<PrismaService, "threadWake">,
 	): Promise<string> {
+		// A stop is due immediately, so even one committed pending row can trigger an unwanted retry.
+		const stopped =
+			kind === "limit" && (payload.blocked === true || payload.gaveUp === true);
 		const write = async (tx: Pick<PrismaService, "threadWake">) => {
 			await tx.threadWake.updateMany({
 				where: { investigationId: threadId, kind, state: "pending" },
@@ -76,11 +79,17 @@ export class WakesService {
 					reason,
 					payload: JSON.stringify(payload),
 					attempts,
+					...(stopped ? { state: "skipped", doneAt: at } : {}),
 				},
 			});
 			return row.id;
 		};
 		return tx ? write(tx) : this.prisma.$transaction(write);
+	}
+
+	async pending(id: string): Promise<Wake | null> {
+		const row = await this.prisma.threadWake.findUnique({ where: { id } });
+		return row?.state === "pending" ? toWake(row) : null;
 	}
 
 	/** False when the wake was no longer pending. */

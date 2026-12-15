@@ -191,6 +191,7 @@ function realDispatch(
 			checkedOutcome,
 			getSettings: vi.fn(async () => ({})),
 			effectiveChoice: vi.fn(async () => ({ accessLevel: "supervised" })),
+			resolveInstance: vi.fn(async () => ({})),
 			resumeAfterRestart: vi.fn(async () => true),
 		} as never,
 		{} as never,
@@ -292,7 +293,7 @@ describe("isCustomModel truth table (#673 w57)", () => {
 describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w52)", () => {
 	function withSettings(settings: Row, runModel: string | null = null) {
 		const harnessService = {
-			runModelOverride: vi.fn(() => runModel),
+			runModelOverride: vi.fn((_id: string, _instance?: string | null) => runModel),
 			resolveSelection: vi.fn(async (asked: { harness?: string }) => ({
 				runnable: true,
 				harness: asked.harness ?? settings.harness,
@@ -335,6 +336,24 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 		await expect(service.resolveHarness()).resolves.toMatchObject({
 			model: "ollama-cloud/qwen",
 		});
+	});
+
+	it("takes the run-model override of the instance the run names", async () => {
+		const { service, harnessService } = withSettings({ harness: "opencode", models: {} });
+		harnessService.runModelOverride.mockImplementation((_id, instance) =>
+			instance === "work" ? "vendor/work" : "vendor/external",
+		);
+		await expect(
+			service.resolveHarness({ harness: "opencode", agentInstance: "work" }),
+		).resolves.toMatchObject({ model: "vendor/work" });
+		expect(harnessService.runModelOverride).toHaveBeenCalledWith("opencode", "work");
+	});
+
+	it("keeps the saved model on a named instance, over its run-model override", async () => {
+		const { service } = withSettings(settings, "vendor/override");
+		await expect(
+			service.resolveHarness({ harness: "opencode", agentInstance: "work" }),
+		).resolves.toMatchObject({ model: "vendor/stored", modelSource: "operator" });
 	});
 
 	it("reads Settings when the run names nothing (an alert's run)", async () => {
@@ -496,6 +515,70 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		expect({ row: (await read(ran.id)).accessLevel, job: JSON.parse(rearmed.payload).accessLevel }).toEqual({
 			row: "full-access",
 			job: "full-access",
+		});
+	});
+
+	describe("an alert's thread with Full access saved: who sent the turn picks the level", () => {
+		function savedFullAccess() {
+			const built = realDispatch();
+			const effectiveChoice = vi.mocked(built.service["harnessService"].effectiveChoice);
+			effectiveChoice.mockImplementation(async (_id, _auto, instance) => ({
+				accessLevel: instance === "work" ? "supervised" : "full-access",
+			}));
+			return { ...built, effectiveChoice };
+		}
+
+		async function alertThread(data: Row) {
+			const inc = await incident();
+			return thread(inc.id, { triggerType: "auto_critical", ...data });
+		}
+
+		const queued = async (id: string) =>
+			JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: id } })).payload);
+
+		async function wake(service: ReturnType<typeof realDispatch>["service"], id: string) {
+			const due = await prisma.threadWake.create({
+				data: { investigationId: id, kind: "limit", at: new Date(), reason: "limit reset" },
+			});
+			return service.resumeInvestigation(id, "carry on", "queue", "chat", [], {}, undefined, {
+				wakeId: due.id,
+			});
+		}
+
+		it("a wake queues the thread's stored auto", async () => {
+			const { service } = savedFullAccess();
+			const ran = await alertThread({ accessLevel: "auto" });
+			expect(await wake(service, ran.id)).toBe(true);
+			expect((await queued(ran.id)).accessLevel).toBe("auto");
+		});
+
+		it("a wake queues the thread's stored level when it is not auto", async () => {
+			const { service } = savedFullAccess();
+			const ran = await alertThread({ accessLevel: "auto-edits" });
+			expect(await wake(service, ran.id)).toBe(true);
+			expect((await queued(ran.id)).accessLevel).toBe("auto-edits");
+		});
+
+		it("a wake on a thread with no stored level queues auto", async () => {
+			const { service } = savedFullAccess();
+			const ran = await alertThread({ accessLevel: null });
+			expect(await wake(service, ran.id)).toBe(true);
+			expect((await queued(ran.id)).accessLevel).toBe("auto");
+		});
+
+		it("a person's message queues the saved full-access", async () => {
+			const { service } = savedFullAccess();
+			const ran = await alertThread({ accessLevel: "auto" });
+			expect(await service.resumeInvestigation(ran.id, "and now?", "queue")).toBe(true);
+			expect((await queued(ran.id)).accessLevel).toBe("full-access");
+		});
+
+		it("a person's message queues the level of the thread's agent instance", async () => {
+			const { service, effectiveChoice } = savedFullAccess();
+			const ran = await alertThread({ accessLevel: "auto", agentInstance: "work" });
+			expect(await service.resumeInvestigation(ran.id, "and now?", "queue")).toBe(true);
+			expect((await queued(ran.id)).accessLevel).toBe("supervised");
+			expect(effectiveChoice).toHaveBeenCalledWith("opencode", false, "work");
 		});
 	});
 

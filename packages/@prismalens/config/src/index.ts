@@ -221,6 +221,7 @@ export {
 	readCache,
 	refreshAgentReleases,
 	refreshUpdateCache,
+	releaseReadiness,
 	releaseReady,
 	type UpdateCheckCache,
 	updateCheckDisabledBy,

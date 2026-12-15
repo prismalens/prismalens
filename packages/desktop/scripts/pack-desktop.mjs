@@ -36,6 +36,7 @@ import {
 	prune,
 } from "../../../scripts/lib/node-modules-tree.mjs";
 import { installWithRetry } from "../../../scripts/lib/npm-install-retry.mjs";
+import { pruneDesktopCompilers } from "./sqlite-compilers.mjs";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const repoRoot = resolve(here, "../../..");
@@ -73,6 +74,10 @@ if (hollow.length > 0)
 const licences = resolve(here, "../licences");
 addLicences(join(pkg, "node_modules"), licences);
 const pruned = prune(join(pkg, "node_modules"));
+const omitted = pruneDesktopCompilers(join(pkg, "node_modules"));
+console.log(
+	`Omitted ${omitted} non-SQLite Prisma compilers from the desktop app`,
+);
 const sdk = agentSdkProblems(pkg);
 if (sdk.length > 0) throw new Error(sdk.join("\n"));
 assertLicences(join(pkg, "node_modules"), licences);

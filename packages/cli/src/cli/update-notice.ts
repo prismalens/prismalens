@@ -41,6 +41,7 @@ export {
 	isStale,
 	lookupLatestVersion,
 	readCache,
+	releaseReadiness,
 	releaseReady,
 	type UpdateCheckCache,
 	writeCache,

@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 import { build } from "esbuild";
 
 const PKG_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -86,21 +87,21 @@ function licenceFor(root, name, version) {
 		fail(`${name}@${version} ships no licence text`);
 }
 
-export async function bundleAdapters() {
+export async function bundleAdapters(from = PKG_DIR) {
 	const manifest = readJson(join(PKG_DIR, "package.json"));
 	const adapters = Object.keys(manifest.devDependencies ?? {}).filter((d) =>
 		ADAPTER.test(d),
 	);
 	if (adapters.length === 0)
 		fail("no @agentclientprotocol/*-acp devDependency");
-	const ownSdk = packageDir(PKG_DIR, SDK);
+	const ownSdk = packageDir(from, SDK);
 
 	rmSync(OUT, { recursive: true, force: true });
 	licensed.clear();
 	mkdirSync(LICENCES, { recursive: true });
 	const bundled = {};
 	for (const pkg of adapters) {
-		const pkgDir = packageDir(PKG_DIR, pkg);
+		const pkgDir = packageDir(from, pkg);
 		const pkgJson = join(pkgDir, "package.json");
 		const { version, bin } = readJson(pkgJson);
 		const entry = join(
@@ -184,5 +185,6 @@ if (
 	process.argv[1] &&
 	resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
-	await bundleAdapters();
+	const { values } = parseArgs({ options: { from: { type: "string" } } });
+	await bundleAdapters(values.from && resolve(values.from));
 }
