@@ -5,7 +5,7 @@ import { defineAgent, type Lines } from "../family.ts";
 
 // Its agent, plan and ask modes are its own, not levels; PrismaLens answers its asks.
 const line = () =>
-	"Cursor's modes are not permission levels; PrismaLens answers its asks by this level.";
+	"In Cursor (legacy), modes are not permission levels. PrismaLens uses this level to answer permission requests.";
 const lines: Lines = {
 	supervised: line,
 	"auto-edits": line,
@@ -31,6 +31,11 @@ export const cursor = defineAgent({
 	order: 42,
 	launch: "cursor",
 	skips: [
+		{
+			case: "unattended",
+			reason:
+				"Cursor's acceptable use policy restricts every sign-in to interactive runs",
+		},
 		{
 			case: "install",
 			reason: "Cursor ships its CLI from its own installer, not npm or PyPI",
