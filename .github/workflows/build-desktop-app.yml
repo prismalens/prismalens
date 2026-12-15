@@ -173,8 +173,6 @@ jobs:
 
       # The Linux runner's chrome-sandbox is not setuid, as in the desktop smoke (#1411).
       - name: Check guest isolation and sign-ins across two Electron launches
-        env:
-          PL_MEASURE_GUEST: ${{ github.event_name == 'workflow_dispatch' && runner.os == 'macOS' && '1' || '0' }}
         run: |
           cd packages/desktop
           if [ "$RUNNER_OS" = "Linux" ]; then

@@ -80,6 +80,7 @@ export {
 	serviceOwnsWorkspace,
 	serviceUnitPath,
 } from "./utils/background-service.js";
+export { acquireBrowserLock } from "./utils/browser-lock.js";
 export {
 	channelOfPath,
 	type DiagnosticCheck,

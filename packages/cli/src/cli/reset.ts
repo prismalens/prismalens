@@ -50,8 +50,12 @@ export default defineCommand({
 	},
 	async run({ args }) {
 		if (args["set-aside"]) return setAside();
-		const { homePaths, acquireWorkspaceLock, readWorkspaceLockState } =
-			await import("@prismalens/config");
+		const {
+			homePaths,
+			acquireBrowserLock,
+			acquireWorkspaceLock,
+			readWorkspaceLockState,
+		} = await import("@prismalens/config");
 		const dir = resolve(homePaths().home);
 		const reason = refuseReason(dir);
 		if (reason) {
@@ -80,19 +84,30 @@ export default defineCommand({
 			return;
 		}
 
-		if (!args.yes) {
-			const confirmed = await consola.prompt(
-				`Delete ${dir} and everything in it? This cannot be undone.`,
-				{ type: "confirm", initial: false, cancel: "default" },
-			);
-			if (confirmed !== true) {
-				release();
-				consola.info("Nothing deleted.");
+		let releaseBrowser: (() => void) | null = null;
+		try {
+			releaseBrowser = acquireBrowserLock(dir);
+			if (!releaseBrowser) {
+				consola.error("PrismaLens is open on this home. Quit it first.");
+				process.exit(1);
 				return;
 			}
+			if (!args.yes) {
+				const confirmed = await consola.prompt(
+					`Delete ${dir} and everything in it? This cannot be undone.`,
+					{ type: "confirm", initial: false, cancel: "default" },
+				);
+				if (confirmed !== true) {
+					consola.info("Nothing deleted.");
+					return;
+				}
+			}
+			rmSync(dir, { recursive: true, force: true });
+			consola.success(`Deleted ${dir}. The next \`pl up\` starts from setup.`);
+		} finally {
+			releaseBrowser?.();
+			release();
 		}
-		rmSync(dir, { recursive: true, force: true });
-		consola.success(`Deleted ${dir}. The next \`pl up\` starts from setup.`);
 	},
 });
 
