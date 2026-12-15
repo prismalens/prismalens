@@ -270,9 +270,9 @@ export async function releaseReady(
 	return (await releaseReadiness(version, fetchImpl, env)) === "ready";
 }
 
-async function releaseReadiness(
+export async function releaseReadiness(
 	version: string,
-	fetchImpl: typeof fetch,
+	fetchImpl: typeof fetch = fetch,
 	env: NodeJS.ProcessEnv = process.env,
 ): Promise<"ready" | "pending" | "failed"> {
 	try {

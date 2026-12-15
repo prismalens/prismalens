@@ -34,7 +34,11 @@ import {
 	runAction,
 	serviceFailed,
 } from "./service.js";
-import { isNewer, lookupLatestVersion, releaseReady } from "./update-notice.js";
+import {
+	isNewer,
+	lookupLatestVersion,
+	releaseReadiness,
+} from "./update-notice.js";
 import {
 	awaitTrial,
 	completePendingRestore,
@@ -495,6 +499,13 @@ export default defineCommand({
 		if (chosen.note) consola.info(chosen.note);
 		const updateChannel = chosen.channel;
 		const needsArchives = channel !== "npm" || info !== null;
+		const checkDownloads = async (version: string, pending: string) => {
+			if (!needsArchives) return null;
+			const status = await releaseReadiness(version);
+			if (status === "failed")
+				return `Couldn't check the downloads for ${version}. Try again in a few minutes.`;
+			return status === "pending" ? pending : null;
+		};
 
 		const raw = args.version === undefined ? null : String(args.version);
 		const pinned = raw === null ? null : pinnedVersionValid(raw);
@@ -531,10 +542,12 @@ export default defineCommand({
 					`Installing ${pinned}, older than the ${current} installed, because PRISMALENS_ALLOW_DOWNGRADE=1. If ${current} migrated the workspace, pl up refuses to start until you restore the backup in ${join(workspace, "data", "backups")} made before that migration.`,
 				);
 			// Refused above without the network; the archives are checked only for a version that may install.
-			if (needsArchives && !(await releaseReady(pinned))) {
-				consola.error(
-					`There is no PrismaLens ${pinned} release with downloads attached.`,
-				);
+			const problem = await checkDownloads(
+				pinned,
+				`There is no PrismaLens ${pinned} release with downloads attached.`,
+			);
+			if (problem) {
+				consola.error(problem);
 				process.exit(1);
 			}
 			target = pinned;
@@ -581,10 +594,12 @@ export default defineCommand({
 				if (hint) consola.info(hint);
 				return;
 			}
-			if (needsArchives && !(await releaseReady(latest))) {
-				consola.info(
-					`${latest} is out but its downloads are still being built. Try again in a few minutes.`,
-				);
+			const problem = await checkDownloads(
+				latest,
+				`${latest} is out but its downloads are still being built. Try again in a few minutes.`,
+			);
+			if (problem) {
+				consola.info(problem);
 				return;
 			}
 			target = latest;
