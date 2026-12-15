@@ -4373,6 +4373,38 @@ test("launcher packs rehearsal drafts only in the rehearsal tag arm", () => {
 	);
 });
 
+test("stock Ubuntu requires an AppImage only when the tagged desktop contract lists one", () => {
+	const source = readFileSync(
+		new URL(
+			"../packages/desktop/scripts/smoke-stock-linux.sh",
+			import.meta.url,
+		),
+		"utf8",
+	);
+	// Exercise the launch logic without changing the host's AppArmor settings.
+	const launch = source.slice(source.indexOf("unset APPIMAGE_EXTRACT_AND_RUN"));
+	const smoke = (contract) =>
+		runStep(
+			{
+				run: `export RUNNER_TEMP="$(dirname "$GITHUB_OUTPUT")" GITHUB_STEP_SUMMARY="$GITHUB_OUTPUT"
+export TMPDIR="$RUNNER_TEMP"
+printf '%s\\n' "$CONTRACT" > "$RUNNER_TEMP/desktop-linux.txt"
+installer="$RUNNER_TEMP/app.deb"
+capture="$RUNNER_TEMP/capture.png"
+set -u
+(
+${launch}
+)`,
+			},
+			{ CONTRACT: contract },
+			{ node: 'echo "smoke $*"' },
+		).out;
+	const deb =
+		"Ubuntu restricted user namespaces — DEB: PASS (installed, rendered, quit and uninstalled)\n";
+	assert.equal(smoke("app.deb"), deb);
+	assert.throws(() => smoke("app.deb\napp.AppImage"), /expected one AppImage/);
+});
+
 test("the desktop build smokes the native installer on stock Ubuntu before anything relaxes its protections, and Windows and macOS keep smoke-native.mjs", () => {
 	const wf = workflow("build-desktop-app.yml");
 	const { steps } = wf.jobs.build;

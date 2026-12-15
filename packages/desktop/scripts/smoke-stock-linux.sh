@@ -26,8 +26,16 @@ if ! node packages/desktop/scripts/smoke-native.mjs "$installer" "$capture"; the
 fi
 verdict "DEB: PASS (installed, rendered, quit and uninstalled)"
 
+expected=$(cat "$RUNNER_TEMP/desktop-linux.txt")
+[[ -n $expected ]]
+if ! grep -q '\.AppImage$' <<< "$expected"; then
+    exit 0
+fi
 images=("$(dirname "$installer")"/*.AppImage)
-[[ ${#images[@]} == 1 && -f ${images[0]} ]]
+if [[ ${#images[@]} != 1 || ! -f ${images[0]} ]]; then
+    echo "::error::expected one AppImage for the tagged desktop contract" >&2
+    exit 1
+fi
 image=${images[0]}
 sha256sum "$image"
 chmod +x "$image"
