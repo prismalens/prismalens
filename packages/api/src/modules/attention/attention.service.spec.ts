@@ -489,3 +489,49 @@ describe("AttentionService.onApplicationBootstrap", () => {
 		}
 	});
 });
+
+describe("AttentionService.delivery with a concurrently deleted thread (#1541)", () => {
+	it("a reset poll skips the row whose investigation is gone and keeps the valid one", async () => {
+		const row = (id: string, investigation: unknown) => ({
+			id,
+			createdAt: new Date("2026-11-12T10:00:00Z"),
+			investigationId: `inv-${id}`,
+			kind: "finished",
+			detail: null,
+			resetsAt: null,
+			notify: true,
+			silenced: false,
+			investigation,
+		});
+		const prismaMock = {
+			setting: { findUnique: vi.fn().mockResolvedValue(null) },
+			attentionEvent: {
+				findMany: vi
+					.fn()
+					.mockResolvedValue([
+						row("ae-deleted", null),
+						row("ae-valid", {
+							attention: null,
+							agentInstance: null,
+							harness: null,
+						}),
+					]),
+			},
+		};
+		const service = new AttentionService(
+			prismaMock as unknown as PrismaService,
+			{} as never,
+			{} as never,
+		);
+
+		const response = await service.delivery("local", {
+			id: "tab",
+			focused: false,
+			shell: false,
+			viewing: null,
+			reset: true,
+		});
+
+		expect(response).toEqual({ notice: null, active: ["ae-valid"], body: "" });
+	});
+});

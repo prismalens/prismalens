@@ -175,6 +175,8 @@ export class AttentionService
 		});
 		const signals: AttentionSignal[] = [];
 		for (const row of rows.reverse()) {
+			// A thread can be deleted between the event and relation reads.
+			if (!row.investigation) continue;
 			const kind = AttentionKindSchema.safeParse(row.kind);
 			if (!kind.success) continue;
 			signals.push({
