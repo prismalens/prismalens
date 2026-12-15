@@ -397,13 +397,14 @@ test.describe("Panel browser (#973)", () => {
 		}
 	});
 
-	test("in the desktop app, the view sits over its slot and steps aside for a dialog", async ({
+	test("in the desktop app, the guest stays one mounted page over its slot, steps aside for a dialog and never sets bounds", async ({
 		page,
 	}) => {
 		await page.addInitScript(() => {
 			const calls: unknown[] = [];
-			let listener: ((s: unknown) => void) | null = null;
-			let last: unknown = null;
+			let onState: ((s: unknown) => void) | null = null;
+			let onGuest: ((t: string | null) => void) | null = null;
+			let state: unknown = null;
 			(window as unknown as { __calls: unknown[] }).__calls = calls;
 			(window as unknown as { prismalensDesktop: unknown }).prismalensDesktop =
 				{
@@ -412,27 +413,40 @@ test.describe("Panel browser (#973)", () => {
 					browser: {
 						open: (url: string) => {
 							calls.push({ open: url });
-							last = {
+							state = {
 								url,
 								title: "",
 								canGoBack: false,
 								canGoForward: false,
 								loading: false,
 								refused: null,
+								popup: null,
+								login: false,
+								temporary: null,
+								focused: false,
 							};
-							listener?.(last);
+							onGuest?.("guest-1");
+							onState?.(state);
 						},
-						setBounds: (rect: unknown) => calls.push({ bounds: rect }),
+						owner: (id: string) => calls.push({ owner: id }),
 						go: (to: string) => {
 							calls.push({ go: to });
-							if (to === "state") listener?.(last);
+							if (to === "state") onState?.(state);
 						},
 						onState: (l: (s: unknown) => void) => {
-							listener = l;
+							onState = l;
 							return () => {
-								listener = null;
+								onState = null;
 							};
 						},
+						onGuest: (l: (t: string | null) => void) => {
+							onGuest = l;
+							return () => {
+								onGuest = null;
+							};
+						},
+						onLeave: () => () => {},
+						onPress: () => () => {},
 					},
 				};
 		});
@@ -442,34 +456,84 @@ test.describe("Panel browser (#973)", () => {
 		await page.getByTestId("browser-address").fill("grafana.internal/d/x");
 		await page.getByTestId("browser-address").press("Enter");
 		const slot = page.getByTestId("browser-slot");
+		const guest = page.locator("webview");
 		await expect(slot).toBeVisible();
+		await expect(guest).toHaveCount(1);
+		await expect(guest).toHaveAttribute("src", "about:blank#guest-1");
 		const calls = () =>
 			page.evaluate(
-				() => (window as unknown as { __calls: unknown[] }).__calls,
+				() => (window as unknown as { __calls: object[] }).__calls,
 			);
-		await expect
-			.poll(async () => (await calls()).at(-1))
-			.toMatchObject({
-				bounds: { width: expect.any(Number) },
-			});
-		expect(await calls()).toContainEqual({ open: "grafana.internal/d/x" });
-		const box = await slot.boundingBox();
-		const last = (await calls()).at(-1) as {
-			bounds: { x: number; width: number };
+		expect((await calls()).filter((c) => "open" in c)).toEqual([
+			{ open: "grafana.internal/d/x" },
+		]);
+		// CSS anchors the guest to the slot; the app never sends bounds (#1520).
+		const overlap = async () => {
+			const [s, g] = [await slot.boundingBox(), await guest.boundingBox()];
+			return { s, g };
 		};
-		expect(Math.abs(last.bounds.x - (box?.x ?? 0))).toBeLessThan(1);
-		// Leaving the tab and coming back finds the page again (#977 OBJ-006).
+		await expect
+			.poll(async () => {
+				const { s, g } = await overlap();
+				return s && g
+					? Math.max(
+							Math.abs(s.x - g.x),
+							Math.abs(s.y - g.y),
+							Math.abs(s.width - g.width),
+							Math.abs(s.height - g.height),
+						) < 1
+					: false;
+			})
+			.toBe(true);
+		const { s: box } = await overlap();
+		expect(box?.width).toBeGreaterThan(0);
+		expect(box?.height).toBeGreaterThan(0);
+		const center = {
+			x: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+			y: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+		};
+		const topmost = (at: { x: number; y: number }) =>
+			page.evaluate(({ x, y }) => {
+				const el = document.elementFromPoint(x, y);
+				return { guest: el?.closest("webview") != null, found: el != null };
+			}, at);
+		expect(await topmost(center)).toEqual({ guest: true, found: true });
+		await guest.evaluate((el) => {
+			(el as unknown as { __same: boolean }).__same = true;
+		});
+		// Leaving the tab hides the guest without unmounting it; coming back finds the same node (#977 OBJ-006).
 		await page.getByTestId("panel-tab-changes").click();
+		await expect(slot).toHaveCount(0);
+		await expect(guest).toHaveCount(1);
+		await expect(guest).toBeHidden();
 		await page.getByTestId("run-details-tab-files").click();
 		await page.getByTestId("panel-tab-browser").click();
 		await expect(slot).toBeVisible();
+		await expect(guest).toBeVisible();
+		expect(
+			await guest.evaluate((el) => (el as unknown as { __same?: boolean }).__same),
+		).toBe(true);
+		await expect(guest).toHaveAttribute("src", "about:blank#guest-1");
+		// A dialog sits over the guest instead of the guest being moved or resized.
 		await page.evaluate(() =>
 			(document.activeElement as HTMLElement | null)?.blur(),
 		);
+		const before = (await calls()).length;
 		await page.keyboard.press("?");
 		await expect(page.getByRole("dialog").last()).toBeVisible();
 		await expect
-			.poll(async () => (await calls()).at(-1))
-			.toEqual({ bounds: null });
+			.poll(async () => (await topmost(center)).guest)
+			.toBe(false);
+		expect((await topmost(center)).found).toBe(true);
+		await expect(guest).toHaveCount(1);
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("dialog")).toHaveCount(0);
+		await expect.poll(async () => (await topmost(center)).guest).toBe(true);
+		expect(
+			await guest.evaluate((el) => (el as unknown as { __same?: boolean }).__same),
+		).toBe(true);
+		const all = await calls();
+		expect(all.filter((c) => "bounds" in c)).toEqual([]);
+		expect(all.slice(before).filter((c) => "open" in c)).toEqual([]);
 	});
 });
