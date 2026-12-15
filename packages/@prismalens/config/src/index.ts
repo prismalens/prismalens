@@ -246,7 +246,7 @@ export {
 	isReleaseVersion,
 	parseVersion,
 } from "./utils/version-order.js";
-export { icacls, windowsUserSid } from "./utils/windows-acl.js";
+export { icacls, windowsUser } from "./utils/windows-acl.js";
 export { resolveWindowsPowerShell } from "./utils/windows-powershell.js";
 export {
 	acquireWorkspaceLock,

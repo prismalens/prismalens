@@ -15,7 +15,7 @@ import {
 	homeTree,
 	icacls,
 	SECRET_DIRECTORY_PREFIX as prefix,
-	windowsUserSid,
+	windowsUser,
 } from "@prismalens/config";
 import { Logger } from "@prismalens/logger";
 import { z } from "zod";
@@ -76,7 +76,7 @@ export class TurnSecretFiles {
 				directory,
 				"/inheritance:r",
 				"/grant:r",
-				`*${windowsUserSid()}:(OI)(CI)F`,
+				`*${windowsUser().sid}:(OI)(CI)F`,
 			]);
 		}
 		const path = join(directory, "value");
