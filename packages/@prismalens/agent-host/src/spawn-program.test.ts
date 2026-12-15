@@ -279,6 +279,14 @@ describe("probeVersion on real programs", () => {
 		expect(await probeVersion(process.execPath, 5000)).toEqual({ version: process.versions.node });
 	});
 
+	it("passes its leading script before --version and returns what that script prints", async () => {
+		const script = join(scratch, "leading-script.cjs");
+		writeFileSync(script, 'if (process.argv.slice(2).join(" ") === "--version") console.log("1.2.3");');
+		expect(await probeVersion(process.execPath, 5000, process.env, scratch, undefined, [script])).toEqual({
+			version: "1.2.3",
+		});
+	});
+
 	it("reports timeout for a program that does not answer in time", async () => {
 		const bin = program("slow", 'setTimeout(() => console.log("1.2.3"), 3000);');
 		expect(await probeVersion(bin, 300)).toEqual({ failure: "timeout" });
