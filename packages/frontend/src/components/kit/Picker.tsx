@@ -152,7 +152,7 @@ export function Picker({
 			onClick={locked ? () => setTold(true) : undefined}
 			onBlur={locked ? () => setTold(false) : undefined}
 			className={cn(
-				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
+				"inline-flex h-7 max-w-[220px] min-w-0 shrink-0 items-center max-sm:h-11 max-sm:min-w-12! max-sm:max-w-[140px] max-sm:justify-center gap-1.5 has-[[data-clear-space]]:gap-2 rounded-control px-2 text-body font-medium text-text-2 disabled:text-text-3 data-[state=open]:bg-surface-3 data-[state=open]:text-text-1",
 				locked || disabled
 					? "cursor-default"
 					: "hover:bg-surface-3 hover:text-text-1",
@@ -252,7 +252,7 @@ export function OptionIcon({
 	option?: Pick<PickerOption, "icon" | "mark">;
 }) {
 	if (option?.mark)
-		return <span className="flex size-3.5 shrink-0">{option.mark}</span>;
+		return <span className="flex shrink-0 items-center">{option.mark}</span>;
 	if (option?.icon)
 		return (
 			<option.icon aria-hidden className="size-3.5 shrink-0 stroke-[1.75]" />

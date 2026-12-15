@@ -75,6 +75,17 @@
 	"overrides": [
 		{
 			"includes": [
+				"packages/frontend/src/assets/brands/*.svg",
+				"packages/frontend/src/assets/octicons/*.svg"
+			],
+			"linter": {
+				"rules": {
+					"a11y": { "noSvgWithoutTitle": "off" }
+				}
+			}
+		},
+		{
+			"includes": [
 				"packages/api/src/**/*.spec.ts",
 				"packages/api/test/**/*.spec.ts"
 			],

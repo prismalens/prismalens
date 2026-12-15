@@ -3,11 +3,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	BROWSER_PARTITION,
 	browserState,
-	browserWebPreferences,
 	browserUrl,
-	clampBounds,
+	guestPreferences,
 	isAppOrigin,
 	isGo,
 	trustedSender,
@@ -58,20 +56,59 @@ describe("browserUrl", () => {
 	});
 });
 
-describe("browserWebPreferences", () => {
-	it("isolates the view: sandboxed, no Node, no preload, a session that is not kept or shared", () => {
-		const prefs = browserWebPreferences(true);
-		expect(prefs.sandbox).toBe(true);
-		expect(prefs.contextIsolation).toBe(true);
-		expect(prefs.nodeIntegration).toBe(false);
-		expect(prefs.nodeIntegrationInSubFrames).toBe(false);
-		expect(prefs.webviewTag).toBe(false);
-		expect(prefs.preload).toBeUndefined();
-		expect(prefs.webSecurity).toBe(true);
-		expect(prefs.partition).toBe(BROWSER_PARTITION);
-		expect(BROWSER_PARTITION.startsWith("persist:")).toBe(false);
-		expect(prefs.devTools).toBe(false);
-		expect(prefs.disableDialogs).toBe(true);
+describe("guestPreferences", () => {
+	const fakeSession = { id: "guest" } as unknown as Electron.Session;
+	const token = "tok-123";
+
+	it("isolates the guest: sandboxed, no Node, no preload, and attaches the given session", () => {
+		const prefs = guestPreferences(
+			{ src: `about:blank#${token}` },
+			token,
+			false,
+			fakeSession,
+			true,
+		);
+		expect(prefs).not.toBeNull();
+		expect(prefs?.sandbox).toBe(true);
+		expect(prefs?.contextIsolation).toBe(true);
+		expect(prefs?.nodeIntegration).toBe(false);
+		expect(prefs?.nodeIntegrationInSubFrames).toBe(false);
+		expect(prefs?.nodeIntegrationInWorker).toBe(false);
+		expect(prefs?.webviewTag).toBe(false);
+		expect(prefs?.preload).toBeUndefined();
+		expect(prefs?.webSecurity).toBe(true);
+		expect(prefs?.allowRunningInsecureContent).toBe(false);
+		expect(prefs?.session).toBe(fakeSession);
+		expect("partition" in (prefs ?? {})).toBe(false);
+		expect(prefs?.devTools).toBe(false);
+		expect(prefs?.spellcheck).toBe(false);
+		expect(prefs?.disableDialogs).toBe(true);
+	});
+
+	it("enables devTools when unpackaged", () => {
+		const prefs = guestPreferences(
+			{ src: `about:blank#${token}` },
+			token,
+			false,
+			fakeSession,
+			false,
+		);
+		expect(prefs?.devTools).toBe(true);
+	});
+
+	it.each([
+		["null token", { src: "about:blank#null" }, null, false],
+		["connected window", { src: `about:blank#${token}` }, token, true],
+		["missing src", {}, token, false],
+		["bare about:blank", { src: "about:blank" }, token, false],
+		["wrong token in src", { src: "about:blank#other" }, token, false],
+		["extra query on src", { src: `about:blank#${token}?a=1` }, token, false],
+		["http src", { src: "https://example.com/" }, token, false],
+		["truthy partition", { src: `about:blank#${token}`, partition: "persist:evil" }, token, false],
+		["truthy preload", { src: `about:blank#${token}`, preload: "/evil.js" }, token, false],
+		["truthy nodeintegration", { src: `about:blank#${token}`, nodeintegration: true }, token, false],
+	])("refuses attach on %s", (_label, params, tok, connected) => {
+		expect(guestPreferences(params, tok, connected, fakeSession, true)).toBeNull();
 	});
 });
 
@@ -89,35 +126,6 @@ describe("webUrl", () => {
 		expect(webUrl("http://127.0.0.1:9090/x")?.href).toBe(
 			"http://127.0.0.1:9090/x",
 		);
-	});
-});
-
-describe("clampBounds", () => {
-	const size = { width: 1280, height: 800 };
-	it("rounds to whole pixels inside the window", () => {
-		expect(clampBounds({ x: 10.4, y: 20.6, width: 500.5, height: 300 }, size)).toEqual({
-			x: 10,
-			y: 21,
-			width: 501,
-			height: 300,
-		});
-	});
-	it("keeps a rect that overflows inside the window", () => {
-		expect(clampBounds({ x: 1000, y: 700, width: 900, height: 900 }, size)).toEqual({
-			x: 1000,
-			y: 700,
-			width: 280,
-			height: 100,
-		});
-	});
-	it.each([
-		null,
-		{ x: Number.NaN, y: 0, width: 1, height: 1 },
-		{ x: 0, y: 0, width: 0, height: 10 },
-		{ x: -5000, y: 0, width: 10, height: 10 },
-		{ x: "1", y: 0, width: 10, height: 10 },
-	])("refuses %j", (rect) => {
-		expect(clampBounds(rect, size)).toBeNull();
 	});
 });
 

@@ -43,7 +43,19 @@ type TreePlacement = import("./threads.service.js").TreePlacement;
 const REPO = "11111111-1111-4111-8111-111111111111";
 const RUN = "44444444-4444-4444-8444-444444444444";
 const TX = {
-	repository: { findUnique: vi.fn(async () => ({ plain: false, url: "/code/shop" })) },
+	repository: {
+		findUnique: vi.fn(
+			async (): Promise<Record<string, unknown>> => ({
+				id: REPO,
+				sourceKind: "folder",
+				plain: false,
+				url: "/code/shop",
+				workIn: null,
+				updatedAt: new Date("2026-11-03T00:00:00Z"),
+			}),
+		),
+		update: vi.fn(async (): Promise<Record<string, unknown>> => ({})),
+	},
 	investigation: { findMany: vi.fn(async () => []), update: vi.fn(async () => ({})) },
 	checkoutLease: { findMany: vi.fn(async () => []) },
 };
@@ -53,17 +65,11 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 	let settings: string | null;
 	let prisma: Record<string, Record<string, ReturnType<typeof vi.fn>>>;
 	let dispatch: Record<string, ReturnType<typeof vi.fn>>;
+	let startOrGet: ReturnType<typeof vi.fn>;
 	const start = (over: Record<string, unknown> = {}, tree?: TreePlacement) =>
 		new ThreadsService(
 			prisma as never,
-			{
-				startOrGet: vi.fn(
-					async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
-						await dto.onCreate?.(TX, RUN);
-						return { investigation: { id: RUN }, created: true };
-					},
-				),
-			} as never,
+			{ startOrGet } as never,
 			dispatch as never,
 			{
 				resolveSelection: vi.fn(async () => ({ runnable: true, harness: "claude-code" })),
@@ -83,11 +89,26 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 			},
 			tree,
 		);
-	const job = () => dispatch.addInvestigationJob?.mock.calls[0]?.[0];
+	const job = () => dispatch.enqueueThreadJob?.mock.calls[0]?.[0];
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		repo = { id: REPO, sourceKind: "folder", plain: false, url: "/code/shop", workIn: null };
+		repo = {
+			id: REPO,
+			sourceKind: "folder",
+			plain: false,
+			url: "/code/shop",
+			workIn: null,
+			updatedAt: new Date("2026-11-03T00:00:00Z"),
+		};
+		TX.repository.findUnique.mockImplementation(async () => repo);
+		TX.repository.update.mockImplementation(async () => repo);
+		startOrGet = vi.fn(
+			async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
+				await dto.onCreate?.(TX, RUN);
+				return { investigation: { id: RUN }, created: true };
+			},
+		);
 		settings = null;
 		prisma = {
 			repository: {
@@ -106,9 +127,9 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 				name: "shop",
 				repos: [],
 			})),
-			addInvestigationJob: vi.fn(async () => "job-1"),
+			enqueueThreadJob: vi.fn(async () => "job-1"),
 			freeCheckout: vi.fn(async () => {}),
-			abandonUnstarted: vi.fn(async () => {}),
+			startAdmitted: vi.fn(async () => {}),
 		};
 	});
 
@@ -119,35 +140,40 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		expect(lease.checkoutBusy).toHaveBeenCalledWith(TX, "/code/shop", RUN);
 		expect(lease.takeLease).toHaveBeenCalledWith(TX, "/code/shop", RUN);
 		expect(job().thread.checkout).toBe("/code/shop");
-		expect(prisma.repository?.update).toHaveBeenCalledWith({
+		expect(dispatch.enqueueThreadJob?.mock.calls[0]?.[1]).toBe(TX);
+		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
+		expect(TX.repository.update).toHaveBeenCalledWith({
 			where: { id: REPO },
 			data: { workIn: "checkout" },
 		});
+		expect(prisma.repository?.update).not.toHaveBeenCalled();
 	});
 
 	it("a stand-in workIn runs this thread but is never remembered: rememberWorkIn false", async () => {
 		await start({ workIn: "checkout", rememberWorkIn: false });
 		expect(job().thread.checkout).toBe("/code/shop");
 		expect(lease.takeLease).toHaveBeenCalledWith(TX, "/code/shop", RUN);
+		expect(TX.repository.update).not.toHaveBeenCalled();
 		expect(prisma.repository?.update).not.toHaveBeenCalled();
 	});
 
 	it("a stand-in worktree workIn is not remembered either", async () => {
 		await start({ workIn: "worktree", rememberWorkIn: false });
 		expect(job().thread.checkout).toBeUndefined();
+		expect(TX.repository.update).not.toHaveBeenCalled();
 		expect(prisma.repository?.update).not.toHaveBeenCalled();
 	});
 
 	it("remembers a workIn when rememberWorkIn is true or absent", async () => {
 		await start({ workIn: "checkout", rememberWorkIn: true });
-		expect(prisma.repository?.update).toHaveBeenCalledTimes(1);
-		expect(prisma.repository?.update).toHaveBeenCalledWith({
+		expect(TX.repository.update).toHaveBeenCalledTimes(1);
+		expect(TX.repository.update).toHaveBeenCalledWith({
 			where: { id: REPO },
 			data: { workIn: "checkout" },
 		});
 		vi.clearAllMocks();
 		await start({ workIn: "worktree" });
-		expect(prisma.repository?.update).toHaveBeenCalledWith({
+		expect(TX.repository.update).toHaveBeenCalledWith({
 			where: { id: REPO },
 			data: { workIn: "worktree" },
 		});
@@ -162,26 +188,37 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 			code: "SERVICE_UNAVAILABLE",
 			message: "Try again in a moment.",
 		});
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
 	});
 
-	it("a start that dies before a job is stored fails the run and frees its checkout, then says why", async () => {
+	it("a start that dies when threadRunOf rejects never enters onCreate or queues a job", async () => {
 		dispatch.threadRunOf?.mockRejectedValueOnce(new Error("disk gone"));
 		await expect(start({ workIn: "checkout" })).rejects.toThrow("disk gone");
-		expect(dispatch.abandonUnstarted).toHaveBeenCalledWith(
-			RUN,
-			expect.stringContaining("could not be started"),
-		);
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(startOrGet).not.toHaveBeenCalled();
+		expect(lease.takeLease).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
 	});
 
-	it("a job that could not be queued fails the run too, and a queued one does not", async () => {
-		dispatch.addInvestigationJob?.mockResolvedValueOnce(null);
-		const failed = await start({ workIn: "checkout" });
-		expect(failed.queued).toBe(false);
-		expect(dispatch.abandonUnstarted).toHaveBeenCalledTimes(1);
+	it("a job that could not be queued rejects with INTERNAL_SERVER_ERROR without postcommit, and a queued one calls startAdmitted", async () => {
+		dispatch.enqueueThreadJob?.mockResolvedValueOnce(null);
+		await expect(start({ workIn: "checkout" })).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: "The thread could not be queued. Try again.",
+		});
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
+
+		dispatch.enqueueThreadJob?.mockRejectedValueOnce(new Error("queue down"));
+		await expect(start({ workIn: "checkout" })).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: "The thread could not be queued. Try again.",
+		});
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
+
 		await start({ workIn: "checkout" });
-		expect(dispatch.abandonUnstarted).toHaveBeenCalledTimes(1);
+		expect(dispatch.startAdmitted).toHaveBeenCalledTimes(1);
+		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});
 
 	it("a thread an agent starts is marked byAgent and never takes, leases or remembers the checkout", async () => {
@@ -203,6 +240,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		expect(lease.checkoutRoot).not.toHaveBeenCalled();
 		expect(lease.takeLease).not.toHaveBeenCalled();
 		expect(dispatch.freeCheckout).not.toHaveBeenCalled();
+		expect(TX.repository.update).not.toHaveBeenCalled();
 		expect(prisma.repository?.update).not.toHaveBeenCalled();
 	});
 
@@ -217,13 +255,14 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 			/already working in this checkout.*new worktree/,
 		);
 		expect(lease.takeLease).not.toHaveBeenCalled();
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 	});
 
 	it("a new project starts on New worktree; the project's remembered choice, then Settings, change that", async () => {
 		await start();
 		expect(lease.checkoutRoot).not.toHaveBeenCalled();
 		expect(job().thread.checkout).toBeUndefined();
+		expect(TX.repository.update).not.toHaveBeenCalled();
 		expect(prisma.repository?.update).not.toHaveBeenCalled();
 
 		vi.clearAllMocks();
@@ -273,7 +312,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 		await expect(start({ workIn: "checkout" })).rejects.toThrow(
 			/gone or is not a git repository/,
 		);
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 	});
 });
 
@@ -308,11 +347,20 @@ describe("Work in: an existing worktree of the project", () => {
 			text: "Look at the cart fix",
 			...over,
 		});
-	const job = () => dispatch.addInvestigationJob?.mock.calls[0]?.[0];
+	const job = () => dispatch.enqueueThreadJob?.mock.calls[0]?.[0];
 
 	beforeEach(() => {
 		vi.clearAllMocks();
-		repo = { id: REPO, sourceKind: "folder", plain: false, url: "/code/shop", workIn: "checkout" };
+		repo = {
+			id: REPO,
+			sourceKind: "folder",
+			plain: false,
+			url: "/code/shop",
+			workIn: "checkout",
+			updatedAt: new Date("2026-11-03T00:00:00Z"),
+		};
+		TX.repository.findUnique.mockImplementation(async () => repo);
+		TX.repository.update.mockImplementation(async () => repo);
 		prisma = {
 			repository: {
 				findUnique: vi.fn(async () => repo),
@@ -328,9 +376,9 @@ describe("Work in: an existing worktree of the project", () => {
 				name: "shop",
 				repos: [],
 			})),
-			addInvestigationJob: vi.fn(async () => "job-1"),
+			enqueueThreadJob: vi.fn(async () => "job-1"),
 			freeCheckout: vi.fn(async () => {}),
-			abandonUnstarted: vi.fn(async () => {}),
+			startAdmitted: vi.fn(async () => {}),
 		};
 	});
 
@@ -346,6 +394,7 @@ describe("Work in: an existing worktree of the project", () => {
 
 	it("leaves the project's remembered workIn alone, even when it remembers the checkout", async () => {
 		await start({ worktree: "/code/shop-fix" });
+		expect(TX.repository.update).not.toHaveBeenCalled();
 		expect(prisma.repository?.update).not.toHaveBeenCalled();
 	});
 
@@ -360,7 +409,7 @@ describe("Work in: an existing worktree of the project", () => {
 			message:
 				"/code/elsewhere is not a worktree of this project any more. Pick another, or start in a new worktree.",
 		});
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 		expect(lease.takeLease).not.toHaveBeenCalled();
 	});
 
@@ -395,7 +444,7 @@ describe("Work in: an existing worktree of the project", () => {
 			message,
 		});
 		expect(disk.access).toHaveBeenCalledWith("/code/slow-tree");
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 		expect(lease.takeLease).not.toHaveBeenCalled();
 	});
 
@@ -407,7 +456,7 @@ describe("Work in: an existing worktree of the project", () => {
 			message:
 				"/code/gone-tree is not a worktree of this project any more. Pick another, or start in a new worktree.",
 		});
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 	});
 
 	it("refuses a second thread in a worktree another is working in, offering a new worktree", async () => {
@@ -416,7 +465,7 @@ describe("Work in: an existing worktree of the project", () => {
 			/already working in this checkout.*new worktree/,
 		);
 		expect(lease.takeLease).not.toHaveBeenCalled();
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 	});
 
 	it("answers SERVICE_UNAVAILABLE with git's message when the worktrees cannot be listed", async () => {
@@ -443,6 +492,6 @@ describe("Work in: an existing worktree of the project", () => {
 			start({ subject: { kind: "none" }, worktree: "/code/shop-fix" }),
 		).rejects.toMatchObject({ code: "BAD_REQUEST", message });
 		expect(lease.checkoutWorktrees).not.toHaveBeenCalled();
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
 	});
 });

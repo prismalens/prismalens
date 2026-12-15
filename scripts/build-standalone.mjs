@@ -29,6 +29,7 @@ import {
 	hollowPackages,
 	missingLicences,
 	prune,
+	pruneStandaloneRxjs,
 } from "./lib/node-modules-tree.mjs";
 import { installWithRetry } from "./lib/npm-install-retry.mjs";
 
@@ -490,6 +491,10 @@ async function main() {
 			{ skipAbsent: oldRelease },
 		);
 		const pruned = prune(appModules);
+		if (!oldRelease) {
+			const omitted = pruneStandaloneRxjs(appModules);
+			console.log(`==> Omitted ${omitted} RxJS browser build files`);
+		}
 		const sdk = agentSdkProblems(appDir);
 		if (sdk.length > 0) throw new Error(sdk.join("\n"));
 		const missing = missingLicences(appDir);

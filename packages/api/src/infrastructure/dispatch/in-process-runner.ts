@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type {
-	AskAnswer,
-	InvestigationJobData,
-	PendingAsk,
-} from "@prismalens/contracts";
+import type { InvestigationJobData } from "@prismalens/contracts";
 import {
 	createAskChannel,
 	createSteerChannel,
@@ -76,6 +72,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			sink.onStreamDone();
 		};
 
+		let finished = false;
 		const done = runInvestigationJob(
 			{
 				id: job.id,
@@ -108,7 +105,10 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			ports,
 		)
-			.finally(() => asks.close())
+			.finally(() => {
+				finished = true;
+				asks.close();
+			})
 			.then(
 				(result: InvestigationResult) => {
 					closeStream();
@@ -130,6 +130,11 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 
 		return {
 			done,
+			get working() {
+				return (
+					!finished && !controller.signal.aborted && asks.pending().length === 0
+				);
+			},
 			cancel: () => controller.abort(),
 			kill: () => controller.abort(SHUTDOWN_REASON),
 			// The turn this job runs answers only what it owes (#804 OBJ-032).

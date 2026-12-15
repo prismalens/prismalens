@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { Logger } from "@nestjs/common";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadsController } from "./threads.controller.js";
 import { ThreadsService, threadView } from "./threads.service.js";
@@ -12,7 +13,12 @@ const RUN = "44444444-4444-4444-8444-444444444444";
 const TX = {
 	tx: true,
 	repository: {
-		findUnique: vi.fn(async () => ({ plain: false, url: "/code/shop" })),
+		findUnique: vi.fn(async () => ({
+			id: REPO,
+			plain: false,
+			url: "/code/shop",
+			updatedAt: row().updatedAt,
+		})),
 	},
 	investigation: {
 		findMany: vi.fn(async (): Promise<unknown[]> => []),
@@ -66,8 +72,8 @@ describe("ThreadsService (#1020)", () => {
 	let investigations: { startOrGet: ReturnType<typeof vi.fn> };
 	let dispatch: {
 		threadRunOf: ReturnType<typeof vi.fn>;
-		addInvestigationJob: ReturnType<typeof vi.fn>;
-		abandonUnstarted: ReturnType<typeof vi.fn>;
+		enqueueThreadJob: ReturnType<typeof vi.fn>;
+		startAdmitted: ReturnType<typeof vi.fn>;
 	};
 	let harness: {
 		resolveSelection: ReturnType<typeof vi.fn>;
@@ -120,7 +126,14 @@ describe("ThreadsService (#1020)", () => {
 		prisma = {
 			threadWake: { updateMany: vi.fn(async () => ({ count: 0 })) },
 			prWatch: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			repository: { findUnique: vi.fn(async () => ({ id: REPO })) },
+			repository: {
+				findUnique: vi.fn(async () => ({
+					id: REPO,
+					plain: false,
+					url: "/code/shop",
+					updatedAt: row().updatedAt,
+				})),
+			},
 			service: { findUnique: vi.fn(async () => ({ id: SERVICE })) },
 			investigation: {
 				findMany: vi.fn(async () => [row()]),
@@ -138,8 +151,8 @@ describe("ThreadsService (#1020)", () => {
 		};
 		dispatch = {
 			threadRunOf: vi.fn(async () => thread),
-			addInvestigationJob: vi.fn(async () => "job-1"),
-			abandonUnstarted: vi.fn(async () => {}),
+			enqueueThreadJob: vi.fn(async () => "job-1"),
+			startAdmitted: vi.fn(async () => {}),
 		};
 		harness = {
 			resolveSelection: vi.fn(async () => ({
@@ -162,16 +175,18 @@ describe("ThreadsService (#1020)", () => {
 	it("starts a project report and queues its brief without a chat", async () => {
 		await service().start({ subject: { kind: "project", repositoryId: REPO }, text: "Inspect latency", kind: "report" } as never);
 		expect(investigations.startOrGet).toHaveBeenCalledWith(expect.objectContaining({ kind: "report" }));
-		const job = dispatch.addInvestigationJob.mock.calls[0]?.[0];
+		const [job, tx] = dispatch.enqueueThreadJob.mock.calls[0] ?? [];
+		expect(tx).toBe(TX);
 		expect(job).toMatchObject({ kind: "report", brief: "Inspect latency", thread });
 		expect(job).not.toHaveProperty("chat");
+		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});
 
 	it("queues a report with its message context as briefContext and no chat", async () => {
 		const context = { references: [{ kind: "file", id: "src/db.ts", label: "db.ts" }], addendum: "See db.ts" };
 		compose.mockResolvedValue(context);
 		await service().start({ subject: { kind: "none" }, text: "Inspect latency", kind: "report", references: context.references } as never);
-		const job = dispatch.addInvestigationJob.mock.calls[0]?.[0];
+		const job = dispatch.enqueueThreadJob.mock.calls[0]?.[0];
 		expect(job).toMatchObject({ kind: "report", brief: "Inspect latency", briefContext: context });
 		expect(job).not.toHaveProperty("chat");
 	});
@@ -197,7 +212,8 @@ describe("ThreadsService (#1020)", () => {
 		);
 		expect(attachments.checkDraft).toHaveBeenCalledWith(DRAFT, ["f1"]);
 		expect(attachments.claimDraft).toHaveBeenCalledWith(DRAFT, ["f1"], RUN, TX);
-		const job = dispatch.addInvestigationJob.mock.calls[0]?.[0];
+		const [job, tx] = dispatch.enqueueThreadJob.mock.calls[0] ?? [];
+		expect(tx).toBe(TX);
 		expect(job).toMatchObject({
 			incidentId: null,
 			threadId: RUN,
@@ -207,6 +223,7 @@ describe("ThreadsService (#1020)", () => {
 			chat: { text: "Rename the retry helper", attachments: [{ id: "f1" }] },
 		});
 		expect(job.alerts).toBeUndefined();
+		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 		expect(integrations.getIntegrationsForService).not.toHaveBeenCalled();
 	});
 
@@ -221,7 +238,7 @@ describe("ThreadsService (#1020)", () => {
 		});
 		expect(harness.resolveSelection).toHaveBeenCalledTimes(1);
 		expect(harness.resolveSelection).toHaveBeenCalledWith(expect.anything(), { personStarted: true });
-		expect(dispatch.addInvestigationJob.mock.calls[0]?.[0]).toMatchObject({
+		expect(dispatch.enqueueThreadJob.mock.calls[0]?.[0]).toMatchObject({
 			harness: "claude-code",
 			accessLevel: "full-access",
 		});
@@ -244,7 +261,7 @@ describe("ThreadsService (#1020)", () => {
 		};
 		await service().start(input, place("side question"));
 		await service().start(input, place("fork"));
-		const [side, fork] = dispatch.addInvestigationJob.mock.calls.map((c) => c[0]);
+		const [side, fork] = dispatch.enqueueThreadJob.mock.calls.map((c) => c[0]);
 		expect(side.toolFree).toBe(true);
 		expect(fork.toolFree).toBeUndefined();
 	});
@@ -257,22 +274,27 @@ describe("ThreadsService (#1020)", () => {
 		expect(investigations.startOrGet).toHaveBeenCalledWith(
 			expect.objectContaining({ serviceId: SERVICE }),
 		);
-		expect(dispatch.addInvestigationJob.mock.calls[0]?.[0]).toMatchObject({
+		expect(dispatch.enqueueThreadJob.mock.calls[0]?.[0]).toMatchObject({
 			connectionIds: ["c1"],
 		});
 		await service().start({ subject: { kind: "none" }, text: "hello" });
-		expect(dispatch.threadRunOf).toHaveBeenLastCalledWith({
+		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: null,
 			serviceId: null,
 			helperPlace: null,
 		});
 		expect(
-			dispatch.addInvestigationJob.mock.calls[1]?.[0].connectionIds,
+			dispatch.enqueueThreadJob.mock.calls[1]?.[0].connectionIds,
 		).toBeUndefined();
 	});
 
 	it("refuses a second live thread in a plain folder, inside the admitting transaction (#1020)", async () => {
-		TX.repository.findUnique.mockResolvedValueOnce({ plain: true, url: "/code/notes" });
+		TX.repository.findUnique.mockResolvedValueOnce({
+			id: REPO,
+			plain: true,
+			url: "/code/notes",
+			updatedAt: row().updatedAt,
+		});
 		TX.investigation.findMany.mockResolvedValueOnce([
 			{ repository: { url: "/code/notes" } },
 		]);
@@ -288,7 +310,8 @@ describe("ThreadsService (#1020)", () => {
 				where: expect.objectContaining({ id: { not: RUN } }),
 			}),
 		);
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
 	});
 
 	it("keeps a helper's page on a no-subject run and its job, and drops it on any other subject", async () => {
@@ -300,7 +323,7 @@ describe("ThreadsService (#1020)", () => {
 		expect(investigations.startOrGet).toHaveBeenLastCalledWith(
 			expect.objectContaining({ helperPlace: "alerts" }),
 		);
-		expect(dispatch.threadRunOf).toHaveBeenLastCalledWith({
+		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: null,
 			serviceId: null,
 			helperPlace: "alerts",
@@ -313,7 +336,7 @@ describe("ThreadsService (#1020)", () => {
 		expect(
 			investigations.startOrGet.mock.lastCall?.[0].helperPlace,
 		).toBeUndefined();
-		expect(dispatch.threadRunOf).toHaveBeenLastCalledWith({
+		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: REPO,
 			serviceId: null,
 			helperPlace: null,
@@ -370,17 +393,51 @@ describe("ThreadsService (#1020)", () => {
 				attachments: ["f1"],
 			}),
 		).rejects.toThrow(/not on this thread/);
-		expect(dispatch.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
 	});
 
-	it("says queued is false when the job could not be stored", async () => {
-		dispatch.addInvestigationJob.mockResolvedValueOnce(null);
-		const out = await service().start({ subject: { kind: "none" }, text: "x" });
-		expect(out.queued).toBe(false);
+	it("does not enter onCreate when threadRunOf rejects", async () => {
+		const onCreate = vi.fn();
+		investigations.startOrGet.mockImplementationOnce(
+			async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
+				onCreate();
+				await dto.onCreate?.(TX, RUN);
+				return { investigation: { id: RUN }, created: true };
+			},
+		);
+		dispatch.threadRunOf.mockRejectedValueOnce(new Error("disk gone"));
+		await expect(
+			service().start({ subject: { kind: "none" }, text: "x" }),
+		).rejects.toThrow("disk gone");
+		expect(onCreate).not.toHaveBeenCalled();
+		expect(dispatch.enqueueThreadJob).not.toHaveBeenCalled();
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
+	});
+
+	it("rejects with INTERNAL_SERVER_ERROR and skips postcommit when enqueue returns null or throws", async () => {
+		dispatch.enqueueThreadJob.mockResolvedValueOnce(null);
+		await expect(
+			service().start({ subject: { kind: "none" }, text: "x" }),
+		).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: "The thread could not be queued. Try again.",
+		});
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
+
+		dispatch.enqueueThreadJob.mockRejectedValueOnce(new Error("sqlite busy"));
+		await expect(
+			service().start({ subject: { kind: "none" }, text: "x" }),
+		).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: "The thread could not be queued. Try again.",
+		});
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
 	});
 
 	it("tombstones the draft only once the job is stored, and keeps it when admission fails (#1024)", async () => {
 		const consume = vi.fn(async () => "sent");
+		const cite = vi.fn(async () => undefined);
 		const withDrafts = (c: typeof consume) =>
 			new ThreadsService(
 				prisma as never,
@@ -390,7 +447,7 @@ describe("ThreadsService (#1020)", () => {
 				attachments as never,
 				integrations as never,
 				{ consume: c } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
+				{ compose: async () => undefined, cite } as never,
 				{} as never,
 				{} as never,
 			);
@@ -400,14 +457,20 @@ describe("ThreadsService (#1020)", () => {
 			draftScope: "new:home",
 			draftRev: 3,
 		};
-		dispatch.addInvestigationJob.mockResolvedValueOnce(null);
-		await withDrafts(consume).start(input);
+		dispatch.enqueueThreadJob.mockResolvedValueOnce(null);
+		await expect(withDrafts(consume).start(input)).rejects.toMatchObject({
+			code: "INTERNAL_SERVER_ERROR",
+			message: "The thread could not be queued. Try again.",
+		});
 		expect(consume).not.toHaveBeenCalled();
+		expect(cite).not.toHaveBeenCalled();
+		expect(dispatch.startAdmitted).not.toHaveBeenCalled();
 		await withDrafts(consume).start(input);
 		expect(consume).toHaveBeenCalledWith("new:home", 3);
+		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});
 
-	it("a tombstone that fails after the job is stored does not fail the send (#1024)", async () => {
+	it("post-commit failures in tombstone, cite, or relay (startAdmitted) do not fail the send (#1024)", async () => {
 		const svc = new ThreadsService(
 			prisma as never,
 			investigations as never,
@@ -416,17 +479,29 @@ describe("ThreadsService (#1020)", () => {
 			attachments as never,
 			integrations as never,
 			{ consume: async () => { throw new Error("db locked"); } } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
+			{ compose: async () => undefined, cite: async () => { throw new Error("cite failed"); } } as never,
 			{} as never,
 			{} as never,
 		);
+		dispatch.startAdmitted.mockRejectedValueOnce(new Error("relay down"));
+		// Only this send's two warnings are taken; any other warning still reaches the real logger.
+		const expected = [`Could not notify the dispatcher for thread ${RUN}`, `Could not cite references for thread ${RUN}`];
+		const real = Logger.prototype.warn;
+		const taken: unknown[] = [];
+		const warn = vi.spyOn(Logger.prototype, "warn").mockImplementation(function (this: Logger, message, ...rest) {
+			if (typeof message === "string" && expected.includes(message)) taken.push(message);
+			else real.call(this, message, ...rest);
+		});
 		const out = await svc.start({
 			subject: { kind: "none" },
 			text: "x",
 			draftScope: "new:home",
 			draftRev: 1,
 		});
+		warn.mockRestore();
+		expect(taken).toEqual(expected);
 		expect(out).toMatchObject({ queued: true, jobId: "job-1" });
+		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});
 
 	it("visit retries a lost race, then refuses with CONFLICT rather than report an unwritten visit", async () => {

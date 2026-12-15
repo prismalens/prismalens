@@ -74,6 +74,15 @@ import {
 } from "../schemas/index.js";
 
 export const threadsContract = {
+	workingCount: oc
+		.route({
+			method: "GET",
+			path: "/threads/working-count",
+			summary: "Count running turns that are not waiting for an answer",
+			tags: ["threads"],
+		})
+		.output(z.object({ count: z.number().int().nonnegative() })),
+
 	/**
 	 * Start a thread: its first message is the run's first turn
 	 * POST /threads

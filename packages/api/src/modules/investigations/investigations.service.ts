@@ -238,6 +238,8 @@ export class InvestigationsService {
 					},
 				});
 				await dto.onCreate?.(tx, investigation.id);
+				if (dto.onCreate && this.settingsService.resetSince(generation))
+					throw new ResetInProgressError();
 				return { investigation, created: true };
 			});
 		} catch (error) {
@@ -266,21 +268,26 @@ export class InvestigationsService {
 		this.logger.log(
 			`Created investigation ${investigation.id} for incident ${dto.incidentId}`,
 		);
-		// Create timeline entry
-		await this.timelineService.create({
-			incidentId: dto.incidentId,
-			type: TimelineEntryType.investigation_started,
-			title:
-				dto.kind === "chat"
-					? "Chat queued"
-					: dto.afterResolve
-						? "Investigation started after resolve"
-						: "Investigation started",
-			description: "Queued for the agent.",
-			source: TimelineSource.system,
-			metadata: { investigationId: investigation.id },
-		});
-
+		try {
+			await this.timelineService.create({
+				incidentId: dto.incidentId,
+				type: TimelineEntryType.investigation_started,
+				title:
+					dto.kind === "chat"
+						? "Chat queued"
+						: dto.afterResolve
+							? "Investigation started after resolve"
+							: "Investigation started",
+				description: "Queued for the agent.",
+				source: TimelineSource.system,
+				metadata: { investigationId: investigation.id },
+			});
+		} catch (error) {
+			if (!dto.onCreate) throw error;
+			this.logger.warn(
+				"Could not record the start of thread " + investigation.id,
+			);
+		}
 		return result;
 	}
 

@@ -13,7 +13,7 @@ import {
 } from "react";
 import { Text } from "@/components/kit/Text";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
-import { KindIcon } from "@/components/settings/source-words";
+import { hostKind, KindIcon } from "@/components/settings/source-words";
 import { PathTail } from "@/components/shared/PathTail";
 import { Loading, Problem } from "@/components/shared/State";
 import { Kbd } from "@/components/shell/RowAsk";
@@ -530,7 +530,7 @@ function SourceList({
 							className={cn(pickClass, "disabled:cursor-default")}
 							data-testid={`add-project-row-${c.kindId}`}
 						>
-							<KindIcon kind={c.kindId} />
+							<KindIcon kind={hostKind(c.host)} />
 							{c.label}
 							{ready && c.connected && (
 								<span className="text-meta text-text-3">Connected</span>

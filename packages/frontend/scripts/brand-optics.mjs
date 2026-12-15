@@ -17,12 +17,12 @@ const MIN = 0.85;
 /** The drawn viewBox before padding, kept on the root so a rerun measures the owner's drawing. */
 const ORIGINAL = "data-optics-viewbox";
 
-// An owner's minimum size is the drawing's own, so its files are never padded.
+// Keep owner-sized and verbatim artwork on its supplied canvas.
 const brands = fs.readFileSync(path.join(root, "src/assets/brands.ts"), "utf8");
 const ownSize = new Set(
 	[
 		...brands.matchAll(
-			/files:\s*\{\s*light:\s*"([^"]+)",\s*dark:\s*"([^"]+)"\s*\}[^{}]*min:/g,
+			/files:\s*\{\s*light:\s*"([^"]+)",\s*dark:\s*"([^"]+)"\s*\}[^{}]*(?:min:|verbatim:\s*true)/g,
 		),
 	].flatMap((m) => [m[1], m[2]]),
 );
