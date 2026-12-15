@@ -16,15 +16,15 @@ import {
 } from "@prismalens/contracts";
 import {
 	Gauge,
-	Hand,
+	Lock,
 	type LucideIcon,
 	Pencil,
 	Plus,
 	RefreshCw,
 	Ruler,
 	Shield,
+	ShieldOff,
 	Star,
-	TriangleAlert,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
@@ -580,12 +580,12 @@ export function EffortChip({
 	);
 }
 
-/** The level-less fallback's icons, where an agent lists no modes. */
+/** Use the same level for the icon and label when an agent maps several levels to one mode. */
 const LEVEL_ICON: Record<AccessLevel, LucideIcon> = {
-	supervised: Hand,
+	supervised: Lock,
 	"auto-edits": Pencil,
 	auto: Shield,
-	"full-access": TriangleAlert,
+	"full-access": ShieldOff,
 };
 
 /**
@@ -623,12 +623,6 @@ export function ModeChip({
 	testId?: string;
 }) {
 	const modes = agentModes(harness);
-	// A level above the agent's own default carries the warn mark (#1101 category 6 item 4).
-	const base = ACCESS_LEVELS.indexOf(
-		harness?.localDefault?.permission?.level ?? "supervised",
-	);
-	const above = (l: AccessLevel | null) =>
-		!!l && ACCESS_LEVELS.indexOf(l) > base;
 	if (!modes) {
 		return (
 			<Picker
@@ -638,7 +632,7 @@ export function ModeChip({
 					id: `level:${l}`,
 					name: ACCESS_LEVEL_LABEL[l],
 					description: ACCESS_LEVEL_LINE[l],
-					...(above(l) ? { warn: true } : {}),
+					warn: l === "full-access",
 					icon: LEVEL_ICON[l],
 					testId: `access-level-${l}`,
 				}))}
@@ -679,9 +673,9 @@ export function ModeChip({
 				return {
 					id: m.id,
 					name,
-					icon: modeIcon(m.id),
+					icon: mapped ? LEVEL_ICON[mapped] : modeIcon(m.id),
 					...(said ? { description: said } : {}),
-					...(above(mapped) || modeIsDanger(m.id) ? { warn: true } : {}),
+					warn: mapped === "full-access" || modeIsDanger(m.id),
 					testId: `access-mode-${m.id}`,
 				};
 			})}
