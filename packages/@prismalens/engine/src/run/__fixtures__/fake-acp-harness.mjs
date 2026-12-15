@@ -285,16 +285,13 @@ async function turn(sessionId, promptText) {
 			title: "command",
 			status: "in_progress",
 		});
-		if (terminalDeltas)
-			notify(sessionId, {
-				...call,
-				_meta: {
-					terminal_output_delta: {
-						terminal_id: "shell",
-						data: "command output",
-					},
-				},
-			});
+		if (terminalDeltas) {
+			for (const data of ["command ", "output"])
+				notify(sessionId, {
+					...call,
+					_meta: { terminal_output_delta: { terminal_id: "shell", data } },
+				});
+		}
 		notify(sessionId, {
 			...call,
 			status: "failed",

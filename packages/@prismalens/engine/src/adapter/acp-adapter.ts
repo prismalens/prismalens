@@ -857,6 +857,7 @@ export class AcpAdapter {
 		const toolCallId = u.toolCallId ?? "";
 		const name = pickName(u);
 		this.toolMeta.set(toolCallId, { name, kind: u.kind, rawInput: u.rawInput });
+		this.retainOutput(toolCallId, u);
 		// The text the model produced before deciding on this call becomes the step's text.
 		const text = this.lane.text;
 		this.lane.text = "";
@@ -915,8 +916,17 @@ export class AcpAdapter {
 	/** ACP sends only changed fields: a later bare `completed` must not lose output an earlier update carried. */
 	private retainOutput(toolCallId: string, u: AcpUpdate): void {
 		const meta = this.toolMeta.get(toolCallId);
+		if (!meta) return;
 		const text = toolOutputText(u);
-		if (meta && text) meta.output = text.slice(0, this.previewLimit + 1);
+		const delta = (
+			u._meta as { terminal_output_delta?: { data?: unknown } } | undefined
+		)?.terminal_output_delta?.data;
+		const limit = this.previewLimit + 1;
+		if (text) meta.output = text.slice(0, limit);
+		else if (typeof delta === "string") {
+			const prior = meta.output ?? "";
+			meta.output = prior + delta.slice(0, limit - prior.length);
+		}
 	}
 
 	/**

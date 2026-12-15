@@ -119,7 +119,13 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(events.at(-1), JSON.stringify(events.at(-1))).toMatchObject({ kind: "branch_done" });
 		expect(updates).toContainEqual(expect.objectContaining({ toolCallId: "read", rawOutput: "file output" }));
 		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_exit: { terminal_id: "shell", exit_code: 7 } } }));
-		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_output_delta: { terminal_id: "shell", data: "command output" } } }));
+		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_output_delta: { terminal_id: "shell", data: "command " } } }));
+		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_output_delta: { terminal_id: "shell", data: "output" } } }));
+		const results = events.flatMap((event) => event.kind === "tool_result" ? [event.result] : []);
+		expect(results).toMatchObject([
+			{ toolCallId: "shell", ok: false, preview: "command output", error: "command output" },
+			{ toolCallId: "read", ok: true, preview: "file output" },
+		]);
 	});
 
 	it("includes the reference addendum once for an attachment-only report", async () => {
