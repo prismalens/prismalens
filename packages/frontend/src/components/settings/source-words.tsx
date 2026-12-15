@@ -245,7 +245,7 @@ const KIND_ICON: Record<string, typeof Bell> = {
 	loki: Logs,
 };
 
-/** The kind's icon in its well; git hosts share one. */
+/** The kind's icon in its well. */
 export function KindIcon({
 	kind,
 	small,

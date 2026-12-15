@@ -191,7 +191,10 @@ function AgentGaps({ summary }: { summary: UsageSummary }) {
 	return (
 		<ul className="flex flex-wrap gap-x-4 gap-y-1" data-testid="usage-gaps">
 			{rows.map((a) => (
-				<li key={a} className="inline-flex min-w-0 items-center gap-1.5">
+				<li
+					key={a}
+					className="inline-flex min-w-0 items-center gap-1.5 has-[[data-clear-space]]:gap-2"
+				>
 					<AgentMark id={a} className="size-3.5" />
 					<span className="text-meta text-text-2" {...fact("agent")}>
 						{agentName(a)}

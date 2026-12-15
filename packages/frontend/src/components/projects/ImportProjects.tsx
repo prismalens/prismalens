@@ -584,7 +584,7 @@ function Row({
 			</label>
 			{/* Narrow: marks over the time, so the name keeps the width. */}
 			<span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-2.5">
-				<span className="flex items-center gap-1">
+				<span className="flex items-center gap-1 has-[[data-clear-space]]:gap-2">
 					{c.agents.slice(0, MARKS).map((a) => (
 						<Hint key={a.agent} label={names.get(a.agent) ?? a.agent}>
 							<span
