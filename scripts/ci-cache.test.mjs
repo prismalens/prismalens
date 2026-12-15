@@ -385,12 +385,34 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 });
 
 test("proofs.yml runs windows-tests beside macos-tests nightly with the api alone on the runner, and packed-service-launchd on full nightly runs", () => {
-	const { jobs } = workflow("proofs.yml");
+	const proofs = workflow("proofs.yml");
+	const { jobs } = proofs;
 
 	const win = jobs["windows-tests"];
 	assert.equal(win["runs-on"], "windows-latest");
-	assert.equal(win.if, jobs["macos-tests"].if);
-	assert.equal(win.if, "(inputs.full || inputs.code) && !inputs.ci");
+	assert.equal(
+		win.if,
+		"inputs.suite == 'windows-tests' || ((inputs.full || inputs.code) && !inputs.ci)",
+	);
+	assert.equal(
+		jobs["macos-tests"].if,
+		"(inputs.full || inputs.code) && !inputs.ci",
+	);
+	// Only windows-tests opts into the manual suite pick; workflow_call has no suite.
+	assert.deepEqual(proofs.on.workflow_dispatch.inputs.suite, {
+		description: proofs.on.workflow_dispatch.inputs.suite.description,
+		type: "choice",
+		options: ["windows-tests"],
+		default: "windows-tests",
+		required: true,
+	});
+	assert.deepEqual(
+		Object.entries(jobs)
+			.filter(([, job]) => JSON.stringify(job).includes("inputs.suite"))
+			.map(([name]) => name),
+		["windows-tests"],
+	);
+	assert.equal(Object.hasOwn(proofs.on.workflow_call.inputs, "suite"), false);
 	assert.equal(win["timeout-minutes"], 60);
 	assert.equal(jobs["macos-tests"]["timeout-minutes"], 45);
 	const install = win.steps.findIndex(
