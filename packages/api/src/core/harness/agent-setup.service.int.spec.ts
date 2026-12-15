@@ -77,7 +77,7 @@ beforeAll(async () => {
 			key === "PRISMALENS_ENCRYPTION_KEY" ? "ab".repeat(32) : undefined,
 	} as unknown as ConstructorParameters<typeof CredentialsService>[0]);
 	const harness = {
-		runtimeFor: async () => ({ env: { HOME: home, USERPROFILE: home } }),
+		configurationFor: async () => ({ env: { HOME: home, USERPROFILE: home } }),
 		installedIds: async () => installed,
 	} as unknown as HarnessService;
 	const models = {

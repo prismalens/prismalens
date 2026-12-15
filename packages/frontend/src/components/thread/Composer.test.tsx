@@ -1424,7 +1424,7 @@ describe("an agent's rating at send time", () => {
 		);
 		await render({ onSend, ...withRating("broken") });
 		const box = await type("fix it");
-		expect(runAnyway()).toBeDefined();
+		expect(runAnyway()?.disabled).toBe(false);
 		await act(async () => runAnyway()?.click());
 		expect(onSend).toHaveBeenCalledTimes(1);
 		expect(onSend).toHaveBeenCalledWith(

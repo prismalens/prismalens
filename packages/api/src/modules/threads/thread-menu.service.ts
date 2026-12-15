@@ -172,11 +172,10 @@ export class ThreadMenuService {
 			AccessLevelSchema.safeParse(parent.accessLevel).data;
 		const own = RunChoiceSchema.shape.harness.safeParse(parent.harness).data;
 		const harness = choice.harness ?? own;
-		const agentInstance = choice.harness
-			? (choice.agentInstance ?? null)
-			: parent.agentInstance;
-		// Another agent takes none of the parent's model or effort.
+		// Another agent takes none of the parent's login, model or effort.
 		const same = harness === own;
+		const agentInstance =
+			choice.agentInstance ?? (same ? parent.agentInstance : null);
 		const model =
 			choice.model !== undefined ? choice.model : same ? parent.model : null;
 		const effort =

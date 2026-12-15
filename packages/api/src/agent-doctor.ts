@@ -223,12 +223,14 @@ function doctorLabel(
 	label: string,
 	{ binary, adapter, rating }: AgentReadiness,
 ) {
-	if (!binary?.version) return label;
-	const source =
-		binary.source === "managed"
-			? "PrismaLens copy"
-			: `your install, ${binary.path}`;
-	let line = `${label} ${binary.version} (${source})`;
+	let line = label;
+	if (binary?.version) {
+		const source =
+			binary.source === "managed"
+				? "PrismaLens copy"
+				: `your install, ${binary.path}`;
+		line += ` ${binary.version} (${source})`;
+	}
 	if (adapter?.version)
 		line += ` · adapter ${adapter.version} (${adapter.source === "own" ? "your install" : "PrismaLens copy"})`;
 	if (rating && rating.rating !== "supported")

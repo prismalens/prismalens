@@ -20,6 +20,10 @@ const startThread = vi.fn(async (_: Record<string, unknown>) => ({
 	investigationId: "t1",
 }));
 
+const forkThread = vi.hoisted(() =>
+	vi.fn(async (_: Record<string, unknown>) => ({ investigationId: "t2" })),
+);
+
 vi.mock("./Composer", () => ({
 	Composer: (props: NonNullable<typeof box>) => {
 		box = props;
@@ -46,7 +50,7 @@ vi.mock("@/lib/api/hooks", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: startThread }),
-	useForkThread: () => ({ mutateAsync: vi.fn() }),
+	useForkThread: () => ({ mutateAsync: forkThread }),
 	useThreadSettings: () => ({ data: undefined }),
 }));
 vi.mock("./CarryLine", () => ({
@@ -66,6 +70,7 @@ beforeEach(() => {
 	box = null;
 	instances = [];
 	startThread.mockClear();
+	forkThread.mockClear();
 	localStorage.clear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -125,6 +130,35 @@ describe("NewThread switched to another agent in place (#1239)", () => {
 			false,
 			"codex",
 		]);
+	});
+
+	it("Run anyway on a fork of t0 sends acceptRating and the displayed harness, with the instance picker hidden", async () => {
+		seedNewThread("fork-rating", {
+			quotes: [],
+			references: [],
+			forkOf: { id: "t0" },
+		});
+		await draw("claude-code", { draft: "fork-rating" });
+		await act(async () => {
+			await box?.onSend(
+				{
+					text: "hello",
+					attachments: [],
+					quotes: [],
+					references: [],
+					acceptRating: true,
+				},
+				false,
+			);
+		});
+		expect([
+			query("composer-instance"),
+			startThread.mock.calls.length,
+			forkThread.mock.calls.map(([input]) => [
+				input.acceptRating,
+				input.harness,
+			]),
+		]).toEqual([null, 0, [[true, "claude-code"]]]);
 	});
 });
 

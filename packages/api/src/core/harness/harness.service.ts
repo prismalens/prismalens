@@ -25,7 +25,10 @@ import {
 	listHarnessStatus,
 	resolveHarnessSelection,
 } from "@prismalens/config";
-import type { AgentCompat } from "@prismalens/config/agent-compat";
+import {
+	type AgentCompat,
+	bundledAgentCompat,
+} from "@prismalens/config/agent-compat";
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
@@ -902,6 +905,15 @@ export class HarnessService implements OnApplicationBootstrap {
 		return launchProbeOf(this.selectionInput(this.lastSettings), id);
 	}
 
+	/** Settings and loadout reads need the configured environment even when a turn would be refused. */
+	async configurationFor(id: HarnessId): Promise<AgentRuntime> {
+		return this.runtimeOf(
+			id,
+			await this.launchSettings(),
+			await this.readEnv(),
+		);
+	}
+
 	/**
 	 * One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws,
 	 * and so does one on a version its isolation does not hold for. Its check runs through probeInputs.
@@ -915,19 +927,27 @@ export class HarnessService implements OnApplicationBootstrap {
 		const row = HARNESS_REGISTRY[id];
 		const settings = await this.launchSettings();
 		const copy = selectedCopy(row, launchProbeOf(settings, id));
+		const probeEnv = () => {
+			const policy = prismalensLaunchPolicy({
+				strict: settings.strictEnv === true,
+			});
+			return inst.home
+				? instanceSideEnv(row, inst.home, policy, process.env)
+				: Object.fromEntries(
+						Object.entries(process.env).filter(([name]) =>
+							hostNameReaches(policy, name),
+						),
+					);
+		};
+		let live: string | null | undefined;
 		if (inst.id && inst.home && row.instanceCredentials?.versions) {
 			// The binary that will launch, read now: a check up to a day old may predate an in-place upgrade.
-			const live =
+			live =
 				copy?.version ??
 				(await versionOf(
 					settings.binaryPaths?.[id] ?? row.binary,
 					5_000,
-					instanceSideEnv(
-						row,
-						inst.home,
-						prismalensLaunchPolicy({ strict: settings.strictEnv === true }),
-						process.env,
-					),
+					probeEnv(),
 				));
 			const refusal = live
 				? instanceVersionRefusal(row, live)
@@ -940,6 +960,30 @@ export class HarnessService implements OnApplicationBootstrap {
 			inst.key,
 			checkRuntimeKey(inst, settings, stored),
 		);
+		const { launch } = runtime;
+		const rules = (settings.compat ?? bundledAgentCompat).components;
+		// An in-place upgrade invalidates the check. Read only the missing versions needed to rate this pair.
+		if (
+			launch &&
+			row.managed &&
+			(rules[row.managed.cli] ||
+				(row.managed.adapter && rules[row.managed.adapter]))
+		) {
+			const cli = launch.adapter ? launch.companionPath : launch.command;
+			if (
+				cli &&
+				launch.source === "own" &&
+				!(launch.adapter ? checked?.companionVersion : checked?.version)
+			)
+				launch.version =
+					live === undefined ? await versionOf(cli, 5_000, probeEnv()) : live;
+			if (launch.adapter?.source === "own" && !checked?.version)
+				launch.adapter.version = await versionOf(
+					launch.command,
+					5_000,
+					probeEnv(),
+				);
+		}
 		const { rating } = launchVerdict(
 			id,
 			runtime.launch,

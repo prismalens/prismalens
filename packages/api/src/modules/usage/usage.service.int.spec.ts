@@ -771,6 +771,7 @@ describe("limit reads before a run (#1180)", () => {
 					: null,
 		};
 		const harness = {
+			configurationFor: async () => ({ env: {}, note: null }),
 			runtimeFor: async () => ({ env: {}, note: null }),
 			runtimeKey: () => runtime(),
 		};

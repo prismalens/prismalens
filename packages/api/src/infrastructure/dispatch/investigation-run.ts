@@ -1966,14 +1966,13 @@ function turnLimitsOf(
 		: { limits: { wallClockMs: ms }, promptTimeoutMs: ms };
 }
 
-// A person can reply to an alert thread. Only that new message can carry their consent.
+// A reply keeps the thread's schedule metadata. Only the new message can carry consent.
 function ratingConsent(data: InvestigationJobData) {
 	const { resume } = data;
-	if (data.unattended || data.scheduled || resume?.restart || resume?.wakeId)
-		return;
+	if (data.unattended || resume?.restart || resume?.wakeId) return;
 	const accepted = resume
 		? resume.to?.acceptRating
-		: startedByOf(data) === "person" && data.acceptRating;
+		: !data.scheduled && startedByOf(data) === "person" && data.acceptRating;
 	return accepted ? ({ acceptRating: true } as const) : undefined;
 }
 

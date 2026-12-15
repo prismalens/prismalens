@@ -2152,17 +2152,17 @@ describe("HarnessService managed agent launch", () => {
 				vi.fn(),
 				compatOf({ "codex-acp": { ranges: [{ range: "=1.0.0", rating: "broken", note, by: "nightly" }], withdrawn: [] } }),
 			);
-			const broken = /doesn't work with PrismaLens: cancel never returns\.$/;
-			expect(await refusalOf(svc.runtimeFor("codex"))).toMatch(broken);
+			const broken = `codex-acp 1.0.0 doesn't work with PrismaLens: ${note}.`;
+			expect(await refusalOf(svc.runtimeFor("codex"))).toBe(broken);
 			expect((await svc.runtimeFor("codex", undefined, { acceptRating: true })).launch).toMatchObject({
 				adapter: { source: "managed", version: "1.0.0" },
 			});
-			expect(await refusalOf(svc.runtimeFor("codex", undefined, { acceptRating: true, unattended: true }))).toMatch(broken);
+			expect(await refusalOf(svc.runtimeFor("codex", undefined, { acceptRating: true, unattended: true }))).toBe(broken);
 		});
 
 		it.each([
-			{ adapterVersion: "1.0.0", expected: /codex-acp/i },
-			{ adapterVersion: "2.0.0", expected: /^started$/ },
+			{ adapterVersion: "1.0.0", expected: "Codex 0.180.0 doesn't work with PrismaLens: requires codex-acp >=2.0.0." },
+			{ adapterVersion: "2.0.0", expected: "started" },
 		])("applies a CLI's `requires` to adapter $adapterVersion, naming the other component when unmet", async ({ adapterVersion, expected }) => {
 			copies = { codex: copy("0.180.0", "managed-codex"), "codex-acp": copy(adapterVersion, "managed-codex-acp") };
 			const svc = managedService(
@@ -2174,7 +2174,7 @@ describe("HarnessService managed agent launch", () => {
 					},
 				}),
 			);
-			expect(await refusalOf(svc.runtimeFor("codex"))).toMatch(expected);
+			expect(await refusalOf(svc.runtimeFor("codex"))).toBe(expected);
 		});
 	});
 });

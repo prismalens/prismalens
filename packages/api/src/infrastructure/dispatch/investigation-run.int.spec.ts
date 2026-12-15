@@ -1591,11 +1591,11 @@ describe("follow-up on a finished run (#747)", () => {
 		const recovery: InvestigationJobData = {
 			...data,
 			...job,
-			acceptRating: true,
 			resume: {
 				text: "PrismaLens restarted.",
 				mode: "queue",
 				kind: "continue",
+				to: { harness: "opencode", acceptRating: true },
 				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
 				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
 			},
@@ -1610,6 +1610,35 @@ describe("follow-up on a finished run (#747)", () => {
 				return [id, instance, (options as { acceptRating?: boolean } | undefined)?.acceptRating];
 			}),
 		).toEqual([["opencode", null, undefined]]);
+	});
+
+	it("hands a typed reply's resume.to.acceptRating to the agent runtime on a finished schedule thread", async () => {
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+			await run.store.create();
+			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+		});
+		const ports = followUpPorts();
+		const reply: InvestigationJobData = {
+			...data,
+			incidentId: null,
+			startedBy: "schedule",
+			scheduled: {
+				scheduleId: "sch-1",
+				revision: 1,
+				serviceId: "svc-1",
+				serviceName: "checkout",
+				serviceNotes: null,
+				runbook: null,
+				repos: [],
+			},
+			resume: { ...data.resume!, to: { harness: "opencode", acceptRating: true } },
+		};
+
+		await runInvestigationJob({ id: "job-consent-s", investigationId: "inv-1", attempts: 1 }, reply, io(), ports);
+
+		expect(vi.mocked(ports.agentRuntime).mock.calls.map((call) => call.slice(0, 3))).toEqual([
+			["opencode", null, { acceptRating: true }],
+		]);
 	});
 
 	it("a follow-up on a service check with no incident stays a service check and reads no incident (#979)", async () => {
