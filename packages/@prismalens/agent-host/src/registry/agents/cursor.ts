@@ -24,7 +24,7 @@ export const cursor = {
 	modelVia: "acp",
 	facts: probed({
 		loadSession: true,
-		images: false,
+		images: true,
 		embeddedContext: false,
 		directories: false,
 	}),
