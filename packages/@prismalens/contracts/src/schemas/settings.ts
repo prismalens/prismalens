@@ -646,6 +646,9 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		createdAt: z.string(),
 		/** Its own last check; null when never checked. */
 		checked: HarnessStatusSchema.shape.checked,
+		localDefault: HarnessStatusSchema.shape.localDefault,
+		models: HarnessStatusSchema.shape.models.optional(),
+		envModel: HarnessStatusSchema.shape.envModel.optional(),
 		/** Its own login and sign-out, staged in the terminal against its home; null when the agent has none. */
 		signIn: z.object({ command: z.string() }).nullable().optional(),
 		signOut: z.object({ command: z.string() }).nullable().optional(),

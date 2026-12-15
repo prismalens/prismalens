@@ -151,7 +151,9 @@ export function StartedRow({
 	const body = (
 		<>
 			<span className="flex shrink-0 items-center gap-1">
-				{item.harness && <AgentMark id={item.harness} className="size-3.5" />}
+				{item.harness && (
+					<AgentMark id={item.harness} className="size-3.5 mr-1" />
+				)}
 				<Status kind={item.status} showWord={false} fact={null} />
 				<StartedHowMark how={item.how} />
 			</span>

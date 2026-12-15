@@ -128,6 +128,7 @@ export interface HarnessAccess extends LevelFacts {
 type ProductFacts = Omit<AgentFacts, "lines"> & {
 	/** A lettered tile, only where the agent has no published logo (#1101). */
 	mark?: AgentMarkFact;
+	brand?: string;
 	/** Its sign-in methods with their vendor's terms (#1252). */
 	signIn: { methods: readonly SignInMethod[] };
 };
@@ -188,7 +189,7 @@ function productOf(id: HarnessId): ProductFacts & { lines: Lines } {
 	return {
 		...a.facts,
 		signIn: { methods: a.auth?.methods ?? [] },
-		...("letters" in a.mark ? { mark: a.mark } : {}),
+		...("letters" in a.mark ? { mark: a.mark } : { brand: a.mark.brand }),
 	};
 }
 

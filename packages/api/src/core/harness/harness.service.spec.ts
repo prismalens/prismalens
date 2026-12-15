@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { homePaths, openHome } from "@prismalens/config";
 import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
+import { HarnessesResponseSchema } from "@prismalens/contracts/schemas";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
 import { envVars } from "../../modules/integrations/telemetry-snapshot.service.js";
@@ -545,6 +546,93 @@ describe("HarnessService", () => {
 			});
 		});
 
+		it("reads each Codex home's own localDefault for the external login and the isolated instance", async () => {
+			const external = mkdtempSync(join(tmpdir(), "codex-external-"));
+			const isolated = join(homePaths().agentInstance(isolatedId), "home");
+			const externalFile = join(external, "config.toml");
+			const isolatedFile = join(isolated, "config.toml");
+			mkdirSync(isolated, { recursive: true });
+			writeFileSync(externalFile, 'sandbox_mode = "danger-full-access"\n');
+			writeFileSync(isolatedFile, 'sandbox_mode = "read-only"\n');
+			vi.stubEnv("CODEX_HOME", external);
+			mockPrismaService.agentInstance.findMany.mockResolvedValue([isolatedRow]);
+			try {
+				const status = await service().getStatus();
+
+				expect(status.harnesses.find((h) => h.id === "codex")?.localDefault).toEqual({
+					permission: { level: "full-access", file: externalFile, value: "danger-full-access" },
+				});
+				expect(status.instances.find((i) => i.id === isolatedId)?.localDefault).toEqual({
+					permission: { level: "supervised", file: isolatedFile, value: "read-only" },
+				});
+			} finally {
+				mockPrismaService.agentInstance.findMany.mockResolvedValue([]);
+				vi.unstubAllEnvs();
+				rmSync(external, { recursive: true, force: true });
+				rmSync(homePaths().agentInstance(isolatedId), { recursive: true, force: true });
+			}
+		});
+
+		describe("an isolated instance's own offered models", () => {
+			const ready = {
+				outcome: "answers-acp" as const,
+				detail: "answers ACP",
+				servedModel: null,
+				effort: null,
+				images: false,
+			};
+			function withLogins(offers: { external?: { id: string; name: string }[]; isolated?: { id: string; name: string }[] }) {
+				const models = new HarnessModelsService();
+				models.rememberCheck("codex", ready);
+				models.rememberCheck(isolatedId, ready);
+				models.remember("codex", offers.external);
+				models.remember(isolatedId, offers.isolated);
+				mockPrismaService.agentInstance.findMany.mockResolvedValue([isolatedRow]);
+				process.env.PATH = pathWith("codex-acp", "codex");
+				return new HarnessService(mockPrismaService as unknown as PrismaService, models, {} as HarnessProbeService);
+			}
+			const entryIdsAndNames = (models: { entries: { id: string; name: string }[] } | undefined) =>
+				models?.entries.map(({ id, name }) => ({ id, name }));
+
+			afterEach(() => {
+				mockPrismaService.agentInstance.findMany.mockResolvedValue([]);
+			});
+
+			it("lists each login's own offered model ids and names, with no served or starred model to borrow", async () => {
+				const svc = withLogins({
+					external: [{ id: "external-model-1", name: "External One" }],
+					isolated: [
+						{ id: "isolated-model-1", name: "Isolated One" },
+						{ id: "isolated-model-2", name: "Isolated Two" },
+					],
+				});
+
+				const status = HarnessesResponseSchema.parse(await svc.getStatus());
+				const external = status.harnesses.find((h) => h.id === "codex");
+				const isolated = status.instances.find((i) => i.id === isolatedId);
+
+				expect(external?.checked?.servedModel).toBeNull();
+				expect(isolated?.checked?.servedModel).toBeNull();
+				expect(external?.models.source).toBe("harness");
+				expect(entryIdsAndNames(external?.models)).toEqual([{ id: "external-model-1", name: "External One" }]);
+				expect(isolated?.models?.source).toBe("harness");
+				expect(entryIdsAndNames(isolated?.models)).toEqual([
+					{ id: "isolated-model-1", name: "Isolated One" },
+					{ id: "isolated-model-2", name: "Isolated Two" },
+				]);
+			});
+
+			it("omits models on an instance whose check has offered none yet", async () => {
+				const svc = withLogins({ external: [{ id: "external-model-1", name: "External One" }] });
+
+				const status = HarnessesResponseSchema.parse(await svc.getStatus());
+				const isolated = status.instances.find((i) => i.id === isolatedId);
+
+				expect(isolated).toBeDefined();
+				expect(isolated).not.toHaveProperty("models");
+			});
+		});
+
 		it("localDefault injected reader reaches HarnessStatus (#673 w21)", async () => {
 			const s = service();
 			const stubDefault = {
@@ -1056,6 +1144,34 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect((await svc.runtimeFor("claude-code")).env.ANTHROPIC_BASE_URL).toBe("https://mine.example");
 	});
 
+	it("an isolated Claude Code instance reports the host's ANTHROPIC_MODEL as envModel, the external one its stored override", async () => {
+		const hostModel = "host-model-B";
+		const storedModel = "stored-model-C";
+		const claudeInstanceId = "cbbbbbbbbbbbbbbbbbbbbbbbb";
+		const originalModel = process.env.ANTHROPIC_MODEL;
+		process.env.ANTHROPIC_MODEL = hostModel;
+		process.env.PATH = pathWith("claude-agent-acp", "claude");
+		const { svc, models, prisma } = runtimeService();
+		models.rememberCheck("claude-code", { outcome: "answers-acp", detail: "answers ACP", servedModel: null, effort: null, images: false });
+		models.rememberCheck(claudeInstanceId, { outcome: "answers-acp", detail: "answers ACP", servedModel: null, effort: null, images: false });
+		prisma.agentInstance.findMany.mockResolvedValue([
+			{ id: claudeInstanceId, harness: "claude-code", label: "Isolated Claude", createdAt: new Date("2026-01-01T00:00:00Z") },
+		] as never);
+		try {
+			await svc.updateSettings({ env: { "claude-code": { ANTHROPIC_MODEL: storedModel } } });
+
+			const status = HarnessesResponseSchema.parse(await svc.getStatus());
+			const external = status.harnesses.find((h) => h.id === "claude-code");
+			const isolated = status.instances.find((i) => i.id === claudeInstanceId);
+
+			expect(external?.envModel).toEqual({ key: "ANTHROPIC_MODEL", model: storedModel });
+			expect(isolated).toHaveProperty("envModel", { key: "ANTHROPIC_MODEL", model: hostModel });
+		} finally {
+			if (originalModel === undefined) delete process.env.ANTHROPIC_MODEL;
+			else process.env.ANTHROPIC_MODEL = originalModel;
+		}
+	});
+
 	it("forgets the agent's check after a runtime save, then checks it isolated with the new runtime", async () => {
 		process.env.PATH = pathWith("codex");
 		const fixture = runtimeService();
@@ -1557,6 +1673,23 @@ describe("HarnessService provider sign-in (multi-provider agents)", () => {
 		expect(seeded(["Google"]).runModelOf("opencode")).toBe(
 			"google/gemini-4-neon",
 		);
+	});
+
+	it("overrides the model from the named instance's own check, not the external login's", () => {
+		const listed = [
+			{ id: "google/gemini-4-neon", name: "Gemini 4 Neon" },
+			{ id: "opencode/beam-free", name: "Beam Free" },
+		];
+		const models = new HarnessModelsService();
+		models.remember("opencode", listed);
+		models.rememberCheck("opencode", answered(["Google"]));
+		models.remember(isolatedId, listed);
+		models.rememberCheck(isolatedId, answered([]));
+		const svc = new HarnessService(mockPrismaService as unknown as PrismaService, models);
+
+		expect(svc.runModelOverride("opencode")).toBeNull();
+		expect(svc.runModelOverride("opencode", null)).toBeNull();
+		expect(svc.runModelOverride("opencode", isolatedId)).toBe("opencode/beam-free");
 	});
 
 	it("auto skips an agent that holds no login for its model and picks one known to be signed in", async () => {

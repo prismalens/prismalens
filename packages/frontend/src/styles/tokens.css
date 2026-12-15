@@ -244,10 +244,19 @@
 /* One focus mark for every control; layered so a component's own ring, until
    its PR removes it, still wins (ruling §1.4). */
 @layer base {
+	:where(.lucide[stroke-width="2"]) {
+		stroke-width: 1.75;
+	}
+
 	:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
 	}
+}
+
+/* The page behind the desktop browser guest, always the light system canvas. */
+:root {
+	--browser-guest-surface: Canvas;
 }
 
 /* roles:begin, written by scripts/role-tokens.ts from styles/colors.ts */

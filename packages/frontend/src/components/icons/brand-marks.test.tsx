@@ -15,29 +15,54 @@ function render(node: React.ReactNode) {
 }
 
 describe("BrandMark", () => {
+	it.each(["prometheus", "gitlab", "gitlab-token", "bitbucket", "render"])(
+		"draws a Simple Icons mark for %s, hidden from assistive tech",
+		(id) => {
+			const svg = render(<BrandMark id={id} />).querySelector("svg");
+			expect(svg?.getAttribute("aria-hidden")).toBe("true");
+			expect(svg?.querySelector("path")).not.toBeNull();
+		},
+	);
+
 	it.each([
-		"prometheus",
-		"github",
-		"github-token",
-		"gitlab-token",
-		"bitbucket",
-		"render",
-	])("draws a mark for %s, hidden from assistive tech", (id) => {
-		const svg = render(<BrandMark id={id} />).querySelector("svg");
-		expect(svg?.getAttribute("aria-hidden")).toBe("true");
-		expect(svg?.querySelector("path")).not.toBeNull();
-	});
+		["github", "github"],
+		["github-token", "github"],
+		["git", "git"],
+		["git-host-token", "git"],
+	])(
+		"maps %s to %s and draws it with data-brand-mark and themed background files",
+		(id, brand) => {
+			expect(brandMarkId(id)).toBe(brand);
+			const host = render(<BrandMark id={id} />);
+			const el = host.querySelector("[data-brand-mark]") as HTMLElement | null;
+			expect(el).not.toBeNull();
+			expect(el?.getAttribute("aria-hidden")).toBe("true");
+			expect(host.querySelector("svg")).toBeNull();
+			expect(el?.style.getPropertyValue("--logo-light")).toMatch(/^url\(/);
+			expect(el?.style.getPropertyValue("--logo-dark")).toMatch(/^url\(/);
+			const canonical = render(<BrandMark id={brand} />).querySelector(
+				"[data-brand-mark]",
+			) as HTMLElement | null;
+			expect(el?.style.getPropertyValue("--logo-light")).toBe(
+				canonical?.style.getPropertyValue("--logo-light"),
+			);
+			expect(el?.style.getPropertyValue("--logo-dark")).toBe(
+				canonical?.style.getPropertyValue("--logo-dark"),
+			);
+			const classes = el?.className.split(/\s+/) ?? [];
+			expect(classes).toContain("bg-(image:--logo-light)");
+			expect(classes).toContain("dark:bg-(image:--logo-dark)");
+		},
+	);
 
-	it("paints black brand marks in the theme text color", () => {
-		const svg = render(<BrandMark id="github" />).querySelector("svg");
-		expect(svg?.getAttribute("fill")).toBe("currentColor");
-	});
-
-	it.each(["alertmanager", "loki", "git", "git-host-token"])(
+	it.each(["alertmanager", "loki"])(
 		"has no mark for %s, so the caller keeps its own icon",
 		(id) => {
 			expect(brandMarkId(id)).toBeUndefined();
 			expect(render(<BrandMark id={id} />).querySelector("svg")).toBeNull();
+			expect(
+				render(<BrandMark id={id} />).querySelector("[data-brand-mark]"),
+			).toBeNull();
 		},
 	);
 

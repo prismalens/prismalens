@@ -187,6 +187,7 @@ describe("NewThread instance readiness (#1398)", () => {
 				createdAt: "2026-01-01T00:00:00Z",
 				endpoint: null,
 				checked: instanceCheck,
+				localDefault: { permission: null },
 			},
 		];
 		pickerList.prime(await import("@/components/kit/PickerList"));

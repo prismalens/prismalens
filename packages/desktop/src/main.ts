@@ -65,7 +65,15 @@ import {
 	waitForHealth,
 } from "./backend.js";
 import { trustedSender } from "./browser.js";
-import { attachBrowser, guardAppWindow } from "./browser-pane.js";
+import {
+	attachBrowser,
+	guardAppWindow,
+	navigateWindow,
+} from "./browser-pane.js";
+import {
+	flushBrowserSession,
+	prepareBrowserSession,
+} from "./browser-session.js";
 import {
 	backgroundColor,
 	frameOptions,
@@ -232,7 +240,18 @@ function installOnQuit(decision: QuitDecision): void {
 		decision === "idle" && downloadedUpdate.channel === updateChannel(),
 	);
 }
-let stopping = false;
+let shutdown: "idle" | "stopping" | "flushed" = "idle";
+
+async function finishQuit(): Promise<void> {
+	try {
+		await flushBrowserSession();
+	} catch (error) {
+		console.error("Could not save the browser session", error);
+	}
+	shutdown = "flushed";
+	app.quit();
+}
+
 /** This launcher spawned the backend, rather than attaching to a `pl up`. */
 let owned = false;
 let backendMainPath = "";
@@ -934,7 +953,7 @@ async function connectTo(url: string, on: WaitedOn): Promise<void> {
 	ready = true;
 }
 
-/** The instance id each base URL answered with last, kept beside the cookie jar. */
+/** The instance id each base URL answered with last, kept in userData. */
 function identityPath(): string {
 	return join(app.getPath("userData"), "instances.json");
 }
@@ -1453,7 +1472,7 @@ function openWindow(path = "/"): void {
 	}
 	if (window) {
 		reveal(window);
-		if (path !== "/") window.loadURL(`${baseUrl}${path}`);
+		if (path !== "/") navigateWindow(window, baseUrl, path);
 		return;
 	}
 	// The smoke run proves the main window renders, so it never waits on first run.
@@ -1514,9 +1533,10 @@ function openWelcome(): void {
 function openMain(path: string): void {
 	if (window) {
 		reveal(window);
-		window.loadURL(`${baseUrl}${path}`);
+		navigateWindow(window, baseUrl, path);
 		return;
 	}
+	const local = connection === null;
 	const state = windowStateKeeper({ defaultWidth: 1280, defaultHeight: 840 });
 	window = new BrowserWindow({
 		x: state.x,
@@ -1533,6 +1553,8 @@ function openMain(path: string): void {
 		show: false,
 		...frameOptions(process.platform, theme),
 		webPreferences: {
+			webviewTag: local,
+			additionalArguments: local ? ["--pl-browser"] : [],
 			contextIsolation: true,
 			nodeIntegration: false,
 			preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
@@ -1625,7 +1647,7 @@ function openMain(path: string): void {
 		return { action: "deny" };
 	});
 	guardAppWindow(window, () => baseUrl);
-	attachBrowser(window, () => baseUrl, app.isPackaged);
+	if (local) attachBrowser(window, () => baseUrl, app.isPackaged);
 	window.loadURL(`${baseUrl}${path}`);
 }
 
@@ -2031,6 +2053,7 @@ if ("refused" in desktopHome) {
 } else if (!app.requestSingleInstanceLock()) {
 	app.quit();
 } else {
+	prepareBrowserSession();
 	app.on("second-instance", () => openWindow());
 	// Only the app's own page gets the key: never a frame from another origin (#931).
 	ipcMain.on(TERMINAL_KEY_CHANNEL, (event) => {
@@ -2138,19 +2161,20 @@ if ("refused" in desktopHome) {
 	});
 	app.on("activate", () => openWindow());
 	app.on("before-quit", (event) => {
+		if (shutdown === "flushed") return;
+		event.preventDefault();
+		if (shutdown === "stopping") return;
+		shutdown = "stopping";
 		quitting = true;
 		const running = child;
 		if (!running || running.exitCode !== null || running.signalCode !== null) {
 			installOnQuit(settledDecision(quitGuard, owned));
+			void finishQuit();
 			return;
 		}
-		// Hold the quit until the backend has answered and exited, so it is never orphaned.
-		event.preventDefault();
-		if (stopping) return;
-		stopping = true;
 		void quitAfterBackend(running, quitGuard, {
 			install: installOnQuit,
-			quit: () => app.quit(),
+			quit: () => void finishQuit(),
 			stop: stopBackend,
 		});
 	});

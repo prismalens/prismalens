@@ -172,7 +172,8 @@ vi.mock("@/components/investigation/useInvestigationRun", () => ({
 }));
 
 // ThreadPage reads the agent choice from its light module (#1101 category 12).
-vi.mock("@/components/agent/agent-choice", () => ({
+vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/components/agent/agent-choice")>()),
 	useAgentChoice: () => ({
 		harnesses: [
 			{

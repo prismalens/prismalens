@@ -1170,6 +1170,7 @@ describe("AgentDetail isolated instances (#1398)", () => {
 		harness: "claude-code",
 		label: "Work",
 		home: "/instances/work/home",
+		localDefault: { permission: null },
 		endpoint: null,
 		createdAt: "2026-01-01T00:00:00Z",
 		checked: null,

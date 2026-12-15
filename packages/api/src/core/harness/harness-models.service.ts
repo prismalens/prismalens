@@ -215,36 +215,46 @@ export class HarnessModelsService {
 		return picked.catalogue;
 	}
 
+	offeredModels(
+		id: HarnessId,
+		key: string,
+		catalogue: ModelCatalogue,
+	): HarnessStatus["models"] | undefined {
+		const offered = this.offered.get(key);
+		const vendor = HARNESS_REGISTRY[id].vendor;
+		if (!offered) return undefined;
+		return {
+			source: "harness",
+			asOf: offered.at,
+			entries: offered.models.map((m) => {
+				const note = annotateModel(catalogue, id, m.id);
+				return {
+					...m,
+					status: note.known ? note.entry.status : null,
+					training: note.known && note.entry.training === true,
+					maker: modelMakerId(catalogue, id, m.id, vendor),
+				};
+			}),
+		};
+	}
+
 	modelsFor(
 		id: HarnessId,
 		catalogue = this.catalogue(),
 	): HarnessStatus["models"] {
-		const offered = this.offered.get(id);
 		const vendor = HARNESS_REGISTRY[id].vendor;
-		if (offered)
-			return {
-				source: "harness",
-				asOf: offered.at,
-				entries: offered.models.map((m) => {
-					const note = annotateModel(catalogue, id, m.id);
-					return {
-						...m,
-						status: note.known ? note.entry.status : null,
-						training: note.known && note.entry.training === true,
-						maker: modelMakerId(catalogue, id, m.id, vendor),
-					};
-				}),
-			};
-		return {
-			source: "catalogue",
-			asOf: catalogue.updatedAt,
-			entries: catalogueModels(catalogue, id).map((m) => ({
-				id: m.id,
-				name: m.name,
-				status: m.status,
-				training: m.training === true,
-				maker: m.maker ?? vendor ?? null,
-			})),
-		};
+		return (
+			this.offeredModels(id, id, catalogue) ?? {
+				source: "catalogue",
+				asOf: catalogue.updatedAt,
+				entries: catalogueModels(catalogue, id).map((m) => ({
+					id: m.id,
+					name: m.name,
+					status: m.status,
+					training: m.training === true,
+					maker: m.maker ?? vendor ?? null,
+				})),
+			}
+		);
 	}
 }

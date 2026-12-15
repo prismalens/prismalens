@@ -12,6 +12,7 @@ import {
 	providerSignIn,
 } from "@prismalens/config/harness";
 import {
+	type AgentInstance,
 	type AxisSource,
 	effectiveAccess,
 	type HarnessSetting,
@@ -61,6 +62,26 @@ export function useAgentChoice() {
 }
 
 type Axes = ReturnType<typeof useAgentChoice>["axes"];
+
+export type LoginHarness = HarnessStatus & { agentInstance?: string };
+
+export function forLogin(
+	agent: HarnessStatus | undefined,
+	instances: readonly AgentInstance[] | undefined,
+	id: string | null | undefined,
+): LoginHarness | undefined {
+	if (!agent || !id) return agent;
+	const login = instances?.find((i) => i.id === id && i.harness === agent.id);
+	return {
+		...agent,
+		agentInstance: id,
+		models: login?.models ?? { source: "harness", asOf: "", entries: [] },
+		envModel: login?.envModel ?? null,
+		localDefault: login?.localDefault ?? { permission: null },
+		checked: login?.checked ?? null,
+		providerSignIn: undefined,
+	};
+}
 
 /** The level a run on `agent` takes when the box names none, and where it came from (#673 w21). */
 export function defaultAccessOf(

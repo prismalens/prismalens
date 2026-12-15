@@ -30,6 +30,7 @@ import {
 } from "react";
 import {
 	defaultAccessOf,
+	forLogin,
 	modelName,
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
@@ -295,7 +296,7 @@ const PrView = lazyPart(
 	{ now: true },
 );
 const ThreadBrowser = lazyPart(
-	() => import("./panel/HostBrowserPane").then((m) => m.ThreadBrowser),
+	() => import("../run/BrowserTab").then((m) => m.ThreadBrowser),
 	<Loading />,
 	{ now: true },
 );
@@ -437,7 +438,9 @@ export function ThreadPage({ id }: { id: string }) {
 	usePageTitle(title);
 	const harness = harnesses.find((h) => h.id === inv?.harness);
 	// A thread whose agent never started recorded none: its next send runs the default (#1101 6).
-	const boxHarness = inv?.harness ? harness : effective;
+	const boxHarness = inv?.harness
+		? forLogin(harness, instances, inv.agentInstance)
+		: effective;
 	const repo = useRepository(inv?.repositoryId ?? "");
 	const service = useService(inv?.repositoryId ? "" : (inv?.serviceId ?? ""));
 	const workspace = inv?.workspace;
@@ -1153,13 +1156,9 @@ export function ThreadPage({ id }: { id: string }) {
 			</span>
 		</Hint>
 	);
-	// Settling clears the view the thread opened (#1024); leaving the page does too.
-	useEffect(
-		() => () => {
-			if (browserOpened) desktopBridge()?.browser?.go("clear");
-		},
-		[browserOpened],
-	);
+	useEffect(() => {
+		desktopBridge()?.browser?.owner(`thread:${id}`);
+	}, [id]);
 
 	/** Closes tabs from their menu; the shown one hands over to the next kept, or the panel closes. */
 	function closeTabs(ids: PanelId[]) {

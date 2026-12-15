@@ -473,6 +473,29 @@ describe("InvestigationTriggerService", () => {
 			);
 		});
 
+		it("an agent not runnable at trigger time still queues auto", async () => {
+			mockHarnessService.resolveSelection.mockResolvedValue({
+				runnable: false,
+				problem: "Codex is not installed",
+				fix: "Install Codex",
+			});
+			mockInvestigationsService.startOrGet.mockResolvedValue({ investigation: { id: "inv-down" }, created: true });
+			mockIntegrationsService.getIntegrationsForService.mockResolvedValue([]);
+			mockPrisma.alert.findMany.mockResolvedValue([]);
+			mockDispatchService.addInvestigationJob.mockResolvedValue("job-down");
+
+			await service.triggerInvestigation(incident, decision);
+
+			expect(mockDispatchService.addInvestigationJob).toHaveBeenCalledWith(
+				expect.objectContaining({
+					threadId: "inv-down",
+					accessLevel: "auto",
+					unattended: true,
+					startedBy: "alert",
+				}),
+			);
+		});
+
 		it("Wait for me in Settings leaves an alert run's asks to a person; it is still an alert's run (#1020 R33)", async () => {
 			mockInvestigationsService.startOrGet.mockResolvedValue({ investigation: { id: "inv-wait" }, created: true });
 			mockIntegrationsService.getIntegrationsForService.mockResolvedValue([]);

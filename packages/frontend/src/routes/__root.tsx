@@ -13,9 +13,11 @@ import {
 	Outlet,
 	Scripts,
 	useHydrated,
+	useRouter,
 	useRouterState,
 } from "@tanstack/react-router";
 import { ServerOff } from "lucide-react";
+import { useEffect } from "react";
 import { UnreadProvider } from "@/components/attention/UnreadProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { FaultNotice } from "@/components/shell/Fault";
@@ -24,8 +26,9 @@ import { SearchAddress } from "@/components/shell/SearchAddress";
 import { TitleBarStrip } from "@/components/TitleBarStrip";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/toaster";
-import { ConnectionError } from "@/lib/api/orpc-client";
+import { ConnectionError, orpc } from "@/lib/api/orpc-client";
 import { FONT_COOKIE, SYSTEM_FONT_STACK } from "@/lib/appearance";
+import { desktopBridge } from "@/lib/desktop";
 import { EARLY_KEYS_SCRIPT } from "@/lib/early-keys";
 import { EARLY_FETCH_SCRIPT } from "@/lib/first-paint";
 import { useLateFonts } from "@/lib/late-fonts";
@@ -102,6 +105,23 @@ function RouteOutlet() {
 }
 
 function RootLayout() {
+	const router = useRouter();
+	useEffect(
+		() =>
+			desktopBridge()?.onRoute?.((href) => {
+				// Desktop can dismiss first run on the server while Welcome is open (#1520).
+				if (router.state.location.pathname === "/welcome") {
+					queryClient.removeQueries({
+						queryKey: orpc.projectImport.importAvailable.queryKey({
+							input: {},
+						}),
+						exact: true,
+					});
+				}
+				void router.navigate({ href });
+			}),
+		[router],
+	);
 	useTitleRowEdges();
 	useLateFonts();
 	return (
