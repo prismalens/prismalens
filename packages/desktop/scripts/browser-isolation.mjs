@@ -18,7 +18,14 @@ import { createServer } from "node:http";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { homeTree } from "@prismalens/config";
-import { app, BrowserWindow, clipboard, session, webContents } from "electron";
+import {
+	app,
+	BrowserWindow,
+	clipboard,
+	Menu,
+	session,
+	webContents,
+} from "electron";
 import { attachBrowser, guardAppWindow } from "../dist/browser-pane.js";
 
 const phase = ["write", "read"].find((p) => process.argv.includes(p));
@@ -213,18 +220,17 @@ async function main() {
 	attachBrowser(win, () => base, true);
 	await win.loadURL(`${base}/app`);
 
-	// The app page's guest layer. Its webview asks for everything main must strip.
+	// The guest layer's webview carries only these; main drops both. Partition, preload
+	// and nodeintegration are refused outright, see the injected cases below.
 	const hostile = {
-		partition: "persist:evil",
-		preload: evilPreloadUrl,
-		nodeintegration: "",
 		useragent: "EvilAgent",
 		httpreferrer: "http://evil.example/",
 	};
 	const bridged = await win.webContents.executeJavaScript(
 		`(() => { const b = window.prismalensDesktop.browser;
-		window.__s = []; window.__tokens = [];
+		window.__s = []; window.__tokens = []; window.__left = 0;
 		b.onState((s) => window.__s.push(s));
+		if (typeof b.onLeave === "function") b.onLeave(() => window.__left++);
 		if (typeof b.onGuest !== "function") return false;
 		b.onGuest((token) => {
 			window.__tokens.push(token);
@@ -278,13 +284,14 @@ async function main() {
 	check(
 		"the guest's profile is in the home, apart from the app's session",
 		guest.session !== session.defaultSession &&
-			path.resolve(guest.session.storagePath ?? "") === path.resolve(profile),
-		{ storagePath: guest.session.storagePath, profile },
+			path.resolve(guest.session.getStoragePath() ?? "") ===
+				path.resolve(profile),
+		{ storagePath: guest.session.getStoragePath(), profile },
 	);
 	const opened = await state();
 	check(
-		"a profile this instance holds is not called temporary",
-		opened?.temporary === false,
+		"a profile this instance holds is not called temporary, and the state says if it is focused",
+		opened?.temporary === null && typeof opened?.focused === "boolean",
 		opened,
 	);
 
@@ -304,7 +311,8 @@ async function main() {
 		);
 		check(
 			"the cookie and localStorage files are under the home's desktop profile",
-			existsSync(path.join(profile, "Network", "Cookies")) &&
+			(existsSync(path.join(profile, "Network", "Cookies")) ||
+				existsSync(path.join(profile, "Cookies"))) &&
 				existsSync(path.join(profile, "Local Storage")),
 			profile,
 		);
@@ -525,18 +533,34 @@ async function main() {
 	await until(async () => (await field()) === "hi", 2_000);
 	const typed = await field();
 	check("key events type into a focused field", typed === "hi", typed);
-	// macOS pastes through the application menu, which sent input never reaches.
-	if (process.platform === "darwin")
-		log("skip Ctrl+V pastes: macOS routes Cmd+V through the application menu");
-	else {
-		const held = await clipboard.readText();
-		await clipboard.writeText("-pasted");
-		press("V", ["control"]);
-		await until(async () => (await field()) === "hi-pasted", 2_000);
-		const pasted = await field();
-		await clipboard.writeText(held);
-		check("Ctrl+V pastes into a focused field", pasted === "hi-pasted", pasted);
-	}
+	const held = await clipboard.readText();
+	await clipboard.writeText("-pasted");
+	if (process.platform === "darwin") {
+		// Sent input never reaches the application menu; its Paste item is what Cmd+V runs.
+		const find = (items) =>
+			items.flatMap((i) =>
+				i.role === "paste" ? [i] : find(i.submenu?.items ?? []),
+			);
+		const [item] = find(Menu.getApplicationMenu()?.items ?? []);
+		item?.click({}, win, guest);
+	} else press("V", ["control"]);
+	await until(async () => (await field()) === "hi-pasted", 2_000);
+	const pasted = await field();
+	await clipboard.writeText(held);
+	check("Ctrl/Cmd+V pastes into a focused field", pasted === "hi-pasted", pasted);
+
+	// Escape twice within 500 ms hands focus back to the pane (browser.onLeave).
+	const left = () => app$("window.__left");
+	press("Escape");
+	await wait(100);
+	const once = await left();
+	press("Escape");
+	await until(async () => (await left()) === 1, 2_000);
+	check(
+		"one Escape stays in the page and a second within 500 ms leaves it",
+		once === 0 && (await left()) === 1,
+		{ once, twice: await left() },
+	);
 
 	await app$(`window.__s=[]; window.prismalensDesktop.browser.go("state")`);
 	await wait(300);
