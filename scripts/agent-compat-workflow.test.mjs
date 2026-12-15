@@ -4,9 +4,22 @@
 // The managed-install nightly's wiring: probe and conformance install as the product does,
 // the report job writes the compat manifest, and adapters publish over OIDC alone.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
+import { managedComponents } from "../packages/@prismalens/config/dist/providers/harness.js";
+import { agentPins } from "./agent-pins.mjs";
 
 const load = (name) =>
 	parse(
@@ -140,4 +153,226 @@ test("only the separate publish job holds OIDC, and publishes with provenance an
 		JSON.stringify(publisher),
 		/NODE_AUTH_TOKEN|NPM_TOKEN|_authToken|secrets\./,
 	);
+});
+
+// Stands in for the two API modules the probe imports; FAULT picks how codex fails.
+const CHANNELS = `
+export class AgentChannels {
+	async newest(component) {
+		if (component === "codex") {
+			if (process.env.FAULT === "network") throw new TypeError("fetch failed");
+			return { version: "0.180.0" };
+		}
+		return component === "opencode" ? { version: "1.2.3" } : null;
+	}
+}
+`;
+const installStub = (config) => `
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { homePaths } from ${JSON.stringify(config)};
+
+const cause = (code) => Object.assign(new Error(code + ": install failed"), { code });
+const FAULTS = {
+	eperm: ["qualification", cause("EPERM")],
+	ebusy: ["qualification", cause("EBUSY")],
+	"qualification-timeout": ["qualification", new Error("initialize timed out")],
+	"version-timeout": ["version", undefined],
+	download: ["unavailable", cause("ECONNRESET")],
+};
+
+export const qualifyAgent = async () => {};
+export class AgentInstallService {
+	constructor({ home }) {
+		this.home = home;
+	}
+	async install(component, version) {
+		if (component === "codex") {
+			const [code, reason] = FAULTS[process.env.FAULT];
+			throw Object.assign(new Error(code, { cause: reason }), { code });
+		}
+		const paths = homePaths({ PRISMALENS_HOME: this.home }, process.platform, { inspect: false });
+		const dir = join(paths.agentBin(component), version);
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, ".complete"), JSON.stringify({ entry: "agent", pathDirs: [] }));
+	}
+}
+`;
+
+function probeAll(t, fault) {
+	const dir = mkdtempSync(join(tmpdir(), "agent-probe-all-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const stub = (name, source) => {
+		writeFileSync(join(dir, name), source);
+		return pathToFileURL(join(dir, name)).href;
+	};
+	const config = new URL(
+		"../packages/@prismalens/config/dist/index.js",
+		import.meta.url,
+	).href;
+	const stubs = {
+		"agent-channels.js": stub("channels.mjs", CHANNELS),
+		"agent-install.service.js": stub("install.mjs", installStub(config)),
+	};
+	const hooks = stub(
+		"hooks.mjs",
+		`import { registerHooks } from "node:module";
+const stubs = ${JSON.stringify(stubs)};
+registerHooks({
+	resolve(specifier, context, nextResolve) {
+		const url = specifier.includes("/api/dist/") && stubs[specifier.split("/").at(-1)];
+		return url ? { url, shortCircuit: true } : nextResolve(specifier, context);
+	},
+});
+`,
+	);
+	const out = join(dir, "probe-failures.tsv");
+	const result = spawnSync(
+		process.execPath,
+		[
+			"--import",
+			hooks,
+			fileURLToPath(new URL("agent-install-as-product.mjs", import.meta.url)),
+			"--all",
+			out,
+		],
+		{
+			encoding: "utf8",
+			timeout: 30_000,
+			env: { ...process.env, FAULT: fault, TMP: dir, TEMP: dir, TMPDIR: dir },
+		},
+	);
+	const rows = readFileSync(out, "utf8")
+		.split("\n")
+		.filter(Boolean)
+		.map((line) => line.split("\t"));
+	return { ...result, rows };
+}
+
+for (const [fault, name] of [
+	["eperm", "an EPERM during qualification"],
+	["ebusy", "an EBUSY during qualification"],
+	["qualification-timeout", "a qualification timeout"],
+	["version-timeout", "a version check with no answer"],
+	["download", "a failed download"],
+	["network", "a network error reading the channel"],
+]) {
+	test(`${name} fails the probe run without rating that agent incompatible`, (t) => {
+		const result = probeAll(t, fault);
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /^codex /m);
+		assert.deepEqual(
+			result.rows.filter(([component]) => component !== "codex"),
+			[["opencode", "1.2.3", "pass", ""]],
+		);
+		assert.deepEqual(
+			result.rows.filter(
+				([component, , verdict]) =>
+					component === "codex" && verdict !== "unrated",
+			),
+			[],
+		);
+	});
+}
+
+// The verdict step's inline module, run as the workflow runs it: piped to node from the repo root.
+function recordVerdict(t, env, logs) {
+	const step = steps(bump.jobs.conformance).find(
+		({ name }) => name === "Record the observed compatibility verdict",
+	);
+	const script = /<<'NODE'\n([\s\S]*?)\nNODE(?:\n|$)/.exec(step.run)?.[1];
+	assert.ok(script, "the verdict step has no inline node module");
+	const dir = mkdtempSync(join(tmpdir(), "agent-verdict-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	mkdirSync(join(dir, "ratings"));
+	for (const [stage, log] of Object.entries(logs))
+		writeFileSync(join(dir, `agent-${stage}.log`), log);
+	const inherited = { ...process.env };
+	delete inherited.PROBE_MISMATCH;
+	delete inherited.ADMISSION_MISMATCH;
+	const result = spawnSync(process.execPath, ["--input-type=module"], {
+		cwd: fileURLToPath(new URL("..", import.meta.url)),
+		input: script,
+		encoding: "utf8",
+		timeout: 30_000,
+		env: {
+			...inherited,
+			RUNNER_TEMP: dir,
+			AGENT: "codex",
+			OS: "windows-latest",
+			CLI: "0.180.0",
+			ADAPTER: "1.9.0",
+			...env,
+		},
+	});
+	assert.equal(result.status, 0, result.stderr);
+	return Object.fromEntries(
+		readdirSync(join(dir, "ratings")).map((name) => [
+			name,
+			JSON.parse(readFileSync(join(dir, "ratings", name), "utf8")),
+		]),
+	);
+}
+
+const codexTier = agentPins().find((pin) => pin.agent === "codex").tier;
+const verdicts = (tier, ok, note) =>
+	Object.fromEntries(
+		[
+			["codex", "0.180.0"],
+			[managedComponents.codex.adapter, "1.9.0"],
+		].map(([component, version]) => [
+			`leg-${component}.json`,
+			{ component, version, os: "windows-latest", tier, ok, note },
+		]),
+	);
+
+const STAGES = {
+	probe: {
+		env: { PROBE: "failure", ADMISSION: "skipped" },
+		tier: 1,
+		flag: "PROBE_MISMATCH",
+		otherFlag: "ADMISSION_MISMATCH",
+	},
+	admission: {
+		env: { PROBE: "success", ADMISSION: "failure" },
+		tier: codexTier,
+		flag: "ADMISSION_MISMATCH",
+		otherFlag: "PROBE_MISMATCH",
+	},
+};
+
+for (const [stage, { env, tier, flag, otherFlag }] of Object.entries(STAGES)) {
+	for (const [cause, line] of [
+		["a logged error", "Error: the agent exited"],
+		["a network error", "TypeError: fetch failed"],
+		["a timeout", "initialize: timeout after 30000ms"],
+		["an EPERM", "Error: EPERM: operation not permitted"],
+		["an EBUSY", "Error: EBUSY: resource busy or locked"],
+	]) {
+		test(`the ${stage} failure from ${cause}, with no mismatch reported, is unrated`, (t) => {
+			const out = recordVerdict(t, env, { [stage]: `starting\n${line}\n` });
+			assert.deepEqual(out, verdicts(tier, null, line));
+		});
+	}
+
+	const line = "Error: descriptor fact differs";
+	for (const [name, flags, ok] of [
+		[`${flag}=true rates it incompatible`, { [flag]: "true" }, false],
+		[`${flag}=false leaves it unrated`, { [flag]: "false" }, null],
+		[`${otherFlag}=true leaves it unrated`, { [otherFlag]: "true" }, null],
+	]) {
+		test(`on the ${stage} failure, ${name}`, (t) => {
+			const out = recordVerdict(
+				t,
+				{ ...env, ...flags },
+				{ [stage]: `${line}\n` },
+			);
+			assert.deepEqual(out, verdicts(tier, ok, line));
+		});
+	}
+}
+
+test("a probe and admission that succeed rate the candidate compatible", (t) => {
+	const out = recordVerdict(t, { PROBE: "success", ADMISSION: "success" }, {});
+	assert.deepEqual(out, verdicts(codexTier, true, ""));
 });

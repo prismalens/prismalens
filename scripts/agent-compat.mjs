@@ -27,13 +27,13 @@ function evidence(file) {
 			const fields = line.split("\t");
 			assert.equal(fields.length, 4);
 			const [component, version, result, note] = fields;
-			assert.ok(result === "pass" || result === "fail");
+			assert.ok(["pass", "fail", "unrated"].includes(result));
 			return {
 				component,
 				version,
 				os: probe[1],
 				tier: 1,
-				ok: result === "pass",
+				ok: result === "unrated" ? null : result === "pass",
 				note,
 			};
 		});
@@ -47,14 +47,15 @@ function ratings(files) {
 				assert.ok(Object.hasOwn(managedComponents, component));
 				assert.ok(validAgentVersion(component, version));
 				assert.ok(platforms.has(os) && [1, 2].includes(tier));
-				assert.equal(typeof ok, "boolean");
+				assert.ok(ok === null || typeof ok === "boolean");
 				assert.equal(typeof note, "string");
 				const key = `${component}@${version}`;
 				if (!results.has(key))
 					results.set(key, { component, version, byOs: new Map() });
 				const { byOs } = results.get(key);
 				const platform = platforms.get(os);
-				const priority = ok ? 3 : tier;
+				// Inconclusive evidence freezes this version on this OS, even beside a pass.
+				const priority = ok === null ? 0 : ok ? 3 : tier;
 				if ((byOs.get(platform)?.priority ?? 4) > priority)
 					byOs.set(platform, {
 						priority,
@@ -69,6 +70,9 @@ function ratings(files) {
 }
 
 function apply(manifest, { component, version, byOs }) {
+	for (const [platform, result] of byOs)
+		if (result.priority === 0) byOs.delete(platform);
+	if (!byOs.size) return;
 	const entry = manifest.components[component] ?? { ranges: [], withdrawn: [] };
 	const range = `=${version}`;
 	const keep = entry.ranges.flatMap((rule) => {

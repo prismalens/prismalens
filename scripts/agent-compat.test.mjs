@@ -233,6 +233,59 @@ test("a padded Cursor pass removes its nightly range", (t) => {
 	});
 });
 
+const unratedRow = `codex\t${VERSION}\tunrated\tEBUSY: resource busy\n`;
+const prior = entry({ os: ["linux", "win32"], note: "earlier failure" });
+const unrated = {
+	"an unrated probe row": probe("windows-latest", unratedRow),
+	"a leg with ok null": leg("windows-latest", { ok: null }),
+};
+const passing = {
+	"a probe pass": probe("windows-latest", passRow),
+	"a leg pass": [
+		"leg-codex-pass.json",
+		leg("windows-latest", { tier: 1, ok: true })[1],
+	],
+};
+for (const [unratedName, unratedFile] of Object.entries(unrated)) {
+	for (const [passName, passFile] of Object.entries(passing)) {
+		// Rows from one OS's probe share a file, so those two are joined into it.
+		const paired = (first, second) =>
+			first[0] === second[0]
+				? [[first[0], first[1] + second[1]]]
+				: [first, second];
+		for (const [order, pair] of [
+			["before", paired(unratedFile, passFile)],
+			["after", paired(passFile, unratedFile)],
+		]) {
+			test(`${unratedName} ${order} ${passName} keeps that OS's rule while another OS updates`, (t) => {
+				const out = applied(t, manifest([prior]), [
+					...pair,
+					probe("ubuntu-latest", passRow),
+				]);
+				assert.deepEqual(
+					out,
+					manifest([entry({ os: ["win32"], note: "earlier failure" })]),
+				);
+			});
+		}
+	}
+}
+
+for (const [name, file] of Object.entries(unrated)) {
+	test(`${name} alone keeps the rule it found`, (t) => {
+		const out = applied(t, manifest([prior]), [file]);
+		assert.deepEqual(out, manifest([prior]));
+	});
+
+	test(`${name} adds no rule, and another OS's failure is still added`, (t) => {
+		const out = applied(t, EMPTY, [file, leg("ubuntu-latest", { tier: 1 })]);
+		assert.deepEqual(
+			out,
+			manifest([entry({ os: ["linux"], note: "line one" })]),
+		);
+	});
+}
+
 for (const [component, version] of [
 	["codex", "0.180.00"],
 	["codex", "0.0180.0"],

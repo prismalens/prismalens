@@ -169,6 +169,7 @@ jobs:
           pkg=$(node scripts/agent-bump.mjs package --agent "$AGENT")
           node scripts/agent-locks.mjs install "$pkg" --into "$RUNNER_TEMP/dir with space"
       - name: Install the candidate through the product
+        id: product
         shell: bash
         env:
           AGENT: ${{ inputs.agent }}
@@ -192,13 +193,15 @@ jobs:
         run: |
           PATH="$MANAGED_AGENT_BIN:$PATH" node scripts/admission-fake.mjs "$AGENT" "$GITHUB_WORKSPACE" --repeat 3 2>&1 | tee "$RUNNER_TEMP/agent-admission.log"
       - name: Record the observed compatibility verdict
-        if: always() && (steps.probe.outcome == 'failure' || steps.admission.outcome == 'failure' || steps.admission.outcome == 'success' || (runner.os != 'Linux' && steps.probe.outcome == 'success'))
+        if: always() && (steps.product.outcome == 'failure' || steps.probe.outcome == 'failure' || steps.admission.outcome == 'failure' || steps.admission.outcome == 'success' || (runner.os != 'Linux' && steps.probe.outcome == 'success'))
         shell: bash
         env:
           AGENT: ${{ inputs.agent }}
           OS: ${{ matrix.os }}
           PROBE: ${{ steps.probe.outcome }}
           ADMISSION: ${{ steps.admission.outcome }}
+          PROBE_MISMATCH: ${{ steps.probe.outputs.mismatch }}
+          ADMISSION_MISMATCH: ${{ steps.admission.outputs.mismatch }}
           CLI: ${{ needs.candidate.outputs.cli }}
           ADAPTER: ${{ needs.candidate.outputs.adapter }}
         run: |
@@ -211,12 +214,14 @@ jobs:
           const { AGENT, OS, PROBE, ADMISSION, RUNNER_TEMP, CLI, ADAPTER } = process.env;
           const pin = agentPins().find((item) => item.agent === AGENT);
           const failed = PROBE === "failure" ? "probe" : ADMISSION === "failure" ? "admission" : null;
+          const mismatch = failed && process.env[failed.toUpperCase() + "_MISMATCH"] === "true";
+          const ok = mismatch ? false : !failed && PROBE === "success" ? true : null;
           const lines = failed ? readFileSync(join(RUNNER_TEMP, "agent-" + failed + ".log"), "utf8").split(/\r?\n/) : [];
           const note = lines.find((line) => /fail|error|timeout/i.test(line)) ?? lines.find(Boolean) ?? "";
           for (const [component, version] of [[AGENT, CLI], [managedComponents[AGENT].adapter, ADAPTER]]) {
             if (!version) continue;
             writeFileSync(join(RUNNER_TEMP, "ratings", "leg-" + component + ".json"), JSON.stringify({
-              component, version, os: OS, tier: failed === "probe" ? 1 : pin.tier, ok: !failed, note,
+              component, version, os: OS, tier: failed === "probe" ? 1 : pin.tier, ok, note,
             }));
           }
           NODE

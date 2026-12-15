@@ -57,13 +57,9 @@ async function probeAll(file) {
 			console.log(`${component} ${version}: passed product qualification`);
 		} catch (error) {
 			console.error(component, version, error);
-			if (version && ["version", "qualification"].includes(error.code))
-				rows.push([
-					component,
-					version,
-					"fail",
-					error.message.split(/[\r\n\t]/)[0],
-				]);
+			// The installer also reports timeouts and runner errors as version or qualification failures.
+			if (validAgentVersion(component, version))
+				rows.push([component, version, "unrated", ""]);
 			process.exitCode = 1;
 		}
 	}

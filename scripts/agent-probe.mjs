@@ -320,12 +320,20 @@ async function probeOne(built, probe) {
 			env: plan.env,
 			...(plan.sessionMeta ? { sessionMeta: plan.sessionMeta } : {}),
 		});
+		const mismatches = result.raw?.initialize
+			? host.factMismatches(factsFor(row, probe), result.raw.initialize)
+			: [];
+		const incompatible =
+			result.raw?.initialize &&
+			(mismatches.length > 0 ||
+				(typeof result.protocolVersion === "number" &&
+					result.protocolVersion !== host.CLIENT_PROTOCOL_VERSION));
+		if (incompatible && process.env.GITHUB_OUTPUT)
+			appendFileSync(process.env.GITHUB_OUTPUT, "mismatch=true\n");
 		return verdict(result, {
 			keyless: keyless(row.id),
 			protocol: host.CLIENT_PROTOCOL_VERSION,
-			mismatches: result.raw?.initialize
-				? host.factMismatches(factsFor(row, probe), result.raw.initialize)
-				: [],
+			mismatches,
 		});
 	} finally {
 		try {
