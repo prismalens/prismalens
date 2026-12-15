@@ -31,9 +31,12 @@ export const RELEASES_URL = "https://github.com/prismalens/prismalens/releases";
 // Each listed release carries its notes and assets (about 40 KB); ten cover more than a week of nightlies.
 const RELEASES_LIST_SIZE = 10;
 const RELEASES_API_URL = `https://api.github.com/repos/prismalens/prismalens/releases?per_page=${RELEASES_LIST_SIZE}`;
-const TIMEOUT_MS = 3_000;
-/** The release list is a body, not a HEAD: its budget covers reading it over a slow link. */
-const LIST_TIMEOUT_MS = 20_000;
+const BACKGROUND_TIMEOUT_MS = 3_000;
+// A requested check and the release list both need room for a slow connection.
+const RELEASE_TIMEOUT_MS = 20_000;
+type CheckMode = "manual" | "background";
+const timeoutFor = (mode: CheckMode) =>
+	mode === "manual" ? RELEASE_TIMEOUT_MS : BACKGROUND_TIMEOUT_MS;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const DESKTOP_UPDATE_CHECK = "prismalens:desktop-update-check";
@@ -163,14 +166,16 @@ export async function lookupLatestVersion(
 	fetchImpl: typeof fetch = fetch,
 	channel: UpdateChannel = "stable",
 	nightlyOnly = false,
+	mode: CheckMode = "manual",
 ): Promise<LatestLookup> {
 	if (channel === "nightly")
 		return lookupNightlyVersion(fetchImpl, nightlyOnly);
+	const timeout = timeoutFor(mode);
 	try {
 		const res = await fetchImpl(RELEASES_LATEST_URL, {
 			method: "HEAD",
 			redirect: "manual",
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: AbortSignal.timeout(timeout),
 		});
 		if (res.status < 300 || res.status >= 400)
 			return { version: null, reason: httpReason(res) };
@@ -186,7 +191,7 @@ export async function lookupLatestVersion(
 					reason: `GitHub's latest release points at ${location ?? "nothing"}, not a stable version`,
 				};
 	} catch (error) {
-		return { version: null, reason: fetchFailure(error, TIMEOUT_MS) };
+		return { version: null, reason: fetchFailure(error, timeout) };
 	}
 }
 
@@ -206,7 +211,7 @@ async function lookupNightlyVersion(
 	try {
 		const res = await fetchImpl(RELEASES_API_URL, {
 			headers: { accept: "application/vnd.github+json" },
-			signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+			signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
 		});
 		if (!res.ok) return { version: null, reason: httpReason(res) };
 		const body: unknown = await res.json();
@@ -214,7 +219,7 @@ async function lookupNightlyVersion(
 			return { version: null, reason: "GitHub's release list was not a list" };
 		releases = body;
 	} catch (error) {
-		return { version: null, reason: fetchFailure(error, LIST_TIMEOUT_MS) };
+		return { version: null, reason: fetchFailure(error, RELEASE_TIMEOUT_MS) };
 	}
 	// An entry that is not a release object with an asset list is skipped, never thrown on.
 	const candidates = releases
@@ -274,6 +279,7 @@ export async function releaseReadiness(
 	version: string,
 	fetchImpl: typeof fetch = fetch,
 	env: NodeJS.ProcessEnv = process.env,
+	mode: CheckMode = "manual",
 ): Promise<"ready" | "pending" | "failed"> {
 	try {
 		const base = new URL(
@@ -293,7 +299,7 @@ export async function releaseReadiness(
 			method: "HEAD",
 			redirect: "manual",
 			headers,
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: AbortSignal.timeout(timeoutFor(mode)),
 		});
 		if (res.status >= 200 && res.status < 400) return "ready";
 		return res.status === 404 ? "pending" : "failed";
@@ -315,10 +321,17 @@ export async function refreshUpdateCache(
 	now: number = Date.now(),
 	channel: UpdateChannel = "stable",
 	nightlyOnly = false,
+	mode: CheckMode = "background",
 ): Promise<UpdateCheckCache> {
-	const latest = await fetchLatestVersion(fetchImpl, channel, nightlyOnly);
+	const { version: latest } = await lookupLatestVersion(
+		fetchImpl,
+		channel,
+		nightlyOnly,
+		mode,
+	);
 	const check = latest
-		? channel === "stable" && (await releaseReadiness(latest, fetchImpl))
+		? channel === "stable" &&
+			(await releaseReadiness(latest, fetchImpl, process.env, mode))
 		: "failed";
 	const cache: UpdateCheckCache =
 		check === "failed" || check === "pending"
@@ -355,7 +368,7 @@ export async function fetchNpmLatest(
 	try {
 		const res = await fetchImpl(`https://registry.npmjs.org/${pkg}/latest`, {
 			headers: { accept: "application/json" },
-			signal: AbortSignal.timeout(TIMEOUT_MS),
+			signal: AbortSignal.timeout(BACKGROUND_TIMEOUT_MS),
 		});
 		if (!res.ok) return null;
 		const { version } = (await res.json()) as { version?: unknown };
