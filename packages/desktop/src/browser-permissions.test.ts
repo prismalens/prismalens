@@ -17,7 +17,8 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("@prismalens/config", () => ({
-	windowsUserSid: () => "S-1-5-21-1-2-3-1001",
+	windowsUser: () => state.user,
+	windowsUserSid: () => state.user.sid,
 	icacls: (args: string[]) => {
 		state.calls.push(args);
 		if (args[1] !== "/save") return;
@@ -38,6 +39,7 @@ beforeEach(() => {
 	guest = join(scratch, "desktop", "guest");
 	state.saves = [];
 	state.calls = [];
+	state.user = { sid: SID, local: true };
 	Object.defineProperty(process, "platform", { value: "win32" });
 });
 
@@ -83,5 +85,43 @@ describe("prepareProfileDirectory on Windows", () => {
 		);
 		expect(() => prepareProfileDirectory(guest)).toThrow(sddl);
 		expect(reset().length).toBeGreaterThan(0);
+	});
+});
+
+describe("prepareProfileDirectory for a local Administrator", () => {
+	const ADMIN_SID = "S-1-5-21-3860137085-3581361286-3366684211-500";
+	const ADMIN_SDDL = `D:PAI${ace("BA")}${ace("SY")}${ace("LA")}`;
+
+	it("accepts the descriptor Windows wrote for the built-in local Administrator (RID 500)", () => {
+		state.user = { sid: ADMIN_SID, local: true };
+		state.saves = [ADMIN_SDDL];
+		expect(prepareProfileDirectory(guest)).toBe(join(scratch, "desktop"));
+	});
+
+	it("refuses LA as an extra grant for a local RID 1001 user, with the actual SDDL", () => {
+		state.user = { sid: SID, local: true };
+		const sddl = `D:PAI${ace("BA")}${ace("SY")}${ace(SID)}${ace("LA")}`;
+		state.saves = [sddl];
+		expect(() => prepareProfileDirectory(guest)).toThrow(
+			/Unexpected browser permissions/,
+		);
+		expect(() => prepareProfileDirectory(guest)).toThrow(sddl);
+		expect(reset().length).toBeGreaterThan(0);
+	});
+
+	it("refuses LA for a domain RID 500 user, with the actual SDDL", () => {
+		state.user = { sid: ADMIN_SID, local: false };
+		state.saves = [ADMIN_SDDL];
+		expect(() => prepareProfileDirectory(guest)).toThrow(
+			/Unexpected browser permissions/,
+		);
+		expect(() => prepareProfileDirectory(guest)).toThrow(ADMIN_SDDL);
+		expect(reset().length).toBeGreaterThan(0);
+	});
+
+	it("still accepts the numeric SID of a local RID 500 user", () => {
+		state.user = { sid: ADMIN_SID, local: true };
+		state.saves = [`D:PAI${ace("BA")}${ace("SY")}${ace(ADMIN_SID)}`];
+		expect(prepareProfileDirectory(guest)).toBe(join(scratch, "desktop"));
 	});
 });
