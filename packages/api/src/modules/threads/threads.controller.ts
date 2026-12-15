@@ -197,6 +197,7 @@ export class ThreadsController {
 					input.text,
 					input.quotes,
 					{
+						...(input.acceptRating ? { acceptRating: true } : {}),
 						...(input.harness ? { harness: input.harness } : {}),
 						...(input.model !== undefined ? { model: input.model } : {}),
 						...(input.effort !== undefined ? { effort: input.effort } : {}),

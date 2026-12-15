@@ -186,6 +186,7 @@ function IncidentLayout() {
 				(r.id === run.investigation?.id && run.isActive),
 		) ?? null;
 	const startInput = (start: RunStart) => ({
+		...(start.acceptRating ? { acceptRating: true } : {}),
 		...(start.accessLevel ? { accessLevel: start.accessLevel } : {}),
 		...(start.agentMode ? { agentMode: start.agentMode } : {}),
 		...(start.harness ? { harness: start.harness } : {}),

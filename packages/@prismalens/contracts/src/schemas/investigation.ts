@@ -1163,6 +1163,7 @@ export const AttachmentPlacesSchema = /* @__PURE__ */ lazySchema(() =>
  */
 export const RunChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		acceptRating: z.boolean().optional(),
 		harness: z.enum(HARNESS_IDS).optional(),
 		/** An isolated instance of `harness` (#1398); absent is its external login. */
 		agentInstance: AgentInstanceIdSchema.optional(),

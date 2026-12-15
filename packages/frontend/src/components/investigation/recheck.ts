@@ -15,7 +15,11 @@ export { runFollowUpLevel };
 
 /** Investigate again from a reported run: a new run with its report quoted; null when there is none. */
 export function useRecheck():
-	| ((text?: string, attachments?: string[]) => Promise<void>)
+	| ((
+			text?: string,
+			attachments?: string[],
+			acceptRating?: boolean,
+	  ) => Promise<void>)
 	| null {
 	const record = useIncidentRecord();
 	const choice = useAgentChoice();
@@ -38,8 +42,9 @@ export function useRecheck():
 		defaultAccessOf(harness, choice.axes).level.level,
 		live,
 	);
-	return (text = "", attachments = []) =>
+	return (text = "", attachments = [], acceptRating) =>
 		record.investigate({
+			...(acceptRating ? { acceptRating: true } : {}),
 			text: recheckBrief(report, runNumber(record.runs, inv.id), text),
 			accessLevel: level,
 			attachments,

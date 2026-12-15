@@ -21,6 +21,7 @@ import {
 } from "@prismalens/contracts/schemas";
 import { TokenVault } from "@prismalens/integrations";
 import { z } from "zod";
+import { AgentChannels } from "./core/harness/agent-channels.js";
 import { readLaunchCopies } from "./core/harness/agent-install.service.js";
 import type { ResolvedInstance } from "./core/harness/agent-instance.service.js";
 import {
@@ -129,6 +130,10 @@ export async function agentDoctor(): Promise<string[]> {
 		lines.push(
 			"This affects shared servers only. Saved instructions still go to their recipients.",
 		);
+	const compat = await new AgentChannels({
+		home: paths.home,
+		checksOn: () => false,
+	}).compatibility();
 	const settings = {
 		...(data?.settings ?? HarnessSettingsSchema.parse({ harness: "auto" })),
 		copies: await readLaunchCopies(paths),
@@ -191,6 +196,9 @@ export async function agentDoctor(): Promise<string[]> {
 					? models.versionRefusal(id, inst.id)
 					: null;
 				const verdict = agentReadiness({
+					launch: runtime.launch,
+					managedMissing: pair.managedMissing,
+					compat,
 					id,
 					isolated: !!inst.id,
 					env: inst.id ? {} : { ...process.env, ...runtime.env },
@@ -201,7 +209,7 @@ export async function agentDoctor(): Promise<string[]> {
 					versionRefusal,
 				});
 				lines.push(
-					`${inst.label}: ${doctorDetail(id, verdict, versionRefusal)}`,
+					`${doctorLabel(inst.label, verdict)}: ${doctorDetail(id, verdict, versionRefusal)}`,
 				);
 			} catch {
 				lines.push(manualCheck);
@@ -211,6 +219,25 @@ export async function agentDoctor(): Promise<string[]> {
 	return lines;
 }
 
+function doctorLabel(
+	label: string,
+	{ binary, adapter, rating }: AgentReadiness,
+) {
+	let line = label;
+	if (binary?.version) {
+		const source =
+			binary.source === "managed"
+				? "PrismaLens copy"
+				: `your install, ${binary.path}`;
+		line += ` ${binary.version} (${source})`;
+	}
+	if (adapter?.version)
+		line += ` · adapter ${adapter.version} (${adapter.source === "own" ? "your install" : "PrismaLens copy"})`;
+	if (rating && rating.rating !== "supported")
+		line += `: ${rating.rating === "broken" ? "broken" : "limited support"}: ${rating.note ?? ""}`;
+	return line;
+}
+
 function doctorDetail(
 	id: HarnessId,
 	verdict: AgentReadiness,
@@ -218,6 +245,8 @@ function doctorDetail(
 ) {
 	const row = HARNESS_REGISTRY[id];
 	if (verdict.missing !== null) {
+		if (verdict.fellBack === "managed-missing")
+			return `${verdict.missing} missing. Repair in Settings → Agents → ${row.label}`;
 		const url =
 			row.installUrl ??
 			(row.channel && "npm" in row.channel

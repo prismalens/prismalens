@@ -5,7 +5,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DATABASE_FILE, homePaths, openHome } from "@prismalens/config";
-import type { HarnessId } from "@prismalens/config/harness";
+import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import { harnessLaunch } from "@prismalens/config/harness-selection";
 import { TokenVault } from "@prismalens/integrations";
 import { HarnessModelsService } from "./core/harness/harness-models.service.js";
 import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
@@ -24,6 +25,16 @@ const database = vi.hoisted(() => ({ current: undefined as unknown }));
 vi.mock("@prismalens/database/readonly", () => ({
 	openReadOnlyDatabase: () => database.current,
 }));
+
+vi.mock("./core/harness/agent-install.service.js", async (original) => {
+	const actual = await original<typeof import("./core/harness/agent-install.service.js")>();
+	return { ...actual, readLaunchCopies: vi.fn(actual.readLaunchCopies) };
+});
+
+// The adapter PrismaLens ships: Claude Code's line names it beside any CLI version.
+const BUNDLED = harnessLaunch(HARNESS_REGISTRY["claude-code"], { binaryPath: process.execPath })?.adapter?.version;
+const CLAUDE = `Claude Code · adapter ${BUNDLED} (PrismaLens copy)`;
+const CLAUDE_WORK = `Claude Code · Work · adapter ${BUNDLED} (PrismaLens copy)`;
 
 const WORK = "caaaaaaaaaaaaaaaaaaaaaaaa";
 
@@ -142,13 +153,21 @@ describe("agentDoctor (#1486)", () => {
 		expect(probed()).toEqual([]);
 	});
 
+	it("sends a missing managed copy to repair in Settings, not to an install address, and handshakes nothing", async () => {
+		const w = world();
+		await w.svc.updateSettings({ added: { codex: true }, agentSource: { codex: "managed" } });
+		const lines = (await doctor()).filter((line) => line.startsWith("Codex"));
+		expect(lines).toEqual(["Codex: codex missing. Repair in Settings → Agents → Codex"]);
+		expect(probed()).toEqual([]);
+	});
+
 	it("handshakes each unchecked configured agent once, reports readiness and stores nothing", async () => {
 		onPath("claude-agent-acp", "claude");
 		const { upsert } = await claudeWorld();
 		upsert.mockClear();
 		const lines = await doctor();
-		expect(lines).toContain("Claude Code: Ready (shared sign-in)");
-		expect(lines).toContain("Claude Code · Work: Ready");
+		expect(lines).toContain(`${CLAUDE}: Ready (shared sign-in)`);
+		expect(lines).toContain(`${CLAUDE_WORK}: Ready`);
 		expect(probed()).toEqual(BOTH());
 		expect(nonInteractive()).toEqual([true, true]);
 		expect(upsert).not.toHaveBeenCalled();
@@ -166,7 +185,7 @@ describe("agentDoctor (#1486)", () => {
 		}).mockResolvedValueOnce({ id: "claude-code", outcome: "sign-in-needed", detail: "replacement", hard: false });
 		const lines = await doctor();
 		expect(probed()).toEqual(BOTH());
-		expect(lines).toContain("Claude Code · Work: Sign-in needed");
+		expect(lines).toContain(`${CLAUDE_WORK}: Sign-in needed`);
 	});
 
 	it("does not reuse a stored login from another ambient Claude directory", async () => {
@@ -177,8 +196,8 @@ describe("agentDoctor (#1486)", () => {
 		probeHarness.mockResolvedValueOnce({ id: "claude-code", outcome: "sign-in-needed", detail: "new login", hard: false });
 		const lines = await doctor();
 		expect(probed()).toEqual(["claude-code"]);
-		expect(lines).toContain("Claude Code: Sign-in needed (shared sign-in)");
-		expect(lines).toContain("Claude Code · Work: Ready");
+		expect(lines).toContain(`${CLAUDE}: Sign-in needed (shared sign-in)`);
+		expect(lines).toContain(`${CLAUDE_WORK}: Ready`);
 	});
 
 	it("reuses valid stored checks without a handshake or a write", async () => {
@@ -186,8 +205,8 @@ describe("agentDoctor (#1486)", () => {
 		const { upsert, store } = await checkedClaudeWorld();
 		const stored = store.HARNESS_CHECKS?.value;
 		const lines = await doctor();
-		expect(lines).toContain("Claude Code: Ready (shared sign-in)");
-		expect(lines).toContain("Claude Code · Work: Ready");
+		expect(lines).toContain(`${CLAUDE}: Ready (shared sign-in)`);
+		expect(lines).toContain(`${CLAUDE_WORK}: Ready`);
 		expect(probed()).toEqual([]);
 		expect(upsert).not.toHaveBeenCalled();
 		expect(store.HARNESS_CHECKS?.value).toBe(stored);
@@ -198,7 +217,7 @@ describe("agentDoctor (#1486)", () => {
 		const { upsert } = await checkedClaudeWorld();
 		program(dir, "claude", "#!/bin/sh\n# a different, longer program\nexit 1\n");
 		const lines = await doctor();
-		expect(lines).toContain("Claude Code: Ready (shared sign-in)");
+		expect(lines).toContain(`${CLAUDE}: Ready (shared sign-in)`);
 		expect(probed()).toEqual(BOTH());
 		expect(nonInteractive()).toEqual([true, true]);
 		expect(upsert).not.toHaveBeenCalled();
@@ -214,7 +233,7 @@ describe("agentDoctor (#1486)", () => {
 		const home = mkdtempSync(join(tmpdir(), "doctor-fresh-"));
 		vi.stubEnv("PRISMALENS_HOME", home);
 		onPath("claude-agent-acp", "claude");
-		expect(await doctor()).toContain("Claude Code: Not checked yet (shared sign-in)");
+		expect(await doctor()).toContain(`${CLAUDE}: Not checked yet (shared sign-in)`);
 		expect(readdirSync(home, { recursive: true })).toEqual([]);
 		expect(probeHarness).not.toHaveBeenCalled();
 	});
@@ -232,7 +251,7 @@ describe("agentDoctor (#1486)", () => {
 		await w.svc.check("claude-code");
 		await vi.waitFor(() => expect(w.store.HARNESS_CHECKS?.value).toContain("Unsupported ACP protocol version 2; expected 1"));
 		probeHarness.mockClear();
-		expect(await doctor()).toContain("Claude Code: Incompatible (shared sign-in)");
+		expect(await doctor()).toContain(`${CLAUDE}: Incompatible (shared sign-in)`);
 		expect(probeHarness).not.toHaveBeenCalled();
 	});
 
@@ -274,6 +293,66 @@ describe("agentDoctor (#1486)", () => {
 		store.AGENT_SHARED_SERVERS = { key: "AGENT_SHARED_SERVERS", value, type: "encrypted" };
 		const lines = await doctor();
 		expect(lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions"))).toEqual([UNREADABLE]);
+	});
+
+	it.each([
+		{ rating: "broken", suffix: ": broken: cancel never returns" },
+		{ rating: "graceful", suffix: ": limited support: cancel never returns" },
+		{ rating: "supported", suffix: "" },
+	])("names the user's own version and path for a $rating rating from the cached manifest, then its readiness", async ({ rating, suffix }) => {
+		const dir = onPath("opencode");
+		const own = join(dir, process.platform === "win32" ? "opencode.cmd" : "opencode");
+		const cache = join(homePaths().home, "cache", "agents");
+		mkdirSync(cache, { recursive: true });
+		writeFileSync(
+			join(cache, "compat.json"),
+			JSON.stringify({
+				schema: 1,
+				components: {
+					opencode: { ranges: [{ range: ">=2.5.0 <2.6.0", rating, note: "cancel never returns", by: "nightly" }], withdrawn: [] },
+				},
+			}),
+		);
+		const w = world();
+		await w.svc.updateSettings({ added: { opencode: true }, agentSource: { opencode: "own" }, binaryPaths: { opencode: own } });
+		probeHarness.mockImplementation(async (id: HarnessId) => ({ id, outcome: "answers-acp", detail: "probe answer", version: "2.5.1", hard: false }));
+		await w.svc.check("opencode");
+		await vi.waitFor(() => expect(w.store.HARNESS_CHECKS?.value).toContain('"2.5.1"'));
+		probeHarness.mockClear();
+		const prefix = `OpenCode 2.5.1 (your install, ${own})${suffix}`;
+
+		const lines = (await doctor()).filter((line) => line.startsWith("OpenCode"));
+
+		expect(lines.map((line) => line.slice(0, prefix.length))).toEqual([prefix]);
+		const status = lines.join("").slice(prefix.length);
+		expect(status).toMatch(/Sign-in not checked \(shared sign-in\)$/);
+		expect(status).not.toMatch(/broken|limited support/);
+	});
+
+	it("names a broken PrismaLens adapter copy beside the user's own unchecked Codex CLI", async () => {
+		const dir = onPath("codex");
+		const entry = join(dir, "codex-acp.mjs");
+		writeFileSync(entry, "");
+		const { readLaunchCopies } = await import("./core/harness/agent-install.service.js");
+		vi.mocked(readLaunchCopies).mockResolvedValueOnce({ "codex-acp": { version: "1.0.0", entry, pathDirs: [], args: [] } });
+		const cache = join(homePaths().home, "cache", "agents");
+		mkdirSync(cache, { recursive: true });
+		writeFileSync(
+			join(cache, "compat.json"),
+			JSON.stringify({
+				schema: 1,
+				components: {
+					"codex-acp": { ranges: [{ range: ">=1.0.0 <1.1.0", rating: "broken", note: "cancel never returns", by: "nightly" }], withdrawn: [] },
+				},
+			}),
+		);
+		const w = world();
+		await w.svc.updateSettings({ added: { codex: true }, agentSource: { codex: "own" } });
+		const prefix = "Codex · adapter 1.0.0 (PrismaLens copy): broken: cancel never returns";
+
+		const lines = (await doctor()).filter((line) => line.startsWith("Codex"));
+
+		expect(lines.map((line) => line.slice(0, prefix.length))).toEqual([prefix]);
 	});
 
 	it("counts repeated failures to record what a run left running", async () => {

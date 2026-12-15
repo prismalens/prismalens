@@ -9,6 +9,7 @@ export type EnvelopeAttachment = File | AttachmentView;
 
 /** Everything one Send carries, from the box to the send and start routes (#1024). */
 export interface SendEnvelope {
+	acceptRating?: boolean;
 	text: string;
 	attachments: EnvelopeAttachment[];
 	/** Each attachment's offset into `text`, where its chip sat; by index (#1101). */
@@ -99,6 +100,7 @@ export function placesOf(
 export function messageContext(env: SendEnvelope) {
 	return {
 		...placesOf(env),
+		...(env.acceptRating ? { acceptRating: true } : {}),
 		...(env.quotes.length ? { quotes: env.quotes } : {}),
 		...(env.references.length ? { references: env.references } : {}),
 		...(env.draftScope ? { draftScope: env.draftScope } : {}),

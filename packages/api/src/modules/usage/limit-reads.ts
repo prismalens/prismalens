@@ -67,7 +67,7 @@ export const LIMIT_SOURCE = Symbol("LIMIT_SOURCE");
 
 /** The source a running host uses: the agent's runtime from Settings and its last check. */
 export function harnessLimitSource(
-	harness: Pick<HarnessService, "runtimeFor" | "runtimeKey">,
+	harness: Pick<HarnessService, "configurationFor" | "runtimeKey">,
 	models: {
 		checked(
 			agent: HarnessId,
@@ -79,7 +79,7 @@ export function harnessLimitSource(
 	const currentKey = (agent: HarnessId) => harness.runtimeKey(agent);
 	return {
 		async inputs(agent) {
-			const r = await harness.runtimeFor(agent);
+			const r = await harness.configurationFor(agent);
 			return {
 				runtime: {
 					env: r.env,

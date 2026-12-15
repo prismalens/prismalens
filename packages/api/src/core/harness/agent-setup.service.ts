@@ -217,7 +217,7 @@ export class AgentSetupService {
 
 	/** The agent's planned env as its own config reads it: the host's, then Settings'. */
 	private async envOf(id: HarnessId): Promise<Record<string, string>> {
-		const runtime = await this.harness.runtimeFor(id);
+		const runtime = await this.harness.configurationFor(id);
 		const host = Object.fromEntries(
 			Object.entries(process.env).filter(
 				(e): e is [string, string] => typeof e[1] === "string",
@@ -586,7 +586,7 @@ export class AgentSetupService {
 				this.envOf(id),
 				this.repoRoot(input.repositoryId),
 				this.rows(),
-				this.harness.runtimeFor(id),
+				this.harness.configurationFor(id),
 			]);
 		const disk = readOnDisk(id, env, root);
 		// An agent that answers before any run (Codex's app-server) is asked as the section opens;

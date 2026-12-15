@@ -1163,6 +1163,60 @@ describe("the run's own agent, model and effort (#673 w52)", () => {
 	});
 });
 
+describe("one-run consent to a broken agent version is a person's only", () => {
+	const start = async (job: Partial<InvestigationJobData>) => {
+		mocks.conductRun.mockReset();
+		mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
+			await io.store.create();
+			return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+		});
+		const ports = fakePorts();
+		await runInvestigationJob(
+			{ id: "job-consent", investigationId: "inv-consent", attempts: 1 },
+			{ threadId: "inv-consent", incidentId: "inc-consent", harness: "opencode", ...job },
+			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+			ports,
+		);
+		return {
+			choices: vi.mocked(ports.resolveHarness).mock.calls.map(([choice]) => choice),
+			runtimes: vi.mocked(ports.agentRuntime).mock.calls.map((call) => {
+				const [id, instance, options] = call as unknown[];
+				return [id, instance, options];
+			}),
+		};
+	};
+
+	it("hands a person's acceptRating to the harness status", async () => {
+		const { choices } = await start({ startedBy: "person", acceptRating: true });
+		expect(choices).toEqual([{ harness: "opencode", acceptRating: true }]);
+	});
+
+	it("hands a person's acceptRating to the agent runtime", async () => {
+		const { runtimes } = await start({ startedBy: "person", acceptRating: true });
+		expect(runtimes).toEqual([["opencode", null, { acceptRating: true }]]);
+	});
+
+	it("asks neither for consent when the person's run is unflagged", async () => {
+		const { choices, runtimes } = await start({ startedBy: "person" });
+		expect(choices).toEqual([{ harness: "opencode" }]);
+		expect(runtimes).toEqual([["opencode", null, undefined]]);
+	});
+
+	it.each<[string, Partial<InvestigationJobData>]>([
+		["an alert run", { startedBy: "alert", unattended: true }],
+		["a Wait for me alert run", { startedBy: "alert", unattended: false }],
+		["a scheduled run", { startedBy: "schedule" }],
+		["an unattended job from before startedBy", { unattended: true }],
+		["a person-marked job that is unattended", { startedBy: "person", unattended: true }],
+	])("ignores acceptRating in the status and the runtime of %s", async (_name, job) => {
+		const { choices, runtimes } = await start({ ...job, acceptRating: true });
+		expect(choices.map((c) => [c?.harness, c?.acceptRating])).toEqual([["opencode", undefined]]);
+		expect(
+			runtimes.map(([id, instance, o]) => [id, instance, (o as { acceptRating?: boolean } | undefined)?.acceptRating]),
+		).toEqual([["opencode", null, undefined]]);
+	});
+});
+
 /**
  * #628: the harness child never gets `process.env` verbatim. The
  * only env `conductRun` receives is the resolved harness's own provider keys,
@@ -1522,6 +1576,69 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.env).toEqual({ OPENROUTER_API_KEY: "or-1" });
 		expect(opts.binaryPath).toBe(binaryPath);
 		expect(opts.runtimeNote).toEqual(note);
+	});
+
+	it.each<[string, Partial<InvestigationJobData>]>([
+		["a person's thread", { startedBy: "person" }],
+		["an alert run", { startedBy: "alert", unattended: true }],
+		["a scheduled run", { startedBy: "schedule", waitForAsks: true }],
+	])("ignores acceptRating in the status and the runtime when a restart recovers %s", async (_name, job) => {
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+			await run.store.create();
+			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+		});
+		const ports = followUpPorts();
+		const recovery: InvestigationJobData = {
+			...data,
+			...job,
+			resume: {
+				text: "PrismaLens restarted.",
+				mode: "queue",
+				kind: "continue",
+				to: { harness: "opencode", acceptRating: true },
+				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
+				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
+			},
+		};
+
+		await runInvestigationJob({ id: "job-consent-r", investigationId: "inv-1", attempts: 1 }, recovery, io(), ports);
+
+		expect(vi.mocked(ports.resolveHarness).mock.calls.filter(([c]) => c?.acceptRating !== undefined)).toEqual([]);
+		expect(
+			vi.mocked(ports.agentRuntime).mock.calls.map((call) => {
+				const [id, instance, options] = call as unknown[];
+				return [id, instance, (options as { acceptRating?: boolean } | undefined)?.acceptRating];
+			}),
+		).toEqual([["opencode", null, undefined]]);
+	});
+
+	it("hands a typed reply's resume.to.acceptRating to the agent runtime on a finished schedule thread", async () => {
+		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+			await run.store.create();
+			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+		});
+		const ports = followUpPorts();
+		const reply: InvestigationJobData = {
+			...data,
+			incidentId: null,
+			startedBy: "schedule",
+			scheduled: {
+				scheduleId: "sch-1",
+				revision: 1,
+				serviceId: "svc-1",
+				serviceName: "checkout",
+				serviceNotes: null,
+				runbook: null,
+				repos: [],
+			},
+			resume: { ...data.resume!, to: { harness: "opencode", acceptRating: true } },
+		};
+
+		await runInvestigationJob({ id: "job-consent-s", investigationId: "inv-1", attempts: 1 }, reply, io(), ports);
+
+		expect(vi.mocked(ports.agentRuntime).mock.calls.map((call) => call.slice(0, 3))).toEqual([
+			["opencode", null, { acceptRating: true }],
+		]);
 	});
 
 	it("a follow-up on a service check with no incident stays a service check and reads no incident (#979)", async () => {

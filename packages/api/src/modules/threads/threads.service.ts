@@ -138,6 +138,7 @@ export const actionReason = (actionId: string) => `action:${actionId}`;
 
 /** The chips a request named; each field it left out falls back to Settings. */
 function runChoice({
+	acceptRating,
 	harness,
 	agentInstance,
 	model,
@@ -145,6 +146,7 @@ function runChoice({
 	agentMode,
 }: RunChoice): RunChoice {
 	return {
+		...(acceptRating ? { acceptRating } : {}),
 		...(harness ? { harness } : {}),
 		...(agentInstance ? { agentInstance } : {}),
 		...(model !== undefined ? { model } : {}),

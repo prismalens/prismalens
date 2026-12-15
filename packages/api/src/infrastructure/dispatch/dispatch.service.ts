@@ -879,8 +879,7 @@ export class DispatchService
 			resolveHarness: (requested) => this.resolveHarness(requested),
 			startedOn: (id, harness) =>
 				this.bus.publish<string>(runAgentTopic(id), harness),
-			agentRuntime: (id, instance) =>
-				this.harnessService.runtimeFor(id, instance),
+			agentRuntime: (...args) => this.harnessService.runtimeFor(...args),
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
 			},
@@ -1192,6 +1191,7 @@ export class DispatchService
 		const runtime = await this.harnessService.runtimeFor(
 			h,
 			requested.agentInstance,
+			...(requested.acceptRating ? ([{ acceptRating: true }] as const) : []),
 		);
 		const local = this.harnessService.localDefaultOf(h, runtime.env);
 		const model = resolveHarnessRunModel(

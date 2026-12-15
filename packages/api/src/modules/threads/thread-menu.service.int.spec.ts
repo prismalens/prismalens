@@ -257,6 +257,38 @@ describe("ThreadMenuService fork", () => {
 		startSpy.mockRestore();
 	});
 
+	it.each([
+		{
+			name: "the parent's own harness keeps the parent's login and carries the one-turn consent",
+			choice: { harness: "claude-code", acceptRating: true } as const,
+			expected: { subject: { kind: "none" }, text: "carry on", harness: "claude-code", agentInstance: "work-login", acceptRating: true },
+		},
+		{
+			name: "a different harness takes no login and no consent from the parent",
+			choice: { harness: "codex" } as const,
+			expected: { subject: { kind: "none" }, text: "carry on", harness: "codex" },
+		},
+	])("a fork that names $name", async ({ choice, expected }) => {
+		const parentId = await createThread(`harness-parent-${randomUUID()}`, "completed", {
+			harness: "claude-code",
+			agentInstance: "work-login",
+		});
+		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
+		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
+		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
+			investigationId: "fork-harness-1",
+			jobId: "job-1",
+			queued: true,
+		});
+		startSpy.mockClear();
+
+		await menuService.fork(parentId, "fork", "carry on", undefined, choice);
+
+		expect(startSpy).toHaveBeenCalledTimes(1);
+		expect(startSpy.mock.calls[0]![0]).toStrictEqual(expected);
+		startSpy.mockRestore();
+	});
+
 	it("starts a side question on a service thread falling back to default title when parent title is whitespace", async () => {
 		const prisma = await pl.prisma();
 		const service = await prisma.service.create({

@@ -272,7 +272,11 @@ export interface RunPorts {
 	}>;
 	/** The agent's env, binary path and arguments from Settings → Agent (#907). */
 	/** An explicit instance that is gone throws its refusal; it never falls back (#1398). */
-	agentRuntime(id: HarnessId, instance?: string | null): Promise<AgentRuntime>;
+	agentRuntime(
+		id: HarnessId,
+		instance?: string | null,
+		options?: { acceptRating: true },
+	): Promise<AgentRuntime>;
 	/** Starts a new thread's generated title; never awaited, never throws (#1101). */
 	nameThread?(runId: string, harness: HarnessId, firstText: string): void;
 	getIncident(id: string): Promise<Record<string, unknown> | null>;

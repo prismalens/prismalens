@@ -26,6 +26,10 @@ import {
 	resolveHarnessSelection,
 } from "@prismalens/config";
 import {
+	type AgentCompat,
+	bundledAgentCompat,
+} from "@prismalens/config/agent-compat";
+import {
 	ACCESS_LEVELS,
 	type AccessLevel,
 	agentCommand,
@@ -48,6 +52,7 @@ import {
 	type AutoReadiness,
 	type HarnessLaunch,
 	type HarnessSelectionInput,
+	harnessLaunch,
 	isExecutableFile,
 	type LaunchCopies,
 	type LaunchProbe,
@@ -101,6 +106,7 @@ import {
 	agentReadiness,
 	checkInputs,
 	checkRuntimeKey,
+	launchVerdict,
 } from "./agent-readiness.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
 import {
@@ -708,7 +714,10 @@ function mergeRuntime<T extends string | boolean>(
 	return out;
 }
 
-type LaunchSettings = HarnessSettings & { copies?: LaunchCopies };
+type LaunchSettings = HarnessSettings & {
+	copies?: LaunchCopies;
+	compat?: AgentCompat;
+};
 
 @Injectable()
 export class HarnessService implements OnApplicationBootstrap {
@@ -896,6 +905,15 @@ export class HarnessService implements OnApplicationBootstrap {
 		return launchProbeOf(this.selectionInput(this.lastSettings), id);
 	}
 
+	/** Settings and loadout reads need the configured environment even when a turn would be refused. */
+	async configurationFor(id: HarnessId): Promise<AgentRuntime> {
+		return this.runtimeOf(
+			id,
+			await this.launchSettings(),
+			await this.readEnv(),
+		);
+	}
+
 	/**
 	 * One agent instance's spawn inputs from Settings (#907, #1398); an unknown explicit instance throws,
 	 * and so does one on a version its isolation does not hold for. Its check runs through probeInputs.
@@ -903,31 +921,89 @@ export class HarnessService implements OnApplicationBootstrap {
 	async runtimeFor(
 		id: HarnessId,
 		instance?: string | null,
+		options: { acceptRating?: boolean; unattended?: boolean } = {},
 	): Promise<AgentRuntime> {
 		const inst = await this.instances.resolve({ harness: id, instance });
 		const row = HARNESS_REGISTRY[id];
 		const settings = await this.launchSettings();
 		const copy = selectedCopy(row, launchProbeOf(settings, id));
+		const probeEnv = () => {
+			const policy = prismalensLaunchPolicy({
+				strict: settings.strictEnv === true,
+			});
+			return inst.home
+				? instanceSideEnv(row, inst.home, policy, process.env)
+				: Object.fromEntries(
+						Object.entries(process.env).filter(([name]) =>
+							hostNameReaches(policy, name),
+						),
+					);
+		};
+		let live: string | null | undefined;
 		if (inst.id && inst.home && row.instanceCredentials?.versions) {
 			// The binary that will launch, read now: a check up to a day old may predate an in-place upgrade.
-			const live =
+			live =
 				copy?.version ??
 				(await versionOf(
 					settings.binaryPaths?.[id] ?? row.binary,
 					5_000,
-					instanceSideEnv(
-						row,
-						inst.home,
-						prismalensLaunchPolicy({ strict: settings.strictEnv === true }),
-						process.env,
-					),
+					probeEnv(),
 				));
 			const refusal = live
 				? instanceVersionRefusal(row, live)
 				: this.models.versionRefusal(id, inst.id);
 			if (refusal) throw new HarnessSettingsError(refusal);
 		}
-		return this.runtimeOf(inst, settings, await this.readEnv());
+		const stored = await this.readEnv();
+		const runtime = this.runtimeOf(inst, settings, stored);
+		const checked = this.models.checked(
+			inst.key,
+			checkRuntimeKey(inst, settings, stored),
+		);
+		const { launch } = runtime;
+		const rules = (settings.compat ?? bundledAgentCompat).components;
+		// An in-place upgrade invalidates the check. Read only the missing versions needed to rate this pair.
+		if (
+			launch &&
+			row.managed &&
+			(rules[row.managed.cli] ||
+				(row.managed.adapter && rules[row.managed.adapter]))
+		) {
+			const cli = launch.adapter ? launch.companionPath : launch.command;
+			if (
+				cli &&
+				launch.source === "own" &&
+				!(launch.adapter ? checked?.companionVersion : checked?.version)
+			)
+				launch.version =
+					live === undefined ? await versionOf(cli, 5_000, probeEnv()) : live;
+			if (launch.adapter?.source === "own" && !checked?.version)
+				launch.adapter.version = await versionOf(
+					launch.command,
+					5_000,
+					probeEnv(),
+				);
+		}
+		const { rating } = launchVerdict(
+			id,
+			runtime.launch,
+			checked,
+			settings.compat,
+		);
+		if (
+			rating?.rating === "broken" &&
+			(!options.acceptRating || options.unattended)
+		) {
+			const label =
+				rating.component === row.managed?.adapter
+					? rating.component
+					: row.label;
+			const note = (rating.note || "incompatible version").replace(/\.$/, "");
+			throw new HarnessSettingsError(
+				`${label} ${rating.version} doesn't work with PrismaLens: ${note}.`,
+			);
+		}
+		return runtime;
 	}
 
 	private runtimeOf(
@@ -1225,10 +1301,11 @@ export class HarnessService implements OnApplicationBootstrap {
 		autoStart = false,
 		instance?: string | null,
 	): Promise<{ accessLevel: AccessLevel }> {
-		const settings = await this.getSettings();
+		const settings = await this.launchSettings();
+		const inst = await this.instances.resolve({ harness: id, instance });
 		const local = this.localDefaultOf(
 			id,
-			(await this.runtimeFor(id, instance)).env,
+			this.runtimeOf(inst, settings, await this.readEnv()).env,
 		);
 		return {
 			accessLevel: effectiveAccess(settings, id, local.permission, autoStart)
@@ -1251,12 +1328,13 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	private async launchSettings(): Promise<LaunchSettings> {
 		const epoch = this.cacheEpoch;
-		const [settings, copies] = await Promise.all([
+		const [settings, copies, compat] = await Promise.all([
 			this.getSettings(),
 			this.installs?.launchCopies(),
+			this.installs?.compatibility?.(),
 		]);
 		if (epoch !== this.cacheEpoch) return this.launchSettings();
-		this.lastSettings = { ...settings, copies };
+		this.lastSettings = { ...settings, copies, compat };
 		return this.lastSettings;
 	}
 
@@ -1793,6 +1871,9 @@ export class HarnessService implements OnApplicationBootstrap {
 				const model = settings.models?.[h.id] ?? this.runModelOf(h.id);
 				const missing = pairs.get(h.id)?.missing ?? null;
 				const readiness = agentReadiness({
+					launch: runtimes.get(h.id)?.launch,
+					managedMissing: pairs.get(h.id)?.managedMissing,
+					compat: settings.compat,
 					id: h.id,
 					isolated: false,
 					env: { ...process.env, ...runtimes.get(h.id)?.env },
@@ -1869,7 +1950,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	/** Its own sign-in and sign-out run in its home; the external login's saved rows never reach it (#1398). */
 	private instanceStatus(
 		i: AgentInstanceRow,
-		s: HarnessSettings,
+		s: LaunchSettings,
 		catalogue = this.models.catalogue(),
 	): AgentInstance {
 		const row = HARNESS_REGISTRY[i.harness];
@@ -1881,6 +1962,9 @@ export class HarnessService implements OnApplicationBootstrap {
 		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
 		const models = this.models.offeredModels(i.harness, i.id, catalogue);
 		const readiness = agentReadiness({
+			launch: harnessLaunch(row, launchProbeOf(s, i.harness)) ?? undefined,
+			managedMissing: pair.managedMissing,
+			compat: s.compat,
 			id: i.harness,
 			isolated: true,
 			env: {},

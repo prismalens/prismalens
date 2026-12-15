@@ -310,6 +310,7 @@ export function NewThread({
 		const started = await investigate.mutateAsync({
 			id,
 			brief: text,
+			...(env.acceptRating ? { acceptRating: true } : {}),
 			...run,
 			...(env.draftScope ? { draftScope: env.draftScope } : {}),
 			...(env.draftRev !== undefined ? { draftRev: env.draftRev } : {}),
@@ -333,6 +334,8 @@ export function NewThread({
 			const forked = await fork.mutateAsync({
 				id: seed.forkOf.id,
 				mode: "fork",
+				...(hid ? { harness: hid } : {}),
+				...(env.acceptRating ? { acceptRating: true } : {}),
 				text,
 				...(quotes ? { quotes } : {}),
 			});
@@ -385,6 +388,7 @@ export function NewThread({
 	const box = (
 		<Composer
 			state="ready"
+			noRun={!!incident && note}
 			// Until the workspace shows, a send could land somewhere the person never saw.
 			holdSend={reserveWorkspace}
 			usageRing
@@ -457,7 +461,7 @@ export function NewThread({
 								Report
 							</button>
 						)}
-						{/* A fork keeps its parent's sign-in, so it offers no choice. */}
+						{/* A fork keeps its parent's sign-in only for the same agent. */}
 						{!seed?.forkOf && (
 							<InstancePicker
 								harness={hid}

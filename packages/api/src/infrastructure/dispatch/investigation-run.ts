@@ -420,7 +420,9 @@ async function runJobInternal(
 			}
 		}
 
+		const consent = ratingConsent(data);
 		const resolved = await ports.resolveHarness({
+			...consent,
 			...(data.harness ? { harness: data.harness } : {}),
 			...(data.model !== undefined ? { model: data.model } : {}),
 			...(data.effort !== undefined ? { effort: data.effort } : {}),
@@ -430,7 +432,11 @@ async function runJobInternal(
 		if (!selection.runnable) throw new Error(selection.reason);
 		ports.startedOn?.(data.threadId, selection.harness);
 		const instance = data.agentInstance ?? null;
-		const runtime = await ports.agentRuntime(selection.harness, instance);
+		const runtime = await ports.agentRuntime(
+			selection.harness,
+			instance,
+			...(consent ? ([consent] as const) : []),
+		);
 		const secrets = await secretOptions(ports, data.threadId, runtime, files);
 		refuseByTerms(selection.harness, runtime, secrets, startedByOf(data));
 		// Off the run's path: a slow or failing title never delays it (#1101).
@@ -1163,7 +1169,12 @@ async function runFollowUp(
 			throw new Error(
 				`${row.label} can't reopen a finished session, so a new run starts from the report.`,
 			);
-		const runtime = await ports.agentRuntime(harness, instance);
+		const consent = ratingConsent(data);
+		const runtime = await ports.agentRuntime(
+			harness,
+			instance,
+			...(consent ? ([consent] as const) : []),
+		);
 		const secrets = await secretOptions(ports, id, runtime, files);
 		// A follow-up is a person's message; an alert run, or any run a restart recovers, is its starter's.
 		refuseByTerms(
@@ -1254,6 +1265,7 @@ async function runFollowUp(
 		const asked = resume.to?.model !== undefined ? resume.to.model : undefined;
 		const pick = handoff
 			? await ports.resolveHarness({
+					...consent,
 					harness,
 					...(instance ? { agentInstance: instance } : {}),
 					...(asked !== undefined
@@ -1283,6 +1295,7 @@ async function runFollowUp(
 			pick ??
 			(back
 				? await ports.resolveHarness({
+						...consent,
 						harness,
 						...back,
 						...(instance ? { agentInstance: instance } : {}),
@@ -1336,7 +1349,7 @@ async function runFollowUp(
 			? !!pick.customModel
 			: modelSource === "operator" &&
 				!!(await ports
-					.resolveHarness({ harness, model })
+					.resolveHarness({ harness, model, ...consent })
 					.then((r) => r.customModel)
 					.catch(() => false));
 		// A recovery's job names no level: the run's own stands, or a resumed agent runs unasked (#1334).
@@ -1953,7 +1966,16 @@ function turnLimitsOf(
 		: { limits: { wallClockMs: ms }, promptTimeoutMs: ms };
 }
 
-/** A run's spawn inputs from Settings → Agent (#907). */
+// A reply keeps the thread's schedule metadata. Only the new message can carry consent.
+function ratingConsent(data: InvestigationJobData) {
+	const { resume } = data;
+	if (data.unattended || resume?.restart || resume?.wakeId) return;
+	const accepted = resume
+		? resume.to?.acceptRating
+		: !data.scheduled && startedByOf(data) === "person" && data.acceptRating;
+	return accepted ? ({ acceptRating: true } as const) : undefined;
+}
+
 /** Who started the thread; a job from before #1020 says it by `scheduled` or `unattended`. */
 export function startedByOf(data: InvestigationJobData): StartedBy {
 	return (

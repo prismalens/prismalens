@@ -91,6 +91,7 @@ import {
 	writeStored,
 } from "@/hooks/use-persisted-state";
 import { agentFacts as factsOf } from "@/lib/agent-facts";
+import { ratingNotice } from "@/lib/agent-rating";
 import { useCompactThread } from "@/lib/api/hooks/use-investigations-orpc";
 import {
 	useComposerClient,
@@ -323,6 +324,7 @@ export interface ComposerProps {
 	levelModesOnly?: boolean;
 	/** The message goes to no agent (a note): no agent chips. */
 	agentless?: boolean;
+	noRun?: boolean;
 	/** Send works on an empty box (an investigation's brief is optional). */
 	emptySend?: boolean;
 	sendLabel?: string;
@@ -609,6 +611,7 @@ export function Composer({
 	accessHint,
 	levelModesOnly,
 	agentless,
+	noRun,
 	emptySend,
 	sendLabel = "Send",
 	ended,
@@ -739,6 +742,7 @@ export function Composer({
 		!holdSend &&
 		(hasText || hasChips || !!command || !!emptySend);
 	const { harness } = choice;
+	const rating = live || agentless || noRun ? null : ratingNotice(harness);
 	// A footer choice that can't change now says why, an open ask included (#1101 6 item 4).
 	const lockedWhy = locked ? KEPT : blocked ? (blockedReason ?? null) : null;
 	const facts = harness ? HARNESS_REGISTRY[harness.id as HarnessId] : undefined;
@@ -1458,8 +1462,8 @@ export function Composer({
 		editorKit().pickInto(v, trigger, { chip: "ref", ref: hit.ref });
 	};
 
-	const submit = async (now: boolean) => {
-		if (!canSend) return;
+	const submit = async (now: boolean, acceptRating = false) => {
+		if (!canSend || (rating?.broken && !acceptRating)) return;
 		const sentDocNow = docNow.current;
 		let sentText = parts.text;
 		let shift = 0;
@@ -1533,6 +1537,7 @@ export function Composer({
 					references: parts.references,
 					...fields,
 					...extras,
+					...(acceptRating ? { acceptRating: true } : {}),
 					...(compactNext
 						? contextAlternative(context) === "compact"
 							? { compact: true }
@@ -1874,7 +1879,7 @@ export function Composer({
 						<PromptInputSubmit
 							variant={leadVariant(lead, "send")}
 							status={busy ? "submitted" : undefined}
-							disabled={!canSend}
+							disabled={!canSend || rating?.broken}
 							aria-label={sendLabel}
 							data-testid="composer-send"
 						/>
@@ -2173,6 +2178,22 @@ export function Composer({
 						</PromptInput>
 					</div>
 				</div>
+				{rating && (
+					<div className="flex flex-wrap items-center gap-1.5 px-3 text-meta text-text-2">
+						<span role="status">{rating.text}</span>
+						{rating.broken && (
+							<Button
+								type="button"
+								variant="text"
+								size="sm"
+								disabled={!canSend}
+								onClick={() => void submit(false, true)}
+							>
+								Run anyway
+							</Button>
+						)}
+					</div>
+				)}
 				{((blocked && !blockedQuiet) || refusal || notice) && (
 					<p
 						className={cn(

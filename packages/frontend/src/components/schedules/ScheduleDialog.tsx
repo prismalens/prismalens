@@ -364,6 +364,7 @@ export function ScheduleDialog({
 					<section className="grid gap-2.5">
 						<h3 className="text-heading">What it runs</h3>
 						<Composer
+							noRun
 							state="ready"
 							onSend={async ({ text }) => {
 								await save(text);

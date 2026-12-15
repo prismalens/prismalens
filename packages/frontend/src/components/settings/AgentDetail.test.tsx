@@ -1733,3 +1733,82 @@ describe("AgentDetail shared sign-in (#1486)", () => {
 		expect(container.textContent).not.toContain("Shared with your");
 	});
 });
+
+describe("AgentDetail runtime line and rating", () => {
+	const opencode = mockHarnesses[2] as HarnessStatus;
+	const original = { ...opencode };
+	afterEach(() => {
+		Object.assign(opencode, original);
+		delete opencode.readiness;
+	});
+
+	const show = async (
+		readiness: Partial<NonNullable<HarnessStatus["readiness"]>>,
+	) => {
+		opencode.installed = true;
+		opencode.readiness = {
+			ready: true,
+			shared: false,
+			state: "ready",
+			missing: null,
+			...readiness,
+		};
+		await act(async () => root.render(<AgentDetail id="opencode" />));
+	};
+	const binary = (source: "managed" | "own") => ({
+		source,
+		version: "2.5.1",
+		path: "C:/tools/opencode.exe",
+	});
+
+	it("names the PrismaLens copy and a broken rating's note", async () => {
+		await show({
+			binary: binary("managed"),
+			adapter: null,
+			rating: {
+				rating: "broken",
+				component: "opencode",
+				version: "2.5.1",
+				note: "cancel never returns",
+			},
+		});
+		expect(container.textContent).toContain("OpenCode 2.5.1 (PrismaLens copy)");
+		expect(container.textContent).toContain(
+			"OpenCode 2.5.1 doesn't work with PrismaLens: cancel never returns.",
+		);
+	});
+
+	it("shows a graceful rating as limited support", async () => {
+		await show({
+			binary: binary("managed"),
+			adapter: null,
+			rating: {
+				rating: "graceful",
+				component: "opencode",
+				version: "2.5.1",
+				note: "cancel never returns",
+			},
+		});
+		expect(container.textContent).toContain(
+			"OpenCode 2.5.1 has limited support in PrismaLens: cancel never returns.",
+		);
+	});
+
+	it("shows the user's own install with its path", async () => {
+		await show({ binary: binary("own"), adapter: null });
+		expect(container.textContent).toContain(
+			"OpenCode 2.5.1 (your install, C:/tools/opencode.exe)",
+		);
+	});
+
+	it("says the managed copy is missing when it fell back", async () => {
+		await show({
+			binary: binary("own"),
+			adapter: null,
+			fellBack: "managed-missing",
+		});
+		expect(container.textContent).toContain(
+			"PrismaLens’s copy is missing. Using your install.",
+		);
+	});
+});
