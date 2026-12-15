@@ -51,6 +51,7 @@ import type {
 } from "@prismalens/contracts";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import * as clock from "../clock.js";
+import { AgentInstallService } from "../harness/agent-install.service.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
 import { requestRestartExit } from "../lifecycle/restart-exit.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -155,6 +156,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		private readonly prisma: PrismaService,
 		private readonly about: AboutService,
 		@Optional() private readonly admission?: AdmissionService,
+		@Optional() private readonly agents?: AgentInstallService,
 	) {}
 
 	onModuleInit(): void {
@@ -566,11 +568,17 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	/** About's "Install automatically when idle": the same install, once quiet for 15 minutes. */
 	async autoInstallTick(): Promise<boolean> {
 		const now = this.now();
+		const prefs = await this.prefs();
+		if (checksOnFor(prefs, this.env))
+			void this.agents
+				?.refresh()
+				.catch((error) =>
+					this.logger.warn(`Could not refresh agent updates: ${String(error)}`),
+				);
 		if (await this.live().catch(() => true)) {
 			this.quietSince = now;
 			return false;
 		}
-		const prefs = await this.prefs();
 		const blocked = (settings: StoredPrefs) =>
 			autoInstallBlockedBy({
 				preference: settings.autoInstall,

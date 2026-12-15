@@ -519,7 +519,7 @@ jobs:
       - name: Agent adapters tarball
         run: |
           pnpm --filter @prismalens/agent-adapters build
-          node --test packages/@prismalens/agent-adapters/scripts/pack.test.mjs packages/@prismalens/agent-adapters/scripts/bundle.test.mjs
+          node --test packages/@prismalens/agent-adapters/scripts/{pack,bundle,release}.test.mjs
 
       - name: Pack tarball
         # `pnpm pack` cannot produce this artifact: it carries the first-party closure
@@ -760,8 +760,9 @@ jobs:
       - name: Point the tests at the fixture
         run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
 
-      # These read scripts and workflows only, so a CI-only change is proven here without a build.
-      # Found by glob, so a new `*.test.mjs` runs without a line here.
+      - name: Build the product schema for compatibility manifest tests
+        run: pnpm --filter "@prismalens/config..." build
+
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
         run: node scripts/home-sentinel.mjs env "$RUNNER_TEMP/hs" >> "$GITHUB_ENV"
@@ -776,9 +777,7 @@ jobs:
       # Every registry fact's `verifiedAt` against the pins, here so `CI gate` holds a pin bump whose
       # source-read facts nobody re-read (#1101). The registry is read from the built config package.
       - name: Agent facts name their pins
-        run: |
-          pnpm --filter "@prismalens/config..." build
-          node scripts/agent-facts.mjs check
+        run: node scripts/agent-facts.mjs check
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:

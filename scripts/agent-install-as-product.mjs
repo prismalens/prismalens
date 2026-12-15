@@ -1,0 +1,91 @@
+import {
+	appendFileSync,
+	mkdtempSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { valid } from "semver";
+import {
+	homePaths,
+	managedComponents,
+} from "../packages/@prismalens/config/dist/index.js";
+import { AgentChannels } from "../packages/api/dist/src/core/harness/agent-channels.js";
+import {
+	AgentInstallService,
+	qualifyAgent,
+} from "../packages/api/dist/src/core/harness/agent-install.service.js";
+import { agentPins } from "./agent-pins.mjs";
+
+const home = mkdtempSync(join(tmpdir(), "agent qualification "));
+const channels = new AgentChannels({ home, checksOn: () => true });
+const installer = new AgentInstallService({
+	home,
+	channels,
+	qualify: qualifyAgent,
+});
+const paths = homePaths({ PRISMALENS_HOME: home }, process.platform, {
+	inspect: false,
+});
+
+async function install(component, version) {
+	await installer.install(component, version);
+	const dir = join(paths.agentBin(component), version);
+	const marker = JSON.parse(readFileSync(join(dir, ".complete"), "utf8"));
+	return [
+		dirname(join(dir, marker.entry)),
+		...marker.pathDirs.map((part) => join(dir, part)),
+	];
+}
+
+async function probeAll(file) {
+	const rows = [];
+	for (const component of Object.keys(managedComponents)) {
+		let version;
+		try {
+			const offer = await channels.newest(component);
+			if (!offer) {
+				console.warn(`${component}: no offer for ${process.platform}`);
+				continue;
+			}
+			version = offer.version;
+			if (!valid(version))
+				throw new Error(`Not a semantic version: ${version}`);
+			await install(component, version);
+			rows.push([component, version, "pass", ""]);
+			console.log(`${component} ${version}: passed product qualification`);
+		} catch (error) {
+			console.error(component, version, error);
+			if (version && ["version", "qualification"].includes(error.code))
+				rows.push([
+					component,
+					version,
+					"fail",
+					error.message.split(/[\r\n\t]/)[0],
+				]);
+			process.exitCode = 1;
+		}
+	}
+	if (!rows.length)
+		throw new Error("No managed component produced a probe result");
+	writeFileSync(file, rows.map((row) => row.join("\t")).join("\n") + "\n");
+}
+
+const [component, requested] = process.argv.slice(2);
+if (component === "--all") await probeAll(requested);
+else {
+	const version =
+		requested === "--candidate"
+			? agentPins().find((pin) => pin.agent === component)?.cli.version
+			: requested;
+	if (!Object.hasOwn(managedComponents, component) || !valid(version))
+		throw new Error("Expected a managed component and version");
+	const bins = await install(component, version);
+	const bin = bins.join(delimiter);
+	if (requested === "--candidate") {
+		appendFileSync(process.env.GITHUB_PATH, bins.join("\n") + "\n");
+		appendFileSync(process.env.GITHUB_ENV, `MANAGED_AGENT_BIN=${bin}\n`);
+	}
+	console.log(bin);
+}

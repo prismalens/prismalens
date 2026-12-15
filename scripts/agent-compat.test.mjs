@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	AgentCompatSchema,
+	rate,
+} from "../packages/@prismalens/config/dist/agent-compat.js";
+
+const CLI = fileURLToPath(new URL("./agent-compat.mjs", import.meta.url));
+const VERSION = "0.180.0";
+const EMPTY = { schema: 1, components: {} };
+
+const failRow = ["probe", `codex\t${VERSION}\tfail\tfirst failure\n`];
+const passRow = `codex\t${VERSION}\tpass\t\n`;
+
+const probe = (os, text) => [`probe-failures-${os}.tsv`, text];
+const leg = (os, fields = {}) => [
+	`leg-codex-${os}.json`,
+	JSON.stringify({
+		component: "codex",
+		version: VERSION,
+		os,
+		tier: 2,
+		ok: false,
+		note: "line one\nline two",
+		...fields,
+	}),
+];
+
+const entry = (fields) => ({
+	range: `=${VERSION}`,
+	rating: "broken",
+	os: ["win32"],
+	note: "first failure",
+	by: "nightly",
+	...fields,
+});
+const manifest = (ranges, withdrawn = []) => ({
+	schema: 1,
+	components: { codex: { ranges, withdrawn } },
+});
+
+function apply(t, initial, files) {
+	const dir = mkdtempSync(join(tmpdir(), "agent-compat-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const target = join(dir, "agent-compat.json");
+	const before =
+		typeof initial === "string" ? initial : JSON.stringify(initial);
+	writeFileSync(target, before);
+	for (const [name, text] of files) writeFileSync(join(dir, name), text);
+	const result = spawnSync(
+		process.execPath,
+		[CLI, "apply", ...files.map(([name]) => name)],
+		{ cwd: dir, encoding: "utf8", timeout: 30_000 },
+	);
+	return { ...result, before, after: readFileSync(target, "utf8") };
+}
+
+/** Runs apply, requires success, and returns the schema-checked manifest with sorted OS lists. */
+function applied(t, initial, files) {
+	const result = apply(t, initial, files);
+	assert.equal(result.status, 0, result.stderr);
+	const written = JSON.parse(result.after);
+	AgentCompatSchema.parse(written);
+	for (const component of Object.values(written.components))
+		for (const range of component.ranges) range.os?.sort();
+	return written;
+}
+
+test("a failed windows probe adds exactly one broken win32 entry", (t) => {
+	const out = applied(t, EMPTY, [probe("windows-latest", failRow[1])]);
+	assert.deepEqual(out, manifest([entry()]));
+});
+
+test("probe and tier 1 failures on two OSes list both in one entry", (t) => {
+	const out = applied(t, EMPTY, [
+		probe("windows-latest", failRow[1]),
+		leg("ubuntu-latest", { tier: 1, note: "first failure" }),
+	]);
+	assert.deepEqual(out, manifest([entry({ os: ["linux", "win32"] })]));
+});
+
+test("a tier 2 only failure is graceful with the first note line", (t) => {
+	const out = applied(t, EMPTY, [leg("ubuntu-latest")]);
+	assert.deepEqual(
+		out,
+		manifest([entry({ rating: "graceful", os: ["linux"], note: "line one" })]),
+	);
+});
+
+test("tier 1 wins over a tier 2 failure listed before it", (t) => {
+	const tier2 = leg("ubuntu-latest", { note: "tier two" });
+	const [, tier1] = leg("ubuntu-latest", { tier: 1, note: "tier one\nmore" });
+	const out = applied(t, EMPTY, [tier2, ["leg-codex-tier1.json", tier1]]);
+	assert.deepEqual(out, manifest([entry({ os: ["linux"], note: "tier one" })]));
+});
+
+test("an explicit pass removes the nightly range", (t) => {
+	const out = applied(t, manifest([entry()]), [
+		probe("windows-latest", passRow),
+	]);
+	const codex = out.components.codex ?? { ranges: [], withdrawn: [] };
+	assert.deepEqual(codex, { ranges: [], withdrawn: [] });
+});
+
+test("a pass on one OS keeps the nightly range for the untested OS", (t) => {
+	const out = applied(t, manifest([entry({ os: ["darwin", "win32"] })]), [
+		probe("windows-latest", passRow),
+	]);
+	assert.deepEqual(out, manifest([entry({ os: ["darwin"] })]));
+});
+
+test("an empty probe file is not a pass", (t) => {
+	const out = applied(t, manifest([entry()]), [probe("windows-latest", "")]);
+	assert.deepEqual(out, manifest([entry()]));
+});
+
+const human = entry({
+	rating: "supported",
+	note: "checked by hand",
+	by: "sumit",
+});
+const pulled = { version: "0.179.0", reason: "bad release", by: "sumit" };
+
+test("a person's entry is unchanged and still decides the rating after a failure", (t) => {
+	const out = applied(t, manifest([human], [pulled]), [
+		probe("windows-latest", failRow[1]),
+	]);
+	assert.deepEqual(
+		out.components.codex.ranges.filter((range) => range.by !== "nightly"),
+		[human],
+	);
+	assert.deepEqual(out.components.codex.withdrawn, [pulled]);
+	assert.deepEqual(rate(out, "codex", VERSION, "win32"), {
+		rating: "supported",
+		note: "checked by hand",
+	});
+});
+
+test("a person's entry survives a pass", (t) => {
+	const out = applied(t, manifest([human], [pulled]), [
+		probe("windows-latest", passRow),
+	]);
+	assert.deepEqual(out, manifest([human], [pulled]));
+});
+
+const good = probe("windows-latest", failRow[1]);
+const malformed = {
+	"a probe row with too few columns": probe("ubuntu-latest", "codex\tfail\n"),
+	"a probe row with an unknown result": probe(
+		"ubuntu-latest",
+		`codex\t${VERSION}\tmaybe\tx\n`,
+	),
+	"a probe row for an unknown component": probe(
+		"ubuntu-latest",
+		`nope\t${VERSION}\tfail\tx\n`,
+	),
+	"a leg that is not JSON": ["leg-codex-ubuntu-latest.json", "{"],
+	"a leg without ok": leg("ubuntu-latest", { ok: undefined }),
+	"a leg with a string ok": leg("ubuntu-latest", { ok: "false" }),
+	"a leg with an unknown tier": leg("ubuntu-latest", { tier: 3 }),
+	"a leg with an unknown OS": leg("plan9-latest"),
+};
+for (const [name, file] of Object.entries(malformed)) {
+	test(`${name} is refused and nothing is applied`, (t) => {
+		const result = apply(t, EMPTY, [good, file]);
+		assert.equal(result.status, 1, result.stderr);
+		assert.ok(result.stderr.includes(file[0]), result.stderr);
+		assert.equal(result.after, result.before);
+	});
+}
+
+test("a malformed manifest is refused and left as it was", (t) => {
+	const result = apply(t, '{"schema":2,"components":{}}', [good]);
+	assert.equal(result.status, 1, result.stderr);
+	assert.ok(result.stderr.includes("agent-compat.json"), result.stderr);
+	assert.equal(result.after, result.before);
+});

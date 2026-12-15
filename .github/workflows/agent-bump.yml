@@ -159,7 +159,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: pnpm install --frozen-lockfile
       - name: Build what the product launches the agent with
-        run: pnpm --filter "@prismalens/contracts..." --filter "@prismalens/integrations..." --filter "@prismalens/engine..." --filter "@prismalens/config..." --filter @prismalens/agent-adapters build
+        run: pnpm exec turbo run build --filter="@prismalens/api..."
       - name: The pin's locks hold, and install into a path with a space
         shell: bash
         env:
@@ -168,23 +168,65 @@ jobs:
           node scripts/agent-locks.mjs check
           pkg=$(node scripts/agent-bump.mjs package --agent "$AGENT")
           node scripts/agent-locks.mjs install "$pkg" --into "$RUNNER_TEMP/dir with space"
-      # initialize and session/new through agent-host, held to the descriptor's probed facts.
-      - name: Zero-token probe at the candidate pin
+      - name: Install the candidate through the product
         shell: bash
         env:
           AGENT: ${{ inputs.agent }}
-        run: node scripts/agent-bump.mjs probe --agent "$AGENT"
+        run: node scripts/agent-install-as-product.mjs "$AGENT" --candidate
+      # initialize and session/new through agent-host, held to the descriptor's probed facts.
+      - name: Zero-token probe at the candidate pin
+        id: probe
+        shell: bash
+        env:
+          AGENT: ${{ inputs.agent }}
+        run: node scripts/agent-bump.mjs probe --agent "$AGENT" 2>&1 | tee "$RUNNER_TEMP/agent-probe.log"
       - name: Allow Codex's sandbox
         if: inputs.agent == 'codex' && runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The admission (R1-R11, R11 killed mid-turn) and this agent's behaviour-matrix rows against aimock.
       - name: Admission and behaviour matrix against the scripted model
+        id: admission
         if: runner.os == 'Linux'
         env:
           AGENT: ${{ inputs.agent }}
         run: |
-          bin=$(node scripts/agent-locks.mjs install "$(node scripts/agent-bump.mjs package --agent "$AGENT")")
-          PATH="$bin:$PATH" node scripts/admission-fake.mjs "$AGENT" "$GITHUB_WORKSPACE" --repeat 3
+          PATH="$MANAGED_AGENT_BIN:$PATH" node scripts/admission-fake.mjs "$AGENT" "$GITHUB_WORKSPACE" --repeat 3 2>&1 | tee "$RUNNER_TEMP/agent-admission.log"
+      - name: Record the observed compatibility verdict
+        if: always() && (steps.probe.outcome == 'failure' || steps.admission.outcome == 'failure' || steps.admission.outcome == 'success' || (runner.os != 'Linux' && steps.probe.outcome == 'success'))
+        shell: bash
+        env:
+          AGENT: ${{ inputs.agent }}
+          OS: ${{ matrix.os }}
+          PROBE: ${{ steps.probe.outcome }}
+          ADMISSION: ${{ steps.admission.outcome }}
+          CLI: ${{ needs.candidate.outputs.cli }}
+          ADAPTER: ${{ needs.candidate.outputs.adapter }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ratings"
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from "node:fs";
+          import { join } from "node:path";
+          import { managedComponents } from "./packages/@prismalens/config/dist/providers/harness.js";
+          import { agentPins } from "./scripts/agent-pins.mjs";
+          const { AGENT, OS, PROBE, ADMISSION, RUNNER_TEMP, CLI, ADAPTER } = process.env;
+          const pin = agentPins().find((item) => item.agent === AGENT);
+          const failed = PROBE === "failure" ? "probe" : ADMISSION === "failure" ? "admission" : null;
+          const lines = failed ? readFileSync(join(RUNNER_TEMP, "agent-" + failed + ".log"), "utf8").split(/\r?\n/) : [];
+          const note = lines.find((line) => /fail|error|timeout/i.test(line)) ?? lines.find(Boolean) ?? "";
+          for (const [component, version] of [[AGENT, CLI], [managedComponents[AGENT].adapter, ADAPTER]]) {
+            if (!version) continue;
+            writeFileSync(join(RUNNER_TEMP, "ratings", "leg-" + component + ".json"), JSON.stringify({
+              component, version, os: OS, tier: failed === "probe" ? 1 : pin.tier, ok: !failed, note,
+            }));
+          }
+          NODE
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: managed-leg-${{ matrix.os }}_${{ inputs.agent }}
+          path: ${{ runner.temp }}/ratings/leg-*.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Record this leg's result for the publish gate
         if: always()
         shell: bash

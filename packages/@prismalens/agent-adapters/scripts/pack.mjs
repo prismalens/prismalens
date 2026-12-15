@@ -68,8 +68,14 @@ function readManifest() {
 }
 
 /** Writes the publishable package into `staging`; pack-cli.mjs stages its copy here too. */
-export function stageAdapters(staging) {
+export function stageAdapters(staging, { source = PKG_DIR, version } = {}) {
 	const manifest = readManifest();
+	const from = realpathSync(join(source, "node_modules", ...SDK.split("/")));
+	if (version) manifest.version = version;
+	if (source !== PKG_DIR)
+		manifest.dependencies[SDK] = JSON.parse(
+			readFileSync(join(from, "package.json"), "utf8"),
+		).version;
 	for (const [dep, spec] of Object.entries({
 		...manifest.dependencies,
 		...manifest.devDependencies,
@@ -107,7 +113,6 @@ export function stageAdapters(staging) {
 	);
 
 	// Flat, as pack-cli.mjs stages its vendored packages: the platform copies stay out (#818).
-	const from = realpathSync(join(PKG_DIR, "node_modules", ...SDK.split("/")));
 	const to = join(staging, "node_modules", ...SDK.split("/"));
 	cpSync(from, to, {
 		recursive: true,
@@ -133,11 +138,15 @@ export function stageAdapters(staging) {
 	);
 }
 
-export function packAdapters({ outDir = join(PKG_DIR, "dist-pack") } = {}) {
+export function packAdapters({
+	outDir = join(PKG_DIR, "dist-pack"),
+	source,
+	version,
+} = {}) {
 	const manifest = readManifest();
 	const staging = STAGING;
 	rmSync(staging, { recursive: true, force: true });
-	stageAdapters(staging);
+	stageAdapters(staging, { source, version });
 	mkdirSync(outDir, { recursive: true });
 	const name = run(
 		"npm",

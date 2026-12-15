@@ -182,6 +182,12 @@ function binScript(prefix, pkg, binary) {
 /** Installs the probe's CLI from its channel under `dir`; returns the bin folder and any adapter. */
 async function install(built, row, probe, dir) {
 	const { channel } = probe;
+	if (process.env.MANAGED_AGENT_BIN && !probe.label?.includes("latest"))
+		return {
+			bin: process.env.MANAGED_AGENT_BIN,
+			adapter:
+				row.adapterPackage && built.adapters.shippedAdapter(row.adapterPackage),
+		};
 	if (row.adapterPackage) {
 		let adapter;
 		if (probe.adapter === "shipped") {
@@ -356,7 +362,10 @@ async function main() {
 			built: { type: "string" },
 		},
 	});
-	const built = await loadBuilt(values.built ?? ROOT, Boolean(values.all));
+	const built = await loadBuilt(
+		values.built ?? ROOT,
+		Boolean(values.all || process.env.MANAGED_AGENT_BIN),
+	);
 	if (values.agent) {
 		const row = built.registry[values.agent];
 		if (!row?.channel || !values.version) {
