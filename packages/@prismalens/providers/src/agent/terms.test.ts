@@ -112,11 +112,11 @@ describe("termsGate", () => {
 	const AUP_CLAUSE = "Accessing the Service through automated or non-human means, whether through a bot, script, or otherwise";
 
 	it("holds every Cursor sign-in, its login and each env credential, to interactive-only on the acceptable-use clause", () => {
-		const methods = agent("cursor").auth.methods;
-		expect(methods.map((m) => [m.id, m.terms.runs, m.terms.source.url, m.terms.source.clause])).toEqual(
-			methods.map((m) => [m.id, "interactive-only", AUP, AUP_CLAUSE]),
-		);
-		expect(methods.flatMap((m) => (m.env ?? []).map((e) => e.name))).toEqual(expect.arrayContaining(["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"]));
+		const methods = agent("cursor").auth?.methods;
+		expect(methods?.map((m) => [m.id, m.terms.runs, m.terms.source.url, m.terms.source.clause, (m.env ?? []).map((e) => e.name)])).toEqual([
+			["login", "interactive-only", AUP, AUP_CLAUSE, []],
+			["api-key", "interactive-only", AUP, AUP_CLAUSE, ["CURSOR_API_KEY", "CURSOR_AUTH_TOKEN"]],
+		]);
 	});
 
 	const cursorEnvs: [string, Record<string, string>][] = [
