@@ -123,6 +123,7 @@ export async function agentDoctor(): Promise<string[]> {
 	if (data?.unreadable)
 		lines.push(
 			"PrismaLens set: can't be read by this version; nothing is sent until it is.",
+			"This affects shared servers only. Saved instructions still go to their recipients.",
 		);
 	const settings =
 		data?.settings ?? HarnessSettingsSchema.parse({ harness: "auto" });

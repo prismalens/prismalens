@@ -66,7 +66,8 @@ export function SharedSetOffer() {
 	const sources = useSharedSources().data;
 	const update = useUpdateSharedSet();
 	const [sharing, setSharing] = useState(false);
-	if (!set || set.decided !== null || !sources?.length) return null;
+	if (!set || set.unreadable || set.decided !== null || !sources?.length)
+		return null;
 	return (
 		<>
 			<SharedSetOfferView

@@ -93,6 +93,12 @@ describe("SharedSetOffer", () => {
 		expect(byId("shared-set-offer")).toBeNull();
 	});
 
+	it("is not shown, though undecided, when the stored set can't be read", async () => {
+		mockSet = { ...(mockSet as SharedSet), unreadable: true };
+		await render();
+		expect(byId("shared-set-offer")).toBeNull();
+	});
+
 	it("is not shown while no installed agent has a server to share", async () => {
 		mockSources = [];
 		await render();

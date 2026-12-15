@@ -911,14 +911,24 @@ export function SharedSetView({
 		<SettingGroup
 			title={s.label}
 			description={
-				set.unreadable ? "Can't be read by this version" : s.sentence
+				set.unreadable ? (
+					<>
+						<span className="text-warn" role="status">
+							Can't be read by this version
+						</span>{" "}
+						Your servers are still saved. Open the version that saved them to
+						make changes.
+					</>
+				) : (
+					s.sentence
+				)
 			}
 			testId={s.anchor}
 			actions={
 				<Button
 					variant="secondary"
 					size="sm"
-					disabled={!canEdit}
+					disabled={!canEdit || set.unreadable}
 					onClick={onShare}
 					data-testid="shared-set-share"
 				>
@@ -932,11 +942,18 @@ export function SharedSetView({
 			<Pool>
 				<Row
 					label="Instructions"
-					meta={INSTRUCTIONS_HINT}
+					meta={
+						set.unreadable
+							? set.instructions.trim() && set.instructionsFor.length
+								? `Saved instructions still go to ${set.instructionsFor.map(labelOf).join(", ")}.`
+								: "No instructions are sent."
+							: INSTRUCTIONS_HINT
+					}
 					testId="shared-set-instructions"
 					below={
 						<div className="flex flex-col items-end gap-2">
 							<Textarea
+								readOnly={set.unreadable}
 								value={text}
 								onChange={(e) => setDraft(e.target.value)}
 								maxLength={32768}
@@ -947,7 +964,10 @@ export function SharedSetView({
 								variant="secondary"
 								size="sm"
 								disabled={
-									draft === null || draft === set.instructions || saving
+									set.unreadable ||
+									draft === null ||
+									draft === set.instructions ||
+									saving
 								}
 								onClick={() => {
 									const sent = text;
@@ -972,48 +992,56 @@ export function SharedSetView({
 					}
 				/>
 			</Pool>
-			<h4 className="mt-5 mb-2 text-body font-medium text-text-2">Servers</h4>
-			{set.servers.length === 0 ? (
-				<p
-					className="text-meta text-text-3"
-					data-testid="shared-set-no-servers"
-				>
-					No shared servers yet
-				</p>
-			) : (
-				<Pool>
-					{set.servers.map((server) => (
-						<ServerRow
-							key={server.name}
-							server={server}
-							labelOf={labelOf}
-							canEdit={canEdit}
-							copyWaits={copyWaits}
-							onCopyAgain={() => onCopyAgain(server)}
-							onRemove={() => onRemove(server.name)}
-						/>
-					))}
-				</Pool>
-			)}
-			<h4 className="mt-5 mb-2 text-body font-medium text-text-2">Agents</h4>
-			<Pool>
-				{agents.map((a) => (
-					<Row
-						key={a.id}
-						testId={`shared-set-agent-${a.id}`}
-						label={a.label}
-						trailing={
-							<Switch
-								checked={member(a.id)}
-								disabled={!canEdit}
-								aria-label={`${settingOf("agent.useSharedSet").label}: ${a.label}`}
-								onCheckedChange={(on) => onMember(a.id, on)}
-								data-testid={`shared-set-agent-${a.id}-switch`}
+			{!set.unreadable && (
+				<>
+					<h4 className="mt-5 mb-2 text-body font-medium text-text-2">
+						Servers
+					</h4>
+					{set.servers.length === 0 ? (
+						<p
+							className="text-meta text-text-3"
+							data-testid="shared-set-no-servers"
+						>
+							No shared servers yet
+						</p>
+					) : (
+						<Pool>
+							{set.servers.map((server) => (
+								<ServerRow
+									key={server.name}
+									server={server}
+									labelOf={labelOf}
+									canEdit={canEdit}
+									copyWaits={copyWaits}
+									onCopyAgain={() => onCopyAgain(server)}
+									onRemove={() => onRemove(server.name)}
+								/>
+							))}
+						</Pool>
+					)}
+					<h4 className="mt-5 mb-2 text-body font-medium text-text-2">
+						Agents
+					</h4>
+					<Pool>
+						{agents.map((a) => (
+							<Row
+								key={a.id}
+								testId={`shared-set-agent-${a.id}`}
+								label={a.label}
+								trailing={
+									<Switch
+										checked={member(a.id)}
+										disabled={!canEdit}
+										aria-label={`${settingOf("agent.useSharedSet").label}: ${a.label}`}
+										onCheckedChange={(on) => onMember(a.id, on)}
+										data-testid={`shared-set-agent-${a.id}-switch`}
+									/>
+								}
 							/>
-						}
-					/>
-				))}
-			</Pool>
+						))}
+					</Pool>
+				</>
+			)}
 		</SettingGroup>
 	);
 }
@@ -1087,13 +1115,13 @@ export function SharedSetSettings() {
 				onMember={(id, member) => membership.mutate({ id, member })}
 			/>
 			<ShareServerDialog
-				open={sharing !== null}
+				open={!set.data.unreadable && sharing !== null}
 				onOpenChange={(o) => !o && setSharing(null)}
 				initial={sharing?.initial}
 				replace={sharing?.replace}
 			/>
 			<DestructiveConfirm
-				open={removing !== null}
+				open={!set.data.unreadable && removing !== null}
 				onOpenChange={(o) => !o && setRemoving(null)}
 				title="Remove this shared server?"
 				description={`${removing ?? ""} stops reaching every agent, and its values are deleted.`}

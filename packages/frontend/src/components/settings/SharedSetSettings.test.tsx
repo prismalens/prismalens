@@ -22,12 +22,13 @@ import {
 const live = vi.hoisted(() => ({
 	set: undefined as unknown,
 	sources: [] as unknown[],
+	harnesses: [] as unknown[],
 	sourcesLoading: false,
 	preview: vi.fn(),
 }));
 
 vi.mock("@/lib/api/hooks", () => ({
-	useHarnesses: () => ({ data: { harnesses: [] } }),
+	useHarnesses: () => ({ data: { harnesses: live.harnesses } }),
 	useHarnessSettings: () => ({ data: { canEditRuntime: true } }),
 }));
 
@@ -649,5 +650,57 @@ describe("SharedSetSettings Copy again", () => {
 		const first = { ...older, path: "~/a/.codex/config.toml", key: "wiki" };
 		await copyAgain(null, [first, older]);
 		expect(live.preview.mock.calls).toEqual([[older]]);
+	});
+});
+
+describe("SharedSetSettings edits to a stored set this version can't read", () => {
+	const INSTRUCTIONS = "Prefer read-only commands.";
+	beforeEach(async () => {
+		live.harnesses = AGENTS.map((a) => ({ ...a, installed: true }));
+		live.set = {
+			decided: "shared",
+			instructions: INSTRUCTIONS,
+			instructionsFor: ["claude-code"],
+			revision: "r1",
+			servers: [],
+			unreadable: true,
+		} satisfies SharedSet;
+		await act(async () => root.render(<SharedSetSettings />));
+	});
+	afterEach(() => {
+		live.harnesses = [];
+	});
+	/** Omitted or disabled. */
+	const unavailable = (id: string) =>
+		byId(id) === null || (byId(id) as HTMLButtonElement).disabled;
+
+	it("offers no Share a server", () => {
+		expect(unavailable("shared-set-share")).toBe(true);
+	});
+
+	it("offers no membership change for any agent", () => {
+		expect(
+			AGENTS.map((a) => unavailable(`shared-set-agent-${a.id}-switch`)),
+		).toEqual([true, true]);
+	});
+
+	it("keeps the stored instructions visible and offers no edit or Save", () => {
+		const area = byId(
+			"shared-set-instructions-input",
+		) as HTMLTextAreaElement | null;
+		expect([
+			area
+				? area.value
+				: text("shared-set-instructions")?.includes(INSTRUCTIONS),
+			area === null || area.disabled || area.readOnly,
+			unavailable("shared-set-instructions-save"),
+		]).toEqual([area ? INSTRUCTIONS : true, true, true]);
+	});
+
+	it("does not say No shared servers yet", () => {
+		expect([
+			byId("shared-set-instructions") !== null,
+			container.textContent?.includes("No shared servers yet"),
+		]).toEqual([true, false]);
 	});
 });

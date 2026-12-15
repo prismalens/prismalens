@@ -144,7 +144,7 @@ const server = http.createServer((req, res) => {
  });
 });
 server.listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
-process.on("message", (message) => { if (message === "prismalens:stop") { setTimeout(() => { for (const name of ["home.json", "config/app.json", "data/prismalens.db"]) fs.writeFileSync(path.join(home, name), "final:" + name); if (${sqlite} && row) { const file = path.join(home, "data/prismalens.db"); fs.rmSync(file); const db = new DatabaseSync(file); db.exec("create table setting (key text primary key, value text)"); db.prepare("insert into setting values (?, ?)").run("AGENT_SHARED_SERVERS", row); db.close(); } save("message"); server.close(() => process.exit(0)); }, 500); } });
+process.on("message", (message) => { if (message === "prismalens:stop") { setTimeout(() => { for (const name of ["home.json", "config/app.json", "data/prismalens.db"]) fs.writeFileSync(path.join(home, name), "final:" + name); if (${sqlite} && row) { const file = path.join(home, "data/prismalens.db"); fs.rmSync(file); const db = new DatabaseSync(file); db.exec("create table settings (key text primary key, value text)"); db.prepare("insert into settings values (?, ?)").run("AGENT_SHARED_SERVERS", row); db.close(); } save("message"); server.close(() => process.exit(0)); }, 500); } });
 process.on("SIGTERM", () => { save("SIGTERM"); server.close(() => process.exit(0)); });
 `,
 		);
@@ -566,16 +566,11 @@ test("seed stores a shared server whose row decrypts under the producer digest a
 		.digest("hex");
 	const recorded = JSON.parse(readFileSync(record, "utf8"));
 	assert.equal(recorded.key, digest);
-	const top = join(recorded.argv[0], "..", "..", "..", "..");
 	const server = {
 		name: "survival",
 		def: {
 			type: "stdio",
-			command: join(
-				top,
-				"node",
-				process.platform === "win32" ? "node.exe" : "bin/node",
-			),
+			command: recorded.argv[0],
 			args: ["--version"],
 			env: ["SEED_VALUE"],
 		},
@@ -597,8 +592,12 @@ test("seed stores a shared server whose row decrypts under the producer digest a
 		encoding: "utf8",
 	});
 	assert.equal(unpacked.status, 0, unpacked.stderr);
-	for (const name of ["secrets", "auth.secret", "webhook.secret"])
-		assert.equal(existsSync(join(restored, name)), false, name);
+	assert.deepEqual(
+		["secrets", "auth.secret", "webhook.secret"].filter((name) =>
+			existsSync(join(restored, name)),
+		),
+		[],
+	);
 	const marked = JSON.parse(
 		readFileSync(join(restored, "synthetic.json"), "utf8"),
 	);
@@ -608,7 +607,7 @@ test("seed stores a shared server whose row decrypts under the producer digest a
 	let row;
 	try {
 		row = db
-			.prepare("select value from setting where key = ?")
+			.prepare("select value from settings where key = ?")
 			.get("AGENT_SHARED_SERVERS");
 	} finally {
 		db.close();

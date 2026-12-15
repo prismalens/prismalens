@@ -189,7 +189,8 @@ async function approveConnector(node, script, home, port, env) {
 				name: "survival",
 				def: {
 					type: "stdio",
-					command: node,
+					// Bind the small CLI entry. The bundled runtime exceeds the connector hash limit.
+					command: script,
 					args: ["--version"],
 					env: ["SEED_VALUE"],
 				},

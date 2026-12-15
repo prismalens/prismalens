@@ -304,6 +304,42 @@ describe("AgentLoadoutView", () => {
 		]);
 	});
 
+	it.each([
+		["a readable", true, ITEMS],
+		["an unreadable", false, []],
+	])(
+		"shows the failed PrismaLens set row and its note exactly once on %s disk layout",
+		async (_case, readable, disk) => {
+			const failed = item({
+				kind: "mcp",
+				name: "PrismaLens set",
+				scope: "prismalens",
+				disk: false,
+				state: "failed",
+				note: "Can't be read by this version",
+			});
+			await render(
+				<AgentLoadoutView
+					loadout={loadout({ readable, items: [...disk, failed] })}
+					now={NOW}
+				/>,
+			);
+			const rows = container.querySelectorAll(
+				'[data-testid="loadout-item-mcp-prismalens-PrismaLens set"]',
+			);
+			expect([
+				rows.length,
+				byId("loadout-group-mcp")?.contains(rows[0] ?? null),
+				rows[0]?.textContent?.includes("PrismaLens set"),
+				rows[0]?.textContent?.includes("Can't be read by this version"),
+				container.textContent?.split("Can't be read by this version").length,
+				rows[0]
+					?.querySelector('[data-testid="loadout-state"]')
+					?.getAttribute("data-state"),
+			]).toEqual([1, true, true, true, 2, "failed"]);
+		},
+	);
+
 	it("puts the report's time and a link to its thread under the heading", async () => {
 		await render(
 			<AgentLoadoutView
@@ -418,6 +454,19 @@ describe("AgentLoadout", () => {
 			id: "claude-code",
 			member: true,
 		});
+	});
+
+	it("offers no membership change when the stored set can't be read", async () => {
+		mockSet = { ...(mockSet as SharedSet), unreadable: true };
+		await render(<AgentLoadout agent={agent} />);
+		await open();
+		const sw = byId("agent-use-shared-set-switch") as HTMLButtonElement | null;
+		await act(async () => sw?.click());
+		expect([
+			byId("agent-loadout-view") !== null,
+			sw === null || sw.disabled,
+			membershipSpy.mock.calls,
+		]).toEqual([true, true, []]);
 	});
 
 	it("shows Couldn't load every project. with Retry when the project list has a partial failure", async () => {
