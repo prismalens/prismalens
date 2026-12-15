@@ -93,6 +93,7 @@
 				"smol-toml": "1.9.1",
 				"svix": "^2.11.2",
 				"tar": "8.0.5",
+				"undici": "7.30.5",
 				"unpdf": "3.0.0",
 				"web-push": "^4.0.0",
 				"which": "7.0.0",
@@ -3466,6 +3467,15 @@
 				"node": ">=18"
 			}
 		},
+		"node_modules/node-gyp/node_modules/undici": {
+			"version": "6.29.2",
+			"resolved": "https://registry.npmjs.org/undici/-/undici-6.29.2.tgz",
+			"integrity": "sha512-C+UmjyhIX6k9Mtr3VtxoPU6FmxV44MSEX/y/TSJG67OkAAYdrCUyBf9V9WGGejinKm/x3vj9CYCTmF5NV0cq2w==",
+			"license": "MIT",
+			"engines": {
+				"node": ">=18.17"
+			}
+		},
 		"node_modules/node-gyp/node_modules/which": {
 			"version": "6.0.1",
 			"resolved": "https://registry.npmjs.org/which/-/which-6.0.1.tgz",
@@ -4849,12 +4859,12 @@
 			}
 		},
 		"node_modules/undici": {
-			"version": "6.29.2",
-			"resolved": "https://registry.npmjs.org/undici/-/undici-6.29.2.tgz",
-			"integrity": "sha512-C+UmjyhIX6k9Mtr3VtxoPU6FmxV44MSEX/y/TSJG67OkAAYdrCUyBf9V9WGGejinKm/x3vj9CYCTmF5NV0cq2w==",
+			"version": "7.30.5",
+			"resolved": "https://registry.npmjs.org/undici/-/undici-7.30.5.tgz",
+			"integrity": "sha512-i3Q7zyqV+qOwVSWUtILr0mXTQt0oUevFobbyCKiQ2MZKgYufbel4+RtdTcfvFt89g0kIaLkTzuYsNZNrUNnwHA==",
 			"license": "MIT",
 			"engines": {
-				"node": ">=18.17"
+				"node": ">=20.18.1"
 			}
 		},
 		"node_modules/unpdf": {
