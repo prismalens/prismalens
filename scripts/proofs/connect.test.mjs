@@ -14,6 +14,30 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { openNotification } from "./connect.mjs";
+
+test("the desktop opens the finished thread from its absolute notification URL", async () => {
+	const origin = "http://127.0.0.1:6611";
+	const path = origin + "/threads/abc";
+	const commands = [];
+	const control = {
+		event: async (matches) =>
+			[
+				{ kind: "notification", pid: 7, path: "/threads/abc", index: 0 },
+				{ kind: "notification", pid: 8, path, index: 1 },
+				{ kind: "notification", pid: 7, path, index: 2 },
+			].find(matches),
+		call: async (command) => {
+			commands.push(command);
+			return path;
+		},
+	};
+	assert.equal(await openNotification(control, 7, origin, { id: "abc" }), path);
+	assert.deepEqual(commands, [
+		{ op: "click-notification", index: 2 },
+		{ op: "url" },
+	]);
+});
 
 const version = "1.2.3";
 const expectedDigest = "0".repeat(64);

@@ -9,6 +9,18 @@ import { failureLine } from "./provider-failure-values.js";
 import type { IndexAuthor, IndexEntry, RailMark } from "./thread-window.js";
 import { deliveryEnvelope } from "./transcript-fold.js";
 
+/** Each turn's summary supersedes its previous status. A call proves a connection before the summary arrives. */
+export function toolConnectionOf(event: CanonicalEvent) {
+	if (event.kind === "harness_tool_call")
+		return { turn: event.turn, connected: true };
+	if (event.kind === "harness_tools")
+		return {
+			turn: event.turn,
+			connected: event.connected || event.calls.length > 0,
+		};
+	return null;
+}
+
 // ---- identity and position ----
 
 /** An event's identity: `branch:seq`, or `report:seq` for the terminal report. */

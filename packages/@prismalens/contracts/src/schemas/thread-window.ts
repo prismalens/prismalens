@@ -257,6 +257,12 @@ export const ThreadStateSchema = /* @__PURE__ */ lazySchema(() =>
 			}),
 		),
 		hypotheses: z.array(RecordedHypothesisSchema),
+		toolConnections: z
+			.object({
+				first: z.boolean().optional(),
+				"follow-up": z.boolean().optional(),
+			})
+			.optional(),
 	}),
 );
 export type ThreadState = z.infer<typeof ThreadStateSchema>;

@@ -6,6 +6,8 @@ import {
 	type CanonicalEvent,
 	rowKey,
 	type ThreadContext,
+	type ThreadState,
+	toolConnectionOf,
 } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { trackRequests } from "./settled";
@@ -177,11 +179,17 @@ export async function serveThreadWindow(
 	page: Page,
 	threadId: string,
 	events: () => CanonicalEvent[],
+	connections?: ThreadState["toolConnections"],
 ): Promise<void> {
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(threadId)}/window`,
 		(route) => {
 			const list = events();
+			const toolConnections: NonNullable<ThreadState["toolConnections"]> = {};
+			for (const event of list) {
+				const c = toolConnectionOf(event);
+				if (c) toolConnections[c.turn] = c.connected;
+			}
 			// The stored row's key: the page sorts by it, so a made-up one reorders the thread.
 			const key = (i: number) => {
 				const e = list[i];
@@ -222,7 +230,12 @@ export async function serveThreadWindow(
 						folded: [],
 						target: null,
 					},
-					state: { openAsks: [], queue: [], hypotheses: [] },
+					state: {
+						openAsks: [],
+						queue: [],
+						hypotheses: [],
+						toolConnections: connections ?? toolConnections,
+					},
 					landing: null,
 				}),
 			});

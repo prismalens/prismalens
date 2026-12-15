@@ -625,3 +625,24 @@ for (const width of [320, 360, 390]) {
 		await expect.poll(() => sidewaysFaults(page)).toEqual([]);
 	});
 }
+
+test("opening the same file by path forgets its previous Steps origin", async ({
+	page,
+}) => {
+	await setup(page, 1440, RUN_URL + "?panel=thread");
+	await page.locator("#steps-row-1").click();
+	const back = page.getByTestId("file-view-back");
+	await expect(back).toHaveText("Steps");
+	await back.click();
+	await page.getByTestId("thread-panel").getByTestId("pane-menu").click();
+	await page.getByTestId("menu-paneAll").click();
+	const path = page.getByTestId("new-tab-path");
+	await path.fill("src/payments/client.ts:2");
+	await path.press("Enter");
+	await expect(back).toHaveText("Files");
+	await back.click();
+	await expect(page.getByTestId("panel-tab-files")).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
+});

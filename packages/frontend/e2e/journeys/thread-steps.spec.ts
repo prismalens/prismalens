@@ -12,6 +12,7 @@ import {
 	INVESTIGATION_ID,
 	RUN_ID,
 	serveChat,
+	serveThreadWindow,
 } from "./live-stream-fixtures";
 
 const url = threadPath(INVESTIGATION_ID);
@@ -216,4 +217,38 @@ test("phone Details warns when tools did not reach the model", async ({
 	await expect(tools).toBeVisible();
 	await expect(tools).toHaveClass(/text-warn/);
 	await expect(tools).toHaveText("Did not reach the model");
+});
+
+test("the second pending command in one event opens its own transcript step", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	const [event] = makeToolStepEvents(1);
+	if (event?.kind !== "agent_step") throw new Error("Missing command");
+	event.toolCalls.push({
+		toolCallId: "second",
+		name: "bash",
+		args: { command: "second" },
+	});
+	await serveChat(page, [event], () => ({ status: "running" }));
+	await page.goto(url + "?panel=thread");
+	await page.locator("#steps-row-2").click();
+	const step = page.locator("#step-2");
+	await expect(step).toHaveAttribute("data-highlight", "");
+	await expect(step.getByTestId("step-toggle")).toBeFocused();
+	await expect(step.getByTestId("step-body")).toBeVisible();
+});
+
+test("Session keeps the disconnected warning outside the summary's transcript page", async ({
+	page,
+}) => {
+	await serveChat(page);
+	await serveThreadWindow(page, INVESTIGATION_ID, () => makeToolStepEvents(2), {
+		first: false,
+	});
+	await page.goto(url + "?panel=thread#item-2");
+	await expect(page.locator("#step-1")).toBeVisible();
+	await expect(page.getByTestId("session-row-tools")).toHaveText(
+		"Did not reach the model",
+	);
 });

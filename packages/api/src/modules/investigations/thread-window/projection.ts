@@ -13,6 +13,7 @@ import {
 	type IndexTurn,
 	indexEntryOf,
 	rowKey,
+	toolConnectionOf,
 	turnAuthorOf,
 } from "@prismalens/contracts";
 
@@ -36,6 +37,7 @@ export interface LightEntry {
 	failed: boolean;
 	/** The PrismaLens tool this event calls, for a folded turn's own half of its summary (#1101 cat 9.1). */
 	pl: string | null;
+	toolConnection?: ReturnType<typeof toolConnectionOf>;
 	/** A turn's end the transcript reads as the run's standing (report, error). */
 	end: boolean;
 	/** The main agent wrote prose here. */
@@ -106,6 +108,7 @@ export function lightEntry(
 					? 1
 					: 0,
 		failed: event.kind === "tool_result" && !event.result.ok,
+		toolConnection: toolConnectionOf(event),
 		pl: event.kind === "harness_tool_call" ? event.name : null,
 		end: event.kind === "report" || event.kind === "error",
 		prose,

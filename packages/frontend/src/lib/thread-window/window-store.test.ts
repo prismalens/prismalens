@@ -637,6 +637,7 @@ describe("ThreadWindowStore", () => {
 		expect(store.context.endsBefore).toBe(2);
 		expect(store.context.operatorsBefore).toBe(10);
 		expect(store.context.agentBefore).toBe(true);
+		expect(store.state?.toolConnections).toEqual({ first: true });
 	});
 
 	it("a tool result anchored to a dropped call is dropped with it", () => {

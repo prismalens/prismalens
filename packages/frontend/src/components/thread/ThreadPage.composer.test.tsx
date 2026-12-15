@@ -272,6 +272,7 @@ vi.mock("@/hooks/use-page-title", () => ({
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: ReactNode }) => children,
 	useSearch: () => panelState.search,
+	useLocation: () => null,
 	useNavigate: () => navigate,
 }));
 

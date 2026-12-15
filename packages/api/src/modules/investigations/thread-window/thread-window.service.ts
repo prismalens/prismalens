@@ -627,7 +627,10 @@ export class ThreadWindowService {
 	/** Thread-wide state from the whole record's state kinds, never from a window (#1101 cat 12). */
 	async state(threadId: string, p: Projection): Promise<ThreadState> {
 		const indexes: number[] = [];
+		const toolConnections: NonNullable<ThreadState["toolConnections"]> = {};
 		p.entries.forEach((e, i) => {
+			if (e.toolConnection)
+				toolConnections[e.toolConnection.turn] = e.toolConnection.connected;
 			if (STATE_KINDS.has(e.kind)) indexes.push(i);
 		});
 		const ordinals = indexes.map((i) => (p.entries[i] as LightEntry).ordinal);
@@ -648,7 +651,10 @@ export class ThreadWindowService {
 				if (e) events.push(e);
 			}
 		}
-		return stateOf(threadId, events, await this.asks.pending(threadId, events));
+		return {
+			...stateOf(threadId, events, await this.asks.pending(threadId, events)),
+			toolConnections,
+		};
 	}
 }
 

@@ -8,7 +8,12 @@ import {
 } from "@prismalens/config/harness";
 import { compareKeys } from "@prismalens/contracts";
 import { QueryClientContext } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+	Link,
+	useLocation,
+	useNavigate,
+	useSearch,
+} from "@tanstack/react-router";
 import {
 	ChevronLeft,
 	FileDiff,
@@ -180,6 +185,12 @@ import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
 import { threadLanding } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useTranscriptJumps } from "./use-transcript-jumps";
+
+declare module "@tanstack/react-router" {
+	interface HistoryState {
+		stepFileOrigin?: string | undefined;
+	}
+}
 
 /** The confirm loads when an edit, undo or restore opens it, not with the thread's first paint. */
 const RewindDialog = lazyPart(
@@ -530,7 +541,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// Opening pushes, so Back closes the panel; moving inside it replaces (#1024).
 	// A pane opens in a transition: its first render yields instead of blocking the click (#1130).
 	const openPanel = useCallback(
-		(next: PanelSearch) =>
+		(next: PanelSearch, stepFileOrigin?: string) =>
 			startTransition(
 				() =>
 					void navigate({
@@ -546,6 +557,7 @@ export function ThreadPage({ id }: { id: string }) {
 							view: undefined,
 							...next,
 						}),
+						state: { stepFileOrigin },
 						replace: panelOpen,
 					}),
 			),
@@ -569,26 +581,21 @@ export function ThreadPage({ id }: { id: string }) {
 			replace: true,
 		});
 	}, [navigate]);
-	const [stepFileOrigin, setStepFileOrigin] = useState<{
-		row: string;
-		path: string;
-	} | null>(null);
-	const fromStep =
-		stepFileOrigin && stepFileOrigin.path === search.path
-			? stepFileOrigin.row
-			: null;
+	const fromStep = useLocation({
+		select: ({ state }) => state.stepFileOrigin ?? null,
+	});
 	const restoreStep = useRef<string | null>(null);
 	const openFile = useCallback(
 		(f: FileAt, origin?: string) => {
 			const path = fileParam({ ...f, line: null, end: null });
-			setStepFileOrigin(
-				origin?.startsWith("steps-row-") ? { row: origin, path } : null,
+			openPanel(
+				{
+					panel: "files",
+					path,
+					...(f.line ? { line: f.line } : {}),
+				},
+				origin?.startsWith("steps-row-") ? origin : undefined,
 			);
-			openPanel({
-				panel: "files",
-				path,
-				...(f.line ? { line: f.line } : {}),
-			});
 		},
 		[openPanel],
 	);
@@ -1369,12 +1376,12 @@ export function ThreadPage({ id }: { id: string }) {
 				context={context.data}
 				contextFailed={context.isError}
 				onRetryContext={() => void context.refetch()}
-				harness={harness}
+				harness={inv?.harness ? boxHarness : undefined}
 				onOpenSubagent={openSubagent}
 				live={run.isActive}
 				session={inv?.session}
 				access={knownAccessLevel(inv?.accessLevel)}
-				events={run.events}
+				toolConnections={win?.state?.toolConnections}
 				section={search.section}
 				place={panelPlace}
 				onOpenPr={(prId) =>

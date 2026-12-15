@@ -125,6 +125,24 @@ async function ready(port, ms) {
 	);
 }
 
+export async function openNotification(control, pid, origin, thread) {
+	const want = `${origin}/threads/${thread.id}`;
+	const shown = await control.event(
+		(e) => e.kind === "notification" && e.pid === pid && e.path === want,
+		"the finished thread's notification",
+		90_000,
+	);
+	await control.call({ op: "click-notification", index: shown.index });
+	return until(
+		async () => {
+			const at = await control.call({ op: "url" });
+			return at === want ? at : null;
+		},
+		`the window at ${want}`,
+		30_000,
+	);
+}
+
 async function main(a) {
 	const version = a.version;
 	const [appImageName, cliName] = connectArtifacts(version);
@@ -345,24 +363,7 @@ async function main(a) {
 				"the first thread to finish",
 				180_000,
 			);
-			const shown = await control.event(
-				(e) =>
-					e.kind === "notification" &&
-					e.pid === pid &&
-					e.path === `/threads/${thread.id}`,
-				"the finished thread's notification",
-				90_000,
-			);
-			await control.call({ op: "click-notification", index: shown.index });
-			const want = `${origin}/threads/${thread.id}`;
-			const url = await until(
-				async () => {
-					const at = await control.call({ op: "url" });
-					return at === want ? at : null;
-				},
-				`the window at ${want}`,
-				30_000,
-			);
+			const url = await openNotification(control, pid, origin, thread);
 			evidence.notes.push(`notification opened ${url}`);
 		});
 

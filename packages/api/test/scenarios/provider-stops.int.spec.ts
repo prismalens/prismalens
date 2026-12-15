@@ -5,7 +5,7 @@ import { PrismaJobStore } from "../../src/infrastructure/dispatch/job-store.js";
 import { liveChanges } from "../../src/core/live/live-changes.js";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import { systemWritten } from "@prismalens/contracts";
 import { parseReset } from "@prismalens/engine";
@@ -1322,7 +1322,12 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		},
 	];
 
-	it.each(FIRST_FILE)("a refused first prompt with a text file goes again with its own prompt text and the file fenced once ($arm)", async ({ body, start, carries }) => {
+	it.each(FIRST_FILE)("a refused first prompt with a text file goes again with its own prompt text and the file fenced once ($arm)", async ({ arm, body, start, carries }) => {
+		// Claude's system prompt holds the standing instructions, leaving THIS RUN in the turn.
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
+		onTestFinished(async () => {
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
+		});
 		const id = await start(body);
 		const cut = await eventually(() => row(id), (r) => settled(r), "the first prompt to be refused", 30_000);
 		const marker = body.split(" ")[0] as string;
@@ -1331,6 +1336,14 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		await eventually(async () => promptsWith(marker), (p) => p.length === 2, "the first prompt to go again", 30_000);
 
 		const sent = promptsWith(marker);
+		// An alert takes a fresh context snapshot on resume. Only the initial run lists its read copies.
+		const prompt = (text: string) => arm === "chat" ? text : text
+			.replace(/^(  PrismaLens read this before the run, at )[\dT:.Z-]+\.$/m, "$1<time>.")
+			.replace(/^  Read copies are in \.prismalens\/runs\/[\da-f-]+\/ in your working directory \(read-only\):\n  - nothing was read\n/m, "")
+			.replace(/^(  WINDOW  [\dT:.Z-]+ \u2192 )[\dT:.Z-]+$/m, "$1<time>");
+		expect(prompt(sent[1] ?? "")).toBe(prompt(sent[0] ?? ""));
+		expect(sent[1]).toContain(`>>>\n${body}\n<<<END ATTACHMENT>>>`);
+		expect(sent[1]?.split("<<<END ATTACHMENT>>>").length - 1).toBe(1);
 		expect(sent[1]?.split("<<<ATTACHMENT").length - 1).toBe(1);
 		expect(sent[1]?.split(marker).length - 1).toBe(1);
 		expect(carries.filter((part) => !sent[1]?.includes(part))).toEqual([]);
@@ -1359,6 +1372,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 				.filter((t) => t.includes(poison));
 			expect(sent).toHaveLength(2);
 			expect(sent[1]?.split(instructions).length - 1).toBe(1);
+			expect(sent[1]).toContain("PL-CONT-FILE pods: 3\n");
 			expect(sent[1]?.split("PL-CONT-FILE").length - 1).toBe(1);
 		} finally {
 			await pl.api("/settings/agents/shared-set", { method: "PATCH", body: { instructions: "", instructionsFor: [] } });

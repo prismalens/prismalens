@@ -156,7 +156,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answerEvent.outcome).toBe("denied");
 	}, 60_000);
 
-	it("Given a schedule set to decide, When its run asks, Then the run completes, awaitingApprovalAt stays null, accessLevel is auto, and its one permission answer is unattended", async () => {
+	it("Given a schedule set to decide, When its run asks, Then the run completes, awaitingApprovalAt is null at completion, accessLevel is auto, and its one permission answer is unattended", async () => {
 		const runId = await pl.scheduledRun("Payments check", "Check payments fake-session:ask");
 		const done = await eventually(
 			() => pl.api<InvestigationWithApproval>(threadPath(runId)),

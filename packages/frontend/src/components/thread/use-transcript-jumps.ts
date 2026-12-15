@@ -11,11 +11,12 @@ import type { RunStep } from "@/components/run/run-steps";
 import type { TranscriptItem } from "@/lib/investigation-events";
 import type { ThreadWindow } from "@/lib/thread-window/use-thread-window";
 
-function callOf(e: CanonicalEvent): string | null {
-	if (e.kind === "tool_result") return e.result.toolCallId;
-	if (e.kind === "agent_step") return e.toolCalls[0]?.toolCallId ?? null;
-	if (e.kind === "harness_tool_call") return e.callId ?? null;
-	return null;
+function callsOf(e: CanonicalEvent): string[] {
+	if (e.kind === "tool_result") return [e.result.toolCallId];
+	if (e.kind === "agent_step")
+		return e.toolCalls.map((call) => call.toolCallId);
+	if (e.kind === "harness_tool_call" && e.callId) return [e.callId];
+	return [];
 }
 
 /**
@@ -30,7 +31,10 @@ export function useTranscriptJumps(
 	setOpenSteps: (f: (o: ReadonlySet<number>) => ReadonlySet<number>) => void,
 	holdLanding: boolean,
 ) {
-	const [target, setTarget] = useState<TranscriptWindow["target"]>(null);
+	const [target, setTarget] = useState<
+		| (NonNullable<TranscriptWindow["target"]> & { step?: number | undefined })
+		| null
+	>(null);
 	const [range, setRangeState] = useState<{
 		first: string | null;
 		last: string | null;
@@ -48,12 +52,12 @@ export function useTranscriptJumps(
 	winRef.current = win;
 	const nonce = useRef(0);
 
-	const goTo = useCallback(async (key: string) => {
+	const goTo = useCallback(async (key: string, step?: number) => {
 		const w = winRef.current;
 		if (!w) return;
 		await w.jumpTo(key);
 		nonce.current++;
-		setTarget({ key, nonce: nonce.current, hold: true });
+		setTarget({ key, nonce: nonce.current, hold: true, step });
 	}, []);
 
 	const items = win?.items;
@@ -66,13 +70,15 @@ export function useTranscriptJumps(
 				(i) =>
 					i.event.kind === "tool_result" &&
 					i.event.result.toolCallId === step.callId,
-			) ?? items?.find((i) => callOf(i.event) === step.callId);
-		if (item) void goTo(item.key);
+			) ?? items?.find((i) => callsOf(i.event).includes(step.callId));
+		if (item) void goTo(item.key, n);
 	};
 
 	const targetItem = target && items?.find((i) => i.key === target.key);
-	const call = targetItem ? callOf(targetItem.event) : null;
-	const selected = call ? steps.find((s) => s.callId === call)?.n : undefined;
+	const call = targetItem ? callsOf(targetItem.event)[0] : null;
+	const selected =
+		target?.step ??
+		(call ? steps.find((s) => s.callId === call)?.n : undefined);
 	useEffect(() => {
 		if (selected === undefined || !target) {
 			setHighlight(null);
@@ -105,8 +111,8 @@ export function useTranscriptJumps(
 		for (const it of items ?? []) {
 			if (!it.cut) continue;
 			cutKeys.add(it.key);
-			const call = callOf(it.event);
-			if (call) cutByCall.set(call, [...(cutByCall.get(call) ?? []), it.key]);
+			for (const call of callsOf(it.event))
+				cutByCall.set(call, [...(cutByCall.get(call) ?? []), it.key]);
 		}
 		return (item: TranscriptItem): (() => Promise<void>) | null => {
 			const w = winRef.current;
@@ -119,7 +125,7 @@ export function useTranscriptJumps(
 						);
 			if (keys.length === 0) return null;
 			return async () => {
-				await Promise.all(keys.map((k) => w.full(k)));
+				await Promise.all([...new Set(keys)].map((k) => w.full(k)));
 			};
 		};
 	}, [items]);

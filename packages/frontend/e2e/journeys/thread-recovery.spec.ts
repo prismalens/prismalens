@@ -206,3 +206,35 @@ test("Session shows the checked agent's missing sandbox", async ({ page }) => {
 		"No sandbox on this machine.",
 	);
 });
+
+test("Session uses the recorded login's missing sandbox when the default is unchecked", async ({
+	page,
+}) => {
+	const login = "11111111-2222-4333-8444-555555555555";
+	await page.route("**/api/settings/harnesses", async (route) => {
+		const response = await route.fetch();
+		const data = await response.json();
+		const agent = data.harnesses.find(
+			(h: { id: string }) => h.id === "claude-code",
+		);
+		data.instances = [
+			{
+				id: login,
+				harness: agent.id,
+				label: "Test login",
+				checked: agent.checked,
+			},
+		];
+		agent.checked = null;
+		await route.fulfill({ response, json: data });
+	});
+	await serveChat(page, [], () => ({
+		accessLevel: "supervised",
+		harness: "claude-code",
+		agentInstance: login,
+	}));
+	await page.goto(url + "?panel=thread");
+	await expect(page.getByTestId("session-row-sandbox")).toHaveText(
+		"No sandbox on this machine.",
+	);
+});

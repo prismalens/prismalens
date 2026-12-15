@@ -3,12 +3,12 @@
 
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
-	CanonicalEvent,
 	HarnessStatus,
 	PlanEntry,
 	ThreadContext,
 	ThreadLinks,
 	ThreadSession,
+	ThreadState,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Check, Circle, CircleDot } from "lucide-react";
@@ -18,7 +18,7 @@ import { linkStates } from "@/components/investigation/transcript/link-states";
 import { fact } from "@/components/kit/fact";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { Status } from "@/components/kit/Status";
-import { toolsStatus, toolsWord, toolTurns } from "@/components/run/RunTools";
+import { toolsWord } from "@/components/run/RunTools";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
@@ -271,13 +271,13 @@ export function SessionSection({
 	context,
 	session,
 	access,
-	events,
+	toolConnections,
 	harness,
 }: {
 	context: Pick<ThreadContext, "machine" | "agent" | "usage" | "session">;
 	session?: ThreadSession;
 	access?: AccessLevel | null | undefined;
-	events?: readonly CanonicalEvent[] | undefined;
+	toolConnections?: ThreadState["toolConnections"];
 	harness?: HarnessStatus | undefined;
 }) {
 	const { machine, agent, usage } = context;
@@ -289,11 +289,7 @@ export function SessionSection({
 	const cost = costWords(usage);
 	const opening = context.session ?? null;
 	const sandbox = access ? levelSandbox(harness, access) : undefined;
-	const tools = toolsStatus(toolTurns(events ?? []), {
-		loading: false,
-		error: false,
-		live: false,
-	});
+	const connections = Object.values(toolConnections ?? {});
 	return (
 		<dl
 			className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 text-meta"
@@ -334,11 +330,11 @@ export function SessionSection({
 					tone="warn"
 				/>
 			)}
-			{tools.state === "not-reached" && (
+			{connections.includes(false) && !connections.includes(true) && (
 				<SessionRow
 					id="tools"
 					label="Tools"
-					value={toolsWord(tools)}
+					value={toolsWord({ state: "not-reached" })}
 					tone="warn"
 				/>
 			)}

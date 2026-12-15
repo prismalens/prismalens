@@ -3,10 +3,10 @@
 
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
-	CanonicalEvent,
 	HarnessStatus,
 	ThreadContext,
 	ThreadSession,
+	ThreadState,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ListFilter } from "lucide-react";
@@ -43,7 +43,7 @@ export function ThreadTab({
 	live,
 	session,
 	access,
-	events,
+	toolConnections,
 	steps,
 	section,
 	focusPr,
@@ -61,7 +61,7 @@ export function ThreadTab({
 	live: boolean;
 	session?: ThreadSession;
 	access?: AccessLevel | null;
-	events?: readonly CanonicalEvent[];
+	toolConnections?: ThreadState["toolConnections"];
 	/** The run's steps, filtered and timestamped; absent when it ran none. */
 	steps?: ReactNode;
 	section?: string;
@@ -175,7 +175,7 @@ export function ThreadTab({
 					session={session}
 					harness={harness}
 					access={access}
-					events={events}
+					toolConnections={toolConnections}
 				/>
 			</PanelSection>
 		</PanelStack>

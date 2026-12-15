@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "@prismalens/auth";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -77,14 +76,14 @@ async function readStream(id: string, ms: number): Promise<Stream> {
 }
 
 async function pairPhone(): Promise<string> {
-	const link = await createPairingLink(prismaPairingStore(await pl.prisma()), {
-		label: "phone",
-		scopes: DEVICE_SCOPES,
+	const link = await pl.api<{ url: string }>("/pairing/links", {
+		method: "POST",
+		body: { label: "phone", canStartRuns: true },
 	});
 	const res = await fetch(`${pl.url}/api/pairing/redeem`, {
 		method: "POST",
 		headers: { "content-type": "application/json", origin: pl.url },
-		body: JSON.stringify({ token: link.token, name: "phone" }),
+		body: JSON.stringify({ token: new URL(link.url).hash.slice(1), name: "phone" }),
 	});
 	const cookie = res.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."));
 	if (res.status !== 200 || !cookie) throw new Error(`pairing failed: ${res.status}`);
