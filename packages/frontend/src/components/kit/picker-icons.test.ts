@@ -7,6 +7,7 @@ import {
 	Lock,
 	Pencil,
 	Shield,
+	ShieldOff,
 	Signal,
 	SignalHigh,
 	SignalLow,
@@ -38,10 +39,11 @@ describe("modeIcon", () => {
 		expect(modeIcon("auto")).toBe(Shield);
 	});
 
-	it("returns TriangleAlert for bypassPermissions, full-access and yolo", () => {
-		expect(modeIcon("bypassPermissions")).toBe(TriangleAlert);
-		expect(modeIcon("full-access")).toBe(TriangleAlert);
-		expect(modeIcon("yolo")).toBe(TriangleAlert);
+	it("returns ShieldOff for bypassPermissions, full-access, full and yolo", () => {
+		for (const id of ["bypassPermissions", "full-access", "full", "yolo"]) {
+			expect(modeIcon(id)).toBe(ShieldOff);
+		}
+		expect(modeIcon("yolo")).not.toBe(TriangleAlert);
 	});
 
 	it("returns CircleDot for something-else", () => {
