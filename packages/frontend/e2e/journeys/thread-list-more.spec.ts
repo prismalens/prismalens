@@ -164,6 +164,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(rows.nth(0)).toHaveAttribute("data-id", id(101));
 		await expect(rows.nth(0)).toHaveAttribute("data-state", "working");
 		await expect(rows.nth(1)).toHaveAttribute("data-state", "failed");
+		await expect(rows.nth(1)).toHaveAttribute("href", `/threads/${id(102)}`);
 		await expect(rows.nth(2)).toHaveAttribute("data-id", id(0));
 		await expect(rows.nth(2)).toHaveAttribute("data-state", "done");
 		await expect(rows.nth(0)).toHaveAttribute("href", `/threads/${id(101)}`);

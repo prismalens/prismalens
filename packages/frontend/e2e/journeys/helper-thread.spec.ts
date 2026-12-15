@@ -4,39 +4,9 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { emptySchedules, hostSecret } from "./helper-fixture";
 
-/**
- * #1020: a helper thread from an empty page. The shared composer starts a no-subject
- * thread that names only its page; the webhook token stays behind Copy token. The
- * suite's catalog is shared, so the list responses are route doubles.
- */
 const THREAD_ID = "f5555555-5555-4555-8555-555555555555";
-
-async function emptyAlerts(page: Page): Promise<void> {
-	await page.route(
-		(url) => url.pathname.startsWith("/api/alerts"),
-		async (route) => {
-			if (route.request().method() !== "GET") return route.fallback();
-			const { pathname } = new URL(route.request().url());
-			if (pathname === "/api/alerts/stats")
-				return route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({ total: 0, byStatus: {}, bySeverity: {} }),
-				});
-			if (pathname === "/api/alerts")
-				return route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({
-						data: [],
-						pagination: { total: 0, limit: 100, offset: 0, hasMore: false },
-					}),
-				});
-			return route.fallback();
-		},
-	);
-}
 
 async function captureStart(
 	page: Page,
@@ -62,35 +32,32 @@ async function captureStart(
 }
 
 test.describe("helper threads on empty pages (#1020)", () => {
-	test("the empty Alerts page starts a no-subject thread that names its page and carries no token", async ({
+	test("the empty schedules page starts a no-subject thread that names its page and carries no token", async ({
 		page,
 	}) => {
-		await emptyAlerts(page);
+		await emptySchedules(page, false);
 		const start = await captureStart(page);
-		const tokenRes = await page.request.get("/api/webhooks/token");
-		expect(tokenRes.ok()).toBe(true);
-		const { token } = (await tokenRes.json()) as { token: string };
-		expect(typeof token).toBe("string");
-		expect(token.length).toBeGreaterThan(0);
+		const token = hostSecret();
+		expect(token.length).toBeGreaterThan(8);
 
-		await page.goto("/alerts");
+		await page.goto("/settings?tab=triggers");
 		const helper = page.getByTestId("helper-thread");
-		await expect(helper).toHaveAttribute("data-place", "alerts", {
+		await expect(helper).toHaveAttribute("data-place", "schedules", {
 			timeout: 20_000,
 		});
-		await expect(page.getByTestId("alerts-copy-url")).toBeVisible();
+		await expect(page.getByTestId("schedules-empty")).toBeVisible();
 		const input = helper.getByTestId("composer-input");
-		await expect(input).toHaveAttribute("aria-label", "Ask how to send alerts");
+		await expect(input).toHaveAttribute("aria-label", "Ask how schedules work");
 		await expect(input).not.toBeFocused();
 
-		await input.fill("How do I send alerts here?");
+		await input.fill("How do I schedule work?");
 		await input.press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
 		const body = start.body() ?? "";
 		expect(JSON.parse(body)).toMatchObject({
 			subject: { kind: "none" },
-			text: "How do I send alerts here?",
-			place: "alerts",
+			text: "How do I schedule work?",
+			place: "schedules",
 		});
 		expect(body).not.toContain(token);
 	});

@@ -56,16 +56,33 @@ export function useTranscriptJumps(
 		setTarget({ key, nonce: nonce.current, hold: true });
 	}, []);
 
-	// A hit inside a tool step opens the step, so its output is on screen.
 	const items = win?.items;
+	const [highlight, setHighlight] = useState<number | null>(null);
+	const jumpStep = (n: number) => {
+		const step = steps.find((s) => s.n === n);
+		if (!step) return;
+		const item =
+			items?.find(
+				(i) =>
+					i.event.kind === "tool_result" &&
+					i.event.result.toolCallId === step.callId,
+			) ?? items?.find((i) => callOf(i.event) === step.callId);
+		if (item) void goTo(item.key);
+	};
+
+	const targetItem = target && items?.find((i) => i.key === target.key);
+	const call = targetItem ? callOf(targetItem.event) : null;
+	const selected = call ? steps.find((s) => s.callId === call)?.n : undefined;
 	useEffect(() => {
-		if (!target || !items) return;
-		const it = items.find((i) => i.key === target.key);
-		const call = it ? callOf(it.event) : null;
-		const n = call ? steps.find((s) => s.callId === call)?.n : undefined;
-		if (n === undefined) return;
-		setOpenSteps((o) => (o.has(n) ? o : new Set(o).add(n)));
-	}, [target, items, steps, setOpenSteps]);
+		if (selected === undefined || !target) {
+			setHighlight(null);
+			return;
+		}
+		setOpenSteps((o) => (o.has(selected) ? o : new Set(o).add(selected)));
+		setHighlight(selected);
+		const timer = window.setTimeout(() => setHighlight(null), 2400);
+		return () => window.clearTimeout(timer);
+	}, [target, selected, setOpenSteps]);
 
 	// A `#item-` link lands once the server's window is in.
 	const landed = useRef(false);
@@ -107,5 +124,5 @@ export function useTranscriptJumps(
 		};
 	}, [items]);
 
-	return { target, range, setRange, goTo, fullFor };
+	return { highlight, jumpStep, target, range, setRange, goTo, fullFor };
 }

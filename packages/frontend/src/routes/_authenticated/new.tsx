@@ -18,6 +18,12 @@ const HomeComposer = lazyPart(
 	<HomeStandIn />,
 );
 
+const TelemetryConsent = lazyPart(() =>
+	import("@/components/settings/TelemetrySettings").then(
+		(m) => m.TelemetryConsent,
+	),
+);
+
 const id = (v: unknown) =>
 	typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v) ? v : undefined;
 const yes = (v: unknown) => v === true || v === "true" || undefined;
@@ -85,7 +91,9 @@ function NewThread() {
 						replace: true,
 					})
 				}
-			/>
+			>
+				<TelemetryConsent />
+			</HomeComposer>
 		</div>
 	);
 }

@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import type {
+	CanonicalEvent,
+	PendingAsk,
+} from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 35_000 }); // slowest test 11461 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -124,33 +120,11 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 		expect(closings).toEqual(["answered", "answered"]);
 	}, 60_000);
 
-	it("Given an alert-started run, When its agent elicits, Then the question is declined at once and no ask waits", async () => {
-		await pl.serviceWithRepo("authors");
-		const alert = am.fire({
-			labels: {
-				alertname: "AuthorsSlow fake-session:elicit",
-				service: "authors",
-				severity: "critical",
-			},
-			annotations: { summary: "p99 of GET /authors above 2s" },
-		});
-		await am.post(pl.webhookUrl, pl.webhookToken);
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		if (!incident) throw new Error("no incident");
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(r) => r.length === 1,
-			"the run the alert started",
-			30_000,
-		);
-		if (!run) throw new Error("no run");
+	it("Given an unattended scheduled run, When its agent elicits, Then the question is declined at once and no ask waits", async () => {
+		const runId = await pl.scheduledRun("Authors check", "Check authors fake-session:elicit");
 		const said = await eventually(
 			async () =>
-				(await events(run.id))
+				(await events(runId))
 					.flatMap((e) => (e.kind === "agent_step" ? [e.text] : []))
 					.join(""),
 			(text) => text.includes("You answered"),
@@ -158,7 +132,7 @@ describe("Walk: the agent asks a question and for input, and the dock answers (#
 			30_000,
 		);
 		expect(said).toContain('You answered: {"action":"decline"}');
-		expect((await events(run.id)).some((e) => e.kind === "ask_opened")).toBe(false);
+		expect((await events(runId)).some((e) => e.kind === "ask_opened")).toBe(false);
 	}, 60_000);
 
 	it("Given a permission ask, When the person denies it with a reason, Then the rejection reaches the agent and the reason follows as its next message", async () => {

@@ -17,7 +17,7 @@ import {
 	Plus,
 	Siren,
 } from "lucide-react";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	CHIP,
@@ -113,8 +113,10 @@ export function subjectOf(search: NewThreadSearch): ThreadStartSubject {
  */
 export function HomeComposer({
 	search: given,
+	children,
 	onSearch,
 }: {
+	children?: ReactNode;
 	search?: NewThreadSearch;
 	onSearch?: (next: Partial<NewThreadSearch>) => void;
 }) {
@@ -384,6 +386,7 @@ export function HomeComposer({
 					}}
 				/>
 			)}
+			{children}
 			<RestartNoticeInline />
 			<HomeHandover />
 			{repeat && (

@@ -26,6 +26,7 @@ import {
 	waitForRun,
 	windowScrollFaults,
 } from "../steps/product";
+import { designChat } from "./design-chat";
 import { walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
@@ -628,31 +629,16 @@ test("design coverage matrix", async ({
 	await shoot("one-service-home", "/new", home, { widths: [DESK] });
 
 	// Plain chats are the default case (harness first): one, many, running, finished.
-	const chat = async (text: string, accessLevel?: "supervised") => {
-		const made = await page.request.post("/api/incidents", {
-			data: { title: text, tags: ["chat"] },
-		});
-		const { id } = (await made.json()) as { id: string };
-		const started = await page.request.post(`/api/incidents/${id}/chat`, {
-			data: { text, ...(accessLevel ? { accessLevel } : {}) },
-		});
-		expect(started.ok(), await started.text()).toBe(true);
-		return id;
-	};
-	const firstChat = await chat(
-		"Why does the cart page reload twice on submit?",
-	);
-	const firstRun = await waitForRun(
+	const firstChat = await designChat(
 		page,
-		firstChat,
-		(r) => r.status === "completed",
-		"chat",
+		"Why does the cart page reload twice on submit?",
+		"completed",
 	);
-	await shoot("chat-finished", `/incidents/${firstChat}/conversation`, (p) =>
+	await shoot("chat-finished", firstChat, (p) =>
 		expect(p.getByTestId("transcript")).toBeVisible(),
 	);
 	// The same chat on its thread page, with its agent, composer and box: one fact, one place (#1101).
-	await shoot("chat-thread", `/threads/${firstRun.id}`, (p) =>
+	await shoot("chat-thread", firstChat, (p) =>
 		p.getByTestId("thread-title").waitFor(),
 	);
 	for (const q of [
@@ -662,17 +648,13 @@ test("design coverage matrix", async ({
 		"Summarise what changed in the checkout module this week",
 		"Is the cache key for product pages too broad?",
 	])
-		await chat(q);
-	const runningChat = await chat(
-		"Trace why login is slow on staging fake-session:live",
-	);
-	await waitForRun(
+		await designChat(page, q);
+	const runningChat = await designChat(
 		page,
-		runningChat,
-		(r) => r.status === "running",
-		"chat run",
+		"Trace why login is slow on staging fake-session:live",
+		"running",
 	);
-	await shoot("chat-running", `/incidents/${runningChat}/conversation`, (p) =>
+	await shoot("chat-running", runningChat, (p) =>
 		expect(p.getByTestId("transcript")).toBeVisible(),
 	);
 	await shoot("chats-home", "/new", home);
@@ -734,22 +716,16 @@ test("design coverage matrix", async ({
 			p.getByTestId("incident-overview").or(p.getByTestId("situation")),
 		).toBeVisible(),
 	);
-	const asking = await fireIncident(page, alertmanager, deliverWebhook, {
-		name: "PaymentsQueueBacklog",
-		service: LIVE,
-		severity: "high",
-		session: "ask",
-	});
-	await waitForRun(
+	const asking = await designChat(
 		page,
-		asking.id,
-		// An alert-started run refuses the ask, so it may already have ended.
-		(r) => !["pending", "queued", "starting"].includes(r.status),
-		"asking",
+		"Check the payments backlog fake-session:ask",
+		"running",
+		"supervised",
 	);
-	await shoot("ask-thread", `/incidents/${asking.id}/conversation`, (p) =>
+	await shoot("ask-thread", asking, (p) =>
 		expect(p.getByTestId("transcript")).toBeVisible(),
 	);
+	expect((await page.request.post(`/api${asking}/cancel`)).ok()).toBe(true);
 	await shoot("sidebar-sections", "/new", home, { widths: [DESK] });
 	// The row's fixed lines (#1020): place and status corner, title, meta with its badges; on a phone, in its Menu drawer.
 	await shoot(
@@ -838,8 +814,11 @@ test("design coverage matrix", async ({
 		(p) => expect(p.getByTestId("away-digest")).toBeVisible(),
 		{ widths: [DESK] },
 	);
-	await shoot("live-run", `/incidents/${live.id}/conversation`, (p) =>
+	await shoot("live-run", runningChat, (p) =>
 		expect(p.getByTestId("transcript")).toBeVisible(),
+	);
+	expect((await page.request.post(`/api${runningChat}/cancel`)).ok()).toBe(
+		true,
 	);
 	// A thread with a run opens on its transcript, the summary above it (#1020).
 	await shoot("finished", `/incidents/${done.id}`, (p) =>
@@ -869,26 +848,13 @@ test("design coverage matrix", async ({
 		["api-key-rejected", "blocked", "PaymentsKeyRejected"],
 		["api-overloaded-gave-up", "gaveUp", "PaymentsProviderBusy"],
 	] as const) {
-		const stopped = await fireIncident(page, alertmanager, deliverWebhook, {
-			name,
-			service: LIVE,
-			severity: "high",
-			session,
-		});
-		await waitForRun(
+		const stopped = await designChat(
 			page,
-			stopped.id,
-			(r) => r.status === "failed",
-			`the ${session} run to stop`,
+			`${name} fake-session:${session}`,
+			"failed",
 		);
-		await shoot(
-			`stop-${session}`,
-			`/incidents/${stopped.id}/conversation`,
-			(p) =>
-				expect(p.getByTestId("limit-dock")).toHaveAttribute(
-					"data-state",
-					state,
-				),
+		await shoot(`stop-${session}`, stopped, (p) =>
+			expect(p.getByTestId("limit-dock")).toHaveAttribute("data-state", state),
 		);
 	}
 	// The state gallery: shared components from fixtures, no data behind them. A dev page, not a
@@ -953,21 +919,23 @@ test("design coverage matrix", async ({
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: join(OUT, "frames-live-reduced.png") });
 
-	// A chat that waits on an approval: the sidebar's Waiting for you, at every width (#1020).
-	await chat("Rotate the staging API key fake-session:ask", "supervised");
-	try {
-		await page.goto("/new");
-		await expect(page.getByTestId("thread-section-waiting")).toBeVisible({
-			timeout: 20_000,
-		});
-		await shoot("sidebar-waiting", "/new", (p) =>
-			expect(p.getByTestId("thread-section-waiting")).toBeVisible(),
-		);
-	} catch {
-		console.log(
-			"matrix: no waiting thread appeared; sidebar-waiting shows none",
-		);
-	}
+	// A chat that waits on an approval: the sidebar's Needs you, at every width (#1020).
+	const waiting = await designChat(
+		page,
+		"Rotate the staging API key fake-session:ask",
+		"running",
+		"supervised",
+	);
+	const waitingRow = (p: Page) =>
+		p.getByTestId("thread-section-needs").locator(`[href="${waiting}"]`);
+	await page.setViewportSize({ width: DESK.w, height: DESK.h });
+	await page.goto("/new");
+	await expect(waitingRow(page)).toBeVisible({ timeout: 20_000 });
+	await shoot("sidebar-waiting", "/new", async (p) => {
+		if ((p.viewportSize()?.width ?? DESK.w) < 768)
+			await p.getByTestId("strip-menu").click();
+		await expect(waitingRow(p)).toBeVisible();
+	});
 
 	// A long thread (#1101 categories 12-14): the rail and its marks, find in each
 	// state, a failed page, the N new pill and the reconnect line.

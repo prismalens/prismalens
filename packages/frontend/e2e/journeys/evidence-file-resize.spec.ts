@@ -13,6 +13,7 @@ import {
 	hideQueryDevtools,
 	INVESTIGATION_ID,
 	RUN_ID,
+	serveChat,
 	serveEventsHistory,
 	serveInvestigationAs,
 } from "./live-stream-fixtures";
@@ -230,6 +231,50 @@ const TS_FIXTURE = Array.from({ length: 40 }, (_, i) =>
 ).join("\n");
 
 /** Opens the cited TypeScript file in `mode`; the worker must highlight it, in the theme's palette, with colours pierre's lacks. */
+async function openReadThread(page: Page, contents = buildContent()) {
+	await hideQueryDevtools(page);
+	await page.addInitScript(() =>
+		localStorage.setItem("pl.transcriptView", "full"),
+	);
+	await serveChat(page, makeTwoReadEvents(), () => ({ workspace }));
+	const api = `/api${threadPath(INVESTIGATION_ID)}`;
+	await page.route(
+		(url) => url.pathname === `${api}/changes`,
+		(route) =>
+			route.fulfill({
+				json: {
+					repos: [
+						{
+							state: "ok",
+							repo: "repo",
+							base: SHA,
+							branch: "main",
+							files: [],
+							additions: 0,
+							deletions: 0,
+							patch: "",
+							omitted: null,
+							truncated: false,
+							scoped: {
+								scope: "all",
+								from: SHA,
+								to: SHA,
+								turn: null,
+								live: false,
+							},
+						},
+					],
+					turns: [],
+				},
+			}),
+	);
+	await page.route(
+		(url) => url.pathname === `${api}/changes/file`,
+		(route) => route.fulfill({ json: { state: "ok", contents } }),
+	);
+	await page.goto(threadPath(INVESTIGATION_ID));
+}
+
 async function expectPooledPalette(
 	page: Page,
 	baseURL: string | undefined,
@@ -257,11 +302,7 @@ async function expectPooledPalette(
 			post.apply(this, args);
 		} as Worker["postMessage"];
 	});
-	await setupPage(page, null, TS_FIXTURE);
-	await page.goto(
-		`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
-	);
-	await page.getByTestId("tools-expand").first().click();
+	await openReadThread(page, TS_FIXTURE);
 	const step1 = page.locator('[data-testid="step"][data-step="1"]');
 	await expect(step1).toBeVisible({ timeout: 15_000 });
 	const body = step1.getByTestId("step-body");
@@ -317,13 +358,7 @@ test.describe("Evidence file view resize (#874)", () => {
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
-		await setupPage(page);
-
-		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
-		);
-
-		await page.getByTestId("tools-expand").first().click();
+		await openReadThread(page);
 
 		const step1 = page.locator('[data-testid="step"][data-step="1"]');
 		await expect(step1).toBeVisible({ timeout: 15_000 });
@@ -336,12 +371,11 @@ test.describe("Evidence file view resize (#874)", () => {
 
 		await page.locator("#open-step-1").click();
 
-		const details = page.locator("#run-details");
+		const details = page.getByTestId("thread-panel");
 		await expect(details).toBeVisible();
-		await expect(page.getByTestId("evidence-file")).toBeVisible();
+		await expect(page.getByTestId("file-view")).toBeVisible();
 
-		const codeSection = page.getByTestId("evidence-file-code");
-		await expect(codeSection).toHaveAttribute("data-first", "20");
+		await expect(page).toHaveURL(/[?&]line=20(?:&|$)/);
 
 		const line20 = page.locator('[data-line="20"]');
 		await expect(line20).toBeInViewport({ timeout: 5000 });
@@ -352,7 +386,6 @@ test.describe("Evidence file view resize (#874)", () => {
 		await page.waitForTimeout(500);
 
 		// Step 2 opens from the transcript beside the panel: the same code view, its heights cached at the old width.
-		await page.getByTestId("tools-expand").last().click();
 		const step2 = page.locator('[data-testid="step"][data-step="2"]');
 		await expect(step2).toBeVisible();
 
@@ -364,20 +397,14 @@ test.describe("Evidence file view resize (#874)", () => {
 
 		await page.locator("#open-step-2").click();
 
-		await expect(codeSection).toHaveAttribute("data-first", "1500");
+		await expect(page).toHaveURL(/[?&]line=1500(?:&|$)/);
 		const line1500 = page.locator('[data-line="1500"]');
 		await expect(line1500).toBeInViewport({ timeout: 5000 });
 	});
 
 	test("Phone: cited line in view after viewport resize", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
-		await setupPage(page);
-
-		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
-		);
-
-		await page.getByTestId("tools-expand").first().click();
+		await openReadThread(page);
 
 		const step1 = page.locator('[data-testid="step"][data-step="1"]');
 		await expect(step1).toBeVisible({ timeout: 15_000 });
@@ -390,10 +417,9 @@ test.describe("Evidence file view resize (#874)", () => {
 
 		await page.locator("#open-step-1").click();
 
-		await expect(page.getByTestId("evidence-file")).toBeVisible();
+		await expect(page.getByTestId("file-view")).toBeVisible();
 
-		const codeSection = page.getByTestId("evidence-file-code");
-		await expect(codeSection).toHaveAttribute("data-first", "20");
+		await expect(page).toHaveURL(/[?&]line=20(?:&|$)/);
 
 		const line20 = page.locator('[data-line="20"]');
 		await expect(line20).toBeInViewport({ timeout: 5000 });
@@ -401,10 +427,8 @@ test.describe("Evidence file view resize (#874)", () => {
 		await page.setViewportSize({ width: 740, height: 844 });
 		await page.waitForTimeout(500);
 
-		await page.getByTestId("evidence-file-back").click();
-		await expect(page.getByTestId("evidence-file")).toBeHidden();
-
-		await page.getByTestId("tools-expand").last().click();
+		await page.goBack();
+		await expect(page.getByTestId("file-view")).toBeHidden();
 		const step2 = page.locator('[data-testid="step"][data-step="2"]');
 		await expect(step2).toBeVisible();
 
@@ -416,7 +440,7 @@ test.describe("Evidence file view resize (#874)", () => {
 
 		await page.locator("#open-step-2").click();
 
-		await expect(codeSection).toHaveAttribute("data-first", "1500");
+		await expect(page).toHaveURL(/[?&]line=1500(?:&|$)/);
 		const line1500 = page.locator('[data-line="1500"]');
 		await expect(line1500).toBeInViewport({ timeout: 5000 });
 	});

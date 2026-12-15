@@ -6,43 +6,10 @@ import { expect, type Page } from "@playwright/test";
 import { type CanonicalEvent, HARNESS_DATA_NOTE } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
+import { emptySchedules, hostSecret } from "./helper-fixture";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
-/**
- * #1020: helper threads on empty pages and transcript properties (more journeys).
- * Verifies:
- * 1. A helper thread can be started from each of empty Alerts, Services, and Automation's schedules.
- * 2. First reply to "hi" is a plain answer: steps list shows no tool step before the answer.
- * 3. The webhook token never appears in the page DOM of the helper thread while Copy token exists on Alerts.
- * 4. The "PrismaLens data" note shows at most once per run in the transcript.
- */
 const THREAD_ID = "f5555555-5555-4555-8555-555555555555";
-
-async function emptyAlerts(page: Page): Promise<void> {
-	await page.route(
-		(url) => url.pathname.startsWith("/api/alerts"),
-		async (route) => {
-			if (route.request().method() !== "GET") return route.fallback();
-			const { pathname } = new URL(route.request().url());
-			if (pathname === "/api/alerts/stats")
-				return route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({ total: 0, byStatus: {}, bySeverity: {} }),
-				});
-			if (pathname === "/api/alerts")
-				return route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({
-						data: [],
-						pagination: { total: 0, limit: 100, offset: 0, hasMore: false },
-					}),
-				});
-			return route.fallback();
-		},
-	);
-}
 
 async function emptyServices(page: Page): Promise<void> {
 	await page.route("**/api/services/teams*", (route) =>
@@ -59,22 +26,6 @@ async function emptyServices(page: Page): Promise<void> {
 			body: JSON.stringify({ data: [], total: 0 }),
 		}),
 	);
-}
-
-async function emptySchedules(page: Page, canEdit: boolean): Promise<void> {
-	await page.route(/\/api\/schedules(\?.*)?$/, async (route) => {
-		if (route.request().method() !== "GET") return route.fallback();
-		return route.fulfill({
-			status: 200,
-			contentType: "application/json",
-			body: JSON.stringify({
-				schedules: [],
-				builtIns: [],
-				canEdit,
-				hostName: "localhost",
-			}),
-		});
-	});
 }
 
 async function captureStart(
@@ -282,26 +233,26 @@ test.describe("helper threads more journeys (#1020)", () => {
 		});
 	});
 
-	test("1c. a helper thread can be started from the empty Alerts page with a prompt", async ({
+	test("1c. a helper thread can be started from the empty schedules page with a prompt", async ({
 		page,
 	}) => {
-		await emptyAlerts(page);
+		await emptySchedules(page, false);
 		const start = await captureStart(page);
-		await page.goto("/alerts");
+		await page.goto("/settings?tab=triggers");
 		const helper = page.getByTestId("helper-thread");
-		await expect(helper).toHaveAttribute("data-place", "alerts", {
+		await expect(helper).toHaveAttribute("data-place", "schedules", {
 			timeout: 20_000,
 		});
 		const input = helper.getByTestId("composer-input");
-		await expect(input).toHaveAttribute("aria-label", "Ask how to send alerts");
-		await input.fill("Where do incoming alerts appear?");
+		await expect(input).toHaveAttribute("aria-label", "Ask how schedules work");
+		await input.fill("Which machine runs a schedule?");
 		await input.press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
 		const body = start.body() ?? "";
 		expect(JSON.parse(body)).toMatchObject({
 			subject: { kind: "none" },
-			text: "Where do incoming alerts appear?",
-			place: "alerts",
+			text: "Which machine runs a schedule?",
+			place: "schedules",
 		});
 	});
 
@@ -334,11 +285,11 @@ test.describe("helper threads more journeys (#1020)", () => {
 				toolCalls: [],
 			},
 		];
-		await emptyAlerts(page);
+		await emptySchedules(page, false);
 		await captureStart(page);
 		await serveThread(page, THREAD_ID, events, { title: "hi" });
 
-		await page.goto("/alerts");
+		await page.goto("/settings?tab=triggers");
 		const helper = page.getByTestId("helper-thread");
 		const input = helper.getByTestId("composer-input");
 		await input.fill("hi");
@@ -352,17 +303,13 @@ test.describe("helper threads more journeys (#1020)", () => {
 		await expect(page.getByTestId("step")).toHaveCount(0);
 	});
 
-	test("3. the webhook token never appears in the page DOM of the helper thread while Copy token exists on Alerts", async ({
+	test("3. the helper and its thread never render the host secret", async ({
 		page,
 	}) => {
-		const tokenRes = await page.request.get("/api/webhooks/token");
-		const token = tokenRes.ok()
-			? ((await tokenRes.json()) as { token: string }).token
-			: null;
-		expect(token).toBeTruthy();
-		if (!token) return;
+		const token = hostSecret();
+		expect(token.length).toBeGreaterThan(8);
 
-		await emptyAlerts(page);
+		await emptySchedules(page, false);
 		await captureStart(page);
 		const events: CanonicalEvent[] = [
 			{
@@ -372,7 +319,7 @@ test.describe("helper threads more journeys (#1020)", () => {
 				path: [],
 				seq: 0,
 				ts: new Date().toISOString(),
-				text: "How do I configure alert webhooks?",
+				text: "How do I add a schedule?",
 				mode: "queue",
 				delivered: true,
 			},
@@ -384,19 +331,13 @@ test.describe("helper threads more journeys (#1020)", () => {
 				seq: 1,
 				ts: new Date().toISOString(),
 				label: "answer",
-				text: "Copy the URL and token from the Alerts page under Copy URL / Copy token. In your config use <webhook-url> and <webhook-token>.",
+				text: "Choose New schedule on the host.",
 				toolCalls: [],
 			},
 		];
 		await serveThread(page, THREAD_ID, events);
 
-		await page.goto("/alerts");
-		// Copy token exists on the Alerts page for the host
-		const copyToken = page.getByTestId("alerts-copy-token");
-		await expect(copyToken).toBeVisible({ timeout: 20_000 });
-		await expect(page.getByTestId("alerts-copy-url")).toBeVisible();
-
-		// Check helper composer on the Alerts page
+		await page.goto("/settings?tab=triggers");
 		const helper = page.getByTestId("helper-thread");
 		await expect(helper).toBeVisible();
 		const helperHtml = await helper.evaluate((el) => el.outerHTML);
@@ -404,11 +345,11 @@ test.describe("helper threads more journeys (#1020)", () => {
 
 		// Navigate into the helper thread
 		const input = helper.getByTestId("composer-input");
-		await input.fill("How do I configure alert webhooks?");
+		await input.fill("How do I add a schedule?");
 		await input.press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
 
-		// The webhook token never appears anywhere in the helper thread's page DOM (text, attributes, hidden nodes)
+		// The host secret never appears anywhere in the helper thread's page DOM (text, attributes, hidden nodes)
 		const threadPageHtml = await page.evaluate(
 			() => document.documentElement.outerHTML,
 		);

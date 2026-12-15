@@ -19,6 +19,7 @@ import {
 	visit,
 	waitForRun,
 } from "../steps/product";
+import { designChat, waitForChat } from "./design-chat";
 
 /**
  * The design pass's screenshots (#673 D1), compared by hand against
@@ -56,6 +57,77 @@ async function shot(page: Page, name: string) {
 	});
 }
 
+test("ordinary thread and composer shots", async ({ page, agents }) => {
+	mkdirSync(OUT, { recursive: true });
+	agents.install(["claude-agent-acp"], "claude");
+	let res = await page.request.post("/api/settings/harness/check", {
+		data: { id: "claude-code" },
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	res = await page.request.patch("/api/settings/harness", {
+		data: {
+			harness: "claude-code",
+			models: { "claude-code": "claude-sonnet-5-5" },
+			efforts: { "claude-code": "high" },
+		},
+	});
+	expect(res.ok(), await res.text()).toBe(true);
+	const done = await designChat(
+		page,
+		"Explain the cache policy fake-session:success",
+		"completed",
+	);
+	const stopped = await designChat(
+		page,
+		"Check queue lag fake-session:live",
+		"running",
+	);
+	expect((await page.request.post(`/api${stopped}/cancel`)).ok()).toBe(true);
+	await waitForChat(page, stopped, "cancelled");
+	const live = await designChat(
+		page,
+		"Check cache misses fake-session:live",
+		"running",
+	);
+	for (const size of SIZES) {
+		await page.setViewportSize({ width: size.width, height: size.height });
+		for (const t of size.themes) {
+			await theme(page, t);
+			const tag = `thread-${size.width}-${t}`;
+			await visit(page, live);
+			await expect(page.getByTestId("transcript")).toBeVisible();
+			await shot(page, `live-${tag}`);
+			await visit(page, done);
+			await expect(page.getByTestId("transcript-end")).toBeVisible();
+			await shot(page, `done-${tag}`);
+			await visit(page, stopped);
+			await expect(page.getByTestId("composer-input")).toHaveAttribute(
+				"aria-label",
+				"Reply",
+			);
+			await expect(page.getByTestId("composer-mode")).toHaveCount(0);
+			await shot(page, `stopped-${tag}`);
+			await visit(page, "/new");
+			const input = page.getByTestId("composer-input");
+			await input.fill("/");
+			await expect(page.getByTestId("composer-menu")).toBeVisible();
+			await shot(page, `commands-${tag}`);
+			await input.press("Escape");
+			await input.fill("");
+			for (const [chip, menu, name] of [
+				["agent-picker", "agent-picker-list", "picker-models"],
+				["effort-chip", "effort-menu", "picker-effort"],
+				["access-chip", "access-menu", "picker-permissions"],
+			] as const) {
+				await page.getByTestId(chip).click();
+				await expect(page.getByTestId(menu)).toBeVisible();
+				await shot(page, `${name}-${tag}`);
+				await page.keyboard.press("Escape");
+				await expect(page.getByTestId(menu)).toBeHidden();
+			}
+		}
+	}
+});
 test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 	mkdirSync(OUT, { recursive: true });
 	agents.install(["claude-agent-acp"], "claude");

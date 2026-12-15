@@ -9,13 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { formatClock, formatElapsed } from "@/lib/format-time";
+import { formatValue } from "@/lib/format-value";
 import { cn } from "@/lib/utils";
 import { Card } from "./Card";
 import {
 	CHART_H,
 	CHART_W,
 	chartGeometry,
-	formatValue,
 	noChartText,
 	stripDays,
 	stripSpan,

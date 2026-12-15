@@ -2,12 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type {
+	CanonicalEvent,
+} from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { type AppClock, installAppClock } from "./support/app-clock.js";
 import { ScenarioApp } from "./support/scenario-app.js";
@@ -20,18 +18,13 @@ const MINUTE = 60_000;
 const END_MS = 15_000;
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 let appClock: AppClock;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 	// One finished thread first, so the first test does not pay for the agent's and the app's cold start.
 	const warm = await personThread("Warm up");
 	await until(() => status(warm), (st) => !live(st), "the warm-up thread to end", 50_000);
-	// The services an alert's runs belong to, made before the clock is faked.
-	await pl.serviceWithRepo("ledger");
-	await pl.serviceWithRepo("inventory");
 	// The app's timers move on demand and with real time, so the 15-minute kill and the ask windows
 	// arm under this clock; Prisma, Node and Date stay real, so no write sees time jump under it.
 	appClock = installAppClock();
@@ -39,7 +32,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	appClock?.restore();
-	await am.close();
 	await pl.dispose();
 });
 
@@ -211,33 +203,13 @@ describe("An ask on a thread a person started waits for an answer (#1334)", () =
 	});
 });
 
-// Alert runs take about 5.7 s here (webhook, agent spawn, kill); CI runs slower, so 30 s.
-describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30_000 }, () => {
-	/** An alert that starts its own run, which holds in its turn on `hold`. */
-	async function alertRun(service: string, hold: string) {
-		const alert = am.fire({
-			labels: {
-				alertname: `${service}Slow fake-session:live ${hold}`,
-				service,
-				severity: "critical",
-			},
-			annotations: { summary: `${service} latency` },
-		});
-		expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
-		const [incident] = await until(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		if (!incident) throw new Error("no incident");
-		const [run] = await until(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run the alert started",
-		);
-		if (!run) throw new Error("no run");
-		await turnHeld(run.id, "toolu_live");
-		return run.id;
+// An unattended run waits for the agent to spawn and to be killed; CI runs slower, so 30 s.
+describe("A scheduled run keeps the Unattended turn limit (#1334)", { timeout: 30_000 }, () => {
+	/** A scheduled run which holds in its turn on `hold`. */
+	async function heldRun(name: string, hold: string) {
+		const id = await pl.scheduledRun(name, `Check ${name} fake-session:live ${hold}`);
+		await turnHeld(id, "toolu_live");
+		return id;
 	}
 
 	/** The stop the turn limit wrote, naming the limit that fired; written as the limit fires. */
@@ -257,9 +229,9 @@ describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30
 	const ended = (id: string) =>
 		until(() => pl.investigation(id), (i) => !live(i.status), "the stopped run to end", END_MS, 1_000);
 
-	it("Given an alert's run past the default 15 minutes, When the limit passes, Then it ends failed as it does today", async () => {
+	it("Given a scheduled run past the default 15 minutes, When the limit passes, Then it ends failed", async () => {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const id = await alertRun("ledger", hold);
+		const id = await heldRun("ledger", hold);
 		await pass(14);
 		expect(await status(id)).toBe("running");
 
@@ -271,14 +243,14 @@ describe("An alert's run keeps the Unattended turn limit (#1334)", { timeout: 30
 		releaseRun(hold, pl.fakeState);
 	});
 
-	it("Given the host set the limit to 5 minutes, When the alert's run passes it, Then it ends there", async () => {
+	it("Given the host set the limit to 5 minutes, When a scheduled run passes it, Then it ends failed there", async () => {
 		// As the host, through the settings route a click would call.
 		const setLimit = (unattendedTurnMinutes: number | null) =>
 			pl.api("/settings/harness", { method: "PATCH", body: { unattendedTurnMinutes } });
 		await setLimit(5);
 		try {
 			const hold = `hold-${randomUUID().slice(0, 8)}`;
-			const id = await alertRun("inventory", hold);
+			const id = await heldRun("inventory", hold);
 			await pass(4);
 			expect(await status(id)).toBe("running");
 

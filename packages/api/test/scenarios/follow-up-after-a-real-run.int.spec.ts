@@ -12,20 +12,60 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 vi.setConfig({ testTimeout: 29_000 }); // slowest test 9451 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
 const finished = (i: Investigation) => !["pending", "running"].includes(i.status);
 
 describe("Walk f22: a follow-up after a real finished run", () => {
+	it("When the operator sends a follow-up on a finished chat, Then it is accepted and answered in the same conversation", async () => {
+		const id = await pl.startChat("fake-session:success Inspect the checkout");
+		const run = await eventually(
+			() => pl.investigation(id),
+			finished,
+			"the initial chat to finish",
+			30_000,
+		);
+		expect(run.status).toBe("completed");
+
+		const sent = await pl.api<{ state: string }>(`${threadPath(run.id)}/messages`, {
+			method: "POST",
+			body: { text: "Was anything else deployed?" },
+		});
+		expect(sent.state).toBe("resumed");
+
+		await eventually(
+			() => pl.investigation(run.id),
+			(i) => i.status === "completed",
+			"the follow-up turn to finish",
+			30_000,
+		);
+		const events = await pl.api<unknown>(`${threadPath(run.id)}/events`);
+		expect(JSON.stringify(events)).toContain("On your question");
+	}, 60_000);
+});
+
+it("a scheduled report records the cause the agent found", async () => {
+	const id = await pl.scheduledRun("Books", "BooksListSlow fake-session:success", { report: true });
+	const done = await eventually(() => pl.investigation(id), finished, "the scheduled report", 30_000);
+	expect(done.status).toBe("completed");
+	expect(done.report?.rootCause).toContain("d37d888");
+});
+
+describe("An alert's run", () => {
+	let am: FakeAlertmanager;
+	beforeAll(async () => {
+		am = await startFakeAlertmanager();
+	});
+	afterAll(async () => {
+		await am.close();
+	});
+
 	it("Given a service with a repository, When its alert fires by webhook, Then an incident opens and its run completes with a report", async () => {
 		await pl.serviceWithRepo("books");
 		const alert = am.fire({
@@ -47,30 +87,5 @@ describe("Walk f22: a follow-up after a real finished run", () => {
 		const done = await eventually(() => pl.investigation(run.id), finished, "the run to finish", 30_000);
 		expect(done.status).toBe("completed");
 		expect(done.report?.rootCause).toContain("d37d888");
-	}, 60_000);
-
-	it("When the operator sends a follow-up on a finished chat, Then it is accepted and answered in the same conversation", async () => {
-		const id = await pl.startChat("fake-session:success Inspect the checkout");
-		const run = await eventually(
-			() => pl.investigation(id),
-			(i) => i.status === "completed",
-			"the initial chat to finish",
-			30_000,
-		);
-
-		const sent = await pl.api<{ state: string }>(`${threadPath(run.id)}/messages`, {
-			method: "POST",
-			body: { text: "Was anything else deployed?" },
-		});
-		expect(sent.state).toBe("resumed");
-
-		await eventually(
-			() => pl.investigation(run.id),
-			(i) => i.status === "completed",
-			"the follow-up turn to finish",
-			30_000,
-		);
-		const events = await pl.api<unknown>(`${threadPath(run.id)}/events`);
-		expect(JSON.stringify(events)).toContain("On your question");
 	}, 60_000);
 });

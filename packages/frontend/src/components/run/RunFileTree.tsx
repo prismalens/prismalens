@@ -28,6 +28,7 @@ export function RunFileTree({
 	workspace,
 	touched,
 	selected,
+	restore,
 	onPick,
 }: {
 	mode: "touched" | "all";
@@ -35,6 +36,7 @@ export function RunFileTree({
 	workspace: RunWorkspace;
 	touched: TouchedFile[];
 	selected: FileAt | null;
+	restore?: FileAt | null;
 	onPick: (f: FileAt) => void;
 }) {
 	const many = workspace.repos.length > 1;
@@ -138,6 +140,37 @@ export function RunFileTree({
 		return () => window.clearInterval(t);
 	}, [label]);
 
+	// Returning from a file remounts the virtual tree. Reveal its folders before focusing the row.
+	const restored = useRef(false);
+	const loading = mode === "all" && all.some((q) => q.isLoading);
+	useEffect(() => {
+		if (!restore || restored.current || loading) return;
+		const path = many ? `${restore.repo}/${restore.path}` : restore.path;
+		if (model.getItem(path)) {
+			for (const match of path.matchAll(/\//g)) {
+				const folder = model.getItem(path.slice(0, match.index + 1));
+				if (folder && "expand" in folder) folder.expand();
+			}
+			model.scrollToPath(path);
+		}
+		// The tree claims its first row during the initial layout pass.
+		let frame = requestAnimationFrame(() => {
+			frame = requestAnimationFrame(() => {
+				const tree = model
+					.getFileTreeContainer()
+					?.shadowRoot?.querySelector<HTMLElement>("[role=tree]");
+				if (!tree) return;
+				const row = tree.querySelector<HTMLElement>(
+					`[role=treeitem][data-item-path="${CSS.escape(path)}"]`,
+				);
+				if (!row) tree.tabIndex = -1;
+				(row ?? tree).focus();
+				restored.current = true;
+			});
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [model, restore, many, loading, key]);
+
 	const selectedPath = selected
 		? `${many ? `${selected.repo}/` : ""}${selected.path}`
 		: null;
@@ -151,9 +184,7 @@ export function RunFileTree({
 			className="flex min-h-0 flex-1 flex-col"
 			data-testid={`run-files-tree-${mode}`}
 		>
-			{mode === "all" && all.some((q) => q.isLoading) && (
-				<p className="px-3 text-meta text-text-3">Listing files</p>
-			)}
+			{loading && <p className="px-3 text-meta text-text-3">Listing files</p>}
 			{mode === "all" && failed && (
 				<p className="px-3 text-meta text-text-2" data-testid="files-failed">
 					The files at this commit could not be listed. Files the run touched

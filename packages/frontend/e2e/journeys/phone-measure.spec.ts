@@ -17,6 +17,7 @@ async function measure(page: Page, pane: string, ids: readonly string[]) {
 		({ pane, ids }) => {
 			const de = document.documentElement;
 			const p = document.querySelector<HTMLElement>(pane);
+			if (!p) throw new Error(`Missing ${pane} at ${innerWidth}`);
 			const boxes: Record<string, string> = {};
 			const over: string[] = [];
 			for (const id of ids) {
@@ -32,8 +33,8 @@ async function measure(page: Page, pane: string, ids: readonly string[]) {
 			return {
 				doc: `${de.scrollWidth}/${de.clientWidth}`,
 				docOver: de.scrollWidth > de.clientWidth,
-				pane: p ? `${p.scrollWidth}/${p.clientWidth}` : "none",
-				paneOver: !!p && p.scrollWidth > p.clientWidth,
+				pane: `${p.scrollWidth}/${p.clientWidth}`,
+				paneOver: p.scrollWidth > p.clientWidth,
 				boxes,
 				over,
 			};
@@ -55,8 +56,9 @@ async function walk(
 	];
 	for (const width of WIDTHS) {
 		await page.setViewportSize({ width, height: 844 });
-		await ready();
 		await page.waitForTimeout(300);
+		await ready();
+		await expect(page.locator(pane)).toBeVisible();
 		const m = await measure(page, pane, ids);
 		rows.push(
 			`${width} | ${m.doc} | ${m.pane} | ${ids.map((id) => m.boxes[id]).join(" | ")}`,
@@ -68,6 +70,34 @@ async function walk(
 	console.log(rows.join("\n"));
 	await test.info().attach(`${label} measurements`, { body: rows.join("\n") });
 }
+
+test("an ordinary thread fits the phone with its title and input visible", async ({
+	page,
+	agents,
+}) => {
+	test.setTimeout(90_000);
+	agents.install(["claude-agent-acp"], "claude");
+	await page.request.post("/api/settings/harness/check", {
+		data: { id: "claude-code" },
+	});
+	await page.request.patch("/api/settings/harness", {
+		data: { harness: "claude-code" },
+	});
+	await visit(page, "/new?none=true", "home");
+	await page.getByTestId("composer-input").fill("Check the checkout queue");
+	await page.getByTestId("composer-send").click();
+	await expect(page).toHaveURL(/\/threads\/[^/]+$/);
+	await walk(
+		page,
+		"ordinary-thread",
+		'[data-testid="transcript-scroller"]',
+		["thread-title", "composer-input"],
+		async () => {
+			await expect(page.getByTestId("thread-title")).toBeVisible();
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+		},
+	);
+});
 
 // Its beforeEach empties the stack (Reset data), so it runs alone after the rest (#1154).
 test.describe("the walk's phone measurements (0.5.3 walk W11, F2)", {

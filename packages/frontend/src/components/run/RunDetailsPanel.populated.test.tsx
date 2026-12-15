@@ -129,45 +129,4 @@ describe("RunDetailsPanel populated (#1024)", () => {
 		);
 		expect(changesTopEl?.textContent).toBe("kept-ws");
 	});
-
-	it("tab steps with a failed step shows its row with class text-danger and clicking it calls onJump", async () => {
-		const onJump = vi.fn();
-		const failedStep: RunStep = {
-			n: 3,
-			callId: "call-3",
-			title: "Run test suite",
-			command: "pnpm test",
-			kind: "command",
-			verb: "run",
-			ok: false,
-			unfinished: false,
-			output: null,
-			at: "2026-11-10T12:00:00.000Z",
-			took: null,
-			input: null,
-		};
-
-		await act(async () => {
-			root.render(
-				panel({
-					tab: "steps",
-					steps: [failedStep],
-					onJump,
-				}),
-			);
-		});
-
-		const rowBtn = container.querySelector<HTMLButtonElement>(
-			'[data-testid="steps-row"]',
-		);
-		expect(rowBtn?.getAttribute("data-step")).toBe("3");
-		const dangerTitle = rowBtn?.querySelector(".text-danger");
-		expect(dangerTitle?.textContent).toBe("Run test suite");
-
-		await act(async () => {
-			rowBtn?.click();
-		});
-
-		expect(onJump).toHaveBeenCalledWith(3);
-	});
 });

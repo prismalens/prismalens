@@ -20,8 +20,8 @@ import {
 } from "@prismalens/contracts";
 import { failureWords } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
+import { formatValue } from "@/lib/format-value";
 import { notResumedReason } from "@/lib/restart";
-import { formatValue } from "./impact";
 
 export type { FixOption };
 export const AUTO_CHECK_MS = 5 * 60_000;

@@ -12,58 +12,19 @@ import { eventually, type Investigation, ScenarioApp } from "./support/scenario-
 vi.setConfig({ testTimeout: 74_000 }); // slowest test 24628 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
 const ended = (r: Investigation) => !["pending", "running"].includes(r.status);
 
-async function incidentFrom(service: string, severity: string) {
-	await pl.serviceWithRepo(service);
-	const alert = am.fire({
-		labels: { alertname: `${service} fake-session:success`, service, severity },
-		annotations: { summary: `${service} is slow` },
-	});
-	expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		`the ${service} incident`,
-	);
-	return incident;
-}
-
 describe("Walk #724: work that arrives during an update install waits for the restart", () => {
-	it("Given admission drained, When a webhook, a manual investigation, a chat and a plain schedule arrive, Then each queues and starts after the restart", async () => {
+	it("Given admission drained, When a chat and a plain schedule arrive, Then each queues and starts after the restart", async () => {
 		(await pl.admission()).drain();
-
-		// A critical alert starts a run on its own: the webhook path.
-		const fromWebhook = await incidentFrom("carts", "critical");
-		const [webhookRun] = await eventually(
-			() => pl.investigations(fromWebhook.id),
-			(runs) => runs.length === 1,
-			"the webhook's run to be queued",
-		);
-
-		// The operator starts one by hand.
-		const quiet = await incidentFrom("ledger", "info");
-		// An info alert starts nothing on its own, so the run below is the manual start.
-		expect(await pl.investigations(quiet.id)).toHaveLength(0);
-		const manualRun = {
-			id: (
-				await pl.api<{ investigationId: string; queued: boolean }>(`/incidents/${quiet.id}/investigate`, {
-					method: "POST",
-					body: { brief: "fake-session:success" },
-				})
-			).investigationId,
-		};
 
 		const chatId = await pl.startChat("Check books fake-session:success");
 		const input: ScheduleInput = {
@@ -89,16 +50,16 @@ describe("Walk #724: work that arrives during an update install waits for the re
 
 		await pl.tick();
 		await new Promise((r) => setTimeout(r, 1_500));
-		const ids = [webhookRun.id, manualRun.id, chatId, scheduledRun.id];
-		for (const id of ids) expect((await pl.investigation(id)).status).toBe("pending");
+		const ids = [chatId, scheduledRun.id];
+		const statuses = async () => (await Promise.all(ids.map((id) => pl.investigation(id)))).map((r) => r.status);
+		expect(await statuses()).toEqual(["pending", "pending"]);
 
 		// The restart: a new process boots with admission open and claims what queued.
 		await pl.stop();
 		await pl.boot();
-		for (const id of ids) {
-			const done = await eventually(() => pl.investigation(id), ended, `run ${id} after the restart`, 60_000);
-			expect(done.status).toBe("completed");
-		}
+		for (const id of ids)
+			await eventually(() => pl.investigation(id), ended, `run ${id} after the restart`, 60_000);
+		expect(await statuses()).toEqual(["completed", "completed"]);
 	}, 180_000);
 
 	it("Given admission restored after an abort, Then queued work starts without a restart", async () => {
@@ -111,4 +72,66 @@ describe("Walk #724: work that arrives during an update install waits for the re
 		const done = await eventually(() => pl.investigation(chatId), ended, "the run after admission is restored", 60_000);
 		expect(done.status).toBe("completed");
 	}, 120_000);
+});
+
+describe("Alert and manual investigations that arrive during an update install", () => {
+	let am: FakeAlertmanager;
+	beforeAll(async () => {
+		am = await startFakeAlertmanager();
+	});
+	afterAll(async () => {
+		await am.close();
+	});
+
+	async function incidentFrom(service: string, severity: string) {
+		await pl.serviceWithRepo(service);
+		const alert = am.fire({
+			labels: { alertname: `${service} fake-session:success`, service, severity },
+			annotations: { summary: `${service} is slow` },
+		});
+		expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
+		const [incident] = await eventually(
+			() => pl.incidentFor(alert.fingerprint),
+			(found) => found.length === 1,
+			`the ${service} incident`,
+		);
+		return incident;
+	}
+
+	it("Given admission drained, When a webhook and a manual investigation arrive, Then each queues and starts after the restart", async () => {
+		(await pl.admission()).drain();
+
+		// A critical alert starts a run on its own: the webhook path.
+		const fromWebhook = await incidentFrom("carts", "critical");
+		const [webhookRun] = await eventually(
+			() => pl.investigations(fromWebhook.id),
+			(runs) => runs.length === 1,
+			"the webhook's run to be queued",
+		);
+
+		// The operator starts one by hand.
+		const quiet = await incidentFrom("ledger", "info");
+		// An info alert starts nothing on its own, so the run below is the manual start.
+		expect(await pl.investigations(quiet.id)).toHaveLength(0);
+		const manualRun = {
+			id: (
+				await pl.api<{ investigationId: string; queued: boolean }>(`/incidents/${quiet.id}/investigate`, {
+					method: "POST",
+					body: { brief: "fake-session:success" },
+				})
+			).investigationId,
+		};
+
+		await pl.tick();
+		await new Promise((r) => setTimeout(r, 1_500));
+		const ids = [webhookRun.id, manualRun.id];
+		const statuses = async () => (await Promise.all(ids.map((id) => pl.investigation(id)))).map((r) => r.status);
+		expect(await statuses()).toEqual(["pending", "pending"]);
+
+		await pl.stop();
+		await pl.boot();
+		for (const id of ids)
+			await eventually(() => pl.investigation(id), ended, `run ${id} after the restart`, 60_000);
+		expect(await statuses()).toEqual(["completed", "completed"]);
+	}, 180_000);
 });

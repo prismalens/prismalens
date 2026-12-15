@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { AccessLevel } from "@prismalens/config/harness";
 import type {
+	CanonicalEvent,
 	HarnessStatus,
 	PlanEntry,
 	ThreadContext,
@@ -16,9 +18,11 @@ import { linkStates } from "@/components/investigation/transcript/link-states";
 import { fact } from "@/components/kit/fact";
 import { StartedByMark } from "@/components/kit/MarkBadges";
 import { Status } from "@/components/kit/Status";
+import { toolsStatus, toolsWord, toolTurns } from "@/components/run/RunTools";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
+import { levelSandbox, sandboxLine } from "@/lib/access-levels";
 import { sessionLine } from "@/lib/session-boundary";
 import { cn } from "@/lib/utils";
 import { DetailsStarted } from "./DetailsStarted";
@@ -266,10 +270,14 @@ function SessionRow({
 export function SessionSection({
 	context,
 	session,
+	access,
+	events,
 	harness,
 }: {
 	context: Pick<ThreadContext, "machine" | "agent" | "usage" | "session">;
 	session?: ThreadSession;
+	access?: AccessLevel | null | undefined;
+	events?: readonly CanonicalEvent[] | undefined;
 	harness?: HarnessStatus | undefined;
 }) {
 	const { machine, agent, usage } = context;
@@ -280,6 +288,12 @@ export function SessionSection({
 	const tokens = tokenWords(usage);
 	const cost = costWords(usage);
 	const opening = context.session ?? null;
+	const sandbox = access ? levelSandbox(harness, access) : undefined;
+	const tools = toolsStatus(toolTurns(events ?? []), {
+		loading: false,
+		error: false,
+		live: false,
+	});
 	return (
 		<dl
 			className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 px-2 text-meta"
@@ -312,6 +326,22 @@ export function SessionSection({
 					opening ? sessionLine(opening, { agent: agentName, model }) : null
 				}
 			/>
+			{sandbox?.state === "none" && (
+				<SessionRow
+					id="sandbox"
+					label="Access"
+					value={sandboxLine(sandbox)}
+					tone="warn"
+				/>
+			)}
+			{tools.state === "not-reached" && (
+				<SessionRow
+					id="tools"
+					label="Tools"
+					value={toolsWord(tools)}
+					tone="warn"
+				/>
+			)}
 			<SessionRow
 				id="context"
 				label="Context"

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type {
+	CanonicalEvent,
+} from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	type FakeAlertmanager,
@@ -17,15 +19,12 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 vi.setConfig({ testTimeout: 33_000 }); // slowest test 10915 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -35,33 +34,10 @@ interface InvestigationWithApproval extends Investigation {
 }
 
 describe("Walk: an ask answered end to end (#673 w21)", () => {
-	it("Given an alert with fake-session:ask and no auto-start setting, When the run starts, Then it records accessLevel auto and runs on without an approval (#673)", async () => {
-		await pl.serviceWithRepo("ledger");
-		const alert = am.fire({
-			labels: {
-				alertname: "LedgerSlow fake-session:ask",
-				service: "ledger",
-				severity: "critical",
-			},
-			annotations: { summary: "ledger latency" },
-		});
-		expect(
-			(await am.post(pl.webhookUrl, pl.webhookToken)).status,
-		).toBeLessThan(300);
-
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run the alert started",
-		);
-
+	it("Given a schedule with no access level of its own, When its run asks, Then it records accessLevel auto and runs on without an approval (#673)", async () => {
+		const runId = await pl.scheduledRun("Ledger check", "Check the ledger fake-session:ask");
 		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
+			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
 			(i) => i.status === "completed",
 			"the run to complete without waiting for approval",
 			30_000,
@@ -180,7 +156,40 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(answerEvent.outcome).toBe("denied");
 	}, 60_000);
 
-	it("Given a critical fake-session:ask alert, When the run it starts asks, Then the run completes, awaitingApprovalAt stays null, accessLevel is auto, and its events include a permission answer with outcome unattended", async () => {
+	it("Given a schedule set to decide, When its run asks, Then the run completes, awaitingApprovalAt stays null, accessLevel is auto, and its one permission answer is unattended", async () => {
+		const runId = await pl.scheduledRun("Payments check", "Check payments fake-session:ask");
+		const done = await eventually(
+			() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+			(i) => i.status === "completed",
+			"the run to complete without waiting for approval",
+			30_000,
+		);
+		expect(done.awaitingApprovalAt).toBeNull();
+		expect(done.accessLevel).toBe("auto");
+
+		const { events } = await pl.api<{ events: CanonicalEvent[] }>(
+			`${threadPath(runId)}/events`,
+		);
+		expect(
+			events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : [])),
+		).toEqual(["unattended"]);
+		// The turn went on past the ask to its last words.
+		expect(
+			events.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join(""),
+		).toContain("Commit `d37d888` dropped an index");
+	}, 60_000);
+});
+
+describe("An alert's run whose agent asks", () => {
+	let am: FakeAlertmanager;
+	beforeAll(async () => {
+		am = await startFakeAlertmanager();
+	});
+	afterAll(async () => {
+		await am.close();
+	});
+
+	it("Given a critical fake-session:ask alert, When the run it starts asks, Then the run completes with a report", async () => {
 		await pl.serviceWithRepo("payments");
 		const alert = am.fire({
 			labels: {
@@ -211,19 +220,6 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 			"the run to complete without waiting for approval",
 			30_000,
 		);
-		expect(done.awaitingApprovalAt).toBeNull();
-		expect(done.accessLevel).toBe("auto");
 		expect(done.report?.rootCause).toContain("d37d888");
-
-		const eventsPage = await pl.api<{ events: CanonicalEvent[] }>(
-			`${threadPath(run.id)}/events`,
-		);
-		const answerEvent = eventsPage.events.find(
-			(e) => e.kind === "permission_answer",
-		);
-		if (!answerEvent || answerEvent.kind !== "permission_answer") {
-			throw new Error("expected permission_answer event");
-		}
-		expect(answerEvent.outcome).toBe("unattended");
 	}, 60_000);
 });

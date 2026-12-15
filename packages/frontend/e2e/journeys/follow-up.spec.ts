@@ -1,74 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
-// Areas (#1419): @area:incidents
+// Areas (#1419): @area:thread
 
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
-	deliver,
+	deliverLive,
 	eventFactory,
 	hideQueryDevtools,
 	INVESTIGATION_ID,
 	installStreamDouble,
 	RUN_ID,
-	serveEventsHistory,
+	serveChat,
 } from "./live-stream-fixtures";
 
-/**
- * #752: a finished investigation takes a follow-up in the same session (#747).
- * The box sends, the conversation marks where the session resumed, the answer
- * streams in, and the report is the one it was before.
- *
- * The seed's completed investigation is served as resumable, the send answers
- * `resumed` and flips the status to `running`, and the stream is the double.
- */
-const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
-
-/** The real GET, with the status the test holds and the follow-up admitted. */
-async function serveFollowUpState(
-	page: Page,
-	status: () => string,
-): Promise<void> {
-	await page.route(
-		(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}`,
-		async (route) => {
-			try {
-				const response = await route.fetch();
-				const body = (await response.json()) as Record<string, unknown>;
-				await route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({
-						...body,
-						status: status(),
-						resumable: true,
-						resumeBlockedReason: null,
-					}),
-				});
-			} catch (error) {
-				if (page.isClosed() || /disposed/i.test(String(error))) return;
-				throw error;
-			}
-		},
-	);
-}
-
-test.describe("#752 — a follow-up on a finished investigation", () => {
+test.describe("#752 — a follow-up on a finished chat", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
 
-	test("sends, marks the resumed session, streams the answer, keeps the report", async ({
+	test("sends, marks the resumed session, streams the answer, keeps the original message", async ({
 		page,
 	}) => {
 		let status = "completed";
 		await installStreamDouble(page);
-		await serveFollowUpState(page, () => status);
 		const history = eventFactory("root");
-		await serveEventsHistory(page, INVESTIGATION_ID, [
-			history.agentStep("scout", "Mapping the connection pool"),
-			history.branchDone(),
-		]);
+		await serveChat(
+			page,
+			[
+				history.agentStep("scout", "Mapping the connection pool"),
+				history.branchDone(),
+			],
+			() => ({ status, liveTurn: status === "running" ? "answer" : null }),
+		);
 		let sent: Record<string, unknown> | null = null;
 		await page.route(
 			(url) => url.pathname === `/api${threadPath(INVESTIGATION_ID)}/messages`,
@@ -83,16 +47,11 @@ test.describe("#752 — a follow-up on a finished investigation", () => {
 			},
 		);
 
-		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
-		);
-		const situation = page.getByTestId("situation-brief");
-		// The brief shows the alerts' sentence until the report loads; the one to keep is the report's.
-		await expect(situation).toContainText(
-			"Database connection pool exhaustion",
-			{ timeout: 15_000 },
-		);
-		const before = await situation.innerText();
+		await page.goto(`/threads/${INVESTIGATION_ID}`);
+		const original = page.getByText("Mapping the connection pool", {
+			exact: true,
+		});
+		await expect(original).toBeVisible();
 
 		const input = page.getByTestId("composer-input");
 		await expect(input).toBeVisible({ timeout: 15_000 });
@@ -103,7 +62,6 @@ test.describe("#752 — a follow-up on a finished investigation", () => {
 			.poll(() => sent)
 			.toMatchObject({
 				text: "Why did the pool saturate at 14:02?",
-				// A report-bearing thread is Ask-only; the message says so (#673 w59).
 				kind: "chat",
 			});
 		await expect(input).toBeEmpty();
@@ -124,8 +82,8 @@ test.describe("#752 — a follow-up on a finished investigation", () => {
 			delivered: true,
 			resumed: [{ name: "checkout-api", head: "1a2b3c4d5e6f" }],
 		};
-		await deliver(page, resumed);
-		await deliver(page, {
+		await deliverLive(page, INVESTIGATION_ID, resumed);
+		await deliverLive(page, INVESTIGATION_ID, {
 			kind: "agent_step",
 			...base,
 			seq: 11,
@@ -161,7 +119,6 @@ test.describe("#752 — a follow-up on a finished investigation", () => {
 			window.__liveStream.deliver(JSON.stringify({ type: "done" })),
 		);
 
-		await expect(situation).toBeVisible({ timeout: 15_000 });
-		await expect.poll(() => situation.innerText()).toBe(before);
+		await expect(original).toBeVisible();
 	});
 });

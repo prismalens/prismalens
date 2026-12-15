@@ -7,7 +7,7 @@ import {
 	type ThreadRow,
 } from "@prismalens/contracts";
 import { agentFacts } from "./agent-facts";
-import { firstClause } from "./incident-board";
+import { firstClause } from "./short-text";
 import { type StopCause, type StopSource, stopCause } from "./stop-causes";
 
 export interface FailureWords {

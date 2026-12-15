@@ -15,7 +15,6 @@ import { AllIncidents } from "@/components/inbox/AllIncidents";
 import { Inbox } from "@/components/inbox/Inbox";
 import { IncidentAnalytics } from "@/components/incidents/analytics/IncidentAnalytics";
 import { Tabs } from "@/components/kit/Tabs";
-import { TelemetryConsent } from "@/components/settings/TelemetrySettings";
 import {
 	NewIncidentButton,
 	useNewIncident,
@@ -178,11 +177,6 @@ function IncidentsLanding() {
 					</>
 				)}
 			</PageHeader>
-			{view === "inbox" && (
-				<div className="px-4">
-					<TelemetryConsent />
-				</div>
-			)}
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				{firstRun ? (
 					<HomeComposer />

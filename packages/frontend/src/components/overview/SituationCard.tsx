@@ -24,10 +24,10 @@ import { useNow } from "@/hooks/use-now";
 import { useHarnesses } from "@/lib/api/hooks";
 import { formatClock } from "@/lib/format-time";
 import { attentionFor } from "@/lib/incident-attention";
-import { shortAge } from "@/lib/incident-board";
 import { incidentSummary } from "@/lib/incident-summary";
 import { culpritOf } from "@/lib/report-view";
 import { incidentServices } from "@/lib/service-lanes";
+import { shortAge } from "@/lib/short-text";
 import { runStatusInfo } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 import {

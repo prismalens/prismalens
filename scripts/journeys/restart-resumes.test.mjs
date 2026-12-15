@@ -68,7 +68,6 @@ const cutRun = (
 	/** @type {any[]} */ resumedEvents,
 ) => {
 	let phase = "working";
-	let fingerprint = "";
 	const events = () =>
 		phase === "working"
 			? firstLook
@@ -81,10 +80,6 @@ const cutRun = (
 		repo: "/fixture",
 		workDir: "/work",
 		runTimeoutMs: 1_000,
-		sendAlert: async (/** @type {any} */ body) => {
-			fingerprint = body.alerts[0].fingerprint;
-			return new Response("{}", { status: 200 });
-		},
 		restart: async () => {
 			phase = "cut";
 		},
@@ -92,16 +87,7 @@ const cutRun = (
 			phase = "resumed";
 		},
 		api: async (/** @type {string} */ path) => {
-			if (path.startsWith("/services")) return { id: "svc" };
-			if (path.startsWith("/repositories")) return {};
-			if (path === "/incidents?limit=100")
-				return {
-					data: [
-						{ id: "inc", number: 1, alerts: [{ externalId: fingerprint }] },
-					],
-				};
-			if (path === "/thread-records?limit=100")
-				return { data: [{ id: "run", incidentId: "inc" }] };
+			if (path === "/threads") return { investigationId: "run" };
 			if (path === "/restart") return { resumed: [{ investigationId: "run" }] };
 			if (path.startsWith("/threads/run/events"))
 				return { events: events(), nextCursor: null };
@@ -114,7 +100,6 @@ const cutRun = (
 								? "pending"
 								: "completed",
 					acpSessionId: "session-1",
-					report: phase === "resumed" ? { cause: "x" } : null,
 				};
 			throw new Error(`unexpected call ${path}`);
 		},
@@ -124,7 +109,8 @@ const cutRun = (
 const run = (/** @type {any} */ target) =>
 	restartResumes.run(target, { log() {}, investigations: [] });
 
-// B finished after the journey's first look and before the stop, so only a baseline read after the stop holds it.
+const answer = { kind: "agent_step", seq: 10, text: "Finished", toolCalls: [] };
+const done = { kind: "branch_done", seq: 11 };
 const firstLook = [step("A", 1), result("A", 2)];
 
 test("the journey passes when the resumed run makes a call it had not made before the stop", async () => {
@@ -134,6 +120,8 @@ test("the journey passes when the resumed run makes a call it had not made befor
 			restartNote,
 			step("C", 7),
 			result("C", 8),
+			answer,
+			done,
 		]),
 	);
 });
@@ -146,6 +134,8 @@ test("the journey rejects a resumed run that repeats a call finished between its
 				restartNote,
 				step("B", 7),
 				result("B", 8),
+				answer,
+				done,
 			]),
 		),
 		/replayed tool calls from before the stop/,
@@ -161,8 +151,57 @@ test("the journey rejects a replay that landed before its baseline read", async 
 				{ ...restartNote, seq: 7 },
 				step("C", 8),
 				result("C", 9),
+				answer,
+				done,
 			]),
 		),
 		/replayed tool calls from before the stop/,
+	);
+});
+
+test("the journey rejects a second answer or a missing answer after recovery", async () => {
+	await assert.rejects(
+		run(
+			cutRun(firstLook, baseline, [
+				...baseline,
+				restartNote,
+				answer,
+				done,
+				answer,
+				done,
+			]),
+		),
+		/one completed turn/,
+	);
+	await assert.rejects(
+		run(cutRun(firstLook, baseline, [...baseline, restartNote, done])),
+		/no answer/,
+	);
+});
+
+test("the journey rejects two answers within a turn or a rewritten event", async () => {
+	await assert.rejects(
+		run(
+			cutRun(firstLook, baseline, [
+				...baseline,
+				restartNote,
+				answer,
+				answer,
+				done,
+			]),
+		),
+		/duplicate answer/,
+	);
+	await assert.rejects(
+		run(
+			cutRun(firstLook, baseline, [
+				step("changed", 1),
+				...baseline.slice(1),
+				restartNote,
+				answer,
+				done,
+			]),
+		),
+		/deep-equal/,
 	);
 });
