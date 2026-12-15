@@ -2,23 +2,32 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The run panel's browser is isolated from the app (#973), proven in a real
- * Electron: the app's cookie never reaches a page in the view, the view has
- * no Node and no bridge, it refuses file: and javascript:, and the app window
- * refuses to leave its origin. Run with `pnpm test:browser` (builds first).
+ * The desktop browser is a `<webview>` guest isolated from the app (#973), with
+ * sign-ins that outlive the app (#1411), proven in a real Electron. It runs
+ * twice on one scratch PRISMALENS_HOME and userData: `write`, then `read`.
+ * Run with `pnpm test:browser` (builds first).
  */
 
-import { appendFileSync, writeFileSync } from "node:fs";
+import {
+	appendFileSync,
+	existsSync,
+	readFileSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
-import { fileURLToPath } from "node:url";
-import { app, BrowserWindow, session } from "electron";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { homeTree } from "@prismalens/config";
+import { app, BrowserWindow, clipboard, session, webContents } from "electron";
 import { attachBrowser, guardAppWindow } from "../dist/browser-pane.js";
+
+const phase = ["write", "read"].find((p) => process.argv.includes(p));
 
 // A GUI Electron on Windows has no console to print to; the report goes to a file.
 const report =
 	process.env.PL_BROWSER_REPORT ??
 	new URL("../dist/browser-isolation.txt", import.meta.url);
-writeFileSync(report, "");
+if (phase !== "read") writeFileSync(report, "");
 const log = (line) =>
 	appendFileSync(
 		report,
@@ -28,7 +37,11 @@ const log = (line) =>
 setTimeout(() => {
 	log("FAIL timed out");
 	app.exit(2);
-}, 60_000).unref();
+}, 90_000).unref();
+// The connected window closing must not end the run.
+app.on("window-all-closed", () => {});
+// An app name of our own, so the user-agent claim has a name to catch.
+app.setName("PrismaLens");
 // Top-level await in an ESM main holds back `ready`; the test runs once the app is up.
 app
 	.whenReady()
@@ -38,19 +51,77 @@ app
 		app.exit(1);
 	});
 
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** True once `ready` holds, false after `ms`. */
+async function until(ready, ms = 5_000) {
+	const end = Date.now() + ms;
+	for (;;) {
+		if (await ready()) return true;
+		if (Date.now() > end) return false;
+		await wait(50);
+	}
+}
+
+const guests = () =>
+	webContents
+		.getAllWebContents()
+		.filter((c) => c.getType() === "webview" && !c.isDestroyed());
+
+const preload = () =>
+	fileURLToPath(new URL("../dist/preload.cjs", import.meta.url));
+
 async function main() {
+	if (!phase) throw new Error("pass `write` or `read`");
+	const home = process.env.PRISMALENS_HOME;
+	if (!home) throw new Error("PRISMALENS_HOME must name a scratch home");
+	log(`phase ${phase}`);
+
 	const seen = [];
+	const pages = {
+		"/sign-in": `<script>localStorage.setItem("pl_local","kept");document.cookie="pl_js=kept; Max-Age=3600";</script>`,
+		"/form": `<input id="f">`,
+	};
 	const server = createServer((req, res) => {
-		seen.push({ url: req.url, cookie: req.headers.cookie ?? null });
+		seen.push({
+			url: req.url,
+			cookie: req.headers.cookie ?? null,
+			ua: req.headers["user-agent"],
+			referer: req.headers.referer ?? null,
+		});
 		if (req.url === "/to-tel") {
 			res.writeHead(302, { location: "tel:123" });
 			res.end();
 			return;
 		}
+		if (req.url === "/auth") {
+			res.writeHead(401, { "www-authenticate": 'Basic realm="pl"' });
+			res.end("locked");
+			return;
+		}
+		if (req.url === "/worker.js") {
+			res.setHeader("content-type", "text/javascript");
+			res.end("postMessage(navigator.userAgent)");
+			return;
+		}
 		res.setHeader("content-type", "text/html");
-		res.end(`<!doctype html><title>${req.url}</title><p>${req.url}</p>`);
+		if (req.url === "/sign-in")
+			res.setHeader(
+				"set-cookie",
+				"pl_server=kept; Max-Age=3600; HttpOnly; Path=/",
+			);
+		res.end(
+			`<!doctype html><title>${req.url}</title><p>${req.url}</p>${pages[req.url] ?? ""}`,
+		);
 	});
-	await new Promise((r) => server.listen(0, "127.0.0.1", r));
+	// localStorage and cookies belong to an origin, so `read` needs `write`'s port.
+	const portFile = path.join(home, "browser-isolation-port");
+	const port = phase === "read" ? Number(readFileSync(portFile, "utf8")) : 0;
+	await new Promise((r, reject) => {
+		server.once("error", reject);
+		server.listen(port, "127.0.0.1", r);
+	});
+	if (phase === "write") writeFileSync(portFile, `${server.address().port}`);
 	const base = `http://127.0.0.1:${server.address().port}`;
 	const other = createServer((_req, res) => res.end("other"));
 	await new Promise((r) => other.listen(0, "127.0.0.1", r));
@@ -58,19 +129,74 @@ async function main() {
 
 	const results = {};
 	const check = (name, ok, detail) => {
-		results[name] = ok ? "pass" : `FAIL ${JSON.stringify(detail)}`;
+		results[name] = ok ? "pass" : "FAIL";
 		log(
 			`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` ${JSON.stringify(detail)}`}`,
 		);
 	};
-	const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+	const finish = () => {
+		const failed = Object.values(results).filter((v) => v !== "pass");
+		log(
+			failed.length
+				? `${phase}: ${failed.length} failed`
+				: `${phase}: all passed`,
+		);
+		server.close();
+		other.close();
+		app.exit(failed.length ? 1 : 0);
+	};
 
-	log("ready");
+	const appUa = app.userAgentFallback;
 	await session.defaultSession.cookies.set({
 		url: base,
 		name: "prismalens_device",
 		value: "app-secret",
 	});
+
+	const secret = path.join(home, "secret.txt");
+	writeFileSync(secret, "pl-file-secret");
+	const fileUrl = pathToFileURL(secret).href;
+	const evilPreload = path.join(home, "evil-preload.cjs");
+	writeFileSync(
+		evilPreload,
+		`addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.evil = "1"; });`,
+	);
+	const evilPreloadUrl = pathToFileURL(evilPreload).href;
+
+	/** Appends a `<webview>` to the app page with whatever attributes it asks for. */
+	const inject = (win, attributes) =>
+		win.webContents.executeJavaScript(
+			`(() => { const w = document.createElement("webview");
+			for (const [k, v] of Object.entries(${JSON.stringify(attributes)})) w.setAttribute(k, v);
+			w.style.cssText = "display:flex;width:200px;height:100px";
+			document.body.append(w); })()`,
+		);
+
+	// A window connected to another server: main gives it no webview tag and no flag.
+	const remote = new BrowserWindow({
+		show: false,
+		webPreferences: {
+			contextIsolation: true,
+			nodeIntegration: false,
+			preload: preload(),
+		},
+	});
+	await remote.loadURL(`${base}/connected`);
+	const remoteBridge = await remote.webContents.executeJavaScript(
+		"typeof window.prismalensDesktop?.browser",
+	);
+	await inject(remote, { src: `${base}/from-connected` });
+	await wait(800);
+	check(
+		"a connected window has no browser bridge and attaches no guest",
+		remoteBridge === "undefined" &&
+			guests().length === 0 &&
+			!seen.some((s) => s.url === "/from-connected"),
+		{ remoteBridge, guests: guests().length },
+	);
+	remote.close();
+	await wait(300);
+
 	const win = new BrowserWindow({
 		show: false,
 		width: 1200,
@@ -78,29 +204,125 @@ async function main() {
 		webPreferences: {
 			contextIsolation: true,
 			nodeIntegration: false,
-			preload: fileURLToPath(new URL("../dist/preload.cjs", import.meta.url)),
+			webviewTag: true,
+			additionalArguments: ["--pl-browser"],
+			preload: preload(),
 		},
 	});
 	guardAppWindow(win, () => base);
 	attachBrowser(win, () => base, true);
 	await win.loadURL(`${base}/app`);
 
-	// The app drives the view through its bridge, as the panel does.
-	await win.webContents.executeJavaScript(
-		`window.prismalensDesktop.browser.open(${JSON.stringify(`${base}/page`)}); window.prismalensDesktop.browser.setBounds({x:0,y:0,width:600,height:400});`,
+	// The app page's guest layer. Its webview asks for everything main must strip.
+	const hostile = {
+		partition: "persist:evil",
+		preload: evilPreloadUrl,
+		nodeintegration: "",
+		useragent: "EvilAgent",
+		httpreferrer: "http://evil.example/",
+	};
+	const bridged = await win.webContents.executeJavaScript(
+		`(() => { const b = window.prismalensDesktop.browser;
+		window.__s = []; window.__tokens = [];
+		b.onState((s) => window.__s.push(s));
+		if (typeof b.onGuest !== "function") return false;
+		b.onGuest((token) => {
+			window.__tokens.push(token);
+			const old = document.querySelector("webview[data-guest]");
+			if (token && old?.getAttribute("src") === "about:blank#" + token) return;
+			old?.remove();
+			if (!token) return;
+			const w = document.createElement("webview");
+			w.dataset.guest = "";
+			for (const [k, v] of Object.entries(${JSON.stringify(hostile)})) w.setAttribute(k, v);
+			w.setAttribute("src", "about:blank#" + token);
+			w.style.cssText = "display:flex;width:600px;height:400px";
+			document.body.append(w);
+		});
+		return true; })()`,
 	);
-	await wait(1500);
-	const view = win.contentView.children.find((c) => c.webContents);
+	check("the local window's bridge offers a guest", bridged === true, bridged);
+	if (!bridged) return finish();
+
+	const app$ = (code) => win.webContents.executeJavaScript(code);
+	const state = () => app$("window.__s.at(-1)");
+	const open = (url) =>
+		app$(`window.prismalensDesktop.browser.open(${JSON.stringify(url)})`);
+	let guest;
+	const go = async (url) => {
+		await open(url);
+		return until(() => {
+			guest = guests()[0];
+			return guest?.getURL() === url && !guest.isLoadingMainFrame();
+		});
+	};
+	const inGuest = (code, gesture) => guest.executeJavaScript(code, gesture);
+	const tryInGuest = async (code) => {
+		await inGuest(code).catch(() => {});
+		await wait(500);
+	};
+
+	const first = phase === "write" ? `${base}/sign-in` : `${base}/page`;
+	const attached = await go(first);
 	check(
-		"the view exists and loaded the page",
-		!!view && view.webContents.getURL() === `${base}/page`,
-		view?.webContents.getURL(),
+		"one guest attaches and loads the page",
+		attached && guests().length === 1,
+		{
+			url: guest?.getURL(),
+			guests: guests().length,
+		},
+	);
+	if (!attached) return finish();
+
+	const profile = homeTree.browserDesktop();
+	check(
+		"the guest's profile is in the home, apart from the app's session",
+		guest.session !== session.defaultSession &&
+			path.resolve(guest.session.storagePath ?? "") === path.resolve(profile),
+		{ storagePath: guest.session.storagePath, profile },
+	);
+	const opened = await state();
+	check(
+		"a profile this instance holds is not called temporary",
+		opened?.temporary === false,
+		opened,
 	);
 
+	const kept = () =>
+		inGuest(
+			`({ local: localStorage.getItem("pl_local"), cookie: document.cookie })`,
+		);
+	if (phase === "read") {
+		const request = seen.find((s) => s.url === "/page");
+		const values = await kept();
+		check(
+			"a cookie and a localStorage value survive a full quit and start",
+			request?.cookie?.includes("pl_server=kept") &&
+				values.cookie.includes("pl_js=kept") &&
+				values.local === "kept",
+			{ request, values },
+		);
+		check(
+			"the cookie and localStorage files are under the home's desktop profile",
+			existsSync(path.join(profile, "Network", "Cookies")) &&
+				existsSync(path.join(profile, "Local Storage")),
+			profile,
+		);
+		return finish();
+	}
+
+	const values = await kept();
+	check(
+		"the sign-in page set its cookie and localStorage value",
+		values.local === "kept" && values.cookie.includes("pl_js=kept"),
+		values,
+	);
+
+	await go(`${base}/page`);
 	const page = seen.find((s) => s.url === "/page");
 	check(
 		"the app's cookie was not sent to the page",
-		page && page.cookie === null,
+		!!page && !page.cookie?.includes("app-secret"),
 		page,
 	);
 	const appLoad = seen.find((s) => s.url === "/app");
@@ -110,47 +332,106 @@ async function main() {
 		appLoad,
 	);
 
-	const inside = await view.webContents.executeJavaScript(
-		`({ require: typeof require, process: typeof process, bridge: typeof window.prismalensDesktop, cookie: document.cookie })`,
+	const inside = await inGuest(
+		`({ require: typeof require, process: typeof process, bridge: typeof window.prismalensDesktop, cookie: document.cookie, evil: document.documentElement.dataset.evil ?? null, ua: navigator.userAgent })`,
 	);
 	check(
-		"no Node, no bridge, no app cookie inside the view",
+		"no Node, no bridge, no app cookie inside the guest",
 		inside.require === "undefined" &&
 			inside.process === "undefined" &&
 			inside.bridge === "undefined" &&
-			inside.cookie === "",
+			!inside.cookie.includes("app-secret"),
+		inside,
+	);
+	check(
+		"the webview's own preload, user agent and referrer are dropped",
+		inside.evil === null &&
+			inside.ua !== "EvilAgent" &&
+			!seen.some(
+				(s) => s.ua === "EvilAgent" || s.referer?.includes("evil.example"),
+			),
 		inside,
 	);
 
-	const before = view.webContents.getURL();
-	await view.webContents
-		.executeJavaScript(`location.href = "file:///etc/hosts"`)
-		.catch(() => {});
-	await wait(500);
+	const workerUa = await inGuest(
+		`new Promise((r) => { const w = new Worker("/worker.js"); w.onmessage = (e) => r(e.data); })`,
+	);
 	check(
-		"a page cannot navigate the view to file:",
-		view.webContents.getURL() === before,
-		view.webContents.getURL(),
+		"the run's default user agent names Electron (the test can see one)",
+		/Electron\//.test(appUa),
+		appUa,
+	);
+	check(
+		"the page, its worker and its requests send one user agent without Electron or the app's name",
+		inside.ua === workerUa &&
+			page?.ua === inside.ua &&
+			/Chrome\/\d/.test(inside.ua) &&
+			!/electron|prismalens/i.test(inside.ua),
+		{ page: inside.ua, worker: workerUa, request: page?.ua },
+	);
+	await app$(`fetch("/app-ua").then(() => 1)`);
+	check(
+		"the app's own session keeps its user agent",
+		seen.find((s) => s.url === "/app-ua")?.ua === appUa,
+		{ sent: seen.find((s) => s.url === "/app-ua")?.ua, appUa },
 	);
 
-	const states = [];
-	win.webContents.ipc?.on?.("noop", () => {});
-	await win.webContents.executeJavaScript(
-		`window.__s=[]; window.prismalensDesktop.browser.onState(s=>window.__s.push(s)); window.prismalensDesktop.browser.open("javascript:alert(1)");`,
+	// Every webview main did not just authorise, the used token included.
+	const used = await app$("window.__tokens.at(-1)");
+	for (const attributes of [
+		{ src: `${base}/evil-partition`, partition: "persist:evil" },
+		{ src: `${base}/evil-preload`, preload: evilPreloadUrl },
+		{ src: `${base}/evil-node`, nodeintegration: "" },
+		{ src: fileUrl },
+		{ src: "about:blank#forged" },
+		{ src: `about:blank#${used}` },
+	])
+		await inject(win, attributes);
+	await wait(1000);
+	check(
+		"an injected webview never attaches",
+		guests().length === 1 && !seen.some((s) => s.url.startsWith("/evil-")),
+		{ guests: guests().map((g) => g.getURL()), used },
 	);
+
+	for (const [name, code] of [
+		["webview.loadURL", `w.loadURL(${JSON.stringify(fileUrl)})`],
+		["the src attribute", `(w.src = ${JSON.stringify(fileUrl)})`],
+	]) {
+		await app$(
+			`(async () => { const w = document.querySelector("webview[data-guest]"); try { await ${code}; } catch {} })()`,
+		);
+		await wait(800);
+		const text = await inGuest("document.documentElement.innerText");
+		check(
+			`${name} with a file: address from the app page loads nothing`,
+			!text.includes("pl-file-secret"),
+			{ url: guest.getURL(), text },
+		);
+		await go(`${base}/page`);
+	}
+
+	const before = `${base}/page`;
+	await tryInGuest(`location.href = ${JSON.stringify(fileUrl)}`);
+	check(
+		"a page cannot navigate the guest to file:",
+		guest.getURL() === before,
+		guest.getURL(),
+	);
+
+	await app$("window.__s=[]");
+	await open("javascript:alert(1)");
 	await wait(300);
-	const refused = await win.webContents.executeJavaScript("window.__s.at(-1)");
-	states.push(refused);
+	const refused = await state();
 	check(
 		"the bridge refuses javascript: and says so",
-		refused?.refused === "javascript:alert(1)" &&
-			view.webContents.getURL() === before,
+		refused?.refused === "javascript:alert(1)" && guest.getURL() === before,
 		refused,
 	);
 
-	await win.webContents
-		.executeJavaScript(`location.href = ${JSON.stringify(`${foreign}/`)}`)
-		.catch(() => {});
+	await app$(`location.href = ${JSON.stringify(`${foreign}/`)}`).catch(
+		() => {},
+	);
 	await wait(500);
 	check(
 		"the app window does not leave its origin",
@@ -158,120 +439,142 @@ async function main() {
 		win.webContents.getURL(),
 	);
 
-	const perm = await view.webContents.executeJavaScript(
+	const perm = await inGuest(
 		`navigator.permissions.query({name:"geolocation"}).then(p=>p.state).catch(e=>String(e))`,
 	);
-	check("the view is refused permissions", perm === "denied", perm);
+	check("the guest is refused permissions", perm === "denied", perm);
 
 	// The guard itself, not Chromium's own rules: a mailto: link is refused and said (#977 OBJ-011).
-	await view.webContents
-		.executeJavaScript(`location.href = "mailto:ops@example.com"`)
-		.catch(() => {});
-	await wait(500);
-	const said = await win.webContents.executeJavaScript("window.__s.at(-1)");
+	await tryInGuest(`location.href = "mailto:ops@example.com"`);
+	const said = await state();
 	check(
-		"the view's guard refuses a page's mailto: and reports it",
-		said?.refused === "mailto:ops@example.com" &&
-			view.webContents.getURL() === before,
+		"the guest's guard refuses a page's mailto: and reports it",
+		said?.refused === "mailto:ops@example.com" && guest.getURL() === before,
 		said,
 	);
 
-	await win.webContents.executeJavaScript(
-		`window.prismalensDesktop.browser.open(${JSON.stringify(`${base}/page`)})`,
-	);
-	await wait(800);
-	const after = await win.webContents.executeJavaScript("window.__s.at(-1)");
+	await go(before);
+	await wait(300);
+	const after = await state();
 	check("a good navigation clears the refusal", after?.refused === null, after);
 
-	await view.webContents.executeJavaScript(
-		`window.open(${JSON.stringify(`${base}/popup`)})`,
-	);
-	await wait(800);
-	const blocked = await win.webContents.executeJavaScript("window.__s.at(-1)");
+	await tryInGuest(`window.open(${JSON.stringify(`${base}/popup`)})`);
+	const blocked = await state();
 	check(
 		"a popup opens nowhere and is named for the user (#977 OBJ-019)",
 		BrowserWindow.getAllWindows().length === 1 &&
-			view.webContents.getURL() === `${base}/page` &&
+			guest.getURL() === before &&
+			!seen.some((s) => s.url === "/popup") &&
 			blocked?.popup === `${base}/popup`,
 		{ windows: BrowserWindow.getAllWindows().length, blocked },
 	);
 
 	// tel: and someapp: are not hosts: a page's link or its server's redirect to one is refused (#977 OBJ-017).
 	for (const target of ["tel:123", "someapp:/path"]) {
-		await view.webContents
-			.executeJavaScript(`location.href = ${JSON.stringify(target)}`)
-			.catch(() => {});
-		await wait(500);
-		const s = await win.webContents.executeJavaScript("window.__s.at(-1)");
+		await tryInGuest(`location.href = ${JSON.stringify(target)}`);
+		const s = await state();
 		check(
-			`the view's guard refuses a page's ${target}`,
-			s?.refused === target && view.webContents.getURL() === `${base}/page`,
+			`the guest's guard refuses a page's ${target}`,
+			s?.refused === target && guest.getURL() === before,
 			s,
 		);
 	}
 	// A good page first, so the refusal below can only come from the redirect guard.
-	await win.webContents.executeJavaScript(
-		`window.prismalensDesktop.browser.open(${JSON.stringify(`${base}/page`)})`,
-	);
-	await wait(800);
-	await view.webContents
-		.executeJavaScript(`location.href = ${JSON.stringify(`${base}/to-tel`)}`)
-		.catch(() => {});
-	await wait(800);
-	const redirected =
-		await win.webContents.executeJavaScript("window.__s.at(-1)");
+	await go(before);
+	await tryInGuest(`location.href = ${JSON.stringify(`${base}/to-tel`)}`);
+	const redirected = await state();
 	check(
-		"the view's redirect guard refuses a redirect to tel: and reports it",
-		redirected?.refused === "tel:123" &&
-			!view.webContents.getURL().startsWith("tel:"),
+		"the guest's redirect guard refuses a redirect to tel: and reports it",
+		redirected?.refused === "tel:123" && !guest.getURL().startsWith("tel:"),
 		redirected,
 	);
 
+	await go(`${base}/auth`);
+	await wait(300);
+	const login = await state();
+	check(
+		"a login box is never answered and is said (#977 OBJ-020)",
+		login?.login === true,
+		login,
+	);
+
+	await go(before);
 	const started = Date.now();
-	await view.webContents.executeJavaScript(`alert("x"); confirm("y"); 1`);
+	await inGuest(`alert("x"); confirm("y"); 1`);
 	check(
 		"a page cannot raise native dialogs",
 		Date.now() - started < 1000,
 		Date.now() - started,
 	);
 
-	await win.webContents.executeJavaScript(
-		`window.__s=[]; window.prismalensDesktop.browser.go("state")`,
-	);
+	// Real key events, through the browser's input path rather than the DOM.
+	await go(`${base}/form`);
+	win.show();
+	win.focus();
+	await app$(`document.querySelector("webview[data-guest]").focus()`);
+	guest.focus();
+	await inGuest(`document.getElementById("f").focus()`, true);
 	await wait(300);
-	const asked = await win.webContents.executeJavaScript("window.__s.at(-1)");
+	const press = (keyCode, modifiers = [], char = false) => {
+		guest.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+		if (char) guest.sendInputEvent({ type: "char", keyCode, modifiers });
+		guest.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+	};
+	const field = () => inGuest(`document.getElementById("f").value`);
+	for (const key of "hi") press(key, [], true);
+	await until(async () => (await field()) === "hi", 2_000);
+	const typed = await field();
+	check("key events type into a focused field", typed === "hi", typed);
+	// macOS pastes through the application menu, which sent input never reaches.
+	if (process.platform === "darwin")
+		log("skip Ctrl+V pastes: macOS routes Cmd+V through the application menu");
+	else {
+		const held = await clipboard.readText();
+		await clipboard.writeText("-pasted");
+		press("V", ["control"]);
+		await until(async () => (await field()) === "hi-pasted", 2_000);
+		const pasted = await field();
+		await clipboard.writeText(held);
+		check("Ctrl+V pastes into a focused field", pasted === "hi-pasted", pasted);
+	}
+
+	await app$(`window.__s=[]; window.prismalensDesktop.browser.go("state")`);
+	await wait(300);
+	const asked = await state();
 	check(
-		"a panel that mounts again can ask where the view is",
-		asked?.url?.startsWith(base) === true,
+		"a panel that mounts again can ask where the guest is",
+		asked?.url === `${base}/form`,
 		asked,
 	);
 
 	// A page that guards against leaving, with the user's activation: clear still ends it (#977 OBJ-021).
-	await win.webContents.executeJavaScript(
-		`window.prismalensDesktop.browser.open(${JSON.stringify(`${base}/unsaved`)})`,
-	);
-	await wait(800);
-	await view.webContents.executeJavaScript(
+	await go(`${base}/unsaved`);
+	await inGuest(
 		`window.addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }); 1`,
 		true,
 	);
-	const old = view.webContents;
-	await win.webContents.executeJavaScript(
-		`window.__s=[]; window.prismalensDesktop.browser.go("clear")`,
-	);
-	await wait(800);
-	const cleared = await win.webContents.executeJavaScript("window.__s.at(-1)");
+	const old = guest;
+	await app$(`window.__s=[]; window.prismalensDesktop.browser.go("clear")`);
+	await until(() => old.isDestroyed());
+	const cleared = {
+		destroyed: old.isDestroyed(),
+		token: await app$("window.__tokens.at(-1)"),
+		webviews: await app$(
+			`document.querySelectorAll("webview[data-guest]").length`,
+		),
+		state: await state(),
+	};
 	check(
 		"leaving a run ends its page, even one that asks to stay (#977 OBJ-012, OBJ-021)",
-		old.isDestroyed() &&
-			!win.contentView.children.some((c) => c.webContents) &&
-			cleared === null,
-		{ destroyed: old.isDestroyed(), cleared },
+		cleared.destroyed &&
+			cleared.token === null &&
+			cleared.webviews === 0 &&
+			cleared.state === null,
+		cleared,
 	);
 
-	const failed = Object.entries(results).filter(([, v]) => v !== "pass");
-	log(failed.length ? `${failed.length} failed` : "all passed");
-	server.close();
-	other.close();
-	app.exit(failed.length ? 1 : 0);
+	// What the app's quit does before it lets go.
+	const { flushBrowserSession } = await import("../dist/browser-session.js");
+	await flushBrowserSession();
+	finish();
 }
