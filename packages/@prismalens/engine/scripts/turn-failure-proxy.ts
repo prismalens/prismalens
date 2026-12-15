@@ -82,7 +82,8 @@ export async function startTurnFailureProxy(
 			if (up.body) for await (const part of up.body) res.write(part);
 			res.end();
 		} catch (e) {
-			res.writeHead(502).end(String(e));
+			if (res.headersSent) res.destroy();
+			else res.writeHead(502).end(String(e));
 		}
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

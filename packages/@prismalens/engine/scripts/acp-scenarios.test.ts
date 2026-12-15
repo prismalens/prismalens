@@ -91,14 +91,16 @@ describe("checkRow scripted answers", () => {
 	it("accepts Claude's no_progress refusal text only for refused", () => {
 		const observation = { ...seen(false), events: [tool, refusal, stalled] };
 		expect(checkRow("claude-code", "refused", observation)).toBeNull();
-		expect(checkRow("claude-code", "empty", observation)).toContain(
-			"events tool_result,agent_step,branch_done; tool ls ok",
+		expect(checkRow("claude-code", "empty", observation)).toBe(
+			"expected a tool followed by a turn marked empty (events tool_result,agent_step,branch_done; tool ls ok)",
 		);
 	});
 
 	describe.each(["empty", "refused"] as const)("%s", (expected) => {
 		const check = (...events: CanonicalEvent[]) =>
 			checkRow("opencode", expected, { ...seen(false), events });
+		const rejection = (details: string) =>
+			`expected a tool followed by a turn marked ${expected} (${details})`;
 
 		it("accepts a silent submission after a successful tool even with earlier narration", () => {
 			expect(check(tool, submitted)).toBeNull();
@@ -107,26 +109,26 @@ describe("checkRow scripted answers", () => {
 
 		it("accepts an explicit error only after a successful tool", () => {
 			expect(check(tool, error)).toBeNull();
-			expect(check(error)).toContain("events error; error provider stopped");
-			expect(check({ ...error, seq: 0 }, tool)).toContain("events error,tool_result");
+			expect(check(error)).toBe(rejection("events error; error provider stopped"));
+			expect(check({ ...error, seq: 0 }, tool)).toBe(rejection("events error,tool_result; tool ls ok; error provider stopped"));
 		});
 
 		it("requires a successful tool before branch completion", () => {
-			expect(check(submitted)).toContain("events branch_done");
-			expect(check({ ...submitted, seq: 0 }, tool)).toContain("events branch_done,tool_result");
+			expect(check(submitted)).toBe(rejection("events branch_done"));
+			expect(check({ ...submitted, seq: 0 }, tool)).toBe(rejection("events branch_done,tool_result; tool ls ok"));
 			const failed = { ...tool, result: { ...tool.result, ok: false, error: "denied" } };
-			expect(check(failed, submitted)).toContain("tool ls failed denied");
+			expect(check(failed, submitted)).toBe(rejection("events tool_result,branch_done; tool ls failed denied"));
 		});
 
 		it("rejects a tool without a terminal event", () => {
-			expect(check(tool)).toContain("events tool_result; tool ls ok");
+			expect(check(tool)).toBe(rejection("events tool_result; tool ls ok"));
 		});
 
 		it("rejects submitted text and a passing answer even with no_progress or an error", () => {
-			expect(check(tool, refusal, submitted)).toContain("events tool_result,agent_step,branch_done");
-			expect(check(tool, answer, submitted)).toContain("events tool_result,agent_step,branch_done");
-			expect(check(tool, answer, stalled)).toContain("events tool_result,agent_step,branch_done");
-			expect(check(tool, answer, error)).toContain("events tool_result,agent_step,error");
+			expect(check(tool, refusal, submitted)).toBe(rejection("events tool_result,agent_step,branch_done; tool ls ok"));
+			expect(check(tool, answer, submitted)).toBe(rejection("events tool_result,agent_step,branch_done; tool ls ok"));
+			expect(check(tool, answer, stalled)).toBe(rejection("events tool_result,agent_step,branch_done; tool ls ok"));
+			expect(check(tool, answer, error)).toBe(rejection("events tool_result,agent_step,error; tool ls ok; error provider stopped"));
 		});
 	});
 });

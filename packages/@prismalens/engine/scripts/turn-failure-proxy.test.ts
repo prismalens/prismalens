@@ -42,9 +42,9 @@ it("R7 forwards ordinary requests and rejects the user tool result on every atte
 				const response = await post(next);
 				return [response.status, (await response.json()).error.message];
 			};
-			expect(await failure()).toEqual([400, expect.stringContaining("R7-TURN-FAILED")]);
+			expect(await failure()).toEqual([400, "R7-TURN-FAILED"]);
 			expect(proxy.failed()).toBe(true);
-			expect(await failure()).toEqual([400, expect.stringContaining("R7-TURN-FAILED")]);
+			expect(await failure()).toEqual([400, "R7-TURN-FAILED"]);
 			expect(await (await post(first)).text()).toBe("upstream");
 			expect(forwarded).toEqual([
 				["POST", "/v1/messages", { messages: first }],
@@ -52,6 +52,38 @@ it("R7 forwards ordinary requests and rejects the user tool result on every atte
 				["POST", "/v1/messages", { messages: first }],
 			]);
 		} finally {
+			await proxy.close();
+		}
+	} finally {
+		upstream.close();
+		await once(upstream, "close");
+	}
+});
+
+it("aborts the downstream response when upstream fails after the first bytes", async () => {
+	const upstream = createServer();
+	upstream.listen(0, "127.0.0.1");
+	await once(upstream, "listening");
+	try {
+		const address = upstream.address();
+		if (!address || typeof address === "string") throw new Error("No loopback address");
+		const proxy = await startTurnFailureProxy(`http://127.0.0.1:${address.port}`);
+		const controller = new AbortController();
+		try {
+			const request = once(upstream, "request");
+			const downstream = fetch(proxy.url, { signal: controller.signal });
+			const [, response] = await request;
+			response.write("partial");
+			const received = await downstream;
+			expect(received.status).toBe(200);
+			if (!received.body) throw new Error("Missing response body");
+			const reader = received.body.getReader();
+			expect(await reader.read()).toEqual({ done: false, value: new TextEncoder().encode("partial") });
+			response.destroy();
+			await expect(reader.read()).rejects.toThrow("terminated");
+			expect(proxy.failed()).toBe(false);
+		} finally {
+			controller.abort();
 			await proxy.close();
 		}
 	} finally {

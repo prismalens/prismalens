@@ -150,7 +150,12 @@ describe("the scripted admission", () => {
 
 	it("calls pl_run_status before the shell and answers ADMISSION-OK", async () => {
 		expect((await reply([first])).tool_calls?.[0].function.name).toBe("pl_run_status");
-		expect((await reply([first, ...result("pl_run_status")])).tool_calls?.[0].function.name).toBe("bash");
+		const shell = (await reply([first, ...result("pl_run_status")])).tool_calls[0].function;
+		expect(shell.name).toBe("bash");
+		expect(JSON.parse(shell.arguments)).toEqual({
+			description: "Scenario step",
+			command: "node -p \"require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')\"",
+		});
 		expect((await reply([first, ...result("bash")])).content).toBe("ADMISSION-OK");
 	});
 

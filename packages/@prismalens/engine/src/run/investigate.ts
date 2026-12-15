@@ -131,6 +131,7 @@ import {
 	requestedSecrets,
 	StreamScrubber,
 	scrub,
+	secretForms,
 } from "./redact.js";
 import {
 	parseReport,
@@ -1062,14 +1063,24 @@ function wireChannel(
 ): string | null {
 	if (r.d === "out" || path[0] !== "held") return null;
 	const update = (
-		r.parsed as { params?: { update?: { sessionUpdate?: unknown } } } | null
-	)?.params?.update?.sessionUpdate;
+		r.parsed as {
+			params?: { update?: { sessionUpdate?: unknown; toolCallId?: string } };
+		} | null
+	)?.params?.update;
+	const kind = update?.sessionUpdate;
 	const text = path.slice(-2).join(".") === "content.text";
-	if (text && update === "agent_message_chunk") return "message";
-	if (text && update === "agent_thought_chunk") return "thought";
-	// Tool output is one text across calls, so a value split between two of them is caught.
-	if (text && (update === "tool_call" || update === "tool_call_update"))
-		return "tool";
+	if (text && kind === "agent_message_chunk") return "message";
+	if (text && kind === "agent_thought_chunk") return "thought";
+	// Content blocks can span calls. Terminal streams interleave, so join their chunks by call id.
+	if (kind === "tool_call" || kind === "tool_call_update") {
+		if (text) return "tool";
+		const field = path.slice(-3).join(".");
+		if (
+			field === "_meta.terminal_output_delta.data" ||
+			field === "_meta.terminal_output.data"
+		)
+			return `tool:${update?.toolCallId ?? ""}`;
+	}
 	return "";
 }
 
@@ -1090,11 +1101,6 @@ async function* sessionRun(
 	ends: (() => void)[],
 ): AsyncGenerator<CanonicalEvent> {
 	const descriptor = opts.descriptor ?? HARNESS_REGISTRY[opts.harness];
-	const adapter = new AcpAdapter({
-		runId: opts.runId,
-		branchId: "run",
-		...(opts.seqStart !== undefined ? { seqStart: opts.seqStart } : {}),
-	});
 	/** A turn's error as its event: the provider stop it was, or a refusal no rule names (#1334 L3-03). */
 	const stopError = (
 		end: Extract<TurnEnd, { error: string }>,
@@ -1150,6 +1156,12 @@ async function* sessionRun(
 		...(opts.secrets ?? []),
 		...(opts.shared?.hidden ?? []),
 	]);
+	const adapter = new AcpAdapter({
+		runId: opts.runId,
+		branchId: "run",
+		outputSecrets: secretForms(hidden),
+		...(opts.seqStart !== undefined ? { seqStart: opts.seqStart } : {}),
+	});
 	const write = (r: WireRecord): void => {
 		const m = r.held === r.parsed ? r.m : JSON.stringify(r.held);
 		try {
