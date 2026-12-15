@@ -1181,7 +1181,9 @@
 					"key": "turbo-${{ runner.os }}-${{ github.sha }}",
 					"restore-keys": "turbo-${{ runner.os }}-"
 				},
-				"env": null
+				"env": {
+					"SEGMENT_DOWNLOAD_TIMEOUT_MINS": "2"
+				}
 			},
 			{
 				"run": "pnpm build",
