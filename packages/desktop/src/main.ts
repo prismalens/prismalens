@@ -70,7 +70,10 @@ import {
 	guardAppWindow,
 	navigateWindow,
 } from "./browser-pane.js";
-import { flushBrowserSession } from "./browser-session.js";
+import {
+	flushBrowserSession,
+	prepareBrowserSession,
+} from "./browser-session.js";
 import {
 	backgroundColor,
 	frameOptions,
@@ -2050,6 +2053,7 @@ if ("refused" in desktopHome) {
 } else if (!app.requestSingleInstanceLock()) {
 	app.quit();
 } else {
+	prepareBrowserSession();
 	app.on("second-instance", () => openWindow());
 	// Only the app's own page gets the key: never a frame from another origin (#931).
 	ipcMain.on(TERMINAL_KEY_CHANNEL, (event) => {

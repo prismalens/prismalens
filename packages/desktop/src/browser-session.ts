@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { homeTree } from "@prismalens/config";
+import {
+	acquireBrowserLock,
+	ensureAppDataDir,
+	homeTree,
+} from "@prismalens/config";
 import { app, type Session, session } from "electron";
+import { prepareProfileDirectory } from "./browser-permissions.js";
 
 interface BrowserProfile {
 	session: Session;
@@ -13,26 +15,41 @@ interface BrowserProfile {
 }
 let current: BrowserProfile | undefined;
 
-function openProfile(): BrowserProfile {
-	let lock: DatabaseSync | undefined;
+let guestPath: string | undefined;
+let temporary: BrowserProfile["temporary"] = "unavailable";
+
+export function prepareBrowserSession(): void {
+	let release: (() => void) | null = null;
 	try {
+		release = acquireBrowserLock(ensureAppDataDir());
+		if (!release) {
+			temporary = "locked";
+			return;
+		}
 		const path = homeTree.browserDesktop();
-		mkdirSync(path, { recursive: true });
-		// SQLite holds the OS lock across windows and releases it even after a crash (#1411).
-		lock = new DatabaseSync(join(path, "profile.lock"));
-		lock.exec("BEGIN EXCLUSIVE");
-		const profile = session.fromPath(path);
-		app.once("quit", () => lock?.close());
-		return { session: profile, temporary: null };
+		const root = prepareProfileDirectory(path);
+		// The macOS network sandbox only grants cookie writes inside sessionData (#1520).
+		app.setPath("sessionData", root);
+		app.once("quit", release);
+		guestPath = path;
 	} catch (error) {
-		lock?.close();
-		const busy =
-			error instanceof Error && "errcode" in error && error.errcode === 5;
-		return {
-			session: session.fromPartition("browser-temporary"),
-			temporary: busy ? "locked" : "unavailable",
-		};
+		release?.();
+		console.warn(
+			"Browser sign-ins are temporary because the profile could not be secured.",
+			error,
+		);
 	}
+}
+
+function openProfile(): BrowserProfile {
+	if (guestPath) {
+		try {
+			return { session: session.fromPath(guestPath), temporary: null };
+		} catch (error) {
+			console.warn("Could not open the browser profile.", error);
+		}
+	}
+	return { session: session.fromPartition("browser-temporary"), temporary };
 }
 
 function navigationHints(profile: Session, major: number) {
