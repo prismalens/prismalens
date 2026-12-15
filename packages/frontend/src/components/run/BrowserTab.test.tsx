@@ -142,9 +142,7 @@ describe("BrowserTab", () => {
 			await act(async () =>
 				root.render(<BrowserTab links={sampleLinks} runId="run-77" />),
 			);
-			const pane = container.querySelector(
-				'[data-testid="host-browser-pane"]',
-			);
+			const pane = container.querySelector('[data-testid="host-browser-pane"]');
 			expect(pane?.getAttribute("data-thread-id")).toBe("run-77");
 			expect(container.querySelector('[data-testid="browser-address"]')).toBe(
 				null,

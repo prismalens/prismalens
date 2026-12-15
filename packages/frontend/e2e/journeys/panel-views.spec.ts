@@ -461,9 +461,7 @@ test.describe("Panel browser (#973)", () => {
 		await expect(guest).toHaveCount(1);
 		await expect(guest).toHaveAttribute("src", "about:blank#guest-1");
 		const calls = () =>
-			page.evaluate(
-				() => (window as unknown as { __calls: object[] }).__calls,
-			);
+			page.evaluate(() => (window as unknown as { __calls: object[] }).__calls);
 		expect((await calls()).filter((c) => "open" in c)).toEqual([
 			{ open: "grafana.internal/d/x" },
 		]);
@@ -511,7 +509,9 @@ test.describe("Panel browser (#973)", () => {
 		await expect(slot).toBeVisible();
 		await expect(guest).toBeVisible();
 		expect(
-			await guest.evaluate((el) => (el as unknown as { __same?: boolean }).__same),
+			await guest.evaluate(
+				(el) => (el as unknown as { __same?: boolean }).__same,
+			),
 		).toBe(true);
 		await expect(guest).toHaveAttribute("src", "about:blank#guest-1");
 		// A dialog sits over the guest instead of the guest being moved or resized.
@@ -521,16 +521,16 @@ test.describe("Panel browser (#973)", () => {
 		const before = (await calls()).length;
 		await page.keyboard.press("?");
 		await expect(page.getByRole("dialog").last()).toBeVisible();
-		await expect
-			.poll(async () => (await topmost(center)).guest)
-			.toBe(false);
+		await expect.poll(async () => (await topmost(center)).guest).toBe(false);
 		expect((await topmost(center)).found).toBe(true);
 		await expect(guest).toHaveCount(1);
 		await page.keyboard.press("Escape");
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		await expect.poll(async () => (await topmost(center)).guest).toBe(true);
 		expect(
-			await guest.evaluate((el) => (el as unknown as { __same?: boolean }).__same),
+			await guest.evaluate(
+				(el) => (el as unknown as { __same?: boolean }).__same,
+			),
 		).toBe(true);
 		const all = await calls();
 		expect(all.filter((c) => "bounds" in c)).toEqual([]);
