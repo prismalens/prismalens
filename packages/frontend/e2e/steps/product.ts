@@ -8,8 +8,8 @@
  */
 
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
-import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
 
 export interface Made {
@@ -429,15 +429,10 @@ export async function asHostBrowser(page: Page, apiOrigin: string) {
 	return () => page.unroute(pattern, handler);
 }
 
-/** Opts runs into the fake adapters on PATH; Factory reset drops the opt-in with every setting. */
+/** Opts runs into the fake adapters on PATH again after Factory reset drops the opt-in with every setting. */
 export async function optIntoOwnAdapters(page: Page) {
-	const ownAdapter = Object.fromEntries(
-		HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].adapterPackage).map(
-			(id) => [id, true],
-		),
-	);
 	const res = await page.request.patch("/api/settings/harness", {
-		data: { ownAdapter },
+		data: { ownAdapter: OWN_ADAPTERS },
 	});
 	expect(res.ok(), await res.text()).toBe(true);
 }

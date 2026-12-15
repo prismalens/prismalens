@@ -10,6 +10,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { openHome } from "@prismalens/config";
 import { defineBddConfig } from "playwright-bdd";
 import { installFakeAgent } from "../../scripts/fakes/fake-acp-agent.mjs";
+import { seedOwnAdapters } from "./e2e/own-adapters";
 import { agentFreePath, type Stack, stackFor, workerCount } from "./e2e/stacks";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -154,6 +155,7 @@ if (!PL_UP && isRunner && !process.env.PLAYWRIGHT_BDD_GEN) {
 			env: stackEnv(stack),
 			stdio: "inherit",
 		});
+		seedOwnAdapters(stack.workspaceDir);
 	}
 	// Built once and run from dist: `nest start` per stack would rebuild one outDir concurrently.
 	if (!BASIC_ONLY)
