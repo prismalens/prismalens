@@ -64,7 +64,6 @@ import {
 	statusShort,
 	statusWord,
 } from "@/components/kit/Status";
-import type { EvidenceFiles } from "@/components/run/RunDetailsPanel";
 import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
@@ -80,6 +79,7 @@ import type {
 	ThreadPageControls,
 } from "@/components/shell/thread.actions";
 import { docksHere } from "@/components/thread/composer/decided";
+import type { EvidenceFiles } from "@/components/thread/panel/ThreadFilesAndSteps";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
@@ -257,12 +257,18 @@ const KindTab = lazyPart(
 	{ now: true },
 );
 const FilesPane = lazyPart(
-	() => import("@/components/run/RunDetailsPanel").then((m) => m.FilesPane),
+	() =>
+		import("@/components/thread/panel/ThreadFilesAndSteps").then(
+			(m) => m.FilesPane,
+		),
 	<Loading />,
 	{ now: true },
 );
 const StepsList = lazyPart(
-	() => import("@/components/run/RunDetailsPanel").then((m) => m.StepsList),
+	() =>
+		import("@/components/thread/panel/ThreadFilesAndSteps").then(
+			(m) => m.StepsList,
+		),
 	<Loading />,
 	{ now: true },
 );
@@ -617,7 +623,6 @@ export function ThreadPage({ id }: { id: string }) {
 			runId: id,
 			workspace,
 			touched: touchedFiles(run.steps, workspace, []),
-			links: [],
 			viewing,
 			onOpen: (f) => openFile(f),
 			onClose: () => openPanel({ panel: "changes" }),
@@ -625,7 +630,6 @@ export function ThreadPage({ id }: { id: string }) {
 			reads: viewing ? readsOf(viewing, run.steps, workspace) : [],
 			codeHost: null,
 			stepFile: fileOfStep,
-			onOpenHypotheses: () => {},
 		}),
 		[id, workspace, run.steps, viewing, fileOfStep, openFile, openPanel],
 	);

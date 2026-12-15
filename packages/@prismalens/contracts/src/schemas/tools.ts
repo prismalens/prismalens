@@ -73,8 +73,8 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Show the operator an HTML page",
 		describe: withRules(
-			`Publish one self-contained HTML page into this run, for something prose shows badly: a table of findings, a timeline, a chart drawn in inline SVG. Inline CSS and SVG only: scripts do not run and nothing is fetched, so external images, fonts and links will not load. Up to ${ARTIFACT_HTML_CHARS} characters. The operator sees it where you published it and can open it larger. Use it for a table, a timeline or a chart.`,
-			"prose or a report: answer in your message.",
+			`Publish a self-contained HTML page in the thread. Use it when the user asks for a page or when it helps explain a summary, report, table, timeline or impact chart. The user can read it inline or open it larger. Use static HTML, inline CSS and inline SVG. Scripts do not run and external resources do not load. Keep the HTML within ${ARTIFACT_HTML_CHARS} Unicode code points.`,
+			"interactive pages or content that needs external resources. Answer in chat when plain text is enough.",
 		),
 	}),
 	defineTool({

@@ -173,12 +173,17 @@ export const RecordedHypothesisSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RecordedHypothesis = z.infer<typeof RecordedHypothesisSchema>;
 
+// Keep the tool and stored page on the same code-point cap (#871).
+export const ArtifactHtmlSchema = /* @__PURE__ */ lazySchema(() =>
+	z.string().min(1).max(ARTIFACT_HTML_CHARS),
+);
+
 /** A self-contained HTML page the agent published during a run (#871); drawn sandboxed, never fetched. */
 export const ArtifactSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
 		title: z.string().min(1).max(120),
-		html: z.string().min(1).max(ARTIFACT_HTML_CHARS),
+		html: ArtifactHtmlSchema,
 		at: z.string(),
 	}),
 );

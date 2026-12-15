@@ -6,7 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { type EvidenceFiles, RunDetailsPanel } from "./RunDetailsPanel";
+import { type RunDetailsFiles, RunDetailsPanel } from "./RunDetailsPanel";
 import type { DetailSection } from "./run-details";
 import type { RunStep } from "./run-steps";
 
@@ -40,7 +40,7 @@ afterEach(async () => {
 	container.remove();
 });
 
-const defaultFiles: EvidenceFiles = {
+const defaultFiles: RunDetailsFiles = {
 	workspace: null,
 	touched: [],
 	runId: "run-1",

@@ -769,6 +769,25 @@ if (devices.status === 403) {
 	bad("GET /api/pairing/devices", `status ${devices.status}`);
 }
 
+const threads = await json("/api/thread-records?limit=1", {
+	headers: { cookie },
+});
+const page = await threads.json().catch(() => null);
+if (
+	threads.status === 200 &&
+	threads.headers.get("content-type")?.includes("json") &&
+	Array.isArray(page?.data) &&
+	page.data.length <= 1 &&
+	page.pagination?.limit === 1
+) {
+	ok("authenticated GET /api/thread-records 200 JSON with a thread page");
+} else {
+	bad(
+		"authenticated GET /api/thread-records",
+		`status ${threads.status}, expected a thread page with limit 1`,
+	);
+}
+
 const incidents = await fetch(`${base}/api/incidents`, { headers: { cookie } });
 const incidentsType = incidents.headers.get("content-type") ?? "";
 const incidentsBody = await incidents.text();
