@@ -8,7 +8,7 @@
  * 0.5 workspace, which 0.6.0 refuses to open (fslayout1 §2.4).
  */
 
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { parse, resolve } from "node:path";
 import { defineCommand } from "citty";
@@ -24,6 +24,7 @@ export function refuseReason(dir: string, home = homedir()): string | null {
 		return `${abs} is not a PrismaLens home`;
 	}
 	if (!existsSync(abs)) return `${abs} does not exist; nothing to reset`;
+	if (!lstatSync(abs).isDirectory()) return `${abs} is not a PrismaLens home`;
 	if (!existsSync(resolve(abs, WORKSPACE_MARKER))) {
 		return `${abs} has no ${WORKSPACE_MARKER}, so it is not a PrismaLens home`;
 	}
@@ -53,6 +54,7 @@ export default defineCommand({
 		const {
 			homePaths,
 			acquireBrowserLock,
+			BROWSER_LOCK_FILE,
 			acquireWorkspaceLock,
 			readWorkspaceLockState,
 		} = await import("@prismalens/config");
@@ -102,12 +104,35 @@ export default defineCommand({
 					return;
 				}
 			}
-			rmSync(dir, { recursive: true, force: true });
-			consola.success(`Deleted ${dir}. The next \`pl up\` starts from setup.`);
+			// Windows can't unlink the open lock. Keep the marker until the data is gone (#1520).
+			for (const name of readdirSync(dir)) {
+				if (
+					name !== BROWSER_LOCK_FILE &&
+					name !== WORKSPACE_MARKER &&
+					name !== "run"
+				)
+					rmSync(resolve(dir, name), { recursive: true, force: true });
+			}
+			rmSync(resolve(dir, "run"), { recursive: true, force: true });
+			rmSync(resolve(dir, WORKSPACE_MARKER));
 		} finally {
 			releaseBrowser?.();
 			release();
 		}
+		rmSync(resolve(dir, BROWSER_LOCK_FILE));
+		try {
+			rmdirSync(dir);
+		} catch (error) {
+			// A mounted home or a read-only parent can leave the empty directory.
+			if (
+				!["EACCES", "EPERM", "EBUSY", "EROFS"].includes(
+					(error as NodeJS.ErrnoException).code ?? "",
+				) ||
+				readdirSync(dir).length
+			)
+				throw error;
+		}
+		consola.success(`Reset ${dir}. The next \`pl up\` starts from setup.`);
 	},
 });
 
