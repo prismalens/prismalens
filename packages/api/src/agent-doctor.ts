@@ -27,10 +27,9 @@ import type { ResolvedInstance } from "./core/harness/agent-instance.service.js"
 import {
 	agentPair,
 	agentReadiness,
-	CURSOR_MOVED,
 	checkInputs,
 	checkRuntimeKey,
-	cursorMoved,
+	replacementNotice,
 } from "./core/harness/agent-readiness.js";
 import {
 	ChecksSnapshotSchema,
@@ -152,8 +151,9 @@ export async function agentDoctor(): Promise<string[]> {
 				settings.added?.includes(id) ||
 				settings.binaryPaths?.[id] ||
 				process.env.PRISMALENS_HARNESS === id;
-			if (await cursorMoved(settings)) {
-				if (saved) lines.push(row.label + ": " + CURSOR_MOVED);
+			const notice = await replacementNotice(id, settings);
+			if (notice) {
+				if (saved) lines.push(row.label + ": " + notice);
 				continue;
 			}
 			if (!saved && agentPair(id, settings).missing) continue;

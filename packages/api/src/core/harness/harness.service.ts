@@ -105,11 +105,10 @@ import {
 import {
 	agentPair,
 	agentReadiness,
-	CURSOR_MOVED,
 	checkInputs,
 	checkRuntimeKey,
-	cursorMoved,
 	launchVerdict,
+	replacementNotice,
 } from "./agent-readiness.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
 import {
@@ -1345,13 +1344,18 @@ export class HarnessService implements OnApplicationBootstrap {
 			this.installs?.compatibility?.(),
 		]);
 		if (epoch !== this.cacheEpoch) return this.launchSettings();
-		const moved = await cursorMoved({ ...settings, copies });
+		const unavailable: NonNullable<LaunchSettings["unavailable"]> = {};
+		for (const id of HARNESS_IDS) {
+			if (!HARNESS_REGISTRY[id].legacy) continue;
+			const notice = await replacementNotice(id, { ...settings, copies });
+			if (notice) unavailable[id] = notice;
+		}
 		if (epoch !== this.cacheEpoch) return this.launchSettings();
 		this.lastSettings = {
 			...settings,
 			copies,
 			compat,
-			...(moved ? { unavailable: { cursor: CURSOR_MOVED } } : {}),
+			unavailable,
 		};
 		return this.lastSettings;
 	}

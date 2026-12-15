@@ -11,6 +11,7 @@ import {
 	ratePair,
 } from "@prismalens/config/agent-compat";
 import {
+	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
 	harnessAuthPath,
@@ -104,19 +105,23 @@ function identity(path: string | null) {
 	}
 }
 
-export const CURSOR_MOVED =
-	"cursor-agent now runs Grok Build. Choose Grok Build and sign in there to use it.";
-
-let cursorProbe: { key: string; result: Promise<boolean> } | undefined;
+let aliasProbe: { key: string; result: Promise<boolean> } | undefined;
 
 // Both CLIs answer ACP, but the unified installer can put Grok behind cursor-agent.
-export async function cursorMoved(settings: HarnessSettings) {
-	const row = HARNESS_REGISTRY.cursor;
-	if (selectedCopy(row, launchProbeOf(settings, "cursor"))) return false;
-	const binary = agentPair("cursor", settings).binary;
-	if (!binary) return false;
-	const key = JSON.stringify(binary);
-	if (cursorProbe?.key !== key) {
+export async function replacementNotice(
+	id: HarnessId,
+	settings: HarnessSettings,
+) {
+	const row = HARNESS_REGISTRY[id];
+	const successorId = HARNESS_IDS.find(
+		(name) => name === row.legacy?.successor,
+	);
+	if (!successorId || selectedCopy(row, launchProbeOf(settings, id))) return;
+	const successor = HARNESS_REGISTRY[successorId];
+	const binary = agentPair(id, settings).binary;
+	if (!binary || !successor.binary) return;
+	const key = JSON.stringify([id, binary]);
+	if (aliasProbe?.key !== key) {
 		const result = probeVersion(binary[0], 2500, {
 			PATH: process.env.PATH,
 			SystemRoot: process.env.SystemRoot,
@@ -126,14 +131,15 @@ export async function cursorMoved(settings: HarnessSettings) {
 			USERPROFILE: process.env.USERPROFILE,
 		}).then((v) => {
 			if ("failure" in v) {
-				if (cursorProbe?.key === key) cursorProbe = undefined;
+				if (aliasProbe?.key === key) aliasProbe = undefined;
 				return false;
 			}
-			return v.product?.toLowerCase() === "grok";
+			return v.product?.toLowerCase() === successor.binary;
 		});
-		cursorProbe = { key, result };
+		aliasProbe = { key, result };
 	}
-	return cursorProbe.result;
+	if (await aliasProbe.result)
+		return `${row.binary} now runs ${successor.label}. Choose ${successor.label} and sign in there to use it.`;
 }
 
 export function agentPair(id: HarnessId, settings: HarnessSettings) {
