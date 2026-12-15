@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { ChildProcess, type SpawnOptions } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { constants, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -21,6 +21,26 @@ it("aborting a version probe sends SIGKILL and returns no version", async () => 
 		expect(child.exitCode !== null || child.signalCode !== null).toBe(true);
 	} finally {
 		kill.mockRestore();
+	}
+});
+
+it.each([
+	[
+		"Copilot's sentence-ending period",
+		"GitHub Copilot CLI 1.0.126.\nRun 'copilot update' to check for updates.\n",
+		"1.0.126",
+	],
+	["a dotted prerelease before a period", "tool 1.2.3-beta.1.\n", "1.2.3-beta.1"],
+	["Cursor's build suffix", "2026.12.10-bbb5732\n", "2026.12.10-bbb5732"],
+])("versionOf reads the version from output with %s", async (_name, printed, version) => {
+	const dir = mkdtempSync(join(tmpdir(), "version-of-"));
+	try {
+		const bin = join(dir, "tool");
+		writeFileSync(bin, `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(printed)});\n`);
+		chmodSync(bin, 0o755);
+		expect(await versionOf(bin)).toBe(version);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
 	}
 });
 

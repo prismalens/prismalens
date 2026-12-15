@@ -3,7 +3,14 @@
 
 // What a staged agent copy must answer before it is activated (#1398).
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -67,10 +74,53 @@ async function adapter(protocol: number, bundledVersion = "2.1.0") {
 	};
 }
 
+const CURSOR_BUILD = "2026.12.10-bbb5732";
+const CURSOR_ARCHIVE =
+	"https://downloads.cursor.com/lab/2026.12.10-bbb5732/linux/x64/agent-cli-package.tar.gz";
+
+/** A native CLI that prints `printed` for --version and answers ACP `initialize`. */
+async function nativeCli(
+	component: "cursor" | "opencode",
+	version: string,
+	printed: string,
+) {
+	const entry = join(dir, "fake-agent");
+	await writeFile(
+		entry,
+		`#!/usr/bin/env node
+if (process.argv.includes("--version")) {
+	process.stdout.write(${JSON.stringify(`${printed}\n`)});
+} else {
+	const methods = [];
+	require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
+		const { id, method } = JSON.parse(line);
+		methods.push(method);
+		require("node:fs").writeFileSync(${JSON.stringify(join(dir, "report.json"))}, JSON.stringify({ methods }));
+		const reply = method === "initialize"
+			? { result: { protocolVersion: 1, agentCapabilities: {}, authMethods: [] } }
+			: { error: { code: -32601, message: "Method not found" } };
+		process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...reply }) + "\\n");
+	});
+}
+`,
+	);
+	await chmod(entry, 0o755);
+	return { component, version, entry, pathDirs: [], env: {} };
+}
+
 const report = async () =>
 	JSON.parse(await readFile(join(dir, "report.json"), "utf8"));
 
 describe("staged agent qualification", () => {
+	it("reports the initialize facts contradicted by a managed adapter", async () => {
+		const reportFacts = vi.fn();
+		await qualifyAgent(await adapter(1), reportFacts);
+		expect(reportFacts.mock.calls).toEqual([[
+			["loadSession: registry true, agent false", "images: registry true, agent false",
+			 "embeddedContext: registry true, agent false", "directories: registry true, agent false"],
+		]]);
+	});
+
 	it("passes a supported adapter on initialize alone, in a disposable HOME without inherited credentials", async () => {
 		await expect(qualifyAgent(await adapter(1))).resolves.toBeUndefined();
 		const seen = await report();
@@ -109,5 +159,47 @@ describe("staged agent qualification", () => {
 				env: {},
 			}),
 		).rejects.toMatchObject({ code: "version" });
+	});
+
+	it("accepts the Cursor build its archive URL names, then asks it to initialize", async () => {
+		const staged = await nativeCli("cursor", "2026.12.10", CURSOR_BUILD);
+		await expect(
+			qualifyAgent({ ...staged, archiveUrl: CURSOR_ARCHIVE }),
+		).resolves.toBeUndefined();
+		expect((await report()).methods).toEqual(["initialize"]);
+	});
+
+	it.each([
+		["another hash", CURSOR_ARCHIVE, "2026.12.10-aaa1111"],
+		["another date", CURSOR_ARCHIVE, "2026.12.11-bbb5732"],
+		[
+			"a date other than the staged version, though its URL names it",
+			CURSOR_ARCHIVE.replace("2026.12.10", "2026.12.11"),
+			"2026.12.11-bbb5732",
+		],
+		["a longer suffix", CURSOR_ARCHIVE, `${CURSOR_BUILD}-beta`],
+		["no archive URL", undefined, CURSOR_BUILD],
+		[
+			"an archive URL on another host",
+			CURSOR_ARCHIVE.replace("downloads.cursor.com", "downloads.example.com"),
+			CURSOR_BUILD,
+		],
+	])("refuses a Cursor build with %s", async (_name, archiveUrl, printed) => {
+		const staged = await nativeCli("cursor", "2026.12.10", printed);
+		await expect(
+			qualifyAgent({ ...staged, archiveUrl }),
+		).rejects.toMatchObject({ code: "version" });
+		expect(existsSync(join(dir, "report.json"))).toBe(false);
+	});
+
+	it.each([undefined, "https://example.com/1.2.3-beta.1/opencode.tar.gz"])("refuses another agent's prerelease with archive URL %s", async (archiveUrl) => {
+		const staged = await nativeCli("opencode", "1.2.3", "1.2.3-beta.1");
+		await expect(
+			qualifyAgent({
+				...staged,
+				archiveUrl,
+			}),
+		).rejects.toMatchObject({ code: "version" });
+		expect(existsSync(join(dir, "report.json"))).toBe(false);
 	});
 });

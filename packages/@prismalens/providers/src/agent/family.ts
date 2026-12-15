@@ -116,6 +116,7 @@ export interface AgentFacts {
 			| { kind: "npm"; package: string; distTag: "latest" }
 			| { kind: "acp-registry"; id: string };
 		entry: string;
+		versionFormat?: "calendar";
 		pathDirs?: string[];
 		decompress?: "br";
 		env?: Record<string, string>;

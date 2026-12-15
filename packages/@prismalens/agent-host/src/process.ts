@@ -108,7 +108,7 @@ export function versionOf(
 			clearTimeout(timer);
 			resolve(
 				code === 0 && !signal?.aborted
-					? (/\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0] ?? null)
+					? (/\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0].replace(/\.$/, "") ?? null)
 					: null,
 			);
 		});
