@@ -65,6 +65,7 @@ vi.mock("@/lib/attention/use-attention", () => ({
 vi.mock("@/lib/attention/sound", () => ({ playNeedsYou: vi.fn() }));
 vi.mock("@/lib/random-id", () => ({ randomId: () => "sender-1" }));
 
+import { useAttentionToasts } from "@/lib/attention/attention-toasts";
 import { AttentionRuntime } from "./AttentionRuntime.js";
 
 const shown: { body: string; tag: string }[] = [];
@@ -87,9 +88,29 @@ function stubNotification(permission: NotificationPermission) {
 	vi.stubGlobal("Notification", FakeNotification);
 }
 
+/** Draws the visible toasts the way the toast layer's list does. */
+function VisibleToasts() {
+	return (
+		<ul>
+			{useAttentionToasts().map((t) => (
+				<li key={t.id}>{`${t.title}|${t.body}`}</li>
+			))}
+		</ul>
+	);
+}
+
+function App() {
+	return (
+		<>
+			<AttentionRuntime />
+			<VisibleToasts />
+		</>
+	);
+}
+
 async function mount() {
 	await act(async () => {
-		root.render(<AttentionRuntime />);
+		root.render(<App />);
 	});
 }
 
@@ -97,7 +118,7 @@ async function mount() {
 async function trigger() {
 	h.events = { data: [{}], isError: false };
 	await act(async () => {
-		root.render(<AttentionRuntime />);
+		root.render(<App />);
 	});
 }
 
@@ -127,6 +148,7 @@ beforeEach(() => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	host.remove();
+	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
 });
@@ -184,23 +206,54 @@ describe("AttentionRuntime reports notification permission", () => {
 });
 
 describe("AttentionRuntime serialises delivery calls", () => {
-	it("two triggers during a pending request wait and coalesce into one follow-up", async () => {
+	it("a focused tab's pending quiet answer, then a later app notice with a body, leaves that body visible", async () => {
+		h.focused = true;
+		vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		const notice = {
+			eventId: "ev-app",
+			threadId: "11111111-1111-4111-8111-111111111111",
+			kind: "failed",
+			channel: "app" as const,
+			sound: false,
+			interrupt: true,
+		};
 		let release: (d: Delivery) => void = () => {};
 		h.delivery.mockReset();
 		h.delivery
 			.mockImplementationOnce(() => new Promise<Delivery>((r) => (release = r)))
-			.mockResolvedValue(quiet);
+			.mockResolvedValueOnce({
+				notice,
+				active: ["ev-app"],
+				body: "A thread failed.",
+				target: null,
+			})
+			.mockResolvedValue({
+				notice: null,
+				active: ["ev-app"],
+				body: "A thread failed.",
+				target: null,
+			});
 		await mount();
 		expect(h.delivery).toHaveBeenCalledTimes(1);
-
 		await trigger();
 		await trigger();
 		expect(h.delivery).toHaveBeenCalledTimes(1);
+		expect(host.querySelectorAll("li")).toHaveLength(0);
 
 		await act(async () => release(quiet));
 		await advance(0);
 
-		expect(h.delivery).toHaveBeenCalledTimes(2);
+		expect({
+			calls: h.delivery.mock.calls.length,
+			toasts: [...host.querySelectorAll("li")].map((li) => li.textContent),
+		}).toEqual({ calls: 2, toasts: ["A thread failed.|Open thread"] });
+
+		await advance(25_000);
+		expect({
+			calls: h.delivery.mock.calls.length,
+			toasts: [...host.querySelectorAll("li")].map((li) => li.textContent),
+		}).toEqual({ calls: 3, toasts: ["A thread failed.|Open thread"] });
+		expect(shown).toEqual([]);
 	});
 });
 

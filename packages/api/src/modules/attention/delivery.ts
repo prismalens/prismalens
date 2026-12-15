@@ -33,6 +33,10 @@ class Device {
 export class DeliveryDesk {
 	private readonly devices = new Map<string, Device>();
 
+	needsBaseline(scope: string, client: DeliveryClient) {
+		return client.reset || !this.devices.get(scope)?.clients.has(client.id);
+	}
+
 	target(scope: string) {
 		const members = this.devices.get(scope)?.members;
 		if (!members?.size) return null;
@@ -68,7 +72,7 @@ export class DeliveryDesk {
 			device.clients.delete(client.id);
 			return null;
 		}
-		const first = !device.clients.has(client.id);
+		const baseline = this.needsBaseline(scope, client);
 		device.clients.set(client.id, { ...client, at: now });
 		const clients = [...device.clients.values()];
 		const capable = clients.filter(
@@ -87,11 +91,17 @@ export class DeliveryDesk {
 				!device.seen.has(e.id) &&
 				(e.occurredAt ?? Infinity) >= device.latestTime,
 		);
-		device.latestTime = Math.max(
-			device.latestTime,
-			events.at(-1)?.occurredAt ?? 0,
-		);
-		device.seen = new Set([...events.map((e) => e.id), ...hidden]);
+		// At the newest timestamp, remember only baseline history and IDs actually displayed.
+		// A later arrival can stay below the page until someone reads a visible event.
+		const latestTime = events.at(-1)?.occurredAt ?? 0;
+		if (latestTime > device.latestTime) {
+			device.latestTime = latestTime;
+			device.seen.clear();
+		}
+		if (baseline) for (const id of hidden) device.seen.add(id);
+		for (const event of events)
+			if ((event.occurredAt ?? device.latestTime) === device.latestTime)
+				device.seen.add(event.id);
 		const causes = new Set(events.map(cause));
 		for (const key of device.announced)
 			if (!causes.has(key)) device.announced.delete(key);
@@ -104,7 +114,7 @@ export class DeliveryDesk {
 		for (const e of events)
 			if (eligible.has(e.id) && device.nativeCauses.has(cause(e)))
 				device.members.set(e.id, e.threadId);
-		if (first || client.reset || !fresh.length) return null;
+		if (baseline || !fresh.length) return null;
 		const candidates = fresh
 			.filter((e) => !device.announced.has(cause(e)))
 			.map((event) => ({

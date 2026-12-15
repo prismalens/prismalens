@@ -472,6 +472,43 @@ it.each(["/api/thread-records", "/api/attention/delivery"])("keeps the delivery 
 	});
 }, 60_000);
 
+it("an event during a one-poll /api/thread-records outage shows one notification on recovery, with no delivery reset, and its click opens that thread", async () => {
+	const resets: boolean[] = [];
+	let down = false;
+	const { window, records } = await bootWindow(LOCAL, () => {
+		h.answer = (url, init) => {
+			if (url.pathname === "/api/thread-records" && down) return new Response(null, { status: 500 });
+			if (url.pathname !== "/api/attention/delivery" || init?.method !== "POST") return undefined;
+			const { reset } = JSON.parse(String(init.body)) as { reset: boolean };
+			resets.push(reset);
+			return Response.json(reset
+				? QUIET
+				: {
+					notice: { eventId: EVENT_ID, threadId: THREAD_ID, kind: "finished", channel: "native", interrupt: true, sound: false, count: 1 },
+					active: [EVENT_ID],
+					body: "A thread finished.",
+					target: { eventId: EVENT_ID, threadId: THREAD_ID },
+				});
+		};
+	});
+	const emitted = (kind: string) => h.emitted.filter((e) => e.kind === kind);
+	await vi.waitFor(() => expect(resets).toEqual([true]));
+	down = true;
+	records.push({ id: THREAD_ID, status: "completed", summary: "done", kind: "report" });
+	await vi.advanceTimersByTimeAsync(15_000);
+	expect({ resets, notifications: emitted("notification").length }).toEqual({ resets: [true], notifications: 0 });
+	down = false;
+	await vi.advanceTimersByTimeAsync(15_000);
+	await vi.waitFor(() => expect(emitted("notification")).toHaveLength(1));
+	window.sent.length = 0;
+	await h.command?.({ id: 1, op: "click-notification", index: 0 } as never);
+	expect({
+		resets,
+		notifications: emitted("notification").length,
+		routes: window.sent.filter(([c]) => c === "prismalens:route"),
+	}).toEqual({ resets: [true, false], notifications: 1, routes: [["prismalens:route", NOTIFICATION_PATH]] });
+}, 60_000);
+
 it("a sound-only burst cannot redirect an earlier visual notification", async () => {
 	const { window } = await clickNotification(false, async (delivery) => {
 		const threadId = "7f1c2b7e-3a54-4d0e-9b8a-0c5d7e9f1a24";

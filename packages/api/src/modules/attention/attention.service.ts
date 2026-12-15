@@ -200,6 +200,7 @@ export class AttentionService
 		const oldest = rows[0];
 		const hidden =
 			rows.length === DELIVERY_LIMIT &&
+			this.desk.needsBaseline(scope, client) &&
 			oldest &&
 			oldest.createdAt.getTime() === rows.at(-1)?.createdAt.getTime()
 				? await this.prisma.attentionEvent.findMany({

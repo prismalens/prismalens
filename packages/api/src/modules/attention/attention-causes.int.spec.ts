@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { AttentionKind, AwayView } from "@prismalens/contracts";
+import type { AttentionKind, AwayView, Delivery } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 
@@ -105,5 +105,99 @@ describe("attention: reading a turn keeps open causes (#1101 category 3)", () =>
 		expect(await unreadIds(threadId)).toEqual([needsYou]);
 		expect(await pl.api("/attention/read", { method: "POST", body: { ids: [needsYou] } })).toEqual({ marked: 1 });
 		expect(await unreadIds(threadId)).toEqual([]);
+	}, 30_000);
+});
+
+type Poll = { notice: Delivery | null; active: string[]; body: string };
+
+async function poll(id: string, over: Record<string, unknown> = {}): Promise<Poll> {
+	return pl.api<Poll>("/attention/delivery", {
+		method: "POST",
+		body: { id, shell: false, focused: false, viewing: null, native: true, ...over },
+	});
+}
+
+async function leave(...ids: string[]) {
+	for (const id of ids) await poll(id, { leave: true });
+}
+
+async function addFinished(threadId: string, id: string, createdAt: Date, ordinal = 0) {
+	const client = await pl.prisma();
+	await client.attentionEvent.create({
+		data: { id, investigationId: threadId, kind: "finished", status: "completed", detail: "answer", ordinal, generation: 0, notify: true, createdAt },
+	});
+}
+
+describe("attention delivery over HTTP", () => {
+	it("a full same-time baseline neither re-delivers the hidden tail nor drops a genuine arrival", async () => {
+		const clientId = `tab-${randomUUID()}`;
+		const { threadId } = await seed([]);
+		const client = await pl.prisma();
+		const at = new Date(Date.now() - 5 * MIN);
+		const ids = Array.from({ length: 202 }, () => randomUUID()).sort();
+		const [late, oldHidden, ...visible] = ids as [string, string, ...string[]];
+		expect(visible).toHaveLength(200);
+		try {
+			await client.attentionEvent.createMany({
+				data: [oldHidden, ...visible].map((id) => ({
+					id, investigationId: threadId, kind: "finished", status: "completed", detail: "answer", ordinal: 0, generation: 0, notify: true, createdAt: at,
+				})),
+			});
+			const base = await poll(clientId, { reset: true });
+			expect(base.notice).toBeNull();
+			expect(base.active).toHaveLength(200);
+
+			await addFinished(threadId, late, at);
+			expect((await poll(clientId)).notice).toBeNull();
+			expect((await poll(clientId)).notice).toBeNull();
+
+			const top = visible[visible.length - 1] as string;
+			expect(await pl.api("/attention/read", { method: "POST", body: { ids: [top] } })).toEqual({ marked: 1 });
+			expect((await poll(clientId)).notice).toBeNull();
+
+			const next = visible[visible.length - 2] as string;
+			expect(await pl.api("/attention/read", { method: "POST", body: { ids: [next] } })).toEqual({ marked: 1 });
+			const arrived = await poll(clientId);
+			expect(arrived.notice?.eventId).toBe(late);
+			expect(arrived.notice?.kind).toBe("finished");
+			expect((await poll(clientId)).notice).toBeNull();
+		} finally {
+			await leave(clientId);
+			await client.investigation.delete({ where: { id: threadId } });
+		}
+	}, 30_000);
+
+	it("a closed ask leaves unread through the scan, keeping only the answer", async () => {
+		const { threadId, ids } = await seed(["needs_you", "finished"]);
+		const client = await pl.prisma();
+		try {
+			expect(await unreadIds(threadId)).toEqual([...ids].sort());
+			await client.toolAsk.updateMany({ where: { threadId }, data: { status: "expired", closedAt: new Date() } });
+			const { AttentionService } = await import("./attention.service.js");
+			await pl.resolve<InstanceType<typeof AttentionService>>(AttentionService)!.scan();
+			expect(await unreadIds(threadId)).toEqual([ids[1] as string]);
+		} finally {
+			await client.investigation.delete({ where: { id: threadId } });
+		}
+	}, 30_000);
+
+	it("a denied background client stays quiet while a granted one gets the native notice", async () => {
+		const denied = `denied-${randomUUID()}`;
+		const granted = `granted-${randomUUID()}`;
+		const { threadId } = await seed([]);
+		const client = await pl.prisma();
+		const id = randomUUID();
+		try {
+			expect((await poll(denied, { reset: true, native: false })).notice).toBeNull();
+			expect((await poll(granted, { reset: true, native: true })).notice).toBeNull();
+			await addFinished(threadId, id, new Date());
+			expect((await poll(denied, { native: false })).notice).toBeNull();
+			const got = await poll(granted, { native: true });
+			expect(got.notice?.eventId).toBe(id);
+			expect(got.notice?.channel).toBe("native");
+		} finally {
+			await leave(denied, granted);
+			await client.investigation.delete({ where: { id: threadId } });
+		}
 	}, 30_000);
 });
