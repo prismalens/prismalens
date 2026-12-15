@@ -562,6 +562,51 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			});
 		});
 
+		it.each([
+			["key_rejected", "Invalid API key", 1],
+			["out_of_credit", "Insufficient credits", 1],
+			["spend_cap", "Spend cap reached", 1],
+			["rate_limited", "Rate limit exceeded", 5],
+			["usage_limit", "Session limit reached", 6],
+		] as const)("a sweep immediately after writing %s leaves Retry now to the user", async (mode, error, attempt) => {
+			const t = await thread({ error });
+			await say(t.id, [{ kind: "error", message: error, failure: { mode, attempt } }]);
+			const s = lifecycle();
+			if (mode === "usage_limit") {
+				const previous = await wakes.schedule(t.id, "limit", s.now(), "usage limit", { noTime: true }, attempt);
+				await wakes.finish(previous, "done", undefined, s.now());
+			}
+			const schedule = wakes.schedule.bind(wakes);
+			using write = vi.spyOn(wakes, "schedule").mockImplementationOnce(async (...args) => {
+				const id = await schedule(...args);
+				await s.process(s.now());
+				return id;
+			});
+			await s.onSettled(t.id, { outcome: "failed", error });
+			expect(write).toHaveBeenCalledOnce();
+			expect(await kinds(t.id)).not.toContain("resumed");
+			expect(dispatch.resumeInvestigation).not.toHaveBeenCalled();
+			expect(await wakes.latest(t.id, "limit")).toMatchObject({ state: "skipped", doneAt: s.now(), payload: { mode } });
+			expect(await s.retryNow(t.id)).toBe(true);
+			expect(await s.retryNow(t.id)).toBe(false);
+			expect(resumed).toHaveLength(1);
+		});
+
+		it("a sweep discards a limit skipped while waiting for the thread lock", async () => {
+			const t = await thread();
+			const s = lifecycle();
+			const id = await wakes.schedule(t.id, "limit", s.now(), "usage limit");
+			const lock = s.withThreadLock.bind(s);
+			using held = vi.spyOn(s, "withThreadLock").mockImplementationOnce(async (threadId, fn) => {
+				await lock(threadId, async () => { await wakes.finish(id, "skipped"); });
+				await lock(threadId, fn);
+			});
+			await s.process(s.now());
+			expect(await kinds(t.id)).not.toContain("resumed");
+			expect(dispatch.resumeInvestigation).not.toHaveBeenCalled();
+			expect(held).toHaveBeenCalledOnce();
+		});
+
 		it("retryNow on a Blocked thread resumes once and a second retryNow returns false", async () => {
 			const t = await thread({ status: "failed", error: "Invalid API key" });
 			const s = lifecycle();
