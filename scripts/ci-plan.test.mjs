@@ -30,6 +30,7 @@ import {
 	plan,
 	releaseMetadataOnly,
 	SCAN_PATHS,
+	syncDataOnly,
 	TIER_PACKAGES,
 	turboPackages,
 	WORKFLOW_JOBS,
@@ -1652,3 +1653,259 @@ test("ci.yml hands the area runners and the shadow plan to the browser workflow,
 		"${{ !cancelled() && inputs.shadow != '' }}",
 	);
 });
+
+const CONFIG = "packages/@prismalens/config/src";
+const CATALOGUE = `${CONFIG}/providers/model-catalogue.json`;
+const MAKERS = `${CONFIG}/providers/model-makers.json`;
+const MARKS = `${CONFIG}/acp-marks.json`;
+const REGISTRY = `${CONFIG}/acp-registry.json`;
+const COMPAT = `${CONFIG}/agent-compat.json`;
+const DATA_FILES = [CATALOGUE, MAKERS, MARKS, REGISTRY];
+
+const agentEntry = (/** @type {Record<string, unknown>} */ over = {}) => ({
+	id: "alpha",
+	name: "Alpha",
+	description: "An agent",
+	install: ["npm", "i", "alpha"],
+	distribution: { npm: { package: "alpha", version: "1.0.0" } },
+	...over,
+});
+
+/** A `show` serving `before` at HEAD^1 and `after` at HEAD; a missing file or a Error value throws. */
+const showOf =
+	(
+		/** @type {Record<string, unknown | undefined>} */ before,
+		/** @type {Record<string, unknown | undefined>} */ after,
+	) =>
+	(/** @type {string} */ rev, /** @type {string} */ file) => {
+		const side = rev === "HEAD^1" ? before : after;
+		const body = side[file];
+		if (body === undefined) throw new Error(`${rev}:${file} does not exist`);
+		return typeof body === "string" ? body : JSON.stringify(body);
+	};
+
+const ALPHA = agentEntry();
+const BETA = agentEntry({ id: "beta" });
+const COPY_ONLY = agentEntry({ id: "gamma", distribution: undefined });
+const OTHER = "packages/@prismalens/config/src/index.ts";
+const reg = (/** @type {unknown} */ b, /** @type {unknown} */ a) => ({
+	before: { [REGISTRY]: b },
+	after: { [REGISTRY]: a },
+});
+const obj = (
+	/** @type {string} */ file,
+	/** @type {unknown} */ b,
+	/** @type {unknown} */ a,
+) => ({
+	before: { [file]: b },
+	after: { [file]: a },
+});
+
+/** @type {[string, string[], { before: Record<string, unknown>, after: Record<string, unknown> }, boolean][]} */
+const SYNC_CASES = [
+	[
+		"a catalogue edit",
+		[CATALOGUE],
+		obj(CATALOGUE, { a: 1 }, { a: 2, b: 1 }),
+		true,
+	],
+	["a makers edit", [MAKERS], obj(MAKERS, { a: 1 }, { a: 2 }), true],
+	["a marks edit", [MARKS], obj(MARKS, { a: 1 }, {}), true],
+	[
+		"all four data files, registry text-only",
+		DATA_FILES,
+		{
+			before: {
+				[CATALOGUE]: { a: 1 },
+				[MAKERS]: { a: 1 },
+				[MARKS]: { a: 1 },
+				[REGISTRY]: [ALPHA],
+			},
+			after: {
+				[CATALOGUE]: { a: 2 },
+				[MAKERS]: { a: 2 },
+				[MARKS]: { a: 2 },
+				[REGISTRY]: [{ ...ALPHA, name: "Alpha 2", description: "New" }],
+			},
+		},
+		true,
+	],
+	[
+		"a registry name and description edit",
+		[REGISTRY],
+		reg([ALPHA, BETA], [{ ...ALPHA, name: "New", description: "New" }, BETA]),
+		true,
+	],
+	[
+		"a copy-only registry entry removed",
+		[REGISTRY],
+		reg([ALPHA, COPY_ONLY], [ALPHA]),
+		true,
+	],
+	[
+		"an entry with a distribution removed",
+		[REGISTRY],
+		reg([ALPHA, BETA], [ALPHA]),
+		false,
+	],
+	[
+		"a registry install change",
+		[REGISTRY],
+		reg([ALPHA], [{ ...ALPHA, install: ["npm", "i", "alpha@2"] }]),
+		false,
+	],
+	["a registry entry added", [REGISTRY], reg([ALPHA], [ALPHA, BETA]), false],
+	[
+		"a registry distribution change",
+		[REGISTRY],
+		reg(
+			[ALPHA],
+			[{ ...ALPHA, distribution: { npm: { package: "alpha", version: "2" } } }],
+		),
+		false,
+	],
+	[
+		"a registry distribution removed",
+		[REGISTRY],
+		reg([ALPHA], [{ ...ALPHA, distribution: undefined }]),
+		false,
+	],
+	[
+		"a registry distribution added",
+		[REGISTRY],
+		reg([COPY_ONLY], [{ ...COPY_ONLY, distribution: ALPHA.distribution }]),
+		false,
+	],
+	[
+		"a registry that is not an array",
+		[REGISTRY],
+		reg([ALPHA], { alpha: ALPHA }),
+		false,
+	],
+	[
+		"a data file missing at HEAD^1",
+		[CATALOGUE],
+		{ before: {}, after: { [CATALOGUE]: { a: 1 } } },
+		false,
+	],
+	[
+		"a data file missing at HEAD",
+		[MAKERS],
+		{ before: { [MAKERS]: { a: 1 } }, after: {} },
+		false,
+	],
+	[
+		"malformed JSON at HEAD",
+		[CATALOGUE],
+		obj(CATALOGUE, { a: 1 }, "{ not json"),
+		false,
+	],
+	["malformed JSON at HEAD^1", [REGISTRY], reg("[", [ALPHA]), false],
+	[
+		"a data file beside agent-compat.json",
+		[CATALOGUE, COMPAT],
+		{
+			before: { [CATALOGUE]: { a: 1 }, [COMPAT]: { a: 1 } },
+			after: { [CATALOGUE]: { a: 2 }, [COMPAT]: { a: 2 } },
+		},
+		false,
+	],
+	["agent-compat.json alone", [COMPAT], obj(COMPAT, { a: 1 }, { a: 2 }), false],
+	[
+		"a data file beside a source file",
+		[CATALOGUE, OTHER],
+		{
+			before: { [CATALOGUE]: { a: 1 }, [OTHER]: "{}" },
+			after: { [CATALOGUE]: { a: 2 }, [OTHER]: "{}" },
+		},
+		false,
+	],
+	[
+		"a providers/ JSON that is not a data path",
+		[`${CONFIG}/providers/other.json`],
+		obj(`${CONFIG}/providers/other.json`, { a: 1 }, { a: 2 }),
+		false,
+	],
+	[
+		"a data file name outside the config package",
+		["packages/frontend/src/providers/model-catalogue.json"],
+		obj(
+			"packages/frontend/src/providers/model-catalogue.json",
+			{ a: 1 },
+			{ a: 2 },
+		),
+		false,
+	],
+];
+
+for (const [name, files, { before, after }, expected] of SYNC_CASES)
+	test(`syncDataOnly is ${expected} for ${name}`, () => {
+		assert.equal(syncDataOnly(files, showOf(before, after)), expected);
+	});
+
+test("syncDataOnly is false for no files", () => {
+	assert.equal(syncDataOnly([], showOf({}, {})), false);
+});
+
+const SYNC_PLAN = {
+	files: [CATALOGUE, MAKERS],
+	packages: PACKAGES,
+	affected: ["@prismalens/config", "@prismalens/api", "prismalens"],
+	headRef: "chore/model-catalogue",
+	syncData: true,
+};
+
+test("a sync-data PR on chore/model-catalogue plans code, agents, proofs and data over the affected units, and nothing else", () => {
+	const p = pr(SYNC_PLAN);
+	assert.deepEqual(
+		{
+			code: p.code,
+			agents: p.agents,
+			proofs: p.proofs,
+			data: p.data,
+			units: p.units,
+			e2e: p.e2e,
+			intake: p.intake,
+			ship: p.ship,
+			sim: p.sim,
+			ownership: p.ownership,
+		},
+		{
+			code: true,
+			agents: true,
+			proofs: true,
+			data: true,
+			units: "affected",
+			e2e: false,
+			intake: false,
+			ship: false,
+			sim: false,
+			ownership: false,
+		},
+	);
+});
+
+const unnarrowed = (/** @type {ReturnType<typeof plan>} */ p) => {
+	const { data, ...rest } = p;
+	return rest;
+};
+
+/** @type {[string, Record<string, unknown>][]} */
+const NEVER_NARROW = [
+	["a draft PR", { draft: true }],
+	["the full-ci label", { labels: ["full-ci"] }],
+	["an ordinary branch", { headRef: "feat/x" }],
+	[
+		"a source file beside the data",
+		{ files: [CATALOGUE, MAKERS, "packages/@prismalens/engine/src/a.ts"] },
+	],
+	["the tool-search label", { labels: ["tool-search"] }],
+];
+
+for (const [name, over] of NEVER_NARROW)
+	test(`syncData never narrows the plan for ${name}`, () => {
+		const narrowed = pr({ ...SYNC_PLAN, ...over });
+		const baseline = pr({ ...SYNC_PLAN, ...over, syncData: false });
+		assert.notEqual(narrowed.data, true);
+		assert.deepEqual(unnarrowed(narrowed), unnarrowed(baseline));
+	});

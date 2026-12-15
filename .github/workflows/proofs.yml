@@ -18,6 +18,10 @@ on:
         required: false
         type: boolean
         default: true
+      data:
+        description: Use one scripted qualification for catalogue display data
+        type: boolean
+        default: false
       agents:
         description: Run the agent qualification legs
         required: false
@@ -415,7 +419,11 @@ jobs:
       - id: split
         env:
           LEGS: ${{ steps.legs.outputs.legs }}
+          DATA: ${{ inputs.data }}
         run: |
+          if [[ "$DATA" == true ]]; then
+            LEGS=$(jq -ce '[.[] | select(.harness == "codex" and .tier == 1)] | select(length == 1)' <<<"$LEGS")
+          fi
           legs=$(jq -c '[.[] | if .harness == "opencode" then . + {shard: 1}, . + {shard: 2} else . + {shard: 0} end]' <<<"$LEGS")
           echo "legs=$legs" >> "$GITHUB_OUTPUT"
 

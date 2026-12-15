@@ -35,6 +35,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 /** @typedef {"code" | "e2e" | "intake" | "ship" | "full" | "agents" | "scan" | "installer" | "ownership" | "sim"} Tier */
 /** @type {Tier[]} */
@@ -313,6 +314,50 @@ export const DATA = [
 	/^packages\/@prismalens\/config\/src\/(acp-registry|providers\/[^/]+)\.json$/,
 ];
 
+const CONFIG = "packages/@prismalens/config/src/";
+const REGISTRY = `${CONFIG}acp-registry.json`;
+const DISPLAY = new Set([
+	REGISTRY,
+	`${CONFIG}acp-marks.json`,
+	`${CONFIG}providers/model-catalogue.json`,
+	`${CONFIG}providers/model-makers.json`,
+]);
+const SYNC_BRANCH = "chore/model-catalogue";
+
+/** @param {string[]} files @param {(rev:string, file:string) => string} show */
+export function syncDataOnly(files, show) {
+	if (!files.length || !files.every((file) => DISPLAY.has(file))) return false;
+	try {
+		return files.every((file) => {
+			const before = JSON.parse(show("HEAD^1", file));
+			const after = JSON.parse(show("HEAD", file));
+			if (file !== REGISTRY)
+				return [before, after].every(
+					(v) => v !== null && typeof v === "object" && !Array.isArray(v),
+				);
+			if (!Array.isArray(before) || !Array.isArray(after)) return false;
+			// Only copy can change. Removing a bundled distribution changes what can launch.
+			const previous = new Map(before.map((entry) => [entry.id, entry]));
+			if (previous.size !== before.length) return false;
+			for (const entry of after) {
+				const { id, name, description } = entry;
+				const original = previous.get(id);
+				if (
+					!original ||
+					!isDeepStrictEqual(entry, { ...original, name, description })
+				)
+					return false;
+				previous.delete(id);
+			}
+			return [...previous.values()].every(
+				(entry) => !("distribution" in entry),
+			);
+		});
+	} catch {
+		return false;
+	}
+}
+
 /** @param {string} file @returns {Tier[]} */
 const outsideNeeds = (file) => OUTSIDE.find(([p]) => p.test(file))?.[1] ?? ALL;
 
@@ -355,12 +400,13 @@ const directlyChangesCli = (/** @type {string[]} */ files) =>
  *   draft?: boolean,
  *   readyOnPassedHead?: boolean,
  *   metadataOnly?: boolean,
+ *   syncData?: boolean,
  *   workflows?: Record<string, Tier[]>,
  *   e2ePlan?: import("./lib/e2e-areas.mjs").E2EPlan | null,
  * }} PlanInput `affected` is turbo's list of changed packages and their dependents; `null` when turbo could not say.
  * `workflows` holds `workflowNeeds` for each changed workflow in WORKFLOW_JOBS.
  * `e2ePlan` is scripts/lib/e2e-areas.mjs's `planE2e` for the change; null when it could not be computed.
- * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eShadow: string, e2eAreas: string, reason: string, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
+ * @typedef {{ skip: boolean, code: boolean, e2e: boolean, intake: boolean, ship: boolean, full: boolean, agents: boolean, scan: boolean, installer: boolean, ownership: boolean, sim: boolean, proofs: boolean, units: "all" | "affected", api: boolean, packages: boolean, e2eLinux: string, e2eBins: string, e2eShadow: string, e2eAreas: string, reason: string, data?: boolean, defer?: boolean, draft?: boolean, reused?: boolean }} PlanResult
  */
 
 /** What release-please writes (release-please-config.json), and nothing else. */
@@ -507,6 +553,7 @@ function planFull({
 	draft = false,
 	readyOnPassedHead = false,
 	metadataOnly = false,
+	syncData = false,
 	workflows = {},
 }) {
 	const on = (/** @type {Iterable<Tier>} */ tiers) => {
@@ -595,6 +642,22 @@ function planFull({
 		return {
 			...everything,
 			reason: `turbo did not list ${missed.name}, whose files changed: everything runs`,
+		};
+	if (
+		syncData &&
+		headRef === SYNC_BRANCH &&
+		!draft &&
+		!labels.includes("tool-search") &&
+		!outside.length &&
+		files.every((file) => DISPLAY.has(file))
+	)
+		return {
+			skip: false,
+			...on(["code", "agents"]),
+			units: /** @type {const} */ ("affected"),
+			data: true,
+			reason:
+				"catalogue display data: build, affected tests and one scripted qualification",
 		};
 	/** @type {Set<Tier>} */
 	const fromOutside = new Set(
@@ -879,6 +942,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		}
 	}
 	const result = plan({
+		syncData: env.HEAD_REF === SYNC_BRANCH && syncDataOnly(files, gitShow),
 		e2ePlan,
 		workflows,
 		metadataOnly,
@@ -906,6 +970,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 		`packages=${result.packages}`,
 		`full=${result.full}`,
 		`agents=${result.agents}`,
+		`data=${!!result.data}`,
 		`scan=${result.scan}`,
 		`installer=${result.installer}`,
 		`e2e_linux=${result.e2eLinux}`,
@@ -924,7 +989,7 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	if (env.GITHUB_STEP_SUMMARY)
 		appendFileSync(
 			env.GITHUB_STEP_SUMMARY,
-			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
+			`**CI plan:** ${result.reason} (code=${result.code}, e2e=${result.e2e}, intake=${result.intake}, ship=${result.ship}, full=${result.full}, agents=${result.agents}, data=${!!result.data}, scan=${result.scan}, installer=${result.installer}, ownership=${result.ownership}, sim=${result.sim}, proofs=${result.proofs}, units=${result.units}, api=${result.api})\n\n**E2E runners:** ${result.e2eAreas}\n`,
 		);
 }
 

@@ -346,6 +346,7 @@ test("a ci.yml run, PR or main, leaves macos-tests and macOS/Windows gate-side-c
 	assert.deepEqual(ci().jobs.proofs.with, {
 		full: "${{ needs.changes.outputs.full == 'true' }}",
 		agents: "${{ needs.changes.outputs.agents == 'true' }}",
+		data: "${{ needs.changes.outputs.data == 'true' }}",
 		code: "${{ needs.changes.outputs.code == 'true' }}",
 		ci: true,
 		scan: "${{ needs.changes.outputs.scan == 'true' }}",
@@ -382,6 +383,47 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 		ciProofs.with.scan,
 		"${{ needs.changes.outputs.scan == 'true' }}",
 	);
+});
+
+test("proofs.yml's data input defaults to false and only then narrows the split agent legs to codex tier 1", () => {
+	const proofs = workflow("proofs.yml");
+	const dataInput = proofs.on.workflow_call.inputs.data;
+	assert.equal(dataInput.type, "boolean");
+	assert.equal(dataInput.required ?? false, false);
+	assert.equal(dataInput.default, false);
+
+	const step = proofs.jobs["agent-legs"].steps.find((s) => s.id === "split");
+	assert.equal(step.env.DATA, "${{ inputs.data }}");
+	assert.match(step.run, /\[\[ "\$DATA" == true \]\]/);
+	assert.match(step.run, /select\(\.harness == "codex" and \.tier == 1\)/);
+
+	const legs = [
+		{ harness: "codex", tier: 1 },
+		{ harness: "codex", tier: 2 },
+		{ harness: "opencode", tier: 1 },
+	];
+	const run = (DATA) =>
+		JSON.parse(
+			(() => {
+				const out = join(mkdtempSync(join(tmpdir(), "pl-split-")), "out");
+				writeFileSync(out, "");
+				runStep(
+					step,
+					{ LEGS: JSON.stringify(legs), DATA, GITHUB_OUTPUT: out },
+					{},
+				);
+				return readFileSync(out, "utf8")
+					.replace(/^legs=/, "")
+					.trim();
+			})(),
+		);
+	assert.deepEqual(run("false"), [
+		{ harness: "codex", tier: 1, shard: 0 },
+		{ harness: "codex", tier: 2, shard: 0 },
+		{ harness: "opencode", tier: 1, shard: 1 },
+		{ harness: "opencode", tier: 1, shard: 2 },
+	]);
+	assert.deepEqual(run("true"), [{ harness: "codex", tier: 1, shard: 0 }]);
 });
 
 test("proofs.yml runs windows-tests beside macos-tests nightly with the api alone on the runner, and packed-service-launchd on full nightly runs", () => {

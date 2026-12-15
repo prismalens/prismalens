@@ -111,6 +111,7 @@
 			"with": {
 				"full": "${{ needs.changes.outputs.full == 'true' }}",
 				"agents": "${{ needs.changes.outputs.agents == 'true' }}",
+				"data": "${{ needs.changes.outputs.data == 'true' }}",
 				"code": "${{ needs.changes.outputs.code == 'true' }}",
 				"scan": "${{ needs.changes.outputs.scan == 'true' }}",
 				"ownership": "${{ needs.changes.outputs.ownership == 'true' }}",

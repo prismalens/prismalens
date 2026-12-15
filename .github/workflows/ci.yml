@@ -68,6 +68,7 @@ jobs:
       packages: ${{ steps.plan.outputs.packages }}
       full: ${{ steps.plan.outputs.full }}
       agents: ${{ steps.plan.outputs.agents }}
+      data: ${{ steps.plan.outputs.data }}
       scan: ${{ steps.plan.outputs.scan }}
       installer: ${{ steps.plan.outputs.installer }}
       e2e_linux: ${{ steps.plan.outputs.e2e_linux }}
@@ -878,6 +879,7 @@ jobs:
     with:
       full: ${{ needs.changes.outputs.full == 'true' }}
       agents: ${{ needs.changes.outputs.agents == 'true' }}
+      data: ${{ needs.changes.outputs.data == 'true' }}
       code: ${{ needs.changes.outputs.code == 'true' }}
       scan: ${{ needs.changes.outputs.scan == 'true' }}
       ownership: ${{ needs.changes.outputs.ownership == 'true' }}
