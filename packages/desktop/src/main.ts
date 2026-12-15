@@ -51,6 +51,8 @@ import {
 	Notification,
 	nativeImage,
 	nativeTheme,
+	powerMonitor,
+	powerSaveBlocker,
 	screen,
 	session,
 	shell,
@@ -101,6 +103,7 @@ import {
 	skipFirstRun,
 } from "./first-run.js";
 import { openDesktopHome, resolveDesktopHome } from "./home.js";
+import { KeepAwake } from "./keep-awake.js";
 import {
 	APP_USER_MODEL_ID,
 	applyLauncherPlan,
@@ -241,6 +244,7 @@ let stderrTail: string[] = [];
 /** A stop dialog is up; the poll must not stack a second one. */
 let stopShown = false;
 let running = 0;
+let keepAwake: KeepAwake | undefined;
 /** A newer release this copy's owner can install, once the check has found one. */
 let update: Update | null = null;
 let downloadedUpdate:
@@ -1079,6 +1083,7 @@ async function showStop(input: {
 	if (stopShown) return;
 	stopShown = true;
 	ready = false;
+	keepAwake?.setWorking(0);
 	refreshTray();
 	const d = stopDialog({ ...input, connection });
 	const { response } = await showBox({
@@ -1813,6 +1818,45 @@ function asset(name: string): string {
 	return fileURLToPath(new URL(`../assets/${name}`, import.meta.url));
 }
 
+function watchWorkingTurns(): void {
+	if (!pickFolderAvailable(baseUrl, connection !== null)) return;
+	const power = new KeepAwake(
+		join(app.getPath("userData"), "keep-awake.json"),
+		powerMonitor,
+		powerSaveBlocker,
+	);
+	keepAwake = power;
+	const poll = oneAtATime(async () => {
+		if (!ready || quitting) return;
+		let count = 0;
+		try {
+			const response = await fetch(`${baseUrl}/api/threads/working-count`, {
+				headers: { authorization: `Bearer ${deviceToken}` },
+				signal: AbortSignal.timeout(4000),
+			});
+			if (response.ok) {
+				const body: unknown = await response.json();
+				if (
+					body &&
+					typeof body === "object" &&
+					"count" in body &&
+					typeof body.count === "number"
+				)
+					count = body.count;
+			}
+		} catch {
+			// A lost backend must never keep this computer awake.
+		}
+		power.setWorking(ready && !quitting ? count : 0);
+	});
+	const timer = setInterval(poll, 5000);
+	app.once("before-quit", () => {
+		clearInterval(timer);
+		power.dispose();
+	});
+	void poll();
+}
+
 function startPolling(): void {
 	let previous = new Map<string, InvestigationSummary["status"]>();
 	let asking = new Map<string, string>();
@@ -2020,6 +2064,7 @@ async function refuseHome(home: {
 function afterBoot(): void {
 	booted = true;
 	buildTray();
+	watchWorkingTurns();
 	openWindow();
 	startPolling();
 	startUpdateChecks();
@@ -2038,6 +2083,17 @@ if ("refused" in desktopHome) {
 			event.sender === window?.webContents &&
 			event.senderFrame?.origin === new URL(baseUrl).origin;
 		event.returnValue = own ? (terminalKey ?? null) : null;
+	});
+	ipcMain.handle("prismalens:keep-awake", (event, enabled: unknown) => {
+		if (
+			!window ||
+			!trustedSender(event, window.webContents, baseUrl) ||
+			!keepAwake ||
+			quitting
+		)
+			return null;
+		if (typeof enabled === "boolean") keepAwake.setEnabled(enabled);
+		return keepAwake.enabled;
 	});
 	ipcMain.handle("prismalens:update", async (event, action: unknown) => {
 		if (

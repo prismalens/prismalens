@@ -8,6 +8,8 @@ import { contextBridge, ipcRenderer } from "electron";
 // The browser's channels match `browser.ts` (#973); main checks every sender.
 contextBridge.exposeInMainWorld("prismalensDesktop", {
 	platform: process.platform,
+	keepAwake: (enabled?: boolean) =>
+		ipcRenderer.invoke("prismalens:keep-awake", enabled),
 	update: (action: "status" | "check" | "restart") =>
 		ipcRenderer.invoke("prismalens:update", action),
 	setTheme: (theme: "light" | "dark") =>

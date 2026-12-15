@@ -29,6 +29,7 @@ export interface DesktopBrowser {
 
 /** What the Electron preload exposes (`packages/desktop/src/preload.cts`); absent in a browser. */
 interface DesktopBridge {
+	keepAwake?: (enabled?: boolean) => Promise<boolean | null>;
 	update?: (action: "status" | "check" | "restart") => Promise<{
 		phase: "idle" | "checking" | "downloading" | "ready" | "failed" | "current";
 		channel: "stable" | "nightly";
