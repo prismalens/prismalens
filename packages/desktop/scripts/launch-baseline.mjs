@@ -14,14 +14,14 @@ for proc in [root, *root.children(recursive=True)]:
         info = proc.memory_full_info()
         rows.append(dict(pid=proc.pid, rssBytes=info.rss, privateBytes=info.uss))
     except psutil.NoSuchProcess:
-        continue
+        sys.exit(f"Invalid packaged baseline: process {proc.pid} exited during sampling")
 print(json.dumps(rows))
 `;
 	return JSON.parse(
 		execFileSync(
 			process.platform === "win32" ? "python" : "python3",
 			["-c", script, String(pid)],
-			{ encoding: "utf8", timeout: 30_000 },
+			{ encoding: "utf8", timeout: 30_000, stdio: "pipe" },
 		),
 	);
 }

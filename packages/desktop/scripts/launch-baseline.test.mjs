@@ -3,8 +3,11 @@
 
 // The baseline of an installed launch (#1487): timings from the launch, and the memory of the app
 // and every process under it. A missing or mismatched sample is refused, not reported.
-import { describe, expect, it } from "vitest";
-import { launchBaseline } from "./launch-baseline.mjs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { launchBaseline, processMemory } from "./launch-baseline.mjs";
 
 const startedAt = 1_800_000_000_000;
 const APP = 4100;
@@ -49,6 +52,35 @@ const input = () => ({
 	shutdownMs: 850,
 });
 
+it("rejects a missing descendant even after sampling the shell and backend", () => {
+	const dir = mkdtempSync(join(tmpdir(), "baseline-"));
+	try {
+		writeFileSync(
+			join(dir, "psutil.py"),
+			`from types import SimpleNamespace
+class NoSuchProcess(Exception):
+    pass
+class Process:
+    def __init__(self, pid):
+        self.pid = pid
+    def children(self, recursive):
+        return [Process(${BACKEND}), Process(4300)] if recursive else []
+    def memory_full_info(self):
+        if self.pid == 4300:
+            raise NoSuchProcess(self.pid)
+        return SimpleNamespace(rss=100, uss=50)
+`,
+		);
+		vi.stubEnv("PYTHONPATH", dir);
+		expect(() => processMemory(APP)).toThrow(
+			/Invalid packaged baseline: process 4300 exited during sampling\s*$/,
+		);
+	} finally {
+		vi.unstubAllEnvs();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 describe("launchBaseline", () => {
 	it("times this pid's first healthy and first 200 tick from the launch, and sums every process's memory", () => {
 		expect(launchBaseline(input())).toStrictEqual({
@@ -73,22 +105,25 @@ describe("launchBaseline", () => {
 	};
 
 	it.each([
-		["the backend has no memory sample", without(BACKEND)],
-		["the app has no memory sample", without(APP)],
+		["the backend has no memory sample", "process tree", without(BACKEND)],
+		["the app has no memory sample", "process tree", without(APP)],
 		[
 			"the boot record is another backend's",
+			"backend",
 			(i) => {
 				i.boot.pid = OTHER;
 			},
 		],
 		[
 			"the boot record is absent",
+			"backend",
 			(i) => {
 				i.boot = undefined;
 			},
 		],
 		[
 			"this pid never reported healthy",
+			"healthyMs",
 			(i) => {
 				i.events = i.events.filter(
 					(e) => !(e.pid === APP && e.kind === "healthy"),
@@ -97,22 +132,32 @@ describe("launchBaseline", () => {
 		],
 		[
 			"this pid has no 200 tick",
+			"firstDbMs",
 			(i) => {
 				i.events = i.events.filter((e) => !(e.pid === APP && e.status === 200));
 			},
 		],
-		["a privateBytes is missing", privateBytes(undefined)],
-		["a privateBytes is not a number", privateBytes(Number.NaN)],
-		["a privateBytes is negative", privateBytes(-1)],
+		["a privateBytes is missing", "privateBytes", privateBytes(undefined)],
+		[
+			"a privateBytes is not a number",
+			"privateBytes",
+			privateBytes(Number.NaN),
+		],
+		["a privateBytes is negative", "privateBytes", privateBytes(-1)],
 		[
 			"the idle window is under 60 seconds",
+			"order",
 			(i) => {
 				i.idleMs = 59_999;
 			},
 		],
-	])("refuses a launch where %s", (_name, spoil) => {
+	])("refuses a launch where %s", (_name, field, spoil) => {
 		const spoiled = input();
 		spoil(spoiled);
-		expect(() => launchBaseline(spoiled)).toThrow(/Invalid packaged baseline/);
+		expect(() => launchBaseline(spoiled)).toThrow(
+			expect.objectContaining({
+				message: `Invalid packaged baseline: ${field}`,
+			}),
+		);
 	});
 });

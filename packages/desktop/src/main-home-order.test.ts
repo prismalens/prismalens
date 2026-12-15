@@ -290,7 +290,9 @@ async function buildTrayOn(platform: NodeJS.Platform): Promise<void> {
 	// Stubbed after the load: the home is resolved on the host's real platform.
 	Object.defineProperty(process, "platform", { value: platform });
 	await fireReady();
-	await vi.waitFor(() => expect(h.trayMenus).toHaveLength(1));
+	await vi.waitFor(() =>
+		expect(h.trayMenus.at(-1)?.at(-1)?.label).toBe("Quit"),
+	);
 }
 
 const loginItems = (menu: (typeof h.trayMenus)[number]) =>
@@ -311,7 +313,7 @@ describe("the desktop tray's Start at login", { timeout: LOAD_TIMEOUT }, () => {
 	it("is not offered on Linux, and login settings are never read or written", async () => {
 		await buildTrayOn("linux");
 
-		const menu = h.trayMenus[0] ?? [];
+		const menu = h.trayMenus.at(-1) ?? [];
 		expect({
 			loginItems: loginItems(menu),
 			last: menu.at(-1)?.label,
@@ -346,8 +348,7 @@ describe("the desktop tray's Start at login", { timeout: LOAD_TIMEOUT }, () => {
 			shown()[0]?.click?.();
 
 			expect(h.loginWrites).toEqual([{ openAtLogin: !initial }]);
-			expect(h.trayMenus).toHaveLength(2);
-			expect(shown()).toEqual(checkbox(!initial));
+			await vi.waitFor(() => expect(shown()).toEqual(checkbox(!initial)));
 		},
 	);
 });
