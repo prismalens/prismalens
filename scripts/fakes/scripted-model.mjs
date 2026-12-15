@@ -242,7 +242,46 @@ export function fixturesFor(harness) {
 		(/** @type {import("@copilotkit/aimock").FixtureFileEntry} */ e) =>
 			resolveEntry(e, tools, false),
 	);
-	return [...main, ...side];
+	if (harness !== "codex") return [...main, ...side];
+	// On Windows the pinned adapter sends review requests under the main model
+	// name. Match the review envelope before nested user text can trigger a row.
+	const review = side.find(
+		(fixture) => fixture.match.model === "codex-auto-review",
+	);
+	if (!review) throw new Error("Missing scripted Codex review fixture");
+	return [
+		{
+			match: {
+				model: "scripted",
+				predicate: (
+					/** @type {import("@copilotkit/aimock").ChatCompletionRequest} */ req,
+				) => {
+					const names = new Set(req.tools?.map((t) => t.function.name));
+					if (
+						names.size !== 3 ||
+						!["exec_command", "write_stdin", "view_image"].every((name) =>
+							names.has(name),
+						)
+					)
+						return false;
+					const user = req.messages.filter((m) => m.role === "user").at(-1);
+					if (!user) return false;
+					const text = textOf(user);
+					return (
+						text.startsWith(
+							"The following is the Codex agent history whose request action you are assessing.",
+						) ||
+						text.startsWith(
+							"The following is the Codex agent history added since your last approval assessment.",
+						)
+					);
+				},
+			},
+			response: review.response,
+		},
+		...main,
+		...side,
+	];
 }
 
 /**

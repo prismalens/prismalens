@@ -163,6 +163,62 @@ describe("the scripted admission", () => {
 	});
 });
 
+describe("the scripted Codex review", () => {
+	const prefixes = [
+		"The following is the Codex agent history whose request action you are assessing.",
+		"The following is the Codex agent history added since your last approval assessment.",
+	];
+	const tools = ["exec_command", "write_stdin", "view_image"];
+	const review = [{
+		type: "message",
+		content: [{
+			type: "output_text",
+			text: JSON.stringify({
+				outcome: "allow",
+				risk_level: "low",
+				user_authorization: "high",
+				rationale: "scripted",
+			}),
+		}],
+	}];
+
+	async function output(text: string, model = "scripted", names = tools) {
+		const server = await startScriptedModel("codex");
+		try {
+			const response = await fetch(server.openaiBaseUrl + "/responses", {
+				method: "POST",
+				headers: { authorization: `Bearer ${SCRIPTED_KEY}`, "content-type": "application/json" },
+				body: JSON.stringify({
+					model,
+					input: [{ role: "user", content: [{ type: "input_text", text }] }],
+					tools: names.map((name) => ({ type: "function", name })),
+				}),
+			});
+			if (!response.ok) throw new Error(await response.text());
+			return (await response.json()).output;
+		} finally {
+			await server.close();
+		}
+	}
+
+	it("returns only the structured assessment for the dedicated review model", async () => {
+		expect(await output("[row:answer]", "codex-auto-review", [])).toMatchObject(review);
+	});
+
+	it.each(prefixes)("assesses the nested row without calling its tool for %s", async (prefix) => {
+		expect(await output(`${prefix}\n[row:answer]`)).toMatchObject(review);
+	});
+
+	it.each(prefixes)("keeps admission on the shell path when quoting %s", async (prefix) => {
+		const prompt = `Quoted text: "${prefix}"\nADMISSION STEP, required: run exactly \`cat ./PRISMALENS_CWD_PROBE.txt\``;
+		expect(await output(prompt)).toMatchObject([{
+			type: "function_call",
+			name: "exec_command",
+			arguments: JSON.stringify({ cmd: "cat ./PRISMALENS_CWD_PROBE.txt" }),
+		}]);
+	});
+});
+
 describe("the behaviour matrix is well formed (#914)", () => {
 	const rows = matrixRows();
 
