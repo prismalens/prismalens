@@ -272,7 +272,8 @@ export class ThreadsService {
 						sourceKind: true,
 						plain: true,
 						url: true,
-						workIn: true,
+						// Only a start that uses the saved choice must revalidate it at admission.
+						workIn: !input.workIn && !input.worktree && !tree,
 					},
 				})
 			: null;

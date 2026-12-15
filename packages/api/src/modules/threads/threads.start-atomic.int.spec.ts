@@ -468,10 +468,11 @@ describe("Start: a borrowed checkout", () => {
 	});
 });
 
-describe("Start: a project that changes during preflight", () => {
-	it("a checkout choice whose project changed before the write is refused with a 409 and leaves nothing", async () => {
+describe("Start: a project whose saved choice changes during preflight", () => {
+	/** The saved Work in choice flips to a worktree after the thread's metadata resolves. */
+	async function flipPreferenceDuringPreflight(repositoryId: string) {
 		const prisma = await pl.prisma();
-		const repositoryId = await projectId();
+		await prisma.repository.update({ where: { id: repositoryId }, data: { workIn: "checkout" } });
 		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
 		const real = DispatchService.prototype.threadRunOf;
 		vi.spyOn(DispatchService.prototype, "threadRunOf").mockImplementationOnce(async function (
@@ -482,13 +483,31 @@ describe("Start: a project that changes during preflight", () => {
 			await prisma.repository.update({ where: { id: repositoryId }, data: { workIn: "worktree" } });
 			return out;
 		});
-		const body = { subject: { kind: "project", repositoryId }, text: "Rename the helper", workIn: "checkout" };
-		const refused = await send(body);
+	}
+
+	it("a start that relies on the saved choice is refused with a 409 and leaves nothing", async () => {
+		const repositoryId = await projectId();
+		await flipPreferenceDuringPreflight(repositoryId);
+		const refused = await send({ subject: { kind: "project", repositoryId }, text: "Rename the helper" });
 		expect(refused).toMatchObject({
 			status: 409,
 			body: { code: "CONFLICT", message: "The thread source changed. Refresh and try again." },
 		});
 		expect(await counts()).toEqual(EMPTY);
+	});
+
+	it("an explicit checkout choice ignores the flipped saved choice and starts with its lease and job", async () => {
+		const repositoryId = await projectId();
+		await flipPreferenceDuringPreflight(repositoryId);
+		const started = await send({
+			subject: { kind: "project", repositoryId },
+			text: "Rename the helper",
+			workIn: "checkout",
+		});
+		expect(started.status).toBe(200);
+		expect(started.body).toMatchObject({ queued: true });
+		expect(await counts()).toMatchObject({ threads: 1, jobs: 1, leases: 1 });
+		expect((await (await pl.prisma()).job.findFirstOrThrow()).id).toBe(started.body.jobId);
 	});
 });
 
