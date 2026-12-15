@@ -15,29 +15,56 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { icacls, windowsUserSid } from "@prismalens/config";
 
+// Chromium grants lpacContentNetworkService access in content/browser/network_sandbox.cc (#1520).
+const NETWORK_SERVICE =
+	"S-1-15-3-1024-395641907-2340533657-1796656376-1949871151-3167452726-3934347287-2361051074-3061173417";
+
+function restricted(acl: string, user: string): boolean {
+	const [header, ...entries] = acl.split("(");
+	if (!/^D:P(?:AR)?(?:AI)?$/.test(header)) return false;
+	const required = new Set([user, "SY", "BA"]);
+	const aliases = new Map([
+		["S-1-5-18", "SY"],
+		["S-1-5-32-544", "BA"],
+	]);
+	for (const entry of entries) {
+		const match = /^A;([A-Z]*);[A-Za-z0-9]+;;;([A-Z0-9-]+)\)$/.exec(entry);
+		if (!match) return false;
+		const [, flags, sid] = match;
+		const principal = aliases.get(sid) ?? sid;
+		if (principal === NETWORK_SERVICE) continue;
+		if (principal !== user && principal !== "SY" && principal !== "BA")
+			return false;
+		if (flags.includes("OI") && flags.includes("CI") && !flags.includes("IO"))
+			required.delete(principal);
+	}
+	return required.size === 0;
+}
+
 function restrictWindowsProfile(root: string) {
 	const sid = windowsUserSid();
 	const scratch = mkdtempSync(join(tmpdir(), "pl-acl-"));
 	const file = join(scratch, "acl");
-	const restricted = () => {
+	const readAcl = () => {
 		// /save emits SDDL independent of the Windows display language (#1520).
 		icacls([root, "/save", file, "/q"]);
-		const acl = readFileSync(file, "utf16le").trim().split(/\r?\n/).at(-1);
-		return acl === `D:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;FA;;;${sid})`;
+		return readFileSync(file, "utf16le").trim().split(/\r?\n/).at(-1) ?? "";
 	};
 	try {
 		const pending = join(root, ".restricting");
-		if (restricted() && !existsSync(pending)) return;
+		if (restricted(readAcl(), sid) && !existsSync(pending)) return;
 		mkdirSync(pending, { recursive: true });
 		const grants = [sid, "S-1-5-18", "S-1-5-32-544"].map(
 			(id) => `*${id}:(OI)(CI)F`,
 		);
 		icacls([root, "/inheritance:r", "/grant:r", ...grants]);
-		if (!restricted()) {
+		if (!restricted(readAcl(), sid)) {
 			// A moved profile can have explicit grants in addition to inherited ones.
 			icacls([root, "/reset"]);
 			icacls([root, "/inheritance:r", "/grant:r", ...grants]);
-			if (!restricted()) throw new Error("Unexpected browser permissions.");
+			const actual = readAcl();
+			if (!restricted(actual, sid))
+				throw new Error(`Unexpected browser permissions for ${sid}: ${actual}`);
 		}
 		icacls(["*", "/reset", "/T", "/L", "/q"], root);
 		rmdirSync(pending);
