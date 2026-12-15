@@ -72,6 +72,13 @@ export const codex = {
 			embeddedContext: true,
 			directories: true,
 		}),
+		sessionFailure: {
+			value: true,
+			via: "source",
+			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
+			where:
+				"dist/index.js:33070 clientSupportsAirCapability, :40171 getTerminalSessionFailureMeta, :52924 AIR_SESSION_FAILURE_KEY",
+		},
 		subagentsOnStop: {
 			value: {
 				stop: false,

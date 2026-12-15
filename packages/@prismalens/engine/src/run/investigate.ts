@@ -1258,6 +1258,7 @@ async function* sessionRun(
 	// The launcher's wall clock starts at spawn, in open().
 	let spawnedAt = Date.now();
 	const session = new AcpSession({
+		sessionFailure: descriptor.facts?.sessionFailure?.value,
 		command: launch.command,
 		args,
 		cwd: opts.cwd,
@@ -1354,6 +1355,7 @@ async function* sessionRun(
 
 	let text = "";
 	let sawEvidence = false;
+	let ranTool = false;
 	const ownCalls = new Set<string>();
 	/** The context the agent last reported, and whether PrismaLens's own compact turn runs (#1024). */
 	let lastUsed: number | undefined = opts.resume?.compact?.before;
@@ -1396,6 +1398,12 @@ async function* sessionRun(
 				const u = item.update;
 				// A sub-agent's words and state are its own: never the report's text, the run's usage or mode (#1025).
 				const main = !item.sessionId && !parentToolUseOf(u._meta);
+				if (
+					main &&
+					(u.sessionUpdate === "tool_call" ||
+						u.sessionUpdate === "tool_call_update")
+				)
+					ranTool = true;
 				if (main && u.sessionUpdate === "agent_message_chunk") {
 					const chunk = u.content;
 					text +=
@@ -1560,6 +1568,7 @@ async function* sessionRun(
 			} else if (item.kind === "nudge") {
 				yield* recordQueued();
 			} else if (item.kind === "harness_tool_call") {
+				ranTool = true;
 				if (opts.gateway && shown(`call:${item.call.callId ?? item.call.at}`))
 					yield adapter.harnessToolCall(
 						opts.gateway.serverName,
@@ -2069,6 +2078,8 @@ async function* sessionRun(
 			parts: PromptPart[],
 			command = false,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
+			ranTool = false;
+			const textStart = text.length;
 			const receipt = carried;
 			carried = [];
 			// A stop during startup found no turn to cancel; prompting now would wait out the prompt timeout.
@@ -2136,6 +2147,18 @@ async function* sessionRun(
 					}
 				}
 				if ("stop" in end) {
+					if (
+						end.stop === "end_turn" &&
+						!command &&
+						!opts.signal?.aborted &&
+						(opts.kind === "chat" ||
+							(opts.resume && opts.resume.kind !== "continue")) &&
+						!ranTool &&
+						!text.slice(textStart).trim()
+					)
+						return await ended({
+							error: "The agent stopped without an answer",
+						});
 					if (attempt > 1 && retried)
 						yield adapter.providerRetry(
 							retried,
@@ -2168,10 +2191,10 @@ async function* sessionRun(
 				if (opts.signal?.aborted) return await ended({ stop: "cancelled" });
 				attempt = next;
 				// A command turn is its own only text block; a note before it would break it.
-				const command =
+				const retryCommand =
 					parts[0]?.type === "text" &&
 					parts[0].text.trimStart().startsWith("/");
-				sent = command
+				sent = retryCommand
 					? parts
 					: [{ type: "text", text: PROVIDER_RETRY_NOTE }, ...parts];
 			}

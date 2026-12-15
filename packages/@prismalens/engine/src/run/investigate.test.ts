@@ -26,6 +26,7 @@ import type {
 } from "@prismalens/contracts/schemas";
 import { CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AcpUpdate } from "../adapter/acp-adapter.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import { AcpSession } from "../runner/acp-client.js";
 import { samePath, stubPathAdapter } from "./__fixtures__/path-adapter.js";
@@ -1113,6 +1114,53 @@ describe("runInvestigation over a fake ACP harness", () => {
 		);
 		expect(outcome).toMatchObject({ report: null, error: null, failureKind: "none" });
 		expect([finished, failed]).toEqual([0, 0]);
+	});
+
+	describe("chat turn completion", () => {
+		const message = (text: string): AcpUpdate => ({
+			sessionUpdate: "agent_message_chunk",
+			content: { type: "text", text },
+		});
+
+		async function chat(updates: AcpUpdate[], stopReason = "end_turn") {
+			const spy = vi.spyOn(AcpSession.prototype, "prompt").mockImplementation(async function* () {
+				for (const update of updates) yield { kind: "update", update };
+				yield { kind: "done", stopReason };
+			});
+			try {
+				return (await collect("ok", { kind: "chat", brief: "Read the notes" })).events;
+			} finally {
+				spy.mockRestore();
+			}
+		}
+
+		it.each(["", " \t\n"])("ends with an error for end_turn with no answer (%j)", async (reply) => {
+			const events = await chat(reply ? [message(reply)] : []);
+			expect(events.at(-1)).toMatchObject({ kind: "error", message: "The agent stopped without an answer" });
+			expect(events.map((event) => event.kind)).not.toContain("branch_done");
+		});
+
+		it("completes a tool-only turn", async () => {
+			const events = await chat([
+				{ sessionUpdate: "tool_call", toolCallId: "read", title: "Read notes", kind: "read", status: "completed" },
+			]);
+			expect(events.find((event) => event.kind === "tool_result")?.result).toMatchObject({
+				toolCallId: "read",
+				ok: true,
+			});
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		});
+
+		it("preserves cancellation when the agent returns no text", async () => {
+			const events = await chat([], "cancelled");
+			expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });
+		});
+
+		it("completes a turn with an answer", async () => {
+			const events = await chat([message("The pool recovered.")]);
+			expect(events.find((event) => event.kind === "agent_step")?.text).toBe("The pool recovered.");
+			expect(events.at(-1)?.kind).toBe("branch_done");
+		});
 	});
 
 	it("a chat run sends the message as the whole first turn and completes with no report (#673)", async () => {
