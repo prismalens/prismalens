@@ -18,7 +18,7 @@ test.describe("Hint: the only tooltip", () => {
 	test("opens on hover, never catches the pointer, and the trigger has no native title", async ({
 		page,
 	}) => {
-		await page.goto("/incidents");
+		await page.goto("/settings");
 		// The thread list renders once the app has hydrated, so the hover lands.
 		await expect(page.getByTestId("thread-list")).toBeVisible();
 		// The sidebar's Hide button: an icon whose name lives in its Hint.
@@ -53,7 +53,7 @@ test.describe("Hint: the only tooltip", () => {
 		test("does not open: tooltips render only where (hover: hover)", async ({
 			page,
 		}) => {
-			await page.goto("/incidents");
+			await page.goto("/settings");
 			expect(
 				await page.evaluate(() => matchMedia("(hover: hover)").matches),
 			).toBe(false);
@@ -240,7 +240,7 @@ test.describe("the breathing clock", () => {
 	test("the shell sets one phase from performance.now() % 2400, and a breathing element uses it", async ({
 		page,
 	}) => {
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await expect(page.getByTestId("sidebar")).toBeVisible();
 		const read = () =>
 			page.evaluate(() =>
@@ -266,7 +266,7 @@ test.describe("the breathing clock", () => {
 	test("every loop is paused while data-reconnecting is set", async ({
 		page,
 	}) => {
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await expect(page.getByTestId("sidebar")).toBeVisible();
 		await breathing(page);
 		const probe = page.locator("#probe-breathe");
@@ -285,7 +285,7 @@ test.describe("the breathing clock", () => {
 		test.use({ reducedMotion: "reduce" });
 
 		test("breathing stops", async ({ page }) => {
-			await page.goto("/incidents");
+			await page.goto("/new");
 			await expect(page.getByTestId("sidebar")).toBeVisible();
 			await breathing(page);
 			await expect(page.locator("#probe-breathe")).toHaveCSS(
@@ -336,7 +336,7 @@ for (const theme of ["dark", "light"] as const) {
 	test(`${theme}: keyboard focus draws one solid focus outline`, async ({
 		page,
 	}) => {
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await setTheme(page, theme);
 		const focus = await page.evaluate(() => {
 			const probe = document.createElement("i");

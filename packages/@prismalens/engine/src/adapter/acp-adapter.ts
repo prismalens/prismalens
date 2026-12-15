@@ -36,6 +36,7 @@ import {
 } from "@prismalens/contracts/schemas";
 import type { GatewayCall } from "../run/gateway.js";
 import { askIdentity, type PermissionOption } from "../run/permission.js";
+import { scrub } from "../run/redact.js";
 
 /**
  * The structural subset of an ACP `session/update` payload's `update` object the
@@ -120,6 +121,8 @@ export interface AdapterContext {
 	now?: () => Date;
 	/** Max chars retained in a tool-result preview. */
 	previewLimit?: number;
+	/** Raw and escaped values, longest first. */
+	outputSecrets?: readonly string[];
 	/** First `seq`; a follow-up continues after the stored events (#747). */
 	seqStart?: number;
 }
@@ -857,6 +860,7 @@ export class AcpAdapter {
 		const toolCallId = u.toolCallId ?? "";
 		const name = pickName(u);
 		this.toolMeta.set(toolCallId, { name, kind: u.kind, rawInput: u.rawInput });
+		this.retainOutput(toolCallId, u);
 		// The text the model produced before deciding on this call becomes the step's text.
 		const text = this.lane.text;
 		this.lane.text = "";
@@ -896,7 +900,10 @@ export class AcpAdapter {
 		const ok = u.status !== "failed";
 		const preview = ruleDenied(u._meta)
 			? RULE_DENIED
-			: truncate(toolOutputText(u) || (meta?.output ?? ""), this.previewLimit);
+			: truncate(
+					meta?.output ?? this.cleanOutput(toolOutputText(u)),
+					this.previewLimit,
+				);
 		return {
 			kind: "tool_result",
 			...this.base(),
@@ -912,11 +919,27 @@ export class AcpAdapter {
 		};
 	}
 
+	private cleanOutput(text: string): string {
+		return scrub(text, this.ctx.outputSecrets ?? []);
+	}
+
 	/** ACP sends only changed fields: a later bare `completed` must not lose output an earlier update carried. */
 	private retainOutput(toolCallId: string, u: AcpUpdate): void {
 		const meta = this.toolMeta.get(toolCallId);
+		if (!meta) return;
 		const text = toolOutputText(u);
-		if (meta && text) meta.output = text.slice(0, this.previewLimit + 1);
+		const delta = (
+			u._meta as { terminal_output_delta?: { data?: unknown } } | undefined
+		)?.terminal_output_delta?.data;
+		// Keep enough past the preview for the next delta to finish a secret crossing the cut.
+		const limit =
+			this.previewLimit + (this.ctx.outputSecrets?.[0]?.length ?? 1);
+		if (text) meta.output = this.cleanOutput(text).slice(0, limit);
+		else if (typeof delta === "string") {
+			const prior = meta.output ?? "";
+			if (prior.length < limit)
+				meta.output = this.cleanOutput(prior + delta).slice(0, limit);
+		}
 	}
 
 	/**

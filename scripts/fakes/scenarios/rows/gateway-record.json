@@ -97,7 +97,7 @@
 				"resultLacks": "not_found"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

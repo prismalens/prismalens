@@ -1,7 +1,7 @@
 {
 	"row": "gateway-ask-user",
 	"kind": "happy",
-	"title": "Asks the user one question through PrismaLens's pl_ask_user tool, which returns at once, then reports",
+	"title": "Asks the user one question through PrismaLens's pl_ask_user tool, which returns at once, then answers",
 	"run": {},
 	"expect": "gateway",
 	"na": {
@@ -53,7 +53,7 @@
 				"hasToolResult": true
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		},
 		{
@@ -61,7 +61,7 @@
 				"inConversation": "[row:gateway-ask-user]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

@@ -64,7 +64,7 @@ function underControls(page: Page, box: { left: number; right: number }) {
 
 // The desktop window's minWidth is 800 (packages/desktop/src/main.ts).
 for (const width of [800, 1024, 1440]) {
-	for (const path of [`/incidents/${INCIDENT_ID}`, "/incidents"]) {
+	for (const path of [`/incidents/${INCIDENT_ID}`, "/settings"]) {
 		test(`the title row sits above ${path} at ${width}px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			const header = await open(page, path, "win32");
@@ -91,14 +91,14 @@ test("macOS's traffic lights cover nothing on the brand row or the header", asyn
 }) => {
 	for (const width of [1024, 1440]) {
 		await page.setViewportSize({ width, height: 800 });
-		await open(page, `/incidents/${INCIDENT_ID}`, "darwin");
+		await open(page, "/settings", "darwin");
 		await expect.poll(() => underControls(page, CONTROLS.darwin)).toEqual([]);
 	}
 });
 
 test("the browser has no title row", async ({ page }) => {
 	await page.setViewportSize({ width: 1280, height: 800 });
-	const header = await open(page, `/incidents/${INCIDENT_ID}`);
+	const header = await open(page, "/settings");
 	expect((await header.boundingBox())?.y).toBe(0);
 	expect(await header.evaluate(region)).not.toBe("drag");
 	await expect(page.locator("[data-edge-right], [data-edge-left]")).toHaveCount(

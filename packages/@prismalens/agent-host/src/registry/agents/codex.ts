@@ -72,6 +72,13 @@ export const codex = {
 			embeddedContext: true,
 			directories: true,
 		}),
+		terminalOutputDelta: {
+			value: true,
+			via: "source",
+			verifiedAt: { cli: "0.172.0", adapter: "2.12.1" },
+			where:
+				"dist/index.js:37303,37351 AIR metadata disables implicit terminal_output_delta",
+		},
 		sessionFailure: {
 			value: true,
 			via: "source",

@@ -42,26 +42,20 @@ import {
 	type PermissionPolicy,
 } from "../src/run/permission.js";
 import { AcpSession } from "../src/runner/acp-client.js";
-import { parseTranscript } from "./admission-checks.js";
+import {
+	answered,
+	parseTranscript,
+	type WireLine,
+} from "./admission-checks.js";
 import { startStubGateway } from "./stub-gateway.js";
 
 export const ROW_RUN_ID = "00000000-0000-4000-8000-0000000000a1";
 const DEFAULT_PROMPT_MS = 120_000;
 
 export const CONTEXT: InvestigationContext = {
-	alerts: [
-		{
-			alertname: "ScenarioProbe",
-			severity: "warning",
-			labels: { service: "scenario" },
-			annotations: {
-				description:
-					"Synthetic alert for the behaviour matrix. Find the repository's main entry point and name the file.",
-			},
-			startsAt: "2026-01-01T00:00:00.000Z",
-		},
-	],
-	service: { name: "scenario" },
+	mode: "project-chat",
+	alerts: [],
+	thread: { subject: "none" },
 };
 
 /** The person at the run's card: allows each ask once, or refuses it. */
@@ -73,6 +67,27 @@ export const answerPolicy =
 			? { allow: true, optionId: allow.optionId, outcome: "approved" }
 			: deny(req, "denied", "the matrix row refuses every ask");
 	};
+
+/** A blank-turn fallback must not mask an adapter that dropped its terminal error. */
+export function hasTerminalFailure(lines: WireLine[]): boolean {
+	return lines.some(({ d, m }) => {
+		if (d !== "in") return false;
+		try {
+			const result = JSON.parse(m)?.result;
+			const air = result?._meta?.jetbrains?.air;
+			const fault = air?.sessionFailure;
+			return (
+				result?.stopReason === "end_turn" &&
+				air?.version === 1 &&
+				fault?.severity === "error" &&
+				typeof fault.title === "string" &&
+				!!fault.title.trim()
+			);
+		} catch {
+			return false;
+		}
+	});
+}
 
 /** What one row left behind, for `checkRow`. */
 export interface RowObservation {
@@ -199,11 +214,12 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 	const started = Date.now();
 	const env = row.run.signedOut ? base.signedOutEnv : base.env;
 	const transcript = join(runDir, "transcript.jsonl");
+	const wire = () =>
+		existsSync(transcript)
+			? parseTranscript(readFileSync(transcript, "utf8"))
+			: [];
 	const agentSpoke = () =>
-		existsSync(transcript) &&
-		parseTranscript(readFileSync(transcript, "utf8")).some(
-			(l) => l.d === "in" && l.m.includes('"result"'),
-		);
+		wire().some((l) => l.d === "in" && l.m.includes('"result"'));
 	const files = () =>
 		Object.fromEntries(
 			["scenario-allowed.txt", "scenario-declined.txt"].map((f) => [
@@ -225,7 +241,7 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 		const promptMs = row.run.promptTimeoutMs ?? DEFAULT_PROMPT_MS;
 		const controller = new AbortController();
 		let hung = false;
-		// A first prompt, the report retry and a margin: past that the run is hung.
+		// A prompt, a tool round trip and a margin: past that the run is hung.
 		const watchdog = setTimeout(
 			() => {
 				hung = true;
@@ -261,8 +277,23 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 				// The floor inherits the host env (#817), so a signed-out row needs a signed-out host too.
 				hostEnv: env,
 				permission: answerPolicy(row.run.answer ?? "deny"),
-				promptSuffix: `[row:${row.row}] Follow the scripted steps, then report.`,
+				kind: "chat",
+				brief: `[row:${row.row}] Follow the scripted steps, then reply SCENARIO-OK.`,
+				...(row.row === "brief-placement"
+					? {
+							shared: {
+								servers: [],
+								hidden: [],
+								instructions: "PLACEMENT-PROBE",
+								revision: "1",
+								fingerprint: "placement",
+								profile: "own" as const,
+							},
+						}
+					: {}),
 				sandboxCheck: async () => ({}),
+				// Run the real retry loop without waiting out the provider backoff.
+				sleep: async () => {},
 				initTimeoutMs: 60_000,
 				promptTimeoutMs: promptMs,
 				signal: controller.signal,
@@ -303,6 +334,13 @@ export async function runRow(row: Row, base: RowEnv): Promise<RowObservation> {
 				}
 			}
 		}
+		if (
+			row.terminalFailure?.includes(base.harness) &&
+			!hasTerminalFailure(wire())
+		)
+			throw new Error(
+				"missing terminal AIR sessionFailure on the prompt result",
+			);
 		return {
 			events,
 			elapsedMs: Date.now() - started,
@@ -383,7 +421,10 @@ export function checkRow(
 		e.kind === "permission_answer" ? [e.outcome] : [],
 	);
 	const toolResults = kinds.filter((k) => k === "tool_result").length;
-	const report = kinds.includes("report");
+	const answer = answered(seen.events, "SCENARIO-OK");
+	const suppliedAnswer = seen.events.some(
+		(e) => e.kind === "agent_step" && e.text.trim() === "SCENARIO-OK",
+	);
 	const firstTool = seen.events.find((e) => e.kind === "tool_result");
 	const tool =
 		firstTool?.kind === "tool_result"
@@ -391,20 +432,24 @@ export function checkRow(
 			: "";
 	const saw = `events ${[...new Set(kinds)].join(",") || "none"}${tool}${errors.length ? `; error ${errors[0]?.slice(0, 160)}` : ""}`;
 	switch (expect) {
-		case "report":
-			return report && errors.length === 0 ? null : `no clean report (${saw})`;
-		case "tool-report":
-			return toolResults > 0 && report
+		case "first-message":
+			return answered(seen.events, "FIRST-MESSAGE-OK")
 				? null
-				: `no tool result and report (${saw})`;
+				: `instructions missing from first message (${saw})`;
+		case "answer":
+			return answer && errors.length === 0 ? null : `no clean answer (${saw})`;
+		case "tool-answer":
+			return toolResults > 0 && answer
+				? null
+				: `no tool result and answer (${saw})`;
 		case "parallel":
-			return toolResults >= 2 && report
+			return toolResults >= 2 && answer
 				? null
 				: `${toolResults} tool results (${saw})`;
 		case "allowed":
 			return answers.some((o) => o === "approved" || o === "allowed") &&
 				seen.files["scenario-allowed.txt"] &&
-				report
+				answer
 				? null
 				: `asks ${JSON.stringify(answers)}, file ${seen.files["scenario-allowed.txt"] ? "written" : "absent"} (${saw})`;
 		case "declined":
@@ -423,25 +468,43 @@ export function checkRow(
 				return "the cancelled tool's process stopped: the known failure is fixed, so expect `cancelled` for this agent";
 			return errors.some(isCancelledError) ? null : `not cancelled (${saw})`;
 		case "error":
-			return errors.length > 0 && !report
+			return errors.length > 0 && !suppliedAnswer
 				? null
-				: `expected an error and no report (${saw})`;
+				: `expected an error and no answer (${saw})`;
 		case "exited":
 			return !seen.agentSpoke &&
 				errors.some((m) => m.includes("exited early")) &&
-				!report
+				!suppliedAnswer
 				? null
 				: `expected the agent to exit before answering (${saw})`;
-		case "fault":
-			return toolResults > 0 && errors.length > 0 && !report
+		case "empty":
+		case "refused": {
+			const tool = seen.events.findIndex(
+				(e) => e.kind === "tool_result" && e.result.ok,
+			);
+			const tail = seen.events.slice(tool + 1);
+			const end = tail.at(-1);
+			const text = tail
+				.flatMap((e) => (e.kind === "agent_step" ? [e.text.trim()] : []))
+				.join("");
+			// Some adapters surface a refusal as an empty completed turn.
+			const stopped =
+				end?.kind === "branch_done" &&
+				(!text || (expect === "refused" && end.reason === "no_progress"));
+			return tool >= 0 && !suppliedAnswer && (stopped || end?.kind === "error")
 				? null
-				: `expected the step's tool result, then an error and no report (${saw})`;
+				: `expected a tool followed by a turn marked ${expect} (${saw})`;
+		}
+		case "fault":
+			return toolResults > 0 && errors.length > 0 && !suppliedAnswer
+				? null
+				: `expected the step's tool result, then an error and no answer (${saw})`;
 		case "no-user-code":
 			return "an isolation row runs through runIsolationRow, not checkRow";
 		case "shared-set":
 			return "a shared-set row runs through runSharedSetRow, not checkRow";
 		case "gateway":
-			if (!report) return `no report (${saw})`;
+			if (!answer) return `no answer (${saw})`;
 			return gatewayProblem(seen.events, gateway);
 		case "modes": {
 			const row = HARNESS_REGISTRY[harness];

@@ -53,7 +53,7 @@ export function agentEnv(harness, model, home, key = SCRIPTED_KEY) {
 			ANTHROPIC_BASE_URL: model.url,
 			...withKey("ANTHROPIC_API_KEY"),
 			CLAUDE_CONFIG_DIR: join(home, "claude"),
-			// MCP tools go in the request, not behind tool search, so the script sees pl_incident_get (#848).
+			// MCP tools go in the request, not behind tool search, so the script sees pl_run_status (#848).
 			ENABLE_TOOL_SEARCH: "false",
 			CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
 			CLAUDE_CODE_MAX_RETRIES: "1",
@@ -133,7 +133,7 @@ export function verdictOf(stdout) {
 			.map(([name]) => name),
 		r5: word("R5 resume"),
 		r6: word("R6 user model"),
-		r7: word("R7 resume after a failed report"),
+		r7: word("R7 resume after a failed turn"),
 		r8: word("R8 tool call, first turn"),
 		r9: word("R9 tool call, follow-up"),
 		r10: word("R10 resume streams no history"),
@@ -380,7 +380,7 @@ async function main() {
 						out.code === 1 &&
 						verdict.failedChecks.length > 0 &&
 						verdict.failedChecks.every((key) =>
-							["toolRan", "cwdProved", "readAllowed", "reportValid"].includes(
+							["toolRan", "cwdProved", "readAllowed", "answerValid"].includes(
 								key,
 							),
 						) &&

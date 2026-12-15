@@ -2,6 +2,7 @@
 	"row": "http-spend-cap",
 	"kind": "negative",
 	"title": "400: the workspace spend limit is reached",
+	"terminalFailure": ["codex"],
 	"run": {},
 	"expect": "error",
 	"failure": "spend_cap",
@@ -18,12 +19,5 @@
 				"status": 400
 			}
 		}
-	],
-	"agents": {
-		"codex": {
-			"expect": "error",
-			"failure": null,
-			"why": "codex-acp ends the turn without the provider's error (it logs stream errors and sends none), so there is nothing to classify"
-		}
-	}
+	]
 }

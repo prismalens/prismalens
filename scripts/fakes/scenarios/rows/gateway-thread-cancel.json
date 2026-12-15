@@ -39,7 +39,7 @@
 				"resultContains": "ScenarioTreeChild"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]
