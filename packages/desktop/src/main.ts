@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { type ChildProcess, execFile, spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import {
 	accessSync,
 	appendFileSync,
@@ -124,18 +125,11 @@ import {
 import { readLoginShellEnv } from "./login-shell-path.js";
 import { appMenuTemplate } from "./menu.js";
 import {
-	askNotificationText,
-	askSnapshot,
 	createNotifier,
 	type InvestigationSummary,
-	newlyAsking,
-	newlyFinished,
-	notificationText,
 	oneAtATime,
 	reveal,
 	runningCount,
-	runPath,
-	snapshot,
 } from "./notifications.js";
 import { createUpdateSession, openUpdateOffer } from "./offer.js";
 import { CASKROOMS, resolveAppOwner } from "./owner.js";
@@ -613,10 +607,10 @@ async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
 const shownNotifications: Array<() => void> = [];
 
 function showNotification(
-	text: { title: string; body: string },
+	text: { title: string; body: string; silent?: boolean },
 	path: string,
+	click = () => openWindow(path),
 ): void {
-	const click = () => openWindow(path);
 	notify(text, click);
 	smokeControl?.emit({
 		kind: "notification",
@@ -1467,17 +1461,17 @@ let afterFirstRun: string | null = null;
 const sessionFetch = (url: string, init: RequestInit) =>
 	session.defaultSession.fetch(url, init);
 
-function openWindow(path = "/"): void {
+function openWindow(path?: string): void {
 	// `second-instance` and `activate` can fire while the backend is booting.
 	if (!ready) return;
 	if (firstRun === "pending") {
-		if (path !== "/") afterFirstRun = path;
+		if (path) afterFirstRun = path;
 		if (welcome) reveal(welcome);
 		return;
 	}
 	if (window) {
 		reveal(window);
-		if (path !== "/") navigateWindow(window, baseUrl, path);
+		if (path) navigateWindow(window, baseUrl, path);
 		return;
 	}
 	// The smoke run proves the main window renders, so it never waits on first run.
@@ -1488,11 +1482,11 @@ function openWindow(path = "/"): void {
 	) {
 		firstRun = "pending";
 		void firstRunPending(sessionFetch, baseUrl).then((owed) =>
-			owed ? openWelcome() : endFirstRun(path),
+			owed ? openWelcome() : endFirstRun(path ?? "/"),
 		);
 		return;
 	}
-	endFirstRun(path);
+	endFirstRun(path ?? "/");
 }
 
 /** First run is over: the main window opens on its destination, or on a path asked for meanwhile. */
@@ -1880,9 +1874,71 @@ function watchWorkingTurns(): void {
 }
 
 function startPolling(): void {
-	let previous = new Map<string, InvestigationSummary["status"]>();
-	let asking = new Map<string, string>();
-	let first = true;
+	const id = randomUUID();
+	let reset = true;
+	let target: { eventId: string; path: string } | undefined;
+	const pathOf = (id: string | null) =>
+		id && /^[a-f0-9-]{36}$/i.test(id) ? `/threads/${id}` : "/";
+	async function deliver() {
+		const response = await fetch(`${baseUrl}/api/attention/delivery`, {
+			method: "POST",
+			headers: {
+				authorization: `Bearer ${deviceToken}`,
+				"content-type": "application/json",
+			},
+			body: JSON.stringify({
+				id,
+				focused: false,
+				shell: true,
+				native: process.platform === "win32" || Notification.isSupported(),
+				viewing: null,
+				reset,
+			}),
+			signal: AbortSignal.timeout(5000),
+		});
+		if (!response.ok) return;
+		const {
+			notice,
+			active,
+			body,
+			target: current,
+		} = (await response.json()) as {
+			target?: { eventId: string; threadId: string | null };
+			notice: {
+				eventId: string;
+				threadId: string | null;
+				interrupt: boolean;
+				sound: boolean;
+				channel: string;
+			} | null;
+			active: string[];
+			body: string;
+		};
+		reset = false;
+		if (notice?.channel === "native" && notice.interrupt && !body)
+			target = undefined;
+		if (target && current && active.includes(current.eventId)) {
+			target.path = pathOf(current.threadId);
+			target.eventId = current.eventId;
+		} else if (target && !active.includes(target.eventId)) target = undefined;
+		if (notice?.channel !== "native" || window?.isFocused() || quitting) return;
+		const path = pathOf(notice.threadId);
+		if (!notice.interrupt) {
+			if (target && body) target.path = path;
+			return;
+		}
+		if (!body) {
+			if (notice.sound) shell.beep();
+			return;
+		}
+		const group = { eventId: notice.eventId, path };
+		target = group;
+		showNotification(
+			{ title: "PrismaLens", body, silent: !notice.sound },
+			path,
+			() => openWindow(target === group ? group.path : "/"),
+		);
+	}
 	let status: number | undefined;
 	const tick = async () => {
 		try {
@@ -1898,15 +1954,8 @@ function startPolling(): void {
 			if (!res.ok) return;
 			const body = (await res.json()) as { data: InvestigationSummary[] };
 			const current = body.data;
-			if (!first) {
-				for (const inv of newlyFinished(previous, current))
-					showNotification(notificationText(inv), runPath(inv));
-				for (const ask of newlyAsking(asking, current))
-					showNotification(askNotificationText(ask), runPath(ask));
-			}
-			previous = snapshot(current);
-			asking = askSnapshot(current);
-			first = false;
+			// A missed poll says nothing about the visible notification or the session.
+			await deliver().catch(() => {});
 			const count = runningCount(current);
 			if (count !== running) {
 				running = count;
@@ -1920,7 +1969,7 @@ function startPolling(): void {
 			}
 		}
 	};
-	// A poll that outlasts the interval holds the next: a late answer would roll `previous` back.
+	// A poll that outlasts the interval holds the next: a late answer could claim an older event.
 	const once = oneAtATime(tick);
 	setInterval(once, POLL_MS);
 	void once();

@@ -22,7 +22,8 @@ export function AttentionToasts() {
 				<Toast
 					key={t.id}
 					variant={t.tone}
-					duration={8000}
+					duration={Number.POSITIVE_INFINITY}
+					type="background"
 					onOpenChange={(o) => {
 						if (!o)
 							setAttentionToasts((all) => all.filter((x) => x.id !== t.id));
@@ -31,7 +32,8 @@ export function AttentionToasts() {
 				>
 					<button
 						type="button"
-						className="flex min-w-0 flex-col items-start text-left focus-visible:outline-none"
+						aria-label={`${t.body}. ${t.title}`}
+						className="flex min-w-0 flex-col items-start text-left focus-visible:ring-2 focus-visible:ring-accent"
 						onClick={() => openAttentionToast(t)}
 					>
 						<ToastTitle>{t.title}</ToastTitle>

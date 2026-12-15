@@ -13,16 +13,20 @@ import {
 	type OnApplicationBootstrap,
 } from "@nestjs/common";
 import {
+	ATTENTION_PREFS_KEY,
 	type AttentionEvent,
 	type AttentionEvents,
 	type AttentionEventsInput,
 	type AttentionKind,
 	AttentionKindSchema,
+	type AttentionSignal,
 	type AttentionThread,
 	type AwayView,
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	DEFAULT_NOTIFY_PREFS,
+	type DeliveryClient,
+	eligibleNotice,
 	isWorkflowLive,
 	LIVE_WORKFLOW_STATUSES,
 	limitedResumesItself,
@@ -33,6 +37,7 @@ import {
 	pendingAsks,
 	SeveritySchema,
 	STOP_REASONS,
+	THREAD_NOTICES,
 	type ThreadRead,
 	type ThreadStatus,
 	ThreadStatusSchema,
@@ -47,11 +52,12 @@ import { SIDE_QUESTION } from "../threads/side-question.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { alertStarted } from "./alert-started.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
+import { DELIVERY_LIMIT, DeliveryDesk } from "./delivery.js";
 import { PRESENCE_TTL_MS, PresenceLeases } from "./presence.js";
 
-const PREFS_KEY = "attention.prefs";
 const ACTIVITY_KEY = "attention.activity";
-/** A thread touched this recently is read again on each scan. */
+// Reading an answer cannot resolve a pending question or a blocked agent.
+const READ_BY_POSITION: AttentionKind[] = ["finished", "started", "failed"];
 const RECENT_MS = 15 * 60_000;
 /** A first sighting this soon after creation is the thread's start. */
 const FRESH_MS = 2 * 60_000;
@@ -141,6 +147,92 @@ export class AttentionService
 {
 	private readonly logger = new Logger(AttentionService.name);
 	readonly presence = new PresenceLeases();
+	private readonly desk = new DeliveryDesk();
+
+	async delivery(scope: string, client: DeliveryClient) {
+		const prefs = await this.prefs();
+		const rows = await this.prisma.attentionEvent.findMany({
+			where: { readAt: null, investigation: { archivedAt: null } },
+			select: {
+				id: true,
+				createdAt: true,
+				investigationId: true,
+				kind: true,
+				detail: true,
+				resetsAt: true,
+				notify: true,
+				silenced: true,
+				investigation: {
+					select: {
+						attention: { select: { follow: true } },
+						agentInstance: true,
+						harness: true,
+					},
+				},
+			},
+			orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+			take: DELIVERY_LIMIT,
+		});
+		const signals: AttentionSignal[] = [];
+		for (const row of rows.reverse()) {
+			// A thread can be deleted between the event and relation reads.
+			if (!row.investigation) continue;
+			const kind = AttentionKindSchema.safeParse(row.kind);
+			if (!kind.success) continue;
+			signals.push({
+				occurredAt: row.createdAt.getTime(),
+				id: row.id,
+				threadId: row.investigationId,
+				kind: kind.data,
+				readAt: null,
+				detail: row.detail,
+				resetsAt: row.resetsAt?.toISOString() ?? null,
+				notify: row.notify,
+				silenced: row.silenced,
+				thread: { follow: row.investigation.attention?.follow ?? null },
+				account:
+					row.investigation.agentInstance ??
+					row.investigation.harness ??
+					undefined,
+			});
+		}
+		// A single scan can fill the page. UUID order cannot tell a hidden sibling from a later arrival.
+		const oldest = rows[0];
+		const hidden =
+			rows.length === DELIVERY_LIMIT &&
+			this.desk.needsBaseline(scope, client) &&
+			oldest &&
+			oldest.createdAt.getTime() === rows.at(-1)?.createdAt.getTime()
+				? await this.prisma.attentionEvent.findMany({
+						where: {
+							readAt: null,
+							investigation: { archivedAt: null },
+							createdAt: oldest.createdAt,
+							id: { lt: oldest.id },
+						},
+						select: { id: true },
+					})
+				: [];
+		const notice = this.desk.update(
+			scope,
+			client,
+			signals,
+			prefs,
+			clock.now(),
+			hidden.map((e) => e.id),
+		);
+		const active = signals
+			.filter((e) => eligibleNotice(e, prefs))
+			.map((e) => e.id);
+		const body =
+			!notice || (notice.channel === "native" && prefs.mode === "sound")
+				? ""
+				: notice.count > 1
+					? `${notice.count} threads have updates.`
+					: THREAD_NOTICES[notice.kind].body;
+		const target = this.desk.target(scope);
+		return { notice, active, body, ...(target ? { target } : {}) };
+	}
 	private readonly stop = new AbortController();
 	private timer: NodeJS.Timeout | undefined;
 	private scanning: Promise<number> | null = null;
@@ -222,9 +314,11 @@ export class AttentionService
 	private async scanOnce(now: Date): Promise<number> {
 		const since = new Date(now.getTime() - RECENT_MS);
 		const asked = await this.prisma.toolAsk.findMany({
-			where: { status: "open", openedAt: { gte: since } },
-			select: { threadId: true },
+			where: { status: "open" },
+			select: { threadId: true, openedAt: true },
 		});
+		const pending = new Set(asked.map((a) => a.threadId));
+		const unreadAsk = { kind: "needs_you", readAt: null };
 		const rows = await this.prisma.investigation.findMany({
 			where: {
 				archivedAt: null,
@@ -233,10 +327,23 @@ export class AttentionService
 					{ updatedAt: { gte: since } },
 					{ lastActivityAt: { gte: since } },
 					{ attention: { is: { lastStatus: { in: STILL_GOING } } } },
-					{ id: { in: asked.map((a) => a.threadId) } },
+					{ attentionEvents: { some: unreadAsk } },
+					{
+						id: {
+							in: asked
+								.filter((a) => a.openedAt >= since)
+								.map((a) => a.threadId),
+						},
+					},
 				],
 			},
-			select: THREAD_SELECT,
+			select: {
+				...THREAD_SELECT,
+				attentionEvents: {
+					where: unreadAsk,
+					select: { id: true },
+				},
+			},
 			take: 500,
 		});
 		if (!rows.length) return 0;
@@ -262,6 +369,7 @@ export class AttentionService
 		// The scan's writes go in one transaction, not three per row: 500 new threads were ~1500 fsyncs (#1154).
 		const marks: Prisma.PrismaPromise<unknown>[] = [];
 		const events: Prisma.AttentionEventCreateManyInput[] = [];
+		const closedAsks: string[] = [];
 		let limitTold = false;
 		for (const row of rows) {
 			const info = status.get(row.id);
@@ -281,7 +389,12 @@ export class AttentionService
 					: newTurn && seen.turnEndedAt
 						? "working"
 						: (ThreadStatusSchema.safeParse(seen.lastStatus).data ?? null);
-			if (prev === next && !newTurn) continue;
+			if (prev === next && !newTurn) {
+				// A durable ask can close between the two reads of the preceding scan.
+				if (!pending.has(row.id) && staleKinds(next).includes("needs_you"))
+					closedAsks.push(...row.attentionEvents.map((e) => e.id));
+				continue;
+			}
 			const isTriggered = triggered(row);
 			const kind = attentionKindOf({
 				prev,
@@ -303,7 +416,12 @@ export class AttentionService
 					where: {
 						investigationId: row.id,
 						readAt: null,
-						kind: { in: staleKinds(next) },
+						kind: {
+							in: staleKinds(next).filter((k) => {
+								if (k === "needs_you") return !pending.has(row.id);
+								return seen?.lastStatus === k;
+							}),
+						},
 					},
 					data: { readAt: now },
 				}),
@@ -328,12 +446,20 @@ export class AttentionService
 				limitTold = true;
 			const read = reads.get(row.id);
 			events.push(
-				read &&
+				READ_BY_POSITION.includes(kind) &&
+					read &&
 					read.generation === row.eventGeneration &&
 					read.ordinal >= row.eventOrdinal
 					? { ...event, readAt: now }
 					: event,
 			);
+		}
+		if (closedAsks.length) {
+			const { count } = await this.prisma.attentionEvent.updateMany({
+				where: { id: { in: closedAsks }, readAt: null },
+				data: { readAt: now },
+			});
+			if (count) liveChanges.noteTopic("attention");
 		}
 		if (marks.length) {
 			await this.prisma.$transaction([
@@ -365,6 +491,7 @@ export class AttentionService
 		const unread = await this.prisma.attentionEvent.findMany({
 			where: {
 				readAt: null,
+				kind: { in: READ_BY_POSITION },
 				...(ids ? { investigationId: { in: ids } } : {}),
 			},
 			select: {
@@ -810,7 +937,9 @@ export class AttentionService
 			where: {
 				investigationId: id,
 				readAt: null,
-				...(tail ? {} : { ordinal: { lte: event.ordinal } }),
+				kind: { in: READ_BY_POSITION },
+				generation: gen,
+				ordinal: { lte: event.ordinal },
 			},
 			data: { readAt: now },
 		});
@@ -880,13 +1009,13 @@ export class AttentionService
 
 	async prefs(): Promise<NotifyPrefs> {
 		return (
-			NotifyPrefsSchema.safeParse(await this.readSetting(PREFS_KEY)).data ??
-			DEFAULT_NOTIFY_PREFS
+			NotifyPrefsSchema.safeParse(await this.readSetting(ATTENTION_PREFS_KEY))
+				.data ?? DEFAULT_NOTIFY_PREFS
 		);
 	}
 
 	async setPrefs(prefs: NotifyPrefs): Promise<NotifyPrefs> {
-		await this.writeSetting(PREFS_KEY, prefs);
+		await this.writeSetting(ATTENTION_PREFS_KEY, prefs);
 		liveChanges.noteTopic("attention");
 		return prefs;
 	}

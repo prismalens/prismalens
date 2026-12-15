@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Presence: the launcher polls the investigations list and raises one native
- * notification per investigation that has just finished. Pure diff, so the
- * poll cadence and the notification API stay out of the test.
- */
-
 export type InvestigationStatus =
 	| "pending"
 	| "running"
@@ -27,127 +21,10 @@ export interface InvestigationSummary {
 	kind?: "chat" | "report";
 }
 
-export const FINISHED: ReadonlySet<InvestigationStatus> = new Set([
-	"completed",
-	"failed",
-]);
-
-export interface FinishedInvestigation {
-	id: string;
-	summary: string | null;
-	status: "completed" | "failed";
-	incidentId?: string;
-	kind?: "chat" | "report";
-}
-
-/**
- * The investigations that were not finished at the last poll and are now, with `current`
- * newest first. One unseen at the last poll counts only above every one seen then: created
- * since, so a thread finishing between two polls is still news, and older history is not.
- */
-export function newlyFinished(
-	previous: ReadonlyMap<string, InvestigationStatus>,
-	current: readonly InvestigationSummary[],
-): FinishedInvestigation[] {
-	const out: FinishedInvestigation[] = [];
-	let created = true;
-	for (const inv of current) {
-		const before = previous.get(inv.id);
-		if (before !== undefined) created = false;
-		if (!FINISHED.has(inv.status)) continue;
-		if (before === undefined ? !created : FINISHED.has(before)) continue;
-		out.push({
-			id: inv.id,
-			summary: inv.summary,
-			status: inv.status as "completed" | "failed",
-			incidentId: inv.incidentId,
-			...(inv.kind ? { kind: inv.kind } : {}),
-		});
-	}
-	return out;
-}
-
-export function snapshot(
-	current: readonly InvestigationSummary[],
-): Map<string, InvestigationStatus> {
-	return new Map(current.map((i) => [i.id, i.status]));
-}
-
-export function notificationText(inv: FinishedInvestigation): {
-	title: string;
-	body: string;
-} {
-	const body = inv.summary ?? "";
-	// Worded by what the thread owes; an older backend sends no kind, and only reports then.
-	if (inv.kind === "chat")
-		return inv.status === "completed"
-			? { title: "Thread answered", body }
-			: { title: "Thread failed", body };
-	return inv.status === "completed"
-		? { title: "Report ready", body }
-		: { title: "Report failed", body };
-}
-
-export interface Ask {
-	id: string;
-	incidentId?: string;
-	incidentNumber?: number;
-	since: string;
-}
-
-/**
- * The runs that started waiting on an approval since the last poll, keyed by
- * when they started, so a second ask on the same run notifies again (#673 w21).
- * On the first poll nothing is announced, as with finished runs.
- */
-export function newlyAsking(
-	previous: ReadonlyMap<string, string>,
-	current: readonly InvestigationSummary[],
-): Ask[] {
-	const out: Ask[] = [];
-	for (const inv of current) {
-		const since = inv.awaitingApprovalAt;
-		if (!since || previous.get(inv.id) === since) continue;
-		out.push({
-			id: inv.id,
-			incidentId: inv.incidentId,
-			incidentNumber: inv.incidentNumber,
-			since,
-		});
-	}
-	return out;
-}
-
-/** Each waiting run by when it started waiting. */
-export function askSnapshot(
-	current: readonly InvestigationSummary[],
-): Map<string, string> {
-	const out = new Map<string, string>();
-	for (const i of current)
-		if (i.awaitingApprovalAt) out.set(i.id, i.awaitingApprovalAt);
-	return out;
-}
-
-export function askNotificationText(ask: Ask): { title: string; body: string } {
-	const which =
-		ask.incidentNumber !== undefined ? `INC-${ask.incidentNumber}` : "A run";
-	return {
-		title: `${which} is waiting for your approval`,
-		body: "The agent asked before a tool call. Approve or deny it in the conversation; no answer in 10 minutes denies it.",
-	};
-}
-
 /** How many investigations are queued or running, for the tray. */
 export function runningCount(current: readonly InvestigationSummary[]): number {
 	return current.filter((i) => i.status === "pending" || i.status === "running")
 		.length;
-}
-
-/** Where a run's notification opens: the run in its incident's conversation. */
-export function runPath(run: { id: string; incidentId?: string }): string {
-	return run.incidentId
-		? `/incidents/${run.incidentId}/conversation?thread=${run.id}`
-		: `/threads/${run.id}`;
 }
 
 /** The part of an Electron Notification `holdUntilClicked` uses. */
@@ -155,7 +32,7 @@ export interface Clickable {
 	once(event: "click", listener: () => void): unknown;
 }
 
-type Notice = { title: string; body: string };
+type Notice = { title: string; body: string; silent?: boolean };
 type Notify = (text: Notice, click: () => void) => void;
 
 export function createNotifier(
@@ -199,7 +76,14 @@ export function createNotifier(
 			}
 		}, 10_000);
 		try {
-			tray.displayBalloon({ title, content: body, iconType: "info" });
+			tray.displayBalloon({
+				title,
+				content: body,
+				iconType: "info",
+				...(current.text.silent === undefined
+					? {}
+					: { noSound: current.text.silent }),
+			});
 		} catch (error) {
 			console.warn("Cannot show tray notification", error);
 			advance();

@@ -7,13 +7,15 @@
  * permission is this browser's own.
  */
 import {
-	NOTIFY_MODES,
-	type NotifyMode,
+	NOTICE_POLICIES,
+	type NoticePolicy,
 	type NotifyPrefs,
+	noticeGroups,
 } from "@prismalens/contracts";
 import { useId, useState } from "react";
 import { Help } from "@/components/kit/Help";
 import { Mark } from "@/components/kit/Mark";
+import { settingOf } from "@/components/kit/registry";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
@@ -37,11 +39,10 @@ import {
 	useSetNotifyPrefs,
 } from "@/lib/attention/use-attention";
 
-const MODE_WORD: Record<NotifyMode, string> = {
+const POLICY_WORD: Record<NoticePolicy, string> = {
 	off: "Off",
-	notifications: "Notifications",
-	sound: "Sound",
-	both: "Notifications and sound",
+	background: "In the background",
+	always: "Always",
 };
 
 const NOTIFY_STAYS =
@@ -55,7 +56,9 @@ export function NotifyChoices() {
 		<>
 			<NotifyChoicesView
 				prefs={prefs}
-				onChange={(p) => save.mutate(p)}
+				onChange={(p) => {
+					if (!save.isPending) save.mutate(p);
+				}}
 				saving={save.isPending}
 				permission={permission}
 				onAllow={() => void request()}
@@ -79,12 +82,13 @@ export function NotifyChoicesView({
 	permission: PermissionState;
 	onAllow: () => void;
 }) {
-	const modeId = useId();
+	const groups = noticeGroups(prefs);
+	const setting = settingOf("notifications.threads");
 	const ids = {
 		needs: useId(),
 		finished: useId(),
 		failed: useId(),
-		when: useId(),
+		sound: useId(),
 	};
 	const perm = permissionWords(permission);
 	const [tested, setTested] = useState<string | null>(null);
@@ -104,39 +108,52 @@ export function NotifyChoicesView({
 			new Notification("Test from PrismaLens", {
 				body: "Threads that need you will look like this.",
 				tag: "prismalens-test",
+				silent: true,
 				icon: "/favicon.svg",
 			});
-			setTested("Sent; check your screen");
+			setTested("Sent. Check your screen.");
 		} catch {
 			setTested("This browser refused it.");
 		}
 	};
 	return (
-		<SettingGroup title="Threads" testId="notify-choices">
+		<SettingGroup title="Notifications" testId="notify-choices">
 			<Pool>
 				<SettingRow
+					testId={setting.anchor}
 					label={
 						<span className="flex items-center gap-1">
-							<span id={modeId}>Notify me with</span>
+							{setting.label}
 							<Help
-								about="Notify me with"
-								text="Applies on every device you open PrismaLens on."
+								about={setting.label}
+								text="Choose Always to see requests while working in another thread."
 							/>
 						</span>
 					}
 				>
 					<Select
-						value={prefs.mode}
-						onValueChange={(v) => onChange({ ...prefs, mode: v as NotifyMode })}
-						disabled={saving}
+						value={groups.threads}
+						onValueChange={(value) => {
+							const policy = NOTICE_POLICIES.find((p) => p === value);
+							if (!policy || saving) return;
+							onChange({
+								...prefs,
+								mode: prefs.mode === "off" ? "notifications" : prefs.mode,
+								groups: { ...groups, threads: policy },
+							});
+						}}
 					>
-						<SelectTrigger aria-labelledby={modeId} data-testid="notify-mode">
+						<SelectTrigger
+							aria-label={setting.label}
+							data-testid="notify-threads-select"
+							aria-disabled={saving}
+						>
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							{NOTIFY_MODES.map((m) => (
-								<SelectItem key={m} value={m}>
-									{MODE_WORD[m]}
+							{NOTICE_POLICIES.map((policy) => (
+								<SelectItem key={policy} value={policy}>
+									{POLICY_WORD[policy]}
 								</SelectItem>
 							))}
 						</SelectContent>
@@ -149,12 +166,13 @@ export function NotifyChoicesView({
 							<Help
 								about="A thread needs you"
 								text="An approval, a question, a limit or a blocked agent."
-								more="The only events with a sound."
+								more="Only approvals and questions can play a sound."
 							/>
 						</span>
 					}
 				>
 					<Switch
+						aria-disabled={saving}
 						id={ids.needs}
 						checked={prefs.events.needsYou}
 						onCheckedChange={(on) =>
@@ -176,6 +194,7 @@ export function NotifyChoicesView({
 					}
 				>
 					<Switch
+						aria-disabled={saving}
 						id={ids.finished}
 						checked={prefs.events.finished}
 						onCheckedChange={(on) =>
@@ -186,6 +205,7 @@ export function NotifyChoicesView({
 				</SettingRow>
 				<SettingRow label={<label htmlFor={ids.failed}>A thread failed</label>}>
 					<Switch
+						aria-disabled={saving}
 						id={ids.failed}
 						checked={prefs.events.failed}
 						onCheckedChange={(on) =>
@@ -197,22 +217,30 @@ export function NotifyChoicesView({
 				<SettingRow
 					label={
 						<span className="flex items-center gap-1">
-							<label htmlFor={ids.when}>Also while I'm looking</label>
+							<label htmlFor={ids.sound}>Sound</label>
 							<Help
-								about="Also while I'm looking"
-								text="Off: only while PrismaLens is in the background."
-								more="Never for the thread on your screen."
+								about="Sound"
+								text="Only when a thread needs your answer in the background."
 							/>
 						</span>
 					}
 				>
 					<Switch
-						id={ids.when}
-						checked={prefs.when === "always"}
+						aria-disabled={saving}
+						id={ids.sound}
+						data-testid="notify-sound"
+						checked={sounds}
+						disabled={groups.threads === "off"}
 						onCheckedChange={(on) =>
-							onChange({ ...prefs, when: on ? "always" : "unfocused" })
+							onChange({
+								...prefs,
+								mode: on
+									? "both"
+									: prefs.mode === "sound"
+										? "off"
+										: "notifications",
+							})
 						}
-						data-testid="notify-when"
 					/>
 				</SettingRow>
 				<SettingRow
@@ -249,15 +277,18 @@ export function NotifyChoicesView({
 						)}
 					</span>
 				</SettingRow>
-				<SettingRow label="Send a test" description={tested ?? undefined}>
+				<SettingRow
+					label="Send a test"
+					description={tested && <span role="status">{tested}</span>}
+				>
 					<Button
 						variant="secondary"
 						size="sm"
 						onClick={test}
-						disabled={prefs.mode === "off"}
+						disabled={groups.threads === "off"}
 						data-testid="notify-test"
 					>
-						Send a test
+						Test
 					</Button>
 				</SettingRow>
 			</Pool>

@@ -123,6 +123,7 @@ describe("PushService", () => {
 		sent.during = null;
 		await prisma.pushOutbox.deleteMany({});
 		await prisma.pushSubscription.deleteMany({});
+		await prisma.setting.deleteMany({ where: { key: "attention.prefs" } });
 	});
 
 	const subscribe = (push: InstanceType<typeof PushService>) =>
@@ -130,6 +131,14 @@ describe("PushService", () => {
 			endpoint: "https://push.example/sub/1",
 			keys: { p256dh: "p256", auth: "auth" },
 		});
+
+	async function setAttentionPrefs(prefs: Record<string, unknown>) {
+		await prisma.setting.upsert({
+			where: { key: "attention.prefs" },
+			update: { value: JSON.stringify(prefs), type: "json" },
+			create: { key: "attention.prefs", value: JSON.stringify(prefs), type: "json" },
+		});
+	}
 
 	it("writes a run_failed outbox row with the failure, and none when the write is refused", async () => {
 		const failing = await run();
@@ -253,10 +262,12 @@ describe("PushService", () => {
 		const payload = JSON.parse(call?.payload ?? "{}");
 		expect(Object.keys(payload).sort()).toEqual(["askId", "id", "investigationId", "kind"]);
 		expect(payload).toMatchObject({ kind: "ask_waiting", investigationId: inv.id, askId });
-		// The words come from this instance when the device asks.
+		// The words come from this instance when the device asks, with fixed privacy-safe copy.
 		const words = await push.notification(payload.id);
-		expect(words.title).toBe("An ask is waiting");
-		expect(words.body).toContain(INCIDENT_TEXT);
+		expect(words.title).toBe("PrismaLens");
+		expect(words.body).toBe("A thread needs your answer.");
+		expect(JSON.stringify(words)).not.toContain(INCIDENT_TEXT);
+		expect(JSON.stringify(words)).not.toContain("rm -rf");
 		expect(words.url).toBe(`/incidents/${inv.incidentId}/conversation?thread=${inv.id}`);
 	});
 
@@ -274,18 +285,59 @@ describe("PushService", () => {
 		);
 	});
 
-	it("words an ask push for a run that was deleted, instead of a not-found", async () => {
-		const push = new PushService(prisma);
-		const row = await prisma.pushOutbox.create({
-			data: { kind: "ask_waiting", investigationId: randomUUID(), askId: randomUUID() },
-		});
-		expect(await push.notification(row.id)).toMatchObject({
-			title: "An ask is waiting",
-			body: "A run that was deleted",
-		});
-	});
+	it.each([
+		["ask_waiting", "A thread needs your answer."],
+		["ask_refused", "A thread needs approval."],
+		["finding_ready", "A thread finished."],
+		["run_failed", "A thread failed."],
+	] as const)(
+		"words %s for an incident run with fixed privacy-safe copy and preserves its url",
+		async (kind, expectedBody) => {
+			const push = new PushService(prisma);
+			const inv = await run();
+			const askId = kind === "ask_waiting" || kind === "ask_refused" ? randomUUID() : null;
+			if (askId) {
+				const event =
+					kind === "ask_waiting" ? askEvent(askId, 1) : answerEvent(askId, 1, "unattended");
+				await investigations.appendEvents(inv.id, [event]);
+			}
+			const row = await prisma.pushOutbox.create({
+				data: { kind, investigationId: inv.id, askId },
+			});
+			const words = await push.notification(row.id);
+			expect(words).toMatchObject({
+				title: "PrismaLens",
+				body: expectedBody,
+				url: `/incidents/${inv.incidentId}/conversation?thread=${inv.id}`,
+			});
+			const serialized = JSON.stringify(words);
+			expect(serialized).not.toContain(INCIDENT_TEXT);
+			expect(serialized).not.toContain("rm -rf");
+			expect(serialized).not.toContain("postgres");
+		},
+	);
 
-	it("words a push for a scheduled run with no incident by the run and its schedule", async () => {
+	it.each([
+		["ask_waiting", randomUUID(), "A thread needs your answer."],
+		["ask_refused", randomUUID(), "A thread needs approval."],
+		["finding_ready", null, "A thread finished."],
+		["run_failed", null, "A thread failed."],
+	] as const)(
+		"words %s for a run that was deleted with fixed copy and root url",
+		async (kind, askId, expectedBody) => {
+			const push = new PushService(prisma);
+			const row = await prisma.pushOutbox.create({
+				data: { kind, investigationId: randomUUID(), askId },
+			});
+			expect(await push.notification(row.id)).toMatchObject({
+				title: "PrismaLens",
+				body: expectedBody,
+				url: "/",
+			});
+		},
+	);
+
+	it("words a push for a scheduled run with no incident using fixed copy without schedule or run text", async () => {
 		const push = new PushService(prisma);
 		const service = await prisma.service.create({ data: { name: `checkout-${randomUUID()}` } });
 		const schedule = await prisma.schedule.create({
@@ -304,8 +356,15 @@ describe("PushService", () => {
 		await investigations.updateStatusInternal(inv.id, "failed");
 		const row = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } });
 		const words = await push.notification(row.id);
-		expect(words.title).toBe("Run failed");
-		expect(words.body).toBe("Disk pressure sweep · Nightly checkout check");
+		expect(words).toMatchObject({
+			title: "PrismaLens",
+			body: "A thread failed.",
+			url: `/threads/${inv.id}`,
+		});
+		const serialized = JSON.stringify(words);
+		expect(serialized).not.toContain("Disk pressure sweep");
+		expect(serialized).not.toContain("Nightly checkout check");
+		expect(serialized).not.toContain("look for disk pressure");
 		expect((await push.askState(inv.id, randomUUID())).incidentId).toBeNull();
 	});
 
@@ -354,5 +413,102 @@ describe("PushService", () => {
 
 		await prisma.investigation.update({ where: { id: inv.id }, data: { status: "completed" } });
 		expect(await state(waiting)).toBe("run_ended");
+	});
+
+	it("suppresses automatic thread pushes when attention.prefs groups.threads is off, settles without replay, and keeps manual test", async () => {
+		const push = new PushService(prisma);
+		await subscribe(push);
+		await setAttentionPrefs({
+			mode: "notifications",
+			events: { needsYou: true, finished: true, failed: true },
+			when: "unfocused",
+			groups: { threads: "off", pullRequests: "background", projects: "background", app: "always" },
+		});
+
+		const inv = await run();
+		await investigations.updateStatusInternal(inv.id, "failed", undefined, "boom");
+		await push.flush();
+		expect(sent.calls).toHaveLength(0);
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } })).deliveredAt).not.toBeNull();
+
+		// Re-enabling threads must not replay already-settled rows.
+		await setAttentionPrefs({
+			mode: "notifications",
+			events: { needsYou: true, finished: true, failed: true },
+			when: "unfocused",
+			groups: { threads: "background", pullRequests: "background", projects: "background", app: "always" },
+		});
+		await push.flush();
+		expect(sent.calls).toHaveLength(0);
+
+		// Manual test push bypasses thread suppression even when threads are off.
+		await setAttentionPrefs({
+			mode: "notifications",
+			events: { needsYou: true, finished: true, failed: true },
+			when: "unfocused",
+			groups: { threads: "off", pullRequests: "background", projects: "background", app: "always" },
+		});
+		const health = await push.sendTest(deviceId);
+		expect(health.state).toBe("active");
+		expect(sent.calls).toHaveLength(1);
+	});
+
+	it("suppresses automatic thread pushes when attention.prefs has legacy mode off and never replays on re-enable", async () => {
+		const push = new PushService(prisma);
+		await subscribe(push);
+		await setAttentionPrefs({
+			mode: "off",
+			events: { needsYou: true, finished: true, failed: true },
+			when: "unfocused",
+			groups: { threads: "background", pullRequests: "background", projects: "background", app: "always" },
+		});
+
+		const inv = await run();
+		await investigations.updateStatusInternal(inv.id, "failed", undefined, "boom");
+		await push.flush();
+		expect(sent.calls).toHaveLength(0);
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } })).deliveredAt).not.toBeNull();
+
+		await setAttentionPrefs({
+			mode: "notifications",
+			events: { needsYou: true, finished: true, failed: true },
+			when: "unfocused",
+			groups: { threads: "background", pullRequests: "background", projects: "background", app: "always" },
+		});
+		await push.flush();
+		expect(sent.calls).toHaveLength(0);
+	});
+
+	it("suppresses ask pushes when attention.prefs events.needsYou is false without replay, while allowing failed pushes", async () => {
+		const push = new PushService(prisma);
+		await subscribe(push);
+		await setAttentionPrefs({
+			mode: "notifications",
+			events: { needsYou: false, finished: true, failed: true },
+			when: "unfocused",
+			groups: { threads: "background", pullRequests: "background", projects: "background", app: "always" },
+		});
+
+		const askInv = await run();
+		await investigations.appendEvents(askInv.id, [askEvent(randomUUID(), 1)]);
+		const failInv = await run();
+		await investigations.updateStatusInternal(failInv.id, "failed", undefined, "boom");
+		await push.flush();
+
+		expect(sent.calls).toHaveLength(1);
+		expect(JSON.parse(sent.calls[0]?.payload ?? "{}")).toMatchObject({
+			kind: "run_failed",
+			investigationId: failInv.id,
+		});
+		expect((await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: askInv.id } })).deliveredAt).not.toBeNull();
+
+		await setAttentionPrefs({
+			mode: "notifications",
+			events: { needsYou: true, finished: true, failed: true },
+			when: "unfocused",
+			groups: { threads: "background", pullRequests: "background", projects: "background", app: "always" },
+		});
+		await push.flush();
+		expect(sent.calls).toHaveLength(1);
 	});
 });

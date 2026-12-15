@@ -12,6 +12,8 @@ import {
 	AttentionEventsSchema,
 	AttentionThreadSchema,
 	AwayViewSchema,
+	DeliveryClientSchema,
+	DeliverySchema,
 	FollowInputSchema,
 	MarkThreadReadInputSchema,
 	NotifyPrefsSchema,
@@ -21,6 +23,25 @@ import {
 } from "../schemas/attention.js";
 
 export const attentionContract = {
+	delivery: oc
+		.route({
+			method: "POST",
+			path: "/attention/delivery",
+			summary: "Claim new attention for one window",
+			tags: ["attention"],
+		})
+		.input(DeliveryClientSchema)
+		.output(
+			z.object({
+				notice: DeliverySchema.nullable(),
+				active: z.array(z.string()),
+				target: z
+					.object({ eventId: z.string(), threadId: z.string().nullable() })
+					.optional(),
+				body: z.string(),
+			}),
+		),
+
 	/** GET /attention/events */
 	events: oc
 		.route({

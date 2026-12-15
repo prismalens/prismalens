@@ -103,6 +103,7 @@ vi.mock("electron", () => {
 		return deep({
 			webContents,
 			isMinimized: () => false,
+			isFocused: () => false,
 			isDestroyed: () => false,
 			loadURL: (url: string) => {
 				record.loads.push(url);
@@ -170,6 +171,7 @@ vi.mock("electron", () => {
 		getName: () => "PrismaLens",
 		getLoginItemSettings: () => ({ openAtLogin: false }),
 		once: (event: string, cb: () => void) => {
+			if (event === "before-quit") cleanups.unshift(cb);
 			if (event === "ready") h.readyHandlers.push(cb);
 		},
 		relaunch: () => {
@@ -214,7 +216,7 @@ vi.mock("electron", () => {
 		}),
 		shell: deep(),
 		BrowserWindow,
-		Notification: deep(),
+		Notification: deep({ isSupported: () => true }),
 		Tray: deep(),
 	};
 });
@@ -410,29 +412,118 @@ it.each([
 	60_000,
 );
 
-const NOTIFICATION_PATH = "/incidents/i1/conversation?thread=t1";
+const THREAD_ID = "6f1c2b7e-3a54-4d0e-9b8a-0c5d7e9f1a23";
+const EVENT_ID = "a3d9e4f2-71b6-4c88-8e0d-2f6b9c1d5e47";
+const EVENT_ID_2 = "c8b2f0a6-5d19-4e73-a1f4-9e3d6b7c0a58";
+const NOTIFICATION_PATH = `/threads/${THREAD_ID}`;
+const QUIET = { notice: null, active: [] as string[], body: "" };
+
+/** What POST /api/attention/delivery answers; bootWindow resets `h.answer`, so install it in `before`. */
+function deliveryFeed() {
+	const feed = { answer: QUIET as unknown };
+	const install = () => {
+		h.answer = (url, init) =>
+			url.pathname === "/api/attention/delivery" && init?.method === "POST"
+				? Response.json(feed.answer)
+				: undefined;
+	};
+	return { feed, install };
+}
 
 /** Boots the local window, shows one notification, and clicks it with the renderer live or crashed. */
-async function clickNotification(crashed: boolean) {
-	const { window, records } = await bootWindow(LOCAL);
+async function clickNotification(crashed: boolean, beforeClick: (delivery: { answer: unknown }) => Promise<void> = async () => {}) {
+	const { feed: delivery, install } = deliveryFeed();
+	const { window, records } = await bootWindow(LOCAL, install);
 	const emitted = (kind: string) => h.emitted.filter((e) => e.kind === kind);
 	await vi.waitFor(() => expect(emitted("tick")).not.toEqual([]));
 	records.push({
-		id: "t1",
-		incidentId: "i1",
+		id: THREAD_ID,
 		status: "completed",
 		summary: "done",
 		kind: "report",
 	});
+	delivery.answer = {
+		notice: { eventId: EVENT_ID, threadId: THREAD_ID, kind: "finished", channel: "native", interrupt: true, sound: false, count: 1 },
+		active: [EVENT_ID],
+		body: "A thread finished.",
+	};
 	await vi.advanceTimersByTimeAsync(15_000);
 	await vi.waitFor(() => expect(emitted("notification")).toHaveLength(1));
 	window.crashed = crashed;
+	await beforeClick(delivery);
+	window.sent.length = 0;
 	await h.command?.({ id: 1, op: "click-notification", index: 0 } as never);
-	return window;
+	return { window, delivery, emitted };
 }
 
+it.each(["/api/thread-records", "/api/attention/delivery"])("keeps the delivery session and click target after a failed %s poll", async (endpoint) => {
+	const resets: boolean[] = [];
+	const { window } = await clickNotification(false, async () => {
+		h.answer = (url) => url.pathname === endpoint ? new Response(null, { status: 500 }) : undefined;
+		await vi.advanceTimersByTimeAsync(15_000);
+		h.answer = (url, init) => {
+			if (url.pathname !== "/api/attention/delivery") return;
+			resets.push(JSON.parse(String(init?.body)).reset);
+			return Response.json({ ...QUIET, active: [EVENT_ID], target: { eventId: EVENT_ID, threadId: THREAD_ID } });
+		};
+		await vi.advanceTimersByTimeAsync(15_000);
+	});
+	expect({ resets, routes: window.sent.filter(([c]) => c === "prismalens:route") }).toEqual({
+		resets: [false], routes: [["prismalens:route", NOTIFICATION_PATH]],
+	});
+}, 60_000);
+
+it("an event during a one-poll /api/thread-records outage shows one notification on recovery, with no delivery reset, and its click opens that thread", async () => {
+	const resets: boolean[] = [];
+	let down = false;
+	const { window, records } = await bootWindow(LOCAL, () => {
+		h.answer = (url, init) => {
+			if (url.pathname === "/api/thread-records" && down) return new Response(null, { status: 500 });
+			if (url.pathname !== "/api/attention/delivery" || init?.method !== "POST") return undefined;
+			const { reset } = JSON.parse(String(init.body)) as { reset: boolean };
+			resets.push(reset);
+			return Response.json(reset
+				? QUIET
+				: {
+					notice: { eventId: EVENT_ID, threadId: THREAD_ID, kind: "finished", channel: "native", interrupt: true, sound: false, count: 1 },
+					active: [EVENT_ID],
+					body: "A thread finished.",
+					target: { eventId: EVENT_ID, threadId: THREAD_ID },
+				});
+		};
+	});
+	const emitted = (kind: string) => h.emitted.filter((e) => e.kind === kind);
+	await vi.waitFor(() => expect(resets).toEqual([true]));
+	down = true;
+	records.push({ id: THREAD_ID, status: "completed", summary: "done", kind: "report" });
+	await vi.advanceTimersByTimeAsync(15_000);
+	expect({ resets, notifications: emitted("notification").length }).toEqual({ resets: [true], notifications: 0 });
+	down = false;
+	await vi.advanceTimersByTimeAsync(15_000);
+	await vi.waitFor(() => expect(emitted("notification")).toHaveLength(1));
+	window.sent.length = 0;
+	await h.command?.({ id: 1, op: "click-notification", index: 0 } as never);
+	expect({
+		resets,
+		notifications: emitted("notification").length,
+		routes: window.sent.filter(([c]) => c === "prismalens:route"),
+	}).toEqual({ resets: [true, false], notifications: 1, routes: [["prismalens:route", NOTIFICATION_PATH]] });
+}, 60_000);
+
+it("a sound-only burst cannot redirect an earlier visual notification", async () => {
+	const { window } = await clickNotification(false, async (delivery) => {
+		const threadId = "7f1c2b7e-3a54-4d0e-9b8a-0c5d7e9f1a24";
+		delivery.answer = {
+			notice: { channel: "native", eventId: EVENT_ID_2, threadId, interrupt: true, sound: true },
+			active: [EVENT_ID, EVENT_ID_2], target: { eventId: EVENT_ID_2, threadId }, body: "",
+		};
+		await vi.advanceTimersByTimeAsync(15_000);
+	});
+	expect(window.sent.filter(([c]) => c === "prismalens:route")).toEqual([["prismalens:route", "/"]]);
+}, 60_000);
+
 it("sends a clicked notification's path to the loaded window as a route and reloads nothing", async () => {
-	const window = await clickNotification(false);
+	const { window } = await clickNotification(false);
 	expect(window.sent.filter(([c]) => c === "prismalens:route")).toEqual([
 		["prismalens:route", NOTIFICATION_PATH],
 	]);
@@ -440,9 +531,24 @@ it("sends a clicked notification's path to the loaded window as a route and relo
 }, 60_000);
 
 it("loads a clicked notification's exact URL, and sends no route, when the window is on the app's origin but its renderer crashed", async () => {
-	const window = await clickNotification(true);
+	const { window } = await clickNotification(true);
 	expect(window.sent.filter(([c]) => c === "prismalens:route")).toEqual([]);
 	expect(window.loads).toEqual([`${LOCAL}/`, `${LOCAL}${NOTIFICATION_PATH}`]);
+}, 60_000);
+
+it("routes a click on a notification that was silently updated to a group to Home, with no second notification", async () => {
+	const { window, emitted } = await clickNotification(false, async (delivery) => {
+		delivery.answer = {
+			notice: { eventId: EVENT_ID_2, threadId: null, kind: "finished", channel: "native", interrupt: false, sound: false, count: 2 },
+			active: [EVENT_ID, EVENT_ID_2],
+			body: "2 threads finished.",
+		};
+		await vi.advanceTimersByTimeAsync(15_000);
+	});
+	expect({
+		notifications: emitted("notification").length,
+		routes: window.sent.filter(([c]) => c === "prismalens:route"),
+	}).toEqual({ notifications: 1, routes: [["prismalens:route", "/"]] });
 }, 60_000);
 
 it("holds a quit with no backend of its own until the browser session is flushed", async () => {

@@ -16,10 +16,15 @@ import {
 } from "@nestjs/common";
 import { getOrCreateVapidKeys } from "@prismalens/config";
 import {
+	ATTENTION_PREFS_KEY,
+	DEFAULT_NOTIFY_PREFS,
 	LIVE_WORKFLOW_STATUSES,
+	NotifyPrefsSchema,
+	noticeGroups,
 	type PushHealth,
 	type PushKind,
 	type PushPayload,
+	THREAD_NOTICES,
 } from "@prismalens/contracts";
 import * as webpush from "web-push";
 import * as clock from "../../core/clock.js";
@@ -112,6 +117,18 @@ export class PushService
 				(RETRY_AFTER_MS[r.attempts] ?? RETRY_AFTER_MS.length - 1),
 		);
 		if (due.length === 0) return 0;
+		const stored = await this.prisma.setting.findUnique({
+			where: { key: ATTENTION_PREFS_KEY },
+		});
+		let prefs = DEFAULT_NOTIFY_PREFS;
+		if (stored) {
+			try {
+				prefs = NotifyPrefsSchema.parse(JSON.parse(stored.value));
+			} catch {
+				return 0;
+			}
+		}
+		const enabled = noticeGroups(prefs).threads !== "off";
 		const subs = await this.prisma.pushSubscription.findMany({
 			where: { expiredAt: null, device: { revokedAt: null } },
 		});
@@ -125,7 +142,13 @@ export class PushService
 				...(row.askId ? { askId: row.askId } : {}),
 			};
 			let retry = false;
-			for (const sub of subs) {
+			const choice =
+				row.kind === "finding_ready"
+					? "finished"
+					: row.kind === "run_failed"
+						? "failed"
+						: "needsYou";
+			for (const sub of enabled && prefs.events[choice] ? subs : []) {
 				if (gone.has(sub.id)) continue;
 				const after = await this.deliver(sub, payload);
 				if (after.expiredAt) gone.add(sub.id);
@@ -233,65 +256,23 @@ export class PushService
 		if (!row) throw new PushNotFoundError("No such notification.");
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: row.investigationId },
-			include: { incident: { select: { number: true, title: true } } },
+			select: { id: true, incidentId: true, archivedAt: true },
 		});
-		const where = run ? await this.whereOf(run) : "A run that was deleted";
-		// An incident's run opens in its conversation; any other thread on its own page, at the ask.
-		const runUrl = run?.incidentId
-			? `/incidents/${run.incidentId}/conversation?thread=${run.id}`
-			: `/threads/${row.investigationId}`;
-		const askUrl =
-			row.askId && !run?.incidentId
-				? `${runUrl}?ask=${encodeURIComponent(row.askId)}`
-				: runUrl;
-		const asked =
-			row.askId && run
-				? (await this.askState(row.investigationId, row.askId)).title
-				: null;
-		switch (row.kind as PushKind) {
-			case "finding_ready":
-				return { title: "Finding ready", body: where, url: runUrl };
-			case "run_failed": {
-				// #852 adds endReason (interrupted, limited); read it when the row has it.
-				const reason = run ? (run as Record<string, unknown>).endReason : null;
-				return {
-					title: typeof reason === "string" ? `Run ${reason}` : "Run failed",
-					body: where,
-					url: runUrl,
-				};
-			}
-			case "ask_waiting":
-				return {
-					title: "An ask is waiting",
-					body: asked ? `${asked} · ${where}` : where,
-					url: askUrl,
-				};
-			case "ask_refused":
-				return {
-					title: `Needed approval for ${asked ?? "a tool call"}`,
-					body: `Nobody was there to answer. Re-run with approval · ${where}`,
-					url: askUrl,
-				};
-			default:
-				return { title: "PrismaLens", body: where, url: runUrl };
-		}
-	}
-
-	private async whereOf(run: {
-		title: string | null;
-		scheduleId: string | null;
-		incident: { number: number; title: string } | null;
-	}): Promise<string> {
-		if (run.incident)
-			return `#${run.incident.number} ${run.title ?? run.incident.title}`;
-		const schedule = run.scheduleId
-			? await this.prisma.schedule.findUnique({
-					where: { id: run.scheduleId },
-					select: { name: true },
-				})
-			: null;
-		const name = run.title ?? "Scheduled check";
-		return schedule ? `${name} · ${schedule.name}` : name;
+		const url =
+			!run || run.archivedAt
+				? "/"
+				: run.incidentId
+					? `/incidents/${run.incidentId}/conversation?thread=${run.id}`
+					: `/threads/${run.id}${row.askId ? `?ask=${encodeURIComponent(row.askId)}` : ""}`;
+		const body =
+			row.kind === "ask_refused"
+				? "A thread needs approval."
+				: row.kind === "ask_waiting"
+					? THREAD_NOTICES.needs_you.body
+					: row.kind === "finding_ready"
+						? THREAD_NOTICES.finished.body
+						: THREAD_NOTICES.failed.body;
+		return { title: "PrismaLens", body, url };
 	}
 
 	async askState(investigationId: string, askId: string) {
