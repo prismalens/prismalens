@@ -27,6 +27,8 @@ vi.mock("@/components/Sidebar", async (importOriginal) => ({
 vi.mock("@/components/welcome/Welcome", () => ({
 	Welcome: () => <h1>Welcome stub</h1>,
 }));
+// Vite resolves the stylesheet to a URL; vitest yields "", which renders <link href="">.
+vi.mock("../app.css?url", () => ({ default: "/assets/app.css" }));
 
 const PAIRED: Whoami = { via: "device", scopes: [] };
 const OWED: ProjectImportAvailability = {
@@ -35,7 +37,6 @@ const OWED: ProjectImportAvailability = {
 	agents: [],
 };
 
-let container: HTMLDivElement;
 let root: Root;
 let routeListener: ((path: string) => void) | undefined;
 let unsubscribed = 0;
@@ -77,14 +78,12 @@ beforeEach(() => {
 			throw new TypeError("network down");
 		}),
 	);
-	container = document.createElement("div");
-	document.body.appendChild(container);
-	root = createRoot(container);
+	// The root route renders <html>, so the document itself is the container.
+	root = createRoot(document);
 });
 
 afterEach(async () => {
 	await act(async () => root.unmount());
-	container.remove();
 	delete window.prismalensDesktop;
 	vi.unstubAllGlobals();
 });
@@ -112,13 +111,16 @@ describe("desktop route events on /welcome (#1520)", () => {
 			routeListener?.("/settings?tab=appearance");
 		});
 		// resolvedLocation moves only once the layout gate has let the page load.
-		await vi.waitFor(() =>
-			expect([
-				routeListener !== undefined,
-				router.state.resolvedLocation?.pathname,
-				router.state.resolvedLocation?.search,
-			]).toEqual([true, "/settings", { tab: "appearance" }]),
-		);
+		// Inside act: the query and router state updates it waits for land here.
+		await act(async () => {
+			await vi.waitFor(() =>
+				expect([
+					routeListener !== undefined,
+					router.state.resolvedLocation?.pathname,
+					router.state.resolvedLocation?.search,
+				]).toEqual([true, "/settings", { tab: "appearance" }]),
+			);
+		});
 		expect(unsubscribed).toBe(0);
 	});
 });
