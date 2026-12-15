@@ -2,26 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 30_000 }); // slowest test 9951 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
-	await pl.serviceWithRepo("books");
 	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
 }, 60_000);
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -40,14 +32,7 @@ describe("A long-idle session picks up cheaply (#1024)", () => {
 	let id = "";
 
 	it("Given a finished thread idle three hours with a large context, Then its cache reads unknown, never a guess, and it offers the agent's compact command", async () => {
-		const alert = am.fire({
-			labels: { alertname: "BooksSlow fake-session:compact", service: "books", severity: "critical" },
-			annotations: { summary: "p99 of GET /books above 2s" },
-		});
-		expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
-		const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (f) => f.length === 1, "the incident");
-		const [run] = await eventually(() => pl.investigations(incident?.id as string), (r) => r.length === 1, "the run");
-		id = run?.id as string;
+		id = await pl.startChat("BooksSlow fake-session:compact", "auto");
 		const done = await eventually(() => pl.investigation(id), idle, "the run to finish", 30_000);
 		expect(done.status).toBe("completed");
 
@@ -96,7 +81,7 @@ describe("A long-idle session picks up cheaply (#1024)", () => {
 			| { text: string; via?: { handoff?: { carried: string } } }
 			| undefined;
 		expect(message?.text).toBe("Take a fresh look.");
-		expect(message?.via?.handoff?.carried).toContain("the report");
+		expect(message?.via?.handoff?.carried).toBe("the last answer and the last messages");
 		expect((await thread(id)).acpSessionId).not.toBe(before);
 	}, 60_000);
 });

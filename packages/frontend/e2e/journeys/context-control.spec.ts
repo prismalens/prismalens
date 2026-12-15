@@ -9,13 +9,9 @@ test("phone context control retains its accessible Keep name", async ({
 	page,
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	const made = await page.request.post("/api/incidents", {
-		data: { title: "Context control accessibility", tags: ["chat"] },
-	});
-	expect(made.ok(), await made.text()).toBe(true);
-	const { id } = (await made.json()) as { id: string };
-	const started = await page.request.post(`/api/incidents/${id}/chat`, {
+	const started = await page.request.post("/api/threads", {
 		data: {
+			subject: { kind: "none" },
 			text: "Investigate latency fake-session:compact",
 			harness: "claude-code",
 		},

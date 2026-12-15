@@ -18,27 +18,20 @@ import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 180_000 });
 
 const pl = new ScenarioApp({ mcp: true });
 const TMP = join(pl.workspace, "data", "tmp");
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 	// OpenCode: Claude Code and Codex ask through their own question tool instead.
 	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -72,30 +65,9 @@ async function pairDevice(): Promise<string> {
 
 /** A thread whose secret ask is open, its first turn ended unless `held`. */
 async function asking(service: string, session: string, { held = false } = {}) {
-	await pl.serviceWithRepo(service);
-	const alert = am.fire({
-		labels: { alertname: `${service}Slow fake-session:${session}`, service, severity: "medium" },
-		annotations: { summary: `${service} latency` },
-	});
-	await am.post(pl.webhookUrl, pl.webhookToken);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		"an incident carrying the alert",
-	);
-	if (!incident) throw new Error("no incident");
-	await pl.api(`/incidents/${incident.id}/investigate`, {
-		method: "POST",
-		body: { accessLevel: "supervised" },
-	});
-	const [run] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		"the run started",
-	);
-	if (!run) throw new Error("no run");
-	if (!held) await statusIs(run.id, "completed");
-	return { runId: run.id, askId: await secretAskId(run.id) };
+	const runId = await pl.startChat(`fake-session:${session} ${service}`);
+	if (!held) await statusIs(runId, "completed");
+	return { runId, askId: await secretAskId(runId) };
 }
 
 async function secretAskId(runId: string) {
@@ -235,7 +207,7 @@ describe("A secret delivered as a file (#1365)", () => {
 		expect(res.status).toBe(200);
 		expect((await pl.investigation(runId)).status).toBe("running");
 
-		releaseRun("lyraSlow", pl.fakeState);
+		releaseRun("lyra", pl.fakeState);
 		const { path, sha256 } = await consumed(runId);
 		expect(sha256).toBe(createHash("sha256").update(value).digest("hex"));
 		expect(path.slice(0, TMP.length)).toBe(TMP);

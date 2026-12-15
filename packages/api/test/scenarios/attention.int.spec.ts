@@ -39,7 +39,7 @@ beforeAll(async () => {
 	await pl.boot();
 	const started = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
-		body: { subject: { kind: "none" }, text: ASK, place: "alerts" },
+		body: { subject: { kind: "none" }, text: ASK },
 	});
 	threadId = started.investigationId;
 	await finished(threadId);
@@ -120,7 +120,7 @@ describe("attention: read state, presence and the away view (#1101 categories 3 
 	it("the unread count counts threads with an unread event, as the list draws one row per thread (#1193)", async () => {
 		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
 			method: "POST",
-			body: { subject: { kind: "none" }, text: ASK, place: "alerts" },
+			body: { subject: { kind: "none" }, text: ASK },
 		});
 		await finished(id);
 		// The scan shows only the newer end of two turns that end between its ticks.

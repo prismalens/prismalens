@@ -282,7 +282,7 @@ test.describe("#1020 — thread list and Home", () => {
 			},
 		);
 
-		await page.goto("/incidents");
+		await page.goto("/new");
 		const recents = page.getByTestId("thread-section-threads");
 		const row = recents.getByTestId("thread-row");
 		await expect(row).toHaveAttribute("data-state", "done");
@@ -318,7 +318,7 @@ test.describe("#1020 — thread list and Home", () => {
 				unseen: false,
 			}),
 		]);
-		await page.goto("/incidents");
+		await page.goto("/new");
 		const wrap = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row-wrap");
@@ -335,7 +335,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await serveFeed(page, (params) =>
 			params.get("search") === "cache" ? [threadRow()] : [],
 		);
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await hydrated(page);
 		await page.getByTestId("nav-search").click();
 		await expect(page.getByTestId("thread-search")).toBeVisible();
@@ -377,7 +377,7 @@ test.describe("#1020 — thread list and Home", () => {
 				}),
 			);
 		});
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await hydrated(page);
 		await page.keyboard.press("Control+k");
 		await page.getByTestId("thread-search-input").fill("retry");
@@ -434,7 +434,7 @@ test.describe("#1020 — thread list and Home", () => {
 				});
 			},
 		);
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await hydrated(page);
 		await page.keyboard.press("Control+k");
 		const results = page.getByTestId("thread-search-result");
@@ -452,7 +452,7 @@ test.describe("#1020 — thread list and Home", () => {
 	test("f. Search opens with the sidebar hidden, on Settings, and reaches the terminal", async ({
 		page,
 	}) => {
-		await page.goto("/incidents");
+		await page.goto("/settings");
 		await hydrated(page);
 		await page.keyboard.press("[");
 		await expect(page.getByTestId("sidebar")).toHaveCount(0);
@@ -484,7 +484,7 @@ test.describe("#1020 — thread list and Home", () => {
 	test("h. Settings sets how many quiet days settle a thread", async ({
 		page,
 	}) => {
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await hydrated(page);
 		await page.getByTestId("nav-settings").click();
 		const days = page.getByTestId("general-settle-days");
@@ -518,7 +518,7 @@ test.describe("#1020 — thread list and Home", () => {
 				});
 			},
 		);
-		await page.goto("/incidents");
+		await page.goto("/new");
 		// Rename is the first row of the row's ⋯ menu (#1101 category 1).
 		const rename = async () => {
 			// The row's menus load after first paint and their arrival remounts the row (#1154):
@@ -563,7 +563,7 @@ test.describe("#1020 — thread list and Home", () => {
 				}),
 			),
 		);
-		await page.goto("/incidents");
+		await page.goto("/settings");
 		const rows = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
@@ -590,13 +590,13 @@ test.describe("#1020 — thread list and Home", () => {
 		test("g. the menu opens Search, which reaches Automation by touch", async ({
 			page,
 		}) => {
-			await page.goto("/incidents");
+			await page.goto("/settings");
 			const strip = page.getByTestId("topbar");
 			await expect(strip.getByTestId("strip-new")).toBeVisible();
 			await expect(page.getByTestId("sidebar")).toBeHidden();
 			const menu = page.getByTestId("phone-menu");
-			// The server renders the strip but not the board: once the board shows, a tap lands.
-			await expect(page.getByTestId("inbox")).toBeVisible();
+			// Wait for Settings to hydrate before tapping the strip.
+			await expect(page.getByTestId("settings-frame")).toBeVisible();
 			await strip.getByTestId("strip-menu").tap();
 			await expect(menu).toBeVisible();
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
@@ -647,7 +647,7 @@ test.describe("#1020 — thread list and Home", () => {
 					section: "needs",
 				}),
 			]);
-			await page.goto("/incidents");
+			await page.goto("/new");
 			const waiting = page.getByTestId("strip-waiting");
 			// The count is the most urgent status's mark and a number; its words are the label (#1247 D25).
 			await expect(waiting).toHaveText("1");

@@ -18,7 +18,7 @@ import { hideQueryDevtools } from "./live-stream-fixtures";
  * The terminal in the layout's bottom panel (#931). The suite's browser reaches
  * the API through Vite, which the host check refuses, so availability is served
  * as the host's answer; these assert up to the staged line, not a live shell.
- * The inbox is the page: specs that reset the workspace share a worker's stack,
+ * Settings is the page: specs that reset the workspace share a worker's stack,
  * and the demo incident a run page needs is gone by then.
  */
 
@@ -47,19 +47,19 @@ async function asHost(page: Page) {
 	);
 }
 
-async function openInbox(page: Page, width: number) {
+async function openSettings(page: Page, width: number) {
 	await page.setViewportSize({ width, height: 900 });
 	await hideQueryDevtools(page);
 	await asHost(page);
-	await page.goto("/incidents");
-	await inboxLoaded(page);
+	await page.goto("/settings");
+	await settingsLoaded(page);
 }
 
-// The sidebar draws before the layout's key listener is attached; the page's heading is after it.
-async function inboxLoaded(page: Page) {
-	await expect(
-		page.getByRole("heading", { name: "Operations", level: 1 }),
-	).toBeVisible({ timeout: 15_000 });
+// The sidebar draws before the layout's key listener is attached; the settings frame is after it.
+async function settingsLoaded(page: Page) {
+	await expect(page.getByTestId("settings-frame")).toBeVisible({
+		timeout: 15_000,
+	});
 	await expect(page.getByTestId("nav-search")).toBeVisible();
 }
 
@@ -78,7 +78,7 @@ test.describe("Terminal panel (#931)", () => {
 	test("Ctrl+` and the palette show and hide it, and it stays open across a reload", async ({
 		page,
 	}) => {
-		await openInbox(page, 1440);
+		await openSettings(page, 1440);
 		const panel = page.getByTestId("panel-bottom");
 		await expect(panel).toHaveCount(0);
 
@@ -92,7 +92,7 @@ test.describe("Terminal panel (#931)", () => {
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
 
 		await page.reload();
-		await inboxLoaded(page);
+		await settingsLoaded(page);
 		await expect(panel.getByTestId("terminal-panel")).toBeVisible();
 		await panel
 			.getByTestId("terminal-panel")
