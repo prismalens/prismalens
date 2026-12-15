@@ -206,8 +206,6 @@ export function attachBrowser(
 		clear();
 	};
 	window.once("closed", detach);
-	host.on("did-start-navigation", (details) => {
-		if (details.isMainFrame && !details.isSameDocument) clear();
-	});
+	host.on("did-navigate", clear);
 	return detach;
 }
