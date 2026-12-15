@@ -193,8 +193,13 @@ const SCRATCH_ENV = [
 
 const HOLDER = `
 import { acquireBrowserLock } from "@prismalens/config";
-const release = acquireBrowserLock(process.argv[1]);
-console.log(release ? "held" : "busy");
+function acquireAndDrop() {
+	return acquireBrowserLock(process.argv[1]) !== null;
+}
+const taken = acquireAndDrop();
+globalThis.gc();
+globalThis.gc();
+console.log(taken ? "held" : "busy");
 setInterval(() => {}, 1000);
 `;
 
@@ -227,7 +232,7 @@ describe("reset and the browser lock", () => {
 	};
 
 	const startHolder = async (home: string, env: Record<string, string>): Promise<ChildProcess> => {
-		const child = spawn(process.execPath, ["--input-type=module", "-e", HOLDER, home], {
+		const child = spawn(process.execPath, ["--expose-gc", "--input-type=module", "-e", HOLDER, home], {
 			cwd: cliDir,
 			env: { ...process.env, ...env },
 			stdio: ["ignore", "pipe", "pipe"],
