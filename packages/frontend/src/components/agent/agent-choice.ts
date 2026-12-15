@@ -76,7 +76,7 @@ export function forLogin(
 		...agent,
 		agentInstance: id,
 		models: login?.models ?? { source: "harness", asOf: "", entries: [] },
-		envModel: null,
+		envModel: login?.envModel ?? null,
 		localDefault: login?.localDefault ?? { permission: null },
 		checked: login?.checked ?? null,
 		providerSignIn: undefined,

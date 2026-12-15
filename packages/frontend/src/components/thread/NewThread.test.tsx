@@ -7,12 +7,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ModeChip } from "@/components/agent/AgentPicker";
+import { chipModel } from "@/components/agent/agent-choice";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { NewThread } from "./NewThread";
 
 let send: ((s: SendEnvelope) => Promise<unknown>) | null = null;
 let scope: string | null = null;
 let shownAccess: string | undefined;
+let choose: ((next: { harnessId?: string; model?: string }) => void) | null =
+	null;
 const createIncident = vi.fn();
 const investigate = vi.fn();
 const updateIncident = vi.fn(async () => ({}));
@@ -36,18 +39,26 @@ vi.mock("./Composer", () => ({
 		placeholder?: string;
 		top?: React.ReactNode;
 		tools?: React.ReactNode;
+		onChoice: (next: { harnessId?: string; model?: string }) => void;
 		choice: Pick<
 			Parameters<typeof ModeChip>[0],
 			"harness" | "level" | "agentMode"
-		> & { accessLevel: Parameters<typeof ModeChip>[0]["level"] };
+		> & {
+			accessLevel: Parameters<typeof ModeChip>[0]["level"];
+			model: string;
+		};
 	}) => {
 		shownAccess = props.choice.accessLevel;
+		choose = props.onChoice;
 		send = props.onSend;
 		scope = props.scope;
 		return (
 			<span data-testid="composer">
 				{props.top}
 				{props.tools}
+				<span data-testid="model-name">
+					{chipModel(props.choice.harness, props.choice.model)}
+				</span>
 				{props.choice.harness && (
 					<ModeChip
 						harness={props.choice.harness}
@@ -95,6 +106,7 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
 	send = null;
+	choose = null;
 	scope = null;
 	agent.effective = undefined;
 	agent.instances = [];
@@ -353,17 +365,18 @@ describe("NewThread names the agent it shows (#1215)", () => {
 	});
 });
 
+const click = async (testId: string) => {
+	const el = await vi.waitFor(() => {
+		const found = document.body.querySelector(`[data-testid="${testId}"]`);
+		if (!found) throw new Error(`no ${testId}`);
+		return found as HTMLElement;
+	});
+	await act(async () => el.click());
+};
+
 describe("NewThread on an isolated instance", () => {
 	const checked = { outcome: "answers-acp" };
-	const click = async (testId: string) => {
-		const el = await vi.waitFor(() => {
-			const found = document.body.querySelector(`[data-testid="${testId}"]`);
-			if (!found) throw new Error(`no ${testId}`);
-			return found as HTMLElement;
-		});
-		await act(async () => el.click());
-	};
-	const pickWork = async () => {
+	const pickWork = async (workLevel = "supervised") => {
 		agent.effective = {
 			id: "codex",
 			label: "Codex",
@@ -380,7 +393,7 @@ describe("NewThread on an isolated instance", () => {
 				label: "work",
 				home: "/instances/work/home",
 				checked,
-				localDefault: { permission: { level: "supervised" } },
+				localDefault: { permission: { level: workLevel } },
 			},
 		];
 		await act(async () =>
@@ -412,18 +425,109 @@ describe("NewThread on an isolated instance", () => {
 		);
 	});
 
-	it("marks full-access as above the picked instance's default in the permission picker", async () => {
-		await pickWork();
-		await click("access-chip");
-		const row = await vi.waitFor(() => {
-			const found = document.body.querySelector(
-				'[data-testid="access-level-full-access"]',
-			);
-			if (!found) throw new Error("no full-access row");
-			return found;
+	it("shows and sends the picked instance's auto-edits default, warns only on the Full access row", async () => {
+		startThread.mockResolvedValue({ investigationId: "run-1" });
+		await pickWork("auto-edits");
+		expect(shownAccess).toBe("auto-edits");
+		await act(async () => {
+			await send?.({
+				text: "checkout is down",
+				attachments: [],
+				quotes: [],
+				references: [],
+			} as SendEnvelope);
 		});
-		expect(
-			row.querySelector(`[aria-label="${ACCESS_LEVEL_LINE["full-access"]}"]`),
-		).not.toBeNull();
+		expect(startThread).toHaveBeenCalledWith(
+			expect.objectContaining({
+				harness: "codex",
+				agentInstance: "work",
+				accessLevel: "auto-edits",
+			}),
+		);
+		await click("access-chip");
+		const rowOf = (level: string) =>
+			vi.waitFor(() => {
+				const found = document.body.querySelector(
+					`[data-testid="access-level-${level}"]`,
+				);
+				if (!found) throw new Error(`no ${level} row`);
+				return found;
+			});
+		const label = (level: keyof typeof ACCESS_LEVEL_LINE) =>
+			`[aria-label="${ACCESS_LEVEL_LINE[level]}"]`;
+		const full = await rowOf("full-access");
+		const edits = await rowOf("auto-edits");
+		expect(full.querySelector(label("full-access"))).not.toBeNull();
+		expect(edits.querySelector(label("auto-edits"))).toBeNull();
+		expect(edits.querySelector(label("full-access"))).toBeNull();
+	});
+});
+
+describe("NewThread on an isolated Claude Code login's model", () => {
+	const A = { id: "claude-sonnet-5-5", name: "Sonnet 5.5", status: null };
+	const B = { id: "claude-opus-5-5", name: "Opus 5.5", status: null };
+	const C = { id: "claude-haiku-5-5", name: "Haiku 5.5", status: null };
+	const D = { id: "claude-fable-5-2", name: "Fable 5.2", status: null };
+	const models = { source: "harness", asOf: "", entries: [A, B, C, D] };
+	const checkedServing = (servedModel: string) => ({
+		outcome: "answers-acp",
+		servedModel,
+	});
+	const draw = async () => {
+		agent.effective = {
+			id: "claude-code",
+			label: "Claude Code",
+			installed: true,
+			checked: checkedServing(C.id),
+			providerSignIn: "na",
+			models,
+			envModel: { key: "ANTHROPIC_MODEL", model: C.id },
+		} as unknown as typeof agent.effective;
+		agent.instances = [
+			{
+				id: "work",
+				harness: "claude-code",
+				label: "work",
+				home: "/instances/work/home",
+				checked: checkedServing(A.id),
+				models,
+				envModel: { key: "ANTHROPIC_MODEL", model: B.id },
+				localDefault: { permission: null },
+			},
+		];
+		await act(async () =>
+			root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
+		);
+		await click("composer-instance");
+		await click("composer-instance-work");
+	};
+	const shownModel = () =>
+		document.body.querySelector('[data-testid="model-name"]')?.textContent;
+
+	it("names the login's own env model, not its stale served one or the external login's", async () => {
+		await draw();
+		expect(shownModel()).toBe(B.name);
+	});
+
+	it("names the model the person picked over the login's env model", async () => {
+		startThread.mockResolvedValue({ investigationId: "run-1" });
+		await draw();
+		await act(async () => choose?.({ harnessId: "claude-code", model: D.id }));
+		expect(shownModel()).toBe(D.name);
+		await act(async () => {
+			await send?.({
+				text: "checkout is down",
+				attachments: [],
+				quotes: [],
+				references: [],
+			} as SendEnvelope);
+		});
+		expect(startThread).toHaveBeenCalledWith(
+			expect.objectContaining({
+				harness: "claude-code",
+				agentInstance: "work",
+				model: D.id,
+			}),
+		);
 	});
 });

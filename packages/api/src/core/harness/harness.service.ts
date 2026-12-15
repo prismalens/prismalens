@@ -32,6 +32,7 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
+	harnessEnvModel,
 	instanceNote,
 	instanceVersionRefusal,
 	isSafeGatewayUrl,
@@ -1908,6 +1909,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			home: i.home,
 			createdAt: i.createdAt.toISOString(),
 			...(models ? { models } : {}),
+			envModel: harnessEnvModel(i.harness, process.env),
 			localDefault: this.localDefaultOf(
 				i.harness,
 				row.configDir ? { [row.configDir.envKey]: i.home } : {},

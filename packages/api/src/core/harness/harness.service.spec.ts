@@ -1144,6 +1144,34 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect((await svc.runtimeFor("claude-code")).env.ANTHROPIC_BASE_URL).toBe("https://mine.example");
 	});
 
+	it("an isolated Claude Code instance reports the host's ANTHROPIC_MODEL as envModel, the external one its stored override", async () => {
+		const hostModel = "host-model-B";
+		const storedModel = "stored-model-C";
+		const claudeInstanceId = "cbbbbbbbbbbbbbbbbbbbbbbbb";
+		const originalModel = process.env.ANTHROPIC_MODEL;
+		process.env.ANTHROPIC_MODEL = hostModel;
+		process.env.PATH = pathWith("claude-agent-acp", "claude");
+		const { svc, models, prisma } = runtimeService();
+		models.rememberCheck("claude-code", { outcome: "answers-acp", detail: "answers ACP", servedModel: null, effort: null, images: false });
+		models.rememberCheck(claudeInstanceId, { outcome: "answers-acp", detail: "answers ACP", servedModel: null, effort: null, images: false });
+		prisma.agentInstance.findMany.mockResolvedValue([
+			{ id: claudeInstanceId, harness: "claude-code", label: "Isolated Claude", createdAt: new Date("2026-01-01T00:00:00Z") },
+		] as never);
+		try {
+			await svc.updateSettings({ env: { "claude-code": { ANTHROPIC_MODEL: storedModel } } });
+
+			const status = HarnessesResponseSchema.parse(await svc.getStatus());
+			const external = status.harnesses.find((h) => h.id === "claude-code");
+			const isolated = status.instances.find((i) => i.id === claudeInstanceId);
+
+			expect(external?.envModel).toEqual({ key: "ANTHROPIC_MODEL", model: storedModel });
+			expect(isolated).toHaveProperty("envModel", { key: "ANTHROPIC_MODEL", model: hostModel });
+		} finally {
+			if (originalModel === undefined) delete process.env.ANTHROPIC_MODEL;
+			else process.env.ANTHROPIC_MODEL = originalModel;
+		}
+	});
+
 	it("forgets the agent's check after a runtime save, then checks it isolated with the new runtime", async () => {
 		process.env.PATH = pathWith("codex");
 		const fixture = runtimeService();
