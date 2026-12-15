@@ -590,13 +590,13 @@ test.describe("#1020 — thread list and Home", () => {
 		test("g. the menu opens Search, which reaches Automation by touch", async ({
 			page,
 		}) => {
-			await page.goto("/settings");
+			await page.goto("/new");
 			const strip = page.getByTestId("topbar");
 			await expect(strip.getByTestId("strip-new")).toBeVisible();
 			await expect(page.getByTestId("sidebar")).toBeHidden();
 			const menu = page.getByTestId("phone-menu");
-			// Wait for Settings to hydrate before tapping the strip.
-			await expect(page.getByTestId("settings-frame")).toBeVisible();
+			// The placeholder precedes the interactive Home composer.
+			await expect(page.getByTestId("composer-input")).toBeVisible();
 			await strip.getByTestId("strip-menu").tap();
 			await expect(menu).toBeVisible();
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
