@@ -157,3 +157,141 @@ test.describe("Shared panel layout (#973)", () => {
 		});
 	}
 });
+
+// The start width at 1280 px once the saved one is forgotten; one ArrowLeft adds about 50 px.
+const DEFAULT_WIDTH = 420;
+
+const panelWidth = async (page: Page) =>
+	(await page.getByTestId("panel-right").boundingBox())?.width ?? 0;
+
+async function expectPanelWidth(page: Page, want: number) {
+	await expect
+		.poll(async () => Math.abs((await panelWidth(page)) - want))
+		.toBeLessThan(3);
+}
+
+// The server's copy matches what this page cached, so a reload shows the saved width (#1154).
+async function widthSaved(page: Page) {
+	await expect
+		.poll(async () => {
+			const cached = await page.evaluate(() =>
+				localStorage.getItem("pl.panelWidth"),
+			);
+			const r = await page.request.get("/api/settings/person");
+			const body = (await r.json()) as { values: Record<string, string> };
+			return (body.values["pl.panelWidth"] ?? null) === cached;
+		})
+		.toBe(true);
+}
+
+async function reopenPanel(page: Page) {
+	await page.getByTestId("panel-toggle").click();
+	await expect(page.getByTestId("panel-right")).toHaveCount(0);
+	await page.getByTestId("panel-toggle").click();
+	await expect(page.getByTestId("panel-right")).toBeVisible();
+}
+
+async function reloadPanel(page: Page) {
+	await page.reload();
+	await expect(
+		page.getByTestId("panel-right").getByTestId("run-details"),
+	).toBeVisible({ timeout: 15_000 });
+}
+
+// Presses `offset` px right of the separator's centre, y=450, and drags 60 px left.
+async function dragBorder(page: Page, offset: number) {
+	const box = await page.getByTestId("panel-right-separator").boundingBox();
+	if (!box) throw new Error("the separator has no box");
+	const x = box.x + box.width / 2 + offset;
+	const onSeparator = await page.evaluate(
+		({ px, py }) =>
+			!!document
+				.elementFromPoint(px, py)
+				?.closest("[data-testid=panel-right-separator]"),
+		{ px: x, py: 450 },
+	);
+	expect(
+		onSeparator,
+		"the grab point is on the separator only when the offset is 0",
+	).toBe(offset === 0);
+	await page.mouse.move(x, 450);
+	await page.mouse.down();
+	await page.mouse.move(x - 60, 450, { steps: 12 });
+	await page.mouse.up();
+}
+
+test.describe("Panel width is kept after every kind of resize (#973)", () => {
+	test.afterEach(async ({ page }) => {
+		await forgetPanelWidth(page);
+	});
+
+	for (const [name, offset] of [
+		["4 px right of the border's centre, on adjacent content", 4],
+		["the border itself", 0],
+	] as const) {
+		test(`1280 px: a drag from ${name} widens the panel and the width survives close, reopen and reload`, async ({
+			page,
+		}) => {
+			await openRun(page, 1280);
+			await page.getByTestId("panel-toggle").click();
+			await expectPanelWidth(page, DEFAULT_WIDTH);
+
+			await dragBorder(page, offset);
+			await expect
+				.poll(() => panelWidth(page))
+				.toBeGreaterThanOrEqual(DEFAULT_WIDTH + 57);
+			const dragged = await panelWidth(page);
+			expect(dragged).toBeLessThanOrEqual(DEFAULT_WIDTH + 63);
+			await widthSaved(page);
+
+			await reopenPanel(page);
+			await expectPanelWidth(page, dragged);
+			await reloadPanel(page);
+			await expectPanelWidth(page, dragged);
+		});
+	}
+
+	test("1280 px: one ArrowLeft press widens the panel by 40 to 60 px and the width survives close, reopen and reload", async ({
+		page,
+	}) => {
+		await openRun(page, 1280);
+		await page.getByTestId("panel-toggle").click();
+		await expectPanelWidth(page, DEFAULT_WIDTH);
+
+		await page.getByTestId("panel-right-separator").focus();
+		await page.keyboard.press("ArrowLeft");
+		await expect
+			.poll(() => panelWidth(page))
+			.toBeGreaterThan(DEFAULT_WIDTH + 40);
+		const stepped = await panelWidth(page);
+		expect(stepped).toBeLessThan(DEFAULT_WIDTH + 60);
+		await widthSaved(page);
+
+		await reopenPanel(page);
+		await expectPanelWidth(page, stepped);
+		await reloadPanel(page);
+		await expectPanelWidth(page, stepped);
+	});
+
+	test("1280 px: a double-click on the border resets a saved width to 420 px and the reset survives close, reopen and reload", async ({
+		page,
+	}) => {
+		await openRun(page, 1280);
+		await page.getByTestId("panel-toggle").click();
+		await page.getByTestId("panel-right-separator").focus();
+		await page.keyboard.press("ArrowLeft");
+		await expect
+			.poll(() => panelWidth(page))
+			.toBeGreaterThan(DEFAULT_WIDTH + 40);
+		await widthSaved(page);
+
+		await page.getByTestId("panel-right-separator").dblclick();
+		await expectPanelWidth(page, DEFAULT_WIDTH);
+		await widthSaved(page);
+
+		await reopenPanel(page);
+		await expectPanelWidth(page, DEFAULT_WIDTH);
+		await reloadPanel(page);
+		await expectPanelWidth(page, DEFAULT_WIDTH);
+	});
+});
