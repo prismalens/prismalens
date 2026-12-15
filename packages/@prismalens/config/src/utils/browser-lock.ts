@@ -12,7 +12,9 @@ export function acquireBrowserLock(home: string): (() => void) | null {
 	const lock = new DatabaseSync(file);
 	try {
 		lock.exec("PRAGMA journal_mode=MEMORY; BEGIN EXCLUSIVE");
-		return () => lock.close();
+		return () => {
+			if (lock.isOpen) lock.close();
+		};
 	} catch (error) {
 		lock.close();
 		if (error instanceof Error && "errcode" in error && error.errcode === 5)

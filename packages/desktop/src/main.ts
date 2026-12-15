@@ -953,7 +953,7 @@ async function connectTo(url: string, on: WaitedOn): Promise<void> {
 	ready = true;
 }
 
-/** The instance id each base URL answered with last, kept beside the cookie jar. */
+/** The instance id each base URL answered with last, kept in userData. */
 function identityPath(): string {
 	return join(app.getPath("userData"), "instances.json");
 }
