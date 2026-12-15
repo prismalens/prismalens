@@ -402,8 +402,10 @@ export class ScenarioApp {
 		method: string,
 		path: string,
 		body: unknown,
+		signal?: AbortSignal,
 	): Promise<Response> {
 		return fetch(`${this.url}/api${path}`, {
+			...(signal ? { signal } : {}),
 			method,
 			headers: {
 				"content-type": "application/json",

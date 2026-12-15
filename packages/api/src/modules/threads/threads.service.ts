@@ -256,11 +256,13 @@ export class ThreadsService {
 	async start(
 		input: StartThreadInput,
 		tree?: TreePlacement,
+		signal?: AbortSignal,
 	): Promise<{
 		investigationId: string;
 		jobId: string;
 		queued: true;
 	}> {
+		signal?.throwIfAborted();
 		const subject = input.subject;
 		const ids = {
 			repositoryId: subject.kind === "project" ? subject.repositoryId : null,
@@ -317,6 +319,8 @@ export class ThreadsService {
 				: ((await this.attachments.draftNames(input.draftKey, files))[0] ??
 					""));
 		const choice = await requireReadyHarness(this.harness, runChoice(input));
+		// A cancelled send must leave the shared readiness probe running for other callers.
+		signal?.throwIfAborted();
 		const composed = await this.references.compose(input, {
 			threadId: null,
 			scope: input.draftScope ?? null,
@@ -354,6 +358,7 @@ export class ThreadsService {
 		const draftKey = input.draftKey;
 		const repositoryId = ids.repositoryId;
 		if (checkout) await this.dispatch.freeCheckout(checkout);
+		signal?.throwIfAborted();
 		const { investigation } = await this.investigations.startOrGet({
 			incidentId: null,
 			...(ids.repositoryId ? { repositoryId: ids.repositoryId } : {}),

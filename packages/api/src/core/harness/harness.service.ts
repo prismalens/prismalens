@@ -726,7 +726,14 @@ type LaunchSettings = HarnessSettings & {
 export class HarnessService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(HarnessService.name);
 	/** One probe per instance key at a time: a second caller shares the first's answer. */
-	private readonly inFlight = new Map<string, Promise<Check | null>>();
+	private readonly inFlight = new Map<
+		string,
+		{
+			runtimeKey: string;
+			isolated: boolean;
+			result: Promise<HarnessProbeResult>;
+		}
+	>();
 
 	/** The last settings read, so the sync follow-up gate sees binary paths (#907). */
 	private lastSettings: LaunchSettings = { harness: "auto" };
@@ -1134,11 +1141,37 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 		const seq = this.reserve(inst.key);
 		const { runtime, guard } = await this.probeInputs(inst);
-		const result = await this.probe.check(id, runtime, guard, seq, {
-			...(opts.requireIsolation ? { requireIsolation: true } : {}),
-			key: inst.key,
-		});
-		void this.persistChecks();
+		return this.sharedProbe(
+			inst,
+			{ runtime, guard },
+			seq,
+			!!opts.requireIsolation,
+		);
+	}
+
+	private sharedProbe(
+		inst: ResolvedInstance,
+		{ runtime, guard }: Awaited<ReturnType<HarnessService["probeInputs"]>>,
+		seq: number,
+		isolated: boolean,
+	): Promise<HarnessProbeResult> {
+		const running = this.inFlight.get(inst.key);
+		if (running?.runtimeKey === guard.key && (!isolated || running.isolated))
+			return running.result;
+		const result = this.probe
+			.check(inst.harness, runtime, guard, seq, {
+				...(isolated ? { requireIsolation: true } : {}),
+				key: inst.key,
+			})
+			.then((answer) => {
+				void this.persistChecks();
+				return answer;
+			})
+			.finally(() => {
+				if (this.inFlight.get(inst.key)?.result === result)
+					this.inFlight.delete(inst.key);
+			});
+		this.inFlight.set(inst.key, { runtimeKey: guard.key, isolated, result });
 		return result;
 	}
 
@@ -1258,39 +1291,26 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	/** `requireIsolation`: a check nobody asked for starts only isolated (#1180 R1). */
-	private checkOnce(
+	private async checkOnce(
 		target: HarnessId | ResolvedInstance,
 		opts: { requireIsolation?: boolean } = {},
 	): Promise<Check | null> {
 		const inst = typeof target === "string" ? externalInstance(target) : target;
 		const id = inst.harness;
-		const running = this.inFlight.get(inst.key);
-		if (running) return running;
 		const seq = this.reserve(inst.key);
-		const next: Promise<Check | null> = this.probeInputs(inst)
-			.then(async ({ runtime, guard }) => {
-				if (opts.requireIsolation && !runtime.launch) return null;
-				await this.probe.check(id, runtime, guard, seq, {
-					...opts,
-					key: inst.key,
-				});
-				void this.persistChecks();
-				return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
-			})
-			.catch((err: unknown) => {
-				if (opts.requireIsolation && err instanceof MissingOwnAdapter)
-					return null;
-				this.logger.warn(
-					`Readiness check for ${id} failed: ${(err as Error).message}`,
-				);
+		try {
+			const inputs = await this.probeInputs(inst);
+			if (opts.requireIsolation && !inputs.runtime.launch) return null;
+			await this.sharedProbe(inst, inputs, seq, !!opts.requireIsolation);
+			return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
+		} catch (err) {
+			if (opts.requireIsolation && err instanceof MissingOwnAdapter)
 				return null;
-			})
-			.finally(() => {
-				if (this.inFlight.get(inst.key) === next)
-					this.inFlight.delete(inst.key);
-			});
-		this.inFlight.set(inst.key, next);
-		return next;
+			this.logger.warn(
+				`Readiness check for ${id} failed: ${(err as Error).message}`,
+			);
+			return null;
+		}
 	}
 
 	/** Reads the agent's own default from the user's settings file; tests swap it (#673 w21). */
@@ -1914,6 +1934,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				return {
 					...(lines[i] ?? {}),
 					...h,
+					...(this.inFlight.has(h.id) ? { checking: true } : {}),
 					readiness,
 					installed,
 					runnable: installed && !off && this.checkPasses(h.id),

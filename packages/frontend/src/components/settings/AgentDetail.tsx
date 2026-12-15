@@ -223,7 +223,8 @@ function RuntimeDetails({ agent }: { agent: HarnessStatus }) {
 export function AgentDetail({ id }: { id: HarnessId }) {
 	const { data, isLoading } = useHarnesses();
 	const agent = data?.harnesses.find((h) => h.id === id);
-	const check = useCheckHarness();
+	const check = useCheckHarness(id);
+	const checking = check.isPending || !!agent?.checking;
 	if (isLoading) return <Loading rows={5} />;
 	const checked = agent?.checked;
 	const refusal =
@@ -264,7 +265,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 							</h2>
 							<StatePill
 								word={
-									check.isPending
+									checking
 										? { text: "Checking", tone: "neutral" }
 										: agentState(agent)
 								}
@@ -286,7 +287,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 							{!agent.replacementNotice && (
 								<CheckButton
 									safe={safeCheck(id)}
-									pending={check.isPending}
+									pending={checking}
 									onCheck={() => check.mutate({ id })}
 								/>
 							)}

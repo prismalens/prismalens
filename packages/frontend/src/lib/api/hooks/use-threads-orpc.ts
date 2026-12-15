@@ -26,6 +26,7 @@ import { statusWithAsks } from "@/lib/thread-status";
 import { hintComing, refresh, useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
 import { useAnsweredHere } from "./use-investigations-orpc";
+import { harnessKeys } from "./use-settings-orpc";
 
 export type ThreadFeedInput = Partial<ThreadFeedQuery>;
 
@@ -50,8 +51,18 @@ export function useStartThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.start.mutationOptions(),
+		mutationFn: ({
+			signal,
+			...input
+		}: Parameters<typeof orpc.threads.start.call>[0] & {
+			signal?: AbortSignal;
+		}) => orpc.threads.start.call(input, { signal }),
+		onError: () => {
+			void queryClient.invalidateQueries({ queryKey: harnessKeys.status() });
+		},
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: threadKeys.lists() });
+			queryClient.invalidateQueries({ queryKey: orpc.threads.feed.key() });
 		},
 	});
 }

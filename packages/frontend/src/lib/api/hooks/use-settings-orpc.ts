@@ -8,7 +8,12 @@
  *
  * Type-safe hooks for settings operations using oRPC with TanStack Query.
  */
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	useIsMutating,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 
 // =============================================================================
@@ -35,6 +40,8 @@ export function useHarnesses() {
 		// picker, which refetches, which spins the card again, forever. The
 		// error stays until "Try again" or the settings page's own invalidate.
 		retryOnMount: false,
+		refetchInterval: (query) =>
+			query.state.data?.harnesses.some((h) => h.checking) ? 2000 : false,
 	});
 }
 
@@ -82,17 +89,26 @@ export function useUpdateHarnessSettings() {
  * logged in — this is the same probe `pl doctor` runs, spent only when the
  * operator asks for it, never on page load.
  */
-export function useCheckHarness() {
+export function useCheckHarness(id?: string) {
 	const queryClient = useQueryClient();
-
-	return useMutation({
+	const pending = useIsMutating({
+		mutationKey: orpc.settings.harnesses.checkHarness.mutationKey(),
+		predicate: (mutation) => {
+			const input = mutation.state.variables as
+				| { id?: string; agentInstance?: string | null }
+				| undefined;
+			return !!id && input?.id === id && !input.agentInstance;
+		},
+	});
+	const check = useMutation({
 		...orpc.settings.harnesses.checkHarness.mutationOptions(),
 		// A check reads the agent; it saves nothing, so Settings shows no Saved (#1171).
 		meta: { notASave: true },
 		// A harness that answered may have offered its own model list (#639).
-		onSuccess: () =>
+		onSettled: () =>
 			queryClient.invalidateQueries({ queryKey: harnessKeys.status() }),
 	});
+	return id ? { ...check, isPending: pending > 0 } : check;
 }
 
 /** A new isolated instance of an agent, with its own home and sign-in (#1398). */
