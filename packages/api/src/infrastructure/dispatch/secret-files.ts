@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	lstatSync,
@@ -14,7 +13,9 @@ import {
 import { join } from "node:path";
 import {
 	homeTree,
+	icacls,
 	SECRET_DIRECTORY_PREFIX as prefix,
+	windowsUserSid,
 } from "@prismalens/config";
 import { Logger } from "@prismalens/logger";
 import { z } from "zod";
@@ -71,19 +72,12 @@ export class TurnSecretFiles {
 		mkdirSync(directory, { mode: 0o700 });
 		this.directories.add(directory);
 		if (process.platform === "win32") {
-			const system = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
-			const account = execFileSync(
-				join(system, "whoami.exe"),
-				["/user", "/fo", "csv", "/nh"],
-				{ windowsHide: true, encoding: "utf8", timeout: 5000 },
-			);
-			const sid = /,"(S-1-[\d-]+)"$/.exec(account.trim())?.[1];
-			if (!sid) throw new Error("Could not identify the secret file owner.");
-			execFileSync(
-				join(system, "icacls.exe"),
-				[directory, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`],
-				{ windowsHide: true, timeout: 5000 },
-			);
+			icacls([
+				directory,
+				"/inheritance:r",
+				"/grant:r",
+				`*${windowsUserSid()}:(OI)(CI)F`,
+			]);
 		}
 		const path = join(directory, "value");
 		writeFileSync(path, value, { flag: "wx", mode: 0o600 });
