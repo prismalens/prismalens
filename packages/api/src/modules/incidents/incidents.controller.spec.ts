@@ -24,6 +24,17 @@ const operateRequest = {
 	},
 };
 
+const tx = { tag: "tx" };
+
+// A new run executes the caller's onCreate inside the transaction, as the real startOrGet does; `events` records "commit" after it.
+function startOrGetFake(id: string, events: string[] = []) {
+	return vi.fn(async (dto: { onCreate?: (tx: unknown, id: string) => Promise<void> }) => {
+		await dto.onCreate?.(tx, id);
+		events.push("commit");
+		return { investigation: { id }, created: true };
+	});
+}
+
 describe("IncidentsController - storm path alert serialization", () => {
 	function getHandlers(controller: IncidentsController) {
 		const procedures = controller.incidents() as unknown as Record<
@@ -98,11 +109,12 @@ describe("IncidentsController - storm path alert serialization", () => {
 		};
 
 		const investigationsService = {
-			startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-123" }, created: true }),
+			startOrGet: startOrGetFake("inv-123"),
 		};
 
 		const dispatchService = {
-			addInvestigationJob: vi.fn().mockResolvedValue("job-123"),
+			admitInvestigationJob: vi.fn().mockResolvedValue("job-123"),
+			startAdmitted: vi.fn(),
 		};
 
 		const integrationsService = {
@@ -151,7 +163,8 @@ describe("IncidentsController - storm path alert serialization", () => {
 			input: { id: "123e4567-e89b-12d3-a456-426614174000" },
 		});
 
-		expect(dispatchService.addInvestigationJob).toHaveBeenCalledWith(
+		expect(dispatchService.admitInvestigationJob).toHaveBeenCalledWith(
+			tx,
 			expect.objectContaining({
 				incidentId: "123e4567-e89b-12d3-a456-426614174000",
 				threadId: "inv-123",
@@ -275,15 +288,20 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 	};
 
 	it("happy path: usable harness enqueues the job and leaves the incident status alone (#673 w19)", async () => {
+		const events: string[] = [];
 		const incidentsService = {
 			findById: vi.fn().mockResolvedValue(mockIncident),
 			update: vi.fn().mockResolvedValue({ ...mockIncident, status: "investigating" }),
 		};
 		const investigationsService = {
-			startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-456" }, created: true }),
+			startOrGet: startOrGetFake("inv-456", events),
 		};
 		const dispatchService = {
-			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
+			admitInvestigationJob: vi.fn(async () => {
+				events.push("admit");
+				return "job-789";
+			}),
+			startAdmitted: vi.fn(() => events.push("start")),
 		};
 		const integrationsService = {
 			getIntegrationsForService: vi.fn().mockResolvedValue([]),
@@ -323,18 +341,22 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		// A run never moves the incident's status (#673 w19)
 		expect(incidentsService.update).not.toHaveBeenCalled();
 
-		// Investigation created and job enqueued
+		// Investigation created and job admitted in its transaction, then started once it committed
 		expect(investigationsService.startOrGet).toHaveBeenCalledTimes(1);
-		expect(dispatchService.addInvestigationJob).toHaveBeenCalledTimes(1);
+		expect(dispatchService.admitInvestigationJob).toHaveBeenCalledTimes(1);
+		expect(dispatchService.admitInvestigationJob.mock.calls[0][0]).toBe(tx);
+		expect(dispatchService.startAdmitted).toHaveBeenCalledTimes(1);
+		expect(dispatchService.startAdmitted).toHaveBeenCalledWith("inv-456");
+		expect(events).toEqual(["admit", "commit", "start"]);
 	});
 
 	it("investigates a resolved incident again without reopening it, and passes the brief (#743)", async () => {
 		const resolved = { ...mockIncident, status: "resolved" };
 		const incidentsService = { findById: vi.fn().mockResolvedValue(resolved), update: vi.fn() };
 		const investigationsService = {
-			startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-2" }, created: true }),
+			startOrGet: startOrGetFake("inv-2"),
 		};
-		const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-2") };
+		const dispatchService = { admitInvestigationJob: vi.fn().mockResolvedValue("job-2"), startAdmitted: vi.fn() };
 		const controller = new IncidentsController(
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
@@ -361,8 +383,10 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			afterResolve: true,
 			triggerType: "manual",
 			title: "The fix did not hold.",
+			onCreate: expect.any(Function),
 		});
-		expect(dispatchService.addInvestigationJob).toHaveBeenCalledWith(
+		expect(dispatchService.admitInvestigationJob).toHaveBeenCalledWith(
+			tx,
 			expect.objectContaining({ brief: "The fix did not hold." }),
 		);
 	});
@@ -374,11 +398,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				.fn()
 				.mockResolvedValueOnce({ runnable: true, harness: "claude-code", auto: true })
 				.mockResolvedValue({ runnable: true, harness: "codex", auto: true });
-			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-race") };
+			const dispatchService = { admitInvestigationJob: vi.fn().mockResolvedValue("job-race"), startAdmitted: vi.fn() };
 			const controller = new IncidentsController(
 				{ findById: vi.fn().mockResolvedValue(mockIncident), update: vi.fn() } as unknown as IncidentsService,
 				{
-					startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-race" }, created: true }),
+					startOrGet: startOrGetFake("inv-race"),
 				} as unknown as InvestigationsService,
 				dispatchService as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
@@ -392,22 +416,27 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			});
 			expect(resolveSelection).toHaveBeenCalledTimes(1);
 			expect(resolveSelection).toHaveBeenCalledWith(expect.anything(), { personStarted: true });
-			expect(dispatchService.addInvestigationJob.mock.calls[0][0]).toMatchObject({
+			expect(dispatchService.admitInvestigationJob.mock.calls[0][1]).toMatchObject({
 				harness: "claude-code",
 				accessLevel: "full-access",
 			});
 		},
 	);
 
-	it("an investigation sent from a saved draft consumes that draft once its job is stored, and keeps it when no job was stored", async () => {
+	it("an investigation sent from a saved draft consumes that draft once its job is stored, and keeps it when storing the job fails", async () => {
 		const run = async (jobId: string | null) => {
 			const consume = vi.fn(async () => "deleted");
 			const controller = new IncidentsController(
 				{ findById: vi.fn().mockResolvedValue(mockIncident), update: vi.fn() } as unknown as IncidentsService,
 				{
-					startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-3" }, created: true }),
+					startOrGet: startOrGetFake("inv-3"),
 				} as unknown as InvestigationsService,
-				{ addInvestigationJob: vi.fn().mockResolvedValue(jobId) } as unknown as DispatchService,
+				{
+					admitInvestigationJob: jobId
+						? vi.fn().mockResolvedValue(jobId)
+						: vi.fn().mockRejectedValue(new Error("insert failed")),
+					startAdmitted: vi.fn(),
+				} as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				{
 					ensureReady: vi.fn().mockResolvedValue({ ready: true }),
@@ -417,9 +446,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				{ consume } as never,
 				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
-			await (getHandlers(controller).investigate as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
+			const sent = (getHandlers(controller).investigate as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
 				input: { id: mockIncident.id, brief: "Look at the pool.", draftScope: "new:home", draftRev: 4 },
 			});
+			if (jobId) await sent;
+			else await expect(sent).rejects.toThrow("insert failed");
 			return consume;
 		};
 
@@ -441,9 +472,9 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 
 		it("starts a chat run whose job carries the message and no brief", async () => {
 			const investigationsService = {
-				startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-chat" }, created: true }),
+				startOrGet: startOrGetFake("inv-chat"),
 			};
-			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-c") };
+			const dispatchService = { admitInvestigationJob: vi.fn().mockResolvedValue("job-c"), startAdmitted: vi.fn() };
 			const controller = new IncidentsController(
 				{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
 				investigationsService as unknown as InvestigationsService,
@@ -467,9 +498,12 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					accessLevel: "auto",
 				}),
 			);
-			const job = dispatchService.addInvestigationJob.mock.calls[0][0];
+			expect(dispatchService.admitInvestigationJob.mock.calls[0][0]).toBe(tx);
+			const job = dispatchService.admitInvestigationJob.mock.calls[0][1];
 			expect(job).toMatchObject({ kind: "chat", chat: { text } });
 			expect(job).not.toHaveProperty("brief");
+			expect(dispatchService.startAdmitted).toHaveBeenCalledTimes(1);
+			expect(dispatchService.startAdmitted).toHaveBeenCalledWith("inv-chat");
 		});
 
 		it("answers CONFLICT naming the live run, and never hands it the message", async () => {
@@ -477,7 +511,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-2" }, created: false }),
 				findByIncidentId: vi.fn().mockResolvedValue([{ id: "inv-2" }, { id: "inv-1" }]),
 			};
-			const dispatchService = { addInvestigationJob: vi.fn() };
+			const dispatchService = { admitInvestigationJob: vi.fn(), startAdmitted: vi.fn() };
 			const controller = new IncidentsController(
 				{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
 				investigationsService as unknown as InvestigationsService,
@@ -495,7 +529,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				message: "Run #2 is working; message it or stop it",
 				data: { liveInvestigationId: "inv-2" },
 			});
-			expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+			expect(dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
+			expect(dispatchService.startAdmitted).not.toHaveBeenCalled();
 		});
 
 		it("refuses before any run when the agent is not ready", async () => {
@@ -522,9 +557,9 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 
 	it("starts any permission level, and carries the chosen one on the job and the row (#673 w21)", async () => {
 		const make = () => {
-			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-3") };
+			const dispatchService = { admitInvestigationJob: vi.fn().mockResolvedValue("job-3"), startAdmitted: vi.fn() };
 			const investigationsService = {
-				startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-3" }, created: true }),
+				startOrGet: startOrGetFake("inv-3"),
 			};
 			const controller = new IncidentsController(
 				{ findById: vi.fn().mockResolvedValue(mockIncident), update: vi.fn() } as unknown as IncidentsService,
@@ -546,7 +581,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		};
 		const full = make();
 		await full.investigate({ input: { id: mockIncident.id, accessLevel: "full-access" } });
-		expect(full.dispatchService.addInvestigationJob).toHaveBeenCalledWith(
+		expect(full.dispatchService.admitInvestigationJob).toHaveBeenCalledWith(
+			tx,
 			expect.objectContaining({ accessLevel: "full-access" }),
 		);
 		expect(full.investigationsService.startOrGet).toHaveBeenCalledWith(
@@ -554,7 +590,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		);
 		const none = make();
 		await none.investigate({ input: { id: mockIncident.id } });
-		expect(none.dispatchService.addInvestigationJob).toHaveBeenCalledWith(
+		expect(none.dispatchService.admitInvestigationJob).toHaveBeenCalledWith(
+			tx,
 			expect.not.objectContaining({ accessLevel: expect.anything() }),
 		);
 
@@ -587,7 +624,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		const investigationsService = {
 			startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-running" }, created: false }),
 		};
-		const dispatchService = { addInvestigationJob: vi.fn() };
+		const dispatchService = { admitInvestigationJob: vi.fn(), startAdmitted: vi.fn() };
 		const harnessService = {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
@@ -613,13 +650,14 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			jobId: null,
 			queued: false,
 		});
-		expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.startAdmitted).not.toHaveBeenCalled();
 		expect(incidentsService.update).not.toHaveBeenCalled();
 	});
 
 	it("refuses with PRECONDITION_FAILED naming the agent when it is not signed in, and starts nothing (#673 w9)", async () => {
 		const investigationsService = { startOrGet: vi.fn() };
-		const dispatchService = { addInvestigationJob: vi.fn() };
+		const dispatchService = { admitInvestigationJob: vi.fn(), startAdmitted: vi.fn() };
 		const harnessService = {
 			resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "codex", auto: true }),
 			ensureReady: vi.fn().mockResolvedValue({
@@ -649,16 +687,16 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		expect(orpcErr.data).toMatchObject({ harness: "codex" });
 		expect(harnessService.ensureReady).toHaveBeenCalledWith("codex", undefined, null);
 		expect(investigationsService.startOrGet).not.toHaveBeenCalled();
-		expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
 	});
 
 	describe("a run's own agent, model and effort (#673 w52)", () => {
 		const make = (ready: { ready: boolean; reason?: string }) => {
 			const consume = vi.fn(async () => "sent");
 			const incidentsService = { findById: vi.fn().mockResolvedValue(mockIncident) };
-			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-4") };
+			const dispatchService = { admitInvestigationJob: vi.fn().mockResolvedValue("job-4"), startAdmitted: vi.fn() };
 			const investigationsService = {
-				startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-4" }, created: true }),
+				startOrGet: startOrGetFake("inv-4"),
 			};
 			const harnessService = {
 				resolveSelection: vi.fn(async (asked: { harness?: string }) => ({
@@ -688,9 +726,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		it("tombstones the chat's draft only once its job is stored (#1024)", async () => {
 			const t = make({ ready: true });
 			const input = { id: mockIncident.id, text: "hi", draftScope: `new:incident:${mockIncident.id}`, draftRev: 2 };
-			t.dispatchService.addInvestigationJob.mockResolvedValueOnce(null);
-			await t.handlers.chat({ input });
+			const failed = new Error("insert failed");
+			t.dispatchService.admitInvestigationJob.mockRejectedValueOnce(failed);
+			await expect(t.handlers.chat({ input })).rejects.toBe(failed);
 			expect(t.consume).not.toHaveBeenCalled();
+			expect(t.dispatchService.startAdmitted).not.toHaveBeenCalled();
 			await t.handlers.chat({ input });
 			expect(t.consume).toHaveBeenCalledWith(input.draftScope, 2);
 		});
@@ -703,6 +743,34 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					input: { id: mockIncident.id, text: "hi", draftScope: `new:incident:${mockIncident.id}`, draftRev: 1 },
 				}),
 			).resolves.toMatchObject({ queued: true });
+		});
+
+		it.each(["investigate", "chat"] as const)(
+			"rejects with the admission error, starts nothing and keeps the draft when the job insert fails: %s",
+			async (action) => {
+				const t = make({ ready: true });
+				const failed = new Error("insert failed");
+				t.dispatchService.admitInvestigationJob.mockRejectedValueOnce(failed);
+				await expect(
+					t.handlers[action]({
+						input: { id: mockIncident.id, text: "hi", draftScope: "new:home", draftRev: 3 },
+					}),
+				).rejects.toBe(failed);
+				expect(t.dispatchService.admitInvestigationJob).toHaveBeenCalledTimes(1);
+				expect(t.dispatchService.startAdmitted).not.toHaveBeenCalled();
+				expect(t.consume).not.toHaveBeenCalled();
+			},
+		);
+
+		it.each(["investigate", "chat"] as const)("starts the admitted run once, by its investigation id: %s", async (action) => {
+			const t = make({ ready: true });
+			await expect(t.handlers[action]({ input: { id: mockIncident.id, text: "hi" } })).resolves.toMatchObject({
+				investigationId: "inv-4",
+				jobId: "job-4",
+				queued: true,
+			});
+			expect(t.dispatchService.startAdmitted).toHaveBeenCalledTimes(1);
+			expect(t.dispatchService.startAdmitted).toHaveBeenCalledWith("inv-4");
 		});
 
 		it("gates on the agent the request names, with that agent's reason", async () => {
@@ -728,7 +796,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({}, { personStarted: true });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("opencode", undefined, null);
 			// Admission names the agent it admitted, and the job carries it (#1239 B3).
-			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(
+			expect(t.dispatchService.admitInvestigationJob).toHaveBeenCalledWith(
+				tx,
 				expect.objectContaining({ harness: "opencode" }),
 			);
 		});
@@ -740,7 +809,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			await expect(t.handlers[action]({
 				input: { id: mockIncident.id, text: "start" },
 			})).rejects.toMatchObject({ code: "CONFLICT", message: reset.message });
-			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+			expect(t.dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
+			expect(t.dispatchService.startAdmitted).not.toHaveBeenCalled();
 		});
 
 		it.each(["investigate", "chat"] as const)("reports a removed incident after a stale admission read: %s", async (action) => {
@@ -752,7 +822,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				input: { id: mockIncident.id, text: "start" },
 			})).rejects.toMatchObject({ code: "NOT_FOUND", message: `Incident ${mockIncident.id} not found` });
 			expect(t.incidentsService.findById).toHaveBeenLastCalledWith(mockIncident.id);
-			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+			expect(t.dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
+			expect(t.dispatchService.startAdmitted).not.toHaveBeenCalled();
 		});
 
 		it("carries the request's choice on the job, investigate and chat alike", async () => {
@@ -760,8 +831,9 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			const choice = { harness: "claude-code", model: "opus[1m]", effort: null };
 			await t.handlers.investigate({ input: { id: mockIncident.id, ...choice } });
 			await t.handlers.chat({ input: { id: mockIncident.id, text: "hi", ...choice } });
-			for (const call of t.dispatchService.addInvestigationJob.mock.calls)
-				expect(call[0]).toMatchObject(choice);
+			expect(t.dispatchService.admitInvestigationJob).toHaveBeenCalledTimes(2);
+			for (const call of t.dispatchService.admitInvestigationJob.mock.calls)
+				expect(call[1]).toMatchObject(choice);
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", null);
 		});
 
@@ -770,7 +842,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			const agentInstance = "c12345678901234567890123";
 			await t.handlers[action]({ input: { id: mockIncident.id, text: "hi", harness: "claude-code", model: "opus[1m]", agentInstance } });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", agentInstance);
-			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(expect.objectContaining({ agentInstance }));
+			expect(t.dispatchService.admitInvestigationJob).toHaveBeenCalledWith(tx, expect.objectContaining({ agentInstance }));
 		});
 
 		it.each(["investigate", "chat"] as const)("refuses a missing agent instance without enqueuing: %s", async (action) => {
@@ -782,7 +854,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			expect(thrown).toBeInstanceOf(ORPCError);
 			expect(thrown).toMatchObject({ code: "PRECONDITION_FAILED", message });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", agentInstance);
-			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+			expect(t.dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
 		});
 	});
 
@@ -792,10 +864,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			update: vi.fn().mockResolvedValue({}),
 		};
 		const investigationsService = {
-			startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-456" }, created: true }),
+			startOrGet: startOrGetFake("inv-456"),
 		};
 		const dispatchService = {
-			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
+			admitInvestigationJob: vi.fn().mockResolvedValue("job-789"),
+			startAdmitted: vi.fn(),
 		};
 		const integrationsService = {
 			getIntegrationsForService: vi.fn().mockResolvedValue([]),
@@ -848,7 +921,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		expect(incidentsService.update).not.toHaveBeenCalled();
 
 		// 3. No job was enqueued and no investigation was created
-		expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.startAdmitted).not.toHaveBeenCalled();
 		expect(investigationsService.startOrGet).not.toHaveBeenCalled();
 	});
 
@@ -858,10 +932,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			update: vi.fn().mockResolvedValue({}),
 		};
 		const investigationsService = {
-			startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-456" }, created: true }),
+			startOrGet: startOrGetFake("inv-456"),
 		};
 		const dispatchService = {
-			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
+			admitInvestigationJob: vi.fn().mockResolvedValue("job-789"),
+			startAdmitted: vi.fn(),
 		};
 		const integrationsService = {
 			getIntegrationsForService: vi.fn().mockResolvedValue([]),
@@ -907,7 +982,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		expect(orpcErr.data.harness).toBe("grok");
 
 		expect(incidentsService.update).not.toHaveBeenCalled();
-		expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.startAdmitted).not.toHaveBeenCalled();
 		expect(investigationsService.startOrGet).not.toHaveBeenCalled();
 	});
 
@@ -917,10 +993,11 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			update: vi.fn().mockResolvedValue({}),
 		};
 		const investigationsService = {
-			startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-456" }, created: true }),
+			startOrGet: startOrGetFake("inv-456"),
 		};
 		const dispatchService = {
-			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
+			admitInvestigationJob: vi.fn().mockResolvedValue("job-789"),
+			startAdmitted: vi.fn(),
 		};
 		const integrationsService = {
 			getIntegrationsForService: vi.fn().mockResolvedValue([]),
@@ -965,7 +1042,8 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		expect(orpcErr.data.harness).toBeUndefined();
 
 		expect(incidentsService.update).not.toHaveBeenCalled();
-		expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.admitInvestigationJob).not.toHaveBeenCalled();
+		expect(dispatchService.startAdmitted).not.toHaveBeenCalled();
 		expect(investigationsService.startOrGet).not.toHaveBeenCalled();
 	});
 
