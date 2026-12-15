@@ -1189,7 +1189,7 @@ export class DispatchService
 			pick(
 				requested.model,
 				settings.models?.[h] ??
-					this.harnessService.runModelOverride(h) ??
+					this.harnessService.runModelOverride(h, requested.agentInstance) ??
 					undefined,
 			),
 			runtime.env,
@@ -1877,7 +1877,10 @@ export class DispatchService
 		}
 		const checkout = await this.borrowedCheckout(id, row.repositoryId);
 		if (checkout) await this.freeCheckout(checkout);
-		const accessLevel = to.accessLevel ?? (await this.followUpLevel(row));
+		const accessLevel =
+			!person && startedByAlert(row.triggerType)
+				? (AccessLevelSchema.safeParse(row.accessLevel).data ?? "auto")
+				: (to.accessLevel ?? (await this.followUpLevel(row)));
 		const sawEvidence = kind === "continue" && (await this.hasToolResult(id));
 		const restore = {
 			status: row.status as WorkflowStatus,
@@ -2275,13 +2278,20 @@ export class DispatchService
 	async followUpLevel(row: {
 		triggerType: string | null;
 		harness: string | null;
+		agentInstance?: string | null;
 		accessLevel: string | null;
 	}): Promise<AccessLevel | undefined> {
 		const alertHarness =
 			startedByAlert(row.triggerType) &&
 			HARNESS_IDS.find((h) => h === row.harness);
 		return alertHarness
-			? (await this.harnessService.effectiveChoice(alertHarness)).accessLevel
+			? (
+					await this.harnessService.effectiveChoice(
+						alertHarness,
+						false,
+						row.agentInstance,
+					)
+				).accessLevel
 			: AccessLevelSchema.safeParse(row.accessLevel).data;
 	}
 

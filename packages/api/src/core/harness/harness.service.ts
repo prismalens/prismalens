@@ -32,6 +32,7 @@ import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
+	harnessEnvModel,
 	instanceNote,
 	instanceVersionRefusal,
 	isSafeGatewayUrl,
@@ -877,9 +878,10 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	/** A model to send when none is starred: only one that replaces the agent's own default, else null. */
-	runModelOverride(id: HarnessId): string | null {
-		const model = this.runModelOf(id);
-		return model && model !== this.models.checked(id)?.servedModel
+	runModelOverride(id: HarnessId, instance?: string | null): string | null {
+		const key = instance ?? id;
+		const model = this.models.runModel(id, key);
+		return model && model !== this.models.checked(key)?.servedModel
 			? model
 			: null;
 	}
@@ -1839,7 +1841,9 @@ export class HarnessService implements OnApplicationBootstrap {
 						pinnedBy: selection.pinnedBy ?? null,
 						blockedReason: selection.reason,
 					},
-			instances: instances.map((i) => this.instanceStatus(i, settings)),
+			instances: instances.map((i) =>
+				this.instanceStatus(i, settings, catalogue),
+			),
 		};
 	}
 
@@ -1866,6 +1870,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	private instanceStatus(
 		i: AgentInstanceRow,
 		s: HarnessSettings,
+		catalogue = this.models.catalogue(),
 	): AgentInstance {
 		const row = HARNESS_REGISTRY[i.harness];
 		const pair = agentPair(i.harness, s);
@@ -1874,6 +1879,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			checkRuntimeKey({ ...i, key: i.id }, s, {}, pair),
 		);
 		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
+		const models = this.models.offeredModels(i.harness, i.id, catalogue);
 		const readiness = agentReadiness({
 			id: i.harness,
 			isolated: true,
@@ -1902,6 +1908,12 @@ export class HarnessService implements OnApplicationBootstrap {
 			label: i.label,
 			home: i.home,
 			createdAt: i.createdAt.toISOString(),
+			...(models ? { models } : {}),
+			envModel: harnessEnvModel(i.harness, process.env),
+			localDefault: this.localDefaultOf(
+				i.harness,
+				row.configDir ? { [row.configDir.envKey]: i.home } : {},
+			),
 			checked,
 			readiness,
 			signIn: staged(row.signInArgs),

@@ -395,14 +395,14 @@ export class InvestigationTriggerService implements BeforeApplicationShutdown {
 			// An alert-started run is Auto and refuses what it would ask (#818 w5-29).
 			const choice = selection.runnable
 				? await this.harnessService.effectiveChoice(selection.harness, true)
-				: null;
+				: { accessLevel: "auto" as const };
 
 			// Wait for me (Settings, host only): its asks wait in the thread and notify (#1020).
 			const asks = (await this.harnessService.getSettings()).alertAsks;
 			jobId = await this.dispatchService.addInvestigationJob({
 				incidentId: incident.id,
 				threadId: investigation.id,
-				...(choice ?? {}),
+				...choice,
 				...(alertUse && selection.harness === alertUse.harness
 					? {
 							harness: alertUse.harness,
