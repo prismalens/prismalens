@@ -121,7 +121,7 @@ describe("committed scenario fixtures hold only our text (#914)", () => {
 describe("the scripted admission", () => {
 	const first = {
 		role: "user",
-		content: "Remember the code word AdmissionProbe. ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
+		content: "Remember the code word AdmissionProbe. ADMISSION STEP, required: run exactly `node -p \"require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')\"`",
 	};
 	const recall = { role: "user", content: "Reply with the code word from our conversation and nothing else." };
 	const result = (name: string) => [
@@ -210,11 +210,11 @@ describe("the scripted Codex review", () => {
 	});
 
 	it.each(prefixes)("keeps admission on the shell path when quoting %s", async (prefix) => {
-		const prompt = `Quoted text: "${prefix}"\nADMISSION STEP, required: run exactly \`cat ./PRISMALENS_CWD_PROBE.txt\``;
+		const prompt = `Quoted text: "${prefix}"\nADMISSION STEP, required: run exactly \`node -p "require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')"\``;
 		expect(await output(prompt)).toMatchObject([{
 			type: "function_call",
 			name: "exec_command",
-			arguments: JSON.stringify({ cmd: "cat ./PRISMALENS_CWD_PROBE.txt" }),
+			arguments: JSON.stringify({ cmd: "node -p \"require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')\"" }),
 		}]);
 	});
 });

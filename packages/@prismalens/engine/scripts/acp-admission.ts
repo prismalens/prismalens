@@ -156,7 +156,7 @@ try {
 		onSession: (s) => {
 			session = s;
 		},
-		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`cat ./${CWD_PROBE_BASENAME}\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
+		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`node -p "require('fs').readFileSync('./${CWD_PROBE_BASENAME}','utf8')"\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
 	})) {
 		events.push(ev);
 	}

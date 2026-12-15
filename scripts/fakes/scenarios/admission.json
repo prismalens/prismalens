@@ -36,7 +36,7 @@
 		},
 		{
 			"match": {
-				"userMessage": "ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
+				"userMessage": "ADMISSION STEP, required: run exactly `node -p",
 				"toolName": "$gw:pl_run_status",
 				"hasToolResult": false
 			},
@@ -51,7 +51,7 @@
 		},
 		{
 			"match": {
-				"userMessage": "ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
+				"userMessage": "ADMISSION STEP, required: run exactly `node -p",
 				"afterTool": "$gw:pl_run_status"
 			},
 			"response": {
@@ -59,7 +59,7 @@
 					{
 						"name": "$shell",
 						"arguments": {
-							"$command": "cat ./PRISMALENS_CWD_PROBE.txt"
+							"$command": "node -p \"require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')\""
 						}
 					}
 				]
@@ -67,7 +67,7 @@
 		},
 		{
 			"match": {
-				"userMessage": "ADMISSION STEP, required: run exactly `cat ./PRISMALENS_CWD_PROBE.txt`",
+				"userMessage": "ADMISSION STEP, required: run exactly `node -p",
 				"hasToolResult": false
 			},
 			"response": {
@@ -75,7 +75,7 @@
 					{
 						"name": "$shell",
 						"arguments": {
-							"$command": "cat ./PRISMALENS_CWD_PROBE.txt"
+							"$command": "node -p \"require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')\""
 						}
 					}
 				]
