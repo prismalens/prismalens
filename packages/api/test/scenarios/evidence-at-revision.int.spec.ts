@@ -2,50 +2,38 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 921 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 let runId: string;
 let head: string;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
-	await pl.serviceWithRepo("books");
-	const alert = am.fire({
-		labels: { alertname: "BooksListSlow", service: "books", severity: "critical" },
-		annotations: { summary: "p99 of GET /books above 2s" },
+	const project = await pl.api<{ id: string }>("/repositories/source", {
+		method: "POST",
+		body: { source: pl.localRepo("books") },
 	});
-	await am.post(pl.webhookUrl, pl.webhookToken);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		"an incident carrying the alert",
-	);
-	const [run] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		"the run the alert started",
-	);
+	const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
+		method: "POST",
+		body: {
+			subject: { kind: "project", repositoryId: project.id },
+			text: "fake-session:success Read README.md",
+		},
+	});
 	const done = await eventually(
-		() => pl.api<{ status: string; workspace?: { repos: { head: string }[] } | null }>(`${threadPath(run.id)}`),
+		() => pl.api<{ status: string; workspace?: { repos: { head: string }[] } | null }>(`${threadPath(investigationId)}`),
 		(i) => !["pending", "running"].includes(i.status),
 		"the run to finish",
 		30_000,
 	);
-	runId = run.id;
+	runId = investigationId;
 	head = done.workspace?.repos[0]?.head ?? "";
 }, 90_000);
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 

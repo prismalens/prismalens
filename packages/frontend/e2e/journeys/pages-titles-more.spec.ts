@@ -268,7 +268,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 			},
 		);
 
-		await page.goto("/incidents");
+		await page.goto("/new");
 		// The row's menus load after first paint and their arrival remounts the row (#1154):
 		// a menu opened before then is torn down, so act once the row's surface is in place.
 		const row = page

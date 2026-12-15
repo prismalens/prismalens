@@ -8,10 +8,6 @@ import type {
 	ReferenceSearchResult,
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -44,15 +40,12 @@ function pdfWith(text: string): string {
 }
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -69,31 +62,8 @@ async function events(runId: string): Promise<CanonicalEvent[]> {
 	return page.events;
 }
 
-/** An incident from a fake-session alert, and the run a person starts on it. */
-async function personRun(service: string, session: string) {
-	await pl.serviceWithRepo(service);
-	const alert = am.fire({
-		labels: { alertname: `${service}Slow fake-session:${session}`, service, severity: "medium" },
-		annotations: { summary: `${service} latency` },
-	});
-	await am.post(pl.webhookUrl, pl.webhookToken);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		"an incident carrying the alert",
-	);
-	if (!incident) throw new Error("no incident");
-	await pl.api(`/incidents/${incident.id}/investigate`, {
-		method: "POST",
-		body: { accessLevel: "supervised" },
-	});
-	const [run] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		"the run started",
-	);
-	if (!run) throw new Error("no run");
-	return { incident, run };
+async function personRun(name: string, session: string) {
+	return { id: await pl.startChat(`${name} fake-session:${session}`) };
 }
 
 describe("Walk: the composer keeps every word, and what it carries reaches the agent (#1024)", () => {
@@ -176,7 +146,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 	}, 60_000);
 
 	it("Given a run waiting on an ask with two queued messages, When one is edited and one withdrawn, Then the agent gets only the edited text, and a late edit is ALREADY_DELIVERED", async () => {
-		const { run } = await personRun("queue", "ask");
+		const run = await personRun("queue", "ask");
 		await eventually(
 			async () => (await events(run.id)).some((e) => e.kind === "permission_ask"),
 			Boolean,
@@ -235,10 +205,9 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 	}, 60_000);
 
 	it("Given an agent that advertises commands, When the composer types /, Then its commands are listed apart from PrismaLens's actions", async () => {
-		const { run } = await personRun("cmds", "commands");
+		const run = await personRun("cmds", "commands");
 		await eventually(
 			() => pl.investigation(run.id),
-			// Its report cites no tool, so the run may end failed; the commands came first.
 			(i) => i.status === "completed" || i.status === "failed",
 			"the run finishes",
 			30_000,
@@ -256,41 +225,30 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 		{ path: "prismalens://attachment", folder: false },
 		{ path: "the run's own folder", folder: true },
 	])(
-		"Given a PDF on an incident, When the run starts, Then its text reaches the agent through $path",
+		"Given a PDF on a draft, When the run starts, Then its text reaches the agent through $path",
 		async ({ folder }) => {
 			const name = folder ? "pdfdir" : "pdflink";
 			setFakeCapability("additionalDirectories", folder, pl.fakeState);
 			try {
-				await pl.serviceWithRepo(name);
-				const alert = am.fire({
-					labels: { alertname: `${name}Slow fake-session:attach-link`, service: name, severity: "medium" },
-					annotations: { summary: "pdf latency" },
-				});
-				await am.post(pl.webhookUrl, pl.webhookToken);
-				const [incident] = await eventually(
-					() => pl.incidentFor(alert.fingerprint),
-					(found) => found.length === 1,
-					"an incident carrying the alert",
-				);
-				if (!incident) throw new Error("no incident");
+				const draftKey = randomUUID();
 				const file = await pl.uploadFile(
-					`/incidents/${incident.id}/attachments`,
+					`/threads/drafts/${draftKey}/attachments`,
 					new File([pdfWith(PDF_TEXT)], "runbook.pdf", { type: "application/pdf" }),
 				);
 				expect(file.mimeType).toBe("application/pdf");
-				await pl.api(`/incidents/${incident.id}/investigate`, {
+				const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
 					method: "POST",
-					body: { accessLevel: "supervised", attachments: [file.id] },
+					body: {
+						subject: { kind: "none" },
+						text: `${name} fake-session:attach-link`,
+						accessLevel: "supervised",
+						draftKey,
+						attachments: [file.id],
+					},
 				});
-				const [run] = await eventually(
-					() => pl.investigations(incident.id),
-					(runs) => runs.length === 1,
-					"the run started",
-				);
-				if (!run) throw new Error("no run");
 				const said = await eventually(
 					async () =>
-						(await events(run.id))
+						(await events(investigationId))
 							.flatMap((e) => (e.kind === "agent_step" ? [e.text] : []))
 							.join(""),
 					(t) => t.includes("runbook.pdf"),
@@ -308,7 +266,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 				const read = g.tools.find((t) => t.name === "pl_attachment_read");
 				if (!read) throw new Error("no pl_attachment_read");
 				const own = await read.run(read.input.parse({ id: uri }), {
-					runId: run.id,
+					runId: investigationId,
 					signal: new AbortController().signal,
 				});
 				expect(JSON.stringify(own)).toContain(PDF_TEXT);
@@ -325,7 +283,7 @@ describe("Walk: the composer keeps every word, and what it carries reaches the a
 	);
 
 	it("Given a tool's approval on a finished thread, When PrismaLens restarts, Then it closes once as restarted and the host's late approval is refused", async () => {
-		const { run } = await personRun("held", "success");
+		const run = await personRun("held", "success");
 		await eventually(
 			() => pl.investigation(run.id),
 			(i) => i.status === "completed" || i.status === "failed",

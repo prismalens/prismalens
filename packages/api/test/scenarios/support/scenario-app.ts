@@ -248,6 +248,20 @@ export class ScenarioApp {
 		).trim();
 	}
 
+	async startChat(
+		text: string,
+		accessLevel: "supervised" | "auto" = "supervised",
+	): Promise<string> {
+		const { investigationId } = await this.api<{ investigationId: string }>(
+			"/threads",
+			{
+				method: "POST",
+				body: { subject: { kind: "none" }, text, accessLevel },
+			},
+		);
+		return investigationId;
+	}
+
 	async api<T>(
 		path: string,
 		init: { method?: string; body?: unknown } = {},
@@ -407,7 +421,7 @@ export class ScenarioApp {
 		this.cookie = cookie.split(";")[0];
 	}
 
-	async serviceWithRepo(name: string): Promise<{ id: string }> {
+	localRepo(name: string): string {
 		const repo = join(this.workspace, `repo-${name}`);
 		mkdirSync(repo);
 		writeFileSync(join(repo, "README.md"), `# ${name}\n`);
@@ -420,6 +434,11 @@ export class ScenarioApp {
 		git("init", "-q", "-b", "main");
 		git("add", ".");
 		git("commit", "-q", "-m", "init");
+		return repo;
+	}
+
+	async serviceWithRepo(name: string): Promise<{ id: string }> {
+		const repo = this.localRepo(name);
 		const service = await this.api<{ id: string }>("/services", {
 			method: "POST",
 			body: { name },

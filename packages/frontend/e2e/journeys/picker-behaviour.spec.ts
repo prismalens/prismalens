@@ -687,7 +687,7 @@ async function agentPicker(page: Page): Promise<Reopened> {
 		});
 		expect(res.status(), await res.text()).toBe(200);
 	}
-	await visit(page, "/new?incident=true&none=true");
+	await visit(page, "/new?none=true");
 	const trigger = page.getByTestId("agent-picker");
 	await expect(trigger).toBeVisible();
 	return {

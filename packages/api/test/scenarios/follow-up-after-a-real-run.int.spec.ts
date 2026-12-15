@@ -49,9 +49,14 @@ describe("Walk f22: a follow-up after a real finished run", () => {
 		expect(done.report?.rootCause).toContain("d37d888");
 	}, 60_000);
 
-	it("When the operator sends a follow-up on that finished run, Then it is accepted and answered in the same conversation", async () => {
-		const [incident] = await pl.incidents();
-		const [run] = await pl.investigations(incident.id);
+	it("When the operator sends a follow-up on a finished chat, Then it is accepted and answered in the same conversation", async () => {
+		const id = await pl.startChat("fake-session:success Inspect the checkout");
+		const run = await eventually(
+			() => pl.investigation(id),
+			(i) => i.status === "completed",
+			"the initial chat to finish",
+			30_000,
+		);
 
 		const sent = await pl.api<{ state: string }>(`${threadPath(run.id)}/messages`, {
 			method: "POST",

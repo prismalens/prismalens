@@ -2,25 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 118_000 }); // slowest test 39055 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
-	await pl.serviceWithRepo("books");
 }, 60_000);
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -33,22 +25,8 @@ const finished = (i: Investigation) => !["pending", "running"].includes(i.status
 const NOTE = "The usage limit has reset; continue where you left off.";
 
 async function runOf(session: string, name = "BooksSlow"): Promise<Investigation> {
-	const alert = am.fire({
-		labels: { alertname: `${name} fake-session:${session}`, service: "books", severity: "critical" },
-		annotations: { summary: "p99 of GET /books above 2s" },
-	});
-	expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		"an incident carrying the alert",
-	);
-	const [run] = await eventually(
-		() => pl.investigations(incident?.id as string),
-		(runs) => runs.length === 1,
-		"the run the alert started",
-	);
-	return pl.stopRecorded(run?.id as string);
+	const id = await pl.startChat(`${name} fake-session:${session}`, "auto");
+	return pl.stopRecorded(id);
 }
 
 async function events(id: string): Promise<Event[]> {
@@ -79,18 +57,19 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		await pl.boot();
 		await (await pl.sessions()).process(new Date(reset.getTime() + 3 * 60_000));
 
-		const done = await eventually(
+		await eventually(
 			() => pl.investigation(limited.id),
 			(i) => i.status === "completed",
-			"the resumed run to reach its report",
+			"the resumed run to finish",
 			30_000,
 		);
-		expect(done.report?.rootCause).toContain("d37d888");
 		const after = await events(limited.id);
 		const resumedAt = after.findIndex((e) => e.kind === "resumed");
 		expect(after[resumedAt]).toMatchObject({ reason: "limit_reset" });
+		const answer = after.slice(resumedAt).filter((e) => e.kind === "agent_step").map((e) => e.text).join("");
+		expect(answer).toContain("Commit d37d888 dropped ix_books_owner_lower_title");
 		const message = after.slice(resumedAt).find((e) => e.kind === "operator_message");
-		expect(message?.text).toBe(NOTE);
+		expect(message?.text).toBe(`${NOTE}\n\nBooksSlow fake-session:limit-codex`);
 		expect((await session(limited.id)).limit).toBeUndefined();
 	}, 120_000);
 
@@ -124,7 +103,7 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		// The line waited as queued through the failed compaction, and the resume delivered it.
 		expect(all.filter((e) => e.kind === "message_queued").map((e) => e.text)).toEqual([asked]);
 		const sent = all.filter((e) => e.kind === "operator_message").map((e) => e.text);
-		expect(sent).toEqual([`${NOTE}\n\n${asked}`]);
+		expect(sent).toEqual(["BooksSlow fake-session:limit-follow-up", `${NOTE}\n\n${asked}`]);
 		const answer = all.filter((e) => e.kind === "agent_step").map((e) => e.text).join("");
 		expect(answer).toContain(`Picked up after the reset: ${NOTE}\n\n${asked}`);
 	}, 120_000);
@@ -144,8 +123,8 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 		unsettled.mockRestore();
 		await sessions.process(new Date(reset.getTime() + 60 * 60_000));
 		expect((await pl.investigation(limited.id)).status).toBe("completed");
-		const resumes = (await events(limited.id)).filter((e) => e.kind === "operator_message" && e.text === NOTE);
-		expect(resumes).toHaveLength(1);
+		const sent = (await events(limited.id)).filter((e) => e.kind === "operator_message").map((e) => e.text);
+		expect(sent).toEqual(["BooksSlowTwice fake-session:limit-codex", `${NOTE}\n\nBooksSlowTwice fake-session:limit-codex`]);
 	}, 120_000);
 
 	it("Gemini: a terminal quota retries in 30 minutes; the resumed turn retries inside the turn and gives up after five tries", async () => {
@@ -199,6 +178,6 @@ describe("A usage limit becomes a scheduled resume (#1024)", () => {
 			30_000,
 		);
 		const sent = (await events(limited.id)).filter((e) => e.kind === "operator_message").at(-1);
-		expect(sent?.text).toBe(`${NOTE}\n\nThen check the cache hit rate.`);
+		expect(sent?.text).toBe(`${NOTE}\n\nBooksSlow fake-session:limit-no-time\n\nThen check the cache hit rate.`);
 	}, 120_000);
 });
