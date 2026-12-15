@@ -121,35 +121,6 @@ export async function qualifyAgent(staged: StagedAgent) {
 					actual: check.version,
 				});
 		}
-		if (component === "cursor") {
-			const { spawnSync } = await import("node:child_process");
-			console.log(
-				"cursor scripts",
-				(await readdir(dirname(entry))).filter((name) =>
-					/\.(exe|ps1|cmd)$/.test(name),
-				),
-			);
-			for (const attempt of [1, 2]) {
-				const start = clock.now();
-				const result = spawnSync(
-					join(dirname(entry), "node.exe"),
-					[join(dirname(entry), "index.js"), "--version"],
-					{ cwd: home, env, timeout: 60000, encoding: "utf8" },
-				);
-				console.log(
-					"direct version",
-					attempt,
-					clock.now() - start,
-					result.status,
-					result.stdout?.slice(0, 120),
-					result.error?.message,
-				);
-			}
-			console.log(
-				"forced deadline",
-				await probeVersion(entry, 5000, env, home, signal),
-			);
-		}
 		const prepared = await isolateCheck(
 			row.managed.cli,
 			{ env, args: staged.args ?? row.acpArgs(run) },
@@ -160,6 +131,43 @@ export async function qualifyAgent(staged: StagedAgent) {
 			},
 		);
 		signal?.throwIfAborted();
+		if (component === "cursor") {
+			const base = dirname(entry);
+			const wrapper = await readFile(join(base, "cursor-agent.ps1"), "utf8");
+			console.log(
+				"Cursor launcher",
+				wrapper
+					.split(/\r?\n/)
+					.filter((line) => /index\.js|node\.exe|env:|\.dll|\.node/i.test(line))
+					.slice(-30),
+			);
+			for (const direct of [true, false, false, true]) {
+				const start = clock.now();
+				const launch = await probeAgent({
+					agent: row.managed.cli,
+					command: direct ? join(base, "node.exe") : entry,
+					args: direct
+						? [join(base, "index.js"), ...prepared.args]
+						: prepared.args,
+					env: prepared.env,
+					cwd: home,
+					nonInteractive: true,
+					signal,
+				});
+				console.log(
+					"cursor-acp",
+					direct ? "node" : "shim",
+					clock.now() - start,
+					"ms",
+					launch.protocolVersion,
+					launch.outcome,
+					!!launch.raw.initialize,
+				);
+				if (!launch.raw.initialize)
+					throw new AgentInstallError("qualification", launch.detail);
+			}
+			return;
+		}
 		const result = await probeAgent({
 			agent: row.managed.cli,
 			command: script ? process.execPath : entry,
