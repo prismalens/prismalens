@@ -31,6 +31,11 @@ const PASSES = [
 	{ width: 1280, stress: true },
 ];
 
+// Snapshotting the full gallery on every step can exhaust the five passes' time budget.
+test.use({
+	trace: { mode: "retain-on-failure", screenshots: false, snapshots: false },
+});
+
 async function measure(page: Page) {
 	const seen: Record<string, number> = {};
 	const examples: string[] = [];
