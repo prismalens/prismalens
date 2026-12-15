@@ -98,8 +98,13 @@ describe("NotifyChoicesView", () => {
 		expect(container.querySelector('[data-testid="notify-mode"]')).toBeNull();
 		expect(container.querySelector('[data-testid="notify-when"]')).toBeNull();
 
+		expect(
+			document
+				.getElementById("notify-group-threads")
+				?.contains(container.querySelector('[role="combobox"]')),
+		).toBe(true);
 		const threads = container.querySelector(
-			'[data-testid="notify-group-threads"]',
+			'[data-testid="notify-threads-select"]',
 		);
 		expect(threads?.textContent?.trim()).toBe("In the background");
 		expect(
@@ -116,7 +121,7 @@ describe("NotifyChoicesView", () => {
 		expect(container.textContent).not.toContain("Pull requests");
 		expect(container.textContent).not.toContain("Projects and worktrees");
 
-		await openSelect("notify-group-threads");
+		await openSelect("notify-threads-select");
 		const options = Array.from(
 			document.body.querySelectorAll('[role="option"]'),
 			(o) => o.textContent?.trim(),
@@ -138,7 +143,7 @@ describe("NotifyChoicesView", () => {
 
 		expect(
 			container
-				.querySelector('[data-testid="notify-group-threads"]')
+				.querySelector('[data-testid="notify-threads-select"]')
 				?.textContent?.trim(),
 		).toBe("Off");
 		expect(
@@ -224,7 +229,7 @@ describe("NotifyChoicesView", () => {
 			),
 		);
 
-		await openSelect("notify-group-threads");
+		await openSelect("notify-threads-select");
 		await pickOption("Always");
 
 		expect(onChange).toHaveBeenCalledTimes(1);
@@ -266,12 +271,12 @@ describe("NotifyChoicesView", () => {
 		);
 
 		const trigger = container.querySelector(
-			'[data-testid="notify-group-threads"]',
+			'[data-testid="notify-threads-select"]',
 		) as HTMLElement;
 		await act(async () => trigger.focus());
 		expect(document.activeElement).toBe(trigger);
 
-		await openSelect("notify-group-threads");
+		await openSelect("notify-threads-select");
 		await pickOption("Always");
 		await act(async () =>
 			root.render(

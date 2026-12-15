@@ -356,10 +356,33 @@ describe("AttentionService.scan readAt for already-read threads", () => {
 		]);
 	});
 
+	it("closes a resolved ask even if the previous scan already recorded the final status", async () => {
+		const row = {
+			...makeRow("ended", 2, 10),
+			attention: { lastStatus: "done", follow: null, turnEndedAt: now },
+			attentionEvents: [{ id: "resolved" }],
+		};
+		const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+		const prisma = {
+			toolAsk: { findMany: vi.fn().mockResolvedValue([]) },
+			investigation: { findMany: vi.fn().mockResolvedValue([row]) },
+			threadRead: { findMany: vi.fn().mockResolvedValue([]) },
+			attentionEvent: { updateMany, findMany: vi.fn().mockResolvedValue([]) },
+		};
+		const statuses = { statuses: async () => new Map([[row.id, {status:"done"}]]) };
+		const service = new AttentionService(prisma as never, statuses as never, {} as never);
+		expect(await service.scan(now)).toBe(0);
+		expect(updateMany).toHaveBeenCalledWith({
+			where: {id: {in: ["resolved"]}, readAt: null},
+			data: {readAt: now},
+		});
+	});
+
 	it("settles covered unread events even when no thread changed status in the scan", async () => {
 		const rows = [
 			{
 				...makeRow("inv-unchanged", 2, 10),
+				attentionEvents: [],
 				attention: { lastStatus: "done", follow: null, turnEndedAt: now },
 			},
 		];
@@ -488,6 +511,28 @@ describe("AttentionService.onApplicationBootstrap", () => {
 			vi.restoreAllMocks();
 		}
 	});
+});
+
+it("a full delivery baseline hides earlier ids at the cutoff but keeps genuine same-time arrivals", async () => {
+	const row = (id: string) => ({
+		id, createdAt:new Date("2026-11-12T10:00:00Z"), investigationId:"inv", kind:"failed",
+		detail:null, resetsAt:null, notify:true, silenced:false,
+		investigation:{ attention:null, agentInstance:null, harness:null },
+	});
+	const full = Array.from({length:200}, (_,i) => row(String(999-i)));
+	const tail = row("700");
+	let page = full;
+	const prisma = {
+		setting: { findUnique: async () => null },
+		attentionEvent: {findMany: async ({take}: {take?:number}) => take ? [...page] : [{id:tail.id}]},
+	};
+	const service = new AttentionService(prisma as never, {} as never, {} as never);
+	const client = {id:"tab",focused:false,shell:false,viewing:null};
+	expect((await service.delivery("local",client)).notice).toBeNull();
+	page = [...full.slice(1),tail];
+	expect((await service.delivery("local",client)).notice).toBeNull();
+	page = [...page.slice(1),row("600")];
+	expect((await service.delivery("local",client)).notice?.eventId).toBe("600");
 });
 
 describe("AttentionService.delivery with a concurrently deleted thread (#1541)", () => {

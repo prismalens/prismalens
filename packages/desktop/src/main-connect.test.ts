@@ -215,7 +215,7 @@ vi.mock("electron", () => {
 		}),
 		shell: deep(),
 		BrowserWindow,
-		Notification: deep(),
+		Notification: deep({ isSupported: () => true }),
 		Tray: deep(),
 	};
 });
@@ -454,6 +454,35 @@ async function clickNotification(crashed: boolean, beforeClick: (delivery: { ans
 	await h.command?.({ id: 1, op: "click-notification", index: 0 } as never);
 	return { window, delivery, emitted };
 }
+
+it.each(["/api/thread-records", "/api/attention/delivery"])("keeps the delivery session and click target after a failed %s poll", async (endpoint) => {
+	const resets: boolean[] = [];
+	const { window } = await clickNotification(false, async () => {
+		h.answer = (url) => url.pathname === endpoint ? new Response(null, { status: 500 }) : undefined;
+		await vi.advanceTimersByTimeAsync(15_000);
+		h.answer = (url, init) => {
+			if (url.pathname !== "/api/attention/delivery") return;
+			resets.push(JSON.parse(String(init?.body)).reset);
+			return Response.json({ ...QUIET, active: [EVENT_ID], target: { eventId: EVENT_ID, threadId: THREAD_ID } });
+		};
+		await vi.advanceTimersByTimeAsync(15_000);
+	});
+	expect({ resets, routes: window.sent.filter(([c]) => c === "prismalens:route") }).toEqual({
+		resets: [false], routes: [["prismalens:route", NOTIFICATION_PATH]],
+	});
+}, 60_000);
+
+it("a sound-only burst cannot redirect an earlier visual notification", async () => {
+	const { window } = await clickNotification(false, async (delivery) => {
+		const threadId = "7f1c2b7e-3a54-4d0e-9b8a-0c5d7e9f1a24";
+		delivery.answer = {
+			notice: { channel: "native", eventId: EVENT_ID_2, threadId, interrupt: true, sound: true },
+			active: [EVENT_ID, EVENT_ID_2], target: { eventId: EVENT_ID_2, threadId }, body: "",
+		};
+		await vi.advanceTimersByTimeAsync(15_000);
+	});
+	expect(window.sent.filter(([c]) => c === "prismalens:route")).toEqual([["prismalens:route", "/"]]);
+}, 60_000);
 
 it("sends a clicked notification's path to the loaded window as a route and reloads nothing", async () => {
 	const { window } = await clickNotification(false);

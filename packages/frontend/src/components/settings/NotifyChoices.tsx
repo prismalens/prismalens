@@ -120,7 +120,7 @@ export function NotifyChoicesView({
 		<SettingGroup title="Notifications" testId="notify-choices">
 			<Pool>
 				<SettingRow
-					testId="setting-threads"
+					testId={setting.anchor}
 					label={
 						<span className="flex items-center gap-1">
 							{setting.label}
@@ -145,7 +145,7 @@ export function NotifyChoicesView({
 					>
 						<SelectTrigger
 							aria-label={setting.label}
-							data-testid={setting.anchor}
+							data-testid="notify-threads-select"
 							aria-disabled={saving}
 						>
 							<SelectValue />

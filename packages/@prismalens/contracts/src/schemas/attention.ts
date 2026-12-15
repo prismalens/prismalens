@@ -201,6 +201,7 @@ export const DeliveryClientSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().min(1).max(100),
 		shell: z.boolean(),
+		native: z.boolean().optional(),
 		focused: z.boolean(),
 		viewing: z.string().uuid().nullable(),
 		reset: z.boolean().optional(),

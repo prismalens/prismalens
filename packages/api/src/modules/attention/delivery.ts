@@ -10,6 +10,7 @@ import {
 	type NotifyPrefs,
 } from "@prismalens/contracts";
 
+export const DELIVERY_LIMIT = 200;
 const BURST_MS = 120_000;
 const LEASE_MS = 60_000;
 
@@ -52,6 +53,7 @@ export class DeliveryDesk {
 		events: readonly AttentionSignal[],
 		prefs: NotifyPrefs,
 		now: number,
+		hidden: readonly string[] = [],
 	): Delivery | null {
 		for (const [key, device] of this.devices) {
 			for (const [id, lease] of device.clients) {
@@ -69,9 +71,13 @@ export class DeliveryDesk {
 		const first = !device.clients.has(client.id);
 		device.clients.set(client.id, { ...client, at: now });
 		const clients = [...device.clients.values()];
+		const capable = clients.filter(
+			(c) => c.native !== false || prefs.mode === "sound",
+		);
 		const owner =
 			clients.filter((c) => c.focused).sort((a, b) => b.at - a.at)[0] ??
-			clients.find((c) => c.shell) ??
+			capable.find((c) => c.shell) ??
+			(client.native === false ? capable[0] : undefined) ??
 			client;
 		if (owner.id !== client.id) return null;
 
@@ -85,7 +91,7 @@ export class DeliveryDesk {
 			device.latestTime,
 			events.at(-1)?.occurredAt ?? 0,
 		);
-		device.seen = new Set(events.map((e) => e.id));
+		device.seen = new Set([...events.map((e) => e.id), ...hidden]);
 		const causes = new Set(events.map(cause));
 		for (const key of device.announced)
 			if (!causes.has(key)) device.announced.delete(key);
@@ -106,16 +112,17 @@ export class DeliveryDesk {
 				decision: decideAttention(event, prefs, {
 					focused: client.focused,
 					viewing: client.viewing,
-					permission: "granted",
+					permission: client.native === false ? "denied" : "granted",
 				}),
 			}))
 			.filter(({ decision: d }) => d.toast || d.os || d.sound);
 		const latest = candidates.at(-1);
 		if (!latest) return null;
 		const interrupt = client.focused || now >= device.until;
-		const members = client.focused ? new Map<string, string>() : device.members;
+		const visual = latest.decision.os;
+		const members = visual ? device.members : new Map<string, string>();
 		if (interrupt && !client.focused) {
-			members.clear();
+			device.members.clear();
 			device.nativeCauses.clear();
 			device.until = now + BURST_MS;
 		}
@@ -123,10 +130,10 @@ export class DeliveryDesk {
 		const next = new Set(selected.map(({ event }) => cause(event)));
 		for (const key of next) {
 			device.announced.add(key);
-			if (!client.focused) device.nativeCauses.add(key);
+			if (visual) device.nativeCauses.add(key);
 		}
 		for (const e of events)
-			if (next.has(cause(e)) && !e.readAt && e.thread.follow !== "mute")
+			if (next.has(cause(e)) && eligible.has(e.id))
 				members.set(e.id, e.threadId);
 		const ids = new Set(members.values());
 		return {

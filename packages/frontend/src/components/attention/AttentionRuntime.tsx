@@ -64,7 +64,7 @@ function permission(): NotificationPermission | "unsupported" {
 		: Notification.permission;
 }
 
-function usePresence(threadId: string | null, renew: () => void) {
+function usePresence(threadId: string | null) {
 	const visible = useTabFocused();
 	const queryClient = useQueryClient();
 	useEffect(() => {
@@ -81,12 +81,9 @@ function usePresence(threadId: string | null, renew: () => void) {
 		void hold().then(() =>
 			queryClient.invalidateQueries({ queryKey: orpc.attention.away.key() }),
 		);
-		const t = setInterval(() => {
-			void hold();
-			renew();
-		}, RENEW_MS);
+		const t = setInterval(hold, RENEW_MS);
 		return () => clearInterval(t);
-	}, [visible, threadId, queryClient, renew]);
+	}, [visible, threadId, queryClient]);
 	useEffect(() => {
 		const drop = () =>
 			void client.attention
@@ -167,7 +164,7 @@ export function AttentionRuntime() {
 	);
 	const raise = useAttentionToastOwner(open);
 
-	const sync = useCallback(async () => {
+	const deliver = useCallback(async () => {
 		if (!sender.current) return;
 		const id = sender.current;
 		try {
@@ -181,10 +178,15 @@ export function AttentionRuntime() {
 				focused,
 				viewing,
 				shell: false,
+				native: permission() === "granted",
 				reset: reset.current,
 			});
 			if (sender.current !== id) return;
 			reset.current = false;
+			if (notice?.channel === "native" && notice.interrupt && !body) {
+				native.current?.notification.close();
+				native.current = null;
+			}
 			if (native.current && current && active.includes(current.eventId)) {
 				native.current.id = current.eventId;
 				native.current.threadId = current.threadId;
@@ -237,14 +239,28 @@ export function AttentionRuntime() {
 				target.notification.close();
 			};
 		} catch {
-			reset.current = true;
+			// Keep the last successful baseline through a transient outage.
 		}
 	}, [focused, viewing, raise, open]);
-	const latestSync = useRef(sync);
-	useEffect(() => {
-		latestSync.current = sync;
-	}, [sync]);
-	usePresence(viewing, sync);
+	const latest = useRef(deliver);
+	const running = useRef(false);
+	const pending = useRef(false);
+	const sync = useCallback(async () => {
+		if (running.current) {
+			pending.current = true;
+			return;
+		}
+		running.current = true;
+		try {
+			do {
+				pending.current = false;
+				await latest.current();
+			} while (pending.current);
+		} finally {
+			running.current = false;
+		}
+	}, []);
+	usePresence(viewing);
 	useEffect(() => {
 		const id = randomId();
 		sender.current = id;
@@ -271,23 +287,23 @@ export function AttentionRuntime() {
 		const restore = (event: PageTransitionEvent) => {
 			if (event.persisted) {
 				sender.current = id;
-				void latestSync.current();
+				void sync();
 			}
 		};
+		// Background senders must outlive a vanished shell's lease even on an idle feed.
+		const timer = setInterval(sync, RENEW_MS);
 		window.addEventListener("pageshow", restore);
 		window.addEventListener("pagehide", leave);
 		return () => {
+			clearInterval(timer);
 			window.removeEventListener("pageshow", restore);
 			window.removeEventListener("pagehide", leave);
 			leave();
 		};
-	}, []);
+	}, [sync]);
 	useEffect(() => {
-		if (events.isError) {
-			reset.current = true;
-			return;
-		}
+		latest.current = deliver;
 		if (events.data) void sync();
-	}, [events.data, events.isError, prefs, sync]);
+	}, [events.data, prefs, deliver, sync]);
 	return null;
 }

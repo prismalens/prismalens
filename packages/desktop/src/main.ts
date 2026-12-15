@@ -1890,16 +1890,13 @@ function startPolling(): void {
 				id,
 				focused: false,
 				shell: true,
+				native: process.platform === "win32" || Notification.isSupported(),
 				viewing: null,
 				reset,
 			}),
 			signal: AbortSignal.timeout(5000),
 		});
-		if (!response.ok) {
-			reset = true;
-			target = undefined;
-			return;
-		}
+		if (!response.ok) return;
 		const {
 			notice,
 			active,
@@ -1918,20 +1915,16 @@ function startPolling(): void {
 			body: string;
 		};
 		reset = false;
+		if (notice?.channel === "native" && notice.interrupt && !body)
+			target = undefined;
 		if (target && current && active.includes(current.eventId)) {
 			target.path = pathOf(current.threadId);
 			target.eventId = current.eventId;
 		} else if (target && !active.includes(target.eventId)) target = undefined;
-		if (
-			!notice ||
-			notice.channel !== "native" ||
-			window?.isFocused() ||
-			quitting
-		)
-			return;
+		if (notice?.channel !== "native" || window?.isFocused() || quitting) return;
 		const path = pathOf(notice.threadId);
 		if (!notice.interrupt) {
-			if (target) target.path = path;
+			if (target && body) target.path = path;
 			return;
 		}
 		if (!body) {
@@ -1958,25 +1951,17 @@ function startPolling(): void {
 				console.log(`tray poll: ${res.status}`);
 			}
 			smokeControl?.emit({ kind: "tick", status: res.status });
-			if (!res.ok) {
-				reset = true;
-				target = undefined;
-				return;
-			}
+			if (!res.ok) return;
 			const body = (await res.json()) as { data: InvestigationSummary[] };
 			const current = body.data;
-			await deliver().catch(() => {
-				reset = true;
-				target = undefined;
-			});
+			// A missed poll says nothing about the visible notification or the session.
+			await deliver().catch(() => {});
 			const count = runningCount(current);
 			if (count !== running) {
 				running = count;
 				refreshTray();
 			}
 		} catch {
-			reset = true;
-			target = undefined;
 			smokeControl?.emit({ kind: "tick", status: null });
 			// A missed poll is retried; an attached backend that is gone is said so.
 			if (ready && !owned && !(await waitForHealth(baseUrl, GONE_GRACE_MS))) {

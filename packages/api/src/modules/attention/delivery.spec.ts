@@ -53,6 +53,7 @@ type Client = {
 	focused: boolean;
 	viewing: string | null;
 	reset?: boolean;
+	native?: boolean;
 };
 const tab = (id: string, over: Partial<Client> = {}): Client => ({
 	id,
@@ -391,5 +392,177 @@ describe("DeliveryDesk (spec-notify, one delivery decision)", () => {
 
 		// Reading e5 drops it; the bounded feed now reaches back to e4, never seen before.
 		expect(desk.update("s1", shell(), [older], prefs(), T0 + WINDOW + 10)).toBeNull();
+	});
+
+	describe("native permission decides background ownership", () => {
+		it("a denied background tab polling first does not claim; the granted tab gets the new notice", () => {
+			const denied = tab("denied", { native: false });
+			const granted = tab("granted", { native: true });
+			const desk = seeded([denied, granted]);
+			const events = [ev("e1", "t1", "failed")];
+
+			expect(desk.update("s1", denied, events, prefs(), T0 + 1)).toBeNull();
+			expect(desk.update("s1", granted, events, prefs(), T0 + 1)).toEqual({
+				channel: "native",
+				interrupt: true,
+				sound: false,
+				threadId: "t1",
+				eventId: "e1",
+				count: 1,
+				kind: "failed",
+			});
+		});
+
+		it("a denied shell does not claim ahead of a granted tab", () => {
+			const granted = tab("granted", { native: true });
+			const deniedShell = shell({ native: false });
+			const desk = seeded([deniedShell, granted]);
+			const events = [ev("e1", "t1", "failed")];
+
+			expect(desk.update("s1", deniedShell, events, prefs(), T0 + 1)).toBeNull();
+			expect(desk.update("s1", granted, events, prefs(), T0 + 1)).toMatchObject({
+				channel: "native",
+				eventId: "e1",
+			});
+		});
+
+		it("a client that omits native still counts as granted", () => {
+			const desk = seeded([tab("a")]);
+			expect(desk.update("s1", tab("a"), [ev("e1", "t1", "failed")], prefs(), T0 + 1)).toMatchObject({
+				channel: "native",
+				eventId: "e1",
+			});
+		});
+
+		it("a focused denied tab keeps foreground ownership: the granted background tab stays silent and Always shows in-app", () => {
+			const denied = tab("denied", { focused: true, native: false });
+			const granted = tab("granted", { native: true });
+			const events = [ev("e1", "t1", "needs_you")];
+
+			const bg = seeded([denied, granted]);
+			expect(bg.update("s1", granted, events, groups("background"), T0 + 1)).toBeNull();
+			expect(bg.update("s1", denied, events, groups("background"), T0 + 1)).toBeNull();
+
+			const always = seeded([denied, granted]);
+			expect(always.update("s1", granted, events, groups("always"), T0 + 1)).toBeNull();
+			expect(always.update("s1", denied, events, groups("always"), T0 + 1)).toEqual({
+				channel: "app",
+				interrupt: true,
+				sound: false,
+				threadId: "t1",
+				eventId: "e1",
+				count: 1,
+				kind: "needs_you",
+			});
+		});
+
+		it("sound-only mode delivers a needs_you sound without native permission", () => {
+			const denied = tab("denied", { native: false });
+			const p = prefs({ mode: "sound" });
+			const desk = seeded([denied], [], p);
+			expect(desk.update("s1", denied, [ev("e1", "t1", "needs_you")], p, T0 + 1)).toMatchObject({
+				sound: true,
+				eventId: "e1",
+				threadId: "t1",
+				kind: "needs_you",
+			});
+			expect(desk.target("s1")).toBeNull();
+		});
+
+		it("a lease expires when its client stops polling: a denied client that kept renewing never inherits the shell's ownership", () => {
+			const denied = tab("denied", { native: false });
+			const granted = tab("granted", { native: true });
+			const desk = seeded([denied, granted, shell()]);
+
+			const renewed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((m) => {
+				const at = T0 + m * 60_000;
+				return [
+					desk.update("s1", denied, [], prefs(), at),
+					desk.update("s1", granted, [], prefs(), at),
+				];
+			});
+			expect(renewed.flat()).toEqual(new Array(20).fill(null));
+
+			const events = [ev("e1", "t1", "failed")];
+			const at = T0 + 10 * 60_000 + 1;
+			expect(desk.update("s1", denied, events, prefs(), at)).toBeNull();
+			expect(desk.update("s1", granted, events, prefs(), at)).toMatchObject({
+				channel: "native",
+				eventId: "e1",
+			});
+		});
+	});
+
+	describe("blocked group counts only what can notify", () => {
+		it("silenced and notify:false siblings sharing the cause are excluded from the focused count", () => {
+			const cause = "Sign-in expired";
+			const viewer = tab("a", { focused: true, viewing: "t1" });
+			const desk = seeded([viewer], [], groups("always"));
+			const open = ev("e1", "t1", "blocked", cause);
+			const silenced = ev("e2", "t2", "blocked", cause, { silenced: true });
+			const quiet = ev("e3", "t3", "blocked", cause, { notify: false });
+
+			expect(desk.update("s1", viewer, [open, silenced, quiet], groups("always"), T0 + 1)).toBeNull();
+
+			const fresh = ev("e4", "t4", "blocked", cause);
+			expect(
+				desk.update("s1", viewer, [open, silenced, quiet, fresh], groups("always"), T0 + 2),
+			).toMatchObject({ channel: "app", kind: "blocked", count: 2, threadId: null });
+		});
+	});
+
+	it("keeps silent siblings out of a native group both initially and after a refresh", () => {
+		const desk = seeded([shell()]);
+		const events = [
+			ev("1", "one", "blocked", "expired"),
+			ev("2", "two", "blocked", "expired", { silenced: true }),
+			ev("3", "three", "blocked", "expired", { notify: false }),
+		];
+		expect(desk.update("s1", shell(), events, prefs(), T0 + 1)).toMatchObject({ count: 1, threadId: "one" });
+		expect(desk.update("s1", shell(), events, prefs(), T0 + 2)).toBeNull();
+		expect(desk.target("s1")).toEqual({ eventId: "1", threadId: "one" });
+	});
+
+	describe("a bounded feed's same-time entries", () => {
+		const at = "2026-01-01T00:00:00.000Z";
+		const sameTime = (id: string, n: number) =>
+			ev(id, `t${n}`, "failed", id, {
+				at,
+				occurredAt: Date.parse(at),
+			} as Partial<AttentionEvent>);
+		const id = (n: number) => `e${String(n).padStart(3, "0")}`;
+
+		it("a lexically smaller id revealed when one of 200 is dropped is not delivered", () => {
+			const full = Array.from({ length: 200 }, (_, i) => sameTime(id(i + 1), i + 1));
+			expect(full).toHaveLength(200);
+			expect(full.map((e) => e.id)).toEqual([...full.map((e) => e.id)].sort());
+			const desk = new DeliveryDesk();
+			expect(desk.update("s1", shell(), full, prefs(), T0, [id(0)])).toBeNull();
+
+			const revealed = sameTime(id(0), 0);
+			const afterRead = [revealed, ...full.slice(0, -1)];
+			expect(afterRead).toHaveLength(200);
+			expect(desk.update("s1", shell(), afterRead, prefs(), T0 + WINDOW + 10)).toBeNull();
+		});
+
+		it("on a small feed a new same-time arrival with a smaller id still delivers", () => {
+			const seen = [sameTime(id(5), 5), sameTime(id(6), 6)];
+			const desk = seeded([shell()], seen);
+
+			const arrival = sameTime(id(1), 1);
+			expect(
+				desk.update("s1", shell(), [arrival, ...seen], prefs(), T0 + WINDOW + 10),
+			).toMatchObject({ channel: "native", eventId: id(1), threadId: "t1", kind: "failed" });
+		});
+
+		it("on a small feed a new same-time arrival with a larger id still delivers", () => {
+			const seen = [sameTime(id(5), 5), sameTime(id(6), 6)];
+			const desk = seeded([shell()], seen);
+
+			const arrival = sameTime(id(9), 9);
+			expect(
+				desk.update("s1", shell(), [...seen, arrival], prefs(), T0 + WINDOW + 10),
+			).toMatchObject({ channel: "native", eventId: id(9), threadId: "t9", kind: "failed" });
+		});
 	});
 });

@@ -301,13 +301,21 @@ export default defineChecks([
 	{
 		item: "4.1",
 		async run({ page, open }) {
-			await open("/settings?tab=notifications", "settings-frame");
+			await open("/settings?tab=general&q=threads", "settings-results");
+			await page
+				.getByTestId("settings-results")
+				.getByRole("link", { name: "Threads", exact: true })
+				.click();
+			await expect(page.getByTestId("notify-group-threads")).toHaveAttribute(
+				"data-landed",
+				"",
+			);
 			const fails: string[] = [];
 
 			// 1. Group select: only Threads (unfed groups stay hidden)
-			const threadsTrigger = page.getByTestId("notify-group-threads");
+			const threadsTrigger = page.getByTestId("notify-threads-select");
 			if (!(await threadsTrigger.isVisible())) {
-				fails.push("missing group select: notify-group-threads");
+				fails.push("missing group select: notify-threads-select");
 			}
 			const unfedGroupIds = [
 				"notify-group-pullRequests",

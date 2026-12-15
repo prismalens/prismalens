@@ -330,7 +330,10 @@ describe("notify-rules (#1101 category 4)", () => {
 
 			it("event opt-out still wins under Always", () => {
 				const e = makeEvent({ ...another, kind: "finished" });
-				const tab = makeTab({ focused: true, viewing: "thread-1" });
+				const tab = makeTab();
+				expect(decide(e, withGroup("always", {
+					events: { needsYou: true, finished: true, failed: true },
+				}), tab)).toEqual({toast:false, os:true, sound:false});
 				const prefs = withGroup("always", {
 					events: { needsYou: true, finished: false, failed: true },
 				});

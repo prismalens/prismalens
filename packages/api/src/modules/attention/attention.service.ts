@@ -52,7 +52,7 @@ import { SIDE_QUESTION } from "../threads/side-question.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { alertStarted } from "./alert-started.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
-import { DeliveryDesk } from "./delivery.js";
+import { DELIVERY_LIMIT, DeliveryDesk } from "./delivery.js";
 import { PRESENCE_TTL_MS, PresenceLeases } from "./presence.js";
 
 const ACTIVITY_KEY = "attention.activity";
@@ -171,7 +171,7 @@ export class AttentionService
 				},
 			},
 			orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-			take: 200,
+			take: DELIVERY_LIMIT,
 		});
 		const signals: AttentionSignal[] = [];
 		for (const row of rows.reverse()) {
@@ -196,7 +196,30 @@ export class AttentionService
 					undefined,
 			});
 		}
-		const notice = this.desk.update(scope, client, signals, prefs, clock.now());
+		// A single scan can fill the page. UUID order cannot tell a hidden sibling from a later arrival.
+		const oldest = rows[0];
+		const hidden =
+			rows.length === DELIVERY_LIMIT &&
+			oldest &&
+			oldest.createdAt.getTime() === rows.at(-1)?.createdAt.getTime()
+				? await this.prisma.attentionEvent.findMany({
+						where: {
+							readAt: null,
+							investigation: { archivedAt: null },
+							createdAt: oldest.createdAt,
+							id: { lt: oldest.id },
+						},
+						select: { id: true },
+					})
+				: [];
+		const notice = this.desk.update(
+			scope,
+			client,
+			signals,
+			prefs,
+			clock.now(),
+			hidden.map((e) => e.id),
+		);
 		const active = signals
 			.filter((e) => eligibleNotice(e, prefs))
 			.map((e) => e.id);
@@ -294,6 +317,7 @@ export class AttentionService
 			select: { threadId: true, openedAt: true },
 		});
 		const pending = new Set(asked.map((a) => a.threadId));
+		const unreadAsk = { kind: "needs_you", readAt: null };
 		const rows = await this.prisma.investigation.findMany({
 			where: {
 				archivedAt: null,
@@ -302,6 +326,7 @@ export class AttentionService
 					{ updatedAt: { gte: since } },
 					{ lastActivityAt: { gte: since } },
 					{ attention: { is: { lastStatus: { in: STILL_GOING } } } },
+					{ attentionEvents: { some: unreadAsk } },
 					{
 						id: {
 							in: asked
@@ -311,7 +336,13 @@ export class AttentionService
 					},
 				],
 			},
-			select: THREAD_SELECT,
+			select: {
+				...THREAD_SELECT,
+				attentionEvents: {
+					where: unreadAsk,
+					select: { id: true },
+				},
+			},
 			take: 500,
 		});
 		if (!rows.length) return 0;
@@ -337,6 +368,7 @@ export class AttentionService
 		// The scan's writes go in one transaction, not three per row: 500 new threads were ~1500 fsyncs (#1154).
 		const marks: Prisma.PrismaPromise<unknown>[] = [];
 		const events: Prisma.AttentionEventCreateManyInput[] = [];
+		const closedAsks: string[] = [];
 		let limitTold = false;
 		for (const row of rows) {
 			const info = status.get(row.id);
@@ -356,7 +388,12 @@ export class AttentionService
 					: newTurn && seen.turnEndedAt
 						? "working"
 						: (ThreadStatusSchema.safeParse(seen.lastStatus).data ?? null);
-			if (prev === next && !newTurn) continue;
+			if (prev === next && !newTurn) {
+				// A durable ask can close between the two reads of the preceding scan.
+				if (!pending.has(row.id) && staleKinds(next).includes("needs_you"))
+					closedAsks.push(...row.attentionEvents.map((e) => e.id));
+				continue;
+			}
 			const isTriggered = triggered(row);
 			const kind = attentionKindOf({
 				prev,
@@ -415,6 +452,13 @@ export class AttentionService
 					? { ...event, readAt: now }
 					: event,
 			);
+		}
+		if (closedAsks.length) {
+			const { count } = await this.prisma.attentionEvent.updateMany({
+				where: { id: { in: closedAsks }, readAt: null },
+				data: { readAt: now },
+			});
+			if (count) liveChanges.noteTopic("attention");
 		}
 		if (marks.length) {
 			await this.prisma.$transaction([

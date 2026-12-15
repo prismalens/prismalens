@@ -4,7 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Help } from "@/components/kit/Help";
 import { Tabs } from "@/components/kit/Tabs";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -129,10 +129,11 @@ export function SettingsFrame({
 	const phone = useMediaQuery(PHONE);
 	const query = useSettingsQuery();
 	usePageTitle(services ? title : `${title}, Settings`);
-	useLandOnHash();
+	const frame = useLandOnHash();
 	return (
 		<div
 			className="flex h-full flex-col bg-canvas"
+			ref={frame}
 			data-testid="settings-frame"
 		>
 			<PageHeader title={services ? "Services" : "Settings"}>
@@ -351,19 +352,32 @@ function PageTabs({ section }: { section: SettingsSection }) {
 
 /** A search result's link lands on its row: scroll to it once the page has drawn it. */
 function useLandOnHash() {
+	const frame = useRef<HTMLDivElement>(null);
 	const hash = useLocation({ select: (l) => l.hash });
 	useEffect(() => {
-		if (!hash) return;
-		const id = window.setTimeout(() => {
-			const el = document.getElementById(hash);
-			el?.scrollIntoView({ block: "center" });
-			el?.setAttribute("data-landed", "");
-			off = window.setTimeout(() => el?.removeAttribute("data-landed"), 2000);
-		}, 50);
+		const root = frame.current;
+		if (!hash || !root) return;
+		let landed: HTMLElement | null = null;
 		let off = 0;
+		const clear = () => landed?.removeAttribute("data-landed");
+		const land = () => {
+			const row = document.getElementById(hash);
+			if (!row || !root.contains(row)) return;
+			observer.disconnect();
+			landed = row;
+			row.scrollIntoView({ block: "center" });
+			row.setAttribute("data-landed", "");
+			off = window.setTimeout(clear, 2000);
+		};
+		// A lazy settings page may mount after the router has applied the hash.
+		const observer = new MutationObserver(land);
+		observer.observe(root, { childList: true, subtree: true });
+		land();
 		return () => {
-			window.clearTimeout(id);
+			observer.disconnect();
 			window.clearTimeout(off);
+			clear();
 		};
 	}, [hash]);
+	return frame;
 }
