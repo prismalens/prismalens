@@ -257,9 +257,9 @@ describe("admission-fake for the tier-2 agents and the signed-out row (#914)", (
 			const tree = join(tempHome, "plugin-tree");
 			const pluginDir = join(tree, "node_modules", "@opencode-ai", "plugin");
 			mkdirSync(pluginDir, { recursive: true });
-			const manifest = '{"dependencies":{"@opencode-ai/plugin":"1.19.6"}}';
-			const lock = '{"packages":{"":{"dependencies":{"@opencode-ai/plugin":"1.19.6"}}}}';
-			const pluginManifest = '{"name":"@opencode-ai/plugin","version":"1.19.6"}';
+			const manifest = '{"dependencies":{"@opencode-ai/plugin":"0.0.0-fixture"}}';
+			const lock = '{"packages":{"":{"dependencies":{"@opencode-ai/plugin":"0.0.0-fixture"}}}}';
+			const pluginManifest = '{"name":"@opencode-ai/plugin","version":"0.0.0-fixture"}';
 			writeFileSync(join(tree, "package.json"), manifest);
 			writeFileSync(join(tree, "package-lock.json"), lock);
 			writeFileSync(join(pluginDir, "package.json"), pluginManifest);
