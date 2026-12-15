@@ -34,6 +34,11 @@ const h = vi.hoisted(() => {
 
 vi.mock("./browser-session.js", async (original) => ({
 	...(await original<Record<string, unknown>>()),
+	// Main hands this session to attachBrowser, which configures it once; no guest is emulated.
+	browserSession: () => ({
+		session: new Proxy({}, { get: (_t, k) => (k === "then" || typeof k === "symbol" ? undefined : () => {}) }),
+		temporary: null,
+	}),
 	flushBrowserSession: () => {
 		h.flushes++;
 		return h.flush();
