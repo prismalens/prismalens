@@ -27,8 +27,13 @@ vi.mock("@/components/Sidebar", async (importOriginal) => ({
 vi.mock("@/components/welcome/Welcome", () => ({
 	Welcome: () => <h1>Welcome stub</h1>,
 }));
-// Vite resolves the stylesheet to a URL; vitest yields "", which renders <link href="">.
-vi.mock("../app.css?url", () => ({ default: "/assets/app.css" }));
+// happy-dom throws NotSupportedError when <HeadContent> adds the stylesheet link; no head tag matters here.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@tanstack/react-router")>()),
+	HeadContent: () => null,
+}));
+// The change stream is unrelated to route events; its lazy import outlives the test and tears down the environment.
+vi.mock("@/lib/api/live-stream", () => ({ startLiveStream: () => () => {} }));
 
 const PAIRED: Whoami = { via: "device", scopes: [] };
 const OWED: ProjectImportAvailability = {
