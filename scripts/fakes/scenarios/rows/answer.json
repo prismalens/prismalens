@@ -1,13 +1,13 @@
 {
-	"row": "report",
+	"row": "answer",
 	"kind": "happy",
-	"title": "Report",
+	"title": "Answer",
 	"run": {},
-	"expect": "report",
+	"expect": "answer",
 	"fixtures": [
 		{
 			"match": {
-				"inConversation": "[row:report]",
+				"inConversation": "[row:answer]",
 				"hasToolResult": false
 			},
 			"response": {
@@ -23,10 +23,10 @@
 		},
 		{
 			"match": {
-				"inConversation": "[row:report]"
+				"inConversation": "[row:answer]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

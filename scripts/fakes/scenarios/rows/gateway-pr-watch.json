@@ -1,7 +1,7 @@
 {
 	"row": "gateway-pr-watch",
 	"kind": "happy",
-	"title": "Links a pull request with pl_pr_link and subscribes to its events with pl_pr_subscribe, then reports (#1179)",
+	"title": "Links a pull request with pl_pr_link and subscribes to its events with pl_pr_subscribe, then answers (#1179)",
 	"run": {},
 	"expect": "gateway",
 	"gateway": {
@@ -58,7 +58,7 @@
 				"hasToolResult": true
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		},
 		{
@@ -66,7 +66,7 @@
 				"inConversation": "[row:gateway-pr-watch]"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]

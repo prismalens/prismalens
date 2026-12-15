@@ -1,4 +1,4 @@
 {
-	"description": "Any other turn of the agent's main loop, such as the engine's report retry, gets the report (#914).",
-	"fixtures": [{ "match": {}, "response": { "content": "$report" } }]
+	"description": "An unmatched main-loop request must never supply a passing answer.",
+	"fixtures": [{ "match": {}, "response": { "content": "UNMATCHED-TURN" } }]
 }

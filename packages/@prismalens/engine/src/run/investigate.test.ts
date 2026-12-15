@@ -103,6 +103,30 @@ async function collect(mode: string, extra?: Partial<Parameters<typeof runInvest
 }
 
 describe("runInvestigation over a fake ACP harness", () => {
+	it("keeps terminal output, exit status and non-streamed output in an ordinary Codex transcript", async () => {
+		const { runDir, events } = await collect("codex-terminal", {
+			kind: "chat",
+			brief: "Read the file",
+			harness: "codex",
+			env: { ...process.env, FAKE_ACP_MODE: "codex-terminal", FAKE_PROFILE: "codex", FAKE_MODES: "" },
+			descriptor: { ...opts("ok").descriptor, facts: HARNESS_REGISTRY.codex.facts },
+		});
+		const updates = readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim().split("\n")
+			.map((line) => JSON.parse(line) as { d: string; m: string })
+			.filter(({ d }) => d === "in")
+			.map(({ m }) => (JSON.parse(m) as { params?: { update?: unknown } }).params?.update);
+		expect(events.at(-1), JSON.stringify(events.at(-1))).toMatchObject({ kind: "branch_done" });
+		expect(updates).toContainEqual(expect.objectContaining({ toolCallId: "read", rawOutput: "file output" }));
+		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_exit: { terminal_id: "shell", exit_code: 7 } } }));
+		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_output_delta: { terminal_id: "shell", data: "command " } } }));
+		expect(updates).toContainEqual(expect.objectContaining({ _meta: { terminal_output_delta: { terminal_id: "shell", data: "output" } } }));
+		const results = events.flatMap((event) => event.kind === "tool_result" ? [event.result] : []);
+		expect(results).toMatchObject([
+			{ toolCallId: "shell", ok: false, preview: "command output", error: "command output" },
+			{ toolCallId: "read", ok: true, preview: "file output" },
+		]);
+	});
 
 	it("includes the reference addendum once for an attachment-only report", async () => {
 		const path = join(tmp("report-file"), "app.log");
@@ -3663,6 +3687,143 @@ describe("a shared value reaches no record of a run, however it ends (#1180 §3.
 			stitched,
 			[],
 		]);
+	});
+});
+
+describe("a requested secret in a tool call's terminal output", () => {
+	const SECRET = "abcdefgh-0123456789";
+	const HEAD = "abcdefgh-01";
+	const TAIL = "23456789";
+	// What AcpAdapter cuts a preview to when the run names no limit.
+	const PREVIEW_LIMIT = 4000;
+
+	const call = (id: string) => ({
+		sessionUpdate: "tool_call",
+		toolCallId: id,
+		title: "command",
+		kind: "execute",
+		status: "in_progress",
+	});
+	const delta = (id: string, data: string) => ({
+		sessionUpdate: "tool_call_update",
+		toolCallId: id,
+		_meta: { terminal_output_delta: { terminal_id: id, data } },
+	});
+	const exit = (id: string, status: "completed" | "failed" = "completed", meta: Record<string, unknown> = {}) => ({
+		sessionUpdate: "tool_call_update",
+		toolCallId: id,
+		status,
+		_meta: { terminal_exit: { terminal_id: id, exit_code: status === "failed" ? 1 : 0 }, ...meta },
+	});
+
+	const runWith = (mode: string, updates: unknown[], env: Record<string, string> = {}, signal?: AbortSignal) =>
+		collect(mode, {
+			env: { ...process.env, FAKE_ACP_MODE: mode, FAKE_UPDATES: JSON.stringify(updates), ...env },
+			secrets: [SECRET],
+			...(signal ? { signal } : {}),
+		});
+
+	type Update = { toolCallId?: string; status?: string; _meta?: { terminal_output_delta?: { data: string } } };
+	/** One call's inbound updates as the transcript stores them: a delta as its text, any other as its status. */
+	const stored = (runDir: string, id: string) =>
+		readFileSync(join(runDir, "transcript.jsonl"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as { d: string; m: string })
+			.filter((l) => l.d === "in")
+			.map((l) => (JSON.parse(l.m) as { params?: { update?: Update } }).params?.update)
+			.filter((u) => u?.toolCallId === id)
+			.map((u) => u?._meta?.terminal_output_delta?.data ?? `<${u?.status}>`);
+	const resultOf = (events: CanonicalEvent[], id: string) =>
+		events.flatMap((e) =>
+			e.kind === "tool_result" && e.result.toolCallId === id
+				? [{ ok: e.result.ok, preview: e.result.preview, error: e.result.error }]
+				: [],
+		);
+	/** The secret, or a piece of it, found in the stored transcript or the run's events. */
+	const leaked = (r: { events: CanonicalEvent[]; runDir: string }) =>
+		Object.entries({
+			transcript: readFileSync(join(r.runDir, "transcript.jsonl"), "utf8"),
+			events: JSON.stringify(r.events),
+		}).flatMap(([where, s]) => [SECRET, "abcdefgh", TAIL].filter((p) => s.includes(p)).map((p) => `${where}: ${p}`));
+
+	it("masks a secret split across two deltas in the transcript and the tool result, and stores the last delta before the completion", async () => {
+		const r = await runWith("ok", [call("sh"), delta("sh", `first ${HEAD}`), delta("sh", `${TAIL} last`), exit("sh")]);
+		expect({ leaked: leaked(r), stored: stored(r.runDir, "sh"), result: resultOf(r.events, "sh") }).toEqual({
+			leaked: [],
+			stored: ["<in_progress>", "first [redacted]", "[redacted] last", "<completed>"],
+			result: [{ ok: true, preview: "first [redacted] last", error: null }],
+		});
+	});
+
+	it("masks a secret split across the deltas of each of two interleaved calls, and keeps each call's own text", async () => {
+		const r = await runWith("ok", [
+			call("sh_a"),
+			call("sh_b"),
+			delta("sh_a", `a-first ${HEAD}`),
+			delta("sh_b", `b-first ${HEAD}`),
+			delta("sh_a", `${TAIL} a-last`),
+			delta("sh_b", `${TAIL} b-last`),
+			exit("sh_b"),
+			exit("sh_a"),
+		]);
+		expect({
+			leaked: leaked(r),
+			a: stored(r.runDir, "sh_a"),
+			b: stored(r.runDir, "sh_b"),
+			results: [resultOf(r.events, "sh_a"), resultOf(r.events, "sh_b")],
+		}).toEqual({
+			leaked: [],
+			a: ["<in_progress>", "a-first [redacted]", "[redacted] a-last", "<completed>"],
+			b: ["<in_progress>", "b-first [redacted]", "[redacted] b-last", "<completed>"],
+			results: [
+				[{ ok: true, preview: "a-first [redacted] a-last", error: null }],
+				[{ ok: true, preview: "b-first [redacted] b-last", error: null }],
+			],
+		});
+	});
+
+	it("masks a secret split across two deltas when the run is stopped mid-call, and still stores the last delta", async () => {
+		const sent = join(tmp("sent"), "sent");
+		const ctl = new AbortController();
+		const run = runWith(
+			"silent",
+			[call("sh"), delta("sh", `first ${HEAD}`), delta("sh", `${TAIL} last`)],
+			{ FAKE_UPDATES_SENT: sent },
+			ctl.signal,
+		);
+		await vi.waitFor(() => expect(existsSync(sent)).toBe(true), { timeout: 10_000, interval: 10 });
+		ctl.abort();
+		const r = await run;
+		expect({
+			leaked: leaked(r),
+			stored: stored(r.runDir, "sh"),
+			errors: r.events.flatMap((e) => (e.kind === "error" ? [e.message] : [])),
+		}).toEqual({
+			leaked: [],
+			stored: ["<in_progress>", "first [redacted]", "[redacted] last"],
+			errors: ["investigation cancelled"],
+		});
+	});
+
+	// The mask ends exactly at the limit, so cutting before or after redaction shows the same preview.
+	const filler = ".".repeat(PREVIEW_LIMIT - "[redacted]".length);
+	it.each([
+		{
+			output: "deltas",
+			updates: [delta("sh", `${filler}${HEAD}`), delta("sh", `${TAIL} last`), exit("sh", "failed")],
+		},
+		{
+			output: "one full terminal output",
+			updates: [exit("sh", "failed", { terminal_output: { terminal_id: "sh", data: `${filler}${SECRET} last` } })],
+		},
+	])("masks a secret the preview limit cuts in the tool result's preview and error, from $output", async ({ updates }) => {
+		const r = await runWith("ok", [call("sh"), ...updates]);
+		const shown = `${filler}[redacted]…`;
+		expect({ leaked: leaked(r), result: resultOf(r.events, "sh") }).toEqual({
+			leaked: [],
+			result: [{ ok: false, preview: shown, error: shown }],
+		});
 	});
 });
 

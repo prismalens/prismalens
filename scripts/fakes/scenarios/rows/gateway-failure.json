@@ -7,14 +7,14 @@
 	"gateway": {
 		"calls": [
 			{
-				"name": "pl_incident_get",
+				"name": "pl_thread_list",
 				"ok": false,
 				"outputHas": "invalid_input"
 			},
 			{
-				"name": "pl_incident_get",
+				"name": "pl_thread_list",
 				"ok": true,
-				"outputHas": "ScenarioIncident"
+				"outputHas": "ScenarioPriorSummary"
 			}
 		]
 	},
@@ -22,15 +22,15 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-failure]",
-				"toolName": "$gw:pl_incident_get",
+				"toolName": "$gw:pl_thread_list",
 				"hasToolResult": false
 			},
 			"response": {
 				"toolCalls": [
 					{
-						"name": "$gw:pl_incident_get",
+						"name": "$gw:pl_thread_list",
 						"arguments": {
-							"number": "one"
+							"limit": "one"
 						}
 					}
 				]
@@ -39,13 +39,13 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-failure]",
-				"afterTool": "$gw:pl_incident_get",
+				"afterTool": "$gw:pl_thread_list",
 				"resultContains": ["invalid_input", "next"]
 			},
 			"response": {
 				"toolCalls": [
 					{
-						"name": "$gw:pl_incident_get",
+						"name": "$gw:pl_thread_list",
 						"arguments": {}
 					}
 				]
@@ -54,11 +54,11 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-failure]",
-				"afterTool": "$gw:pl_incident_get",
-				"resultContains": "ScenarioIncident"
+				"afterTool": "$gw:pl_thread_list",
+				"resultContains": "ScenarioPriorSummary"
 			},
 			"response": {
-				"content": "$report"
+				"content": "SCENARIO-OK"
 			}
 		}
 	]
