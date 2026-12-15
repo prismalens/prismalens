@@ -99,6 +99,7 @@ test.describe("action admission", () => {
 			(r) => r.status === "completed",
 			"the reported run",
 		);
+		await visit(page, `/incidents/${made.id}/conversation?thread=${run.id}`);
 		const held = holdPosts(
 			page,
 			(url) => url.pathname === `/api/incidents/${made.id}/investigate`,
@@ -106,7 +107,6 @@ test.describe("action admission", () => {
 		);
 		await held.ready;
 		const path = `/api/incidents/${made.id}/investigate`;
-		await visit(page, `/incidents/${made.id}/conversation?thread=${run.id}`);
 		await page.getByTestId("incident-header").focus();
 		await page.getByTestId("header-more").click();
 		await page.getByTestId("menu-investigateAgain").click();
