@@ -206,29 +206,20 @@ describe("reset and the browser lock", () => {
 	const children: ChildProcess[] = [];
 	let n = 0;
 
-	const scratchEnv = (): Record<string, string> => {
+	// Fresh scratch paths for every variable; PRISMALENS_HOME is the home itself, a marked directory.
+	const useScratchEnv = (): { env: Record<string, string>; ws: string } => {
 		const dir = join(scratch, `env-${n++}`);
-		mkdirSync(dir, { recursive: true });
-		return Object.fromEntries(SCRATCH_ENV.map((k) => [k, join(dir, k)]));
-	};
-
-	const useScratchEnv = (): Record<string, string> => {
-		const env = scratchEnv();
+		const env = Object.fromEntries(SCRATCH_ENV.map((k) => [k, join(dir, k)]));
 		for (const k of SCRATCH_ENV) {
 			mkdirSync(env[k]!, { recursive: true });
 			process.env[k] = env[k];
 		}
-		return env;
-	};
-
-	const newHome = (env: Record<string, string>): string => {
-		const ws = join(env.PRISMALENS_HOME!, "ws");
-		mkdirSync(ws, { recursive: true });
+		const ws = env.PRISMALENS_HOME!;
 		openHome(ws);
 		mkdirSync(join(ws, "run"));
 		mkdirSync(join(ws, "data", "nested"), { recursive: true });
 		writeFileSync(join(ws, "data", "nested", "app.db"), "db");
-		return ws;
+		return { env, ws };
 	};
 
 	const startHolder = async (home: string, env: Record<string, string>): Promise<ChildProcess> => {
@@ -266,7 +257,8 @@ describe("reset and the browser lock", () => {
 		const errorSpy = vi.spyOn(consola, "error").mockImplementation(() => {});
 		try {
 			await resetCommand.run!({ args: { yes: true }, rawArgs: [], cmd: resetCommand });
-			return { exitSpy, errorSpy };
+			// mockRestore clears the call records, so hand back copies.
+			return { exitCalls: [...exitSpy.mock.calls], errorCalls: [...errorSpy.mock.calls] };
 		} finally {
 			exitSpy.mockRestore();
 			errorSpy.mockRestore();
@@ -277,8 +269,11 @@ describe("reset and the browser lock", () => {
 		rmSync(scratch, { recursive: true, force: true });
 	});
 
-	afterEach(() => {
-		for (const c of children.splice(0)) c.kill("SIGKILL");
+	afterEach(async () => {
+		const running = children.splice(0).filter((c) => c.exitCode === null && c.signalCode === null);
+		const gone = running.map((c) => new Promise((resolve) => c.once("exit", resolve)));
+		for (const c of running) c.kill("SIGKILL");
+		await Promise.all(gone);
 		for (const [k, v] of saved) {
 			if (v === undefined) delete process.env[k];
 			else process.env[k] = v;
@@ -286,34 +281,32 @@ describe("reset and the browser lock", () => {
 	});
 
 	it("refuses a home whose browser lock another process holds, leaving the home intact", async () => {
-		const env = useScratchEnv();
-		const ws = newHome(env);
+		const { env, ws } = useScratchEnv();
 		await startHolder(ws, env);
-		const { exitSpy, errorSpy } = await runReset();
-		expect(errorSpy).toHaveBeenCalledWith("PrismaLens is open on this home. Quit it first.");
-		expect(exitSpy).toHaveBeenCalledWith(1);
+		const { exitCalls, errorCalls } = await runReset();
+		expect(errorCalls).toEqual([["PrismaLens is open on this home. Quit it first."]]);
+		expect(exitCalls).toEqual([[1]]);
 		expect(existsSync(join(ws, "home.json"))).toBe(true);
 		expect(existsSync(join(ws, "data", "nested", "app.db"))).toBe(true);
 	});
 
 	it("resets a home whose lock holder crashed", async () => {
-		const env = useScratchEnv();
-		const ws = newHome(env);
+		const { env, ws } = useScratchEnv();
 		const holder = await startHolder(ws, env);
 		const exited = new Promise((resolve) => holder.once("exit", resolve));
 		holder.kill("SIGKILL");
 		await exited;
-		const { exitSpy, errorSpy } = await runReset();
-		expect(errorSpy).not.toHaveBeenCalled();
-		expect(exitSpy).not.toHaveBeenCalled();
+		const { exitCalls, errorCalls } = await runReset();
+		expect(errorCalls).toEqual([]);
+		expect(exitCalls).toEqual([]);
 		expect(existsSync(ws)).toBe(false);
 	});
 
 	it("deletes the whole home, nested files included, when nothing holds the lock", async () => {
-		const env = useScratchEnv();
-		const ws = newHome(env);
-		const { exitSpy } = await runReset();
-		expect(exitSpy).not.toHaveBeenCalled();
+		const { ws } = useScratchEnv();
+		const { exitCalls, errorCalls } = await runReset();
+		expect(errorCalls).toEqual([]);
+		expect(exitCalls).toEqual([]);
 		expect(existsSync(join(ws, "data", "nested", "app.db"))).toBe(false);
 		expect(existsSync(ws)).toBe(false);
 	});
