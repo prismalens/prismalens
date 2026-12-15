@@ -52,13 +52,24 @@ const input = () => ({
 	shutdownMs: 850,
 });
 
-it("rejects a missing descendant even after sampling the shell and backend", () => {
+const withFakes = (files, run) => {
 	const dir = mkdtempSync(join(tmpdir(), "baseline-"));
 	try {
-		writeFileSync(
-			join(dir, "psutil.py"),
-			`from types import SimpleNamespace
-class NoSuchProcess(Exception):
+		for (const [name, source] of Object.entries(files))
+			writeFileSync(join(dir, name), source);
+		vi.stubEnv("PYTHONPATH", dir);
+		return run();
+	} finally {
+		vi.unstubAllEnvs();
+		rmSync(dir, { recursive: true, force: true });
+	}
+};
+
+// children() lists the app, the backend and 4300; memory_full_info is denied for every pid, as
+// macOS denies task_for_pid to an unentitled process.
+const deniedPsutil = `class NoSuchProcess(Exception):
+    pass
+class AccessDenied(Exception):
     pass
 class Process:
     def __init__(self, pid):
@@ -66,25 +77,97 @@ class Process:
     def children(self, recursive):
         return [Process(${BACKEND}), Process(4300)] if recursive else []
     def memory_full_info(self):
-        if self.pid == 4300:
+        raise AccessDenied(self.pid)
+`;
+
+// Real ctypes with only CDLL replaced. proc_pid_rusage writes a 160-byte rusage_info_v2 at its real
+// offsets (ri_resident_size 64, ri_phys_footprint 72, ri_proc_exit_abstime 88), with nonzero decoys
+// at 56 and 80, and fails with ESRCH for `gone`. A pid in `zombie` succeeds with an exit time set.
+const libproc = ({ gone, zombie } = {}) => `import ctypes, errno, struct
+_real = ctypes.CDLL
+class _Libproc:
+    def proc_pid_rusage(self, pid, flavor, buf):
+        usage = getattr(buf, "_obj", buf)
+        assert flavor == 2, flavor
+        assert ctypes.sizeof(usage) == 160, ctypes.sizeof(usage)
+        if pid == ${gone ?? -1}:
+            ctypes.set_errno(errno.ESRCH)
+            return -1
+        for offset, value in [(56, 9), (64, pid * 1000 + 1), (72, pid * 1000 + 2), (80, 5),
+                              (88, 8 if pid == ${zombie ?? -1} else 0)]:
+            struct.pack_into("<Q", usage, offset, value)
+        return 0
+def _cdll(path, *args, **kwargs):
+    if path != "/usr/lib/libproc.dylib":
+        return _real(path, *args, **kwargs)
+    assert kwargs.get("use_errno") is True, kwargs
+    return _Libproc()
+ctypes.CDLL = _cdll
+`;
+
+describe("processMemory", () => {
+	it("rejects a missing descendant even after sampling the shell and backend", () => {
+		withFakes(
+			{
+				"psutil.py": `from types import SimpleNamespace
+${deniedPsutil.replace(
+	"raise AccessDenied(self.pid)",
+	`if self.pid == 4300:
             raise NoSuchProcess(self.pid)
-        return SimpleNamespace(rss=100, uss=50)
-`,
+        return SimpleNamespace(rss=100, uss=50)`,
+)}`,
+			},
+			() =>
+				expect(() => processMemory(APP, "linux")).toThrow(
+					/Invalid packaged baseline: process 4300 exited during sampling\s*$/,
+				),
 		);
-		vi.stubEnv("PYTHONPATH", dir);
-		expect(() => processMemory(APP)).toThrow(
-			/Invalid packaged baseline: process 4300 exited during sampling\s*$/,
+	});
+
+	it("reads each process's resident size and physical footprint from libproc on darwin when psutil is denied", () => {
+		withFakes(
+			{ "psutil.py": deniedPsutil, "sitecustomize.py": libproc() },
+			() =>
+				expect(processMemory(APP, "darwin")).toStrictEqual([
+					{ pid: APP, rssBytes: 4_100_001, privateBytes: 4_100_002 },
+					{ pid: BACKEND, rssBytes: 4_200_001, privateBytes: 4_200_002 },
+					{ pid: 4300, rssBytes: 4_300_001, privateBytes: 4_300_002 },
+				]),
 		);
-	} finally {
-		vi.unstubAllEnvs();
-		rmSync(dir, { recursive: true, force: true });
-	}
+	});
+
+	it("rejects a darwin process that libproc reports gone with ESRCH as exited during sampling", () => {
+		withFakes(
+			{
+				"psutil.py": deniedPsutil,
+				"sitecustomize.py": libproc({ gone: 4300 }),
+			},
+			() =>
+				expect(() => processMemory(APP, "darwin")).toThrow(
+					/Invalid packaged baseline: process 4300 exited during sampling\s*$/,
+				),
+		);
+	});
+
+	it("rejects a darwin zombie that libproc reports with a nonzero ri_proc_exit_abstime as exited during sampling", () => {
+		withFakes(
+			{
+				"psutil.py": deniedPsutil,
+				"sitecustomize.py": libproc({ zombie: 4300 }),
+			},
+			() =>
+				expect(() => processMemory(APP, "darwin")).toThrow(
+					/Invalid packaged baseline: process 4300 exited during sampling\s*$/,
+				),
+		);
+	});
 });
 
 describe("launchBaseline", () => {
 	it("times this pid's first healthy and first 200 tick from the launch, and sums every process's memory", () => {
-		expect(launchBaseline(input())).toStrictEqual({
-			platform: process.platform,
+		expect(launchBaseline(input(), "linux")).toStrictEqual({
+			platform: "linux",
+			privateMetric: "uss",
 			healthyMs: 1200,
 			firstDbMs: 1500,
 			migrationMs: 70,
@@ -94,6 +177,26 @@ describe("launchBaseline", () => {
 			rssBytes: 1234,
 			privateBytes: 728,
 			shutdownMs: 850,
+		});
+	});
+
+	it.each([
+		["darwin", "phys_footprint"],
+		["win32", "uss"],
+		["linux", "uss"],
+	])("labels %s private memory %s", (platform, privateMetric) => {
+		expect(launchBaseline(input(), platform)).toMatchObject({
+			platform,
+			privateMetric,
+			rssBytes: 1234,
+			privateBytes: 728,
+		});
+	});
+
+	it("defaults the platform to the host's", () => {
+		expect(launchBaseline(input())).toMatchObject({
+			platform: process.platform,
+			privateMetric: process.platform === "darwin" ? "phys_footprint" : "uss",
 		});
 	});
 

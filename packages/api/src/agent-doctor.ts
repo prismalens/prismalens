@@ -21,6 +21,7 @@ import {
 } from "@prismalens/contracts/schemas";
 import { TokenVault } from "@prismalens/integrations";
 import { z } from "zod";
+import { readLaunchCopies } from "./core/harness/agent-install.service.js";
 import type { ResolvedInstance } from "./core/harness/agent-instance.service.js";
 import {
 	agentPair,
@@ -98,8 +99,10 @@ export async function agentDoctor(): Promise<string[]> {
 	const paths = homePaths();
 	const lines = repeatedRunWarning();
 	const data = await snapshot(paths.home);
-	const settings =
-		data?.settings ?? HarnessSettingsSchema.parse({ harness: "auto" });
+	const settings = {
+		...(data?.settings ?? HarnessSettingsSchema.parse({ harness: "auto" })),
+		copies: await readLaunchCopies(paths),
+	};
 	const stored = data?.stored ?? {};
 	const models = new HarnessModelsService();
 	const probe = new HarnessProbeService(models);

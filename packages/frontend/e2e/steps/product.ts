@@ -9,6 +9,7 @@
 
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
+import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
 
 export interface Made {
@@ -426,6 +427,14 @@ export async function asHostBrowser(page: Page, apiOrigin: string) {
 		});
 	await page.route(pattern, handler);
 	return () => page.unroute(pattern, handler);
+}
+
+/** Opts runs into the fake adapters on PATH again after Factory reset drops the opt-in with every setting. */
+export async function optIntoOwnAdapters(page: Page) {
+	const res = await page.request.patch("/api/settings/harness", {
+		data: { ownAdapter: OWN_ADAPTERS },
+	});
+	expect(res.ok(), await res.text()).toBe(true);
 }
 
 /** Finishes or brings back first run (#1239 (e)) as the host, whose session `page` holds. */

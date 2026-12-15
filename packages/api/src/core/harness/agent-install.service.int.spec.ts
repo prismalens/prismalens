@@ -1110,3 +1110,93 @@ describe("a corrupt .complete", () => {
 		},
 	);
 });
+
+describe("launchCopies", () => {
+	const claudeCopy = () => ({
+		version: "1.0.0",
+		entry: bin("claude-code", "1.0.0", `claude${EXE}`),
+		pathDirs: [],
+		args: [],
+	});
+
+	it("is empty when nothing was installed", async () => {
+		expect(await service().launchCopies()).toStrictEqual({});
+	});
+
+	it("gives an installed copy's version and absolute entry, omitting the others", async () => {
+		const svc = service();
+		await installedV1(svc);
+
+		expect(await svc.launchCopies()).toStrictEqual({
+			"claude-code": claudeCopy(),
+		});
+	});
+
+	it("gives codex's absolute entry and codex-path folder", async () => {
+		npm("codex", "0.172.0", [
+			{ name: `vendor/triple/bin/codex${EXE}`, body: "codex" },
+			{ name: "vendor/triple/codex-path/helper", body: "helper" },
+		]);
+		const svc = service();
+		await svc.install("codex", "0.172.0");
+		const vendor = (...rest: string[]) =>
+			bin("codex", "0.172.0", "vendor", "triple", ...rest);
+
+		const copies = await svc.launchCopies();
+
+		expect(Object.keys(copies)).toEqual(["codex"]);
+		expect(copies.codex).toMatchObject({
+			version: "0.172.0",
+			entry: vendor("bin", `codex${EXE}`),
+			pathDirs: [vendor("codex-path")],
+		});
+	});
+
+	it("gives grok's decompressed entry, not the .br file", async () => {
+		npm("grok", "2.0.0", [
+			{ name: `bin/grok${EXE}.br`, body: brotliCompressSync("grok binary") },
+		]);
+		const svc = service();
+		await svc.install("grok", "2.0.0");
+
+		expect((await svc.launchCopies()).grok).toMatchObject({
+			version: "2.0.0",
+			entry: bin("grok", "2.0.0", "bin", `grok${EXE}`),
+			pathDirs: [],
+		});
+	});
+
+	it.each([
+		"damaged marker",
+		"missing entry",
+		"digest mismatch",
+		"invalid state",
+	] as const)(
+		"gives null for a copy with a %s and still gives the others",
+		async (fault) => {
+			const svc = service();
+			await installedV1(svc);
+			npm("opencode", "1.19.6", [{ name: `bin/opencode${EXE}`, body: "o" }]);
+			await svc.install("opencode", "1.19.6");
+			const entry = bin("claude-code", "1.0.0", `claude${EXE}`);
+			if (fault === "damaged marker")
+				await writeFile(
+					bin("claude-code", "1.0.0", ".complete"),
+					"{not json",
+				);
+			else if (fault === "missing entry") await rm(entry);
+			else if (fault === "digest mismatch") await writeFile(entry, "tampered");
+			else await writeFile(bin("claude-code", "state.json"), "{not json");
+
+			const copies = await svc.launchCopies();
+
+			expect(Object.keys(copies).sort()).toEqual(["claude-code", "opencode"]);
+			expect(copies["claude-code"]).toBeNull();
+			expect(copies.opencode).toMatchObject({
+				version: "1.19.6",
+				entry: bin("opencode", "1.19.6", "bin", `opencode${EXE}`),
+				pathDirs: [],
+			});
+		},
+	);
+});
