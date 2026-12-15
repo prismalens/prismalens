@@ -269,7 +269,7 @@ export function NotifyChoicesView({
 						variant="secondary"
 						size="sm"
 						onClick={test}
-						disabled={prefs.mode === "off"}
+						disabled={groups.threads === "off"}
 						data-testid="notify-test"
 					>
 						Test

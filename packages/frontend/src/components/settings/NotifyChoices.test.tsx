@@ -36,6 +36,7 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 });
 
 function basePrefs(overrides: Partial<NotifyPrefs> = {}): NotifyPrefs {
@@ -354,5 +355,58 @@ describe("NotifyChoicesView", () => {
 			(b) => b.textContent?.trim() === "Test",
 		);
 		expect(testBtn).not.toBeUndefined();
+	});
+
+	describe("notify-test with threads off and other groups on", () => {
+		async function renderTest(threads: "off" | "background") {
+			const onChange = vi.fn();
+			await act(async () =>
+				root.render(
+					createElement(NotifyChoicesView, {
+						prefs: basePrefs({
+							mode: "notifications",
+							groups: {
+								threads,
+								pullRequests: "always",
+								projects: "always",
+								app: "always",
+							},
+						}),
+						onChange,
+						permission: "granted",
+						onAllow: vi.fn(),
+					}),
+				),
+			);
+			return {
+				onChange,
+				button: container.querySelector(
+					'[data-testid="notify-test"]',
+				) as HTMLButtonElement,
+			};
+		}
+
+		it("disables Test and ignores a click when Threads is Off", async () => {
+			const NotificationSpy = vi.fn();
+			vi.stubGlobal(
+				"Notification",
+				Object.assign(NotificationSpy, { permission: "granted" }),
+			);
+
+			const { button, onChange } = await renderTest("off");
+
+			expect(button).not.toBeNull();
+			expect(button.disabled).toBe(true);
+			await act(async () => button.click());
+			expect(NotificationSpy).not.toHaveBeenCalled();
+			expect(onChange).not.toHaveBeenCalled();
+		});
+
+		it("enables Test when Threads is In the background", async () => {
+			const { button } = await renderTest("background");
+
+			expect(button).not.toBeNull();
+			expect(button.disabled).toBe(false);
+		});
 	});
 });

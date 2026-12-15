@@ -200,7 +200,7 @@ const GONE_GRACE_MS = 30_000;
 /** Every dialog's title; the default is the package name, `@prismalens/desktop` (#673 w50). */
 const TITLE = "PrismaLens";
 
-// Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 Â§2.3).
+// Before `ready` and the single-instance lock, both of which live in `userData` (fslayout1 §2.3).
 setHomeCreator(app.getVersion());
 const desktopHome = openDesktopHome(
 	resolveDesktopHome(
@@ -383,7 +383,7 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 		const { response } = await showBox({
 			title: TITLE,
 			message: "Download the PrismaLens update?",
-			detail: `PrismaLens will save ${image.name} in Downloads and check its checksum before showing it in Finder. Youâ€™ll replace the app yourself.`,
+			detail: `PrismaLens will save ${image.name} in Downloads and check its checksum before showing it in Finder. You’ll replace the app yourself.`,
 			buttons: ["Download", "Cancel"],
 			cancelId: 1,
 		});
@@ -396,12 +396,12 @@ const offerIo: Parameters<typeof openUpdateOffer>[2] = {
 				title: TITLE,
 				message: "Disk image verified",
 				detail:
-					"Quit PrismaLens, open the disk image in Finder, drag PrismaLens to Applications and choose Replace. The app is not notarized. If macOS blocks the first open, go to System Settings â†’ Privacy & Security and choose Open Anyway if offered.",
+					"Quit PrismaLens, open the disk image in Finder, drag PrismaLens to Applications and choose Replace. The app is not notarized. If macOS blocks the first open, go to System Settings → Privacy & Security and choose Open Anyway if offered.",
 			});
 		} catch (error) {
 			await showBox({
 				title: TITLE,
-				message: "Couldnâ€™t download the update",
+				message: "Couldn’t download the update",
 				detail: String(error),
 			});
 		} finally {
@@ -762,7 +762,7 @@ class ConnectionNeedsLink extends Error {
 	}
 }
 
-/** Use the server saved by Connect to a serverâ€¦; never starts anything here. */
+/** Use the server saved by Connect to a server…; never starts anything here. */
 async function bootConnection(url: string): Promise<void> {
 	owned = false;
 	try {
@@ -820,7 +820,7 @@ async function showDialog(
 	return response;
 }
 
-/** Connect to a serverâ€¦: check the server, redeem the link, save it, relaunch on it. */
+/** Connect to a server…: check the server, redeem the link, save it, relaunch on it. */
 async function connectWithLink(text: string): Promise<void> {
 	const link = parseConnectLink(text);
 	if (!link) {
@@ -1193,7 +1193,7 @@ async function confirmUpdateRestart(): Promise<void> {
 		detail:
 			"Restarting interrupts running threads. They may need to be resumed manually." +
 			(process.platform === "win32"
-				? " The installer is unsigned. If SmartScreen appears, select More info â†’ Run anyway if offered."
+				? " The installer is unsigned. If SmartScreen appears, select More info → Run anyway if offered."
 				: ""),
 		buttons: ["Cancel", "Install and restart"],
 		defaultId: 0,
@@ -1706,7 +1706,7 @@ function applyTheme(next: Theme): void {
 		window.setTitleBarOverlay(titleBarOverlay(next));
 }
 
-/** Connect to a serverâ€¦ or Disconnect: one saved server, on every OS; none in dev. */
+/** Connect to a server… or Disconnect: one saved server, on every OS; none in dev. */
 function connectionTrayItems(): MenuItemConstructorOptions[] {
 	if (DEV_URL) return [];
 	return [
@@ -1714,7 +1714,7 @@ function connectionTrayItems(): MenuItemConstructorOptions[] {
 		connection
 			? { label: "Disconnect", click: () => disconnect() }
 			: {
-					label: "Connect to a serverâ€¦",
+					label: "Connect to a server…",
 					click: () =>
 						void clipboard.readText().then((text) => connectWithLink(text)),
 				},
@@ -1800,7 +1800,7 @@ function buildTray(): void {
 					: update && !update.download
 						? [
 								{
-									label: `Download PrismaLens ${update.version}â€¦`,
+									label: `Download PrismaLens ${update.version}…`,
 									click: () =>
 										nativeInstallAvailable(appOwner())
 											? void checkForUpdatesNow()
@@ -1809,10 +1809,7 @@ function buildTray(): void {
 							]
 						: []),
 				// Windows and Linux have no app menu, so the tray is where a check is asked for.
-				{
-					label: "Check for Updatesâ€¦",
-					click: () => void checkForUpdatesNow(),
-				},
+				{ label: "Check for Updates…", click: () => void checkForUpdatesNow() },
 				{ type: "separator" },
 				{ label: "Open PrismaLens", click: () => openWindow() },
 				{
@@ -1995,7 +1992,7 @@ function startPolling(): void {
 
 const UPDATE_EVERY_MS = 24 * 60 * 60 * 1000;
 
-/** "Check for Updatesâ€¦" (tray, macOS menu): always answers, unlike the daily check. */
+/** "Check for Updates…" (tray, macOS menu): always answers, unlike the daily check. */
 async function checkForUpdatesNow(): Promise<void> {
 	const result = await updateSession.run(
 		(message, detail) => void showBox({ title: TITLE, message, detail }),
@@ -2017,7 +2014,7 @@ async function showNoUpdate(result: UpdateCheck): Promise<void> {
 			? [
 					"Couldn't check for updates",
 					result.reason ??
-						"Could not retrieve or verify the release metadata. Choose Check for Updatesâ€¦ to try again.",
+						"Could not retrieve or verify the release metadata. Choose Check for Updates… to try again.",
 				]
 			: waiting
 				? [
