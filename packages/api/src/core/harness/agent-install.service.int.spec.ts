@@ -32,8 +32,10 @@ const EXE = process.platform === "win32" ? ".exe" : "";
 interface Entry {
 	name: string;
 	body?: string | Buffer;
-	/** A symbolic link to this target (tar only). */
+	/** A symbolic link to this target, or a hard link with `hard`. */
 	link?: string;
+	hard?: boolean;
+	mode?: number;
 }
 
 function tarHeader(name: string, type: string, size: number, link = "") {
@@ -80,7 +82,12 @@ function tarball(entries: Entry[]): Buffer {
 			);
 		}
 		blocks.push(
-			tarHeader(e.name, e.link ? "2" : "0", body.length, e.link),
+			tarHeader(
+				e.name,
+				e.link ? (e.hard ? "1" : "2") : "0",
+				body.length,
+				e.link,
+			),
 			...padded(body),
 		);
 	}
@@ -94,7 +101,16 @@ function zip(entries: Entry[]): Buffer {
 	let offset = 0;
 	for (const e of entries) {
 		const name = Buffer.from(e.name);
-		const body = Buffer.from(e.body ?? "");
+		const symlink = e.link !== undefined && !e.hard;
+		const body = Buffer.from((symlink ? e.link : e.body) ?? "");
+		// A zip hard link is the PKWARE Unix extra field (0x000d) naming its target.
+		let extra = Buffer.alloc(0);
+		if (e.link && e.hard) {
+			const header = Buffer.alloc(16);
+			header.writeUInt16LE(0x000d, 0);
+			header.writeUInt16LE(12 + Buffer.byteLength(e.link), 2);
+			extra = Buffer.concat([header, Buffer.from(e.link)]);
+		}
 		const local = Buffer.alloc(30);
 		local.writeUInt32LE(0x04034b50, 0);
 		local.writeUInt16LE(20, 4);
@@ -102,6 +118,7 @@ function zip(entries: Entry[]): Buffer {
 		local.writeUInt32LE(body.length, 18);
 		local.writeUInt32LE(body.length, 22);
 		local.writeUInt16LE(name.length, 26);
+		local.writeUInt16LE(extra.length, 28);
 		const dir = Buffer.alloc(46);
 		dir.writeUInt32LE(0x02014b50, 0);
 		dir.writeUInt16LE(0x0314, 4);
@@ -110,11 +127,13 @@ function zip(entries: Entry[]): Buffer {
 		dir.writeUInt32LE(body.length, 20);
 		dir.writeUInt32LE(body.length, 24);
 		dir.writeUInt16LE(name.length, 28);
-		dir.writeUInt32LE((0o100644 << 16) >>> 0, 38);
+		dir.writeUInt16LE(extra.length, 30);
+		const mode = symlink ? 0o120777 : 0o100000 | (e.mode ?? 0o644);
+		dir.writeUInt32LE((mode << 16) >>> 0, 38);
 		dir.writeUInt32LE(offset, 42);
-		locals.push(local, name, body);
-		central.push(dir, name);
-		offset += 30 + name.length + body.length;
+		locals.push(local, name, extra, body);
+		central.push(dir, name, extra);
+		offset += 30 + name.length + extra.length + body.length;
 	}
 	const directory = Buffer.concat(central);
 	const end = Buffer.alloc(22);
@@ -336,6 +355,23 @@ describe("install", () => {
 		},
 	);
 
+	it.skipIf(process.platform === "win32")(
+		"keeps ZIP helpers executable outside pathDirs without special bits (POSIX modes only)",
+		async () => {
+			archive("claude-code", "1.0.0", "zip", [
+				...claude("1.0.0"),
+				{ name: "helper", body: "tool", mode: 0o6755 },
+				{ name: "data", body: "text", mode: 0o600 },
+			]);
+			await service().install("claude-code", "1.0.0");
+
+			const mode = async (name: string) =>
+				(await stat(bin("claude-code", "1.0.0", name))).mode & 0o7777;
+			expect(await mode("helper")).toBe(0o755);
+			expect(await mode("data")).toBe(0o600);
+		},
+	);
+
 	it("installs an archive whose channel gives no sha256, recording none", async () => {
 		archive("claude-code", "1.0.0", "tar", claude("1.0.0"), null);
 		await service().install("claude-code", "1.0.0");
@@ -550,68 +586,90 @@ describe("a refused install changes nothing", () => {
 	});
 });
 
-describe("hostile archives write nothing outside staging", () => {
+describe("an archive with an unsafe entry is refused before qualification", () => {
 	const escapes = () =>
 		readdirSync(sandbox, { recursive: true, encoding: "utf8" }).filter((p) =>
 			p.includes("escaped"),
 		);
-	const names = () => [
-		"../escaped-sibling",
-		"../../../../../escaped-deep",
-		join(sandbox, "escaped-absolute").replaceAll("\\", "/"),
-	];
+	const slashed = (...parts: string[]) =>
+		join(sandbox, ...parts).replaceAll("\\", "/");
 
-	it.each([0, 1, 2])(
-		"a tar member with hostile name #%i (parent, deep parent, absolute)",
-		async (i) => {
-			archive("claude-code", "1.0.0", "tar", [
-				...claude("1.0.0"),
-				{ name: names()[i] as string, body: "bad" },
-			]);
-			const outcome = await service()
-				.install("claude-code", "1.0.0")
-				.then(
-					() => "installed",
-					(e: AgentInstallError) => e.code,
-				);
+	/** `root` is the archive's top folder: `package/` for npm, none otherwise. */
+	const UNSAFE: Record<string, (root: string) => Entry[]> = {
+		"a ../ path": (root) => [{ name: `${root}../escaped-sibling`, body: "bad" }],
+		"a deep ../ path": (root) => [
+			{ name: `${root}../../../../../escaped-deep`, body: "bad" },
+		],
+		"an absolute path": () => [
+			{ name: slashed("escaped-absolute"), body: "bad" },
+		],
+		"a symlink pointing outside": (root) => [
+			{ name: `${root}out`, link: slashed("outside") },
+		],
+		"a member written through a symlink": (root) => [
+			{ name: `${root}out`, link: slashed("outside") },
+			{ name: `${root}out/escaped-link`, body: "bad" },
+		],
+		"a symlink to the executable": (root) => [
+			{ name: `${root}alias`, link: `claude${EXE}` },
+		],
+		"a hard link to an outside file": (root) => [
+			{ name: `${root}out`, link: slashed("outside", "sentinel"), hard: true },
+		],
+		"a hard link to the executable": (root) => [
+			{ name: `${root}alias`, link: `${root}claude${EXE}`, hard: true },
+		],
+	};
 
-			// Dropping the member and refusing the archive are both safe.
-			expect(["installed", "archive"]).toContain(outcome);
-			expect(escapes()).toEqual([]);
-		},
+	const cases = (["tar", "npm", "zip"] as const).flatMap((kind) =>
+		Object.keys(UNSAFE).map((unsafe) => [kind, unsafe] as const),
 	);
 
-	it("a tar member written through a symlink that points out of staging", async () => {
+	it.each(cases)("%s with %s", async (kind, unsafe) => {
+		const svc = service();
+		const before = await installedV1(svc);
 		await mkdir(join(sandbox, "outside"));
-		archive("claude-code", "1.0.0", "tar", [
-			...claude("1.0.0"),
-			{ name: "out", link: join(sandbox, "outside") },
-			{ name: "out/escaped-link", body: "bad" },
-		]);
-		const outcome = await service()
-			.install("claude-code", "1.0.0")
-			.then(
-				() => "installed",
-				(e: AgentInstallError) => e.code,
-			);
-
-		expect(["installed", "archive"]).toContain(outcome);
-		expect(children(join(sandbox, "outside"))).toEqual([]);
-	});
-
-	it.each([0, 1])(
-		"refuses a zip-slip member with hostile name #%i",
-		async (i) => {
-			archive("claude-code", "1.0.0", "zip", [
-				...claude("1.0.0"),
-				{ name: names()[i] as string, body: "bad" },
+		await writeFile(join(sandbox, "outside", "sentinel"), "untouched");
+		const root = kind === "npm" ? "package/" : "";
+		const entries = [
+			...claude("2.0.0").map((e) => ({ ...e, name: root + e.name })),
+			...(UNSAFE[unsafe] as (root: string) => Entry[])(root),
+		];
+		if (kind === "npm") {
+			const bytes = tarball([
+				{
+					name: "package/package.json",
+					body: JSON.stringify({ name: "claude-code", version: "2.0.0" }),
+				},
+				...entries,
 			]);
+			files.set("/unsafe.tgz", bytes);
+			artifacts.set("claude-code@2.0.0", {
+				kind,
+				spec: `${origin}/unsafe.tgz`,
+				integrity: sri(bytes),
+			});
+		} else archive("claude-code", "2.0.0", kind, entries);
+		qualify.mockClear();
 
-			await refuses(service().install("claude-code", "1.0.0"), "archive");
-			expect(escapes()).toEqual([]);
-			expect(children(bin("claude-code"))).toEqual([]);
-		},
-	);
+		const outcome = await svc.install("claude-code", "2.0.0").then(
+			() => "installed",
+			(e: AgentInstallError) => e.code,
+		);
+
+		expect({
+			outcome,
+			qualified: qualify.mock.calls.length,
+			escaped: escapes(),
+			outside: await snapshot(join(sandbox, "outside")),
+		}).toEqual({
+			outcome: "archive",
+			qualified: 0,
+			escaped: [],
+			outside: { sentinel: Buffer.from("untouched").toString("base64") },
+		});
+		await expectOnlyV1(before);
+	});
 });
 
 describe("cancellation", () => {
