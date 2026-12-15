@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { homePaths, openHome } from "@prismalens/config";
 import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
+import { HarnessesResponseSchema } from "@prismalens/contracts/schemas";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
 import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
 import { envVars } from "../../modules/integrations/telemetry-snapshot.service.js";
@@ -570,6 +571,66 @@ describe("HarnessService", () => {
 				rmSync(external, { recursive: true, force: true });
 				rmSync(homePaths().agentInstance(isolatedId), { recursive: true, force: true });
 			}
+		});
+
+		describe("an isolated instance's own offered models", () => {
+			const ready = {
+				outcome: "answers-acp" as const,
+				detail: "answers ACP",
+				servedModel: null,
+				effort: null,
+				images: false,
+			};
+			function withLogins(offers: { external?: { id: string; name: string }[]; isolated?: { id: string; name: string }[] }) {
+				const models = new HarnessModelsService();
+				models.rememberCheck("codex", ready);
+				models.rememberCheck(isolatedId, ready);
+				models.remember("codex", offers.external);
+				models.remember(isolatedId, offers.isolated);
+				mockPrismaService.agentInstance.findMany.mockResolvedValue([isolatedRow]);
+				process.env.PATH = pathWith("codex-acp", "codex");
+				return new HarnessService(mockPrismaService as unknown as PrismaService, models, {} as HarnessProbeService);
+			}
+			const entryIdsAndNames = (models: { entries: { id: string; name: string }[] } | undefined) =>
+				models?.entries.map(({ id, name }) => ({ id, name }));
+
+			afterEach(() => {
+				mockPrismaService.agentInstance.findMany.mockResolvedValue([]);
+			});
+
+			it("lists each login's own offered model ids and names, with no served or starred model to borrow", async () => {
+				const svc = withLogins({
+					external: [{ id: "external-model-1", name: "External One" }],
+					isolated: [
+						{ id: "isolated-model-1", name: "Isolated One" },
+						{ id: "isolated-model-2", name: "Isolated Two" },
+					],
+				});
+
+				const status = HarnessesResponseSchema.parse(await svc.getStatus());
+				const external = status.harnesses.find((h) => h.id === "codex");
+				const isolated = status.instances.find((i) => i.id === isolatedId);
+
+				expect(external?.checked?.servedModel).toBeNull();
+				expect(isolated?.checked?.servedModel).toBeNull();
+				expect(external?.models.source).toBe("harness");
+				expect(entryIdsAndNames(external?.models)).toEqual([{ id: "external-model-1", name: "External One" }]);
+				expect(isolated?.models?.source).toBe("harness");
+				expect(entryIdsAndNames(isolated?.models)).toEqual([
+					{ id: "isolated-model-1", name: "Isolated One" },
+					{ id: "isolated-model-2", name: "Isolated Two" },
+				]);
+			});
+
+			it("omits models on an instance whose check has offered none yet", async () => {
+				const svc = withLogins({ external: [{ id: "external-model-1", name: "External One" }] });
+
+				const status = HarnessesResponseSchema.parse(await svc.getStatus());
+				const isolated = status.instances.find((i) => i.id === isolatedId);
+
+				expect(isolated).toBeDefined();
+				expect(isolated).not.toHaveProperty("models");
+			});
 		});
 
 		it("localDefault injected reader reaches HarnessStatus (#673 w21)", async () => {

@@ -63,15 +63,20 @@ export function useAgentChoice() {
 
 type Axes = ReturnType<typeof useAgentChoice>["axes"];
 
+export type LoginHarness = HarnessStatus & { agentInstance?: string };
+
 export function forLogin(
 	agent: HarnessStatus | undefined,
 	instances: readonly AgentInstance[] | undefined,
 	id: string | null | undefined,
-): HarnessStatus | undefined {
+): LoginHarness | undefined {
 	if (!agent || !id) return agent;
 	const login = instances?.find((i) => i.id === id && i.harness === agent.id);
 	return {
 		...agent,
+		agentInstance: id,
+		models: login?.models ?? { source: "harness", asOf: "", entries: [] },
+		envModel: null,
 		localDefault: login?.localDefault ?? { permission: null },
 		checked: login?.checked ?? null,
 		providerSignIn: undefined,

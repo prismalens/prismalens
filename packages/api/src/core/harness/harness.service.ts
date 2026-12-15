@@ -1840,7 +1840,9 @@ export class HarnessService implements OnApplicationBootstrap {
 						pinnedBy: selection.pinnedBy ?? null,
 						blockedReason: selection.reason,
 					},
-			instances: instances.map((i) => this.instanceStatus(i, settings)),
+			instances: instances.map((i) =>
+				this.instanceStatus(i, settings, catalogue),
+			),
 		};
 	}
 
@@ -1867,6 +1869,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	private instanceStatus(
 		i: AgentInstanceRow,
 		s: HarnessSettings,
+		catalogue = this.models.catalogue(),
 	): AgentInstance {
 		const row = HARNESS_REGISTRY[i.harness];
 		const pair = agentPair(i.harness, s);
@@ -1875,6 +1878,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			checkRuntimeKey({ ...i, key: i.id }, s, {}, pair),
 		);
 		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
+		const models = this.models.offeredModels(i.harness, i.id, catalogue);
 		const readiness = agentReadiness({
 			id: i.harness,
 			isolated: true,
@@ -1903,6 +1907,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			label: i.label,
 			home: i.home,
 			createdAt: i.createdAt.toISOString(),
+			...(models ? { models } : {}),
 			localDefault: this.localDefaultOf(
 				i.harness,
 				row.configDir ? { [row.configDir.envKey]: i.home } : {},

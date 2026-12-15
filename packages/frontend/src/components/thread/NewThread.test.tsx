@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ACCESS_LEVEL_LINE } from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -421,6 +422,8 @@ describe("NewThread on an isolated instance", () => {
 			if (!found) throw new Error("no full-access row");
 			return found;
 		});
-		expect(row.querySelector("svg.text-warn\\!")).not.toBeNull();
+		expect(
+			row.querySelector(`[aria-label="${ACCESS_LEVEL_LINE["full-access"]}"]`),
+		).not.toBeNull();
 	});
 });
