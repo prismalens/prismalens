@@ -12,6 +12,8 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export type SmokeEvent =
+	| { kind: "healthy" }
+	| { kind: "login-item"; available: boolean }
 	| { kind: "ready" }
 	| { kind: "connected"; url: string }
 	| { kind: "load"; url: string }

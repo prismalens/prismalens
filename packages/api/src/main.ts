@@ -3,6 +3,7 @@
 
 import "./home-creator.js";
 import * as fs from "node:fs";
+import { join } from "node:path";
 import { ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
@@ -134,6 +135,7 @@ async function bootstrap() {
 	 * an end user's machine, where the migration SQL travels inside the package
 	 * and is applied programmatically (#335). A current database is a no-op.
 	 */
+	const migrationStart = performance.now();
 	try {
 		const migration = await runMigrations({
 			log: (message) => logger.debug(message),
@@ -159,6 +161,7 @@ async function bootstrap() {
 		);
 	}
 
+	const migrationMs = performance.now() - migrationStart;
 	// Create an initial context to read config before creating the full app (optional pattern)
 	// or just use process.env here if we want to bootstrap create method options.
 	// However, pure Nest approach is passing httpsOptions to factory.
@@ -201,6 +204,7 @@ async function bootstrap() {
 		await exitWithError(logger, refusal);
 	}
 
+	const nestStart = performance.now();
 	const app = await NestFactory.create(AppModule, {
 		httpsOptions,
 		bodyParser: false, // Required for oRPC to handle body parsing
@@ -404,6 +408,20 @@ async function bootstrap() {
 			);
 		}
 		throw error;
+	}
+
+	const control = process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL;
+	if (control && process.env.PRISMALENS_RUN_MODE === "electron") {
+		const [worker] = performance.getEntriesByName("dispatch-started");
+		fs.writeFileSync(
+			join(control, `boot-${process.pid}.json`),
+			JSON.stringify({
+				pid: process.pid,
+				migrationMs,
+				nestMs: performance.now() - nestStart,
+				workerReadyAt: worker && performance.timeOrigin + worker.startTime,
+			}),
+		);
 	}
 
 	// The terminal's socket is an HTTP upgrade, which Express never sees (#931).
