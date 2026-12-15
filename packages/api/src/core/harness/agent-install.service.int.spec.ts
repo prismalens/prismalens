@@ -35,6 +35,7 @@ interface Entry {
 	/** A symbolic link to this target, or a hard link with `hard`. */
 	link?: string;
 	hard?: boolean;
+	mode?: number;
 }
 
 function tarHeader(name: string, type: string, size: number, link = "") {
@@ -127,7 +128,8 @@ function zip(entries: Entry[]): Buffer {
 		dir.writeUInt32LE(body.length, 24);
 		dir.writeUInt16LE(name.length, 28);
 		dir.writeUInt16LE(extra.length, 30);
-		dir.writeUInt32LE(((symlink ? 0o120777 : 0o100644) << 16) >>> 0, 38);
+		const mode = symlink ? 0o120777 : 0o100000 | (e.mode ?? 0o644);
+		dir.writeUInt32LE((mode << 16) >>> 0, 38);
 		dir.writeUInt32LE(offset, 42);
 		locals.push(local, name, extra, body);
 		central.push(dir, name, extra);
@@ -350,6 +352,23 @@ describe("install", () => {
 				previous: null,
 			});
 			expect(children(bin("claude-code"))).toEqual(["1.0.0", "state.json"]);
+		},
+	);
+
+	it.skipIf(process.platform === "win32")(
+		"keeps ZIP helpers executable outside pathDirs without special bits (POSIX modes only)",
+		async () => {
+			archive("claude-code", "1.0.0", "zip", [
+				...claude("1.0.0"),
+				{ name: "helper", body: "tool", mode: 0o6755 },
+				{ name: "data", body: "text", mode: 0o600 },
+			]);
+			await service().install("claude-code", "1.0.0");
+
+			const mode = async (name: string) =>
+				(await stat(bin("claude-code", "1.0.0", name))).mode & 0o7777;
+			expect(await mode("helper")).toBe(0o755);
+			expect(await mode("data")).toBe(0o600);
 		},
 	);
 

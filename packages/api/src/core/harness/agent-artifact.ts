@@ -144,7 +144,8 @@ async function unpackZip(file: string, dir: string, signal?: AbortSignal) {
 		for await (const entry of zip.eachEntry()) {
 			signal?.throwIfAborted();
 			const path = destination(dir, entry.fileName);
-			const type = (entry.externalFileAttributes >>> 16) & 0o170000;
+			const mode = entry.externalFileAttributes >>> 16;
+			const type = mode & 0o170000;
 			const local = await zip.readLocalFileHeaderPromise(entry);
 			if (
 				unsafeZipType(type) ||
@@ -159,7 +160,10 @@ async function unpackZip(file: string, dir: string, signal?: AbortSignal) {
 			await mkdir(dirname(path), { recursive: true });
 			await pipeline(
 				await zip.openReadStreamPromise(entry),
-				createWriteStream(path, { flags: "wx" }),
+				createWriteStream(path, {
+					flags: "wx",
+					mode: mode === 0 ? 0o644 : mode & 0o777,
+				}),
 				{ signal },
 			);
 		}
