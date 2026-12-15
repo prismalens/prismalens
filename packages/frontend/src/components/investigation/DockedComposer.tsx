@@ -15,7 +15,7 @@ import {
 	defaultAccessOf,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
-import { composerGate } from "@/components/agent/agent-choice";
+import { composerGate, forLogin } from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
 import {
 	type DraftChoice,
@@ -294,7 +294,7 @@ export function DockedComposer({
 	);
 	const harness = draft
 		? (choice.harnesses.find((h) => h.id === own.harness) ?? choice.effective)
-		: runHarness;
+		: forLogin(runHarness, choice.instances, other ? null : inv?.agentInstance);
 	const hid = harness?.id as HarnessId;
 	const model = draft
 		? (own.model ?? (own.harness ? choice.models[hid] : choice.model) ?? "")

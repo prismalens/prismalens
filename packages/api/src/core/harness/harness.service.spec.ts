@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { homePaths, openHome } from "@prismalens/config";
@@ -543,6 +543,33 @@ describe("HarnessService", () => {
 				pinnedBy: null,
 				blockedReason: null,
 			});
+		});
+
+		it("reads each Codex home's own localDefault for the external login and the isolated instance", async () => {
+			const external = mkdtempSync(join(tmpdir(), "codex-external-"));
+			const isolated = join(homePaths().agentInstance(isolatedId), "home");
+			const externalFile = join(external, "config.toml");
+			const isolatedFile = join(isolated, "config.toml");
+			mkdirSync(isolated, { recursive: true });
+			writeFileSync(externalFile, 'sandbox_mode = "danger-full-access"\n');
+			writeFileSync(isolatedFile, 'sandbox_mode = "read-only"\n');
+			vi.stubEnv("CODEX_HOME", external);
+			mockPrismaService.agentInstance.findMany.mockResolvedValue([isolatedRow]);
+			try {
+				const status = await service().getStatus();
+
+				expect(status.harnesses.find((h) => h.id === "codex")?.localDefault).toEqual({
+					permission: { level: "full-access", file: externalFile, value: "danger-full-access" },
+				});
+				expect(status.instances.find((i) => i.id === isolatedId)?.localDefault).toEqual({
+					permission: { level: "supervised", file: isolatedFile, value: "read-only" },
+				});
+			} finally {
+				mockPrismaService.agentInstance.findMany.mockResolvedValue([]);
+				vi.unstubAllEnvs();
+				rmSync(external, { recursive: true, force: true });
+				rmSync(homePaths().agentInstance(isolatedId), { recursive: true, force: true });
+			}
 		});
 
 		it("localDefault injected reader reaches HarnessStatus (#673 w21)", async () => {
@@ -1557,6 +1584,23 @@ describe("HarnessService provider sign-in (multi-provider agents)", () => {
 		expect(seeded(["Google"]).runModelOf("opencode")).toBe(
 			"google/gemini-4-neon",
 		);
+	});
+
+	it("overrides the model from the named instance's own check, not the external login's", () => {
+		const listed = [
+			{ id: "google/gemini-4-neon", name: "Gemini 4 Neon" },
+			{ id: "opencode/beam-free", name: "Beam Free" },
+		];
+		const models = new HarnessModelsService();
+		models.remember("opencode", listed);
+		models.rememberCheck("opencode", answered(["Google"]));
+		models.remember(isolatedId, listed);
+		models.rememberCheck(isolatedId, answered([]));
+		const svc = new HarnessService(mockPrismaService as unknown as PrismaService, models);
+
+		expect(svc.runModelOverride("opencode")).toBeNull();
+		expect(svc.runModelOverride("opencode", null)).toBeNull();
+		expect(svc.runModelOverride("opencode", isolatedId)).toBe("opencode/beam-free");
 	});
 
 	it("auto skips an agent that holds no login for its model and picks one known to be signed in", async () => {

@@ -5,18 +5,26 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ModeChip } from "@/components/agent/AgentPicker";
 import type { SendEnvelope } from "@/lib/composer-send";
 import { NewThread } from "./NewThread";
 
 let send: ((s: SendEnvelope) => Promise<unknown>) | null = null;
 let scope: string | null = null;
+let shownAccess: string | undefined;
 const createIncident = vi.fn();
 const investigate = vi.fn();
 const updateIncident = vi.fn(async () => ({}));
 const navigate = vi.fn(async (_to: unknown) => {});
 const startThread = vi.fn();
 const agent = vi.hoisted(() => ({
-	effective: undefined as { id: string } | undefined,
+	effective: undefined as
+		| {
+				id: string;
+				localDefault?: { permission: { level: string } | null };
+		  }
+		| undefined,
+	instances: [] as object[],
 }));
 
 vi.mock("./Composer", () => ({
@@ -27,18 +35,31 @@ vi.mock("./Composer", () => ({
 		placeholder?: string;
 		top?: React.ReactNode;
 		tools?: React.ReactNode;
+		choice: Pick<
+			Parameters<typeof ModeChip>[0],
+			"harness" | "level" | "agentMode"
+		> & { accessLevel: Parameters<typeof ModeChip>[0]["level"] };
 	}) => {
+		shownAccess = props.choice.accessLevel;
 		send = props.onSend;
 		scope = props.scope;
 		return (
 			<span data-testid="composer">
 				{props.top}
 				{props.tools}
+				{props.choice.harness && (
+					<ModeChip
+						harness={props.choice.harness}
+						level={props.choice.accessLevel}
+						onPick={() => {}}
+					/>
+				)}
 			</span>
 		);
 	},
 }));
-vi.mock("@/components/agent/AgentPicker", () => ({
+vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
+	...(await importOriginal<object>()),
 	useAgentChoice: () => ({
 		harnesses: agent.effective ? [agent.effective] : [],
 		effective: agent.effective,
@@ -46,9 +67,12 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		models: {},
 		efforts: {},
 		axes: { accessLevels: {} },
+		instances: agent.instances,
 		isLoading: false,
 	}),
-	defaultAccessOf: () => ({ level: { level: "supervised" } }),
+	defaultAccessOf: (h?: typeof agent.effective) => ({
+		level: { level: h?.localDefault?.permission?.level ?? "supervised" },
+	}),
 }));
 vi.mock("@/lib/api/hooks", () => ({
 	useCreateIncident: () => ({ mutateAsync: createIncident }),
@@ -72,6 +96,8 @@ beforeEach(() => {
 	send = null;
 	scope = null;
 	agent.effective = undefined;
+	agent.instances = [];
+	shownAccess = undefined;
 	createIncident.mockReset();
 	investigate.mockReset();
 	updateIncident.mockClear();
@@ -323,5 +349,78 @@ describe("NewThread names the agent it shows (#1215)", () => {
 				accessLevel: "supervised",
 			}),
 		);
+	});
+});
+
+describe("NewThread on an isolated instance", () => {
+	const checked = { outcome: "answers-acp" };
+	const click = async (testId: string) => {
+		const el = await vi.waitFor(() => {
+			const found = document.body.querySelector(`[data-testid="${testId}"]`);
+			if (!found) throw new Error(`no ${testId}`);
+			return found as HTMLElement;
+		});
+		await act(async () => el.click());
+	};
+	const pickWork = async () => {
+		agent.effective = {
+			id: "codex",
+			label: "Codex",
+			installed: true,
+			checked,
+			providerSignIn: "na",
+			models: { source: "harness", asOf: "", entries: [] },
+			localDefault: { permission: { level: "full-access" } },
+		} as typeof agent.effective;
+		agent.instances = [
+			{
+				id: "work",
+				harness: "codex",
+				label: "work",
+				home: "/instances/work/home",
+				checked,
+				localDefault: { permission: { level: "supervised" } },
+			},
+		];
+		await act(async () =>
+			root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
+		);
+		expect(shownAccess).toBe("full-access");
+		await click("composer-instance");
+		await click("composer-instance-work");
+	};
+
+	it("shows and sends the picked instance's supervised default, not the external login's full-access", async () => {
+		startThread.mockResolvedValue({ investigationId: "run-1" });
+		await pickWork();
+		expect.soft(shownAccess).toBe("supervised");
+		await act(async () => {
+			await send?.({
+				text: "checkout is down",
+				attachments: [],
+				quotes: [],
+				references: [],
+			} as SendEnvelope);
+		});
+		expect(startThread).toHaveBeenCalledWith(
+			expect.objectContaining({
+				harness: "codex",
+				agentInstance: "work",
+				accessLevel: "supervised",
+			}),
+		);
+	});
+
+	it("marks full-access as above the picked instance's default in the permission picker", async () => {
+		await pickWork();
+		await click("access-chip");
+		const row = await vi.waitFor(() => {
+			const found = document.body.querySelector(
+				'[data-testid="access-level-full-access"]',
+			);
+			if (!found) throw new Error("no full-access row");
+			return found;
+		});
+		expect(row.querySelector("svg.text-warn\\!")).not.toBeNull();
 	});
 });

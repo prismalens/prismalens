@@ -877,9 +877,10 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	/** A model to send when none is starred: only one that replaces the agent's own default, else null. */
-	runModelOverride(id: HarnessId): string | null {
-		const model = this.runModelOf(id);
-		return model && model !== this.models.checked(id)?.servedModel
+	runModelOverride(id: HarnessId, instance?: string | null): string | null {
+		const key = instance ?? id;
+		const model = this.models.runModel(id, key);
+		return model && model !== this.models.checked(key)?.servedModel
 			? model
 			: null;
 	}
@@ -1902,6 +1903,10 @@ export class HarnessService implements OnApplicationBootstrap {
 			label: i.label,
 			home: i.home,
 			createdAt: i.createdAt.toISOString(),
+			localDefault: this.localDefaultOf(
+				i.harness,
+				row.configDir ? { [row.configDir.envKey]: i.home } : {},
+			),
 			checked,
 			readiness,
 			signIn: staged(row.signInArgs),
