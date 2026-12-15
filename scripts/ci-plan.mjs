@@ -145,7 +145,6 @@ export const WORKFLOW_JOBS = {
 			"windows-tests": [],
 			"update-ownership": ["ownership"],
 			"packed-service": ["full"],
-			"packed-service-launchd": ["full"],
 			"gate-side-checks": ["full"],
 			"agent-legs": ["agents"],
 			"harness-admission": ["agents"],

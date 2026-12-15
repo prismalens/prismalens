@@ -396,14 +396,16 @@ jobs:
           retention-days: 7
 
   # The basic journeys on macOS against the built app, on the OS's own PATH (/usr/bin, /bin, /usr/sbin,
-  # /sbin) with `open` and launchd. macOS minutes cost 10 Linux minutes, so only main pays them (#1372).
+  # /sbin) with `open` and launchd. The nightly leaves Apple Silicon for artifact checks.
   e2e-macos:
     name: Playwright (Chromium, macOS built, basic journeys ${{ matrix.shard }}/2)
     if: inputs.macos != '' && inputs.macos != '[]'
-    runs-on: macos-latest
+    # No retirement date announced for 26 Intel. Track https://github.com/actions/runner-images#image-deprecation-policy
+    runs-on: macos-26-intel
     timeout-minutes: ${{ fromJSON(inputs.repeat_each || 1) > 1 && 90 || 40 }}
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         shard: ${{ fromJSON(inputs.macos || '[]') }}
     steps:
