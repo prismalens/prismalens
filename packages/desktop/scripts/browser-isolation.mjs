@@ -14,11 +14,14 @@ import { execFileSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
+	mkdtempSync,
 	readFileSync,
+	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { acquireBrowserLock, homeTree } from "@prismalens/config";
@@ -396,24 +399,37 @@ async function main() {
 		);
 	}
 
-	/** Windows: no ACE for CodexSandboxUsers flows into the desktop root or the guest's cookie file. */
+	/** Windows: logs the actual ACLs, and no ACE for CodexSandboxUsers, explicit or inherited, on the desktop root or the guest's cookie file. */
 	const checkAcls = () => {
 		if (process.platform !== "win32")
-			return log("skip no inherited CodexSandboxUsers grant (not Windows)");
+			return log("skip no CodexSandboxUsers grant (not Windows)");
 		const cookies = [
 			path.join(profile, "Network", "Cookies"),
 			path.join(profile, "Cookies"),
 		].find(existsSync);
 		const found = {};
 		for (const target of [sessionData, cookies]) {
-			found[target] = target
-				? execFileSync("icacls", [target], { encoding: "utf8" })
-						.split(/\r?\n/)
-						.filter((l) => /CodexSandboxUsers/i.test(l) && /\(I\)/.test(l))
-				: ["missing"];
+			if (!target) {
+				found.cookies = ["missing"];
+				continue;
+			}
+			// Logged on a pass too: a hosted runner's ACL is only visible here (#1520).
+			const scratch = mkdtempSync(path.join(tmpdir(), "pl-acl-"));
+			try {
+				const file = path.join(scratch, "acl");
+				execFileSync("icacls", [target, "/save", file, "/q"]);
+				log(
+					`acl ${target}: ${readFileSync(file, "utf16le").trim().split(/\r?\n/).at(-1)}`,
+				);
+			} finally {
+				rmSync(scratch, { recursive: true, force: true });
+			}
+			found[target] = execFileSync("icacls", [target], { encoding: "utf8" })
+				.split(/\r?\n/)
+				.filter((l) => /CodexSandboxUsers/i.test(l));
 		}
 		check(
-			"no inherited CodexSandboxUsers grant on the desktop root or the guest's Cookies",
+			"no CodexSandboxUsers grant on the desktop root or the guest's Cookies",
 			cookies !== undefined &&
 				Object.values(found).every((l) => l.length === 0),
 			found,
