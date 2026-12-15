@@ -63,14 +63,18 @@ export function spawnAgent(
 	return spawnProgram(plan.command, plan.args, options) as AgentChild;
 }
 
-/** The first x.y.z in `<bin> --version`, or null; never longer than `timeoutMs`. */
-export function versionOf(
+type VersionResult =
+	| { version: string }
+	| { failure: "exit"; code: number | null }
+	| { failure: "spawn" | "timeout" | "output" | "cancelled" };
+
+export function probeVersion(
 	bin: string,
 	timeoutMs = 5_000,
 	env?: NodeJS.ProcessEnv,
 	cwd?: string,
 	signal?: AbortSignal,
-): Promise<string | null> {
+): Promise<VersionResult> {
 	return new Promise((resolve) => {
 		let out = "";
 		let child: ChildProcess;
@@ -83,12 +87,15 @@ export function versionOf(
 				...(env ? { env } : {}),
 			});
 		} catch {
-			resolve(null);
+			resolve({ failure: "spawn" });
 			return;
 		}
 		const timer = setTimeout(() => {
-			child.kill("SIGKILL");
-			if (!signal?.aborted) resolve(null);
+			if (child.exitCode === null && child.signalCode === null) {
+				if (process.platform === "win32") killProcessTree(child, "SIGKILL");
+				else child.kill("SIGKILL");
+			}
+			resolve({ failure: signal?.aborted ? "cancelled" : "timeout" });
 		}, timeoutMs);
 		child.stdout?.setEncoding("utf8");
 		child.stdout?.on("data", (chunk: string) => {
@@ -97,22 +104,28 @@ export function versionOf(
 		child.once("error", () => {
 			if (signal?.aborted && child.pid !== undefined) return;
 			clearTimeout(timer);
-			resolve(null);
+			resolve({ failure: signal?.aborted ? "cancelled" : "spawn" });
 		});
 		child.once("exit", () => {
 			if (!signal?.aborted) return;
 			clearTimeout(timer);
-			resolve(null);
+			resolve({ failure: "cancelled" });
 		});
 		child.once("close", (code) => {
 			clearTimeout(timer);
-			resolve(
-				code === 0 && !signal?.aborted
-					? (/\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0].replace(/\.$/, "") ?? null)
-					: null,
-			);
+			if (signal?.aborted) return resolve({ failure: "cancelled" });
+			if (code !== 0) return resolve({ failure: "exit", code });
+			const version = /\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0].replace(/\.$/, "");
+			resolve(version ? { version } : { failure: "output" });
 		});
 	});
+}
+
+export async function versionOf(
+	...args: Parameters<typeof probeVersion>
+): Promise<string | null> {
+	const result = await probeVersion(...args);
+	return "version" in result ? result.version : null;
 }
 
 export interface DetectOptions {
