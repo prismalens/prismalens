@@ -62,6 +62,7 @@ function makeFakeBrowser() {
 				if (stateListener === listener) stateListener = null;
 			};
 		}),
+		owner: vi.fn(),
 		onGuest: vi.fn(() => () => {}),
 		onLeave: vi.fn(() => () => {}),
 		onPress: vi.fn(() => () => {}),
@@ -126,6 +127,31 @@ describe("BrowserTab", () => {
 		const pane = container.querySelector('[data-testid="host-browser-pane"]');
 		expect(pane?.getAttribute("data-thread-id")).toBe("run-42");
 	});
+
+	it.each(["owner", "onGuest", "onPress", "onLeave"] as const)(
+		"renders HostBrowserPane with threadId=runId when the bridge lacks %s while the rest exist",
+		async (missing) => {
+			const fake = makeFakeBrowser();
+			const partial: Record<string, unknown> = { ...fake.browser };
+			delete partial[missing];
+			window.prismalensDesktop = {
+				platform: "win32",
+				setTheme: vi.fn(),
+				browser: partial as never,
+			};
+			await act(async () =>
+				root.render(<BrowserTab links={sampleLinks} runId="run-77" />),
+			);
+			const pane = container.querySelector(
+				'[data-testid="host-browser-pane"]',
+			);
+			expect(pane?.getAttribute("data-thread-id")).toBe("run-77");
+			expect(container.querySelector('[data-testid="browser-address"]')).toBe(
+				null,
+			);
+			expect(fake.go).not.toHaveBeenCalled();
+		},
+	);
 
 	it("shows persistent, locked, unavailable, and focused copy based on state", async () => {
 		const fake = makeFakeBrowser();
