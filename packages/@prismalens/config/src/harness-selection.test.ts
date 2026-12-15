@@ -506,23 +506,19 @@ describe("harnessLaunch of managed copies", () => {
 		});
 	});
 
-	it("prepends the managed Codex helper folders to PATH", () => {
+	it("returns the managed Codex helper folders as pathDirs, leaving PATH unset", () => {
 		const cli = copy("0.170.0", "/m/codex/codex", [resolve("/m/codex/path-a"), resolve("/m/codex/path-b")]);
-		vi.stubEnv("PATH", resolve("/host/bin"));
-		try {
-			expect(harnessLaunch(HARNESS_REGISTRY.codex, { isOnPath: onPath([]), shippedAdapter: bundled, copies: { codex: cli } })).toEqual({
-				command: process.execPath,
-				args: ["/s/acp.js"],
-				env: { ...electronEnv, PATH: [...cli.pathDirs, resolve("/host/bin")].join(delimiter) },
-				shipped: true,
-				source: "managed",
-				version: "0.170.0",
-				adapter: BUNDLED,
-				companionPath: cli.entry,
-			});
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		expect(harnessLaunch(HARNESS_REGISTRY.codex, { isOnPath: onPath([]), shippedAdapter: bundled, copies: { codex: cli } })).toEqual({
+			command: process.execPath,
+			args: ["/s/acp.js"],
+			env: electronEnv,
+			pathDirs: cli.pathDirs,
+			shipped: true,
+			source: "managed",
+			version: "0.170.0",
+			adapter: BUNDLED,
+			companionPath: cli.entry,
+		});
 	});
 
 	it.each([

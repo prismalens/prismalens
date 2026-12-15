@@ -852,6 +852,7 @@ export function prepareRunEnv(
 			command: launch.command,
 			args: launch.args,
 			env: launch.env,
+			pathDirs: launch.pathDirs,
 			shipped: launch.shipped || launch.source === "managed",
 			...(companionPath ? { companionPath } : {}),
 		},
@@ -1120,6 +1121,7 @@ async function* sessionRun(
 		env,
 		args,
 		launch,
+		runEnv,
 		adapterPath,
 		sessionMeta: cleanMeta,
 	} = prepareRunEnv({
@@ -1758,7 +1760,7 @@ async function* sessionRun(
 		const sandbox = await (opts.sandboxCheck ?? checkSandbox)(
 			opts.harness,
 			[ranMode],
-			{ env },
+			{ env, companionPath: runEnv.companionPath },
 		);
 		const ran = ranLevel(
 			opts.harness,

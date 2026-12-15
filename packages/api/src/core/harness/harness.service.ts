@@ -139,6 +139,8 @@ import { HarnessSettingsError } from "./harness-settings-error.js";
 
 export { HarnessSettingsError };
 
+class MissingOwnAdapter extends HarnessSettingsError {}
+
 /** What a spawn of one agent uses from Settings (#907): the floor's host env < config dir < Environment rows. */
 export interface AgentRuntime {
 	launch?: HarnessLaunch;
@@ -937,6 +939,8 @@ export class HarnessService implements OnApplicationBootstrap {
 		const local = id === "local" ? s.localAgent : undefined;
 		const rows = this.decryptRows(rowsOf(stored, inst));
 		const inputs = checkInputs(inst, s, rows);
+		if (!inputs.launch && row.adapterPackage && s.ownAdapter?.[id])
+			throw new MissingOwnAdapter(`${row.label} is no longer installed.`);
 		const binaryPath = inputs.binaryPath;
 		const configDir = row.configDir ? configDirOf(inst, s) : undefined;
 		const envNames = Object.keys(rows).sort();
@@ -981,6 +985,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		try {
 			return this.runtimeOf(id, s, stored);
 		} catch (err) {
+			if (err instanceof MissingOwnAdapter) return null;
 			this.logger.warn(`${id}: ${(err as Error).message}`);
 			return null;
 		}
@@ -1185,6 +1190,8 @@ export class HarnessService implements OnApplicationBootstrap {
 				return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
 			})
 			.catch((err: unknown) => {
+				if (opts.requireIsolation && err instanceof MissingOwnAdapter)
+					return null;
 				this.logger.warn(
 					`Readiness check for ${id} failed: ${(err as Error).message}`,
 				);

@@ -511,6 +511,7 @@ export async function probeHarness(
 		// A failed sandbox check must not lose an agent that answered ACP.
 		const sandbox = await (opts.sandbox ?? checkSandbox)(harness, modeIds, {
 			env,
+			companionPath: runEnv.companionPath,
 		}).catch((err: unknown): SandboxChecks => {
 			const reason = `Sandbox check failed: ${err instanceof Error ? err.message : String(err)}`;
 			return Object.fromEntries(

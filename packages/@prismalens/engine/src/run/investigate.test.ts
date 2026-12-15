@@ -16,6 +16,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GATEWAY_RUN_FILE } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { harnessLaunch } from "@prismalens/config/harness-selection";
 import type {
 	CanonicalEvent,
 	InvestigationContext,
@@ -4078,5 +4079,52 @@ describe("runInvestigation on a refused adapter on PATH (#1489)", () => {
 			adapterPath: samePath(adapter),
 			version: "9.8.7",
 		});
+	});
+});
+
+describe("a managed Codex copy with helper directories", () => {
+	const select = (script: string) => {
+		const helpers = tmp("helpers");
+		const entry = join(tmp("managed"), "codex.exe");
+		const launch = harnessLaunch(HARNESS_REGISTRY.codex, {
+			copies: { codex: { entry, version: "1.2.3", args: [], pathDirs: [helpers] } },
+			shippedAdapter: () => script,
+		});
+		if (!launch) throw new Error("no launch selected");
+		return { helpers, entry, launch };
+	};
+	const pathsOf = (env: Record<string, string>) => [
+		...new Set(Object.entries(env).flatMap(([k, v]) => (k.toUpperCase() === "PATH" ? [v] : []))),
+	];
+
+	it("puts the helpers before the operator's PATH", () => {
+		const { helpers, launch } = select(join(tmp("adapter"), "codex-acp.js"));
+		const operator = tmp("operator");
+		const { env } = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), launch, env: { PATH: operator } });
+		expect(pathsOf(env)).toEqual([`${helpers}${delimiter}${operator}`]);
+	});
+
+	it("puts the helpers before the host's PATH when the operator set none", () => {
+		const { helpers, launch } = select(join(tmp("adapter"), "codex-acp.js"));
+		const host = tmp("host");
+		const hostEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== "PATH"));
+		const { env } = prepareRunEnv({ harness: "codex", cwd: tmp("clone"), runDir: tmp("run"), launch, hostEnv: { ...hostEnv, PATH: host } });
+		expect(pathsOf(env)).toEqual([`${helpers}${delimiter}${host}`]);
+	});
+
+	it("hands the sandbox check the selected Codex as companionPath", async () => {
+		const { entry, launch } = select(FAKE);
+		const asked: (string | undefined)[] = [];
+		await collect("ok", {
+			harness: "codex",
+			descriptor: undefined,
+			launch,
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "read-only,agent,agent-full-access" },
+			sandboxCheck: async (_h, _m, options) => {
+				asked.push((options as { companionPath?: string } | undefined)?.companionPath);
+				return {};
+			},
+		});
+		expect(asked).toEqual([entry]);
 	});
 });

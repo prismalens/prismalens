@@ -1888,4 +1888,19 @@ describe("HarnessService managed agent launch", () => {
 			adapter: { source: "own", version: null },
 		});
 	});
+
+	it("refuses the bundled adapter while ownAdapter is on with no adapter on PATH, and uses it once cleared", async () => {
+		copies = {};
+		process.env.PATH = pathWith("codex");
+		const svc = managedService();
+		await svc.updateSettings({ ownAdapter: { codex: true } });
+		await expect(svc.runtimeFor("codex")).rejects.toThrow(/^Codex is no longer installed\.$/);
+		await svc.updateSettings({ ownAdapter: { codex: null } });
+		expect((await svc.runtimeFor("codex")).launch).toMatchObject({
+			command: process.execPath,
+			args: [shippedAdapter(HARNESS_REGISTRY.codex.adapterPackage as string)],
+			shipped: true,
+			adapter: { source: "bundled" },
+		});
+	});
 });

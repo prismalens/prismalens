@@ -22,6 +22,7 @@ import {
 	opencodeProbeIsolation,
 } from "@prismalens/agent-host";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { harnessLaunch } from "@prismalens/config/harness-selection";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
 import {
 	answeredDetail,
@@ -649,6 +650,36 @@ describe("probeHarness of a refused adapter on PATH (#1489)", () => {
 			expect(samePath(result.adapterPath)).toBe(samePath(adapter));
 		} finally {
 			vi.unstubAllEnvs();
+			rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		}
+	});
+});
+
+describe("probeHarness of a managed Codex copy", () => {
+	it("hands the sandbox check the selected Codex as companionPath", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-managed-"));
+		const entry = join(dir, "codex.exe");
+		const launch = harnessLaunch(HARNESS_REGISTRY.codex, {
+			copies: { codex: { entry, version: "1.2.3", args: [], pathDirs: [] } },
+			shippedAdapter: () => FAKE,
+		});
+		const asked: (string | undefined)[] = [];
+		try {
+			if (!launch) throw new Error("no launch selected");
+			vi.stubEnv("FAKE_ACP_MODE", "ok");
+			vi.stubEnv("FAKE_MODES", "read-only,agent-full-access");
+			const result = await probeHarness("codex", {
+				launch,
+				sandbox: async (_h, _m, options) => {
+					asked.push((options as { companionPath?: string } | undefined)?.companionPath);
+					return {};
+				},
+				authWaitMs: 0,
+			});
+			expect(result.outcome).toBe("answers-acp");
+			expect(asked).toEqual([entry]);
+		} finally {
+			// The sweep in afterEach reads os.tmpdir(), this file's own.
 			rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 		}
 	});

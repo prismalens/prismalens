@@ -101,6 +101,7 @@ export type LaunchCopies = Partial<Record<ComponentId, LaunchCopy | null>>;
 export type AgentSource = "managed" | "own";
 
 export interface HarnessLaunch {
+	pathDirs?: string[];
 	source: AgentSource;
 	version: string | null;
 	adapter: { source: AgentSource | "bundled"; version: string | null } | null;
@@ -164,11 +165,8 @@ export function harnessLaunch(
 	if (!copy && binary && !(probe.isExecutable ?? isExecutableFile)(binary))
 		return null;
 	const env: Record<string, string> = copy ? { ...row.managed?.env } : {};
-	if (copy?.pathDirs.length)
-		env.PATH = [...copy.pathDirs, process.env.PATH]
-			.filter(Boolean)
-			.join(delimiter);
 	const launch: HarnessLaunch = {
+		...(copy?.pathDirs.length ? { pathDirs: copy.pathDirs } : {}),
 		command: binary ?? row.binary,
 		args: copy?.args ?? probe.launchArgs ?? [],
 		env,
