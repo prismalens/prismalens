@@ -8,6 +8,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import { HarnessService } from "./harness.service.js";
 
+vi.setConfig({ testTimeout: 5_000 });
+
 const GROK_VERSION = "grok 2.0.21 (87734434fd21, public 1.0.112) [unified]";
 const LEGACY_VERSION = "2026.12.14-b001b4d";
 const shimName = process.platform === "win32" ? "cursor-agent.cmd" : "cursor-agent";
