@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // The installer of managed agent copies, against a loopback artifact server (#1398).
+import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import {
@@ -159,6 +160,7 @@ interface Staged {
 	component: string;
 	version: string;
 	entry: string;
+	tmp?: string;
 	pathDirs: string[];
 	env: Record<string, string | undefined>;
 	signal?: AbortSignal;
@@ -208,6 +210,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	await releaseHolders();
 	server.closeAllConnections();
 	await new Promise((done) => server.close(done));
 	await rm(sandbox, { recursive: true, force: true });
@@ -1200,3 +1203,141 @@ describe("launchCopies", () => {
 		},
 	);
 });
+
+const holders = new Set<ChildProcess>();
+
+async function release(child: ChildProcess): Promise<void> {
+	if (child.exitCode === null && child.signalCode === null) {
+		const exited = new Promise((done) => child.once("exit", done));
+		child.kill();
+		await exited;
+	}
+	holders.delete(child);
+}
+async function releaseHolders(): Promise<void> {
+	await Promise.all([...holders].map(release));
+}
+
+/** A live process whose working directory is `cwd`; it ends itself after `ms`. */
+async function hold(
+	cwd: string | undefined,
+	ms: number,
+): Promise<ChildProcess> {
+	if (!cwd) throw new Error("no directory to hold");
+	const child = spawn(
+		process.execPath,
+		["-e", `process.stdout.write("ready"); setTimeout(() => {}, ${ms})`],
+		{ cwd, stdio: ["ignore", "pipe", "ignore"], timeout: 8_000 },
+	);
+	holders.add(child);
+	await new Promise<void>((ready, failed) => {
+		child.stdout?.once("data", () => ready());
+		child.once("error", failed);
+		child.once("exit", () => failed(new Error("holder exited before ready")));
+	});
+	return child;
+}
+
+// Only Windows refuses to rename or remove a process's working directory.
+describe.skipIf(process.platform !== "win32")(
+	"a Windows process still holding a directory after qualification",
+	() => {
+		it("installs, activates the version and keeps its bytes while the temp profile is held", async () => {
+			claudeArchive("1.0.0");
+			let child: ChildProcess | undefined;
+			qualify.mockImplementation(async (s) => {
+				child = await hold(s.tmp, 30_000);
+			});
+			try {
+				await service().install("claude-code", "1.0.0");
+
+				expect(child?.exitCode).toBe(null);
+				expect(await state("claude-code")).toEqual({
+					active: "1.0.0",
+					previous: null,
+				});
+				expect(
+					await readFile(bin("claude-code", "1.0.0", `claude${EXE}`), "utf8"),
+				).toBe("claude 1.0.0");
+			} finally {
+				await releaseHolders();
+			}
+		});
+
+		it("reports the qualification refusal, not the held temp profile's cleanup error", async () => {
+			const svc = service();
+			const before = await installedV1(svc);
+			claudeArchive("2.0.0");
+			let child: ChildProcess | undefined;
+			qualify.mockImplementation(async (s) => {
+				child = await hold(s.tmp, 30_000);
+				throw new AgentInstallError("qualification");
+			});
+			try {
+				await refuses(
+					svc.install("claude-code", "2.0.0"),
+					"qualification",
+				);
+
+				expect(child?.exitCode).toBe(null);
+				expect(await snapshot(bin("claude-code"))).toEqual(before);
+			} finally {
+				await releaseHolders();
+			}
+		});
+
+		it("activates once a 500 ms hold on the staged directory ends", async () => {
+			claudeArchive("1.0.0");
+			qualify.mockImplementation(async (s) => {
+				await hold(dirname(s.entry), 500);
+			});
+			try {
+				await service().install("claude-code", "1.0.0");
+
+				expect(await state("claude-code")).toEqual({
+					active: "1.0.0",
+					previous: null,
+				});
+				expect(
+					await readFile(bin("claude-code", "1.0.0", `claude${EXE}`), "utf8"),
+				).toBe("claude 1.0.0");
+			} finally {
+				await releaseHolders();
+			}
+		});
+
+		it("refuses, naming the rename of the staged directory, while the hold persists", async () => {
+			const svc = service();
+			const before = await installedV1(svc);
+			claudeArchive("2.0.0");
+			let child: ChildProcess | undefined;
+			let staged = "";
+			qualify.mockImplementation(async (s) => {
+				staged = dirname(s.entry);
+				child = await hold(staged, 30_000);
+			});
+			try {
+				const error = await refusal(svc.install("claude-code", "2.0.0"));
+
+				// Still held: the refusal did not wait for the holder to end.
+				expect([child?.exitCode, child?.signalCode]).toEqual([null, null]);
+				expect(error).toMatchObject({ syscall: "rename", path: staged });
+				expect((error as Error).message).toContain(`rename '${staged}'`);
+				expect(await state("claude-code")).toEqual({
+					active: "1.0.0",
+					previous: null,
+				});
+				expect(existsSync(bin("claude-code", "2.0.0"))).toBe(false);
+				expect(await snapshot(bin("claude-code", "1.0.0"))).toEqual(
+					Object.fromEntries(
+						Object.entries(before)
+							.filter(([name]) => name.startsWith("1.0.0"))
+							.map(([name, bytes]) => [relative("1.0.0", name), bytes]),
+					),
+				);
+			} finally {
+				await releaseHolders();
+			}
+		}, 7_500);
+	},
+);
