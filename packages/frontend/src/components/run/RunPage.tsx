@@ -197,6 +197,7 @@ export function RunPage() {
 	const { hash } = useLocation();
 	const { harnesses } = useAgentChoice();
 	const inv = run.investigation;
+	const invId = inv?.id;
 	const feedRow = useFeedRow(inv?.id ?? "");
 	const live = !!run.state && isRunStateLive(run.state);
 	useVisitThread(inv?.id ?? null, !live);
@@ -434,11 +435,9 @@ export function RunPage() {
 			),
 		[steps, workspace, inv?.report?.hypotheses],
 	);
-	// Leaving the run, or opening another, closes its page in the desktop browser (#977 OBJ-012).
 	useEffect(() => {
-		const browser = desktopBridge()?.browser;
-		return () => browser?.go("clear");
-	}, []);
+		if (invId) desktopBridge()?.browser?.owner(`run:${invId}`);
+	}, [invId]);
 	const links = useMemo(
 		() => runLinks(incident.alerts ?? [], inv?.report ?? null),
 		[incident.alerts, inv?.report],
@@ -754,7 +753,6 @@ export function RunPage() {
 		],
 	);
 	const { mutate: resumeMutate, isPending: resuming } = resumeRun;
-	const invId = inv?.id;
 	const interrupted = !live && !!inv?.cut;
 	// Retry, the Next strip and the header's Investigate again start one run per incident at a time.
 	const retrying = useTargetPending("incident.investigateAgain", incident.id);

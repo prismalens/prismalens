@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The run panel's browser (#973), desktop only: a WebContentsView beside the
- * app, never inside it. It shares nothing with the app: its own in-memory
- * session (no device cookie), no preload, no Node, sandboxed. Destinations
- * follow T3 Code and Traycer: http and https anywhere, nothing else.
- */
-
 import type { WebPreferences } from "electron";
 
 export const BROWSER_CHANNEL = {
 	open: "prismalens:browser:open",
-	bounds: "prismalens:browser:bounds",
+	guest: "prismalens:browser:guest",
+	owner: "prismalens:browser:owner",
+	press: "prismalens:browser:press",
+	leave: "prismalens:browser:leave",
 	go: "prismalens:browser:go",
 	state: "prismalens:browser:state",
 } as const;
@@ -29,6 +25,8 @@ export interface BrowserState {
 	popup: string | null;
 	/** The page asked for the browser's login box, which the panel never answers (#977 OBJ-020). */
 	login: boolean;
+	temporary?: "locked" | "unavailable" | null;
+	focused?: boolean;
 }
 
 interface PageFacts {
@@ -38,12 +36,14 @@ interface PageFacts {
 	navigationHistory: { canGoBack(): boolean; canGoForward(): boolean };
 }
 
-/** With no view, only a pending refusal has anything to say (#977): the first open can be refused. */
 export function browserState(
 	page: PageFacts | undefined,
-	flags: Pick<BrowserState, "refused" | "popup" | "login">,
+	flags: Pick<
+		BrowserState,
+		"refused" | "popup" | "login" | "temporary" | "focused"
+	>,
 ): BrowserState | null {
-	if (!page && flags.refused === null) return null;
+	if (!page && flags.refused === null && !flags.temporary) return null;
 	return {
 		url: page?.getURL() ?? "",
 		title: page?.getTitle() ?? "",
@@ -54,12 +54,28 @@ export function browserState(
 	};
 }
 
-/** No `persist:` prefix: the session lives in memory and dies with the app. */
-export const BROWSER_PARTITION = "pl-browser";
-
-export function browserWebPreferences(packaged: boolean): WebPreferences {
+export function guestPreferences(
+	params: Record<string, unknown>,
+	token: string | null,
+	connected: boolean,
+	session: Electron.Session,
+	packaged: boolean,
+): WebPreferences | null {
+	if (
+		connected ||
+		!token ||
+		params.src !== `about:blank#${token}` ||
+		params.partition ||
+		params.preload ||
+		params.nodeintegration ||
+		params.webpreferences ||
+		params.nodeintegrationinsubframes ||
+		params.disablewebsecurity ||
+		params.allowpopups
+	)
+		return null;
 	return {
-		partition: BROWSER_PARTITION,
+		session,
 		sandbox: true,
 		contextIsolation: true,
 		nodeIntegration: false,
@@ -113,35 +129,6 @@ export function browserUrl(raw: string): URL | null {
 	if (url.protocol !== "http:" && url.protocol !== "https:") return null;
 	if (url.username || url.password || !url.hostname) return null;
 	return url;
-}
-
-export interface Rect {
-	x: number;
-	y: number;
-	width: number;
-	height: number;
-}
-
-/** The view's bounds from the renderer, as whole pixels inside the window; null for anything else. */
-export function clampBounds(
-	rect: unknown,
-	size: { width: number; height: number },
-): Rect | null {
-	if (!rect || typeof rect !== "object") return null;
-	const r = rect as Record<string, unknown>;
-	const nums = [r.x, r.y, r.width, r.height];
-	if (!nums.every((n) => typeof n === "number" && Number.isFinite(n)))
-		return null;
-	const [x, y, w, h] = (nums as number[]).map(Math.round) as [
-		number,
-		number,
-		number,
-		number,
-	];
-	if (x < 0 || y < 0 || x >= size.width || y >= size.height) return null;
-	const width = Math.min(w, size.width - x);
-	const height = Math.min(h, size.height - y);
-	return width > 0 && height > 0 ? { x, y, width, height } : null;
 }
 
 export function isAppOrigin(url: string, base: string): boolean {

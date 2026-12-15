@@ -36,7 +36,6 @@ import {
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Tabs } from "@/components/kit/Tabs";
-import { BrowserTab as DesktopBrowserTab } from "@/components/run/BrowserTab";
 import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,7 +44,7 @@ import {
 	useBrowserStatus,
 	useBrowserStream,
 } from "@/lib/api/hooks/use-browser-orpc";
-import { desktopBridge } from "@/lib/desktop";
+import { desktopBridge, LEAVE_HINT } from "@/lib/desktop";
 import { isMac } from "@/lib/shortcuts";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";
@@ -73,7 +72,6 @@ const MOD_KEYS = new Set(
 );
 
 /** The frame takes Tab, Escape and any remapped plain key, so its way out is fixed: Escape twice. */
-const LEAVE_HINT = "Your keys go to the page. Press Escape twice to leave.";
 const LEAVE_WITHIN_MS = 500;
 
 /** A key on the frame as the page's input, or null when the app keeps it. */
@@ -96,14 +94,6 @@ function pageKey(e: KeyboardEvent): BrowserInput | null {
 	if (KEYS.has(e.key))
 		return { kind: "key", key: e.shiftKey ? `Shift+${e.key}` : e.key };
 	return e.key.length === 1 ? { kind: "text", text: e.key } : null;
-}
-
-/** The thread's browser: the host's, or the desktop's own view when the host has no engine. */
-export function ThreadBrowser({ threadId }: { threadId: string }) {
-	const status = useBrowserStatus(threadId);
-	if (status.data?.engine === "missing" && desktopBridge()?.browser)
-		return <DesktopBrowserTab links={[]} />;
-	return <HostBrowserPane threadId={threadId} />;
 }
 
 /**
@@ -141,14 +131,20 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 				testId="browser-host-only"
 			/>
 		);
-	if (status.data?.engine === "missing")
+	if (status.data?.engine === "missing") {
+		const desktop = desktopBridge();
 		return (
 			<PaneUnavailable
 				title="No browser engine found"
-				why="PrismaLens drives Chromium, Chrome or Edge on this computer, and found none. Install one, for example with npx playwright-core install chromium, then open this pane again."
+				why={
+					desktop && !desktop.browser
+						? "Install Chromium, Chrome or Edge on the server, then open this pane again."
+						: "PrismaLens drives Chromium, Chrome or Edge on this computer, and found none. Install one, for example with npx playwright-core install chromium, then open this pane again."
+				}
 				testId="browser-missing"
 			/>
 		);
+	}
 	return (
 		<div className="flex min-h-0 flex-1 flex-col" data-testid="host-browser">
 			{tabs.length > 1 && (
