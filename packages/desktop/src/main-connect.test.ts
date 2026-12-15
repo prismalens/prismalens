@@ -171,6 +171,7 @@ vi.mock("electron", () => {
 		getName: () => "PrismaLens",
 		getLoginItemSettings: () => ({ openAtLogin: false }),
 		once: (event: string, cb: () => void) => {
+			if (event === "before-quit") cleanups.unshift(cb);
 			if (event === "ready") h.readyHandlers.push(cb);
 		},
 		relaunch: () => {
