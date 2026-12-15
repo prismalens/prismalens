@@ -1305,5 +1305,39 @@ describe.skipIf(process.platform !== "win32")(
 				await releaseHolders();
 			}
 		});
+
+		it("refuses, naming the rename of the staged directory, while the hold persists", async () => {
+			const svc = service();
+			const before = await installedV1(svc);
+			claudeArchive("2.0.0");
+			let child: ChildProcess | undefined;
+			let staged = "";
+			qualify.mockImplementation(async (s) => {
+				staged = dirname(s.entry);
+				child = await hold(staged, 30_000);
+			});
+			try {
+				const error = await refusal(svc.install("claude-code", "2.0.0"));
+
+				// Still held: the refusal did not wait for the holder to end.
+				expect([child?.exitCode, child?.signalCode]).toEqual([null, null]);
+				expect(error).toMatchObject({ syscall: "rename", path: staged });
+				expect((error as Error).message).toContain(`rename '${staged}'`);
+				expect(await state("claude-code")).toEqual({
+					active: "1.0.0",
+					previous: null,
+				});
+				expect(existsSync(bin("claude-code", "2.0.0"))).toBe(false);
+				expect(await snapshot(bin("claude-code", "1.0.0"))).toEqual(
+					Object.fromEntries(
+						Object.entries(before)
+							.filter(([name]) => name.startsWith("1.0.0"))
+							.map(([name, bytes]) => [relative("1.0.0", name), bytes]),
+					),
+				);
+			} finally {
+				await releaseHolders();
+			}
+		}, 7_500);
 	},
 );
