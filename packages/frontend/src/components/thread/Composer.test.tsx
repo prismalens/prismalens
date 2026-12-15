@@ -1370,3 +1370,94 @@ describe("composer-box focus outline", () => {
 		expect(classes.filter((c) => c.includes("focus-within:ring-"))).toEqual([]);
 	});
 });
+
+describe("an agent's rating at send time", () => {
+	const rated = (rating: "broken" | "graceful") =>
+		({
+			id: "opencode",
+			label: "OpenCode",
+			checked: { outcome: "answers-acp", images: true, efforts: [] },
+			readiness: {
+				rating: {
+					rating,
+					component: "opencode",
+					version: "2.5.1",
+					note: "cancel never returns",
+				},
+			},
+		}) as unknown as HarnessStatus;
+	const withRating = (rating: "broken" | "graceful") => ({
+		choice: {
+			harness: rated(rating),
+			model: "sonnet",
+			effort: null,
+			accessLevel: "auto-edits" as const,
+		},
+	});
+	const enter = (box: HTMLElement) =>
+		act(async () => {
+			box.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			);
+		});
+	const runAnyway = () =>
+		Array.from(document.body.querySelectorAll("button")).find(
+			(b) => b.textContent?.trim() === "Run anyway",
+		) as HTMLButtonElement | undefined;
+
+	it("a broken agent states why and does not send on Enter or Send", async () => {
+		const onSend = vi.fn(() => "sent" as const);
+		await render({ onSend, ...withRating("broken") });
+		const box = await type("fix it");
+		expect(document.body.textContent).toContain(
+			"OpenCode 2.5.1 doesn't work with PrismaLens: cancel never returns.",
+		);
+		await enter(box);
+		await act(async () => (q("composer-send") as HTMLButtonElement).click());
+		expect(onSend).not.toHaveBeenCalled();
+		expect(getText(box)).toBe("fix it");
+	});
+
+	it("Run anyway sends once with acceptRating, and the next send is blocked again", async () => {
+		const onSend = vi.fn(
+			(_env: SendEnvelope, _now: boolean) => "sent" as const,
+		);
+		await render({ onSend, ...withRating("broken") });
+		const box = await type("fix it");
+		expect(runAnyway()).toBeDefined();
+		await act(async () => runAnyway()?.click());
+		expect(onSend).toHaveBeenCalledTimes(1);
+		expect(onSend).toHaveBeenCalledWith(
+			{
+				text: "fix it",
+				attachments: [],
+				quotes: [],
+				references: [],
+				acceptRating: true,
+			},
+			false,
+		);
+		await type("again");
+		await enter(box);
+		expect(onSend).toHaveBeenCalledTimes(1);
+	});
+
+	it("a graceful agent states its limits and sends normally without acceptRating", async () => {
+		const onSend = vi.fn(
+			(_env: SendEnvelope, _now: boolean) => "sent" as const,
+		);
+		await render({ onSend, ...withRating("graceful") });
+		const box = await type("fix it");
+		expect(document.body.textContent).toContain(
+			"OpenCode 2.5.1 has limited support in PrismaLens: cancel never returns.",
+		);
+		expect(runAnyway()).toBeUndefined();
+		await enter(box);
+		expect(onSend).toHaveBeenCalledTimes(1);
+		expect(onSend).toHaveBeenCalledWith(
+			{ text: "fix it", attachments: [], quotes: [], references: [] },
+			false,
+		);
+		expect("acceptRating" in (onSend.mock.calls[0]?.[0] ?? {})).toBe(false);
+	});
+});

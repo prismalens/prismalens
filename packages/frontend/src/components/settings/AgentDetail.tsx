@@ -59,6 +59,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AgentLimitsRow } from "@/components/usage/UsageLimitsPanel";
 import { agentFacts } from "@/lib/agent-facts";
+import { ratingNotice } from "@/lib/agent-rating";
 import {
 	useCheckHarness,
 	useHarnesses,
@@ -186,6 +187,39 @@ function CheckButton({
 	return safe ? button : <Hint label={UNSAFE_CHECK_HINT}>{button}</Hint>;
 }
 
+function RuntimeDetails({ agent }: { agent: HarnessStatus }) {
+	const { binary, adapter, fellBack } = agent.readiness ?? {};
+	const notice = ratingNotice(agent);
+	return (
+		<>
+			{binary && (
+				<p className="break-all">
+					{agent.label}
+					{binary.version && ` ${binary.version}`} (
+					{binary.source === "managed"
+						? "PrismaLens copy"
+						: `your install, ${binary.path}`}
+					)
+					{adapter &&
+						` · adapter${adapter.version ? ` ${adapter.version}` : ""} (${adapter.source === "own" ? "your install" : "PrismaLens copy"})`}
+				</p>
+			)}
+			{fellBack === "managed-missing" && (
+				<p>
+					{binary
+						? "PrismaLens’s copy is missing. Using your install."
+						: "PrismaLens’s copy is missing."}
+				</p>
+			)}
+			{notice && (
+				<p className={notice.broken ? "text-danger" : "text-warn"}>
+					{notice.text}
+				</p>
+			)}
+		</>
+	);
+}
+
 export function AgentDetail({ id }: { id: HarnessId }) {
 	const { data, isLoading } = useHarnesses();
 	const agent = data?.harnesses.find((h) => h.id === id);
@@ -257,6 +291,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 						</div>
 					</AgentSurface>
 					<div className="mb-6 flex flex-col gap-1 text-body text-text-2">
+						<RuntimeDetails agent={agent} />
 						{checked && <CheckTimes agent={agent} />}
 						{agent.readiness?.shared && (
 							<p>

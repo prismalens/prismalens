@@ -142,6 +142,14 @@ describe("agentDoctor (#1486)", () => {
 		expect(probed()).toEqual([]);
 	});
 
+	it("sends a missing managed copy to repair in Settings, not to an install address, and handshakes nothing", async () => {
+		const w = world();
+		await w.svc.updateSettings({ added: { codex: true }, agentSource: { codex: "managed" } });
+		const lines = (await doctor()).filter((line) => line.startsWith("Codex"));
+		expect(lines).toEqual(["Codex: codex missing. Repair in Settings → Agents → Codex"]);
+		expect(probed()).toEqual([]);
+	});
+
 	it("handshakes each unchecked configured agent once, reports readiness and stores nothing", async () => {
 		onPath("claude-agent-acp", "claude");
 		const { upsert } = await claudeWorld();
@@ -274,6 +282,40 @@ describe("agentDoctor (#1486)", () => {
 		store.AGENT_SHARED_SERVERS = { key: "AGENT_SHARED_SERVERS", value, type: "encrypted" };
 		const lines = await doctor();
 		expect(lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions"))).toEqual([UNREADABLE]);
+	});
+
+	it.each([
+		{ rating: "broken", suffix: ": broken: cancel never returns" },
+		{ rating: "graceful", suffix: ": limited support: cancel never returns" },
+		{ rating: "supported", suffix: "" },
+	])("names the user's own version and path for a $rating rating from the cached manifest, then its readiness", async ({ rating, suffix }) => {
+		const dir = onPath("opencode");
+		const own = join(dir, process.platform === "win32" ? "opencode.cmd" : "opencode");
+		const cache = join(homePaths().home, "cache", "agents");
+		mkdirSync(cache, { recursive: true });
+		writeFileSync(
+			join(cache, "compat.json"),
+			JSON.stringify({
+				schema: 1,
+				components: {
+					opencode: { ranges: [{ range: ">=2.5.0 <2.6.0", rating, note: "cancel never returns", by: "nightly" }], withdrawn: [] },
+				},
+			}),
+		);
+		const w = world();
+		await w.svc.updateSettings({ added: { opencode: true }, agentSource: { opencode: "own" }, binaryPaths: { opencode: own } });
+		probeHarness.mockImplementation(async (id: HarnessId) => ({ id, outcome: "answers-acp", detail: "probe answer", version: "2.5.1", hard: false }));
+		await w.svc.check("opencode");
+		await vi.waitFor(() => expect(w.store.HARNESS_CHECKS?.value).toContain('"2.5.1"'));
+		probeHarness.mockClear();
+		const prefix = `OpenCode 2.5.1 (your install, ${own})${suffix}`;
+
+		const lines = (await doctor()).filter((line) => line.startsWith("OpenCode"));
+
+		expect(lines.map((line) => line.slice(0, prefix.length))).toEqual([prefix]);
+		const status = lines.join("").slice(prefix.length);
+		expect(status).toMatch(/Sign-in not checked \(shared sign-in\)$/);
+		expect(status).not.toMatch(/broken|limited support/);
 	});
 
 	it("counts repeated failures to record what a run left running", async () => {

@@ -3,7 +3,12 @@
 
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
+import {
+	type AgentCompat,
+	bundledAgentCompat,
+	ratePair,
+} from "@prismalens/config/agent-compat";
 import {
 	HARNESS_REGISTRY,
 	type HarnessId,
@@ -12,6 +17,7 @@ import {
 	providerSignIn,
 } from "@prismalens/config/harness";
 import {
+	type HarnessLaunch,
 	harnessLaunch,
 	isExecutableFile,
 	type LaunchCopies,
@@ -102,7 +108,8 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 	const probe = launchProbeOf(settings, id);
 	const launch = harnessLaunch(row, probe);
 	const name = row.companionBinary ?? row.binary;
-	const path = selectedCopy(row, probe)?.entry ?? probe.binaryPath;
+	const copy = selectedCopy(row, probe);
+	const path = copy?.entry ?? probe.binaryPath;
 	const binary = identity(
 		path
 			? isExecutableFile(path)
@@ -121,7 +128,14 @@ export function agentPair(id: HarnessId, settings: HarnessSettings) {
 		: !launch || (row.adapterPackage && !adapter)
 			? row.binary
 			: null;
-	return { binary, adapter, missing };
+	const managedMissing =
+		!binary && !copy && (copy === null || probe.source === "managed");
+	return {
+		binary,
+		adapter,
+		missing,
+		...(managedMissing && { managedMissing }),
+	};
 }
 
 export function checkRuntimeKey(
@@ -167,7 +181,48 @@ export function checkRuntimeKey(
 		.digest("hex");
 }
 
+export function launchVerdict(
+	id: HarnessId,
+	launch: HarnessLaunch | undefined,
+	checked: HarnessStatus["checked"],
+	compat: AgentCompat = bundledAgentCompat,
+): Pick<AgentReadiness, "binary" | "adapter" | "fellBack" | "rating"> {
+	const row = HARNESS_REGISTRY[id];
+	if (!launch || !row.managed) return {};
+	const adapter = launch.adapter && {
+		source: launch.adapter.source,
+		version: launch.adapter.version ?? checked?.version ?? null,
+	};
+	const version =
+		launch.version ??
+		(adapter ? checked?.companionVersion : checked?.version) ??
+		null;
+	const path =
+		launch.companionPath ??
+		(isAbsolute(launch.command)
+			? launch.command
+			: (resolveOnPath(launch.command) ?? launch.command));
+	return {
+		binary: { source: launch.source, path, version },
+		adapter,
+		...(launch.fellBack ? { fellBack: launch.fellBack } : {}),
+		rating: ratePair(
+			compat,
+			{
+				[row.managed.cli]: version,
+				...(row.managed.adapter
+					? { [row.managed.adapter]: adapter?.version ?? null }
+					: {}),
+			},
+			process.platform,
+		),
+	};
+}
+
 export function agentReadiness(input: {
+	managedMissing?: boolean;
+	launch?: HarnessLaunch;
+	compat?: AgentCompat;
 	id: HarnessId;
 	isolated: boolean;
 	env: NodeJS.ProcessEnv;
@@ -184,8 +239,16 @@ export function agentReadiness(input: {
 		!method.env &&
 		!(input.isolated && HARNESS_REGISTRY[id].instanceHome);
 	const login = providerSignIn(id, checked, model);
+	const details = launchVerdict(id, input.launch, checked, input.compat);
 	function verdict(state: AgentReadiness["state"]): AgentReadiness {
-		return { state, ready: state === "ready", shared, missing };
+		return {
+			state,
+			ready: state === "ready",
+			shared,
+			missing,
+			...details,
+			...(input.managedMissing && { fellBack: "managed-missing" as const }),
+		};
 	}
 	if (input.off) return verdict("off");
 	if (missing !== null) return verdict("missing");
@@ -197,5 +260,7 @@ export function agentReadiness(input: {
 	if (checked.outcome !== "answers-acp") return verdict("failed");
 	if (login === "signed-out") return verdict("sign-in-needed");
 	if (login === "unchecked") return verdict("login-unread");
-	return verdict("ready");
+	return verdict(
+		details.rating?.rating === "broken" ? "incompatible" : "ready",
+	);
 }

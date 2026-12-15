@@ -369,6 +369,7 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Fork from a response: the response it starts from, as a quote (#1101 sheet §2). */
 		quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
 		/** The composer's agent, model and effort picks (#1166); absent fields keep the parent's. */
+		acceptRating: RunChoiceSchema.shape.acceptRating,
 		harness: RunChoiceSchema.shape.harness,
 		model: RunChoiceSchema.shape.model,
 		effort: RunChoiceSchema.shape.effort,

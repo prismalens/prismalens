@@ -191,6 +191,7 @@ export class ThreadMenuService {
 						: { kind: "none" },
 				text,
 				...(quotes?.length ? { quotes } : {}),
+				...(choice.acceptRating ? { acceptRating: true } : {}),
 				...(access ? { accessLevel: access } : {}),
 				...(harness ? { harness } : {}),
 				...(harness && agentInstance ? { agentInstance } : {}),

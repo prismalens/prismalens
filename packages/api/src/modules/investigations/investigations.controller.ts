@@ -872,6 +872,7 @@ export class InvestigationsController {
 								kind,
 								attachments,
 								{
+									...(input.acceptRating ? { acceptRating: true } : {}),
 									...(input.harness ? { harness: input.harness } : {}),
 									...(input.agentInstance
 										? { agentInstance: input.agentInstance }

@@ -5,6 +5,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { homePaths, openHome } from "@prismalens/config";
+import type { AgentCompat } from "@prismalens/config/agent-compat";
 import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
 import { HarnessesResponseSchema } from "@prismalens/contracts/schemas";
@@ -1887,7 +1888,11 @@ describe("HarnessService managed agent launch", () => {
 		if (originalPin !== undefined) process.env.PRISMALENS_HARNESS = originalPin;
 	});
 
-	function managedService(check = vi.fn()) {
+	function managedService(
+		check = vi.fn(),
+		compat: AgentCompat = { schema: 1, components: {} },
+		models = new HarnessModelsService(),
+	) {
 		const store: Record<string, { key: string; value: string; type: string }> = {};
 		type Row = { value: string; type: string };
 		const prisma = {
@@ -1906,10 +1911,10 @@ describe("HarnessService managed agent launch", () => {
 			},
 			$transaction: (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(prisma),
 		};
-		const install = { launchCopies: vi.fn(async () => copies) };
+		const install = { launchCopies: vi.fn(async () => copies), compatibility: vi.fn(async () => compat) };
 		return new HarnessService(
 			prisma as unknown as PrismaService,
-			new HarnessModelsService(),
+			models,
 			{ check } as unknown as HarnessProbeService,
 			undefined,
 			undefined,
@@ -2034,6 +2039,142 @@ describe("HarnessService managed agent launch", () => {
 			args: [shippedAdapter(HARNESS_REGISTRY.codex.adapterPackage as string)],
 			shipped: true,
 			adapter: { source: "bundled" },
+		});
+	});
+
+	describe("rating gate", () => {
+		const note = "cancel never returns";
+		const refusal = `OpenCode 2.5.1 doesn't work with PrismaLens: ${note}.`;
+		type Component = AgentCompat["components"];
+		const compatOf = (components: Component): AgentCompat => ({ schema: 1, components });
+		const openCode = (rating: "broken" | "graceful") =>
+			compatOf({ opencode: { ranges: [{ range: ">=2.5.0 <2.6.0", rating, note, by: "nightly" }], withdrawn: [] } });
+		const copy = (version: string, name: string) => ({ version, entry: join(pathWith(name), name), pathDirs: [], args: [] });
+		const refusalOf = (run: Promise<unknown>) =>
+			run.then(
+				() => "started",
+				(error: unknown) =>
+					error instanceof HarnessSettingsError ? error.message : `not a HarnessSettingsError: ${String(error)}`,
+			);
+		const readinessOf = async (svc: HarnessService, id: HarnessId) =>
+			(await svc.getStatus()).harnesses.find((row) => row.id === id)?.readiness;
+
+		/** The user's own OpenCode, whose last check read `version`. */
+		async function ownOpenCode(version: string) {
+			const models = new HarnessModelsService();
+			const svc = managedService(vi.fn(), openCode("broken"), models);
+			const own = join(pathWith("my-opencode"), "my-opencode");
+			await svc.updateSettings({ agentSource: { opencode: "own" }, binaryPaths: { opencode: own } });
+			models.rememberCheck("opencode", {
+				outcome: "answers-acp",
+				detail: "answers ACP",
+				version,
+				servedModel: null,
+				effort: null,
+				images: false,
+			});
+			return { svc, own };
+		}
+
+		it("refuses a broken managed version, starts it once on a person's override, and never unattended", async () => {
+			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			const svc = managedService(vi.fn(), openCode("broken"));
+			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
+			expect((await svc.runtimeFor("opencode", undefined, { acceptRating: true })).launch).toMatchObject({
+				source: "managed",
+				version: "2.5.1",
+			});
+			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
+			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { unattended: true }))).toBe(refusal);
+			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true, unattended: true }))).toBe(refusal);
+		});
+
+		it("rates the user's own version from its check, refusing it and honouring only a person's override", async () => {
+			const { svc, own } = await ownOpenCode("2.5.1");
+			expect(await refusalOf(svc.runtimeFor("opencode"))).toBe(refusal);
+			expect((await svc.runtimeFor("opencode", undefined, { acceptRating: true })).launch).toMatchObject({
+				source: "own",
+				command: own,
+			});
+			expect(await refusalOf(svc.runtimeFor("opencode", undefined, { acceptRating: true, unattended: true }))).toBe(refusal);
+		});
+
+		it("does not rate the user's own unbroken version by a broken managed copy that is present", async () => {
+			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			const { svc, own } = await ownOpenCode("1.19.4");
+			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({
+				source: "own",
+				command: own,
+			});
+		});
+
+		it("starts a graceful version, unattended too, and reports its note in readiness", async () => {
+			copies = { opencode: copy("2.5.1", "managed-opencode") };
+			const svc = managedService(vi.fn(), openCode("graceful"));
+			expect((await svc.runtimeFor("opencode", undefined, { unattended: true })).launch).toMatchObject({ version: "2.5.1" });
+			expect((await readinessOf(svc, "opencode"))?.rating).toMatchObject({ rating: "graceful", note });
+		});
+
+		it("reports the managed binary, a null adapter and a broken rating in readiness", async () => {
+			const managed = copy("2.5.1", "managed-opencode");
+			copies = { opencode: managed };
+			const readiness = await readinessOf(managedService(vi.fn(), openCode("broken")), "opencode");
+			expect(readiness?.binary).toStrictEqual({ source: "managed", path: managed.entry, version: "2.5.1" });
+			expect(readiness?.adapter).toBeNull();
+			expect(readiness?.fellBack).toBeUndefined();
+			expect(readiness?.rating).toMatchObject({ rating: "broken", note });
+		});
+
+		it("reports the user's own binary and checked version in readiness, not the managed copy's", async () => {
+			const { svc, own } = await ownOpenCode("2.5.1");
+			const readiness = await readinessOf(svc, "opencode");
+			expect(readiness?.binary).toStrictEqual({ source: "own", path: own, version: "2.5.1" });
+			expect(readiness?.rating).toMatchObject({ rating: "broken", note });
+		});
+
+		it("reports the fall back from a damaged managed copy in readiness", async () => {
+			copies = { opencode: null };
+			process.env.PATH = pathWith("opencode");
+			const readiness = await readinessOf(managedService(), "opencode");
+			expect(readiness?.binary).toMatchObject({ source: "own", version: null });
+			expect(readiness?.fellBack).toBe("managed-missing");
+			expect(readiness?.rating).toMatchObject({ rating: "supported" });
+		});
+
+		it("reports the managed adapter in readiness", async () => {
+			copies = { codex: copy("0.180.0", "managed-codex"), "codex-acp": copy("1.0.0", "managed-codex-acp") };
+			expect((await readinessOf(managedService(), "codex"))?.adapter).toStrictEqual({ source: "managed", version: "1.0.0" });
+		});
+
+		it("refuses a broken adapter, allowing a person's override and never unattended", async () => {
+			copies = { codex: copy("0.180.0", "managed-codex"), "codex-acp": copy("1.0.0", "managed-codex-acp") };
+			const svc = managedService(
+				vi.fn(),
+				compatOf({ "codex-acp": { ranges: [{ range: "=1.0.0", rating: "broken", note, by: "nightly" }], withdrawn: [] } }),
+			);
+			const broken = /doesn't work with PrismaLens: cancel never returns\.$/;
+			expect(await refusalOf(svc.runtimeFor("codex"))).toMatch(broken);
+			expect((await svc.runtimeFor("codex", undefined, { acceptRating: true })).launch).toMatchObject({
+				adapter: { source: "managed", version: "1.0.0" },
+			});
+			expect(await refusalOf(svc.runtimeFor("codex", undefined, { acceptRating: true, unattended: true }))).toMatch(broken);
+		});
+
+		it.each([
+			{ adapterVersion: "1.0.0", expected: /codex-acp/i },
+			{ adapterVersion: "2.0.0", expected: /^started$/ },
+		])("applies a CLI's `requires` to adapter $adapterVersion, naming the other component when unmet", async ({ adapterVersion, expected }) => {
+			copies = { codex: copy("0.180.0", "managed-codex"), "codex-acp": copy(adapterVersion, "managed-codex-acp") };
+			const svc = managedService(
+				vi.fn(),
+				compatOf({
+					codex: {
+						ranges: [{ range: "=0.180.0", rating: "supported", note, by: "nightly", requires: { "codex-acp": ">=2.0.0" } }],
+						withdrawn: [],
+					},
+				}),
+			);
+			expect(await refusalOf(svc.runtimeFor("codex"))).toMatch(expected);
 		});
 	});
 });

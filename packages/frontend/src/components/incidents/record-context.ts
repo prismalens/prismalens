@@ -49,6 +49,7 @@ export interface NewRunPrefill {
 }
 
 export interface RunStart {
+	acceptRating?: boolean;
 	text?: string;
 	/** This run's level; Settings, else the agent's own default, when absent (#673 w21). */
 	accessLevel?: AccessLevel;

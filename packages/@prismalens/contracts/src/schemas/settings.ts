@@ -144,6 +144,30 @@ export type AgentAccount = z.infer<typeof AgentAccountSchema>;
 
 const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		binary: z
+			.object({
+				source: z.enum(["managed", "own"]),
+				path: z.string(),
+				version: z.string().nullable(),
+			})
+			.optional(),
+		adapter: z
+			.object({
+				source: z.enum(["managed", "bundled", "own"]),
+				version: z.string().nullable(),
+			})
+			.nullable()
+			.optional(),
+		fellBack: z.literal("managed-missing").optional(),
+		rating: z
+			.object({
+				rating: z.enum(["supported", "graceful", "broken"]),
+				note: z.string().optional(),
+				use: z.string().optional(),
+				component: z.string().optional(),
+				version: z.string().optional(),
+			})
+			.optional(),
 		ready: z.boolean(),
 		shared: z.boolean(),
 		state: z.enum([

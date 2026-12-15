@@ -428,6 +428,7 @@ export function DockedComposer({
 			case "investigate":
 				// POST /incidents/{id}/investigate takes a brief, no quotes or references.
 				return record.investigate({
+					...(env.acceptRating ? { acceptRating: true } : {}),
 					text: text || undefined,
 					accessLevel,
 					...sent,
@@ -443,7 +444,7 @@ export function DockedComposer({
 					context: messageContext(env),
 				});
 			case "recheck":
-				return recheck(text, ids);
+				return rechecker?.(text, ids, env.acceptRating);
 			default: {
 				// Every message says what it asks for; a live one, the turn it joins (#673 w59).
 				const kind: FollowUpKind | undefined = live

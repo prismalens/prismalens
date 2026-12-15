@@ -883,6 +883,7 @@ export function ThreadPage({ id }: { id: string }) {
 					id,
 					mode: "fork",
 					text: env.text,
+					...(env.acceptRating ? { acceptRating: true } : {}),
 					...(env.quotes.length ? { quotes: env.quotes } : {}),
 					...nextChoice,
 				});

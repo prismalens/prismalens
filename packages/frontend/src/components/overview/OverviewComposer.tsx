@@ -252,6 +252,7 @@ export function OverviewComposer({
 			});
 		const report = o.report;
 		return record.investigate({
+			...(env.acceptRating ? { acceptRating: true } : {}),
 			text:
 				report && o.reported
 					? recheckBrief(report, runNumber(runs, o.reported.id), text)
