@@ -47,6 +47,17 @@ export function threadOnScreen(
 		: null;
 }
 
+function focusMain() {
+	const main = document.querySelector("main");
+	if (!main || document.activeElement === main) return;
+	main.tabIndex = -1;
+	main.focus({ preventScroll: true });
+	const restore = () => main.removeAttribute("tabindex");
+	if (document.activeElement === main)
+		main.addEventListener("blur", restore, { once: true });
+	else restore();
+}
+
 function permission(): NotificationPermission | "unsupported" {
 	return typeof Notification === "undefined"
 		? "unsupported"
@@ -149,7 +160,7 @@ export function AttentionRuntime() {
 					document.activeElement === trigger ||
 					document.activeElement === document.body
 				)
-					document.querySelector("main")?.focus({ preventScroll: true });
+					focusMain();
 			});
 		},
 		[navigate],
