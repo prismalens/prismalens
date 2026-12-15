@@ -19,7 +19,7 @@ import {
 	visit,
 	waitForRun,
 } from "../steps/product";
-import { designChat, waitForChat } from "./design-chat";
+import { designChat, fresh as it, waitForChat } from "./design-chat";
 
 /**
  * The design pass's screenshots (#673 D1), compared by hand against
@@ -98,7 +98,8 @@ test("ordinary thread and composer shots", async ({ page, agents }) => {
 			await expect(page.getByTestId("transcript")).toBeVisible();
 			await shot(page, `live-${tag}`);
 			await visit(page, done);
-			await expect(page.getByTestId("transcript-end")).toBeVisible();
+			await expect(page.getByTestId("thread-state")).toContainText("Done");
+			await expect(page.getByTestId("transcript")).toContainText("d37d888");
 			await shot(page, `done-${tag}`);
 			await visit(page, stopped);
 			await expect(page.getByTestId("composer-input")).toHaveAttribute(
@@ -270,7 +271,7 @@ async function freshTelemetry(page: Page) {
 	);
 }
 
-test("design shots D2", async ({
+it("design shots D2", async ({
 	page,
 	agents,
 	alertmanager,
@@ -300,11 +301,8 @@ test("design shots D2", async ({
 	};
 
 	// First run: an empty workspace, before anything below fires.
-	await page.request.post("/api/settings/danger/reset-data", {
-		data: { confirmation: "RESET" },
-	});
 	await freshTelemetry(page);
-	await shots("first-run", "/incidents", "first-run");
+	await shots("first-run", "/new", "telemetry-consent");
 	await page.unrouteAll();
 
 	const done = await fireIncident(page, alertmanager, deliverWebhook, {
@@ -349,5 +347,5 @@ test("design shots D2", async ({
 	await shots("services", "/services", "services-page");
 	await shots("service-detail", `/services/${service}`, "service-page");
 	await shots("settings-agent", "/settings?tab=agent", "harness-settings");
-	await shots("settings-usage", "/settings?tab=usage", "telemetry-row");
+	await shots("settings-usage", "/settings?tab=telemetry", "telemetry-switch");
 });

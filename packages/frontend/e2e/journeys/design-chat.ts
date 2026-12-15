@@ -3,6 +3,21 @@
 
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
+import { test } from "../steps/fixtures";
+
+// Reset before the page fixture records row IDs. SQLite can reuse IDs after a reset.
+export const fresh = test.extend({
+	context: async ({ context }, use) => {
+		const reset = await context.request.post(
+			"/api/settings/danger/reset-data",
+			{
+				data: { confirmation: "RESET" },
+			},
+		);
+		expect(reset.ok(), await reset.text()).toBe(true);
+		await use(context);
+	},
+});
 
 export async function designChat(
 	page: Page,

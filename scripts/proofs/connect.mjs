@@ -326,6 +326,19 @@ async function main(a) {
 		);
 
 		await step("notification-target", async () => {
+			// A focused window owns delivery. Let the tray establish its baseline first.
+			await control.call({ op: "close-window" });
+			await until(
+				async () => (await control.call({ op: "window-state" })).windows === 0,
+				"the desktop to close to the tray",
+				15_000,
+			);
+			await control.event(
+				(e) => e.kind === "tick" && e.status === 200 && e.pid === pid,
+				"a tray poll after closing the window",
+				60_000,
+				control.events().length,
+			);
 			const thread = await startThread("ConnectProofFirst");
 			await until(
 				async () => (await api(`/threads/${thread.id}`)).status === "completed",
@@ -338,7 +351,7 @@ async function main(a) {
 					e.pid === pid &&
 					e.path === `/threads/${thread.id}`,
 				"the finished thread's notification",
-				60_000,
+				90_000,
 			);
 			await control.call({ op: "click-notification", index: shown.index });
 			const want = `${origin}/threads/${thread.id}`;

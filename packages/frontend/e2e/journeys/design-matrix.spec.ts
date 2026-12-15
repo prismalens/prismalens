@@ -26,7 +26,7 @@ import {
 	waitForRun,
 	windowScrollFaults,
 } from "../steps/product";
-import { designChat } from "./design-chat";
+import { designChat, fresh as it } from "./design-chat";
 import { walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
@@ -343,7 +343,7 @@ async function measure(page: Page, errors: string[]): Promise<Measure> {
 	};
 }
 
-test("design coverage matrix", async ({
+it("design coverage matrix", async ({
 	page,
 	agents,
 	alertmanager,
@@ -445,9 +445,6 @@ test("design coverage matrix", async ({
 	};
 
 	// Empty: a new install with an agent.
-	await page.request.post("/api/settings/danger/reset-data", {
-		data: { confirmation: "RESET" },
-	});
 	const seeded = (await (
 		await page.request.get("/api/services?limit=100")
 	).json()) as { data: { id: string }[] };
@@ -709,7 +706,9 @@ test("design coverage matrix", async ({
 		},
 	});
 	expect(hook.ok(), await hook.text()).toBe(true);
-	const { incidentId: hookId } = (await hook.json()) as { incidentId: string };
+	const { incidentId: hookId } = (await hook.json()) as {
+		incidentId: string;
+	};
 	// The event names its service, so a run starts and the thread may open on its transcript (#1008).
 	await shoot("webhook-thread", `/incidents/${hookId}`, (p) =>
 		expect(
@@ -926,15 +925,20 @@ test("design coverage matrix", async ({
 		"running",
 		"supervised",
 	);
-	const waitingRow = (p: Page) =>
-		p.getByTestId("thread-section-needs").locator(`[href="${waiting}"]`);
+	const waitingRow = async (p: Page) => {
+		const width = p.viewportSize()?.width ?? DESK.w;
+		if (width < 768) await p.getByTestId("strip-menu").click();
+		else if (width < 1280) await p.getByTestId("nav-threads").click();
+		return p
+			.getByTestId("thread-section-needs")
+			.filter({ visible: true })
+			.locator(`[href="${waiting}"]`);
+	};
 	await page.setViewportSize({ width: DESK.w, height: DESK.h });
 	await page.goto("/new");
-	await expect(waitingRow(page)).toBeVisible({ timeout: 20_000 });
+	await expect(await waitingRow(page)).toBeVisible({ timeout: 20_000 });
 	await shoot("sidebar-waiting", "/new", async (p) => {
-		if ((p.viewportSize()?.width ?? DESK.w) < 768)
-			await p.getByTestId("strip-menu").click();
-		await expect(waitingRow(p)).toBeVisible();
+		await expect(await waitingRow(p)).toBeVisible();
 	});
 
 	// A long thread (#1101 categories 12-14): the rail and its marks, find in each

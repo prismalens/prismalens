@@ -42,7 +42,7 @@ export function useTelemetrySettings() {
 	return { query, update };
 }
 
-/** The two first answers, equal in weight, each one write; the Inbox row and Settings share them. */
+/** Home and Settings share the same two choices, each with one write. */
 function ChoiceButtons({
 	update,
 }: {

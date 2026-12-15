@@ -101,6 +101,9 @@ test("Escape dismisses Details and returns to Thread actions", async ({
 	await page.getByTestId("thread-panel-close").focus();
 	await page.keyboard.press("Shift+Tab");
 	await expect(sheet.locator(":focus")).toHaveCount(1);
+	// Shift+Tab opens a keyboard hint, which owns Escape until its trigger blurs.
+	await sheet.focus();
+	await expect(page.getByTestId("hint")).toBeHidden();
 	await page.keyboard.press("Escape");
 	await expect(sheet).toBeHidden();
 	await expect(more).toBeFocused();
