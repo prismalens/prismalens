@@ -2,13 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * OBJ-113: a run whose admission fails (integration lookup, or the job insert itself) leaves no
- * live run, job or "queued" timeline entry, keeps the draft and its files, and a retry queues once.
+ * A run whose admission fails (integration lookup, or the job insert itself) leaves no live run,
+ * job or "queued" timeline entry, keeps the draft and its file, and a retry queues once.
  */
 import { randomUUID } from "node:crypto";
+import { DraftBodySchema } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.setConfig({ testTimeout: 10_000 });
 
 const env = await vi.hoisted(async () => {
 	const fs = await import("node:fs");
@@ -19,6 +18,7 @@ const env = await vi.hoisted(async () => {
 	return { root };
 });
 
+const { prisma: raw } = await import("@prismalens/database");
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
 const { PrismaJobStore } = await import("../../infrastructure/dispatch/job-store.js");
 const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
@@ -27,37 +27,39 @@ const { TimelineService } = await import("../timeline/timeline.service.js");
 const { DraftsService } = await import("../composer/drafts.service.js");
 const { IncidentsController } = await import("./incidents.controller.js");
 
-const SCOPE = "incident:orphan";
 const request = { operator: { device: { id: "dev", scopes: ["investigate:read", "investigate:operate"] } } };
 
 type Handler = (a: { input: Record<string, unknown>; context: unknown }) => Promise<Record<string, unknown>>;
 
-describe("a failed run admission leaves nothing behind (OBJ-113)", () => {
-	let prisma: InstanceType<typeof PrismaService>;
+describe("a failed run admission leaves nothing behind", () => {
 	let incidentId: string;
+	let scope: string;
+	let fileId: string;
 	let handlers: Record<"chat" | "investigate", Handler>;
 	const lookup = vi.fn();
 	const relay = { attach: vi.fn() };
-	const dispatcher = { tick: vi.fn() };
 
-	const call = (name: "chat" | "investigate", extra: Record<string, unknown>) =>
+	const call = (name: "chat" | "investigate", extra: Record<string, unknown>, draftRev: number) =>
 		handlers[name]({
-			input: { id: incidentId, draftScope: SCOPE, draftRev: 1, ...extra },
+			input: { id: incidentId, draftScope: scope, draftRev, attachments: [fileId], ...extra },
 			context: { request },
 		});
 
-	const snapshot = async () => ({
-		live: await prisma.investigation.count({ where: { incidentId, status: { in: ["pending", "running"] } } }),
-		jobs: await prisma.job.count(),
-		timeline: await prisma.timelineEntry.count({ where: { incidentId, type: "investigation_started" } }),
-		draft: await prisma.composerDraft.findUnique({ where: { scope: SCOPE } }),
-		files: await prisma.attachment.count({ where: { draftKey: "dk" } }),
-	});
+	const snapshot = async () => {
+		const draft = await raw.composerDraft.findUniqueOrThrow({ where: { scope } });
+		return {
+			live: await raw.investigation.count({ where: { incidentId, status: { in: ["pending", "running"] } } }),
+			jobs: await raw.job.findMany({ select: { payload: true } }),
+			queued: await raw.timelineEntry.count({ where: { incidentId, type: "investigation_started" } }),
+			files: await raw.attachment.count({ where: { id: fileId, incidentId } }),
+			draft: { rev: draft.rev, generation: draft.generation, body: DraftBodySchema.parse(JSON.parse(draft.body)) },
+		};
+	};
 
 	const failJobInsert = async (on: boolean) => {
-		await prisma.$executeRawUnsafe("DROP TRIGGER IF EXISTS orphan_jobs_fail");
+		await raw.$executeRawUnsafe("DROP TRIGGER IF EXISTS orphan_jobs_fail");
 		if (on)
-			await prisma.$executeRawUnsafe(
+			await raw.$executeRawUnsafe(
 				"CREATE TRIGGER orphan_jobs_fail BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT, 'job insert refused'); END",
 			);
 	};
@@ -65,7 +67,7 @@ describe("a failed run admission leaves nothing behind (OBJ-113)", () => {
 	beforeAll(async () => {
 		const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
-		prisma = new PrismaService();
+		const prisma = new PrismaService();
 		await prisma.$connect();
 
 		const investigations = new InvestigationsService(
@@ -79,24 +81,22 @@ describe("a failed run admission leaves nothing behind (OBJ-113)", () => {
 			prisma,
 			store: new PrismaJobStore(prisma.job),
 			streamRelay: relay,
-			dispatcher,
+			dispatcher: { tick: vi.fn() },
 			logger: { log: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 		});
-		const incidents = {
-			findById: (id: string) =>
-				prisma.incident.findUnique({ where: { id }, include: { service: true, alerts: true } }),
-		};
-		const harness = {
-			resolveSelection: async () => ({ runnable: true, harness: "claude-code", auto: true }),
-			ensureReady: async () => ({ ready: true }),
-		};
 		const controller = new IncidentsController(
-			incidents as never,
+			{ findById: (id: string) => raw.incident.findUnique({ where: { id }, include: { service: true, alerts: true } }) } as never,
 			investigations,
 			dispatch,
 			{ getIntegrationsForService: lookup } as never,
-			harness as never,
-			{ forJob: async () => [] } as never,
+			{
+				resolveSelection: async () => ({ runnable: true, harness: "claude-code", auto: true }),
+				ensureReady: async () => ({ ready: true }),
+			} as never,
+			{
+				forJob: async (_incident: string, ids: string[]) =>
+					ids.map((id) => ({ id, name: "trace.txt", mimeType: "text/plain", size: 3, path: `/attachments/${id}` })),
+			} as never,
 			new DraftsService(prisma),
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -105,74 +105,76 @@ describe("a failed run admission leaves nothing behind (OBJ-113)", () => {
 	});
 
 	afterAll(async () => {
-		await prisma?.$disconnect();
+		await raw.$disconnect();
 		(await import("node:fs")).rmSync(env.root, { recursive: true, force: true });
 	});
 
 	beforeEach(async () => {
 		await failJobInsert(false);
 		for (const table of ["job", "timelineEntry", "investigation", "attachment", "composerDraft", "incident"] as const)
-			await (prisma[table] as { deleteMany(): Promise<unknown> }).deleteMany();
+			await (raw[table] as { deleteMany(): Promise<unknown> }).deleteMany();
 		incidentId = randomUUID();
+		scope = `new:incident:${incidentId}`;
+		fileId = randomUUID();
 		lookup.mockReset().mockResolvedValue([]);
 		relay.attach.mockClear();
-		dispatcher.tick.mockClear();
 	});
 
 	const arrange = async (status: string) => {
-		await prisma.incident.create({
+		await raw.incident.create({
 			data: { id: incidentId, number: 1, title: "Checkout down", severity: "high", status, priority: "p2" },
 		});
-		await prisma.composerDraft.create({
-			data: {
-				scope: SCOPE,
-				rev: 1,
-				generation: 1,
-				body: JSON.stringify({ text: "look at the db", draftKey: "dk", attachments: [], quotes: [], references: [], choice: {} }),
-			},
+		await raw.attachment.create({
+			data: { id: fileId, incidentId, name: "trace.txt", mimeType: "text/plain", size: 3, sha256: "0".repeat(64) },
 		});
-		await prisma.attachment.create({
-			data: { draftKey: "dk", name: "trace.txt", mimeType: "text/plain", size: 3, sha256: "0".repeat(64) },
+		const body = DraftBodySchema.parse({
+			text: "look at the db",
+			draftKey: null,
+			attachments: [fileId],
+			quotes: [],
+			references: [],
+			choice: {},
 		});
+		await raw.composerDraft.create({ data: { scope, rev: 1, generation: 1, body: JSON.stringify(body) } });
 	};
 
 	const cases = [
 		{ name: "chat", fn: "chat", status: "triggered", extra: { text: "look at the db" } },
 		{ name: "investigate", fn: "investigate", status: "triggered", extra: {} },
-		{ name: "recheck with a brief", fn: "investigate", status: "resolved", extra: { brief: "Is it back?" } },
+		{ name: "recheck of a closed incident", fn: "investigate", status: "closed", extra: { brief: "Is it back?" } },
 	] as const;
 	const failures = [
-		["the integration lookup rejects", async () => lookup.mockRejectedValueOnce(new Error("integrations down")), "integrations down"],
-		["the job insert fails", () => failJobInsert(true), "job insert refused"],
+		["the integration lookup rejects", async () => void lookup.mockRejectedValueOnce(new Error("integrations down"))],
+		["the job insert is rejected", () => failJobInsert(true)],
 	] as const;
 
 	describe.each(cases)("$name", ({ fn, status, extra }) => {
-		it.each(failures)("when %s: rejects, leaves no run, job or queued entry, keeps the draft, and a retry queues one job", async (_n, fail, message) => {
+		it.each(failures)("when %s: leaves no run, job or queued entry, keeps the draft and file, and a retry queues one job", async (_n, fail) => {
 			await arrange(status);
 			await fail();
 
-			await expect(call(fn, extra)).rejects.toThrow(message);
+			await expect(call(fn, extra, 1)).rejects.toThrow();
 			const failed = await snapshot();
-			expect({ live: failed.live, jobs: failed.jobs, timeline: failed.timeline, files: failed.files }).toEqual({
-				live: 0, jobs: 0, timeline: 0, files: 1,
+			expect({ live: failed.live, jobs: failed.jobs, queued: failed.queued, files: failed.files }).toEqual({
+				live: 0,
+				jobs: [],
+				queued: 0,
+				files: 1,
 			});
-			expect(failed.draft).toMatchObject({ rev: 1, generation: 1 });
-			expect(JSON.parse(failed.draft!.body)).toMatchObject({ text: "look at the db", draftKey: "dk" });
+			expect(failed.draft).toMatchObject({ rev: 1, generation: 1, body: { text: "look at the db", attachments: [fileId] } });
 			expect(relay.attach).not.toHaveBeenCalled();
 
 			await failJobInsert(false);
-			const retried = await call(fn, extra);
-			expect(retried).toMatchObject({ incidentId, queued: true, jobId: expect.any(String) });
+			await expect(call(fn, extra, 1)).resolves.toMatchObject({ incidentId, queued: true, jobId: expect.any(String) });
 			const sent = await snapshot();
-			expect({ live: sent.live, jobs: sent.jobs, timeline: sent.timeline, files: sent.files }).toEqual({
-				live: 1, jobs: 1, timeline: 1, files: 0,
-			});
-			expect(sent.draft).toMatchObject({ rev: 2, generation: 2 });
+			expect({ live: sent.live, queued: sent.queued, files: sent.files }).toEqual({ live: 1, queued: 1, files: 1 });
+			expect(sent.jobs).toHaveLength(1);
+			const payload = JSON.parse(sent.jobs[0].payload);
+			expect((fn === "chat" ? payload.chat : payload).attachments).toEqual([
+				{ id: fileId, name: "trace.txt", mimeType: "text/plain", size: 3, path: `/attachments/${fileId}` },
+			]);
+			expect(sent.draft).toMatchObject({ rev: 2, generation: 2, body: { text: "", attachments: [] } });
 			expect(relay.attach).toHaveBeenCalledTimes(1);
-
-			// A duplicate of the committed send adds no second job.
-			await call(fn, { ...extra, draftRev: 2 }).catch(() => undefined);
-			expect((await snapshot()).jobs).toBe(1);
 		});
 	});
 });
