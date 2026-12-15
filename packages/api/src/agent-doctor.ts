@@ -35,6 +35,10 @@ import {
 } from "./core/harness/harness-models.service.js";
 import { HarnessProbeService } from "./core/harness/harness-probe.service.js";
 import { checksInBackground } from "./core/harness/harness-refresh.service.js";
+import {
+	SHARED_SERVERS_KEY,
+	StoredServersSchema,
+} from "./core/harness/shared-servers.js";
 import { repeatedRunWarning } from "./run-warning.js";
 
 const status = {
@@ -63,7 +67,12 @@ async function snapshot(home: string) {
 			});
 			return row ? (JSON.parse(row.value) as unknown) : undefined;
 		};
+		const servers = await db.setting.findUnique({
+			where: { key: SHARED_SERVERS_KEY },
+			select: { value: true },
+		});
 		return {
+			unreadable: servers && setReadFailure(servers.value),
 			settings: HarnessSettingsSchema.parse(
 				(await read("HARNESS")) ?? { harness: "auto" },
 			),
@@ -77,6 +86,19 @@ async function snapshot(home: string) {
 		};
 	} finally {
 		await db.$disconnect();
+	}
+}
+
+function setReadFailure(value: string): "decrypt" | "schema" | null {
+	try {
+		const key = existingEncryptionKey();
+		if (!key) return "decrypt";
+		const servers = TokenVault.fromHex(key).decryptJSON<unknown>(
+			Buffer.from(value, "base64"),
+		);
+		return StoredServersSchema.safeParse(servers).success ? null : "schema";
+	} catch {
+		return "decrypt";
 	}
 }
 
@@ -99,6 +121,14 @@ export async function agentDoctor(): Promise<string[]> {
 	const paths = homePaths();
 	const lines = repeatedRunWarning();
 	const data = await snapshot(paths.home);
+	if (data?.unreadable)
+		lines.push(
+			"PrismaLens set: can't be read by this version; nothing is sent until it is.",
+		);
+	if (data?.unreadable === "schema")
+		lines.push(
+			"This affects shared servers only. Saved instructions still go to their recipients.",
+		);
 	const settings = {
 		...(data?.settings ?? HarnessSettingsSchema.parse({ harness: "auto" })),
 		copies: await readLaunchCopies(paths),

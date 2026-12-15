@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { ApproveSharedServerInputSchema } from "./agent-setup.js";
+import { ApproveSharedServerInputSchema, SharedSetSchema } from "./agent-setup.js";
 import { heldSharedRevision } from "./agent-setup-values.js";
 
 const opened = (how: string, revision?: string, harness?: string) => ({
@@ -10,6 +10,16 @@ const opened = (how: string, revision?: string, harness?: string) => ({
 	how,
 	...(harness ? { harness } : {}),
 	...(revision !== undefined ? { sharedSet: { revision } } : {}),
+});
+
+describe("SharedSetSchema (#1180 §3.3)", () => {
+	it("defaults unreadable to false and keeps a true one", () => {
+		const set = { decided: null, instructions: "", instructionsFor: [], revision: "", servers: [] };
+		expect([
+			SharedSetSchema.parse(set).unreadable,
+			SharedSetSchema.parse({ ...set, unreadable: true }).unreadable,
+		]).toEqual([false, true]);
+	});
 });
 
 describe("ApproveSharedServerInputSchema (#1180 §3.3)", () => {
