@@ -760,8 +760,11 @@ jobs:
       - name: Point the tests at the fixture
         run: echo "PRISMALENS_LEGACY_HOME=$RUNNER_TEMP/legacy-home-0.5.11" >> "$GITHUB_ENV"
 
-      - name: Build the product schema for compatibility manifest tests
-        run: pnpm --filter "@prismalens/config..." build
+      # Script tests also read the built compatibility schema.
+      - name: Agent facts name their pins
+        run: |
+          pnpm --filter "@prismalens/config..." build
+          node scripts/agent-facts.mjs check
 
       # Short: Chrome's SingletonSocket under the run root's temp must fit a 108-byte Unix socket path.
       - name: Point the home and temp at the sentinel
@@ -773,11 +776,6 @@ jobs:
       - name: Home sentinel
         if: ${{ !cancelled() }}
         run: node scripts/home-sentinel.mjs prove "$RUNNER_TEMP/hs"
-
-      # Every registry fact's `verifiedAt` against the pins, here so `CI gate` holds a pin bump whose
-      # source-read facts nobody re-read (#1101). The registry is read from the built config package.
-      - name: Agent facts name their pins
-        run: node scripts/agent-facts.mjs check
 
   # Playwright (e2e-browser.yml, called here so `CI gate` can wait on it): only when the app or the UI changed.
   e2e:

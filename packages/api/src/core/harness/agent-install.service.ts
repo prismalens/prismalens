@@ -37,6 +37,7 @@ import type { AgentChannels } from "./agent-channels.js";
 export { AgentInstallError };
 
 export interface StagedAgent {
+	archiveUrl?: string;
 	args?: string[];
 	tmp?: string;
 	component: ComponentId;
@@ -45,6 +46,16 @@ export interface StagedAgent {
 	pathDirs: string[];
 	env: Record<string, string>;
 	signal?: AbortSignal;
+}
+
+function expectedVersion({ component, version, archiveUrl }: StagedAgent) {
+	if (component !== "cursor" || !archiveUrl) return version;
+	// The registry gives the date, but Cursor prints the exact build in its download path.
+	const build =
+		/^https:\/\/downloads\.cursor\.com\/lab\/((\d+\.\d+\.\d+)-[a-f0-9]+)\//.exec(
+			archiveUrl,
+		);
+	return build?.[2] === version ? build[1] : version;
 }
 
 export async function qualifyAgent(staged: StagedAgent) {
@@ -98,7 +109,10 @@ export async function qualifyAgent(staged: StagedAgent) {
 			)?.[row.adapterPackage ?? ""];
 			if (bundled?.version !== version || bundled.script !== basename(entry))
 				throw new AgentInstallError("version");
-		} else if ((await versionOf(entry, 5000, env, home, signal)) !== version) {
+		} else if (
+			(await versionOf(entry, 5000, env, home, signal)) !==
+			expectedVersion(staged)
+		) {
 			throw new AgentInstallError("version");
 		}
 		const prepared = await isolateCheck(
@@ -460,6 +474,7 @@ export class AgentInstallService {
 			const entrySha256 = await digest(files.entry);
 			try {
 				await this.options.qualify({
+					archiveUrl: artifact.kind === "archive" ? artifact.url : undefined,
 					component,
 					version,
 					...files,
