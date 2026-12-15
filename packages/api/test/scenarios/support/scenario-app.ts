@@ -118,16 +118,26 @@ export class ScenarioApp {
 			const { HARNESS_IDS, HARNESS_REGISTRY } = await import(
 				"@prismalens/config/harness"
 			);
-			const { HarnessService } = await import(
-				"../../../src/core/harness/harness.service.js"
-			);
-			// The fake adapters are on PATH; a run takes them only when opted in.
-			await app.get(HarnessService).updateSettings({
-				ownAdapter: Object.fromEntries(
-					HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].adapterPackage).map(
-						(id) => [id, true],
+			const { setting } = await this.prisma();
+			const row = await setting.findUnique({ where: { key: "HARNESS" } });
+			const stored = JSON.parse(row?.value ?? '{"harness":"auto"}');
+			// The fake adapters are on PATH and need opting in. Written directly: updateSettings
+			// probes each changed agent, and Auto then ranks that one above the unprobed rest.
+			const value = JSON.stringify({
+				...stored,
+				ownAdapter: {
+					...Object.fromEntries(
+						HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].adapterPackage).map(
+							(id) => [id, true],
+						),
 					),
-				),
+					...stored.ownAdapter,
+				},
+			});
+			await setting.upsert({
+				where: { key: "HARNESS" },
+				update: { value, type: "json" },
+				create: { key: "HARNESS", value, type: "json", category: "ai" },
 			});
 		}
 	}
