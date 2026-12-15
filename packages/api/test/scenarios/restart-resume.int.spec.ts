@@ -6,10 +6,6 @@ import type { CanonicalEvent, RestartSummary } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
-import {
 	eventually,
 	type Investigation,
 	ScenarioApp,
@@ -18,20 +14,17 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 184_000 }); // slowest test 61277 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
-/** One step (an alert's run, a resumed run's end) takes 1-5 s here and up to 30 s with 8 busy loops on 4 cores (#937). */
+/** One step (a thread's first run, a resumed run's end) takes 1-5 s here and up to 30 s with 8 busy loops on 4 cores (#937). */
 const STEP_MS = 90_000;
 /** A walk waits on up to five steps. */
 const WALK_TEST_MS = 5 * STEP_MS;
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 2 * STEP_MS);
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -66,35 +59,10 @@ const restartMessages = (events: CanonicalEvent[]): OperatorMessage[] =>
 			e.kind === "operator_message" && Boolean(e.via?.restart),
 	);
 
-/** The alert starts a run on its own at critical; `session` picks the scripted agent. */
 async function work(service: string, session: string) {
-	await pl.serviceWithRepo(service);
-	const alert = am.fire({
-		labels: {
-			alertname: `${service} fake-session:${session}`,
-			service,
-			severity: "critical",
-		},
-		annotations: { summary: `${service} is slow` },
-	});
-	expect(
-		(await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] }))
-			.status,
-	).toBeLessThan(300);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		`the ${service} incident`,
-		STEP_MS,
-	);
-	const [started] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		`the ${service} run`,
-		STEP_MS,
-	);
-	await heldAtTool(started.id);
-	return started.id;
+	const id = await pl.startChat(`${service} fake-session:${session}`, "auto");
+	await heldAtTool(id);
+	return id;
 }
 
 /** The scripted agent has run its first tool and now waits for a release. */
@@ -157,32 +125,7 @@ const summary = () => pl.api<NonNullable<RestartSummary>>("/restart");
 // #1365: a restart closes every pending ask; Windows resumes this one, so the row runs there too.
 describe("Walk #1365: an ask a restart cut off is closed, and only a fresh one authorizes", () => {
 	it("Given a pending approval, When PrismaLens restarts in order, Then the old ask closes once as restarted and refuses replies, and only the fresh ask authorizes one effect", async () => {
-		await pl.serviceWithRepo("asking");
-		const alert = am.fire({
-			labels: {
-				alertname: "asking fake-session:ask-restart",
-				service: "asking",
-				severity: "medium",
-			},
-		});
-		await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] });
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"the asking incident",
-			STEP_MS,
-		);
-		await pl.api(`/incidents/${incident.id}/investigate`, {
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		});
-		const [started] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the asking run",
-			STEP_MS,
-		);
-		const id = started.id;
+		const id = await pl.startChat("asking fake-session:ask-restart");
 		const [old] = asksOf(
 			await eventually(
 				() => eventsOf(id),
@@ -233,7 +176,7 @@ describe("Walk #1365: an ask a restart cut off is closed, and only a fresh one a
 // #1334: OpenCode holds its Ask-always rules in its launch config, not its session, so a resumed
 // process without them runs the cut command unasked. This fake asks only when the config says so.
 describe("Walk #1334: a resumed turn never runs a call its closed ask was gating", () => {
-	it("Given OpenCode in Ask always and a thread started at the settings' level, When PrismaLens restarts with its ask pending, Then the resumed agent asks again and runs nothing until that ask is approved", async () => {
+	it("Given OpenCode in Ask always and a supervised thread, When PrismaLens restarts with its ask pending, Then the resumed agent asks again and runs nothing until that ask is approved", async () => {
 		const probes = () =>
 			fakeEffects(pl.fakeState)
 				.filter((e) => e.toolCallId.startsWith("call_probe_"))
@@ -241,16 +184,7 @@ describe("Walk #1334: a resumed turn never runs a call its closed ask was gating
 		const before = (await pl.api<{ harness: string }>("/settings/harness")).harness;
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode", accessLevels: { opencode: "supervised" } } });
 		try {
-			await pl.serviceWithRepo("probing");
-			const alert = am.fire({
-				labels: { alertname: "probing fake-session:opencode-ask-restart", service: "probing", severity: "medium" },
-			});
-			await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] });
-			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "the probing incident", STEP_MS);
-			// No level on the start: the run takes the settings' level, as a thread the composer starts does.
-			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: {} });
-			const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the probing run", STEP_MS);
-			const id = started.id;
+			const id = await pl.startChat("probing fake-session:opencode-ask-restart");
 			const [old] = asksOf(await eventually(() => eventsOf(id), (events) => asksOf(events).length === 1, "the probe's ask", STEP_MS));
 
 			await restart();
@@ -319,7 +253,19 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 	}, WALK_TEST_MS);
 
 	it("Given a run whose workspace was deleted, When PrismaLens restarts, Then the run resumes in a rebuilt one", async () => {
-		const id = await work("gone", "live-resume");
+		const project = await pl.api<{ id: string }>("/repositories/source", {
+			method: "POST",
+			body: { source: pl.localRepo("gone") },
+		});
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: {
+				subject: { kind: "project", repositoryId: project.id },
+				text: "gone fake-session:live-resume",
+				accessLevel: "auto",
+			},
+		});
+		await heldAtTool(id);
 		const { workspace } = await run(id);
 		const dirs = [workspace?.cwd, ...(workspace?.repos.map((r) => r.dir) ?? [])];
 		expect(dirs.some(Boolean)).toBe(true);
@@ -346,7 +292,7 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(done.status).toBe("completed");
 	}, WALK_TEST_MS);
 
-	it("Given four incidents each with a working run, When PrismaLens restarts once, Then all four resume within the dispatch cap of three", async () => {
+	it("Given four threads each with a working run, When PrismaLens restarts once, Then all four resume within the dispatch cap of three", async () => {
 		const cap = 3;
 		const setTotal = (total: number | null) =>
 			pl.api("/settings/harness", { method: "PATCH", body: { concurrency: { total } } });

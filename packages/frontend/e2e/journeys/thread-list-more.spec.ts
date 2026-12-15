@@ -144,7 +144,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			single([...older, settled, failed, asks, live]),
 		);
 
-		await page.goto("/incidents");
+		await page.goto("/new");
 		const list = page.getByTestId("thread-list");
 		const needs = list.getByTestId("thread-section-needs");
 		await expect(needs).toContainText("Needs you");
@@ -216,7 +216,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			]),
 		);
 
-		await page.goto("/incidents");
+		await page.goto("/new");
 		const rows = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
@@ -265,7 +265,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			);
 		});
 
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await hydrated(page);
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search")).toBeVisible();
@@ -494,7 +494,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		);
 
 		// Ctrl Shift O opens Home
-		await page.goto("/incidents");
+		await page.goto("/settings");
 		await expect(page.getByTestId("thread-list")).toBeVisible();
 		await page.evaluate(() =>
 			(document.activeElement as HTMLElement | null)?.blur(),
@@ -517,7 +517,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		const xss = "<img src=x onerror=alert(1)>";
 		await serveFeed(page, () => single([threadRow({ title: xss })]));
 
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await expect(
 			page.getByTestId("thread-row").getByTestId("row-title"),
 		).toHaveText(xss);

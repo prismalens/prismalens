@@ -48,7 +48,7 @@ test.describe("#979 - schedules", () => {
 		const { id } = (await created.json()) as { id: string };
 
 		// Schedules live under Settings → Triggers (#1020).
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await page.getByTestId("sidebar").getByTestId("nav-settings").click();
 		await page.getByTestId("settings-nav-triggers").click();
 		await expect(page).toHaveURL(/\/settings\?tab=triggers$/);

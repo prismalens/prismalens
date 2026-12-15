@@ -3,25 +3,18 @@
 
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 45_000 }); // slowest test 14840 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
 
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 
 afterAll(async () => {
-	await am.close();
 	await pl.dispose();
 });
 
@@ -37,35 +30,8 @@ async function events(runId: string): Promise<CanonicalEvent[]> {
 const cancel = (runId: string, sessionId: string) =>
 	pl.fetchAs("POST", `${threadPath(runId)}/subagents/${sessionId}/cancel`, {});
 
-/** The run a person starts on a fresh alert, so its asks wait for them. */
 async function startRun(service: string, session: string): Promise<string> {
-	await pl.serviceWithRepo(service);
-	const alert = am.fire({
-		labels: {
-			alertname: `${service}Slow fake-session:${session}`,
-			service,
-			severity: "medium",
-		},
-		annotations: { summary: `${service} latency` },
-	});
-	await am.post(pl.webhookUrl, pl.webhookToken);
-	const [incident] = await eventually(
-		() => pl.incidentFor(alert.fingerprint),
-		(found) => found.length === 1,
-		"an incident carrying the alert",
-	);
-	if (!incident) throw new Error("no incident");
-	await pl.api(`/incidents/${incident.id}/investigate`, {
-		method: "POST",
-		body: { accessLevel: "supervised" },
-	});
-	const [run] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		"the run started",
-	);
-	if (!run) throw new Error("no run");
-	return run.id;
+	return pl.startChat(`${service}Slow fake-session:${session}`);
 }
 
 describe("Walk: the user answers a sub-agent's ask and stops it where its agent allows (#1025)", () => {
@@ -114,8 +80,8 @@ describe("Walk: the user answers a sub-agent's ask and stops it where its agent 
 
 		const all = await eventually(
 			() => events(runId),
-			(evs) => evs.some((e) => e.kind === "report"),
-			"the run's report",
+			(evs) => evs.some((e) => e.kind === "branch_done" && e.reason === "submitted"),
+			"the parent to finish",
 			60_000,
 		);
 		const ends = Object.fromEntries(
