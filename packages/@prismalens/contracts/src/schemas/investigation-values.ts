@@ -21,6 +21,13 @@ export function modelSubstituted(f: RunFidelity): boolean {
 /** Characters of one artifact's HTML (#871). */
 export const ARTIFACT_HTML_CHARS = 200_000;
 
+// Match the schema's code-point limit without loading Zod when a thread opens.
+export function fitsArtifactHtml(html: string): boolean {
+	if (html.length <= ARTIFACT_HTML_CHARS) return true;
+	if (html.length > ARTIFACT_HTML_CHARS * 2) return false;
+	return Array.from(html).length <= ARTIFACT_HTML_CHARS;
+}
+
 /**
  * The level a run ran at: the recorded one, else the asked one, else a #778
  * level id (a row with no `agentMode` predates #808, whose ids are agent modes).

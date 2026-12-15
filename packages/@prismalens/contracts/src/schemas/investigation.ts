@@ -173,7 +173,7 @@ export const RecordedHypothesisSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RecordedHypothesis = z.infer<typeof RecordedHypothesisSchema>;
 
-// Zod counts Unicode code points. Use this same check before drawing a stored page (#871).
+// Keep the tool and stored page on the same code-point cap (#871).
 export const ArtifactHtmlSchema = /* @__PURE__ */ lazySchema(() =>
 	z.string().min(1).max(ARTIFACT_HTML_CHARS),
 );
