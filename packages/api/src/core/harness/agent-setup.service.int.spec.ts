@@ -594,6 +594,24 @@ describe("a stored set this version can't read", () => {
 		expect(items).toMatchObject([unreadableRow]);
 	});
 
+	it("What loads keeps the failed set row among its 500 rows when 500 skills are on disk", async () => {
+		await breakStoredSet();
+		const skills = join(home, ".claude", "skills");
+		try {
+			for (let i = 0; i < 500; i++) {
+				mkdirSync(join(skills, `s${i}`), { recursive: true });
+				writeFileSync(join(skills, `s${i}`, "SKILL.md"), "x");
+			}
+			const { items } = await service.loadout({ id: "claude-code" });
+			expect([items.length, items.filter((i) => i.name === "PrismaLens set")]).toEqual([
+				500,
+				[{ ...unreadableRow, path: null, disk: false, reported: null }],
+			]);
+		} finally {
+			rmSync(skills, { recursive: true, force: true });
+		}
+	});
+
 	it("delivers no shared server and no stored value to a run, over ACP or through a run file", async () => {
 		await breakStoredSet(["claude-code", runFileAgent.id]);
 		const cwd = join(env.root, "unreadable-ws");

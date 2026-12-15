@@ -915,9 +915,9 @@ export function SharedSetView({
 					<>
 						<span className="text-warn" role="status">
 							Can't be read by this version
-						</span>{" "}
-						Your servers are still saved. Open the version that saved them to
-						make changes.
+						</span>
+						. Your servers are still saved. Agents won't receive them while the
+						set is unreadable.
 					</>
 				) : (
 					s.sentence

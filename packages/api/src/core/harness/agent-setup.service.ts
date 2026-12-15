@@ -694,7 +694,8 @@ export class AgentSetupService {
 		// Claude's init names servers and skills without a path: matched by kind, name and scope,
 		// and only to a row no other row shares that with.
 		const pathless = (i: LoadedItem) => `${i.kind}\0${i.name}\0${i.scope}`;
-		const rows = [...disk, ...ours];
+		// Keep the set warning inside the response cap even when disk items fill it.
+		const rows = unreadable ? [...ours, ...disk] : [...disk, ...ours];
 		const twins = new Map<string, number>();
 		for (const i of rows)
 			twins.set(pathless(i), (twins.get(pathless(i)) ?? 0) + 1);
