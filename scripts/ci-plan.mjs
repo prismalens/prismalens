@@ -35,6 +35,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { checkEncoding } from "./check-encoding.mjs";
 
 /** @typedef {"code" | "e2e" | "intake" | "ship" | "full" | "agents" | "scan" | "installer" | "ownership" | "sim"} Tier */
 /** @type {Tier[]} */
@@ -231,7 +232,7 @@ const OUTSIDE = [
 	[/^\.github\/workflows\//, []],
 	// Scripts whose tests run in `lint` and that only other workflows, the nightly or a person run.
 	[
-		/^scripts\/(admission-rows|admission-row|rehearsal-record|ci-plan|ci-gate-report|ci-local|ci-cache|nightly-version|workflow-pins|workflow-publishers|acp-registry-snapshot|sync-models|agent-facts|agent-report-rows|agent-terms|audit-verdict|health-report|mirror-plan|mirror-release|mutation-report|prune-nightlies|release-artifacts|release-complete|release-notes|report-failure|check-release-paths|dependabot-app-lock|no-pinned-versions|spdx-headers|docs-check|check-powershell|check-spawn-hidden|quarantine-check|positioning|install-hooks|setup-worktree|e2e-libs|cross-os-app-boot|replay-fixture|packed-telemetry-check)(\.test)?\.mjs$/,
+		/^scripts\/(admission-rows|admission-row|rehearsal-record|ci-plan|ci-gate-report|ci-local|ci-cache|nightly-version|workflow-pins|workflow-publishers|acp-registry-snapshot|sync-models|agent-facts|agent-report-rows|agent-terms|audit-verdict|health-report|mirror-plan|mirror-release|mutation-report|prune-nightlies|release-artifacts|release-complete|release-notes|report-failure|check-release-paths|dependabot-app-lock|no-pinned-versions|spdx-headers|docs-check|check-encoding|check-powershell|check-spawn-hidden|quarantine-check|positioning|install-hooks|setup-worktree|e2e-libs|cross-os-app-boot|replay-fixture|packed-telemetry-check)(\.test)?\.mjs$/,
 		[],
 	],
 	[
@@ -794,6 +795,11 @@ async function main(/** @type {NodeJS.ProcessEnv} */ env) {
 	/** @type {string[] | null} */
 	let affected = null;
 	if (event === "pull_request") {
+		const damaged = await checkEncoding("HEAD^1", "HEAD");
+		if (damaged.length)
+			throw new Error(
+				`Possible double-encoded UTF-8. Restore the original text at:\n${damaged.join("\n")}`,
+			);
 		files = gh([
 			"api",
 			"--paginate",
