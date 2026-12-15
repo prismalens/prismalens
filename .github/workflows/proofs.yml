@@ -405,13 +405,7 @@ jobs:
 
   agent-legs:
     name: Agents with a pin
-    # Not on an ordinary PR or a push to main: they run nightly, on a release PR, a pin bump and a PR labelled
-    # `full-ci` or `tool-search`. A PR with no code runs them, so the called workflow is never all skipped.
-    if: >-
-      inputs.agents && (!inputs.ci || !inputs.code ||
-      startsWith(github.head_ref, 'release-please--') || startsWith(github.head_ref, 'pin-bump/') ||
-      contains(github.event.pull_request.labels.*.name, 'full-ci') ||
-      contains(github.event.pull_request.labels.*.name, 'tool-search'))
+    if: inputs.agents
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:

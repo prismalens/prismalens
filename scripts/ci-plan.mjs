@@ -16,7 +16,7 @@
 //           `api` "false" then skips the api's shards, its floors and its clock-ahead run, and `packages` "false" the
 //           other packages' unit tests.
 //   full    "true": a release PR, a change to the CLI itself, or a path the release proofs read; `proofs.yml` runs its OS and service proofs.
-//   agents  "true": the engine, agent-host or agent-adapters closure changed; the qualification legs run (`proofs.yml`).
+//   agents  "true": run the agent qualification legs (`proofs.yml`).
 //   reused  "true": a release PR that changes only release metadata (manifests: their version); unit tests, the clock-ahead
 //           run, e2e and lint do not repeat, the shipping proofs still run, and `Base run passed` waits for the base's push run.
 //   defer   "true": a draft release PR; nothing runs and `CI gate` stays red until it is marked ready.
@@ -101,6 +101,12 @@ export const countsAsProof = (jobNames) =>
  */
 export const firstProof = (candidates, jobNamesOf) =>
 	candidates.find((c) => countsAsProof(jobNamesOf(c)));
+
+const QUALIFICATION_INPUTS = [
+	/^packages\/@prismalens\/providers\/src\/agent\/[^/]+\/pin\.json$/,
+	/^packages\/@prismalens\/engine\/(scripts|src\/(runner|adapter))\//,
+	/^packages\/@prismalens\/agent-host\/src\/registry\/(agents\/|facts\.ts$)/,
+];
 
 /** The files the import scan's strace gate proves (#1239 (d) 5): the scan, the readers it runs, the gate. */
 export const SCAN_PATHS = [
@@ -244,10 +250,6 @@ const OUTSIDE = [
 		/^scripts\/(agent-probe|agent-locks|agent-pins|agent-bump|agent-adapter-sdk|admission-fake)(\.test)?\.(mjs|d\.mts)$/,
 		["agents"],
 	],
-	[
-		/^packages\/@prismalens\/providers\/src\/agent\/[^/]+\/pin\.json$/,
-		["agents"],
-	],
 	[/^scripts\/agent-locks\//, ["agents"]],
 	// Only release.yml runs the upgrade chain; its tests run in `lint`.
 	[/^scripts\/(packed-upgrade-chain|lib\/upgrade-chain)(\.test)?\.mjs$/, []],
@@ -308,7 +310,7 @@ const OUTSIDE = [
 	// What every package builds from.
 	[
 		/^(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|tsconfig\.base\.json|patches\/.*)$/,
-		["code", "e2e", "intake", "ship", "agents", "ownership", "sim"],
+		["code", "e2e", "intake", "ship", "ownership", "sim"],
 	],
 ];
 
@@ -425,16 +427,6 @@ export function plan(input) {
 			draft: true,
 			reason: DRAFT_REASON,
 		};
-	const labels = input.labels ?? [];
-	const headRef = input.headRef ?? "";
-	// Mirrors proofs.yml's `agent-legs` condition: an ordinary PR with code leaves them to main.
-	const agentLegs =
-		result.agents &&
-		(!result.code ||
-			headRef.startsWith("release-please--") ||
-			headRef.startsWith("pin-bump/") ||
-			labels.includes("full-ci") ||
-			labels.includes("tool-search"));
 	const affected = input.affected ?? [];
 	return {
 		...result,
@@ -446,7 +438,7 @@ export function plan(input) {
 				result.sim ||
 				result.full ||
 				result.scan ||
-				agentLegs),
+				result.agents),
 		api: result.units === "all" || affected.includes("@prismalens/api"),
 		packages:
 			result.units === "all" || affected.some((p) => p !== "@prismalens/api"),
@@ -619,6 +611,21 @@ function planFull({
 	for (const [tier, names] of Object.entries(TIER_PACKAGES))
 		if (names.some((p) => affected.includes(p)))
 			need.add(/** @type {Tier} */ (tier));
+	// A graph hit alone waits for an opt-in. Explicit proof inputs still qualify beside source changes.
+	if (
+		!fromOutside.has("agents") &&
+		!headRef.startsWith("pin-bump/") &&
+		!labels.includes("tool-search")
+	)
+		need.delete("agents");
+	if (
+		files.some(
+			(file) =>
+				!file.endsWith(".test.ts") &&
+				QUALIFICATION_INPUTS.some((pattern) => pattern.test(file)),
+		)
+	)
+		need.add("agents");
 	if (files.every((f) => DATA.some((p) => p.test(f)))) need.delete("ownership");
 	if (directlyChangesCli(files)) {
 		need.add("full");
