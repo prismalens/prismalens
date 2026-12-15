@@ -322,6 +322,8 @@ async function verified(component: ComponentId, dir: string, hash = digest) {
 			pathDirs,
 		};
 	} catch (error) {
+		if (error instanceof AgentInstallError && error.code === "archive")
+			return false;
 		if (absent(error) || error instanceof SyntaxError) return false;
 		throw error;
 	}

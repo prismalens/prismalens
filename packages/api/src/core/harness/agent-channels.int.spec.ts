@@ -682,6 +682,7 @@ describe("a manifest from a newer app", () => {
 		const subject = channels();
 		routes.set("/compat.json", manifest("first"));
 		await subject.refresh();
+		expect(await subject.compatibility()).toEqual(manifest("first"));
 		vi.setSystemTime(start + 61 * 60_000);
 		routes.set("/compat.json", {
 			...manifest("second"),

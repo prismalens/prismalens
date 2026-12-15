@@ -205,6 +205,16 @@ describe("agent-compat Cursor zero-padded dates", () => {
 		});
 	});
 
+	it.each(["2026.12.10", "2026.09.04"])("distinguishes exact Cursor builds on %s", (date) => {
+		const version = `${date}-bbb5732`;
+		const rules = cursor(`=${version}`);
+		expect(AgentCompatSchema.safeParse(rules).success).toBe(true);
+		expect(rate(rules, "cursor", version, "linux")).toEqual({
+			rating: "broken", note: "bad build",
+		});
+		expect(rate(rules, "cursor", `${date}-aaa1111`, "linux")).toEqual({ rating: "supported" });
+	});
+
 	it("keeps a broken range effective on a semver prerelease", () => {
 		const compat = { schema: 1 as const, components: { opencode: cursor(">=2.5.0 <2.6.0").components.cursor } };
 		expect(rate(compat, "opencode", "2.5.1-beta.1", "linux")).toEqual({
@@ -262,6 +272,9 @@ describe("agent-compat Cursor zero-padded dates", () => {
 	};
 
 	it("compares padded Cursor requirements against the installed build", () => {
+		expect(ratePair(mixed, { codex: "0.180.0", cursor: "2026.08.31-aaa1111" }, "linux")).toEqual({
+			component: "codex", version: "0.180.0", rating: "broken", note: "requires cursor >=2026.09.01",
+		});
 		expect(ratePair(mixed, { codex: "0.180.0", cursor: "2026.09.02-aaa1111" }, "linux")).toEqual({
 			component: "codex", version: "0.180.0", rating: "graceful", note: "slow",
 		});

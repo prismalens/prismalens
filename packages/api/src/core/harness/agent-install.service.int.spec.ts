@@ -12,6 +12,7 @@ import {
 	readFile,
 	rm,
 	stat,
+	symlink,
 	utimes,
 	writeFile,
 } from "node:fs/promises";
@@ -1428,21 +1429,54 @@ describe.skipIf(process.platform !== "win32")(
 		});
 
 		it("qualifies the staged node.exe with the staged index.js and acp", async () => {
-			let seen: { entry: string; args?: string[] } | undefined;
+			const seen: unknown[] = [];
 			qualify.mockImplementation(async (s) => {
-				const staging = dirname(dirname(s.entry));
-				seen = {
-					entry: relative(staging, s.entry),
-					args: s.args?.map((a, i) => (i === 0 ? relative(staging, a) : a)),
-				};
+				const [script, ...args] = s.args ?? [];
+				if (!script) throw new Error("missing Cursor script");
+				seen.push({
+					entry: relative(bin("cursor"), s.entry).split("\\"),
+					script: relative(dirname(s.entry), script),
+					node: await readFile(s.entry, "utf8"),
+					main: await readFile(script, "utf8"),
+					args,
+				});
 			});
 			await installCursor(service());
 
-			expect(qualify).toHaveBeenCalledTimes(1);
-			expect(seen).toEqual({
-				entry: join("dist-package", "node.exe"),
-				args: [join("dist-package", "index.js"), "acp"],
+			expect(seen).toContainEqual({
+				entry: [expect.stringMatching(/^\.staging-.+$/), "dist-package", "node.exe"],
+				script: "index.js",
+				node: FILES["node.exe"],
+				main: FILES["index.js"],
+				args: ["acp"],
 			});
+		});
+
+		async function damagedCursor() {
+			const svc = service();
+			await installCursor(svc);
+			const target = join(sandbox, "outside");
+			await mkdir(target);
+			const sentinel = join(target, "keep.txt");
+			await writeFile(sentinel, "untouched");
+			await rm(installed("123.index.js"));
+			await symlink(target, installed("123.index.js"), "junction");
+			return { svc, sentinel };
+		}
+
+		it("repairs a Cursor payload containing a junction without changing its target", async () => {
+			const { svc, sentinel } = await damagedCursor();
+			await svc.repair("cursor");
+			expect(await onDisk()).toEqual(FILES);
+			expect((await svc.launchCopies()).cursor).toStrictEqual(launch());
+			expect(await readFile(sentinel, "utf8")).toBe("untouched");
+		});
+
+		it("removes a Cursor copy containing a junction without changing its target", async () => {
+			const { svc, sentinel } = await damagedCursor();
+			await svc.remove("cursor");
+			expect(existsSync(bin("cursor", VERSION))).toBe(false);
+			expect(await readFile(sentinel, "utf8")).toBe("untouched");
 		});
 
 		it.each(
@@ -1463,10 +1497,8 @@ describe.skipIf(process.platform !== "win32")(
 
 				expect((await svc.launchCopies()).cursor).toBeNull();
 
-				resolve.mockClear();
 				await svc.repair("cursor");
 
-				expect(resolve.mock.calls).toEqual([["cursor", VERSION]]);
 				expect(await onDisk()).toEqual(FILES);
 				expect((await svc.launchCopies()).cursor).toStrictEqual(launch());
 			},

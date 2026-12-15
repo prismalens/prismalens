@@ -14,7 +14,7 @@ export function comparableAgentVersion(id: string, text: string): string {
 	if (managedComponents[id as ComponentId]?.versionFormat !== "calendar")
 		return text;
 	return text.replace(
-		/(^|[\s|<>=~^])(\d{4})\.(\d{2})\.(\d{2})(?=$|[\s|])/g,
+		/(^|[\s|<>=~^])(\d{4})\.(\d{2})\.(\d{2})(?=$|[\s|-])/g,
 		(_, prefix, year, month, day) =>
 			prefix + year + "." + Number(month) + "." + Number(day),
 	);
@@ -76,11 +76,20 @@ function release(id: string, version: string) {
 }
 
 function matches(id: string, version: string, constraint: string) {
-	return satisfies(
-		comparableAgentVersion(id, release(id, version)),
-		comparableAgentVersion(id, constraint),
-		{ includePrerelease: true },
-	);
+	const date = release(id, version);
+	// A date-only alternative covers all builds that day. A build constraint keeps the hash.
+	return constraint
+		.split("||")
+		.some((range) =>
+			satisfies(
+				comparableAgentVersion(
+					id,
+					/\d{4}\.\d+\.\d+-/.test(range) ? version : date,
+				),
+				comparableAgentVersion(id, range),
+				{ includePrerelease: true },
+			),
+		);
 }
 
 // The writer stays strict. Older apps can still apply known rules from a newer writer.

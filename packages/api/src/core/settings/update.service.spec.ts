@@ -3,14 +3,14 @@
 
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { Logger } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
-import type { AgentInstallService } from "../harness/agent-install.service.js";
+import { AgentInstallService } from "../harness/agent-install.service.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
 import { restartExitCode } from "../lifecycle/restart-exit.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
@@ -521,19 +521,41 @@ describe("autoInstallTick and managed agent releases", () => {
 	}
 
 	it("sweeps old agent files hourly even when network checks are off", async () => {
-		const { s, sweep, refresh, settings } = withAgents(async () => {});
+		const installs = new AgentInstallService({ home: workspace, qualify: async () => {} });
+		const refresh = vi.fn(async () => {});
+		let pending = Promise.resolve();
+		const { s, settings } = service({
+			agents: {
+				refresh,
+				sweep: () => {
+					pending = installs.sweep();
+					return pending;
+				},
+			},
+		});
 		settings.set("update.prefs", checksOff);
-		const start = s.now();
-		let now = start + 3_600_000;
+		const dir = join(workspace, "tmp");
+		const age = (name: string) => {
+			const path = join(dir, name);
+			mkdirSync(path, { recursive: true });
+			writeFileSync(join(path, "download"), "partial");
+			utimesSync(path, 1, 1);
+		};
+		age("agents-first");
+		age("keep");
+		let now = s.now() + 3_600_000;
 		s.now = () => now;
-		await s.autoInstallTick();
-		expect(sweep.mock.calls).toEqual([[]]);
-		now += 60_000;
-		await s.autoInstallTick();
-		expect(sweep.mock.calls).toEqual([[]]);
-		now += 3_540_000;
-		await s.autoInstallTick();
-		expect(sweep.mock.calls).toEqual([[], []]);
+		const remaining = async () => {
+			await s.autoInstallTick();
+			await pending;
+			return readdirSync(dir).sort();
+		};
+		expect(await remaining()).toEqual(["keep"]);
+		age("agents-next");
+		now += 3_599_999;
+		expect(await remaining()).toEqual(["agents-next", "keep"]);
+		now += 1;
+		expect(await remaining()).toEqual(["keep"]);
 		expect(refresh.mock.calls).toEqual([]);
 	});
 
