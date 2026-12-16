@@ -1,6 +1,6 @@
 {
 	"version": 1,
-	"updatedAt": "2026-12-15T00:00:00Z",
+	"updatedAt": "2026-12-16T00:00:00Z",
 	"source": "https://models.dev/api.json",
 	"harnesses": {
 		"opencode": {
@@ -162,26 +162,26 @@
 				},
 				{
 					"id": "opencode/deepseek-v4.1-flash",
-					"name": "DeepSeek V4.1 Flash",
+					"name": "DeepSeek V4.1 Flash 1214",
 					"status": "current",
 					"maker": "deepseek"
 				},
 				{
 					"id": "opencode/deepseek-v4.1-flash-fast",
-					"name": "DeepSeek V4.1 Flash Fast",
+					"name": "DeepSeek V4.1 Flash 1214 Fast",
 					"status": "current",
 					"maker": "deepseek"
 				},
 				{
 					"id": "opencode/deepseek-v4.1-flash-free",
-					"name": "DeepSeek V4.1 Flash Free",
+					"name": "DeepSeek V4.1 Flash 1214 Free",
 					"status": "current",
 					"training": true,
 					"maker": "deepseek"
 				},
 				{
 					"id": "opencode/deepseek-v4.1-flash-ultra-fast",
-					"name": "DeepSeek V4.1 Flash Ultra Fast",
+					"name": "DeepSeek V4.1 Flash 1214 Ultra Fast",
 					"status": "current",
 					"maker": "deepseek"
 				},
