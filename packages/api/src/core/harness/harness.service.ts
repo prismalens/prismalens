@@ -90,7 +90,11 @@ import {
 	type UseDefault,
 	UseDefaultSchema,
 } from "@prismalens/contracts/schemas";
-import { localDefault, prismalensLaunchPolicy } from "@prismalens/engine";
+import {
+	CheckNotIsolatedError,
+	localDefault,
+	prismalensLaunchPolicy,
+} from "@prismalens/engine";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
@@ -1156,21 +1160,28 @@ export class HarnessService implements OnApplicationBootstrap {
 		isolated: boolean,
 	): Promise<HarnessProbeResult> {
 		const running = this.inFlight.get(inst.key);
-		if (running?.runtimeKey === guard.key && (!isolated || running.isolated))
-			return running.result;
-		const result = this.probe
-			.check(inst.harness, runtime, guard, seq, {
+		if (running?.runtimeKey === guard.key) {
+			if (isolated === running.isolated) return running.result;
+			if (!isolated) {
+				// An isolated sweep can decline before launch. Only the explicit caller can retry.
+				return running.result.catch((error: unknown) => {
+					if (!(error instanceof CheckNotIsolatedError)) throw error;
+					return this.check(inst.harness, { instance: inst.id });
+				});
+			}
+		}
+		const run = async () => {
+			const answer = await this.probe.check(inst.harness, runtime, guard, seq, {
 				...(isolated ? { requireIsolation: true } : {}),
 				key: inst.key,
-			})
-			.then((answer) => {
-				void this.persistChecks();
-				return answer;
-			})
-			.finally(() => {
-				if (this.inFlight.get(inst.key)?.result === result)
-					this.inFlight.delete(inst.key);
 			});
+			void this.persistChecks();
+			return answer;
+		};
+		const result = run().finally(() => {
+			if (this.inFlight.get(inst.key)?.result === result)
+				this.inFlight.delete(inst.key);
+		});
 		this.inFlight.set(inst.key, { runtimeKey: guard.key, isolated, result });
 		return result;
 	}
