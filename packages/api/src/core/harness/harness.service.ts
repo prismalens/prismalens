@@ -720,6 +720,11 @@ function mergeRuntime<T extends string | boolean>(
 	return out;
 }
 
+type SettingsWriteOptions = {
+	host: boolean;
+	selection?: { current: () => boolean; committed: boolean };
+};
+
 type LaunchSettings = HarnessSettings & {
 	copies?: LaunchCopies;
 	compat?: AgentCompat;
@@ -749,6 +754,8 @@ export class HarnessService implements OnApplicationBootstrap {
 	private readonly started = new Map<string, number>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private persisting: Promise<void> = Promise.resolve();
+	private settingsWrites: Promise<void> = Promise.resolve();
+	private readonly sourceChoices = new Map<HarnessId, symbol>();
 
 	constructor(
 		private readonly prisma: PrismaService,
@@ -1517,13 +1524,50 @@ export class HarnessService implements OnApplicationBootstrap {
 		}
 	}
 
+	/** A later explicit choice wins even when it saves the same value again (#1557). */
+	prepareManagedSelection(agent: HarnessId, reset: () => boolean) {
+		const choice = this.sourceChoices.get(agent);
+		return async () => {
+			const selection = {
+				current: () => !reset() && this.sourceChoices.get(agent) === choice,
+				committed: false,
+			};
+			try {
+				await this.updateSettings(
+					{ agentSource: { [agent]: "managed" } },
+					{ host: true, selection },
+				);
+			} catch (error) {
+				if (!selection.committed) throw error;
+				this.logger.warn(
+					`Selected ${agent} but could not refresh agent settings.`,
+				);
+			}
+			return selection.committed;
+		};
+	}
+
 	/**
 	 * `host`: the caller holds `admin:access`. Only then may it change what an
 	 * agent runs, else a paired phone could pick the program (#907 decision 11).
 	 */
-	async updateSettings(
+	updateSettings(
 		patch: HarnessSettingsPatch,
-		opts: { host: boolean } = { host: true },
+		opts: SettingsWriteOptions = { host: true },
+	): Promise<HarnessSettings> {
+		const write = this.settingsWrites.then(() =>
+			this.writeSettings(patch, opts),
+		);
+		this.settingsWrites = write.then(
+			() => undefined,
+			() => undefined,
+		);
+		return write;
+	}
+
+	private async writeSettings(
+		patch: HarnessSettingsPatch,
+		opts: SettingsWriteOptions,
 	): Promise<HarnessSettings> {
 		const touched = RUNTIME_FIELDS.filter((f) => patch[f] !== undefined);
 		if (touched.length && !opts.host)
@@ -1665,7 +1709,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			),
 		};
 		// The variables and the rest of the PATCH land together or not at all (#911).
-		await this.prisma.$transaction(async (tx) => {
+		const saved = await this.prisma.$transaction(async (tx) => {
+			if (opts.selection && !opts.selection.current()) return false;
 			if (envValue !== undefined)
 				await tx.setting.upsert({
 					where: { key: ENV_KEY },
@@ -1687,7 +1732,12 @@ export class HarnessService implements OnApplicationBootstrap {
 					category: "ai",
 				},
 			});
+			return true;
 		});
+		if (!saved) return current;
+		if (opts.selection) opts.selection.committed = true;
+		for (const id of Object.keys(patch.agentSource ?? {}) as HarnessId[])
+			this.sourceChoices.set(id, Symbol());
 		const launchChanges = [
 			...Object.keys(patch.binaryPaths ?? {}),
 			...Object.keys(patch.agentSource ?? {}),

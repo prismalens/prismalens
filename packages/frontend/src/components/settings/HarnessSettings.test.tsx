@@ -906,7 +906,9 @@ describe("HarnessSettings walked-away install", () => {
 
 	it("shows no install result without a job", async () => {
 		await act(async () => root.render(<HarnessSettings />));
-		expect(container.textContent).not.toContain(FAILED);
+		expect(
+			container.querySelectorAll('[data-testid="agent-install-status"]'),
+		).toHaveLength(0);
 	});
 
 	it("shows the failure on the missing agent's own row", async () => {
@@ -920,7 +922,10 @@ describe("HarnessSettings walked-away install", () => {
 			},
 		];
 		await act(async () => root.render(<HarnessSettings />));
-		expect(codexRow()?.textContent).toContain(FAILED);
+		expect(
+			codexRow()?.querySelector('[data-testid="agent-install-status"]')
+				?.textContent,
+		).toBe(FAILED);
 	});
 });
 

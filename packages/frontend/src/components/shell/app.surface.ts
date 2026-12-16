@@ -26,6 +26,7 @@ export const appSurface = define.surface({
 			"app.paneBrowser",
 			"app.paneKind",
 			"app.panelExpand",
+			"app.add-agent",
 		],
 	},
 	states: { default: "help", phone: "settings-shortcuts" },

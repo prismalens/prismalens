@@ -514,7 +514,11 @@ export function AboutSettings() {
 						<SettingRow
 							key={job.id}
 							label={agentFacts(job.agent)?.label ?? job.agent}
-							description={<span role="status">{installText(job)}</span>}
+							description={
+								<span role="status" data-testid="agent-install-status">
+									{installText(job)}
+								</span>
+							}
 						/>
 					))}
 					<ReleaseChannelRow about={about} />

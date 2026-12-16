@@ -3,6 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import type {
@@ -11,6 +12,7 @@ import type {
 } from "@prismalens/contracts";
 import { Subject } from "rxjs";
 import * as clock from "../clock.js";
+import { SettingsService } from "../settings/settings.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService } from "./agent-install.service.js";
@@ -34,6 +36,7 @@ export class ManagedAgentsService {
 		private readonly channels: AgentChannels,
 		private readonly installs: AgentInstallService,
 		private readonly harness: HarnessService,
+		private readonly modules: ModuleRef,
 	) {}
 
 	async offer(agent: HarnessId) {
@@ -80,10 +83,15 @@ export class ManagedAgentsService {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "Check the available version and try again.",
 			});
+		const settings = this.modules.get(SettingsService, { strict: false });
+		const generation = settings.resetGeneration();
+		const select = this.harness.prepareManagedSelection(cli, () =>
+			settings.resetSince(generation),
+		);
 		const operation = { agent: cli, version, id: randomUUID() };
 		const attempt = { ...operation, controller: new AbortController() };
 		this.attempts.set(agent, attempt);
-		void this.run(attempt);
+		void this.run(attempt, select);
 		return operation;
 	}
 
@@ -92,7 +100,7 @@ export class ManagedAgentsService {
 		if (current?.id === id && !current.outcome) current.controller.abort();
 	}
 
-	private async run(attempt: Attempt) {
+	private async run(attempt: Attempt, select: () => Promise<boolean>) {
 		const { agent, version, id, controller } = attempt;
 		let result: AgentInstallOutcome["result"] = "installed";
 		let reason: string | undefined;
@@ -100,9 +108,7 @@ export class ManagedAgentsService {
 		try {
 			await this.installs.install(agent, version, controller.signal);
 			installed = true;
-			await this.harness.updateSettings({
-				agentSource: { [agent]: "managed" },
-			});
+			if (!(await select())) reason = "Agent selection unchanged.";
 		} catch (error) {
 			if (controller.signal.aborted && !installed) result = "cancelled";
 			else {

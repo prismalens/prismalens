@@ -226,7 +226,9 @@ describe("AboutSettings walked-away install", () => {
 
 	it("shows no install result without a job", async () => {
 		await act(async () => root.render(createElement(AboutSettings)));
-		expect(container.textContent).not.toContain(FAILED);
+		expect(
+			container.querySelectorAll('[data-testid="agent-install-status"]'),
+		).toHaveLength(0);
 	});
 
 	it("labels the failed install with its result", async () => {
@@ -240,7 +242,10 @@ describe("AboutSettings walked-away install", () => {
 			},
 		];
 		await act(async () => root.render(createElement(AboutSettings)));
-		expect(container.textContent).toContain(FAILED);
+		expect(
+			container.querySelector('[data-testid="agent-install-status"]')
+				?.textContent,
+		).toBe(FAILED);
 	});
 });
 

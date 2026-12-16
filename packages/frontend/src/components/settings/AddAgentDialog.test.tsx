@@ -594,6 +594,75 @@ describe("Add agent from first-run onboarding (#1239)", () => {
 	});
 });
 
+function Dismissible({ onListed }: { onListed?: (id: string) => void }) {
+	const [open, setOpen] = useState(true);
+	return (
+		<AddAgentDialog open={open} onOpenChange={setOpen} onListed={onListed} />
+	);
+}
+
+describe("Add agent dismissed while Check and add is still working (#1557)", () => {
+	const toCheck = async (onListed?: (id: string) => void) => {
+		await act(async () => root.render(<Dismissible onListed={onListed} />));
+		await click("add-agent-tile-codex");
+		await click("add-agent-next");
+		await click("add-agent-next");
+		await click("add-agent-check-and-add");
+	};
+	const dismiss = async () => {
+		await act(async () => {
+			document.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		});
+		expect(q("add-agent-dialog")).toBeNull();
+	};
+
+	it("hands nothing to onListed when the check passes after dismissal", async () => {
+		let answer!: (v: unknown) => void;
+		checkAsync.mockImplementation(
+			() =>
+				new Promise((r) => {
+					answer = r;
+				}),
+		);
+		const onListed = vi.fn();
+		await toCheck(onListed);
+		expect(checkAsync.mock.calls).toEqual([[{ id: "codex" }]]);
+		await dismiss();
+		await act(async () =>
+			answer({ outcome: "answers-acp", detail: "answers ACP" }),
+		);
+		expect([onListed.mock.calls, navigate.mock.calls]).toEqual([[], []]);
+	});
+
+	it.each([
+		{ from: "first run", listens: true },
+		{ from: "Settings", listens: false },
+	])(
+		"neither calls onListed nor navigates when listing a signed-out agent finishes after dismissal, from $from",
+		async ({ listens }) => {
+			checkAsync.mockResolvedValue({
+				outcome: "sign-in-needed",
+				detail: "sign in needed",
+			});
+			let saved!: (v: unknown) => void;
+			mutateAsync.mockImplementation(
+				() =>
+					new Promise((r) => {
+						saved = r;
+					}),
+			);
+			const onListed = vi.fn();
+			await toCheck(listens ? onListed : undefined);
+			expect(mutateAsync.mock.calls).toEqual([[{ added: { codex: true } }]]);
+			await dismiss();
+			await act(async () => saved({}));
+			expect([onListed.mock.calls, navigate.mock.calls]).toEqual([[], []]);
+		},
+	);
+});
+
 describe("Add agent picking an Off agent from first-run onboarding (#1239)", () => {
 	const open = async (
 		onListed: (id: string) => void,

@@ -5,7 +5,7 @@ import type { HarnessId } from "@prismalens/config/harness";
 import type { HarnessStatus } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Text } from "@/components/kit/Text";
 import { InlineCode } from "@/components/shared/InlineCode";
@@ -166,8 +166,13 @@ export function AddAgentDialog({
 		setError(null);
 		setResult(null);
 	};
-	// A pick whose enable is still saving hands off only if the dialog stayed open.
 	const dismissals = useRef(0);
+	useEffect(() => {
+		if (!open) return;
+		return () => {
+			dismissals.current += 1;
+		};
+	}, [open]);
 	const close = () => {
 		dismissals.current += 1;
 		onOpenChange(false);
@@ -220,20 +225,24 @@ export function AddAgentDialog({
 
 	const checkAndAdd = async () => {
 		if (!picked) return;
+		const started = dismissals.current;
 		setBusy(true);
 		setError(null);
 		try {
 			await settled(() => queryClient.isMutating());
+			if (started !== dismissals.current) return;
 			const probe = await check.mutateAsync({ id: picked });
+			if (started !== dismissals.current) return;
 			if (probe.outcome === "answers-acp") {
 				close();
 				return onListed?.(picked);
 			}
 			// Not passing still lists it, so it can be signed in from its page (#1171 R1).
 			await update.mutateAsync({ added: { [picked]: true } });
-			openPage(picked);
+			if (started === dismissals.current) openPage(picked);
 		} catch (e) {
-			setResult(errorText(e) ?? "The check did not run. Try it again.");
+			if (started === dismissals.current)
+				setResult(errorText(e) ?? "The check did not run. Try it again.");
 		} finally {
 			setBusy(false);
 		}

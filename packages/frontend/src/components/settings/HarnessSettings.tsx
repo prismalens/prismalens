@@ -602,7 +602,11 @@ function AgentRow({
 					harness.checked ||
 					checkHarness.error) && (
 					<span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 whitespace-normal">
-						{job && <span role="status">{installText(job)}</span>}
+						{job && (
+							<span role="status" data-testid="agent-install-status">
+								{installText(job)}
+							</span>
+						)}
 						{account && (
 							<span data-testid={`harness-account-${harness.id}`}>
 								{account.label}

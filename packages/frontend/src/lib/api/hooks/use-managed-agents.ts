@@ -21,7 +21,7 @@ export function useManagedJobs() {
 	});
 	const jobs = host ? status.data?.jobs : undefined;
 	const completed = jobs
-		?.filter((j) => j.outcome?.result === "installed")
+		?.filter((j) => j.outcome)
 		.map((j) => j.id)
 		.join();
 	useEffect(() => {
@@ -48,13 +48,21 @@ export function useManagedInstall(agent: HarnessId | null, enabled: boolean) {
 		retry: false,
 		staleTime: 60000,
 	});
+	const jobsKey = api.status.queryKey({ input: {} });
 	const refresh = () =>
-		client.invalidateQueries({
-			queryKey: api.status.queryKey({ input: {} }),
-			exact: true,
-		});
+		client.invalidateQueries({ queryKey: jobsKey, exact: true });
 	const install = useMutation({
 		...api.install.mutationOptions(),
+		onSuccess: (operation) => {
+			// Keep Cancel and polling available if the first status request fails (#1557).
+			client.setQueryData(jobsKey, (previous) => ({
+				offer: null,
+				jobs: [
+					...(previous?.jobs ?? []).filter((j) => j.agent !== operation.agent),
+					{ ...operation, phase: "downloading" as const },
+				],
+			}));
+		},
 		onError: () => void offer.refetch(),
 		onSettled: refresh,
 	});

@@ -1,13 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { firstValueFrom } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import { ManagedAgentsService } from "./managed-agents.service.js";
-
-// Microtasks only: the project fakes timers, so setImmediate never fires.
-const flush = async () => {
-	for (let i = 0; i < 10; i++) await Promise.resolve();
-};
 
 function setup(refresh = true) {
 	const deferreds: Array<{ resolve: () => void; reject: (e: unknown) => void }> = [];
@@ -27,9 +23,11 @@ function setup(refresh = true) {
 		),
 		phase: vi.fn().mockReturnValue("downloading"),
 	};
-	const harnessService = { updateSettings: vi.fn().mockResolvedValue(undefined) };
-	const service = new ManagedAgentsService(channels as never, installs as never, harnessService as never);
-	return { service, channels, installs, harnessService, deferreds };
+	const select = vi.fn().mockResolvedValue(true);
+	const harnessService = { prepareManagedSelection: vi.fn(() => select) };
+	const modules = { get: () => ({ resetGeneration: () => 0, resetSince: () => false }) };
+	const service = new ManagedAgentsService(channels as never, installs as never, harnessService as never, modules as never);
+	return { service, channels, installs, harnessService, select, deferreds };
 }
 
 const cancelled = () => Object.assign(new Error(), { code: "cancelled" });
@@ -87,24 +85,26 @@ describe("ManagedAgentsService", () => {
 	});
 
 	it("records cancelled when an aborted install rejects with code cancelled, and keeps settings", async () => {
-		const { service, harnessService, deferreds } = setup();
+		const { service, select, deferreds } = setup();
 		await service.offer("codex");
 		const op = service.start("codex", "1.2.3");
 		service.cancel("codex", op.id);
+		const settled = firstValueFrom(service.outcomes);
 		deferreds[0].reject(cancelled());
-		await flush();
+		await settled;
 		expect(service.status()[0].outcome?.result).toBe("cancelled");
-		expect(harnessService.updateSettings).not.toHaveBeenCalled();
+		expect(select).not.toHaveBeenCalled();
 	});
 
 	it("records failed on any other rejection, and keeps settings", async () => {
-		const { service, harnessService, deferreds } = setup();
+		const { service, select, deferreds } = setup();
 		await service.offer("codex");
 		const op = service.start("codex", "1.2.3");
 		const callback = vi.fn();
 		service.outcomes.subscribe(callback);
+		const settled = firstValueFrom(service.outcomes);
 		deferreds[0].reject(new Error("boom"));
-		await flush();
+		await settled;
 		const outcome = service.status()[0].outcome;
 		expect(outcome).toEqual({
 			id: op.id,
@@ -117,26 +117,28 @@ describe("ManagedAgentsService", () => {
 			occurredAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/),
 		});
 		expect(callback.mock.calls).toEqual([[outcome]]);
-		expect(harnessService.updateSettings).not.toHaveBeenCalled();
+		expect(select).not.toHaveBeenCalled();
 	});
 
 	it("records installed on success and switches the agent to the managed source", async () => {
-		const { service, harnessService, deferreds } = setup();
+		const { service, harnessService, select, deferreds } = setup();
 		await service.offer("codex");
 		service.start("codex", "1.2.3");
+		const settled = firstValueFrom(service.outcomes);
 		deferreds[0].resolve();
-		await flush();
+		await settled;
 		expect(service.status()[0].outcome?.result).toBe("installed");
-		expect(harnessService.updateSettings).toHaveBeenCalledTimes(1);
-		expect(harnessService.updateSettings).toHaveBeenCalledWith({ agentSource: { codex: "managed" } });
+		expect(select).toHaveBeenCalledTimes(1);
+		expect(harnessService.prepareManagedSelection).toHaveBeenCalledWith("codex", expect.any(Function));
 	});
 
 	it("allows a retry of the offered version after settlement with a new id", async () => {
 		const { service, installs, deferreds } = setup();
 		await service.offer("codex");
 		const first = service.start("codex", "1.2.3");
+		const settled = firstValueFrom(service.outcomes);
 		deferreds[0].reject(new Error("boom"));
-		await flush();
+		await settled;
 		const second = service.start("codex", "1.2.3");
 		expect(second.id).not.toBe(first.id);
 		expect(installs.install).toHaveBeenCalledTimes(2);
@@ -146,8 +148,9 @@ describe("ManagedAgentsService", () => {
 		const { service, installs, deferreds } = setup();
 		await service.offer("codex");
 		const first = service.start("codex", "1.2.3");
+		const settled = firstValueFrom(service.outcomes);
 		deferreds[0].reject(new Error("boom"));
-		await flush();
+		await settled;
 		service.start("codex", "1.2.3");
 		service.cancel("codex", first.id);
 		const secondSignal = installs.install.mock.calls[1][2];

@@ -12,6 +12,7 @@ import {
 	MessagesSquare,
 	PanelLeft,
 	PanelRight,
+	Plus,
 	Rows3,
 	Search,
 	Siren,
@@ -27,12 +28,21 @@ import { define } from "@/registry/define";
 /** The app itself: its commands run where their owner is mounted (lib/app-commands). */
 export interface AppCtx {
 	facts: Facts<AppState>;
+	addAgent?: () => void;
 }
 
-export type AppState = AppCommand;
+export type AppState = AppCommand | "addAgent";
 
 /** The app object: its actions are the app-wide keys. */
 export const appObject = defineObject<AppCtx, AppState>("app");
+
+export const appAddAgent = define.action({
+	id: "app.add-agent",
+	label: "Add agent",
+	icon: Plus,
+	when: (f) => !!f.is?.addAgent,
+	run: (c) => c.addAgent?.(),
+});
 
 export const appSearch = define.action({
 	id: "app.search",
