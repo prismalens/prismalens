@@ -60,10 +60,19 @@ describe("Models with a starred model the agent has not listed", () => {
 					"[data-testid=agent-model-star]",
 				),
 			);
+		// React Query notifies on a 0ms timer; its requests and that tick end inside act.
+		const settle = () =>
+			act(async () => {
+				await vi.waitFor(() => {
+					expect(
+						app.queryClient.isFetching() + app.queryClient.isMutating(),
+					).toBe(0);
+				});
+				await new Promise((resolve) => setTimeout(resolve, 0));
+			});
+		await settle();
 		// The description names the star once settings have loaded.
-		await vi.waitFor(() => {
-			expect(app.container.textContent).toContain("uses the starred one");
-		});
+		expect(app.container.textContent).toContain("uses the starred one");
 		expect(stars().map((s) => s.getAttribute("aria-label"))).toEqual([
 			"Unstar Big Pickle",
 		]);
@@ -72,8 +81,7 @@ describe("Models with a starred model the agent has not listed", () => {
 		expect(app.container.textContent).not.toContain("opencode/first-listed");
 
 		await act(async () => stars()[0]?.click());
-		await vi.waitFor(() => {
-			expect(sent).toEqual([{ models: { opencode: null } }]);
-		});
+		await settle();
+		expect(sent).toEqual([{ models: { opencode: null } }]);
 	});
 });
