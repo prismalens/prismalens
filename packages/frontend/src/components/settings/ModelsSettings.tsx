@@ -3,7 +3,6 @@
 
 import type { HarnessId } from "@prismalens/config/harness";
 import {
-	type ModelUse,
 	smallestModel,
 	THREAD_TITLE_LENGTH,
 	type ThreadTitleSettings,
@@ -15,7 +14,6 @@ import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { Switch } from "@/components/ui/switch";
 import { useHarnessSettings, useUpdateHarnessSettings } from "@/lib/api/hooks";
-import type { SettingDef } from "@/registry/kinds/setting";
 import {
 	AutoRow,
 	AxisSelect,
@@ -25,19 +23,6 @@ import {
 
 const HOST_ONLY = "Only the computer running PrismaLens can change this.";
 
-/** Each use's registered words, and what it follows when unset. */
-const USES: Record<ModelUse, { setting: () => SettingDef; fallback: string }> =
-	{
-		alert: {
-			setting: () => settingOf("models.alertRun"),
-			fallback: "Same as New thread",
-		},
-		delegate: {
-			setting: () => settingOf("models.delegate"),
-			fallback: "Same as the thread that starts it",
-		},
-	};
-
 /** Settings → Models (#1101 cat 18): the agent and model for each use, in one place. */
 export function ModelsSettings() {
 	return (
@@ -45,9 +30,8 @@ export function ModelsSettings() {
 			<SettingGroup title="Default per use" testId="models-uses">
 				<Pool>
 					<NewThreadRow />
-					<UseDefaultRow use="alert" />
 					<OrganizerRow />
-					<UseDefaultRow use="delegate" />
+					<DelegateRow />
 				</Pool>
 			</SettingGroup>
 			<ThreadTitleOptions />
@@ -65,23 +49,23 @@ export function ModelsSettings() {
 	);
 }
 
-/** One use's own agent and model; unset follows its fallback, and Reset goes back to it. */
-export function UseDefaultRow({ use }: { use: ModelUse }) {
+function DelegateRow() {
 	const { harnesses, effective } = useAgentChoice();
 	const { data: settings } = useHarnessSettings();
 	const update = useUpdateHarnessSettings();
-	const set = settings?.useDefaults?.[use];
+	const set = settings?.useDefaults?.delegate;
 	const hostOnly = settings?.canEditRuntime === false;
-	const words = USES[use];
-	const s = words.setting();
+	const s = settingOf("models.delegate");
 	const harness = set ? harnesses.find((h) => h.id === set.harness) : effective;
 	return (
 		<SettingRow
 			label={s.label}
-			description={set ? s.sentence : `${s.sentence} ${words.fallback}`}
+			description={
+				set ? s.sentence : `${s.sentence} Same as the thread that starts it`
+			}
 			testId={s.anchor}
 			changed={!!set}
-			onReset={() => update.mutate({ useDefaults: { [use]: null } })}
+			onReset={() => update.mutate({ useDefaults: { delegate: null } })}
 			locked={hostOnly ? HOST_ONLY : undefined}
 		>
 			<ModelChip
@@ -92,7 +76,7 @@ export function UseDefaultRow({ use }: { use: ModelUse }) {
 				onPick={(h, model) =>
 					update.mutate({
 						useDefaults: {
-							[use]: {
+							delegate: {
 								harness: h.id as HarnessId,
 								...(model ? { model } : {}),
 							},

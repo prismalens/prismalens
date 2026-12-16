@@ -41,6 +41,7 @@ import {
 	SHARED_SERVERS_KEY,
 	StoredServersSchema,
 } from "./core/harness/shared-servers.js";
+import { cleanUseDefaults } from "./core/harness/use-defaults.js";
 import { repeatedRunWarning } from "./run-warning.js";
 
 const status = {
@@ -53,6 +54,10 @@ const status = {
 	failed: "Check failed",
 	incompatible: "Incompatible",
 } satisfies Record<AgentReadiness["state"], string>;
+
+const StoredHarnessSettingsSchema = HarnessSettingsSchema.extend({
+	useDefaults: z.transform(cleanUseDefaults).optional(),
+});
 
 async function snapshot(home: string) {
 	const path = join(home, DATABASE_FILE);
@@ -75,7 +80,7 @@ async function snapshot(home: string) {
 		});
 		return {
 			unreadable: servers && setReadFailure(servers.value),
-			settings: HarnessSettingsSchema.parse(
+			settings: StoredHarnessSettingsSchema.parse(
 				(await read("HARNESS")) ?? { harness: "auto" },
 			),
 			stored: z

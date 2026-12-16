@@ -26,7 +26,6 @@ import { agentNote, permissionLine } from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import { orpc } from "@/lib/api/orpc-client";
 import {
-	AlertAsksRow,
 	AxisSelect,
 	LEVEL_OPTIONS,
 	UnattendedGithubRow,
@@ -44,7 +43,7 @@ const FIDELITY_WORD: Record<EnforcementRow["fidelity"], string> = {
 	advisory: "asked of the agent, not enforced",
 };
 
-/** Settings → Permissions (#1101 cat 18): the ladder, each agent's default and what alert runs do. */
+/** Settings → Permissions (#1101 cat 18): the ladder, each agent's default and unattended GitHub access. */
 export function PermissionsSettings() {
 	const { harnesses } = useAgentChoice();
 	const enforcement = useQuery(
@@ -112,16 +111,8 @@ export function PermissionsSettings() {
 				)}
 			</SettingGroup>
 
-			<SettingGroup title="Alert runs" testId="permissions-alert-runs">
+			<SettingGroup title="Unattended runs">
 				<Pool>
-					<SettingRow
-						label="Level"
-						description="Auto: nobody is there to answer, so an alert run never asks for more"
-						testId="permissions-alert-level"
-					>
-						<span className="text-meta text-text-3">Auto</span>
-					</SettingRow>
-					<AlertAsksRow />
 					<UnattendedGithubRow />
 				</Pool>
 			</SettingGroup>

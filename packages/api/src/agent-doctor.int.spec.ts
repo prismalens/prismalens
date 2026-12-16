@@ -373,6 +373,23 @@ describe("agentDoctor (#1486)", () => {
 		expect(lines.map((line) => line.slice(0, prefix.length))).toEqual([prefix]);
 	});
 
+	it("reads a stored setting that still has the retired alert use, before any save (#1566)", async () => {
+		onPath("claude-agent-acp", "claude");
+		const { store, upsert } = world();
+		const value = JSON.stringify({
+			harness: "auto",
+			added: ["claude-code"],
+			useDefaults: { alert: { harness: "codex" }, delegate: { harness: "claude-code" } },
+		});
+		store.HARNESS = { key: "HARNESS", value, type: "json" };
+
+		const lines = (await doctor()).filter((line) => line.startsWith("Claude Code"));
+
+		expect(lines).toEqual([`${CLAUDE}: Ready (shared sign-in)`]);
+		expect(upsert).not.toHaveBeenCalled();
+		expect(store.HARNESS.value).toBe(value);
+	});
+
 	it("counts repeated failures to record what a run left running", async () => {
 		const { recordRunWarning } = await import("./run-warning.js");
 		recordRunWarning();

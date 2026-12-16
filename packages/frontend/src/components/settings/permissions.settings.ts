@@ -23,21 +23,11 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 	also: "permission access full access",
 });
 
-export const permissionsWhenAnAlertRunAsks = define.setting({
-	id: "permissions.whenAnAlertRunAsks",
-	page: "permissions",
-	anchor: "harness-alert-asks-row",
-	label: "When an alert run asks",
-	sentence:
-		"Decide for me refuses at once; Wait for me holds the run and notifies you. Schedules choose their own.",
-	also: "permission ask policy approval",
-});
-
 export const permissionsKeepTheGithubToken = define.setting({
 	id: "permissions.keepTheGithubToken",
 	page: "permissions",
 	anchor: "harness-unattended-github-row",
 	label: "Keep the GitHub token",
-	sentence: "Whether alert and schedule runs can push and comment as you.",
+	sentence: "Whether scheduled runs can push and comment as you.",
 	also: "permission git token",
 });

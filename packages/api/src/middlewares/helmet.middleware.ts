@@ -72,8 +72,6 @@ export function createHelmetMiddleware(options: HelmetOptionsInput) {
 		strictTransportSecurity: options.https
 			? { maxAge: 15552000, includeSubDomains: true }
 			: false,
-		// Cross-origin isolation would block the webhook endpoints' deliberate
-		// cross-origin reachability and buys nothing for a single-origin SPA.
 		crossOriginEmbedderPolicy: false,
 		referrerPolicy: { policy: "no-referrer" },
 		// helmet defaults this to SAMEORIGIN, which would contradict the CSP's

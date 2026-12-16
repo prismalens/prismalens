@@ -45,8 +45,8 @@ export const agentUnattendedTurnLimit = define.setting({
 	anchor: "harness-unattended-turn-limit-row",
 	label: "Unattended turn limit",
 	sentence:
-		"How long an alert's or a schedule's turn may run. Threads you start have no limit.",
-	also: "timeout time limit wall clock minutes alert schedule",
+		"How long a scheduled turn may run. Threads you start have no limit.",
+	also: "timeout time limit wall clock minutes schedule",
 });
 
 export const agentWhenAConversationHasGoneCold = define.setting({

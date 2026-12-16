@@ -129,12 +129,11 @@ describe("bar items proved by the registry", () => {
 			],
 			rows: [
 				"models.newThread",
-				"models.alertRun",
 				"models.organizer",
 				"models.delegate",
 				"permissions.permissionLevels",
 				"permissions.defaultPermissionPerAgent",
-				"permissions.whenAnAlertRunAsks",
+				"permissions.keepTheGithubToken",
 				"organizer.agentsMayStartThreads",
 				"organizer.perStarter",
 				"organizer.atOnce",

@@ -192,9 +192,7 @@ export class InvestigationsService {
 			onCreate?: (tx: Prisma.TransactionClient, id: string) => Promise<void>;
 		},
 	): Promise<{ investigation: Investigation; created: boolean }> {
-		// Every run starts here — the manual button, a webhook trigger and the
-		// incident route all funnel through this one method — so this is the
-		// single place a reset has to be able to stand in front of (#662 review).
+		// Both manual and incident starts must respect the reset guard (#662).
 		if (this.settingsService.isResetting()) throw new ResetInProgressError();
 
 		// Read before the write, compared after: a reset that starts and
@@ -251,17 +249,8 @@ export class InvestigationsService {
 				return { investigation, created: true };
 			});
 		} catch (error) {
-			// The create that was already in flight when the flag went up: the
-			// incident it points at is gone, and SQLite answers with a foreign
-			// key violation. That is the same situation, so it gets the same
-			// answer rather than a 500.
-			//
-			// Only when a reset actually happened, though. `incidentId` is
-			// validated as a UUID and not for existence, so a stale or mistyped
-			// one reaches the same P2003 — and answering that with "a reset is
-			// in progress" is both wrong and unactionable, since retrying never
-			// helps. Worse on the webhook path, which swallows this error: a
-			// genuine referential problem would vanish into a log line.
+			// A stale incident ID and a reset racing this insert both cause P2003.
+			// Only a reset since the start of this request warrants a retry (#662).
 			if (
 				isForeignKeyViolation(error) &&
 				this.settingsService.resetSince(generation)

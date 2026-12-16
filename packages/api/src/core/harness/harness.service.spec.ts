@@ -977,7 +977,6 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		["the Unattended turn limit from a paired device", { unattendedTurnMinutes: 30 }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["resetting the Unattended turn limit from a paired device", { unattendedTurnMinutes: null }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["the unattended GitHub token from a paired device", { unattendedGithub: true }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
-		["When an alert run asks from a paired device", { alertAsks: "wait" }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["useDefaults from a paired device", { useDefaults: { delegate: { harness: "codex", model: "gpt-5" } } }, "FORBIDDEN", "Only the owner can change what an agent runs.", false],
 		["a relative path", { binaryPaths: { codex: "bin/codex" } }, "BAD_REQUEST", "Use a full path, like /usr/local/bin/claude.", true],
 		["a bare name not on PATH", { localAgent: { command: "nowhere-on-path", args: [] } }, "BAD_REQUEST", "Use a full path, like /usr/local/bin/claude.", true],
@@ -1136,18 +1135,16 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect((await svc.getSettings()).strictEnv).toBeUndefined();
 	});
 
-	it("unattended runs' GitHub token and When an alert run asks are off and Decide by default, and saved when changed (#1020)", async () => {
+	it("the GitHub token is off by default for unattended runs and saved when enabled (#1020)", async () => {
 		const { svc } = runtimeService();
 		expect((await svc.getSettings()).unattendedGithub).toBeUndefined();
-		expect((await svc.getSettings()).alertAsks).toBeUndefined();
 		expect((await svc.runtimeFor("codex")).unattendedGithub).toBeUndefined();
-		await svc.updateSettings({ unattendedGithub: true, alertAsks: "wait" });
-		expect(JSON.parse(store.HARNESS?.value ?? "{}")).toMatchObject({ unattendedGithub: true, alertAsks: "wait" });
+		await svc.updateSettings({ unattendedGithub: true });
+		expect(JSON.parse(store.HARNESS?.value ?? "{}")).toMatchObject({ unattendedGithub: true });
 		expect((await svc.runtimeFor("codex")).unattendedGithub).toBe(true);
-		await svc.updateSettings({ unattendedGithub: false, alertAsks: "decide" });
+		await svc.updateSettings({ unattendedGithub: false });
 		const after = JSON.parse(store.HARNESS?.value ?? "{}");
 		expect(after.unattendedGithub).toBeUndefined();
-		expect(after.alertAsks).toBeUndefined();
 	});
 
 	it("an unsafe host gateway fails only that agent, and a saved https one fixes it (#911)", async () => {
@@ -1259,23 +1256,19 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		});
 	});
 
-	it("useDefaults saves per use, null clears one use and keeps the other, and storedUseDefault returns the saved one", async () => {
+	it("saves the delegate model and clears it on reset", async () => {
 		const { svc } = runtimeService();
-		// Save per use
 		await svc.updateSettings({
 			useDefaults: {
 				delegate: { harness: "codex", model: "gpt-5" },
-				alert: { harness: "claude-code", model: "claude-3-7-sonnet" },
 			},
 		});
 
 		const settings = await svc.getSettings();
 		expect(settings.useDefaults).toEqual({
 			delegate: { harness: "codex", model: "gpt-5" },
-			alert: { harness: "claude-code", model: "claude-3-7-sonnet" },
 		});
 
-		// storedUseDefault returns the saved one
 		const mockPrisma = {
 			setting: {
 				findUnique: vi.fn(async () => ({
@@ -1287,7 +1280,6 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		const delegateDefault = await storedUseDefault(mockPrisma as never, "delegate");
 		expect(delegateDefault).toEqual({ harness: "codex", model: "gpt-5" });
 
-		// null clears one use and keeps the other
 		await svc.updateSettings({
 			useDefaults: {
 				delegate: null,
@@ -1295,9 +1287,7 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		});
 
 		const afterClear = await svc.getSettings();
-		expect(afterClear.useDefaults).toEqual({
-			alert: { harness: "claude-code", model: "claude-3-7-sonnet" },
-		});
+		expect(afterClear.useDefaults).toBeUndefined();
 
 		const delegateAfterClear = await storedUseDefault(
 			{

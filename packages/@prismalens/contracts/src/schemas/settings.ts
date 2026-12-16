@@ -393,7 +393,7 @@ export const RUNTIME_HOST_ONLY =
 	"Only the owner can change what an agent runs.";
 
 /** Uses with their own default agent and model (#1101 cat 18); a new thread uses `harness` and `models`. */
-export const MODEL_USES = ["alert", "delegate"] as const;
+export const MODEL_USES = ["delegate"] as const;
 export const ModelUseSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(MODEL_USES),
 );
@@ -514,13 +514,11 @@ export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		refreshMinutes: RefreshMinutesSchema.optional(),
 		/** Only pass named variables: the agent gets an allowlist, not the user's environment (#817). */
 		strictEnv: z.boolean().optional(),
-		/** Alert and schedule runs keep the user's GitHub token (#1020, R41); absent is off. */
+		/** Scheduled runs keep the user's GitHub token (#1020, R41); absent is off. */
 		unattendedGithub: z.boolean().optional(),
-		/** When an alert-started run asks (#1020): absent is `decide`, refuse at once. */
-		alertAsks: z.enum(["decide", "wait"]).optional(),
 		/** Runs a restart cut off carry on when PrismaLens starts again (#981); absent is on. */
 		resumeAfterRestart: z.boolean().optional(),
-		/** Minutes an alert's or a schedule's turn may run (#1334); absent is 15. */
+		/** Minutes a scheduled turn may run (#1334); absent is 15. */
 		unattendedTurnMinutes: UnattendedTurnMinutesSchema.optional(),
 		/** A long-idle thread with a large context (#1024): ask first (absent), compact first, or send as is. */
 		coldResume: z.enum(["ask", "compact", "send"]).optional(),
@@ -543,7 +541,7 @@ export const HarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 		concurrency: DispatchConcurrencySchema.optional(),
 		/** When the user edits a sent message: keep the agent's session up to it, or replay; absent is fork (#1193). */
 		rewindSession: z.enum(["fork", "replay"]).optional(),
-		/** Per-use defaults; an absent use follows a new thread (alert) or the parent thread (delegate). */
+		/** Delegates follow the parent thread unless configured here. */
 		useDefaults: z.partialRecord(ModelUseSchema, UseDefaultSchema).optional(),
 		threadTitles: ThreadTitleSettingsSchema.optional(),
 		/** False on a paired device: runtime fields are the host's alone. */
@@ -617,13 +615,11 @@ export const UpdateHarnessSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			localAgent: LocalAgentSchema.nullable().optional(),
 			/** Only pass named variables (#817). Host only. */
 			strictEnv: z.boolean().optional(),
-			/** Alert and schedule runs keep the GitHub token (#1020). Host only. */
+			/** Scheduled runs keep the GitHub token (#1020). Host only. */
 			unattendedGithub: z.boolean().optional(),
-			/** When an alert-started run asks (#1020). Host only. */
-			alertAsks: z.enum(["decide", "wait"]).optional(),
 			/** Resume runs a restart cut off (#981). Host only. */
 			resumeAfterRestart: z.boolean().optional(),
-			/** Minutes an alert's or a schedule's turn may run (#1334); `null` goes back to 15. Host only. */
+			/** Minutes a scheduled turn may run (#1334); `null` goes back to 15. Host only. */
 			unattendedTurnMinutes: UnattendedTurnMinutesSchema.nullable().optional(),
 			/** A long-idle thread with a large context (#1024): ask first (absent), compact first, or send as is. */
 			coldResume: z.enum(["ask", "compact", "send"]).optional(),
