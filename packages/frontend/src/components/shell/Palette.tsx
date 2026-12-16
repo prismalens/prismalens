@@ -5,7 +5,6 @@ import { lastPlainLine, type ThreadRow } from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
-	Bell,
 	CalendarClock,
 	FileText,
 	FolderGit2,
@@ -58,7 +57,6 @@ import {
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { toast } from "@/hooks/use-toast";
-import { alertSearchLine } from "@/lib/alert-groups";
 import { useRepositories, useServices } from "@/lib/api/hooks";
 import {
 	useSettleThread,
@@ -80,7 +78,6 @@ export const PALETTE_TABS = [
 	{ id: "prs", label: "Pull requests" },
 	{ id: "messages", label: "Messages" },
 	{ id: "incidents", label: "Incidents" },
-	{ id: "alerts", label: "Alerts" },
 	{ id: "projects", label: "Projects" },
 	{ id: "schedules", label: "Schedules" },
 	{ id: "actions", label: "Actions" },
@@ -175,21 +172,11 @@ export function Palette({
 		}),
 		enabled: on("incidents") && (!!typed || tab === "incidents"),
 	});
-	const alerts = useQuery({
-		...orpc.alerts.list.queryOptions({ input: { limit: 50 } }),
-		enabled: on("alerts") && (!!typed || tab === "alerts"),
-	});
-	// Incidents and Alerts are tabs once one exists; Tab walks only the tabs drawn (#1239).
 	const anyIncident = useQuery({
 		...orpc.incidents.list.queryOptions({ input: { limit: 1 } }),
 	});
-	const anyAlert = useQuery({
-		...orpc.alerts.list.queryOptions({ input: { limit: 1 } }),
-	});
 	const tabs = PALETTE_TABS.filter(
-		(t) =>
-			(t.id !== "incidents" || (anyIncident.data?.data.length ?? 0) > 0) &&
-			(t.id !== "alerts" || (anyAlert.data?.data.length ?? 0) > 0),
+		(t) => t.id !== "incidents" || (anyIncident.data?.data.length ?? 0) > 0,
 	);
 	const schedules = useQuery({
 		...orpc.schedules.list.queryOptions({ input: {} }),
@@ -296,21 +283,6 @@ export function Palette({
 				testId: "thread-search-incident",
 			}),
 		),
-		...(q || tab === "alerts" ? (alerts.data?.data ?? []) : [])
-			.filter((a) => named(`${a.title} ${a.fingerprint ?? ""}`))
-			.slice(0, 8)
-			.map(
-				(a): Item => ({
-					key: `alert-${a.id}`,
-					tab: "alerts",
-					label: a.title,
-					sub: alertSearchLine(a),
-					icon: Bell,
-					run: () =>
-						void navigate({ to: "/alerts/$id", params: { id: a.id } } as never),
-					testId: "thread-search-alert",
-				}),
-			),
 		// At rest a cached project list would crowd out recents; projects show once typed.
 		...(q || tab === "projects" ? (repos.data?.data ?? []) : [])
 			.filter((r) => named(r.fullName))

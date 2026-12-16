@@ -29,16 +29,8 @@ test.describe("#523 — the alerts frame", () => {
 
 		// Group labels and rows (firing first)
 		await expect(pane.getByTestId("group-firing")).toBeVisible();
-		const rows = pane.getByTestId("alert-row-link");
+		const rows = pane.getByTestId("alert-row");
 		await expect(rows.first()).toBeVisible();
-		expect(await rows.count()).toBeGreaterThan(0);
-
-		// 2. The alert record fills the page
-		await rows.first().click();
-		const detail = page.getByTestId("alert-detail");
-		await expect(detail).toBeVisible();
-		await expect(detail.getByRole("heading").first()).toBeVisible();
-		await expect(page.locator("#identity")).toBeVisible();
 	});
 
 	test("stats view shows the numbers as one line", async ({ page }) => {
@@ -56,12 +48,10 @@ test.describe("#523 — the alerts frame", () => {
 		await expect(overview.getByTestId("live-slot")).toHaveCount(0);
 	});
 
-	test("an alert leaves Acknowledge to its incident; Resolve is in its menu", async ({
-		page,
-	}) => {
+	test("a correlated alert opens its incident", async ({ page }) => {
 		await page.goto("/alerts");
 		const pane = page.getByTestId("alert-list-pane");
-		await expect(pane.getByTestId("alert-row-link").first()).toBeVisible({
+		await expect(pane.getByTestId("alert-row").first()).toBeVisible({
 			timeout: 15_000,
 		});
 		const unfold = page.getByTestId("alerts-unfold");
@@ -69,18 +59,12 @@ test.describe("#523 — the alerts frame", () => {
 			await unfold.click();
 		}
 		await pane
-			.getByTestId("alert-row-link")
+			.getByTestId("alert-incident-link")
 			.filter({ hasText: "Storm alert #1:" })
 			.click();
-		const detail = page.getByTestId("alert-detail");
-		await expect(detail).toBeVisible({ timeout: 15_000 });
-
-		await expect(detail.getByTestId("alert-open-incident")).toHaveText(
-			"Open INC-1",
+		await expect(page).toHaveURL(
+			/\/incidents\/b0111111-1111-4111-8111-111111111111(?:[/?]|$)/,
 		);
-		await expect(page.getByTestId("alert-acknowledge")).toHaveCount(0);
-		await detail.getByTestId("alert-more").click();
-		await expect(page.getByTestId("menu-resolve")).toBeVisible();
 	});
 
 	test("empty — no alerts found", async ({ page }) => {

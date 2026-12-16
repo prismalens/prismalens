@@ -411,7 +411,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 
 		await page.goto("/alerts?tab=unmapped");
 		const row = page
-			.getByTestId("alert-row-link")
+			.getByTestId("alert-row")
 			.filter({ hasText: "Cart errors" });
 		await expect(row).toBeVisible();
 		await row.hover();

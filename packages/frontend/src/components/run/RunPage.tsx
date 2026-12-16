@@ -163,7 +163,6 @@ import {
 	stepOfCall,
 } from "./run-steps";
 import { usageView } from "./run-usage";
-import { TriggerCard } from "./TriggerCard";
 
 // The composer's code loads after the run's first content, as on the thread page (#1130).
 const DockedComposer = lazyPart(
@@ -1030,7 +1029,6 @@ export function RunPage() {
 								worked={worked}
 								afterReport={afterReport}
 								steps={transcriptSteps}
-								lead={<TriggerCard incident={incident} />}
 								loginHint={harness?.loginHint}
 								limits={
 									// The summary above says it once when it shows; the report repeats it only without one.

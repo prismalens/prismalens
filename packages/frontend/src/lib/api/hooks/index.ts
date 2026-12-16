@@ -11,14 +11,8 @@
 export { client, orpc } from "../orpc-client";
 // Alert hooks
 export {
-	alertKeys,
-	useAcknowledgeAlert,
-	useAlert,
 	useAlertStats,
 	useAlerts,
-	useDeleteAlert,
-	useResolveAlert,
-	useUpdateAlert,
 } from "./use-alerts-orpc";
 // Incident hooks
 export {

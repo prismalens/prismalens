@@ -602,36 +602,6 @@ export const listGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "alert-menu",
-		title: "An alert's page ⋯ and its row's right-click: one list",
-		render: () => (
-			<div className="flex justify-start" style={{ height: 300 }}>
-				<SurfaceMore
-					id="alert.row"
-					ctx={{
-						open: noop,
-						openIncident: noop,
-						incidentLabel: "INC-12",
-						resolve: noop,
-						correlate: noop,
-						payload: () => "{}",
-						link: "https://prismalens.local/alerts/a1",
-						facts: {
-							is: {
-								listed: true,
-								hasIncident: true,
-								resolvable: true,
-								hasPayload: true,
-							},
-						},
-					}}
-					open
-					align="start"
-				/>
-			</div>
-		),
-	},
-	{
 		id: "thread-result-menu",
 		title: "A palette result's actions (Alt+Enter)",
 		render: () => (

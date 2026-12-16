@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
 import { UNASSIGNED_ALERT_STATUSES } from "@prismalens/contracts/schemas";
 import type { Alert } from "@prismalens/database";
-import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { UpdateAlertDto } from "./dto/index.js";
 
 export type { Alert };
 
@@ -32,40 +30,7 @@ export type AlertWithRelations = Alert & {
 
 @Injectable()
 export class AlertsService {
-	private readonly logger = new Logger(AlertsService.name);
-
 	constructor(private readonly prisma: PrismaService) {}
-
-	/**
-	 * Find alert by ID with relations
-	 */
-	async findById(id: string): Promise<AlertWithRelations | null> {
-		return this.prisma.alert.findUnique({
-			where: { id },
-			include: {
-				incident: {
-					select: {
-						id: true,
-						number: true,
-						title: true,
-						status: true,
-						severity: true,
-					},
-				},
-				service: true,
-				events: {
-					select: {
-						id: true,
-						source: true,
-						eventType: true,
-						receivedAt: true,
-					},
-					orderBy: { receivedAt: "desc" },
-					take: 10,
-				},
-			},
-		});
-	}
 
 	/**
 	 * Find all alerts with filters
@@ -129,120 +94,6 @@ export class AlertsService {
 		]);
 
 		return { data, total };
-	}
-
-	/**
-	 * Find uncorrelated alerts (not linked to any incident)
-	 */
-	async findUncorrelated(limit: number = 100): Promise<Alert[]> {
-		return this.prisma.alert.findMany({
-			where: {
-				incidentId: null,
-				status: "triggered",
-			},
-			orderBy: { triggeredAt: "asc" },
-			take: limit,
-		});
-	}
-
-	/**
-	 * Update an alert
-	 */
-	async update(id: string, dto: UpdateAlertDto): Promise<Alert | null> {
-		try {
-			const updateData: Record<string, unknown> = {
-				...dto,
-				updatedAt: clock.date(),
-			};
-
-			if (dto.tags) {
-				updateData.tags = JSON.stringify(dto.tags);
-			}
-
-			const alert = await this.prisma.alert.update({
-				where: { id },
-				data: updateData,
-			});
-
-			this.logger.log(`Updated alert ${id}`);
-			return alert;
-		} catch {
-			return null;
-		}
-	}
-
-	/**
-	 * Update alert status
-	 */
-	async updateStatus(id: string, status: string): Promise<Alert | null> {
-		const updateData: Record<string, unknown> = {
-			status,
-			updatedAt: clock.date(),
-		};
-
-		if (status === "acknowledged") {
-			updateData.acknowledgedAt = clock.date();
-		}
-		if (status === "resolved") {
-			updateData.resolvedAt = clock.date();
-		}
-
-		try {
-			return await this.prisma.alert.update({
-				where: { id },
-				data: updateData,
-			});
-		} catch {
-			return null;
-		}
-	}
-
-	/**
-	 * Acknowledge an alert
-	 */
-	async acknowledge(id: string): Promise<Alert | null> {
-		return this.updateStatus(id, "acknowledged");
-	}
-
-	/**
-	 * Resolve an alert
-	 */
-	async resolve(id: string): Promise<Alert | null> {
-		return this.updateStatus(id, "resolved");
-	}
-
-	/**
-	 * Delete an alert
-	 */
-	async delete(id: string): Promise<boolean> {
-		try {
-			await this.prisma.alert.delete({
-				where: { id },
-			});
-			this.logger.log(`Deleted alert ${id}`);
-			return true;
-		} catch {
-			return false;
-		}
-	}
-
-	/**
-	 * Count alerts
-	 */
-	async count(options?: {
-		status?: string;
-		severity?: string;
-		hasIncident?: boolean;
-	}): Promise<number> {
-		return this.prisma.alert.count({
-			where: {
-				...(options?.status && { status: options.status }),
-				...(options?.severity && { severity: options.severity }),
-				...(options?.hasIncident !== undefined && {
-					incidentId: options.hasIncident ? { not: null } : null,
-				}),
-			},
-		});
 	}
 
 	/**

@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The Alerts door. From 1280 the sidebar holds the list, so this page holds
- * the numbers; narrower, the list is the page. Either way the header carries
- * the window's controls, and opening an alert keeps them (study-v3 §8).
- */
 import {
 	ALERT_STATUSES,
 	firingCount,
@@ -151,7 +146,6 @@ function AlertsPage() {
 				<AlertNumbers />
 			) : (
 				<AlertListPane
-					selectedId={null}
 					className="min-h-0 flex-1 pt-1"
 					whenEmpty={
 						<HelperThread place="alerts" className="mx-auto mt-4 px-4" />

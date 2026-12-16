@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Logger } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { Alert } from "@prismalens/database";
 import { AlertFactory } from "../../../test/factories/index.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { AlertsService } from "./alerts.service.js";
-import type { UpdateAlertDto } from "./dto/index.js";
 
 // Mock PrismaService to avoid Prisma import.meta issues
 const mockPrismaService = {
 	alert: {
-		findUnique: vi.fn(),
 		findMany: vi.fn(),
-		update: vi.fn(),
-		delete: vi.fn(),
 		count: vi.fn(),
-		groupBy: vi.fn(),
 	},
 };
 
@@ -26,7 +20,6 @@ describe("AlertsService (BDD)", () => {
 
 	beforeEach(async () => {
 		vi.clearAllMocks();
-		vi.spyOn(Logger.prototype, "log").mockImplementation(() => {});
 
 		const module: TestingModule = await Test.createTestingModule({
 			providers: [
@@ -36,30 +29,6 @@ describe("AlertsService (BDD)", () => {
 		}).compile();
 
 		service = module.get<AlertsService>(AlertsService);
-	});
-
-	describe("findById", () => {
-		it("should return alert when found", async () => {
-			const alertId = "alert-123";
-			const expectedAlert = AlertFactory.create({ id: alertId });
-			mockPrismaService.alert.findUnique.mockResolvedValue(expectedAlert);
-
-			const result = await service.findById(alertId);
-
-			expect(result).toEqual(expectedAlert);
-			expect(mockPrismaService.alert.findUnique).toHaveBeenCalledWith({
-				where: { id: alertId },
-				include: expect.any(Object),
-			});
-		});
-
-		it("should return null when alert not found", async () => {
-			mockPrismaService.alert.findUnique.mockResolvedValue(null);
-
-			const result = await service.findById("non-existent");
-
-			expect(result).toBeNull();
-		});
 	});
 
 	describe("findAll", () => {
@@ -281,97 +250,6 @@ describe("AlertsService (BDD)", () => {
 
 			expect(result.total).toBe(1);
 			expect(result.data[0]?.severity).toBe("critical");
-		});
-	});
-
-	describe("update", () => {
-		it("should update and return alert", async () => {
-			const alertId = "alert-123";
-			const updateDto: UpdateAlertDto = { title: "Updated" };
-			const updatedAlert = AlertFactory.create({
-				id: alertId,
-				title: "Updated",
-			});
-			mockPrismaService.alert.update.mockResolvedValue(updatedAlert);
-
-			const result = await service.update(alertId, updateDto);
-
-			expect(result).toEqual(updatedAlert);
-			expect(mockPrismaService.alert.update).toHaveBeenCalledWith({
-				where: { id: alertId },
-				data: expect.objectContaining({ title: "Updated" }),
-			});
-		});
-
-		it("should return null when update fails", async () => {
-			mockPrismaService.alert.update.mockRejectedValue(new Error("Not found"));
-
-			const result = await service.update("non-existent", { title: "Title" });
-
-			expect(result).toBeNull();
-		});
-	});
-
-	describe("updateStatus", () => {
-		it("should update status", async () => {
-			const alertId = "alert-123";
-			const updatedAlert = AlertFactory.create({
-				id: alertId,
-				status: "resolved",
-			});
-			mockPrismaService.alert.update.mockResolvedValue(updatedAlert);
-
-			const result = await service.updateStatus(alertId, "resolved");
-
-			expect(result).toEqual(updatedAlert);
-			expect(mockPrismaService.alert.update).toHaveBeenCalledWith({
-				where: { id: alertId },
-				data: expect.objectContaining({ status: "resolved" }),
-			});
-		});
-	});
-
-	describe("delete", () => {
-		it("should delete alert and return true", async () => {
-			mockPrismaService.alert.delete.mockResolvedValue(AlertFactory.create());
-
-			const result = await service.delete("alert-123");
-
-			expect(result).toBe(true);
-			expect(mockPrismaService.alert.delete).toHaveBeenCalledWith({
-				where: { id: "alert-123" },
-			});
-		});
-
-		it("should return false when delete fails", async () => {
-			mockPrismaService.alert.delete.mockRejectedValue(new Error("Not found"));
-
-			const result = await service.delete("non-existent");
-
-			expect(result).toBe(false);
-		});
-	});
-
-	describe("count", () => {
-		it("should return total count", async () => {
-			mockPrismaService.alert.count.mockResolvedValue(42);
-
-			const result = await service.count();
-
-			expect(result).toBe(42);
-			expect(mockPrismaService.alert.count).toHaveBeenCalledWith({
-				where: {},
-			});
-		});
-
-		it("should count with filters", async () => {
-			mockPrismaService.alert.count.mockResolvedValue(15);
-
-			await service.count({ status: "triggered" });
-
-			expect(mockPrismaService.alert.count).toHaveBeenCalledWith({
-				where: { status: "triggered" },
-			});
 		});
 	});
 

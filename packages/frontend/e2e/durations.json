@@ -24,7 +24,6 @@
 		"packages/frontend/e2e/journeys/add-agent.spec.ts": 31,
 		"packages/frontend/e2e/journeys/add-project.spec.ts": 17,
 		"packages/frontend/e2e/journeys/agent-browser.spec.ts": 20,
-		"packages/frontend/e2e/journeys/alert-detail.spec.ts": 26,
 		"packages/frontend/e2e/journeys/alert-source-row.spec.ts": 8,
 		"packages/frontend/e2e/journeys/alerts-frame.spec.ts": 23,
 		"packages/frontend/e2e/journeys/alerts-investigations.spec.ts": 78,
@@ -87,7 +86,6 @@
 		"packages/frontend/e2e/journeys/thread-list-more.spec.ts": 77,
 		"packages/frontend/e2e/journeys/thread-list.spec.ts": 163,
 		"packages/frontend/e2e/journeys/thread-watch-more.spec.ts": 68,
-		"packages/frontend/e2e/journeys/thread-watch.spec.ts": 25,
-		"packages/frontend/e2e/journeys/trigger-card.spec.ts": 27
+		"packages/frontend/e2e/journeys/thread-watch.spec.ts": 25
 	}
 }

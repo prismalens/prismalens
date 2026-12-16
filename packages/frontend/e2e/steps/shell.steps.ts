@@ -9,7 +9,7 @@ import { FIRST_PAINT, storedAlertCase, visit } from "./product";
 interface World {
 	/** The page the scenario is on, when a step opened a fresh tab. */
 	page?: Page;
-	incident?: { id: string; number: number; title: string; alertId: string };
+	incident?: { id: string; number: number; title: string };
 	newCounts?: { screen: string; header: number; creators: number }[];
 	link?: string;
 }
@@ -28,20 +28,6 @@ const pathOf = (p: Page) => new URL(p.url()).pathname;
 const SERVICE = { name: "booklogr-api", displayName: "Booklogr API" };
 const PIXEL_9_UA =
 	"Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-
-async function waitFor<T>(read: () => Promise<T | undefined>): Promise<T> {
-	let found: T | undefined;
-	await expect
-		.poll(
-			async () => {
-				found = await read();
-				return found !== undefined;
-			},
-			{ timeout: 20_000 },
-		)
-		.toBe(true);
-	return found as T;
-}
 
 // --- Background ----------------------------------------------------------
 
@@ -64,14 +50,7 @@ Given(
 			severity: "warning",
 			quiet: true,
 		});
-		const alert = await waitFor(async () => {
-			const res = await page.request.get("/api/alerts?limit=100");
-			const { data } = (await res.json()) as {
-				data: { id: string; title: string }[];
-			};
-			return data.find((a) => a.title === title);
-		});
-		world(page).incident = { ...incident, alertId: alert.id };
+		world(page).incident = incident;
 	},
 );
 
@@ -254,7 +233,6 @@ When(
 			id: "",
 			number: 0,
 			title: unique(title),
-			alertId: "",
 		};
 	},
 );
@@ -266,29 +244,6 @@ Then("I am on the new incident's Overview", async ({ page }) => {
 	);
 });
 
-/**
- * "I am on X" opens X when the scenario has not navigated yet (a Given), and
- * otherwise says that the page is X (a Then): Gherkin keywords do not tell
- * the two apart.
- */
-async function amOn(page: Page, path: string, ready: () => Promise<void>) {
-	if (page.url() === "about:blank") {
-		await visit(page, path);
-		await ready();
-		return;
-	}
-	await expect.poll(() => pathOf(page)).toBe(path);
-}
-
-Given("I am on INC-1's Alerts tab", async ({ page }) => {
-	await amOn(page, `/incidents/${world(page).incident?.id}/alerts`, () =>
-		expect(page.getByTestId("tab-alerts")).toHaveAttribute(
-			"aria-current",
-			"page",
-		),
-	);
-});
-
 Given("I am on INC-1's Overview", async ({ page }) => {
 	// A thread with a run opens on its transcript with the summary above (#1020).
 	const path = `/incidents/${world(page).incident?.id}`;
@@ -297,42 +252,6 @@ Given("I am on INC-1's Overview", async ({ page }) => {
 		.poll(() => pathOf(page))
 		.toMatch(new RegExp(`^${path}(/conversation)?$`));
 	await expect(page.getByTestId("situation").first()).toBeVisible();
-});
-
-When(
-	"I open the alert and press the chevron at the left of its band",
-	async ({ page }) => {
-		const alertId = world(page).incident?.alertId;
-		await page.locator(`main a[href^="/alerts/${alertId}"]`).first().click();
-		await expect(page.getByTestId("alert-detail")).toBeVisible();
-		await page.getByTestId("alert-back").click();
-	},
-);
-
-Given("I open the same alert from the Alerts door", async ({ page }) => {
-	if (page.url() === "about:blank") {
-		await visit(page, "/incidents");
-	}
-	// Alerts sits behind Triggers, a Settings page (#1020).
-	await openTriggers(page);
-	await page.getByTestId("automation-alerts").click();
-	// Back's trail records resolved pages; a row clicked while /alerts still loads skips it.
-	await expect(page.getByTestId("alerts-frame")).toBeVisible();
-	await page
-		.getByTestId("alert-list-pane")
-		.getByTestId("alert-row-link")
-		.filter({ hasText: world(page).incident?.title })
-		.click();
-	await expect(page.getByTestId("alert-detail")).toBeVisible();
-});
-
-When("I press the chevron", async ({ page }) => {
-	await page.getByTestId("alert-back").click();
-});
-
-Then("I am on the alert list", async ({ page }) => {
-	await expect.poll(() => pathOf(page)).toBe("/alerts");
-	await expect(page.getByTestId("alert-list-pane")).toBeVisible();
 });
 
 When("I open Settings", async ({ page }) => {
@@ -453,23 +372,6 @@ Then("I am on the inbox", async ({ page }) => {
 	await expect.poll(() => pathOf(here(page))).toBe("/incidents");
 });
 
-When("I open an alert that opened INC-1", async ({ page }) => {
-	await visit(page, `/alerts/${world(page).incident?.alertId}`);
-	await expect(page.getByTestId("alert-detail")).toBeVisible();
-});
-
-Then(
-	"the alert's band offers {string} and no {string}",
-	async ({ page }, _open: string, ack: string) => {
-		const band = page.getByTestId("alert-band");
-		await expect(band.getByTestId("alert-open-incident")).toHaveText(
-			`Open INC-${world(page).incident?.number}`,
-		);
-		await expect(page.getByRole("button", { name: ack })).toHaveCount(0);
-		await expect(page.getByRole("link", { name: ack })).toHaveCount(0);
-	},
-);
-
 // --- Phone -------------------------------------------------------------------
 
 When("I open the app", async ({ page }) => {
@@ -520,7 +422,7 @@ Given(
 				severity: "warning",
 				quiet: true,
 			});
-			world(page).incident = { ...found, alertId: "" };
+			world(page).incident = found;
 		});
 		const tab = await page.context().newPage();
 		await tab.setViewportSize(

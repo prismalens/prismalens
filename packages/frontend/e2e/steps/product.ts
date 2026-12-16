@@ -5,7 +5,7 @@
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
-import { attachStoredEvent } from "./stack-rows";
+import { attachStoredEvent, resolveStoredAlert } from "./stack-rows";
 
 export interface Made {
 	id: string;
@@ -156,11 +156,7 @@ export async function storedAlertCase(
 export async function clearStoredAlert(page: Page, id: string) {
 	const { alerts } = await detail(page, id);
 	if (alerts?.length !== 1) throw new Error("Expected one stored alert");
-	await json(
-		await page.request.post(`/api/alerts/${alerts[0].id}/resolve`, {
-			data: {},
-		}),
-	);
+	resolveStoredAlert(alerts[0].id);
 	await json(
 		await page.request.patch(`/api/incidents/${id}`, {
 			data: { status: "resolved" },
