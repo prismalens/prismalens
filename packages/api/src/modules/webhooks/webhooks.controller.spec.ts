@@ -7,7 +7,6 @@ import { ORPCError } from "@orpc/nest";
 import { GUARDS_METADATA } from "@nestjs/common/constants.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
-import type { AlertPullService } from "../alerts/alert-pull.service.js";
 import { WebhookSignatureGuard } from "./webhook-signature.guard.js";
 import { WebhookThrottleGuard } from "./webhook-throttle.guard.js";
 import { WebhooksController } from "./webhooks.controller.js";
@@ -40,10 +39,8 @@ describe("WebhooksController guards (#637 edge 9)", () => {
 });
 
 describe("WebhooksController Prometheus intake (#633 edge 10, #605)", () => {
-	let alertPull: { onWebhook: ReturnType<typeof vi.fn> };
 	let prisma: { setting: { upsert: ReturnType<typeof vi.fn> } };
 	beforeEach(() => {
-		alertPull = { onWebhook: vi.fn(() => Promise.resolve()) };
 		prisma = { setting: { upsert: vi.fn(() => Promise.resolve({})) } };
 	});
 
@@ -51,7 +48,6 @@ describe("WebhooksController Prometheus intake (#633 edge 10, #605)", () => {
 		const controller = new WebhooksController(
 			service as WebhooksService,
 			telemetryStub(),
-			alertPull as unknown as AlertPullService,
 			prisma as unknown as PrismaService,
 		);
 		const procs = controller.webhooks() as unknown as Record<
@@ -79,15 +75,12 @@ describe("WebhooksController Prometheus intake (#633 edge 10, #605)", () => {
 		});
 		expect(service.processPrometheusAlert).toHaveBeenCalledWith(firing, {
 			idempotencyKey: "batch-key:fp-1",
-			source: "prometheus",
-			autoInvestigate: true,
 		});
 		expect(res).toEqual({
 			received: 1,
 			processed: 1,
 			alertIds: ["a1"],
 		});
-		// Settings, Alert sources reads it back as "Last delivery: 1 alert, accepted".
 		const written = prisma.setting.upsert.mock.calls[0]?.[0] as {
 			where: { key: string };
 			create: { value: string };
@@ -97,19 +90,6 @@ describe("WebhooksController Prometheus intake (#633 edge 10, #605)", () => {
 			received: 1,
 			accepted: 1,
 		});
-	});
-
-	it("checks Alertmanager after the delivery without waiting for it (#605)", async () => {
-		alertPull.onWebhook.mockReturnValue(new Promise(() => {}));
-		const service = {
-			processPrometheusAlert: vi.fn(async () => ({ alertId: "a1", isNew: true })),
-		};
-		const res = await prometheusHandler(service as unknown as Partial<WebhooksService>)({
-			input: { alerts: [firing] },
-			context: {},
-		});
-		expect(alertPull.onWebhook).toHaveBeenCalledTimes(1);
-		expect(res).toEqual({ received: 1, processed: 1, alertIds: ["a1"] });
 	});
 
 	it("answers a batch with a retryable failure with 503", async () => {

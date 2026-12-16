@@ -37,26 +37,11 @@ export const API_ROUTE_OPTIONS = {
  */
 export const API_GLOBAL_PREFIX_EXCLUDE = ["health"];
 
-/** Webhook routes as declared in the contracts, without the global prefix. */
-export const WEBHOOK_ROUTES = {
-	generic: "webhooks/generic",
-	prometheus: "webhooks/prometheus",
-	render: "webhooks/render",
-	deploy: "webhooks/deploy",
-	azureMonitor: "webhooks/azure-monitor",
-	sentry: "webhooks/sentry",
-	pagerduty: "webhooks/pagerduty",
-	cloudwatch: "webhooks/cloudwatch",
-} as const;
-
 /** Express-5 wildcard matching every webhook route, without the global prefix. */
 export const WEBHOOK_ROUTE_WILDCARD = "webhooks/*path";
 
 /** Runtime path prefix shared by every webhook route, i.e. what `request.path` starts with. */
 export const WEBHOOK_RUNTIME_PATH_PREFIX = `/${API_GLOBAL_PREFIX}/webhooks/`;
-
-/** Runtime path of the Render webhook, i.e. what `request.path` reports. */
-export const RENDER_WEBHOOK_PATH = `/${API_GLOBAL_PREFIX}/${WEBHOOK_ROUTES.render}`;
 
 /** The Setting row the webhook writes and Settings, Alert sources reads as "Last delivery". */
 export const WEBHOOK_LAST_DELIVERY_KEY = "WEBHOOK_LAST_DELIVERY";

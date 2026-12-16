@@ -76,76 +76,6 @@ export const GenericWebhookResponseSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// RENDER WEBHOOK SCHEMAS
-// =============================================================================
-
-export const RenderWebhookSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		type: z.string().optional(),
-		service: z
-			.object({
-				id: z.string(),
-				name: z.string(),
-				type: z.string().optional(),
-			})
-			.optional(),
-		deploy: z
-			.object({
-				id: z.string(),
-				status: z.string(),
-				finishedAt: z.string().optional(),
-			})
-			.optional(),
-		healthCheck: z
-			.object({
-				path: z.string().optional(),
-				protocol: z.string().optional(),
-			})
-			.optional(),
-		timestamp: z.string().optional(),
-	}),
-);
-
-export const RenderWebhookResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		alertId: z.string().uuid(),
-		incidentId: z.string().uuid().optional(),
-		isNewIncident: z.boolean(),
-	}),
-);
-
-// =============================================================================
-// DEPLOY EVENT SCHEMAS (#854)
-// =============================================================================
-
-export const DeployStatusSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["succeeded", "failed", "started"]),
-);
-
-export const DeployWebhookSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		service: z.string().min(1),
-		version: z.string().min(1),
-		environment: z.string().min(1).default("production"),
-		status: DeployStatusSchema.default("succeeded"),
-		url: z.url({ protocol: /^https?$/ }).optional(),
-		actor: z.string().optional(),
-		/** The commit the deploy shipped, when it is not the version itself. */
-		sha: z.string().optional(),
-		/** When it happened; the receipt time when absent. */
-		timestamp: z.iso.datetime({ offset: true }).optional(),
-	}),
-);
-
-export const DeployWebhookResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		/** False when the same service, version, environment and status was already recorded. */
-		created: z.boolean(),
-	}),
-);
-
-// =============================================================================
 // TYPE EXPORTS
 // =============================================================================
 
@@ -158,27 +88,3 @@ export type GenericWebhook = z.infer<typeof GenericWebhookSchema>;
 export type GenericWebhookResponse = z.infer<
 	typeof GenericWebhookResponseSchema
 >;
-export type RenderWebhook = z.infer<typeof RenderWebhookSchema>;
-export type RenderWebhookResponse = z.infer<typeof RenderWebhookResponseSchema>;
-export type DeployWebhook = z.input<typeof DeployWebhookSchema>;
-export type DeployWebhookResponse = z.infer<typeof DeployWebhookResponseSchema>;
-
-// =============================================================================
-// VENDOR ALERT SOURCES (Grafana, Datadog, Sentry, PagerDuty, CloudWatch via SNS, Azure Monitor, New Relic)
-// =============================================================================
-
-/** Each vendor's own body; the API maps it, so the contract only asks for a JSON object. */
-export const AlertSourceWebhookSchema = /* @__PURE__ */ lazySchema(() =>
-	z.record(z.string(), z.unknown()),
-);
-
-export const AlertSourceWebhookResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		received: z.number().int(),
-		processed: z.number().int(),
-		alertIds: z.array(z.string().uuid()),
-		incidentIds: z.array(z.string().uuid()),
-		/** True when an SNS subscription handshake was answered. */
-		confirmed: z.boolean().optional(),
-	}),
-);

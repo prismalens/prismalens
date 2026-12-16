@@ -312,7 +312,7 @@ export class ChangeEventsService {
 		}
 	}
 
-	/** Deploys of a repository, pulled by the registered provider that serves its host with the credential git uses there, kept in the push endpoint's row shape (#854, #855). A failure is logged: commits still show. A subPath service is skipped: a deployment names no folder. */
+	/** A deployment names no subfolder, so skip subPath services (#855). */
 	private async pullDeploys(
 		link: Link,
 		window: { start: Date; end: Date },

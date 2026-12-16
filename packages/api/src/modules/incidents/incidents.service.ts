@@ -31,14 +31,6 @@ import { CreateIncidentDto, UpdateIncidentDto } from "./dto/index.js";
 
 export type { Incident };
 
-/** Why a status changed, when the system changed it on its own (#605). */
-export interface StatusNote {
-	/** Appended to the timeline entry's description. */
-	text: string;
-	/** Machine-readable, stored as the entry's `metadata.reason`. */
-	reason: string;
-}
-
 // Must mirror what the `findById`/`findByNumber`/`findAll` queries below
 // actually return. `service` is joined with `service: true` (the whole row —
 // the contract's `ServiceSchema` requires `type`, `tier`, `metadata`,
@@ -596,7 +588,6 @@ export class IncidentsService {
 	async update(
 		id: string,
 		dto: UpdateIncidentDto,
-		statusNote?: StatusNote,
 		/** The timeline entry's title for a status change, when the caller names it. */
 		entryTitle?: string,
 	): Promise<Incident | null> {
@@ -683,22 +674,16 @@ export class IncidentsService {
 							type: TimelineEntryType.status_changed,
 							title:
 								entryTitle ??
-								(statusNote?.reason === "alertmanager-absence"
-									? "Alerts cleared: no Alertmanager still lists it"
-									: statusNote?.reason === "catch-up"
-										? "Alerts cleared while PrismaLens was offline"
-										: undefined) ??
 								(ending === "incident-closed"
 									? "Resolved"
 									: reopened
 										? "Incident reopened"
 										: "Status changed"),
-							description: `Status changed from ${existing.status} to ${dto.status}${statusNote ? `: ${statusNote.text}` : ""}`,
+							description: `Status changed from ${existing.status} to ${dto.status}`,
 							source: TimelineSource.system,
 							metadata: JSON.stringify({
 								previousStatus: existing.status,
 								newStatus: dto.status,
-								...(statusNote && { reason: statusNote.reason }),
 							}),
 						},
 					});
@@ -1066,8 +1051,8 @@ export class IncidentsService {
 	/**
 	 * Resolve an incident
 	 */
-	async resolve(id: string, note?: StatusNote): Promise<Incident | null> {
-		return this.update(id, { status: "resolved" }, note);
+	async resolve(id: string): Promise<Incident | null> {
+		return this.update(id, { status: "resolved" });
 	}
 
 	/**
@@ -1105,7 +1090,6 @@ export class IncidentsService {
 				reopenedAt: null,
 				reopenReason: null,
 			},
-			undefined,
 			actualCause ? "Resolved, cause recorded" : "Resolved",
 		);
 		return incident;

@@ -15,10 +15,7 @@ import {
 	ALERT_CORRELATED_EVENT,
 	type AlertCorrelatedEvent,
 } from "../../shared/events/investigation-events.js";
-import {
-	IncidentsService,
-	type StatusNote,
-} from "../incidents/incidents.service.js";
+import { IncidentsService } from "../incidents/incidents.service.js";
 
 export interface IncidentCorrelationResult {
 	incidentId: string;
@@ -202,10 +199,7 @@ export class IncidentCorrelationService {
 	 * after a delivery resolves one of the incident's alerts (#593); a no-op
 	 * while any other alert on the incident is still open.
 	 */
-	async resolveIncidentIfNoFiringAlerts(
-		incidentId: string,
-		note?: StatusNote,
-	): Promise<void> {
+	async resolveIncidentIfNoFiringAlerts(incidentId: string): Promise<void> {
 		// Only an open incident ends this way: a late resolved delivery must not
 		// turn the operator's Resolve (`closed`) into Alerts cleared (#673 w5-28).
 		const incident = await this.prisma.incident.findUnique({
@@ -217,7 +211,7 @@ export class IncidentCorrelationService {
 			where: { incidentId, status: { in: [...OPEN_ALERT_STATUSES] } },
 		});
 		if (firing === 0) {
-			const resolved = await this.incidentsService.resolve(incidentId, note);
+			const resolved = await this.incidentsService.resolve(incidentId);
 			if (resolved)
 				this.logger.log(
 					`Alerts cleared on incident ${incidentId}: no firing alerts remain`,

@@ -1756,7 +1756,6 @@ describe("GitCredentialService & host-token (#810)", () => {
 			const controller = new IntegrationsController(
 				mockIntegrations,
 				service,
-				{} as any,
 			);
 			const spy = vi.spyOn(service, "hosts").mockResolvedValueOnce([]);
 			const orpc = controller.sourcesGitHosts() as any;

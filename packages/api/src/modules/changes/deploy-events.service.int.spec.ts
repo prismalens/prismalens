@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Deploy events (#854) over a temp SQLite database: the push record, its idempotency,
- * the GitHub pull's row shape, and the What-changed read.
- */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 119 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -20,20 +16,16 @@ const env = await vi.hoisted(async () => {
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
 const { ChangeEventsService } = await import("./change-events.service.js");
-const { DeployEventsService } = await import("./deploy-events.service.js");
-const { WebhookSignatureGuard } = await import(
-	"../webhooks/webhook-signature.guard.js"
-);
 
 const SHA = "b".repeat(40);
 
 describe("deploy events (#854)", () => {
 	let prisma: InstanceType<typeof PrismaService>;
-	let deploys: InstanceType<typeof DeployEventsService>;
 	let changes: InstanceType<typeof ChangeEventsService>;
 	let serviceId: string;
 	let incidentId: string;
 	const request = vi.fn();
+	const WINDOW = { start: new Date(Date.now() - 86_400_000), end: new Date(Date.now() + 60_000) };
 
 	beforeAll(async () => {
 		const { resolveMigrationsDir, runMigrations } = await import(
@@ -42,7 +34,6 @@ describe("deploy events (#854)", () => {
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();
-		deploys = new DeployEventsService(prisma);
 		vi.stubGlobal("fetch", request);
 		changes = new ChangeEventsService(prisma, {} as never, {
 			resolveForUse: async () => ({ authorization: () => "Basic x" }),
@@ -65,44 +56,10 @@ describe("deploy events (#854)", () => {
 		await prisma.$disconnect();
 	});
 
-	it("records a pushed deploy and does not duplicate a repeat", async () => {
-		const input = {
-			service: "checkout",
-			version: "v2.0.1",
-			environment: "production",
-			status: "succeeded" as const,
-			actor: "ci",
-			sha: SHA,
-		};
-		const first = await deploys.record(input);
-		const again = await deploys.record(input);
-		expect(first?.created).toBe(true);
-		expect(again).toEqual({ id: first?.id, created: false });
-		const rows = await prisma.changeEvent.findMany({ where: { serviceId } });
-		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ type: "deployment", source: "push" });
-		expect(await deploys.record({ ...input, status: "failed" })).toMatchObject({
-			created: true,
-		});
-	});
-
-	it("refuses a deploy for an unknown service", async () => {
-		expect(
-			await deploys.record({
-				service: "nope",
-				version: "1",
-				environment: "production",
-				status: "succeeded",
-			}),
-		).toBeNull();
-	});
-
-	const WINDOW = { start: new Date(Date.now() - 86_400_000), end: new Date(Date.now() + 60_000) };
-
-	it("keeps a GitHub deployment in the same row shape as a push", async () => {
+	it("keeps a GitHub deployment in the change feed", async () => {
 		request.mockImplementation(async (url: string) =>
 			url.includes("/statuses")
-				? Response.json([{ state: "success", created_at: new Date().toISOString() }])
+				? Response.json([{ state: "success", created_at: new Date(Date.now() - (url.includes("/8/statuses") ? 3_600_000 : 0)).toISOString() }])
 				: Response.json([
 						{
 							id: 9,
@@ -112,6 +69,7 @@ describe("deploy events (#854)", () => {
 							created_at: new Date().toISOString(),
 							creator: { login: "octo" },
 						},
+						{ id: 8, sha: SHA, ref: "v2.0.1", environment: "production", created_at: new Date(Date.now() - 3_600_000).toISOString() },
 					]),
 		);
 		await (
@@ -132,12 +90,16 @@ describe("deploy events (#854)", () => {
 			where: { dedupeKey: "deploy:checkout:production:v2.0.2:succeeded" },
 		});
 		expect(row).toMatchObject({ type: "deployment", source: "github", serviceId });
-		const pushed = await prisma.changeEvent.findFirstOrThrow({
-			where: { source: "push" },
+		expect(JSON.parse(row?.metadata ?? "{}")).toEqual({
+			version: "v2.0.2",
+			environment: "production",
+			status: "succeeded",
+			source: "github",
+			actor: "octo",
+			url: null,
+			sha: SHA,
+			repo: "acme/checkout",
 		});
-		expect(Object.keys(JSON.parse(row?.metadata ?? "{}")).sort()).toEqual(
-			Object.keys(JSON.parse(pushed.metadata ?? "{}")).sort(),
-		);
 	});
 
 	it("does not give a subPath service every deployment of the repository", async () => {
@@ -161,33 +123,10 @@ describe("deploy events (#854)", () => {
 	});
 
 	it("lists deploys in what changed, newest first", async () => {
-		await prisma.changeEvent.update({
-			where: { dedupeKey: "deploy:checkout:production:v2.0.1:succeeded" },
-			data: { timestamp: new Date(Date.now() - 3_600_000) },
-		});
 		const result = await changes.forIncident(incidentId, { limit: 10 });
 		const kinds = result?.timeline.map((c) => [c.kind, c.tag, c.source]);
 		expect(kinds?.[0]).toEqual(["deployment", "v2.0.2", "github"]);
-		expect(kinds).toContainEqual(["deployment", "v2.0.1", "push"]);
+		expect(kinds?.[1]).toEqual(["deployment", "v2.0.1", "github"]);
 		expect(result?.deploy?.kind).toBe("deployment");
-	});
-
-	it("refuses a wrong webhook secret on the deploy route", () => {
-		const guard = new WebhookSignatureGuard({
-			get: () => "right-secret",
-		} as never);
-		const ctx = (authorization: string) =>
-			({
-				switchToHttp: () => ({
-					getRequest: () => ({
-						path: "/api/webhooks/deploy",
-						headers: { authorization },
-					}),
-				}),
-			}) as never;
-		expect(guard.canActivate(ctx("Bearer right-secret"))).toBe(true);
-		expect(() => guard.canActivate(ctx("Bearer wrong"))).toThrow(
-			/Invalid webhook credentials/,
-		);
 	});
 });

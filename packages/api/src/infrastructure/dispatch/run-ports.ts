@@ -285,7 +285,6 @@ export interface RunPorts {
 		incidentId: string | null,
 		since: Date,
 		until: Date,
-		stoppedAt: Date,
 	): Promise<RestartFacts["alerts"]>;
 	/**
 	 * The repos of the incident's service, then of each service its alerts name,

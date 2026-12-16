@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ModuleRef } from "@nestjs/core";
 import { describe, expect, it, vi } from "vitest";
 import type { ImagesService } from "../images/images.service.js";
 import type { GitCredentialService } from "./git-credential.service.js";
@@ -37,7 +36,6 @@ function setup(urlFor: (u: string | undefined) => string | undefined) {
 	const controller = new IntegrationsController(
 		{} as IntegrationsService,
 		{} as GitCredentialService,
-		{} as ModuleRef,
 		undefined,
 		undefined,
 		hostRepositories as unknown as HostRepositoriesService,

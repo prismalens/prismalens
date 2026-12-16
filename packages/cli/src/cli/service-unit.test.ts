@@ -66,7 +66,7 @@ describe("buildPlan", () => {
 		expect(Object.keys(off({ DO_NOT_TRACK: "false" }))).not.toContain("DO_NOT_TRACK");
 		expect(Object.keys(off({ DO_NOT_TRACK: "off" }))).not.toContain("DO_NOT_TRACK");
 		expect(Object.keys(off({ DO_NOT_TRACK: "" }))).not.toContain("DO_NOT_TRACK");
-		// CI is not carried (it also skips alert pulls in AlertPullService); the unit keeps its meaning as an off switch.
+		// CI is not carried; the unit keeps its meaning as an off switch.
 		const ci = off({ CI: "true", PRISMALENS_TELEMETRY: "internal" });
 		expect(ci.PRISMALENS_TELEMETRY).toBe("off");
 		expect(Object.keys(ci)).not.toContain("CI");

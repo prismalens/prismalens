@@ -14,8 +14,6 @@ const ALERT_SOURCES = new Set([
 	"api",
 	"prometheus",
 	"alertmanager",
-	"alertmanager-pull",
-	"prometheus-catchup",
 	"grafana",
 	"datadog",
 	"sentry",

@@ -375,7 +375,6 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			const controller = new IntegrationsController(
 				service,
 				{ invalidate: vi.fn() } as any,
-				{ get: vi.fn() } as any,
 			);
 
 			const serialized = (controller as any).serializeConnectionWithIntegration(conn);
@@ -469,7 +468,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 
 		const handlerOf = async (name: "listConnections" | "getConnection") => {
 			const { IntegrationsController } = await import("./integrations.controller.js");
-			const controller = new IntegrationsController(service, { invalidate: vi.fn() } as any, { get: vi.fn() } as any);
+			const controller = new IntegrationsController(service, { invalidate: vi.fn() } as any);
 			return (controller.integrations() as any)[name]["~orpc"].handler;
 		};
 		const shown = async (conn: any) => {
@@ -573,7 +572,7 @@ describe("IntegrationsService git credentials and legacy rows (#810)", () => {
 			vi.spyOn(service, "createServiceIntegration").mockResolvedValue(row as any);
 			vi.spyOn(service, "updateServiceIntegrationById").mockResolvedValue(row as any);
 			const { IntegrationsController } = await import("./integrations.controller.js");
-			const api = new IntegrationsController(service, { invalidate: vi.fn() } as any, { get: vi.fn() } as any).integrations() as any;
+			const api = new IntegrationsController(service, { invalidate: vi.fn() } as any).integrations() as any;
 			const call = (name: string, input: object) => api[name]["~orpc"].handler({ input, context: {} });
 
 			const reordered = await call("setServiceIntegrationOrder", { serviceId: "svc-1", overrideIds: ["map-1"] });

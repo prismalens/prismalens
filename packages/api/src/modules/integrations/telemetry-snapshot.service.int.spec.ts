@@ -1087,14 +1087,14 @@ describe("GET /sources/pre-run and preview (#848 C16a)", () => {
 		expect(lokiKind?.notConfigured).toBe(true);
 		expect(lokiKind?.units).toEqual([]);
 
-		const controller = new IntegrationsController({} as never, {} as never, {} as never, svc);
+		const controller = new IntegrationsController({} as never, {} as never, svc);
 		const previewSpy = vi.spyOn(svc, "preview").mockResolvedValueOnce(res as never);
 		const handler = (controller.sourcesPreRun() as any)["~orpc"].handler;
 		const routeRes = await handler({ input: { serviceId: "svc-1", deployment: "prod" } });
 		expect(previewSpy).toHaveBeenCalledWith("svc-1", "prod");
 		expect(routeRes).toBe(res);
 
-		const noSnapshotController = new IntegrationsController({} as never, {} as never, {} as never, undefined);
+		const noSnapshotController = new IntegrationsController({} as never, {} as never);
 		const noHandler = (noSnapshotController.sourcesPreRun() as any)["~orpc"].handler;
 		expect(() => noHandler({ input: { serviceId: "svc-1" } })).toThrow(
 			"The pre-run preview is not available here",

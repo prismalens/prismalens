@@ -3629,9 +3629,9 @@ async function restartFacts(
 			);
 	}
 	const alerts = (await ports
-		.restartAlerts?.(incidentId, stoppedAt, resumedAt, stoppedAt)
+		.restartAlerts?.(incidentId, stoppedAt, resumedAt)
 		.catch(() => null)) ?? {
-		catchUp: "unchecked" as const,
+		unavailable: true,
 		fired: [],
 		resolved: [],
 	};

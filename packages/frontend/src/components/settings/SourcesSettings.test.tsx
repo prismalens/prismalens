@@ -139,7 +139,6 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 				credential: "stored",
 				credentialKind: "bearer",
 				overridesEnv: "PROMETHEUS_TOKEN",
-				alsoInAlertIntake: false,
 				usedBy: [],
 			},
 		];
@@ -164,7 +163,6 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 			problem: i === 0 ? "cant-reach" : null,
 			lastErrorMessage: null,
 			credential: "none",
-			alsoInAlertIntake: false,
 			usedBy: [],
 		}));
 		mockData.gitHosts = [];
@@ -197,7 +195,6 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 			problem: null,
 			lastErrorMessage: null,
 			credential: "none",
-			alsoInAlertIntake: false,
 			usedBy: [],
 		});
 		mockData.gitHosts = [];
@@ -235,7 +232,6 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 			problem: null,
 			lastErrorMessage: null,
 			credential: "none",
-			alsoInAlertIntake: false,
 			usedBy: [],
 		});
 		const openRows = () =>
@@ -273,7 +269,6 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 			problem: null,
 			lastErrorMessage: null,
 			credential: "none",
-			alsoInAlertIntake: false,
 			usedBy: [],
 		});
 		mockData.gitHosts = [];

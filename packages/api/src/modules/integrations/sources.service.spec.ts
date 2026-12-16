@@ -162,7 +162,6 @@ describe("SourcesService (#848 C17)", () => {
 
 			expect(sameOrigin.credential).toBe("env");
 			expect(sameOrigin.usedBy).toEqual([{ serviceId: "s1", name: "svc1" }]);
-			expect(sameOrigin.alsoInAlertIntake).toBe(true);
 
 			expect(otherPort.credential).toBe("none");
 			expect(otherPort.problem).toBe("cant-reach");
@@ -738,7 +737,6 @@ describe("SourcesService (#848 C17)", () => {
 			const controller = new IntegrationsController(
 				mockIntegrations,
 				mockGitCredentials,
-				{} as any,
 				undefined,
 				service,
 			);

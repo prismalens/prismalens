@@ -67,37 +67,6 @@ export const globalSchema = /* @__PURE__ */ lazySchema(() =>
 					"a Bearer token or as the Basic auth password, or use it as the HMAC-SHA256 key over the raw body " +
 					"and send X-Hub-Signature-256: sha256=<hex digest>.",
 			),
-		PRISMALENS_RENDER_WEBHOOK_SECRET: z
-			.string()
-			.min(16, "Render webhook secret must be at least 16 characters")
-			// Standard Webhooks secrets are base64, optionally carrying the `whsec_`
-			// prefix Render/Svix display in their dashboards. Catching a malformed
-			// secret here beats every delivery failing signature verification later.
-			.regex(
-				/^(whsec_)?(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/,
-				"Render webhook secret must be base64, optionally prefixed with 'whsec_'",
-			)
-			.optional()
-			.describe(
-				"Optional secret for Render Standard Webhooks signature verification. " +
-					"When set, incoming Render webhooks must include a valid webhook-signature or svix-signature header.",
-			),
-
-		PRISMALENS_SENTRY_WEBHOOK_SECRET: z
-			.string()
-			.min(16, "Sentry webhook secret must be at least 16 characters")
-			.optional()
-			.describe(
-				"Optional Sentry integration client secret. When set, a delivery with a valid Sentry-Hook-Signature is accepted on /webhooks/sentry, since Sentry cannot send a Bearer token.",
-			),
-		PRISMALENS_PAGERDUTY_WEBHOOK_SECRET: z
-			.string()
-			.min(16, "PagerDuty webhook secret must be at least 16 characters")
-			.optional()
-			.describe(
-				"Optional PagerDuty v3 webhook signing secret. When set, a delivery with a valid X-PagerDuty-Signature is accepted on /webhooks/pagerduty, since PagerDuty cannot send a Bearer token.",
-			),
-
 		PRISMALENS_CORS_ORIGIN: z
 			.string()
 			.optional()

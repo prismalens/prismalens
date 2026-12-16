@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Type } from "class-transformer";
 import {
 	IsArray,
 	IsEnum,
@@ -9,7 +8,6 @@ import {
 	IsObject,
 	IsOptional,
 	IsString,
-	ValidateNested,
 } from "class-validator";
 import { Severity } from "../../../shared/enums/index.js";
 
@@ -77,64 +75,4 @@ export class GenericWebhookDto {
 	@IsOptional()
 	@IsString()
 	serviceName?: string;
-}
-
-// Nested DTOs for Render webhook structure
-class RenderServiceDto {
-	@IsString()
-	id!: string;
-
-	@IsString()
-	name!: string;
-
-	@IsOptional()
-	@IsString()
-	type?: string;
-}
-
-class RenderDeployDto {
-	@IsString()
-	id!: string;
-
-	@IsString()
-	status!: string;
-
-	@IsOptional()
-	@IsString()
-	finishedAt?: string;
-}
-
-class RenderHealthCheckDto {
-	@IsOptional()
-	@IsString()
-	path?: string;
-
-	@IsOptional()
-	@IsString()
-	protocol?: string;
-}
-
-export class RenderWebhookDto {
-	@IsOptional()
-	@IsString()
-	type?: string;
-
-	@IsOptional()
-	@ValidateNested()
-	@Type(() => RenderServiceDto)
-	service?: RenderServiceDto;
-
-	@IsOptional()
-	@ValidateNested()
-	@Type(() => RenderDeployDto)
-	deploy?: RenderDeployDto;
-
-	@IsOptional()
-	@ValidateNested()
-	@Type(() => RenderHealthCheckDto)
-	healthCheck?: RenderHealthCheckDto;
-
-	@IsOptional()
-	@IsString()
-	timestamp?: string;
 }
