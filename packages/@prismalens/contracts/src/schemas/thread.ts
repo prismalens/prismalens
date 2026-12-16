@@ -56,6 +56,8 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z
 		.object({
 			subject: ThreadStartSubjectSchema,
+			/** Stable thread UUID for retries of one first send whose response may have been lost. */
+			attemptId: z.string().uuid().optional(),
 			text: z.string().trim().max(MESSAGE_TEXT_MAX),
 			...RunChoiceSchema.shape,
 			/** Uploaded first with `POST /threads/drafts/{draftKey}/attachments`. */

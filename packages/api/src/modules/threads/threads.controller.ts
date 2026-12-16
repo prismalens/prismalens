@@ -124,10 +124,18 @@ export class ThreadsController {
 			),
 
 			// POST /threads - The first message starts a project, service or no-subject thread (#1020)
-			start: implement(threadsContract.start).handler(({ input, context }) => {
-				requireOperate(context.request);
-				return this.threads.start(input);
-			}),
+			start: implement(threadsContract.start).handler(
+				({ input, context, signal }) => {
+					requireOperate(context.request);
+					return this.threads
+						.start(input, undefined, signal)
+						.catch((error: unknown) => {
+							if (signal?.aborted && error === signal.reason)
+								throw new ORPCError("CLIENT_CLOSED_REQUEST");
+							throw error;
+						});
+				},
+			),
 
 			// GET /threads/search-messages - Message text across threads (#1101 cat 13)
 			searchMessages: implement(threadsContract.searchMessages).handler(

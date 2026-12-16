@@ -96,6 +96,13 @@ const message = {
 	references: [],
 } as unknown as SendEnvelope;
 
+async function sendMessage() {
+	await act(async () => {
+		if (!h.send) throw new Error("Composer did not mount");
+		await h.send(message);
+	});
+}
+
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
@@ -214,7 +221,7 @@ describe("what a send carries from the workspace chip", () => {
 		// Settings are loaded, so the default is known and an untouched send names nothing.
 		h.settings = {};
 		await act(async () => root.render(project("r1", base())));
-		await h.send?.(message);
+		await sendMessage();
 		expect(h.startThread).toHaveBeenCalledTimes(1);
 		expect(sent()).not.toHaveProperty("workIn");
 		expect(sent()).not.toHaveProperty("worktree");
@@ -223,7 +230,7 @@ describe("what a send carries from the workspace chip", () => {
 	it("sends workIn checkout after My checkout is picked", async () => {
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-checkout");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).toMatchObject({ workIn: "checkout" });
 		expect(sent()).not.toHaveProperty("rememberWorkIn");
 		expect(sent()).not.toHaveProperty("worktree");
@@ -235,7 +242,7 @@ describe("what a send carries from the workspace chip", () => {
 		);
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: My checkout");
 		await pick("workspace-new");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).toMatchObject({ workIn: "worktree" });
 		expect(sent()).not.toHaveProperty("rememberWorkIn");
 		expect(sent()).not.toHaveProperty("worktree");
@@ -245,7 +252,7 @@ describe("what a send carries from the workspace chip", () => {
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-existing", 1);
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: shop-spike");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).toMatchObject({ worktree: "C:/work/shop-spike" });
 		expect(sent()).not.toHaveProperty("workIn");
 	});
@@ -258,7 +265,7 @@ describe("what a send carries from the workspace chip", () => {
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: fix/cart");
 		await act(async () => root.render(project("r2", base())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).not.toHaveProperty("workIn");
 		expect(sent()).not.toHaveProperty("worktree");
 	});
@@ -335,7 +342,7 @@ describe("a run folder named by a uuid", () => {
 		);
 		await pick("workspace-existing");
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: agent/fix-cart");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).toMatchObject({ worktree: `C:/runs/${uuid}` });
 	});
 });
@@ -409,7 +416,7 @@ describe("a send that fails in a worktree", () => {
 		await failOnce(new Error("The connection dropped"));
 		expect(failureReads()).toBe(1);
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: fix/cart");
-		await h.send?.(message);
+		await sendMessage();
 		expect(h.startThread).toHaveBeenCalledTimes(2);
 		expect(h.startThread.mock.calls[1]?.[0]).toMatchObject({
 			worktree: "C:/work/shop-fix",
@@ -434,7 +441,7 @@ describe("a send that fails in a worktree", () => {
 			),
 		);
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
-		await h.send?.(message);
+		await sendMessage();
 		expect(h.startThread.mock.calls[1]?.[0]).not.toHaveProperty("worktree");
 		expect(h.startThread.mock.calls[1]?.[0]).not.toHaveProperty("workIn");
 	});
@@ -550,7 +557,7 @@ describe("a picked worktree the run base stops listing", () => {
 		await act(async () => root.render(project("r1", unread())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: shop-fix");
 		expect(gone()).toBeUndefined();
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).toMatchObject({ worktree: "C:/work/shop-fix" });
 		expect(sent()).not.toHaveProperty("workIn");
 	});
@@ -579,7 +586,7 @@ describe("a picked worktree the run base stops listing", () => {
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
 		expect(gone()?.textContent).toBe(GONE);
 		expect(gone()?.querySelector("button")).toBeNull();
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).not.toHaveProperty("worktree");
 		expect(sent()).not.toHaveProperty("workIn");
 	});
@@ -648,7 +655,7 @@ describe("one workspace for the chip and the send", () => {
 		h.settings = undefined;
 		await act(async () => root.render(project("r1", base())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
-		await h.send?.(message);
+		await sendMessage();
 		// A stand-in for the unknown default: it runs this thread and is never remembered.
 		expect(sent()).toMatchObject({ workIn: "worktree", rememberWorkIn: false });
 		expect(sent()).not.toHaveProperty("worktree");
@@ -659,7 +666,7 @@ describe("one workspace for the chip and the send", () => {
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-checkout");
 		await pick("workspace-new");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).toMatchObject({ workIn: "worktree" });
 		expect(sent()).not.toHaveProperty("rememberWorkIn");
 	});
@@ -667,7 +674,7 @@ describe("one workspace for the chip and the send", () => {
 	it("sends no workIn and no rememberWorkIn once the default is known", async () => {
 		h.settings = {};
 		await act(async () => root.render(project("r1", base())));
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).not.toHaveProperty("workIn");
 		expect(sent()).not.toHaveProperty("rememberWorkIn");
 	});
@@ -678,7 +685,7 @@ describe("one workspace for the chip and the send", () => {
 		h.settings = {};
 		await act(async () => root.render(project("r1", base())));
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).not.toHaveProperty("workIn");
 		expect(sent()).not.toHaveProperty("worktree");
 	});
@@ -689,7 +696,7 @@ describe("one workspace for the chip and the send", () => {
 			root.render(project("r1", base({ workIn: "checkout" }))),
 		);
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: My checkout");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).not.toHaveProperty("workIn");
 		expect(sent()).not.toHaveProperty("worktree");
 	});
@@ -698,7 +705,7 @@ describe("one workspace for the chip and the send", () => {
 		h.settings = undefined;
 		await act(async () => root.render(project("r1", base())));
 		await pick("workspace-existing", 1);
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).toMatchObject({ worktree: "C:/work/shop-spike" });
 		expect(sent()).not.toHaveProperty("workIn");
 		expect(sent()).not.toHaveProperty("rememberWorkIn");
@@ -721,7 +728,7 @@ describe("a pick belongs to its project", () => {
 		await act(async () => root.render(project("r2", other())));
 		expect(note()).toBeUndefined();
 		expect(chip().getAttribute("aria-label")).toBe("Workspace: New worktree");
-		await h.send?.(message);
+		await sendMessage();
 		expect(sent()).not.toHaveProperty("worktree");
 		expect(sent()).not.toHaveProperty("workIn");
 	});

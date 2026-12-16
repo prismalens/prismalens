@@ -10,6 +10,7 @@ import { AgentReady } from "./HomeComposer";
 const h = vi.hoisted(() => ({
 	effective: undefined as unknown,
 	check: vi.fn(),
+	pendingId: undefined as string | undefined,
 }));
 
 vi.mock("@/components/agent/AgentPicker", () => ({
@@ -24,7 +25,10 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 vi.mock("@/lib/api/hooks", () => ({
 	useServices: () => ({ data: { data: [] } }),
 	useRepositories: () => ({ data: { data: [] } }),
-	useCheckHarness: () => ({ mutate: h.check, isPending: false }),
+	useCheckHarness: (id?: string) => ({
+		mutate: h.check,
+		isPending: id !== undefined && id === h.pendingId,
+	}),
 }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: () => null,
@@ -50,6 +54,7 @@ let root: Root;
 beforeEach(() => {
 	h.check.mockReset();
 	h.effective = undefined;
+	h.pendingId = undefined;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -87,5 +92,48 @@ describe("Home's agent chip checks a never-checked agent (#1215)", () => {
 		h.effective = agent({ id: "opencode", installed: false });
 		await render();
 		expect(h.check).not.toHaveBeenCalled();
+	});
+});
+
+describe("Home's agent chip says Checking while a check runs", () => {
+	const chip = () =>
+		container.querySelector<HTMLElement>('[aria-label*="Checking"]');
+	const labels = () =>
+		[...container.querySelectorAll("[aria-label]")].map((e) =>
+			e.getAttribute("aria-label"),
+		);
+
+	it("says Checking, not 'not checked', while the check mutation is pending for that agent", async () => {
+		h.pendingId = "gemini";
+		h.effective = agent({ id: "gemini" });
+		await render();
+		expect(chip()?.getAttribute("aria-label")).toMatch(/Checking/);
+		expect(labels().join("|")).not.toMatch(/not checked/);
+		expect(container.textContent).toContain("Claude Code");
+	});
+
+	it("stops saying Checking when the box switches off the pending agent", async () => {
+		h.pendingId = "gemini";
+		h.effective = agent({ id: "gemini" });
+		await render();
+		expect(chip()?.getAttribute("aria-label")).toMatch(/Checking/);
+		h.effective = agent({
+			id: "cursor",
+			checked: { outcome: "answers-acp", detail: "answers ACP" },
+		});
+		await render();
+		expect(chip()).toBeNull();
+	});
+
+	it("says Checking when the server reports checking, though no mutation is pending", async () => {
+		h.effective = agent({
+			id: "copilot",
+			checked: { outcome: "answers-acp", detail: "answers ACP" },
+			checking: true,
+		});
+		await render();
+		expect(chip()?.getAttribute("aria-label")).toMatch(/Checking/);
+		expect(labels().join("|")).not.toMatch(/not checked/);
+		expect(container.textContent).toContain("Claude Code");
 	});
 });

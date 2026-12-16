@@ -107,22 +107,29 @@ export function uploadAttachment(
 export function uploadThreadAttachment(
 	owner: { runId: string } | { draftKey: string },
 	file: File,
+	signal?: AbortSignal,
 ): Promise<Attachment> {
 	return uploadTo(
 		"runId" in owner
 			? `/api/threads/${owner.runId}/attachments`
 			: `/api/threads/drafts/${owner.draftKey}/attachments`,
 		file,
+		signal,
 	);
 }
 
-async function uploadTo(url: string, file: File): Promise<Attachment> {
+async function uploadTo(
+	url: string,
+	file: File,
+	signal?: AbortSignal,
+): Promise<Attachment> {
 	const body = new FormData();
 	body.append("file", file, file.name);
 	const res = await fetch(url, {
 		method: "POST",
 		body,
 		credentials: "include",
+		signal,
 	});
 	const data = (await res.json().catch(() => ({}))) as
 		| Attachment

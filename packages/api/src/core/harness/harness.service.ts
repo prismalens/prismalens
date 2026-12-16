@@ -90,7 +90,11 @@ import {
 	type UseDefault,
 	UseDefaultSchema,
 } from "@prismalens/contracts/schemas";
-import { localDefault, prismalensLaunchPolicy } from "@prismalens/engine";
+import {
+	CheckNotIsolatedError,
+	localDefault,
+	prismalensLaunchPolicy,
+} from "@prismalens/engine";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
@@ -725,8 +729,15 @@ type LaunchSettings = HarnessSettings & {
 @Injectable()
 export class HarnessService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(HarnessService.name);
-	/** One probe per instance key at a time: a second caller shares the first's answer. */
-	private readonly inFlight = new Map<string, Promise<Check | null>>();
+	/** A sweep must not join an unrestricted check, so both can be active at once. */
+	private readonly inFlight = new Map<
+		string,
+		{
+			runtimeKey: string;
+			isolated?: Promise<HarnessProbeResult>;
+			normal?: Promise<HarnessProbeResult>;
+		}
+	>();
 
 	/** The last settings read, so the sync follow-up gate sees binary paths (#907). */
 	private lastSettings: LaunchSettings = { harness: "auto" };
@@ -1134,11 +1145,53 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 		const seq = this.reserve(inst.key);
 		const { runtime, guard } = await this.probeInputs(inst);
-		const result = await this.probe.check(id, runtime, guard, seq, {
-			...(opts.requireIsolation ? { requireIsolation: true } : {}),
-			key: inst.key,
+		return this.sharedProbe(
+			inst,
+			{ runtime, guard },
+			seq,
+			opts.requireIsolation ? "isolated" : "explicit",
+		);
+	}
+
+	private sharedProbe(
+		inst: ResolvedInstance,
+		{ runtime, guard }: Awaited<ReturnType<HarnessService["probeInputs"]>>,
+		seq: number,
+		request: "isolated" | "explicit" | "readiness",
+	): Promise<HarnessProbeResult> {
+		const mode = request === "isolated" ? "isolated" : "normal";
+		let running = this.inFlight.get(inst.key);
+		if (running?.runtimeKey !== guard.key) {
+			running = { runtimeKey: guard.key };
+			this.inFlight.set(inst.key, running);
+		}
+		if (running[mode]) return running[mode];
+		if (running.isolated) {
+			if (request !== "explicit") return running.isolated;
+			// Only a manual Check can retry a declined sweep. A send can leave while it waits.
+			return running.isolated.catch((error: unknown) => {
+				if (!(error instanceof CheckNotIsolatedError)) throw error;
+				return this.check(inst.harness, { instance: inst.id });
+			});
+		}
+		const run = async () => {
+			const answer = await this.probe.check(inst.harness, runtime, guard, seq, {
+				...(mode === "isolated" ? { requireIsolation: true } : {}),
+				key: inst.key,
+			});
+			void this.persistChecks();
+			return answer;
+		};
+		const result = run().finally(() => {
+			delete running[mode];
+			if (
+				!running.normal &&
+				!running.isolated &&
+				this.inFlight.get(inst.key) === running
+			)
+				this.inFlight.delete(inst.key);
 		});
-		void this.persistChecks();
+		running[mode] = result;
 		return result;
 	}
 
@@ -1258,39 +1311,31 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	/** `requireIsolation`: a check nobody asked for starts only isolated (#1180 R1). */
-	private checkOnce(
+	private async checkOnce(
 		target: HarnessId | ResolvedInstance,
 		opts: { requireIsolation?: boolean } = {},
 	): Promise<Check | null> {
 		const inst = typeof target === "string" ? externalInstance(target) : target;
 		const id = inst.harness;
-		const running = this.inFlight.get(inst.key);
-		if (running) return running;
 		const seq = this.reserve(inst.key);
-		const next: Promise<Check | null> = this.probeInputs(inst)
-			.then(async ({ runtime, guard }) => {
-				if (opts.requireIsolation && !runtime.launch) return null;
-				await this.probe.check(id, runtime, guard, seq, {
-					...opts,
-					key: inst.key,
-				});
-				void this.persistChecks();
-				return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
-			})
-			.catch((err: unknown) => {
-				if (opts.requireIsolation && err instanceof MissingOwnAdapter)
-					return null;
-				this.logger.warn(
-					`Readiness check for ${id} failed: ${(err as Error).message}`,
-				);
+		try {
+			const inputs = await this.probeInputs(inst);
+			if (opts.requireIsolation && !inputs.runtime.launch) return null;
+			await this.sharedProbe(
+				inst,
+				inputs,
+				seq,
+				opts.requireIsolation ? "isolated" : "readiness",
+			);
+			return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
+		} catch (err) {
+			if (opts.requireIsolation && err instanceof MissingOwnAdapter)
 				return null;
-			})
-			.finally(() => {
-				if (this.inFlight.get(inst.key) === next)
-					this.inFlight.delete(inst.key);
-			});
-		this.inFlight.set(inst.key, next);
-		return next;
+			this.logger.warn(
+				`Readiness check for ${id} failed: ${(err as Error).message}`,
+			);
+			return null;
+		}
 	}
 
 	/** Reads the agent's own default from the user's settings file; tests swap it (#673 w21). */
@@ -1914,6 +1959,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				return {
 					...(lines[i] ?? {}),
 					...h,
+					...(this.inFlight.has(h.id) ? { checking: true } : {}),
 					readiness,
 					installed,
 					runnable: installed && !off && this.checkPasses(h.id),

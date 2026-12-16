@@ -187,6 +187,7 @@ export type AgentReadiness = z.infer<typeof AgentReadinessSchema>;
 
 export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
+		checking: z.boolean().optional(),
 		readiness: AgentReadinessSchema.optional(),
 		id: z.string(),
 		label: z.string(),

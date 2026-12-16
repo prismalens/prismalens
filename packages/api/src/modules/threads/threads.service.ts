@@ -253,14 +253,31 @@ export class ThreadsService {
 		return this.dispatch.workingCount();
 	}
 
+	private async admitted(investigationId: string) {
+		const job = await this.prisma.job.findUnique({
+			where: { investigationId },
+			select: { id: true },
+		});
+		return job
+			? { investigationId, jobId: job.id, queued: true as const }
+			: null;
+	}
+
 	async start(
 		input: StartThreadInput,
 		tree?: TreePlacement,
+		signal?: AbortSignal,
 	): Promise<{
 		investigationId: string;
 		jobId: string;
 		queued: true;
 	}> {
+		signal?.throwIfAborted();
+		if (input.attemptId) {
+			// A prior commit may already own the checkout and the uploaded files.
+			const accepted = await this.admitted(input.attemptId);
+			if (accepted) return accepted;
+		}
 		const subject = input.subject;
 		const ids = {
 			repositoryId: subject.kind === "project" ? subject.repositoryId : null,
@@ -317,6 +334,8 @@ export class ThreadsService {
 				: ((await this.attachments.draftNames(input.draftKey, files))[0] ??
 					""));
 		const choice = await requireReadyHarness(this.harness, runChoice(input));
+		// A cancelled send must leave the shared readiness probe running for other callers.
+		signal?.throwIfAborted();
 		const composed = await this.references.compose(input, {
 			threadId: null,
 			scope: input.draftScope ?? null,
@@ -354,8 +373,10 @@ export class ThreadsService {
 		const draftKey = input.draftKey;
 		const repositoryId = ids.repositoryId;
 		if (checkout) await this.dispatch.freeCheckout(checkout);
-		const { investigation } = await this.investigations.startOrGet({
+		signal?.throwIfAborted();
+		const { investigation, created } = await this.investigations.startOrGet({
 			incidentId: null,
+			...(input.attemptId ? { attemptId: input.attemptId } : {}),
 			...(ids.repositoryId ? { repositoryId: ids.repositoryId } : {}),
 			...(ids.serviceId ? { serviceId: ids.serviceId } : {}),
 			...(helperPlace ? { helperPlace } : {}),
@@ -365,6 +386,7 @@ export class ThreadsService {
 			title: inlinePlain(named).slice(0, 120),
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
+				signal?.throwIfAborted();
 				if (repositoryId || ids.serviceId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
 					if (current.subject === "none" || !isDeepStrictEqual(current, plain))
@@ -449,8 +471,16 @@ export class ThreadsService {
 						cause,
 					});
 				}
+				signal?.throwIfAborted();
 			},
 		});
+		if (input.attemptId && !created) {
+			const accepted = await this.admitted(investigation.id);
+			if (accepted) return accepted;
+			throw new ORPCError("CONFLICT", {
+				message: "This thread already exists.",
+			});
+		}
 		try {
 			await this.dispatch.startAdmitted(investigation.id);
 		} catch {

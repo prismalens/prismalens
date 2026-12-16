@@ -173,6 +173,7 @@ export class InvestigationsService {
 		dto: Omit<CreateInvestigationDto, "incidentId"> & {
 			/** Null for a scheduled service check, which is scoped by `scheduleId` instead (#979). */
 			incidentId: string | null;
+			attemptId?: string;
 			scheduleId?: string;
 			serviceId?: string;
 			/** A project thread's repository (#1020). */
@@ -204,6 +205,12 @@ export class InvestigationsService {
 		let result: { investigation: Investigation; created: boolean };
 		try {
 			result = await this.prisma.$transaction(async (tx) => {
+				if (dto.attemptId) {
+					const existing = await tx.investigation.findUnique({
+						where: { id: dto.attemptId },
+					});
+					if (existing) return { investigation: existing, created: false };
+				}
 				const running = sharesAdmission(dto)
 					? await tx.investigation.findFirst({
 							where: {
@@ -216,6 +223,7 @@ export class InvestigationsService {
 				if (running) return { investigation: running, created: false };
 				const investigation = await tx.investigation.create({
 					data: {
+						...(dto.attemptId ? { id: dto.attemptId } : {}),
 						incidentId: dto.incidentId,
 						...(dto.scheduleId ? { scheduleId: dto.scheduleId } : {}),
 						...(dto.serviceId ? { serviceId: dto.serviceId } : {}),

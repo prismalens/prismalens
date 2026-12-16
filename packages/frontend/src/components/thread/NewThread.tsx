@@ -11,7 +11,13 @@ import type {
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { FileText } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	defaultAccessOf,
 	useAgentChoice,
@@ -28,6 +34,7 @@ import {
 } from "@/components/run-workspace/WorkspacePicker";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { Problem } from "@/components/shared/State";
+import { Button } from "@/components/ui/button";
 import {
 	useCreateIncident,
 	useInvestigateIncident,
@@ -136,7 +143,11 @@ export function NewThread({
 	/** `/repeat`: this box, as a new schedule's form (#1020). */
 	onRepeat?: (draft: SchedulePrefill) => void;
 	/** The agent and model the box will send to, as they change. */
-	onAgent?: (agent: { id: string | undefined; model: string }) => void;
+	onAgent?: (agent: {
+		id: string | undefined;
+		model: string;
+		checking?: boolean;
+	}) => void;
 	/** Switches the box to this agent in place, keeping its draft: first run's Set up an agent. */
 	agent?: string;
 	/** A panel beside the box already explains the agent's state, so the box only blocks. */
@@ -205,6 +216,29 @@ export function NewThread({
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
 	const navigate = useNavigate();
+	const scope = newThreadScope(scopeSubject ?? subject, draft);
+	const visit = useRef(0);
+	const retry = useRef<{
+		id: string;
+		content: string;
+		files: SendEnvelope["attachments"];
+		uploaded: string[];
+	} | null>(null);
+	const [failedCheck, setFailedCheck] = useState<HarnessId>();
+	const [waiting, setWaiting] = useState<{
+		label?: string;
+		controller: AbortController;
+	} | null>(null);
+	useLayoutEffect(() => {
+		if (!scope) return;
+		retry.current = null;
+		setWaiting(null);
+		setFailedCheck(undefined);
+		return () => {
+			// Leaving keeps the send alive, but ends its right to navigate this tab.
+			visit.current++;
+		};
+	}, [scope]);
 	const [picked, setPicked] = useState<Picked>(() => ({
 		...(seed?.harness ? { harness: seed.harness } : {}),
 		...(seed?.model ? { model: seed.model } : {}),
@@ -227,8 +261,12 @@ export function NewThread({
 	const model =
 		picked.model ?? (hid ? (choice.models[hid] ?? choice.model) : "") ?? "";
 	useEffect(() => {
-		onAgent?.({ id: hid, model });
-	}, [hid, model]);
+		onAgent?.({
+			id: hid,
+			model,
+			...(waiting?.label ? { checking: true } : {}),
+		});
+	}, [hid, model, waiting?.label, onAgent]);
 	useEffect(() => {
 		if (switchTo)
 			setPicked((p) => ({
@@ -327,6 +365,8 @@ export function NewThread({
 	};
 
 	const startThread = async (env: SendEnvelope) => {
+		const from = visit.current;
+		setFailedCheck(undefined);
 		const { text } = env;
 		if (seed?.forkOf) {
 			// A fork is a child of the thread it came from; its quote is the response.
@@ -339,48 +379,94 @@ export function NewThread({
 				text,
 				...(quotes ? { quotes } : {}),
 			});
+			if (visit.current !== from) return;
 			void navigate({
 				to: "/threads/$id",
 				params: { id: forked.investigationId },
 			});
 			return;
 		}
-		const draftKey = randomId();
-		const uploaded = await uploadEach(env.attachments, (f) =>
-			uploadThreadAttachment({ draftKey }, f),
-		);
-		const started = await start
-			.mutateAsync({
-				subject,
-				text,
-				...messageContext(env),
-				...(place ? { place } : {}),
-				...(reporting ? { kind: "report" as const } : {}),
-				...(offersWorkspace && sentWorkspace
-					? {
-							...workspaceFields(sentWorkspace),
-							// A stand-in for an unknown default runs this thread only; it is no preference.
-							...(workspace ? {} : { rememberWorkIn: false }),
-						}
-					: {}),
-				...run,
+		const input = {
+			subject,
+			text,
+			...messageContext(env),
+			...(place ? { place } : {}),
+			...(reporting ? { kind: "report" as const } : {}),
+			...(offersWorkspace && sentWorkspace
+				? {
+						...workspaceFields(sentWorkspace),
+						...(workspace ? {} : { rememberWorkIn: false }),
+					}
+				: {}),
+			...run,
+		};
+		// A draft can autosave between Cancel and retry even though the message didn't change.
+		const content = JSON.stringify({ ...input, draftRev: undefined });
+		const last = retry.current;
+		const previous =
+			last?.content === content &&
+			last.files.length === env.attachments.length &&
+			last.files.every((file, i) => file === env.attachments[i])
+				? last
+				: null;
+		const attemptId = previous?.id ?? randomId();
+		const controller = new AbortController();
+		setWaiting({ controller });
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			const uploaded =
+				previous?.uploaded ??
+				(
+					await uploadEach(env.attachments, (f) =>
+						uploadThreadAttachment(
+							{ draftKey: attemptId },
+							f,
+							controller.signal,
+						),
+					)
+				).map((a) => a.id);
+			controller.signal.throwIfAborted();
+			if (from === visit.current)
+				retry.current = {
+					id: attemptId,
+					content,
+					files: env.attachments,
+					uploaded,
+				};
+			timer = setTimeout(() => {
+				if (from === visit.current && !controller.signal.aborted)
+					setWaiting({ label: harness?.label ?? "your agent", controller });
+			}, 400);
+			const started = await start.mutateAsync({
+				signal: controller.signal,
+				...input,
+				attemptId,
 				...(uploaded.length
-					? { draftKey, attachments: uploaded.map((a) => a.id) }
+					? { draftKey: attemptId, attachments: uploaded }
 					: {}),
-			})
-			.catch((e: unknown) => {
-				// The pick stays for a retry; reading the run base again drops it only if it is gone.
-				onFocusBox?.();
-				throw e;
 			});
-		void navigate({
-			to: "/threads/$id",
-			params: { id: started.investigationId },
-		});
+			if (visit.current === from) retry.current = null;
+			if (controller.signal.aborted) return;
+			if (visit.current === from)
+				void navigate({
+					to: "/threads/$id",
+					params: { id: started.investigationId },
+				});
+		} catch (e) {
+			if (visit.current === from) onFocusBox?.();
+			if (controller.signal.aborted) return "cancelled" as const;
+			const data = (e as { data?: { failure?: string } } | null)?.data;
+			if (visit.current === from && data?.failure === "not-ready")
+				setFailedCheck(hid);
+			throw e;
+		} finally {
+			clearTimeout(timer);
+			if (visit.current === from) setWaiting(null);
+		}
 	};
 	const onSend = async (env: SendEnvelope) => {
 		if (incident) await sendIncident(incident, env);
-		else await startThread(env);
+		else if (await startThread(env)) return "cancelled" as const;
 		rememberSubject(subject);
 		return "sent" as const;
 	};
@@ -398,7 +484,43 @@ export function NewThread({
 			lean={lean}
 			onSend={onSend}
 			onText={onText}
-			scope={newThreadScope(scopeSubject ?? subject, draft)}
+			scope={scope}
+			footer={
+				waiting ? (
+					<div className="flex items-center gap-2 px-3 text-meta text-text-2">
+						<span className="flex-1" role="status">
+							{waiting.label && (
+								<>
+									Checking {waiting.label} before your first message. This can
+									take up to a minute.
+								</>
+							)}
+						</span>
+						<Button
+							type="button"
+							variant="text"
+							size="sm"
+							onClick={() => waiting.controller.abort()}
+						>
+							Cancel
+						</Button>
+					</div>
+				) : failedCheck && failedCheck === hid ? (
+					<Button
+						type="button"
+						variant="text"
+						size="sm"
+						onClick={() =>
+							void navigate({
+								to: "/settings",
+								search: { tab: "agent", agent: failedCheck },
+							})
+						}
+					>
+						Agent settings
+					</Button>
+				) : null
+			}
 			seed={seed}
 			placeholder={
 				reporting

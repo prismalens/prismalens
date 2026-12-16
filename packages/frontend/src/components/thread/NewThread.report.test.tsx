@@ -173,6 +173,8 @@ it("sends a typed report with its arguments and quote", async () => {
 		harness: "codex",
 		accessLevel: "supervised",
 		draftScope: "new:home",
+		signal: expect.any(AbortSignal),
+		attemptId: expect.stringMatching(/^[a-f0-9-]{36}$/),
 	});
 });
 
@@ -226,5 +228,7 @@ it("sends a typed report after a quote with its arguments and quote", async () =
 		harness: "codex",
 		accessLevel: "supervised",
 		draftScope: "new:home",
+		signal: expect.any(AbortSignal),
+		attemptId: expect.stringMatching(/^[a-f0-9-]{36}$/),
 	});
 });

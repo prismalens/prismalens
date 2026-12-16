@@ -12,6 +12,7 @@ import { Link } from "@tanstack/react-router";
 import {
 	Bot,
 	Boxes,
+	Clock,
 	FolderGit2,
 	MessageSquare,
 	Plus,
@@ -149,7 +150,11 @@ export function HomeComposer({
 	);
 	const { toast } = useToast();
 	// What the box will send to: the recovery and the chip follow a switch (#1239).
-	const [live, setLive] = useState<{ id: string | undefined; model: string }>();
+	const [live, setLive] = useState<{
+		id: string | undefined;
+		model: string;
+		checking?: boolean;
+	}>();
 	// An agent Set up an agent listed, applied to the box in place so its draft stays.
 	const [switchTo, setSwitchTo] = useState<string>();
 	const liveAgent = live?.id
@@ -270,7 +275,11 @@ export function HomeComposer({
 					<Mark id="code" state="missing" word="No code linked" />
 				</Link>
 			)}
-			<AgentReady agentId={live?.id ?? seedAgent} model={live?.model} />
+			<AgentReady
+				sending={live?.checking}
+				agentId={live?.id ?? seedAgent}
+				model={live?.model}
+			/>
 			{(service || incident) && (
 				<button
 					type="button"
@@ -490,22 +499,27 @@ const askedChecks = new Set<HarnessId>();
 
 /** The default agent's logo with its readiness dot; not ready opens Settings, Agent. */
 export function AgentReady({
+	sending,
 	agentId,
 	model: given,
 }: {
 	agentId?: string;
+	sending?: boolean;
 	model?: string;
 } = {}) {
 	const choice = useAgentChoice();
-	const { mutate: check } = useCheckHarness();
+
 	// The box's own agent and model when it reports them; else the default's.
 	const seeded =
 		agentId && !choice.isLoading
 			? choice.harnesses.find((x) => x.id === agentId)
 			: undefined;
 	const h = seeded ?? choice.effective;
+	const { mutate: check, isPending } = useCheckHarness(h?.id);
+	const checking = !!(sending || isPending || h?.checking);
 	// Never checked: the startup sweep's isolated check, so the chip can reach Ready with no click.
-	const unchecked = h?.installed && !h.checked ? (h.id as HarnessId) : null;
+	const unchecked =
+		!checking && h?.installed && !h.checked ? (h.id as HarnessId) : null;
 	useEffect(() => {
 		if (!unchecked || askedChecks.has(unchecked)) return;
 		askedChecks.add(unchecked);
@@ -531,18 +545,21 @@ export function AgentReady({
 			agent={h?.id ?? null}
 			name={h?.label}
 			state={state}
-			word={word}
+			checking={checking}
+			word={checking ? `Checking ${h?.label}` : word}
 		/>
 	);
 }
 
 /** The chip alone, so the gallery can show each state from fixtures. */
 export function AgentReadyChip({
+	checking,
 	agent,
 	name,
 	state,
 	word,
 }: {
+	checking?: boolean;
 	agent: string | null;
 	/** The agent's name beside its mark: a mark alone is not known on first use. */
 	name?: string;
@@ -550,7 +567,7 @@ export function AgentReadyChip({
 	word: string;
 }) {
 	const look = markLook("agentReady", state);
-	const label = `${look.label}: ${word}`;
+	const label = checking ? word : `${look.label}: ${word}`;
 	const mark = (
 		<span className="relative flex">
 			{agent ? (
@@ -559,10 +576,14 @@ export function AgentReadyChip({
 				<Bot aria-hidden className="size-4 text-text-3" />
 			)}
 			<span className="absolute -right-1 -bottom-1 flex rounded-full bg-surface-1 p-px">
-				<look.icon
-					aria-hidden
-					className={cn("size-2.5 stroke-[2.5]", look.className)}
-				/>
+				{checking ? (
+					<Clock aria-hidden className="size-2.5 text-text-2" />
+				) : (
+					<look.icon
+						aria-hidden
+						className={cn("size-2.5 stroke-[2.5]", look.className)}
+					/>
+				)}
 			</span>
 		</span>
 	);
@@ -578,13 +599,13 @@ export function AgentReadyChip({
 	);
 	return (
 		<Hint label={word}>
-			{state === "ready" ? (
+			{checking || state === "ready" ? (
 				<span
 					role="img"
 					aria-label={label}
 					className={cn(CHIP, "gap-2 px-2 hover:bg-transparent")}
 					data-testid="composer-agent-ready"
-					data-state={state}
+					data-state={checking ? "checking" : state}
 				>
 					{body}
 				</span>
