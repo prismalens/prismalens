@@ -22,10 +22,22 @@ const SHA = "b".repeat(40);
 describe("deploy events (#854)", () => {
 	let prisma: InstanceType<typeof PrismaService>;
 	let changes: InstanceType<typeof ChangeEventsService>;
-	let serviceId: string;
-	let incidentId: string;
 	const request = vi.fn();
-	const WINDOW = { start: new Date(Date.now() - 86_400_000), end: new Date(Date.now() + 60_000) };
+	const newer = new Date(Date.now() - 60_000).toISOString();
+	const older = new Date(Date.now() - 3_600_000).toISOString();
+
+	async function linkedIncident(name: string, number: number, subPath?: string) {
+		const service = await prisma.service.create({ data: { name } });
+		const repository = await prisma.repository.create({
+			data: { sourceKind: "url", fullName: `acme/${name}`, url: `https://github.com/acme/${name}` },
+		});
+		await prisma.serviceRepository.create({
+			data: { serviceId: service.id, repositoryId: repository.id, subPath },
+		});
+		return prisma.incident.create({
+			data: { number, title: "5xx spike", serviceId: service.id, triggeredAt: new Date() },
+		});
+	}
 
 	beforeAll(async () => {
 		const { resolveMigrationsDir, runMigrations } = await import(
@@ -38,17 +50,6 @@ describe("deploy events (#854)", () => {
 		changes = new ChangeEventsService(prisma, {} as never, {
 			resolveForUse: async () => ({ authorization: () => "Basic x" }),
 		} as never);
-		const service = await prisma.service.create({ data: { name: "checkout" } });
-		serviceId = service.id;
-		const incident = await prisma.incident.create({
-			data: {
-				number: 1,
-				title: "5xx spike",
-				serviceId,
-				triggeredAt: new Date(),
-			},
-		});
-		incidentId = incident.id;
 	});
 
 	afterAll(async () => {
@@ -56,36 +57,22 @@ describe("deploy events (#854)", () => {
 		await prisma.$disconnect();
 	});
 
-	it("keeps a GitHub deployment in the change feed", async () => {
+	it("lists GitHub deployments newest first in the incident change feed", async () => {
+		const { id, serviceId } = await linkedIncident("checkout", 1);
 		request.mockImplementation(async (url: string) =>
 			url.includes("/statuses")
-				? Response.json([{ state: "success", created_at: new Date(Date.now() - (url.includes("/8/statuses") ? 3_600_000 : 0)).toISOString() }])
+				? Response.json([{ state: "success", created_at: url.includes("/8/statuses") ? older : newer }])
 				: Response.json([
-						{
-							id: 9,
-							sha: SHA,
-							ref: "v2.0.2",
-							environment: "production",
-							created_at: new Date().toISOString(),
-							creator: { login: "octo" },
-						},
-						{ id: 8, sha: SHA, ref: "v2.0.1", environment: "production", created_at: new Date(Date.now() - 3_600_000).toISOString() },
+						{ id: 8, sha: SHA, ref: "v2.0.1", environment: "production", created_at: older },
+						{ id: 9, sha: SHA, ref: "v2.0.2", environment: "production", created_at: newer, creator: { login: "octo" } },
 					]),
 		);
-		await (
-			changes as unknown as {
-				pullDeploys(l: unknown, w: { start: Date; end: Date }): Promise<void>;
-			}
-		).pullDeploys({
-			serviceId,
-			serviceName: "checkout",
-			repository: {
-				sourceKind: "url",
-				connectionId: null,
-				url: "https://github.com/acme/checkout",
-				fullName: "acme/checkout",
-			},
-		}, WINDOW);
+		const result = await changes.forIncident(id, { limit: 10 });
+		expect(result?.timeline.map((c) => [c.kind, c.tag, c.source, c.at])).toEqual([
+			["deployment", "v2.0.2", "github", newer],
+			["deployment", "v2.0.1", "github", older],
+		]);
+		expect(result?.deploy).toEqual(result?.timeline[0]);
 		const row = await prisma.changeEvent.findUnique({
 			where: { dedupeKey: "deploy:checkout:production:v2.0.2:succeeded" },
 		});
@@ -103,30 +90,10 @@ describe("deploy events (#854)", () => {
 	});
 
 	it("does not give a subPath service every deployment of the repository", async () => {
+		const { id } = await linkedIncident("monorepo", 2, "services/checkout");
 		request.mockClear();
-		await (
-			changes as unknown as {
-				pullDeploys(l: unknown, w: { start: Date; end: Date }): Promise<void>;
-			}
-		).pullDeploys({
-			serviceId,
-			serviceName: "checkout",
-			subPath: "services/checkout",
-			repository: {
-				sourceKind: "url",
-				connectionId: null,
-				url: "https://github.com/acme/monorepo",
-				fullName: "acme/monorepo",
-			},
-		}, WINDOW);
+		const result = await changes.forIncident(id);
+		expect(result?.timeline).toEqual([]);
 		expect(request).not.toHaveBeenCalled();
-	});
-
-	it("lists deploys in what changed, newest first", async () => {
-		const result = await changes.forIncident(incidentId, { limit: 10 });
-		const kinds = result?.timeline.map((c) => [c.kind, c.tag, c.source]);
-		expect(kinds?.[0]).toEqual(["deployment", "v2.0.2", "github"]);
-		expect(kinds?.[1]).toEqual(["deployment", "v2.0.1", "github"]);
-		expect(result?.deploy?.kind).toBe("deployment");
 	});
 });

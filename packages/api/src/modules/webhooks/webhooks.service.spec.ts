@@ -742,40 +742,41 @@ describe("WebhooksService", () => {
 			expect(claimedIds).not.toContain("evt-early");
 		});
 
-		it("claims the early resolution on a second try after a transient write failure", async () => {
-			vi.mocked(eventsService.findUnclaimed).mockResolvedValueOnce(earlyEvent);
-			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValueOnce(mockAlert);
-			vi.mocked(alertsService.resolveSourceAlert).mockResolvedValueOnce({
-				...mockAlert,
-				status: "resolved",
+		function failEarlyClaim(failure: "transient" | "permanent") {
+			let failed = false;
+			let claimed: Awaited<ReturnType<typeof eventsService.markProcessed>> = null;
+			vi.mocked(eventsService.findUnclaimed).mockImplementation(async () => claimed ? null : earlyEvent);
+			vi.mocked(eventsService.findClaimed).mockImplementation(async () => claimed ? [claimed] : []);
+			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValue(mockAlert);
+			vi.mocked(eventsService.markProcessed).mockImplementation(async (id, alertId, payload) => {
+				if (id !== earlyEvent.id) return mockEvent;
+				if (!failed || failure === "permanent") {
+					failed = true;
+					return null;
+				}
+				claimed = { ...earlyEvent, alertId, processed: true, payload: payload ?? earlyEvent.payload };
+				return claimed;
 			});
-			vi.mocked(eventsService.markProcessed)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(null)
-				.mockResolvedValueOnce(mockEvent);
+		}
 
-			await expect(
-				service.processPrometheusAlert(firing),
-			).resolves.toMatchObject({ alertId: "alt-123" });
+		it("retries a failed early claim and keeps a keyless replay from reopening the alert", async () => {
+			failEarlyClaim("transient");
+
+			const first = await service.processPrometheusAlert(firing);
+			const replay = await service.processPrometheusAlert(firing);
+
+			expect(first).toEqual({ alertId: "alt-123", isNew: true });
+			expect(replay).toEqual({ alertId: "alt-123", isNew: false });
+			expect(alertsService.create).toHaveBeenCalledTimes(1);
 		});
 
 		it("fails the delivery when the early-resolution claim does not stick", async () => {
-			vi.mocked(eventsService.findUnclaimed).mockResolvedValueOnce(earlyEvent);
-			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValueOnce(mockAlert);
-			vi.mocked(alertsService.resolveSourceAlert).mockResolvedValueOnce({
-				...mockAlert,
-				status: "resolved",
-			});
-			vi.mocked(eventsService.markProcessed)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(null)
-				.mockResolvedValueOnce(null);
+			failEarlyClaim("permanent");
 
-			await expect(
-				service.processPrometheusAlert(firing),
-			).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+			await expect(service.processPrometheusAlert(firing)).rejects.toMatchObject({
+				code: "SERVICE_UNAVAILABLE",
+				message: "Could not claim early resolution evt-early",
+			});
 		});
 
 		it("passes a resolution's episode so an unknown fingerprint can be remembered", async () => {

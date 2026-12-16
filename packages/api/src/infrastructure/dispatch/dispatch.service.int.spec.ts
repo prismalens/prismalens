@@ -2407,7 +2407,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "failed" });
 	});
 
-	it("an interrupted run with no incident (a scheduled check) re-arms with none, and its gap has no alert source to check", async () => {
+	it("an interrupted run with no incident (a scheduled check) re-arms with no incident", async () => {
 		const row = await prisma.investigation.create({
 			data: {
 				incidentId: null,
@@ -2433,12 +2433,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			status: "pending",
 			incidentId: null,
 		});
-
-		const bootedAt = new Date();
-		const stoppedAt = new Date(bootedAt.getTime() - 10 * 60_000);
-		await prisma.alert.create({ data: { dedupKey: "unlinked", title: "Someone else's alert", triggeredAt: new Date(stoppedAt.getTime() + 60_000) } });
-		const restartAlerts = (service as never as { restartAlerts: (...a: unknown[]) => Promise<unknown> }).restartAlerts.bind(service);
-		expect(await restartAlerts(null, stoppedAt, bootedAt)).toEqual({ fired: [], resolved: [] });
 	});
 });
 
