@@ -37,7 +37,7 @@ function Sheet({
 					<DialogTitle>Keyboard</DialogTitle>
 					<DialogDescription>
 						Keys work anywhere you are not typing. J/K works in the active
-						thread or alert list.
+						thread list.
 					</DialogDescription>
 				</DialogHeader>
 				<div>

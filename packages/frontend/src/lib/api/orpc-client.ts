@@ -108,9 +108,9 @@ export const client: ContractRouterClient<Contract> = createORPCClient(link);
  * import { useQuery } from '@tanstack/react-query'
  * import { orpc } from '@/lib/api/orpc-client'
  *
- * function AlertsList() {
+ * function IncidentsList() {
  *   const { data, isLoading } = useQuery(
- *     orpc.alerts.list.queryOptions({
+ *     orpc.incidents.list.queryOptions({
  *       input: { limit: 20 }
  *     })
  *   )

@@ -30,8 +30,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 	test.describe.configure({ retries: 0 });
 
 	test.beforeEach(async ({ page }) => {
-		// A fresh browser context: the pairing cookie stays, the localStorage the pair step left
-		// (it ran on a demo-seeded stack, which latched the Operations door) goes.
+		// Keep pairing but start each tab with fresh preferences.
 		await page.addInitScript(() => {
 			if (sessionStorage.getItem("pl-e2e-fresh")) return;
 			sessionStorage.setItem("pl-e2e-fresh", "1");

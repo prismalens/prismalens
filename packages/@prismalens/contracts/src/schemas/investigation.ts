@@ -674,7 +674,7 @@ export const ThreadSubjectKindSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadSubjectKind = z.infer<typeof ThreadSubjectKindSchema>;
 /** The empty page a no-subject helper thread was started from (#1020). */
-export const HELPER_PLACES = ["alerts", "services", "schedules"] as const;
+export const HELPER_PLACES = ["services", "schedules"] as const;
 export const HelperPlaceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(HELPER_PLACES),
 );

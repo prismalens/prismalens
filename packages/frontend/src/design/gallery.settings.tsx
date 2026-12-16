@@ -182,7 +182,7 @@ export const settingsGallery: GallerySection[] = [
 						</Button>
 					</SettingRow>
 					<SettingRow
-						label="Go to Alerts"
+						label="Go to Home"
 						description="Press the new keys. Esc cancels."
 						below={
 							<p className="text-meta text-danger" role="alert">
@@ -190,7 +190,7 @@ export const settingsGallery: GallerySection[] = [
 							</p>
 						}
 					>
-						<Keys keys="Alt+A" />
+						<Keys keys="Alt+H" />
 						<Button variant="secondary" size="sm" aria-pressed>
 							Recording
 						</Button>

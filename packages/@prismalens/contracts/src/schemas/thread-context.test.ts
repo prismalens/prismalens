@@ -59,7 +59,7 @@ describe("ThreadContextSchema (#1024)", () => {
 				},
 			},
 		],
-		["none", { helperPlace: "alerts" }],
+		["none", { helperPlace: "services" }],
 	])("parses a %s thread", (kind, extra) => {
 		expect(ThreadContextSchema.safeParse({ kind, ...base, ...extra }).success).toBe(
 			true,

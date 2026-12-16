@@ -83,9 +83,8 @@ test.describe("#523 S2/final — the incidents queue and sidebar tree", () => {
 		await expect.poll(width).toBe(320);
 		await expect(sidebar.getByTestId("nav-home")).toBeVisible();
 
-		// Alt+A goes to the alerts front door; a bare letter types (#1101).
-		await page.keyboard.press("Alt+a");
-		await expect(page).toHaveURL(/\/alerts(\/|\?|$)/);
+		await page.keyboard.press("Alt+h");
+		await expect(page).toHaveURL(/\/new(\/|\?|$)/);
 
 		// Open, failed, resolved and closed alike stay one search away (#1020).
 		const hits = await searchIncidents(page, String(stamp));

@@ -744,15 +744,16 @@ Then(
 );
 
 Then(
-	/^the box still reads "(.+)" and "(.+)" after I open Alerts and come back$/,
+	/^the box still reads "(.+)" and "(.+)" after I open Services and come back$/,
 	async ({ page }, model, level) => {
-		// Alerts sits behind Settings → Triggers (#1020): three steps there, three back.
-		await page.getByTestId("nav-settings").click();
-		await page.getByTestId("settings-nav-triggers").click();
-		await page.getByTestId("automation-alerts").click();
-		await expect.poll(() => new URL(page.url()).pathname).toMatch(/\/alerts$/);
-		await page.goBack();
-		await page.goBack();
+		await page.getByTestId("nav-search").click();
+		const palette = page.getByTestId("thread-search");
+		await palette.getByTestId("thread-search-input").fill("Go to Services");
+		await palette
+			.getByTestId("thread-search-place")
+			.filter({ hasText: "Go to Services" })
+			.click();
+		await expect(page.getByTestId("service-page")).toBeVisible();
 		await page.goBack();
 		await expect(page.getByTestId("docked-composer")).toBeVisible();
 		await expect(

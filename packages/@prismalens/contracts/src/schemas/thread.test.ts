@@ -67,9 +67,9 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 	});
 
 	it("starts a helper from an empty page only with no subject (#1020)", () => {
-		expect(StartThreadSchema.parse({ subject: { kind: "none" }, text: "hi", place: "alerts" }).place).toBe("alerts");
+		expect(StartThreadSchema.parse({ subject: { kind: "none" }, text: "hi", place: "services" }).place).toBe("services");
 		expect(
-			StartThreadSchema.safeParse({ subject: { kind: "project", repositoryId: REPO }, text: "hi", place: "alerts" })
+			StartThreadSchema.safeParse({ subject: { kind: "project", repositoryId: REPO }, text: "hi", place: "services" })
 				.success,
 		).toBe(false);
 		expect(StartThreadSchema.safeParse({ subject: { kind: "none" }, text: "hi", place: "settings" }).success).toBe(

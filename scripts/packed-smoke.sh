@@ -440,6 +440,8 @@ const json = (path, init) =>
 		["POST", "/api/events", { source: "probe", eventType: "alert", payload: {} }],
 		["GET", "/api/webhooks/token"],
 		["GET", "/api/webhooks/last-delivery"],
+		["GET", "/api/alerts"],
+		["GET", "/api/alerts/stats"],
 		["GET", "/api/alerts/uncorrelated"],
 		["GET", "/api/alerts/00000000-0000-0000-0000-000000000000"],
 		["PATCH", "/api/alerts/00000000-0000-0000-0000-000000000000", {}],
@@ -457,12 +459,6 @@ const json = (path, init) =>
 		} else {
 			bad(method + " " + path, "expected JSON 404, status " + res.status);
 		}
-	}
-	for (const path of ["/api/alerts", "/api/alerts/stats"]) {
-		const res = await json(path, { method: "GET", headers: { cookie: hostCookie } });
-		res.status === 200
-			? ok("GET " + path + " 200")
-			: bad("GET " + path, "status " + res.status);
 	}
 	const db = new DatabaseSync(join(workspaceDir, "data", "prismalens.db"), { readOnly: true });
 	try {

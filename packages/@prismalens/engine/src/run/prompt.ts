@@ -203,8 +203,6 @@ ${tools}`
 
 /** A helper's page in fixed words: no page data (#1020, OBJ-001). */
 const PLACE_LINES: Record<HelperPlace, string> = {
-	alerts:
-		"The user started this chat from the Alerts page in PrismaLens. It lists alerts by status and severity. No alert data is included in this message.",
 	services:
 		"The user started this chat from the Services page in PrismaLens, which has no services yet. A service is something that runs and alerts: it names the code the agent reads, and alerts map to it by their service label. The user adds one with New service on that page.",
 	schedules:

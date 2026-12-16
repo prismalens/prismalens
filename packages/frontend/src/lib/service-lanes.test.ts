@@ -1,17 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	AlertWithRelations,
-	IncidentWithRelations,
-} from "@prismalens/contracts";
+import type { IncidentWithRelations } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import {
-	alertLanes,
-	incidentGroups,
-	NO_SERVICE_LANE,
-	otherServices,
-} from "./service-lanes";
+import { incidentGroups, NO_SERVICE_LANE, otherServices } from "./service-lanes";
 
 const svc = (id: string, name: string) => ({ id, name, displayName: null });
 const inc = (
@@ -59,17 +51,5 @@ describe("incidentGroups", () => {
 			svc("s3", "search"),
 		]);
 		expect(otherServices(a)).toEqual(["payments", "search"]);
-	});
-});
-
-describe("alertLanes", () => {
-	it("groups alerts by their own service", () => {
-		const alert = (id: string, s?: { id: string; name: string; displayName: string | null }) =>
-			({ id, service: s ? { ...s, displayName: null } : null }) as unknown as AlertWithRelations;
-		const lanes = alertLanes([alert("1", svc("s1", "api")), alert("2"), alert("3", svc("s1", "api"))]);
-		expect(lanes.map((l) => [l.name, l.items.length])).toEqual([
-			["api", 2],
-			["No service", 1],
-		]);
 	});
 });

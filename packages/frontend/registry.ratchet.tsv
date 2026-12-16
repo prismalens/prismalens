@@ -25,7 +25,6 @@ measure/ci-minutes	telemetry-health.yml	7
 measure/security	attacks-failing	1
 measure/security	review-stale-commits	742
 src/components/agent/AgentPicker.tsx	fact-unmarked	3
-src/components/alerts/AlertListPane.tsx	L13	1
 src/components/home/HomeComposer.tsx	L13	1
 src/components/inbox/AllIncidents.tsx	L13	1
 src/components/inbox/NeedsYou.tsx	fact-unmarked	2
@@ -132,7 +131,6 @@ src/components/shell/RenameField.tsx	biome-ignore	1
 src/components/shell/RestartNotice.tsx	L13	1
 src/components/shell/SettleDialog.tsx	L12	1
 src/components/shell/ThreadList.tsx	L12	1
-src/components/shell/ThreadList.tsx	L13	1
 src/components/shell/ThreadList.tsx	as-never	1
 src/components/shell/ThreadMenu.tsx	L12	1
 src/components/shell/ThreadMenu.tsx	as-never	1

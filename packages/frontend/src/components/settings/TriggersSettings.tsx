@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Link } from "@tanstack/react-router";
 import {
 	NewScheduleAction,
 	SchedulesSection,
@@ -31,13 +30,6 @@ export function TriggersSettings() {
 				</div>
 				<SchedulesSection />
 			</section>
-			<Link
-				className="inline-flex h-8 shrink-0 items-center self-start px-1 text-body text-accent hover:underline"
-				to="/alerts"
-				data-testid="automation-alerts"
-			>
-				Received alerts
-			</Link>
 		</div>
 	);
 }

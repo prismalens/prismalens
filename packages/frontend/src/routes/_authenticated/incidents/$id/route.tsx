@@ -61,7 +61,7 @@ type DraftState = {
 	verb?: RunVerb;
 	files?: File[];
 };
-// Drafts outlive the page: open Alerts, come Back, and the box reads as it was left (#893).
+// Drafts outlive the page: open Services, come Back, and the box reads as it was left (#893).
 const keptDrafts: Record<string, DraftState> = {};
 
 function IncidentLayout() {

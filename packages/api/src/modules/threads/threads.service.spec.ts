@@ -351,20 +351,20 @@ describe("ThreadsService (#1020)", () => {
 		await service().start({
 			subject: { kind: "none" },
 			text: "hi",
-			place: "alerts",
+			place: "services",
 		});
 		expect(investigations.startOrGet).toHaveBeenLastCalledWith(
-			expect.objectContaining({ helperPlace: "alerts" }),
+			expect.objectContaining({ helperPlace: "services" }),
 		);
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: null,
 			serviceId: null,
-			helperPlace: "alerts",
+			helperPlace: "services",
 		});
 		await service().start({
 			subject: { kind: "project", repositoryId: REPO },
 			text: "hi",
-			place: "alerts",
+			place: "services",
 		});
 		expect(
 			investigations.startOrGet.mock.lastCall?.[0].helperPlace,

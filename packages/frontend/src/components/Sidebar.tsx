@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * The shell's left bar, the same on every page (#1020): Search, New and the earned
- * Operations as icons, the thread groups, icons at the foot. Below 1280 it folds
- * to a labelled rail; `[` hides it. On the phone the doors are a strip across the top.
- */
 import {
 	Link,
 	type LinkComponent,
@@ -16,7 +11,6 @@ import {
 } from "@tanstack/react-router";
 import {
 	ArrowUpCircle,
-	Bell,
 	ChartColumn,
 	Menu,
 	MessagesSquare,
@@ -25,23 +19,14 @@ import {
 	SlidersHorizontal,
 	SquarePen,
 } from "lucide-react";
-import {
-	type ComponentProps,
-	type ReactNode,
-	useEffect,
-	useState,
-} from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
 import { useAbout } from "@/components/settings/use-about";
 import { Hint } from "@/components/shared/Hint";
 import { ConnectionWord } from "@/components/shell/ConnectionWord";
 import { NeedsBadge } from "@/components/shell/NeedsBadge";
 import { SearchHost, useOpenSearch } from "@/components/shell/SearchHost";
-import {
-	ThreadList,
-	useUnmappedAlerts,
-	useWaitingCount,
-} from "@/components/shell/ThreadList";
+import { ThreadList, useWaitingCount } from "@/components/shell/ThreadList";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -55,112 +40,13 @@ import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
-import { useAlertStats } from "@/lib/api/hooks/use-alerts-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
-import { GO_SHORTCUTS, goCaps, PLACES, placeOf } from "@/lib/places";
+import { GO_SHORTCUTS, goCaps } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
 import { cn } from "@/lib/utils";
 
-type DoorTo =
-	| "/new"
-	| "/incidents"
-	| "/alerts"
-	| "/services"
-	| "/schedules"
-	| "/events"
-	| "/settings";
-
-interface Door {
-	to: DoorTo;
-	label: string;
-	/** Test id stem when it differs from the label: the Threads door keeps `incidents`. */
-	slug?: string;
-	icon: ReactNode;
-	count?: number;
-	/** Read with the count by assistive tech: `Incidents, 7 need you`. */
-	countLabel?: string;
-	/** A count that informs rather than asks for you: neutral, not warn. */
-	quietCount?: boolean;
-	/** A newer release is out (#717). */
-	dot?: boolean;
-	/** Only where the list is folded away: the rail and the phone strip (#1020). */
-	narrowOnly?: boolean;
-	search?: { f?: string; tab?: string };
-	/** The list where it is folded away: the rail opens it in a sheet (sheet §1, #1101). */
-	sheet?: boolean;
-	/** What it holds, shown on hover even at full width (the places registry's `hint`). */
-	hint?: string;
-	/** Shown only once alerts have ever arrived, read from `OPS_ATTR` before the first paint. */
-	earned?: boolean;
-}
-
-/** Set on <html> by the pre-paint script in __root and by the door's data. */
-const OPS_ATTR = "data-nav-operations";
-const OPS_KEY = "pl.nav.operations";
-/** Hides an earned door until the flag is on, with no layout shift once it is. */
-const EARNED = "hidden [[data-nav-operations]_&]:contents";
-
 const ICON = "size-4 shrink-0 stroke-[1.5]";
-
-function useDoors(signedIn: boolean): Door[] {
-	const about = useAbout(signedIn);
-	// Closed incidents leave the inbox but their alerts still count on a new device.
-	const earned = (useAlertStats(signedIn).data?.total ?? 0) > 0;
-	useEffect(() => {
-		if (!earned) return;
-		document.documentElement.setAttribute(OPS_ATTR, "");
-		try {
-			localStorage.setItem(OPS_KEY, "1");
-		} catch {
-			// No storage: the door still shows once the data says so.
-		}
-	}, [earned]);
-	const unmapped = useUnmappedAlerts(signedIn);
-	return [
-		{
-			to: "/new",
-			label: "Threads",
-			slug: "threads",
-			icon: <MessagesSquare className={ICON} />,
-			narrowOnly: true,
-			sheet: true,
-		},
-		// Always drawn, shown by the pre-paint flag: a door that arrived with the data shifted every row (#1101 nav).
-		{ ...placeDoor("incidents"), earned: true },
-		// Alerts with no service wait to be mapped: a labelled door with its count (#1101 nav).
-		...(unmapped
-			? [
-					{
-						to: "/alerts" as const,
-						label: "Alerts",
-						icon: <Bell className={ICON} />,
-						count: unmapped,
-						countLabel: `${unmapped.toLocaleString("en-US")} with no service`,
-						search: { tab: "unmapped" },
-					},
-				]
-			: []),
-		{
-			to: "/settings",
-			label: "Settings",
-			icon: <SlidersHorizontal className={ICON} />,
-			dot: about.data?.update.available === true,
-		},
-	];
-}
-
-/** A door drawn from the places registry: its label, icon and hint (#1020). */
-function placeDoor(id: "incidents"): Door {
-	const { to, label, icon: Icon, hint } = placeOf(id);
-	return {
-		to: to as DoorTo,
-		label,
-		slug: id,
-		icon: <Icon className={ICON} />,
-		...(hint ? { hint } : {}),
-	};
-}
 
 const goKey = (label: string) =>
 	goCaps(GO_SHORTCUTS.find((s) => s.label === label)?.keys);
@@ -201,7 +87,6 @@ function Shell({ pathname }: { pathname: string }) {
 	const { via } = useOperator();
 	// The shell is prerendered with no session, so it hydrates signed out (React error #418).
 	const signedIn = useHydrated() && via !== null;
-	const doors = useDoors(signedIn);
 	const { sidebarHidden: hidden, toggleSidebar } = useLayoutPrefs();
 	useBreathePhase();
 	useFoldKey(toggleSidebar, true);
@@ -216,49 +101,31 @@ function Shell({ pathname }: { pathname: string }) {
 				>
 					<MainBar
 						pathname={pathname}
-						doors={doors}
 						signedIn={signedIn}
 						onHide={toggleSidebar}
 					/>
 				</aside>
 			)}
-			<PhoneStrip pathname={pathname} doors={doors} signedIn={signedIn} />
+			<PhoneStrip pathname={pathname} signedIn={signedIn} />
 		</SearchHost>
 	);
 }
-
-// A thread's own page sits under /incidents, so only the board itself lights Operations.
-const under = (pathname: string, to: string) =>
-	pathname === to || pathname.startsWith(`${to}/`);
-const isOn = (pathname: string, to: DoorTo) => {
-	if (to === "/incidents") return pathname === to;
-	// A door is lit on the places inside it too: Projects on Services (#1101 nav).
-	const door = PLACES.find((p) => p.to === to);
-	return (
-		under(pathname, to) ||
-		PLACES.some((p) => door && p.within === door.id && under(pathname, p.to))
-	);
-};
 
 /** The labels and the list show only at full width; the rail keeps icons. */
 const FULL_ONLY = "max-xl:hidden [[data-sidebar-folded]_&]:hidden";
 
 function MainBar({
 	pathname,
-	doors,
 	signedIn,
 	onHide,
 }: {
 	pathname: string;
-	doors: Door[];
 	signedIn: boolean;
 	onHide: () => void;
 }) {
 	const openSearch = useOpenSearch();
-	const settingsDoor = doors.find((d) => d.to === "/settings");
-	const opsDoor = doors.find((d) => d.earned);
-	// Same query as the Settings door's dot; it marks a nightly build in every screenshot (#1024).
-	const nightlyBuild = useAbout(signedIn).data?.updateChannel?.nightlyBuild;
+	const about = useAbout(signedIn).data;
+	const nightlyBuild = about?.updateChannel?.nightlyBuild;
 	return (
 		<>
 			<div
@@ -325,74 +192,21 @@ function MainBar({
 						<SquarePen className={ICON} aria-hidden />
 					</NavLink>
 				</Hint>
-				{opsDoor && (
-					// One labelled door alone read as a tab; at full width it rides the icon row once earned.
-					<span className={EARNED}>
-						<span className={FULL_CONTENTS}>
-							<Hint
-								label={
-									opsDoor.hint
-										? `${opsDoor.label}: ${opsDoor.hint}`
-										: opsDoor.label
-								}
-								keys={goKey(opsDoor.label)}
-								side="right"
-							>
-								<NavLink
-									to={opsDoor.to}
-									aria-current={isOn(pathname, opsDoor.to) ? "page" : undefined}
-									aria-label={opsDoor.label}
-									className={cn(
-										FOOT_ICON,
-										isOn(pathname, opsDoor.to) && "bg-row-selected text-text-1",
-									)}
-									data-testid={`nav-${opsDoor.slug}`}
-								>
-									{opsDoor.icon}
-								</NavLink>
-							</Hint>
-						</span>
-					</span>
-				)}
 			</div>
 			<nav className="grid gap-0.5 px-2" aria-label="Areas">
-				{/* The rail names its doors, so there Operations keeps its labelled door. */}
-				{opsDoor && (
-					<span className={EARNED}>
-						<span className={RAIL_ONLY}>
-							<DoorLink
-								door={{ ...opsDoor, slug: "incidents-rail" }}
-								on={isOn(pathname, opsDoor.to)}
-							/>
-						</span>
-					</span>
-				)}
-				{doors
-					.filter((d) => d.to !== "/settings" && !d.earned)
-					.map((door) =>
-						door.sheet ? (
-							// The rail's door to the list; at full width the list itself shows.
-							<div key={door.label} className={RAIL_ONLY}>
-								<ThreadsSheet door={door} />
-								{/* What waits, by urgency, where the list is off screen (#1247 D25). */}
-								{signedIn && (
-									<NeedsBadge
-										testId="rail-needs"
-										side="right"
-										className="h-12 flex-col justify-center gap-1 px-0"
-										countClassName="text-[10px] leading-none"
-									/>
-								)}
-							</div>
-						) : (
-							<div key={door.label} className="contents">
-								<DoorLink
-									door={door}
-									on={!door.narrowOnly && isOn(pathname, door.to)}
-								/>
-							</div>
-						),
+				{/* The rail's door to the list; at full width the list itself shows. */}
+				<div className={RAIL_ONLY}>
+					<ThreadsSheet />
+					{/* What waits, by urgency, where the list is off screen (#1247 D25). */}
+					{signedIn && (
+						<NeedsBadge
+							testId="rail-needs"
+							side="right"
+							className="h-12 flex-col justify-center gap-1 px-0"
+							countClassName="text-[10px] leading-none"
+						/>
 					)}
+				</div>
 			</nav>
 			<div className="mt-3.5 min-h-0 flex-1 overflow-y-auto pb-2">
 				{signedIn && (
@@ -409,7 +223,7 @@ function MainBar({
 				</div>
 			)}
 			<div className="flex shrink-0 flex-wrap items-center gap-0.5 px-2 py-2 max-xl:justify-center [[data-sidebar-folded]_&]:justify-center">
-				{settingsDoor && <SettingsIcon door={settingsDoor} />}
+				<SettingsIcon update={about?.update.available === true} />
 				<UsageDoor />
 				<ThemeToggle />
 			</div>
@@ -521,7 +335,6 @@ const DOOR =
 // Full width (from 1280, not folded) and the rail are CSS, so the prerendered sidebar is
 // already right and hydration changes nothing (#1101 category 12).
 const RAIL_ONLY = "contents xl:hidden [[data-sidebar-folded]_&]:contents";
-const FULL_CONTENTS = "contents max-xl:hidden [[data-sidebar-folded]_&]:hidden";
 const FULL_BLOCK = "hidden xl:block [[data-sidebar-folded]_&]:hidden";
 /** At full width the door's label shows, so its hint stays shut. */
 const sidebarFull = () =>
@@ -533,25 +346,22 @@ const RAIL_LABEL =
 	"hidden max-w-full truncate text-[10px] leading-none max-xl:block [[data-sidebar-folded]_&]:block";
 
 /** The rail's Threads: the list in a sheet, since there is no Threads page (sheet §1). */
-function ThreadsSheet({ door }: { door: Door }) {
+function ThreadsSheet() {
 	const [open, setOpen] = useState(false);
 	return (
 		<Sheet open={open} onOpenChange={setOpen}>
-			<Hint label={door.countLabel ?? door.label} side="right">
+			<Hint label="Threads" side="right">
 				<SheetTrigger asChild>
 					<button
 						type="button"
-						aria-label={
-							door.countLabel ? `${door.label} ${door.countLabel}` : door.label
-						}
+						aria-label="Threads"
 						data-testid="nav-threads"
 						className={DOOR}
 					>
-						{/* The word comes first in the DOM, so the text reads "Threads 3" as the name does; order-last draws it under the icon. */}
 						<span aria-hidden className={cn(RAIL_LABEL, "order-last")}>
-							{door.label}
+							Threads
 						</span>
-						{door.icon}
+						<MessagesSquare className={ICON} />
 					</button>
 				</SheetTrigger>
 			</Hint>
@@ -574,70 +384,8 @@ function ThreadsSheet({ door }: { door: Door }) {
 	);
 }
 
-function DoorLink({ door, on }: { door: Door; on: boolean }) {
-	const key = goKey(door.label);
-	return (
-		<Hint
-			label={door.hint ? `${door.label}: ${door.hint}` : door.label}
-			keys={key}
-			side="right"
-			{...(door.hint ? {} : { skip: sidebarFull })}
-		>
-			<NavLink
-				to={door.to}
-				search={door.search}
-				aria-current={on ? "page" : undefined}
-				aria-label={
-					door.countLabel ? `${door.label} ${door.countLabel}` : door.label
-				}
-				data-testid={`nav-${door.slug ?? door.label.toLowerCase()}`}
-				className={cn(DOOR, on && "bg-row-selected font-medium text-text-1")}
-			>
-				<span className="relative">
-					{door.icon}
-					{door.narrowOnly && door.count !== undefined && (
-						<span
-							aria-hidden
-							className="absolute -top-2 -right-2.5 min-w-4 rounded-full bg-warn px-1 text-center text-[10px] leading-4 font-semibold text-canvas tabular-nums"
-						>
-							{door.count}
-						</span>
-					)}
-					{door.dot && (
-						<span
-							aria-hidden
-							className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-accent outline-2 outline-sidebar outline-solid"
-							data-testid={`nav-${door.slug ?? door.label.toLowerCase()}-dot`}
-						/>
-					)}
-				</span>
-				<span className={FULL_ONLY}>{door.label}</span>
-				<span aria-hidden className={RAIL_LABEL}>
-					{door.narrowOnly ? `${door.count} waiting` : door.label}
-				</span>
-				{door.dot && <span className="sr-only">, update available</span>}
-				{door.count !== undefined && " "}
-				{door.count !== undefined && (
-					<span
-						className={cn(
-							"ml-auto text-meta font-normal tabular-nums",
-							door.quietCount ? "text-text-3" : "text-warn",
-							FULL_ONLY,
-						)}
-						data-testid={`nav-${door.slug ?? door.label.toLowerCase()}-count`}
-					>
-						{door.count}
-					</span>
-				)}
-			</NavLink>
-		</Hint>
-	);
-}
-
-/** Under the doors, the list of the area you are in. */
 /** Under the doors: the threads, on every page. */
 function AreaList() {
-	// One list of threads on every page; alerts and services list on their own pages (#1020 D1).
 	// Its rows mount in their own slice, apart from the page's (#1130).
 	return (
 		<Yielding>
@@ -651,17 +399,17 @@ const FOOT_ICON =
 	"relative flex size-8 items-center justify-center rounded-control text-text-3 transition-colors duration-(--dur-instant) hover:bg-row-hover hover:text-text-1";
 
 /** Settings at the foot, an icon beside the theme toggle (spec §1). */
-function SettingsIcon({ door }: { door: Door }) {
+function SettingsIcon({ update }: { update: boolean }) {
 	return (
 		<Hint label="Settings" keys={goKey("Settings")} side="right">
 			<NavLink
 				to="/settings"
-				aria-label={door.dot ? "Settings, update available" : "Settings"}
+				aria-label={update ? "Settings, update available" : "Settings"}
 				className={FOOT_ICON}
 				data-testid="nav-settings"
 			>
-				{door.icon}
-				{door.dot && (
+				<SlidersHorizontal className={ICON} />
+				{update && (
 					<span
 						aria-hidden
 						className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-accent outline-2 outline-sidebar outline-solid"
@@ -679,11 +427,9 @@ function SettingsIcon({ door }: { door: Door }) {
  */
 function PhoneStrip({
 	pathname,
-	doors,
 	signedIn,
 }: {
 	pathname: string;
-	doors: Door[];
 	signedIn: boolean;
 }) {
 	const [open, setOpen] = useState(false);
@@ -731,30 +477,15 @@ function PhoneStrip({
 							<Search className={ICON} aria-hidden />
 							Search
 						</button>
-						{doors
-							.filter((d) => !d.narrowOnly)
-							.map((door) => (
-								<NavLink
-									key={door.label}
-									to={door.to}
-									search={door.search}
-									aria-current={isOn(pathname, door.to) ? "page" : undefined}
-									className={cn(
-										MENU_ROW,
-										isOn(pathname, door.to) && MENU_ON,
-										door.earned && "hidden [[data-nav-operations]_&]:flex",
-									)}
-									data-testid={`menu-${door.slug ?? door.label.toLowerCase()}`}
-								>
-									{door.icon}
-									{door.label}
-									{door.count !== undefined && (
-										<span className="ml-auto text-meta text-text-3 tabular-nums">
-											{door.count}
-										</span>
-									)}
-								</NavLink>
-							))}
+						<NavLink
+							to="/settings"
+							aria-current={pathname === "/settings" ? "page" : undefined}
+							className={cn(MENU_ROW, pathname === "/settings" && MENU_ON)}
+							data-testid="menu-settings"
+						>
+							<SlidersHorizontal className={ICON} />
+							Settings
+						</NavLink>
 					</div>
 					<div className="min-h-0 flex-1 overflow-y-auto pb-2">
 						{signedIn && <ThreadList />}

@@ -12,13 +12,6 @@ import { TriggersSettings } from "./TriggersSettings";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children, to, ...props }: { children?: ReactNode; to: string }) => (
-		<a href={to} {...props}>
-			{children}
-		</a>
-	),
-}));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children?: ReactNode }) => children,
 }));
@@ -41,7 +34,7 @@ afterEach(() => {
 const q = (id: string) => host.querySelector(`[data-testid="${id}"]`);
 
 describe("Settings → Triggers", () => {
-	it("offers a new schedule and links to received alerts under Triggers", () => {
+	it("offers a new schedule under Triggers", () => {
 		act(() => root.render(<TriggersSettings />));
 		const page = q("automation-page");
 		expect(
@@ -49,7 +42,5 @@ describe("Settings → Triggers", () => {
 		).toEqual(["Schedules"]);
 		expect(page?.contains(q("new-schedule"))).toBe(true);
 		expect(page?.contains(q("schedules-section"))).toBe(true);
-		expect(q("automation-alerts")?.getAttribute("href")).toBe("/alerts");
-		expect(q("automation-alerts")?.textContent).toBe("Received alerts");
 	});
 });

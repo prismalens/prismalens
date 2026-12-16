@@ -36,10 +36,6 @@ vi.mock("@tanstack/react-router", () => ({
 		createElement("a", props, children),
 }));
 
-vi.mock("@/lib/api/hooks/use-alerts-orpc", () => ({
-	useAlertStats: () => ({ data: { total: 0 } }),
-}));
-
 const about: { data: unknown } = { data: undefined };
 // Sidebar reads useAbout from its own light module (#1101 category 12).
 vi.mock("@/components/settings/use-about", () => ({
@@ -81,7 +77,6 @@ vi.mock("@/components/ThemeToggle", () => ({
 	ThemeToggle: () => null,
 }));
 
-const unmapped = { n: 0 };
 const waiting = { n: 0 };
 const needs: { list: { id: string; info: { status: "approval" } }[] } = {
 	list: [],
@@ -91,7 +86,6 @@ const openSearch = vi.fn();
 vi.mock("@/components/shell/ThreadList", () => ({
 	ThreadList: () => null,
 	useWaitingCount: () => waiting.n,
-	useUnmappedAlerts: () => unmapped.n,
 	useThreadListModel: () => ({
 		model: { needs: needs.list, needsCount: needs.list.length },
 		asks: new Map(),
@@ -103,16 +97,11 @@ vi.mock("@/components/shell/SearchHost", () => ({
 	useOpenSearch: () => openSearch,
 }));
 
-vi.mock("@/components/alerts/AlertListPane", () => ({
-	AlertListPane: () => null,
-}));
-
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
 	about.data = undefined;
-	unmapped.n = 0;
 	waiting.n = 0;
 	media.full = true;
 	openSearch.mockClear();
@@ -195,7 +184,6 @@ describe("Sidebar (case 2)", () => {
 	});
 });
 
-// 869f02a4e made unmapped alerts a labelled door; the mark is the way Home.
 describe("Sidebar doors (#1101 navigation)", () => {
 	it("makes the mark the link Home to /new, and has no Events door", async () => {
 		await act(async () => root.render(createElement(Sidebar)));
@@ -227,21 +215,7 @@ describe("Sidebar doors (#1101 navigation)", () => {
 			),
 			(e) => e.getAttribute("data-testid"),
 		);
-		// Operations is the rail's labelled door and Threads is its sheet button; full width shows the list.
-		expect(doors).toEqual(["nav-incidents-rail", "nav-threads"]);
-		expect(
-			container.querySelector(
-				'[data-testid="sidebar"] nav[aria-label="Areas"] [data-testid="nav-incidents"]',
-			),
-		).toBeNull();
-		const searchRow = container
-			.querySelector('[data-testid="nav-search"]')
-			?.closest("div");
-		const incidentsRow = container
-			.querySelector('[data-testid="nav-incidents"]')
-			?.closest("div");
-		expect(searchRow).not.toBeNull();
-		expect(incidentsRow).toBe(searchRow);
+		expect(doors).toEqual(["nav-threads"]);
 		expect(
 			[
 				"nav-projects",
@@ -250,71 +224,6 @@ describe("Sidebar doors (#1101 navigation)", () => {
 				"nav-schedules",
 			].filter((id) => container.querySelector(`[data-testid="${id}"]`)),
 		).toEqual([]);
-	});
-
-	it('draws Operations as an icon link in the top row with aria-label "Operations" and empty text content', async () => {
-		await act(async () => root.render(createElement(Sidebar)));
-		const ops = container.querySelector('[data-testid="nav-incidents"]');
-		expect(ops?.tagName).toBe("A");
-		expect(ops?.getAttribute("to")).toBe("/incidents");
-		expect(ops?.getAttribute("aria-label")).toBe("Operations");
-		expect(ops?.textContent).toBe("");
-	});
-
-	it('sets aria-current="page" on the top-row Operations icon only on /incidents, and none on other paths', async () => {
-		const topOps = () =>
-			container
-				.querySelector('[data-testid="nav-search"]')
-				?.closest("div")
-				?.querySelector('[data-testid="nav-incidents"]');
-
-		state.pathname = "/incidents";
-		await act(async () => root.render(createElement(Sidebar)));
-		expect(topOps()?.getAttribute("aria-current")).toBe("page");
-
-		state.pathname = "/new";
-		await act(async () => root.render(createElement(Sidebar)));
-		expect(topOps()?.getAttribute("aria-current")).toBeNull();
-
-		state.pathname = "/incidents/1";
-		await act(async () => root.render(createElement(Sidebar)));
-		expect(topOps()?.getAttribute("aria-current")).toBeNull();
-	});
-
-	it("wraps the Operations icon in full-width-only and earned-visibility spans", async () => {
-		await act(async () => root.render(createElement(Sidebar)));
-		const inner = container.querySelector(
-			'[data-testid="nav-incidents"]',
-		)?.parentElement;
-		expect(inner?.tagName).toBe("SPAN");
-		expect(inner?.className).toBe(
-			"contents max-xl:hidden [[data-sidebar-folded]_&]:hidden",
-		);
-		const outer = inner?.parentElement;
-		expect(outer?.tagName).toBe("SPAN");
-		expect(outer?.className).toBe("hidden [[data-nav-operations]_&]:contents");
-	});
-
-	it('draws Operations on the rail as a link to /incidents with aria-label and text "Operations", and aria-current="page" only on /incidents', async () => {
-		state.pathname = "/incidents";
-		await act(async () => root.render(createElement(Sidebar)));
-		const door = container.querySelector('[data-testid="nav-incidents-rail"]');
-		expect(door?.tagName).toBe("A");
-		expect(door?.getAttribute("to")).toBe("/incidents");
-		expect(door?.getAttribute("aria-label")).toBe("Operations");
-		expect(door?.getAttribute("aria-current")).toBe("page");
-		const spans = Array.from(door?.querySelectorAll(":scope > span") ?? []);
-		expect(spans[1]?.textContent).toBe("Operations");
-		expect(spans[2]?.textContent).toBe("Operations");
-		expect(spans[2]?.getAttribute("aria-hidden")).toBe("true");
-
-		state.pathname = "/new";
-		await act(async () => root.render(createElement(Sidebar)));
-		expect(
-			container
-				.querySelector('[data-testid="nav-incidents-rail"]')
-				?.getAttribute("aria-current"),
-		).toBeNull();
 	});
 
 	it("draws Search and New thread as icon buttons with no visible text, New thread a link to /new", async () => {
@@ -349,21 +258,6 @@ describe("Sidebar doors (#1101 navigation)", () => {
 		]);
 		expect(container.querySelector('[data-testid="nav-terminal"]')).toBeNull();
 		expect(foot.textContent).toBe("");
-	});
-
-	it("shows no Alerts door while every alert has a service", async () => {
-		await act(async () => root.render(createElement(Sidebar)));
-		expect(container.querySelector('[data-testid="nav-alerts"]')).toBeNull();
-	});
-
-	it("labels 30 unmapped alerts as the Alerts door with its count", async () => {
-		unmapped.n = 30;
-		await act(async () => root.render(createElement(Sidebar)));
-		const door = container.querySelector('[data-testid="nav-alerts"]');
-		expect(door?.getAttribute("aria-label")).toBe("Alerts 30 with no service");
-		expect(
-			container.querySelector('[data-testid="nav-alerts-count"]')?.textContent,
-		).toBe("30");
 	});
 
 	it("names the Threads door by its word alone and puts the 3 waiting on the rail's badge", async () => {
@@ -485,7 +379,7 @@ describe("Sidebar on the phone", () => {
 			Array.from(menu?.querySelectorAll("[data-testid^='menu-']") ?? [], (e) =>
 				e.getAttribute("data-testid"),
 			),
-		).toEqual(["menu-search", "menu-incidents", "menu-settings"]);
+		).toEqual(["menu-search", "menu-settings"]);
 		expect(document.querySelector('[data-testid="menu-new"]')).toBeNull();
 	});
 });

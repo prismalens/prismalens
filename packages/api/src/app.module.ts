@@ -71,7 +71,6 @@ import { TelemetryModule } from "./core/telemetry/telemetry.module.js";
 import { DispatchModule } from "./infrastructure/dispatch/dispatch.module.js";
 import { HealthModule } from "./infrastructure/health/health.module.js";
 // Feature modules
-import { AlertsModule } from "./modules/alerts/alerts.module.js";
 import { AttentionModule } from "./modules/attention/attention.module.js";
 import { BrowserModule } from "./modules/browser/browser.module.js";
 import { ChangesModule } from "./modules/changes/changes.module.js";
@@ -188,7 +187,6 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		ServicesModule, // Service catalog
 		RepositoriesModule, // Repository management
 		ImagesModule, // The one image proxy (#1024 E)
-		AlertsModule, // Alert processing
 		IncidentsModule, // Incident management (primary entity)
 		InvestigationsModule, // AI investigation (replaces AnalysisModule)
 		TimelineModule, // Incident timeline

@@ -469,9 +469,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 
 	const home = (p: Page) => expect(p.getByTestId("home")).toBeVisible();
 	await shoot("empty-home", "/new", home);
-	await shoot("empty-alerts", "/alerts", (p) =>
-		expect(p.getByTestId("alerts-none")).toBeVisible(),
-	);
 	await shoot("empty-services", "/services", (p) =>
 		expect(p.getByTestId("services-empty")).toBeVisible(),
 	);
@@ -690,7 +687,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	const hookId = await storedEventCase(page);
 	await shoot("webhook-thread", `/incidents/${hookId}`, (p) =>
 		expect(
-			p.getByTestId("incident-overview").or(p.getByTestId("situation")),
+			p.getByTestId("incident-overview").getByTestId("situation"),
 		).toBeVisible(),
 	);
 	const asking = await designChat(

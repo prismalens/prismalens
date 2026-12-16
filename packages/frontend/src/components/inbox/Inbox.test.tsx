@@ -66,8 +66,6 @@ const api = (
 ): ApiMap => ({
 	"incidents.list": ({ query }) =>
 		query.open === "true" ? { ...noRows, data: open } : noRows,
-	"alerts.list": noRows,
-	"alerts.getStats": { byStatus: {} },
 	"services.list": noRows,
 	"setup.getStatus": () => respond("setup"),
 	"settings.harnesses.getHarnesses": () => respond("harnesses"),
@@ -144,8 +142,7 @@ describe("Inbox setup reads", () => {
 		expect(container.textContent).not.toContain("Not set up");
 		expect(tiles(find("inbox-tiles"))).toEqual([
 			["Getting worse", "All quiet", "Nothing is firing"],
-			["Alerts", "Nothing firing", "No alert has cleared yet"],
-			["Services", "None yet", "Add the services your alerts come from"],
+			["Services", "None yet", "Add a service to track its health"],
 		]);
 	});
 
@@ -167,8 +164,7 @@ describe("Inbox setup reads", () => {
 			expect(find("inbox")?.getAttribute("aria-busy")).toBe(null);
 			expect(tiles(find("inbox-tiles"))).toEqual([
 				["Getting worse", "All quiet", "Nothing is firing"],
-				["Alerts", "Nothing firing", "No alert has cleared yet"],
-				["Services", "None yet", "Add the services your alerts come from"],
+				["Services", "None yet", "Add a service to track its health"],
 			]);
 			expect(find("needs-empty")?.textContent).toBe("Nothing needs you.");
 		},
@@ -177,7 +173,19 @@ describe("Inbox setup reads", () => {
 	it.each(READS)(
 		"renders the Working row, not loading, when the %s read failed and the others succeeded",
 		async (broken) => {
-			const { find } = await render(failing(broken), 0, [working]);
+			const preview = Array.from({ length: 5 }, () => ({
+				status: "resolved",
+				triggeredAt: working.triggeredAt,
+				resolvedAt: new Date(NOW).toISOString(),
+			})) as IncidentWithRelations["alerts"];
+			const { find } = await render(failing(broken), 0, [
+				{ ...working, alertCount: 6, alerts: preview },
+			]);
+			expect(tiles(find("inbox-tiles"))[0]).toEqual([
+				"Getting worse",
+				"Incomplete history",
+				"Open INC-7 to check all alerts",
+			]);
 			const section = find("inbox-working");
 			expect(section?.querySelector("h2")?.textContent).toBe("Working");
 			expect(
