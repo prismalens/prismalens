@@ -175,7 +175,8 @@ describe("attention delivery over HTTP", () => {
 			await client.toolAsk.updateMany({ where: { threadId }, data: { status: "expired", closedAt: new Date() } });
 			const { AttentionService } = await import("./attention.service.js");
 			await pl.resolve<InstanceType<typeof AttentionService>>(AttentionService)!.scan();
-			expect(await unreadIds(threadId)).toEqual([ids[1] as string]);
+			// A scan already in flight can predate the close and queue a second pass.
+			await expect.poll(() => unreadIds(threadId), { timeout: 5_000 }).toEqual([ids[1] as string]);
 		} finally {
 			await client.investigation.delete({ where: { id: threadId } });
 		}
