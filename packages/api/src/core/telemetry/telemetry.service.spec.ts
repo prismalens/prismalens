@@ -387,6 +387,8 @@ describe("TelemetryService (#602)", () => {
 			"run_mode",
 			"trigger",
 		]);
+		expect(propsOf(2).trigger).toBe("manual");
+		expect(propsOf(2).harness).toBe("opencode");
 		expect(events[2].distinct_id).toBe(events[0].distinct_id);
 	});
 
