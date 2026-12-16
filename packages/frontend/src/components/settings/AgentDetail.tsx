@@ -58,7 +58,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AgentLimitsRow } from "@/components/usage/UsageLimitsPanel";
-import { agentFacts } from "@/lib/agent-facts";
+import { agentFacts, hasSavedLegacySetup } from "@/lib/agent-facts";
 import { ratingNotice } from "@/lib/agent-rating";
 import {
 	useCheckHarness,
@@ -457,6 +457,7 @@ function UseGroup({ agent }: { agent: HarnessStatus }) {
 		!agent.installed &&
 		!agent.off &&
 		!chosen &&
+		!hasSavedLegacySetup(agent, settings?.models?.[id]) &&
 		!settings?.binaryPaths?.[id] &&
 		!agentFacts(id)?.commandSetByUser;
 	return (

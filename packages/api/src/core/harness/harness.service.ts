@@ -1898,6 +1898,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				const checked = this.models.checked(h.id);
 				const model = settings.models?.[h.id] ?? this.runModelOf(h.id);
 				const missing = pairs.get(h.id)?.missing ?? null;
+				const installed = h.installed && missing === null;
 				const readiness = agentReadiness({
 					launch: runtimes.get(h.id)?.launch,
 					managedMissing: pairs.get(h.id)?.managedMissing,
@@ -1914,9 +1915,8 @@ export class HarnessService implements OnApplicationBootstrap {
 					...(lines[i] ?? {}),
 					...h,
 					readiness,
-					installed: h.installed && missing === null,
-					runnable:
-						h.installed && missing === null && !off && this.checkPasses(h.id),
+					installed,
+					runnable: installed && !off && this.checkPasses(h.id),
 					providerSignIn: providerSignIn(h.id, checked, model),
 					off,
 					added: settings.added?.includes(h.id) ?? false,

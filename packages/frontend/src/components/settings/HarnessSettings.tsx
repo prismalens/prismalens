@@ -66,7 +66,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { agentFacts } from "@/lib/agent-facts";
+import { agentFacts, hasSavedLegacySetup } from "@/lib/agent-facts";
 import {
 	useCheckHarness,
 	useHarnesses,
@@ -92,9 +92,7 @@ export function HarnessSettings() {
 			h.installed ||
 			h.id === chosen ||
 			h.added ||
-			(agentFacts(h.id)?.legacy &&
-				(h.envVars?.some((v) => v.state === "set") ||
-					!!settings?.models?.[h.id as HarnessId])) ||
+			hasSavedLegacySetup(h, settings?.models?.[h.id as HarnessId]) ||
 			h.off ||
 			!!settings?.binaryPaths?.[h.id as HarnessId] ||
 			(!!agentFacts(h.id)?.commandSetByUser && !!settings?.localAgent),

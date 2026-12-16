@@ -149,6 +149,8 @@ export async function agentDoctor(): Promise<string[]> {
 			const saved =
 				settings.harness === id ||
 				settings.added?.includes(id) ||
+				settings.models?.[id] ||
+				Object.keys(stored[id] ?? {}).length > 0 ||
 				settings.binaryPaths?.[id] ||
 				process.env.PRISMALENS_HARNESS === id;
 			const notice = await replacementNotice(id, settings);

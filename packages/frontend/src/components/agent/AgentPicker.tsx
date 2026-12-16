@@ -451,8 +451,11 @@ export function ModelChip({
 					],
 				}}
 				emptyText={
-					unavailable ??
-					(shownId === STARRED ? "No starred models" : "No match")
+					unavailable
+						? "Interactive use only"
+						: shownId === STARRED
+							? "No starred models"
+							: "No match"
 				}
 				{...(harness && !isLoading && modelState(harness) !== "own"
 					? { hint: `via ${harness.label}` }

@@ -1823,8 +1823,72 @@ describe("follow-up on a finished run (#747)", () => {
 			const result = await runInvestigationJob({ id: "job-typed", investigationId: "inv-1", attempts: 1 }, typed(), io(), ports);
 
 			expect(result.success).toBe(true);
-			expect(mocks.conductRun).toHaveBeenCalledTimes(1);
-			expect((mocks.conductRun.mock.calls[0] as [{ harness: string }])[0].harness).toBe("cursor");
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ harness: string; resume: { text: string } }];
+			expect(opts.harness).toBe("cursor");
+			expect(opts.resume.text).toBe("why the pool?");
+			expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
+				[
+					"inv-1",
+					{ status: "completed", completedAt: new Date(restore.completedAt), error: null, lastTurnOutcome: "answered" },
+					{ stopped: false },
+				],
+			]);
+		});
+
+		const fork: InvestigationJobData = {
+			threadId: "inv-1",
+			incidentId: null,
+			startedBy: "person",
+			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [], byAgent: true },
+			chat: { text: "try it the other way" },
+		};
+		const forkPorts = () => {
+			for (const name of ["cursor-agent", "cursor-agent.cmd", "agent", "agent.cmd"]) {
+				writeFileSync(join(tmp, "bin", name), "#!/bin/sh\n", { mode: 0o755 });
+			}
+			return fakePorts({
+				resolveHarness: vi.fn(async () => ({
+					selection: { runnable: true as const, harness: "cursor" as const, auto: false },
+				})),
+				agentRuntime: vi.fn(async () => ({ env: {}, note: null })),
+			});
+		};
+
+		it("delivers the first message of a fork a person made", async () => {
+			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+				await run.store.create();
+				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			});
+
+			const result = await runInvestigationJob({ id: "job-fork", investigationId: "inv-1", attempts: 1 }, fork, io(), forkPorts());
+
+			expect(result.success).toBe(true);
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ harness: string; context: unknown; kind?: string }];
+			expect(opts.harness).toBe("cursor");
+			expect(opts.kind).toBe("chat");
+			expect(JSON.stringify(opts)).toContain("try it the other way");
+		});
+
+		it("refuses the same fork unattended, before conductRun", async () => {
+			await expect(
+				runInvestigationJob({ id: "job-fork-u", investigationId: "inv-1", attempts: 1 }, { ...fork, unattended: true }, io(), forkPorts()),
+			).rejects.toThrow(AUP_REFUSAL);
+			expect(mocks.conductRun).not.toHaveBeenCalled();
+		});
+
+		it("refuses a wake on the same fork, before conductRun", async () => {
+			forkPorts();
+			const ports = cursorPorts({});
+
+			const result = await runInvestigationJob(
+				{ id: "job-fork-w", investigationId: "inv-1", attempts: 1 },
+				{ ...typed("11111111-1111-4111-8111-111111111111"), incidentId: null, thread: fork.thread },
+				io(),
+				ports,
+			);
+
+			expect(mocks.conductRun).not.toHaveBeenCalled();
+			expect(result.error).toMatch(AUP_REFUSAL);
 		});
 	});
 

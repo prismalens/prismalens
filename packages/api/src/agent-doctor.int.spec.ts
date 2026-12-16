@@ -229,6 +229,24 @@ describe("agentDoctor (#1486)", () => {
 		expect(probeHarness).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["a saved model alone", { models: { cursor: "cursor/some-model" } }],
+		["saved credentials alone", { env: { cursor: { CURSOR_API_KEY: "key-1" } } }],
+	])("on auto, tells a legacy Cursor user with %s that the unified alias runs Grok Build", async (_case, patch) => {
+		const dir = onPath();
+		writeFileSync(join(dir, "cursor-agent"), "#!/bin/sh\necho grok 1.0.0\n", { mode: 0o755 });
+		writeFileSync(join(dir, "cursor-agent.cmd"), "@echo grok 1.0.0\r\n");
+		const w = world();
+		await w.svc.updateSettings(patch);
+
+		const lines = await doctor();
+
+		expect(lines.filter((line) => line.startsWith("Cursor"))).toEqual([
+			"Cursor (legacy): cursor-agent now runs Grok Build. Choose Grok Build and sign in there to use it.",
+		]);
+		expect(probeHarness).not.toHaveBeenCalled();
+	});
+
 	it("reports an installed agent on a fresh home as not checked, writing and launching nothing", async () => {
 		const home = mkdtempSync(join(tmpdir(), "doctor-fresh-"));
 		vi.stubEnv("PRISMALENS_HOME", home);

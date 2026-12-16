@@ -185,7 +185,7 @@ describe("ModelChip", () => {
 		}
 	});
 
-	it("on a schedule, a runnable Cursor (legacy) lists no model, says why, and Starred keeps only OpenCode", async () => {
+	it("on a schedule, a runnable Cursor (legacy) lists no model, says Interactive use only, and Starred keeps only OpenCode", async () => {
 		const cursor: HarnessStatus = {
 			...opencode,
 			id: "cursor",
@@ -219,8 +219,14 @@ describe("ModelChip", () => {
 					host.querySelector("[data-testid=agent-picker]") as HTMLButtonElement
 				).click(),
 			);
-			expect(document.body.textContent).toContain(
-				"Cursor's terms don't allow automated use. Grok Build does.",
+			// The full explanation stays on ScheduleDialog.
+			expect(
+				Array.from(document.body.querySelectorAll("*"))
+					.filter((el) => el.children.length === 0)
+					.map((el) => el.textContent),
+			).toContain("Interactive use only");
+			expect(document.body.textContent).not.toContain(
+				"terms don't allow automated use",
 			);
 			const rows = () =>
 				Array.from(

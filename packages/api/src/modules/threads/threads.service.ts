@@ -343,7 +343,7 @@ export class ThreadsService {
 					}),
 				}
 			: plain;
-		// A thread an agent starts never borrows the user's checkout (#1024).
+		// All tree placements use isolated workspaces, including a person's forks (#1024).
 		const thread = tree
 			? { ...pinned, byAgent: true }
 			: { ...pinned, ...(checkout ? { checkout } : {}) };
@@ -416,6 +416,9 @@ export class ThreadsService {
 							incidentId: null,
 							threadId: id,
 							thread,
+							...(tree?.rootId === null
+								? { startedBy: "person" as const }
+								: {}),
 							kind,
 							...(connections.length
 								? { connectionIds: connections.map((c) => c.connectionId) }

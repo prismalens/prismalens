@@ -442,7 +442,7 @@ async function runJobInternal(
 			selection.harness,
 			runtime,
 			secrets,
-			(data.thread?.byAgent && !data.toolFree) || data.unattended
+			data.unattended || (data.thread?.byAgent && data.startedBy !== "person")
 				? "alert"
 				: startedByOf(data),
 		);

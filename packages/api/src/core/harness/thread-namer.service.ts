@@ -130,7 +130,7 @@ export class ThreadNamerService {
 		first: string,
 		force = false,
 	): Promise<NameOutcome> {
-		if (automaticRunNotice(agent)) return "off";
+		if (!force && automaticRunNotice(agent)) return "off";
 		if (this.inFlight.has(runId)) return "kept";
 		this.inFlight.add(runId);
 		try {
