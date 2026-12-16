@@ -431,6 +431,12 @@ describe("NewThread on an isolated instance", () => {
 		startThread.mockResolvedValue({ investigationId: "run-1" });
 		await pickWork("auto-edits");
 		expect(shownAccess).toBe("auto-edits");
+		// The sign-in picker restores focus on close, which would dismiss the next menu.
+		await vi.waitFor(() =>
+			expect(document.activeElement?.getAttribute("data-testid")).toBe(
+				"composer-instance",
+			),
+		);
 		await act(async () => {
 			await send?.({
 				text: "checkout is down",
