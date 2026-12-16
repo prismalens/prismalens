@@ -945,8 +945,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		await expect(page.getByTestId("harness-note-codex")).toHaveCount(0);
 		await expect(page.getByTestId("harness-pinned-notice")).toHaveCount(0);
 		await openModels(page);
-		// The chip's mark is the model's maker; its label names the agent it runs on.
-		await expect(chip(page).getByTestId("maker-lettermark")).toHaveCount(1);
+		await expect(mark(page, '[data-brand="opencode"]')).toHaveCount(1);
 		await expect(chip(page)).toHaveAttribute(
 			"aria-label",
 			"Model: Fixture Current · via OpenCode",
@@ -1122,9 +1121,9 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			await option(page, "OpenCode", "opencode", "vendor/fixture-old")
 		).hover();
 		await expect(page.getByTestId("hint").last()).toHaveText("Legacy");
-		// Search filters the agent's list; it is no field to type an id into (#743 §4.1).
+		// Search filters the available models; it is no field to type an id into (#743 §4.1).
 		await list(page).getByTestId("picker-search").fill("vendor/brand-new");
-		await expect(list(page)).toContainText("No match");
+		await expect(list(page)).toContainText("No matches");
 		await expect(list(page).getByTestId("model-option")).toHaveCount(0);
 		await list(page).getByTestId("picker-search").fill("");
 

@@ -41,6 +41,10 @@ const opencode: HarnessStatus = {
 
 let mockHarnesses: HarnessStatus[] = [opencode];
 
+let mockSelection: { harness: string; pinnedBy?: string } = {
+	harness: "opencode",
+};
+
 let mockSettings: Record<string, unknown> = {
 	harness: "opencode",
 	models: {},
@@ -50,7 +54,7 @@ vi.mock("@/lib/api/hooks", () => ({
 	useHarnesses: () => ({
 		data: {
 			harnesses: mockHarnesses,
-			selection: { harness: "opencode" },
+			selection: mockSelection,
 		},
 		isLoading: false,
 		isError: false,
@@ -67,7 +71,246 @@ vi.mock("@/lib/api/hooks", () => ({
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const brands = (el: Element) =>
+	Array.from(el.querySelectorAll("[data-testid=agent-logo]")).map((logo) =>
+		logo.getAttribute("data-brand"),
+	);
+
+const entry = (id: string, name: string) => ({ id, name, status: null });
+
+const agent = (
+	id: HarnessStatus["id"],
+	label: string,
+	entries: HarnessStatus["models"]["entries"],
+	extra: Partial<HarnessStatus> = {},
+): HarnessStatus => ({
+	...opencode,
+	id,
+	label,
+	models: { source: "harness", asOf: "", entries },
+	...extra,
+});
+
+const openAgent = () =>
+	agent("opencode", "OpenCode", [
+		entry("anthropic/claude-sonnet-5-5", "Anthropic/Sonnet 5.5"),
+		entry(GOOGLE_MODEL, "Google/Gemini 4 Neon"),
+	]);
+const claudeAgent = () =>
+	agent("claude-code", "Claude Code", [
+		entry("claude-sonnet-5-5", "Sonnet 5.5"),
+		entry("claude-opus-5-5", "Opus 5.5"),
+	]);
+const codexAgent = (extra: Partial<HarnessStatus> = {}) =>
+	agent(
+		"codex",
+		"Codex",
+		[
+			entry("sonnet-shown", "Sonnet Shown"),
+			entry("sonnet-hidden", "Sonnet Hidden"),
+		],
+		extra,
+	);
+
+async function openChip(
+	harness: HarnessStatus,
+	props: { onPick?: () => void; scheduled?: boolean } = {},
+) {
+	const host = document.createElement("div");
+	document.body.appendChild(host);
+	const root = createRoot(host);
+	await act(async () =>
+		root.render(
+			<TooltipProvider>
+				<ModelChip
+					harness={harness}
+					model=""
+					onPick={props.onPick ?? vi.fn()}
+					scheduled={props.scheduled}
+				/>
+			</TooltipProvider>,
+		),
+	);
+	await act(async () =>
+		(
+			host.querySelector("[data-testid=agent-picker]") as HTMLButtonElement
+		).click(),
+	);
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
+	return async () => {
+		await act(async () => root.unmount());
+		mockHarnesses = [opencode];
+		mockSettings = { harness: "opencode", models: {} };
+		mockSelection = { harness: "opencode" };
+		document.body.innerHTML = "";
+	};
+}
+
+const searchInput = () => {
+	const input = document.body.querySelector<HTMLInputElement>(
+		"[data-testid=picker-search]",
+	);
+	if (!input) throw new Error("picker search not rendered");
+	return input;
+};
+
+const type = async (text: string) => {
+	const input = searchInput();
+	const set = Object.getOwnPropertyDescriptor(
+		HTMLInputElement.prototype,
+		"value",
+	)?.set;
+	await act(async () => {
+		set?.call(input, text);
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	});
+};
+
+const modelRows = () =>
+	Array.from(
+		document.body.querySelectorAll<HTMLElement>("[data-testid=model-option]"),
+	);
+
+/** Each row as [its group's heading, its name, the marks it draws]. */
+const listed = () =>
+	modelRows().map((row) => [
+		row.closest("[cmdk-group]")?.querySelector("[cmdk-group-heading]")
+			?.textContent,
+		row.textContent,
+		brands(row),
+	]);
+
 describe("ModelChip", () => {
+	it("marks every row of the shown agent with that agent, whoever makes the model", async () => {
+		mockHarnesses = [openAgent()];
+		const close = await openChip(openAgent());
+		try {
+			expect(modelRows().map((r) => [r.textContent, brands(r)])).toEqual([
+				["Sonnet 5.5", ["opencode"]],
+				["Gemini 4 Neon", ["opencode"]],
+			]);
+		} finally {
+			await close();
+		}
+	});
+
+	it("searches all models from one agent's tile, groups a shared name under each agent with its mark, and clearing returns to the tile", async () => {
+		mockHarnesses = [openAgent(), claudeAgent()];
+		const close = await openChip(openAgent());
+		try {
+			expect(searchInput().placeholder).toBe("Search all models");
+			const before = listed();
+			expect(before.map((r) => r[1])).toEqual(["Sonnet 5.5", "Gemini 4 Neon"]);
+			await type("sonnet");
+			expect(listed()).toEqual([
+				["OpenCode", "Sonnet 5.5", ["opencode"]],
+				["Claude Code", "Sonnet 5.5", ["claude-code"]],
+			]);
+			await type("");
+			expect(listed()).toEqual(before);
+		} finally {
+			await close();
+		}
+	});
+
+	it("searches all models from the Starred tile, including ones not starred", async () => {
+		mockHarnesses = [openAgent(), claudeAgent()];
+		const close = await openChip(openAgent());
+		try {
+			await act(async () =>
+				(
+					document.body.querySelector(
+						"[data-testid=rail-starred]",
+					) as HTMLButtonElement
+				).click(),
+			);
+			expect(modelRows()).toHaveLength(0);
+			expect(searchInput().placeholder).toBe("Search all models");
+			await type("opus");
+			expect(listed()).toEqual([["Claude Code", "Opus 5.5", ["claude-code"]]]);
+		} finally {
+			await close();
+		}
+	});
+
+	it("picking another agent's search result calls onPick with that agent and model", async () => {
+		const claude = claudeAgent();
+		mockHarnesses = [openAgent(), claude];
+		const onPick = vi.fn();
+		const close = await openChip(openAgent(), { onPick });
+		try {
+			await type("opus");
+			const row = modelRows()[0];
+			if (!row) throw new Error("no search result to pick");
+			await act(async () => row.click());
+			expect(onPick.mock.calls).toEqual([[claude, "claude-opus-5-5"]]);
+		} finally {
+			await close();
+		}
+	});
+
+	it("search leaves out hidden models, Off agents and agents that can't run", async () => {
+		mockHarnesses = [
+			openAgent(),
+			codexAgent(),
+			claudeAgent(),
+			agent("grok", "Grok Build", [entry("sonnet-grok", "Sonnet Grok")], {
+				runnable: false,
+			}),
+		];
+		mockHarnesses[2] = { ...claudeAgent(), off: true };
+		mockSettings = {
+			harness: "opencode",
+			models: {},
+			hiddenModels: { codex: ["sonnet-hidden"] },
+		};
+		const close = await openChip(openAgent());
+		try {
+			await type("sonnet");
+			expect(listed()).toEqual([
+				["OpenCode", "Sonnet 5.5", ["opencode"]],
+				["Codex", "Sonnet Shown", ["codex"]],
+			]);
+		} finally {
+			await close();
+		}
+	});
+
+	it("search under an env pin finds only the pinned agent's models", async () => {
+		mockHarnesses = [openAgent(), claudeAgent()];
+		mockSelection = { harness: "opencode", pinnedBy: "env" };
+		const close = await openChip(openAgent());
+		try {
+			expect(searchInput().placeholder).toBe("Search all models");
+			await type("sonnet");
+			expect(listed()).toEqual([["OpenCode", "Sonnet 5.5", ["opencode"]]]);
+		} finally {
+			await close();
+		}
+	});
+
+	it("search on a schedule leaves out an interactive-only agent", async () => {
+		mockHarnesses = [
+			openAgent(),
+			agent("cursor", "Cursor (legacy)", [
+				entry("sonnet-cursor", "Sonnet Cursor"),
+			]),
+			claudeAgent(),
+		];
+		const close = await openChip(openAgent(), { scheduled: true });
+		try {
+			await type("sonnet");
+			expect(listed()).toEqual([
+				["OpenCode", "Sonnet 5.5", ["opencode"]],
+				["Claude Code", "Sonnet 5.5", ["claude-code"]],
+			]);
+		} finally {
+			await close();
+		}
+	});
+
 	it("warns on a legacy training model but not a current model without training", async () => {
 		const previous = opencode.models.entries;
 		opencode.models.entries = [
@@ -112,7 +355,7 @@ describe("ModelChip", () => {
 			document.body.innerHTML = "";
 		}
 	});
-	it("shows the Google logo, not the OpenCode logo, for OpenCode on a google model", () => {
+	it("marks a Gemini chip with the OpenCode agent that runs it", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		act(() =>
@@ -120,13 +363,10 @@ describe("ModelChip", () => {
 				<ModelChip harness={opencode} model={GOOGLE_MODEL} onPick={vi.fn()} />,
 			),
 		);
-		const logos = host.querySelectorAll("[data-testid=agent-logo]");
-		expect(logos).toHaveLength(1);
-		expect(logos[0]?.getAttribute("data-brand")).toBe("google");
-		expect(host.querySelector("[data-testid=maker-lettermark]")).toBeNull();
+		expect(brands(host)).toEqual(["opencode"]);
 	});
 
-	it("names the agent the model runs on after the model, so a maker's mark is never alone", () => {
+	it("names the running agent after the model in the chip label", () => {
 		const host = document.createElement("div");
 		document.body.appendChild(host);
 		act(() =>
@@ -328,24 +568,6 @@ describe("ModelChip", () => {
 				await close();
 			}
 		});
-	});
-
-	it("shows the OpenCode logo when the model names no maker", () => {
-		const host = document.createElement("div");
-		document.body.appendChild(host);
-		act(() =>
-			createRoot(host).render(
-				<ModelChip
-					harness={opencode}
-					model="fixture-current"
-					onPick={vi.fn()}
-				/>,
-			),
-		);
-		const logos = host.querySelectorAll("[data-testid=agent-logo]");
-		expect(logos).toHaveLength(1);
-		expect(logos[0]?.getAttribute("data-brand")).toBe("opencode");
-		expect(host.querySelector("[data-testid=maker-lettermark]")).toBeNull();
 	});
 
 	it("offers the context window on Claude Code without effort levels, and picking 1M calls onModel with [1m]", async () => {

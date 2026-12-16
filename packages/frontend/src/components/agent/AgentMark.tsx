@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	HARNESS_REGISTRY,
-	type ModelMaker,
-	makerLetters,
-} from "@prismalens/config/harness";
+import { HARNESS_REGISTRY, makerLetters } from "@prismalens/config/harness";
 import { Star } from "lucide-react";
 import type { CSSProperties } from "react";
 import { type Brand, brandOf, brandUrl, octiconUrl } from "@/assets/brands";
@@ -53,25 +49,6 @@ export function AgentMark({
 			className={className}
 			testId="agent-lettermark"
 			fact="agent"
-		/>
-	);
-}
-
-/** A model's maker: its published logo, else its letters. */
-export function MakerMark({
-	maker,
-	className,
-}: {
-	maker: ModelMaker | null;
-	className?: string;
-}) {
-	const brand = brandOf(maker?.id);
-	if (brand) return <Logo brand={brand} className={className} />;
-	return (
-		<Tile
-			letters={maker?.letters ?? "?"}
-			className={className}
-			testId="maker-lettermark"
 		/>
 	);
 }

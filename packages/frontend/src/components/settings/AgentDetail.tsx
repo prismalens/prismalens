@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactElement, useRef, useState } from "react";
 import { parse, quote } from "shell-quote";
-import { AgentMark, MakerMark } from "@/components/agent/AgentMark";
+import { AgentMark } from "@/components/agent/AgentMark";
 import {
 	agentCurrentModel,
 	modelName,
@@ -37,7 +37,6 @@ import {
 	agentModels,
 	filterModels,
 	isFavourite,
-	makerOf,
 	modelLabels,
 	move,
 	providerOf,
@@ -632,10 +631,6 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 							}
 							label={
 								<span className="flex min-w-0 flex-wrap items-center gap-x-2">
-									<MakerMark
-										maker={makerOf(agent, m.id)}
-										className="size-3.5"
-									/>
 									<span {...fact("model")}>{name}</span>
 									{labels.map((l) => (
 										<span

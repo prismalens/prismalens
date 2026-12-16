@@ -8,8 +8,6 @@
  */
 import {
 	type HarnessId,
-	type ModelMaker,
-	modelMaker,
 	modelProvider,
 	providerName,
 } from "@prismalens/config/harness";
@@ -56,17 +54,6 @@ export function starredOf(
 export function providerOf(harnessId: string, modelId: string): string {
 	const id = modelProvider(modelId) ?? agentFacts(harnessId)?.vendor;
 	return id ? (providerName(id) ?? id) : "Models";
-}
-
-/** Who makes a model: the agent's entry for it, else its vendor or routing provider (#1101). */
-export function makerOf(
-	h: HarnessStatus | undefined,
-	modelId: string,
-): ModelMaker | null {
-	const listed = h?.models.entries.find((e) => e.id === modelId)?.maker;
-	const id =
-		listed ?? agentFacts(h?.id)?.vendor ?? modelProvider(modelId) ?? null;
-	return id ? modelMaker(id) : null;
 }
 
 export interface ModelPrefs {
@@ -142,14 +129,15 @@ export function move(ids: string[], id: string, by: -1 | 1): string[] {
 	return out;
 }
 
-/** The rows whose name, id or provider holds every word of `q`, ignoring case (#1180). */
+/** The rows whose name, id, agent or provider holds every word of `q`, ignoring case (#1180). */
 export function filterModels<
-	T extends { id: string; name: string; provider: string },
+	T extends { id: string; name: string; provider: string; agent?: string },
 >(list: readonly T[], q: string): T[] {
 	const words = q.toLowerCase().split(/\s+/).filter(Boolean);
 	if (!words.length) return [...list];
 	return list.filter((m) => {
-		const text = `${m.name} ${m.id} ${m.provider}`.toLowerCase();
+		const text =
+			`${m.name} ${m.id} ${m.provider} ${m.agent ?? ""}`.toLowerCase();
 		return words.every((w) => text.includes(w));
 	});
 }

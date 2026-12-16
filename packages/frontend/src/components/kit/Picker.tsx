@@ -42,10 +42,12 @@ export interface PickerRailItem {
 	testId?: string;
 }
 
-/** A column of tiles beside the list; the list holds only the shown tile's rows. */
+/** A column of tiles beside the list; search can span its tiles. */
 export interface PickerRail {
 	label: string;
 	items: PickerRailItem[];
+	/** Prepare a cross-tile search only while the person is typing. */
+	search?: () => (query: string) => PickerOption[];
 	value: string;
 	onChange: (id: string) => void;
 }
@@ -205,9 +207,6 @@ export function Picker({
 			</Hint>
 		);
 
-	const groups = options
-		.map((o) => o.group ?? "")
-		.filter((g, i, all) => all.indexOf(g) === i);
 	const pick = (o: PickerOption) => {
 		setOpen(false);
 		if (o.run) o.run();
@@ -232,7 +231,6 @@ export function Picker({
 				<List
 					label={label}
 					options={options}
-					groups={groups}
 					values={values}
 					actions={actions}
 					emptyText={emptyText}

@@ -306,7 +306,6 @@ describe("Picker", () => {
 					<PickerList
 						label="Model"
 						options={opts(n)}
-						groups={[""]}
 						values={[]}
 						emptyText="None"
 						pick={vi.fn()}
@@ -339,7 +338,6 @@ describe("Picker", () => {
 							name: `Option ${i}`,
 							group: i < n - 2 ? "Effort" : "Context window",
 						}))}
-						groups={["Effort", "Context window"]}
 						values={[]}
 						emptyText="None"
 						pick={vi.fn()}
@@ -364,7 +362,6 @@ describe("Picker", () => {
 				<PickerList
 					label="Model"
 					options={[{ id: "m1", name: "Model one" }]}
-					groups={[""]}
 					values={[]}
 					emptyText="None"
 					pick={vi.fn()}
