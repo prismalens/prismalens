@@ -187,7 +187,12 @@ export function defaultModel(
 	if (preferred && preferred !== own?.id)
 		return { id: preferred, name: modelName(h, preferred) ?? preferred };
 	if (own) return own;
-	if (needsModelList(h)) return null;
+	// A catalogue can label a model, but its first row is not the agent's default.
+	if (h.models.source !== "harness") return null;
+	return firstModel(h);
+}
+
+function firstModel(h: HarnessStatus): NamedModel | null {
 	const first = h.models.entries.find((e) => !isAgentDefault(e));
 	return first
 		? { id: first.id, name: modelName(h, first.id) ?? first.id }
@@ -205,7 +210,10 @@ export function agentModelLabel(
 	}
 	return {
 		agent: effective.label,
-		model: defaultModel(effective, model)?.name ?? "its default model",
+		model:
+			defaultModel(effective, model)?.name ??
+			(needsModelList(effective) ? null : firstModel(effective)?.name) ??
+			"its default model",
 	};
 }
 
