@@ -33,7 +33,6 @@ import {
 	updateActionFor,
 } from "./install-channel.js";
 import { nodeVersionProblem } from "./node-version.js";
-import { secretPath } from "./secrets.js";
 import { effectiveUpdateChannel, updateOwner } from "./update-channel.js";
 import { readWorkspaceLock } from "./workspace-lock.js";
 import { isWindowsMountPath, isWsl } from "./wsl.js";
@@ -350,21 +349,6 @@ export function gitChecks(
 	return checks;
 }
 
-export function webhookTokenCheck(dir: string): DiagnosticCheck {
-	const file = secretPath(dir, "PRISMALENS_WEBHOOK_SECRET");
-	const exists = existsSync(file);
-	return {
-		id: "webhook-token",
-		label: "Webhook token",
-		status: exists ? "ok" : "warn",
-		detail: `${file} (${exists ? "exists" : "does not exist yet"})`,
-		...(exists
-			? {}
-			: { fix: "It is created the first time an alert source is set up." }),
-		required: false,
-	};
-}
-
 /** Windows has no background service; the desktop app starts with Windows instead (#1024). */
 export const WINDOWS_START_AT_LOGIN =
 	"On Windows, turn on Start at login in the desktop app's tray menu.";
@@ -412,7 +396,6 @@ export function runDiagnostics(input: DiagnosticsInput): DiagnosticCheck[] {
 			runVersion: input.runVersion,
 		}),
 		...gitChecks(input.git, service, input.gitScope),
-		webhookTokenCheck(input.workspaceDir),
 		serviceCheck(service, input.workspaceDir, platform),
 	];
 }

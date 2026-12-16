@@ -5,13 +5,11 @@ import { openHome } from "@prismalens/config";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import { acquireWorkspaceLock, runDiagnostics, secretPath, type UpdateOwner } from "@prismalens/config";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { acquireWorkspaceLock, runDiagnostics, type UpdateOwner } from "@prismalens/config";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	checkGit,
 	checkInstalls,
-	checkWebhookToken,
-	checkWebhookUrl,
 	doctorChecks,
 	NODE_BELOW_FLOOR,
 	nodeVersionProblem,
@@ -128,76 +126,6 @@ describe("doctor — summary", () => {
 			level: "success",
 			line: "All required checks passed.",
 		});
-	});
-});
-
-describe("doctor — webhook token", () => {
-	let tempDir: string;
-	const originalWorkspace = process.env.PRISMALENS_HOME;
-
-	beforeEach(() => {
-		tempDir = join(
-			os.tmpdir(),
-			`pl-doctor-token-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-		);
-		mkdirSync(tempDir, { recursive: true });
-		process.env.PRISMALENS_HOME = tempDir;
-	});
-
-	afterEach(() => {
-		if (originalWorkspace === undefined) {
-			delete process.env.PRISMALENS_HOME;
-		} else {
-			process.env.PRISMALENS_HOME = originalWorkspace;
-		}
-		rmSync(tempDir, { recursive: true, force: true });
-	});
-
-	it("reports webhook token file path and whether it exists without exposing the secret", () => {
-		const expectedFile = secretPath(tempDir, "PRISMALENS_WEBHOOK_SECRET");
-
-		// Before creation: does not exist, hard is false
-		const checkBefore = checkWebhookToken();
-		expect(checkBefore.name).toBe("Webhook token");
-		expect(checkBefore.hard).toBe(false);
-		expect(checkBefore.detail).toBe(
-			`${expectedFile} (does not exist yet). It is created the first time an alert source is set up.`,
-		);
-
-		// After creation: exists, hard is false, does NOT print the secret
-		const secretValue = "super_secret_webhook_token_value_42";
-		openHome(tempDir);
-		mkdirSync(join(tempDir, "secrets"), { recursive: true });
-		writeFileSync(expectedFile, secretValue);
-
-		const checkAfter = checkWebhookToken();
-		expect(checkAfter.name).toBe("Webhook token");
-		expect(checkAfter.hard).toBe(false);
-		expect(checkAfter.detail).toBe(`${expectedFile} (exists)`);
-		expect(checkAfter.detail).not.toContain(secretValue);
-	});
-});
-
-describe("doctor — webhook URL", () => {
-	it("loopback bind: localhost URL and only this machine", () => {
-		const c = checkWebhookUrl("127.0.0.1", "6473", "http");
-		expect(c.name).toBe("Webhook URL");
-		expect(c.detail).toContain(
-			"http://127.0.0.1:6473/api/webhooks/prometheus",
-		);
-		expect(c.detail).toContain("only this machine can reach it");
-		expect(c.detail).toMatch(/LAN or tailnet address/);
-	});
-	it("wildcard bind: a LAN/tailnet placeholder, reachable", () => {
-		const c = checkWebhookUrl("0.0.0.0", "6473", "http");
-		expect(c.detail).toContain("<this machine's LAN or tailnet address>:6473");
-		expect(c.detail).toContain("other machines can reach it");
-	});
-	it("named host: that host's URL", () => {
-		const c = checkWebhookUrl("192.168.1.5", "6473", "https");
-		expect(c.detail).toContain(
-			"https://192.168.1.5:6473/api/webhooks/prometheus",
-		);
 	});
 });
 
@@ -329,7 +257,7 @@ describe("doctor — the same machine checks as About's diagnostics (#936)", () 
 		expect(names.slice(0, shared.length).map((n) => n.replace(/^PrismaLens \S+/, "PrismaLens"))).toEqual(
 			shared.map((c) => c.label.replace(/^PrismaLens \S+/, "PrismaLens")),
 		);
-		expect(names.slice(shared.length)).toEqual(["Port/host", "Webhook URL"]);
+		expect(names.slice(shared.length)).toEqual(["Port/host"]);
 	});
 
 	it("shows the Home check with the folder as detail when PRISMALENS_HOME is writable, and with the fix appended when it is a file", () => {

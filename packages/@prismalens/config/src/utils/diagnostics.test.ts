@@ -11,7 +11,6 @@ import {
 	serviceCheck,
 	WINDOWS_START_AT_LOGIN,
 } from "./diagnostics.js";
-import { secretPath } from "./secrets.js";
 
 // Every test's temp folder sits under a run root named prismalens-test-*, so a real file there is
 // ours by its path alone. A foreign `pl` needs a path that does not name prismalens: its script is served here.
@@ -60,7 +59,6 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 		expect(c.installs).toMatchObject({ label: "PrismaLens 0.6.0 (the install script)", detail: "this one (0.6.0) is not on PATH. This copy follows stable." });
 		expect(c.git).toMatchObject({ status: "ok", required: true, detail: "git 2.47.0 (for this shell); no credential helper" });
 		expect(c["git-service"]).toBeUndefined();
-		expect(c["webhook-token"]).toMatchObject({ status: "warn", required: false });
 		expect(c.service.detail).toContain("not installed");
 	});
 
@@ -110,15 +108,11 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 		};
 	};
 
-	it("warns about two copies on PATH and finds the webhook token once it exists", () => {
-		mkdirSync(join(workspace, "secrets"));
-		writeFileSync(secretPath(workspace, "PRISMALENS_WEBHOOK_SECRET"), "x");
+	it("warns about two copies on PATH", () => {
 		const { files, over } = plOnPath({ a: "exec prismalens-runtime\n", b: "exec prismalens-runtime\n" });
 		const c = run(over);
 		expect(c.installs.status).toBe("warn");
 		expect(c.installs.detail).toBe(`pl on PATH: ${files[0]} (npm, 0.6.0). Other copies: ${files[1]} (npm, 0.6.0). Older copies may stop after a workspace migration. This copy follows stable.`);
-		expect(c["webhook-token"].status).toBe("ok");
-		expect(c["webhook-token"].detail).toBe(`${join(workspace, "secrets", "webhook.secret")} (exists)`);
 	});
 
 	it("leaves a foreign pl on PATH out of the copies and never asks its version", () => {

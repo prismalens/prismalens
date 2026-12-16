@@ -4,7 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { fireIncident, LIVE, visit, waitForRun } from "../steps/product";
+import { LIVE, storedAlertCase, visit, waitForRun } from "../steps/product";
 
 // The walk's browser drew real scrollbars, which narrow a scrolling pane; headless hides them by default.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -121,12 +121,10 @@ test.describe("the walk's phone measurements (0.5.3 walk W11, F2)", {
 
 	test("INC-1's run page, Run 1 with no cause named: nothing past the screen", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("WalkWorkerQueueBacklog"),
 			service: LIVE,
 			severity: "high",

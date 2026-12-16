@@ -94,7 +94,6 @@ export {
 	serviceCheck,
 	type VersionRun,
 	WINDOWS_START_AT_LOGIN,
-	webhookTokenCheck,
 	workspaceCheck,
 } from "./utils/diagnostics.js";
 export { SECRET_DIRECTORY_PREFIX } from "./utils/home-clean.js";

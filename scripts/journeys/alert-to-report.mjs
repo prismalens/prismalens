@@ -59,19 +59,8 @@ async function investigatedAndResolved(target, ctx) {
 		},
 	);
 
-	const sentAt = Date.now();
 	await deliver(target, alert, "firing");
 	ctx.log("OK   POST /api/webhooks/prometheus (firing)");
-	const last = await target.api("/webhooks/last-delivery");
-	assert.deepEqual(
-		{ received: last.received, accepted: last.accepted },
-		{ received: 1, accepted: 1 },
-	);
-	assert.ok(
-		Date.parse(last.at) >= sentAt - 1_000,
-		`the last delivery is stamped ${last.at}, before this one was sent`,
-	);
-
 	const [open, ...others] = await eventually(
 		() => incidentsFor(target, alert),
 		(found) => found.length > 0,

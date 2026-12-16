@@ -18,10 +18,10 @@ import {
 	apiOriginOf,
 	asHostBrowser,
 	ensureService,
-	fireIncident,
 	LIVE,
 	setFirstRunDone,
 	sidewaysFaults,
+	storedAlertCase,
 	storedEventCase,
 	visit,
 	waitForRun,
@@ -344,12 +344,7 @@ async function measure(page: Page, errors: string[]): Promise<Measure> {
 	};
 }
 
-it("design coverage matrix", async ({
-	page,
-	agents,
-	alertmanager,
-	deliverWebhook,
-}) => {
+it("design coverage matrix", async ({ page, agents }) => {
 	mkdirSync(OUT, { recursive: true });
 	await hideQueryDevtools(page);
 	const link: SlowLinkHandle | null = SLOW ? await slowLink(page) : null;
@@ -665,21 +660,21 @@ it("design coverage matrix", async ({
 						: `Incident ${i} queue lag`,
 			},
 		});
-	const failed = await fireIncident(page, alertmanager, deliverWebhook, {
+	const failed = await storedAlertCase(page, {
 		name: "BooklogrWorkerCrashLoopWithAVeryLongAlertNameForTruncation",
 		service: LIVE,
 		severity: "high",
 		session: "failure",
 	});
 	await waitForRun(page, failed.id, (r) => r.status === "failed", "failed");
-	const done = await fireIncident(page, alertmanager, deliverWebhook, {
+	const done = await storedAlertCase(page, {
 		name: "BooklogrApiLatencyP99High",
 		service: LIVE,
 		severity: "critical",
 		session: "success",
 	});
 	await waitForRun(page, done.id, (r) => r.status === "completed", "done");
-	const live = await fireIncident(page, alertmanager, deliverWebhook, {
+	const live = await storedAlertCase(page, {
 		name: "BooklogrCacheMissSpike",
 		service: LIVE,
 		severity: "warning",
@@ -884,7 +879,7 @@ it("design coverage matrix", async ({
 	await page.unrouteAll({ behavior: "ignoreErrors" });
 
 	// The live run as frames, then with reduced motion.
-	const again = await fireIncident(page, alertmanager, deliverWebhook, {
+	const again = await storedAlertCase(page, {
 		name: "BooklogrFramesSpike",
 		service: LIVE,
 		severity: "warning",

@@ -10,8 +10,8 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
 	ensureService,
-	fireIncident,
 	LIVE,
+	storedAlertCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
@@ -364,12 +364,7 @@ async function rewrite(
 		});
 }
 
-test("overview shots", async ({
-	page,
-	agents,
-	alertmanager,
-	deliverWebhook,
-}) => {
+test("overview shots", async ({ page, agents }) => {
 	mkdirSync(OUT, { recursive: true });
 	await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
 	await page.request.post("/api/settings/danger/reset-data", {
@@ -386,19 +381,19 @@ test("overview shots", async ({
 		data: { harness: "claude-code" },
 	});
 
-	const ready = await fireIncident(page, alertmanager, deliverWebhook, {
+	const ready = await storedAlertCase(page, {
 		name: "WalkGrouped",
 		service: LIVE,
 		severity: "high",
 		session: "success",
 	});
-	const failed = await fireIncident(page, alertmanager, deliverWebhook, {
+	const failed = await storedAlertCase(page, {
 		name: "CodexProbe",
 		service: LIVE,
 		severity: "high",
 		session: "failure",
 	});
-	const live = await fireIncident(page, alertmanager, deliverWebhook, {
+	const live = await storedAlertCase(page, {
 		name: "BookMetadataTrafficStallOnSearchIndexRebuildAfterNightlyReindexJob",
 		service: LIVE,
 		severity: "medium",

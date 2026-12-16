@@ -28,21 +28,31 @@ function open(): DatabaseSync {
 	return db;
 }
 
-/** The trigger card still reads stored alerts from non-monitoring sources. */
-export function attachStoredEvent(incidentId: string, serviceId: string) {
+export function attachStoredEvent(
+	incidentId: string,
+	serviceId: string,
+	event: {
+		title: string;
+		description: string;
+		source: string;
+		severity: string;
+		labels: Record<string, string>;
+	},
+) {
 	const db = open();
 	try {
 		const id = randomUUID();
 		db.exec("BEGIN IMMEDIATE");
 		db.prepare(
-			"INSERT INTO alerts (id, dedupKey, title, description, source, labels, incidentId, serviceId, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			"INSERT INTO alerts (id, dedupKey, title, description, source, labels, severity, incidentId, serviceId, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		).run(
 			id,
 			id,
-			"CI failed on main",
-			"fake-session:success",
-			"ci",
-			JSON.stringify({ branch: "main", job: "build" }),
+			event.title,
+			event.description,
+			event.source,
+			JSON.stringify(event.labels),
+			event.severity,
 			incidentId,
 			serviceId,
 			new Date().toISOString(),

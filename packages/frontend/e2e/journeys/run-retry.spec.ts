@@ -11,8 +11,8 @@ import {
 import { test } from "../steps/fixtures";
 import {
 	detail,
-	fireIncident,
 	LIVE,
+	storedAlertCase,
 	visit,
 	waitFor,
 	waitForRun,
@@ -68,12 +68,10 @@ async function readAsInterrupted(page: Page, runId: string) {
 test.describe("Run strip retry (#1020)", () => {
 	test("a failed investigation's run page shows Retry and starts a new run, which ends failed for the same reason", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		// `failure` now ends as a rejected API key, whose dock offers Try again instead (stripRetry).
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
+		const made = await storedAlertCase(page, {
 			name: unique("RunRetryFailed"),
 			service: LIVE,
 			session: "not-signed-in",
@@ -116,11 +114,9 @@ test.describe("Run strip retry (#1020)", () => {
 
 	test("an interrupted run shows Resume and no Retry run", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
+		const made = await storedAlertCase(page, {
 			name: unique("RunRetryInterrupted"),
 			service: LIVE,
 			session: "failure",
@@ -141,11 +137,9 @@ test.describe("Run strip retry (#1020)", () => {
 
 	test("a live run shows neither Resume nor Retry run", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
+		const made = await storedAlertCase(page, {
 			name: unique("RunRetryLive"),
 			service: LIVE,
 			session: "live",

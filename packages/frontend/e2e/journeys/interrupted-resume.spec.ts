@@ -9,9 +9,9 @@ import {
 } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
-	fireIncident,
 	LIVE,
 	readableTitle,
+	storedAlertCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
@@ -57,11 +57,9 @@ async function readAsInterrupted(page: Page, runId: string) {
 
 test("Resume on an interrupted run keeps its id and names the turn it continues, from the inbox and the overview", async ({
 	page,
-	alertmanager,
-	deliverWebhook,
 	unique,
 }) => {
-	const made = await fireIncident(page, alertmanager, deliverWebhook, {
+	const made = await storedAlertCase(page, {
 		name: unique("InterruptedResume"),
 		service: LIVE,
 		session: "failure",

@@ -438,6 +438,7 @@ const json = (path, init) =>
 		["POST", "/api/alerts", { title: "Probe", severity: "high" }],
 		["POST", "/api/events", { source: "probe", eventType: "alert", payload: {} }],
 		["GET", "/api/webhooks/token"],
+		["GET", "/api/webhooks/last-delivery"],
 	];
 	for (const [method, path, body] of retired) {
 		const res = await json(path, { method, headers: { cookie: hostCookie }, body: JSON.stringify(body) });

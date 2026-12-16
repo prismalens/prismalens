@@ -1,12 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * What the @pr2 journeys do to the product to set a scene: services, alerts
- * through the real webhook, acknowledgements and Resolve through the API the
- * UI calls. Stored events are attached directly because their sender has retired.
- */
-
+// Scenes use the product API. Historical alerts are attached to manual cases.
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { OWN_ADAPTERS } from "../own-adapters";
@@ -112,20 +107,57 @@ export async function ensureService(
 	return made.id;
 }
 
-export async function storedEventCase(page: Page): Promise<string> {
-	const serviceId = await ensureService(page, LIVE);
-	const { id } = await json<{ id: string }>(
+async function storedCase(
+	page: Page,
+	serviceId: string,
+	event: Parameters<typeof attachStoredEvent>[2],
+) {
+	const { title, description, severity } = event;
+	const made = await json<Omit<Made, "labels">>(
 		await page.request.post("/api/incidents", {
-			data: {
-				title: "CI failed on main",
-				description: "fake-session:success",
-				serviceId,
-				severity: "medium",
-			},
+			data: { title, description, serviceId, severity },
 		}),
 	);
-	attachStoredEvent(id, serviceId);
-	return id;
+	attachStoredEvent(made.id, serviceId, event);
+	return { ...made, labels: event.labels };
+}
+
+export async function storedEventCase(page: Page): Promise<string> {
+	const made = await storedCase(page, await ensureService(page, LIVE), {
+		title: "CI failed on main",
+		description: "fake-session:success",
+		severity: "medium",
+		source: "ci",
+		labels: { branch: "main", job: "build" },
+	});
+	return made.id;
+}
+
+export async function storedAlertCase(
+	page: Page,
+	o: {
+		name: string;
+		service: { name: string; displayName: string };
+		severity?: string;
+		session?: string;
+		quiet?: boolean;
+	},
+): Promise<Made> {
+	const severity = o.severity ?? "critical";
+	const made = await storedCase(page, await ensureService(page, o.service), {
+		title: o.name,
+		description: o.session ? `fake-session:${o.session}` : o.name,
+		severity: severity === "warning" ? "medium" : severity,
+		source: "prometheus",
+		labels: { alertname: o.name, severity, service: o.service.name },
+	});
+	if (!o.quiet)
+		await json(
+			await page.request.post(`/api/incidents/${made.id}/investigate`, {
+				data: {},
+			}),
+		);
+	return made;
 }
 
 /** The service whose alerts start no run: a scene that must hold still. */

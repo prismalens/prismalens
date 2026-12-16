@@ -8,10 +8,10 @@ import { test } from "../steps/fixtures";
 import {
 	detail,
 	ensureService,
-	fireIncident,
 	LIVE,
 	QUIET,
 	sidewaysFaults,
+	storedAlertCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
@@ -516,12 +516,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("overview page layout and boundaries at viewports", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("OverviewLayout"),
 			service: LIVE,
 			severity: "high",
@@ -555,8 +553,6 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("fix walk: next-copy to applied, undo, check verdicts, read-only, empty, and none states", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(120_000);
@@ -564,7 +560,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 		let checkCalled = false;
 		let checkVerdict: "not_yet" | "it_worked" = "not_yet";
 
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("FixWalk"),
 			service: LIVE,
 			severity: "high",
@@ -644,7 +640,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 		await expect(page.getByTestId("fix-empty")).toBeVisible();
 
 		// 7. No report yet: shows fix-none
-		const noReportInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const noReportInc = await storedAlertCase(page, {
 			name: unique("NoReportFix"),
 			service: QUIET,
 			session: "failure",
@@ -664,12 +660,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("impact states: chart, service fallback, no-source, slow pending timeout, query link, and units", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(120_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("ImpactStates"),
 			service: LIVE,
 			severity: "high",
@@ -745,12 +739,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("what changed: git credential problem, no repos, newest first rows, and all toggle", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("WhatChanged"),
 			service: LIVE,
 			severity: "high",
@@ -812,25 +804,23 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("an incident thread's report: a citation opens its step, Impact opens the Incident tab, live and failed runs", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("WhyCard"),
 			service: LIVE,
 			severity: "high",
 			session: "success",
 		});
-		const failedInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const failedInc = await storedAlertCase(page, {
 			name: unique("WhyFailed"),
 			service: LIVE,
 			severity: "high",
 			// `failure`'s rejected key is a provider stop, Blocked, with no Retry (#1101).
 			session: "not-signed-in",
 		});
-		const liveInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const liveInc = await storedAlertCase(page, {
 			name: unique("WhyLive"),
 			service: LIVE,
 			severity: "medium",
@@ -892,12 +882,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("composer actions: Ask fills you-asked, Investigate starts run, Note adds timeline row, and live actions", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("OverviewComposer"),
 			service: LIVE,
 			severity: "high",
@@ -941,12 +929,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("card-more cue placement at 1100x760 and situation dependencies", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("CardLayout"),
 			service: LIVE,
 			severity: "high",
@@ -987,7 +973,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 		}
 
 		// Hidden when service has no dependencies
-		const quietInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const quietInc = await storedAlertCase(page, {
 			name: unique("QuietNoDeps"),
 			service: QUIET,
 			quiet: true,
@@ -998,12 +984,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("resolve with a live run cancels the run before close, ending in stopped and resolved", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("ResolveLive"),
 			service: LIVE,
 			severity: "high",
@@ -1040,12 +1024,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 	test("header actions: status update timeline entry and severity change log", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("HeaderActions"),
 			service: LIVE,
 			severity: "high",
@@ -1167,12 +1149,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 		test("the incident header and the area strip keep every 48 px target on screen at 320, 360 and 390 px", async ({
 			page,
-			alertmanager,
-			deliverWebhook,
 			unique,
 		}) => {
 			test.setTimeout(90_000);
-			const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+			const inc = await storedAlertCase(page, {
 				name: unique("PaymentsCheckoutLatencyBudgetBurnHighEuWest1"),
 				service: LIVE,
 				severity: "critical",
@@ -1206,12 +1186,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 		test("no incident page is wider than the screen at 320, 360 and 390 px (0.5.3 walk W11)", async ({
 			page,
-			alertmanager,
-			deliverWebhook,
 			unique,
 		}) => {
 			test.setTimeout(120_000);
-			const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+			const inc = await storedAlertCase(page, {
 				name: unique("PaymentsCheckoutLatencyBudgetBurnHighEuWest1"),
 				service: LIVE,
 				severity: "critical",
@@ -1257,13 +1235,11 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 		test("a warning the phone strip hides marks the header's ⋯ (0.5.3 walk W11)", async ({
 			page,
-			alertmanager,
-			deliverWebhook,
 			unique,
 		}) => {
 			test.setTimeout(90_000);
 			// The fake agent never calls PrismaLens's tools, so its run warns "Ran without PrismaLens tools".
-			const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+			const inc = await storedAlertCase(page, {
 				name: unique("ToolsWarn"),
 				service: LIVE,
 				severity: "critical",
@@ -1286,12 +1262,10 @@ test.describe("Incident Overview (#811, PR #815)", {
 
 		test("the run details sheet's tabs sit above the run strip at 320, 360 and 390 px (0.5.3 walk W11)", async ({
 			page,
-			alertmanager,
-			deliverWebhook,
 			unique,
 		}) => {
 			test.setTimeout(90_000);
-			const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+			const inc = await storedAlertCase(page, {
 				name: unique("EvidenceSheet"),
 				service: LIVE,
 				severity: "critical",

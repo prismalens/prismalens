@@ -2,17 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Plays one recorded provider failure against a running PrismaLens (#1101): an alert
-// whose name picks the fake agent's session, so a judge or a developer sees the
+// Plays one recorded provider failure against a running PrismaLens (#1101): a thread
+// whose prompt picks the fake agent's session, so a judge or a developer sees the
 // thread's dock, row and rail for that mode. The server must run the fake agent:
 //   node scripts/fakes/failure-case.mjs --install <bin-dir>   (then put <bin-dir> first on its PATH)
 //   node scripts/fakes/failure-case.mjs api-key-rejected --url http://127.0.0.1:3320
 // `--stamp <condition>` plays every case named, waits for each thread to show its state, and
 // writes the condition's stamp (cases, reached) through conditions/stamp.mjs:
 //   node scripts/fakes/failure-case.mjs api-key-rejected not-signed-in --url <base> --stamp login.expired
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { THREAD_RECORDS_PATH, threadPath } from "../lib/thread-paths.mjs";
+import { threadPath } from "../lib/thread-paths.mjs";
 import {
 	ACTIVE,
 	connect,
@@ -110,7 +108,7 @@ async function main() {
 	const name = process.argv[2];
 	if (!name || !(name in FAILURE_CASES)) {
 		console.log(
-			"Usage: node scripts/fakes/failure-case.mjs <case> [--url <base>] [--token <webhook token>]\n",
+			"Usage: node scripts/fakes/failure-case.mjs <case> [--url <base>]\n",
 		);
 		for (const [k, v] of Object.entries(FAILURE_CASES))
 			console.log(`  ${k.padEnd(24)} ${v}`);
@@ -120,7 +118,10 @@ async function main() {
 	const url = (arg("--url") ?? "http://127.0.0.1:3000").replace(/\/$/, "");
 	const stamp = arg("--stamp");
 	if (!stamp) {
-		await fire(url, name);
+		const { api } = await connect(url);
+		const id = await startThread(api, name, `Simulated ${name}`);
+		console.log(`Open ${url}/threads/${id}: ${FAILURE_CASES[name]}.`);
+		if (name in CASE_NOTES) console.log(CASE_NOTES[name]);
 		return;
 	}
 	const cases = process.argv
@@ -136,7 +137,7 @@ async function main() {
 		);
 	const { api } = await connect(url);
 	const seen = [];
-	for (const c of cases) seen.push(await observe(api, url, c));
+	for (const c of cases) seen.push(await observe(api, c));
 	const loop = seen.find((o) => o.case === "message-loop");
 	const observed = loop
 		? { messages: loop.messages, pairCapAt: loop.pairCapAt, held: loop.held }
@@ -159,67 +160,6 @@ async function main() {
 		observed,
 		detail: { cases: seen },
 	});
-}
-
-// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
-/** Fires the case's alert; returns the alert's id. */
-async function fire(url, name) {
-	const workspace = process.env.PRISMALENS_HOME;
-	const token =
-		arg("--token") ??
-		(workspace
-			? readFileSync(
-					join(workspace, "secrets", "webhook.secret"),
-					"utf8",
-				).trim()
-			: undefined);
-	if (!token)
-		throw new Error(
-			"Pass --token, or set PRISMALENS_HOME to the server's workspace.",
-		);
-	const labels = {
-		alertname: `Simulated ${name} fake-session:${name}`,
-		severity: "warning",
-		service: arg("--service") ?? "simulated",
-	};
-	const res = await fetch(`${url}/api/webhooks/prometheus`, {
-		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			"user-agent": "Alertmanager/0.28.1",
-			authorization: `Bearer ${token}`,
-		},
-		body: JSON.stringify({
-			version: "4",
-			groupKey: `{}:{alertname="${labels.alertname}"}`,
-			truncatedAlerts: 0,
-			status: "firing",
-			receiver: "prismalens",
-			groupLabels: { alertname: labels.alertname },
-			commonLabels: labels,
-			commonAnnotations: {},
-			externalURL: url,
-			alerts: [
-				{
-					status: "firing",
-					labels,
-					annotations: { summary: FAILURE_CASES[name] },
-					startsAt: new Date().toISOString(),
-					endsAt: "0001-01-01T00:00:00Z",
-					generatorURL: url,
-					fingerprint: `${name}-${Date.now()}`,
-				},
-			],
-		}),
-	});
-	if (res.status >= 300)
-		throw new Error(`The webhook answered ${res.status}: ${await res.text()}`);
-	console.log(
-		`Fired "${labels.alertname}". Open ${url}/ and the new incident's thread: ${FAILURE_CASES[name]}.`,
-	);
-	if (name in CASE_NOTES) console.log(CASE_NOTES[name]);
-	const { alertIds } = await res.json();
-	return /** @type {string} */ (alertIds[0]);
 }
 
 /**
@@ -273,30 +213,9 @@ async function loopCase(api) {
 }
 
 /** Fires one case and waits for its thread to show what the case promises. */
-async function observe(api, url, name) {
+async function observe(api, name) {
 	if (name === "message-loop") return loopCase(api);
-	const alertId = await fire(url, name);
-	const { incidentId } = await api(`/alerts/${alertId}`);
-	let id;
-	for (let i = 0; i < 10 && !id; i++) {
-		const list = await api(
-			`${THREAD_RECORDS_PATH}?incidentId=${incidentId}&limit=5`,
-		);
-		id = list.data?.find((/** @type {{ status: string }} */ r) =>
-			ACTIVE.includes(r.status),
-		)?.id;
-		if (!id) await sleep(500);
-	}
-	// An alert with no service never starts one on its own: press Investigate, as a reader would.
-	if (!id)
-		({ investigationId: id } = await api(
-			`/incidents/${incidentId}/investigate`,
-			{
-				method: "POST",
-				body: {},
-			},
-		));
-	if (!id) throw new Error(`No thread started for the ${name} alert`);
+	const id = await startThread(api, name, `Simulated ${name}`);
 	const live = LIVE_CASES.has(name);
 	// A live case is read while it runs; the rest once the run has ended.
 	const run = await waitFor(
