@@ -76,7 +76,7 @@
 		"reflect-metadata": "^0.2.2",
 		"rxjs": "catalog:",
 		"svix": "^2.11.2",
-		"tar": "8.0.5",
+		"tar": "8.1.0",
 		"undici": "6.29.2",
 		"unpdf": "3.0.0",
 		"web-push": "^4.0.0",
