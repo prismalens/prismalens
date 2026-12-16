@@ -269,7 +269,7 @@ describe("a row's reason is an icon and a token, its sentence in its name (#1101
 			thread({
 				id: "stopped",
 				status: "cancelled",
-				state: { status: "done", stopped: true },
+				state: { status: "stopped" },
 			} as Partial<ThreadRow>),
 			thread({
 				id: "failed",
@@ -410,5 +410,22 @@ describe("the meta line leads with the starter, then the reason and the branch (
 				'[data-testid="thread-row"] [data-testid="project-mark"]',
 			),
 		).toBeNull();
+	});
+});
+
+describe("a stopped thread's row", () => {
+	it("names its status Stopped, not Done", async () => {
+		await render([
+			thread({
+				id: "stopped",
+				status: "cancelled",
+				state: { status: "stopped" },
+			} as Partial<ThreadRow>),
+		]);
+		expect(
+			wrapOf("stopped")
+				.querySelector('[role="img"][data-fact="status"]')
+				?.getAttribute("aria-label"),
+		).toBe("Stopped");
 	});
 });

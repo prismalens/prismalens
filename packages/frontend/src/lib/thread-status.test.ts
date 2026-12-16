@@ -12,7 +12,7 @@ const fixedClock = (iso: string) => `fixed(${iso})`;
 
 it.each<ThreadStatusInfo>([
 	{ status: "done" },
-	{ status: "done", stopped: true },
+	{ status: "stopped" },
 	{ status: "failed", checks: { number: 1374 } },
 	{ status: "interrupted" },
 	{ status: "blocked", host: "disk_full" },

@@ -5,13 +5,13 @@ import type { ThreadNodeState } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
 import type { StatusKind } from "@/components/kit/Status";
 
-/** A linked thread's state in the closed status set (sheet §9.1): stopped and answered both read Done. */
+/** A linked thread's state in the closed status set (sheet §9.1). */
 const LINK_STATES: Record<ThreadNodeState, { status: StatusKind }> = {
 	queued: { status: "waiting" },
 	running: { status: "working" },
 	answered: { status: "done" },
 	failed: { status: "failed" },
-	stopped: { status: "done" },
+	stopped: { status: "stopped" },
 };
 
 export const linkStates = defineClosed(

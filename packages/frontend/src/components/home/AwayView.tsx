@@ -51,7 +51,7 @@ export function kindStatus(
 		case "failed":
 			return "failed";
 		case "finished":
-			return "done";
+			return now === "stopped" ? "stopped" : "done";
 		case "started":
 			return "working";
 	}

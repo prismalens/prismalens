@@ -89,6 +89,12 @@ describe("threadStatus (#1101 category 2)", () => {
 		expect(threadStatus(facts({ failed: false, interrupted: at, stopped: true }), NOW)).toEqual(cut);
 	});
 
+	it("a stopped turn -> stopped, a status of its own on the public shape", () => {
+		expect(threadStatus(facts({ stopped: true }), NOW)).toEqual({
+			status: "stopped",
+		});
+	});
+
 	it("waitingOn -> waiting", () => {
 		const waitingOn = { kind: "wake" as const, at: "2026-11-12T12:00:00.000Z" };
 		const f = facts({ waitingOn });

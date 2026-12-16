@@ -837,3 +837,32 @@ describe("ThreadPage keeps an edit a rewind did not send (#1193)", () => {
 		expect(capturedProps.notice).toBe("The agent is out of credit.");
 	});
 });
+
+describe("a thread you stopped reads Stopped in its header", () => {
+	const initial = invState.investigation.status;
+	const width = window.innerWidth;
+	const viewport = (w: number) =>
+		(
+			window as unknown as {
+				happyDOM: { setViewport: (v: { width: number }) => void };
+			}
+		).happyDOM.setViewport({ width: w });
+	afterEach(() => {
+		invState.investigation.status = initial;
+		viewport(width);
+	});
+
+	it.each([
+		["desktop", 1280],
+		["phone", 390],
+	])("says Stopped, not Done, at %s width", async (_name, w) => {
+		viewport(w);
+		(invState.investigation as { status: string }).status = "cancelled";
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+
+		const status = container.querySelector(
+			'[data-testid="thread-state"] [data-status]',
+		);
+		expect(status?.textContent).toBe("Stopped");
+	});
+});

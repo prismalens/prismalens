@@ -12,7 +12,7 @@ import {
 	FAILURE_MODES,
 	HARNESS_DATA_NOTE,
 	HOST_STOPS,
-	THREAD_NOTICES,
+	threadNoticeBody,
 } from "@prismalens/contracts";
 import { MARKS } from "@/components/kit/marks";
 import { statusWord } from "@/components/kit/Status";
@@ -88,7 +88,8 @@ export function eventWords(
 			return { word: KIND_WORD.failed, detail: failedCause(t) };
 		case "finished":
 			return {
-				word: KIND_WORD.finished,
+				word:
+					t.status === "stopped" ? statusWord("stopped") : KIND_WORD.finished,
 				// A card quotes plain words: no Markdown marks or paths (#1105).
 				detail:
 					cardExcerpt(
@@ -134,8 +135,11 @@ export function threadName(
 }
 
 export function notificationText(
-	e: Pick<AttentionEvent, "kind">,
+	e: Pick<AttentionEvent, "kind" | "thread">,
 	_clock?: (at: string) => string,
 ): { title: string; body: string } {
-	return { title: "PrismaLens", body: THREAD_NOTICES[e.kind].body };
+	return {
+		title: "PrismaLens",
+		body: threadNoticeBody(e.kind, e.thread.status),
+	};
 }

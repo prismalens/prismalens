@@ -95,6 +95,36 @@ test.describe("#523 — the settings frame", () => {
 		await expect(page.getByRole("tab")).toHaveCount(0);
 	});
 
+	test("the New thread model picker keeps 8px clear of both viewport sides", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 1400, height: 900 });
+		await page.goto("/settings?tab=models");
+		await page
+			.getByTestId("harness-run-row")
+			.getByTestId("agent-picker")
+			.click();
+		const list = page.getByTestId("agent-picker-list");
+		// No model wait: the geometry holds whether or not the agent has listed any.
+		await expect(list).toBeVisible();
+		const popup = page.locator('[data-float="pop"][data-family="rail"]');
+		await expect(popup).toBeVisible();
+
+		// Polled: the popup is placed and scaled in after it mounts.
+		await expect
+			.poll(() =>
+				popup.evaluate((el) => {
+					const r = el.getBoundingClientRect();
+					return {
+						width: r.width,
+						leftClear: r.left >= 8,
+						rightClear: document.documentElement.clientWidth - r.right >= 8,
+					};
+				}),
+			)
+			.toEqual({ width: 380, leftClear: true, rightClear: true });
+	});
+
 	test("a service that is gone says so; one that failed to load offers Retry", async ({
 		page,
 	}) => {

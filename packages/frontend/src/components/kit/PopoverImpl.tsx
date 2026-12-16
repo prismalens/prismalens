@@ -85,7 +85,12 @@ export function KitPopover({
 					side={placed}
 					align={align}
 					sideOffset={6}
-					collisionPadding={{ top: titleRowHeight(), bottom: 8, left: 8 }}
+					collisionPadding={{
+						top: titleRowHeight(),
+						bottom: 8,
+						left: 8,
+						right: 8,
+					}}
 					aria-label={label}
 					data-float="pop"
 					data-escape="own"
