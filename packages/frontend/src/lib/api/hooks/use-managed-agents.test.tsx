@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { notifyManager } from "@tanstack/react-query";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHookWithApp } from "@/test/render";
@@ -40,6 +41,7 @@ vi.mock("../orpc-client", async () => {
 const operation = { agent: "opencode" as const, id: "run", version: "1.2.3" };
 
 beforeEach(() => {
+	notifyManager.setNotifyFunction((notify) => act(notify));
 	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 	for (const f of Object.values(api)) f.mockReset();
 	api.settings.mockResolvedValue({ canEditRuntime: true });
@@ -48,6 +50,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	notifyManager.setNotifyFunction((notify) => notify());
 	vi.useRealTimers();
 });
 
