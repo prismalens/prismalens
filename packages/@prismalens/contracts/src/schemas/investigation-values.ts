@@ -4,6 +4,7 @@
 // Zod-free, so the shell reads these without loading a schema (#1130).
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
+	AttachmentRef,
 	CanonicalEvent,
 	ModelReport,
 	RecordedEvidence,
@@ -12,6 +13,26 @@ import type {
 	RunFidelity,
 } from "./investigation.js";
 import { LEGACY_ACCESS_LEVEL } from "./state-labels.js";
+
+export const FIRST_MESSAGE_LOST =
+	"The first message could not be saved. Send it again.";
+
+/** Offsets address a prefix of the file ids. Keep each placed file paired with its own offset. */
+export function retryAttachments(files: readonly AttachmentRef[] = []) {
+	const placed = files.filter((file) => file.at !== undefined);
+	return {
+		attachments: [...placed, ...files.filter((file) => file.at === undefined)],
+		attachmentsAt: placed.flatMap((file) => file.at ?? []),
+	};
+}
+
+/** A queued follow-up or a session that already took a message must never replay the opening prompt. */
+export function undeliveredFirstMessage(events: readonly CanonicalEvent[]) {
+	const first = events.find((e) => e.kind === "operator_message");
+	if (!first || first.messageId || first.followUp || first.delivered) return;
+	if (!events.some((e) => e.kind === "operator_message" && e.delivered))
+		return first;
+}
 
 /** The run asked for one model and the harness reported another (#639). */
 export function modelSubstituted(f: RunFidelity): boolean {

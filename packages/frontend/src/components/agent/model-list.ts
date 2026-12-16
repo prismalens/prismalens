@@ -69,10 +69,18 @@ export interface ListedModel {
 	hidden: boolean;
 }
 
+// A provider catalogue names models across accounts. Only the agent knows which this login can run.
+export function needsModelList(h: HarnessStatus): boolean {
+	return (
+		h.models.source === "catalogue" && !!agentFacts(h.id)?.catalogue?.prefixed
+	);
+}
+
 /** Custom ids the agent doesn't list, then its entries (folded default removed); re-sorted by `order` when set, unknown ids after in base order. */
 export function agentModels(h: HarnessStatus, s: ModelPrefs): ListedModel[] {
-	const entries = h.models.entries.filter((e) => !isAgentDefault(e));
-	const listed = new Set(h.models.entries.map((e) => e.id));
+	const offered = needsModelList(h) ? [] : h.models.entries;
+	const entries = offered.filter((e) => !isAgentDefault(e));
+	const listed = new Set(offered.map((e) => e.id));
 	const custom = Array.from(
 		new Set(customModelsOf(s.custom).map((m) => m.id)),
 	).filter((id) => !listed.has(id) && !isAgentDefault({ id }));
