@@ -1691,14 +1691,14 @@ describe.skipIf(process.platform !== "win32")(
 			await svc.install("claude-code", version);
 		};
 
-		it("remove retires the state and succeeds, keeping every file of the held version until the sweep", async () => {
+		it("remove retires the state and reports pending cleanup, keeping every file of the held version until the sweep", async () => {
 			const svc = service();
 			archive("claude-code", "1.0.0", "tar", versionOne);
 			await svc.install("claude-code", "1.0.0");
 			const held = await snapshot(bin("claude-code", "1.0.0"));
 			await lockFile(bin("claude-code", "1.0.0", `claude${EXE}`));
 
-			await expect(svc.remove("claude-code")).resolves.toBeUndefined();
+			await expect(svc.remove("claude-code")).rejects.toMatchObject({ code: "cleanup" });
 
 			expect(existsSync(bin("claude-code", "state.json"))).toBe(false);
 			expect((await svc.status())["claude-code"]).toMatchObject({

@@ -1666,9 +1666,13 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		await turn;
 		expect(items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
 
-		// Closed: the child is gone, and a later prompt says so.
+		// Stop has started teardown. Every caller joins it before releasing the program.
+		const closing = session.close();
+		expect(session.close()).toBe(closing);
+		await vi.advanceTimersByTimeAsync(CLOSE_EXIT_MS);
+		await closing;
 		vi.useRealTimers();
-		await vi.waitFor(() => expect(alive(seen.pid)).toBe(false), { timeout: 10_000, interval: 10 });
+		expect(alive(seen.pid)).toBe(false);
 		const after: AcpStreamItem[] = [];
 		for await (const item of session.prompt("again")) after.push(item);
 		expect(after).toEqual([{ kind: "error", message: "ACP session closed", unsent: true }]);

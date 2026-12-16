@@ -14,6 +14,42 @@ const { managed } = agentsContract;
 export class ManagedAgentsController {
 	constructor(private readonly agents: ManagedAgentsService) {}
 	// POST carries the browser Origin required by the host check even for a same-origin read.
+	@Implement(managed.program)
+	program() {
+		return implement(managed.program).handler(({ input, context }) => {
+			requireHostOwner(context.request);
+			return this.agents.program(input.agent);
+		});
+	}
+	@UseGuards(MutationThrottleGuard)
+	@Implement(managed.rollback)
+	rollback() {
+		return implement(managed.rollback).handler(({ input, context }) => {
+			requireHostOwner(context.request);
+			return this.agents.maintain(
+				input.agent,
+				"rollback",
+				input.target,
+				input.expected,
+			);
+		});
+	}
+	@UseGuards(MutationThrottleGuard)
+	@Implement(managed.repair)
+	repair() {
+		return implement(managed.repair).handler(({ input, context }) => {
+			requireHostOwner(context.request);
+			return this.agents.maintain(input.agent, "repair", input.target);
+		});
+	}
+	@UseGuards(MutationThrottleGuard)
+	@Implement(managed.remove)
+	remove() {
+		return implement(managed.remove).handler(({ input, context }) => {
+			requireHostOwner(context.request);
+			return this.agents.maintain(input.agent, "remove", input.target);
+		});
+	}
 	@Implement(managed.status)
 	status() {
 		return implement(managed.status).handler(async ({ input, context }) => {

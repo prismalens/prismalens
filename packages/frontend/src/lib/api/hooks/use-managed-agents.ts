@@ -33,7 +33,11 @@ export function useManagedJobs() {
 	return jobs ?? [];
 }
 
-export function useManagedInstall(agent: HarnessId | null, enabled: boolean) {
+export function useManagedInstall(
+	agent: HarnessId | null,
+	enabled: boolean,
+	reinstall = false,
+) {
 	const client = useQueryClient();
 	const api = orpc.agents.managed;
 	const job = useManagedJobs().find((j) => j.agent === agent);
@@ -44,7 +48,8 @@ export function useManagedInstall(agent: HarnessId | null, enabled: boolean) {
 			enabled &&
 			!!managed &&
 			!managed.deferInstall &&
-			(!job || (!!job.outcome && job.outcome.result !== "installed")),
+			(!job ||
+				(!!job.outcome && (reinstall || job.outcome.result !== "installed"))),
 		retry: false,
 		staleTime: 60000,
 	});
@@ -88,4 +93,47 @@ export function useManagedInstall(agent: HarnessId | null, enabled: boolean) {
 			if (agent && job) cancel.mutate({ agent, id: job.id });
 		},
 	};
+}
+
+export function useAgentProgram(agent: HarnessId) {
+	const client = useQueryClient();
+	const api = orpc.agents.managed;
+	const program = useQuery({
+		...api.program.queryOptions({ input: { agent } }),
+		retry: false,
+		staleTime: 0,
+	});
+	const install = useManagedInstall(
+		agent,
+		!!program.data && !program.data.cli.active,
+		true,
+	);
+	const completed = install.job?.outcome?.id;
+	useEffect(() => {
+		if (completed)
+			void client.invalidateQueries({
+				queryKey: api.program.queryKey({ input: { agent } }),
+			});
+	}, [agent, api, client, completed]);
+	const refresh = () =>
+		Promise.all([
+			client.invalidateQueries({
+				queryKey: api.program.queryKey({ input: { agent } }),
+			}),
+			client.invalidateQueries({ queryKey: harnessKeys.status() }),
+		]);
+	const rollback = useMutation({
+		...api.rollback.mutationOptions(),
+		onSettled: refresh,
+	});
+	const repair = useMutation({
+		...api.repair.mutationOptions(),
+		onSettled: refresh,
+	});
+	const remove = useMutation({
+		...api.remove.mutationOptions(),
+		onSuccess: () => client.invalidateQueries({ queryKey: api.status.key() }),
+		onSettled: refresh,
+	});
+	return { program, rollback, repair, remove, install };
 }

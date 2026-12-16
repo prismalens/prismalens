@@ -24,6 +24,7 @@ import {
 	titlePrompt,
 } from "../../modules/threads/thread-titles.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { useAgentProgram } from "./agent-use.js";
 import { HarnessService } from "./harness.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 
@@ -133,6 +134,7 @@ export class ThreadNamerService {
 		if (!force && automaticRunNotice(agent)) return "off";
 		if (this.inFlight.has(runId)) return "kept";
 		this.inFlight.add(runId);
+		let releaseProgram: (() => void) | undefined;
 		try {
 			const all = await this.harness.getSettings();
 			// An Off agent names nothing; the instant title stays (#1171).
@@ -154,6 +156,7 @@ export class ThreadNamerService {
 			if (!row || row.titleSetBy === "user" || (!force && row.titleSetBy))
 				return "kept";
 			const maxLength = settings.maxLength ?? THREAD_TITLE_LENGTH.default;
+			releaseProgram = useAgentProgram(agent);
 			const runtime = await this.harness.runtimeFor(agent);
 			const answer = await this.name(agent, {
 				prompt: titlePrompt({
@@ -182,6 +185,7 @@ export class ThreadNamerService {
 			);
 			return "failed";
 		} finally {
+			releaseProgram?.();
 			this.inFlight.delete(runId);
 		}
 	}

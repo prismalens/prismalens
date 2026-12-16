@@ -86,7 +86,7 @@ export class ScenarioApp {
 		delete process.env.PRISMALENS_SEED_DEMO;
 	}
 
-	async boot(): Promise<void> {
+	async boot({ pauseDispatch = false } = {}): Promise<void> {
 		const { getConfig } = await import("@prismalens/config");
 		if (!getConfig().PRISMALENS_DB_URL.includes(DATA_DIR)) {
 			throw new Error(
@@ -111,6 +111,12 @@ export class ScenarioApp {
 		// Client and server share this event loop: after a block, an idle socket the server timed out
 		// is still pooled and the next request on it gets ECONNRESET. So the server never times it out.
 		app.getHttpServer().keepAliveTimeout = 600_000;
+		if (pauseDispatch) {
+			const { AdmissionService } = await import(
+				"../../../src/core/lifecycle/admission.service.js"
+			);
+			app.get(AdmissionService).drain();
+		}
 		await app.listen(0, "127.0.0.1");
 		const { port } = app.getHttpServer().address() as { port: number };
 		this.url = `http://127.0.0.1:${port}`;

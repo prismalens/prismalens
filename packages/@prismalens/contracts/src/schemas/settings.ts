@@ -154,6 +154,7 @@ const AgentReadinessSchema = /* @__PURE__ */ lazySchema(() =>
 		adapter: z
 			.object({
 				source: z.enum(["managed", "bundled", "own"]),
+				path: z.string().optional(),
 				version: z.string().nullable(),
 			})
 			.nullable()

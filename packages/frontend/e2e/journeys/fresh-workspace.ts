@@ -68,12 +68,9 @@ export async function resetWorkspace(page: Page): Promise<void> {
 		)
 		.toBe(true);
 	// Factory reset also brings back first run's screen; journeys start past it, as pairing does.
-	await setFirstRunDone(
-		page,
-		true,
-		apiOriginOf(test.info().project.use.baseURL),
-	);
-	await optIntoOwnAdapters(page);
+	const origin = apiOriginOf(test.info().project.use.baseURL);
+	await setFirstRunDone(page, true, origin);
+	await optIntoOwnAdapters(page, origin);
 	const { data } = (await (
 		await page.request.get("/api/repositories?limit=100")
 	).json()) as { data: { id: string }[] };

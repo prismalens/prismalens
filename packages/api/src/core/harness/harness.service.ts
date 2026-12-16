@@ -115,6 +115,7 @@ import {
 	replacementNotice,
 } from "./agent-readiness.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
+import { useAgentProgram } from "./agent-use.js";
 import {
 	ChecksSnapshotSchema,
 	HarnessModelsService,
@@ -1151,13 +1152,18 @@ export class HarnessService implements OnApplicationBootstrap {
 			instance: opts.instance,
 		});
 		const seq = this.reserve(inst.key);
-		const { runtime, guard } = await this.probeInputs(inst);
-		return this.sharedProbe(
-			inst,
-			{ runtime, guard },
-			seq,
-			opts.requireIsolation ? "isolated" : "explicit",
-		);
+		const release = useAgentProgram(id);
+		try {
+			const { runtime, guard } = await this.probeInputs(inst);
+			return await this.sharedProbe(
+				inst,
+				{ runtime, guard },
+				seq,
+				opts.requireIsolation ? "isolated" : "explicit",
+			);
+		} finally {
+			release();
+		}
 	}
 
 	private sharedProbe(
@@ -1326,15 +1332,20 @@ export class HarnessService implements OnApplicationBootstrap {
 		const id = inst.harness;
 		const seq = this.reserve(inst.key);
 		try {
-			const inputs = await this.probeInputs(inst);
-			if (opts.requireIsolation && !inputs.runtime.launch) return null;
-			await this.sharedProbe(
-				inst,
-				inputs,
-				seq,
-				opts.requireIsolation ? "isolated" : "readiness",
-			);
-			return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
+			const release = useAgentProgram(id);
+			try {
+				const inputs = await this.probeInputs(inst);
+				if (opts.requireIsolation && !inputs.runtime.launch) return null;
+				await this.sharedProbe(
+					inst,
+					inputs,
+					seq,
+					opts.requireIsolation ? "isolated" : "readiness",
+				);
+				return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
+			} finally {
+				release();
+			}
 		} catch (err) {
 			if (opts.requireIsolation && err instanceof MissingOwnAdapter)
 				return null;

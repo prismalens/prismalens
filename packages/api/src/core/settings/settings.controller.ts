@@ -226,6 +226,8 @@ export class SettingsController {
 			updateSettings: implement(
 				settingsContract.harnesses.updateSettings,
 			).handler(async ({ input, context }) => {
+				if (input.agentSource || input.ownAdapter)
+					requireHostOwner(context.request);
 				const host = isOwner(context.request);
 				try {
 					const saved = await this.harnessService.updateSettings(input, {

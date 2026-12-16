@@ -114,6 +114,8 @@ export class AgentInstallError extends Error {
 			| "qualification"
 			| "unavailable"
 			| "rollback"
+			| "stale"
+			| "cleanup"
 			| "busy",
 		cause?: unknown,
 	) {

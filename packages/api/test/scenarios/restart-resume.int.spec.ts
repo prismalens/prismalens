@@ -78,10 +78,18 @@ const heldAtTool = (id: string) =>
 	);
 
 /** Stop and start PrismaLens; it ran long enough not to read as a boot loop. */
-async function restart(): Promise<void> {
+async function restart(beforeDispatch?: () => Promise<void>): Promise<void> {
 	await pl.ranSince(new Date(Date.now() - 10 * 60_000));
 	await pl.stop();
-	await pl.boot();
+	await pl.boot({ pauseDispatch: !!beforeDispatch });
+	if (beforeDispatch) {
+		const admission = await pl.admission();
+		try {
+			await beforeDispatch();
+		} finally {
+			admission.restore();
+		}
+	}
 }
 
 /** The 30 s wait for the alert catch-up is not what a scenario is about (#981). */
@@ -214,17 +222,16 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 	it("Given a run working, When PrismaLens stops and starts, Then its row is held pending as interrupted until it resumes", async () => {
 		const id = await work("held", "live-resume");
 
-		await restart();
-
-		expect((await run(id)).status).toBe("pending");
-		// The API shows endReason on a failed run only; the pending row holds it (#981).
-		expect(
-			(await (await pl.prisma()).investigation.findUnique({ where: { id } }))
-				?.endReason,
-		).toBe("interrupted");
+		await restart(async () => {
+			expect((await run(id)).status).toBe("pending");
+			// The API shows endReason on a failed run only; the pending row holds it (#981).
+			expect(
+				(await (await pl.prisma()).investigation.findUnique({ where: { id } }))
+					?.endReason,
+			).toBe("interrupted");
+		});
 
 		// Let it end, so a later case's restart does not resume it again.
-		await pullIn(id);
 		const resumed = await eventually(
 			() => run(id),
 			ended,
@@ -305,24 +312,18 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 
 		// Set once all four are working, so only the resumes meet the cap.
 		await setTotal(cap);
-		await restart();
-		const rows = await Promise.all(ids.map(run));
-		expect(rows.map((r) => r.status)).toEqual([
-			"pending",
-			"pending",
-			"pending",
-			"pending",
-		]);
-		expect((await summary()).resumed.map((r) => r.investigationId).sort()).toEqual(
-			[...ids].sort(),
-		);
-
-		const db = await pl.prisma();
-		await db.job.updateMany({
-			where: { investigationId: { in: ids }, status: "pending" },
-			data: { runAt: new Date() },
+		await restart(async () => {
+			const rows = await Promise.all(ids.map(run));
+			expect(rows.map((r) => r.status)).toEqual([
+				"pending",
+				"pending",
+				"pending",
+				"pending",
+			]);
+			expect((await summary()).resumed.map((r) => r.investigationId).sort()).toEqual(
+				[...ids].sort(),
+			);
 		});
-		await pl.tick();
 
 		let peak = 0;
 		await eventually(
@@ -343,9 +344,9 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		const id = await work("looping", "live-stuck");
 
 		for (let boot = 1; boot <= 3; boot++) {
-			await restart();
-			expect((await run(id)).status).toBe("pending");
-			await pullIn(id);
+			await restart(async () => {
+				expect((await run(id)).status).toBe("pending");
+			});
 			await eventually(
 				async () => restartMessages(await eventsOf(id)),
 				(found) => found.length === boot,

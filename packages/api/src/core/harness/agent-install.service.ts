@@ -539,22 +539,23 @@ export class AgentInstallService {
 		return this.progress.get(component)?.phase;
 	}
 
+	async componentStatus(component: ComponentId) {
+		const dir = this.paths.agentBin(component);
+		const state = await readState(dir);
+		return {
+			active: state?.active ?? null,
+			previous: state?.previous ?? null,
+			newest: this.latest.get(component) ?? null,
+			sizeOnDisk: await bytes(dir),
+			...(this.progress.get(component) ?? { phase: "idle" as const }),
+		};
+	}
 	async status() {
 		const rows = await Promise.all(
-			components.map(async (component) => {
-				const dir = this.paths.agentBin(component);
-				const state = await readState(dir);
-				return [
-					component,
-					{
-						active: state?.active ?? null,
-						previous: state?.previous ?? null,
-						newest: this.latest.get(component) ?? null,
-						sizeOnDisk: await bytes(dir),
-						...(this.progress.get(component) ?? { phase: "idle" as const }),
-					},
-				] as const;
-			}),
+			components.map(
+				async (component) =>
+					[component, await this.componentStatus(component)] as const,
+			),
 		);
 		return Object.fromEntries(rows) as Record<
 			ComponentId,
@@ -723,9 +724,18 @@ export class AgentInstallService {
 		}
 	}
 
-	rollback(component: ComponentId) {
+	rollback(
+		component: ComponentId,
+		expected?: { active: string; previous: string },
+	) {
 		return this.exclusive(component, async (dir) => {
 			const state = await readState(dir);
+			if (
+				expected &&
+				(state?.active !== expected.active ||
+					state.previous !== expected.previous)
+			)
+				throw new AgentInstallError("stale");
 			if (!state?.previous) throw new AgentInstallError("rollback");
 			if (!(await verified(component, join(dir, state.previous))))
 				throw new AgentInstallError("rollback");
@@ -754,12 +764,13 @@ export class AgentInstallService {
 			await rm(join(dir, "state.json"), { force: true });
 			await prune(component, dir, null);
 			if (
-				!(await children(dir)).some(
+				(await children(dir)).some(
 					(item) =>
 						item.isDirectory() && versionName.safeParse(item.name).success,
 				)
 			)
-				await discard(dir);
+				throw new AgentInstallError("cleanup");
+			await discard(dir);
 		});
 	}
 }
