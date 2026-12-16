@@ -2,8 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const APPLY_TIMEOUT_MS = 10_000;
 
@@ -40,14 +41,31 @@ export async function advanceBasicJourneyClock(
 	const total = (Number(prior?.total ?? prior?.ms ?? 0) || 0) + ms;
 	const staging = `${control}.${process.pid}.tmp`;
 	await writeFile(staging, JSON.stringify({ seq, ms, total }));
-	await rename(staging, control);
-	const applied = join(dir, "applied.json");
 	const until = Date.now() + APPLY_TIMEOUT_MS;
+	// A Windows reader can briefly block replacement. Republish the same skip without advancing twice.
+	for (;;) {
+		try {
+			await rename(staging, control);
+			break;
+		} catch (error) {
+			const code = (error as NodeJS.ErrnoException).code;
+			if (
+				process.platform !== "win32" ||
+				(code !== "EPERM" && code !== "EBUSY") ||
+				Date.now() >= until
+			) {
+				await rm(staging, { force: true }).catch(() => {});
+				throw error;
+			}
+			await sleep(50);
+		}
+	}
+	const applied = join(dir, "applied.json");
 	let last: unknown = null;
 	while (Date.now() < until) {
 		last = (await readJson(applied))?.seq ?? null;
 		if (last === seq) return;
-		await new Promise((r) => setTimeout(r, 100));
+		await sleep(100);
 	}
 	throw new Error(
 		`The API did not apply clock skip seq ${seq} (+${ms} ms) within ${APPLY_TIMEOUT_MS} ms; applied.json seq is ${String(last)}`,
