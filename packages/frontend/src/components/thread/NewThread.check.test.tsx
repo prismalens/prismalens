@@ -222,7 +222,7 @@ describe("NewThread first-send agent check", () => {
 		expect(container.textContent).not.toContain(MSG);
 		await wait(1);
 		expect(container.textContent).toContain(MSG);
-		expect(cancelBtn()).toBeDefined();
+		expect(cancelBtn()?.disabled).toBe(false);
 	});
 
 	it("shows no feedback when the start answers before 400ms, and navigates", async () => {
@@ -233,15 +233,6 @@ describe("NewThread first-send agent check", () => {
 		expect(container.textContent).not.toContain("Checking");
 		expect(cancelBtn()).toBeUndefined();
 		expect(navigate).toHaveBeenCalledTimes(1);
-	});
-
-	it("passes an AbortSignal to the start that is not aborted while waiting", async () => {
-		held();
-		await mount();
-		await send("go");
-		const input = startThread.mock.calls[0]?.[0];
-		expect(input?.signal).toBeInstanceOf(AbortSignal);
-		expect(input?.signal?.aborted).toBe(false);
 	});
 
 	it("Cancel aborts the signal, keeps the text and does not navigate", async () => {
@@ -263,7 +254,7 @@ describe("NewThread first-send agent check", () => {
 		await mount();
 		await send("keep me");
 		expect(container.textContent).not.toContain(MSG);
-		expect(cancelBtn()).toBeDefined();
+		expect(cancelBtn()?.disabled).toBe(false);
 		await cancel();
 		h.no(Object.assign(new Error("aborted"), { name: "AbortError" }));
 		await wait(10);

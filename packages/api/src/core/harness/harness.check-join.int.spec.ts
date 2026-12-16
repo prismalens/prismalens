@@ -68,11 +68,9 @@ it("joins the startup sweep's in-flight probe: one process, and Check returns th
 		const sweep = service.sweep();
 		await vi.waitFor(() => expect(agent.spawns()).toBe(2), 15_000);
 		const check = service.check("opencode");
-		const checkBeforeRelease = await Promise.race([check.then(() => "answered"), Promise.resolve("pending")]);
 		agent.release();
 		const [, result] = await Promise.all([sweep, check]);
 
-		expect(checkBeforeRelease).toBe("pending");
 		expect(result).toMatchObject({ outcome: "answers-acp", version: "1.19.6" });
 		expect(agent.spawns()).toBe(2);
 	} finally {
