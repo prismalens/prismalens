@@ -111,6 +111,7 @@ export interface ConfigLayout {
 /** What PrismaLens alone says and pins about an agent (#916); its launch facts are agent-host's row. */
 export interface AgentFacts {
 	managed?: {
+		deferInstall?: boolean;
 		adapter?: "claude-agent-acp" | "codex-acp";
 		channel:
 			| { kind: "npm"; package: string; distTag: "latest" }

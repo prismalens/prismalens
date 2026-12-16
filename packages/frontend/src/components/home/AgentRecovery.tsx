@@ -50,30 +50,29 @@ export function AgentRecovery({
 		choice.selection.harness === found?.id;
 	// An Off agent has no sign-in to fix: Add agent is where it is turned on.
 	const agent = found && (!found.off || pinned) ? found : undefined;
-	if (!agent)
-		return (
-			<>
-				<NoAgentView onSetUp={() => setAdding(true)} onClose={onClose} />
-				<AddAgentDialog
-					open={adding}
-					onOpenChange={setAdding}
-					onListed={onAgentAdded}
-				/>
-			</>
-		);
 	return (
-		<AgentRecoveryView
-			agent={agent}
-			ready={
-				agentReadiness(
-					agent,
-					model ?? choice.models[agent.id as HarnessId] ?? "",
-				) === "ready"
-			}
-			checking={check.isPending}
-			onCheck={() => check.mutate({ id: agent.id as HarnessId })}
-			onClose={onClose}
-		/>
+		<>
+			{adding && (
+				<AddAgentDialog open onOpenChange={setAdding} onListed={onAgentAdded} />
+			)}
+			{!agent ? (
+				<NoAgentView onSetUp={() => setAdding(true)} onClose={onClose} />
+			) : (
+				<AgentRecoveryView
+					onSetUp={() => setAdding(true)}
+					agent={agent}
+					ready={
+						agentReadiness(
+							agent,
+							model ?? choice.models[agent.id as HarnessId] ?? "",
+						) === "ready"
+					}
+					checking={check.isPending}
+					onCheck={() => check.mutate({ id: agent.id as HarnessId })}
+					onClose={onClose}
+				/>
+			)}
+		</>
 	);
 }
 
@@ -107,7 +106,7 @@ export function NoAgentView({
 				</Button>
 			</div>
 			<p className="text-text-2">
-				Set one up: PrismaLens runs the coding agents you install.
+				Install an agent with PrismaLens or use one you already have.
 			</p>
 			<div>
 				<Button
@@ -129,12 +128,14 @@ const signInMethods = (h: HarnessStatus) =>
 		: "";
 
 export function AgentRecoveryView({
+	onSetUp,
 	agent,
 	ready,
 	checking,
 	onCheck,
 	onClose,
 }: {
+	onSetUp?: () => void;
 	agent: HarnessStatus;
 	ready: boolean;
 	checking: boolean;
@@ -191,9 +192,10 @@ export function AgentRecoveryView({
 				(!agent.installed ? (
 					<>
 						<p className="text-text-2">
-							Install it in a terminal, then check again.
+							Install it here or in a terminal, then check again.
 						</p>
 						<div className="flex flex-wrap items-center gap-2">
+							{onSetUp && <Button onClick={onSetUp}>Add agent</Button>}
 							<CommandChip
 								command={agent.install}
 								className="min-w-0 flex-1"

@@ -62,8 +62,12 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 	agent: page(() =>
 		Promise.all([import("./AgentDetail"), import("./HarnessSettings")]).then(
 			([d, h]) =>
-				({ agent }: SettingsPageProps) =>
-					agent ? <d.AgentDetail id={agent} /> : <h.HarnessSettings />,
+				({ agent, add }: SettingsPageProps) =>
+					agent ? (
+						<d.AgentDetail id={agent} />
+					) : (
+						<h.HarnessSettings add={add} />
+					),
 		),
 	),
 	runs: page(() =>

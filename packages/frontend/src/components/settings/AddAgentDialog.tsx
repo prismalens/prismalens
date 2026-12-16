@@ -5,7 +5,7 @@ import type { HarnessId } from "@prismalens/config/harness";
 import type { HarnessStatus } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Text } from "@/components/kit/Text";
 import { InlineCode } from "@/components/shared/InlineCode";
@@ -37,6 +37,7 @@ import {
 	useHarnessSettings,
 	useUpdateHarnessSettings,
 } from "@/lib/api/hooks";
+import { useManagedInstall } from "@/lib/api/hooks/use-managed-agents";
 import { failedCheckLabel } from "@/lib/failure-words";
 import { cn } from "@/lib/utils";
 import { AcpRegistrySearch } from "./AcpRegistrySearch";
@@ -48,6 +49,7 @@ import {
 	RuntimeFields,
 } from "./AgentDetail";
 import { apiKeyVars, EnvVarNotes } from "./agent-env";
+import { installText } from "./install-text";
 import { SignInButton } from "./SignInButton";
 import { StepList } from "./SourceConnectDialog";
 import { useAbout } from "./use-about";
@@ -133,7 +135,27 @@ export function AddAgentDialog({
 	const agent = data?.harnesses.find((h) => h.id === picked);
 	const local = !!agentFacts(picked)?.commandSetByUser;
 
+	const [mine, setMine] = useState(false);
+	const {
+		offer,
+		job,
+		start,
+		cancel,
+		pending,
+		error: installError,
+		checkingOffer,
+		checkAgain,
+	} = useManagedInstall(
+		picked,
+		open &&
+			step === 1 &&
+			!!settings?.canEditRuntime &&
+			agent?.readiness?.binary?.source !== "managed",
+	);
+	const live = job && !job.outcome;
+	const own = agent?.readiness?.binary;
 	const reset = () => {
+		setMine(false);
 		setStep(0);
 		setPicked(null);
 		setRegistryPick(null);
@@ -144,8 +166,13 @@ export function AddAgentDialog({
 		setError(null);
 		setResult(null);
 	};
-	// A pick whose enable is still saving hands off only if the dialog stayed open.
 	const dismissals = useRef(0);
+	useEffect(() => {
+		if (!open) return;
+		return () => {
+			dismissals.current += 1;
+		};
+	}, [open]);
 	const close = () => {
 		dismissals.current += 1;
 		onOpenChange(false);
@@ -198,20 +225,24 @@ export function AddAgentDialog({
 
 	const checkAndAdd = async () => {
 		if (!picked) return;
+		const started = dismissals.current;
 		setBusy(true);
 		setError(null);
 		try {
 			await settled(() => queryClient.isMutating());
+			if (started !== dismissals.current) return;
 			const probe = await check.mutateAsync({ id: picked });
+			if (started !== dismissals.current) return;
 			if (probe.outcome === "answers-acp") {
 				close();
 				return onListed?.(picked);
 			}
 			// Not passing still lists it, so it can be signed in from its page (#1171 R1).
 			await update.mutateAsync({ added: { [picked]: true } });
-			openPage(picked);
+			if (started === dismissals.current) openPage(picked);
 		} catch (e) {
-			setResult(errorText(e) ?? "The check did not run. Try it again.");
+			if (started === dismissals.current)
+				setResult(errorText(e) ?? "The check did not run. Try it again.");
 		} finally {
 			setBusy(false);
 		}
@@ -219,8 +250,18 @@ export function AddAgentDialog({
 
 	const pick = (id: HarnessId, h?: HarnessStatus) => {
 		setError(null);
-		// A ready, off or added agent needs no setting up: open its page (#907, #1171).
-		if (h && (tileState(h) === "Ready" || h.off || h.added)) {
+		const ready = h && tileState(h) === "Ready";
+		const ownChoice =
+			!onListed &&
+			canEdit &&
+			h?.readiness?.binary?.source === "own" &&
+			!agentFacts(id)?.managed?.deferInstall;
+		if (ready && ownChoice) {
+			setMine(false);
+			setPicked(id);
+			return setStep(1);
+		}
+		if (h && (ready || h.off || (h.added && h.installed && !ownChoice))) {
 			// First run picks it to run now: an Off agent is turned on, as picking it asks.
 			if (onListed && h.off) {
 				const started = dismissals.current;
@@ -236,6 +277,7 @@ export function AddAgentDialog({
 			}
 			return openPage(id);
 		}
+		setMine(false);
 		setPicked(id);
 	};
 
@@ -260,7 +302,8 @@ export function AddAgentDialog({
 					<DialogHeader>
 						<DialogTitle>Add agent</DialogTitle>
 						<DialogDescription>
-							PrismaLens never installs an agent or signs it in for you.
+							PrismaLens can install the agent for you, or use yours. It never
+							signs in for you.
 						</DialogDescription>
 						<StepList steps={STEPS} current={step} />
 					</DialogHeader>
@@ -327,21 +370,101 @@ export function AddAgentDialog({
 								className="grid min-w-0 gap-3 text-body"
 								data-testid="add-agent-signin"
 							>
+								{!local && (
+									<>
+										{own?.source === "own" && (
+											<p className="break-all">
+												Your install {own.version} {own.path}
+											</p>
+										)}
+										{job && <p role="status">{installText(job)}</p>}
+										{live ? (
+											<Button
+												variant="secondary"
+												disabled={pending || job.phase === "cancelling"}
+												onClick={() => cancel()}
+											>
+												Cancel download
+											</Button>
+										) : (
+											offer &&
+											job?.outcome?.result !== "installed" && (
+												<>
+													<p className="break-words">
+														{offer.version}
+														{offer.size
+															? " (" +
+																Math.ceil(offer.size / 1000000) +
+																" MB unpacked)"
+															: ""}{" "}
+														from{" "}
+														{offer.source === "npm"
+															? "npm"
+															: "the vendor's download"}
+													</p>
+													<div className="flex flex-wrap gap-2">
+														<Button
+															variant={
+																agent.installed ? "secondary" : "primary"
+															}
+															disabled={pending}
+															onClick={() => start()}
+														>
+															{job
+																? "Retry"
+																: agent.installed
+																	? "Install PrismaLens's copy"
+																	: "Install for me"}
+														</Button>
+														{!agent.installed && (
+															<Button
+																variant="secondary"
+																aria-expanded={mine}
+																disabled={pending}
+																onClick={() => setMine(!mine)}
+															>
+																Use mine
+															</Button>
+														)}
+													</div>
+												</>
+											)
+										)}
+										{!canEdit && !agent.installed && (
+											<p>Install on the computer running PrismaLens.</p>
+										)}
+										{checkingOffer && !live && (
+											<p role="status">Checking for a download...</p>
+										)}
+										{installError && (
+											<div role="alert">
+												{errorText(installError)}
+												{!live && !offer && (
+													<Button variant="text" onClick={checkAgain}>
+														Check again
+													</Button>
+												)}
+											</div>
+										)}
+									</>
+								)}
 								{local ? (
 									<p data-testid="add-agent-verdict">
 										{agent.checked?.detail ?? "Not checked yet."}
 									</p>
 								) : !agent.installed ? (
-									<>
-										<p data-testid="add-agent-verdict">
-											Not installed. Install it on this machine, or set its
-											binary path in the next step.
-										</p>
-										<CommandChip
-											command={agent.install}
-											testId="add-agent-copy"
-										/>
-									</>
+									live || (offer && !mine) ? null : (
+										<>
+											<p data-testid="add-agent-verdict">
+												Not installed. Install it on this machine, or set its
+												binary path in the next step.
+											</p>
+											<CommandChip
+												command={agent.install}
+												testId="add-agent-copy"
+											/>
+										</>
+									)
 								) : (
 									<>
 										<p data-testid="add-agent-verdict">
@@ -449,7 +572,11 @@ export function AddAgentDialog({
 						{step < 2 ? (
 							<Button
 								onClick={next}
-								disabled={!picked || update.isPending}
+								disabled={
+									!picked ||
+									update.isPending ||
+									(step === 1 && !!(live || pending))
+								}
 								data-testid="add-agent-next"
 							>
 								Next

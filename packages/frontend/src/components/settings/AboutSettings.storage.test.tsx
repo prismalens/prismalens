@@ -42,9 +42,10 @@ async function renderAbout(orphans: () => unknown) {
 	const app = await renderWithApp(<RouterProvider router={router} />, {
 		queryClient,
 		api: {
+			"settings.harnesses.getSettings": { canEditRuntime: false },
 			"settings.about.get": {
 				workspaceDir: "/data/workspace",
-				version: "0.5.2",
+				version: "0.6.0",
 				channel: "npm",
 				latestBackup: null,
 				update: { available: false, latest: null },

@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { randomUUID } from "node:crypto";
+import { Injectable } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
+import { ORPCError } from "@orpc/nest";
+import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import type {
+	AgentInstallJob,
+	AgentInstallOutcome,
+} from "@prismalens/contracts";
+import { Subject } from "rxjs";
+import * as clock from "../clock.js";
+import { SettingsService } from "../settings/settings.service.js";
+import { AgentInstallError } from "./agent-artifact.js";
+import { AgentChannels } from "./agent-channels.js";
+import { AgentInstallService } from "./agent-install.service.js";
+import { HarnessService } from "./harness.service.js";
+
+type Attempt = {
+	agent: Exclude<HarnessId, "local">;
+	id: string;
+	version: string;
+	controller: AbortController;
+	outcome?: AgentInstallOutcome;
+};
+
+@Injectable()
+export class ManagedAgentsService {
+	private readonly settled = new Subject<AgentInstallOutcome>();
+	readonly outcomes = this.settled.asObservable();
+	private readonly offered = new Map<HarnessId, string>();
+	private readonly attempts = new Map<HarnessId, Attempt>();
+	constructor(
+		private readonly channels: AgentChannels,
+		private readonly installs: AgentInstallService,
+		private readonly harness: HarnessService,
+		private readonly modules: ModuleRef,
+	) {}
+
+	async offer(agent: HarnessId) {
+		const { managed, legacy } = HARNESS_REGISTRY[agent];
+		if (!managed || managed.deferInstall || legacy) return null;
+		const next = (await this.channels.refresh())
+			? await this.channels.newest(managed.cli)
+			: null;
+		if (!next) {
+			this.offered.delete(agent);
+			return null;
+		}
+		const { version, artifact } = next;
+		this.offered.set(agent, version);
+		return artifact.kind === "npm"
+			? { version, source: "npm" as const, size: artifact.size }
+			: { version, source: "vendor" as const };
+	}
+
+	status(): AgentInstallJob[] {
+		return Array.from(
+			this.attempts.values(),
+			({ controller, ...job }): AgentInstallJob => ({
+				...job,
+				phase: job.outcome
+					? "finished"
+					: controller.signal.aborted
+						? "cancelling"
+						: this.installs.phase(job.agent) === "checking"
+							? "checking"
+							: "downloading",
+			}),
+		);
+	}
+
+	start(agent: HarnessId, version: string) {
+		const current = this.attempts.get(agent);
+		if (current && !current.outcome)
+			throw new ORPCError("CONFLICT", {
+				message: "This agent is already downloading.",
+			});
+		const cli = HARNESS_REGISTRY[agent].managed?.cli;
+		if (!cli || this.offered.get(agent) !== version)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Check the available version and try again.",
+			});
+		const settings = this.modules.get(SettingsService, { strict: false });
+		const generation = settings.resetGeneration();
+		const select = this.harness.prepareManagedSelection(cli, () =>
+			settings.resetSince(generation),
+		);
+		const operation = { agent: cli, version, id: randomUUID() };
+		const attempt = { ...operation, controller: new AbortController() };
+		this.attempts.set(agent, attempt);
+		void this.run(attempt, select);
+		return operation;
+	}
+
+	cancel(agent: HarnessId, id: string) {
+		const current = this.attempts.get(agent);
+		if (current?.id === id && !current.outcome) current.controller.abort();
+	}
+
+	private async run(attempt: Attempt, select: () => Promise<boolean>) {
+		const { agent, version, id, controller } = attempt;
+		let result: AgentInstallOutcome["result"] = "installed";
+		let reason: string | undefined;
+		let installed = false;
+		try {
+			await this.installs.install(agent, version, controller.signal);
+			installed = true;
+			if (!(await select())) reason = "Agent selection unchanged.";
+		} catch (error) {
+			if (controller.signal.aborted && !installed) result = "cancelled";
+			else {
+				result = "failed";
+				reason = installed
+					? "Installed, but couldn't select this copy. Check the agent in Settings."
+					: error instanceof AgentInstallError &&
+							["qualification", "integrity", "version", "archive"].includes(
+								error.code,
+							)
+						? "This copy didn't pass verification."
+						: "Couldn't download this copy.";
+			}
+		}
+		attempt.outcome = {
+			kind: "agent-install",
+			destination: "agent-settings",
+			agent,
+			version,
+			id,
+			occurredAt: clock.date().toISOString(),
+			result,
+			reason,
+		};
+		this.settled.next(attempt.outcome);
+	}
+}

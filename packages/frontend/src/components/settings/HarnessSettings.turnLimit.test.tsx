@@ -83,6 +83,7 @@ async function page(
 	const gates: Array<() => void> = [];
 	const app = await renderWithApp(<HarnessSettings />, {
 		api: {
+			"agents.managed.status": { jobs: [], offer: null },
 			"settings.harnesses.getHarnesses": {
 				harnesses: [] as HarnessStatus[],
 				selection: { harness: null },

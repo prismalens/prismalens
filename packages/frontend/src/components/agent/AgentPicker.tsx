@@ -20,7 +20,6 @@ import {
 	Lock,
 	type LucideIcon,
 	Pencil,
-	Plus,
 	RefreshCw,
 	Ruler,
 	Shield,
@@ -35,6 +34,7 @@ import {
 	modeIsDanger,
 	modeLine,
 } from "@/components/kit/picker-icons";
+import { entryOf } from "@/components/kit/registry";
 import { agentFacts } from "@/lib/agent-facts";
 import {
 	useCheckHarness,
@@ -72,8 +72,6 @@ export {
 	unreadyReason,
 	useAgentChoice,
 } from "./agent-choice";
-
-import { CHIP } from "./chip";
 
 export { providerOf };
 
@@ -210,6 +208,10 @@ export function ModelChip({
 	const update = useUpdateHarnessSettings();
 	const check = useCheckHarness();
 	const [adding, setAdding] = useState(false);
+	const addAgent = entryOf("app.add-agent", {
+		facts: { is: { addAgent: true } },
+		addAgent: () => setAdding(true),
+	});
 	const [tile, setTile] = useState<string>(harness?.id ?? STARRED);
 	const { harnesses, models, isLoading } = prefs;
 	// The rows rebuild only when what they show changes: every agent's models, with marks,
@@ -441,13 +443,17 @@ export function ModelChip({
 							mark: <AgentMark id={h.id} className="size-5" />,
 							testId: `rail-${h.id}`,
 						})),
-						{
-							id: "add-agent",
-							name: "Add agent",
-							icon: Plus,
-							run: () => setAdding(true),
-							testId: "rail-add-agent",
-						},
+						...(addAgent
+							? [
+									{
+										id: addAgent.id,
+										name: addAgent.label,
+										icon: addAgent.icon,
+										run: addAgent.onSelect,
+										testId: `rail-${addAgent.id}`,
+									},
+								]
+							: []),
 					],
 				}}
 				emptyText={

@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/select";
 import { useOperator } from "@/hooks/use-operator";
 import { useToast } from "@/hooks/use-toast";
+import { agentFacts } from "@/lib/agent-facts";
+import { useManagedJobs } from "@/lib/api/hooks/use-managed-agents";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
 import { formatValue } from "@/lib/format-value";
@@ -37,6 +39,7 @@ import {
 	useDesktopUpdate,
 } from "./about/UpdatesPanel";
 import { DangerZoneSettings } from "./DangerZoneSettings";
+import { installText } from "./install-text";
 import { useAbout } from "./use-about";
 
 export const CHANNEL_LABEL: Record<About["channel"], string> = {
@@ -317,6 +320,7 @@ function WorkspaceRow({ about }: { about: About }) {
 }
 
 export function AboutSettings() {
+	const jobs = useManagedJobs();
 	const { data: about, isError, refetch } = useAbout();
 	const desktopUpdate = useDesktopUpdate(
 		about && !updateCheckOff(about) ? about : undefined,
@@ -506,6 +510,17 @@ export function AboutSettings() {
 						</SettingRow>
 					)}
 					<UpdatesRow about={about} />
+					{jobs.map((job) => (
+						<SettingRow
+							key={job.id}
+							label={agentFacts(job.agent)?.label ?? job.agent}
+							description={
+								<span role="status" data-testid="agent-install-status">
+									{installText(job)}
+								</span>
+							}
+						/>
+					))}
 					<ReleaseChannelRow about={about} />
 					{update.feed && (
 						<SettingRow

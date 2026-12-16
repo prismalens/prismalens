@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+export * from "./agents.js";
 // Import individual contracts
 export { alertsContract } from "./alerts.js";
 export { attentionContract } from "./attention.js";
@@ -72,6 +73,7 @@ export { timelineContract } from "./timeline.js";
 export { usageContract } from "./usage.js";
 export { webhooksContract } from "./webhooks.js";
 
+import { agentsContract } from "./agents.js";
 // Re-import for combined contract
 import { alertsContract } from "./alerts.js";
 import { attentionContract } from "./attention.js";
@@ -133,6 +135,7 @@ export type Contract = {
 	events: typeof eventsContract;
 	timeline: typeof timelineContract;
 	integrations: typeof integrationsContract;
+	agents: typeof agentsContract;
 	settings: typeof settingsContract;
 	sources: typeof sourcesContract;
 	setup: typeof setupContract;
@@ -169,6 +172,7 @@ export const contract: Contract = {
 	events: eventsContract,
 	timeline: timelineContract,
 	integrations: integrationsContract,
+	agents: agentsContract,
 	settings: settingsContract,
 	sources: sourcesContract,
 	setup: setupContract,

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:thread
 
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
 	INVESTIGATION_ID,
@@ -49,14 +49,26 @@ test("Resume after restart names the interrupted turn and keeps the thread", asy
 	await expect(page).toHaveURL(new RegExp(`${url}$`));
 });
 
-test("a live turn offers Stop without Resume or Retry", async ({ page }) => {
+async function serveLiveChat(page: Page) {
+	// The seed reuses this ID for a completed report whose stream resets the chat window.
+	await installStreamDouble(page);
 	await serveChat(page, [], () => ({
 		status: "running",
 		liveTurn: "answer",
 		completedAt: null,
 	}));
+	await page.route("**/api/threads/statuses", (route) =>
+		route.fulfill({
+			json: { statuses: { [INVESTIGATION_ID]: { status: "working" } } },
+		}),
+	);
+}
+
+test("a live turn offers Stop without Resume or Retry", async ({ page }) => {
+	await serveLiveChat(page);
 	await page.goto(url);
 	await expect(page.getByTestId("composer-stop")).toBeVisible();
+	await expect(page.getByTestId("thread-state")).toContainText("Working");
 	await expect(page.getByTestId("interrupted-dock-resume")).toHaveCount(0);
 	await expect(page.getByTestId("failed-dock-retry")).toHaveCount(0);
 });
@@ -134,12 +146,7 @@ test("a failed chat names the failure in the dock", async ({ page }) => {
 test("Enter queues a live message and Control+Enter sends now", async ({
 	page,
 }) => {
-	await installStreamDouble(page);
-	await serveChat(page, [], () => ({
-		status: "running",
-		liveTurn: "answer",
-		completedAt: null,
-	}));
+	await serveLiveChat(page);
 	const sent: Record<string, unknown>[] = [];
 	await page.route(
 		(requestUrl) => requestUrl.pathname === `/api${url}/messages`,

@@ -133,6 +133,32 @@ vi.mock("@/lib/api/hooks", () => ({
 		isPending: false,
 	}),
 }));
+type Install = {
+	offer: { version: string; source: string; size: number } | null;
+	job:
+		| {
+				agent: string;
+				id: string;
+				phase: string;
+				version: string;
+				outcome?: { result: "failed" | "cancelled" };
+		  }
+		| undefined;
+};
+const installDefault = (): Install => ({ offer: null, job: undefined });
+let install: Install = installDefault();
+const installStart = vi.fn();
+const installCancel = vi.fn();
+vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
+	useManagedInstall: () => ({
+		...install,
+		start: installStart,
+		cancel: installCancel,
+		pending: false,
+		error: null,
+	}),
+	installText: () => "Download status",
+}));
 vi.mock("./use-about", () => ({
 	useAbout: () => ({
 		// As About sends it: `os` is for reading, `platform` is Node's name.
@@ -206,7 +232,10 @@ const typeInto = async (id: string, value: string) => {
 };
 
 beforeEach(async () => {
-	settings = { harness: "auto" };
+	settings = { harness: "auto", canEditRuntime: true };
+	install = installDefault();
+	installStart.mockReset();
+	installCancel.mockReset();
 	offIds = [];
 	tileAgent = undefined;
 	updateMutate.mockReset();
@@ -321,6 +350,37 @@ describe("Add agent tiles (#907)", () => {
 			to: "/settings",
 			search: { tab: "agent", agent: "claude-code" },
 		});
+	});
+
+	it("stops on a ready agent running the user's own binary, to offer PrismaLens's copy", async () => {
+		install = {
+			offer: { version: "1.2.3", source: "npm", size: 123_000_000 },
+			job: undefined,
+		};
+		tileAgent = status({
+			id: "claude-code",
+			label: "Claude Code",
+			checked: checked("answers-acp", "answers ACP"),
+			readiness: {
+				ready: true,
+				shared: false,
+				state: "ready",
+				missing: null,
+				binary: { source: "own", version: "2.1.4", path: "/opt/claude" },
+			},
+		} as Partial<HarnessStatus>);
+		await render();
+		await click("add-agent-tile-claude-code");
+		const text = document.body.textContent ?? "";
+		const installButton = [...document.body.querySelectorAll("button")].find(
+			(b) => b.textContent?.trim() === "Install PrismaLens's copy",
+		);
+		expect({
+			navigated: navigate.mock.calls,
+			own: text.includes("2.1.4") && text.includes("/opt/claude"),
+			offered: text.includes("1.2.3"),
+			button: installButton?.disabled,
+		}).toEqual({ navigated: [], own: true, offered: true, button: false });
 	});
 });
 
@@ -534,6 +594,75 @@ describe("Add agent from first-run onboarding (#1239)", () => {
 	});
 });
 
+function Dismissible({ onListed }: { onListed?: (id: string) => void }) {
+	const [open, setOpen] = useState(true);
+	return (
+		<AddAgentDialog open={open} onOpenChange={setOpen} onListed={onListed} />
+	);
+}
+
+describe("Add agent dismissed while Check and add is still working (#1557)", () => {
+	const toCheck = async (onListed?: (id: string) => void) => {
+		await act(async () => root.render(<Dismissible onListed={onListed} />));
+		await click("add-agent-tile-codex");
+		await click("add-agent-next");
+		await click("add-agent-next");
+		await click("add-agent-check-and-add");
+	};
+	const dismiss = async () => {
+		await act(async () => {
+			document.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		});
+		expect(q("add-agent-dialog")).toBeNull();
+	};
+
+	it("hands nothing to onListed when the check passes after dismissal", async () => {
+		let answer!: (v: unknown) => void;
+		checkAsync.mockImplementation(
+			() =>
+				new Promise((r) => {
+					answer = r;
+				}),
+		);
+		const onListed = vi.fn();
+		await toCheck(onListed);
+		expect(checkAsync.mock.calls).toEqual([[{ id: "codex" }]]);
+		await dismiss();
+		await act(async () =>
+			answer({ outcome: "answers-acp", detail: "answers ACP" }),
+		);
+		expect([onListed.mock.calls, navigate.mock.calls]).toEqual([[], []]);
+	});
+
+	it.each([
+		{ from: "first run", listens: true },
+		{ from: "Settings", listens: false },
+	])(
+		"neither calls onListed nor navigates when listing a signed-out agent finishes after dismissal, from $from",
+		async ({ listens }) => {
+			checkAsync.mockResolvedValue({
+				outcome: "sign-in-needed",
+				detail: "sign in needed",
+			});
+			let saved!: (v: unknown) => void;
+			mutateAsync.mockImplementation(
+				() =>
+					new Promise((r) => {
+						saved = r;
+					}),
+			);
+			const onListed = vi.fn();
+			await toCheck(listens ? onListed : undefined);
+			expect(mutateAsync.mock.calls).toEqual([[{ added: { codex: true } }]]);
+			await dismiss();
+			await act(async () => saved({}));
+			expect([onListed.mock.calls, navigate.mock.calls]).toEqual([[], []]);
+		},
+	);
+});
+
 describe("Add agent picking an Off agent from first-run onboarding (#1239)", () => {
 	const open = async (
 		onListed: (id: string) => void,
@@ -594,6 +723,100 @@ describe("Add agent picking an Off agent from first-run onboarding (#1239)", () 
 			[[false]],
 			[],
 		]);
+	});
+});
+
+describe("Add agent managed install of a missing agent", () => {
+	const offer = { version: "1.2.3", source: "npm", size: 123_000_000 };
+	const button = (label: string) =>
+		[...document.body.querySelectorAll("button")].find((b) =>
+			b.textContent?.includes(label),
+		) as HTMLButtonElement | undefined;
+	/** The enabled button whose whole text is `label`. */
+	const need = (label: string) => {
+		const b = button(label);
+		expect(b?.textContent?.trim()).toBe(label);
+		expect(b?.disabled).toBe(false);
+		return b as HTMLButtonElement;
+	};
+	const pressNeeded = async (label: string) => {
+		const b = need(label);
+		await act(async () => b.click());
+	};
+	beforeEach(() => {
+		tileAgent = status({
+			id: "opencode",
+			label: "OpenCode",
+			loginHint: "`opencode auth login`, or a provider key in env",
+			installed: false,
+			runnable: false,
+			install: "npm i -g opencode-ai",
+		});
+	});
+	const stepOne = async () => {
+		await render();
+		await click("add-agent-tile-opencode");
+		await click("add-agent-next");
+	};
+	const job = (
+		phase: string,
+		outcome?: { result: "failed" | "cancelled" },
+	) => ({
+		agent: "opencode",
+		id: "run",
+		phase,
+		version: "1.2.3",
+		outcome,
+	});
+
+	it("offers Install for me with version, source and size, and Use mine opens the command", async () => {
+		install = { offer, job: undefined };
+		await stepOne();
+		need("Install for me");
+		const text = document.body.textContent ?? "";
+		expect(text).toContain("1.2.3");
+		expect(text).toContain("npm");
+		expect(text).toContain("123 MB");
+		await pressNeeded("Use mine");
+		expect(q("add-agent-copy")?.textContent).toContain("npm i -g opencode-ai");
+	});
+
+	it("starts the install with no arguments", async () => {
+		install = { offer, job: undefined };
+		await stepOne();
+		await pressNeeded("Install for me");
+		expect(installStart.mock.calls).toEqual([[]]);
+	});
+
+	it("shows Cancel download, not Retry, on a live job, and Cancel calls cancel()", async () => {
+		install = { offer, job: job("downloading") };
+		await stepOne();
+		expect(button("Retry")).toBeUndefined();
+		await pressNeeded("Cancel download");
+		expect(installCancel.mock.calls).toEqual([[]]);
+	});
+
+	it.each([
+		["failed", job("finished", { result: "failed" })],
+		["cancelled", job("finished", { result: "cancelled" })],
+	] as const)(
+		"a %s job offers Retry and Use mine with the command",
+		async (_n, finished) => {
+			install = { offer, job: finished };
+			await stepOne();
+			need("Retry");
+			expect(button("Cancel download")).toBeUndefined();
+			await pressNeeded("Use mine");
+			expect(q("add-agent-copy")?.textContent).toContain(
+				"npm i -g opencode-ai",
+			);
+		},
+	);
+
+	it("offers no install when the hook has no offer and no job", async () => {
+		await stepOne();
+		expect(button("Install for me")).toBeUndefined();
+		expect(q("add-agent-copy")?.textContent).toContain("npm i -g opencode-ai");
 	});
 });
 

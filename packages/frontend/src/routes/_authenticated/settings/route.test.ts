@@ -81,7 +81,11 @@ describe("Projects and Triggers tabs", () => {
 		expect(merged({ tab: "triggers" }).tab).toBe("triggers");
 	});
 
-	it("keeps add only on the Projects tab, from 1, true and the boolean", () => {
+	it("keeps add only on the Projects and Agent tabs, from 1, true and the boolean", () => {
+		expect(merged({ tab: "agent", add: true }).add).toBe(true);
+		expect(
+			merged({ tab: "agent", agent: "codex", add: true }).add,
+		).toBeUndefined();
 		expect(merged({ tab: "projects", add: "1" }).add).toBe(true);
 		expect(merged({ tab: "projects", add: 1 }).add).toBe(true);
 		expect(merged({ tab: "projects", add: "true" }).add).toBe(true);

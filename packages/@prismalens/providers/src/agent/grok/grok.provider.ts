@@ -69,6 +69,7 @@ export const grok = defineAgent({
 	},
 	facts: {
 		managed: {
+			deferInstall: true,
 			channel: {
 				kind: "npm",
 				package: "@xai-official/grok",

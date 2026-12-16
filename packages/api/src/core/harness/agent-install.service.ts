@@ -535,6 +535,10 @@ export class AgentInstallService {
 		return readLaunchCopies(this.paths, this.entryCache);
 	}
 
+	phase(component: ComponentId) {
+		return this.progress.get(component)?.phase;
+	}
+
 	async status() {
 		const rows = await Promise.all(
 			components.map(async (component) => {
