@@ -3,10 +3,6 @@
 
 import type { Schedule, ScheduleInput, ScheduleTick } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 74_000 }); // slowest test 24628 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -49,7 +45,6 @@ describe("Walk #724: work that arrives during an update install waits for the re
 		const scheduledRun = tick.run as Investigation;
 
 		await pl.tick();
-		await new Promise((r) => setTimeout(r, 1_500));
 		const ids = [chatId, scheduledRun.id];
 		const statuses = async () => (await Promise.all(ids.map((id) => pl.investigation(id)))).map((r) => r.status);
 		expect(await statuses()).toEqual(["pending", "pending"]);
@@ -74,57 +69,19 @@ describe("Walk #724: work that arrives during an update install waits for the re
 	}, 120_000);
 });
 
-describe("Alert and manual investigations that arrive during an update install", () => {
-	let am: FakeAlertmanager;
-	beforeAll(async () => {
-		am = await startFakeAlertmanager();
-	});
-	afterAll(async () => {
-		await am.close();
-	});
-
-	async function incidentFrom(service: string, severity: string) {
-		await pl.serviceWithRepo(service);
-		const alert = am.fire({
-			labels: { alertname: `${service} fake-session:success`, service, severity },
-			annotations: { summary: `${service} is slow` },
-		});
-		expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			`the ${service} incident`,
-		);
-		return incident;
-	}
-
-	it("Given admission drained, When a webhook and a manual investigation arrive, Then each queues and starts after the restart", async () => {
+describe("Report runs during an update install", () => {
+	it("Given admission drained, When a scheduled report and a manual investigation arrive, Then each queues and starts after the restart", async () => {
 		(await pl.admission()).drain();
-
-		// A critical alert starts a run on its own: the webhook path.
-		const fromWebhook = await incidentFrom("carts", "critical");
-		const [webhookRun] = await eventually(
-			() => pl.investigations(fromWebhook.id),
-			(runs) => runs.length === 1,
-			"the webhook's run to be queued",
-		);
-
-		// The operator starts one by hand.
-		const quiet = await incidentFrom("ledger", "info");
-		// An info alert starts nothing on its own, so the run below is the manual start.
+		const reportId = await pl.scheduledRun("Carts", "Check carts fake-session:success", { report: true });
+		const quiet = await pl.storedAlertCase("ledger", "Ledger is slow");
 		expect(await pl.investigations(quiet.id)).toHaveLength(0);
-		const manualRun = {
-			id: (
-				await pl.api<{ investigationId: string; queued: boolean }>(`/incidents/${quiet.id}/investigate`, {
-					method: "POST",
-					body: { brief: "fake-session:success" },
-				})
-			).investigationId,
-		};
+		const { investigationId } = await pl.api<{ investigationId: string }>(`/incidents/${quiet.id}/investigate`, {
+			method: "POST",
+			body: { brief: "fake-session:success" },
+		});
 
 		await pl.tick();
-		await new Promise((r) => setTimeout(r, 1_500));
-		const ids = [webhookRun.id, manualRun.id];
+		const ids = [reportId, investigationId];
 		const statuses = async () => (await Promise.all(ids.map((id) => pl.investigation(id)))).map((r) => r.status);
 		expect(await statuses()).toEqual(["pending", "pending"]);
 

@@ -27,6 +27,7 @@ import {
 	QUIET,
 	resolveIncident,
 	sidewaysFaults,
+	storedAlertCase,
 	visit,
 	waitFor,
 	waitForRun,
@@ -256,8 +257,32 @@ Then(
 	},
 );
 
+async function workingCase(page: Page, made: Made) {
+	await waitForRun(
+		page,
+		made.id,
+		(r) => !!r.lastEventAt,
+		"a run that has a step",
+	);
+	await acknowledge(page, made.id);
+	w(page).inc = made;
+}
+
 Given(
 	"a paired browser at {int} px on a workspace with INC-1 open and a run in progress",
+	async ({ page, unique }, width: number) => {
+		await page.setViewportSize({ width, height: 900 });
+		const made = await storedAlertCase(page, {
+			name: unique("BooklogrQueueLag"),
+			service: LIVE,
+			session: "live",
+		});
+		await workingCase(page, made);
+	},
+);
+
+Given(
+	"a paired browser at {int} px on a workspace with INC-1 open and an Alertmanager run in progress",
 	async ({ page, alertmanager, deliverWebhook, unique }, width: number) => {
 		await page.setViewportSize({ width, height: 900 });
 		const made = await fireIncident(page, alertmanager, deliverWebhook, {
@@ -265,14 +290,7 @@ Given(
 			service: LIVE,
 			session: "live",
 		});
-		await waitForRun(
-			page,
-			made.id,
-			(r) => !!r.lastEventAt,
-			"a run that has a step",
-		);
-		await acknowledge(page, made.id);
-		w(page).inc = made;
+		await workingCase(page, made);
 	},
 );
 
@@ -350,24 +368,19 @@ Given("the viewport is {int} px wide", async ({ page }, width: number) => {
 
 // --- Phone --------------------------------------------------------------------
 
-Given(
-	"a push link opens INC-4",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("PhonePush"),
-			service: LIVE,
-			session: "live",
-		});
-		await waitForRun(page, made.id, (r) => !!r.lastEventAt, "a working run");
-		w(page).inc = made;
-		const tab = await page.context().newPage();
-		await tab.setViewportSize(
-			page.viewportSize() ?? { width: 390, height: 844 },
-		);
-		await visit(tab, `/incidents/${made.id}`);
-		w(page).page = tab;
-	},
-);
+Given("a push link opens INC-4", async ({ page, unique }) => {
+	const made = await storedAlertCase(page, {
+		name: unique("PhonePush"),
+		service: LIVE,
+		session: "live",
+	});
+	await waitForRun(page, made.id, (r) => !!r.lastEventAt, "a working run");
+	w(page).inc = made;
+	const tab = await page.context().newPage();
+	await tab.setViewportSize(page.viewportSize() ?? { width: 390, height: 844 });
+	await visit(tab, `/incidents/${made.id}`);
+	w(page).page = tab;
+});
 
 When('I press "Acknowledge" in the band', async ({ page }) => {
 	await here(page).getByTestId("band-acknowledge").click();
@@ -507,17 +520,14 @@ Given(
 	},
 );
 
-When(
-	"the first alert arrives",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		w(page).inc = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("FirstAlert"),
-			service: QUIET,
-			quiet: true,
-		});
-		await openBoard(page);
-	},
-);
+When("I open a case with a stored alert", async ({ page, unique }) => {
+	w(page).inc = await storedAlertCase(page, {
+		name: unique("FirstAlert"),
+		service: QUIET,
+		quiet: true,
+	});
+	await openBoard(page);
+});
 
 Then(
 	'the inbox shows the row and one line above Needs you reading "One setup step left" with "Link code"',
@@ -585,18 +595,15 @@ Then(
 	},
 );
 
-When(
-	"I open an incident's Conversation",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("NoAgent"),
-			service: QUIET,
-			quiet: true,
-		});
-		// The box lives on Conversation (#673); with no run it opens on the draft.
-		await visit(page, `/incidents/${made.id}/conversation`);
-	},
-);
+When("I open an incident's Conversation", async ({ page, unique }) => {
+	const made = await storedAlertCase(page, {
+		name: unique("NoAgent"),
+		service: QUIET,
+		quiet: true,
+	});
+	// The box lives on Conversation (#673); with no run it opens on the draft.
+	await visit(page, `/incidents/${made.id}/conversation`);
+});
 
 Then(
 	'the box reads "No coding agent on this machine" with the install line, and "Investigate" is withheld',
@@ -618,10 +625,10 @@ async function analyticsFor(page: Page) {
 
 Given(
 	"{int} resolved incidents in the last 30 days",
-	async ({ page, alertmanager, deliverWebhook, unique }, n: number) => {
+	async ({ page, unique }, n: number) => {
 		const prefix = unique("Quiet");
 		for (let i = 0; i < n; i++) {
-			const made = await fireIncident(page, alertmanager, deliverWebhook, {
+			const made = await storedAlertCase(page, {
 				name: `${prefix}-${i}`,
 				service: QUIET,
 				quiet: true,
@@ -714,14 +721,10 @@ Then(
 
 Given(
 	"{int} open incidents and {int} needing me",
-	async (
-		{ page, alertmanager, deliverWebhook, unique },
-		open: number,
-		needing: number,
-	) => {
+	async ({ page, unique }, open: number, needing: number) => {
 		const prefix = unique("Busy");
 		for (let i = 0; i < open; i++) {
-			const made = await fireIncident(page, alertmanager, deliverWebhook, {
+			const made = await storedAlertCase(page, {
 				name: `${prefix}-${i}`,
 				service: QUIET,
 				quiet: true,
@@ -746,41 +749,38 @@ Then(
 	},
 );
 
-Given(
-	"a month worse than the one before",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const prefix = unique("Worse");
-		const make = async (i: number) =>
-			fireIncident(page, alertmanager, deliverWebhook, {
-				name: `${prefix}-${i}`,
-				service: QUIET,
-				quiet: true,
-			});
-		// The month before: acknowledged and resolved at once.
-		let last = 0;
-		for (let i = 0; i < 4; i++) {
-			const m = await make(i);
-			await acknowledge(page, m.id);
-			await resolveIncident(page, m.id, { actualCauseCategory: "code" });
-			last = Date.parse((await detail(page, m.id)).createdAt);
-		}
-		await page.waitForTimeout(2_000);
-		// This month: more of them, each slower to take and to resolve.
-		const now: Made[] = [];
-		for (let i = 4; i < 9; i++) now.push(await make(i));
-		const first = Date.parse((await detail(page, now[0]?.id ?? "")).createdAt);
-		await page.waitForTimeout(2_000);
-		for (const m of now) await acknowledge(page, m.id);
-		await page.waitForTimeout(3_000);
-		for (const m of now)
-			await resolveIncident(page, m.id, { actualCauseCategory: "config" });
-		// The browser stands 30 days after the gap, so the first four fall in the month before.
-		const boundary = (last + first) / 2;
-		w(page).boundary = boundary;
-		await page.clock.setFixedTime(boundary + 30 * 86_400_000);
-		w(page).prefix = prefix;
-	},
-);
+Given("a month worse than the one before", async ({ page, unique }) => {
+	const prefix = unique("Worse");
+	const make = async (i: number) =>
+		storedAlertCase(page, {
+			name: `${prefix}-${i}`,
+			service: QUIET,
+			quiet: true,
+		});
+	// The month before: acknowledged and resolved at once.
+	let last = 0;
+	for (let i = 0; i < 4; i++) {
+		const m = await make(i);
+		await acknowledge(page, m.id);
+		await resolveIncident(page, m.id, { actualCauseCategory: "code" });
+		last = Date.parse((await detail(page, m.id)).createdAt);
+	}
+	await page.waitForTimeout(2_000);
+	// This month: more of them, each slower to take and to resolve.
+	const now: Made[] = [];
+	for (let i = 4; i < 9; i++) now.push(await make(i));
+	const first = Date.parse((await detail(page, now[0]?.id ?? "")).createdAt);
+	await page.waitForTimeout(2_000);
+	for (const m of now) await acknowledge(page, m.id);
+	await page.waitForTimeout(3_000);
+	for (const m of now)
+		await resolveIncident(page, m.id, { actualCauseCategory: "config" });
+	// The browser stands 30 days after the gap, so the first four fall in the month before.
+	const boundary = (last + first) / 2;
+	w(page).boundary = boundary;
+	await page.clock.setFixedTime(boundary + 30 * 86_400_000);
+	w(page).prefix = prefix;
+});
 
 Then(
 	"the first line says so and each number shows what it was before",
@@ -859,16 +859,13 @@ Then(
 
 // --- Incident page ----------------------------------------------------------------
 
-Given(
-	"INC-1 is Triggered with no run yet",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		w(page).inc = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("BandAction"),
-			service: QUIET,
-			quiet: true,
-		});
-	},
-);
+Given("INC-1 is Triggered with no run yet", async ({ page, unique }) => {
+	w(page).inc = await storedAlertCase(page, {
+		name: unique("BandAction"),
+		service: QUIET,
+		quiet: true,
+	});
+});
 
 const TABS = ["", "/conversation", "/report", "/alerts", "/timeline"];
 
@@ -944,8 +941,8 @@ async function expectResolveOffered(page: Page) {
 
 Given(
 	"INC-1 is Acknowledged with one alert still firing",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
+	async ({ page, unique }) => {
+		const made = await storedAlertCase(page, {
 			name: unique("PoolExhausted"),
 			service: LIVE,
 			session: "success",
@@ -1079,16 +1076,26 @@ Then(
 	},
 );
 
+Given("INC-1 is Resolved with a cause", async ({ page, unique }) => {
+	const made = await storedAlertCase(page, {
+		name: unique("PoolCapped"),
+		service: QUIET,
+		quiet: true,
+	});
+	await resolveIncident(page, made.id, { actualCause: "pool capped at 10" });
+	w(page).inc = made;
+});
+
 Given(
-	/^INC-1 is Resolved with (?:cause "([^"]+)"|a cause)$/,
-	async ({ page, alertmanager, deliverWebhook, unique }, cause?: string) => {
+	"INC-1 is Resolved with cause {string}",
+	async ({ page, alertmanager, deliverWebhook, unique }, cause: string) => {
 		const made = await fireIncident(page, alertmanager, deliverWebhook, {
 			name: unique("PoolCapped"),
 			service: QUIET,
 			quiet: true,
 		});
 		await resolveIncident(page, made.id, {
-			actualCause: cause ?? "pool capped at 10",
+			actualCause: cause,
 		});
 		w(page).inc = made;
 	},
@@ -1255,27 +1262,17 @@ const ORDERS = { name: "pr2-orders", displayName: "Orders API" } as const;
 
 Given(
 	"INC-1 on one service and INC-2 on another, both open",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		w(page).named.target = await fireIncident(
-			page,
-			alertmanager,
-			deliverWebhook,
-			{
-				name: unique("MergeTarget"),
-				service: QUIET,
-				quiet: true,
-			},
-		);
-		w(page).named.source = await fireIncident(
-			page,
-			alertmanager,
-			deliverWebhook,
-			{
-				name: unique("MergeSource"),
-				service: ORDERS,
-				quiet: true,
-			},
-		);
+	async ({ page, unique }) => {
+		w(page).named.target = await storedAlertCase(page, {
+			name: unique("MergeTarget"),
+			service: QUIET,
+			quiet: true,
+		});
+		w(page).named.source = await storedAlertCase(page, {
+			name: unique("MergeSource"),
+			service: ORDERS,
+			quiet: true,
+		});
 	},
 );
 

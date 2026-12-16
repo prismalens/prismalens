@@ -5,7 +5,7 @@
 /**
  * A fresh packed home contains exactly the declared layout and nothing is written outside it.
  * Boots the installed tarball with the user's home and data folders pointed at an empty
- * sentinel, runs a linked alert investigation and a chat, then restarts over a 9 MB service.log.
+ * sentinel, runs a manual investigation on a linked case and a chat, then restarts over a 9 MB service.log.
  *
  * Usage: packed-layout.mjs <dir-with-tarball>   (PRISMALENS_TARBALL overrides)
  * Env: PACKED_INTAKE_AGENT=fake (CI) runs the scripted agent; "live" (default) runs the
@@ -16,16 +16,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sentinelEnv } from "./home-sentinel.mjs";
-import {
-	deliver,
-	ended,
-	eventually,
-	incidentsFor,
-	newAlert,
-	runStartedFor,
-	scriptedSession,
-	serviceWithRepo,
-} from "./journeys/lib.mjs";
+import { startLinkedReport, waitForRun } from "./journeys/case-to-report.mjs";
+import { scriptedSession } from "./journeys/lib.mjs";
 import {
 	findTarball,
 	openPackedTarget,
@@ -47,27 +39,6 @@ const SERVICE = "packed-layout";
 const log = (/** @type {string} */ message) =>
 	console.log(`[packed-layout] ${message}`);
 
-/** @param {import("./journeys/types.mjs").Target} app */
-async function linkedIntake(app) {
-	await serviceWithRepo(app, SERVICE);
-	const alert = newAlert(
-		{
-			alertname: `LayoutProbe${scriptedSession(app, "intake")}`,
-			severity: "critical",
-			service: SERVICE,
-		},
-		{ description: "The webhook answers 500 on an empty token file." },
-	);
-	await deliver(app, alert, "firing");
-	const [incident] = await eventually(
-		() => incidentsFor(app, alert),
-		(found) => found.length === 1,
-		"the incident",
-	);
-	const { id } = await runStartedFor(app, incident);
-	await completed(app, id);
-}
-
 async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
 	const { investigationId: id } = await app.api("/threads", {
 		method: "POST",
@@ -82,15 +53,7 @@ async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
 
 /** @param {import("./journeys/types.mjs").Target} app @param {string} id */
 async function completed(app, id) {
-	const run = await eventually(
-		async () => {
-			const body = await app.api(threadPath(id));
-			return body.investigation ?? body;
-		},
-		ended,
-		`run ${id} to end`,
-		app.runTimeoutMs,
-	);
+	const run = await waitForRun(app, id);
 	assert.equal(run.status, "completed", `run ${id}: ${run.error ?? ""}`);
 	log(`OK   run ${id} completed`);
 }
@@ -121,7 +84,8 @@ async function main(
 	assertHomeMarker(home, marker);
 	log("OK   home.json is exact on first boot");
 
-	await linkedIntake(app);
+	const report = await startLinkedReport(app, SERVICE);
+	await completed(app, report.id);
 	const id = await chat(app);
 
 	const seed = serviceLogSeed();

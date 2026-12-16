@@ -3,6 +3,16 @@
 	"turns": [
 		[
 			{
+				"tool": {
+					"id": "call_status",
+					"title": "git status --short",
+					"kind": "execute",
+					"rawInput": { "command": "git status --short" },
+					"ask": true,
+					"output": ""
+				}
+			},
+			{
 				"say": "The alert says the webhook answers 500 when the token file is empty. Reading the receiver first.\n"
 			},
 			{

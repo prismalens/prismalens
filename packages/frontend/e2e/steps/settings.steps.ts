@@ -10,10 +10,9 @@
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
-import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { CODEX_COMPANION } from "../journeys/fresh-workspace";
 import { Given, Then, When } from "./fixtures";
-import { ensureService, fireIncident, QUIET, visit } from "./product";
+import { ensureService, QUIET, storedAlertCase, visit } from "./product";
 
 interface World {
 	source?: string;
@@ -559,21 +558,12 @@ Then(
 );
 
 /** A draft on a fresh quiet incident, where the box's chips read the next run. */
-async function openDraft(
-	page: Page,
-	fire: { alertmanager: FakeAlertmanager; deliverWebhook: () => Promise<void> },
-	name: string,
-) {
-	const made = await fireIncident(
-		page,
-		fire.alertmanager,
-		fire.deliverWebhook,
-		{
-			name,
-			service: QUIET,
-			quiet: true,
-		},
-	);
+async function openDraft(page: Page, name: string) {
+	const made = await storedAlertCase(page, {
+		name,
+		service: QUIET,
+		quiet: true,
+	});
 	await visit(page, `/incidents/${made.id}/conversation?thread=new`);
 	await expect(page.getByTestId("docked-composer")).toBeVisible();
 }
@@ -587,14 +577,10 @@ async function pickAgent(page: Page, harness: string) {
 
 When(
 	"I pick Codex and open a new run's draft",
-	async ({ page, agents, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, agents, unique }) => {
 		await pickerScene(page, agents);
 		await pickAgent(page, "codex");
-		await openDraft(
-			page,
-			{ alertmanager, deliverWebhook },
-			unique("PickerCodex"),
-		);
+		await openDraft(page, unique("PickerCodex"));
 	},
 );
 
@@ -628,13 +614,9 @@ Then(
 
 When(
 	"I pick Claude Code and open a new run's draft",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, unique }) => {
 		await pickAgent(page, "claude-code");
-		await openDraft(
-			page,
-			{ alertmanager, deliverWebhook },
-			unique("PickerClaude"),
-		);
+		await openDraft(page, unique("PickerClaude"));
 	},
 );
 
@@ -736,8 +718,8 @@ Given(
 
 When(
 	/^on a new run's draft I pick Codex's "(.+)" and "(.+)" effort in the box$/,
-	async ({ page, alertmanager, deliverWebhook, unique }, model, level) => {
-		await openDraft(page, { alertmanager, deliverWebhook }, unique("ChipRun"));
+	async ({ page, unique }, model, level) => {
+		await openDraft(page, unique("ChipRun"));
 		w(page).incident = new URL(page.url()).pathname.split("/")[2];
 		await page.getByTestId("agent-picker").click();
 		// Codex's tile on the rail (#673 w7): its ids are its names in lower case.
@@ -837,14 +819,14 @@ When("I choose {string}", async ({ page }, name: string) => {
 
 Then(
 	"the picker's chip, the Settings row and the box on an incident all read {string}",
-	async ({ page, alertmanager, deliverWebhook, unique }, name: string) => {
+	async ({ page, unique }, name: string) => {
 		// The chip's name is its label; its text adds a short form for the phone (kit Picker).
 		const settingsRow = page.getByTestId("harness-run-row");
 		await expect(settingsRow.getByTestId("agent-picker")).toHaveAttribute(
 			"aria-label",
 			`Model: ${name} · via OpenCode`,
 		);
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
+		const made = await storedAlertCase(page, {
 			name: unique("PickerBox"),
 			service: QUIET,
 			quiet: true,

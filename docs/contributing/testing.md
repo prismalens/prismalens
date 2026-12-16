@@ -27,7 +27,7 @@ An api `*.spec.ts` is small: fake clock, no database, process or socket (Biome f
 
 ## Journeys and scenarios
 
-The core loop's journeys are written once and run on every target: [journeys.md](journeys.md). Journeys (`packages/frontend/e2e/features/*.feature`) and the API lifecycle scenarios (`packages/api/test/scenarios/`) make every precondition through the product: an alert from the fake Alertmanager through the real webhook, a run by the fake ACP agent, an operator's click or API call. Nothing is seeded or written to the database by hand; the e2e stack's demo seed is only for screens that read. A walk finding is fixed together with the journey or scenario that would have caught it. How to write one, run the suite and read its reports: `packages/frontend/e2e/README.md`.
+[Core journeys](journeys.md) share steps across targets. Browser journeys (`packages/frontend/e2e/features/*.feature`) and API scenarios (`packages/api/test/scenarios/`) start runs through the product. Use a manual case with a stored alert for historical data. Reserve webhook delivery for tests of the sender. A walk finding is fixed together with the journey or scenario that would have caught it. How to write one, run the suite and read its reports: `packages/frontend/e2e/README.md`.
 
 ## Flaky e2e tests
 

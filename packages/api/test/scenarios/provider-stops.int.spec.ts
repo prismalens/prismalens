@@ -12,7 +12,6 @@ import { parseReset } from "@prismalens/engine";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { startFakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import {
 	fakeEffects,
 	fakeForks,
@@ -884,26 +883,13 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		return { id, hold };
 	}
 
-	/** `heldChat`, started by an alert and ending in a report. */
 	async function heldReportRun(tag: string, session = "provider-report-once") {
-		const am = await startFakeAlertmanager();
-		try {
-			const service = `books-${tag}`;
-			await pl.serviceWithRepo(service);
-			const hold = `hold-${randomUUID().slice(0, 8)}`;
-			const alert = am.fire({
-				labels: { alertname: `Slow fake-session:${session} ${hold}`, service, severity: "medium" },
-				annotations: { summary: "p99 of GET /books above 2s" },
-			});
-			expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
-			const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
-			await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
-			const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
-			await heldAtTool(started.id);
-			return { id: started.id, hold };
-		} finally {
-			await am.close();
-		}
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const incident = await pl.storedAlertCase(`books-${tag}`, `Slow fake-session:${session} ${hold}`);
+		await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
+		const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+		await heldAtTool(started.id);
+		return { id: started.id, hold };
 	}
 
 	/** Each held-run scenario on an ordinary chat and on an alert's report run. */
@@ -1301,22 +1287,11 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			arm: "alert report",
 			body: "PL-FILE-BODY-alert pods: 3\n",
 			start: async (text: string) => {
-				const am = await startFakeAlertmanager();
-				try {
-					await pl.serviceWithRepo("books-first-file");
-					const alert = am.fire({
-						labels: { alertname: "BooksSlow fake-session:provider-refuse-first", service: "books-first-file", severity: "medium" },
-						annotations: { summary: "p99 of GET /books above 2s" },
-					});
-					expect((await am.post(pl.webhookUrl, pl.webhookToken, { only: [alert.fingerprint] })).status).toBeLessThan(300);
-					const [incident] = await eventually(() => pl.incidentFor(alert.fingerprint), (found) => found.length === 1, "an incident carrying the alert");
-					const file = await pl.upload(`/incidents/${incident.id}/attachments`, text, "notes");
-					await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised", attachments: [file.id] } });
-					const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
-					return run.id;
-				} finally {
-					await am.close();
-				}
+				const incident = await pl.storedAlertCase("books-first-file", "BooksSlow fake-session:provider-refuse-first");
+				const file = await pl.upload(`/incidents/${incident.id}/attachments`, text, "notes");
+				await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised", attachments: [file.id] } });
+				const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
+				return run.id;
 			},
 			carries: ["BooksSlow", "FIRING ALERT\n<<<ALERT_PAYLOAD", "THIS RUN"],
 		},

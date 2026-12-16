@@ -9,6 +9,7 @@ Feature: Shell and Back
     And incident INC-1 "BooklogrApiLatencyP99High" on service "Booklogr API" with one alert
 
   Scenario: The sidebar lights the area I am in
+    Given I start a run on INC-1 for the thread list
     When I open the board
     Then the sidebar shows Operations beside the threads, with Search, New thread and Settings as icons and no Projects or Triggers door, with Operations current
     And the sidebar lists INC-1

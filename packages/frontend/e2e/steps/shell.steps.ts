@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Steps for the @pr1 journeys (study-v3 §8): the shell, Back, the phone,
- * pairing and the devices list. Every precondition goes through the product:
- * a service through its API, an incident through the real webhook, a device
- * through a pairing link opened in its own browser.
- */
-
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { Given, Then, When } from "./fixtures";
-import { FIRST_PAINT, visit } from "./product";
+import { FIRST_PAINT, storedAlertCase, visit } from "./product";
 
 interface World {
 	/** The page the scenario is on, when a step opened a fresh tab. */
@@ -35,15 +28,6 @@ const pathOf = (p: Page) => new URL(p.url()).pathname;
 const SERVICE = { name: "booklogr-api", displayName: "Booklogr API" };
 const PIXEL_9_UA =
 	"Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-
-async function ensureService(page: Page) {
-	// The list has no case-sensitive search on SQLite, so read the page and look.
-	const list = await page.request.get("/api/services?limit=100");
-	const { data } = (await list.json()) as { data: { name: string }[] };
-	if (data.some((s) => s.name === SERVICE.name)) return;
-	const made = await page.request.post("/api/services", { data: SERVICE });
-	expect(made.ok(), await made.text()).toBe(true);
-}
 
 async function waitFor<T>(read: () => Promise<T | undefined>): Promise<T> {
 	let found: T | undefined;
@@ -71,24 +55,14 @@ Given("a paired phone at {int} px", async ({ page }, width: number) => {
 
 Given(
 	"incident INC-1 {string} on service {string} with one alert",
-	async (
-		{ page, alertmanager, deliverWebhook, unique },
-		name: string,
-		service: string,
-	) => {
+	async ({ page, unique }, name: string, service: string) => {
 		expect(service).toBe(SERVICE.displayName);
-		await ensureService(page);
 		const title = unique(name);
-		alertmanager.fire({
-			labels: { alertname: title, severity: "warning", service: SERVICE.name },
-		});
-		await deliverWebhook();
-		const incident = await waitFor(async () => {
-			const res = await page.request.get("/api/incidents?limit=100");
-			const { data } = (await res.json()) as {
-				data: { id: string; number: number; title: string }[];
-			};
-			return data.find((i) => i.title === title);
+		const incident = await storedAlertCase(page, {
+			name: title,
+			service: SERVICE,
+			severity: "warning",
+			quiet: true,
 		});
 		const alert = await waitFor(async () => {
 			const res = await page.request.get("/api/alerts?limit=100");
@@ -113,6 +87,18 @@ async function incidentOf(
 }
 
 // --- Shell and Back --------------------------------------------------------
+
+Given("I start a run on INC-1 for the thread list", async ({ page }) => {
+	const incident = world(page).incident;
+	if (!incident) throw new Error("no incident was made");
+	const res = await page.request.post(
+		`/api/incidents/${incident.id}/investigate`,
+		{
+			data: { brief: "fake-session:success" },
+		},
+	);
+	expect(res.ok(), await res.text()).toBe(true);
+});
 
 When("I open the board", async ({ page }) => {
 	await visit(page, "/incidents");
@@ -526,24 +512,13 @@ Then("Home is the page", async ({ page }) => {
 
 Given(
 	"a fresh tab opens INC-1's Report from a Slack link",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, unique }) => {
 		const incident = await incidentOf(page, async () => {
-			await ensureService(page);
-			const title = unique("BooklogrApiLatencyP99High");
-			alertmanager.fire({
-				labels: {
-					alertname: title,
-					severity: "warning",
-					service: SERVICE.name,
-				},
-			});
-			await deliverWebhook();
-			const found = await waitFor(async () => {
-				const res = await page.request.get("/api/incidents?limit=100");
-				const { data } = (await res.json()) as {
-					data: { id: string; number: number; title: string }[];
-				};
-				return data.find((i) => i.title === title);
+			const found = await storedAlertCase(page, {
+				name: unique("BooklogrApiLatencyP99High"),
+				service: SERVICE,
+				severity: "warning",
+				quiet: true,
 			});
 			world(page).incident = { ...found, alertId: "" };
 		});

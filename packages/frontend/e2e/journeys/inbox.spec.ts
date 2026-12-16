@@ -4,16 +4,16 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
-import { fingerprintOf } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { test } from "../steps/fixtures";
 import {
+	clearStoredAlert,
 	detail,
 	ensureService,
-	fireIncident,
 	LIVE,
 	QUIET,
 	readableTitle,
 	resolveIncident,
+	storedAlertCase,
 	visit,
 	waitFor,
 	waitForRun,
@@ -64,14 +64,12 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("Needs you groups and row actions: approval, ready, failed, stopped, nocause, cleared", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.slow();
 
 		// 1. Approval run
-		const approvalInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const approvalInc = await storedAlertCase(page, {
 			name: unique("NeedsApproval"),
 			service: QUIET,
 			quiet: true,
@@ -89,7 +87,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		}, "awaiting approval");
 
 		// 2. Ready run (completed with rootCause)
-		const readyInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const readyInc = await storedAlertCase(page, {
 			name: unique("FindingReady"),
 			service: LIVE,
 			session: "success",
@@ -102,7 +100,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		);
 
 		// 3. Failed run (not firing). The `failure` session's rejected key is a provider stop, Blocked (#1101).
-		const failedInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const failedInc = await storedAlertCase(page, {
 			name: unique("RunFailed"),
 			service: LIVE,
 			session: "not-signed-in",
@@ -113,14 +111,12 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 			(r) => r.status === "failed",
 			"failed",
 		);
-		const failedFp = fingerprintOf(failedInc.labels);
-		alertmanager.clear(failedFp);
-		await deliverWebhook([failedFp]);
+		await clearStoredAlert(page, failedInc.id);
 		await page.request.patch(`/api/incidents/${failedInc.id}`, {
 			data: { status: "investigating" },
 		});
 
-		const blockedInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const blockedInc = await storedAlertCase(page, {
 			name: unique("RunBlocked"),
 			service: LIVE,
 			session: "failure",
@@ -133,7 +129,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		);
 
 		// 4. Stopped run
-		const stoppedInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const stoppedInc = await storedAlertCase(page, {
 			name: unique("RunStopped"),
 			service: LIVE,
 			session: "live",
@@ -153,7 +149,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		);
 
 		// 5. Nocause runs (investigated without finding, and uninvestigated)
-		const nocauseInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const nocauseInc = await storedAlertCase(page, {
 			name: unique("RunNoCause"),
 			service: LIVE,
 			session: "nocause",
@@ -165,26 +161,19 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 			"nocause",
 		);
 
-		const uninvestigatedInc = await fireIncident(
-			page,
-			alertmanager,
-			deliverWebhook,
-			{
-				name: unique("Uninvestigated"),
-				service: QUIET,
-				quiet: true,
-			},
-		);
+		const uninvestigatedInc = await storedAlertCase(page, {
+			name: unique("Uninvestigated"),
+			service: QUIET,
+			quiet: true,
+		});
 
 		// 6. Cleared alerts
-		const clearedInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const clearedInc = await storedAlertCase(page, {
 			name: unique("AlertsCleared"),
 			service: QUIET,
 			quiet: true,
 		});
-		const clearedFp = fingerprintOf(clearedInc.labels);
-		alertmanager.clear(clearedFp);
-		await deliverWebhook([clearedFp]);
+		await clearStoredAlert(page, clearedInc.id);
 		await waitFor(
 			async () =>
 				(await detail(page, clearedInc.id)).status === "resolved"
@@ -270,14 +259,12 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("needs-more expands when more than 6 rows are in a group", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.slow();
 		const prefix = unique("MoreRow");
 		for (let i = 0; i < 7; i++) {
-			await fireIncident(page, alertmanager, deliverWebhook, {
+			await storedAlertCase(page, {
 				name: `${prefix}-${i}`,
 				service: QUIET,
 				quiet: true,
@@ -304,25 +291,23 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("group filter and search text filter narrow rows and Recently resolved", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.slow();
-		const incA = await fireIncident(page, alertmanager, deliverWebhook, {
+		const incA = await storedAlertCase(page, {
 			name: unique("AlphaQueryIncident"),
 			service: LIVE,
 			session: "success",
 		});
 		await waitForRun(page, incA.id, (r) => r.status === "completed", "ready");
 
-		const incB = await fireIncident(page, alertmanager, deliverWebhook, {
+		const incB = await storedAlertCase(page, {
 			name: unique("BetaNocauseIncident"),
 			service: QUIET,
 			quiet: true,
 		});
 
-		const closedInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const closedInc = await storedAlertCase(page, {
 			name: unique("GammaClosedIncident"),
 			service: QUIET,
 			quiet: true,
@@ -375,12 +360,10 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("tiles: worse links to incident, alerts to /alerts, services to /services", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.slow();
-		const worseInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const worseInc = await storedAlertCase(page, {
 			name: unique("WorseningIncident"),
 			service: LIVE,
 			session: "live",
@@ -447,12 +430,10 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("recent-row lists closed incidents newest first, All incidents link goes to ?view=all&status=closed, all-row filters", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.slow();
-		const closedA = await fireIncident(page, alertmanager, deliverWebhook, {
+		const closedA = await storedAlertCase(page, {
 			name: unique("FirstClosed"),
 			service: QUIET,
 			quiet: true,
@@ -461,7 +442,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 		await page.waitForTimeout(1_000);
 
-		const closedB = await fireIncident(page, alertmanager, deliverWebhook, {
+		const closedB = await storedAlertCase(page, {
 			name: unique("SecondClosed"),
 			service: QUIET,
 			quiet: true,
@@ -496,8 +477,6 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("sidebar thread list: one flat row per run with its status, no nesting, Search finds quiet incidents (#1020)", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.slow();
@@ -511,7 +490,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		const prefix = unique("TreeItem");
 		const treeIncidents: { id: string; number: number; title: string }[] = [];
 		for (let i = 0; i < 9; i++) {
-			const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+			const inc = await storedAlertCase(page, {
 				name: `${prefix}-${i}`,
 				service: {
 					name: "tree-test-service",
@@ -523,7 +502,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		}
 
 		// Also an incident with a run on LIVE service
-		const liveRunInc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const liveRunInc = await storedAlertCase(page, {
 			name: unique("TreeLiveRun"),
 			service: LIVE,
 			session: "success",
@@ -572,11 +551,9 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("reopens a resolved incident from the header behind confirm dialog", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("ReopenFromBand"),
 			service: QUIET,
 			quiet: true,
@@ -607,11 +584,9 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 
 	test("retrying a run from inbox row shows refusal toast when server rejects it", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
+		const inc = await storedAlertCase(page, {
 			name: unique("RefusalProbe"),
 			service: LIVE,
 			// A plain failure: `failure`'s rejected key ends Blocked, whose card has no Retry (#1101).

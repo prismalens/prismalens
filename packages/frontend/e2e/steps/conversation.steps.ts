@@ -16,14 +16,12 @@ import {
 	THREAD_RECORDS_PATH,
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
-import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { defaultAgent, escapeRegExp } from "../journeys/default-agent";
 import { CODEX_COMPANION } from "../journeys/fresh-workspace";
 import { investigateButton } from "../journeys/verb";
 import { Given, Then, When } from "./fixtures";
 import {
 	detail,
-	ensureService,
 	fireIncident,
 	firstPaint,
 	incidentByTitle,
@@ -32,6 +30,7 @@ import {
 	openWork,
 	QUIET,
 	sidewaysFaults,
+	storedAlertCase,
 	visit,
 	waitFor,
 	waitForRun,
@@ -61,26 +60,18 @@ const inc = (page: Page): Made => {
 const PAIRED_STATE = () =>
 	join(process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "", "paired-state.json");
 
-type Fire = {
-	alertmanager: FakeAlertmanager;
-	deliverWebhook: (only?: string[]) => Promise<void>;
-	unique: (n: string) => string;
-};
-
-/** An alert on the live service whose run replays `session`, and its incident. */
-async function runOn(page: Page, f: Fire, name: string, session: string) {
-	await ensureService(page, { ...LIVE, trigger: "always" });
-	const labels = {
-		alertname: f.unique(name),
-		severity: "critical",
-		service: LIVE.name,
-	};
-	const listed = f.alertmanager.fire({
-		labels,
-		annotations: { summary: `fake-session:${session}` },
+async function runOn(
+	page: Page,
+	name: string,
+	session: string,
+	harness?: string,
+) {
+	const made = await storedAlertCase(page, {
+		name,
+		service: LIVE,
+		session,
+		harness,
 	});
-	await f.deliverWebhook([listed.fingerprint]);
-	const made = { ...(await incidentByTitle(page, labels.alertname)), labels };
 	w(page).inc = made;
 	await waitForRun(
 		page,
@@ -94,13 +85,12 @@ async function runOn(page: Page, f: Fire, name: string, session: string) {
 /** A run started by a person on an incident whose service trigger is never. */
 async function runAsPerson(
 	page: Page,
-	f: Fire,
 	name: string,
 	session: string,
 	accessLevel: "supervised" | "auto-edits" = "supervised",
 ) {
-	const made = await fireIncident(page, f.alertmanager, f.deliverWebhook, {
-		name: f.unique(name),
+	const made = await storedAlertCase(page, {
+		name,
 		service: QUIET,
 		quiet: true,
 		session,
@@ -246,14 +236,9 @@ Then(
 
 Given(
 	"a paired browser at 1440 px and INC-1 has a run in progress",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, unique }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await runOn(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrLibraryPageSlow",
-			"tools",
-		);
+		await runOn(page, unique("BooklogrLibraryPageSlow"), "tools");
 		await waitFor(
 			async () => ((await toolResults(page)) >= 4 ? true : undefined),
 			"the run's four tool calls",
@@ -498,14 +483,9 @@ Then(
 
 Given(
 	"a paired browser at 1440 px and INC-1 has a run in progress on OpenCode",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, unique }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await runOn(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrCacheMissSpike",
-			"live",
-		);
+		await runOn(page, unique("BooklogrCacheMissSpike"), "live", "opencode");
 		await waitFor(
 			async () => ((await toolResults(page)) >= 1 ? true : undefined),
 			"the run's first tool call",
@@ -647,15 +627,10 @@ Then(
 
 Given(
 	"the run was on OpenCode and was stopped",
-	async ({ page, agents, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, agents, unique }) => {
 		agents.install(["opencode"], "live");
 		await pick(page, "opencode");
-		await runOn(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"OpenCodeStopped",
-			"live",
-		);
+		await runOn(page, unique("OpenCodeStopped"), "live");
 		const res = await page.request.post(
 			`/api${threadPath(await runId(page))}/cancel`,
 		);
@@ -922,14 +897,9 @@ Then(
 
 Given(
 	"INC-1's run is working and the laptop and the phone both show its Conversation",
-	async ({ page, browser, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, browser, unique }) => {
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await runOn(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrQueueLag",
-			"live",
-		);
+		await runOn(page, unique("BooklogrQueueLag"), "live");
 		// Working means a step is in: the agent has started, not just been spawned.
 		await waitFor(
 			async () => ((await toolResults(page)) >= 1 ? true : undefined),
@@ -1220,15 +1190,9 @@ Then(
 
 Given(
 	/^(?:INC-1 has a run started on|INC-1 has a run in progress on) "(.+)"$/,
-	async ({ page, alertmanager, deliverWebhook, unique }, session: string) => {
+	async ({ page, unique }, session: string) => {
 		const s = session.replace(/^fake-session:/, "");
-		await runAsPerson(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrAskProbe",
-			s,
-			"supervised",
-		);
+		await runAsPerson(page, unique("BooklogrAskProbe"), s, "supervised");
 		await openConversation(page);
 		await expect(page.getByTestId("dock-ask")).toBeVisible();
 	},
@@ -1236,20 +1200,10 @@ Given(
 
 Given(
 	"a paired browser at {int} px and INC-1 has a run started on {string}",
-	async (
-		{ page, alertmanager, deliverWebhook, unique },
-		width: number,
-		session: string,
-	) => {
+	async ({ page, unique }, width: number, session: string) => {
 		await page.setViewportSize({ width, height: 900 });
 		const s = session.replace(/^fake-session:/, "");
-		await runAsPerson(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrAskProbe",
-			s,
-			"supervised",
-		);
+		await runAsPerson(page, unique("BooklogrAskProbe"), s, "supervised");
 		await openConversation(page);
 		await expect(page.getByTestId("dock-ask")).toBeVisible();
 	},
@@ -1338,7 +1292,7 @@ Then(
 
 Given(
 	'INC-2 has a run started on {string} at "Auto-accept edits"',
-	async ({ page, alertmanager, deliverWebhook, unique }, session: string) => {
+	async ({ page, unique }, session: string) => {
 		const oldRuns = await page.request
 			.get(`/api${THREAD_RECORDS_PATH}?status=running&limit=100`)
 			.catch(() => null);
@@ -1352,13 +1306,7 @@ Given(
 		}
 
 		const s = session.replace(/^fake-session:/, "");
-		await runAsPerson(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrAutoEditsProbe",
-			s,
-			"auto-edits",
-		);
+		await runAsPerson(page, unique("BooklogrAutoEditsProbe"), s, "auto-edits");
 		await openConversation(page);
 	},
 );
@@ -1404,19 +1352,18 @@ Given(
 		}
 
 		const s = session.replace(/^fake-session:/, "");
-		await runOn(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrAlertAskProbe",
-			s,
-		);
+		w(page).inc = await fireIncident(page, alertmanager, deliverWebhook, {
+			name: unique("BooklogrAlertAskProbe"),
+			service: LIVE,
+			session: s,
+		});
 		await openConversation(page);
 	},
 );
 
 Given(
 	"INC-3 has a run started on {string}",
-	async ({ page, alertmanager, deliverWebhook, unique }, session: string) => {
+	async ({ page, unique }, session: string) => {
 		const oldRuns = await page.request
 			.get(`/api${THREAD_RECORDS_PATH}?status=running&limit=100`)
 			.catch(() => null);
@@ -1430,12 +1377,7 @@ Given(
 		}
 
 		const s = session.replace(/^fake-session:/, "");
-		await runOn(
-			page,
-			{ alertmanager, deliverWebhook, unique },
-			"BooklogrSwitchModeProbe",
-			s,
-		);
+		await runOn(page, unique("BooklogrSwitchModeProbe"), s);
 		await openConversation(page);
 	},
 );
