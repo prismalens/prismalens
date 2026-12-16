@@ -42,23 +42,9 @@ const LOOPS = [
 		step: "scanOnce",
 		start: "scan",
 	},
-	{
-		name: "an alert.correlated listener",
-		load: async () =>
-			(await import("../../src/modules/investigations/investigation-trigger.service.js")).InvestigationTriggerService,
-		step: "correlated",
-		start: "handleAlertCorrelated",
-	},
-	{
-		name: "an incident.alertAdded listener",
-		load: async () =>
-			(await import("../../src/modules/investigations/investigation-update.service.js")).InvestigationUpdateService,
-		step: "alertAdded",
-		start: "handleAlertAdded",
-	},
 ];
 
-describe("Stopping PrismaLens waits for its server loops and event listeners", () => {
+describe("Stopping PrismaLens waits for its server loops", () => {
 	it.each(LOOPS)(
 		"Given $name in flight, When PrismaLens stops, Then the pass ends before the database starts closing",
 		async ({ load, step, start }) => {

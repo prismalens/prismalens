@@ -14,7 +14,6 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
-	readFileSync,
 	rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -401,15 +400,6 @@ export async function openPackedTarget(config, log = console.log) {
 			...(config.repo ? { repo: config.repo } : {}),
 			runTimeoutMs: config.agent === "real" ? 600_000 : 180_000,
 			api,
-			sendAlert: (body) =>
-				raw("/api/webhooks/prometheus", {
-					method: "POST",
-					headers: {
-						// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
-						authorization: `Bearer ${readFileSync(join(workspace, "secrets", "webhook.secret"), "utf8").trim()}`,
-					},
-					body: JSON.stringify(body),
-				}),
 			restart: () => up.restart(),
 			stop: () => up.stop(),
 			cleanup,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { readFileSync, renameSync, rmSync } from "node:fs";
+import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
 	THREAD_RECORDS_PATH,
@@ -22,8 +22,6 @@ import { markRows, removeRowsSince } from "./stack-rows";
 
 interface Fixtures {
 	alertmanager: FakeAlertmanager;
-	/** Delivers what Alertmanager lists to the app's real webhook, with the workspace's token; `only` narrows it. */
-	deliverWebhook: (only?: string[]) => Promise<void>;
 	/** Alert names are unique per scenario so parallel scenarios never see each other's. */
 	unique: (name: string) => string;
 	/** The fake agents on the servers' PATH; put back as they were after the scenario. */
@@ -89,23 +87,6 @@ export const test = base.extend<Fixtures & { isolated: undefined }>({
 		const am = await startFakeAlertmanager();
 		await use(am);
 		await am.close();
-	},
-	deliverWebhook: async ({ alertmanager, baseURL }, use) => {
-		const workspace = process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "";
-		// The file name is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
-		const token = readFileSync(
-			join(workspace, "secrets", "webhook.secret"),
-			"utf8",
-		).trim();
-		await use(async (only?: string[]) => {
-			const res = await alertmanager.post(
-				`${baseURL}/api/webhooks/prometheus`,
-				token,
-				only ? { only } : undefined,
-			);
-			if (!res.ok)
-				throw new Error(`webhook answered ${res.status}: ${await res.text()}`);
-		});
 	},
 	agents: async ({ page }, use) => {
 		const extra = new Set<string>();

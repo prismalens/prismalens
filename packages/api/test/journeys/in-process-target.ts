@@ -28,15 +28,6 @@ export async function inProcessTarget(): Promise<Target> {
 		workspace: join(pl.workspace, "data"),
 		runTimeoutMs: 60_000,
 		api: (path, init) => pl.api(path, init),
-		sendAlert: (body) =>
-			fetch(pl.webhookUrl, {
-				method: "POST",
-				headers: {
-					"content-type": "application/json",
-					authorization: `Bearer ${pl.webhookToken}`,
-				},
-				body: JSON.stringify(body),
-			}),
 		// A stop that ran long enough not to read as a boot loop (#981).
 		async restart() {
 			await pl.ranSince(new Date(Date.now() - 10 * 60_000));

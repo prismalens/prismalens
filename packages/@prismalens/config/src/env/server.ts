@@ -45,12 +45,6 @@ export const globalSchema = /* @__PURE__ */ lazySchema(() =>
 			.describe(
 				"Public URL where PrismaLens is accessible (e.g., https://prismalens.example.com). Used for OAuth callbacks and emails.",
 			),
-		PRISMALENS_WEBHOOK_URL: z
-			.string()
-			.optional()
-			.describe(
-				"Public URL for webhook callbacks (defaults to PRISMALENS_PUBLIC_URL if not set)",
-			),
 		PRISMALENS_DOMAIN: z
 			.string()
 			.optional()
@@ -59,14 +53,6 @@ export const globalSchema = /* @__PURE__ */ lazySchema(() =>
 			),
 
 		// CORS / Security
-		PRISMALENS_WEBHOOK_SECRET: z
-			.string()
-			.min(16, "Webhook secret must be at least 16 characters")
-			.describe(
-				"Shared secret for inbound webhooks, auto-generated on first run. A delivery must carry it as " +
-					"a Bearer token or as the Basic auth password, or use it as the HMAC-SHA256 key over the raw body " +
-					"and send X-Hub-Signature-256: sha256=<hex digest>.",
-			),
 		PRISMALENS_CORS_ORIGIN: z
 			.string()
 			.optional()
@@ -83,42 +69,7 @@ export const globalSchema = /* @__PURE__ */ lazySchema(() =>
 					"PRISMALENS_PUBLIC_URL and PRISMALENS_DOMAIN are added automatically. " +
 					'Set to "*" to disable the check entirely (not recommended).',
 			),
-		PRISMALENS_CORS_WEBHOOK_OPEN: z.coerce
-			.boolean()
-			.default(true)
-			.describe(
-				"Allow any origin for webhook endpoints (for browser-based testing tools)",
-			),
-
-		// Alert dedup / flap suppression (#231)
-		PRISMALENS_ALERT_FLAP_WINDOW_MINUTES: z.coerce
-			.number()
-			.int()
-			.min(0)
-			.default(1440)
-			.describe(
-				"How long after its alerts cleared an incident takes a refire back, in " +
-					"minutes. Inside it a refire reopens the incident and starts a run; after " +
-					"it, or once the incident is closed, a new incident names the old one (#673 w25).",
-			),
 	}),
 );
 
 export type ServerConfig = z.infer<typeof globalSchema>;
-
-/**
- * The #231 flap window in milliseconds. The zod default above is the single
- * source of truth — callers must NOT pass their own fallback (a `.get(key, x)`
- * fallback is silently dead next to a schema default).
- */
-export function alertFlapWindowMs(
-	env: Record<string, string | undefined> = process.env,
-): number {
-	return (
-		globalSchema.shape.PRISMALENS_ALERT_FLAP_WINDOW_MINUTES.parse(
-			env.PRISMALENS_ALERT_FLAP_WINDOW_MINUTES,
-		) *
-		60 *
-		1000
-	);
-}

@@ -4,9 +4,7 @@
 
 /**
  * Packed intake e2e (#630): the core journeys (scripts/journeys) run on the INSTALLED
- * tarball. `packed-smoke.sh` proves the tarball boots; this proves what a user does with
- * it: an alert becomes an incident, the app investigates it unattended and ends with a
- * report citing real files, a resolution closes it, and a restart resumes a cut-off run.
+ * tarball. A manual case gets a report citing real files and a restart resumes a cut-off run.
  * The same journeys run in-process in vitest (packages/api/test/journeys).
  *
  * Usage: packed-intake.mjs <dir-with-tarball>
@@ -93,8 +91,7 @@ export async function main({
 	} catch (error) {
 		failure = error;
 	}
-	const recorded =
-		ran.get("case-to-report")?.[0] ?? ran.get("alert-to-report")?.[0];
+	const recorded = ran.get("case-to-report")?.[0];
 	const exportError =
 		config.eventsOut && recorded
 			? await saveEvents(app, config.eventsOut, recorded).then(

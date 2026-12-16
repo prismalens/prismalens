@@ -3,20 +3,20 @@
 Feature: Inbox
 
   Scenario: Group words say what is left to do
-    Given a paired browser at 1440 px on a workspace with INC-1 open and an Alertmanager run in progress
+    Given a paired browser at 1440 px on a workspace with INC-1 open and a run in progress
     Then INC-1 is under Working, and in no Needs you group
     When the run finishes with a report
     Then INC-1 is under "Finding ready" with "Likely:" and the cause
     And INC-1 is not under Working
-    When the alert clears in Alertmanager
+    When the stored alert clears
     Then INC-1 is under "Alerts cleared" reading "Cleared"
     When I resolve INC-1 with a cause
     Then INC-1 is in Recently resolved reading "Resolved by you"
     And no group or row says "Closed" or "Awaiting close"
 
-  Scenario: A new alert's row appears without a reload
+  Scenario: A new incident's row appears without a reload
     Given a paired browser at 1440 px on a workspace with INC-1 open and a run in progress
-    When an Alertmanager delivery for a new alert arrives
+    When a new incident arrives
     Then within 2 seconds the row is in the inbox
     And the row is marked new, and a second arrival a second later is marked new while the first one's mark ends
 

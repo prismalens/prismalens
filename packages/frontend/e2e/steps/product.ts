@@ -3,7 +3,6 @@
 
 // Scenes use the product API. Historical alerts are attached to manual cases.
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
-import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
 import { attachStoredEvent } from "./stack-rows";
@@ -30,8 +29,6 @@ export interface Detail {
 		lastEventAt?: string | null;
 		rootCause?: string | null;
 	}[];
-	refiredAs?: { id: string; number: number; createdAt: string } | null;
-	priorIncidentId?: string | null;
 }
 
 export async function waitFor<T>(
@@ -71,8 +68,6 @@ export async function ensureService(
 		type?: string;
 		tier?: string;
 		team?: string;
-		/** `never`: alerts on it start no run, so a scene can hold one still. */
-		trigger?: "never" | "always";
 	},
 ): Promise<string> {
 	const found = await json<{ data: { id: string; name: string }[] }>(
@@ -86,9 +81,6 @@ export async function ensureService(
 		...(s.type ? { type: s.type } : {}),
 		...(s.tier ? { tier: s.tier } : {}),
 		...(s.team ? { team: s.team } : {}),
-		...(s.trigger
-			? { metadata: { investigation: { trigger: s.trigger } } }
-			: {}),
 	};
 	if (existing) {
 		if (Object.keys(body).length)
@@ -176,9 +168,7 @@ export async function clearStoredAlert(page: Page, id: string) {
 	);
 }
 
-/** The service whose alerts start no run: a scene that must hold still. */
 export const QUIET = { name: "pr2-quiet", displayName: "Quiet API" } as const;
-/** The service whose alerts start a run on their own, any severity. */
 export const LIVE = {
 	name: "booklogr-api",
 	displayName: "Booklogr API",
@@ -195,41 +185,6 @@ export async function incidentByTitle(
 		const i = data.find((x) => x.title === title);
 		return i ? { ...i, labels: {} } : undefined;
 	}, `an incident titled ${title}`);
-}
-
-/**
- * Fires one alert through the real webhook and waits for its incident.
- * `session` picks the fake agent's script for the run it starts.
- */
-export async function fireIncident(
-	page: Page,
-	am: FakeAlertmanager,
-	deliver: (only?: string[]) => Promise<void>,
-	o: {
-		name: string;
-		service: { name: string; displayName: string };
-		severity?: string;
-		session?: "live" | "success" | "failure" | "nocause" | "ask" | string;
-		quiet?: boolean;
-	},
-): Promise<Made> {
-	await ensureService(page, {
-		...o.service,
-		trigger: o.quiet ? "never" : "always",
-	});
-	const labels = {
-		alertname: o.name,
-		severity: o.severity ?? "critical",
-		service: o.service.name,
-	};
-	const listed = am.fire({
-		labels,
-		annotations: o.session ? { summary: `fake-session:${o.session}` } : {},
-	});
-	// Only this alert: re-sending earlier ones would refire alerts a scene resolved.
-	await deliver([listed.fingerprint]);
-	const made = await incidentByTitle(page, o.name);
-	return { ...made, labels };
 }
 
 export async function detail(page: Page, id: string): Promise<Detail> {

@@ -5,7 +5,6 @@
 // (packages/api/test/journeys) and `scripts/packed-intake.mjs` on the packed tarball, scripted or live.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { alertToReport } from "./alert-to-report.mjs";
 import { caseToReport } from "./case-to-report.mjs";
 import { eventsOf } from "./lib.mjs";
 import { restartResumes } from "./restart-resumes.mjs";
@@ -13,7 +12,7 @@ import { restartResumes } from "./restart-resumes.mjs";
 /** @import { Journey, Target } from "./types.mjs" */
 
 /** @type {Journey[]} */
-export const journeys = [caseToReport, alertToReport, restartResumes];
+export const journeys = [caseToReport, restartResumes];
 
 /**
  * Runs each journey in turn on one target and stops at the first failure.

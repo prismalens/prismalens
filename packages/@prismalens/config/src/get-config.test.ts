@@ -5,6 +5,7 @@ import {
 	existsSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -48,7 +49,7 @@ describe("getConfig secret resolution", () => {
 		).toBe(false);
 	});
 
-	it("with no env, getConfig generates the encryption key, auth secret and webhook secret into <home>/secrets/ with their file names", () => {
+	it("with no env, getConfig generates only the encryption key and auth secret into <home>/secrets/ with their file names", () => {
 		// The file's home is shared by every test in it; start from an empty one.
 		const root = process.env.PRISMALENS_TEST_ROOT as string;
 		const sharedHome = process.env.PRISMALENS_HOME;
@@ -62,7 +63,7 @@ describe("getConfig secret resolution", () => {
 			const config = getConfig();
 			expect(readFileSync(join(dir, "encryption.key"), "utf-8")).toBe(config.PRISMALENS_ENCRYPTION_KEY);
 			expect(readFileSync(join(dir, "auth.secret"), "utf-8")).toBe(config.PRISMALENS_AUTH_SECRET);
-			expect(readFileSync(join(dir, "webhook.secret"), "utf-8")).toBe(config.PRISMALENS_WEBHOOK_SECRET);
+			expect(readdirSync(dir).sort()).toEqual(["auth.secret", "encryption.key"]);
 		} finally {
 			process.env.PRISMALENS_HOME = sharedHome;
 			rmSync(emptyHome, { recursive: true, force: true });

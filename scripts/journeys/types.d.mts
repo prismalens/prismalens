@@ -22,8 +22,6 @@ export interface Target {
 		path: string,
 		init?: { method?: string; body?: unknown },
 	): Promise<T>;
-	/** POSTs an Alertmanager v4 webhook body with the webhook's bearer token. */
-	sendAlert(body: unknown): Promise<Response>;
 	/** Stops PrismaLens as a crash would and starts it again on the same data. */
 	restart(): Promise<void>;
 	/** Stops PrismaLens for good, keeping its data until `cleanup()`, where the target can. */

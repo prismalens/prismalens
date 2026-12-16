@@ -46,7 +46,6 @@ import {
 	getOrCreateAuthSecret,
 	getOrCreateEncryptionKey,
 	getOrCreateVapidKeys,
-	getOrCreateWebhookSecret,
 	setSecretNotice,
 } from "./encryption-key.js";
 import { openHome } from "./home-marker.js";
@@ -58,7 +57,7 @@ import {
 } from "./secrets.js";
 
 const POSIX_ONLY = process.platform === "win32";
-const WEBHOOK = SecretEnvVars.WEBHOOK_SECRET;
+const AUTH = SecretEnvVars.AUTH_SECRET;
 const VAPID = SecretEnvVars.VAPID_KEYS;
 const PAIR = { publicKey: "PUB_b64url", privateKey: "PRIV_b64url" };
 
@@ -88,30 +87,29 @@ describe("secret file names", () => {
 		expect(SecretFiles).toEqual({
 			PRISMALENS_ENCRYPTION_KEY: "encryption.key",
 			PRISMALENS_AUTH_SECRET: "auth.secret",
-			PRISMALENS_WEBHOOK_SECRET: "webhook.secret",
 			PRISMALENS_VAPID_KEYS: "vapid.json",
 		});
 	});
 
 	it("secretPath is <home>/secrets/<file> and the file suffix is _FILE", () => {
-		expect(secretPath(home, WEBHOOK)).toBe(join(home, "secrets", "webhook.secret"));
+		expect(secretPath(home, AUTH)).toBe(join(home, "secrets", "auth.secret"));
 		expect(FILE_SUFFIX).toBe("_FILE");
 	});
 });
 
 describe("getOrCreateSecret through the public getters", () => {
-	it("generating a webhook secret notifies once with (env name, <home>/secrets/webhook.secret) and a second call reads it back without notifying", () => {
+	it("generating an auth secret notifies once with (env name, <home>/secrets/auth.secret) and a second call reads it back without notifying", () => {
 		const calls: Array<[string, string]> = [];
 		setSecretNotice((envName, path) => {
 			calls.push([envName, path]);
 		});
 
-		const first = getOrCreateWebhookSecret();
+		const first = getOrCreateAuthSecret();
 		expect(first).toMatch(/^[0-9a-f]{64}$/);
-		expect(calls).toEqual([[WEBHOOK, join(home, "secrets", "webhook.secret")]]);
-		expect(readFileSync(secretPath(home, WEBHOOK), "utf-8")).toBe(first);
+		expect(calls).toEqual([[AUTH, join(home, "secrets", "auth.secret")]]);
+		expect(readFileSync(secretPath(home, AUTH), "utf-8")).toBe(first);
 
-		expect(getOrCreateWebhookSecret()).toBe(first);
+		expect(getOrCreateAuthSecret()).toBe(first);
 		expect(calls).toHaveLength(1);
 	});
 
@@ -130,39 +128,39 @@ describe("getOrCreateSecret through the public getters", () => {
 	it.skipIf(POSIX_ONLY)(
 		"a generated secret is mode 0600 inside a secrets/ directory of mode 0700",
 		() => {
-			getOrCreateWebhookSecret();
+			getOrCreateAuthSecret();
 			expect(statSync(join(home, "secrets")).mode & 0o777).toBe(0o700);
-			expect(statSync(secretPath(home, WEBHOOK)).mode & 0o777).toBe(0o600);
+			expect(statSync(secretPath(home, AUTH)).mode & 0o777).toBe(0o600);
 		},
 	);
 
-	it("a failed write throws its error, leaves neither secrets/webhook.secret nor a .tmp, and the next call generates a non-empty secret", () => {
+	it("a failed write throws its error, leaves neither secrets/auth.secret nor a .tmp, and the next call generates a non-empty secret", () => {
 		fault.writeFails = true;
-		expect(() => getOrCreateWebhookSecret()).toThrow("disk full");
-		expect(existsSync(secretPath(home, WEBHOOK))).toBe(false);
+		expect(() => getOrCreateAuthSecret()).toThrow("disk full");
+		expect(existsSync(secretPath(home, AUTH))).toBe(false);
 		expect(readdirSync(join(home, "secrets"))).toEqual([]);
 
 		fault.writeFails = false;
-		const secret = getOrCreateWebhookSecret();
+		const secret = getOrCreateAuthSecret();
 		expect(secret).toMatch(/^[0-9a-f]{64}$/);
-		expect(readFileSync(secretPath(home, WEBHOOK), "utf-8")).toBe(secret);
-		expect(readdirSync(join(home, "secrets"))).toEqual(["webhook.secret"]);
+		expect(readFileSync(secretPath(home, AUTH), "utf-8")).toBe(secret);
+		expect(readdirSync(join(home, "secrets"))).toEqual(["auth.secret"]);
 	});
 
-	it("when another process creates secrets/webhook.secret after the existence check, its value is returned, kept, and no .tmp is left", () => {
+	it("when another process creates secrets/auth.secret after the existence check, its value is returned, kept, and no .tmp is left", () => {
 		mkdirSync(join(home, "secrets"));
-		writeFileSync(secretPath(home, WEBHOOK), "winner\n");
-		fault.hideExists = secretPath(home, WEBHOOK);
+		writeFileSync(secretPath(home, AUTH), "winner\n");
+		fault.hideExists = secretPath(home, AUTH);
 
-		expect(getOrCreateWebhookSecret()).toBe("winner");
-		expect(readFileSync(secretPath(home, WEBHOOK), "utf-8")).toBe("winner\n");
-		expect(readdirSync(join(home, "secrets"))).toEqual(["webhook.secret"]);
+		expect(getOrCreateAuthSecret()).toBe("winner");
+		expect(readFileSync(secretPath(home, AUTH), "utf-8")).toBe("winner\n");
+		expect(readdirSync(join(home, "secrets"))).toEqual(["auth.secret"]);
 	});
 
 	it("the env var wins over everything and writes no file", () => {
-		process.env[WEBHOOK] = "from-env";
-		process.env[`${WEBHOOK}${FILE_SUFFIX}`] = join(home, "nope");
-		expect(getOrCreateWebhookSecret()).toBe("from-env");
+		process.env[AUTH] = "from-env";
+		process.env[`${AUTH}${FILE_SUFFIX}`] = join(home, "nope");
+		expect(getOrCreateAuthSecret()).toBe("from-env");
 		expect(existsSync(join(home, "secrets"))).toBe(false);
 	});
 
@@ -171,8 +169,8 @@ describe("getOrCreateSecret through the public getters", () => {
 		try {
 			const file = join(outside, "chosen");
 			writeFileSync(file, "  chosen-value\n");
-			process.env[`${WEBHOOK}${FILE_SUFFIX}`] = file;
-			expect(getOrCreateWebhookSecret()).toBe("chosen-value");
+			process.env[`${AUTH}${FILE_SUFFIX}`] = file;
+			expect(getOrCreateAuthSecret()).toBe("chosen-value");
 			expect(existsSync(join(home, "secrets"))).toBe(false);
 		} finally {
 			rmSync(outside, { recursive: true, force: true });
@@ -181,17 +179,17 @@ describe("getOrCreateSecret through the public getters", () => {
 
 	it("an unreadable <ENV>_FILE throws a message naming the variable and path, and generates nothing", () => {
 		const missing = join(home, "missing-secret");
-		process.env[`${WEBHOOK}${FILE_SUFFIX}`] = missing;
-		expect(() => getOrCreateWebhookSecret()).toThrow(
-			`${WEBHOOK}_FILE is ${missing}, which cannot be read:`,
+		process.env[`${AUTH}${FILE_SUFFIX}`] = missing;
+		expect(() => getOrCreateAuthSecret()).toThrow(
+			`${AUTH}_FILE is ${missing}, which cannot be read:`,
 		);
 		expect(existsSync(join(home, "secrets"))).toBe(false);
 	});
 
 	it("an existing secrets/ file is returned trimmed", () => {
 		mkdirSync(join(home, "secrets"));
-		writeFileSync(secretPath(home, WEBHOOK), "stored\n");
-		expect(getOrCreateWebhookSecret()).toBe("stored");
+		writeFileSync(secretPath(home, AUTH), "stored\n");
+		expect(getOrCreateAuthSecret()).toBe("stored");
 	});
 
 

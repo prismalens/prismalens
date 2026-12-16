@@ -67,8 +67,6 @@ Reports in these areas are especially valuable:
   twice, outlives its expiry or can be guessed; a device cookie that can be
   stolen, replayed or forged; any path to the dashboard or API without a
   paired device.
-- **The Alertmanager webhook token** — a webhook delivery accepted without the
-  token, or a way to learn the token.
 - **Binding beyond loopback** — anything that becomes reachable, or weaker,
   when `pl up` binds another address with `--lan` or `--host`. Plain HTTP
   beyond loopback is refused unless `--lan` is passed.

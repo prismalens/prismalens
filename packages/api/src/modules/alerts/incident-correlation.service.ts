@@ -2,19 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, Logger } from "@nestjs/common";
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import {
 	ENDED_INCIDENT_STATUSES,
-	isIncidentOpen,
-	OPEN_ALERT_STATUSES,
 	OPEN_INCIDENT_STATUSES,
 } from "@prismalens/contracts";
 import type { Alert } from "@prismalens/database";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import {
-	ALERT_CORRELATED_EVENT,
-	type AlertCorrelatedEvent,
-} from "../../shared/events/investigation-events.js";
 import { IncidentsService } from "../incidents/incidents.service.js";
 
 export interface IncidentCorrelationResult {
@@ -22,8 +15,6 @@ export interface IncidentCorrelationResult {
 	incidentNumber: number;
 	isNewIncident: boolean;
 	reason: string;
-	/** Set when the alert was already linked to `incidentId`. */
-	alreadyCorrelated?: boolean;
 }
 
 /**
@@ -40,48 +31,9 @@ export class IncidentCorrelationService {
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly incidentsService: IncidentsService,
-		private readonly eventEmitter: EventEmitter2,
 	) {}
 
-	/**
-	 * Correlate an alert to an incident: reuse the open incident whose fingerprint
-	 * already matches, otherwise open a new one. Emits `ALERT_CORRELATED_EVENT`
-	 * (consumed by investigation auto-trigger) whenever the alert lands on an
-	 * incident for the first time.
-	 *
-	 * `autoInvestigate: false` correlates exactly as normal but withholds that
-	 * event, so the alert and its incident are recorded and nothing is
-	 * dispatched. The one caller is a Prometheus firing whose resolution has
-	 * already arrived (#664 review): the alert row has to exist for the resolve
-	 * path to find it, but starting a harness run for an episode that is already
-	 * over is pure waste — the run is never cancelled, it completes and is
-	 * resolved microseconds later.
-	 */
-	async correlateAlert(
-		alert: Alert,
-		options: { autoInvestigate?: boolean; reopened?: boolean } = {},
-	): Promise<IncidentCorrelationResult> {
-		const result = await this.runCorrelation(alert);
-		const reopened =
-			result.alreadyCorrelated === true && options.reopened === true;
-		if (
-			(!result.alreadyCorrelated || reopened) &&
-			options.autoInvestigate !== false
-		) {
-			const payload: AlertCorrelatedEvent = {
-				alertId: alert.id,
-				incidentId: result.incidentId,
-				isNewIncident: result.isNewIncident,
-				...(reopened && { reopened: true }),
-			};
-			this.eventEmitter.emit(ALERT_CORRELATED_EVENT, payload);
-		}
-		return result;
-	}
-
-	private async runCorrelation(
-		alert: Alert,
-	): Promise<IncidentCorrelationResult> {
+	async correlateAlert(alert: Alert): Promise<IncidentCorrelationResult> {
 		if (alert.incidentId) {
 			const existing = await this.prisma.incident.findUnique({
 				where: { id: alert.incidentId },
@@ -92,7 +44,6 @@ export class IncidentCorrelationService {
 					incidentNumber: existing.number,
 					isNewIncident: false,
 					reason: "Already correlated to incident",
-					alreadyCorrelated: true,
 				};
 			}
 		}
@@ -191,32 +142,6 @@ export class IncidentCorrelationService {
 			isNewIncident: true,
 			reason: "Created new incident",
 		};
-	}
-
-	/**
-	 * Resolve the incident once no alert linked to it is still firing —
-	 * "firing" meaning any status other than `resolved`/`suppressed`. Called
-	 * after a delivery resolves one of the incident's alerts (#593); a no-op
-	 * while any other alert on the incident is still open.
-	 */
-	async resolveIncidentIfNoFiringAlerts(incidentId: string): Promise<void> {
-		// Only an open incident ends this way: a late resolved delivery must not
-		// turn the operator's Resolve (`closed`) into Alerts cleared (#673 w5-28).
-		const incident = await this.prisma.incident.findUnique({
-			where: { id: incidentId },
-			select: { status: true },
-		});
-		if (!incident || !isIncidentOpen(incident.status)) return;
-		const firing = await this.prisma.alert.count({
-			where: { incidentId, status: { in: [...OPEN_ALERT_STATUSES] } },
-		});
-		if (firing === 0) {
-			const resolved = await this.incidentsService.resolve(incidentId);
-			if (resolved)
-				this.logger.log(
-					`Alerts cleared on incident ${incidentId}: no firing alerts remain`,
-				);
-		}
 	}
 }
 

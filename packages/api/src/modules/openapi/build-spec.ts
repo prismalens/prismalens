@@ -45,7 +45,6 @@ export function buildOpenApiSpec(
 			{ name: "investigations", description: "AI-powered investigations" },
 			{ name: "recommendations", description: "Recommendations management" },
 			{ name: "services", description: "Service catalog management" },
-			{ name: "webhooks", description: "Webhook ingestion endpoints" },
 			{ name: "events", description: "Event management" },
 			{ name: "timeline", description: "Incident timeline entries" },
 			{ name: "integrations", description: "External integrations" },

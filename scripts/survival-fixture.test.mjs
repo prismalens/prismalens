@@ -111,7 +111,7 @@ const requests = [];
 let row = null;
 const save = (stopped) => fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({ argv, stopped, requests, key: process.env.PRISMALENS_ENCRYPTION_KEY, install: process.env.PRISMALENS_INSTALL, log: process.env.PRISMALENS_LOG_FILE_LOCATION }));
 save(null);
-for (const name of ["home.json", "config/app.json", "data/prismalens.db", "secrets/encryption.key", "auth.secret", "webhook.secret", "logs/x.log"]) {
+for (const name of ["home.json", "config/app.json", "data/prismalens.db", "secrets/encryption.key", "auth.secret", "logs/x.log"]) {
  const file = path.join(home, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, "fixture:" + name);
 }
 if (${wal}) fs.writeFileSync(path.join(home, "data/prismalens.db-wal"), "pending");
@@ -593,7 +593,7 @@ test("seed stores a shared server whose row decrypts under the producer digest a
 	});
 	assert.equal(unpacked.status, 0, unpacked.stderr);
 	assert.deepEqual(
-		["secrets", "auth.secret", "webhook.secret"].filter((name) =>
+		["secrets", "auth.secret"].filter((name) =>
 			existsSync(join(restored, name)),
 		),
 		[],

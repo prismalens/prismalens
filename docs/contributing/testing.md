@@ -27,7 +27,7 @@ An api `*.spec.ts` is small: fake clock, no database, process or socket (Biome f
 
 ## Journeys and scenarios
 
-[Core journeys](journeys.md) share steps across targets. Browser journeys (`packages/frontend/e2e/features/*.feature`) and API scenarios (`packages/api/test/scenarios/`) start runs through the product. Use a manual case with a stored alert for historical data. Reserve webhook delivery for tests of the sender. A walk finding is fixed together with the journey or scenario that would have caught it. How to write one, run the suite and read its reports: `packages/frontend/e2e/README.md`.
+[Core journeys](journeys.md) share steps across targets. Browser journeys (`packages/frontend/e2e/features/*.feature`) and API scenarios (`packages/api/test/scenarios/`) start runs through the product. Use a manual case with a stored alert for historical data. A walk finding is fixed together with the journey or scenario that would have caught it. How to write one, run the suite and read its reports: `packages/frontend/e2e/README.md`.
 
 ## Flaky e2e tests
 

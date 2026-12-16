@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Serves /api/v2/alerts and /api/v2/status from a list the test edits, and posts
-// real v4 webhooks. How to use it: packages/frontend/e2e/README.md.
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 
@@ -46,8 +44,6 @@ export async function startFakeAlertmanager(options = {}) {
 	let startedAt = options.startedAt ?? new Date(Date.now() - 60 * 60 * 1000);
 	/** @type {Map<string, import("./fake-alertmanager.d.mts").ListedAlert>} */
 	const listed = new Map();
-	/** @type {import("./fake-alertmanager.d.mts").ListedAlert[]} */
-	let resolvedSinceLastPost = [];
 
 	const server = createServer((req, res) => {
 		const path = (req.url ?? "/").split("?")[0];
@@ -121,63 +117,15 @@ export async function startFakeAlertmanager(options = {}) {
 			return alert;
 		},
 		clear(/** @type {string} */ fingerprint) {
-			const alert = listed.get(fingerprint);
-			if (!alert) return false;
-			listed.delete(fingerprint);
-			resolvedSinceLastPost.push({
-				...alert,
-				endsAt: new Date().toISOString(),
-			});
-			return true;
+			return listed.delete(fingerprint);
 		},
 		/** Alertmanager keeps alerts in memory: a restart lists nothing and its uptime starts now. */
 		restart(/** @type {Date} */ at = new Date()) {
 			listed.clear();
-			resolvedSinceLastPost = [];
 			startedAt = at;
 		},
 		setStartedAt(/** @type {Date} */ at) {
 			startedAt = at;
-		},
-		/** Like one group notification: listed alerts firing, alerts cleared since the last post resolved. */
-		async post(
-			/** @type {string} */ webhookUrl,
-			/** @type {string} */ token,
-			/** @type {{ only?: string[] }} */ opts = {},
-		) {
-			const pick = (/** @type {{ fingerprint: string }} */ a) =>
-				!opts.only || opts.only.includes(a.fingerprint);
-			const firing = [...listed.values()]
-				.filter((a) => a.state === "active")
-				.filter(pick)
-				.map((a) => ({ ...wire(a), status: "firing" }));
-			const resolved = resolvedSinceLastPost
-				.filter(pick)
-				.map((a) => ({ ...wire(a), status: "resolved" }));
-			resolvedSinceLastPost = resolvedSinceLastPost.filter((a) => !pick(a));
-			const alerts = [...firing, ...resolved];
-			const common = commonLabels(alerts.map((a) => a.labels));
-			const body = {
-				version: "4",
-				groupKey: `{}:{alertname="${common.alertname ?? ""}"}`,
-				truncatedAlerts: 0,
-				status: firing.length > 0 ? "firing" : "resolved",
-				receiver,
-				groupLabels: common.alertname ? { alertname: common.alertname } : {},
-				commonLabels: common,
-				commonAnnotations: {},
-				externalURL: url,
-				alerts,
-			};
-			return fetch(webhookUrl, {
-				method: "POST",
-				headers: {
-					"content-type": "application/json",
-					"user-agent": "Alertmanager/0.28.1",
-					authorization: `Bearer ${token}`,
-				},
-				body: JSON.stringify(body),
-			});
 		},
 		close: () =>
 			new Promise((resolve) => {
@@ -185,31 +133,6 @@ export async function startFakeAlertmanager(options = {}) {
 				server.close(() => resolve(undefined));
 			}),
 	};
-}
-
-/** @param {import("./fake-alertmanager.d.mts").ListedAlert} a */
-function wire(a) {
-	return {
-		labels: a.labels,
-		annotations: a.annotations,
-		startsAt: a.startsAt,
-		endsAt: a.endsAt,
-		generatorURL: a.generatorURL,
-		fingerprint: a.fingerprint,
-	};
-}
-
-/** @param {Record<string, string>[]} sets */
-function commonLabels(sets) {
-	if (sets.length === 0) return {};
-	/** @type {Record<string, string>} */
-	const common = { ...sets[0] };
-	for (const set of sets.slice(1)) {
-		for (const key of Object.keys(common)) {
-			if (set[key] !== common[key]) delete common[key];
-		}
-	}
-	return common;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

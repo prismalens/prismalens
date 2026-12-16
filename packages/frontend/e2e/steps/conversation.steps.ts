@@ -22,7 +22,6 @@ import { investigateButton } from "../journeys/verb";
 import { Given, Then, When } from "./fixtures";
 import {
 	detail,
-	fireIncident,
 	firstPaint,
 	incidentByTitle,
 	LIVE,
@@ -1312,19 +1311,6 @@ Given(
 );
 
 Then(
-	"no card waits and the transcript says nobody was there",
-	async ({ page }) => {
-		await openWork(page);
-		await expect(page.getByTestId("dock-ask")).toHaveCount(0);
-		await expect(page.getByTestId("transcript-ask")).toHaveCount(0);
-		await expect(page.getByTestId("band-awaiting-approval")).toHaveCount(0);
-		await expect(page.getByTestId("transcript-unattended")).toContainText(
-			"Refused, nobody was there to approve: Write /tmp/pl-ask-probe.txt",
-		);
-	},
-);
-
-Then(
 	"no card waits and the conversation shows {string}",
 	async ({ page }, text: string) => {
 		await openWork(page);
@@ -1333,31 +1319,6 @@ Then(
 		const allowed = page.getByTestId("transcript-allowed");
 		await expect(allowed).toBeVisible();
 		await expect(allowed).toContainText(text);
-	},
-);
-
-Given(
-	/^(?:an alert starts a run on|an alert-started run on) "(.+)"$/,
-	async ({ page, alertmanager, deliverWebhook, unique }, session: string) => {
-		const oldRuns = await page.request
-			.get(`/api${THREAD_RECORDS_PATH}?status=running&limit=100`)
-			.catch(() => null);
-		if (oldRuns?.ok()) {
-			const { data } = (await oldRuns.json()) as { data: { id: string }[] };
-			for (const r of data) {
-				await page.request
-					.post(`/api${threadPath(r.id)}/cancel`)
-					.catch(() => null);
-			}
-		}
-
-		const s = session.replace(/^fake-session:/, "");
-		w(page).inc = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("BooklogrAlertAskProbe"),
-			service: LIVE,
-			session: s,
-		});
-		await openConversation(page);
 	},
 );
 

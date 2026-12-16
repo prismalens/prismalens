@@ -1319,7 +1319,7 @@ describe("prepareRunEnv and claude-code (#650)", () => {
 			GH_TOKEN: "ghp_user",
 			PROMETHEUS_TOKEN: "pl-source-token",
 			PRISMALENS_ENCRYPTION_KEY: "pl-secret",
-			PRISMALENS_WEBHOOK_SECRET: "pl-secret-2",
+			PRISMALENS_AUTH_SECRET: "pl-secret-2",
 		};
 		const envOf = (strict: boolean) =>
 			prepareRunEnv({

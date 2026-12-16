@@ -10,7 +10,5 @@ export const alerts = define.area({
 		"packages/frontend/src/routes/_authenticated/alerts",
 		"packages/frontend/src/components/alerts",
 		"packages/api/src/modules/alerts",
-		"packages/api/src/modules/alert-mapping",
-		"packages/api/src/modules/webhooks",
 	],
 });

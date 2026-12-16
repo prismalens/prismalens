@@ -27,23 +27,15 @@ const REFUSED_CONTENT_TYPES = [
 export interface CrossSiteOptions {
 	/** This instance's device cookie name; read per request, it is lazy. */
 	cookieName: () => string;
-	/** Path prefixes that take signed, credential-free posts (webhooks). */
-	exemptPathPrefixes?: string[];
 }
 
 export function createCrossSiteMiddleware(options: CrossSiteOptions) {
-	const exempt = options.exemptPathPrefixes ?? [];
 	return function crossSite(
 		req: Request,
 		res: Response,
 		next: NextFunction,
 	): void {
 		if (SAFE_METHODS.has(req.method)) {
-			next();
-			return;
-		}
-		const path = req.path ?? "";
-		if (exempt.some((prefix) => path.startsWith(prefix))) {
 			next();
 			return;
 		}

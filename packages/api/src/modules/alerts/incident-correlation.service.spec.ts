@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Test, type TestingModule } from "@nestjs/testing";
 import type { Alert } from "@prismalens/database";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -13,7 +12,6 @@ import { IncidentCorrelationService } from "./incident-correlation.service.js";
 const mockPrismaService = {
 	alert: {
 		findFirst: vi.fn(),
-		count: vi.fn(),
 	},
 	incident: {
 		findUnique: vi.fn(),
@@ -23,11 +21,6 @@ const mockPrismaService = {
 const mockIncidentsService = {
 	create: vi.fn(),
 	addAlert: vi.fn(),
-	resolve: vi.fn(),
-};
-
-const mockEventEmitter = {
-	emit: vi.fn(),
 };
 
 function alertRow(overrides: Partial<Alert> = {}): Alert {
@@ -70,7 +63,6 @@ describe("IncidentCorrelationService", () => {
 				IncidentCorrelationService,
 				{ provide: PrismaService, useValue: mockPrismaService },
 				{ provide: IncidentsService, useValue: mockIncidentsService },
-				{ provide: EventEmitter2, useValue: mockEventEmitter },
 			],
 		}).compile();
 
@@ -101,94 +93,6 @@ describe("IncidentCorrelationService", () => {
 				isNewIncident: true,
 				reason: "Created new incident",
 			});
-			expect(mockEventEmitter.emit).toHaveBeenCalledWith(
-				"alert.correlated",
-				{ alertId: "alert-1", incidentId: "incident-1", isNewIncident: true },
-			);
-		});
-
-		/**
-		 * #664 review: the auto-trigger listens on `alert.correlated`, so
-		 * withholding that one event is what turns a normal intake into a
-		 * create-without-dispatch. Everything else must still happen — the
-		 * incident is opened and the alert attached — because the resolve path
-		 * looks the alert up by fingerprint and closes the incident it is on.
-		 */
-		it("correlates but emits nothing when autoInvestigate is false", async () => {
-			const alert = alertRow({ id: "alert-1", fingerprint: "fp-new" });
-			mockPrismaService.alert.findFirst.mockResolvedValue(null);
-			mockIncidentsService.create.mockResolvedValue({
-				id: "incident-1",
-				number: 1,
-			});
-
-			const result = await service.correlateAlert(alert, {
-				autoInvestigate: false,
-			});
-
-			// The record is made in full...
-			expect(mockIncidentsService.create).toHaveBeenCalledTimes(1);
-			expect(mockIncidentsService.addAlert).toHaveBeenCalledWith(
-				"incident-1",
-				"alert-1",
-			);
-			expect(result.incidentId).toBe("incident-1");
-			// ...and nothing is asked to investigate it.
-			expect(mockEventEmitter.emit).not.toHaveBeenCalled();
-		});
-
-		it("emits as normal when autoInvestigate is true or absent", async () => {
-			const alert = alertRow({ id: "alert-1", fingerprint: "fp-new" });
-			mockPrismaService.alert.findFirst.mockResolvedValue(null);
-			mockIncidentsService.create.mockResolvedValue({
-				id: "incident-1",
-				number: 1,
-			});
-
-			await service.correlateAlert(alert, { autoInvestigate: true });
-
-			expect(mockEventEmitter.emit).toHaveBeenCalledWith(
-				"alert.correlated",
-				{ alertId: "alert-1", incidentId: "incident-1", isNewIncident: true },
-			);
-		});
-
-		it("does not re-emit alert.correlated for an alert that was already correlated", async () => {
-			const alert = alertRow({
-				id: "alert-1",
-				incidentId: "incident-1",
-			});
-			mockPrismaService.incident.findUnique.mockResolvedValue({
-				id: "incident-1",
-				number: 1,
-			});
-
-			await service.correlateAlert(alert);
-
-			expect(mockEventEmitter.emit).not.toHaveBeenCalled();
-		});
-
-		it("emits alert.correlated with reopened for a refire that reopened its incident (#673 w25)", async () => {
-			const alert = alertRow({ id: "alert-1", incidentId: "incident-1" });
-			mockPrismaService.incident.findUnique.mockResolvedValue({ id: "incident-1", number: 1 });
-
-			await service.correlateAlert(alert, { reopened: true });
-
-			expect(mockEventEmitter.emit).toHaveBeenCalledWith("alert.correlated", {
-				alertId: "alert-1",
-				incidentId: "incident-1",
-				isNewIncident: false,
-				reopened: true,
-			});
-		});
-
-		it("withholds the reopened event when autoInvestigate is false", async () => {
-			const alert = alertRow({ id: "alert-1", incidentId: "incident-1" });
-			mockPrismaService.incident.findUnique.mockResolvedValue({ id: "incident-1", number: 1 });
-
-			await service.correlateAlert(alert, { reopened: true, autoInvestigate: false });
-
-			expect(mockEventEmitter.emit).not.toHaveBeenCalled();
 		});
 
 		it("attaches a second alert with the same fingerprint to the open incident instead of opening another", async () => {
@@ -412,36 +316,4 @@ describe("IncidentCorrelationService", () => {
 		});
 	});
 
-	describe("resolveIncidentIfNoFiringAlerts", () => {
-		beforeEach(() => {
-			mockPrismaService.incident.findUnique.mockResolvedValue({ status: "investigating" });
-		});
-
-		it("never turns the operator's Resolve into Alerts cleared (#673 w5-28)", async () => {
-			mockPrismaService.incident.findUnique.mockResolvedValue({ status: "closed" });
-			mockPrismaService.alert.count.mockResolvedValue(0);
-
-			await service.resolveIncidentIfNoFiringAlerts("incident-1");
-
-			expect(mockIncidentsService.resolve).not.toHaveBeenCalled();
-		});
-
-		it("resolves the incident when no alert on it is still firing", async () => {
-			mockPrismaService.alert.count.mockResolvedValue(0);
-
-			await service.resolveIncidentIfNoFiringAlerts("incident-1");
-
-			expect(mockIncidentsService.resolve).toHaveBeenCalledWith(
-				"incident-1",
-			);
-		});
-
-		it("leaves the incident alone while another alert on it is still firing", async () => {
-			mockPrismaService.alert.count.mockResolvedValue(1);
-
-			await service.resolveIncidentIfNoFiringAlerts("incident-1");
-
-			expect(mockIncidentsService.resolve).not.toHaveBeenCalled();
-		});
-	});
 });

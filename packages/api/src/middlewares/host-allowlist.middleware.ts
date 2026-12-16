@@ -6,7 +6,7 @@
  *
  * Collapsing the app to one process removed the unauthenticated
  * frontend origin, but it did not remove the DNS-rebinding *class*: `@Public()`
- * routes (pairing redemption, webhooks, health) stay reachable. CORS does not help here —
+ * routes (pairing redemption, health) stay reachable. CORS does not help here —
  * a rebound page is *same-origin* from the browser's point of view, so no
  * preflight happens and no `Access-Control-*` header is consulted.
  *
@@ -46,13 +46,6 @@ export interface HostAllowlistOptions {
 	allowedHostnames: string[];
 	/** When true the middleware is a no-op (`PRISMALENS_ALLOWED_HOSTS=*`). */
 	disabled?: boolean;
-	/**
-	 * Runtime path prefixes exempt from the **Origin** check only. The `Host`
-	 * check always applies. Used for webhook routes, which are deliberately
-	 * cross-origin-reachable (`PRISMALENS_CORS_WEBHOOK_OPEN`) and authenticate
-	 * with signatures rather than cookies.
-	 */
-	originExemptPathPrefixes?: string[];
 }
 
 /**
@@ -206,7 +199,6 @@ export function isHostnameAllowed(
  */
 export function createHostAllowlistMiddleware(options: HostAllowlistOptions) {
 	const allowed = options.allowedHostnames.map((h) => h.toLowerCase());
-	const originExempt = options.originExemptPathPrefixes ?? [];
 
 	return function hostAllowlist(
 		req: Request,
@@ -230,14 +222,10 @@ export function createHostAllowlistMiddleware(options: HostAllowlistOptions) {
 		// page a way around this half of the check.
 		const originHeader = headerValue(req.headers.origin);
 		if (originHeader) {
-			const path = req.path ?? "";
-			const exempt = originExempt.some((prefix) => path.startsWith(prefix));
-			if (!exempt) {
-				const originHostname = safeUrlHostname(originHeader);
-				if (!isHostnameAllowed(originHostname, allowed)) {
-					reject(res, "Origin", originHeader);
-					return;
-				}
+			const originHostname = safeUrlHostname(originHeader);
+			if (!isHostnameAllowed(originHostname, allowed)) {
+				reject(res, "Origin", originHeader);
+				return;
 			}
 		}
 

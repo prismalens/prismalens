@@ -167,16 +167,6 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[WebhookSignatureGuard\\] (Webhook rejected: |The webhook secret file changed after this process started)",
-			"why": "the guard specs send unsigned webhooks and rotate the secret",
-			"ref": "#1392"
-		},
-		{
-			"match": "^nest: \\[WebhooksController\\] (Failed to process Prometheus alert: Error: )",
-			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
 			"match": "^pino: \\[ThreadLifecycle\\] (A settle teardown pass failed|Teardown of \\S+ failed): PrismaClientKnownRequestError: Transaction API error: Unable to start a transaction in the given time\\.$",
 			"why": "a boot pass that met a busy database; the thread stays due and the next pass ends it",
 			"ref": "#1392"

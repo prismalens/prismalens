@@ -8,7 +8,6 @@ import { test } from "../steps/fixtures";
 import {
 	clearStoredAlert,
 	detail,
-	ensureService,
 	LIVE,
 	QUIET,
 	readableTitle,
@@ -480,12 +479,6 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		unique,
 	}) => {
 		test.slow();
-		await ensureService(page, {
-			name: "tree-test-service",
-			displayName: "Tree Test Service",
-			trigger: "never",
-		});
-
 		// Nine quiet incidents and one with a finding: the finding is a thread in Recents; Search finds the quiet ones (#1020).
 		const prefix = unique("TreeItem");
 		const treeIncidents: { id: string; number: number; title: string }[] = [];

@@ -434,6 +434,7 @@ const json = (path, init) =>
 	// Use the operator session so a live handler cannot pass through an auth refusal.
 	const retired = [
 		["POST", "/api/webhooks/generic", { title: "Probe", severity: "high" }],
+		["POST", "/api/webhooks/prometheus", { alerts: [] }],
 		["POST", "/api/alerts/test", { serviceName: "probe" }],
 		["POST", "/api/alerts", { title: "Probe", severity: "high" }],
 		["POST", "/api/events", { source: "probe", eventType: "alert", payload: {} }],

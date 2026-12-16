@@ -51,7 +51,6 @@ import {
 	API_GLOBAL_PREFIX,
 	API_GLOBAL_PREFIX_EXCLUDE,
 	API_ROUTE_OPTIONS,
-	WEBHOOK_RUNTIME_PATH_PREFIX,
 } from "./shared/constants/routes.js";
 import { isEaddrinuseError } from "./shared/utils/listen-error.js";
 import { resolveServiceVersion } from "./shared/utils/service-version.js";
@@ -269,7 +268,7 @@ async function bootstrap() {
 		logger.warn(
 			'PRISMALENS_ALLOWED_HOSTS="*" — the Host/Origin allowlist is DISABLED. ' +
 				"This re-opens the DNS-rebinding class against public routes " +
-				"(pairing, webhooks). Prefer listing the hostnames you actually use.",
+				"(pairing). Prefer listing the hostnames you actually use.",
 		);
 	}
 
@@ -277,14 +276,6 @@ async function bootstrap() {
 		createHostAllowlistMiddleware({
 			allowedHostnames,
 			disabled: hostCheckDisabled,
-			// Webhook routes are deliberately cross-origin-reachable when
-			// PRISMALENS_CORS_WEBHOOK_OPEN is set, and authenticate with
-			// signatures rather than cookies. Their Host is still checked.
-			originExemptPathPrefixes: configService.get<boolean>(
-				"PRISMALENS_CORS_WEBHOOK_OPEN",
-			)
-				? [WEBHOOK_RUNTIME_PATH_PREFIX]
-				: [],
 		}),
 	);
 
@@ -292,7 +283,6 @@ async function bootstrap() {
 	app.use(
 		createCrossSiteMiddleware({
 			cookieName: () => instance.deviceCookie,
-			exemptPathPrefixes: [WEBHOOK_RUNTIME_PATH_PREFIX],
 		}),
 	);
 
@@ -311,8 +301,7 @@ async function bootstrap() {
 	// Cross-origin access to the API is OFF unless an operator asks for it.
 	// The app serves the SPA and the API from one origin, so the
 	// browser never makes a cross-origin call to these routes — in dev the Vite
-	// server proxies `/api` rather than fetching it cross-origin. Webhooks keep
-	// their own permissive, credential-free CORS middleware (AppModule).
+	// server proxies `/api` rather than fetching it cross-origin.
 	// Whatever is granted here is also on the Host/Origin allowlist above, or
 	// the grant would be 403'd before CORS ever ran.
 	if (corsOrigins) {
