@@ -543,18 +543,24 @@ describe("an agent's own data folder is never a project (#1239)", () => {
 });
 
 describe("leftover worktrees", () => {
-	it("drops a gone ~/.t3/worktrees/<repo>/gone folder with only node_modules, folds a live sibling worktree into main, and keeps a plain folder outside the worktree root", async () => {
+	it("drops leftover worktrees under worktree roots, folds live ones into main, and keeps plain folders including a worktrees root", async () => {
 		const d = new FakeDisk();
 		d.repo("/w/repo", { origin: "https://github.com/o/repo.git" });
 		d.worktree("/w/repo/.git", "/home/u/.t3/worktrees/repo/live");
 		d.file("/home/u/.t3/worktrees/repo/gone/node_modules/pkg/index.js", "");
 		d.file("/home/u/.t3/worktrees/repo/gone/packages/a/node_modules/dep/index.js", "");
 		d.file("/w/notes/readme.md", "notes\n");
+		d.dir("/w/worktrees/gone");
+		d.dir("/w/.worktrees/gone");
+		d.file("/w/worktrees/readme.md", "worktrees\n");
 		const reads = {
 			codex: found(
 				row("/home/u/.t3/worktrees/repo/gone", NOW),
 				row("/home/u/.t3/worktrees/repo/live", NOW - DAY),
 				row("/w/notes", NOW - 2 * DAY),
+				row("/w/worktrees/gone", NOW - 3 * DAY),
+				row("/w/.worktrees/gone", NOW - 4 * DAY),
+				row("/w/worktrees", NOW - 5 * DAY),
 			),
 		};
 		const out = await new ProjectScanner(scanDeps(d, reads)).scan(() => false);
@@ -578,6 +584,17 @@ describe("leftover worktrees", () => {
 				plain: false,
 				lastUsed: NOW - DAY,
 				agents: [{ agent: "codex", lastUsed: NOW - DAY, sessions: 1 }],
+				checked: true,
+				alreadyAdded: false,
+			},
+			{
+				path: "/w/worktrees",
+				shownPath: "/w/worktrees",
+				name: "worktrees",
+				remote: null,
+				plain: true,
+				lastUsed: NOW - 5 * DAY,
+				agents: [{ agent: "codex", lastUsed: NOW - 5 * DAY, sessions: 1 }],
 				checked: true,
 				alreadyAdded: false,
 			},

@@ -400,7 +400,6 @@ export async function exclusions(d: ScanDeps, P: PlatformPath) {
 		d.platform === "win32" || d.platform === "darwin" ? p.toLowerCase() : p;
 	const strip = (p: string) => P.resolve(p).replace(/[\\/]+$/, "") || P.sep;
 	const exact = new Set([strip(d.home)].map(fold));
-	const worktrees = fold(P.resolve(d.home, ".t3", "worktrees")) + P.sep;
 	const under = [d.tmpdir, d.dataDir, ...(await agentRoots(d, P))].map((p) =>
 		fold(strip(p)),
 	);
@@ -419,7 +418,10 @@ export async function exclusions(d: ScanDeps, P: PlatformPath) {
 	);
 	return {
 		// Removed worktrees can leave dependency folders behind. Only suppress suggestions.
-		inWorktreeStorage: (p: string) => fold(p).startsWith(worktrees),
+		inWorktreeStorage: (p: string) =>
+			fold(P.dirname(p))
+				.split(P.sep)
+				.some((part) => part === "worktrees" || part === ".worktrees"),
 		has: (p: string) => {
 			const f = fold(strip(p));
 			const resolved = P.resolve(p);
