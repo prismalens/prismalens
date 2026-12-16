@@ -159,21 +159,46 @@ describe("reader budgets and run roots", () => {
 	});
 });
 
-describe("worktrees that stay their own (#1239 (b) 2)", () => {
-	it("keeps a separate-git-dir checkout, bare-repo worktrees and a core.worktree common dir each at its own path", async () => {
+describe("project suggestions for gitfiles", () => {
+	it("keeps a separate-git-dir checkout and a submodule, and drops bare, core.worktree, non-.git-named and stale linked checkouts", async () => {
 		const d = new FakeDisk();
 		d.file("/w/sep/.git", "gitdir: /gitdirs/sep\n");
 		d.file("/gitdirs/sep/HEAD", "ref: refs/heads/main\n").file("/gitdirs/sep/config", "[core]\n\tbare = false\n");
+		d.worktree("/gitdirs/sep", "/w/sepwt");
 		d.file("/w/repo.git/HEAD", "ref: refs/heads/main\n").file("/w/repo.git/config", "[core]\n\tbare = true\n");
 		d.worktree("/w/repo.git", "/w/bwt");
 		d.repo("/w/bare", {}, "\tbare\n");
 		d.worktree("/w/bare/.git", "/w/bwt2");
 		d.repo("/w/cw", {}, "\tworktree = /elsewhere\n");
 		d.worktree("/w/cw/.git", "/w/cwt");
-		const reads = { codex: found(row("/w/sep", NOW), row("/w/bwt", NOW - 1), row("/w/bwt2", NOW - 2), row("/w/cwt", NOW - 3)) };
+		d.repo("/w/parent");
+		d.file("/w/parent/sub/.git", "gitdir: ../.git/modules/sub\n");
+		d.file("/w/parent/.git/modules/sub/HEAD", "ref: refs/heads/main\n")
+			.file("/w/parent/.git/modules/sub/config", "[core]\n\tbare = false\n\tworktree = ../../../sub\n");
+		d.file("/w/stale/.git", "gitdir: /w/parent/.git/worktrees/gone\n");
+		const reads = {
+			codex: found(
+				row("/w/sep", NOW),
+				row("/w/parent/sub", NOW - 1),
+				row("/w/bwt", NOW - 2),
+				row("/w/bwt2", NOW - 3),
+				row("/w/cwt", NOW - 4),
+				row("/w/sepwt", NOW - 5),
+				row("/w/stale", NOW - 6),
+			),
+		};
 		const out = await new ProjectScanner(scanDeps(d, reads)).scan(() => false);
-		expect(byPath(out.candidates).map((c) => [c.path, c.plain])).toEqual([
-			["/w/bwt", false], ["/w/bwt2", false], ["/w/cwt", false], ["/w/sep", false],
+		expect(byPath(out.candidates).map((c) => ({ ...c, agents: agentsOf(c) }))).toEqual([
+			{
+				path: "/w/parent/sub", shownPath: "/w/parent/sub", name: "sub", remote: null, plain: false, lastUsed: NOW - 1,
+				agents: [{ agent: "codex", lastUsed: NOW - 1, sessions: 1 }],
+				checked: true, alreadyAdded: false,
+			},
+			{
+				path: "/w/sep", shownPath: "/w/sep", name: "sep", remote: null, plain: false, lastUsed: NOW,
+				agents: [{ agent: "codex", lastUsed: NOW, sessions: 1 }],
+				checked: true, alreadyAdded: false,
+			},
 		]);
 	});
 });
@@ -540,4 +565,64 @@ describe("an agent's own data folder is never a project (#1239)", () => {
 		]);
 	});
 
+});
+
+describe("leftover worktrees", () => {
+	it("drops leftover worktrees under worktree roots, folds live ones into main, and keeps plain folders including a worktrees root", async () => {
+		const d = new FakeDisk();
+		d.repo("/w/repo", { origin: "https://github.com/o/repo.git" });
+		d.worktree("/w/repo/.git", "/home/u/.t3/worktrees/repo/live");
+		d.file("/home/u/.t3/worktrees/repo/gone/node_modules/pkg/index.js", "");
+		d.file("/home/u/.t3/worktrees/repo/gone/packages/a/node_modules/dep/index.js", "");
+		d.file("/w/notes/readme.md", "notes\n");
+		d.dir("/w/worktrees/gone");
+		d.dir("/w/.worktrees/gone");
+		d.file("/w/worktrees/readme.md", "worktrees\n");
+		const reads = {
+			codex: found(
+				row("/home/u/.t3/worktrees/repo/gone", NOW),
+				row("/home/u/.t3/worktrees/repo/live", NOW - DAY),
+				row("/w/notes", NOW - 2 * DAY),
+				row("/w/worktrees/gone", NOW - 3 * DAY),
+				row("/w/.worktrees/gone", NOW - 4 * DAY),
+				row("/w/worktrees", NOW - 5 * DAY),
+			),
+		};
+		const out = await new ProjectScanner(scanDeps(d, reads)).scan(() => false);
+		expect(byPath(out.candidates).map((c) => ({ ...c, agents: agentsOf(c) }))).toEqual([
+			{
+				path: "/w/notes",
+				shownPath: "/w/notes",
+				name: "notes",
+				remote: null,
+				plain: true,
+				lastUsed: NOW - 2 * DAY,
+				agents: [{ agent: "codex", lastUsed: NOW - 2 * DAY, sessions: 1 }],
+				checked: true,
+				alreadyAdded: false,
+			},
+			{
+				path: "/w/repo",
+				shownPath: "/w/repo",
+				name: "repo",
+				remote: "https://github.com/o/repo.git",
+				plain: false,
+				lastUsed: NOW - DAY,
+				agents: [{ agent: "codex", lastUsed: NOW - DAY, sessions: 1 }],
+				checked: true,
+				alreadyAdded: false,
+			},
+			{
+				path: "/w/worktrees",
+				shownPath: "/w/worktrees",
+				name: "worktrees",
+				remote: null,
+				plain: true,
+				lastUsed: NOW - 5 * DAY,
+				agents: [{ agent: "codex", lastUsed: NOW - 5 * DAY, sessions: 1 }],
+				checked: true,
+				alreadyAdded: false,
+			},
+		]);
+	});
 });

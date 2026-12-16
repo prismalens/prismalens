@@ -234,7 +234,12 @@ export class ProjectScanner {
 					const walked = await walkLocal(env, next, "dir");
 					if (excluded.has(walked)) throw new ProbeDrop("excluded");
 					const facts = await gitFacts(env, walked);
-					if (excluded.has(facts.path)) throw new ProbeDrop("excluded");
+					if (
+						facts.linkedWorktree ||
+						excluded.has(facts.path) ||
+						(facts.plain && excluded.inWorktreeStorage(facts.path))
+					)
+						throw new ProbeDrop("excluded");
 					const had = found.get(facts.path);
 					if (had) had.from.push(next);
 					else
@@ -413,6 +418,11 @@ export async function exclusions(d: ScanDeps, P: PlatformPath) {
 		"i",
 	);
 	return {
+		// Removed worktrees can leave dependency folders behind. Only suppress suggestions.
+		inWorktreeStorage: (p: string) =>
+			fold(P.dirname(p))
+				.split(P.sep)
+				.some((part) => part === "worktrees" || part === ".worktrees"),
 		has: (p: string) => {
 			const f = fold(strip(p));
 			const resolved = P.resolve(p);

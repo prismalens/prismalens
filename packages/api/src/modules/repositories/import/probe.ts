@@ -147,8 +147,9 @@ export async function walkLocal(
 }
 
 export interface GitFacts {
-	/** The candidate: a main checkout, a worktree that stays its own, a top folder or a plain folder. */
 	path: string;
+	/** The returned path is itself a linked checkout, with no main checkout to suggest. */
+	linkedWorktree?: true;
 	plain: boolean;
 	remote: string | null;
 }
@@ -240,8 +241,8 @@ async function fromGit(
 		(await readSmall(env, P.join(common, "config"))) ?? "",
 	);
 	const remote = remoteOf(config);
-	const linked = kind === "file" || common !== gitDir;
-	if (!linked) return { path: top, plain: false, remote };
+	// Submodules and separate git dirs also use a gitfile, but have no distinct commondir.
+	if (common === gitDir) return { path: top, plain: false, remote };
 	// git's own rule for a worktree's home: a common dir named `.git` that is its parent's `.git`.
 	if (P.basename(common) === ".git" && !config.worktree && !config.bare) {
 		const main = P.dirname(common);
@@ -250,7 +251,7 @@ async function fromGit(
 		);
 		if (mainGit === common) return { path: main, plain: false, remote };
 	}
-	return { path: top, plain: false, remote };
+	return { path: top, plain: false, remote, linkedWorktree: true };
 }
 
 interface GitConfig {
