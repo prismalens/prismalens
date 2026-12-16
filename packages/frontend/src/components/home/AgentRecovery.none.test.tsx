@@ -68,6 +68,9 @@ vi.mock("@/lib/api/hooks", async (orig) => ({
 	useHarnessSettings: () => ({ data: {}, isLoading: false }),
 	useUpdateHarnessSettings: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
+	useManagedInstall: () => ({}),
+}));
 vi.mock("@/components/settings/use-about", () => ({
 	useAbout: () => ({ data: undefined }),
 }));
