@@ -2,14 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Quote } from "@prismalens/contracts";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
-import { AttachmentsService, attachmentsDir } from "../investigations/attachments.service.js";
-import { InvestigationsService } from "../investigations/investigations.service.js";
 import { ThreadTreeService } from "../thread-tree/thread-tree.service.js";
 import { ThreadsService } from "./threads.service.js";
 
@@ -145,55 +141,6 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 });
 
 describe("ThreadMenuService fork", () => {
-	it("retrying a chat's refused first message sends the original text and files to the new model with no summary of it", async () => {
-		const prisma = await pl.prisma();
-		const parentId = await createThread("refused-first-parent", "failed", { model: "old" });
-		const text = "look at this file please";
-		const bytes = "abc\nline two \u00e9\n";
-		const size = Buffer.byteLength(bytes);
-		const attachments = pl.resolve<AttachmentsService>(AttachmentsService)!;
-		const uploaded = await attachments.uploadForRun(parentId, new File([bytes], "log.txt", { type: "text/plain" }));
-		await prisma.investigationEvent.create({
-			data: {
-				investigationId: parentId,
-				seq: 1,
-				branchId: "run",
-				event: JSON.stringify({
-					kind: "operator_message",
-					runId: parentId,
-					branchId: "run",
-					path: [],
-					ts: "2026-10-11T00:00:00.000Z",
-					seq: 1,
-					text,
-					mode: "queue",
-					delivered: false,
-					attachments: [{ id: uploaded.id, name: "log.txt", mimeType: "text/plain", size, at: 8 }],
-				}),
-			},
-		});
-
-		const { investigationId: childId } = await pl
-			.resolve<ThreadMenuService>(ThreadMenuService)!
-			.fork(parentId, "fork", text, undefined, { model: "new" }, true);
-		expect(await pl.resolve<InvestigationsService>(InvestigationsService)!.delete(parentId)).toBe(true);
-		expect(await prisma.investigation.findUnique({ where: { id: parentId } })).toBeNull();
-
-		const claimed = await prisma.attachment.findMany({ where: { investigationId: childId } });
-		expect(claimed.map((a) => a.name)).toEqual(["log.txt"]);
-		const id = claimed[0]!.id;
-		expect(id).not.toBe(uploaded.id);
-		const path = join(attachmentsDir(), id);
-		const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: childId } });
-		const payload = JSON.parse(job.payload) as { model: string; chat: unknown };
-		expect(payload.model).toBe("new");
-		expect(payload.chat).toEqual({
-			text,
-			attachments: [{ id, name: "log.txt", mimeType: "text/plain", size, path, at: 8 }],
-		});
-		expect(readFileSync(path, "utf8")).toBe(bytes);
-	});
-
 	it("refuses fork on a missing thread with NOT_FOUND", async () => {
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		await expect(

@@ -2,13 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 /** Retrying a chat's undelivered first message: a second send of it starts nothing new. */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
-import { AttachmentsService } from "../investigations/attachments.service.js";
+import { AttachmentsService, attachmentsDir } from "../investigations/attachments.service.js";
+import { InvestigationsService } from "../investigations/investigations.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
-import { ThreadsService } from "./threads.service.js";
 
-vi.setConfig({ testTimeout: 15_000 });
+vi.setConfig({ testTimeout: 25_000 }); // slowest test 8167 ms on CI; 3x, rounded up to the second
 
 const pl = new ScenarioApp();
 const TEXT = "look at this file please";
@@ -24,15 +26,20 @@ afterAll(async () => {
 	await pl.dispose();
 }, 60_000);
 
-async function failedChat(files: { name: string; at?: number }[]): Promise<string> {
+const FILES = [
+	{ name: "first.txt", bytes: "abc\nline two \u00e9\n", at: 8 },
+	{ name: "second.txt", bytes: "second file\n" },
+];
+
+async function failedChat(): Promise<{ parentId: string; uploaded: string[] }> {
 	const prisma = await pl.prisma();
 	const attachments = pl.resolve<AttachmentsService>(AttachmentsService)!;
 	const { id } = await prisma.investigation.create({
 		data: { kind: "chat", status: "failed", title: "refused first", model: "old" },
 	});
-	const refs: object[] = [];
-	for (const { name, at } of files) {
-		const stored = await attachments.uploadForRun(id, new File([name], name, { type: "text/plain" }));
+	const refs: { id: string }[] = [];
+	for (const { name, bytes, at } of FILES) {
+		const stored = await attachments.uploadForRun(id, new File([bytes], name, { type: "text/plain" }));
 		refs.push({ ...stored, ...(at === undefined ? {} : { at }) });
 	}
 	await prisma.investigationEvent.create({
@@ -54,51 +61,46 @@ async function failedChat(files: { name: string; at?: number }[]): Promise<strin
 			}),
 		},
 	});
-	return id;
+	return { parentId: id, uploaded: refs.map((r) => r.id) };
 }
 
 const retry = (parentId: string) =>
 	pl.resolve<ThreadMenuService>(ThreadMenuService)!.fork(parentId, "fork", TEXT, undefined, { model: "new" }, true);
 
 describe("retrying a failed chat's first message", () => {
-	it("sent twice returns the same child and admits one job", async () => {
+	it("sent twice admits one job with the new model, the original text and its own copies of the files, and no summary", async () => {
 		const prisma = await pl.prisma();
-		const parentId = await failedChat([{ name: "log.txt", at: 8 }]);
+		const { parentId, uploaded } = await failedChat();
 
 		const first = await retry(parentId);
 		const second = await retry(parentId);
 
-		expect(second.investigationId).toBe(first.investigationId);
+		const childId = first.investigationId;
+		expect(second.investigationId).toBe(childId);
 		expect(second.jobId).toBe(first.jobId);
-		const children = await prisma.investigation.findMany({ where: { parentId }, select: { id: true } });
-		expect(children).toEqual([{ id: first.investigationId }]);
-		const jobs = await prisma.job.findMany({
-			where: { investigationId: { not: parentId } },
-			select: { id: true, investigationId: true },
+		expect(await prisma.investigation.findMany({ where: { parentId }, select: { id: true } })).toEqual([
+			{ id: childId },
+		]);
+		expect(await prisma.job.findMany({ select: { id: true, investigationId: true } })).toEqual([
+			{ id: first.jobId, investigationId: childId },
+		]);
+
+		expect(await pl.resolve<InvestigationsService>(InvestigationsService)!.delete(parentId)).toBe(true);
+		expect(await prisma.investigation.findUnique({ where: { id: parentId } })).toBeNull();
+
+		const claimed = await prisma.attachment.findMany({ where: { investigationId: childId } });
+		expect(claimed.map((a) => a.name).sort()).toEqual(["first.txt", "second.txt"]);
+		const copies = FILES.map(({ name, bytes, at }) => {
+			const { id } = claimed.find((a) => a.name === name)!;
+			const path = join(attachmentsDir(), id);
+			const size = Buffer.byteLength(bytes);
+			return { id, name, mimeType: "text/plain", size, path, ...(at === undefined ? {} : { at }) };
 		});
-		expect(jobs).toEqual([{ id: first.jobId, investigationId: first.investigationId }]);
-	});
-
-	it("keeps the first file at offset 8 when the second has no offset", async () => {
-		const prisma = await pl.prisma();
-		const parentId = await failedChat([{ name: "first.txt", at: 8 }, { name: "second.txt" }]);
-		const start = vi
-			.spyOn(pl.resolve<ThreadsService>(ThreadsService)!, "start")
-			.mockResolvedValueOnce({ investigationId: "retry-1", jobId: "job-1", queued: true });
-		try {
-			await retry(parentId);
-
-			expect(start).toHaveBeenCalledTimes(1);
-			const input = start.mock.calls[0]![0];
-			const names = await Promise.all(
-				input.attachments!.map(
-					async (id) => (await prisma.attachment.findUniqueOrThrow({ where: { id } })).name,
-				),
-			);
-			expect(names).toEqual(["first.txt", "second.txt"]);
-			expect(input.attachmentsAt).toEqual([8]);
-		} finally {
-			start.mockRestore();
-		}
+		expect(copies.filter((c) => uploaded.includes(c.id))).toEqual([]);
+		const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: childId } });
+		const payload = JSON.parse(job.payload) as { model: string; chat: unknown };
+		expect(payload.model).toBe("new");
+		expect(payload.chat).toStrictEqual({ text: TEXT, attachments: copies });
+		expect(copies.map((c) => readFileSync(c.path, "utf8"))).toEqual(FILES.map((f) => f.bytes));
 	});
 });
