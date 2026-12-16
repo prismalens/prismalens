@@ -984,8 +984,6 @@ Then(
 Then("the alert reads resolved with the incident", async ({ page }) => {
 	const alert = (await detail(page, inc(page).id)).alerts?.[0];
 	expect(alert?.status).toBe("resolved");
-	await visit(page, `/alerts/${alert?.id}`);
-	await expect(page.getByTestId("alert-state")).toHaveText("Cleared");
 });
 
 Given("INC-1 is Acknowledged", async ({ page, unique }) => {

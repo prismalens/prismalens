@@ -82,10 +82,9 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 			page.getByRole("tab", { name: "Unmapped", selected: true }),
 		).toBeVisible({ timeout: 15_000 });
 
-		const rows = page.getByTestId("alert-row-link");
+		const rows = page.getByTestId("alert-row");
 		await expect(rows.first()).toBeVisible({ timeout: 15_000 });
 		const rowCount = await rows.count();
-		expect(rowCount).toBeGreaterThan(0);
 		expect(rowCount).toBeLessThan(60); // fewer than the full 60-alert seed
 		// An unmapped alert renders no "INC-" incident link.
 		await expect(
@@ -176,7 +175,7 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 		await expect(
 			page.getByText("Acknowledged Alert Without Incident"),
 		).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId("alert-row-link")).toHaveCount(2);
+		await expect(page.getByTestId("alert-row")).toHaveCount(2);
 
 		expect(requested.some((search) => search.includes("unassigned=true"))).toBe(
 			true,
@@ -228,7 +227,7 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 		await expect(
 			page.getByRole("tab", { name: "Unmapped", selected: true }),
 		).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId("alert-row-link")).toHaveCount(
+		await expect(page.getByTestId("alert-row")).toHaveCount(
 			unassignedRows.length,
 		);
 		await expect(page.getByText("Unassigned Alert 1")).toBeVisible();
@@ -251,7 +250,7 @@ test.describe("D4 substitute — alerts triage & culprit rendering journey", () 
 		await expect(
 			page.getByRole("tab", { name: "Unmapped", selected: true }),
 		).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId("alert-row-link").first()).toBeVisible({
+		await expect(page.getByTestId("alert-row").first()).toBeVisible({
 			timeout: 15_000,
 		});
 

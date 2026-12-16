@@ -30,7 +30,6 @@ import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedThreadsIndexRouteImport } from './routes/_authenticated/threads/index'
 import { Route as AuthenticatedThreadsIdRouteImport } from './routes/_authenticated/threads/$id'
 import { Route as AuthenticatedThreadsNewRouteImport } from './routes/_authenticated/threads/new'
-import { Route as AuthenticatedAlertsIdIndexRouteImport } from './routes/_authenticated/alerts/$id/index'
 import { Route as AuthenticatedIncidentsIdIndexRouteImport } from './routes/_authenticated/incidents/$id/index'
 import { Route as AuthenticatedIncidentsIdConversationRouteImport } from './routes/_authenticated/incidents/$id/conversation'
 import { Route as AuthenticatedServicesIdIndexRouteImport } from './routes/_authenticated/services/$id/index'
@@ -151,12 +150,6 @@ const AuthenticatedThreadsNewRoute = AuthenticatedThreadsNewRouteImport.update({
   path: '/threads/new',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedAlertsIdIndexRoute =
-  AuthenticatedAlertsIdIndexRouteImport.update({
-    id: '/$id/',
-    path: '/$id/',
-    getParentRoute: () => AuthenticatedAlertsRouteRoute,
-  } as any)
 const AuthenticatedIncidentsIdIndexRoute =
   AuthenticatedIncidentsIdIndexRouteImport.update({
     id: '/',
@@ -204,7 +197,6 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/threads/': typeof AuthenticatedThreadsIndexRoute
   '/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
-  '/alerts/$id/': typeof AuthenticatedAlertsIdIndexRoute
   '/incidents/$id/': typeof AuthenticatedIncidentsIdIndexRoute
   '/services/$id/': typeof AuthenticatedServicesIdIndexRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
@@ -227,7 +219,6 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/threads': typeof AuthenticatedThreadsIndexRoute
   '/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
-  '/alerts/$id': typeof AuthenticatedAlertsIdIndexRoute
   '/incidents/$id': typeof AuthenticatedIncidentsIdIndexRoute
   '/services/$id': typeof AuthenticatedServicesIdIndexRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
@@ -256,7 +247,6 @@ export interface FileRoutesById {
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/threads/': typeof AuthenticatedThreadsIndexRoute
   '/_authenticated/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
-  '/_authenticated/alerts/$id/': typeof AuthenticatedAlertsIdIndexRoute
   '/_authenticated/incidents/$id/': typeof AuthenticatedIncidentsIdIndexRoute
   '/_authenticated/services/$id/': typeof AuthenticatedServicesIdIndexRoute
   '/_authenticated/schedules/$id_/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
@@ -285,7 +275,6 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/threads/'
     | '/incidents/$id/conversation'
-    | '/alerts/$id/'
     | '/incidents/$id/'
     | '/services/$id/'
     | '/schedules/$id/runs/$runId'
@@ -308,7 +297,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/threads'
     | '/incidents/$id/conversation'
-    | '/alerts/$id'
     | '/incidents/$id'
     | '/services/$id'
     | '/schedules/$id/runs/$runId'
@@ -336,7 +324,6 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/'
     | '/_authenticated/threads/'
     | '/_authenticated/incidents/$id/conversation'
-    | '/_authenticated/alerts/$id/'
     | '/_authenticated/incidents/$id/'
     | '/_authenticated/services/$id/'
     | '/_authenticated/schedules/$id_/runs/$runId'
@@ -498,13 +485,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedThreadsNewRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/alerts/$id/': {
-      id: '/_authenticated/alerts/$id/'
-      path: '/$id'
-      fullPath: '/alerts/$id/'
-      preLoaderRoute: typeof AuthenticatedAlertsIdIndexRouteImport
-      parentRoute: typeof AuthenticatedAlertsRouteRoute
-    }
     '/_authenticated/incidents/$id/': {
       id: '/_authenticated/incidents/$id/'
       path: '/'
@@ -538,13 +518,11 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedAlertsRouteRouteChildren {
   AuthenticatedAlertsIndexRoute: typeof AuthenticatedAlertsIndexRoute
-  AuthenticatedAlertsIdIndexRoute: typeof AuthenticatedAlertsIdIndexRoute
 }
 
 const AuthenticatedAlertsRouteRouteChildren: AuthenticatedAlertsRouteRouteChildren =
   {
     AuthenticatedAlertsIndexRoute: AuthenticatedAlertsIndexRoute,
-    AuthenticatedAlertsIdIndexRoute: AuthenticatedAlertsIdIndexRoute,
   }
 
 const AuthenticatedAlertsRouteRouteWithChildren =

@@ -18,9 +18,7 @@ import {
 	liveRun,
 	isAlertFiring,
 	firingCount,
-	ALERT_ACTION_FROM,
 	ALERT_STATUS_PHASE,
-	canAlertAction,
 	canIncidentAction,
 	canSetIncidentStatus,
 	ENDED_INCIDENT_STATUSES,
@@ -111,9 +109,6 @@ describe("state semantics", () => {
 		for (const statuses of Object.values(INCIDENT_ACTION_FROM)) {
 			for (const s of statuses) expect(IncidentStatusSchema.options).toContain(s);
 		}
-		for (const statuses of Object.values(ALERT_ACTION_FROM)) {
-			for (const s of statuses) expect(AlertStatusSchema.options).toContain(s);
-		}
 		// One-step Resolve (R1a d2): from every open status and from Alerts cleared.
 		expect(canIncidentAction("close", "triggered")).toBe(true);
 		expect(canIncidentAction("close", "resolved")).toBe(true);
@@ -123,8 +118,6 @@ describe("state semantics", () => {
 		expect(canIncidentAction("investigate", "closed")).toBe(true);
 		expect(canIncidentAction("investigate", "resolved")).toBe(true);
 		expect(canIncidentAction("acknowledge", "identified")).toBe(false);
-		expect(canAlertAction("resolve", "acknowledged")).toBe(true);
-		expect(canAlertAction("acknowledge", "correlated")).toBe(false);
 	});
 
 	it("lets a generic update move only forward through the working phases", () => {

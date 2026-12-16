@@ -43,7 +43,6 @@ Use these, never a variant.
 | Empty, loading or failed state | `shared/State` (`Empty`, `Loading`, `Problem`, `Blank`) |
 | Page top bar | `shell/PageHeader`, `run/IncidentHeader` |
 | Thread row and its mark | `shell/ThreadTree` (`ThreadTreeView`, `StatusMark`) |
-| What started a thread | `run/TriggerCard` |
 | Working indicator | `shared/Ring` |
 | Composer | `thread/Composer` (Home wraps it in `home/HomeComposer`) |
 | Search palette | `shell/SearchHost` |

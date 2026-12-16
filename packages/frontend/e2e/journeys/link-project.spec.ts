@@ -69,7 +69,7 @@ test.describe("#1020 — services for projects", () => {
 
 		await page.goto("/alerts?tab=unmapped");
 		const row = page
-			.getByTestId("alert-row-link")
+			.getByTestId("alert-row")
 			.filter({ hasText: "Cart errors" });
 		await row.hover();
 		await page.getByTestId("alert-link-project").click();
@@ -161,7 +161,7 @@ test.describe("#1020 — services for projects", () => {
 
 		await page.goto("/alerts?tab=unmapped");
 		await page
-			.getByTestId("alert-row-link")
+			.getByTestId("alert-row")
 			.filter({ hasText: "Cart errors" })
 			.hover();
 		await page.getByTestId("alert-link-project").click();

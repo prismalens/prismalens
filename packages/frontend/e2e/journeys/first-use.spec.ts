@@ -173,7 +173,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		expect(await advancedWordsOn(page), "thread page").toEqual([]);
 	});
 
-	test("Triggers lists no Pull alerts row and no Watch a service template, and the palette has no Incidents or Alerts tab, until there is something to pull, watch or find", async ({
+	test("a fresh workspace has no Pull alerts row, Watch a service template, Incidents tab or Alerts tab", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=triggers");

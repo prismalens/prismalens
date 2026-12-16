@@ -218,22 +218,6 @@ export default defineChecks([
 				fails.push(`incident row lacks its page's ${missing.join(", ")}`);
 			values.push(`incident: ${incidentRows.join(", ")}`);
 
-			// Alert: the same list on the card and on its page.
-			await open("/alerts");
-			const alert = page.getByTestId("alert-row").first();
-			await expect(alert).toBeVisible({ timeout: 30_000 });
-			await alert.click({ button: "right", position: { x: 4, y: 4 } });
-			const alertRows = await menuRows(page);
-			await page.keyboard.press("Escape");
-			await page.getByTestId("alert-row-link").first().click();
-			await page.getByTestId("alert-more").click();
-			const alertHeader = await menuRows(page);
-			await page.keyboard.press("Escape");
-			const alertMissing = alertHeader.filter((id) => !alertRows.includes(id));
-			if (alertMissing.length)
-				fails.push(`alert row lacks its page's ${alertMissing.join(", ")}`);
-			values.push(`alert: ${alertRows.join(", ")}`);
-
 			return verdict(fails, values.join("; "));
 		},
 	},

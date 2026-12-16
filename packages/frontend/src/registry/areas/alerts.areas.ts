@@ -5,7 +5,7 @@ import { define } from "@/registry/define";
 
 export const alerts = define.area({
 	id: "alerts",
-	label: "Alerts: the list and an alert's detail",
+	label: "Alerts list and statistics",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/alerts",
 		"packages/frontend/src/components/alerts",

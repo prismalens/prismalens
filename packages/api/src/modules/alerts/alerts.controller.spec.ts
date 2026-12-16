@@ -2,25 +2,12 @@
 // Copyright 2026 Sumit Patel
 
 import { Test, type TestingModule } from "@nestjs/testing";
-import { ORPCError } from "@orpc/nest";
 import { AlertsController } from "./alerts.controller.js";
 import { AlertsService } from "./alerts.service.js";
-import { IncidentCorrelationService } from "./incident-correlation.service.js";
 
 const mockAlertsService = {
 	findAll: vi.fn(),
-	findById: vi.fn(),
-	findUncorrelated: vi.fn(),
 	getStats: vi.fn(),
-	update: vi.fn(),
-	acknowledge: vi.fn(),
-	resolve: vi.fn(),
-	delete: vi.fn(),
-};
-
-const mockIncidentCorrelationService = {
-	correlateAlert: vi.fn(),
-	resolveIncidentIfNoFiringAlerts: vi.fn(),
 };
 
 const now = new Date("2026-08-01T00:00:00.000Z");
@@ -63,7 +50,6 @@ describe("AlertsController", () => {
 			controllers: [AlertsController],
 			providers: [
 				{ provide: AlertsService, useValue: mockAlertsService },
-				{ provide: IncidentCorrelationService, useValue: mockIncidentCorrelationService },
 			],
 		}).compile();
 
@@ -82,80 +68,8 @@ describe("AlertsController", () => {
 		);
 	}
 
-	describe("correlate (#608, C5 on #337: rule table and suppression are gone)", () => {
-		it("short-circuits when the alert is already correlated: no IncidentCorrelationService call", async () => {
-			const alert = alertRow({
-				incidentId: "00000000-0000-0000-0000-0000000000b1",
-				incident: { id: "00000000-0000-0000-0000-0000000000b1", number: 7 },
-			});
-			mockAlertsService.findById.mockResolvedValue(alert);
-
-			const handlers = getHandlers();
-			const result = await handlers.correlate({ input: { id: alert.id } } as any);
-
-			expect(result.incidentId).toBe("00000000-0000-0000-0000-0000000000b1");
-			expect(result.incidentNumber).toBe(7);
-			expect(result.reason).toBe("Already correlated");
-			expect(result.isNewIncident).toBe(false);
-			expect(mockIncidentCorrelationService.correlateAlert).not.toHaveBeenCalled();
-		});
-
-		it("delegates to IncidentCorrelationService.correlateAlert when not yet correlated", async () => {
-			const alert = alertRow();
-			const correlated = alertRow({
-				status: "correlated",
-				incidentId: "00000000-0000-0000-0000-0000000000b1",
-			});
-			mockAlertsService.findById
-				.mockResolvedValueOnce(alert)
-				.mockResolvedValueOnce(correlated);
-			mockIncidentCorrelationService.correlateAlert.mockResolvedValue({
-				incidentId: "00000000-0000-0000-0000-0000000000b1",
-				incidentNumber: 7,
-				reason: "Created new incident",
-				isNewIncident: true,
-			});
-
-			const handlers = getHandlers();
-			const result = await handlers.correlate({
-				input: { id: alert.id },
-			} as any);
-
-			expect(mockIncidentCorrelationService.correlateAlert).toHaveBeenCalledWith(alert);
-			expect(result.incidentId).toBe("00000000-0000-0000-0000-0000000000b1");
-			expect(result.incidentNumber).toBe(7);
-			expect(result.isNewIncident).toBe(true);
-		});
-
-		it("throws NOT_FOUND for an unknown alert", async () => {
-			mockAlertsService.findById.mockResolvedValue(null);
-
-			const handlers = getHandlers();
-			await expect(
-				handlers.correlate({ input: { id: "missing" } } as any),
-			).rejects.toThrow(ORPCError);
-			expect(mockIncidentCorrelationService.correlateAlert).not.toHaveBeenCalled();
-		});
-	});
-
-	describe("get — suppressedBy (#608: no rule table survives the correlation module deferral)", () => {
-		it("always reports null — nothing can suppress an alert any more", async () => {
-			const alert = alertRow({ status: "suppressed" });
-			mockAlertsService.findById.mockResolvedValue(alert);
-
-			const handlers = getHandlers();
-			const result = await handlers.get({ input: { id: alert.id } } as any);
-
-			expect(result.suppressedBy).toBeNull();
-		});
-	});
-
 	describe("serializeAlert whitelist (#302 follow-up 4b)", () => {
-		// serializeAlert used to spread the raw Prisma row, which put `tenantId`
-		// (the dormant multi-tenancy hedge) on the alert-detail response.
-		// Whitelisting must keep it — and any other internal column — out even if the
-		// procedure's `.output(...)` validation is ever loosened or bypassed.
-		it("never leaks tenantId (or other non-contract columns) on GET /alerts/:id", async () => {
+		it("never leaks tenantId (or other non-contract columns) on GET /alerts", async () => {
 			const alert = alertRow({
 				status: "triggered",
 				title: "High CPU",
@@ -164,10 +78,10 @@ describe("AlertsController", () => {
 				tenantId: "tenant-secret-123",
 				internalNotes: "do-not-leak",
 			});
-			mockAlertsService.findById.mockResolvedValue(alert);
+			mockAlertsService.findAll.mockResolvedValue({ data: [alert], total: 1 });
 
 			const handlers = getHandlers();
-			const result = await handlers.get({ input: { id: alert.id } } as any);
+			const { data: [result] } = await handlers.list({ input: { limit: 1, offset: 0 } });
 
 			expect(result).not.toHaveProperty("tenantId");
 			expect(result).not.toHaveProperty("internalNotes");

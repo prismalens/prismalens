@@ -23,7 +23,6 @@ export default defineChecks([
 				"prs",
 				"messages",
 				"incidents",
-				"alerts",
 				"projects",
 				"schedules",
 				"actions",

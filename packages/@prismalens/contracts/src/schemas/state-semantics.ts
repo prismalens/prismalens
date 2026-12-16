@@ -253,17 +253,6 @@ export function canSetIncidentStatus(from: string, to: string): boolean {
 	return allowed !== undefined && (allowed as readonly string[]).includes(from);
 }
 
-export type AlertAction = "acknowledge" | "resolve";
-
-export const ALERT_ACTION_FROM: Record<AlertAction, readonly AlertStatus[]> = {
-	acknowledge: ["triggered"],
-	resolve: ["triggered", "acknowledged"],
-};
-
-export function canAlertAction(action: AlertAction, status: string): boolean {
-	return (ALERT_ACTION_FROM[action] as readonly string[]).includes(status);
-}
-
 /**
  * Why an incident wants a human right now, derived from data the list already
  * carries. The queue groups these first and the stats route counts them; both

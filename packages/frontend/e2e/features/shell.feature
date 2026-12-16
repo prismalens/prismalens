@@ -1,4 +1,3 @@
-# flows-v3.feature, @pr1: Shell and Back, and the alert page without Acknowledge.
 @pr1 @area:core
 Feature: Shell and Back
   The sidebar's doors, always lit where you are; one way back from every
@@ -22,11 +21,6 @@ Feature: Shell and Back
     When I press "Log incident" from the board and create "Checkout slow" on "Booklogr API"
     Then I am on the new incident's Overview
 
-  Scenario: Back from an alert goes to where I came from
-    Given I open the same alert from the Alerts door
-    When I press the chevron
-    Then I am on the alert list
-
   Scenario: Settings keeps the app's sidebar and Back returns to where I was
     Given I am on INC-1's Overview
     When I open Settings
@@ -47,7 +41,3 @@ Feature: Shell and Back
     Given a fresh tab opens Settings, Devices
     When I open New from the sidebar
     Then I am on Home
-
-  Scenario: Acknowledging is the incident's
-    When I open an alert that opened INC-1
-    Then the alert's band offers "Open INC-1" and no "Acknowledge"
