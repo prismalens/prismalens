@@ -302,7 +302,7 @@ function staleRemoteError(kind: "merge request" | "pull request") {
 async function assertStaleRemote(page: Page, id: string, firstUrl: string) {
 	const path = `/api/threads/${id}/pull-requests`;
 	const link = (url: string) =>
-		page.request.post(path, { data: { url }, timeout: 30_000 });
+		page.request.post(path, { data: { url }, maxRetries: 2, timeout: 30_000 });
 	await advanceBasicJourneyClock(stackWorkspace(), REMOTES_CACHE_MS);
 	const warmed = await link(firstUrl);
 	expect(warmed.status(), await warmed.text()).toBe(200);
@@ -595,6 +595,26 @@ for (const agentId of HARNESS_IDS) {
 				if (agentId === "codex" && host.id === "gitlab" && remote && path)
 					await test.step(`Known failure: ${STALE_REMOTE} until expiry`, () =>
 						assertStaleRemote(page, id, `${remote}/${path}`));
+				// A person's fork of an interactive-only agent is not automation (#1549).
+				if (agentId === "cursor" && host.id === "none")
+					await test.step("A person's fork of a Cursor thread runs on Cursor", async () => {
+						const text = "Fork the journey by hand";
+						const res = await page.request.post(`/api/threads/${id}/fork`, {
+							data: { id, mode: "fork", text },
+							timeout: 30_000,
+						});
+						expect(res.status(), await res.text()).toBe(200);
+						const { investigationId } = (await res.json()) as {
+							investigationId: string;
+						};
+						await finished(page, investigationId);
+						expect((await runOf(page, investigationId)).harness).toBe("cursor");
+						await page.goto(`/threads/${investigationId}`);
+						await expect(
+							page.getByTestId("transcript-operator").filter({ hasText: text }),
+						).toHaveCount(1);
+						await expect(reply(page, START_REPLY)).toBeVisible();
+					});
 			} finally {
 				await agent.cleanup();
 			}

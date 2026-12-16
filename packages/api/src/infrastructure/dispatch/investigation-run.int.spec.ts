@@ -1018,7 +1018,7 @@ describe("runInvestigationJob schema validation", () => {
 	// #1252: an alert run on a sign-in whose terms bar unattended use fails before the agent starts.
 	describe("sign-in terms", () => {
 		const CLAUDE_REFUSAL =
-			'Alert and scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Do not use the plan\'s API key for automated scripts, application backends, or other non-interactive scenarios." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.';
+			'Alert and scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.';
 		const claudePorts = (
 			env: Record<string, string>,
 			updateStatus = vi.fn(async () => true),
@@ -1760,7 +1760,135 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(mocks.conductRun).not.toHaveBeenCalled();
 		expect(vi.mocked(ports.settleFollowUp).mock.calls[0]?.[1]).toMatchObject({
 			status: "failed",
-			error: `Not resumed: Alert and scheduled runs can't use OpenCode on Alibaba Coding Plan key (sk-sp-): its terms say "Do not use the plan's API key for automated scripts, application backends, or other non-interactive scenarios." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.`,
+			error: `Not resumed: Alert and scheduled runs can't use OpenCode on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.`,
+		});
+	});
+
+	describe("Cursor is interactive-only: a wake is not a person typing", () => {
+		const AUP_REFUSAL = /^Alert and scheduled runs can't use Cursor \(legacy\) on .+: its terms say "Accessing the Service through automated or non-human means, whether through a bot, script, or otherwise" \(https:\/\/cursor\.com\/acceptable-use-policy\)\. Start it yourself/;
+		const cursorPorts = (env: Record<string, string>) => {
+			const dir = join(tmp, "worktrees", "pl-inv-1");
+			return followUpPorts({
+				findInvestigation: vi.fn(async () => ({
+					id: "inv-1",
+					status: "pending",
+					harness: "cursor",
+					model: "cursor/some-model",
+					acpSessionId: "ses_abc",
+					workspace: recorded(dir),
+				})),
+				agentRuntime: vi.fn(async () => ({ env, note: null })),
+			});
+		};
+		const typed = (wakeId?: string): InvestigationJobData => ({
+			...data,
+			startedBy: "person",
+			resume: { ...data.resume!, ...(wakeId ? { wakeId } : {}) },
+		});
+
+		it.each([
+			["its login", {}],
+			["CURSOR_API_KEY", { CURSOR_API_KEY: "key-1" }],
+			["CURSOR_AUTH_TOKEN", { CURSOR_AUTH_TOKEN: "key-1" }],
+		])("refuses a wake follow-up on a thread a person started, on %s, before conductRun, though startedBy is person", async (_name, env) => {
+			for (const name of ["cursor-agent", "cursor-agent.cmd", "agent", "agent.cmd"]) {
+				writeFileSync(join(tmp, "bin", name), "#!/bin/sh\n", { mode: 0o755 });
+			}
+			const ports = cursorPorts(env);
+
+			const result = await runInvestigationJob({ id: "job-wake", investigationId: "inv-1", attempts: 1 }, typed("11111111-1111-4111-8111-111111111111"), io(), ports);
+
+			expect(mocks.conductRun).not.toHaveBeenCalled();
+			expect(result.success).toBe(false);
+			expect(result.error).toMatch(AUP_REFUSAL);
+			const settled = vi.mocked(ports.settleFollowUp).mock.calls[0]?.[1] as { status: string; lastTurnOutcome: string };
+			expect(settled.status).toBe("completed");
+			expect(settled.lastTurnOutcome).toBe("error");
+		});
+
+		it.each([
+			["its login", {}],
+			["CURSOR_API_KEY", { CURSOR_API_KEY: "key-1" }],
+			["CURSOR_AUTH_TOKEN", { CURSOR_AUTH_TOKEN: "key-1" }],
+		])("starts an ordinary typed follow-up on %s", async (_name, env) => {
+			for (const name of ["cursor-agent", "cursor-agent.cmd", "agent", "agent.cmd"]) {
+				writeFileSync(join(tmp, "bin", name), "#!/bin/sh\n", { mode: 0o755 });
+			}
+			const ports = cursorPorts(env);
+			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+				await run.store.create();
+				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			});
+
+			const result = await runInvestigationJob({ id: "job-typed", investigationId: "inv-1", attempts: 1 }, typed(), io(), ports);
+
+			expect(result.success).toBe(true);
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ harness: string; resume: { text: string } }];
+			expect(opts.harness).toBe("cursor");
+			expect(opts.resume.text).toBe("why the pool?");
+			expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
+				[
+					"inv-1",
+					{ status: "completed", completedAt: new Date(restore.completedAt), error: null, lastTurnOutcome: "answered" },
+					{ stopped: false },
+				],
+			]);
+		});
+
+		const fork: InvestigationJobData = {
+			threadId: "inv-1",
+			incidentId: null,
+			startedBy: "person",
+			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [], byAgent: true },
+			chat: { text: "try it the other way" },
+		};
+		const forkPorts = () => {
+			for (const name of ["cursor-agent", "cursor-agent.cmd", "agent", "agent.cmd"]) {
+				writeFileSync(join(tmp, "bin", name), "#!/bin/sh\n", { mode: 0o755 });
+			}
+			return fakePorts({
+				resolveHarness: vi.fn(async () => ({
+					selection: { runnable: true as const, harness: "cursor" as const, auto: false },
+				})),
+				agentRuntime: vi.fn(async () => ({ env: {}, note: null })),
+			});
+		};
+
+		it("delivers the first message of a fork a person made", async () => {
+			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
+				await run.store.create();
+				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
+			});
+
+			const result = await runInvestigationJob({ id: "job-fork", investigationId: "inv-1", attempts: 1 }, fork, io(), forkPorts());
+
+			expect(result.success).toBe(true);
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ harness: string; context: unknown; kind?: string }];
+			expect(opts.harness).toBe("cursor");
+			expect(opts.kind).toBe("chat");
+			expect(JSON.stringify(opts)).toContain("try it the other way");
+		});
+
+		it("refuses the same fork unattended, before conductRun", async () => {
+			await expect(
+				runInvestigationJob({ id: "job-fork-u", investigationId: "inv-1", attempts: 1 }, { ...fork, unattended: true }, io(), forkPorts()),
+			).rejects.toThrow(AUP_REFUSAL);
+			expect(mocks.conductRun).not.toHaveBeenCalled();
+		});
+
+		it("refuses a wake on the same fork, before conductRun", async () => {
+			forkPorts();
+			const ports = cursorPorts({});
+
+			const result = await runInvestigationJob(
+				{ id: "job-fork-w", investigationId: "inv-1", attempts: 1 },
+				{ ...typed("11111111-1111-4111-8111-111111111111"), incidentId: null, thread: fork.thread },
+				io(),
+				ports,
+			);
+
+			expect(mocks.conductRun).not.toHaveBeenCalled();
+			expect(result.error).toMatch(AUP_REFUSAL);
 		});
 	});
 

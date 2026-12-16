@@ -7,7 +7,11 @@
  * by a run, and any failure keeps the instant title.
  */
 import { Injectable, Logger } from "@nestjs/common";
-import { HARNESS_IDS, type HarnessId } from "@prismalens/config/harness";
+import {
+	automaticRunNotice,
+	HARNESS_IDS,
+	type HarnessId,
+} from "@prismalens/config/harness";
 import {
 	smallestModel,
 	THREAD_TITLE_LENGTH,
@@ -126,6 +130,7 @@ export class ThreadNamerService {
 		first: string,
 		force = false,
 	): Promise<NameOutcome> {
+		if (!force && automaticRunNotice(agent)) return "off";
 		if (this.inFlight.has(runId)) return "kept";
 		this.inFlight.add(runId);
 		try {

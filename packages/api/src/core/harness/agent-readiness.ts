@@ -4,12 +4,14 @@
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+import { probeVersion } from "@prismalens/agent-host";
 import {
 	type AgentCompat,
 	bundledAgentCompat,
 	ratePair,
 } from "@prismalens/config/agent-compat";
 import {
+	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
 	harnessAuthPath,
@@ -101,6 +103,43 @@ function identity(path: string | null) {
 	} catch {
 		return null;
 	}
+}
+
+let aliasProbe: { key: string; result: Promise<boolean> } | undefined;
+
+// Both CLIs answer ACP, but the unified installer can put Grok behind cursor-agent.
+export async function replacementNotice(
+	id: HarnessId,
+	settings: HarnessSettings,
+) {
+	const row = HARNESS_REGISTRY[id];
+	const successorId = HARNESS_IDS.find(
+		(name) => name === row.legacy?.successor,
+	);
+	if (!successorId || selectedCopy(row, launchProbeOf(settings, id))) return;
+	const successor = HARNESS_REGISTRY[successorId];
+	const binary = agentPair(id, settings).binary;
+	if (!binary || !successor.binary) return;
+	const key = JSON.stringify([id, binary]);
+	if (aliasProbe?.key !== key) {
+		const result = probeVersion(binary[0], 2500, {
+			PATH: process.env.PATH,
+			SystemRoot: process.env.SystemRoot,
+			PATHEXT: process.env.PATHEXT,
+			ComSpec: process.env.ComSpec,
+			HOME: process.env.HOME,
+			USERPROFILE: process.env.USERPROFILE,
+		}).then((v) => {
+			if ("failure" in v) {
+				if (aliasProbe?.key === key) aliasProbe = undefined;
+				return false;
+			}
+			return v.product?.toLowerCase() === successor.binary;
+		});
+		aliasProbe = { key, result };
+	}
+	if (await aliasProbe.result)
+		return `${row.binary} now runs ${successor.label}. Choose ${successor.label} and sign in there to use it.`;
 }
 
 export function agentPair(id: HarnessId, settings: HarnessSettings) {

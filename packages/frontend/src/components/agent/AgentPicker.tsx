@@ -4,6 +4,7 @@
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
+	automaticRunNotice,
 	type HarnessId,
 } from "@prismalens/config/harness";
 import {
@@ -189,7 +190,9 @@ export function ModelChip({
 	side = "top",
 	emptyName,
 	known,
+	scheduled,
 }: {
+	scheduled?: boolean;
 	harness: LoginHarness | undefined;
 	model: string;
 	/** Named while the agent list loads: a thread's recorded agent and model, or the default's last name. */
@@ -211,7 +214,7 @@ export function ModelChip({
 	const { harnesses, models, isLoading } = prefs;
 	// The rows rebuild only when what they show changes: every agent's models, with marks,
 	// took over 100 ms on a slowed CPU at each data arrival (#1101 cat 1.8).
-	const { onList, options, shownId } = useMemo(() => {
+	const { onList, options, shownId, unavailable } = useMemo(() => {
 		// Only agents that can run, plus the one this box is on, so a choice never vanishes (#907); never an Off one (#1171).
 		// PRISMALENS_HARNESS decides the agent here; the server refuses any other.
 		const pin =
@@ -220,7 +223,10 @@ export function ModelChip({
 			.map((h) => (harness?.agentInstance && h.id === harness.id ? harness : h))
 			.filter((h) => (pin ? h.id === pin : true))
 			.filter(
-				(h) => (!h.off || h.id === pin) && (h.runnable || h.id === harness?.id),
+				(h) =>
+					!h.replacementNotice &&
+					(!h.off || h.id === pin) &&
+					(h.runnable || h.id === harness?.id),
 			)
 			.sort(
 				(a, b) => Number(b.id === harness?.id) - Number(a.id === harness?.id),
@@ -290,7 +296,7 @@ export function ModelChip({
 		});
 		const starredRows = starredOf(harnesses, models).flatMap((f) => {
 			const h = onList.find((x) => x.id === f.harness);
-			return h
+			return h && !(scheduled && automaticRunNotice(h.id as HarnessId))
 				? [
 						option(
 							{
@@ -312,43 +318,50 @@ export function ModelChip({
 			tile === STARRED
 				? undefined
 				: (onList.find((h) => h.id === tile) ?? onList[0]);
-		const options: PickerOption[] = !shown
-			? starredRows
-			: ((h: LoginHarness): PickerOption[] => {
-					const state = modelState(h);
-					if (state === "pending")
-						return [
-							{
-								id: `check::${h.id}`,
-								name: check.isPending ? "Checking" : "List its models",
-								icon: RefreshCw,
-								run: () =>
-									check.mutate({
-										id: h.id as HarnessId,
-										...(h.agentInstance
-											? { agentInstance: h.agentInstance }
-											: {}),
-									}),
-								testId: "model-pending",
-							},
-						];
-					if (state === "own")
-						return [
-							{
-								id: pickId(h, ""),
-								name: "Its own model",
-								mark: <AgentMark id={h.id} className="size-3.5" />,
-							},
-						];
-					const chosen =
-						harness?.id === h.id ? model : (models[h.id as HarnessId] ?? "");
-					// Under the shown agent, rows sit under who serves them (#673 w7).
-					return agentRows(h, prefs, chosen, favourites).map((r) =>
-						option(r, r.favourite ? "Favourites" : (r.provider ?? h.label)),
-					);
-				})(shown);
-		return { onList, options, shownId: shown?.id ?? STARRED };
+		const unavailable =
+			scheduled && shown
+				? automaticRunNotice(shown.id as HarnessId)
+				: undefined;
+		const options: PickerOption[] = unavailable
+			? []
+			: !shown
+				? starredRows
+				: ((h: LoginHarness): PickerOption[] => {
+						const state = modelState(h);
+						if (state === "pending")
+							return [
+								{
+									id: `check::${h.id}`,
+									name: check.isPending ? "Checking" : "List its models",
+									icon: RefreshCw,
+									run: () =>
+										check.mutate({
+											id: h.id as HarnessId,
+											...(h.agentInstance
+												? { agentInstance: h.agentInstance }
+												: {}),
+										}),
+									testId: "model-pending",
+								},
+							];
+						if (state === "own")
+							return [
+								{
+									id: pickId(h, ""),
+									name: "Its own model",
+									mark: <AgentMark id={h.id} className="size-3.5" />,
+								},
+							];
+						const chosen =
+							harness?.id === h.id ? model : (models[h.id as HarnessId] ?? "");
+						// Under the shown agent, rows sit under who serves them (#673 w7).
+						return agentRows(h, prefs, chosen, favourites).map((r) =>
+							option(r, r.favourite ? "Favourites" : (r.provider ?? h.label)),
+						);
+					})(shown);
+		return { onList, options, unavailable, shownId: shown?.id ?? STARRED };
 	}, [
+		scheduled,
 		prefs,
 		harness,
 		model,
@@ -437,7 +450,13 @@ export function ModelChip({
 						},
 					],
 				}}
-				emptyText={shownId === STARRED ? "No starred models" : "No match"}
+				emptyText={
+					unavailable
+						? "Interactive use only"
+						: shownId === STARRED
+							? "No starred models"
+							: "No match"
+				}
 				{...(harness && !isLoading && modelState(harness) !== "own"
 					? { hint: `via ${harness.label}` }
 					: {})}

@@ -36,7 +36,10 @@ export const opencode = defineAgent({
 							"It is designed for scripts, CI jobs, and other workflows that need model output directly in the terminal.",
 						readOn: "2026-11-26",
 					},
-					gaps: ["the terms of the provider it is signed in to"],
+					gaps: [
+						"no separate policy found, checked 2026-12-15",
+						"the terms of the provider it is signed in to",
+					],
 				},
 			},
 			codingPlan(["ANTHROPIC_API_KEY", "OPENAI_API_KEY"]),
@@ -60,7 +63,10 @@ export const opencode = defineAgent({
 							"It is designed for scripts, CI jobs, and other workflows that need model output directly in the terminal.",
 						readOn: "2026-11-26",
 					},
-					gaps: ["the terms of the provider that key belongs to"],
+					gaps: [
+						"no separate policy found, checked 2026-12-15",
+						"the terms of the provider that key belongs to",
+					],
 				},
 			},
 		],

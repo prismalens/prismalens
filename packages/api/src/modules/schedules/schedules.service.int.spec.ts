@@ -452,6 +452,31 @@ describe("SchedulesService (#979)", () => {
 		]);
 	});
 
+	const CURSOR_TERMS = "Cursor's terms don't allow automated use. Grok Build does.";
+
+	it("refuses to create a schedule on Cursor, whose terms don't allow automated use", async () => {
+		const s = scheduler();
+		await expect(
+			s.create(input({ harness: "cursor" }), "host", new Date("2026-07-02T08:00:00Z")),
+		).rejects.toMatchObject({ code: "BAD_REQUEST", message: CURSOR_TERMS });
+		expect(await prisma.schedule.count()).toBe(0);
+	});
+
+	it("skips a tick and refuses run now for a saved Cursor schedule, with the terms reason", async () => {
+		const s = scheduler();
+		const created = await s.create(input(), "host", new Date("2026-07-02T08:00:00Z"));
+		await prisma.schedule.update({ where: { id: created.id }, data: { harness: "cursor" } });
+		await s.evaluate(new Date("2026-07-02T09:00:05Z"));
+		expect((await ticks(created.id)).map((t) => [t.outcome, t.reason])).toEqual([
+			["skipped_agent_not_ready", CURSOR_TERMS],
+		]);
+		await expect(
+			s.runNow(created.id, "host", new Date("2026-07-02T09:10:00Z")),
+		).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: CURSOR_TERMS });
+		expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["skipped_agent_not_ready"]);
+		expect(await prisma.investigation.count({ where: { scheduleId: created.id } })).toBe(0);
+	});
+
 	it("records a miss past the catch-up window, and skips an agent that cannot run", async () => {
 		const s = scheduler();
 		const created = await s.create(input(), "host", new Date("2026-06-07T08:00:00Z"));

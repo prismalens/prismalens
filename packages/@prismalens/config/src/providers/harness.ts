@@ -24,6 +24,7 @@ import {
 	type AccessLevel as DescribedLevel,
 	type Lines,
 	type RunStarter,
+	runsUnder,
 	type SignInMethod,
 	type TermsGate,
 	termsGate,
@@ -360,6 +361,19 @@ export function providerSignedOutLine(
 	const named =
 		(provider && providerName(provider)) || provider || "its provider";
 	return `${HARNESS_REGISTRY[harness].label} is not signed in to ${named}. Sign in with its own CLI, then retry.`;
+}
+
+export function automaticRunNotice(id: HarnessId): string | undefined {
+	const row = HARNESS_REGISTRY[id];
+	const methods = row?.signIn.methods;
+	if (
+		!methods?.length ||
+		methods.some((m) => runsUnder(m.terms.runs, "schedule"))
+	)
+		return;
+	return (
+		row.legacy?.scheduleNotice ?? row.label + " doesn't allow automated use."
+	);
 }
 
 /** The sign-in path a run of `harness` takes on `env`, counting the ACP method its row sends (#1252). */

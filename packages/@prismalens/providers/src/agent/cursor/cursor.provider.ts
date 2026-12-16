@@ -5,7 +5,7 @@ import { defineAgent, type Lines } from "../family.ts";
 
 // Its agent, plan and ask modes are its own, not levels; PrismaLens answers its asks.
 const line = () =>
-	"Cursor's modes are not permission levels; PrismaLens answers its asks by this level.";
+	"In Cursor (legacy), modes are not permission levels. PrismaLens uses this level to answer permission requests.";
 const lines: Lines = {
 	supervised: line,
 	"auto-edits": line,
@@ -13,14 +13,29 @@ const lines: Lines = {
 	"full-access": line,
 };
 
+const cursorTerms = {
+	runs: "interactive-only",
+	source: {
+		url: "https://cursor.com/acceptable-use-policy",
+		clause:
+			"Accessing the Service through automated or non-human means, whether through a bot, script, or otherwise",
+		readOn: "2026-12-15",
+	},
+} as const;
+
 export const cursor = defineAgent({
 	id: "agent.cursor",
 	family: "agent",
-	name: "Cursor",
+	name: "Cursor (legacy)",
 	mark: { brand: "cursor" },
 	order: 42,
 	launch: "cursor",
 	skips: [
+		{
+			case: "unattended",
+			reason:
+				"Cursor's acceptable use policy restricts every sign-in to interactive runs",
+		},
 		{
 			case: "install",
 			reason: "Cursor ships its CLI from its own installer, not npm or PyPI",
@@ -38,40 +53,23 @@ export const cursor = defineAgent({
 				id: "login",
 				label: "Cursor account",
 				steps: ["terminal", "browser"],
-				terms: {
-					runs: "allowed",
-					source: {
-						url: "https://cursor.com/docs/cli/headless",
-						clause:
-							"Use Cursor CLI in scripts and automation workflows for code analysis, generation, and refactoring tasks.",
-						readOn: "2026-11-26",
-					},
-					gaps: [
-						"cursor.com/acceptable-use: renders no text without JavaScript",
-					],
-				},
+				terms: cursorTerms,
 			},
 			{
 				id: "api-key",
 				label: "CURSOR_API_KEY or CURSOR_AUTH_TOKEN",
 				steps: ["credentials"],
 				env: [{ name: "CURSOR_API_KEY" }, { name: "CURSOR_AUTH_TOKEN" }],
-				terms: {
-					runs: "allowed",
-					source: {
-						url: "https://cursor.com/docs/cli/reference/authentication",
-						clause:
-							"For automation, scripts, or CI environments, use API key authentication",
-						readOn: "2026-11-26",
-					},
-					gaps: [
-						"cursor.com/acceptable-use: renders no text without JavaScript",
-					],
-				},
+				terms: cursorTerms,
 			},
 		],
 	},
 	facts: {
+		legacy: {
+			successor: "grok",
+			scheduleNotice:
+				"Cursor's terms don't allow automated use. Grok Build does.",
+		},
 		managed: {
 			channel: { kind: "acp-registry", id: "cursor" },
 			versionFormat: "calendar",

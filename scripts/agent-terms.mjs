@@ -33,6 +33,9 @@ export function termsLines(agents, only) {
 		...(auth.methods ?? []).flatMap((m) => [
 			`  ${m.id} (${m.label}): ${m.terms.runs}`,
 			`    ${quote(m.terms.source)}`,
+			...(m.terms.usagePolicy
+				? [`    usage policy: ${m.terms.usagePolicy}`]
+				: []),
 			...(m.terms.against ? [`    against: ${quote(m.terms.against)}`] : []),
 			...(m.terms.gaps?.length
 				? [`    not read: ${m.terms.gaps.join("; ")}`]

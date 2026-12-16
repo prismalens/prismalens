@@ -64,7 +64,7 @@ export function spawnAgent(
 }
 
 type VersionResult =
-	| { version: string }
+	| { version: string; product?: string }
 	| { failure: "exit"; code: number | null }
 	| { failure: "spawn" | "timeout" | "output" | "cancelled" };
 
@@ -121,7 +121,12 @@ export function probeVersion(
 			if (timedOut) return resolve({ failure: "timeout" });
 			if (code !== 0) return resolve({ failure: "exit", code });
 			const version = /\d+\.\d+\.\d+[\w.-]*/.exec(out)?.[0].replace(/\.$/, "");
-			resolve(version ? { version } : { failure: "output" });
+			const product = /^\s*([a-z][\w-]*)\s+\d+\./i.exec(out)?.[1];
+			resolve(
+				version
+					? { version, ...(product ? { product } : {}) }
+					: { failure: "output" },
+			);
 		});
 	});
 }

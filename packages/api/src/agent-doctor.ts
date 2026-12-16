@@ -29,6 +29,7 @@ import {
 	agentReadiness,
 	checkInputs,
 	checkRuntimeKey,
+	replacementNotice,
 } from "./core/harness/agent-readiness.js";
 import {
 	ChecksSnapshotSchema,
@@ -144,6 +145,21 @@ export async function agentDoctor(): Promise<string[]> {
 	for (const id of HARNESS_IDS) {
 		const row = HARNESS_REGISTRY[id];
 		if (!row.binary && !settings.localAgent) continue;
+		if (row.legacy) {
+			const saved =
+				settings.harness === id ||
+				settings.added?.includes(id) ||
+				settings.models?.[id] ||
+				Object.keys(stored[id] ?? {}).length > 0 ||
+				settings.binaryPaths?.[id] ||
+				process.env.PRISMALENS_HARNESS === id;
+			const notice = await replacementNotice(id, settings);
+			if (notice) {
+				if (saved) lines.push(row.label + ": " + notice);
+				continue;
+			}
+			if (!saved && agentPair(id, settings).missing) continue;
+		}
 		const targets: (ResolvedInstance & { label: string })[] = [
 			{ key: id, harness: id, id: null, home: null, label: row.label },
 		];

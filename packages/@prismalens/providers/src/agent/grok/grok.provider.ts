@@ -22,7 +22,7 @@ export const grok = defineAgent({
 		{ column: "Run.harness", value: "grok" },
 		{ column: "Schedule.harness", value: "grok" },
 	],
-	// docs.x.ai/build/overview; PrismaLens never reads the login it stores.
+	// docs.grok.com/build/overview; PrismaLens never reads the login it stores.
 	auth: {
 		methods: [
 			{
@@ -33,19 +33,19 @@ export const grok = defineAgent({
 				terms: {
 					runs: "allowed",
 					source: {
-						url: "https://docs.x.ai/build/cli/headless-scripting.md",
+						url: "https://docs.grok.com/build/cli/headless-scripting",
 						clause:
 							"Use headless mode for scripts, bots, or other machine-friendly tasks.",
-						readOn: "2026-11-26",
+						readOn: "2026-12-15",
 					},
 					against: {
-						url: "https://x.ai/legal/acceptable-use-policy",
+						url: "https://spacexsi.com/legal/acceptable-use-policy",
 						clause:
 							"Accessing the Services through unauthorized automated or non-human means, whether through a bot, script, or otherwise",
-						readOn: "2026-11-26",
+						readOn: "2026-12-15",
 					},
 					gaps: [
-						"x.ai/legal refuses automated fetches; its AUP was read from the Wayback copy of 2026-11-25",
+						"Which terms cover a grok.com login backed by an old Cursor plan is unconfirmed.",
 					],
 				},
 			},
@@ -58,10 +58,10 @@ export const grok = defineAgent({
 				terms: {
 					runs: "allowed",
 					source: {
-						url: "https://docs.x.ai/build/cli/headless-scripting.md",
+						url: "https://docs.grok.com/build/cli/headless-scripting",
 						clause:
 							"Use headless mode for scripts, bots, or other machine-friendly tasks.",
-						readOn: "2026-11-26",
+						readOn: "2026-12-15",
 					},
 				},
 			},
@@ -85,8 +85,9 @@ export const grok = defineAgent({
 		compactTakesFocus: false,
 		acpRegistryIds: ["grok-build"],
 		usageReports: [],
-		installUrl: "https://x.ai/cli",
-		install: "npm i -g @xai-official/grok (or the installer at x.ai/cli)",
+		installUrl: "https://docs.grok.com/build/overview",
+		install: "curl -fsSL https://x.ai/cli/unified/install.sh | bash",
+		installWindows: "irm https://x.ai/cli/unified/install.ps1 | iex",
 		lines: noModeLines("Grok Build"),
 		loginHint: "`grok login`, or `XAI_API_KEY` in env",
 		signInArgs: ["login"],

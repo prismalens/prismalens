@@ -36,6 +36,7 @@ export const codex = defineAgent({
 				label: "ChatGPT account",
 				steps: ["terminal", "browser"],
 				terms: {
+					usagePolicy: "https://openai.com/policies/usage-policies/",
 					runs: "allowed",
 					source: {
 						url: "https://learn.chatgpt.com/docs/auth",
@@ -52,6 +53,7 @@ export const codex = defineAgent({
 				steps: ["credentials"],
 				env: [{ name: "CODEX_API_KEY" }, { name: "OPENAI_API_KEY" }],
 				terms: {
+					usagePolicy: "https://openai.com/policies/usage-policies/",
 					runs: "allowed",
 					source: {
 						url: "https://learn.chatgpt.com/docs/auth",

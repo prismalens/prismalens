@@ -158,6 +158,24 @@ describe("ThreadNamerService (#1101)", () => {
 		expect(svc.name).not.toHaveBeenCalled();
 	});
 
+	it("names a legacy Cursor thread on an explicit regenerate, never in the background", async () => {
+		const { svc, prisma } = createService();
+		prisma.investigation.findUnique.mockResolvedValue({
+			title: "Instant Title",
+			harness: "cursor",
+			titleSetBy: null,
+			incident: null,
+		});
+		expect(await svc.nameOnce("run-1", "cursor", "Fix the pool")).toBe("off");
+		expect(svc.name).not.toHaveBeenCalled();
+
+		expect(await svc.regenerate("run-1")).toBe("named");
+		expect(svc.name).toHaveBeenCalledWith("cursor", expect.objectContaining({ model: "claude-haiku-4" }));
+		expect(prisma.investigation.updateMany).toHaveBeenCalledWith(
+			expect.objectContaining({ data: { title: "Generated Title", titleSetBy: "generated" } }),
+		);
+	});
+
 	it("returns no-model when no small model is listed and none is set", async () => {
 		const { svc, models } = createService();
 		models.modelsFor.mockReturnValue({

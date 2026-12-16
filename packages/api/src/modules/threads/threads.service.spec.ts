@@ -266,6 +266,39 @@ describe("ThreadsService (#1020)", () => {
 		expect(fork.toolFree).toBeUndefined();
 	});
 
+	it("queues a person's fork and side question as person-started, an agent's child not, each in an agent worktree", async () => {
+		Object.assign(TX.investigation, { update: vi.fn(async () => ({})) });
+		const place = (role: string | null, rootId: string | null) => ({
+			parentId: REPO,
+			rootId,
+			role,
+			depth: 1,
+			title: "Why did the canary pass?",
+			actionId: DRAFT,
+		});
+		const input = {
+			subject: { kind: "none" as const },
+			text: "Why did the canary pass?",
+			harness: "claude-code" as const,
+		};
+		await service().start(input, place("fork", null));
+		await service().start(input, place("side question", null));
+		await service().start(input, place(null, REPO));
+		const [fork, side, child] = dispatch.enqueueThreadJob.mock.calls.map(
+			(c) => c[0],
+		);
+		expect(fork).toMatchObject({
+			startedBy: "person",
+			thread: { byAgent: true },
+		});
+		expect(side).toMatchObject({
+			startedBy: "person",
+			thread: { byAgent: true },
+		});
+		expect(child).toMatchObject({ thread: { byAgent: true } });
+		expect(child).not.toHaveProperty("startedBy", "person");
+	});
+
 	it("gives a service chat the service's connections, and a no-subject chat nothing", async () => {
 		await service().start({
 			subject: { kind: "service", serviceId: SERVICE },

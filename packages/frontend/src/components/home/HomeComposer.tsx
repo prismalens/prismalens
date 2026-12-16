@@ -521,7 +521,7 @@ export function AgentReady({
 		: state === "ready"
 			? `${h.label} ready`
 			: state === "missing"
-				? `${h.label} not installed`
+				? (h.replacementNotice ?? `${h.label} not installed`)
 				: (unreadyReason(h, model) ??
 					(providerState(h, model) === "unchecked"
 						? `${h.label}: sign-in not checked`

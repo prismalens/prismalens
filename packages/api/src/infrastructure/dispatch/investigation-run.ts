@@ -438,7 +438,14 @@ async function runJobInternal(
 			...(consent ? ([consent] as const) : []),
 		);
 		const secrets = await secretOptions(ports, data.threadId, runtime, files);
-		refuseByTerms(selection.harness, runtime, secrets, startedByOf(data));
+		refuseByTerms(
+			selection.harness,
+			runtime,
+			secrets,
+			data.unattended || (data.thread?.byAgent && data.startedBy !== "person")
+				? "alert"
+				: startedByOf(data),
+		);
 		// Off the run's path: a slow or failing title never delays it (#1101).
 		const alert = data.alerts?.[0];
 		const firstText =
@@ -1181,7 +1188,11 @@ async function runFollowUp(
 			harness,
 			runtime,
 			secrets,
-			data.unattended || resume.restart ? startedByOf(data) : "person",
+			resume.wakeId || data.unattended
+				? "alert"
+				: resume.restart
+					? startedByOf(data)
+					: "person",
 		);
 		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);

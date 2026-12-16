@@ -35,6 +35,7 @@ export const claudeCode = defineAgent({
 				label: "Claude account",
 				steps: ["terminal", "browser"],
 				terms: {
+					usagePolicy: "https://www.anthropic.com/legal/aup",
 					runs: "allowed",
 					source: {
 						url: "https://code.claude.com/docs/en/legal-and-compliance",
@@ -60,6 +61,7 @@ export const claudeCode = defineAgent({
 				steps: ["credentials"],
 				env: [{ name: "ANTHROPIC_API_KEY" }, { name: "ANTHROPIC_AUTH_TOKEN" }],
 				terms: {
+					usagePolicy: "https://www.anthropic.com/legal/aup",
 					runs: "allowed",
 					source: {
 						url: "https://www.anthropic.com/legal/consumer-terms",

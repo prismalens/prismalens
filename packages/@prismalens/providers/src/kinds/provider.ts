@@ -27,6 +27,7 @@ const terms = z
 		runs: z.enum(TERMS_RUNS),
 		source,
 		against: z.optional(source),
+		usagePolicy: source.shape.url.optional(),
 		gaps: z.optional(z.array(text).min(1)),
 	})
 	.strict()

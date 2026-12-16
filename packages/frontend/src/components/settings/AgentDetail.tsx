@@ -58,7 +58,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AgentLimitsRow } from "@/components/usage/UsageLimitsPanel";
-import { agentFacts } from "@/lib/agent-facts";
+import { agentFacts, hasSavedLegacySetup } from "@/lib/agent-facts";
 import { ratingNotice } from "@/lib/agent-rating";
 import {
 	useCheckHarness,
@@ -236,6 +236,7 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 				)
 			: null;
 	const rulesNote = agentFacts(id)?.permissionRulesNote;
+	const successor = agentFacts(agentFacts(id)?.legacy?.successor);
 	const account = agent ? accountLine(agent) : null;
 	return (
 		<div data-testid="agent-detail">
@@ -282,11 +283,13 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 							<span className="flex-1" />
 							<SignInButton agent={agent} />
 							<UpdateButton agent={agent} />
-							<CheckButton
-								safe={safeCheck(id)}
-								pending={check.isPending}
-								onCheck={() => check.mutate({ id })}
-							/>
+							{!agent.replacementNotice && (
+								<CheckButton
+									safe={safeCheck(id)}
+									pending={check.isPending}
+									onCheck={() => check.mutate({ id })}
+								/>
+							)}
 							<AgentMore agent={agent} />
 						</div>
 					</AgentSurface>
@@ -345,6 +348,17 @@ export function AgentDetail({ id }: { id: HarnessId }) {
 								data-testid="agent-detail-capabilities"
 							>
 								{capabilities(agent)} <InlineCode text={agent.loginHint} />
+							</p>
+						) : agent.replacementNotice && successor ? (
+							<p>
+								{agent.replacementNotice}{" "}
+								<Link
+									className="underline"
+									to="/settings"
+									search={{ tab: "agent", agent: successor.id }}
+								>
+									{successor.label} settings
+								</Link>
 							</p>
 						) : (
 							agent.install && <Mono>{agent.install}</Mono>
@@ -443,6 +457,7 @@ function UseGroup({ agent }: { agent: HarnessStatus }) {
 		!agent.installed &&
 		!agent.off &&
 		!chosen &&
+		!hasSavedLegacySetup(agent, settings?.models?.[id]) &&
 		!settings?.binaryPaths?.[id] &&
 		!agentFacts(id)?.commandSetByUser;
 	return (
@@ -492,7 +507,11 @@ function UseGroup({ agent }: { agent: HarnessStatus }) {
 				{onlyAdded && (
 					<SettingRow
 						label="Remove from list"
-						description="Add agent brings it back"
+						description={
+							agentFacts(id)?.legacy
+								? "It returns when PrismaLens finds its original CLI."
+								: "Add agent brings it back"
+						}
 						testId="agent-detail-remove"
 					>
 						<Button

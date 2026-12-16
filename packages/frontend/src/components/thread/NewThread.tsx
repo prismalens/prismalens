@@ -390,7 +390,10 @@ export function NewThread({
 			state="ready"
 			noRun={!!incident && note}
 			// Until the workspace shows, a send could land somewhere the person never saw.
-			holdSend={reserveWorkspace}
+			holdSend={
+				reserveWorkspace ||
+				(!(incident && note) && !!harness?.replacementNotice)
+			}
 			usageRing
 			lean={lean}
 			onSend={onSend}
@@ -437,7 +440,10 @@ export function NewThread({
 					: branch
 			}
 			blockedReason={gate.blockedReason}
-			notice={quiet ? undefined : gate.warning}
+			notice={
+				(!(incident && note) && harness?.replacementNotice) ||
+				(quiet ? undefined : gate.warning)
+			}
 			autoFocus={autoFocus}
 			top={
 				seed?.forkOf ||

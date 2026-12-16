@@ -66,7 +66,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { agentFacts } from "@/lib/agent-facts";
+import { agentFacts, hasSavedLegacySetup } from "@/lib/agent-facts";
 import {
 	useCheckHarness,
 	useHarnesses,
@@ -92,6 +92,7 @@ export function HarnessSettings() {
 			h.installed ||
 			h.id === chosen ||
 			h.added ||
+			hasSavedLegacySetup(h, settings?.models?.[h.id as HarnessId]) ||
 			h.off ||
 			!!settings?.binaryPaths?.[h.id as HarnessId] ||
 			(!!agentFacts(h.id)?.commandSetByUser && !!settings?.localAgent),
@@ -541,13 +542,15 @@ function AgentRow({
 
 	// The sign-in step sits under its own line, so a narrow row keeps the name readable.
 	const signIn = outcome === "sign-in-needed" && !harness.off;
-	const note = harness.windowsOnlyPath
-		? `Windows install at ${harness.windowsOnlyPath}; can't run in WSL`
-		: signIn
-			? signInNext(harness, "Check")
-			: inUse
-				? "Used by the next run"
-				: null;
+	const note =
+		harness.replacementNotice ??
+		(harness.windowsOnlyPath
+			? `Windows install at ${harness.windowsOnlyPath}; can't run in WSL`
+			: signIn
+				? signInNext(harness, "Check")
+				: inUse
+					? "Used by the next run"
+					: null);
 
 	return (
 		<Row

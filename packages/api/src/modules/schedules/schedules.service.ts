@@ -11,7 +11,7 @@ import {
 	type OnModuleDestroy,
 	Optional,
 } from "@nestjs/common";
-import type { HarnessId } from "@prismalens/config/harness";
+import { automaticRunNotice, type HarnessId } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	type AllowedAsk,
@@ -947,6 +947,8 @@ export class SchedulesService
 		revision: number,
 		alwaysAllow: string | null,
 	) {
+		const notice = automaticRunNotice(input.harness);
+		if (notice) throw new ScheduleError("BAD_REQUEST", notice);
 		if (input.agentInstance)
 			await this.harness
 				.resolveInstance(input.harness, input.agentInstance)
@@ -998,6 +1000,8 @@ export class SchedulesService
 		model: string | null;
 	}): Promise<Readiness> {
 		try {
+			const notice = automaticRunNotice(s.harness as HarnessId);
+			if (notice) return { ready: false, reason: notice };
 			return await this.harness.ensureReady(
 				s.harness as HarnessId,
 				s.model ?? undefined,

@@ -760,6 +760,43 @@ describe("AgentDetail runtime and environment (#907)", () => {
 		).toBeNull();
 	});
 
+	it.each([
+		{ saved: "nothing", model: false, state: "unset", removable: true },
+		{ saved: "a model", model: true, state: "unset", removable: false },
+		{ saved: "a set credential", model: false, state: "set", removable: false },
+	] as const)(
+		"an added, absent Cursor (legacy) with $saved saved: Remove from list offered is $removable",
+		async ({ model, state, removable }) => {
+			const codex = mockHarnesses[1];
+			mockHarnesses.push({
+				...codex,
+				id: "cursor",
+				label: "Cursor CLI (legacy)",
+				binary: "cursor-agent",
+				added: true,
+				envVars: [{ name: "CURSOR_API_KEY", state, inEnv: false }],
+			});
+			mockSettings = {
+				harness: "claude-code",
+				models: model ? { cursor: "cursor-fast" } : {},
+			};
+			try {
+				await act(async () => {
+					root.render(<AgentDetail id="cursor" />);
+				});
+				expect(
+					container.querySelector('[data-testid="agent-detail-use"]'),
+				).not.toBeNull();
+				expect(
+					container.querySelector('[data-testid="agent-detail-remove-button"]')
+						?.textContent ?? null,
+				).toBe(removable ? "Remove from list" : null);
+			} finally {
+				mockHarnesses.pop();
+			}
+		},
+	);
+
 	it("toggling Use this agent switch PATCHes off (#1171)", async () => {
 		await act(async () => {
 			root.render(<AgentDetail id="claude-code" />);

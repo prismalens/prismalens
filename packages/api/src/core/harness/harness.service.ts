@@ -53,6 +53,7 @@ import {
 	type HarnessLaunch,
 	type HarnessSelectionInput,
 	harnessLaunch,
+	installHint,
 	isExecutableFile,
 	type LaunchCopies,
 	type LaunchProbe,
@@ -107,6 +108,7 @@ import {
 	checkInputs,
 	checkRuntimeKey,
 	launchVerdict,
+	replacementNotice,
 } from "./agent-readiness.js";
 import { AgentUpdatesService } from "./agent-updates.service.js";
 import {
@@ -717,6 +719,7 @@ function mergeRuntime<T extends string | boolean>(
 type LaunchSettings = HarnessSettings & {
 	copies?: LaunchCopies;
 	compat?: AgentCompat;
+	unavailable?: HarnessSelectionInput["unavailable"];
 };
 
 @Injectable()
@@ -785,6 +788,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	): HarnessSelectionInput {
 		const off = new Set(s.off);
 		return {
+			unavailable: s.unavailable,
 			copies: s.copies,
 			agentSource: s.agentSource,
 			ownAdapter: s.ownAdapter,
@@ -926,6 +930,8 @@ export class HarnessService implements OnApplicationBootstrap {
 		const inst = await this.instances.resolve({ harness: id, instance });
 		const row = HARNESS_REGISTRY[id];
 		const settings = await this.launchSettings();
+		const reason = settings.unavailable?.[id];
+		if (reason) throw new HarnessSettingsError(reason);
 		const copy = selectedCopy(row, launchProbeOf(settings, id));
 		const probeEnv = () => {
 			const policy = prismalensLaunchPolicy({
@@ -1169,7 +1175,7 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** The runtime and its key from one settings and env read, so a probe is keyed by what it ran (#1171). */
 	private async probeInputs(inst: ResolvedInstance) {
-		let settings: HarnessSettings;
+		let settings: LaunchSettings;
 		let stored: typeof this.lastStored;
 		let epoch: number;
 		do {
@@ -1177,6 +1183,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			settings = await this.launchSettings();
 			stored = await this.readEnv();
 		} while (epoch !== this.cacheEpoch);
+		const reason = settings.unavailable?.[inst.harness];
+		if (reason) throw new HarnessSettingsError(reason);
 		const key = this.runtimeKey(inst, settings, stored);
 		this.models.checked(inst.key, key);
 		return {
@@ -1216,6 +1224,8 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (await this.isOff(id)) return off;
 		const inst = await this.instances.resolve({ harness: id, instance });
 		const settings = await this.launchSettings();
+		const reason = settings.unavailable?.[id];
+		if (reason) return { ready: false, reason };
 		const chosenBy = (c: Check) =>
 			model === null
 				? (c.servedModel ?? null)
@@ -1334,7 +1344,19 @@ export class HarnessService implements OnApplicationBootstrap {
 			this.installs?.compatibility?.(),
 		]);
 		if (epoch !== this.cacheEpoch) return this.launchSettings();
-		this.lastSettings = { ...settings, copies, compat };
+		const unavailable: NonNullable<LaunchSettings["unavailable"]> = {};
+		for (const id of HARNESS_IDS) {
+			if (!HARNESS_REGISTRY[id].legacy) continue;
+			const notice = await replacementNotice(id, { ...settings, copies });
+			if (notice) unavailable[id] = notice;
+		}
+		if (epoch !== this.cacheEpoch) return this.launchSettings();
+		this.lastSettings = {
+			...settings,
+			copies,
+			compat,
+			unavailable,
+		};
 		return this.lastSettings;
 	}
 
@@ -1361,7 +1383,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			...nonEmpty("envNames", envNames),
 		};
 		if (epoch === this.cacheEpoch)
-			this.lastSettings = { ...settings, copies: this.lastSettings.copies };
+			this.lastSettings = {
+				...settings,
+				copies: this.lastSettings.copies,
+				unavailable: this.lastSettings.unavailable,
+			};
 		return settings;
 	}
 
@@ -1814,7 +1840,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			: {
 					runnable: false,
 					failure: found.failure,
-					reason: `${row.label} is not on this machine. Install: ${row.install}`,
+					reason:
+						input.unavailable?.[id] ??
+						`${row.label} is not on this machine. Install: ${installHint(row)}`,
 					harness: id,
 				};
 	}
@@ -1870,6 +1898,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				const checked = this.models.checked(h.id);
 				const model = settings.models?.[h.id] ?? this.runModelOf(h.id);
 				const missing = pairs.get(h.id)?.missing ?? null;
+				const installed = h.installed && missing === null;
 				const readiness = agentReadiness({
 					launch: runtimes.get(h.id)?.launch,
 					managedMissing: pairs.get(h.id)?.managedMissing,
@@ -1886,13 +1915,17 @@ export class HarnessService implements OnApplicationBootstrap {
 					...(lines[i] ?? {}),
 					...h,
 					readiness,
-					installed: h.installed && missing === null,
-					runnable:
-						h.installed && missing === null && !off && this.checkPasses(h.id),
+					installed,
+					runnable: installed && !off && this.checkPasses(h.id),
 					providerSignIn: providerSignIn(h.id, checked, model),
 					off,
 					added: settings.added?.includes(h.id) ?? false,
-					signIn: this.signInOf(h.id, settings),
+					...(settings.unavailable?.[h.id]
+						? { replacementNotice: settings.unavailable[h.id], install: "" }
+						: {}),
+					signIn: settings.unavailable?.[h.id]
+						? null
+						: this.signInOf(h.id, settings),
 					versionVsTested: testedPair(checked, h.tested),
 					localDefault: this.localDefaultOf(h.id, runtimes.get(h.id)?.env),
 					envVars: envVarStates(h.id, settings.envNames?.[h.id] ?? []),
