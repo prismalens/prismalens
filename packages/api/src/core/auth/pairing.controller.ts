@@ -21,15 +21,10 @@ import {
 	READ_SCOPE,
 	redeemPairingLink,
 } from "@prismalens/auth";
-import {
-	type PushHealth,
-	pairingContract,
-	webhooksContract,
-} from "@prismalens/contracts";
+import { type PushHealth, pairingContract } from "@prismalens/contracts";
 import type { Request } from "express";
 import { pushHealth } from "../../modules/push/push.service.js";
 import { issueTerminalKey } from "../../modules/terminal/terminal-key-issue.js";
-import { WEBHOOK_LAST_DELIVERY_KEY } from "../../shared/constants/routes.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
@@ -115,26 +110,6 @@ export class PairingController {
 				},
 			),
 		};
-	}
-
-	@Implement(webhooksContract.lastDelivery)
-	webhookLastDelivery() {
-		return implement(webhooksContract.lastDelivery).handler(async () => {
-			const row = await this.prisma.setting.findUnique({
-				where: { key: WEBHOOK_LAST_DELIVERY_KEY },
-			});
-			if (!row) return null;
-			try {
-				const v = JSON.parse(row.value) as Record<string, unknown>;
-				return typeof v.at === "string" &&
-					typeof v.received === "number" &&
-					typeof v.accepted === "number"
-					? { at: v.at, received: v.received, accepted: v.accepted }
-					: null;
-			} catch {
-				return null;
-			}
-		});
 	}
 }
 

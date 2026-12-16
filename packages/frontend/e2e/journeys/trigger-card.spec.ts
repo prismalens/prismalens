@@ -5,20 +5,16 @@
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
-	fireIncident,
 	LIVE,
+	storedAlertCase,
 	storedEventCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
 
 test.describe("a thread the world started shows its trigger first (#1020)", () => {
-	test("an alert and a plain webhook use the same card", async ({
-		page,
-		alertmanager,
-		deliverWebhook,
-	}) => {
-		const alerted = await fireIncident(page, alertmanager, deliverWebhook, {
+	test("an alert and a plain webhook use the same card", async ({ page }) => {
+		const alerted = await storedAlertCase(page, {
 			name: "TriggerCardLatency",
 			service: LIVE,
 			severity: "high",

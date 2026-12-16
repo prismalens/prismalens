@@ -4,7 +4,6 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { fireIncident, QUIET } from "../steps/product";
 
 const reads = ["setup", "harnesses"] as const;
 type Read = (typeof reads)[number];
@@ -234,7 +233,7 @@ test("a true empty shows the link to services @behaviour:read#true-empty", async
 async function verifySetupRefetch(
 	page: Page,
 	cached: "empty" | "ready",
-	deliver: () => Promise<unknown>,
+	title: string,
 ) {
 	const linked = cached === "ready";
 	const requests = await intercept(page, { linked });
@@ -245,9 +244,12 @@ async function verifySetupRefetch(
 		linked ? 0 : 1,
 	);
 
-	// An alert's change hint refetches setup in the open inbox, preserving its query cache.
+	// An incident's change hint refetches setup in the open inbox, preserving its query cache.
 	requests.setFailure("setup");
-	await deliver();
+	const created = await page.request.post("/api/incidents", {
+		data: { title },
+	});
+	expect(created.ok(), await created.text()).toBe(true);
 	await expect.poll(() => [...requests.failed]).toEqual(["setup"]);
 	try {
 		await expect(
@@ -269,30 +271,14 @@ async function verifySetupRefetch(
 
 test("a setup refetch failure replaces the cached empty claim with a problem @behaviour:read#cached-empty-refetch-failed", async ({
 	page,
-	alertmanager,
-	deliverWebhook,
 	unique,
 }) => {
-	await verifySetupRefetch(page, "empty", () =>
-		fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("DeliveryRefetch"),
-			service: QUIET,
-			quiet: true,
-		}),
-	);
+	await verifySetupRefetch(page, "empty", unique("IncidentRefetch"));
 });
 
 test("a setup refetch failure preserves completed setup and shows a problem @behaviour:read#cached-data-refetch-failed", async ({
 	page,
-	alertmanager,
-	deliverWebhook,
 	unique,
 }) => {
-	await verifySetupRefetch(page, "ready", () =>
-		fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("DeliveryRefetch"),
-			service: QUIET,
-			quiet: true,
-		}),
-	);
+	await verifySetupRefetch(page, "ready", unique("IncidentRefetch"));
 });

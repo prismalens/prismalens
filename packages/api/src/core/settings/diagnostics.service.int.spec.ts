@@ -19,7 +19,7 @@ describe("DiagnosticsService", () => {
 		const d = s.run();
 		expect(d.ranAt).toBe("2026-11-06T00:00:00.000Z");
 		expect(d.checks.map((c) => c.id)).toEqual(
-			expect.arrayContaining(["node", "workspace", "path", "installs", "git", "webhook-token", "service"]),
+			expect.arrayContaining(["node", "workspace", "path", "installs", "git", "service"]),
 		);
 		expect(d.checks.find((c) => c.id === "git")?.detail).toContain("git 2.47.0 (for PrismaLens)");
 	});

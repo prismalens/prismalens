@@ -192,13 +192,6 @@ describe("Telemetry consent regressions", () => {
 		});
 		await expect(service.update({ choice: "off" })).resolves.toEqual({ choice: "off", enabled: false, forcedOff: false, recentlySent: [] });
 	});
-
-	it("fakePrisma stores the update value when a row already exists", async () => {
-		const prisma = fakePrisma();
-		prisma.rows.set("TELEMETRY", { value: "old" });
-		await prisma.setting.upsert({ where: { key: "TELEMETRY" }, create: { value: "create" }, update: { value: "update" } });
-		expect(prisma.rows.get("TELEMETRY")).toEqual({ value: "update" });
-	});
 });
 
 describe("TelemetryService explicit consent", () => {
@@ -207,7 +200,6 @@ describe("TelemetryService explicit consent", () => {
 		await service.onApplicationBootstrap();
 		service.onModuleDestroy();
 		await service.capture("service_added", { source: "git" });
-		await service.captureFirstWebhook("prometheus");
 		expect(events()).toEqual([]);
 		expect(await service.isEnabled()).toBe(false);
 		expect(stored()).toEqual({
@@ -248,7 +240,6 @@ describe("TelemetryService explicit consent", () => {
 		await service.onApplicationBootstrap();
 		service.onModuleDestroy();
 		await service.capture("service_added", { source: "git" });
-		await service.captureFirstWebhook("prometheus");
 		expect.soft(await service.getSettings()).toEqual({
 			choice: null,
 			enabled: false,
@@ -309,7 +300,6 @@ describe("TelemetryService explicit consent", () => {
 			value: JSON.stringify({ installId: "install-1", choice: "on", chosenAt: "2026-10-06T10:00:00.000Z" }),
 		});
 		await service.checkInstallActive();
-		await service.captureFirstWebhook("prometheus");
 		await service.capture("service_added", { source: "git" });
 		expect(await service.getSettings()).toEqual({
 			choice: "on", enabled: false, forcedOff: true, recentlySent: [],
@@ -343,7 +333,6 @@ describe("TelemetryService explicit consent", () => {
 		const persistent = {
 			installId: "install-1",
 			setupReported: true,
-			firstWebhookReported: true,
 			lastActiveDay: "2026-10-06",
 		};
 		prisma.rows.set("TELEMETRY", {
@@ -465,29 +454,6 @@ describe("TelemetryService (#602)", () => {
 		await service.captureReportViewed("inv-1");
 		await service.captureReportViewed("inv-2");
 		expect(sent().filter((e) => e.event === "report_viewed")).toHaveLength(2);
-	});
-
-	it("reports the first webhook once per install, and remembers it on disk", async () => {
-		const { prisma, service, optIn, sent } = setup();
-		await optIn();
-		await service.captureFirstWebhook("prometheus");
-		await service.captureFirstWebhook("prometheus");
-		expect(
-			sent().filter((e) => e.event === "first_webhook_received"),
-		).toHaveLength(1);
-
-		// A restart must not re-report it: the marker lives beside the install id.
-		const restarted = new TelemetryService(
-			prisma as unknown as PrismaService,
-			(async () => new Response(null, { status: 200 })) as unknown as typeof fetch,
-		);
-		expect(
-			JSON.parse(prisma.rows.get("TELEMETRY")?.value ?? "{}")
-				.firstWebhookReported,
-		).toBe(true);
-		await expect(
-			restarted.captureFirstWebhook("prometheus"),
-		).resolves.toBeUndefined();
 	});
 
 	it("isEnabled answers before a caller gathers properties", async () => {
@@ -793,7 +759,6 @@ describe("no event property is free text", () => {
 		setup_completed: {},
 		service_added: { source: "local" },
 		integration_configured: { kind: "github" },
-		first_webhook_received: { provider: "prometheus" },
 		run_started: { harness: "claude-code", trigger: "manual" },
 		run_finished: {
 			state: "failed",
@@ -818,7 +783,6 @@ describe("no event property is free text", () => {
 	it("covers every event in the taxonomy", () => {
 		expect(Object.keys(SAMPLES).sort()).toEqual(
 			[
-				"first_webhook_received",
 				"incident_closed",
 				"install_active",
 				"integration_configured",

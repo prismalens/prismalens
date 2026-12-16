@@ -5,9 +5,9 @@
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
-	fireIncident,
 	LIVE,
 	sidewaysFaults,
+	storedAlertCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
@@ -21,8 +21,6 @@ test.use({ viewport: { width: 1030, height: 800 } });
 test("the incident header keeps ⋯ in reach with the panel open on a narrow page (#1238)", async ({
 	page,
 	agents,
-	alertmanager,
-	deliverWebhook,
 }) => {
 	await hideQueryDevtools(page);
 	agents.install(["claude-agent-acp"], "claude");
@@ -32,7 +30,7 @@ test("the incident header keeps ⋯ in reach with the panel open on a narrow pag
 	await page.request.patch("/api/settings/harness", {
 		data: { harness: "claude-code" },
 	});
-	const done = await fireIncident(page, alertmanager, deliverWebhook, {
+	const done = await storedAlertCase(page, {
 		name: "BooklogrApiLatencyP99High",
 		service: LIVE,
 		severity: "critical",

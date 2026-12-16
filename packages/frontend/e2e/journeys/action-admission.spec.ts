@@ -8,12 +8,19 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
 	detail,
-	fireIncident,
 	LIVE,
+	storedAlertCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
 import { fixtureRepo, openMakeService } from "./fresh-workspace";
+
+async function investigateAgain(page: Page) {
+	// The loading header is replaced when the report arrives, closing an open menu.
+	await expect(page.getByTestId("header-resolve")).toBeVisible();
+	await page.getByTestId("header-more").click();
+	await page.getByTestId("menu-investigateAgain").click();
+}
 
 /** Counts POSTs to `match` and holds the ones `hold` names until `release`. */
 function holdPosts(
@@ -83,12 +90,10 @@ async function removeProject(page: Page, repoId: string, serviceName: string) {
 test.describe("action admission", () => {
 	test("a reported incident's Investigate again from the header and then the palette sends one run request @behaviour:action#investigate-once", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(120_000);
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
+		const made = await storedAlertCase(page, {
 			name: unique("InvestigateOnce"),
 			service: LIVE,
 			session: "success",
@@ -107,9 +112,7 @@ test.describe("action admission", () => {
 		);
 		await held.ready;
 		const path = `/api/incidents/${made.id}/investigate`;
-		await page.getByTestId("incident-header").focus();
-		await page.getByTestId("header-more").click();
-		await page.getByTestId("menu-investigateAgain").click();
+		await investigateAgain(page);
 		await expect.poll(() => held.posts.length).toBe(1);
 		expect(held.settled).toEqual([]);
 		await page.getByTestId("incident-header").focus();
@@ -130,21 +133,25 @@ test.describe("action admission", () => {
 		await expect
 			.poll(async () => (await detail(page, made.id)).investigations?.length)
 			.toBe(2);
+		await waitForRun(
+			page,
+			made.id,
+			(r) => r.status === "completed",
+			"the repeat run to finish",
+		);
 	});
 
 	test("a second incident's Investigate again proceeds while the first incident's run is held @behaviour:action#other-target", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(180_000);
-		const first = await fireIncident(page, alertmanager, deliverWebhook, {
+		const first = await storedAlertCase(page, {
 			name: unique("InvestigateHeld"),
 			service: LIVE,
 			session: "success",
 		});
-		const second = await fireIncident(page, alertmanager, deliverWebhook, {
+		const second = await storedAlertCase(page, {
 			name: unique("InvestigateOther"),
 			service: LIVE,
 			session: "success",
@@ -171,13 +178,11 @@ test.describe("action admission", () => {
 			page,
 			`/incidents/${first.id}/conversation?thread=${firstRun.id}`,
 		);
-		await page.getByTestId("header-more").click();
-		await page.getByTestId("menu-investigateAgain").click();
+		await investigateAgain(page);
 		await expect.poll(() => held.posts.length).toBe(1);
 		const other = await page.context().newPage();
 		await visit(other, `/incidents/${second.id}/conversation`);
-		await other.getByTestId("header-more").click();
-		await other.getByTestId("menu-investigateAgain").click();
+		await investigateAgain(other);
 		await expect
 			.poll(() => held.settled.slice())
 			.toEqual([`/api/incidents/${second.id}/investigate`]);
@@ -193,6 +198,18 @@ test.describe("action admission", () => {
 		await expect
 			.poll(async () => (await detail(page, first.id)).investigations?.length)
 			.toBe(2);
+		await waitForRun(
+			page,
+			first.id,
+			(r) => r.status === "completed",
+			"the repeat run to finish",
+		);
+		await waitForRun(
+			page,
+			second.id,
+			(r) => r.status === "completed",
+			"the repeat run to finish",
+		);
 	});
 
 	test("Enter in the service name and a click on Make service send one create, and the button stays pending until it settles @behaviour:action#submit-once", async ({

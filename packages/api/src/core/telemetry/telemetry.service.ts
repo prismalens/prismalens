@@ -99,7 +99,6 @@ export const INTEGRATION_KINDS = [
 	"render",
 	"other",
 ] as const;
-export const WEBHOOK_PROVIDERS = ["prometheus"] as const;
 export const INVESTIGATION_TRIGGERS = [
 	"manual",
 	"webhook",
@@ -172,7 +171,6 @@ export function integrationKindFor(
 
 export type ServiceSource = (typeof SERVICE_SOURCES)[number];
 export type IntegrationKind = (typeof INTEGRATION_KINDS)[number];
-export type WebhookProvider = (typeof WEBHOOK_PROVIDERS)[number];
 export type InvestigationTrigger = (typeof INVESTIGATION_TRIGGERS)[number];
 export type InvestigationState = (typeof INVESTIGATION_STATES)[number];
 export type DurationBucket = (typeof DURATION_BUCKETS)[number];
@@ -183,8 +181,6 @@ export interface TelemetryEventProps {
 	setup_completed: Record<string, never>;
 	service_added: { source: ServiceSource };
 	integration_configured: { kind: IntegrationKind };
-	/** The first inbound alert only, ever. Cadence per alert is content. */
-	first_webhook_received: { provider: WebhookProvider };
 	run_started: {
 		harness: (typeof HARNESS_IDS)[number] | null;
 		trigger: InvestigationTrigger;
@@ -212,7 +208,6 @@ export const ALLOWED_PROPERTY_VALUES: Record<
 > = {
 	source: SERVICE_SOURCES,
 	kind: INTEGRATION_KINDS,
-	provider: WEBHOOK_PROVIDERS,
 	harness: [...HARNESS_IDS, null],
 	trigger: INVESTIGATION_TRIGGERS,
 	state: INVESTIGATION_STATES,
@@ -308,8 +303,6 @@ const StoredTelemetrySchema = z.object({
 	choice: z.enum(["on", "off"]).nullable(),
 	chosenAt: z.string().nullable(),
 	setupReported: z.literal(true).optional(),
-	/** `first_webhook_received` is once per install, so it outlives the process. */
-	firstWebhookReported: z.literal(true).optional(),
 	/** The UTC day `install_active` was last reported ("YYYY-MM-DD"). */
 	lastActiveDay: z.string().optional(),
 });
@@ -590,24 +583,6 @@ export class TelemetryService
 	/** Report a report being looked at once per investigation, not once per poll. */
 	async captureReportViewed(investigationId: string): Promise<void> {
 		await this.onceAndSend(`viewed:${investigationId}`, "report_viewed", {});
-	}
-
-	/**
-	 * The first inbound alert this install ever received. Persisted, because the
-	 * point is "this install is wired to a real alert source", asked once — not
-	 * once per process, and never once per alert.
-	 */
-	async captureFirstWebhook(provider: WebhookProvider): Promise<void> {
-		try {
-			await this.markAndSend(
-				(s) => !s.firstWebhookReported,
-				{ firstWebhookReported: true },
-				"first_webhook_received",
-				{ provider },
-			);
-		} catch (e) {
-			this.logger.debug(`telemetry skipped: ${String(e)}`);
-		}
 	}
 
 	/** True the first time a key is seen; prunes by age on the way through. */

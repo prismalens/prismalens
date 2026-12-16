@@ -15,7 +15,6 @@ import {
 	readHomeMarker,
 	runDiagnostics,
 	type VersionRun,
-	webhookTokenCheck,
 } from "@prismalens/config";
 import { defineCommand } from "citty";
 import consola from "consola";
@@ -89,10 +88,6 @@ export function checkInstalls(
 	);
 }
 
-export function checkWebhookToken(): Check {
-	return toCheck(webhookTokenCheck(getAppDataDir()));
-}
-
 export function checkGit(
 	run: GitRun = runGit,
 	service = installedService(),
@@ -122,30 +117,6 @@ function checkPortHost(): Check {
 	};
 }
 
-const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1"]);
-
-/** The URL Alertmanager posts to, and whether another machine can reach this bind. */
-export function checkWebhookUrl(
-	host = process.env.PRISMALENS_HOST ?? "127.0.0.1",
-	port = process.env.PRISMALENS_PORT ?? String(workspacePort()),
-	protocol = process.env.PRISMALENS_PROTOCOL === "https" ? "https" : "http",
-): Check {
-	const path = "/api/webhooks/prometheus";
-	const loopback = LOOPBACK.has(host);
-	const wildcard = host === "0.0.0.0" || host === "::";
-	const shown = host.includes(":") ? `[${host}]` : host;
-	return {
-		name: "Webhook URL",
-		pass: true,
-		detail: loopback
-			? `${protocol}://${shown}:${port}${path}; only this machine can reach it. For Alertmanager elsewhere, bind with --host and use this machine's LAN or tailnet address`
-			: wildcard
-				? `${protocol}://<this machine's LAN or tailnet address>:${port}${path}; other machines can reach it`
-				: `${protocol}://${shown}:${port}${path}; machines that can route to ${host} can reach it`,
-		hard: false,
-	};
-}
-
 /** The machine checks are About's diagnostics too (#936); only the bind is the doctor's own. */
 export function doctorChecks(git: GitRun = runGit): Check[] {
 	return [
@@ -157,7 +128,6 @@ export function doctorChecks(git: GitRun = runGit): Check[] {
 			gitScope: "this shell",
 		}).map(toCheck),
 		checkPortHost(),
-		checkWebhookUrl(),
 	];
 }
 

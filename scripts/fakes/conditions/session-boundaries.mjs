@@ -15,7 +15,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import { THREAD_RECORDS_PATH, threadPath } from "../../lib/thread-paths.mjs";
+import { threadPath } from "../../lib/thread-paths.mjs";
 import { setFakeCapability } from "../fake-acp-agent.mjs";
 import {
 	ACTIVE,
@@ -94,94 +94,44 @@ function cap(/** @type {Parameters<typeof setFakeCapability>[0]} */ name, on) {
 	setFakeCapability(name, on, fakes);
 }
 
-// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
-async function fire() {
-	const token = readFileSync(
-		join(workspace, "secrets", "webhook.secret"),
-		"utf8",
-	).trim();
-	const labels = {
-		alertname: `Session boundaries ${Date.now()} fake-session:${SESSION}`,
-		severity: "warning",
-		service: "simulated",
-	};
-	const res = await fetch(`${url}/api/webhooks/prometheus`, {
+async function reportCase() {
+	const incident = await api("/incidents", {
 		method: "POST",
-		headers: {
-			"content-type": "application/json",
-			"user-agent": "Alertmanager/0.28.1",
-			authorization: `Bearer ${token}`,
+		body: {
+			title: `Session boundaries ${Date.now()}`,
+			description: `fake-session:${SESSION}`,
+			severity: "high",
 		},
-		body: JSON.stringify({
-			version: "4",
-			groupKey: `{}:{alertname="${labels.alertname}"}`,
-			truncatedAlerts: 0,
-			status: "firing",
-			receiver: "prismalens",
-			groupLabels: { alertname: labels.alertname },
-			commonLabels: labels,
-			commonAnnotations: {},
-			externalURL: url,
-			alerts: [
-				{
-					status: "firing",
-					labels,
-					annotations: { summary: "p99 latency rose after a deploy" },
-					startsAt: new Date().toISOString(),
-					endsAt: "0001-01-01T00:00:00Z",
-					generatorURL: url,
-					fingerprint: `${SESSION}-${Date.now()}`,
-				},
-			],
-		}),
 	});
-	if (res.status >= 300)
-		throw new Error(`webhook ${res.status}: ${await res.text()}`);
-	const { alertIds } = await res.json();
-	const { incidentId } = await api(`/alerts/${alertIds[0]}`);
-	let id;
-	for (let i = 0; i < 10 && !id; i++) {
-		const list = await api(
-			`${THREAD_RECORDS_PATH}?incidentId=${incidentId}&limit=5`,
-		);
-		id = list.data?.[0]?.id;
-		if (!id) await sleep(500);
-	}
-	if (!id)
-		({ investigationId: id } = await api(
-			`/incidents/${incidentId}/investigate`,
-			{
-				method: "POST",
-				body: {},
-			},
-		));
-	return /** @type {string} */ (id);
-}
-
-async function alertCase() {
-	const id = await fire();
+	const { investigationId: id } = await api(
+		`/incidents/${incident.id}/investigate`,
+		{
+			method: "POST",
+			body: {},
+		},
+	);
 	threads.add(id);
 	await ended(id);
 	const evs = await events(api, id);
 	const first = evs.find((e) => e.kind === "session_opened");
 	check(
-		"alert run: how new, cause first",
+		"report run: how new, cause first",
 		first?.how === "new" && first?.cause === "first",
 		first && { how: first.how, cause: first.cause },
 	);
 	const firstInput = evs.find((e) => e.kind === "turn_input");
 	check(
-		"alert run: session_opened before its first turn_input",
+		"report run: session_opened before its first turn_input",
 		evs.indexOf(first) < evs.indexOf(firstInput),
 	);
 	const b = await body(id, firstInput);
 	check(
-		"alert run: the first body has a non-empty system part",
+		"report run: the first body has a non-empty system part",
 		b.parts.some((p) => p.type === "system" && p.text.trim()),
 		b.parts.map((p) => p.type),
 	);
 	const t1 = (await events(api, id)).find((e) => e.kind === "turn_input");
-	check("alert run: attempt 1", t1.attempt === 1);
+	check("report run: attempt 1", t1.attempt === 1);
 
 	let o = (await followUp(id, {})).opened[0];
 	check(
@@ -1278,7 +1228,7 @@ async function main() {
 	if (!workspace) throw new Error("Set PRISMALENS_HOME.");
 	({ api } = await connect(url));
 	started = Date.now();
-	// Claude Code takes the brief as its system prompt, so the alert case can see a system part.
+	// Claude Code takes the brief as its system prompt, so the report case can see a system part.
 	await api("/settings/harness/check", {
 		method: "POST",
 		body: { id: "claude-code" },
@@ -1293,7 +1243,7 @@ async function main() {
 		return;
 	}
 	const before = dbSize();
-	await alertCase();
+	await reportCase();
 	await chatCase();
 	await agentSwitchCase();
 	await brokenLoadCase();

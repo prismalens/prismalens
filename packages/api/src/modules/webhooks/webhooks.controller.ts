@@ -7,10 +7,6 @@ import { Implement, implement, ORPCError } from "@orpc/nest";
 import type { PrometheusAlert } from "@prismalens/contracts";
 import { webhooksContract } from "@prismalens/contracts";
 import { Public } from "../../core/auth/public.decorator.js";
-import * as clock from "../../core/clock.js";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
-import { WEBHOOK_LAST_DELIVERY_KEY } from "../../shared/constants/routes.js";
 import { WebhookSignatureGuard } from "./webhook-signature.guard.js";
 import { WebhookThrottleGuard } from "./webhook-throttle.guard.js";
 import { WebhooksService } from "./webhooks.service.js";
@@ -25,11 +21,7 @@ import { WebhooksService } from "./webhooks.service.js";
 export class WebhooksController {
 	private readonly logger = new Logger(WebhooksController.name);
 
-	constructor(
-		private readonly webhooksService: WebhooksService,
-		private readonly telemetry: TelemetryService,
-		private readonly prisma: PrismaService,
-	) {}
+	constructor(private readonly webhooksService: WebhooksService) {}
 
 	@Implement({
 		prometheus: webhooksContract.prometheus,
@@ -42,9 +34,6 @@ export class WebhooksController {
 					this.logger.log(
 						`Received Prometheus webhook with ${input.alerts?.length ?? 0} alerts`,
 					);
-					// Once per install, ever — never the alert, never per alert, and
-					// never a timestamp that would leak this install's alert cadence.
-					await this.telemetry.captureFirstWebhook("prometheus");
 					const idempotencyKey = this.idempotencyKeyFrom(context);
 
 					// Process each Prometheus alert through the Prometheus alert handler.
@@ -85,7 +74,6 @@ export class WebhooksController {
 						}
 					}
 
-					await this.rememberDelivery(alerts.length, alertIds.length);
 					if (retryable) throw retryable;
 
 					return {
@@ -96,29 +84,6 @@ export class WebhooksController {
 				},
 			),
 		};
-	}
-
-	/** Settings, Alert sources reads this back as "Last delivery" (study-v3 §7). Advisory. */
-	private async rememberDelivery(received: number, accepted: number) {
-		const value = JSON.stringify({
-			at: clock.date().toISOString(),
-			received,
-			accepted,
-		});
-		await this.prisma.setting
-			.upsert({
-				where: { key: WEBHOOK_LAST_DELIVERY_KEY },
-				update: { value, type: "json" },
-				create: {
-					key: WEBHOOK_LAST_DELIVERY_KEY,
-					value,
-					type: "json",
-					category: "general",
-				},
-			})
-			.catch((err) =>
-				this.logger.warn(`Could not record the last delivery: ${err}`),
-			);
 	}
 
 	/**

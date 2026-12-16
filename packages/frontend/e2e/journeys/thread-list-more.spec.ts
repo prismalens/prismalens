@@ -12,9 +12,9 @@ import { test } from "../steps/fixtures";
 import {
 	type Detail,
 	detail,
-	fireIncident,
 	QUIET,
 	resolveIncident,
+	storedAlertCase,
 } from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
@@ -396,8 +396,6 @@ test.describe("#1020 — thread list journeys (more)", () => {
 
 	test("5. Operations stays visible after closing the only alert incident on a fresh profile; Settings stays below the list and c or Ctrl Shift O opens Home", async ({
 		page,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		// Only this journey's incident can reveal Operations on the seeded stack.
@@ -485,7 +483,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			await expect(page).toHaveURL(url);
 		}
 
-		const incident = await fireIncident(page, alertmanager, deliverWebhook, {
+		const incident = await storedAlertCase(page, {
 			name: unique("SidebarOperations"),
 			service: QUIET,
 			quiet: true,

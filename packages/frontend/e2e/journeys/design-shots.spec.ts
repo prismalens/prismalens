@@ -11,11 +11,11 @@ import { test } from "../steps/fixtures";
 import {
 	acknowledge,
 	ensureService,
-	fireIncident,
 	LIVE,
 	openBoard,
 	QUIET,
 	resolveIncident,
+	storedAlertCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
@@ -129,7 +129,7 @@ test("ordinary thread and composer shots", async ({ page, agents }) => {
 		}
 	}
 });
-test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
+test("design shots", async ({ page, agents }) => {
 	mkdirSync(OUT, { recursive: true });
 	agents.install(["claude-agent-acp"], "claude");
 	let res = await page.request.post("/api/settings/harness/check", {
@@ -145,7 +145,7 @@ test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 	});
 	expect(res.ok(), await res.text()).toBe(true);
 
-	const done = await fireIncident(page, alertmanager, deliverWebhook, {
+	const done = await storedAlertCase(page, {
 		name: "BooklogrApiLatencyP99High",
 		service: LIVE,
 		severity: "critical",
@@ -157,7 +157,7 @@ test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 		(r) => r.status === "completed",
 		"the done run",
 	);
-	const live = await fireIncident(page, alertmanager, deliverWebhook, {
+	const live = await storedAlertCase(page, {
 		name: "BooklogrCacheMissSpike",
 		service: LIVE,
 		severity: "warning",
@@ -170,7 +170,7 @@ test("design shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 		"the live run",
 	);
 	// A reportless run stopped by the operator: both verbs act on it (#673 w59).
-	const stopped = await fireIncident(page, alertmanager, deliverWebhook, {
+	const stopped = await storedAlertCase(page, {
 		name: "BooklogrQueueLag",
 		service: LIVE,
 		severity: "warning",
@@ -271,12 +271,7 @@ async function freshTelemetry(page: Page) {
 	);
 }
 
-it("design shots D2", async ({
-	page,
-	agents,
-	alertmanager,
-	deliverWebhook,
-}) => {
+it("design shots D2", async ({ page, agents }) => {
 	mkdirSync(OUT, { recursive: true });
 	agents.install(["claude-agent-acp"], "claude");
 	const res = await page.request.post("/api/settings/harness/check", {
@@ -305,14 +300,14 @@ it("design shots D2", async ({
 	await shots("first-run", "/new", "telemetry-consent");
 	await page.unrouteAll();
 
-	const done = await fireIncident(page, alertmanager, deliverWebhook, {
+	const done = await storedAlertCase(page, {
 		name: "WalkOutOfOrder",
 		service: LIVE,
 		severity: "high",
 		session: "success",
 	});
 	await waitForRun(page, done.id, (r) => r.status === "completed", "done");
-	const ended = await fireIncident(page, alertmanager, deliverWebhook, {
+	const ended = await storedAlertCase(page, {
 		name: "BooklogrApiLatencyP99High",
 		service: LIVE,
 		severity: "critical",
@@ -322,13 +317,13 @@ it("design shots D2", async ({
 	await resolveIncident(page, ended.id, {
 		actualCause: "Pool size reduced to 1 while the server uses 8 threads.",
 	});
-	await fireIncident(page, alertmanager, deliverWebhook, {
+	await storedAlertCase(page, {
 		name: "WalkPicker",
 		service: QUIET,
 		severity: "warning",
 		quiet: true,
 	});
-	const live = await fireIncident(page, alertmanager, deliverWebhook, {
+	const live = await storedAlertCase(page, {
 		name: "BooklogrCacheMissSpike",
 		service: LIVE,
 		severity: "warning",
