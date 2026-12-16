@@ -113,9 +113,7 @@ export class IncidentsService {
 	 * Create a new incident
 	 */
 	async create(dto: CreateIncidentDto): Promise<Incident> {
-		// Atomic incident number assignment with retry on unique constraint violation.
-		// Uses transaction to minimize the race window between reading max number
-		// and creating the incident. Retries handle concurrent webhook bursts.
+		// Concurrent creators can read the same maximum number. Retry on conflict.
 		const MAX_RETRIES = 3;
 
 		for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {

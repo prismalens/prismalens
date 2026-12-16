@@ -921,7 +921,7 @@ export const barItems = defineClosed(
 		"18.2": {
 			category: "18",
 			mark: "static",
-			text: "Pages:\n   - Models: a default per use (new thread, alert run, organizer, delegate);\n   - Permissions: the ladder with one-line meanings, a per-agent default and the alert-run ask policy;\n   - Agent-started threads: may start, at once per starter, at once in total, a day, messages per pair;\n   - Agents, Appearance, Notifications;\n   - Keyboard shortcuts: list, search, remap and reset.",
+			text: "Pages:\n   - Models: a default per use (new thread, organizer, delegate);\n   - Permissions: the ladder with one-line meanings, a per-agent default and unattended GitHub access;\n   - Agent-started threads: may start, at once per starter, at once in total, a day, messages per pair;\n   - Agents, Appearance, Notifications;\n   - Keyboard shortcuts: list, search, remap and reset.",
 		},
 		"18.3": {
 			category: "18",

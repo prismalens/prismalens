@@ -12,15 +12,6 @@ export const modelsNewThread = define.setting({
 	also: "model default agent next run",
 });
 
-export const modelsAlertRun = define.setting({
-	id: "models.alertRun",
-	page: "models",
-	anchor: "models-use-alert",
-	label: "Alert run",
-	sentence: "Runs an alert starts, with nobody watching.",
-	also: "model incident unattended",
-});
-
 export const modelsThreadTitles = define.setting({
 	id: "models.threadTitles",
 	page: "models",

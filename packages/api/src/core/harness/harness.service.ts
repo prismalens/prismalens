@@ -88,7 +88,6 @@ import {
 	UNATTENDED_TURN_MINUTES,
 	type UnattendedTurnMinutes,
 	type UseDefault,
-	UseDefaultSchema,
 } from "@prismalens/contracts/schemas";
 import {
 	CheckNotIsolatedError,
@@ -127,6 +126,7 @@ import {
 	REFRESH_MINUTES,
 	type RefreshMinutes,
 } from "./harness-refresh.service.js";
+import { cleanUseDefaults } from "./use-defaults.js";
 
 /** How long a remembered "ready" stands before a run checks again; "not ready" is never reused (#673 w9). */
 export const READY_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -167,9 +167,9 @@ export interface AgentRuntime {
 	launchArgs?: string[];
 	/** Recorded as `fidelity.runtime`; null when Settings set nothing for this agent. */
 	note: RunRuntimeNote | null;
-	/** The host let alert and schedule runs keep the GitHub token (#1020). */
+	/** The host let scheduled runs keep the GitHub token (#1020). */
 	unattendedGithub?: boolean;
-	/** How long an alert's or a schedule's turn may run (#1334); absent is the default. */
+	/** How long a scheduled turn may run (#1334); absent is the default. */
 	unattendedTurnLimitMs?: number;
 	/** Settings → Agent → Advanced; absent is the agent's own default (#1024 spec B). */
 	subagentLimits?: {
@@ -211,13 +211,11 @@ export interface HarnessSettings {
 	localAgent?: LocalAgent;
 	/** Only pass named variables to the agent (#817); off by default. */
 	strictEnv?: boolean;
-	/** Stored only when on: alert and schedule runs keep the GitHub token (#1020). */
+	/** Stored only when on: scheduled runs keep the GitHub token (#1020). */
 	unattendedGithub?: boolean;
-	/** Stored only when `wait`: an alert-started run's asks wait for a person (#1020). */
-	alertAsks?: "wait";
 	/** Stored only when off: runs a restart cut off resume by default (#981). */
 	resumeAfterRestart?: boolean;
-	/** Stored only when not the default: minutes an alert's or a schedule's turn may run (#1334). */
+	/** Stored only when not the default: minutes a scheduled turn may run (#1334). */
 	unattendedTurnMinutes?: UnattendedTurnMinutes;
 	/** A long-idle thread with a large context (#1024); absent asks. */
 	coldResume?: "ask" | "compact" | "send";
@@ -359,7 +357,6 @@ export interface HarnessSettingsPatch {
 	localAgent?: LocalAgent | null;
 	strictEnv?: boolean;
 	unattendedGithub?: boolean;
-	alertAsks?: "decide" | "wait";
 	resumeAfterRestart?: boolean;
 	/** `null` goes back to the default. */
 	unattendedTurnMinutes?: UnattendedTurnMinutes | null;
@@ -401,7 +398,6 @@ const RUNTIME_FIELDS = [
 	"localAgent",
 	"strictEnv",
 	"unattendedGithub",
-	"alertAsks",
 	"resumeAfterRestart",
 	"unattendedTurnMinutes",
 	"subagentDepth",
@@ -413,19 +409,6 @@ const RUNTIME_FIELDS = [
 	"cleanProfile",
 	"refreshMinutes",
 ] as const satisfies readonly (keyof HarnessSettingsPatch)[];
-
-/** Per-use defaults that still name a known agent; `null` or junk drops the use. */
-function cleanUseDefaults(raw: unknown): Partial<Record<ModelUse, UseDefault>> {
-	if (!raw || typeof raw !== "object") return {};
-	const out: Partial<Record<ModelUse, UseDefault>> = {};
-	for (const use of MODEL_USES) {
-		const parsed = UseDefaultSchema.safeParse(
-			(raw as Record<string, unknown>)[use],
-		);
-		if (parsed.success) out[use] = parsed.data;
-	}
-	return out;
-}
 
 /** The stored thread-title block; junk reads as the defaults. */
 function cleanThreadTitles(raw: unknown): ThreadTitleSettings {
@@ -1510,7 +1493,6 @@ export class HarnessService implements OnApplicationBootstrap {
 				...(localAgent ? { localAgent } : {}),
 				...(parsed.strictEnv === true ? { strictEnv: true } : {}),
 				...(parsed.unattendedGithub === true ? { unattendedGithub: true } : {}),
-				...(parsed.alertAsks === "wait" ? { alertAsks: "wait" as const } : {}),
 				...(parsed.resumeAfterRestart === false
 					? { resumeAfterRestart: false }
 					: {}),
@@ -1674,9 +1656,6 @@ export class HarnessService implements OnApplicationBootstrap {
 			...((patch.strictEnv ?? current.strictEnv) ? { strictEnv: true } : {}),
 			...((patch.unattendedGithub ?? current.unattendedGithub)
 				? { unattendedGithub: true }
-				: {}),
-			...((patch.alertAsks ?? current.alertAsks) === "wait"
-				? { alertAsks: "wait" as const }
 				: {}),
 			...((patch.resumeAfterRestart ?? current.resumeAfterRestart) === false
 				? { resumeAfterRestart: false }

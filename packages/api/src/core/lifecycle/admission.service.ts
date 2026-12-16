@@ -10,7 +10,7 @@ interface DispatchHandle {
 
 /**
  * Whether dispatch may claim new work (#724). An update install drains it:
- * webhooks, manual starts, wakes and schedules still queue their jobs, and the
+ * manual starts, wakes and schedules still queue their jobs, and the
  * loop claims none until admission is restored or the next process boots.
  */
 @Injectable()

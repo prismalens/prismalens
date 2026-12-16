@@ -293,7 +293,7 @@ async function openModels(page: Page): Promise<void> {
 	});
 }
 
-/** Settings, Permissions: each agent's default level and what alert runs do (#1101 cat 18). */
+/** Settings, Permissions: each agent's default level (#1101 cat 18). */
 async function openPermissions(page: Page): Promise<void> {
 	await page.goto("/settings?tab=permissions");
 	await expect(page.getByTestId("permissions-settings")).toBeVisible({
@@ -1275,25 +1275,6 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 			page.getByRole("option", { name: "Default", exact: true }),
 		).toHaveCount(0);
 		await page.keyboard.press("Escape");
-	});
-
-	test("Permissions states the alert-run rule (#818)", async ({ page }) => {
-		await serveHarnesses(page, RUNNABLE, {
-			runnable: true,
-			harness: "opencode",
-			pinned: false,
-			pinnedBy: null,
-			blockedReason: null,
-		});
-		await serveHarnessSettings(page, { harness: "auto" });
-		await openPermissions(page);
-
-		const level = page.getByTestId("permissions-alert-level");
-		await expect(level.getByTestId("setting-about")).toHaveAttribute(
-			"aria-description",
-			"Auto: nobody is there to answer, so an alert run never asks for more",
-		);
-		await expect(level).toContainText("Auto");
 	});
 
 	test("renders description line variants for Permission across harnesses (#673 w21)", async ({

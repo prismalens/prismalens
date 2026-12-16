@@ -198,13 +198,7 @@ describe("creating a run while a reset is in progress", () => {
 		);
 	});
 
-	/**
-	 * #662 review (claude lane): `incidentId` is validated as a UUID and not for
-	 * existence, so a stale or mistyped one hits the same P2003. Answering that
-	 * with "a reset is in progress" is wrong and unactionable — retrying never
-	 * helps — and on the webhook path, which swallows this error, a genuine
-	 * referential problem would disappear into a log line.
-	 */
+	// A well-formed but stale incident ID also causes P2003 (#662).
 	it("re-throws a foreign key violation when no reset happened", async () => {
 		const service = investigations({
 			settings: quiet(false),

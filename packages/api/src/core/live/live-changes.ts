@@ -125,7 +125,7 @@ export function mergeChanges(a: LiveChange, b: LiveChange): LiveChange {
 }
 
 /**
- * Collects change hints and sends them at most once per window, so a webhook
+ * Collects change hints and sends them at most once per window, so a transaction
  * that writes ten rows wakes each browser once. Frames carry a cursor and the
  * last 1024 stay in a ring, so a reconnect replays what it missed (#1181).
  */

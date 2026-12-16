@@ -2,10 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * One workspace, one process (#605 edge 5). Two `pl up` on one workspace share
- * a SQLite file, a dispatch loop that fails the other's "running" rows on boot,
- * and a webhook token. The lock is a file holding the owner's pid; a lock whose
- * pid is gone (crash, SIGKILL, reboot) is stale and taken over.
+ * Two processes can each fail the other's running jobs on boot (#605).
+ * Reclaim a lock when its owner is gone or its PID was reused. A malformed
+ * record has no reliable owner, so it can be reclaimed after 30 seconds.
  *
  * Two races decide the shape of this (review on #662):
  *
