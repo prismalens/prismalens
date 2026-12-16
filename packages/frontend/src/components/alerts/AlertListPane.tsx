@@ -16,8 +16,6 @@ import { type ReactNode, useMemo, useState } from "react";
 import { LinkToProject } from "@/components/alerts/LinkToProject";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
-import { surfaceEntries } from "@/components/kit/registry";
-import { Surface } from "@/components/kit/Surface";
 import { Mono } from "@/components/shared/Mono";
 import { LaneHeader, useLaneFolded } from "@/components/shared/ServiceLanes";
 import { Empty, Loading, Problem } from "@/components/shared/State";
@@ -31,20 +29,14 @@ import { formatClock, formatDate } from "@/lib/format-time";
 import { alertLanes } from "@/lib/service-lanes";
 import { cn } from "@/lib/utils";
 import type { AlertsSearch } from "@/routes/_authenticated/alerts/route";
-import { useAlertCtx } from "./use-alert-ctx";
 
 export interface AlertListPaneProps {
-	selectedId: string | null;
 	className?: string;
-	/** In the sidebar one line a row; as a page, the state, incident and age under it. */
-	variant?: "sidebar" | "page";
-	/** As a page with no alerts and no filter: shown under the empty line. A prop, so the sidebar never loads it. */
 	whenEmpty?: ReactNode;
 }
 
 /** The list query from the frame's search. `unassigned` filters server-side (limit caps at 100). */
 export function useAlertWindow() {
-	// The sidebar renders the list before the alerts route matches.
 	const search: AlertsSearch =
 		useSearch({ from: "/_authenticated/alerts", shouldThrow: false }) ?? {};
 	return {
@@ -89,45 +81,20 @@ const GROUPS: {
 	},
 ];
 
-/**
- * The alert list: firing first, one row each. The sidebar's list from 1280,
- * and the page itself on narrower screens, never both (study-v3 §8).
- */
-export function AlertListPane({
-	selectedId,
-	className,
-	variant = "page",
-	whenEmpty,
-}: AlertListPaneProps) {
+export function AlertListPane({ className, whenEmpty }: AlertListPaneProps) {
 	const navigate = useNavigate();
-	const sidebar = variant === "sidebar";
 	const { search, listInput } = useAlertWindow();
-	const keep = {
-		tab: search.tab,
-		status: search.status,
-		severity: search.severity,
-	};
 	const interval = useLiveRefreshInterval();
 	const { data, isLoading, error, refetch } = useQuery({
 		...orpc.alerts.list.queryOptions({ input: listInput }),
 		refetchInterval: interval,
 	});
-	const stats = useQuery({
-		...orpc.alerts.getStats.queryOptions({ input: {} }),
-		enabled: sidebar,
-	});
-	const none = stats.data?.total === 0;
 	const alerts = data?.data ?? [];
 	const rows = useMemo(() => orderAlerts(alerts), [alerts]);
 	const empty = !isLoading && !(error && !data) && rows.length === 0;
 	const unfiltered =
 		!search.status && !search.severity && search.tab !== "unmapped";
 
-	const { ctxOf } = useAlertCtx();
-	const rowCtx = (alert: AlertWithRelations) =>
-		ctxOf(alert, { listed: true, search: keep });
-	const open = (alert: AlertWithRelations) =>
-		navigate({ to: "/alerts/$id", params: { id: alert.id }, search: keep });
 	const { alertsGroupBy } = useLayoutPrefs();
 	const grouped = alertsGroupBy === "service";
 	const laneFolded = useLaneFolded("alerts");
@@ -148,11 +115,11 @@ export function AlertListPane({
 	const folded = useMemo(
 		() =>
 			lanes.map((l) =>
-				sidebar || unfold
+				unfold
 					? l.items.map((alert) => ({ alert, repeats: 0 }))
 					: foldAlerts(l.items),
 			),
-		[lanes, sidebar, unfold],
+		[lanes, unfold],
 	);
 	const foldedAway = folded.reduce(
 		(n, l) => n + l.reduce((m, f) => m + f.repeats, 0),
@@ -167,19 +134,20 @@ export function AlertListPane({
 	);
 	const { cursor, pointAt } = useListKeyboard(flat.length, (i) => {
 		const row = flat[i];
-		if (row) open(row);
+		if (row?.incident)
+			void navigate({ to: "/incidents/$id", params: { id: row.incident.id } });
 	});
 
 	const alertCard = (fold: FoldedAlert, index: number) => {
 		const { alert } = fold;
+		const incident = alert.incident;
 		const n = fold.repeats + 1;
 		return (
 			<ListCard
 				key={alert.id}
 				testId="alert-row"
 				title={alert.title}
-				menu={surfaceEntries("alert.row", "more", rowCtx(alert))}
-				selected={alert.id === selectedId || cursor === index}
+				selected={cursor === index}
 				icon={
 					<Mark
 						id="severity"
@@ -187,18 +155,20 @@ export function AlertListPane({
 						word={SEVERITY_LABEL[alert.severity]}
 					/>
 				}
-				link={(title) => (
-					<Link
-						to="/alerts/$id"
-						params={{ id: alert.id }}
-						search={keep}
-						onMouseEnter={() => pointAt(index)}
-						aria-current={alert.id === selectedId ? "page" : undefined}
-						data-testid="alert-row-link"
-					>
-						{title}
-					</Link>
-				)}
+				link={
+					incident
+						? (title) => (
+								<Link
+									to="/incidents/$id"
+									params={{ id: incident.id }}
+									onMouseEnter={() => pointAt(index)}
+									data-testid="alert-incident-link"
+								>
+									{title}
+								</Link>
+							)
+						: undefined
+				}
 				meta={
 					<span
 						className="flex min-w-0 items-center gap-2.5"
@@ -239,71 +209,6 @@ export function AlertListPane({
 		);
 	};
 
-	const alertRow = (alert: AlertWithRelations, index: number) => {
-		const selected = alert.id === selectedId;
-		const service = alert.service
-			? alert.service.displayName || alert.service.name
-			: "No service";
-		const row = (
-			<Link
-				key={alert.id}
-				to="/alerts/$id"
-				params={{ id: alert.id }}
-				search={keep}
-				onMouseEnter={() => pointAt(index)}
-				aria-current={selected ? "page" : undefined}
-				data-testid="alert-row-link"
-				data-cursor={cursor === index ? "true" : undefined}
-				ref={selected ? scrollIntoView : undefined}
-				className={cn(
-					"group/row flex min-w-0 items-start gap-2.5 rounded-control px-2 py-1.5 text-body text-text-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1",
-					cursor === index && "bg-surface-3 text-text-1",
-					selected && "bg-surface-4 text-text-1 hover:bg-surface-4",
-				)}
-			>
-				<Mark
-					id="severity"
-					state={alert.severity}
-					word={SEVERITY_LABEL[alert.severity]}
-					className="mt-0.5"
-				/>
-				<span className="min-w-0 flex-1">
-					<span className="block truncate" data-testid="alert-row-title">
-						{alert.title}
-					</span>
-					<span
-						className={cn(
-							"flex min-w-0 items-center gap-2 text-meta text-text-3 group-hover/row:text-text-2",
-							(selected || cursor === index) && "text-text-2",
-						)}
-					>
-						{!sidebar && alert.incident && (
-							<Mono className="shrink-0">INC-{alert.incident.number}</Mono>
-						)}
-						<span className="min-w-0 truncate" data-testid="alert-row-meta">
-							{service}, {when(alert)}
-						</span>
-					</span>
-				</span>
-			</Link>
-		);
-		const withMenu = (
-			<Surface key={alert.id} id="alert.row" ctx={rowCtx(alert)}>
-				{row}
-			</Surface>
-		);
-		if (alert.service) return withMenu;
-		return (
-			<div key={alert.id} className="group/alert relative">
-				{withMenu}
-				<LinkToProject
-					labels={alert.labels}
-					className="absolute top-1.5 right-2 hidden group-focus-within/alert:flex group-hover/alert:flex max-md:flex"
-				/>
-			</div>
-		);
-	};
-
 	let index = 0;
 	return (
 		<section
@@ -312,10 +217,7 @@ export function AlertListPane({
 			aria-label="Alerts"
 		>
 			<div
-				className={cn(
-					"min-h-0 flex-1",
-					!sidebar && "overflow-y-auto px-2 pb-6 md:px-4",
-				)}
+				className="min-h-0 flex-1 overflow-y-auto px-2 pb-6 md:px-4"
 				data-testid="alert-list"
 			>
 				{isLoading && <Loading className="px-4" />}
@@ -327,53 +229,35 @@ export function AlertListPane({
 					/>
 				)}
 				{/* No alert at all: the page's own empty state says it once. */}
-				{empty && !(sidebar && none) && (
+				{empty && (
 					<Empty
 						className="px-4"
 						text="No alerts found."
 						testId="alerts-empty-state"
 					/>
 				)}
-				{!sidebar && unfiltered && empty && whenEmpty}
-				{lanes.map((lane, i) =>
-					sidebar ? (
-						<section
-							key={lane.id}
-							className="mx-2 mt-2 rounded-surface bg-surface-2 p-1 shadow-raised"
-							data-testid={lane.testId}
-						>
-							<LaneHeader
-								view="alerts"
-								id={lane.id}
-								name={lane.name}
-								count={lane.items.length}
-								className="h-6 px-2 pt-0 pb-0"
-							/>
-							{!laneFolded(lane.id) &&
-								lane.items.map((alert) => alertRow(alert, index++))}
-						</section>
-					) : (
-						<section
-							key={lane.id}
-							className="mt-2 flex flex-col gap-1"
-							data-testid={lane.testId}
-						>
-							<LaneHeader
-								view="alerts"
-								id={lane.id}
-								name={lane.name}
-								count={lane.items.length}
-								className="h-6 px-0 pt-0 pb-0"
-							/>
-							{!laneFolded(lane.id) && (
-								<ListGrid label={lane.name} wide>
-									{(folded[i] ?? []).map((f) => alertCard(f, index++))}
-								</ListGrid>
-							)}
-						</section>
-					),
-				)}
-				{!sidebar && (foldedAway > 0 || unfold) && (
+				{unfiltered && empty && whenEmpty}
+				{lanes.map((lane, i) => (
+					<section
+						key={lane.id}
+						className="mt-2 flex flex-col gap-1"
+						data-testid={lane.testId}
+					>
+						<LaneHeader
+							view="alerts"
+							id={lane.id}
+							name={lane.name}
+							count={lane.items.length}
+							className="h-6 px-0 pt-0 pb-0"
+						/>
+						{!laneFolded(lane.id) && (
+							<ListGrid label={lane.name} wide>
+								{(folded[i] ?? []).map((f) => alertCard(f, index++))}
+							</ListGrid>
+						)}
+					</section>
+				))}
+				{(foldedAway > 0 || unfold) && (
 					<Button
 						variant="text"
 						size="sm"
@@ -427,11 +311,6 @@ export function dayOrClock(at: string): string {
 	return d.toDateString() === new Date().toDateString()
 		? formatClock(d)
 		: formatDate(d);
-}
-
-/** The open row stays in view when the record changes under it (L31). */
-function scrollIntoView(el: HTMLElement | null) {
-	el?.scrollIntoView({ block: "nearest" });
 }
 
 /** When an alert's state began: a cleared alert's clear time, else its fire time (#673 walk 4). */

@@ -842,7 +842,10 @@ Then(
 Then(
 	/^"DeepSeek V4\.1 Flash \(free\)" carries the warning "(.+)" and the picker ticks one model by its name, with no Default row$/,
 	async ({ page }, warning: string) => {
-		await openPicker(page);
+		await page
+			.getByTestId("docked-composer")
+			.getByTestId("agent-picker")
+			.click();
 		const free = await row(
 			page,
 			"OpenCode",

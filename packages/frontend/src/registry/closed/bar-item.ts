@@ -956,7 +956,7 @@ export const barItems = defineClosed(
 		"19.1": {
 			category: "19",
 			mark: "checked",
-			text: "One overlay for threads, incidents, alerts, projects, schedules and actions, with type tabs and recents when empty.",
+			text: "One overlay for threads, incidents, projects, schedules and actions, with type tabs and recents when empty.",
 		},
 		"19.2": {
 			category: "19",
@@ -991,7 +991,7 @@ export const barItems = defineClosed(
 		"20.4": {
 			category: "20",
 			mark: "checked",
-			text: "Service, incident and alert rows open, on right-click, the same action list as their page's menu; an action that needs the page opens it and runs there.",
+			text: "Service and incident rows open, on right-click, the same action list as their page's menu; an action that needs the page opens it and runs there.",
 		},
 		"21.1": {
 			category: "21",

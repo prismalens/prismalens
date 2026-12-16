@@ -16,7 +16,6 @@ import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { Transcript } from "@/components/investigation/Transcript";
 import { RunStrip } from "@/components/run/RunStrip";
-import { TriggerCard } from "@/components/run/TriggerCard";
 import { Ring } from "@/components/shared/Ring";
 import { Blank, Empty, Loading, Problem } from "@/components/shared/State";
 import { StateWord } from "@/components/shared/StateWord";
@@ -230,15 +229,6 @@ function Sections() {
 						))}
 					</div>
 				</div>
-			</Section>
-
-			<Section title="What started a thread">
-				<ul className="flex flex-col gap-3">
-					<TriggerCard
-						incident={incident("CheckoutLatencyHigh", "prometheus")}
-					/>
-					<TriggerCard incident={incident("CI failed on main", "github")} />
-				</ul>
 			</Section>
 
 			<Section title="Run strip">

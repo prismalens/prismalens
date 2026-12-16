@@ -15,7 +15,6 @@ const h = vi.hoisted(() => ({
 	navigate: vi.fn(),
 	repoArgs: [] as Array<Record<string, unknown>>,
 	incidents: [] as Array<Record<string, unknown>>,
-	alerts: [] as Array<Record<string, unknown>>,
 	threads: [
 		{ id: "t1", title: "Why the pool", kind: "chat" },
 		{ id: "t2", title: "Checkout down", kind: "report" },
@@ -29,17 +28,10 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/hooks/use-layout-prefs", () => ({
 	useLayoutPrefs: () => ({ bottomPanel: false, setBottomPanel: vi.fn() }),
 }));
-// The palette's server searches: only the `{ limit: 1 }` existence probes of
-// incidents and alerts answer, from h.incidents and h.alerts.
 vi.mock("@tanstack/react-query", () => ({
 	useQuery: (opts: { queryKey?: [string, { limit?: number } | undefined] }) => {
 		const [route, input] = opts.queryKey ?? [];
-		const rows =
-			route === "incidents.list"
-				? h.incidents
-				: route === "alerts.list"
-					? h.alerts
-					: undefined;
+		const rows = route === "incidents.list" ? h.incidents : undefined;
 		return {
 			data:
 				rows && input?.limit === 1
@@ -57,7 +49,6 @@ vi.mock("@/lib/api/orpc-client", () => {
 	return {
 		orpc: {
 			incidents: { list: route("incidents.list") },
-			alerts: { list: route("alerts.list") },
 			schedules: { list: route("schedules.list") },
 			threads: { searchMessages: route("threads.searchMessages") },
 		},
@@ -124,7 +115,6 @@ const THREADS = [...h.threads];
 beforeEach(() => {
 	h.threads = [...THREADS];
 	h.incidents = [];
-	h.alerts = [];
 	h.navigate.mockClear();
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -235,7 +225,6 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 				status: "open",
 			},
 		];
-		h.alerts = [{ id: "a1", title: "High error rate" }];
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
 			root.render(<ThreadSearch open onOpenChange={() => {}} />),
@@ -254,7 +243,6 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 			"Pull requests",
 			"Messages",
 			"Incidents",
-			"Alerts",
 			"Projects",
 			"Schedules",
 			"Actions",
@@ -336,7 +324,7 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 });
 
 describe("the palette's type tabs on a fresh workspace (#1239)", () => {
-	it("shows neither Incidents nor Alerts with no record of either, and Tab walks the rendered tabs only", async () => {
+	it("hides Incidents until one exists, and Tab walks the rendered tabs only", async () => {
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
 			root.render(<ThreadSearch open onOpenChange={() => {}} />),

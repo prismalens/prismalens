@@ -2,28 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import { Controller } from "@nestjs/common";
-import { Implement, implement, ORPCError } from "@orpc/nest";
+import { Implement, implement } from "@orpc/nest";
 import {
-	ALERT_ACTION_FROM,
+	type Alert,
+	type AlertWithRelations,
 	alertsContract,
-	canAlertAction,
 } from "@prismalens/contracts";
-import type {
-	Alert,
-	AlertDetail,
-	AlertWithRelations,
-} from "@prismalens/contracts/schemas";
 import type { Alert as PrismaAlert } from "@prismalens/database";
 import { AlertsService } from "./alerts.service.js";
-import type { UpdateAlertDto } from "./dto/index.js";
-import { IncidentCorrelationService } from "./incident-correlation.service.js";
 
 @Controller()
 export class AlertsController {
-	constructor(
-		private readonly alertsService: AlertsService,
-		private readonly incidentCorrelation: IncidentCorrelationService,
-	) {}
+	constructor(private readonly alertsService: AlertsService) {}
 
 	/**
 	 * Implement the entire alerts contract
@@ -57,141 +47,11 @@ export class AlertsController {
 				};
 			}),
 
-			// GET /alerts/uncorrelated - List uncorrelated alerts
-			listUncorrelated: implement(alertsContract.listUncorrelated).handler(
-				async ({ input }) => {
-					const alerts = await this.alertsService.findUncorrelated(input.limit);
-					return alerts.map((a) => this.serializeAlert(a));
-				},
-			),
-
 			// GET /alerts/stats - Get alert statistics
 			getStats: implement(alertsContract.getStats).handler(async () => {
 				return this.alertsService.getStats();
 			}),
-
-			// GET /alerts/:id - Get a single alert
-			get: implement(alertsContract.get).handler(async ({ input }) => {
-				const alert = await this.alertsService.findById(input.id);
-				if (!alert) {
-					throw new ORPCError("NOT_FOUND", {
-						message: `Alert ${input.id} not found`,
-					});
-				}
-				return {
-					...this.serializeAlertWithRelations(alert),
-					// No rule table survives the deferral of the correlation module
-					// (#608, C5 on #337) — nothing can suppress an alert any more.
-					suppressedBy: null,
-				} as AlertDetail;
-			}),
-
-			// PATCH /alerts/:id - Update an alert
-			update: implement(alertsContract.update).handler(async ({ input }) => {
-				const { id, ...updateData } = input;
-				const alert = await this.alertsService.update(
-					id,
-					updateData as UpdateAlertDto,
-				);
-				if (!alert) {
-					throw new ORPCError("NOT_FOUND", {
-						message: `Alert ${id} not found`,
-					});
-				}
-				return this.serializeAlert(alert);
-			}),
-
-			// POST /alerts/:id/acknowledge - Acknowledge an alert
-			acknowledge: implement(alertsContract.acknowledge).handler(
-				async ({ input }) => {
-					await this.refuseUnless("acknowledge", input.id);
-					const alert = await this.alertsService.acknowledge(input.id);
-					if (!alert) {
-						throw new ORPCError("NOT_FOUND", {
-							message: `Alert ${input.id} not found`,
-						});
-					}
-					return this.serializeAlert(alert);
-				},
-			),
-
-			// POST /alerts/:id/resolve - Resolve an alert
-			resolve: implement(alertsContract.resolve).handler(async ({ input }) => {
-				await this.refuseUnless("resolve", input.id);
-				const alert = await this.alertsService.resolve(input.id);
-				if (!alert) {
-					throw new ORPCError("NOT_FOUND", {
-						message: `Alert ${input.id} not found`,
-					});
-				}
-				return this.serializeAlert(alert);
-			}),
-
-			// POST /alerts/:id/correlate - Correlate an alert to an incident
-			correlate: implement(alertsContract.correlate).handler(
-				async ({ input }) => {
-					const alert = await this.alertsService.findById(input.id);
-					if (!alert) {
-						throw new ORPCError("NOT_FOUND", {
-							message: `Alert ${input.id} not found`,
-						});
-					}
-
-					// Already correlated?
-					if (alert.incidentId) {
-						return {
-							alert: this.serializeAlert(alert),
-							incidentId: alert.incident?.id,
-							incidentNumber: alert.incident?.number,
-							reason: "Already correlated",
-							isNewIncident: false,
-						};
-					}
-
-					const result = await this.incidentCorrelation.correlateAlert(alert);
-
-					const updatedAlert = await this.alertsService.findById(input.id);
-
-					return {
-						alert: this.serializeAlert(updatedAlert!),
-						incidentId: result.incidentId,
-						incidentNumber: result.incidentNumber,
-						reason: result.reason,
-						isNewIncident: result.isNewIncident,
-					};
-				},
-			),
-
-			// DELETE /alerts/:id - Delete an alert
-			delete: implement(alertsContract.delete).handler(async ({ input }) => {
-				const deleted = await this.alertsService.delete(input.id);
-				if (!deleted) {
-					throw new ORPCError("NOT_FOUND", {
-						message: `Alert ${input.id} not found`,
-					});
-				}
-				// Return void for DELETE
-			}),
 		};
-	}
-
-	/**
-	 * Serialize alert for API response
-	 * Converts Date objects to ISO strings
-	 */
-	/** The action rules are the contracts package's; the UI greys the same controls. */
-	private async refuseUnless(
-		action: keyof typeof ALERT_ACTION_FROM,
-		id: string,
-	): Promise<void> {
-		const alert = await this.alertsService.findById(id);
-		if (!alert) {
-			throw new ORPCError("NOT_FOUND", { message: `Alert ${id} not found` });
-		}
-		if (canAlertAction(action, alert.status)) return;
-		throw new ORPCError("CONFLICT", {
-			message: `Cannot ${action} an alert that is ${alert.status}; allowed from ${ALERT_ACTION_FROM[action].join(", ")}`,
-		});
 	}
 
 	private serializeAlert(alert: PrismaAlert): Alert {

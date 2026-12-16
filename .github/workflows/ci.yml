@@ -450,22 +450,25 @@ jobs:
 
       - run: pnpm turbo run build --filter=@prismalens/api...
 
-      # One mirror of the image's failover list served an index without universe, so apt found no
-      # faketime (run 48558609378, attempt 1); then the canonical archive's universe is added.
+      # A third-party feed can fail an Ubuntu-only install. The runner's Ubuntu mirror
+      # can also omit universe, so keep the archive fallback local to this step.
       - name: Install libfaketime
         run: |
-          has() { apt-cache policy faketime | grep -q 'Candidate: [0-9]'; }
-          sudo apt-get update -qq
+          sources=$(mktemp -d)
+          trap 'rm -rf "$sources"' EXIT
+          cp "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/ubuntu.sources" "$sources/"
+          opts=(-o Dir::Etc::sourcelist=/dev/null -o "Dir::Etc::sourceparts=$sources")
+          has() { apt-cache "${opts[@]}" policy faketime | grep -q 'Candidate: [0-9]'; }
+          sudo apt-get "${opts[@]}" update -qq
           if ! has; then
             suite=$(lsb_release -cs)
             echo "::warning::apt has no faketime candidate after update; adding archive.ubuntu.com $suite universe"
-            apt-cache policy
-            echo "deb http://archive.ubuntu.com/ubuntu $suite universe" \
-              | sudo tee "${APT_SOURCES_DIR:-/etc/apt/sources.list.d}/pl-universe.list" >/dev/null
-            sudo apt-get update -qq
+            apt-cache "${opts[@]}" policy
+            echo "deb http://archive.ubuntu.com/ubuntu $suite universe" > "$sources/pl-universe.list"
+            sudo apt-get "${opts[@]}" update -qq
             has || { echo "::error::faketime has no install candidate, even from archive.ubuntu.com $suite universe"; exit 1; }
           fi
-          sudo apt-get install -y --no-install-recommends faketime
+          sudo apt-get "${opts[@]}" install -y --no-install-recommends faketime
 
       # Outside turbo, so no cached result of the real-clock run stands in for this one.
       - name: Test
