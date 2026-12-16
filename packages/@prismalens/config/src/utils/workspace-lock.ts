@@ -3,9 +3,8 @@
 
 /**
  * One workspace, one process (#605 edge 5). Two `pl up` on one workspace share
- * a SQLite file, a dispatch loop that fails the other's "running" rows on boot,
- * and a webhook token. The lock is a file holding the owner's pid; a lock whose
- * pid is gone (crash, SIGKILL, reboot) is stale and taken over.
+ * SQLite and can each fail the other's running jobs on boot. Take over the
+ * lock only when its owner pid is gone (crash, SIGKILL, reboot).
  *
  * Two races decide the shape of this (review on #662):
  *

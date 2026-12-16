@@ -8,8 +8,8 @@ import {
 } from "@prismalens/agent-host";
 
 /**
- * PrismaLens's own secrets: every `PRISMALENS_*` name (the encryption key, the auth and
- * webhook secrets, their `_FILE` forms), plus the telemetry source tokens it reads by name.
+ * PrismaLens's own secrets: every `PRISMALENS_*` name and the telemetry
+ * source tokens it reads by name.
  */
 export const PRISMALENS_OWN_SECRETS = {
 	prefixes: ["PRISMALENS_"],
@@ -59,7 +59,7 @@ export function prismalensLaunchPolicy(
 	opts: {
 		strict?: boolean;
 		startedBy?: StartedBy;
-		/** Settings let alert and schedule runs keep the GitHub token. */
+		/** Settings let scheduled runs keep the GitHub token. */
 		unattendedGithub?: boolean;
 	} = {},
 ): LaunchPolicy {

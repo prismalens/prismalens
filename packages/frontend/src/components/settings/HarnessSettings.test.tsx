@@ -255,7 +255,7 @@ afterEach(async () => {
 	}
 });
 
-describe("Permissions → Alert runs (#1020, #1101 cat 18)", () => {
+describe("Permissions → Unattended runs (#1020, #1101 cat 18)", () => {
 	it("keeps the GitHub token off by default; turning it on states the risk and saves only after the second confirm", async () => {
 		await act(async () => {
 			root.render(<PermissionsSettings />);
@@ -284,10 +284,6 @@ describe("Permissions → Alert runs (#1020, #1101 cat 18)", () => {
 			ok?.click();
 		});
 		expect(mutateSpy).toHaveBeenCalledWith({ unattendedGithub: true });
-		expect(
-			container.querySelector('[data-testid="harness-alert-asks"]')
-				?.textContent,
-		).toContain("Decide for me");
 	});
 
 	it("is read-only on a paired device and says so on the row", async () => {
@@ -302,13 +298,8 @@ describe("Permissions → Alert runs (#1020, #1101 cat 18)", () => {
 				)?.disabled,
 			).toBe(true);
 			expect(
-				container.querySelector<HTMLButtonElement>(
-					'[data-testid="harness-alert-asks"]',
-				)?.disabled,
-			).toBe(true);
-			expect(
 				container.querySelector(
-					'[data-testid="harness-alert-asks-row"] [data-testid="host-only"]',
+					'[data-testid="harness-unattended-github-row"] [data-testid="host-only"]',
 				)?.textContent,
 			).toBe("Only the computer running PrismaLens can change this.");
 		} finally {
@@ -454,7 +445,7 @@ describe("HarnessSettings unattended turn limit (#1334)", () => {
 		expect(select()?.textContent).toBe("15 minutes");
 		expect(select()?.disabled).toBe(false);
 		expect(aboutOf()).toContain(
-			"How long an alert's or a schedule's turn may run. Threads you start have no limit.",
+			"How long a scheduled turn may run. Threads you start have no limit.",
 		);
 	});
 
@@ -669,21 +660,6 @@ describe("HarnessSettings signed-out row (w8-9)", () => {
 });
 
 describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
-	it("shows Wait for me on the alert-asks row when that is the setting", async () => {
-		mockSettings.alertAsks = "wait";
-		try {
-			await act(async () => {
-				root.render(<PermissionsSettings />);
-			});
-			expect(
-				container.querySelector('[data-testid="harness-alert-asks"]')
-					?.textContent,
-			).toBe("Wait for me");
-		} finally {
-			delete mockSettings.alertAsks;
-		}
-	});
-
 	// 2ef62511e moves setting explanations behind Help (?) popovers.
 	it("lists a level select for each agent that can run, with PrismaLens's pick and the agent's note", async () => {
 		await act(async () => {
@@ -709,18 +685,6 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 		expect(
 			container.querySelector('[data-testid="permissions-agent-codex"]'),
 		).toBeNull();
-		const alertRow = container.querySelector(
-			'[data-testid="permissions-alert-level"]',
-		);
-		// 729edb0d1: a setting's sentence is its label's hint, not a ? button.
-		expect(
-			Array.from(
-				alertRow?.querySelectorAll('[data-testid="setting-about"]') ?? [],
-				(e) => e.getAttribute("aria-description"),
-			).join("\n"),
-		).toContain(
-			"Auto: nobody is there to answer, so an alert run never asks for more",
-		);
 	});
 
 	it("reads Auto, set here, and offers Reset when a level is saved", async () => {

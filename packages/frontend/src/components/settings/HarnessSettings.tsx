@@ -371,7 +371,7 @@ function ResumeAfterRestartRow() {
 	);
 }
 
-/** How long an alert's or a schedule's turn may run (#1334); a person's thread has no limit. */
+/** How long a scheduled turn may run (#1334); a person's thread has no limit. */
 function UnattendedTurnLimitRow() {
 	const { data: settings } = useHarnessSettings();
 	const update = useUpdateHarnessSettings();
@@ -419,43 +419,7 @@ function UnattendedTurnLimitRow() {
 	);
 }
 
-/** When an alert-started run asks (#1020 R33): refuse at once, or wait in its thread and notify. */
-export function AlertAsksRow() {
-	const { data: settings } = useHarnessSettings();
-	const update = useUpdateHarnessSettings();
-	const s = settingOf("permissions.whenAnAlertRunAsks");
-	return (
-		<SettingRow
-			label={<span id="harness-alert-asks-label">{s.label}</span>}
-			description={s.sentence}
-			testId={s.anchor}
-			changed={settings?.alertAsks === "wait"}
-			onReset={() => update.mutate({ alertAsks: "decide" })}
-			locked={settings?.canEditRuntime === false ? HOST_ONLY : undefined}
-		>
-			<Select
-				value={settings?.alertAsks ?? "decide"}
-				onValueChange={(v) =>
-					update.mutate({ alertAsks: v as "decide" | "wait" })
-				}
-				disabled={update.isPending || settings?.canEditRuntime === false}
-			>
-				<SelectTrigger
-					aria-labelledby="harness-alert-asks-label"
-					data-testid="harness-alert-asks"
-				>
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent>
-					<SelectItem value="decide">Decide for me</SelectItem>
-					<SelectItem value="wait">Wait for me</SelectItem>
-				</SelectContent>
-			</Select>
-		</SettingRow>
-	);
-}
-
-/** R41 (#1020): alert and schedule runs get no GitHub token unless the host turns this on. */
+/** R41 (#1020): scheduled runs get no GitHub token unless the host turns this on. */
 export function UnattendedGithubRow() {
 	const { data: settings } = useHarnessSettings();
 	const update = useUpdateHarnessSettings();
@@ -467,9 +431,7 @@ export function UnattendedGithubRow() {
 			label={<label htmlFor="harness-unattended-github">{s.label}</label>}
 			description={
 				<>
-					{on
-						? "Alert and schedule runs keep it. "
-						: "Only threads you start. "}
+					{on ? "Scheduled runs keep it. " : "Only threads you start. "}
 					<span
 						className="text-warn"
 						data-testid="harness-unattended-github-risk"
@@ -498,7 +460,7 @@ export function UnattendedGithubRow() {
 				open={confirming}
 				onOpenChange={setConfirming}
 				title="Let unattended runs keep the GitHub token?"
-				risk="Alert and schedule runs could push branches, open pull requests and comment as you, with nobody watching."
+				risk="Scheduled runs could push branches, open pull requests and comment as you, with nobody watching."
 				confirmLabel="Keep the token"
 				onConfirm={() => update.mutate({ unattendedGithub: true })}
 				testId="harness-unattended-github-confirm"
@@ -519,7 +481,7 @@ function StrictEnvRow() {
 			description={
 				on
 					? "Agents get the basics (PATH, home, locale, proxy and certificates), their provider keys and the variables set on each agent"
-					: "Threads you start get your environment, minus PrismaLens's own secrets. Alert and schedule runs always get named variables only"
+					: "Threads you start get your environment, minus PrismaLens's own secrets. Scheduled runs always get named variables only"
 			}
 			testId={s.anchor}
 		>
