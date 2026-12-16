@@ -183,7 +183,6 @@ import {
 	CONTINUE_TEXT,
 	NOT_RESUMED,
 	notResumedReason,
-	RECOVERY_DELAY_MS,
 	RESTART_ATTEMPT_CAP,
 	type RestartFacts,
 } from "./restart-recovery.js";
@@ -539,7 +538,6 @@ export class DispatchService
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
-	private recoveryWake: ReturnType<typeof setTimeout> | undefined;
 	private recheckTimer: ReturnType<typeof setInterval> | undefined;
 	private leaseRetry?: ReturnType<typeof setTimeout>;
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
@@ -980,8 +978,8 @@ export class DispatchService
 				const incident = await this.incidentsService.findById(id);
 				return incident as unknown as Record<string, unknown> | null;
 			},
-			restartAlerts: (incidentId, since, until, stoppedAt) =>
-				this.restartAlerts(incidentId, since, until, stoppedAt),
+			restartAlerts: (incidentId, since, until) =>
+				this.restartAlerts(incidentId, since, until),
 			resolveConnectors: (serviceId) =>
 				this.connectorResolver.resolve({ serviceId }),
 			contextPack: (subject) =>
@@ -1356,12 +1354,6 @@ export class DispatchService
 						if (!ok) return;
 						clock.clearInterval(this.recheckTimer);
 						this.dispatcher.unhold();
-						this.recoveryWake = clock
-							.setTimeout(
-								() => void this.dispatcher.tick(),
-								RECOVERY_DELAY_MS + 1_000,
-							)
-							.unref();
 					});
 				}, RECHECK_MS)
 				.unref();
@@ -1369,14 +1361,6 @@ export class DispatchService
 		this.dispatcher.start();
 		if (process.env.PRISMALENS_DESKTOP_SMOKE_CONTROL)
 			performance.mark("dispatch-started");
-		// The loop has no poll timer: a recovery waiting out its delay is claimed only by a tick (#981).
-		if (boot?.resumed.length)
-			this.recoveryWake = clock
-				.setTimeout(
-					() => void this.dispatcher.tick(),
-					RECOVERY_DELAY_MS + 1_000,
-				)
-				.unref();
 		this.logger.debug(
 			`Dispatch loop started, concurrency cap ${getConfig().PRISMALENS_DISPATCH_CONCURRENCY ?? "from settings"}, owner ${this.dispatcher.ownerToken}`,
 		);
@@ -1384,7 +1368,6 @@ export class DispatchService
 
 	/** Stopping runs writes their ends, so it finishes before the database closes (PrismaService). */
 	async beforeApplicationShutdown(): Promise<void> {
-		clock.clearTimeout(this.recoveryWake);
 		clock.clearInterval(this.recheckTimer);
 		clock.clearTimeout(this.leaseRetry);
 		await this.dispatcher.stop();
@@ -2751,7 +2734,7 @@ export class DispatchService
 			inv.incidentId,
 			turn,
 			data,
-			new Date(boot.now.getTime() + RECOVERY_DELAY_MS),
+			boot.now,
 			"live",
 		);
 		if (!admitted) return "it changed while PrismaLens was starting.";
@@ -2959,7 +2942,7 @@ export class DispatchService
 			if (reason === null) {
 				await this.prisma.job.updateMany({
 					where: { investigationId: id, status: "pending" },
-					data: { runAt: new Date(boot.now.getTime() + RECOVERY_DELAY_MS) },
+					data: { runAt: boot.now },
 				});
 				boot.keep.add(id);
 				boot.resumed.push(id);
@@ -3137,18 +3120,13 @@ export class DispatchService
 		});
 	}
 
-	/**
-	 * Alerts on the incident that fired, arrived or resolved in the gap, and whether the
-	 * boot's alert catch-up has run since the stop; "none" when there is no source to pull (#981 OBJ-008).
-	 */
 	private async restartAlerts(
 		incidentId: string | null,
 		since: Date,
 		until: Date,
-		stoppedAt: Date,
 	): Promise<RestartFacts["alerts"]> {
 		// No incident, no alerts to check; a null filter would read every unlinked one (#1167).
-		if (!incidentId) return { catchUp: "none", fired: [], resolved: [] };
+		if (!incidentId) return { fired: [], resolved: [] };
 		const inGap = { gte: since, lte: until };
 		const rows = await this.prisma.alert.findMany({
 			where: {
@@ -3178,31 +3156,7 @@ export class DispatchService
 		const resolved = rows
 			.filter((a) => within(a.resolvedAt))
 			.map((a) => ({ title: a.title, at: a.resolvedAt as Date }));
-		const sources = await this.prisma.connection.count({
-			where: {
-				status: "ACTIVE",
-				integration: { templateId: { in: ["prometheus", "alertmanager"] } },
-			},
-		});
-		const pulled = await this.prisma.setting
-			.findUnique({ where: { key: "ALERT_PULL" } })
-			.then((r) => {
-				// Only a pull every source answered covers the gap (#981 OBJ-008).
-				const at = r
-					? (JSON.parse(r.value) as { lastCompleteAt?: string }).lastCompleteAt
-					: undefined;
-				return at ? Date.parse(at) : 0;
-			})
-			.catch(() => 0);
-		// Only a pull this boot made covers the gap; one between the last heartbeat and the crash does not (#981 OBJ-008).
-		const booted = this.lifecycle?.lastRestart()?.bootedAt ?? stoppedAt;
-		const catchUp: "done" | "unchecked" | "none" =
-			sources === 0
-				? "none"
-				: pulled >= booted.getTime()
-					? "done"
-					: "unchecked";
-		return { catchUp, fired, resolved };
+		return { fired, resolved };
 	}
 
 	/** What the last start did with the runs a stop cut off (#981). */

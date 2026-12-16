@@ -8,7 +8,6 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { codeHostFor, fieldsOf } from "@prismalens/config/code-hosts";
 import {
-	ALERT_PULL_TEMPLATES,
 	type ProbeReport,
 	parseSourceCredential,
 	type SourceCredential,
@@ -146,7 +145,6 @@ export class SourcesService {
 							(m) => m.isEnabled && mappingConfig(m.config).enabled !== false,
 						)
 						.map((m) => ({ serviceId: m.service.id, name: m.service.name })),
-					alsoInAlertIntake: ALERT_PULL_TEMPLATES.includes(kind),
 				};
 			}),
 		);

@@ -2,8 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * GitHub Deployments, read-only (#854): each deployment with its latest status,
- * mapped to the shape `POST /webhooks/deploy` takes.
+ * GitHub Deployments, read-only (#854): each deployment with its latest status.
  */
 import { providerHttpError } from "../../engine/provider-http-error.js";
 import type {

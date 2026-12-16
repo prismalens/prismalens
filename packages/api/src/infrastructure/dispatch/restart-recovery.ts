@@ -15,8 +15,6 @@ export const RESUME_WITHIN_MS = 24 * 60 * 60_000;
 export const RESTART_ATTEMPT_CAP = 3;
 /** A start this soon after the last one that resumed runs is read as a crash loop. */
 export const BOOT_LOOP_MS = 2 * 60_000;
-/** Recovered runs wait this long for the alert catch-up, so the message can list what fired. */
-export const RECOVERY_DELAY_MS = 30_000;
 
 export const NOT_RESUMED = "Not resumed: ";
 
@@ -77,8 +75,7 @@ export interface RestartFacts {
 	/** The operator's question an interrupted answer was for. */
 	question?: string;
 	alerts: {
-		/** `none`: no alert source to check; `unchecked`: the catch-up did not finish. */
-		catchUp: "done" | "unchecked" | "none";
+		unavailable?: boolean;
 		fired: { title: string; at: Date }[];
 		resolved: { title: string; at: Date }[];
 	};
@@ -113,9 +110,9 @@ export function composeRestartMessage(f: RestartFacts): string {
 		parts.push(
 			`While ${f.cause === "provider" ? "the turn waited" : "PrismaLens was stopped"}, ${happened.join(" and ")}; the ${ALERTS_BLOCK} block below names them.`,
 		);
-	if (f.alerts.catchUp === "unchecked")
+	if (f.alerts.unavailable)
 		parts.push(
-			`PrismaLens couldn't check its alert sources for the time ${f.cause === "provider" ? "the turn waited" : "it was stopped"}, so alerts that fired then may be missing here.`,
+			`PrismaLens couldn't read the incident's alerts for the time ${f.cause === "provider" ? "the turn waited" : "it was stopped"}, so alerts that fired then may be missing here.`,
 		);
 	for (const ask of f.deniedAsks)
 		parts.push(

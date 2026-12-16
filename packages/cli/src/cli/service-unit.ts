@@ -120,7 +120,6 @@ export function buildPlan(input: {
 	}
 	// Only an opt-out is written: a DO_NOT_TRACK=0 in the unit would mask the manager's own (#1243).
 	if (doNotTrack(input.env ?? {})) env.DO_NOT_TRACK = "1";
-	// CI also skips alert pulls, so the unit gets its telemetry meaning, not CI itself.
 	if (input.env?.CI) env.PRISMALENS_TELEMETRY = "off";
 	const network = carriedNetwork(input.env);
 	Object.assign(env, network.env);

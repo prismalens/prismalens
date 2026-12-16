@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import { Controller, Logger, Optional } from "@nestjs/common";
-import { ModuleRef } from "@nestjs/core";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import { integrationsContract, sourcesContract } from "@prismalens/contracts";
 import type {
@@ -24,7 +23,6 @@ import {
 } from "@prismalens/integrations";
 import { requireOwner } from "../../core/auth/owner.js";
 import * as clock from "../../core/clock.js";
-import { AlertPullService } from "../alerts/alert-pull.service.js";
 import { ImagesService } from "../images/images.service.js";
 import { GitCredentialService } from "./git-credential.service.js";
 import {
@@ -46,7 +44,6 @@ export class IntegrationsController {
 	constructor(
 		private readonly integrationsService: IntegrationsService,
 		private readonly gitCredentials: GitCredentialService,
-		private readonly moduleRef: ModuleRef,
 		@Optional() private readonly telemetrySnapshot?: TelemetrySnapshotService,
 		@Optional() private readonly sources?: SourcesService,
 		@Optional() private readonly hostRepositories?: HostRepositoriesService,
@@ -264,11 +261,6 @@ export class IntegrationsController {
 					await this.integrationsService.createConnection(input);
 				this.gitCredentials.invalidate();
 				this.logger.log(`Created connection: ${connection.id}`);
-				// An alert that fired by webhook before this connection existed is
-				// listed now, so it can later resolve by absence (walk f17).
-				void this.moduleRef
-					.get(AlertPullService, { strict: false })
-					.onWebhook();
 				return this.serializeConnection(connection);
 			}),
 

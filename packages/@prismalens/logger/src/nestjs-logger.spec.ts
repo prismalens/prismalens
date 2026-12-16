@@ -154,12 +154,12 @@ describe("Startup log noise", { timeout: FILE_WAIT_MS + 10_000 }, () => {
 		it("keeps log() from other contexts at info", async () => {
 			const service = new LoggerService();
 
-			service.log("feature log", "AlertPullService");
+			service.log("feature log", "SchedulesService");
 			service.log("look-alike log", "InstanceLoaderService");
 			new LoggerService().setContext("Bootstrap").log("ready log");
 
 			expect(await recordsBeforeSentinel()).toEqual([
-				["AlertPullService", "feature log", INFO],
+				["SchedulesService", "feature log", INFO],
 				["InstanceLoaderService", "look-alike log", INFO],
 				["Bootstrap", "ready log", INFO],
 			]);

@@ -1698,7 +1698,6 @@ describe("follow-up on a finished run (#747)", () => {
 
 	it("a recovery after a restart stays unattended, and sends PrismaLens's own message about the gap (#981)", async () => {
 		const restartAlerts = vi.fn(async () => ({
-			catchUp: "done" as const,
 			fired: [{ title: "CheckoutLatencyHigh", at: new Date("2026-10-28T09:03:00Z") }],
 			resolved: [],
 		}));
@@ -1721,7 +1720,14 @@ describe("follow-up on a finished run (#747)", () => {
 			},
 		};
 
-		await runInvestigationJob({ id: "job-r", investigationId: "inv-1", attempts: 1 }, recovery, io(), ports);
+		const resumedAt = new Date("2026-10-28T09:07:00.000Z");
+		vi.useFakeTimers({ toFake: ["Date"] });
+		try {
+			vi.setSystemTime(resumedAt);
+			await runInvestigationJob({ id: "job-r", investigationId: "inv-1", attempts: 1 }, recovery, io(), ports);
+		} finally {
+			vi.useRealTimers();
+		}
 
 		const [opts] = mocks.conductRun.mock.calls[0] as [
 			{ unattended?: boolean; accessLevel?: string; onSpawn?: unknown; resume: { text: string; afterRestart?: boolean; via: { restart?: { by: string; stoppedAt: string } } } },
@@ -1735,7 +1741,7 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.resume.text).toContain("Continue the investigation from your last step.");
 		expect(opts.resume.afterRestart).toBeUndefined();
 		expect(opts.resume.via.restart).toMatchObject({ by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z" });
-		expect(restartAlerts).toHaveBeenCalledWith("inc-1", new Date("2026-10-28T08:52:00.000Z"), expect.any(Date), new Date("2026-10-28T08:52:00.000Z"));
+		expect(restartAlerts).toHaveBeenCalledWith("inc-1", new Date("2026-10-28T08:52:00.000Z"), resumedAt);
 	});
 
 	it("a scheduled run recovered after a restart is held to the schedule's terms, though it waits for asks (#1252)", async () => {

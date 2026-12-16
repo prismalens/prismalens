@@ -43,15 +43,6 @@ export async function inProcessTarget(): Promise<Target> {
 			await pl.stop();
 			await pl.boot();
 		},
-		// The alert catch-up wait before a resume is not what a journey is about (#981).
-		async skipRecoveryDelay(investigationId) {
-			const db = await pl.prisma();
-			await db.job.updateMany({
-				where: { investigationId, status: "pending" },
-				data: { runAt: new Date() },
-			});
-			await pl.tick();
-		},
 		cleanup: () => pl.dispose(),
 	};
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ModuleRef } from "@nestjs/core";
 import { ACCESS_SCOPE } from "@prismalens/auth";
 import { describe, expect, it, vi } from "vitest";
 import type { GitCredentialService } from "./git-credential.service.js";
@@ -60,9 +59,6 @@ function setup() {
 	const gitCredentials = {
 		invalidate: vi.fn(),
 	};
-	const moduleRef = {
-		get: vi.fn(() => ({ onWebhook: vi.fn() })),
-	};
 	const sources = {
 		connect: vi.fn(async () => ({ connectionId: "conn-1" })),
 	};
@@ -70,7 +66,6 @@ function setup() {
 	const controller = new IntegrationsController(
 		integrationsService as unknown as IntegrationsService,
 		gitCredentials as unknown as GitCredentialService,
-		moduleRef as unknown as ModuleRef,
 		undefined,
 		sources as unknown as SourcesService,
 	);

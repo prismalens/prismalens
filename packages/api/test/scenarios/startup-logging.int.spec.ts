@@ -51,10 +51,6 @@ async function bootAndReadLog(level: "info" | "debug") {
 	const { LoggerService } = await import("@prismalens/logger/nestjs");
 	const { API_ROUTE_OPTIONS } = await import("../../src/shared/constants/routes.js");
 	const { AppModule } = await import("../../src/app.module.js");
-	const { AlertPullService } = await import(
-		"../../src/modules/alerts/alert-pull.service.js"
-	);
-	const pull = vi.spyOn(AlertPullService.prototype, "pull");
 
 	const app: INestApplication = await NestFactory.create(AppModule, {
 		...API_ROUTE_OPTIONS,
@@ -64,9 +60,6 @@ async function bootAndReadLog(level: "info" | "debug") {
 	app.useLogger(await app.resolve(LoggerService));
 	await app.init();
 
-	// The boot pull is not awaited by Nest; its announcement follows its result.
-	const pulls = await Promise.all(pull.mock.results.map((r) => r.value));
-	pull.mockRestore();
 
 	// Records are written in order, so once this one is on disk all earlier ones are.
 	new Logger("StartupLoggingSentinel").warn("startup complete");
@@ -81,7 +74,6 @@ async function bootAndReadLog(level: "info" | "debug") {
 	return {
 		app,
 		records,
-		pulledSources: pulls.map((p) => p.sources as number),
 	};
 }
 
@@ -98,8 +90,6 @@ beforeAll(() => {
 		PRISMALENS_UPDATE_CHECK: "off",
 		PRISMALENS_LOG_CONSOLE: "quiet",
 	});
-	// The boot pull is skipped under CI and the demo seed; with no sources it reaches no network.
-	delete process.env.CI;
 	delete process.env.PRISMALENS_SEED_DEMO;
 	delete process.env.PRISMALENS_LOG_FILE_NAME;
 	delete process.env.PRISMALENS_RUN_MODE;
@@ -131,7 +121,6 @@ describe("Startup logging at the default info level", () => {
 			infoByContext[context] = (infoByContext[context] ?? 0) + 1;
 		}
 
-		expect(boot.pulledSources).toEqual([0]);
 		expect(infoByContext).toEqual({});
 	});
 
@@ -186,7 +175,6 @@ describe("Startup logging at the debug level", () => {
 		["PrismaService", "Database connection established", 1],
 		["DispatchService", "Dispatch loop started", 1],
 		["TokenRefreshProcessor", "Token refresh sweep registered", 1],
-		["AlertPullService", "Boot pull: 0 source(s)", 1],
 	])("writes %s '%s' %i time(s), at debug", (context, prefix, times) => {
 		expect(
 			boot.records

@@ -202,22 +202,6 @@ export const AlertStatsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// ALERT PULL RESULT
-// =============================================================================
-
-export const PullResultSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		sources: z.number().int(),
-		received: z.number().int(),
-		processed: z.number().int(),
-		caughtUp: z.number().int(),
-		/** Alerts resolved because no connected Alertmanager lists them any more (#605). */
-		resolvedByAbsence: z.number().int().optional(),
-		errors: z.array(z.string()),
-	}),
-);
-
-// =============================================================================
 // UNASSIGNED ALERTS DEFINITION
 // =============================================================================
 
@@ -251,4 +235,3 @@ export type CorrelateAlertResponse = z.infer<
 	typeof CorrelateAlertResponseSchema
 >;
 export type AlertStats = z.infer<typeof AlertStatsSchema>;
-export type PullResult = z.infer<typeof PullResultSchema>;

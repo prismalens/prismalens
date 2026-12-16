@@ -149,7 +149,6 @@ describe("Legacy GitHub App upgrade path (§1.5.3, D9, S15)", () => {
 		const controller = new IntegrationsController(
 			integrationsService,
 			gitCredentialService,
-			{ get: vi.fn() } as any,
 		);
 
 		const serialized = (controller as any).serializeConnectionWithIntegration(legacyConnection);

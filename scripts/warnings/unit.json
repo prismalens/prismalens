@@ -67,11 +67,6 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^nest: \\[AlertPullService\\] (Failed to process (pulled|catch-up) alert)",
-			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
 			"match": "^nest: \\[ChangeEventsService\\] (What changed:|Deployments: )",
 			"why": "the change-events spec logs what it gathered at warn level",
 			"ref": "#1392"
@@ -129,11 +124,6 @@
 		{
 			"match": "^nest: \\[PullRequestsService\\] (Could not read github\\.com \\S+: |Could not look up fix on github\\.com: )",
 			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
-			"match": "^nest: \\[RenderWebhookSignatureGuard\\] (Render webhook rejected: )",
-			"why": "the guard specs send unsigned and badly signed webhooks",
 			"ref": "#1392"
 		},
 		{

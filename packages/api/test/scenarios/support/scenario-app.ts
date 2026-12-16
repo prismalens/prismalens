@@ -83,8 +83,6 @@ export class ScenarioApp {
 		const tmp = join(this.workspace, "tmp");
 		mkdirSync(tmp);
 		for (const k of TMP_VARS) process.env[k] = tmp;
-		// Boot pull and the post-webhook listing are skipped under CI (#605); a scenario is a real box.
-		delete process.env.CI;
 		delete process.env.PRISMALENS_SEED_DEMO;
 	}
 
@@ -224,26 +222,6 @@ export class ScenarioApp {
 			maxRetries: 10,
 			retryDelay: 200,
 		});
-	}
-
-	async postWebhookListing(): Promise<void> {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { AlertPullService } = await import(
-			"../../../src/modules/alerts/alert-pull.service.js"
-		);
-		await this.app.get(AlertPullService).onWebhook();
-	}
-
-	/** When a connected Alertmanager last listed this fingerprint; null if never. */
-	async lastListedAt(fingerprint: string): Promise<Date | null> {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { PrismaService } = await import(
-			"../../../src/core/prisma/prisma.service.js"
-		);
-		const member = await this.app
-			.get(PrismaService)
-			.alertSourceAlert.findFirst({ where: { sourceAlertId: fingerprint } });
-		return member?.lastPulledAt ?? null;
 	}
 
 	get webhookUrl(): string {
@@ -492,25 +470,6 @@ export class ScenarioApp {
 			body: { serviceId: service.id, source: repo },
 		});
 		return service;
-	}
-
-	async connect(
-		templateId: "alertmanager" | "prometheus",
-		baseUrl: string,
-	): Promise<void> {
-		const integration = await this.api<{ id: string }>("/integrations", {
-			method: "POST",
-			body: { templateId, label: templateId },
-		});
-		await this.api("/integrations/connections", {
-			method: "POST",
-			body: {
-				integrationId: integration.id,
-				label: "lab",
-				credentials: {},
-				connectionConfig: { baseUrl },
-			},
-		});
 	}
 
 	async incidents(): Promise<Incident[]> {

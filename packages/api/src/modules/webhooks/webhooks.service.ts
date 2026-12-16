@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import { httpUrlOrNull, type PrometheusAlert } from "@prismalens/contracts";
 import { Prisma } from "@prismalens/database";
@@ -13,10 +13,8 @@ import { AlertsService } from "../alerts/alerts.service.js";
 import { IncidentCorrelationService } from "../alerts/incident-correlation.service.js";
 import type { Event } from "../events/events.service.js";
 import { EventsService } from "../events/events.service.js";
-import type { StatusNote } from "../incidents/incidents.service.js";
 import { ServicesService } from "../services/services.service.js";
-import type { MappedAlert } from "./alert-sources/types.js";
-import { GenericWebhookDto, RenderWebhookDto } from "./dto/index.js";
+import { GenericWebhookDto } from "./dto/index.js";
 
 export interface WebhookResult {
 	event: Event;
@@ -149,10 +147,8 @@ export class WebhooksService {
 	private readonly logger = new Logger(WebhooksService.name);
 
 	constructor(
-		@Inject(forwardRef(() => AlertsService))
 		private readonly alertsService: AlertsService,
 		private readonly eventsService: EventsService,
-		@Inject(forwardRef(() => IncidentCorrelationService))
 		private readonly incidentCorrelation: IncidentCorrelationService,
 		private readonly alertMappingService: AlertMappingService,
 		private readonly servicesService: ServicesService,
@@ -251,8 +247,6 @@ export class WebhooksService {
 		fingerprint: string | undefined,
 		idempotencyKey?: string,
 		episode?: ResolvedEpisode,
-		/** Set when no resolved delivery exists and prismalens inferred it (#605). */
-		inferred?: { source: string; note: StatusNote },
 	): Promise<Alert | null> {
 		if (!fingerprint) {
 			this.logger.warn(
@@ -284,14 +278,13 @@ export class WebhooksService {
 		// immutable Event row and idempotency handling as every other path (#593).
 		const ingested = await this.ingestEvent(idempotencyKey, () =>
 			this.eventsService.create({
-				source: inferred?.source ?? "prometheus",
+				source: "prometheus",
 				sourceEventId: fingerprint,
 				idempotencyKey,
 				eventType: "alert",
 				payload: {
 					status: "resolved",
 					fingerprint,
-					...(inferred && { reason: inferred.note.reason }),
 				},
 			}),
 		);
@@ -304,83 +297,6 @@ export class WebhooksService {
 			await this.eventsService.markProcessed(event.id, resolved.id);
 			// A resolved delivery resolves the alert and, when no firing alert
 			// remains on it, the incident too (#608, C5 on #337).
-			if (resolved.incidentId) {
-				await this.incidentCorrelation.resolveIncidentIfNoFiringAlerts(
-					resolved.incidentId,
-					inferred?.note,
-				);
-			}
-		}
-		return resolved;
-	}
-
-	/**
-	 * Take the alerts a vendor mapper produced (#79). A firing alert goes through
-	 * the same path as a generic webhook, keyed by the vendor's own id so a repeat
-	 * folds into one alert and one incident; a resolved one closes that alert.
-	 */
-	async processMappedAlerts(
-		source: string,
-		alerts: MappedAlert[],
-		idempotencyKey?: string,
-	): Promise<{ alertIds: string[]; incidentIds: string[] }> {
-		const alertIds: string[] = [];
-		const incidentIds: string[] = [];
-		for (const [index, mapped] of alerts.entries()) {
-			const key = `${source}:${mapped.dedupKey}`;
-			const derivedKey =
-				idempotencyKey === undefined ? undefined : `${idempotencyKey}:${index}`;
-			if (mapped.kind === "resolved") {
-				const resolved = await this.resolveSourceKey(source, key, derivedKey);
-				if (resolved) alertIds.push(resolved.id);
-				if (resolved?.incidentId) incidentIds.push(resolved.incidentId);
-				continue;
-			}
-			const result = await this.processGenericWebhook(
-				{
-					title: mapped.title,
-					description: mapped.description,
-					severity: mapped.severity,
-					source,
-					sourceUrl: mapped.sourceUrl,
-					labels: mapped.labels,
-					tags: mapped.tags,
-					sourceEventId: key,
-					rawPayload: mapped.raw,
-				},
-				derivedKey,
-				{ autoInvestigate: true },
-			);
-			alertIds.push(result.alert.id);
-			if (result.incidentId) incidentIds.push(result.incidentId);
-		}
-		return { alertIds, incidentIds };
-	}
-
-	/** Close the alert a vendor id names, and its incident once nothing in it still fires. An unknown id resolves nothing. */
-	private async resolveSourceKey(
-		source: string,
-		key: string,
-		idempotencyKey?: string,
-	): Promise<Alert | null> {
-		if (!(await this.alertsService.findAlertBySourceAlert(key))) {
-			this.logger.log(`${source} resolved delivery for unknown alert ${key}`);
-			return null;
-		}
-		const ingested = await this.ingestEvent(idempotencyKey, () =>
-			this.eventsService.create({
-				source,
-				sourceEventId: key,
-				idempotencyKey,
-				eventType: "alert",
-				payload: { status: "resolved", key },
-			}),
-		);
-		if ("replay" in ingested) return ingested.replay.alert;
-
-		const resolved = await this.alertsService.resolveSourceAlert(key);
-		if (resolved) {
-			await this.eventsService.markProcessed(ingested.event.id, resolved.id);
 			if (resolved.incidentId) {
 				await this.incidentCorrelation.resolveIncidentIfNoFiringAlerts(
 					resolved.incidentId,
@@ -463,17 +379,11 @@ export class WebhooksService {
 		return null;
 	}
 
-	/**
-	 * Process a single Prometheus alert, either from a webhook delivery,
-	 * an Alertmanager pull, or a Prometheus catch-up query (#605).
-	 */
 	async processPrometheusAlert(
 		alert: PrometheusAlert,
 		opts: {
 			idempotencyKey?: string;
-			source: "prometheus" | "alertmanager-pull" | "prometheus-catchup";
-			autoInvestigate: boolean;
-		},
+		} = {},
 	): Promise<ProcessPrometheusAlertResult> {
 		// A `resolved` delivery closes an episode; it must never reach
 		// the dedup layer, which would read it as a refire and reopen
@@ -487,9 +397,6 @@ export class WebhooksService {
 			return { alertId: resolved?.id ?? null, isNew: false };
 		}
 
-		// One alert, one identity on every ingest path: the dedup key carries the
-		// source, so a catch-up row named "prometheus-catchup" was a second alert
-		// and a phantom incident (walk f17). The Event row keeps the path name.
 		const genericDto: GenericWebhookDto = {
 			title: alert.labels?.alertname ?? "Prometheus Alert",
 			description: alert.annotations?.description ?? alert.annotations?.summary,
@@ -512,14 +419,14 @@ export class WebhooksService {
 		const earlyResolution = alert.fingerprint
 			? await this.findEarlyResolution(alert.fingerprint, alert.startsAt)
 			: null;
-		const autoInvestigate = opts.autoInvestigate && !earlyResolution;
+		const autoInvestigate = !earlyResolution;
 		const result = await this.processGenericWebhook(
 			genericDto,
 			opts.idempotencyKey,
 			// The alert and its incident are still recorded — the
 			// resolve path below looks the alert up by fingerprint —
 			// but an episode that is already over starts no run.
-			{ autoInvestigate, eventSource: opts.source },
+			{ autoInvestigate },
 		);
 
 		// Its resolution already came, out of order (#633 edge 10). The record
@@ -565,10 +472,7 @@ export class WebhooksService {
 	async processGenericWebhook(
 		dto: GenericWebhookDto,
 		idempotencyKey?: string,
-		{
-			eventSource,
-			...options
-		}: { autoInvestigate?: boolean; eventSource?: string } = {},
+		options: { autoInvestigate?: boolean } = {},
 	): Promise<WebhookResult> {
 		dto = {
 			...dto,
@@ -579,7 +483,7 @@ export class WebhooksService {
 		// 1. Create immutable event record
 		const ingested = await this.ingestEvent(idempotencyKey, () =>
 			this.eventsService.create({
-				source: eventSource ?? dto.source ?? "webhook",
+				source: dto.source ?? "webhook",
 				sourceEventId: dto.sourceEventId,
 				idempotencyKey,
 				eventType: "alert",
@@ -660,93 +564,6 @@ export class WebhooksService {
 			serviceName,
 			labels: { origin: "test" },
 		} as GenericWebhookDto);
-	}
-
-	async processRenderWebhook(
-		dto: RenderWebhookDto,
-		idempotencyKey?: string,
-	): Promise<WebhookResult> {
-		// 1. Create immutable event record
-		const ingested = await this.ingestEvent(idempotencyKey, () =>
-			this.eventsService.create({
-				source: "render",
-				sourceEventId: dto.deploy?.id ?? dto.service?.id,
-				idempotencyKey,
-				eventType: "deployment",
-				payload: dto as unknown as Record<string, unknown>,
-			}),
-		);
-		if ("replay" in ingested) return ingested.replay;
-		const event = ingested.event;
-
-		this.logger.log(`Created event ${event.id} from Render webhook`);
-
-		// 2. Extract alert info from Render event
-		const alertInfo = this.extractRenderAlertInfo(dto);
-
-		// 3. Create alert
-		const alert = await this.alertsService.create({
-			title: alertInfo.title,
-			description: alertInfo.description,
-			severity: alertInfo.severity,
-			source: "render",
-			sourceAlertId: alertInfo.externalId,
-			rawPayload: dto as unknown as Record<string, unknown>,
-		});
-
-		// 4. Link event to alert
-		await this.eventsService.markProcessed(event.id, alert.id);
-
-		// 5. Correlate alert to incident
-		const correlationResult = await this.incidentCorrelation.correlateAlert(
-			alert,
-			{ reopened: alert.outcome === "reopened" },
-		);
-
-		return {
-			event,
-			alert,
-			incidentId: correlationResult.incidentId,
-			incidentNumber: correlationResult.incidentNumber,
-			correlationReason: correlationResult.reason,
-			isNewIncident: correlationResult.isNewIncident,
-		};
-	}
-
-	private extractRenderAlertInfo(dto: RenderWebhookDto): {
-		title: string;
-		description: string;
-		severity: Severity;
-		externalId: string;
-	} {
-		const serviceName = dto.service?.name ?? "unknown";
-		const deployStatus = dto.deploy?.status ?? dto.type ?? "unknown";
-
-		let title: string;
-		let severity: Severity = Severity.info;
-
-		if (deployStatus === "deploy_failed" || deployStatus === "failed") {
-			title = `Render Deploy Failed: ${serviceName}`;
-			severity = Severity.high;
-		} else if (deployStatus === "deactivated") {
-			title = `Render Service Deactivated: ${serviceName}`;
-			severity = Severity.high;
-		} else if (deployStatus === "suspended") {
-			title = `Render Service Suspended: ${serviceName}`;
-			severity = Severity.critical;
-		} else {
-			title = `Render Event: ${serviceName} - ${deployStatus}`;
-			severity = Severity.low;
-		}
-
-		return {
-			title,
-			description: `Service: ${serviceName}, Status: ${deployStatus}`,
-			severity,
-			externalId: dto.deploy?.id
-				? `render-deploy-${dto.deploy.id}`
-				: `render-${dto.service?.id ?? "unknown"}`,
-		};
 	}
 }
 

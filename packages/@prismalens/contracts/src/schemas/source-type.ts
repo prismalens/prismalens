@@ -485,12 +485,6 @@ export const DetectedSourceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type DetectedSource = z.infer<typeof DetectedSourceSchema>;
 
-/** Templates the alert pull reads, so one connection is also an Alert intake source. */
-export const ALERT_PULL_TEMPLATES: readonly string[] = [
-	"prometheus",
-	"alertmanager",
-];
-
 /** What a row's state word is built from; the UI shows words only (#848, gap 2). */
 export const SourceProblemSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["credential-refused", "cant-reach", "needs-credential"]),
@@ -517,7 +511,6 @@ export const SourceRowSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The message behind a problem, shown in the row's details. */
 		lastErrorMessage: z.string().nullable(),
 		usedBy: z.array(z.object({ serviceId: z.string(), name: z.string() })),
-		alsoInAlertIntake: z.boolean(),
 	}),
 );
 export type SourceRow = z.infer<typeof SourceRowSchema>;

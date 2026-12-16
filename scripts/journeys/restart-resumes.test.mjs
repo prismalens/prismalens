@@ -83,22 +83,17 @@ const cutRun = (
 		restart: async () => {
 			phase = "cut";
 		},
-		skipRecoveryDelay: async () => {
-			phase = "resumed";
-		},
 		api: async (/** @type {string} */ path) => {
 			if (path === "/threads") return { investigationId: "run" };
 			if (path === "/restart") return { resumed: [{ investigationId: "run" }] };
-			if (path.startsWith("/threads/run/events"))
-				return { events: events(), nextCursor: null };
+			if (path.startsWith("/threads/run/events")) {
+				const page = events();
+				if (phase === "cut") phase = "resumed";
+				return { events: page, nextCursor: null };
+			}
 			if (path === "/threads/run")
 				return {
-					status:
-						phase === "working"
-							? "running"
-							: phase === "cut"
-								? "pending"
-								: "completed",
+					status: phase === "resumed" ? "completed" : "running",
 					acpSessionId: "session-1",
 				};
 			throw new Error(`unexpected call ${path}`);
@@ -113,17 +108,16 @@ const answer = { kind: "agent_step", seq: 10, text: "Finished", toolCalls: [] };
 const done = { kind: "branch_done", seq: 11 };
 const firstLook = [step("A", 1), result("A", 2)];
 
-test("the journey passes when the resumed run makes a call it had not made before the stop", async () => {
-	await run(
-		cutRun(firstLook, baseline, [
-			...baseline,
-			restartNote,
-			step("C", 7),
-			result("C", 8),
-			answer,
-			done,
-		]),
-	);
+test("the journey accepts a new call and answer already recorded on the first read after restart", async () => {
+	const finished = [
+		...baseline,
+		restartNote,
+		step("C", 7),
+		result("C", 8),
+		answer,
+		done,
+	];
+	await run(cutRun(firstLook, finished, finished));
 });
 
 test("the journey rejects a resumed run that repeats a call finished between its first look and the stop", async () => {

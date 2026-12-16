@@ -153,36 +153,6 @@ describe("WebhooksService", () => {
 		expect(result.incidentId).toBe("inc-123");
 	});
 
-	it("processes Render webhook without idempotency key", async () => {
-		const result = await service.processRenderWebhook({
-			type: "deploy",
-			deploy: { id: "dep-1", status: "deploy_failed" },
-			service: { id: "srv-1", name: "my-service" },
-		});
-
-		expect(eventsService.create).toHaveBeenCalledTimes(1);
-		expect(alertsService.create).toHaveBeenCalledTimes(1);
-		expect(result.alert.id).toBe("alt-123");
-	});
-
-	it("tells correlation when a Render refire reopened the alert", async () => {
-		vi.mocked(alertsService.create).mockResolvedValueOnce({
-			...mockAlert,
-			outcome: "reopened",
-		});
-
-		await service.processRenderWebhook({
-			type: "deploy",
-			deploy: { id: "dep-1", status: "deploy_failed" },
-			service: { id: "srv-1", name: "my-service" },
-		});
-
-		expect(incidentCorrelationService.correlateAlert).toHaveBeenCalledWith(
-			expect.objectContaining({ id: "alt-123" }),
-			{ reopened: true },
-		);
-	});
-
 	it("returns cached response on idempotent replay without re-creating event or alert", async () => {
 		vi.mocked(eventsService.findByIdempotencyKey).mockResolvedValueOnce({
 			...mockEvent,
@@ -385,30 +355,7 @@ describe("WebhooksService", () => {
 
 			expect(
 				incidentCorrelationService.resolveIncidentIfNoFiringAlerts,
-			).toHaveBeenCalledWith("inc-123", undefined);
-		});
-
-		it("records an inferred resolution under its own source and reason (#605)", async () => {
-			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValueOnce({
-				...mockAlert,
-				status: "triggered",
-			});
-			const note = { text: "no connected Alertmanager still lists X", reason: "alertmanager-absence" };
-
-			await service.resolvePrometheusAlert("fp-abc", "absent-1", undefined, {
-				source: "alertmanager-pull",
-				note,
-			});
-
-			expect(eventsService.create).toHaveBeenCalledWith(
-				expect.objectContaining({
-					source: "alertmanager-pull",
-					payload: { status: "resolved", fingerprint: "fp-abc", reason: "alertmanager-absence" },
-				}),
-			);
-			expect(
-				incidentCorrelationService.resolveIncidentIfNoFiringAlerts,
-			).toHaveBeenCalledWith("inc-123", note);
+			).toHaveBeenCalledWith("inc-123");
 		});
 
 		it("does not ask to close an incident when the resolved alert carries none", async () => {
@@ -641,10 +588,7 @@ describe("WebhooksService", () => {
 				status: "resolved",
 			});
 
-			const result = await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			const result = await service.processPrometheusAlert(firing);
 
 			expect(result.alertId).toBe("alt-123");
 			expect(alertsService.resolveSourceAlert).toHaveBeenCalledWith("fp-1");
@@ -669,10 +613,7 @@ describe("WebhooksService", () => {
 				},
 			]);
 
-			const result = await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			const result = await service.processPrometheusAlert(firing);
 
 			expect(result).toEqual({ alertId: "alt-123", isNew: false });
 			expect(alertsService.create).not.toHaveBeenCalled();
@@ -688,10 +629,7 @@ describe("WebhooksService", () => {
 				},
 			]);
 
-			const result = await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			const result = await service.processPrometheusAlert(firing);
 
 			expect(result).toEqual({ alertId: "alt-123", isNew: false });
 			expect(alertsService.create).not.toHaveBeenCalled();
@@ -711,39 +649,14 @@ describe("WebhooksService", () => {
 				},
 			]);
 
-			const result = await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			const result = await service.processPrometheusAlert(firing);
 
 			expect(result.alertId).toBe("alt-123");
 			expect(alertsService.create).toHaveBeenCalledTimes(1);
 		});
 
-		it("gives a webhook alert and its catch-up the one identity, and keeps the path on the Event (walk f17)", async () => {
-			await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
-			await service.processPrometheusAlert(firing, {
-				idempotencyKey: `prometheus-catchup:fp-1:${STARTS}`,
-				source: "prometheus-catchup",
-				autoInvestigate: false,
-			});
-
-			const created = vi.mocked(alertsService.create).mock.calls.map((c) => c[0]);
-			expect(created).toHaveLength(2);
-			expect(created.map((dto) => dto.source)).toEqual(["prometheus", "prometheus"]);
-			expect(created[1].labels).toEqual(created[0].labels);
-			const events = vi.mocked(eventsService.create).mock.calls.map((c) => c[0]);
-			expect(events.map((e) => e.source)).toEqual(["prometheus", "prometheus-catchup"]);
-		});
-
 		it("leaves an ordinary firing open", async () => {
-			const result = await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			const result = await service.processPrometheusAlert(firing);
 
 			expect(result.alertId).toBe("alt-123");
 			expect(result.isNew).toBe(true);
@@ -757,10 +670,7 @@ describe("WebhooksService", () => {
 				outcome: "counted",
 			});
 
-			const result = await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			const result = await service.processPrometheusAlert(firing);
 
 			expect(result.alertId).toBe("alt-123");
 			expect(result.isNew).toBe(false);
@@ -775,8 +685,6 @@ describe("WebhooksService", () => {
 
 			const result = await service.processPrometheusAlert(firing, {
 				idempotencyKey: "replay-key",
-				source: "prometheus",
-				autoInvestigate: true,
 			});
 
 			expect(result.alertId).toBe("alt-123");
@@ -791,10 +699,7 @@ describe("WebhooksService", () => {
 				status: "resolved",
 			});
 
-			await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			await service.processPrometheusAlert(firing);
 
 			expect(incidentCorrelationService.correlateAlert).toHaveBeenCalledWith(
 				expect.objectContaining({ id: "alt-123" }),
@@ -803,10 +708,7 @@ describe("WebhooksService", () => {
 		});
 
 		it("lets an ordinary firing dispatch as before", async () => {
-			await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			await service.processPrometheusAlert(firing);
 
 			expect(incidentCorrelationService.correlateAlert).toHaveBeenCalledWith(
 				expect.objectContaining({ id: "alt-123" }),
@@ -820,10 +722,7 @@ describe("WebhooksService", () => {
 				outcome: "reopened",
 			});
 
-			await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			await service.processPrometheusAlert(firing);
 
 			expect(incidentCorrelationService.correlateAlert).toHaveBeenCalledWith(
 				expect.objectContaining({ id: "alt-123" }),
@@ -835,10 +734,7 @@ describe("WebhooksService", () => {
 			vi.mocked(eventsService.findUnclaimed).mockResolvedValueOnce(earlyEvent);
 			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValue(null);
 
-			await service.processPrometheusAlert(firing, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			await service.processPrometheusAlert(firing);
 
 			const claimedIds = vi
 				.mocked(eventsService.markProcessed)
@@ -846,46 +742,41 @@ describe("WebhooksService", () => {
 			expect(claimedIds).not.toContain("evt-early");
 		});
 
-		it("claims the early resolution on a second try after a transient write failure", async () => {
-			vi.mocked(eventsService.findUnclaimed).mockResolvedValueOnce(earlyEvent);
-			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValueOnce(mockAlert);
-			vi.mocked(alertsService.resolveSourceAlert).mockResolvedValueOnce({
-				...mockAlert,
-				status: "resolved",
+		function failEarlyClaim(failure: "transient" | "permanent") {
+			let failed = false;
+			let claimed: Awaited<ReturnType<typeof eventsService.markProcessed>> = null;
+			vi.mocked(eventsService.findUnclaimed).mockImplementation(async () => claimed ? null : earlyEvent);
+			vi.mocked(eventsService.findClaimed).mockImplementation(async () => claimed ? [claimed] : []);
+			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValue(mockAlert);
+			vi.mocked(eventsService.markProcessed).mockImplementation(async (id, alertId, payload) => {
+				if (id !== earlyEvent.id) return mockEvent;
+				if (!failed || failure === "permanent") {
+					failed = true;
+					return null;
+				}
+				claimed = { ...earlyEvent, alertId, processed: true, payload: payload ?? earlyEvent.payload };
+				return claimed;
 			});
-			vi.mocked(eventsService.markProcessed)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(null)
-				.mockResolvedValueOnce(mockEvent);
+		}
 
-			await expect(
-				service.processPrometheusAlert(firing, {
-					source: "prometheus",
-					autoInvestigate: true,
-				}),
-			).resolves.toMatchObject({ alertId: "alt-123" });
+		it("retries a failed early claim and keeps a keyless replay from reopening the alert", async () => {
+			failEarlyClaim("transient");
+
+			const first = await service.processPrometheusAlert(firing);
+			const replay = await service.processPrometheusAlert(firing);
+
+			expect(first).toEqual({ alertId: "alt-123", isNew: true });
+			expect(replay).toEqual({ alertId: "alt-123", isNew: false });
+			expect(alertsService.create).toHaveBeenCalledTimes(1);
 		});
 
 		it("fails the delivery when the early-resolution claim does not stick", async () => {
-			vi.mocked(eventsService.findUnclaimed).mockResolvedValueOnce(earlyEvent);
-			vi.mocked(alertsService.findAlertBySourceAlert).mockResolvedValueOnce(mockAlert);
-			vi.mocked(alertsService.resolveSourceAlert).mockResolvedValueOnce({
-				...mockAlert,
-				status: "resolved",
-			});
-			vi.mocked(eventsService.markProcessed)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(mockEvent)
-				.mockResolvedValueOnce(null)
-				.mockResolvedValueOnce(null);
+			failEarlyClaim("permanent");
 
-			await expect(
-				service.processPrometheusAlert(firing, {
-					source: "prometheus",
-					autoInvestigate: true,
-				}),
-			).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+			await expect(service.processPrometheusAlert(firing)).rejects.toMatchObject({
+				code: "SERVICE_UNAVAILABLE",
+				message: "Could not claim early resolution evt-early",
+			});
 		});
 
 		it("passes a resolution's episode so an unknown fingerprint can be remembered", async () => {
@@ -895,10 +786,7 @@ describe("WebhooksService", () => {
 				status: "resolved" as const,
 				endsAt: "2026-09-19T10:04:00Z",
 			};
-			const result = await service.processPrometheusAlert(resolvedAlert, {
-				source: "prometheus",
-				autoInvestigate: true,
-			});
+			const result = await service.processPrometheusAlert(resolvedAlert);
 
 			expect(result.alertId).toBeNull();
 			expect(vi.mocked(eventsService.create).mock.calls[0][0]).toMatchObject({

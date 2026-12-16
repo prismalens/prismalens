@@ -1682,7 +1682,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		restart: auto(attempt),
 	});
 
-	it("a first run cut off mid-work is re-armed as the same turn, row and job in one go, after the catch-up delay", async () => {
+	it("a first run cut off mid-work is re-armed as the same turn, row and job in one go at startup", async () => {
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
 		await job(row.id, inc.id, { accessLevel: "supervised" }, "running");
@@ -1693,7 +1693,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", liveTurn: "report", error: null });
 		const j = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
 		expect(j.status).toBe("pending");
-		expect(j.runAt.getTime()).toBeGreaterThanOrEqual(before + 29_000);
+		expect(j.runAt.getTime()).toBeLessThanOrEqual(Date.now());
+		expect(j.runAt.getTime()).toBeGreaterThanOrEqual(before);
 		const p = await payloadOf(row.id);
 		expect(p.accessLevel).toBe("supervised");
 		expect(p.resume).toMatchObject({
@@ -1768,25 +1769,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			stoppedAt: lastEvent.toISOString(),
 			lastActivityAt: lastEvent.toISOString(),
 		});
-	});
-
-	it("wakes the dispatch loop once the catch-up delay is over, since the loop has no poll timer", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		await job(row.id, inc.id, {}, "running");
-		const timers = vi.spyOn(globalThis, "setTimeout");
-		const { service } = recovering();
-
-		await service.onModuleInit();
-		const wake = timers.mock.calls.find(([, ms]) => (ms ?? 0) > 30_000 && (ms ?? 0) <= 35_000);
-		timers.mockRestore();
-		await service.beforeApplicationShutdown();
-
-		expect(wake).toBeDefined();
-		const tick = vi.mocked(service["dispatcher"].tick);
-		tick.mockClear();
-		(wake?.[0] as () => void)();
-		expect(tick).toHaveBeenCalledTimes(1);
 	});
 
 	it("a scheduled check with no incident is named in the summary with a null incident, not an empty id", async () => {
@@ -1934,8 +1916,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await boot();
 		expect(await read(again.id)).toMatchObject({ status: "pending" });
 		const runAt = (await prisma.job.findUniqueOrThrow({ where: { investigationId: again.id } })).runAt.getTime();
-		expect(runAt).toBeGreaterThanOrEqual(before + 29_000);
-		expect(runAt).toBeLessThanOrEqual(Date.now() + 31_000);
+		expect(runAt).toBeGreaterThanOrEqual(before);
+		expect(runAt).toBeLessThanOrEqual(Date.now());
 	});
 
 	it("a Resume the user clicked past the cap survives a restart before it starts (#1334 L3)", async () => {
@@ -1949,9 +1931,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "pending", error: null });
 		const j = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
 		expect(j.status).toBe("pending");
-		// Runnable after the catch-up delay, never parked.
-		expect(j.runAt.getTime()).toBeGreaterThanOrEqual(before + 29_000);
-		expect(j.runAt.getTime()).toBeLessThanOrEqual(Date.now() + 31_000);
+		expect(j.runAt.getTime()).toBeGreaterThanOrEqual(before);
+		expect(j.runAt.getTime()).toBeLessThanOrEqual(Date.now());
 	});
 
 	it("a report turn that recorded branch_done before the stop is not run again (OBJ-004)", async () => {
@@ -2019,26 +2000,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 		expect(await read(row.id)).toMatchObject({ status: "failed", error: "Not resumed: the check before resuming could not run: db busy" });
 		expect((await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } })).status).toBe("cancelled");
-	});
-
-	it("only a pull this boot made counts as the catch-up, not one between the last heartbeat and the crash (OBJ-008)", async () => {
-		const inc = await incident();
-		const { service } = recovering();
-		const bootedAt = new Date();
-		const stoppedAt = new Date(bootedAt.getTime() - 10 * 60_000);
-		Object.assign(service, { lifecycle: { lastRestart: () => ({ bootedAt, previous: null }) } });
-		vi.spyOn(prisma.connection, "count").mockResolvedValue(1);
-		await prisma.setting.upsert({
-			where: { key: "ALERT_PULL" },
-			update: { value: JSON.stringify({ lastCompleteAt: new Date(stoppedAt.getTime() + 10_000).toISOString() }) },
-			create: { key: "ALERT_PULL", value: JSON.stringify({ lastCompleteAt: new Date(stoppedAt.getTime() + 10_000).toISOString() }), type: "json", category: "general" },
-		});
-		const restartAlerts = (service as never as { restartAlerts: (...a: unknown[]) => Promise<{ catchUp: string }> }).restartAlerts.bind(service);
-
-		expect((await restartAlerts(inc.id, stoppedAt, bootedAt, stoppedAt)).catchUp).toBe("unchecked");
-		await prisma.setting.update({ where: { key: "ALERT_PULL" }, data: { value: JSON.stringify({ lastCompleteAt: new Date(bootedAt.getTime() + 1_000).toISOString() }) } });
-		expect((await restartAlerts(inc.id, stoppedAt, bootedAt, stoppedAt)).catchUp).toBe("done");
-		vi.mocked(prisma.connection.count).mockRestore();
 	});
 
 	it("PrismaLens's own restart message is not activity: a recovery chain keeps the age of the agent's last step (OBJ-006)", async () => {
@@ -2446,7 +2407,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		expect(await read(row.id)).toMatchObject({ status: "failed" });
 	});
 
-	it("an interrupted run with no incident (a scheduled check) re-arms with none, and its gap has no alert source to check", async () => {
+	it("an interrupted run with no incident (a scheduled check) re-arms with no incident", async () => {
 		const row = await prisma.investigation.create({
 			data: {
 				incidentId: null,
@@ -2472,14 +2433,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			status: "pending",
 			incidentId: null,
 		});
-
-		const bootedAt = new Date();
-		const stoppedAt = new Date(bootedAt.getTime() - 10 * 60_000);
-		await prisma.alert.create({ data: { dedupKey: "unlinked", title: "Someone else's alert", triggeredAt: new Date(stoppedAt.getTime() + 60_000) } });
-		const count = vi.spyOn(prisma.connection, "count").mockResolvedValue(1);
-		const restartAlerts = (service as never as { restartAlerts: (...a: unknown[]) => Promise<unknown> }).restartAlerts.bind(service);
-		expect(await restartAlerts(null, stoppedAt, bootedAt, stoppedAt)).toEqual({ catchUp: "none", fired: [], resolved: [] });
-		count.mockRestore();
 	});
 });
 

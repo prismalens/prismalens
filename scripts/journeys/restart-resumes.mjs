@@ -51,7 +51,7 @@ export const restartResumes = {
 		ctx.investigations.push(id);
 
 		// Cut the run where it has done work, so the restart interrupts a turn with a tool call in it.
-		await eventually(
+		const before = await eventually(
 			() => eventsOf(target, id),
 			(events) => events.some((e) => e.kind === "tool_result"),
 			"the run to reach its first tool result",
@@ -68,11 +68,9 @@ export const restartResumes = {
 		await target.restart();
 		ctx.log("OK   PrismaLens stopped and started again");
 
-		const cut = await target.api(`${threadPath(id)}`);
-		assert.equal(cut.status, "pending");
-		// The events the run had when it was cut. A target that cannot hold recovery may have replayed
-		// into them already, so the replay check reads the whole stream.
+		// Recovery can finish before the first read after boot (#981).
 		const baseline = await eventsOf(target, id);
+		assert.deepEqual(baseline.slice(0, before.length), before);
 		const listed = await target.api("/restart");
 		assert.ok(
 			listed.resumed
@@ -81,7 +79,6 @@ export const restartResumes = {
 			`GET /restart does not list run ${id} as resumed`,
 		);
 
-		await target.skipRecoveryDelay?.(id);
 		const done = await eventually(
 			() => target.api(`${threadPath(id)}`),
 			ended,
@@ -126,12 +123,16 @@ export const restartResumes = {
 			1,
 			"no answer or duplicate answer after restart",
 		);
+		const cut = after.findIndex((e) => e.kind === "run_interrupted");
 		assert.ok(
-			after.some((e) => e.kind === "run_interrupted"),
+			cut >= before.length,
 			"the run's log has no run_interrupted mark to tell what came before the stop",
 		);
-		const added = after.slice(baseline.length);
-		assert.ok(added.length > 0, "the resumed run added no event");
+		const added = after.slice(cut + 1);
+		assert.ok(
+			added.includes(messages[0]),
+			"restart message must follow the stop",
+		);
 		assert.deepEqual(
 			replayedCalls(after),
 			[],

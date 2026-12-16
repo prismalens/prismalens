@@ -56,7 +56,7 @@ export interface EnqueueJobInput {
 	kind?: string;
 	/** A scheduled attempt not claimed by then is expired; every other admission clears it (#979). */
 	startBy?: Date | null;
-	/** Not claimed before this; a restart recovery waits for alert catch-up (#981). */
+	/** Not claimed before this. */
 	runAt?: Date;
 }
 

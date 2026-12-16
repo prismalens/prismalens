@@ -5,11 +5,9 @@ import { createServer } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type FakeAlertmanager,
-	fingerprintOf,
 	startFakeAlertmanager,
 } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { mcpReplyJson } from "../../../../scripts/fakes/fake-acp-agent.mjs";
-import { alertmanagerFingerprint } from "../../src/modules/alerts/alertmanager-fingerprint.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 136 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -20,18 +18,6 @@ afterEach(async () => {
 });
 
 describe("the fake Alertmanager", () => {
-	it("fingerprints a label set exactly as the app does", () => {
-		const sets: Record<string, string>[] = [
-			{},
-			{ alertname: "HighLatency" },
-			{ alertname: "HighLatency", service: "api", severity: "critical" },
-			{ "ä": "ü", b: "", a: "x=y,z" },
-		];
-		for (const labels of sets) {
-			expect(fingerprintOf(labels)).toBe(alertmanagerFingerprint(labels));
-		}
-	});
-
 	it("lists a fired alert, keeps its startsAt on refire, and drops it once cleared", async () => {
 		am = await startFakeAlertmanager();
 		const first = am.fire({
