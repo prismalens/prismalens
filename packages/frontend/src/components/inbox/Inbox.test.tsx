@@ -173,7 +173,19 @@ describe("Inbox setup reads", () => {
 	it.each(READS)(
 		"renders the Working row, not loading, when the %s read failed and the others succeeded",
 		async (broken) => {
-			const { find } = await render(failing(broken), 0, [working]);
+			const preview = Array.from({ length: 5 }, () => ({
+				status: "resolved",
+				triggeredAt: working.triggeredAt,
+				resolvedAt: new Date(NOW).toISOString(),
+			})) as IncidentWithRelations["alerts"];
+			const { find } = await render(failing(broken), 0, [
+				{ ...working, alertCount: 6, alerts: preview },
+			]);
+			expect(tiles(find("inbox-tiles"))[0]).toEqual([
+				"Getting worse",
+				"Incomplete history",
+				"Open INC-7 to check all alerts",
+			]);
 			const section = find("inbox-working");
 			expect(section?.querySelector("h2")?.textContent).toBe("Working");
 			expect(

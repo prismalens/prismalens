@@ -493,18 +493,6 @@ export function workingOf(
 	});
 }
 
-/** The incident most clearly getting worse, for the first tile. */
-export function gettingWorse(
-	incidents: IncidentWithRelations[],
-	now: number,
-): IncidentWithRelations | null {
-	return (
-		incidents.find(
-			(i) => i.status !== "closed" && firingOf(i, now) === "worse",
-		) ?? null
-	);
-}
-
 /** Lowercased text match on the ID, title and service, for the header filter. */
 export function matches(incident: IncidentWithRelations, needle: string) {
 	if (!needle) return true;

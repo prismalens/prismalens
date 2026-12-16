@@ -888,7 +888,7 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 			{ mode: "project-chat", alerts: [], thread: { subject: "none", place: "schedules" } },
 			"hi",
 		);
-		expect(schedules).toContain("THIS PAGE");
+		expect(schedules).toMatch(/THIS PAGE\n {2}The user started this chat from Settings, Scheduled prompts in PrismaLens/);
 		expect(schedules).not.toContain("Copy token");
 		const project = buildChatPrompt(
 			{ mode: "project-chat", alerts: [], thread: { subject: "project", name: "shop", place: "services" } },

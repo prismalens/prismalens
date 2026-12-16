@@ -13,7 +13,7 @@ import type { MarkId } from "@/components/kit/marks";
 import { useServices } from "@/lib/api/hooks";
 import { incidentServices } from "@/lib/service-lanes";
 import { cn } from "@/lib/utils";
-import { firingOf, gettingWorse, newlyFiring } from "./inbox-model";
+import { firingOf, newlyFiring } from "./inbox-model";
 
 interface Tile {
 	key: string;
@@ -46,12 +46,20 @@ export function InboxTiles({
 	const tiles = useMemo<Tile[] | null>(() => {
 		if (loading || !services.data) return null;
 		let steady = 0;
+		let top: IncidentWithRelations | undefined;
+		let incomplete: IncidentWithRelations | undefined;
 		const all = services.data.data;
 		const state = new Map<string, "worse" | "degraded">();
 		for (const i of incidents) {
+			if (i.status === "closed") continue;
+			if (i.alertCount > (i.alerts?.length ?? 0)) {
+				incomplete ??= i;
+				continue;
+			}
 			const f = firingOf(i, now);
 			if (f !== "worse" && f !== "steady") continue;
-			if (f === "steady" && i.status !== "closed") steady++;
+			if (f === "steady") steady++;
+			else top ??= i;
 			for (const s of incidentServices(i)) {
 				if (state.get(s.id) !== "worse")
 					state.set(s.id, f === "worse" ? "worse" : "degraded");
@@ -71,7 +79,9 @@ export function InboxTiles({
 					? "None yet"
 					: degraded.length > 0
 						? `${degraded.length} of ${all.length} degraded`
-						: `${all.length} of ${all.length} healthy`,
+						: incomplete
+							? "Health unknown"
+							: `${all.length} of ${all.length} healthy`,
 			sub:
 				all.length === 0
 					? "Add a service to track its health"
@@ -80,7 +90,10 @@ export function InboxTiles({
 						: degraded.length > 0
 							? degraded.map(named).join(", ")
 							: all.map((s) => s.displayName || s.name).join(", "),
-			mark: ["health", degraded.length > 0 ? "degraded" : "ok"],
+			mark: [
+				"health",
+				degraded.length > 0 ? "degraded" : incomplete ? "silent" : "ok",
+			],
 			link: { to: "/services" },
 		};
 
@@ -98,7 +111,6 @@ export function InboxTiles({
 			];
 		}
 
-		const top = gettingWorse(incidents, now);
 		const worseTile: Tile = top
 			? {
 					key: "worse",
@@ -109,17 +121,26 @@ export function InboxTiles({
 					hot: true,
 					link: { to: "/incidents/$id", params: { id: top.id } },
 				}
-			: {
-					key: "worse",
-					label: "Getting worse",
-					value: steady > 0 ? "None worsening" : "All quiet",
-					sub:
-						steady > 0
-							? `${plural(steady, "incident")} steady`
-							: "Nothing is firing",
-					mark: ["firing", steady > 0 ? "steady" : "clear"],
-					link: { to: "/incidents" },
-				};
+			: incomplete
+				? {
+						key: "worse",
+						label: "Getting worse",
+						value: "Incomplete history",
+						sub: `Open INC-${incomplete.number} to check all alerts`,
+						mark: ["health", "silent"],
+						link: { to: "/incidents/$id", params: { id: incomplete.id } },
+					}
+				: {
+						key: "worse",
+						label: "Getting worse",
+						value: steady > 0 ? "None worsening" : "All quiet",
+						sub:
+							steady > 0
+								? `${plural(steady, "incident")} steady`
+								: "Nothing is firing",
+						mark: ["firing", steady > 0 ? "steady" : "clear"],
+						link: { to: "/incidents" },
+					};
 		return [worseTile, servicesTile];
 	}, [loading, services.data, incidents, now, agentReady]);
 
