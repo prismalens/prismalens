@@ -114,6 +114,15 @@ function customName(
 	)?.name;
 }
 
+/** Match the first listing used by the chip, including its training disclosure. */
+function firstById<T extends { id: string }>(models: readonly T[]) {
+	const first = new Map<string, T>();
+	for (const model of models) {
+		if (!first.has(model.id)) first.set(model.id, model);
+	}
+	return first;
+}
+
 /** One agent's models as its list orders them, with the stored and served ones it may not list. */
 function agentRows(
 	agent: HarnessStatus,
@@ -123,15 +132,15 @@ function agentRows(
 ): ModelRow[] {
 	const id = agent.id as HarnessId;
 	const custom = customModelsOf(prefs.customModels[id]);
-	const names = new Map(custom.map((m) => [m.id, m.name]));
-	const entries = new Map(agent.models.entries.map((m) => [m.id, m]));
+	const customById = firstById(custom);
+	const entries = firstById(agent.models.entries);
 	const row = (m: string, extra: Partial<ModelRow> = {}): ModelRow => {
 		const entry = entries.get(m);
 		return {
 			harness: agent,
 			model: m,
 			name:
-				names.get(m) ??
+				customById.get(m)?.name ??
 				(entry
 					? withoutProvider(entry.name ?? m, m)
 					: (modelName(agent, m) ?? m)),
@@ -147,7 +156,7 @@ function agentRows(
 	const unknown =
 		stored &&
 		!entries.has(stored) &&
-		!names.has(stored) &&
+		!customById.has(stored) &&
 		!isFoldedId(agent, stored)
 			? [
 					row(stored, {
@@ -172,8 +181,8 @@ function agentRows(
 			? [row(current.id)]
 			: [];
 	// The person's favourites lead the agent's rows, in a group of their own (#1180).
-	const rows = favouritesFirst(ids, favourites, agent.id).map((m) =>
-		row(m.id, m.favourite ? { favourite: true } : {}),
+	const rows = favouritesFirst([...new Set(ids)], favourites, agent.id).map(
+		(m) => row(m.id, m.favourite ? { favourite: true } : {}),
 	);
 	return [...unknown, ...runsNow, ...rows];
 }

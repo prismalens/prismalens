@@ -311,6 +311,29 @@ describe("ModelChip", () => {
 		}
 	});
 
+	it("keeps the first listing's name and training warning for duplicate model IDs when browsing and searching", async () => {
+		const h = agent("opencode", "OpenCode", [
+			{ ...entry("shared", "First"), training: true },
+			entry("shared", "Second"),
+		]);
+		mockHarnesses = [h];
+		const close = await openChip(h);
+		const warnings = () =>
+			modelRows().map((row) => [
+				row.textContent,
+				row
+					.querySelector('[aria-label="Trains on your prompts"]')
+					?.getAttribute("aria-label"),
+			]);
+		try {
+			expect(warnings()).toEqual([["First", "Trains on your prompts"]]);
+			await type("shared");
+			expect(warnings()).toEqual([["First", "Trains on your prompts"]]);
+		} finally {
+			await close();
+		}
+	});
+
 	it("warns on a legacy training model but not a current model without training", async () => {
 		const previous = opencode.models.entries;
 		opencode.models.entries = [

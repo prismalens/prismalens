@@ -90,7 +90,15 @@ export function PickerList({
 	const railRef = useRef<HTMLDivElement>(null);
 	const controlRef = useRef<HTMLButtonElement>(null);
 	const [controlFocus, setControlFocus] = useState(false);
+	const [tile, setTile] = useState(rail?.value);
 	const [query, setQuery] = useState("");
+	const [highlighted, setHighlighted] = useState("");
+	// A refresh can replace a tile without going through the rail's onChange.
+	if (tile !== rail?.value) {
+		setTile(rail?.value);
+		setQuery("");
+		setHighlighted("");
+	}
 	const prepare = query.trim() ? rail?.search : undefined;
 	const search = useMemo(() => prepare?.(), [prepare]);
 	const options = useMemo(
@@ -100,11 +108,6 @@ export function PickerList({
 	const groups = Array.from(new Set(options.map((o) => o.group ?? "")));
 	const searchable = !!rail || options.length >= SEARCH_FROM;
 	const toList = () => focusHome(root.current);
-	// The highlighted row, which the one row control acts on; a new tile starts on its first row.
-	const [active, setActive] = useState({ tile: rail?.value, value: "" });
-	const highlighted = active.tile === rail?.value ? active.value : "";
-	const setHighlighted = (value: string) =>
-		setActive({ tile: rail?.value, value });
 	const activeRow = options.find((o) => rowValue(o) === highlighted);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
 	// Unstarring the last Starred row removes the focused control: focus goes back to the search.
@@ -250,10 +253,7 @@ export function PickerList({
 					face: (on) => <TileFace tile={t} on={on} />,
 				}))}
 				value={rail.value}
-				onChange={(id) => {
-					if (id !== rail.value) setQuery("");
-					rail.onChange(id);
-				}}
+				onChange={rail.onChange}
 				toSearch={toList}
 				railRef={railRef}
 			/>
