@@ -32,7 +32,6 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { cn } from "@/lib/utils";
 import type { ConnectionTestCtx } from "./connection-test.actions";
 import {
-	AlsoInNote,
 	CredentialChip,
 	credentialWord,
 	OverridesNote,
@@ -156,11 +155,9 @@ function TestButton({
 export function ConnectionDetail({
 	row,
 	actions,
-	alsoInAlertIntake = true,
 }: {
 	row: SourceRow;
 	actions: SourceActions;
-	alsoInAlertIntake?: boolean;
 }) {
 	const word = sourceState(row);
 	return (
@@ -198,9 +195,6 @@ export function ConnectionDetail({
 					<p className="text-text-2">No service uses it yet.</p>
 				)}
 			</Section>
-			{alsoInAlertIntake && row.alsoInAlertIntake && (
-				<AlsoInNote page="Alert intake" />
-			)}
 			<div className="flex flex-wrap items-center gap-2">
 				<TestButton connectionId={row.connectionId} />
 				<Button

@@ -875,15 +875,14 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 		expect(prompt).not.toContain("THIS PAGE");
 	});
 
-	it("words a helper's page with placeholders only: the webhook URL and token stay on the page (#1020, OBJ-001)", () => {
+	it("describes the helper page only for a chat without a project (#1020, OBJ-001)", () => {
 		const alerts = buildChatPrompt(
 			{ mode: "project-chat", alerts: [], thread: { subject: "none", place: "alerts" } },
-			"How do I send alerts here?",
+			"What do the filters mean?",
 		);
 		expect(alerts).toMatch(/THIS PAGE\n {2}The user started this chat from the Alerts page/);
-		expect(alerts).toContain("the token under Copy token on the host machine only; a paired device cannot copy it, so the host copies it");
-		expect(alerts).toContain("<webhook-token>");
-		expect(alerts.trimEnd().endsWith("How do I send alerts here?")).toBe(true);
+		expect(alerts).toContain("It lists alerts by status and severity.");
+		expect(alerts.trimEnd().endsWith("What do the filters mean?")).toBe(true);
 		for (const place of ["services", "schedules"] as const) {
 			const prompt = buildChatPrompt({ mode: "project-chat", alerts: [], thread: { subject: "none", place } }, "hi");
 			expect(prompt).toContain("THIS PAGE");

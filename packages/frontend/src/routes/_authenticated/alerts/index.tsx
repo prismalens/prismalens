@@ -13,18 +13,15 @@ import {
 	SEVERITY_LABEL,
 } from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChartColumn, Plug, RefreshCw, SlidersHorizontal } from "lucide-react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ChartColumn, SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { AlertFilters } from "@/components/alerts/AlertFilters";
 import {
 	AlertListPane,
 	alertWord,
 	useAlertWindow,
-	usePullAlerts,
 } from "@/components/alerts/AlertListPane";
-import { AlertsBlank } from "@/components/alerts/AlertsBlank";
-import { WebhookCopy } from "@/components/alerts/WebhookCopy";
 import { Mark } from "@/components/kit/Mark";
 import { Tabs } from "@/components/kit/Tabs";
 import { Hint } from "@/components/shared/Hint";
@@ -45,7 +42,6 @@ function AlertsPage() {
 	usePageTitle("Alerts");
 	const navigate = useNavigate();
 	const { search } = useAlertWindow();
-	const pull = usePullAlerts();
 	// The list lives on this page at every width; the sidebar keeps the threads (#1020 D1).
 	const showNumbers = search.view === "stats";
 	const stats = useQuery({
@@ -62,25 +58,12 @@ function AlertsPage() {
 			replace: true,
 		});
 	const firing = stats.data ? firingCount(stats.data.byStatus) : 0;
-
 	if (stats.data?.total === 0)
 		return (
 			<>
-				<PageHeader
-					title="Alerts"
-					primary={
-						<Button
-							variant="text"
-							onClick={() => pull.mutate({})}
-							disabled={pull.isPending}
-							data-testid="alerts-pull"
-						>
-							Pull now
-						</Button>
-					}
-				/>
+				<PageHeader title="Alerts" />
 				<div className="min-h-0 flex-1 overflow-y-auto">
-					<AlertsBlank />
+					<Empty text="No alerts found." testId="alerts-none" />
 					<HelperThread
 						place="alerts"
 						className="mx-auto max-w-(--reading-w) px-4 pb-8"
@@ -88,6 +71,7 @@ function AlertsPage() {
 				</div>
 			</>
 		);
+
 	return (
 		<>
 			<PageHeader
@@ -142,31 +126,6 @@ function AlertsPage() {
 							data-testid="alerts-view-numbers"
 						>
 							<ChartColumn />
-						</Button>
-					</Hint>
-					<Hint label="Pull now">
-						<Button
-							variant="text"
-							size="icon"
-							aria-label="Pull now"
-							onClick={() => pull.mutate({})}
-							disabled={pull.isPending}
-							data-testid="alerts-pull"
-						>
-							<RefreshCw />
-						</Button>
-					</Hint>
-					{/* Where sources are configured, reachable from the list as well as from Settings. */}
-					<Hint label="Connect a source">
-						<Button variant="text" size="icon" asChild>
-							<Link
-								to="/settings"
-								search={{ tab: "alert-intake" }}
-								aria-label="Connect a source"
-								data-testid="alerts-connect"
-							>
-								<Plug />
-							</Link>
 						</Button>
 					</Hint>
 				</div>
@@ -225,20 +184,7 @@ function AlertNumbers() {
 					<Loading rows={3} />
 				) : s.total === 0 ? (
 					<>
-						<Empty
-							text="Nothing has fired yet."
-							testId="alerts-none"
-							action={
-								<>
-									<Button variant="text" size="sm" asChild>
-										<Link to="/settings" search={{ tab: "sources" }}>
-											Add an alert source
-										</Link>
-									</Button>
-									<WebhookCopy testIdPrefix="alerts" />
-								</>
-							}
-						/>
+						<Empty text="Nothing has fired yet." testId="alerts-none" />
 						<HelperThread place="alerts" className="mt-4" />
 					</>
 				) : (

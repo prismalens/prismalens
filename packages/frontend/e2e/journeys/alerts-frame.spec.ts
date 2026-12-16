@@ -23,12 +23,6 @@ test.describe("#523 — the alerts frame", () => {
 
 		// Header controls
 		await expect(page.getByTestId("alert-list-filters-toggle")).toBeVisible();
-		await expect(page.getByTestId("alerts-pull")).toBeVisible();
-		// Sources are configured from here too, not only from Settings (#1020 cold-start 2).
-		await expect(page.getByTestId("alerts-connect")).toHaveAttribute(
-			"href",
-			/\/settings\?tab=alert-intake/,
-		);
 		await expect(page.getByTestId("alerts-total-count")).toBeVisible();
 		await expect(page.getByRole("tab", { name: "All alerts" })).toBeVisible();
 		await expect(page.getByRole("tab", { name: "Unmapped" })).toBeVisible();

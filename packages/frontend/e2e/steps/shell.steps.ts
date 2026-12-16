@@ -194,7 +194,7 @@ Then(
 			page.getByRole("heading", { name: "Schedules", level: 2 }),
 		).toBeVisible();
 		await expect(
-			page.getByRole("heading", { name: "Alerts and webhooks", level: 2 }),
+			page.getByRole("link", { name: "Received alerts" }),
 		).toBeVisible();
 		await expect(sidebar.getByTestId("thread-list")).toBeVisible();
 	},
@@ -370,7 +370,7 @@ When("I open New from the sidebar", async ({ page }) => {
 
 const KEYS = new Set(["Escape", "Enter", "Tab", "?"]);
 const OPENS_ON: Record<string, string> = {
-	"Add a source": "/settings?tab=alert-intake",
+	"Add source": "/settings?tab=sources",
 };
 
 /** A key by its name, Back in Settings' bar, else the button with that label, an open dialog's first. */

@@ -36,13 +36,8 @@ vi.mock("@tanstack/react-router", () => ({
 		createElement("a", props, children),
 }));
 
-vi.mock("@/components/inbox/use-inbox-data", () => ({
-	useNeedsYouCount: () => 0,
-	useActiveIncidents: () => ({ incidents: [], isLoading: false }),
-}));
-
-vi.mock("@/lib/api/hooks/use-webhooks-orpc", () => ({
-	useLastDelivery: () => ({ data: null }),
+vi.mock("@/lib/api/hooks/use-alerts-orpc", () => ({
+	useAlertStats: () => ({ data: { total: 0 } }),
 }));
 
 const about: { data: unknown } = { data: undefined };

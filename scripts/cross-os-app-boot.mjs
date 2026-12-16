@@ -53,7 +53,7 @@
  *                    evidence that anything was served.
  *   /api not shadowed  `/api` is JSON service info, `/api/nonexistent` is a
  *                    JSON 404 (not the SPA shell), and an AUTHENTICATED
- *                    `GET /api/incidents` returns 200 after a real first-run
+ *                    `GET /api/thread-records` returns 200 after a real first-run
  *                    setup + sign-in. A catch-all that swallowed `/api` turns
  *                    all three into `200 text/html`.
  *   SPA deep route   a client-side path with no controller returns the shell,
@@ -689,7 +689,7 @@ missing.status === 404 && missingType.includes("application/json")
 			`status ${missing.status}, content-type ${missingType} — the catch-all is answering under /api`,
 		);
 
-const deep = await fetch(`${base}/incidents/no-such-client-route`);
+const deep = await fetch(`${base}/threads/no-such-client-route`);
 const deepBody = await deep.text();
 deep.status === 200 && isHtml(deepBody)
 	? ok("SPA deep route falls back to the shell")
@@ -788,22 +788,6 @@ if (
 	);
 }
 
-const incidents = await fetch(`${base}/api/incidents`, { headers: { cookie } });
-const incidentsType = incidents.headers.get("content-type") ?? "";
-const incidentsBody = await incidents.text();
-if (
-	incidents.status === 200 &&
-	incidentsType.includes("json") &&
-	!isHtml(incidentsBody)
-) {
-	ok("authenticated GET /api/incidents 200 JSON");
-} else {
-	bad(
-		"authenticated GET /api/incidents",
-		`status ${incidents.status}, content-type ${incidentsType}, body starts "${incidentsBody.slice(0, 80)}"`,
-	);
-}
-
 // ---------------------------------------------------------------------------
 // The refusal (Part A), the fork (Part B), and then a clean shutdown
 // ---------------------------------------------------------------------------
@@ -844,7 +828,7 @@ await assertRefusalGate({
 	getLogOffset,
 	ok,
 	bad,
-	incidentTitle: "cross-os app boot refusal probe",
+	prompt: "cross-os app boot refusal probe",
 	sample,
 });
 

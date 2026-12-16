@@ -19,7 +19,7 @@
  *   lock       a second `pl up` on the workspace is refused naming the holder's
  *              pid and port; SIGTERM exits 143 and removes the lock; the next
  *              boot takes it fresh.
- *   reset      reset-data and a starting investigation refuse each other
+ *   reset      reset-data cannot erase an admitted thread
  *              (fake ACP agent holds the run), and the end state is empty.
  *   hosts      a Host off the allowlist is refused with the
  *              PRISMALENS_ALLOWED_HOSTS line; an IP literal pairs.
@@ -67,7 +67,6 @@ import {
 	writeFileSync,
 } from "node:fs";
 import http from "node:http";
-import net from "node:net";
 import { hostname, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -545,9 +544,6 @@ function api(base, cookie) {
 	};
 }
 
-const rows = (body) =>
-	Array.isArray(body) ? body : (body?.data ?? body?.items ?? []);
-
 /** Raw HTTP so the Host header is ours; fetch() will not set it. */
 function rawPost(address, port, host, path, body) {
 	return new Promise((r, reject) => {
@@ -804,31 +800,33 @@ async function checkReset() {
 				method: "POST",
 				body: JSON.stringify({ confirmation: "RESET" }),
 			});
-		const service = await call("/api/services", {
-			method: "POST",
-			body: JSON.stringify({ name: "gate-reset" }),
-		});
-		assert(service.status < 300, `POST /api/services ${service.status}`);
-		const incident = async (title) => {
-			const r = await call("/api/incidents", {
+		const start = (text) =>
+			call("/api/threads", {
 				method: "POST",
-				body: JSON.stringify({ title, serviceId: service.body.id }),
+				body: JSON.stringify({ text, subject: { kind: "none" } }),
 			});
-			assert(r.status < 300, `POST /api/incidents ${r.status}`);
-			return r.body.id;
+		const readThread = async (id) => {
+			assert(
+				typeof id === "string" && id.length > 0,
+				"start returned no thread ID",
+			);
+			const row = await call("/api" + threadPath(id));
+			assert(
+				row.status === 200 && row.body?.id === id,
+				"lost admitted thread " + id,
+			);
+			return row.body;
 		};
-		const investigate = (id) =>
-			call(`/api/incidents/${id}/investigate`, { method: "POST", body: "{}" });
 		const settle = async (investigationId) => {
 			await call(`/api${threadPath(investigationId)}/cancel`, {
 				method: "POST",
 				body: "{}",
 			});
 			for (let i = 0; i < 120; i++) {
-				const s = await call(`/api${threadPath(investigationId)}`);
+				const thread = await readThread(investigationId);
 				if (
 					!["queued", "running", "pending"].includes(
-						String(s.body?.status).toLowerCase(),
+						thread.status.toLowerCase(),
 					)
 				)
 					return;
@@ -837,11 +835,10 @@ async function checkReset() {
 			throw new Error(`run ${investigationId} never left running`);
 		};
 
-		const held = await incident("gate reset: held run");
-		const started = await investigate(held);
+		const started = await start("gate reset: held run");
 		assert(
 			started.status < 300,
-			`investigate ${started.status}: ${JSON.stringify(started.body).slice(0, 300)}`,
+			`start ${started.status}: ${JSON.stringify(started.body).slice(0, 300)}`,
 		);
 		const refused = await reset();
 		assert(
@@ -849,18 +846,18 @@ async function checkReset() {
 				/queued or running/.test(JSON.stringify(refused.body)),
 			`reset during a run: ${refused.status} ${JSON.stringify(refused.body).slice(0, 300)}`,
 		);
-		const kept = await call(`/api/incidents/${held}`);
-		assert(kept.status === 200, "the refused reset still deleted the incident");
+		await readThread(started.body.investigationId);
 		await settle(started.body.investigationId);
 
 		const outcomes = [];
 		// Staggered so both orders occur: a negative delay holds the reset back, a positive one the run.
 		const delays = [-40, -10, -2, 0, 2, 10];
 		for (const [round, delay] of delays.entries()) {
-			const id = await incident(`gate reset: race ${round}`);
 			const [rst, inv] = await Promise.all([
 				sleep(Math.max(0, -delay)).then(reset),
-				sleep(Math.max(0, delay)).then(() => investigate(id)),
+				sleep(Math.max(0, delay)).then(() =>
+					start("gate reset: race " + round),
+				),
 			]);
 			assert(
 				inv.status < 500 && rst.status < 500,
@@ -869,24 +866,38 @@ async function checkReset() {
 			const ran = inv.status < 300;
 			const wiped = rst.status < 300;
 			assert(
-				ran !== wiped,
+				ran || wiped,
 				`race round ${round}: investigate ${inv.status}, reset ${rst.status}`,
 			);
-			outcomes.push(ran ? "run won" : `reset won (run ${inv.status})`);
+			// Reset may finish before admission. Both may succeed only if the new thread survives.
+			if (ran && wiped) await readThread(inv.body.investigationId);
+			outcomes.push(
+				ran
+					? wiped
+						? "run after reset"
+						: "run won"
+					: "reset won (run " + inv.status + ")",
+			);
 			if (ran) await settle(inv.body.investigationId);
 		}
 		const final = await reset();
 		assert(final.status === 200, `final reset ${final.status}`);
-		const incidents = rows((await call("/api/incidents")).body);
-		const investigations = rows(
-			(await call(`/api${THREAD_RECORDS_PATH}`)).body,
-		);
+		const list = async (path) => {
+			const page = await call(path);
+			assert(
+				page.status === 200 && Array.isArray(page.body?.data),
+				"expected a page at " + path,
+			);
+			return page.body.data;
+		};
+		const incidents = await list("/api/incidents");
+		const investigations = await list("/api" + THREAD_RECORDS_PATH);
 		assert(
 			incidents.length === 0 && investigations.length === 0,
 			`not clean: ${incidents.length} incidents, ${investigations.length} investigations`,
 		);
 		await p.stop();
-		return `reset during a running run → 409 "queued or running", incident kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, never both; final reset leaves 0 incidents, 0 runs`;
+		return `reset during a running run → 409 "queued or running", thread kept; ${delays.length} races (${outcomes.join(", ")}), no 5xx, no admitted thread lost; final reset leaves 0 incidents, 0 runs`;
 	} catch (err) {
 		const code = err?.cause?.code ? ` (${err.cause.code})` : "";
 		throw new Error(

@@ -15,6 +15,6 @@ export const triggersList = define.setting({
 	id: "triggers.list",
 	page: "triggers",
 	label: "Triggers",
-	sentence: "What starts threads: schedules, webhooks and alerts.",
-	also: "automation schedule webhook alert cron",
+	sentence: "Schedule prompts to run automatically.",
+	also: "automation schedule cron",
 });

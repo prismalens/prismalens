@@ -71,11 +71,6 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 			<m.RunWorkspaceSettings />
 		)),
 	),
-	"alert-intake": page(() =>
-		import("./AlertIntakeSettings").then((m) => () => (
-			<m.AlertIntakeSettings />
-		)),
-	),
 	sources: page(() =>
 		import("./SourcesSettings").then((m) => ({ source }: SettingsPageProps) => (
 			<m.SourcesSettings source={source} />

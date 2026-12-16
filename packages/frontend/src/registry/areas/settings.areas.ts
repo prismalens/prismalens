@@ -5,13 +5,11 @@ import { define } from "@/registry/define";
 
 export const settings = define.area({
 	id: "settings",
-	label:
-		"Settings: integrations, alert intake, appearance, devices and the danger zone",
+	label: "Settings: integrations, appearance, devices and the danger zone",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/settings",
 		"packages/frontend/src/components/settings",
 		"packages/frontend/src/components/usage",
-		"packages/frontend/src/components/alertTest",
 		"packages/api/src/modules/usage",
 		"packages/api/src/modules/integrations",
 	],

@@ -313,7 +313,7 @@ const json = (path, init) =>
 		: bad("/api", `status ${info.status}`);
 
 	// --- SPA deep route: a client-side path the API has no controller for ------
-	const deep = await fetch(base + "/incidents/does-not-exist-in-any-router");
+	const deep = await fetch(base + "/threads/does-not-exist-in-any-router");
 	const deepBody = await deep.text();
 	if (deep.status === 200 && /<!DOCTYPE html>/i.test(deepBody)) {
 		ok("SPA deep route 200 text/html", `${deepBody.length} bytes`);
@@ -435,10 +435,10 @@ const json = (path, init) =>
 	}
 
 	// --- an authenticated call, i.e. the global APP_GUARD is satisfiable -------
-	const incidents = await fetch(base + "/api/incidents", { headers: { cookie } });
-	incidents.status === 200
-		? ok("authenticated GET /api/incidents 200")
-		: bad("authenticated GET /api/incidents", `status ${incidents.status}`);
+	const threads = await fetch(base + "/api/thread-records?limit=1", { headers: { cookie } });
+	threads.status === 200 && Array.isArray((await threads.json()).data)
+		? ok("authenticated GET /api/thread-records 200")
+		: bad("authenticated GET /api/thread-records", `status ${threads.status}`);
 
 	// --- unrunnable investigation refused server-side (#520) ------------------
 	// Only the refusal: starting a run needs a harness binary on PATH, and this
@@ -469,7 +469,7 @@ const json = (path, init) =>
 		},
 		ok,
 		bad,
-		incidentTitle: "packed smoke refusal probe",
+		prompt: "packed smoke refusal probe",
 	});
 
 	if (failed > 0) process.exit(1);

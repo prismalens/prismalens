@@ -10,11 +10,10 @@ import {
 	SEVERITY_LABEL,
 	type StatePhase,
 } from "@prismalens/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { LinkToProject } from "@/components/alerts/LinkToProject";
-import { WebhookCopy } from "@/components/alerts/WebhookCopy";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { surfaceEntries } from "@/components/kit/registry";
@@ -26,8 +25,6 @@ import { Button } from "@/components/ui/button";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { useListKeyboard } from "@/hooks/use-list-keyboard";
 
-import { useToast } from "@/hooks/use-toast";
-import { alertKeys } from "@/lib/api/hooks/use-alerts-orpc";
 import { useLiveRefreshInterval } from "@/lib/api/live-refresh";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatClock, formatDate } from "@/lib/format-time";
@@ -77,45 +74,6 @@ export function orderAlerts(alerts: AlertWithRelations[]) {
 			PHASE_ORDER[ALERT_STATUS_PHASE[a.status]] -
 			PHASE_ORDER[ALERT_STATUS_PHASE[b.status]],
 	);
-}
-
-/** Pulls the firing alerts from every configured source now. */
-export function usePullAlerts() {
-	const queryClient = useQueryClient();
-	const { toast } = useToast();
-	return useMutation({
-		...orpc.alerts.pull.mutationOptions(),
-		onSuccess: (result) => {
-			if (result.errors.length > 0 && result.sources === 0) {
-				toast({
-					title: "Pull failed",
-					description: result.errors.join("; "),
-					variant: "destructive",
-				});
-				return;
-			}
-			if (result.sources === 0) {
-				toast({
-					title: "No Alertmanager or Prometheus connection is configured",
-					description: "Add one under Settings, Alert intake.",
-				});
-				return;
-			}
-			toast({
-				title: `Pulled ${result.received + result.caughtUp} alerts, ${result.processed} new, ${result.caughtUp} caught up`,
-				description:
-					result.errors.length > 0 ? result.errors.join("; ") : undefined,
-				variant: result.errors.length > 0 ? "destructive" : undefined,
-			});
-			queryClient.invalidateQueries({ queryKey: alertKeys.all() });
-		},
-		onError: (e) =>
-			toast({
-				title: "Pull failed",
-				description: e.message,
-				variant: "destructive",
-			}),
-	});
 }
 
 const GROUPS: {
@@ -374,18 +332,6 @@ export function AlertListPane({
 						className="px-4"
 						text="No alerts found."
 						testId="alerts-empty-state"
-						action={
-							sidebar ? undefined : (
-								<>
-									<Button variant="text" size="sm" asChild>
-										<Link to="/settings" search={{ tab: "alert-intake" }}>
-											Add an alert source
-										</Link>
-									</Button>
-									{unfiltered && <WebhookCopy testIdPrefix="alerts" />}
-								</>
-							)
-						}
 					/>
 				)}
 				{!sidebar && unfiltered && empty && whenEmpty}

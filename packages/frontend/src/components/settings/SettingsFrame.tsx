@@ -39,7 +39,7 @@ export interface SettingsNavItem {
  * own entry (#1101 navigation); only close kin fold into a tab row.
  */
 export const SETTINGS_NAV: readonly SettingsNavItem[] = [
-	// Paired devices sit with where alerts reach them, and alert intake with what PrismaLens reads (ui-budget).
+	// Paired devices sit with where alerts reach them (ui-budget).
 	{ tab: "general", label: "General" },
 	// Where code lives and what starts threads: set up once, so beside General, not in the sidebar.
 	{ tab: "projects", label: "Projects" },
@@ -58,7 +58,7 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
 		pages: ["notifications", "devices"],
 	},
 	{ tab: "usage", label: "Usage" },
-	{ tab: "sources", label: "Sources", pages: ["sources", "alert-intake"] },
+	{ tab: "sources", label: "Sources" },
 	{ tab: "about", label: "About", pages: ["about", "telemetry"] },
 ];
 
@@ -67,7 +67,6 @@ const TAB_WORD: Partial<Record<SettingsTab, string>> = {
 	// A group's first page is named apart from the group, so the lit entry is never ambiguous.
 	agent: "All agents",
 	notifications: "What notifies you",
-	sources: "All sources",
 	about: "Version",
 	organizer: "Limits",
 	shortcuts: "Shortcuts",
@@ -82,26 +81,6 @@ export function navOf(tab: SettingsSection): SettingsNavItem | undefined {
 
 /** The page Settings opens on. */
 export const FIRST_SETTINGS_TAB: SettingsTab = "general";
-
-/** Templates whose connections are alert sources PrismaLens pulls from. */
-export const PULL_TEMPLATES: ReadonlySet<string> = new Set([
-	"alertmanager",
-	"prometheus",
-]);
-
-export const GIT_HOST_TOKEN = "git-host-token";
-
-/** Integrations Settings lists; the token holder with no token left is empty, not a git host (w8-5). */
-export function listedIntegrations<
-	I extends { id: string; templateId: string },
->(integrations: I[], connections: { integrationId: string }[]): I[] {
-	return integrations.filter(
-		(i) =>
-			!PULL_TEMPLATES.has(i.templateId) &&
-			(i.templateId !== GIT_HOST_TOKEN ||
-				connections.some((c) => c.integrationId === i.id)),
-	);
-}
 
 /**
  * The content of a Settings section, or of Services, which keeps this frame

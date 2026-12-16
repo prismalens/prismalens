@@ -23,7 +23,6 @@ describe("Settings tab search (w8-2)", () => {
 		expect(merged({ tab: "general" }).tab).toBe("general");
 		expect(merged({ tab: "appearance" }).tab).toBe("appearance");
 		expect(merged({ tab: "agent" }).tab).toBe("agent");
-		expect(merged({ tab: "alert-intake" }).tab).toBe("alert-intake");
 	});
 
 	it("keeps a source only on Sources, for a coverage Fix (#848)", () => {

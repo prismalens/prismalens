@@ -44,7 +44,6 @@ import {
 import { SourceDisplayGroup } from "./SourceDisplaySettings";
 import { MANY_SOURCES } from "./settings-sections";
 import {
-	AlsoInNote,
 	CredentialChip,
 	credentialWord,
 	hostCredentialWord,
@@ -405,10 +404,8 @@ function SourceLine({
 								text={credentialWord(item.row)}
 								testId="source-credential"
 							/>
-							{item.row.overridesEnv ? (
+							{item.row.overridesEnv && (
 								<OverridesNote variable={item.row.overridesEnv} />
-							) : (
-								item.row.alsoInAlertIntake && <AlsoInNote page="Alert intake" />
 							)}
 						</>
 					) : (
@@ -432,11 +429,7 @@ function SourceLine({
 
 function ItemDetail({ item, actions }: { item: Item; actions: SourceActions }) {
 	return item.type === "conn" ? (
-		<ConnectionDetail
-			row={item.row}
-			actions={actions}
-			alsoInAlertIntake={false}
-		/>
+		<ConnectionDetail row={item.row} actions={actions} />
 	) : (
 		<HostDetail host={item.host} actions={actions} />
 	);

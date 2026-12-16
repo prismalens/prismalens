@@ -10,6 +10,5 @@ export const onboarding = define.area({
 		"packages/frontend/src/routes/welcome.tsx",
 		"packages/frontend/src/routes/pair.tsx",
 		"packages/frontend/src/components/welcome",
-		"packages/frontend/src/components/setup",
 	],
 });

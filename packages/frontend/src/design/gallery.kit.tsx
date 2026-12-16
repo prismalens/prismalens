@@ -164,7 +164,7 @@ function Cards() {
 						onOpen={noop}
 					/>
 					<ListCard
-						title="Pull alerts"
+						title="Review changes"
 						status="idle"
 						meta="When PrismaLens starts"
 						onOpen={noop}

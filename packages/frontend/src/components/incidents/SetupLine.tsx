@@ -3,47 +3,20 @@
 
 import { Link } from "@tanstack/react-router";
 import { Read } from "@/components/kit/Read";
-import { useConnections, useHarnesses, useSetupStatus } from "@/lib/api/hooks";
-import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
+import { useHarnesses, useSetupStatus } from "@/lib/api/hooks";
 import { all, type DataOf, useRead } from "@/lib/api/read";
 
 function useSetupReads() {
 	const reads = {
 		setup: useRead("setup", useSetupStatus()),
 		harnesses: useRead("harnesses", useHarnesses()),
-		lastDelivery: useRead("lastDelivery", useLastDelivery()),
-		alertmanager: useRead(
-			"alertmanager",
-			useConnections({ templateId: "alertmanager" }),
-		),
-		prometheus: useRead(
-			"prometheus",
-			useConnections({ templateId: "prometheus" }),
-		),
 	};
-	// "No alert source" is the claim, so it needs all three intake reads fresh.
-	const read = all(
-		reads,
-		(d) =>
-			!d.lastDelivery &&
-			d.alertmanager.length === 0 &&
-			d.prometheus.length === 0,
-	);
-	return { reads, read };
+	return { reads, read: all(reads, (d) => !d.setup.steps.codeLocation) };
 }
 
 type SetupData = DataOf<ReturnType<typeof useSetupReads>["read"]>;
 
-/**
- * The four steps between a fresh install and a useful run (study-v3 §3.1,
- * adversarial v2 finding 18). Steps 1 and 2 are two ways to the same thing,
- * so either one being done counts both.
- */
 function progress(d: Partial<SetupData>) {
-	const delivered = !!d.lastDelivery;
-	const pulling =
-		(d.alertmanager?.length ?? 0) + (d.prometheus?.length ?? 0) > 0;
-	const alertsIn = delivered || pulling;
 	const harnesses = d.harnesses;
 	const agent = harnesses?.harnesses.find(
 		(h) => h.id === harnesses.selection.harness && h.installed,
@@ -51,23 +24,19 @@ function progress(d: Partial<SetupData>) {
 	// Done only once the agent answered a check, not merely found (#673 w45).
 	const ready = agent?.checked?.outcome === "answers-acp";
 	const steps = {
-		webhook: delivered,
-		pull: pulling,
 		agent: ready,
 		code: !!d.setup?.steps.codeLocation,
 	};
 	return {
 		steps,
 		agent,
-		harnesses: harnesses?.harnesses ?? [],
-		done: (alertsIn ? 2 : 0) + (steps.agent ? 1 : 0) + (steps.code ? 1 : 0),
-		alertsIn,
+		done: (steps.agent ? 1 : 0) + (steps.code ? 1 : 0),
 	};
 }
 
 export function useSetupProgress() {
 	const { reads, read } = useSetupReads();
-	// Each answered read counts on its own, so a failed intake read still lets the agent step show.
+	// Each answered read counts on its own, so a failed setup read still lets the agent step show.
 	const p = progress(
 		Object.fromEntries(
 			Object.entries(reads).flatMap(([name, r]) =>
@@ -86,10 +55,6 @@ export function useSetupProgress() {
 	};
 }
 
-/**
- * Above the columns until all four steps are done (study-v3 §3.1): how many,
- * what the first missing one costs, and the link that does it.
- */
 export function SetupLine() {
 	const { read } = useSetupProgress();
 	return (
@@ -105,9 +70,8 @@ export function SetupLine() {
 }
 
 function Steps({ p }: { p: ReturnType<typeof progress> }) {
-	if (p.done === 4) return null;
-	const left =
-		(p.steps.agent ? 0 : 1) + (p.alertsIn ? 0 : 1) + (p.steps.code ? 0 : 1);
+	if (p.done === 2) return null;
+	const left = 2 - p.done;
 	const [why, action] = !p.steps.agent
 		? [
 				!p.agent
@@ -119,19 +83,12 @@ function Steps({ p }: { p: ReturnType<typeof progress> }) {
 					Set up an agent
 				</Link>,
 			]
-		: !p.alertsIn
-			? [
-					"no alert source.",
-					<Link key="s" to="/settings" search={{ tab: "alert-intake" }}>
-						Add a source
-					</Link>,
-				]
-			: [
-					"no code linked.",
-					<Link key="v" to="/services">
-						Link code
-					</Link>,
-				];
+		: [
+				"no code linked.",
+				<Link key="v" to="/services">
+					Link code
+				</Link>,
+			];
 	return (
 		<p
 			className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 pb-4 text-meta text-text-2 [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center [&_a]:text-accent [&_a]:hover:underline"

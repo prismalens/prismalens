@@ -130,9 +130,6 @@ test.describe("#523 — the settings frame", () => {
 		await expect(sections.getByTestId("settings-sub-organizer")).toBeVisible();
 		await expect(sections.getByTestId("settings-sub-runs")).toBeVisible();
 		await expect(sections.getByTestId("settings-sub-devices")).toBeVisible();
-		await expect(
-			sections.getByTestId("settings-sub-alert-intake"),
-		).toBeVisible();
 		await expect(sections.getByTestId("settings-sub-telemetry")).toBeVisible();
 
 		await expect(sections.getByTestId("settings-sub-agent")).toHaveCount(0);
@@ -172,9 +169,6 @@ test.describe("#523 — the settings frame", () => {
 		await expect(list.getByTestId("settings-section-organizer")).toBeVisible();
 		await expect(list.getByTestId("settings-section-runs")).toBeVisible();
 		await expect(list.getByTestId("settings-section-devices")).toBeVisible();
-		await expect(
-			list.getByTestId("settings-section-alert-intake"),
-		).toBeVisible();
 		await expect(list.getByTestId("settings-section-telemetry")).toBeVisible();
 
 		await list.getByTestId("settings-section-devices").click();

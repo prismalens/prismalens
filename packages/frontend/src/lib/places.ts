@@ -8,7 +8,6 @@ import {
 	FolderGit2,
 	House,
 	type LucideIcon,
-	MessagesSquare,
 	SlidersHorizontal,
 	Zap,
 } from "lucide-react";
@@ -58,7 +57,7 @@ export const PLACES: readonly Place[] = [
 		to: "/settings",
 		search: { tab: "triggers" },
 		hint: "What starts threads",
-		also: "automation schedules webhooks",
+		also: "automation schedules",
 	},
 	{
 		id: "projects",

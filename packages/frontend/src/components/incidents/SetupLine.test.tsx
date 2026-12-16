@@ -26,33 +26,32 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	}) => <a href={search ? `${to}?tab=${search.tab}` : to}>{children}</a>,
 }));
 
-type Read = "lastDelivery" | "alertmanager" | "prometheus";
-const READS: Read[] = ["lastDelivery", "alertmanager", "prometheus"];
+type Read = "setup" | "harnesses";
+const READS: Read[] = ["setup", "harnesses"];
 
-/** Agent and code steps done, no delivery, no connection: only "no alert source" is left to say. */
-const api = (intake: (read: Read) => unknown): ApiMap => ({
-	"setup.getStatus": { steps: { codeLocation: true } },
-	"settings.harnesses.getHarnesses": {
-		selection: { harness: "claude" },
-		harnesses: [
-			{
-				id: "claude",
-				label: "Claude Code",
-				installed: true,
-				checked: { outcome: "answers-acp" },
-			},
-		],
-	},
-	"webhooks.lastDelivery": () => intake("lastDelivery"),
-	"integrations.listConnections": ({ query }) =>
-		intake(query.templateId as Read),
+const api = (respond: (read: Read) => unknown): ApiMap => ({
+	"setup.getStatus": () => respond("setup"),
+	"settings.harnesses.getHarnesses": () => respond("harnesses"),
 });
 
-const empty = (read: Read) => (read === "lastDelivery" ? null : []);
+const empty = (read: Read) =>
+	read === "setup"
+		? { steps: { codeLocation: false } }
+		: {
+				selection: { harness: "claude" },
+				harnesses: [
+					{
+						id: "claude",
+						label: "Claude Code",
+						installed: true,
+						checked: { outcome: "answers-acp" },
+					},
+				],
+			};
 
 /** Renders, then waits until only `inFlight` reads are still unanswered. */
-async function render(intake: (read: Read) => unknown, inFlight = 0) {
-	const app = await renderWithApp(<SetupLine />, { api: api(intake) });
+async function render(respond: (read: Read) => unknown, inFlight = 0) {
+	const app = await renderWithApp(<SetupLine />, { api: api(respond) });
 	await settle(app, inFlight);
 	return app;
 }
@@ -60,14 +59,14 @@ async function render(intake: (read: Read) => unknown, inFlight = 0) {
 async function settle(app: RenderedApp, inFlight: number) {
 	await act(() =>
 		vi.waitFor(() => {
-			expect(app.calls).toHaveLength(5);
+			expect(app.calls).toHaveLength(2);
 			expect(app.queryClient.isFetching()).toBe(inFlight);
 		}),
 	);
 	await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
-describe("SetupLine intake reads", () => {
+describe("SetupLine setup reads", () => {
 	it.each(READS)(
 		"renders an empty loading wrapper while the %s read is pending",
 		async (slow) => {
@@ -99,19 +98,19 @@ describe("SetupLine intake reads", () => {
 			expect(container.querySelector('[role="alert"]')?.textContent).toContain(
 				"Setup progress did not load.",
 			);
-			expect(container.textContent).not.toContain("no alert source");
+			expect(container.textContent).not.toContain("no code linked");
 		},
 	);
 
-	it("says one step is left, no alert source, with a link to add one, once all three reads succeed empty", async () => {
+	it("says one step is left, no code linked, with a link to services when the agent is ready", async () => {
 		const { container } = await render(empty);
 		const line = container.querySelector('[data-testid="setup-line"]');
 		expect(line?.querySelector("span")?.textContent).toBe(
-			"One setup step left: no alert source.",
+			"One setup step left: no code linked.",
 		);
 		const link = line?.querySelector("a");
-		expect(link?.textContent).toBe("Add a source");
-		expect(link?.getAttribute("href")).toBe("/settings?tab=alert-intake");
+		expect(link?.textContent).toBe("Link code");
+		expect(link?.getAttribute("href")).toBe("/services");
 	});
 });
 
