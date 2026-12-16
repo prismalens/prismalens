@@ -126,9 +126,9 @@ describe("processStart (#1356)", () => {
 		async () => {
 			const child = spawn(
 				process.execPath,
-				["-e", "setTimeout(()=>{},60000)"],
+				["-e", "process.stdin.resume()"],
 				{
-					stdio: "ignore",
+					stdio: ["pipe", "ignore", "ignore"],
 					windowsHide: true,
 				},
 			);
@@ -144,8 +144,9 @@ describe("processStart (#1356)", () => {
 						`(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").CreationDate.ToUniversalTime().ToString('o')`,
 					],
 					{ encoding: "utf8", windowsHide: true },
-				).stdout.trim();
-				const expected = Date.parse(cim);
+				);
+				expect(cim.status, cim.stderr).toBe(0);
+				const expected = Date.parse(cim.stdout.trim());
 				expect(expected).toBeGreaterThan(0);
 				const token = processStart(pid) as string;
 				expect(token).toMatch(/^ms:\d+$/);
