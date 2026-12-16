@@ -1225,6 +1225,62 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(prompt).not.toContain("FIRING ALERT");
 	});
 
+	it("keeps a chat's first message and its file names, undelivered, when the launch files cannot be written", async () => {
+		const path = join(tmp("unwritten"), "app.log");
+		writeFileSync(path, "latency");
+		const attachment = { id: "22222222-2222-4222-8222-222222222222", name: "app.log", mimeType: "text/plain", size: 7, path };
+		const o = opts("ok", { kind: "chat", brief: "Is the pool still saturated?", attachments: [attachment] });
+		// "blocked" is a file, so nothing can be written under it.
+		o.descriptor = { ...o.descriptor, configFiles: () => ({ blocked: "", "blocked/marker.json": "{}" }) };
+		const stored: CanonicalEvent[] = [];
+		const failed: string[] = [];
+		let finished = 0;
+		const outcome = await conductRun(o, {
+			sink: () => {},
+			store: {
+				create: async () => {},
+				append: async (e) => {
+					stored.push(e);
+				},
+				finish: async () => {
+					finished += 1;
+				},
+				fail: async (error) => {
+					failed.push(error);
+				},
+			},
+		});
+		expect(outcome).toMatchObject({ report: null, failureKind: "error" });
+		expect(outcome.error).toMatch(/EEXIST|ENOTDIR/);
+		expect([finished, failed]).toEqual([0, [outcome.error]]);
+		expect(existsSync(join(o.runDir, "transcript.jsonl"))).toBe(false);
+		const said = stored.flatMap((e) => (e.kind === "operator_message" ? [e] : []));
+		expect(said.map((e) => [e.text, e.delivered])).toEqual([["Is the pool still saturated?", false]]);
+		expect(said.map((e) => e.attachments)).toEqual([
+			[{ id: attachment.id, name: "app.log", mimeType: "text/plain", size: 7 }],
+		]);
+	});
+
+	it.each([
+		["the agent takes no images", true, /can't take images/],
+		["the image cannot be read", false, /ENOENT/],
+	])("records a chat's first message once, undelivered, when the session opens but %s", async (_case, onDisk, message) => {
+		const path = join(tmp("unsent-image"), "shot.png");
+		if (onDisk) writeFileSync(path, "png");
+		const attachment = { id: "33333333-3333-4333-8333-333333333333", name: "shot.png", mimeType: "image/png", size: 3, path };
+		const { events, runDir } = await collect("ok", {
+			kind: "chat",
+			brief: "What does this show?",
+			attachments: [attachment],
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_IMAGES: onDisk ? "" : "1" },
+		});
+		expect(events.filter((e) => e.kind === "session_opened")).toHaveLength(1);
+		expect(events.at(-1)).toMatchObject({ kind: "error", message: expect.stringMatching(message) });
+		expect(promptsSent(runDir)).toEqual([]);
+		const said = events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.delivered]] : []));
+		expect(said).toEqual([["What does this show?", false]]);
+	});
+
 	it("conductRun classifies the outcome and drives both ports", async () => {
 		const stored: CanonicalEvent[] = [];
 		let finished = 0;

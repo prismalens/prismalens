@@ -367,9 +367,9 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z
 		.object({
 			id: z.string().uuid(),
-			mode: z.enum(["fork", "side"]),
+			// An older server must reject recovery rather than silently creating a plain fork.
+			mode: z.enum(["fork", "side", "retry"]),
 			text: z.string().trim().max(MESSAGE_TEXT_MAX),
-			retryFirst: z.literal(true).optional(),
 			/** Fork from a response: the response it starts from, as a quote (#1101 sheet §2). */
 			quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
 			/** The composer's agent, model and effort picks (#1166); absent fields keep the parent's. */
@@ -380,10 +380,7 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			accessLevel: RunChoiceSchema.shape.accessLevel,
 		})
 		.refine(
-			(v) =>
-				v.retryFirst
-					? v.mode === "fork"
-					: v.text.length > 0 && v.text.length <= 4000,
+			(v) => v.mode === "retry" || (v.text.length > 0 && v.text.length <= 4000),
 			{ path: ["text"], message: "Enter a message of up to 4000 characters." },
 		),
 );

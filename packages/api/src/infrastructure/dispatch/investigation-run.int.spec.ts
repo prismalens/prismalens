@@ -1063,6 +1063,38 @@ describe("runInvestigationJob schema validation", () => {
 		expect(JSON.stringify(stored)).not.toContain(path);
 	});
 
+	it("a chat that fails before its workspace and cannot save the first message ends failed, asking to send it again and keeping the original error", async () => {
+		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {
+			throw new Error("database is locked");
+		});
+		const ports = fakePorts({
+			appendEvents,
+			agentRuntime: vi.fn(async () => {
+				throw new Error("the agent runtime did not resolve");
+			}),
+		});
+		mocks.conductRun.mockClear();
+
+		await expect(
+			runInvestigationJob(
+				{ id: "job-unsaved", investigationId: "inv-1", attempts: 1 },
+				{ threadId: "inv-1", incidentId: "inc-early", kind: "chat", chat: { text: "say why" } },
+				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+				ports,
+			),
+		).rejects.toThrow("the agent runtime did not resolve");
+
+		expect(mocks.conductRun).not.toHaveBeenCalled();
+		expect(ports.snapshotWith).not.toHaveBeenCalled();
+		expect(appendEvents).toHaveBeenCalledTimes(1);
+		expect(ports.updateStatus).toHaveBeenLastCalledWith("inv-1", {
+			status: "failed",
+			error: expect.stringMatching(
+				/^The first message could not be saved\. Send it again\.[\s\S]*the agent runtime did not resolve/,
+			),
+		});
+	});
+
 	// #1252: an alert run on a sign-in whose terms bar unattended use fails before the agent starts.
 	describe("sign-in terms", () => {
 		const CLAUDE_REFUSAL =

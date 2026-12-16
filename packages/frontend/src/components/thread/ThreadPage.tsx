@@ -6,7 +6,12 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/config/harness";
-import { compareKeys, undeliveredFirstMessage } from "@prismalens/contracts";
+import {
+	compareKeys,
+	FIRST_MESSAGE_LOST,
+	retryAttachments,
+	undeliveredFirstMessage,
+} from "@prismalens/contracts";
 import { QueryClientContext } from "@tanstack/react-query";
 import {
 	Link,
@@ -975,8 +980,7 @@ export function ThreadPage({ id }: { id: string }) {
 					throw new Error("Files can't start a new thread from here yet.");
 				const forked = await fork.mutateAsync({
 					id,
-					mode: "fork",
-					...(retryFirst ? { retryFirst: true as const } : {}),
+					mode: retryFirst ? "retry" : "fork",
 					text: env.text,
 					...(env.acceptRating ? { acceptRating: true } : {}),
 					...(env.quotes.length ? { quotes: env.quotes } : {}),
@@ -996,6 +1000,9 @@ export function ThreadPage({ id }: { id: string }) {
 				kind: "chat",
 				fields: {
 					...messageFields(env),
+					...(retryFirst && env.attachmentsAt?.length
+						? { attachmentsAt: env.attachmentsAt }
+						: {}),
 					...nextChoice,
 				},
 			});
@@ -1020,11 +1027,9 @@ export function ThreadPage({ id }: { id: string }) {
 		setResumeError(null);
 		const unsent =
 			inv?.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
-		const attachments = unsent?.attachments ?? [];
 		const env: SendEnvelope = {
 			text: unsent?.text ?? RETRY_NOTE,
-			attachments,
-			attachmentsAt: attachments.flatMap((file) => file.at ?? []),
+			...retryAttachments(unsent?.attachments),
 			quotes: unsent?.quotes ?? [],
 			references: unsent?.references ?? [],
 		};
@@ -1945,7 +1950,11 @@ export function ThreadPage({ id }: { id: string }) {
 		) : (
 			<FailedDock
 				{...failure}
-				onRetry={blocked ? undefined : retry}
+				onRetry={
+					blocked || inv.error?.startsWith(FIRST_MESSAGE_LOST)
+						? undefined
+						: retry
+				}
 				pending={retrying}
 				signIn={signInOf(inv.error, harness?.loginHint)}
 			/>

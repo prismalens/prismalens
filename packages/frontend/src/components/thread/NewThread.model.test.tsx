@@ -3,141 +3,118 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessStatus, RunBase } from "@prismalens/contracts";
-import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chipModel } from "@/components/agent/agent-choice";
-import type { SendEnvelope } from "@/lib/composer-send";
+import { act, type ReactNode } from "react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { renderWithApp } from "@/test/render";
+import { loadEditorKit } from "./composer/editor/load-kit";
+import { settleEditor, typeIn } from "./composer/editor/test-helpers";
 import { NewThread } from "./NewThread";
 
 const SERVED = "opencode/big-pickle-free";
 
-const h = vi.hoisted(() => ({
-	send: null as ((s: SendEnvelope) => Promise<unknown>) | null,
-	agent: undefined as unknown,
-	startThread: vi.fn(),
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	useNavigate: () => vi.fn(),
+	Link: ({ children }: { children?: ReactNode }) => children,
 }));
 
-vi.mock("./Composer", () => ({
-	Composer: (props: {
-		onSend: (s: SendEnvelope) => Promise<unknown>;
-		choice: { harness?: HarnessStatus; model: string };
-	}) => {
-		h.send = props.onSend;
-		return (
-			<span data-testid="model-name">
-				{chipModel(props.choice.harness, props.choice.model)}
-			</span>
-		);
+// Nothing starred, nothing picked; the agent served a model that is not first in its list.
+const agent = {
+	id: "opencode",
+	label: "OpenCode",
+	binary: "opencode",
+	installed: true,
+	runnable: true,
+	modelVia: "acp",
+	envModel: null,
+	localDefault: { permission: null },
+	models: {
+		source: "harness",
+		asOf: "",
+		entries: [
+			{ id: "opencode/first-listed", name: "First Listed", status: null },
+			{ id: SERVED, name: "Big Pickle", status: null },
+		],
 	},
-}));
-// Nothing starred, nothing picked.
-vi.mock("@/components/agent/AgentPicker", () => ({
-	useAgentChoice: () => ({
-		harnesses: [h.agent],
-		effective: h.agent,
-		model: "",
-		models: {},
-		efforts: {},
-		axes: { accessLevels: {} },
-		instances: [],
-		isLoading: false,
-	}),
-	defaultAccessOf: () => ({ level: { level: "supervised" } }),
-}));
-vi.mock("@/lib/api/hooks", () => ({
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
-vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useStartThread: () => ({ mutateAsync: h.startThread }),
-	useForkThread: () => ({ mutateAsync: vi.fn() }),
-	useThreadSettings: () => ({ data: undefined }),
-}));
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+	checked: {
+		at: "",
+		outcome: "answers-acp",
+		detail: "answers ACP",
+		version: null,
+		companionVersion: null,
+		servedModel: SERVED,
+		effort: null,
+		modes: null,
+		efforts: [],
+		images: true,
+		sandbox: null,
+	},
+} as unknown as HarnessStatus;
 
-(
-	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
-).IS_REACT_ACT_ENVIRONMENT = true;
-
-let container: HTMLDivElement;
-let root: Root;
-beforeEach(() => {
-	h.send = null;
-	h.agent = {
-		id: "opencode",
-		label: "OpenCode",
-		installed: true,
-		modelVia: "acp",
-		envModel: null,
-		localDefault: { permission: null },
-		models: {
-			source: "harness",
-			asOf: "",
-			entries: [
-				{ id: "opencode/first-listed", name: "First Listed", status: null },
-				{ id: SERVED, name: "Big Pickle", status: null },
-			],
-		},
-		checked: {
-			at: "",
-			outcome: "answers-acp",
-			detail: "answers ACP",
-			version: null,
-			companionVersion: null,
-			servedModel: SERVED,
-			effort: null,
-			modes: null,
-			efforts: [],
-			images: true,
-			sandbox: null,
-		},
-	};
-	h.startThread.mockReset();
-	h.startThread.mockResolvedValue({ investigationId: "t1" });
-	container = document.createElement("div");
-	document.body.appendChild(container);
-	root = createRoot(container);
-});
-afterEach(async () => {
-	await act(async () => root.unmount());
-	container.remove();
-});
+beforeAll(() => loadEditorKit());
 
 const sendFirstMessage = async (runBase?: RunBase) => {
-	await act(async () =>
-		root.render(
+	localStorage.clear();
+	const sent: { model?: string; workIn?: string; text?: string }[] = [];
+	const app = await renderWithApp(
+		<TooltipProvider>
 			<NewThread
 				subject={{ kind: "project", repositoryId: "r1" }}
 				branch="main"
 				runBase={runBase}
-			/>,
-		),
+			/>
+		</TooltipProvider>,
+		{
+			api: {
+				"settings.harnesses.getHarnesses": {
+					harnesses: [agent],
+					selection: { harness: "opencode" },
+				},
+				"settings.harnesses.getSettings": {
+					harness: "opencode",
+					models: {},
+					favourites: [],
+				},
+				// In a worktree run the default is still loading, so the send names what shows.
+				"threads.getSettings": runBase ? () => new Promise(() => {}) : {},
+				"drafts.get": null,
+				"usage.limits": { agents: [] },
+				"threads.start": ({ body }) => {
+					sent.push(body as (typeof sent)[number]);
+					return { investigationId: "t1" };
+				},
+			},
+		},
 	);
-	expect(container.querySelector("[data-testid=model-name]")?.textContent).toBe(
-		"Big Pickle",
-	);
-	await act(async () => {
-		if (!h.send) throw new Error("Composer did not mount");
-		await h.send({
-			text: "go",
-			attachments: [],
-			quotes: [],
-			references: [],
-		} as unknown as SendEnvelope);
+	await settleEditor();
+	const find = (testId: string) =>
+		app.container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+	// The chip's full name; the aria-hidden sibling is its phone-width short form.
+	await vi.waitFor(() => {
+		expect(
+			find("agent-picker")?.querySelector("span.truncate:not([aria-hidden])")
+				?.textContent,
+		).toBe("Big Pickle");
 	});
-	expect(h.startThread).toHaveBeenCalledTimes(1);
-	return h.startThread.mock.calls[0]?.[0] as {
-		model?: string;
-		workIn?: string;
-	};
+	const box = find("composer-input");
+	if (!box) throw new Error("composer input did not mount");
+	await typeIn(box, "go");
+	const send = app.container.querySelector<HTMLButtonElement>(
+		'button[type="submit"]',
+	);
+	if (!send) throw new Error("no send button");
+	await act(async () => send.click());
+	await vi.waitFor(() => {
+		expect(sent).toHaveLength(1);
+	});
+	return sent[0];
 };
 
 describe("NewThread's first message with no starred or picked model", () => {
 	it("sends the model the chip shows", async () => {
 		const sent = await sendFirstMessage();
-		expect(sent.model).toBe(SERVED);
+		expect(sent?.model).toBe(SERVED);
 	});
 
 	it("sends the model the chip shows when the thread runs in a new worktree", async () => {
@@ -147,7 +124,7 @@ describe("NewThread's first message with no starred or picked model", () => {
 			head: "abc123",
 			worktrees: [],
 		});
-		expect(sent.workIn).toBe("worktree");
-		expect(sent.model).toBe(SERVED);
+		expect(sent?.workIn).toBe("worktree");
+		expect(sent?.model).toBe(SERVED);
 	});
 });

@@ -46,6 +46,7 @@ import {
 	type BorrowedCheckout,
 	type CanonicalEvent,
 	correlatedAlertsContext,
+	FIRST_MESSAGE_LOST,
 	type FiringAlert,
 	type IncidentContext,
 	type InvestigationContext,
@@ -725,6 +726,7 @@ async function runJobInternal(
 		const investigationId = unvalidated?.threadId;
 		const incidentId = unvalidated?.incidentId;
 		if (investigationId) {
+			let failure = errorMessage;
 			if (parsed.success && parsed.data.chat) {
 				const { text, attachments, context } = parsed.data.chat;
 				try {
@@ -747,9 +749,14 @@ async function runJobInternal(
 							references: context?.references,
 						};
 						await ports.appendEvents(investigationId, [message]);
-						await io.emit(message);
+						try {
+							await io.emit(message);
+						} catch (e) {
+							logger.warn("Could not broadcast the saved first message", e);
+						}
 					}
 				} catch (e) {
+					failure = `${FIRST_MESSAGE_LOST} ${errorMessage}`;
 					logger.warn(
 						"Could not record the first message after startup failed",
 						e,
@@ -759,7 +766,7 @@ async function runJobInternal(
 			try {
 				const applied = await ports.updateStatus(investigationId, {
 					status: "failed",
-					error: errorMessage,
+					error: failure,
 					...(error instanceof HostStopError ? { endReason: error.host } : {}),
 				});
 				// Stop was asked for: the run can only end cancelled (#673 w59).

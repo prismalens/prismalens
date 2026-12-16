@@ -14,6 +14,7 @@ import {
 	type Quote,
 	type RunChoice,
 	RunChoiceSchema,
+	retryAttachments,
 	undeliveredFirstMessage,
 } from "@prismalens/contracts";
 import { buildFreshSummary, type Handoff } from "@prismalens/engine";
@@ -149,7 +150,7 @@ export class ThreadMenuService {
 	}
 
 	// A fork claims a new draft. Its files must survive deletion of the failed thread.
-	private async retryFiles(id: string, text: string) {
+	private async retryOpening(id: string, text: string) {
 		const first = undeliveredFirstMessage(
 			await this.investigations.allEvents(id),
 		);
@@ -157,18 +158,36 @@ export class ThreadMenuService {
 			throw new ORPCError("CONFLICT", {
 				message: "This message has changed. Reload the thread.",
 			});
-		const files = first.attachments ?? [];
+		// The durable opening row identifies one retry across tabs and lost responses.
+		const { id: attemptId } =
+			await this.prisma.investigationEvent.findUniqueOrThrow({
+				where: {
+					investigationId_branchId_seq: {
+						investigationId: id,
+						branchId: first.branchId,
+						seq: first.seq,
+					},
+				},
+				select: { id: true },
+			});
+		const accepted = await this.threads.admitted(attemptId);
+		if (accepted) return { accepted };
+		const { attachments: files, attachmentsAt } = retryAttachments(
+			first.attachments,
+		);
 		const draftKey = randomUUID();
 		const attachments: string[] = [];
 		for (const file of files) {
 			const { body } = await this.attachments.readForRun(id, file.id);
 			attachments.push((await this.attachments.uploadDraft(draftKey, body)).id);
 		}
-		const at = files.flatMap((file) => file.at ?? []);
 		return {
-			...(attachments.length ? { draftKey, attachments } : {}),
-			...(at.length && at.length === files.length ? { attachmentsAt: at } : {}),
-			...(first.references?.length ? { references: first.references } : {}),
+			input: {
+				attemptId,
+				...(attachments.length ? { draftKey, attachments } : {}),
+				...(attachmentsAt.length ? { attachmentsAt } : {}),
+				...(first.references?.length ? { references: first.references } : {}),
+			},
 		};
 	}
 
@@ -215,6 +234,8 @@ export class ThreadMenuService {
 			throw new ORPCError("CONFLICT", {
 				message: "Reload the thread before retrying.",
 			});
+		const recovery = retryFirst ? await this.retryOpening(id, text) : undefined;
+		if (recovery?.accepted) return recovery.accepted;
 		const carry = retryFirst ? undefined : (await this.summary(parent)).text;
 		return this.threads.start(
 			{
@@ -224,7 +245,7 @@ export class ThreadMenuService {
 						? { kind: "service", serviceId: parent.serviceId }
 						: { kind: "none" },
 				text,
-				...(retryFirst ? await this.retryFiles(id, text) : {}),
+				...recovery?.input,
 				...(quotes?.length ? { quotes } : {}),
 				...(choice.acceptRating ? { acceptRating: true } : {}),
 				...(access ? { accessLevel: access } : {}),
@@ -239,7 +260,7 @@ export class ThreadMenuService {
 				role: FORK_ROLE[mode],
 				depth: 0,
 				title: text.split("\n")[0]?.slice(0, 80) ?? title,
-				actionId: randomUUID(),
+				actionId: recovery?.input.attemptId ?? randomUUID(),
 				carry,
 			},
 		);

@@ -37,6 +37,7 @@ import {
 	agentModels,
 	filterModels,
 	isFavourite,
+	isFoldedId,
 	modelLabels,
 	move,
 	providerOf,
@@ -528,6 +529,11 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 		order: modelOrder[id],
 		hidden,
 	});
+	const saved = models[id];
+	const unconfirmed =
+		saved && !isFoldedId(agent, saved) && !list.some((m) => m.id === saved)
+			? saved
+			: null;
 	const ids = list.map((m) => m.id);
 	const shown = list.filter((m) => !m.hidden).length;
 	const [query, setQuery] = useState("");
@@ -546,6 +552,27 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 	const [removing, setRemoving] = useState<string | null>(null);
 	// One star per agent: PrismaLens's model for it (#907).
 	const starred = (m: string) => models[id] === m;
+	const starButton = (model: string) => (
+		<button
+			type="button"
+			disabled={update.isPending}
+			aria-label={
+				starred(model) ? `Unstar ${nameOf(model)}` : `Star ${nameOf(model)}`
+			}
+			aria-pressed={starred(model)}
+			onClick={() =>
+				update.mutate({
+					models: { [id]: starred(model) ? null : model },
+				})
+			}
+			className="inline-flex size-6 items-center justify-center rounded-[4px] text-text-3 hover:bg-surface-4 max-md:size-12 pointer-coarse:size-12"
+			data-testid="agent-model-star"
+		>
+			<Star
+				className={cn("size-3.5", starred(model) && "fill-warn text-warn")}
+			/>
+		</button>
+	);
 	const setHidden = (next: string[]) =>
 		update.mutate({ hiddenModels: { [id]: next.length ? next : null } });
 	const add = (e: FormEvent) => {
@@ -596,6 +623,14 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 				/>
 			)}
 			<Pool>
+				{unconfirmed && (
+					<Row
+						testId={`agent-model-${unconfirmed}`}
+						label={nameOf(unconfirmed)}
+						meta={`Not confirmed for ${agent.label}`}
+						lead={starButton(unconfirmed)}
+					/>
+				)}
 				{visible.map((m) => {
 					const name = m.name;
 					const i = ids.indexOf(m.id);
@@ -608,27 +643,7 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 						<Row
 							key={m.id}
 							testId={`agent-model-${m.id}`}
-							lead={
-								<button
-									type="button"
-									aria-label={starred(m.id) ? `Unstar ${name}` : `Star ${name}`}
-									aria-pressed={starred(m.id)}
-									onClick={() =>
-										update.mutate({
-											models: { [id]: starred(m.id) ? null : m.id },
-										})
-									}
-									className="inline-flex size-6 items-center justify-center rounded-[4px] text-text-3 hover:bg-surface-4 max-md:size-12 pointer-coarse:size-12"
-									data-testid="agent-model-star"
-								>
-									<Star
-										className={cn(
-											"size-3.5",
-											starred(m.id) && "fill-warn text-warn",
-										)}
-									/>
-								</button>
-							}
+							lead={starButton(m.id)}
 							label={
 								<span className="flex min-w-0 flex-wrap items-center gap-x-2">
 									<span {...fact("model")}>{name}</span>
