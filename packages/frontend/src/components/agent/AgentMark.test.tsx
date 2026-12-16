@@ -5,16 +5,12 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-	HARNESS_IDS,
-	HARNESS_REGISTRY,
-	modelMaker,
-} from "@prismalens/config/harness";
+import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 import { BRANDS, brandOf, brandUrl } from "@/assets/brands";
-import { AgentMark, MakerMark, RegistryMark } from "./AgentMark";
+import { AgentMark, Logo, RegistryMark } from "./AgentMark";
 
 function render(node: React.ReactNode) {
 	const host = document.createElement("div");
@@ -144,7 +140,7 @@ describe("AgentMark", () => {
 		(id) => {
 			const brand = brandOf(id);
 			if (!brand) throw new Error(`no brand ${id}`);
-			const el = drawn(<MakerMark maker={modelMaker(id)} />) as HTMLElement;
+			const el = drawn(<Logo brand={brand} />) as HTMLElement;
 			expect([
 				el.getAttribute("data-testid"),
 				el.getAttribute("data-brand"),
@@ -170,28 +166,6 @@ describe("AgentMark", () => {
 			expect(el.className).not.toMatch(/(^|\s)(text-|fill-|\[&_|\[--)/);
 		},
 	);
-
-	it("pads every padded file's viewBox from its drawn box by 1/s around its centre, s from 0.85 to under 1", () => {
-		const padded = SHIPPED.filter((f) => boxes(f).drawn);
-		const off = padded.flatMap((f) => {
-			const { view, drawn: box } = boxes(f);
-			const [x = 0, y = 0, w = 0, h = 0] = box ?? [];
-			const s = w / (view[2] ?? 0);
-			const centred =
-				Math.abs(view[0] + view[2] / 2 - (x + w / 2)) < 0.01 &&
-				Math.abs(view[1] + view[3] / 2 - (y + h / 2)) < 0.01;
-			const square = Math.abs(h / view[3] - s) < 0.001;
-			return s >= 0.85 - 0.001 && s < 1 && centred && square ? [] : [f];
-		});
-		expect(padded).toEqual([
-			"cohere-color",
-			"moonshot-dark",
-			"moonshot-light",
-			"openrouter-dark",
-			"openrouter-light",
-		]);
-		expect(off).toEqual([]);
-	});
 
 	it("keeps every approved brand SVG byte-identical to SHA256SUMS", () => {
 		const approved: Record<string, string> = {
@@ -241,32 +215,11 @@ describe("AgentMark", () => {
 		).toEqual([null, null]);
 	});
 
-	it("marks Claude Code with Claude's spark and Anthropic with its symbol, slate on light and ivory on dark, both from the press kit", () => {
-		const press = (id: string) => {
-			const b = brandOf(id);
-			return [b?.files, b?.source];
-		};
-		expect([press("claude-code"), press("anthropic")]).toEqual([
-			[
-				{ light: "claude-spark", dark: "claude-spark" },
-				"https://www.anthropic.com/press-kit",
-			],
-			[
-				{ light: "anthropic-slate", dark: "anthropic-ivory" },
-				"https://www.anthropic.com/press-kit",
-			],
-		]);
-		expect([...new Set(colours(art("anthropic-slate")))]).toEqual(["#141413"]);
-		expect([...new Set(colours(art("anthropic-ivory")))]).toEqual(["#FAF9F5"]);
-		expect(
-			readdirSync(BRAND_DIR).filter((f) =>
-				[
-					"claudecode-color.svg",
-					"anthropic-light.svg",
-					"anthropic-dark.svg",
-				].includes(f),
-			),
-		).toEqual([]);
+	it("marks Claude Code with the spark from the press kit", () => {
+		expect(brandOf("claude-code")).toMatchObject({
+			files: { light: "claude-spark", dark: "claude-spark" },
+			source: "https://www.anthropic.com/press-kit",
+		});
 	});
 
 	it.each(BRANDS.flatMap((b) => THEMES.map((t) => [b.id, t] as const)))(
@@ -297,16 +250,7 @@ describe("AgentMark", () => {
 			BRANDS.filter((b) => b.files.light !== b.files.dark)
 				.map((b) => b.id)
 				.sort(),
-		).toEqual([
-			"anthropic",
-			"codex",
-			"github",
-			"moonshotai",
-			"openai",
-			"opencode",
-			"openrouter",
-			"xai",
-		]);
+		).toEqual(["codex", "github", "opencode"]);
 	});
 
 	it.each(
@@ -370,36 +314,6 @@ describe("AgentMark", () => {
 		expect(
 			drawn(<AgentMark id="unknown-agent" />)?.getAttribute("data-letters"),
 		).toBe("UA");
-	});
-});
-
-describe("MakerMark", () => {
-	// Fixture makers, not the models.dev snapshot: the nightly sync adds makers without logos.
-	const maker = (id: string, letters: string) => ({ id, name: id, letters });
-
-	it.each(BRANDS.map((b) => b.id))(
-		"draws %s's logo instead of its letters",
-		(id) => {
-			const el = drawn(<MakerMark maker={maker(id, "ZZ")} />);
-			expect([
-				el?.getAttribute("data-brand"),
-				el?.getAttribute("data-letters"),
-			]).toEqual([id, null]);
-		},
-	);
-
-	it("tiles a maker outside the brand set by its letters", () => {
-		const el = drawn(<MakerMark maker={maker("no-logo-maker", "NL")} />);
-		expect([
-			el?.getAttribute("data-brand"),
-			el?.getAttribute("data-letters"),
-		]).toEqual([null, "NL"]);
-	});
-
-	it("tiles an unknown maker with a question mark", () => {
-		expect(
-			drawn(<MakerMark maker={null} />)?.getAttribute("data-letters"),
-		).toBe("?");
 	});
 });
 

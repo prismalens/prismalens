@@ -43,13 +43,13 @@ import {
 } from "@/lib/api/hooks";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
-import { AgentMark, MakerMark } from "./AgentMark";
+import { AgentMark } from "./AgentMark";
 import { agentModes, chosenMode, levelOfMode, modeName } from "./agent-modes";
 import {
 	favouritesFirst,
+	filterModels,
 	isAgentDefault,
 	isFoldedId,
-	makerOf,
 	pickerModels,
 	providerOf,
 	starredOf,
@@ -86,6 +86,7 @@ import {
 	rememberChip,
 	shortModel,
 	useAgentChoice,
+	withoutProvider,
 } from "./agent-choice";
 
 export { CHIP } from "./chip";
@@ -113,6 +114,15 @@ function customName(
 	)?.name;
 }
 
+/** Match the first listing used by the chip, including its training disclosure. */
+function firstById<T extends { id: string }>(models: readonly T[]) {
+	const first = new Map<string, T>();
+	for (const model of models) {
+		if (!first.has(model.id)) first.set(model.id, model);
+	}
+	return first;
+}
+
 /** One agent's models as its list orders them, with the stored and served ones it may not list. */
 function agentRows(
 	agent: HarnessStatus,
@@ -121,12 +131,19 @@ function agentRows(
 	favourites: readonly FavouriteModel[],
 ): ModelRow[] {
 	const id = agent.id as HarnessId;
+	const custom = customModelsOf(prefs.customModels[id]);
+	const customById = firstById(custom);
+	const entries = firstById(agent.models.entries);
 	const row = (m: string, extra: Partial<ModelRow> = {}): ModelRow => {
-		const entry = agent.models.entries.find((e) => e.id === m);
+		const entry = entries.get(m);
 		return {
 			harness: agent,
 			model: m,
-			name: customName(prefs, id, m) ?? modelName(agent, m) ?? m,
+			name:
+				customById.get(m)?.name ??
+				(entry
+					? withoutProvider(entry.name ?? m, m)
+					: (modelName(agent, m) ?? m)),
 			provider: providerOf(agent.id, m),
 			...(entry?.status === "legacy" ? { legacy: true } : {}),
 			// A free tier that trains on what it is sent says so on its row.
@@ -134,14 +151,12 @@ function agentRows(
 			...extra,
 		};
 	};
-	const custom = customModelsOf(prefs.customModels[id]);
-	const listedIds = new Set(agent.models.entries.map((m) => m.id));
 	const stored = prefs.models[id];
 	// A starred id the agent doesn't list or can't take; unstarring it clears it (#907).
 	const unknown =
 		stored &&
-		!listedIds.has(stored) &&
-		!custom.some((m) => m.id === stored) &&
+		!entries.has(stored) &&
+		!customById.has(stored) &&
 		!isFoldedId(agent, stored)
 			? [
 					row(stored, {
@@ -166,8 +181,8 @@ function agentRows(
 			? [row(current.id)]
 			: [];
 	// The person's favourites lead the agent's rows, in a group of their own (#1180).
-	const rows = favouritesFirst(ids, favourites, agent.id).map((m) =>
-		row(m.id, m.favourite ? { favourite: true } : {}),
+	const rows = favouritesFirst([...new Set(ids)], favourites, agent.id).map(
+		(m) => row(m.id, m.favourite ? { favourite: true } : {}),
 	);
 	return [...unknown, ...runsNow, ...rows];
 }
@@ -216,7 +231,7 @@ export function ModelChip({
 	const { harnesses, models, isLoading } = prefs;
 	// The rows rebuild only when what they show changes: every agent's models, with marks,
 	// took over 100 ms on a slowed CPU at each data arrival (#1101 cat 1.8).
-	const { onList, options, shownId, unavailable } = useMemo(() => {
+	const { onList, options, shownId, unavailable, search } = useMemo(() => {
 		// Only agents that can run, plus the one this box is on, so a choice never vanishes (#907); never an Off one (#1171).
 		// PRISMALENS_HARNESS decides the agent here; the server refuses any other.
 		const pin =
@@ -276,29 +291,45 @@ export function ModelChip({
 				/>
 			</button>
 		);
-		// A row in an agent's group shows its maker; a Starred row, which mixes agents, its agent (#1101).
-		const option = (
-			r: ModelRow,
-			group: string,
-			starred = false,
-		): PickerOption => ({
+		const option = (r: ModelRow, group: string): PickerOption => ({
 			id: pickId(r.harness, r.model),
 			name: r.name,
 			group,
-			mark: starred ? (
-				<AgentMark id={r.harness.id} className="size-3.5" />
-			) : (
-				<MakerMark maker={makerOf(r.harness, r.model)} className="size-3.5" />
-			),
-			keywords: [r.model, r.provider ?? ""],
+			mark: <AgentMark id={r.harness.id} className="size-3.5" />,
 			...(r.warn ? { warn: true, description: r.warn } : {}),
 			...(r.legacy && !r.warn ? { description: "Legacy" } : {}),
 			trailing: star(r),
 			testId: "model-option",
 		});
+		const allowed = (h: HarnessStatus) =>
+			!(scheduled && automaticRunNotice(h.id as HarnessId));
+		const rowsFor = (h: HarnessStatus) =>
+			agentRows(
+				h,
+				prefs,
+				harness?.id === h.id ? model : (models[h.id as HarnessId] ?? ""),
+				favourites,
+			);
+		const search = () => {
+			const rows = onList.filter(allowed).flatMap((h) => {
+				if (modelState(h) !== "list") return [];
+				const hidden = new Set(prefs.hiddenModels[h.id as HarnessId]);
+				return rowsFor(h)
+					.filter((r) => !hidden.has(r.model))
+					.map((row) => ({
+						row,
+						id: row.model,
+						name: row.name,
+						provider: row.provider ?? "",
+						agent: h.label,
+					}));
+			});
+			return (query: string) =>
+				filterModels(rows, query).map(({ row, agent }) => option(row, agent));
+		};
 		const starredRows = starredOf(harnesses, models).flatMap((f) => {
 			const h = onList.find((x) => x.id === f.harness);
-			return h && !(scheduled && automaticRunNotice(h.id as HarnessId))
+			return h && allowed(h)
 				? [
 						option(
 							{
@@ -310,7 +341,6 @@ export function ModelChip({
 									f.model,
 							},
 							"",
-							true,
 						),
 					]
 				: [];
@@ -354,14 +384,18 @@ export function ModelChip({
 									mark: <AgentMark id={h.id} className="size-3.5" />,
 								},
 							];
-						const chosen =
-							harness?.id === h.id ? model : (models[h.id as HarnessId] ?? "");
 						// Under the shown agent, rows sit under who serves them (#673 w7).
-						return agentRows(h, prefs, chosen, favourites).map((r) =>
+						return rowsFor(h).map((r) =>
 							option(r, r.favourite ? "Favourites" : (r.provider ?? h.label)),
 						);
 					})(shown);
-		return { onList, options, unavailable, shownId: shown?.id ?? STARRED };
+		return {
+			onList,
+			options,
+			search,
+			unavailable,
+			shownId: shown?.id ?? STARRED,
+		};
 	}, [
 		scheduled,
 		prefs,
@@ -371,7 +405,6 @@ export function ModelChip({
 		check.mutate,
 		update.mutate,
 		models,
-		harnesses.filter,
 		harnesses,
 		tile,
 		favourites,
@@ -407,14 +440,7 @@ export function ModelChip({
 		harness?.agentInstance,
 	]);
 	const markId = harness?.id ?? early?.agent;
-	// The chip shows who makes the model it names, as its row does; the agent only while none is named.
-	const maker =
-		harness && current && modelState(harness) !== "own"
-			? makerOf(harness, current)
-			: null;
-	const chipMark = maker ? (
-		<MakerMark maker={maker} className="size-3.5" />
-	) : markId ? (
+	const chipMark = markId ? (
 		<AgentMark id={markId} className="size-3.5" />
 	) : null;
 	return (
@@ -428,6 +454,7 @@ export function ModelChip({
 				}}
 				rail={{
 					label: "Agents",
+					search,
 					value: shownId,
 					onChange: setTile,
 					items: [
@@ -476,7 +503,7 @@ export function ModelChip({
 					name: isLoading ? (early?.name ?? "…") : shown,
 					...(chipMark ? { mark: chipMark } : {}),
 				}}
-				searchPlaceholder={`Search ${onList.find((h) => h.id === shownId)?.label ?? "starred"} models`}
+				searchPlaceholder="Search all models"
 				short={shortModel}
 				disabled={disabled}
 				side={side}

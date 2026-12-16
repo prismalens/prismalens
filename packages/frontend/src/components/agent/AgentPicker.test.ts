@@ -579,10 +579,10 @@ describe("no Default row, real names and only runnable agents (#902 f10, #907)",
 		expect(tiles).toEqual(["rail-starred", "rail-claude-code", "rail-add-agent"]);
 	});
 
-	it("opens on the box's own agent, its models under their provider and its search named for it", () => {
+	it("opens on the box's own agent, its models under their provider and search across agents", () => {
 		const html = render("claude-sonnet-5-5");
 		expect(html).toMatch(/data-testid="rail-claude-code"[^>]*aria-selected="true"|aria-selected="true"[^>]*data-testid="rail-claude-code"/);
-		expect(html).toContain('placeholder="Search Claude Code models"');
+		expect(html).toContain('placeholder="Search all models"');
 		expect(html).toContain(">Anthropic<");
 	});
 
@@ -634,7 +634,7 @@ describe("no Default row, real names and only runnable agents (#902 f10, #907)",
 		expect(html).toContain('data-testid="rail-codex"');
 		const listHtml = html.slice(html.indexOf('data-testid="agent-picker-list"'));
 		expect(listHtml).not.toContain("Sonnet 5.5");
-		expect(listHtml).toContain('placeholder="Search Codex models"');
+		expect(listHtml).toContain('placeholder="Search all models"');
 		expect(listHtml).toContain("GPT-4o");
 	});
 });

@@ -136,13 +136,13 @@ const said = (words: string) => new RegExp(`^, ${words}`);
 /** Stop sits in the box while the agent works (RunStrip: "Stop lives in the composer"). */
 const stop = (page: Page) => page.getByTestId("composer-stop");
 
-/** The box's model chip names a model, shows its maker's mark, and says which agent runs it; with no agent named, the default one. */
+/** The box's model chip names a model, shows and names the agent that runs it; with no agent named, the default one. */
 async function chipNames(page: Page, agent?: string) {
 	const via = agent ?? (await defaultAgent(page)).label;
 	const chip = page.getByTestId("agent-picker");
 	await expect(
 		chip.locator(
-			'[data-testid="agent-logo"], [data-testid="agent-lettermark"], [data-testid="maker-lettermark"]',
+			'[data-testid="agent-logo"], [data-testid="agent-lettermark"]',
 		),
 	).toHaveCount(1);
 	await expect(chip).toHaveAttribute(

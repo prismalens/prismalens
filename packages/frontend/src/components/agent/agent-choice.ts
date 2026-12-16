@@ -98,7 +98,7 @@ export function defaultAccessOf(
 }
 
 /** `OpenCode Zen/Muse Spark 1.3 Free` is `Muse Spark 1.3 Free` under its provider's heading. */
-function withoutProvider(name: string, id: string): string {
+export function withoutProvider(name: string, id: string): string {
 	const slash = name.indexOf("/");
 	const provider = modelProvider(id);
 	const known = provider ? (providerName(provider) ?? provider) : null;

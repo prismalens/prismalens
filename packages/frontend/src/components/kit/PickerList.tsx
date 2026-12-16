@@ -12,6 +12,7 @@ import {
 	type ReactNode,
 	type RefObject,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -66,8 +67,7 @@ function liftable(node: ReactNode): node is ReactElement<ControlProps> {
 /** A picker's searchable list: loaded when the picker first opens (#1101 category 12). */
 export function PickerList({
 	label,
-	options,
-	groups,
+	options: tileOptions,
 	values,
 	actions,
 	emptyText,
@@ -78,7 +78,6 @@ export function PickerList({
 }: {
 	label: string;
 	options: PickerOption[];
-	groups: string[];
 	values: string[];
 	actions?: PickerOption[];
 	emptyText: string;
@@ -91,13 +90,24 @@ export function PickerList({
 	const railRef = useRef<HTMLDivElement>(null);
 	const controlRef = useRef<HTMLButtonElement>(null);
 	const [controlFocus, setControlFocus] = useState(false);
+	const [tile, setTile] = useState(rail?.value);
+	const [query, setQuery] = useState("");
+	const [highlighted, setHighlighted] = useState("");
+	// A refresh can replace a tile without going through the rail's onChange.
+	if (tile !== rail?.value) {
+		setTile(rail?.value);
+		setQuery("");
+		setHighlighted("");
+	}
+	const prepare = query.trim() ? rail?.search : undefined;
+	const search = useMemo(() => prepare?.(), [prepare]);
+	const options = useMemo(
+		() => search?.(query.trim()) ?? tileOptions,
+		[query, search, tileOptions],
+	);
+	const groups = Array.from(new Set(options.map((o) => o.group ?? "")));
 	const searchable = !!rail || options.length >= SEARCH_FROM;
 	const toList = () => focusHome(root.current);
-	// The highlighted row, which the one row control acts on; a new tile starts on its first row.
-	const [active, setActive] = useState({ tile: rail?.value, value: "" });
-	const highlighted = active.tile === rail?.value ? active.value : "";
-	const setHighlighted = (value: string) =>
-		setActive({ tile: rail?.value, value });
 	const activeRow = options.find((o) => rowValue(o) === highlighted);
 	const control = liftable(activeRow?.trailing) ? activeRow.trailing : null;
 	// Unstarring the last Starred row removes the focused control: focus goes back to the search.
@@ -138,6 +148,7 @@ export function PickerList({
 				e.preventDefault();
 				target.focus();
 			}}
+			shouldFilter={!rail?.search}
 			filter={(_, search, keywords) =>
 				keywords?.some((k) => k.toLowerCase().includes(search.toLowerCase()))
 					? 1
@@ -147,6 +158,7 @@ export function PickerList({
 			{searchable && (
 				<>
 					<Listbox.Search
+						onValueChange={rail?.search ? setQuery : undefined}
 						onKeyDown={(e) => {
 							// Edge search → rail: Left at the start of the search, as Right came from it.
 							if (!rail || e.key !== "ArrowLeft" || !plainKey(e)) return;
@@ -181,7 +193,7 @@ export function PickerList({
 				)}
 			>
 				<Listbox.Empty className="px-2 py-1.5 text-body text-text-3">
-					{emptyText}
+					{search ? "No matches" : emptyText}
 				</Listbox.Empty>
 				{groups.map((g) => (
 					<Listbox.Group

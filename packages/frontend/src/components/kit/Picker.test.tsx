@@ -306,7 +306,6 @@ describe("Picker", () => {
 					<PickerList
 						label="Model"
 						options={opts(n)}
-						groups={[""]}
 						values={[]}
 						emptyText="None"
 						pick={vi.fn()}
@@ -339,7 +338,6 @@ describe("Picker", () => {
 							name: `Option ${i}`,
 							group: i < n - 2 ? "Effort" : "Context window",
 						}))}
-						groups={["Effort", "Context window"]}
 						values={[]}
 						emptyText="None"
 						pick={vi.fn()}
@@ -356,6 +354,51 @@ describe("Picker", () => {
 		root = createRoot(container);
 		expect(await mount(9)).toBe("outline-none max-h-[320px] overflow-y-auto");
 	});
+	it("clears the search and shows the replacement tile's rows when the selected tile disappears", async () => {
+		const show = async (value: string) => {
+			await act(async () => {
+				root.render(
+					<Picker
+						open
+						label="Model"
+						value=""
+						onChange={vi.fn()}
+						options={[{ id: value, name: value }]}
+						rail={{
+							label: "Agents",
+							value,
+							items: [{ id: value, name: value }],
+							onChange: vi.fn(),
+							search: () => (query) => [{ id: "match", name: query }],
+						}}
+					/>,
+				);
+				await vi.dynamicImportSettled();
+			});
+		};
+		const input = () =>
+			document.querySelector<HTMLInputElement>("[cmdk-input]");
+		const rows = () =>
+			Array.from(
+				document.querySelectorAll('[role="option"]'),
+				(row) => row.textContent,
+			);
+		await show("Alpha");
+		const field = input();
+		if (!field) throw new Error("Missing model search");
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(field, "opus");
+			field.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		expect(rows()).toEqual(["opus"]);
+		await show("Beta");
+		expect(input()?.value).toBe("");
+		expect(rows()).toEqual(["Beta"]);
+	});
+
 	it("moves along the rail on Up and Down, goes to the search on Right and back on Left, and runs an action tile", async () => {
 		const onChange = vi.fn();
 		const add = vi.fn();
@@ -364,7 +407,6 @@ describe("Picker", () => {
 				<PickerList
 					label="Model"
 					options={[{ id: "m1", name: "Model one" }]}
-					groups={[""]}
 					values={[]}
 					emptyText="None"
 					pick={vi.fn()}
