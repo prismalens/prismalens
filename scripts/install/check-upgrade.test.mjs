@@ -42,6 +42,25 @@ describe("checkUpgrade", () => {
 		assert.deepEqual([out.runs, out.pauses], [3, 2]);
 	});
 
+	const UNREACHABLE =
+		"[info] This copy stays on nightly 0.6.0-nightly.20260101.1 until a stable release newer than it is out. GitHub couldn't be reached to check for one now.\n";
+	const STABLE = "PrismaLens 0.6.0 is the newest stable release.\n";
+
+	it("retries an exit-0 'GitHub couldn't be reached' output and returns the later stable success", async () => {
+		assert.deepEqual(await run([UNREACHABLE, STABLE]), {
+			value: STABLE,
+			runs: 2,
+			pauses: 1,
+		});
+	});
+
+	it("fails after three 'GitHub couldn't be reached' outputs, pausing twice", async () => {
+		const out = await run([UNREACHABLE, UNREACHABLE, UNREACHABLE, STABLE]);
+		assert.equal(out.value, undefined);
+		assert.ok(out.error?.message.includes(UNREACHABLE), out.error?.message);
+		assert.deepEqual([out.runs, out.pauses], [3, 2]);
+	});
+
 	it("returns other output and throws other errors immediately, without pausing", async () => {
 		assert.deepEqual(await run(["Update available: 1.3.0"]), {
 			value: "Update available: 1.3.0",
