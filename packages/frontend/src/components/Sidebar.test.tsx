@@ -41,10 +41,6 @@ vi.mock("@/components/inbox/use-inbox-data", () => ({
 	useActiveIncidents: () => ({ incidents: [], isLoading: false }),
 }));
 
-vi.mock("@/lib/api/hooks/use-webhooks-orpc", () => ({
-	useLastDelivery: () => ({ data: null }),
-}));
-
 const about: { data: unknown } = { data: undefined };
 // Sidebar reads useAbout from its own light module (#1101 category 12).
 vi.mock("@/components/settings/use-about", () => ({

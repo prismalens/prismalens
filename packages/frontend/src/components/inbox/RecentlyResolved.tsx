@@ -83,8 +83,7 @@ export function SetupCard({ done }: { done: number }) {
 					Set up a coding agent to investigate incidents
 				</span>
 				<span className="text-text-2">
-					Setup is {done} of 4 done. Alerts still arrive and open incidents;
-					nothing investigates them until an agent is set up.
+					Setup is {done} of 2 done. Choose an agent to start a run.
 				</span>
 			</div>
 			<Link

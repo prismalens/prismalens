@@ -31,7 +31,6 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	shortcuts: "keyboard shortcuts",
 	usage: "usage",
 	runs: "runs",
-	"alert-intake": "alert intake",
 	sources: "sources",
 	devices: "devices",
 	telemetry: "usage data",

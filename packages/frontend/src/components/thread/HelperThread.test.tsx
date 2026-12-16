@@ -40,7 +40,7 @@ describe("HelperThread (#1020)", () => {
 			subject: { kind: "none" },
 			branch: null,
 			place: "alerts",
-			placeholder: "Ask how to send alerts",
+			placeholder: "Ask about alerts",
 			autoFocus: false,
 			lean: true,
 		});

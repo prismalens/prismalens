@@ -16,7 +16,6 @@ export {
 	useAlert,
 	useAlertStats,
 	useAlerts,
-	useCreateAlert,
 	useDeleteAlert,
 	useResolveAlert,
 	useUpdateAlert,

@@ -10,7 +10,7 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { detail, waitFor } from "../steps/product";
+import { waitFor } from "../steps/product";
 import {
 	fixtureRepo,
 	openMakeService,
@@ -86,16 +86,6 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		await expect(page.getByTestId("palette-tab-incidents")).toBeVisible();
 	});
 
-	test("Triggers shows the webhook address and its copy buttons", async ({
-		page,
-	}) => {
-		await page.goto("/settings?tab=triggers");
-		await expect(page.getByTestId("automation-page")).toBeVisible();
-		await page.getByText("Webhook address").click();
-		await expect(page.getByTestId("alerts-copy-url")).toBeVisible();
-		await expect(page.getByText(/\/api\/webhooks\/prometheus/)).toBeVisible();
-	});
-
 	test("Projects, Services, Make it a service on the fixture, named checkout-api, shows service=checkout-api and links the project", async ({
 		page,
 	}) => {
@@ -132,50 +122,12 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		await expect(page.getByText("Watch a service")).toBeVisible();
 	});
 
-	test("Settings, Alert intake: Send a test alert for the fixture opens an incident and starts an investigation", async ({
-		page,
-	}) => {
-		const project = await addFixtureProject(page);
-		await page.request.post("/api/settings/harness/check", {
-			data: { id: "opencode" },
-		});
-		await page.goto("/settings?tab=alert-intake");
-		const intake = page.getByTestId("alert-intake-test");
-		await expect(intake.getByTestId("test-alert-one")).toHaveText(project.name);
-		await intake.getByTestId("send-test-alert-button").click();
-		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}/, {
-			timeout: 30_000,
-		});
-		const id = new URL(page.url()).pathname.split("/")[2] ?? "";
-		const run = await waitFor(async () => {
-			const found = (await detail(page, id)).investigations?.[0];
-			return found ?? undefined;
-		}, "a run for the test alert's incident");
-		expect(run.id).toMatch(/^[0-9a-f-]{36}$/);
-
-		// Let the incident's Git history finish saving before teardown deletes the service.
-		await expect
-			.poll(async () => {
-				const changes = await page.request.get(`/api/incidents/${id}/changes`);
-				return changes.json();
-			})
-			.toMatchObject({
-				incidentId: id,
-				refreshing: false,
-				sources: [{ repositoryId: project.id, status: "ok" }],
-			});
-	});
-
-	test("Triggers lists Pull alerts only after an Alertmanager source is added", async ({
+	test("Sources tests and saves a working Alertmanager connection", async ({
 		page,
 		alertmanager,
 	}) => {
-		await page.goto("/settings?tab=triggers");
-		await expect(page.getByTestId("automation-page")).toBeVisible();
-		await expect(page.getByText("Pull alerts", { exact: true })).toHaveCount(0);
-
-		await page.goto("/settings?tab=alert-intake");
-		await page.getByTestId("add-source").click();
+		await page.goto("/settings?tab=sources");
+		await page.getByTestId("sources-add").click();
 		const dialog = page.getByTestId("add-source-dialog");
 		await dialog.getByTestId("source-kind-alertmanager").click();
 		await dialog.getByRole("button", { name: "Next" }).click();
@@ -190,8 +142,9 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		);
 		await dialog.getByTestId("source-save").click();
 		await expect(dialog).toBeHidden({ timeout: 20_000 });
-
-		await page.goto("/settings?tab=triggers");
-		await expect(page.getByText("Pull alerts", { exact: true })).toBeVisible();
+		const row = page
+			.getByTestId("source-row")
+			.filter({ hasText: "Fixture Alertmanager" });
+		await expect(row.getByTestId("source-state")).toHaveText("Connected");
 	});
 });

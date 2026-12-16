@@ -2,12 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Steps for the @pr2 Settings, Alert sources, Services and picker journeys
+ * Steps for the @pr2 Settings, Sources, Services and picker journeys
  * (study-v3 §8). Scenes are set through the product's API; the fake agents
  * are swapped on PATH by the `agents` fixture, which puts them back.
  */
 
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
@@ -173,7 +172,6 @@ const SECTIONS = [
 	"general",
 	"appearance",
 	"agent",
-	"alert-intake",
 	"sources",
 	"notifications",
 	"devices",
@@ -188,7 +186,7 @@ When("I open each Settings section in turn", async () => {
 Then(
 	"a visual snapshot of each matches its approved render at 1440 and 390",
 	async ({ page, $test, $testInfo }) => {
-		// Fourteen loads and snapshots; on a CI runner that sits at the default 30 s.
+		// Sixteen loads and snapshots; on a CI runner that sits at the default 30 s.
 		$test.slow();
 		for (const width of [1440, 390]) {
 			await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
@@ -233,62 +231,6 @@ Then(
 	},
 );
 
-// --- Alert sources ------------------------------------------------------------------
-
-// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
-const webhookToken = () =>
-	readFileSync(
-		join(
-			process.env.PRISMALENS_E2E_WORKSPACE_DIR ?? "",
-			"secrets",
-			"webhook.secret",
-		),
-		"utf8",
-	).trim();
-
-When("I open Settings, Alert intake", async ({ page }) => {
-	await page.goto("/settings?tab=alert-intake");
-	await expect(page.getByTestId("sources-webhook")).toBeVisible();
-});
-
-Then(
-	'I see the Alertmanager webhook URL and a masked token with "Show" and "Copy"',
-	async ({ page }) => {
-		await expect(page.getByTestId("webhook-url")).toContainText(
-			"/api/webhooks/prometheus",
-		);
-		const value = page.getByTestId("webhook-token-value");
-		await expect(value).toContainText("…");
-		await expect(value).not.toContainText(webhookToken());
-		const row = page.getByTestId("webhook-token");
-		await expect(row.getByRole("button", { name: "Show" })).toBeVisible();
-		await expect(row.getByRole("button", { name: "Copy" })).toBeVisible();
-	},
-);
-
-Then("the token is readable", async ({ page }) => {
-	await expect(page.getByTestId("webhook-token-value")).toHaveText(
-		webhookToken(),
-	);
-});
-
-When(
-	"an Alertmanager delivery arrives with that token as the bearer token",
-	async ({ alertmanager, deliverWebhook, unique }) => {
-		alertmanager.fire({
-			labels: { alertname: unique("DeliveryCheck"), severity: "warning" },
-		});
-		await deliverWebhook();
-	},
-);
-
-Then('"Last delivery" reads "1 alert, accepted"', async ({ page }) => {
-	await expect(page.getByTestId("webhook-last-delivery")).toContainText(
-		"1 alert, accepted",
-		{ timeout: 15_000 },
-	);
-});
-
 Then(
 	'the kinds offered include "Alertmanager" and "Prometheus"',
 	async ({ page }) => {
@@ -322,21 +264,19 @@ When(
 );
 
 Then(
-	'a row {string} appears under "Pulled by URL" with its address and a state word',
+	"a row {string} appears in Sources with its address and a state word",
 	async ({ page }, name: string) => {
 		const row = page
-			.getByTestId("sources-pulled")
 			.getByTestId("source-row")
 			.filter({
 				has: page.getByTestId("source-name").getByText(name, { exact: true }),
 			})
 			.first();
 		await expect(row).toBeVisible();
-		await expect(row.getByTestId("source-url")).toHaveText("127.0.0.1:9093");
+		await expect(row).toContainText("127.0.0.1:9093");
 		await expect(row.getByTestId("source-state")).toHaveText(
 			/Connected|Not tested yet/,
 		);
-		await expect(row).toContainText("Also in Sources; editing it changes both");
 	},
 );
 

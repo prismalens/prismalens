@@ -57,21 +57,6 @@ export function useAlertStats() {
 }
 
 /**
- * Create a new alert
- */
-export function useCreateAlert() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.alerts.create.mutationOptions(),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: alertKeys.lists() });
-			queryClient.invalidateQueries({ queryKey: alertKeys.stats() });
-		},
-	});
-}
-
-/**
  * Update an existing alert
  */
 export function useUpdateAlert() {

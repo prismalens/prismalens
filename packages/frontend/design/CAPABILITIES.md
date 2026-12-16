@@ -18,7 +18,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Filter threads by who started them, status or project | Filter on the Threads heading | 1 |
 | Rename, stop or settle a thread, and undo a settle | Sidebar row on hover, then its button | 2 |
 | See what waits for approval | Sidebar Needs you; phone strip "N waiting" | 1 |
-| Schedules and alert intake | Settings, Triggers (New schedule there) | 2 |
+| Schedules and received alerts | Settings, Triggers (New schedule there) | 2 |
 | Alerts with no service, linked to a project | Sidebar Alerts door with its count, then the row's Link to a project | 2 |
 | The incident board | Sidebar Operations (once alerts have arrived) | 1 |
 | Settle quiet threads after some days; the editor files open in | Settings, General | 2 |

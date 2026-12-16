@@ -153,47 +153,6 @@ describe("SourcesSettings (cases 4, 9, and Many layout)", () => {
 		expect(overrides?.textContent).toContain("PROMETHEUS_TOKEN");
 	});
 
-	it("renders Also in Alert intake only when not overridden (case 9)", async () => {
-		mockData.sources = [
-			{
-				connectionId: "s2",
-				kind: "alertmanager",
-				label: "Alertmanager",
-				address: "http://localhost:9093",
-				status: "ACTIVE",
-				testedAt: "2026-10-25T00:00:00Z",
-				problem: null,
-				lastErrorMessage: null,
-				credential: "none",
-				alsoInAlertIntake: true,
-				usedBy: [],
-			},
-			{
-				connectionId: "s3",
-				kind: "prometheus",
-				label: "Prom 2",
-				address: "http://localhost:9091",
-				status: "ACTIVE",
-				testedAt: "2026-10-25T00:00:00Z",
-				problem: null,
-				lastErrorMessage: null,
-				credential: "stored",
-				credentialKind: "bearer",
-				overridesEnv: "PROM_KEY",
-				alsoInAlertIntake: true,
-				usedBy: [],
-			},
-		];
-		mockData.gitHosts = [];
-
-		await act(async () => root.render(createElement(SourcesSettings)));
-		const alsoInNotes = container.querySelectorAll(
-			'[data-testid="source-also-in"]',
-		);
-		expect(alsoInNotes.length).toBe(1);
-		expect(alsoInNotes[0]?.textContent).toContain("Also in Alert intake");
-	});
-
 	it("switches to sources-many layout with tiles when > 8 items exist", async () => {
 		mockData.sources = Array.from({ length: 9 }).map((_, i) => ({
 			connectionId: `s-${i}`,

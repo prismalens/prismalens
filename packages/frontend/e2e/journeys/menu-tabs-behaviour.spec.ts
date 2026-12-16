@@ -96,7 +96,7 @@ async function tabCloses(page: Page) {
 	const neighbours = {
 		Tab: page.getByTestId("kit-context-target"),
 		"Shift+Tab": page.getByRole("button", {
-			name: "Pull alerts",
+			name: "Review changes",
 			exact: true,
 		}),
 	};

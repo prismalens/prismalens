@@ -26,8 +26,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 	),
 }));
 
-type Read = "lastDelivery" | "alertmanager" | "prometheus";
-const READS: Read[] = ["lastDelivery", "alertmanager", "prometheus"];
+type Read = "setup" | "harnesses";
+const READS: Read[] = ["setup", "harnesses"];
 const NOW = Date.UTC(2026, 0, 15, 12);
 
 const noRows = {
@@ -61,7 +61,7 @@ const working = {
 
 /** A workspace with the agent ready, empty unless given open incidents. */
 const api = (
-	intake: (read: Read) => unknown,
+	respond: (read: Read) => unknown,
 	open: IncidentWithRelations[] = [],
 ): ApiMap => ({
 	"incidents.list": ({ query }) =>
@@ -69,35 +69,35 @@ const api = (
 	"alerts.list": noRows,
 	"alerts.getStats": { byStatus: {} },
 	"services.list": noRows,
-	"setup.getStatus": { steps: { codeLocation: true } },
-	"settings.harnesses.getHarnesses": {
-		selection: { harness: "claude" },
-		harnesses: [
-			{
-				id: "claude",
-				label: "Claude Code",
-				installed: true,
-				checked: { outcome: "answers-acp" },
-			},
-		],
-	},
-	"webhooks.lastDelivery": () => intake("lastDelivery"),
-	"integrations.listConnections": ({ query }) =>
-		intake(query.templateId as Read),
+	"setup.getStatus": () => respond("setup"),
+	"settings.harnesses.getHarnesses": () => respond("harnesses"),
 });
 
-const empty = (read: Read) => (read === "lastDelivery" ? null : []);
+const empty = (read: Read) =>
+	read === "setup"
+		? { steps: { codeLocation: false } }
+		: {
+				selection: { harness: "claude" },
+				harnesses: [
+					{
+						id: "claude",
+						label: "Claude Code",
+						installed: true,
+						checked: { outcome: "answers-acp" },
+					},
+				],
+			};
 
 /** Renders, then waits until only `inFlight` reads are still unanswered. */
 async function render(
-	intake: (read: Read) => unknown,
+	respond: (read: Read) => unknown,
 	inFlight: number,
 	open?: IncidentWithRelations[],
 	harnesses?: ApiMap["settings.harnesses.getHarnesses"],
 ) {
 	const app = await renderWithApp(<Inbox filter="" now={NOW} />, {
 		api: {
-			...api(intake, open),
+			...api(respond, open),
 			...(harnesses === undefined
 				? {}
 				: { "settings.harnesses.getHarnesses": harnesses }),
@@ -136,7 +136,7 @@ const tiles = (root: Element | null) =>
 		),
 	);
 
-describe("Inbox intake reads", () => {
+describe("Inbox setup reads", () => {
 	it("shows normal tiles when the agents read fails", async () => {
 		const { find, container } = await render(empty, 0, [], () => {
 			throw new Error("agents failed");

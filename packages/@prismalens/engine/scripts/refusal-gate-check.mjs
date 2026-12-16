@@ -7,7 +7,7 @@
  *
  * Both scripts boot the packed `pl up` artifact and assert the same product
  * behaviour: on a machine with no runnable harness, POST
- * /api/incidents/:id/investigate is refused server-side with a 412 whose payload
+ * /api/threads is refused server-side with a 412 whose payload
  * matches the locally computed harness verdict, and no investigation child is
  * forked. That sequence was written out twice and drifted twice inside a single
  * PR (#531), so it lives here now and has one home.
@@ -53,7 +53,7 @@ const FORK_CONTEXT =
  * @param {() => number} args.getLogOffset Current boot-log length in bytes.
  * @param {(name: string, detail?: string) => void} args.ok
  * @param {(name: string, detail: string) => void} args.bad
- * @param {string} args.incidentTitle Title for the throwaway probe incident.
+ * @param {string} args.prompt Message for the new thread.
  * @param {() => void | Promise<void>} [args.sample] Awaited before each log
  *   read. The cross-OS caller snapshots the process tree here; the packed caller
  *   has a file on disk and passes nothing.
@@ -68,7 +68,7 @@ export async function assertRefusalGate({
 	getLogOffset,
 	ok,
 	bad,
-	incidentTitle,
+	prompt,
 	sample = () => {},
 }) {
 	await sample();
@@ -77,38 +77,10 @@ export async function assertRefusalGate({
 		return { partBLogOffset: 0 };
 	}
 
-	const created = await json("/api/incidents", {
+	const refused = await json("/api/threads", {
 		method: "POST",
 		headers: { cookie },
-		body: JSON.stringify({ title: incidentTitle, severity: "low" }),
-	});
-	const createdBody = await created.text();
-	if (!created.ok) {
-		bad(
-			"POST /api/incidents (unconfigured)",
-			`status ${created.status}: ${createdBody.slice(0, 200)}`,
-		);
-		return { partBLogOffset: 0 };
-	}
-
-	let incidentId = null;
-	try {
-		incidentId = JSON.parse(createdBody).id ?? null;
-	} catch {
-		incidentId = null;
-	}
-	if (!incidentId) {
-		bad(
-			"POST /api/incidents (unconfigured)",
-			`2xx with no usable id in the body: ${createdBody.slice(0, 200)}`,
-		);
-		return { partBLogOffset: 0 };
-	}
-
-	const refused = await json(`/api/incidents/${incidentId}/investigate`, {
-		method: "POST",
-		headers: { cookie },
-		body: "{}",
+		body: JSON.stringify({ text: prompt, subject: { kind: "none" } }),
 	});
 	const refusedBody = await refused.text();
 	let refusedJson = null;
@@ -154,7 +126,7 @@ export async function assertRefusalGate({
 		}
 	} else {
 		bad(
-			"POST /api/incidents/:id/investigate refusal",
+			"POST /api/threads refusal",
 			`status ${refused.status}: ${refusedBody.slice(0, 200)}`,
 		);
 	}

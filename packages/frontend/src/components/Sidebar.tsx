@@ -56,7 +56,6 @@ import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
-import { useLastDelivery } from "@/lib/api/hooks/use-webhooks-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
 import { GO_SHORTCUTS, goCaps, PLACES, placeOf } from "@/lib/places";
@@ -108,10 +107,8 @@ const ICON = "size-4 shrink-0 stroke-[1.5]";
 function useDoors(signedIn: boolean): Door[] {
 	const about = useAbout(signedIn);
 	const { incidents } = useActiveIncidents(signedIn);
-	const { data: delivery } = useLastDelivery(signedIn);
-	// Operations is earned: it stays once alerts have ever arrived, not only while one is open (#1020).
-	const earned =
-		!!delivery || incidents.some((i) => triggerOf(i).kind !== "you");
+	// Operations is earned: it stays after an alert has been seen (#1020).
+	const earned = incidents.some((i) => triggerOf(i).kind !== "you");
 	useEffect(() => {
 		if (!earned) return;
 		document.documentElement.setAttribute(OPS_ATTR, "");

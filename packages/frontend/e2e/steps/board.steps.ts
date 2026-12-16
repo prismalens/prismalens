@@ -471,45 +471,6 @@ Then(
 );
 
 Then(
-	"it offers the webhook URL and the token to copy separately",
-	async ({ page }) => {
-		const none = page.getByTestId("alerts-none");
-		await expect(none).toBeVisible();
-		await expect(none.getByTestId("alerts-copy-url")).toBeVisible();
-		await expect(none.getByTestId("alerts-copy-token")).toBeVisible();
-	},
-);
-
-When(
-	"I open Alerts in a browser that blocks the clipboard",
-	async ({ page }) => {
-		await page.addInitScript(() => {
-			Object.defineProperty(navigator, "clipboard", {
-				value: undefined,
-				configurable: true,
-			});
-			// The copy falls back to execCommand (lib/clipboard.ts); a blocking browser refuses it too.
-			document.execCommand = () => false;
-		});
-		await visit(page, "/alerts");
-		await expect(page.getByTestId("alerts-none")).toBeVisible();
-	},
-);
-
-When("I press Copy on the webhook URL", async ({ page }) => {
-	await page.getByTestId("alerts-copy-url").click();
-});
-
-Then(
-	'a toast reads "Not copied" and none reads "Copied URL"',
-	async ({ page }) => {
-		await expect(page.getByText("Not copied").first()).toBeVisible();
-		await expect(page.getByText("Copied URL")).toHaveCount(0);
-		await expect(page.getByTestId("alerts-copy-url")).toHaveText("Copy URL");
-	},
-);
-
-Then(
 	'the only way to create an incident by hand is "New" in the header',
 	async ({ page }) => {
 		await expect(

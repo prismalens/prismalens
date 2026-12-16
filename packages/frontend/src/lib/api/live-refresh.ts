@@ -105,7 +105,6 @@ export function lineAsOf(s: StreamStatus, now: number): number | null {
 	return s.ever ? s.lostAt : reconnectAsOf(s, now);
 }
 
-// An alert or incident moves the board's setup line and Alert sources' last delivery.
 const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	// A Do now tick and a Timeline entry are written under the incident's topic (live-changes.ts).
 	incidents: () => [
@@ -115,12 +114,7 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 		orpc.timeline.key(),
 		orpc.threads.key(),
 	],
-	alerts: () => [
-		orpc.alerts.key(),
-		orpc.incidents.key(),
-		orpc.setup.key(),
-		orpc.webhooks.lastDelivery.key(),
-	],
+	alerts: () => [orpc.alerts.key(), orpc.incidents.key(), orpc.setup.key()],
 	// A run's record carries its PR subscriptions' changes and receipts (#1179).
 	investigations: () => [
 		orpc.investigations.key(),

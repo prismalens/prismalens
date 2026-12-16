@@ -18,7 +18,6 @@ const SETTINGS_PAGES = [
 	{ tab: "shortcuts", label: "Keyboard shortcuts" },
 	{ tab: "usage", label: "Usage" },
 	{ tab: "runs", label: "Runs" },
-	{ tab: "alert-intake", label: "Alert intake" },
 	{ tab: "sources", label: "Sources" },
 	{ tab: "devices", label: "Devices" },
 	{ tab: "telemetry", label: "Usage data" },

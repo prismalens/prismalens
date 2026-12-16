@@ -6,9 +6,15 @@
 // copies drifting; this stops the one remaining copy drifting silently.
 
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { beforeEach, test } from "node:test";
 
 import { assertRefusalGate } from "./refusal-gate-check.mjs";
+
+beforeEach((t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const tick = setImmediate(() => t.mock.timers.runAll());
+	t.after(() => clearImmediate(tick));
+});
 
 const VERDICT = {
 	runnable: false,
@@ -31,9 +37,8 @@ const response = (status, body) => ({
  * Drives the sequence against a stub server and records every reporter call.
  *
  * @param {object} [opts]
- * @param {string} [opts.refusalBody] Body for POST /investigate.
+ * @param {string} [opts.refusalBody] Body for POST /api/threads.
  * @param {number} [opts.refusalStatus]
- * @param {object} [opts.createResponse] Response for POST /api/incidents.
  * @param {string} [opts.cookie]
  * @param {object} [opts.verdict] What resolveExpected() returns.
  * @param {string} [opts.log] Boot-log contents the fork gate reads.
@@ -46,15 +51,10 @@ async function run(opts = {}) {
 
 	const result = await assertRefusalGate({
 		json: async (path, init) => {
-			requests.push({ path, method: init?.method });
-			if (path.endsWith("/investigate")) {
-				return response(
-					opts.refusalStatus ?? 412,
-					opts.refusalBody ?? REFUSAL_412,
-				);
-			}
-			return (
-				opts.createResponse ?? response(201, JSON.stringify({ id: "inc_1" }))
+			requests.push({ path, method: init.method, body: JSON.parse(init.body) });
+			return response(
+				opts.refusalStatus ?? 412,
+				opts.refusalBody ?? REFUSAL_412,
 			);
 		},
 		cookie: opts.cookie ?? "prismalens.session=abc",
@@ -66,7 +66,7 @@ async function run(opts = {}) {
 		getLogOffset: () => 4096,
 		ok: (name, detail = "") => events.push({ level: "ok", name, detail }),
 		bad: (name, detail) => events.push({ level: "bad", name, detail }),
-		incidentTitle: "unit probe",
+		prompt: "unit probe",
 		sample: () => {
 			sampleCalls++;
 		},
@@ -90,10 +90,13 @@ test("a correct 412 with no forked child is the only all-green path", async () =
 		"ok:no child forked on unrunnable investigation",
 	]);
 	assert.equal(r.partBLogOffset, 4096);
-	assert.deepEqual(
-		r.requests.map((q) => q.path),
-		["/api/incidents", "/api/incidents/inc_1/investigate"],
-	);
+	assert.deepEqual(r.requests, [
+		{
+			path: "/api/threads",
+			method: "POST",
+			body: { text: "unit probe", subject: { kind: "none" } },
+		},
+	]);
 });
 
 // Issue #551 item 1. cross-os-app-boot.mjs asserted only that `failure` and
@@ -107,23 +110,17 @@ test("a 412 refusing for the WRONG reason fails", async () => {
 			data: { failure: "some-other-failure", reason: "some other reason" },
 		}),
 	});
-	assert.deepEqual(r.names, [
-		"bad:POST /api/incidents/:id/investigate refusal",
-	]);
+	assert.deepEqual(r.names, ["bad:POST /api/threads refusal"]);
 });
 
 test("a non-412 response fails rather than being read as a refusal", async () => {
 	const r = await run({ refusalStatus: 200, refusalBody: "{}" });
-	assert.deepEqual(r.names, [
-		"bad:POST /api/incidents/:id/investigate refusal",
-	]);
+	assert.deepEqual(r.names, ["bad:POST /api/threads refusal"]);
 });
 
 test("a 412 whose body is not JSON fails instead of throwing", async () => {
 	const r = await run({ refusalBody: "<html>gateway error</html>" });
-	assert.deepEqual(r.names, [
-		"bad:POST /api/incidents/:id/investigate refusal",
-	]);
+	assert.deepEqual(r.names, ["bad:POST /api/threads refusal"]);
 });
 
 // Issue #551 item 2. The fork-log check used to run unconditionally after the
@@ -162,24 +159,6 @@ test("no session short-circuits before any request", async () => {
 	assert.equal(r.resolveExpectedCalls, 0);
 });
 
-test("a failed incident create short-circuits", async () => {
-	const r = await run({ createResponse: response(503, "upstream down") });
-	assert.deepEqual(r.names, ["bad:POST /api/incidents (unconfigured)"]);
-	assert.equal(r.partBLogOffset, 0);
-	assert.equal(r.resolveExpectedCalls, 0);
-});
-
-// packed-smoke.sh used to do a bare `JSON.parse(body).id` here, so a 2xx with a
-// non-JSON body threw and the whole probe died as "probe threw" rather than
-// naming what went wrong. The shared sequence takes cross-os-app-boot.mjs's
-// guarded form.
-test("a 2xx create with an unparseable body fails cleanly, not by throwing", async () => {
-	const r = await run({ createResponse: response(201, "<html>proxy</html>") });
-	assert.deepEqual(r.names, ["bad:POST /api/incidents (unconfigured)"]);
-	assert.match(r.failures[0].detail, /no usable id/);
-	assert.equal(r.partBLogOffset, 0);
-});
-
 test("sample() is invoked before every log read", async () => {
 	const r = await run();
 	assert.equal(r.sampleCalls, 2);
@@ -188,17 +167,14 @@ test("sample() is invoked before every log read", async () => {
 test("sample is optional — omitting it does not throw", async () => {
 	const events = [];
 	await assertRefusalGate({
-		json: async (path) =>
-			path.endsWith("/investigate")
-				? response(412, REFUSAL_412)
-				: response(201, JSON.stringify({ id: "inc_1" })),
+		json: async () => response(412, REFUSAL_412),
 		cookie: "s=1",
 		resolveExpected: async () => VERDICT,
 		readLog: () => "",
 		getLogOffset: () => 0,
 		ok: (name) => events.push(name),
 		bad: (name, detail) => events.push(`FAIL ${name} ${detail}`),
-		incidentTitle: "unit probe",
+		prompt: "unit probe",
 	});
 	assert.deepEqual(events, [
 		"unrunnable investigation refused",

@@ -11,16 +11,6 @@ Feature: First run
     Then I see one question and the box, and no column headings, filter, time window or counts
     And the header offers "Log incident", the way to log the first one by hand
 
-  Scenario: Alerts with none yet offers the webhook
-    When I open the board
-    And I open Alerts
-    Then it offers the webhook URL and the token to copy separately
-
-  Scenario: A blocked clipboard never reads "Copied"
-    When I open Alerts in a browser that blocks the clipboard
-    And I press Copy on the webhook URL
-    Then a toast reads "Not copied" and none reads "Copied URL"
-
   Scenario: Unfinished steps stay visible after the first incident
     Given a coding agent is on PATH and no service names its code
     When the first alert arrives

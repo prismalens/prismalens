@@ -20,7 +20,6 @@ import {
 	CircleMinus,
 	CircleX,
 	GitBranch,
-	Link2,
 	Lock,
 	Logs,
 	SquareTerminal,
@@ -222,19 +221,6 @@ export function OverridesNote({ variable }: { variable: string }) {
 			<code className="rounded-[4px] bg-surface-3 px-1 font-mono text-mono text-text-1">
 				{variable}
 			</code>
-		</span>
-	);
-}
-
-/** One connection, two pages: the note both carry (#848). */
-export function AlsoInNote({ page }: { page: "Alert intake" | "Sources" }) {
-	return (
-		<span
-			className="inline-flex items-center gap-1 text-meta text-text-2"
-			data-testid="source-also-in"
-		>
-			<Link2 className="size-3" aria-hidden />
-			Also in {page}; editing it changes both
 		</span>
 	);
 }

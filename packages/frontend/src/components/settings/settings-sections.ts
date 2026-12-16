@@ -17,7 +17,6 @@ export type SettingsTab =
 	| "shortcuts"
 	| "usage"
 	| "runs"
-	| "alert-intake"
 	| "sources"
 	| "devices"
 	| "telemetry"
@@ -50,7 +49,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "shortcuts", label: "Keyboard shortcuts" },
 	{ tab: "usage", label: "Usage" },
 	{ tab: "runs", label: "Runs" },
-	{ tab: "alert-intake", label: "Alert intake" },
 	{ tab: "sources", label: "Sources" },
 	{ tab: "devices", label: "Devices" },
 	{ tab: "telemetry", label: "Usage data" },
