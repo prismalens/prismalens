@@ -25,6 +25,8 @@ import { useAgentProgram } from "./agent-use.js";
 import type { HarnessService } from "./harness.service.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
 
+vi.setConfig({ testTimeout: 5_000 });
+
 let home: string;
 
 beforeEach(() => {

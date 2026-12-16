@@ -447,9 +447,10 @@ export async function asHostBrowser(page: Page, apiOrigin: string) {
 }
 
 /** Opts runs into the fake adapters on PATH again after Factory reset drops the opt-in with every setting. */
-export async function optIntoOwnAdapters(page: Page) {
+export async function optIntoOwnAdapters(page: Page, origin: string) {
 	const res = await page.request.patch("/api/settings/harness", {
 		data: { ownAdapter: OWN_ADAPTERS },
+		headers: { origin },
 	});
 	expect(res.ok(), await res.text()).toBe(true);
 }

@@ -3,8 +3,9 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessStatus } from "@prismalens/contracts";
+import { notifyManager } from "@tanstack/react-query";
 import { act } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
 import { AgentDetail } from "./AgentDetail";
 
@@ -86,6 +87,7 @@ const api = {
 };
 
 beforeEach(() => {
+	notifyManager.setNotifyFunction((notify) => act(notify));
 	for (const f of Object.values(api)) f.mockReset().mockReturnValue({});
 	api.program.mockImplementation(() => program);
 	readiness = managed();
@@ -94,6 +96,10 @@ beforeEach(() => {
 		adapter: null,
 	};
 	canEdit = true;
+});
+
+afterEach(() => {
+	notifyManager.setNotifyFunction((notify) => notify());
 });
 
 const status = (): HarnessStatus => ({
