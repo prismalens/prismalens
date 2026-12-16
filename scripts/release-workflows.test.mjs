@@ -3640,18 +3640,61 @@ function faketimeStep({ mirror, archive }) {
 	const sources = join(box, "sources.list.d");
 	mkdirSync(bin);
 	mkdirSync(sources);
+	const ubuntuSources = [
+		"Types: deb",
+		"URIs: http://archive.ubuntu.com/ubuntu",
+		"Suites: resolute",
+		"Components: main",
+	].join("\n");
+	writeFileSync(join(sources, "ubuntu.sources"), `${ubuntuSources}\n`);
+	writeFileSync(
+		join(sources, "vendor.list"),
+		"deb https://packages.microsoft.com/ubuntu/24.04/prod noble main\n",
+	);
 	const stub = (name, body) => {
 		writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
 		chmodSync(join(bin, name), 0o755);
 	};
+	const parseAptScope = [
+		'sourcelist=""',
+		'sourceparts=""',
+		'while [ "$#" -gt 0 ]; do',
+		'  case "$1" in',
+		"    -o)",
+		'      case "$2" in',
+		'        Dir::Etc::sourcelist=*) sourcelist="${2#Dir::Etc::sourcelist=}" ;;',
+		'        Dir::Etc::sourceparts=*) sourceparts="${2#Dir::Etc::sourceparts=}" ;;',
+		"      esac",
+		"      shift 2",
+		"      ;;",
+		"    *) break ;;",
+		"  esac",
+		"done",
+		'if [ "$sourcelist" != "/dev/null" ] || [ -z "$sourceparts" ] || [ ! -d "$sourceparts" ]; then',
+		'  echo "E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden" >&2',
+		"  exit 100",
+		"fi",
+		'if [ "$(cd "$sourceparts" && pwd -P)" = "$(cd "$APT_SOURCES_DIR" && pwd -P)" ] || [ -e "$sourceparts/vendor.list" ]; then',
+		'  echo "E: Failed to fetch https://packages.microsoft.com/ubuntu/24.04/prod/dists/noble/InRelease  403  Forbidden" >&2',
+		"  exit 100",
+		"fi",
+		'cmp -s "$APT_SOURCES_DIR/ubuntu.sources" "$sourceparts/ubuntu.sources" || { echo "missing or altered ubuntu.sources" >&2; exit 101; }',
+		'files=$(ls -1 "$sourceparts" | LC_ALL=C sort | tr "\\n" "," | sed "s/,$//")',
+		'[ ! -f "$sourceparts/pl-universe.list" ] || cp "$sourceparts/pl-universe.list" "$BOX/pl-universe.list"',
+	].join("\n");
 	stub("sudo", '"$@"');
 	stub("lsb_release", '[ "$1" = -cs ] && echo resolute');
-	stub("apt-get", 'echo "$*" >> "$BOX/apt-get.log"');
+	stub(
+		"apt-get",
+		[parseAptScope, 'echo "apt-get $* [$files]" >> "$BOX/apt.log"'].join("\n"),
+	);
 	stub(
 		"apt-cache",
 		[
+			parseAptScope,
+			'echo "apt-cache $* [$files]" >> "$BOX/apt.log"',
 			'[ "$1 $2" = "policy faketime" ] || { echo "policy listing"; exit 0; }',
-			`if ${mirror ? "true" : "false"} || { ${archive ? "true" : "false"} && grep -qs universe "$APT_SOURCES_DIR"/*.list; }; then`,
+			`if ${mirror ? "true" : "false"} || { ${archive ? "true" : "false"} && grep -qs universe "$sourceparts"/*.list; }; then`,
 			'  echo "  Candidate: 0.9.10+2024-06-05+gba9ed5b2-0.6build1"',
 			"else",
 			'  echo "  Candidate: (none)"',
@@ -3671,8 +3714,8 @@ function faketimeStep({ mirror, archive }) {
 	const read = (p) => (existsSync(p) ? readFileSync(p, "utf8").trim() : null);
 	const out = {
 		status: r.status,
-		apt: read(join(box, "apt-get.log"))?.split("\n") ?? [],
-		added: read(join(sources, "pl-universe.list")),
+		apt: read(join(box, "apt.log"))?.split("\n") ?? [],
+		added: read(join(box, "pl-universe.list")),
 		notes: r.stdout
 			.split("\n")
 			.filter((l) => l.startsWith("::"))
@@ -3682,7 +3725,7 @@ function faketimeStep({ mirror, archive }) {
 	return out;
 }
 
-test("the faketime install uses the image's index when it has faketime, adds the archive's universe when it does not, and fails by name when neither has it", () => {
+test("the faketime install scopes apt to Ubuntu sources, uses the image's index when it has faketime, adds the archive's universe when it does not, and fails by name when neither has it", () => {
 	assert.deepEqual(
 		[
 			faketimeStep({ mirror: true, archive: true }),
@@ -3692,16 +3735,23 @@ test("the faketime install uses the image's index when it has faketime, adds the
 		[
 			{
 				status: 0,
-				apt: ["update -qq", "install -y --no-install-recommends faketime"],
+				apt: [
+					"apt-get update -qq [ubuntu.sources]",
+					"apt-cache policy faketime [ubuntu.sources]",
+					"apt-get install -y --no-install-recommends faketime [ubuntu.sources]",
+				],
 				added: null,
 				notes: [],
 			},
 			{
 				status: 0,
 				apt: [
-					"update -qq",
-					"update -qq",
-					"install -y --no-install-recommends faketime",
+					"apt-get update -qq [ubuntu.sources]",
+					"apt-cache policy faketime [ubuntu.sources]",
+					"apt-cache policy [ubuntu.sources]",
+					"apt-get update -qq [pl-universe.list,ubuntu.sources]",
+					"apt-cache policy faketime [pl-universe.list,ubuntu.sources]",
+					"apt-get install -y --no-install-recommends faketime [pl-universe.list,ubuntu.sources]",
 				],
 				added: "deb http://archive.ubuntu.com/ubuntu resolute universe",
 				notes: [
@@ -3710,7 +3760,13 @@ test("the faketime install uses the image's index when it has faketime, adds the
 			},
 			{
 				status: 1,
-				apt: ["update -qq", "update -qq"],
+				apt: [
+					"apt-get update -qq [ubuntu.sources]",
+					"apt-cache policy faketime [ubuntu.sources]",
+					"apt-cache policy [ubuntu.sources]",
+					"apt-get update -qq [pl-universe.list,ubuntu.sources]",
+					"apt-cache policy faketime [pl-universe.list,ubuntu.sources]",
+				],
 				added: "deb http://archive.ubuntu.com/ubuntu resolute universe",
 				notes: [
 					"::warning::apt has no faketime candidate after update; adding archive.ubuntu.com resolute universe",
