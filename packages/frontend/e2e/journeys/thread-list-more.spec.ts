@@ -9,6 +9,7 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
+import { type Detail, detail, fireIncident, QUIET } from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const RUN_ID = "f6666666-6666-4666-8666-666666666666";
@@ -387,37 +388,33 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(new RegExp(`thread=${id(401)}`));
 	});
 
-	test("5. The sidebar's doors: Home, Search, Triggers, Projects, Settings at the foot, and Operations only once alerts exist; c opens Home with Incident on; Ctrl Shift O opens Home", async ({
+	test("5. The sidebar shows Operations after an alert opens an incident, keeps Settings below the list and opens Home with c or Ctrl Shift O", async ({
 		page,
+		alertmanager,
+		deliverWebhook,
+		unique,
 	}) => {
-		let delivered = false;
-		await page.route(
-			(url) => url.pathname === "/api/webhooks/last-delivery",
-			(route) =>
-				route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify(
-						delivered
-							? { at: new Date().toISOString(), received: 1, accepted: 1 }
-							: null,
-					),
-				}),
-		);
-		// Incidents an alert opened also earn Operations; none here.
+		// Only this journey's incident can reveal Operations on the seeded stack.
+		let opened: Detail | undefined;
 		await page.route(
 			(url) => url.pathname === "/api/incidents",
-			(route) =>
-				route.request().method() !== "GET"
-					? route.fallback()
-					: route.fulfill({
-							status: 200,
-							contentType: "application/json",
-							body: JSON.stringify({
-								data: [],
-								pagination: { total: 0, limit: 100, offset: 0, hasMore: false },
-							}),
-						}),
+			(route) => {
+				const request = route.request();
+				if (request.method() !== "GET") return route.fallback();
+				const query = new URL(request.url()).searchParams;
+				const data = opened && query.has("open") ? [opened] : [];
+				return route.fulfill({
+					json: {
+						data,
+						pagination: {
+							total: data.length,
+							limit: 100,
+							offset: 0,
+							hasMore: false,
+						},
+					},
+				});
+			},
 		);
 		// Alerts with no service earn a door of their own; none here.
 		await page.route(
@@ -469,8 +466,14 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			await expect(page).toHaveURL(url);
 		}
 
-		delivered = true;
+		const incident = await fireIncident(page, alertmanager, deliverWebhook, {
+			name: unique("SidebarOperations"),
+			service: QUIET,
+			quiet: true,
+		});
+		opened = await detail(page, incident.id);
 		await page.reload();
+		await expect(sidebar.getByTestId("nav-incidents")).toBeVisible();
 		await expect(sidebar.getByTestId("nav-incidents")).toHaveAttribute(
 			"aria-label",
 			"Operations",
