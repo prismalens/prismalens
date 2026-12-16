@@ -38,7 +38,6 @@ packages/api/src/modules/thread-tree/thread-tree.service.ts	as-never	1
 packages/api/src/modules/threads/code-hosts/__fixtures__/github.contract.ts	L9	1
 packages/api/src/modules/threads/code-hosts/__fixtures__/gitlab.contract.ts	L9	1
 packages/api/src/modules/wakes/session-lifecycle.service.ts	as-never	1
-packages/api/src/modules/webhooks/alert-sources/__fixtures__/sentry.ts	L9	3
 packages/api/test/factories/composer.factory.ts	as-never	4
 packages/api/test/scenarios/support/scenario-app.ts	as-never	1
 packages/frontend/e2e/bar/checks/cat-18.ts	agent-id-handmade	3
