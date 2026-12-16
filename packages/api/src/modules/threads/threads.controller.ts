@@ -211,7 +211,7 @@ export class ThreadsController {
 						...(input.effort !== undefined ? { effort: input.effort } : {}),
 						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 					},
-					input.retryFirst,
+					...(input.retryFirst ? [true] : []),
 				);
 			}),
 
