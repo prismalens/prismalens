@@ -159,21 +159,46 @@ describe("reader budgets and run roots", () => {
 	});
 });
 
-describe("worktrees that stay their own (#1239 (b) 2)", () => {
-	it("keeps a separate-git-dir checkout, bare-repo worktrees and a core.worktree common dir each at its own path", async () => {
+describe("project suggestions for gitfiles", () => {
+	it("keeps a separate-git-dir checkout and a submodule, and drops bare, core.worktree, non-.git-named and stale linked checkouts", async () => {
 		const d = new FakeDisk();
 		d.file("/w/sep/.git", "gitdir: /gitdirs/sep\n");
 		d.file("/gitdirs/sep/HEAD", "ref: refs/heads/main\n").file("/gitdirs/sep/config", "[core]\n\tbare = false\n");
+		d.worktree("/gitdirs/sep", "/w/sepwt");
 		d.file("/w/repo.git/HEAD", "ref: refs/heads/main\n").file("/w/repo.git/config", "[core]\n\tbare = true\n");
 		d.worktree("/w/repo.git", "/w/bwt");
 		d.repo("/w/bare", {}, "\tbare\n");
 		d.worktree("/w/bare/.git", "/w/bwt2");
 		d.repo("/w/cw", {}, "\tworktree = /elsewhere\n");
 		d.worktree("/w/cw/.git", "/w/cwt");
-		const reads = { codex: found(row("/w/sep", NOW), row("/w/bwt", NOW - 1), row("/w/bwt2", NOW - 2), row("/w/cwt", NOW - 3)) };
+		d.repo("/w/parent");
+		d.file("/w/parent/sub/.git", "gitdir: ../.git/modules/sub\n");
+		d.file("/w/parent/.git/modules/sub/HEAD", "ref: refs/heads/main\n")
+			.file("/w/parent/.git/modules/sub/config", "[core]\n\tbare = false\n\tworktree = ../../../sub\n");
+		d.file("/w/stale/.git", "gitdir: /w/parent/.git/worktrees/gone\n");
+		const reads = {
+			codex: found(
+				row("/w/sep", NOW),
+				row("/w/parent/sub", NOW - 1),
+				row("/w/bwt", NOW - 2),
+				row("/w/bwt2", NOW - 3),
+				row("/w/cwt", NOW - 4),
+				row("/w/sepwt", NOW - 5),
+				row("/w/stale", NOW - 6),
+			),
+		};
 		const out = await new ProjectScanner(scanDeps(d, reads)).scan(() => false);
-		expect(byPath(out.candidates).map((c) => [c.path, c.plain])).toEqual([
-			["/w/bwt", false], ["/w/bwt2", false], ["/w/cwt", false], ["/w/sep", false],
+		expect(byPath(out.candidates).map((c) => ({ ...c, agents: agentsOf(c) }))).toEqual([
+			{
+				path: "/w/parent/sub", shownPath: "/w/parent/sub", name: "sub", remote: null, plain: false, lastUsed: NOW - 1,
+				agents: [{ agent: "codex", lastUsed: NOW - 1, sessions: 1 }],
+				checked: true, alreadyAdded: false,
+			},
+			{
+				path: "/w/sep", shownPath: "/w/sep", name: "sep", remote: null, plain: false, lastUsed: NOW,
+				agents: [{ agent: "codex", lastUsed: NOW, sessions: 1 }],
+				checked: true, alreadyAdded: false,
+			},
 		]);
 	});
 });

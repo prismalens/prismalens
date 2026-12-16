@@ -235,6 +235,7 @@ export class ProjectScanner {
 					if (excluded.has(walked)) throw new ProbeDrop("excluded");
 					const facts = await gitFacts(env, walked);
 					if (
+						facts.linkedWorktree ||
 						excluded.has(facts.path) ||
 						(facts.plain && excluded.inWorktreeStorage(facts.path))
 					)
