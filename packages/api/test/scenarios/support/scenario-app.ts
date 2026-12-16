@@ -120,31 +120,35 @@ export class ScenarioApp {
 		// The first boot only: a restart reads what the workspace already stored.
 		if (!this.cookie) {
 			await this.pair();
-			const { HARNESS_IDS, HARNESS_REGISTRY } = await import(
-				"@prismalens/config/harness"
-			);
-			const { setting } = await this.prisma();
-			const row = await setting.findUnique({ where: { key: "HARNESS" } });
-			const stored = JSON.parse(row?.value ?? '{"harness":"auto"}');
-			// The fake adapters are on PATH and need opting in. Written directly: updateSettings
-			// probes each changed agent, and Auto then ranks that one above the unprobed rest.
-			const value = JSON.stringify({
-				...stored,
-				ownAdapter: {
-					...Object.fromEntries(
-						HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].adapterPackage).map(
-							(id) => [id, true],
-						),
-					),
-					...stored.ownAdapter,
-				},
-			});
-			await setting.upsert({
-				where: { key: "HARNESS" },
-				update: { value, type: "json" },
-				create: { key: "HARNESS", value, type: "json", category: "ai" },
-			});
+			await this.seedFakeAdapters();
 		}
+	}
+
+	async seedFakeAdapters(): Promise<void> {
+		const { HARNESS_IDS, HARNESS_REGISTRY } = await import(
+			"@prismalens/config/harness"
+		);
+		const { setting } = await this.prisma();
+		const row = await setting.findUnique({ where: { key: "HARNESS" } });
+		const stored = JSON.parse(row?.value ?? '{"harness":"auto"}');
+		// The fake adapters are on PATH and need opting in. Written directly: updateSettings
+		// probes each changed agent, and Auto then ranks that one above the unprobed rest.
+		const value = JSON.stringify({
+			...stored,
+			ownAdapter: {
+				...Object.fromEntries(
+					HARNESS_IDS.filter((id) => HARNESS_REGISTRY[id].adapterPackage).map(
+						(id) => [id, true],
+					),
+				),
+				...stored.ownAdapter,
+			},
+		});
+		await setting.upsert({
+			where: { key: "HARNESS" },
+			update: { value, type: "json" },
+			create: { key: "HARNESS", value, type: "json", category: "ai" },
+		});
 	}
 
 	/** Dispatch's admission, which an update install drains (#724). */
