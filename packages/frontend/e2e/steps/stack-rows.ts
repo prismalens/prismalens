@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -25,6 +26,34 @@ function open(): DatabaseSync {
 	const db = new DatabaseSync(join(workspace, "data", "prismalens.db"));
 	db.exec("PRAGMA busy_timeout = 15000; PRAGMA foreign_keys = ON;");
 	return db;
+}
+
+/** The trigger card still reads stored alerts from non-monitoring sources. */
+export function attachStoredEvent(incidentId: string, serviceId: string) {
+	const db = open();
+	try {
+		const id = randomUUID();
+		db.exec("BEGIN IMMEDIATE");
+		db.prepare(
+			"INSERT INTO alerts (id, dedupKey, title, description, source, labels, incidentId, serviceId, updatedAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		).run(
+			id,
+			id,
+			"CI failed on main",
+			"fake-session:success",
+			"ci",
+			JSON.stringify({ branch: "main", job: "build" }),
+			incidentId,
+			serviceId,
+			new Date().toISOString(),
+		);
+		db.prepare(
+			"UPDATE incidents SET alertCount = alertCount + 1 WHERE id = ?",
+		).run(incidentId);
+		db.exec("COMMIT");
+	} finally {
+		db.close();
+	}
 }
 
 function marks(db: DatabaseSync): RowMarks {

@@ -15,7 +15,7 @@ import type {
 } from "@prismalens/contracts/schemas";
 import type { Alert as PrismaAlert } from "@prismalens/database";
 import { AlertsService } from "./alerts.service.js";
-import type { CreateAlertDto, UpdateAlertDto } from "./dto/index.js";
+import type { UpdateAlertDto } from "./dto/index.js";
 import { IncidentCorrelationService } from "./incident-correlation.service.js";
 
 @Controller()
@@ -32,26 +32,6 @@ export class AlertsController {
 	@Implement(alertsContract)
 	alerts() {
 		return {
-			// POST /alerts - Create a new alert with auto-correlation
-			create: implement(alertsContract.create).handler(async ({ input }) => {
-				// Cast to DTO type - Zod validation ensures values are compatible
-				const alert = await this.alertsService.create(input as CreateAlertDto);
-				const correlationResult =
-					await this.incidentCorrelation.correlateAlert(alert);
-				const finalAlert =
-					(await this.alertsService.findById(alert.id)) ?? alert;
-
-				return {
-					alert: this.serializeAlert(finalAlert),
-					correlation: {
-						incidentId: correlationResult.incidentId,
-						incidentNumber: correlationResult.incidentNumber,
-						reason: correlationResult.reason,
-						isNewIncident: correlationResult.isNewIncident,
-					},
-				};
-			}),
-
 			// GET /alerts - List alerts with filtering
 			list: implement(alertsContract.list).handler(async ({ input }) => {
 				const { data, total } = await this.alertsService.findAll({

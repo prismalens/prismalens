@@ -22,6 +22,7 @@ import {
 	LIVE,
 	setFirstRunDone,
 	sidewaysFaults,
+	storedEventCase,
 	visit,
 	waitForRun,
 	windowScrollFaults,
@@ -691,25 +692,7 @@ it("design coverage matrix", async ({
 	);
 	await shoot("new", "/new", home);
 
-	// Trigger variants in the same slots: a generic webhook, an ask, a schedule.
-	const { token } = (await (
-		await page.request.get("/api/webhooks/token")
-	).json()) as { token: string };
-	const hook = await page.request.post("/api/webhooks/generic", {
-		headers: { authorization: `Bearer ${token}` },
-		data: {
-			title: "CI failed on main",
-			source: "ci",
-			serviceName: LIVE.name,
-			severity: "medium",
-			labels: { branch: "main", job: "build" },
-		},
-	});
-	expect(hook.ok(), await hook.text()).toBe(true);
-	const { incidentId: hookId } = (await hook.json()) as {
-		incidentId: string;
-	};
-	// The event names its service, so a run starts and the thread may open on its transcript (#1008).
+	const hookId = await storedEventCase(page);
 	await shoot("webhook-thread", `/incidents/${hookId}`, (p) =>
 		expect(
 			p.getByTestId("incident-overview").or(p.getByTestId("situation")),

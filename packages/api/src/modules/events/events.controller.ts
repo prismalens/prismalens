@@ -14,12 +14,6 @@ export class EventsController {
 	@Implement(eventsContract)
 	events() {
 		return {
-			// POST /events - Create a new event
-			create: implement(eventsContract.create).handler(async ({ input }) => {
-				const event = await this.eventsService.create(input);
-				return this.serializeEvent(event);
-			}),
-
 			// GET /events - List events with filtering
 			list: implement(eventsContract.list).handler(async ({ input }) => {
 				const events = await this.eventsService.findAll({

@@ -472,7 +472,6 @@ describe("TelemetryService (#602)", () => {
 		await optIn();
 		await service.captureFirstWebhook("prometheus");
 		await service.captureFirstWebhook("prometheus");
-		await service.captureFirstWebhook("generic");
 		expect(
 			sent().filter((e) => e.event === "first_webhook_received"),
 		).toHaveLength(1);
@@ -487,7 +486,7 @@ describe("TelemetryService (#602)", () => {
 				.firstWebhookReported,
 		).toBe(true);
 		await expect(
-			restarted.captureFirstWebhook("generic"),
+			restarted.captureFirstWebhook("prometheus"),
 		).resolves.toBeUndefined();
 	});
 

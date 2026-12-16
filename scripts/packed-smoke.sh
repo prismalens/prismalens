@@ -256,6 +256,9 @@ HTTP_PROBE_MJS="$PKG/prismalens-smoke-http-probe.mjs"
 cat > "$HTTP_PROBE_MJS" <<'PROBE'
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { resolveHarnessSelection } from "@prismalens/config/harness-selection";
 
@@ -330,13 +333,7 @@ const json = (path, init) =>
 		bad("/api/nonexistent", `status ${missing.status}, content-type ${missingType}`);
 	}
 
-	// --- docs and webhooks are excluded from the SPA fallback too --------------
-	const webhook = await json("/api/webhooks/generic", { method: "POST", body: "{}" });
-	webhook.status !== 200 || !/text\/html/.test(webhook.headers.get("content-type") ?? "")
-		? ok("/api/webhooks/generic reaches Nest", `status ${webhook.status}`)
-		: bad("/api/webhooks/generic", "the SPA fallback swallowed a webhook");
-
-	// --- pairing: pair a device instead of creating an owner ------------------
+	// Pair a device before testing the operator session.
 	const pairOut = execFileSync(plBin, ["pair", "--start-runs", "--home", workspaceDir], {
 		encoding: "utf8",
 	});
@@ -434,7 +431,35 @@ const json = (path, init) =>
 		);
 	}
 
-	// --- an authenticated call, i.e. the global APP_GUARD is satisfiable -------
+	// Use the operator session so a live handler cannot pass through an auth refusal.
+	const retired = [
+		["POST", "/api/webhooks/generic", { title: "Probe", severity: "high" }],
+		["POST", "/api/alerts/test", { serviceName: "probe" }],
+		["POST", "/api/alerts", { title: "Probe", severity: "high" }],
+		["POST", "/api/events", { source: "probe", eventType: "alert", payload: {} }],
+		["GET", "/api/webhooks/token"],
+	];
+	for (const [method, path, body] of retired) {
+		const res = await json(path, { method, headers: { cookie: hostCookie }, body: JSON.stringify(body) });
+		const expected = { statusCode: 404, message: "Cannot " + method + " " + path, error: "Not Found" };
+		if (res.status === 404 && res.headers.get("content-type")?.split(";")[0] === "application/json"
+			&& isDeepStrictEqual(await res.json(), expected)) {
+			ok(method + " " + path + " 404 JSON");
+		} else {
+			bad(method + " " + path, "expected JSON 404, status " + res.status);
+		}
+	}
+	const db = new DatabaseSync(join(workspaceDir, "data", "prismalens.db"), { readOnly: true });
+	try {
+		for (const table of ["events", "alerts", "incidents", "threads", "jobs", "change_events"]) {
+			const { n } = db.prepare("SELECT count(*) AS n FROM " + table).get();
+			if (n !== 0) bad(table, "expected no admission, found " + n);
+			else ok(table + " empty after retired requests");
+		}
+	} finally {
+		db.close();
+	}
+
 	const threads = await fetch(base + "/api/thread-records?limit=1", { headers: { cookie } });
 	threads.status === 200 && Array.isArray((await threads.json()).data)
 		? ok("authenticated GET /api/thread-records 200")

@@ -2,11 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Webhook schemas (Prometheus AlertManager, generic)
+ * Webhook schemas (Prometheus AlertManager)
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { SeveritySchema } from "./common.js";
 
 // =============================================================================
 // PROMETHEUS ALERTMANAGER SCHEMAS
@@ -48,34 +47,6 @@ export const PrometheusWebhookResponseSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// GENERIC WEBHOOK SCHEMAS
-// =============================================================================
-
-export const GenericWebhookSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		title: z.string().min(1),
-		description: z.string().optional(),
-		severity: SeveritySchema.optional(),
-		source: z.string().optional(),
-		sourceAlertId: z.string().optional(),
-		sourceUrl: z.string().optional(),
-		serviceId: z.string().uuid().optional(),
-		serviceName: z.string().optional(), // Will be matched to service by name
-		tags: z.array(z.string()).optional(),
-		labels: z.record(z.string(), z.string()).optional(),
-		rawPayload: z.record(z.string(), z.unknown()).optional(),
-	}),
-);
-
-export const GenericWebhookResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		alertId: z.string().uuid(),
-		incidentId: z.string().uuid().optional(),
-		isNewIncident: z.boolean(),
-	}),
-);
-
-// =============================================================================
 // TYPE EXPORTS
 // =============================================================================
 
@@ -83,8 +54,4 @@ export type PrometheusAlert = z.infer<typeof PrometheusAlertSchema>;
 export type PrometheusWebhook = z.infer<typeof PrometheusWebhookSchema>;
 export type PrometheusWebhookResponse = z.infer<
 	typeof PrometheusWebhookResponseSchema
->;
-export type GenericWebhook = z.infer<typeof GenericWebhookSchema>;
-export type GenericWebhookResponse = z.infer<
-	typeof GenericWebhookResponseSchema
 >;

@@ -11,10 +11,9 @@ import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { TelemetryService } from "../../core/telemetry/telemetry.service.js";
 import { WEBHOOK_LAST_DELIVERY_KEY } from "../../shared/constants/routes.js";
-import type { GenericWebhookDto } from "./dto/index.js";
 import { WebhookSignatureGuard } from "./webhook-signature.guard.js";
 import { WebhookThrottleGuard } from "./webhook-throttle.guard.js";
-import { WebhookResult, WebhooksService } from "./webhooks.service.js";
+import { WebhooksService } from "./webhooks.service.js";
 
 @Public()
 @Controller()
@@ -33,27 +32,10 @@ export class WebhooksController {
 	) {}
 
 	@Implement({
-		generic: webhooksContract.generic,
 		prometheus: webhooksContract.prometheus,
 	})
 	webhooks() {
 		return {
-			// POST /webhooks/generic - Receive generic webhook
-			generic: implement(webhooksContract.generic).handler(
-				async ({ input, context }) => {
-					this.logger.log("Received generic webhook");
-					await this.telemetry.captureFirstWebhook("generic");
-					const idempotencyKey = this.idempotencyKeyFrom(context);
-
-					const result = await this.webhooksService.processGenericWebhook(
-						input as unknown as GenericWebhookDto,
-						idempotencyKey,
-					);
-
-					return this.formatResponse(result);
-				},
-			),
-
 			// POST /webhooks/prometheus - Receive Prometheus AlertManager webhook
 			prometheus: implement(webhooksContract.prometheus).handler(
 				async ({ input, context }) => {
@@ -153,17 +135,5 @@ export class WebhooksController {
 		if (typeof raw !== "string") return undefined;
 		const key = raw.trim();
 		return key.length > 0 ? key : undefined;
-	}
-
-	private formatResponse(result: WebhookResult) {
-		return {
-			success: true,
-			eventId: result.event.id,
-			alertId: result.alert.id,
-			incidentId: result.incidentId,
-			incidentNumber: result.incidentNumber,
-			isNewIncident: result.isNewIncident,
-			correlationReason: result.correlationReason,
-		};
 	}
 }
