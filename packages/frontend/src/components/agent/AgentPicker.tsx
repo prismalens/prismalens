@@ -363,7 +363,9 @@ export function ModelChip({
 						const state = modelState(h);
 						if (state === "pending" || (state === "list" && needsModelList(h)))
 							return [
-								...rowsFor(h).map((r) => option(r, r.provider ?? h.label)),
+								...(state === "list" ? rowsFor(h) : []).map((r) =>
+									option(r, r.provider ?? h.label),
+								),
 								{
 									id: `check::${h.id}`,
 									name: check.isPending ? "Checking" : "List its models",
