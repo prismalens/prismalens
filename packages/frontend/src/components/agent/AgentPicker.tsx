@@ -50,6 +50,7 @@ import {
 	filterModels,
 	isAgentDefault,
 	isFoldedId,
+	needsModelList,
 	pickerModels,
 	providerOf,
 	starredOf,
@@ -360,8 +361,9 @@ export function ModelChip({
 				? starredRows
 				: ((h: LoginHarness): PickerOption[] => {
 						const state = modelState(h);
-						if (state === "pending")
+						if (state === "pending" || (state === "list" && needsModelList(h)))
 							return [
+								...rowsFor(h).map((r) => option(r, r.provider ?? h.label)),
 								{
 									id: `check::${h.id}`,
 									name: check.isPending ? "Checking" : "List its models",

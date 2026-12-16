@@ -364,19 +364,28 @@ export const ThreadFlagResponseSchema = /* @__PURE__ */ lazySchema(() =>
  * reads it as a reference. A side question leaves the parent's own run untouched either way.
  */
 export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		mode: z.enum(["fork", "side"]),
-		text: z.string().trim().min(1).max(4000),
-		/** Fork from a response: the response it starts from, as a quote (#1101 sheet §2). */
-		quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
-		/** The composer's agent, model and effort picks (#1166); absent fields keep the parent's. */
-		acceptRating: RunChoiceSchema.shape.acceptRating,
-		harness: RunChoiceSchema.shape.harness,
-		model: RunChoiceSchema.shape.model,
-		effort: RunChoiceSchema.shape.effort,
-		accessLevel: RunChoiceSchema.shape.accessLevel,
-	}),
+	z
+		.object({
+			id: z.string().uuid(),
+			mode: z.enum(["fork", "side"]),
+			text: z.string().trim().max(MESSAGE_TEXT_MAX),
+			retryFirst: z.literal(true).optional(),
+			/** Fork from a response: the response it starts from, as a quote (#1101 sheet §2). */
+			quotes: z.array(QuoteSchema).max(MAX_QUOTES_PER_MESSAGE).optional(),
+			/** The composer's agent, model and effort picks (#1166); absent fields keep the parent's. */
+			acceptRating: RunChoiceSchema.shape.acceptRating,
+			harness: RunChoiceSchema.shape.harness,
+			model: RunChoiceSchema.shape.model,
+			effort: RunChoiceSchema.shape.effort,
+			accessLevel: RunChoiceSchema.shape.accessLevel,
+		})
+		.refine(
+			(v) =>
+				v.retryFirst
+					? v.mode === "fork"
+					: v.text.length > 0 && v.text.length <= 4000,
+			{ path: ["text"], message: "Enter a message of up to 4000 characters." },
+		),
 );
 export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 	() => StartThreadResponseSchema,

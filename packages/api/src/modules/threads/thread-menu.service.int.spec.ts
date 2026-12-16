@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Quote } from "@prismalens/contracts";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
+import { AttachmentsService } from "../investigations/attachments.service.js";
 import { ThreadTreeService } from "../thread-tree/thread-tree.service.js";
 import { ThreadsService } from "./threads.service.js";
 
@@ -141,6 +142,69 @@ describe("ThreadMenuService (#1101 category 20)", () => {
 });
 
 describe("ThreadMenuService fork", () => {
+	it("retrying a chat's refused first message sends the original text and files to the new model with no summary of it", async () => {
+		const prisma = await pl.prisma();
+		const parentId = await createThread("refused-first-parent", "failed", { model: "old" });
+		const text = "look at this file please";
+		const oldId = randomUUID();
+		const newId = randomUUID();
+		const ref = { id: oldId, name: "log.txt", mimeType: "text/plain", size: 3, at: 8 };
+		await prisma.investigationEvent.create({
+			data: {
+				investigationId: parentId,
+				seq: 1,
+				branchId: "run",
+				event: JSON.stringify({
+					kind: "operator_message",
+					runId: parentId,
+					branchId: "run",
+					path: [],
+					ts: "2026-10-11T00:00:00.000Z",
+					seq: 1,
+					text,
+					mode: "queue",
+					delivered: false,
+					attachments: [ref],
+				}),
+			},
+		});
+		const attachments = pl.resolve<AttachmentsService>(AttachmentsService)!;
+		const file = new File(["abc"], "log.txt", { type: "text/plain" });
+		const readSpy = vi.spyOn(attachments, "readForRun").mockResolvedValue({ body: file, headers: {} } as never);
+		const uploadSpy = vi.spyOn(attachments, "uploadDraft").mockResolvedValue({ ...ref, id: newId } as never);
+		const startSpy = vi
+			.spyOn(pl.resolve<ThreadsService>(ThreadsService)!, "start")
+			.mockReset()
+			.mockResolvedValue({ investigationId: "retry-1", jobId: "job-1", queued: true });
+		try {
+			await pl
+				.resolve<ThreadMenuService>(ThreadMenuService)!
+				.fork(parentId, "fork", text, undefined, { model: "new" }, true);
+
+			expect(readSpy.mock.calls).toEqual([[parentId, oldId]]);
+			expect(startSpy).toHaveBeenCalledTimes(1);
+			const [input, tree] = startSpy.mock.calls[0]!;
+			const draftKey = input.draftKey!;
+			expect(draftKey).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+			expect([parentId, oldId, newId]).not.toContain(draftKey);
+			expect(uploadSpy.mock.calls).toEqual([[draftKey, file]]);
+			expect(input).toEqual({
+				subject: { kind: "none" },
+				text,
+				model: "new",
+				draftKey,
+				attachments: [newId],
+				attachmentsAt: [8],
+			});
+			expect(tree!.parentId).toBe(parentId);
+			expect(tree!.carry ?? "").toBe("");
+		} finally {
+			readSpy.mockRestore();
+			uploadSpy.mockRestore();
+			startSpy.mockRestore();
+		}
+	});
+
 	it("refuses fork on a missing thread with NOT_FOUND", async () => {
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		await expect(

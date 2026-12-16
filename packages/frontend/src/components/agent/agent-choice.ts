@@ -22,7 +22,7 @@ import { useMemo } from "react";
 import { agentFacts } from "@/lib/agent-facts";
 import { useHarnesses, useHarnessSettings } from "@/lib/api/hooks";
 import { failureLine, notSignedIn } from "@/lib/failure-words";
-import { isAgentDefault, isFoldedId } from "./model-list";
+import { isAgentDefault, isFoldedId, needsModelList } from "./model-list";
 
 /** What the current setting resolves to, for the picker and for Settings. */
 export function useAgentChoice() {
@@ -187,6 +187,7 @@ export function defaultModel(
 	if (preferred && preferred !== own?.id)
 		return { id: preferred, name: modelName(h, preferred) ?? preferred };
 	if (own) return own;
+	if (needsModelList(h)) return null;
 	const first = h.models.entries.find((e) => !isAgentDefault(e));
 	return first
 		? { id: first.id, name: modelName(h, first.id) ?? first.id }

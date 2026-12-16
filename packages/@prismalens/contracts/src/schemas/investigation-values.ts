@@ -13,6 +13,14 @@ import type {
 } from "./investigation.js";
 import { LEGACY_ACCESS_LEVEL } from "./state-labels.js";
 
+/** A queued follow-up or a session that already took a message must never replay the opening prompt. */
+export function undeliveredFirstMessage(events: readonly CanonicalEvent[]) {
+	const first = events.find((e) => e.kind === "operator_message");
+	if (!first || first.messageId || first.followUp || first.delivered) return;
+	if (!events.some((e) => e.kind === "operator_message" && e.delivered))
+		return first;
+}
+
 /** The run asked for one model and the harness reported another (#639). */
 export function modelSubstituted(f: RunFidelity): boolean {
 	return !!f.model && !!f.servedModel && f.model !== f.servedModel;

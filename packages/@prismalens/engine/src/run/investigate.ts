@@ -1698,7 +1698,26 @@ async function* sessionRun(
 			);
 		}
 	};
+	let firstPending = opts.kind === "chat" && !opts.resume;
+	const firstMessage = (
+		delivered: boolean,
+		via?: Extract<CanonicalEvent, { kind: "operator_message" }>["via"],
+	) => {
+		firstPending = false;
+		return adapter.operatorMessage(
+			opts.brief?.trim() ?? "",
+			"queue",
+			delivered,
+			undefined,
+			refsOf(opts.attachments),
+			undefined,
+			undefined,
+			via,
+			opts.messageContext,
+		);
+	};
 	const leftovers = function* (tools = true): Generator<CanonicalEvent> {
+		if (firstPending) yield firstMessage(false);
 		for (const askId of openAsks)
 			yield adapter.permissionAnswer(askId, abortOutcome(opts.signal));
 		openAsks.clear();
@@ -2469,17 +2488,7 @@ async function* sessionRun(
 			}
 		} else if (opts.kind === "chat") {
 			const message = opts.brief?.trim() ?? "";
-			yield adapter.operatorMessage(
-				message,
-				"queue",
-				true,
-				undefined,
-				refsOf(opts.attachments),
-				undefined,
-				undefined,
-				opened(undefined),
-				opts.messageContext,
-			);
+			yield firstMessage(true, opened(undefined));
 			outcome = yield* say(message, opts.messageContext, opts.attachments, {
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {

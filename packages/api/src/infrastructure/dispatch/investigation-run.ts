@@ -42,6 +42,7 @@ import {
 import { INVESTIGATION_DEFAULTS } from "@prismalens/config/investigation";
 import {
 	AccessLevelSchema,
+	AttachmentRefSchema,
 	type BorrowedCheckout,
 	type CanonicalEvent,
 	correlatedAlertsContext,
@@ -724,6 +725,37 @@ async function runJobInternal(
 		const investigationId = unvalidated?.threadId;
 		const incidentId = unvalidated?.incidentId;
 		if (investigationId) {
+			if (parsed.success && parsed.data.chat) {
+				const { text, attachments, context } = parsed.data.chat;
+				try {
+					const events = await ports.events(investigationId);
+					if (!events.some((e) => e.kind === "operator_message")) {
+						const message: CanonicalEvent = {
+							kind: "operator_message",
+							runId: investigationId,
+							branchId: "run",
+							path: [],
+							seq: (await ports.lastEventSeq(investigationId)) + 1,
+							ts: clock.date().toISOString(),
+							mode: "queue",
+							delivered: false,
+							text,
+							attachments: attachments?.map((a) =>
+								AttachmentRefSchema.parse(a),
+							),
+							quotes: context?.quotes,
+							references: context?.references,
+						};
+						await ports.appendEvents(investigationId, [message]);
+						await io.emit(message);
+					}
+				} catch (e) {
+					logger.warn(
+						"Could not record the first message after startup failed",
+						e,
+					);
+				}
+			}
 			try {
 				const applied = await ports.updateStatus(investigationId, {
 					status: "failed",
