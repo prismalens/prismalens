@@ -201,7 +201,7 @@ export class ThreadsController {
 				requireOperate(context.request);
 				return this.need(this.menu).fork(
 					input.id,
-					input.mode,
+					input.mode === "retry" ? "fork" : input.mode,
 					input.text,
 					input.quotes,
 					{
@@ -211,6 +211,7 @@ export class ThreadsController {
 						...(input.effort !== undefined ? { effort: input.effort } : {}),
 						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 					},
+					...(input.mode === "retry" ? [true] : []),
 				);
 			}),
 

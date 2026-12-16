@@ -67,9 +67,9 @@ const CLAUDE_INSTALLED: HarnessFixture = {
 	models: NO_MODELS,
 };
 
-// Synthetic ids: the fixture proves the picker's behaviour, not the catalogue's contents.
+// These are the models the fixture agent reports for this login.
 const OPENCODE_MODELS: HarnessFixture["models"] = {
-	source: "catalogue",
+	source: "harness",
 	asOf: "2026-09-23T00:00:00Z",
 	entries: [
 		{
@@ -643,8 +643,7 @@ test.describe("Settings, Agents, Models and Permissions (#501/#609, #1101 cat 18
 		);
 		await expect(page.getByTestId("harness-tested-claude-code")).toHaveCount(0);
 
-		// OpenCode takes a model: with nothing starred or reported, the chip names
-		// its list's first, never a bare default (#673 w7, #907).
+		// Without a star or a current model, the chip names the agent's first listed model.
 		await openModels(page);
 		await expect(chip(page)).toHaveAttribute(
 			"aria-label",

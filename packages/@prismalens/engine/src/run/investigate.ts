@@ -1084,6 +1084,24 @@ function wireChannel(
 	return "";
 }
 
+function openingMessage(
+	adapter: AcpAdapter,
+	opts: RunInvestigationOptions,
+	via?: Extract<CanonicalEvent, { kind: "operator_message" }>["via"],
+) {
+	return adapter.operatorMessage(
+		opts.brief?.trim() ?? "",
+		"queue",
+		false,
+		undefined,
+		refsOf(opts.attachments),
+		undefined,
+		undefined,
+		via,
+		opts.messageContext,
+	);
+}
+
 async function* runSession(
 	opts: RunInvestigationOptions,
 ): AsyncGenerator<CanonicalEvent> {
@@ -1130,6 +1148,25 @@ async function* sessionRun(
 		access.mechanism,
 		opts.runtimeNote,
 	);
+	let prepared: ReturnType<typeof prepareRunEnv>;
+	try {
+		prepared = prepareRunEnv({
+			...opts,
+			requireAdapter: true,
+			...(keepMode ? { accessLevel: undefined } : { accessLevel: level }),
+		});
+	} catch (error) {
+		if (opts.kind === "chat" && !opts.resume)
+			yield openingMessage(
+				new AcpAdapter({
+					runId: opts.runId,
+					branchId: "run",
+					seqStart: opts.seqStart,
+				}),
+				opts,
+			);
+		throw error;
+	}
 	const {
 		env,
 		args,
@@ -1137,11 +1174,7 @@ async function* sessionRun(
 		runEnv,
 		adapterPath,
 		sessionMeta: cleanMeta,
-	} = prepareRunEnv({
-		...opts,
-		requireAdapter: true,
-		...(keepMode ? { accessLevel: undefined } : { accessLevel: level }),
-	});
+	} = prepared;
 	const keyed = apiKeyIn(env, HARNESS_REGISTRY[opts.harness]?.providerKeys);
 	const reservedBy = opts.gateway
 		? userServerByOurName(opts.harness, opts.hostEnv ?? process.env, opts.cwd)
@@ -1698,7 +1731,12 @@ async function* sessionRun(
 			);
 		}
 	};
+	let firstPending = opts.kind === "chat" && !opts.resume;
 	const leftovers = function* (tools = true): Generator<CanonicalEvent> {
+		if (firstPending) {
+			firstPending = false;
+			yield openingMessage(adapter, opts);
+		}
 		for (const askId of openAsks)
 			yield adapter.permissionAnswer(askId, abortOutcome(opts.signal));
 		openAsks.clear();
@@ -2113,6 +2151,10 @@ async function* sessionRun(
 			if (carriesShared && sharedText)
 				parts = [{ type: "text", text: sharedText }, ...parts];
 			// One turn for the hooks however many tries it takes: a retry takes no second snapshot.
+			// Reserve the opening row before its input, but wait for the adapter's send result.
+			const openingRow = firstPending
+				? openingMessage(adapter, opts, opened(undefined))
+				: null;
 			const turnId = adapter.peekSeq();
 			await turnHook("start", turnId);
 			if (opts.signal?.aborted) return { stop: "cancelled" };
@@ -2145,6 +2187,10 @@ async function* sessionRun(
 				const first = await turn.next();
 				const unsent =
 					!first.done && first.value.kind === "error" && first.value.unsent;
+				if (firstPending && openingRow?.kind === "operator_message") {
+					firstPending = false;
+					yield { ...openingRow, delivered: !unsent };
+				}
 				if (!unsent) for (const e of input) yield e;
 				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
@@ -2469,17 +2515,6 @@ async function* sessionRun(
 			}
 		} else if (opts.kind === "chat") {
 			const message = opts.brief?.trim() ?? "";
-			yield adapter.operatorMessage(
-				message,
-				"queue",
-				true,
-				undefined,
-				refsOf(opts.attachments),
-				undefined,
-				undefined,
-				opened(undefined),
-				opts.messageContext,
-			);
 			outcome = yield* say(message, opts.messageContext, opts.attachments, {
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {

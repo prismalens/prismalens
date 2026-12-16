@@ -1017,6 +1017,84 @@ describe("runInvestigationJob schema validation", () => {
 		);
 	});
 
+	it("a chat that fails before it has a workspace keeps the first message, undelivered, with its file but not the file's path", async () => {
+		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {});
+		const ports = fakePorts({
+			appendEvents,
+			agentRuntime: vi.fn(async () => {
+				throw new Error("the agent runtime did not resolve");
+			}),
+		});
+		const file = {
+			id: "3f2b8a1c-5d4e-4f6a-9b7c-1a2b3c4d5e6f",
+			name: "trace.log",
+			mimeType: "text/plain",
+			size: 42,
+			at: 8,
+		};
+		const path = "/app-data/attachments/trace.log";
+		mocks.conductRun.mockClear();
+
+		await expect(
+			runInvestigationJob(
+				{ id: "job-early", investigationId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", attempts: 1 },
+				{ threadId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", incidentId: "inc-early", kind: "chat", chat: { text: "look at  and say why", attachments: [{ ...file, path }] } },
+				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+				ports,
+			),
+		).rejects.toThrow("the agent runtime did not resolve");
+
+		expect(mocks.conductRun).not.toHaveBeenCalled();
+		expect(ports.snapshotWith).not.toHaveBeenCalled();
+		const stored = appendEvents.mock.calls.flatMap(([id, events]) => events.map((event) => ({ id, event })));
+		const messages = stored.filter(({ event }) => event.kind === "operator_message");
+		expect(messages).toEqual([
+			{
+				id: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+				event: expect.objectContaining({
+					runId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+					text: "look at  and say why",
+					delivered: false,
+					attachments: [file],
+				}),
+			},
+		]);
+		expect(CanonicalEventSchema.parse(messages[0]?.event)).toMatchObject({ kind: "operator_message", delivered: false });
+		expect(JSON.stringify(stored)).not.toContain(path);
+	});
+
+	it("a chat that fails before its workspace and cannot save the first message ends failed, asking to send it again and keeping the original error", async () => {
+		const appendEvents = vi.fn(async (_id: string, _events: CanonicalEvent[]) => {
+			throw new Error("database is locked");
+		});
+		const ports = fakePorts({
+			appendEvents,
+			agentRuntime: vi.fn(async () => {
+				throw new Error("the agent runtime did not resolve");
+			}),
+		});
+		mocks.conductRun.mockClear();
+
+		await expect(
+			runInvestigationJob(
+				{ id: "job-unsaved", investigationId: "inv-1", attempts: 1 },
+				{ threadId: "inv-1", incidentId: "inc-early", kind: "chat", chat: { text: "say why" } },
+				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+				ports,
+			),
+		).rejects.toThrow("the agent runtime did not resolve");
+
+		expect(mocks.conductRun).not.toHaveBeenCalled();
+		expect(ports.snapshotWith).not.toHaveBeenCalled();
+		expect(appendEvents).toHaveBeenCalledTimes(1);
+		expect(ports.updateStatus).toHaveBeenLastCalledWith("inv-1", {
+			status: "failed",
+			error: expect.stringMatching(
+				/^The first message could not be saved\. Send it again\.[\s\S]*the agent runtime did not resolve/,
+			),
+		});
+	});
+
 	// #1252: an alert run on a sign-in whose terms bar unattended use fails before the agent starts.
 	describe("sign-in terms", () => {
 		const CLAUDE_REFUSAL =

@@ -158,3 +158,17 @@ describe("a fork's permission level (COMP1)", () => {
 		});
 	});
 });
+
+// A retry is its own mode, so an API that predates it refuses the request instead of stripping a flag.
+describe("retrying a first message", () => {
+	it("ForkThreadSchema accepts a retry with no text and keeps its mode, and still refuses an empty fork", () => {
+		expect(ForkThreadSchema.safeParse({ id: REPO, mode: "retry", text: "" }).data).toEqual({
+			id: REPO,
+			mode: "retry",
+			text: "",
+		});
+		expect(
+			ForkThreadSchema.safeParse({ id: REPO, mode: "fork", text: "" }).error?.issues.map((i) => [i.path, i.message]),
+		).toEqual([[["text"], "Enter a message of up to 4000 characters."]]);
+	});
+});

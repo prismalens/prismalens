@@ -6,7 +6,12 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/config/harness";
-import { compareKeys } from "@prismalens/contracts";
+import {
+	compareKeys,
+	FIRST_MESSAGE_LOST,
+	retryAttachments,
+	undeliveredFirstMessage,
+} from "@prismalens/contracts";
 import { QueryClientContext } from "@tanstack/react-query";
 import {
 	Link,
@@ -318,7 +323,7 @@ const ThreadBrowser = lazyPart(
 	{ now: true },
 );
 
-/** What Retry sends: the agent takes its failed turn up again in the same session. */
+/** A session that received the prompt can pick up where it stopped. */
 const RETRY_NOTE = "Try that again.";
 
 /** Where Back goes: the thread's project, its service, or home. */
@@ -969,13 +974,13 @@ export function ThreadPage({ id }: { id: string }) {
 				? "Checking the handoff"
 				: null;
 	const forward = useCallback(
-		async (env: SendEnvelope, now: boolean) => {
+		async (env: SendEnvelope, now: boolean, retryFirst = false) => {
 			if (startsFresh) {
-				if (env.attachments.length)
+				if (env.attachments.length && !retryFirst)
 					throw new Error("Files can't start a new thread from here yet.");
 				const forked = await fork.mutateAsync({
 					id,
-					mode: "fork",
+					mode: retryFirst ? "retry" : "fork",
 					text: env.text,
 					...(env.acceptRating ? { acceptRating: true } : {}),
 					...(env.quotes.length ? { quotes: env.quotes } : {}),
@@ -995,6 +1000,9 @@ export function ThreadPage({ id }: { id: string }) {
 				kind: "chat",
 				fields: {
 					...messageFields(env),
+					...(retryFirst && env.attachmentsAt?.length
+						? { attachmentsAt: env.attachmentsAt }
+						: {}),
 					...nextChoice,
 				},
 			});
@@ -1016,14 +1024,21 @@ export function ThreadPage({ id }: { id: string }) {
 	const [retrying, setRetrying] = useState(false);
 	const retry = useCallback(() => {
 		setRetrying(true);
-		const env = {
-			text: RETRY_NOTE,
-			attachments: [],
-			quotes: [],
-			references: [],
+		setResumeError(null);
+		const unsent =
+			inv?.kind === "chat" ? undeliveredFirstMessage(run.events) : undefined;
+		const env: SendEnvelope = {
+			text: unsent?.text ?? RETRY_NOTE,
+			...retryAttachments(unsent?.attachments),
+			quotes: unsent?.quotes ?? [],
+			references: unsent?.references ?? [],
 		};
-		void onSend(env, false).finally(() => setRetrying(false));
-	}, [onSend]);
+		void interceptSend(env, false, interceptors, (message, now) =>
+			forward(message, now, !!unsent),
+		)
+			.catch((error) => setResumeError(getErrorMessage(error)))
+			.finally(() => setRetrying(false));
+	}, [forward, interceptors, inv?.kind, run.events]);
 	const threadPath = `/threads/${id}`;
 	const links = useMemo(
 		() => ({
@@ -1935,7 +1950,11 @@ export function ThreadPage({ id }: { id: string }) {
 		) : (
 			<FailedDock
 				{...failure}
-				onRetry={blocked ? undefined : retry}
+				onRetry={
+					blocked || inv.error?.startsWith(FIRST_MESSAGE_LOST)
+						? undefined
+						: retry
+				}
 				pending={retrying}
 				signIn={signInOf(inv.error, harness?.loginHint)}
 			/>

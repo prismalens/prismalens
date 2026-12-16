@@ -86,7 +86,7 @@ function PlaceRows({ place }: { place: FixPlace }) {
 	);
 	// Named as the composer names it: a thread with no model runs the agent's default (#1176 D12).
 	const model = harness
-		? (defaultModel(harness, place.model)?.name ?? null)
+		? (defaultModel(harness, place.model)?.name ?? "its default model")
 		: place.model;
 	const parts: [FactId, string | null][] = [
 		["agent", place.harness ? (harness?.label ?? place.harness) : null],

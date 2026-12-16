@@ -253,7 +253,7 @@ export class ThreadsService {
 		return this.dispatch.workingCount();
 	}
 
-	private async admitted(investigationId: string) {
+	async admitted(investigationId: string) {
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId },
 			select: { id: true },

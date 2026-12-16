@@ -22,7 +22,11 @@ import {
 	defaultAccessOf,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
-import { composerGate, forLogin } from "@/components/agent/agent-choice";
+import {
+	composerGate,
+	defaultModel,
+	forLogin,
+} from "@/components/agent/agent-choice";
 import { modeOnSwitch } from "@/components/agent/agent-modes";
 import { CHIP } from "@/components/agent/chip";
 import { InstancePicker } from "@/components/agent/InstancePicker";
@@ -258,8 +262,13 @@ export function NewThread({
 	const harness = forLogin(selected, choice.instances, picked.agentInstance);
 	// A picked agent is sent even before the agent list loads.
 	const hid = (picked.harness ?? harness?.id) as HarnessId | undefined;
+	const selectedModel = picked.model ?? (hid ? choice.models[hid] : undefined);
+	// A session can inherit the last run's model between the readiness check and Send.
 	const model =
-		picked.model ?? (hid ? (choice.models[hid] ?? choice.model) : "") ?? "";
+		selectedModel ||
+		(harness?.modelVia === "acp" && !harness.envModel
+			? (defaultModel(harness, null)?.id ?? "")
+			: "");
 	useEffect(() => {
 		onAgent?.({
 			id: hid,
@@ -302,7 +311,7 @@ export function NewThread({
 		...(hid && picked.agentInstance
 			? { agentInstance: picked.agentInstance }
 			: {}),
-		...(picked.model !== undefined ? { model: picked.model } : {}),
+		...(model ? { model } : {}),
 		...(picked.effort !== undefined ? { effort: picked.effort } : {}),
 	};
 

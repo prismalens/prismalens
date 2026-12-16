@@ -14,12 +14,15 @@ import {
 	type Quote,
 	type RunChoice,
 	RunChoiceSchema,
+	retryAttachments,
+	undeliveredFirstMessage,
 } from "@prismalens/contracts";
 import { buildFreshSummary, type Handoff } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { AttachmentsService } from "../investigations/attachments.service.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { ThreadsService } from "./threads.service.js";
@@ -36,6 +39,7 @@ export class ThreadMenuService {
 		private readonly prisma: PrismaService,
 		private readonly threads: ThreadsService,
 		private readonly investigations: InvestigationsService,
+		private readonly attachments: AttachmentsService,
 	) {}
 
 	/** What a fork or side question of this thread carries, as its box says (#1176 D13). */
@@ -145,6 +149,48 @@ export class ThreadMenuService {
 		return { id };
 	}
 
+	// A fork claims a new draft. Its files must survive deletion of the failed thread.
+	private async retryOpening(id: string, text: string) {
+		const first = undeliveredFirstMessage(
+			await this.investigations.allEvents(id),
+		);
+		if (!first || first.text !== text)
+			throw new ORPCError("CONFLICT", {
+				message: "This message has changed. Reload the thread.",
+			});
+		// The durable opening row identifies one retry across tabs and lost responses.
+		const { id: attemptId } =
+			await this.prisma.investigationEvent.findUniqueOrThrow({
+				where: {
+					investigationId_branchId_seq: {
+						investigationId: id,
+						branchId: first.branchId,
+						seq: first.seq,
+					},
+				},
+				select: { id: true },
+			});
+		const accepted = await this.threads.admitted(attemptId);
+		if (accepted) return { accepted };
+		const { attachments: files, attachmentsAt } = retryAttachments(
+			first.attachments,
+		);
+		const draftKey = randomUUID();
+		const attachments: string[] = [];
+		for (const file of files) {
+			const { body } = await this.attachments.readForRun(id, file.id);
+			attachments.push((await this.attachments.uploadDraft(draftKey, body)).id);
+		}
+		return {
+			input: {
+				attemptId,
+				...(attachments.length ? { draftKey, attachments } : {}),
+				...(attachmentsAt.length ? { attachmentsAt } : {}),
+				...(first.references?.length ? { references: first.references } : {}),
+			},
+		};
+	}
+
 	/**
 	 * A sibling thread marked forked-from this one, reading it as a reference: Fork here
 	 * carries the work on, Side question asks beside it. This thread's run is never touched.
@@ -155,6 +201,7 @@ export class ThreadMenuService {
 		text: string,
 		quotes?: Quote[],
 		choice: RunChoice = {},
+		retryFirst = false,
 	) {
 		const parent = await this.prisma.investigation.findUnique({
 			where: { id },
@@ -180,7 +227,16 @@ export class ThreadMenuService {
 			choice.model !== undefined ? choice.model : same ? parent.model : null;
 		const effort =
 			choice.effort !== undefined ? choice.effort : same ? parent.effort : null;
-		const { text: carry } = await this.summary(parent);
+		if (
+			retryFirst &&
+			(parent.workspace || parent.kind !== "chat" || parent.status !== "failed")
+		)
+			throw new ORPCError("CONFLICT", {
+				message: "Reload the thread before retrying.",
+			});
+		const recovery = retryFirst ? await this.retryOpening(id, text) : undefined;
+		if (recovery?.accepted) return recovery.accepted;
+		const carry = retryFirst ? undefined : (await this.summary(parent)).text;
 		return this.threads.start(
 			{
 				subject: parent.repositoryId
@@ -189,6 +245,7 @@ export class ThreadMenuService {
 						? { kind: "service", serviceId: parent.serviceId }
 						: { kind: "none" },
 				text,
+				...recovery?.input,
 				...(quotes?.length ? { quotes } : {}),
 				...(choice.acceptRating ? { acceptRating: true } : {}),
 				...(access ? { accessLevel: access } : {}),
@@ -203,7 +260,7 @@ export class ThreadMenuService {
 				role: FORK_ROLE[mode],
 				depth: 0,
 				title: text.split("\n")[0]?.slice(0, 80) ?? title,
-				actionId: randomUUID(),
+				actionId: recovery?.input.attemptId ?? randomUUID(),
 				carry,
 			},
 		);
