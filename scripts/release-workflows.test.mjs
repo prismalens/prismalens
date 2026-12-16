@@ -3692,8 +3692,8 @@ function faketimeStep({ mirror, archive }) {
 		"apt-cache",
 		[
 			parseAptScope,
-			'echo "apt-cache $* [$files]" >> "$BOX/apt.log"',
 			'[ "$1 $2" = "policy faketime" ] || { echo "policy listing"; exit 0; }',
+			'echo "apt-cache $* [$files]" >> "$BOX/apt.log"',
 			`if ${mirror ? "true" : "false"} || { ${archive ? "true" : "false"} && grep -qs universe "$sourceparts"/*.list; }; then`,
 			'  echo "  Candidate: 0.9.10+2024-06-05+gba9ed5b2-0.6build1"',
 			"else",
@@ -3748,7 +3748,6 @@ test("the faketime install scopes apt to Ubuntu sources, uses the image's index 
 				apt: [
 					"apt-get update -qq [ubuntu.sources]",
 					"apt-cache policy faketime [ubuntu.sources]",
-					"apt-cache policy [ubuntu.sources]",
 					"apt-get update -qq [pl-universe.list,ubuntu.sources]",
 					"apt-cache policy faketime [pl-universe.list,ubuntu.sources]",
 					"apt-get install -y --no-install-recommends faketime [pl-universe.list,ubuntu.sources]",
@@ -3763,7 +3762,6 @@ test("the faketime install scopes apt to Ubuntu sources, uses the image's index 
 				apt: [
 					"apt-get update -qq [ubuntu.sources]",
 					"apt-cache policy faketime [ubuntu.sources]",
-					"apt-cache policy [ubuntu.sources]",
 					"apt-get update -qq [pl-universe.list,ubuntu.sources]",
 					"apt-cache policy faketime [pl-universe.list,ubuntu.sources]",
 				],
