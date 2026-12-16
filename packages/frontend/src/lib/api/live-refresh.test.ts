@@ -383,12 +383,12 @@ describe("live refresh and query invalidation (#1181)", () => {
 		const getAKey = orpc.investigations.get.key({ input: { id: "a" } });
 		const getBKey = orpc.investigations.get.key({ input: { id: "b" } });
 		const listKey = orpc.investigations.list.key();
-		const alertsKey = orpc.alerts.key();
+		const caseKey = orpc.incidents.key();
 
 		queryClient.setQueryData(getAKey, { id: "a" });
 		queryClient.setQueryData(getBKey, { id: "b" });
 		queryClient.setQueryData(listKey, []);
-		queryClient.setQueryData(alertsKey, []);
+		queryClient.setQueryData(caseKey, []);
 
 		// detail:["a"] refreshes only get({id:"a"}) and investigations.list
 		applyChange(queryClient, {
@@ -401,34 +401,34 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(queryClient.getQueryState(getBKey)?.isInvalidated).toBe(false);
 
 		// Frame with seq <= last is dropped
-		queryClient.setQueryData(alertsKey, []);
-		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(false);
+		queryClient.setQueryData(caseKey, []);
+		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
 
 		applyChange(queryClient, {
 			cursor: "ep2.5",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(true);
 
-		queryClient.setQueryData(alertsKey, []);
+		queryClient.setQueryData(caseKey, []);
 		applyChange(queryClient, {
 			cursor: "ep2.5",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
 
 		applyChange(queryClient, {
 			cursor: "ep2.4",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
 
 		// Frame replayed after a beat with lower cursor is applied (OBJ-012 regression)
 		applyChange(queryClient, {
 			cursor: "ep3.10",
 			reset: true,
 		});
-		queryClient.setQueryData(alertsKey, []);
+		queryClient.setQueryData(caseKey, []);
 		applyChange(queryClient, {
 			beat: true,
 			cursor: "ep3.10",
@@ -437,7 +437,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 			cursor: "ep3.11",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(true);
 
 		// Reset refreshes all topics and marks pl:live-reset
 		const markCountBefore = performance.getEntriesByName("pl:live-reset").length;
@@ -448,13 +448,13 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(performance.getEntriesByName("pl:live-reset").length).toBe(
 			markCountBefore + 1,
 		);
-		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
 	});
 });
 
 describe("a projects hint (#1335)", () => {
-	it("re-reads fresh, shown project, service and thread queries, and leaves a shown alerts query alone", async () => {
+	it("re-reads fresh, shown project, service and thread queries, and leaves a shown incident query alone", async () => {
 		const queryClient = new QueryClient({
 			defaultOptions: { queries: { staleTime: 60_000 } },
 		});
@@ -463,13 +463,13 @@ describe("a projects hint (#1335)", () => {
 			input: {},
 		}).queryKey;
 		const asksKey: readonly unknown[] = orpc.threads.asks.key({ input: {} });
-		const alertsKey: readonly unknown[] = orpc.alerts.list.key({ input: {} });
+		const caseKey: readonly unknown[] = orpc.incidents.list.key({ input: {} });
 		const reads = () =>
 			vi.fn().mockResolvedValueOnce("before").mockResolvedValue("after");
 		const readProjects = reads();
 		const readServices = reads();
 		const readAsks = reads();
-		const readAlerts = reads();
+		const readCases = reads();
 
 		const projects = new InfiniteQueryObserver(queryClient, {
 			queryKey: projectsKey,
@@ -485,26 +485,26 @@ describe("a projects hint (#1335)", () => {
 			queryKey: asksKey,
 			queryFn: readAsks,
 		});
-		const alerts = new QueryObserver(queryClient, {
-			queryKey: alertsKey,
-			queryFn: readAlerts,
+		const cases = new QueryObserver(queryClient, {
+			queryKey: caseKey,
+			queryFn: readCases,
 		});
 		const off = [
 			projects.subscribe(() => {}),
 			services.subscribe(() => {}),
 			asks.subscribe(() => {}),
-			alerts.subscribe(() => {}),
+			cases.subscribe(() => {}),
 		];
 		await vi.waitFor(() => {
 			expect(projects.getCurrentResult().data?.pages).toEqual(["before"]);
 			expect(services.getCurrentResult().data).toBe("before");
 			expect(asks.getCurrentResult().data).toBe("before");
-			expect(alerts.getCurrentResult().data).toBe("before");
+			expect(cases.getCurrentResult().data).toBe("before");
 		});
 		expect(projects.getCurrentResult().isStale).toBe(false);
 		expect(services.getCurrentResult().isStale).toBe(false);
 		expect(asks.getCurrentResult().isStale).toBe(false);
-		expect(alerts.getCurrentResult().isStale).toBe(false);
+		expect(cases.getCurrentResult().isStale).toBe(false);
 
 		applyChange(queryClient, {
 			cursor: "projects-epoch.1",
@@ -514,7 +514,7 @@ describe("a projects hint (#1335)", () => {
 		expect(queryClient.getQueryState(projectsKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(servicesKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(asksKey)?.isInvalidated).toBe(true);
-		expect(queryClient.getQueryState(alertsKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
 		await vi.waitFor(() => {
 			expect(projects.getCurrentResult().data?.pages).toEqual(["after"]);
 			expect(services.getCurrentResult().data).toBe("after");
@@ -523,8 +523,8 @@ describe("a projects hint (#1335)", () => {
 		expect(readProjects).toHaveBeenCalledTimes(2);
 		expect(readServices).toHaveBeenCalledTimes(2);
 		expect(readAsks).toHaveBeenCalledTimes(2);
-		expect(readAlerts).toHaveBeenCalledTimes(1);
-		expect(alerts.getCurrentResult().data).toBe("before");
+		expect(readCases).toHaveBeenCalledTimes(1);
+		expect(cases.getCurrentResult().data).toBe("before");
 
 		for (const unsubscribe of off) unsubscribe();
 	});

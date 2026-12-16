@@ -66,8 +66,6 @@ const api = (
 ): ApiMap => ({
 	"incidents.list": ({ query }) =>
 		query.open === "true" ? { ...noRows, data: open } : noRows,
-	"alerts.list": noRows,
-	"alerts.getStats": { byStatus: {} },
 	"services.list": noRows,
 	"setup.getStatus": () => respond("setup"),
 	"settings.harnesses.getHarnesses": () => respond("harnesses"),
@@ -144,8 +142,7 @@ describe("Inbox setup reads", () => {
 		expect(container.textContent).not.toContain("Not set up");
 		expect(tiles(find("inbox-tiles"))).toEqual([
 			["Getting worse", "All quiet", "Nothing is firing"],
-			["Alerts", "Nothing firing", "No alert has cleared yet"],
-			["Services", "None yet", "Add the services your alerts come from"],
+			["Services", "None yet", "Add a service to track its health"],
 		]);
 	});
 
@@ -167,8 +164,7 @@ describe("Inbox setup reads", () => {
 			expect(find("inbox")?.getAttribute("aria-busy")).toBe(null);
 			expect(tiles(find("inbox-tiles"))).toEqual([
 				["Getting worse", "All quiet", "Nothing is firing"],
-				["Alerts", "Nothing firing", "No alert has cleared yet"],
-				["Services", "None yet", "Add the services your alerts come from"],
+				["Services", "None yet", "Add a service to track its health"],
 			]);
 			expect(find("needs-empty")?.textContent).toBe("Nothing needs you.");
 		},

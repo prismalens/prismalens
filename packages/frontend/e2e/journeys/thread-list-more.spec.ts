@@ -9,13 +9,6 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import {
-	type Detail,
-	detail,
-	QUIET,
-	resolveIncident,
-	storedAlertCase,
-} from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const RUN_ID = "f6666666-6666-4666-8666-666666666666";
@@ -394,62 +387,9 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(new RegExp(`thread=${id(401)}`));
 	});
 
-	test("5. Operations stays visible after closing the only alert incident on a fresh profile; Settings stays below the list and c or Ctrl Shift O opens Home", async ({
+	test("Settings stays below the list and c or Ctrl Shift O opens Home", async ({
 		page,
-		unique,
 	}) => {
-		// Only this journey's incident can reveal Operations on the seeded stack.
-		let opened: Detail | undefined;
-		await page.route("**/api/alerts/stats", (route) =>
-			route.fulfill({
-				json: {
-					total: opened?.alerts?.length ?? 0,
-					byStatus: {},
-					bySeverity: {},
-					uncorrelated: 0,
-				},
-			}),
-		);
-		await page.route(
-			(url) => url.pathname === "/api/incidents",
-			(route) => {
-				const request = route.request();
-				if (request.method() !== "GET") return route.fallback();
-				const query = new URL(request.url()).searchParams;
-				const data =
-					opened && opened.status !== "closed" && query.has("open")
-						? [opened]
-						: [];
-				return route.fulfill({
-					json: {
-						data,
-						pagination: {
-							total: data.length,
-							limit: 100,
-							offset: 0,
-							hasMore: false,
-						},
-					},
-				});
-			},
-		);
-		// Alerts with no service earn a door of their own; none here.
-		await page.route(
-			(url) => url.pathname === "/api/alerts",
-			(route) =>
-				route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({
-						data: [],
-						pagination: { total: 0, limit: 1, offset: 0, hasMore: false },
-					}),
-				}),
-		);
-		// The door stays once earned on this device; the paired state earned it on the seeded stack.
-		await page.addInitScript(() =>
-			localStorage.removeItem("pl.nav.operations"),
-		);
 		// The Threads page is gone (#1101 sheet §1): /threads lands on Home, the list is the sidebar.
 		await page.goto("/threads");
 		await expect(page).toHaveURL(HOME_URL);
@@ -483,24 +423,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			await expect(page).toHaveURL(url);
 		}
 
-		const incident = await storedAlertCase(page, {
-			name: unique("SidebarOperations"),
-			service: QUIET,
-			quiet: true,
-		});
-		opened = await detail(page, incident.id);
-		await page.reload();
-		await expect(sidebar.getByTestId("nav-incidents")).toBeVisible();
-		await resolveIncident(page, incident.id);
-		opened = await detail(page, incident.id);
-		expect(opened.status).toBe("closed");
-		await page.reload();
-		await expect(sidebar.getByTestId("nav-incidents")).toBeVisible();
-		await expect(sidebar.getByTestId("nav-incidents")).toHaveAttribute(
-			"aria-label",
-			"Operations",
-		);
-		await sidebar.getByTestId("nav-incidents").click();
+		await page.keyboard.press("Alt+o");
 		await expect(page).toHaveURL(/\/incidents$/);
 
 		// `c` opens Home with Incident on; the board owns the key, so it must be up.

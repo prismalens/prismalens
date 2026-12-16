@@ -9,11 +9,6 @@
 
 // Re-export the oRPC client for direct usage
 export { client, orpc } from "../orpc-client";
-// Alert hooks
-export {
-	useAlertStats,
-	useAlerts,
-} from "./use-alerts-orpc";
 // Incident hooks
 export {
 	incidentKeys,

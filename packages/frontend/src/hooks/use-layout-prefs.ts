@@ -3,31 +3,16 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
-/**
- * Per-viewer layout choices: the sidebar full, folded to its rail, or hidden
- * (`[`, #848), the alerts pane grouped by service or not, per view which
- * service groups are folded (#743), whether the right panel is open (#973), and the bottom panel (#931).
- * Kept in localStorage, which can be absent or throw, so every access is
- * guarded and the defaults win without it. The state is an attribute on the
- * root, so the bar and every frame read one width from tokens.css.
- */
+// Storage can be unavailable in private windows. The root attributes also drive the prepaint layout.
 const KEY = "pl.layout";
 
 export type SidebarState = "full" | "folded" | "hidden";
 /** The width `[` brings the bar back to. */
 export type SidebarRest = Exclude<SidebarState, "hidden">;
 
-/** The incident sidebar is always grouped; the alerts pane can be. */
-export type GroupView = "list" | "alerts";
-export type GroupBy = "none" | "service";
-const VIEWS: GroupView[] = ["list", "alerts"];
-
 interface LayoutPrefs {
 	sidebar: SidebarState;
 	sidebarRest: SidebarRest;
-	alertsGroupBy: GroupBy;
-	/** Folded group ids, per view. */
-	folded: Record<GroupView, string[]>;
 	/** The right panel beside the page; a phone's sheet never reopens on its own. */
 	rightPanel: boolean;
 	/** The terminal under the page. */
@@ -37,8 +22,6 @@ interface LayoutPrefs {
 const DEFAULTS: LayoutPrefs = {
 	sidebar: "full",
 	sidebarRest: "full",
-	alertsGroupBy: "none",
-	folded: { list: [], alerts: [] },
 	rightPanel: false,
 	bottomPanel: false,
 };
@@ -53,11 +36,6 @@ function read(): LayoutPrefs {
 			/** Before #848 the bar could only fold. */
 			sidebarFolded?: boolean;
 		};
-		const folded = { ...DEFAULTS.folded };
-		for (const v of VIEWS) {
-			const f = parsed.folded?.[v];
-			if (Array.isArray(f)) folded[v] = f.filter((x) => typeof x === "string");
-		}
 		const rest: SidebarRest =
 			parsed.sidebarRest === "folded" ||
 			(parsed.sidebar === undefined && parsed.sidebarFolded)
@@ -69,8 +47,6 @@ function read(): LayoutPrefs {
 					? parsed.sidebar
 					: rest,
 			sidebarRest: rest,
-			alertsGroupBy: parsed.alertsGroupBy === "service" ? "service" : "none",
-			folded,
 			rightPanel: parsed.rightPanel === true,
 			bottomPanel: parsed.bottomPanel === true,
 		};
@@ -128,23 +104,6 @@ export function useLayoutPrefs() {
 			publish({ ...current, sidebar: rest, sidebarRest: rest }),
 		[],
 	);
-	const setAlertsGroupBy = useCallback(
-		(value: GroupBy) => publish({ ...current, alertsGroupBy: value }),
-		[],
-	);
-	const toggleLane = useCallback((view: GroupView, laneId: string) => {
-		const folded = current.folded[view];
-		publish({
-			...current,
-			folded: {
-				...current.folded,
-				[view]: folded.includes(laneId)
-					? folded.filter((id) => id !== laneId)
-					: [...folded, laneId],
-			},
-		});
-	}, []);
-
 	const setRightPanel = useCallback(
 		(open: boolean) => publish({ ...current, rightPanel: open }),
 		[],
@@ -160,8 +119,6 @@ export function useLayoutPrefs() {
 		sidebarHidden: prefs.sidebar === "hidden",
 		toggleSidebar,
 		setSidebarRest,
-		setAlertsGroupBy,
-		toggleLane,
 		setRightPanel,
 		setBottomPanel,
 	};

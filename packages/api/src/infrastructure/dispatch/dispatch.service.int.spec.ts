@@ -2515,8 +2515,8 @@ describe("project, service and no-subject threads (#1020)", () => {
 		});
 		// A helper's page rides on a no-subject thread; an unknown value is dropped (#1020).
 		expect(
-			(await service.threadRunOf({ repositoryId: null, serviceId: null, helperPlace: "alerts" })).place,
-		).toBe("alerts");
+			(await service.threadRunOf({ repositoryId: null, serviceId: null, helperPlace: "services" })).place,
+		).toBe("services");
 		expect(
 			await service.threadRunOf({ repositoryId: null, serviceId: null, helperPlace: "elsewhere" }),
 		).not.toHaveProperty("place");

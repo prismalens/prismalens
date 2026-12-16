@@ -10,11 +10,10 @@ import type { ReactNode } from "react";
 import { AgentReadyChip } from "@/components/home/HomeComposer";
 import { IncidentCard } from "@/components/inbox/NeedsYou";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
-import { ListCard, ListGrid } from "@/components/kit/ListCard";
+import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, type MarkId } from "@/components/kit/marks";
 import { ServiceCard } from "@/components/services/ServiceCard";
-import { Mono } from "@/components/shared/Mono";
 import { FaultNotice } from "@/components/shell/Fault";
 import { faultPlaces } from "@/components/shell/fault-places";
 import { ParentLinkView } from "@/components/thread/ParentLink";
@@ -112,8 +111,6 @@ function MarkRow({ id }: { id: MarkId }) {
 		</div>
 	);
 }
-
-/** The five list screens on the kit (#1101): Home's chips, services, incidents, alerts. */
 
 type Stop = NonNullable<ThreadSession["limit"]>;
 
@@ -434,54 +431,6 @@ export const appGallery: GallerySection[] = [
 						onAction={noop}
 						onMergePick={noop}
 					/>
-				</ListGrid>
-			</Stage>
-		),
-	},
-	{
-		id: "app-alerts",
-		title: "Alert cards",
-		render: () => (
-			<Stage id="app-alerts" caption="Firing ×4, acknowledged, suppressed">
-				<ListGrid label="Alerts" wide>
-					{(
-						[
-							[
-								"critical",
-								"triggered",
-								"Firing",
-								4,
-								"HTTP 502 on edge-gateway",
-							],
-							["medium", "acknowledged", "Acknowledged", 1, "Disk 85% on db-1"],
-							["info", "suppressed", "Suppressed", 1, "Maintenance probe"],
-						] as const
-					).map(([sev, status, word, n, title]) => (
-						<ListCard
-							key={title}
-							title={title}
-							icon={<Mark id="severity" state={sev} word={sev} />}
-							onOpen={noop}
-							meta={
-								<span className="flex min-w-0 items-center gap-2.5">
-									<Mark id="alert" state={status} word={word} />
-									{n > 1 && (
-										<Mark
-											id="repeats"
-											word={`${n} like this`}
-											className="text-text-2"
-										>
-											×{n}
-										</Mark>
-									)}
-									<Mono className="text-text-3">INC-41</Mono>
-									<span className="truncate text-text-3">
-										edge-gateway, 14:02
-									</span>
-								</span>
-							}
-						/>
-					))}
 				</ListGrid>
 			</Stage>
 		),

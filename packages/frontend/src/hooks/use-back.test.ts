@@ -19,8 +19,8 @@ describe("backTarget", () => {
 	});
 
 	it("an incident's tabs are not levels", () => {
-		const trail = at("/alerts", "/incidents/1", "/incidents/1/report");
-		expect(backTarget(inIncident("1"), "/incidents", trail)).toBe("/alerts");
+		const trail = at("/services", "/incidents/1", "/incidents/1/report");
+		expect(backTarget(inIncident("1"), "/incidents", trail)).toBe("/services");
 		expect(inIncident("1")("/incidents/12")).toBe(false);
 	});
 

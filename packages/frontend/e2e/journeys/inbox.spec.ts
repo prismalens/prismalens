@@ -357,7 +357,7 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 		await expect(page.getByTestId("recent-row")).toHaveCount(0);
 	});
 
-	test("tiles: worse links to incident, alerts to /alerts, services to /services", async ({
+	test("tiles: worse links to incident, services to /services", async ({
 		page,
 		unique,
 	}) => {
@@ -387,11 +387,6 @@ test.describe("Inbox (PR #812, umbrella #811)", () => {
 			"href",
 			`/incidents/${worseInc.id}`,
 		);
-
-		// inbox-tile-alerts
-		const tileAlerts = page.getByTestId("inbox-tile-alerts");
-		await expect(tileAlerts).toBeVisible();
-		await expect(tileAlerts).toHaveAttribute("href", "/alerts");
 
 		// inbox-tile-services
 		const tileServices = page.getByTestId("inbox-tile-services");

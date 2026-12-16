@@ -85,14 +85,9 @@ When("I open the board", async ({ page }) => {
 });
 
 Then(
-	"the sidebar shows Operations beside the threads, with Search, New thread and Settings as icons and no Projects or Triggers door, with Operations current",
+	"the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
-		// Operations keeps the test id `incidents` (#1020, #1101 nav).
-		await expect(sidebar.getByTestId("nav-incidents")).toHaveAttribute(
-			"aria-label",
-			"Operations",
-		);
 		// Search, New thread and Settings are icons: a name and no words.
 		for (const [door, name] of [
 			["search", "Search"],
@@ -109,10 +104,6 @@ Then(
 		// At full width the list sits in the sidebar; its rail door opens it only when folded.
 		await expect(sidebar.getByTestId("thread-list")).toBeVisible();
 		await expect(sidebar.getByTestId("nav-threads")).toBeHidden();
-		await expect(sidebar.getByTestId("nav-incidents")).toHaveAttribute(
-			"aria-current",
-			"page",
-		);
 	},
 );
 
@@ -135,19 +126,12 @@ async function openTriggers(page: Page) {
 	await expect(page).toHaveURL(/\/settings\?tab=triggers$/);
 }
 
-When("I open Alerts", async ({ page }) => {
-	// Alerts sits behind Triggers, a Settings page (#1020).
-	await openTriggers(page);
-	await page.getByTestId("automation-alerts").click();
-	await expect(page).toHaveURL(/\/alerts$/);
-});
-
 When("I open Triggers", async ({ page }) => {
 	await openTriggers(page);
 });
 
 Then(
-	"Triggers is current, the page offers schedules and alerts, and the sidebar keeps the threads",
+	"Triggers is current, the page offers schedules, and the sidebar keeps the threads",
 	async ({ page }) => {
 		const sidebar = page.getByTestId("sidebar");
 		await expect(page.getByTestId("settings-nav-triggers")).toHaveAttribute(
@@ -158,47 +142,40 @@ Then(
 		await expect(
 			page.getByRole("heading", { name: "Schedules", level: 2 }),
 		).toBeVisible();
-		await expect(
-			page.getByRole("link", { name: "Received alerts" }),
-		).toBeVisible();
 		await expect(sidebar.getByTestId("thread-list")).toBeVisible();
 	},
 );
 
-When(
-	"I open the board, then Alerts, then Services, then Settings",
-	async ({ page }) => {
-		await visit(page, "/incidents");
-		await expect(page.getByTestId("page-header")).toBeVisible();
-		const counts: NonNullable<World["newCounts"]> = [];
-		// Cold loads: from the sidebar door a wide list opens its first record (L32).
-		for (const door of ["incidents", "alerts", "services", "settings"]) {
-			await visit(page, `/${door}`);
-			const header = page.getByTestId("page-header");
-			await expect(header).toBeVisible();
-			await expect(header.getByRole("heading").first()).toBeVisible();
-			const label = door === "services" ? "New service" : "Log incident";
-			counts.push({
-				screen: door,
-				header: await header
-					.getByRole("button", { name: label, exact: true })
-					.count(),
-				creators: await page
-					.getByRole("button", {
-						name: /^(\+ )?(new|log incident)|create incident/i,
-					})
-					.count(),
-			});
-		}
-		world(page).newCounts = counts;
-	},
-);
+When("I open the board, then Services, then Settings", async ({ page }) => {
+	await visit(page, "/incidents");
+	await expect(page.getByTestId("page-header")).toBeVisible();
+	const counts: NonNullable<World["newCounts"]> = [];
+	for (const door of ["incidents", "services", "settings"]) {
+		await visit(page, `/${door}`);
+		const header = page.getByTestId("page-header");
+		await expect(header).toBeVisible();
+		await expect(header.getByRole("heading").first()).toBeVisible();
+		const label = door === "services" ? "New service" : "Log incident";
+		counts.push({
+			screen: door,
+			header: await header
+				.getByRole("button", { name: label, exact: true })
+				.count(),
+			creators: await page
+				.getByRole("button", {
+					name: /^(\+ )?(new|log incident)|create incident/i,
+				})
+				.count(),
+		});
+	}
+	world(page).newCounts = counts;
+});
 
 Then(
-	'the board shows one "Log incident", Services one "New service", Alerts and Settings none, and nothing else creates',
+	'the board shows one "Log incident", Services one "New service", Settings none, and nothing else creates',
 	async ({ page }) => {
 		expect(world(page).newCounts).toEqual(
-			["incidents", "alerts", "services", "settings"].map((screen) => {
+			["incidents", "services", "settings"].map((screen) => {
 				const n = screen === "incidents" || screen === "services" ? 1 : 0;
 				return { screen, header: n, creators: n };
 			}),
@@ -339,10 +316,10 @@ Then("a sheet lists the shortcuts", async ({ page }) => {
 });
 
 Then("no screen shows a line of key names", async ({ page }) => {
-	for (const path of ["/incidents", "/alerts", "/services", "/settings"]) {
+	for (const path of ["/incidents", "/services", "/settings"]) {
 		await visit(page, path);
 		await expect(page.getByTestId("page-header")).toBeVisible();
-		const text = await page.locator("body").innerText();
+		const text = await page.locator("body").textContent();
 		expect(text, path).not.toMatch(
 			/j k ↵|↵|1 to 4|jump to a column|Esc goes back|\? shortcuts/,
 		);
@@ -380,7 +357,7 @@ When("I open the app", async ({ page }) => {
 });
 
 Then(
-	"the top strip shows Menu and New as icons, and the menu holds Search, Operations and Settings, with no Home, Triggers or Projects row",
+	"the top strip shows Menu and New as icons, and the menu holds Search and Settings, with no Home, Triggers or Projects row",
 	async ({ page }) => {
 		// The phone's bar is Menu and New; the doors sit in the menu's drawer (PhoneStrip, #1020).
 		const strip = page.getByTestId("topbar");
@@ -391,7 +368,6 @@ Then(
 		await expect(menu).toBeVisible();
 		for (const [slug, door] of [
 			["search", "Search"],
-			["incidents", "Operations"],
 			["settings", "Settings"],
 		]) {
 			await expect(menu.getByTestId(`menu-${slug}`)).toHaveText(door);

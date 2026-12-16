@@ -3,7 +3,6 @@
 
 export * from "./agents.js";
 // Import individual contracts
-export { alertsContract } from "./alerts.js";
 export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
 export { changesContract } from "./changes.js";
@@ -74,7 +73,6 @@ export { usageContract } from "./usage.js";
 
 import { agentsContract } from "./agents.js";
 // Re-import for combined contract
-import { alertsContract } from "./alerts.js";
 import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
 import { changesContract } from "./changes.js";
@@ -112,7 +110,6 @@ import { usageContract } from "./usage.js";
  */
 /** Named per key so declaration emit refers to each contract instead of inlining them all. */
 export type Contract = {
-	alerts: typeof alertsContract;
 	browser: typeof browserContract;
 	attention: typeof attentionContract;
 	changes: typeof changesContract;
@@ -148,7 +145,6 @@ export type Contract = {
 };
 
 export const contract: Contract = {
-	alerts: alertsContract,
 	browser: browserContract,
 	attention: attentionContract,
 	changes: changesContract,

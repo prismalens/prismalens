@@ -114,7 +114,7 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 		orpc.timeline.key(),
 		orpc.threads.key(),
 	],
-	alerts: () => [orpc.alerts.key(), orpc.incidents.key(), orpc.setup.key()],
+	alerts: () => [orpc.incidents.key(), orpc.setup.key()],
 	// A run's record carries its PR subscriptions' changes and receipts (#1179).
 	investigations: () => [
 		orpc.investigations.key(),

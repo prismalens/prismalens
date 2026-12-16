@@ -105,10 +105,10 @@ describe("keys pressed before the app is ready (#1020)", () => {
 		expect(win.__plEarlyKeys).toBeNull();
 	});
 
-	it("an early Alt+A moves to Alerts once the shortcuts mount", async () => {
-		win.__plEarlyKeys = [{ ...early("a", 100), a: true }];
+	it("an early Alt+O opens Operations once the shortcuts mount", async () => {
+		win.__plEarlyKeys = [{ ...early("o", 100), a: true }];
 		await act(async () => root.render(createElement(Probe)));
-		expect(navigate).toHaveBeenCalledWith({ to: "/alerts" });
+		expect(navigate).toHaveBeenCalledWith({ to: "/incidents" });
 	});
 
 	// Letters always type (#1101): the old `g` chords are gone.

@@ -6,7 +6,6 @@ import { cn } from "@/lib/utils";
 import { NewThread } from "./NewThread";
 
 const PLACEHOLDER: Record<HelperPlace, string> = {
-	alerts: "Ask about alerts",
 	services: "Ask how to add a service",
 	schedules: "Ask how schedules work",
 };

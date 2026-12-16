@@ -3,7 +3,6 @@
 
 import {
 	Activity,
-	Bell,
 	Boxes,
 	FolderGit2,
 	House,
@@ -18,7 +17,6 @@ export type PlaceId =
 	| "automation"
 	| "services"
 	| "incidents"
-	| "alerts"
 	| "projects"
 	| "settings";
 
@@ -26,19 +24,11 @@ export interface Place {
 	id: PlaceId;
 	label: string;
 	icon: LucideIcon;
-	to:
-		| "/new"
-		| "/threads"
-		| "/services"
-		| "/incidents"
-		| "/alerts"
-		| "/settings";
+	to: "/new" | "/threads" | "/services" | "/incidents" | "/settings";
 	/** A Settings page's tab: Projects and Triggers are Settings pages. */
 	search?: { tab: "projects" | "triggers" };
 	/** Its go key, always with a modifier: a bare letter types into the message box (#1101). */
 	keys?: string;
-	/** A sidebar door; Operations shows only once alerts have arrived. */
-	door?: boolean;
 	/** What the place holds, on the door's hover: the nav says what starts threads and where code lives. */
 	hint?: string;
 	/** Other words Search finds it by, such as a name it used to have. */
@@ -74,25 +64,22 @@ export const PLACES: readonly Place[] = [
 		icon: Activity,
 		to: "/incidents",
 		keys: "Alt+O",
-		door: true,
-		hint: "Threads that alerts started, by service",
+		hint: "Manual incidents and reports",
 	},
 	{
 		id: "services",
 		label: "Services",
 		icon: Boxes,
 		to: "/services",
-		hint: "Projects grouped so an alert reaches its code",
+		hint: "Projects grouped by service",
 		within: "projects",
 	},
-	{ id: "alerts", label: "Alerts", icon: Bell, to: "/alerts", keys: "Alt+A" },
 	{
 		id: "settings",
 		label: "Settings",
 		icon: SlidersHorizontal,
 		to: "/settings",
 		keys: "Alt+,",
-		door: true,
 	},
 ];
 

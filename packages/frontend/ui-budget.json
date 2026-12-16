@@ -68,66 +68,6 @@
 			"controls": 10,
 			"tapOverlaps": 3
 		},
-		"empty-alerts-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 0
-		},
-		"empty-alerts-768-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 0
-		},
-		"empty-alerts-390-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 1
-		},
-		"empty-alerts-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 0
-		},
-		"empty-alerts-768-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 0
-		},
-		"empty-alerts-390-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 1
-		},
 		"empty-services-1280-dark": {
 			"contrastFails": 0,
 			"smallTargets": 0,

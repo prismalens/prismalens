@@ -40,7 +40,7 @@ Feature: Agent and model picker
     Given OpenCode and Codex are checked and Settings names OpenCode
     When on a new run's draft I pick Codex's "GPT-5.6" and "High" effort in the box
     Then Settings still names OpenCode, with no model or effort for Codex
-    And the box still reads "GPT-5.6" and "High" after I open Alerts and come back
+    And the box still reads "GPT-5.6" and "High" after I open Services and come back
     When I press "Investigate" in the box
     Then the run asks for Codex, "gpt-5.6" and "high", and keeps them on the run
 

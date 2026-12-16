@@ -11,8 +11,6 @@
  * 2. Renaming a thread from its row updates the list, the thread page, survives reload, and renders
  *    untrusted input containing HTML/XSS as plain text.
  * 3. Automation lists schedules, /schedules redirects there, and a schedule opens.
- * 4. An unmapped alert row offers Link to a project, shows the read-only service=<name> rule, and
- *    leaves the unmapped state.
  * 5. Projects, Services, Make it a service takes name only and shows the read-only service=<name> rule.
  * 6. After a user rename, an agent title update cannot overwrite the user's title.
  */
@@ -38,7 +36,6 @@ import { hideQueryDevtools } from "./live-stream-fixtures";
 import { pickAction } from "./verb";
 
 const THREAD_ID = "e1020000-0000-4000-8000-000000000001";
-const ALERT_ID = "a1020000-0000-4000-8000-000000000002";
 
 const threadRow = (over: Record<string, unknown> = {}) => ({
 	id: THREAD_ID,
@@ -355,103 +352,6 @@ test.describe("#1020 — pages, titles, schedules", () => {
 			).toBeVisible();
 		} finally {
 			await page.request.delete(`/api/schedules/${scheduleId}`);
-		}
-	});
-
-	test("4. An unmapped alert row offers Link to a project; linking shows the read-only service=<name> rule and the row leaves the unmapped state", async ({
-		page,
-	}) => {
-		const serviceName = `cart-api-${Date.now()}`;
-		await page.goto("/settings?tab=projects&add=1");
-		await page.getByTestId("add-project-source").fill(ownFolder());
-		await page.getByTestId("add-project-submit").click();
-		await expect(page.getByTestId("project-page")).toBeVisible();
-		const repoId = page.url().split("/projects/")[1] ?? "";
-
-		let mapped = false;
-		await page.route(
-			(url) =>
-				url.pathname === "/api/alerts" &&
-				url.searchParams.get("unassigned") === "true",
-			async (route) => {
-				await route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({
-						data: mapped
-							? []
-							: [
-									{
-										id: ALERT_ID,
-										dedupKey: "link-project-test",
-										title: "Cart errors",
-										severity: "high",
-										status: "triggered",
-										incidentId: null,
-										serviceId: null,
-										service: null,
-										labels: { service: serviceName },
-										triggeredAt: new Date().toISOString(),
-										occurrenceCount: 1,
-										lastOccurrence: new Date().toISOString(),
-										createdAt: new Date().toISOString(),
-										updatedAt: new Date().toISOString(),
-									},
-								],
-						pagination: {
-							total: mapped ? 0 : 1,
-							limit: 100,
-							offset: 0,
-							hasMore: false,
-						},
-					}),
-				});
-			},
-		);
-
-		await page.goto("/alerts?tab=unmapped");
-		const row = page
-			.getByTestId("alert-row")
-			.filter({ hasText: "Cart errors" });
-		await expect(row).toBeVisible();
-		await row.hover();
-
-		// Row offers Link to a project
-		const linkBtn = page.getByTestId("alert-link-project");
-		await expect(linkBtn).toBeVisible();
-		await linkBtn.click();
-
-		// Dialog shows the read-only service=<name> rule
-		const dialog = page.getByTestId("link-project-dialog");
-		await expect(dialog).toBeVisible();
-		await expect(dialog.getByTestId("link-project-name")).toHaveValue(
-			serviceName,
-		);
-		await expect(dialog.getByTestId("link-project-rule")).toHaveText(
-			`service=${serviceName}`,
-		);
-
-		// Link to project
-		mapped = true;
-		await dialog.getByTestId("link-project-pick").click();
-		await page.getByTestId(`link-project-${repoId}`).click();
-		await dialog.getByTestId("link-project-submit").click();
-		await expect(dialog).toBeHidden();
-
-		// Clean up created service if one was registered on the server
-		try {
-			// The row leaves the unmapped state
-			await expect(row).toHaveCount(0);
-		} finally {
-			const services = (await (
-				await page.request.get("/api/services?limit=100")
-			).json()) as {
-				data: { id: string; name: string }[];
-			};
-			const made = services.data.find((s) => s.name === serviceName);
-			if (made) {
-				await page.request.delete(`/api/services/${made.id}`);
-			}
 		}
 	});
 

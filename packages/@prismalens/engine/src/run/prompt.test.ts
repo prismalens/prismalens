@@ -876,20 +876,22 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 	});
 
 	it("describes the helper page only for a chat without a project (#1020, OBJ-001)", () => {
-		const alerts = buildChatPrompt(
-			{ mode: "project-chat", alerts: [], thread: { subject: "none", place: "alerts" } },
-			"What do the filters mean?",
+		const services = buildChatPrompt(
+			{ mode: "project-chat", alerts: [], thread: { subject: "none", place: "services" } },
+			"How do I add a service?",
 		);
-		expect(alerts).toMatch(/THIS PAGE\n {2}The user started this chat from the Alerts page/);
-		expect(alerts).toContain("It lists alerts by status and severity.");
-		expect(alerts.trimEnd().endsWith("What do the filters mean?")).toBe(true);
-		for (const place of ["services", "schedules"] as const) {
-			const prompt = buildChatPrompt({ mode: "project-chat", alerts: [], thread: { subject: "none", place } }, "hi");
-			expect(prompt).toContain("THIS PAGE");
-			expect(prompt).not.toContain("Copy token");
-		}
+		expect(services).toMatch(/THIS PAGE\n {2}The user started this chat from the Services page/);
+		expect(services).toContain("A service is something that runs and alerts");
+		expect(services).not.toContain("Copy token");
+		expect(services.trimEnd().endsWith("How do I add a service?")).toBe(true);
+		const schedules = buildChatPrompt(
+			{ mode: "project-chat", alerts: [], thread: { subject: "none", place: "schedules" } },
+			"hi",
+		);
+		expect(schedules).toContain("THIS PAGE");
+		expect(schedules).not.toContain("Copy token");
 		const project = buildChatPrompt(
-			{ mode: "project-chat", alerts: [], thread: { subject: "project", name: "shop", place: "alerts" } },
+			{ mode: "project-chat", alerts: [], thread: { subject: "project", name: "shop", place: "services" } },
 			"hi",
 		);
 		expect(project).not.toContain("THIS PAGE");

@@ -3,7 +3,6 @@
 
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { AlertQuerySchema } from "./alert.js";
 import { paginatedResponseSchema, QueryBooleanSchema } from "./common.js";
 import { EventQuerySchema } from "./event.js";
 
@@ -91,16 +90,6 @@ describe("QueryBooleanSchema", () => {
 });
 
 describe("Query schemas boolean filter integration", () => {
-	it("AlertQuerySchema parses 'false' string as boolean false for hasIncident", () => {
-		const result = AlertQuerySchema.parse({ hasIncident: "false" });
-		expect(result.hasIncident).toBe(false);
-		expect(
-			AlertQuerySchema.parse({ hasIncident: "true" }).hasIncident,
-		).toBe(true);
-		expect(
-			AlertQuerySchema.safeParse({ hasIncident: "yes" }).success,
-		).toBe(false);
-	});
 
 
 

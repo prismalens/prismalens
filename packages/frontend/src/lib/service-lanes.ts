@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	AlertWithRelations,
-	IncidentWithRelations,
-} from "@prismalens/contracts";
+import type { IncidentWithRelations } from "@prismalens/contracts";
 
 /** The lane for work no service claims; it always sits last. */
 export const NO_SERVICE_LANE = "none";
@@ -89,15 +86,4 @@ export function otherServices(incident: IncidentWithRelations): string[] {
 	return incidentServices(incident)
 		.slice(1)
 		.map((s) => s.name);
-}
-
-/** Alerts in one lane per the alert's own service. */
-export function alertLanes(
-	alerts: AlertWithRelations[],
-): Lane<AlertWithRelations>[] {
-	return toLanes(alerts, (a) =>
-		a.service
-			? [{ id: a.service.id, name: a.service.displayName || a.service.name }]
-			: [],
-	);
 }

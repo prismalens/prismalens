@@ -569,7 +569,6 @@ ok("/health 200");
 const BOOT_ROUTES = [
 	"/api/incidents",
 	"/api/thread-records",
-	"/api/alerts",
 	"/api/services",
 	"/api/events",
 	"/api/integrations",

@@ -149,7 +149,7 @@ describe("ServicesService.claimWaiting (#673 w5-10)", () => {
 		);
 	});
 
-	it("reads the service label trimmed, as alert correlation and Link to a project do (review of #1040)", async () => {
+	it("trims the service label when claiming an incident", async () => {
 		const { prisma, service } = claimWith([
 			{ id: "inc-1", alerts: [{ id: "a1", labels: '{"service":"  booklogr-api "}' }] },
 		]);

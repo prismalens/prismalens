@@ -8,7 +8,7 @@ import {
 	isWorkflowLive,
 	type ThreadUnit,
 } from "@prismalens/contracts";
-import { useMutationState, useQuery } from "@tanstack/react-query";
+import { useMutationState } from "@tanstack/react-query";
 import {
 	Link,
 	useLocation,
@@ -948,15 +948,6 @@ function RowAction({
 			</button>
 		</Hint>
 	);
-}
-
-/** How many alerts landed with no service to map them to: the sidebar's Alerts door. */
-export function useUnmappedAlerts(enabled = true): number {
-	const { data } = useQuery({
-		...orpc.alerts.list.queryOptions({ input: { unassigned: true, limit: 1 } }),
-		enabled,
-	});
-	return data?.pagination.total ?? 0;
 }
 
 /** Reads background moves into Needs you or Settled; the first read says nothing. */

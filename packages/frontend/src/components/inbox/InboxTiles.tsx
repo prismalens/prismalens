@@ -2,22 +2,18 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	firingCount,
 	type IncidentWithRelations,
 	isAlertFiring,
 } from "@prismalens/contracts";
-import { useQuery } from "@tanstack/react-query";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useMemo } from "react";
 import { Mark } from "@/components/kit/Mark";
 import type { MarkId } from "@/components/kit/marks";
 import { useServices } from "@/lib/api/hooks";
-import { useLiveRefreshInterval } from "@/lib/api/live-refresh";
-import { orpc } from "@/lib/api/orpc-client";
 import { incidentServices } from "@/lib/service-lanes";
 import { cn } from "@/lib/utils";
-import { ago, firingOf, gettingWorse, newlyFiring } from "./inbox-model";
+import { firingOf, gettingWorse, newlyFiring } from "./inbox-model";
 
 interface Tile {
 	key: string;
@@ -30,11 +26,10 @@ interface Tile {
 	link: LinkProps;
 }
 
-const DAY = 86_400_000;
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
 
-/** The three tiles above Needs you (spec §1); Agent replaces Getting worse until one is set up. */
+/** The two tiles above Needs you (spec §1); Agent replaces Getting worse until one is set up. */
 export function InboxTiles({
 	incidents,
 	now,
@@ -46,49 +41,17 @@ export function InboxTiles({
 	agentReady: boolean;
 	loading: boolean;
 }) {
-	const interval = useLiveRefreshInterval();
-	const stats = useQuery({
-		...orpc.alerts.getStats.queryOptions({ input: {} }),
-		refetchInterval: interval,
-	});
-	const resolved = useQuery({
-		...orpc.alerts.list.queryOptions({
-			input: { status: "resolved", limit: 100 },
-		}),
-		refetchInterval: interval,
-	});
 	const services = useServices();
 
 	const tiles = useMemo<Tile[] | null>(() => {
-		if (loading || !stats.data || !services.data) return null;
-		const firing = firingCount(stats.data.byStatus);
-		const cleared = (resolved.data?.data ?? []).filter(
-			(a) => a.resolvedAt && now - new Date(a.resolvedAt).getTime() < DAY,
-		);
-		const lastCleared = (resolved.data?.data ?? [])
-			.map((a) => a.resolvedAt)
-			.filter((v): v is string => !!v)
-			.sort()
-			.at(-1);
-		const alerts: Tile = {
-			key: "alerts",
-			label: "Alerts",
-			value: firing > 0 ? `${firing} firing` : "Nothing firing",
-			sub:
-				cleared.length > 0
-					? `${cleared.length} cleared in the last day`
-					: lastCleared
-						? `Last alert cleared ${ago(lastCleared, now)} ago`
-						: "No alert has cleared yet",
-			mark: ["alert", firing > 0 ? "triggered" : "resolved"],
-			link: { to: "/alerts" },
-		};
-
+		if (loading || !services.data) return null;
+		let steady = 0;
 		const all = services.data.data;
 		const state = new Map<string, "worse" | "degraded">();
 		for (const i of incidents) {
 			const f = firingOf(i, now);
 			if (f !== "worse" && f !== "steady") continue;
+			if (f === "steady" && i.status !== "closed") steady++;
 			for (const s of incidentServices(i)) {
 				if (state.get(s.id) !== "worse")
 					state.set(s.id, f === "worse" ? "worse" : "degraded");
@@ -111,7 +74,7 @@ export function InboxTiles({
 						: `${all.length} of ${all.length} healthy`,
 			sub:
 				all.length === 0
-					? "Add the services your alerts come from"
+					? "Add a service to track its health"
 					: worse.length > 0
 						? `${worse.map(named).join(", ")} getting worse`
 						: degraded.length > 0
@@ -123,7 +86,6 @@ export function InboxTiles({
 
 		if (!agentReady) {
 			return [
-				alerts,
 				servicesTile,
 				{
 					key: "agent",
@@ -150,33 +112,25 @@ export function InboxTiles({
 			: {
 					key: "worse",
 					label: "Getting worse",
-					value: firing > 0 ? "None worsening" : "All quiet",
+					value: steady > 0 ? "None worsening" : "All quiet",
 					sub:
-						firing > 0
-							? `${firing} firing, none worsening`
+						steady > 0
+							? `${plural(steady, "incident")} steady`
 							: "Nothing is firing",
-					mark: ["firing", firing > 0 ? "steady" : "clear"],
+					mark: ["firing", steady > 0 ? "steady" : "clear"],
 					link: { to: "/incidents" },
 				};
-		return [worseTile, alerts, servicesTile];
-	}, [
-		loading,
-		stats.data,
-		services.data,
-		resolved.data,
-		incidents,
-		now,
-		agentReady,
-	]);
+		return [worseTile, servicesTile];
+	}, [loading, services.data, incidents, now, agentReady]);
 
 	return (
 		<section
 			aria-label="Right now"
-			className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-3"
+			className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-2"
 			data-testid="inbox-tiles"
 		>
 			{tiles === null
-				? [0, 1, 2].map((i) => (
+				? [0, 1].map((i) => (
 						<div key={i} className="shimmer h-[72px] rounded-pool" />
 					))
 				: tiles.map((t) => (
