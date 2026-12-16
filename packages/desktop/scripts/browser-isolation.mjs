@@ -833,7 +833,14 @@ async function main() {
 	);
 	const old = guest;
 	await app$(`window.__s=[]; window.prismalensDesktop.browser.go("clear")`);
-	await until(() => old.isDestroyed());
+	// Guest destruction can precede delivery of both clear events to the renderer.
+	await until(
+		async () =>
+			old.isDestroyed() &&
+			(await app$(
+				"window.__tokens.at(-1) === null && window.__s.at(-1) === null",
+			)),
+	);
 	const cleared = {
 		destroyed: old.isDestroyed(),
 		token: await app$("window.__tokens.at(-1)"),
