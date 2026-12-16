@@ -195,7 +195,11 @@ describe("the search palette (#1101 category 19)", () => {
 		expect(
 			document.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
 		).toBe("Actions");
-		expect(document.querySelectorAll("[cmdk-item]").length).toBe(9);
+		expect(document.querySelectorAll("[cmdk-item]")).toHaveLength(10);
+		expect(
+			document.querySelector('[data-testid="thread-search-action-add-agent"]')
+				?.textContent,
+		).toBe("Add agent");
 
 		await act(async () => {
 			input.dispatchEvent(
