@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * One workspace, one process (#605 edge 5). Two `pl up` on one workspace share
- * SQLite and can each fail the other's running jobs on boot. Take over the
- * lock only when its owner pid is gone (crash, SIGKILL, reboot).
+ * Two processes can each fail the other's running jobs on boot (#605).
+ * Reclaim a lock when its owner is gone or its PID was reused. A malformed
+ * record has no reliable owner, so it can be reclaimed after 30 seconds.
  *
  * Two races decide the shape of this (review on #662):
  *

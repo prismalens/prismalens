@@ -88,7 +88,6 @@ import {
 	UNATTENDED_TURN_MINUTES,
 	type UnattendedTurnMinutes,
 	type UseDefault,
-	UseDefaultSchema,
 } from "@prismalens/contracts/schemas";
 import {
 	CheckNotIsolatedError,
@@ -127,6 +126,7 @@ import {
 	REFRESH_MINUTES,
 	type RefreshMinutes,
 } from "./harness-refresh.service.js";
+import { cleanUseDefaults } from "./use-defaults.js";
 
 /** How long a remembered "ready" stands before a run checks again; "not ready" is never reused (#673 w9). */
 export const READY_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -409,19 +409,6 @@ const RUNTIME_FIELDS = [
 	"cleanProfile",
 	"refreshMinutes",
 ] as const satisfies readonly (keyof HarnessSettingsPatch)[];
-
-/** Per-use defaults that still name a known agent; `null` or junk drops the use. */
-function cleanUseDefaults(raw: unknown): Partial<Record<ModelUse, UseDefault>> {
-	if (!raw || typeof raw !== "object") return {};
-	const out: Partial<Record<ModelUse, UseDefault>> = {};
-	for (const use of MODEL_USES) {
-		const parsed = UseDefaultSchema.safeParse(
-			(raw as Record<string, unknown>)[use],
-		);
-		if (parsed.success) out[use] = parsed.data;
-	}
-	return out;
-}
 
 /** The stored thread-title block; junk reads as the defaults. */
 function cleanThreadTitles(raw: unknown): ThreadTitleSettings {
