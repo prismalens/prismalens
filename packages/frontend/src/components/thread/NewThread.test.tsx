@@ -339,7 +339,9 @@ describe("NewThread names the agent it shows (#1215)", () => {
 		await act(async () =>
 			root.render(<NewThread subject={{ kind: "none" }} branch={null} />),
 		);
-		await send?.(message);
+		await act(async () => {
+			await send?.(message);
+		});
 		expect(startThread).toHaveBeenCalledWith(
 			expect.objectContaining({ harness: "codex", accessLevel: "supervised" }),
 		);
