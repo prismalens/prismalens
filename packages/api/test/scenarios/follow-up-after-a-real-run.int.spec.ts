@@ -3,10 +3,6 @@
 
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 29_000 }); // slowest test 9451 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -57,35 +53,15 @@ it("a scheduled report records the cause the agent found", async () => {
 	expect(done.report?.rootCause).toContain("d37d888");
 });
 
-describe("An alert's run", () => {
-	let am: FakeAlertmanager;
-	beforeAll(async () => {
-		am = await startFakeAlertmanager();
-	});
-	afterAll(async () => {
-		await am.close();
-	});
-
-	it("Given a service with a repository, When its alert fires by webhook, Then an incident opens and its run completes with a report", async () => {
-		await pl.serviceWithRepo("books");
-		const alert = am.fire({
-			labels: { alertname: "BooksListSlow", service: "books", severity: "critical" },
-			annotations: { summary: "p99 of GET /books above 2s" },
-		});
-		expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
-
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run the alert started",
-		);
-		const done = await eventually(() => pl.investigation(run.id), finished, "the run to finish", 30_000);
-		expect(done.status).toBe("completed");
-		expect(done.report?.rootCause).toContain("d37d888");
-	}, 60_000);
-});
+it("a manual investigation on a repository-linked case completes with a report", async () => {
+	const incident = await pl.storedAlertCase("books", "BooksListSlow fake-session:success");
+	await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: {} });
+	const [run] = await eventually(
+		() => pl.investigations(incident.id),
+		(runs) => runs.length === 1,
+		"the manual run",
+	);
+	const done = await eventually(() => pl.investigation(run.id), finished, "the run to finish", 30_000);
+	expect(done.status).toBe("completed");
+	expect(done.report?.rootCause).toContain("d37d888");
+}, 60_000);

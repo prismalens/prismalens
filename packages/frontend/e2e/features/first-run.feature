@@ -13,7 +13,7 @@ Feature: First run
 
   Scenario: Unfinished steps stay visible after the first incident
     Given a coding agent is on PATH and no service names its code
-    When the first alert arrives
+    When I open a case with a stored alert
     Then the inbox shows the row and one line above Needs you reading "One setup step left" with "Link code"
     When I add a service with a folder
     Then the line goes

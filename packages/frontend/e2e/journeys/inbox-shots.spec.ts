@@ -7,13 +7,13 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
-import { fingerprintOf } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { test } from "../steps/fixtures";
 import {
-	fireIncident,
+	clearStoredAlert,
 	LIVE,
 	QUIET,
 	resolveIncident,
+	storedAlertCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
@@ -93,7 +93,7 @@ async function worsen(page: Page, title: string) {
 	});
 }
 
-test("inbox shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
+test("inbox shots", async ({ page, agents }) => {
 	mkdirSync(OUT, { recursive: true });
 	await page.request.post("/api/settings/danger/reset-data", {
 		data: { confirmation: "RESET" },
@@ -103,7 +103,7 @@ test("inbox shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 	});
 
 	// No agent: the setup card in the Needs-you slot (Inbox-empty).
-	const gone = await fireIncident(page, alertmanager, deliverWebhook, {
+	const gone = await storedAlertCase(page, {
 		name: "BooklogrApiLatencyP99High",
 		service: QUIET,
 		quiet: true,
@@ -148,43 +148,43 @@ test("inbox shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 		).ok(),
 	).toBe(true);
 
-	const ready = await fireIncident(page, alertmanager, deliverWebhook, {
+	const ready = await storedAlertCase(page, {
 		name: "WalkGrouped",
 		service: LIVE,
 		severity: "high",
 		session: "success",
 	});
-	const failed = await fireIncident(page, alertmanager, deliverWebhook, {
+	const failed = await storedAlertCase(page, {
 		name: "CodexProbe",
 		service: LIVE,
 		severity: "high",
 		session: "failure",
 	});
-	const nocause = await fireIncident(page, alertmanager, deliverWebhook, {
+	const nocause = await storedAlertCase(page, {
 		name: "QA manual incident",
 		service: LIVE,
 		severity: "medium",
 		session: "nocause",
 	});
-	const stopped = await fireIncident(page, alertmanager, deliverWebhook, {
+	const stopped = await storedAlertCase(page, {
 		name: "CodexRefire",
 		service: LIVE,
 		severity: "medium",
 		session: "live",
 	});
-	const live = await fireIncident(page, alertmanager, deliverWebhook, {
+	const live = await storedAlertCase(page, {
 		name: "BookMetadataTrafficStallOnSearchIndexRebuildAfterNightlyReindexJob",
 		service: LIVE,
 		severity: "medium",
 		session: "live",
 	});
-	const cleared = await fireIncident(page, alertmanager, deliverWebhook, {
+	const cleared = await storedAlertCase(page, {
 		name: "BooklogrApiLatencyP99High2",
 		service: QUIET,
 		severity: "high",
 		quiet: true,
 	});
-	await fireIncident(page, alertmanager, deliverWebhook, {
+	await storedAlertCase(page, {
 		name: "NotesEndpointSlow",
 		service: QUIET,
 		severity: "low",
@@ -212,9 +212,7 @@ test("inbox shots", async ({ page, agents, alertmanager, deliverWebhook }) => {
 		"stopped",
 	);
 	await waitForRun(page, live.id, (r) => r.status === "running", "live");
-	const fp = fingerprintOf(cleared.labels);
-	alertmanager.clear(fp);
-	await deliverWebhook([fp]);
+	await clearStoredAlert(page, cleared.id);
 
 	await worsen(page, "WalkGrouped");
 	for (const size of SIZES) {

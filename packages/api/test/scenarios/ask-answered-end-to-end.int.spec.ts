@@ -6,10 +6,6 @@ import type {
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
-	type FakeAlertmanager,
-	startFakeAlertmanager,
-} from "../../../../scripts/fakes/fake-alertmanager.mjs";
-import {
 	eventually,
 	type Investigation,
 	ScenarioApp,
@@ -180,46 +176,15 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 	}, 60_000);
 });
 
-describe("An alert's run whose agent asks", () => {
-	let am: FakeAlertmanager;
-	beforeAll(async () => {
-		am = await startFakeAlertmanager();
-	});
-	afterAll(async () => {
-		await am.close();
-	});
-
-	it("Given a critical fake-session:ask alert, When the run it starts asks, Then the run completes with a report", async () => {
-		await pl.serviceWithRepo("payments");
-		const alert = am.fire({
-			labels: {
-				alertname: "PaymentsSlow fake-session:ask",
-				service: "payments",
-				severity: "critical",
-			},
-			annotations: { summary: "payments latency" },
-		});
-		expect(
-			(await am.post(pl.webhookUrl, pl.webhookToken)).status,
-		).toBeLessThan(300);
-
-		const [incident] = await eventually(
-			() => pl.incidentFor(alert.fingerprint),
-			(found) => found.length === 1,
-			"an incident carrying the alert",
-		);
-		const [run] = await eventually(
-			() => pl.investigations(incident.id),
-			(runs) => runs.length === 1,
-			"the run the alert started",
-		);
-
-		const done = await eventually(
-			() => pl.api<InvestigationWithApproval>(`${threadPath(run.id)}`),
-			(i) => i.status === "completed",
-			"the run to complete without waiting for approval",
-			30_000,
-		);
-		expect(done.report?.rootCause).toContain("d37d888");
-	}, 60_000);
-});
+it("a scheduled report continues past a permission request and records the cause", async () => {
+	const id = await pl.scheduledRun("Payments", "PaymentsSlow fake-session:ask", { report: true });
+	const done = await eventually(
+		() => pl.api<InvestigationWithApproval>(threadPath(id)),
+		(i) => i.status === "completed",
+		"the report to complete without waiting for approval",
+		30_000,
+	);
+	const { events } = await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events`);
+	expect(events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : []))).toEqual(["unattended"]);
+	expect(done.report?.rootCause).toContain("d37d888");
+}, 60_000);

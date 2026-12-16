@@ -6,13 +6,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { alertToReport } from "./alert-to-report.mjs";
+import { caseToReport } from "./case-to-report.mjs";
 import { eventsOf } from "./lib.mjs";
 import { restartResumes } from "./restart-resumes.mjs";
 
 /** @import { Journey, Target } from "./types.mjs" */
 
 /** @type {Journey[]} */
-export const journeys = [alertToReport, restartResumes];
+export const journeys = [caseToReport, alertToReport, restartResumes];
 
 /**
  * Runs each journey in turn on one target and stops at the first failure.

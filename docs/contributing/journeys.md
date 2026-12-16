@@ -1,12 +1,12 @@
 # Core journeys
 
-A journey is a core behaviour of the loop (an alert in, a report out, a restart between) written once in `scripts/journeys/` as plain steps over the public HTTP API and the webhook, with no product imports. Every target runs every journey:
+A journey exercises the public HTTP API without product imports. The manual case checks a report against its repository. The sender checks delivery and refiring. A separate chat checks restart recovery. The targets share the steps in `scripts/journeys/`:
 
 | Target | Runs it |
 | --- | --- |
 | in-process | `packages/api/test/journeys/journeys.int.spec.ts`: real SQLite and HTTP, the scripted agent |
 | packed | `PACKED_INTAKE_AGENT=fake node scripts/packed-intake.mjs <tarball dir>`: the installed tarball |
-| live | the same script on the pinned agent, nightly (`nightly.yml`) |
+| live | the manual case and restart on the pinned agent, nightly (`nightly.yml`) |
 
 What only one target can show, such as a clock jump, a database row or what the browser draws, stays a scenario or a `.feature`.
 

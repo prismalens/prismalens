@@ -140,6 +140,7 @@ export async function storedAlertCase(
 		service: { name: string; displayName: string };
 		severity?: string;
 		session?: string;
+		harness?: string;
 		quiet?: boolean;
 	},
 ): Promise<Made> {
@@ -154,10 +155,25 @@ export async function storedAlertCase(
 	if (!o.quiet)
 		await json(
 			await page.request.post(`/api/incidents/${made.id}/investigate`, {
-				data: {},
+				data: { harness: o.harness },
 			}),
 		);
 	return made;
+}
+
+export async function clearStoredAlert(page: Page, id: string) {
+	const { alerts } = await detail(page, id);
+	if (alerts?.length !== 1) throw new Error("Expected one stored alert");
+	await json(
+		await page.request.post(`/api/alerts/${alerts[0].id}/resolve`, {
+			data: {},
+		}),
+	);
+	await json(
+		await page.request.patch(`/api/incidents/${id}`, {
+			data: { status: "resolved" },
+		}),
+	);
 }
 
 /** The service whose alerts start no run: a scene that must hold still. */

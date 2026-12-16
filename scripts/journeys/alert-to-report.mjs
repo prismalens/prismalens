@@ -2,13 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { resolve, sep } from "node:path";
-import { reportCitedPaths } from "../lib/cited-paths.mjs";
-import { threadPath } from "../lib/thread-paths.mjs";
+import { checkReport } from "./case-to-report.mjs";
 import {
 	deliver,
-	ended,
 	eventually,
 	incidentsFor,
 	newAlert,
@@ -19,12 +15,12 @@ import {
 
 /** @import { Journey, JourneyContext, Target } from "./types.mjs" */
 
-/** The service the alert names; the scripted session's report names it as the culprit. */
-const SERVICE = "packed-intake";
+/** The sender probe needs a separate service from the manual report. */
+const SERVICE = "sender-probe";
 
 /**
  * An alert opens an incident, the app investigates it unattended and ends with a report
- * citing real files, a resolution closes it, and the same alert firing again is linked to
+ * from the linked repository, a resolution closes it, and the same alert firing again is linked to
  * the incident it follows. Walks #630, #884 and #981.
  * @type {Journey}
  */
@@ -76,41 +72,7 @@ async function investigatedAndResolved(target, ctx) {
 	const started = await runStartedFor(target, open);
 	ctx.investigations.push(started.id);
 	ctx.log(`OK   investigation ${started.id} started on its own`);
-	const finished = await eventually(
-		async () => {
-			const body = await target.api(`${threadPath(started.id)}`);
-			return body.investigation ?? body;
-		},
-		ended,
-		`investigation ${started.id} to reach a terminal state`,
-		target.runTimeoutMs,
-	);
-	assert.equal(
-		finished.status,
-		"completed",
-		`investigation ${started.id} ended ${finished.status}: ${finished.error ?? ""}`,
-	);
-	assert.ok(finished.report, `investigation ${started.id} has no report`);
-	const hypotheses = finished.report.hypotheses ?? [];
-	assert.ok(
-		hypotheses.length > 0,
-		`investigation ${started.id} completed with no hypothesis`,
-	);
-	const cited = reportCitedPaths(finished.report);
-	assert.ok(
-		cited.size > 0,
-		`report for investigation ${started.id} cites no file path in any evidence source`,
-	);
-	// A path counts only inside the repo: an absolute path or a `..` escape is missing however real the file.
-	const root = resolve(repo) + sep;
-	const missing = [...cited].filter((p) => {
-		const abs = resolve(repo, p);
-		return !abs.startsWith(root) || !existsSync(abs);
-	});
-	assert.deepEqual(missing, [], `report cites paths absent from ${repo}`);
-	ctx.log(
-		`OK   report: ${hypotheses.length} hypothesis(es), ${cited.size} cited path(s) all present`,
-	);
+	await checkReport(target, ctx, started.id, repo);
 
 	await deliver(target, alert, "resolved");
 	ctx.log("OK   POST /api/webhooks/prometheus (resolved)");

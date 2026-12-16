@@ -17,24 +17,13 @@ import {
 vi.setConfig({ testTimeout: 47_000 }); // slowest test 15548 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const pl = new ScenarioApp();
-let am: FakeAlertmanager;
-let books: ListedAlert;
-let orders: ListedAlert;
-let target: Incident;
-let source: Incident;
-
 beforeAll(async () => {
-	am = await startFakeAlertmanager();
 	await pl.boot();
 }, 60_000);
 afterAll(async () => {
-	vi.useRealTimers();
-	await am.close();
 	await pl.dispose();
 });
 
-const deliver = async () =>
-	expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
 const finished = (runs: Investigation[]) =>
 	runs.length > 0 && runs.every((r) => !["pending", "running"].includes(r.status));
 
@@ -49,17 +38,17 @@ interface RunWorkspace {
 }
 
 describe("#673 w37: one incident across two services", () => {
+	let target: Incident;
+	let source: Incident;
+
 	it("Given two services' alerts on two incidents, When the operator merges one into the other, Then every alert moves and the source ends linked to the target", async () => {
-		await pl.serviceWithRepo("books");
-		await pl.serviceWithRepo("orders");
-		books = am.fire({ labels: { alertname: "BooksSlow", service: "books", severity: "high" } });
-		orders = am.fire({ labels: { alertname: "OrdersErrors", service: "orders", severity: "high" } });
-		await deliver();
-		[target] = await eventually(() => pl.incidentFor(books.fingerprint), (f) => f.length === 1, "the books incident");
-		[source] = await eventually(() => pl.incidentFor(orders.fingerprint), (f) => f.length === 1, "the orders incident");
+		target = await pl.storedAlertCase("books", "BooksSlow");
+		source = await pl.storedAlertCase("orders", "OrdersErrors");
 		expect(source.id).not.toBe(target.id);
-		for (const i of [source, target])
-			await eventually(() => pl.investigations(i.id), finished, "the alert's run to finish", 30_000);
+		for (const i of [source, target]) {
+			await pl.api(`/incidents/${i.id}/investigate`, { method: "POST", body: {} });
+			await eventually(() => pl.investigations(i.id), finished, "the manual run to finish", 30_000);
+		}
 
 		const merged = await pl.api<Incident>(`/incidents/${source.id}/merge`, {
 			method: "POST",
@@ -74,7 +63,7 @@ describe("#673 w37: one incident across two services", () => {
 		expect(after.alerts).toEqual([]);
 		const into = await pl.api<Merged>(`/incidents/${target.id}`);
 		expect(into.alerts?.map((a) => a.externalId).sort()).toEqual(
-			[books.fingerprint, orders.fingerprint].sort(),
+			[target.id, source.id].sort(),
 		);
 		const timeline = await pl.api<unknown>(`/timeline?incidentId=${target.id}`);
 		expect(JSON.stringify(timeline)).toContain(`Merged INC-${source.number}: 1 alert from orders`);
@@ -106,13 +95,40 @@ describe("#673 w37: one incident across two services", () => {
 		expect(run.workspace?.layout).toBe("multi");
 		expect(run.workspace?.repos.flatMap((r) => r.services).sort()).toEqual(["books", "orders"]);
 	}, 60_000);
+});
+
+describe("Refiring after a merge", () => {
+	let am: FakeAlertmanager;
+	let target: Incident;
+	let orders: ListedAlert;
+	beforeAll(async () => {
+		am = await startFakeAlertmanager();
+	});
+	afterAll(async () => {
+		vi.useRealTimers();
+		await am.close();
+	});
+
+	const deliver = async () =>
+		expect((await am.post(pl.webhookUrl, pl.webhookToken)).status).toBeLessThan(300);
 
 	it("When the moved alert clears and fires again as a new episode, Then it lands on the target", async () => {
+		await pl.serviceWithRepo("store");
+		await pl.serviceWithRepo("checkout");
+		const books = am.fire({ labels: { alertname: "BooksSlow", service: "store", severity: "high" } });
+		orders = am.fire({ labels: { alertname: "OrdersErrors", service: "checkout", severity: "high" } });
+		await deliver();
+		[target] = await eventually(() => pl.incidentFor(books.fingerprint), (f) => f.length === 1, "the store incident");
+		const [source] = await eventually(() => pl.incidentFor(orders.fingerprint), (f) => f.length === 1, "the checkout incident");
+		for (const i of [source, target])
+			await eventually(() => pl.investigations(i.id), finished, "the alert's run to finish", 30_000);
+		await pl.api(`/incidents/${source.id}/merge`, { method: "POST", body: { targetId: target.id } });
+		const before = (await pl.incidents()).map((i) => i.id).sort();
 		am.clear(orders.fingerprint);
 		await deliver();
 		vi.useFakeTimers({ toFake: ["Date"], now: new Date() });
 		vi.setSystemTime(Date.now() + 25 * 60 * 60_000);
-		am.fire({ labels: { alertname: "OrdersErrors", service: "orders", severity: "high" } });
+		am.fire({ labels: { alertname: "OrdersErrors", service: "checkout", severity: "high" } });
 		await deliver();
 
 		const owners = await eventually(
@@ -121,7 +137,7 @@ describe("#673 w37: one incident across two services", () => {
 			"the new episode on the target",
 		);
 		expect(owners.status).not.toBe("closed");
-		expect((await pl.incidents()).map((i) => i.id).sort()).toEqual([source.id, target.id].sort());
+		expect((await pl.incidents()).map((i) => i.id).sort()).toEqual(before);
 	});
 
 	it("When the target is resolved and the moved alert fires again, Then the new incident names the target", async () => {

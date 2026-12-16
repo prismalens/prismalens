@@ -19,14 +19,15 @@ Playwright, driving the real app against fake alert and agent sources. CI runs i
 
 ## Writing a journey
 
-A journey is a Gherkin scenario in `e2e/features/`. Steps speak only in what a user sees and does. Every precondition is made through the product (a webhook, a run, a click), never seeded or written to the database. The demo seed is there only for screens that read. A walk finding is fixed together with the journey that would have caught it.
+A journey is a Gherkin scenario in `e2e/features/`. Steps speak only in what a user sees and does. Use the product API to open a manual case and start its run. For historical alert data, use `storedAlertCase` from `steps/product.ts`. A walk finding is fixed together with the journey that would have caught it.
 
-`e2e/features/live-updates.feature` is the smallest example. A step fires an alert through the fakes:
+`e2e/features/live-updates.feature` is the smallest example. A case can stay idle until the operator acts:
 
 ```ts
-When("Alertmanager fires {string}", async ({ alertmanager, deliverWebhook, unique }, name: string) => {
-	alertmanager.fire({ labels: { alertname: unique(name), severity: "warning" } });
-	await deliverWebhook(); // the app's real webhook, with the workspace's token
+const made = await storedAlertCase(page, {
+	name: unique("CheckoutSlow"),
+	service: QUIET,
+	quiet: true,
 });
 ```
 

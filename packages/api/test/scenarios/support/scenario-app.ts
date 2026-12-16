@@ -472,6 +472,32 @@ export class ScenarioApp {
 		return service;
 	}
 
+	async storedAlertCase(service: string, title: string): Promise<Incident> {
+		const { id: serviceId } = await this.serviceWithRepo(service);
+		const incident = await this.api<Incident>("/incidents", {
+			method: "POST",
+			body: { title, serviceId, severity: "medium" },
+		});
+		const db = await this.prisma();
+		await db.incident.update({
+			where: { id: incident.id },
+			data: {
+				alertCount: { increment: 1 },
+				alerts: {
+					create: {
+						dedupKey: incident.id,
+						externalId: incident.id,
+						title,
+						serviceId,
+						source: "prometheus",
+						labels: JSON.stringify({ alertname: title, service }),
+					},
+				},
+			},
+		});
+		return incident;
+	}
+
 	async incidents(): Promise<Incident[]> {
 		const body = await this.api<{ data: Incident[] }>("/incidents?limit=100");
 		return body.data;

@@ -15,13 +15,12 @@ import { Given, Then, When } from "./fixtures";
 import {
 	cardOf,
 	detail,
-	ensureService,
-	fireIncident,
 	incidentByTitle,
 	LIVE,
 	type Made,
 	openBoard,
 	openWork,
+	storedAlertCase,
 	waitForRun,
 } from "./product";
 
@@ -63,29 +62,9 @@ async function reportFrom(
 		name: string;
 		session: "cause" | "nocause" | "not-signed-in" | "failure";
 	},
-	world: {
-		alertmanager: Parameters<typeof fireIncident>[1];
-		deliverWebhook: Parameters<typeof fireIncident>[2];
-		unique: (n: string) => string;
-	},
 	done: (status: string) => boolean,
 ) {
-	// fireIncident picks among product.ts's sessions; these reports have their own.
-	await ensureService(page, { ...LIVE, trigger: "always" });
-	const labels = {
-		alertname: world.unique(o.name),
-		severity: "critical",
-		service: LIVE.name,
-	};
-	const listed = world.alertmanager.fire({
-		labels,
-		annotations: { summary: `fake-session:${o.session}` },
-	});
-	await world.deliverWebhook([listed.fingerprint]);
-	const made = {
-		...(await incidentByTitle(page, labels.alertname)),
-		labels,
-	};
+	const made = await storedAlertCase(page, { ...o, service: LIVE });
 	await waitForRun(
 		page,
 		made.id,
@@ -449,11 +428,10 @@ Then(
 
 Given(
 	"INC-1's run finished naming {string}",
-	async ({ page, alertmanager, deliverWebhook, unique }, cause: string) => {
+	async ({ page, unique }, cause: string) => {
 		await reportFrom(
 			page,
-			{ name: "PaymentsCheckoutErrorRate", session: "cause" },
-			{ alertmanager, deliverWebhook, unique },
+			{ name: unique("PaymentsCheckoutErrorRate"), session: "cause" },
 			finished,
 		);
 		expect(cause).toBe("Checkout calls the payment provider with no timeout");
@@ -542,11 +520,10 @@ Then('"Export" is in the header\'s menu', async ({ page }) => {
 
 Given(
 	"the run finished with no root cause and one supported finding",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, unique }) => {
 		await reportFrom(
 			page,
-			{ name: "BooklogrApiLatencyP99High", session: "nocause" },
-			{ alertmanager, deliverWebhook, unique },
+			{ name: unique("BooklogrApiLatencyP99High"), session: "nocause" },
 			finished,
 		);
 		await openReport(page);
@@ -583,11 +560,10 @@ Then('a refused query appears under "Not checked"', async ({ page }) => {
 
 Given(
 	/^the run failed with "(.+)"$/,
-	async ({ page, alertmanager, deliverWebhook, unique }, _error: string) => {
+	async ({ page, unique }, _error: string) => {
 		await reportFrom(
 			page,
-			{ name: "BooklogrDbPoolExhausted", session: "not-signed-in" },
-			{ alertmanager, deliverWebhook, unique },
+			{ name: unique("BooklogrDbPoolExhausted"), session: "not-signed-in" },
 			failed,
 		);
 	},
@@ -613,34 +589,31 @@ Then('the run strip offers "Retry"', async ({ page }) => {
 	await expect(page.getByTestId("run-strip-retry")).toHaveText("Retry");
 });
 
-Given(
-	"the run was stopped",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("StoppedRun"),
-			service: LIVE,
-			session: "live",
-		});
-		w(page).inc = made;
-		const running = await waitForRun(
-			page,
-			made.id,
-			(r) => r.status === "running",
-			"the live run",
-		);
-		// claude-agent-acp resumes (@prismalens/config harness.ts), so cancelling
-		// a real run here, rather than mocking the status, exercises the same
-		// resumable computation a reopened session relies on (#747).
-		const res = await page.request.post(`/api${threadPath(running.id)}/cancel`);
-		expect(res.ok(), await res.text()).toBe(true);
-		await waitForRun(
-			page,
-			made.id,
-			(r) => r.status === "cancelled",
-			"the stopped run",
-		);
-	},
-);
+Given("the run was stopped", async ({ page, unique }) => {
+	const made = await storedAlertCase(page, {
+		name: unique("StoppedRun"),
+		service: LIVE,
+		session: "live",
+	});
+	w(page).inc = made;
+	const running = await waitForRun(
+		page,
+		made.id,
+		(r) => r.status === "running",
+		"the live run",
+	);
+	// claude-agent-acp resumes (@prismalens/config harness.ts), so cancelling
+	// a real run here, rather than mocking the status, exercises the same
+	// resumable computation a reopened session relies on (#747).
+	const res = await page.request.post(`/api${threadPath(running.id)}/cancel`);
+	expect(res.ok(), await res.text()).toBe(true);
+	await waitForRun(
+		page,
+		made.id,
+		(r) => r.status === "cancelled",
+		"the stopped run",
+	);
+});
 
 Then(
 	'I read "No report" and when it was stopped, with a link to the conversation, and the box there offers to continue where the agent can reopen its session',
@@ -666,11 +639,10 @@ Then(
 
 Given(
 	"the run failed after 9 minutes with findings in the conversation",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, unique }) => {
 		await reportFrom(
 			page,
-			{ name: "BooklogrQueueLag", session: "failure" },
-			{ alertmanager, deliverWebhook, unique },
+			{ name: unique("BooklogrQueueLag"), session: "failure" },
 			failed,
 		);
 	},
@@ -695,12 +667,11 @@ Then(
 
 Given(
 	"a phone at 390 px and INC-1's report names a cause",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
+	async ({ page, unique }) => {
 		await page.setViewportSize({ width: 390, height: 844 });
 		await reportFrom(
 			page,
-			{ name: "PaymentsCheckoutErrorRate", session: "cause" },
-			{ alertmanager, deliverWebhook, unique },
+			{ name: unique("PaymentsCheckoutErrorRate"), session: "cause" },
 			finished,
 		);
 	},
@@ -743,16 +714,13 @@ Given(
 	},
 );
 
-When(
-	"a run starts on it",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("ClaudeNotSignedIn"),
-			service: LIVE,
-		});
-		w(page).inc = made;
-	},
-);
+When("a run starts on it", async ({ page, unique }) => {
+	const made = await storedAlertCase(page, {
+		name: unique("ClaudeNotSignedIn"),
+		service: LIVE,
+	});
+	w(page).inc = made;
+});
 
 Then(
 	'within a minute the card is in "Needs you" reading "Run failed"',

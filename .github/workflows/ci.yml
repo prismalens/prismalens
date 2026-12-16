@@ -576,19 +576,9 @@ jobs:
         run: sh scripts/packed-smoke.sh tarballs
 
   packed-intake:
-    # Unit F on the 2026-09-13 gap study on #337 (#630), extended to the
-    # unattended gate (2026-09-17): does a real alert source reach an incident
-    # on the packed tarball, and does the app then investigate it on its own?
-    # `packed-smoke` proves the tarball boots; this proves a webhook delivery
-    # becomes an open incident, an investigation starts without a human and
-    # completes with a report citing real paths, and a resolution closes the
-    # incident. On PRs the harness is the scripted fake ACP agent installed as
-    # `opencode` (scripts/fakes/sessions/intake.json), so a red run means the
-    # code is wrong, not that a free model was slow or refused (#884). The
-    # repository under investigation is a small built-in fixture (#876).
-    # `PACKED_INTAKE_AGENT=live` runs the same script on the pinned OpenCode and
-    # the keyless model; `packed-intake-live` below runs it that way.
-    #
+    # The manual case and the automatic investigation both check citations
+    # against a real repository. The sender also exercises resolution and refiring.
+    # The scripted agent keeps the required checks independent of a live model.
     # REQUIRED: in `ci-gate`'s `needs` (#920, operator ruling 2026-10-24).
     name: "Tarball: unattended run and home layout (${{ matrix.os }})"
     needs: [pack, changes]
@@ -614,7 +604,7 @@ jobs:
           name: npm-tarballs
           path: tarballs
 
-      - name: Prometheus webhook to incident, unattended investigation, and back to resolved
+      - name: Manual report, alert delivery and restart recovery
         if: runner.os == 'Linux'
         env:
           PACKED_INTAKE_AGENT: fake
