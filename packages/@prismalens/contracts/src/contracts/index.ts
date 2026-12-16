@@ -71,7 +71,6 @@ export { threadTreeContract } from "./thread-tree.js";
 export { threadsContract } from "./threads.js";
 export { timelineContract } from "./timeline.js";
 export { usageContract } from "./usage.js";
-export { webhooksContract } from "./webhooks.js";
 
 import { agentsContract } from "./agents.js";
 // Re-import for combined contract
@@ -106,7 +105,6 @@ import { threadTreeContract } from "./thread-tree.js";
 import { threadsContract } from "./threads.js";
 import { timelineContract } from "./timeline.js";
 import { usageContract } from "./usage.js";
-import { webhooksContract } from "./webhooks.js";
 
 /**
  * Combined API contract
@@ -131,7 +129,6 @@ export type Contract = {
 	runWorkspaces: typeof runWorkspacesContract;
 	schedules: typeof schedulesContract;
 	services: typeof servicesContract;
-	webhooks: typeof webhooksContract;
 	events: typeof eventsContract;
 	timeline: typeof timelineContract;
 	integrations: typeof integrationsContract;
@@ -168,7 +165,6 @@ export const contract: Contract = {
 	runWorkspaces: runWorkspacesContract,
 	schedules: schedulesContract,
 	services: servicesContract,
-	webhooks: webhooksContract,
 	events: eventsContract,
 	timeline: timelineContract,
 	integrations: integrationsContract,

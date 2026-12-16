@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { createServer } from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	type FakeAlertmanager,
@@ -46,45 +45,6 @@ describe("the fake Alertmanager", () => {
 		am.restart();
 		const after = await (await fetch(`${am.url}/api/v2/status`)).json();
 		expect(Date.now() - Date.parse(after.uptime)).toBeLessThan(5_000);
-	});
-
-	it("posts a v4 group notification: firing alerts, then those cleared since the last post as resolved", async () => {
-		const received: Array<{ auth?: string; body: Record<string, unknown> }> = [];
-		const sink = createServer((req, res) => {
-			let raw = "";
-			req.on("data", (c) => {
-				raw += c;
-			});
-			req.on("end", () => {
-				received.push({ auth: req.headers.authorization, body: JSON.parse(raw) });
-				res.end("{}");
-			});
-		});
-		await new Promise<void>((r) => sink.listen(0, "127.0.0.1", r));
-		try {
-			const { port } = sink.address() as { port: number };
-			const hook = `http://127.0.0.1:${port}/api/webhooks/prometheus`;
-
-			am = await startFakeAlertmanager();
-			const a = am.fire({ labels: { alertname: "HighLatency", service: "api" } });
-			am.fire({ labels: { alertname: "HighLatency", service: "web" } });
-			await am.post(hook, "t0ken");
-			am.clear(a.fingerprint);
-			await am.post(hook, "t0ken");
-
-			expect(received[0].auth).toBe("Bearer t0ken");
-			expect(received[0].body).toMatchObject({
-				version: "4",
-				status: "firing",
-				commonLabels: { alertname: "HighLatency" },
-			});
-			expect(received[0].body.alerts).toHaveLength(2);
-			const second = received[1].body.alerts as Array<{ status: string; fingerprint: string }>;
-			expect(second.map((x) => x.status).sort()).toEqual(["firing", "resolved"]);
-			expect(second.find((x) => x.status === "resolved")?.fingerprint).toBe(a.fingerprint);
-		} finally {
-			await new Promise<void>((r) => sink.close(() => r()));
-		}
 	});
 });
 

@@ -4,5 +4,5 @@ Feature: Live updates
 
   Scenario: A new incident appears without a reload
     Given the Inbox is open
-    When Alertmanager fires "BoardLiveArrival"
+    When another client opens the incident "BoardLiveArrival"
     Then an incident for "BoardLiveArrival" appears within 5 seconds without a reload

@@ -99,12 +99,7 @@ export const INTEGRATION_KINDS = [
 	"render",
 	"other",
 ] as const;
-export const INVESTIGATION_TRIGGERS = [
-	"manual",
-	"webhook",
-	"chat",
-	"other",
-] as const;
+export const INVESTIGATION_TRIGGERS = ["manual", "chat", "other"] as const;
 export const INVESTIGATION_STATES = [
 	"completed",
 	"failed",
@@ -129,11 +124,6 @@ export const ERROR_CLASSES = [
 	"other",
 ] as const;
 
-/**
- * `Investigation.triggerType` reduced to how the run was asked for. The stored
- * vocabulary is wider than the two cases that matter, and `other` keeps this a
- * closed enum rather than labelling an unmapped trigger as a webhook.
- */
 export function triggerFor(
 	triggerType?: string | null,
 	kind?: string | null,
@@ -141,13 +131,6 @@ export function triggerFor(
 	// A chat run is started by a person's message, whatever its trigger row says (#673).
 	if (kind === "chat") return "chat";
 	if (triggerType === "manual") return "manual";
-	if (
-		triggerType === "auto_critical" ||
-		triggerType === "auto_tier" ||
-		triggerType === "alert_threshold"
-	) {
-		return "webhook";
-	}
 	return "other";
 }
 

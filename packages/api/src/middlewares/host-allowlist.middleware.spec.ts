@@ -254,35 +254,6 @@ describe("createHostAllowlistMiddleware", () => {
 		expect(h.status).toHaveBeenCalledWith(403);
 	});
 
-	it("exempts webhook routes from the Origin check but not the Host check", () => {
-		const withExemption = createHostAllowlistMiddleware({
-			allowedHostnames: ["localhost"],
-			originExemptPathPrefixes: ["/api/webhooks/"],
-		});
-
-		withExemption(
-			request(
-				{ host: "localhost:3001", origin: "https://hoppscotch.io" },
-				"/api/webhooks/prometheus",
-			),
-			h.res,
-			h.next,
-		);
-		expect(h.next).toHaveBeenCalledOnce();
-
-		const second = harness();
-		withExemption(
-			request(
-				{ host: "evil.example", origin: "https://hoppscotch.io" },
-				"/api/webhooks/prometheus",
-			),
-			second.res,
-			second.next,
-		);
-		expect(second.next).not.toHaveBeenCalled();
-		expect(second.status).toHaveBeenCalledWith(403);
-	});
-
 	it("is a no-op when explicitly disabled", () => {
 		const disabled = createHostAllowlistMiddleware({
 			allowedHostnames: [],

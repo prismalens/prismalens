@@ -2,17 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { execFileSync } from "node:child_process";
-import {
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
-import { secretPath } from "@prismalens/config";
 import type {
 	Schedule,
 	ScheduleInput,
@@ -178,15 +171,6 @@ export class ScenarioApp {
 		return this.app.get(PrismaService);
 	}
 
-	/** Intake's service lookup, so a scenario can make one of its database writes fail (#1222). */
-	async alertMapping() {
-		if (!this.app) throw new Error("PrismaLens is not running");
-		const { AlertMappingService } = await import(
-			"../../../src/modules/alert-mapping/alert-mapping.service.js"
-		);
-		return this.app.get(AlertMappingService);
-	}
-
 	/** Runs one dispatch pass: the loop has no poll timer, so a job moved to now waits for one (#981). */
 	async tick(): Promise<void> {
 		if (!this.app) throw new Error("PrismaLens is not running");
@@ -228,17 +212,6 @@ export class ScenarioApp {
 			maxRetries: 10,
 			retryDelay: 200,
 		});
-	}
-
-	get webhookUrl(): string {
-		return `${this.url}/api/webhooks/prometheus`;
-	}
-
-	get webhookToken(): string {
-		return readFileSync(
-			secretPath(DATA_DIR, "PRISMALENS_WEBHOOK_SECRET"),
-			"utf8",
-		).trim();
 	}
 
 	async scheduledRun(

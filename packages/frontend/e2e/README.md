@@ -31,7 +31,7 @@ const made = await storedAlertCase(page, {
 });
 ```
 
-Fixtures from `steps/fixtures.ts`: `alertmanager`, `deliverWebhook`, `unique` (alert names unique per scenario, so parallel scenarios never see each other's), `agents` (install or hide the fake agents for one scenario), `release` and `hold` (let a held run go on to its report).
+Fixtures from `steps/fixtures.ts`: `alertmanager`, `unique` (alert names unique per scenario, so parallel scenarios never see each other's), `agents` (install or hide the fake agents for one scenario), `release` and `hold` (let a held run go on to its report).
 
 Tags:
 - `@responsive` also runs the feature on the `Pixel 7` and `iPad (gen 7)` projects, nightly in `e2e-browser-mobile.yml`. Tag a feature whose layout matters on a phone.
@@ -40,7 +40,7 @@ Tags:
 
 ## The fakes
 
-- `scripts/fakes/fake-alertmanager.mjs`: `fire(alert)` lists an alert, `clear(fingerprint)` drops it, `restart()` empties the list, `post(webhookUrl, token)` sends one v4 group notification (listed alerts firing, cleared ones resolved).
+- `scripts/fakes/fake-alertmanager.mjs`: `fire(alert)` lists an alert, `clear(fingerprint)` drops it, `restart()` empties the list.
 - `scripts/fakes/fake-acp-agent.mjs`: on PATH as `opencode`, `claude-agent-acp` and `claude`, it replays `success` from `scripts/fakes/sessions/` by default. Put `fake-session:<name>` in an alert's name or annotations to pick another session for that run. A follow-up reopens the same session.
 
 ## Running

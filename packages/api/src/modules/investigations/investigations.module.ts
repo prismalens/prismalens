@@ -17,8 +17,6 @@ import { TimelineModule } from "../timeline/timeline.module.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { ContextPackService } from "./context-pack.service.js";
 import { InvestigationStreamController } from "./investigation-stream.controller.js";
-import { InvestigationTriggerService } from "./investigation-trigger.service.js";
-import { InvestigationUpdateService } from "./investigation-update.service.js";
 import { InvestigationsController } from "./investigations.controller.js";
 import { InvestigationsService } from "./investigations.service.js";
 import { StreamRelayService } from "./stream-relay.service.js";
@@ -41,8 +39,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 	controllers: [InvestigationsController, InvestigationStreamController],
 	providers: [
 		InvestigationsService,
-		InvestigationTriggerService,
-		InvestigationUpdateService,
 		StreamRelayService,
 		ContextPackService,
 		AttachmentsService,
@@ -61,8 +57,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 		ComposerModule,
 		AttachmentsService,
 		InvestigationsService,
-		InvestigationTriggerService,
-		InvestigationUpdateService,
 		StreamRelayService,
 		ContextPackService,
 		ThreadWindowService,

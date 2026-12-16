@@ -5,7 +5,6 @@ import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { WEBHOOK_RUNTIME_PATH_PREFIX } from "../shared/constants/routes.js";
 import { createCrossSiteMiddleware } from "./cross-site.middleware.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 31 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -36,7 +35,6 @@ beforeAll(async () => {
 	app.use(
 		createCrossSiteMiddleware({
 			cookieName: () => "pl_dev",
-			exemptPathPrefixes: [WEBHOOK_RUNTIME_PATH_PREFIX],
 		}),
 	);
 	app.use((_req, res) => {
@@ -112,16 +110,6 @@ describe("cross-site middleware", () => {
 		expect(await send({ "content-type": "text/plain;charset=UTF-8" })).toBe(
 			415,
 		);
-	});
-
-	it("leaves signed webhook posts alone", async () => {
-		expect(
-			await send(
-				{ "content-type": "text/plain", cookie: "pl_dev=t" },
-				"POST",
-				"/api/webhooks/abc",
-			),
-		).toBe(200);
 	});
 
 	it("refuses a same-site multipart post with the device cookie to device pairing", async () => {

@@ -26,11 +26,6 @@ export interface FakeAlertmanager {
 	clear(fingerprint: string): boolean;
 	restart(at?: Date): void;
 	setStartedAt(at: Date): void;
-	post(
-		webhookUrl: string,
-		token: string,
-		opts?: { only?: string[] },
-	): Promise<Response>;
 	close(): Promise<void>;
 }
 

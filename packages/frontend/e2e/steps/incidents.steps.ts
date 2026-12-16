@@ -3,7 +3,12 @@
 
 import { expect } from "@playwright/test";
 import { Given, Then, When } from "./fixtures";
-import { readableTitle, sidewaysFaults } from "./product";
+import {
+	QUIET,
+	readableTitle,
+	sidewaysFaults,
+	storedAlertCase,
+} from "./product";
 
 let navigations = 0;
 
@@ -23,12 +28,13 @@ Given("the Inbox is open", async ({ page }) => {
 });
 
 When(
-	"Alertmanager fires {string}",
-	async ({ alertmanager, deliverWebhook, unique }, name: string) => {
-		alertmanager.fire({
-			labels: { alertname: unique(name), severity: "warning" },
+	"another client opens the incident {string}",
+	async ({ page, unique }, name: string) => {
+		await storedAlertCase(page, {
+			name: unique(name),
+			service: QUIET,
+			quiet: true,
 		});
-		await deliverWebhook();
 	},
 );
 

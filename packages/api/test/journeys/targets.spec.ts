@@ -114,10 +114,9 @@ describe("Finding the tarball", () => {
 });
 
 describe("The journey list", () => {
-	it("Given the journeys every target runs, When they are listed, Then they are the three core journeys, each under its own name", () => {
+	it("Given the journeys every target runs, When they are listed, Then they are the two core journeys, each under its own name", () => {
 		expect(journeys.map((j) => j.name)).toEqual([
 			"case-to-report",
-			"alert-to-report",
 			"restart-resumes",
 		]);
 	});

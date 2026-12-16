@@ -18,9 +18,8 @@ import { Given, Then, When } from "./fixtures";
 import {
 	acknowledge,
 	cardOf,
+	clearStoredAlert,
 	detail,
-	ensureService,
-	fireIncident,
 	LIVE,
 	type Made,
 	openBoard,
@@ -39,8 +38,6 @@ interface World {
 	named: Record<string, Made>;
 	page?: Page;
 	prefix?: string;
-	startedAt?: number;
-	refire?: Made;
 	boundary?: number;
 	runs?: number;
 }
@@ -153,16 +150,13 @@ Then("within 2 seconds the row is in the inbox", async ({ page }) => {
 
 Then(
 	"the row is marked new, and a second arrival a second later is marked new while the first one's mark ends",
-	async ({ page, alertmanager, deliverWebhook, unique, $test }) => {
+	async ({ page, unique, $test }) => {
 		$test.slow();
 		const first = cardOf(page, inc(page).title);
 		await expect(first).toHaveAttribute("data-new", "");
 		await page.waitForTimeout(1_000);
 		const title = unique("BoardSecondArrival");
-		const listed = alertmanager.fire({
-			labels: { alertname: title, severity: "critical", service: QUIET.name },
-		});
-		await deliverWebhook([listed.fingerprint]);
+		await storedAlertCase(page, { name: title, service: QUIET, quiet: true });
 		const second = cardOf(page, title);
 		await expect(second).toHaveAttribute("data-new", "", { timeout: 3_000 });
 		// The second arrival's refetch must not cancel the first row's mark.
@@ -281,19 +275,6 @@ Given(
 	},
 );
 
-Given(
-	"a paired browser at {int} px on a workspace with INC-1 open and an Alertmanager run in progress",
-	async ({ page, alertmanager, deliverWebhook, unique }, width: number) => {
-		await page.setViewportSize({ width, height: 900 });
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("BooklogrQueueLag"),
-			service: LIVE,
-			session: "live",
-		});
-		await workingCase(page, made);
-	},
-);
-
 When("the run finishes with a report", async ({ page, release }) => {
 	release(inc(page).title);
 	await waitForRun(
@@ -303,24 +284,6 @@ When("the run finishes with a report", async ({ page, release }) => {
 		"the report",
 	);
 });
-
-When(
-	"the alert clears in Alertmanager",
-	async ({ page, alertmanager, deliverWebhook }) => {
-		const fp = alertmanager
-			.alerts()
-			.find((a) => a.labels.alertname === inc(page).title)?.fingerprint;
-		alertmanager.clear(fp ?? "");
-		await deliverWebhook();
-		await waitFor(
-			async () =>
-				(await detail(page, inc(page).id)).status === "resolved"
-					? true
-					: undefined,
-			"the source to clear the alert",
-		);
-	},
-);
 
 When("I resolve INC-1 with a cause", async ({ page }) => {
 	await openBoard(page);
@@ -336,30 +299,25 @@ When("I resolve INC-1 with a cause", async ({ page }) => {
 	await expect(page.getByTestId("header-reopen")).toBeVisible();
 });
 
-When(
-	"an Alertmanager delivery for a new alert arrives",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		await openBoard(page);
-		// A row is new only after the inbox's first paint: one in its first load never glows (#891).
-		await expect(page.getByTestId("inbox")).not.toHaveAttribute(
-			"aria-busy",
-			"true",
-		);
-		await page
-			.waitForResponse((r) => r.url().includes("/api/live/changes"), {
-				timeout: 15_000,
-			})
-			.catch(() => undefined);
-		await ensureService(page, { ...QUIET, trigger: "never" });
-		const title = unique("BoardArrival");
-		const listed = alertmanager.fire({
-			labels: { alertname: title, severity: "critical", service: QUIET.name },
-		});
-		w(page).startedAt = Date.now();
-		await deliverWebhook([listed.fingerprint]);
-		w(page).inc = { id: "", number: 0, title, labels: {} };
-	},
-);
+When("a new incident arrives", async ({ page, unique }) => {
+	await openBoard(page);
+	// A row is new only after the inbox's first paint: one in its first load never glows (#891).
+	await expect(page.getByTestId("inbox")).not.toHaveAttribute(
+		"aria-busy",
+		"true",
+	);
+	await page
+		.waitForResponse((r) => r.url().includes("/api/live/changes"), {
+			timeout: 15_000,
+		})
+		.catch(() => undefined);
+	const title = unique("BoardArrival");
+	w(page).inc = await storedAlertCase(page, {
+		name: title,
+		service: QUIET,
+		quiet: true,
+	});
+});
 
 Given("the viewport is {int} px wide", async ({ page }, width: number) => {
 	await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
@@ -1030,36 +988,19 @@ Then("the alert reads resolved with the incident", async ({ page }) => {
 	await expect(page.getByTestId("alert-state")).toHaveText("Cleared");
 });
 
-Given(
-	"INC-1 is Acknowledged",
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("CheckoutSlow"),
-			service: QUIET,
-			quiet: true,
-		});
-		await acknowledge(page, made.id);
-		w(page).inc = made;
-	},
-);
+Given("INC-1 is Acknowledged", async ({ page, unique }) => {
+	const made = await storedAlertCase(page, {
+		name: unique("CheckoutSlow"),
+		service: QUIET,
+		quiet: true,
+	});
+	await acknowledge(page, made.id);
+	w(page).inc = made;
+});
 
-When(
-	"the source resolves its alert",
-	async ({ page, alertmanager, deliverWebhook }) => {
-		const fp = alertmanager
-			.alerts()
-			.find((a) => a.labels.alertname === inc(page).title)?.fingerprint;
-		alertmanager.clear(fp ?? "");
-		await deliverWebhook();
-		await waitFor(
-			async () =>
-				(await detail(page, inc(page).id)).status === "resolved"
-					? true
-					: undefined,
-			"Alerts cleared",
-		);
-	},
-);
+When("the stored alert clears", async ({ page }) => {
+	await clearStoredAlert(page, inc(page).id);
+});
 
 Then(
 	'the band reads "Alerts cleared" with "Resolve" as its action and INC-1 sits under "Alerts cleared"',
@@ -1085,135 +1026,6 @@ Given("INC-1 is Resolved with a cause", async ({ page, unique }) => {
 	await resolveIncident(page, made.id, { actualCause: "pool capped at 10" });
 	w(page).inc = made;
 });
-
-Given(
-	"INC-1 is Resolved with cause {string}",
-	async ({ page, alertmanager, deliverWebhook, unique }, cause: string) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("PoolCapped"),
-			service: QUIET,
-			quiet: true,
-		});
-		await resolveIncident(page, made.id, {
-			actualCause: cause,
-		});
-		w(page).inc = made;
-	},
-);
-
-When(
-	"the same alert fires again",
-	async ({ page, alertmanager, deliverWebhook }) => {
-		const made = inc(page);
-		alertmanager.fire({ labels: made.labels });
-		await deliverWebhook();
-		w(page).startedAt = Date.now();
-	},
-);
-
-Then(
-	"within 2 seconds a new incident for the same alert is under {string}",
-	async ({ page }, label: string) => {
-		const made = inc(page);
-		await openBoard(page);
-		const rows = cardOf(group(page, label), made.title).filter({
-			hasNot: page.getByText(`INC-${made.number}`, { exact: true }),
-		});
-		await expect(rows.first()).toBeVisible({ timeout: 2_000 });
-		const refire = (await detail(page, made.id)).refiredAs;
-		expect(refire).toBeTruthy();
-		w(page).refire = {
-			id: refire?.id ?? "",
-			number: refire?.number ?? 0,
-			title: made.title,
-			labels: made.labels,
-		};
-	},
-);
-
-Then(
-	"the new incident's Overview reads {string} as {string}",
-	async ({ page }, term: string, value: string) => {
-		// With no run the overview holds the impact; with one it is the run page's Incident tab (#1020).
-		await visit(page, `/incidents/${w(page).refire?.id}`);
-		await expect(page.getByTestId("situation").first()).toBeVisible();
-		if (!(await page.getByTestId("incident-overview").isVisible())) {
-			await page.getByTestId("details-toggle").click();
-			await page.getByTestId("panel-tab-kind").click();
-		}
-		const impact = page.getByTestId("impact-no-source");
-		await expect(impact.locator("dt", { hasText: term })).toBeVisible();
-		await expect(
-			impact
-				.locator("div", { has: page.locator("dt", { hasText: term }) })
-				.locator("dd"),
-		).toHaveText(value);
-	},
-);
-
-// The refire carries INC-1's title, so INC-1 is told apart by its number.
-Then(
-	"INC-1 stays Resolved, in Recently resolved reading {string}",
-	async ({ page }, word: string) => {
-		const ours = page.getByText(`INC-${inc(page).number}`, { exact: true });
-		await openBoard(page);
-		await expect(
-			page
-				.getByTestId("recently-resolved")
-				.getByTestId("recent-row")
-				.filter({ has: ours }),
-		).toContainText(word);
-		await expect(
-			page
-				.getByTestId("needs-you")
-				.getByTestId("inbox-row")
-				.filter({ has: ours }),
-		).toHaveCount(0);
-	},
-);
-
-Given(
-	'INC-1 reads "Alerts cleared" and the flap window is open',
-	async ({ page, alertmanager, deliverWebhook, unique }) => {
-		const made = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("QueueFlap"),
-			service: QUIET,
-			quiet: true,
-		});
-		w(page).inc = made;
-		const fp = alertmanager
-			.alerts()
-			.find((a) => a.labels.alertname === made.title)?.fingerprint;
-		alertmanager.clear(fp ?? "");
-		await deliverWebhook();
-		await waitFor(
-			async () =>
-				(await detail(page, made.id)).status === "resolved" ? true : undefined,
-			"Alerts cleared",
-		);
-	},
-);
-
-Then(
-	"INC-1 is under {string} reading {string} and the band reads {string}",
-	async ({ page }, label: string, word: string, _band: string) => {
-		await waitFor(
-			async () =>
-				(await detail(page, inc(page).id)).status === "triggered"
-					? true
-					: undefined,
-			"the flap to put it back",
-		);
-		await openBoard(page);
-		await expect(
-			cardOf(group(page, label), inc(page).title).getByTestId(
-				"inbox-row-reason",
-			),
-		).toContainText(word);
-		await visit(page, `/incidents/${inc(page).id}`);
-		await expectResolveOffered(page);
-	},
-);
 
 When('I press "Reopen" and confirm', async ({ page }) => {
 	await visit(page, `/incidents/${inc(page).id}`);

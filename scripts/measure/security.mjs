@@ -47,12 +47,6 @@ const CASES = [
 		name: "authenticateDeviceToken returns reason revoked",
 	},
 	{
-		id: "webhook.bad-signature",
-		pkg: "@prismalens/api",
-		file: "src/security-attacks.spec.ts",
-		name: "attack: webhook",
-	},
-	{
 		id: "browser.local-url",
 		pkg: "@prismalens/api",
 		file: "src/security-attacks.spec.ts",

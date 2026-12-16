@@ -357,7 +357,7 @@ describe("TelemetryService (#602)", () => {
 		await service.checkInstallActive();
 		await service.capture("run_started", {
 			harness: "opencode",
-			trigger: "webhook",
+			trigger: "manual",
 		});
 
 		const events = sent();
@@ -387,6 +387,8 @@ describe("TelemetryService (#602)", () => {
 			"run_mode",
 			"trigger",
 		]);
+		expect(propsOf(2).trigger).toBe("manual");
+		expect(propsOf(2).harness).toBe("opencode");
 		expect(events[2].distinct_id).toBe(events[0].distinct_id);
 	});
 
@@ -901,10 +903,6 @@ describe("buckets and classes", () => {
 
 	it("maps a trigger type to how the run was asked for", () => {
 		expect(triggerFor("manual")).toBe("manual");
-		expect(triggerFor("auto_critical")).toBe("webhook");
-		expect(triggerFor("auto_tier")).toBe("webhook");
-		expect(triggerFor("alert_threshold")).toBe("webhook");
-		// Neither, rather than mislabelled as a webhook.
 		expect(triggerFor("scheduled")).toBe("other");
 		expect(triggerFor(null)).toBe("other");
 		// A chat run says so, whatever started it (#673).

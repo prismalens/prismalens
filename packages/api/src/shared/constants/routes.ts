@@ -36,9 +36,3 @@ export const API_ROUTE_OPTIONS = {
  * own `docs` field always pointed anyway.
  */
 export const API_GLOBAL_PREFIX_EXCLUDE = ["health"];
-
-/** Express-5 wildcard matching every webhook route, without the global prefix. */
-export const WEBHOOK_ROUTE_WILDCARD = "webhooks/*path";
-
-/** Runtime path prefix shared by every webhook route, i.e. what `request.path` starts with. */
-export const WEBHOOK_RUNTIME_PATH_PREFIX = `/${API_GLOBAL_PREFIX}/webhooks/`;

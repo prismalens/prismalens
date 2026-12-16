@@ -4,12 +4,7 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-	type DynamicModule,
-	type MiddlewareConsumer,
-	Module,
-	type NestModule,
-} from "@nestjs/common";
+import { type DynamicModule, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD, REQUEST } from "@nestjs/core";
 import { EventEmitterModule } from "@nestjs/event-emitter";
@@ -23,9 +18,6 @@ import { Logger } from "@prismalens/logger";
 import { LoggerModule } from "@prismalens/logger/nestjs";
 import type { Request } from "express";
 import { AppController } from "./app.controller.js";
-import { WebhookCorsMiddleware } from "./middlewares/webhook-cors.middleware.js";
-import { WebhookRawBodyMiddleware } from "./middlewares/webhook-raw-body.middleware.js";
-import { WEBHOOK_ROUTE_WILDCARD } from "./shared/constants/routes.js";
 
 /**
  * Where the built SPA lives. `pl up` sets PRISMALENS_STATIC_DIR explicitly; the
@@ -38,13 +30,6 @@ function staticRoot(): string {
 	return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "public");
 }
 
-/**
- * Everything is behind the `api` global prefix except `health` and `/`, so the
- * exclusion list below covers the API and the webhook receivers
- * (`/api/webhooks/*`) by construction. They are named anyway: a future route
- * that escapes the prefix must not silently start returning index.html, and
- * `scripts/packed-smoke.sh` asserts each one.
- */
 function staticModule(): DynamicModule[] {
 	const rootPath = staticRoot();
 	if (!existsSync(rootPath)) return [];
@@ -85,7 +70,6 @@ import { TelemetryModule } from "./core/telemetry/telemetry.module.js";
 // Infrastructure modules
 import { DispatchModule } from "./infrastructure/dispatch/dispatch.module.js";
 import { HealthModule } from "./infrastructure/health/health.module.js";
-import { AlertMappingModule } from "./modules/alert-mapping/alert-mapping.module.js";
 // Feature modules
 import { AlertsModule } from "./modules/alerts/alerts.module.js";
 import { AttentionModule } from "./modules/attention/attention.module.js";
@@ -110,7 +94,6 @@ import { ThreadsModule } from "./modules/threads/threads.module.js";
 import { TimelineModule } from "./modules/timeline/timeline.module.js";
 import { UsageModule } from "./modules/usage/usage.module.js";
 import { WakesModule } from "./modules/wakes/wakes.module.js";
-import { WebhooksModule } from "./modules/webhooks/webhooks.module.js";
 import { resolveServiceVersion } from "./shared/utils/service-version.js";
 
 // Create a logger instance for oRPC error handling
@@ -206,7 +189,6 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		RepositoriesModule, // Repository management
 		ImagesModule, // The one image proxy (#1024 E)
 		AlertsModule, // Alert processing
-		AlertMappingModule, // Alert → service lookup (exact label match)
 		IncidentsModule, // Incident management (primary entity)
 		InvestigationsModule, // AI investigation (replaces AnalysisModule)
 		TimelineModule, // Incident timeline
@@ -218,7 +200,6 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		ChangesModule, // What changed around an incident, from its git hosts (#811)
 		ImpactModule, // The Impact chart, live from the alert's own expression (#811)
 		FixesModule, // Stop-the-impact options: applied, undo, check (#811)
-		WebhooksModule, // Webhook ingestion
 		PushModule, // phone push (#859)
 		AttentionModule, // read state, away view, notifications (#1101)
 		RecommendationsModule,
@@ -231,17 +212,4 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		WorkspaceLockShutdownService,
 	],
 })
-export class AppModule implements NestModule {
-	configure(consumer: MiddlewareConsumer) {
-		// Apply permissive CORS middleware only to webhook routes
-		// This allows browser-based testing tools while keeping main API restricted
-		if (getConfig().PRISMALENS_CORS_WEBHOOK_OPEN) {
-			consumer.apply(WebhookCorsMiddleware).forRoutes(WEBHOOK_ROUTE_WILDCARD);
-		}
-
-		// Capture raw request bytes on webhook routes so the signature guards can
-		// verify what the sender actually signed. Scoped to webhooks: every other
-		// route keeps the untouched stream that oRPC reads itself.
-		consumer.apply(WebhookRawBodyMiddleware).forRoutes(WEBHOOK_ROUTE_WILDCARD);
-	}
-}
+export class AppModule {}
