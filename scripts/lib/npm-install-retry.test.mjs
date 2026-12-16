@@ -11,8 +11,8 @@ function fake(results) {
 	return {
 		calls,
 		slept,
-		run: (cmd, args) => {
-			calls.push([cmd, ...args]);
+		run: (cmd, args, options) => {
+			calls.push([cmd, ...args, options.env?.npm_config_prefer_online]);
 			return results.shift();
 		},
 		sleep: (s) => slept.push(s),
@@ -29,13 +29,17 @@ const e404 = {
 		"npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/svix/-/svix-2.9.0.tgz",
 };
 
-test("a propagation 404 is retried with backoff until the install passes", () => {
+test("a propagation failure retries with fresh metadata and backoff", () => {
 	const f = fake([e404, { ...e404, stderr: "npm error code ETARGET" }, ok]);
 	assert.equal(
 		installWithRetry("npm", ["install", "x.tgz"], f),
 		"added 1 package",
 	);
-	assert.equal(f.calls.length, 3);
+	assert.deepEqual(f.calls, [
+		["npm", "install", "x.tgz", undefined],
+		["npm", "install", "x.tgz", "true"],
+		["npm", "install", "x.tgz", "true"],
+	]);
 	assert.deepEqual(f.slept, [15, 30]);
 });
 

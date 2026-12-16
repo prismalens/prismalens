@@ -49,6 +49,11 @@ export function installWithRetry(
 		const hit = RETRYABLE.exec(`${r.stdout}\n${r.stderr}`);
 		if (!hit || attempt >= delays.length)
 			throw new Error(`${command} ${args.join(" ")} exited ${r.status}`);
+		// Revalidate cached package metadata when a sibling package just appeared (#1553).
+		options.env = {
+			...(options.env ?? process.env),
+			npm_config_prefer_online: "true",
+		};
 		log(
 			`::warning::npm hit ${hit[1]}, likely a version still propagating on the registry; retry ${attempt + 1}/${delays.length} in ${delays[attempt]}s`,
 		);
