@@ -361,6 +361,14 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 					preview: `${"y".repeat(3000)} row ${i}`,
 				},
 			});
+		list.push({
+			kind: "harness_tools",
+			...base(BIG + 1),
+			server: "prismalens",
+			turn: "first",
+			connected: false,
+			calls: [],
+		});
 		await insert(big, list);
 	}, 60_000);
 
@@ -408,7 +416,10 @@ describe("The thread window's edges on SQLite (#1101)", () => {
 		);
 		expect(tail.hasBefore).toBe(true);
 		expect(JSON.stringify(tail.items).length).toBeLessThanOrEqual(192 * 1024);
-		expect(tail.hi).toBe(`main:${BIG}`);
+		expect(tail.hi).toBe(`main:${BIG + 1}`);
+		const linked = await pl.api<OpenThread>(`${threadPath(big)}/window?at=150`);
+		expect(linked.page.items.map((i) => i.event.kind)).not.toContain("harness_tools");
+		expect(linked.state.toolConnections).toEqual({ first: false });
 		const around = await pl.api<ThreadPage>(
 			`${threadPath(big)}/window/page?gen=0&around=main:150`,
 		);

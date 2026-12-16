@@ -5,11 +5,7 @@ import { interruptedSentence, isRunStateLive } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Square } from "lucide-react";
 import { RunDot } from "@/components/incidents/RunTree";
-import {
-	runElapsed,
-	runTimed,
-	useRunAgentModel,
-} from "@/components/incidents/run-facts";
+import { runTimed, useRunAgentModel } from "@/components/incidents/run-facts";
 import { RunsMenu } from "@/components/run/RunsMenu";
 import { refRunState, runOutcome, viewName } from "@/components/run/run-labels";
 import { Button } from "@/components/ui/button";
@@ -18,6 +14,7 @@ import { failureWords } from "@/lib/failure-words";
 import { formatElapsed } from "@/lib/format-time";
 import { latestRestart, notResumedReason, resumedDetail } from "@/lib/restart";
 import { askTitle } from "@/lib/run-asks";
+import { runElapsed } from "@/lib/run-elapsed";
 import { stripInlineMarkdown } from "@/lib/strip-inline-markdown";
 import { cn } from "@/lib/utils";
 import type { Overview } from "./use-overview";

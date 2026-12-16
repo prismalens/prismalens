@@ -8,7 +8,12 @@ import {
 } from "@prismalens/config/harness";
 import { compareKeys } from "@prismalens/contracts";
 import { QueryClientContext } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import {
+	Link,
+	useLocation,
+	useNavigate,
+	useSearch,
+} from "@tanstack/react-router";
 import {
 	ChevronLeft,
 	FileDiff,
@@ -180,6 +185,12 @@ import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
 import { threadLanding } from "./thread-landing";
 import { useRewind } from "./use-rewind";
 import { useTranscriptJumps } from "./use-transcript-jumps";
+
+declare module "@tanstack/react-router" {
+	interface HistoryState {
+		stepFileOrigin?: string | undefined;
+	}
+}
 
 /** The confirm loads when an edit, undo or restore opens it, not with the thread's first paint. */
 const RewindDialog = lazyPart(
@@ -530,7 +541,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// Opening pushes, so Back closes the panel; moving inside it replaces (#1024).
 	// A pane opens in a transition: its first render yields instead of blocking the click (#1130).
 	const openPanel = useCallback(
-		(next: PanelSearch) =>
+		(next: PanelSearch, stepFileOrigin?: string) =>
 			startTransition(
 				() =>
 					void navigate({
@@ -546,6 +557,7 @@ export function ThreadPage({ id }: { id: string }) {
 							view: undefined,
 							...next,
 						}),
+						state: { stepFileOrigin },
 						replace: panelOpen,
 					}),
 			),
@@ -569,13 +581,22 @@ export function ThreadPage({ id }: { id: string }) {
 			replace: true,
 		});
 	}, [navigate]);
+	const fromStep = useLocation({
+		select: ({ state }) => state.stepFileOrigin ?? null,
+	});
+	const restoreStep = useRef<string | null>(null);
 	const openFile = useCallback(
-		(f: FileAt) =>
-			openPanel({
-				panel: "files",
-				path: fileParam({ ...f, line: null, end: null }),
-				...(f.line ? { line: f.line } : {}),
-			}),
+		(f: FileAt, origin?: string) => {
+			const path = fileParam({ ...f, line: null, end: null });
+			openPanel(
+				{
+					panel: "files",
+					path,
+					...(f.line ? { line: f.line } : {}),
+				},
+				origin?.startsWith("steps-row-") ? origin : undefined,
+			);
+		},
 		[openPanel],
 	);
 	const openSubagent = useCallback(
@@ -602,12 +623,19 @@ export function ThreadPage({ id }: { id: string }) {
 		(s: RunStep) => stepFile(s, workspace),
 		[workspace],
 	);
+	const jumps = useTranscriptJumps(
+		win,
+		run.steps,
+		landing.at ?? win?.landing ?? undefined,
+		setOpenSteps,
+		!!landing.at,
+	);
 	const steps = useMemo(
 		() => ({
 			all: run.steps,
 			open: openSteps,
 			onToggle: toggleStep,
-			highlight: null,
+			highlight: jumps.highlight,
 			flagged: new Set<number>(),
 			asks: run.asks,
 			fileOf: fileOfStep,
@@ -616,7 +644,15 @@ export function ThreadPage({ id }: { id: string }) {
 				if (f) openFile(f);
 			},
 		}),
-		[run.steps, run.asks, openSteps, toggleStep, fileOfStep, openFile],
+		[
+			run.steps,
+			run.asks,
+			jumps.highlight,
+			openSteps,
+			toggleStep,
+			fileOfStep,
+			openFile,
+		],
 	);
 	const files: EvidenceFiles = useMemo(
 		() => ({
@@ -624,7 +660,7 @@ export function ThreadPage({ id }: { id: string }) {
 			workspace,
 			touched: touchedFiles(run.steps, workspace, []),
 			viewing,
-			onOpen: (f) => openFile(f),
+			onOpen: openFile,
 			onClose: () => openPanel({ panel: "changes" }),
 			backLabel: "Back to files",
 			reads: viewing ? readsOf(viewing, run.steps, workspace) : [],
@@ -662,14 +698,68 @@ export function ThreadPage({ id }: { id: string }) {
 	}, [idle, queryClient, id]);
 	const statuses = useThreadStatuses([id]);
 	const declineAsk = useAnswerAsk();
-	const jumps = useTranscriptJumps(
-		win,
-		run.steps,
-		landing.at ?? win?.landing ?? undefined,
-		setOpenSteps,
-		!!landing.at,
-	);
 	const { goTo } = jumps;
+	const focusStep = useRef<number | null>(null);
+	const wasSheet = useRef(false);
+	useEffect(() => {
+		const closed = wasSheet.current && !panelOpen;
+		wasSheet.current = phone && panelOpen;
+		if (!closed || focusStep.current !== null) return;
+		const frame = requestAnimationFrame(() => {
+			if (document.activeElement === document.body)
+				document
+					.querySelector<HTMLElement>(
+						'[data-testid="thread-page"] header [data-testid="thread-menu"]',
+					)
+					?.focus();
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [panelOpen, phone]);
+	const jumpStep = (n: number) => {
+		focusStep.current = n;
+		if (phone) closePanel();
+		jumps.jumpStep(n);
+	};
+	useEffect(() => {
+		if (
+			search.panel !== "thread" ||
+			search.section !== "steps" ||
+			!restoreStep.current
+		)
+			return;
+		const row = restoreStep.current;
+		restoreStep.current = null;
+		const frame = requestAnimationFrame(() =>
+			document.getElementById(row)?.focus(),
+		);
+		return () => cancelAnimationFrame(frame);
+	}, [search.panel, search.section]);
+	useEffect(() => {
+		const n = focusStep.current;
+		if (
+			n === null ||
+			!jumps.target ||
+			jumps.highlight !== n ||
+			(phone && panelOpen)
+		)
+			return;
+		// A windowed transcript may mount the target after the sheet has closed.
+		let frame: number;
+		const focus = () => {
+			const button = document.querySelector<HTMLElement>(
+				`#step-${n} [data-testid=step-toggle]`,
+			);
+			if (!button) {
+				frame = requestAnimationFrame(focus);
+				return;
+			}
+			focusStep.current = null;
+			button.focus({ preventScroll: true });
+			button.scrollIntoView({ block: "center" });
+		};
+		frame = requestAnimationFrame(focus);
+		return () => cancelAnimationFrame(frame);
+	}, [jumps.highlight, jumps.target, phone, panelOpen]);
 	const itemsRef = useRef(items);
 	itemsRef.current = items;
 	useEffect(() => {
@@ -1226,28 +1316,35 @@ export function ThreadPage({ id }: { id: string }) {
 				/>
 			)
 		) : at === "files" ? (
-			workspace && at === tab && viewing ? (
-				<FileView
-					runId={id}
-					threadId={id}
-					workspace={workspace}
-					repo={viewing.repo}
-					path={viewing.path}
-					line={viewing.line}
-					live={run.isActive}
-					onBack={() => openPanel({ panel: "files" })}
-					backLabel="Files"
-					onShowChanges={() =>
-						openPanel({
-							panel: "changes",
-							path: `${viewing.repo}:${viewing.path}`,
-							...(viewing.line ? { line: viewing.line } : {}),
-						})
-					}
-				/>
-			) : (
-				<FilesPane files={files} onJump={() => {}} />
-			)
+			<FilesPane files={files} onJump={() => {}}>
+				{workspace && at === tab && viewing ? (
+					<FileView
+						runId={id}
+						threadId={id}
+						workspace={workspace}
+						repo={viewing.repo}
+						path={viewing.path}
+						line={viewing.line}
+						live={run.isActive}
+						onBack={() => {
+							restoreStep.current = fromStep;
+							openPanel(
+								fromStep
+									? { panel: "thread", section: "steps" }
+									: { panel: "files" },
+							);
+						}}
+						backLabel={fromStep ? "Steps" : "Files"}
+						onShowChanges={() =>
+							openPanel({
+								panel: "changes",
+								path: `${viewing.repo}:${viewing.path}`,
+								...(viewing.line ? { line: viewing.line } : {}),
+							})
+						}
+					/>
+				) : null}
+			</FilesPane>
 		) : at === "browser" ? (
 			<ThreadBrowser threadId={id} />
 		) : at === "new" ? (
@@ -1279,10 +1376,12 @@ export function ThreadPage({ id }: { id: string }) {
 				context={context.data}
 				contextFailed={context.isError}
 				onRetryContext={() => void context.refetch()}
-				harness={harness}
+				harness={inv?.harness ? boxHarness : undefined}
 				onOpenSubagent={openSubagent}
 				live={run.isActive}
 				session={inv?.session}
+				access={knownAccessLevel(inv?.accessLevel)}
+				toolConnections={win?.state?.toolConnections}
 				section={search.section}
 				place={panelPlace}
 				onOpenPr={(prId) =>
@@ -1295,7 +1394,7 @@ export function ThreadPage({ id }: { id: string }) {
 				}
 				steps={
 					run.steps.length ? (
-						<StepsList steps={run.steps} files={files} onJump={toggleStep} />
+						<StepsList steps={run.steps} files={files} onJump={jumpStep} />
 					) : undefined
 				}
 			/>

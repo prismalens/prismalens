@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
-// Areas (#1419): @area:incidents/run
+// Areas (#1419): @area:thread
 
 import { expect, type Page } from "@playwright/test";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
+	deliverLive,
 	hideQueryDevtools,
 	INVESTIGATION_ID,
 	installStreamDouble,
 	RUN_ID,
-	serveAsRunning,
-	serveEventsHistory,
-	serveInvestigationAs,
+	serveChat,
+	WINDOW_GEN,
 } from "./live-stream-fixtures";
 import { settled } from "./settled";
 
@@ -26,8 +26,13 @@ test.skip(
 	"manual probe: set PRISMALENS_E2E_PERF=1",
 );
 
-const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
-const PAGE = `/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`;
+const PAGE = threadPath(INVESTIGATION_ID);
+const stream = `/api${PAGE}/stream`;
+const live = () => ({
+	status: "running",
+	liveTurn: "answer",
+	completedAt: null,
+});
 const IDLE_MS = 10_000;
 const TRACE_S = Number(process.env.PRISMALENS_E2E_PERF_TRACE_S ?? 120);
 const T0 = Date.parse("2026-10-20T10:00:00Z");
@@ -178,15 +183,14 @@ test.describe("run page perf probe (#874)", () => {
 
 	test.beforeEach(async ({ page }) => {
 		await hideQueryDevtools(page);
+		await page.addInitScript(() =>
+			localStorage.setItem("pl.transcriptView", "full"),
+		);
 		await installLoafObserver(page);
 	});
 
 	test("ended 500-event run: load, then 10 s idle", async ({ page }) => {
-		await serveInvestigationAs(page, INVESTIGATION_ID, {
-			status: "completed",
-			report: null,
-		});
-		await serveEventsHistory(page, INVESTIGATION_ID, longRun(250));
+		await serveChat(page, longRun(250));
 		const load = await mark(page);
 		await open(page, 250);
 		report("ended.load", await measure(page, load));
@@ -199,8 +203,7 @@ test.describe("run page perf probe (#874)", () => {
 		page,
 	}) => {
 		await installStreamDouble(page);
-		await serveAsRunning(page);
-		await serveEventsHistory(page, INVESTIGATION_ID, longRun(250));
+		await serveChat(page, longRun(250), live);
 		await open(page, 250);
 
 		let t = await mark(page);
@@ -208,20 +211,22 @@ test.describe("run page perf probe (#874)", () => {
 		report("live.idle10s", await measure(page, t));
 
 		const now = Date.now();
-		const burst = longRun(25, 251, now - 60_000).map((e) => JSON.stringify(e));
+		const burst = longRun(25, 251, now - 60_000).map((event) =>
+			JSON.stringify({ gen: WINDOW_GEN, event }),
+		);
 		t = await mark(page);
 		// 50 tasks queued at once, one per message, the way a replayed SSE chunk is dispatched.
 		await page.evaluate(
-			(frames) =>
+			({ frames, stream }) =>
 				new Promise<void>((done) => {
 					let n = 0;
 					for (const f of frames)
 						setTimeout(() => {
-							window.__liveStream.deliver(f);
+							window.__liveStream.emit(stream, "live", f);
 							if (++n === frames.length) done();
 						}, 0);
 				}),
-			burst,
+			{ frames: burst, stream },
 		);
 		await expect(
 			page.locator('[data-testid="step"][data-step="275"]'),
@@ -230,16 +235,11 @@ test.describe("run page perf probe (#874)", () => {
 		report("live.burst50", await measure(page, t));
 
 		const [call, result] = longRun(1, 276, Date.now() - 1_000);
-		await page.evaluate(
-			(f) => window.__liveStream.deliver(f),
-			JSON.stringify(call),
-		);
+		if (!call || !result) throw new Error("Missing tool call or result");
+		await deliverLive(page, INVESTIGATION_ID, call);
 		await page.waitForTimeout(500);
 		t = await mark(page);
-		await page.evaluate(
-			(f) => window.__liveStream.deliver(f),
-			JSON.stringify(result),
-		);
+		await deliverLive(page, INVESTIGATION_ID, result);
 		await page.waitForTimeout(500);
 		report("live.oneToolResult", await measure(page, t));
 	});
@@ -248,14 +248,13 @@ test.describe("run page perf probe (#874)", () => {
 		page,
 	}) => {
 		await installStreamDouble(page);
-		await serveAsRunning(page);
-		await serveEventsHistory(page, INVESTIGATION_ID, longRun(250));
+		await serveChat(page, longRun(250), live);
 		const firstPages: string[] = [];
 		const rowReads: string[] = [];
 		page.on("request", (r) => {
 			const url = new URL(r.url());
 			if (
-				url.pathname === `/api${threadPath(INVESTIGATION_ID)}/events` &&
+				url.pathname === `/api${threadPath(INVESTIGATION_ID)}/window` &&
 				!url.searchParams.get("cursor")
 			)
 				firstPages.push(url.search);
@@ -263,23 +262,30 @@ test.describe("run page perf probe (#874)", () => {
 				rowReads.push(url.search);
 		});
 		await open(page, 250);
+		await expect(page.locator("html")).toHaveAttribute(
+			"data-live-stream",
+			"up",
+		);
+		expect(firstPages).toHaveLength(1);
 		const before = { firstPages: firstPages.length, rowReads: rowReads.length };
 		const t = await mark(page);
-		// Each run another incident's agent makes writes Investigation rows, which the change stream hints.
+		// Another thread settling sends change hints while this transcript stays open.
 		const deadline = Date.now() + TRACE_S * 1000;
 		let started = 0;
 		while (Date.now() < deadline) {
-			const res = await page.request.post(
-				`/api/incidents/${INCIDENT_ID}/investigate`,
-				{
-					data: { brief: "perf probe hint source" },
+			const res = await page.request.post("/api/threads", {
+				data: {
+					subject: { kind: "none" },
+					text: "perf probe hint source fake-session:echo",
 				},
-			);
-			if (res.ok()) started++;
+			});
+			expect(res.status(), await res.text()).toBe(200);
+			started++;
 			await page.waitForTimeout(
 				Math.min(15_000, Math.max(0, deadline - Date.now())),
 			);
 		}
+		expect(firstPages).toHaveLength(before.firstPages);
 		report("live.trace", {
 			seconds: TRACE_S,
 			runsStarted: started,

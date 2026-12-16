@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { RunWorkspace } from "@prismalens/contracts";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
 	filterSteps,
 	type RunStep,
@@ -160,14 +160,21 @@ export function StepsList({
  * enough, else the tree, and the file in its place with Back.
  */
 export function FilesPane({
+	children,
 	files,
 	onJump,
 }: {
+	children?: ReactNode;
 	files: EvidenceFiles;
 	onJump: (n: number) => void;
 }) {
 	const [mode, setMode] = useState<"touched" | "all">("touched");
 	const { viewing, workspace } = files;
+	const [restore, setRestore] = useState<FileAt | null>(null);
+	useEffect(() => {
+		if (children && viewing) setRestore(viewing);
+	}, [children, viewing]);
+	if (children) return children;
 	return (
 		<div className="flex min-h-0 flex-1 @container">
 			<div
@@ -187,7 +194,10 @@ export function FilesPane({
 							key={m}
 							type="button"
 							aria-pressed={mode === m}
-							onClick={() => setMode(m)}
+							onClick={() => {
+								setRestore(null);
+								setMode(m);
+							}}
 							className={cn(
 								"h-6 rounded-[4px] px-2 text-meta transition-colors duration-(--dur-instant)",
 								mode === m
@@ -202,7 +212,7 @@ export function FilesPane({
 				</fieldset>
 				{!workspace || workspace.repos.length === 0 ? (
 					<p className="px-3 text-text-2">This run read no repository.</p>
-				) : mode === "touched" && files.touched.length === 0 ? (
+				) : mode === "touched" && files.touched.length === 0 && !restore ? (
 					<p className="px-3 text-text-2" data-testid="files-none">
 						This run read no files. All files shows the code it was given.
 					</p>
@@ -214,6 +224,7 @@ export function FilesPane({
 						workspace={workspace}
 						touched={files.touched}
 						selected={viewing}
+						restore={restore}
 						onPick={(f) => files.onOpen(f, "run-files-tree")}
 					/>
 				)}

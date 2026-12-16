@@ -16,7 +16,6 @@ import {
 	evidenceSections,
 	summarySections,
 } from "./run-details";
-import { filterSteps, type RunStep } from "./run-steps";
 
 const report: InvestigationReport = {
 	summary: "get_notes_for_book sorts every note in Python since v1.42.",
@@ -436,18 +435,6 @@ describe("a folder checkout's Code row (the credential left the run strip for Ru
 				sub: "Cloned without a credential (folder) from /src/walk.",
 			},
 		]);
-	});
-});
-
-describe("filterSteps", () => {
-	const s = (n: number, kind: "command" | "file", ok: boolean | null) =>
-		({ n, kind, ok }) as RunStep;
-	const all = [s(1, "command", true), s(2, "file", true), s(3, "command", false)];
-	it("filters by commands, files and failures", () => {
-		expect(filterSteps(all, "command").map((x) => x.n)).toEqual([1, 3]);
-		expect(filterSteps(all, "file").map((x) => x.n)).toEqual([2]);
-		expect(filterSteps(all, "failed").map((x) => x.n)).toEqual([3]);
-		expect(filterSteps(all, "all")).toHaveLength(3);
 	});
 });
 

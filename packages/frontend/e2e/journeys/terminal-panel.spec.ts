@@ -5,13 +5,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import {
-	fireIncident,
-	LIVE,
-	openWork,
-	visit,
-	waitForRun,
-} from "../steps/product";
+import { visit } from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 /**
@@ -148,8 +142,6 @@ test.describe("Terminal panel (#931)", () => {
 	test("a run's step command has Run in terminal in the expanded step", async ({
 		page,
 		agents,
-		alertmanager,
-		deliverWebhook,
 		unique,
 	}) => {
 		test.setTimeout(90_000);
@@ -160,21 +152,35 @@ test.describe("Terminal panel (#931)", () => {
 		await page.request.patch("/api/settings/harness", {
 			data: { harness: "claude-code" },
 		});
-		const inc = await fireIncident(page, alertmanager, deliverWebhook, {
-			name: unique("TerminalStepCommand"),
-			service: LIVE,
-			session: "success",
+		const started = await page.request.post("/api/threads", {
+			data: {
+				subject: { kind: "none" },
+				text: `${unique("TerminalStepCommand")} fake-session:success`,
+			},
 		});
-		await waitForRun(page, inc.id, (r) => r.status === "completed", "ready");
+		expect(started.status(), await started.text()).toBe(200);
+		const { investigationId: id } = await started.json();
+		await expect
+			.poll(
+				async () =>
+					(await (await page.request.get(`/api/threads/${id}`)).json()).status,
+				{ timeout: 30_000 },
+			)
+			.toBe("completed");
 
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await hideQueryDevtools(page);
 		await asHost(page);
-		await visit(page, `/incidents/${inc.id}/conversation`);
-		await openWork(page);
-		if (await page.getByTestId("tools-expand").first().isVisible())
-			await page.getByTestId("tools-expand").first().click();
+		await visit(page, `/threads/${id}`);
+		await page
+			.getByRole("button", { name: /^Worked/ })
+			.first()
+			.click();
+		const folded = page.getByTestId("tools-expand").first();
 		const step = page.getByTestId("step").first();
+		await expect(folded.or(step).first()).toBeVisible();
+		if (await folded.isVisible()) await folded.click();
+		await expect(step).toBeVisible();
 		await expect(step.getByTestId("run-in-terminal")).toHaveCount(0);
 		await step.getByTestId("step-toggle").click();
 		const chip = step.getByTestId("step-command");

@@ -15,11 +15,11 @@ import {
 	type RunState,
 	runState,
 } from "@prismalens/contracts";
-import { relTime } from "@/components/kit/rel-time";
 import { failureWords } from "./failure-words";
 import { formatClock, formatElapsed } from "./format-time";
 import { attentionFor, attentionRank, isBackAgain } from "./incident-attention";
 import { STALE_AFTER_S } from "./run-staleness";
+import { firstClause, shortAge } from "./short-text";
 
 export type BoardColumn = "needs_you" | "working" | "concluded" | "resolved";
 
@@ -84,13 +84,6 @@ export function listRunState(run: LatestRun): RunState {
 	});
 }
 
-/** The first clause of the agent's latest sentence, for a one-line headline. */
-export function firstClause(text: string): string {
-	const line = text.trim().split("\n")[0] ?? "";
-	const cut = line.search(/[.;:](\s|$)/);
-	return cut > 0 ? line.slice(0, cut) : line;
-}
-
 /** `0:21`, `14:02`, `1:02:09`: a run's elapsed time on a card. */
 export function clockElapsed(seconds: number): string {
 	const s = Math.max(0, Math.floor(seconds));
@@ -98,11 +91,6 @@ export function clockElapsed(seconds: number): string {
 	const m = Math.floor((s % 3600) / 60);
 	const ss = String(s % 60).padStart(2, "0");
 	return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
-}
-
-/** An incident's age on a card, in the kit's one relative format. */
-export function shortAge(at: string | Date, now: number | null): string {
-	return relTime(at, now, { past: true });
 }
 
 export interface RunWord {

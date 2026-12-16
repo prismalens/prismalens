@@ -30,7 +30,6 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useAgentChoice } from "@/components/agent/agent-choice";
 import { useActiveIncidents } from "@/components/inbox/use-inbox-data";
-import { runElapsed } from "@/components/incidents/run-facts";
 import { fact } from "@/components/kit/fact";
 import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
 import { MARKS } from "@/components/kit/marks";
@@ -63,6 +62,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import { setNeedsCount } from "@/lib/attention/needs-count";
 import { formatElapsed } from "@/lib/format-time";
 import { lazyPart } from "@/lib/lazy";
+import { runElapsed } from "@/lib/run-elapsed";
 import { rowWhen } from "@/lib/thread-groups";
 import {
 	type ListNode,

@@ -13,8 +13,8 @@ import {
 import { relTime } from "@/components/kit/rel-time";
 import { failureWords } from "@/lib/failure-words";
 import { formatClock, formatElapsed } from "@/lib/format-time";
-import { firstClause } from "@/lib/incident-board";
 import { notResumedReason } from "@/lib/restart";
+import { firstClause } from "@/lib/short-text";
 import { isEvent, isPlainChat } from "@/lib/trigger";
 
 /** What an incident needs from you, the inbox's groups in their order (spec §1). */

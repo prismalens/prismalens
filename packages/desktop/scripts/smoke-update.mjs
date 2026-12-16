@@ -262,7 +262,7 @@ async function update(
 		const agentBin = join(temporary, "agent-bin");
 		mkdirSync(agentBin);
 		installFakeAgent(agentBin, {
-			session: "intake",
+			session: "live-resume",
 			binaries: ["opencode"],
 			stateDir: join(temporary, "agent-state"),
 		});
@@ -316,15 +316,6 @@ async function update(
 						);
 						return res.json();
 					},
-					sendAlert: (body) =>
-						raw("/api/webhooks/prometheus", {
-							method: "POST",
-							headers: {
-								// secrets/webhook.secret is SecretFiles["PRISMALENS_WEBHOOK_SECRET"] in @prismalens/config.
-								authorization: `Bearer ${readFileSync(join(workspace, "secrets", "webhook.secret"), "utf8").trim()}`,
-							},
-							body: JSON.stringify(body),
-						}),
 					async restart() {
 						rmSync(journey.ready);
 						writeFileSync(journey.restart, "");

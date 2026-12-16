@@ -35,7 +35,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "get",
     "/threads/{id}/window",
-    "e395a55ca6d439b8f6dd8ef8ba2e7a5dfdaa8891e6aaa992bfe88651313a143d",
+    "c571bd24528d737dfc3e177c299b69bbed578f0b0b7fd9e1ef72e3a674e8eda9",
   ],
   [
     "get",

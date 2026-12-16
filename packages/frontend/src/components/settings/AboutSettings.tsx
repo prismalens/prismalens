@@ -9,7 +9,6 @@ import { useEffect } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { settingOf } from "@/components/kit/registry";
 import { Text } from "@/components/kit/Text";
-import { formatValue } from "@/components/overview/impact";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { Mono } from "@/components/shared/Mono";
 import { Pool } from "@/components/shared/Row";
@@ -28,6 +27,7 @@ import { useOperator } from "@/hooks/use-operator";
 import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
+import { formatValue } from "@/lib/format-value";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	CheckNowButton,

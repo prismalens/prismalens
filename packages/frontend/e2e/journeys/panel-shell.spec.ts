@@ -8,26 +8,27 @@ import {
 	forgetPanelWidth,
 	hideQueryDevtools,
 	INVESTIGATION_ID,
-	serveInvestigationAs,
+	serveChat,
 } from "./live-stream-fixtures";
 
 // The shared panel layout (#973): the page, a right panel beside it, a frame that never scrolls.
-const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
-const RUN_URL = `/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`;
+const RUN_URL = `/threads/${INVESTIGATION_ID}`;
 
 async function openRun(page: Page, width: number, height = 800) {
 	await forgetPanelWidth(page);
 	await page.setViewportSize({ width, height });
 	await hideQueryDevtools(page);
-	await serveInvestigationAs(page, INVESTIGATION_ID, { status: "completed" });
+	await serveChat(page);
 	await page.goto(RUN_URL);
-	await expect(page.getByTestId("run-page")).toBeVisible({ timeout: 15_000 });
+	await expect(page.getByTestId("thread-page")).toBeVisible({
+		timeout: 15_000,
+	});
 }
 
 // The panel's own scroller reaches its last line at every width (OBJ-009).
 async function lastLineReachable(page: Page) {
-	// The Incident tab's stack scrolls as one; its last block must come into view (#1024).
-	const stack = page.getByTestId("run-details").getByTestId("panel-stack");
+	// The Thread tab's stack scrolls as one; its last block must come into view (#1024).
+	const stack = page.getByTestId("thread-panel").getByTestId("panel-stack");
 	await stack.evaluate((el) => {
 		el.scrollTop = el.scrollHeight;
 	});
@@ -49,7 +50,7 @@ test.describe("Shared panel layout (#973)", () => {
 		await openRun(page, 1280);
 		await page.getByTestId("panel-toggle").click();
 		const panel = page.getByTestId("panel-right");
-		await expect(panel.getByTestId("run-details")).toBeVisible();
+		await expect(panel.getByTestId("thread-panel")).toBeVisible();
 		await frameDoesNotScroll(page);
 		await lastLineReachable(page);
 
@@ -79,7 +80,7 @@ test.describe("Shared panel layout (#973)", () => {
 			})
 			.toBe(cached);
 		await page.reload();
-		await expect(panel.getByTestId("run-details")).toBeVisible({
+		await expect(panel.getByTestId("thread-panel")).toBeVisible({
 			timeout: 15_000,
 		});
 		await expect
@@ -94,7 +95,9 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(panel).toHaveCount(0);
 		await expect(page.getByTestId("panel-toggle")).toBeFocused();
 		await page.reload();
-		await expect(page.getByTestId("run-page")).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId("thread-page")).toBeVisible({
+			timeout: 15_000,
+		});
 		await expect(page.getByTestId("panel-right")).toHaveCount(0);
 	});
 
@@ -118,14 +121,18 @@ test.describe("Shared panel layout (#973)", () => {
 		page,
 	}) => {
 		await openRun(page, 390, 844);
-		await page.getByTestId("panel-toggle").click();
-		const sheet = page.getByRole("dialog", { name: /details/i });
+		await page.getByRole("button", { name: "Thread actions" }).click();
+		await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+		const sheet = page.getByRole("dialog", { name: /thread panel/i });
 		await expect(sheet).toBeVisible();
 		const box = await sheet.boundingBox();
 		expect(box?.width).toBe(390);
 		expect(box?.height).toBe(844);
-		const header = page.getByTestId("incident-header");
-		await expect(header).toHaveAttribute("aria-hidden", "true");
+		const header = page.getByRole("heading", { name: "Check the worker" });
+		await expect(header).toHaveCount(0);
+		await expect(page.getByTestId("thread-page").locator("h1")).toHaveText(
+			"Check the worker",
+		);
 		await lastLineReachable(page);
 		// A modal sheet takes focus as it opens; Tab is pressed only once it holds it.
 		await expect
@@ -138,9 +145,9 @@ test.describe("Shared panel layout (#973)", () => {
 				await sheet.evaluate((el) => el.contains(document.activeElement)),
 			).toBe(true);
 		}
-		await page.getByTestId("run-details-close").click();
+		await page.getByTestId("thread-panel-close").click();
 		await expect(sheet).toHaveCount(0);
-		await expect(header).not.toHaveAttribute("aria-hidden", "true");
+		await expect(header).toBeVisible();
 	});
 
 	for (const path of ["/incidents", "/alerts", "/services", "/settings"]) {
@@ -194,7 +201,7 @@ async function reopenPanel(page: Page) {
 async function reloadPanel(page: Page) {
 	await page.reload();
 	await expect(
-		page.getByTestId("panel-right").getByTestId("run-details"),
+		page.getByTestId("panel-right").getByTestId("thread-panel"),
 	).toBeVisible({ timeout: 15_000 });
 }
 

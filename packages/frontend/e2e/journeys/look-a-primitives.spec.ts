@@ -35,7 +35,12 @@ test.describe("Hint: the only tooltip", () => {
 	test("the shell carries no DOM title attribute anywhere", async ({
 		page,
 	}) => {
-		for (const path of ["/incidents", "/alerts", "/services", "/settings"]) {
+		for (const path of [
+			"/events",
+			"/settings?tab=projects",
+			"/settings?tab=usage",
+			"/settings",
+		]) {
 			await page.goto(path);
 			await expect(page.getByTestId("sidebar")).toBeVisible();
 			const titled = await page
@@ -75,20 +80,22 @@ test.describe("Hint: the only tooltip", () => {
 });
 
 test.describe("Select: keyboard", () => {
-	// All incidents Severity filter: a Select on a screen that does
-	// not redirect or re-render under the test.
-	async function openDialog(page: import("@playwright/test").Page) {
-		await page.goto("/incidents?view=all");
-		await expect(page.getByTestId("incidents-overview")).toBeVisible();
-		return page.getByTestId("all-severity");
+	async function stateFilter(page: import("@playwright/test").Page) {
+		await page.goto("/new");
+		const filter = page.getByTestId("sidebar-filter");
+		await expect(filter).toHaveAttribute("aria-haspopup", "dialog");
+		await filter.click();
+		await expect(page.getByTestId("thread-filters")).toBeVisible();
+		return page.getByTestId("thread-filter-state");
 	}
 
 	test("Enter opens, arrows move, Enter chooses, Esc closes without changing", async ({
 		page,
 	}) => {
-		const trigger = await openDialog(page);
+		const trigger = await stateFilter(page);
 		await expect(trigger).toHaveAttribute("role", "combobox");
-		const initial = (await trigger.innerText()).trim();
+		const initial =
+			(await trigger.textContent())?.replace(/^State/, "").trim() ?? "";
 
 		await trigger.focus();
 		await page.keyboard.press("Enter");
@@ -111,7 +118,7 @@ test.describe("Select: keyboard", () => {
 		await expect(options.nth(at + 1)).toBeFocused();
 		await page.keyboard.press("Enter");
 		await expect(list).toBeHidden();
-		await expect(trigger).toHaveText(names[at + 1] ?? "");
+		await expect(trigger).toHaveText(`State${names[at + 1]}`);
 		await expect(trigger).toBeFocused();
 
 		await page.keyboard.press("Enter");
@@ -120,15 +127,15 @@ test.describe("Select: keyboard", () => {
 		await expect(options.nth(at + 2)).toBeFocused();
 		await page.keyboard.press("Escape");
 		await expect(list).toBeHidden();
-		await expect(trigger).toHaveText(names[at + 1] ?? "");
+		await expect(trigger).toHaveText(`State${names[at + 1]}`);
 		await expect(trigger).toBeFocused();
-		await expect(page.getByTestId("incidents-overview")).toBeVisible();
+		await expect(page.getByTestId("thread-filters")).toBeVisible();
 	});
 
 	test("typeahead jumps to the option that starts with the typed letters", async ({
 		page,
 	}) => {
-		const trigger = await openDialog(page);
+		const trigger = await stateFilter(page);
 		await trigger.focus();
 		await page.keyboard.press("Enter");
 		const list = page.getByRole("listbox");
@@ -137,22 +144,22 @@ test.describe("Select: keyboard", () => {
 			t.trim(),
 		);
 		const target = names.find((n) => n !== (names[0] ?? "")) ?? "";
-		// Until the open list takes focus, "c" is the app's New incident key (#1154).
+
 		await expect(list.getByRole("option", { selected: true })).toBeFocused();
 		await page.keyboard.type(target.slice(0, 2).toLowerCase());
 		await expect(list.getByRole("option", { name: target })).toBeFocused();
 		await page.keyboard.press("Enter");
-		await expect(trigger).toHaveText(target);
+		await expect(trigger).toHaveText(`State${target}`);
 	});
 
 	test("the trigger is a button with a combobox role, never a native select", async ({
 		page,
 	}) => {
-		const trigger = await openDialog(page);
+		const trigger = await stateFilter(page);
 		await expect(trigger).toHaveJSProperty("tagName", "BUTTON");
 		// Radix keeps an aria-hidden form twin; the page has no other native select.
 		const native = page
-			.getByTestId("incidents-overview")
+			.getByTestId("thread-filters")
 			.locator("select:not([aria-hidden=true])");
 		expect(await native.count()).toBe(0);
 	});
@@ -162,12 +169,15 @@ test.describe("Tabs", () => {
 	test("one tab stop, arrows move and select, the underline follows", async ({
 		page,
 	}) => {
-		await page.goto("/alerts");
-		const all = page.getByRole("tab", { name: "All alerts" });
-		const unmapped = page.getByRole("tab", { name: "Unmapped" });
-		await expect(all).toHaveAttribute("aria-selected", "true");
-		await expect(unmapped).toHaveAttribute("aria-selected", "false");
-		await expect(unmapped).toHaveAttribute("tabindex", "-1");
+		await page.goto("/settings?tab=usage");
+		const tabs = page.getByRole("tablist", { name: "Usage" });
+		const tokens = tabs.getByRole("tab", { name: "Tokens" });
+		const cost = tabs.getByRole("tab", { name: "Cost" });
+		const limits = tabs.getByRole("tab", { name: "Limits" });
+
+		await expect(tokens).toHaveAttribute("aria-selected", "true");
+		await expect(cost).toHaveAttribute("aria-selected", "false");
+		await expect(cost).toHaveAttribute("tabindex", "-1");
 
 		// The underline slides to its tab, and the tabs shift as the page settles: measure it against its tab.
 		const underline = page.getByTestId("tab-underline");
@@ -176,29 +186,29 @@ test.describe("Tabs", () => {
 				((await underline.boundingBox())?.x ?? -1) -
 					((await tab.boundingBox())?.x ?? -2),
 			);
-		await expect.poll(offBy(all)).toBeLessThan(1);
+		await expect.poll(offBy(tokens)).toBeLessThan(1);
 
-		await all.focus();
-		await expect(all).toHaveAttribute("tabindex", "0");
-		await expect(unmapped).toHaveAttribute("tabindex", "-1");
+		await tokens.focus();
+		await expect(tokens).toHaveAttribute("tabindex", "0");
+		await expect(cost).toHaveAttribute("tabindex", "-1");
 		await page.keyboard.press("ArrowRight");
-		await expect(unmapped).toBeFocused();
-		await expect(unmapped).toHaveAttribute("aria-selected", "true");
-		await expect(all).toHaveAttribute("aria-selected", "false");
-		await expect(unmapped).toHaveAttribute("tabindex", "0");
-		await expect(all).toHaveAttribute("tabindex", "-1");
-		await expect.poll(offBy(unmapped)).toBeLessThan(1);
+		await expect(cost).toBeFocused();
+		await expect(cost).toHaveAttribute("aria-selected", "true");
+		await expect(tokens).toHaveAttribute("aria-selected", "false");
+		await expect(cost).toHaveAttribute("tabindex", "0");
+		await expect(tokens).toHaveAttribute("tabindex", "-1");
+		await expect.poll(offBy(cost)).toBeLessThan(1);
 		expect(await underline.count()).toBe(1);
 
 		await page.keyboard.press("ArrowLeft");
-		await expect(all).toBeFocused();
-		await expect(all).toHaveAttribute("aria-selected", "true");
-		await expect.poll(offBy(all)).toBeLessThan(1);
+		await expect(tokens).toBeFocused();
+		await expect(tokens).toHaveAttribute("aria-selected", "true");
+		await expect.poll(offBy(tokens)).toBeLessThan(1);
 
 		await page.keyboard.press("End");
-		await expect(unmapped).toHaveAttribute("aria-selected", "true");
+		await expect(limits).toHaveAttribute("aria-selected", "true");
 		await page.keyboard.press("Home");
-		await expect(all).toHaveAttribute("aria-selected", "true");
+		await expect(tokens).toHaveAttribute("aria-selected", "true");
 	});
 });
 
@@ -206,24 +216,24 @@ test.describe("Segmented", () => {
 	test("a labelled group of buttons, one pressed; a click moves the pressed state", async ({
 		page,
 	}) => {
-		await page.goto("/incidents?view=all");
-		const view = page.getByTestId("all-status");
+		await page.goto("/settings?tab=usage");
+		const view = page.getByTestId("usage-range");
 		await expect(view).toBeVisible();
-		await expect(view).toHaveAccessibleName("Status");
-		const all = page.getByTestId("all-status-all");
-		const open = page.getByTestId("all-status-open");
-		await expect(all).toHaveAttribute("aria-pressed", "true");
-		await expect(open).toHaveAttribute("aria-pressed", "false");
+		await expect(view).toHaveAccessibleName("Range");
+		const week = page.getByTestId("usage-range-7d");
+		const month = page.getByTestId("usage-range-30d");
+		await expect(week).toHaveAttribute("aria-pressed", "true");
+		await expect(month).toHaveAttribute("aria-pressed", "false");
 
-		await open.click();
-		await expect(open).toHaveAttribute("aria-pressed", "true");
-		await expect(all).toHaveAttribute("aria-pressed", "false");
+		await month.click();
+		await expect(month).toHaveAttribute("aria-pressed", "true");
+		await expect(week).toHaveAttribute("aria-pressed", "false");
 
-		await all.focus();
+		await week.focus();
 		await page.keyboard.press("Enter");
-		await expect(all).toHaveAttribute("aria-pressed", "true");
+		await expect(week).toHaveAttribute("aria-pressed", "true");
 		await page.keyboard.press("Tab");
-		await expect(open).toBeFocused();
+		await expect(month).toBeFocused();
 	});
 });
 
@@ -297,18 +307,17 @@ test.describe("the breathing clock", () => {
 });
 
 test.describe("dialog height lock", () => {
+	// Leave room below the dialog's 80dvh cap for the growth probe.
+	test.use({ viewport: { width: 1280, height: 1100 } });
+
 	test("a dialog grows with its content and never shrinks back while open", async ({
 		page,
 	}) => {
-		// A short dialog: the shortcut sheet now fills max-h 80dvh at any height, leaving no room to grow (#1154).
-		await page.goto(
-			"/incidents/b0111111-1111-4111-8111-111111111111/conversation?thread=d0111111-1111-4111-8111-111111111111",
-		);
-		// The ⋯ remounts once the run loads; the details toggle marks that load.
-		await expect(page.getByTestId("panel-toggle")).toBeVisible();
-		await page.getByTestId("header-more").click();
-		await page.getByTestId("menu-note").click();
-		const dialog = page.getByTestId("note-dialog");
+		await page.goto("/new");
+		await expect(page.getByTestId("composer-subject")).toBeVisible();
+		await page.getByTestId("composer-subject").click();
+		await page.getByRole("option", { name: "Add project" }).click();
+		const dialog = page.getByTestId("add-project-dialog");
 		await expect(dialog).toBeVisible();
 		const height = async () => (await dialog.boundingBox())?.height ?? 0;
 		await expect.poll(height).toBeGreaterThan(100);
@@ -336,8 +345,9 @@ for (const theme of ["dark", "light"] as const) {
 	test(`${theme}: keyboard focus draws one solid focus outline`, async ({
 		page,
 	}) => {
-		await page.goto("/new");
+		await page.goto("/settings");
 		await setTheme(page, theme);
+		await expect(page.getByTestId("thread-list")).toBeVisible();
 		const focus = await page.evaluate(() => {
 			const probe = document.createElement("i");
 			probe.style.color = "var(--focus)";
@@ -350,6 +360,7 @@ for (const theme of ["dark", "light"] as const) {
 		await target.focus();
 		await page.keyboard.press("Tab");
 		await page.keyboard.press("Shift+Tab");
+		await expect(target).toBeFocused();
 		await expect(target).toHaveCSS("outline-style", "solid");
 		await expect(target).toHaveCSS("outline-width", "2px");
 		// The colour eases in over a transition; wait for it.

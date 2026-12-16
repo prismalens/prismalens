@@ -13,6 +13,11 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { INestApplication } from "@nestjs/common";
 import { secretPath } from "@prismalens/config";
+import type {
+	Schedule,
+	ScheduleInput,
+	ScheduleTick,
+} from "@prismalens/contracts";
 import {
 	THREAD_RECORDS_PATH,
 	threadPath,
@@ -246,6 +251,39 @@ export class ScenarioApp {
 			secretPath(DATA_DIR, "PRISMALENS_WEBHOOK_SECRET"),
 			"utf8",
 		).trim();
+	}
+
+	async scheduledRun(
+		name: string,
+		brief: string,
+		{ report = false }: { report?: boolean } = {},
+	): Promise<string> {
+		const input: ScheduleInput = {
+			name,
+			serviceId: null,
+			repositoryId: null,
+			runbook: null,
+			brief,
+			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+			harness: "claude-code",
+			model: null,
+			effort: null,
+			accessLevel: null,
+			report,
+			whenAsks: "decide",
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
+		};
+		const schedule = await this.api<Schedule>("/schedules", {
+			method: "POST",
+			body: input,
+		});
+		const tick = await this.api<ScheduleTick>(`/schedules/${schedule.id}/run`, {
+			method: "POST",
+		});
+		if (!tick.run)
+			throw new Error(`no run for the tick: ${JSON.stringify(tick)}`);
+		return tick.run.id;
 	}
 
 	async startChat(

@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Page, type Route } from "@playwright/test";
-import { type CanonicalEvent, rowKey } from "@prismalens/contracts";
+import {
+	type CanonicalEvent,
+	rowKey,
+	type ThreadContext,
+	type ThreadState,
+	toolConnectionOf,
+} from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { trackRequests } from "./settled";
 
@@ -173,11 +179,17 @@ export async function serveThreadWindow(
 	page: Page,
 	threadId: string,
 	events: () => CanonicalEvent[],
+	connections?: ThreadState["toolConnections"],
 ): Promise<void> {
 	await page.route(
 		(url) => url.pathname === `/api${threadPath(threadId)}/window`,
 		(route) => {
 			const list = events();
+			const toolConnections: NonNullable<ThreadState["toolConnections"]> = {};
+			for (const event of list) {
+				const c = toolConnectionOf(event);
+				if (c) toolConnections[c.turn] = c.connected;
+			}
 			// The stored row's key: the page sorts by it, so a made-up one reorders the thread.
 			const key = (i: number) => {
 				const e = list[i];
@@ -218,7 +230,12 @@ export async function serveThreadWindow(
 						folded: [],
 						target: null,
 					},
-					state: { openAsks: [], queue: [], hypotheses: [] },
+					state: {
+						openAsks: [],
+						queue: [],
+						hypotheses: [],
+						toolConnections: connections ?? toolConnections,
+					},
 					landing: null,
 				}),
 			});
@@ -246,6 +263,7 @@ export async function serveThreadContext(
 		title: string;
 		cwd: string;
 		repos: ContextRepo[];
+		session?: ThreadContext["session"];
 		project?: { id: string; name: string };
 	},
 ): Promise<void> {
@@ -256,6 +274,7 @@ export async function serveThreadContext(
 			const base = {
 				threadId,
 				title: c.title,
+				session: c.session,
 				machine: { hostName: "devbox", os: "linux", isHost: true },
 				agent: { harness: null, model: null, effort: null },
 				workspace: {
@@ -466,4 +485,51 @@ export async function forgetPanelWidth(page: Page): Promise<void> {
 		data: { values: rest },
 	});
 	expect(put.ok()).toBe(true);
+}
+
+/** A standalone conversation whose history is read through the ordinary thread window. */
+export async function serveChat(
+	page: Page,
+	events: CanonicalEvent[] = [],
+	state: () => Record<string, unknown> = () => ({}),
+) {
+	const id = INVESTIGATION_ID;
+	const title = "Check the worker";
+	const at = new Date().toISOString();
+	const row = () => ({
+		id,
+		title,
+		subject: "none",
+		kind: "chat",
+		incidentId: null,
+		serviceId: null,
+		scheduleId: null,
+		repositoryId: null,
+		hasReport: false,
+		status: "completed",
+		resumable: true,
+		report: null,
+		error: null,
+		liveTurn: null,
+		createdAt: at,
+		startedAt: at,
+		updatedAt: at,
+		completedAt: at,
+		...state(),
+	});
+	const path = `/api${threadPath(id)}`;
+	await page.route(
+		(url) => url.pathname === path,
+		(route) => route.fulfill({ json: row() }),
+	);
+	await page.route(
+		(url) => url.pathname === `${path}/status`,
+		(route) => route.fulfill({ json: { investigation: row(), job: null } }),
+	);
+	await serveThreadWindow(page, id, () => events);
+	await serveThreadContext(page, id, () => ({
+		title,
+		cwd: "/work",
+		repos: [],
+	}));
 }

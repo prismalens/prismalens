@@ -24,6 +24,7 @@ import {
 	type ThreadIndex,
 	type ThreadPage,
 	type ThreadState,
+	toolConnectionOf,
 	turnAuthorOf,
 } from "@prismalens/contracts";
 
@@ -270,6 +271,16 @@ export class ThreadWindowStore {
 		const entry = indexEntryOf(event);
 		if (entry) this.upsertEntry(entry);
 		if (turnAuthorOf(event)) this.indexStale = true;
+		const connection = toolConnectionOf(event);
+		if (connection && this.state) {
+			this.state = {
+				...this.state,
+				toolConnections: {
+					...this.state.toolConnections,
+					[connection.turn]: connection.connected,
+				},
+			};
+		}
 		const where = this.belongs(key, event);
 		if (where === "in") {
 			const had = this.items.get(key);

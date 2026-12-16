@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	HarnessStatus,
 	ThreadContext,
 	ThreadSession,
+	ThreadState,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { ListFilter } from "lucide-react";
@@ -40,6 +42,8 @@ export function ThreadTab({
 	harness,
 	live,
 	session,
+	access,
+	toolConnections,
 	steps,
 	section,
 	focusPr,
@@ -56,6 +60,8 @@ export function ThreadTab({
 	harness?: HarnessStatus | undefined;
 	live: boolean;
 	session?: ThreadSession;
+	access?: AccessLevel | null;
+	toolConnections?: ThreadState["toolConnections"];
 	/** The run's steps, filtered and timestamped; absent when it ran none. */
 	steps?: ReactNode;
 	section?: string;
@@ -164,7 +170,13 @@ export function ThreadTab({
 				</PanelSection>
 			)}
 			<PanelSection id="machine" title="Session">
-				<SessionSection context={context} session={session} harness={harness} />
+				<SessionSection
+					context={context}
+					session={session}
+					harness={harness}
+					access={access}
+					toolConnections={toolConnections}
+				/>
 			</PanelSection>
 		</PanelStack>
 	);

@@ -30,14 +30,7 @@ import { parseArgs } from "node:util";
 import { checkStaged } from "../admission-row.mjs";
 import { installFakeAgent } from "../fakes/fake-acp-agent.mjs";
 import { fetchRelease } from "../install/legacy-home-from-release.mjs";
-import {
-	incidentsFor,
-	newAlert,
-	runStartedFor,
-	webhookBody,
-} from "../journeys/lib.mjs";
 import { alive, controller, until } from "../lib/desktop-control.mjs";
-import { makeIntakeFixtureRepo } from "../lib/intake-fixture.mjs";
 
 export const CHECKS = [
 	"connect",
@@ -92,12 +85,6 @@ export function connectRow({
 	};
 }
 
-/** The window path a finished thread's notification opens (packages/desktop/src/notifications.ts runPath). */
-export const notificationPath = (thread) =>
-	thread.incidentId
-		? `/incidents/${thread.incidentId}/conversation?thread=${thread.id}`
-		: `/threads/${thread.id}`;
-
 function killTree(pid) {
 	if (!pid) return;
 	try {
@@ -135,6 +122,24 @@ async function ready(port, ms) {
 		},
 		`port ${port} to answer /health/ready 200`,
 		ms,
+	);
+}
+
+export async function openNotification(control, pid, origin, thread) {
+	const want = `${origin}/threads/${thread.id}`;
+	const shown = await control.event(
+		(e) => e.kind === "notification" && e.pid === pid && e.path === want,
+		"the finished thread's notification",
+		90_000,
+	);
+	await control.call({ op: "click-notification", index: shown.index });
+	return until(
+		async () => {
+			const at = await control.call({ op: "url" });
+			return at === want ? at : null;
+		},
+		`the window at ${want}`,
+		30_000,
 	);
 }
 
@@ -185,7 +190,7 @@ async function main(a) {
 		const agentBin = join(root, "agent-bin");
 		mkdirSync(agentBin);
 		installFakeAgent(agentBin, {
-			session: "intake",
+			session: "echo",
 			binaries: ["opencode"],
 			stateDir: join(root, "agent-state"),
 		});
@@ -244,41 +249,12 @@ async function main(a) {
 				);
 			return JSON.parse(text || "null");
 		};
-		const service = await api("/services", {
-			method: "POST",
-			body: { name: "connect-proof" },
-		});
-		await api("/repositories/source", {
-			method: "POST",
-			body: {
-				serviceId: service.id,
-				source: makeIntakeFixtureRepo(join(root, "repo")),
-			},
-		});
-		const fire = async (name) => {
-			const alert = newAlert(
-				{
-					alertname: `${name} fake-session:intake`,
-					severity: "critical",
-					service: "connect-proof",
-				},
-				{ summary: `Synthetic alert for the connect proof (${name})` },
-			);
-			const res = await fetch(`${origin}/api/webhooks/prometheus`, {
+		const startThread = async (title) => {
+			const { investigationId: id } = await api("/threads", {
 				method: "POST",
-				headers: {
-					"content-type": "application/json",
-					authorization: `Bearer ${readFileSync(join(bHome, "secrets", "webhook.secret"), "utf8").trim()}`,
-				},
-				body: JSON.stringify(webhookBody(alert, "firing")),
+				body: { subject: { kind: "none" }, text: title },
 			});
-			if (!res.ok) throw new Error(`the ${name} alert answered ${res.status}`);
-			const incident = await until(
-				async () => (await incidentsFor({ api }, alert))[0],
-				`the ${name} incident`,
-				60_000,
-			);
-			return { ...(await runStartedFor({ api }, incident)), incident };
+			return api(`/threads/${id}/title`, { method: "POST", body: { title } });
 		};
 
 		// The desktop: the candidate's AppImage on its own home, driven by smoke control.
@@ -368,33 +344,26 @@ async function main(a) {
 		);
 
 		await step("notification-target", async () => {
-			const thread = await fire("ConnectProofFirst");
+			// A focused window owns delivery. Let the tray establish its baseline first.
+			await control.call({ op: "close-window" });
 			await until(
-				async () =>
-					!["pending", "running"].includes(
-						(await api(`/threads/${thread.id}`)).status,
-					),
+				async () => (await control.call({ op: "window-state" })).windows === 0,
+				"the desktop to close to the tray",
+				15_000,
+			);
+			await control.event(
+				(e) => e.kind === "tick" && e.status === 200 && e.pid === pid,
+				"a tray poll after closing the window",
+				60_000,
+				control.events().length,
+			);
+			const thread = await startThread("ConnectProofFirst");
+			await until(
+				async () => (await api(`/threads/${thread.id}`)).status === "completed",
 				"the first thread to finish",
 				180_000,
 			);
-			const shown = await control.event(
-				(e) =>
-					e.kind === "notification" &&
-					e.pid === pid &&
-					e.path.includes(thread.id),
-				"the finished thread's notification",
-				60_000,
-			);
-			await control.call({ op: "click-notification", index: shown.index });
-			const want = `${origin}${notificationPath(thread)}`;
-			const url = await until(
-				async () => {
-					const at = await control.call({ op: "url" });
-					return at === want ? at : null;
-				},
-				`the window at ${want}`,
-				30_000,
-			);
+			const url = await openNotification(control, pid, origin, thread);
 			evidence.notes.push(`notification opened ${url}`);
 		});
 
@@ -421,9 +390,8 @@ async function main(a) {
 				"the stream to reconnect",
 				60_000,
 			);
-			const second = await fire("ConnectProofSecond");
-			// An alert's thread is listed under its incident's title (ThreadList.tsx).
-			const title = second.incident.title;
+			const second = await startThread("ConnectProofSecond");
+			const title = second.title;
 			await until(
 				// The row wraps a long title mid-word, so both sides drop whitespace.
 				async () =>

@@ -3,21 +3,9 @@
 
 import assert from "node:assert/strict";
 import { threadPath } from "../lib/thread-paths.mjs";
-import {
-	deliver,
-	ended,
-	eventsOf,
-	eventually,
-	incidentsFor,
-	newAlert,
-	runStartedFor,
-	scriptedSession,
-	serviceWithRepo,
-} from "./lib.mjs";
+import { ended, eventsOf, eventually, scriptedSession } from "./lib.mjs";
 
 /** @import { Journey } from "./types.mjs" */
-
-const SERVICE = "restart-resumes";
 
 /** The tool calls an event stream names, so a replay of one shows as a repeated id. */
 const callIds = (/** @type {any[]} */ events) =>
@@ -52,28 +40,15 @@ export const restartResumes = {
 		"Given a run working, When PrismaLens stops and starts, Then the run resumes in the same session with one message from PrismaLens and nothing from before the stop is replayed",
 	timeoutMs: 20 * 60_000,
 	async run(target, ctx) {
-		await serviceWithRepo(target, SERVICE);
-		const alert = newAlert(
-			{
-				alertname: `${SERVICE}${scriptedSession(target, "live-resume")}`,
-				service: SERVICE,
-				severity: "critical",
+		const { investigationId: id } = await target.api("/threads", {
+			method: "POST",
+			body: {
+				subject: { kind: "none" },
+				accessLevel: "auto",
+				text: `Run pwd, then in a separate command list the working directory and summarize what you found.${scriptedSession(target, "live-resume")}`,
 			},
-			{
-				summary: `${SERVICE} is slow`,
-				description:
-					"GET /books answers slowly since the last deploy. Find the cause.",
-			},
-		);
-		await deliver(target, alert, "firing");
-		const [incident] = await eventually(
-			() => incidentsFor(target, alert),
-			(found) => found.length === 1,
-			`the ${SERVICE} incident`,
-		);
-		const started = await runStartedFor(target, incident);
-		ctx.investigations.push(started.id);
-		const id = started.id;
+		});
+		ctx.investigations.push(id);
 
 		// Cut the run where it has done work, so the restart interrupts a turn with a tool call in it.
 		await eventually(
@@ -118,7 +93,6 @@ export const restartResumes = {
 			"completed",
 			`the resumed run ended ${done.status}: ${done.error ?? ""}`,
 		);
-		assert.ok(done.report, "the resumed run has no report");
 		assert.equal(done.acpSessionId, working.acpSessionId);
 
 		const after = await eventsOf(target, id);
@@ -137,11 +111,20 @@ export const restartResumes = {
 		);
 		ctx.log("OK   one message from PrismaLens told the agent what happened");
 
-		const key = (/** @type {any} */ e) =>
-			`${e.kind}:${"seq" in e ? e.seq : ""}`;
-		assert.deepEqual(
-			after.slice(0, baseline.length).map(key),
-			baseline.map(key),
+		assert.deepEqual(after.slice(0, baseline.length), baseline);
+		const resumed = after.slice(after.indexOf(messages[0]) + 1);
+		assert.equal(
+			resumed.filter((e) => e.kind === "branch_done").length,
+			1,
+			"expected one completed turn after restart",
+		);
+		const answers = resumed.filter(
+			(e) => e.kind === "agent_step" && e.text?.trim() && !e.toolCalls.length,
+		);
+		assert.equal(
+			answers.length,
+			1,
+			"no answer or duplicate answer after restart",
 		);
 		assert.ok(
 			after.some((e) => e.kind === "run_interrupted"),

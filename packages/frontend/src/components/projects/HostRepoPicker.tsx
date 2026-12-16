@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useHostRepositories } from "@/lib/api/hooks/use-app-settings-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { shortAge } from "@/lib/incident-board";
+import { shortAge } from "@/lib/short-text";
 
 export interface HostChoice {
 	host: string;

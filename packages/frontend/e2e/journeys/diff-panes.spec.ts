@@ -282,6 +282,7 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		);
 		await shot(page, "diff-unified-1600");
 		const split = page.getByTestId("diff-style-split");
+		await expect(split).toHaveAttribute("aria-pressed", "false");
 		await split.click();
 		await expect(split).toHaveAttribute("aria-pressed", "true");
 		await expect(page.getByTestId("diff-file-pane")).toHaveAttribute(

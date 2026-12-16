@@ -42,7 +42,7 @@ export function useTelemetrySettings() {
 	return { query, update };
 }
 
-/** The two first answers, equal in weight, each one write; the Inbox row and Settings share them. */
+/** Home and Settings share the same two choices, each with one write. */
 function ChoiceButtons({
 	update,
 }: {
@@ -71,7 +71,7 @@ function ChoiceButtons({
 }
 
 /**
- * The row above the Inbox until someone chooses; nothing is sent before "on".
+ * The row below the Home composer until someone chooses; nothing is sent before "on".
  * The two answers weigh the same: neither is primary nor focused.
  */
 export function TelemetryConsent() {

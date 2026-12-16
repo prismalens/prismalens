@@ -55,11 +55,11 @@ test.describe("Accessibility at 1440, dark", () => {
 
 	test.beforeEach(async ({ page }) => {
 		await hideQueryDevtools(page);
-		await page.goto("/incidents");
+		await page.goto("/new");
 		await setTheme(page, "dark");
 	});
 
-	test("the inbox, conversation, Settings and the picker have no serious or critical axe violations", async ({
+	test("the inbox and conversation have no serious or critical axe violations", async ({
 		page,
 	}) => {
 		test.slow();
@@ -77,6 +77,26 @@ test.describe("Accessibility at 1440, dark", () => {
 			timeout: 15_000,
 		});
 		found.conversation = await blocking(page, "conversation");
+		expect(found).toEqual({ inbox: [], conversation: [] });
+	});
+
+	test("Home, the picker, an ordinary thread and Settings have no serious or critical axe violations", async ({
+		page,
+		agents,
+	}) => {
+		test.slow();
+		agents.install(["claude-agent-acp"], "claude");
+		await page.request.post("/api/settings/harness/check", {
+			data: { id: "claude-code" },
+		});
+		await page.request.patch("/api/settings/harness", {
+			data: { harness: "claude-code" },
+		});
+		await page.goto("/new?none=true");
+		const home = page.getByTestId("home");
+		await expect(home.getByTestId("composer-input")).toBeVisible();
+		const found: Record<string, string[]> = {};
+		found.home = await blocking(page, "home");
 
 		await page.getByTestId("agent-picker").click();
 		const picker = page.getByTestId("agent-picker-list");
@@ -84,6 +104,14 @@ test.describe("Accessibility at 1440, dark", () => {
 		await settled(picker);
 		found.picker = await blocking(page, "picker");
 		await page.keyboard.press("Escape");
+		await expect(picker).toBeHidden();
+
+		await home.getByTestId("composer-input").fill("Check the checkout queue");
+		await home.getByTestId("composer-send").click();
+		await expect(page).toHaveURL(/\/threads\/[^/]+$/);
+		await expect(page.getByTestId("transcript-scroller")).toBeVisible();
+		await expect(page.getByTestId("composer-input")).toBeVisible();
+		found.thread = await blocking(page, "thread");
 
 		await page.goto("/settings");
 		await expect(page.getByTestId("settings-frame")).toBeVisible({
@@ -92,8 +120,8 @@ test.describe("Accessibility at 1440, dark", () => {
 		found.settings = await blocking(page, "settings");
 
 		expect(found).toEqual({
-			inbox: [],
-			conversation: [],
+			home: [],
+			thread: [],
 			picker: [],
 			settings: [],
 		});

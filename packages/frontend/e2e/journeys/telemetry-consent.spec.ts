@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
-// Areas (#1419): @area:settings
+// Areas (#1419): @area:home @area:settings
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
@@ -62,19 +62,24 @@ async function serveTelemetry(
 	return puts;
 }
 
-async function openInbox(page: Page) {
+async function openHome(
+	page: Page,
+	state: "prompt" | "hidden" | "reload" = "prompt",
+) {
 	trackRequests(page);
-	const telemetry = page.waitForResponse(
-		(response) =>
-			new URL(response.url()).pathname === TELEMETRY_PATH &&
-			response.request().method() === "GET",
-	);
-	await page.goto("/incidents");
-	await (await telemetry).finished();
+	const telemetry =
+		state === "prompt"
+			? null
+			: page.waitForResponse(
+					(response) =>
+						new URL(response.url()).pathname === TELEMETRY_PATH &&
+						response.request().method() === "GET",
+				);
+	if (state === "reload") await page.reload();
+	else await page.goto("/new");
+	if (telemetry) await (await telemetry).finished();
 	await expect(
-		page
-			.getByTestId("page-header")
-			.getByRole("heading", { name: "Operations", exact: true }),
+		page.getByTestId("home").getByTestId("composer-input"),
 	).toBeVisible();
 	return page.getByTestId("telemetry-consent");
 }
@@ -84,7 +89,7 @@ test.describe("Usage data consent", () => {
 		page,
 	}) => {
 		await serveTelemetry(page);
-		const consent = await openInbox(page);
+		const consent = await openHome(page);
 		await expect(consent.locator("p")).toHaveText(
 			"Usage counts are off until you choose. Feature use under a random install id; never an alert, a repo or a report.",
 		);
@@ -103,9 +108,27 @@ test.describe("Usage data consent", () => {
 		await expect(decline).not.toBeFocused();
 	});
 
+	test("on a phone consent sits below the composer and leaves the input focused", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 375, height: 812 });
+		const puts = await serveTelemetry(page);
+		const consent = await openHome(page);
+		await expect(consent).toBeVisible();
+		await settled(page);
+		const composer = page.getByTestId("home").getByTestId("thread-composer");
+		await expect(composer.getByTestId("composer-input")).toBeFocused();
+		const bottom = await composer.evaluate(
+			(el) => el.getBoundingClientRect().bottom,
+		);
+		const top = await consent.evaluate((el) => el.getBoundingClientRect().top);
+		expect(top).toBeGreaterThanOrEqual(bottom);
+		expect(puts).toEqual([]);
+	});
+
 	test("rendering the consent row sends no PUT", async ({ page }) => {
 		const puts = await serveTelemetry(page);
-		const consent = await openInbox(page);
+		const consent = await openHome(page);
 		await expect(consent).toBeVisible();
 		await settled(page);
 		expect(puts).toEqual([]);
@@ -115,17 +138,21 @@ test.describe("Usage data consent", () => {
 		["Share usage counts", "on"],
 		["Don't share", "off"],
 	] as const) {
-		test(`${label} saves exactly one ${choice} choice and removes the row`, async ({
+		test(`${label} saves exactly one ${choice} choice and keeps the row hidden after reload`, async ({
 			page,
 		}) => {
 			const puts = await serveTelemetry(page);
-			const consent = await openInbox(page);
+			const consent = await openHome(page);
 			const button = consent.getByRole("button", {
 				name: label,
 				exact: true,
 			});
 			await expect(button).toBeVisible();
+			expect(puts).toEqual([]);
 			await button.click();
+			await expect(consent).toHaveCount(0);
+			await openHome(page, "reload");
+			await settled(page);
 			await expect(consent).toHaveCount(0);
 			expect(puts).toEqual([{ choice }]);
 		});
@@ -135,7 +162,7 @@ test.describe("Usage data consent", () => {
 		page,
 	}) => {
 		const puts = await serveTelemetry(page, { failWrite: true });
-		const consent = await openInbox(page);
+		const consent = await openHome(page);
 		const share = consent.getByRole("button", {
 			name: "Share usage counts",
 			exact: true,
@@ -161,7 +188,7 @@ test.describe("Usage data consent", () => {
 		for (const fixture of cases) {
 			await page.unroute("**/api/settings/telemetry");
 			await serveTelemetry(page, fixture);
-			const consent = await openInbox(page);
+			const consent = await openHome(page, "hidden");
 			await settled(page);
 			counts.push(
 				await test.step(JSON.stringify(fixture), () => consent.count()),
@@ -191,6 +218,7 @@ test.describe("Usage data consent", () => {
 			await expect(share).toBeVisible();
 			await expect(decline).toBeVisible();
 			await expect(toggle).toHaveCount(0);
+			expect(puts).toEqual([]);
 			await page.getByRole("button", { name: label, exact: true }).click();
 			await expect(toggle).toBeVisible();
 			await expect(toggle).toHaveAttribute("role", "switch");

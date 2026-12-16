@@ -37,7 +37,6 @@ import {
 } from "@/components/incidents/record-context";
 import {
 	runEffort,
-	runElapsed,
 	runTimed,
 	turnElapsed,
 	useRunAgentModel,
@@ -113,6 +112,7 @@ import {
 	resumedDetail,
 } from "@/lib/restart";
 import { askTitle, askWho } from "@/lib/run-asks";
+import { runElapsed } from "@/lib/run-elapsed";
 import { runLinks } from "@/lib/run-links";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
