@@ -10,7 +10,7 @@
  * @example
  * ```typescript
  * // Import schemas for validation
- * import { AlertSchema, CreateAlertSchema } from '@prismalens/contracts/schemas'
+ * import { AlertSchema, UpdateAlertSchema } from '@prismalens/contracts/schemas'
  *
  * // Import contracts for oRPC
  * import { contract, alertsContract } from '@prismalens/contracts/contracts'

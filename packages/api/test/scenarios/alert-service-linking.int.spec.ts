@@ -21,13 +21,20 @@ const project = async (fullName: string) =>
 	});
 
 const deliver = (serviceName: string, title: string) =>
-	fetch(`${pl.url}/api/webhooks/generic`, {
+	fetch(pl.webhookUrl, {
 		method: "POST",
 		headers: {
 			"content-type": "application/json",
 			authorization: `Bearer ${pl.webhookToken}`,
 		},
-		body: JSON.stringify({ title, severity: "low", serviceName }),
+		body: JSON.stringify({
+			status: "firing",
+			alerts: [{
+				status: "firing",
+				labels: { alertname: title, severity: "low", service: serviceName },
+				startsAt: new Date().toISOString(),
+			}],
+		}),
 	});
 
 describe("An alert that names a project makes the project's service", () => {
@@ -35,9 +42,9 @@ describe("An alert that names a project makes the project's service", () => {
 		const a = await project("team-a/api");
 		const b = await project("team-b/api");
 
-		for (const name of ["team-a/api", "team-b/api"]) {
-			expect((await deliver(name, `Boom in ${name}`)).status).toBeLessThan(300);
-		}
+		const first = await deliver("team-a/api", "Boom in team-a/api");
+		const second = await deliver("team-b/api", "Boom in team-b/api");
+		expect([first.status, second.status]).toEqual([200, 200]);
 
 		const prisma = await pl.prisma();
 		const links = await prisma.serviceRepository.findMany({

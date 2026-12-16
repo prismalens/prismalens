@@ -8,7 +8,6 @@ import { AlertMappingService } from "../alert-mapping/alert-mapping.service.js";
 import { AlertsService } from "../alerts/alerts.service.js";
 import { IncidentCorrelationService } from "../alerts/incident-correlation.service.js";
 import { EventsService } from "../events/events.service.js";
-import { ServicesService } from "../services/services.service.js";
 import {
 	EARLY_RESOLUTION_EVENT,
 	EARLY_RESOLUTION_TTL_MS,
@@ -24,11 +23,10 @@ describe("WebhooksService", () => {
 	let alertsService: AlertsService;
 	let incidentCorrelationService: IncidentCorrelationService;
 	let alertMappingService: AlertMappingService;
-	let servicesService: ServicesService;
 
 	const mockEvent = {
 		id: "evt-123",
-		source: "generic",
+		source: "prometheus",
 		eventType: "alert",
 		payload: "{}",
 		receivedAt: new Date(),
@@ -49,7 +47,7 @@ describe("WebhooksService", () => {
 		description: "Test Description",
 		severity: Severity.medium,
 		status: "triggered",
-		source: "generic",
+		source: "prometheus",
 		sourceUrl: null,
 		serviceId: null,
 		tags: null,
@@ -121,13 +119,6 @@ describe("WebhooksService", () => {
 						resolveServiceForAlert: vi.fn().mockResolvedValue(null),
 					},
 				},
-				{
-					provide: ServicesService,
-					useValue: {
-						findById: vi.fn().mockResolvedValue(null),
-						findByName: vi.fn().mockResolvedValue(null),
-					},
-				},
 			],
 		}).compile();
 
@@ -138,19 +129,20 @@ describe("WebhooksService", () => {
 			IncidentCorrelationService,
 		);
 		alertMappingService = module.get<AlertMappingService>(AlertMappingService);
-		servicesService = module.get<ServicesService>(ServicesService);
 	});
 
-	it("processes generic webhook without idempotency key", async () => {
-		const result = await service.processGenericWebhook({
-			title: "Test Alert",
-			description: "Test Description",
-		});
+	const firing = {
+		status: "firing" as const,
+		labels: { alertname: "Test Alert" },
+		startsAt: "2026-11-25T10:00:00Z",
+	};
+
+	it("records a firing without an idempotency key", async () => {
+		const result = await service.processPrometheusAlert(firing);
 
 		expect(eventsService.create).toHaveBeenCalledTimes(1);
 		expect(alertsService.create).toHaveBeenCalledTimes(1);
-		expect(result.alert.id).toBe("alt-123");
-		expect(result.incidentId).toBe("inc-123");
+		expect(result.alertId).toBe("alt-123");
 	});
 
 	it("returns cached response on idempotent replay without re-creating event or alert", async () => {
@@ -159,12 +151,7 @@ describe("WebhooksService", () => {
 			idempotencyKey: "idem-key-999",
 		});
 
-		const result = await service.processGenericWebhook(
-			{
-				title: "Test Alert",
-			},
-			"idem-key-999",
-		);
+		const result = await service.processPrometheusAlert(firing, { idempotencyKey: "idem-key-999" });
 
 		expect(eventsService.findByIdempotencyKey).toHaveBeenCalledWith(
 			"idem-key-999",
@@ -172,10 +159,8 @@ describe("WebhooksService", () => {
 		expect(eventsService.create).not.toHaveBeenCalled();
 		expect(alertsService.create).not.toHaveBeenCalled();
 		expect(incidentCorrelationService.correlateAlert).not.toHaveBeenCalled();
-		expect(result.alert.id).toBe("alt-123");
-		expect(result.incidentId).toBe("inc-123");
-		expect(result.incidentNumber).toBe(42);
-		expect(result.correlationReason).toContain("Idempotent replay");
+		expect(result.alertId).toBe("alt-123");
+		expect(result.isNew).toBe(false);
 	});
 
 	/** Unique constraint on Event.idempotencyKey — what a lost race throws. */
@@ -196,16 +181,13 @@ describe("WebhooksService", () => {
 			idempotencyKey: "idem-race",
 		});
 
-		const result = await service.processGenericWebhook(
-			{ title: "Test Alert" },
-			"idem-race",
-		);
+		const result = await service.processPrometheusAlert(firing, { idempotencyKey: "idem-race" });
 
 		expect(eventsService.create).toHaveBeenCalledTimes(1);
 		expect(alertsService.create).not.toHaveBeenCalled();
 		expect(incidentCorrelationService.correlateAlert).not.toHaveBeenCalled();
-		expect(result.alert.id).toBe("alt-123");
-		expect(result.correlationReason).toContain("Idempotent replay");
+		expect(result.alertId).toBe("alt-123");
+		expect(result.isNew).toBe(false);
 	});
 
 	it("rejects with CONFLICT while a delivery for the same key is still in flight", async () => {
@@ -218,7 +200,7 @@ describe("WebhooksService", () => {
 		});
 
 		await expect(
-			service.processGenericWebhook({ title: "Test Alert" }, "idem-inflight"),
+			service.processPrometheusAlert(firing, { idempotencyKey: "idem-inflight" }),
 		).rejects.toMatchObject({ code: "CONFLICT" });
 
 		expect(eventsService.create).not.toHaveBeenCalled();
@@ -240,10 +222,7 @@ describe("WebhooksService", () => {
 			abandoned,
 		);
 
-		const result = await service.processGenericWebhook(
-			{ title: "Test Alert" },
-			"idem-abandoned",
-		);
+		const result = await service.processPrometheusAlert(firing, { idempotencyKey: "idem-abandoned" });
 
 		// The unique key makes a second insert impossible — it must reuse the event.
 		expect(eventsService.create).not.toHaveBeenCalled();
@@ -252,8 +231,8 @@ describe("WebhooksService", () => {
 			"evt-abandoned",
 			"alt-123",
 		);
-		expect(result.event.id).toBe("evt-abandoned");
-		expect(result.alert.id).toBe("alt-123");
+
+		expect(result.alertId).toBe("alt-123");
 	});
 
 	it("propagates a non-idempotency Prisma failure instead of swallowing it", async () => {
@@ -266,7 +245,7 @@ describe("WebhooksService", () => {
 		);
 
 		await expect(
-			service.processGenericWebhook({ title: "Test Alert" }, "idem-other"),
+			service.processPrometheusAlert(firing, { idempotencyKey: "idem-other" }),
 		).rejects.toMatchObject({ code: "P2003" });
 	});
 
@@ -377,84 +356,21 @@ describe("WebhooksService", () => {
 		});
 	});
 
-
-	describe("service resolution (#1008 N4)", () => {
-		const byId = { id: "11111111-1111-4111-8111-111111111111", name: "by-id" };
-		const byName = { id: "22222222-2222-4222-8222-222222222222", name: "checkout" };
-		const byRule = { id: "33333333-3333-4333-8333-333333333333", name: "by-rule" };
-
-		it("an existing serviceId wins over serviceName and the mapping rules", async () => {
-			vi.mocked(servicesService.findById).mockResolvedValue(byId as never);
-			vi.mocked(servicesService.findByName).mockResolvedValue(byName as never);
-			vi.mocked(alertMappingService.resolveServiceForAlert).mockResolvedValue(byRule as never);
-
-			const result = await service.processGenericWebhook({
-				title: "Test Alert",
-				serviceId: byId.id,
-				serviceName: byName.name,
-			});
-
-			expect(alertsService.create).toHaveBeenCalledWith(
-				expect.objectContaining({ serviceId: byId.id }),
-			);
-			expect(result.mappedServiceId).toBe(byId.id);
+	it("routes a firing to the service matching its label", async () => {
+		vi.mocked(alertMappingService.resolveServiceForAlert).mockResolvedValue({ id: "checkout-id" } as never);
+		await service.processPrometheusAlert({ ...firing, labels: { service: "checkout" } });
+		expect(alertMappingService.resolveServiceForAlert).toHaveBeenCalledWith({
+			title: "Prometheus Alert", labels: { service: "checkout" },
 		});
-
-		it("hands serviceName to the one name lookup beside the label", async () => {
-			vi.mocked(alertMappingService.resolveServiceForAlert).mockResolvedValue(byName as never);
-
-			const result = await service.processGenericWebhook({
-				title: "Test Alert",
-				serviceName: byName.name,
-				labels: { env: "prod" },
-			});
-
-			expect(servicesService.findByName).not.toHaveBeenCalled();
-			expect(alertMappingService.resolveServiceForAlert).toHaveBeenCalledWith(
-				expect.objectContaining({
-					serviceName: byName.name,
-					labels: { env: "prod" },
-				}),
-			);
-			expect(alertsService.create).toHaveBeenCalledWith(
-				expect.objectContaining({ serviceId: byName.id }),
-			);
-			expect(result.mappedServiceId).toBe(byName.id);
-		});
-
-		it("falls back to the name lookup when serviceId matches nothing", async () => {
-			vi.mocked(alertMappingService.resolveServiceForAlert).mockResolvedValue(byRule as never);
-
-			const result = await service.processGenericWebhook({
-				title: "Test Alert",
-				serviceId: byId.id,
-				serviceName: "no-such-service",
-				labels: { service: byRule.name },
-			});
-
-			expect(alertMappingService.resolveServiceForAlert).toHaveBeenCalledTimes(1);
-			expect(alertsService.create).toHaveBeenCalledWith(
-				expect.objectContaining({ serviceId: byRule.id }),
-			);
-			expect(result.mappedServiceId).toBe(byRule.id);
-		});
-
-		it("uses the mapping rules alone when neither field is sent", async () => {
-			vi.mocked(alertMappingService.resolveServiceForAlert).mockResolvedValue(byRule as never);
-
-			const result = await service.processGenericWebhook({ title: "Test Alert" });
-
-			expect(servicesService.findById).not.toHaveBeenCalled();
-			expect(result.mappedServiceId).toBe(byRule.id);
-		});
+		expect(alertsService.create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: "checkout-id" }));
 	});
 
 	describe("sender text caps (#633 edge 13)", () => {
 		it("caps title, description and label values before anything is stored", async () => {
-			await service.processGenericWebhook({
-				title: "t".repeat(MAX_TITLE_CHARS + 10),
-				description: "d".repeat(MAX_DESCRIPTION_CHARS + 5_000),
-				labels: { runbook: "r".repeat(MAX_LABEL_VALUE_CHARS + 1), env: "prod" },
+			await service.processPrometheusAlert({
+				...firing,
+				annotations: { description: "d".repeat(MAX_DESCRIPTION_CHARS + 5_000) },
+				labels: { alertname: "t".repeat(MAX_TITLE_CHARS + 10), runbook: "r".repeat(MAX_LABEL_VALUE_CHARS + 1), env: "prod" },
 			});
 
 			const stored = vi.mocked(alertsService.create).mock.calls[0][0];
@@ -469,7 +385,7 @@ describe("WebhooksService", () => {
 		});
 
 		it("leaves text under the caps untouched", async () => {
-			await service.processGenericWebhook({ title: "Short", description: "fine" });
+			await service.processPrometheusAlert({ ...firing, labels: { alertname: "Short" }, annotations: { description: "fine" } });
 			const stored = vi.mocked(alertsService.create).mock.calls[0][0];
 			expect(stored.title).toBe("Short");
 			expect(stored.description).toBe("fine");

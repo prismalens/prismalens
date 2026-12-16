@@ -10,7 +10,6 @@
  */
 
 import { Controller, Logger, UseGuards } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { Implement, implement, ORPCError } from "@orpc/nest";
 import {
 	buildPairingUrl,
@@ -41,10 +40,7 @@ import { Public } from "./public.decorator.js";
 
 @Controller()
 export class PairingController {
-	constructor(
-		private readonly prisma: PrismaService,
-		private readonly config: ConfigService,
-	) {}
+	constructor(private readonly prisma: PrismaService) {}
 
 	private get store() {
 		return prismaPairingStore(this.prisma);
@@ -138,20 +134,6 @@ export class PairingController {
 			} catch {
 				return null;
 			}
-		});
-	}
-
-	@Implement(webhooksContract.token)
-	webhookToken() {
-		return implement(webhooksContract.token).handler(async ({ context }) => {
-			operatorOnly(context.request as Request);
-			const token = this.config.get<string>("PRISMALENS_WEBHOOK_SECRET");
-			if (!token) {
-				throw new ORPCError("NOT_FOUND", {
-					message: "This instance has no webhook token.",
-				});
-			}
-			return { token };
 		});
 	}
 }

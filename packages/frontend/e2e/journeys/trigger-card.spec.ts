@@ -5,9 +5,9 @@
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
-	ensureService,
 	fireIncident,
 	LIVE,
+	storedEventCase,
 	visit,
 	waitForRun,
 } from "../steps/product";
@@ -36,23 +36,7 @@ test.describe("a thread the world started shows its trigger first (#1020)", () =
 		await expect(card).toContainText("TriggerCardLatency");
 		await expect(card).toContainText("alertname=TriggerCardLatency");
 
-		await ensureService(page, { ...LIVE, trigger: "always" });
-		const { token } = (await (
-			await page.request.get("/api/webhooks/token")
-		).json()) as { token: string };
-		const hook = await page.request.post("/api/webhooks/generic", {
-			headers: { authorization: `Bearer ${token}` },
-			data: {
-				title: "CI failed on main",
-				source: "ci",
-				serviceName: LIVE.name,
-				labels: { branch: "main" },
-				description: "fake-session:success",
-			},
-		});
-		expect(hook.ok(), await hook.text()).toBe(true);
-		const { incidentId } = (await hook.json()) as { incidentId: string };
-		// A plain webhook opens its thread; a person starts the run on it.
+		const incidentId = await storedEventCase(page);
 		const started = await page.request.post(
 			`/api/incidents/${incidentId}/investigate`,
 			{ data: {} },

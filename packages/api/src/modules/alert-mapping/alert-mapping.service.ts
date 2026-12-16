@@ -7,25 +7,12 @@ import type { Repository, Service } from "@prismalens/database";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 
 export interface AlertInfo {
-	source?: string;
 	labels?: Record<string, string>;
-	/** The webhook's `serviceName` field: counts exactly like the `service` label. */
-	serviceName?: string;
-	tags?: string[];
 	title: string;
-	description?: string;
 }
 
 const lastSegment = (name: string) => name.split("/").pop() ?? name;
 
-/**
- * Intake's one service lookup (#1008 N4). The name an alert carries, from its
- * `serviceName` field or its `service` label, matches a `Service.name` exactly;
- * failing that it matches a project (a git repository the user added), whose
- * service is made on first use. An alert that names nothing goes to the
- * workspace's only project, if there is exactly one. A name that matches
- * nothing stays unrouted: a typo must not land on the wrong code.
- */
 @Injectable()
 export class AlertMappingService {
 	private readonly logger = new Logger(AlertMappingService.name);
@@ -36,29 +23,22 @@ export class AlertMappingService {
 
 	async resolveServiceForAlert(alert: AlertInfo): Promise<Service | null> {
 		// A stored service name may carry spaces (the contract allows it): look it up as sent, then trimmed.
-		const raw = [alert.serviceName, alert.labels?.service].filter(
-			(n): n is string => !!n?.trim(),
-		);
-		const names = raw.map((n) => n.trim());
-
-		for (const name of new Set(raw.flatMap((n) => [n, n.trim()]))) {
-			const service = await this.prisma.service.findUnique({ where: { name } });
-			if (service) {
-				this.logger.debug(
-					`Alert "${alert.title}" mapped to service "${service.name}" by exact name match`,
-				);
-				return service;
+		const raw = alert.labels?.service;
+		const name = raw?.trim();
+		if (raw && name) {
+			for (const candidate of new Set([raw, name])) {
+				const service = await this.prisma.service.findUnique({
+					where: { name: candidate },
+				});
+				if (service) {
+					this.logger.debug(
+						`Alert "${alert.title}" mapped to service "${service.name}" by exact name match`,
+					);
+					return service;
+				}
 			}
-		}
-		if (names.length > 0) {
-			for (const name of names) {
-				const project = await this.projectNamed(name);
-				if (project) return this.serviceOf(project);
-			}
-			this.logger.debug(
-				`Alert "${alert.title}" names "${names.join('", "')}" but no service or project has that name`,
-			);
-			return null;
+			const project = await this.projectNamed(name);
+			return project ? this.serviceOf(project) : null;
 		}
 
 		const projects = await this.prisma.repository.findMany({

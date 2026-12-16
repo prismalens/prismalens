@@ -99,7 +99,7 @@ export const INTEGRATION_KINDS = [
 	"render",
 	"other",
 ] as const;
-export const WEBHOOK_PROVIDERS = ["prometheus", "generic", "render"] as const;
+export const WEBHOOK_PROVIDERS = ["prometheus"] as const;
 export const INVESTIGATION_TRIGGERS = [
 	"manual",
 	"webhook",

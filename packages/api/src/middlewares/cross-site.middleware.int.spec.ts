@@ -3,7 +3,6 @@
 
 import { createServer, request as httpRequest, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { webhooksContract } from "@prismalens/contracts";
 import express from "express";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WEBHOOK_RUNTIME_PATH_PREFIX } from "../shared/constants/routes.js";
@@ -125,14 +124,7 @@ describe("cross-site middleware", () => {
 		).toBe(200);
 	});
 
-	it("refuses a same-site multipart post with the device cookie to the owner-only test alert", async () => {
-		const route = (
-			webhooksContract.sendTest as unknown as {
-				"~orpc": { route: { path: string } };
-			}
-		)["~orpc"].route.path;
-		expect(route).toBe("/alerts/test");
-		expect(`/api${route}`.startsWith(WEBHOOK_RUNTIME_PATH_PREFIX)).toBe(false);
+	it("refuses a same-site multipart post with the device cookie to device pairing", async () => {
 		expect(
 			await send(
 				{
@@ -141,7 +133,7 @@ describe("cross-site middleware", () => {
 					"sec-fetch-site": "same-site",
 				},
 				"POST",
-				`/api${route}`,
+				"/api/pairing/redeem",
 			),
 		).toBe(403);
 	});

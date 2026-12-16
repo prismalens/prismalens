@@ -7,34 +7,18 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
-	AlertCorrelationResponseSchema,
 	AlertDetailSchema,
 	AlertQuerySchema,
 	AlertSchema,
 	AlertStatsSchema,
 	AlertWithRelationsSchema,
 	CorrelateAlertResponseSchema,
-	CreateAlertSchema,
 	IdParamSchema,
 	paginatedResponseSchema,
 	UpdateAlertSchema,
 } from "../schemas/index.js";
 
 export const alertsContract = {
-	/**
-	 * Create a new alert
-	 * POST /alerts
-	 */
-	create: oc
-		.route({
-			method: "POST",
-			path: "/alerts",
-			summary: "Create a new alert",
-			tags: ["alerts"],
-		})
-		.input(CreateAlertSchema)
-		.output(AlertCorrelationResponseSchema),
-
 	/**
 	 * List alerts with filtering
 	 * GET /alerts

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Intake's one service lookup: a name (serviceName or the `service` label) to a
+ * Intake's one service lookup: the service label to a
  * service, else to a project whose service is made on first use; an unnamed
  * alert goes to the workspace's only project.
  */
@@ -69,37 +69,6 @@ describe("AlertMappingService.resolveServiceForAlert", () => {
 		});
 	});
 
-	it("returns the service named by serviceName when the alert has no label", async () => {
-		const checkout = { id: "svc-1", name: "checkout" };
-		mockPrisma.service.findUnique.mockResolvedValue(checkout);
-
-		const result = await service.resolveServiceForAlert({
-			title: "High CPU",
-			serviceName: "checkout",
-		});
-
-		expect(result).toBe(checkout);
-		expect(mockPrisma.service.findUnique).toHaveBeenCalledWith({
-			where: { name: "checkout" },
-		});
-	});
-
-	it("falls to the label when serviceName names no service or project", async () => {
-		const checkout = { id: "svc-1", name: "checkout" };
-		mockPrisma.service.findUnique.mockImplementation(
-			async ({ where }: { where: { name: string } }) =>
-				where.name === "checkout" ? checkout : null,
-		);
-
-		const result = await service.resolveServiceForAlert({
-			title: "High CPU",
-			serviceName: "typo",
-			labels: { service: "checkout" },
-		});
-
-		expect(result).toBe(checkout);
-	});
-
 	it("does not fall back to a contains match: 'checkout-legacy' must not resolve to 'checkout'", async () => {
 		mockPrisma.service.findUnique.mockImplementation(
 			async ({ where }: { where: { name: string } }) =>
@@ -155,7 +124,7 @@ describe("AlertMappingService.resolveServiceForAlert", () => {
 
 		const result = await service.resolveServiceForAlert({
 			title: "Boom",
-			serviceName: "API",
+			labels: { service: "API" },
 		});
 
 		expect(result).toBe(made);
@@ -264,7 +233,7 @@ describe("AlertMappingService.resolveServiceForAlert", () => {
 
 		const result = await service.resolveServiceForAlert({
 			title: "Boom",
-			serviceName: "  demo-proj ",
+			labels: { service: "  demo-proj " },
 		});
 
 		expect(result).toBe(made);
@@ -316,7 +285,7 @@ describe("AlertMappingService.resolveServiceForAlert", () => {
 
 		const result = await service.resolveServiceForAlert({
 			title: "Boom",
-			serviceName: "demo-proj",
+			labels: { service: "demo-proj" },
 		});
 
 		expect(result).toBe(winner);
@@ -333,7 +302,7 @@ describe("AlertMappingService.resolveServiceForAlert", () => {
 		);
 
 		await expect(
-			service.resolveServiceForAlert({ title: "Boom", serviceName: "demo-proj" }),
+			service.resolveServiceForAlert({ title: "Boom", labels: { service: "demo-proj" } }),
 		).rejects.toMatchObject({
 			code: "SERVICE_UNAVAILABLE",
 			message:
@@ -354,7 +323,7 @@ describe("AlertMappingService.resolveServiceForAlert", () => {
 			);
 
 		await expect(
-			service.resolveServiceForAlert({ title: "Boom", serviceName: "demo-proj" }),
+			service.resolveServiceForAlert({ title: "Boom", labels: { service: "demo-proj" } }),
 		).rejects.toMatchObject({
 			code: "SERVICE_UNAVAILABLE",
 			status: 503,
@@ -370,7 +339,7 @@ describe("AlertMappingService.resolveServiceForAlert", () => {
 		mockPrisma.service.create.mockRejectedValueOnce(new Error("disk full"));
 
 		await expect(
-			service.resolveServiceForAlert({ title: "Boom", serviceName: "demo-proj" }),
+			service.resolveServiceForAlert({ title: "Boom", labels: { service: "demo-proj" } }),
 		).rejects.toThrow("disk full");
 	});
 });

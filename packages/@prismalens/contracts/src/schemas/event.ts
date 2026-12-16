@@ -26,16 +26,6 @@ export const EventSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-export const CreateEventSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		source: z.string(),
-		sourceEventId: z.string().optional(),
-		eventType: z.string(),
-		payload: z.record(z.string(), z.unknown()),
-		eventTime: z.string().datetime().optional(),
-	}),
-);
-
 // =============================================================================
 // EVENT QUERY SCHEMAS
 // =============================================================================
@@ -56,5 +46,4 @@ export const EventQuerySchema = /* @__PURE__ */ lazySchema(() =>
 // =============================================================================
 
 export type Event = z.infer<typeof EventSchema>;
-export type CreateEventInput = z.infer<typeof CreateEventSchema>;
 export type EventQuery = z.infer<typeof EventQuerySchema>;

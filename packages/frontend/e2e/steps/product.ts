@@ -4,13 +4,14 @@
 /**
  * What the @pr2 journeys do to the product to set a scene: services, alerts
  * through the real webhook, acknowledgements and Resolve through the API the
- * UI calls. Nothing here writes to the database.
+ * UI calls. Stored events are attached directly because their sender has retired.
  */
 
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import type { FakeAlertmanager } from "../../../../scripts/fakes/fake-alertmanager.mjs";
 import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
+import { attachStoredEvent } from "./stack-rows";
 
 export interface Made {
 	id: string;
@@ -109,6 +110,22 @@ export async function ensureService(
 		}),
 	);
 	return made.id;
+}
+
+export async function storedEventCase(page: Page): Promise<string> {
+	const serviceId = await ensureService(page, LIVE);
+	const { id } = await json<{ id: string }>(
+		await page.request.post("/api/incidents", {
+			data: {
+				title: "CI failed on main",
+				description: "fake-session:success",
+				serviceId,
+				severity: "medium",
+			},
+		}),
+	);
+	attachStoredEvent(id, serviceId);
+	return id;
 }
 
 /** The service whose alerts start no run: a scene that must hold still. */

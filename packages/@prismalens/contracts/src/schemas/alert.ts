@@ -46,21 +46,6 @@ export const AlertSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-export const CreateAlertSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		title: z.string().min(1),
-		description: z.string().optional(),
-		severity: SeveritySchema.optional(),
-		source: z.string().optional(),
-		sourceAlertId: z.string().optional(),
-		sourceUrl: z.string().optional(),
-		serviceId: z.string().uuid().optional(),
-		tags: z.array(z.string()).optional(),
-		labels: z.record(z.string(), z.string()).optional(),
-		rawPayload: z.record(z.string(), z.unknown()).optional(),
-	}),
-);
-
 export const UpdateAlertSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		title: z.string().optional(),
@@ -167,18 +152,6 @@ export const AlertQuerySchema = /* @__PURE__ */ lazySchema(() =>
 // ALERT CORRELATION RESPONSE
 // =============================================================================
 
-export const AlertCorrelationResponseSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		alert: AlertSchema,
-		correlation: z.object({
-			incidentId: z.string().uuid().optional(),
-			incidentNumber: z.number().int().optional(),
-			reason: z.string().optional(),
-			isNewIncident: z.boolean(),
-		}),
-	}),
-);
-
 export const CorrelateAlertResponseSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		alert: AlertSchema,
@@ -219,7 +192,6 @@ export type UnassignedAlertStatus = (typeof UNASSIGNED_ALERT_STATUSES)[number];
 // =============================================================================
 
 export type Alert = z.infer<typeof AlertSchema>;
-export type CreateAlertInput = z.infer<typeof CreateAlertSchema>;
 export type UpdateAlertInput = z.infer<typeof UpdateAlertSchema>;
 export type AlertWithRelations = z.infer<typeof AlertWithRelationsSchema>;
 export type SuppressingRule = z.infer<typeof SuppressingRuleSchema>;
@@ -228,9 +200,6 @@ export type SuppressedByRuleConflict = z.infer<
 >;
 export type AlertDetail = z.infer<typeof AlertDetailSchema>;
 export type AlertQuery = z.infer<typeof AlertQuerySchema>;
-export type AlertCorrelationResponse = z.infer<
-	typeof AlertCorrelationResponseSchema
->;
 export type CorrelateAlertResponse = z.infer<
 	typeof CorrelateAlertResponseSchema
 >;

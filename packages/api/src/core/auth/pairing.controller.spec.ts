@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ConfigService } from "@nestjs/config";
 import { call } from "@orpc/server";
 import {
 	ACCESS_SCOPE,
@@ -49,10 +48,6 @@ vi.mock("@prismalens/auth", async (original) => ({
 	prismaPairingStore: () => store,
 }));
 
-const config = {
-	get: (key: string) =>
-		key === "PRISMALENS_WEBHOOK_SECRET" ? "plw_secret" : undefined,
-} as unknown as ConfigService;
 const prisma = {
 	pushSubscription: {
 		findMany: vi.fn(async () => [
@@ -67,7 +62,7 @@ const prisma = {
 		findUnique: vi.fn(async () => null),
 	},
 } as unknown as PrismaService;
-const controller = new PairingController(prisma, config);
+const controller = new PairingController(prisma);
 const as = (device: DeviceRecord) =>
 	({ operator: { device } }) as unknown as Request;
 
@@ -129,14 +124,5 @@ describe("PairingController", () => {
 				{ context: { request: as(host) } },
 			),
 		).rejects.toMatchObject({ code: "NOT_FOUND" });
-	});
-
-	it("gives the webhook token to the host's session only", async () => {
-		await expect(
-			call(controller.webhookToken(), {}, { context: { request: as(host) } }),
-		).resolves.toEqual({ token: "plw_secret" });
-		await expect(
-			call(controller.webhookToken(), {}, { context: { request: as(phone) } }),
-		).rejects.toMatchObject({ code: "FORBIDDEN" });
 	});
 });

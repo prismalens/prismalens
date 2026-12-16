@@ -8,7 +8,6 @@ import { AlertsService } from "./alerts.service.js";
 import { IncidentCorrelationService } from "./incident-correlation.service.js";
 
 const mockAlertsService = {
-	create: vi.fn(),
 	findAll: vi.fn(),
 	findById: vi.fn(),
 	findUncorrelated: vi.fn(),

@@ -263,7 +263,7 @@ describe("createHostAllowlistMiddleware", () => {
 		withExemption(
 			request(
 				{ host: "localhost:3001", origin: "https://hoppscotch.io" },
-				"/api/webhooks/generic",
+				"/api/webhooks/prometheus",
 			),
 			h.res,
 			h.next,
@@ -274,7 +274,7 @@ describe("createHostAllowlistMiddleware", () => {
 		withExemption(
 			request(
 				{ host: "evil.example", origin: "https://hoppscotch.io" },
-				"/api/webhooks/generic",
+				"/api/webhooks/prometheus",
 			),
 			second.res,
 			second.next,
