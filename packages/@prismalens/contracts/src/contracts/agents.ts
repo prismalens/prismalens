@@ -26,8 +26,36 @@ const job = operation.extend({
 export type AgentInstallOutcome = z.infer<typeof outcome>;
 export type AgentInstallJob = z.infer<typeof job>;
 
+const copy = z.object({
+	active: z.string().nullable(),
+	previous: z.string().nullable(),
+	sizeOnDisk: z.number(),
+});
+const maintenance = (action: "rollback" | "repair" | "remove") =>
+	oc
+		.route({
+			method: "POST",
+			path: `/agents/managed/${action}`,
+			summary: `Managed agent copy: ${action}`,
+			tags: ["agents"],
+		})
+		.input(z.object({ agent, target: z.enum(["cli", "adapter"]).optional() }))
+		.output(z.object({}));
+
 export const agentsContract = {
 	managed: {
+		program: oc
+			.route({
+				method: "POST",
+				path: "/agents/managed/program",
+				summary: "Read installed agent copies",
+				tags: ["agents"],
+			})
+			.input(z.object({ agent }))
+			.output(z.object({ cli: copy, adapter: copy.nullable() })),
+		rollback: maintenance("rollback"),
+		repair: maintenance("repair"),
+		remove: maintenance("remove"),
 		status: oc
 			.route({
 				method: "POST",

@@ -9,7 +9,11 @@ import {
 	type CustomModel,
 	type HarnessStatus,
 } from "@prismalens/contracts";
-import { QueryClient, useMutation } from "@tanstack/react-query";
+import {
+	QueryClient,
+	QueryClientProvider,
+	useMutation,
+} from "@tanstack/react-query";
 import type React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -139,9 +143,30 @@ vi.mock("@tanstack/react-query", async (original) => ({
 	...(await original<typeof import("@tanstack/react-query")>()),
 	useQueryClient: () => ({ invalidateQueries: invalidateSpy }),
 }));
-vi.mock("@/lib/api/orpc-client", () => ({
-	client: { settings: { harnesses: { checkHarness: checkHarnessSpy } } },
-}));
+vi.mock("@/lib/api/orpc-client", async () => {
+	const { createTanstackQueryUtils } = await import("@orpc/tanstack-query");
+	const nothing = async () => ({ cli: null, adapter: null, jobs: [] });
+	return {
+		client: { settings: { harnesses: { checkHarness: checkHarnessSpy } } },
+		orpc: createTanstackQueryUtils({
+			agents: {
+				managed: {
+					program: nothing,
+					status: nothing,
+					rollback: nothing,
+					repair: nothing,
+					remove: nothing,
+				},
+			},
+			settings: {
+				harnesses: {
+					getSettings: async () => mockSettings,
+					getHarnesses: async () => ({ harnesses: mockHarnesses }),
+				},
+			},
+		}),
+	};
+});
 vi.mock("@/lib/terminal/use-terminal-availability", () => ({
 	useTerminalAvailability: () => ({ available: true }),
 }));
@@ -233,7 +258,14 @@ let root: Root;
 beforeEach(() => {
 	container = document.createElement("div");
 	document.body.appendChild(container);
-	root = createRoot(container);
+	const bare = createRoot(container);
+	root = {
+		render: (ui) =>
+			bare.render(
+				<QueryClientProvider client={mutationClient}>{ui}</QueryClientProvider>,
+			),
+		unmount: () => bare.unmount(),
+	};
 	mutateSpy.mockClear();
 	mutateAsyncSpy.mockClear();
 	mutateAsyncSpy.mockResolvedValue(undefined);
@@ -1809,7 +1841,7 @@ describe("AgentDetail runtime line and rating", () => {
 				note: "cancel never returns",
 			},
 		});
-		expect(container.textContent).toContain("OpenCode 2.5.1 (PrismaLens copy)");
+		expect(container.textContent).toContain("PrismaLens copy 2.5.1");
 		expect(container.textContent).toContain(
 			"OpenCode 2.5.1 doesn't work with PrismaLens: cancel never returns.",
 		);
@@ -1834,7 +1866,7 @@ describe("AgentDetail runtime line and rating", () => {
 	it("shows the user's own install with its path", async () => {
 		await show({ binary: binary("own"), adapter: null });
 		expect(container.textContent).toContain(
-			"OpenCode 2.5.1 (your install, C:/tools/opencode.exe)",
+			"Your install 2.5.1 · C:/tools/opencode.exe",
 		);
 	});
 
@@ -1844,8 +1876,8 @@ describe("AgentDetail runtime line and rating", () => {
 			adapter: null,
 			fellBack: "managed-missing",
 		});
-		expect(container.textContent).toContain(
-			"PrismaLens’s copy is missing. Using your install.",
+		expect(container.textContent?.replace(/’/g, "'")).toContain(
+			"PrismaLens's copy is missing or damaged; running your install.",
 		);
 	});
 });

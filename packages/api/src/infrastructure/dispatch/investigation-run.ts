@@ -102,6 +102,7 @@ import type { HarnessScope } from "@prismalens/integrations/harness";
 import { enrichContext, Logger } from "@prismalens/logger";
 import { runWithWideEvent } from "@prismalens/logger/standalone";
 import * as clock from "../../core/clock.js";
+import { useAgentProgram } from "../../core/harness/agent-use.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import { displayNameFor } from "../../core/harness/repo-source.service.js";
@@ -381,6 +382,7 @@ async function runJobInternal(
 	const unvalidated = rawPayload as Partial<InvestigationJobData> | undefined;
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	const files = new TurnSecretFiles();
+	let releaseProgram: (() => void) | undefined;
 	try {
 		const data = InvestigationJobDataSchema.parse(rawPayload);
 		logger.info(`Processing job ${job.id} for investigation ${data.threadId}`);
@@ -432,6 +434,7 @@ async function runJobInternal(
 		if (!selection.runnable) throw new Error(selection.reason);
 		ports.startedOn?.(data.threadId, selection.harness);
 		const instance = data.agentInstance ?? null;
+		releaseProgram = useAgentProgram(selection.harness);
 		const runtime = await ports.agentRuntime(
 			selection.harness,
 			instance,
@@ -754,6 +757,7 @@ async function runJobInternal(
 		throw error;
 	} finally {
 		files.clear();
+		releaseProgram?.();
 		// A full clone per run fills the disk; the workspace note keeps source and HEAD, the transcript stays (#637 N3).
 		// The harness's per-run home and the packages it installs under its config dir go too:
 		// 125 MB per OpenCode run in #337 run e (G18). The config files themselves stay.
@@ -1107,6 +1111,7 @@ async function runFollowUp(
 	const resume = data.resume as NonNullable<InvestigationJobData["resume"]>;
 	const continuing = resume.kind === "continue";
 	const files = new TurnSecretFiles();
+	let releaseProgram: (() => void) | undefined;
 	const id = data.threadId;
 	const runDir = runDirFor(id);
 	let kind: ThreadKind = "report";
@@ -1177,6 +1182,7 @@ async function runFollowUp(
 				`${row.label} can't reopen a finished session, so a new run starts from the report.`,
 			);
 		const consent = ratingConsent(data);
+		releaseProgram = useAgentProgram(harness);
 		const runtime = await ports.agentRuntime(
 			harness,
 			instance,
@@ -1715,6 +1721,7 @@ async function runFollowUp(
 		};
 	} finally {
 		files.clear();
+		releaseProgram?.();
 		ports.gateway?.revoke(id);
 		await settleRun(ports, id, isShutdown(io.signal));
 	}

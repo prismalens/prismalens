@@ -539,22 +539,23 @@ export class AgentInstallService {
 		return this.progress.get(component)?.phase;
 	}
 
+	async componentStatus(component: ComponentId) {
+		const dir = this.paths.agentBin(component);
+		const state = await readState(dir);
+		return {
+			active: state?.active ?? null,
+			previous: state?.previous ?? null,
+			newest: this.latest.get(component) ?? null,
+			sizeOnDisk: await bytes(dir),
+			...(this.progress.get(component) ?? { phase: "idle" as const }),
+		};
+	}
 	async status() {
 		const rows = await Promise.all(
-			components.map(async (component) => {
-				const dir = this.paths.agentBin(component);
-				const state = await readState(dir);
-				return [
-					component,
-					{
-						active: state?.active ?? null,
-						previous: state?.previous ?? null,
-						newest: this.latest.get(component) ?? null,
-						sizeOnDisk: await bytes(dir),
-						...(this.progress.get(component) ?? { phase: "idle" as const }),
-					},
-				] as const;
-			}),
+			components.map(
+				async (component) =>
+					[component, await this.componentStatus(component)] as const,
+			),
 		);
 		return Object.fromEntries(rows) as Record<
 			ComponentId,

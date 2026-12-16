@@ -16,6 +16,7 @@ import { SettingsService } from "../settings/settings.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService } from "./agent-install.service.js";
+import { changeAgentProgram } from "./agent-use.js";
 import { HarnessService } from "./harness.service.js";
 
 type Attempt = {
@@ -38,6 +39,58 @@ export class ManagedAgentsService {
 		private readonly harness: HarnessService,
 		private readonly modules: ModuleRef,
 	) {}
+
+	private components(agent: HarnessId) {
+		const managed = HARNESS_REGISTRY[agent].managed;
+		if (!managed)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This agent has no managed program.",
+			});
+		return managed;
+	}
+
+	async program(agent: HarnessId) {
+		const { cli, adapter } = this.components(agent);
+		const [program, bridge] = await Promise.all([
+			this.installs.componentStatus(cli),
+			adapter ? this.installs.componentStatus(adapter) : null,
+		]);
+		return { cli: program, adapter: bridge };
+	}
+
+	async maintain(
+		agent: HarnessId,
+		action: "rollback" | "repair" | "remove",
+		target: "cli" | "adapter" = "cli",
+	) {
+		const component = this.components(agent)[target];
+		if (!component)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This agent has no managed adapter.",
+			});
+		return changeAgentProgram(agent, async () => {
+			try {
+				await this.installs[action](component);
+				if (
+					action === "remove" &&
+					target === "cli" &&
+					this.attempts.get(agent)?.outcome
+				)
+					this.attempts.delete(agent);
+				return {};
+			} catch (error) {
+				if (!(error instanceof AgentInstallError)) throw error;
+				throw new ORPCError("CONFLICT", {
+					message:
+						error.code === "busy"
+							? "This copy is busy. Try again when it finishes."
+							: action === "rollback"
+								? "The previous copy is missing or damaged."
+								: "Couldn't change this copy. Try again.",
+				});
+			}
+		});
+	}
 
 	async offer(agent: HarnessId) {
 		const { managed, legacy } = HARNESS_REGISTRY[agent];

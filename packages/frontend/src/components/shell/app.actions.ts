@@ -29,6 +29,7 @@ import { define } from "@/registry/define";
 export interface AppCtx {
 	facts: Facts<AppState>;
 	addAgent?: () => void;
+	program?: { agent: string; save: () => Promise<unknown> };
 }
 
 export type AppState = AppCommand | "addAgent";
@@ -230,4 +231,13 @@ export const appPanelExpand = define.action({
 	},
 	when: (f) => !!f.is?.panelExpand,
 	run: () => runAppCommand("panelExpand"),
+});
+
+export const appAgentProgram = define.action({
+	id: "app.agentProgram",
+	label: "Change agent program",
+	icon: SquareTerminal,
+	placement: "form",
+	target: (c) => c.program?.agent ?? "",
+	run: (c) => c.program?.save(),
 });

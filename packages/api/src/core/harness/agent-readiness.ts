@@ -230,6 +230,7 @@ export function launchVerdict(
 	if (!launch || !row.managed) return {};
 	const adapter = launch.adapter && {
 		source: launch.adapter.source,
+		path: launch.adapter.source === "own" ? launch.command : launch.args[0],
 		version: launch.adapter.version ?? checked?.version ?? null,
 	};
 	const version =

@@ -1,0 +1,365 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { HarnessStatus } from "@prismalens/contracts";
+import { act } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { type RenderedApp, renderWithApp } from "@/test/render";
+import { AgentDetail } from "./AgentDetail";
+
+vi.mock("@/lib/terminal/use-terminal-availability", () => ({
+	useTerminalAvailability: () => ({ available: true }),
+}));
+vi.mock("@/lib/terminal/store", () => ({
+	terminalStore: { stage: vi.fn() },
+	useTerminalState: (pick: (s: { hosts: number }) => unknown) =>
+		pick({ hosts: 1 }),
+}));
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({ children }: { children: React.ReactNode }) => (
+		<a href="/">{children}</a>
+	),
+}));
+vi.mock("@/components/usage/UsageLimitsPanel", () => ({
+	AgentLimitsRow: () => null,
+}));
+vi.mock("@/components/agent/AgentPicker", () => ({
+	useAgentChoice: () => ({
+		effective: undefined,
+		model: "",
+		efforts: {},
+		axes: { accessLevels: {} },
+		setting: "opencode",
+		customModels: {},
+		hiddenModels: {},
+		modelOrder: {},
+		models: {},
+		isLoading: false,
+		isError: false,
+	}),
+	modelName: (_h: unknown, id: string) => id,
+	agentCurrentModel: () => null,
+	AgentModelPicker: () => null,
+	EffortChip: () => null,
+	defaultAccessOf: () => ({
+		level: { level: "supervised", from: "prismalens" },
+	}),
+}));
+
+if (typeof globalThis.ResizeObserver === "undefined") {
+	globalThis.ResizeObserver = class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	};
+}
+
+const PATH = "C:/tools/opencode.exe";
+
+type Readiness = NonNullable<HarnessStatus["readiness"]>;
+interface Component {
+	active: string | null;
+	previous: string | null;
+	sizeOnDisk: number;
+}
+
+let readiness: Partial<Readiness>;
+let program: { cli: Component; adapter: Component | null };
+let canEdit: boolean;
+
+const managed = (version = "1.19.6"): Partial<Readiness> => ({
+	binary: { source: "managed", version, path: "C:/pl/agents/bin/opencode" },
+	adapter: null,
+});
+const own = (path = PATH): Partial<Readiness> => ({
+	binary: { source: "own", version: "1.19.0", path },
+	adapter: null,
+});
+
+const api = {
+	program: vi.fn(),
+	rollback: vi.fn(),
+	repair: vi.fn(),
+	remove: vi.fn(),
+	update: vi.fn(),
+};
+
+beforeEach(() => {
+	for (const f of Object.values(api)) f.mockReset().mockReturnValue({});
+	api.program.mockImplementation(() => program);
+	readiness = managed();
+	program = {
+		cli: { active: "1.19.6", previous: "1.19.5", sizeOnDisk: 150_000_000 },
+		adapter: null,
+	};
+	canEdit = true;
+});
+
+const status = (): HarnessStatus => ({
+	id: "opencode",
+	label: "OpenCode",
+	binary: "opencode",
+	installed: true,
+	runnable: true,
+	tested: null,
+	install: "npm i -g opencode",
+	defaultModel: null,
+	localDefault: { permission: null },
+	modelVia: "acp",
+	loginHint: "",
+	envModel: null,
+	windowsOnlyPath: null,
+	cliBinary: "",
+	configDir: null,
+	providerKeys: [],
+	envVars: [],
+	models: { source: "harness", asOf: "", entries: [] },
+	checked: null,
+	readiness: {
+		ready: true,
+		shared: false,
+		state: "ready",
+		missing: null,
+		...readiness,
+	},
+});
+
+// The spec writes a straight apostrophe, the app a curly one; either is the same copy.
+const plain = (s: string | null | undefined) => (s ?? "").replace(/’/g, "'");
+
+let mounted: RenderedApp;
+const tick = () =>
+	act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+/** Waits until no query or mutation is in flight and none starts on the next ticks. */
+async function settle() {
+	let quiet = 0;
+	await vi.waitFor(
+		async () => {
+			await tick();
+			const busy =
+				mounted.queryClient.isFetching() + mounted.queryClient.isMutating();
+			quiet = busy ? 0 : quiet + 1;
+			if (quiet < 3) throw new Error("queries or mutations still in flight");
+		},
+		{ timeout: 5000, interval: 1 },
+	);
+}
+
+async function show(): Promise<RenderedApp> {
+	const app = await renderWithApp(<AgentDetail id="opencode" />, {
+		api: {
+			"settings.harnesses.getHarnesses": () => ({
+				harnesses: [status()],
+				instances: [],
+				selection: { harness: "opencode" },
+			}),
+			"settings.harnesses.getSettings": () => ({
+				harness: "opencode",
+				canEditRuntime: canEdit,
+			}),
+			"settings.harnesses.updateSettings": ({ body }) => api.update(body),
+			"agents.managed.status": { jobs: [], offer: null },
+			"agents.managed.program": ({ body }) => api.program(body),
+			"agents.managed.rollback": ({ body }) => api.rollback(body),
+			"agents.managed.repair": ({ body }) => api.repair(body),
+			"agents.managed.remove": ({ body }) => api.remove(body),
+		},
+	});
+	mounted = app;
+	await settle();
+	return app;
+}
+
+const buttons = (root: ParentNode = document.body) =>
+	Array.from(root.querySelectorAll("button"));
+const button = (name: string) =>
+	buttons().find((b) => plain(b.textContent).trim() === name);
+const dialog = () => document.body.querySelector('[data-float="dialog"]');
+const press = async (el: Element | undefined) => {
+	if (!el) throw new Error("nothing to press");
+	await act(async () => (el as HTMLElement).click());
+	await settle();
+};
+
+describe("AgentDetail Program section", () => {
+	it("is headed Program and names the PrismaLens copy and its version, asking the host for this agent", async () => {
+		const { container } = await show();
+		const headings = Array.from(
+			container.querySelectorAll("h1, h2, h3, h4, h5, h6"),
+		).filter((el) => el.textContent === "Program");
+		expect(headings.map((el) => el.tagName)).toEqual(["H3"]);
+		expect(plain(container.textContent)).toContain("PrismaLens copy 1.19.6");
+		expect(api.program.mock.calls[0]).toEqual([{ agent: "opencode" }]);
+	});
+
+	it("names your install with its version and whole long path", async () => {
+		const long = `C:/Users/someone/${"a-very-long-folder-name/".repeat(10)}opencode.exe`;
+		readiness = own(long);
+		const { container } = await show();
+		expect(plain(container.textContent)).toContain(
+			`Your install 1.19.0 · ${long}`,
+		);
+	});
+
+	it("shows the adapter's source and version", async () => {
+		readiness = {
+			...managed(),
+			adapter: { source: "managed", version: "0.117.1" },
+		};
+		program.adapter = {
+			active: "0.117.1",
+			previous: null,
+			sizeOnDisk: 1_000_000,
+		};
+		const { container } = await show();
+		expect(plain(container.textContent)).toMatch(
+			/adapter.{0,10}PrismaLens copy 0\.117\.1/i,
+		);
+	});
+
+	it.each([
+		["managed", "Use mine", "own"],
+		["own", "Use PrismaLens's copy", "managed"],
+	] as const)(
+		"from the %s source, %s saves agentSource %s",
+		async (from, label, to) => {
+			readiness = from === "managed" ? managed() : own();
+			await show();
+			await press(button(label));
+			expect(api.update.mock.calls).toEqual([
+				[{ agentSource: { opencode: to } }],
+			]);
+		},
+	);
+
+	it("Roll back to the previous version rolls the CLI back", async () => {
+		await show();
+		await press(button("Roll back to 1.19.5"));
+		expect(api.rollback.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli" }],
+		]);
+	});
+
+	it("Roll back to the adapter's previous version rolls the adapter back", async () => {
+		readiness = {
+			...managed(),
+			adapter: { source: "managed", version: "0.117.1" },
+		};
+		program.adapter = {
+			active: "0.117.1",
+			previous: "0.116.0",
+			sizeOnDisk: 1_000_000,
+		};
+		await show();
+		await press(button("Roll back to 0.116.0"));
+		expect(api.rollback.mock.calls).toEqual([
+			[{ agent: "opencode", target: "adapter" }],
+		]);
+	});
+
+	it("offers no roll back without a previous version", async () => {
+		program.cli.previous = null;
+		await show();
+		expect(button("Repair")?.textContent).toBe("Repair");
+		expect(
+			buttons().filter((b) => b.textContent?.startsWith("Roll back")),
+		).toEqual([]);
+	});
+
+	it("Repair repairs the CLI", async () => {
+		await show();
+		await press(button("Repair"));
+		expect(api.repair.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli" }],
+		]);
+	});
+
+	it("says a damaged copy fell back to your install, with a Repair that works", async () => {
+		readiness = { ...own(), fellBack: "managed-missing" };
+		const { container } = await show();
+		expect(plain(container.textContent)).toContain(
+			"PrismaLens's copy is missing or damaged; running your install.",
+		);
+		await press(button("Repair"));
+		expect(api.repair.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli" }],
+		]);
+	});
+
+	it("Remove asks first with the agent and size, and confirming removes the CLI copy", async () => {
+		await show();
+		await press(button("Remove PrismaLens's copy"));
+		expect(plain(dialog()?.textContent)).toContain(
+			"Remove PrismaLens's copy of OpenCode (150 MB)?",
+		);
+		expect(plain(dialog()?.textContent)).toContain(
+			"Your sign-ins and history stay.",
+		);
+		expect(api.remove).not.toHaveBeenCalled();
+		await press(
+			buttons(dialog() as Element).find((b) =>
+				b.textContent?.trim().startsWith("Remove"),
+			),
+		);
+		expect(api.remove.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli" }],
+		]);
+	});
+
+	it.each(["Cancel", "Escape"])(
+		"%s on the remove confirm removes nothing",
+		async (way) => {
+			await show();
+			await press(button("Remove PrismaLens's copy"));
+			expect(dialog()?.getAttribute("data-float")).toBe("dialog");
+			if (way === "Cancel") await press(button("Cancel"));
+			else {
+				await act(async () => {
+					(document.activeElement ?? document.body).dispatchEvent(
+						new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+					);
+				});
+				await settle();
+			}
+			expect(dialog()).toBeNull();
+			expect(api.remove).not.toHaveBeenCalled();
+		},
+	);
+
+	it("every action is a native button the keyboard reaches", async () => {
+		await show();
+		const reached = [
+			"Use mine",
+			"Roll back to 1.19.5",
+			"Repair",
+			"Remove PrismaLens's copy",
+		].map((name) => {
+			const el = button(name);
+			el?.focus();
+			return [name, el?.tagName, !!el && document.activeElement === el];
+		});
+		expect(reached).toEqual([
+			["Use mine", "BUTTON", true],
+			["Roll back to 1.19.5", "BUTTON", true],
+			["Repair", "BUTTON", true],
+			["Remove PrismaLens's copy", "BUTTON", true],
+		]);
+	});
+
+	it("on a paired device shows the source, asks the host nothing and offers no action", async () => {
+		canEdit = false;
+		readiness = { ...own(), fellBack: "managed-missing" };
+		const { container } = await show();
+		expect(plain(container.textContent)).toContain(
+			`Your install 1.19.0 · ${PATH}`,
+		);
+		expect(api.program).not.toHaveBeenCalled();
+		const offered = [
+			"Use PrismaLens's copy",
+			"Repair",
+			"Remove PrismaLens's copy",
+		].filter((name) => button(name));
+		expect(offered).toEqual([]);
+	});
+});

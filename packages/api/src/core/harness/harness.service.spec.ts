@@ -2183,7 +2183,7 @@ describe("HarnessService managed agent launch", () => {
 
 		it("reports the managed adapter in readiness", async () => {
 			copies = { codex: copy("0.180.0", "managed-codex"), "codex-acp": copy("1.0.0", "managed-codex-acp") };
-			expect((await readinessOf(managedService(), "codex"))?.adapter).toStrictEqual({ source: "managed", version: "1.0.0" });
+			expect((await readinessOf(managedService(), "codex"))?.adapter).toStrictEqual({ source: "managed", version: "1.0.0", path: copies["codex-acp"]?.entry });
 		});
 
 		it("refuses a broken adapter, allowing a person's override and never unattended", async () => {
