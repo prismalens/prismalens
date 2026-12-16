@@ -811,6 +811,7 @@ describe("HarnessService.ensureReady (#673 w9)", () => {
 		const ready = svc.ensureReady("codex");
 		await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
 
+		const warn = vi.spyOn(svc["logger"], "warn").mockImplementationOnce(() => {});
 		const refusal = new CheckNotIsolatedError("codex", "cannot isolate");
 		refuse(refusal);
 		expect(await sweep).toBe(refusal);
@@ -818,6 +819,9 @@ describe("HarnessService.ensureReady (#673 w9)", () => {
 			ready: false,
 			reason: "Codex: the readiness check did not run",
 		});
+		expect(warn).toHaveBeenCalledExactlyOnceWith(
+			"Readiness check for codex failed: cannot isolate",
+		);
 		expect(check).toHaveBeenCalledTimes(1);
 		expect(check.mock.calls[0]?.[4]).toEqual({
 			requireIsolation: true,
