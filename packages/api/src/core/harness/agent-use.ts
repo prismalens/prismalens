@@ -8,9 +8,15 @@ import type { HarnessId } from "@prismalens/config/harness";
 const users = new Map<HarnessId, number>();
 const changing = new Set<HarnessId>();
 
+export class AgentProgramChangingError extends Error {}
+
+export function isAgentProgramChanging(agent: HarnessId) {
+	return changing.has(agent);
+}
+
 export function useAgentProgram(agent: HarnessId) {
 	if (changing.has(agent))
-		throw new Error(
+		throw new AgentProgramChangingError(
 			"This agent's program is changing. Try again when it finishes.",
 		);
 	users.set(agent, (users.get(agent) ?? 0) + 1);

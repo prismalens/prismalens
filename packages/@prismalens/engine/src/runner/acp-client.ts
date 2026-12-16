@@ -707,6 +707,7 @@ export class AcpSession {
 	private queue: AcpStreamItem[] = [];
 	private wake: (() => void) | null = null;
 	private closed = false;
+	private closing?: Promise<void>;
 	private exitMessage: string | null = null;
 	private readonly stderrChunks: string[] = [];
 	private readonly driftSeen = new Set<string>();
@@ -1431,9 +1432,15 @@ export class AcpSession {
 			: undefined;
 	}
 
-	async close(): Promise<void> {
-		if (this.closed) return;
-		this.closed = true;
+	close(): Promise<void> {
+		if (!this.closing) {
+			this.closed = true;
+			this.closing = Promise.resolve().then(() => this.teardown());
+		}
+		return this.closing;
+	}
+
+	private async teardown() {
 		this.clearCancelTimer();
 		for (const ask of this.asks) ask.abort();
 		for (const p of this.pending.values())

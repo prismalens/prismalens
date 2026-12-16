@@ -3,6 +3,7 @@
 
 import { firstValueFrom } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
+import { AgentInstallError } from "./agent-artifact.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
 
 function setup(refresh = true) {
@@ -21,6 +22,7 @@ function setup(refresh = true) {
 					deferreds.push({ resolve, reject });
 				}),
 		),
+		remove: vi.fn().mockResolvedValue(undefined),
 		phase: vi.fn().mockReturnValue("downloading"),
 	};
 	const select = vi.fn().mockResolvedValue(true);
@@ -33,6 +35,35 @@ function setup(refresh = true) {
 const cancelled = () => Object.assign(new Error(), { code: "cancelled" });
 
 describe("ManagedAgentsService", () => {
+	it("keeps the install until selection finishes and removal succeeds", async () => {
+		const { service, installs, select, deferreds } = setup();
+		let finish!: (selected: boolean) => void;
+		const selecting = new Promise<void>((entered) => {
+			select.mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+				finish = resolve;
+				entered();
+			}));
+		});
+		await service.offer("codex");
+		const outcome = firstValueFrom(service.outcomes);
+		const job = service.start("codex", "1.2.3");
+		deferreds[0].resolve();
+		await selecting;
+		await expect(service.maintain("codex", "remove")).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(installs.remove).not.toHaveBeenCalled();
+		finish(true);
+		await expect(outcome).resolves.toMatchObject({ ...job, result: "installed" });
+		installs.remove.mockRejectedValueOnce(new AgentInstallError("cleanup"));
+		await expect(service.maintain("codex", "remove")).rejects.toMatchObject({
+			code: "CONFLICT", message: "Some files couldn't be deleted. Try Remove again.",
+		});
+		expect(service.status().map(({ id }) => id)).toEqual([job.id]);
+		const removing = service.maintain("codex", "remove");
+		expect(() => service.start("codex", "1.2.3")).toThrow("This agent's program is changing. Try again when it finishes.");
+		await removing;
+		expect(service.status()).toEqual([]);
+	});
+
 	it("offers the newest npm build when checks are on", async () => {
 		const { service } = setup();
 		expect(await service.offer("codex")).toEqual({ version: "1.2.3", source: "npm", size: 123 });

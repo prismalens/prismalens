@@ -131,6 +131,10 @@ function ProgramActions({
 	function actions(target: Target, copy: Copy) {
 		const cli = target === "cli";
 		const input = { agent: id, target };
+		const expected =
+			copy.active && copy.previous
+				? { active: copy.active, previous: copy.previous }
+				: null;
 		const name = cli ? agent.label : `${agent.label} adapter`;
 		const installed = !!copy.active || copy.sizeOnDisk > 0;
 		const useOwn = cli ? managed || !!live : !ownAdapter;
@@ -158,13 +162,13 @@ function ProgramActions({
 						{useOwn ? "Use mine" : "Use PrismaLens's copy"}
 					</ActionButton>
 				)}
-				{copy.previous && (
+				{expected && (
 					<ActionButton
 						action="app.agentProgram"
 						variant="secondary"
 						size="sm"
 						disabled={busy}
-						ctx={ctx(() => rollback.mutateAsync(input))}
+						ctx={ctx(() => rollback.mutateAsync({ ...input, expected }))}
 					>
 						Roll back to {copy.previous}
 					</ActionButton>

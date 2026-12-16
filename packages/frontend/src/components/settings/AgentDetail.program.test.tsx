@@ -243,7 +243,13 @@ describe("AgentDetail Program section", () => {
 		await show();
 		await press(button("Roll back to 1.19.5"));
 		expect(api.rollback.mock.calls).toEqual([
-			[{ agent: "opencode", target: "cli" }],
+			[
+				{
+					agent: "opencode",
+					target: "cli",
+					expected: { active: "1.19.6", previous: "1.19.5" },
+				},
+			],
 		]);
 	});
 
@@ -260,7 +266,13 @@ describe("AgentDetail Program section", () => {
 		await show();
 		await press(button("Roll back to 0.116.0"));
 		expect(api.rollback.mock.calls).toEqual([
-			[{ agent: "opencode", target: "adapter" }],
+			[
+				{
+					agent: "opencode",
+					target: "adapter",
+					expected: { active: "0.117.1", previous: "0.116.0" },
+				},
+			],
 		]);
 	});
 
@@ -343,13 +355,18 @@ describe("AgentDetail Program section", () => {
 		].map((name) => {
 			const el = button(name);
 			el?.focus();
-			return [name, el?.tagName, !!el && document.activeElement === el];
+			return [
+				name,
+				el?.tagName,
+				el?.tabIndex,
+				!!el && document.activeElement === el,
+			];
 		});
 		expect(reached).toEqual([
-			["Use mine", "BUTTON", true],
-			["Roll back to 1.19.5", "BUTTON", true],
-			["Repair", "BUTTON", true],
-			["Remove PrismaLens's copy", "BUTTON", true],
+			["Use mine", "BUTTON", 0, true],
+			["Roll back to 1.19.5", "BUTTON", 0, true],
+			["Repair", "BUTTON", 0, true],
+			["Remove PrismaLens's copy", "BUTTON", 0, true],
 		]);
 	});
 

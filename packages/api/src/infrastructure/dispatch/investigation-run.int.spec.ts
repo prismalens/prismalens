@@ -11,6 +11,8 @@ import { type CanonicalEvent, CanonicalEventSchema, type InvestigationJobData, t
 import { type conductRun, prismalensLaunchPolicy, withPreRunCoverage } from "@prismalens/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
+import { readReceipt, writeReceipt } from "./harness-receipt.js";
+import { changeAgentProgram } from "../../core/harness/agent-use.js";
 import { RepoSourceService, type Snapshot } from "../../core/harness/repo-source.service.js";
 import type { IncidentRepo, RepoRef, RunPorts } from "./run-ports.js";
 
@@ -1559,6 +1561,31 @@ describe("follow-up on a finished run (#747)", () => {
 		});
 	}
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
+
+	it("keeps the restart workspace, receipt and lease when maintenance refuses the recovered turn before delivery", async () => {
+		const releaseLease = vi.fn(async () => {});
+		const ports = followUpPorts({ releaseLease });
+		const dir = runDirFor(data.threadId);
+		mkdirSync(join(dir, "home"), { recursive: true });
+		const marker = join(dir, "home", "saved");
+		writeFileSync(marker, "interrupted");
+		writeReceipt(dir, 12345, 123456);
+		const recovery: InvestigationJobData = {
+			...data,
+			resume: {
+				text: "PrismaLens restarted.", mode: "queue", kind: "continue",
+				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
+				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
+			},
+		};
+		await changeAgentProgram("opencode", () => runInvestigationJob(
+			{ id: "job-restart", investigationId: "inv-1", attempts: 1 }, recovery, io(), ports,
+		));
+		expect(mocks.conductRun).not.toHaveBeenCalled();
+		expect(releaseLease.mock.calls).toEqual([]);
+		expect(readFileSync(marker, "utf8")).toBe("interrupted");
+		expect(readReceipt(dir)).toMatchObject({ pid: 12345, startedAt: 123456 });
+	});
 
 	it("spawns the follow-up with the agent's Settings env and binary path (#907)", async () => {
 		const binaryPath = join(tmp, "bin", "opencode");

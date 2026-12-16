@@ -16,7 +16,7 @@ import { SettingsService } from "../settings/settings.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService } from "./agent-install.service.js";
-import { changeAgentProgram } from "./agent-use.js";
+import { changeAgentProgram, isAgentProgramChanging } from "./agent-use.js";
 import { HarnessService } from "./harness.service.js";
 
 type Attempt = {
@@ -62,15 +62,23 @@ export class ManagedAgentsService {
 		agent: HarnessId,
 		action: "rollback" | "repair" | "remove",
 		target: "cli" | "adapter" = "cli",
+		expected?: { active: string; previous: string },
 	) {
 		const component = this.components(agent)[target];
 		if (!component)
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This agent has no managed adapter.",
 			});
+		const attempt = this.attempts.get(agent);
+		if (attempt && !attempt.outcome)
+			throw new ORPCError("CONFLICT", {
+				message: "This agent is already downloading.",
+			});
 		return changeAgentProgram(agent, async () => {
 			try {
-				await this.installs[action](component);
+				if (action === "rollback")
+					await this.installs.rollback(component, expected);
+				else await this.installs[action](component);
 				if (
 					action === "remove" &&
 					target === "cli" &&
@@ -80,6 +88,15 @@ export class ManagedAgentsService {
 				return {};
 			} catch (error) {
 				if (!(error instanceof AgentInstallError)) throw error;
+				if (error.code === "stale")
+					throw new ORPCError("CONFLICT", {
+						message:
+							"The installed versions changed. Check them and try again.",
+					});
+				if (error.code === "cleanup")
+					throw new ORPCError("CONFLICT", {
+						message: "Some files couldn't be deleted. Try Remove again.",
+					});
 				throw new ORPCError("CONFLICT", {
 					message:
 						error.code === "busy"
@@ -126,6 +143,11 @@ export class ManagedAgentsService {
 	}
 
 	start(agent: HarnessId, version: string) {
+		if (isAgentProgramChanging(agent))
+			throw new ORPCError("CONFLICT", {
+				message:
+					"This agent's program is changing. Try again when it finishes.",
+			});
 		const current = this.attempts.get(agent);
 		if (current && !current.outcome)
 			throw new ORPCError("CONFLICT", {

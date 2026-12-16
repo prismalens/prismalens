@@ -102,7 +102,10 @@ import type { HarnessScope } from "@prismalens/integrations/harness";
 import { enrichContext, Logger } from "@prismalens/logger";
 import { runWithWideEvent } from "@prismalens/logger/standalone";
 import * as clock from "../../core/clock.js";
-import { useAgentProgram } from "../../core/harness/agent-use.js";
+import {
+	AgentProgramChangingError,
+	useAgentProgram,
+} from "../../core/harness/agent-use.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import { displayNameFor } from "../../core/harness/repo-source.service.js";
@@ -1121,6 +1124,7 @@ async function runFollowUp(
 	let delivered: () => boolean = () => false;
 	let end: { outcome: TurnOutcome; sentence: string | null };
 	let threw = false;
+	let preserveRecovery = false;
 	let seqStart = 0;
 	try {
 		seqStart = (await ports.lastEventSeq(id)) + 1;
@@ -1708,6 +1712,8 @@ async function runFollowUp(
 					: { outcome: "answered", sentence: null };
 	} catch (error: unknown) {
 		threw = true;
+		preserveRecovery =
+			!!resume.restart && error instanceof AgentProgramChangingError;
 		const message = io.signal.aborted
 			? "investigation cancelled"
 			: error instanceof Error
@@ -1723,7 +1729,7 @@ async function runFollowUp(
 		files.clear();
 		releaseProgram?.();
 		ports.gateway?.revoke(id);
-		await settleRun(ports, id, isShutdown(io.signal));
+		await settleRun(ports, id, isShutdown(io.signal) || preserveRecovery);
 	}
 	// PrismaLens is closing: no end is written, so boot reads this turn as interrupted (#981).
 	if (isShutdown(io.signal)) return interruptedResult(data);
@@ -3511,15 +3517,15 @@ function keepReceipt(runDir: string, pid: number | undefined): void {
 }
 
 /**
- * The run's agent has exited: its workspace, checkout lease and receipt go. A shutdown keeps
- * all three for boot. A lease the release missed keeps the receipt, so `previousGone` can still prove the agent gone (#1024).
+ * The run's agent has exited: its workspace, checkout lease and receipt go. Shutdown and a refused restart
+ * keep all three. A lease the release missed keeps the receipt, so `previousGone` can still prove the agent gone (#1024).
  */
 export async function settleRun(
 	ports: Pick<RunPorts, "releaseLease">,
 	runId: string,
-	shutdown: boolean,
+	keepWorkspace: boolean,
 ): Promise<void> {
-	if (shutdown) return dropReceipt(runId, true);
+	if (keepWorkspace) return dropReceipt(runId, true);
 	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.
 	void recordLeftovers(runDirFor(runId)).catch(() => {
 		recordRunWarning();

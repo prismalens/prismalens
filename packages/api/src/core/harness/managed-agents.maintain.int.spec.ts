@@ -160,7 +160,11 @@ describe("rolling back and repairing", () => {
 	it("makes the previous version active and keeps the one it left", async () => {
 		const dir = twoVersions(cliOf("codex"));
 
-		await setup().maintain("codex", "rollback");
+		const service = setup();
+		const expected = { active: "1.2.3", previous: "1.2.2" };
+		await expect(service.maintain("codex", "rollback", "cli", { ...expected, active: "1.2.4" })).rejects.toMatchObject({ code: "CONFLICT" });
+		await service.maintain("codex", "rollback", "cli", expected);
+		await expect(service.maintain("codex", "rollback", "cli", expected)).rejects.toMatchObject({ code: "CONFLICT" });
 
 		expect(state(dir)).toEqual({ active: "1.2.2", previous: "1.2.3" });
 	});

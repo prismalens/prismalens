@@ -26,7 +26,12 @@ export class ManagedAgentsController {
 	rollback() {
 		return implement(managed.rollback).handler(({ input, context }) => {
 			requireHostOwner(context.request);
-			return this.agents.maintain(input.agent, "rollback", input.target);
+			return this.agents.maintain(
+				input.agent,
+				"rollback",
+				input.target,
+				input.expected,
+			);
 		});
 	}
 	@UseGuards(MutationThrottleGuard)

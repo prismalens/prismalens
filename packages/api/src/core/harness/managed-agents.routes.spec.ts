@@ -10,6 +10,7 @@ import { HOST_ONLY } from "../auth/host.js";
 import { ManagedAgentsController } from "./managed-agents.controller.js";
 import type { ManagedAgentsService } from "./managed-agents.service.js";
 
+const expected = { active: "1.2.3", previous: "1.2.2" };
 const VERBS = ["program", "rollback", "repair", "remove"] as const;
 const MUTATIONS = ["rollback", "repair", "remove"] as const;
 
@@ -59,7 +60,7 @@ describe("managed agent routes", () => {
 			["a paired device", request({}, ["investigate:operate"])],
 			["a proxied owner", request({ "x-forwarded-for": "100.64.0.1" })],
 		])("refuses %s without reaching the service", async (_, req) => {
-			const { run, service } = invoke(verb, { agent: "codex" }, req);
+			const { run, service } = invoke(verb, { agent: "codex", expected }, req);
 
 			await expect(run).rejects.toMatchObject({
 				code: "FORBIDDEN",
@@ -90,23 +91,29 @@ describe("managed agent routes", () => {
 		expect(service.program.mock.calls).toEqual([["codex"]]);
 	});
 
+	it("requires the displayed versions on rollback", async () => {
+		const { run, service } = invoke("rollback", { agent: "codex" }, request());
+		await expect(run).rejects.toMatchObject({ code: "BAD_REQUEST" });
+		expect(service.maintain).not.toHaveBeenCalled();
+	});
+
 	describe.each(MUTATIONS)("%s from the host", (verb) => {
 		it.each([
 			[undefined, { agent: "codex" }],
 			["cli", { agent: "codex", target: "cli" }],
 			["adapter", { agent: "codex", target: "adapter" }],
 		])("passes target %s for %o", async (target, input) => {
-			const { run, service } = invoke(verb, input, request());
+			const { run, service } = invoke(verb, { ...input, expected }, request());
 
 			await run;
 
-			expect(service.maintain.mock.calls).toEqual([["codex", verb, target]]);
+			expect(service.maintain.mock.calls).toEqual([verb === "rollback" ? ["codex", verb, target, expected] : ["codex", verb, target]]);
 		});
 
 		it("refuses another target as a bad request", async () => {
 			const { run, service } = invoke(
 				verb,
-				{ agent: "codex", target: "home" },
+				{ agent: "codex", target: "home", expected },
 				request(),
 			);
 
