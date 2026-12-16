@@ -10,6 +10,7 @@ import type { AlertQuery } from "@prismalens/contracts";
  * Type-safe hooks for alert operations using oRPC with TanStack Query.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLiveRefreshInterval } from "../live-refresh";
 import { orpc } from "../orpc-client";
 
 /**
@@ -52,8 +53,12 @@ export function useAlert(id: string) {
 /**
  * Fetch alert statistics
  */
-export function useAlertStats() {
-	return useQuery(orpc.alerts.getStats.queryOptions({ input: {} }));
+export function useAlertStats(enabled = true) {
+	return useQuery({
+		...orpc.alerts.getStats.queryOptions({ input: {} }),
+		enabled,
+		refetchInterval: useLiveRefreshInterval(),
+	});
 }
 
 /**

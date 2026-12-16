@@ -5,7 +5,7 @@
 /**
  * A fresh packed home contains exactly the declared layout and nothing is written outside it.
  * Boots the installed tarball with the user's home and data folders pointed at an empty
- * sentinel, runs one chat to completion, then restarts over a 9 MB service.log.
+ * sentinel, runs a linked alert investigation and a chat, then restarts over a 9 MB service.log.
  *
  * Usage: packed-layout.mjs <dir-with-tarball>   (PRISMALENS_TARBALL overrides)
  * Env: PACKED_INTAKE_AGENT=fake (CI) runs the scripted agent; "live" (default) runs the
@@ -16,7 +16,16 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sentinelEnv } from "./home-sentinel.mjs";
-import { ended, eventually, scriptedSession } from "./journeys/lib.mjs";
+import {
+	deliver,
+	ended,
+	eventually,
+	incidentsFor,
+	newAlert,
+	runStartedFor,
+	scriptedSession,
+	serviceWithRepo,
+} from "./journeys/lib.mjs";
 import {
 	findTarball,
 	openPackedTarget,
@@ -34,12 +43,32 @@ import { tarballVersion } from "./lib/launcher-mirror.mjs";
 import { targetGuard } from "./lib/target-guard.mjs";
 import { threadPath } from "./lib/thread-paths.mjs";
 
+const SERVICE = "packed-layout";
 const log = (/** @type {string} */ message) =>
 	console.log(`[packed-layout] ${message}`);
 
-async function oneRun(
-	/** @type {import("./journeys/types.mjs").Target} */ app,
-) {
+/** @param {import("./journeys/types.mjs").Target} app */
+async function linkedIntake(app) {
+	await serviceWithRepo(app, SERVICE);
+	const alert = newAlert(
+		{
+			alertname: `LayoutProbe${scriptedSession(app, "intake")}`,
+			severity: "critical",
+			service: SERVICE,
+		},
+		{ description: "The webhook answers 500 on an empty token file." },
+	);
+	await deliver(app, alert, "firing");
+	const [incident] = await eventually(
+		() => incidentsFor(app, alert),
+		(found) => found.length === 1,
+		"the incident",
+	);
+	const { id } = await runStartedFor(app, incident);
+	await completed(app, id);
+}
+
+async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
 	const { investigationId: id } = await app.api("/threads", {
 		method: "POST",
 		body: {
@@ -47,6 +76,12 @@ async function oneRun(
 			text: "Reply with the word ready." + scriptedSession(app, "echo"),
 		},
 	});
+	await completed(app, id);
+	return id;
+}
+
+/** @param {import("./journeys/types.mjs").Target} app @param {string} id */
+async function completed(app, id) {
 	const run = await eventually(
 		async () => {
 			const body = await app.api(threadPath(id));
@@ -58,7 +93,6 @@ async function oneRun(
 	);
 	assert.equal(run.status, "completed", `run ${id}: ${run.error ?? ""}`);
 	log(`OK   run ${id} completed`);
-	return id;
 }
 
 async function main(
@@ -87,7 +121,8 @@ async function main(
 	assertHomeMarker(home, marker);
 	log("OK   home.json is exact on first boot");
 
-	const id = await oneRun(app);
+	await linkedIntake(app);
+	const id = await chat(app);
 
 	const seed = serviceLogSeed();
 	mkdirSync(join(home, "logs"), { recursive: true });

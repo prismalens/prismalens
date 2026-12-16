@@ -9,7 +9,13 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { type Detail, detail, fireIncident, QUIET } from "../steps/product";
+import {
+	type Detail,
+	detail,
+	fireIncident,
+	QUIET,
+	resolveIncident,
+} from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 const RUN_ID = "f6666666-6666-4666-8666-666666666666";
@@ -388,7 +394,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(new RegExp(`thread=${id(401)}`));
 	});
 
-	test("5. The sidebar shows Operations after an alert opens an incident, keeps Settings below the list and opens Home with c or Ctrl Shift O", async ({
+	test("5. Operations stays visible after closing the only alert incident on a fresh profile; Settings stays below the list and c or Ctrl Shift O opens Home", async ({
 		page,
 		alertmanager,
 		deliverWebhook,
@@ -396,13 +402,26 @@ test.describe("#1020 — thread list journeys (more)", () => {
 	}) => {
 		// Only this journey's incident can reveal Operations on the seeded stack.
 		let opened: Detail | undefined;
+		await page.route("**/api/alerts/stats", (route) =>
+			route.fulfill({
+				json: {
+					total: opened?.alerts?.length ?? 0,
+					byStatus: {},
+					bySeverity: {},
+					uncorrelated: 0,
+				},
+			}),
+		);
 		await page.route(
 			(url) => url.pathname === "/api/incidents",
 			(route) => {
 				const request = route.request();
 				if (request.method() !== "GET") return route.fallback();
 				const query = new URL(request.url()).searchParams;
-				const data = opened && query.has("open") ? [opened] : [];
+				const data =
+					opened && opened.status !== "closed" && query.has("open")
+						? [opened]
+						: [];
 				return route.fulfill({
 					json: {
 						data,
@@ -472,6 +491,11 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			quiet: true,
 		});
 		opened = await detail(page, incident.id);
+		await page.reload();
+		await expect(sidebar.getByTestId("nav-incidents")).toBeVisible();
+		await resolveIncident(page, incident.id);
+		opened = await detail(page, incident.id);
+		expect(opened.status).toBe("closed");
 		await page.reload();
 		await expect(sidebar.getByTestId("nav-incidents")).toBeVisible();
 		await expect(sidebar.getByTestId("nav-incidents")).toHaveAttribute(

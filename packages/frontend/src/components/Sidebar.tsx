@@ -32,7 +32,6 @@ import {
 	useState,
 } from "react";
 import { PrismaLensMark } from "@/components/icons/prismalens-mark";
-import { useActiveIncidents } from "@/components/inbox/use-inbox-data";
 import { useAbout } from "@/components/settings/use-about";
 import { Hint } from "@/components/shared/Hint";
 import { ConnectionWord } from "@/components/shell/ConnectionWord";
@@ -56,11 +55,11 @@ import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
 import { SIDEBAR_FULL } from "@/hooks/use-media-query";
 import { useOperator } from "@/hooks/use-operator";
+import { useAlertStats } from "@/lib/api/hooks/use-alerts-orpc";
 import { useAppCommand } from "@/lib/app-commands";
 import { Yielding } from "@/lib/lazy";
 import { GO_SHORTCUTS, goCaps, PLACES, placeOf } from "@/lib/places";
 import { SIDEBAR_NOTICES_ID } from "@/lib/restart-notice";
-import { triggerOf } from "@/lib/trigger";
 import { cn } from "@/lib/utils";
 
 type DoorTo =
@@ -106,9 +105,8 @@ const ICON = "size-4 shrink-0 stroke-[1.5]";
 
 function useDoors(signedIn: boolean): Door[] {
 	const about = useAbout(signedIn);
-	const { incidents } = useActiveIncidents(signedIn);
-	// Operations is earned: it stays after an alert has been seen (#1020).
-	const earned = incidents.some((i) => triggerOf(i).kind !== "you");
+	// Closed incidents leave the inbox but their alerts still count on a new device.
+	const earned = (useAlertStats(signedIn).data?.total ?? 0) > 0;
 	useEffect(() => {
 		if (!earned) return;
 		document.documentElement.setAttribute(OPS_ATTR, "");
