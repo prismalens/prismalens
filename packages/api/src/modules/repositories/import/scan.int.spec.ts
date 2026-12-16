@@ -541,3 +541,46 @@ describe("an agent's own data folder is never a project (#1239)", () => {
 	});
 
 });
+
+describe("leftover worktrees", () => {
+	it("drops a gone ~/.t3/worktrees/<repo>/gone folder with only node_modules, folds a live sibling worktree into main, and keeps a plain folder outside the worktree root", async () => {
+		const d = new FakeDisk();
+		d.repo("/w/repo", { origin: "https://github.com/o/repo.git" });
+		d.worktree("/w/repo/.git", "/home/u/.t3/worktrees/repo/live");
+		d.file("/home/u/.t3/worktrees/repo/gone/node_modules/pkg/index.js", "");
+		d.file("/home/u/.t3/worktrees/repo/gone/packages/a/node_modules/dep/index.js", "");
+		d.file("/w/notes/readme.md", "notes\n");
+		const reads = {
+			codex: found(
+				row("/home/u/.t3/worktrees/repo/gone", NOW),
+				row("/home/u/.t3/worktrees/repo/live", NOW - DAY),
+				row("/w/notes", NOW - 2 * DAY),
+			),
+		};
+		const out = await new ProjectScanner(scanDeps(d, reads)).scan(() => false);
+		expect(byPath(out.candidates).map((c) => ({ ...c, agents: agentsOf(c) }))).toEqual([
+			{
+				path: "/w/notes",
+				shownPath: "/w/notes",
+				name: "notes",
+				remote: null,
+				plain: true,
+				lastUsed: NOW - 2 * DAY,
+				agents: [{ agent: "codex", lastUsed: NOW - 2 * DAY, sessions: 1 }],
+				checked: true,
+				alreadyAdded: false,
+			},
+			{
+				path: "/w/repo",
+				shownPath: "/w/repo",
+				name: "repo",
+				remote: "https://github.com/o/repo.git",
+				plain: false,
+				lastUsed: NOW - DAY,
+				agents: [{ agent: "codex", lastUsed: NOW - DAY, sessions: 1 }],
+				checked: true,
+				alreadyAdded: false,
+			},
+		]);
+	});
+});
