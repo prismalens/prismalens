@@ -127,10 +127,12 @@ jobs:
           retention-days: 7
 
   # The harness registry's models, makers and ACP agents with their marks (#1101, #848): one rolling PR when they change.
+  # Started by hand, before a release: nearly every night changes something, and each PR costs a full CI run.
   models:
     name: Model catalogue
     if: >-
-      github.repository == 'prismalens/prismalens' && github.event_name != 'pull_request' && !inputs.dry-run &&
+      github.repository == 'prismalens/prismalens' && github.event_name == 'workflow_dispatch' &&
+      !inputs.dry-run && inputs.agent == '' &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -169,7 +171,7 @@ jobs:
           committer: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
           author: github-actions[bot] <41898729+github-actions[bot]@users.noreply.github.com>
           title: "chore(config): model catalogue and ACP registry"
-          body: "The nightly scripts/sync-models.mjs and scripts/acp-registry-snapshot.mjs run: models.dev or the public ACP registry changed (#1101, #848)."
+          body: "scripts/sync-models.mjs and scripts/acp-registry-snapshot.mjs, run before a release: models.dev or the public ACP registry changed (#1101, #848)."
           delete-branch: true
 
   report:
