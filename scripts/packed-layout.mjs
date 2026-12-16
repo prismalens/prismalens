@@ -16,8 +16,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sentinelEnv } from "./home-sentinel.mjs";
-import { startLinkedReport } from "./journeys/case-to-report.mjs";
-import { ended, eventually, scriptedSession } from "./journeys/lib.mjs";
+import { startLinkedReport, waitForRun } from "./journeys/case-to-report.mjs";
+import { scriptedSession } from "./journeys/lib.mjs";
 import {
 	findTarball,
 	openPackedTarget,
@@ -53,15 +53,7 @@ async function chat(/** @type {import("./journeys/types.mjs").Target} */ app) {
 
 /** @param {import("./journeys/types.mjs").Target} app @param {string} id */
 async function completed(app, id) {
-	const run = await eventually(
-		async () => {
-			const body = await app.api(threadPath(id));
-			return body.investigation ?? body;
-		},
-		ended,
-		`run ${id} to end`,
-		app.runTimeoutMs,
-	);
+	const run = await waitForRun(app, id);
 	assert.equal(run.status, "completed", `run ${id}: ${run.error ?? ""}`);
 	log(`OK   run ${id} completed`);
 }

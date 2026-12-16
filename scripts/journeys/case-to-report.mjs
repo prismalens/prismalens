@@ -6,7 +6,13 @@ import { existsSync } from "node:fs";
 import { resolve, sep } from "node:path";
 import { reportCitedPaths } from "../lib/cited-paths.mjs";
 import { threadPath } from "../lib/thread-paths.mjs";
-import { ended, eventually, scriptedSession, serviceWithRepo } from "./lib.mjs";
+import {
+	ended,
+	eventsOf,
+	eventually,
+	scriptedSession,
+	serviceWithRepo,
+} from "./lib.mjs";
 
 /** @import { Journey, JourneyContext, Target } from "./types.mjs" */
 
@@ -27,7 +33,7 @@ export async function startLinkedReport(target, name) {
 		`/incidents/${incident.id}/investigate`,
 		{
 			method: "POST",
-			body: {},
+			body: { accessLevel: "supervised" },
 		},
 	);
 	return { repo, id };
@@ -43,20 +49,46 @@ export const caseToReport = {
 		const { repo, id } = await startLinkedReport(target, "packed-intake");
 		ctx.investigations.push(id);
 		await checkReport(target, ctx, id, repo);
+		if (target.agent !== "scripted") return;
+		const events = await eventsOf(target, id);
+		assert.deepEqual(
+			events
+				.filter((e) => e.kind === "permission_answer")
+				.map((e) => e.outcome),
+			["denied"],
+		);
 	},
 };
 
-/** @param {Target} target @param {JourneyContext} ctx @param {string} id @param {string} repo */
-export async function checkReport(target, ctx, id, repo) {
-	const finished = await eventually(
+/** @param {Target} target @param {string} id */
+export async function waitForRun(target, id) {
+	return eventually(
 		async () => {
-			const body = await target.api(`${threadPath(id)}`);
-			return body.investigation ?? body;
+			const body = await target.api(threadPath(id));
+			const run = body.investigation ?? body;
+			// No operator is present, and a live run can point at a personal checkout.
+			if (run.awaitingApprovalAt && !ended(run)) {
+				const { asks } = await target.api("/threads/asks");
+				for (const { ask, ended: closed } of asks) {
+					if (closed || ask.threadId !== id || ask.kind !== "permission")
+						continue;
+					await target.api(`${threadPath(id)}/asks/${ask.askId}`, {
+						method: "POST",
+						body: { decision: "deny" },
+					});
+				}
+			}
+			return run;
 		},
 		ended,
 		`investigation ${id} to reach a terminal state`,
 		target.runTimeoutMs,
 	);
+}
+
+/** @param {Target} target @param {JourneyContext} ctx @param {string} id @param {string} repo */
+export async function checkReport(target, ctx, id, repo) {
+	const finished = await waitForRun(target, id);
 	assert.equal(
 		finished.status,
 		"completed",
