@@ -729,13 +729,13 @@ type LaunchSettings = HarnessSettings & {
 @Injectable()
 export class HarnessService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(HarnessService.name);
-	/** One probe per instance key at a time: a second caller shares the first's answer. */
+	/** A sweep must not join an unrestricted check, so both can be active at once. */
 	private readonly inFlight = new Map<
 		string,
 		{
 			runtimeKey: string;
-			isolated: boolean;
-			result: Promise<HarnessProbeResult>;
+			isolated?: Promise<HarnessProbeResult>;
+			normal?: Promise<HarnessProbeResult>;
 		}
 	>();
 
@@ -1149,7 +1149,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			inst,
 			{ runtime, guard },
 			seq,
-			!!opts.requireIsolation,
+			opts.requireIsolation ? "isolated" : "explicit",
 		);
 	}
 
@@ -1157,32 +1157,41 @@ export class HarnessService implements OnApplicationBootstrap {
 		inst: ResolvedInstance,
 		{ runtime, guard }: Awaited<ReturnType<HarnessService["probeInputs"]>>,
 		seq: number,
-		isolated: boolean,
+		request: "isolated" | "explicit" | "readiness",
 	): Promise<HarnessProbeResult> {
-		const running = this.inFlight.get(inst.key);
-		if (running?.runtimeKey === guard.key) {
-			if (isolated === running.isolated) return running.result;
-			if (!isolated) {
-				// An isolated sweep can decline before launch. Only the explicit caller can retry.
-				return running.result.catch((error: unknown) => {
-					if (!(error instanceof CheckNotIsolatedError)) throw error;
-					return this.check(inst.harness, { instance: inst.id });
-				});
-			}
+		const mode = request === "isolated" ? "isolated" : "normal";
+		let running = this.inFlight.get(inst.key);
+		if (running?.runtimeKey !== guard.key) {
+			running = { runtimeKey: guard.key };
+			this.inFlight.set(inst.key, running);
+		}
+		if (running[mode]) return running[mode];
+		if (running.isolated) {
+			if (request !== "explicit") return running.isolated;
+			// Only a manual Check can retry a declined sweep. A send can leave while it waits.
+			return running.isolated.catch((error: unknown) => {
+				if (!(error instanceof CheckNotIsolatedError)) throw error;
+				return this.check(inst.harness, { instance: inst.id });
+			});
 		}
 		const run = async () => {
 			const answer = await this.probe.check(inst.harness, runtime, guard, seq, {
-				...(isolated ? { requireIsolation: true } : {}),
+				...(mode === "isolated" ? { requireIsolation: true } : {}),
 				key: inst.key,
 			});
 			void this.persistChecks();
 			return answer;
 		};
 		const result = run().finally(() => {
-			if (this.inFlight.get(inst.key)?.result === result)
+			delete running[mode];
+			if (
+				!running.normal &&
+				!running.isolated &&
+				this.inFlight.get(inst.key) === running
+			)
 				this.inFlight.delete(inst.key);
 		});
-		this.inFlight.set(inst.key, { runtimeKey: guard.key, isolated, result });
+		running[mode] = result;
 		return result;
 	}
 
@@ -1312,7 +1321,12 @@ export class HarnessService implements OnApplicationBootstrap {
 		try {
 			const inputs = await this.probeInputs(inst);
 			if (opts.requireIsolation && !inputs.runtime.launch) return null;
-			await this.sharedProbe(inst, inputs, seq, !!opts.requireIsolation);
+			await this.sharedProbe(
+				inst,
+				inputs,
+				seq,
+				opts.requireIsolation ? "isolated" : "readiness",
+			);
 			return this.models.checked(inst.key, this.runtimeKey(inst)) ?? null;
 		} catch (err) {
 			if (opts.requireIsolation && err instanceof MissingOwnAdapter)

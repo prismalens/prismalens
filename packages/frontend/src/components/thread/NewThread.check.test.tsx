@@ -26,17 +26,41 @@ import { NewThread } from "./NewThread";
 let effective: HarnessStatus | undefined;
 let instances: AgentInstance[] = [];
 const startThread = vi.fn(
-	async (_input: { signal?: AbortSignal; text?: string }) => ({
+	async (_input: {
+		signal?: AbortSignal;
+		text?: string;
+		attemptId?: string;
+	}) => ({
 		investigationId: "t1",
 	}),
 );
 const navigate = vi.fn();
 
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => <span data-testid="model-chip" />,
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: () => <span data-testid="access-chip" />,
-	effortLevels: () => [],
+	ModelChip: (p: { onPick: (h: { id: string }, m: string) => void }) => (
+		<button
+			type="button"
+			data-testid="model-chip"
+			onClick={() => p.onPick({ id: "codex" }, "gpt-picked")}
+		/>
+	),
+	EffortChip: (p: { onEffort: (e: string) => void }) => (
+		<button
+			type="button"
+			data-testid="effort-chip"
+			onClick={() => p.onEffort("high")}
+		/>
+	),
+	ModeChip: (p: {
+		onPick: (n: { accessLevel: string; agentMode: null }) => void;
+	}) => (
+		<button
+			type="button"
+			data-testid="access-chip"
+			onClick={() => p.onPick({ accessLevel: "full-access", agentMode: null })}
+		/>
+	),
+	effortLevels: () => ["high"],
 	useAgentChoice: () => ({
 		harnesses: effective ? [effective] : [],
 		instances,
@@ -59,19 +83,22 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
 	useThreadSettings: () => ({ data: undefined }),
 }));
-vi.mock("@/lib/attachments", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/lib/attachments")>()),
-	uploadThreadAttachment: async (_o: unknown, f: File) => ({
-		id: "11111111-1111-4111-8111-111111111111",
-		name: f.name,
-		type: f.type,
-		size: f.size,
-		kind: "file",
-		incidentId: null,
-		sha256: "x",
-		createdAt: "2026-01-01T00:00:00.000Z",
-	}),
-}));
+/** Uploads run the real client; only the network is stubbed. */
+const fetchStub = vi.fn<typeof fetch>();
+const uploadedReply = () =>
+	new Response(
+		JSON.stringify({
+			id: "11111111-1111-4111-8111-111111111111",
+			name: "notes.txt",
+			type: "text/plain",
+			size: 5,
+			kind: "file",
+			incidentId: null,
+			sha256: "x",
+			createdAt: "2026-01-01T00:00:00.000Z",
+		}),
+		{ status: 200, headers: { "content-type": "application/json" } },
+	);
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => navigate }));
 
 const checked = {
@@ -147,6 +174,9 @@ beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	startThread.mockReset();
 	navigate.mockReset();
+	fetchStub.mockReset();
+	fetchStub.mockImplementation(async () => uploadedReply());
+	vi.stubGlobal("fetch", fetchStub);
 	instances = [];
 	effective = unconfirmed;
 	localStorage.clear();
@@ -157,6 +187,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
 	vi.useRealTimers();
+	vi.unstubAllGlobals();
 	if (mounted) await act(async () => root.unmount());
 	container.remove();
 });
@@ -207,6 +238,31 @@ const held = () => {
 		no: (e: Error) => no(e),
 	};
 };
+const chips = () =>
+	[...container.querySelectorAll('[data-testid="composer-file"]')]
+		.map((c) => c.textContent)
+		.join("|");
+const attach = async () => {
+	const input = container.querySelector<HTMLInputElement>(
+		'[data-testid="composer-file-input"]',
+	) as HTMLInputElement;
+	Object.defineProperty(input, "files", {
+		value: [new File(["hello"], "notes.txt", { type: "text/plain" })],
+		configurable: true,
+	});
+	await act(async () => {
+		input.dispatchEvent(new Event("change", { bubbles: true }));
+	});
+	await wait(10);
+};
+const click = (testId: string) =>
+	act(async () => {
+		const el = container.querySelector<HTMLButtonElement>(
+			`[data-testid="${testId}"]`,
+		);
+		if (!el) throw new Error(`${testId} is not rendered`);
+		el.click();
+	});
 const send = async (msg: string) => {
 	await typeIn(box(), msg);
 	await pressKey(box(), "Enter");
@@ -266,22 +322,7 @@ describe("NewThread first-send agent check", () => {
 	it("Cancel keeps attachments", async () => {
 		const h = held();
 		await mount();
-		const input = container.querySelector<HTMLInputElement>(
-			'[data-testid="composer-file-input"]',
-		) as HTMLInputElement;
-		const file = new File(["hello"], "notes.txt", { type: "text/plain" });
-		Object.defineProperty(input, "files", {
-			value: [file],
-			configurable: true,
-		});
-		await act(async () => {
-			input.dispatchEvent(new Event("change", { bubbles: true }));
-		});
-		await wait(10);
-		const chips = () =>
-			[...container.querySelectorAll('[data-testid="composer-file"]')]
-				.map((c) => c.textContent)
-				.join("|");
+		await attach();
 		expect(chips()).toContain("notes.txt");
 		await send("with file");
 		await wait(400);
@@ -293,26 +334,82 @@ describe("NewThread first-send agent check", () => {
 		expect(navigate).not.toHaveBeenCalled();
 	});
 
-	it("keeps the model and access choices after Cancel", async () => {
+	it("keeps the picked model, effort and access after Cancel", async () => {
 		const h = held();
 		await mount();
+		await click("model-chip");
+		await click("effort-chip");
+		await click("access-chip");
 		await send("again");
 		await wait(400);
 		await cancel();
 		h.no(Object.assign(new Error("aborted"), { name: "AbortError" }));
 		await wait(10);
 		startThread.mockResolvedValue({ investigationId: "t2" });
-		const first = startThread.mock.calls[0]?.[0] as Record<string, unknown>;
 		await pressKey(box(), "Enter");
-		const second = startThread.mock.calls[1]?.[0] as Record<string, unknown>;
-		const pick = (i: Record<string, unknown>) => ({
-			...i,
-			signal: undefined,
-			draftRev: undefined,
+		await wait(10);
+		const attemptId = startThread.mock.calls[0]?.[0].attemptId;
+		expect(attemptId).toMatch(/^[a-f0-9-]{36}$/);
+		const payload = {
+			attemptId,
+			signal: expect.any(AbortSignal),
+			subject: { kind: "none" },
+			text: "again",
+			draftScope: "new:home",
+			harness: "codex",
+			model: "gpt-picked",
+			effort: "high",
+			accessLevel: "full-access",
+		};
+		// The draft saved between the two sends, so only the retry carries its revision.
+		expect(startThread.mock.calls.map((c) => c[0])).toStrictEqual([
+			payload,
+			{ ...payload, draftRev: 1 },
+		]);
+		const [first, second] = startThread.mock.calls.map((c) => c[0].signal);
+		expect(second).not.toBe(first);
+		expect(second?.aborted).toBe(false);
+	});
+
+	it("Cancel during the attachment upload releases the box at once, and a retry starts", async () => {
+		// The attach-time copy fails, so the file is still to upload at send.
+		fetchStub.mockResolvedValueOnce(new Response("{}", { status: 503 }));
+		await mount();
+		await attach();
+		let signal: AbortSignal | null | undefined;
+		fetchStub.mockImplementationOnce((_url, init) => {
+			signal = init?.signal;
+			return new Promise((_res, rej) =>
+				signal?.addEventListener("abort", () => rej(signal?.reason)),
+			);
 		});
-		expect(pick(second)).toEqual(pick(first));
-		expect(second.signal).not.toBe(first.signal);
-		expect((second.signal as AbortSignal).aborted).toBe(false);
+		startThread.mockResolvedValue({ investigationId: "t1" });
+		await send("with file");
+		expect(fetchStub).toHaveBeenCalledTimes(2);
+		const btn = cancelBtn();
+		if (!btn) throw new Error("Cancel button is not rendered");
+		await act(async () => btn.click());
+		await wait(10);
+		expect(cancelBtn()).toBeUndefined();
+		expect(signal?.aborted).toBe(true);
+		expect(text()).toBe("[notes.txt] with file");
+		expect(chips()).toContain("notes.txt");
+		expect(startThread).not.toHaveBeenCalled();
+		expect(navigate).not.toHaveBeenCalled();
+
+		await pressKey(box(), "Enter");
+		await wait(10);
+		expect(fetchStub).toHaveBeenCalledTimes(3);
+		expect(startThread).toHaveBeenCalledTimes(1);
+		const url = String(fetchStub.mock.calls[2]?.[0]);
+		const sent = startThread.mock.calls[0]?.[0] as Record<string, unknown>;
+		expect(url).toBe(`/api/threads/drafts/${sent.draftKey}/attachments`);
+		expect(sent.attachments).toStrictEqual([
+			"11111111-1111-4111-8111-111111111111",
+		]);
+		expect(sent.text).toBe("with file");
+		expect(sent.attachmentsAt).toEqual([0]);
+		expect(navigate).toHaveBeenCalledTimes(1);
 	});
 
 	it("unmounting before success neither navigates nor aborts", async () => {

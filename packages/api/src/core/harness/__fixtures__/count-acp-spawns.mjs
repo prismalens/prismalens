@@ -19,7 +19,8 @@ if (process.argv.includes("--version")) {
 		let i = 0;
 		i < 800 &&
 		existsSync(join(dir, "gate")) &&
-		!existsSync(join(dir, "release"));
+		!existsSync(join(dir, "release")) &&
+		!existsSync(join(dir, `release-${process.pid}`));
 		i++
 	)
 		await sleep(25);

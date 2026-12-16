@@ -43,6 +43,7 @@ function countingAgent(version: string) {
 		binaryPath,
 		hold: () => writeFileSync(join(bin, "gate"), ""),
 		release: () => writeFileSync(join(bin, "release"), ""),
+		releaseNth: (n: number) => writeFileSync(join(bin, `release-${readFileSync(spawnLog, "utf8").split("\n")[n]}`), ""),
 		spawns: () => (existsSync(spawnLog) ? readFileSync(spawnLog, "utf8").split("\n").filter(Boolean).length : 0),
 	};
 }
@@ -100,5 +101,34 @@ it("runs Check again, never returning the stale probe, when the instance's launc
 		first.release();
 		rmSync(first.bin, { recursive: true, force: true });
 		rmSync(second.bin, { recursive: true, force: true });
+	}
+});
+
+it("keeps an explicit check shared and shown as checking when an isolated check of the same instance finishes first", async () => {
+	const agent = countingAgent("1.19.6");
+	const checking = async () => (await service.getStatus()).harnesses.find(({ id }) => id === "opencode")?.checking;
+	try {
+		await onlyOpenCode(agent.binaryPath);
+		await settled(agent);
+		agent.hold();
+
+		const explicit = service.check("opencode");
+		await vi.waitFor(() => expect(agent.spawns()).toBe(2), 15_000);
+		const isolated = service.check("opencode", { requireIsolation: true });
+		await vi.waitFor(() => expect(agent.spawns()).toBe(3), 15_000);
+		agent.releaseNth(2);
+		await isolated;
+
+		expect.soft(await checking()).toBe(true);
+		const joined = service.check("opencode");
+		agent.release();
+		const [first, again] = await Promise.all([explicit, joined]);
+
+		expect(again).toBe(first);
+		expect(agent.spawns()).toBe(3);
+		expect(await checking()).toBeUndefined();
+	} finally {
+		agent.release();
+		rmSync(agent.bin, { recursive: true, force: true });
 	}
 });

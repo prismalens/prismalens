@@ -218,6 +218,12 @@ export function NewThread({
 	const navigate = useNavigate();
 	const scope = newThreadScope(scopeSubject ?? subject, draft);
 	const visit = useRef(0);
+	const retry = useRef<{
+		id: string;
+		content: string;
+		files: SendEnvelope["attachments"];
+		uploaded: string[];
+	} | null>(null);
 	const [failedCheck, setFailedCheck] = useState<HarnessId>();
 	const [waiting, setWaiting] = useState<{
 		label?: string;
@@ -225,6 +231,7 @@ export function NewThread({
 	} | null>(null);
 	useLayoutEffect(() => {
 		if (!scope) return;
+		retry.current = null;
 		setWaiting(null);
 		setFailedCheck(undefined);
 		return () => {
@@ -379,39 +386,67 @@ export function NewThread({
 			});
 			return;
 		}
-		const draftKey = randomId();
+		const input = {
+			subject,
+			text,
+			...messageContext(env),
+			...(place ? { place } : {}),
+			...(reporting ? { kind: "report" as const } : {}),
+			...(offersWorkspace && sentWorkspace
+				? {
+						...workspaceFields(sentWorkspace),
+						...(workspace ? {} : { rememberWorkIn: false }),
+					}
+				: {}),
+			...run,
+		};
+		// A draft can autosave between Cancel and retry even though the message didn't change.
+		const content = JSON.stringify({ ...input, draftRev: undefined });
+		const last = retry.current;
+		const previous =
+			last?.content === content &&
+			last.files.length === env.attachments.length &&
+			last.files.every((file, i) => file === env.attachments[i])
+				? last
+				: null;
+		const attemptId = previous?.id ?? randomId();
 		const controller = new AbortController();
 		setWaiting({ controller });
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
-			const uploaded = await uploadEach(env.attachments, (f) =>
-				uploadThreadAttachment({ draftKey }, f),
-			);
+			const uploaded =
+				previous?.uploaded ??
+				(
+					await uploadEach(env.attachments, (f) =>
+						uploadThreadAttachment(
+							{ draftKey: attemptId },
+							f,
+							controller.signal,
+						),
+					)
+				).map((a) => a.id);
 			controller.signal.throwIfAborted();
+			if (from === visit.current)
+				retry.current = {
+					id: attemptId,
+					content,
+					files: env.attachments,
+					uploaded,
+				};
 			timer = setTimeout(() => {
 				if (from === visit.current && !controller.signal.aborted)
 					setWaiting({ label: harness?.label ?? "your agent", controller });
 			}, 400);
 			const started = await start.mutateAsync({
 				signal: controller.signal,
-				subject,
-				text,
-				...messageContext(env),
-				...(place ? { place } : {}),
-				...(reporting ? { kind: "report" as const } : {}),
-				...(offersWorkspace && sentWorkspace
-					? {
-							...workspaceFields(sentWorkspace),
-							// A stand-in for an unknown default runs this thread only; it is no preference.
-							...(workspace ? {} : { rememberWorkIn: false }),
-						}
-					: {}),
-				...run,
+				...input,
+				attemptId,
 				...(uploaded.length
-					? { draftKey, attachments: uploaded.map((a) => a.id) }
+					? { draftKey: attemptId, attachments: uploaded }
 					: {}),
 			});
-			if (controller.signal.aborted) return "cancelled" as const;
+			if (visit.current === from) retry.current = null;
+			if (controller.signal.aborted) return;
 			if (visit.current === from)
 				void navigate({
 					to: "/threads/$id",

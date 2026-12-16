@@ -788,6 +788,42 @@ describe("HarnessService.ensureReady (#673 w9)", () => {
 		expect(b).toEqual({ ready: true });
 		expect(check).toHaveBeenCalledTimes(1);
 	});
+
+	it("readiness starts no other probe when the isolated check it joined is refused", async () => {
+		let refuse!: (error: Error) => void;
+		const refused = new Promise<never>((_, reject) => {
+			refuse = reject;
+		});
+		const check = vi.fn().mockReturnValue(refused);
+		const models = new HarnessModelsService();
+		const svc = new HarnessService(
+			mockPrismaService as unknown as PrismaService,
+			models,
+			{ check } as unknown as HarnessProbeService,
+		);
+
+		const sweep = svc
+			.check("codex", { requireIsolation: true })
+			.catch((error: unknown) => error);
+		await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1));
+		// Let readiness read the remembered result and the probe's runtime before releasing the sweep.
+		const reads = vi.spyOn(models, "checked");
+		const ready = svc.ensureReady("codex");
+		await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2));
+
+		const refusal = new CheckNotIsolatedError("codex", "cannot isolate");
+		refuse(refusal);
+		expect(await sweep).toBe(refusal);
+		expect(await ready).toEqual({
+			ready: false,
+			reason: "Codex: the readiness check did not run",
+		});
+		expect(check).toHaveBeenCalledTimes(1);
+		expect(check.mock.calls[0]?.[4]).toEqual({
+			requireIsolation: true,
+			key: "codex",
+		});
+	});
 });
 
 describe("envVarStates (#907)", () => {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -61,17 +62,21 @@ async function counts() {
 async function heldProbe(name: string, version: string) {
 	const agent = gatedAgent(name, version);
 	agent.hold();
-	const harness = await harnessService();
 	const off = Object.fromEntries(HARNESS_IDS.filter((id) => id !== "opencode").map((id) => [id, true]));
-	const settings = harness.updateSettings({ binaryPaths: { opencode: agent.binaryPath }, off });
+	const settings = await pl.api<{ canEditRuntime: boolean; binaryPaths: { opencode: string } }>("/settings/harness", {
+		method: "PATCH",
+		body: { binaryPaths: { opencode: agent.binaryPath }, off },
+	});
+	expect(settings.canEditRuntime).toBe(true);
+	expect(settings.binaryPaths.opencode).toBe(agent.binaryPath);
 	await vi.waitFor(() => expect(agent.spawns()).toBe(1), 20_000);
-	return { agent, settings };
+	return agent;
 }
 
 const body = (text: string) => ({ subject: { kind: "none" }, text, harness: "opencode" } as const);
 
 it("POST /threads aborted while ensureReady waits on the probe creates no thread or job, and the shared probe still finishes", async () => {
-	const { agent, settings } = await heldProbe("abort-during-wait", "1.19.7");
+	const agent = await heldProbe("abort-during-wait", "1.19.7");
 	try {
 		const before = await counts();
 		const abort = new AbortController();
@@ -92,7 +97,6 @@ it("POST /threads aborted while ensureReady waits on the probe creates no thread
 		await vi.waitFor(() => expect(signal?.aborted).toBe(true));
 		agent.release();
 		await expect(start.mock.results[0]?.value).rejects.toBe(signal?.reason);
-		await settings;
 		expect(await counts()).toEqual(before);
 		expect(agent.spawns()).toBe(1);
 		await vi.waitFor(async () => expect((await harness.getStatus()).harnesses.find(({ id }) => id === "opencode")?.checked).toMatchObject({ outcome: "answers-acp", version: "1.19.7" }), 10_000);
@@ -139,4 +143,62 @@ it("ThreadsService.start with an already aborted signal never probes or writes",
 	expect(ready).not.toHaveBeenCalled();
 	ready.mockRestore();
 	expect(await counts()).toEqual(before);
+});
+
+it("ThreadsService.start aborted inside the transaction after the job is enqueued rejects with the abort reason and writes nothing", async () => {
+	const agent = await heldProbe("abort-after-enqueue", "1.19.6");
+	agent.release();
+	const { DispatchService } = await import("../../src/infrastructure/dispatch/dispatch.service.js");
+	const dispatch = pl.resolve<InstanceType<typeof DispatchService>>(DispatchService);
+	if (!dispatch) throw new Error("DispatchService is not provided");
+	const threads = await threadsService();
+	const before = await counts();
+	const abort = new AbortController();
+	const reason = new Error("cancelled after enqueue");
+	const real = dispatch.enqueueThreadJob.bind(dispatch);
+	const enqueue = vi.spyOn(dispatch, "enqueueThreadJob").mockImplementationOnce(async (data, tx) => {
+		const jobId = await real(data, tx);
+		abort.abort(reason);
+		return jobId;
+	});
+	try {
+		await expect(threads.start(body("abort after enqueue"), undefined, abort.signal)).rejects.toBe(reason);
+		expect(enqueue).toHaveBeenCalledTimes(1);
+		expect(await counts()).toEqual(before);
+	} finally {
+		enqueue.mockRestore();
+	}
+});
+
+it("POST /threads retried with the same attemptId after its admitted response was lost returns the same thread and job and writes nothing more", async () => {
+	const agent = await heldProbe("retry-lost-response", "1.19.7");
+	agent.release();
+	const threads = await threadsService();
+	const before = await counts();
+	const input = { ...body("retry after lost response"), attemptId: randomUUID() };
+	const abort = new AbortController();
+	const real = threads.start.bind(threads);
+	let admitted: { investigationId: string; jobId: string } | undefined;
+	// The answer is held until the server has seen the cancel, so the client can never receive it.
+	const start = vi.spyOn(threads, "start").mockImplementationOnce(async (...args) => {
+		const result = await real(...args);
+		admitted = { investigationId: result.investigationId, jobId: result.jobId };
+		abort.abort();
+		const signal = args[2];
+		if (!signal) throw new Error("Missing request signal");
+		if (!signal.aborted) await new Promise<void>((done) => signal.addEventListener("abort", () => done(), { once: true }));
+		return result;
+	});
+	try {
+		await expect(pl.fetchAs("POST", "/threads", input, abort.signal)).rejects.toMatchObject({ name: "AbortError" });
+		const after = { investigations: before.investigations + 1, jobs: before.jobs + 1 };
+		expect(await counts()).toEqual(after);
+
+		const retried = await pl.api<{ investigationId: string; jobId: string }>("/threads", { method: "POST", body: input });
+
+		expect({ investigationId: retried.investigationId, jobId: retried.jobId }).toEqual(admitted);
+		expect(await counts()).toEqual(after);
+	} finally {
+		start.mockRestore();
+	}
 });
