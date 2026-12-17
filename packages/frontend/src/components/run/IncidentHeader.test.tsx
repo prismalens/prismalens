@@ -5,6 +5,7 @@
 import type { IncidentWithRelations } from "@prismalens/contracts";
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RunRef } from "@/components/incidents/record-context";
 import { useRightPanelControl } from "@/components/shell/LayoutToggles";
 import { PanelShell, RightPanel } from "@/components/shell/PanelShell";
 import { runAppCommand, useAppCommand } from "@/lib/app-commands";
@@ -295,5 +296,48 @@ describe("IncidentHeader", () => {
 		expect(toggleBtn?.getAttribute("aria-disabled")).toBe("true");
 		expect(toggleBtn?.getAttribute("aria-controls")).toBe("harness-panel");
 		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
+	});
+	describe("run switcher and title", () => {
+		const runRef = (id: string) =>
+			({
+				id,
+				kind: "report",
+				status: "completed",
+				createdAt: "2026-10-09T12:00:00.000Z",
+			}) as unknown as RunRef;
+		const renderRuns = (runs: RunRef[]) =>
+			renderWithApp(
+				<IncidentHeader
+					incident={makeIncident()}
+					view="Run 1"
+					runs={runs}
+					current={runs[0]?.id}
+					onResolve={vi.fn()}
+					onReopen={vi.fn()}
+					onEditCause={vi.fn()}
+				/>,
+			);
+
+		it("shows the Runs control with two runs", async () => {
+			const { container } = await renderRuns([
+				runRef("run-2"),
+				runRef("run-1"),
+			]);
+			expect(
+				container.querySelector('[data-testid="runs-menu"]'),
+			).not.toBeNull();
+		});
+
+		it("hides the Runs control with one run", async () => {
+			const { container } = await renderRuns([runRef("run-1")]);
+			expect(container.querySelector('[data-testid="runs-menu"]')).toBeNull();
+		});
+
+		it("renders the incident title as plain text, not inside a link", async () => {
+			const { container } = await renderRuns([runRef("run-1")]);
+			const title = container.querySelector('[data-testid="crumb-incident"]');
+			expect(title?.textContent).toBe("API Gateway 502s");
+			expect(title?.closest("a")).toBeNull();
+		});
 	});
 });

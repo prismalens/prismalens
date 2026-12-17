@@ -131,7 +131,7 @@ test.describe("the walk's phone measurements (0.5.3 walk W11, F2)", {
 			session: "nocause",
 		});
 		await waitForRun(page, inc.id, (r) => r.status === "completed", "ready");
-		await visit(page, `/incidents/${inc.id}`);
+		await visit(page, `/incidents/${inc.id}/conversation`);
 		await expect(page.getByTestId("situation")).toBeVisible();
 		await walk(
 			page,

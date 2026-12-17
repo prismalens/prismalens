@@ -105,7 +105,6 @@ const isLimited = (t: FeedRow) => !!lifecycle(t).limit;
 
 type RowLink =
 	| ThreadLink
-	| { to: "/incidents/$id"; params: { id: string } }
 	| { to: "/incidents/$id/conversation"; params: { id: string } };
 
 /** One row: a thread, or an incident's block of threads, the same shape either way. */
@@ -201,9 +200,7 @@ export function unitRow(
 			incident.status !== "closed" &&
 			(incident.alerts ?? []).some((a) => isAlertFiring(a.status)),
 		link: chip
-			? chat
-				? { to: "/incidents/$id/conversation", params: { id: chip.id } }
-				: { to: "/incidents/$id", params: { id: chip.id } }
+			? { to: "/incidents/$id/conversation", params: { id: chip.id } }
 			: threadLink(first),
 		thread: first,
 		settled: unit.section === "settled",

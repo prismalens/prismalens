@@ -451,7 +451,7 @@ function TickRow({
 				{line.link &&
 					(line.link.kind === "incident" ? (
 						<Link
-							to="/incidents/$id"
+							to="/incidents/$id/conversation"
 							params={{ id: line.link.id }}
 							className="inline-flex min-h-8 items-center text-meta text-text-2 hover:text-text-1 max-sm:min-h-11"
 						>

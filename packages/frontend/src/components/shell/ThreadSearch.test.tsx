@@ -551,10 +551,8 @@ describe("an open palette's action rows follow admission (#1335)", () => {
 		});
 		const target: IncidentCtx = {
 			id: "inc-1",
-			open: () => undefined,
 			toggleDetails: () => undefined,
 			detailsLabel: "Run details",
-			allRuns: () => undefined,
 			newConversation: () => undefined,
 			resolve: () => undefined,
 			note: () => undefined,

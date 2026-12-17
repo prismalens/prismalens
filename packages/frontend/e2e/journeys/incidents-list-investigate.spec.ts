@@ -101,9 +101,9 @@ async function createIncident(page: Page, title: string): Promise<string> {
 }
 
 /**
- * The overview composer's Investigate button carries the gate, its reason under the box.
+ * The conversation box's Investigate button carries the gate, its reason under the box.
  */
-async function overviewInvestigate(page: Page) {
+async function boxInvestigate(page: Page) {
 	return investigateButton(page);
 }
 
@@ -121,35 +121,35 @@ async function expectRefusal(page: Page, reason: string) {
 }
 
 test.describe("#520 part B — incident record investigate gate", () => {
-	test("overview investigate is disabled with visible reason when no harness or provider is usable", async ({
+	test("the box's Investigate is disabled with visible reason when no harness or provider is usable", async ({
 		page,
 	}) => {
 		await serveUnusableLlmAndHarnesses(page);
 		const id = await createIncident(page, `Gate disabled ${Date.now()}`);
 
-		await page.goto(`/incidents/${id}`);
-		await expect(page.getByTestId("incident-overview")).toBeVisible({
+		await page.goto(`/incidents/${id}/conversation`);
+		await expect(page.getByTestId("run-page")).toBeVisible({
 			timeout: 15_000,
 		});
 
-		const investigateBtn = await overviewInvestigate(page);
+		const investigateBtn = await boxInvestigate(page);
 		await expect(investigateBtn).toBeVisible({ timeout: 15_000 });
 		await expect(investigateBtn).toBeDisabled();
 		await expectReason(page, UNUSABLE_SELECTION_REASON);
 	});
 
-	test("overview investigate is enabled when a harness or provider is usable", async ({
+	test("the box's Investigate is enabled when a harness or provider is usable", async ({
 		page,
 	}) => {
 		await serveRunnableLlmAndHarnesses(page);
 		const id = await createIncident(page, `Gate enabled ${Date.now()}`);
 
-		await page.goto(`/incidents/${id}`);
-		await expect(page.getByTestId("incident-overview")).toBeVisible({
+		await page.goto(`/incidents/${id}/conversation`);
+		await expect(page.getByTestId("run-page")).toBeVisible({
 			timeout: 15_000,
 		});
 
-		const investigateBtn = await overviewInvestigate(page);
+		const investigateBtn = await boxInvestigate(page);
 		await expect(investigateBtn).toBeVisible({ timeout: 15_000 });
 		await expect(investigateBtn).toBeEnabled();
 	});
@@ -184,12 +184,12 @@ test.describe("#520 part B — incident record investigate gate", () => {
 			await route.fallback();
 		});
 
-		await page.goto(`/incidents/${id}`);
-		await expect(page.getByTestId("incident-overview")).toBeVisible({
+		await page.goto(`/incidents/${id}/conversation`);
+		await expect(page.getByTestId("run-page")).toBeVisible({
 			timeout: 15_000,
 		});
 
-		const investigateBtn = await overviewInvestigate(page);
+		const investigateBtn = await boxInvestigate(page);
 		await expect(investigateBtn).toBeEnabled();
 		await investigateBtn.click();
 
@@ -206,16 +206,16 @@ test.describe("#520 part B — incident record investigate gate", () => {
 			page,
 			`Gate evidence default ${Date.now()}`,
 		);
-		await page.goto(`/incidents/${defaultId}`);
+		await page.goto(`/incidents/${defaultId}/conversation`);
 		await page.evaluate(() => {
 			document.cookie = "prismalens-theme=light; path=/; max-age=31536000";
 		});
 		await page.reload();
 		await expect(page.locator("html")).toHaveClass(/light/);
-		await expect(page.getByTestId("incident-overview")).toBeVisible({
+		await expect(page.getByTestId("run-page")).toBeVisible({
 			timeout: 15_000,
 		});
-		const defaultBtn = await overviewInvestigate(page);
+		const defaultBtn = await boxInvestigate(page);
 		await expect(defaultBtn).toBeDisabled({ timeout: 15_000 });
 		await expectReason(page, UNUSABLE_SELECTION_REASON);
 
@@ -226,10 +226,10 @@ test.describe("#520 part B — incident record investigate gate", () => {
 		});
 		await page.reload();
 		await expect(page.locator("html")).toHaveClass(/dark/);
-		await expect(page.getByTestId("incident-overview")).toBeVisible({
+		await expect(page.getByTestId("run-page")).toBeVisible({
 			timeout: 15_000,
 		});
-		const darkBtn = await overviewInvestigate(page);
+		const darkBtn = await boxInvestigate(page);
 		await expect(darkBtn).toBeDisabled({ timeout: 15_000 });
 		await expectReason(page, UNUSABLE_SELECTION_REASON);
 
@@ -264,9 +264,9 @@ test.describe("#520 part B — incident record investigate gate", () => {
 			}
 			await route.fallback();
 		});
-		await page.goto(`/incidents/${errorId}`);
+		await page.goto(`/incidents/${errorId}/conversation`);
 		await expect(page.locator("html")).toHaveClass(/light/);
-		const errorBtn = await overviewInvestigate(page);
+		const errorBtn = await boxInvestigate(page);
 		await expect(errorBtn).toBeEnabled({ timeout: 15_000 });
 		await errorBtn.click();
 		await expectRefusal(page, refusalReason);

@@ -27,7 +27,7 @@ export async function createIncidentByHand(
 	const box = page.getByTestId("composer-input");
 	await box.fill(opts.description ? `${title}\n${opts.description}` : title);
 	await box.press("Enter");
-	await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}$/, {
+	await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}\/conversation$/, {
 		timeout: 15_000,
 	});
 }

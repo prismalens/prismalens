@@ -69,7 +69,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		const title = `Checkout returns 502 ${Date.now()}`;
 		await page.getByTestId("composer-input").fill(title);
 		await page.getByTestId("composer-input").press("Enter");
-		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}/, {
+		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}\/conversation$/, {
 			timeout: 30_000,
 		});
 		const list = (await (

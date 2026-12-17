@@ -11,13 +11,12 @@ import {
 	SEVERITY_LABEL,
 } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, MoreHorizontal } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useState } from "react";
 import { MergeDialog } from "@/components/incidents/MergeDialog";
-import { DRAFT } from "@/components/incidents/record-context";
+import { DRAFT, type RunRef } from "@/components/incidents/record-context";
 import { fact } from "@/components/kit/fact";
-import { runAction } from "@/components/kit/registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import type { SurfaceSection } from "@/components/kit/SurfaceMenus";
 import { Hint } from "@/components/shared/Hint";
@@ -50,23 +49,13 @@ import { isPlainChat } from "@/lib/trigger";
 import { cn } from "@/lib/utils";
 import type { IncidentCtx } from "./incident.actions";
 import { NoteDialog } from "./NoteDialog";
-import type { PageAct } from "./page-acts";
+import { RunsMenu } from "./RunsMenu";
 import { firingWord } from "./run-labels";
 import { StatusUpdateDialog } from "./StatusUpdateDialog";
 
-const PAGE_ACTION = {
-	resolve: "incident.resolve",
-	note: "incident.note",
-	statusUpdate: "incident.statusUpdate",
-	merge: "incident.merge",
-	editCause: "incident.editCause",
-	investigateAgain: "incident.investigateAgain",
-} as const satisfies Record<PageAct, string>;
-
 /**
- * The breadcrumb header (#811): back to the inbox, `INC-1 WalkGrouped / Run 2`,
- * severity, firing; then the page's own control, Resolve and the menu.
- * The incident name is the way up to the overview. The overview can reuse it with `view="Overview"`.
+ * A conversation's header (#811): back home, `INC-1 WalkGrouped / Run 2`, severity, firing;
+ * then the page's own control, the incident's other runs, Resolve and the menu.
  */
 export function IncidentHeader({
 	incident,
@@ -78,7 +67,8 @@ export function IncidentHeader({
 	onInvestigateAgain,
 	trailing,
 	details,
-	runs,
+	runs = [],
+	current,
 	resolvePrimary = false,
 	thread,
 }: {
@@ -101,8 +91,10 @@ export function IncidentHeader({
 		flagged: number;
 		warns: string[];
 	};
-	/** The incident's runs, reached from the menu. */
-	runs?: { count: number };
+	/** The incident's runs, newest first; more than one and the header lists them. */
+	runs?: RunRef[];
+	/** The run in view, or `DRAFT`. */
+	current?: string | null;
 	/** Resolve is this state's primary action (a finished report): a button, not a menu row. */
 	resolvePrimary?: boolean;
 	/** The open thread: its section leads the ⋯ menu, then the incident's (#1101). */
@@ -179,12 +171,8 @@ export function IncidentHeader({
 	].join(", ");
 	const ctx: IncidentCtx = {
 		id: incident.id,
-		open: () =>
-			void navigate({ to: "/incidents/$id", params: { id: incident.id } }),
 		toggleDetails: () => details?.onToggle(),
 		detailsLabel: details?.label ?? "Details",
-		allRuns: () =>
-			void navigate({ to: "/incidents/$id", params: { id: incident.id } }),
 		newConversation: () =>
 			void navigate({
 				to: "/incidents/$id/conversation",
@@ -203,14 +191,16 @@ export function IncidentHeader({
 		exportReport: () => reportRunId && exportReport.mutate({ id: reportRunId }),
 		openMerged: () =>
 			merged &&
-			void navigate({ to: "/incidents/$id", params: { id: merged.id } }),
+			void navigate({
+				to: "/incidents/$id/conversation",
+				params: { id: merged.id },
+			}),
 		editCause: onEditCause,
 		facts: {
 			is: {
 				chat,
 				hasRun: !!details,
 				detailsOpen: !!details?.open,
-				manyRuns: (runs?.count ?? 0) > 1,
 				resolvable: resolvable && !chat,
 				severityEditable: !chat && !merged && !severity.isPending,
 				canInvestigateAgain: !!onInvestigateAgain,
@@ -221,16 +211,6 @@ export function IncidentHeader({
 			},
 		},
 	};
-	// A row's action that needs this page's dialog arrives as `?act=`; it runs once it can.
-	const act = useSearch({ strict: false }) as { act?: PageAct };
-	useEffect(() => {
-		if (!act.act || !runAction(PAGE_ACTION[act.act], ctx)) return;
-		void navigate({
-			to: ".",
-			search: (s: Record<string, unknown>) => ({ ...s, act: undefined }),
-			replace: true,
-		});
-	});
 	return (
 		<Surface id="incident.header" ctx={ctx}>
 			<header
@@ -247,18 +227,9 @@ export function IncidentHeader({
 				</Hint>
 				<h1 className="min-w-[104px] shrink truncate text-title">
 					{!chat && <span className="sr-only">INC-{incident.number} </span>}
-					<Hint label="The incident's latest run">
-						<Link
-							to="/incidents/$id"
-							params={{ id: incident.id }}
-							className="inline-flex min-h-6 max-w-full items-center underline-offset-[3px] hover:underline"
-							data-testid="crumb-incident"
-							{...fact("title")}
-							dir="auto"
-						>
-							{chat ? incident.title : readableTitle(incident.title)}
-						</Link>
-					</Hint>
+					<span data-testid="crumb-incident" {...fact("title")} dir="auto">
+						{chat ? incident.title : readableTitle(incident.title)}
+					</span>
 				</h1>
 				<span aria-hidden className="shrink-0 text-text-3 max-sm:hidden">
 					/
@@ -282,7 +253,7 @@ export function IncidentHeader({
 				)}
 				{chat ? null : merged ? (
 					<Link
-						to="/incidents/$id"
+						to="/incidents/$id/conversation"
 						params={{ id: merged.id }}
 						className="shrink-0 text-text-3 underline-offset-2 hover:text-text-1 hover:underline max-sm:hidden"
 						data-testid="header-state"
@@ -321,6 +292,9 @@ export function IncidentHeader({
 				)}
 				<span className="flex-1" />
 				{trailing}
+				{runs.length > 1 && (
+					<RunsMenu incidentId={incident.id} runs={runs} current={current} />
+				)}
 				{resolvable && !chat && resolvePrimary && (
 					<Button
 						variant="secondary"

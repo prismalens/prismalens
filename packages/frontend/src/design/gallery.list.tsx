@@ -592,10 +592,8 @@ const noop = () => {};
 /** A standalone, unpinned thread that can settle. */
 const INCIDENT_CTX: IncidentCtx = {
 	id: "gallery-incident",
-	open: noop,
 	toggleDetails: noop,
 	detailsLabel: "Run details",
-	allRuns: noop,
 	newConversation: noop,
 	resolve: noop,
 	note: noop,
@@ -610,7 +608,6 @@ const INCIDENT_CTX: IncidentCtx = {
 	facts: {
 		is: {
 			hasRun: true,
-			manyRuns: true,
 			resolvable: true,
 			severityEditable: true,
 			canInvestigateAgain: true,

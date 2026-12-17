@@ -436,8 +436,9 @@ function LeaveLink({
 	if (link.kind === "overview")
 		return (
 			<Link
-				to="/incidents/$id"
+				to="/incidents/$id/conversation"
 				params={{ id: incidentId }}
+				search={(s) => ({ ...s, panel: "incident" as const })}
 				hash="stop-the-impact"
 				className={cls}
 				data-testid="detail-link"

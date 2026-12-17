@@ -38,7 +38,7 @@ test.describe("#606 — closing an incident and exporting its report", () => {
 		await expect(page.getByTestId("header-resolve")).toHaveCount(0);
 
 		// A resolved incident can still take a new run (#673, gate step 9): the
-		// overview composer offers investigate, and its status stays resolved.
+		// box offers investigate, and its status stays resolved.
 		await expect(await investigateButton(page)).toBeVisible();
 		await expect(page.getByTestId("header-reopen")).toBeVisible();
 	});

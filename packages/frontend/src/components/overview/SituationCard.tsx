@@ -343,7 +343,7 @@ export function SituationCard({
 							<>
 								{" "}
 								<Link
-									to="/incidents/$id"
+									to="/incidents/$id/conversation"
 									params={{ id: strip.link.incidentId }}
 									className="font-medium underline-offset-2 hover:underline"
 									data-testid="next-refire"

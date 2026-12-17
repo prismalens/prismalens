@@ -205,14 +205,11 @@ Then(
 	},
 );
 
-Given("I am on INC-1's Overview", async ({ page }) => {
-	// A thread with a run opens on its transcript with the summary above (#1020).
-	const path = `/incidents/${world(page).incident?.id}`;
+Given("I am on INC-1's conversation", async ({ page }) => {
+	const path = `/incidents/${world(page).incident?.id}/conversation`;
 	if (page.url() === "about:blank") await visit(page, path);
-	await expect
-		.poll(() => pathOf(page))
-		.toMatch(new RegExp(`^${path}(/conversation)?$`));
-	await expect(page.getByTestId("situation").first()).toBeVisible();
+	await expect.poll(() => pathOf(page)).toBe(path);
+	await expect(page.getByTestId("run-page")).toBeVisible();
 });
 
 When("I open Settings", async ({ page }) => {
@@ -382,19 +379,13 @@ Given(
 		await tab.setViewportSize(
 			page.viewportSize() ?? { width: 390, height: 844 },
 		);
-		await visit(tab, `/incidents/${incident.id}`);
+		await visit(tab, `/incidents/${incident.id}/conversation`);
 		world(page).page = tab;
 	},
 );
 
-Then("the incident opens on its Overview", async ({ page }) => {
-	await expect(
-		here(page)
-			.getByTestId("incident-overview")
-			.or(here(page).getByTestId("situation"))
-			// The Overview holds the situation card, so both can be on screen.
-			.first(),
-	).toBeVisible();
+Then("the incident opens on its conversation", async ({ page }) => {
+	await expect(here(page).getByTestId("run-page")).toBeVisible();
 });
 
 When("I press the chevron at the left of the band", async ({ page }) => {

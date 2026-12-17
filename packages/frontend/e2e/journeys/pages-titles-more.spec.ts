@@ -6,8 +6,6 @@
  * Pages, titles and schedules journeys (#1020).
  *
  * Verifies:
- * 1. Blank incident page shows Nothing yet, Link service and centered composer with no empty cards,
- *    and shows content cards only once content is added.
  * 2. Renaming a thread from its row updates the list, the thread page, survives reload, and renders
  *    untrusted input containing HTML/XSS as plain text.
  * 3. Automation lists schedules, /schedules redirects there, and a schedule opens.
@@ -20,7 +18,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { createIncidentByHand } from "./by-hand";
 import { openMakeService } from "./fresh-workspace";
 
 /** A folder no other journey adds: a folder inside this checkout resolves to the same project. */
@@ -33,7 +30,6 @@ const ownFolder = () => {
 
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { hideQueryDevtools } from "./live-stream-fixtures";
-import { pickAction } from "./verb";
 
 const THREAD_ID = "e1020000-0000-4000-8000-000000000001";
 
@@ -75,41 +71,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 
 test.describe("#1020 — pages, titles, schedules", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
-
-	test("1. Blank incident page asks what you know so far, offers Link service and composer, and shows content cards only when they have content after a first message", async ({
-		page,
-	}) => {
-		const incidentTitle = `Blank incident ${Date.now()}`;
-		await createIncidentByHand(page, incidentTitle);
-
-		const blank = page.getByTestId("incident-blank");
-		await expect(blank).toContainText("What do you know so far?");
-		await expect(blank.getByTestId("incident-link-service")).toBeVisible();
-		await expect(blank.getByTestId("overview-composer")).toBeVisible();
-
-		// No empty cards before content arrives
-		await expect(page.getByTestId("overview-grid")).toHaveCount(0);
-		await expect(page.getByTestId("why-card")).toHaveCount(0);
-		await expect(page.getByTestId("impact-card")).toHaveCount(0);
-		await expect(page.getByTestId("changes-card")).toHaveCount(0);
-
-		// Post a first message (a timeline note) from the composer
-		await pickAction(blank, "note");
-
-		const noteContent = `First incident note ${Date.now()}`;
-		const input = blank.getByTestId("composer-input");
-		await input.fill(noteContent);
-		await input.press("Enter");
-
-		// After the first message, the blank state leaves and content cards appear
-		await expect(blank).toHaveCount(0);
-		await expect(page.getByTestId("overview-grid")).toBeVisible();
-		const changesCard = page.getByTestId("changes-card");
-		await expect(changesCard).toBeVisible();
-		await expect(changesCard.getByTestId("changes-timeline")).toContainText(
-			noteContent,
-		);
-	});
 
 	test("2. Rename a thread from its row: the new title shows in the list and the thread page and survives reload; XSS renders as plain text", async ({
 		page,

@@ -142,14 +142,11 @@ function boxInvestigateButton(page: Page) {
 test.describe("#521 — the investigation affordance follows the server's gate", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
 
-	test("the band and the box say unavailable with the same reason", async ({
-		page,
-	}) => {
+	test("the box says unavailable with the gate's reason", async ({ page }) => {
 		await serveUnrunnableSelection(page);
 		const id = await createIncident(page, `Readiness probe ${Date.now()}`);
 
-		// On the overview page, overview-composer investigate button is disabled with the reason
-		await page.goto(`/incidents/${id}`);
+		await page.goto(`/incidents/${id}/conversation`);
 		await expect(
 			page.getByTestId("crumb-incident").filter({ hasText: /Readiness probe/ }),
 		).toBeVisible({
@@ -161,25 +158,14 @@ test.describe("#521 — the investigation affordance follows the server's gate",
 		await expect(page.getByTestId("composer-blocked")).toContainText(
 			PINNED_MISSING_REASON,
 		);
-
-		// On the conversation draft, the box is also disabled with the same reason
-		await page.goto(`/incidents/${id}/conversation?thread=new`);
-		await expect(await boxInvestigateButton(page)).toBeDisabled();
-		await expect(page.getByTestId("composer-blocked")).toContainText(
-			PINNED_MISSING_REASON,
-		);
 	});
 
-	test("a runnable selection enables both affordances", async ({ page }) => {
+	test("a runnable selection enables Investigate", async ({ page }) => {
 		await serveRunnableSelection(page);
 		const title = `Runnable probe ${Date.now()}`;
 		const id = await createIncident(page, title);
 
-		await page.goto(`/incidents/${id}`);
-		await expect(await boxInvestigateButton(page)).toBeEnabled({
-			timeout: 15_000,
-		});
-		await page.goto(`/incidents/${id}/conversation?thread=new`);
+		await page.goto(`/incidents/${id}/conversation`);
 		await expect(await boxInvestigateButton(page)).toBeEnabled({
 			timeout: 15_000,
 		});
@@ -228,20 +214,15 @@ test.describe("#521 — the investigation affordance follows the server's gate",
 	});
 
 	test("design evidence: empty", async ({ page }) => {
-		// The incident has no run, so the overview says so and the blocked
-		// draft is the only way to start one.
+		// The incident has no run, so it opens on a new conversation, blocked.
 		await serveUnrunnableSelection(page);
 		const id = await createIncident(page, `Readiness empty ${Date.now()}`);
-		await page.goto(`/incidents/${id}`);
+		await page.goto(`/incidents/${id}/conversation`);
 		await setTheme(page, "light");
-		await expect(page.getByTestId("incident-blank")).toContainText(
-			"What do you know so far?",
-			{
-				timeout: 15_000,
-			},
+		await expect(page.getByTestId("crumb-view")).toHaveText(
+			"New conversation",
+			{ timeout: 15_000 },
 		);
-		await expect(await boxInvestigateButton(page)).toBeDisabled();
-		await page.goto(`/incidents/${id}/conversation?thread=new`);
 		await expect(await boxInvestigateButton(page)).toBeDisabled();
 		await settled(page);
 	});

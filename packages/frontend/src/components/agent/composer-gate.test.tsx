@@ -19,8 +19,6 @@ import {
 	vi,
 } from "vitest";
 import { DockedComposer } from "@/components/investigation/DockedComposer";
-import { OverviewComposer } from "@/components/overview/OverviewComposer";
-import type { Overview } from "@/components/overview/use-overview";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
 import {
 	getEditor,
@@ -224,26 +222,6 @@ const composers = [
 		name: "DockedComposer",
 		sent: investigate,
 		render: () => show(<DockedComposer />),
-	},
-	{
-		name: "OverviewComposer",
-		sent: investigate,
-		render: () =>
-			show(
-				<OverviewComposer
-					o={
-						{
-							record: h.record,
-							live: null,
-							latest: null,
-							report: null,
-							latestRun: { isActive: false, asks: [], queued: [] },
-						} as unknown as Overview
-					}
-					action="investigate"
-					onAction={() => {}}
-				/>,
-			),
 	},
 ];
 

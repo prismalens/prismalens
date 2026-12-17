@@ -64,7 +64,10 @@ export function MergeDialog({
 		...orpc.incidents.merge.mutationOptions(),
 		onSuccess: (into) => {
 			close(false);
-			void navigate({ to: "/incidents/$id", params: { id: into.id } });
+			void navigate({
+				to: "/incidents/$id/conversation",
+				params: { id: into.id },
+			});
 			void queryClient.invalidateQueries({ queryKey: incidentKeys.all() });
 		},
 		onError: (error) =>

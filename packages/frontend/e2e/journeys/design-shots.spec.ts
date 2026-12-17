@@ -193,7 +193,7 @@ test("design shots", async ({ page, agents }) => {
 		for (const t of size.themes) {
 			await theme(page, t);
 			const tag = `${size.width}-${t}`;
-			await visit(page, `/incidents/${live.id}`);
+			await visit(page, `/incidents/${live.id}/conversation`);
 			await shot(page, `overview-live-${tag}`);
 			await visit(page, `/incidents/${live.id}/conversation`);
 			await expect(page.getByTestId("transcript")).toBeVisible();
@@ -201,7 +201,7 @@ test("design shots", async ({ page, agents }) => {
 			await visit(page, `/incidents/${done.id}/conversation`);
 			await expect(page.getByTestId("transcript-end")).toBeVisible();
 			await shot(page, `conversation-done-${tag}`);
-			await visit(page, `/incidents/${done.id}`);
+			await visit(page, `/incidents/${done.id}/conversation`);
 			await expect(page.getByTestId("report-answer")).toBeVisible();
 			await shot(page, `report-${tag}`);
 			await visit(page, `/incidents/${done.id}/conversation?thread=new`);

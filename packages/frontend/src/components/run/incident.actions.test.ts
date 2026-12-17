@@ -6,7 +6,6 @@ import {
 	type IncidentCtx,
 	incidentDetails,
 	incidentResolve,
-	incidentRuns,
 	incidentSeverityHigh,
 	incidentSeverityLow,
 } from "./incident.actions";
@@ -30,14 +29,6 @@ describe("an incident page's ⋯ (#1101: only status and the primary action stay
 		expect(c.toggleDetails).toHaveBeenCalledTimes(1);
 	});
 
-	it("lists All runs only when there is more than one run", () => {
-		expect(incidentRuns.when?.({ is: { manyRuns: true } })).toBe(true);
-		expect(incidentRuns.when?.({ is: {} })).toBe(false);
-		const c = ctx({ allRuns: vi.fn() });
-		incidentRuns.run(c);
-		expect(c.allRuns).toHaveBeenCalledTimes(1);
-	});
-
 	it("offers Resolve only on a resolvable incident", () => {
 		expect(incidentResolve.when?.({ is: { resolvable: true } })).toBe(true);
 		expect(incidentResolve.when?.({ is: { chat: true } })).toBe(false);
@@ -53,10 +44,8 @@ describe("an incident page's ⋯ (#1101: only status and the primary action stay
 
 	it("puts the same rows in ⋯ and on right-click", () => {
 		expect(incidentHeader.menus.context).toEqual(incidentHeader.menus.more);
-		expect(incidentHeader.menus.more?.slice(0, 4)).toEqual([
-			"incident.open",
+		expect(incidentHeader.menus.more?.slice(0, 2)).toEqual([
 			"incident.details",
-			"incident.runs",
 			"incident.newConversation",
 		]);
 	});

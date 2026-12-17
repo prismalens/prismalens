@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { RunRef } from "./record-context";
 import {
 	newerRunOf,
+	openRun,
 	runAccessLine,
 	runName,
 	turnElapsed,
@@ -132,6 +133,29 @@ describe("runName (#811)", () => {
 		const ask = { ...inv, id: "ask-1", kind: "chat", title: null } as unknown as RunRef;
 		expect(runName([ask, inv], ask)).toBe("Ask");
 		expect(runName([ask, inv], inv)).toBe("Run 1");
+	});
+});
+
+describe("openRun", () => {
+	const run = (createdAt: string, kind: string) => ({ createdAt, kind });
+
+	it("opens the latest report run, not a newer chat", () => {
+		const oldReport = run("2026-10-09T12:00:00.000Z", "report");
+		const midReport = run("2026-10-09T13:00:00.000Z", "report");
+		const newChat = run("2026-10-09T14:00:00.000Z", "chat");
+
+		expect(openRun([newChat, oldReport, midReport])).toBe(midReport);
+	});
+
+	it("opens the latest run of any kind when there is no report run", () => {
+		const oldChat = run("2026-10-09T12:00:00.000Z", "chat");
+		const newChat = run("2026-10-09T14:00:00.000Z", "chat");
+
+		expect(openRun([oldChat, newChat])).toBe(newChat);
+	});
+
+	it("returns null with no runs", () => {
+		expect(openRun([])).toBeNull();
 	});
 });
 

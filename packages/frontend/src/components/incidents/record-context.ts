@@ -60,8 +60,6 @@ export interface RunStart {
 	harness?: HarnessId;
 	model?: string;
 	effort?: string | null;
-	/** Start it and stay on this page (the overview), not open its transcript. */
-	stay?: boolean;
 	/** The envelope's quotes, references and draft; only the chat route takes them. */
 	context?: ReturnType<typeof messageContext>;
 }
@@ -98,8 +96,6 @@ export interface IncidentRecord {
 	/** Asks without gathering: a chat run (POST /incidents/{id}/chat). */
 	chat: (start: RunStart & { text: string }) => Promise<void>;
 	isStarting: boolean;
-	acknowledge: () => void;
-	resolve: () => void;
 	openClose: () => void;
 	openEditCause: () => void;
 	openReopen: () => void;
@@ -118,7 +114,7 @@ export const IncidentRecordContext = createContext<IncidentRecord | null>(null);
 export function useIncidentRecord(): IncidentRecord {
 	const record = useContext(IncidentRecordContext);
 	if (!record) {
-		throw new Error("useIncidentRecord outside an incident's layout route");
+		throw new Error("useIncidentRecord outside an incident's conversation");
 	}
 	return record;
 }

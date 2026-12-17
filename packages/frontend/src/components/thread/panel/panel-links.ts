@@ -67,7 +67,7 @@ export function hrefOf(target: LinkTarget, threadPath: string): string {
 		case "thread":
 			return `/threads/${place.id}`;
 		case "incident":
-			return `/incidents/${place.id}`;
+			return `/incidents/${place.id}/conversation`;
 		case "browser":
 		case "tab":
 			return place.href;
