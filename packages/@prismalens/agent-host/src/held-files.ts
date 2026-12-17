@@ -10,6 +10,8 @@ import * as fs from "node:fs";
 import * as fsp from "node:fs/promises";
 
 const HELD = ["EBUSY", "EPERM", "EACCES"];
+/** What else Node's own `rm` retries. */
+const NODE_RM = ["ENOTEMPTY", "EMFILE", "ENFILE"];
 interface Policy {
 	codes: readonly string[];
 	retries: number;
@@ -72,7 +74,7 @@ function removal(options: fs.RmOptions = {}): [fs.RmOptions, Policy] {
 		retryDelay: waitMs = DEFAULT.waitMs,
 		...rest
 	} = options;
-	return [rest, { codes: [...HELD, "ENOTEMPTY"], retries, waitMs }];
+	return [rest, { codes: [...HELD, ...NODE_RM], retries, waitMs }];
 }
 export function rm(path: string, options?: fs.RmOptions): Promise<void> {
 	const [rest, policy] = removal(options);

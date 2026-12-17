@@ -138,7 +138,7 @@ describe.each(OPS)("%s not retried", (op, args) => {
 describe("rm and rmSync on win32", () => {
 	const opts = { recursive: true, force: true };
 
-	it.each(["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"])("retry %s, then succeed", async (code) => {
+	it.each(["EBUSY", "EPERM", "EACCES", "ENOTEMPTY", "EMFILE", "ENFILE"])("retry %s, then succeed", async (code) => {
 		fs.rm.mockRejectedValueOnce(failure(code)).mockResolvedValue(undefined);
 		fs.rmSync.mockImplementationOnce(() => {
 			throw failure(code);
