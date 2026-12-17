@@ -10,8 +10,20 @@ import {
 	inspectHome,
 	sourceCheckout,
 } from "@prismalens/config";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { openDesktopHome, resolveDesktopHome } from "./home.js";
+
+// These cases inspect `~/.prismalens`; they run against an empty temporary home, never the real one.
+const fakeHome = await vi.hoisted(async () => {
+	const { mkdtempSync, realpathSync } = await import("node:fs");
+	const { tmpdir: temp } = await import("node:os");
+	const { join: joined } = await import("node:path");
+	const dir = realpathSync(mkdtempSync(joined(temp(), "pl-desktop-home-")));
+	process.env.HOME = dir;
+	process.env.USERPROFILE = dir;
+	return dir;
+});
+afterAll(() => rmSync(fakeHome, { recursive: true, force: true }));
 
 const set = join(homedir(), "pl-elsewhere");
 
