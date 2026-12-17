@@ -35,7 +35,10 @@ import { AcpSession, type ReopenPath } from "../src/runner/acp-client.js";
 import {
 	admissionExit,
 	answered,
+	CWD_PROBE_BASENAME,
+	CWD_PROBE_COMMAND,
 	contextKeptLine,
+	cwdProbePolicy,
 	firstPromptEchoLine,
 	firstWord,
 	followUpToolLine,
@@ -75,18 +78,6 @@ if (harness === "local") {
  * hallucinated and cannot be read from anywhere else, so getting it back is
  * proof the harness executed in the clone.
  */
-const CWD_PROBE_BASENAME = "PRISMALENS_CWD_PROBE.txt";
-const CWD_PROBE_SCRIPT = `require('fs').readFileSync('./${CWD_PROBE_BASENAME}','utf8')`;
-const CWD_PROBE_COMMAND = `node -p "${CWD_PROBE_SCRIPT}"`;
-/** The probe as a line, as its own words, or as the line a shell is given (`bash -lc <line>`). */
-const isCwdProbe = (command: unknown): boolean =>
-	Array.isArray(command)
-		? JSON.stringify(command) ===
-				JSON.stringify(["node", "-p", CWD_PROBE_SCRIPT]) ||
-			(command.length === 3 &&
-				/^-l?c$/.test(String(command[1])) &&
-				command[2] === CWD_PROBE_COMMAND)
-		: command === CWD_PROBE_COMMAND;
 const nonce = randomBytes(16).toString("hex");
 const cwdProbeFile = join(cloneDir, CWD_PROBE_BASENAME);
 const removeCwdProbe = (): void => {
@@ -159,13 +150,7 @@ try {
 		cwd: cloneDir,
 		runDir,
 		env: process.env,
-		permission: (req, ctx) => {
-			const raw = req.toolCall?.rawInput as { command?: unknown } | undefined;
-			const allow = optionOf(req, "allow");
-			return isCwdProbe(raw?.command) && allow
-				? { allow: true, optionId: allow.optionId, outcome: "approved" }
-				: denyAllPolicy(req, ctx);
-		},
+		permission: cwdProbePolicy,
 		...(process.env.PRISMALENS_HARNESS_MODEL
 			? { model: process.env.PRISMALENS_HARNESS_MODEL }
 			: {}),

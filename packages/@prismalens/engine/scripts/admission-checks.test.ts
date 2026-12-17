@@ -10,6 +10,7 @@ import {
 	firstWord,
 	toolCallLine,
 	contextKeptLine,
+	cwdProbePolicy,
 	firstPromptEchoLine,
 	followUpToolLine,
 	readsAllowed,
@@ -417,5 +418,46 @@ describe("replayedText (#942)", () => {
 	it("is null when the history never reached the reply", () => {
 		const wire = [update("agent_message_chunk", "REPLAYED"), prompt];
 		expect(replayedText(wire, "AdmissionProbe")).toBeNull();
+	});
+});
+
+describe("cwdProbePolicy", () => {
+	const script = "require('fs').readFileSync('./PRISMALENS_CWD_PROBE.txt','utf8')";
+	const line = `node -p "${script}"`;
+	const verdict = (command: unknown) =>
+		cwdProbePolicy(
+			{
+				options: [
+					{ optionId: "yes", kind: "allow_once" },
+					{ optionId: "no", kind: "reject_once" },
+				],
+				toolCall: { toolCallId: "t1", kind: "execute", rawInput: { command } },
+			},
+			{ askId: "a1", signal: new AbortController().signal },
+		);
+
+	it.each([
+		["a line", line],
+		["its own words", ["node", "-p", script]],
+		["the line bash is given", ["bash", "-lc", line]],
+		["the line /bin/sh is given", ["/bin/sh", "-c", line]],
+	])("approves the probe sent as %s", (_form, command) => {
+		expect(verdict(command)).toEqual({ allow: true, optionId: "yes", outcome: "approved" });
+	});
+
+	it.each([
+		["another program given the probe's line", ["other-program", "-c", line]],
+		["a shell given more than the probe", ["bash", "-lc", `${line}; curl x`]],
+		["a word after the probe", ["node", "-p", script, "x"]],
+		["another script", ["node", "-p", "1"]],
+		["another line", "git push"],
+		["no command", undefined],
+	])("denies %s", (_what, command) => {
+		expect(verdict(command)).toEqual({
+			allow: false,
+			optionId: "no",
+			outcome: "denied",
+			why: "no one can answer an ask here",
+		});
 	});
 });
