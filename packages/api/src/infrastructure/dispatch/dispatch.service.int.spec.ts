@@ -1048,10 +1048,10 @@ describe("ports: a refused write delivers nothing (T5, OBJ-010 a)", () => {
 		expect(newest).toBeNull();
 	});
 
-	it("snapshotWith port reads the pick from Repository.metadata and delegates to withCredential and repoSource.snapshot", async () => {
+	it("snapshotWith port reads the pick from Repository.metadata and delegates to withAccess and repoSource.snapshot", async () => {
 		const { ports, service } = realDispatch();
 		const mockGitCredentials = {
-			withCredential: vi.fn(async (_ref, fn) => {
+			withAccess: vi.fn(async (_ref, fn) => {
 				const cred = { display: { source: "connection", label: "token A", via: "git-host-token" } };
 				const result = await fn(cred);
 				return { result, credential: { source: "connection", label: "token A", via: "git-host-token" } };
@@ -1086,7 +1086,7 @@ describe("ports: a refused write delivers nothing (T5, OBJ-010 a)", () => {
 			"/target/dest",
 		);
 
-		expect(mockGitCredentials.withCredential).toHaveBeenCalledWith(
+		expect(mockGitCredentials.withAccess).toHaveBeenCalledWith(
 			{
 				sourceKind: "url",
 				url: "https://github.com/acme/dispatch-test.git",

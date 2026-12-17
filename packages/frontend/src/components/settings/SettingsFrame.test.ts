@@ -20,6 +20,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"Usage",
 			"Runs",
 			"Sources",
+			"Git hosts",
 			"Devices",
 			"Usage data",
 			"About",
@@ -38,6 +39,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"usage",
 			"runs",
 			"sources",
+			"gitHosts",
 			"devices",
 			"telemetry",
 			"about",
@@ -46,7 +48,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 });
 
 describe("the folded settings list (#1101 cat 18)", () => {
-	it("lists eleven entries beside each page", () => {
+	it("lists twelve entries beside each page", () => {
 		expect(SETTINGS_NAV.map((n) => n.label)).toEqual([
 			"General",
 			"Projects",
@@ -58,6 +60,7 @@ describe("the folded settings list (#1101 cat 18)", () => {
 			"Notifications",
 			"Usage",
 			"Sources",
+			"Git hosts",
 			"About",
 		]);
 	});

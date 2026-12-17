@@ -32,6 +32,7 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	usage: "usage",
 	runs: "runs",
 	sources: "sources",
+	gitHosts: "git hosts",
 	devices: "devices",
 	telemetry: "usage data",
 	about: "about",

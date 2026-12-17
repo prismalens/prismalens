@@ -79,7 +79,7 @@ function service(hooks: { validated?: () => Promise<void>; register: () => Promi
 		},
 	};
 	const credentials = {
-		withCredential: async (_ref: unknown, fn: (cred: GitCredential) => Promise<unknown>) => {
+		withAccess: async (_ref: unknown, fn: (cred: GitCredential) => Promise<unknown>) => {
 			const result = await fn(MACHINE_CREDENTIAL);
 			await hooks.validated?.();
 			return { result, credential: MACHINE_CREDENTIAL.display };

@@ -25,6 +25,8 @@ export interface HostChoice {
 	kindId: string;
 	/** A credential PrismaLens can use is stored, in the environment or on the machine. */
 	connected: boolean;
+	access?: GitHostView["access"];
+	unverified?: boolean;
 }
 
 /**
@@ -33,13 +35,19 @@ export interface HostChoice {
  */
 export function hostChoices(hosts: readonly GitHostView[]): HostChoice[] {
 	const byHost = new Map(hosts.map((h) => [h.host.toLowerCase(), h]));
-	const isConnected = (h?: GitHostView) =>
-		!!h && (h.stored.length > 0 || !!h.env || !!h.machine);
+	const signIn = (h?: GitHostView) => {
+		const tested = h?.stored.some((t) => t.status === "ACTIVE" && !!t.testedAt);
+		return {
+			access: h?.access,
+			connected: h?.access ? h.access.state === "ready" : !!(tested || h?.env),
+			unverified: !h?.access && !tested && h?.env ? true : undefined,
+		};
+	};
 	const declared = CODE_HOSTS.map((c) => ({
 		host: c.facts.host,
 		label: c.name,
 		kindId: memberOf(c),
-		connected: isConnected(byHost.get(c.facts.host)),
+		...signIn(byHost.get(c.facts.host)),
 	}));
 	const known = new Set(declared.map((d) => d.host));
 	const extra = hosts
@@ -48,7 +56,7 @@ export function hostChoices(hosts: readonly GitHostView[]): HostChoice[] {
 			host: h.host,
 			label: h.host,
 			kindId: memberOf(codeHostFor(h.host)),
-			connected: isConnected(h),
+			...signIn(h),
 		}))
 		.sort((a, b) => a.label.localeCompare(b.label));
 	return [...declared, ...extra];

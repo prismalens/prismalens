@@ -22,6 +22,7 @@ import { usePageTitle } from "@/hooks/use-page-title";
 import {
 	repositoryKeys,
 	runBaseLabel,
+	useGitAccess,
 	useRepository,
 	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
@@ -48,6 +49,7 @@ const TONE = {
  */
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
+	const check = useGitAccess(id);
 	const threads = useThreads({ repositoryId: id });
 	const { statusFor } = useThreadAskState();
 	const runBase = useRunBase(id);
@@ -125,6 +127,44 @@ export function ProjectPage({ id }: { id: string }) {
 										.filter(Boolean)
 										.join(" ")}
 						</span>
+						{!p.plain && (
+							<div className="flex flex-wrap items-center gap-2 text-meta text-text-2">
+								<span className="min-w-0 wrap-anywhere" aria-live="polite">
+									{check.isPending
+										? "Checking Git access\u2026"
+										: check.isError
+											? "Could not check Git access."
+											: [
+													check.data.host,
+													check.data.account &&
+														check.data.account + " via " + check.data.via,
+													check.data.state === "public"
+														? "Public repository"
+														: null,
+													check.data.fix,
+												]
+													.filter(Boolean)
+													.join(" \u00b7 ")}
+								</span>
+								<Button
+									variant="text"
+									size="sm"
+									disabled={check.isFetching}
+									onClick={() => void check.refetch()}
+								>
+									Refresh
+								</Button>
+								{check.data?.host && (
+									<Link
+										className="underline"
+										to="/settings"
+										search={{ tab: "gitHosts" }}
+									>
+										Git hosts
+									</Link>
+								)}
+							</div>
+						)}
 						{kind === "folder" && <StartGit id={id} />}
 					</section>
 					<NewThread

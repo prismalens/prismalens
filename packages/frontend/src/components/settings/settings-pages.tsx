@@ -75,6 +75,9 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 			<m.RunWorkspaceSettings />
 		)),
 	),
+	gitHosts: page(() =>
+		import("./GitHostsSettings").then((m) => m.GitHostsSettings),
+	),
 	sources: page(() =>
 		import("./SourcesSettings").then((m) => ({ source }: SettingsPageProps) => (
 			<m.SourcesSettings source={source} />

@@ -18,7 +18,7 @@ const machine = () => new GitCredential({ source: "machine", label: "helper", vi
 
 function service(cred: () => GitCredential | Promise<GitCredential>, body: unknown = []) {
 	const credentials = {
-		resolveForUse: vi.fn(async () => cred()),
+		remoteCredential: vi.fn(async () => cred()),
 		candidates: vi.fn(async () => [{ connectionId: "c1" }]),
 	} as unknown as GitCredentialService;
 	const s = new HostRepositoriesService(credentials);
@@ -52,7 +52,7 @@ describe("HostRepositoriesService", () => {
 			return stored("bitbucket.org");
 		}, { values: [] });
 		expect((await s.list({ host: "bitbucket.org" })).credential).toBe("resolved");
-		expect(credentials.resolveForUse).toHaveBeenLastCalledWith(expect.objectContaining({ pick: "c1" }));
+		expect(credentials.remoteCredential).toHaveBeenLastCalledWith(expect.objectContaining({ pick: "c1" }));
 	});
 
 	it("passes a host's refusal on, and refuses a non-host", async () => {
@@ -108,7 +108,7 @@ describe("HostRepositoriesService", () => {
 			const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
 			expect(url).toMatch(/^https:\/\/api\.github\.com\/user\/repos\?per_page=30&page=1&/);
 			expect(new Headers(init.headers).get("authorization")).toBe("Bearer ghp_draft");
-			expect(credentials.resolveForUse).not.toHaveBeenCalled();
+			expect(credentials.remoteCredential).not.toHaveBeenCalled();
 		});
 
 		it("passes the draft's workspace to a Bitbucket listing", async () => {

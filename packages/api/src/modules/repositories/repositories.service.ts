@@ -43,6 +43,7 @@ import {
 	leaseNear,
 	liveIn,
 } from "../../infrastructure/dispatch/folder-lock.js";
+import { supported } from "../integrations/git-access.js";
 import {
 	GitCredentialService,
 	pickOf,
@@ -152,6 +153,8 @@ export class RepositoriesService {
 				existing?.connectionId ?? null,
 				pickOf(existing?.metadata),
 			);
+			if (sync.syncError && supported(source))
+				throw new BadRequestException(sync.syncError);
 		}
 
 		// A plain folder's runs work in the folder itself, so a sub-path would be ignored (#1020).
@@ -322,7 +325,7 @@ export class RepositoriesService {
 			syncError: null,
 		};
 		try {
-			const { result: check } = await this.gitCredentials.withCredential(
+			const { result: check } = await this.gitCredentials.withAccess(
 				{ sourceKind: "url", url, connectionId, pick },
 				(credential) =>
 					this.repoSource.validate({ kind: "url", source: url, credential }),
@@ -419,7 +422,7 @@ export class RepositoriesService {
 		const base = await (kind === "folder"
 			? read()
 			: this.gitCredentials
-					.withCredential(
+					.withAccess(
 						{
 							sourceKind: "url",
 							url: repo.url,

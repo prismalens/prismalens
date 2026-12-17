@@ -15,6 +15,7 @@ import {
 	GitCredential,
 	normalizeGitHost,
 } from "../../core/harness/git-credential.js";
+import { supported } from "./git-access.js";
 import {
 	GitCredentialAmbiguousError,
 	GitCredentialService,
@@ -58,17 +59,18 @@ export class HostRepositoriesService {
 		const host = normalizeGitHost(input.host);
 		if (!host || host.includes("/"))
 			throw new HostListingError(`${input.host} isn't a git host name.`);
-		const probe = `https://${host}/_/_`;
+		const root = `https://${host}/`;
+		const probe = supported(root) ? root : root + "_/_";
 		const ref = { sourceKind: "url" as const, url: probe, connectionId: null };
 		let cred: GitCredential;
 		try {
-			cred = await this.credentials.resolveForUse({ ...ref, pick: null });
+			cred = await this.credentials.remoteCredential({ ...ref, pick: null });
 		} catch (error) {
 			// Two saved tokens for one host: list with the first, as Add project has no repo to pin yet.
 			if (!(error instanceof GitCredentialAmbiguousError)) throw error;
 			const [first] = await this.credentials.candidates(probe);
 			if (!first) throw error;
-			cred = await this.credentials.resolveForUse({
+			cred = await this.credentials.remoteCredential({
 				...ref,
 				pick: first.connectionId,
 			});

@@ -19,13 +19,16 @@ export const gitlab = defineCodeHost({
 		},
 	],
 	facts: {
+		installCli: "https://docs.gitlab.com/cli/#install-the-cli",
+		cli: "glab",
 		host: "gitlab.com",
 		api: {
 			cloud: "https://gitlab.com/api/v4",
 			selfManaged: "https://{host}/api/v4",
 		},
 		claimsOtherHosts: true,
-		tokenPage: "https://gitlab.com/-/user_settings/personal_access_tokens",
+		tokenPage:
+			"https://gitlab.com/-/user_settings/personal_access_tokens?name=PrismaLens&scopes=read_api,read_repository",
 		fields: [
 			{
 				name: "token",

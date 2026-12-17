@@ -261,7 +261,7 @@ export class ChangeEventsService {
 				via: "none",
 			};
 			if (!folder) {
-				const read = await this.gitCredentials.withCredential(
+				const read = await this.gitCredentials.withAccess(
 					{
 						sourceKind: "url",
 						url: repo.url,

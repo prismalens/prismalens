@@ -110,6 +110,45 @@ describe("HostRepoPicker", () => {
 		]);
 	});
 
+	const hostView = (over: Partial<GitHostView>): GitHostView => ({
+		host: "github.com",
+		order: ["stored", "env", "machine"],
+		stored: [
+			{
+				connectionId: "conn-1",
+				label: "Personal Access Token",
+				fingerprint: "fp",
+				status: "ACTIVE",
+				testedAt: "2026-11-01T00:00:00Z",
+				pinnedRepos: [],
+			},
+		],
+		env: { variable: "GITHUB_TOKEN", fingerprint: "fp-env" },
+		machine: { helper: "osxkeychain" },
+		ambiguous: false,
+		unpinnedRepos: [],
+		...over,
+	});
+	const github = (hosts: GitHostView[]) =>
+		hostChoices(hosts).find((c) => c.host === "github.com");
+
+	it.each(["signed-out", "unknown"] as const)(
+		"does not offer Browse when access is %s, whatever helper, env or active token is configured",
+		(state) => {
+			expect(github([hostView({ access: { state } })])).toMatchObject({
+				connected: false,
+				access: { state },
+			});
+		},
+	);
+
+	it("offers Browse when access is ready via gh, with no helper, saved token or env", () => {
+		const access = { state: "ready", account: "octocat", via: "gh" } as const;
+		expect(
+			github([hostView({ access, stored: [], env: null, machine: null })]),
+		).toMatchObject({ connected: true, access });
+	});
+
 	it("lists a host no member names after the declared ones, under the member that claims it", () => {
 		const selfManaged: GitHostView = {
 			host: "git.corp.example",

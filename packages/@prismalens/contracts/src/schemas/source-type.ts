@@ -609,9 +609,33 @@ const GitHostRepoSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
+export const GitAccessSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		state: z.enum([
+			"ready",
+			"signed-out",
+			"read-only",
+			"denied",
+			"unknown",
+			"local",
+			"public",
+		]),
+		host: z.string().optional(),
+		account: z.string().optional(),
+		via: z.string().optional(),
+		cli: z.enum(["gh", "glab"]).optional(),
+		canRead: z.boolean().optional(),
+		canPush: z.boolean().optional(),
+		canOpenPr: z.boolean().optional(),
+		fix: z.string().optional(),
+	}),
+);
+export type GitAccess = z.infer<typeof GitAccessSchema>;
+
 export const GitHostViewSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		host: z.string(),
+		access: GitAccessSchema.optional(),
 		/** The steps that apply on this host, in the order they are tried. */
 		order: z.array(z.enum(["pin", "stored", "env", "machine"])),
 		stored: z.array(

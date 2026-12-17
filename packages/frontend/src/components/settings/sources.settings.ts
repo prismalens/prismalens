@@ -3,6 +3,14 @@
 
 import { define } from "@/registry/define";
 
+export const gitHostsSignIn = define.setting({
+	id: "gitHosts.signIn",
+	page: "gitHosts",
+	label: "Git hosts",
+	sentence: "Check your sign-in for private repositories and pull requests.",
+	also: "github gitlab gh glab credential token",
+});
+
 export const sourcesSources = define.setting({
 	id: "sources.sources",
 	page: "sources",

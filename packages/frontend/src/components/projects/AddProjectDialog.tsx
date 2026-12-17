@@ -12,6 +12,7 @@ import {
 	useState,
 } from "react";
 import { Text } from "@/components/kit/Text";
+import { GitLogin } from "@/components/settings/GitLogin";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
 import { hostKind, KindIcon } from "@/components/settings/source-words";
 import { PathTail } from "@/components/shared/PathTail";
@@ -193,6 +194,7 @@ export function AddProjectDialog({
 							locked={picking}
 							onRetry={() => void hosts.refetch()}
 							onPick={pick}
+							onStage={() => onOpenChange(false)}
 							onConnect={setConnecting}
 							fromAgents={canImport && !!onImported}
 						/>
@@ -444,6 +446,7 @@ function SourceList({
 	onRetry,
 	onPick,
 	onConnect,
+	onStage,
 	fromAgents,
 }: {
 	fromAgents: boolean;
@@ -455,6 +458,7 @@ function SourceList({
 	locked: boolean;
 	onRetry: () => void;
 	onPick: (row: string) => void;
+	onStage: () => void;
 	onConnect: (choice: HostChoice) => void;
 }) {
 	const rowClass = (on: boolean) =>
@@ -533,21 +537,38 @@ function SourceList({
 							<KindIcon kind={hostKind(c.host)} />
 							{c.label}
 							{ready && c.connected && (
-								<span className="text-meta text-text-3">Connected</span>
+								<span className="min-w-0 truncate text-meta text-text-3">
+									{c.access?.account
+										? c.access.account + " via " + c.access.via
+										: c.unverified
+											? null
+											: "Connected"}
+								</span>
 							)}
 						</button>
-						{ready && (
-							<Button
-								type="button"
-								variant="text"
-								size="sm"
-								disabled={locked}
-								aria-label={`${c.connected ? "Browse" : "Connect"} ${c.label}`}
-								onClick={() => (c.connected ? onPick(c.host) : onConnect(c))}
-								data-testid={`add-project-${c.connected ? "browse" : "connect"}-${c.kindId}`}
-							>
-								{c.connected ? "Browse" : "Connect"}
+						{c.access?.state === "unknown" && (
+							<span className="text-meta text-text-2">Could not check</span>
+						)}
+						{c.access?.state === "unknown" ? (
+							<Button type="button" variant="text" size="sm" onClick={onRetry}>
+								Refresh
 							</Button>
+						) : !c.connected && c.access?.cli ? (
+							<GitLogin cli={c.access.cli} onStage={onStage} onEnd={onRetry} />
+						) : (
+							ready && (
+								<Button
+									type="button"
+									variant="text"
+									size="sm"
+									disabled={locked}
+									aria-label={`${c.connected ? "Browse" : "Connect"} ${c.label}`}
+									onClick={() => (c.connected ? onPick(c.host) : onConnect(c))}
+									data-testid={`add-project-${c.connected ? "browse" : "connect"}-${c.kindId}`}
+								>
+									{c.connected ? "Browse" : "Connect"}
+								</Button>
+							)
 						)}
 					</li>
 				))}

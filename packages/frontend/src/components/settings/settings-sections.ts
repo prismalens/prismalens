@@ -18,6 +18,7 @@ export type SettingsTab =
 	| "usage"
 	| "runs"
 	| "sources"
+	| "gitHosts"
 	| "devices"
 	| "telemetry"
 	| "about";
@@ -50,6 +51,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "usage", label: "Usage" },
 	{ tab: "runs", label: "Runs" },
 	{ tab: "sources", label: "Sources" },
+	{ tab: "gitHosts", label: "Git hosts" },
 	{ tab: "devices", label: "Devices" },
 	{ tab: "telemetry", label: "Usage data" },
 	{ tab: "about", label: "About" },

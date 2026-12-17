@@ -96,7 +96,8 @@ export function useGitHosts(enabled = true) {
 	return useQuery({
 		...orpc.sources.gitHosts.queryOptions({ input: {} }),
 		enabled,
-		staleTime: 30_000,
+		refetchOnWindowFocus: "always",
+		refetchOnMount: "always",
 	});
 }
 
