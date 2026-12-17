@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	notifyManager,
+	QueryClient,
+	QueryClientProvider,
+} from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
@@ -28,6 +32,7 @@ vi.mock("@/components/settings/SourceConnectDialog", () => ({
 
 it("hides the previous account's cached repositories while the next account loads", async () => {
 	vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+	notifyManager.setNotifyFunction((notify) => act(notify));
 	const client = new QueryClient();
 	const container = document.createElement("div");
 	const root = createRoot(container);
@@ -75,6 +80,7 @@ it("hides the previous account's cached repositories while the next account load
 		);
 		expect(list).toHaveBeenCalledTimes(2);
 	} finally {
+		notifyManager.setNotifyFunction((notify) => notify());
 		await act(async () => root.unmount());
 		client.clear();
 		vi.unstubAllGlobals();
