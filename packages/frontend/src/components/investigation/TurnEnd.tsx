@@ -55,8 +55,10 @@ export function useTurnFiles(
 ) {
 	const snap = useTurnSnapshot(runId, seq);
 	const turn = useTurnChanges(snap && runId ? runId : "", snap?.turnId ?? 0);
+	// A turn with no end snapshot is compared with the folder as it is now, later turns included.
+	const later = seq?.next != null;
 	const files = (turn.data?.repos ?? []).flatMap((r) =>
-		r.state === "ok"
+		r.state === "ok" && !(later && r.scoped?.live)
 			? r.files
 					.filter((f) => f.status !== "link" && f.status !== "submodule")
 					.map((f) => ({

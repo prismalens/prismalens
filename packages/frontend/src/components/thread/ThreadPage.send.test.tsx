@@ -55,6 +55,11 @@ const rewindState = vi.hoisted(() => ({
 	onKept: null as null | ((kept: { text: string; why: string }) => void),
 }));
 
+const threadStatuses = vi.hoisted(() => ({
+	data: undefined as
+		| { statuses: Record<string, { status: string; settledAt?: string }> }
+		| undefined,
+}));
 vi.mock("./Composer", () => ({
 	Composer: (props: {
 		onSend: (
@@ -251,7 +256,7 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useVisitThread: vi.fn(),
 	useFeedRow: () => undefined,
 	useThreadAskState: () => ({ asks: new Map() }),
-	useThreadStatuses: () => ({ data: undefined }),
+	useThreadStatuses: () => threadStatuses,
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
 }));
@@ -849,7 +854,23 @@ describe("a thread you stopped reads Stopped in its header", () => {
 		).happyDOM.setViewport({ width: w });
 	afterEach(() => {
 		invState.investigation.status = initial;
+		threadStatuses.data = undefined;
 		viewport(width);
+	});
+
+	it("says Settled once you settle it", async () => {
+		(invState.investigation as { status: string }).status = "cancelled";
+		threadStatuses.data = {
+			statuses: {
+				"inv-1": { status: "stopped", settledAt: "2026-12-16T10:00:00.000Z" },
+			},
+		};
+		await act(async () => root.render(<ThreadPage id="inv-1" />));
+
+		expect(
+			container.querySelector('[data-testid="thread-state"] [data-status]')
+				?.textContent,
+		).toBe("Settled");
 	});
 
 	it.each([

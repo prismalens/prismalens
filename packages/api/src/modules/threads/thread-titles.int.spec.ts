@@ -36,12 +36,19 @@ describe("the fallback title of a long prompt", () => {
 		expect(await titleOfStarted(PROMPT)).toBe("Investigate why the checkout service returns…");
 	});
 
-	it("stays inside the configured title length, ellipsis included", async () => {
+	it("reads the first sentence after its markdown marks are gone", async () => {
+		expect(await titleOfStarted("**Fix. the retry** now")).toBe("Fix");
+	});
+
+	it.each([
+		[30, "Investigate why the checkout…"],
+		[80, "Investigate why the checkout service returns intermittent gateway timeouts…"],
+	])("stays inside a configured length of %i, ellipsis included", async (maxLength, title) => {
 		const { HarnessService } = await import("../../core/harness/harness.service.js");
 		const harness = pl.resolve<InstanceType<typeof HarnessService>>(HarnessService)!;
-		await harness.updateSettings({ threadTitles: { enabled: false, maxLength: 30 } });
+		await harness.updateSettings({ threadTitles: { enabled: false, maxLength } });
 		try {
-			expect(await titleOfStarted(PROMPT)).toBe("Investigate why the checkout…");
+			expect(await titleOfStarted(PROMPT)).toBe(title);
 		} finally {
 			await harness.updateSettings({ threadTitles: null });
 		}

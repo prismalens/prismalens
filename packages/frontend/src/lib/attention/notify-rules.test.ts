@@ -433,6 +433,15 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
+		it.each([
+			["stopped", "done", "Stopped"],
+			["done", "stopped", "Done"],
+		] as const)("finished as %s on a thread now %s -> word %s", (then, now, word) => {
+			const e = makeEvent({ kind: "finished", status: then });
+			e.thread = { ...e.thread, status: now };
+			expect(eventWords(e, fixedClock).word).toBe(word);
+		});
+
 		it("finished on a stopped thread -> word Stopped", () => {
 			const e = makeEvent({ kind: "finished" });
 			e.thread = { ...e.thread, status: "stopped" };

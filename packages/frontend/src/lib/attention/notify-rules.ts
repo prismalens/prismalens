@@ -89,7 +89,9 @@ export function eventWords(
 		case "finished":
 			return {
 				word:
-					t.status === "stopped" ? statusWord("stopped") : KIND_WORD.finished,
+					(e.status ?? t.status) === "stopped"
+						? statusWord("stopped")
+						: KIND_WORD.finished,
 				// A card quotes plain words: no Markdown marks or paths (#1105).
 				detail:
 					cardExcerpt(
@@ -135,11 +137,11 @@ export function threadName(
 }
 
 export function notificationText(
-	e: Pick<AttentionEvent, "kind" | "thread">,
+	e: Pick<AttentionEvent, "kind" | "status" | "thread">,
 	_clock?: (at: string) => string,
 ): { title: string; body: string } {
 	return {
 		title: "PrismaLens",
-		body: threadNoticeBody(e.kind, e.thread.status),
+		body: threadNoticeBody(e.kind, e.status ?? e.thread.status),
 	};
 }

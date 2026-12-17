@@ -22,13 +22,16 @@ const JOINERS_ONLY = /^[\u200c\u200d]+$/u;
 
 /** One line: controls and bidi overrides gone, markdown marks dropped, whitespace collapsed, no address credential. */
 export function plainTitle(raw: string): string {
+	return flatTitle(raw).slice(0, THREAD_TITLE_MAX).trim();
+}
+
+/** `plainTitle` before its length cap. */
+function flatTitle(raw: string): string {
 	return inlinePlain(raw.replace(BREAKS, " "))
 		.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1")
 		.split(/\s+/)
 		.filter((w) => w && !JOINERS_ONLY.test(w))
 		.join(" ")
-		.trim()
-		.slice(0, THREAD_TITLE_MAX)
 		.trim();
 }
 
@@ -107,8 +110,8 @@ export function cutAtWord(text: string, max: number): string {
 /** The title a thread has the moment it starts: the first sentence or line of its text, one line. */
 export function instantTitle(raw: string, max: number): string {
 	const line = raw.split(/\r?\n/).find((l) => l.trim()) ?? "";
-	const sentence = line.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? line;
-	const plain = plainTitle(sentence);
+	const flat = flatTitle(line);
+	const plain = flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat;
 	let bare = plain;
 	for (let prev = ""; prev !== bare; ) {
 		prev = bare;

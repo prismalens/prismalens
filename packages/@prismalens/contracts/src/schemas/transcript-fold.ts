@@ -15,7 +15,10 @@ export function askTime(e: CanonicalEvent): AskTime | undefined {
 		case "permission_ask":
 			return { id: e.askId, at: Date.parse(e.ts), open: true };
 		case "ask_opened":
-			return { id: e.ask.askId, at: Date.parse(e.ask.openedAt), open: true };
+			// A tool's ask returns at once and the agent works on; only the agent's own ask blocks.
+			return e.ask.source.kind === "tool"
+				? undefined
+				: { id: e.ask.askId, at: Date.parse(e.ask.openedAt), open: true };
 		case "permission_answer":
 		case "ask_closed":
 			return { id: e.askId, at: Date.parse(e.ts), open: false };

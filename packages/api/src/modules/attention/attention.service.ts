@@ -736,6 +736,7 @@ export class AttentionService
 			readAt: Date | null;
 			notify: boolean;
 			silenced: boolean;
+			status: string | null;
 		}>,
 	): Promise<AttentionEvent[]> {
 		const threads = new Map(
@@ -758,6 +759,7 @@ export class AttentionService
 				readAt: r.readAt?.toISOString() ?? null,
 				notify: r.notify,
 				silenced: r.silenced,
+				status: ThreadStatusSchema.safeParse(r.status).data ?? null,
 				thread,
 			});
 		}
