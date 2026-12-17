@@ -1454,45 +1454,63 @@ describe("a finished turn's edit totals", () => {
 		deletions,
 	});
 
-	it("leaves out a later turn's edits when this turn has no end snapshot", async () => {
-		const getChanges = vi.fn(({ query }: { query: { scope?: string } }) => ({
-			repos: [
-				{
-					state: "ok",
-					repo: "project",
-					files: [file("src/greet.js", 3, 0), file("later.js", 9, 0)],
-					additions: 12,
-					deletions: 0,
-					scoped:
-						query.scope === "all"
-							? { turns: [{ seq: 2 }], live: false }
-							: { turns: [{ seq: 2 }], live: true },
-				},
-			],
-		}));
-		await showTurn(
-			RUN,
-			[
-				...turn({ filePath: "test/greet.test.js" }),
-				ev(12, {
-					kind: "operator_message",
-					text: "Now the later one",
-					mode: "queue",
-					delivered: true,
-				}),
-				ev(14, { kind: "agent_step", text: "Done again.", toolCalls: [] }),
-			],
-			{ "investigations.getChanges": getChanges },
-		);
-		const asked = () =>
-			getChanges.mock.calls.some(([c]) => c.query.scope === "turn");
-		for (let i = 0; i < 100 && !asked(); i++)
-			await act(() => new Promise((done) => setTimeout(done, 0)));
-		for (let i = 0; i < 5; i++)
-			await act(() => new Promise((done) => setTimeout(done, 0)));
-		expect(asked()).toBe(true);
-		expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files");
-	});
+	it.each([
+		["its one repo", false],
+		["one of its two repos", true],
+	])(
+		"keeps its own edits when %s has no end snapshot and a later turn ran",
+		async (_, two) => {
+			const getChanges = vi.fn(({ query }: { query: { scope?: string } }) => ({
+				repos: [
+					...(two
+						? [
+								{
+									state: "ok",
+									repo: "complete",
+									files: [file("src/greet.js", 3, 0)],
+									additions: 3,
+									deletions: 0,
+									scoped: { turns: [{ seq: 2 }], live: false },
+								},
+							]
+						: []),
+					{
+						state: "ok",
+						repo: "project",
+						files: [file("src/greet.js", 3, 0), file("later.js", 9, 0)],
+						additions: 12,
+						deletions: 0,
+						scoped:
+							query.scope === "all"
+								? { turns: [{ seq: 2 }], live: false }
+								: { turns: [{ seq: 2 }], live: true },
+					},
+				],
+			}));
+			await showTurn(
+				RUN,
+				[
+					...turn({ filePath: "test/greet.test.js" }),
+					ev(12, {
+						kind: "operator_message",
+						text: "Now the later one",
+						mode: "queue",
+						delivered: true,
+					}),
+					ev(14, { kind: "agent_step", text: "Done again.", toolCalls: [] }),
+				],
+				{ "investigations.getChanges": getChanges },
+			);
+			const asked = () =>
+				getChanges.mock.calls.some(([c]) => c.query.scope === "turn");
+			for (let i = 0; i < 100 && !asked(); i++)
+				await act(() => new Promise((done) => setTimeout(done, 0)));
+			for (let i = 0; i < 5; i++)
+				await act(() => new Promise((done) => setTimeout(done, 0)));
+			expect(asked()).toBe(true);
+			expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files");
+		},
+	);
 
 	it("shows the turn's snapshot totals on both its lines", async () => {
 		await showTurn(RUN, turn({ filePath: "test/greet.test.js" }), {
