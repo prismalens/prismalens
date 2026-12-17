@@ -35,7 +35,12 @@ export const GitCommandSchema = z
 		z.object({ action: z.literal("push"), head: ref }),
 		CreatePrSchema.extend({ action: z.literal("createPr") }),
 	])
-	.and(z.object({ expectedHead: z.string().optional() }));
+	.and(
+		z.object({
+			expectedHead: z.string().optional(),
+			expectedDestination: z.string().optional(),
+		}),
+	);
 export type GitCommand = z.output<typeof GitCommandSchema>;
 export const GitResultSchema = z.object({
 	message: z.string(),
@@ -52,6 +57,7 @@ export const GitResultSchema = z.object({
 			title: z.string(),
 			body: z.string(),
 			host: z.string().optional(),
+			destination: z.string(),
 			accounts: z
 				.array(
 					z.object({

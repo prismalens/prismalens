@@ -56,20 +56,27 @@ export class GitActionsService {
 	private async workspace(id: string) {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id },
-			select: { workspace: true, status: true, titleSetBy: true, title: true },
+			select: {
+				repositoryId: true,
+				workspace: true,
+				status: true,
+				titleSetBy: true,
+				title: true,
+			},
 		});
 		const ws = RunWorkspaceSchema.safeParse(
 			safeParseJsonObject(run?.workspace ?? null),
 		).data;
 		return {
+			repositoryId: run?.repositoryId ?? undefined,
 			borrowed: ws?.layout === "in_place",
 			draft: run?.titleSetBy === "agent" ? run.title : null,
 			status: run?.status,
 			repos: ws?.repos ?? [],
 		};
 	}
-	async supported(id: string) {
-		const { repos } = await this.workspace(id);
+	async supported(id: string, resolved?: RunWorkspaceRepo[]) {
+		const repos = resolved ?? (await this.workspace(id)).repos;
 		return (await Promise.all(repos.map(urlOf))).some(
 			(url) => !!supported(url),
 		);
@@ -80,13 +87,15 @@ export class GitActionsService {
 		command: GitCommand,
 		repository?: string,
 		source: "user" | "agent" = "user",
+		signal?: AbortSignal,
 	): Promise<GitResult> {
 		let releaseCheckout: (() => void) | undefined;
 		const release = tryExclusive(id);
 		if (!release) return failure(busy);
 		try {
 			return await this.dispatch.withAdmission(id, async () => {
-				const { repos, status, draft, borrowed } = await this.workspace(id);
+				const { repos, status, draft, borrowed, repositoryId } =
+					await this.workspace(id);
 				const repo = repository
 					? repos.find((r) => r.name === repository)
 					: repos.length === 1
@@ -128,6 +137,15 @@ export class GitActionsService {
 					return { message: "Committed the selected files." };
 				}
 				const url = await urlOf(repo);
+				const remote = remoteOf("", url);
+				const destination = remote ? remote.host + "/" + remote.repo : "";
+				if (
+					command.expectedDestination !== undefined &&
+					command.expectedDestination !== destination
+				)
+					return failure(
+						"The destination changed. Close this dialog and review the repository again.",
+					);
 				if (command.action === "preview") {
 					const preview = await gitPreview(cwd);
 					const [title, ...body] = preview.head
@@ -156,6 +174,7 @@ export class GitActionsService {
 							title: title ?? "",
 							body: body.join("\n") || draft || title || "",
 							host: supported(url),
+							destination,
 							accounts: command.publish
 								? (await this.credentials.hosts(undefined, true)).flatMap(
 										({ host, access }) =>
@@ -237,10 +256,9 @@ export class GitActionsService {
 					return failure("The checked-out branch changed. Review it again.");
 				if (command.action === "createPr" && branch === command.base)
 					return failure("Choose a different base branch.");
-				const remote = remoteOf("", url);
 				if (!remote || !supported(url))
 					return failure(progress + "Add a GitHub or GitLab remote first.");
-				const known = (await this.prs.remotes()).find(
+				const known = (await this.prs.remotes(repo, repositoryId)).find(
 					(r) => r.repo === remote.repo && r.host === remote.host,
 				);
 				if (!known) return failure(progress + missing);
@@ -248,6 +266,7 @@ export class GitActionsService {
 				const excluded = new Set<string>();
 				let denied = "";
 				for (;;) {
+					if (signal?.aborted) return failure(progress + "This turn ended.");
 					const { credential, access } = await this.credentials.checkAccess(
 						known.ref,
 						true,
@@ -269,17 +288,25 @@ export class GitActionsService {
 						);
 					const account = access.account ?? remote.host;
 					try {
-						await pushHead(cwd, url, branch, sha, credential);
+						if (signal?.aborted) return failure(progress + "This turn ended.");
+						await pushHead(cwd, url, branch, sha, credential, signal);
 						progress = "Pushed " + branch + ". ";
 						if (command.action !== "createPr") return { message: progress };
+						if (signal?.aborted) return failure(progress + "This turn ended.");
 						progress += "Request not confirmed. ";
-						const pr = await openRequest(url, command, credential);
+						const pr = await openRequest(url, command, credential, signal);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
-						await this.prs.linkFromUser(id, pr.link, source);
+						if (signal?.aborted) return failure(progress + "This turn ended.");
+						await this.prs.linkFromUser(id, pr.link, source, known);
 						progress = "Linked " + pr.link + ". Retry to add labels. ";
+						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await pr.applyLabels();
-						return { message: "Linked " + pr.link, url: pr.link };
+						return {
+							message: "Linked " + pr.link + (pr.notice ?? ""),
+							url: pr.link,
+						};
 					} catch (e) {
+						if (signal?.aborted) return failure(progress + "This turn ended.");
 						if (e instanceof WriteDenied && !progress.startsWith("Linked")) {
 							denied =
 								account +

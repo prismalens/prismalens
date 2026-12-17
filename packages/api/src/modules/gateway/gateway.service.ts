@@ -249,6 +249,7 @@ export function quietly<T>(make: () => T): T {
 }
 
 interface RunState {
+	turnSignal?: AbortSignal;
 	connected: boolean;
 	waiters: Set<(ok: boolean) => void>;
 	calls: Map<string, GatewayCallCount>;
@@ -377,6 +378,8 @@ export class GatewayService {
 		turnStartedAt?: Date,
 		scope: HarnessScope = {},
 		turnLimitMs?: number | null,
+		repos?: RunWorkspace["repos"],
+		turnSignal?: AbortSignal,
 	): Promise<GatewayEntry | null> {
 		const base = await this.listeningBaseUrl();
 		if (!base) return null;
@@ -384,9 +387,10 @@ export class GatewayService {
 		// The browser is only for a run someone answers, and only while its switch is on (#1061).
 		const browser =
 			scope.attended === true && (await this.data.browser.enabled());
-		const supportsPr = await this.watches()?.supportsPr?.(runId);
+		const supportsPr = await this.watches()?.supportsPr?.(runId, repos);
 		const token = this.tokens.mint(runId);
 		const state: RunState = {
+			turnSignal,
 			connected: false,
 			waiters: new Set(),
 			calls: new Map(),
@@ -718,8 +722,12 @@ export class GatewayService {
 			},
 		},
 		watches: {
-			createPr: async (id, input) =>
-				(await this.watches()?.createPr?.(id, input)) ?? {
+			createPr: async (id, input, signal) =>
+				(await this.watches()?.createPr?.(
+					id,
+					input,
+					AbortSignal.any([signal, this.runs.get(id)?.turnSignal ?? signal]),
+				)) ?? {
 					error: true,
 					message: "Git actions unavailable.",
 				},

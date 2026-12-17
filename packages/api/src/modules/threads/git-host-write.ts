@@ -15,6 +15,7 @@ import {
 	remoteGitEnv,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
+import { localGit } from "./git-local.js";
 
 export class WriteDenied extends Error {}
 export class GitActionError extends Error {}
@@ -25,7 +26,24 @@ export async function pushHead(
 	branch: string,
 	sha: string,
 	credential: GitCredential,
+	signal?: AbortSignal,
 ) {
+	const destinations = (
+		await localGit(cwd, ["-c", "remote.pl-review.url=" + url, "remote", "-v"])
+	)
+		.split(/\r?\n/)
+		.filter((line) => line.startsWith("pl-review\t"));
+	if (
+		destinations.length !== 2 ||
+		!destinations.includes("pl-review\t" + url + " (fetch)") ||
+		!destinations.includes("pl-review\t" + url + " (push)") ||
+		(credential.effectiveUrl &&
+			credential.effectiveUrl !== url &&
+			credential.effectiveUrl !== "https://" + urlHost(url) + "/")
+	)
+		throw new GitActionError(
+			"Git rewrites the destination. Check the repository URL before pushing.",
+		);
 	const env = await remoteGitEnv(credential.envInput(url));
 	const ref = "refs/heads/" + branch;
 	try {
@@ -34,7 +52,8 @@ export async function pushHead(
 			env,
 			timeoutMs: 30000,
 		});
-		if (remote.stdout.split("\t")[0] !== sha)
+		signal?.throwIfAborted();
+		if (!remote.stdout.split(/\r?\n/).includes(sha + "\t" + ref))
 			await spawnGit(
 				[
 					"push",
@@ -64,6 +83,8 @@ const requestShape = z.object({
 	html_url: z.string().optional(),
 	web_url: z.string().optional(),
 	number: z.number().optional(),
+	iid: z.number().optional(),
+	draft: z.boolean().optional(),
 	source_project_id: z.number().optional(),
 	target_project_id: z.number().optional(),
 });
@@ -72,6 +93,7 @@ export async function openRequest(
 	url: string,
 	input: CreatePr,
 	credential: GitCredential,
+	signal?: AbortSignal,
 ) {
 	const host = urlHost(url);
 	const facts = host && codeHostNamed(host)?.facts;
@@ -86,9 +108,14 @@ export async function openRequest(
 	const endpoint = github ? "/pulls" : "/merge_requests";
 	const auth = credential.apiAuthorization(root);
 	if (!auth) throw new WriteDenied();
-	async function request(route: string, body?: unknown): Promise<unknown> {
+	async function request(
+		route: string,
+		body?: unknown,
+		method = "POST",
+	): Promise<unknown> {
+		signal?.throwIfAborted();
 		const r = await fetch(root + route, {
-			method: body ? "POST" : "GET",
+			method: body ? method : "GET",
 			headers: {
 				Authorization: auth ?? "",
 				"Content-Type": "application/json",
@@ -155,7 +182,18 @@ export async function openRequest(
 		);
 	return {
 		link,
+		notice: existing
+			? " Existing request linked. Its title, body and " +
+				(existing.draft ? "draft" : "review") +
+				" status were kept."
+			: "",
 		applyLabels: async () => {
+			if (!github && existing && labels.length)
+				await request(
+					endpoint + "/" + pr.iid,
+					{ add_labels: labels.join(",") },
+					"PUT",
+				);
 			if (github && labels.length)
 				await request("/issues/" + pr.number + "/labels", { labels });
 		},
@@ -187,6 +225,10 @@ export async function publishRepository(
 	});
 	if (!response.ok) {
 		await response.body?.cancel();
+		if (github && response.status === 403)
+			throw new GitActionError(
+				"GitHub requires Administration (write) to create repositories. Update the token in Git hosts.",
+			);
 		if ([401, 403].includes(response.status)) throw new WriteDenied();
 		throw new GitActionError(
 			"Could not create the repository. Check the name and your account before retrying.",

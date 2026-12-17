@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * X9a (spec-git-actions §3, §5): the app does the git work, once.
+ * X9a (spec-git-actions Ã‚Â§3, Ã‚Â§5): the app does the git work, once.
  *  1. An action that the app runs declares `executor: "app"` and never puts a message in the composer.
  *  2. Button and agent tool share one server operation, and only git-host-write.ts writes to the host.
  *  3. GitActionsService finds sign-ins through the credential service, with no sign-in path of its own.
@@ -86,7 +86,7 @@ export function actionsIn(file, text) {
 	return found;
 }
 
-/** Names in a `run` that put a message in the composer: `ask`, `compose…`, however the context is reached. */
+/** Names in a `run` that put a message in the composer: `ask`, `composeÃ¢â‚¬Â¦`, however the context is reached. */
 export function composerUses(run) {
 	const hits = [];
 	if (run)
@@ -171,34 +171,32 @@ test("the action scanner reads executor and composer calls (fixture)", () => {
 
 // One operation ---------------------------------------------------------------
 
-/** Calls `this.<member>.<method>(…)` anywhere in a file. */
-export function callsThis(text, member, method) {
-	let hit = false;
-	walk(parse("f.ts", text), (n) => {
-		if (!ts.isCallExpression(n) || !ts.isPropertyAccessExpression(n.expression))
-			return;
-		const e = n.expression;
-		const m = e.expression;
-		if (
-			e.name.text === method &&
-			ts.isPropertyAccessExpression(m) &&
-			m.expression.kind === ts.SyntaxKind.ThisKeyword &&
-			m.name.text === member
-		)
-			hit = true;
+for (const [file, entry] of [
+	["threads.controller.ts", "gitAction"],
+	["thread-watches.service.ts", "createPr"],
+]) {
+	test(file + " delegates " + entry + " to GitActionsService.execute", () => {
+		const src = parse(file, read(THREADS + "/" + file));
+		const calls = [];
+		walk(src, (n) => {
+			if (
+				!(ts.isMethodDeclaration(n) || ts.isPropertyAssignment(n)) ||
+				n.name.getText() !== entry
+			)
+				return;
+			walk(n, (c) => {
+				if (
+					ts.isCallExpression(c) &&
+					c.expression.getText() === "this.gitActions.execute"
+				)
+					calls.push(c.expression.getText());
+			});
+		});
+		assert.deepEqual(calls, ["this.gitActions.execute"]);
 	});
-	return hit;
 }
 
-test("the button's controller and the watch service both run the one operation, this.gitActions.execute", () => {
-	const missing = [
-		`${THREADS}/threads.controller.ts`,
-		`${THREADS}/thread-watches.service.ts`,
-	].filter((f) => !callsThis(read(f), "gitActions", "execute"));
-	assert.deepEqual(missing, []);
-});
-
-/** Static text of a string or template literal, with each `${…}` as `{}`. */
+/** Static text of a string or template literal, with each `${Ã¢â‚¬Â¦}` as `{}`. */
 const staticText = (n) =>
 	ts.isStringLiteralLike(n)
 		? n.text
@@ -207,8 +205,8 @@ const staticText = (n) =>
 			: undefined;
 
 const WRITE_METHOD = /^(POST|PUT|PATCH)$/;
-// Open or merge a change request: POST …/pulls, …/merge_requests, …/pulls/{n}/merge, …/merge_requests/{n}/merge.
-// A reply (…/comments, …/notes) is another operation and is not matched.
+// Open or merge a change request: POST Ã¢â‚¬Â¦/pulls, Ã¢â‚¬Â¦/merge_requests, Ã¢â‚¬Â¦/pulls/{n}/merge, Ã¢â‚¬Â¦/merge_requests/{n}/merge.
+// A reply (Ã¢â‚¬Â¦/comments, Ã¢â‚¬Â¦/notes) is another operation and is not matched.
 const HOST_WRITE_PATH = /(^|\/)(pulls|merge_requests)(\/\{\})?(\/merge)?$/;
 
 // Cheap text prefilter: a file that names none of these cannot hold a write the scanner flags.
@@ -331,14 +329,13 @@ function methodBody(src, cls, method) {
 	return body;
 }
 
-test("GitActionsService.execute checks access through the credential service before it writes", () => {
-	assert.ok(existsSync(join(ROOT, SERVICE)), `${SERVICE} does not exist`);
-	const src = parse(SERVICE, read(SERVICE));
+function assertAccessFirst(code) {
+	const src = parse(SERVICE, code);
 	const execute = methodBody(src, "GitActionsService", "execute");
 	assert.ok(execute, "GitActionsService has no execute method");
 	const calls = [];
 	walk(execute, (n) => {
-		if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression))
+		if (ts.isCallExpression(n))
 			calls.push({ text: n.expression.getText(), pos: n.getStart() });
 	});
 	const check = calls.find((c) =>
@@ -348,10 +345,20 @@ test("GitActionsService.execute checks access through the credential service bef
 	const write = calls.find(
 		(c) =>
 			/^this\.\w*(write|host)\w*\./i.test(c.text) ||
-			/hostWrite|gitHostWrite/i.test(c.text),
+			/^(publishRepository|pushHead|openRequest)$/.test(c.text),
 	);
-	if (write)
-		assert.ok(check.pos < write.pos, `${write.text} runs before checkAccess`);
+	assert.ok(write, "no host write found");
+	assert.ok(check.pos < write.pos, `${write.text} runs before checkAccess`);
+}
+test("GitActionsService.execute checks access through the credential service before it writes", () => {
+	assertAccessFirst(read(SERVICE));
+	assert.throws(
+		() =>
+			assertAccessFirst(
+				"class GitActionsService { execute(){ pushHead(); this.credentials.checkAccess(); }}",
+			),
+		/pushHead runs before/,
+	);
 });
 
 test("the service and the writer read no token and run no sign-in of their own", () => {

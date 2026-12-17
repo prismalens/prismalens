@@ -185,17 +185,17 @@ export class GitCredentialService {
 		purpose: "repository" | "api" = "repository",
 		excluded?: ReadonlySet<string>,
 	): Promise<CheckedAccess> {
-		if (excluded) return this.walk(ref, purpose, excluded);
 		const key = [ref.sourceKind, ref.url, ref.pick].join("\0");
 		const cacheKey = purpose === "repository" ? key : key + "\0api";
 		const hit = this.checks.get(cacheKey);
 		if (refresh) this.checks.delete(key + "\0api");
 		if (!refresh && hit && clock.now() - hit.at < 30_000) return hit.value;
-		const value = this.walk(ref, purpose).catch(
+		const value = this.walk(ref, purpose, excluded).catch(
 			(error: unknown): CheckedAccess => ({
 				credential: new GitCredential(PUBLIC),
 				access: {
-					state: error instanceof GitFailure ? "denied" : "unknown",
+					state:
+						error instanceof GitFailure && !excluded ? "denied" : "unknown",
 					fix:
 						error instanceof GitFailure
 							? error.message
@@ -203,6 +203,7 @@ export class GitCredentialService {
 				},
 			}),
 		);
+		if (excluded) return value;
 		if (this.checks.size >= 128) this.checks.clear();
 		this.checks.set(cacheKey, { at: clock.now(), value });
 		// Only a completed check can suggest a credential. Git never waits on an API probe.
@@ -431,7 +432,7 @@ export class GitCredentialService {
 			}
 		}
 		if (readable) return readable;
-		if (excluded && denied) return denied;
+		if (excluded && denied && !unknown) return denied;
 		const canRead =
 			!!gitOnly ||
 			(target && purpose === "repository" && (ssh || !ref.pick)

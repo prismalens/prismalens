@@ -102,14 +102,15 @@ function harness(opts: { prs?: PullRequest[] } = {}) {
 		forTool: vi.fn(async () => ({ ok: true })),
 	};
 	const bus = { publish: vi.fn() };
-	const svc = new ThreadWatchesService(
+	const git = { execute: vi.fn(async()=>({message:"Linked",url:"https://github.com/acme/shop/pull/12"})) };
+ const svc = new ThreadWatchesService(
 		prisma as never,
 		prSvc as never,
 		wakeSvc as never,
 		subs as never,
-		bus as never,
+		bus as never,git as never,
 	);
-	return { svc, events, wakes, prs, prSvc, wakeSvc, subs, bus, prisma, spoke };
+	return { git,svc, events, wakes, prs, prSvc, wakeSvc, subs, bus, prisma, spoke };
 }
 
 describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)", () => {
@@ -146,11 +147,20 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		expect(h.bus.publish).toHaveBeenCalledTimes(2);
 	});
 
-	it("Given pl_pr_link, Then a known PR is linked as the agent's and an unknown one comes back as the tool's failure", async () => {
+	it("pl_pr_create submits the named repository and turn signal to the shared operation",async()=>{
+ const {svc,git}=harness();
+ const tool=watchTools(svc).find(t=>t.name==="pl_pr_create");
+ const signal=new AbortController().signal;
+ const input={title:"Ship",body:"Summary",draft:true,labels:["docs"],head:"feat",base:"main",repository:"shop"};
+ expect(await tool?.run(input,{runId:THREAD,signal})).toEqual({value:{message:"Linked",url:"https://github.com/acme/shop/pull/12"}});
+ expect(git.execute.mock.calls).toEqual([[THREAD,{...input,action:"createPr"},"shop","agent",signal]]);
+ });
+ it("Given pl_pr_link, Then a known PR is linked as the agent's and an unknown one comes back as the tool's failure", async () => {
 		const h = harness();
 		expect(await h.svc.link(THREAD, "https://github.com/acme/shop/pull/12")).toMatchObject({ pr: { id: "pr1" } });
 		expect(h.prSvc.linkFromUser).toHaveBeenCalledWith(THREAD, expect.any(String), "agent");
-		const [wakeup, link] = watchTools(h.svc);
+		const [wakeup] = watchTools(h.svc);
+ const link = watchTools(h.svc).find(t => t.name === "pl_pr_link");
 		const ctx = { runId: THREAD, signal: new AbortController().signal };
 		expect(await link?.run({ url: "https://example.com/other/pull/1" }, ctx)).toMatchObject({ failure: { error: "invalid_input" } });
 		expect(wakeup?.input.safeParse({ delaySeconds: 30, reason: "x" }).success).toBe(false);

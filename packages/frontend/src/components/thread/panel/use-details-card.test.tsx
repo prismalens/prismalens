@@ -4,8 +4,9 @@
 
 import type { ThreadContext } from "@prismalens/contracts";
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { DetailsCtx } from "./details.actions";
 import { useDetailsCard } from "./use-details-card";
 
 const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
@@ -14,6 +15,34 @@ vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: { runWorkspaces: { openInEditor: { call: h.open } } },
 }));
 vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
+vi.mock("./DetailsActions", () => ({
+	DetailsActions: ({ ctx }: { ctx: DetailsCtx }) => (
+		<div>
+			<span data-testid="facts">
+				{Object.entries(ctx.facts.is ?? {})
+					.filter(([, on]) => on)
+					.map(([k]) => k)
+					.sort()
+					.join(",")}
+			</span>
+			<button
+				type="button"
+				data-testid="commit"
+				onClick={() => ctx.gitDialog?.("commit")}
+			>
+				Commit
+			</button>
+		</div>
+	),
+	DetailsFolder: () => null,
+}));
+vi.mock("./GitDialog", () => ({
+	GitDialog: (p: { repository: string; action: string }) => (
+		<div data-testid="dialog">
+			{p.action}:{p.repository}
+		</div>
+	),
+}));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -150,5 +179,90 @@ describe("useDetailsCard detached repositories (#1176 F2)", () => {
 			contextOf([repo({ name: "web" }), repo({ name: "api" })]),
 		);
 		expect(out.current.ctx.newBranch).toMatchObject({ repo: "web" });
+	});
+});
+
+describe("useDetailsCard repository choice", () => {
+	// A is published with commits to push; B has no remote, so it offers Publish.
+	const A = repo({
+		name: "A",
+		branch: "feat/a",
+		detached: false,
+		ahead: 2,
+		additions: 1,
+		gitHost: "github",
+	});
+	const B = repo({
+		name: "B",
+		branch: "feat/b",
+		detached: false,
+		ahead: 0,
+		additions: 1,
+		gitHost: null,
+	});
+
+	function Card({ repos }: { repos: Repo[] }) {
+		return (
+			<>
+				{
+					useDetailsCard({
+						threadId: "t1",
+						context: contextOf(repos),
+						workspace: null,
+						pulls: { pullRequests: [], statusEnabled: false },
+						terminal: false,
+						openPr: vi.fn(),
+						openTerminal: vi.fn(),
+					}).actions
+				}
+			</>
+		);
+	}
+
+	it("commits in the chosen repository B, and keeps B when the repos are reordered", async () => {
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root: Root = createRoot(host);
+		const draw = (repos: Repo[]) =>
+			act(async () => {
+				root.render(<Card repos={repos} />);
+			});
+		const settle = () =>
+			act(async () => {
+				await vi.dynamicImportSettled();
+			});
+		const q = (sel: string) => host.querySelector<HTMLElement>(sel);
+		const pick = (name: string) =>
+			[
+				...(q('fieldset[aria-label="Git repository"]')?.querySelectorAll(
+					"button",
+				) ?? []),
+			].find((b) => b.textContent === name);
+
+		await draw([A, B]);
+		await settle();
+		expect(pick("A")?.getAttribute("aria-pressed")).toBe("true");
+		expect(q('[data-testid="facts"]')?.textContent).toBe(
+			"commit,createBranch,createPr,folder,push",
+		);
+
+		await act(async () => pick("B")?.click());
+		await settle();
+		expect(pick("B")?.getAttribute("aria-pressed")).toBe("true");
+		expect(pick("A")?.getAttribute("aria-pressed")).toBe("false");
+		expect(q('[data-testid="facts"]')?.textContent).toBe(
+			"commit,createBranch,folder,publish",
+		);
+
+		await act(async () => q('[data-testid="commit"]')?.click());
+		await settle();
+		expect(q('[data-testid="dialog"]')?.textContent).toBe("commit:B");
+
+		await draw([B, A]);
+		await settle();
+		expect(q('[data-testid="dialog"]')?.textContent).toBe("commit:B");
+		expect(pick("B")?.getAttribute("aria-pressed")).toBe("true");
+		await act(async () => root.unmount());
+		host.remove();
 	});
 });

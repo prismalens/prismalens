@@ -61,15 +61,27 @@ const GITHUB = "https://github.com/acme/shop.git";
 const ready = { state: "ready", canPush: true, canOpenPr: true, account: "alice" };
 
 function harness(
-	opts: { status?: string; url?: string; jobs?: number; repos?: unknown[] } = {},
+	opts: {
+		status?: string;
+		url?: string;
+		jobs?: number;
+		repos?: unknown[];
+		repositoryId?: string;
+		noWorkspace?: boolean;
+	} = {},
 ) {
 	const repos = opts.repos ?? [repo(opts.url ?? GITHUB)];
 	const prisma = {
 		investigation: {
-			findUnique: vi.fn(async () => ({
-				status: opts.status ?? "idle",
-				workspace: JSON.stringify({ layout: "single", cwd: "C:/work", repos }),
-			})),
+			findUnique: vi.fn(async () =>
+				opts.noWorkspace
+					? null
+					: {
+							status: opts.status ?? "idle",
+							repositoryId: opts.repositoryId,
+							workspace: JSON.stringify({ layout: "single", cwd: "C:/work", repos }),
+						},
+			),
 		},
 		job: { count: vi.fn(async () => opts.jobs ?? 0) },
 	};
@@ -154,6 +166,21 @@ describe("GitActionsService.supported", () => {
 		expect(await harness().service.supported(ID)).toBe(true);
 	});
 
+	it("uses the supplied repositories when the thread has no stored workspace", async () => {
+		const h = harness({ noWorkspace: true });
+		expect(await h.service.supported(ID, [repo(GITHUB)] as never)).toBe(true);
+		expect(
+			await h.service.supported(ID, [repo("https://example.com/acme/shop.git")] as never),
+		).toBe(false);
+	});
+
+	it("prefers the supplied repositories over the stored workspace", async () => {
+		const h = harness();
+		expect(
+			await h.service.supported(ID, [repo("https://example.com/acme/shop.git")] as never),
+		).toBe(false);
+	});
+
 	it("push on an unsupported remote asks for a GitHub or GitLab remote and pushes nothing", async () => {
 		const h = harness({ url: "https://example.com/acme/shop.git" });
 		expect(await h.service.execute(ID, PUSH)).toEqual({
@@ -226,7 +253,7 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 			error: true,
 			message: "Opened " + PR + ". Retry to link it. alice: link failed",
 		});
-		expect(h.prs.linkFromUser).toHaveBeenLastCalledWith(ID, PR, "user");
+		expect(h.prs.linkFromUser).toHaveBeenLastCalledWith(ID, PR, "user",expect.objectContaining({host:"github.com"}));
 
 		const applyLabels = vi.fn(async () => undefined);
 		hoisted.openRequest.mockResolvedValue({ link: PR, applyLabels });
@@ -235,8 +262,18 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 			url: PR,
 		});
 		expect(hoisted.pushHead).toHaveBeenCalledTimes(2);
-		expect(hoisted.openRequest).toHaveBeenCalledTimes(2);
-		expect(h.prs.linkFromUser).toHaveBeenCalledTimes(2);
+		expect(hoisted.pushHead.mock.calls.map((c) => c.slice(0, 4))).toEqual([
+			["C:/work/repo", GITHUB, "feat", "abc123"],
+			["C:/work/repo", GITHUB, "feat", "abc123"],
+		]);
+		expect(hoisted.openRequest.mock.calls).toEqual([
+			[GITHUB, CREATE_PR, cred("a"),undefined],
+			[GITHUB, CREATE_PR, cred("a"),undefined],
+		]);
+		expect(h.prs.linkFromUser.mock.calls).toEqual([
+			[ID, PR, "user",expect.objectContaining({host:"github.com"})],
+			[ID, PR, "user",expect.objectContaining({host:"github.com"})],
+		]);
 		expect(applyLabels).toHaveBeenCalledTimes(1);
 	});
 
@@ -272,7 +309,7 @@ describe("GitActionsService.execute: agent createPr", () => {
 			message: "Linked " + PR,
 			url: PR,
 		});
-		expect(h.prs.linkFromUser).toHaveBeenCalledWith(ID, PR, "agent");
+		expect(h.prs.linkFromUser).toHaveBeenCalledWith(ID, PR, "agent",expect.objectContaining({host:"github.com"}));
 	});
 
 	it.each(["idle", "failed"])(
@@ -317,19 +354,33 @@ describe("GitActionsService.execute: guards before the host", () => {
 		});
 	});
 
-	it("refuses push and createPr when the command head is not the checked-out branch", async () => {
-		for (const command of [
-			{ ...PUSH, head: "other" },
-			{ ...CREATE_PR, head: "other" },
-		]) {
+	it.each([
+		["push", { ...PUSH, head: "other" }],
+		["createPr", { ...CREATE_PR, head: "other" }],
+	] as [string, GitCommand][])(
+		"refuses %s when the command head is not the checked-out branch",
+		async (_name, command) => {
 			const h = harness();
 			expect(await h.service.execute(ID, command)).toEqual({
 				error: true,
 				message: "The checked-out branch changed. Review it again.",
 			});
 			expect(h.credentials.checkAccess).not.toHaveBeenCalled();
-		}
+			expect(hoisted.pushHead).not.toHaveBeenCalled();
+			expect(hoisted.openRequest).not.toHaveBeenCalled();
+		},
+	);
+
+	it("refuses a stale expectedDestination before any push", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		const result = await h.service.execute(ID, {
+			...PUSH,
+			expectedDestination: "github.com/acme/other",
+ });
+ expect(result).toEqual({ error:true,message:"The destination changed. Close this dialog and review the repository again." });
 		expect(hoisted.pushHead).not.toHaveBeenCalled();
+		expect(hoisted.openRequest).not.toHaveBeenCalled();
 	});
 
 	it("refuses createPr whose base equals the head", async () => {
@@ -427,7 +478,7 @@ describe("GitActionsService.execute: branch", () => {
 			GITHUB,
 			"topic",
 			"abc123",
-			cred("a"),
+			cred("a"),undefined,
 		);
 	});
 
@@ -493,6 +544,7 @@ describe("GitActionsService.execute: publish", () => {
 
 	it("refuses when origin is known from the checkout", async () => {
 		const h = local();
+		hoisted.localGit.mockImplementation(NO_REMOTE);
 		hoisted.originOf.mockResolvedValue(GITHUB);
 		h.credentials.checkAccess.mockResolvedValue(ok);
 		expect(await h.service.execute(ID, PUBLISH)).toEqual({
@@ -577,5 +629,77 @@ describe("GitActionsService.execute: publish", () => {
 				"Check alice for a new repository and allow repository creation before retrying.",
 		});
 		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+});
+
+describe("GitActionsService.execute: write lookup", () => {
+	const REPO = repo(GITHUB);
+	const remoteFor = (id: string) => ({
+		repo: "acme/shop",
+		host: "github.com",
+		repositoryId: id,
+		ref: { url: GITHUB, key: id },
+	});
+
+	it("looks the remote up with the exact workspace repo and the thread's repositoryId", async () => {
+		const h = harness({ repositoryId: "p2" });
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		await h.service.execute(ID, PUSH);
+		expect(h.prs.remotes).toHaveBeenCalledTimes(1);
+		expect(h.prs.remotes).toHaveBeenCalledWith(REPO, "p2");
+	});
+
+	it("passes an undefined repositoryId for a thread without a project", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		await h.service.execute(ID, PUSH);
+		expect(h.prs.remotes).toHaveBeenCalledWith(REPO, undefined);
+	});
+
+	it("checks access with the remote of the thread's own project when two projects share a remote", async () => {
+		const h = harness({ repositoryId: "p2" });
+		h.prs.remotes.mockImplementation((async (_r: unknown, id?: string) => [
+			remoteFor(id ?? "none"),
+		]) as never);
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		await h.service.execute(ID, PUSH);
+		expect(h.credentials.checkAccess.mock.calls[0]?.[0]).toEqual(remoteFor("p2").ref);
+	});
+
+	it("looks the remote up again on every attempt", async () => {
+		const h = harness({ repositoryId: "p1" });
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		h.prs.remotes
+			.mockResolvedValueOnce([remoteFor("old")] as never)
+			.mockResolvedValueOnce([remoteFor("new")] as never);
+		await h.service.execute(ID, PUSH);
+		await h.service.execute(ID, PUSH);
+		expect(h.prs.remotes).toHaveBeenCalledTimes(2);
+		expect(h.credentials.checkAccess.mock.calls.map((c) => c[0])).toEqual([
+			remoteFor("old").ref,
+			remoteFor("new").ref,
+		]);
+	});
+});
+
+describe("GitActionsService.execute: stopped during the push", () => {
+	it("opens no request when the signal aborts while the push runs", async () => {
+		const h = harness({ status: "running" });
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		const stop = new AbortController();
+		hoisted.pushHead.mockImplementation(async () => {
+			stop.abort();
+		});
+		const result = await h.service.execute(
+			ID,
+			CREATE_PR,
+			undefined,
+			"agent",
+			stop.signal,
+		);
+		expect(result).toEqual({ error:true,message:"Pushed feat. This turn ended." });
+		expect(hoisted.pushHead).toHaveBeenCalledTimes(1);
+		expect(hoisted.openRequest).not.toHaveBeenCalled();
+		expect(h.prs.linkFromUser).not.toHaveBeenCalled();
 	});
 });

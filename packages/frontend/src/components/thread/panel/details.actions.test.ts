@@ -103,14 +103,12 @@ describe("details actions (#1101)", () => {
 		expect(row(entryOf("details.viewPr", glCtx))?.label).toBe("View MR");
 	});
 
-	it("opens the git dialog with its own action, never asks the agent", () => {
-		const cases = [
+	it.each([
 			["details.push", "push", "push"],
 			["details.createPr", "createPr", "createPr"],
 			["details.commit", "commit", "commit"],
 			["details.createBranch", "createBranch", "createBranch"],
-		] as const;
-		for (const [id, fact, action] of cases) {
+		] as const)("%s opens its own Git dialog without asking the agent", (id, fact, action) => {
 			const ask = vi.fn();
 			const gitDialog = vi.fn();
 			const ctx = makeCtx({
@@ -122,7 +120,6 @@ describe("details actions (#1101)", () => {
 			expect(gitDialog, id).toHaveBeenCalledTimes(1);
 			expect(gitDialog, id).toHaveBeenCalledWith(action);
 			expect(ask, id).not.toHaveBeenCalled();
-		}
 	});
 
 	it("labels commit and create branch, and hides them without their fact", () => {
@@ -136,14 +133,13 @@ describe("details actions (#1101)", () => {
 		expect(entryOf("details.createBranch", off)).toBeNull();
 	});
 
-	it("disables the dialog actions with a reason while a turn is running", () => {
-		for (const [id, fact] of [
+	it.each([
 			["details.commit", "commit"],
 			["details.createBranch", "createBranch"],
 			["details.push", "push"],
 			["details.createPr", "createPr"],
 			["details.branchAndPush", "branchAndPush"],
-		] as const) {
+		] as const)("%s explains why it is disabled during a turn", (id, fact) => {
 			const running = makeCtx({ facts: { is: { [fact]: true, running: true } } });
 			const off = row(entryOf(id, running));
 			expect(off?.disabled, id).toBe(true);
@@ -152,7 +148,6 @@ describe("details actions (#1101)", () => {
 			);
 			const idle = makeCtx({ facts: { is: { [fact]: true } } });
 			expect(row(entryOf(id, idle))?.disabled, id).toBe(false);
-		}
 	});
 
 	it("does not throw when a git action runs without gitDialog", () => {
@@ -288,7 +283,7 @@ describe("details actions (#1101)", () => {
 		expect(entryOf("details.ownerDefault", ownerCtx)).toBeNull();
 	});
 
-	it("details.branchAndPush opens the dialog as branchAndPush when the branch is pushable (#1176)", () => {
+	it("details.branchAndPush opens the dialog as branchAndPush when the branch is pushable (#1176) @behaviour:one-operation#shared", () => {
 		const ask = vi.fn();
 		const gitDialog = vi.fn();
 		const ctx = makeCtx({

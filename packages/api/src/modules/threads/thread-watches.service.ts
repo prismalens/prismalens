@@ -46,10 +46,13 @@ export class ThreadWatchesService implements WatchesData {
 		@Optional() private readonly gitActions?: GitActionsService,
 	) {}
 
-	async supportsPr(id: string) {
-		return (await this.gitActions?.supported(id)) ?? false;
+	async supportsPr(
+		id: string,
+		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+	) {
+		return (await this.gitActions?.supported(id, repos)) ?? false;
 	}
-	async createPr(id: string, input: CreatePr) {
+	async createPr(id: string, input: CreatePr, signal: AbortSignal) {
 		if (!this.gitActions)
 			return { error: true, message: "Git actions unavailable." };
 		return this.gitActions.execute(
@@ -57,6 +60,7 @@ export class ThreadWatchesService implements WatchesData {
 			{ ...input, action: "createPr" },
 			input.repository,
 			"agent",
+			signal,
 		);
 	}
 

@@ -4,6 +4,7 @@
 import type { GitCommand, GitResult } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -57,7 +58,11 @@ export function GitDialog(props: Props) {
 			const result = await orpc.threads.gitAction.call({
 				id,
 				repository,
-				command: { ...command, expectedHead: review.data?.head },
+				command: {
+					...command,
+					expectedHead: review.data?.head,
+					expectedDestination: review.data?.destination,
+				},
 			});
 			if (result.error) throw new Error(result.message);
 			return result;
@@ -121,14 +126,22 @@ export function GitDialog(props: Props) {
 					<DialogDescription>
 						{discard
 							? "Your edits to this form will be lost."
-							: repository + (preview?.branch ? " · " + preview.branch : "")}
+							: repository +
+								(preview?.destination ? " (" + preview.destination + ")" : "") +
+								(preview?.branch ? " · " + preview.branch : "")}
 					</DialogDescription>
 				</DialogHeader>
-				{review.isPending && <DialogBody>Reading Git changes…</DialogBody>}
+				{review.isPending && (
+					<DialogBody>
+						<Loading rows={2} />
+					</DialogBody>
+				)}
 				{review.error && (
 					<DialogBody>
-						<p role="alert">{getErrorMessage(review.error)}</p>
-						<Button onClick={() => void review.refetch()}>Retry</Button>
+						<Problem
+							text={getErrorMessage(review.error)}
+							onRetry={() => void review.refetch()}
+						/>
 					</DialogBody>
 				)}
 				{preview && (
@@ -141,6 +154,9 @@ export function GitDialog(props: Props) {
 						error={submit.error ? getErrorMessage(submit.error) : ""}
 						cancel={cancel}
 						discard={discard}
+						refresh={async () => {
+							if ((await review.refetch()).isSuccess) submit.reset();
+						}}
 						send={submit.mutate}
 					/>
 				)}
@@ -159,6 +175,7 @@ function GitForm({
 	discard,
 	onClose,
 	dirty,
+	refresh,
 	cancel,
 	send,
 }: Props & {
@@ -168,6 +185,7 @@ function GitForm({
 	error: string;
 	discard: boolean;
 	dirty: () => void;
+	refresh: () => Promise<void>;
 	cancel: () => void;
 	send: (command: GitCommand) => void;
 }) {
@@ -291,6 +309,12 @@ function GitForm({
 								/>
 								Private repository
 							</label>
+							{account?.host === "github.com" && (
+								<p>
+									To create a repository, give your GitHub token Administration
+									(write) access.
+								</p>
+							)}
 							{!privateRepo && <p>Anyone can read the published history.</p>}
 						</>
 					)}
@@ -398,9 +422,21 @@ function GitForm({
 				>
 					Cancel
 				</Button>
-				<Button type="submit" disabled={busy || !!reason}>
-					{busy ? "Working…" : error ? "Retry" : label}
-				</Button>
+				{action === "commit" && error ? (
+					<Button
+						type="button"
+						onClick={() => {
+							setFiles([]);
+							void refresh();
+						}}
+					>
+						Review files again
+					</Button>
+				) : (
+					<Button type="submit" disabled={busy || !!reason}>
+						{busy ? "Working…" : error ? "Retry" : label}
+					</Button>
+				)}
 			</DialogFooter>
 		</form>
 	);

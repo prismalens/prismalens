@@ -8,6 +8,8 @@ import type {
 } from "@prismalens/contracts";
 import { type ReactElement, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
+import { Loading } from "@/components/shared/State";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
@@ -18,8 +20,9 @@ import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
 import { branchPr, gitAction, hostOfUrl } from "./git-action";
 
 // The card's actions read the registry; they load with the card (#1101 category 12).
-const GitDialog = lazyPart(() =>
-	import("./GitDialog").then((m) => m.GitDialog),
+const GitDialog = lazyPart(
+	() => import("./GitDialog").then((m) => m.GitDialog),
+	<Loading rows={1} />,
 );
 const DetailsActions = lazyPart(() =>
 	import("./DetailsActions").then((m) => m.DetailsActions),
@@ -46,12 +49,26 @@ export function useDetailsCard(o: {
 	reread?: () => void;
 }) {
 	const { context, workspace } = o;
-	const [dialog, setDialog] = useState<DialogAction | null>(null);
+	const [dialog, setDialog] = useState<{
+		action: DialogAction;
+		repository: string;
+		id: string;
+	} | null>(null);
+	const [selection, select] = useState<string>();
 	const repos = context?.workspace?.repos ?? [];
-	const repo = repos.find((r) => r.branch);
+	const current = repos.find((r) => r.name === selection);
+	const repo = current
+		? current.branch
+			? current
+			: undefined
+		: repos.find((r) => r.branch);
 	// A detached worktree has no branch row to act on; its own repo carries the action (#1176 F2).
 	// With several, the one that has work, not just the first (#1176 F2).
-	const detached = repo ? [] : repos.filter((r) => r.detached);
+	const detached = repo
+		? []
+		: current
+			? [current]
+			: repos.filter((r) => r.detached);
 	const loose =
 		detached.find(
 			(r) =>
@@ -102,7 +119,9 @@ export function useDetailsCard(o: {
 	const canPush =
 		!!branch && work?.gitHost !== null && work?.gitHost !== "other";
 	const ctx: DetailsCtx = {
-		gitDialog: setDialog,
+		gitDialog: (action) => {
+			if (work) setDialog({ action, repository: work.name, id: o.threadId });
+		},
 		branch:
 			branch ??
 			(context?.git && "branch" in context.git ? context.git.branch : null),
@@ -160,13 +179,31 @@ export function useDetailsCard(o: {
 	const actions =
 		primary || gitEnabled ? (
 			<>
+				{gitEnabled && repos.length > 1 && (
+					<fieldset
+						aria-label="Git repository"
+						className="flex flex-wrap gap-1"
+					>
+						{repos.map((r) => (
+							<Button
+								type="button"
+								variant="secondary"
+								key={r.name}
+								aria-pressed={work.name === r.name}
+								onClick={() => select(r.name)}
+							>
+								{r.name}
+							</Button>
+						))}
+					</fieldset>
+				)}
 				<DetailsActions ctx={ctx} primary={primary} />
-				{dialog && work && (
+				{dialog?.id === o.threadId && (
 					<GitDialog
 						key={o.threadId}
 						id={o.threadId}
-						repository={work.name}
-						action={dialog}
+						repository={dialog.repository}
+						action={dialog.action}
 						suggested={context?.workspace?.suggestedBranch ?? ""}
 						onClose={() => setDialog(null)}
 						onDone={() => {

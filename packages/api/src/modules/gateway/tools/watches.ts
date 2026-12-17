@@ -50,8 +50,15 @@ export interface SubscribeArgs {
 
 /** What the wake and PR tools change: surface C's wakes and surface D's pull requests. */
 export interface WatchesData {
-	supportsPr?(id: string): Promise<boolean>;
-	createPr?(id: string, input: CreatePr): Promise<GitResult>;
+	supportsPr?(
+		id: string,
+		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+	): Promise<boolean>;
+	createPr?(
+		id: string,
+		input: CreatePr,
+		signal: AbortSignal,
+	): Promise<GitResult>;
 	wakeup(
 		runId: string,
 		delaySeconds: number,
@@ -106,7 +113,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 			runsCode: true,
 			input: CreatePrSchema,
 			run: async (input, ctx) => {
-				const r = await data.createPr?.(ctx.runId, input);
+				const r = await data.createPr?.(ctx.runId, input, ctx.signal);
 				return !r || r.error
 					? fail(
 							"invalid_input",

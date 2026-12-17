@@ -40,7 +40,8 @@ describe("verify", () => {
 			account: "octo",
 			canRead: false,
 		});
-		expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+		expect(fetchMock).toHaveBeenLastCalledWith("https://api.github.com/repos/acme/old-name",expect.objectContaining({redirect:"manual"}));
+ expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
 			"https://api.github.com/user",
 			"https://api.github.com/repos/acme/old-name",
 		]);

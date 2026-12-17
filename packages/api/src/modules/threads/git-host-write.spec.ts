@@ -13,6 +13,8 @@ import {
 	WriteDenied,
 } from "./git-host-write.js";
 
+const probe=vi.hoisted(()=>vi.fn(async()=>"pl-review\thttps://github.com/acme/shop.git (fetch)\npl-review\thttps://github.com/acme/shop.git (push)\n"));
+vi.mock("./git-local.js",()=>({localGit:probe}));
 const spawn = vi.hoisted(() => vi.fn());
 vi.mock("../../core/harness/git-spawn.js", async (orig) => ({
 	...(await orig<typeof import("../../core/harness/git-spawn.js")>()),
@@ -90,12 +92,13 @@ describe("openRequest on GitHub", () => {
 		expect(cred.apiAuthorization).toHaveBeenCalledWith(`${GH_API}/repos/acme/shop`);
 	});
 
-	it("reuses an existing pull request and creates nothing", async () => {
+	it("reuses an existing pull request and reports its unchanged ready status", async () => {
 		fetchMock.mockResolvedValueOnce(
-			json([{ html_url: "https://github.com/acme/shop/pull/3", number: 3 }]),
+			json([{ html_url: "https://github.com/acme/shop/pull/3", number: 3,draft:false }]),
 		);
-		const out = await openRequest(URL_, input(), credential());
-		expect(out.link).toBe("https://github.com/acme/shop/pull/3");
+		const out = await openRequest(URL_, input({draft:true}), credential());
+ expect(out.notice).toBe(" Existing request linked. Its title, body and review status were kept.");
+ expect(out.link).toBe("https://github.com/acme/shop/pull/3");
 		expect(calls()).toHaveLength(1);
 		expect(calls()[0]?.method).toBe("GET");
 	});
@@ -116,7 +119,7 @@ describe("openRequest on GitHub", () => {
 
 		fetchMock.mockReset();
 		fetchMock.mockResolvedValueOnce(
-			json([{ html_url: "https://github.com/acme/shop/pull/3", number: 3 }]),
+			json([{ html_url: "https://github.com/acme/shop/pull/3", number: 3,draft:false }]),
 		);
 		const none = await openRequest(URL_, input(), credential());
 		await none.applyLabels();
@@ -232,7 +235,13 @@ describe("openRequest on GitLab", () => {
 		expect(calls()).toHaveLength(1);
 	});
 
-	it("creates a new merge request when only a fork's matches", async () => {
+	it("adds missing labels when reusing a GitLab request",async()=>{
+ fetchMock.mockResolvedValueOnce(json([{web_url:MR,iid:4,source_project_id:1,target_project_id:1}])).mockResolvedValueOnce(json({}));
+ const out=await openRequest(URL_,input({labels:["bug"]}),credential());
+ await out.applyLabels();
+ expect(calls()[1]).toMatchObject({method:"PUT",url:expect.stringMatching(/merge_requests\/4$/),body:{add_labels:"bug"}});
+ });
+ it("creates a new merge request when only a fork's matches", async () => {
 		fetchMock
 			.mockResolvedValueOnce(
 				json([{ web_url: "https://gitlab.com/fork/shop/-/merge_requests/1", source_project_id: 2, target_project_id: 1 }]),
@@ -305,18 +314,15 @@ describe("publishRepository", () => {
 	});
 
 	it.each([
-		[401, WriteDenied],
-		[403, WriteDenied],
-		[422, GitActionError],
-		[500, GitActionError],
-	])("maps create status %s", async (status, cls) => {
+		[401, WriteDenied,""],
+ [403,GitActionError,"GitHub requires Administration (write) to create repositories. Update the token in Git hosts."],
+ [422,GitActionError,"Could not create the repository. Check the name and your account before retrying."],
+ [500,GitActionError,"Could not create the repository. Check the name and your account before retrying."],
+ ])("maps create status %s", async (status, cls,message) => {
 		fetchMock.mockResolvedValueOnce(new Response("x", { status }));
 		const err = await publishRepository("github.com", "acme", "shop", true, credential()).catch((e) => e);
 		expect(err.constructor).toBe(cls);
-		if (cls === GitActionError)
-			expect(err.message).toBe(
-				"Could not create the repository. Check the name and your account before retrying.",
-			);
+		expect(err.message).toBe(message);
 	});
 
 	it("rejects an unsupported host and a credential without authorization before any request", async () => {
@@ -334,7 +340,12 @@ describe("pushHead", () => {
 	const URL_ = "https://github.com/acme/shop.git";
 	const REF = "refs/heads/feat";
 
-	it("pushes sha:ref when the remote has another sha", async () => {
+	it("refuses a push URL rewrite before contacting either remote",async()=>{
+ probe.mockResolvedValueOnce("https://github.com/elsewhere/shop.git");
+ await expect(pushHead("C:/work",URL_,"feat",SHA,credential())).rejects.toThrow("Git rewrites the destination. Check the repository URL before pushing.");
+ expect(spawn).not.toHaveBeenCalled();
+ });
+ it("pushes sha:ref when the remote has another sha", async () => {
 		spawn.mockResolvedValueOnce({ stdout: `${"b".repeat(40)}\t${REF}\n` }).mockResolvedValueOnce({ stdout: "" });
 		await pushHead("C:/work", URL_, "feat", SHA, credential());
 		expect(spawn.mock.calls[0]?.[0]).toEqual(["ls-remote", "--refs", "--", URL_, REF]);
@@ -344,10 +355,10 @@ describe("pushHead", () => {
 		expect(spawn.mock.calls[1]?.[1]).toMatchObject({ cwd: "C:/work", env: { GIT_TEST: "1" } });
 	});
 
-	it("pushes when the remote has no such branch", async () => {
-		spawn.mockResolvedValueOnce({ stdout: "" }).mockResolvedValueOnce({ stdout: "" });
+	it.each(["", SHA+"\trefs/heads/archive/refs/heads/feat\n"])("pushes when the exact remote branch is absent (%s)", async (stdout) => {
+		spawn.mockResolvedValueOnce({ stdout }).mockResolvedValueOnce({ stdout: "" });
 		await pushHead("C:/work", URL_, "feat", SHA, credential());
-		expect(spawn).toHaveBeenCalledTimes(2);
+		expect(spawn.mock.calls[1]?.[0].at(-1)).toBe(SHA+":"+REF);
 	});
 
 	it("skips the push when the remote already has the same sha", async () => {
