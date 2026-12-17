@@ -8,12 +8,7 @@ import { defineClosed } from "@prismalens/registry";
  * is any of them when a part of the page could not load across a restart (#1334 L3).
  */
 export type FaultPlace =
-	| "app"
-	| "page"
-	| "thread"
-	| "transcript"
-	| "panel"
-	| "restarted";
+	"app" | "page" | "thread" | "transcript" | "panel" | "restarted";
 
 export interface FaultView {
 	/** The plain sentence's head: what stopped, never the exception. */

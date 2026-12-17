@@ -313,9 +313,7 @@ export function run(
 }
 
 export type SourceRead =
-	| { kind: "ok"; value: ChecksRead }
-	| { kind: "absent" }
-	| { kind: "failed" };
+	{ kind: "ok"; value: ChecksRead } | { kind: "absent" } | { kind: "failed" };
 
 /** 403 and 404 mean the token may not read that source; any other error means its answer is unknown. */
 export async function readable(

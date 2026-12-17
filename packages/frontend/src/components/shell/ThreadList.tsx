@@ -104,8 +104,7 @@ const pausedReason = (t: FeedRow) => {
 const isLimited = (t: FeedRow) => !!lifecycle(t).limit;
 
 type RowLink =
-	| ThreadLink
-	| { to: "/incidents/$id/conversation"; params: { id: string } };
+	ThreadLink | { to: "/incidents/$id/conversation"; params: { id: string } };
 
 /** One row: a thread, or an incident's block of threads, the same shape either way. */
 export interface ThreadRow {

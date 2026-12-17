@@ -9,12 +9,7 @@
 export type ComposerMode = "draft" | "live" | "continue" | "resume" | "ended";
 
 export type ComposerKeyAction =
-	| "investigate"
-	| "queue"
-	| "now"
-	| "stop"
-	| "blur"
-	| null;
+	"investigate" | "queue" | "now" | "stop" | "blur" | null;
 
 export interface ComposerKey {
 	key: string;

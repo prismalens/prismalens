@@ -24,11 +24,7 @@ const markdown = () => import("@/lib/markdown");
 
 /** What the message menu can tell about Edit before the server's preview (#1193). */
 type EditState =
-	| "editable"
-	| "editRunning"
-	| "editQueued"
-	| "editReport"
-	| "editViewOnly";
+	"editable" | "editRunning" | "editQueued" | "editReport" | "editViewOnly";
 type MessageState = "forkable" | "quotable" | EditState;
 
 /** A user's sent message: Edit opens it in place, or why it can't now. */

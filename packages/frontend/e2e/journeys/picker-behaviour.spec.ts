@@ -45,10 +45,7 @@ const OPENCODE = ["DeepSeek V4.1 Flash", "Qwen 4 Coder", "Kimi K3"];
 const STARRED = ["Sonnet 5.5"];
 
 type PickerId =
-	| "picker-model"
-	| "picker-effort"
-	| "picker-mode"
-	| "picker-rail";
+	"picker-model" | "picker-effort" | "picker-mode" | "picker-rail";
 
 const PICKERS: Record<
 	PickerId,

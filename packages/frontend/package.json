@@ -139,10 +139,10 @@
 		"pixelmatch": "^8.0.0",
 		"playwright-bdd": "^9.2.1",
 		"pngjs": "^7.0.0",
-		"postcss": "8.5.34",
+		"postcss": "8.5.35",
 		"subset-font": "^2.10.0",
 		"typescript": "catalog:",
-		"vite": "^8.4.1",
+		"vite": "^8.4.3",
 		"vite-tsconfig-paths": "^6.1.1",
 		"vitest": "catalog:"
 	}

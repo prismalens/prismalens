@@ -48,14 +48,7 @@ export interface NeedsCtx {
  * the last two only with a known account page; `disk`: no disk left; `interrupted`: a restart cut it off.
  */
 export type NeedsState =
-	| "ask"
-	| "key"
-	| "credit"
-	| "cap"
-	| "busy"
-	| "disk"
-	| "signIn"
-	| "interrupted";
+	"ask" | "key" | "credit" | "cap" | "busy" | "disk" | "signIn" | "interrupted";
 
 /** The needs object: the context its actions run with and the states they test. */
 export const needsObject = defineObject<NeedsCtx, NeedsState>("needs");

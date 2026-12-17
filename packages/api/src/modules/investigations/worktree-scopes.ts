@@ -808,11 +808,7 @@ export interface NamedPaths {
 export type RewindKeep = { path: string; why: KeepWhy };
 
 export type RewindRepoRefusal =
-	| "stale"
-	| "linked"
-	| "no-snapshot"
-	| "gone"
-	| "too-many";
+	"stale" | "linked" | "no-snapshot" | "gone" | "too-many";
 
 /** One write's journal row: the path, and the `mode blob` (or `absent`) it was set to. */
 export interface ReceiptRow {

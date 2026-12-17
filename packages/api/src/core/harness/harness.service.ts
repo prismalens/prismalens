@@ -132,8 +132,7 @@ import { cleanUseDefaults } from "./use-defaults.js";
 export const READY_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type Readiness =
-	| { ready: true; warning?: string }
-	| { ready: false; reason: string };
+	{ ready: true; warning?: string } | { ready: false; reason: string };
 
 type Check = NonNullable<HarnessStatus["checked"]>;
 

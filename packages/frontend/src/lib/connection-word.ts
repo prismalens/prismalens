@@ -4,10 +4,7 @@
 import { formatClock } from "@/lib/format-time";
 
 export type ConnectionState =
-	| "connected"
-	| "connecting"
-	| "reconnecting"
-	| "unreachable";
+	"connected" | "connecting" | "reconnecting" | "unreachable";
 
 /** A drop shorter than this reads as Connecting: a page load or a blink. */
 export const CONNECTING_MS = 3_000;
