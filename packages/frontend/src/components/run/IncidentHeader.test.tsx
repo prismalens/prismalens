@@ -77,10 +77,6 @@ vi.mock("@/components/shell/ThreadMenu", async (importOriginal) => {
 	};
 });
 
-vi.mock("./NoteDialog", () => ({
-	NoteDialog: () => null,
-}));
-
 const makeIncident = (
 	overrides: Partial<IncidentWithRelations> = {},
 ): IncidentWithRelations =>
@@ -121,13 +117,7 @@ function PanelHarness({
 	useAppCommand("rightPanel", () => setOpen(true), !registerControl);
 	return (
 		<PanelShell>
-			<IncidentHeader
-				incident={incident}
-				view="Run 1"
-				onResolve={vi.fn()}
-				onReopen={vi.fn()}
-				onEditCause={vi.fn()}
-			/>
+			<IncidentHeader incident={incident} view="Run 1" />
 			<RightPanel
 				open={open}
 				label="Harness panel"
@@ -177,9 +167,6 @@ describe("IncidentHeader", () => {
 			<IncidentHeader
 				incident={incident}
 				view="Run 1"
-				onResolve={vi.fn()}
-				onReopen={vi.fn()}
-				onEditCause={vi.fn()}
 				details={{
 					open: false,
 					onToggle,
@@ -210,9 +197,6 @@ describe("IncidentHeader", () => {
 		const props = {
 			incident,
 			view: "Run 1",
-			onResolve: vi.fn(),
-			onReopen: vi.fn(),
-			onEditCause: vi.fn(),
 			details: {
 				open: true,
 				onToggle,
@@ -325,6 +309,42 @@ describe("IncidentHeader", () => {
 		expect(toggleBtn?.getAttribute("aria-controls")).toBe("harness-panel");
 		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
 	});
+	it("names where a merged incident went, and offers no Resolve or Reopen", async () => {
+		const { container } = await renderWithApp(
+			<IncidentHeader
+				incident={makeIncident({
+					status: "closed",
+					mergedIntoId: "inc-9",
+					mergedInto: {
+						id: "inc-9",
+						number: 9,
+					} as IncidentWithRelations["mergedInto"],
+				})}
+				view="Run 1"
+			/>,
+		);
+		const state = container.querySelector('[data-testid="header-state"]');
+		expect(state?.textContent).toBe("Merged into INC-9");
+		expect(state?.getAttribute("href")).toBe("/incidents/$id/conversation");
+		expect(
+			Array.from(container.querySelectorAll("button"), (b) =>
+				b.textContent?.trim(),
+			).filter((t) => t === "Resolve" || t === "Reopen"),
+		).toEqual([]);
+	});
+
+	it("reads Alerts cleared on an incident whose alerts cleared", async () => {
+		const { container } = await renderWithApp(
+			<IncidentHeader
+				incident={makeIncident({ status: "resolved" })}
+				view="Run 1"
+			/>,
+		);
+		expect(
+			container.querySelector('[data-testid="header-state"]')?.textContent,
+		).toBe("Alerts cleared");
+	});
+
 	describe("run switcher and title", () => {
 		const runRef = (id: string) =>
 			({
@@ -340,9 +360,6 @@ describe("IncidentHeader", () => {
 					view="Run 1"
 					runs={runs}
 					current={runs[0]?.id}
-					onResolve={vi.fn()}
-					onReopen={vi.fn()}
-					onEditCause={vi.fn()}
 				/>,
 			);
 
@@ -382,14 +399,7 @@ describe("IncidentHeader", () => {
 			archivedAt: null,
 		});
 		const header = (thread?: MenuThread) => (
-			<IncidentHeader
-				incident={makeIncident()}
-				view="Run 1"
-				thread={thread}
-				onResolve={vi.fn()}
-				onReopen={vi.fn()}
-				onEditCause={vi.fn()}
-			/>
+			<IncidentHeader incident={makeIncident()} view="Run 1" thread={thread} />
 		);
 
 		it("renames the thread it was opened for after the header's thread changes", async () => {

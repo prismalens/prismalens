@@ -17,28 +17,17 @@ Feature: The incident record and its report
       When the API answers again
       Then the line goes and the conversation shows what arrived meanwhile
 
-  Rule: Incident page
-
-    Background:
-      Given a paired browser at 1440 px
-      And INC-1 is Triggered with no run yet
-
-    Scenario: A live run
-      Given a run is working
-      When I open the incident
-      Then the summary says a run is working and its current step, and the Report section reads "Run #1 working"
-
   Rule: Report
-    The run's conclusion ends its conversation under the summary; the evidence behind it is
+    The run's conclusion ends its conversation; the evidence behind it is
     the details panel's Incident tab (#1101).
 
     Scenario: A report with a cause
       Given INC-1's run finished naming "Checkout calls the payment provider with no timeout"
       When I open the Report tab
-      Then the conversation ends on "Run 1 concluded: likely cause" under the report's summary
+      Then the conversation ends on "Run 1 concluded: likely cause" with the report's summary
       And "Likely cause" heads the cause with its evidence, and an evidence step shows that step in the conversation
       And "Not checked" lists each gap with a way to connect a source
-      And "Stop the impact" and the agent's suggested next steps say what to do now
+      And the agent's suggested next steps say what to do now
       And "Ruled out" lists what the run excluded, and no "Event log"
       And "Export" is in the header's menu
 
@@ -62,7 +51,7 @@ Feature: The incident record and its report
     Scenario: The first screen on a phone
       Given a phone at 390 px and INC-1's report names a cause
       When I open the Report tab
-      Then without scrolling I see the summary of the cause, the alert, and the conclusion with its first step
+      Then without scrolling I see the conclusion, its summary and its first step
       And "Export" sits in the header's menu, beside the run
 
     Scenario: A stopped run

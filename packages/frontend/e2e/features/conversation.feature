@@ -50,7 +50,7 @@ Feature: The conversation and the box
     Scenario: The conversation is the whole record, with no event log
       Then the Conversation header shows no "Transcript / Ledger" control
       When the run ends
-      Then the end line offers "See it on the overview" and no "Event log"
+      Then the end line offers "Evidence and details" and no "Event log"
 
   Rule: Stop then continue
     Stop ends the run as the agent ends a cancelled turn; continuing is what the agent supports.
@@ -65,7 +65,7 @@ Feature: The conversation and the box
 
     Scenario: Continue a stopped run to a report
       Given INC-1's run was stopped and OpenCode can reopen it
-      Then the box reads "Message, then the agent name" and no note explains it
+      Then the box reads "Message, then the agent name" and says the answer stays in this session
       When I type "Only look at the 14:02 deploy" and press Enter
       Then the run is working again and the agent's next message answers with what it had already found
       When the run finishes

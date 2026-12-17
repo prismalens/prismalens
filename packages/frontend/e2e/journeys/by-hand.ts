@@ -3,31 +3,18 @@
 
 import { expect, type Page } from "@playwright/test";
 
-/**
- * An incident made by hand (#1020): Home with Incident on and /note, so no
- * run starts; no subject unless one is named. The first line is the title.
- */
+/** An incident with no run, made through the API and opened on its new conversation. */
 export async function createIncidentByHand(
 	page: Page,
 	title: string,
-	opts: { description?: string; service?: string } = {},
 ): Promise<void> {
-	await page.goto(
-		`/new?incident=true&note=true${opts.service ? "" : "&none=true"}`,
-	);
-	await expect(page.getByTestId("composer-note")).toBeVisible({
-		timeout: 15_000,
+	const created = await page.request.post("/api/incidents", {
+		data: { title },
 	});
-	if (opts.service) {
-		await page.getByTestId("composer-subject").click();
-		await page
-			.getByRole("menuitemradio", { name: opts.service, exact: true })
-			.click();
-	}
-	const box = page.getByTestId("composer-input");
-	await box.fill(opts.description ? `${title}\n${opts.description}` : title);
-	await box.press("Enter");
-	await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}\/conversation$/, {
+	expect(created.ok(), await created.text()).toBe(true);
+	const { id } = (await created.json()) as { id: string };
+	await page.goto(`/incidents/${id}/conversation`);
+	await expect(page.getByTestId("crumb-view")).toHaveText("New conversation", {
 		timeout: 15_000,
 	});
 }

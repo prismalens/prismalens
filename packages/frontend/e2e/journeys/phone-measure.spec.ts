@@ -132,14 +132,14 @@ test.describe("the walk's phone measurements (0.5.3 walk W11, F2)", {
 		});
 		await waitForRun(page, inc.id, (r) => r.status === "completed", "ready");
 		await visit(page, `/incidents/${inc.id}/conversation`);
-		await expect(page.getByTestId("situation")).toBeVisible();
+		await expect(page.getByTestId("transcript-report")).toBeVisible();
 		await walk(
 			page,
 			"run-page",
 			'[data-testid="transcript-scroller"]',
-			["situation", "header-more"],
+			["transcript-report", "header-more"],
 			async () => {
-				await expect(page.getByTestId("situation")).toBeVisible();
+				await expect(page.getByTestId("transcript-report")).toBeVisible();
 				await expect(page.getByTestId("header-more")).toBeAttached();
 			},
 		);

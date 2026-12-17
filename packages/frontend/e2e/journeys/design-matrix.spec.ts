@@ -789,16 +789,16 @@ it("design coverage matrix", async ({ page, agents }) => {
 	expect((await page.request.post(`/api${runningChat}/cancel`)).ok()).toBe(
 		true,
 	);
-	// A thread with a run opens on its transcript, the summary above it (#1020).
+	// A thread with a run opens on its transcript, which ends on the report (#1020).
 	await shoot("finished", `/incidents/${done.id}/conversation`, (p) =>
-		expect(p.getByTestId("situation")).toBeVisible(),
+		expect(p.getByTestId("transcript-report")).toBeVisible(),
 	);
 	await shoot(
 		"incident-panel",
 		`/incidents/${done.id}/conversation`,
 		async (p) => {
-			await p.getByTestId("transcript-report-overview").click();
-			await expect(p.getByTestId("run-details-incident")).toBeVisible();
+			await p.getByTestId("transcript-report-details").click();
+			await expect(p.getByTestId("run-details-summary")).toBeVisible();
 		},
 	);
 	// With the panel closed, as the acceptance test asks: the panel shot above leaves it open.
@@ -812,7 +812,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 			() => close.click(),
 			() => {},
 		);
-		await expect(p.getByTestId("run-details-incident")).toBeHidden();
+		await expect(p.getByTestId("run-details-summary")).toBeHidden();
 	});
 	// A provider stop on a real run (#1101): the dock above the box, Limited or Blocked.
 	for (const [session, state, name] of [

@@ -2,19 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	canIncidentAction,
 	INCIDENT_STATUS_LABEL,
 	type IncidentStatus,
 	type IncidentWithRelations,
 	isIncidentEnded,
-	isIncidentOpen,
 	SEVERITY_LABEL,
 } from "@prismalens/contracts";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, MoreHorizontal } from "lucide-react";
-import { type ReactNode, useCallback, useState } from "react";
-import { MergeDialog } from "@/components/incidents/MergeDialog";
+import { type ReactNode, useCallback } from "react";
 import { DRAFT, type RunRef } from "@/components/incidents/record-context";
 import { fact } from "@/components/kit/fact";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
@@ -25,22 +22,11 @@ import {
 	useRightPanelControl,
 } from "@/components/shell/LayoutToggles";
 import { type MenuThread, useThreadCtx } from "@/components/shell/ThreadMenu";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useEscapeBack } from "@/hooks/use-escape-back";
 import { useNow } from "@/hooks/use-now";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { useToast } from "@/hooks/use-toast";
-import { incidentKeys, timelineKeys } from "@/lib/api/hooks";
 import { orpc } from "@/lib/api/orpc-client";
 import { download } from "@/lib/download";
 import { getErrorMessage } from "@/lib/get-error-message";
@@ -48,37 +34,28 @@ import { readableTitle } from "@/lib/title";
 import { isPlainChat } from "@/lib/trigger";
 import { cn } from "@/lib/utils";
 import type { IncidentCtx } from "./incident.actions";
-import { NoteDialog } from "./NoteDialog";
 import { RunsMenu } from "./RunsMenu";
 import { firingWord } from "./run-labels";
-import { StatusUpdateDialog } from "./StatusUpdateDialog";
 
 /**
  * A conversation's header (#811): back home, `INC-1 WalkGrouped / Run 2`, severity, firing;
- * then the page's own control, the incident's other runs, Resolve and the menu.
+ * then the page's own control, the incident's other runs and the menu.
  */
 export function IncidentHeader({
 	incident,
 	view,
 	reportRunId,
-	onResolve,
-	onReopen,
-	onEditCause,
 	onInvestigateAgain,
 	trailing,
 	details,
 	runs = [],
 	current,
-	resolvePrimary = false,
 	thread,
 }: {
 	incident: IncidentWithRelations;
 	view: string;
 	/** A run with a report: the menu exports it as Markdown. */
 	reportRunId?: string | null;
-	onResolve: () => void;
-	onReopen: () => void;
-	onEditCause: () => void;
 	/** A reported run: start a new run with its report quoted. */
 	onInvestigateAgain?: (() => unknown) | null;
 	/** The page's own state before the menu, e.g. the run strip. */
@@ -95,8 +72,6 @@ export function IncidentHeader({
 	runs?: RunRef[];
 	/** The run in view, or `DRAFT`. */
 	current?: string | null;
-	/** Resolve is this state's primary action (a finished report): a button, not a menu row. */
-	resolvePrimary?: boolean;
 	/** The open thread: its section leads the ⋯ menu, then the incident's (#1101). */
 	thread?: MenuThread;
 }) {
@@ -110,32 +85,10 @@ export function IncidentHeader({
 	useEscapeBack(useCallback(() => void navigate({ to: "/new" }), [navigate]));
 	const now = useNow(30_000);
 	const { toast } = useToast();
-	const queryClient = useQueryClient();
-	const [mergeOpen, setMergeOpen] = useState(false);
-	const [confirmOpen, setConfirmOpen] = useState(false);
-	const [updateOpen, setUpdateOpen] = useState(false);
-	const [noteOpen, setNoteOpen] = useState(false);
 	const firing = firingWord(incident.alerts ?? [], now);
-	// A chat started from Home is not an incident: no severity, firing or Resolve button (#1020 D10).
+	// A chat started from Home is not an incident: no severity or firing (#1020 D10).
 	const chat = isPlainChat(incident);
 	const merged = incident.mergedInto;
-	const canMerge = !incident.mergedIntoId && isIncidentOpen(incident.status);
-	const resolvable = !merged && canIncidentAction("close", incident.status);
-	const reopenable = !merged && canIncidentAction("reopen", incident.status);
-	const severity = useMutation({
-		...orpc.incidents.update.mutationOptions(),
-		onSuccess: () =>
-			Promise.all([
-				queryClient.invalidateQueries({ queryKey: incidentKeys.all() }),
-				queryClient.invalidateQueries({ queryKey: timelineKeys.all() }),
-			]),
-		onError: (error) =>
-			toast({
-				title: "Severity not changed",
-				description: getErrorMessage(error),
-				variant: "destructive",
-			}),
-	});
 	const exportReport = useMutation({
 		...orpc.investigations.exportMarkdown.mutationOptions(),
 		onSuccess: ({ filename, markdown }) => download(filename, markdown),
@@ -147,7 +100,6 @@ export function IncidentHeader({
 			}),
 	});
 
-	const resolve = () => (firing?.firing ? setConfirmOpen(true) : onResolve());
 	useRightPanelControl(
 		details
 			? {
@@ -179,15 +131,7 @@ export function IncidentHeader({
 				params: { id: incident.id },
 				search: { thread: DRAFT },
 			}),
-		resolve,
-		note: () => setNoteOpen(true),
-		statusUpdate: () => setUpdateOpen(true),
-		setSeverity: (v) =>
-			v !== incident.severity &&
-			severity.mutate({ id: incident.id, severity: v }),
-		severity: incident.severity,
 		investigateAgain: () => onInvestigateAgain?.(),
-		merge: () => setMergeOpen(true),
 		exportReport: () => reportRunId && exportReport.mutate({ id: reportRunId }),
 		openMerged: () =>
 			merged &&
@@ -195,19 +139,13 @@ export function IncidentHeader({
 				to: "/incidents/$id/conversation",
 				params: { id: merged.id },
 			}),
-		editCause: onEditCause,
 		facts: {
 			is: {
-				chat,
 				hasRun: !!details,
 				detailsOpen: !!details?.open,
-				resolvable: resolvable && !chat,
-				severityEditable: !chat && !merged && !severity.isPending,
 				canInvestigateAgain: !!onInvestigateAgain,
-				canMerge: canMerge && !chat,
 				hasReport: !!reportRunId && !exportReport.isPending,
 				merged: !!merged,
-				closed: incident.status === "closed",
 			},
 		},
 	};
@@ -295,27 +233,6 @@ export function IncidentHeader({
 				{runs.length > 1 && (
 					<RunsMenu incidentId={incident.id} runs={runs} current={current} />
 				)}
-				{resolvable && !chat && resolvePrimary && (
-					<Button
-						variant="secondary"
-						// A phone gives the title this room; Resolve waits in ⋯ there (#1020).
-						className="h-7 shrink-0 bg-surface-2 hover:bg-surface-3 max-sm:hidden"
-						onClick={resolve}
-						data-testid="header-resolve"
-					>
-						Resolve
-					</Button>
-				)}
-				{reopenable && (
-					<Button
-						variant="secondary"
-						className="h-7 shrink-0 bg-surface-2 hover:bg-surface-3"
-						onClick={onReopen}
-						data-testid="header-reopen"
-					>
-						Reopen
-					</Button>
-				)}
 				<ThreadSection thread={thread}>
 					{(lead) => (
 						<SurfaceMore
@@ -355,44 +272,6 @@ export function IncidentHeader({
 					)}
 				</ThreadSection>
 				<LayoutToggles />
-				<NoteDialog open={noteOpen} onOpenChange={setNoteOpen} />
-				<StatusUpdateDialog
-					open={updateOpen}
-					onOpenChange={setUpdateOpen}
-					incident={incident}
-					now={now}
-				/>
-				<AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-					<AlertDialogContent data-testid="resolve-firing-confirm">
-						<AlertDialogHeader>
-							<AlertDialogTitle>
-								Resolve while the alert is firing?
-							</AlertDialogTitle>
-							<AlertDialogDescription>
-								{incident.title} is still firing. If it keeps firing after you
-								resolve, PrismaLens opens a new incident and links it to this
-								one.
-							</AlertDialogDescription>
-						</AlertDialogHeader>
-						<AlertDialogFooter>
-							<AlertDialogCancel>Cancel</AlertDialogCancel>
-							<AlertDialogAction
-								className={buttonVariants({ variant: "danger-fill" })}
-								onClick={onResolve}
-								data-testid="resolve-anyway"
-							>
-								Resolve anyway
-							</AlertDialogAction>
-						</AlertDialogFooter>
-					</AlertDialogContent>
-				</AlertDialog>
-				{canMerge && (
-					<MergeDialog
-						open={mergeOpen}
-						onOpenChange={setMergeOpen}
-						incident={incident}
-					/>
-				)}
 			</header>
 		</Surface>
 	);

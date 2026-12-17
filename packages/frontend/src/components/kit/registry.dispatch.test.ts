@@ -15,16 +15,9 @@ function ctx(investigateAgain: () => unknown): IncidentCtx {
 		toggleDetails: () => undefined,
 		detailsLabel: "Run details",
 		newConversation: () => undefined,
-		resolve: () => undefined,
-		note: () => undefined,
-		statusUpdate: () => undefined,
-		setSeverity: () => undefined,
-		severity,
 		investigateAgain,
-		merge: () => undefined,
 		exportReport: () => undefined,
 		openMerged: () => undefined,
-		editCause: () => undefined,
 		facts: { is: { canInvestigateAgain: true } },
 	};
 }

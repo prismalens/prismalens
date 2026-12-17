@@ -4,7 +4,6 @@
 // The routes read only this part of a run address, so the run panel's code stays off the shell.
 /** The right panel's tabs, as the URL names them (#973). */
 export const PANEL_TABS = [
-	"incident",
 	"summary",
 	"files",
 	"changes",

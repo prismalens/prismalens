@@ -336,9 +336,8 @@ export interface ComposerProps {
 	/** Send waits, e.g. on a handoff preview. */
 	holdSend?: boolean;
 	pending?: boolean;
-	/** A message the run ended before taking, offered as a note. */
+	/** A message the run ended before taking; its words stay in the transcript. */
 	undeliverable?: string | null;
-	onSaveAsNote?: (text: string) => void;
 	/** Lines above the box: where the result goes. */
 	above?: ReactNode;
 	/** A new conversation's box floats in the middle of the page. */
@@ -621,7 +620,6 @@ export function Composer({
 	holdSend,
 	pending,
 	undeliverable,
-	onSaveAsNote,
 	above,
 	floating,
 	noFiles,
@@ -2231,21 +2229,12 @@ export function Composer({
 				)}
 				{footer}
 				{undeliverable && (
-					<div
-						className="flex flex-wrap items-center gap-2 px-3 text-meta text-danger"
+					<p
+						className="px-3 text-meta text-danger"
 						data-testid="composer-undeliverable"
 					>
 						The run ended before your message reached it.
-						{onSaveAsNote && (
-							<Button
-								variant="text"
-								size="sm"
-								onClick={() => onSaveAsNote(undeliverable)}
-							>
-								Save as note
-							</Button>
-						)}
-					</div>
+					</p>
 				)}
 			</div>
 		</DockLeadProvider>

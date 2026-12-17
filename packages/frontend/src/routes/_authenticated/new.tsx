@@ -40,7 +40,6 @@ export function validateNewSearch(
 		none: yes(search.none),
 		incident: yes(search.incident),
 		severity: severityOf(search.severity),
-		note: yes(search.note),
 		draft: id(search.draft),
 		setup: slug(search.setup),
 		agent: slug(search.agent),

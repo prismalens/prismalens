@@ -76,7 +76,6 @@ export interface NewThreadSearch {
 	none?: boolean;
 	incident?: boolean;
 	severity?: Severity;
-	note?: boolean;
 	/** A seeded box's own draft (Ask in a new thread, `/new`): never Home's shared one. */
 	draft?: string;
 	/** An agent that can't run yet: the composer shows its install or sign-in in place (#1239). */
@@ -176,7 +175,6 @@ export function HomeComposer({
 			service: undefined,
 			none: undefined,
 			incident: undefined,
-			note: undefined,
 			...handOff(repositoryId, agents),
 		});
 	};
@@ -208,7 +206,7 @@ export function HomeComposer({
 			project: kind === "project" ? id : undefined,
 			service: kind === "service" ? id : undefined,
 			none: kind === "none" ? true : undefined,
-			...(kind === "project" ? { incident: undefined, note: undefined } : {}),
+			...(kind === "project" ? { incident: undefined } : {}),
 		});
 	};
 	const top = (
@@ -289,7 +287,6 @@ export function HomeComposer({
 					onClick={() =>
 						set({
 							incident: search.incident ? undefined : true,
-							note: undefined,
 						})
 					}
 					className={cn(
@@ -318,14 +315,6 @@ export function HomeComposer({
 					}))}
 					testId="composer-severity"
 				/>
-			)}
-			{search.note && incident && (
-				<span
-					className="px-1 text-meta text-text-3"
-					data-testid="composer-note"
-				>
-					Note only
-				</span>
 			)}
 		</div>
 	);
@@ -359,7 +348,6 @@ export function HomeComposer({
 				}
 				onFocusBox={repo ? () => void runBase.refetch() : undefined}
 				incident={incident}
-				note={!!search.note}
 				top={top}
 				onText={(text) => {
 					if (text) setTyped(true);
@@ -374,12 +362,7 @@ export function HomeComposer({
 								{
 									id: "investigate",
 									label: "Investigate",
-									run: () => set({ incident: true, note: undefined }),
-								},
-								{
-									id: "note",
-									label: "Note",
-									run: () => set({ incident: true, note: true }),
+									run: () => set({ incident: true }),
 								},
 							]
 				}

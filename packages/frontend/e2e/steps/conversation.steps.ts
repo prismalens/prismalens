@@ -463,16 +463,14 @@ When("the run ends", async ({ page, release }) => {
 });
 
 Then(
-	/^(?:the end line offers|the report card offers) "(See it on the overview|Read the report)" and no "Event log"$/,
-	async ({ page }, _offer: string) => {
+	'the end line offers {string} and no "Event log"',
+	async ({ page }, offer: string) => {
 		const end = page
 			.getByTestId("transcript-report")
 			.or(page.getByTestId("transcript-end"));
 		await expect(end).toBeVisible();
 		await expect(
-			end.getByRole("link", {
-				name: /See it on the overview|Read the report|Impact, evidence and changes/,
-			}),
+			end.getByRole("link", { name: offer, exact: true }),
 		).toBeVisible();
 		await expect(page.getByRole("link", { name: "Event log" })).toHaveCount(0);
 	},
@@ -530,11 +528,12 @@ Given(
 );
 
 Then(
-	'the box reads "Message, then the agent name" and no note explains it',
+	'the box reads "Message, then the agent name" and says the answer stays in this session',
 	async ({ page }) => {
 		await expect(box(page)).toHaveAttribute("aria-label", /^Message /);
-		// The placeholder names what the box does; explaining copy is gone (look ruling L43).
-		await expect(page.getByTestId("composer-note")).toHaveCount(0);
+		await expect(page.getByTestId("composer-hint")).toHaveText(
+			"Answers here, in the same OpenCode session; ends in a report here.",
+		);
 	},
 );
 
@@ -571,13 +570,12 @@ When("the run finishes", async ({ page }) => {
 	);
 });
 
-// The report reads in the conversation, its cause in the summary above it (#1020, #1101).
+// The report reads in the conversation (#1020, #1101).
 Then("the conversation shows the run's report", async ({ page }) => {
 	await visit(page, `/incidents/${inc(page).id}/conversation`);
 	await expect(page.getByTestId("transcript-report")).toContainText(
 		"concluded",
 	);
-	await expect(page.getByTestId("situation-brief")).toBeVisible();
 });
 
 Given("INC-1's run finished with a report", async ({ page, release }) => {
@@ -1012,7 +1010,6 @@ Then(
 		await expect(page.getByTestId("transcript-report")).toContainText(
 			"concluded: likely cause",
 		);
-		await expect(page.getByTestId("situation-brief")).toBeVisible();
 		// The answer is live: the box offers Stop, the report stays.
 		await expect(stop(page)).toBeVisible();
 	},
