@@ -26,6 +26,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { generateUpdateSigningKeypair } from "builder-util";
 import { verifyManifestSignatures } from "builder-util-runtime";
+import { buildSync } from "esbuild";
 import { parse } from "yaml";
 import { installFakeAgent } from "../../../scripts/fakes/fake-acp-agent.mjs";
 import { restartResumes } from "../../../scripts/journeys/restart-resumes.mjs";
@@ -87,10 +88,16 @@ function build(version, env) {
 		if (mac) {
 			pkg.main = "dist/alpha-dmg.mjs";
 			copyFileSync(join(desktop, "scripts/alpha-dmg.mjs"), join(cwd, pkg.main));
-			copyFileSync(
-				join(desktop, "dist/dmg-update.js"),
-				join(cwd, "dist/dmg-update.js"),
-			);
+			// Bundled, so the frozen checkout needs none of the current workspace packages
+			// (a later import of one it predates, such as config/held-files, would stop it loading).
+			buildSync({
+				entryPoints: [join(desktop, "src/dmg-update.ts")],
+				outfile: join(cwd, "dist/dmg-update.js"),
+				bundle: true,
+				platform: "node",
+				format: "esm",
+				logLevel: "warning",
+			});
 		}
 	}
 	pkg.version = version;
@@ -272,6 +279,10 @@ async function update(
 		env.PRISMALENS_HARNESS = "opencode";
 	}
 	const app = spawn(executable, [], { env, stdio: "inherit" });
+	let died;
+	app.once("exit", (code, signal) => {
+		died = signal ? `was killed by ${signal}` : `exited with code ${code}`;
+	});
 	const logText = () => (existsSync(log) ? readFileSync(log, "utf8") : "");
 	const reached = (entry) => {
 		const log = logText();
@@ -280,9 +291,14 @@ async function update(
 	};
 	const reported = (line) => logText().split(/\r?\n/).includes(line);
 	try {
-		await waitFor(`the ${channel} offer`, () =>
-			reached(`offered ${to} on ${channel}`),
-		);
+		await waitFor(`the ${channel} offer`, () => {
+			if (reached(`offered ${to} on ${channel}`)) return true;
+			if (died)
+				throw new Error(
+					`the ${from} app ${died} before it offered ${to}; its own output is above`,
+				);
+			return false;
+		});
 		if (journey) {
 			await waitFor(`the ${from} download`, () => reached(`downloaded ${to}`));
 			const backend = () => JSON.parse(readFileSync(journey.ready, "utf8"));

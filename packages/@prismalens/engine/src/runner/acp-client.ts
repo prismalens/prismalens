@@ -152,6 +152,7 @@ const KNOWN_UPDATES = [
 	"session_info_update",
 	"session_message",
 	"session_message_chunk",
+	"session_rewound",
 	"subagent_update",
 	"tool_call",
 	"tool_call_update",
