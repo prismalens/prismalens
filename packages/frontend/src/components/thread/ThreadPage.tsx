@@ -158,8 +158,8 @@ import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import { scopedChangesOptions } from "./diff/use-scoped-changes";
 import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
-
 import type { GitStateCtx } from "./git/git-state.actions";
+import { useGitAction } from "./git/use-git-action";
 import { ParentLink } from "./ParentLink";
 import { PanelStack } from "./panel/PanelStack";
 import { iconOf, PaneMenu } from "./panel/PaneMenu";
@@ -1188,28 +1188,17 @@ export function ThreadPage({ id }: { id: string }) {
 		command: GitCommand;
 		result?: GitResult;
 	}>();
+	const runGitAction = useGitAction();
 	const execute = async (command: GitCommand, repository?: string) => {
 		const request = { command, repository, id };
-		if (command.action !== "abort") setOperation(request);
-		const result: GitResult = await orpc.threads.gitAction
-			.call(request)
-			.catch((e: unknown) => ({ error: true, message: getErrorMessage(e) }));
-		void queryClient?.invalidateQueries({
-			predicate: (q) => JSON.stringify(q.queryKey).includes(id),
-		});
-		if (command.action === "abort" && result.error)
-			throw new Error(result.message);
+		setOperation(request);
+		const result = await runGitAction(request);
 		if (result.error || result.comparison || result.conflicts)
 			setOperation((current) =>
 				current === request ? { ...request, result } : current,
 			);
 		else {
-			setOperation((current) =>
-				current === request ||
-				(command.action === "abort" && current?.id === id)
-					? undefined
-					: current,
-			);
+			setOperation((current) => (current === request ? undefined : current));
 			toast({ title: result.message });
 		}
 	};
@@ -2316,23 +2305,20 @@ ${about}`
 				{operation?.id === id && (
 					<GitOutcome
 						result={operation.result}
-						close={() => setOperation(undefined)}
+						close={() =>
+							setOperation((current) =>
+								current === operation ? undefined : current,
+							)
+						}
 						retry={() => void execute(operation.command, operation.repository)}
 						abort={
 							"head" in operation.command
-								? (mergeHead) =>
-										execute(
-											{
-												action: "abort",
-												mergeHead,
-												head:
-													"head" in operation.command
-														? operation.command.head
-														: "",
-												expectedHead: operation.command.expectedHead,
-											},
-											operation.repository,
-										)
+								? {
+										id,
+										repository: operation.repository,
+										head: operation.command.head,
+										expectedHead: operation.command.expectedHead,
+									}
 								: undefined
 						}
 					/>

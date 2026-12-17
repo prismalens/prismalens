@@ -14,8 +14,10 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { toast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { SendTurn } from "../send-turn";
+import { useGitAction } from "./use-git-action";
 
 export function GitOutcome({
 	result,
@@ -25,10 +27,16 @@ export function GitOutcome({
 }: {
 	result?: GitResult;
 	retry: () => void;
-	abort?: (sha: string) => Promise<void>;
+	abort?: {
+		id: string;
+		repository?: string;
+		head: string;
+		expectedHead?: string;
+	};
 	close: () => void;
 }) {
 	const send = useContext(SendTurn);
+	const runGitAction = useGitAction();
 	const [error, setError] = useState("");
 	const [confirm, setConfirm] = useState(false);
 	const [sending, setSending] = useState(false);
@@ -36,22 +44,11 @@ export function GitOutcome({
 	const comparison = result?.comparison;
 	const files = result?.conflicts ?? comparison?.files;
 	const sha = result?.mergeHead;
-	if (confirm && sha && abort)
-		return (
-			<Confirm
-				open
-				title="Abort merge?"
-				description="Git will discard conflict resolutions and return to the commit before the merge."
-				confirmLabel="Abort merge"
-				onOpenChange={(open) => setConfirm(open)}
-				onConfirm={() => abort(sha)}
-			/>
-		);
 	return (
 		<Dialog
 			open
 			onOpenChange={(open) => {
-				if (!open && result && !sending) close();
+				if (!open && result && !sending && !confirm) close();
 			}}
 		>
 			<DialogContent className="flex flex-col overflow-hidden">
@@ -137,6 +134,31 @@ export function GitOutcome({
 					)}
 					{error && <p role="alert">{error}</p>}
 				</DialogFooter>
+				{confirm && sha && abort && (
+					<Confirm
+						open
+						title="Abort merge?"
+						description="Git will discard conflict resolutions and return to the commit before the merge."
+						confirmLabel="Abort merge"
+						onOpenChange={setConfirm}
+						onConfirm={async () => {
+							const { id, repository, head, expectedHead } = abort;
+							const outcome = await runGitAction({
+								id,
+								repository,
+								command: {
+									action: "abort",
+									head,
+									expectedHead,
+									mergeHead: sha,
+								},
+							});
+							if (outcome.error) throw new Error(outcome.message);
+							toast({ title: outcome.message });
+							close();
+						}}
+					/>
+				)}
 			</DialogContent>
 		</Dialog>
 	);

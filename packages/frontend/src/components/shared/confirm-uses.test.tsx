@@ -20,6 +20,7 @@ import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
 import { SourcesSettings } from "@/components/settings/SourcesSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
+import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
@@ -81,8 +82,8 @@ const buttonNamed = (name: string, within: ParentNode = document) =>
 	).find((b) => b.textContent?.trim() === name) ?? null;
 const scrim = () =>
 	act(async () => {
-		document
-			.querySelector("[data-float=scrim]")
+		Array.from(document.querySelectorAll("[data-float=scrim]"))
+			.at(-1)
 			?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 	});
 const typeInto = (input: HTMLInputElement | null, value: string) =>
@@ -276,6 +277,41 @@ const openMenu = async () => {
 };
 
 const USES: Use[] = [
+	{
+		name: "thread/GitOutcome abort merge",
+		file: "components/thread/git/GitOutcome.tsx",
+		mount: () => (
+			<GitOutcome
+				result={{
+					message: "Merge conflict",
+					conflicts: ["a.txt"],
+					mergeHead: "abc123",
+				}}
+				abort={{
+					id: THREAD,
+					repository: "app",
+					head: "feat",
+					expectedHead: "def456",
+				}}
+				close={vi.fn()}
+				retry={vi.fn()}
+			/>
+		),
+		api: {},
+		route: "threads.gitAction",
+		result: { message: "Merge aborted." },
+		sends: {
+			id: THREAD,
+			repository: "app",
+			command: {
+				action: "abort",
+				head: "feat",
+				expectedHead: "def456",
+				mergeHead: "abc123",
+			},
+		},
+		opener: () => buttonNamed("Abort merge"),
+	},
 	{
 		name: "run/KeptWorkspaces",
 		file: "components/run/KeptWorkspaces.tsx",
