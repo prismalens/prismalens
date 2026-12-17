@@ -52,6 +52,7 @@ import {
 import type { PullRequest as PullRequestRow } from "@prismalens/database";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import * as clock from "../../core/clock.js";
+import { GitFailure } from "../../core/harness/git-failure.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	EVENT_BUS,
@@ -755,6 +756,7 @@ export class PullRequestsService implements OnModuleInit {
 			const cred = await this.credentials.remoteCredential(remote.ref);
 			return cred.authorization(`https://${remote.host}/`, "bearer");
 		} catch (e) {
+			if (e instanceof GitFailure) throw e;
 			// The machine-git and public tiers read a public repository without a header.
 			this.logger.debug?.(
 				`No token for ${remote.host}: ${e instanceof Error ? e.message : String(e)}`,

@@ -15,6 +15,7 @@ import {
 	GitCredential,
 	normalizeGitHost,
 } from "../../core/harness/git-credential.js";
+import { GitFailure } from "../../core/harness/git-failure.js";
 import { supported } from "./git-access.js";
 import {
 	GitCredentialAmbiguousError,
@@ -66,6 +67,8 @@ export class HostRepositoriesService {
 		try {
 			cred = await this.credentials.remoteCredential({ ...ref, pick: null });
 		} catch (error) {
+			if (error instanceof GitFailure && error.code === "unreachable")
+				throw new HostListingError(error.message);
 			// Two saved tokens for one host: list with the first, as Add project has no repo to pin yet.
 			if (!(error instanceof GitCredentialAmbiguousError)) throw error;
 			const [first] = await this.credentials.candidates(probe);

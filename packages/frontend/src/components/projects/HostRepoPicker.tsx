@@ -77,6 +77,7 @@ export function HostRepoPicker({
 	const list = useHostRepositories(
 		choice.host,
 		useDeferredValue(search.trim()),
+		choice.access?.account,
 	);
 	const repos = list.data?.repositories ?? [];
 

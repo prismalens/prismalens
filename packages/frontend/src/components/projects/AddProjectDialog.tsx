@@ -463,7 +463,7 @@ function SourceList({
 }) {
 	const rowClass = (on: boolean) =>
 		cn(
-			"flex min-h-9 items-center gap-2 rounded-control px-2 text-body text-text-1",
+			"flex min-h-9 flex-wrap items-center gap-2 rounded-control px-2 text-body text-text-1",
 			on ? "bg-surface-3" : "hover:bg-surface-2",
 		);
 	const pickClass = "flex min-w-0 flex-1 items-center gap-2 py-1.5 text-left";
@@ -531,7 +531,7 @@ function SourceList({
 							aria-pressed={from === c.host}
 							disabled={!c.connected || locked}
 							onClick={() => onPick(c.host)}
-							className={cn(pickClass, "disabled:cursor-default")}
+							className={cn(pickClass, "basis-24 disabled:cursor-default")}
 							data-testid={`add-project-row-${c.kindId}`}
 						>
 							<KindIcon kind={hostKind(c.host)} />
@@ -553,22 +553,31 @@ function SourceList({
 							<Button type="button" variant="text" size="sm" onClick={onRetry}>
 								Refresh
 							</Button>
-						) : !c.connected && c.access?.cli ? (
-							<GitLogin cli={c.access.cli} onStage={onStage} onEnd={onRetry} />
 						) : (
-							ready && (
-								<Button
-									type="button"
-									variant="text"
-									size="sm"
-									disabled={locked}
-									aria-label={`${c.connected ? "Browse" : "Connect"} ${c.label}`}
-									onClick={() => (c.connected ? onPick(c.host) : onConnect(c))}
-									data-testid={`add-project-${c.connected ? "browse" : "connect"}-${c.kindId}`}
-								>
-									{c.connected ? "Browse" : "Connect"}
-								</Button>
-							)
+							<>
+								{!c.connected && c.access?.cli && (
+									<GitLogin
+										cli={c.access.cli}
+										onStage={onStage}
+										onEnd={onRetry}
+									/>
+								)}
+								{ready && (
+									<Button
+										type="button"
+										variant="text"
+										size="sm"
+										disabled={locked}
+										aria-label={`${c.connected ? "Browse" : "Connect"} ${c.label}`}
+										onClick={() =>
+											c.connected ? onPick(c.host) : onConnect(c)
+										}
+										data-testid={`add-project-${c.connected ? "browse" : "connect"}-${c.kindId}`}
+									>
+										{c.connected ? "Browse" : "Connect"}
+									</Button>
+								)}
+							</>
 						)}
 					</li>
 				))}

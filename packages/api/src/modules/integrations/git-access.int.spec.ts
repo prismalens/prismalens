@@ -15,6 +15,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { GitFailure } from "../../core/harness/git-failure.js";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
@@ -86,6 +87,7 @@ const GL_REF: GitRepoRef = { sourceKind: "url", url: "https://gitlab.com/group/r
 type Reply = { status: number; body?: unknown } | "network";
 type Route = Reply | ((auth: string | null) => Reply);
 /** Replaces global fetch: answers by exact URL, records every call's URL and Authorization, and fails on any URL not listed. */
+const unexpected: string[] = [];
 function mockFetch(routes: Record<string, Route>) {
 	const seen: { url: string; auth: string | null }[] = [];
 	vi.stubGlobal(
@@ -95,7 +97,10 @@ function mockFetch(routes: Record<string, Route>) {
 			seen.push({ url, auth: new Headers(init?.headers).get("authorization") });
 			const route = routes[url];
 			const reply = typeof route === "function" ? route(new Headers(init?.headers).get("authorization")) : route;
-			if (!reply) throw new Error(`unexpected fetch ${url}`);
+			if (!reply) {
+				unexpected.push(url);
+				throw new Error(`unexpected fetch ${url}`);
+			}
 			if (reply === "network") throw new TypeError("fetch failed");
 			return new Response(JSON.stringify(reply.body ?? {}), {
 				status: reply.status,
@@ -110,9 +115,24 @@ const GH_USER = "https://api.github.com/user";
 const GH_REPO = "https://api.github.com/repos/owner/repo";
 const GL_USER = "https://gitlab.com/api/v4/user";
 const GL_PROJECT = "https://gitlab.com/api/v4/projects/group%2Frepo";
+const GH_SSH_REF: GitRepoRef = { sourceKind: "url", url: "git@github.com:owner/repo.git", connectionId: null, pick: null };
+const GH_PULLS = "https://api.github.com/repos/owner/repo/pulls";
+
+/** git ls-remote answers per `outcome`; every other git call succeeds empty. */
+function gitReads(outcome: "reads" | "refused" | "timeout") {
+	vi.mocked(spawnGit).mockImplementation(async (args) => {
+		if (args[0] !== "ls-remote") return { stdout: "", stderr: "" };
+		if (outcome === "reads") return { stdout: "abc123\tHEAD\n", stderr: "" };
+		if (outcome === "timeout") throw new GitSpawnError("git timed out", null, "", true);
+		throw new GitSpawnError("git failed", 128, "fatal: Authentication failed", false);
+	});
+}
 
 describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 	let service: GitCredentialService;
+	let credentialsService: CredentialsService;
+	const fixturePrisma = () => ({connection:{findMany:vi.fn().mockResolvedValue([]), update:vi.fn().mockResolvedValue({})}});
+	let prisma: ReturnType<typeof fixturePrisma>;
 	const saved: Record<string, string | undefined> = {};
 
 	beforeAll(fixture);
@@ -127,19 +147,19 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 		for (const name of ["gh", "glab"] as const) rmSync(`${exe(name)}.log`, { force: true }), rmSync(`${exe(name)}.cfg`, { force: true });
 		vi.mocked(gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 		vi.mocked(spawnGit).mockResolvedValue({ stdout: "", stderr: "" });
-		const prisma = {
-			connection: { findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn().mockResolvedValue(null), update: vi.fn() },
-			repository: { findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn().mockResolvedValue(null), updateMany: vi.fn() },
-		};
+		unexpected.length = 0;
+		prisma = fixturePrisma();
 		const key = { get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") };
+		credentialsService = new CredentialsService(key as never);
 		service = new GitCredentialService(
 			prisma as unknown as PrismaService,
-			new CredentialsService(key as never),
+			credentialsService,
 			{ recordGitFailure: vi.fn() } as unknown as IntegrationsService,
 		);
 	});
 
 	afterEach(() => {
+		expect(unexpected).toEqual([]);
 		vi.unstubAllGlobals();
 		vi.restoreAllMocks();
 		for (const [k, v] of Object.entries(saved)) v === undefined ? delete process.env[k] : (process.env[k] = v);
@@ -214,30 +234,40 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 
 	it("denied: gh account authenticates but the repository is 404, so the answer names the account tried", async () => {
 		cli("gh", ["token|0|gho_fromgh\\n"]);
-		mockFetch({
+		const seen = mockFetch({
 			[GH_USER]: { status: 200, body: { login: "octocat" } },
 			[GH_REPO]: { status: 404, body: { message: "Not Found" } },
 		});
+		gitReads("refused");
 
 		const { access } = await service.checkAccess(GH_REF);
 
 		expect(access.state).toBe("denied");
 		expect(access.account).toBe("octocat");
 		expect(access.fix).toContain("octocat");
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([
+			[GH_USER, "Bearer gho_fromgh"],
+			[GH_REPO, "Bearer gho_fromgh"],
+		]);
 	});
 
 	it("denied: glab account authenticates but the project is 404, so the answer names the account tried", async () => {
 		cli("glab", ["token|0|glpat-fromglab\\n"]);
-		mockFetch({
+		const seen = mockFetch({
 			[GL_USER]: { status: 200, body: { username: "tanuki" } },
 			[GL_PROJECT]: { status: 404, body: { message: "404 Project Not Found" } },
 		});
+		gitReads("refused");
 
 		const { access } = await service.checkAccess(GL_REF);
 
 		expect(access.state).toBe("denied");
 		expect(access.account).toBe("tanuki");
 		expect(access.fix).toContain("tanuki");
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([
+			[GL_USER, "Bearer glpat-fromglab"],
+			[GL_PROJECT, "Bearer glpat-fromglab"],
+		]);
 	});
 
 	it("read-only: GitHub permissions.push=false with a readable remote is read-only, can read, cannot push, and the fix says so", async () => {
@@ -276,14 +306,19 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 
 	it("denied: a GitHub 404 after /user says the repository is not found or that account can't see it", async () => {
 		cli("gh", ["token|0|gho_fromgh\\n"]);
-		mockFetch({
+		const seen = mockFetch({
 			[GH_USER]: { status: 200, body: { login: "octocat" } },
 			[GH_REPO]: { status: 404, body: { message: "Not Found" } },
 		});
+		gitReads("refused");
 
 		const { access } = await service.checkAccess(GH_REF);
 
 		expect(access.state).toBe("denied");
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([
+			[GH_USER, "Bearer gho_fromgh"],
+			[GH_REPO, "Bearer gho_fromgh"],
+		]);
 		expect(access.fix).toContain("Repository not found, or octocat can't see it.");
 	});
 
@@ -296,6 +331,8 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 			[GH_REPO]: (auth) =>
 				auth === "Bearer gho_other" ? { status: 200, body: { permissions: { push: true } } } : { status: 404, body: { message: "Not Found" } },
 		});
+
+		gitReads("reads");
 
 		const { credential, access } = await service.checkAccess(GH_REF);
 
@@ -317,16 +354,17 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 
 	it("unknown: a network failure reaching api.github.com is unknown, not signed-out or denied", async () => {
 		cli("gh", ["token|0|gho_fromgh\\n"]);
-		mockFetch({ [GH_USER]: "network", [GH_REPO]: "network" });
+		const seen = mockFetch({ [GH_USER]: "network" });
 
 		const { access } = await service.checkAccess(GH_REF);
 
 		expect(access.state).toBe("unknown");
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([[GH_USER, "Bearer gho_fromgh"]]);
 	});
 
 	it("signed-out: no env token, gh not signed in and git cannot read the remote", async () => {
 		cli("gh", ["token|1|"]);
-		mockFetch({});
+		const seen = mockFetch({});
 		vi.mocked(spawnGit).mockImplementation(async (args) => {
 			if (args[0] === "ls-remote") throw new GitSpawnError("git failed", 128, "fatal: could not read Username", false);
 			return { stdout: "", stderr: "" };
@@ -336,11 +374,12 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 
 		expect(access.state).toBe("signed-out");
 		expect(credential.authorization("https://github.com/owner/repo.git", "bearer")).toBeUndefined();
+		expect(seen).toEqual([]);
 	});
 
 	it("public: no credential at all and git ls-remote succeeds", async () => {
 		cli("gh", ["token|1|"]);
-		mockFetch({ [GH_REPO]: { status: 200, body: {} } });
+		const seen = mockFetch({});
 		vi.mocked(spawnGit).mockImplementation(async (args) => ({
 			stdout: args[0] === "ls-remote" ? "abc123\trefs/heads/main\n" : "",
 			stderr: "",
@@ -349,6 +388,230 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 		const { access } = await service.checkAccess(GH_REF);
 
 		expect(access.state).toBe("public");
+		expect(seen).toEqual([]);
+	});
+
+	it("unknown API, working Git: a 429 on /user keeps state unknown but canRead true, and withAccess still runs", async () => {
+		cli("gh", ["token|0|gho_fromgh\\n"]);
+		const seen = mockFetch({ [GH_USER]: { status: 429, body: { message: "rate limited" } } });
+		gitReads("reads");
+		const fn = vi.fn(async () => "cloned");
+
+		const { access } = await service.checkAccess(GH_REF);
+		const ran = await service.withAccess(GH_REF, fn);
+
+		expect(access).toMatchObject({ state: "unknown", canRead: true });
+		expect(ran.result).toBe("cloned");
+		expect(fn).toHaveBeenCalledTimes(1);
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([[GH_USER, "Bearer gho_fromgh"]]);
+	});
+
+	it("public read: an authenticated 404 with anonymous Git working is public and readable, not denied, and runs without that account", async () => {
+		cli("gh", ["token|0|gho_fromgh\\n"]);
+		const seen = mockFetch({
+			[GH_USER]: { status: 200, body: { login: "octocat" } },
+			[GH_REPO]: { status: 404, body: { message: "Not Found" } },
+		});
+		gitReads("reads");
+		const fn = vi.fn(async (cred: { authorization(url: string, scheme: "bearer"): string | undefined }) =>
+			cred.authorization("https://github.com/owner/repo.git", "bearer"),
+		);
+
+		const { access } = await service.checkAccess(GH_REF);
+		const ran = await service.withAccess(GH_REF, fn);
+
+		expect(access).toMatchObject({ state: "public", canRead: true });
+		expect(access.account).toBeUndefined();
+		expect(ran.result).toBeUndefined();
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([
+			[GH_USER, "Bearer gho_fromgh"],
+			[GH_REPO, "Bearer gho_fromgh"],
+		]);
+	});
+
+	it("ssh read: an authenticated 404 with SSH working permits Git read on the SSH credential and names no API account", async () => {
+		cli("gh", ["token|0|gho_fromgh\\n"]);
+		const seen = mockFetch({
+			[GH_USER]: { status: 200, body: { login: "octocat" } },
+			[GH_REPO]: { status: 404, body: { message: "Not Found" } },
+		});
+		gitReads("reads");
+		const fn = vi.fn(async () => "cloned");
+
+		const { access, credential } = await service.checkAccess(GH_SSH_REF);
+		const ran = await service.withAccess(GH_SSH_REF, fn);
+
+		expect(access).toMatchObject({ state: "signed-out", canRead: true });
+		expect(access.account).toBeUndefined();
+		expect(credential.display).toMatchObject({ source: "machine", via: "ssh keys" });
+		expect(ran.result).toBe("cloned");
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([
+			[GH_USER, "Bearer gho_fromgh"],
+			[GH_REPO, "Bearer gho_fromgh"],
+		]);
+	});
+
+	it("git timeout: after /user and the repository verified, a Git timeout does not drop the account's auth for the PR API", async () => {
+		cli("gh", ["token|0|gho_fromgh\\n"]);
+		const seen = mockFetch({
+			[GH_USER]: { status: 200, body: { login: "octocat" } },
+			[GH_REPO]: { status: 200, body: { permissions: { push: true } } },
+		});
+		gitReads("timeout");
+
+		await service.checkAccess(GH_REF);
+		const credential = await service.remoteCredential(GH_REF);
+
+		expect(credential.apiAuthorization(GH_PULLS)).toBe("Bearer gho_fromgh");
+		expect(new Set(seen.map((c) => c.auth))).toEqual(new Set(["Bearer gho_fromgh"]));
+	});
+
+	it("pinned read-only: a pinned token that can only read never falls through to a writable GH_TOKEN", async () => {
+		process.env.GH_TOKEN = "ghp_writable";
+		prisma.connection.findMany.mockResolvedValue([
+			{
+				id: "conn-pin",
+				label: "Pinned",
+				status: "ACTIVE",
+				tokenExpiresAt: null,
+				lastErrorMessage: null,
+				credentialsEnc: credentialsService.encrypt({ token: "ghp_pinned" }),
+				connectionConfigEnc: credentialsService.encrypt({ host: "github.com" }),
+				integration: { templateId: "git-host-token", label: "Git host token" },
+			},
+		]);
+		const seen = mockFetch({
+			[GH_USER]: (auth) => ({ status: 200, body: { login: auth === "Bearer ghp_pinned" ? "pinuser" : "envuser" } }),
+			[GH_REPO]: (auth) => ({ status: 200, body: { permissions: { push: auth !== "Bearer ghp_pinned" } } }),
+		});
+		gitReads("reads");
+
+		const { credential, access } = await service.checkAccess({ ...GH_REF, pick: "conn-pin" });
+
+		expect(access).toMatchObject({ state: "read-only", account: "pinuser", canRead: true, canPush: false });
+		expect(credential.authorization("https://github.com/owner/repo.git", "bearer")).toBe("Bearer ghp_pinned");
+		expect(seen.map((c) => [c.url, c.auth])).toEqual([
+			[GH_USER, "Bearer ghp_pinned"],
+			[GH_REPO, "Bearer ghp_pinned"],
+		]);
+		expect(calls("gh")).toEqual([]);
+	});
+
+	it("withAccess: a GH_TOKEN refused at the operation (no-access) retries with gh's sign-in and succeeds, having tried both", async () => {
+		process.env.GH_TOKEN = "ghp_refused";
+		cli("gh", ["token|0|gho_fromgh\\n"]);
+		mockFetch({
+			[GH_USER]: { status: 200, body: { login: "octocat" } },
+			[GH_REPO]: { status: 200, body: { permissions: { push: true } } },
+		});
+		gitReads("reads");
+		const tried: (string | undefined)[] = [];
+		const fn = vi.fn(async (cred: { authorization(url: string, scheme: "bearer"): string | undefined }) => {
+			const auth = cred.authorization("https://github.com/owner/repo.git", "bearer");
+			tried.push(auth);
+			if (auth === "Bearer ghp_refused") throw new GitFailure("no-access", "remote: Repository not found.");
+			return "cloned";
+		});
+
+		const ran = await service.withAccess(GH_REF, fn);
+
+		expect(ran.result).toBe("cloned");
+		expect(tried).toEqual(["Bearer ghp_refused", "Bearer gho_fromgh"]);
+		expect(fn).toHaveBeenCalledTimes(2);
+		expect(calls("gh")).toEqual(["auth token --hostname github.com"]);
+	});
+
+	it("git helper: a GitLab helper's deploy username and password with /user 401 and Git reads working is machine-credentialed and readable", async () => {
+		vi.mocked(gitConfigRead).mockImplementation(async (args) => ({
+			stdout: args.includes("credential.helper") ? "store\n" : "",
+			stderr: "",
+		}));
+		vi.mocked(spawnGit).mockImplementation(async (args, opts) => {
+			if (args[0] === "credential") {
+				opts?.onStdoutLine?.("username=gitlab+deploy-token-1");
+				opts?.onStdoutLine?.("password=gldt-deploysecret");
+				return { stdout: "", stderr: "" };
+			}
+			return { stdout: args[0] === "ls-remote" ? "abc123\tHEAD\n" : "", stderr: "" };
+		});
+		const seen = mockFetch({ [GL_USER]: { status: 401, body: { message: "401 Unauthorized" } } });
+		const fn = vi.fn(async (cred: { envInput(url: string): unknown }) => cred.envInput(GL_REF.url));
+
+		const { access } = await service.checkAccess(GL_REF);
+		const ran = await service.withAccess(GL_REF, fn);
+
+		expect(access.canRead).toBe(true);
+		expect(ran.result).toEqual({ source: "machine" });
+		expect(ran.credential).toMatchObject({ source: "machine", via: "Git credential helper" });
+		expect(seen.map((c) => c.url)).toContain(GL_USER);
+		expect(seen.every((c) => c.url === GL_USER)).toBe(true);
+	});
+
+	it("expired pin: a pinned token past its expiry blocks Auto env in withAccess and fails as token-expired without running", async () => {
+		process.env.GH_TOKEN = "ghp_autoenv";
+		prisma.connection.findMany.mockResolvedValue([
+			{
+				id: "conn-pin",
+				label: "Pinned",
+				status: "ACTIVE",
+				tokenExpiresAt: new Date(Date.now() - 86_400_000),
+				lastErrorMessage: null,
+				credentialsEnc: credentialsService.encrypt({ token: "ghp_pinned" }),
+				connectionConfigEnc: credentialsService.encrypt({ host: "github.com" }),
+				integration: { templateId: "git-host-token", label: "Git host token" },
+			},
+		]);
+		const seen = mockFetch({
+			[GH_USER]: { status: 200, body: { login: "envuser" } },
+			[GH_REPO]: { status: 200, body: { permissions: { push: true } } },
+		});
+		gitReads("reads");
+		const fn = vi.fn(async () => "cloned");
+
+		await expect(service.withAccess({ ...GH_REF, pick: "conn-pin" }, fn)).rejects.toMatchObject({
+			name: "GitFailure",
+			code: "token-expired",
+		});
+
+		expect(fn).not.toHaveBeenCalled();
+		expect(seen.filter((c) => c.auth === "Bearer ghp_autoenv")).toEqual([]);
+	});
+
+	it("rate limit: a 429 on /user propagates from remoteCredential instead of reading as signed-out", async () => {
+		cli("gh", ["token|0|gho_fromgh\\n"]);
+		mockFetch({ [GH_USER]: { status: 429, body: { message: "rate limited" } } });
+		gitReads("reads");
+
+		await expect(service.remoteCredential(GH_REF)).rejects.toThrow(/rate limit/i);
+	});
+
+	it("rewritten host: github.com rewritten by git config to a self-managed host uses the token saved for that host, scoped to it", async () => {
+		const SELF = "https://git.corp.example/owner/repo.git";
+		vi.mocked(await import("../../core/harness/git-spawn.js").then((m) => m.effectiveGitUrl)).mockImplementation(async () => SELF);
+		prisma.connection.findMany.mockResolvedValue([
+			{
+				id: "conn-self",
+				label: "Corp",
+				status: "ACTIVE",
+				tokenExpiresAt: null,
+				lastErrorMessage: null,
+				credentialsEnc: credentialsService.encrypt({ token: "tok_corp" }),
+				connectionConfigEnc: credentialsService.encrypt({ host: "git.corp.example" }),
+				integration: { templateId: "git-host-token", label: "Git host token" },
+			},
+		]);
+		const seen = mockFetch({});
+		gitReads("reads");
+		const fn = vi.fn(async (cred: { envInput(url: string): { source: string; scope?: string; authHeader?: string } }) =>
+			cred.envInput(GH_REF.url),
+		);
+
+		const ran = await service.withAccess(GH_REF, fn);
+
+		expect(ran.result).toMatchObject({ source: "connection", scope: "https://git.corp.example" });
+		expect(ran.result.authHeader).toContain(Buffer.from("oauth2:tok_corp").toString("base64"));
+		expect(ran.credential).toMatchObject({ source: "connection", connectionId: "conn-self" });
+		expect(seen.filter((c) => c.url.startsWith("https://api.github.com"))).toEqual([]);
 	});
 
 	it("local: a folder source needs no sign-in and runs no CLI", async () => {

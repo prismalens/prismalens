@@ -294,13 +294,17 @@ export class RepoSourceService {
 	async runBase(
 		src: RepoSource,
 		signal?: AbortSignal,
-		opts: { fetch?: boolean } = {},
+		opts: {
+			fetch?: boolean;
+			onMissing?: () => Promise<{ repo: string; tip: SourceCheck }>;
+		} = {},
 	): Promise<{ repo: string; tip: SourceCheck }> {
 		const mirror = src.kind === "url";
 		if (mirror && opts.fetch === false) {
 			const path = mirrorPathFor(src.source);
 			if (existsSync(join(path, "HEAD")))
 				return { repo: path, tip: await this.headOf(path, src.defaultBranch) };
+			if (opts.onMissing) return opts.onMissing();
 		}
 		const repo = mirror
 			? await abortable(this.ensureMirror(src), signal)

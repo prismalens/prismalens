@@ -15,10 +15,13 @@ export function GitHostsSettings() {
 	const [adding, setAdding] = useState<string>();
 	const refresh = () => void hosts.refetch();
 	if (hosts.isPending) return <Loading rows={2} />;
-	if (hosts.isError)
+	if (!hosts.data)
 		return <Problem text="Could not check Git hosts." onRetry={refresh} />;
 	return (
 		<div className="grid gap-3">
+			{hosts.isError && (
+				<Problem text="Could not check Git hosts." onRetry={refresh} />
+			)}
 			<div className="flex justify-end">
 				<Button
 					variant="secondary"

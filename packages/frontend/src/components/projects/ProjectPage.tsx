@@ -129,31 +129,38 @@ export function ProjectPage({ id }: { id: string }) {
 						</span>
 						{!p.plain && (
 							<div className="flex flex-wrap items-center gap-2 text-meta text-text-2">
-								<span className="min-w-0 wrap-anywhere" aria-live="polite">
-									{check.isPending
-										? "Checking Git access\u2026"
-										: check.isError
-											? "Could not check Git access."
-											: [
-													check.data.host,
-													check.data.account &&
-														check.data.account + " via " + check.data.via,
-													check.data.state === "public"
-														? "Public repository"
-														: null,
-													check.data.fix,
-												]
-													.filter(Boolean)
-													.join(" \u00b7 ")}
-								</span>
-								<Button
-									variant="text"
-									size="sm"
-									disabled={check.isFetching}
-									onClick={() => void check.refetch()}
-								>
-									Refresh
-								</Button>
+								{check.isPending ? (
+									<Loading rows={1} className="w-32" />
+								) : check.isError ? (
+									<Problem
+										text="Could not check Git access."
+										onRetry={() => void check.refetch()}
+									/>
+								) : (
+									<>
+										<span className="min-w-0 wrap-anywhere" aria-live="polite">
+											{[
+												check.data.host,
+												check.data.account &&
+													check.data.account + " via " + check.data.via,
+												check.data.state === "public"
+													? "Public repository"
+													: null,
+												check.data.fix,
+											]
+												.filter(Boolean)
+												.join(" \u00b7 ")}
+										</span>
+										<Button
+											variant="text"
+											size="sm"
+											disabled={check.isFetching}
+											onClick={() => void check.refetch()}
+										>
+											Refresh
+										</Button>
+									</>
+								)}
 								{check.data?.host && (
 									<Link
 										className="underline"

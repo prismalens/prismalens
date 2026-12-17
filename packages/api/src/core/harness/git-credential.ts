@@ -257,11 +257,17 @@ export class GitCredential {
 	readonly effectiveUrl?: string;
 	#token?: string;
 	#host?: string;
+	#useHelper: boolean;
 
 	constructor(
 		display: GitCredentialDisplay,
 		token?: string,
-		opts: { effectiveUrl?: string; host?: string; machineToken?: string } = {},
+		opts: {
+			effectiveUrl?: string;
+			host?: string;
+			machineToken?: string;
+			useHelper?: boolean;
+		} = {},
 	) {
 		this.display = display;
 		if (opts.effectiveUrl) this.effectiveUrl = opts.effectiveUrl;
@@ -272,6 +278,7 @@ export class GitCredential {
 					? token
 					: undefined;
 		this.#host = opts.host;
+		this.#useHelper = !!opts.useHelper;
 	}
 
 	/** The Authorization value for an https URL on the token's own host, else undefined: `Basic` for git, `Bearer` for a host's REST API. */
@@ -284,6 +291,7 @@ export class GitCredential {
 		const url = new URL(effectiveUrl);
 		if (this.#host && url.host.toLowerCase() !== this.#host) return undefined;
 		if (scheme === "bearer") return `Bearer ${this.#token}`;
+		if (this.#useHelper) return undefined;
 		const user = tokenUsernameFor(url.hostname);
 		return `Basic ${Buffer.from(`${user}:${this.#token}`).toString("base64")}`;
 	}

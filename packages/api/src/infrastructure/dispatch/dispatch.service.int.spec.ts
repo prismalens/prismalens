@@ -1048,15 +1048,20 @@ describe("ports: a refused write delivers nothing (T5, OBJ-010 a)", () => {
 		expect(newest).toBeNull();
 	});
 
-	it("snapshotWith port reads the pick from Repository.metadata and delegates to withAccess and repoSource.snapshot", async () => {
+	it("snapshotWith returns the repository's pinned credential when another saved token comes first", async () => {
 		const { ports, service } = realDispatch();
-		const mockGitCredentials = {
-			withAccess: vi.fn(async (_ref, fn) => {
-				const cred = { display: { source: "connection", label: "token A", via: "git-host-token" } };
-				const result = await fn(cred);
-				return { result, credential: { source: "connection", label: "token A", via: "git-host-token" } };
-			}),
-		};
+		const {ConfigService}=await import("@nestjs/config");
+		const {CredentialsService}=await import("../../modules/integrations/crypto/credentials.service.js");
+		const {GitCredentialService}=await import("../../modules/integrations/git-credential.service.js");
+		const {IntegrationsService}=await import("../../modules/integrations/integrations.service.js");
+		const {telemetryStub}=await import("../../../test/factories/index.js");
+		const creds=new CredentialsService(new ConfigService({PRISMALENS_ENCRYPTION_KEY:"0123456789abcdef".repeat(4)}));
+		const gitCredentials = new GitCredentialService(prisma,creds,new IntegrationsService(prisma,creds,telemetryStub()));
+		const integration = await prisma.integration.create({data:{templateId:"git-host-token",label:"Git host token"}});
+		for(const id of ["first","pinned-conn-id"]) await prisma.connection.create({data:{
+			id, integrationId:integration.id,label:id,status:"ACTIVE",createdAt:new Date(id==="first"?1000:2000),
+			credentialsEnc:creds.encrypt({token:id}),connectionConfigEnc:creds.encrypt({host:"github.com"})
+		}});
 		const mockRepoSource = {
 			snapshot: vi.fn(async () => ({
 				path: "/mock/dest",
@@ -1064,8 +1069,7 @@ describe("ports: a refused write delivers nothing (T5, OBJ-010 a)", () => {
 				branch: "main",
 			})),
 		};
-		(service as any).gitCredentials = mockGitCredentials;
-		(service as any).repoSource = mockRepoSource;
+		Object.assign(service,{gitCredentials,repoSource:mockRepoSource});
 
 		await prisma.repository.create({
 			data: {
@@ -1086,41 +1090,12 @@ describe("ports: a refused write delivers nothing (T5, OBJ-010 a)", () => {
 			"/target/dest",
 		);
 
-		expect(mockGitCredentials.withAccess).toHaveBeenCalledWith(
-			{
-				sourceKind: "url",
-				url: "https://github.com/acme/dispatch-test.git",
-				connectionId: null,
-				pick: "pinned-conn-id",
-			},
-			expect.any(Function),
-			undefined,
-		);
+		expect(res.snap).toEqual({path:"/mock/dest",head:"abcd1234ef5678",branch:"main"});
+		expect(res.credential).toMatchObject({source:"connection",connectionId:"pinned-conn-id",label:"token pinned-conn-id"});
 		expect(mockRepoSource.snapshot).toHaveBeenCalledWith(
-			{
-				kind: "url",
-				source: "https://github.com/acme/dispatch-test.git",
-				defaultBranch: "main",
-				credential: expect.anything(),
-			},
-			"/target/dest",
-			undefined,
-			undefined,
-			undefined,
-			undefined,
+			expect.objectContaining({credential:expect.objectContaining({display:res.credential})}),
+			"/target/dest",undefined,undefined,undefined,undefined
 		);
-		expect(res).toEqual({
-			snap: {
-				path: "/mock/dest",
-				head: "abcd1234ef5678",
-				branch: "main",
-			},
-			credential: {
-				source: "connection",
-				label: "token A",
-				via: "git-host-token",
-			},
-		});
 	});
 
 	describe("ports: recordHandoff updates agent details and clears usage (handoff-L10)", () => {

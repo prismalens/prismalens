@@ -18,6 +18,7 @@ import {
 	GIT_PROBE_TIMEOUT_MS,
 	GitSpawnError,
 	outsideRepository,
+	remoteGitEnv,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { findOnPath } from "../run-workspaces/editors.js";
@@ -101,6 +102,8 @@ const project = z.object({
 		.nullish(),
 });
 
+export class GitHostRateLimit extends Error {}
+
 async function read(
 	url: string,
 	credential: GitCredential,
@@ -116,13 +119,13 @@ async function read(
 	if (response.ok) return response.json() as Promise<unknown>;
 	await response.body?.cancel();
 	if (
-		response.status === 401 ||
-		response.status === 404 ||
+		response.status === 429 ||
 		(response.status === 403 &&
-			!response.headers.has("retry-after") &&
-			response.headers.get("x-ratelimit-remaining") !== "0")
+			(response.headers.has("retry-after") ||
+				response.headers.get("x-ratelimit-remaining") === "0"))
 	)
-		return null;
+		throw new GitHostRateLimit("Git host rate limit reached. Try again later.");
+	if ([401, 403, 404].includes(response.status)) return null;
 	throw new Error("Could not check access.");
 }
 
@@ -193,9 +196,7 @@ export async function gitReach(
 ): Promise<boolean | undefined> {
 	try {
 		await spawnGit(["ls-remote", "--", url, "HEAD"], {
-			...outsideRepository(
-				gitEnv({ ...credential.envInput(url), coreSshCommand: null }),
-			),
+			...outsideRepository(await remoteGitEnv(credential.envInput(url))),
 			timeoutMs: GIT_PROBE_TIMEOUT_MS,
 		});
 		return true;
