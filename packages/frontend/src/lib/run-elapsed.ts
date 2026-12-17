@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type CanonicalEvent, isWorkflowLive } from "@prismalens/contracts";
+import {
+	type AskTime,
+	askTime,
+	type CanonicalEvent,
+	isWorkflowLive,
+	workedSeconds,
+} from "@prismalens/contracts";
 
 export type Timed = {
 	status: string;
@@ -19,20 +25,23 @@ export function runElapsed(
 	run: Timed,
 	now: number | null,
 	events: ReadonlyArray<CanonicalEvent> = [],
+	clock: "elapsed" | "work" = "elapsed",
 ): number {
 	const start = new Date(run.startedAt ?? run.createdAt).getTime();
 	const ended =
 		run.completedAt ??
 		(isWorkflowLive(run.status) ? null : (run.updatedAt ?? null));
 	const end = ended ? new Date(ended).getTime() : (now ?? start);
-	let off = 0;
+	const waits: AskTime[] = [];
 	for (const e of events) {
 		const r = e.kind === "operator_message" ? e.via?.restart : undefined;
 		if (r)
-			off += Math.max(
-				0,
-				new Date(r.resumedAt).getTime() - new Date(r.stoppedAt).getTime(),
+			waits.push(
+				{ id: "restart", at: Date.parse(r.stoppedAt), open: true },
+				{ id: "restart", at: Date.parse(r.resumedAt), open: false },
 			);
+		const wait = clock === "work" && askTime(e);
+		if (wait) waits.push(wait);
 	}
-	return Math.max(0, Math.round((end - start - off) / 1000));
+	return workedSeconds(start, end, waits);
 }

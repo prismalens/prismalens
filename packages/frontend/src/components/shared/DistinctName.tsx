@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * One line that keeps the end when the start is shared. Short names ellipsise
- * as a whole; a long name keeps its last letters so near-identical titles
+ * as a whole; a long name keeps its last words so near-identical titles
  * stay distinct. The full name is still the text.
  */
 export function DistinctName({
@@ -26,13 +26,16 @@ export function DistinctName({
 			<span className={cn("min-w-0 flex-1 truncate", className)}>{name}</span>
 		);
 	}
+	const split = chars.length - tail;
+	const space = chars.lastIndexOf(" ", split);
+	const cut = space >= 8 && split - space <= tail ? space : split;
 	return (
 		<span className={cn("flex min-w-0 flex-1", className)}>
 			<span className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">
-				{chars.slice(0, -tail).join("")}
+				{chars.slice(0, cut).join("")}
 			</span>
 			<span className="max-w-full shrink-0 overflow-hidden text-ellipsis whitespace-pre">
-				{chars.slice(-tail).join("")}
+				{chars.slice(cut).join("")}
 			</span>
 		</span>
 	);

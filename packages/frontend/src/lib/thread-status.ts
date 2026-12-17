@@ -44,7 +44,7 @@ export function statusOf(t: ThreadRow): ThreadStatusInfo {
 	if (t.paused) return { status: "blocked", paused: true };
 	if (live) return { status: "working" };
 	if (t.status === "failed") return { status: "failed" };
-	if (t.status === "cancelled") return { status: "done", stopped: true };
+	if (t.status === "cancelled") return { status: "stopped" };
 	return { status: "done" };
 }
 
@@ -138,8 +138,10 @@ export function statusReason(
 			return threadFailureLine(t);
 		case "interrupted":
 			return interruptedStatus(info.cause);
+		case "stopped":
+			return "Stopped by you";
 		case "done":
-			return info.stopped ? "Stopped by you" : null;
+			return null;
 	}
 }
 
@@ -192,6 +194,7 @@ export function rowReason(
 					words,
 				};
 			return t.error?.trim() ? { words } : null;
+		case "stopped":
 		case "done":
 			return null;
 		default:
@@ -247,7 +250,7 @@ export function ageWord(at: number, now: number): string {
 	return relTime(at, now, { past: true });
 }
 
-/** A run's own status before the server's status arrives: the same closed set, never "Stopped". */
+/** A run's own status before the server's status arrives: the same closed set. */
 export function runStatusInfo(
 	status: string,
 	endReason?: string | null,
@@ -266,9 +269,7 @@ export function runStatusInfo(
 							? "blocked"
 							: "failed",
 		};
-	return status === "cancelled"
-		? { status: "done", stopped: true }
-		: { status: "done" };
+	return status === "cancelled" ? { status: "stopped" } : { status: "done" };
 }
 
 /** The reason a status carries from its info alone, for surfaces with no list row (the header, the roster). */
@@ -282,7 +283,7 @@ export function infoReason(info: ThreadStatusInfo, now: number): string | null {
 	if (info.status === "blocked" && info.host) return stopCause(info.host).name;
 	if ((info.status === "blocked" || info.status === "limited") && info.mode)
 		return stopRowWords({ mode: info.mode, resetsAt: null }).detail;
-	if (info.status === "done" && info.stopped) return "Stopped by you";
+	if (info.status === "stopped") return "Stopped by you";
 	return null;
 }
 

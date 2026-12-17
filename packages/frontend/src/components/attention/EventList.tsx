@@ -175,7 +175,7 @@ function EventRow({
 	unread: boolean;
 	onOpen: () => void;
 }) {
-	const status = kindStatus(event.kind, event.thread.status);
+	const status = kindStatus(event.kind, event.status ?? event.thread.status);
 	// One time format on the row: its age and any reset read relative ("in 2h").
 	const { word, detail } = eventWords(event, (iso) =>
 		relTime(Date.parse(iso), now),

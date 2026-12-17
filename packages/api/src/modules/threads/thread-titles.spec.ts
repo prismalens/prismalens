@@ -166,10 +166,10 @@ describe("instantTitle (#1101)", () => {
 		).toBe("Investigate payment webhook failures");
 	});
 
-	it("cuts at a word to the max length", () => {
+	it("cuts a clipped title at a word, the ellipsis inside the max length", () => {
 		expect(
 			instantTitle("Alpha beta gamma delta epsilon", 16),
-		).toBe("Alpha beta gamma");
+		).toBe("Alpha beta…");
 	});
 
 	it("drops trailing periods", () => {
@@ -466,7 +466,7 @@ describe("title precedence, length and filler rules (#1101)", () => {
 			50,
 		);
 		expect(second.length).toBeLessThanOrEqual(50);
-		expect(second).toBe("The orders export job has been timing out every");
+		expect(second).toBe("The orders export job has been timing out every…");
 	});
 
 	it("capitalises the first letter of generated and agent titles while preserving the rest of the case", async () => {

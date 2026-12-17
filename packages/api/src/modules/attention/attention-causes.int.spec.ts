@@ -167,6 +167,15 @@ describe("attention delivery over HTTP", () => {
 		}
 	}, 30_000);
 
+	it("an event keeps the status it moved the thread to after the thread moves on", async () => {
+		const { threadId, ids } = await seed(["finished"]);
+		await (await pl.prisma()).attentionEvent.update({ where: { id: ids[0]! }, data: { status: "stopped" } });
+		const away = await pl.api<AwayView>("/attention/away");
+		const event = away.groups.flatMap((g) => g.threads).find((t) => t.thread.id === threadId)?.events[0];
+		expect(event?.status).toBe("stopped");
+		expect(event?.thread.status).toBe("done");
+	});
+
 	it("a closed ask leaves unread through the scan, keeping only the answer", async () => {
 		const { threadId, ids } = await seed(["needs_you", "finished"]);
 		const client = await pl.prisma();

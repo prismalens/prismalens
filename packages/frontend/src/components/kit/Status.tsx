@@ -9,6 +9,7 @@ import {
 	CircleDashed,
 	CircleHelp,
 	CirclePause,
+	CircleStop,
 	Clock3,
 	Hourglass,
 	type LucideIcon,
@@ -31,6 +32,7 @@ export type StatusKind =
 	| "interrupted"
 	| "working"
 	| "waiting"
+	| "stopped"
 	| "done"
 	| "settled"
 	| "idle";
@@ -134,6 +136,13 @@ export const STATUS_DEFS: Readonly<Record<StatusKind, StatusDef>> = {
 		text: "text-text-2",
 		Icon: Hourglass,
 		urgency: 4,
+	},
+	stopped: {
+		word: "Stopped",
+		icon: "text-text-3",
+		text: "text-text-2",
+		Icon: CircleStop,
+		urgency: 5,
 	},
 	done: {
 		word: "Done",

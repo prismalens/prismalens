@@ -433,6 +433,21 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
+		it.each([
+			["stopped", "done", "Stopped"],
+			["done", "stopped", "Done"],
+		] as const)("finished as %s on a thread now %s -> word %s", (then, now, word) => {
+			const e = makeEvent({ kind: "finished", status: then });
+			e.thread = { ...e.thread, status: now };
+			expect(eventWords(e, fixedClock).word).toBe(word);
+		});
+
+		it("finished on a stopped thread -> word Stopped", () => {
+			const e = makeEvent({ kind: "finished" });
+			e.thread = { ...e.thread, status: "stopped" };
+			expect(eventWords(e, fixedClock).word).toBe("Stopped");
+		});
+
 		it("started with detail scheduled and no answer -> Scheduled run, It ran on its schedule.", () => {
 			const e = makeEvent({
 				kind: "started",
@@ -528,6 +543,15 @@ describe("notify-rules (#1101 category 4)", () => {
 			expect(notificationText(e, fixedClock)).toEqual({
 				title: "PrismaLens",
 				body: "A thread finished.",
+			});
+		});
+
+		it("finished on a stopped thread -> PrismaLens, A thread stopped.", () => {
+			const e = sensitive({ kind: "finished" });
+			e.thread = { ...e.thread, status: "stopped" };
+			expect(notificationText(e, fixedClock)).toEqual({
+				title: "PrismaLens",
+				body: "A thread stopped.",
 			});
 		});
 
