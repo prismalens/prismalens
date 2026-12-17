@@ -184,6 +184,7 @@ export class HarnessModelsService {
 			id,
 			this.checked(key),
 			this.offered.get(key)?.models ?? [],
+			catalogueModels(this.catalogue(), id),
 		);
 	}
 

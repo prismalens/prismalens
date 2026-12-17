@@ -207,11 +207,16 @@ export class RepositoriesController {
 				},
 			),
 
-			// DELETE /repositories/:id - Delete an unlinked repository
+			removal: implement(repositoriesContract.removal).handler(
+				async ({ input }) => this.repositoriesService.removal(input.id),
+			),
+
+			// DELETE /repositories/:id - Hide the project; running threads stop first
 			delete: implement(repositoriesContract.delete).handler(
-				async ({ input, context }) => {
-					await this.repositoriesService.delete(input.id);
-				},
+				async ({ input }) =>
+					this.repositoriesService.remove(input.id, {
+						stopRunning: input.stopRunning,
+					}),
 			),
 
 			// GET /repositories/:id/scripts - Stored scripts, then a folder's declared ones; a git URL has no folder here

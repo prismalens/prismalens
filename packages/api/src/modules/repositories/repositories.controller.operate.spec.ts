@@ -64,6 +64,7 @@ const row: PrismaRepository = {
 	syncedAt: null,
 	iconKey: null,
 	iconCheckedAt: null,
+	removedAt: null,
 	createdAt: CREATED,
 	updatedAt: UPDATED,
 };

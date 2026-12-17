@@ -111,6 +111,24 @@ export const RunBaseSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RunBase = z.infer<typeof RunBaseSchema>;
 
+/** What removing a project hides and stops; a hidden project comes back when its folder is added again. */
+export const ProjectRemovalSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		threads: z.number().int().nonnegative(),
+		running: z.number().int().nonnegative(),
+		schedules: z.number().int().nonnegative(),
+	}),
+);
+export type ProjectRemoval = z.infer<typeof ProjectRemovalSchema>;
+
+export const RemoveProjectSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		/** Required when a thread is running: Remove stops it first. */
+		stopRunning: z.boolean().optional(),
+	}),
+);
+
 export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),

@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { stat } from "node:fs/promises";
 import type { Server } from "node:http";
+import { join } from "node:path";
 import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { getOrCreateAuthSecret } from "@prismalens/config";
+import { RunWorkspaceSchema } from "@prismalens/contracts";
 import type { Request } from "express";
 import { OperatorResolver } from "../../core/auth/operator.resolver.js";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	defaultShell,
 	loadPtyFactory,
@@ -16,6 +20,12 @@ import { TerminalGate } from "./terminal-gate.js";
 import { devOrigin } from "./terminal-key-issue.js";
 import { TerminalSocketServer } from "./terminal-socket.js";
 
+const isDirectory = (dir: string) =>
+	stat(dir).then(
+		(s) => s.isDirectory(),
+		() => false,
+	);
+
 @Injectable()
 export class TerminalService implements OnApplicationShutdown {
 	readonly gate = new TerminalGate({
@@ -25,7 +35,36 @@ export class TerminalService implements OnApplicationShutdown {
 	private pty?: Promise<PtyFactory | null>;
 	private sockets?: TerminalSocketServer;
 
-	constructor(private readonly operator: OperatorResolver) {}
+	constructor(
+		private readonly operator: OperatorResolver,
+		private readonly prisma: PrismaService,
+	) {}
+
+	/** A thread's recorded workspace, or a local project's folder; null for anything else. */
+	async folderOf(place: {
+		thread: string | null;
+		project: string | null;
+	}): Promise<string | null> {
+		let dir: string | null = null;
+		if (place.thread) {
+			const run = await this.prisma.investigation.findUnique({
+				where: { id: place.thread },
+				select: { workspace: true },
+			});
+			dir = run?.workspace
+				? (RunWorkspaceSchema.safeParse(JSON.parse(run.workspace)).data?.cwd ??
+					null)
+				: null;
+		} else if (place.project) {
+			const repo = await this.prisma.repository.findUnique({
+				where: { id: place.project },
+				select: { sourceKind: true, url: true, subPath: true },
+			});
+			if (repo?.sourceKind === "folder")
+				dir = repo.subPath ? join(repo.url, repo.subPath) : repo.url;
+		}
+		return dir && (await isDirectory(dir)) ? dir : null;
+	}
 
 	loadPty(): Promise<PtyFactory | null> {
 		this.pty ??= loadPtyFactory();
@@ -40,6 +79,7 @@ export class TerminalService implements OnApplicationShutdown {
 				(await this.operator.resolve(req as Request))?.device ?? null,
 			loadPty: () => this.loadPty(),
 			shell: () => defaultShell(),
+			folder: (place) => this.folderOf(place),
 			env: () => shellEnv(),
 		});
 		// Nothing else upgrades; an unknown or malformed target is dropped, never left hanging.

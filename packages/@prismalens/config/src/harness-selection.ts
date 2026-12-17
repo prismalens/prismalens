@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { accessSync, constants as fsConstants, statSync } from "node:fs";
+import {
+	accessSync,
+	constants as fsConstants,
+	readdirSync,
+	statSync,
+} from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { shippedAdapter, shippedVersion } from "@prismalens/agent-adapters";
 import {
@@ -44,6 +49,30 @@ function executable(path: string): boolean {
 	}
 }
 
+const nameKey = (name: string) =>
+	process.platform === "win32" ? name.toLowerCase() : name;
+const listings = new Map<string, { mtimeMs: number; names: Set<string> }>();
+const NOTHING: ReadonlySet<string> = new Set();
+
+/**
+ * A PATH folder's file names, read again only when the folder changes. Probing every name and
+ * extension one by one blocked the server's event loop for about a second per agent list.
+ */
+function namesIn(dir: string): ReadonlySet<string> | null {
+	try {
+		const { mtimeMs } = statSync(dir);
+		const seen = listings.get(dir);
+		if (seen?.mtimeMs === mtimeMs) return seen.names;
+		const names = new Set(readdirSync(dir).map(nameKey));
+		listings.set(dir, { mtimeMs, names });
+		return names;
+	} catch (e) {
+		const code = (e as NodeJS.ErrnoException).code;
+		// A folder PATH names that is not there holds nothing; one we can't list is probed name by name.
+		return code === "ENOENT" || code === "ENOTDIR" ? NOTHING : null;
+	}
+}
+
 function scanPath(
 	bin: string,
 	pathEnv: string,
@@ -58,8 +87,10 @@ function scanPath(
 	let windowsOnly: string | null = null;
 	for (const dir of pathEnv.split(delimiter)) {
 		if (dir.length === 0) continue;
+		const listed = options.isExecutable ? null : namesIn(dir);
 		for (const ext of exts) {
 			const candidate = join(dir, bin + ext);
+			if (listed && !listed.has(nameKey(bin + ext))) continue;
 			if (!isExecutable(candidate)) continue;
 			// A Windows shim on WSL's PATH starts but never answers ACP (#673 w8).
 			if (wsl && isWindowsMountPath(candidate)) {

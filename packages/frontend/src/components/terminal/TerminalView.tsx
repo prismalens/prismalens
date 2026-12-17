@@ -114,10 +114,14 @@ export function TerminalView({
 					});
 					if (disposed) return;
 					const scheme = location.protocol === "https:" ? "wss" : "ws";
+					const place = terminalStore
+						.get()
+						.tabs.find((t) => t.id === tabId)?.place;
 					const query = new URLSearchParams({
 						ticket,
 						cols: String(xterm.cols),
 						rows: String(xterm.rows),
+						...place,
 					});
 					socket = new WebSocket(
 						`${scheme}://${location.host}${TERMINAL_SOCKET_PATH}?${query}`,

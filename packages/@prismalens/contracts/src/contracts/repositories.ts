@@ -16,6 +16,8 @@ import {
 	PaginationSchema,
 	PickFolderAvailabilitySchema,
 	PickFolderResultSchema,
+	ProjectRemovalSchema,
+	RemoveProjectSchema,
 	RemoveProjectScriptSchema,
 	RepositorySchema,
 	RepositoryWithServicesSchema,
@@ -203,18 +205,42 @@ export const repositoriesContract = {
 		.output(z.void()),
 
 	/**
-	 * Delete an unlinked repository
+	 * What removing a project would hide and stop
+	 * GET /repositories/:id/removal
+	 */
+	removal: oc
+		.route({
+			method: "GET",
+			path: "/repositories/{id}/removal",
+			summary: "What removing a project hides and stops",
+			tags: ["repositories"],
+		})
+		.input(IdParamSchema)
+		.output(ProjectRemovalSchema),
+
+	/**
+	 * Hide a project with its threads and schedules; adding its folder again brings them back
 	 * DELETE /repositories/:id
 	 */
 	delete: oc
 		.route({
 			method: "DELETE",
 			path: "/repositories/{id}",
-			summary: "Delete a repository (must be unlinked first)",
+			summary:
+				"Remove a project (hidden, never deleted from disk or its git host)",
 			tags: ["repositories"],
 		})
-		.input(IdParamSchema)
-		.output(z.void()),
+		.input(RemoveProjectSchema)
+		.output(z.object({ stopped: z.number().int().nonnegative() }))
+		.errors({
+			CONFLICT: {
+				data: z.object({
+					reason: z.literal("running"),
+					running: z.number().int().nonnegative(),
+				}),
+				message: "Running threads must stop first",
+			},
+		}),
 
 	/**
 	 * Scripts a project's folder declares, read only; nothing runs them (#1024)
