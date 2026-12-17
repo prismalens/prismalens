@@ -18,9 +18,7 @@ export type GitFailureCode =
 	| "other";
 
 export type GitFailureAction =
-	| "add-credential"
-	| "pick-credential"
-	| "replace-token";
+	"add-credential" | "pick-credential" | "replace-token";
 
 /** A git call that failed, in words the user can act on. `message` is fixed text; `stderr` is scrubbed, for classification only, never logged or returned (#848). */
 export class GitFailure extends Error {

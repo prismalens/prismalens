@@ -89,8 +89,7 @@ const toAttachment = (r: Row): Attachment => ({
 
 /** Who a thread's file belongs to: its run, or a draft key before the run exists (#1020). */
 type ThreadOwner =
-	| { investigationId: string }
-	| { draftKey: string; investigationId: null };
+	{ investigationId: string } | { draftKey: string; investigationId: null };
 
 @Injectable()
 export class AttachmentsService {

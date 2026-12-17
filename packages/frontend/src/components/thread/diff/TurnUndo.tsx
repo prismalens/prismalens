@@ -2,23 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { Undo2 } from "lucide-react";
-import { useState } from "react";
 import { Hint } from "@/components/shared/Hint";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { ToastAction } from "@/components/ui/toast";
 import { useToast } from "@/hooks/use-toast";
 import {
 	REVERT_BLOCK_WORDS,
+	revertOrSay,
 	revertToast,
 	useRevert,
 	useTurnChanges,
@@ -41,9 +31,9 @@ export function TurnUndo({
 	repo?: string;
 }) {
 	const { toast } = useToast();
-	const [open, setOpen] = useState(false);
 	const turn = useTurnChanges(runId, turnId);
 	const revert = useRevert(runId);
+	const send = revertOrSay(revert, toast, "Turn not undone");
 	const unsaved = turn.data?.repos.some(
 		(r) =>
 			r.state === "unavailable" &&
@@ -63,9 +53,8 @@ export function TurnUndo({
 	if (!ok || ok.state !== "ok" || !scoped || scoped.live || !turn.counts?.files)
 		return null;
 	const block = scoped.revert;
-	const n = turn.counts.files;
 	const run = async () => {
-		const r = await revert.mutateAsync({
+		const r = await send({
 			repo: ok.repo,
 			scope: "turn",
 			turn: turnId,
@@ -73,6 +62,7 @@ export function TurnUndo({
 			target: { kind: "turn", seq: turnId },
 			expect: {},
 		});
+		if (!r) return;
 		const said = revertToast(
 			r,
 			`Undid the turn's ${r.paths.length} ${r.paths.length === 1 ? "file" : "files"}`,
@@ -89,18 +79,21 @@ export function TurnUndo({
 				<ToastAction
 					altText="Redo the turn's changes"
 					onClick={() =>
-						void revert
-							.mutateAsync({
+						void send(
+							{
 								repo: ok.repo,
 								scope: "turn",
 								turn: turnId,
 								from: scoped.from,
 								target: { kind: "undo", revertId: r.revertId },
 								expect: {},
-							})
-							.then((u) =>
+							},
+							"Not restored",
+						).then(
+							(u) =>
+								u &&
 								toast(revertToast(u, "Turn's changes back", "Not restored")),
-							)
+						)
 					}
 				>
 					Redo
@@ -109,51 +102,25 @@ export function TurnUndo({
 		});
 	};
 	return (
-		<>
-			<Hint
-				label={
-					block
-						? REVERT_BLOCK_WORDS[block]
-						: "Set this turn's files back to how they were before it"
-				}
-			>
-				<span>
-					<Button
-						variant="text"
-						size="sm"
-						disabled={!!block || revert.isPending}
-						onClick={() => setOpen(true)}
-						data-testid="turn-undo"
-					>
-						<Undo2 className="size-3.5" />
-						Undo
-					</Button>
-				</span>
-			</Hint>
-			<AlertDialog open={open} onOpenChange={setOpen}>
-				<AlertDialogContent data-testid="turn-undo-confirm">
-					<AlertDialogHeader>
-						<AlertDialogTitle>Undo this turn's changes?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Sets {n} {n === 1 ? "file" : "files"} back to how they were before
-							the turn. Edits you made to other files stay. If one of these
-							files changed since, nothing is written. You can redo it.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => {
-								setOpen(false);
-								void run();
-							}}
-							data-testid="turn-undo-confirm-action"
-						>
-							Undo turn
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-		</>
+		<Hint
+			label={
+				block
+					? REVERT_BLOCK_WORDS[block]
+					: "Set this turn's files back to how they were before it"
+			}
+		>
+			<span>
+				<Button
+					variant="text"
+					size="sm"
+					disabled={!!block || revert.isPending}
+					onClick={() => void run()}
+					data-testid="turn-undo"
+				>
+					<Undo2 className="size-3.5" />
+					Undo
+				</Button>
+			</span>
+		</Hint>
 	);
 }

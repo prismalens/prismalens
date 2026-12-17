@@ -66,11 +66,7 @@ export function fileFlags(f: ChangedFile): RiskFlag[] {
 }
 
 export type ChangeStatus =
-	| "added"
-	| "modified"
-	| "deleted"
-	| "renamed"
-	| (string & {});
+	"added" | "modified" | "deleted" | "renamed" | (string & {});
 
 export interface ChangedFile {
 	unknownLines?: boolean;

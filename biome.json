@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",
@@ -305,6 +305,16 @@
 				"packages/frontend/src/**/*.tsx",
 				"!packages/frontend/src/components/ui/**",
 				"!packages/frontend/src/components/shared/Ring.tsx"
+			]
+		},
+		{
+			"path": "./packages/frontend/biome-plugins/one-confirm.grit",
+			"includes": [
+				"packages/frontend/src/**/*.tsx",
+				"packages/frontend/src/**/*.ts",
+				"!packages/frontend/src/components/ui/**",
+				"!packages/frontend/src/test-setup.ts",
+				"!packages/frontend/src/components/shared/Confirm.tsx"
 			]
 		},
 		{

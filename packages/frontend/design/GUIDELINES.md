@@ -1,19 +1,19 @@
 # App guidelines
 
-The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits that file's Look, Motion and states, and Accessibility rules (its rules 8 to 15); this file says how the app differs. Judgement rules are held by review (`JUDGE.md`); the rest by a check.
+The app's counterpart to the site's `design/GUIDELINES.md` in `prismalens/prismalens.io`. It inherits that file's rules 8 to 15; this file says how the app differs. Review (`JUDGE.md`) holds the judgement rules, a check the rest.
 
-Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `pnpm --filter @prismalens/frontend ui:check` when a screen changes. `ui:check` runs the design matrix and holds it to `ui-budget.json`: per state, `contrastFails`, `smallTargets`, `clipped`, `sideways`, `windowScroll`, `consoleErrors`, `otherAxe` (axe findings besides contrast) and `controls` (visible controls) may not rise; `rules` records the thresholds the matrix uses. Raise a ceiling only with a reason in the PR.
+Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `pnpm --filter @prismalens/frontend ui:check` when a screen changes: it runs the design matrix and lets no count in `ui-budget.json` rise.
 
 ## Judgement rules
 
 1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you, an alert, a webhook or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *service* is a repository the agent can read plus the alerts that belong to it; a *project* is code without alert routing. Never "incident" for a thread the user started; never "investigation" in copy where "run" will do.
 2. **A count comes before the name it counts**, so truncation cuts the name.
-3. **One thing calls for attention.** Needs you sits above the threads with its full count. Colour marks state, never decoration. Height marks attention: waiting `raised`, settled `well`.
+3. **One thing calls for attention.** Needs you sits above the threads with its full count. Colour marks state, never decoration.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
-5. **The sidebar is the thread list**, the same on every page: Search and New as icons, then Needs you, Pinned, Threads and a folded Settled group of one-line rows, icons at the foot. The mark goes Home; Projects and Triggers are Settings pages. There is no Threads page; `/threads` goes Home. Below 1280 px it folds to a labelled rail whose Threads opens the list in a sheet; on a phone it is a Menu drawer.
-6. **The thread page is transcript first.** A thread with a run opens on its transcript. Detail lives in the right panel, which never opens by itself. Completion never moves a reader, steals focus or opens a panel.
+5. **The sidebar is the thread list**, the same on every page: Search and New, then Needs you, Pinned, Threads and a folded Settled group. There is no Threads page. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
+6. **The thread page is transcript first.** A thread with a run opens on its transcript. Detail lives in the right panel, which never opens by itself. Completion never moves a reader or steals focus.
 7. **Every async surface has a loading, content and empty or failed state.**
-8. **No glow;** only floating layers are translucent. Empty and status strings: five words.
+8. **No glow;** only floating layers are translucent.
 
 ## Enforced rules
 
@@ -29,10 +29,27 @@ Plugin headers cite these numbers.
 16. One page header, `shell/PageHeader` or `run/IncidentHeader`: `one-page-header.grit`.
 17. Tool calls fold to one line per group: `Transcript.test.tsx`.
 18. Reduced motion shows the final state: design matrix frame `frames-live-reduced`.
-19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix with `ui-budget.json`. On touch a button draws 36 px and its `::after` makes a 48 px tap area (`styles/tokens.css`); `tapOverlaps` holds the spacing.
+19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix with `ui-budget.json`. On touch a button draws 36 px in a 48 px tap area (`tapOverlaps`).
 20. From 768 px no window scrolls whole: not the document, not a dialog's box; a region inside scrolls (`DialogBody`). Design matrix `windowScroll`, budget 0.
+21. Only `shared/Confirm` imports the alert dialog: `one-confirm.grit`.
 
-Plugins live in `biome-plugins/`, one rule each. A plugin's `includes` in `biome.json` excludes the files that still break it; that list only shrinks, and a new exclusion names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
+Plugins live in `biome-plugins/`. A plugin's exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
+
+## Dialogs
+
+| Need | Use |
+| :- | :- |
+| It can be undone | Do it, then a notice with Undo |
+| PrismaLens needs an answer | A card in the thread and Needs you, never a dialog |
+| It loses work, stops an agent or lowers safety | `shared/Confirm` |
+| The person fills something in | A form dialog |
+| A quick look or pick | Popover or menu |
+
+- The title asks with verb and thing; the body says what is lost and stays. The button repeats the verb, "Cancel" to its left.
+- Red, focus on Cancel: only for permanent loss or lower safety.
+- Escape and an outside click cancel, except while working. A failure shows inside; the same button retries.
+- Focus returns to the opener or the next control. Mod+Enter submits a form.
+- One at a time. A typed word only to reset the app.
 
 ## Shared components
 
@@ -51,5 +68,5 @@ Use these, never a variant.
 ## Recipes
 
 - **A new trigger kind:** add it to `TriggerKind`, `TRIGGER_WORD`, `TRIGGER_ICON` and `ORIGIN_WORD` in `lib/trigger.ts` (`ALERT_SOURCES` if alerts use it), plus a design-matrix state that shows it.
-- **A new page:** a route under `routes/_authenticated/`, `PageHeader` with its title, a door only if it is a top-level destination, and a design-matrix state at every width.
-- **A new empty state:** `Blank` or `Empty` from `shared/State`, five words or fewer, and one action that fills the state.
+- **A new page:** a route under `routes/_authenticated/`, `PageHeader`, and a design-matrix state at every width.
+- **A new empty state:** `Blank` or `Empty`, and one action that fills it.

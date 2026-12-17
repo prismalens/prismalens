@@ -20,11 +20,8 @@ import { lazyPart } from "@/lib/lazy";
 import { type StopCause, stopCause, stopCauses } from "@/lib/stop-causes";
 import { cn } from "@/lib/utils";
 
-const DestructiveConfirm = lazyPart(
-	() =>
-		import("@/components/shared/DestructiveConfirm").then(
-			(m) => m.DestructiveConfirm,
-		),
+const Confirm = lazyPart(
+	() => import("@/components/shared/Confirm").then((m) => m.Confirm),
 	<Loading rows={2} />,
 );
 
@@ -186,12 +183,12 @@ function Row({
 				{last && `, last ${last}`}
 			</span>
 			{confirm && (
-				<DestructiveConfirm
+				<Confirm
 					open={confirm}
 					onOpenChange={setConfirm}
-					title={`Discard ${s.counts.waiting} waiting ${s.counts.waiting === 1 ? "event" : "events"}?`}
-					description="The agent will not get them."
-					confirmLabel="Cancel subscription"
+					title="Stop this subscription?"
+					description={`${s.counts.waiting} waiting ${s.counts.waiting === 1 ? "event is" : "events are"} discarded. The agent will not get ${s.counts.waiting === 1 ? "it" : "them"}.`}
+					confirmLabel="Stop subscription"
 					onConfirm={cancel}
 				/>
 			)}

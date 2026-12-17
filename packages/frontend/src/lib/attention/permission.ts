@@ -5,9 +5,7 @@ import { useEffect, useState } from "react";
 
 /** The browser's answer for this page, or why it cannot show one. */
 export type PermissionState =
-	| NotificationPermission
-	| "unsupported"
-	| "insecure";
+	NotificationPermission | "unsupported" | "insecure";
 
 export function readPermission(): PermissionState {
 	if (typeof window === "undefined") return "unsupported";

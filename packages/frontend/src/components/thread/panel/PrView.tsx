@@ -74,10 +74,6 @@ const PrSubscriptions = lazyPart(
 	() => import("./PrSubscriptions").then((m) => m.PrSubscriptions),
 	<Loading rows={2} />,
 );
-const RerunConfirm = lazyPart(
-	() => import("./FixDialogs").then((m) => m.RerunConfirm),
-	<Loading rows={4} />,
-);
 const PrHostFiles = lazyPart(
 	() => import("./PrFiles").then((m) => m.PrHostFiles),
 	<Loading rows={6} />,
@@ -162,7 +158,6 @@ export function PrView({
 	const links = useThreadLinks(threadId ?? null);
 	const rerun = useRerunCheck();
 	const [fixing, setFixing] = useState<FixItem[] | null>(null);
-	const [confirming, setConfirming] = useState<PrCheckRun | null>(null);
 	const [reruns, setReruns] = useState<Record<string, RerunState>>({});
 	const [othersOpen, setOthersOpen] = useState(false);
 	const covering = useMemo(() => {
@@ -177,32 +172,34 @@ export function PrView({
 	const send = (run: PrCheckRun, key: string) => {
 		if (!threadId || !run.id) return;
 		const at = checkIdent(run);
+		if (reruns[at]?.pending) return;
 		setReruns((m) => ({
 			...m,
 			[at]: { key, pending: true, result: null, failed: false },
 		}));
-		rerun.mutate(
-			{ id: threadId, prId: pr.id, runId: run.id, confirmKey: key },
-			{
-				onSuccess: (result) =>
-					setReruns((m) => ({
-						...m,
-						[at]: { key, pending: false, result, failed: false },
-					})),
-				onError: () =>
-					setReruns((m) => ({
-						...m,
-						[at]: { key, pending: false, result: null, failed: true },
-					})),
-			},
-		);
+		// `mutate`'s own callbacks are dropped when a second re-run starts before this one answers.
+		rerun
+			.mutateAsync({
+				id: threadId,
+				prId: pr.id,
+				runId: run.id,
+				confirmKey: key,
+			})
+			.then(
+				(result) => ({ key, pending: false, result, failed: false }),
+				() => ({ key, pending: false, result: null, failed: true }),
+			)
+			.then((state) => setReruns((m) => ({ ...m, [at]: state })));
 	};
 	const kit: FixKit = {
 		covering,
 		onFix: threadId ? setFixing : undefined,
 		rerunOff: settings.data?.rerunChecks !== true,
 		reruns,
-		onRerun: threadId && pr.can?.rerunCheck ? setConfirming : undefined,
+		onRerun:
+			threadId && pr.can?.rerunCheck
+				? (r) => send(r, crypto.randomUUID())
+				: undefined,
 		onRerunRetry: (r) => {
 			const k = reruns[checkIdent(r)]?.key;
 			if (k) send(r, k);
@@ -585,18 +582,6 @@ export function PrView({
 					prId={pr.id}
 					items={fixing}
 					onClose={() => setFixing(null)}
-				/>
-			)}
-			{confirming && (
-				<RerunConfirm
-					name={confirming.name}
-					sha={confirming.headSha ?? pr.headSha ?? null}
-					terms={terms}
-					onConfirm={() => {
-						send(confirming, crypto.randomUUID());
-						setConfirming(null);
-					}}
-					onClose={() => setConfirming(null)}
 				/>
 			)}
 		</div>

@@ -17,7 +17,7 @@ import {
 } from "@prismalens/contracts";
 import { useEffect, useId, useState } from "react";
 import { settingOf } from "@/components/kit/registry";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
@@ -1120,14 +1120,12 @@ export function SharedSetSettings() {
 				initial={sharing?.initial}
 				replace={sharing?.replace}
 			/>
-			<DestructiveConfirm
+			<Confirm
 				open={!set.data.unreadable && removing !== null}
 				onOpenChange={(o) => !o && setRemoving(null)}
 				title="Remove this shared server?"
 				description={`${removing ?? ""} stops reaching every agent, and its values are deleted.`}
 				confirmLabel="Remove"
-				isPending={remove.isPending}
-				error={remove.error}
 				onConfirm={() => remove.mutateAsync({ name: removing ?? "" })}
 			/>
 		</>

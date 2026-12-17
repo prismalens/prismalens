@@ -152,6 +152,7 @@ const KNOWN_UPDATES = [
 	"session_info_update",
 	"session_message",
 	"session_message_chunk",
+	"session_rewound",
 	"subagent_update",
 	"tool_call",
 	"tool_call_update",
@@ -307,11 +308,7 @@ const SESSION_RESUME = "session/resume";
  * `session/new` the caller seeds with the stored conversation.
  */
 export type ReopenPath =
-	| "resume"
-	| "load-marker"
-	| "load-dedupe"
-	| "fresh"
-	| "fork";
+	"resume" | "load-marker" | "load-dedupe" | "fresh" | "fork";
 
 /** Agents whose `session/load` answers before its replay, so no update after it can be trusted as live. */
 const BROKEN_LOAD: Record<string, string> = {

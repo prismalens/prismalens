@@ -52,10 +52,7 @@ interface LiveSlotNotConfigured extends LiveSlotBase {
 }
 
 export type LiveSlotProps =
-	| LiveSlotLive
-	| LiveSlotFetching
-	| LiveSlotFailed
-	| LiveSlotNotConfigured;
+	LiveSlotLive | LiveSlotFetching | LiveSlotFailed | LiveSlotNotConfigured;
 
 /**
  * The one atom for a value that is queried now rather than quoted from the run.

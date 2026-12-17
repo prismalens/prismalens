@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import {
 	type APIRequestContext,
 	expect,
+	type Locator,
 	type Page,
 	request,
 	test,
@@ -738,17 +739,17 @@ test.describe
 			await shot(page, "a16b-rerun-wait");
 		});
 
-		/** Confirms a re-run of the Actions unit tests and returns the confirm key it sent. */
-		async function rerun(page: Page): Promise<string> {
+		/** Presses one of the Actions unit tests' re-run buttons and returns the confirm key it sent. */
+		async function rerun(page: Page, button: Locator): Promise<string> {
 			const sent = page.waitForRequest(
 				(r) => r.method() === "POST" && /\/checks\/2\/rerun$/.test(r.url()),
 			);
-			await page.getByTestId("rerun-confirm").click();
+			await button.click();
 			const body = (await sent).postDataJSON() as { confirmKey: string };
 			return body.confirmKey;
 		}
 
-		test("A17 a confirmed re-run posts once, and its retry posts nothing", async ({
+		test("A17 a re-run posts once, and its retry posts nothing", async ({
 			page,
 		}) => {
 			await ok("PUT", "/settings/thread-context", {
@@ -759,9 +760,7 @@ test.describe
 			const before = reruns();
 			await openPr(page, prs[412] as string);
 			const row = await checkRow(page, ACTIONS_UNIT);
-			await row.getByTestId("rerun-button").click();
-			await expect(page.getByTestId("rerun-dialog")).toBeVisible();
-			const key = await rerun(page);
+			const key = await rerun(page, row.getByTestId("rerun-button"));
 			await expect(row.getByTestId("rerun-status")).toHaveAttribute(
 				"data-state",
 				"ok",
@@ -784,8 +783,7 @@ test.describe
 			const before = reruns();
 			await openPr(page, prs[412] as string);
 			let row = await checkRow(page, ACTIONS_UNIT);
-			await row.getByTestId("rerun-button").click();
-			const key = await rerun(page);
+			const key = await rerun(page, row.getByTestId("rerun-button"));
 			await expect(row.getByTestId("rerun-status")).toContainText(
 				"Re-run may have started",
 			);
@@ -816,11 +814,9 @@ test.describe
 			expect(reruns()).toBe(before + 1);
 			await openPr(page, prs[412] as string);
 			row = await checkRow(page, ACTIONS_UNIT);
-			await row.getByTestId("rerun-button").click();
-			await rerun(page);
+			await rerun(page, row.getByTestId("rerun-button"));
 			await expect(row.getByTestId("rerun-again")).toBeVisible();
-			await row.getByTestId("rerun-again").click();
-			await rerun(page);
+			await rerun(page, row.getByTestId("rerun-again"));
 			await expect.poll(reruns).toBe(before + 3);
 			fakeHost("mode", "ok");
 		});
@@ -829,8 +825,7 @@ test.describe
 			fakeHost("mode", "no-scope");
 			await openPr(page, prs[412] as string);
 			const row = await checkRow(page, ACTIONS_UNIT);
-			await row.getByTestId("rerun-button").click();
-			await rerun(page);
+			await rerun(page, row.getByTestId("rerun-button"));
 			await expect(row.getByTestId("rerun-status")).toContainText(
 				"Token can't re-run jobs",
 			);

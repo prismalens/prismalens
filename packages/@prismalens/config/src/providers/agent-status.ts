@@ -136,10 +136,7 @@ export function instanceVersionRefusal(
 
 /** How the agent's CLI was installed, read from where its binary lies; null when no known channel holds it. */
 export type FoundChannel =
-	| "npm"
-	| { cask: string }
-	| { formula: string }
-	| null;
+	"npm" | { cask: string } | { formula: string } | null;
 
 /** Where the binary was found on PATH (or set), and the file that path resolves to. */
 export interface FoundBinary {

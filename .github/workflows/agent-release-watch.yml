@@ -157,7 +157,7 @@ jobs:
           git show FETCH_HEAD:agent-compat.json > packages/@prismalens/config/src/agent-compat.json
       # The ACP registry snapshot rides here, not in the release path, so an upstream entry can't block a release.
       - name: Open or update the catalogue PR
-        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
         with:
           token: ${{ secrets.RELEASE_PAT }}
           branch: chore/model-catalogue

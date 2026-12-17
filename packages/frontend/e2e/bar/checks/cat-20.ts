@@ -146,7 +146,7 @@ export default defineChecks([
 				.isVisible({ timeout: 2000 })
 				.catch(() => false);
 			if (hasDialog) {
-				const confirmBtn = page.getByTestId("settle-confirm");
+				const confirmBtn = page.getByTestId("settle-dialog-ok");
 				await expect(confirmBtn).toBeVisible();
 				await confirmBtn.click();
 			}

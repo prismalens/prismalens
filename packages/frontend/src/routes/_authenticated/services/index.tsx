@@ -10,7 +10,7 @@ import { ListGrid } from "@/components/kit/ListCard";
 import { MakeService } from "@/components/services/MakeService";
 import { healthOf, ServiceCard } from "@/components/services/ServiceCard";
 import { ServiceFormDialog } from "@/components/services/ServiceFormDialog";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { Mono } from "@/components/shared/Mono";
 import { RecordSection } from "@/components/shared/RecordSection";
@@ -512,7 +512,7 @@ function ServicesPage() {
 				onOpenChange={setShowAddDialog}
 				onSuccess={() => refetchServices()}
 			/>
-			<DestructiveConfirm
+			<Confirm
 				open={!!itemToDelete}
 				onOpenChange={(open) => {
 					if (!open) setItemToDelete(null);
@@ -526,7 +526,6 @@ function ServicesPage() {
 				}
 				confirmLabel="Remove"
 				onConfirm={handleConfirmDelete}
-				isPending={deleteRepository.isPending}
 			/>
 		</div>
 	);

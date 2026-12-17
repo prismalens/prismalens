@@ -43,12 +43,7 @@ type DetailsState =
 	| `has.${EditorId}`;
 
 export type DialogAction =
-	| "publish"
-	| "commit"
-	| "createBranch"
-	| "push"
-	| "branchAndPush"
-	| "createPr";
+	"publish" | "commit" | "createBranch" | "push" | "branchAndPush" | "createPr";
 export interface DetailsCtx {
 	perform?: (
 		action: "compare" | "restore" | "update" | "conflicts" | "markReady",

@@ -33,12 +33,18 @@ const AlertDialogContent = React.forwardRef<
 	React.ElementRef<typeof AlertDialogPrimitive.Content>,
 	React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content> & {
 		size?: keyof typeof DIALOG_WIDTH;
+		/** Radix's alert dialog ignores a press outside; the scrim reports it here. */
+		onOutsideClick?: () => void;
 	}
->(({ className, size = "sm", ...props }, ref) => {
+>(({ className, size = "sm", onOutsideClick, ...props }, ref) => {
 	const lockRef = useHeightLock(ref);
 	return (
 		<AlertDialogPortal>
-			<AlertDialogOverlay />
+			<AlertDialogOverlay
+				// A press on the scrim would blur the dialog's button, which a retry needs.
+				onMouseDown={(e) => e.preventDefault()}
+				onClick={onOutsideClick}
+			/>
 			<AlertDialogPrimitive.Content
 				ref={lockRef}
 				data-float="dialog"

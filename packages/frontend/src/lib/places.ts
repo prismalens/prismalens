@@ -11,12 +11,7 @@ import {
 } from "lucide-react";
 
 export type PlaceId =
-	| "home"
-	| "threads"
-	| "automation"
-	| "services"
-	| "projects"
-	| "settings";
+	"home" | "threads" | "automation" | "services" | "projects" | "settings";
 
 export interface Place {
 	id: PlaceId;

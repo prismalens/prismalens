@@ -26,10 +26,7 @@ export interface RunbookRepo {
 }
 
 export type RunbookMatch =
-	| "runbooks/"
-	| "docs/runbooks/"
-	| "RUNBOOK*.md"
-	| "catalog-info.yaml";
+	"runbooks/" | "docs/runbooks/" | "RUNBOOK*.md" | "catalog-info.yaml";
 
 export interface RunbookEntry {
 	title: string;
