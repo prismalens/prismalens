@@ -4,7 +4,7 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Logger } from "@nestjs/common";
+import { BadRequestException, Logger } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import {
@@ -57,7 +57,7 @@ describe("RepositoriesService.addSource", () => {
 	};
 
 	const mockGitCredentials = {
-		withCredential: vi.fn(),
+		withAccess: vi.fn(),
 		preview: vi.fn(),
 		invalidate: vi.fn(),
 		tokenFor: vi.fn(),
@@ -159,7 +159,7 @@ describe("RepositoriesService.addSource", () => {
 
 	it("stores fixed text as syncError when a URL's git call fails with its query in stderr (#848)", async () => {
 		const source = "https://127.0.0.1:1/org/repo.git?api_key=sentinel";
-		mockGitCredentials.withCredential.mockRejectedValue(
+		mockGitCredentials.withAccess.mockRejectedValue(
 			remoteFailure(
 				new GitSpawnError(
 					`fatal: unable to access '${source}/': Failed to connect to 127.0.0.1 port 1`,
@@ -177,6 +177,22 @@ describe("RepositoriesService.addSource", () => {
 			data: { syncError: string };
 		};
 		expect(data.syncError).toBe("Could not reach 127.0.0.1:1.");
+	});
+
+	it.each([
+		["GitHub", "https://github.com/acme/api.git", "GitHub account octocat cannot read acme/api. Run gh auth login."],
+		["GitLab", "https://gitlab.com/acme/api.git", "GitLab account tanuki cannot read acme/api. Run glab auth login."],
+	])("refuses a %s URL whose sync fails, with the message naming the account, and saves nothing", async (_host, source, message) => {
+		mockGitCredentials.withAccess.mockRejectedValue(new Error(message));
+
+		const failure = await service
+			.addSource({ serviceId: "svc-1", source })
+			.catch((e: unknown) => e);
+
+		expect(failure).toBeInstanceOf(BadRequestException);
+		expect((failure as BadRequestException).message).toBe(message);
+		expect(mockTx.repository.create).not.toHaveBeenCalled();
+		expect(mockTx.serviceRepository.create).not.toHaveBeenCalled();
 	});
 
 	it("links the new repository as the service's primary", async () => {
@@ -385,7 +401,7 @@ describe("RepositoriesService.addSource", () => {
 			host: "github.com",
 			token: "ghp_secret",
 		});
-		mockGitCredentials.withCredential.mockImplementation(async (_ref, fn) => {
+		mockGitCredentials.withAccess.mockImplementation(async (_ref, fn) => {
 			const cred = { source: "connection", label: "token A", via: "git-host-token" };
 			const result = fn ? await fn(cred) : { branch: "main", head: "112233" };
 			return {
@@ -406,7 +422,7 @@ describe("RepositoriesService.addSource", () => {
 			},
 		});
 		expect(mockGitCredentials.invalidate).toHaveBeenCalled();
-		expect(mockGitCredentials.withCredential).toHaveBeenCalledWith(
+		expect(mockGitCredentials.withAccess).toHaveBeenCalledWith(
 			{
 				sourceKind: "url",
 				url: "https://github.com/acme/api.git",
@@ -502,8 +518,8 @@ describe("RepositoriesService.addSource", () => {
 		expect(mockTx.serviceRepository.updateMany).not.toHaveBeenCalled();
 	});
 
-	it("T16c: addSource uses withCredential and stores the returned credential's label on the row preview", async () => {
-		mockGitCredentials.withCredential.mockResolvedValue({
+	it("T16c: addSource uses withAccess and stores the returned credential's label on the row preview", async () => {
+		mockGitCredentials.withAccess.mockResolvedValue({
 			result: { branch: "main", head: "abc1234" },
 			credential: {
 				source: "connection",
@@ -522,7 +538,7 @@ describe("RepositoriesService.addSource", () => {
 			source: "https://github.com/acme/new-repo.git",
 		});
 
-		expect(mockGitCredentials.withCredential).toHaveBeenCalledWith(
+		expect(mockGitCredentials.withAccess).toHaveBeenCalledWith(
 			{
 				sourceKind: "url",
 				url: "https://github.com/acme/new-repo.git",

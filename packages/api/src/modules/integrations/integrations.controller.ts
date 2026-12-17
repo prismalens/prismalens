@@ -85,10 +85,17 @@ export class IntegrationsController {
 		);
 	}
 
+	@Implement(sourcesContract.gitAccess)
+	projectAccess() {
+		return implement(sourcesContract.gitAccess).handler(({ input }) =>
+			this.gitCredentials.projectAccess(input.id),
+		);
+	}
+
 	@Implement(sourcesContract.gitHosts)
 	sourcesGitHosts() {
 		return implement(sourcesContract.gitHosts).handler(() =>
-			this.gitCredentials.hosts(),
+			this.gitCredentials.hosts(process.env, true),
 		);
 	}
 

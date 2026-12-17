@@ -96,18 +96,24 @@ export function useGitHosts(enabled = true) {
 	return useQuery({
 		...orpc.sources.gitHosts.queryOptions({ input: {} }),
 		enabled,
-		staleTime: 30_000,
+		refetchOnWindowFocus: "always",
+		refetchOnMount: "always",
 	});
 }
 
 /** One host's repositories the resolved credential can see, most recently pushed first. */
-export function useHostRepositories(host: string | null, search: string) {
+export function useHostRepositories(
+	host: string | null,
+	search: string,
+	account?: string,
+) {
+	const options = orpc.sources.hostRepositories.queryOptions({
+		input: { host: host ?? "", ...(search ? { search } : {}) },
+	});
 	return useQuery({
-		...orpc.sources.hostRepositories.queryOptions({
-			input: { host: host ?? "", ...(search ? { search } : {}) },
-		}),
+		...options,
+		queryKey: [...options.queryKey, account],
 		enabled: !!host,
 		staleTime: 30_000,
-		placeholderData: (prev) => prev,
 	});
 }

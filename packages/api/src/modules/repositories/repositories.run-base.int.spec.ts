@@ -37,7 +37,7 @@ const { IntegrationsService } = await import("../integrations/integrations.servi
 const { GitCredentialService } = await import("../integrations/git-credential.service.js");
 const { RepositoriesService } = await import("./repositories.service.js");
 const { RepositoriesController } = await import("./repositories.controller.js");
-const { RepoSourceService } = await import("../../core/harness/repo-source.service.js");
+const { RepoSourceService, mirrorPathFor } = await import("../../core/harness/repo-source.service.js");
 const { canonical } = await import("../../infrastructure/dispatch/folder-lock.js");
 
 const git = (cwd: string, ...args: string[]) =>
@@ -59,6 +59,7 @@ function folderRepo(name: string, branch: string): string {
 
 let prisma: InstanceType<typeof PrismaService>;
 let repos: InstanceType<typeof RepositoriesService>;
+let gitCreds: InstanceType<typeof GitCredentialService>;
 let routes: ReturnType<InstanceType<typeof RepositoriesController>["repositories"]>;
 
 beforeAll(async () => {
@@ -70,7 +71,7 @@ beforeAll(async () => {
 	const telemetry = telemetryStub();
 	const integrations = new IntegrationsService(prisma, creds, telemetry);
 	integrations.onModuleInit();
-	const gitCreds = new GitCredentialService(prisma, creds, integrations);
+	gitCreds = new GitCredentialService(prisma, creds, integrations);
 	repos = new RepositoriesService(prisma, new RepoSourceService(), gitCreds, telemetry);
 	// runBase reads no icon; the controller's second collaborator is never touched.
 	routes = new RepositoriesController(repos, {} as RepositoryIconService).repositories();
@@ -257,5 +258,73 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		expect(added.plain).toBe(true);
 
 		expect(await runBase(added.id)).toMatchObject({ workspace: "folder", branch: null });
+	});
+
+	it("registers a working SSH source even when the API account sees a 404", async () => {
+		const url = "git@github.com:owner/ssh-only.git";
+		const gitSource = new RepoSourceService();
+		const registration = new RepositoriesService(
+			prisma,
+			gitSource,
+			gitCreds,
+			telemetryStub(),
+		);
+		const head = "a".repeat(40);
+		vi.spyOn(gitSource, "validate").mockImplementation(async (src) => {
+			if (src.credential?.envInput(src.source).source !== "machine")
+				throw Error("SSH key required");
+			return { branch: "main", head };
+		});
+		const host = vi.fn(async (input: string) =>
+			input.endsWith("/user")
+				? Response.json({ login: "octocat" })
+				: new Response(null, { status: 404 }),
+		);
+		vi.stubGlobal("fetch", host);
+		vi.stubEnv("GH_TOKEN", "fixture-token");
+		try {
+			const { access } = await gitCreds.checkAccess(
+				{ sourceKind: "url", url, pick: null, connectionId: null },
+				true,
+				"api",
+			);
+			expect(access).toMatchObject({ state: "denied", account: "octocat" });
+			const row = await registration.addSource({ source: url });
+			expect(row).toMatchObject({
+				url,
+				syncHead: head,
+				syncBranch: "main",
+				syncError: null,
+			});
+		} finally {
+			vi.unstubAllGlobals();
+			vi.unstubAllEnvs();
+		}
+	});
+
+	it("reads an HTTPS project's existing mirror offline, without any credential lookup", async () => {
+		const url = "https://git.invalid/o/offline.git";
+		const work = folderRepo("offline-work", "main");
+		const h1 = git(work, "rev-parse", "HEAD");
+		git(work,"commit","--allow-empty","-qm","mirror advanced");
+		const h2 = git(work, "rev-parse", "HEAD");
+		const mirror = mirrorPathFor(url);
+		mkdirSync(join(mirror, ".."), { recursive: true });
+		git(env.root, "clone", "-q", "--mirror", work, mirror);
+		const row = await prisma.repository.create({
+			data: { sourceKind: "url", url, fullName: "o/offline", defaultBranch: "main",syncHead:h1 },
+		});
+		const lookups = [
+			vi.spyOn(gitCreds, "withAccess"),
+			vi.spyOn(gitCreds, "checkAccess"),
+			vi.spyOn(gitCreds, "remoteCredential"),
+			vi.spyOn(gitCreds, "resolveForUse"),
+		];
+
+		const base = await runBase(row.id);
+
+		expect(base).toEqual({ workspace: "worktree", branch: "main", head: h2 });
+		expect(lookups.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0, 0]);
+		lookups.forEach((spy) => spy.mockRestore());
 	});
 });

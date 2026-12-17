@@ -9,6 +9,7 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	ConnectSourceResponseSchema,
+	GitAccessSchema,
 	GitHostViewSchema,
 	HostImagesToggleSchema,
 	HostRepositoriesInputSchema,
@@ -51,6 +52,16 @@ export const sourcesContract = {
 		})
 		.input(SourceDraftSchema)
 		.output(ConnectSourceResponseSchema),
+
+	gitAccess: oc
+		.route({
+			method: "GET",
+			path: "/sources/git-access/{id}",
+			summary: "Check a project's Git remote and host sign-in",
+			tags: ["sources"],
+		})
+		.input(z.object({ id: z.string().uuid() }))
+		.output(GitAccessSchema),
 
 	gitHosts: oc
 		.route({

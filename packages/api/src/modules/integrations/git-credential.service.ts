@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Injectable, Logger } from "@nestjs/common";
-/**
- * Which credential git uses for one repository, decided before git runs (#848): the pin, else the one saved token for the host, else an env token, else the
- * machine's own git, else public. An unpinned token that is refused falls through once.
- */
-import { codeHostOrder } from "@prismalens/config/code-hosts";
+import { CODE_HOSTS, codeHostOrder } from "@prismalens/config/code-hosts";
 import type { GitHostView } from "@prismalens/contracts/schemas";
 import { isLegacyTemplateId } from "@prismalens/integrations";
 import * as clock from "../../core/clock.js";
@@ -20,6 +16,7 @@ import {
 	isSshUrl,
 	normalizeGitHost,
 	repoLabel,
+	repoPath,
 	shownRepoUrl,
 	urlHost,
 } from "../../core/harness/git-credential.js";
@@ -39,6 +36,16 @@ import {
 } from "../../core/harness/git-spawn.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
+import {
+	type CheckedAccess,
+	cliPath,
+	cliToken,
+	GitHostRateLimit,
+	gitReach,
+	originOf,
+	supported,
+	verify,
+} from "./git-access.js";
 import { type HostToken, pickOf, readHostToken } from "./host-token.js";
 import { IntegrationsService } from "./integrations.service.js";
 import { shownError } from "./source-query.js";
@@ -142,10 +149,449 @@ interface Resolution {
 type ProbeResult =
 	| { kind: "none" }
 	| { kind: "timeout" }
-	| { kind: "machine"; display: GitCredentialDisplay };
+	| {
+			kind: "machine";
+			credential: GitCredential;
+			display: GitCredentialDisplay;
+	  };
 
 @Injectable()
 export class GitCredentialService {
+	private readonly checks = new Map<
+		string,
+		{ at: number; value: Promise<CheckedAccess>; preferred?: GitCredential }
+	>();
+
+	async projectAccess(id: string) {
+		const repo = await this.prisma.repository.findUniqueOrThrow({
+			where: { id },
+		});
+		return (
+			await this.checkAccess(
+				{
+					sourceKind: repo.sourceKind === "folder" ? "folder" : "url",
+					url: repo.url,
+					connectionId: repo.connectionId,
+					pick: pickOf(repo.metadata),
+				},
+				true,
+			)
+		).access;
+	}
+
+	checkAccess(
+		ref: GitRepoRef,
+		refresh = false,
+		purpose: "repository" | "api" = "repository",
+	): Promise<CheckedAccess> {
+		const key = [ref.sourceKind, ref.url, ref.pick].join("\0");
+		const cacheKey = purpose === "repository" ? key : key + "\0api";
+		const hit = this.checks.get(cacheKey);
+		if (refresh) this.checks.delete(key + "\0api");
+		if (!refresh && hit && clock.now() - hit.at < 30_000) return hit.value;
+		const value = this.walk(ref, purpose).catch(
+			(error: unknown): CheckedAccess => ({
+				credential: new GitCredential(PUBLIC),
+				access: {
+					state: error instanceof GitFailure ? "denied" : "unknown",
+					fix:
+						error instanceof GitFailure
+							? error.message
+							: "Could not check access. Refresh to try again.",
+				},
+			}),
+		);
+		if (this.checks.size >= 128) this.checks.clear();
+		this.checks.set(cacheKey, { at: clock.now(), value });
+		// Only a completed check can suggest a credential. Git never waits on an API probe.
+		void value.then(({ credential, access }) => {
+			const entry = this.checks.get(cacheKey);
+			if (
+				entry?.value === value &&
+				access.canRead &&
+				access.state !== "unknown"
+			)
+				entry.preferred = credential;
+		});
+		return value;
+	}
+
+	private async choices(
+		ref: GitRepoRef,
+		url: string,
+		host: string,
+		cli: "gh" | "glab",
+		path: string | undefined,
+		transport = false,
+	) {
+		const tokens = await this.tokens();
+		const pinned =
+			ref.pick &&
+			tokens.find((t) => t.connectionId === ref.pick && t.host === host);
+		if (pinned && !usable(pinned))
+			throw new GitFailure(
+				expired(pinned) ? "token-expired" : "token-rejected",
+				"Pinned token " +
+					pinned.label +
+					" is unavailable. Replace it or set Auto.",
+				"replace-token",
+			);
+		const candidates = hostTokens(tokens, host).filter((t) => usable(t));
+		if (pinned)
+			return [
+				() =>
+					new GitCredential(tokenDisplay(pinned), pinned.token, {
+						host,
+						effectiveUrl: url,
+					}),
+			];
+		const env = envTokenFor(host);
+		const https = isSshUrl(url) ? "https://" + host + "/" + repoPath(url) : url;
+		const machine = (via: string, token: string) =>
+			new GitCredential(
+				{
+					source: "machine",
+					label: via,
+					via,
+					fingerprint: this.fingerprint(host, token),
+				},
+				undefined,
+				{ host, effectiveUrl: url, machineToken: token },
+			);
+		return [
+			...candidates.map(
+				(t) => () =>
+					new GitCredential(tokenDisplay(t), t.token, {
+						host,
+						effectiveUrl: url,
+					}),
+			),
+			() =>
+				env
+					? new GitCredential(
+							{
+								source: "env",
+								label: "env " + env.variable,
+								envVar: env.variable,
+								via: env.variable,
+								fingerprint: this.fingerprint(host, env.token),
+							},
+							env.token,
+							{ host, effectiveUrl: url },
+						)
+					: undefined,
+			async () => {
+				if (!path) return;
+				const token = await cliToken(path, cli, host);
+				return token ? machine(cli, token) : undefined;
+			},
+			async () => {
+				const helper = await this.probe(https, host, undefined, url);
+				if (transport && helper.kind !== "machine")
+					return (await this.urlConfig("credential.helper", url))
+						? new GitCredential(
+								{
+									source: "machine",
+									label: "machine git",
+									via: "Git credential helper",
+								},
+								undefined,
+								{ effectiveUrl: url },
+							)
+						: undefined;
+				if (helper.kind === "timeout") throw new Error("Git timed out");
+				if (helper.kind === "machine") return helper.credential;
+				return;
+			},
+		];
+	}
+
+	// PR polling reads the host API without opening a second Git connection on every poll.
+	private async walk(
+		ref: GitRepoRef,
+		purpose: "repository" | "api",
+	): Promise<CheckedAccess> {
+		const folder = ref.sourceKind === "folder";
+		const url = folder
+			? await originOf(ref.url).catch((error: unknown) => {
+					if (
+						!(error instanceof GitSpawnError) ||
+						error.timedOut ||
+						!/no such remote|not a git repository/i.test(error.stderr)
+					)
+						throw error;
+					return "";
+				})
+			: ref.url === "https://" + urlHost(ref.url) + "/"
+				? ref.url
+				: await this.effectiveUrl(ref.url, true);
+		const host = urlHost(url);
+		const cli = supported(url);
+		if (!host || !cli)
+			return {
+				credential: new GitCredential(FOLDER),
+				access: {
+					state: "local",
+					fix: url
+						? "No supported Git host."
+						: "Local only. No remote configured.",
+				},
+			};
+		const root = "https://" + host + "/";
+		const target = url === root ? undefined : url;
+		const path = cliPath(cli);
+		const base = { host, cli: path ? cli : undefined };
+		const anonymous = new GitCredential(
+			isSshUrl(url) ? SSH : PUBLIC,
+			undefined,
+			{ effectiveUrl: url },
+		);
+		const options = await this.choices(ref, url, host, cli, path);
+		const ssh = isSshUrl(url);
+		const sshRead =
+			ssh && purpose === "repository"
+				? await gitReach(url, anonymous)
+				: undefined;
+		let unknown = false;
+		let rateLimited = false;
+		let denied: CheckedAccess | undefined;
+		let readable: CheckedAccess | undefined;
+		let gitOnly: GitCredential | undefined;
+		for (const get of options) {
+			try {
+				const credential = await get();
+				if (!credential) continue;
+				const via =
+					credential.display.source === "connection"
+						? credential.display.label
+						: credential.display.via;
+				const access = await verify(host, target, credential, via).catch(
+					(error: unknown) => {
+						unknown = true;
+						rateLimited ||= error instanceof GitHostRateLimit;
+						return null;
+					},
+				);
+				if (!access) {
+					if (
+						!ssh &&
+						purpose === "repository" &&
+						target &&
+						(await gitReach(url, credential))
+					)
+						gitOnly ??= credential;
+					continue;
+				}
+				if (access.state === "denied") {
+					denied ??= { credential: anonymous, access: { ...base, ...access } };
+					continue;
+				}
+				if (!target) return { access: { ...base, ...access }, credential };
+				const canRead =
+					purpose === "api"
+						? true
+						: ssh
+							? sshRead
+							: await gitReach(url, credential);
+				if (canRead === undefined) {
+					unknown = true;
+					continue;
+				}
+				if (!canRead) {
+					denied ??= {
+						credential,
+						access: {
+							...base,
+							...access,
+							state: "denied",
+							canRead,
+							fix: ssh
+								? "Check your SSH key for " + host + "."
+								: "Give " +
+									access.account +
+									" Git read access to this repository.",
+						},
+					};
+					continue;
+				}
+				const result = { credential, access: { ...base, ...access, canRead } };
+				if (ssh && purpose === "repository") {
+					result.access.via = via + " (API only)";
+					result.access.canPush = undefined;
+					result.access.fix = "Git reads via SSH. Push access is unverified.";
+				}
+				if (access.canPush !== false && access.canOpenPr !== false)
+					return result;
+				readable ??= result;
+			} catch {
+				unknown = true;
+			}
+		}
+		if (readable) return readable;
+		const canRead =
+			!!gitOnly ||
+			(target && purpose === "repository" && (ssh || !ref.pick)
+				? ssh
+					? sshRead
+					: await gitReach(url, anonymous)
+				: false);
+		if (unknown || canRead === undefined)
+			return {
+				credential: gitOnly ?? anonymous,
+				access: {
+					...base,
+					canRead,
+					state: "unknown",
+					fix: rateLimited
+						? "Git host rate limit reached. Try again later."
+						: "Could not check access. Refresh to try again.",
+				},
+			};
+		if (gitOnly)
+			return {
+				credential: gitOnly,
+				access: {
+					...base,
+					state: "signed-out",
+					canRead: true,
+					via: gitOnly.display.via,
+					fix: "Git can read this repository. Sign in for pull requests.",
+				},
+			};
+		if (!canRead && denied) return denied;
+		return {
+			credential: anonymous,
+			access: {
+				...base,
+				state: canRead && !isSshUrl(url) ? "public" : "signed-out",
+				canRead,
+				fix: canRead
+					? "Sign in for pull requests."
+					: target
+						? `Check the URL or sign in to ${host}.`
+						: `Sign in to ${host}.`,
+			},
+		};
+	}
+
+	async remoteCredential(
+		ref: GitRepoRef,
+		signal?: AbortSignal,
+	): Promise<GitCredential> {
+		signal?.throwIfAborted();
+		if (ref.sourceKind === "folder") return this.resolveForUse(ref, signal);
+		const { credential, access } = await this.checkAccess(ref, false, "api");
+		if (access.state === "local") return this.resolveForUse(ref, signal);
+		signal?.throwIfAborted();
+		if (
+			access.state === "unknown" ||
+			(ref.pick && access.state !== "ready" && access.state !== "read-only")
+		)
+			throw new GitFailure(
+				access.state === "unknown" ? "unreachable" : "no-access",
+				access.fix ?? "Check the selected Git account.",
+			);
+		if (credential.display.connectionId)
+			await this.markUsed(credential.display.connectionId);
+		return credential;
+	}
+
+	// Git decides whether a read works. Host checks only provide a preference or explain a refusal.
+	async withAccess<T>(
+		ref: GitRepoRef,
+		fn: (cred: GitCredential) => Promise<T>,
+		signal?: AbortSignal,
+	) {
+		signal?.throwIfAborted();
+		if (ref.sourceKind === "folder")
+			return this.withCredential(ref, fn, signal);
+		const url = await this.effectiveUrl(ref.url, true);
+		const cli = supported(url);
+		const host = urlHost(url);
+		if (!host || !cli || isSshUrl(url))
+			return this.withCredential(ref, fn, signal);
+		const choices = await this.choices(ref, url, host, cli, cliPath(cli), true);
+		const key = [ref.sourceKind, ref.url, ref.pick].join("\0");
+		const cached = this.checks.get(key);
+		const recent =
+			!ref.pick && cached && clock.now() - cached.at < 30_000
+				? cached.preferred
+				: undefined;
+		const anonymous = new GitCredential(PUBLIC, undefined, {
+			effectiveUrl: url,
+		});
+		if (!ref.pick) choices.push(() => anonymous);
+		if (recent?.effectiveUrl === url) choices.unshift(() => recent);
+		const tried = new Set<string>();
+		let failure: GitFailure | undefined;
+		const refused: GitCredential[] = [];
+		for (const get of choices) {
+			signal?.throwIfAborted();
+			let cred: GitCredential | undefined;
+			try {
+				cred = await get();
+			} catch {
+				continue;
+			}
+			if (!cred || tried.has(cred.key)) continue;
+			tried.add(cred.key);
+			signal?.throwIfAborted();
+			try {
+				const result = await fn(cred);
+				if (cred.display.connectionId)
+					await this.markUsed(cred.display.connectionId);
+				return { result, credential: cred.display };
+			} catch (error) {
+				if (!(error instanceof GitFailure)) throw error;
+				if (
+					![
+						...FALL_THROUGH_ON,
+						"not-found",
+						"machine-rejected",
+						"no-credential",
+						"token-expired",
+					].includes(error.code)
+				)
+					throw error;
+				this.checks.delete(key);
+				this.checks.delete(key + "\0api");
+				failure ??= error;
+				if (cred.authorization(url, "bearer")) refused.push(cred);
+				await this.recordFailure(cred, error);
+			}
+		}
+		signal?.throwIfAborted();
+		for (const candidate of refused) {
+			signal?.throwIfAborted();
+			const detail = await verify(
+				host,
+				url,
+				candidate,
+				candidate.display.via,
+			).catch((error: unknown) => {
+				if (error instanceof GitHostRateLimit)
+					throw new GitFailure("unreachable", error.message);
+				return null;
+			});
+			if (detail?.state === "denied" && detail.fix)
+				throw new GitFailure("no-access", detail.fix);
+			if (detail?.account)
+				throw new GitFailure(
+					"no-access",
+					"Git could not read this repository as " +
+						detail.account +
+						". Check Git read access.",
+				);
+		}
+		throw (
+			failure ??
+			new GitFailure(
+				"no-access",
+				"Check the repository URL or sign in to " + host + ".",
+			)
+		);
+	}
+
 	private readonly logger = new Logger(GitCredentialService.name);
 	private readonly cache = new Map<
 		string,
@@ -184,6 +630,7 @@ export class GitCredentialService {
 	invalidate(): void {
 		this.cache.clear();
 		this.urls.clear();
+		this.checks.clear();
 	}
 
 	/** For a git call. Writes Connection.lastUsedAt for a token; throws GitCredentialAmbiguousError or a GitFailure for an unusable pinned token. */
@@ -244,7 +691,12 @@ export class GitCredentialService {
 	}
 
 	/** Every git host a token, a repository or an env token names, with what each step holds (#848). */
-	async hosts(env: NodeJS.ProcessEnv = process.env): Promise<GitHostView[]> {
+	async hosts(
+		env: NodeJS.ProcessEnv = process.env,
+		verifyAccess = false,
+	): Promise<GitHostView[]> {
+		// Returning from CLI login also changes which account a repository retry can use.
+		if (verifyAccess) this.checks.clear();
 		const [tokens, rows] = await Promise.all([
 			this.tokens(),
 			this.prisma.repository.findMany({
@@ -280,6 +732,9 @@ export class GitCredentialService {
 		const hosts = [
 			...new Set([
 				...tokens.map((t) => t.host),
+				...(verifyAccess
+					? CODE_HOSTS.filter((c) => c.facts.cli).map((c) => c.facts.host)
+					: []),
 				...repos.map((r) => r.host),
 				...envHosts,
 			]),
@@ -309,6 +764,20 @@ export class GitCredentialService {
 				if (helper) order.push("machine");
 				return {
 					host,
+					access:
+						verifyAccess && supported("https://" + host + "/")
+							? (
+									await this.checkAccess(
+										{
+											sourceKind: "url",
+											url: "https://" + host + "/",
+											pick: null,
+											connectionId: null,
+										},
+										true,
+									)
+								).access
+							: undefined,
 					order,
 					stored: stored.map((t) => ({
 						connectionId: t.connectionId,
@@ -576,6 +1045,7 @@ export class GitCredentialService {
 		effectiveUrl: string,
 		host: string,
 		signal?: AbortSignal,
+		transport = effectiveUrl,
 	): Promise<ProbeResult> {
 		const helper = await this.urlConfig("credential.helper", effectiveUrl);
 		if (!helper) return { kind: "none" };
@@ -585,7 +1055,7 @@ export class GitCredentialService {
 		const path = u.pathname.replace(/^\/+/, "");
 		const input = `protocol=${u.protocol.replace(/:$/, "")}\nhost=${host}\n${useHttpPath && path ? `path=${path}\n` : ""}\n`;
 		let username = "";
-		let answered = false;
+		let password = "";
 		try {
 			await spawnGit(["credential", "fill"], {
 				...outsideRepository(
@@ -596,7 +1066,7 @@ export class GitCredentialService {
 				input,
 				onStdoutLine: (line) => {
 					if (line.startsWith("username=")) username = line.slice(9);
-					else if (line.startsWith("password=")) answered = true;
+					else if (line.startsWith("password=")) password = line.slice(9);
 				},
 			});
 		} catch (err) {
@@ -605,10 +1075,25 @@ export class GitCredentialService {
 				return { kind: "timeout" };
 			return { kind: "none" };
 		}
-		if (!answered) return { kind: "none" };
+		if (!password) return { kind: "none" };
 		const detail = [helperName(helper), username].filter(Boolean).join(", ");
 		return {
 			kind: "machine",
+			credential: new GitCredential(
+				{
+					source: "machine",
+					label: "Git credential helper",
+					via: "Git credential helper",
+					fingerprint: this.fingerprint(host, password),
+				},
+				undefined,
+				{
+					host,
+					effectiveUrl: transport,
+					machineToken: password,
+					useHelper: true,
+				},
+			),
 			display: {
 				source: "machine",
 				label: detail ? `machine git (${detail})` : "machine git",

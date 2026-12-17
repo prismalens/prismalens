@@ -19,12 +19,15 @@ export const github = defineCodeHost({
 		},
 	],
 	facts: {
+		installCli: "https://cli.github.com/",
+		cli: "gh",
 		host: "github.com",
 		api: {
 			cloud: "https://api.github.com",
 			selfManaged: "https://{host}/api/v3",
 		},
-		tokenPage: "https://github.com/settings/personal-access-tokens/new",
+		tokenPage:
+			"https://github.com/settings/personal-access-tokens/new?name=PrismaLens&contents=read&pull_requests=read",
 		fields: [
 			{
 				name: "token",

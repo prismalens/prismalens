@@ -18,6 +18,14 @@ import { useEffect, useMemo } from "react";
 import { orpc } from "../orpc-client";
 import { serviceKeys } from "./use-services-orpc";
 
+export function useGitAccess(id: string) {
+	return useQuery({
+		...orpc.sources.gitAccess.queryOptions({ input: { id } }),
+		refetchOnWindowFocus: "always",
+		refetchOnMount: "always",
+	});
+}
+
 export const repositoryKeys = {
 	all: () => orpc.repositories.key(),
 	lists: () => orpc.repositories.list.key(),

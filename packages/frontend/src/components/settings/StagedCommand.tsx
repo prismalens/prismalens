@@ -54,6 +54,9 @@ export function useCanStage(line: string): boolean {
  */
 export function StagedCommand({
 	agents,
+	onEnd,
+	onStage,
+	accessibleLabel,
 	agentInstance,
 	command,
 	label,
@@ -63,6 +66,9 @@ export function StagedCommand({
 	className,
 }: {
 	agents: readonly string[];
+	onEnd?: () => void;
+	onStage?: () => void;
+	accessibleLabel?: string;
 	/** The isolated instance the command runs in; its own check follows (#1398). */
 	agentInstance?: string;
 	command: string;
@@ -90,12 +96,15 @@ export function StagedCommand({
 	return (
 		<>
 			<Button
+				type="button"
+				aria-label={accessibleLabel}
 				variant="secondary"
 				size="sm"
 				className={cn("relative z-10", className)}
 				onClick={() => {
-					terminalStore.stage(line, { fresh: true, onEnd: recheck });
+					terminalStore.stage(line, { fresh: true, onEnd: onEnd ?? recheck });
 					sent?.();
+					onStage?.();
 				}}
 				data-testid={testId}
 			>

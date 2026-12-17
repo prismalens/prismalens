@@ -229,16 +229,10 @@ export function envTokenFor(
 	if (env.GH_HOST && normalizeGitHost(env.GH_HOST) === h)
 		return first("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN");
 	if (
-		h === "gitlab.com" ||
-		(env.GITLAB_HOST && normalizeGitHost(env.GITLAB_HOST) === h)
+		h === (env.GITLAB_HOST ? normalizeGitHost(env.GITLAB_HOST) : "gitlab.com")
 	)
 		return first("GITLAB_TOKEN");
 	return null;
-}
-
-/** A token-bearing source: a saved connection or an env token. */
-export function isTokenSource(source: GitCredentialSource): boolean {
-	return source === "connection" || source === "env";
 }
 
 /** The short helper name for a label, or null when the first word is quoted or escaped. */
@@ -263,16 +257,28 @@ export class GitCredential {
 	readonly effectiveUrl?: string;
 	#token?: string;
 	#host?: string;
+	#useHelper: boolean;
 
 	constructor(
 		display: GitCredentialDisplay,
 		token?: string,
-		opts: { effectiveUrl?: string; host?: string } = {},
+		opts: {
+			effectiveUrl?: string;
+			host?: string;
+			machineToken?: string;
+			useHelper?: boolean;
+		} = {},
 	) {
 		this.display = display;
 		if (opts.effectiveUrl) this.effectiveUrl = opts.effectiveUrl;
-		this.#token = token;
+		this.#token =
+			display.source === "machine" && opts.host
+				? opts.machineToken
+				: display.source === "connection" || display.source === "env"
+					? token
+					: undefined;
 		this.#host = opts.host;
+		this.#useHelper = !!opts.useHelper;
 	}
 
 	/** The Authorization value for an https URL on the token's own host, else undefined: `Basic` for git, `Bearer` for a host's REST API. */
@@ -280,19 +286,19 @@ export class GitCredential {
 		effectiveUrl: string,
 		scheme: "basic" | "bearer" = "basic",
 	): string | undefined {
-		if (!isTokenSource(this.display.source) || !this.#token) return undefined;
+		if (!this.#token) return undefined;
 		if (!/^https:\/\//i.test(effectiveUrl)) return undefined;
 		const url = new URL(effectiveUrl);
 		if (this.#host && url.host.toLowerCase() !== this.#host) return undefined;
 		if (scheme === "bearer") return `Bearer ${this.#token}`;
+		if (this.#useHelper) return undefined;
 		const user = tokenUsernameFor(url.hostname);
 		return `Basic ${Buffer.from(`${user}:${this.#token}`).toString("base64")}`;
 	}
 
 	/** The token's host's REST authorization, as its code-host scheme applies it, for its own API origin only (#1024 E). */
 	apiAuthorization(apiUrl: string): string | undefined {
-		if (!isTokenSource(this.display.source) || !this.#token || !this.#host)
-			return undefined;
+		if (!this.#token || !this.#host) return undefined;
 		let url: URL;
 		try {
 			url = new URL(apiUrl);
@@ -316,7 +322,7 @@ export class GitCredential {
 	envInput(url: string): Pick<GitEnvInput, "source" | "authHeader" | "scope"> {
 		const target = this.effectiveUrl ?? url;
 		const authHeader = this.authHeader(target);
-		if (isTokenSource(this.display.source) && authHeader) {
+		if (authHeader) {
 			const u = new URL(target);
 			return {
 				source: "connection",
@@ -331,7 +337,7 @@ export class GitCredential {
 
 	/** Two calls with the same key may share one mirror fetch. */
 	get key(): string {
-		return `${this.display.source}:${this.display.connectionId ?? ""}|${this.display.via}`;
+		return `${this.display.source}:${this.display.connectionId ?? (this.display.source === "machine" ? this.display.fingerprint : undefined) ?? ""}|${this.display.via}`;
 	}
 
 	toJSON(): GitCredentialDisplay {

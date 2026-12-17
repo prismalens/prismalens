@@ -52,12 +52,7 @@ import {
 import type { PullRequest as PullRequestRow } from "@prismalens/database";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import * as clock from "../../core/clock.js";
-import { gitEnv } from "../../core/harness/git-env.js";
-import {
-	GIT_PROBE_TIMEOUT_MS,
-	outsideRepository,
-	spawnGit,
-} from "../../core/harness/git-spawn.js";
+import { GitFailure } from "../../core/harness/git-failure.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	EVENT_BUS,
@@ -67,6 +62,7 @@ import {
 } from "../../infrastructure/dispatch/event-bus.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { ImagesService } from "../images/images.service.js";
+import { originOf } from "../integrations/git-access.js";
 import {
 	GitCredentialService,
 	type GitRepoRef,
@@ -757,9 +753,10 @@ export class PullRequestsService implements OnModuleInit {
 
 	private async authorizationFor(remote: Remote): Promise<string | undefined> {
 		try {
-			const cred = await this.credentials.resolveForUse(remote.ref);
-			return cred.authorization(cred.effectiveUrl ?? remote.gitUrl, "bearer");
+			const cred = await this.credentials.remoteCredential(remote.ref);
+			return cred.authorization(`https://${remote.host}/`, "bearer");
 		} catch (e) {
+			if (e instanceof GitFailure) throw e;
 			// The machine-git and public tiers read a public repository without a header.
 			this.logger.debug?.(
 				`No token for ${remote.host}: ${e instanceof Error ? e.message : String(e)}`,
@@ -1301,7 +1298,9 @@ export class PullRequestsService implements OnModuleInit {
 		remotes: Remote[],
 	): Promise<Remote | null> {
 		const url =
-			repo.sourceKind === "folder" ? await originOf(repo.dir) : repo.url;
+			repo.sourceKind === "folder"
+				? await originOf(repo.dir).catch(() => null)
+				: repo.url;
 		if (!url) return null;
 		const r = remoteOf("", url);
 		return r
@@ -1364,7 +1363,10 @@ export class PullRequestsService implements OnModuleInit {
 		});
 		const out: Remote[] = [];
 		for (const r of repos) {
-			const url = r.sourceKind === "folder" ? await originOf(r.url) : r.url;
+			const url =
+				r.sourceKind === "folder"
+					? await originOf(r.url).catch(() => null)
+					: r.url;
 			if (!url) continue;
 			const known = remoteOf(r.id, url);
 			if (!known) continue;
@@ -1386,24 +1388,6 @@ export class PullRequestsService implements OnModuleInit {
 			});
 		}
 		return out;
-	}
-}
-
-/** A folder's `origin` URL, or null when it has none. */
-async function originOf(dir: string): Promise<string | null> {
-	try {
-		const { stdout } = await spawnGit(
-			["-C", dir, "remote", "get-url", "origin"],
-			{
-				...outsideRepository(
-					gitEnv({ source: "machine", coreSshCommand: null }),
-				),
-				timeoutMs: GIT_PROBE_TIMEOUT_MS,
-			},
-		);
-		return stdout.trim() || null;
-	} catch {
-		return null;
 	}
 }
 

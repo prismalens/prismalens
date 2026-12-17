@@ -948,7 +948,7 @@ export class DispatchService
 							})
 						: null;
 				const { result: snap, credential } =
-					await this.gitCredentials.withCredential(
+					await this.gitCredentials.withAccess(
 						{
 							sourceKind: ref.sourceKind,
 							url: ref.url,

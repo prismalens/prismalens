@@ -59,6 +59,7 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
 	},
 	{ tab: "usage", label: "Usage" },
 	{ tab: "sources", label: "Sources" },
+	{ tab: "gitHosts", label: "Git hosts" },
 	{ tab: "about", label: "About", pages: ["about", "telemetry"] },
 ];
 

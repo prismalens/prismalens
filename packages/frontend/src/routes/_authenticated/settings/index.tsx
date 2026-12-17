@@ -67,6 +67,10 @@ const SECTIONS: Record<SettingsTab, { title: string; intro?: string }> = {
 		intro:
 			"Where a run checks out the code, and what is left of it afterwards.",
 	},
+	gitHosts: {
+		title: "Git hosts",
+		intro: "Which account PrismaLens uses to read code and pull requests.",
+	},
 	sources: { title: "Sources", intro: "What a run reads before it starts." },
 	notifications: {
 		title: "Notifications",

@@ -109,7 +109,7 @@ function setup(
 		}),
 	};
 	const credentials = {
-		resolveForUse: vi.fn(async () => ({
+		remoteCredential: vi.fn(async () => ({
 			effectiveUrl: "https://github.com/cli/cli.git",
 			authorization: (url: string, scheme: string) =>
 				opts.token === false
@@ -666,7 +666,7 @@ describe("PullRequestsService edges", () => {
 
 	it("reads without a header when the credential cannot be resolved, and ignores a bad plan", async () => {
 		const { svc, credentials, host, db } = setup();
-		credentials.resolveForUse.mockRejectedValueOnce(new Error("ambiguous"));
+		credentials.remoteCredential.mockRejectedValueOnce(new Error("ambiguous"));
 		await svc.readAgentEvents(RUN, [
 			step("no links here"),
 			{

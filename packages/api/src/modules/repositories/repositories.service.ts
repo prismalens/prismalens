@@ -43,6 +43,7 @@ import {
 	leaseNear,
 	liveIn,
 } from "../../infrastructure/dispatch/folder-lock.js";
+import { supported } from "../integrations/git-access.js";
 import {
 	GitCredentialService,
 	pickOf,
@@ -152,6 +153,8 @@ export class RepositoriesService {
 				existing?.connectionId ?? null,
 				pickOf(existing?.metadata),
 			);
+			if (sync.syncError && supported(source))
+				throw new BadRequestException(sync.syncError);
 		}
 
 		// A plain folder's runs work in the folder itself, so a sub-path would be ignored (#1020).
@@ -322,7 +325,7 @@ export class RepositoriesService {
 			syncError: null,
 		};
 		try {
-			const { result: check } = await this.gitCredentials.withCredential(
+			const { result: check } = await this.gitCredentials.withAccess(
 				{ sourceKind: "url", url, connectionId, pick },
 				(credential) =>
 					this.repoSource.validate({ kind: "url", source: url, credential }),
@@ -404,32 +407,34 @@ export class RepositoriesService {
 		if (!repo) return null;
 		if (repo.plain) return { workspace: "folder", branch: null, head: "" };
 		const kind = repo.sourceKind === "folder" ? "folder" : "url";
-		const read = (credential?: GitCredential) =>
-			this.repoSource.runBase(
-				{
-					kind,
-					source: repo.url,
-					defaultBranch: repo.defaultBranch,
-					credential,
-				},
-				undefined,
-				{ fetch: false },
-			);
-		// A missing mirror is cloned with the row's own credential, as validateUrl reads it.
-		const base = await (kind === "folder"
-			? read()
-			: this.gitCredentials
-					.withCredential(
-						{
-							sourceKind: "url",
-							url: repo.url,
-							connectionId: repo.connectionId,
-							pick: pickOf(repo.metadata),
-						},
-						read,
-					)
-					.then((r) => r.result)
-		).catch(() => null);
+		const source = {
+			kind,
+			source: repo.url,
+			defaultBranch: repo.defaultBranch,
+		} as const;
+		const base =
+			kind === "folder"
+				? await this.repoSource.runBase(source).catch(() => null)
+				: await this.repoSource.runBase(source, undefined, {
+						fetch: false,
+						onMissing: async () =>
+							(
+								await this.gitCredentials.withAccess(
+									{
+										sourceKind: "url",
+										url: repo.url,
+										connectionId: repo.connectionId,
+										pick: pickOf(repo.metadata),
+									},
+									(credential) =>
+										this.repoSource.runBase(
+											{ ...source, credential },
+											undefined,
+											{ fetch: false },
+										),
+								)
+							).result,
+					});
 		const workIn = WorkInSchema.safeParse(repo.workIn).data;
 		return {
 			workspace: "worktree",

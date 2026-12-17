@@ -21,6 +21,7 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", async (importOriginal) => ({
 	...(await importOriginal<
 		typeof import("@/lib/api/hooks/use-repositories-orpc")
 	>()),
+	useGitAccess: () => ({ isPending: true }),
 	useRepository: () => ({
 		data: {
 			id: "r1",

@@ -464,6 +464,39 @@ describe("ChangeEventsService", () => {
 		]);
 	});
 
+	it("reports the host rate limit in the changes view after Git refuses the read", async () => {
+		const id = await incidentFor([
+			{ url: "https://github.com/owner/limited.git", sourceKind: "url" },
+		]);
+		const gitRead = vi
+			.spyOn(RepoSourceService.prototype, "gitDir")
+			.mockRejectedValue(new GitFailure("no-access", "Git refused"));
+		const host = vi.fn(async () => new Response(null, { status: 429 }));
+		vi.stubGlobal("fetch", host);
+		vi.stubEnv("GH_TOKEN", "fixture-token");
+		try {
+			const changes = await service.forIncident(id, { limit: 3 });
+			expect(gitRead).toHaveBeenCalled();
+			expect(host).toHaveBeenCalledWith(
+				"https://api.github.com/user",
+				expect.objectContaining({
+					headers: { Authorization: "Bearer fixture-token" },
+				}),
+			);
+			expect(changes?.sources[0]).toMatchObject({
+				status: "failed",
+				problem: {
+					code: "rate-limited",
+					message: "Git host rate limit reached. Try again later.",
+				},
+			});
+		} finally {
+			vi.unstubAllGlobals();
+			vi.unstubAllEnvs();
+			gitRead.mockRestore();
+		}
+	});
+
 	it("maps git's failures to what the user can do", () => {
 		expect(
 			problemOf(new GitFailure("other", "The requested URL returned error: 429")),
