@@ -76,6 +76,7 @@ if (harness === "local") {
  * proof the harness executed in the clone.
  */
 const CWD_PROBE_BASENAME = "PRISMALENS_CWD_PROBE.txt";
+const CWD_PROBE_COMMAND = `node -p "require('fs').readFileSync('./${CWD_PROBE_BASENAME}','utf8')"`;
 const nonce = randomBytes(16).toString("hex");
 const cwdProbeFile = join(cloneDir, CWD_PROBE_BASENAME);
 const removeCwdProbe = (): void => {
@@ -135,7 +136,7 @@ try {
 		process.exit(1);
 	}, timeoutMs);
 
-	// At Auto, which approves the agent's asks; an alert-started run would refuse them (#818).
+	// Auto leaves `node -p` to a person (it can run anything), so the script approves that one command.
 	const before = stub?.count() ?? 0;
 	turns.first.ran = true;
 	for await (const ev of runInvestigation({
@@ -148,6 +149,13 @@ try {
 		cwd: cloneDir,
 		runDir,
 		env: process.env,
+		permission: (req, ctx) => {
+			const raw = req.toolCall?.rawInput as { command?: unknown } | undefined;
+			const allow = optionOf(req, "allow");
+			return raw?.command === CWD_PROBE_COMMAND && allow
+				? { allow: true, optionId: allow.optionId, outcome: "approved" }
+				: denyAllPolicy(req, ctx);
+		},
 		...(process.env.PRISMALENS_HARNESS_MODEL
 			? { model: process.env.PRISMALENS_HARNESS_MODEL }
 			: {}),
@@ -156,7 +164,7 @@ try {
 		onSession: (s) => {
 			session = s;
 		},
-		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`node -p "require('fs').readFileSync('./${CWD_PROBE_BASENAME}','utf8')"\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
+		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
 	})) {
 		events.push(ev);
 	}
