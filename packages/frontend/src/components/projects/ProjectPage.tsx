@@ -151,14 +151,16 @@ export function ProjectPage({ id }: { id: string }) {
 												.filter(Boolean)
 												.join(" \u00b7 ")}
 										</span>
-										<Button
-											variant="text"
-											size="sm"
-											disabled={check.isFetching}
-											onClick={() => void check.refetch()}
-										>
-											Refresh
-										</Button>
+										{check.data.state !== "local" && (
+											<Button
+												variant="text"
+												size="sm"
+												disabled={check.isFetching}
+												onClick={() => void check.refetch()}
+											>
+												Refresh
+											</Button>
+										)}
 									</>
 								)}
 								{check.data?.host && (
