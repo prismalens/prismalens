@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import {
+	closeSync,
+	constants,
+	fstatSync,
+	lstatSync,
+	openSync,
+	readFileSync,
+	realpathSync,
+} from "node:fs";
 import { join } from "node:path";
 import type { ThreadFolder } from "./auto-review.js";
 
@@ -23,16 +31,23 @@ function real(p: string): string | null {
 }
 
 function scripts(dir: string): string[] | null {
-	let text: string;
+	let fd: number;
 	try {
-		text = readFileSync(join(dir, "package.json"), "utf8");
+		// Opening a pipe would wait for a writer; Windows has no such flag and no such file.
+		fd = openSync(
+			join(dir, "package.json"),
+			constants.O_RDONLY | (constants.O_NONBLOCK ?? 0),
+		);
 	} catch (e) {
 		return codeOf(e) === "ENOENT" ? null : [];
 	}
 	try {
-		return Object.keys(JSON.parse(text)?.scripts ?? {});
+		if (!fstatSync(fd).isFile()) return [];
+		return Object.keys(JSON.parse(readFileSync(fd, "utf8"))?.scripts ?? {});
 	} catch {
 		return [];
+	} finally {
+		closeSync(fd);
 	}
 }
 

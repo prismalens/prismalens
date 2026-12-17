@@ -753,8 +753,12 @@ describe("levelVerdict at Auto: who reviews", () => {
 		expect(got).toEqual(expected);
 	});
 
-	it("full-access allows all four asks, whoever reviews", () => {
-		const got = Object.entries(actions).map(([k, a]) => [k, levelVerdict({ level: "full-access", reviewer: null }, a)]);
+	it.each([
+		["agent", agent],
+		["rules", rules],
+		["no reviewer", null],
+	])("full-access allows all four asks with %s", (_name, reviewer) => {
+		const got = Object.entries(actions).map(([k, a]) => [k, levelVerdict({ level: "full-access", reviewer }, a)]);
 		expect(got).toEqual(Object.keys(actions).map((k) => [k, allow]));
 	});
 
@@ -763,8 +767,11 @@ describe("levelVerdict at Auto: who reviews", () => {
 	});
 
 	it("an MCP call asks at auto even with the rules reviewer", () => {
-		const mcp = { kind: "other", title: "mcp__srv__tool", rawInput: {} };
-		expect(levelVerdict({ level: "auto", reviewer: rules }, mcp)).toEqual(ask);
+		const state = { level: "auto", reviewer: rules } as const;
+		expect(levelVerdict(state, edit)).toEqual(allow);
+		expect(levelVerdict(state, { ...edit, _meta: { claudeCode: { mcpServer: { name: "srv" } } } })).toEqual(ask);
+		expect(levelVerdict(state, { ...edit, _meta: { is_mcp_tool_call: true } })).toEqual(ask);
+		expect(levelVerdict(state, { ...edit, title: "mcp__srv__write" })).toEqual(ask);
 	});
 
 	it("a read is allowed at auto with no reviewer", () => {
@@ -786,16 +793,18 @@ describe("levelVerdict at Auto: who reviews", () => {
 	});
 
 	it("levelPolicy sets ctx.why to auto_passed_on when the rules pass an ask on, and runs one they allow", async () => {
-		const card = vi.fn(async () => ({ allow: false as const, why: "card", outcome: "denied" as const }));
+		const channel = createAskChannel();
 		const options = [
 			{ optionId: "allow_1", kind: "allow_once" },
 			{ optionId: "reject_1", kind: "reject_once" },
 		] as const;
-		const policy = levelPolicy("auto", { policy: card }, { reviewer: () => rules });
+		const policy = levelPolicy("auto", channel, { reviewer: () => rules });
 		const passedCtx: AskContext = { askId: "a1", signal: new AbortController().signal };
-		await policy({ options: [...options], toolCall: { ...command("git push"), toolCallId: "t1" } }, passedCtx);
+		const passed = policy({ options: [...options], toolCall: { ...command("git push"), toolCallId: "t1" } }, passedCtx);
 		expect(passedCtx.why).toBe("auto_passed_on");
-		expect(card).toHaveBeenCalledTimes(1);
+		expect(channel.pending().map((a) => a.askId)).toEqual(["a1"]);
+		channel.answer("a1", DENY);
+		expect(await passed).toEqual({ allow: false, optionId: "reject_1", outcome: "denied", why: "you denied it" });
 
 		const okCtx: AskContext = { askId: "a2", signal: new AbortController().signal };
 		expect(await policy({ options: [...options], toolCall: { ...command("pnpm test"), toolCallId: "t2" } }, okCtx)).toEqual({
@@ -804,7 +813,7 @@ describe("levelVerdict at Auto: who reviews", () => {
 			outcome: "allowed",
 		});
 		expect(okCtx.why).toBeUndefined();
-		expect(card).toHaveBeenCalledTimes(1);
+		expect(channel.pending()).toEqual([]);
 	});
 });
 
@@ -975,14 +984,17 @@ describe("gateway-read exemption bound to our server (#848, OBJ-011)", () => {
 		});
 		expect(card).toHaveBeenCalledTimes(1);
 
-		card.mockClear();
-		const autoPolicy = levelPolicy("auto", { policy: card }, { gateway: browserGw });
-		expect(await autoPolicy(runScriptAsk, ctx)).toEqual({
+		const channel = createAskChannel();
+		const autoPolicy = levelPolicy("auto", channel, { gateway: browserGw });
+		const atAuto = autoPolicy(runScriptAsk, { ...ctx });
+		expect(channel.pending().map((a) => a.askId)).toEqual(["a1"]);
+		channel.answer("a1", DENY);
+		expect(await atAuto).toEqual({
 			allow: false,
-			why: "card",
+			optionId: "reject",
 			outcome: "denied",
+			why: "you denied it",
 		});
-		expect(card).toHaveBeenCalledTimes(1);
 
 		const fullAccessPolicy = levelPolicy("full-access", { policy: card }, { gateway: browserGw });
 		expect(await fullAccessPolicy(runScriptAsk, ctx)).toEqual({

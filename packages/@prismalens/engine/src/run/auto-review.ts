@@ -182,8 +182,9 @@ function fileChangeAllowed(
 	raw: Record<string, unknown>,
 	f: Folder,
 ): boolean {
-	const from = typeof raw.cwd === "string" ? raw.cwd : f.cwd;
-	if (!inside(from, f.cwd, f)) return false;
+	const start = typeof raw.cwd === "string" ? raw.cwd : f.cwd;
+	if (!inside(start, f.cwd, f)) return false;
+	const from = f.p.resolve(f.cwd, start);
 	const { cwd: _, ...input } = raw;
 	const named = pathsIn(input, "");
 	const shown = shownPaths(action);
@@ -255,6 +256,7 @@ function lineAllowed(line: string, cwd: string, f: Folder): boolean {
 	let at = cwd;
 	let step: string[] = [];
 	let joined: string | null = null;
+	let moved = false;
 	const endStep = (next: string | null): boolean => {
 		const [program, ...args] = step;
 		step = [];
@@ -264,8 +266,11 @@ function lineAllowed(line: string, cwd: string, f: Folder): boolean {
 			if (args.length !== 1 || !to || to === "-" || !pathArg(to, at, f))
 				return false;
 			at = f.p.resolve(at, to);
+			moved = true;
 			return true;
 		}
+		// After `;` or `||` a step also runs when that `cd` failed, from the first folder.
+		if (moved && (joined === ";" || joined === "||")) return false;
 		return program !== undefined && stepAllowed([program, ...args], at, f);
 	};
 	for (let i = 0; i < tokens.length; i++) {
@@ -331,20 +336,27 @@ type Reader = (args: string[], cwd: string, f: Folder) => boolean;
 
 const flagsOf = (args: string[]) => args.filter((a) => a.startsWith("-"));
 
-/** A program that only reads, given flags none of which `refused` matches. */
+/** The options a program is known by here: single letters, then long names split by spaces. */
+const options = (letters: string, names = ""): RegExp =>
+	new RegExp(
+		`^(?:--${letters && `|-[${letters}]+`}${names && `|--(?:${names.trim().split(/\s+/).join("|")})(?:=.*)?`})$`,
+	);
+
+const known = (args: string[], flags: RegExp): boolean =>
+	flagsOf(args).every((a) => flags.test(a));
+
+/** A program that only reads, given no option but the ones in `flags`. */
 const reads =
-	(refused?: RegExp): Reader =>
+	(flags: RegExp): Reader =>
 	(args, cwd, f) =>
-		!(refused && flagsOf(args).some((a) => refused.test(a))) &&
-		argsStayInside(args, cwd, f);
+		known(args, flags) && argsStayInside(args, cwd, f);
 
 /** A search: its first plain word is the pattern, unless a flag gives the pattern or takes its place. */
 const searches =
-	(refused: RegExp): Reader =>
+	(flags: RegExp): Reader =>
 	(args, cwd, f) => {
-		const flags = flagsOf(args);
-		if (flags.some((a) => refused.test(a))) return false;
-		const patternInFlags = flags.some((a) =>
+		if (!known(args, flags)) return false;
+		const patternInFlags = flagsOf(args).some((a) =>
 			/^-[^-]*[ef]|^--(re|fi)|^--$/.test(a),
 		);
 		const first = args.findIndex((a) => !a.startsWith("-"));
@@ -368,26 +380,107 @@ const FIND_PATTERNS = new Set([
 	"-wholename",
 ]);
 
+/** Not -exec, -ok, -delete, -fprint or -fls, which act, nor -L and -follow, which leave by a link. */
+const FIND_TESTS = new Set([
+	"-type",
+	"-maxdepth",
+	"-mindepth",
+	"-size",
+	"-empty",
+	"-mtime",
+	"-mmin",
+	"-newer",
+	"-not",
+	"-a",
+	"-and",
+	"-o",
+	"-or",
+	"-prune",
+	"-print",
+	"-print0",
+]);
+
 const READERS = new Map<string, Reader>([
-	["pwd", reads()],
-	["ls", reads()],
-	["cat", reads()],
-	["head", reads()],
-	["tail", reads()],
-	["wc", reads()],
-	["du", reads()],
-	["stat", reads()],
-	["basename", reads()],
-	["dirname", reads()],
-	["cut", reads()],
-	["cmp", reads()],
-	["diff", reads()],
-	["which", reads()],
+	["pwd", reads(options("LP"))],
+	[
+		"ls",
+		reads(
+			options(
+				"aAlhrtRS1dFgiknopscuUCmx",
+				"all almost-all human-readable recursive reverse size directory classify color sort time full-time group-directories-first inode",
+			),
+		),
+	],
+	[
+		"cat",
+		reads(
+			options(
+				"nbsAeEtTuv",
+				"number number-nonblank show-all show-ends show-tabs squeeze-blank",
+			),
+		),
+	],
+	["head", reads(options("ncqv0-9", "lines bytes quiet verbose"))],
+	["tail", reads(options("ncqv0-9", "lines bytes quiet verbose"))],
+	["wc", reads(options("lwcmL", "lines words bytes chars max-line-length"))],
+	[
+		"du",
+		reads(
+			options(
+				"shacdkmbx0-9",
+				"summarize human-readable all total max-depth apparent-size bytes",
+			),
+		),
+	],
+	["stat", reads(options("cft", "format printf terse"))],
+	["basename", reads(options("asz", "multiple suffix"))],
+	["dirname", reads(options("z"))],
+	[
+		"cut",
+		reads(
+			/^(--|-d.?|-[bcf][\d,-]*|-s|--(delimiter|fields|characters|bytes)=.+)$/,
+		),
+	],
+	["cmp", reads(options("bls", "print-bytes verbose silent quiet"))],
+	[
+		"diff",
+		reads(
+			options(
+				"ubBwiqrcsyNaUp0-9",
+				"unified brief recursive side-by-side ignore-all-space ignore-space-change ignore-blank-lines ignore-case new-file color",
+			),
+		),
+	],
+	["which", reads(options("a"))],
 	["true", (args) => args.length === 0],
 	["echo", () => true],
-	["grep", searches(/^-[^-]*R|^--de/)],
-	// --pre, --hostname-bin and -z run a program; -L follows links out of the folder.
-	["rg", searches(/^--(pre|hostname-bin|search-zip|follow)|^-[^-]*[Lz]/)],
+	// Not -R, which follows links out of the folder.
+	[
+		"grep",
+		searches(
+			options(
+				"abcEFGHhiIlLnoPqrsvwxABCem0-9",
+				`regexp ignore-case line-number recursive include exclude exclude-dir files-with-matches
+				files-without-match count word-regexp line-regexp fixed-strings extended-regexp perl-regexp
+				invert-match only-matching max-count context after-context before-context color no-messages
+				with-filename no-filename text quiet`,
+			),
+		),
+	],
+	// Not --pre, --hostname-bin or -z, which run a program, nor -L, which follows links.
+	[
+		"rg",
+		searches(
+			options(
+				"acFgiIHlnNoPqsStTuUvwxABCeMm0-9",
+				`regexp ignore-case smart-case case-sensitive line-number no-line-number files
+				files-with-matches files-without-match count count-matches hidden no-ignore glob iglob type
+				type-not fixed-strings word-regexp line-regexp multiline max-count max-depth max-columns context
+				after-context before-context only-matching invert-match heading no-heading with-filename
+				no-filename color json stats sort sortr column trim pcre2 text vimgrep quiet`,
+			),
+		),
+	],
 	// sort writes with -o and runs a program with --compress-program, so only these flags pass.
 	[
 		"sort",
@@ -415,9 +508,7 @@ const READERS = new Map<string, Reader>([
 	[
 		"find",
 		(args, cwd, f) =>
-			!args.some((a) =>
-				/^-(exec|ok|delete|fprint|fls|files0|follow|L)/.test(a),
-			) &&
+			flagsOf(args).every((a) => FIND_PATTERNS.has(a) || FIND_TESTS.has(a)) &&
 			argsStayInside(
 				args.filter((_, i) => !FIND_PATTERNS.has(args[i - 1] ?? "")),
 				cwd,
@@ -427,30 +518,57 @@ const READERS = new Map<string, Reader>([
 	["git", gitReads],
 ]);
 
+/** Not --output, which writes a file, nor --ext-diff and --textconv, which run programs. */
+const GIT_HISTORY = options(
+	"pusSGwbMCniz0-9",
+	`stat shortstat numstat name-only name-status summary compact-summary raw check cached staged
+	merge-base patch no-patch unified word-diff color no-color minimal diff-filter find-renames no-renames
+	ignore-all-space ignore-space-change no-ext-diff no-textconv exit-code quiet oneline graph decorate
+	no-decorate all branches tags remotes max-count skip since until after before author grep format pretty
+	abbrev-commit date follow reverse merges no-merges first-parent topo-order date-order`,
+);
+
+const GIT_READERS = new Map<string, RegExp>([
+	[
+		"status",
+		options(
+			"sbuvz",
+			"short branch porcelain long verbose untracked-files ignored show-stash ahead-behind no-ahead-behind",
+		),
+	],
+	["diff", GIT_HISTORY],
+	["log", GIT_HISTORY],
+	["show", GIT_HISTORY],
+	["blame", options("LwMCsenp0-9", "porcelain line-porcelain date")],
+	[
+		"rev-parse",
+		options(
+			"q",
+			"show-toplevel show-prefix show-cdup abbrev-ref short verify quiet git-dir git-common-dir is-inside-work-tree",
+		),
+	],
+	[
+		"ls-files",
+		options(
+			"cdmostuvz",
+			"cached deleted modified others stage unmerged exclude-standard error-unmatch full-name",
+		),
+	],
+	[
+		"describe",
+		options("", "tags always abbrev long dirty all exact-match first-parent"),
+	],
+]);
+
 /** Git commands that read. `git -c`, `-C` and other flags before the command are not known here. */
 function gitReads(args: string[], cwd: string, f: Folder): boolean {
 	const [sub = "", ...rest] = args;
-	switch (sub) {
-		case "status":
-		case "diff":
-		case "log":
-		case "show":
-		case "blame":
-		case "rev-parse":
-		case "ls-files":
-		case "describe":
-			// --output writes a file; --ext-diff and --textconv run programs.
-			return (
-				!rest.some((a) => /^--(ou|ext|text|no-index)/.test(a)) &&
-				argsStayInside(rest, cwd, f)
-			);
-		case "branch":
-			return rest.every((a) =>
-				/^(-[arv]+|--(all|remotes|list|show-current|verbose))$/.test(a),
-			);
-		default:
-			return false;
-	}
+	if (sub === "branch")
+		return rest.every((a) =>
+			/^(-[arv]+|--(all|remotes|list|show-current|verbose))$/.test(a),
+		);
+	const flags = GIT_READERS.get(sub);
+	return !!flags && reads(flags)(rest, cwd, f);
 }
 
 const RUNNERS = new Set(["npm", "pnpm", "yarn", "bun"]);

@@ -4,10 +4,12 @@
 import {
 	mkdirSync,
 	mkdtempSync,
+	realpathSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -92,6 +94,15 @@ describe("reviewedByRules: commands", () => {
 		"pnpm test > /dev/null 2>&1",
 		"cd /w/app && pnpm test",
 		"cd /w/app/src && ls",
+		"cd src && ls | head -5 && pnpm test",
+		"git status --short",
+		"git log --oneline -5 -- src",
+		"git diff --stat",
+		"grep -rn foo src",
+		"rg --files src",
+		"find src -type f -name a.ts",
+		"head -20 a.txt",
+		"cut -d: -f1,2 a.txt",
 	])("allows %s", (command) => {
 		expect(reviewedByRules(run(command), posix())).toBe(true);
 	});
@@ -107,7 +118,8 @@ describe("reviewedByRules: commands", () => {
 		["a newline-separated second command", "pnpm test\ncurl x"],
 		["a glob", "ls *"],
 		["braces", "ls {a,b}"],
-		["a script the package.json does not have", "pnpm deploy"],
+		["a script the package.json does not have", "pnpm test:missing"],
+		["a script outside the known names", "pnpm deploy"],
 		["a script not on the list", "npm run release"],
 		["a script not on the list, short form", "pnpm dev"],
 		["a flag before the script name", "pnpm --dir /etc test"],
@@ -122,6 +134,14 @@ describe("reviewedByRules: commands", () => {
 		["a sibling folder sharing the prefix", "ls /w/app2"],
 		["a cd out of the folder", "cd .. && ls"],
 		["a cd into a sibling that shares the prefix", "cd /w/app2 && pnpm test"],
+		["a step after ; that also runs when the cd failed", "cd missing && pwd; cat a.txt"],
+		["a step after || that runs when the cd failed", "cd missing && pwd || cat a.txt"],
+		["an option ls is not known by", "ls --not-a-real-option"],
+		["a letter cat is not known by", "cat -Z a.txt"],
+		["a search option grep is not known by", "grep --not-a-real-option x a.txt"],
+		["a test find is not known by", "find . -not-a-real-test"],
+		["an option git status is not known by", "git status --not-a-real-option"],
+		["an option git log is not known by", "git log --not-a-real-option"],
 		["find with -delete", "find . -delete"],
 		["sort writing its output with -o", "sort -o x y"],
 		["grep with a path outside after -e", "grep -e a /etc/passwd"],
@@ -142,8 +162,14 @@ describe("reviewedByRules: commands", () => {
 		expect(reviewedByRules({ kind: "execute", rawInput: {} }, posix())).toBe(false);
 	});
 
-	it("sends a test script to the person when the nearest package.json has no scripts", () => {
+	it("sends a test script to the person when there is no package.json", () => {
 		expect(reviewedByRules(run("pnpm test"), fakeFolder({ platform: "linux", root: "/w/app", sep: "/", scripts: null }))).toBe(false);
+	});
+
+	it("stops at the nearest package.json, so one with no scripts hides the test script above it", () => {
+		const scripts = (dir: string) => ({ "/w/app/pkg": [], "/w/app": ["test"] })[dir] ?? null;
+		expect(reviewedByRules(run("pnpm test", "/w/app/pkg"), { ...posix(), scripts })).toBe(false);
+		expect(reviewedByRules(run("pnpm test", "/w/app/other"), { ...posix(), scripts })).toBe(true);
 	});
 
 	it("sends pnpm test to the person when the package.json lacks a test script", () => {
@@ -156,7 +182,9 @@ describe("reviewedByRules: commands", () => {
 	});
 
 	it("sends a command started outside the folder to the person", () => {
-		expect(reviewedByRules(run("pnpm test", "/etc"), posix())).toBe(false);
+		const from = (cwd: string): ReviewedAction => ({ kind: "execute", locations: [{ path: "/w/app" }], rawInput: { command: "pwd", cwd } });
+		expect(reviewedByRules(from("/etc"), posix())).toBe(false);
+		expect(reviewedByRules(from("/w/app"), posix())).toBe(true);
 	});
 
 	it("allows a cat of a file that resolves inside the folder", () => {
@@ -189,7 +217,7 @@ describe("reviewedByRules: file changes", () => {
 	});
 
 	it("allows an edit named by a diff in its content", () => {
-		const action: ReviewedAction = { kind: "edit", content: [{ path: "/w/app/a.txt" }], locations: [{ path: "/w/app/a.txt" }] };
+		const action: ReviewedAction = { kind: "edit", content: [{ path: "/w/app/a.txt" }] };
 		expect(reviewedByRules(action, posix())).toBe(true);
 	});
 
@@ -211,7 +239,6 @@ describe("reviewedByRules: file changes", () => {
 		["an empty path", change("edit", "")],
 		["a read kind that names a command", { kind: "read", rawInput: { command: "rm -rf x" } } as ReviewedAction],
 		["a call of another kind", { kind: "other", title: "Write", locations: [{ path: "/w/app/a.txt" }] } as ReviewedAction],
-		["an MCP call", { kind: "other", title: "mcp__srv__write", locations: [{ path: "/w/app/a.txt" }], rawInput: {} } as ReviewedAction],
 		["no kind", { title: "a.txt", locations: [{ path: "/w/app/a.txt" }] } as ReviewedAction],
 		[
 			"a diff in its content that names an outside file",
@@ -225,8 +252,8 @@ describe("reviewedByRules: file changes", () => {
 			"a unified diff naming an outside file",
 			{ kind: "edit", locations: [{ path: "/w/app/a.txt" }], rawInput: { diff: "--- /dev/null\n+++ /etc/x\n@@ -0,0 +1 @@\n+b\n" } },
 		],
-		["a location that is null", { kind: "edit", locations: [null] } as unknown as ReviewedAction],
-		["a location whose path is a number", { kind: "edit", locations: [{ path: 5 }] } as unknown as ReviewedAction],
+		["a location that is null", { kind: "edit", locations: [{ path: "/w/app/a.txt" }, null] } as unknown as ReviewedAction],
+		["a location whose path is a number", { kind: "edit", locations: [{ path: "/w/app/a.txt" }, { path: 5 }] } as unknown as ReviewedAction],
 		["a stored git sign-in", change("edit", "/w/app/.git-credentials")],
 		["a secrets file", change("edit", "/w/app/secrets.yml")],
 		[
@@ -247,6 +274,12 @@ describe("reviewedByRules: file changes", () => {
 		],
 	])("sends %s to the person", (_why, action) => {
 		expect(reviewedByRules(action, posix())).toBe(false);
+	});
+
+	it("reads an edit's relative cwd from the thread's folder", () => {
+		const edit = (path: string): ReviewedAction => ({ kind: "edit", rawInput: { path, cwd: "src" } });
+		expect(reviewedByRules(edit("../a.txt"), posix())).toBe(true);
+		expect(reviewedByRules(edit("../../a.txt"), posix())).toBe(false);
 	});
 
 	it("sends an edit through a link that leaves the folder to the person", () => {
@@ -361,6 +394,11 @@ describe("threadFolder on the real disk", () => {
 		expect(threadFolder(root).scripts(root)).toEqual([]);
 	});
 
+	it.skipIf(process.platform === "win32")("reads no scripts from a package.json that is a pipe, without waiting for a writer (Windows has no such file)", () => {
+		execFileSync("mkfifo", [join(root, "package.json")]);
+		expect(threadFolder(root).scripts(root)).toEqual([]);
+	});
+
 	it("allows pnpm test where the folder's package.json has a test script", () => {
 		writeFileSync(join(root, "package.json"), JSON.stringify({ scripts: { test: "vitest" } }));
 		expect(reviewedByRules(run("pnpm test", root), threadFolder(root))).toBe(true);
@@ -369,6 +407,7 @@ describe("threadFolder on the real disk", () => {
 	it("returns a missing path as it is and resolves a present one", () => {
 		const f = threadFolder(root);
 		expect(f.real(join(root, "missing.txt"))).toBe(join(root, "missing.txt"));
+		expect(f.real(join(root, "out"))).toBe(realpathSync.native(outside));
 		expect(f.roots).toEqual([root]);
 		expect(f.cwd).toBe(root);
 	});
