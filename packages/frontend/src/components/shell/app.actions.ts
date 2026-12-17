@@ -15,7 +15,6 @@ import {
 	Plus,
 	Rows3,
 	Search,
-	Siren,
 	SquarePen,
 	SquareTerminal,
 	TextSearch,
@@ -61,15 +60,6 @@ export const appNewThread = define.action({
 	keys: { combo: "Mod+Shift+O", label: "New thread", group: "App" },
 	when: (f) => !!f.is?.newThread,
 	run: () => runAppCommand("newThread"),
-});
-
-export const appNewIncident = define.action({
-	id: "app.newIncident",
-	label: "Log incident",
-	icon: Siren,
-	keys: { combo: "C", label: "Log incident", group: "App" },
-	when: (f) => !!f.is?.newIncident,
-	run: () => runAppCommand("newIncident"),
 });
 
 export const appFoldSidebar = define.action({

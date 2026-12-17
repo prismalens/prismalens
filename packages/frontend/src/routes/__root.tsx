@@ -167,7 +167,7 @@ function NotFound() {
 				This address does not match a page. It may have moved.
 			</p>
 			<Button asChild>
-				<Link to="/">Open the inbox</Link>
+				<Link to="/">Open Home</Link>
 			</Button>
 		</div>
 	);

@@ -362,7 +362,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			]),
 		]);
 
-		await page.goto("/incidents");
+		await page.goto("/new");
 		const rows = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
@@ -387,7 +387,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).toHaveURL(new RegExp(`thread=${id(401)}`));
 	});
 
-	test("Settings stays below the list and c or Ctrl Shift O opens Home", async ({
+	test("Settings stays below the list and Alt H or Ctrl Shift O opens Home", async ({
 		page,
 	}) => {
 		// The Threads page is gone (#1101 sheet §1): /threads lands on Home, the list is the sidebar.
@@ -423,25 +423,10 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			await expect(page).toHaveURL(url);
 		}
 
-		await page.keyboard.press("Alt+o");
-		await expect(page).toHaveURL(/\/incidents$/);
-
-		// `c` opens Home with Incident on; the board owns the key, so it must be up.
-		await expect(page.getByTestId("create-incident-button")).toBeVisible();
-		// Clear focus without clicking: a click at the page's centre can land on a field or a row.
-		await page.evaluate(() =>
-			(document.activeElement as HTMLElement | null)?.blur(),
-		);
-		await page.keyboard.press("c");
-		await expect(page).toHaveURL(/\/new\?incident=true/);
-		await expect(page.getByTestId("new-thread-page")).toBeVisible({
-			timeout: 15_000,
-		});
-		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
-
+		await page.goto("/settings");
+		await expect(page.getByTestId("settings-sections")).toBeVisible();
+		await page.keyboard.press("Alt+h");
+		await expect(page).toHaveURL(HOME_URL);
 		// Ctrl Shift O opens Home
 		await page.goto("/settings");
 		await expect(page.getByTestId("thread-list")).toBeVisible();

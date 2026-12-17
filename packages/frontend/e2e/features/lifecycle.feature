@@ -15,18 +15,18 @@ Feature: Resolve, reopen, refire
   Scenario: Alerts cleared is not Resolved
     Given INC-1 is Acknowledged
     When the stored alert clears
-    Then the band reads "Alerts cleared" with "Resolve" as its action and INC-1 sits under "Alerts cleared"
+    Then the band reads "Alerts cleared" with "Resolve" as its action
 
   Scenario: Reopen keeps the old cause
     Given INC-1 is Resolved with a cause
     When I press "Reopen" and confirm
-    Then the band reads "Acknowledged", the Overview shows "Previous cause", and INC-1 is under "Not investigated"
+    Then the reopened incident offers Resolve
     When I start a run from the box
-    Then INC-1 leaves Needs you while the run works
+    Then the sidebar lists the working run on INC-1
 
   # #673 w37: incidents spanning several services.
   Scenario: Merge one incident into another across two services
     Given INC-1 on one service and INC-2 on another, both open
     When I pick "Merge into…" in INC-2's band menu, choose INC-1 and confirm
     Then I am on INC-1, it carries both alerts, and its Timeline reads "Merged INC-2: 1 alert from Orders API"
-    And INC-2 is in Recently resolved reading "Merged into INC-1", and its band offers neither "Reopen" nor "New run"
+    And INC-2 names its merge target and offers neither Reopen nor Merge

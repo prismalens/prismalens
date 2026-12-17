@@ -13,8 +13,6 @@ import {
 import { Link } from "@tanstack/react-router";
 import { BellOff, BellRing, Clock3, Database } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
-import { firingOf } from "@/components/inbox/inbox-model";
-import { useActiveIncidents } from "@/components/inbox/use-inbox-data";
 import { fact } from "@/components/kit/fact";
 import { Status, type StatusKind, statusWord } from "@/components/kit/Status";
 import { firingWord, viewName } from "@/components/run/run-labels";
@@ -22,8 +20,10 @@ import { Hint } from "@/components/shared/Hint";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
 import { useHarnesses } from "@/lib/api/hooks";
+import { useActiveIncidents } from "@/lib/api/hooks/use-active-incidents";
 import { formatClock } from "@/lib/format-time";
 import { attentionFor } from "@/lib/incident-attention";
+import { firingOf } from "@/lib/incident-detail";
 import { incidentSummary } from "@/lib/incident-summary";
 import { culpritOf } from "@/lib/report-view";
 import { incidentServices } from "@/lib/service-lanes";
@@ -393,7 +393,7 @@ export function plain(s: string): string {
 
 /** "Depends on booklogr-db (database) and redis (cache), both healthy at 12:20." */
 function DependsLine({ deps }: { deps: TopologyEdge[] }) {
-	const { incidents } = useActiveIncidents();
+	const incidents = useActiveIncidents();
 	const now = useNow(30_000) ?? Date.now();
 	if (deps.length === 0) return null;
 	const shown = deps.slice(0, 3);

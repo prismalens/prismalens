@@ -26,16 +26,10 @@ measure/security	attacks-failing	1
 measure/security	review-stale-commits	742
 src/components/agent/AgentPicker.tsx	fact-unmarked	3
 src/components/home/HomeComposer.tsx	L13	1
-src/components/inbox/AllIncidents.tsx	L13	1
-src/components/inbox/NeedsYou.tsx	fact-unmarked	2
-src/components/inbox/inbox-model.ts	L9	1
-src/components/inbox/inbox-model.ts	time-handmade	1
-src/components/inbox/use-inbox-data.ts	L13	1
 src/components/incidents/IncidentFacts.tsx	L13	1
 src/components/incidents/MergeDialog.tsx	L12	1
 src/components/incidents/MergeDialog.tsx	L13	1
 src/components/incidents/TimelineList.tsx	fact-unmarked	1
-src/components/incidents/analytics/IncidentAnalytics.tsx	L13	2
 src/components/investigation/RunDock.tsx	L12	1
 src/components/investigation/RunDock.tsx	L7	1
 src/components/investigation/RunDock.tsx	biome-ignore	1

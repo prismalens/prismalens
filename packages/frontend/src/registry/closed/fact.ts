@@ -99,9 +99,8 @@ export const factPlaces = defineClosed(
 			facts: ["title", "status", "agent", "cause", "activity", "project"],
 		},
 		"list.row": {
-			title: "A row on a list page: What changed, the board, Services",
-			match:
-				'[data-testid="away-line"], [data-testid="inbox-row"], [data-testid="service-row"]',
+			title: "A row on a list page: What changed, Services",
+			match: '[data-testid="away-line"], [data-testid="service-row"]',
 			facts: ["title", "status", "cause", "activity", "project"],
 		},
 		"thread.header": {

@@ -59,25 +59,16 @@ test.describe("Accessibility at 1440, dark", () => {
 		await setTheme(page, "dark");
 	});
 
-	test("the inbox and conversation have no serious or critical axe violations", async ({
+	test("the conversation has no serious or critical axe violations", async ({
 		page,
 	}) => {
 		test.slow();
-		const found: Record<string, string[]> = {};
-
-		await page.goto("/incidents");
-		await expect(page.getByTestId("inbox")).toBeVisible({
-			timeout: 15_000,
-		});
-		found.inbox = await blocking(page, "inbox");
-
 		// The box and its chips live on Conversation (#673); a draft shows all three.
 		await page.goto(`${DEMO_INCIDENT}/conversation?thread=new`);
 		await expect(page.getByTestId("docked-composer")).toBeVisible({
 			timeout: 15_000,
 		});
-		found.conversation = await blocking(page, "conversation");
-		expect(found).toEqual({ inbox: [], conversation: [] });
+		expect(await blocking(page, "conversation")).toEqual([]);
 	});
 
 	test("Home, the picker, an ordinary thread and Settings have no serious or critical axe violations", async ({

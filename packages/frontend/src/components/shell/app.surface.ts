@@ -11,7 +11,6 @@ export const appSurface = define.surface({
 		more: [
 			"app.search",
 			"app.newThread",
-			"app.newIncident",
 			"app.foldSidebar",
 			"app.terminal",
 			"app.rightPanel",

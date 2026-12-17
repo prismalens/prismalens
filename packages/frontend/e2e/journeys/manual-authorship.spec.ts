@@ -12,7 +12,7 @@ import { investigateButton, pickAction } from "./verb";
  * J17 / C10 — manual authorship.
  *
  * The journey a `pl up` user has when nothing is wired up yet: author an
- * incident by hand from `/incidents`, then investigate it from its detail
+ * incident by hand from Home, then investigate it from its detail
  * page. This is the first spec in the suite that drives a *write* path on the
  * incidents surface — `incidents.create` followed by `incidents.investigate`.
  *
@@ -63,12 +63,6 @@ test.describe("C10 — manual authorship without an alert source", () => {
 
 		// 0. Precondition: the gate reports a runnable harness (#520).
 		await serveRunnableSelection(page);
-
-		// 1. Operations offers Log incident; Home with Incident on and /note authors one by hand.
-		await page.goto("/incidents");
-		await expect(
-			page.getByTestId("page-header").getByTestId("create-incident-button"),
-		).toBeVisible({ timeout: 15_000 });
 
 		// 2. The note calls incidents.create and lands on the new incident.
 		await createIncidentByHand(page, title, {
@@ -183,9 +177,7 @@ test.describe("C10 — manual authorship without an alert source", () => {
 	 * surfaces in both themes plus the empty and error states, the same way
 	 * #237's `single-origin.spec.ts` captures the artifact's.
 	 */
-	test("design evidence: both themes, the empty state, and the error state", async ({
-		page,
-	}) => {
+	test("design evidence: both themes and the error state", async ({ page }) => {
 		// New thread with Incident on, light.
 		await page.goto("/new?incident=true&note=true&none=true");
 		await page.evaluate(() => {
@@ -224,15 +216,6 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		});
 		await expect(box).toHaveText("An incident the server refuses");
 		await page.unroute("**/api/incidents");
-
-		// The empty state — what a fresh install sees. The seeded database has
-		// incidents, so a future `from` filter is what makes the table empty
-		// deterministically.
-		const tomorrow = new Date(Date.now() + 86_400_000).toISOString();
-		await page.goto(`/incidents?view=all&from=${encodeURIComponent(tomorrow)}`);
-		await expect(page.getByTestId("all-empty")).toBeVisible({
-			timeout: 15_000,
-		});
 	});
 
 	/**

@@ -185,11 +185,21 @@ describe("the search palette (#1101 category 19)", () => {
 		expect(
 			document.querySelector('[role="tab"][aria-selected="true"]')?.textContent,
 		).toBe("Actions");
-		expect(document.querySelectorAll("[cmdk-item]")).toHaveLength(9);
-		expect(
-			document.querySelector('[data-testid="thread-search-action-add-agent"]')
-				?.textContent,
-		).toBe("Add agent");
+		const actionLabels = () =>
+			Array.from(
+				document.querySelectorAll('[cmdk-item][data-value^="action-"]'),
+				(item) => item.querySelector('span[dir="auto"]')?.textContent,
+			).sort();
+		expect(actionLabels()).toEqual([
+			"Add agent",
+			"Add project",
+			"Go to Home",
+			"Go to Projects",
+			"Go to Services",
+			"Go to Settings",
+			"Go to Triggers",
+			"Use the light theme",
+		]);
 
 		await act(async () => {
 			input.dispatchEvent(
@@ -207,10 +217,7 @@ describe("the search palette (#1101 category 19)", () => {
 			set?.call(input, "services");
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
-		const labels = Array.from(document.querySelectorAll("[cmdk-item]")).map(
-			(i) => i.textContent,
-		);
-		expect(labels).toContain("Go to Services");
+		expect(actionLabels()).toEqual(["Go to Services"]);
 	});
 });
 

@@ -29,7 +29,6 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useAgentChoice } from "@/components/agent/agent-choice";
-import { useActiveIncidents } from "@/components/inbox/use-inbox-data";
 import { fact } from "@/components/kit/fact";
 import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
 import { MARKS } from "@/components/kit/marks";
@@ -51,6 +50,7 @@ import { useNow } from "@/hooks/use-now";
 import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import { useCancelInvestigation } from "@/lib/api/hooks";
+import { useActiveIncidents } from "@/lib/api/hooks/use-active-incidents";
 import {
 	type ThreadFeedInput,
 	useRenameThread,
@@ -275,7 +275,7 @@ const WAITING = 3;
 /** Every thread, whoever started it, as rows: the feed joined to open incidents. */
 export function useThreadRows(input: ThreadFeedInput = {}, enabled = true) {
 	const feed = useThreadFeed(input, enabled);
-	const { incidents } = useActiveIncidents(enabled);
+	const incidents = useActiveIncidents(enabled);
 	const units = useMemo(
 		() => feed.data?.pages.flatMap((p) => p.units) ?? [],
 		[feed.data],

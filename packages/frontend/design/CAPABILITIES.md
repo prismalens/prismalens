@@ -7,7 +7,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Start a thread | Sidebar New icon or the mark, then the Home box | 1 |
 | Start it on a project or service | Home, the subject under the question | 1 |
 | Pick where a new thread works (new worktree, your checkout, an existing worktree) | Composer Workspace chip on a local git project; default in Settings, Runs | 1 |
-| Log an incident by hand | Home Incident, or Operations header Log incident | 1 |
+| Log an incident by hand | Home Incident | 1 |
 | Repeat a message as a schedule | Composer Repeat… beside Send (host only) | 1 |
 | Search threads, services, projects and pages | Sidebar Search icon | 1 |
 | Add a project | Search, Add project; Home subject menu, Add project | 2 |
@@ -19,7 +19,6 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Rename, stop or settle a thread, and undo a settle | Sidebar row on hover, then its button | 2 |
 | See what waits for approval | Sidebar Needs you; phone strip "N waiting" | 1 |
 | Schedules | Settings, Triggers (New schedule there) | 2 |
-| The incident board | Alt+O or Search, Go to Operations | 1 |
 | Settle quiet threads after some days; the editor files open in | Settings, General | 2 |
 | Cold conversations and resume after a limit | Settings, Agents | 2 |
 | Whether agents start threads | Settings, Agent-started threads | 2 |

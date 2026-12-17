@@ -2,13 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import type {
-	IncidentWithRelations,
 	ServiceWithRelations,
 	ThreadSession,
 } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import { AgentReadyChip } from "@/components/home/HomeComposer";
-import { IncidentCard } from "@/components/inbox/NeedsYou";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
@@ -75,26 +73,6 @@ const linked = {
 		},
 	],
 } as unknown as Partial<ServiceWithRelations>;
-
-const incident = (
-	n: number,
-	title: string,
-	over: Partial<IncidentWithRelations> = {},
-): IncidentWithRelations =>
-	({
-		id: `fixture-inc-${n}`,
-		number: n,
-		title,
-		status: "investigating",
-		severity: "high",
-		triggeredAt: ago(42),
-		updatedAt: ago(3),
-		alerts: [],
-		investigations: [],
-		tags: [],
-		services: [{ id: "s1", name: "checkout-api" }],
-		...over,
-	}) as unknown as IncidentWithRelations;
 
 /** Each state a mark from `marks.ts` can take, with its word. */
 function MarkRow({ id }: { id: MarkId }) {
@@ -384,52 +362,6 @@ export const appGallery: GallerySection[] = [
 						open={0}
 						health="silent"
 						now={NOW}
-					/>
-				</ListGrid>
-			</Stage>
-		),
-	},
-	{
-		id: "app-incidents",
-		title: "Incident cards",
-		render: () => (
-			<Stage
-				id="app-incidents"
-				caption="Triage order; repeats folded as ×N; not investigated"
-			>
-				<ListGrid label="Incidents" wide>
-					<IncidentCard
-						incident={incident(41, "5xx spike on checkout-api", {
-							severity: "critical",
-							investigations: [
-								{
-									id: "fixture-run-41",
-									kind: "report",
-									status: "completed",
-									rootCause: "Pool size capped at 10 after release 2.4.1",
-									createdAt: ago(30),
-								},
-							] as unknown as IncidentWithRelations["investigations"],
-						})}
-						repeats={2}
-						need="ready"
-						now={NOW}
-						onAction={noop}
-						onMergePick={noop}
-					/>
-					<IncidentCard
-						incident={incident(
-							39,
-							"BooklogrWorkerCrashLoopWithAVeryLongAlertNameForTruncation",
-							{
-								severity: "medium",
-								status: "triggered",
-							},
-						)}
-						need="uninvestigated"
-						now={NOW}
-						onAction={noop}
-						onMergePick={noop}
 					/>
 				</ListGrid>
 			</Stage>

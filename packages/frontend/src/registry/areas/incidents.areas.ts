@@ -5,7 +5,7 @@ import { define } from "@/registry/define";
 
 export const incidents = define.area({
 	id: "incidents",
-	label: "Incidents: the queue, an incident's record and its investigations",
+	label: "Incidents: an incident's record and its investigations",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/incidents",
 		"packages/frontend/src/components/incidents",
@@ -33,10 +33,4 @@ export const investigation = define.area({
 		"packages/frontend/src/components/investigation",
 		"packages/api/src/modules/investigations",
 	],
-});
-
-export const analytics = define.area({
-	id: "incidents/analytics",
-	label: "Incident analytics",
-	roots: ["packages/frontend/src/components/incidents/analytics"],
 });

@@ -186,7 +186,7 @@ export const settingsGallery: GallerySection[] = [
 						description="Press the new keys. Esc cancels."
 						below={
 							<p className="text-meta text-danger" role="alert">
-								Alt+O already does Go to Operations. Try another key.
+								Alt+H already does Go to Home. Try another key.
 							</p>
 						}
 					>

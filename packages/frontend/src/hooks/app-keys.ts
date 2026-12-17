@@ -81,31 +81,10 @@ export function useAppKeys() {
 	}, []);
 }
 
-/**
- * `c` logs an incident only where one is passed: Operations, never the shell, whose
- * words carry no alert terms (#1101, the shell's words).
- */
-export function useNewIncidentKey(onNew: (() => void) | undefined) {
-	useAppCommand(
-		"newIncident",
-		() => {
-			if (!document.querySelector("[role=dialog], [role=alertdialog]"))
-				onNew?.();
-		},
-		!!onNew,
-	);
-}
-
-/**
- * A place's go key (`GO_SHORTCUTS`, from `places.ts`, always with a modifier) moves between the
- * front doors; `c` opens New thread with Incident on; `?` opens the shortcut sheet. Mounted once
- * in the authenticated layout.
- */
-export function useGlobalShortcuts(onHelp: () => void, onNew?: () => void) {
+export function useGlobalShortcuts(onHelp: () => void) {
 	const navigate = useNavigate();
 	useAppKeys();
 	useAppCommand("help", onHelp);
-	useNewIncidentKey(onNew);
 
 	useEffect(() => {
 		/** True when these keys are a place's go key; it goes there. */
@@ -153,5 +132,5 @@ export function useGlobalShortcuts(onHelp: () => void, onNew?: () => void) {
 			offGo();
 			offAction();
 		};
-	}, [navigate, onHelp, onNew]);
+	}, [navigate]);
 }

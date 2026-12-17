@@ -93,19 +93,14 @@ export function eventWords(
 						? statusWord("stopped")
 						: KIND_WORD.finished,
 				// A card quotes plain words: no Markdown marks or paths (#1105).
-				detail:
-					cardExcerpt(
-						(t.incident ? (t.cause ?? t.answer) : (t.answer ?? t.cause)) ?? "",
-					) || "No written answer",
+				detail: cardExcerpt(t.answer ?? t.cause ?? "") || "No written answer",
 			};
 		case "started":
 			return {
-				word: e.detail === "scheduled" ? "Scheduled run" : "Started by alert",
+				word: e.detail === "scheduled" ? "Scheduled run" : "Started",
 				detail:
 					(t.answer && cardExcerpt(t.answer)) ||
-					(e.detail === "scheduled"
-						? "It ran on its schedule."
-						: "An alert started it."),
+					(e.detail === "scheduled" ? "It ran on its schedule." : null),
 			};
 	}
 }
@@ -126,11 +121,10 @@ function stopEventWords(
 
 /** A thread's name on a card or notification; never "Untitled thread" (#1101). */
 export function threadName(
-	t: Pick<AttentionThread, "title" | "startedBy" | "incident" | "kind">,
+	t: Pick<AttentionThread, "title" | "startedBy" | "kind">,
 ): string {
 	const title = t.title?.trim();
 	if (title) return title;
-	if (t.incident?.number) return `Incident #${t.incident.number}`;
 	if (t.startedBy?.title?.trim())
 		return `${MARKS.startedBy.words.agent} ${t.startedBy.title.trim()}`;
 	return t.kind === "chat" ? "Chat" : "Report";

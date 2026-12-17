@@ -14,10 +14,9 @@
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { hostname } from "node:os";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { expect, test } from "@playwright/test";
+import { expect, devices as profiles, test } from "@playwright/test";
 import { setFirstRunDone } from "../steps/product";
 
 test.describe.configure({ mode: "serial" });
@@ -66,7 +65,7 @@ test("first run: a fresh artifact serves the SPA from the same origin as its API
 	// Pairing ends in a client-side navigation, which fires no load event.
 	await expect(page).toHaveURL(/\/welcome/, { timeout: 30_000 });
 	await expect(page.getByTestId("welcome")).toBeVisible();
-	await setFirstRunDone(page, true, new URL(startup).origin);
+	await setFirstRunDone(page, true, new URL(page.url()).origin);
 	await page.context().storageState({ path: PAIRED_STATE });
 });
 
@@ -88,18 +87,30 @@ test("a startup link works once: a second browser opening it cannot pair", async
 test("a second device pairs, cannot manage pairing, and is refused once revoked", async ({
 	browser,
 }) => {
+	const pkg = join(prefix, "node_modules", "prismalens");
+	const manifest: { bin: { pl: string } } = JSON.parse(
+		readFileSync(join(pkg, "package.json"), "utf8"),
+	);
 	const out = execFileSync(
-		join(prefix, "node_modules", ".bin", "pl"),
-		["pair", "--home", join(prefix, "workspace")],
-		{ encoding: "utf8" },
+		process.execPath,
+		[join(pkg, manifest.bin.pl), "pair", "--home", join(prefix, "workspace")],
+		{ encoding: "utf8", windowsHide: true },
 	);
 	const token = out.match(/\/pair#([^\s#]+)/)?.[1];
 	expect(token, `no pairing link in:\n${out}`).toBeTruthy();
 
-	const phone = await browser.newContext();
+	const host = await browser.newContext({ storageState: PAIRED_STATE });
+	const pairedIds = async () => {
+		const list = await host.request.get("/api/pairing/devices");
+		expect(list.status()).toBe(200);
+		const { devices } = (await list.json()) as { devices: { id: string }[] };
+		return devices.map((device) => device.id);
+	};
+	const before = new Set(await pairedIds());
+	const phone = await browser.newContext(profiles["Pixel 7"]);
 	const phonePage = await phone.newPage();
 	await phonePage.goto(`/pair#${token}`);
-	await expect(phonePage).toHaveURL(/\/incidents/, { timeout: 30_000 });
+	await expect(phonePage).toHaveURL(/\/new/, { timeout: 30_000 });
 	expect((await phonePage.request.get("/api/incidents")).status()).toBe(200);
 
 	const mint = await phonePage.request.post("/api/pairing/links", { data: {} });
@@ -108,19 +119,11 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 		403,
 	);
 
-	const host = await browser.newContext({ storageState: PAIRED_STATE });
-	const list = await host.request.get("/api/pairing/devices");
-	expect(list.status()).toBe(200);
-	const { devices } = (await list.json()) as {
-		devices: { id: string; name: string }[];
-	};
-	// The host's own device is named after the machine, as Tailscale names it (walk u2).
-	const machine = hostname() || "This machine";
-	expect(devices.map((d) => d.name)).toContain(machine);
-	const other = devices.find((d) => d.name !== machine);
-	expect(other, JSON.stringify(devices)).toBeTruthy();
+	const phones = (await pairedIds()).filter((id) => !before.has(id));
+	expect(phones).toHaveLength(1);
+	const [other] = phones;
 
-	const revoke = await host.request.delete(`/api/pairing/devices/${other?.id}`);
+	const revoke = await host.request.delete(`/api/pairing/devices/${other}`);
 	expect(revoke.status()).toBe(200);
 	expect((await phonePage.request.get("/api/incidents")).status()).toBe(401);
 	expect((await host.request.get("/api/incidents")).status()).toBe(200);
@@ -137,7 +140,7 @@ test.describe("paired", () => {
 		// A deep link the API has no controller for. It must return the SPA shell —
 		// this is the assertion that a wrong `exclude` list or a missing index.html
 		// breaks, and it cannot be made against the dev stack at all.
-		const deep = await page.request.get("/incidents");
+		const deep = await page.request.get("/services");
 		expect(deep.status()).toBe(200);
 		expect(deep.headers()["content-type"]).toContain("text/html");
 
@@ -149,9 +152,11 @@ test.describe("paired", () => {
 		// And the client router takes over from that shell: a deep link to a guarded
 		// route resolves its guard in the browser, which it can only do after the
 		// SPA bundle loaded and reached the API on this same origin.
-		await page.goto("/incidents");
-		await page.waitForURL(/\/incidents/, { timeout: 30_000 });
-		await expect(page.locator("body")).not.toBeEmpty();
+		await page.goto("/services");
+		await page.waitForURL(/\/services/, { timeout: 30_000 });
+		await expect(
+			page.getByRole("heading", { name: "Services", exact: true }),
+		).toBeVisible();
 	});
 
 	test("theme survives a reload with no server function behind it", async ({
@@ -181,7 +186,9 @@ test.describe("paired", () => {
 		// The empty/error surface of the artifact: an unknown CLIENT route renders the
 		// app's own not-found component, while an unknown API route stays JSON.
 		await page.goto("/this-route-does-not-exist");
-		await expect(page.locator("body")).not.toBeEmpty();
+		await expect(
+			page.getByRole("heading", { name: "Nothing here" }),
+		).toBeVisible();
 
 		const api = await page.request.get("/api/also-not-a-route");
 		expect(api.status()).toBe(404);

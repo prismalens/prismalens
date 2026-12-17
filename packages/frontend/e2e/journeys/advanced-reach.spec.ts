@@ -10,7 +10,7 @@
  */
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { waitFor } from "../steps/product";
+import { ensureService, waitFor } from "../steps/product";
 import {
 	fixtureRepo,
 	openMakeService,
@@ -47,23 +47,21 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		await resetWorkspace(page);
 	});
 
-	test("the palette's Go to Operations, then New, logs a manual incident, and the palette then offers an Incidents tab", async ({
+	test("Home logs a manual incident, and the palette then offers an Incidents tab", async ({
 		page,
 	}) => {
-		await page.goto("/new");
+		const service = await ensureService(page, { name: "checkout" });
+		await page.goto(`/new?service=${service}`);
 		await expect(page.getByTestId("home")).toBeVisible();
 		await page.keyboard.press("Control+k");
 		const palette = page.getByTestId("thread-search");
+		await expect(palette).toBeVisible();
 		await expect(palette.getByTestId("palette-tab-incidents")).toHaveCount(0);
-		await palette.getByTestId("thread-search-input").fill("Go to Operations");
-		await palette
-			.getByTestId("thread-search-place")
-			.filter({ hasText: "Go to Operations" })
-			.click();
-		await expect(page).toHaveURL(/\/incidents$/);
-
-		await page.getByTestId("create-incident-button").click();
-		await expect(page).toHaveURL(/\/new\?.*incident=true/);
+		await page.keyboard.press("Escape");
+		await expect(palette).toBeHidden();
+		await page.getByTestId("composer-input").fill("/no");
+		await page.getByTestId("composer-slash-note").click();
+		await expect(page.getByTestId("composer-note")).toHaveText("Note only");
 		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
 			"aria-pressed",
 			"true",
@@ -81,7 +79,9 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		};
 		expect(list.data.map((i) => i.title)).toContain(title);
 
-		await page.goto("/new");
+		await expect(page.getByTestId("crumb-incident")).toContainText(title);
+		await page.getByTestId("incident-back").click();
+		await expect(page).toHaveURL(/\/new$/);
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("palette-tab-incidents")).toBeVisible();
 	});

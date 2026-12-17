@@ -8,18 +8,7 @@ import {
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
-import {
-	LIVE,
-	readableTitle,
-	storedAlertCase,
-	visit,
-	waitForRun,
-} from "../steps/product";
-
-/**
- * Resume on a run a restart cut off takes up that same run, from the inbox and
- * the overview, never a new investigation (#1010 finding 6, adversary OBJ-005).
- */
+import { LIVE, storedAlertCase, visit, waitForRun } from "../steps/product";
 
 const CUT = {
 	turnId: "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b",
@@ -55,7 +44,7 @@ async function readAsInterrupted(page: Page, runId: string) {
 	);
 }
 
-test("Resume on an interrupted run keeps its id and names the turn it continues, from the inbox and the overview", async ({
+test("Resume on an interrupted run keeps its id and names the turn it continues, from the overview", async ({
 	page,
 	unique,
 }) => {
@@ -88,19 +77,6 @@ test("Resume on an interrupted run keeps its id and names the turn it continues,
 			started.push(r.url());
 	});
 
-	await visit(page, "/incidents");
-	await page.getByTestId("incidents-filter").fill(made.title);
-	const group = page.locator(
-		'[data-testid="needs-group"][data-need="interrupted"]',
-	);
-	await expect(group).toContainText("Run interrupted");
-	const row = group
-		.getByTestId("inbox-row")
-		.filter({ hasText: readableTitle(made.title) });
-	await expect(row.getByTestId("inbox-row-action")).toHaveText("Resume");
-	await row.getByTestId("inbox-row-action").click();
-	await expect.poll(() => resumed).toEqual([`/api/threads/${run.id}/resume`]);
-
 	await visit(page, `/incidents/${made.id}`);
 	await expect(page.getByTestId("run-strip-label")).toHaveText(
 		/interrupted, PrismaLens restarted, not resumed$/,
@@ -110,12 +86,7 @@ test("Resume on an interrupted run keeps its id and names the turn it continues,
 		"was interrupted when PrismaLens restarted",
 	);
 	await page.getByTestId("run-strip-resume").click();
-	await expect
-		.poll(() => resumed)
-		.toEqual([
-			`/api/threads/${run.id}/resume`,
-			`/api/threads/${run.id}/resume`,
-		]);
-	expect(bodies).toEqual([{ turnId: CUT.turnId }, { turnId: CUT.turnId }]);
+	await expect.poll(() => resumed).toEqual([`/api/threads/${run.id}/resume`]);
+	expect(bodies).toEqual([{ turnId: CUT.turnId }]);
 	expect(started).toEqual([]);
 });

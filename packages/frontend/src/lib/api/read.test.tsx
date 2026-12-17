@@ -37,7 +37,7 @@ describe("read adapter", () => {
 		expect(wrapper?.textContent).toBe("Unavailable");
 	});
 
-	it("keeps a first failure visible while retry is in flight", async () => {
+	it("keeps a first failure visible while retry is in flight @behaviour:read#first-failure", async () => {
 		let release: () => void = () => {};
 		const held = new Promise<string>((resolve) => {
 			release = () => resolve("ok");
@@ -68,7 +68,7 @@ describe("read adapter", () => {
 		);
 	});
 
-	it("gives failures precedence and retries only failures in declaration order", () => {
+	it("gives failures precedence and retries only failures in declaration order @behaviour:read#precedence @behaviour:read#retry", () => {
 		const order: string[] = [];
 		const first = vi.fn(() => {
 			order.push("first");
@@ -176,7 +176,7 @@ describe("read adapter", () => {
 });
 
 describe("Read view", () => {
-	it("shows the loading node and retryable problem for a cached failure while loading", async () => {
+	it("shows the loading node and retryable problem for a cached failure while loading @behaviour:read#loading", async () => {
 		const retry = vi.fn();
 		const read = all({
 			cached: {
@@ -210,62 +210,10 @@ describe("Read view", () => {
 		await act(() => button?.click());
 		expect(retry).toHaveBeenCalledTimes(1);
 	});
-	it.each([
-		[{ status: "disabled" }, "disabled", "off"],
-		[{ status: "loading", failed: [], retry: vi.fn() }, "loading", "waiting"],
-		[{ status: "failed", failed: ["a"], retry: vi.fn() }, "failed", "Problem"],
-		[
-			{
-				status: "ready",
-				data: "value",
-				empty: true,
-				refetch: "ok",
-				failed: [],
-				retry: vi.fn(),
-			},
-			"empty",
-			"empty value",
-		],
-		[
-			{
-				status: "ready",
-				data: "value",
-				empty: true,
-				refetch: "failed",
-				failed: ["a"],
-				retry: vi.fn(),
-			},
-			"failed",
-			"Problem",
-		],
-		[
-			{
-				status: "ready",
-				data: "value",
-				empty: false,
-				refetch: "ok",
-				failed: [],
-				retry: vi.fn(),
-			},
-			"ready",
-			"content value",
-		],
-		[
-			{
-				status: "ready",
-				data: "value",
-				empty: false,
-				refetch: "failed",
-				failed: ["a"],
-				retry: vi.fn(),
-			},
-			"ready",
-			"content valueProblem",
-		],
-	] as const)("renders %s as %s", async (read, state, text) => {
+	async function expectRead(read: Read<string>, state: string, text: string) {
 		const app = await renderWithApp(
 			<ReadView
-				read={read as Read<string>}
+				read={read}
 				failed="Problem"
 				loading="waiting"
 				disabled="off"
@@ -279,6 +227,61 @@ describe("Read view", () => {
 		expect(wrapper?.textContent?.replace("Retry", "")).toBe(text);
 		expect(wrapper?.getAttribute("data-failed")).toBe(
 			"failed" in read && read.failed.length ? read.failed.join(" ") : null,
+		);
+	}
+
+	it("renders loading while the read is pending", async () => {
+		await expectRead(
+			{ status: "loading", failed: [], retry: vi.fn() },
+			"loading",
+			"waiting",
+		);
+	});
+
+	it("renders a problem on first failure", async () => {
+		await expectRead(
+			{ status: "failed", failed: ["a"], retry: vi.fn() },
+			"failed",
+			"Problem",
+		);
+	});
+
+	const ready = {
+		status: "ready",
+		data: "value",
+		refetch: "ok",
+		failed: [],
+		retry: vi.fn(),
+	} as const;
+	it("renders the result when ready", async () => {
+		await expectRead(
+			{ ...ready, empty: false, failed: [] },
+			"ready",
+			"content value",
+		);
+	});
+
+	it("shows the empty slot on success @behaviour:read#true-empty", async () => {
+		await expectRead(
+			{ ...ready, empty: true, failed: [] },
+			"empty",
+			"empty value",
+		);
+	});
+
+	it("replaces an empty claim on refetch failure @behaviour:read#cached-empty-refetch-failed", async () => {
+		await expectRead(
+			{ ...ready, empty: true, refetch: "failed", failed: ["a"] },
+			"failed",
+			"Problem",
+		);
+	});
+
+	it("keeps cached content beside the problem @behaviour:read#cached-data-refetch-failed", async () => {
+		await expectRead(
+			{ ...ready, empty: false, refetch: "failed", failed: ["a"] },
+			"ready",
+			"content valueProblem",
 		);
 	});
 

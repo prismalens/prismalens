@@ -37,10 +37,9 @@ const win = window as Win;
 let container: HTMLDivElement;
 let root: Root;
 const onHelp = vi.fn();
-const onNew = vi.fn();
 
 function Probe() {
-	useGlobalShortcuts(onHelp, onNew);
+	useGlobalShortcuts(onHelp);
 	return null;
 }
 
@@ -49,7 +48,6 @@ beforeEach(() => {
 	document.body.appendChild(container);
 	root = createRoot(container);
 	onHelp.mockReset();
-	onNew.mockReset();
 	navigate.mockReset();
 });
 
@@ -98,17 +96,17 @@ describe("keys pressed before the app is ready (#1020)", () => {
 		expect(win.__plEarlyKeys).toBeNull();
 	});
 
-	it("a `c` pressed before the shortcuts mounted opens New thread once they do", async () => {
-		win.__plEarlyKeys = [early("c")];
+	it("an early ? opens help once the shortcuts mount", async () => {
+		win.__plEarlyKeys = [early("?")];
 		await act(async () => root.render(createElement(Probe)));
-		expect(onNew).toHaveBeenCalledTimes(1);
+		expect(onHelp).toHaveBeenCalledTimes(1);
 		expect(win.__plEarlyKeys).toBeNull();
 	});
 
-	it("an early Alt+O opens Operations once the shortcuts mount", async () => {
-		win.__plEarlyKeys = [{ ...early("o", 100), a: true }];
+	it("an early Alt+H opens Home once the shortcuts mount", async () => {
+		win.__plEarlyKeys = [{ ...early("h", 100), a: true }];
 		await act(async () => root.render(createElement(Probe)));
-		expect(navigate).toHaveBeenCalledWith({ to: "/incidents" });
+		expect(navigate).toHaveBeenCalledWith({ to: "/new" });
 	});
 
 	// Letters always type (#1101): the old `g` chords are gone.
@@ -119,18 +117,18 @@ describe("keys pressed before the app is ready (#1020)", () => {
 	});
 
 	it("drops keys pressed on another page", async () => {
-		win.__plEarlyKeys = [early("c", 100, "/elsewhere")];
+		win.__plEarlyKeys = [early("?", 100, "/elsewhere")];
 		await act(async () => root.render(createElement(Probe)));
-		expect(onNew).not.toHaveBeenCalled();
+		expect(onHelp).not.toHaveBeenCalled();
 	});
 
 	it("drops keys when a field has focus or a dialog is open at replay", async () => {
 		const field = document.createElement("input");
 		document.body.appendChild(field);
 		field.focus();
-		win.__plEarlyKeys = [early("c")];
+		win.__plEarlyKeys = [early("?")];
 		await act(async () => root.render(createElement(Probe)));
-		expect(onNew).not.toHaveBeenCalled();
+		expect(onHelp).not.toHaveBeenCalled();
 		field.remove();
 		await act(async () => root.unmount());
 		root = createRoot(container);
@@ -156,22 +154,22 @@ describe("keys pressed before the app is ready (#1020)", () => {
 	const press = (target: Element, key: string) =>
 		target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
 
-	it("a letter typed into an open list before the shortcuts mounted stays the list's, never New incident (#1154)", async () => {
+	it("a help key typed into an open list before the shortcuts mounted stays the list's, never opens help (#1154)", async () => {
 		installEarlyKeys();
 		const list = openList();
-		press(list.option, "c");
+		press(list.option, "?");
 		list.close();
 		await act(async () => root.render(createElement(Probe)));
-		expect(onNew).not.toHaveBeenCalled();
+		expect(onHelp).not.toHaveBeenCalled();
 	});
 
-	it("a letter typed outside a list is dropped at replay when a list is open by then (#1154)", async () => {
+	it("a help key typed outside a list is dropped at replay when a list is open by then (#1154)", async () => {
 		installEarlyKeys();
-		press(document.body, "c");
+		press(document.body, "?");
 		const list = openList();
 		await act(async () => root.render(createElement(Probe)));
 		list.close();
-		expect(onNew).not.toHaveBeenCalled();
+		expect(onHelp).not.toHaveBeenCalled();
 	});
 
 	it("keeps a letter pressed on the page but not one pressed on a focused list row (#1193 bar 1.8)", () => {
@@ -235,11 +233,11 @@ describe("keys pressed before the app is ready (#1020)", () => {
 
 	it("keys pressed after mounting are handled once, not replayed", async () => {
 		await act(async () => root.render(createElement(Probe)));
-		window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }));
-		expect(onNew).toHaveBeenCalledTimes(1);
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "?" }));
+		expect(onHelp).toHaveBeenCalledTimes(1);
 	});
 
-	it("leaves a letter typed in an open list to its typeahead", async () => {
+	it("leaves a help key typed in an open list to its typeahead", async () => {
 		await act(async () => root.render(createElement(Probe)));
 		const list = document.createElement("div");
 		list.setAttribute("role", "listbox");
@@ -248,10 +246,10 @@ describe("keys pressed before the app is ready (#1020)", () => {
 		list.append(option);
 		document.body.append(list);
 		option.dispatchEvent(
-			new KeyboardEvent("keydown", { key: "c", bubbles: true }),
+			new KeyboardEvent("keydown", { key: "?", bubbles: true }),
 		);
 		list.remove();
-		expect(onNew).not.toHaveBeenCalled();
+		expect(onHelp).not.toHaveBeenCalled();
 	});
 });
 

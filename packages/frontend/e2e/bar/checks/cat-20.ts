@@ -191,33 +191,6 @@ export default defineChecks([
 				await page.request.delete(`/api/services/${serviceId}`);
 			}
 
-			// Incident: the row holds what its page's menu holds.
-			await open("/incidents?view=all");
-			const incident = page.getByTestId("all-row").first();
-			await expect(incident).toBeVisible({ timeout: 30_000 });
-			await incident.click({ button: "right" });
-			const incidentRows = await menuRows(page);
-			await page.keyboard.press("Escape");
-			await incident.click();
-			await page.getByTestId("header-more").click();
-			const header = await menuRows(page);
-			await page.keyboard.press("Escape");
-			// A run's own rows stay on its page, and so does the open thread's section that leads its menu.
-			await open("/", "home");
-			await page.getByTestId("thread-row").first().click({ button: "right" });
-			const threadRows = await menuRows(page);
-			await page.keyboard.press("Escape");
-			const pageOnly = ["details", "runs", "export", "investigateAgain"];
-			const missing = header.filter(
-				(id) =>
-					!pageOnly.includes(id) &&
-					!threadRows.includes(id) &&
-					!incidentRows.includes(id),
-			);
-			if (missing.length)
-				fails.push(`incident row lacks its page's ${missing.join(", ")}`);
-			values.push(`incident: ${incidentRows.join(", ")}`);
-
 			return verdict(fails, values.join("; "));
 		},
 	},

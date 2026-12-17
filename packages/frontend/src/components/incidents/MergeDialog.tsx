@@ -30,7 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import { incidentKeys } from "@/lib/api/hooks/use-incidents-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { mergeSentence } from "@/lib/incident-board";
+import { mergeSentence } from "@/lib/incident-detail";
 
 const serviceOf = (i: IncidentWithRelations): string | undefined =>
 	i.service?.displayName ||

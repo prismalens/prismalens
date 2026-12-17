@@ -578,30 +578,6 @@ export const listGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "incident-row-menu",
-		title: "An incident's row: right-click lists its page's actions",
-		render: () => (
-			<div className="flex justify-start" style={{ height: 420 }}>
-				<SurfaceMore
-					id="incident.row"
-					ctx={{
-						...INCIDENT_CTX,
-						facts: {
-							is: {
-								listed: true,
-								resolvable: true,
-								severityEditable: true,
-								canMerge: true,
-							},
-						},
-					}}
-					open
-					align="start"
-				/>
-			</div>
-		),
-	},
-	{
 		id: "thread-result-menu",
 		title: "A palette result's actions (Alt+Enter)",
 		render: () => (

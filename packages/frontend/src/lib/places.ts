@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Activity,
 	Boxes,
 	FolderGit2,
 	House,
@@ -16,7 +15,6 @@ export type PlaceId =
 	| "threads"
 	| "automation"
 	| "services"
-	| "incidents"
 	| "projects"
 	| "settings";
 
@@ -24,7 +22,7 @@ export interface Place {
 	id: PlaceId;
 	label: string;
 	icon: LucideIcon;
-	to: "/new" | "/threads" | "/services" | "/incidents" | "/settings";
+	to: "/new" | "/threads" | "/services" | "/settings";
 	/** A Settings page's tab: Projects and Triggers are Settings pages. */
 	search?: { tab: "projects" | "triggers" };
 	/** Its go key, always with a modifier: a bare letter types into the message box (#1101). */
@@ -57,14 +55,6 @@ export const PLACES: readonly Place[] = [
 		search: { tab: "projects" },
 		hint: "Where your code lives",
 		also: "repositories folders",
-	},
-	{
-		id: "incidents",
-		label: "Operations",
-		icon: Activity,
-		to: "/incidents",
-		keys: "Alt+O",
-		hint: "Manual incidents and reports",
 	},
 	{
 		id: "services",

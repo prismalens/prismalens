@@ -9,12 +9,8 @@ import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
 import {
-	acknowledge,
 	ensureService,
 	LIVE,
-	openBoard,
-	QUIET,
-	resolveIncident,
 	storedAlertCase,
 	visit,
 	waitForRun,
@@ -197,8 +193,6 @@ test("design shots", async ({ page, agents }) => {
 		for (const t of size.themes) {
 			await theme(page, t);
 			const tag = `${size.width}-${t}`;
-			await openBoard(page);
-			await shot(page, `board-${tag}`);
 			await visit(page, `/incidents/${live.id}`);
 			await shot(page, `overview-live-${tag}`);
 			await visit(page, `/incidents/${live.id}/conversation`);
@@ -300,45 +294,11 @@ it("design shots D2", async ({ page, agents }) => {
 	await shots("first-run", "/new", "telemetry-consent");
 	await page.unrouteAll();
 
-	const done = await storedAlertCase(page, {
-		name: "WalkOutOfOrder",
-		service: LIVE,
-		severity: "high",
-		session: "success",
-	});
-	await waitForRun(page, done.id, (r) => r.status === "completed", "done");
-	const ended = await storedAlertCase(page, {
-		name: "BooklogrApiLatencyP99High",
-		service: LIVE,
-		severity: "critical",
-		session: "success",
-	});
-	await waitForRun(page, ended.id, (r) => r.status === "completed", "ended");
-	await resolveIncident(page, ended.id, {
-		actualCause: "Pool size reduced to 1 while the server uses 8 threads.",
-	});
-	await storedAlertCase(page, {
-		name: "WalkPicker",
-		service: QUIET,
-		severity: "warning",
-		quiet: true,
-	});
-	const live = await storedAlertCase(page, {
-		name: "BooklogrCacheMissSpike",
-		service: LIVE,
-		severity: "warning",
-		session: "live",
-	});
-	await waitForRun(page, live.id, (r) => r.status === "running", "live");
 	const service = await ensureService(page, LIVE);
-	// The board as the mockup draws it: acknowledged runs and a saved usage choice.
-	await acknowledge(page, done.id);
-	await acknowledge(page, live.id);
 	await page.request.put("/api/settings/telemetry", {
 		data: { choice: "off" },
 	});
 
-	await shots("board", "/incidents", "inbox");
 	await shots("services", "/services", "services-page");
 	await shots("service-detail", `/services/${service}`, "service-page");
 	await shots("settings-agent", "/settings?tab=agent", "harness-settings");
