@@ -13,7 +13,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -21,6 +21,7 @@ import { CredentialsService } from "./crypto/credentials.service.js";
 import { GitCredentialService, type GitRepoRef } from "./git-credential.service.js";
 import type { IntegrationsService } from "./integrations.service.js";
 
+vi.unmock("./git-access.js");
 vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("../../core/harness/git-spawn.js")>();
 	return {
@@ -120,7 +121,7 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 	beforeEach(() => {
 		for (const k of [...TOKEN_VARS, "PATH", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL"]) saved[k] = process.env[k];
 		for (const k of TOKEN_VARS) delete process.env[k];
-		process.env.PATH = `${bin.dir}${delimiter}${process.env.PATH ?? ""}`;
+		process.env.PATH = bin.dir;
 		process.env.GH_CONFIG_DIR = join(bin.home, "gh-config");
 		process.env.GLAB_CONFIG_DIR = join(bin.home, "glab-config");
 		for (const name of ["gh", "glab"] as const) rmSync(`${exe(name)}.log`, { force: true }), rmSync(`${exe(name)}.cfg`, { force: true });
