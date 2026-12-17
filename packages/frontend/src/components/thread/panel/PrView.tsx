@@ -177,21 +177,19 @@ export function PrView({
 			...m,
 			[at]: { key, pending: true, result: null, failed: false },
 		}));
-		rerun.mutate(
-			{ id: threadId, prId: pr.id, runId: run.id, confirmKey: key },
-			{
-				onSuccess: (result) =>
-					setReruns((m) => ({
-						...m,
-						[at]: { key, pending: false, result, failed: false },
-					})),
-				onError: () =>
-					setReruns((m) => ({
-						...m,
-						[at]: { key, pending: false, result: null, failed: true },
-					})),
-			},
-		);
+		// `mutate`'s own callbacks are dropped when a second re-run starts before this one answers.
+		rerun
+			.mutateAsync({
+				id: threadId,
+				prId: pr.id,
+				runId: run.id,
+				confirmKey: key,
+			})
+			.then(
+				(result) => ({ key, pending: false, result, failed: false }),
+				() => ({ key, pending: false, result: null, failed: true }),
+			)
+			.then((state) => setReruns((m) => ({ ...m, [at]: state })));
 	};
 	const kit: FixKit = {
 		covering,

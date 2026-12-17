@@ -51,7 +51,9 @@ export function returnFocus(home: FocusHome): void {
 	});
 	gone.observe(document.body, { childList: true, subtree: true });
 	// Removal can blur too: only a blur that left the control standing ends the hold.
-	to.addEventListener("blur", () => {
-		queueMicrotask(() => to.isConnected && gone.disconnect());
-	});
+	to.addEventListener(
+		"blur",
+		() => queueMicrotask(() => to.isConnected && gone.disconnect()),
+		{ once: true },
+	);
 }

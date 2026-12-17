@@ -12,6 +12,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -435,6 +436,9 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			paths: [],
 			kept: [{ path: "f.txt", why: "filtered" }],
 		});
+		const store = await openStore(runId, 0, ws.repos[0] as RunWorkspace["repos"][number], ctx.roots);
+		const id = rev.state === "done" ? rev.revertId : "";
+		expect(readdirSync(join(store.gitDir, "exact", id))).toEqual([]);
 		expect(readFileSync(join(root, "f.txt"), "utf8")).toBe("f1\n");
 	});
 
@@ -512,13 +516,15 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			expect(look()).toEqual(after);
 
 			const reverted: string[] = [];
+			const undone: object[] = [];
 			for (const path of all) {
 				const one = await call({ kind: "file", path }, { [path]: states[path] ?? "absent" });
 				if (one.state !== "done") throw new Error(`${path} not reverted: ${one.reason}`);
 				if (JSON.stringify(look().files) !== JSON.stringify(after.files)) reverted.push(path);
 				await call({ kind: "undo", revertId: one.revertId });
-				expect({ path, ...look() }).toEqual({ path, ...after });
+				undone.push({ path, ...look() });
 			}
+			expect(undone).toEqual(all.map((path) => ({ path, ...after })));
 			expect(reverted).toEqual(all);
 		},
 	);

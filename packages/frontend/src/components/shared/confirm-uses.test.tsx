@@ -675,14 +675,13 @@ describe.each(USES)("Confirm in $name", (use) => {
 		expect(dialog()).toBeNull();
 	});
 
-	it("R6: closing after success leaves focus on a control of the page, not on the body", async () => {
+	it("R6: closing after success returns focus to the opener while it is still there", async () => {
 		const { state } = await show(use);
 		state.failNext = false;
-		await openIt(use);
+		const opener = await openIt(use);
 		await press(ok());
 		expect(dialog()).toBeNull();
-		expect(document.activeElement).not.toBe(document.body);
-		expect(document.activeElement?.isConnected).toBe(true);
+		expect(document.activeElement).toBe(opener);
 	});
 
 	it("R6: closing returns focus to the opener", async () => {
@@ -691,6 +690,50 @@ describe.each(USES)("Confirm in $name", (use) => {
 		await press(cancel());
 		expect(dialog()).toBeNull();
 		expect(document.activeElement).toBe(opener);
+	});
+});
+
+describe("removing a custom model while another settings save is pending", () => {
+	it("holds Remove until the added model is in the list, then keeps it", async () => {
+		let saved = ["gw-a", "gw-b"];
+		let release!: () => void;
+		const held = new Promise<void>((r) => {
+			release = r;
+		});
+		const sent: string[][] = [];
+		const settings = () => ({
+			...SETTINGS,
+			customModels: { "claude-code": saved },
+		});
+		await renderWithApp(<ModelsSection agent={harness() as never} />, {
+			api: {
+				...agentApi(harness(), {}),
+				"settings.harnesses.getSettings": settings,
+				[UPDATE]: async (req: ApiRequest) => {
+					const next = (req.body as { customModels: Record<string, string[]> })
+						.customModels["claude-code"] as string[];
+					sent.push(next);
+					if (sent.length === 1) await held;
+					saved = next;
+					return settings();
+				},
+			},
+		});
+		await until(() => tid("custom-model-remove") !== null);
+		const input = tid("custom-model-input") as HTMLInputElement;
+		await typeInto(input, "gw-c");
+		await act(async () => input.form?.requestSubmit());
+		await wait();
+		expect(sent).toEqual([["gw-a", "gw-b", "gw-c"]]);
+		await press(tid("custom-model-remove"));
+		expect(ok()?.hasAttribute("disabled")).toBe(true);
+		await press(ok());
+		expect(sent.length).toBe(1);
+		await act(async () => release());
+		await until(() => ok()?.hasAttribute("disabled") === false);
+		await press(ok());
+		expect(sent[1]).toEqual(["gw-b", "gw-c"]);
+		expect(dialog()).toBeNull();
 	});
 });
 

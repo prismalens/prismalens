@@ -7,8 +7,15 @@
  * mutation sets paths from the exact state the user was shown to a state the store holds.
  */
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
-import { copyFile, lstat, mkdir, realpath, unlink } from "node:fs/promises";
+import { constants, realpathSync } from "node:fs";
+import {
+	chmod,
+	copyFile,
+	lstat,
+	mkdir,
+	realpath,
+	unlink,
+} from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -777,10 +784,12 @@ export async function revertChanges(
 			if (present.split("\n").some((l) => l.trim().endsWith(" missing")))
 				throw new SnapshotUnavailable("commit-gone");
 			// The journal is down before the first write: an interrupted revert can be undone.
+			// A filtered path is never written, and its worktree bytes may be a decrypted secret.
+			const filtered = await filteredPaths(store, paths);
 			await keepExact(
 				store,
 				id,
-				paths.filter((p) => now.get(p) !== "absent"),
+				paths.filter((p) => now.get(p) !== "absent" && !filtered.has(p)),
 			);
 			await store.git(["update-ref", `${REVERT_REF}/${id}/target`, target]);
 			const written = await writeStates(store, {
@@ -1050,24 +1059,34 @@ export async function writeStates(
 				await undo();
 				return { receipt: [], kept, linked: p };
 			}
+			const target = o.targets.get(p) ?? "absent";
+			const [mode, oid] = target.split(" ") as [string, string?];
+			const from = REGULAR.test(target) ? o.exact?.(p) : undefined;
+			const own = from && (await blobOf(store, p, from)) === oid ? from : null;
+			// The last check before the path's one write: a save made until now is kept.
 			if ((await stateOnDisk(store, p)) !== (o.backup.get(p) ?? "absent")) {
 				kept.push({ path: p, why: "changed-while-rewinding" });
 				continue;
 			}
-			const target = o.targets.get(p) ?? "absent";
 			if (target === "absent") await unlinkKnown(join(store.root, p));
-			else {
-				await store.git(["checkout-index", "-f", "--", p], work);
-				const from = o.exact?.(p);
-				if (from && (await blobOf(store, p, from)) === target.split(" ")[1])
-					await copyFile(from, join(store.root, p));
-			}
+			else if (own) await writeOwn(own, join(store.root, p), mode);
+			else await store.git(["checkout-index", "-f", "--", p], work);
 			receipt.push({ path: p, wrote: target });
 		}
 		return { receipt, kept, linked: null };
 	} finally {
 		await idx.done();
 	}
+}
+
+/** Writes a path's own bytes the way `checkout-index -f` writes a blob: a new file, at the target's mode. */
+async function writeOwn(from: string, to: string, mode: string) {
+	await mkdir(dirname(to), { recursive: true });
+	await unlinkKnown(to);
+	await copyFile(from, to, constants.COPYFILE_EXCL);
+	const had = (await lstat(to)).mode & 0o777;
+	const run = mode === "100755" ? (had & 0o444) >> 2 : 0;
+	await chmod(to, (had & 0o666) | run);
 }
 
 /** A path, made relative to the repo root when a tool named it absolutely. */

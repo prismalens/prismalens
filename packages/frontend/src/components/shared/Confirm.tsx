@@ -19,6 +19,7 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
+import { DialogBody } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { focusHome, returnFocus } from "@/lib/return-focus";
@@ -121,6 +122,7 @@ export function Confirm({
 	return (
 		<AlertDialog open={open} onOpenChange={(next) => !next && close()}>
 			<AlertDialogContent
+				className="flex flex-col overflow-hidden"
 				data-behaviour="confirm"
 				data-testid={testId}
 				data-tone={tone}
@@ -138,34 +140,38 @@ export function Confirm({
 			>
 				<AlertDialogHeader>
 					<AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
+				</AlertDialogHeader>
+
+				<DialogBody className="-mt-3">
 					<AlertDialogDescription asChild>
 						{/* What goes with it reads as rows, never a bulleted list. */}
 						<div className="space-y-2 text-body text-text-2 [&_li]:py-1 [&_li]:text-text-1 [&_ul]:list-none [&_ul]:p-0">
 							{description}
 						</div>
 					</AlertDialogDescription>
-				</AlertDialogHeader>
 
-				{children}
+					{children}
 
-				{confirmWord && (
-					<div className="space-y-2">
-						<Label htmlFor={inputId}>
-							Type <span className="font-mono text-text-1">{confirmWord}</span>{" "}
-							to confirm
-						</Label>
-						<Input
-							id={inputId}
-							value={typed}
-							onChange={(e) => setTyped(e.target.value)}
-							placeholder={confirmWord}
-							autoComplete="off"
-							className="font-mono"
-						/>
-					</div>
-				)}
+					{confirmWord && (
+						<div className="space-y-2">
+							<Label htmlFor={inputId}>
+								Type{" "}
+								<span className="font-mono text-text-1">{confirmWord}</span> to
+								confirm
+							</Label>
+							<Input
+								id={inputId}
+								value={typed}
+								onChange={(e) => setTyped(e.target.value)}
+								placeholder={confirmWord}
+								autoComplete="off"
+								className="font-mono"
+							/>
+						</div>
+					)}
 
-				<MutationError error={shownError} />
+					<MutationError error={shownError} />
+				</DialogBody>
 
 				<AlertDialogFooter>
 					<AlertDialogCancel

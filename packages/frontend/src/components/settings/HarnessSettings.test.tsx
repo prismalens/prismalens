@@ -276,6 +276,7 @@ describe("Permissions → Unattended runs (#1020, #1101 cat 18)", () => {
 			toggle?.click();
 		});
 		expect(mutateSpy).not.toHaveBeenCalled();
+		expect(mutateAsyncSpy).not.toHaveBeenCalled();
 		const ok = document.querySelector<HTMLButtonElement>(
 			'[data-testid="harness-unattended-github-confirm-ok"]',
 		);

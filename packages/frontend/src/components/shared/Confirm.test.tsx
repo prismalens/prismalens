@@ -408,11 +408,30 @@ describe("Confirm", () => {
 				}
 			/>,
 		);
+		const described = document.getElementById(
+			dialog()?.getAttribute("aria-describedby") ?? "",
+		);
 		const items = Array.from(
-			dialog()?.querySelectorAll("li") ?? [],
+			described?.querySelectorAll("li") ?? [],
 			(li) => li.textContent,
 		);
 		expect(items).toEqual(["Two runs", "One schedule"]);
+	});
+
+	it("scrolls the body and keeps the title and the buttons in view", async () => {
+		await open(<Host>{<p data-testid="impact">3 runs go with it</p>}</Host>);
+		const region = byId("impact")?.parentElement;
+		expect(region?.classList.contains("overflow-y-auto")).toBe(true);
+		expect(
+			region?.contains(
+				document.getElementById(
+					dialog()?.getAttribute("aria-describedby") ?? "",
+				),
+			),
+		).toBe(true);
+		expect(region?.querySelectorAll("h2, button").length).toBe(0);
+		expect(dialog()?.classList.contains("overflow-hidden")).toBe(true);
+		expect(dialog()?.classList.contains("overflow-y-auto")).toBe(false);
 	});
 
 	it("renders children in the body", async () => {

@@ -573,6 +573,8 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 			/>
 		</button>
 	);
+	// Its own mutation: a removal waits for `update`, whose reply holds the list it filters.
+	const removal = useUpdateHarnessSettings();
 	const setHidden = (next: string[]) =>
 		update.mutate({ hiddenModels: { [id]: next.length ? next : null } });
 	const add = (e: FormEvent) => {
@@ -829,8 +831,9 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 				title="Remove this custom model?"
 				description={`${removing ?? ""} leaves the ${agent.label} picker. A run already set to it keeps it until you pick another.`}
 				confirmLabel="Remove"
+				isLoading={update.isPending}
 				onConfirm={() =>
-					update.mutateAsync({
+					removal.mutateAsync({
 						customModels: {
 							[id]: stored.filter((m) => idOf(m) !== removing),
 						},
