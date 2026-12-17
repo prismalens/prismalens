@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineAgent, type Lines } from "../family.ts";
+import { defineAgent, hostLines } from "../family.ts";
 
 // Its Agent, Plan and Autopilot modes are its own, not levels; PrismaLens answers its asks.
-const line = () =>
-	"GitHub Copilot's modes are not permission levels; PrismaLens answers its asks by this level.";
-const lines: Lines = {
-	supervised: line,
-	"auto-edits": line,
-	auto: line,
-	"full-access": line,
-};
+const lines = hostLines("GitHub Copilot's modes are not permission levels");
 
 export const copilot = defineAgent({
 	id: "agent.copilot",

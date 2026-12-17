@@ -31,6 +31,8 @@ export function whyAsked(
 	switch (ask.permission?.why) {
 		case "not_an_edit":
 			return `Asked because ${mode ?? "this thread's mode"} runs only file edits by itself.`;
+		case "auto_passed_on":
+			return "Asked because Auto's review left this action to you.";
 		case "wait_for_me":
 			return "Asked because Wait for me is on: every action waits for you.";
 		case "unattended":

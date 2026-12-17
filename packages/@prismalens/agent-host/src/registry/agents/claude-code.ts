@@ -93,6 +93,7 @@ export const claudeCode = {
 			mechanism: "acp-mode",
 		},
 	},
+	autoReviewer: { mode: "auto" },
 	modeNames: {
 		default: "Manual",
 		acceptEdits: "Accept Edits",

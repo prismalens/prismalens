@@ -32,6 +32,7 @@ export const codex = {
 		auto: { mode: "agent", mechanism: "acp-config" },
 		"full-access": { mode: "agent-full-access", mechanism: "acp-config" },
 	},
+	autoReviewer: { mode: "agent" },
 	modeNames: {
 		"read-only": "Read-only",
 		"workspace-write": "Workspace access",

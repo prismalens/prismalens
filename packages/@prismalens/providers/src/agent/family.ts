@@ -58,16 +58,21 @@ export function offers(checked: CheckedModes, id: string): boolean {
 /** The row line under each permission level: what this agent runs, by its own mode name when the check listed one. */
 export type Lines = Record<AccessLevel, (checked: CheckedModes) => string>;
 
-export function noModeLines(label: string): Lines {
-	const line = () =>
-		`${label} has no modes; PrismaLens answers its asks by this level.`;
+/** Lines for an agent whose levels PrismaLens alone enforces, by answering its asks; `about` says why. */
+export function hostLines(about: string): Lines {
 	return {
-		supervised: line,
-		"auto-edits": line,
-		auto: line,
-		"full-access": line,
+		supervised: () =>
+			`${about}; PrismaLens asks you whenever the agent asks, except for reads and searches.`,
+		"auto-edits": () =>
+			`${about}; PrismaLens approves the reads and file changes it asks about and asks you about the rest.`,
+		auto: () =>
+			`${about}; PrismaLens's rules review what it asks and leave the rest to you.`,
+		"full-access": () => `${about}; PrismaLens approves whatever it asks.`,
 	};
 }
+
+export const noModeLines = (label: string): Lines =>
+	hostLines(`${label} has no modes`);
 
 export interface CatalogueSource {
 	providers: readonly string[];

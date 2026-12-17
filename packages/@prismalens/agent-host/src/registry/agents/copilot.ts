@@ -15,6 +15,7 @@ export const copilot = {
 	providerKeys: ["COPILOT_GITHUB_TOKEN"],
 	// 1.0.114's Agent, Plan and Autopilot modes are not permission levels; it asks through session/request_permission.
 	levels: noMode(),
+	autoReviewer: null,
 	modeNames: {
 		"https://agentclientprotocol.com/protocol/session-modes#agent": "Agent",
 		"https://agentclientprotocol.com/protocol/session-modes#plan": "Plan",

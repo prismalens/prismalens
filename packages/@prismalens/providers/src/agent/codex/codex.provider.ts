@@ -180,7 +180,7 @@ export const codex = defineAgent({
 					: `Codex runs in Workspace write, or ${ask} on a version without it.`;
 			},
 			auto: (c) =>
-				`Codex runs in ${modeNamed(c, "agent", "Approve for me")}, its own reviewer.`,
+				`Codex runs in ${modeNamed(c, "agent", "Approve for me")}, its own reviewer; what it still asks waits for you.`,
 			"full-access": (c) =>
 				`Codex runs in ${modeNamed(c, "agent-full-access", "Full access")}, outside its sandbox.`,
 		},

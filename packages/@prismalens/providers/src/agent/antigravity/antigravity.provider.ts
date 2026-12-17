@@ -95,7 +95,7 @@ export const antigravity = defineAgent({
 			"auto-edits": (c) =>
 				`Antigravity runs in ${modeNamed(c, "auto_edit", "Auto Edit")}.`,
 			auto: (c) =>
-				`Antigravity has no reviewer of its own; it runs in ${modeNamed(c, "default", "Default")}, as Ask always does.`,
+				`Antigravity runs in ${modeNamed(c, "default", "Default")}; PrismaLens's rules review what it asks and leave the rest to you.`,
 			"full-access": (c) =>
 				`Antigravity runs in ${modeNamed(c, "yolo", "YOLO")}.`,
 		},

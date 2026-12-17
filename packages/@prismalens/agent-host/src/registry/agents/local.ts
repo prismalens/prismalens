@@ -13,6 +13,7 @@ export const local = {
 	acpEnv: () => ({}),
 	providerKeys: [],
 	levels: noMode(),
+	autoReviewer: null,
 	modeNames: {},
 	modeMechanism: "none",
 	modelVia: "acp",

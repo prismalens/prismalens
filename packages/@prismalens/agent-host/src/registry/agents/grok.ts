@@ -20,6 +20,7 @@ export const grok = {
 	],
 	// 1.0.93 offers no modes over ACP, only model and reasoning_effort options; it asks per tool.
 	levels: noMode(),
+	autoReviewer: null,
 	modeNames: {},
 	modeMechanism: "none",
 	modelVia: "acp",

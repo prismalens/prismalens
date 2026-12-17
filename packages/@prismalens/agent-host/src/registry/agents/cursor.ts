@@ -19,6 +19,7 @@ export const cursor = {
 	authenticate: [{ methodId: "cursor_login" }],
 	// Its agent/plan/ask modes are not permission levels; it asks through session/request_permission (cursor.com/docs/cli/acp).
 	levels: noMode(),
+	autoReviewer: null,
 	modeNames: { agent: "Agent", plan: "Plan", ask: "Ask" },
 	modeMechanism: "none",
 	modelVia: "acp",
