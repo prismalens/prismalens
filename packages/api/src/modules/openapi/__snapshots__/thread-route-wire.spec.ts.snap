@@ -30,17 +30,17 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "get",
     "/threads/{id}/events",
-    "878c7402200fddbe8d7576f540065ad2a753c5d2c1a5caeb62337285acd81c57",
+    "cc5b4745097bfdc4253b6cf9df24e82949bb924275c5460fa37867a9ff071774",
   ],
   [
     "get",
     "/threads/{id}/window",
-    "c571bd24528d737dfc3e177c299b69bbed578f0b0b7fd9e1ef72e3a674e8eda9",
+    "837bd268dfc78a19f53cc23c5bbb30a110090eb5dc3b2baa84a1364fd26463af",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-    "88c8bd45a018dc128b30e6fbdca55d1a2e050f4beafff82535508e1e7bfa0a63",
+    "0391cb2c363b0e94f1ffbdc9154af9ceb88677b25a27b1462ba48eea565dc429",
   ],
   [
     "get",
@@ -50,7 +50,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "get",
     "/threads/{id}/window/event",
-    "a3180856e514a7b659976064115516454e1bf97deadb741ea6b3ba6e08010a16",
+    "860b09ecee327f4fecd979d0db5a47e2dbf374eff8e05e0064c2d0fb7ec87dc5",
   ],
   [
     "get",
@@ -100,7 +100,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "get",
     "/threads/{id}/subagents/{sessionId}/events",
-    "e1fec95a585c1b4024647559bcefdaa7e26e71ea37e1d2b8078df0f6e88a17a2",
+    "47fa4a2a60651cd69d72f35b05ad161f789484c679ac89f99b0edb87851b4bbd",
   ],
   [
     "post",
