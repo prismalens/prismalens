@@ -98,8 +98,10 @@ describe("createWorkspace", () => {
 		expect(results.map((r) => r.status)).toEqual(Array(12).fill("fulfilled"));
 		const listed = sh(repo, "worktree", "list", "--porcelain")
 			.split("\n")
-			.filter((l) => l.startsWith("worktree ") && l.includes("pl-"))
-			.map((l) => l.slice(l.lastIndexOf("pl-") + 3))
+			.filter((l) => l.startsWith("worktree "))
+			.map((l) => l.slice("worktree ".length).split("/").pop() ?? "")
+			.filter((name) => name.startsWith("pl-"))
+			.map((name) => name.slice("pl-".length))
 			.sort();
 		expect(listed).toEqual(fresh);
 	}, 120_000);

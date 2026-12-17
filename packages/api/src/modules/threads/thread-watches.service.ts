@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Inject, Injectable } from "@nestjs/common";
+import { Inject, Injectable, Optional } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
+import type { CreatePr } from "@prismalens/contracts";
 import { CRON_USER_QUIET_DAYS, type PullRequest } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -12,6 +13,7 @@ import {
 } from "../../infrastructure/dispatch/event-bus.js";
 import type { WatchesData } from "../gateway/tools/watches.js";
 import { WakesService } from "../wakes/wakes.service.js";
+import { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
 import {
 	PrSubscriptionsService,
@@ -41,7 +43,26 @@ export class ThreadWatchesService implements WatchesData {
 		private readonly wakes: WakesService,
 		private readonly subs: PrSubscriptionsService,
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
+		@Optional() private readonly gitActions?: GitActionsService,
 	) {}
+
+	async supportsPr(
+		id: string,
+		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+	) {
+		return (await this.gitActions?.supported(id, repos)) ?? false;
+	}
+	async createPr(id: string, input: CreatePr, signal: AbortSignal) {
+		if (!this.gitActions)
+			return { error: true, message: "Git actions unavailable." };
+		return this.gitActions.execute(
+			id,
+			{ ...input, action: "createPr" },
+			input.repository,
+			"agent",
+			signal,
+		);
+	}
 
 	async wakeup(
 		runId: string,

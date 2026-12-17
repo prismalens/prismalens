@@ -15,6 +15,7 @@ import {
 	FileCodeCorner,
 	FolderOpen,
 	GitBranchPlus,
+	GitCommitHorizontal,
 	GitMerge,
 	GitPullRequest,
 	GitPullRequestCreate,
@@ -35,16 +36,21 @@ import type { GitAction } from "./git-action";
 export type EditorChoice = EditorId | "system";
 type DetailsState =
 	| GitAction
+	| "running"
 	| "folder"
 	| "terminal"
 	| "notOwner"
 	| `has.${EditorId}`;
 
-/**
- * The thread's details card: its one git action and its openers. The git
- * actions put a request in the composer; the agent does the git work.
- */
+export type DialogAction =
+	| "publish"
+	| "commit"
+	| "createBranch"
+	| "push"
+	| "branchAndPush"
+	| "createPr";
 export interface DetailsCtx {
+	gitDialog?: (action: DialogAction) => void;
 	branch: string | null;
 	/** The worktree's git state and what its git actions ask the agent. */
 	git?: GitState | null;
@@ -87,15 +93,43 @@ const prOf = (c: DetailsCtx) =>
 		? `${prLabel(c.host, c.pr.number)} (${c.pr.repo})`
 		: "the change request";
 
+const waitForTurn = (f: Facts<DetailsState>) =>
+	f.is?.running ? "Wait for the turn to finish or stop it first." : false;
+export const detailsPublish = defineAction({
+	id: "details.publish",
+	executor: "app",
+	label: "Publish",
+	icon: ArrowUpFromLine,
+	when: (f) => !!f.is?.publish,
+	disabled: waitForTurn,
+	run: (c) => c.gitDialog?.("publish"),
+});
+export const detailsCommit = defineAction({
+	id: "details.commit",
+	executor: "app",
+	label: "Commit",
+	icon: GitCommitHorizontal,
+	when: (f) => !!f.is?.commit,
+	disabled: waitForTurn,
+	run: (c) => c.gitDialog?.("commit"),
+});
+export const detailsCreateBranch = defineAction({
+	id: "details.createBranch",
+	executor: "app",
+	label: "Create branch",
+	icon: GitBranchPlus,
+	when: (f) => !!f.is?.createBranch,
+	disabled: waitForTurn,
+	run: (c) => c.gitDialog?.("createBranch"),
+});
 export const detailsPush = defineAction({
 	id: "details.push",
 	label: "Push",
 	icon: ArrowUpFromLine,
 	when: (f) => !!f.is?.push,
-	run: (c) =>
-		c.ask(
-			`Commit the finished work on ${branchOf(c)} and push it to its remote.`,
-		),
+	executor: "app",
+	disabled: waitForTurn,
+	run: (c) => c.gitDialog?.("push"),
 });
 
 export const detailsCreatePr = defineAction({
@@ -103,14 +137,14 @@ export const detailsCreatePr = defineAction({
 	label: (c) => `Create ${prHostTerms(c.host).short}`,
 	icon: GitPullRequestCreate,
 	when: (f) => !!f.is?.createPr,
-	run: (c) =>
-		c.ask(
-			`Push ${branchOf(c)} and open a ${prHostTerms(c.host).changeRequest} for it. Title it from the change and give me its link.`,
-		),
+	executor: "app",
+	disabled: waitForTurn,
+	run: (c) => c.gitDialog?.("createPr"),
 });
 
 export const detailsFixChecks = defineAction({
 	id: "details.fixChecks",
+	executor: "agent",
 	label: (c) => `Fix ${prHostTerms(c.host).checks}`,
 	icon: Wrench,
 	when: (f) => !!f.is?.fixChecks,
@@ -122,6 +156,7 @@ export const detailsFixChecks = defineAction({
 
 export const detailsResolveConflicts = defineAction({
 	id: "details.resolveConflicts",
+	executor: "agent",
 	label: "Resolve conflicts",
 	icon: GitMerge,
 	when: (f) => !!f.is?.resolveConflicts,
@@ -135,6 +170,7 @@ export const detailsResolveConflicts = defineAction({
 
 export const detailsRestoreBranch = defineAction({
 	id: "details.restoreBranch",
+	executor: "agent",
 	label: "Restore branch",
 	icon: ArchiveRestore,
 	when: (f) => !!f.is?.restoreBranch,
@@ -151,6 +187,7 @@ export const detailsReread = defineAction({
 
 export const detailsMarkReady = defineAction({
 	id: "details.markReady",
+	executor: "agent",
 	label: "Mark ready",
 	icon: GitPullRequest,
 	when: (f) => !!f.is?.markReady,
@@ -171,10 +208,10 @@ export const detailsBranchAndPush = defineAction({
 		c.newBranch?.pushable ? "Create branch and push" : "Create branch",
 	icon: GitBranchPlus,
 	when: (f) => !!f.is?.branchAndPush,
-	run: (c) => {
-		const b = c.newBranch;
-		if (b) void import("./branch-ask").then((m) => c.ask(m.branchAsk(b)));
-	},
+	executor: "app",
+	disabled: waitForTurn,
+	run: (c) =>
+		c.gitDialog?.(c.newBranch?.pushable ? "branchAndPush" : "createBranch"),
 });
 
 const openInLabel = (c: DetailsCtx, e: EditorChoice) => c.editor?.label(e) ?? e;

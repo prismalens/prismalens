@@ -34,6 +34,7 @@ import {
 import { ownBranch, projectSlug } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { originOf, supported } from "../integrations/git-access.js";
 import { workspaceGitState } from "../investigations/git-state.js";
 import { shownWorkspace } from "../investigations/investigations.controller.js";
 import { gitDirOf } from "../investigations/remote-heads.js";
@@ -321,11 +322,27 @@ export class ThreadContextService {
 			own && raw.repos[0]
 				? await newBranchName(raw.repos[0].dir, runId, title)
 				: null;
+		const hosts = await Promise.all(
+			raw.repos.map(async (r) => {
+				const url =
+					r.sourceKind === "url"
+						? r.url
+						: await originOf(r.dir).catch(() => "");
+				const cli = supported(url);
+				return cli === "gh"
+					? ("github" as const)
+					: cli === "glab"
+						? ("gitlab" as const)
+						: url
+							? ("other" as const)
+							: null;
+			}),
+		);
 		const tips = await Promise.all(
 			raw.repos.map((r) =>
 				ws.layout === "folder" || ws.layout === "unmapped"
 					? {}
-					: worktreeTip(r.dir, own),
+					: worktreeTip(r.dir, own || ws.layout === "in_place"),
 			),
 		);
 		// Counts only: no patch, so the diff's read and this one share a kept result.
@@ -348,7 +365,8 @@ export class ThreadContextService {
 				}: Awaited<ReturnType<typeof worktreeTip>> = tips[i] ?? {};
 				return {
 					name: r.name,
-					branch: r.branch ?? live ?? null,
+					branch: tip.detached ? null : (live ?? r.branch ?? null),
+					gitHost: hosts[i],
 					head: r.head,
 					...(r.from ? { from: r.from } : {}),
 					additions: ok ? ok.additions : null,

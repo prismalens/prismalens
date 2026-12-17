@@ -103,35 +103,58 @@ describe("details actions (#1101)", () => {
 		expect(row(entryOf("details.viewPr", glCtx))?.label).toBe("View MR");
 	});
 
-	it("runs details.push and calls ask once with the commit and push prompt", () => {
-		const ask = vi.fn();
-		const ctx = makeCtx({
-			branch: "fix/a",
-			ask,
-			facts: { is: { push: true } },
-		});
-		const entry = row(entryOf("details.push", ctx));
-		entry?.onSelect();
-		expect(ask).toHaveBeenCalledTimes(1);
-		expect(ask).toHaveBeenCalledWith(
-			"Commit the finished work on `fix/a` and push it to its remote.",
-		);
+	it.each([
+			["details.push", "push", "push"],
+			["details.createPr", "createPr", "createPr"],
+			["details.commit", "commit", "commit"],
+			["details.createBranch", "createBranch", "createBranch"],
+		] as const)("%s opens its own Git dialog without asking the agent", (id, fact, action) => {
+			const ask = vi.fn();
+			const gitDialog = vi.fn();
+			const ctx = makeCtx({
+				ask,
+				gitDialog,
+				facts: { is: { [fact]: true } },
+			});
+			row(entryOf(id, ctx))?.onSelect();
+			expect(gitDialog, id).toHaveBeenCalledTimes(1);
+			expect(gitDialog, id).toHaveBeenCalledWith(action);
+			expect(ask, id).not.toHaveBeenCalled();
 	});
 
-	it("runs details.createPr and calls ask once with the create PR prompt", () => {
-		const ask = vi.fn();
-		const ctx = makeCtx({
-			branch: "fix/a",
-			host: "github",
-			ask,
-			facts: { is: { createPr: true } },
-		});
-		const entry = row(entryOf("details.createPr", ctx));
-		entry?.onSelect();
-		expect(ask).toHaveBeenCalledTimes(1);
-		expect(ask).toHaveBeenCalledWith(
-			"Push `fix/a` and open a pull request for it. Title it from the change and give me its link.",
+	it("labels commit and create branch, and hides them without their fact", () => {
+		const on = makeCtx({ facts: { is: { commit: true, createBranch: true } } });
+		expect(row(entryOf("details.commit", on))?.label).toBe("Commit");
+		expect(row(entryOf("details.createBranch", on))?.label).toBe(
+			"Create branch",
 		);
+		const off = makeCtx({ facts: { is: {} } });
+		expect(entryOf("details.commit", off)).toBeNull();
+		expect(entryOf("details.createBranch", off)).toBeNull();
+	});
+
+	it.each([
+			["details.commit", "commit"],
+			["details.createBranch", "createBranch"],
+			["details.push", "push"],
+			["details.createPr", "createPr"],
+			["details.branchAndPush", "branchAndPush"],
+		] as const)("%s explains why it is disabled during a turn", (id, fact) => {
+			const running = makeCtx({ facts: { is: { [fact]: true, running: true } } });
+			const off = row(entryOf(id, running));
+			expect(off?.disabled, id).toBe(true);
+			expect(off?.why, id).toBe(
+				"Wait for the turn to finish or stop it first.",
+			);
+			const idle = makeCtx({ facts: { is: { [fact]: true } } });
+			expect(row(entryOf(id, idle))?.disabled, id).toBe(false);
+	});
+
+	it("does not throw when a git action runs without gitDialog", () => {
+		const ask = vi.fn();
+		const ctx = makeCtx({ ask, facts: { is: { push: true } } });
+		expect(() => row(entryOf("details.push", ctx))?.onSelect()).not.toThrow();
+		expect(ask).not.toHaveBeenCalled();
 	});
 
 	it("runs details.fixChecks and calls ask once with the fix checks prompt", () => {
@@ -260,27 +283,45 @@ describe("details actions (#1101)", () => {
 		expect(entryOf("details.ownerDefault", ownerCtx)).toBeNull();
 	});
 
-	it("runs details.branchAndPush and calls ask with branchAsk prompt (#1176)", async () => {
+	it("details.branchAndPush opens the dialog as branchAndPush when the branch is pushable (#1176) @behaviour:one-operation#shared", () => {
 		const ask = vi.fn();
+		const gitDialog = vi.fn();
 		const ctx = makeCtx({
 			ask,
+			gitDialog,
 			newBranch: { name: "prismalens/fix-123456", pushable: true },
 			facts: { is: { branchAndPush: true } },
 		});
 		const entry = row(entryOf("details.branchAndPush", ctx));
 		expect(entry?.label).toBe("Create branch and push");
 		entry?.onSelect();
-		await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
-		expect(ask).toHaveBeenCalledWith(
-			"Create the branch `prismalens/fix-123456` at HEAD with `git switch -c prismalens/fix-123456`, commit anything uncommitted, then push it with `git push -u origin prismalens/fix-123456`.",
-		);
+		expect(gitDialog).toHaveBeenCalledTimes(1);
+		expect(gitDialog).toHaveBeenCalledWith("branchAndPush");
+		expect(ask).not.toHaveBeenCalled();
+	});
 
-		const noPushCtx = makeCtx({
+	it("details.branchAndPush falls back to createBranch when the branch is not pushable", () => {
+		const gitDialog = vi.fn();
+		const ask = vi.fn();
+		const ctx = makeCtx({
 			ask,
+			gitDialog,
 			newBranch: { name: "prismalens/fix-123456", pushable: false },
 			facts: { is: { branchAndPush: true } },
 		});
-		const noPushEntry = row(entryOf("details.branchAndPush", noPushCtx));
-		expect(noPushEntry?.label).toBe("Create branch");
+		const entry = row(entryOf("details.branchAndPush", ctx));
+		expect(entry?.label).toBe("Create branch");
+		entry?.onSelect();
+		expect(gitDialog).toHaveBeenCalledTimes(1);
+		expect(gitDialog).toHaveBeenCalledWith("createBranch");
+		expect(ask).not.toHaveBeenCalled();
+	});
+
+	it("details.branchAndPush falls back to createBranch when newBranch is absent", () => {
+		const gitDialog = vi.fn();
+		const ctx = makeCtx({ gitDialog, facts: { is: { branchAndPush: true } } });
+		row(entryOf("details.branchAndPush", ctx))?.onSelect();
+		expect(gitDialog).toHaveBeenCalledTimes(1);
+		expect(gitDialog).toHaveBeenCalledWith("createBranch");
 	});
 });

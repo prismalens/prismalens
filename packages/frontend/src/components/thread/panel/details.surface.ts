@@ -10,6 +10,9 @@ export const threadDetails = defineSurface({
 	label: "Details actions",
 	menus: {
 		context: [
+			"details.publish",
+			"details.commit",
+			"details.createBranch",
 			"details.push",
 			"details.createPr",
 			"details.fixChecks",

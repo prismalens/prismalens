@@ -18,6 +18,7 @@ import { CronService } from "../cron/cron.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
 import { FixThreadsService } from "./fix-threads.service.js";
+import { GitActionsService } from "./git-actions.service.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -52,6 +53,7 @@ export class ThreadsController {
 		@Optional() private readonly namer?: ThreadNamerService,
 		@Optional() private readonly fixes?: FixThreadsService,
 		@Optional() private readonly rewinds?: RewindService,
+		@Optional() private readonly gitActions?: GitActionsService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -390,7 +392,17 @@ export class ThreadsController {
 				},
 			),
 
-			// GET /threads/:id/pull-requests - Read from the host only when older than 60 s
+			gitAction: implement(threadsContract.gitAction).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					if (!this.gitActions) throw new ORPCError("INTERNAL_SERVER_ERROR");
+					return this.gitActions.execute(
+						input.id,
+						input.command,
+						input.repository,
+					);
+				},
+			),
 			pullRequests: implement(threadsContract.pullRequests).handler(
 				({ input, context }) =>
 					sharedRead(

@@ -83,6 +83,7 @@ export interface ActionKeys {
 
 export interface ActionDef<Id extends ActionId = ActionId> {
 	readonly kind: "action";
+	executor?: "app" | "agent";
 	id: Id;
 	label: Of<ActionCtx<Id>, string>;
 	icon: Of<ActionCtx<Id>, LucideIcon>;

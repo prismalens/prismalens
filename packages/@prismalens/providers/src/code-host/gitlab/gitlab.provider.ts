@@ -28,13 +28,13 @@ export const gitlab = defineCodeHost({
 		},
 		claimsOtherHosts: true,
 		tokenPage:
-			"https://gitlab.com/-/user_settings/personal_access_tokens?name=PrismaLens&scopes=read_api,read_repository",
+			"https://gitlab.com/-/user_settings/personal_access_tokens?name=PrismaLens&scopes=api,write_repository",
 		fields: [
 			{
 				name: "token",
 				label: "Token",
 				description:
-					"A personal, group or project access token with read_api and read_repository.",
+					"A personal, group or project access token with api and write_repository to push commits and open merge requests.",
 				secret: true,
 				required: true,
 			},
@@ -48,8 +48,8 @@ export const gitlab = defineCodeHost({
 				apply: { bearer: "{{token}}" },
 				fields: {},
 				scopes: [
-					{ scope: "read_repository", why: "Clone the repository." },
-					{ scope: "read_api", why: "List repositories to pick from." },
+					{ scope: "write_repository", why: "Clone and push commits." },
+					{ scope: "api", why: "List projects and open merge requests." },
 				],
 				git: { user: "oauth2" },
 			},

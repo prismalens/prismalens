@@ -593,6 +593,8 @@ async function runJobInternal(
 				undefined,
 				toolScope(data, kind, harness),
 				turnLimitMsOf(data, runtime),
+				workspace.repos,
+				io.signal,
 			)
 			.catch((e) => {
 				logger.warn(
@@ -1391,6 +1393,8 @@ async function runFollowUp(
 				clock.date(),
 				toolScope(data, kind, harness),
 				turnLimitMsOf(data, runtime),
+				workspace.repos,
+				io.signal,
 			)
 			.catch((e) => {
 				logger.warn(

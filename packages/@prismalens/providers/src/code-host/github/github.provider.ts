@@ -27,13 +27,13 @@ export const github = defineCodeHost({
 			selfManaged: "https://{host}/api/v3",
 		},
 		tokenPage:
-			"https://github.com/settings/personal-access-tokens/new?name=PrismaLens&contents=read&pull_requests=read",
+			"https://github.com/settings/personal-access-tokens/new?name=PrismaLens&contents=write&pull_requests=write",
 		fields: [
 			{
 				name: "token",
 				label: "Token",
 				description:
-					"A fine-grained token with Contents: read and Metadata: read on the repositories your runs read.",
+					"A fine-grained token with Contents and Pull requests write access to push commits and open pull requests.",
 				secret: true,
 				required: true,
 			},
@@ -47,7 +47,8 @@ export const github = defineCodeHost({
 				apply: { bearer: "{{token}}" },
 				fields: {},
 				scopes: [
-					{ scope: "Contents: read", why: "Clone the repository." },
+					{ scope: "Contents: write", why: "Clone and push commits." },
+					{ scope: "Pull requests: write", why: "Open pull requests." },
 					{ scope: "Metadata: read", why: "List repositories to pick from." },
 				],
 				git: { user: "x-access-token" },
