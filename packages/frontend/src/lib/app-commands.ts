@@ -7,7 +7,6 @@ import { useEffect, useRef } from "react";
 export type AppCommand =
 	| "search"
 	| "newThread"
-	| "newIncident"
 	| "foldSidebar"
 	| "terminal"
 	| "rightPanel"

@@ -7,7 +7,6 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { needOf } from "@/components/inbox/inbox-model";
 import { isPlainChat, triggerOf } from "@/lib/trigger";
 import { ORIGIN_WORD, STATE_WORD, unitRow, unitState } from "./ThreadList";
 
@@ -208,17 +207,5 @@ describe("plain chats started from Home (#1020 D10)", () => {
 		expect(
 			isPlainChat(chat({ alertCount: 1, alerts: [alert("prometheus")] })),
 		).toBe(false);
-	});
-	it("needs you when its run failed, and nothing once answered", () => {
-		expect(
-			needOf(
-				chat({ investigations: [run({ kind: "chat", status: "failed" })] }),
-			),
-		).toBe("failed");
-		expect(
-			needOf(
-				chat({ investigations: [run({ kind: "chat", status: "completed" })] }),
-			),
-		).toBe(null);
 	});
 });

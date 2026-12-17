@@ -240,16 +240,6 @@ export function readableTitle(title: string): string {
 		.join(" ");
 }
 
-/** The inbox row or card for a title, inside `scope` (the page or a group). */
-export const cardOf = (scope: Page | Locator, title: string) => {
-	const readable = readableTitle(title);
-	return scope
-		.locator(
-			'[data-testid="inbox-row"], [data-testid="recent-row"], [data-testid="all-row"], [data-testid="working-row"]',
-		)
-		.filter({ hasText: readable });
-};
-
 /**
  * A cold page on the dev server fetches ~350 modules before the route renders:
  * about 2 s here, past 5 s on a loaded CI runner (#786), so first paint gets longer.
@@ -259,7 +249,6 @@ export const FIRST_PAINT = { timeout: 15_000 };
 /** The frame each route paints first; the first match wins. */
 const FRAMES: [RegExp, string][] = [
 	[/^\/incidents\/[^/?]+/, "incident-record-frame"],
-	[/^\/incidents(\?|$)/, "incidents-frame"],
 	[/^\/(new)?(\?|$)/, "home"],
 	[/^\/threads\/[^/?]+/, "thread-page"],
 	[/^\/threads/, "threads-page"],
@@ -281,13 +270,6 @@ export async function firstPaint(target: Page, frame?: string) {
 export async function visit(target: Page, path: string, frame?: string) {
 	await target.goto(path);
 	await firstPaint(target, frame);
-}
-
-export async function openBoard(page: Page) {
-	await visit(page, "/incidents");
-	await expect(
-		page.locator('[data-testid="inbox"], [data-testid="home"]'),
-	).toBeVisible();
 }
 
 /**
@@ -373,7 +355,7 @@ export async function windowScrollFaults(page: Page): Promise<string[]> {
 	});
 }
 
-/** A box that held still for 300 ms: the setup line can land after the board and push every card down. */
+/** A box that held still for 300 ms. */
 async function settledBox(page: Page, l: Locator) {
 	let last = await l.boundingBox();
 	for (let i = 0; i < 20; i++) {

@@ -74,17 +74,17 @@ describe("shortcuts", () => {
 		expect(matches(question, "app.help")).toBe(true);
 	});
 
-	it("matches C not matching when Ctrl is held", () => {
-		const ctrlC = new KeyboardEvent("keydown", {
-			key: "c",
+	it("requires the exact modifiers for the sidebar key", () => {
+		const ctrlBracket = new KeyboardEvent("keydown", {
+			key: "[",
 			ctrlKey: true,
 		});
-		expect(matches(ctrlC, "app.newIncident")).toBe(false);
+		expect(matches(ctrlBracket, "app.foldSidebar")).toBe(false);
 
-		const plainC = new KeyboardEvent("keydown", {
-			key: "c",
+		const plainBracket = new KeyboardEvent("keydown", {
+			key: "[",
 		});
-		expect(matches(plainC, "app.newIncident")).toBe(true);
+		expect(matches(plainBracket, "app.foldSidebar")).toBe(true);
 	});
 
 	it("setRemaps ignores fixed id and unknown id, and bindingOf returns the remap", () => {
@@ -102,13 +102,13 @@ describe("shortcuts", () => {
 		expect(bindingOf("unknown-id")).toBe("");
 	});
 
-	// Letters always type (#1101): Alt+O goes to Operations, a bare o goes nowhere.
-	it("goTarget finds incidents for Alt+O and nothing for a bare o", () => {
-		const altO = new KeyboardEvent("keydown", { key: "o", altKey: true });
-		expect(goTarget(altO)).toBe("incidents");
+	// Letters always type (#1101): Alt+H goes to Home, a bare h goes nowhere.
+	it("goTarget finds Home for Alt+H and nothing for a bare h", () => {
+		const altH = new KeyboardEvent("keydown", { key: "h", altKey: true });
+		expect(goTarget(altH)).toBe("home");
 
-		const plainO = new KeyboardEvent("keydown", { key: "o" });
-		expect(goTarget(plainO)).toBe(null);
+		const plainH = new KeyboardEvent("keydown", { key: "h" });
+		expect(goTarget(plainH)).toBe(null);
 	});
 
 	it("comboFromEvent returns null for lone Shift, and Mod+Shift+O on non-Mac for Ctrl+Shift+o", () => {
@@ -132,7 +132,7 @@ describe("shortcuts", () => {
 	});
 
 	it("takenBy finds a clash", () => {
-		const clash = takenBy("Mod+K", "app.newIncident");
+		const clash = takenBy("Mod+K", "app.foldSidebar");
 		expect(clash?.id).toBe("app.search");
 
 		const noClash = takenBy("Mod+K", "app.search");

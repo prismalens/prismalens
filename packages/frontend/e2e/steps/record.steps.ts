@@ -13,12 +13,10 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { investigateButton } from "../journeys/verb";
 import { Given, Then, When } from "./fixtures";
 import {
-	cardOf,
 	detail,
 	incidentByTitle,
 	LIVE,
 	type Made,
-	openBoard,
 	openWork,
 	storedAlertCase,
 	waitForRun,
@@ -722,28 +720,14 @@ When("a run starts on it", async ({ page, unique }) => {
 	w(page).inc = made;
 });
 
-Then(
-	'within a minute the card is in "Needs you" reading "Run failed"',
-	async ({ page }) => {
-		await waitForRun(
-			page,
-			inc(page).id,
-			(r) => r.status === "failed",
-			"the failed run",
-		);
-		await openBoard(page);
-		const group = page.locator(
-			'[data-testid="needs-group"][data-need="failed"]',
-		);
-		const card = cardOf(group, inc(page).title);
-		await expect(card).toBeVisible({ timeout: 60_000 });
-		await expect(
-			card.locator('[data-testid="inbox-row-reason"]'),
-		).toContainText(/Failed|Run failed/, {
-			timeout: 60_000,
-		});
-	},
-);
+Then("the run fails", async ({ page }) => {
+	await waitForRun(
+		page,
+		inc(page).id,
+		(r) => r.status === "failed",
+		"the failed run",
+	);
+});
 
 Then(
 	/^the Conversation's end line and the Report tab show "(.+)" verbatim$/,

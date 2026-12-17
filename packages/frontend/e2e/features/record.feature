@@ -76,6 +76,6 @@ Feature: The incident record and its report
     Scenario: The harness's own words
       Given Claude Code is installed and not signed in
       When a run starts on it
-      Then within a minute the card is in "Needs you" reading "Run failed"
+      Then the run fails
       And the Conversation's end line and the Report tab show "Not logged in. Run claude /login" verbatim
       And no screen says PrismaLens will sign in for me

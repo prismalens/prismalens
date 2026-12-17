@@ -54,7 +54,6 @@ export const categories = defineClosed(
 			shots: [
 				"sidebar-sections",
 				"sidebar-waiting",
-				"many-board",
 				"chats-home",
 				"new",
 				"one-service-home",
@@ -200,7 +199,7 @@ export const categories = defineClosed(
 			title: "Error notices",
 			area: "Limits, settings and the rest",
 			reference: "05-limits-and-usage",
-			shots: ["failed", "stop-", "error-board", "thread-page-retry"],
+			shots: ["failed", "stop-", "thread-page-retry"],
 		},
 	} satisfies Record<string, Category>,
 );

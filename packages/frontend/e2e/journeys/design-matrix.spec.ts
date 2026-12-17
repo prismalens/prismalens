@@ -679,9 +679,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 	});
 	await waitForRun(page, live.id, (r) => r.status === "running", "live");
 
-	await shoot("many-board", "/incidents", (p) =>
-		expect(p.getByTestId("inbox")).toBeVisible(),
-	);
 	await shoot("new", "/new", home);
 
 	const hookId = await storedEventCase(page);
@@ -858,23 +855,8 @@ it("design coverage matrix", async ({ page, agents }) => {
 		await shotHere(`focus-row-${DESK.w}-${t}`, false);
 	}
 
-	// Loading and API failure on the board.
 	await theme(page, "dark");
 	await page.setViewportSize({ width: DESK.w, height: DESK.h });
-	await page.route("**/api/incidents?*", async (r) => {
-		await new Promise((f) => setTimeout(f, 4000));
-		await r.fallback();
-	});
-	await page.goto("/incidents");
-	await page.waitForTimeout(800);
-	await shotHere(`loading-board-${DESK.w}-dark`, false);
-	await page.unrouteAll({ behavior: "ignoreErrors" });
-	await page.route("**/api/incidents**", (r) => r.abort());
-	await page.goto("/incidents");
-	await page.waitForTimeout(3000);
-	await shotHere(`error-board-${DESK.w}-dark`);
-	await page.unrouteAll({ behavior: "ignoreErrors" });
-
 	// The live run as frames, then with reduced motion.
 	const again = await storedAlertCase(page, {
 		name: "BooklogrFramesSpike",

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { join } from "node:path";
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { Given, Then, When } from "./fixtures";
@@ -79,11 +80,6 @@ Given("I start a run on INC-1 for the thread list", async ({ page }) => {
 	expect(res.ok(), await res.text()).toBe(true);
 });
 
-When("I open the board", async ({ page }) => {
-	await visit(page, "/incidents");
-	await expect(page.getByTestId("page-header")).toBeVisible();
-});
-
 Then(
 	"the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door",
 	async ({ page }) => {
@@ -146,16 +142,42 @@ Then(
 	},
 );
 
-When("I open the board, then Services, then Settings", async ({ page }) => {
-	await visit(page, "/incidents");
-	await expect(page.getByTestId("page-header")).toBeVisible();
+When(
+	"I create a service with a folder from Services",
+	async ({ page, unique }) => {
+		await visit(page, "/services");
+		await page.getByRole("button", { name: "New service" }).click();
+		const dialog = page.getByRole("dialog");
+		await dialog.locator("#name").fill(unique("pr2-folder-service"));
+		await dialog
+			.getByTestId("service-repository-input")
+			.fill(join(process.cwd(), "..", ".."));
+		await dialog.getByRole("button", { name: /create service/i }).click();
+		await expect(dialog).toBeHidden({ timeout: 20_000 });
+	},
+);
+
+Then(
+	"the new service lists that folder as its code",
+	async ({ page, unique }) => {
+		const row = page
+			.getByTestId("service-row")
+			.filter({ hasText: unique("pr2-folder-service") });
+		await expect(row.getByTestId("service-code")).toHaveAttribute(
+			"aria-label",
+			`Code: ${join(process.cwd(), "..", "..").replace(/\\/g, "/")}`,
+		);
+	},
+);
+
+When("I open Services, then Settings", async ({ page }) => {
 	const counts: NonNullable<World["newCounts"]> = [];
-	for (const door of ["incidents", "services", "settings"]) {
+	for (const door of ["services", "settings"]) {
 		await visit(page, `/${door}`);
 		const header = page.getByTestId("page-header");
 		await expect(header).toBeVisible();
 		await expect(header.getByRole("heading").first()).toBeVisible();
-		const label = door === "services" ? "New service" : "Log incident";
+		const label = "New service";
 		counts.push({
 			screen: door,
 			header: await header
@@ -163,7 +185,7 @@ When("I open the board, then Services, then Settings", async ({ page }) => {
 				.count(),
 			creators: await page
 				.getByRole("button", {
-					name: /^(\+ )?(new|log incident)|create incident/i,
+					name: /^(\+ )?new/i,
 				})
 				.count(),
 		});
@@ -172,54 +194,16 @@ When("I open the board, then Services, then Settings", async ({ page }) => {
 });
 
 Then(
-	'the board shows one "Log incident", Services one "New service", Settings none, and nothing else creates',
+	'Services shows one "New service", Settings none, and nothing else creates',
 	async ({ page }) => {
 		expect(world(page).newCounts).toEqual(
-			["incidents", "services", "settings"].map((screen) => {
-				const n = screen === "incidents" || screen === "services" ? 1 : 0;
+			["services", "settings"].map((screen) => {
+				const n = screen === "services" ? 1 : 0;
 				return { screen, header: n, creators: n };
 			}),
 		);
 	},
 );
-
-When(
-	"I press {string} from the board and create {string} on {string}",
-	async ({ page, unique }, _button: string, title: string, service: string) => {
-		if (pathOf(page) !== "/incidents") {
-			await visit(page, "/incidents");
-		}
-		await page
-			.getByTestId("page-header")
-			.getByTestId("create-incident-button")
-			.click();
-		// Log incident opens Home with Incident on (#1020); /note makes it by hand, no run.
-		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
-		await page.getByTestId("composer-subject").click();
-		await page.getByRole("option", { name: service, exact: true }).click();
-		const box = page.getByTestId("composer-input");
-		await box.fill("/");
-		await page.getByTestId("composer-slash-note").click();
-		await expect(page.getByTestId("composer-note")).toBeVisible();
-		await box.fill(unique(title));
-		await box.press("Enter");
-		world(page).incident = {
-			id: "",
-			number: 0,
-			title: unique(title),
-		};
-	},
-);
-
-Then("I am on the new incident's Overview", async ({ page }) => {
-	await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}$/);
-	await expect(page.getByTestId("crumb-incident")).toContainText(
-		world(page).incident?.title ?? "",
-	);
-});
 
 Given("I am on INC-1's Overview", async ({ page }) => {
 	// A thread with a run opens on its transcript with the summary above (#1020).
@@ -291,35 +275,33 @@ When("I open Settings and press Escape", async ({ page }) => {
 	}
 });
 
-When("I hover {string} in the header", async ({ page }, _label: string) => {
-	await visit(page, "/incidents");
-	await expect(page.getByTestId("page-header")).toBeVisible();
-	await page
-		.getByTestId("page-header")
-		.getByTestId("create-incident-button")
-		.hover();
+When("I hover Search in the sidebar", async ({ page }) => {
+	await visit(page, "/services");
+	await page.getByTestId("nav-search").hover();
 });
 
 Then("the tooltip shows its shortcut", async ({ page }) => {
 	const hint = page.getByTestId("hint");
 	await expect(hint).toBeVisible();
-	await expect(hint.getByTestId("hint-key")).toHaveText("C");
+	await expect(hint.getByTestId("hint-key")).toHaveText(["Ctrl", "K"]);
 });
 
 Then("a sheet lists the shortcuts", async ({ page }) => {
 	const sheet = page.getByTestId("shortcut-sheet");
 	await expect(sheet).toBeVisible();
-	await expect(sheet).toContainText("Log incident");
+	await expect(sheet).toContainText("Search");
 	await expect(sheet).toContainText("Go to Home");
 	await page.keyboard.press("Escape");
 	await expect(sheet).toBeHidden();
 });
 
 Then("no screen shows a line of key names", async ({ page }) => {
-	for (const path of ["/incidents", "/services", "/settings"]) {
+	for (const path of ["/new", "/services", "/settings"]) {
 		await visit(page, path);
-		await expect(page.getByTestId("page-header")).toBeVisible();
-		const text = await page.locator("body").textContent();
+		await expect(
+			page.getByTestId(path === "/new" ? "home" : "page-header"),
+		).toBeVisible();
+		const text = await page.locator("body").innerText();
 		expect(text, path).not.toMatch(
 			/j k ↵|↵|1 to 4|jump to a column|Esc goes back|\? shortcuts/,
 		);
@@ -343,10 +325,6 @@ Then("I am on Home", async ({ page }) => {
 
 Then("I am on the thread list", async ({ page }) => {
 	await expect.poll(() => pathOf(here(page))).toBe("/threads");
-});
-
-Then("I am on the inbox", async ({ page }) => {
-	await expect.poll(() => pathOf(here(page))).toBe("/incidents");
 });
 
 // --- Phone -------------------------------------------------------------------
@@ -431,8 +409,8 @@ Then("I am on Home after the chevron", async ({ page }) => {
 });
 
 When("I press {string} in the header", async ({ page }, _label: string) => {
-	await visit(page, "/incidents");
-	await expect(page.locator('[data-testid="inbox"]')).toBeVisible();
+	await visit(page, "/new");
+	await expect(page.locator('[data-testid="home"]')).toBeVisible();
 	await page
 		.getByTestId("page-header")
 		.getByTestId("create-incident-button")
@@ -460,8 +438,8 @@ Then(
 );
 
 When("I press Settings in the strip", async ({ page }) => {
-	await visit(page, "/incidents");
-	await expect(page.locator('[data-testid="inbox"]')).toBeVisible();
+	await visit(page, "/new");
+	await expect(page.locator('[data-testid="home"]')).toBeVisible();
 	const topbar = page.getByTestId("topbar");
 	const stripSettings = topbar.getByTestId("strip-settings");
 	if (await stripSettings.isVisible().catch(() => false)) {
@@ -535,7 +513,7 @@ async function openOnDevice(
 Given(
 	"a pairing link that was already redeemed",
 	async ({ page, playwright, baseURL }) => {
-		await visit(page, "/incidents");
+		await visit(page, "/new");
 		const link = await createLink(page);
 		const other = await playwright.request.newContext({ baseURL });
 		const used = await other.post("/api/pairing/redeem", {
@@ -548,7 +526,7 @@ Given(
 );
 
 Given("a fresh pairing link", async ({ page }) => {
-	await visit(page, "/incidents");
+	await visit(page, "/new");
 	world(page).link = await createLink(page);
 });
 
@@ -603,7 +581,7 @@ Given(
 	"the host browser is paired and a phone {string} is paired",
 	async ({ page, browser, baseURL }, model: string) => {
 		expect(model).toBe("Pixel 9");
-		await visit(page, "/incidents");
+		await visit(page, "/new");
 		const phone = await openOnDevice(
 			browser,
 			baseURL,

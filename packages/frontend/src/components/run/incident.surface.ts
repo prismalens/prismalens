@@ -3,7 +3,7 @@
 
 import { defineSurface } from "@/components/kit/actions";
 
-/** The page's actions; its rows place the same list (#1127). */
+/** The page's actions (#1127). */
 const ENTRIES = [
 	"incident.open",
 	"incident.details",
@@ -33,14 +33,5 @@ export const incidentHeader = defineSurface({
 	label: "Incident actions",
 	menus: { more: ENTRIES, context: ENTRIES },
 	states: { default: "incident-header-menu", phone: "incident-header-menu" },
-	marks: ["status", "severity"],
-});
-
-/** An incident's row in a list (the inbox, All incidents, Working, Recently resolved): the page's list. */
-export const incidentRow = defineSurface({
-	id: "incident.row",
-	label: "Incident actions",
-	menus: { more: ENTRIES, context: ENTRIES },
-	states: { default: "incident-row-menu", phone: "incident-row-menu" },
 	marks: ["status", "severity"],
 });

@@ -7,19 +7,17 @@ Feature: Shell and Back
     Given a paired browser at 1440 px
     And incident INC-1 "BooklogrApiLatencyP99High" on service "Booklogr API" with one alert
 
-  Scenario: The sidebar keeps the thread list across the board and Triggers
+  Scenario: The sidebar keeps the thread list across Home and Triggers
     Given I start a run on INC-1 for the thread list
-    When I open the board
+    When I open the app
     Then the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door
     And the sidebar lists INC-1
     When I open Triggers
     Then Triggers is current, the page offers schedules, and the sidebar keeps the threads
 
-  Scenario: One primary on the board and Services, none on Settings
-    When I open the board, then Services, then Settings
-    Then the board shows one "Log incident", Services one "New service", Settings none, and nothing else creates
-    When I press "Log incident" from the board and create "Checkout slow" on "Booklogr API"
-    Then I am on the new incident's Overview
+  Scenario: One primary on Services, none on Settings
+    When I open Services, then Settings
+    Then Services shows one "New service", Settings none, and nothing else creates
 
   Scenario: Settings keeps the app's sidebar and Back returns to where I was
     Given I am on INC-1's Overview
@@ -31,7 +29,7 @@ Feature: Shell and Back
     Then I am on INC-1's Overview
 
   Scenario: Shortcuts live in tooltips and the help sheet
-    When I hover "Log incident" in the header
+    When I hover Search in the sidebar
     Then the tooltip shows its shortcut
     When I press "?"
     Then a sheet lists the shortcuts

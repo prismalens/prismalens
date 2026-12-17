@@ -13,3 +13,7 @@ Feature: Services
     And the band shows the kind, tier and team
     When I add "booklogr-db" as an upstream dependency
     Then it appears under "Dependencies" as "Database, upstream"
+
+  Scenario: Creating a service with a local folder
+    When I create a service with a folder from Services
+    Then the new service lists that folder as its code

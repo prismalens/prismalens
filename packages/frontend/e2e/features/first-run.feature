@@ -7,16 +7,8 @@ Feature: First run
     Given a paired browser on a workspace with no incidents
 
   Scenario: Only the box
-    When I open the board
-    Then I see one question and the box, and no column headings, filter, time window or counts
-    And the header offers "Log incident", the way to log the first one by hand
-
-  Scenario: Unfinished steps stay visible after the first incident
-    Given a coding agent is on PATH and no service names its code
-    When I open a case with a stored alert
-    Then the inbox shows the row and one line above Needs you reading "One setup step left" with "Link code"
-    When I add a service with a folder
-    Then the line goes
+    When I open the app
+    Then I see the Home question and the message box
 
   Scenario: No agent on this machine
     Given no coding agent is on PATH

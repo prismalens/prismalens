@@ -448,66 +448,6 @@
 			"controls": 15,
 			"tapOverlaps": 3
 		},
-		"many-board-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 36,
-			"tapOverlaps": 0
-		},
-		"many-board-768-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 29,
-			"tapOverlaps": 0
-		},
-		"many-board-390-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 16,
-			"tapOverlaps": 4
-		},
-		"many-board-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 35,
-			"tapOverlaps": 0
-		},
-		"many-board-768-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 29,
-			"tapOverlaps": 0
-		},
-		"many-board-390-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 16,
-			"tapOverlaps": 4
-		},
 		"new-1280-dark": {
 			"contrastFails": 0,
 			"smallTargets": 0,
@@ -1206,16 +1146,6 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 20,
-			"tapOverlaps": 0
-		},
-		"error-board-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 8,
-			"otherAxe": 0,
-			"controls": 11,
 			"tapOverlaps": 0
 		},
 		"dialog-add-project-1280x800-dark": {

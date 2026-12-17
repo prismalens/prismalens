@@ -44,8 +44,8 @@ vi.mock("./RowAskCard", async (importOriginal) => {
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ via: "token", managesPairing: true }),
 }));
-vi.mock("@/components/inbox/use-inbox-data", () => ({
-	useActiveIncidents: () => ({ incidents: [] }),
+vi.mock("@/lib/api/hooks/use-active-incidents", () => ({
+	useActiveIncidents: () => [],
 }));
 
 const NOW = Date.parse("2026-11-12T12:00:00.000Z");
