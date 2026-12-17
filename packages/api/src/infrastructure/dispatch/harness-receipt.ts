@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { execFile, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { rmSync } from "@prismalens/config/held-files";
 import * as clock from "../../core/clock.js";
 import { isProcessAlive, signalProcess } from "./process-signals.js";
 import { listWindowsProcesses } from "./windows-process-snapshot.js";

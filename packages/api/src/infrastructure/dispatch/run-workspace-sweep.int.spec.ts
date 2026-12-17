@@ -22,8 +22,8 @@ vi.setConfig({ testTimeout: 6_000 }); // slowest test 1827 ms; 3x, rounded up to
 
 // A path that refuses deletion, as Windows does with EBUSY for a held file.
 const stuck = vi.hoisted(() => ({ name: "" }));
-vi.mock("node:fs", async (importOriginal) => {
-	const fs = await importOriginal<typeof import("node:fs")>();
+vi.mock("@prismalens/config/held-files", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("@prismalens/config/held-files")>();
 	return {
 		...fs,
 		rmSync: (path: Parameters<typeof fs.rmSync>[0], opts?: Parameters<typeof fs.rmSync>[1]) => {

@@ -260,6 +260,16 @@
 	},
 	"plugins": [
 		{
+			"path": "./tools/lint/no-bare-file-move.grit",
+			"includes": [
+				"packages/{api,cli,desktop}/src/**/*.ts",
+				"packages/@prismalens/{agent-host,config,engine,logger,providers}/src/**/*.ts",
+				"!**/*.spec.ts",
+				"!**/*.test.ts",
+				"!**/__fixtures__/**"
+			]
+		},
+		{
 			"path": "./tools/lint/no-direct-clock.grit",
 			"includes": [
 				"packages/api/src/**/*.ts",

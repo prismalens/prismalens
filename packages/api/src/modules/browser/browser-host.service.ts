@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
 	Inject,
@@ -10,6 +9,7 @@ import {
 	Optional,
 } from "@nestjs/common";
 import { homeTree } from "@prismalens/config";
+import { rmSync } from "@prismalens/config/held-files";
 import {
 	BROWSER_SETTINGS_DEFAULTS,
 	BROWSER_TABS_PER_HOST,

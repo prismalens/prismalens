@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type Dirent, readdirSync, rmSync } from "node:fs";
+import { type Dirent, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { homePaths } from "@prismalens/config";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import { rmSync } from "@prismalens/config/held-files";
 import { AgentInstanceIdSchema } from "@prismalens/contracts";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { HarnessSettingsError } from "./harness-settings-error.js";

@@ -66,10 +66,10 @@ import {
 	openSync,
 	readFileSync,
 	statSync,
-	unlinkSync,
 	writeSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
+import { unlinkSync } from "../held-files.js";
 import {
 	installOwnerEntry,
 	isUpdateOwner,

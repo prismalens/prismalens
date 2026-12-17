@@ -8,9 +8,10 @@
  * 0.5 workspace, which 0.6.0 refuses to open (fslayout1 §2.4).
  */
 
-import { existsSync, lstatSync, readdirSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { parse, resolve } from "node:path";
+import { rmdirSync, rmSync } from "@prismalens/config/held-files";
 import { defineCommand } from "citty";
 import consola from "consola";
 import { HOME_FLAG } from "./home-flag.js";

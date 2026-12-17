@@ -8,7 +8,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { connect, createServer, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ import {
 	WINDOWS_START_AT_LOGIN,
 	windowsInstallOnPath,
 } from "@prismalens/config";
+import { rmSync } from "@prismalens/config/held-files";
 
 const DEFAULT_LOG_DIR = "logs";
 

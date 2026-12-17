@@ -12,7 +12,6 @@ import {
 	mkdirSync,
 	readFileSync,
 	realpathSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import path, { join } from "node:path";
@@ -41,6 +40,7 @@ import {
 	WORKSPACE_LOCK_FILE,
 } from "@prismalens/config";
 import { historyEnvKeys } from "@prismalens/config/harness";
+import { rmSync } from "@prismalens/config/held-files";
 import {
 	app,
 	BrowserWindow,

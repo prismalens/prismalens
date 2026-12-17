@@ -643,7 +643,7 @@ function cachedAll(root, { version, target, sha256, pinned }) {
 
 function aside(dir, why) {
 	const to = `${dir}.${why}-${Date.now()}`;
-	fs.renameSync(dir, to);
+	renameRetrying(dir, to);
 	return to;
 }
 
@@ -1055,7 +1055,7 @@ async function install(root, want, net) {
 		);
 		// Leased before it is visible, so no prune removes it before its pointer moves.
 		lease(staging, dir);
-		fs.renameSync(staging, dir);
+		renameRetrying(staging, dir);
 		return { dir, sha256 };
 	} finally {
 		fs.rmSync(staging, { recursive: true, force: true });

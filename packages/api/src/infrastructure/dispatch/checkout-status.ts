@@ -8,11 +8,11 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homeTree } from "@prismalens/config";
+import { rmSync } from "@prismalens/config/held-files";
 import { gitEnv } from "../../core/harness/git-env.js";
 
 /** Each read; the API's one thread never waits on git, and a hung git is killed here. */

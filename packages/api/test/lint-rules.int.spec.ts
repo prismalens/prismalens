@@ -65,3 +65,12 @@ it("small-spec-no-child-process flags a value import of child_process, not a typ
 		flagged().filter((f) => f.startsWith("small-spec-child-process.ts")),
 	).toEqual(["small-spec-child-process.ts:2", "small-spec-child-process.ts:3"]);
 });
+
+it("no-bare-file-move flags a rename or delete imported from Node, not one from held-files", () => {
+	expect(flagged().filter((f) => f.startsWith("bare-file-move.ts"))).toEqual([
+		"bare-file-move.ts:2",
+		"bare-file-move.ts:3",
+		"bare-file-move.ts:4",
+		"bare-file-move.ts:5",
+	]);
+});

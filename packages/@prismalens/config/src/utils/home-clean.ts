@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { lstat, readdir, rmdir, unlink } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { rmdir, unlink } from "../held-files.js";
 import { inside } from "./home-paths.js";
 
 const HOUR = 3_600_000;

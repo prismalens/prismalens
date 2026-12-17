@@ -1237,7 +1237,7 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		});
 
 		await snapshotTurn(ws, runId, "start", 7, sig, [loc]);
-		const liveRes = await readScopedChanges(ws, "turn", undefined, ctx);
+		const liveRes = await readScopedChanges(ws, "turn", undefined, { ...ctx, running: true });
 		const repo = liveRes.repos[0];
 		expect(repo?.state).toBe("ok");
 		if (repo?.state !== "ok") throw new Error("not ok");
@@ -1245,6 +1245,17 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const scoped = repo.scoped as ScopedDiff;
 		expect(scoped.turn).toBe(7);
 		expect(scoped.live).toBe(true);
+	});
+
+	it.each([
+		["a stopped run", false, false, { state: "unavailable", repo: "repo", reason: "no-snapshot" }],
+		["a running run whose last turn it is", true, false, { state: "ok", scoped: { turn: 7, live: true } }],
+		["a running run whose later turn has started", true, true, { state: "unavailable", repo: "repo", reason: "no-snapshot" }],
+	] as const)("a turn with a start snapshot and no end snapshot reads as %s", async (_name, running, laterTurn, want) => {
+		await snapshotTurn(ws, runId, "start", 7, sig, [loc]);
+		if (laterTurn) await snapshotTurn(ws, runId, "start", 8, sig, [loc]);
+		const repo = (await readScopedChanges(ws, "turn", 7, { ...ctx, running })).repos[0];
+		expect(repo).toMatchObject(want);
 	});
 
 	it("outside scope when turn ended but no files changed outside produces empty pathspec", async () => {

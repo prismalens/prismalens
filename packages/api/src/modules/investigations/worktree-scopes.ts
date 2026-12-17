@@ -7,7 +7,7 @@
  * mutation sets paths from the exact state the user was shown to a state the store holds.
  */
 import { realpathSync } from "node:fs";
-import { lstat, realpath, unlink } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -16,6 +16,7 @@ import {
 	relative,
 	resolve,
 } from "node:path";
+import { unlink } from "@prismalens/config/held-files";
 import {
 	type DiffScope,
 	isSafeRepoPath,
@@ -265,7 +266,10 @@ async function repoScoped(
 			turns: refs.turns,
 			head: now.head,
 		});
-		if (!ends) return unavailable(repo.name, "no-snapshot");
+		// A turn with no end that is over has no diff of its own: up to now would add later edits.
+		const over = !ctx.running || ends?.turn !== refs.turns.at(-1)?.seq;
+		if (!ends || (ends.live && over))
+			return unavailable(repo.name, "no-snapshot");
 		const { from, to } = ends;
 		const outside = await outsidePaths(store, now.commit, refs.turns);
 		// No outside path: an empty pathspec would mean every path.

@@ -9,7 +9,6 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
-	rmSync,
 } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -22,6 +21,7 @@ import {
 	type SandboxCheck,
 } from "@prismalens/config/harness";
 import { resolveOnPath } from "@prismalens/config/harness-selection";
+import { rmSync } from "@prismalens/config/held-files";
 /**
  * Does this machine run the agent in its own OS sandbox, per mode (#673 w51)?
  * The agent's own mode decides what it asks and the run's level answers it

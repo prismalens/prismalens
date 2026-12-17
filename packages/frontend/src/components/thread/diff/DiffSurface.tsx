@@ -480,7 +480,7 @@ export function DiffSurface({
 						repo.reason === "no-snapshot"
 							? scope === "outside"
 								? "No turn has ended yet"
-								: "No snapshot for this turn"
+								: "This turn was not saved, so its changes can't be shown or undone"
 							: repo.reason === "removed"
 								? "Workspace removed"
 								: "Workspace not available"
