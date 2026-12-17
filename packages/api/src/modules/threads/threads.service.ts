@@ -29,7 +29,6 @@ import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FailureModeSchema,
 	IncidentStatusSchema,
-	inlinePlain,
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
 	pendingAsks,
@@ -383,7 +382,8 @@ export class ThreadsService {
 			triggerType: "manual",
 			...(tree ? { triggerReason: actionReason(tree.actionId) } : {}),
 			kind,
-			title: inlinePlain(named).slice(0, 120),
+			title: named,
+			titleLength: (await this.harness.getSettings()).threadTitles?.maxLength,
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();

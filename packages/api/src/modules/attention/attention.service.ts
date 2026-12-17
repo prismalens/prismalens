@@ -37,10 +37,10 @@ import {
 	pendingAsks,
 	SeveritySchema,
 	STOP_REASONS,
-	THREAD_NOTICES,
 	type ThreadRead,
 	type ThreadStatus,
 	ThreadStatusSchema,
+	threadNoticeBody,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
@@ -100,6 +100,7 @@ const THREAD_SELECT = {
 	createdAt: true,
 	updatedAt: true,
 	lastActivityAt: true,
+	lastTurnOutcome: true,
 	awaitingApprovalAt: true,
 	autoPause: true,
 	limitResetsAt: true,
@@ -157,6 +158,7 @@ export class AttentionService
 				id: true,
 				createdAt: true,
 				investigationId: true,
+				status: true,
 				kind: true,
 				detail: true,
 				resetsAt: true,
@@ -229,7 +231,10 @@ export class AttentionService
 				? ""
 				: notice.count > 1
 					? `${notice.count} threads have updates.`
-					: THREAD_NOTICES[notice.kind].body;
+					: threadNoticeBody(
+							notice.kind,
+							rows.find((row) => row.id === notice.eventId)?.status,
+						);
 		const target = this.desk.target(scope);
 		return { notice, active, body, ...(target ? { target } : {}) };
 	}
@@ -351,6 +356,7 @@ export class AttentionService
 			rows.map((r) => ({
 				id: r.id,
 				status: r.status,
+				lastTurnOutcome: r.lastTurnOutcome,
 				awaitingApprovalAt: r.awaitingApprovalAt,
 				autoPause: r.autoPause,
 				lastActivityAt: r.lastActivityAt ?? r.updatedAt,
@@ -730,6 +736,7 @@ export class AttentionService
 			readAt: Date | null;
 			notify: boolean;
 			silenced: boolean;
+			status: string | null;
 		}>,
 	): Promise<AttentionEvent[]> {
 		const threads = new Map(
@@ -752,6 +759,7 @@ export class AttentionService
 				readAt: r.readAt?.toISOString() ?? null,
 				notify: r.notify,
 				silenced: r.silenced,
+				status: ThreadStatusSchema.safeParse(r.status).data ?? null,
 				thread,
 			});
 		}
@@ -784,6 +792,7 @@ export class AttentionService
 			rows.map((r) => ({
 				id: r.id,
 				status: r.status,
+				lastTurnOutcome: r.lastTurnOutcome,
 				awaitingApprovalAt: r.awaitingApprovalAt,
 				autoPause: r.autoPause,
 				lastActivityAt: r.lastActivityAt ?? r.updatedAt,

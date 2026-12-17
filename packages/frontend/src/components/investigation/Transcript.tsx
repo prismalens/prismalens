@@ -134,12 +134,13 @@ import {
 	transcriptViewLabel,
 	useTranscriptView,
 } from "@/lib/transcript-view";
+import { type ChangedFile, reviewTurn } from "@/lib/turn-review";
 import { type TurnSummary, turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import { stopReasons } from "@/registry/closed/stop-reason";
 import { FoldLine } from "./FoldLine";
 import { FoldProvider, useFold, useFoldState } from "./fold-state";
-import { TurnEnd, type TurnSeq } from "./TurnEnd";
+import { TurnEnd, type TurnSeq, useTurnFiles } from "./TurnEnd";
 import { InboundRowView } from "./transcript/InboundRow";
 import { MessageMeta, useMessageMeta } from "./transcript/MessageMeta";
 import { TranscriptNode } from "./transcript/registry";
@@ -578,6 +579,8 @@ export const Transcript = memo(function Transcript({
 					<TurnToggle
 						fold={turn}
 						summary={endOf.get(turn.key)?.full}
+						runId={runId}
+						seq={endOf.get(turn.key)?.seq}
 						open={fold.isOpen(turn.key)}
 						onToggle={toggleFold}
 					/>
@@ -981,28 +984,36 @@ function WorkedToggle({ worked }: { worked: WorkedFold }) {
 export function turnFoldParts(
 	seconds: number | null,
 	summary?: TurnSummary,
+	changed: ChangedFile[] = summary?.files ?? [],
 ): { work: string; pl: string } {
 	const parts = [workedLabel(seconds) ?? "Worked"];
 	if (summary?.work) parts.push(summary.work);
-	const files = summary?.files.length ?? 0;
-	if (summary && files)
+	const { files, add, del } = reviewTurn(changed).reviewed;
+	if (files.length) {
+		const totals = files.some((f) => f.unknownLines) ? "" : ` +${add} −${del}`;
 		parts.push(
-			`Edited ${files} ${files === 1 ? "file" : "files"} +${summary.add} −${summary.del}`,
+			`Edited ${files.length} ${files.length === 1 ? "file" : "files"}${totals}`,
 		);
+	}
 	return { work: parts.join(" · "), pl: summary?.pl ?? "" };
 }
 
 function TurnToggle({
+	runId,
+	seq,
 	fold,
 	summary,
 	open,
 	onToggle,
 }: {
+	runId?: string;
+	seq?: TurnSeq;
 	fold: TurnFold;
 	summary?: TurnSummary;
 	open: boolean;
 	onToggle: (key: string) => void;
 }) {
+	const { files } = useTurnFiles(runId, seq, summary?.files ?? []);
 	return (
 		<li>
 			<button
@@ -1012,7 +1023,7 @@ function TurnToggle({
 				className={TOOL_LINE}
 				data-testid="turn-fold"
 			>
-				<FoldLine {...turnFoldParts(fold.seconds, summary)} />
+				<FoldLine {...turnFoldParts(fold.seconds, summary, files)} />
 				<ToolLineChevron open={open} />
 			</button>
 		</li>

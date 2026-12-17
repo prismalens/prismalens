@@ -7,11 +7,13 @@
  * recorded output gives the outcome line. Anything else is an honest "tool".
  */
 import {
+	type AskTime,
 	type CanonicalEvent,
 	HARNESS_DATA_NOTE,
 	plToolFace,
 	plToolName,
 	type ToolKind,
+	workedSeconds,
 } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
 import {
@@ -219,6 +221,7 @@ export interface TurnFold {
 }
 
 interface FoldItem {
+	waits?: AskTime[];
 	kind: string;
 	key: string;
 	/** A lane-drawn item's event, whose kind classes it. */
@@ -291,7 +294,7 @@ export function turnFolds(
 			seconds:
 				Number.isNaN(from) || Number.isNaN(to)
 					? null
-					: Math.max(0, Math.round((to - from) / 1000)),
+					: workedSeconds(from, to, items[start]?.waits),
 			start,
 			end,
 		});

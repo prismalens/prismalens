@@ -42,7 +42,8 @@ export function attentionKindOf(m: MoveFacts): AttentionKind | null {
 	if (next === "limited") return "limited";
 	if (next === "blocked") return "blocked";
 	if (next === "failed") return "failed";
-	if (next === "done" && prev && GOING.has(prev)) return "finished";
+	if ((next === "done" || next === "stopped") && prev && GOING.has(prev))
+		return "finished";
 	return null;
 }
 

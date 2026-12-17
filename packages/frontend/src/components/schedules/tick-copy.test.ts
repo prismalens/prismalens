@@ -94,12 +94,17 @@ describe("tickLine status and words (#1101 category 22, cp1 L6a item 2)", () => 
 		expect(tickLine(tick({ run: run() }), fmt)).toMatchObject({ status: "done", text: "Nothing wrong found" });
 	});
 
-	it("maps the other outcomes into the closed set: working, waiting, done for a stop, idle for a miss", () => {
+	it("maps the other outcomes into the closed set: working, waiting, idle and blocked", () => {
 		expect(tickLine(tick({ run: run({ status: "running" }) }), fmt).status).toBe("working");
 		expect(tickLine(tick({ run: run({ status: "pending" }) }), fmt).status).toBe("waiting");
-		expect(tickLine(tick({ run: run({ status: "cancelled" }) }), fmt)).toMatchObject({ status: "done", text: "Stopped" });
 		expect(tickLine(tick({ outcome: "missed_off", missedCount: 1 }), fmt).status).toBe("idle");
 		expect(tickLine(tick({ outcome: "skipped_bindings_changed" }), fmt).status).toBe("blocked");
+	});
+});
+
+describe("tickLine cancelled run", () => {
+	it("gives a cancelled scheduled run the Stopped status and word", () => {
+		expect(tickLine(tick({ run: run({ status: "cancelled" }) }), fmt)).toMatchObject({ status: "stopped", text: "Stopped" });
 	});
 });
 

@@ -22,13 +22,16 @@ const JOINERS_ONLY = /^[\u200c\u200d]+$/u;
 
 /** One line: controls and bidi overrides gone, markdown marks dropped, whitespace collapsed, no address credential. */
 export function plainTitle(raw: string): string {
+	return flatTitle(raw).slice(0, THREAD_TITLE_MAX).trim();
+}
+
+/** `plainTitle` before its length cap. */
+function flatTitle(raw: string): string {
 	return inlinePlain(raw.replace(BREAKS, " "))
 		.replace(/([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1")
 		.split(/\s+/)
 		.filter((w) => w && !JOINERS_ONLY.test(w))
 		.join(" ")
-		.trim()
-		.slice(0, THREAD_TITLE_MAX)
 		.trim();
 }
 
@@ -88,12 +91,11 @@ export async function renameThread(
 /** The default title length, the bar's "50 characters or fewer" (#1101). */
 const TITLE_LENGTH = 50;
 
-/** The one rule every title source passes: cut at a word, no trailing punctuation, first letter capital. */
+const TRAILING = /[\s.,;:!?\u2026-]+$/u;
+
+/** Cut at a word, drop trailing punctuation and capitalize the first letter. */
 export function finishTitle(raw: string, max: number): string {
-	const title = cutAtWord(plainTitle(raw), max).replace(
-		/[\s.,;:!?\u2026-]+$/u,
-		"",
-	);
+	const title = cutAtWord(plainTitle(raw), max).replace(TRAILING, "");
 	return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
@@ -108,15 +110,17 @@ export function cutAtWord(text: string, max: number): string {
 /** The title a thread has the moment it starts: the first sentence or line of its text, one line. */
 export function instantTitle(raw: string, max: number): string {
 	const line = raw.split(/\r?\n/).find((l) => l.trim()) ?? "";
-	const sentence = line.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? line;
-	const plain = plainTitle(sentence);
+	const flat = flatTitle(line);
+	const plain = flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat;
 	let bare = plain;
 	for (let prev = ""; prev !== bare; ) {
 		prev = bare;
 		bare = bare.replace(LEADING_FILLER, "");
 	}
-	const words = bare || plain;
-	return finishTitle(words, max);
+	const title = (bare || plain).replace(TRAILING, "");
+	return title.length > max
+		? `${finishTitle(title, max - 1)}…`
+		: finishTitle(title, max);
 }
 
 /** Greetings and asks that open a message but name nothing; stripped from its front, repeatedly. */

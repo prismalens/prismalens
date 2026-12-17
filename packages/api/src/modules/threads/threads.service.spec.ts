@@ -76,6 +76,7 @@ describe("ThreadsService (#1020)", () => {
 		startAdmitted: ReturnType<typeof vi.fn>;
 	};
 	let harness: {
+		getSettings: ReturnType<typeof vi.fn>;
 		resolveSelection: ReturnType<typeof vi.fn>;
 		ensureReady: ReturnType<typeof vi.fn>;
 	};
@@ -155,6 +156,7 @@ describe("ThreadsService (#1020)", () => {
 			startAdmitted: vi.fn(async () => {}),
 		};
 		harness = {
+			getSettings: vi.fn(async () => ({})),
 			resolveSelection: vi.fn(async () => ({
 				runnable: true,
 				harness: "claude-code",

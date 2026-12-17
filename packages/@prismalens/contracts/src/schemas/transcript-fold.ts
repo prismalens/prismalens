@@ -4,6 +4,48 @@
 import type { CanonicalEvent } from "./investigation.js";
 import { plToolFace } from "./tool-labels-values.js";
 
+export interface AskTime {
+	id: string;
+	at: number;
+	open: boolean;
+}
+
+export function askTime(e: CanonicalEvent): AskTime | undefined {
+	switch (e.kind) {
+		case "permission_ask":
+			return { id: e.askId, at: Date.parse(e.ts), open: true };
+		case "ask_opened":
+			// A tool's ask returns at once and the agent works on; only the agent's own ask blocks.
+			return e.ask.source.kind === "tool"
+				? undefined
+				: { id: e.ask.askId, at: Date.parse(e.ask.openedAt), open: true };
+		case "permission_answer":
+		case "ask_closed":
+			return { id: e.askId, at: Date.parse(e.ts), open: false };
+	}
+}
+
+/** Simultaneous questions stop the clock once, until the last answer or the turn ends. */
+export function workedSeconds(
+	from: number,
+	to: number,
+	asks: readonly AskTime[] = [],
+): number {
+	const pending = new Set<string>();
+	let paused = 0;
+	let since = from;
+	for (const ask of [...asks].sort((a, b) => a.at - b.at)) {
+		if (!Number.isFinite(ask.at)) continue;
+		const at = Math.min(to, Math.max(from, ask.at));
+		if (ask.open) {
+			if (!pending.size) since = at;
+			pending.add(ask.id);
+		} else if (pending.delete(ask.id) && !pending.size) paused += at - since;
+	}
+	if (pending.size) paused += to - since;
+	return Math.max(0, Math.round((to - from - paused) / 1000));
+}
+
 /**
  * What folds depends on what the content is for (#1101 category 12 item 6):
  * `read` never folds (answers, asks, notices, stops, reports); `own` is your message,

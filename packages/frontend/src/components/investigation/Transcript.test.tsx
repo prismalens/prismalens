@@ -12,7 +12,7 @@ import {
 	type TranscriptItem,
 } from "@/lib/investigation-events";
 import { type AskRecord, deriveAsks } from "@/lib/run-asks";
-import { type RenderedApp, renderWithApp } from "@/test/render";
+import { type ApiMap, type RenderedApp, renderWithApp } from "@/test/render";
 import { Transcript } from "./Transcript";
 import { RewindRowsProvider, rewindRowsOf } from "./transcript/nodes.rewind";
 import { hasTranscriptNode } from "./transcript/registry";
@@ -1351,4 +1351,299 @@ describe("resumed chat follow-up Stop in rendered Transcript", () => {
 			expect(ends[0]?.textContent).toBe(stopText);
 		},
 	);
+});
+
+async function showTurn(runId: string, events: CanonicalEvent[], api?: ApiMap) {
+	const items = deriveTranscript(events, {
+		run: {
+			id: runId,
+			status: "completed",
+			live: false,
+			completedAt: events.at(-1)?.ts ?? null,
+		},
+	});
+	const all = deriveSteps(events, { ended: true });
+	const ui = (
+		<Transcript
+			items={items}
+			incidentId={null}
+			agent="OpenCode"
+			foldTurns={{ live: false }}
+			{...(api
+				? {
+						runId,
+						links: { threadId: runId, href: () => "", open: () => {} },
+					}
+				: {})}
+			steps={{
+				all,
+				open: new Set<number>(),
+				onToggle: () => {},
+				highlight: null,
+				flagged: new Set<number>(),
+				asks: deriveAsks(events, all, { live: false }),
+			}}
+		/>
+	);
+	app = await renderWithApp(ui, { api });
+	container = app.container;
+}
+
+const textOf = (testId: string) =>
+	container.querySelector(`[data-testid="${testId}"]`)?.textContent;
+
+const editResult = (callId: string) => ({
+	kind: "tool_result",
+	result: {
+		name: "edit",
+		toolCategory: "file",
+		toolCallId: callId,
+		source: "edit",
+		ok: true,
+		preview: "",
+	},
+});
+
+describe("a finished turn's edit totals", () => {
+	const RUN = "00000000-0000-0000-0000-0000000000dd";
+	const { ev } = makeRunClock(RUN, "2026-11-26T08:00:00Z");
+	const turn = (second: Record<string, unknown>) => [
+		ev(1, {
+			kind: "operator_message",
+			text: "Add farewell",
+			mode: "queue",
+			delivered: true,
+		}),
+		ev(2, {
+			kind: "agent_step",
+			text: "",
+			toolCalls: [
+				{
+					toolCallId: "c1",
+					name: "edit",
+					args: { filePath: "src/greet.js" },
+				},
+				{ toolCallId: "c2", name: "edit", args: second },
+			],
+		}),
+		ev(3, editResult("c1")),
+		ev(4, editResult("c2")),
+		ev(11, { kind: "agent_step", text: "Done.", toolCalls: [] }),
+	];
+
+	it.each([
+		["neither edit carries counts", { filePath: "test/greet.test.js" }],
+		[
+			"only one edit carries counts",
+			{ path: "test/greet.test.js", old_string: "a", new_string: "a\nb" },
+		],
+	])("names the edited files with no line totals when %s", async (_, args) => {
+		await showTurn(RUN, turn(args));
+		expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files");
+		expect(textOf("turn-changes-toggle")).toBe("Changed 2 files");
+		expect(
+			container.querySelector('[data-testid="turn-changes"]'),
+		).not.toBeNull();
+		expect(textOf("turn-changes")).not.toMatch(/[+−]\d/);
+	});
+
+	const file = (path: string, additions: number, deletions: number) => ({
+		path,
+		status: "modified",
+		additions,
+		deletions,
+	});
+
+	it.each([
+		["its one repo", false],
+		["one of its two repos", true],
+	])(
+		"keeps its own edits when %s has no end snapshot and a later turn ran",
+		async (_, two) => {
+			const getChanges = vi.fn(({ query }: { query: { scope?: string } }) => ({
+				repos: [
+					...(two
+						? [
+								{
+									state: "ok",
+									repo: "complete",
+									files: [file("src/greet.js", 3, 0)],
+									additions: 3,
+									deletions: 0,
+									scoped: { turns: [{ seq: 2 }], live: false },
+								},
+							]
+						: []),
+					{
+						state: "ok",
+						repo: "project",
+						files: [file("src/greet.js", 3, 0), file("later.js", 9, 0)],
+						additions: 12,
+						deletions: 0,
+						scoped:
+							query.scope === "all"
+								? { turns: [{ seq: 2 }], live: false }
+								: { turns: [{ seq: 2 }], live: true },
+					},
+				],
+			}));
+			await showTurn(
+				RUN,
+				[
+					...turn({ filePath: "test/greet.test.js" }),
+					ev(12, {
+						kind: "operator_message",
+						text: "Now the later one",
+						mode: "queue",
+						delivered: true,
+					}),
+					ev(14, { kind: "agent_step", text: "Done again.", toolCalls: [] }),
+				],
+				{ "investigations.getChanges": getChanges },
+			);
+			const asked = () =>
+				getChanges.mock.calls.some(([c]) => c.query.scope === "turn");
+			for (let i = 0; i < 100 && !asked(); i++)
+				await act(() => new Promise((done) => setTimeout(done, 0)));
+			for (let i = 0; i < 5; i++)
+				await act(() => new Promise((done) => setTimeout(done, 0)));
+			expect(asked()).toBe(true);
+			expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files");
+		},
+	);
+
+	it("shows the turn's snapshot totals on both its lines", async () => {
+		await showTurn(RUN, turn({ filePath: "test/greet.test.js" }), {
+			"investigations.getChanges": ({
+				query,
+			}: {
+				query: { scope?: string };
+			}) => ({
+				repos: [
+					{
+						state: "ok",
+						repo: "project",
+						files: [
+							file("src/greet.js", 3, 0),
+							file("test/greet.test.js", 4, 1),
+							// The whole run holds more than this turn.
+							...(query.scope === "all" ? [file("earlier.js", 20, 5)] : []),
+						],
+						additions: query.scope === "all" ? 27 : 7,
+						deletions: query.scope === "all" ? 6 : 1,
+						...(query.scope === "all"
+							? { scoped: { turns: [{ seq: 2 }] } }
+							: {}),
+					},
+				],
+			}),
+		});
+		// No gap between ticks: a query that lands outside act warns and fails CI.
+		for (let i = 0; i < 100 && textOf("turn-changes-open") !== "+7 −1"; i++)
+			await act(() => new Promise((done) => setTimeout(done, 0)));
+		expect(textOf("turn-changes-open")).toBe("+7 −1");
+		expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files +7 −1");
+	});
+});
+
+describe("Worked for leaves out waiting on the person", () => {
+	const RUN = "00000000-0000-0000-0000-0000000000ee";
+	const { at, ev } = makeRunClock(RUN, "2026-11-26T09:00:00Z");
+	const id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
+	const permission = (n: number, from: number, to: number) => [
+		ev(from, {
+			kind: "permission_ask",
+			askId: id(n),
+			title: "edit a.ts",
+			detail: "a.ts",
+			toolKind: "edit",
+			toolCallId: "c1",
+		}),
+		ev(to, { kind: "permission_answer", askId: id(n), outcome: "allowed" }),
+	];
+	const question = (
+		n: number,
+		from: number,
+		to: number,
+		source: Record<string, string> = { kind: "agent" },
+	) => [
+		ev(from, {
+			kind: "ask_opened",
+			ask: {
+				askId: id(n),
+				threadId: RUN,
+				kind: "question",
+				requiresHost: false,
+				source,
+				title: "Which region?",
+				openedAt: at(from),
+				questions: [
+					{
+						id: "q",
+						prompt: "Which region?",
+						multiSelect: false,
+						allowOther: false,
+						options: [
+							{ id: "a", label: "us-east-2" },
+							{ id: "b", label: "eu-west-1" },
+						],
+					},
+				],
+			},
+		}),
+		ev(to, {
+			kind: "ask_closed",
+			askId: id(n),
+			outcome: "answered",
+			answer: { kind: "question", answers: { q: ["a"] } },
+		}),
+	];
+
+	it.each([
+		["a permission wait", permission(1, 10, 130), 140, "20s"],
+		["a question wait", question(2, 10, 190), 200, "20s"],
+		[
+			"a permission wait and a question wait",
+			[...permission(1, 10, 130), ...question(2, 140, 320)],
+			340,
+			"40s",
+		],
+		[
+			"overlapping waits, counted once",
+			[...permission(1, 10, 130), ...permission(3, 40, 160)],
+			170,
+			"20s",
+		],
+		[
+			"nothing for a tool's question the agent works past",
+			question(4, 10, 90, {
+				kind: "tool",
+				tool: "pl_ask_user",
+				requestId: id(4),
+			}),
+			100,
+			"1m 40s",
+		],
+	])("subtracts %s", async (_, waits, end, shown) => {
+		const events = [
+			ev(0, {
+				kind: "operator_message",
+				text: "Edit a.ts",
+				mode: "queue",
+				delivered: true,
+			}),
+			ev(5, {
+				kind: "agent_step",
+				text: "",
+				toolCalls: [
+					{ toolCallId: "c1", name: "edit", args: { filePath: "a.ts" } },
+				],
+			}),
+			...waits,
+			ev(end - 5, editResult("c1")),
+			ev(end, { kind: "agent_step", text: "Done.", toolCalls: [] }),
+		].sort((a, b) => a.seq - b.seq);
+		await showTurn(RUN, events);
+		expect(textOf("turn-fold")?.split(" · ")[0]).toBe(`Worked for ${shown}`);
+	});
 });

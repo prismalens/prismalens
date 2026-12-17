@@ -48,29 +48,32 @@ function useTurnSnapshot(runId: string | undefined, seq: TurnSeq | undefined) {
 }
 
 /** The turn's files with their status, from its snapshots when they exist. */
-function SnapshotFiles({
-	runId,
-	turnId,
-	children,
-}: {
-	runId: string;
-	turnId: number;
-	children: (files: ChangedFile[] | null) => React.ReactNode;
-}) {
-	const turn = useTurnChanges(runId, turnId);
-	const files = (turn.data?.repos ?? []).flatMap((r) =>
+export function useTurnFiles(
+	runId: string | undefined,
+	seq: TurnSeq | undefined,
+	edited: ChangedFile[],
+) {
+	const snap = useTurnSnapshot(runId, seq);
+	const turn = useTurnChanges(snap && runId ? runId : "", snap?.turnId ?? 0);
+	const repos = turn.data?.repos ?? [];
+	// A repo with no end snapshot is compared with its folder now, later turns included. One such
+	// repo drops the snapshots of all: the turn's own edits are the only complete list.
+	const mixed =
+		seq?.next != null && repos.some((r) => r.state === "ok" && r.scoped?.live);
+	const files = (mixed ? [] : repos).flatMap((r) =>
 		r.state === "ok"
 			? r.files
 					.filter((f) => f.status !== "link" && f.status !== "submodule")
 					.map((f) => ({
 						path: f.path,
+						unknownLines: f.additions == null || f.deletions == null,
 						add: f.additions ?? 0,
 						del: f.deletions ?? 0,
 						status: f.status,
 					}))
 			: [],
 	);
-	return children(turn.data ? files : null);
+	return { snap, files: files.length ? files : edited };
 }
 
 /**
@@ -98,9 +101,8 @@ export function TurnEnd({
 	runId?: string;
 	turnSeq?: TurnSeq;
 }) {
-	const snap = useTurnSnapshot(runId, turnSeq);
-	const edited: ChangedFile[] = summary.files;
-	const body = (files: ChangedFile[]) => (
+	const { snap, files } = useTurnFiles(runId, turnSeq, summary.files);
+	const body = (
 		<TurnVerdict
 			summary={summary}
 			files={files}
@@ -121,13 +123,7 @@ export function TurnEnd({
 					{summary.text}
 				</p>
 			)}
-			{runId && snap ? (
-				<SnapshotFiles runId={runId} turnId={snap.turnId}>
-					{(files) => body(files?.length ? files : edited)}
-				</SnapshotFiles>
-			) : (
-				body(edited)
-			)}
+			{body}
 		</li>
 	);
 }
@@ -154,6 +150,13 @@ export function TurnVerdict({
 	const tests = steps ? testVerdict(steps) : null;
 	const noise = noiseLine(review.noise);
 	const shown = review.reviewed.files;
+	const counts =
+		shown.length > 0 && !shown.some((f) => f.unknownLines) ? (
+			<>
+				<span className="text-ok">+{review.reviewed.add}</span>{" "}
+				<span className="text-danger">−{review.reviewed.del}</span>
+			</>
+		) : null;
 	return (
 		<div className="group/turn min-w-0" data-testid="turn-changes">
 			<div className="flex min-w-0 items-center gap-2">
@@ -182,14 +185,12 @@ export function TurnVerdict({
 							className="shrink-0 rounded-control px-1 font-mono text-mono tabular-nums underline-offset-2 hover:underline"
 							data-testid="turn-changes-open"
 						>
-							<span className="text-ok">+{review.reviewed.add}</span>{" "}
-							<span className="text-danger">−{review.reviewed.del}</span>
+							{counts ?? "Open diff"}
 						</button>
 					</Hint>
 				) : (
 					<span className="shrink-0 font-mono text-mono tabular-nums">
-						<span className="text-ok">+{review.reviewed.add}</span>{" "}
-						<span className="text-danger">−{review.reviewed.del}</span>
+						{counts}
 					</span>
 				)}
 				{noise && (
@@ -232,10 +233,16 @@ export function TurnVerdict({
 										/>
 									</Hint>
 								)}
-								<span className="shrink-0 text-ok tabular-nums">+{f.add}</span>
-								<span className="shrink-0 text-danger tabular-nums">
-									−{f.del}
-								</span>
+								{!f.unknownLines && (
+									<>
+										<span className="shrink-0 text-ok tabular-nums">
+											+{f.add}
+										</span>
+										<span className="shrink-0 text-danger tabular-nums">
+											−{f.del}
+										</span>
+									</>
+								)}
 							</li>
 						);
 					})}

@@ -4,6 +4,7 @@
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
 	Artifact,
+	AskTime,
 	CanonicalEvent,
 	OutcomeVerdict,
 	PendingAsk,
@@ -17,6 +18,7 @@ import type {
 } from "@prismalens/contracts";
 import {
 	ACCESS_LEVEL_LABEL,
+	askTime,
 	deliveryEnvelope,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
@@ -741,6 +743,7 @@ export type TranscriptItem =
 	  }
 	| {
 			kind: "operator";
+			waits?: AskTime[];
 			key: string;
 			text: string;
 			at: string;
@@ -1302,6 +1305,12 @@ export function deriveTranscript(
 	};
 
 	for (const event of events) {
+		const wait = askTime(event);
+		const owner = operators.at(-1)?.item;
+		if (wait && owner) {
+			owner.waits ??= [];
+			owner.waits.push(wait);
+		}
 		const key =
 			event.kind === "report"
 				? `report-${event.seq}`
