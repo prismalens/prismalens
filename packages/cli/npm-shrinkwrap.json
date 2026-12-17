@@ -76,7 +76,7 @@
 				"fuzzysort": "4.0.2",
 				"helmet": "^8.3.0",
 				"ignore": "7.0.17",
-				"ini": "6.0.0",
+				"ini": "7.0.0",
 				"jsonc-parser": "3.3.1",
 				"npm-install-checks": "8.0.0",
 				"oauth4webapi": "^3",
@@ -664,6 +664,15 @@
 				"semver": "^7.3.5",
 				"which": "^6.0.0"
 			},
+			"engines": {
+				"node": "^20.17.0 || >=22.9.0"
+			}
+		},
+		"node_modules/@npmcli/git/node_modules/ini": {
+			"version": "6.0.0",
+			"resolved": "https://registry.npmjs.org/ini/-/ini-6.0.0.tgz",
+			"integrity": "sha512-IBTdIkzZNOpqm7q3dRqJvMaldXjDHWkEDfrwGEQTs5eaQMWV+djAhR+wahyNNMAa+qpbDUhBMVt4ZKNwpPm7xQ==",
+			"license": "ISC",
 			"engines": {
 				"node": "^20.17.0 || >=22.9.0"
 			}
@@ -2918,12 +2927,12 @@
 			"license": "ISC"
 		},
 		"node_modules/ini": {
-			"version": "6.0.0",
-			"resolved": "https://registry.npmjs.org/ini/-/ini-6.0.0.tgz",
-			"integrity": "sha512-IBTdIkzZNOpqm7q3dRqJvMaldXjDHWkEDfrwGEQTs5eaQMWV+djAhR+wahyNNMAa+qpbDUhBMVt4ZKNwpPm7xQ==",
+			"version": "7.0.0",
+			"resolved": "https://registry.npmjs.org/ini/-/ini-7.0.0.tgz",
+			"integrity": "sha512-ifK0CgjALofS5bkrcTy4RaQ9Vx2Knf/eLeIO+NaswQEpH1UblrtTSCIvN71qQDMq0PeQ/SSPojvEJp9vvvfr+w==",
 			"license": "ISC",
 			"engines": {
-				"node": "^20.17.0 || >=22.9.0"
+				"node": "^22.22.2 || ^24.15.0 || >=26.0.0"
 			}
 		},
 		"node_modules/ip-address": {
