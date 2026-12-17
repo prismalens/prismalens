@@ -340,9 +340,11 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 	await expect(action).toHaveAttribute("data-action", "branchAndPush");
 	await expect(action).toHaveText("Create branch and push");
 	await action.click();
-	const box = page.getByTestId("composer-input").first();
-	await expect(box).toContainText(`git switch -c ${branch}`);
-	await expect(box).toContainText(`git push -u origin ${branch}`);
+	const dialog = page.getByRole("dialog");
+	await expect(dialog.getByLabel("Branch name")).toHaveValue(branch);
+	await expect(dialog.getByRole("button", { name: "Cancel" })).toBeVisible();
+	// The action runs the shared operation; it no longer writes a prompt into the composer.
+	await expect(page.getByTestId("composer-input").first()).toHaveText("");
 	await shot(page, "06", "detached");
 	// The docked box gives the place name its whole width; the split folds to an icon first.
 	const place = page.getByTestId("details-place-name").first();

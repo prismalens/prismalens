@@ -357,6 +357,15 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_pr_create",
+		access: "act",
+		title: "Create a pull request",
+		describe: withRules(
+			"Use it to push the checked-out head if needed, open a PR or MR and link it here. Retry resumes. Subscribe for updates.",
+			"uncommitted changes: commit them first.",
+		),
+	}),
+	defineTool({
 		name: "pl_pr_link",
 		access: "record",
 		title: "Link a pull request",

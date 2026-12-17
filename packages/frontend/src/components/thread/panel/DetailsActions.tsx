@@ -22,6 +22,9 @@ import type { DetailsCtx, EditorChoice } from "./details.actions";
 import type { GitAction } from "./git-action";
 
 const VARIANT: Record<GitAction, "primary" | "secondary" | "danger-fill"> = {
+	publish: "primary",
+	commit: "primary",
+	createBranch: "secondary",
 	push: "primary",
 	createPr: "primary",
 	markReady: "primary",
@@ -48,22 +51,49 @@ export function DetailsActions({
 	ctx: DetailsCtx;
 	primary: GitAction | null;
 }) {
-	const action = primary ? row(entryOf(`details.${primary}`, ctx)) : null;
-	if (!action || !primary) return null;
-	return (
-		<div className="flex min-h-7 items-center px-2">
+	const ids = [
+		...new Set([
+			primary,
+			"commit",
+			"createBranch",
+			"publish",
+			"push",
+			"createPr",
+		] as const),
+	];
+	const actions = ids.flatMap((id) => {
+		if (!id) return [];
+		const action = row(entryOf(`details.${id}`, ctx));
+		if (!action) return [];
+		const button = (
 			<Button
+				key={id}
 				size="xs"
-				variant={VARIANT[primary]}
-				onClick={action.onSelect}
+				variant={id === primary ? VARIANT[primary] : "secondary"}
+				aria-disabled={action.disabled}
+				onClick={action.disabled ? undefined : action.onSelect}
 				data-testid="details-git-action"
-				data-action={primary}
+				data-action={id}
 			>
 				{action.icon && <action.icon aria-hidden />}
 				{action.label}
 			</Button>
+		);
+		return [
+			action.why ? (
+				<Hint key={id} label={action.why}>
+					{button}
+				</Hint>
+			) : (
+				button
+			),
+		];
+	});
+	return actions.length ? (
+		<div className="flex min-h-7 flex-wrap items-center gap-1 px-2">
+			{actions}
 		</div>
-	);
+	) : null;
 }
 
 /** The computer's own file manager, by its name there. */

@@ -14,9 +14,9 @@ const env = await vi.hoisted(async () => {
 	const fs = await import("node:fs");
 	const os = await import("node:os");
 	const path = await import("node:path");
-	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pl-runbase-")));
-	const home = fs.mkdtempSync(path.join(os.tmpdir(), "pl-runbase-home-"));
-	process.env.PRISMALENS_HOME = path.join(root, "data");
+	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rb-")));
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "rbh-"));
+	process.env.PRISMALENS_HOME = path.join(root, "d");
 	process.env.HOME = home;
 	process.env.GIT_CONFIG_NOSYSTEM = "1";
 	return { root, home };
@@ -25,6 +25,7 @@ const env = await vi.hoisted(async () => {
 import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { call as orpcCall } from "@orpc/server";
 import { ConfigService } from "@nestjs/config";
 import type { Request } from "express";
@@ -137,7 +138,7 @@ describe("repositories.runBase (#1239 PR D)", () => {
 	});
 
 	it("answers the URL project's defaultBranch on its mirror, not the remote's own HEAD branch", async () => {
-		const bare = join(env.root, "remote.git");
+		const bare = join(env.root, "r.git");
 		git(env.root, "init", "-q", "--bare", "-b", "main", bare);
 		const work = folderRepo("url-work", "main");
 		git(work, "remote", "add", "origin", bare);
@@ -149,7 +150,7 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		git(work, "push", "-q", "origin", "develop");
 		const develop = git(work, "rev-parse", "HEAD");
 		const row = await prisma.repository.create({
-			data: { sourceKind: "url", url: `file://${bare}`, fullName: "o/remote", defaultBranch: "develop" },
+			data: { sourceKind: "url", url: pathToFileURL(bare).href, fullName: "o/remote", defaultBranch: "develop" },
 		});
 
 		const base = await runBase(row.id);

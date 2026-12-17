@@ -215,6 +215,8 @@ function inputFor(tool: string, run: Seeded) {
 			return { questions: [{ question: "Restart the cart?", options: [{ label: "Yes" }, { label: "No" }] }] };
 		case "pl_wakeup_schedule":
 			return { delaySeconds: 600, reason: "Check the cart rollout" };
+		case "pl_pr_create":
+			return { head: "feature", base: "main", title: "Fix cart totals" };
 		case "pl_pr_link":
 			return { url: PR_URL };
 		case "pl_pr_subscribe":
@@ -339,4 +341,55 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			expect(asked.map((a) => (JSON.parse(a.args) as { card: string }).card)).toEqual(REWIND[subject].cards);
 		},
 	);
+});
+
+describe("First lease of a project thread with no saved workspace (git actions)", () => {
+	const repo = (url: string) => ({
+		name: "repo",
+		dir: join(pl.workspace, "missing-checkout"),
+		services: [],
+		sourceKind: "url" as const,
+		url,
+		subPath: null,
+		connectionId: null,
+		head: "0".repeat(40),
+		branch: "main",
+	});
+	/** Leases the project thread as its first turn would: no saved workspace, repos resolved by the caller. */
+	async function offeredOnFirstLease(repos?: ReturnType<typeof repo>[]) {
+		const g = await pl.gateway();
+		const run = runs.get("project");
+		if (!run) throw new Error("no project run was seeded");
+		await (await pl.prisma()).investigation.update({
+			where: { id: run.id },
+			data: { workspace: null },
+		});
+		const entry = await g.lease(
+			run.id,
+			"prismalens-first",
+			undefined,
+			undefined,
+			{ subject: "project", owes: "answer" },
+			undefined,
+			repos,
+		);
+		g.revoke(run.id);
+		if (!entry) throw new Error("The first gateway lease was unavailable");
+		return entry.tools;
+	}
+
+	it("Given resolved GitHub repos and no saved workspace, When the thread is first leased, Then pl_pr_create is offered", async () => {
+		const tools = await offeredOnFirstLease([repo("https://github.com/acme/cart.git")]);
+		expect(tools).toContain("pl_pr_create");
+	});
+
+	it("Given no resolved repos and no saved workspace, When the thread is first leased, Then pl_pr_create is not offered", async () => {
+		const tools = await offeredOnFirstLease();
+		expect(tools).not.toContain("pl_pr_create");
+	});
+
+	it("Given resolved repos on an unsupported host, When the thread is first leased, Then pl_pr_create is not offered", async () => {
+		const tools = await offeredOnFirstLease([repo("https://example.invalid/acme/cart.git")]);
+		expect(tools).not.toContain("pl_pr_create");
+	});
 });

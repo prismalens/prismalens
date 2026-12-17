@@ -2,6 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type CreatePr,
+	CreatePrSchema,
+	type GitResult,
 	PR_DELIVERY_MODES,
 	PR_EVENT_GROUPS,
 	type PrDeliveryMode,
@@ -47,6 +50,15 @@ export interface SubscribeArgs {
 
 /** What the wake and PR tools change: surface C's wakes and surface D's pull requests. */
 export interface WatchesData {
+	supportsPr?(
+		id: string,
+		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+	): Promise<boolean>;
+	createPr?(
+		id: string,
+		input: CreatePr,
+		signal: AbortSignal,
+	): Promise<GitResult>;
 	wakeup(
 		runId: string,
 		delaySeconds: number,
@@ -92,6 +104,23 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 						? fail("disabled", r.error, "Ask the user to keep this running.")
 						: fail("run_ended", r.error, "Finish without a wake.");
 				return { value: { scheduled: r.at, replacedEarlier: r.replaced } };
+			},
+		}),
+		defineHarnessTool({
+			...base,
+			...registered("pl_pr_create"),
+			world: "open",
+			runsCode: true,
+			input: CreatePrSchema,
+			run: async (input, ctx) => {
+				const r = await data.createPr?.(ctx.runId, input, ctx.signal);
+				return !r || r.error
+					? fail(
+							"invalid_input",
+							r?.message ?? "Git actions unavailable.",
+							"Correct the problem and retry.",
+						)
+					: { value: r };
 			},
 		}),
 		defineHarnessTool({
