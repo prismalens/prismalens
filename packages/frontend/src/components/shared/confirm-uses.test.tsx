@@ -617,7 +617,7 @@ async function show(use: Use) {
 
 async function openIt(use: Use) {
 	const opener = use.opener();
-	opener?.focus();
+	await act(async () => opener?.focus());
 	await (use.open ? use.open() : press(opener));
 	expect(dialog()?.getAttribute("data-behaviour")).toBe("confirm");
 	if (use.word)
