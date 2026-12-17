@@ -823,6 +823,66 @@ describe("repo-source.service", () => {
 			}
 		});
 
+		describe("a thread's new branch survives the next snapshot of the same URL", () => {
+			const ident = ["-c", "user.email=test@test.local", "-c", "user.name=Test"];
+
+			it("when the branch also exists upstream, the fetch still succeeds at the new main and keeps the branch tip", async () => {
+				const { bareDir, work } = makeBareRemote();
+				commitAndPush(work, "a.txt", "v1");
+				const url = pathToFileURL(bareDir).href;
+				const src = { kind: "url" as const, source: url, defaultBranch: "main" };
+				const service = new RepoSourceService();
+
+				const first = join(tmp("pl-dest-"), "pl-thread1");
+				await service.snapshot(src, first, undefined, undefined, "thread1");
+				git(["checkout", "-q", "-b", "thread/work"], first);
+				writeFileSync(join(first, "t.txt"), "thread");
+				git(["add", "t.txt"], first);
+				git([...ident, "commit", "-q", "-m", "thread work"], first);
+				const threadTip = headOf(first);
+				// Upstream gets the same branch name at an older commit, then main moves on.
+				git(["push", "-q", bareDir, "main:refs/heads/thread/work"], work);
+				const newMain = commitAndPush(work, "a.txt", "v2");
+
+				const second = join(tmp("pl-dest-"), "pl-thread2");
+				const snap = await service.snapshot(src, second, undefined, undefined, "thread2");
+
+				expect(snap.head).toBe(newMain);
+				expect(git(["symbolic-ref", "--short", "HEAD"], first)).toBe("thread/work");
+				expect(git(["rev-parse", "refs/heads/thread/work"], mirrorPathFor(url))).toBe(threadTip);
+				expect(headOf(first)).toBe(threadTip);
+				await releaseWorktreesIn(first);
+				await releaseWorktreesIn(second);
+			}, 30_000);
+
+			it("when the branch does not exist upstream, the prune keeps the branch and its tip", async () => {
+				const { bareDir, work } = makeBareRemote();
+				commitAndPush(work, "a.txt", "v1");
+				const url = pathToFileURL(bareDir).href;
+				const src = { kind: "url" as const, source: url, defaultBranch: "main" };
+				const service = new RepoSourceService();
+
+				const first = join(tmp("pl-dest-"), "pl-thread1");
+				await service.snapshot(src, first, undefined, undefined, "thread1");
+				git(["checkout", "-q", "-b", "thread/work"], first);
+				writeFileSync(join(first, "t.txt"), "thread");
+				git(["add", "t.txt"], first);
+				git([...ident, "commit", "-q", "-m", "thread work"], first);
+				const threadTip = headOf(first);
+				const newMain = commitAndPush(work, "a.txt", "v2");
+
+				const second = join(tmp("pl-dest-"), "pl-thread2");
+				const snap = await service.snapshot(src, second, undefined, undefined, "thread2");
+
+				expect(snap.head).toBe(newMain);
+				expect(git(["symbolic-ref", "--short", "HEAD"], first)).toBe("thread/work");
+				expect(git(["rev-parse", "refs/heads/thread/work"], mirrorPathFor(url))).toBe(threadTip);
+				expect(headOf(first)).toBe(threadTip);
+				await releaseWorktreesIn(first);
+				await releaseWorktreesIn(second);
+			}, 30_000);
+		});
+
 		it("a second commit pushed to the remote is picked up by the next snapshot()", async () => {
 			const { bareDir, work } = makeBareRemote();
 			commitAndPush(work, "a.txt", "v1");

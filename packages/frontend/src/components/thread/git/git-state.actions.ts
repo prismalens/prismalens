@@ -6,8 +6,8 @@ import {
 	ArchiveRestore,
 	Check,
 	FileDiff,
+	GitCompare,
 	GitMerge,
-	MessageSquare,
 	RefreshCw,
 } from "lucide-react";
 import {
@@ -19,9 +19,7 @@ import {
 /** A thread's git state on its header chip and the details card: each state's next steps. */
 export interface GitStateCtx {
 	git: GitState;
-	/** What the state's ask actions put in the composer (`gitAsk`). */
-	askText: string;
-	ask: (text: string) => void;
+	perform?: (action: "compare" | "restore" | "conflicts") => void;
 	/** Opens the thread's changes, where the conflicting files list. */
 	openFiles: () => void;
 	/** Reads the diff and the change request's checks again. */
@@ -37,10 +35,11 @@ export const gitStateObject = defineObject<
 
 export const gitResolve = defineAction({
 	id: "gitState.resolve",
-	label: "Ask the agent to resolve",
+	executor: "app",
+	label: "Resolve conflicts",
 	icon: GitMerge,
 	when: (f) => !!f.is?.conflict,
-	run: (c) => c.ask(c.askText),
+	run: (c) => c.perform?.("conflicts"),
 });
 
 export const gitOpenFiles = defineAction({
@@ -61,18 +60,20 @@ export const gitReread = defineAction({
 
 export const gitAskRewritten = defineAction({
 	id: "gitState.compare",
-	label: "Ask the agent to compare",
-	icon: MessageSquare,
+	executor: "app",
+	label: "Compare",
+	icon: GitCompare,
 	when: (f) => !!f.is?.rewritten || !!f.is?.moved,
-	run: (c) => c.ask(c.askText),
+	run: (c) => c.perform?.("compare"),
 });
 
 export const gitRestore = defineAction({
 	id: "gitState.restore",
-	label: "Ask the agent to restore it",
+	executor: "app",
+	label: "Restore branch",
 	icon: ArchiveRestore,
 	when: (f) => !!f.is?.gone,
-	run: (c) => c.ask(c.askText),
+	run: (c) => c.perform?.("restore"),
 });
 
 export const gitSettle = defineAction({

@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type {
+	GitCommand,
 	PullRequest,
 	RunWorkspace,
 	ThreadContext,
@@ -15,9 +16,9 @@ import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
-import { gitAsk } from "../git/git-state";
+
 import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
-import { branchPr, gitAction, hostOfUrl } from "./git-action";
+import { branchPr, type GitAction, gitAction, hostOfUrl } from "./git-action";
 
 // The card's actions read the registry; they load with the card (#1101 category 12).
 const GitDialog = lazyPart(
@@ -38,6 +39,7 @@ const DetailsFolder = lazyPart(() =>
 export function useDetailsCard(o: {
 	threadId: string;
 	running?: boolean;
+	execute?: (command: GitCommand, repository?: string) => void;
 	context: ThreadContext | undefined;
 	workspace: RunWorkspace | null | undefined;
 	/** The panel's PR list once read, with whether the branch was looked up. */
@@ -56,7 +58,9 @@ export function useDetailsCard(o: {
 	} | null>(null);
 	const [selection, select] = useState<string>();
 	const repos = context?.workspace?.repos ?? [];
-	const current = repos.find((r) => r.name === selection);
+	const current = repos.find(
+		(r) => r.name === (selection ?? context?.git?.repository),
+	);
 	const repo = current
 		? current.branch
 			? current
@@ -78,10 +82,14 @@ export function useDetailsCard(o: {
 					r.additions + r.deletions > 0),
 		) ?? detached[0];
 	const work = repo ?? loose;
+	const git =
+		context?.git?.repository && work?.name !== context.git.repository
+			? null
+			: context?.git;
 	const prs = o.pulls?.pullRequests ?? context?.pullRequests ?? [];
 	const branch = repo?.branch ?? null;
 	const own = branchPr(prs, branch);
-	const primary = context
+	const step = context
 		? gitAction({
 				layout: context.workspace?.layout ?? null,
 				branch,
@@ -92,7 +100,7 @@ export function useDetailsCard(o: {
 						: null,
 				pullRequests: prs,
 				lookedUp: !!o.pulls?.statusEnabled,
-				git: context.git?.state ?? null,
+				git: git?.state ?? null,
 				// A detached worktree with no name to offer has no branch action.
 				detached: !!loose && !!context.workspace?.suggestedBranch,
 				moved: !!loose?.tip && loose.tip !== loose.head,
@@ -117,23 +125,59 @@ export function useDetailsCard(o: {
 			);
 	const gitEnabled = !!work && !!context?.machine.isOwner;
 	const canPush =
-		!!branch && work?.gitHost !== null && work?.gitHost !== "other";
+		!!branch &&
+		work?.gitHost !== null &&
+		work?.gitHost !== "other" &&
+		work?.gitHost !== "bitbucket";
+	const base = own?.baseRef || work?.from || "main";
+	const publish = !!branch && work?.gitHost === null;
+	const push = canPush && work?.ahead !== 0;
+	const createPr = canPush && !own && branch !== base;
+	function primaryAction(): GitAction | null {
+		if (!gitEnabled)
+			return step === "viewPr" || step === "fixChecks" || step === "reread"
+				? step
+				: null;
+		if (work?.dirty && git?.state !== "conflict") return "commit";
+		if (git) return step === "reread" ? "compare" : step;
+		if (publish) return "publish";
+		if (push) return "push";
+		if (step === "branchAndPush" && work?.gitHost === "bitbucket")
+			return "createBranch";
+		if (step && step !== "push" && step !== "createPr") return step;
+		return createPr ? "createPr" : "createBranch";
+	}
+	const primary = primaryAction();
 	const ctx: DetailsCtx = {
+		base,
+		perform: (action) => {
+			if (!work || !branch) return;
+			const expectedHead = work.tip;
+			const target = { head: branch, expectedHead };
+			if (action === "markReady") {
+				if (own)
+					o.execute?.(
+						{ ...target, action, prId: own.id, number: own.number },
+						work.name,
+					);
+			} else if (action === "update")
+				o.execute?.({ ...target, action, base }, work.name);
+			else o.execute?.({ ...target, action }, work.name);
+		},
 		gitDialog: (action) => {
 			if (work) setDialog({ action, repository: work.name, id: o.threadId });
 		},
-		branch:
-			branch ??
-			(context?.git && "branch" in context.git ? context.git.branch : null),
-		git: context?.git ?? null,
-		...(context?.git ? { gitAsk: gitAsk(context.git) } : {}),
+		branch: branch ?? (git && "branch" in git ? git.branch : null),
+		git: git ?? null,
+
 		...(o.reread ? { reread: o.reread } : {}),
 		host:
 			own?.host ??
-			work?.gitHost ??
+			(work?.gitHost === "bitbucket" ? "other" : work?.gitHost) ??
 			hostOfUrl(workspace?.repos.find((r) => r.sourceKind === "url")?.url),
 		...(own ? { pr: { number: own.number, repo: own.repo } } : {}),
 		ask: compose,
+
 		openPr: () => o.openPr(own),
 		openFolder: () => open(),
 		openTerminal: o.openTerminal,
@@ -160,14 +204,28 @@ export function useDetailsCard(o: {
 			: {}),
 		facts: {
 			is: {
-				...(primary ? { [primary]: true } : {}),
+				...(step && (gitEnabled || step === primary) ? { [step]: true } : {}),
 				...(gitEnabled
 					? {
-							commit: true,
-							publish: !!branch && work?.gitHost === null,
-							createBranch: true,
-							push: canPush,
-							createPr: canPush && !own,
+							compare: step === "reread",
+							update:
+								canPush &&
+								branch !== base &&
+								!git &&
+								step !== "resolveConflicts",
+							markReady: own?.state === "draft" && canPush,
+							commit: work.dirty !== false && git?.state !== "conflict",
+							publish,
+							createBranch:
+								step !== "branchAndPush" ||
+								!!work?.dirty ||
+								work?.gitHost === "bitbucket",
+							branchAndPush:
+								step === "branchAndPush" &&
+								!work?.dirty &&
+								work?.gitHost !== "bitbucket",
+							push,
+							createPr,
 							running: !!o.running,
 						}
 					: {}),
@@ -198,18 +256,10 @@ export function useDetailsCard(o: {
 					</fieldset>
 				)}
 				<DetailsActions ctx={ctx} primary={primary} />
-				{dialog?.id === o.threadId && (
-					<GitDialog
-						key={o.threadId}
-						id={o.threadId}
-						repository={dialog.repository}
-						action={dialog.action}
-						suggested={context?.workspace?.suggestedBranch ?? ""}
-						onClose={() => setDialog(null)}
-						onDone={() => {
-							setDialog(null);
-						}}
-					/>
+				{work?.gitHost === "bitbucket" && (
+					<p className="px-2 text-meta text-text-2">
+						Pull requests aren’t available for Bitbucket yet.
+					</p>
 				)}
 			</>
 		) : undefined;
@@ -220,5 +270,18 @@ export function useDetailsCard(o: {
 			<div>{card}</div>
 		</Surface>
 	);
-	return { actions, folder: folderOpener, wrap, primary, ctx };
+	const gitForm = dialog?.id === o.threadId && (
+		<GitDialog
+			key={o.threadId}
+			id={o.threadId}
+			repository={dialog.repository}
+			action={dialog.action}
+			suggested={context?.workspace?.suggestedBranch ?? ""}
+			onClose={() => setDialog(null)}
+			onDone={() => {
+				setDialog(null);
+			}}
+		/>
+	);
+	return { gitForm, actions, folder: folderOpener, wrap, primary, ctx };
 }

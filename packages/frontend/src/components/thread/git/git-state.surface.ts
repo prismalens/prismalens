@@ -6,8 +6,8 @@ import { defineSurface } from "@/components/kit/actions";
 const STEPS = [
 	"gitState.resolve",
 	"gitState.openFiles",
-	"gitState.reread",
 	"gitState.compare",
+	"gitState.reread",
 	"gitState.restore",
 	"gitState.settle",
 ] as const;

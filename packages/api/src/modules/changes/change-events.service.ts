@@ -255,6 +255,7 @@ export class ChangeEventsService {
 		const folder = repo.sourceKind === "folder";
 		try {
 			let gitDir = repo.url;
+			let ref = "HEAD";
 			let credential: RunCredential = {
 				source: "none",
 				label: "folder",
@@ -269,21 +270,22 @@ export class ChangeEventsService {
 						pick: pickOf(repo.metadata),
 					},
 					(cred) =>
-						this.repoSource.gitDir({
+						this.repoSource.runBase({
 							kind: "url",
 							source: repo.url,
 							defaultBranch: repo.defaultBranch,
 							credential: cred,
 						}),
 				);
-				gitDir = read.result;
+				gitDir = read.result.repo;
+				ref = read.result.tip.head;
 				const { problem: _problem, ...shown } = read.credential;
 				credential = shown;
 			}
-			const branch = repo.defaultBranch.trim();
+
 			const changes = await readHistory({
 				gitDir,
-				ref: folder || !branch ? "HEAD" : `refs/heads/${branch}`,
+				ref,
 				since: window.start,
 				until: window.end,
 				subPath: link.subPath,

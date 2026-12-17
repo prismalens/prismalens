@@ -202,19 +202,19 @@ describe("useDetailsCard repository choice", () => {
 	});
 
 	function Card({ repos }: { repos: Repo[] }) {
+		const card = useDetailsCard({
+			threadId: "t1",
+			context: contextOf(repos),
+			workspace: null,
+			pulls: { pullRequests: [], statusEnabled: false },
+			terminal: false,
+			openPr: vi.fn(),
+			openTerminal: vi.fn(),
+		});
 		return (
 			<>
-				{
-					useDetailsCard({
-						threadId: "t1",
-						context: contextOf(repos),
-						workspace: null,
-						pulls: { pullRequests: [], statusEnabled: false },
-						terminal: false,
-						openPr: vi.fn(),
-						openTerminal: vi.fn(),
-					}).actions
-				}
+				{card.actions}
+				{card.gitForm}
 			</>
 		);
 	}
@@ -243,7 +243,7 @@ describe("useDetailsCard repository choice", () => {
 		await settle();
 		expect(pick("A")?.getAttribute("aria-pressed")).toBe("true");
 		expect(q('[data-testid="facts"]')?.textContent).toBe(
-			"commit,createBranch,createPr,folder,push",
+			"commit,createBranch,createPr,folder,push,update",
 		);
 
 		await act(async () => pick("B")?.click());

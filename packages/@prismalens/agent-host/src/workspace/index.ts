@@ -871,7 +871,7 @@ export function isManagedMirror(dir: string): boolean {
 		return (
 			existsSync(join(dir, "HEAD")) &&
 			/^\s*mirror\s*=\s*true\s*$/m.test(config) &&
-			config.includes("never-push://prismalens")
+			/never-push(?:-use-pl-pr-create)?:\/\/prismalens/.test(config)
 		);
 	} catch {
 		return false;

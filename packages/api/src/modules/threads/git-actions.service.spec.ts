@@ -258,7 +258,7 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 		const applyLabels = vi.fn(async () => undefined);
 		hoisted.openRequest.mockResolvedValue({ link: PR, applyLabels });
 		expect(await h.service.execute(ID, CREATE_PR)).toEqual({
-			message: "Linked " + PR,
+			message: "Opened " + PR,
 			url: PR,
 		});
 		expect(hoisted.pushHead).toHaveBeenCalledTimes(2);
@@ -306,7 +306,7 @@ describe("GitActionsService.execute: agent createPr", () => {
 		const h = harness({ status: "running" });
 		h.credentials.checkAccess.mockResolvedValue(access);
 		expect(await h.service.execute(ID, CREATE_PR, undefined, "agent")).toEqual({
-			message: "Linked " + PR,
+			message: "Opened " + PR,
 			url: PR,
 		});
 		expect(h.prs.linkFromUser).toHaveBeenCalledWith(ID, PR, "agent",expect.objectContaining({host:"github.com"}));

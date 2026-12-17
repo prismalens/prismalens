@@ -172,6 +172,10 @@ const cache = new Map<
 >();
 onRemoteHead(() => cache.clear());
 
+export function forgetGitState() {
+	cache.clear();
+}
+
 /** The workspace's worst state across its own repos, kept a few seconds per workspace. */
 export function workspaceGitState(
 	ws: RunWorkspace | null,
@@ -181,7 +185,14 @@ export function workspaceGitState(
 	const key = ws.repos.map((r) => r.dir).join("\0");
 	const kept = cache.get(key);
 	if (kept && now - kept.at < TTL_MS) return kept.state;
-	const state = Promise.all(ws.repos.map((r) => readGitState(r.dir))).then(
+	const state = Promise.all(
+		ws.repos.map(async (r) => {
+			const state = await readGitState(r.dir);
+			return state && ws.repos.length > 1
+				? { ...state, repository: r.name }
+				: state;
+		}),
+	).then(
 		(all) =>
 			all
 				.filter((s): s is GitState => !!s)

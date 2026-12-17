@@ -469,7 +469,7 @@ describe("ChangeEventsService", () => {
 			{ url: "https://github.com/owner/limited.git", sourceKind: "url" },
 		]);
 		const gitRead = vi
-			.spyOn(RepoSourceService.prototype, "gitDir")
+			.spyOn(RepoSourceService.prototype, "runBase")
 			.mockRejectedValue(new GitFailure("no-access", "Git refused"));
 		const host = vi.fn(async () => new Response(null, { status: 429 }));
 		vi.stubGlobal("fetch", host);

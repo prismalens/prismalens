@@ -318,8 +318,7 @@ const GIT_STATES: GitState[] = [
 
 const gitCtx = (git: GitState): GitStateCtx => ({
 	git,
-	askText: "",
-	ask: noop,
+	perform: noop,
 	openFiles: noop,
 	reread: noop,
 	settle: noop,

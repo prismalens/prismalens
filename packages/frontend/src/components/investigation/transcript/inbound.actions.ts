@@ -10,20 +10,22 @@ import {
 
 /** An incoming message's row: a PR watch, a wake, a schedule or another thread. */
 export interface InboundCtx {
-	/** Puts the message in the composer, so a new turn carries it. */
 	sendAgain: () => void;
 	openPr: () => void;
-	facts: Facts<"failed" | "pr">;
+	facts: Facts<"failed" | "pr" | "sending">;
 }
 
-export const inboundObject = defineObject<InboundCtx, "failed" | "pr">(
-	"inbound",
-);
+export const inboundObject = defineObject<
+	InboundCtx,
+	"failed" | "pr" | "sending"
+>("inbound");
 
 /** The agent never got it: a new turn you send carries it instead (#1101 category 10). */
 export const inboundSendAgain = defineAction({
 	id: "inbound.sendAgain",
-	label: "Send as a new turn",
+	executor: "app",
+	label: "Send again",
+	disabled: (f) => (f.is?.sending ? "Sending..." : false),
 	icon: SendHorizontal,
 	when: (f) => !!f.is?.failed,
 	run: (c) => c.sendAgain(),

@@ -155,7 +155,12 @@ export function GitDialog(props: Props) {
 						cancel={cancel}
 						discard={discard}
 						refresh={async () => {
-							if ((await review.refetch()).isSuccess) submit.reset();
+							const next = await review.refetch();
+							if (next.isSuccess) {
+								submit.reset();
+								return next.data.files;
+							}
+							return undefined;
 						}}
 						send={submit.mutate}
 					/>
@@ -185,7 +190,7 @@ function GitForm({
 	error: string;
 	discard: boolean;
 	dirty: () => void;
-	refresh: () => Promise<void>;
+	refresh: () => Promise<string[] | undefined>;
 	cancel: () => void;
 	send: (command: GitCommand) => void;
 }) {
@@ -200,7 +205,7 @@ function GitForm({
 				?.focus();
 	}, [discard]);
 	const [message, setMessage] = useState(p.message);
-	const [files, setFiles] = useState<string[]>([]);
+	const [files, setFiles] = useState(p.files);
 	const [branch, setBranch] = useState(suggested);
 	const [base, setBase] = useState(p.base);
 	const [title, setTitle] = useState(p.title);
@@ -209,42 +214,51 @@ function GitForm({
 	const [privateRepo, setPrivate] = useState(true);
 	const [account, setAccount] = useState(p.accounts?.[0]);
 	const [draft, setDraft] = useState(false);
+	const needsBranch = action === "commit" && !p.branch;
 	const branchForm = action === "createBranch" || action === "branchAndPush";
 	const reason =
-		!p.head && action !== "commit"
-			? "Commit your first changes before continuing."
-			: action === "publish"
-				? !account
-					? "Sign in to Git hosts in Settings, then reopen Publish."
-					: !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name)
-						? "Enter a repository name without spaces."
-						: ""
-				: action === "commit"
-					? !p.files.length
-						? "No changes. Edit a file first."
-						: !files.length
-							? "Select files to commit."
-							: !message.trim()
-								? "Enter a commit message."
-								: ""
-					: action !== "createBranch" && !p.host
-						? "Add a GitHub or GitLab remote first."
-						: branchForm
-							? !branch.trim()
-								? "Enter a branch name."
-								: ""
-							: !p.branch
-								? "Create a branch first."
-								: action === "createPr" &&
-										(!title.trim() || !base.trim() || base === p.branch)
-									? "Enter a title and choose a different base branch."
-									: "";
+		needsBranch && !branch.trim()
+			? "Enter a branch name."
+			: !p.head && action !== "commit"
+				? "Commit your first changes before continuing."
+				: action === "publish"
+					? !account
+						? "Sign in to Git hosts in Settings, then reopen Publish."
+						: !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name)
+							? "Enter a repository name without spaces."
+							: ""
+					: action === "commit"
+						? !p.files.length
+							? "No changes. Edit a file first."
+							: !files.length
+								? "Select files to commit."
+								: !message.trim()
+									? "Enter a commit message."
+									: ""
+						: action !== "createBranch" && !p.host
+							? "Add a GitHub or GitLab remote first."
+							: branchForm
+								? !branch.trim()
+									? "Enter a branch name."
+									: ""
+								: !p.branch
+									? "Create a branch first."
+									: action === "createPr" &&
+											(!title.trim() || !base.trim() || base === p.branch)
+										? "Enter a title and choose a different base branch."
+										: "";
 	function submit() {
 		if (busy || reason) return;
 		if (action === "publish" && account)
 			send({ action, ...account, head: p.branch, name, private: privateRepo });
 		else if (action === "commit")
-			send({ action, files, message, revision: p.revision });
+			send({
+				action,
+				files,
+				message,
+				revision: p.revision,
+				...(needsBranch ? { branch } : {}),
+			});
 		else if (action === "createPr")
 			send({ action, head: p.branch, title, body, base, draft, labels: [] });
 		else if (action === "push") send({ action, head: p.branch });
@@ -328,30 +342,59 @@ function GitForm({
 									onChange={(e) => setMessage(e.target.value)}
 								/>
 							</label>
-							{p.files.map((file) => (
-								<label
-									htmlFor={prefix + "-4" + file}
-									className="flex min-h-7 items-center gap-2 break-all"
-									key={file}
-								>
-									<Checkbox
-										id={prefix + "-4" + file}
-										checked={files.includes(file)}
-										onCheckedChange={(checked) => {
-											dirty();
-											setFiles((old) =>
-												checked
-													? [...old, file]
-													: old.filter((f) => f !== file),
-											);
-										}}
-									/>
-									{file}
-								</label>
-							))}
+							{p.files.length > 0 && (
+								<div className="flex items-center justify-between gap-2">
+									<label
+										htmlFor={prefix + "-all"}
+										className="flex min-h-8 items-center gap-2"
+									>
+										<Checkbox
+											id={prefix + "-all"}
+											checked={
+												files.length === p.files.length
+													? true
+													: files.length
+														? "indeterminate"
+														: false
+											}
+											onCheckedChange={(v) => {
+												dirty();
+												setFiles(v ? p.files : []);
+											}}
+										/>
+										Select all
+									</label>
+									<span className="text-meta text-text-2">
+										{files.length} of {p.files.length} selected
+									</span>
+								</div>
+							)}
+							<div className="max-h-[40dvh] min-w-0 overflow-y-auto overscroll-contain">
+								{p.files.map((file, i) => (
+									<label
+										htmlFor={prefix + "-4" + i}
+										className="flex min-h-8 items-center gap-2 break-all"
+										key={file}
+									>
+										<Checkbox
+											id={prefix + "-4" + i}
+											checked={files.includes(file)}
+											onCheckedChange={(checked) => {
+												dirty();
+												setFiles((old) =>
+													checked
+														? [...old, file]
+														: old.filter((f) => f !== file),
+												);
+											}}
+										/>
+										{file}
+									</label>
+								))}
+							</div>
 						</>
 					)}
-					{branchForm && (
+					{(branchForm || needsBranch) && (
 						<label htmlFor={prefix + "-5"}>
 							Branch name
 							<Input
@@ -426,8 +469,9 @@ function GitForm({
 					<Button
 						type="button"
 						onClick={() => {
-							setFiles([]);
-							void refresh();
+							void refresh().then((next) => {
+								if (next) setFiles(next);
+							});
 						}}
 					>
 						Review files again

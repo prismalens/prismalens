@@ -57,7 +57,11 @@ const ContextRepoSchema = /* @__PURE__ */ lazySchema(() =>
 		from: z.string().optional(),
 		/** A worktree of the user's folder whose one push URL is the project's remote. */
 		pushable: z.boolean().optional(),
-		gitHost: z.enum(["github", "gitlab", "other"]).nullable().optional(),
+		dirty: z.boolean().optional(),
+		gitHost: z
+			.enum(["github", "gitlab", "bitbucket", "other"])
+			.nullable()
+			.optional(),
 	}),
 );
 

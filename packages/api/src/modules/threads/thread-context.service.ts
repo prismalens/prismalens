@@ -27,6 +27,7 @@ import {
 	SessionOpeningSchema,
 	SeveritySchema,
 } from "@prismalens/contracts";
+import { urlHost } from "../../core/harness/git-credential.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
@@ -93,9 +94,11 @@ export async function newBranchName(
 		.replace(/[^a-z0-9]/gi, "")
 		.slice(0, 6)
 		.toLowerCase();
-	const slug = projectSlug(title ?? "")
-		.slice(0, 32)
-		.replace(/-+$/, "");
+	const words = projectSlug(title ?? "");
+	const slug =
+		words.length <= 32
+			? words
+			: words.slice(0, Math.max(0, words.lastIndexOf("-", 32)));
 	const name = await unblockedBranch(
 		ownBranch(`${slug || "thread"}-${id}`),
 		async (ref) => (await probe(dir, ["show-ref", "--verify", ref])) !== null,
@@ -322,12 +325,25 @@ export class ThreadContextService {
 			own && raw.repos[0]
 				? await newBranchName(raw.repos[0].dir, runId, title)
 				: null;
+		const dirty = await Promise.all(
+			raw.repos.map((r) =>
+				ws.layout === "folder" || ws.layout === "unmapped"
+					? null
+					: probe(r.dir, [
+							"--no-optional-locks",
+							"status",
+							"--porcelain",
+							"-z",
+						]),
+			),
+		);
 		const hosts = await Promise.all(
 			raw.repos.map(async (r) => {
 				const url =
 					r.sourceKind === "url"
 						? r.url
 						: await originOf(r.dir).catch(() => "");
+				if (urlHost(url) === "bitbucket.org") return "bitbucket" as const;
 				const cli = supported(url);
 				return cli === "gh"
 					? ("github" as const)
@@ -367,6 +383,7 @@ export class ThreadContextService {
 					name: r.name,
 					branch: tip.detached ? null : (live ?? r.branch ?? null),
 					gitHost: hosts[i],
+					dirty: dirty[i] == null ? undefined : !!dirty[i],
 					head: r.head,
 					...(r.from ? { from: r.from } : {}),
 					additions: ok ? ok.additions : null,

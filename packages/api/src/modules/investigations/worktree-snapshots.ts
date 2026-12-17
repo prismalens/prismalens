@@ -8,7 +8,6 @@
  */
 import { statSync } from "node:fs";
 import {
-	cp,
 	lstat,
 	mkdir,
 	mkdtemp,
@@ -28,6 +27,7 @@ import {
 	WORKTREE_MAX_FILES,
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
+import { copyIndex } from "../../core/harness/copy-index.js";
 import { spawnGit } from "../../core/harness/git-spawn.js";
 import {
 	baseEnv,
@@ -314,7 +314,7 @@ async function captureSnapshot(
 	const base = (await readFile(baseFile, "utf8").catch(() => "")).trim();
 	if (base === head && (await exists(savedIndex))) {
 		// Git compares entry mtimes with the index mtime to detect racily clean files.
-		if (index) await cp(savedIndex, index, { preserveTimestamps: true });
+		if (index) await copyIndex(savedIndex, index);
 	} else {
 		await store.git(["read-tree", head], work);
 		if (!index) await writeFile(baseFile, `${head}\n`);

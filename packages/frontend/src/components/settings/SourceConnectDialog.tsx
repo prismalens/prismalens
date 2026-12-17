@@ -342,7 +342,7 @@ export function SourceConnectDialog({
 	// A code host leads with its token, the one thing its step asks for; Name follows.
 	const credentialBlock = (
 		<>
-			{tokenPage && (
+			{tokenPage && member?.facts.cli && (
 				<p className="text-meta text-text-2">
 					Write access lets PrismaLens push commits and open pull or merge
 					requests when you ask.

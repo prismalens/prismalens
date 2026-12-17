@@ -17,6 +17,7 @@ export const GIT_CONFLICT_FILES_MAX = 20;
 export const GitStateSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("state", [
 		z.object({
+			repository: z.string().optional(),
 			state: z.literal("conflict"),
 			/** The operation git stopped in; null when only unmerged entries tell. */
 			op: z.enum(["merge", "rebase", "cherry-pick", "revert"]).nullable(),
@@ -24,6 +25,7 @@ export const GitStateSchema = /* @__PURE__ */ lazySchema(() =>
 			count: z.number().int().nonnegative(),
 		}),
 		z.object({
+			repository: z.string().optional(),
 			state: z.literal("rewritten"),
 			branch: z.string().max(300),
 			/** The remote-tracking ref the branch was compared with, e.g. `origin/fix`. */
@@ -33,12 +35,14 @@ export const GitStateSchema = /* @__PURE__ */ lazySchema(() =>
 			behind: z.number().int().nonnegative().nullable(),
 		}),
 		z.object({
+			repository: z.string().optional(),
 			state: z.literal("gone"),
 			branch: z.string().max(300),
 			/** The upstream the branch tracked, e.g. `origin/fix`. */
 			upstream: z.string().max(400),
 		}),
 		z.object({
+			repository: z.string().optional(),
 			state: z.literal("moved"),
 			branch: z.string().max(300),
 			remote: z.string().max(400),
