@@ -10,7 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { useState } from "react";
 import { REASONS } from "@/components/run-workspace/WorkspaceFields";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Button } from "@/components/ui/button";
@@ -138,7 +138,7 @@ export function KeptWorkspaceRows({
 				</div>
 			))}
 			<MutationError error={open.error} />
-			<DestructiveConfirm
+			<Confirm
 				open={confirm !== null}
 				onOpenChange={(o) => !o && setConfirm(null)}
 				title="Remove this workspace?"
@@ -146,8 +146,7 @@ export function KeptWorkspaceRows({
 					<p>Its uncommitted changes and new files are deleted with it.</p>
 				}
 				confirmLabel="Remove"
-				isPending={remove.isPending}
-				onConfirm={() => (confirm ? removeOrExplain(confirm) : undefined)}
+				onConfirm={async () => confirm && removeOrExplain(confirm)}
 			/>
 		</>
 	);

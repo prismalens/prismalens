@@ -276,6 +276,7 @@ describe("Permissions → Unattended runs (#1020, #1101 cat 18)", () => {
 			toggle?.click();
 		});
 		expect(mutateSpy).not.toHaveBeenCalled();
+		expect(mutateAsyncSpy).not.toHaveBeenCalled();
 		const ok = document.querySelector<HTMLButtonElement>(
 			'[data-testid="harness-unattended-github-confirm-ok"]',
 		);
@@ -283,7 +284,7 @@ describe("Permissions → Unattended runs (#1020, #1101 cat 18)", () => {
 		await act(async () => {
 			ok?.click();
 		});
-		expect(mutateSpy).toHaveBeenCalledWith({ unattendedGithub: true });
+		expect(mutateAsyncSpy).toHaveBeenCalledWith({ unattendedGithub: true });
 	});
 
 	it("is read-only on a paired device and says so on the row", async () => {

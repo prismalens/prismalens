@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,6 +11,23 @@ import {pushHead} from "./git-host-write.js";
 import { commitFiles, createBranch, gitPreview } from "./git-local.js";
 
 vi.setConfig({ testTimeout: 15_000 });
+
+// Linux copyFile gives the copy a fresh mtime; Windows keeps the source's. Emulate Linux for the racy-index test.
+const linuxCopy = vi.hoisted(() => ({ on: false }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const real = await importOriginal<typeof import("node:fs/promises")>();
+	return {
+		...real,
+		default: real,
+		copyFile: async (src: string, dest: string, mode?: number) => {
+			await real.copyFile(src, dest, mode);
+			if (linuxCopy.on && String(dest).endsWith("index.lock")) {
+				const now = new Date();
+				await real.utimes(dest, now, now);
+			}
+		},
+	};
+});
 
 let root: string;
 let repo: string;
@@ -64,6 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	linuxCopy.on = false;
 	vi.unstubAllEnvs();
 	rmSync(root, { recursive: true, force: true });
 });
@@ -128,6 +146,42 @@ describe("commitFiles", () => {
 		expect(committed("HEAD")).toEqual(["a.txt"]);
 		expect(git("diff", "--cached", "--name-only")).toBe("b.txt");
 		expect(git("show", ":b.txt")).toBe("b1");
+	});
+
+	it("keeps a same-size edit of an unselected file modified when the index is racy", async () => {
+		linuxCopy.on = true;
+		const T = 1_700_000_000;
+		const stamp = (name: string) => utimesSync(join(repo, name), T, T);
+		const entryMtime = () => /mtime: (\d+:\d+)/.exec(git("ls-files", "--debug", "b.txt"))?.[1];
+		const status = () => git("--no-optional-locks", "status", "--porcelain");
+		git("config", "core.trustctime", "false");
+		git("config", "core.fsmonitor", "false");
+		git("config", "core.untrackedCache", "false");
+		write("b.txt", "b0\n");
+		stamp("b.txt");
+		git("update-index", "--refresh");
+		write("a.txt", "a1\n");
+		write("b.txt", "b1\n");
+		stamp("b.txt");
+		stamp(".git/index");
+		const racy = () => {
+			expect(entryMtime()).toBe(`${T}:0`);
+			expect(statSync(join(repo, "b.txt")).mtimeMs).toBe(T * 1000);
+			expect(statSync(join(repo, ".git", "index")).mtimeMs).toBe(T * 1000);
+			expect(readFileSync(join(repo, "b.txt"), "utf8")).toBe("b1\n");
+			expect(git("show", ":b.txt")).toBe("b0");
+		};
+		racy();
+		expect(status().split("\n").map((l) => l.trim()).sort()).toEqual(["M a.txt", "M b.txt"]);
+		racy();
+		const p = await gitPreview(repo);
+		expect(p.files).toEqual(["a.txt", "b.txt"]);
+		racy();
+		await commitFiles(repo, { files: ["a.txt"], revision: p.revision, message: "only a" });
+		expect(committed("HEAD")).toEqual(["a.txt"]);
+		expect(git("show", "HEAD:b.txt")).toBe("b0");
+		expect(readFileSync(join(repo, "b.txt"), "utf8")).toBe("b1\n");
+		expect(status()).toBe("M b.txt");
 	});
 
 	it("refuses a selected file whose content changed after the preview, and commits nothing", async () => {

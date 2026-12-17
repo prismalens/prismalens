@@ -3,7 +3,7 @@
 
 "use client";
 
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConnectionDeletionImpact } from "@/lib/api/hooks";
 import { DeletionImpactSection } from "./DeletionImpactSection";
@@ -12,38 +12,29 @@ interface DeleteConnectionDialogProps {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	connectionId: string | null;
-	error?: Error | null;
 	/** Closes the dialog when it resolves; a rejection shows inside it. */
 	onDelete: () => Promise<unknown>;
-	onCancel: () => void;
-	isDeleting: boolean;
 }
 
 export function DeleteConnectionDialog({
 	open,
 	onOpenChange,
 	connectionId,
-	error,
 	onDelete,
-	onCancel,
-	isDeleting,
 }: DeleteConnectionDialogProps) {
 	const { data: impact, isLoading } = useConnectionDeletionImpact(
 		open ? connectionId : null,
 	);
 
 	return (
-		<DestructiveConfirm
+		<Confirm
 			open={open}
 			onOpenChange={onOpenChange}
 			title="Delete connection?"
 			description={<p>This removes the connection. The integration stays.</p>}
 			confirmLabel="Delete"
 			onConfirm={onDelete}
-			onCancel={onCancel}
-			isPending={isDeleting}
 			isLoading={isLoading}
-			error={error}
 		>
 			{isLoading ? (
 				<div className="space-y-2 py-2">
@@ -57,6 +48,6 @@ export function DeleteConnectionDialog({
 					emptyLine="Nothing else uses this connection."
 				/>
 			) : null}
-		</DestructiveConfirm>
+		</Confirm>
 	);
 }

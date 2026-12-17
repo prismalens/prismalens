@@ -7,24 +7,13 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
+import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Empty, Loading } from "@/components/shared/State";
 import { RunInTerminal } from "@/components/terminal/RunInTerminal";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { toast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
 import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
-import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { statusWord } from "@/lib/spine";
 import { severityWord } from "@/lib/thread-rows";
@@ -388,43 +377,14 @@ function RemoveScript({
 }) {
 	const edit = useEditProjectScript(projectId);
 	return (
-		<AlertDialog open onOpenChange={(o) => !o && !edit.isPending && onClose()}>
-			<AlertDialogContent data-testid="script-remove-confirm">
-				<AlertDialogHeader>
-					<AlertDialogTitle>Remove {script.name}?</AlertDialogTitle>
-					<AlertDialogDescription>
-						The project stops listing it. Nothing else changes.
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel disabled={edit.isPending}>
-						Cancel
-					</AlertDialogCancel>
-					<AlertDialogAction
-						className={buttonVariants({ variant: "danger-fill" })}
-						disabled={edit.isPending}
-						onClick={(event) => {
-							// Stay mounted until the request settles, so a failure's toast can show.
-							event.preventDefault();
-							edit.mutate(
-								{ op: "remove", scriptId: script.id },
-								{
-									onSuccess: onClose,
-									onError: (e) =>
-										toast({
-											title: "Script not removed",
-											description: getErrorMessage(e),
-											variant: "destructive",
-										}),
-								},
-							);
-						}}
-						data-testid="script-remove"
-					>
-						Remove
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+		<Confirm
+			open
+			onOpenChange={(o) => !o && onClose()}
+			title={`Remove ${script.name}?`}
+			description="The project stops listing it. Nothing else changes."
+			confirmLabel="Remove"
+			onConfirm={() => edit.mutateAsync({ op: "remove", scriptId: script.id })}
+			testId="script-remove"
+		/>
 	);
 }

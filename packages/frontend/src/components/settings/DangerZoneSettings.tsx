@@ -9,7 +9,7 @@ import {
 	CommandLine,
 	useAbout,
 } from "@/components/settings/AboutSettings";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
@@ -63,7 +63,7 @@ export function DangerZoneSettings() {
 				</Pool>
 			</SettingGroup>
 
-			<DestructiveConfirm
+			<Confirm
 				open={showResetDialog}
 				onOpenChange={setShowResetDialog}
 				title="Reset all data?"
@@ -82,8 +82,6 @@ export function DangerZoneSettings() {
 				confirmWord="RESET"
 				confirmLabel="Reset all data"
 				onConfirm={handleResetData}
-				isPending={resetData.isPending}
-				error={resetData.error}
 			/>
 
 			{about && (
@@ -115,7 +113,7 @@ export function DangerZoneSettings() {
 				</SettingGroup>
 			)}
 
-			<DestructiveConfirm
+			<Confirm
 				open={showFactoryResetDialog}
 				onOpenChange={setShowFactoryResetDialog}
 				title="Factory reset?"
@@ -135,8 +133,6 @@ export function DangerZoneSettings() {
 				confirmWord="FACTORY RESET"
 				confirmLabel="Factory reset"
 				onConfirm={handleFactoryReset}
-				isPending={factoryReset.isPending}
-				error={factoryReset.error}
 			/>
 		</>
 	);

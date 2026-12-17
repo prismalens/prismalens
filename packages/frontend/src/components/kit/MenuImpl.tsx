@@ -14,6 +14,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { titleRowHeight } from "@/lib/desktop";
+import { openedFrom } from "@/lib/return-focus";
 import { cn } from "@/lib/utils";
 import { admissionVersion, subscribeAdmission } from "./admission";
 import { escapedHere, plainKey } from "./edges";
@@ -179,7 +180,7 @@ export function Menu({
 }) {
 	const [shown, setShown] = useState(!!defaultOpen);
 	const triggerRef = useRef<HTMLButtonElement>(null);
-	const contentRef = useRef<HTMLDivElement>(null);
+	const contentRef = useRef<HTMLDivElement | null>(null);
 	const setOpen = (next: boolean) => {
 		setShown(next);
 		onOpenChange?.(next);
@@ -217,7 +218,10 @@ export function Menu({
 			<DM.Portal>
 				<DM.Content
 					key={opens}
-					ref={contentRef}
+					ref={(menu) => {
+						contentRef.current = menu;
+						openedFrom(menu, triggerRef.current);
+					}}
 					side={side}
 					align={align}
 					sideOffset={4}
@@ -290,6 +294,7 @@ export function ContextMenuAt({
 			)}
 			<DM.Portal>
 				<DM.Content
+					ref={(menu) => openedFrom(menu, back)}
 					side="bottom"
 					align="start"
 					sideOffset={0}

@@ -10,12 +10,7 @@ import type {
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type RenderedApp, renderWithApp } from "@/test/render";
-import {
-	FixPreviewBody,
-	FixThreadDialog,
-	REFUSAL_WORD,
-	RerunConfirm,
-} from "./FixDialogs";
+import { FixPreviewBody, FixThreadDialog, REFUSAL_WORD } from "./FixDialogs";
 
 const previewState = vi.hoisted(() => ({
 	data: null as FixPreview | null,

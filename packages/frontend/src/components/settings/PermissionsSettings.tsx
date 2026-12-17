@@ -20,6 +20,7 @@ import {
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
 import { settingOf } from "@/components/kit/registry";
+import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { agentNote, permissionLine } from "@/lib/access-levels";
@@ -30,7 +31,6 @@ import {
 	LEVEL_OPTIONS,
 	UnattendedGithubRow,
 } from "./HarnessSettings";
-import { RiskConfirm } from "./RiskConfirm";
 
 /** The one level whose risk the row states and a second confirm guards. */
 const DANGEROUS: AccessLevel = "full-access";
@@ -161,13 +161,15 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 						: update.mutate({ accessLevels: { [id]: v } })
 				}
 			/>
-			<RiskConfirm
+			<Confirm
 				open={asking}
 				onOpenChange={setAsking}
 				title={`Give ${harness.label} full access?`}
-				risk="Every ask is approved without you. The agent can delete files, push and run any command your user can."
+				description="Every ask is approved without you. The agent can delete files, push and run any command your user can."
 				confirmLabel="Give full access"
-				onConfirm={() => update.mutate({ accessLevels: { [id]: DANGEROUS } })}
+				onConfirm={() =>
+					update.mutateAsync({ accessLevels: { [id]: DANGEROUS } })
+				}
 				testId="permissions-full-access-confirm"
 			/>
 		</SettingRow>
