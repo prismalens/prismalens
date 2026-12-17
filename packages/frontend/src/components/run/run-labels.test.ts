@@ -159,6 +159,21 @@ describe("firingWord (#811)", () => {
 		});
 		expect(firingWord([], now)).toBeNull();
 	});
+
+	it("never says a webhook event fires", () => {
+		expect(
+			firingWord(
+				[
+					{
+						status: "triggered",
+						triggeredAt: "2026-10-09T23:30:00Z",
+						source: "github",
+					},
+				],
+				Date.parse("2026-10-10T12:18:00Z"),
+			),
+		).toBeNull();
+	});
 });
 
 describe("the run header's Retry (#1101 category 23)", () => {

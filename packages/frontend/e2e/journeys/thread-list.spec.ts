@@ -214,7 +214,7 @@ test.describe("#1020 — thread list and Home", () => {
 	});
 
 	// Incident is a facet of a service thread (#1101): a plain thread's box offers neither it nor its words.
-	test("b2. on a service, the composer's slash commands turn Incident on, as an investigation or a note", async ({
+	test("b2. on a service, the composer's slash command turns Incident on, and none writes a note", async ({
 		page,
 	}) => {
 		await page.goto("/new?none=true");
@@ -241,11 +241,11 @@ test.describe("#1020 — thread list and Home", () => {
 		await page.getByTestId("composer-slash-investigate").click();
 		await expect(incident).toHaveAttribute("aria-pressed", "true");
 		await expect(page.getByTestId("composer-severity")).toBeVisible();
-		await expect(page.getByTestId("composer-note")).toHaveCount(0);
 
-		await input.fill("/no");
-		await page.getByTestId("composer-slash-note").click();
-		await expect(page.getByTestId("composer-note")).toHaveText("Note only");
+		await input.fill("/");
+		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
+		await expect(page.getByTestId("composer-slash-investigate")).toBeVisible();
+		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
 
 	test("c. a thread settles from its row, and Undo brings it back", async ({

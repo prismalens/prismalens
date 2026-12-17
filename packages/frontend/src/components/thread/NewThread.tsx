@@ -101,7 +101,6 @@ export function NewThread({
 	onRetryRunBase,
 	onFocusBox,
 	incident = null,
-	note = false,
 	top,
 	tools,
 	slash,
@@ -131,8 +130,6 @@ export function NewThread({
 	onFocusBox?: () => void;
 	/** Incident on: the message creates an incident at this severity and investigates it. */
 	incident?: Severity | null;
-	/** With Incident on: keep the text as the incident's description, start no run. */
-	note?: boolean;
 	top?: ReactNode;
 	tools?: ReactNode;
 	slash?: SlashCommand[];
@@ -296,11 +293,7 @@ export function NewThread({
 				: null;
 	const accessLevel =
 		picked.accessLevel ?? defaultAccessOf(harness, choice.axes).level.level;
-	// A note starts no run, so nothing about the agent applies to it.
-	const gate =
-		harness && !choice.isLoading && !(incident && note)
-			? composerGate(harness, model)
-			: {};
+	const gate = harness && !choice.isLoading ? composerGate(harness, model) : {};
 
 	const agentMode = picked.agentMode ?? null;
 	// The chip's agent, picked or Auto's: a check landing before Send never swaps it (#1239).
@@ -349,11 +342,6 @@ export function NewThread({
 		const uploaded = await uploadEach(env.attachments, (f) =>
 			uploadAttachment(id, f),
 		);
-		if (note) {
-			madeIncident.current = null;
-			void navigate({ to: "/incidents/$id/conversation", params: { id } });
-			return;
-		}
 		const started = await investigate.mutateAsync({
 			id,
 			brief: text,
@@ -483,12 +471,8 @@ export function NewThread({
 	const box = (
 		<Composer
 			state="ready"
-			noRun={!!incident && note}
 			// Until the workspace shows, a send could land somewhere the person never saw.
-			holdSend={
-				reserveWorkspace ||
-				(!(incident && note) && !!harness?.replacementNotice)
-			}
+			holdSend={reserveWorkspace || !!harness?.replacementNotice}
 			usageRing
 			lean={lean}
 			onSend={onSend}
@@ -571,10 +555,7 @@ export function NewThread({
 					: branch
 			}
 			blockedReason={gate.blockedReason}
-			notice={
-				(!(incident && note) && harness?.replacementNotice) ||
-				(quiet ? undefined : gate.warning)
-			}
+			notice={harness?.replacementNotice || (quiet ? undefined : gate.warning)}
 			autoFocus={autoFocus}
 			top={
 				seed?.forkOf ||

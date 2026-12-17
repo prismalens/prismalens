@@ -5,10 +5,8 @@
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import {
-	detail,
 	LIVE,
 	QUIET,
-	resolveIncident,
 	storedAlertCase,
 	visit,
 	waitForRun,
@@ -103,38 +101,5 @@ test.describe("Case navigation", () => {
 
 		// nav-settings at the foot of sidebar
 		await expect(page.getByTestId("nav-settings")).toBeVisible();
-	});
-
-	test("reopens a resolved incident from the header behind confirm dialog", async ({
-		page,
-		unique,
-	}) => {
-		const inc = await storedAlertCase(page, {
-			name: unique("ReopenFromBand"),
-			service: QUIET,
-			quiet: true,
-		});
-		await resolveIncident(page, inc.id);
-
-		await visit(page, `/incidents/${inc.id}/conversation`);
-		const reopenBtn = page.getByTestId("header-reopen");
-		await expect(reopenBtn).toBeVisible({ timeout: 15_000 });
-		await reopenBtn.click();
-
-		const dialog = page.getByTestId("reopen-dialog");
-		await expect(dialog).toBeVisible();
-		await dialog.getByTestId("confirm-reopen-incident").click();
-
-		await expect
-			.poll(async () => {
-				const d = await detail(page, inc.id);
-				return d.status;
-			})
-			.toBe("investigating");
-		// With no run, Resolve is no header button but the ⋯ menu's (#1101).
-		await expect(page.getByTestId("header-reopen")).toHaveCount(0);
-		await page.getByTestId("header-more").click();
-		await expect(page.getByTestId("menu-resolve")).toBeVisible();
-		await page.keyboard.press("Escape");
 	});
 });

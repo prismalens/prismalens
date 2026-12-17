@@ -4,7 +4,6 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { createIncidentByHand } from "./by-hand";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 import { investigateButton } from "./verb";
 
@@ -12,8 +11,7 @@ import { investigateButton } from "./verb";
  * J17 / C10 — manual authorship.
  *
  * The journey a `pl up` user has when nothing is wired up yet: author an
- * incident by hand from Home, then investigate it from its detail
- * page. This is the first spec in the suite that drives a *write* path on the
+ * incident by hand from Home, which investigates it. This is the first spec in the suite that drives a *write* path on the
  * incidents surface — `incidents.create` followed by `incidents.investigate`.
  *
  * The harness precondition is stubbed at the route level, not through the
@@ -64,37 +62,35 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		// 0. Precondition: the gate reports a runnable harness (#520).
 		await serveRunnableSelection(page);
 
-		// 2. The note calls incidents.create and lands on the new incident.
-		await createIncidentByHand(page, title, {
-			description: "Authored by hand — no alert source is wired up.",
-		});
-		await expect(page.getByTestId("crumb-incident")).toHaveText(title);
-
-		// 4. Start the investigation from the draft's box on Conversation, with a
-		//    brief: the investigate call must accept an incident with zero alerts.
+		// 2. Home with Incident on creates the incident, then investigates it with the
+		//    same words: the investigate call must accept an incident with zero alerts.
+		await page.goto("/new?incident=true&none=true");
+		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
+			"aria-pressed",
+			"true",
+			{ timeout: 15_000 },
+		);
 		const investigate = page.waitForRequest(
 			(req) =>
 				/\/api\/incidents\/[^/]+\/investigate$/.test(req.url()) &&
 				req.method() === "POST",
 		);
-		await expect(await boxInvestigateButton(page)).toBeEnabled({
-			timeout: 15_000,
-		});
-		await page
-			.getByTestId("composer-input")
-			.fill("Latency started after the 14:00 deploy.");
-		await (await boxInvestigateButton(page)).click();
+		const box = page.getByTestId("composer-input");
+		await box.fill(`${title}\nLatency started after the 14:00 deploy.`);
+		await expect(page.getByTestId("composer-send")).toBeEnabled();
+		await box.press("Enter");
 		expect((await investigate).postDataJSON()).toMatchObject({
-			brief: "Latency started after the 14:00 deploy.",
+			brief: `${title}\nLatency started after the 14:00 deploy.`,
 		});
 
-		// 5. An investigation exists and the app stays on the incident, now
+		// 3. An investigation exists and the app stays on the incident, now
 		//    pointed at it — the Conversation URL carries `?thread=<id>`
 		//    with the selected run ID.
 		await expect(page).toHaveURL(
 			/\/incidents\/[0-9a-f-]{36}\/conversation\?thread=[0-9a-f-]{36}$/,
 			{ timeout: 20_000 },
 		);
+		await expect(page.getByTestId("crumb-incident")).toHaveText(title);
 	});
 
 	/**
@@ -169,8 +165,9 @@ test.describe("C10 — manual authorship without an alert source", () => {
 	 * #237's `single-origin.spec.ts` captures the artifact's.
 	 */
 	test("design evidence: both themes and the error state", async ({ page }) => {
+		await serveRunnableSelection(page);
 		// New thread with Incident on, light.
-		await page.goto("/new?incident=true&note=true&none=true");
+		await page.goto("/new?incident=true&none=true");
 		await page.evaluate(() => {
 			document.cookie = "prismalens-theme=light; path=/; max-age=31536000";
 		});
@@ -255,7 +252,8 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		// The box restores the stack's saved new:home draft after its read lands, over the
 		// fill below; a draft another test left would refill it (#1154).
 		await page.request.delete("/api/drafts/new%3Ahome");
-		await page.goto("/new?incident=true&note=true&none=true");
+		await serveRunnableSelection(page);
+		await page.goto("/new?incident=true&none=true");
 		await page.getByTestId("composer-input").fill("");
 		const send = page.getByTestId("composer-send");
 		await expect(send).toBeDisabled({ timeout: 15_000 });

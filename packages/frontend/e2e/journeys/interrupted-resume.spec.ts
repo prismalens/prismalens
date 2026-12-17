@@ -82,9 +82,6 @@ test("Resume on an interrupted run keeps its id and names the turn it continues"
 		/interrupted, PrismaLens restarted, not resumed$/,
 		{ timeout: 15_000 },
 	);
-	await expect(page.getByTestId("situation-brief")).toContainText(
-		"was interrupted when PrismaLens restarted",
-	);
 	await page.getByTestId("run-strip-resume").click();
 	await expect.poll(() => resumed).toEqual([`/api/threads/${run.id}/resume`]);
 	expect(bodies).toEqual([{ turnId: CUT.turnId }]);

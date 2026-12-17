@@ -37,13 +37,11 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Message a thread an agent started | Panel, Thread tab, Threads, then that thread's own box | 2 |
 | Apply or dismiss an agent's proposal; revoke "Agents may start threads here" | The proposal card in the transcript; Panel, Thread tab, Threads (host only) | 1 to 2 |
 | Start git in a plain folder | Project page, Start git here (host only) | 1 |
-| An incident's impact, fixes, finding and changes | Run page details toggle, Incident tab; report card link | 2 |
+| A report's cause, evidence and next steps | Run page details toggle, Incident tab; report card link | 2 |
 | A run's summary, runbooks, brief, delivery state, alert labels and flagged content | Run page details toggle, Incident tab | 2 |
 | A run's steps, filtered, with failed-step navigation | Run page details toggle, Thread tab, Steps; `?panel=steps` | 2 |
 | A run's files, diff and kept workspaces | Run page details toggle, Changes tab; `?panel=changes` | 2 |
 | Stop, retry or resume a run | Run strip | 1 |
-| Ask for a lasting fix | Summary Next; report card | 1 |
-| Add a note | Header More | 2 |
-| Resolve, reopen, merge, severity, status update | Header (Resolve), More menu (the rest; Resolve too on a phone) | 1 to 2 |
+| Ask for a lasting fix | Report card | 1 |
 | A step's command, output and file | The folded tool line, then the step | 2 |
 | Send a suggested command to the terminal | Its code block or step | 1 |

@@ -554,16 +554,9 @@ describe("an open palette's action rows follow admission (#1335)", () => {
 			toggleDetails: () => undefined,
 			detailsLabel: "Run details",
 			newConversation: () => undefined,
-			resolve: () => undefined,
-			note: () => undefined,
-			statusUpdate: () => undefined,
-			setSeverity: () => undefined,
-			severity: "high",
 			investigateAgain: () => held,
-			merge: () => undefined,
 			exportReport: () => undefined,
 			openMerged: () => undefined,
-			editCause: () => undefined,
 			facts: { is: { canInvestigateAgain: true } },
 		};
 		runAction("incident.investigateAgain", target);
