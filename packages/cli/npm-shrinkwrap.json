@@ -78,7 +78,7 @@
 				"ignore": "7.0.17",
 				"ini": "6.0.0",
 				"jsonc-parser": "3.3.1",
-				"npm-install-checks": "8.0.0",
+				"npm-install-checks": "9.0.0",
 				"oauth4webapi": "^3",
 				"pacote": "21.5.3",
 				"pino": "^10.4.0",
@@ -3510,15 +3510,15 @@
 			}
 		},
 		"node_modules/npm-install-checks": {
-			"version": "8.0.0",
-			"resolved": "https://registry.npmjs.org/npm-install-checks/-/npm-install-checks-8.0.0.tgz",
-			"integrity": "sha512-ScAUdMpyzkbpxoNekQ3tNRdFI8SJ86wgKZSQZdUxT+bj0wVFpsEMWnkXP0twVe1gJyNF5apBWDJhhIbgrIViRA==",
+			"version": "9.0.0",
+			"resolved": "https://registry.npmjs.org/npm-install-checks/-/npm-install-checks-9.0.0.tgz",
+			"integrity": "sha512-t05Izcgi7p15cpldqoiXYpjzlkTTvBw33sgjmL/JjcvtV0ydbm2O4iEXO8A6smqComu5FAQhUas86HTMQ6Z1Uw==",
 			"license": "BSD-2-Clause",
 			"dependencies": {
 				"semver": "^7.1.1"
 			},
 			"engines": {
-				"node": "^20.17.0 || >=22.9.0"
+				"node": "^22.22.2 || ^24.15.0 || >=26.0.0"
 			}
 		},
 		"node_modules/npm-normalize-package-bin": {
@@ -3568,6 +3568,18 @@
 				"npm-normalize-package-bin": "^5.0.0",
 				"npm-package-arg": "^13.0.0",
 				"semver": "^7.3.5"
+			},
+			"engines": {
+				"node": "^20.17.0 || >=22.9.0"
+			}
+		},
+		"node_modules/npm-pick-manifest/node_modules/npm-install-checks": {
+			"version": "8.0.0",
+			"resolved": "https://registry.npmjs.org/npm-install-checks/-/npm-install-checks-8.0.0.tgz",
+			"integrity": "sha512-ScAUdMpyzkbpxoNekQ3tNRdFI8SJ86wgKZSQZdUxT+bj0wVFpsEMWnkXP0twVe1gJyNF5apBWDJhhIbgrIViRA==",
+			"license": "BSD-2-Clause",
+			"dependencies": {
+				"semver": "^7.1.1"
 			},
 			"engines": {
 				"node": "^20.17.0 || >=22.9.0"
