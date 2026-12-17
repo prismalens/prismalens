@@ -384,6 +384,7 @@ export class GatewayService {
 		// The browser is only for a run someone answers, and only while its switch is on (#1061).
 		const browser =
 			scope.attended === true && (await this.data.browser.enabled());
+		const supportsPr = await this.watches()?.supportsPr?.(runId);
 		const token = this.tokens.mint(runId);
 		const state: RunState = {
 			connected: false,
@@ -399,6 +400,7 @@ export class GatewayService {
 			view: runView(
 				servedTo(this.tools, { ...scope, tree: tree.member }).filter(
 					(t) =>
+						(supportsPr || t.name !== "pl_pr_create") &&
 						(browser || !BROWSER_TOOLS.has(t.name)) &&
 						// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
 						!(tree.actsOff && TREE_TOOLS.has(t.name)),
@@ -716,6 +718,11 @@ export class GatewayService {
 			},
 		},
 		watches: {
+			createPr: async (id, input) =>
+				(await this.watches()?.createPr?.(id, input)) ?? {
+					error: true,
+					message: "Git actions unavailable.",
+				},
 			wakeup: async (runId, delay, reason) =>
 				(await this.watches()?.wakeup(runId, delay, reason)) ?? {
 					error: "PrismaLens cannot schedule a wake here.",

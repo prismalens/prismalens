@@ -11,6 +11,7 @@ import { InvestigationsModule } from "../investigations/investigations.module.js
 import { WORK_ITEMS } from "../references/work-items.provider.js";
 import { RunWorkspacesModule } from "../run-workspaces/run-workspaces.module.js";
 import { FixThreadsService } from "./fix-threads.service.js";
+import { GitActionsService } from "./git-actions.service.js";
 import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PrSubscriptionsService } from "./pr-subscriptions/pr-subscriptions.service.js";
@@ -43,6 +44,7 @@ import { ThreadsService } from "./threads.service.js";
 		PrSubscriptionsController,
 	],
 	providers: [
+		GitActionsService,
 		ThreadsService,
 		PullRequestsService,
 		ThreadContextService,

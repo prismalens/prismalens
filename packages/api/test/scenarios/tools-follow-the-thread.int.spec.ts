@@ -215,6 +215,8 @@ function inputFor(tool: string, run: Seeded) {
 			return { questions: [{ question: "Restart the cart?", options: [{ label: "Yes" }, { label: "No" }] }] };
 		case "pl_wakeup_schedule":
 			return { delaySeconds: 600, reason: "Check the cart rollout" };
+		case "pl_pr_create":
+			return { head: "feature", base: "main", title: "Fix cart totals" };
 		case "pl_pr_link":
 			return { url: PR_URL };
 		case "pl_pr_subscribe":

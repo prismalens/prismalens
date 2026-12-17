@@ -183,7 +183,9 @@ export class GitCredentialService {
 		ref: GitRepoRef,
 		refresh = false,
 		purpose: "repository" | "api" = "repository",
+		excluded?: ReadonlySet<string>,
 	): Promise<CheckedAccess> {
+		if (excluded) return this.walk(ref, purpose, excluded);
 		const key = [ref.sourceKind, ref.url, ref.pick].join("\0");
 		const cacheKey = purpose === "repository" ? key : key + "\0api";
 		const hit = this.checks.get(cacheKey);
@@ -310,6 +312,7 @@ export class GitCredentialService {
 	private async walk(
 		ref: GitRepoRef,
 		purpose: "repository" | "api",
+		excluded?: ReadonlySet<string>,
 	): Promise<CheckedAccess> {
 		const folder = ref.sourceKind === "folder";
 		const url = folder
@@ -360,7 +363,7 @@ export class GitCredentialService {
 		for (const get of options) {
 			try {
 				const credential = await get();
-				if (!credential) continue;
+				if (!credential || excluded?.has(credential.key)) continue;
 				const via =
 					credential.display.source === "connection"
 						? credential.display.label
@@ -428,6 +431,7 @@ export class GitCredentialService {
 			}
 		}
 		if (readable) return readable;
+		if (excluded && denied) return denied;
 		const canRead =
 			!!gitOnly ||
 			(target && purpose === "repository" && (ssh || !ref.pick)

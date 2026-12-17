@@ -391,7 +391,7 @@ it("pl clean keeps user data and removes exactly the expired items, after pl doc
 	expect(report).toContain(dirty);
 	const command = report
 		.split(/\r?\n/)
-		.map((line) => /\bgit\b.*\bworktree remove\b.*$/.exec(line)?.[0].trim())
+		.map((line) => /\bgit\s+-C\s+.*\bworktree remove\b.*$/.exec(line)?.[0].trim())
 		.find((line) => line?.includes(dirty));
 	expect(command, report).toContain(dirty);
 	expect(report).not.toContain(gone);

@@ -114,7 +114,7 @@ async function read(
 	const response = await fetch(url, {
 		signal,
 		headers: { Authorization: authorization },
-		redirect: "error",
+		redirect: "manual",
 	});
 	if (response.ok) return response.json() as Promise<unknown>;
 	await response.body?.cancel();
@@ -125,7 +125,8 @@ async function read(
 				response.headers.get("x-ratelimit-remaining") === "0"))
 	)
 		throw new GitHostRateLimit("Git host rate limit reached. Try again later.");
-	if ([401, 403, 404].includes(response.status)) return null;
+	if ([301, 302, 307, 308, 401, 403, 404].includes(response.status))
+		return null;
 	throw new Error("Could not check access.");
 }
 

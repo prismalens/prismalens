@@ -5,6 +5,9 @@ import type { GitStateKind, PrHost, PullRequest } from "@prismalens/contracts";
 
 /** The details card's one primary git action (#1101 - Wave 2: thread UX hill climb, round 2). */
 export type GitAction =
+	| "publish"
+	| "commit"
+	| "createBranch"
 	| "push"
 	| "createPr"
 	| "fixChecks"

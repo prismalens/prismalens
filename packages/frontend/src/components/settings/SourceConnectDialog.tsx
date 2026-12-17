@@ -343,6 +343,12 @@ export function SourceConnectDialog({
 	const credentialBlock = (
 		<>
 			{tokenPage && (
+				<p className="text-meta text-text-2">
+					Write access lets PrismaLens push commits and open pull or merge
+					requests when you ask.
+				</p>
+			)}
+			{tokenPage && (
 				<a
 					href={tokenPage}
 					target="_blank"

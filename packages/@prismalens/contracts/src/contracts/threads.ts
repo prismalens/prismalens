@@ -16,6 +16,8 @@ import {
 	ForkThreadResponseSchema,
 	ForkThreadSchema,
 	GetAttachmentSchema,
+	GitCommandSchema,
+	GitResultSchema,
 	InvestigationRefusalSchema,
 	LinkPullRequestSchema,
 	PrCheckFullLogSchema,
@@ -436,6 +438,22 @@ export const threadsContract = {
 		})
 		.input(ThreadIdSchema)
 		.output(ThreadContextSchema),
+
+	gitAction: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/git",
+			summary: "Review or submit Git changes",
+			tags: ["threads"],
+		})
+		.input(
+			z.object({
+				id: z.string().min(1),
+				repository: z.string().optional(),
+				command: GitCommandSchema,
+			}),
+		)
+		.output(GitResultSchema),
 
 	/**
 	 * The thread's pull requests, refreshed from the host when older than 60 s
