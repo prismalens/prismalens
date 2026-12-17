@@ -9,18 +9,28 @@ import { GitActionError, WriteDenied } from "./git-host-write.js";
 const hoisted = vi.hoisted(() => ({
 	pushHead: vi.fn(),
 	openRequest: vi.fn(),
+	publishRepository: vi.fn(),
+	createBranch: vi.fn(),
+	originOf: vi.fn(),
+	localGit: vi.fn(),
 }));
+const defaultGit = async (_cwd: string, args: string[]) =>
+	args[0] === "branch" ? "feat\n" : "abc123\n";
 
 vi.mock("./git-host-write.js", async (orig) => ({
 	...(await orig<typeof import("./git-host-write.js")>()),
 	pushHead: hoisted.pushHead,
 	openRequest: hoisted.openRequest,
+	publishRepository: hoisted.publishRepository,
+}));
+vi.mock("../integrations/git-access.js", async (orig) => ({
+	...(await orig<typeof import("../integrations/git-access.js")>()),
+	originOf: hoisted.originOf,
 }));
 vi.mock("./git-local.js", async (orig) => ({
 	...(await orig<typeof import("./git-local.js")>()),
-	localGit: vi.fn(async (_cwd: string, args: string[]) =>
-		args[0] === "branch" ? "feat\n" : "abc123\n",
-	),
+	localGit: hoisted.localGit,
+	createBranch: hoisted.createBranch,
 }));
 
 const ID = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -89,6 +99,10 @@ const BUSY =
 	"A turn or another action is running. Wait for it to finish or stop the turn.";
 
 beforeEach(() => {
+	hoisted.localGit.mockReset().mockImplementation(defaultGit);
+	hoisted.createBranch.mockReset().mockResolvedValue(undefined);
+	hoisted.publishRepository.mockReset().mockResolvedValue("https://github.com/alice/new");
+	hoisted.originOf.mockReset().mockResolvedValue("");
 	hoisted.pushHead.mockReset().mockResolvedValue(undefined);
 	hoisted.openRequest
 		.mockReset()
@@ -245,5 +259,323 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 		});
 		expect(h.credentials.checkAccess).toHaveBeenCalledTimes(1);
 		expect(hoisted.pushHead).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("GitActionsService.execute: agent createPr", () => {
+	const access = { credential: cred("a"), access: ready };
+
+	it("opens and links the request while the agent turn is running", async () => {
+		const h = harness({ status: "running" });
+		h.credentials.checkAccess.mockResolvedValue(access);
+		expect(await h.service.execute(ID, CREATE_PR, undefined, "agent")).toEqual({
+			message: "Linked " + PR,
+			url: PR,
+		});
+		expect(h.prs.linkFromUser).toHaveBeenCalledWith(ID, PR, "agent");
+	});
+
+	it.each(["idle", "failed"])(
+		"refuses once the turn ended (%s) and never reaches the host",
+		async (status) => {
+			const h = harness({ status });
+			expect(await h.service.execute(ID, CREATE_PR, undefined, "agent")).toEqual({
+				error: true,
+				message: "This turn ended.",
+			});
+			expect(h.credentials.checkAccess).not.toHaveBeenCalled();
+			expect(hoisted.pushHead).not.toHaveBeenCalled();
+		},
+	);
+
+	it("refuses any agent action other than createPr, even while running", async () => {
+		const h = harness({ status: "running" });
+		expect(await h.service.execute(ID, PUSH, undefined, "agent")).toEqual({
+			error: true,
+			message: "This turn ended.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+});
+
+describe("GitActionsService.execute: guards before the host", () => {
+	it("refuses a stale expectedHead and pushes nothing", async () => {
+		const h = harness();
+		expect(await h.service.execute(ID, { ...PUSH, expectedHead: "old999" })).toEqual({
+			error: true,
+			message:
+				"The branch tip changed. Close this dialog and review the new commits.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+
+	it("accepts an expectedHead equal to the tip", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
+		expect(await h.service.execute(ID, { ...PUSH, expectedHead: "abc123" })).toEqual({
+			message: "Pushed feat. ",
+		});
+	});
+
+	it("refuses push and createPr when the command head is not the checked-out branch", async () => {
+		for (const command of [
+			{ ...PUSH, head: "other" },
+			{ ...CREATE_PR, head: "other" },
+		]) {
+			const h = harness();
+			expect(await h.service.execute(ID, command)).toEqual({
+				error: true,
+				message: "The checked-out branch changed. Review it again.",
+			});
+			expect(h.credentials.checkAccess).not.toHaveBeenCalled();
+		}
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+
+	it("refuses createPr whose base equals the head", async () => {
+		const h = harness();
+		expect(await h.service.execute(ID, { ...CREATE_PR, base: "feat" })).toEqual({
+			error: true,
+			message: "Choose a different base branch.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+
+	it("reports a repository the host list no longer knows", async () => {
+		const h = harness();
+		h.prs.remotes.mockResolvedValue([]);
+		expect(await h.service.execute(ID, PUSH)).toEqual({
+			error: true,
+			message: "Repository missing, renamed or inaccessible. Check its URL and account.",
+		});
+	});
+});
+
+describe("GitActionsService.execute: access states", () => {
+	it("explains a denied repository with the missing-repository message", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue({
+			credential: cred("a"),
+			access: { state: "denied" },
+		});
+		expect(await h.service.execute(ID, PUSH)).toEqual({
+			error: true,
+			message: "Repository missing, renamed or inaccessible. Check its URL and account.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+
+	it("relays the fix of a not-ready access", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue({
+			credential: cred("a"),
+			access: { state: "expired", fix: "Sign in again." },
+		});
+		expect(await h.service.execute(ID, PUSH)).toEqual({
+			error: true,
+			message: "Sign in again.",
+		});
+	});
+
+	it("refuses a read-only credential with the write-access prompt", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue({
+			credential: cred("a"),
+			access: { ...ready, canPush: false },
+		});
+		expect(await h.service.execute(ID, PUSH)).toEqual({
+			error: true,
+			message: "Sign in with write access in Git hosts.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+
+	it("refuses createPr when the account cannot open requests but allows push", async () => {
+		const noPr = { credential: cred("a"), access: { ...ready, canOpenPr: false } };
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue(noPr);
+		expect(await h.service.execute(ID, CREATE_PR)).toEqual({
+			error: true,
+			message: "Sign in with write access in Git hosts.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+		expect(await h.service.execute(ID, PUSH)).toEqual({ message: "Pushed feat. " });
+	});
+});
+
+describe("GitActionsService.execute: branch", () => {
+	const ok = { credential: cred("a"), access: ready };
+
+	it("creates the branch and stops without pushing", async () => {
+		const h = harness();
+		expect(
+			await h.service.execute(ID, { action: "branch", branch: "topic", push: false }),
+		).toEqual({ message: "On branch topic." });
+		expect(hoisted.createBranch).toHaveBeenCalledWith("C:/work/repo", "topic");
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
+	});
+
+	it("creates the branch and pushes it with the created-branch prefix", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue(ok);
+		expect(
+			await h.service.execute(ID, { action: "branch", branch: "topic", push: true }),
+		).toEqual({ message: "Pushed topic. " });
+		expect(hoisted.createBranch).toHaveBeenCalledWith("C:/work/repo", "topic");
+		expect(hoisted.pushHead).toHaveBeenCalledWith(
+			"C:/work/repo",
+			GITHUB,
+			"topic",
+			"abc123",
+			cred("a"),
+		);
+	});
+
+	it("keeps the created-branch note when the push is refused", async () => {
+		const h = harness();
+		h.credentials.checkAccess.mockResolvedValue({
+			credential: cred("a"),
+			access: { ...ready, canPush: false },
+		});
+		expect(
+			await h.service.execute(ID, { action: "branch", branch: "topic", push: true }),
+		).toEqual({
+			error: true,
+			message: "Created topic. Sign in with write access in Git hosts.",
+		});
+	});
+
+	it("does not recreate the branch that is already checked out", async () => {
+		const h = harness();
+		expect(
+			await h.service.execute(ID, { action: "branch", branch: "feat", push: false }),
+		).toEqual({ message: "On branch feat." });
+		expect(hoisted.createBranch).not.toHaveBeenCalled();
+	});
+});
+
+describe("GitActionsService.execute: publish", () => {
+	const PUBLISH: GitCommand = {
+		action: "publish",
+		host: "github.com",
+		account: "alice",
+		name: "new",
+		private: true,
+		head: "feat",
+	};
+	const NO_REMOTE = (_cwd: string, args: string[]) =>
+		Promise.resolve(args[0] === "branch" ? "feat\n" : args[0] === "remote" ? "" : "abc123\n");
+	const local = () => harness({ repos: [{ ...repo(""), sourceKind: "folder" as const }] });
+	const ok = { credential: cred("a"), access: ready };
+
+	it("refuses when the head is not the checked-out branch", async () => {
+		const h = local();
+		expect(await h.service.execute(ID, { ...PUBLISH, head: "other" })).toEqual({
+			error: true,
+			message: "Create or review the current branch first.",
+		});
+		expect(h.credentials.checkAccess).not.toHaveBeenCalled();
+	});
+
+	it("refuses when the signed-in account differs from the reviewed one", async () => {
+		const h = local();
+		hoisted.localGit.mockImplementation(NO_REMOTE);
+		h.credentials.checkAccess.mockResolvedValue({
+			credential: cred("a"),
+			access: { ...ready, account: "mallory" },
+		});
+		expect(await h.service.execute(ID, PUBLISH)).toEqual({
+			error: true,
+			message: "Account changed. Review Git hosts and retry.",
+		});
+		expect(hoisted.publishRepository).not.toHaveBeenCalled();
+	});
+
+	it("refuses when origin is known from the checkout", async () => {
+		const h = local();
+		hoisted.originOf.mockResolvedValue(GITHUB);
+		h.credentials.checkAccess.mockResolvedValue(ok);
+		expect(await h.service.execute(ID, PUBLISH)).toEqual({
+			error: true,
+			message: "A remote already exists. Check it and use Push.",
+		});
+		expect(hoisted.publishRepository).not.toHaveBeenCalled();
+	});
+
+	it("refuses when any git remote is configured", async () => {
+		const h = local();
+		h.credentials.checkAccess.mockResolvedValue(ok);
+		expect(await h.service.execute(ID, PUBLISH)).toEqual({
+			error: true,
+			message: "A remote already exists. Check it and use Push.",
+		});
+		expect(hoisted.publishRepository).not.toHaveBeenCalled();
+	});
+
+	it("creates a private repository, adds origin, forgets cached remotes and pushes", async () => {
+		const h = local();
+		const forgetRemotes = vi.fn();
+		(h.prs as Record<string, unknown>).forgetRemotes = forgetRemotes;
+		hoisted.localGit.mockImplementation(NO_REMOTE);
+		h.credentials.checkAccess.mockResolvedValue(ok);
+		expect(await h.service.execute(ID, PUBLISH)).toEqual({
+			message: "Published alice/new.",
+		});
+		expect(hoisted.publishRepository).toHaveBeenCalledWith(
+			"github.com",
+			"alice",
+			"new",
+			true,
+			cred("a"),
+		);
+		expect(hoisted.localGit).toHaveBeenCalledWith("C:/work/repo", [
+			"remote",
+			"add",
+			"origin",
+			"https://github.com/alice/new",
+		]);
+		expect(forgetRemotes).toHaveBeenCalledTimes(1);
+		expect(hoisted.pushHead).toHaveBeenCalledWith(
+			"C:/work/repo",
+			"https://github.com/alice/new",
+			"feat",
+			"abc123",
+			cred("a"),
+		);
+	});
+
+	it("passes private=false through for a public repository", async () => {
+		const h = local();
+		(h.prs as Record<string, unknown>).forgetRemotes = vi.fn();
+		hoisted.localGit.mockImplementation(NO_REMOTE);
+		h.credentials.checkAccess.mockResolvedValue(ok);
+		await h.service.execute(ID, { ...PUBLISH, private: false });
+		expect(hoisted.publishRepository.mock.calls[0]?.[3]).toBe(false);
+	});
+
+	it("reports the created repository when the push fails after origin was added", async () => {
+		const h = local();
+		(h.prs as Record<string, unknown>).forgetRemotes = vi.fn();
+		hoisted.localGit.mockImplementation(NO_REMOTE);
+		h.credentials.checkAccess.mockResolvedValue(ok);
+		hoisted.pushHead.mockRejectedValue(new GitActionError("push failed"));
+		expect(await h.service.execute(ID, PUBLISH)).toEqual({
+			error: true,
+			message:
+				"Created https://github.com/alice/new and added origin. Use Push to finish.",
+		});
+	});
+
+	it("tells the user to allow repository creation when creation itself fails", async () => {
+		const h = local();
+		hoisted.localGit.mockImplementation(NO_REMOTE);
+		h.credentials.checkAccess.mockResolvedValue(ok);
+		hoisted.publishRepository.mockRejectedValue(new Error("boom"));
+		expect(await h.service.execute(ID, PUBLISH)).toEqual({
+			error: true,
+			message:
+				"Check alice for a new repository and allow repository creation before retrying.",
+		});
+		expect(hoisted.pushHead).not.toHaveBeenCalled();
 	});
 });

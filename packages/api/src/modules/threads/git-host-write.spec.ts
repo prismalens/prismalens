@@ -1,0 +1,388 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { CreatePr } from "@prismalens/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GitCredential } from "../../core/harness/git-credential.js";
+import { GitSpawnError } from "../../core/harness/git-spawn.js";
+import {
+	GitActionError,
+	openRequest,
+	publishRepository,
+	pushHead,
+	WriteDenied,
+} from "./git-host-write.js";
+
+const spawn = vi.hoisted(() => vi.fn());
+vi.mock("../../core/harness/git-spawn.js", async (orig) => ({
+	...(await orig<typeof import("../../core/harness/git-spawn.js")>()),
+	spawnGit: spawn,
+	remoteGitEnv: vi.fn(async () => ({ GIT_TEST: "1" })),
+}));
+
+const GH_API = "https://api.github.com";
+const GL_API = "https://gitlab.com/api/v4";
+const SHA = "a".repeat(40);
+
+const credential = (auth: string | null = "Bearer tok") =>
+	({
+		apiAuthorization: vi.fn(() => auth ?? undefined),
+		envInput: vi.fn(() => ({
+			source: "connection",
+			authHeader: "Authorization: Basic x",
+			scope: "https://github.com",
+		})),
+	}) as unknown as GitCredential;
+
+const input = (over: Partial<CreatePr> = {}): CreatePr => ({
+	title: "Fix pool",
+	body: "Body text",
+	base: "main",
+	head: "feat",
+	draft: false,
+	labels: [],
+	...over,
+});
+
+const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
+	new Response(JSON.stringify(body), { status, headers });
+
+const fetchMock = vi.fn();
+const calls = () =>
+	fetchMock.mock.calls.map(([u, init]) => ({
+		url: String(u),
+		method: (init as RequestInit).method,
+		headers: (init as RequestInit).headers as Record<string, string>,
+		body: (init as RequestInit).body
+			? JSON.parse(String((init as RequestInit).body))
+			: undefined,
+	}));
+
+beforeEach(() => {
+	fetchMock.mockReset();
+	spawn.mockReset();
+	vi.stubGlobal("fetch", fetchMock);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("openRequest on GitHub", () => {
+	const URL_ = "https://github.com/acme/shop.git";
+
+	it("looks up the open pull request before creating one, then posts the payload with the draft flag", async () => {
+		fetchMock
+			.mockResolvedValueOnce(json([]))
+			.mockResolvedValueOnce(json({ html_url: "https://github.com/acme/shop/pull/7", number: 7 }));
+		const cred = credential();
+		const out = await openRequest(URL_, input({ draft: true }), cred);
+		expect(out.link).toBe("https://github.com/acme/shop/pull/7");
+		const [lookup, create] = calls();
+		expect(lookup).toMatchObject({
+			method: "GET",
+			url: `${GH_API}/repos/acme/shop/pulls?state=open&head=acme%3Afeat&base=main`,
+			headers: { Authorization: "Bearer tok", "Content-Type": "application/json" },
+			body: undefined,
+		});
+		expect(create).toMatchObject({
+			method: "POST",
+			url: `${GH_API}/repos/acme/shop/pulls`,
+			body: { title: "Fix pool", body: "Body text", head: "feat", base: "main", draft: true },
+		});
+		expect(cred.apiAuthorization).toHaveBeenCalledWith(`${GH_API}/repos/acme/shop`);
+	});
+
+	it("reuses an existing pull request and creates nothing", async () => {
+		fetchMock.mockResolvedValueOnce(
+			json([{ html_url: "https://github.com/acme/shop/pull/3", number: 3 }]),
+		);
+		const out = await openRequest(URL_, input(), credential());
+		expect(out.link).toBe("https://github.com/acme/shop/pull/3");
+		expect(calls()).toHaveLength(1);
+		expect(calls()[0]?.method).toBe("GET");
+	});
+
+	it("applies labels to the issue number only when applyLabels runs, and not when there are none", async () => {
+		fetchMock
+			.mockResolvedValueOnce(json([]))
+			.mockResolvedValueOnce(json({ html_url: "https://github.com/acme/shop/pull/7", number: 7 }))
+			.mockResolvedValueOnce(json([]));
+		const out = await openRequest(URL_, input({ labels: ["bug", "ui"] }), credential());
+		expect(calls()).toHaveLength(2);
+		await out.applyLabels();
+		expect(calls()[2]).toMatchObject({
+			method: "POST",
+			url: `${GH_API}/repos/acme/shop/issues/7/labels`,
+			body: { labels: ["bug", "ui"] },
+		});
+
+		fetchMock.mockReset();
+		fetchMock.mockResolvedValueOnce(
+			json([{ html_url: "https://github.com/acme/shop/pull/3", number: 3 }]),
+		);
+		const none = await openRequest(URL_, input(), credential());
+		await none.applyLabels();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("resumes a partial run: the retry finds the pull request and still applies labels to it", async () => {
+		fetchMock
+			.mockResolvedValueOnce(
+				json([{ html_url: "https://github.com/acme/shop/pull/9", number: 9 }]),
+			)
+			.mockResolvedValueOnce(json([]));
+		const out = await openRequest(URL_, input({ labels: ["bug"] }), credential());
+		await out.applyLabels();
+		expect(calls().map((c) => [c.method, c.url.replace(GH_API, "")])).toEqual([
+			["GET", "/repos/acme/shop/pulls?state=open&head=acme%3Afeat&base=main"],
+			["POST", "/repos/acme/shop/issues/9/labels"],
+		]);
+	});
+
+	it("fails when the created request has no URL", async () => {
+		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json({ number: 1 }));
+		await expect(openRequest(URL_, input(), credential())).rejects.toThrow(
+			new GitActionError("Could not read the request URL. Retry to find it."),
+		);
+	});
+
+	it("rejects a non-GitHub/GitLab host without any request", async () => {
+		await expect(
+			openRequest("https://example.org/acme/shop.git", input(), credential()),
+		).rejects.toThrow("Choose a GitHub or GitLab repository.");
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it("denies writing without any request when the credential has no authorization", async () => {
+		await expect(openRequest(URL_, input(), credential(null))).rejects.toBeInstanceOf(
+			WriteDenied,
+		);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[401, undefined, WriteDenied, ""],
+		[403, undefined, WriteDenied, ""],
+		[404, undefined, GitActionError, "Repository missing, renamed or inaccessible. Check its URL and account."],
+		[422, undefined, GitActionError, "The host declined the request. Check the base and head branches, then retry."],
+		[429, { "retry-after": "42" }, GitActionError, "Host rate limit reached. Retry in 42 seconds."],
+		[429, undefined, GitActionError, "Host rate limit reached. Retry in 60 seconds."],
+		[403, { "x-ratelimit-remaining": "0" }, GitActionError, "Host rate limit reached. Retry in 60 seconds."],
+	])("maps status %s %j to the right error", async (status, headers, cls, message) => {
+		fetchMock.mockResolvedValueOnce(new Response("nope", { status, headers }));
+		const err = await openRequest(URL_, input(), credential()).catch((e) => e);
+		expect(err.constructor).toBe(cls);
+		expect(err.message).toBe(message);
+	});
+
+	it("surfaces a create failure after a clean lookup", async () => {
+		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(new Response("x", { status: 422 }));
+		await expect(openRequest(URL_, input(), credential())).rejects.toThrow(
+			"The host declined the request.",
+		);
+		expect(calls()).toHaveLength(2);
+	});
+});
+
+describe("openRequest on GitLab", () => {
+	const URL_ = "https://gitlab.com/acme/group/shop.git";
+	const MR = "https://gitlab.com/acme/group/shop/-/merge_requests/5";
+	const root = `${GL_API}/projects/acme%2Fgroup%2Fshop`;
+
+	it("looks up opened merge requests then creates with joined labels and the Draft: prefix", async () => {
+		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json({ web_url: MR }));
+		const out = await openRequest(URL_, input({ draft: true, labels: ["bug", "ui"] }), credential());
+		expect(out.link).toBe(MR);
+		const [lookup, create] = calls();
+		expect(lookup).toMatchObject({
+			method: "GET",
+			url: `${root}/merge_requests?state=opened&source_branch=feat&target_branch=main`,
+		});
+		expect(create).toMatchObject({
+			method: "POST",
+			url: `${root}/merge_requests`,
+			body: {
+				title: "Draft: Fix pool",
+				description: "Body text",
+				source_branch: "feat",
+				target_branch: "main",
+				labels: "bug,ui",
+			},
+		});
+	});
+
+	it("does not double the Draft: prefix and leaves a non-draft title alone", async () => {
+		fetchMock.mockResolvedValue(json([]));
+		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json({ web_url: MR }));
+		await openRequest(URL_, input({ draft: true, title: "draft: Fix" }), credential());
+		expect(calls()[1]?.body.title).toBe("draft: Fix");
+		fetchMock.mockReset();
+		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json({ web_url: MR }));
+		await openRequest(URL_, input({ title: "Plain" }), credential());
+		expect(calls()[1]?.body.title).toBe("Plain");
+	});
+
+	it("reuses a same-project merge request and ignores a fork's", async () => {
+		fetchMock.mockResolvedValueOnce(
+			json([
+				{ web_url: "https://gitlab.com/fork/shop/-/merge_requests/1", source_project_id: 2, target_project_id: 1 },
+				{ web_url: MR, source_project_id: 1, target_project_id: 1 },
+			]),
+		);
+		const out = await openRequest(URL_, input(), credential());
+		expect(out.link).toBe(MR);
+		expect(calls()).toHaveLength(1);
+	});
+
+	it("creates a new merge request when only a fork's matches", async () => {
+		fetchMock
+			.mockResolvedValueOnce(
+				json([{ web_url: "https://gitlab.com/fork/shop/-/merge_requests/1", source_project_id: 2, target_project_id: 1 }]),
+			)
+			.mockResolvedValueOnce(json({ web_url: MR }));
+		const out = await openRequest(URL_, input(), credential());
+		expect(out.link).toBe(MR);
+		expect(calls()[1]?.method).toBe("POST");
+	});
+
+	it("never calls the labels endpoint from applyLabels (labels ride on create)", async () => {
+		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json({ web_url: MR }));
+		const out = await openRequest(URL_, input({ labels: ["bug"] }), credential());
+		await out.applyLabels();
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("fails when the merge request has no web_url, even if html_url is present", async () => {
+		fetchMock
+			.mockResolvedValueOnce(json([]))
+			.mockResolvedValueOnce(json({ html_url: "https://x/y" }));
+		await expect(openRequest(URL_, input(), credential())).rejects.toThrow(
+			"Could not read the request URL.",
+		);
+	});
+});
+
+describe("publishRepository", () => {
+	it("creates a private GitHub repository with the payload and returns the verified clone URL", async () => {
+		fetchMock.mockResolvedValueOnce(
+			json({ clone_url: "https://github.com/Acme/Shop.git" }),
+		);
+		const url = await publishRepository("github.com", "acme", "shop", true, credential());
+		expect(url).toBe("https://github.com/Acme/Shop.git");
+		expect(calls()[0]).toMatchObject({
+			method: "POST",
+			url: `${GH_API}/user/repos`,
+			headers: { Authorization: "Bearer tok", "Content-Type": "application/json" },
+			body: { name: "shop", private: true },
+		});
+	});
+
+	it("sends public visibility to GitLab and reads http_url_to_repo", async () => {
+		fetchMock.mockResolvedValueOnce(
+			json({ http_url_to_repo: "https://gitlab.com/acme/shop.git" }),
+		);
+		const url = await publishRepository("gitlab.com", "acme", "shop", false, credential());
+		expect(url).toBe("https://gitlab.com/acme/shop.git");
+		expect(calls()[0]).toMatchObject({
+			url: `${GL_API}/projects`,
+			body: { name: "shop", path: "shop", visibility: "public" },
+		});
+		fetchMock.mockResolvedValueOnce(
+			json({ http_url_to_repo: "https://gitlab.com/acme/shop.git" }),
+		);
+		await publishRepository("gitlab.com", "acme", "shop", true, credential());
+		expect(calls()[1]?.body.visibility).toBe("private");
+	});
+
+	it.each([
+		["a missing URL", {}],
+		["another host", { clone_url: "https://evil.example/acme/shop.git" }],
+		["another account", { clone_url: "https://github.com/other/shop.git" }],
+		["another name", { clone_url: "https://github.com/acme/other.git" }],
+	])("rejects a response with %s", async (_n, body) => {
+		fetchMock.mockResolvedValueOnce(json(body));
+		await expect(
+			publishRepository("github.com", "acme", "shop", true, credential()),
+		).rejects.toThrow("Repository created. Verify the new remote before pushing.");
+	});
+
+	it.each([
+		[401, WriteDenied],
+		[403, WriteDenied],
+		[422, GitActionError],
+		[500, GitActionError],
+	])("maps create status %s", async (status, cls) => {
+		fetchMock.mockResolvedValueOnce(new Response("x", { status }));
+		const err = await publishRepository("github.com", "acme", "shop", true, credential()).catch((e) => e);
+		expect(err.constructor).toBe(cls);
+		if (cls === GitActionError)
+			expect(err.message).toBe(
+				"Could not create the repository. Check the name and your account before retrying.",
+			);
+	});
+
+	it("rejects an unsupported host and a credential without authorization before any request", async () => {
+		await expect(
+			publishRepository("example.org", "acme", "shop", true, credential()),
+		).rejects.toThrow("Choose a supported Git host.");
+		await expect(
+			publishRepository("github.com", "acme", "shop", true, credential(null)),
+		).rejects.toBeInstanceOf(WriteDenied);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+});
+
+describe("pushHead", () => {
+	const URL_ = "https://github.com/acme/shop.git";
+	const REF = "refs/heads/feat";
+
+	it("pushes sha:ref when the remote has another sha", async () => {
+		spawn.mockResolvedValueOnce({ stdout: `${"b".repeat(40)}\t${REF}\n` }).mockResolvedValueOnce({ stdout: "" });
+		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		expect(spawn.mock.calls[0]?.[0]).toEqual(["ls-remote", "--refs", "--", URL_, REF]);
+		expect(spawn.mock.calls[1]?.[0]).toEqual([
+			"push", "--no-follow-tags", "--recurse-submodules=no", "--", URL_, `${SHA}:${REF}`,
+		]);
+		expect(spawn.mock.calls[1]?.[1]).toMatchObject({ cwd: "C:/work", env: { GIT_TEST: "1" } });
+	});
+
+	it("pushes when the remote has no such branch", async () => {
+		spawn.mockResolvedValueOnce({ stdout: "" }).mockResolvedValueOnce({ stdout: "" });
+		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		expect(spawn).toHaveBeenCalledTimes(2);
+	});
+
+	it("skips the push when the remote already has the same sha", async () => {
+		spawn.mockResolvedValueOnce({ stdout: `${SHA}\t${REF}\n` });
+		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		expect(spawn).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		"remote: Permission to acme/shop.git denied to bot",
+		"fatal: Authentication failed for 'https://github.com/acme/shop.git/'",
+		"error: The requested URL returned error: 403",
+		"remote: You are not allowed to push code to this project.",
+	])("maps push stderr %j to WriteDenied", async (stderr) => {
+		spawn
+			.mockResolvedValueOnce({ stdout: "" })
+			.mockRejectedValueOnce(new GitSpawnError("git failed", 128, stderr, false));
+		await expect(pushHead("C:/work", URL_, "feat", SHA, credential())).rejects.toBeInstanceOf(WriteDenied);
+		expect(spawn.mock.calls.map(([args]) => args[0])).toEqual(["ls-remote", "push"]);
+	});
+
+	it("maps any other failure, including a failed ls-remote, to a fixed GitActionError", async () => {
+		const msg = "Git could not push. Check the remote branch and your Git access, then retry.";
+		spawn
+			.mockResolvedValueOnce({ stdout: "" })
+			.mockRejectedValueOnce(new GitSpawnError("x", 1, "non-fast-forward", false));
+		const a = await pushHead("C:/work", URL_, "feat", SHA, credential()).catch((e) => e);
+		expect(a.constructor).toBe(GitActionError);
+		expect(a.message).toBe(msg);
+
+		spawn.mockReset();
+		spawn.mockRejectedValueOnce(new Error("boom"));
+		const b = await pushHead("C:/work", URL_, "feat", SHA, credential()).catch((e) => e);
+		expect(b.constructor).toBe(GitActionError);
+		expect(b.message).toBe(msg);
+		expect(spawn).toHaveBeenCalledTimes(1);
+	});
+});
