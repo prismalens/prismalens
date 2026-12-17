@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { notifyManager } from "@tanstack/react-query";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
-import { type ApiRequest, renderWithApp } from "@/test/render";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { type ApiRequest, renderWithAppSync } from "@/test/render";
 import { GitDialog } from "./GitDialog";
+
+beforeAll(() => notifyManager.setNotifyFunction((notify) => act(notify)));
+afterAll(() => notifyManager.setNotifyFunction((notify) => notify()));
 
 const FILES = Array.from({ length: 100 }, (_, i) => `src/f${i}.ts`);
 
@@ -24,7 +28,7 @@ const preview = {
 
 async function open(over: Partial<typeof preview> = {}, suggested = "x") {
 	const sent: ApiRequest[] = [];
-	const app = await renderWithApp(
+	const app = renderWithAppSync(
 		<GitDialog
 			id="t1"
 			repository="api"
