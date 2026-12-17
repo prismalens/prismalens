@@ -75,8 +75,6 @@ export const ThreadStatusInfoSchema = /* @__PURE__ */ lazySchema(() =>
 		paused: z.boolean().optional(),
 		/** Blocked by the host, not the provider: no disk left for the worktree. */
 		host: HostStopSchema.optional(),
-		/** Done because you stopped its turn: reads "Stopped by you". */
-		stopped: z.boolean().optional(),
 		/** Failed because its PR's checks fail: a PR thread never reads Done then (#1193). */
 		checks: z.object({ number: z.number().int().nullable() }).optional(),
 		/** Interrupted only: the cut turn Resume continues (#1334 L3). */
@@ -155,8 +153,7 @@ export function threadStatus(f: StatusFacts, now: Date): ThreadStatusInfo {
 	if (f.interrupted) return { status: "interrupted", ...f.interrupted };
 	if (f.failed) return { status: "failed" };
 	if (f.checksFailing) return { status: "failed", checks: f.checksFailing };
-	// Stopping a turn is Done, never a status of its own (#1101 category 2).
-	if (f.stopped) return { status: "done", stopped: true };
+	if (f.stopped) return { status: "stopped" };
 	if (f.waitingOn) return { status: "waiting", waitingOn: f.waitingOn };
 	return { status: "done" };
 }

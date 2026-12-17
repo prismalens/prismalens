@@ -116,7 +116,7 @@ export function tickLine(
 	if (r.status === "cancelled")
 		return {
 			tone: "muted",
-			status: "done",
+			status: "stopped",
 			text: `${late}${lower("Stopped")}`,
 			link: open,
 		};

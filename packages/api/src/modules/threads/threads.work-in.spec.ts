@@ -72,6 +72,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 			{ startOrGet } as never,
 			dispatch as never,
 			{
+				getSettings: async () => ({}),
 				resolveSelection: vi.fn(async () => ({ runnable: true, harness: "claude-code" })),
 				ensureReady: vi.fn(async () => ({ ready: true })),
 			} as never,
@@ -333,6 +334,7 @@ describe("Work in: an existing worktree of the project", () => {
 			} as never,
 			dispatch as never,
 			{
+				getSettings: async () => ({}),
 				resolveSelection: vi.fn(async () => ({ runnable: true, harness: "claude-code" })),
 				ensureReady: vi.fn(async () => ({ ready: true })),
 			} as never,

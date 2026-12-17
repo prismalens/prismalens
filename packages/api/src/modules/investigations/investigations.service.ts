@@ -187,6 +187,7 @@ export class InvestigationsService {
 			/** A run is a thread (#673); set at create, never scanned for later. */
 			kind?: InvestigationKind;
 			title?: string | null;
+			titleLength?: number;
 			accessLevel?: AccessLevel | null;
 			/** Runs in the create's transaction; a throw leaves no run behind (#1020). */
 			onCreate?: (tx: Prisma.TransactionClient, id: string) => Promise<void>;
@@ -236,8 +237,10 @@ export class InvestigationsService {
 						...(dto.title
 							? {
 									title:
-										instantTitle(dto.title, THREAD_TITLE_LENGTH.default) ||
-										dto.title.slice(0, THREAD_TITLE_LENGTH.default),
+										instantTitle(
+											dto.title,
+											dto.titleLength ?? THREAD_TITLE_LENGTH.default,
+										) || null,
 								}
 							: {}),
 						...(dto.accessLevel ? { accessLevel: dto.accessLevel } : {}),

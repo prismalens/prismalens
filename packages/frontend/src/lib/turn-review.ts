@@ -73,6 +73,7 @@ export type ChangeStatus =
 	| (string & {});
 
 export interface ChangedFile {
+	unknownLines?: boolean;
 	path: string;
 	add: number;
 	del: number;
@@ -94,7 +95,8 @@ export function noiseKind(f: ChangedFile): NoiseKind | null {
 	if (riskFlags(f.path).includes("lockfile")) return "lockfile";
 	if (SNAPSHOT_PATH.test(f.path)) return "snapshot";
 	if (FILE_GROUPS.views.generated.match?.test(f.path)) return "generated";
-	if (f.status === "renamed" && f.add === 0 && f.del === 0) return "rename";
+	if (!f.unknownLines && f.status === "renamed" && f.add === 0 && f.del === 0)
+		return "rename";
 	return null;
 }
 

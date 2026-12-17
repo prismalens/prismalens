@@ -10,6 +10,15 @@ import type {
 	NotifyPrefs,
 } from "./attention.js";
 
+export function threadNoticeBody(
+	kind: AttentionKind,
+	status?: string | null,
+): string {
+	return kind === "finished" && status === "stopped"
+		? "A thread stopped."
+		: THREAD_NOTICES[kind].body;
+}
+
 export const DEFAULT_NOTIFY_PREFS: NotifyPrefs = {
 	mode: "notifications",
 	events: { needsYou: true, finished: true, failed: true },

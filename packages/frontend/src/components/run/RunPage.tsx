@@ -703,7 +703,7 @@ export function RunPage() {
 	const toggleWork = useCallback(() => setWorkOpen((o) => !o), []);
 	const workedSeconds =
 		transcriptReport && !live && steps.length > 0 && inv && runTimed(inv)
-			? runElapsed(inv, now, run.events)
+			? runElapsed(inv, now, run.events, "work")
 			: null;
 	const worked = useMemo(
 		() =>

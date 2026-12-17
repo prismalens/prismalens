@@ -580,3 +580,47 @@ describe("AttentionService.delivery with a concurrently deleted thread (#1541)",
 		expect(response).toEqual({ notice: null, active: ["ae-valid"], body: "" });
 	});
 });
+
+describe("AttentionService.delivery for a stopped thread", () => {
+	it("a single native finished notification says the thread stopped", async () => {
+		const row = {
+			id: "ae-stopped",
+			createdAt: new Date("2026-11-12T10:00:00Z"),
+			investigationId: "inv-stopped",
+			kind: "finished",
+			detail: null,
+			resetsAt: null,
+			notify: true,
+			silenced: false,
+			status: "stopped",
+			investigation: {
+				attention: null,
+				agentInstance: null,
+				harness: null,
+			},
+		};
+		let page: (typeof row)[] = [];
+		const prismaMock = {
+			setting: { findUnique: async () => null },
+			attentionEvent: { findMany: async () => [...page] },
+		};
+		const service = new AttentionService(
+			prismaMock as unknown as PrismaService,
+			{} as never,
+			{} as never,
+		);
+		const client = { id: "tab", focused: false, shell: false, viewing: null };
+
+		// The first poll is the baseline; the event arrives after it.
+		await service.delivery("local", client);
+		page = [row];
+		const response = await service.delivery("local", client);
+
+		expect(response.notice).toMatchObject({
+			channel: "native",
+			kind: "finished",
+			count: 1,
+		});
+		expect(response.body).toBe("A thread stopped.");
+	});
+});

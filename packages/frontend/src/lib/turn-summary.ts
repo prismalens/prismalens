@@ -9,6 +9,7 @@ import { plSummary } from "./pl-tools";
 
 /** Lines a file edit added and removed, from the call's own arguments. */
 export interface EditStat {
+	unknownLines?: boolean;
 	path: string;
 	add: number;
 	del: number;
@@ -125,14 +126,17 @@ export function turnSummary(
 			const had = byPath.get(s.edit.path);
 			byPath.set(s.edit.path, {
 				path: s.edit.path,
+				...(had?.unknownLines || s.edit.unknownLines
+					? { unknownLines: true }
+					: {}),
 				add: (had?.add ?? 0) + s.edit.add,
 				del: (had?.del ?? 0) + s.edit.del,
 			});
 		} else if (s.node === "edit" && s.path)
-			byPath.set(
-				s.path,
-				byPath.get(s.path) ?? { path: s.path, add: 0, del: 0 },
-			);
+			byPath.set(s.path, {
+				...(byPath.get(s.path) ?? { path: s.path, add: 0, del: 0 }),
+				unknownLines: true,
+			});
 		else if (s.node === "read") read.add(s.path ?? String(read.size));
 		else if (s.node === "command" || s.node === "telemetry") commands++;
 		else if (s.node === "search") searches++;

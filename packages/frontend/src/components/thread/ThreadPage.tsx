@@ -1523,7 +1523,8 @@ export function ThreadPage({ id }: { id: string }) {
 					: null;
 	// Settled is the list's section, never the server's status: a settled thread at rest reads Settled.
 	const statusKind: StatusKind | null = statusInfo
-		? settledAt && statusInfo.status === "done"
+		? settledAt &&
+			(statusInfo.status === "done" || statusInfo.status === "stopped")
 			? "settled"
 			: statusInfo.status
 		: null;

@@ -78,6 +78,8 @@ export const AttentionEventSchema = /* @__PURE__ */ lazySchema(() =>
 		notify: z.boolean(),
 		/** The operator was viewing the thread on some device when it happened. */
 		silenced: z.boolean(),
+		/** The status this event moved the thread to; `thread.status` is the one it has now. */
+		status: ThreadStatusSchema.nullish(),
 		thread: AttentionThreadSchema,
 	}),
 );

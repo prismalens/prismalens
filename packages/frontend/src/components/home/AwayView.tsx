@@ -21,8 +21,8 @@ import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { Status, statusUrgency } from "@/components/kit/Status";
+import { Text } from "@/components/kit/Text";
 import { Time } from "@/components/kit/Time";
-import { DistinctName } from "@/components/shared/DistinctName";
 import { Hint } from "@/components/shared/Hint";
 import { type RowAskEntry, useRowAsk } from "@/components/shell/RowAsk";
 import { RowAsk } from "@/components/shell/RowAskCard";
@@ -51,7 +51,7 @@ export function kindStatus(
 		case "failed":
 			return "failed";
 		case "finished":
-			return "done";
+			return now === "stopped" ? "stopped" : "done";
 		case "started":
 			return "working";
 	}
@@ -167,7 +167,7 @@ export function digestLines(data: AwayData): DigestLine[] {
 					id: thread.id,
 					incidentId: thread.incident?.id ?? null,
 					title: threadName(thread),
-					status: kindStatus(lead.kind, thread.status),
+					status: kindStatus(lead.kind, lead.status ?? thread.status),
 					detail: eventWords(lead).detail,
 					at: lead.at,
 				},
@@ -238,7 +238,7 @@ export function AwayDigestCard({
 						>
 							<Status kind={l.status} showWord={false} />
 							<span dir="auto" className="flex min-w-0 text-body text-text-1">
-								<DistinctName name={l.title} />
+								<Text overflow="truncate">{l.title}</Text>
 							</span>
 							<span dir="auto" className="truncate text-text-3 max-sm:hidden">
 								{l.detail}
@@ -368,7 +368,7 @@ export function currentEvent(
 	now: ThreadStatus | null,
 ): AttentionEvent | undefined {
 	return (
-		events.find((e) => kindStatus(e.kind, now) === now) ??
+		events.find((e) => kindStatus(e.kind, e.status ?? now) === now) ??
 		events.find(
 			(e) =>
 				e.kind === "needs_you" ||
@@ -418,7 +418,8 @@ export function AwayCard({
 	).status;
 	const lead = currentEvent(events, current);
 	const words = lead ? eventWords(lead) : null;
-	const status = pending || !lead ? current : kindStatus(lead.kind, current);
+	const status =
+		pending || !lead ? current : kindStatus(lead.kind, lead.status ?? current);
 	const handover = thread.incident && (thread.cause || thread.nextCommand);
 	const open = () =>
 		void navigate({ to: "/threads/$id", params: { id: thread.id } });

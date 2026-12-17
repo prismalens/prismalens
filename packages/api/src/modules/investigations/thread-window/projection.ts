@@ -2,8 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type AskTime,
 	anchorIdsOf,
 	anchorRefOf,
+	askTime,
 	type CanonicalEvent,
 	comparePosition,
 	eventFold,
@@ -15,6 +17,7 @@ import {
 	rowKey,
 	toolConnectionOf,
 	turnAuthorOf,
+	workedSeconds,
 } from "@prismalens/contracts";
 
 /** One stored event, light: enough to page, fold, index and count without its payload. */
@@ -27,6 +30,7 @@ export interface LightEntry {
 	ts: string | null;
 	/** Bytes of the stored JSON. */
 	bytes: number;
+	wait?: AskTime;
 	/** The key of the event this one belongs beside; its own key when none. */
 	anchor: string;
 	/** Who opens a turn here, when the event starts one. */
@@ -95,6 +99,7 @@ export function lightEntry(
 		kind: event.kind,
 		ts: "ts" in event ? event.ts : null,
 		bytes: row.bytes,
+		wait: askTime(event),
 		// Resolved against the opener map once every entry is known.
 		anchor: ref ? `${ref.kind}#${ref.id}` : key,
 		boundary: turnAuthorOf(event),
@@ -182,12 +187,18 @@ export function buildProjection(
 		turnOf[i] = turns.length - 1;
 	}
 	// Totals count each event in its anchor's turn, the turn it is drawn in.
+	const waits = new Map<number, AskTime[]>();
 	const firstTs: (number | null)[] = turns.map(() => null);
 	const lastTs: (number | null)[] = turns.map(() => null);
 	for (let i = 0; i < n; i++) {
 		const e = entries[i] as LightEntry;
 		const t = turnOf[anchorAt[i] as number] as number;
 		const s = (turns[t] as Turn).summary;
+		if (e.wait) {
+			const times = waits.get(t) ?? [];
+			times.push(e.wait);
+			waits.set(t, times);
+		}
 		s.steps += e.steps;
 		if (e.failed) s.failed += 1;
 		s.events += 1;
@@ -203,7 +214,7 @@ export function buildProjection(
 		const f = firstTs[i];
 		const l = lastTs[i];
 		if (f != null && l != null)
-			t.summary.seconds = Math.max(0, Math.round((l - f) / 1000));
+			t.summary.seconds = workedSeconds(f, l, waits.get(i));
 	});
 
 	const stepsBefore = new Int32Array(n + 1);

@@ -61,18 +61,24 @@ export function nodesOf(
 export const agentStarted = (n: ListNode) =>
 	n.thread.startedBy?.via === "agent";
 
-/** Rows that need nothing recede: Done once seen, and Waiting. */
+/** Rows that need nothing recede once seen. */
 export function recedes(n: ListNode): boolean {
-	if (n.thread.unseen) return false;
-	return n.info.status === "done" || n.info.status === "waiting";
+	return !n.thread.unseen && quiet(n);
 }
 
 /**
  * An agent-started row that needs nothing sinks below the rest (#1101 cat 1 item 1), unread
  * or not: its starter reads it, so a person's own threads stay on top.
  */
-const sinks = (n: ListNode) =>
-	agentStarted(n) && (n.info.status === "done" || n.info.status === "waiting");
+const sinks = (n: ListNode) => agentStarted(n) && quiet(n);
+
+function quiet({ info }: ListNode) {
+	return (
+		info.status === "done" ||
+		info.status === "stopped" ||
+		info.status === "waiting"
+	);
+}
 
 const byRecency = (a: ListNode, b: ListNode) =>
 	Number(sinks(a)) - Number(sinks(b)) || b.at - a.at;

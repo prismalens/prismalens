@@ -39,5 +39,6 @@ export const THREAD_STATUSES = [
 	"limited",
 	"working",
 	"waiting",
+	"stopped",
 	"done",
 ] as const;

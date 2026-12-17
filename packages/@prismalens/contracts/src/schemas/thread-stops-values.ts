@@ -38,7 +38,7 @@ export const STOP_REASONS: Readonly<Record<ThreadStopReason, StopReasonDef>> = {
 		how: "stopped by the user",
 		wakes: false,
 		tellsHuman: "never",
-		status: "done",
+		status: "stopped",
 	}),
 	// A wake would hit the same limit.
 	usage_limit: defineStopReason({
