@@ -40,7 +40,11 @@ const AlertDialogContent = React.forwardRef<
 	const lockRef = useHeightLock(ref);
 	return (
 		<AlertDialogPortal>
-			<AlertDialogOverlay onClick={onOutsideClick} />
+			<AlertDialogOverlay
+				// A press on the scrim would blur the dialog's button, which a retry needs.
+				onMouseDown={(e) => e.preventDefault()}
+				onClick={onOutsideClick}
+			/>
 			<AlertDialogPrimitive.Content
 				ref={lockRef}
 				data-float="dialog"

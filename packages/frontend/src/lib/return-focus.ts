@@ -16,8 +16,14 @@ export type FocusHome = readonly HTMLElement[];
 export function focusHome(): FocusHome {
 	if (typeof document === "undefined") return [];
 	let at = document.activeElement;
-	const menu = at?.closest("[role=menu]");
-	if (menu) at = menuHome.get(menu) ?? at;
+	// A select's list names its trigger through `aria-controls`.
+	const layer = at?.closest("[role=menu], [role=listbox]");
+	if (layer)
+		at =
+			menuHome.get(layer) ??
+			((layer.id &&
+				document.querySelector(`[aria-controls="${CSS.escape(layer.id)}"]`)) ||
+				at);
 	if (!(at instanceof HTMLElement) || at === document.body) return [];
 	const all = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE));
 	const i = all.indexOf(at);
@@ -27,7 +33,7 @@ export function focusHome(): FocusHome {
 const usable = (el: HTMLElement) =>
 	el.isConnected &&
 	!el.matches(":disabled") &&
-	!el.closest("[inert], [hidden], [role=menu]") &&
+	!el.closest("[inert], [hidden], [role=menu], [role=listbox]") &&
 	el.checkVisibility?.() !== false;
 
 /**
