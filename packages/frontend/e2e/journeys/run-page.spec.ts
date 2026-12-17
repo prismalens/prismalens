@@ -18,7 +18,7 @@ import {
 
 const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
 
-/** The ⋯ remounts when the run loads and its thread section joins, dropping an earlier open; the details toggle marks that load. */
+/** Run details joins the ⋯ menu once the run has loaded; the details toggle marks that load. */
 async function openDetailsFromMenu(page: Page) {
 	await expect(page.getByTestId("panel-toggle")).toBeVisible({
 		timeout: 15_000,

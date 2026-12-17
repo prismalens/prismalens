@@ -398,7 +398,23 @@ export function IncidentHeader({
 	);
 }
 
-/** The thread's own menu section, with its rename dialog; none without a thread. */
+/** Stands in while no run is open, so the menu keeps its place in the tree. */
+const NO_THREAD: MenuThread = {
+	id: "",
+	title: null,
+	status: "completed",
+	incidentId: null,
+	scheduleId: null,
+	repositoryId: null,
+	settledAt: null,
+	pinnedAt: null,
+	archivedAt: null,
+};
+
+/**
+ * The thread's own menu section, with its rename dialog; none without a thread.
+ * One component for both: a remount when the run loads would close an open ⋯.
+ */
 function ThreadSection({
 	thread,
 	children,
@@ -406,21 +422,10 @@ function ThreadSection({
 	thread?: MenuThread;
 	children: (lead: readonly SurfaceSection[]) => ReactNode;
 }) {
-	if (!thread) return children([]);
-	return <WithThread thread={thread}>{children}</WithThread>;
-}
-
-function WithThread({
-	thread,
-	children,
-}: {
-	thread: MenuThread;
-	children: (lead: readonly SurfaceSection[]) => ReactNode;
-}) {
-	const { ctx, dialog } = useThreadCtx(thread);
+	const { ctx, dialog } = useThreadCtx(thread ?? NO_THREAD);
 	return (
 		<>
-			{children([{ id: "thread.header", ctx }])}
+			{children(thread ? [{ id: "thread.header", ctx }] : [])}
 			{dialog}
 		</>
 	);

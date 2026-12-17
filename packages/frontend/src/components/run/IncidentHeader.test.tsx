@@ -50,6 +50,10 @@ vi.mock("@/components/kit/Surface", () => ({
 	SurfaceMore: () => null,
 }));
 
+vi.mock("@/components/shell/ThreadMenu", () => ({
+	useThreadCtx: () => ({ ctx: {}, dialog: null }),
+}));
+
 vi.mock("./NoteDialog", () => ({
 	NoteDialog: () => null,
 }));
