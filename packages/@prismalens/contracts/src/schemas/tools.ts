@@ -361,7 +361,7 @@ export const PL_TOOL_DEFS = [
 		access: "act",
 		title: "Create a pull request",
 		describe: withRules(
-			"Push the current branch and open a pull request (PR) or merge request (MR). Create a branch if detached, then commit locally. Call this directly with title, head (branch name) and base. It handles the push even when origin says never-push. Retry resumes.",
+			"Use it to push the current branch and open a pull request (PR) or merge request (MR). Create a branch if detached, then commit locally. Call this directly with title, head (branch name) and base. It handles the push even when origin says never-push. Retry resumes.",
 			"uncommitted changes: commit them first.",
 		),
 	}),

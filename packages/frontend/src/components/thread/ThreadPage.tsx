@@ -406,7 +406,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const [settledHere, setSettledHere] = useState<string | null | undefined>(
 		undefined,
 	);
-	// A phone's header keeps the title and folds its controls into â‹¯ (#1101 category 5).
+	// A phone's header keeps the title and folds its controls into ⋯ (#1101 category 5).
 	const phone = useMediaQuery(PHONE);
 	const search = useSearch({ from: "/_authenticated/threads/$id" });
 	const navigate = useNavigate();
@@ -820,7 +820,7 @@ export function ThreadPage({ id }: { id: string }) {
 		setFindOpen(false);
 		setFind(NO_FIND);
 	}, []);
-	// A palette hit opens the thread with find at it (`?find=â€¦#item-â€¦`).
+	// A palette hit opens the thread with find at it (`?find=…#item-…`).
 	const findParam = search.find;
 	useEffect(() => {
 		if (findParam) openFind();
@@ -1760,7 +1760,7 @@ export function ThreadPage({ id }: { id: string }) {
 							{phoneTotals ? (
 								<span>
 									<span className="text-ok">+{phoneTotals.added}</span>{" "}
-									<span className="text-danger">âˆ’{phoneTotals.removed}</span>
+									<span className="text-danger">−{phoneTotals.removed}</span>
 								</span>
 							) : null}
 						</button>
@@ -1774,7 +1774,7 @@ export function ThreadPage({ id }: { id: string }) {
 					/>
 				</KitPopover>
 			)}
-			{/* One â‹¯ at every width; a phone also folds the header's own controls into it. */}
+			{/* One ⋯ at every width; a phone also folds the header's own controls into it. */}
 			{inv && (
 				<HeaderMenu
 					phone={phone}
@@ -1852,7 +1852,7 @@ export function ThreadPage({ id }: { id: string }) {
 			: "ready";
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
-	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet Â§2).
+	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
 	const forkable = !(inv.incidentId || inv.scheduleId);
 	const forkFrom = (key: string) => {
 		const item = items.find((i) => i.key === key);
@@ -2167,7 +2167,7 @@ export function ThreadPage({ id }: { id: string }) {
 					<Composer
 						state={state}
 						onSend={(env, now) => {
-							// `/btw` asks aside: never into this transcript or its agent's context (sheet Â§2).
+							// `/btw` asks aside: never into this transcript or its agent's context (sheet §2).
 							const btw = btwQuestion(env.text);
 							if (btw) {
 								const about = env.quotes[0]?.text.slice(0, 1500);
@@ -2471,7 +2471,7 @@ ${about}`
 
 type PageFacts = { readonly [S in PageState]?: boolean };
 
-/** A phone header's â‹¯: the page's own controls and follow, then the thread's entries. */
+/** A phone header's ⋯: the page's own controls and follow, then the thread's entries. */
 function HeaderMenu({
 	phone,
 	threadId,
