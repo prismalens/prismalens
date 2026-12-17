@@ -263,7 +263,7 @@ export default defineChecks([
 			const cancel = async () => {
 				await row.getByTestId("pr-sub-cancel").click();
 				const confirm = page.getByRole("button", {
-					name: "Cancel subscription",
+					name: "Stop subscription",
 				});
 				if (await confirm.isVisible().catch(() => false)) await confirm.click();
 				await expect(row).toHaveAttribute("data-state", "ended");

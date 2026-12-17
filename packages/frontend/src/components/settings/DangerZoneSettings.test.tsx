@@ -24,10 +24,10 @@ vi.mock("@/lib/api/hooks", () => ({
 		error: null,
 	}),
 }));
-vi.mock("@/components/shared/DestructiveConfirm", async () => {
+vi.mock("@/components/shared/Confirm", async () => {
 	const { createElement: el } = await import("react");
 	return {
-		DestructiveConfirm: (p: {
+		Confirm: (p: {
 			open: boolean;
 			confirmLabel: string;
 			onConfirm: () => unknown;

@@ -41,7 +41,6 @@ import {
 	ResumeAfterLimitRow,
 } from "./ConversationSettings";
 import { installText } from "./install-text";
-import { RiskConfirm } from "./RiskConfirm";
 import { SharedSetOffer } from "./SharedSetOffer";
 import { SharedSetSettings } from "./SharedSetSettings";
 import { SignInButton } from "./SignInButton";
@@ -54,6 +53,7 @@ const HOST_ONLY = "Only the computer running PrismaLens can change this.";
 import { settingOf } from "@/components/kit/registry";
 import { Surface } from "@/components/kit/Surface";
 import { AdvancedFold } from "@/components/shared/AdvancedFold";
+import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
@@ -456,13 +456,13 @@ export function UnattendedGithubRow() {
 				}
 				data-testid="harness-unattended-github"
 			/>
-			<RiskConfirm
+			<Confirm
 				open={confirming}
 				onOpenChange={setConfirming}
 				title="Let unattended runs keep the GitHub token?"
-				risk="Scheduled runs could push branches, open pull requests and comment as you, with nobody watching."
+				description="Scheduled runs could push branches, open pull requests and comment as you, with nobody watching."
 				confirmLabel="Keep the token"
-				onConfirm={() => update.mutate({ unattendedGithub: true })}
+				onConfirm={() => update.mutateAsync({ unattendedGithub: true })}
 				testId="harness-unattended-github-confirm"
 			/>
 		</SettingRow>

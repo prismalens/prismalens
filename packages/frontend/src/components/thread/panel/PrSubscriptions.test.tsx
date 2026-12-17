@@ -61,10 +61,10 @@ vi.mock("@/lib/lazy", async () => {
 	};
 });
 
-vi.mock("@/components/shared/DestructiveConfirm", async () => {
+vi.mock("@/components/shared/Confirm", async () => {
 	const { createElement: el } = await import("react");
 	return {
-		DestructiveConfirm: (p: {
+		Confirm: (p: {
 			open: boolean;
 			title: string;
 			confirmLabel: string;
@@ -388,7 +388,7 @@ describe("Cancel visibility (#1179 §7)", () => {
 			cancelBtn?.click();
 		});
 		// Destructive confirm opens with waiting count warning
-		expect(document.body.textContent).toContain("Discard 3 waiting events?");
+		expect(document.body.textContent).toContain("Stop this subscription?");
 		expect(subState.cancel).not.toHaveBeenCalled();
 	});
 

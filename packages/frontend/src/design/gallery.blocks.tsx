@@ -333,7 +333,10 @@ function Rewind() {
 		>
 			<div className="flex flex-col gap-8">
 				<Stage id="rewind-confirm-plain" caption="Edit: plain">
-					<DialogStill title="Edit and run again?" button="Rewind and send">
+					<DialogStill
+						title="Rewind and send the edit?"
+						button="Rewind and send"
+					>
 						<RewindEditFacts
 							preview={previewOf([okRepo])}
 							include={false}
@@ -345,7 +348,10 @@ function Rewind() {
 					id="rewind-confirm-during"
 					caption="Edit: files changed during a turn"
 				>
-					<DialogStill title="Edit and run again?" button="Rewind and send">
+					<DialogStill
+						title="Rewind and send the edit?"
+						button="Rewind and send"
+					>
 						<RewindEditFacts
 							preview={previewOf([
 								{ ...okRepo, duringTurn: ["dist/pool.js"], commits: 2 },
@@ -360,7 +366,7 @@ function Rewind() {
 					caption="Edit: conversation only"
 				>
 					<DialogStill
-						title="Edit and run again?"
+						title="Rewind conversation and send the edit?"
 						button="Rewind conversation and send"
 					>
 						<RewindEditFacts

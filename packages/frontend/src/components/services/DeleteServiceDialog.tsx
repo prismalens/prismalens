@@ -3,7 +3,7 @@
 
 "use client";
 
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Button } from "@/components/ui/button";
 import { useDeleteService } from "@/lib/api/hooks";
 
@@ -70,10 +70,10 @@ export function DeleteServiceDialog({
 	};
 
 	return (
-		<DestructiveConfirm
+		<Confirm
 			open={open}
 			onOpenChange={onOpenChange}
-			title="Delete service?"
+			title={`Delete ${serviceName}?`}
 			description={
 				<>
 					<p>
@@ -98,7 +98,6 @@ export function DeleteServiceDialog({
 			}
 			confirmLabel="Delete"
 			onConfirm={handleDelete}
-			isPending={deleteService.isPending}
 			isLoading={links === "pending"}
 		/>
 	);

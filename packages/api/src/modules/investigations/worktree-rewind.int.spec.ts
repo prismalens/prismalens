@@ -588,6 +588,34 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		expect(read("a.txt")).toBe("saved meanwhile\n");
 	});
 
+	it("a save made while a path's own bytes are read is kept, not written over", async () => {
+		const own = join(baseDir, "own");
+		writeFileSync(own, read("a.txt") ?? "");
+		writeFileSync(join(root, "a.txt"), A1);
+		const s = await store();
+		const result = await withStoreLock(s.gitDir, async () => {
+			const backup = await takeSnapshot(s);
+			const states = await statesAt(s, backup.commit, ["a.txt"]);
+			const target = await statesAt(s, ws.repos[0]?.head as string, ["a.txt"]);
+			return writeStates(s, {
+				base: backup.commit,
+				targets: target,
+				backup: states,
+				exact: () => {
+					writeFileSync(join(root, "a.txt"), "saved meanwhile\n");
+					return own;
+				},
+			});
+		});
+
+		expect(result).toEqual({
+			receipt: [],
+			kept: [{ path: "a.txt", why: "changed-while-rewinding" }],
+			linked: null,
+		});
+		expect(read("a.txt")).toBe("saved meanwhile\n");
+	});
+
 	it("an attribute check git cannot run stops the writes before any file is written", async () => {
 		writeFileSync(join(root, "a.txt"), A1);
 		const s = await store();
