@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { Given, Then, When } from "./fixtures";
-import { FIRST_PAINT, storedAlertCase, visit } from "./product";
+import { ensureService, FIRST_PAINT, storedAlertCase, visit } from "./product";
 
 interface World {
 	/** The page the scenario is on, when a step opened a fresh tab. */
@@ -408,13 +408,12 @@ Then("I am on Home after the chevron", async ({ page }) => {
 	await expect(p.getByTestId("home")).toBeVisible();
 });
 
-When("I press {string} in the header", async ({ page }, _label: string) => {
-	await visit(page, "/new");
-	await expect(page.locator('[data-testid="home"]')).toBeVisible();
-	await page
-		.getByTestId("page-header")
-		.getByTestId("create-incident-button")
-		.click();
+When("I choose Note on Home for a service", async ({ page }) => {
+	const service = await ensureService(page, SERVICE);
+	await visit(page, `/new?service=${service}`);
+	await page.getByTestId("composer-input").fill("/no");
+	await page.getByTestId("composer-slash-note").click();
+	await expect(page.getByTestId("composer-note")).toHaveText("Note only");
 });
 
 Then(

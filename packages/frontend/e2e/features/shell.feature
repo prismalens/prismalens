@@ -19,6 +19,11 @@ Feature: Shell and Back
     When I open Services, then Settings
     Then Services shows one "New service", Settings none, and nothing else creates
 
+  @area:services
+  Scenario: Creating a service with a local folder
+    When I create a service with a folder from Services
+    Then the new service lists that folder as its code
+
   Scenario: Settings keeps the app's sidebar and Back returns to where I was
     Given I am on INC-1's Overview
     When I open Settings
