@@ -8,8 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunRef } from "@/components/incidents/record-context";
 import { useRightPanelControl } from "@/components/shell/LayoutToggles";
 import { PanelShell, RightPanel } from "@/components/shell/PanelShell";
+import type { MenuThread } from "@/components/shell/ThreadMenu";
 import { runAppCommand, useAppCommand } from "@/lib/app-commands";
-import { renderWithApp } from "@/test/render";
+import { type ApiRequest, renderWithApp } from "@/test/render";
 import { IncidentHeader } from "./IncidentHeader";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -47,12 +48,34 @@ vi.mock("@/components/kit/Surface", () => ({
 	Surface: ({ children }: { children?: React.ReactNode }) => (
 		<div>{children}</div>
 	),
-	SurfaceMore: () => null,
+	// Offers the thread section's Rename as a button, as the ⋯ menu would.
+	SurfaceMore: ({
+		lead,
+	}: {
+		lead?: readonly { ctx: { rename?: () => void } }[];
+	}) => (
+		<button
+			type="button"
+			data-testid="menu-rename"
+			onClick={() => lead?.[0]?.ctx.rename?.()}
+		>
+			Rename
+		</button>
+	),
 }));
 
-vi.mock("@/components/shell/ThreadMenu", () => ({
-	useThreadCtx: () => ({ ctx: {}, dialog: null }),
-}));
+const menu = vi.hoisted(() => ({ real: false }));
+const stubCtx = () => ({ ctx: {}, dialog: null });
+// Most tests stub the thread menu; the rename test switches in the real one.
+vi.mock("@/components/shell/ThreadMenu", async (importOriginal) => {
+	const original =
+		await importOriginal<typeof import("@/components/shell/ThreadMenu")>();
+	return {
+		...original,
+		useThreadCtx: (...args: Parameters<typeof original.useThreadCtx>) =>
+			(menu.real ? original.useThreadCtx : stubCtx)(...args),
+	};
+});
 
 vi.mock("./NoteDialog", () => ({
 	NoteDialog: () => null,
@@ -121,6 +144,7 @@ describe("IncidentHeader", () => {
 	let realMatchMedia: typeof window.matchMedia;
 
 	beforeEach(() => {
+		menu.real = false;
 		width = 1440;
 		window.localStorage.clear();
 		realMatchMedia = window.matchMedia;
@@ -342,6 +366,77 @@ describe("IncidentHeader", () => {
 			const title = container.querySelector('[data-testid="crumb-incident"]');
 			expect(title?.textContent).toBe("API Gateway 502s");
 			expect(title?.closest("a")).toBeNull();
+		});
+	});
+
+	describe("rename dialog", () => {
+		const menuThread = (id: string, title: string): MenuThread => ({
+			id,
+			title,
+			status: "completed",
+			incidentId: "inc-1",
+			scheduleId: null,
+			repositoryId: null,
+			settledAt: null,
+			pinnedAt: null,
+			archivedAt: null,
+		});
+		const header = (thread?: MenuThread) => (
+			<IncidentHeader
+				incident={makeIncident()}
+				view="Run 1"
+				thread={thread}
+				onResolve={vi.fn()}
+				onReopen={vi.fn()}
+				onEditCause={vi.fn()}
+			/>
+		);
+
+		it("renames the thread it was opened for after the header's thread changes", async () => {
+			menu.real = true;
+			const renames: unknown[] = [];
+			const app = await renderWithApp(header(menuThread("thr-a", "Alpha")), {
+				api: {
+					"operator.whoami": { via: "local", scopes: [], reason: null },
+					"threads.rename": ({ params, body }: ApiRequest) => {
+						renames.push({ ...params, ...(body as object) });
+						return {};
+					},
+				},
+			});
+
+			await act(async () => {
+				app.container
+					.querySelector<HTMLButtonElement>('[data-testid="menu-rename"]')
+					?.click();
+			});
+			const input = document.querySelector<HTMLInputElement>(
+				'input[aria-label="Thread name"]',
+			);
+			expect(input?.value).toBe("Alpha");
+
+			await app.rerender(header(undefined));
+			await app.rerender(header(menuThread("thr-b", "Beta")));
+
+			await act(async () => {
+				const field = document.querySelector<HTMLInputElement>(
+					'input[aria-label="Thread name"]',
+				);
+				Object.getOwnPropertyDescriptor(
+					HTMLInputElement.prototype,
+					"value",
+				)?.set?.call(field, "Alpha renamed");
+				field?.dispatchEvent(new Event("input", { bubbles: true }));
+			});
+			await act(async () => {
+				document
+					.querySelector("form")
+					?.dispatchEvent(
+						new Event("submit", { bubbles: true, cancelable: true }),
+					);
+			});
+
+			expect(renames).toEqual([{ id: "thr-a", title: "Alpha renamed" }]);
 		});
 	});
 });

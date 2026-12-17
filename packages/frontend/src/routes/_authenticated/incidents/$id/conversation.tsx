@@ -87,6 +87,7 @@ function IncidentConversation() {
 	const {
 		data: incident,
 		isLoading,
+		isFetching,
 		error,
 		refetch,
 	} = useQuery(orpc.incidents.get.queryOptions({ input: { id } }));
@@ -108,12 +109,24 @@ function IncidentConversation() {
 	const runs = incident?.investigations ?? [];
 	const started =
 		startedId && runs.some((r) => r.id === startedId) ? startedId : null;
-	const latest = openRun(runs);
-	const draft =
-		search.thread === DRAFT || (!search.thread && runs.length === 0);
-	const investigationId = draft
-		? null
-		: (search.thread ?? started ?? latest?.id ?? null);
+	// With no run in the URL, the first settled read picks it once: a run that starts
+	// later must not replace the page, or the message being typed on it.
+	const [opened, setOpened] = useState<{ id: string; run: string } | null>(
+		null,
+	);
+	const latest = openRun(runs)?.id ?? DRAFT;
+	if (search.thread) {
+		if (opened) setOpened(null);
+	} else if (incident && !isFetching && opened?.id !== id)
+		setOpened({ id, run: latest });
+	const kept =
+		opened?.id === id &&
+		(opened.run === DRAFT || runs.some((r) => r.id === opened.run))
+			? opened.run
+			: latest;
+	const selected = search.thread ?? started ?? kept;
+	const draft = selected === DRAFT;
+	const investigationId = draft ? null : selected;
 	const run = useInvestigationRun(investigationId);
 
 	// Resolve and Reopen each write a Timeline entry (#673 walk 4).

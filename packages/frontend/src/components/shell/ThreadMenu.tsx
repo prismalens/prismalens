@@ -159,8 +159,13 @@ export function useThreadCtx(
 		scheduleFrom?: ScheduleFrom;
 	} = {},
 ) {
-	const [renaming, setRenaming] = useState(false);
-	const [scheduling, setScheduling] = useState(false);
+	// Each dialog keeps the thread that opened it: the header's thread can change under it.
+	const [renaming, setRenaming] = useState<MenuThread | null>(null);
+	const [scheduling, setScheduling] = useState<{
+		title: string | null;
+		repositoryId: string | null;
+		from?: ScheduleFrom;
+	} | null>(null);
 	// Who may add a schedule is the host's scope, known before the page draws; the schedule
 	// list loads late on a slow link (#1101 cat 22 item 3).
 	const operator = useOperator();
@@ -202,7 +207,7 @@ export function useThreadCtx(
 	};
 	const standalone = !thread.incidentId && !thread.scheduleId;
 	const ctx: ThreadCtx = {
-		rename: done(() => (onRename ? onRename() : setRenaming(true))),
+		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
 		nameAgain: done(() => {
 			setNaming(true);
 			void threadMenuMutations
@@ -280,7 +285,13 @@ export function useThreadCtx(
 			primeAside(thread.id);
 			void navigate(threadLink(thread));
 		}),
-		schedule: done(() => setScheduling(true)),
+		schedule: done(() =>
+			setScheduling({
+				title: thread.title ?? null,
+				repositoryId: thread.repositoryId ?? null,
+				from: scheduleFrom,
+			}),
+		),
 		facts: {
 			is: {
 				pinned: !!thread.pinnedAt,
@@ -299,20 +310,20 @@ export function useThreadCtx(
 	const dialog = (
 		<>
 			{renaming && (
-				<RenameDialog thread={thread} onClose={() => setRenaming(false)} />
+				<RenameDialog thread={renaming} onClose={() => setRenaming(null)} />
 			)}
 			{scheduling && (
 				<AddSchedule
-					title={thread.title ?? null}
+					title={scheduling.title}
 					subject={
-						scheduleFrom?.subject ??
-						(thread.repositoryId
-							? { kind: "project", repositoryId: thread.repositoryId }
+						scheduling.from?.subject ??
+						(scheduling.repositoryId
+							? { kind: "project", repositoryId: scheduling.repositoryId }
 							: { kind: "none" })
 					}
-					{...(scheduleFrom?.prUrl ? { prUrl: scheduleFrom.prUrl } : {})}
+					{...(scheduling.from?.prUrl ? { prUrl: scheduling.from.prUrl } : {})}
 					open
-					onOpenChange={setScheduling}
+					onOpenChange={(open) => !open && setScheduling(null)}
 				/>
 			)}
 		</>
