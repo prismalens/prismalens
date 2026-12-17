@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { accessSyncSpy } = vi.hoisted(() => ({
+	accessSyncSpy: vi.fn(),
+}));
+
+vi.mock("node:fs", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("node:fs")>();
+	accessSyncSpy.mockImplementation(actual.accessSync);
+	return {
+		...actual,
+		accessSync: accessSyncSpy,
+	};
+});
 import {
 	AUTO_READINESS_ORDER,
 	type AutoReadiness,
 	type HarnessSelectionInput,
 	harnessLaunch,
+	isOnPath,
 	listHarnessStatus,
 	resolveHarnessSelection,
 	resolveOnPath,
@@ -248,6 +262,68 @@ describe.skipIf(process.platform === "win32")("resolveOnPath", () => {
 
 		expect(resolveOnPath("copilot", path, { env: {}, ...only(shim) })).toBe(shim);
 		expect(windowsInstallOnPath("copilot", path, { env: {}, ...only(shim) })).toBeNull();
+	});
+});
+
+describe("resolveOnPath directory listing cache", () => {
+	const exeName = (bin: string) =>
+		process.platform === "win32" ? `${bin}.CMD` : bin;
+	const writeExe = (dir: string, bin: string) => {
+		const file = join(dir, exeName(bin));
+		writeFileSync(file, process.platform === "win32" ? "@echo off\r\n" : "#!/bin/sh\n");
+		if (process.platform !== "win32") chmodSync(file, 0o755);
+		return file;
+	};
+
+	beforeEach(() => {
+		accessSyncSpy.mockClear();
+	});
+
+	it("returns the first match in PATH order across temp folders", () => {
+		const a = mkdtempSync(join(tmpdir(), "pl-path-order-a-"));
+		const b = mkdtempSync(join(tmpdir(), "pl-path-order-b-"));
+		try {
+			const first = writeExe(a, "ordered-agent");
+			writeExe(b, "ordered-agent");
+			const path = `${a}${delimiter}${b}`;
+			expect(resolveOnPath("ordered-agent", path)).toBe(first);
+			expect(isOnPath("ordered-agent", path)).toBe(true);
+		} finally {
+			rmSync(a, { recursive: true, force: true });
+			rmSync(b, { recursive: true, force: true });
+		}
+	});
+
+	it("skips missing folders with zero accessSync calls", () => {
+		const missing = join(tmpdir(), `pl-path-missing-${Date.now()}`);
+		expect(resolveOnPath("missing-agent", missing)).toBeNull();
+		expect(isOnPath("missing-agent", missing)).toBe(false);
+		expect(accessSyncSpy).not.toHaveBeenCalled();
+	});
+
+	it("skips a non-matching folder with zero accessSync calls", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-path-nomatch-"));
+		try {
+			writeExe(dir, "unrelated-agent");
+			expect(resolveOnPath("other-agent", dir)).toBeNull();
+			expect(accessSyncSpy).not.toHaveBeenCalled();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("finds a binary added to a folder after the first scan when its mtime changes", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-path-added-"));
+		try {
+			const past = new Date(1_700_000_000_000);
+			utimesSync(dir, past, past);
+			expect(resolveOnPath("later-agent", dir)).toBeNull();
+			const added = writeExe(dir, "later-agent");
+			expect(resolveOnPath("later-agent", dir)).toBe(added);
+			expect(isOnPath("later-agent", dir)).toBe(true);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	});
 });
 

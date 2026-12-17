@@ -91,4 +91,23 @@ describe("agent choice on a login", () => {
 		expect(onWork && defaultModel(onWork, null)).toBeNull();
 		expect(onWork && chipModel(onWork, "")).toBe("OpenCode");
 	});
+
+	it("names a current -free catalogue model for a fresh OpenCode when models.source is not harness", () => {
+		const freshOpenCode: HarnessStatus = {
+			...external,
+			models: {
+				source: "catalogue",
+				asOf: "",
+				entries: [
+					{ id: "opencode/legacy-free", name: "Legacy Free", status: "legacy" },
+					{ id: "opencode/paid", name: "Paid", status: "current" },
+					{ id: "opencode/glm-free", name: "GLM Free", status: "current" },
+				],
+			},
+		};
+		expect(defaultModel(freshOpenCode, null)).toEqual({
+			id: "opencode/glm-free",
+			name: "GLM Free",
+		});
+	});
 });

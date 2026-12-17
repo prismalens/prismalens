@@ -118,8 +118,10 @@ function request(headers: Record<string, string> = {}): IncomingMessage {
 function open(
 	ticket: string | undefined,
 	headers: Record<string, string> = {},
+	query = "",
 ): Promise<{ ws: WebSocket; status: number | "open" }> {
-	const url = `ws://127.0.0.1:${port}${TERMINAL_SOCKET_PATH}${ticket ? `?ticket=${ticket}` : ""}`;
+	const params = [ticket ? `ticket=${ticket}` : "", query].filter(Boolean).join("&");
+	const url = `ws://127.0.0.1:${port}${TERMINAL_SOCKET_PATH}${params ? `?${params}` : ""}`;
 	const ws = new WebSocket(url, { headers: { origin: origin(), ...headers } });
 	return new Promise((resolve) => {
 		ws.on("open", () => resolve({ ws, status: "open" }));
@@ -318,5 +320,39 @@ describe("TerminalSocketServer", () => {
 	it("ignores upgrades on other paths", () => {
 		const req = { url: "/api/other" } as IncomingMessage;
 		expect(sockets.handleUpgrade(req, {} as never, Buffer.alloc(0))).toBe(false);
+	});
+
+	it("passes thread and project query params to folder() and uses its result as pty cwd", async () => {
+		const cwds: string[] = [];
+		const folder = vi.fn(async () => "/repo/worktree-1");
+		rebuild({
+			folder,
+			loadPty: async () => (opts) => {
+				cwds.push(opts.cwd);
+				return factory(opts);
+			},
+		});
+		const { status } = await open(await ticketFor(), {}, "thread=t-42&project=p-7");
+		expect(status).toBe("open");
+		expect(folder).toHaveBeenCalledWith({ thread: "t-42", project: "p-7" });
+		expect(cwds).toEqual(["/repo/worktree-1"]);
+	});
+
+	it.each([
+		["returns null", async () => null],
+		["throws", async () => { throw new Error("boom"); }],
+	])("keeps the shell's own cwd when folder() %s", async (_, folder) => {
+		const cwds: string[] = [];
+		rebuild({
+			folder,
+			shell: () => ({ file: "sh", args: [], cwd: "/shell/default" }),
+			loadPty: async () => (opts) => {
+				cwds.push(opts.cwd);
+				return factory(opts);
+			},
+		});
+		const { status } = await open(await ticketFor(), {}, "thread=t-1");
+		expect(status).toBe("open");
+		expect(cwds).toEqual(["/shell/default"]);
 	});
 });
