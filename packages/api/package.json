@@ -70,7 +70,7 @@
 		"fuzzysort": "4.0.2",
 		"helmet": "^8.3.0",
 		"ignore": "7.0.17",
-		"npm-install-checks": "8.0.0",
+		"npm-install-checks": "9.0.0",
 		"pacote": "21.5.3",
 		"playwright-core": "1.65.2",
 		"reflect-metadata": "^0.2.2",
