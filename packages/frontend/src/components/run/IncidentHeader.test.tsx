@@ -309,7 +309,7 @@ describe("IncidentHeader", () => {
 		expect(toggleBtn?.getAttribute("aria-controls")).toBe("harness-panel");
 		expect(toggleBtn?.hasAttribute("disabled")).toBe(false);
 	});
-	it("names where a merged incident went, and offers no Resolve or Reopen", async () => {
+	it("names where a merged incident went", async () => {
 		const { container } = await renderWithApp(
 			<IncidentHeader
 				incident={makeIncident({
@@ -326,11 +326,19 @@ describe("IncidentHeader", () => {
 		const state = container.querySelector('[data-testid="header-state"]');
 		expect(state?.textContent).toBe("Merged into INC-9");
 		expect(state?.getAttribute("href")).toBe("/incidents/$id/conversation");
-		expect(
-			Array.from(container.querySelectorAll("button"), (b) =>
+	});
+
+	it("offers no Resolve on an open incident and no Reopen on an ended one", async () => {
+		const actions = async (status: "investigating" | "resolved") => {
+			const { container } = await renderWithApp(
+				<IncidentHeader incident={makeIncident({ status })} view="Run 1" />,
+			);
+			return Array.from(container.querySelectorAll("button"), (b) =>
 				b.textContent?.trim(),
-			).filter((t) => t === "Resolve" || t === "Reopen"),
-		).toEqual([]);
+			).filter((t) => t === "Resolve" || t === "Reopen");
+		};
+		expect(await actions("investigating")).toEqual([]);
+		expect(await actions("resolved")).toEqual([]);
 	});
 
 	it("reads Alerts cleared on an incident whose alerts cleared", async () => {

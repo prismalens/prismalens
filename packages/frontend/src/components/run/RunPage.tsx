@@ -655,6 +655,7 @@ export function RunPage() {
 						summary: report.summary,
 						stop:
 							report.nextSteps.find((s) => s.kind === "stop-impact") ?? null,
+						flagged: !!report.flaggedContent?.length,
 						lasting:
 							report.nextSteps.find((s) => s.kind === "lasting")?.title ?? null,
 					}

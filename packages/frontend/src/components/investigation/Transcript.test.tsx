@@ -309,6 +309,39 @@ describe("a tool group", () => {
 });
 
 describe("the report card", () => {
+	it("says to read a stop's command first only when the agent flagged text", async () => {
+		const card = async (flagged: boolean) => {
+			await show(
+				<Transcript
+					items={[
+						{
+							kind: "end",
+							key: "end",
+							tone: "done",
+							text: "Report ready",
+							report: true,
+						},
+					]}
+					incidentId={null}
+					agent="Claude Code"
+					report={{
+						title: "Run 1 report",
+						summary: "d37d888 dropped the index.",
+						stop: { title: "Revert d37d888", command: "git revert d37d888" },
+						flagged,
+					}}
+				/>,
+			);
+			return container.querySelector(
+				'[data-testid="report-stop"] [data-testid="report-flagged"]',
+			)?.textContent;
+		};
+		expect(await card(true)).toBe(
+			"The agent flagged text that tried to instruct it while it worked. Read this command before you run it.",
+		);
+		expect(await card(false)).toBeUndefined();
+	});
+
 	it("reads the stop, says no lasting fix yet and offers to ask for one", async () => {
 		const asked = vi.fn();
 		window.addEventListener("pl:compose", asked);

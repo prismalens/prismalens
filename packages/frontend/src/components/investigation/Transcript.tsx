@@ -319,6 +319,8 @@ export const Transcript = memo(function Transcript({
 		summary: string;
 		/** The first way to stop the impact, with its command; null says it named none. */
 		stop?: { title: string; command?: string } | null;
+		/** The agent flagged text that tried to instruct it, so the stop's command asks to be read first. */
+		flagged?: boolean;
 		/** The report's lasting fix; null says it named none. */
 		lasting?: string | null;
 	} | null;
@@ -628,6 +630,7 @@ export const Transcript = memo(function Transcript({
 						reportTitle={report?.title}
 						reportSummary={report?.summary}
 						reportStop={report?.stop}
+						reportFlagged={report?.flagged}
 						reportLasting={report?.lasting}
 						loginHint={loginHint}
 						endStatus={i === lastEnd ? status : undefined}
@@ -1163,6 +1166,7 @@ const TranscriptRow = memo(function TranscriptRow({
 	reportTitle,
 	reportSummary,
 	reportStop,
+	reportFlagged,
 	reportLasting,
 	loginHint,
 	limits,
@@ -1192,6 +1196,7 @@ const TranscriptRow = memo(function TranscriptRow({
 	reportTitle?: string;
 	reportSummary?: string;
 	reportStop?: { title: string; command?: string } | null;
+	reportFlagged?: boolean;
 	reportLasting?: string | null;
 	loginHint?: string;
 	limits?: string | null;
@@ -1497,7 +1502,7 @@ const TranscriptRow = memo(function TranscriptRow({
 				return (
 					<li
 						className={cn(
-							"flex flex-col gap-1.5 rounded-pool bg-surface-2 px-3.5 py-3",
+							"flex flex-col gap-1.5 rounded-pool bg-surface-2 px-3.5 py-3 [overflow-wrap:anywhere]",
 							ENTER,
 						)}
 						data-testid="transcript-report"
@@ -1521,6 +1526,15 @@ const TranscriptRow = memo(function TranscriptRow({
 										<span dir="auto">{reportStop.title}</span>
 										{reportStop.command && (
 											<CommandChip command={reportStop.command} />
+										)}
+										{reportStop.command && reportFlagged && (
+											<span
+												className="text-meta text-warn"
+												data-testid="report-flagged"
+											>
+												The agent flagged text that tried to instruct it while
+												it worked. Read this command before you run it.
+											</span>
 										)}
 									</>
 								) : (

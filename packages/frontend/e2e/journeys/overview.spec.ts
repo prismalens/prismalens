@@ -20,7 +20,7 @@ function richReport(report: Record<string, unknown>): Record<string, unknown> {
 	return {
 		...report,
 		summary:
-			"Book pages with many notes are slow on booklogr-api. The slowest 1% of requests take 2.4s instead of 0.5s, and it is getting worse. It began 18 minutes after deploy v1.42.",
+			"Book pages with many notes are slow on booklogr-api. The slowest 1% of requests take 2.4s instead of 0.5s, and it is getting worse. It began 18 minutes after deploy v1.42. Traced as booklogr_api_notes_endpoint_request_duration_seconds_bucket_p99_by_owner_and_region.",
 		rootCause:
 			"The notes endpoint loads every note for a book and sorts them in Python, not in the database. Response time grows with the number of notes, so books with many notes are slow.",
 		rootCauseCategory: "code",
