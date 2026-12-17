@@ -243,3 +243,36 @@ const b = q.data ?? [];
 		}
 	});
 });
+
+describe("one-confirm", () => {
+	afterAll(removeFixtures);
+	it("reports an import of the alert dialog and of its inner file, and stays quiet on the plain dialog and in shared/Confirm", { timeout: 60_000 }, () => {
+		removeFixtures();
+		mkdirSync(fixtureDir, { recursive: true });
+		const fire = (module: string) => `export { AlertDialog } from "@/components/ui/${module}";\n`;
+		const files = { "outer.ts": "alert-dialog", "inner.ts": "alert-dialog-impl", "plain.ts": "dialog" };
+		for (const [file, module] of Object.entries(files))
+			writeFileSync(join(fixtureDir, file), fire(module));
+		const lint = (path: string) => {
+			const result = spawnSync("pnpm", ["exec", "biome", "lint", "--max-diagnostics=100", path], { cwd: repoRoot, encoding: "utf8", shell: true });
+			const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
+			return {
+				checked: /Checked 1 file/.test(output),
+				confirm: output.split("A confirm is shared/Confirm;").length - 1,
+			};
+		};
+		const at = "packages/frontend/src/lint-fixture-kit1";
+		expect({
+			outer: lint(`${at}/outer.ts`),
+			inner: lint(`${at}/inner.ts`),
+			plain: lint(`${at}/plain.ts`),
+			wrapper: lint("packages/frontend/src/components/shared/Confirm.tsx"),
+		}).toEqual({
+			outer: { checked: true, confirm: 1 },
+			inner: { checked: true, confirm: 1 },
+			plain: { checked: true, confirm: 0 },
+			wrapper: { checked: true, confirm: 0 },
+		});
+		removeFixtures();
+	});
+});
