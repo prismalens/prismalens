@@ -2,10 +2,11 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash } from "node:crypto";
-import { copyFile, mkdtemp, open, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { rename, rm } from "@prismalens/config/held-files";
+import { copyIndex } from "../../core/harness/copy-index.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_TIMEOUT_MS,
@@ -178,10 +179,10 @@ async function snapshot(cwd: string, selection?: Selection) {
 						"The branch or staged files changed. Review them again.",
 					);
 				try {
-					await copyFile(live, lock);
+					await copyIndex(live, lock);
 				} catch (e) {
 					if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-					await copyFile(index, lock);
+					await copyIndex(index, lock);
 				}
 				await localGit(
 					cwd,
