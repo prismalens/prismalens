@@ -260,15 +260,59 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		expect(await runBase(added.id)).toMatchObject({ workspace: "folder", branch: null });
 	});
 
+	it("registers a working SSH source even when the API account sees a 404", async () => {
+		const url = "git@github.com:owner/ssh-only.git";
+		const gitSource = new RepoSourceService();
+		const registration = new RepositoriesService(
+			prisma,
+			gitSource,
+			gitCreds,
+			telemetryStub(),
+		);
+		const head = "a".repeat(40);
+		vi.spyOn(gitSource, "validate").mockImplementation(async (src) => {
+			if (src.credential?.envInput(src.source).source !== "machine")
+				throw Error("SSH key required");
+			return { branch: "main", head };
+		});
+		const host = vi.fn(async (input: string) =>
+			input.endsWith("/user")
+				? Response.json({ login: "octocat" })
+				: new Response(null, { status: 404 }),
+		);
+		vi.stubGlobal("fetch", host);
+		vi.stubEnv("GH_TOKEN", "fixture-token");
+		try {
+			const { access } = await gitCreds.checkAccess(
+				{ sourceKind: "url", url, pick: null, connectionId: null },
+				true,
+				"api",
+			);
+			expect(access).toMatchObject({ state: "denied", account: "octocat" });
+			const row = await registration.addSource({ source: url });
+			expect(row).toMatchObject({
+				url,
+				syncHead: head,
+				syncBranch: "main",
+				syncError: null,
+			});
+		} finally {
+			vi.unstubAllGlobals();
+			vi.unstubAllEnvs();
+		}
+	});
+
 	it("reads an HTTPS project's existing mirror offline, without any credential lookup", async () => {
 		const url = "https://git.invalid/o/offline.git";
 		const work = folderRepo("offline-work", "main");
+		const h1 = git(work, "rev-parse", "HEAD");
+		git(work,"commit","--allow-empty","-qm","mirror advanced");
 		const h2 = git(work, "rev-parse", "HEAD");
 		const mirror = mirrorPathFor(url);
 		mkdirSync(join(mirror, ".."), { recursive: true });
 		git(env.root, "clone", "-q", "--mirror", work, mirror);
 		const row = await prisma.repository.create({
-			data: { sourceKind: "url", url, fullName: "o/offline", defaultBranch: "main" },
+			data: { sourceKind: "url", url, fullName: "o/offline", defaultBranch: "main",syncHead:h1 },
 		});
 		const lookups = [
 			vi.spyOn(gitCreds, "withAccess"),

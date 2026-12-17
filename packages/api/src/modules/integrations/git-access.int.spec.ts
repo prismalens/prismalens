@@ -18,6 +18,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { GitFailure } from "../../core/harness/git-failure.js";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
+import { PullRequestsService } from "../threads/pull-requests.service.js";
+import { HostRepositoriesService, HostListingError } from "./host-repositories.service.js";
 import { CredentialsService } from "./crypto/credentials.service.js";
 import { GitCredentialService, type GitRepoRef } from "./git-credential.service.js";
 import type { IntegrationsService } from "./integrations.service.js";
@@ -133,13 +135,14 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 	let credentialsService: CredentialsService;
 	const fixturePrisma = () => ({connection:{findMany:vi.fn().mockResolvedValue([]), update:vi.fn().mockResolvedValue({})}});
 	let prisma: ReturnType<typeof fixturePrisma>;
+	const recordGitFailure = vi.fn().mockResolvedValue(undefined);
 	const saved: Record<string, string | undefined> = {};
 
 	beforeAll(fixture);
 	afterAll(() => rmSync(bin.home, { recursive: true, force: true }));
 
 	beforeEach(() => {
-		for (const k of [...TOKEN_VARS, "PATH", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL"]) saved[k] = process.env[k];
+		for (const k of [...TOKEN_VARS, "PATH", "HOME", "GIT_SSH", "GIT_SSH_COMMAND", "GH_CONFIG_DIR", "GLAB_CONFIG_DIR", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL"]) saved[k] = process.env[k];
 		for (const k of TOKEN_VARS) delete process.env[k];
 		process.env.PATH = bin.dir;
 		process.env.GH_CONFIG_DIR = join(bin.home, "gh-config");
@@ -148,13 +151,14 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 		vi.mocked(gitConfigRead).mockResolvedValue({ stdout: "", stderr: "" });
 		vi.mocked(spawnGit).mockResolvedValue({ stdout: "", stderr: "" });
 		unexpected.length = 0;
+		recordGitFailure.mockClear();
 		prisma = fixturePrisma();
 		const key = { get: vi.fn().mockReturnValue("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") };
 		credentialsService = new CredentialsService(key as never);
 		service = new GitCredentialService(
 			prisma as unknown as PrismaService,
 			credentialsService,
-			{ recordGitFailure: vi.fn() } as unknown as IntegrationsService,
+			{ recordGitFailure } as unknown as IntegrationsService,
 		);
 	});
 
@@ -429,13 +433,36 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 		]);
 	});
 
-	it("ssh read: an authenticated 404 with SSH working permits Git read on the SSH credential and names no API account", async () => {
+	it("reads over SSH with the key selected by core.sshCommand without attributing it to the API account that got a 404", async () => {
 		cli("gh", ["token|0|gho_fromgh\\n"]);
 		const seen = mockFetch({
 			[GH_USER]: { status: 200, body: { login: "octocat" } },
 			[GH_REPO]: { status: 404, body: { message: "Not Found" } },
 		});
-		gitReads("reads");
+		// A separate home forces a fresh config lookup even if another probe cached the default command.
+		process.env.HOME = bin.home;
+		delete process.env.GIT_SSH;
+		delete process.env.GIT_SSH_COMMAND;
+		const git = join(bin.dir, process.platform === "win32" ? "git.exe" : "git");
+		copyFileSync(exe("gh"), git);
+		writeFileSync(
+			git + ".cfg",
+			"config --get core.sshCommand|0|ssh -i fixture-key\n",
+		);
+		vi.mocked(spawnGit).mockImplementation(async (args, opts) => {
+			if (
+				args[0] === "ls-remote" &&
+				opts.env.GIT_SSH_COMMAND !==
+					"ssh -i fixture-key -o BatchMode=yes -o ConnectTimeout=15"
+			)
+				throw new GitSpawnError(
+					"git failed",
+					128,
+					"Permission denied (publickey)",
+					false,
+				);
+			return { stdout: "abc123\tHEAD\n", stderr: "" };
+		});
 		const fn = vi.fn(async () => "cloned");
 
 		const { access, credential } = await service.checkAccess(GH_SSH_REF);
@@ -443,7 +470,10 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 
 		expect(access).toMatchObject({ state: "signed-out", canRead: true });
 		expect(access.account).toBeUndefined();
-		expect(credential.display).toMatchObject({ source: "machine", via: "ssh keys" });
+		expect(credential.display).toMatchObject({
+			source: "machine",
+			via: "ssh keys",
+		});
 		expect(ran.result).toBe("cloned");
 		expect(seen.map((c) => [c.url, c.auth])).toEqual([
 			[GH_USER, "Bearer gho_fromgh"],
@@ -451,23 +481,36 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 		]);
 	});
 
-	it("git timeout: after /user and the repository verified, a Git timeout does not drop the account's auth for the PR API", async () => {
+	it("authenticates the outgoing PR request after a Git timeout", async () => {
 		cli("gh", ["token|0|gho_fromgh\\n"]);
 		const seen = mockFetch({
 			[GH_USER]: { status: 200, body: { login: "octocat" } },
 			[GH_REPO]: { status: 200, body: { permissions: { push: true } } },
+			[GH_PULLS]: { status: 200, body: [] },
 		});
 		gitReads("timeout");
-
-		await service.checkAccess(GH_REF);
-		const credential = await service.remoteCredential(GH_REF);
-
-		expect(credential.apiAuthorization(GH_PULLS)).toBe("Bearer gho_fromgh");
-		expect(new Set(seen.map((c) => c.auth))).toEqual(new Set(["Bearer gho_fromgh"]));
+		const { access } = await service.checkAccess(GH_REF);
+		expect(access.state).toBe("unknown");
+		const prs = new PullRequestsService(
+			prisma as unknown as PrismaService,
+			service,
+			{} as never,
+			fetch,
+		);
+		const request = await prs.requestFn("https://api.github.com", {
+			repositoryId: "repo",
+			host: "github.com",
+			repo: "owner/repo",
+			gitUrl: GH_REF.url,
+			ref: GH_REF,
+		});
+		await request("GET", "repos/owner/repo/pulls");
+		expect(seen.filter((c) => c.url === GH_PULLS)).toEqual([
+			{ url: GH_PULLS, auth: "Bearer gho_fromgh" },
+		]);
 	});
 
-	it("pinned read-only: a pinned token that can only read never falls through to a writable GH_TOKEN", async () => {
-		process.env.GH_TOKEN = "ghp_writable";
+	function savedToken() {
 		prisma.connection.findMany.mockResolvedValue([
 			{
 				id: "conn-pin",
@@ -480,6 +523,42 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 				integration: { templateId: "git-host-token", label: "Git host token" },
 			},
 		]);
+	}
+
+	it("reports a saved-token verification timeout as a repository listing failure", async () => {
+		savedToken();
+		const seen = mockFetch({
+			[GH_USER]: () => {
+				throw new DOMException("Timed out", "TimeoutError");
+			},
+		});
+		const list = new HostRepositoriesService(service);
+		await expect(list.list({ host: "github.com" })).rejects.toEqual(
+			new HostListingError("Could not check access. Refresh to try again."),
+		);
+		expect(seen).toEqual([{ url: GH_USER, auth: "Bearer ghp_pinned" }]);
+	});
+
+	it.each(["token-rejected", "unreachable"] as const)(
+		"records only credential refusals when the pinned Git operation fails with %s",
+		async (code) => {
+			savedToken();
+			mockFetch({ [GH_USER]: { status: 401 } });
+			const failure = new GitFailure(code, "Git read failed");
+			const read = vi.fn().mockRejectedValue(failure);
+			await expect(
+				service.withAccess({ ...GH_REF, pick: "conn-pin" }, read),
+			).rejects.toBe(failure);
+			expect(read).toHaveBeenCalledTimes(1);
+			expect(recordGitFailure.mock.calls).toEqual(
+				code === "token-rejected" ? [["conn-pin", failure]] : [],
+			);
+		},
+	);
+
+	it("pinned read-only: a pinned token that can only read never falls through to a writable GH_TOKEN", async () => {
+		process.env.GH_TOKEN = "ghp_writable";
+		savedToken();
 		const seen = mockFetch({
 			[GH_USER]: (auth) => ({ status: 200, body: { login: auth === "Bearer ghp_pinned" ? "pinuser" : "envuser" } }),
 			[GH_REPO]: (auth) => ({ status: 200, body: { permissions: { push: auth !== "Bearer ghp_pinned" } } }),
