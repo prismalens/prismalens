@@ -2,11 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 export type InvestigationStatus =
-	| "pending"
-	| "running"
-	| "completed"
-	| "failed"
-	| "cancelled";
+	"pending" | "running" | "completed" | "failed" | "cancelled";
 
 export interface InvestigationSummary {
 	id: string;

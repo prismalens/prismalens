@@ -161,12 +161,7 @@ export function trustedSender(
 }
 
 export type BrowserGo =
-	| "back"
-	| "forward"
-	| "reload"
-	| "external"
-	| "state"
-	| "clear";
+	"back" | "forward" | "reload" | "external" | "state" | "clear";
 
 export function isGo(v: unknown): v is BrowserGo {
 	return (

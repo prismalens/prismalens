@@ -19,12 +19,7 @@ const MIN = 60_000;
 const HOURS = Number(process.env.AWAY_HOURS ?? 9);
 
 type Outcome =
-	| "finished"
-	| "failed"
-	| "limited"
-	| "blocked"
-	| "approval"
-	| "question";
+	"finished" | "failed" | "limited" | "blocked" | "approval" | "question";
 
 interface Spec {
 	key: string;

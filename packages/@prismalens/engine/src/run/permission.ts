@@ -324,8 +324,7 @@ export function isGatewayToolCall(
 
 /** Who reviews an ask at Auto: the agent, before it asks, or PrismaLens's rules. */
 export type AutoReviewer =
-	| { by: "agent" }
-	| { by: "rules"; folder: ThreadFolder };
+	{ by: "agent" } | { by: "rules"; folder: ThreadFolder };
 
 /** What the level is and who is there, for {@link levelVerdict}. */
 export interface LevelState {

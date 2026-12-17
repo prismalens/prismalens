@@ -161,8 +161,7 @@ export const KEPT_REASONS = [
 	"superseded",
 ] as const;
 export type RemovalReason =
-	| (typeof REMOVED_REASONS)[number]
-	| (typeof KEPT_REASONS)[number];
+	(typeof REMOVED_REASONS)[number] | (typeof KEPT_REASONS)[number];
 
 /** One decision on one workspace, for each product's history list. */
 export interface RemovalRecord {

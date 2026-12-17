@@ -21,13 +21,7 @@ import {
 import { copyText } from "@/lib/clipboard";
 
 type PaneState =
-	| "shown"
-	| "tileable"
-	| "wide"
-	| "widenable"
-	| "others"
-	| "first"
-	| "last";
+	"shown" | "tileable" | "wide" | "widenable" | "others" | "first" | "last";
 
 /** One pane's tab in the thread's right panel. */
 export interface PaneCtx {

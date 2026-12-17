@@ -47,7 +47,7 @@
 		"clean": "rm -rf dist"
 	},
 	"dependencies": {
-		"@agentclientprotocol/sdk": "2.12.1",
+		"@agentclientprotocol/sdk": "2.15.0",
 		"@anthropic-ai/claude-agent-sdk": "0.3.328",
 		"@prismalens/agent-host": "workspace:*",
 		"@prismalens/config": "workspace:*",
@@ -58,7 +58,7 @@
 		"zod": "catalog:"
 	},
 	"devDependencies": {
-		"@modelcontextprotocol/server": "~2.4.0",
+		"@modelcontextprotocol/server": "~2.5.0",
 		"@prismalens/integrations": "workspace:*",
 		"@types/node": "catalog:",
 		"@types/shell-quote": "^1.7.5",

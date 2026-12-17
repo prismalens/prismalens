@@ -12,10 +12,7 @@ import { isIP } from "node:net";
  * passes, by the operator's ruling: it already needs a shell on the host.
  */
 export type LocalRefusal =
-	| "peer-not-loopback"
-	| "host-not-loopback"
-	| "origin-mismatch"
-	| "forwarded";
+	"peer-not-loopback" | "host-not-loopback" | "origin-mismatch" | "forwarded";
 
 export interface LocalRequestFacts {
 	remoteAddress: string | undefined;

@@ -7,12 +7,7 @@ import { contracted, labelled, linted, owned, statedIfDrawn } from "../guards";
 import { states, text, z } from "./schema";
 
 export type BehaviourClass =
-	| "action"
-	| "input"
-	| "async"
-	| "composite"
-	| "intent"
-	| "layer";
+	"action" | "input" | "async" | "composite" | "intent" | "layer";
 
 /** One owner per UI behaviour class (#1335): where the behaviour lives in code and the rows its tests hold. */
 export interface BehaviourSpec {

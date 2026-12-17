@@ -58,12 +58,7 @@ import {
 import { loadThreadSchemas, threadSchemas } from "./thread-schemas-load";
 
 export type EventIcon =
-	| "activity"
-	| "brain"
-	| "tool"
-	| "lightbulb"
-	| "warning"
-	| "check";
+	"activity" | "brain" | "tool" | "lightbulb" | "warning" | "check";
 
 export interface EventRow {
 	key: string;

@@ -270,10 +270,7 @@ export interface HarnessSelectionInput {
 
 /** How far a person-started Auto run trusts an agent to start; a failed check is not runnable at all. */
 export type AutoReadiness =
-	| "ready"
-	| "login-unread"
-	| "unchecked"
-	| "signed-out";
+	"ready" | "login-unread" | "unchecked" | "signed-out";
 
 /** Best first; registry order breaks ties. Signed out is a last resort that starts with a warning (#1222). */
 export const AUTO_READINESS_ORDER: readonly AutoReadiness[] = [

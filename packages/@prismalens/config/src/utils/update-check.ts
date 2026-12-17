@@ -143,8 +143,7 @@ export function isStale(cache: UpdateCheckCache | null, now: number): boolean {
 
 /** The newest version on `channel`, or why it could not be found. */
 export type LatestLookup =
-	| { version: string; reason?: undefined }
-	| { version: null; reason: string };
+	{ version: string; reason?: undefined } | { version: null; reason: string };
 
 /**
  * The newest version on `channel`, or null on anything unexpected — the caller
