@@ -242,6 +242,7 @@ describe("GitActionsService.execute: update, compare, restore, markReady", () =>
 		const result = await exec({ action: "update", head: "feat", base: "main" });
 		expect(result.conflicts).toEqual(["a.txt"]);
 		expect(result.mergeHead).toBe(run(dir, "rev-parse", "MERGE_HEAD"));
+		expect(result.mergeAttempt).toEqual(expect.any(String));
 		expect(await exec({ action: "conflicts", head: "feat" })).toMatchObject({
 			conflicts: ["a.txt"],
 		});
@@ -249,11 +250,101 @@ describe("GitActionsService.execute: update, compare, restore, markReady", () =>
 			action: "abort",
 			head: "feat",
 			mergeHead: result.mergeHead as string,
-		});
+			mergeAttempt: result.mergeAttempt as string,
+		} as GitCommand);
 		expect(aborted.error).toBeUndefined();
 		expect(git("rev-parse", "HEAD")).toBe(original);
 		expect(git("status", "--porcelain=v2", "--branch")).toBe(before);
 		expect(() => git("rev-parse", "-q", "--verify", "MERGE_HEAD")).toThrow();
+	});
+
+	const conflictOnA = () => {
+		put(dir, "a.txt", "feat\n");
+		git("commit", "-q", "-am", "feat edits a");
+		advanceMain("a.txt", "main\n");
+	};
+
+	it("refuses an abort from a stale attempt after the identical merge was restarted", async () => {
+		conflictOnA();
+		const first = await exec({ action: "update", head: "feat", base: "main" });
+		expect(first.mergeAttempt).toEqual(expect.any(String));
+		git("merge", "--abort");
+		const second = await exec({ action: "update", head: "feat", base: "main" });
+		expect(second.mergeHead).toBe(first.mergeHead);
+		expect(second.mergeAttempt).toEqual(expect.any(String));
+		expect(second.mergeAttempt).not.toBe(first.mergeAttempt);
+		const stale = await exec({
+			action: "abort",
+			head: "feat",
+			mergeHead: first.mergeHead as string,
+			mergeAttempt: first.mergeAttempt as string,
+		} as GitCommand);
+		expect(stale.error).toBe(true);
+		expect(stale.message).toBe(
+			"The merge changed. Review the current conflicts.",
+		);
+		expect(git("rev-parse", "-q", "--verify", "MERGE_HEAD")).toBe(
+			second.mergeHead,
+		);
+	});
+
+	it("aborts after every conflict was resolved and staged", async () => {
+		conflictOnA();
+		const original = git("rev-parse", "HEAD");
+		const before = git("status", "--porcelain=v2", "--branch");
+		const result = await exec({ action: "update", head: "feat", base: "main" });
+		put(dir, "a.txt", "resolved\n");
+		git("add", "a.txt");
+		expect(git("diff", "--name-only", "--diff-filter=U")).toBe("");
+		const aborted = await exec({
+			action: "abort",
+			head: "feat",
+			mergeHead: result.mergeHead as string,
+			mergeAttempt: result.mergeAttempt as string,
+		} as GitCommand);
+		expect(aborted.error).toBeUndefined();
+		expect(aborted.message).toBe("Merge aborted.");
+		expect(git("rev-parse", "HEAD")).toBe(original);
+		expect(git("status", "--porcelain=v2", "--branch")).toBe(before);
+		expect(() => git("rev-parse", "-q", "--verify", "MERGE_HEAD")).toThrow();
+	});
+
+	it("lists conflicts of a detached HEAD merge when the command omits head", async () => {
+		conflictOnA();
+		git("fetch", "-q", bare, "main");
+		git("checkout", "-q", "--detach");
+		expect(() => git("merge", "--no-edit", "FETCH_HEAD")).toThrow();
+		const result = await exec({ action: "conflicts" } as GitCommand);
+		expect(result.error).toBeUndefined();
+		expect(result.conflicts).toEqual(["a.txt"]);
+		expect(result.mergeHead).toBe(git("rev-parse", "MERGE_HEAD"));
+	});
+
+	it("restore pushes a local branch to the differently named upstream branch", async () => {
+		git("checkout", "-q", "-b", "local-fix");
+		git("push", "-q", bare, "local-fix:remote-fix");
+		git(
+			"fetch",
+			"-q",
+			bare,
+			"+refs/heads/remote-fix:refs/remotes/origin/remote-fix",
+		);
+		git("branch", "--set-upstream-to=origin/remote-fix");
+		commitAll(dir, "b.txt", "b1\n", "local fix");
+		const tip = git("rev-parse", "HEAD");
+		peer("push", "-q", "origin", "--delete", "remote-fix");
+		const result = await exec({
+			action: "restore",
+			head: "local-fix",
+			upstream: "origin/remote-fix",
+		} as GitCommand);
+		expect(result.error).toBeUndefined();
+		expect(bareRef("refs/heads/remote-fix")).toBe(tip);
+		expect(() => bareRef("refs/heads/local-fix")).toThrow();
+		expect(git("rev-parse", "--abbrev-ref", "@{upstream}")).toBe(
+			"origin/remote-fix",
+		);
+		expect(git("rev-parse", "@{upstream}")).toBe(tip);
 	});
 
 	it("refuses to update a dirty tree and changes nothing", async () => {
@@ -301,6 +392,30 @@ describe("GitActionsService.execute: update, compare, restore, markReady", () =>
 		expect(result.error).toBeUndefined();
 		expect(bareRef("refs/heads/feat")).toBe(tip);
 		expect(git("rev-parse", "HEAD")).toBe(tip);
+	});
+
+	it("restore reports a local tracking failure after creating the remote branch, and a retry finishes tracking", async () => {
+		commitAll(dir, "b.txt", "b1\n", "feat edits b");
+		const tip = git("rev-parse", "HEAD");
+		const staleTracking = git("rev-parse", "refs/remotes/origin/feat");
+		expect(staleTracking).not.toBe(tip);
+		peer("push", "-q", "origin", "--delete", "feat");
+		const lock = join(dir, ".git", "refs", "remotes", "origin", "feat.lock");
+		writeFileSync(lock, "");
+		const failed = await exec({ action: "restore", head: "feat" });
+		expect(failed.error).toBe(true);
+		expect(failed.message).toBe(
+			"alice: The remote branch exists, but local tracking failed. Retry Restore to finish tracking it.",
+		);
+		expect(bareRef("refs/heads/feat")).toBe(tip);
+		expect(git("rev-parse", "refs/remotes/origin/feat")).toBe(staleTracking);
+		rmSync(lock, { force: true });
+		const retried = await exec({ action: "restore", head: "feat" });
+		expect(retried.error).toBeUndefined();
+		expect(bareRef("refs/heads/feat")).toBe(tip);
+		expect(git("rev-parse", "refs/remotes/origin/feat")).toBe(tip);
+		expect(git("rev-parse", "--abbrev-ref", "@{upstream}")).toBe("origin/feat");
+		expect(git("rev-parse", "@{upstream}")).toBe(tip);
 	});
 
 	it("restore in a single-branch clone leaves @{upstream} resolving to the pushed tip and main still tracked", async () => {
@@ -369,7 +484,7 @@ describe("GitActionsService.execute: update, compare, restore, markReady", () =>
 							markPullRequestReadyForReview: { pullRequest: { isDraft: false } },
 						},
 					}
-				: { node_id: "PR_1", state: "open", draft: true, head: { ref: "feat" } },
+				: { node_id: "PR_1", state: "open", draft: true, head: { ref: "feat", repo: {full_name:"acme/shop"} } },
 		);
 		const result = await exec({ action: "markReady", head: "feat", number: 7 });
 		expect(result.error).toBeUndefined();
@@ -398,6 +513,39 @@ describe("GitActionsService.execute: update, compare, restore, markReady", () =>
 		expect(calls.map((c) => c.method)).toEqual(["GET"]);
 	});
 
+	it("markReady on GitHub refuses a pull request whose head is a fork and sends no mutation", async () => {
+		const calls = stubFetch(() => ({
+			node_id: "PR_1",
+			state: "open",
+			draft: true,
+			head: { ref: "feat", repo: { full_name: "mallory/shop" } },
+		}));
+		const result = await exec({ action: "markReady", head: "feat", number: 7 });
+		expect(result.error).toBe(true);
+		expect(result.message).toBe(
+			"alice: Check that the request is open and belongs to this branch.",
+		);
+		expect(calls.map((c) => c.method)).toEqual(["GET"]);
+	});
+
+	it("markReady on GitLab refuses a merge request from a fork project and sends no update", async () => {
+		url = GITLAB;
+		const calls = stubFetch(() => ({
+			state: "opened",
+			source_branch: "feat",
+			title: "Draft: Fix",
+			draft: true,
+			source_project_id: 9,
+			target_project_id: 5,
+		}));
+		const result = await exec({ action: "markReady", head: "feat", number: 7 });
+		expect(result.error).toBe(true);
+		expect(result.message).toBe(
+			"alice: Check that the request is open and belongs to this branch.",
+		);
+		expect(calls.map((c) => c.method)).toEqual(["GET"]);
+	});
+
 	it("markReady on GitLab PUTs only the title without its Draft prefix", async () => {
 		url = GITLAB;
 		const calls = stubFetch((_u, method) =>
@@ -408,6 +556,8 @@ describe("GitActionsService.execute: update, compare, restore, markReady", () =>
 						source_branch: "feat",
 						title: "Draft: Fix",
 						draft: true,
+						source_project_id: 5,
+						target_project_id: 5,
 					},
 		);
 		const result = await exec({ action: "markReady", head: "feat", number: 7 });

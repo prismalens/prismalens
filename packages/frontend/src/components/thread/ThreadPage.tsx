@@ -200,10 +200,26 @@ declare module "@tanstack/react-router" {
 	}
 }
 
-/** The confirm loads when an edit, undo or restore opens it, not with the thread's first paint. */
-const GitOutcome = lazyPart(() =>
-	import("./git/GitOutcome").then((m) => m.GitOutcome),
+const GitOutcome = lazyPart(
+	() => import("./git/GitOutcome").then((m) => m.GitOutcome),
+	<Loading rows={1} />,
+	{
+		now: true,
+		failed: (retry, props) => (
+			<Problem
+				text="Could not load the Git result."
+				onRetry={retry}
+				back={
+					<Button variant="text" size="sm" onClick={props.close}>
+						Close
+					</Button>
+				}
+			/>
+		),
+	},
 );
+
+/** The confirm loads when an edit, undo or restore opens it, not with the thread's first paint. */
 const RewindDialog = lazyPart(
 	() => import("./RewindDialog").then((m) => m.RewindDialog),
 	null,
@@ -1179,8 +1195,8 @@ export function ThreadPage({ id }: { id: string }) {
 		openPanel({ panel: "changes" });
 	};
 	const sendTurn = useCallback(
-		(text: string) => onSend(envelopeOf(text), false),
-		[onSend],
+		(text: string) => forward(envelopeOf(text), false),
+		[forward],
 	);
 	const [operation, setOperation] = useState<{
 		id: string;
@@ -1606,12 +1622,34 @@ export function ThreadPage({ id }: { id: string }) {
 							: git.state === "conflict"
 								? repos[0]
 								: repos.find((r) => r.branch === git.branch);
-						if (!repo?.branch) {
+						if (repo && action === "conflicts") {
+							void execute(
+								{
+									action,
+									expectedHead: repo.tip,
+									...(repo.branch ? { head: repo.branch } : {}),
+								},
+								repo.name,
+							);
+							return;
+						}
+						if (
+							!repo?.branch ||
+							git.state === "conflict" ||
+							repo.branch !== git.branch
+						) {
 							toast({ title: "Refresh the branch first." });
 							return;
 						}
 						void execute(
-							{ action, head: repo.branch, expectedHead: repo.tip },
+							{
+								action,
+								head: repo.branch,
+								expectedHead: repo.tip,
+								...(action === "restore" && git.state === "gone"
+									? { upstream: git.upstream }
+									: {}),
+							},
 							repo.name,
 						);
 					},
@@ -2312,7 +2350,7 @@ ${about}`
 						}
 						retry={() => void execute(operation.command, operation.repository)}
 						abort={
-							"head" in operation.command
+							"head" in operation.command && operation.command.head
 								? {
 										id,
 										repository: operation.repository,

@@ -4,6 +4,7 @@
 import { shortTime } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useContext, useState } from "react";
+import { BlockThread } from "@/components/kit/blocks";
 import { Clamp, estimateLines } from "@/components/kit/Clamp";
 import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
@@ -12,6 +13,8 @@ import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { SendTurn } from "@/components/thread/send-turn";
 import { Button } from "@/components/ui/button";
+import { orpc } from "@/lib/api/orpc-client";
+import { compose } from "@/lib/compose";
 import { THREAD_LINES } from "@/lib/fold";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {
@@ -51,6 +54,28 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 	const [open, setOpen] = useState(false);
 	const navigate = useNavigate();
 	const send = useContext(SendTurn);
+	const id = useContext(BlockThread);
+	const [missing, setMissing] = useState(false);
+	async function resend() {
+		let text = row.text;
+		if (text.length >= 500 || !text) {
+			const original = id
+				? await orpc.threads.inboundOriginal.call({
+						id,
+						messageId: row.messageId,
+					})
+				: null;
+			if (!original?.text || !original.text.startsWith(text)) {
+				setMissing(true);
+				throw new Error(
+					"The original message is unavailable. Review the excerpt before sending.",
+				);
+			}
+			text = original.text;
+		}
+		setMissing(false);
+		await send?.(text);
+	}
 	const [sending, setSending] = useState(false);
 	const [error, setError] = useState("");
 	const ctx: InboundCtx = {
@@ -58,7 +83,7 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 			if (!send || sending) return;
 			setSending(true);
 			setError("");
-			void send(inboundText(row))
+			void resend()
 				.catch((e) => setError(getErrorMessage(e)))
 				.finally(() => setSending(false));
 		},
@@ -86,6 +111,11 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 				data-state={row.state}
 			>
 				{error && <p role="alert">{error}</p>}
+				{missing && (
+					<Button variant="text" size="sm" onClick={() => compose(row.text)}>
+						Edit excerpt
+					</Button>
+				)}
 				<div className="flex min-w-0 items-center gap-2 text-meta">
 					{tone === "delivered" ? (
 						<Mark id="inbound" state={row.source} word={source} />
@@ -166,11 +196,12 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 									key={e.id}
 									variant="text"
 									size="sm"
+									disabled={e.disabled}
 									onClick={e.onSelect}
 									data-testid={`inbound-${e.id}`}
 								>
 									{e.icon && <e.icon className="size-3" aria-hidden />}
-									{e.label}
+									{sending && e.id === "sendAgain" ? "Sending..." : e.label}
 								</Button>
 							),
 						)}

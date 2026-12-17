@@ -43,7 +43,8 @@ export function GitOutcome({
 
 	const comparison = result?.comparison;
 	const files = result?.conflicts ?? comparison?.files;
-	const sha = result?.mergeHead;
+	const attempt = result?.mergeAttempt;
+	const sha = attempt && result?.mergeHead;
 	return (
 		<Dialog
 			open
@@ -151,6 +152,7 @@ export function GitOutcome({
 									head,
 									expectedHead,
 									mergeHead: sha,
+									mergeAttempt: attempt,
 								},
 							});
 							if (outcome.error) throw new Error(outcome.message);

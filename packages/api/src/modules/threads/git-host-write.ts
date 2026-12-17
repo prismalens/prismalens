@@ -48,9 +48,11 @@ async function rememberTip(
 	url: string,
 	branch: string,
 	sha: string,
+	target = branch,
+	strict = false,
 ) {
 	setRemoteHead(cwd, {
-		branch,
+		branch: target,
 		remote: "origin",
 		exists: true,
 		sha,
@@ -58,9 +60,11 @@ async function rememberTip(
 		source: "ls-remote",
 		at: clock.now(),
 	});
-	if ((await localGit(cwd, ["remote", "get-url", "origin"])).trim() !== url)
+	if ((await localGit(cwd, ["remote", "get-url", "origin"])).trim() !== url) {
+		if (strict) throw new GitActionError("Check the origin URL.");
 		return;
-	const ref = "refs/remotes/origin/" + branch;
+	}
+	const ref = "refs/remotes/origin/" + target;
 	await localGit(cwd, ["update-ref", ref, sha]);
 	const upstream = (
 		await localGit(cwd, [
@@ -69,7 +73,11 @@ async function rememberTip(
 			"refs/heads/" + branch,
 		])
 	).trim();
-	if (upstream) return;
+	if (upstream) {
+		if (strict && upstream !== ref)
+			throw new GitActionError("The upstream changed.");
+		return;
+	}
 	// A single-branch clone needs a fetch mapping for the newly pushed branch
 	// before Git will accept its tracking ref as an upstream.
 	const fetch = (
@@ -82,7 +90,7 @@ async function rememberTip(
 		) &&
 		!mappings.some((line) => line.endsWith(":" + ref))
 	)
-		await localGit(cwd, ["remote", "set-branches", "--add", "origin", branch]);
+		await localGit(cwd, ["remote", "set-branches", "--add", "origin", target]);
 	await localGit(cwd, ["branch", "--set-upstream-to=" + ref, branch]);
 }
 export async function pushHead(
@@ -93,9 +101,31 @@ export async function pushHead(
 	credential: GitCredential,
 	signal?: AbortSignal,
 	restore = false,
+	upstream?: string,
 ) {
+	let target = branch;
+	if (restore) {
+		const tracked = (
+			await localGit(cwd, [
+				"for-each-ref",
+				"--format=%(upstream)",
+				"refs/heads/" + branch,
+			])
+		).trim();
+		const expected = tracked || "refs/remotes/origin/" + branch;
+		if (
+			!expected.startsWith("refs/remotes/origin/") ||
+			(upstream && expected !== "refs/remotes/" + upstream) ||
+			(await localGit(cwd, ["remote", "get-url", "origin"])).trim() !== url
+		)
+			throw new GitActionError(
+				"The upstream changed. Refresh the thread before restoring.",
+			);
+		target = expected.slice("refs/remotes/origin/".length);
+		await localGit(cwd, ["check-ref-format", "refs/heads/" + target]);
+	}
 	const env = await transport(cwd, url, credential);
-	const ref = "refs/heads/" + branch;
+	const ref = "refs/heads/" + target;
 	try {
 		const remote = await spawnGit(["ls-remote", "--refs", "--", url, ref], {
 			cwd,
@@ -103,11 +133,12 @@ export async function pushHead(
 			timeoutMs: 30000,
 		});
 		signal?.throwIfAborted();
-		if (restore && remote.stdout.trim())
+		const matches = remote.stdout.split(/\r?\n/).includes(sha + "\t" + ref);
+		if (restore && remote.stdout.trim() && !matches)
 			throw new GitActionError(
 				"The branch already exists. Compare it before pushing.",
 			);
-		if (!remote.stdout.split(/\r?\n/).includes(sha + "\t" + ref))
+		if (!matches)
 			await spawnGit(
 				[
 					"push",
@@ -120,7 +151,15 @@ export async function pushHead(
 				],
 				{ cwd, env, timeoutMs: GIT_TIMEOUT_MS },
 			);
-		await rememberTip(cwd, url, branch, sha).catch(() => {});
+		try {
+			await rememberTip(cwd, url, branch, sha, target, restore);
+		} catch {
+			if (restore)
+				throw new GitActionError(
+					"The remote branch exists, but local tracking failed. Retry Restore to finish tracking it.",
+				);
+		}
+		return target;
 	} catch (e) {
 		if (e instanceof GitActionError) throw e;
 		if (
@@ -225,7 +264,7 @@ export async function markReady(
 	number: number,
 	credential: GitCredential,
 ) {
-	const { github, endpoint, request } = hostApi(url, credential);
+	const { github, endpoint, request, path } = hostApi(url, credential);
 	const route = endpoint + "/" + number;
 	const current = await request(route);
 	const stale = new GitActionError(
@@ -237,10 +276,18 @@ export async function markReady(
 				node_id: z.string(),
 				state: z.string(),
 				draft: z.boolean(),
-				head: z.object({ ref: z.string() }),
+				head: z.object({
+					ref: z.string(),
+					repo: z.object({ full_name: z.string() }).nullish(),
+				}),
 			})
 			.parse(current);
-		if (pr.head.ref !== head || pr.state !== "open") throw stale;
+		if (
+			pr.head.repo?.full_name.toLowerCase() !== path.toLowerCase() ||
+			pr.head.ref !== head ||
+			pr.state !== "open"
+		)
+			throw stale;
 		if (!pr.draft) return;
 		const result = await request(
 			"/graphql",
@@ -269,11 +316,19 @@ export async function markReady(
 			.object({
 				state: z.string(),
 				source_branch: z.string(),
+				source_project_id: z.number().nullish(),
+				target_project_id: z.number().nullish(),
 				title: z.string(),
 				draft: z.boolean(),
 			})
 			.parse(current);
-		if (mr.source_branch !== head || mr.state !== "opened") throw stale;
+		if (
+			!mr.source_project_id ||
+			mr.source_project_id !== mr.target_project_id ||
+			mr.source_branch !== head ||
+			mr.state !== "opened"
+		)
+			throw stale;
 		if (!mr.draft) return;
 		const title = mr.title.replace(
 			/^(?:draft:|\[draft\]|\(draft\)|wip:|\[wip\]|\(wip\))\s*/i,

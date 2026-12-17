@@ -883,6 +883,44 @@ describe("repo-source.service", () => {
 			}, 30_000);
 		});
 
+		it("a tag deleted upstream no longer decorates the refreshed mirror's history", async () => {
+			const { bareDir, work } = makeBareRemote();
+			commitAndPush(work, "a.txt", "v1");
+			git(["tag", "v1"], work);
+			git(["push", "-q", "origin", "v1"], work);
+			const url = pathToFileURL(bareDir).href;
+			const src = { kind: "url" as const, source: url, defaultBranch: "main" };
+			const service = new RepoSourceService();
+			const first = join(tmp("pl-dest-"), "pl-tag1");
+			await service.snapshot(src, first, undefined, undefined, "tag1");
+			expect(git(["tag", "--list"], mirrorPathFor(url))).toBe("v1");
+			git(["push", "-q", "origin", ":refs/tags/v1"], work);
+
+			const second = join(tmp("pl-dest-"), "pl-tag2");
+			await service.snapshot(src, second, undefined, undefined, "tag2");
+
+			expect(git(["tag", "--list"], mirrorPathFor(url))).toBe("");
+			expect(git(["log", "-1", "--format=%D"], second)).not.toContain("tag: v1");
+			await releaseWorktreesIn(first);
+			await releaseWorktreesIn(second);
+		}, 30_000);
+
+		it("a configured branch deleted upstream fails the next check instead of answering from the stale local head", async () => {
+			const { bareDir, work } = makeBareRemote();
+			commitAndPush(work, "a.txt", "v1");
+			git(["push", "-q", "origin", "main:refs/heads/release"], work);
+			const url = pathToFileURL(bareDir).href;
+			const src = { kind: "url" as const, source: url, defaultBranch: "release" };
+			const service = new RepoSourceService();
+			expect((await service.validate(src)).branch).toBe("release");
+			git(["push", "-q", "origin", ":refs/heads/release"], work);
+
+			await expect(service.validate(src)).rejects.toThrow(/release/);
+			await expect(
+				service.snapshot(src, join(tmp("pl-dest-"), "pl-gone"), undefined, undefined, "gone"),
+			).rejects.toThrow(/release/);
+		}, 30_000);
+
 		it("a second commit pushed to the remote is picked up by the next snapshot()", async () => {
 			const { bareDir, work } = makeBareRemote();
 			commitAndPush(work, "a.txt", "v1");

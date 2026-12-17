@@ -86,8 +86,23 @@ export function useDetailsCard(o: {
 		context?.git?.repository && work?.name !== context.git.repository
 			? null
 			: context?.git;
-	const prs = o.pulls?.pullRequests ?? context?.pullRequests ?? [];
 	const branch = repo?.branch ?? null;
+	const url = workspace?.repos.find(
+		(r) => r.name === work?.name && r.sourceKind === "url",
+	)?.url;
+	const remote =
+		work?.gitRepo ??
+		url
+			?.replace(/^(?:https?:\/\/|ssh:\/\/)?(?:[^@/]+@)?[^/:]+[:/]/, "")
+			.replace(/\.git$/, "");
+	const host = url ? hostOfUrl(url) : work?.gitHost;
+	const prs = (o.pulls?.pullRequests ?? context?.pullRequests ?? []).filter(
+		(pr) =>
+			(!pr.headRef || pr.headRef === branch) &&
+			(remote
+				? pr.repo.toLowerCase() === remote.toLowerCase() && pr.host === host
+				: repos.length === 1),
+	);
 	const own = branchPr(prs, branch);
 	const step = context
 		? gitAction({
@@ -151,7 +166,22 @@ export function useDetailsCard(o: {
 	const ctx: DetailsCtx = {
 		base,
 		perform: (action) => {
-			if (!work || !branch) return;
+			if (!work) return;
+			if (action === "conflicts") {
+				o.execute?.(
+					{
+						action,
+						expectedHead: work.tip,
+						...(branch ? { head: branch } : {}),
+					},
+					work.name,
+				);
+				return;
+			}
+			if (!branch || (git && "branch" in git && branch !== git.branch)) {
+				toast({ title: "Refresh the branch first." });
+				return;
+			}
 			const expectedHead = work.tip;
 			const target = { head: branch, expectedHead };
 			if (action === "markReady") {
@@ -162,6 +192,8 @@ export function useDetailsCard(o: {
 					);
 			} else if (action === "update")
 				o.execute?.({ ...target, action, base }, work.name);
+			else if (action === "restore" && git?.state === "gone")
+				o.execute?.({ ...target, action, upstream: git.upstream }, work.name);
 			else o.execute?.({ ...target, action }, work.name);
 		},
 		gitDialog: (action) => {
@@ -171,10 +203,7 @@ export function useDetailsCard(o: {
 		git: git ?? null,
 
 		...(o.reread ? { reread: o.reread } : {}),
-		host:
-			own?.host ??
-			(work?.gitHost === "bitbucket" ? "other" : work?.gitHost) ??
-			hostOfUrl(workspace?.repos.find((r) => r.sourceKind === "url")?.url),
+		host: own?.host ?? (host === "bitbucket" ? "other" : host) ?? "other",
 		...(own ? { pr: { number: own.number, repo: own.repo } } : {}),
 		ask: compose,
 

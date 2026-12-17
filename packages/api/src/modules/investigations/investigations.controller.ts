@@ -47,7 +47,7 @@ import {
 	requireOwner,
 } from "../../core/auth/owner.js";
 import {
-	holdsRemoved,
+	hiddenWorkspaceRepo,
 	shownRepoUrl,
 	UNSHOWN_REPO,
 } from "../../core/harness/git-credential.js";
@@ -85,8 +85,7 @@ export function shownWorkspace(ws: RunWorkspace | null): RunWorkspace | null {
 				repos: ws.repos.map((r, i) => {
 					const url = shownRepoUrl(r.sourceKind, r.url);
 					// A run before #938 named a folder from its raw address, nested path or query included.
-					return url === UNSHOWN_REPO ||
-						holdsRemoved(r.url, `${r.name}\0${r.dir}`)
+					return hiddenWorkspaceRepo(r)
 						? { ...r, url, name: `repo-${i + 1}`, dir: UNSHOWN_REPO }
 						: { ...r, url };
 				}),

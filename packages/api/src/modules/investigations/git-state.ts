@@ -14,6 +14,7 @@ import {
 	type RunWorkspace,
 } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
+import { workspaceRepoName } from "../../core/harness/git-credential.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
@@ -116,7 +117,7 @@ async function remoteOf(dir: string, gitDir: string): Promise<GitState | null> {
 	const branch = await branchOfDir(gitDir);
 	if (!branch) return null;
 	const seen = remoteHeadOf(dir);
-	if (seen) return fromRemote(dir, branch, seen);
+
 	const out = await git(dir, [
 		"for-each-ref",
 		"--format=%(refname)%00%(upstream)%00%(upstream:track)",
@@ -129,6 +130,13 @@ async function remoteOf(dir: string, gitDir: string): Promise<GitState | null> {
 		.map((l) => l.split("\0"));
 	const local = rows.find((r) => r[0] === `refs/heads/${branch}`);
 	const upstream = local?.[1] ?? "";
+	if (
+		seen &&
+		(upstream
+			? short(upstream) === seen.remote + "/" + seen.branch
+			: seen.branch === branch)
+	)
+		return fromRemote(dir, branch, seen);
 	if (upstream && local?.[2] === "[gone]")
 		return { state: "gone", branch, upstream: short(upstream) };
 	const remote =
@@ -182,14 +190,16 @@ export function workspaceGitState(
 	now = clock.now(),
 ): Promise<GitState | null> {
 	if (!ws || !GIT_LAYOUTS.has(ws.layout)) return Promise.resolve(null);
-	const key = ws.repos.map((r) => r.dir).join("\0");
+	const key = JSON.stringify(
+		ws.repos.map((r, i) => [r.dir, workspaceRepoName(r, i)]),
+	);
 	const kept = cache.get(key);
 	if (kept && now - kept.at < TTL_MS) return kept.state;
 	const state = Promise.all(
-		ws.repos.map(async (r) => {
+		ws.repos.map(async (r, i) => {
 			const state = await readGitState(r.dir);
 			return state && ws.repos.length > 1
-				? { ...state, repository: r.name }
+				? { ...state, repository: workspaceRepoName(r, i) }
 				: state;
 		}),
 	).then(

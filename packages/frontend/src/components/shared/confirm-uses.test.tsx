@@ -286,6 +286,7 @@ const USES: Use[] = [
 					message: "Merge conflict",
 					conflicts: ["a.txt"],
 					mergeHead: "abc123",
+					mergeAttempt: "try1",
 				}}
 				abort={{
 					id: THREAD,
@@ -308,6 +309,7 @@ const USES: Use[] = [
 				head: "feat",
 				expectedHead: "def456",
 				mergeHead: "abc123",
+				mergeAttempt: "try1",
 			},
 		},
 		opener: () => buttonNamed("Abort merge"),

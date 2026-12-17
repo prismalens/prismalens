@@ -8,6 +8,7 @@ import {
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
+import { workspaceRepoName } from "../../core/harness/git-credential.js";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
@@ -103,11 +104,10 @@ export class GitActionsService {
 			return await this.dispatch.withAdmission(id, async () => {
 				const { repos, status, draft, borrowed, repositoryId } =
 					await this.workspace(id);
-				const repo = repository
-					? repos.find((r) => r.name === repository)
-					: repos.length === 1
-						? repos[0]
-						: undefined;
+				const matches = repository
+					? repos.filter((r, i) => workspaceRepoName(r, i) === repository)
+					: repos;
+				const repo = matches.length === 1 ? matches[0] : undefined;
 				if (!repo)
 					return failure(
 						repos.length
@@ -252,6 +252,11 @@ export class GitActionsService {
 						);
 					}
 				}
+				if (command.action === "conflicts") {
+					if (command.head && branch !== command.head)
+						return failure("The checked-out branch changed. Review it again.");
+					return conflictsOf(cwd);
+				}
 				if (command.action === "branch") {
 					if (branch !== command.branch) {
 						await createBranch(cwd, command.branch);
@@ -262,8 +267,8 @@ export class GitActionsService {
 				} else if (!branch || command.head !== branch)
 					return failure("The checked-out branch changed. Review it again.");
 				if (command.action === "abort")
-					return abortUpdate(cwd, sha, command.mergeHead);
-				if (command.action === "conflicts") return conflictsOf(cwd);
+					return abortUpdate(cwd, sha, command.mergeHead, command.mergeAttempt);
+
 				if (command.action === "createPr" && branch === command.base)
 					return failure("Choose a different base branch.");
 				if (!remote || !supported(url))
@@ -329,8 +334,17 @@ export class GitActionsService {
 								: await mergeBase(cwd, branch, sha, target, fetched);
 						}
 						if (command.action === "restore") {
-							await pushHead(cwd, url, branch, sha, credential, signal, true);
-							return { message: "Restored " + branch + "." };
+							const restored = await pushHead(
+								cwd,
+								url,
+								branch,
+								sha,
+								credential,
+								signal,
+								true,
+								command.upstream,
+							);
+							return { message: "Restored " + restored + "." };
 						}
 						await pushHead(cwd, url, branch, sha, credential, signal);
 						progress = "Pushed " + branch + ". ";

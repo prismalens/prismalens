@@ -27,7 +27,7 @@ import {
 	SessionOpeningSchema,
 	SeveritySchema,
 } from "@prismalens/contracts";
-import { urlHost } from "../../core/harness/git-credential.js";
+import { repoPath, urlHost } from "../../core/harness/git-credential.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
@@ -177,6 +177,26 @@ export class ThreadContextService {
 		private readonly pullRequests: PullRequestsService,
 		private readonly workspaces: RunWorkspacesService,
 	) {}
+
+	async inboundOriginal(id: string, messageId: string) {
+		const message = await this.prisma.threadMessage.findFirst({
+			where: { id: messageId, toId: id },
+			select: { text: true },
+		});
+		if (message) return message;
+		const wake = await this.prisma.threadWake.findFirst({
+			where: {
+				id: messageId,
+				investigationId: id,
+				kind: { in: ["agent", "pr_watch", "pr_status", "cron"] },
+			},
+			select: { payload: true, reason: true },
+		});
+		const summary = safeParseJsonObject(wake?.payload ?? null)?.summary;
+		return {
+			text: typeof summary === "string" ? summary : (wake?.reason ?? null),
+		};
+	}
 
 	async context(id: string, isHost: boolean): Promise<ThreadContext> {
 		const run = await this.prisma.investigation.findUnique({
@@ -337,23 +357,26 @@ export class ThreadContextService {
 						]),
 			),
 		);
-		const hosts = await Promise.all(
+		const remotes = await Promise.all(
 			raw.repos.map(async (r) => {
 				const url =
 					r.sourceKind === "url"
 						? r.url
 						: await originOf(r.dir).catch(() => "");
-				if (urlHost(url) === "bitbucket.org") return "bitbucket" as const;
-				const cli = supported(url);
-				return cli === "gh"
-					? ("github" as const)
-					: cli === "glab"
-						? ("gitlab" as const)
-						: url
-							? ("other" as const)
-							: null;
+				return url;
 			}),
 		);
+		const hosts = remotes.map((url) => {
+			if (urlHost(url) === "bitbucket.org") return "bitbucket" as const;
+			const cli = supported(url);
+			return cli === "gh"
+				? ("github" as const)
+				: cli === "glab"
+					? ("gitlab" as const)
+					: url
+						? ("other" as const)
+						: null;
+		});
 		const tips = await Promise.all(
 			raw.repos.map((r) =>
 				ws.layout === "folder" || ws.layout === "unmapped"
@@ -383,6 +406,10 @@ export class ThreadContextService {
 					name: r.name,
 					branch: tip.detached ? null : (live ?? r.branch ?? null),
 					gitHost: hosts[i],
+					gitRepo:
+						hosts[i] === "github" || hosts[i] === "gitlab"
+							? repoPath(remotes[i] ?? "")
+							: undefined,
 					dirty: dirty[i] == null ? undefined : !!dirty[i],
 					head: r.head,
 					...(r.from ? { from: r.from } : {}),

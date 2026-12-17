@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash } from "node:crypto";
-import { mkdtemp, open, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { rename, rm } from "@prismalens/config/held-files";
@@ -284,14 +284,7 @@ export async function compareTips(cwd: string, local: string, remote: string) {
 	};
 }
 
-export async function conflictsOf(cwd: string) {
-	const conflicts = (
-		await localGit(cwd, ["diff", "--name-only", "--diff-filter=U", "-z"])
-	)
-		.split("\0")
-		.filter(Boolean);
-	if (!conflicts.length)
-		throw new LocalRefusal("No unresolved files. Refresh the thread.");
+async function mergeIdentity(cwd: string) {
 	const mergeHead = (
 		await localGit(cwd, [
 			"rev-parse",
@@ -303,17 +296,48 @@ export async function conflictsOf(cwd: string) {
 			throw e;
 		})
 	).trim();
+	if (!mergeHead) return {};
+	// Git recreates MERGE_HEAD for each merge, even when the parents are identical.
+	const path = (
+		await localGit(cwd, ["rev-parse", "--git-path", "MERGE_HEAD"])
+	).trim();
+	const info = await stat(resolve(cwd, path), { bigint: true });
+	const mergeAttempt = createHash("sha256")
+		.update(
+			[info.dev, info.ino, info.birthtimeNs, info.ctimeNs, info.mtimeNs].join(
+				"/",
+			),
+		)
+		.digest("hex");
+	return { mergeHead, mergeAttempt };
+}
+
+export async function conflictsOf(cwd: string) {
+	const conflicts = (
+		await localGit(cwd, ["diff", "--name-only", "--diff-filter=U", "-z"])
+	)
+		.split("\0")
+		.filter(Boolean);
+	if (!conflicts.length)
+		throw new LocalRefusal("No unresolved files. Refresh the thread.");
 	return {
 		message: "Resolve conflicts",
 		conflicts,
-		mergeHead: mergeHead || undefined,
+		...(await mergeIdentity(cwd)),
 	};
 }
 
-export async function abortUpdate(cwd: string, sha: string, mergeHead: string) {
-	const current = await conflictsOf(cwd);
+export async function abortUpdate(
+	cwd: string,
+	sha: string,
+	mergeHead: string,
+	mergeAttempt: string,
+) {
+	const current = await mergeIdentity(cwd);
 	if (
 		current.mergeHead !== mergeHead ||
+		!mergeAttempt ||
+		current.mergeAttempt !== mergeAttempt ||
 		(await localGit(cwd, ["rev-parse", "ORIG_HEAD"])).trim() !== sha
 	)
 		throw new LocalRefusal("The merge changed. Review the current conflicts.");

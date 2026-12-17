@@ -364,12 +364,17 @@ export class RepoSourceService {
 				],
 				path,
 			);
+			await this.git(
+				["config", "--add", "remote.origin.fetch", "+refs/tags/*:refs/tags/*"],
+				path,
+			);
 			if (refresh) {
 				await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
 					cwd: path,
 					env,
 					timeoutMs: GIT_TIMEOUT_MS,
 				});
+				await writeFile(join(path, "prismalens-tracking"), "1");
 				const fetched = await readFile(join(path, "FETCH_HEAD"), "utf8");
 				tips = fetched
 					.split(/\r?\n/)
@@ -432,6 +437,8 @@ export class RepoSourceService {
 			const tracking = "refs/remotes/origin/" + branch;
 			// A cached mirror created before remote tracking refs still has only local heads.
 			if (await this.hasCommit(cwd, tracking)) at = tracking;
+			else if (existsSync(join(cwd, "prismalens-tracking")))
+				throw new Error("The upstream branch " + branch + " no longer exists.");
 		}
 		const { stdout: head } = await this.git(["rev-parse", at], cwd);
 		return { branch, head: head.trim() };

@@ -9,7 +9,7 @@ import type {
 	ReferenceRef,
 	ThreadContext,
 } from "@prismalens/contracts";
-import { act, type ReactNode } from "react";
+import { act, type ReactNode, useContext } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import {
 	afterEach,
@@ -20,15 +20,16 @@ import {
 	it,
 	vi,
 } from "vitest";
-import type {
-	SendEnvelope,
-	SendInterceptor,
-	SendReceipt,
-} from "@/lib/composer-send";
+import type { SendEnvelope, SendInterceptor } from "@/lib/composer-send";
 import type { AttachmentView } from "@/lib/investigation-events";
 import type { ComposerReply } from "./Composer";
+import { SendTurn } from "./send-turn";
 import { ThreadPage } from "./ThreadPage";
 
+/** What a child of the page reads from the SendTurn context. */
+const sendTurnProbe = vi.hoisted(() => ({
+	send: null as null | ((text: string) => Promise<unknown>),
+}));
 let capturedProps: {
 	onSend?: (
 		env: SendEnvelope,
@@ -97,6 +98,11 @@ vi.mock("./Composer", () => ({
 		return <div data-testid="composer" />;
 	},
 }));
+
+function SendTurnProbe() {
+	sendTurnProbe.send = useContext(SendTurn);
+	return null;
+}
 
 const slotState = vi.hoisted(() => ({
 	slots: {
@@ -300,7 +306,11 @@ vi.mock("@/components/investigation/Transcript", () => ({
 		edit?: { send: (seq: number, text: string) => void };
 	}) => {
 		rewindState.edit = props.edit ?? null;
-		return <div data-testid="transcript" />;
+		return (
+			<div data-testid="transcript">
+				<SendTurnProbe />
+			</div>
+		);
 	},
 }));
 
@@ -407,6 +417,7 @@ beforeEach(() => {
 	rewindState.edit = null;
 	rewindState.onKept = null;
 	slotState.slots.interceptors = [];
+	sendTurnProbe.send = null;
 	sendMessage.mockClear();
 	forkThread.mockClear();
 	navigate.mockClear();
@@ -532,6 +543,34 @@ describe("ThreadPage send handling (#1024)", () => {
 
 		expect(receipt).toEqual({ result: "deferred" });
 		expect(sendMessage).not.toHaveBeenCalled();
+	});
+
+	it("sends a generated chat instruction straight through, past a free-text question interceptor", async () => {
+		const answered = vi.fn();
+		const interceptor = vi.fn(async (env: SendEnvelope) => {
+			answered(env.text);
+			return { result: "sent" as const };
+		});
+		slotState.slots.interceptors = [interceptor];
+		await act(async () => {
+			root.render(<ThreadPage id="inv-1" />);
+		});
+
+		const sendTurn = sendTurnProbe.send;
+		if (!sendTurn) throw new Error("no SendTurn context reached the child");
+		const instruction = "Resolve the merge conflicts in src/a.ts.";
+		await act(async () => {
+			await sendTurn(instruction);
+		});
+
+		expect(sendMessage).toHaveBeenCalledTimes(1);
+		expect(sendMessage).toHaveBeenCalledWith(instruction, "queue", {
+			attachments: [],
+			kind: "chat",
+			fields: {},
+		});
+		expect(interceptor).not.toHaveBeenCalled();
+		expect(answered).not.toHaveBeenCalled();
 	});
 
 	describe("the next message's model and effort (#1024)", () => {

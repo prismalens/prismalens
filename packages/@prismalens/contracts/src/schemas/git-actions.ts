@@ -40,11 +40,20 @@ export const GitCommandSchema = z
 			head: ref,
 			number: z.number().int().positive(),
 		}),
-		z.object({ action: z.literal("restore"), head: ref }),
+		z.object({
+			action: z.literal("restore"),
+			head: ref,
+			upstream: ref.optional(),
+		}),
 		z.object({ action: z.literal("compare"), head: ref }),
 		z.object({ action: z.literal("update"), head: ref, base: ref }),
-		z.object({ action: z.literal("abort"), head: ref, mergeHead: ref }),
-		z.object({ action: z.literal("conflicts"), head: ref }),
+		z.object({
+			action: z.literal("abort"),
+			head: ref,
+			mergeHead: ref,
+			mergeAttempt: ref,
+		}),
+		z.object({ action: z.literal("conflicts"), head: ref.optional() }),
 		CreatePrSchema.extend({ action: z.literal("createPr") }),
 	])
 	.and(
@@ -68,6 +77,7 @@ export const GitResultSchema = z.object({
 		.optional(),
 	conflicts: z.array(z.string()).optional(),
 	mergeHead: z.string().optional(),
+	mergeAttempt: z.string().optional(),
 	preview: z
 		.object({
 			files: z.array(z.string()),

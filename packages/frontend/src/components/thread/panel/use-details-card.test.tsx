@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContext } from "@prismalens/contracts";
+import type {
+	PullRequest,
+	RunWorkspace,
+	ThreadContext,
+} from "@prismalens/contracts";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -264,5 +268,160 @@ describe("useDetailsCard repository choice", () => {
 		expect(pick("B")?.getAttribute("aria-pressed")).toBe("true");
 		await act(async () => root.unmount());
 		host.remove();
+	});
+});
+
+describe("useDetailsCard two repositories on one head branch", () => {
+	const shared = (over: Partial<Repo> & { name: string }) =>
+		repo({
+			branch: "feat/shared",
+			detached: false,
+			ahead: 1,
+			additions: 0,
+			deletions: 0,
+			gitHost: "github",
+			...over,
+		});
+	const A = shared({ name: "A", tip: "tipA", from: "release" });
+	const B = shared({ name: "B", tip: "tipB" });
+	// Only A's repository has a pull request, and it targets release.
+	const prA = {
+		id: "pr-a",
+		number: 7,
+		repo: "o/a",
+		host: "github",
+		url: "https://github.com/o/a/pull/7",
+		source: "user",
+		state: "open",
+		headRef: "feat/shared",
+		baseRef: "release",
+		conflicts: false,
+		checks: { state: "passing" },
+	} as unknown as PullRequest;
+	const workspace = {
+		layout: "multi",
+		cwd: "/w",
+		repos: ["A:https://github.com/o/a.git", "B:https://gitlab.com/o/b.git"].map(
+			(s) => ({
+				name: s.slice(0, 1),
+				dir: `/w/${s.slice(0, 1)}`,
+				sourceKind: "url",
+				url: s.slice(2),
+				subPath: null,
+				connectionId: null,
+				head: "aaa",
+				branch: "feat/shared",
+				services: [],
+			}),
+		),
+	} as unknown as RunWorkspace;
+
+	async function setup() {
+		const execute = vi.fn();
+		const out = {
+			current: undefined as unknown as ReturnType<typeof useDetailsCard>,
+		};
+		function Card() {
+			out.current = useDetailsCard({
+				threadId: "t1",
+				execute,
+				context: contextOf([A, B]),
+				workspace,
+				pulls: { pullRequests: [prA], statusEnabled: true },
+				terminal: false,
+				openPr: vi.fn(),
+				openTerminal: vi.fn(),
+			});
+			return out.current.actions;
+		}
+		const host = document.createElement("div");
+		document.body.appendChild(host);
+		const root = createRoot(host);
+		await act(async () => root.render(<Card />));
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const pick = (name: string) =>
+			[...host.querySelectorAll("fieldset button")].find(
+				(b) => b.textContent === name,
+			) as HTMLButtonElement;
+		return { out, execute, pick, host, root };
+	}
+
+	it("gives the repository its own host URL, base and pull request, and none of the other's", async () => {
+		const { out, pick, host, root } = await setup();
+
+		expect(out.current.ctx).toMatchObject({
+			base: "release",
+			host: "github",
+			pr: { number: 7, repo: "o/a" },
+		});
+
+		await act(async () => pick("B").click());
+
+		expect(out.current.ctx.host).toBe("gitlab");
+		expect(out.current.ctx.base).toBe("main");
+		expect(out.current.ctx.pr).toBeUndefined();
+		await act(async () => root.unmount());
+		host.remove();
+	});
+
+	it("scopes B's own actions to B: update targets B's base, create-PR is offered, mark-ready is not", async () => {
+		const { out, execute, pick, host, root } = await setup();
+
+		await act(async () => pick("B").click());
+		await act(async () => out.current.ctx.perform?.("update"));
+
+		expect(execute).toHaveBeenCalledWith(
+			{
+				head: "feat/shared",
+				expectedHead: "tipB",
+				action: "update",
+				base: "main",
+			},
+			"B",
+		);
+		expect(out.current.ctx.facts.is).toMatchObject({
+			createPr: true,
+			markReady: false,
+		});
+		await act(async () => root.unmount());
+		host.remove();
+	});
+});
+
+describe("useDetailsCard detached conflicts", () => {
+	it("dispatches the conflicts action for the detached repository with its head omitted", async () => {
+		const execute = vi.fn();
+		const out = {
+			current: undefined as unknown as ReturnType<typeof useDetailsCard>,
+		};
+		const context = {
+			...contextOf([repo({ name: "api", tip: "bbb" })]),
+			git: { state: "conflict", op: "merge", files: ["a.ts"], count: 1 },
+		} as unknown as ThreadContext;
+		function Card() {
+			out.current = useDetailsCard({
+				threadId: "t1",
+				execute,
+				context,
+				workspace: null,
+				pulls: undefined,
+				terminal: false,
+				openPr: vi.fn(),
+				openTerminal: vi.fn(),
+			});
+			return null;
+		}
+		const root = createRoot(document.createElement("div"));
+		await act(async () => root.render(<Card />));
+
+		await act(async () => out.current.ctx.perform?.("conflicts"));
+
+		expect(execute).toHaveBeenCalledWith(
+			{ action: "conflicts", expectedHead: "bbb" },
+			"api",
+		);
+		await act(async () => root.unmount());
 	});
 });

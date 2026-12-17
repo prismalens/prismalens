@@ -392,6 +392,12 @@ export class ThreadsController {
 				},
 			),
 
+			inboundOriginal: implement(threadsContract.inboundOriginal).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.context.inboundOriginal(input.id, input.messageId);
+				},
+			),
 			gitAction: implement(threadsContract.gitAction).handler(
 				({ input, context }) => {
 					requireOperate(context.request);
