@@ -13,7 +13,6 @@ import { Readable } from "node:stream";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
 
-import { NODE_FLOOR } from "./node-floor.mjs";
 import { networkSettings } from "./npm-network.mjs";
 
 export { networkSettings, parseNpmrc, readNpmConfig } from "./npm-network.mjs";
@@ -420,7 +419,7 @@ function applyNetwork(settings) {
 	if (settings.HTTPS_PROXY) {
 		if (!http.setGlobalProxyFromEnv)
 			throw new LauncherError(
-				`downloading through a proxy needs Node ${NODE_FLOOR} or later (http.setGlobalProxyFromEnv); this is ${process.version}`,
+				`downloading through a proxy needs Node 24.15 or later (http.setGlobalProxyFromEnv); this is ${process.version}`,
 			);
 		http.setGlobalProxyFromEnv({ ...process.env, ...settings });
 	}
@@ -1266,7 +1265,7 @@ export function skewMessage(dbFile, want, skew, current) {
 export function help(release, root, target) {
 	return `PrismaLens launcher ${release.version}
 
-The npm launcher needs Node.js ${NODE_FLOOR} or later; proxy downloads use
+The npm launcher needs Node.js 24.15.0 or later; proxy downloads use
 http.setGlobalProxyFromEnv. pl doctor checks the bundled runtime separately.
 
 On first run it downloads PrismaLens ${release.version} (about 100 MB) for

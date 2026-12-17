@@ -53,10 +53,6 @@ export function installLauncher(dir, version = "0.5.6", pins = undefined) {
 		join(HERE, "../../packages/@prismalens/config/src/npm-network.mjs"),
 		join(bin, "npm-network.mjs"),
 	);
-	copyFileSync(
-		join(HERE, "../../packages/@prismalens/config/src/node-floor.mjs"),
-		join(bin, "node-floor.mjs"),
-	);
 	copyFileSync(join(HERE, "ini.cjs"), join(bin, "ini.cjs"));
 	const manifest = launcherManifest(
 		{ name: "prismalens", version: "0.0.0", license: "Apache-2.0" },

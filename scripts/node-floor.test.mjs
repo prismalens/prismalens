@@ -11,7 +11,6 @@ import { fileURLToPath } from "node:url";
 import {
 	belowNodeFloor,
 	NODE_FLOOR,
-	nodeFloorRefusal,
 } from "../packages/@prismalens/config/src/node-floor.mjs";
 import { launcherManifest } from "./pack-launcher.mjs";
 
@@ -46,13 +45,6 @@ test("belowNodeFloor refuses 24.14.x and below, accepts 24.15.0 and later, with 
 	});
 });
 
-test("the refusal names the floor and the version in use", () => {
-	assert.equal(
-		nodeFloorRefusal("24.14.1"),
-		`PrismaLens requires Node.js ${NODE_FLOOR} or later; this is 24.14.1. Download: https://nodejs.org/en/download`,
-	);
-});
-
 test("every package.json that declares engines.node (bar those published on their own) states NODE_FLOOR", () => {
 	const files = execFileSync(
 		"git",
@@ -83,9 +75,21 @@ test("every package.json that declares engines.node (bar those published on thei
 	);
 });
 
-test("the launcher manifest and the docs say the floor", () => {
+test("the launcher manifest, its own check and the docs say the floor", () => {
 	const manifest = launcherManifest({ name: "prismalens", version: "1.0.0" });
 	assert.equal(manifest.engines.node, `>=${NODE_FLOOR}`);
+	const [major, minor] = NODE_FLOOR.split(".");
+	// The launcher ships as dependency-free files held to a byte budget, so it carries the floor as literals.
+	const entry = read("scripts/launcher/prismalens.mjs");
+	assert.ok(
+		entry.includes(
+			`major < ${major} || (major === ${major} && minor < ${minor})`,
+		),
+	);
+	assert.ok(entry.includes(`Node.js ${NODE_FLOOR} or later`));
+	const launcher = read("scripts/launcher/launcher.mjs");
+	assert.ok(launcher.includes(`Node.js ${NODE_FLOOR} or later`));
+	assert.ok(launcher.includes(`Node ${major}.${minor} or later`));
 	for (const file of [
 		"README.md",
 		"packages/cli/README.md",

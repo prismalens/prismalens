@@ -37,8 +37,6 @@ const SOURCES = {
 	"dist/bin/npm-network.mjs":
 		"../../packages/@prismalens/config/src/npm-network.mjs",
 	"dist/bin/ini.cjs": "ini.cjs",
-	"dist/bin/node-floor.mjs":
-		"../../packages/@prismalens/config/src/node-floor.mjs",
 };
 const DOCS = ["README.md", "LICENSE", "NOTICE"];
 export const ENTRIES = ["package.json", ...Object.keys(SOURCES), ...DOCS]
