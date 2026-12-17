@@ -59,9 +59,8 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		await expect(palette.getByTestId("palette-tab-incidents")).toHaveCount(0);
 		await page.keyboard.press("Escape");
 		await expect(palette).toBeHidden();
-		await page.getByTestId("composer-input").fill("/no");
-		await page.getByTestId("composer-slash-note").click();
-		await expect(page.getByTestId("composer-note")).toHaveText("Note only");
+		await page.getByTestId("composer-input").fill("/in");
+		await page.getByTestId("composer-slash-investigate").click();
 		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
 			"aria-pressed",
 			"true",
@@ -69,7 +68,7 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		const title = `Checkout returns 502 ${Date.now()}`;
 		await page.getByTestId("composer-input").fill(title);
 		await page.getByTestId("composer-input").press("Enter");
-		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}\/conversation$/, {
+		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}\/conversation\?/, {
 			timeout: 30_000,
 		});
 		const list = (await (

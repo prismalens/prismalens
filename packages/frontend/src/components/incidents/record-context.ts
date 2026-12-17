@@ -2,10 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
-import type {
-	IncidentWithRelations,
-	TimelineEntryWithRelations,
-} from "@prismalens/contracts";
+import type { IncidentWithRelations } from "@prismalens/contracts";
 import { createContext, useContext } from "react";
 import type { InvestigationRun } from "@/components/investigation/useInvestigationRun";
 import type { messageContext } from "@/lib/composer-send";
@@ -14,15 +11,6 @@ import type { RunVerb } from "@/lib/run-verb";
 export type RunRef = NonNullable<
 	IncidentWithRelations["investigations"]
 >[number];
-
-/**
- * The newest investigation (not an Ask) whose report named a cause: a later report
- * that names none does not erase it (#673 w7-7). With no named cause, the newest report.
- */
-export function reportedRun(runs: RunRef[]): RunRef | null {
-	const reported = runs.filter((r) => r.kind !== "chat" && r.hasReport);
-	return reported.find((r) => r.rootCause) ?? reported[0] ?? null;
-}
 
 /** `?thread=new`: the draft of a run not sent yet (#673). */
 export const DRAFT = "new";
@@ -96,17 +84,6 @@ export interface IncidentRecord {
 	/** Asks without gathering: a chat run (POST /incidents/{id}/chat). */
 	chat: (start: RunStart & { text: string }) => Promise<void>;
 	isStarting: boolean;
-	openClose: () => void;
-	openEditCause: () => void;
-	openReopen: () => void;
-	addNote: (
-		text: string,
-		onDone?: () => void,
-		onError?: (error: unknown) => void,
-	) => void;
-	isSavingNote: boolean;
-	timeline: TimelineEntryWithRelations[];
-	timelineLoading: boolean;
 }
 
 export const IncidentRecordContext = createContext<IncidentRecord | null>(null);

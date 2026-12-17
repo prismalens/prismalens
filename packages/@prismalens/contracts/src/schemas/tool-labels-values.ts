@@ -253,6 +253,16 @@ export const PL_TOOL_FACES = {
 		},
 		tally: ["wake", "wakes", "scheduled"],
 	},
+	pl_pr_create: {
+		kind: "watch",
+		label: {
+			step: "Created a pull request",
+			ask: "Create a pull request",
+			running: "Creating a pull request",
+			done: "Created",
+		},
+		tally: ["PR", "PRs", "created"],
+	},
 	pl_pr_link: {
 		kind: "watch",
 		label: {

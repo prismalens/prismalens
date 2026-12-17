@@ -569,8 +569,7 @@ export const listGallery: GallerySection[] = [
 	},
 	{
 		id: "incident-header-menu",
-		title:
-			"An incident page's ⋯: details, runs, Resolve, severity and the rest",
+		title: "An incident page's ⋯: details, new runs and the report's export",
 		render: () => (
 			<div className="flex justify-end" style={{ height: 520 }}>
 				<SurfaceMore id="incident.header" ctx={INCIDENT_CTX} open align="end" />
@@ -595,23 +594,13 @@ const INCIDENT_CTX: IncidentCtx = {
 	toggleDetails: noop,
 	detailsLabel: "Run details",
 	newConversation: noop,
-	resolve: noop,
-	note: noop,
-	statusUpdate: noop,
-	setSeverity: noop,
-	severity: "high",
 	investigateAgain: noop,
-	merge: noop,
 	exportReport: noop,
 	openMerged: noop,
-	editCause: noop,
 	facts: {
 		is: {
 			hasRun: true,
-			resolvable: true,
-			severityEditable: true,
 			canInvestigateAgain: true,
-			canMerge: true,
 			hasReport: true,
 		},
 	},

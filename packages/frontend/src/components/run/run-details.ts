@@ -18,7 +18,6 @@ export type DetailTone = "ok" | "live" | "warn" | "danger";
 
 /** Where a row's link leaves for; a step jump stays on the page. */
 export type DetailLink =
-	| { kind: "overview" }
 	/** In-page: opens the hypotheses card's larger preview. */
 	| { kind: "hypotheses" }
 	| { kind: "run"; id: string }
@@ -382,13 +381,7 @@ function reportSections(
 	if (report.nextSteps.length)
 		out.push({
 			title: "Agent's suggested next steps",
-			rows: report.nextSteps.map((s, i) => ({
-				text: s.title,
-				sub: s.detail,
-				...(i === 0
-					? { link: { kind: "overview" } as const, action: "Stop the impact" }
-					: {}),
-			})),
+			rows: report.nextSteps.map((s) => ({ text: s.title, sub: s.detail })),
 		});
 	return out;
 }

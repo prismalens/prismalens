@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * A run's page, an Ask's, or a new conversation (#811), with the record and dialogs it reads.
+ * A run's page, an Ask's, or a new conversation (#811), with the record it reads.
  * The run is the one in the URL, else the one just started, else the latest. `#step-N` opens a step, `?call=`
  * a cited tool call, `?file=` a cited file at the run's commit, `?panel=` the right panel's tab (#973).
  */
@@ -10,8 +10,6 @@ import { isWorkflowLive } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { ReopenDialog } from "@/components/incidents/ReopenDialog";
-import { ResolveDialog } from "@/components/incidents/ResolveDialog";
 import {
 	DRAFT,
 	type DraftChoice,
@@ -25,12 +23,7 @@ import { RunPage } from "@/components/run/RunPage";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import {
-	timelineKeys,
-	useCreateTimelineEntry,
-	useInvestigationReadiness,
-	useTimeline,
-} from "@/lib/api/hooks";
+import { useInvestigationReadiness } from "@/lib/api/hooks";
 import { incidentKeys } from "@/lib/api/hooks/use-incidents-orpc";
 import { investigationKeys } from "@/lib/api/hooks/use-investigations-orpc";
 import { orpc } from "@/lib/api/orpc-client";
@@ -91,8 +84,6 @@ function IncidentConversation() {
 		error,
 		refetch,
 	} = useQuery(orpc.incidents.get.queryOptions({ input: { id } }));
-	const { data: timeline = [], isLoading: timelineLoading } = useTimeline(id);
-	const createNote = useCreateTimelineEntry();
 
 	const [startedId, setStartedId] = useState<string | null>(null);
 	const [drafts, setDrafts] = useState<Record<string, DraftState>>(() => ({
@@ -129,14 +120,8 @@ function IncidentConversation() {
 	const investigationId = draft ? null : selected;
 	const run = useInvestigationRun(investigationId);
 
-	// Resolve and Reopen each write a Timeline entry (#673 walk 4).
-	const invalidateIncident = () =>
-		Promise.all([
-			queryClient.invalidateQueries({ queryKey: incidentKeys.all() }),
-			queryClient.invalidateQueries({ queryKey: timelineKeys.all() }),
-		]);
 	const onStarted = (runId: string | undefined) => {
-		invalidateIncident();
+		queryClient.invalidateQueries({ queryKey: incidentKeys.all() });
 		queryClient.invalidateQueries({ queryKey: investigationKeys.all() });
 		setDraft({ text: "", choice: undefined, verb: undefined, files: [] });
 		if (!runId) return;
@@ -152,46 +137,6 @@ function IncidentConversation() {
 		orpc.incidents.investigate.mutationOptions(),
 	);
 	const chatMutation = useMutation(orpc.incidents.chat.mutationOptions());
-	const failed = (title: string) => (err: unknown) =>
-		toast({
-			title,
-			description: getErrorMessage(err),
-			variant: "destructive",
-		});
-	const [closeOpen, setCloseOpen] = useState(false);
-	const closeMutation = useMutation({
-		...orpc.incidents.close.mutationOptions(),
-		onSuccess: () => {
-			setCloseOpen(false);
-			return invalidateIncident();
-		},
-		onError: failed("Not resolved"),
-	});
-	const cancelMutation = useMutation({
-		...orpc.investigations.cancel.mutationOptions(),
-		onSuccess: () =>
-			queryClient.invalidateQueries({ queryKey: investigationKeys.all() }),
-		onError: failed("Stop did not reach the investigation"),
-	});
-	const [editOpen, setEditOpen] = useState(false);
-	const editCause = useMutation({
-		...orpc.incidents.update.mutationOptions(),
-		onSuccess: () => {
-			setEditOpen(false);
-			return invalidateIncident();
-		},
-		onError: failed("Cause not saved"),
-	});
-	const [reopenOpen, setReopenOpen] = useState(false);
-	const reopenMutation = useMutation({
-		...orpc.incidents.update.mutationOptions(),
-		onSuccess: () => {
-			setReopenOpen(false);
-			return invalidateIncident();
-		},
-		onError: failed("Not reopened"),
-	});
-
 	const liveRun =
 		runs.find(
 			(r) =>
@@ -267,23 +212,6 @@ function IncidentConversation() {
 				onStarted(data.investigationId);
 			},
 			isStarting: investigateMutation.isPending || chatMutation.isPending,
-			openClose: () => setCloseOpen(true),
-			openEditCause: () => setEditOpen(true),
-			openReopen: () => setReopenOpen(true),
-			addNote: (text, onDone, onError) =>
-				createNote.mutate(
-					{ incidentId: id, title: text, type: "comment", source: "user" },
-					{
-						onSuccess: () => onDone?.(),
-						onError: (error) => {
-							failed("Note not saved")(error);
-							onError?.(error);
-						},
-					},
-				),
-			isSavingNote: createNote.isPending,
-			timeline,
-			timelineLoading,
 		};
 	}, [
 		incident,
@@ -300,9 +228,6 @@ function IncidentConversation() {
 		blockedReason,
 		investigateMutation.isPending,
 		chatMutation.isPending,
-		createNote.isPending,
-		timeline,
-		timelineLoading,
 		id,
 	]);
 
@@ -341,41 +266,6 @@ function IncidentConversation() {
 				<div className="min-h-0 flex-1">
 					<RunPage />
 				</div>
-				<ReopenDialog
-					open={reopenOpen}
-					onOpenChange={setReopenOpen}
-					incidentNumber={incident.number}
-					isPending={reopenMutation.isPending}
-					onConfirm={() =>
-						reopenMutation.mutate({ id, status: "investigating" })
-					}
-				/>
-				<ResolveDialog
-					open={closeOpen}
-					onOpenChange={setCloseOpen}
-					incident={incident}
-					isPending={closeMutation.isPending || cancelMutation.isPending}
-					onConfirm={(cause) => {
-						const closeIt = () => closeMutation.mutate({ id, ...cause });
-						// Stop the live turn first, so it does not report into a resolved incident (#673 w59).
-						if (!liveRun) return closeIt();
-						cancelMutation.mutate({ id: liveRun.id }, { onSuccess: closeIt });
-					}}
-				/>
-				<ResolveDialog
-					mode="edit"
-					open={editOpen}
-					onOpenChange={setEditOpen}
-					incident={incident}
-					isPending={editCause.isPending}
-					onConfirm={(cause) =>
-						editCause.mutate({
-							id,
-							actualCause: cause.actualCause ?? "",
-							actualCauseCategory: cause.actualCauseCategory ?? null,
-						})
-					}
-				/>
 			</div>
 		</IncidentRecordContext.Provider>
 	);

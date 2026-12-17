@@ -12,7 +12,6 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
-	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -38,6 +37,7 @@ import {
 	NO_MODE_KEY,
 } from "@prismalens/config/harness";
 import type { HarnessLaunch } from "@prismalens/config/harness-selection";
+import { rmSync } from "@prismalens/config/held-files";
 import {
 	type AcpOfferedEffort,
 	type AcpOfferedMode,

@@ -7,13 +7,7 @@
  * the run (#918). The checkout is agent-host's workspace (#916), made and
  * released under the user's run workspace settings (#925): global, overridden per service.
  */
-import {
-	existsSync,
-	lstatSync,
-	readdirSync,
-	readFileSync,
-	rmSync,
-} from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { Logger } from "@nestjs/common";
@@ -36,6 +30,7 @@ import {
 } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
 import { agentCommand } from "@prismalens/config/harness";
+import { rmSync } from "@prismalens/config/held-files";
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type RunWorkspaceOverride,

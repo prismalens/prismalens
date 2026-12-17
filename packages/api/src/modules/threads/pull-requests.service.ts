@@ -327,6 +327,7 @@ export class PullRequestsService implements OnModuleInit {
 		url: string,
 		/** `agent` when its `pl_pr_link` tool asked (#1024 spec B). */
 		source: "user" | "agent" = "user",
+		selected?: Remote,
 	): Promise<PullRequest> {
 		await this.requireThread(investigationId);
 		const pr = parsePrUrl(url);
@@ -334,7 +335,10 @@ export class PullRequestsService implements OnModuleInit {
 			throw new ORPCError("BAD_REQUEST", {
 				message: "That is not a pull request or merge request URL.",
 			});
-		const remote = trustedRemote(pr, await this.remotes());
+		const remote = trustedRemote(
+			pr,
+			selected ? [selected] : await this.remotes(),
+		);
 		if (!remote)
 			throw new ORPCError("BAD_REQUEST", {
 				message: `That ${prHostTerms(pr.shape).changeRequest} is not on a repository PrismaLens knows. Add the repository first.`,
@@ -436,18 +440,31 @@ export class PullRequestsService implements OnModuleInit {
 		const existing = await this.prisma.pullRequest.findUnique({
 			where: { investigationId_url: { investigationId, url: pr.url } },
 		});
-		if (existing) return existing;
-		const row = await this.prisma.pullRequest.create({
-			data: {
-				investigationId,
-				repositoryId: remote.repositoryId,
-				host: pr.shape,
-				repo: pr.repo,
-				url: pr.url,
-				number: pr.number,
-				source,
-			},
-		});
+		if (
+			existing &&
+			(await this.prisma.investigationEvent.findFirst({
+				where: {
+					investigationId,
+					branchId: LINKS_BRANCH,
+					event: { contains: existing.id },
+				},
+				select: { id: true },
+			}))
+		)
+			return existing;
+		const row =
+			existing ??
+			(await this.prisma.pullRequest.create({
+				data: {
+					investigationId,
+					repositoryId: remote.repositoryId,
+					host: pr.shape,
+					repo: pr.repo,
+					url: pr.url,
+					number: pr.number,
+					source,
+				},
+			}));
 		const seq = (await this.investigations.lastEventSeq(investigationId)) + 1;
 		await this.investigations.appendEvents(investigationId, [
 			{
@@ -1335,7 +1352,19 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	/** Every configured repository's remote, a folder's from its `origin`; cached 60 s. */
-	remotes(): Promise<Remote[]> {
+	remotes(
+		repo?: RunWorkspace["repos"][number],
+		repositoryId?: string,
+	): Promise<Remote[]> {
+		if (repo)
+			return this.loadRemotes({
+				sourceKind: repo.sourceKind,
+				url: repo.url,
+				subPath: repo.subPath,
+				...(repositoryId
+					? { id: repositoryId }
+					: { connectionId: repo.connectionId }),
+			});
 		const hit = this.remotesCache;
 		if (hit && clock.now() - hit.at < PR_CACHE_MS) return hit.value;
 		const value = this.loadRemotes();
@@ -1351,8 +1380,15 @@ export class PullRequestsService implements OnModuleInit {
 		this.remotesCache = null;
 	}
 
-	private async loadRemotes(): Promise<Remote[]> {
+	private async loadRemotes(where?: {
+		sourceKind: string;
+		url: string;
+		subPath: string | null;
+		id?: string;
+		connectionId?: string | null;
+	}): Promise<Remote[]> {
 		const repos = await this.prisma.repository.findMany({
+			where,
 			select: {
 				id: true,
 				sourceKind: true,

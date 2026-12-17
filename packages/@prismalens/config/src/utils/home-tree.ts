@@ -8,9 +8,10 @@
 
 import { execFile } from "node:child_process";
 import { type Dirent, lstatSync, mkdirSync, readdirSync } from "node:fs";
-import { open, unlink, writeFile } from "node:fs/promises";
+import { open, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { unlink } from "../held-files.js";
 import { ensureAppDataDir } from "./app-data.js";
 import {
 	type CleanMode,

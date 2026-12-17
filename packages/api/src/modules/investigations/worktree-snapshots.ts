@@ -14,13 +14,12 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
-	rename,
-	rm,
 	writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homeTree } from "@prismalens/config";
+import { rename, rm } from "@prismalens/config/held-files";
 import {
 	CommitShaSchema,
 	isSafeRepoPath,

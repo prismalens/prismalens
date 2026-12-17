@@ -19,7 +19,7 @@ Feature: Phone
     Then I am on Home after the chevron
 
   Scenario: Log incident from the phone
-    When I choose Note on Home for a service
+    When I choose Investigate on Home for a service
     Then Home opens with Incident on and fits the screen without sideways scrolling
 
   Scenario: Settings on the phone lands on its sections

@@ -590,7 +590,6 @@ export function DockedComposer({
 					live ? () => run.stop({ onError: stopFailed(toast) }) : undefined
 				}
 				undeliverable={run.undeliverable}
-				onSaveAsNote={(text) => record.addNote(text, run.clearUndeliverable)}
 				above={above}
 				floating={floating}
 				footer={slots?.composerFooter}

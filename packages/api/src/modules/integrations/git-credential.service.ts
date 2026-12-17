@@ -183,17 +183,19 @@ export class GitCredentialService {
 		ref: GitRepoRef,
 		refresh = false,
 		purpose: "repository" | "api" = "repository",
+		excluded?: ReadonlySet<string>,
 	): Promise<CheckedAccess> {
 		const key = [ref.sourceKind, ref.url, ref.pick].join("\0");
 		const cacheKey = purpose === "repository" ? key : key + "\0api";
 		const hit = this.checks.get(cacheKey);
 		if (refresh) this.checks.delete(key + "\0api");
 		if (!refresh && hit && clock.now() - hit.at < 30_000) return hit.value;
-		const value = this.walk(ref, purpose).catch(
+		const value = this.walk(ref, purpose, excluded).catch(
 			(error: unknown): CheckedAccess => ({
 				credential: new GitCredential(PUBLIC),
 				access: {
-					state: error instanceof GitFailure ? "denied" : "unknown",
+					state:
+						error instanceof GitFailure && !excluded ? "denied" : "unknown",
 					fix:
 						error instanceof GitFailure
 							? error.message
@@ -201,6 +203,7 @@ export class GitCredentialService {
 				},
 			}),
 		);
+		if (excluded) return value;
 		if (this.checks.size >= 128) this.checks.clear();
 		this.checks.set(cacheKey, { at: clock.now(), value });
 		// Only a completed check can suggest a credential. Git never waits on an API probe.
@@ -310,6 +313,7 @@ export class GitCredentialService {
 	private async walk(
 		ref: GitRepoRef,
 		purpose: "repository" | "api",
+		excluded?: ReadonlySet<string>,
 	): Promise<CheckedAccess> {
 		const folder = ref.sourceKind === "folder";
 		const url = folder
@@ -360,7 +364,7 @@ export class GitCredentialService {
 		for (const get of options) {
 			try {
 				const credential = await get();
-				if (!credential) continue;
+				if (!credential || excluded?.has(credential.key)) continue;
 				const via =
 					credential.display.source === "connection"
 						? credential.display.label
@@ -428,6 +432,7 @@ export class GitCredentialService {
 			}
 		}
 		if (readable) return readable;
+		if (excluded && denied && !unknown) return denied;
 		const canRead =
 			!!gitOnly ||
 			(target && purpose === "repository" && (ssh || !ref.pick)

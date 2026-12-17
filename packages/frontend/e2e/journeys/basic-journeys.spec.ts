@@ -356,12 +356,15 @@ for (const agentId of HARNESS_IDS) {
 		test(`[${agentId} / ${host.id}] add a project, start and reopen chat, continue, answer asks, use the sidebar and settle`, async ({
 			page,
 		}, testInfo) => {
+			const setupStarted = Date.now();
 			const agent = await prepareBasicAgent(page, agentId, testInfo);
 			try {
 				const { dir, name, remote } = checkout(
 					`${agentId}-${host.id}`,
 					host.domain,
 				);
+				// A cold runner can spend half the budget on setup; the journey keeps its own.
+				testInfo.setTimeout(testInfo.timeout + Date.now() - setupStarted);
 
 				const id =
 					await test.step("Add and open the local project, then start a thread and read its reply", async () => {

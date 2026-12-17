@@ -8,24 +8,13 @@ const ENTRIES = [
 	"incident.details",
 	"incident.newConversation",
 	"-",
-	"incident.resolve",
-	"incident.note",
-	"incident.statusUpdate",
 	"incident.investigateAgain",
-	"incident.editCause",
 	"-",
-	"incident.severityCritical",
-	"incident.severityHigh",
-	"incident.severityMedium",
-	"incident.severityLow",
-	"incident.severityInfo",
-	"-",
-	"incident.merge",
 	"incident.mergedInto",
 	"incident.export",
 ] as const;
 
-/** An incident or chat page's header: its ⋯ and right-click hold all but status and the primary action. */
+/** An incident or chat page's header: its ⋯ and right-click hold its actions. */
 export const incidentHeader = defineSurface({
 	id: "incident.header",
 	label: "Incident actions",

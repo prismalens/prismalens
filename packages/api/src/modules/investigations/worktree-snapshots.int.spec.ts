@@ -33,6 +33,28 @@ import {
 	turnSnapshots,
 } from "./worktree-snapshots.js";
 
+// Fails the scratch index's rename onto the saved one while `failures` last, as win32 does for a file it just wrote.
+const held = vi.hoisted(() => ({ failures: 0, calls: 0, error: new Error("EPERM") }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+	const real = await importOriginal<typeof import("node:fs/promises")>();
+	return {
+		...real,
+		rename: async (from: string, to: string) => {
+			if (held.failures > 0 && String(from).includes("pl-index-") && String(to).endsWith("index")) {
+				held.calls++;
+				held.failures--;
+				Object.defineProperty(process, "platform", { value: "win32" });
+				throw held.error;
+			}
+			if (held.calls > 0) Object.defineProperty(process, "platform", { value: realPlatform });
+			return real.rename(from, to);
+		},
+	};
+});
+// The setup file already loaded the built module with the real fs, so this loads it again from source.
+vi.mock("@prismalens/config/held-files", () => import("../../../../@prismalens/agent-host/src/held-files.js"));
+const realPlatform = process.platform;
+
 vi.setConfig({ testTimeout: 14_000 }); // slowest test 4511 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const canSymlink = (() => {
@@ -93,6 +115,9 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 	});
 
 	afterEach(() => {
+		Object.defineProperty(process, "platform", { value: realPlatform });
+		held.failures = 0;
+		held.calls = 0;
 		restoreHome();
 		rmSync(baseDir, { recursive: true, force: true });
 	});
@@ -355,5 +380,32 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 		const states = await statesAt(store, snap2.commit, ["added.txt", "nonexistent.txt"]);
 		expect(states.get("nonexistent.txt")).toBe("absent");
 		expect(states.get("added.txt")).toMatch(/^100644 [0-9a-f]+$/);
+	});
+
+	describe("a scratch index the OS still holds", () => {
+		const snap = async () => {
+			const store = await openStore(runId, 0, repo, [loc]);
+			const ref = "refs/pl/turn/1/end";
+			const taken = takeSnapshot(store, { ref, signal: new AbortController().signal });
+			return { store, ref, taken };
+		};
+
+		it("takeSnapshot publishes the ref after the rename fails once with EPERM", async () => {
+			held.error = Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+			held.failures = 1;
+			const { store, ref, taken } = await snap();
+			const { commit } = await taken;
+			expect(held.calls).toBe(1);
+			expect((await store.git(["rev-parse", "--verify", ref])).trim()).toBe(commit);
+		});
+
+		it("takeSnapshot rejects with the original error and writes no ref when the rename never succeeds", async () => {
+			held.error = Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+			held.failures = Number.POSITIVE_INFINITY;
+			const { store, ref, taken } = await snap();
+			await expect(taken).rejects.toBe(held.error);
+			expect(held.calls).toBe(6);
+			expect(await store.git(["rev-parse", "--verify", "-q", ref]).catch(() => "")).toBe("");
+		});
 	});
 });

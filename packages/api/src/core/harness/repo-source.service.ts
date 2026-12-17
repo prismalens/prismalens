@@ -2,13 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { existsSync, mkdirSync, statSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
 import { type HookResult, MIRROR_TIPS } from "@prismalens/agent-host";
 import { getAppDataDir } from "@prismalens/config";
+import { rename, rmSync } from "@prismalens/config/held-files";
 import {
 	type GitCredential,
 	MACHINE_CREDENTIAL,

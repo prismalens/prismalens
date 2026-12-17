@@ -74,6 +74,41 @@ describe("DetailsActions (#1101)", () => {
 		);
 	});
 
+	it.each([
+		["push", "Push"],
+		["createPr", "Create PR"],
+		["commit", "Commit"],
+		["createBranch", "Create branch"],
+	] as const)(
+		"clicking the %s button opens the git dialog with %s and asks nothing",
+		async (primary, label) => {
+			const ask = vi.fn();
+			const gitDialog = vi.fn();
+			const ctx = makeCtx({
+				ask,
+				gitDialog,
+				facts: { is: { [primary]: true } },
+			});
+			await act(async () => {
+				root.render(
+					<TooltipProvider>
+						<DetailsActions ctx={ctx} primary={primary} />
+					</TooltipProvider>,
+				);
+			});
+			const btn = container.querySelector<HTMLButtonElement>(
+				'[data-testid="details-git-action"]',
+			);
+			expect(btn?.textContent).toBe(label);
+			await act(async () => {
+				btn?.click();
+			});
+			expect(gitDialog).toHaveBeenCalledTimes(1);
+			expect(gitDialog).toHaveBeenCalledWith(primary);
+			expect(ask).not.toHaveBeenCalled();
+		},
+	);
+
 	it("renders no details-git-action button when primary is null", async () => {
 		const ctx = makeCtx({
 			facts: { is: { fixChecks: true, folder: true } },

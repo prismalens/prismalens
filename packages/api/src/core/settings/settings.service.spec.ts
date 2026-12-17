@@ -13,8 +13,8 @@ import { RUNS_IN_FLIGHT } from "../runs-in-flight.js";
 import { SettingsService } from "./settings.service.js";
 
 const removal = vi.hoisted(() => ({ failPath: "" }));
-vi.mock("node:fs", async (importOriginal) => {
-	const fs = await importOriginal<typeof import("node:fs")>();
+vi.mock("@prismalens/config/held-files", async (importOriginal) => {
+	const fs = await importOriginal<typeof import("@prismalens/config/held-files")>();
 	return { ...fs, rmSync: (path: Parameters<typeof fs.rmSync>[0], options?: Parameters<typeof fs.rmSync>[1]) => {
 		if (path === removal.failPath) throw new Error("instance removal failed");
 		return fs.rmSync(path, options);

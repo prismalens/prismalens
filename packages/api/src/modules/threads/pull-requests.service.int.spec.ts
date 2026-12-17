@@ -100,6 +100,7 @@ function setup(
 	};
 	const host = fakeHost(opts.routes ?? recorded());
 	const appended: CanonicalEvent[] = [];
+ Object.assign(db.investigationEvent,{findFirst:async({where}:{where:{event:{contains:string}}})=>appended.find(e=>e.kind==="pull_request_linked" && e.prId===where.event.contains)??null});
 	const investigations = {
 		onEventsAppended: vi.fn(),
 		lastEventSeq: vi.fn(async () => 41),
@@ -135,7 +136,16 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 		expect(investigations.onEventsAppended).toHaveBeenCalledTimes(1);
 	});
 
-	it("links a PR the agent wrote on a configured repository, once, without calling the host", async () => {
+	it("repairs a missing thread event once when retrying a saved link",async()=>{
+ const {svc,investigations,appended,db}=setup({prStatus:false});
+ investigations.appendEvents.mockRejectedValueOnce(new Error("interrupted"));
+ await expect(svc.linkFromUser(RUN,PR_URL)).rejects.toThrow("interrupted");
+ expect(db.prs).toHaveLength(1);
+ await svc.linkFromUser(RUN,PR_URL);
+ await svc.linkFromUser(RUN,PR_URL);
+ expect(appended).toEqual([expect.objectContaining({kind:"pull_request_linked",url:PR_URL,prId:db.prs[0]?.id})]);
+ });
+ it("links a PR the agent wrote on a configured repository, once, without calling the host", async () => {
 		const { svc, db, host, appended } = setup();
 		await svc.readAgentEvents(RUN, [
 			step(`Opened ${PR_URL} and https://github.com/someone/else/pull/1.`),

@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { Injectable } from "@nestjs/common";
+import {
+	type GitCommand,
+	type GitResult,
+	type RunWorkspaceRepo,
+	RunWorkspaceSchema,
+} from "@prismalens/contracts";
+import { GitSpawnError } from "../../core/harness/git-spawn.js";
+import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import {
+	busyAt,
+	FOLDER_TX,
+	holdConversion,
+} from "../../infrastructure/dispatch/folder-lock.js";
+import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { originOf, supported } from "../integrations/git-access.js";
+import { GitCredentialService } from "../integrations/git-credential.service.js";
+import {
+	GitActionError,
+	openRequest,
+	publishRepository,
+	pushHead,
+	WriteDenied,
+} from "./git-host-write.js";
+import {
+	commitFiles,
+	createBranch,
+	gitPreview,
+	LocalRefusal,
+	localGit,
+} from "./git-local.js";
+import { remoteOf } from "./pr-url.js";
+import { PullRequestsService } from "./pull-requests.service.js";
+import { tryExclusive } from "./thread-gate.js";
+
+const busy =
+	"A turn or another action is running. Wait for it to finish or stop the turn.";
+const missing =
+	"Repository missing, renamed or inaccessible. Check its URL and account.";
+const failure = (message: string): GitResult => ({ error: true, message });
+const urlOf = async (repo: RunWorkspaceRepo) =>
+	repo.sourceKind === "url" ? repo.url : originOf(repo.dir).catch(() => "");
+
+@Injectable()
+export class GitActionsService {
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly credentials: GitCredentialService,
+		private readonly prs: PullRequestsService,
+		private readonly dispatch: DispatchService,
+	) {}
+	private async workspace(id: string) {
+		const run = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: {
+				repositoryId: true,
+				workspace: true,
+				status: true,
+				titleSetBy: true,
+				title: true,
+			},
+		});
+		const ws = RunWorkspaceSchema.safeParse(
+			safeParseJsonObject(run?.workspace ?? null),
+		).data;
+		return {
+			repositoryId: run?.repositoryId ?? undefined,
+			borrowed: ws?.layout === "in_place",
+			draft: run?.titleSetBy === "agent" ? run.title : null,
+			status: run?.status,
+			repos: ws?.repos ?? [],
+		};
+	}
+	async supported(id: string, resolved?: RunWorkspaceRepo[]) {
+		const repos = resolved ?? (await this.workspace(id)).repos;
+		return (await Promise.all(repos.map(urlOf))).some(
+			(url) => !!supported(url),
+		);
+	}
+
+	async execute(
+		id: string,
+		command: GitCommand,
+		repository?: string,
+		source: "user" | "agent" = "user",
+		signal?: AbortSignal,
+	): Promise<GitResult> {
+		let releaseCheckout: (() => void) | undefined;
+		const release = tryExclusive(id);
+		if (!release) return failure(busy);
+		try {
+			return await this.dispatch.withAdmission(id, async () => {
+				const { repos, status, draft, borrowed, repositoryId } =
+					await this.workspace(id);
+				const repo = repository
+					? repos.find((r) => r.name === repository)
+					: repos.length === 1
+						? repos[0]
+						: undefined;
+				if (!repo)
+					return failure(
+						repos.length
+							? "Choose the repository by name."
+							: "This thread has no Git worktree. Open a project thread.",
+					);
+				if (
+					source === "user" &&
+					(status === "pending" ||
+						status === "running" ||
+						(await this.prisma.job.count({
+							where: {
+								investigationId: id,
+								status: { in: ["pending", "running"] },
+							},
+						})))
+				)
+					return failure(busy);
+				if (
+					source === "agent" &&
+					(status !== "running" || command.action !== "createPr")
+				)
+					return failure("This turn ended.");
+				const cwd = repo.dir;
+				// A different thread can borrow the same checkout. Hold admission across threads, even during preview.
+				if (borrowed && source === "user") {
+					await this.prisma.$transaction(async (tx) => {
+						if (!(await busyAt(tx, cwd))) releaseCheckout = holdConversion(cwd);
+					}, FOLDER_TX);
+					if (!releaseCheckout) return failure(busy);
+				}
+				if (command.action === "commit") {
+					await commitFiles(cwd, command);
+					return { message: "Committed the selected files." };
+				}
+				const url = await urlOf(repo);
+				const remote = remoteOf("", url);
+				const destination = remote ? remote.host + "/" + remote.repo : "";
+				if (
+					command.expectedDestination !== undefined &&
+					command.expectedDestination !== destination
+				)
+					return failure(
+						"The destination changed. Close this dialog and review the repository again.",
+					);
+				if (command.action === "preview") {
+					const preview = await gitPreview(cwd);
+					const [title, ...body] = preview.head
+						? (await localGit(cwd, ["log", "-1", "--format=%s%n%b"]))
+								.trim()
+								.split("\n")
+						: [];
+					const base =
+						(
+							await localGit(cwd, [
+								"symbolic-ref",
+								"--short",
+								"refs/remotes/origin/HEAD",
+							]).catch(() => "")
+						)
+							.trim()
+							.replace(/^origin\//, "") ||
+						repo.from ||
+						"main";
+					return {
+						message: "",
+						preview: {
+							...preview,
+							message: draft || preview.message,
+							base,
+							title: title ?? "",
+							body: body.join("\n") || draft || title || "",
+							host: supported(url),
+							destination,
+							accounts: command.publish
+								? (await this.credentials.hosts(undefined, true)).flatMap(
+										({ host, access }) =>
+											(host === "github.com" || host === "gitlab.com") &&
+											access?.account
+												? [
+														{
+															host: host as "github.com" | "gitlab.com",
+															account: access.account,
+														},
+													]
+												: [],
+									)
+								: undefined,
+						},
+					};
+				}
+				const sha = (
+					await localGit(cwd, ["rev-parse", "--verify", "HEAD"])
+				).trim();
+				if (command.expectedHead !== undefined && command.expectedHead !== sha)
+					return failure(
+						"The branch tip changed. Close this dialog and review the new commits.",
+					);
+				let branch = (await localGit(cwd, ["branch", "--show-current"])).trim();
+				let progress = "";
+				if (command.action === "publish") {
+					if (!branch || branch !== command.head)
+						return failure("Create or review the current branch first.");
+					const { host, account, name } = command;
+					const ref = {
+						sourceKind: "url" as const,
+						url: "https://" + host + "/",
+						connectionId: null,
+						pick: null,
+					};
+					const { access, credential } = await this.credentials.checkAccess(
+						ref,
+						true,
+					);
+					if (access.account !== account)
+						return failure("Account changed. Review Git hosts and retry.");
+					if (url || (await localGit(cwd, ["remote"])).trim())
+						return failure("A remote already exists. Check it and use Push.");
+					try {
+						const target = await publishRepository(
+							host,
+							account,
+							name,
+							command.private,
+							credential,
+						);
+						progress = "Created " + target + ". Add it as origin and push.";
+						await localGit(cwd, ["remote", "add", "origin", target]);
+						this.prs.forgetRemotes();
+						progress =
+							"Created " + target + " and added origin. Use Push to finish.";
+						await pushHead(cwd, target, branch, sha, credential);
+						return { message: "Published " + account + "/" + name + "." };
+					} catch (e) {
+						return failure(
+							progress ||
+								(e instanceof GitActionError
+									? e.message
+									: "Check " +
+										account +
+										" for a new repository and allow repository creation before retrying."),
+						);
+					}
+				}
+				if (command.action === "branch") {
+					if (branch !== command.branch) {
+						await createBranch(cwd, command.branch);
+						branch = command.branch;
+						progress = "Created " + branch + ". ";
+					}
+					if (!command.push) return { message: "On branch " + branch + "." };
+				} else if (!branch || command.head !== branch)
+					return failure("The checked-out branch changed. Review it again.");
+				if (command.action === "createPr" && branch === command.base)
+					return failure("Choose a different base branch.");
+				if (!remote || !supported(url))
+					return failure(progress + "Add a GitHub or GitLab remote first.");
+				const known = (await this.prs.remotes(repo, repositoryId)).find(
+					(r) => r.repo === remote.repo && r.host === remote.host,
+				);
+				if (!known) return failure(progress + missing);
+
+				const excluded = new Set<string>();
+				let denied = "";
+				for (;;) {
+					if (signal?.aborted) return failure(progress + "This turn ended.");
+					const { credential, access } = await this.credentials.checkAccess(
+						known.ref,
+						true,
+						"repository",
+						excluded,
+					);
+					if (
+						access.state !== "ready" ||
+						access.canPush === false ||
+						(command.action === "createPr" && access.canOpenPr === false)
+					)
+						return failure(
+							progress +
+								(denied ||
+									(access.state === "denied"
+										? missing
+										: (access.fix ??
+											"Sign in with write access in Git hosts."))),
+						);
+					const account = access.account ?? remote.host;
+					try {
+						if (signal?.aborted) return failure(progress + "This turn ended.");
+						await pushHead(cwd, url, branch, sha, credential, signal);
+						progress = "Pushed " + branch + ". ";
+						if (command.action !== "createPr") return { message: progress };
+						if (signal?.aborted) return failure(progress + "This turn ended.");
+						progress += "Request not confirmed. ";
+						const pr = await openRequest(url, command, credential, signal);
+						progress = "Opened " + pr.link + ". Retry to link it. ";
+						if (signal?.aborted) return failure(progress + "This turn ended.");
+						await this.prs.linkFromUser(id, pr.link, source, known);
+						progress = "Linked " + pr.link + ". Retry to add labels. ";
+						if (signal?.aborted) return failure(progress + "This turn ended.");
+						await pr.applyLabels();
+						return {
+							message: "Linked " + pr.link + (pr.notice ?? ""),
+							url: pr.link,
+						};
+					} catch (e) {
+						if (signal?.aborted) return failure(progress + "This turn ended.");
+						if (e instanceof WriteDenied && !progress.startsWith("Linked")) {
+							denied =
+								account +
+								" needs write access. Update the token in Git hosts and retry.";
+							if (!excluded.has(credential.key)) {
+								excluded.add(credential.key);
+								continue;
+							}
+						}
+						return failure(
+							progress +
+								account +
+								": " +
+								(e instanceof GitActionError
+									? e.message
+									: "Could not finish. Check access and retry."),
+						);
+					}
+				}
+			});
+		} catch (e) {
+			return failure(
+				e instanceof LocalRefusal
+					? e.reason
+					: e instanceof GitSpawnError
+						? "Git could not complete the action. Check the worktree and branch name."
+						: e instanceof GitActionError
+							? e.message
+							: "Could not complete the action. Check the worktree and retry.",
+			);
+		} finally {
+			releaseCheckout?.();
+			release();
+		}
+	}
+}

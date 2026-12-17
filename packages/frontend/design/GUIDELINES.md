@@ -11,7 +11,7 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `p
 3. **One thing calls for attention.** Needs you sits above the threads with its full count. Colour marks state, never decoration. Height marks attention: waiting `raised`, settled `well`.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
 5. **The sidebar is the thread list**, the same on every page: Search and New as icons, then Needs you, Pinned, Threads and a folded Settled group of one-line rows, icons at the foot. The mark goes Home; Projects and Triggers are Settings pages. There is no Threads page; `/threads` goes Home. Below 1280 px it folds to a labelled rail whose Threads opens the list in a sheet; on a phone it is a Menu drawer.
-6. **The thread page is transcript first.** A thread with a run opens on its transcript; an incident thread keeps a compact summary above it. Detail lives in the right panel, which never opens by itself. Completion never moves a reader, steals focus or opens a panel.
+6. **The thread page is transcript first.** A thread with a run opens on its transcript. Detail lives in the right panel, which never opens by itself. Completion never moves a reader, steals focus or opens a panel.
 7. **Every async surface has a loading, content and empty or failed state.**
 8. **No glow;** only floating layers are translucent. Empty and status strings: five words.
 
@@ -21,7 +21,7 @@ Plugin headers cite these numbers.
 
 9. Empty-state text is five words or fewer: `scripts/ui-gates.sh`.
 10. No em dashes, sparkles, trailing arrows or uppercase mini-headings: `scripts/ui-gates.sh`.
-11. Only alerts fire (a webhook event arrives, a schedule runs): `lib/trigger.ts` `isEvent`, tested in `lib/incident-summary.test.ts`.
+11. Only alerts fire (a webhook event arrives, a schedule runs): `lib/trigger.ts` `isEvent`, tested in `run/run-labels.test.ts`.
 12. One status per row, from `thread-status.ts` in `@prismalens/contracts`: `ThreadRowView.test.tsx`, `lib/thread-list.test.ts`.
 13. Tokens only, from `styles/tokens.css`: Biome plugin `token-colours.grit` and `nursery/noTailwindRawColors`.
 14. Edges are hairlines, not borders: `hairline-edges.grit`, `scripts/lint-look.sh`.

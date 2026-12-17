@@ -64,7 +64,6 @@ const TONE = {
 /** Which tab an incident route's `?panel=` value shows (#1024); old addresses keep working. */
 export function panelIdOf(tab: DetailsTab): PanelId {
 	switch (tab) {
-		case "incident":
 		case "summary":
 		case "context":
 			return "kind";
@@ -97,7 +96,6 @@ export function RunDetailsPanel({
 	files,
 	summaryTop,
 	contextTop,
-	incident,
 	subagent,
 	thread,
 	browser,
@@ -107,8 +105,6 @@ export function RunDetailsPanel({
 	changesTop?: ReactNode;
 	/** One sub-agent's view, shown in place of the tabs (#1025). */
 	subagent?: ReactNode;
-	/** An incident thread's impact, fixes, finding and changes, beside the transcript (#1020). */
-	incident?: ReactNode;
 	/** Above the Context sections: the runbooks the run found (#848). */
 	contextTop?: ReactNode;
 	/** Above the Summary sections: the run's five steps and its tools (#848). */
@@ -143,9 +139,7 @@ export function RunDetailsPanel({
 	const pick = (id: PanelId) =>
 		onTab(
 			id === "kind"
-				? incident
-					? "incident"
-					: "summary"
+				? "summary"
 				: id === "thread"
 					? "steps"
 					: id === "changes"
@@ -161,7 +155,6 @@ export function RunDetailsPanel({
 	const content =
 		current === "kind" ? (
 			<PanelStack>
-				{incident && <div data-testid="run-details-incident">{incident}</div>}
 				<div data-testid="run-details-summary" className="flex flex-col gap-3">
 					{summaryTop}
 					<Sections
@@ -433,19 +426,6 @@ function LeaveLink({
 }) {
 	const cls =
 		"inline-flex min-h-6 items-center self-start text-meta text-accent underline underline-offset-[3px] decoration-[oklch(from_var(--accent)_l_c_h/0.4)] hover:decoration-current";
-	if (link.kind === "overview")
-		return (
-			<Link
-				to="/incidents/$id/conversation"
-				params={{ id: incidentId }}
-				search={(s) => ({ ...s, panel: "incident" as const })}
-				hash="stop-the-impact"
-				className={cls}
-				data-testid="detail-link"
-			>
-				{children}
-			</Link>
-		);
 	if (link.kind === "run")
 		return (
 			<Link
