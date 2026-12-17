@@ -179,7 +179,7 @@ export const claudeCode = defineAgent({
 			"auto-edits": (c) =>
 				`Claude Code runs in ${modeNamed(c, "acceptEdits", "Accept Edits")}.`,
 			auto: (c) =>
-				`Claude Code runs in ${modeNamed(c, "auto", "Auto")}; with a model that has no Auto it runs ${modeNamed(c, "acceptEdits", "Accept Edits")}.`,
+				`Claude Code runs in ${modeNamed(c, "auto", "Auto")}, its own reviewer; with a model that has none it runs ${modeNamed(c, "acceptEdits", "Accept Edits")} and PrismaLens's rules review what it asks.`,
 			"full-access": (c) => {
 				const bypass = modeNamed(c, "bypassPermissions", "Bypass Permissions");
 				const edits = modeNamed(c, "acceptEdits", "Accept Edits");

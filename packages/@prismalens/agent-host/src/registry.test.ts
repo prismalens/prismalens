@@ -92,6 +92,19 @@ describe("levels", () => {
 		});
 	});
 
+	it("name the agent's own reviewer at Auto, or none, for every agent", () => {
+		expect(Object.fromEntries(AGENT_IDS.map((id) => [id, AGENT_REGISTRY[id].autoReviewer]))).toEqual({
+			opencode: null,
+			"claude-code": { mode: "auto" },
+			codex: { mode: "agent" },
+			cursor: null,
+			antigravity: null,
+			copilot: null,
+			grok: null,
+			local: null,
+		});
+	});
+
 	it("name every mode a level uses by the agent's own name", () => {
 		for (const agent of AGENT_IDS)
 			for (const level of ACCESS_LEVELS) {

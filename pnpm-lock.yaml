@@ -328,6 +328,9 @@ importers:
       jsonc-parser:
         specifier: 3.3.1
         version: 3.3.1
+      shell-quote:
+        specifier: ^1.11.0
+        version: 1.12.0
       smol-toml:
         specifier: 1.9.1
         version: 1.9.1
@@ -344,6 +347,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.11
+      '@types/shell-quote':
+        specifier: ^1.7.5
+        version: 1.7.5
       ajv:
         specifier: ^8.20.0
         version: 8.20.0

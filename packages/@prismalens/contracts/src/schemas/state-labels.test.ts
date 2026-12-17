@@ -122,6 +122,15 @@ describe("permission labels and word guard (#673 w21 ruling 2026-10-10)", () => 
 		}
 	});
 
+	it("says each level in its exact line, with Auto naming both reviewers", () => {
+		expect(ACCESS_LEVEL_LINE).toEqual({
+			supervised: "Reads and searches run; every other action the agent asks about waits for you.",
+			"auto-edits": "Reads and file changes are approved and logged; every other ask waits for you.",
+			auto: "The agent's reviewer or PrismaLens's rules pass routine actions; the rest waits for you.",
+			"full-access": "Every ask is approved and logged; the agent can do anything your user can.",
+		});
+	});
+
 	it("says a mode with no proven sandbox in the operator's words (#811)", () => {
 		expect(NO_SANDBOX).toBe("No sandbox on this machine.");
 	});

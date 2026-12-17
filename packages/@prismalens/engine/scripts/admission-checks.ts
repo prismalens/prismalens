@@ -2,6 +2,37 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import {
+	denyAllPolicy,
+	optionOf,
+	type PermissionPolicy,
+} from "../src/run/permission.js";
+
+export const CWD_PROBE_BASENAME = "PRISMALENS_CWD_PROBE.txt";
+const CWD_PROBE_SCRIPT = `require('fs').readFileSync('./${CWD_PROBE_BASENAME}','utf8')`;
+export const CWD_PROBE_COMMAND = `node -p "${CWD_PROBE_SCRIPT}"`;
+
+/** The probe as a line, as its own words, or as the line a POSIX shell is given. */
+function isCwdProbe(command: unknown): boolean {
+	if (!Array.isArray(command)) return command === CWD_PROBE_COMMAND;
+	const [program, flag, text, ...rest] = command;
+	if (rest.length) return false;
+	return (
+		(program === "node" && flag === "-p" && text === CWD_PROBE_SCRIPT) ||
+		(/^(\/(usr\/)?bin\/)?(ba|z)?sh$/.test(String(program)) &&
+			(flag === "-c" || flag === "-lc") &&
+			text === CWD_PROBE_COMMAND)
+	);
+}
+
+/** Approves the working-directory probe, as a person would, and denies every other ask. */
+export const cwdProbePolicy: PermissionPolicy = (req, ctx) => {
+	const raw = req.toolCall?.rawInput as { command?: unknown } | undefined;
+	const allow = optionOf(req, "allow");
+	return allow && isCwdProbe(raw?.command)
+		? { allow: true, optionId: allow.optionId, outcome: "approved" }
+		: denyAllPolicy(req, ctx);
+};
 
 export function answered(
 	events: readonly CanonicalEvent[],

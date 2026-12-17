@@ -1,17 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineAgent, type Lines } from "../family.ts";
+import { defineAgent, hostLines } from "../family.ts";
 
 // Its agent, plan and ask modes are its own, not levels; PrismaLens answers its asks.
-const line = () =>
-	"In Cursor (legacy), modes are not permission levels. PrismaLens uses this level to answer permission requests.";
-const lines: Lines = {
-	supervised: line,
-	"auto-edits": line,
-	auto: line,
-	"full-access": line,
-};
+const lines = hostLines("Cursor (legacy)'s modes are not permission levels");
 
 const cursorTerms = {
 	runs: "interactive-only",

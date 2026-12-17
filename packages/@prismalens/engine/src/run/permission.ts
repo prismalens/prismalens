@@ -15,6 +15,11 @@ import {
  * the operator's Approve or Deny, and nobody answering denies it.
  */
 import * as clock from "../clock.js";
+import {
+	type ReviewedAction,
+	reviewedByRules,
+	type ThreadFolder,
+} from "./auto-review.js";
 
 export interface PermissionOption {
 	optionId: string;
@@ -33,6 +38,7 @@ export interface PermissionRequest {
 		kind?: string;
 		rawInput?: unknown;
 		locations?: { path?: string }[];
+		content?: { path?: string }[];
 		_meta?: unknown;
 	};
 }
@@ -316,12 +322,73 @@ export function isGatewayToolCall(
 	);
 }
 
+/** Who reviews an ask at Auto: the agent, before it asks, or PrismaLens's rules. */
+export type AutoReviewer =
+	| { by: "agent" }
+	| { by: "rules"; folder: ThreadFolder };
+
+/** What the level is and who is there, for {@link levelVerdict}. */
+export interface LevelState {
+	level: AccessLevel;
+	/** Null when none can act; Auto then asks. */
+	reviewer: AutoReviewer | null;
+	unattended?: boolean;
+	waitForAsks?: boolean;
+}
+
+export type LevelVerdict =
+	| { verdict: "allow" }
+	| { verdict: "ask"; why: AskWhy }
+	| { verdict: "refuse"; why: "unattended" };
+
+const isMcpCall = (a: ReviewedAction & { _meta?: unknown }): boolean => {
+	const meta = a._meta as
+		| { claudeCode?: { mcpServer?: unknown }; is_mcp_tool_call?: unknown }
+		| undefined;
+	return (
+		!!meta?.claudeCode?.mcpServer ||
+		meta?.is_mcp_tool_call === true ||
+		/^mcp(__|\.)/.test(a.title ?? "")
+	);
+};
+
 /**
- * How the run's level answers an ask, in this order (#673 w21 ruling 2026-10-10):
- * a request to switch mode is refused at every level; PrismaLens's own read-only
- * tools on the confirmed gateway run; reads and searches run;
- * Ask always shows the card; Auto-accept edits approves file changes and shows
- * the rest; Auto and Full access approve. A sync verdict never shows a card.
+ * The level's own verdict on an action: reads and searches run; with nobody there the rest is
+ * refused; Wait for me and Ask always ask; Auto-accept edits allows file changes; Auto allows
+ * what its reviewer passes, never what it does not know; Full access allows.
+ */
+export function levelVerdict(
+	state: LevelState,
+	action: ReviewedAction & { _meta?: unknown },
+): LevelVerdict {
+	const { kind } = action;
+	if (kind && READS.has(kind)) return { verdict: "allow" };
+	if (state.unattended) return { verdict: "refuse", why: "unattended" };
+	if (state.waitForAsks) return { verdict: "ask", why: "wait_for_me" };
+	switch (state.level) {
+		case "full-access":
+			return { verdict: "allow" };
+		case "auto":
+			// What the agent's own reviewer still asks, it left to the person.
+			return state.reviewer?.by === "rules" &&
+				!isMcpCall(action) &&
+				reviewedByRules(action, state.reviewer.folder)
+				? { verdict: "allow" }
+				: { verdict: "ask", why: "auto_passed_on" };
+		case "auto-edits":
+			return kind && FILE_CHANGES.has(kind)
+				? { verdict: "allow" }
+				: { verdict: "ask", why: "not_an_edit" };
+		case "supervised":
+			return { verdict: "ask", why: "level" };
+	}
+}
+
+/**
+ * How the run answers an ask, in this order (#673 w21 ruling 2026-10-10): a request to
+ * switch mode is refused at every level; PrismaLens's own read-only tools on the confirmed
+ * gateway run; an operation a person always allowed runs; then {@link levelVerdict}.
+ * A sync verdict never shows a card.
  */
 export function levelPolicy(
 	level: AccessLevel,
@@ -331,33 +398,31 @@ export function levelPolicy(
 		/** Wait for me: every ask past reads goes to a person, never answered by the level (#1020). */
 		waitForAsks?: boolean;
 		gateway?: GatewayAsks;
+		/** Who reviews at Auto now, read at each ask: the session can reach another mode than asked. */
+		reviewer?: () => AutoReviewer;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
 	} = {},
 ): PermissionPolicy {
 	const card = opts.unattended ? unattendedPolicy : channel.policy;
 	return (req, ctx) => {
-		const kind = req.toolCall?.kind;
-		if (kind === "switch_mode")
+		if (req.toolCall?.kind === "switch_mode")
 			return deny(req, "mode_kept", "the run stays in its mode");
 		if (isGatewayToolCall(req, opts.gateway)) return allowed(req, ctx, card);
-		if (kind && READS.has(kind)) return allowed(req, ctx, card);
 		// Only the exact operation a person allowed; anything else goes on to the card below.
 		if (isRemembered(req, opts.remembered)) return allowed(req, ctx, card);
-		if (opts.unattended || opts.waitForAsks || level === "supervised") {
-			ctx.why = opts.unattended
-				? "unattended"
-				: opts.waitForAsks
-					? "wait_for_me"
-					: "level";
-			return card(req, ctx);
-		}
-		if (level === "auto-edits") {
-			if (kind && FILE_CHANGES.has(kind)) return allowed(req, ctx, card);
-			ctx.why = "not_an_edit";
-			return card(req, ctx);
-		}
-		return allowed(req, ctx, card);
+		const answer = levelVerdict(
+			{
+				level,
+				reviewer: opts.reviewer?.() ?? null,
+				unattended: opts.unattended,
+				waitForAsks: opts.waitForAsks,
+			},
+			req.toolCall ?? {},
+		);
+		if (answer.verdict === "allow") return allowed(req, ctx, card);
+		ctx.why = answer.why;
+		return card(req, ctx);
 	};
 }
 

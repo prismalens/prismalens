@@ -98,6 +98,7 @@ import {
 } from "./handoff.js";
 import { opencodeUserConfig } from "./local-default.js";
 import {
+	type AutoReviewer,
 	abortOutcome,
 	askWindow,
 	denyAllPolicy,
@@ -149,6 +150,7 @@ import {
 	initOf,
 } from "./sdk-init.js";
 import type { RunShared } from "./shared-set.js";
+import { threadFolder } from "./thread-folder.js";
 
 const authenticateOf = (
 	row: Parameters<typeof authenticateMethod>[0],
@@ -1307,6 +1309,19 @@ async function* sessionRun(
 				: null,
 		regroupsLinks: !!descriptor.facts?.regroupsLinks?.value,
 	});
+	// Auto can fall back to a mode with no reviewer, so this reads the mode the session is in.
+	const autoReviewer = (): AutoReviewer => {
+		const own = HARNESS_REGISTRY[opts.harness]?.autoReviewer;
+		return own && session.currentMode === own.mode
+			? { by: "agent" }
+			: {
+					by: "rules",
+					folder: threadFolder(
+						opts.cwd,
+						(session.takesDirectories && opts.roots?.cwd) || opts.cwd,
+					),
+				};
+	};
 	// The launcher's wall clock starts at spawn, in open().
 	let spawnedAt = Date.now();
 	const session = new AcpSession({
@@ -1337,6 +1352,7 @@ async function* sessionRun(
 					{ policy: opts.permission ?? denyAllPolicy },
 					{
 						unattended: !!opts.unattended,
+						reviewer: autoReviewer,
 						...(opts.waitForAsks ? { waitForAsks: true } : {}),
 						...(opts.gateway ? { gateway: opts.gateway } : {}),
 						...(opts.alwaysAllow?.length

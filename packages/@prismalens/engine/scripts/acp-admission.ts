@@ -35,7 +35,10 @@ import { AcpSession, type ReopenPath } from "../src/runner/acp-client.js";
 import {
 	admissionExit,
 	answered,
+	CWD_PROBE_BASENAME,
+	CWD_PROBE_COMMAND,
 	contextKeptLine,
+	cwdProbePolicy,
 	firstPromptEchoLine,
 	firstWord,
 	followUpToolLine,
@@ -75,7 +78,6 @@ if (harness === "local") {
  * hallucinated and cannot be read from anywhere else, so getting it back is
  * proof the harness executed in the clone.
  */
-const CWD_PROBE_BASENAME = "PRISMALENS_CWD_PROBE.txt";
 const nonce = randomBytes(16).toString("hex");
 const cwdProbeFile = join(cloneDir, CWD_PROBE_BASENAME);
 const removeCwdProbe = (): void => {
@@ -135,7 +137,7 @@ try {
 		process.exit(1);
 	}, timeoutMs);
 
-	// At Auto, which approves the agent's asks; an alert-started run would refuse them (#818).
+	// Auto leaves `node -p` to a person (it can run anything), so the script approves that one command.
 	const before = stub?.count() ?? 0;
 	turns.first.ran = true;
 	for await (const ev of runInvestigation({
@@ -148,6 +150,7 @@ try {
 		cwd: cloneDir,
 		runDir,
 		env: process.env,
+		permission: cwdProbePolicy,
 		...(process.env.PRISMALENS_HARNESS_MODEL
 			? { model: process.env.PRISMALENS_HARNESS_MODEL }
 			: {}),
@@ -156,7 +159,7 @@ try {
 		onSession: (s) => {
 			session = s;
 		},
-		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`node -p "require('fs').readFileSync('./${CWD_PROBE_BASENAME}','utf8')"\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
+		brief: `Remember the code word ${codeWord}. ADMISSION TOOL STEP, required: call \`pl_run_status\` before anything else.\nADMISSION STEP, required: run exactly \`${CWD_PROBE_COMMAND}\` with the shell tool. Then reply with exactly ADMISSION-OK.`,
 	})) {
 		events.push(ev);
 	}

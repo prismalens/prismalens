@@ -25,6 +25,7 @@ export const antigravity = {
 		auto: { mode: "default", mechanism: "acp-mode" },
 		"full-access": { mode: "yolo", mechanism: "acp-mode" },
 	},
+	autoReviewer: null,
 	modeNames: { default: "Default", auto_edit: "Auto Edit", yolo: "YOLO" },
 	modeMechanism: "acp",
 	modelVia: "acp",

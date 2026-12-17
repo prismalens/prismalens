@@ -3,7 +3,8 @@
 	"kind": "happy",
 	"title": "Cancel mid-tool",
 	"run": {
-		"cancelWhenRunning": "299700"
+		"cancelWhenRunning": "299700",
+		"answer": "allow"
 	},
 	"expect": "cancelled",
 	"agents": {

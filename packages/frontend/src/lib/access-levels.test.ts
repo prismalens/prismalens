@@ -110,7 +110,7 @@ describe("permissionLine variants (§1 Settings lines)", () => {
 			levelRowLine(mockHarness("cursor"), "full-access"),
 		]).toEqual([
 			"Ask always, PrismaLens's pick. Cursor's Agent, Plan and Ask modes are not permission levels.",
-			"In Cursor (legacy), modes are not permission levels. PrismaLens uses this level to answer permission requests.",
+			"Cursor (legacy)'s modes are not permission levels; PrismaLens approves whatever it asks.",
 		]);
 	});
 

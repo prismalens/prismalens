@@ -60,6 +60,7 @@ export const opencode = {
 			mechanism: "opencode-permission",
 		},
 	},
+	autoReviewer: null,
 	modeNames: { build: "Build", plan: "Plan" },
 	modeMechanism: "acp",
 	modelVia: "acp",

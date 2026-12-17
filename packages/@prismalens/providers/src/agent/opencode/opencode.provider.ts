@@ -186,7 +186,7 @@ export const opencode = defineAgent({
 			"auto-edits": () =>
 				"OpenCode runs its build agent; edits are allowed and other tools ask.",
 			auto: () =>
-				"OpenCode has no reviewer of its own; its build agent keeps the Ask always rules.",
+				"OpenCode runs its build agent; PrismaLens's rules review what it asks and leave the rest to you.",
 			"full-access": () =>
 				"OpenCode runs its build agent with each tool's catch-all allowed; your own deny rules stay.",
 		},
