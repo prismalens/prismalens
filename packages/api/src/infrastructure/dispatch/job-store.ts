@@ -16,11 +16,7 @@ import * as clock from "../../core/clock.js";
  */
 
 export type JobStatus =
-	| "pending"
-	| "running"
-	| "succeeded"
-	| "failed"
-	| "cancelled";
+	"pending" | "running" | "succeeded" | "failed" | "cancelled";
 
 /** The job columns every dispatch-side view of a row shares. */
 export interface JobFields {

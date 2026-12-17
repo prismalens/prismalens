@@ -83,9 +83,7 @@ const WAKE_GAP_MS = 60_000;
 const REOPEN_TRIES = 30;
 
 export type WorkspaceKind =
-	| "new_from_parent"
-	| "new_from_ref"
-	| "same_project_fresh";
+	"new_from_parent" | "new_from_ref" | "same_project_fresh";
 
 export interface StartArgs {
 	title: string;

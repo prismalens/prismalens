@@ -44,8 +44,7 @@ export type InboundEntry = Pick<
 
 /** Why a message waits on a thread: the provider stop it is under, or a plain cause. */
 export type WaitReason =
-	| { failure: Pick<RunFailure, "mode" | "window"> }
-	| { cause: InboundCause };
+	{ failure: Pick<RunFailure, "mode" | "window"> } | { cause: InboundCause };
 
 /** The source an incoming wake's message reads as. */
 export function wakeSource(kind: WakeKind): InboundSource {

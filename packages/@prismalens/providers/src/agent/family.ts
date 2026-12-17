@@ -28,8 +28,7 @@ export type CheckedModes = {
 
 /** A package registry an install hint names: npm, or uv's PyPI with the first package the CLI. */
 export type InstallChannel =
-	| { npm: string }
-	| { uv: readonly [string, ...string[]] };
+	{ npm: string } | { uv: readonly [string, ...string[]] };
 
 /** The command an install hint gives for `channel`. */
 export function installCommand(channel: InstallChannel): string {

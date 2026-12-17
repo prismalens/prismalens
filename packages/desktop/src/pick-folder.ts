@@ -8,9 +8,7 @@ export const PICK_FOLDER_CHANNEL = "prismalens:pick-folder";
 
 /** What the renderer gets: a path, a cancel, or `unavailable` when the picker would lie. */
 export type PickFolderAnswer =
-	| { path: string }
-	| { path: null }
-	| { unavailable: true };
+	{ path: string } | { path: null } | { unavailable: true };
 
 export interface PickFolderDeps {
 	showOpenDialog: (

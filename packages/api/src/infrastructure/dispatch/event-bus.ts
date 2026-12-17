@@ -43,8 +43,7 @@ export const EVENT_BUS = Symbol("PRISMALENS_EVENT_BUS");
  * relay used to carry.
  */
 export type RelayMessage =
-	| { kind: "event"; event: CanonicalEvent }
-	| { kind: "done" };
+	{ kind: "event"; event: CanonicalEvent } | { kind: "done" };
 
 export interface EventBus {
 	publish<T>(
