@@ -64,7 +64,7 @@ const PAGE_ACTION = {
 } as const satisfies Record<PageAct, string>;
 
 /**
- * The breadcrumb header (#811): back to Home, `INC-1 WalkGrouped / Run 2`,
+ * The breadcrumb header (#811): back to the inbox, `INC-1 WalkGrouped / Run 2`,
  * severity, firing; then the page's own control, Resolve and the menu.
  * The incident name is the way up to the overview. The overview can reuse it with `view="Overview"`.
  */
