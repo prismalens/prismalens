@@ -568,8 +568,8 @@ importers:
         specifier: ^11.1.0
         version: 11.1.0
       cronstrue:
-        specifier: ^3.68.0
-        version: 3.68.0
+        specifier: ^3.69.0
+        version: 3.69.0
       express:
         specifier: ^5.3.0
         version: 5.3.0
@@ -970,8 +970,8 @@ importers:
         specifier: ^1.1.1
         version: 1.1.1(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       cronstrue:
-        specifier: 3.68.0
-        version: 3.68.0
+        specifier: 3.69.0
+        version: 3.69.0
       date-fns:
         specifier: ^4.4.0
         version: 4.4.0
@@ -5608,8 +5608,8 @@ packages:
     resolution: {integrity: sha512-M22AqGQpnUb35pzV2lu0VNH4M0DzUrcqzkI71K8u6OtbVmkIWH4Jkb+2jwqi1kAooaNezm5AbErJizspj6k4qw==}
     engines: {node: '>=18.0'}
 
-  cronstrue@3.68.0:
-    resolution: {integrity: sha512-mXJX7U/+jedqeDYbMgVouTf6Xlj/tHXWG0626X+82CXrIzmYwyEdT6GIYSQduFk0g6OecYJT1uVYzx7Mlk09Hg==}
+  cronstrue@3.69.0:
+    resolution: {integrity: sha512-zn3jLjOzRZFiFRJTZpHqAoipzFDHo5VzvU3bUnfuh5DeKGk6LHzjYwyAoIz42FC4X/vi7C/26UDRrg1k588Xcg==}
     hasBin: true
 
   cross-dirname@0.1.0:
@@ -14159,7 +14159,7 @@ snapshots:
 
   croner@11.1.0: {}
 
-  cronstrue@3.68.0: {}
+  cronstrue@3.69.0: {}
 
   cross-dirname@0.1.0:
     optional: true
