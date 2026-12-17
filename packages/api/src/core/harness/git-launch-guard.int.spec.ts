@@ -31,11 +31,13 @@ const LAUNCH =
 const FILTERED = /env:\s*(?:{\s*\.\.\.)?(?:gitChildEnv|gitEnv)\(/;
 
 function sources(dir: string, out: string[] = []): string[] {
-	for (const name of readdirSync(dir)) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const { name } = entry;
 		if (["node_modules", "dist", "e2e", "test", "__fixtures__"].includes(name))
 			continue;
 		const path = join(dir, name);
-		if (statSync(path).isDirectory()) sources(path, out);
+		if (entry.isDirectory() || (entry.isSymbolicLink() && statSync(path).isDirectory()))
+			sources(path, out);
 		else if (
 			/\.(c|m)?ts$/.test(name) &&
 			!/\.(spec|test)\.(c|m)?ts$/.test(name) &&
