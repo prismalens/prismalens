@@ -86,11 +86,7 @@ export function providerFacts(
 
 /** How one identity field is known, as `ModelIdentitySchema` in contracts records it. */
 export type IdentitySource =
-	| "reported"
-	| "selected"
-	| "inferred"
-	| "thread"
-	| "unknown";
+	"reported" | "selected" | "inferred" | "thread" | "unknown";
 export type Known = { value: string | null; source: IdentitySource };
 export interface ModelIdentityShape {
 	agent: Known;

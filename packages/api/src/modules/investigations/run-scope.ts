@@ -29,9 +29,7 @@ export function threadSubject(run: ScopedRun): ThreadSubjectKind {
  * schedule's (#979). A project, service or no-subject thread is its own unit (#1020).
  */
 export type RunScope =
-	| { incidentId: string }
-	| { scheduleId: string }
-	| { id: string };
+	{ incidentId: string } | { scheduleId: string } | { id: string };
 
 /** `incidentId: null` in a Prisma filter is `IS NULL`, which matches every unlinked run (#979). */
 export function runScope(run: ScopedRun): RunScope {

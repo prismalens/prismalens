@@ -5,10 +5,7 @@ import type { InvestigationReport } from "@prismalens/contracts";
 import type { StateTone } from "@/components/shared/StateWord";
 
 export type AnswerWord =
-	| "Confirmed"
-	| "Likely"
-	| "Unconfirmed"
-	| "No cause found";
+	"Confirmed" | "Likely" | "Unconfirmed" | "No cause found";
 
 const TONE: Record<AnswerWord, StateTone> = {
 	Confirmed: "done",

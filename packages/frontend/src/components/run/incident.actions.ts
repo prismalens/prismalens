@@ -29,11 +29,7 @@ export interface IncidentCtx {
 }
 
 export type IncidentState =
-	| "hasRun"
-	| "detailsOpen"
-	| "canInvestigateAgain"
-	| "hasReport"
-	| "merged";
+	"hasRun" | "detailsOpen" | "canInvestigateAgain" | "hasReport" | "merged";
 
 /** The incident object: the context its actions run with and the states they test. */
 export const incidentObject = defineObject<IncidentCtx, IncidentState>(

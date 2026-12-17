@@ -307,11 +307,7 @@ const SESSION_RESUME = "session/resume";
  * `session/new` the caller seeds with the stored conversation.
  */
 export type ReopenPath =
-	| "resume"
-	| "load-marker"
-	| "load-dedupe"
-	| "fresh"
-	| "fork";
+	"resume" | "load-marker" | "load-dedupe" | "fresh" | "fork";
 
 /** Agents whose `session/load` answers before its replay, so no update after it can be trusted as live. */
 const BROKEN_LOAD: Record<string, string> = {

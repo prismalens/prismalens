@@ -28,12 +28,7 @@ export type StateWeight = "critical" | "high" | "medium" | "low" | "info";
  * `done` ended well; `failed` ended badly; `closed` is filed away.
  */
 export type StatePhase =
-	| "new"
-	| "live"
-	| "watch"
-	| "done"
-	| "failed"
-	| "closed";
+	"new" | "live" | "watch" | "done" | "failed" | "closed";
 
 export const SEVERITY_WEIGHT: Record<Severity, StateWeight> = {
 	critical: "critical",
@@ -167,11 +162,7 @@ export function isWorkflowTerminal(status: string): status is WorkflowStatus {
  * with CONFLICT; the UI hides or greys the control for the same reason.
  */
 export type IncidentAction =
-	| "acknowledge"
-	| "investigate"
-	| "resolve"
-	| "reopen"
-	| "close";
+	"acknowledge" | "investigate" | "resolve" | "reopen" | "close";
 
 export const INCIDENT_ACTION_FROM: Record<
 	IncidentAction,
@@ -311,12 +302,7 @@ export function isFlapReopen(reopen?: IncidentReopen | null): boolean {
  * incident's lifecycle so "Investigating" never reads as "an agent is working".
  */
 export type RunState =
-	| "starting"
-	| "working"
-	| "stopping"
-	| "stopped"
-	| "failed"
-	| "done";
+	"starting" | "working" | "stopping" | "stopped" | "failed" | "done";
 
 export function runState(
 	status: string,

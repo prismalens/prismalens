@@ -29,12 +29,7 @@ import { HarnessService } from "./harness.service.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 
 export type NameOutcome =
-	| "named"
-	| "off"
-	| "no-model"
-	| "kept"
-	| "empty"
-	| "failed";
+	"named" | "off" | "no-model" | "kept" | "empty" | "failed";
 
 @Injectable()
 export class ThreadNamerService {

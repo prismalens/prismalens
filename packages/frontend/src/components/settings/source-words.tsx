@@ -84,10 +84,7 @@ export function hostState(h: GitHostView): Word | null {
 }
 
 export type CredentialWord =
-	| "Set in PrismaLens"
-	| "No credential"
-	| "From environment"
-	| "Not set";
+	"Set in PrismaLens" | "No credential" | "From environment" | "Not set";
 
 export function credentialWord(
 	row: Pick<SourceRow, "credential" | "credentialKind">,

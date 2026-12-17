@@ -62,10 +62,7 @@ const STALE_RUN_DIR_MS = 24 * 60 * 60 * 1000;
 const AUTH_STATUS_WAIT_MS = 3_000;
 
 export type HarnessProbeOutcome =
-	| "answers-acp"
-	| "sign-in-needed"
-	| "no-answer"
-	| "failed-to-start";
+	"answers-acp" | "sign-in-needed" | "no-answer" | "failed-to-start";
 
 export interface HarnessProbeResult {
 	id: HarnessId;
