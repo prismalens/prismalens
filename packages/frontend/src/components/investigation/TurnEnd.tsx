@@ -56,10 +56,13 @@ export function useTurnFiles(
 	const snap = useTurnSnapshot(runId, seq);
 	const turn = useTurnChanges(snap && runId ? runId : "", snap?.turnId ?? 0);
 	const repos = turn.data?.repos ?? [];
-	// A repo with no end snapshot is compared with its folder now, later turns included. One such
-	// repo drops the snapshots of all: the turn's own edits are the only complete list.
-	const mixed =
-		seq?.next != null && repos.some((r) => r.state === "ok" && r.scoped?.live);
+	// One repo with no end snapshot drops the snapshots of all: the turn's own edits are the only
+	// complete list.
+	const mixed = repos.some((r) =>
+		r.state === "ok"
+			? seq?.next != null && r.scoped?.live
+			: r.reason === "no-snapshot",
+	);
 	const files = (mixed ? [] : repos).flatMap((r) =>
 		r.state === "ok"
 			? r.files

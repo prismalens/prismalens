@@ -26,9 +26,6 @@ measure/security	attacks-failing	1
 measure/security	review-stale-commits	742
 src/components/agent/AgentPicker.tsx	fact-unmarked	3
 src/components/home/HomeComposer.tsx	L13	1
-src/components/incidents/MergeDialog.tsx	L12	1
-src/components/incidents/MergeDialog.tsx	L13	1
-src/components/incidents/TimelineList.tsx	fact-unmarked	1
 src/components/investigation/RunDock.tsx	L12	1
 src/components/investigation/RunDock.tsx	L7	1
 src/components/investigation/RunDock.tsx	biome-ignore	1
@@ -45,15 +42,6 @@ src/components/kit/ResponseActions.tsx	L7	1
 src/components/kit/actions.ts	biome-ignore	1
 src/components/kit/marks.ts	L9	1
 src/components/kit/registry.ts	as-never	2
-src/components/overview/ChangesCard.tsx	time-handmade	1
-src/components/overview/ImpactCard.tsx	biome-ignore	3
-src/components/overview/SituationCard.tsx	biome-ignore	1
-src/components/overview/StopImpactCard.tsx	biome-ignore	1
-src/components/overview/clipboard.ts	copy-handrolled	1
-src/components/overview/fixes.ts	time-handmade	1
-src/components/overview/impact.ts	time-handmade	2
-src/components/overview/use-overview.ts	L13	1
-src/components/overview/what-changed.ts	time-handmade	1
 src/components/projects/AddProjectDialog.tsx	L13	1
 src/components/projects/ProjectPage.tsx	L12	1
 src/components/projects/ProjectPage.tsx	L13	1
@@ -69,7 +57,6 @@ src/components/run/RunPage.tsx	time-handmade	4
 src/components/run/RunStrip.tsx	biome-ignore	1
 src/components/run/RunStrip.tsx	fact-unmarked	1
 src/components/run/RunTools.ts	time-handmade	1
-src/components/run/StatusUpdateDialog.tsx	copy-handrolled	1
 src/components/schedules/SchedulesSection.tsx	L13	2
 src/components/schedules/schedule-form.ts	time-handmade	2
 src/components/schedules/schedule-templates.tsx	L13	1
@@ -218,7 +205,7 @@ src/registry/conditions/twoDevices.conditions.ts	G4-uncased	1
 src/registry/conditions/usage.conditions.ts	G4-debt	4
 src/registry/conditions/usage.conditions.ts	G4-uncased	1
 src/routes/[_]design.tsx	agent-id-handmade	4
-src/routes/_authenticated/incidents/$id/conversation.tsx	L13	2
+src/routes/_authenticated/incidents/$id/conversation.tsx	L13	1
 src/routes/_authenticated/incidents/$id/conversation.tsx	biome-ignore	1
 src/routes/_authenticated/schedules/$id.tsx	L13	1
 src/routes/_authenticated/schedules/$id.tsx	fact-unmarked	1

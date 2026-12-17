@@ -49,12 +49,6 @@ import { hasTranscriptNode } from "@/components/investigation/transcript/registr
 import { useTargetPending } from "@/components/kit/ActionButton";
 import { runOnTarget } from "@/components/kit/registry";
 import { statusWord } from "@/components/kit/Status";
-import { ChangesCard } from "@/components/overview/ChangesCard";
-import { ImpactCard } from "@/components/overview/ImpactCard";
-import { nextHandler } from "@/components/overview/next-action";
-import { SituationCard } from "@/components/overview/SituationCard";
-import { StopImpactCard } from "@/components/overview/StopImpactCard";
-import { useOverview } from "@/components/overview/use-overview";
 import { Loading, Problem } from "@/components/shared/State";
 import { RightPanel } from "@/components/shell/PanelShell";
 import { ComposerStandIn } from "@/components/thread/ComposerStandIn";
@@ -661,6 +655,7 @@ export function RunPage() {
 						summary: report.summary,
 						stop:
 							report.nextSteps.find((s) => s.kind === "stop-impact") ?? null,
+						flagged: !!report.flaggedContent?.length,
 						lasting:
 							report.nextSteps.find((s) => s.kind === "lasting")?.title ?? null,
 					}
@@ -754,7 +749,7 @@ export function RunPage() {
 	);
 	const { mutate: resumeMutate, isPending: resuming } = resumeRun;
 	const interrupted = !live && !!inv?.cut;
-	// Retry, the Next strip and the header's Investigate again start one run per incident at a time.
+	// Retry and the header's Investigate again start one run per incident at a time.
 	const retrying = useTargetPending("incident.investigateAgain", incident.id);
 	const retryable =
 		!live &&
@@ -841,46 +836,12 @@ export function RunPage() {
 		? [modelChip, code, toolsChip].flatMap((c) => (c?.warn ? [c.text] : []))
 		: [];
 	const recheck = useRecheck();
-	// An incident thread keeps its summary in view above the transcript (#1020).
-	const o = useOverview();
-	const commandRef = useRef<HTMLElement>(null);
-	const incidentThread = !isPlainChat(incident);
-	const onNext = nextHandler(o, {
-		commandRef,
-		// The strip speaks of the latest run, which may not be the one in view (#1010).
-		resume: () => {
-			if (o.latest?.cut)
-				resumeMutate({ id: o.latest.id, turnId: o.latest.cut.turnId });
-		},
-		investigate: retryNow,
-		ask: () => compose(""),
-		watch: () => {
-			if (o.live)
-				void navigate({
-					to: "/incidents/$id/conversation",
-					params: { id: incident.id },
-					search: { thread: o.live.id },
-				});
-		},
-	});
-	const incidentPanel = incidentThread ? (
-		<div className="flex flex-col gap-3 [&>*]:h-auto [&>*]:max-h-[420px] [&>*]:shrink-0">
-			{/* The header says how long it has fired and the situation card the cause; the panel
-			    leaves both out (#1101 one fact, one place). */}
-			<ImpactCard view={o.impact} firingShown />
-			{o.latest && <StopImpactCard o={o} commandRef={commandRef} />}
-			<ChangesCard o={o} />
-		</div>
-	) : undefined;
 	// The run's state, warnings and runs menu sit in the one header (sheet §2).
 	const headerWith = (tail: ReactNode) => (
 		<IncidentHeader
 			incident={incident}
 			view={draft ? "New conversation" : inv ? name : "Run"}
 			reportRunId={report ? inv?.id : null}
-			onResolve={record.openClose}
-			onReopen={record.openReopen}
-			onEditCause={record.openEditCause}
 			onInvestigateAgain={
 				recheck
 					? () =>
@@ -894,7 +855,6 @@ export function RunPage() {
 					: null
 			}
 			trailing={tail}
-			// Status and the state's primary action stay in sight; the rest sits in ⋯ (#1101).
 			details={
 				!draft && inv
 					? {
@@ -908,7 +868,6 @@ export function RunPage() {
 			}
 			runs={runs}
 			current={draft ? DRAFT : invId}
-			resolvePrimary={!!report && !live && !chat}
 			thread={
 				inv
 					? (feedRow ?? {
@@ -987,24 +946,6 @@ export function RunPage() {
 		<div className="flex h-full min-h-0" data-testid="run-page">
 			<div className="flex min-w-0 flex-1 flex-col">
 				{header}
-				{incidentThread && (
-					// A full-width edge under the summary, so scrolled text reads as passing beneath it.
-					<div className="relative shrink-0 px-4 pt-3 pb-3 after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-hairline max-sm:px-2 max-sm:py-1.5">
-						<div className="mx-auto w-full max-w-(--lane-w)">
-							<SituationCard
-								o={o}
-								onAction={onNext}
-								compact
-								watching={!!o.live && o.live.id === inv?.id}
-								omit={[
-									...(retryable ? (["retry"] as const) : []),
-									...(interrupted ? (["resume"] as const) : []),
-								]}
-								limited={!!toolsChip && !chat && !!report}
-							/>
-						</div>
-					</div>
-				)}
 				{slots.banner}
 				<div className="min-h-0 flex-1">
 					{run.isLoading ? (
@@ -1033,12 +974,10 @@ export function RunPage() {
 								steps={transcriptSteps}
 								loginHint={harness?.loginHint}
 								limits={
-									// The summary above says it once when it shows; the report repeats it only without one.
-									toolsChip && !(incidentThread && !chat && report)
+									toolsChip
 										? "The agent could not read alerts or metrics, so this rests on the code alone."
 										: null
 								}
-								summaryAbove={incidentThread}
 								runId={live ? inv.id : undefined}
 								onOpenSubagent={openSubagent}
 								links={transcriptLinks}
@@ -1100,7 +1039,6 @@ export function RunPage() {
 						tab={tab}
 						onTab={setTab}
 						onClose={closePanel}
-						incident={incidentPanel}
 						incidentId={incident.id}
 						summaryTop={
 							<>
@@ -1271,7 +1209,7 @@ export function stripWords(
 					: "failed";
 			return {
 				label: chat ? `Ask, ${stop}` : `${who} ${stop}`,
-				// The strip says what went wrong; the summary's Next carries the fix (#1020).
+				// The strip says what went wrong; the conversation's end carries the fix (#1020).
 				detail: chat
 					? failureStatusLine(agent, inv.error, loginHint)
 					: failureSentence(agent, inv.error, loginHint).said,

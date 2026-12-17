@@ -6,8 +6,6 @@ import {
 	lstatSync,
 	mkdirSync,
 	readdirSync,
-	rmdirSync,
-	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +15,7 @@ import {
 	SECRET_DIRECTORY_PREFIX as prefix,
 	windowsUser,
 } from "@prismalens/config";
+import { rmdirSync, unlinkSync } from "@prismalens/config/held-files";
 import { Logger } from "@prismalens/logger";
 import { z } from "zod";
 

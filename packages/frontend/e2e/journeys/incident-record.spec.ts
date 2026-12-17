@@ -24,7 +24,7 @@ import { investigateButton } from "./verb";
  * #743, #673 — the incident: a band that never scrolls, one reading column
  * with nothing beside it, the runs in the sidebar under the incident, the box
  * docked under the Conversation, and the routes one level down
- * (conversation, report, alerts, timeline).
+ * (conversation, alerts).
  *
  * The demo seed's incident #1 (`INCIDENT_ID`) already carries a completed
  * investigation with a full report; the happy path reuses it. The seed writes
@@ -47,7 +47,7 @@ async function createIncident(page: Page, title: string): Promise<string> {
 test.describe("#743 — the incident page, its runs and its routes", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
 
-	test("cards, runs, report and conversation for a completed run", async ({
+	test("header, details and conversation for a completed run", async ({
 		page,
 	}) => {
 		const events = eventFactory("root");
@@ -69,26 +69,12 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 			"[demo] Storm: High 5xx error rate on API Gateway & Auth timeout",
 		);
 
-		// The summary card is above the transcript
-		await expect(page.getByTestId("situation")).toBeVisible();
-
-		// The evidence cards live under the Incident tab in details panel
 		await page.getByTestId("header-more").click();
 		await page.getByRole("menuitem", { name: "Run details" }).click();
 		await page.getByTestId("panel-tab-kind").click();
-		await expect(page.getByTestId("run-details-incident")).toBeVisible();
-		const cardIds = ["impact-card", "stop-impact-card", "changes-card"];
-		for (const id of cardIds) {
-			await expect(page.getByTestId(id)).toBeVisible();
-		}
-
-		// A note from header-more lands in changes-timeline
-		const note = `Design evidence note ${Date.now()}`;
-		await page.getByTestId("header-more").click();
-		await page.getByRole("menuitem", { name: "Add a note" }).click();
-		await page.getByTestId("note-text").fill(note);
-		await page.getByTestId("note-save").click();
-		await expect(page.getByTestId("changes-timeline")).toContainText(note);
+		await expect(page.getByTestId("run-details-summary")).toContainText(
+			"Connection pool size in auth-service was misconfigured",
+		);
 
 		await settled(page);
 
@@ -279,7 +265,7 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	});
 
-	test("a live run: Enter queues a message, a closed run offers Save as note", async ({
+	test("a live run: Enter queues a message, a closed run says the message was not delivered", async ({
 		page,
 	}) => {
 		await installStreamDouble(page);
@@ -352,9 +338,7 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 				'[data-testid="transcript-operator"][data-state="not_delivered"]',
 			),
 		).toHaveCount(1);
-		await expect(
-			undeliverable.getByRole("button", { name: "Save as note" }),
-		).toBeVisible();
+		await expect(undeliverable.getByRole("button")).toHaveCount(0);
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	});
 });

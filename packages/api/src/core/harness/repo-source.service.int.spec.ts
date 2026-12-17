@@ -18,6 +18,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Logger } from "@nestjs/common";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -90,7 +91,7 @@ describe("repo-source.service", () => {
 	}
 
 	beforeEach(() => {
-		workspace = tmp("pl-workspace-");
+		workspace = tmp("w-");
 		openTestHome(workspace);
 		// Remove unless changed, so a released or swept clean worktree goes (the default keeps it).
 		setRunWorkspaceSource({
@@ -697,7 +698,7 @@ describe("repo-source.service", () => {
 
 	describe("URL source via a local bare remote", () => {
 		function makeBareRemote(): { bareDir: string; work: string } {
-			const bareDir = join(tmp("pl-bare-"), "remote.git");
+			const bareDir = join(tmp("b-"), "r.git");
 			git(["init", "-q", "--bare", "-b", "main", bareDir], tmpdir());
 			const work = tmp("pl-work-");
 			git(["init", "-q", "-b", "main", work], tmpdir());
@@ -719,7 +720,7 @@ describe("repo-source.service", () => {
 		it("validate() creates the mirror at mirrorPathFor(url) and returns branch and head", async () => {
 			const { bareDir, work } = makeBareRemote();
 			const head = commitAndPush(work, "a.txt", "v1");
-			const url = `file://${bareDir}`;
+			const url = pathToFileURL(bareDir).href;
 
 			const service = new RepoSourceService();
 			const check = await service.validate({ kind: "url", source: url });
@@ -733,7 +734,7 @@ describe("repo-source.service", () => {
 		it("validate() with a default branch reports that branch from the bare mirror", async () => {
 			const { bareDir, work } = makeBareRemote();
 			const head = commitAndPush(work, "a.txt", "v1");
-			const url = `file://${bareDir}`;
+			const url = pathToFileURL(bareDir).href;
 
 			const check = await new RepoSourceService().validate({
 				kind: "url",
@@ -748,7 +749,7 @@ describe("repo-source.service", () => {
 			const { bareDir, work } = makeBareRemote();
 			const first = commitAndPush(work, "a.txt", "v1");
 			commitAndPush(work, "a.txt", "v2");
-			const src = { kind: "url" as const, source: `file://${bareDir}`, defaultBranch: "main" };
+			const src = { kind: "url" as const, source: pathToFileURL(bareDir).href, defaultBranch: "main" };
 			const service = new RepoSourceService();
 
 			const dest = join(tmp("pl-dest-"), "repo");
@@ -765,7 +766,7 @@ describe("repo-source.service", () => {
 		it("a URL is cloned once, into its mirror; each run gets a detached worktree of it (#925)", async () => {
 			const { bareDir, work } = makeBareRemote();
 			commitAndPush(work, "a.txt", "v1");
-			const url = `file://${bareDir}`;
+			const url = pathToFileURL(bareDir).href;
 			const service = new RepoSourceService();
 
 			const one = join(tmp("pl-dest-"), "pl-run5");
@@ -785,7 +786,7 @@ describe("repo-source.service", () => {
 		it("a run's worktree of the mirror can't push through origin, and the remote gets nothing (#676)", async () => {
 			const { bareDir, work } = makeBareRemote();
 			commitAndPush(work, "a.txt", "v1");
-			const url = `file://${bareDir}`;
+			const url = pathToFileURL(bareDir).href;
 
 			const dest = join(tmp("pl-dest-"), "pl-run7");
 			await new RepoSourceService().snapshot({ kind: "url", source: url, defaultBranch: "main" }, dest, undefined, undefined, "run7");
@@ -801,7 +802,7 @@ describe("repo-source.service", () => {
 		it("with Clone set, a run's clone of the mirror can't push to it (#676)", async () => {
 			const { bareDir, work } = makeBareRemote();
 			commitAndPush(work, "a.txt", "v1");
-			const url = `file://${bareDir}`;
+			const url = pathToFileURL(bareDir).href;
 			setRunWorkspaceSource({
 				global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, method: "clone" }),
 				override: () => undefined,
@@ -825,7 +826,7 @@ describe("repo-source.service", () => {
 		it("a second commit pushed to the remote is picked up by the next snapshot()", async () => {
 			const { bareDir, work } = makeBareRemote();
 			commitAndPush(work, "a.txt", "v1");
-			const url = `file://${bareDir}`;
+			const url = pathToFileURL(bareDir).href;
 			const service = new RepoSourceService();
 
 			const first = await service.snapshot(
@@ -846,7 +847,7 @@ describe("repo-source.service", () => {
 		it("two concurrent snapshot() calls for one URL source share the mirror and both resolve to the pushed head", async () => {
 			const { bareDir, work } = makeBareRemote();
 			const head = commitAndPush(work, "a.txt", "v1");
-			const url = `file://${bareDir}`;
+			const url = pathToFileURL(bareDir).href;
 			const service = new RepoSourceService();
 
 			const [a, b] = await Promise.all([
@@ -866,7 +867,7 @@ describe("repo-source.service", () => {
 
 		it("a bad URL surfaces a fixed sentence, not git's stderr (#848)", async () => {
 			const service = new RepoSourceService();
-			const badUrl = `file://${join(tmpdir(), "pl-no-such-remote-xyz.git")}`;
+			const badUrl = pathToFileURL(join(tmpdir(), "pl-no-such-remote-xyz.git")).href;
 
 			await expect(
 				service.validate({ kind: "url", source: badUrl }),

@@ -14,10 +14,8 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
-import { rm } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -28,6 +26,7 @@ import {
 	sep,
 } from "node:path";
 import { AgentHostError } from "../errors.js";
+import { rm, rmSync } from "../held-files.js";
 import {
 	adminKey,
 	commonDirOf,

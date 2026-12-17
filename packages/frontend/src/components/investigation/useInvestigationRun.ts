@@ -469,7 +469,6 @@ export function useInvestigationRun(
 		asks,
 		awaiting,
 		undeliverable,
-		clearUndeliverable: () => setUndeliverable(null),
 	};
 }
 

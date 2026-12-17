@@ -38,8 +38,8 @@ test("the incident header keeps ⋯ in reach with the panel open on a narrow pag
 	});
 	await waitForRun(page, done.id, (r) => r.status === "completed", "done");
 	await visit(page, `/incidents/${done.id}/conversation`);
-	await page.getByTestId("transcript-report-overview").click();
-	await expect(page.getByTestId("run-details-incident")).toBeVisible();
+	await page.getByTestId("transcript-report-details").click();
+	await expect(page.getByTestId("run-details-summary")).toBeVisible();
 
 	const header = await page.getByTestId("incident-header").boundingBox();
 	const more = await page.getByTestId("header-more").boundingBox();

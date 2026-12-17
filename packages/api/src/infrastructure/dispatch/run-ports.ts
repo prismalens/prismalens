@@ -334,6 +334,8 @@ export interface RunPorts {
 			scope?: HarnessScope,
 			/** The turn's limit for `pl_run_status`; null or absent, the turn has none (#1334). */
 			turnLimitMs?: number | null,
+			repos?: import("@prismalens/contracts").RunWorkspace["repos"],
+			signal?: AbortSignal,
 		): Promise<GatewayEntry | null>;
 		revoke(runId: string): void;
 	};

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { rmSync } from "node:fs";
 import { join } from "node:path";
 import {
 	Injectable,
@@ -10,6 +9,7 @@ import {
 	type OnModuleDestroy,
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
+import { rmSync } from "@prismalens/config/held-files";
 import {
 	type ComposerDraft,
 	DRAFT_FILE_ORPHAN_AFTER_MS,

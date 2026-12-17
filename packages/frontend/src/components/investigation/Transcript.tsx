@@ -277,7 +277,6 @@ export const Transcript = memo(function Transcript({
 	lead,
 	loginHint,
 	limits,
-	summaryAbove,
 	runId,
 	foldTurns,
 	chat = false,
@@ -320,6 +319,8 @@ export const Transcript = memo(function Transcript({
 		summary: string;
 		/** The first way to stop the impact, with its command; null says it named none. */
 		stop?: { title: string; command?: string } | null;
+		/** The agent flagged text that tried to instruct it, so the stop's command asks to be read first. */
+		flagged?: boolean;
 		/** The report's lasting fix; null says it named none. */
 		lasting?: string | null;
 	} | null;
@@ -329,8 +330,6 @@ export const Transcript = memo(function Transcript({
 	loginHint?: string;
 	/** What the run could not read, said beside its conclusion (#1020). */
 	limits?: string | null;
-	/** An incident summary above already states the cause and the next action. */
-	summaryAbove?: boolean;
 	worked?: WorkedFold | null;
 	/** Drawn right under the report card, outside the fold: the hypotheses card. */
 	afterReport?: ReactNode;
@@ -631,11 +630,11 @@ export const Transcript = memo(function Transcript({
 						reportTitle={report?.title}
 						reportSummary={report?.summary}
 						reportStop={report?.stop}
+						reportFlagged={report?.flagged}
 						reportLasting={report?.lasting}
 						loginHint={loginHint}
 						endStatus={i === lastEnd ? status : undefined}
 						limits={limits}
-						summaryAbove={summaryAbove}
 						hasSteps={!!steps}
 						group={group}
 						open={has(steps?.open)}
@@ -1167,10 +1166,10 @@ const TranscriptRow = memo(function TranscriptRow({
 	reportTitle,
 	reportSummary,
 	reportStop,
+	reportFlagged,
 	reportLasting,
 	loginHint,
 	limits,
-	summaryAbove,
 	ask,
 	runId,
 	chat,
@@ -1197,10 +1196,10 @@ const TranscriptRow = memo(function TranscriptRow({
 	reportTitle?: string;
 	reportSummary?: string;
 	reportStop?: { title: string; command?: string } | null;
+	reportFlagged?: boolean;
 	reportLasting?: string | null;
 	loginHint?: string;
 	limits?: string | null;
-	summaryAbove?: boolean;
 
 	ask?: AskRecord;
 	runId?: string;
@@ -1503,7 +1502,7 @@ const TranscriptRow = memo(function TranscriptRow({
 				return (
 					<li
 						className={cn(
-							"flex flex-col gap-1.5 rounded-pool bg-surface-2 px-3.5 py-3",
+							"flex flex-col gap-1.5 rounded-pool bg-surface-2 px-3.5 py-3 [overflow-wrap:anywhere]",
 							ENTER,
 						)}
 						data-testid="transcript-report"
@@ -1511,17 +1510,14 @@ const TranscriptRow = memo(function TranscriptRow({
 						<span id="report" className="font-semibold">
 							{reportTitle}
 						</span>
-						{!summaryAbove && (
-							<span dir="auto" className="text-text-2">
-								{reportSummary}
-							</span>
-						)}
+						<span dir="auto" className="text-text-2">
+							{reportSummary}
+						</span>
 						{limits && (
 							<span className="text-meta text-warn" data-testid="report-limits">
 								{limits}
 							</span>
 						)}
-						{/* The result reads here, so a follow-up never needs the overview (#1020). */}
 						{reportStop !== undefined && (
 							<div className="flex flex-col gap-1" data-testid="report-stop">
 								<span className="text-meta text-text-3">Stop the impact</span>
@@ -1530,6 +1526,15 @@ const TranscriptRow = memo(function TranscriptRow({
 										<span dir="auto">{reportStop.title}</span>
 										{reportStop.command && (
 											<CommandChip command={reportStop.command} />
+										)}
+										{reportStop.command && reportFlagged && (
+											<span
+												className="text-meta text-warn"
+												data-testid="report-flagged"
+											>
+												The agent flagged text that tried to instruct it while
+												it worked. Read this command before you run it.
+											</span>
 										)}
 									</>
 								) : (
@@ -1545,21 +1550,18 @@ const TranscriptRow = memo(function TranscriptRow({
 								) : (
 									<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
 										<span className="text-text-2">None named yet.</span>
-										{/* The summary's Next already offers it above an incident. */}
-										{!summaryAbove && (
-											<button
-												type="button"
-												onClick={() =>
-													compose(
-														"What lasting fix would stop this from happening again?",
-													)
-												}
-												className="inline-flex min-h-6 items-center text-accent hover:underline"
-												data-testid="report-ask-lasting"
-											>
-												Ask for a lasting fix
-											</button>
-										)}
+										<button
+											type="button"
+											onClick={() =>
+												compose(
+													"What lasting fix would stop this from happening again?",
+												)
+											}
+											className="inline-flex min-h-6 items-center text-accent hover:underline"
+											data-testid="report-ask-lasting"
+										>
+											Ask for a lasting fix
+										</button>
 									</span>
 								)}
 							</div>
@@ -1567,11 +1569,11 @@ const TranscriptRow = memo(function TranscriptRow({
 						{incidentId && (
 							<Link
 								to="."
-								search={(s) => ({ ...s, panel: "incident" as const })}
+								search={(s) => ({ ...s, panel: "summary" as const })}
 								className="inline-flex min-h-6 items-center self-start text-accent underline-offset-[3px] hover:underline"
-								data-testid="transcript-report-overview"
+								data-testid="transcript-report-details"
 							>
-								Impact, evidence and changes
+								Evidence and details
 							</Link>
 						)}
 						{item.hint && (

@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	lstatSync,
-	readFileSync,
-	rmSync,
-	unlinkSync,
-	writeFileSync,
-} from "node:fs";
+import { lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { compareVersions, isReleaseVersion } from "@prismalens/config";
+import { rmSync, unlinkSync } from "@prismalens/config/held-files";
 
 // AppInfo.updaterCacheDirName for @prismalens/desktop, under electron-updater's getAppCacheDir().
 const cacheName = "@prismalensdesktop-updater";

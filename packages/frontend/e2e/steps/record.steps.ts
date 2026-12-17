@@ -10,7 +10,6 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
-import { investigateButton } from "../journeys/verb";
 import { Given, Then, When } from "./fixtures";
 import {
 	detail,
@@ -74,11 +73,11 @@ const finished = (s: string) => s === "completed";
 const failed = (s: string) => s === "failed";
 
 /**
- * The report's evidence lives in the panel's Incident tab (`?panel=incident`), its result in
- * the transcript under the summary; the overview's why card left the run page in #1101.
+ * The report's evidence lives in the panel's Incident tab (`?panel=summary`), its result in
+ * the transcript.
  */
 async function openReport(page: Page) {
-	await page.goto(`/incidents/${inc(page).id}/conversation?panel=incident`);
+	await page.goto(`/incidents/${inc(page).id}/conversation?panel=summary`);
 	await expect(page.getByTestId("run-details-summary")).toBeVisible();
 }
 
@@ -264,41 +263,6 @@ Then(
 	},
 );
 
-// --- Incident page ----------------------------------------------------------------
-
-const triggered = async (page: Page, unique: (n: string) => string) => {
-	const made = await incidentByTitle(page, unique("BandAction"));
-	w(page).inc = { ...made, labels: {} };
-	return made;
-};
-
-Given("a run is working", async ({ page, unique }) => {
-	const made = await triggered(page, unique);
-	await page.goto(`/incidents/${made.id}/conversation?thread=new`);
-	await page
-		.getByTestId("composer-input")
-		.fill(`fake-session:live ${made.title}`);
-	await (await investigateButton(page)).click();
-	await waitForRun(
-		page,
-		made.id,
-		(r) => r.status === "running",
-		"the live run",
-	);
-});
-
-When("I open the incident", async ({ page }) => {
-	await page.goto(`/incidents/${inc(page).id}/conversation`);
-	await expect(page.getByTestId("situation").first()).toBeVisible();
-});
-
-Then(
-	"the summary says a run is working and its current step, and the Report section reads {string}",
-	async ({ page }, _text: string) => {
-		await expect(page.getByTestId("run-strip")).toBeVisible();
-	},
-);
-
 // --- Report ------------------------------------------------------------------------
 
 Given(
@@ -318,10 +282,10 @@ When("I open the Report tab", async ({ page }) => {
 });
 
 Then(
-	"the conversation ends on {string} under the report's summary",
+	"the conversation ends on {string} with the report's summary",
 	async ({ page }, title: string) => {
 		await expect(page.getByTestId("transcript-report")).toContainText(title);
-		await expect(page.getByTestId("situation-brief")).toContainText(
+		await expect(page.getByTestId("transcript-report")).toContainText(
 			"Checkout's provider call has no timeout since 7f3c2a1",
 		);
 	},
@@ -361,9 +325,8 @@ Then(
 );
 
 Then(
-	'"Stop the impact" and the agent\'s suggested next steps say what to do now',
+	"the agent's suggested next steps say what to do now",
 	async ({ page }) => {
-		await expect(page.getByTestId("stop-impact-card")).toBeVisible();
 		await expect(
 			section(page, "Agent's suggested next steps")
 				.getByTestId("detail-row")
@@ -546,17 +509,16 @@ Given(
 );
 
 Then(
-	"without scrolling I see the summary of the cause, the alert, and the conclusion with its first step",
+	"without scrolling I see the conclusion, its summary and its first step",
 	async ({ page }) => {
 		// On a phone the panel is a sheet over the page; the first screen is the page under it.
 		await page.goto(`/incidents/${inc(page).id}/conversation`);
 		await expect(page.getByTestId("run-details")).toHaveCount(0);
-		await expect(page.getByTestId("situation-brief")).toBeInViewport();
-		await expect(page.getByTestId("situation-where")).toContainText(
-			"Alert still firing",
-		);
 		const report = page.getByTestId("transcript-report");
 		await expect(report).toContainText("likely cause");
+		await expect(report).toContainText(
+			"Checkout's provider call has no timeout since 7f3c2a1",
+		);
 		await expect(report).toBeInViewport();
 		await expect(report.getByTestId("report-stop")).toBeInViewport();
 	},

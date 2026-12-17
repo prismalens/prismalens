@@ -17,7 +17,7 @@ import { fixtureRepo, openMakeService } from "./fresh-workspace";
 
 async function investigateAgain(page: Page) {
 	// The loading header is replaced when the report arrives, closing an open menu.
-	await expect(page.getByTestId("header-resolve")).toBeVisible();
+	await expect(page.getByTestId("transcript-report")).toBeVisible();
 	await page.getByTestId("header-more").click();
 	await page.getByTestId("menu-investigateAgain").click();
 }

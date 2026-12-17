@@ -24,18 +24,10 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 vi.mock("@/lib/api/hooks", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/api/hooks")>()),
-	useTimeline: () => ({ data: [], isLoading: false }),
-	useCreateTimelineEntry: () => ({ mutate: vi.fn(), isPending: false }),
 	useInvestigationReadiness: () => ({ isReady: true, blockedReason: null }),
 }));
 vi.mock("@/components/investigation/useInvestigationRun", () => ({
 	useInvestigationRun: () => ({ investigation: null, isActive: false }),
-}));
-vi.mock("@/components/incidents/ReopenDialog", () => ({
-	ReopenDialog: () => null,
-}));
-vi.mock("@/components/incidents/ResolveDialog", () => ({
-	ResolveDialog: () => null,
 }));
 // Stands in for the page: shows the run the record holds and keys its composer by run, as the real page does.
 vi.mock("@/components/run/RunPage", () => ({

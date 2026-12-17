@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	bundledAgentCompat,
@@ -17,6 +17,7 @@ import {
 	bundledDistributions,
 } from "@prismalens/config/acp-registry";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { rename, rm } from "@prismalens/config/held-files";
 import { checkPlatform } from "npm-install-checks";
 import pacote from "pacote";
 import { z } from "zod";

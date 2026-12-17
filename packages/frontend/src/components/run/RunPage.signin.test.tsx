@@ -30,12 +30,6 @@ vi.mock("@/components/investigation/Transcript", () => ({
 vi.mock("@/components/investigation/DockedComposer", () => ({
 	DockedComposer: () => null,
 }));
-vi.mock("@/components/overview/SituationCard", () => ({
-	SituationCard: () => null,
-}));
-vi.mock("@/components/overview/use-overview", () => ({
-	useOverview: () => ({}),
-}));
 vi.mock("@/components/shell/PanelShell", () => ({ RightPanel: () => null }));
 vi.mock("@/components/thread/slots", () => ({ usePageSlots: () => ({}) }));
 vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({

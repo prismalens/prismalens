@@ -13,11 +13,11 @@ import {
 	mkdirSync,
 	readFileSync,
 	realpathSync,
-	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { join, posix, win32 } from "node:path";
+import { rmSync } from "../held-files.js";
 import {
 	type InstalledService,
 	installedService,

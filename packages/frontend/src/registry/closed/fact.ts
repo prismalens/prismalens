@@ -16,7 +16,6 @@ export type FactPlace =
 	| "thread.header"
 	| "thread.box"
 	| "thread.panel"
-	| "incident.card"
 	| "strip"
 	| "composer"
 	| "transcript"
@@ -63,7 +62,6 @@ export const factPlaces = defineClosed(
 		"thread.header",
 		"thread.box",
 		"thread.panel",
-		"incident.card",
 		"strip",
 		"composer",
 		"transcript",
@@ -132,11 +130,6 @@ export const factPlaces = defineClosed(
 			title: "The thread page's right panel",
 			match: '[data-testid="thread-panel"]',
 			facts: ["pr", "branch", "changes", "agent", "model", "host", "folder"],
-		},
-		"incident.card": {
-			title: "An alert thread's summary card above the transcript",
-			match: '[data-testid="situation"]',
-			facts: ["project", "cause", "next", "firing", "status", "alert"],
 		},
 		strip: {
 			title: "A status strip over the box (limit, blocked, failed)",
@@ -262,7 +255,6 @@ export const facts = defineClosed(
 			home: "thread.header",
 			repeats: [
 				{ places: ["sidebar.row", "thread.header"], why: ROW_MIRRORS_PAGE },
-				{ places: ["sidebar.row", "incident.card"], why: ROW_MIRRORS_PAGE },
 				{ places: ["sidebar.row", "sidebar.card"], why: CARD_SPELLS_ROW },
 			],
 		},
@@ -283,20 +275,16 @@ export const facts = defineClosed(
 		},
 		cause: {
 			label: "Cause",
-			home: "incident.card",
-			repeats: [
-				{ places: ["sidebar.row", "incident.card"], why: ROW_MIRRORS_PAGE },
-				{ places: ["sidebar.row", "strip"], why: ROW_MIRRORS_PAGE },
-			],
+			home: "transcript",
+			repeats: [{ places: ["sidebar.row", "strip"], why: ROW_MIRRORS_PAGE }],
 		},
-		next: { label: "Next step", home: "incident.card" },
+		next: { label: "Next step", home: "transcript" },
 		firing: { label: "Alert firing time", home: "thread.header" },
 		severity: { label: "Severity", home: "thread.header" },
 		alert: {
 			label: "Alert",
-			home: "incident.card",
+			home: "sidebar.row",
 			repeats: [
-				{ places: ["sidebar.row", "incident.card"], why: ROW_MIRRORS_PAGE },
 				{ places: ["sidebar.row", "sidebar.card"], why: CARD_SPELLS_ROW },
 			],
 		},

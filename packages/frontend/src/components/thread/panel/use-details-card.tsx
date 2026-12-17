@@ -6,18 +6,24 @@ import type {
 	RunWorkspace,
 	ThreadContext,
 } from "@prismalens/contracts";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { Surface } from "@/components/kit/Surface";
+import { Loading } from "@/components/shared/State";
+import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { gitAsk } from "../git/git-state";
-import type { DetailsCtx, EditorChoice } from "./details.actions";
+import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
 import { branchPr, gitAction, hostOfUrl } from "./git-action";
 
 // The card's actions read the registry; they load with the card (#1101 category 12).
+const GitDialog = lazyPart(
+	() => import("./GitDialog").then((m) => m.GitDialog),
+	<Loading rows={1} />,
+);
 const DetailsActions = lazyPart(() =>
 	import("./DetailsActions").then((m) => m.DetailsActions),
 );
@@ -31,6 +37,7 @@ const DetailsFolder = lazyPart(() =>
  */
 export function useDetailsCard(o: {
 	threadId: string;
+	running?: boolean;
 	context: ThreadContext | undefined;
 	workspace: RunWorkspace | null | undefined;
 	/** The panel's PR list once read, with whether the branch was looked up. */
@@ -42,11 +49,26 @@ export function useDetailsCard(o: {
 	reread?: () => void;
 }) {
 	const { context, workspace } = o;
+	const [dialog, setDialog] = useState<{
+		action: DialogAction;
+		repository: string;
+		id: string;
+	} | null>(null);
+	const [selection, select] = useState<string>();
 	const repos = context?.workspace?.repos ?? [];
-	const repo = repos.find((r) => r.branch);
+	const current = repos.find((r) => r.name === selection);
+	const repo = current
+		? current.branch
+			? current
+			: undefined
+		: repos.find((r) => r.branch);
 	// A detached worktree has no branch row to act on; its own repo carries the action (#1176 F2).
 	// With several, the one that has work, not just the first (#1176 F2).
-	const detached = repo ? [] : repos.filter((r) => r.detached);
+	const detached = repo
+		? []
+		: current
+			? [current]
+			: repos.filter((r) => r.detached);
 	const loose =
 		detached.find(
 			(r) =>
@@ -93,7 +115,13 @@ export function useDetailsCard(o: {
 							description: getErrorMessage(e),
 						}),
 			);
+	const gitEnabled = !!work && !!context?.machine.isOwner;
+	const canPush =
+		!!branch && work?.gitHost !== null && work?.gitHost !== "other";
 	const ctx: DetailsCtx = {
+		gitDialog: (action) => {
+			if (work) setDialog({ action, repository: work.name, id: o.threadId });
+		},
 		branch:
 			branch ??
 			(context?.git && "branch" in context.git ? context.git.branch : null),
@@ -102,6 +130,7 @@ export function useDetailsCard(o: {
 		...(o.reread ? { reread: o.reread } : {}),
 		host:
 			own?.host ??
+			work?.gitHost ??
 			hostOfUrl(workspace?.repos.find((r) => r.sourceKind === "url")?.url),
 		...(own ? { pr: { number: own.number, repo: own.repo } } : {}),
 		ask: compose,
@@ -112,7 +141,10 @@ export function useDetailsCard(o: {
 			? {
 					newBranch: {
 						name: context.workspace.suggestedBranch,
-						pushable: !!loose.pushable,
+						pushable:
+							loose.gitHost === undefined
+								? !!loose.pushable
+								: loose.gitHost === "github" || loose.gitHost === "gitlab",
 						...(repos.length > 1 ? { repo: loose.name } : {}),
 					},
 				}
@@ -129,14 +161,58 @@ export function useDetailsCard(o: {
 		facts: {
 			is: {
 				...(primary ? { [primary]: true } : {}),
+				...(gitEnabled
+					? {
+							commit: true,
+							publish: !!branch && work?.gitHost === null,
+							createBranch: true,
+							push: canPush,
+							createPr: canPush && !own,
+							running: !!o.running,
+						}
+					: {}),
 				folder,
 				terminal: folder && o.terminal,
 			},
 		},
 	};
-	const actions = primary ? (
-		<DetailsActions ctx={ctx} primary={primary} />
-	) : undefined;
+	const actions =
+		primary || gitEnabled ? (
+			<>
+				{gitEnabled && repos.length > 1 && (
+					<fieldset
+						aria-label="Git repository"
+						className="flex flex-wrap gap-1"
+					>
+						{repos.map((r) => (
+							<Button
+								type="button"
+								variant="secondary"
+								key={r.name}
+								aria-pressed={work.name === r.name}
+								onClick={() => select(r.name)}
+							>
+								{r.name}
+							</Button>
+						))}
+					</fieldset>
+				)}
+				<DetailsActions ctx={ctx} primary={primary} />
+				{dialog?.id === o.threadId && (
+					<GitDialog
+						key={o.threadId}
+						id={o.threadId}
+						repository={dialog.repository}
+						action={dialog.action}
+						suggested={context?.workspace?.suggestedBranch ?? ""}
+						onClose={() => setDialog(null)}
+						onDone={() => {
+							setDialog(null);
+						}}
+					/>
+				)}
+			</>
+		) : undefined;
 	const folderOpener = folder ? <DetailsFolder ctx={ctx} /> : undefined;
 	/** The card inside its registered surface; the transcript beside it is not part of it. */
 	const wrap = (card: ReactElement) => (

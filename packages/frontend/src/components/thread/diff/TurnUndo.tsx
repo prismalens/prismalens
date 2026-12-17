@@ -44,6 +44,18 @@ export function TurnUndo({
 	const [open, setOpen] = useState(false);
 	const turn = useTurnChanges(runId, turnId);
 	const revert = useRevert(runId);
+	const unsaved = turn.data?.repos.some(
+		(r) =>
+			r.state === "unavailable" &&
+			r.reason === "no-snapshot" &&
+			(!repo || r.repo === repo),
+	);
+	if (unsaved)
+		return (
+			<span className="text-meta text-text-3">
+				Can't undo: the end of this turn was not saved
+			</span>
+		);
 	const ok = turn.data?.repos.find(
 		(r) => r.state === "ok" && (!repo || r.repo === repo),
 	);

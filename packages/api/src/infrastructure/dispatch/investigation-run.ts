@@ -8,8 +8,6 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
-	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -39,6 +37,7 @@ import {
 	harnessLaunch,
 	type LaunchProbe,
 } from "@prismalens/config/harness-selection";
+import { renameSync, rmSync } from "@prismalens/config/held-files";
 import { INVESTIGATION_DEFAULTS } from "@prismalens/config/investigation";
 import {
 	AccessLevelSchema,
@@ -594,6 +593,8 @@ async function runJobInternal(
 				undefined,
 				toolScope(data, kind, harness),
 				turnLimitMsOf(data, runtime),
+				workspace.repos,
+				io.signal,
 			)
 			.catch((e) => {
 				logger.warn(
@@ -1392,6 +1393,8 @@ async function runFollowUp(
 				clock.date(),
 				toolScope(data, kind, harness),
 				turnLimitMsOf(data, runtime),
+				workspace.repos,
+				io.signal,
 			)
 			.catch((e) => {
 				logger.warn(

@@ -134,3 +134,23 @@ describe("TurnUndo's answer (#1193)", () => {
 		});
 	});
 });
+
+describe("TurnUndo with no end snapshot", () => {
+	it("says the end of the turn was not saved and offers no undo", async () => {
+		const app = await renderWithApp(<TurnUndo runId="run-1" turnId={4} />, {
+			api: {
+				"investigations.getChanges": {
+					repos: [
+						{ state: "unavailable", repo: "repo", reason: "no-snapshot" },
+					],
+				} satisfies WorktreeChanges,
+			},
+		});
+		await vi.waitFor(() =>
+			expect(app.container.textContent).toContain(
+				"Can't undo: the end of this turn was not saved",
+			),
+		);
+		expect(app.container.querySelector("button")).toBeNull();
+	});
+});

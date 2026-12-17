@@ -6,12 +6,12 @@ import {
 	lstatSync,
 	mkdirSync,
 	openSync,
-	rmSync,
 	type Stats,
 	statSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
+import { rmSync } from "@prismalens/config/held-files";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,

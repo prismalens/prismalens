@@ -5,12 +5,11 @@ import { define } from "@/registry/define";
 
 export const home = define.area({
 	id: "home",
-	label: "Home: the composer, needs and the overview",
+	label: "Home: the composer and needs",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/index.tsx",
 		"packages/frontend/src/routes/_authenticated/events.tsx",
 		"packages/frontend/src/components/home",
-		"packages/frontend/src/components/overview",
 		"packages/frontend/src/components/attention",
 		"packages/api/src/modules/attention",
 		"packages/api/src/modules/events",

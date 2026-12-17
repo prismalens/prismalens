@@ -17,8 +17,6 @@ import {
 	lstatSync,
 	openSync,
 	readFileSync,
-	renameSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { join, sep } from "node:path";
@@ -31,6 +29,7 @@ import {
 	SERVICE_LOG_CAP,
 	UPDATE_PATHS,
 } from "@prismalens/config";
+import { renameSync, rmSync } from "@prismalens/config/held-files";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 

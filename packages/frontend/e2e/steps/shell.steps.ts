@@ -399,12 +399,11 @@ Then("I am on Home after the chevron", async ({ page }) => {
 	await expect(p.getByTestId("home")).toBeVisible();
 });
 
-When("I choose Note on Home for a service", async ({ page }) => {
+When("I choose Investigate on Home for a service", async ({ page }) => {
 	const service = await ensureService(page, SERVICE);
 	await visit(page, `/new?service=${service}`);
-	await page.getByTestId("composer-input").fill("/no");
-	await page.getByTestId("composer-slash-note").click();
-	await expect(page.getByTestId("composer-note")).toHaveText("Note only");
+	await page.getByTestId("composer-input").fill("/in");
+	await page.getByTestId("composer-slash-investigate").click();
 });
 
 Then(

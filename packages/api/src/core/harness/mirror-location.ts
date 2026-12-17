@@ -6,12 +6,13 @@
  * the user names a folder. A folder named before stays known until no workspace uses its
  * copies, so evidence reads and kept worktrees keep working after a move.
  */
-import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { Logger } from "@nestjs/common";
 import { isManagedMirror } from "@prismalens/agent-host";
 import { homeTree } from "@prismalens/config";
+import { rmSync } from "@prismalens/config/held-files";
 import { gitEnv } from "./git-env.js";
 import { GIT_TIMEOUT_MS, spawnGit } from "./git-spawn.js";
 
