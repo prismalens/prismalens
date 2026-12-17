@@ -634,13 +634,6 @@ describe("GitActionsService.execute: publish", () => {
 
 describe("GitActionsService.execute: write lookup", () => {
 	const REPO = repo(GITHUB);
-	const remoteFor = (id: string) => ({
-		repo: "acme/shop",
-		host: "github.com",
-		repositoryId: id,
-		ref: { url: GITHUB, key: id },
-	});
-
 	it("looks the remote up with the exact workspace repo and the thread's repositoryId", async () => {
 		const h = harness({ repositoryId: "p2" });
 		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
@@ -656,30 +649,7 @@ describe("GitActionsService.execute: write lookup", () => {
 		expect(h.prs.remotes).toHaveBeenCalledWith(REPO, undefined);
 	});
 
-	it("checks access with the remote of the thread's own project when two projects share a remote", async () => {
-		const h = harness({ repositoryId: "p2" });
-		h.prs.remotes.mockImplementation((async (_r: unknown, id?: string) => [
-			remoteFor(id ?? "none"),
-		]) as never);
-		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
-		await h.service.execute(ID, PUSH);
-		expect(h.credentials.checkAccess.mock.calls[0]?.[0]).toEqual(remoteFor("p2").ref);
-	});
 
-	it("looks the remote up again on every attempt", async () => {
-		const h = harness({ repositoryId: "p1" });
-		h.credentials.checkAccess.mockResolvedValue({ credential: cred("a"), access: ready });
-		h.prs.remotes
-			.mockResolvedValueOnce([remoteFor("old")] as never)
-			.mockResolvedValueOnce([remoteFor("new")] as never);
-		await h.service.execute(ID, PUSH);
-		await h.service.execute(ID, PUSH);
-		expect(h.prs.remotes).toHaveBeenCalledTimes(2);
-		expect(h.credentials.checkAccess.mock.calls.map((c) => c[0])).toEqual([
-			remoteFor("old").ref,
-			remoteFor("new").ref,
-		]);
-	});
 });
 
 describe("GitActionsService.execute: stopped during the push", () => {

@@ -192,14 +192,22 @@ describe("commitFiles", () => {
 		expect(git("log", "--format=%s")).toBe("initial");
 	});
 
-	it("keeps a commit another terminal made while the hook ran", async () => {
+	it("preserves an unselected change committed after review validation and before commit starts", async () => {
+		write("b.txt", "from another terminal\n");
+		git("add", "b.txt");
+		const external = git("commit-tree", git("write-tree"), "-p", "HEAD", "-m", "from another terminal");
+		git("reset", "-q", "--", "b.txt");
 		write("a.txt", "a1\n");
 		const p = await gitPreview(repo);
-		const tree = git("rev-parse", "HEAD^{tree}");
-		const external = git("commit-tree", tree, "-p", "HEAD", "-m", "from another terminal");
-		hook("pre-commit", `git update-ref refs/heads/main ${external}`);
-		await expect(commitFiles(repo, { files: ["a.txt"], revision: p.revision, message: "ours" })).rejects.toThrow();
+		expect(p.files).toEqual(["a.txt", "b.txt"]);
+		// Only the index write dropping the omitted file has just a.txt staged.
+		hook("post-index-change", `if [ "$(git diff --cached --name-only)" = a.txt ]; then
+			git update-ref refs/heads/main ${external} ${p.head}
+		fi`);
+		await expect(commitFiles(repo, { files: ["a.txt"], revision: p.revision, message: "ours" })).rejects.toThrow("The branch changed.");
 		expect(git("rev-parse", "refs/heads/main")).toBe(external);
+		expect(git("show", "HEAD:b.txt")).toBe("from another terminal");
+		expect(git("show", "HEAD:a.txt")).toBe("a0");
 		expect(git("log", "--format=%s", "main")).toBe("from another terminal\ninitial");
 	});
 
