@@ -68,7 +68,10 @@ function fixture() {
 		writeFileSync(src, SOURCE_WIN);
 		const csc = join(process.env.windir ?? "C:/Windows", "Microsoft.NET/Framework64/v4.0.30319/csc.exe");
 		const first = join(bin.dir, "gh.exe");
-		execFileSync(csc, ["/nologo", `/out:${first}`, src],{windowsHide:true});
+		execFileSync(csc, ["/nologo", "/noconfig", `/out:${first}`, src], {
+			windowsHide: true,
+			timeout: 60_000,
+		});
 		copyFileSync(first, join(bin.dir, "glab.exe"));
 	} else {
 		for (const name of ["gh", "glab"]) {
@@ -138,7 +141,8 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 	const recordGitFailure = vi.fn().mockResolvedValue(undefined);
 	const saved: Record<string, string | undefined> = {};
 
-	beforeAll(fixture);
+	// A cold .NET compiler took 21 s on hosted Windows. Only setup needs that allowance.
+	beforeAll(fixture, process.platform === "win32" ? 65_000 : undefined);
 	afterAll(() => rmSync(bin.home, { recursive: true, force: true }));
 
 	beforeEach(() => {
