@@ -15,7 +15,6 @@ import {
 	visit,
 	waitForRun,
 } from "../steps/product";
-import { pickAction } from "./verb";
 
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
 const MIN = 60_000;
@@ -514,7 +513,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 		});
 	});
 
-	test("overview page layout and boundaries at viewports", async ({
+	test("an incident with no run never scrolls the window at 1100, 1280 and 1440 px", async ({
 		page,
 		unique,
 	}) => {
@@ -525,12 +524,9 @@ test.describe("Incident Overview (#811, PR #815)", {
 			severity: "high",
 			quiet: true,
 		});
-		await visit(page, `/incidents/${inc.id}`);
+		await visit(page, `/incidents/${inc.id}/conversation`);
 
-		// Shows incident-overview, no state-band or old record-tab
-		await expect(page.getByTestId("incident-overview")).toBeVisible();
-		await expect(page.getByTestId("incident-state-band")).toHaveCount(0);
-		await expect(page.getByTestId("record-tab")).toHaveCount(0);
+		await expect(page.getByTestId("draft-known")).toBeVisible();
 
 		// Window never scrolls at 1100x760, 1280x800, 1440x900
 		for (const size of [
@@ -844,11 +840,8 @@ test.describe("Incident Overview (#811, PR #815)", {
 		await rewrite(page, run.id, { impact: "chart" });
 		await page.setViewportSize({ width: 1440, height: 900 });
 
-		// A run moves the incident to its thread, where the report reads in the transcript (#1101).
-		await visit(page, `/incidents/${inc.id}`);
-		await expect(page).toHaveURL(
-			new RegExp(`/incidents/${inc.id}/conversation\\?.*thread=${run.id}`),
-		);
+		// With no run in the URL the latest report run opens, its report in the transcript (#1101).
+		await visit(page, `/incidents/${inc.id}/conversation`);
 		const report = page.getByTestId("transcript-report");
 		await expect(report.getByTestId("report-stop")).toBeVisible();
 		await expect(report.getByTestId("report-lasting")).not.toContainText(
@@ -868,118 +861,16 @@ test.describe("Incident Overview (#811, PR #815)", {
 		await expect(page.getByTestId("run-details-summary")).toBeVisible();
 
 		// 3. A live run reads as working in the strip and has no report yet.
-		await visit(page, `/incidents/${liveInc.id}`);
+		await visit(page, `/incidents/${liveInc.id}/conversation`);
 		await expect(page.getByTestId("run-strip-label")).toContainText(
 			"investigating",
 		);
 		await expect(page.getByTestId("transcript-report")).toHaveCount(0);
 
 		// 4. A failed run offers Retry in the strip.
-		await visit(page, `/incidents/${failedInc.id}`);
+		await visit(page, `/incidents/${failedInc.id}/conversation`);
 		await expect(page.getByTestId("run-strip-retry")).toBeVisible();
 		await expect(page.getByTestId("transcript-report")).toHaveCount(0);
-	});
-
-	test("composer actions: Ask fills you-asked, Investigate starts run, Note adds timeline row, and live actions", async ({
-		page,
-		unique,
-	}) => {
-		test.setTimeout(90_000);
-		const inc = await storedAlertCase(page, {
-			name: unique("OverviewComposer"),
-			service: LIVE,
-			severity: "high",
-			quiet: true,
-		});
-
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await visit(page, `/incidents/${inc.id}`);
-
-		const composerInput = page.getByTestId("composer-input");
-		await expect(page.getByTestId("composer-mode")).toBeVisible();
-
-		// 1. The / menu lists Ask, Investigate and Note
-		await composerInput.fill("/");
-		await expect(page.getByTestId("composer-slash-investigate")).toBeVisible();
-		await expect(page.getByTestId("composer-slash-note")).toBeVisible();
-
-		// 2. Note action adds a timeline row
-		await page.getByTestId("composer-slash-note").click();
-		await composerInput.fill("Operator manually verified DB connections");
-		await composerInput.press("Enter");
-
-		const noteRow = page
-			.getByTestId("changes-row")
-			.filter({ hasText: "Note: Operator manually verified DB connections" });
-		await expect(noteRow).toBeVisible({ timeout: 15_000 });
-		await page.waitForTimeout(500);
-
-		// 3. Investigate starts a run
-		await pickAction(page, "investigate");
-		await composerInput.fill("Recheck latency with 100 notes");
-		await composerInput.press("Enter");
-
-		await expect(page).toHaveURL(
-			new RegExp(`/incidents/${inc.id}/conversation`),
-		);
-		await expect(page.getByTestId("run-strip")).toBeVisible({
-			timeout: 15_000,
-		});
-	});
-
-	test("card-more cue placement at 1100x760 and situation dependencies", async ({
-		page,
-		unique,
-	}) => {
-		test.setTimeout(90_000);
-		const inc = await storedAlertCase(page, {
-			name: unique("CardLayout"),
-			service: LIVE,
-			severity: "high",
-			quiet: true,
-		});
-
-		// Add dependencies to booklogr-api
-		const api = await ensureService(page, LIVE);
-		for (const dep of [
-			{ name: "booklogr-db", type: "database" },
-			{ name: "redis", type: "cache" },
-		]) {
-			const id = await ensureService(page, dep);
-			await page.request.post(`/api/services/${api}/dependencies`, {
-				data: { dependencyId: id },
-			});
-		}
-
-		await rewrite(page, "none", { impact: "chart", extraRows: true });
-		await page.setViewportSize({ width: 1100, height: 760 });
-		await visit(page, `/incidents/${inc.id}`);
-
-		// Dependencies listed
-		const depends = page.getByTestId("situation-depends");
-		await expect(depends).toBeVisible();
-		await expect(depends).toContainText("booklogr-db");
-		await expect(depends).toContainText("redis");
-
-		// card-more sits at or below its card body at 1100x760
-		const mores = await page.getByTestId("card-more").all();
-		for (const more of mores) {
-			const cue = await more.boundingBox();
-			const body = await more
-				.locator("xpath=ancestor::section[1]")
-				.getByTestId("card-body")
-				.boundingBox();
-			expect(cue && body && cue.y >= body.y + body.height - 0.5).toBe(true);
-		}
-
-		// Hidden when service has no dependencies
-		const quietInc = await storedAlertCase(page, {
-			name: unique("QuietNoDeps"),
-			service: QUIET,
-			quiet: true,
-		});
-		await visit(page, `/incidents/${quietInc.id}`);
-		await expect(page.getByTestId("situation-depends")).toHaveCount(0);
 	});
 
 	test("resolve with a live run cancels the run before close, ending in stopped and resolved", async ({
@@ -996,7 +887,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 		await waitForRun(page, inc.id, (r) => r.status === "running", "live");
 
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await visit(page, `/incidents/${inc.id}`);
+		await visit(page, `/incidents/${inc.id}/conversation`);
 
 		// While a run works, Resolve is in the header's ⋯, not a button (#1101).
 		await expect(page.getByTestId("run-strip")).toBeVisible();
@@ -1036,7 +927,7 @@ test.describe("Incident Overview (#811, PR #815)", {
 		await waitForRun(page, inc.id, (r) => r.status === "completed", "ready");
 
 		await page.setViewportSize({ width: 1440, height: 900 });
-		await visit(page, `/incidents/${inc.id}`);
+		await visit(page, `/incidents/${inc.id}/conversation`);
 
 		// 1. Status update dialog and copy logs entry
 		await page.getByTestId("header-more").click();
@@ -1163,7 +1054,6 @@ test.describe("Incident Overview (#811, PR #815)", {
 			for (const width of [320, 360, 390]) {
 				await page.setViewportSize({ width, height: 844 });
 				for (const [path, required] of [
-					[`/incidents/${inc.id}`, header],
 					[`/incidents/${inc.id}/conversation`, [...header, "panel-toggle"]],
 				] as const) {
 					await visit(page, path);
@@ -1204,11 +1094,6 @@ test.describe("Incident Overview (#811, PR #815)", {
 			await rewrite(page, run.id, { impact: "chart", extraRows: true });
 			for (const width of [320, 360, 390]) {
 				await page.setViewportSize({ width, height: 844 });
-				await visit(page, `/incidents/${inc.id}`);
-				await expect(page.getByTestId("run-strip")).toBeVisible();
-				expect
-					.soft(await sidewaysFaults(page), `incident at ${width}`)
-					.toEqual([]);
 				await visit(page, `/incidents/${inc.id}/conversation`);
 				await expect(page.getByTestId("run-strip")).toBeVisible();
 				expect

@@ -175,7 +175,7 @@ function RowText({
 	if (row.incidentId)
 		return (
 			<Link
-				to="/incidents/$id"
+				to="/incidents/$id/conversation"
 				params={{ id: row.incidentId }}
 				className={cn(cls, "hover:text-accent")}
 				dir="auto"

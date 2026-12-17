@@ -50,7 +50,6 @@
 		"packages/frontend/e2e/journeys/look-a-primitives.spec.ts": 57,
 		"packages/frontend/e2e/journeys/manual-authorship.spec.ts": 62,
 		"packages/frontend/e2e/journeys/menu-tabs-behaviour.spec.ts": 642,
-		"packages/frontend/e2e/journeys/overview-shots.spec.ts": 0,
 		"packages/frontend/e2e/journeys/page-measure.spec.ts": 0,
 		"packages/frontend/e2e/journeys/pages-titles-more.spec.ts": 61,
 		"packages/frontend/e2e/journeys/panel-shell.spec.ts": 68,

@@ -682,10 +682,8 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await shoot("new", "/new", home);
 
 	const hookId = await storedEventCase(page);
-	await shoot("webhook-thread", `/incidents/${hookId}`, (p) =>
-		expect(
-			p.getByTestId("incident-overview").getByTestId("situation"),
-		).toBeVisible(),
+	await shoot("webhook-thread", `/incidents/${hookId}/conversation`, (p) =>
+		expect(p.getByTestId("draft-known")).toBeVisible(),
 	);
 	const asking = await designChat(
 		page,
@@ -792,13 +790,17 @@ it("design coverage matrix", async ({ page, agents }) => {
 		true,
 	);
 	// A thread with a run opens on its transcript, the summary above it (#1020).
-	await shoot("finished", `/incidents/${done.id}`, (p) =>
+	await shoot("finished", `/incidents/${done.id}/conversation`, (p) =>
 		expect(p.getByTestId("situation")).toBeVisible(),
 	);
-	await shoot("incident-panel", `/incidents/${done.id}`, async (p) => {
-		await p.getByTestId("transcript-report-overview").click();
-		await expect(p.getByTestId("run-details-incident")).toBeVisible();
-	});
+	await shoot(
+		"incident-panel",
+		`/incidents/${done.id}/conversation`,
+		async (p) => {
+			await p.getByTestId("transcript-report-overview").click();
+			await expect(p.getByTestId("run-details-incident")).toBeVisible();
+		},
+	);
 	// With the panel closed, as the acceptance test asks: the panel shot above leaves it open.
 	await shoot("failed", `/incidents/${failed.id}/conversation`, async (p) => {
 		await expect(p.getByTestId("run-page")).toBeVisible();
@@ -844,7 +846,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 	for (const t of THEMES) {
 		await theme(page, t);
 		await page.setViewportSize({ width: DESK.w, height: DESK.h });
-		await visit(page, `/incidents/${done.id}`);
+		await visit(page, `/incidents/${done.id}/conversation`);
 		await page.getByTestId("header-more").click();
 		await shotHere(`menu-action-${DESK.w}-${t}`);
 		await page.keyboard.press("Escape");

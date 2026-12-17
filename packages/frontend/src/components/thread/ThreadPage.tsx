@@ -1056,7 +1056,7 @@ export function ThreadPage({ id }: { id: string }) {
 						});
 					case "incident":
 						return void navigate({
-							to: "/incidents/$id",
+							to: "/incidents/$id/conversation",
 							params: { id: place.id },
 						});
 					case "subagent":

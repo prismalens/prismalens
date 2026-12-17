@@ -8,7 +8,7 @@ import { orpc } from "@/lib/api/orpc-client";
 
 /**
  * A run page's record, run and history, started as its route matches rather than one round
- * trip after another behind its code (#1130). The run is the URL's, else the layout's pick.
+ * trip after another behind its code (#1130). The run is the URL's, else the page's pick.
  */
 export async function prefetchRun(
 	queryClient: QueryClient,
@@ -29,6 +29,6 @@ export async function prefetchRun(
 		await Promise.all([incident, run(investigation)]);
 		return;
 	}
-	const picked = openRun((await incident).investigations ?? [], false)?.id;
+	const picked = openRun((await incident).investigations ?? [])?.id;
 	if (picked) await run(picked);
 }

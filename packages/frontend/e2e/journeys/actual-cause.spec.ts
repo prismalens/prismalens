@@ -36,7 +36,7 @@ test.describe("#338 — the actual cause is recorded on Resolve", () => {
 		const title = `Connection pool exhausted ${Date.now()}`;
 		const cause = "deploy 41 dropped DB_POOL_SIZE from 50 to 5";
 		await createFromHeader(page, title);
-		const id = new URL(page.url()).pathname.split("/").pop();
+		const id = new URL(page.url()).pathname.split("/").at(-2);
 
 		await resolveFromHeader(page);
 		const dialog = page.getByTestId("resolve-dialog");
@@ -71,7 +71,7 @@ test.describe("#338 — the actual cause is recorded on Resolve", () => {
 	test("resolving with an empty cause records nothing", async ({ page }) => {
 		const title = `Resolved without a cause ${Date.now()}`;
 		await createFromHeader(page, title);
-		const id = new URL(page.url()).pathname.split("/").pop();
+		const id = new URL(page.url()).pathname.split("/").at(-2);
 
 		await resolveFromHeader(page);
 		await page.getByTestId("confirm-resolve").click();

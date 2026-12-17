@@ -18,9 +18,8 @@ import { refRunState, runAge, runLabel } from "./run-labels";
 
 /**
  * Every run and question of one incident, newest first, then New
- * conversation (#811). The one runs menu every page uses; the overview is
- * never in it (reached from the breadcrumb and the sidebar). Radix gives the
- * arrow-key roving and Esc.
+ * conversation (#811). Below 768 px the thread list is the way between runs.
+ * Radix gives the arrow-key roving and Esc.
  */
 export function RunsMenu({
 	incidentId,

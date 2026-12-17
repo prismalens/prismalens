@@ -26,9 +26,6 @@ interface World {
 	inc?: Made;
 	other?: Page;
 	lastSeen?: string;
-	timelineCount?: number;
-	navigations?: number;
-	trackingNavigations?: boolean;
 }
 const worlds = new WeakMap<Page, World>();
 const w = (page: Page): World => {
@@ -275,124 +272,6 @@ const triggered = async (page: Page, unique: (n: string) => string) => {
 	return made;
 };
 
-When("I open INC-1's Overview", async ({ page, unique }) => {
-	const made = await triggered(page, unique);
-	await page.goto(`/incidents/${made.id}`);
-	await expect(page.getByTestId("incident-summary")).toBeVisible();
-});
-
-Then(
-	'I see a summary with a "Next" line, then "Report", "Alerts", "Timeline" and a note field, in one column with nothing beside it',
-	async ({ page }) => {
-		await expect(page.getByTestId("incident-next")).toContainText("Next:");
-		const order = [
-			"incident-summary",
-			"overview-report",
-			"overview-alerts",
-			"overview-timeline",
-		];
-		let y = -1;
-		for (const id of order) {
-			const b = await box(page.getByTestId(id));
-			expect(b.y, `${id} comes after the one before`).toBeGreaterThan(y);
-			y = b.y;
-		}
-		const note = await box(page.getByTestId("note-field"));
-		expect(note.y, "the note field comes after the Timeline").toBeGreaterThan(
-			y,
-		);
-		// One column (#673 w29): every pool starts at the same x, nothing beside them.
-		const left = (await box(page.getByTestId("overview-report"))).x;
-		for (const id of ["overview-alerts", "overview-timeline", "note-field"])
-			expect(Math.abs((await box(page.getByTestId(id))).x - left)).toBeLessThan(
-				2,
-			);
-		await expect(page.getByTestId("facts-rail")).toHaveCount(0);
-	},
-);
-
-Then(
-	'no "See all", "Open conversation", "Details" or "Read the report" links',
-	async ({ page }) => {
-		const record = page.getByTestId("incident-record");
-		for (const name of [
-			"See all",
-			"Open conversation",
-			"Details",
-			"Read the report",
-		]) {
-			await expect(record.getByRole("link", { name, exact: true })).toHaveCount(
-				0,
-			);
-			await expect(
-				record.getByRole("button", { name, exact: true }),
-			).toHaveCount(0);
-		}
-	},
-);
-
-// With no run the Report pool has no link yet (#673 w13); the Timeline pool always has one.
-When('I press "All events" on the Timeline pool', async ({ page }) => {
-	await page.getByTestId("overview-timeline-heading").click();
-});
-
-Then("I am on the Timeline tab", async ({ page }) => {
-	await expect(page).toHaveURL(/\/incidents\/[^/]+\/timeline/);
-	await expect(page.getByTestId("tab-timeline")).toHaveAttribute(
-		"aria-current",
-		"page",
-	);
-});
-
-When("I read the Timeline tab's count", async ({ page }) => {
-	await expect(
-		page
-			.getByTestId("overview-timeline")
-			.locator("p, [data-testid=timeline-list]"),
-	).toBeVisible();
-	const tab = page.getByTestId("tab-timeline");
-	await expect(tab).toBeVisible();
-	const count = tab.locator("span");
-	await expect(count).toBeVisible();
-	const text = await count.textContent();
-	w(page).timelineCount = Number.parseInt(text?.trim() ?? "0", 10);
-	if (!w(page).trackingNavigations) {
-		w(page).trackingNavigations = true;
-		w(page).navigations = 0;
-		page.on("framenavigated", (f) => {
-			if (f === page.mainFrame()) {
-				w(page).navigations = (w(page).navigations ?? 0) + 1;
-			}
-		});
-	}
-});
-
-When("I press Acknowledge", async ({ page }) => {
-	await page.getByTestId("band-acknowledge").click();
-});
-
-Then(
-	/^the Timeline count is higher and the list shows an "Acknowledged" entry(?:,)? without (?:a )?reload or navigation$/,
-	async ({ page }) => {
-		const before = w(page).timelineCount ?? 0;
-		const tab = page.getByTestId("tab-timeline");
-		await expect
-			.poll(async () => {
-				const text = await tab.locator("span").textContent();
-				return Number.parseInt(text?.trim() ?? "0", 10);
-			})
-			.toBeGreaterThan(before);
-		const overviewTimeline = page.getByTestId("overview-timeline");
-		await expect(
-			overviewTimeline
-				.getByTestId("timeline-row")
-				.filter({ hasText: "Acknowledged" }),
-		).toBeVisible();
-		expect(w(page).navigations).toBe(0);
-		expect(new URL(page.url()).pathname).toBe(`/incidents/${inc(page).id}`);
-	},
-);
-
 Given("a run is working", async ({ page, unique }) => {
 	const made = await triggered(page, unique);
 	await page.goto(`/incidents/${made.id}/conversation?thread=new`);
@@ -408,17 +287,15 @@ Given("a run is working", async ({ page, unique }) => {
 	);
 });
 
-When("I open the Overview", async ({ page }) => {
-	await page.goto(`/incidents/${inc(page).id}`);
+When("I open the incident", async ({ page }) => {
+	await page.goto(`/incidents/${inc(page).id}/conversation`);
 	await expect(page.getByTestId("situation").first()).toBeVisible();
 });
 
 Then(
 	"the summary says a run is working and its current step, and the Report section reads {string}",
 	async ({ page }, _text: string) => {
-		await expect(
-			page.getByTestId("latest-run-strip").or(page.getByTestId("run-strip")),
-		).toBeVisible();
+		await expect(page.getByTestId("run-strip")).toBeVisible();
 	},
 );
 
@@ -614,16 +491,9 @@ Given("the run was stopped", async ({ page, unique }) => {
 });
 
 Then(
-	'I read "No report" and when it was stopped, with a link to the conversation, and the box there offers to continue where the agent can reopen its session',
+	'I read "No report" and when it was stopped, and the box offers to continue where the agent can reopen its session',
 	async ({ page }) => {
-		const strip = page
-			.getByTestId("run-strip")
-			.or(page.getByTestId("latest-run-strip"));
-		await expect(strip).toContainText("stopped");
-		const link = page.getByTestId("latest-run-link");
-		if (await link.isVisible().catch(() => false)) {
-			await link.click();
-		}
+		await expect(page.getByTestId("run-strip")).toContainText("stopped");
 		// A stopped run that can reopen its session continues to a report (R4.4); sending continues it.
 		await expect(page.getByTestId("composer-mode")).toHaveCount(0);
 		await expect(page.getByTestId("composer-send")).toBeVisible();
@@ -743,11 +613,9 @@ Then(
 
 Then("no screen says PrismaLens will sign in for me", async ({ page }) => {
 	const promise = /PrismaLens (will|can) sign|sign you in|we('| wi)ll sign/i;
-	for (const tab of ["", "/conversation"]) {
-		await page.goto(`/incidents/${inc(page).id}${tab}`);
-		await expect(page.getByTestId("incident-header")).toBeVisible();
-		expect(await page.locator("main, body").first().innerText()).not.toMatch(
-			promise,
-		);
-	}
+	await page.goto(`/incidents/${inc(page).id}/conversation`);
+	await expect(page.getByTestId("incident-header")).toBeVisible();
+	expect(await page.locator("main, body").first().innerText()).not.toMatch(
+		promise,
+	);
 });

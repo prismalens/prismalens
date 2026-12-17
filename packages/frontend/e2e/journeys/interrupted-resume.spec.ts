@@ -44,7 +44,7 @@ async function readAsInterrupted(page: Page, runId: string) {
 	);
 }
 
-test("Resume on an interrupted run keeps its id and names the turn it continues, from the overview", async ({
+test("Resume on an interrupted run keeps its id and names the turn it continues", async ({
 	page,
 	unique,
 }) => {
@@ -77,7 +77,7 @@ test("Resume on an interrupted run keeps its id and names the turn it continues,
 			started.push(r.url());
 	});
 
-	await visit(page, `/incidents/${made.id}`);
+	await visit(page, `/incidents/${made.id}/conversation`);
 	await expect(page.getByTestId("run-strip-label")).toHaveText(
 		/interrupted, PrismaLens restarted, not resumed$/,
 		{ timeout: 15_000 },

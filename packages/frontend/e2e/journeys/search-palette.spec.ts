@@ -28,7 +28,7 @@ test("Ctrl+K finds a past incident by title and opens it", async ({ page }) => {
 	const hit = palette.getByTestId("thread-search-incident").first();
 	await expect(hit).toContainText(title);
 	await hit.click();
-	await expect(page).toHaveURL(new RegExp(`/incidents/${id}$`));
+	await expect(page).toHaveURL(new RegExp(`/incidents/${id}/conversation$`));
 	await expect(palette).toBeHidden();
 });
 
@@ -81,7 +81,7 @@ test.describe("Case navigation", () => {
 		await expect(row).toBeVisible();
 		await expect(row).toHaveAttribute(
 			"href",
-			new RegExp(`/incidents/${liveRunInc.id}`),
+			new RegExp(`/incidents/${liveRunInc.id}/conversation`),
 		);
 		// Its state is one status mark named by its word, never a fold (#1101 cat 1, cat 2).
 		await expect(row.getByRole("img", { name: "Done" })).toBeVisible();
@@ -116,7 +116,7 @@ test.describe("Case navigation", () => {
 		});
 		await resolveIncident(page, inc.id);
 
-		await visit(page, `/incidents/${inc.id}`);
+		await visit(page, `/incidents/${inc.id}/conversation`);
 		const reopenBtn = page.getByTestId("header-reopen");
 		await expect(reopenBtn).toBeVisible({ timeout: 15_000 });
 		await reopenBtn.click();

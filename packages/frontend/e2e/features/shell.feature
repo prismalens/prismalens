@@ -25,13 +25,13 @@ Feature: Shell and Back
     Then the new service lists that folder as its code
 
   Scenario: Settings keeps the app's sidebar and Back returns to where I was
-    Given I am on INC-1's Overview
+    Given I am on INC-1's conversation
     When I open Settings
     Then the page lists the settings sections beside the app's own sidebar
     When I press "Back"
-    Then I am on INC-1's Overview
+    Then I am on INC-1's conversation
     When I open Settings and press Escape
-    Then I am on INC-1's Overview
+    Then I am on INC-1's conversation
 
   Scenario: Shortcuts live in tooltips and the help sheet
     When I hover Search in the sidebar

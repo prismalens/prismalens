@@ -35,7 +35,7 @@ export function ServiceIncidentsSection({
 							/>
 							<div className="min-w-0 flex-1">
 								<Link
-									to="/incidents/$id"
+									to="/incidents/$id/conversation"
 									params={{ id: i.id }}
 									className="block truncate text-body text-text-1 hover:underline"
 								>

@@ -9,13 +9,13 @@ Feature: Resolve, reopen, refire
     And "Cause" is prefilled with the report's answer in the normal text colour, labelled "from the report, edit if wrong", and "Category" is prefilled from the report
     When I press "Resolve"
     Then the band reads "Resolved" with "Reopen" as its action
-    And the Overview shows "Cause" with the text and an "Edit" control
+    And the summary shows "Cause" with the text and an "Edit" control
     And the alert reads resolved with the incident
 
   Scenario: Alerts cleared is not Resolved
     Given INC-1 is Acknowledged
     When the stored alert clears
-    Then the band reads "Alerts cleared" with "Resolve" as its action
+    Then the header reads "Alerts cleared" and its menu offers "Resolve"
 
   Scenario: Reopen keeps the old cause
     Given INC-1 is Resolved with a cause

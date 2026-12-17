@@ -57,7 +57,7 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 			events.branchDone(),
 		]);
 
-		await page.goto(`/incidents/${INCIDENT_ID}`);
+		await page.goto(`/incidents/${INCIDENT_ID}/conversation`);
 		await setTheme(page, "light");
 
 		const header = page.getByTestId("incident-header");
@@ -65,16 +65,14 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 		await expect(header).toContainText("INC-1");
 		await expect(header.getByTestId("crumb-view")).toHaveText("Run 1");
 		await expect(header.getByTestId("header-severity")).toHaveText("Critical");
-		await expect(
-			header.getByRole("link", {
-				name: "[demo] Storm: High 5xx error rate on API Gateway & Auth timeout",
-			}),
-		).toBeVisible();
+		await expect(header.getByTestId("crumb-incident")).toHaveText(
+			"[demo] Storm: High 5xx error rate on API Gateway & Auth timeout",
+		);
 
 		// The summary card is above the transcript
 		await expect(page.getByTestId("situation")).toBeVisible();
 
-		// The sections / cards on overview live under the Incident tab in details panel
+		// The evidence cards live under the Incident tab in details panel
 		await page.getByTestId("header-more").click();
 		await page.getByRole("menuitem", { name: "Run details" }).click();
 		await page.getByTestId("panel-tab-kind").click();
@@ -117,8 +115,8 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 	});
 
 	test("the chevron returns from the incident to Home", async ({ page }) => {
-		await page.goto(`/incidents/${NO_RUN_INCIDENT}`);
-		await expect(page.getByTestId("incident-overview")).toBeVisible({
+		await page.goto(`/incidents/${NO_RUN_INCIDENT}/conversation`);
+		await expect(page.getByTestId("run-page")).toBeVisible({
 			timeout: 15_000,
 		});
 
@@ -168,17 +166,9 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 	test("empty — an incident with no run", async ({ page }) => {
 		const id = await createIncident(page, `No investigation yet ${Date.now()}`);
 
-		await page.goto(`/incidents/${id}`);
-		// No run and no alert: no cards, only the box (cards are earned).
-		await expect(page.getByTestId("incident-blank")).toContainText(
-			"What do you know so far?",
-			{ timeout: 15_000 },
-		);
-		await expect(page.getByTestId("overview-grid")).toHaveCount(0);
+		await page.goto(`/incidents/${id}/conversation`);
 		await setTheme(page, "light");
 
-		// Navigating to Conversation opens on the draft
-		await page.goto(`/incidents/${id}/conversation`);
 		await expect(page.getByTestId("crumb-view")).toHaveText("New conversation");
 		await expect(page.getByTestId("composer-mode")).toHaveAttribute(
 			"data-mode",
@@ -210,7 +200,7 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 
 		// The seeded run names no agent, so the page speaks for the one the app defaults to.
 		const agent = await defaultAgent(page);
-		await page.goto(`/incidents/${INCIDENT_ID}`);
+		await page.goto(`/incidents/${INCIDENT_ID}/conversation`);
 		await expect(page.getByTestId("transcript-end")).toContainText(
 			`Failed: ${agent.label} answered "harness lost the tool socket".`,
 			{ timeout: 15_000 },
@@ -223,7 +213,7 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 			await page.getByRole("menuitem", { name: "Run details" }).click();
 		}
 		await tab.click();
-		// The panel's Incident tab leaves the Why card to the overview (#1101): its Summary says it failed (#890).
+		// The panel's Summary says the run failed (#890).
 		await expect(
 			page
 				.getByTestId("run-details-summary")
@@ -268,7 +258,7 @@ test.describe("#743 — the incident page, its runs and its routes", () => {
 			},
 		);
 
-		await page.goto(`/incidents/${INCIDENT_ID}`);
+		await page.goto(`/incidents/${INCIDENT_ID}/conversation`);
 		await expect(page).toHaveURL(
 			new RegExp(`/incidents/${INCIDENT_ID}/conversation`),
 			{ timeout: 15_000 },

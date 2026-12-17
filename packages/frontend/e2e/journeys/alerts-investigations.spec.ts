@@ -5,11 +5,13 @@
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
 
-test.describe("Investigation overview", () => {
+test.describe("Investigation summary", () => {
 	test("renders culprit and no-culprit investigations", async ({ page }) => {
-		// 3. Open the culprit investigation's overview (b0111111) and verify the
-		//    culprit fields in situation-facts and overview.
-		await page.goto("/incidents/b0111111-1111-4111-8111-111111111111");
+		// 3. Open the culprit investigation (b0111111) and verify the
+		//    culprit fields in situation-facts.
+		await page.goto(
+			"/incidents/b0111111-1111-4111-8111-111111111111/conversation",
+		);
 		await expect(page.getByTestId("situation")).toBeVisible({
 			timeout: 15_000,
 		});
@@ -25,10 +27,12 @@ test.describe("Investigation overview", () => {
 		).toBeVisible({ timeout: 15_000 });
 
 		// 4. Open no-culprit incident (b0222222) and verify the stable
-		//    no-culprit state: overview renders, but absence stays absence —
+		//    no-culprit state: the summary renders, but absence stays absence —
 		//    no service, change ref, or mechanism is invented (culprit: null
 		//    in the seed, so situation-facts renders no Change/Mechanism).
-		await page.goto("/incidents/b0222222-2222-4222-8222-222222222222");
+		await page.goto(
+			"/incidents/b0222222-2222-4222-8222-222222222222/conversation",
+		);
 		await expect(page.getByTestId("situation")).toBeVisible({
 			timeout: 15_000,
 		});
@@ -54,7 +58,8 @@ test.describe("Investigation overview", () => {
 	test("design evidence: investigation detail page in default and dark themes", async ({
 		page,
 	}) => {
-		const DETAIL_URL = "/incidents/b0111111-1111-4111-8111-111111111111";
+		const DETAIL_URL =
+			"/incidents/b0111111-1111-4111-8111-111111111111/conversation";
 
 		const setTheme = async (theme: "light" | "dark") => {
 			await page.evaluate((value) => {

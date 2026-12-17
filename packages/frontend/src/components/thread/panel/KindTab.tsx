@@ -115,7 +115,7 @@ function IncidentKind({ context }: { context: Of<"incident"> }) {
 				<Rows>
 					<Row term="Incident">
 						<Link
-							to="/incidents/$id"
+							to="/incidents/$id/conversation"
 							params={{ id: incident.id }}
 							className="hover:underline"
 						>

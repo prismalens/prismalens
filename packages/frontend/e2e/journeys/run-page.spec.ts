@@ -18,7 +18,7 @@ import {
 
 const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
 
-/** The ⋯ remounts when the run loads and its thread section joins, dropping an earlier open; the details toggle marks that load. */
+/** Run details joins the ⋯ menu once the run has loaded; the details toggle marks that load. */
 async function openDetailsFromMenu(page: Page) {
 	await expect(page.getByTestId("panel-toggle")).toBeVisible({
 		timeout: 15_000,
@@ -372,7 +372,7 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		await expect(page.getByTestId("composer-stop")).toHaveCount(0);
 	});
 
-	test("crumb-incident goes to /incidents/$id; incident-back goes to /new", async ({
+	test("the incident title is plain text; incident-back goes to /new", async ({
 		page,
 	}) => {
 		await page.goto(
@@ -380,14 +380,9 @@ test.describe("Run Page redesign (#811, PR #814)", () => {
 		);
 		const crumb = page.getByTestId("crumb-incident");
 		await expect(crumb).toBeVisible({ timeout: 15_000 });
-		await crumb.click();
-		await expect(page).toHaveURL(
-			new RegExp(`/incidents/${INCIDENT_ID}/conversation\\?thread=`),
-		);
-
-		await page.goto(
-			`/incidents/${INCIDENT_ID}/conversation?thread=${INVESTIGATION_ID}`,
-		);
+		await expect(
+			page.getByTestId("incident-header").locator('a[href*="/incidents/"]'),
+		).toHaveCount(0);
 		const back = page
 			.getByTestId("incident-header")
 			.getByTestId("incident-back");

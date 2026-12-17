@@ -135,19 +135,16 @@ Given("INC-1 is Triggered with no run yet", async ({ page, unique }) => {
 	});
 });
 
-const TABS = ["", "/conversation", "/report", "/alerts", "/timeline"];
-
-When("I view INC-1's Overview", async ({ page }) => {
-	await visit(page, `/incidents/${inc(page).id}`);
-	await expect(page.getByTestId("incident-overview")).toBeVisible();
+When("I open INC-1", async ({ page }) => {
+	await visit(page, `/incidents/${inc(page).id}/conversation`);
+	await expect(page.getByTestId("run-page")).toBeVisible();
 });
 
 Then(
 	"the header offers {string} in its menu, as no button of its own, and never {string}",
 	async ({ page }, action: string, never: string) => {
 		const header = page.getByTestId("incident-header");
-		// With no report the state's primary is the summary's Next, not a header button (#1101).
-		await expect(page.getByTestId("next-strip")).toBeVisible();
+		// With no report Resolve waits in the menu, not a header button (#1101).
 		await expect(page.getByTestId("header-resolve")).toHaveCount(0);
 		await header.getByTestId("header-more").click();
 		await expect(page.getByTestId("menu-resolve")).toHaveText(action);
@@ -158,42 +155,6 @@ Then(
 		await expect(
 			header.getByRole("button", { name: never, exact: true }),
 		).toHaveCount(0);
-	},
-);
-
-When("I open INC-1 and each of its tabs in turn", async ({ $test }) => {
-	// The Thens load the record ten times; on a CI runner that sits at the default 30 s.
-	$test.slow();
-	// The Then walks the tabs; each one is read where it is shown.
-});
-
-Then("the band reads {string} on each", async ({ page }, action: string) => {
-	for (const t of TABS) {
-		await visit(page, `/incidents/${inc(page).id}${t}`);
-		await expect(page.getByTestId("incident-state-band")).toBeVisible();
-		await expect(
-			page.getByTestId("incident-state-band").locator("[data-action]"),
-		).toHaveText(action);
-	}
-});
-
-When("I acknowledge", async ({ page }) => {
-	await visit(page, `/incidents/${inc(page).id}`);
-	await page.getByTestId("band-acknowledge").click();
-	await expect(page.getByTestId("band-status")).toHaveText("Acknowledged");
-});
-
-Then(
-	"the band reads {string} on every tab and never {string}",
-	async ({ page }, action: string, never: string) => {
-		for (const t of TABS) {
-			await visit(page, `/incidents/${inc(page).id}${t}`);
-			const band = page.getByTestId("incident-state-band");
-			await expect(band.locator("[data-action]")).toHaveText(action);
-			await expect(
-				band.getByRole("button", { name: never, exact: true }),
-			).toHaveCount(0);
-		}
 	},
 );
 
@@ -223,7 +184,7 @@ Given(
 		);
 		await acknowledge(page, made.id);
 		w(page).inc = made;
-		await visit(page, `/incidents/${made.id}`);
+		await visit(page, `/incidents/${made.id}/conversation`);
 	},
 );
 
@@ -278,10 +239,10 @@ Then(
 );
 
 Then(
-	'the Overview shows "Cause" with the text and an "Edit" control',
+	'the summary shows "Cause" with the text and an "Edit" control',
 	async ({ page }) => {
 		// The summary's Next line carries the recorded cause once it ended (#1101).
-		await visit(page, `/incidents/${inc(page).id}`);
+		await visit(page, `/incidents/${inc(page).id}/conversation`);
 		await expect(page.getByTestId("next-text")).toContainText(
 			/Your recorded cause: .*d37d888/,
 		);
@@ -311,12 +272,10 @@ When("the stored alert clears", async ({ page }) => {
 });
 
 Then(
-	'the band reads "Alerts cleared" with "Resolve" as its action',
+	'the header reads "Alerts cleared" and its menu offers "Resolve"',
 	async ({ page }) => {
-		await visit(page, `/incidents/${inc(page).id}`);
-		await expect(page.getByTestId("next-text")).toContainText(
-			/Resolved|Every alert has cleared/,
-		);
+		await visit(page, `/incidents/${inc(page).id}/conversation`);
+		await expect(page.getByTestId("header-state")).toHaveText("Alerts cleared");
 		await expectResolveOffered(page);
 	},
 );
@@ -332,7 +291,7 @@ Given("INC-1 is Resolved with a cause", async ({ page, unique }) => {
 });
 
 When('I press "Reopen" and confirm', async ({ page }) => {
-	await visit(page, `/incidents/${inc(page).id}`);
+	await visit(page, `/incidents/${inc(page).id}/conversation`);
 	await page.getByTestId("header-reopen").click();
 	await page.getByTestId("confirm-reopen-incident").click();
 });
@@ -387,7 +346,7 @@ When(
 	'I pick "Merge into…" in INC-2\'s band menu, choose INC-1 and confirm',
 	async ({ page }) => {
 		const { source, target } = w(page).named;
-		await visit(page, `/incidents/${source.id}`);
+		await visit(page, `/incidents/${source.id}/conversation`);
 		await page.getByTestId("header-more").click();
 		await page.getByTestId("menu-merge").click();
 		await page.getByTestId("merge-search").fill(`INC-${target.number}`);
@@ -409,9 +368,15 @@ Then(
 	'I am on INC-1, it carries both alerts, and its Timeline reads "Merged INC-2: 1 alert from Orders API"',
 	async ({ page }) => {
 		const { source, target } = w(page).named;
-		await expect(page).toHaveURL(new RegExp(`/incidents/${target.id}`));
+		await expect(page).toHaveURL(
+			new RegExp(`/incidents/${target.id}/conversation`),
+		);
 		await expect((await detail(page, target.id)).alerts).toHaveLength(2);
-		await expect(page.getByTestId("changes-timeline")).toContainText(
+		// INC-1 has no run, so no panel shows its Timeline: read the stored entry.
+		const entries = (await (
+			await page.request.get(`/api/timeline?incidentId=${target.id}`)
+		).json()) as { title: string }[];
+		expect(entries.map((e) => e.title)).toContain(
 			`Merged INC-${source.number}: 1 alert from Orders API`,
 		);
 	},
@@ -421,7 +386,7 @@ Then(
 	"INC-2 names its merge target and offers neither Reopen nor Merge",
 	async ({ page }) => {
 		const { source, target } = w(page).named;
-		await visit(page, `/incidents/${source.id}`);
+		await visit(page, `/incidents/${source.id}/conversation`);
 		await expect(page.getByTestId("header-state")).toHaveText(
 			`Merged into INC-${target.number}`,
 		);

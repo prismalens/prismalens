@@ -685,7 +685,7 @@ Then(
 	async ({ page }, model: string) => {
 		const run = (await detail(page, inc(page).id)).investigations?.[0];
 		expect(run?.status).toBe("completed");
-		await visit(page, `/incidents/${inc(page).id}`);
+		await visit(page, `/incidents/${inc(page).id}/conversation`);
 		const header = page.getByTestId("incident-header");
 		await expect(header).toBeVisible();
 		await expect(header).not.toContainText(model);

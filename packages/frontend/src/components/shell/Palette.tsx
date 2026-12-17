@@ -279,7 +279,10 @@ export function Palette({
 				sub: `INC-${i.number}, ${i.severity}, ${i.status}`,
 				icon: Siren,
 				run: () =>
-					void navigate({ to: "/incidents/$id", params: { id: i.id } }),
+					void navigate({
+						to: "/incidents/$id/conversation",
+						params: { id: i.id },
+					}),
 				testId: "thread-search-incident",
 			}),
 		),

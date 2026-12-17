@@ -191,13 +191,12 @@ export function runEffort(
 	return set?.value ?? null;
 }
 
-/** The run a record opens on with no run in the URL: on Report the newest with a report, else the newest. */
+/** The run a conversation opens on with no run in the URL: the latest investigation, else the latest Ask. */
 export function openRun<
-	R extends { createdAt: string | Date; hasReport?: boolean },
->(runs: readonly R[], onReport: boolean): R | null {
+	R extends { createdAt: string | Date; kind?: string | null },
+>(runs: readonly R[]): R | null {
 	return (
-		(onReport
-			? latestRun({ investigations: runs.filter((r) => r.hasReport) })
-			: null) ?? latestRun({ investigations: runs })
+		latestRun({ investigations: runs }, { kind: "report" }) ??
+		latestRun({ investigations: runs })
 	);
 }

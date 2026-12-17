@@ -32,6 +32,7 @@ import {
 } from "react";
 import { modelName, useAgentChoice } from "@/components/agent/AgentPicker";
 import {
+	DRAFT,
 	type IncidentRecord,
 	useIncidentRecord,
 } from "@/components/incidents/record-context";
@@ -626,7 +627,7 @@ export function RunPage() {
 						});
 					case "incident":
 						return void navigate({
-							to: "/incidents/$id",
+							to: "/incidents/$id/conversation",
 							params: { id: place.id },
 						});
 					case "subagent":
@@ -905,7 +906,8 @@ export function RunPage() {
 						}
 					: undefined
 			}
-			runs={{ count: runs.length }}
+			runs={runs}
+			current={draft ? DRAFT : invId}
 			resolvePrimary={!!report && !live && !chat}
 			thread={
 				inv

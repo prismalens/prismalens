@@ -23,10 +23,8 @@ globalThis.ResizeObserver ??= class {
 function ctx(investigateAgain: () => unknown): IncidentCtx {
 	return {
 		id: "inc-1",
-		open: () => undefined,
 		toggleDetails: () => undefined,
 		detailsLabel: "Run details",
-		allRuns: () => undefined,
 		newConversation: () => undefined,
 		resolve: () => undefined,
 		note: () => undefined,

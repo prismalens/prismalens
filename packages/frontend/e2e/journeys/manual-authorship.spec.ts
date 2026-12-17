@@ -6,7 +6,7 @@ import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { createIncidentByHand } from "./by-hand";
 import { hideQueryDevtools } from "./live-stream-fixtures";
-import { investigateButton, pickAction } from "./verb";
+import { investigateButton } from "./verb";
 
 /**
  * J17 / C10 — manual authorship.
@@ -70,17 +70,8 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		});
 		await expect(page.getByTestId("crumb-incident")).toHaveText(title);
 
-		// A note from the composer lands in changes-timeline
-		const note = "Authored by hand from the composer";
-		await pickAction(page, "note");
-		await page.getByTestId("composer-input").fill(note);
-		await page.getByTestId("composer-send").click();
-		await expect(page.getByTestId("changes-timeline")).toContainText(note);
-
 		// 4. Start the investigation from the draft's box on Conversation, with a
 		//    brief: the investigate call must accept an incident with zero alerts.
-		const incId = new URL(page.url()).pathname.split("/").pop();
-		await page.goto(`/incidents/${incId}/conversation?thread=new`);
 		const investigate = page.waitForRequest(
 			(req) =>
 				/\/api\/incidents\/[^/]+\/investigate$/.test(req.url()) &&
@@ -140,7 +131,7 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		expect(created.ok()).toBeTruthy();
 		const incident: { id: string } = await created.json();
 
-		await page.goto(`/incidents/${incident.id}/conversation?thread=new`);
+		await page.goto(`/incidents/${incident.id}/conversation`);
 		await page.evaluate(() => {
 			document.cookie = "prismalens-theme=light; path=/; max-age=31536000";
 		});
@@ -250,15 +241,10 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		expect(created.ok()).toBeTruthy();
 		const incident: { id: string } = await created.json();
 
-		await page.goto(`/incidents/${incident.id}/conversation?thread=new`);
+		await page.goto(`/incidents/${incident.id}/conversation`);
 
 		// The draft is the one way to start a run (#673); it is blocked, and the
-		// gate's own words say why (#521). The overview composer is also blocked.
-		await expect(await boxInvestigateButton(page)).toBeDisabled();
-		await expect(page.getByTestId("composer-blocked")).toContainText(
-			NO_HARNESS_REASON,
-		);
-		await page.goto(`/incidents/${incident.id}`);
+		// gate's own words say why (#521).
 		await expect(await boxInvestigateButton(page)).toBeDisabled();
 		await expect(page.getByTestId("composer-blocked")).toContainText(
 			NO_HARNESS_REASON,

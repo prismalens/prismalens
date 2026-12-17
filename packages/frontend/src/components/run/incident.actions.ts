@@ -6,7 +6,6 @@ import {
 	CircleCheck,
 	Download,
 	GitMerge,
-	History,
 	MessageSquarePlus,
 	NotebookPen,
 	PanelRight,
@@ -22,15 +21,12 @@ import {
 } from "@/components/kit/actions";
 import { markLook } from "@/components/kit/marks";
 
-/** An incident or chat thread's page header, or its row in a list: everything but its status and primary action. */
+/** An incident or chat thread's page header: everything but its status and primary action. */
 export interface IncidentCtx {
 	/** The incident's id: the target its writes are admitted on. */
 	id: string;
-	/** Opens the incident's page, from its row. */
-	open: () => void;
 	toggleDetails: () => void;
 	detailsLabel: string;
-	allRuns: () => void;
 	newConversation: () => void;
 	resolve: () => void;
 	note: () => void;
@@ -48,11 +44,9 @@ export interface IncidentCtx {
 
 /** `chat`: a Home question, which has no severity, Resolve or merge. */
 export type IncidentState =
-	| "listed"
 	| "chat"
 	| "hasRun"
 	| "detailsOpen"
-	| "manyRuns"
 	| "resolvable"
 	| "severityEditable"
 	| "canInvestigateAgain"
@@ -66,14 +60,6 @@ export const incidentObject = defineObject<IncidentCtx, IncidentState>(
 	"incident",
 );
 
-export const incidentOpen = defineAction({
-	id: "incident.open",
-	label: "Open overview",
-	icon: SquareArrowOutUpRight,
-	when: (f) => !!f.is?.listed,
-	run: (c) => c.open(),
-});
-
 export const incidentDetails = defineAction({
 	id: "incident.details",
 	label: (c: IncidentCtx) => c.detailsLabel,
@@ -81,14 +67,6 @@ export const incidentDetails = defineAction({
 	when: (f) => !!f.is?.hasRun,
 	checked: (c) => !!c.facts.is?.detailsOpen,
 	run: (c) => c.toggleDetails(),
-});
-
-export const incidentRuns = defineAction({
-	id: "incident.runs",
-	label: "All runs",
-	icon: History,
-	when: (f) => !!f.is?.manyRuns,
-	run: (c) => c.allRuns(),
 });
 
 export const incidentNewConversation = defineAction({

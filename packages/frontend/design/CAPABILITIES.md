@@ -27,7 +27,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | See and install an update | Sidebar foot Update ready, then About | 1 to 2 |
 | Terminal, theme | Sidebar foot buttons | 1 |
 | Hide or show the sidebar | Sidebar head button; page header Show | 1 |
-| Open a thread's latest run | The thread's row; `/incidents/$id` opens it | 1 |
+| Open a thread's latest run | The thread's row; `/incidents/$id/conversation` opens it | 1 |
 | A thread's status | Thread page header Status | 1 |
 | What a thread is about: incident and suspects, a schedule's runs, a service, a project and its scripts | Thread page header Panel, the kind tab (Incident, Runs, Service or Project); `?panel=kind` | 1 to 2 |
 | A thread's pull requests and checks, the threads its agent started, its plan, steps, machine and agent | Panel, Thread tab; `?panel=thread` | 1 to 2 |
@@ -36,7 +36,6 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Open a path, PR, thread, incident or page the agent named | The link in the agent's message | 1 |
 | Message a thread an agent started | Panel, Thread tab, Threads, then that thread's own box | 2 |
 | Apply or dismiss an agent's proposal; revoke "Agents may start threads here" | The proposal card in the transcript; Panel, Thread tab, Threads (host only) | 1 to 2 |
-| Link a service to a blank incident | The incident page, Link service | 1 |
 | Start git in a plain folder | Project page, Start git here (host only) | 1 |
 | An incident's impact, fixes, finding and changes | Run page details toggle, Incident tab; report card link | 2 |
 | A run's summary, runbooks, brief, delivery state, alert labels and flagged content | Run page details toggle, Incident tab | 2 |

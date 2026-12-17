@@ -351,7 +351,7 @@ export function NewThread({
 		);
 		if (note) {
 			madeIncident.current = null;
-			void navigate({ to: "/incidents/$id", params: { id } });
+			void navigate({ to: "/incidents/$id/conversation", params: { id } });
 			return;
 		}
 		const started = await investigate.mutateAsync({

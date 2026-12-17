@@ -23,14 +23,14 @@ Feature: The incident record and its report
       Given a paired browser at 1440 px
       And INC-1 is Triggered with no run yet
 
-    Scenario: Live Overview
+    Scenario: A live run
       Given a run is working
-      When I open the Overview
+      When I open the incident
       Then the summary says a run is working and its current step, and the Report section reads "Run #1 working"
 
   Rule: Report
     The run's conclusion ends its conversation under the summary; the evidence behind it is
-    the details panel's Incident tab (#1101 moved it off the overview's why card).
+    the details panel's Incident tab (#1101).
 
     Scenario: A report with a cause
       Given INC-1's run finished naming "Checkout calls the payment provider with no timeout"
@@ -68,7 +68,7 @@ Feature: The incident record and its report
     Scenario: A stopped run
       Given the run was stopped
       When I open the Report tab
-      Then I read "No report" and when it was stopped, with a link to the conversation, and the box there offers to continue where the agent can reopen its session
+      Then I read "No report" and when it was stopped, and the box offers to continue where the agent can reopen its session
 
 
   Rule: Agent not signed in

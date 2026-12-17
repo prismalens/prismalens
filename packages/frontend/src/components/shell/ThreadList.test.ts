@@ -159,7 +159,10 @@ describe("feed rows (#1020)", () => {
 		const row = unitRow(unit([a, b], chipOf(inc, 7)), inc);
 		expect(row.title).toBe("Disk almost full");
 		expect(row.key).toBe(`i-${inc.id}`);
-		expect(row.link).toEqual({ to: "/incidents/$id", params: { id: inc.id } });
+		expect(row.link).toEqual({
+			to: "/incidents/$id/conversation",
+			params: { id: inc.id },
+		});
 		expect([ORIGIN_WORD[row.origin], row.firing, row.state]).toEqual([
 			"Alert",
 			true,

@@ -5,9 +5,7 @@ import { defineSurface } from "@/components/kit/actions";
 
 /** The page's actions (#1127). */
 const ENTRIES = [
-	"incident.open",
 	"incident.details",
-	"incident.runs",
 	"incident.newConversation",
 	"-",
 	"incident.resolve",
