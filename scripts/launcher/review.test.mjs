@@ -990,7 +990,7 @@ for (const [from, baseOf] of [
 	test(`--launcher-switch nightly with no --version lists GitHub's releases through npm's proxy, with ${from}`, {
 		skip:
 			!http.setGlobalProxyFromEnv &&
-			`Node ${process.version} has no http.setGlobalProxyFromEnv (24.14 or later)`,
+			`Node ${process.version} has no http.setGlobalProxyFromEnv (24.15 or later)`,
 	}, async () => {
 		const { dir, bin, mirror, cache } = setup();
 		const tunnels = [];

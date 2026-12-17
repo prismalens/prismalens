@@ -24,7 +24,7 @@ no account. Before you run it, read
 
 ```bash
 curl -fsSL https://prismalens.io/install.sh | sh   # macOS and Linux
-# or, with Node.js 24.14.0 or later: npm install -g prismalens
+# or, with Node.js 24.15.0 or later: npm install -g prismalens
 pl up
 ```
 

@@ -114,6 +114,7 @@ import {
 	NATIVE_COPIES,
 	stageAdapters,
 } from "../packages/@prismalens/agent-adapters/scripts/pack.mjs";
+import { NODE_FLOOR } from "../packages/@prismalens/config/src/node-floor.mjs";
 import {
 	APP_LOCK,
 	lockFor,
@@ -130,7 +131,7 @@ const STAGING = join(CLI_DIR, ".pack-staging");
 const NOTICES = "THIRD_PARTY_NOTICES.txt";
 
 /** The node floor of the published package. See ENGINES below. */
-const ENGINES_NODE = ">=24";
+const ENGINES_NODE = `>=${NODE_FLOOR}`;
 
 /**
  * `better-sqlite3` 13 carries N-API prebuilds in its own tarball and has no

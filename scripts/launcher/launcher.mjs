@@ -419,7 +419,7 @@ function applyNetwork(settings) {
 	if (settings.HTTPS_PROXY) {
 		if (!http.setGlobalProxyFromEnv)
 			throw new LauncherError(
-				`downloading through a proxy needs Node 24.14 or later (http.setGlobalProxyFromEnv); this is ${process.version}`,
+				`downloading through a proxy needs Node 24.15 or later (http.setGlobalProxyFromEnv); this is ${process.version}`,
 			);
 		http.setGlobalProxyFromEnv({ ...process.env, ...settings });
 	}
@@ -1265,8 +1265,8 @@ export function skewMessage(dbFile, want, skew, current) {
 export function help(release, root, target) {
 	return `PrismaLens launcher ${release.version}
 
-The npm launcher needs Node.js 24.14.0 or later for proxy downloads
-(http.setGlobalProxyFromEnv). pl doctor checks the bundled runtime separately.
+The npm launcher needs Node.js 24.15.0 or later; proxy downloads use
+http.setGlobalProxyFromEnv. pl doctor checks the bundled runtime separately.
 
 On first run it downloads PrismaLens ${release.version} (about 100 MB) for
 ${target} from ${new URL(MIRROR_BASE).host}, or from its GitHub release when that
