@@ -328,17 +328,21 @@ describe("IncidentHeader", () => {
 		expect(state?.getAttribute("href")).toBe("/incidents/$id/conversation");
 	});
 
-	it("offers no Resolve on an open incident and no Reopen on an ended one", async () => {
-		const actions = async (status: "investigating" | "resolved") => {
-			const { container } = await renderWithApp(
-				<IncidentHeader incident={makeIncident({ status })} view="Run 1" />,
-			);
-			return Array.from(container.querySelectorAll("button"), (b) =>
+	it("shows a closed, unmerged incident as Resolved, with no Reopen", async () => {
+		const { container } = await renderWithApp(
+			<IncidentHeader
+				incident={makeIncident({ status: "closed" })}
+				view="Run 1"
+			/>,
+		);
+		expect(
+			container.querySelector('[data-testid="header-state"]')?.textContent,
+		).toBe("Resolved");
+		expect(
+			Array.from(container.querySelectorAll("button"), (b) =>
 				b.textContent?.trim(),
-			).filter((t) => t === "Resolve" || t === "Reopen");
-		};
-		expect(await actions("investigating")).toEqual([]);
-		expect(await actions("resolved")).toEqual([]);
+			).filter((t) => t === "Reopen"),
+		).toEqual([]);
 	});
 
 	it("reads Alerts cleared on an incident whose alerts cleared", async () => {
