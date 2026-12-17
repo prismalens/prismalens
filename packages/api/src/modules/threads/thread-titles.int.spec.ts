@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 
-vi.setConfig({ testTimeout: 15_000 });
+vi.setConfig({ testTimeout: 25_000 }); // slowest test 8185 ms on CI; 3x, rounded up to the second
 
 const pl = new ScenarioApp();
 
