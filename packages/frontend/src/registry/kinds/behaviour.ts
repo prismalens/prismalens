@@ -87,6 +87,9 @@ export const behaviour = defineKind({
 		"submit",
 		"write",
 		"mutate",
+		"confirm",
+		"dialog",
+		"undo",
 	],
 	uses: { attribute: "data-behaviour" },
 	scaffold: {

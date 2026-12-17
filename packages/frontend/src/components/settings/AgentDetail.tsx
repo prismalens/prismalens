@@ -47,7 +47,7 @@ import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { settingOf } from "@/components/kit/registry";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { InlineCode } from "@/components/shared/InlineCode";
 import { Mono } from "@/components/shared/Mono";
@@ -823,14 +823,12 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 					)
 				}
 			/>
-			<DestructiveConfirm
+			<Confirm
 				open={removing !== null}
 				onOpenChange={(open) => !open && setRemoving(null)}
 				title="Remove this custom model?"
 				description={`${removing ?? ""} leaves the ${agent.label} picker. A run already set to it keeps it until you pick another.`}
 				confirmLabel="Remove"
-				isPending={update.isPending}
-				error={update.error}
 				onConfirm={() =>
 					update.mutateAsync({
 						customModels: {
@@ -989,14 +987,12 @@ export function RuntimeFields({ id }: { id: HarnessId }) {
 						>
 							Remove local agent
 						</Button>
-						<DestructiveConfirm
+						<Confirm
 							open={removing}
 							onOpenChange={setRemoving}
 							title="Remove the local agent?"
 							description="Its command and arguments are forgotten. Its variables stay until you remove them."
 							confirmLabel="Remove"
-							isPending={update.isPending}
-							error={update.error}
 							onConfirm={() => update.mutateAsync({ localAgent: null })}
 						/>
 					</SettingRow>
@@ -1170,14 +1166,12 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 					/>
 				)}
 			</Pool>
-			<DestructiveConfirm
+			<Confirm
 				open={removing !== null}
 				onOpenChange={(open) => !open && setRemoving(null)}
 				title="Remove this variable?"
 				description={`${removing ?? ""} is no longer passed to ${label}. A value in the environment PrismaLens runs in applies again.`}
 				confirmLabel="Remove"
-				isPending={update.isPending}
-				error={update.error}
 				onConfirm={() =>
 					update.mutateAsync({ env: { [id]: { [removing ?? ""]: null } } })
 				}

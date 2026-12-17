@@ -34,7 +34,7 @@ import {
 	tickLine,
 } from "@/components/schedules/tick-copy";
 import { useOlderTicks } from "@/components/schedules/use-older-ticks";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
 import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { Button } from "@/components/ui/button";
@@ -263,18 +263,16 @@ function ScheduleHistoryPage() {
 						copyOf={s}
 						canSetHostZone
 					/>
-					<DestructiveConfirm
+					<Confirm
 						open={deleting}
 						onOpenChange={setDeleting}
 						title={`Delete ${s.name}?`}
 						description="Its runs stay where they are. Nothing runs on this schedule again."
-						confirmLabel="Delete schedule"
-						onConfirm={() =>
-							remove.mutate(
-								{ id: s.id },
-								{ onSuccess: () => navigate({ to: "/schedules" }) },
-							)
-						}
+						confirmLabel="Delete"
+						onConfirm={async () => {
+							await remove.mutateAsync({ id: s.id });
+							await navigate({ to: "/schedules" });
+						}}
 					/>
 				</>
 			)}

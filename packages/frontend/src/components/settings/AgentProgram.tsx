@@ -7,7 +7,7 @@ import { useState } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
 import { Read } from "@/components/kit/Read";
 import { dispatchAction } from "@/components/kit/registry";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
 import { ratingNotice } from "@/lib/agent-rating";
@@ -261,7 +261,7 @@ function ProgramActions({
 			)}
 			{error && <p role="alert">{error.message}</p>}
 			{confirm && (
-				<DestructiveConfirm
+				<Confirm
 					open
 					onOpenChange={(open) => {
 						if (!open) setConfirm(null);

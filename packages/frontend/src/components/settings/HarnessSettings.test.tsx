@@ -283,7 +283,7 @@ describe("Permissions → Unattended runs (#1020, #1101 cat 18)", () => {
 		await act(async () => {
 			ok?.click();
 		});
-		expect(mutateSpy).toHaveBeenCalledWith({ unattendedGithub: true });
+		expect(mutateAsyncSpy).toHaveBeenCalledWith({ unattendedGithub: true });
 	});
 
 	it("is read-only on a paired device and says so on the row", async () => {

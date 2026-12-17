@@ -438,6 +438,91 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		expect(readFileSync(join(root, "f.txt"), "utf8")).toBe("f1\n");
 	});
 
+	it.each([["false"], ["true"]])(
+		"undoing a turn's or a file's revert puts edited, added, deleted, renamed and staged files back exactly, with core.autocrlf %s",
+		async (autocrlf) => {
+			const bytes = (p: string) =>
+				existsSync(join(root, p)) ? readFileSync(join(root, p)).toString("base64") : null;
+			const put = (p: string, text: string | Buffer) => writeFileSync(join(root, p), text);
+			for (const p of ["gone.txt", "old.txt", "staged.txt", "staged-gone.txt"])
+				put(p, `${p}\nline two\n`);
+			git(["add", "-A"]);
+			git(["commit", "-q", "-m", "more files"]);
+			ws.repos[0] = {
+				...(ws.repos[0] as RunWorkspace["repos"][number]),
+				head: git(["rev-parse", "HEAD"]),
+			};
+			git(["config", "core.autocrlf", autocrlf]);
+			const all = [
+				"a.txt",
+				"dir/added.txt",
+				"crlf.txt",
+				"blob.bin",
+				"gone.txt",
+				"old.txt",
+				"renamed.txt",
+				"staged.txt",
+				"staged-new.txt",
+				"staged-gone.txt",
+			];
+
+			await snapshotTurn(ws, runId, "start", 10, sig, [loc]);
+			put("a.txt", "ONE\ntwo\nthree\n");
+			mkdirSync(join(root, "dir"));
+			put("dir/added.txt", "added\n");
+			put("crlf.txt", "one\r\ntwo\r\n");
+			put("blob.bin", Buffer.from([0, 13, 10, 255, 10, 0]));
+			rmSync(join(root, "gone.txt"));
+			git(["mv", "old.txt", "renamed.txt"]);
+			put("staged.txt", "staged\n");
+			put("staged-new.txt", "staged new\n");
+			git(["rm", "-q", "staged-gone.txt"]);
+			git(["add", "staged.txt", "staged-new.txt"]);
+			put("staged.txt", "staged, then edited\n");
+			await snapshotTurn(ws, runId, "end", 10, sig, [loc]);
+
+			const look = () => ({
+				files: Object.fromEntries(all.map((p) => [p, bytes(p)])),
+				index: git(["ls-files", "--stage"]),
+				status: git(["status", "--porcelain=v2", "--untracked-files=all"]),
+			});
+			const after = look();
+			const scoped = await readScopedChanges(ws, "turn", 10, ctx);
+			const repo = scoped.repos[0];
+			if (repo?.state !== "ok" || !repo.scoped) throw new Error("the turn has no diff");
+			const { from, states } = repo.scoped;
+			const call = (target: Parameters<typeof revertChanges>[1]["target"], expectAt = {}) =>
+				revertChanges(
+					ws,
+					{ id: runId, repo: "repo", scope: "turn", turn: 10, from, target, expect: expectAt },
+					ctx,
+				);
+
+			const turn = await call({ kind: "turn", seq: 10 });
+			if (turn.state !== "done") throw new Error(`turn not reverted: ${turn.reason}`);
+			expect([...turn.paths].sort()).toEqual([...all].sort());
+			expect(bytes("renamed.txt")).toBeNull();
+			expect(readFileSync(join(root, "gone.txt"), "utf8").replace(/\r/g, "")).toBe(
+				"gone.txt\nline two\n",
+			);
+			expect(await call({ kind: "undo", revertId: turn.revertId })).toMatchObject({
+				state: "done",
+				kept: [],
+			});
+			expect(look()).toEqual(after);
+
+			const reverted: string[] = [];
+			for (const path of all) {
+				const one = await call({ kind: "file", path }, { [path]: states[path] ?? "absent" });
+				if (one.state !== "done") throw new Error(`${path} not reverted: ${one.reason}`);
+				if (JSON.stringify(look().files) !== JSON.stringify(after.files)) reverted.push(path);
+				await call({ kind: "undo", revertId: one.revertId });
+				expect({ path, ...look() }).toEqual({ path, ...after });
+			}
+			expect(reverted).toEqual(all);
+		},
+	);
+
 	it("turn undo when a turn path changed since the end returns reason conflict with exactly that path, and writes nothing (assert file texts unchanged)", async () => {
 		await snapshotTurn(ws, runId, "start", 10, sig, [loc]);
 		writeFileSync(

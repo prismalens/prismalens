@@ -19,16 +19,6 @@ import { type FactId, fact } from "@/components/kit/fact";
 import { Status } from "@/components/kit/Status";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, Problem } from "@/components/shared/State";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -367,43 +357,5 @@ export function FixThreadDialog({
 				</DialogFooter>
 			</DialogContent>
 		</Dialog>
-	);
-}
-
-/** Asks before a re-run (#1176 D9): it runs the check, and what depends on it, again. */
-export function RerunConfirm({
-	name,
-	sha,
-	terms,
-	onConfirm,
-	onClose,
-}: {
-	name: string;
-	sha: string | null;
-	terms: PrHostTerms;
-	onConfirm: () => void;
-	onClose: () => void;
-}) {
-	return (
-		<AlertDialog open onOpenChange={(o) => !o && onClose()}>
-			<AlertDialogContent data-testid="rerun-dialog">
-				<AlertDialogHeader>
-					<AlertDialogTitle>Re-run {name}?</AlertDialogTitle>
-					<AlertDialogDescription>
-						Runs the {terms.check} again
-						{sha ? ` on ${sha.slice(0, 7)}` : ""}. {capitalTerm(terms.checks)}{" "}
-						that depend on it run again too.
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				<AlertDialogFooter>
-					<AlertDialogCancel data-testid="rerun-cancel">
-						Cancel
-					</AlertDialogCancel>
-					<AlertDialogAction onClick={onConfirm} data-testid="rerun-confirm">
-						Re-run
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
 	);
 }

@@ -245,58 +245,41 @@ export default defineChecks([
 			await expect(page.getByTestId("diff-patch")).toBeVisible();
 
 			const fails: string[] = [];
-			// Per-file revert button and confirmation dialog
+			// Each runs at once; its notice offers the way back, which also keeps the sim's state.
 			const fileRevert = page.getByTestId("diff-revert-file");
 			await expect(fileRevert).toBeVisible();
 			await fileRevert.click();
+			const undo = page.getByTestId("diff-undo-revert");
+			await expect(undo).toBeVisible();
+			await undo.click();
+			await expect(page.getByText("Revert undone").first()).toBeVisible();
 
-			const confirm = page.getByTestId("diff-revert-confirm");
-			await expect(confirm).toBeVisible();
-			const text = await confirm.innerText();
-			if (!text.includes("Revert")) {
-				fails.push(
-					`revert confirm missing "Revert" (got: "${text.slice(0, 60)}")`,
-				);
-			}
-			// Cancel to preserve shared sim state
-			await page.locator("button:has-text('Cancel')").last().click();
-			await expect(confirm).toBeHidden();
-
-			// Per-hunk revert in patch
-			const hunkRevert = page.getByTestId("diff-revert-hunk").first();
 			// The patch's hunk bars draw after the file diff, later on the slow link (#1101 cat 16).
+			const hunkRevert = page.getByTestId("diff-revert-hunk").first();
 			await hunkRevert
 				.waitFor({ state: "visible", timeout: 30_000 })
 				.catch(() => undefined);
 			if (await hunkRevert.isVisible()) {
 				await hunkRevert.click();
-				await expect(confirm).toBeVisible();
-				await page.locator("button:has-text('Cancel')").last().click();
-				await expect(confirm).toBeHidden();
+				await expect(undo).toBeVisible();
+				await undo.click();
+				await expect(page.getByText("Revert undone").first()).toBeVisible();
 			} else {
 				fails.push("diff-revert-hunk button not visible on hunk");
 			}
 
-			// Per-turn Undo on transcript row in diff-turns thread
 			await open(sim.thread("huge.diff", 1));
 			const undoBtn = page.getByTestId("turn-undo").first();
 			await expect(undoBtn).toBeVisible();
 			await undoBtn.click();
-
-			const turnConfirm = page.getByTestId("turn-undo-confirm");
-			await expect(turnConfirm).toBeVisible();
-			const undoText = await turnConfirm.innerText();
-			if (!undoText.includes("Undo this turn")) {
-				fails.push(
-					`turn undo dialog missing expected title (got: "${undoText.slice(0, 60)}")`,
-				);
-			}
-			await page.locator("button:has-text('Cancel')").last().click();
-			await expect(turnConfirm).toBeHidden();
+			const redo = page.getByRole("button", { name: "Redo" });
+			await expect(redo).toBeVisible();
+			await redo.click();
+			await expect(page.getByText("Turn's changes back").first()).toBeVisible();
 
 			return verdict(
 				fails,
-				"per-file revert, per-hunk revert and per-turn Undo each open confirmed and cancelable dialogs",
+				"per-file revert, per-hunk revert and per-turn Undo run at once and each notice puts it back",
 			);
 		},
 	},

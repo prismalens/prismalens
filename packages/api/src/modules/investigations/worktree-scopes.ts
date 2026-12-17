@@ -6,8 +6,9 @@
  * diff are commits in the snapshot store, resolved here, never named by the client. Every
  * mutation sets paths from the exact state the user was shown to a state the store holds.
  */
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { lstat, realpath, unlink } from "node:fs/promises";
+import { copyFile, lstat, mkdir, realpath, unlink } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -573,6 +574,28 @@ function oneHunk(patch: string, header: string): string | null {
 }
 
 /**
+ * Where a revert keeps a file's own bytes for its undo: a snapshot blob is normalised, so with
+ * `core.autocrlf` a checkout of it can change line endings the user had.
+ */
+const exactCopy = (store: SnapshotStore, revertId: string, path: string) =>
+	join(
+		store.gitDir,
+		"exact",
+		revertId,
+		createHash("sha256").update(path).digest("hex"),
+	);
+
+async function keepExact(
+	store: SnapshotStore,
+	revertId: string,
+	paths: readonly string[],
+): Promise<void> {
+	await mkdir(join(store.gitDir, "exact", revertId), { recursive: true });
+	for (const p of paths)
+		await copyFile(join(store.root, p), exactCopy(store, revertId, p));
+}
+
+/**
  * Revert a file, a hunk or a turn, or undo a revert, in the thread's own worktree. Refuses
  * unless every path still holds the state the user was shown; writes only after a journal.
  */
@@ -754,11 +777,19 @@ export async function revertChanges(
 			if (present.split("\n").some((l) => l.trim().endsWith(" missing")))
 				throw new SnapshotUnavailable("commit-gone");
 			// The journal is down before the first write: an interrupted revert can be undone.
+			await keepExact(
+				store,
+				id,
+				paths.filter((p) => now.get(p) !== "absent"),
+			);
 			await store.git(["update-ref", `${REVERT_REF}/${id}/target`, target]);
 			const written = await writeStates(store, {
 				base: before.commit,
 				targets: final,
 				backup: now,
+				...(t.kind === "undo"
+					? { exact: (p: string) => exactCopy(store, t.revertId, p) }
+					: {}),
 			});
 			if (written.linked)
 				return refused("linked", [written.linked], null, written.kept);
@@ -848,6 +879,16 @@ async function writeMeta(
 	await store.git(["update-ref", opRef(op, "meta"), commit]);
 }
 
+/** The blob git would store for `file`'s bytes at `path`; null when the file is not there. */
+async function blobOf(store: SnapshotStore, path: string, file: string) {
+	if (!(await lstat(file).catch(() => null))?.isFile()) return null;
+	return (
+		await store.git(["hash-object", `--path=${path}`, "--", file], {
+			work: true,
+		})
+	).trim();
+}
+
 /** A path's `mode blob` on disk now, through its own attributes (R14); `absent` when gone. */
 async function stateOnDisk(store: SnapshotStore, p: string): Promise<string> {
 	const st = await lstat(join(store.root, p)).catch(() => null);
@@ -935,6 +976,8 @@ export async function writeStates(
 		targets: Map<string, string>;
 		/** Each path's state in the backup: a path that differs now was saved meanwhile. */
 		backup: Map<string, string>;
+		/** The file holding a path's own bytes, used when they hash to its target. */
+		exact?: (path: string) => string;
 	},
 ): Promise<WriteResult> {
 	const kept: RevertKept[] = [];
@@ -1013,7 +1056,12 @@ export async function writeStates(
 			}
 			const target = o.targets.get(p) ?? "absent";
 			if (target === "absent") await unlinkKnown(join(store.root, p));
-			else await store.git(["checkout-index", "-f", "--", p], work);
+			else {
+				await store.git(["checkout-index", "-f", "--", p], work);
+				const from = o.exact?.(p);
+				if (from && (await blobOf(store, p, from)) === target.split(" ")[1])
+					await copyFile(from, join(store.root, p));
+			}
 			receipt.push({ path: p, wrote: target });
 		}
 		return { receipt, kept, linked: null };

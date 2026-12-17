@@ -316,18 +316,13 @@ test.describe("#1101 — the thread's diff and panes", () => {
 		await expect(page.getByTestId("diff-scope")).toHaveText("All vs base");
 	});
 
-	test("a revert asks first and names the file, and a turn's Undo asks first", async ({
+	test("a revert and a turn's Undo run at once, each with the way back in its notice", async ({
 		page,
 	}) => {
 		const reverts = await serve(page);
 		await page.setViewportSize({ width: 1600, height: 900 });
 		await page.goto(`/threads/${ID}?panel=changes&path=shop:src/app.txt`);
 		await page.getByTestId("diff-revert-file").click();
-		await expect(page.getByTestId("diff-revert-confirm")).toContainText(
-			"Revert src/app.txt?",
-		);
-		await shot(page, "diff-revert-confirm-1600");
-		await page.getByTestId("diff-revert-confirm-action").click();
 		await expect.poll(() => reverts.length).toBe(1);
 		expect(reverts[0]).toMatchObject({
 			repo: "shop",
@@ -336,11 +331,14 @@ test.describe("#1101 — the thread's diff and panes", () => {
 			target: { kind: "file", path: "src/app.txt" },
 			expect: { "src/app.txt": `100644 ${"9".repeat(40)}` },
 		});
+		await page.getByTestId("diff-undo-revert").click();
+		await expect.poll(() => reverts.length).toBe(2);
+		expect(reverts[1]).toMatchObject({ target: { kind: "undo" } });
 		await pickScope(page, "turn");
 		await page.getByTestId("turn-undo").click();
-		await expect(page.getByTestId("turn-undo-confirm")).toContainText(
-			"Undo this turn's changes?",
-		);
+		await expect.poll(() => reverts.length).toBe(3);
+		expect(reverts[2]).toMatchObject({ target: { kind: "turn" } });
+		await expect(page.getByRole("alertdialog")).toHaveCount(0);
 		await shot(page, "diff-turn-undo-1600");
 	});
 

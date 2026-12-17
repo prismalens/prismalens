@@ -26,7 +26,7 @@ import {
 	tierMeaning,
 	tierWord,
 } from "@/components/services/service-detail.utils";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { NotFound, Problem } from "@/components/shared/State";
@@ -290,7 +290,7 @@ function ServicePage() {
 				onRetryLinks={() => void refetchTopology()}
 				onSuccess={() => navigate({ to: "/services" })}
 			/>
-			<DestructiveConfirm
+			<Confirm
 				open={!!removing}
 				onOpenChange={(o) => !o && setRemoving(null)}
 				title="Remove this dependency?"
@@ -298,7 +298,7 @@ function ServicePage() {
 					<p>The edge between the two services goes; both services stay.</p>
 				}
 				confirmLabel="Remove"
-				onConfirm={() =>
+				onConfirm={async () =>
 					removing &&
 					removeDep
 						.mutateAsync({ id: removing.from, dependencyId: removing.to })
@@ -307,7 +307,6 @@ function ServicePage() {
 							queryClient.invalidateQueries({ queryKey: orpc.services.key() }),
 						)
 				}
-				isPending={removeDep.isPending}
 			/>
 		</div>
 	);

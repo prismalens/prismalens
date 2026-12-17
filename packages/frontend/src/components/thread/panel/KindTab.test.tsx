@@ -3,98 +3,18 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadContext } from "@prismalens/contracts";
-import { act, createContext, type ReactNode, useContext } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KindTab, recurrenceLine } from "./KindTab";
 
-const { mutateEditScriptSpy, editState, toastSpy } = vi.hoisted(() => ({
-	mutateEditScriptSpy: vi.fn(),
-	toastSpy: vi.fn(),
-	editState: {
-		isPending: false,
-		opts: undefined as
-			| { onSuccess?: () => void; onError?: (e: unknown) => void }
-			| undefined,
-	},
-}));
-
-vi.mock("@/hooks/use-toast", () => ({ toast: toastSpy }));
+const { removeSpy } = vi.hoisted(() => ({ removeSpy: vi.fn() }));
 
 vi.mock("@/lib/api/hooks/use-project-scripts", () => ({
 	useEditProjectScript: vi.fn(() => ({
-		mutate: mutateEditScriptSpy,
-		isPending: editState.isPending,
+		mutateAsync: removeSpy,
 	})),
 }));
-
-vi.mock("@/components/ui/alert-dialog", () => {
-	const Pass = ({ children }: { children?: ReactNode }) => <>{children}</>;
-	const Close = createContext<(open: boolean) => void>(() => {});
-	return {
-		// A dismissal (Cancel, Escape) reaches `onOpenChange(false)`, as in the real dialog.
-		AlertDialog: ({
-			children,
-			onOpenChange,
-		}: {
-			children?: ReactNode;
-			onOpenChange: (open: boolean) => void;
-		}) => (
-			<Close.Provider value={onOpenChange}>
-				<button
-					type="button"
-					data-testid="mock-escape"
-					onClick={() => onOpenChange(false)}
-				/>
-				{children}
-			</Close.Provider>
-		),
-		AlertDialogContent: ({
-			children,
-			...props
-		}: React.ComponentProps<"div">) => <div {...props}>{children}</div>,
-		AlertDialogHeader: Pass,
-		AlertDialogTitle: Pass,
-		AlertDialogDescription: Pass,
-		AlertDialogFooter: Pass,
-		AlertDialogCancel: ({
-			children,
-			disabled,
-		}: React.ComponentProps<"button">) => {
-			const close = useContext(Close);
-			return (
-				<button
-					type="button"
-					data-testid="script-remove-cancel"
-					disabled={disabled}
-					onClick={() => close(false)}
-				>
-					{children}
-				</button>
-			);
-		},
-		// Like the real action, it closes the dialog unless the click was prevented.
-		AlertDialogAction: ({
-			children,
-			onClick,
-			...props
-		}: React.ComponentProps<"button">) => {
-			const close = useContext(Close);
-			return (
-				<button
-					type="button"
-					onClick={(event) => {
-						onClick?.(event);
-						if (!event.defaultPrevented) close(false);
-					}}
-					{...props}
-				>
-					{children}
-				</button>
-			);
-		},
-	};
-});
 
 vi.mock("./ScriptDialog", () => ({
 	ScriptDialog: ({
@@ -149,10 +69,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-	editState.isPending = false;
-	editState.opts = undefined;
-	mutateEditScriptSpy.mockReset();
-	toastSpy.mockReset();
+	removeSpy.mockReset();
 	await act(async () => root.unmount());
 	container.remove();
 });
@@ -510,92 +427,15 @@ describe("KindTab (#1024)", () => {
 			removeOpenBtn?.click();
 		});
 
-		const confirmEl = container.querySelector(
-			'[data-testid="script-remove-confirm"]',
-		);
-		expect(confirmEl).not.toBeNull();
-		expect(confirmEl?.textContent).toContain("Remove unit tests?");
-
-		const removeBtn = container.querySelector<HTMLButtonElement>(
-			'[data-testid="script-remove"]',
-		);
+		const confirm = document.querySelector('[data-testid="script-remove"]');
+		expect(confirm?.textContent).toContain("Remove unit tests?");
 		await act(async () => {
-			removeBtn?.click();
+			document
+				.querySelector<HTMLButtonElement>('[data-testid="script-remove-ok"]')
+				?.click();
 		});
 
-		expect(mutateEditScriptSpy).toHaveBeenCalledWith(
-			{ op: "remove", scriptId: "s-1" },
-			expect.objectContaining({ onError: expect.any(Function) }),
-		);
-	});
-
-	it("keeps the remove confirmation open through a pending removal that fails, and shows its error", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			machine: { ...baseContext.machine, isOwner: true },
-			kind: "project",
-			project: { id: "proj-1", name: "Webapp" },
-			scripts: [
-				{
-					id: "s-1",
-					runner: "custom",
-					name: "unit tests",
-					command: "pnpm test:unit",
-				},
-			],
-		};
-		const confirm = () =>
-			container.querySelector('[data-testid="script-remove-confirm"]');
-		const rerender = () =>
-			act(async () => {
-				root.render(<KindTab context={context} />);
-			});
-		const click = (testId: string) =>
-			act(async () => {
-				container
-					.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
-					?.click();
-			});
-		// A submitted removal goes pending and settles only when the test says so.
-		mutateEditScriptSpy.mockImplementation((_vars, opts) => {
-			editState.isPending = true;
-			editState.opts = opts;
-		});
-
-		await rerender();
-		await click("script-remove-open");
-		await click("script-remove");
-		expect(mutateEditScriptSpy).toHaveBeenCalledTimes(1);
-		await rerender();
-
-		// Dismissal while pending (Cancel, Escape) leaves the dialog mounted.
-		expect(
-			container.querySelector<HTMLButtonElement>(
-				'[data-testid="script-remove-cancel"]',
-			)?.disabled,
-		).toBe(true);
-		await click("script-remove-cancel");
-		await click("mock-escape");
-		expect(confirm()).not.toBeNull();
-
-		// The request fails: the dialog is still there, and the toast names the failure.
-		editState.isPending = false;
-		await act(async () => {
-			editState.opts?.onError?.(new Error("boom"));
-		});
-		await rerender();
-		expect(confirm()).not.toBeNull();
-		expect(toastSpy).toHaveBeenCalledWith(
-			expect.objectContaining({
-				title: "Script not removed",
-				description: "boom",
-				variant: "destructive",
-			}),
-		);
-
-		// Settled, it can be dismissed again.
-		await click("script-remove-cancel");
-		expect(confirm()).toBeNull();
+		expect(removeSpy).toHaveBeenCalledWith({ op: "remove", scriptId: "s-1" });
 	});
 
 	it("renders nothing when context kind is none", async () => {

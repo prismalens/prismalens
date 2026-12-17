@@ -308,6 +308,16 @@
 			]
 		},
 		{
+			"path": "./packages/frontend/biome-plugins/one-confirm.grit",
+			"includes": [
+				"packages/frontend/src/**/*.tsx",
+				"packages/frontend/src/**/*.ts",
+				"!packages/frontend/src/components/ui/**",
+				"!packages/frontend/src/test-setup.ts",
+				"!packages/frontend/src/components/shared/Confirm.tsx"
+			]
+		},
+		{
 			"path": "./packages/frontend/biome-plugins/token-colours.grit",
 			"includes": [
 				"packages/frontend/src/**/*.tsx",

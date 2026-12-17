@@ -73,13 +73,6 @@ const undoTurn = async (answer: RevertChangesResult) => {
 			.querySelector<HTMLButtonElement>('[data-testid="turn-undo"]')
 			?.click(),
 	);
-	await act(async () =>
-		document
-			.querySelector<HTMLButtonElement>(
-				'[data-testid="turn-undo-confirm-action"]',
-			)
-			?.click(),
-	);
 	await vi.waitFor(() => expect(shown).toHaveLength(1));
 	return shown[0] as Shown;
 };

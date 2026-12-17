@@ -35,16 +35,6 @@ import { Hint } from "@/components/shared/Hint";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { DIFF_THEMES } from "@/components/thread/diff/diff-themes";
 import { diffHunkBlock } from "@/components/thread/diff/file.blocks";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ToastAction } from "@/components/ui/toast";
@@ -60,7 +50,6 @@ import {
 	type Note,
 	type OkRepo,
 	openInEditor,
-	SCOPE_WORDS,
 	SEPARATOR_CSS,
 	SPLIT_MIN_PX,
 	type ViewStyle,
@@ -73,6 +62,7 @@ import { type PatchHunk, patchLines } from "./patch-lines";
 import {
 	filePatchOptions,
 	REVERT_BLOCK_WORDS,
+	revertOrSay,
 	revertToast,
 	useFilePatch,
 	useRevert,
@@ -159,10 +149,10 @@ export function FileDiffPane({
 		lineNumber: number;
 	} | null>(null);
 	const [added, setAdded] = useState<DiffLineAnnotation<Note>[]>([]);
-	const [confirm, setConfirm] = useState<
-		{ kind: "file" } | { kind: "hunk"; hunk: PatchHunk } | null
-	>(null);
 	const revert = useRevert(runId);
+	const send = revertOrSay(revert, toast, "Not reverted");
+	// A second press would be refused as stale, and its notice would replace the first one's Undo.
+	const reverting = useRef(false);
 	const canRevert = !!scoped && scoped.revert === null && status !== "link";
 	const annotations = useMemo<DiffLineAnnotation<Note>[]>(
 		() => [
@@ -324,7 +314,8 @@ export function FileDiffPane({
 		target: RevertChangesInput["target"],
 		label: string,
 	) => {
-		if (!scoped) return;
+		if (!scoped || reverting.current) return;
+		reverting.current = true;
 		// A summary carries no states: the file's own patch answer says what the revert expects.
 		const at =
 			scoped.states[path] ??
@@ -334,14 +325,17 @@ export function FileDiffPane({
 						.then((p) => (p.state === "ok" ? p.at : undefined))
 						.catch(() => undefined)
 				: undefined);
-		const r = await revert.mutateAsync({
+		const r = await send({
 			repo: repo.repo,
 			scope,
 			...(scoped.turn !== null ? { turn: scoped.turn } : {}),
 			from: scoped.from,
 			target,
 			expect: { [path]: at ?? "absent" },
+		}).finally(() => {
+			reverting.current = false;
 		});
+		if (!r) return;
 		const said = revertToast(r, `Reverted ${label}`, "Not reverted");
 		// Undo is offered only for a revert that wrote something.
 		if (r.state === "refused" || !r.paths.length) {
@@ -354,15 +348,18 @@ export function FileDiffPane({
 				<ToastAction
 					altText="Undo the revert"
 					onClick={() =>
-						void revert
-							.mutateAsync({
+						void send(
+							{
 								repo: repo.repo,
 								scope,
 								from: scoped.from,
 								target: { kind: "undo", revertId: r.revertId },
 								expect: {},
-							})
-							.then((u) => toast(revertToast(u, "Revert undone", "Not undone")))
+							},
+							"Not undone",
+						).then(
+							(u) => u && toast(revertToast(u, "Revert undone", "Not undone")),
+						)
 					}
 					data-testid="diff-undo-revert"
 				>
@@ -371,6 +368,8 @@ export function FileDiffPane({
 			),
 		});
 	};
+
+	const revertFile = () => void doRevert({ kind: "file", path }, path);
 
 	const editorPath = cwdPath(workspace, repo.repo, path);
 	const openEditor = (at?: number) =>
@@ -392,7 +391,7 @@ export function FileDiffPane({
 			})
 				? toast({ title: "Attached to your message" })
 				: toast({ title: "Open the composer to attach" }),
-		revert: () => setConfirm({ kind: "file" }),
+		revert: () => revertFile(),
 		facts: {
 			is: { revertable: !!scoped && canRevert, busy: revert.isPending },
 		},
@@ -454,7 +453,7 @@ export function FileDiffPane({
 									variant="text"
 									size="sm"
 									disabled={!canRevert || revert.isPending}
-									onClick={() => setConfirm({ kind: "file" })}
+									onClick={revertFile}
 									data-testid="diff-revert-file"
 								>
 									<Undo2 className="size-3.5" />
@@ -575,7 +574,14 @@ export function FileDiffPane({
 																disabled={!canRevert || revert.isPending}
 																aria-label={`Revert this change in ${path}, ${hunkLinesWord(note.hunk)}${scoped?.revert ? `. ${REVERT_BLOCK_WORDS[scoped.revert]}` : ""}`}
 																onClick={() =>
-																	setConfirm({ kind: "hunk", hunk: note.hunk })
+																	void doRevert(
+																		{
+																			kind: "hunk",
+																			path,
+																			header: note.hunk.header,
+																		},
+																		`a change in ${path}`,
+																	)
 																}
 																className="inline-flex h-6 shrink-0 items-center gap-1 rounded-control bg-surface-3 px-2 text-text-1 outline-none hover:bg-surface-4 focus-visible:outline focus-visible:outline-offset-1 focus-visible:outline-accent disabled:text-text-3"
 																data-testid="diff-revert-hunk"
@@ -634,46 +640,6 @@ export function FileDiffPane({
 					</div>
 				</WorkerPoolContextProvider>
 			)}
-			<AlertDialog
-				open={!!confirm}
-				onOpenChange={(o) => !o && setConfirm(null)}
-			>
-				<AlertDialogContent data-testid="diff-revert-confirm">
-					<AlertDialogHeader>
-						<AlertDialogTitle>
-							{confirm?.kind === "hunk"
-								? `Revert this change in ${path}?`
-								: `Revert ${path}?`}
-						</AlertDialogTitle>
-						<AlertDialogDescription>
-							{confirm?.kind === "hunk"
-								? `Takes back ${confirm.hunk.additions} added and ${confirm.hunk.deletions} removed ${confirm.hunk.additions + confirm.hunk.deletions === 1 ? "line" : "lines"} in the thread's worktree.`
-								: status === "added"
-									? "Deletes this new file from the thread's worktree."
-									: `Sets the file back to how it was at the start of ${SCOPE_WORDS[scope].label.toLowerCase()}.`}{" "}
-							You can undo it.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => {
-								const c = confirm;
-								setConfirm(null);
-								if (c?.kind === "hunk")
-									void doRevert(
-										{ kind: "hunk", path, header: c.hunk.header },
-										`a change in ${path}`,
-									);
-								else void doRevert({ kind: "file", path }, path);
-							}}
-							data-testid="diff-revert-confirm-action"
-						>
-							Revert
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
 		</div>
 	);
 }

@@ -253,7 +253,7 @@ test("B4: Edit and Remove change the stored script", async ({ page }) => {
 		.filter({ hasText: "pnpm db:seed --force" })
 		.getByTestId("script-remove-open")
 		.click();
-	await page.getByTestId("script-remove").click();
+	await page.getByTestId("script-remove-ok").click();
 	await expect
 		.poll(async () =>
 			(await scriptsOf(page))
