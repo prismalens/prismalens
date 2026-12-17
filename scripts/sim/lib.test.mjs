@@ -83,6 +83,7 @@ test("the sim env carries the API port, UI port, frontend URL and an unset CORS 
 		PRISMALENS_FRONTEND_URL: "http://127.0.0.1:4102",
 		PRISMALENS_CORS_ORIGIN: "http://127.0.0.1:4102",
 		PRISMALENS_HOME: join(SIM, "workspace"),
+		CODEX_HOME: join(SIM, "workspace", "codex"),
 	});
 });
 
@@ -93,4 +94,20 @@ test("an exported PRISMALENS_CORS_ORIGIN wins over the frontend URL", () => {
 		PORTS,
 	);
 	assert.equal(out.PRISMALENS_CORS_ORIGIN, "http://example.test:9");
+});
+
+test("CODEX_HOME is set to <PRISMALENS_HOME>/codex, overriding an inherited CODEX_HOME", () => {
+	const inherited = join("operator", ".codex");
+	const env = { CODEX_HOME: inherited };
+	const outDefault = simDevEnv(env, SIM, PORTS);
+	assert.equal(outDefault.CODEX_HOME, join(SIM, "workspace", "codex"));
+	assert.equal(env.CODEX_HOME, inherited);
+
+	const simHome = join("stack", "workspace");
+	const outCustom = simDevEnv(
+		{ PRISMALENS_SIM_HOME: simHome, CODEX_HOME: inherited },
+		SIM,
+		PORTS,
+	);
+	assert.equal(outCustom.CODEX_HOME, join(simHome, "codex"));
 });
