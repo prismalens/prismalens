@@ -558,7 +558,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # node:22 is gone: the published package declares `engines.node >=24`
+        # node:22 is gone: the published package declares `engines.node` (>=24.15.0)
         # because @prismalens/api and @prismalens/database (both now INSIDE the
         # tarball) require it. `npm install --engine-strict` would refuse on 22,
         # which is the intended behaviour, not a cell worth running.

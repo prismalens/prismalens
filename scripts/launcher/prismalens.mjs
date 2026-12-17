@@ -3,9 +3,9 @@
 // Copyright 2026 Sumit Patel
 
 const [major, minor] = process.versions.node.split(".").map(Number);
-if (major < 24 || (major === 24 && minor < 14)) {
+if (major < 24 || (major === 24 && minor < 15)) {
 	console.error(
-		"PrismaLens npm launcher requires Node.js 24.14.0 or later. Download: https://nodejs.org/en/download",
+		`PrismaLens requires Node.js 24.15.0 or later; this is ${process.versions.node}. Download: https://nodejs.org/en/download`,
 	);
 	process.exit(1);
 }
