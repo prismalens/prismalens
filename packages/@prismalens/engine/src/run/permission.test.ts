@@ -11,10 +11,13 @@ import {
 	denyAllPolicy,
 	isGatewayToolCall,
 	levelPolicy,
+	levelVerdict,
 	type PermissionRequest,
 	SHUTDOWN_REASON,
 	toolFreePolicy,
 } from "./permission.js";
+import type { AutoReviewer } from "./permission.js";
+import type { ThreadFolder } from "./auto-review.js";
 
 const APPROVE = { kind: "permission", decision: "approve" } as const;
 const DENY = { kind: "permission", decision: "deny" } as const;
@@ -540,8 +543,6 @@ describe("levelPolicy", () => {
 			const policy = levelPolicy("supervised", channel);
 
 			const readVerdict = policy(makeReq("read"), ctx);
-			expect(readVerdict).toBeInstanceOf(Object);
-			expect(readVerdict).not.toBeInstanceOf(Promise);
 			expect(readVerdict).toEqual({
 				allow: true,
 				optionId: "allow_1",
@@ -549,8 +550,6 @@ describe("levelPolicy", () => {
 			});
 
 			const searchVerdict = policy(makeReq("search"), ctx);
-			expect(searchVerdict).toBeInstanceOf(Object);
-			expect(searchVerdict).not.toBeInstanceOf(Promise);
 			expect(searchVerdict).toEqual({
 				allow: true,
 				optionId: "allow_1",
@@ -608,8 +607,6 @@ describe("levelPolicy", () => {
 
 			for (const kind of ["edit", "delete", "move"]) {
 				const verdict = policy(makeReq(kind), ctx);
-				expect(verdict).toBeInstanceOf(Object);
-				expect(verdict).not.toBeInstanceOf(Promise);
 				expect(verdict).toEqual({
 					allow: true,
 					optionId: "allow_1",
@@ -635,46 +632,24 @@ describe("levelPolicy", () => {
 			});
 		});
 
-		it("execute is allowed at auto and full-access as plain objects", () => {
-			for (const level of ["auto", "full-access"] as const) {
-				const channel = createAskChannel({ timeoutMs: 5000 });
-				const policy = levelPolicy(level, channel);
-
-				const verdict = policy(makeReq("execute"), ctx);
-				expect(verdict).toBeInstanceOf(Object);
-				expect(verdict).not.toBeInstanceOf(Promise);
-				expect(verdict).toEqual({
-					allow: true,
-					optionId: "allow_1",
-					outcome: "allowed",
-				});
-			}
+		it("execute is allowed at full-access as a plain object", () => {
+			const policy = levelPolicy("full-access", createAskChannel({ timeoutMs: 5000 }));
+			expect(policy(makeReq("execute"), ctx)).toEqual({
+				allow: true,
+				optionId: "allow_1",
+				outcome: "allowed",
+			});
 		});
 
-		it("sync verdicts are plain objects and card verdicts are Promises", () => {
+		it("execute with no reviewer opens a card at auto and says why", async () => {
 			const channel = createAskChannel({ timeoutMs: 5000 });
-			const supervisedPolicy = levelPolicy("supervised", channel);
-			const autoEditsPolicy = levelPolicy("auto-edits", channel);
-
-			// sync verdict (read)
-			const syncVerdict = supervisedPolicy(makeReq("read"), ctx);
-			expect(syncVerdict).toBeInstanceOf(Object);
-			expect(syncVerdict).not.toBeInstanceOf(Promise);
-			expect(syncVerdict).toHaveProperty("allow", true);
-
-			// card verdict (edit at supervised)
-			const cardVerdict = supervisedPolicy(makeReq("edit"), {
-				askId: "ask_sync_card",
-				signal: new AbortController().signal,
-			});
-			expect(cardVerdict).toBeInstanceOf(Promise);
-
-			// card verdict (execute at auto-edits)
-			const cardVerdict2 = autoEditsPolicy(makeReq("execute"), {
-				askId: "ask_sync_card_2",
-				signal: new AbortController().signal,
-			});
-			expect(cardVerdict2).toBeInstanceOf(Promise);
+			const policy = levelPolicy("auto", channel);
+			const askCtx: AskContext = { askId: "ask_auto_exec", signal: new AbortController().signal };
+			const verdict = policy(makeReq("execute"), askCtx);
+			expect(channel.pending().map((p) => p.askId)).toEqual(["ask_auto_exec"]);
+			expect(askCtx.why).toBe("auto_passed_on");
+			channel.answer("ask_auto_exec", APPROVE);
+			expect(await verdict).toEqual({ allow: true, optionId: "allow_1", outcome: "approved" });
 		});
 	});
 
@@ -733,6 +708,103 @@ describe("levelPolicy", () => {
 			});
 			expect(channelPolicy).not.toHaveBeenCalled();
 		});
+	});
+});
+
+describe("levelVerdict at Auto: who reviews", () => {
+	const folder: ThreadFolder = {
+		roots: ["/w/app"],
+		cwd: "/w/app",
+		platform: "linux",
+		real: (p) => p,
+		scripts: (dir) => (dir === "/w/app" ? ["test", "build"] : null),
+	};
+	const agent: AutoReviewer = { by: "agent" };
+	const rules: AutoReviewer = { by: "rules", folder };
+	const edit = {
+		kind: "edit",
+		title: "a.txt",
+		locations: [{ path: "/w/app/a.txt" }],
+		rawInput: { path: "a.txt", oldString: "a", newString: "b" },
+	};
+	const command = (c: string) => ({
+		kind: "execute",
+		title: c,
+		locations: [{ path: "/w/app" }],
+		rawInput: { command: c, cwd: "/w/app" },
+	});
+	const actions = {
+		"an in-folder edit": edit,
+		"pnpm test": command("pnpm test"),
+		"rm -rf ..": command("rm -rf .."),
+		"git push": command("git push"),
+	};
+	const allow = { verdict: "allow" };
+	const ask = { verdict: "ask", why: "auto_passed_on" };
+
+	it.each([
+		["agent", agent, { "an in-folder edit": ask, "pnpm test": ask, "rm -rf ..": ask, "git push": ask }],
+		["rules", rules, { "an in-folder edit": allow, "pnpm test": allow, "rm -rf ..": ask, "git push": ask }],
+		["no reviewer", null, { "an in-folder edit": ask, "pnpm test": ask, "rm -rf ..": ask, "git push": ask }],
+	])("at auto with %s the four asks get their verdicts", (_name, reviewer, expected) => {
+		const got = Object.fromEntries(
+			Object.entries(actions).map(([k, a]) => [k, levelVerdict({ level: "auto", reviewer }, a)]),
+		);
+		expect(got).toEqual(expected);
+	});
+
+	it("full-access allows all four asks, whoever reviews", () => {
+		const got = Object.entries(actions).map(([k, a]) => [k, levelVerdict({ level: "full-access", reviewer: null }, a)]);
+		expect(got).toEqual(Object.keys(actions).map((k) => [k, allow]));
+	});
+
+	it("an unknown action asks at auto even with the rules reviewer", () => {
+		expect(levelVerdict({ level: "auto", reviewer: rules }, { kind: "other", title: "mystery" })).toEqual(ask);
+	});
+
+	it("an MCP call asks at auto even with the rules reviewer", () => {
+		const mcp = { kind: "other", title: "mcp__srv__tool", rawInput: {} };
+		expect(levelVerdict({ level: "auto", reviewer: rules }, mcp)).toEqual(ask);
+	});
+
+	it("a read is allowed at auto with no reviewer", () => {
+		expect(levelVerdict({ level: "auto", reviewer: null }, { kind: "read", title: "a.txt" })).toEqual(allow);
+	});
+
+	it("unattended still refuses an in-folder edit at auto with the rules reviewer", () => {
+		expect(levelVerdict({ level: "auto", reviewer: rules, unattended: true }, edit)).toEqual({
+			verdict: "refuse",
+			why: "unattended",
+		});
+	});
+
+	it("Wait for me still asks for an in-folder edit at auto with the rules reviewer", () => {
+		expect(levelVerdict({ level: "auto", reviewer: rules, waitForAsks: true }, edit)).toEqual({
+			verdict: "ask",
+			why: "wait_for_me",
+		});
+	});
+
+	it("levelPolicy sets ctx.why to auto_passed_on when the rules pass an ask on, and runs one they allow", async () => {
+		const card = vi.fn(async () => ({ allow: false as const, why: "card", outcome: "denied" as const }));
+		const options = [
+			{ optionId: "allow_1", kind: "allow_once" },
+			{ optionId: "reject_1", kind: "reject_once" },
+		] as const;
+		const policy = levelPolicy("auto", { policy: card }, { reviewer: () => rules });
+		const passedCtx: AskContext = { askId: "a1", signal: new AbortController().signal };
+		await policy({ options: [...options], toolCall: { ...command("git push"), toolCallId: "t1" } }, passedCtx);
+		expect(passedCtx.why).toBe("auto_passed_on");
+		expect(card).toHaveBeenCalledTimes(1);
+
+		const okCtx: AskContext = { askId: "a2", signal: new AbortController().signal };
+		expect(await policy({ options: [...options], toolCall: { ...command("pnpm test"), toolCallId: "t2" } }, okCtx)).toEqual({
+			allow: true,
+			optionId: "allow_1",
+			outcome: "allowed",
+		});
+		expect(okCtx.why).toBeUndefined();
+		expect(card).toHaveBeenCalledTimes(1);
 	});
 });
 
@@ -876,7 +948,7 @@ describe("gateway-read exemption bound to our server (#848, OBJ-011)", () => {
 		});
 	});
 
-	it("with a connected gateway whose tools include pl_browser_run_script and pl_browser_snapshot but autoAllow only pl_browser_snapshot, an MCP ask for pl_browser_run_script goes to the card at supervised and auto-edits, and is allowed at auto and full-access, while snapshot ask is allowed at supervised", async () => {
+	it("with a connected gateway whose tools include pl_browser_run_script and pl_browser_snapshot but autoAllow only pl_browser_snapshot, an MCP ask for pl_browser_run_script goes to the card at supervised and auto-edits, and goes to the card at auto, and is allowed at full-access, while snapshot ask is allowed at supervised", async () => {
 		const browserGw = {
 			...gateway(true),
 			tools: ["pl_browser_run_script", "pl_browser_snapshot"],
@@ -903,12 +975,14 @@ describe("gateway-read exemption bound to our server (#848, OBJ-011)", () => {
 		});
 		expect(card).toHaveBeenCalledTimes(1);
 
+		card.mockClear();
 		const autoPolicy = levelPolicy("auto", { policy: card }, { gateway: browserGw });
 		expect(await autoPolicy(runScriptAsk, ctx)).toEqual({
-			allow: true,
-			optionId: "allow",
-			outcome: "allowed",
+			allow: false,
+			why: "card",
+			outcome: "denied",
 		});
+		expect(card).toHaveBeenCalledTimes(1);
 
 		const fullAccessPolicy = levelPolicy("full-access", { policy: card }, { gateway: browserGw });
 		expect(await fullAccessPolicy(runScriptAsk, ctx)).toEqual({

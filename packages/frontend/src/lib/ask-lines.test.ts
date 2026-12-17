@@ -82,6 +82,15 @@ describe("ask-lines (#1101 category 8)", () => {
 		expect(whyAsked(askWithLevel, null)).toBe("Asked because the agent's own mode asks first.");
 	});
 
+	it("whyAsked says Auto's review left the action to the person, at Auto and when the level is unknown", () => {
+		const passedOn = makeAsk({
+			kind: "permission",
+			permission: { toolKind: "execute", options: [], why: "auto_passed_on" },
+		});
+		expect(whyAsked(passedOn, "auto")).toBe("Asked because Auto's review left this action to you.");
+		expect(whyAsked(passedOn, null)).toBe("Asked because Auto's review left this action to you.");
+	});
+
 	// 3d891b694: an agent's ask offers Always only when the agent offered allow_always;
 	// PrismaLens's own tool asks still remember by identity.
 	it("alwaysLine", () => {

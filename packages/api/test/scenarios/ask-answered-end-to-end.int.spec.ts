@@ -5,6 +5,7 @@ import type {
 	CanonicalEvent,
 } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { fakeEffects } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import {
 	eventually,
 	type Investigation,
@@ -173,6 +174,47 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		expect(
 			events.flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])).join(""),
 		).toContain("Commit `d37d888` dropped an index");
+	}, 60_000);
+});
+
+describe("Walk: Auto on an agent with no reviewer of its own", () => {
+	it("Given a person's thread at Auto on OpenCode, When the agent asks to run git push, Then a card opens saying Auto passed it on, and approving it runs the push exactly once", async () => {
+		const pushes = () =>
+			fakeEffects(pl.fakeState)
+				.filter((e) => e.toolCallId === "call_push_1")
+				.map((e) => e.toolCallId);
+		const before = (await pl.api<{ harness: string }>("/settings/harness")).harness;
+		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
+		try {
+			const runId = await pl.startChat("pushing fake-session:opencode-ask-push", "auto");
+			const ask = await eventually(
+				async () => {
+					const page = await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(runId)}/events`);
+					return page.events.find((e) => e.kind === "permission_ask");
+				},
+				(e) => Boolean(e),
+				"the card for git push",
+				30_000,
+			);
+			if (ask?.kind !== "permission_ask") throw new Error("expected permission_ask event");
+			expect(ask).toMatchObject({ title: "git push", why: "auto_passed_on" });
+			expect(pushes()).toEqual([]);
+
+			const answer = await pl.api<{ outcome: string }>(`${threadPath(runId)}/asks/${ask.askId}`, {
+				method: "POST",
+				body: { decision: "approve" },
+			});
+			expect(answer).toEqual({ outcome: "approved" });
+			await eventually(
+				() => pl.api<InvestigationWithApproval>(threadPath(runId)),
+				(i) => i.status === "completed",
+				"the run to complete after the approval",
+				30_000,
+			);
+			expect(pushes()).toEqual(["call_push_1"]);
+		} finally {
+			await pl.api("/settings/harness", { method: "PATCH", body: { harness: before } });
+		}
 	}, 60_000);
 });
 

@@ -1818,6 +1818,59 @@ describe("the agent's own mode (#673 w21)", () => {
 		});
 	});
 
+	describe("Auto asks who reviews (#673 w21)", () => {
+		const claudeEnv = { FAKE_ACP_MODE: "ok", FAKE_PROFILE: "claude", FAKE_MODES: "" };
+		const clamped = {
+			descriptor: {
+				binary: process.execPath,
+				acpArgs: () => [FAKE, "--clamp-auto"],
+				acpEnv: () => claudeEnv,
+				configFiles: () => ({}),
+			},
+		};
+		const refused = { env: { ...process.env, ...claudeEnv, FAKE_REFUSE_MODES: "auto" } };
+		const reached = { env: { ...process.env, ...claudeEnv } };
+
+		/** Runs the fake at Auto, answering every card with an approval and noting what each card said. */
+		async function atAuto(extra: Partial<Parameters<typeof runInvestigation>[0]>) {
+			const carded: { title: string | undefined; why: string | undefined }[] = [];
+			const permission: PermissionPolicy = (req, ctx) => {
+				carded.push({ title: req.toolCall?.title, why: ctx.why });
+				return autoApprovePolicy(req, ctx);
+			};
+			const { events } = await collect("ok", {
+				harness: "claude-code",
+				accessLevel: "auto",
+				permission,
+				...extra,
+			});
+			const report = events.at(-1);
+			if (report?.kind !== "report") throw new Error("no report");
+			const outcomes = events.flatMap((e) => (e.kind === "permission_answer" ? [e.outcome] : []));
+			return { carded, outcomes, fidelity: report.report.fidelity };
+		}
+
+		it.each([
+			["clamps Auto to Auto-accept edits", clamped],
+			["refuses Auto", refused],
+		])("when the agent %s, PrismaLens's rules review: pwd runs without a card, a redirect to a file is carded", async (_name, extra) => {
+			const { carded, outcomes, fidelity } = await atAuto(extra);
+			expect(fidelity).toMatchObject({ mode: "acceptEdits", access: "auto", ranAccess: "auto-edits" });
+			expect(outcomes).toEqual(["allowed", "approved"]);
+			expect(carded).toEqual([{ title: "echo spike > PRISMALENS_SPIKE.txt", why: "auto_passed_on" }]);
+		});
+
+		it("when the agent reaches Auto, its own reviewer decides: even pwd goes to the person", async () => {
+			const { carded, outcomes, fidelity } = await atAuto(reached);
+			expect(fidelity).toMatchObject({ mode: "auto", access: "auto" });
+			expect(outcomes).toEqual(["approved", "approved"]);
+			expect(carded).toEqual([
+				{ title: "pwd", why: "auto_passed_on" },
+				{ title: "echo spike > PRISMALENS_SPIKE.txt", why: "auto_passed_on" },
+			]);
+		});
+	});
+
 	it("refuses the agent's own switch_mode ask at Full access as mode_kept, and the run goes on to its report (#673 w21)", async () => {
 		const { events } = await collect("switch-mode", {
 			harness: "claude-code",
@@ -1901,7 +1954,7 @@ describe("the agent's own mode (#673 w21)", () => {
 	it("permission stream items for allowed carry no permission_asked (#673 w21)", async () => {
 		const { events } = await collect("ok", {
 			harness: "claude-code",
-			accessLevel: "auto",
+			accessLevel: "full-access",
 			env: {
 				...process.env,
 				FAKE_ACP_MODE: "ok",

@@ -49,7 +49,10 @@ export function reviewedByRules(
 			: {};
 	// A command decides first, whatever kind the agent gave the call.
 	if (action.kind === "execute" || raw.command !== undefined)
-		return commandAllowed(raw, f);
+		return (
+			!!shownPaths(action)?.every((w) => inside(w, f.cwd, f)) &&
+			commandAllowed(raw, f)
+		);
 	return (
 		!!action.kind &&
 		FILE_CHANGES.has(action.kind) &&
@@ -60,9 +63,16 @@ export function reviewedByRules(
 // Paths
 
 const CREDENTIALS =
-	/^(\.env(\.(?!example$|sample$|template$).+)?|\.npmrc|\.netrc|\.pgpass|id_(rsa|dsa|ecdsa|ed25519)|credentials(\..+)?|.+\.(pem|key|p12|pfx|keystore))$/i;
+	/^(\.env(\.(?!example$|sample$|template$).+)?|\.npmrc|[._]netrc|\.pgpass|\.git-credentials|secrets?\.(json|ya?ml|toml)|service-account.*\.json|id_(rsa|dsa|ecdsa|ed25519)|credentials(\..+)?|.+\.(pem|key|p12|pfx|jks|keystore))$/i;
 /** Git runs what its own folder names (hooks, aliases); the others hold sign-ins. */
-const PROTECTED_DIRS = new Set([".git", ".ssh", ".aws", ".gnupg"]);
+const PROTECTED_DIRS = new Set([
+	".git",
+	".ssh",
+	".aws",
+	".gnupg",
+	".kube",
+	".docker",
+]);
 
 /** `word` as the system opens it from `from`, or null when a step cannot be followed. */
 function physical(word: string, from: string, f: Folder): string | null {
@@ -122,8 +132,26 @@ function inside(
 // File changes
 
 const PATH_KEY =
-	/(path|file|filename|dir|directory|folder|destination|uri)s?$|^(source|target|src|dst|cwd)$/i;
+	/(path|file|filename|dir|directory|folder|destination|uri)s?$|^(source|target|src|dst|dest|from|to|cwd)$/i;
 const PATCH_FILE = /^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$/gm;
+const DIFF_KEY = /^(diff|patch|patchText)$/;
+const DIFF_FILE = /^(?:---|\+\+\+) (?:[ab]\/)?([^\t\r\n]+)/gm;
+
+/** The files an ask shows; null when an entry is not one this code can read. */
+function shownPaths(action: ReviewedAction): string[] | null {
+	const found: string[] = [];
+	for (const list of [action.locations, action.content]) {
+		if (list === undefined || list === null) continue;
+		if (!Array.isArray(list)) return null;
+		for (const entry of list) {
+			if (!entry || typeof entry !== "object") return null;
+			if (entry.path === undefined || entry.path === null) continue;
+			if (typeof entry.path !== "string") return null;
+			found.push(entry.path);
+		}
+	}
+	return found;
+}
 
 /** Every path an input names: under a path-like key, as a `changes` key, or in a patch. */
 function pathsIn(value: unknown, key: string, depth = 0): string[] | null {
@@ -132,6 +160,11 @@ function pathsIn(value: unknown, key: string, depth = 0): string[] | null {
 		return [
 			...(PATH_KEY.test(key) ? [value] : []),
 			...[...value.matchAll(PATCH_FILE)].map((m) => (m[1] ?? "").trim()),
+			...(DIFF_KEY.test(key)
+				? [...value.matchAll(DIFF_FILE)]
+						.map((m) => (m[1] ?? "").trim())
+						.filter((p) => p !== "/dev/null")
+				: []),
 		];
 	if (!value || typeof value !== "object") return [];
 	const found: string[] = [];
@@ -153,13 +186,9 @@ function fileChangeAllowed(
 	if (!inside(from, f.cwd, f)) return false;
 	const { cwd: _, ...input } = raw;
 	const named = pathsIn(input, "");
-	if (!named) return false;
-	const paths = [
-		...named,
-		...[...(action.locations ?? []), ...(action.content ?? [])].flatMap((l) =>
-			l.path ? [l.path] : [],
-		),
-	];
+	const shown = shownPaths(action);
+	if (!named || !shown) return false;
+	const paths = [...named, ...shown];
 	// A move that names one end leaves the other unknown.
 	const ends = new Set(paths.map((w) => f.p.resolve(from, w)));
 	if (ends.size < (action.kind === "move" ? 2 : 1)) return false;
@@ -318,11 +347,12 @@ const searches =
 		const patternInFlags = flags.some((a) =>
 			/^-[^-]*[ef]|^--(re|fi)|^--$/.test(a),
 		);
-		const pattern = patternInFlags
-			? -1
-			: args.findIndex((a) => !a.startsWith("-"));
+		const first = args.findIndex((a) => !a.startsWith("-"));
+		// After a long flag with no `=`, the word can be that flag's value.
+		const isPattern =
+			!patternInFlags && !/^--[^=]+$/.test(args[first - 1] ?? "");
 		return argsStayInside(
-			args.filter((_, i) => i !== pattern),
+			args.filter((_, i) => !(isPattern && i === first)),
 			cwd,
 			f,
 		);
@@ -356,8 +386,8 @@ const READERS = new Map<string, Reader>([
 	["true", (args) => args.length === 0],
 	["echo", () => true],
 	["grep", searches(/^-[^-]*R|^--de/)],
-	// --pre and --hostname-bin run a program; -L follows links out of the folder.
-	["rg", searches(/^--(pre|hostname-bin|follow)|^-[^-]*L/)],
+	// --pre, --hostname-bin and -z run a program; -L follows links out of the folder.
+	["rg", searches(/^--(pre|hostname-bin|search-zip|follow)|^-[^-]*[Lz]/)],
 	// sort writes with -o and runs a program with --compress-program, so only these flags pass.
 	[
 		"sort",

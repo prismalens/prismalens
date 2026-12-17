@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import { agents, providers } from "../index.ts";
-import { installCommand, modeNamed, noModeLines, offers } from "./family.ts";
+import { hostLines, installCommand, modeNamed, noModeLines, offers } from "./family.ts";
 
 const LEVELS = ["supervised", "auto-edits", "auto", "full-access"] as const;
 
@@ -25,10 +25,16 @@ describe("agent family helpers", () => {
 		expect(offers(null, "auto")).toBe(false);
 	});
 
-	it("noModeLines gives every level the same line", () => {
-		const lines = noModeLines("Local agent");
-		expect(LEVELS.map((l) => lines[l](null))).toEqual(
-			LEVELS.map(() => "Local agent has no modes; PrismaLens answers its asks by this level."),
+	it("noModeLines and hostLines say what PrismaLens does at each of the four levels", () => {
+		const expected = (about: string) => [
+			`${about}; PrismaLens asks you whenever the agent asks, except for reads and searches.`,
+			`${about}; PrismaLens approves the reads and file changes it asks about and asks you about the rest.`,
+			`${about}; PrismaLens's rules review what it asks and leave the rest to you.`,
+			`${about}; PrismaLens approves whatever it asks.`,
+		];
+		expect(LEVELS.map((l) => noModeLines("Local agent")[l](null))).toEqual(expected("Local agent has no modes"));
+		expect(LEVELS.map((l) => hostLines("Cursor (legacy)'s modes are not permission levels")[l](null))).toEqual(
+			expected("Cursor (legacy)'s modes are not permission levels"),
 		);
 	});
 });
@@ -73,5 +79,39 @@ describe("built-in agents", () => {
 		expect(facts.lines["auto-edits"](null)).toBe("Codex runs in Workspace write, or Ask for approval on a version without it.");
 		expect(facts.ownSettingsNote?.(withWrite)).toBeNull();
 		expect(facts.ownSettingsNote?.(withoutWrite)).toBe("This codex-acp runs Ask always and Auto-accept edits in the same mode, Ask for approval; edits inside the copy need no ask.");
+	});
+});
+
+describe("each agent's Auto line says who reviews", () => {
+	const RULES = "PrismaLens's rules review what it asks and leave the rest to you.";
+	const claudeNamed = { modes: [{ id: "auto", name: "Auto mode" }, { id: "acceptEdits", name: "Accept Edits mode" }] };
+
+	it.each([
+		["agent.opencode", null, `OpenCode runs its build agent; ${RULES}`],
+		[
+			"agent.claude-code",
+			null,
+			"Claude Code runs in Auto, its own reviewer; with a model that has none it runs Accept Edits and PrismaLens's rules review what it asks.",
+		],
+		[
+			"agent.claude-code",
+			claudeNamed,
+			"Claude Code runs in Auto mode, its own reviewer; with a model that has none it runs Accept Edits mode and PrismaLens's rules review what it asks.",
+		],
+		["agent.codex", null, "Codex runs in Approve for me, its own reviewer; what it still asks waits for you."],
+		[
+			"agent.codex",
+			{ modes: [{ id: "agent", name: "Agent mode" }] },
+			"Codex runs in Agent mode, its own reviewer; what it still asks waits for you.",
+		],
+		["agent.cursor", null, `Cursor (legacy)'s modes are not permission levels; ${RULES}`],
+		["agent.antigravity", null, `Antigravity runs in Default; ${RULES}`],
+		["agent.copilot", null, `GitHub Copilot's modes are not permission levels; ${RULES}`],
+		["agent.grok", null, `Grok Build has no modes; ${RULES}`],
+		["agent.local", null, `Local agent has no modes; ${RULES}`],
+	])("%s at Auto, checked modes %j", (id, checked, line) => {
+		const row = providers.resolve(id);
+		if (!row.ok) throw new Error(row.reason);
+		expect((row.provider as ReturnType<typeof agents>[number]).facts.lines.auto(checked)).toBe(line);
 	});
 });
