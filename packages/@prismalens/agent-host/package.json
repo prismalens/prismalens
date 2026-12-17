@@ -21,6 +21,10 @@
 			"types": "./dist/spawn-program.d.ts",
 			"import": "./dist/spawn-program.js"
 		},
+		"./held-files": {
+			"types": "./dist/held-files.d.ts",
+			"import": "./dist/held-files.js"
+		},
 		"./registry": {
 			"types": "./dist/registry/index.d.ts",
 			"import": "./dist/registry/index.js"

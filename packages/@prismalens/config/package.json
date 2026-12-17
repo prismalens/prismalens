@@ -29,6 +29,10 @@
 			"types": "./dist/acp-marks.d.ts",
 			"import": "./dist/acp-marks.js"
 		},
+		"./held-files": {
+			"types": "./dist/held-files.d.ts",
+			"import": "./dist/held-files.js"
+		},
 		"./harness": {
 			"types": "./dist/harness.d.ts",
 			"import": "./dist/harness.js"

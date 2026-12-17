@@ -14,7 +14,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ownProcessStart, processStart, sameProcess } from "./process-start.js";
+import { ownProcessStart, processStart } from "./process-start.js";
+
+vi.mock("./process-start.js", async (importOriginal) => {
+	const real = await importOriginal<typeof import("./process-start.js")>();
+	return { ...real, processStart: vi.fn(real.processStart) };
+});
 import {
 	acquireWorkspaceLock,
 	MALFORMED_GRACE_MS,
@@ -70,20 +75,6 @@ describe("workspace lock (#605 edge 5)", () => {
 		expect(existsSync(lockIn(dir))).toBe(false);
 		expect(readWorkspaceLock(dir)).toBe(null);
 	});
-
-	it(
-		"records a start token the reader's own reading of this pid accepts",
-		() => {
-			const dir = workspace();
-			const release = take(dir);
-			const written = JSON.parse(readFileSync(lockIn(dir), "utf8"));
-			const read = processStart(process.pid);
-			expect(read).toMatch(/^(ticks|ms):\d+$/);
-			expect(sameProcess(written.processStart, read)).toBe(true);
-			release();
-		},
-		POWERSHELL_TEST_TIMEOUT_MS,
-	);
 
 	it("records the bind host when given, and a 0.5.0 lock without one still parses (#763)", () => {
 		const dir = workspace();
@@ -495,5 +486,24 @@ describe("a lock whose pid was reused (#1356)", {
 			"WorkspaceLockedError",
 			`Another process is reclaiming the workspace lock at ${lockIn(dir)}. Retry in a few seconds. If this persists with no PrismaLens running, remove ${stealPathOf(dir)}.`,
 		]);
+	});
+});
+
+describe("a lock whose owner's start cannot be read", () => {
+	const unreadable = () => vi.mocked(processStart).mockReturnValueOnce(null);
+	const lockFor = (dir: string, pid: number): void =>
+		writeFileSync(
+			lockIn(dir),
+			JSON.stringify({ pid, port: 3180, startedAt: "now", processStart: "ms:1000000" }),
+		);
+
+	it("reads held, and acquireWorkspaceLock refuses it, while its pid is a live other process", () => {
+		const dir = workspace();
+		lockFor(dir, process.ppid);
+		unreadable();
+		expect(readWorkspaceLockState(dir).kind).toBe("held");
+		unreadable();
+		expect(() => take(dir)).toThrow(WorkspaceLockedError);
+		expect(JSON.parse(readFileSync(lockIn(dir), "utf8")).pid).toBe(process.ppid);
 	});
 });

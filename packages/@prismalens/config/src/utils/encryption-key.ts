@@ -7,10 +7,10 @@ import {
 	linkSync,
 	mkdirSync,
 	readFileSync,
-	rmSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { rmSync } from "../held-files.js";
 import { ensureAppDataDir, getAppDataDir } from "./app-data.js";
 import {
 	FILE_SUFFIX,

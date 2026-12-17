@@ -18,14 +18,13 @@ import {
 	openSync,
 	readFileSync,
 	readSync,
-	renameSync,
-	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { UPDATE_PATHS } from "@prismalens/config";
+import { renameSync, rmSync } from "@prismalens/config/held-files";
 import { instanceUrl } from "./instance-check.js";
 
 export const DB_FILES = [

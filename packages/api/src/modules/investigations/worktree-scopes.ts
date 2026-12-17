@@ -265,7 +265,10 @@ async function repoScoped(
 			turns: refs.turns,
 			head: now.head,
 		});
-		if (!ends) return unavailable(repo.name, "no-snapshot");
+		// A turn with no end that is over has no diff of its own: up to now would add later edits.
+		const over = !ctx.running || ends?.turn !== refs.turns.at(-1)?.seq;
+		if (!ends || (ends.live && over))
+			return unavailable(repo.name, "no-snapshot");
 		const { from, to } = ends;
 		const outside = await outsidePaths(store, now.commit, refs.turns);
 		// No outside path: an empty pathspec would mean every path.
@@ -900,7 +903,10 @@ async function filteredPaths(
 	return out;
 }
 
-/** A delete that only an already-missing file may skip: any other failure stops the writes. */
+/**
+ * A delete that only an already-missing file may skip: any other failure stops the writes.
+ * Not retried: a user may edit the file before a retry, so `no-bare-file-move` skips this module.
+ */
 async function unlinkKnown(path: string): Promise<void> {
 	await unlink(path).catch((e: NodeJS.ErrnoException) => {
 		if (e.code !== "ENOENT") throw e;

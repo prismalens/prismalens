@@ -8,8 +8,6 @@ import {
 	mkdtemp,
 	readdir,
 	readFile,
-	rename as renameOnce,
-	rm,
 	writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,6 +25,7 @@ import {
 	type LaunchCopies,
 	shippedAdapter,
 } from "@prismalens/config/harness-selection";
+import { rename, rm } from "@prismalens/config/held-files";
 import { isolateCheck } from "@prismalens/engine";
 import { z } from "zod";
 import * as clock from "../clock.js";
@@ -199,28 +198,8 @@ const stateSchema = z.object({
 	previous: versionName.nullable(),
 });
 type State = z.infer<typeof stateSchema>;
-async function withWindowsRetry(action: () => Promise<void>) {
-	for (let attempt = 0; ; attempt++) {
-		try {
-			return await action();
-		} catch (error) {
-			if (
-				process.platform !== "win32" ||
-				attempt >= 5 ||
-				!(error instanceof Error && "code" in error) ||
-				!["EBUSY", "EPERM", "EACCES"].includes(String(error.code))
-			)
-				throw error;
-			await clock.sleep(100 * (attempt + 1));
-		}
-	}
-}
-const rename = (from: string, to: string) =>
-	withWindowsRetry(() => renameOnce(from, to));
 const discard = (path: string) =>
-	withWindowsRetry(() =>
-		rm(path, { recursive: true, force: true, maxRetries: 2 }),
-	);
+	rm(path, { recursive: true, force: true, maxRetries: 5 });
 function absent(error: unknown) {
 	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }

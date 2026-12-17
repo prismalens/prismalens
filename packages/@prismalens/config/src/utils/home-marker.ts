@@ -14,13 +14,12 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
-	renameSync,
-	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import path, { join, parse, resolve } from "node:path";
+import { renameSync, rmSync } from "../held-files.js";
 import { HomeRefusedError } from "./home-errors.js";
 import { LEGACY_LOCK_FILE, readLockFileState } from "./workspace-lock.js";
 

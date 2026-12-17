@@ -9,17 +9,11 @@
  * platform has them, then checked on the open descriptor (a regular file, one link, 4 MB at most),
  * and read no further than 4 MB, so a swap to a link, a FIFO or a device cannot hang it (#1020).
  */
-import { constants as fsConstants, mkdirSync, rmSync, statSync } from "node:fs";
-import {
-	lstat,
-	mkdtemp,
-	open,
-	realpath,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { constants as fsConstants, mkdirSync, statSync } from "node:fs";
+import { lstat, mkdtemp, open, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { homeTree } from "@prismalens/config";
+import { rm, rmSync } from "@prismalens/config/held-files";
 import {
 	CommitShaSchema,
 	isSafeRepoPath,

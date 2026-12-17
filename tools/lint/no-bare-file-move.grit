@@ -1,0 +1,14 @@
+// Windows briefly holds a file just written, so a bare rename or delete fails there. Product code
+// imports these from the held-files module, which waits and tries again. One pattern per name.
+language js
+
+JsImport() as $i where {
+	$i <: r"[\s\S]*\x22(?:node:)?fs(?:/promises)?\x22;?",
+	$i <: or {
+		r"[\s\S]*\brename(?:Sync)?\b[\s\S]*",
+		r"[\s\S]*\bunlink(?:Sync)?\b[\s\S]*",
+		r"[\s\S]*\brmdir(?:Sync)?\b[\s\S]*",
+		r"[\s\S]*\brm(?:Sync)?\b[\s\S]*"
+	},
+	register_diagnostic(span=$i, message="Import rename, unlink, rmdir and rm from @prismalens/config/held-files: Windows briefly holds a file just written, and these retry.", severity="error")
+}

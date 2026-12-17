@@ -304,9 +304,18 @@ export function DiffSurface({
 	}, [askedInDiff, search, onSearch]);
 	const ok = repo?.state === "ok" ? repo : null;
 	const scoped = ok?.scoped;
-	const turns = scoped?.turns ?? [];
+	// A turn with no snapshot answers with no turn list, so the whole diff's keeps the picker's choices.
+	const unsaved =
+		repo?.state === "unavailable" && repo.reason === "no-snapshot";
+	const whole = useScopedChanges(unsaved ? runId : "", "all", undefined, false);
+	const listed = whole.data?.repos.find((r) => r.repo === repo?.repo);
+	const turns =
+		scoped?.turns ??
+		(unsaved && listed?.state === "ok" ? listed.scoped?.turns : undefined) ??
+		[];
+	const turnShown = scoped?.turn ?? (unsaved ? search.turn : undefined);
 	const [scopeOpen, setScopeOpen] = useState(false);
-	const scoping = scopeValue(scope, scoped?.turn, turns) !== "all";
+	const scoping = scopeValue(scope, turnShown, turns) !== "all";
 	// Bulk (lockfiles, snapshots, generated) is counted apart, out of the reviewed total (#1110).
 	// Once per answer: a file pick re-renders this, and 1,000 files cost 100+ ms to classify.
 	const okFiles = ok?.files;
@@ -366,7 +375,7 @@ export function DiffSurface({
 						testId="diff-scope"
 						open={scopeOpen}
 						onOpenChange={setScopeOpen}
-						value={scopeValue(scope, scoped?.turn, turns)}
+						value={scopeValue(scope, turnShown, turns)}
 						onChange={(id) => onSearch(scopeSearch(id))}
 						options={scopeOptions(turns)}
 					/>
@@ -480,7 +489,7 @@ export function DiffSurface({
 						repo.reason === "no-snapshot"
 							? scope === "outside"
 								? "No turn has ended yet"
-								: "No snapshot for this turn"
+								: "This turn was not saved, so its changes can't be shown or undone"
 							: repo.reason === "removed"
 								? "Workspace removed"
 								: "Workspace not available"

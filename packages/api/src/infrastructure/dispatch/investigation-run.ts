@@ -8,8 +8,6 @@ import {
 	readdirSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
-	rmSync,
 	statSync,
 	writeFileSync,
 } from "node:fs";
@@ -39,6 +37,7 @@ import {
 	harnessLaunch,
 	type LaunchProbe,
 } from "@prismalens/config/harness-selection";
+import { renameSync, rmSync } from "@prismalens/config/held-files";
 import { INVESTIGATION_DEFAULTS } from "@prismalens/config/investigation";
 import {
 	AccessLevelSchema,
