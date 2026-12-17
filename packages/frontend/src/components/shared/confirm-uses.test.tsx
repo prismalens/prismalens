@@ -54,6 +54,11 @@ Element.prototype.scrollIntoView ??= () => {};
 const FAILURE = "The host refused this change";
 const wait = (ms = 30) =>
 	act(async () => new Promise((r) => setTimeout(r, ms)));
+/** Waits inside `act`, so a read that lands meanwhile updates React there too. */
+const until = async (ready: () => boolean) => {
+	for (let i = 0; i < 100 && !ready(); i++) await wait(10);
+	if (!ready()) throw new Error(`never ready: ${ready}`);
+};
 const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog]");
 const press = async (el: Element | null | undefined) => {
 	if (!el) throw new Error("nothing to press");
@@ -606,7 +611,7 @@ async function show(use: Use) {
 	const app = await renderWithApp(use.mount(), {
 		api: { ...use.api, [use.route]: failing.handler },
 	});
-	await vi.waitFor(() => expect(use.opener()).not.toBeNull());
+	await until(() => use.opener() !== null);
 	return { app, ...failing };
 }
 
@@ -618,7 +623,7 @@ async function openIt(use: Use) {
 	if (use.word)
 		await typeInto(dialog()?.querySelector("input") ?? null, use.word);
 	// A body that waits on a preview holds the main button until it has loaded.
-	await vi.waitFor(() => expect(ok()?.hasAttribute("disabled")).toBe(false));
+	await until(() => ok()?.hasAttribute("disabled") === false);
 	return opener;
 }
 /** The main button is the last one in the dialog. */
