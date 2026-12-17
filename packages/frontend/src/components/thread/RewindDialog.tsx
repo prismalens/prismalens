@@ -8,7 +8,7 @@ import type {
 } from "@prismalens/contracts";
 import { KEEP_WORDS, REWIND_BLOCK_WORDS } from "@prismalens/contracts";
 import { type ReactNode, useId, useState } from "react";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { useFilePatch } from "@/components/thread/diff/use-scoped-changes";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -446,10 +446,11 @@ function OpenDialog({
 
 	if (target.mode === "undo")
 		return (
-			<DestructiveConfirm
+			<Confirm
 				open
 				onOpenChange={close}
 				title="Undo this edit?"
+				tone="plain"
 				confirmLabel="Undo edit"
 				onConfirm={confirmUndo}
 				description={
@@ -464,14 +465,14 @@ function OpenDialog({
 				}
 			>
 				<SmallPrint />
-			</DestructiveConfirm>
+			</Confirm>
 		);
 
 	if (target.mode === "restore") {
 		const p = restoreShown.shown;
 		const blocked = restorePreview.data ? restorePreview.data.block : p?.block;
 		return (
-			<DestructiveConfirm
+			<Confirm
 				open
 				onOpenChange={close}
 				title="Restore from the backup?"
@@ -510,7 +511,7 @@ function OpenDialog({
 				}
 			>
 				<SmallPrint />
-			</DestructiveConfirm>
+			</Confirm>
 		);
 	}
 
@@ -519,10 +520,14 @@ function OpenDialog({
 	const conversationOnly =
 		!!p && p.repos.every((r) => r.state === "unavailable");
 	return (
-		<DestructiveConfirm
+		<Confirm
 			open
 			onOpenChange={close}
-			title="Edit and run again?"
+			title={
+				conversationOnly
+					? "Rewind conversation and send the edit?"
+					: "Rewind and send the edit?"
+			}
 			confirmLabel={
 				conversationOnly ? "Rewind conversation and send" : "Rewind and send"
 			}
@@ -559,6 +564,6 @@ function OpenDialog({
 			}
 		>
 			<SmallPrint />
-		</DestructiveConfirm>
+		</Confirm>
 	);
 }

@@ -13,8 +13,8 @@ import { type ApiRequest, renderWithApp } from "@/test/render";
 import { RewindDialog } from "./RewindDialog";
 
 // The dialog's body and buttons, without the portal: what these tests drive is the confirm.
-vi.mock("@/components/shared/DestructiveConfirm", () => ({
-	DestructiveConfirm: (p: {
+vi.mock("@/components/shared/Confirm", () => ({
+	Confirm: (p: {
 		description: ReactNode;
 		children?: ReactNode;
 		error?: string | null;

@@ -5,7 +5,11 @@
 import type { PrCheckLog, PrCheckRun, ThreadLink } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type RenderedApp, renderWithApp } from "@/test/render";
+import {
+	type ApiRequest,
+	type RenderedApp,
+	renderWithApp,
+} from "@/test/render";
 import { PrView } from "./PrView";
 import type { PullRequestView } from "./PullRequests";
 
@@ -295,5 +299,72 @@ describe("PrView (#1176)", () => {
 		);
 		expect(rerunBtnActive?.disabled).toBe(false);
 		expect(rerunBtnActive?.getAttribute("data-blocked")).toBeNull();
+	});
+
+	it("lets a check run again after another check was re-run before the first answered", async () => {
+		const runs: PrCheckRun[] = ["one", "two"].map((name) => ({
+			id: `run-${name}`,
+			name,
+			state: "failing",
+			rerunnable: true,
+		}));
+		const answer: Record<string, () => void> = {};
+		const sent: string[] = [];
+		settingsState.rerunChecks = true;
+		app = await renderWithApp(
+			<PrView
+				pr={{
+					...basePr,
+					checks: { state: "failing", total: 2, failed: 2, pending: 0 },
+					checkRuns: runs,
+					checkLogs: runs.map((r) => keptLog(r.id ?? "")),
+				}}
+				threadId="thread-1"
+			/>,
+			{
+				api: {
+					"threads.prCheckRerun": (req: ApiRequest) => {
+						const runId = String(
+							{ ...req.params, ...(req.body as object) }.runId,
+						);
+						sent.push(runId);
+						return new Promise((resolve) => {
+							answer[runId] = () =>
+								resolve({ state: "done", message: "Started" });
+						});
+					},
+				},
+			},
+		);
+		container = app.container;
+		const settle = () => act(async () => new Promise((r) => setTimeout(r, 30)));
+		const buttons = () =>
+			Array.from(
+				container.querySelectorAll<HTMLButtonElement>(
+					'[data-testid="rerun-button"]',
+				),
+			);
+		if (buttons().length < 2) {
+			const closed = container.querySelector<HTMLElement>(
+				'[aria-expanded="false"]',
+			);
+			await act(async () => closed?.click());
+		}
+		expect(buttons().length).toBe(2);
+		await act(async () => buttons()[0]?.click());
+		await settle();
+		await act(async () => buttons()[1]?.click());
+		await settle();
+		expect(sent).toEqual(["run-one", "run-two"]);
+		expect(buttons().map((b) => b.disabled)).toEqual([true, true]);
+		await act(async () => {
+			answer["run-one"]?.();
+			answer["run-two"]?.();
+		});
+		await settle();
+		expect(buttons().map((b) => b.disabled)).toEqual([false, false]);
+		await act(async () => buttons()[0]?.click());
+		await settle();
+		expect(sent).toEqual(["run-one", "run-two", "run-one"]);
 	});
 });

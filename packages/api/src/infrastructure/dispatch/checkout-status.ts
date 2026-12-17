@@ -13,6 +13,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { homeTree } from "@prismalens/config";
 import { rmSync } from "@prismalens/config/held-files";
+import { copyIndexSync } from "../../core/harness/copy-index.js";
 import { gitEnv } from "../../core/harness/git-env.js";
 
 /** Each read; the API's one thread never waits on git, and a hung git is killed here. */
@@ -144,11 +145,11 @@ export async function checkoutStatus(root: string): Promise<{
 		}
 
 		writeFileSync(join(scratch, "config"), `${config.join("\n")}\n`);
-		if (existsSync(index)) copyFileSync(index, join(scratch, "index"));
+		if (existsSync(index)) copyIndexSync(index, join(scratch, "index"));
 		for (const dir of new Set([dirname(index), common])) {
 			for (const file of readdirSync(dir))
 				if (/^sharedindex\.[0-9a-f]+$/.test(file))
-					copyFileSync(join(dir, file), join(scratch, file));
+					copyIndexSync(join(dir, file), join(scratch, file));
 		}
 		for (const file of ["exclude", "attributes"]) {
 			const source = join(common, "info", file);

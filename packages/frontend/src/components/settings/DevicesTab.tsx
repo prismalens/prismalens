@@ -5,8 +5,8 @@ import type { PairedDevice } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { settingOf } from "@/components/kit/registry";
+import { Confirm } from "@/components/shared/Confirm";
 import { CopyButton } from "@/components/shared/CopyButton";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
 import { Hint } from "@/components/shared/Hint";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
@@ -67,7 +67,6 @@ export function DevicesTab() {
 		...orpc.pairing.manage.revokeDevice.mutationOptions(),
 		onSuccess: async () => {
 			const self = revoking?.current;
-			setRevoking(null);
 			await refresh();
 			if (self) window.location.assign("/pair");
 		},
@@ -118,14 +117,9 @@ export function DevicesTab() {
 
 			<PairAnother />
 
-			<DestructiveConfirm
+			<Confirm
 				open={!!revoking}
-				onOpenChange={(open) => {
-					if (!open) {
-						setRevoking(null);
-						revoke.reset();
-					}
-				}}
+				onOpenChange={(open) => !open && setRevoking(null)}
 				title={
 					revoking?.current
 						? "Revoke this browser?"
@@ -146,9 +140,9 @@ export function DevicesTab() {
 					)
 				}
 				confirmLabel="Revoke"
-				onConfirm={() => revoking && revoke.mutateAsync({ id: revoking.id })}
-				isPending={revoke.isPending}
-				error={revoke.error}
+				onConfirm={async () =>
+					revoking && revoke.mutateAsync({ id: revoking.id })
+				}
 			/>
 		</>
 	);

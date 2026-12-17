@@ -4,16 +4,8 @@
 import { SETTLE_UNDO_MS, type SettlePreview } from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { Confirm } from "@/components/shared/Confirm";
+import { Button } from "@/components/ui/button";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
@@ -157,7 +149,10 @@ export function SettleDialog({
 						),
 					});
 				},
-				() => onSettled?.(undefined),
+				(e: unknown) => {
+					onSettled?.(undefined);
+					throw e;
+				},
 			);
 	};
 	// Only a fresh preview may skip the confirm: a cached one can miss a watch armed since.
@@ -167,7 +162,8 @@ export function SettleDialog({
 	useEffect(() => {
 		if (!quiet || fired.current) return;
 		fired.current = true;
-		confirm();
+		// The dialog opens on `settle.error` and offers it again.
+		confirm().catch(() => {});
 	});
 	if (
 		!settle.isError &&
@@ -176,45 +172,30 @@ export function SettleDialog({
 	)
 		return null;
 	return (
-		<AlertDialog open onOpenChange={(o) => !o && onClose()}>
-			<AlertDialogContent data-testid="settle-dialog">
-				<AlertDialogHeader>
-					<AlertDialogTitle>
-						{settleConfirm({ running }) ?? "Settle this thread?"}
-					</AlertDialogTitle>
-					<AlertDialogDescription asChild>
-						<div className="flex flex-col gap-2">
-							{preview.data ? (
-								<SettleHolds preview={preview.data} />
-							) : preview.isError ? (
-								<p className="text-meta text-danger">
-									{getErrorMessage(preview.error)}
-								</p>
-							) : (
-								<div className="shimmer h-4 w-2/3 rounded-[4px]" aria-busy />
-							)}
-						</div>
-					</AlertDialogDescription>
-				</AlertDialogHeader>
-				{settle.isError && (
-					<p className="text-meta text-danger" role="alert">
-						{getErrorMessage(settle.error)}
-					</p>
-				)}
-				<AlertDialogFooter>
-					<AlertDialogCancel>Cancel</AlertDialogCancel>
-					<AlertDialogAction
-						disabled={settle.isPending || !preview.data}
-						onClick={(e) => {
-							e.preventDefault();
-							confirm();
-						}}
-						data-testid="settle-confirm"
+		<Confirm
+			open
+			onOpenChange={(o) => !o && onClose()}
+			title={settleConfirm({ running }) ?? "Settle this thread?"}
+			description={
+				preview.data ? (
+					<SettleHolds preview={preview.data} />
+				) : (
+					<Button
+						variant="text"
+						size="sm"
+						disabled={preview.isFetching}
+						onClick={() => void preview.refetch()}
 					>
-						{running ? "Stop and settle" : "Settle"}
-					</AlertDialogAction>
-				</AlertDialogFooter>
-			</AlertDialogContent>
-		</AlertDialog>
+						Check again
+					</Button>
+				)
+			}
+			tone="plain"
+			confirmLabel={running ? "Stop and settle" : "Settle"}
+			onConfirm={confirm}
+			isLoading={!preview.data}
+			error={preview.error ?? settle.error}
+			testId="settle-dialog"
+		/>
 	);
 }

@@ -186,14 +186,10 @@ export function SourcesSettings({ source }: { source?: string }) {
 				open={!!deleting}
 				onOpenChange={(o) => !o && setDeleting(null)}
 				connectionId={deleting}
-				error={remove.error}
 				onDelete={async () => {
 					if (deleting) await remove.mutateAsync({ id: deleting });
 					if (selected === deleting) setSelected(null);
-					setDeleting(null);
 				}}
-				onCancel={() => setDeleting(null)}
-				isDeleting={remove.isPending}
 			/>
 			<SourceConnectDialog
 				open={!!adding}

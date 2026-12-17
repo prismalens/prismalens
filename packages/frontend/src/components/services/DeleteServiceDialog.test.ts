@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DeleteServiceDialog, dependencyImpact } from "./DeleteServiceDialog";
 
-vi.mock("@/components/shared/DestructiveConfirm", () => ({
-	DestructiveConfirm: (p: { description: React.ReactNode; isLoading?: boolean }) =>
+vi.mock("@/components/shared/Confirm", () => ({
+	Confirm: (p: { description: React.ReactNode; isLoading?: boolean }) =>
 		React.createElement(
 			"div",
 			{ "data-confirm-disabled": String(!!p.isLoading) },

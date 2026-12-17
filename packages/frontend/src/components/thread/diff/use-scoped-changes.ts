@@ -12,6 +12,7 @@ import {
 } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "@/lib/api/orpc-client";
+import { getErrorMessage } from "@/lib/get-error-message";
 
 /**
  * The thread's diff for one scope (#1101 category 16), polled while a turn runs: files and
@@ -173,6 +174,23 @@ export function useRevert(runId: string) {
 			}),
 	});
 }
+
+/** Sends a revert or an undo; one that never got an answer says so in a notice and resolves null. */
+export const revertOrSay =
+	(
+		revert: ReturnType<typeof useRevert>,
+		toast: (t: ReturnType<typeof revertToast>) => void,
+		failed: string,
+	) =>
+	(input: Omit<RevertChangesInput, "id">, not = failed) =>
+		revert.mutateAsync(input).catch((e: unknown) => {
+			toast({
+				title: not,
+				description: getErrorMessage(e),
+				variant: "destructive",
+			});
+			return null;
+		});
 
 /**
  * The snapshot id of the transcript turn that starts at seq `start` and runs until `next`
