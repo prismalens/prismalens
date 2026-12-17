@@ -7,7 +7,6 @@
  * mutation sets paths from the exact state the user was shown to a state the store holds.
  */
 import { realpathSync } from "node:fs";
-// biome-ignore lint/plugin: a user's file may be edited before a retry, so a refused delete stops the writes.
 import { lstat, realpath, unlink } from "node:fs/promises";
 import {
 	basename,
@@ -904,7 +903,10 @@ async function filteredPaths(
 	return out;
 }
 
-/** A delete that only an already-missing file may skip: any other failure stops the writes. */
+/**
+ * A delete that only an already-missing file may skip: any other failure stops the writes.
+ * Not retried: a user may edit the file before a retry, so `no-bare-file-move` skips this module.
+ */
 async function unlinkKnown(path: string): Promise<void> {
 	await unlink(path).catch((e: NodeJS.ErrnoException) => {
 		if (e.code !== "ENOENT") throw e;

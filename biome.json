@@ -264,6 +264,7 @@
 			"includes": [
 				"packages/{api,cli,desktop}/src/**/*.ts",
 				"packages/@prismalens/{agent-host,config,engine,logger,providers}/src/**/*.ts",
+				"!packages/api/src/modules/investigations/worktree-scopes.ts",
 				"!**/*.spec.ts",
 				"!**/*.test.ts",
 				"!**/__fixtures__/**"
