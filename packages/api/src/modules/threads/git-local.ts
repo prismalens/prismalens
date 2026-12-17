@@ -2,17 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash } from "node:crypto";
-import {
-	copyFile,
-	mkdtemp,
-	open,
-	readFile,
-	rename,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { copyFile, mkdtemp, open, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { rename, rm } from "@prismalens/config/held-files";
 import { gitEnv } from "../../core/harness/git-env.js";
 import {
 	GIT_TIMEOUT_MS,
