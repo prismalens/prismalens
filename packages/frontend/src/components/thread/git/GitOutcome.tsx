@@ -3,7 +3,7 @@
 
 import type { GitResult } from "@prismalens/contracts";
 import { useContext, useState } from "react";
-import { DestructiveConfirm } from "@/components/shared/DestructiveConfirm";
+import { Confirm } from "@/components/shared/Confirm";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -38,7 +38,7 @@ export function GitOutcome({
 	const sha = result?.mergeHead;
 	if (confirm && sha && abort)
 		return (
-			<DestructiveConfirm
+			<Confirm
 				open
 				title="Abort merge?"
 				description="Git will discard conflict resolutions and return to the commit before the merge."
