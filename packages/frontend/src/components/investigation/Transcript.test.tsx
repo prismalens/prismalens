@@ -1477,12 +1477,11 @@ describe("a finished turn's edit totals", () => {
 				],
 			}),
 		});
-		// The snapshot queries settle inside act, one tick per attempt.
-		await vi.waitFor(async () => {
+		// No gap between ticks: a query that lands outside act warns and fails CI.
+		for (let i = 0; i < 100 && textOf("turn-changes-open") !== "+7 −1"; i++)
 			await act(() => new Promise((done) => setTimeout(done, 0)));
-			expect(textOf("turn-changes-open")).toBe("+7 −1");
-			expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files +7 −1");
-		});
+		expect(textOf("turn-changes-open")).toBe("+7 −1");
+		expect(textOf("turn-fold")).toBe("Worked for 10s · Edited 2 files +7 −1");
 	});
 });
 
