@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { NODE_FLOOR } from "../packages/@prismalens/config/src/node-floor.mjs";
 import { isNightlyVersion } from "../packages/@prismalens/config/src/utils/version-order.ts";
 import { resolveBuildSha, resolvePublishTag } from "./pack-cli.mjs";
 import { readPublic, TARGETS } from "./release-complete.mjs";
@@ -36,6 +37,8 @@ const SOURCES = {
 	"dist/bin/npm-network.mjs":
 		"../../packages/@prismalens/config/src/npm-network.mjs",
 	"dist/bin/ini.cjs": "ini.cjs",
+	"dist/bin/node-floor.mjs":
+		"../../packages/@prismalens/config/src/node-floor.mjs",
 };
 const DOCS = ["README.md", "LICENSE", "NOTICE"];
 export const ENTRIES = ["package.json", ...Object.keys(SOURCES), ...DOCS]
@@ -66,8 +69,7 @@ export function launcherManifest(cli, options = {}) {
 		homepage: cli.homepage,
 		bugs: cli.bugs,
 		keywords: cli.keywords,
-		// http.setGlobalProxyFromEnv, which a download through a proxy needs, is in 24.14.
-		engines: { node: ">=24.14.0" },
+		engines: { node: `>=${NODE_FLOOR}` },
 		publishConfig: { access: "public" },
 		prismalens: {
 			release: {

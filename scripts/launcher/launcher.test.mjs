@@ -520,9 +520,9 @@ test("the app tarball must be private, and npm refuses a private package before 
 	);
 });
 
-test("the vendored ini is npm's ini 6.0.0, byte for byte under its licence header", () => {
+test("the vendored ini is npm's ini 7.0.0, byte for byte under its licence header", () => {
 	const text = readFileSync(new URL("./ini.cjs", import.meta.url), "utf8");
-	assert.match(text, /^\/\/ ini 6\.0\.0 \(https:\/\/github\.com\/npm\/ini\)/);
+	assert.match(text, /^\/\/ ini 7\.0\.0 \(https:\/\/github\.com\/npm\/ini\)/);
 	assert.match(text, /\/\/ The ISC License/);
 	const body = text.split("\n").slice(19).join("\n");
 	assert.equal(

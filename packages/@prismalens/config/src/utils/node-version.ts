@@ -3,7 +3,7 @@
 
 /** The Node releases `pl doctor` and About's diagnostics accept (#998). */
 
-// engines.node >=24 (scripts/pack-cli.mjs) is a major floor; these are the patched releases
+// engines.node (NODE_FLOOR, node-floor.mjs) is a minor floor; these are the patched releases
 // of each supported line (CVE-2026-111497, #998). Raise a line's floor on the next advisory.
 export const NODE_PATCH_FLOORS: Record<number, string> = {
 	24: "24.22.1",

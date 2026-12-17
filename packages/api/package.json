@@ -70,8 +70,8 @@
 		"fuzzysort": "4.0.2",
 		"helmet": "^8.3.0",
 		"ignore": "7.0.17",
-		"npm-install-checks": "8.0.0",
-		"pacote": "21.5.3",
+		"npm-install-checks": "9.0.0",
+		"pacote": "22.0.2",
 		"playwright-core": "1.65.2",
 		"reflect-metadata": "^0.2.2",
 		"rxjs": "catalog:",
@@ -107,6 +107,6 @@
 		"vitest": "catalog:"
 	},
 	"engines": {
-		"node": ">=24.0.0"
+		"node": ">=24.15.0"
 	}
 }
