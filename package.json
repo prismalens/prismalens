@@ -42,15 +42,15 @@
 		"new": "node packages/@prismalens/registry/src/cli.ts --config packages/frontend/registry.config.json new"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.10",
-		"@copilotkit/aimock": "1.49.4",
+		"@biomejs/biome": "2.6.11",
+		"@copilotkit/aimock": "1.59.0",
 		"@lydell/node-pty": "1.2.0-beta.18",
 		"@sinonjs/fake-timers": "15.5.0",
 		"@stryker-mutator/core": "10.1.1",
 		"@stryker-mutator/vitest-runner": "10.1.1",
 		"@types/node": "catalog:",
 		"cross-spawn": "^8.0.0",
-		"dependency-cruiser": "18.9.0",
+		"dependency-cruiser": "18.9.1",
 		"publint": "^0.3.25",
 		"semver": "^7.8.6",
 		"tsx": "catalog:",
