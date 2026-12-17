@@ -174,6 +174,8 @@ export interface AgentFacts {
 	acpRegistryIds?: readonly string[];
 	/** PrismaLens's tools come as a core plus `pl_tools_search`, on only where the scripted-model matrix measured it (#848). */
 	harnessToolSearch?: true;
+	/** The model calls MCP tools as tools.<server>.<name> in its prompt. */
+	dottedMcpToolNames?: true;
 	/** Minutes the agent's prompt cache lives idle; null when no source states it (#1024). */
 	cacheTtlMinutes: number | null;
 	/** Percent of the window where the agent compacts by itself; null when no source states it (#1101). */
