@@ -32,6 +32,15 @@ const platform = Object.getOwnPropertyDescriptor(process, "platform") as Propert
 const setPlatform = (value: string) => Object.defineProperty(process, "platform", { value });
 const failure = (code: string) => Object.assign(new Error(code), { code });
 
+const thrownBy = (run: () => void): unknown => {
+	try {
+		run();
+	} catch (error) {
+		return error;
+	}
+	return undefined;
+};
+
 const OPS = [
 	["rename", ["a", "b"]],
 	["unlink", ["a"]],
@@ -73,7 +82,7 @@ describe.each(HELD)(
 				throw failure(code);
 			});
 			held[`${op}Sync`](...(args as [string, string]));
-			expect(fs[`${op}Sync`]).toHaveBeenCalledTimes(2);
+			expect(fs[`${op}Sync`].mock.calls).toEqual([args, args]);
 		});
 
 		it("gives up after six calls at 100, 200, 300, 400 and 500 ms, with the original error", async () => {
@@ -83,14 +92,17 @@ describe.each(HELD)(
 			const done = held[op](...(args as [string, string]));
 			const outcome = expect(done).rejects.toBe(err);
 			let at = 0;
-			for (const [i, wait] of WAITS.entries()) {
+			const seen: number[] = [];
+			for (const wait of WAITS) {
 				await vi.advanceTimersByTimeAsync(wait - 1 - at);
-				expect(fs[op]).toHaveBeenCalledTimes(i + 1);
+				seen.push(fs[op].mock.calls.length);
 				await vi.advanceTimersByTimeAsync(1);
-				expect(fs[op]).toHaveBeenCalledTimes(i + 2);
+				seen.push(fs[op].mock.calls.length);
 				at = wait;
 			}
 			await outcome;
+			expect(seen).toEqual([1, 2, 2, 3, 3, 4, 4, 5, 5, 6]);
+			expect(fs[op].mock.calls).toEqual(Array(6).fill(args));
 		});
 
 		it("gives up synchronously after six calls, with the original error", () => {
@@ -98,8 +110,8 @@ describe.each(HELD)(
 			fs[`${op}Sync`].mockImplementation(() => {
 				throw err;
 			});
-			expect(() => held[`${op}Sync`](...(args as [string, string]))).toThrow(err);
-			expect(fs[`${op}Sync`]).toHaveBeenCalledTimes(6);
+			expect(thrownBy(() => held[`${op}Sync`](...(args as [string, string])))).toBe(err);
+			expect(fs[`${op}Sync`].mock.calls).toEqual(Array(6).fill(args));
 		});
 	},
 );
@@ -117,25 +129,50 @@ describe.each(OPS)("%s not retried", (op, args) => {
 			throw err;
 		});
 		await expect(held[op](...(args as [string, string]))).rejects.toBe(err);
-		expect(() => held[`${op}Sync`](...(args as [string, string]))).toThrow(err);
-		expect(fs[op]).toHaveBeenCalledTimes(1);
-		expect(fs[`${op}Sync`]).toHaveBeenCalledTimes(1);
+		expect(thrownBy(() => held[`${op}Sync`](...(args as [string, string])))).toBe(err);
+		expect(fs[op].mock.calls).toEqual([args]);
+		expect(fs[`${op}Sync`].mock.calls).toEqual([args]);
 	});
 });
 
-describe.each([
-	["win32", undefined, { maxRetries: 5 }],
-	["win32", { force: true }, { force: true, maxRetries: 5 }],
-	["win32", { maxRetries: 2 }, { maxRetries: 2 }],
-	["linux", undefined, { maxRetries: 0 }],
-	["linux", { recursive: true }, { recursive: true, maxRetries: 0 }],
-	["linux", { maxRetries: 3 }, { maxRetries: 3 }],
-])("rm and rmSync on %s with %j", (os, given, passed) => {
-	it(`pass ${JSON.stringify(passed)} to node's own`, async () => {
-		setPlatform(os);
-		await held.rm("p", given);
-		held.rmSync("p", given);
-		expect(fs.rm).toHaveBeenCalledWith("p", passed);
-		expect(fs.rmSync).toHaveBeenCalledWith("p", passed);
+describe("rm and rmSync on win32", () => {
+	const opts = { recursive: true, force: true };
+
+	it.each(["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"])("retry %s, then succeed", async (code) => {
+		fs.rm.mockRejectedValueOnce(failure(code)).mockResolvedValue(undefined);
+		fs.rmSync.mockImplementationOnce(() => {
+			throw failure(code);
+		});
+		await held.rm("p", opts);
+		held.rmSync("p", opts);
+		expect(fs.rm.mock.calls).toEqual([["p", opts], ["p", opts]]);
+		expect(fs.rmSync.mock.calls).toEqual([["p", opts], ["p", opts]]);
 	});
+
+	it("take the caller's own count and delay, not Node's on top, then throw the original error", async () => {
+		const err = failure("EPERM");
+		fs.rm.mockRejectedValue(err);
+		fs.rmSync.mockImplementation(() => {
+			throw err;
+		});
+		const given = { ...opts, maxRetries: 2, retryDelay: 1 };
+		await expect(held.rm("p", given)).rejects.toBe(err);
+		expect(thrownBy(() => held.rmSync("p", given))).toBe(err);
+		expect(fs.rm.mock.calls).toEqual(Array(3).fill(["p", opts]));
+		expect(fs.rmSync.mock.calls).toEqual(Array(3).fill(["p", opts]));
+	});
+});
+
+it("rm and rmSync off win32 pass the caller's options to Node and do not retry", async () => {
+	setPlatform("linux");
+	const given = { recursive: true, maxRetries: 3 };
+	const err = failure("EPERM");
+	fs.rm.mockRejectedValue(err);
+	fs.rmSync.mockImplementation(() => {
+		throw err;
+	});
+	await expect(held.rm("p", given)).rejects.toBe(err);
+	expect(thrownBy(() => held.rmSync("p", given))).toBe(err);
+	expect(fs.rm.mock.calls).toEqual([["p", given]]);
+	expect(fs.rmSync.mock.calls).toEqual([["p", given]]);
 });

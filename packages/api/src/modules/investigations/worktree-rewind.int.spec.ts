@@ -18,7 +18,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { unlink } from "@prismalens/config/held-files";
+import { unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { REWIND_PATHS_MAX, type RunWorkspace } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,11 +56,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 		fsHooks.lstat?.(String(a[0]));
 		return fs.lstat(...a);
 	};
-	return { ...fs, lstat };
-});
-vi.mock("@prismalens/config/held-files", async (importOriginal) => {
-	const files = await importOriginal<typeof import("@prismalens/config/held-files")>();
-	return { ...files, unlink: vi.fn(files.unlink) };
+	return { ...fs, unlink: vi.fn(fs.unlink), lstat };
 });
 
 vi.setConfig({ testTimeout: 50_000 }); // slowest test 16448 ms; 3x, rounded up to the second, at least 5 s (#1154)

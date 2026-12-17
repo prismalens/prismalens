@@ -198,7 +198,8 @@ const stateSchema = z.object({
 	previous: versionName.nullable(),
 });
 type State = z.infer<typeof stateSchema>;
-const discard = (path: string) => rm(path, { recursive: true, force: true });
+const discard = (path: string) =>
+	rm(path, { recursive: true, force: true, maxRetries: 5 });
 function absent(error: unknown) {
 	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }

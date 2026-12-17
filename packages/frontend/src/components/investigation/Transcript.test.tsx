@@ -1507,17 +1507,20 @@ describe("a finished turn's edit totals", () => {
 								},
 							]
 						: []),
-					{
-						state: "ok",
-						repo: "project",
-						files: [file("src/greet.js", 3, 0), file("later.js", 9, 0)],
-						additions: 12,
-						deletions: 0,
-						scoped:
-							query.scope === "all"
-								? { turns: [{ seq: 2 }], live: false }
-								: { turns: [{ seq: 2 }], live: true },
-					},
+					query.scope === "all"
+						? {
+								state: "ok",
+								repo: "project",
+								files: [file("src/greet.js", 3, 0), file("later.js", 9, 0)],
+								additions: 12,
+								deletions: 0,
+								scoped: { turns: [{ seq: 2 }], live: false },
+							}
+						: {
+								state: "unavailable",
+								repo: "project",
+								reason: "no-snapshot",
+							},
 				],
 			}));
 			await showTurn(

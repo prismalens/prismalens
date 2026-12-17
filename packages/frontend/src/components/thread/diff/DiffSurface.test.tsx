@@ -1,0 +1,52 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { RunWorkspace } from "@prismalens/contracts";
+import { expect, it, vi } from "vitest";
+import { renderWithApp } from "@/test/render";
+import { DiffSurface } from "./DiffSurface";
+
+it("an unsaved earlier turn says so, and the picker still names it among the run's turns", async () => {
+	const app = await renderWithApp(
+		<DiffSurface
+			runId="run-1"
+			threadId="run-1"
+			live={false}
+			workspace={{ layout: "single", cwd: "/w", repos: [] } as RunWorkspace}
+			search={{ scope: "turn", turn: 4 }}
+			onSearch={() => {}}
+		/>,
+		{
+			api: {
+				"investigations.getChanges": ({
+					query,
+				}: {
+					query: { scope?: string };
+				}) => ({
+					repos: [
+						query.scope === "all"
+							? {
+									state: "ok",
+									repo: "repo",
+									files: [],
+									scoped: {
+										turns: [
+											{ seq: 4, ended: false },
+											{ seq: 9, ended: true },
+										],
+									},
+								}
+							: { state: "unavailable", repo: "repo", reason: "no-snapshot" },
+					],
+				}),
+			},
+		},
+	);
+	const text = (id: string) =>
+		app.container.querySelector(`[data-testid="${id}"]`)?.textContent;
+	await vi.waitFor(() => expect(text("diff-scope")).toContain("Turn 1"));
+	expect(text("diff-unavailable")).toBe(
+		"This turn was not saved, so its changes can't be shown or undone",
+	);
+});

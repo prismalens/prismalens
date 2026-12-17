@@ -7,7 +7,8 @@
  * mutation sets paths from the exact state the user was shown to a state the store holds.
  */
 import { realpathSync } from "node:fs";
-import { lstat, realpath } from "node:fs/promises";
+// biome-ignore lint/plugin: a user's file may be edited before a retry, so a refused delete stops the writes.
+import { lstat, realpath, unlink } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -16,7 +17,6 @@ import {
 	relative,
 	resolve,
 } from "node:path";
-import { unlink } from "@prismalens/config/held-files";
 import {
 	type DiffScope,
 	isSafeRepoPath,
