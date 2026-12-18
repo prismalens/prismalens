@@ -164,7 +164,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			expect(live).toBe(0);
 		});
 
-		it("with stopRunning ends the real process a thread's run left running, and then hides the project", async () => {
+		it("with stopRunning ends the real process a thread's run left running, and hides the project", async () => {
 			const { runDirFor } = await import("../../src/infrastructure/dispatch/investigation-run.js");
 			const { writeReceipt, recordLeftovers, stampOf } = await import("../../src/infrastructure/dispatch/harness-receipt.js");
 			const p = await project(["running"]);
