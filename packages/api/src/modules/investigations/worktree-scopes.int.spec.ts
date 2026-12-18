@@ -996,7 +996,7 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			},
 			ctx,
 		);
-		expect(nullRes).toEqual({ state: "refused", reason: "interrupted", paths: [], block: null });
+		expect(nullRes).toEqual({ state: "refused", reason: "unavailable", paths: [], block: null });
 
 		// Unknown repo
 		const badRepoRes = await revertChanges(
@@ -1011,7 +1011,7 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			},
 			ctx,
 		);
-		expect(badRepoRes).toEqual({ state: "refused", reason: "interrupted", paths: [], block: null });
+		expect(badRepoRes).toEqual({ state: "refused", reason: "unavailable", paths: [], block: null });
 
 		// Undo of an unknown revert id
 		const badUndoRes = await revertChanges(

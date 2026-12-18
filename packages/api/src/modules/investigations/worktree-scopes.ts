@@ -987,8 +987,11 @@ async function prepareRevert(
 						? { exact: (p: string) => exactCopy(store, t.revertId, p) }
 						: {}),
 				});
-				if (written.linked)
+				if (written.linked) {
+					// writeStates already rolled back this repository and recorded concurrent saves.
+					restore.clear();
 					return refused("linked", [written.linked], null, written.kept);
+				}
 				await takeSnapshot(store, { ref: `${REVERT_REF}/${id}/after` });
 				return {
 					state: "done",
@@ -1241,7 +1244,7 @@ export async function writeStates(
 				(await linkedPath(store.root, p)) ||
 				(await collides(store.root, p))
 			) {
-				if (!o.onWritten) await undo();
+				await undo();
 				return { receipt: [], kept, linked: p };
 			}
 			const target = o.targets.get(p) ?? "absent";

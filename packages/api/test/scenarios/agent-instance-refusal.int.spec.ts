@@ -125,7 +125,11 @@ it("a schedule keeps its instance when the default agent changes", async () => {
 it("a follow-up without a harness refuses an unknown instance without changing the thread", async () => {
 	const id = "clunknowninstance12345678";
 	const started = await pl.api<{ investigationId: string }>("/threads", { method: "POST", body: { subject: { kind: "none" }, text: "Initial turn", harness: "claude-code" } });
-	const before = await eventually(() => pl.api<{ status: string; agentInstance: string | null }>(`${threadPath(started.investigationId)}`), (run) => run.status === "completed", "initial turn", 20_000);
+	await eventually(() => pl.api<{ status: string; agentInstance: string | null }>(`${threadPath(started.investigationId)}`), (run) => run.status === "completed", "initial turn", 20_000);
+	// The completion status precedes the job's last update to the thread.
+	const prisma = await pl.prisma();
+	await eventually(() => prisma.job.count({ where: { investigationId: started.investigationId, status: { in: ["pending", "running"] } } }), (count) => count === 0, "initial job settled", 20_000);
+	const before = await pl.api(threadPath(started.investigationId));
 	const opens = join(pl.fakeState, "opens.jsonl");
 	const opened = existsSync(opens) ? readFileSync(opens, "utf8") : "";
 	const response = await pl.fetchAs("POST", `${threadPath(started.investigationId)}/messages`, { text: "Follow up", agentInstance: id });
