@@ -624,7 +624,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 			const { afterTurn, phases, onTurn } = record(refused);
 			const stop = new AbortController();
 			const events: CanonicalEvent[] = [];
-			const o = opts("deaf", { afterTurn, onTurn, signal: stop.signal });
+			const o = opts("deaf", { afterTurn, onTurn, signal: stop.signal, promptTimeoutMs: undefined });
 			const watch = setInterval(() => {
 				try {
 					if (promptsSent(o.runDir).length) stop.abort();

@@ -10,7 +10,10 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { RunWorkspace } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/contracts/schemas";
+import { runInvestigation } from "@prismalens/engine";
 import { executeTool, resultValue } from "@prismalens/integrations/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { worktreeRoots } from "../../core/harness/run-worktree.js";
@@ -25,6 +28,9 @@ const A1 = "one, by turn 1\n";
 const A2 = "two, by turn 2\n";
 const USER = "three, saved by the user during turn 3\n";
 const RUNNING = 3;
+const FAKE = fileURLToPath(
+	new URL("../../../../@prismalens/engine/src/run/__fixtures__/fake-acp-harness.mjs", import.meta.url),
+);
 
 describe("pl_turn_revert queues an undo that runs when the running turn ends", () => {
 	let baseDir: string;
@@ -95,7 +101,69 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 	afterEach(() => {
 		activeTurns.delete(runId);
 		restoreHome();
-		rmSync(baseDir, { recursive: true, force: true });
+		rmSync(baseDir, { recursive: true, force: true, maxRetries: 5 });
+	});
+
+	const runQueued = async (promptError: boolean) => {
+		await turn(1, () => write("a.txt", A1));
+		await turn(2, () => write("a.txt", A2));
+		let queued: unknown;
+		const events: CanonicalEvent[] = [];
+		const afterTurn = vi.fn((turnId: number, safe: boolean) => finishRevert(runId, turnId, safe));
+		for await (const event of runInvestigation({
+			runId,
+			seqStart: RUNNING - 1,
+			context: {
+				alerts: [{ alertname: "Latency", severity: "critical", labels: {}, annotations: {}, startsAt: null }],
+				service: { name: "repo" },
+			},
+			harness: "opencode",
+			descriptor: {
+				binary: process.execPath,
+				acpArgs: () => [FAKE],
+				acpEnv: ({ configDir }) => ({ FAKE_MARKER: configDir }),
+				configFiles: () => ({ "marker.json": "{}" }),
+			},
+			cwd: root,
+			runDir: mkdtempSync(join(baseDir, "run-")),
+			env: {
+				...process.env,
+				FAKE_ACP_MODE: "ok",
+				FAKE_MODES: "build=Build",
+				FAKE_PROMPT_ERROR: promptError
+					? JSON.stringify({ code: -32603, message: "The command failed" })
+					: "",
+			},
+			onTurn: async (phase, id, signal) => {
+				await snapshotTurn(ws, runId, phase, id, signal);
+				if (phase === "start") {
+					activeTurns.set(runId, { ws, turnId: id });
+					queued = (await call({})).body.turn;
+				}
+			},
+			afterTurn,
+		})) events.push(event);
+		expect(queued).toBe(2);
+		expect(afterTurn.mock.calls).toEqual([[RUNNING, !promptError]]);
+		return events.filter((event) => event.kind === "turn_reverted");
+	};
+
+	it("reports a blocked undo in the transcript after a prompt error and leaves the file untouched", async () => {
+		const events = await runQueued(true);
+		expect(events).toMatchObject([{
+			turn: 2, repo: "repo",
+			result: { state: "refused", reason: "blocked", paths: [], block: "running" },
+		}]);
+		expect(read("a.txt")).toBe(A2);
+	});
+
+	it("reports the completed undo in the transcript after a normal prompt and restores the file", async () => {
+		const events = await runQueued(false);
+		expect(events).toMatchObject([{
+			turn: 2, repo: "repo",
+			result: { state: "done", paths: ["a.txt"] },
+		}]);
+		expect(read("a.txt")).toBe(A1);
 	});
 
 	it("refuses an unknown turn and the running turn, queues nothing, and writes nothing", async () => {

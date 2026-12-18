@@ -488,7 +488,7 @@ export function DiffSurface({
 			{revertId && (
 				<div className="flex items-center gap-2 px-3 py-1 text-meta">
 					{interrupted
-						? "An interrupted change may have left files partly restored."
+						? `An interrupted change may have left files partly restored in ${interrupted.startsWith("turn-") ? workspace.repos.map((r) => r.name).join(", ") : recovery?.repo}.`
 						: "The agent undid a turn."}
 					<button
 						type="button"
