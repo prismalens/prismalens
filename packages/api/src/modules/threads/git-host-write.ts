@@ -4,6 +4,7 @@
 import { codeHostNamed } from "@prismalens/config/code-hosts";
 import type { CreatePr } from "@prismalens/contracts";
 import { z } from "zod";
+import * as clock from "../../core/clock.js";
 import {
 	type GitCredential,
 	repoPath,
@@ -15,19 +16,13 @@ import {
 	remoteGitEnv,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
+import { setRemoteHead } from "../investigations/remote-heads.js";
 import { localGit } from "./git-local.js";
 
 export class WriteDenied extends Error {}
 export class GitActionError extends Error {}
 
-export async function pushHead(
-	cwd: string,
-	url: string,
-	branch: string,
-	sha: string,
-	credential: GitCredential,
-	signal?: AbortSignal,
-) {
+async function transport(cwd: string, url: string, credential: GitCredential) {
 	const destinations = (
 		await localGit(cwd, ["-c", "remote.pl-review.url=" + url, "remote", "-v"])
 	)
@@ -45,7 +40,92 @@ export async function pushHead(
 			"Git rewrites the destination. Check the repository URL before pushing.",
 		);
 	const env = await remoteGitEnv(credential.envInput(url));
-	const ref = "refs/heads/" + branch;
+	return env;
+}
+// Pushing to a checked URL bypasses Git's usual update of origin's tracking ref.
+async function rememberTip(
+	cwd: string,
+	url: string,
+	branch: string,
+	sha: string,
+	target = branch,
+	strict = false,
+) {
+	setRemoteHead(cwd, {
+		branch: target,
+		remote: "origin",
+		exists: true,
+		sha,
+		forcePushed: false,
+		source: "ls-remote",
+		at: clock.now(),
+	});
+	if ((await localGit(cwd, ["remote", "get-url", "origin"])).trim() !== url) {
+		if (strict) throw new GitActionError("Check the origin URL.");
+		return;
+	}
+	const ref = "refs/remotes/origin/" + target;
+	await localGit(cwd, ["update-ref", ref, sha]);
+	const upstream = (
+		await localGit(cwd, [
+			"for-each-ref",
+			"--format=%(upstream)",
+			"refs/heads/" + branch,
+		])
+	).trim();
+	if (upstream) {
+		if (strict && upstream !== ref)
+			throw new GitActionError("The upstream changed.");
+		return;
+	}
+	// A single-branch clone needs a fetch mapping for the newly pushed branch
+	// before Git will accept its tracking ref as an upstream.
+	const fetch = (
+		await localGit(cwd, ["config", "--get-all", "remote.origin.fetch"])
+	).trim();
+	const mappings = fetch.split(/\r?\n/);
+	if (
+		mappings.every((line) =>
+			/^\+?refs\/heads\/([^*]+):refs\/remotes\/origin\/\1$/.test(line),
+		) &&
+		!mappings.some((line) => line.endsWith(":" + ref))
+	)
+		await localGit(cwd, ["remote", "set-branches", "--add", "origin", target]);
+	await localGit(cwd, ["branch", "--set-upstream-to=" + ref, branch]);
+}
+export async function pushHead(
+	cwd: string,
+	url: string,
+	branch: string,
+	sha: string,
+	credential: GitCredential,
+	signal?: AbortSignal,
+	restore = false,
+	upstream?: string,
+) {
+	let target = branch;
+	if (restore) {
+		const tracked = (
+			await localGit(cwd, [
+				"for-each-ref",
+				"--format=%(upstream)",
+				"refs/heads/" + branch,
+			])
+		).trim();
+		const expected = tracked || "refs/remotes/origin/" + branch;
+		if (
+			!expected.startsWith("refs/remotes/origin/") ||
+			(upstream && expected !== "refs/remotes/" + upstream) ||
+			(await localGit(cwd, ["remote", "get-url", "origin"])).trim() !== url
+		)
+			throw new GitActionError(
+				"The upstream changed. Refresh the thread before restoring.",
+			);
+		target = expected.slice("refs/remotes/origin/".length);
+		await localGit(cwd, ["check-ref-format", "refs/heads/" + target]);
+	}
+	const env = await transport(cwd, url, credential);
+	const ref = "refs/heads/" + target;
 	try {
 		const remote = await spawnGit(["ls-remote", "--refs", "--", url, ref], {
 			cwd,
@@ -53,11 +133,17 @@ export async function pushHead(
 			timeoutMs: 30000,
 		});
 		signal?.throwIfAborted();
-		if (!remote.stdout.split(/\r?\n/).includes(sha + "\t" + ref))
+		const matches = remote.stdout.split(/\r?\n/).includes(sha + "\t" + ref);
+		if (restore && remote.stdout.trim() && !matches)
+			throw new GitActionError(
+				"The branch already exists. Compare it before pushing.",
+			);
+		if (!matches)
 			await spawnGit(
 				[
 					"push",
 					"--no-follow-tags",
+					...(restore ? ["--force-with-lease=" + ref + ":"] : []),
 					"--recurse-submodules=no",
 					"--",
 					url,
@@ -65,7 +151,17 @@ export async function pushHead(
 				],
 				{ cwd, env, timeoutMs: GIT_TIMEOUT_MS },
 			);
+		try {
+			await rememberTip(cwd, url, branch, sha, target, restore);
+		} catch {
+			if (restore)
+				throw new GitActionError(
+					"The remote branch exists, but local tracking failed. Retry Restore to finish tracking it.",
+				);
+		}
+		return target;
 	} catch (e) {
+		if (e instanceof GitActionError) throw e;
 		if (
 			e instanceof GitSpawnError &&
 			/403|401|permission .*denied|not allowed to push|write access|authentication failed/i.test(
@@ -89,16 +185,13 @@ const requestShape = z.object({
 	target_project_id: z.number().optional(),
 });
 
-export async function openRequest(
-	url: string,
-	input: CreatePr,
-	credential: GitCredential,
-	signal?: AbortSignal,
-) {
+function hostApi(url: string, credential: GitCredential, signal?: AbortSignal) {
 	const host = urlHost(url);
 	const facts = host && codeHostNamed(host)?.facts;
 	if (!facts) throw new GitActionError("Choose a GitHub or GitLab repository.");
+	const api = facts.api.cloud;
 	const github = facts.cli === "gh";
+	const hostName = github ? "GitHub" : "GitLab";
 	const path = repoPath(url);
 	const root =
 		facts.api.cloud +
@@ -112,9 +205,11 @@ export async function openRequest(
 		route: string,
 		body?: unknown,
 		method = "POST",
+		graphql = false,
+		timeout = 20000,
 	): Promise<unknown> {
 		signal?.throwIfAborted();
-		const r = await fetch(root + route, {
+		const r = await fetch((graphql ? api : root) + route, {
 			method: body ? method : "GET",
 			headers: {
 				Authorization: auth ?? "",
@@ -122,10 +217,20 @@ export async function openRequest(
 			},
 			body: body ? JSON.stringify(body) : undefined,
 			redirect: "error",
-			signal: AbortSignal.timeout(20000),
+			signal: signal
+				? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+				: AbortSignal.timeout(timeout),
 		});
 		if (r.ok) return r.json();
-		await r.body?.cancel();
+		if (r.status >= 500 || r.status === 408) {
+			await r.body?.cancel();
+			throw new Error(hostName + " did not confirm the operation.");
+		}
+		const reason = (await r.json().catch(() => null)) as {
+			message?: unknown;
+			errors?: unknown;
+			error?: unknown;
+		} | null;
 		if (r.status === 429 || r.headers.get("x-ratelimit-remaining") === "0")
 			throw new GitActionError(
 				"Host rate limit reached. Retry in " +
@@ -137,10 +242,161 @@ export async function openRequest(
 			throw new GitActionError(
 				"Repository missing, renamed or inaccessible. Check its URL and account.",
 			);
+		const detail = reason?.errors ?? reason?.message ?? reason?.error;
+		const why =
+			typeof detail === "string"
+				? detail
+				: detail
+					? JSON.stringify(detail)
+					: "";
 		throw new GitActionError(
-			"The host declined the request. Check the base and head branches, then retry.",
+			why
+				? hostName + " declined the request: " + why.slice(0, 500)
+				: "The host declined the request. Check the base and head branches, then retry.",
 		);
 	}
+	return { github, path, endpoint, request, hostName };
+}
+
+export async function markReady(
+	url: string,
+	head: string,
+	number: number,
+	credential: GitCredential,
+) {
+	const { github, endpoint, request, path } = hostApi(url, credential);
+	const route = endpoint + "/" + number;
+	const current = await request(route);
+	const stale = new GitActionError(
+		"Check that the request is open and belongs to this branch.",
+	);
+	if (github) {
+		const pr = z
+			.object({
+				node_id: z.string(),
+				state: z.string(),
+				draft: z.boolean(),
+				head: z.object({
+					ref: z.string(),
+					repo: z.object({ full_name: z.string() }).nullish(),
+				}),
+			})
+			.parse(current);
+		if (
+			pr.head.repo?.full_name.toLowerCase() !== path.toLowerCase() ||
+			pr.head.ref !== head ||
+			pr.state !== "open"
+		)
+			throw stale;
+		if (!pr.draft) return;
+		const result = await request(
+			"/graphql",
+			{
+				query:
+					"mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){pullRequest{isDraft}}}",
+				variables: { id: pr.node_id },
+			},
+			"POST",
+			true,
+		);
+		if (
+			!z
+				.object({
+					data: z.object({
+						markPullRequestReadyForReview: z.object({
+							pullRequest: z.object({ isDraft: z.literal(false) }),
+						}),
+					}),
+				})
+				.safeParse(result).success
+		)
+			throw new WriteDenied();
+	} else {
+		const mr = z
+			.object({
+				state: z.string(),
+				source_branch: z.string(),
+				source_project_id: z.number().nullish(),
+				target_project_id: z.number().nullish(),
+				title: z.string(),
+				draft: z.boolean(),
+			})
+			.parse(current);
+		if (
+			!mr.source_project_id ||
+			mr.source_project_id !== mr.target_project_id ||
+			mr.source_branch !== head ||
+			mr.state !== "opened"
+		)
+			throw stale;
+		if (!mr.draft) return;
+		const title = mr.title.replace(
+			/^(?:draft:|\[draft\]|\(draft\)|wip:|\[wip\]|\(wip\))\s*/i,
+			"",
+		);
+		if (!title || title === mr.title)
+			throw new GitActionError("Edit the draft title on GitLab first.");
+		const updated = await request(route, { title }, "PUT");
+		if (!z.object({ draft: z.literal(false) }).safeParse(updated).success)
+			throw new GitActionError("GitLab still shows a draft. Check its title.");
+	}
+}
+
+export async function fetchBranch(
+	cwd: string,
+	url: string,
+	branch: string,
+	credential: GitCredential,
+) {
+	await localGit(cwd, ["check-ref-format", "refs/heads/" + branch]);
+	const env = await transport(cwd, url, credential);
+	const ref = "refs/heads/" + branch;
+	const run = (args: string[]) =>
+		spawnGit(args, { cwd, env, timeoutMs: GIT_TIMEOUT_MS });
+	try {
+		const { stdout } = await run(["ls-remote", "--refs", "--", url, ref]);
+		const sha = stdout
+			.split(/\r?\n/)
+			.find((line) => line.endsWith("\t" + ref))
+			?.split("\t")[0];
+		if (!sha || !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(sha))
+			throw new GitActionError(
+				"No remote branch named " + branch + ". Refresh the branch list.",
+			);
+		await run([
+			"fetch",
+			"--no-write-fetch-head",
+			"--no-tags",
+			"--no-recurse-submodules",
+			"--",
+			url,
+			sha,
+		]);
+		return sha;
+	} catch (e) {
+		if (e instanceof GitActionError) throw e;
+		if (
+			e instanceof GitSpawnError &&
+			/403|401|permission .*denied|authentication failed/i.test(e.stderr)
+		)
+			throw new WriteDenied();
+		throw new GitActionError(
+			"Could not fetch " + branch + ". Check Git access and retry.",
+		);
+	}
+}
+
+export async function openRequest(
+	url: string,
+	input: CreatePr,
+	credential: GitCredential,
+	signal?: AbortSignal,
+) {
+	const { github, path, endpoint, request, hostName } = hostApi(
+		url,
+		credential,
+		signal,
+	);
 	const { title, body, draft, labels, head, base } = input;
 	const query = github
 		? new URLSearchParams({
@@ -154,12 +410,15 @@ export async function openRequest(
 				target_branch: base,
 			});
 	// A lost create response or a failed link must resume with the existing request.
-	const existing = z
-		.array(requestShape)
-		.parse(await request(endpoint + "?" + query))
-		.find((r) => github || r.source_project_id === r.target_project_id);
-	const pr =
-		existing ??
+	const lookup = async (timeout?: number) =>
+		z
+			.array(requestShape)
+			.parse(
+				await request(endpoint + "?" + query, undefined, "GET", false, timeout),
+			)
+			.find((r) => github || r.source_project_id === r.target_project_id);
+	const existing = await lookup();
+	const create = async () =>
 		requestShape.parse(
 			await request(
 				endpoint,
@@ -175,6 +434,26 @@ export async function openRequest(
 						},
 			),
 		);
+	const recover = async (error: unknown) => {
+		if (error instanceof GitActionError || error instanceof WriteDenied)
+			throw error;
+		for (const delay of [500, 1000, 2000]) {
+			signal?.throwIfAborted();
+			await clock.sleep(delay);
+			const found = await lookup(2000).catch(() => undefined);
+			if (found) return found;
+		}
+		const kind = github ? "pull request" : "merge request";
+		throw new GitActionError(
+			hostName +
+				" failed to confirm the " +
+				kind +
+				". It may still appear on " +
+				hostName +
+				". Retrying is safe: it looks for an existing request first.",
+		);
+	};
+	const pr = existing ?? (await create().catch(recover));
 	const link = github ? pr.html_url : pr.web_url;
 	if (!link)
 		throw new GitActionError(

@@ -8,6 +8,7 @@ import {
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
+import { workspaceRepoName } from "../../core/harness/git-credential.js";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
@@ -19,19 +20,26 @@ import {
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { originOf, supported } from "../integrations/git-access.js";
 import { GitCredentialService } from "../integrations/git-credential.service.js";
+import { forgetGitState } from "../investigations/git-state.js";
 import {
+	fetchBranch,
 	GitActionError,
+	markReady,
 	openRequest,
 	publishRepository,
 	pushHead,
 	WriteDenied,
 } from "./git-host-write.js";
 import {
+	abortUpdate,
 	commitFiles,
+	compareTips,
+	conflictsOf,
 	createBranch,
 	gitPreview,
 	LocalRefusal,
 	localGit,
+	mergeBase,
 } from "./git-local.js";
 import { remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -96,11 +104,10 @@ export class GitActionsService {
 			return await this.dispatch.withAdmission(id, async () => {
 				const { repos, status, draft, borrowed, repositoryId } =
 					await this.workspace(id);
-				const repo = repository
-					? repos.find((r) => r.name === repository)
-					: repos.length === 1
-						? repos[0]
-						: undefined;
+				const matches = repository
+					? repos.filter((r, i) => workspaceRepoName(r, i) === repository)
+					: repos;
+				const repo = matches.length === 1 ? matches[0] : undefined;
 				if (!repo)
 					return failure(
 						repos.length
@@ -245,6 +252,11 @@ export class GitActionsService {
 						);
 					}
 				}
+				if (command.action === "conflicts") {
+					if (command.head && branch !== command.head)
+						return failure("The checked-out branch changed. Review it again.");
+					return conflictsOf(cwd);
+				}
 				if (command.action === "branch") {
 					if (branch !== command.branch) {
 						await createBranch(cwd, command.branch);
@@ -254,6 +266,9 @@ export class GitActionsService {
 					if (!command.push) return { message: "On branch " + branch + "." };
 				} else if (!branch || command.head !== branch)
 					return failure("The checked-out branch changed. Review it again.");
+				if (command.action === "abort")
+					return abortUpdate(cwd, sha, command.mergeHead, command.mergeAttempt);
+
 				if (command.action === "createPr" && branch === command.base)
 					return failure("Choose a different base branch.");
 				if (!remote || !supported(url))
@@ -275,7 +290,9 @@ export class GitActionsService {
 					);
 					if (
 						access.state !== "ready" ||
-						access.canPush === false ||
+						(command.action !== "compare" &&
+							command.action !== "update" &&
+							access.canPush === false) ||
 						(command.action === "createPr" && access.canOpenPr === false)
 					)
 						return failure(
@@ -289,6 +306,46 @@ export class GitActionsService {
 					const account = access.account ?? remote.host;
 					try {
 						if (signal?.aborted) return failure(progress + "This turn ended.");
+						if (command.action === "markReady") {
+							if (command.prId) {
+								const linked = await this.prs.one(id, command.prId);
+								if (
+									!linked ||
+									linked.number !== command.number ||
+									linked.repo.toLowerCase() !== remote.repo ||
+									linked.host !==
+										(known.host === "gitlab.com" ? "gitlab" : "github")
+								)
+									return failure(
+										"The request changed. Refresh the thread and check its repository.",
+									);
+							}
+							await markReady(url, branch, command.number, credential);
+							if (command.prId)
+								await this.prs.refreshOne(id, command.prId).catch(() => null);
+							return { message: "Marked ready for review." };
+						}
+						if (command.action === "compare" || command.action === "update") {
+							const target =
+								command.action === "update" ? command.base : branch;
+							const fetched = await fetchBranch(cwd, url, target, credential);
+							return command.action === "compare"
+								? await compareTips(cwd, sha, fetched)
+								: await mergeBase(cwd, branch, sha, target, fetched);
+						}
+						if (command.action === "restore") {
+							const restored = await pushHead(
+								cwd,
+								url,
+								branch,
+								sha,
+								credential,
+								signal,
+								true,
+								command.upstream,
+							);
+							return { message: "Restored " + restored + "." };
+						}
 						await pushHead(cwd, url, branch, sha, credential, signal);
 						progress = "Pushed " + branch + ". ";
 						if (command.action !== "createPr") return { message: progress };
@@ -302,11 +359,15 @@ export class GitActionsService {
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await pr.applyLabels();
 						return {
-							message: "Linked " + pr.link + (pr.notice ?? ""),
+							message:
+								(pr.notice ? "Linked " : "Opened ") +
+								pr.link +
+								(pr.notice ?? ""),
 							url: pr.link,
 						};
 					} catch (e) {
 						if (signal?.aborted) return failure(progress + "This turn ended.");
+						if (e instanceof LocalRefusal) throw e;
 						if (e instanceof WriteDenied && !progress.startsWith("Linked")) {
 							denied =
 								account +
@@ -338,6 +399,7 @@ export class GitActionsService {
 							: "Could not complete the action. Check the worktree and retry.",
 			);
 		} finally {
+			if (command.action !== "preview") forgetGitState();
 			releaseCheckout?.();
 			release();
 		}

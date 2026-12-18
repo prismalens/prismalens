@@ -439,6 +439,15 @@ export const threadsContract = {
 		.input(ThreadIdSchema)
 		.output(ThreadContextSchema),
 
+	inboundOriginal: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/inbound/{messageId}",
+			summary: "Read an incoming message for resend",
+			tags: ["threads"],
+		})
+		.input(z.object({ id: z.string().min(1), messageId: z.string().min(1) }))
+		.output(z.object({ text: z.string().nullable() })),
 	gitAction: oc
 		.route({
 			method: "POST",

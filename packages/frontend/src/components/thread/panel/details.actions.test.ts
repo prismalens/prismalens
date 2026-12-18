@@ -173,33 +173,20 @@ describe("details actions (#1101)", () => {
 		);
 	});
 
-	it("runs details.resolveConflicts and calls ask once with the resolve conflicts prompt", () => {
-		const ask = vi.fn();
-		const ctx = makeCtx({
-			branch: "fix/a",
-			pr: { number: 12, repo: "owner/repo" },
-			ask,
-			facts: { is: { resolveConflicts: true } },
-		});
-		const entry = row(entryOf("details.resolveConflicts", ctx));
-		entry?.onSelect();
-		expect(ask).toHaveBeenCalledTimes(1);
-		expect(ask).toHaveBeenCalledWith(
-			"PR #12 (owner/repo) conflicts with its base. Merge the base into `fix/a`, resolve the conflicts, run the tests and push.",
-		);
+	it("runs details.resolveConflicts through the app", () => {
+		const perform = vi.fn();
+		const ctx = makeCtx({ perform, facts: { is: { resolveConflicts: true } } });
+		row(entryOf("details.resolveConflicts", ctx))?.onSelect();
+		expect(perform).toHaveBeenCalledExactlyOnceWith("update");
+		expect(ctx.ask).not.toHaveBeenCalled();
 	});
 
-	it("runs details.markReady and calls ask once with the mark ready prompt", () => {
-		const ask = vi.fn();
-		const ctx = makeCtx({
-			pr: { number: 12, repo: "owner/repo" },
-			ask,
-			facts: { is: { markReady: true } },
-		});
-		const entry = row(entryOf("details.markReady", ctx));
-		entry?.onSelect();
-		expect(ask).toHaveBeenCalledTimes(1);
-		expect(ask).toHaveBeenCalledWith("Mark PR #12 (owner/repo) ready for review.");
+	it("runs details.markReady through the app", () => {
+		const perform = vi.fn();
+		const ctx = makeCtx({ perform, facts: { is: { markReady: true } } });
+		row(entryOf("details.markReady", ctx))?.onSelect();
+		expect(perform).toHaveBeenCalledExactlyOnceWith("markReady");
+		expect(ctx.ask).not.toHaveBeenCalled();
 	});
 
 	it("runs details.viewPr and calls openPr once", () => {

@@ -85,6 +85,7 @@ export const opencode = defineAgent({
 		compactTakesFocus: false,
 		// Measured on the scripted-model matrix: about half the tool tokens per run, same pass rate (#848).
 		harnessToolSearch: true,
+		dottedMcpToolNames: true,
 		acpRegistryIds: ["opencode", "opencode-v2"],
 		usageReports: [],
 		settingsFile: "~/.config/opencode/opencode.json",

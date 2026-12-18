@@ -45,16 +45,21 @@ type DetailsState =
 export type DialogAction =
 	"publish" | "commit" | "createBranch" | "push" | "branchAndPush" | "createPr";
 export interface DetailsCtx {
+	perform?: (
+		action: "compare" | "restore" | "update" | "conflicts" | "markReady",
+	) => void;
+	base?: string;
 	gitDialog?: (action: DialogAction) => void;
 	branch: string | null;
 	/** The worktree's git state and what its git actions ask the agent. */
 	git?: GitState | null;
-	gitAsk?: string;
+
 	/** Reads the diff and the change request's checks again. */
 	reread?: () => void;
 	/** The code host whose words name the PR or MR. */
 	host: PrHost;
 	pr?: { number: number; repo: string };
+
 	ask: (text: string) => void;
 	openPr: () => void;
 	openFolder: () => void;
@@ -81,8 +86,6 @@ export interface DetailsCtx {
 /** The details object: the context its actions run with and the states they test. */
 export const detailsObject = defineObject<DetailsCtx, DetailsState>("details");
 
-const branchOf = (c: DetailsCtx) =>
-	c.branch ? `\`${c.branch}\`` : "this branch";
 const prOf = (c: DetailsCtx) =>
 	c.pr
 		? `${prLabel(c.host, c.pr.number)} (${c.pr.repo})`
@@ -151,25 +154,39 @@ export const detailsFixChecks = defineAction({
 
 export const detailsResolveConflicts = defineAction({
 	id: "details.resolveConflicts",
-	executor: "agent",
+	executor: "app",
 	label: "Resolve conflicts",
 	icon: GitMerge,
 	when: (f) => !!f.is?.resolveConflicts,
-	run: (c) =>
-		c.ask(
-			c.git?.state === "conflict" && c.gitAsk
-				? c.gitAsk
-				: `${prOf(c)} conflicts with its base. Merge the base into ${branchOf(c)}, resolve the conflicts, run the tests and push.`,
-		),
+	disabled: waitForTurn,
+	run: (c) => c.perform?.(c.git?.state === "conflict" ? "conflicts" : "update"),
 });
-
+export const detailsUpdate = defineAction({
+	id: "details.update",
+	executor: "app",
+	label: (c) => "Update from " + (c.base ?? "main"),
+	icon: GitMerge,
+	when: (f) => !!f.is?.update,
+	disabled: waitForTurn,
+	run: (c) => c.perform?.("update"),
+});
+export const detailsCompare = defineAction({
+	id: "details.compare",
+	executor: "app",
+	label: "Compare",
+	icon: RefreshCw,
+	when: (f) => !!f.is?.compare,
+	disabled: waitForTurn,
+	run: (c) => c.perform?.("compare"),
+});
 export const detailsRestoreBranch = defineAction({
 	id: "details.restoreBranch",
-	executor: "agent",
+	executor: "app",
 	label: "Restore branch",
 	icon: ArchiveRestore,
 	when: (f) => !!f.is?.restoreBranch,
-	run: (c) => c.gitAsk && c.ask(c.gitAsk),
+	disabled: waitForTurn,
+	run: (c) => c.perform?.("restore"),
 });
 
 export const detailsReread = defineAction({
@@ -182,11 +199,12 @@ export const detailsReread = defineAction({
 
 export const detailsMarkReady = defineAction({
 	id: "details.markReady",
-	executor: "agent",
+	executor: "app",
+	disabled: waitForTurn,
 	label: "Mark ready",
 	icon: GitPullRequest,
 	when: (f) => !!f.is?.markReady,
-	run: (c) => c.ask(`Mark ${prOf(c)} ready for review.`),
+	run: (c) => c.perform?.("markReady"),
 });
 
 export const detailsViewPr = defineAction({

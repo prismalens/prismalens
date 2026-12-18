@@ -9,6 +9,7 @@ import {
 	RotateCw,
 } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { Loading } from "@/components/shared/State";
 import { HostBrowserPane } from "@/components/thread/panel/HostBrowserPane";
 import { Button } from "@/components/ui/button";
 import { useBrowserStatus } from "@/lib/api/hooks/use-browser-orpc";
@@ -23,8 +24,11 @@ import type { RunLink } from "@/lib/run-links";
 /** The thread's browser: the host's, or the desktop's own view when the host has no engine. */
 export function ThreadBrowser({ threadId }: { threadId: string }) {
 	const status = useBrowserStatus(threadId);
-	if (status.data?.engine === "missing" && desktopBridge()?.browser)
-		return <BrowserTab links={[]} />;
+	if (desktopBridge()?.browser) {
+		// A switch from the host to the desktop would discard an address typed during lookup.
+		if (status.isPending) return <Loading rows={1} />;
+		if (status.data?.engine === "missing") return <BrowserTab links={[]} />;
+	}
 	return <HostBrowserPane threadId={threadId} />;
 }
 

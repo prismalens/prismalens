@@ -299,6 +299,21 @@ describe("commitFiles", () => {
 		await expect(commitFiles(repo, { files: ["a.txt"], revision: p.revision, message: "bad" })).rejects.toThrow();
 		expect(head()).toBe(before);
 	});
+
+	it("on a detached HEAD, a selection with a branch creates that branch with the selected files and leaves the original branch where it was", async () => {
+		const original = head();
+		git("checkout", "--detach");
+		write("a.txt", "a1\n");
+		write("new.txt", "b1\n");
+		const p = await gitPreview(repo);
+		await commitFiles(repo, { files: ["a.txt"], revision: p.revision, message: "from detached", branch: "feat/detached" });
+		expect(git("branch", "--show-current")).toBe("feat/detached");
+		expect(git("rev-parse", "main")).toBe(original);
+		expect(git("rev-parse", "feat/detached~1")).toBe(original);
+		expect(committed("feat/detached")).toEqual(["a.txt"]);
+		expect(git("log", "-1", "--format=%s", "feat/detached")).toBe("from detached");
+		expect(git("status", "--porcelain")).toBe("?? new.txt");
+	});
 });
 
 describe("createBranch", () => {

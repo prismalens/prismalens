@@ -193,12 +193,7 @@ export class RepoSourceService {
 	async validate(src: RepoSource): Promise<SourceCheck> {
 		if (src.kind === "folder") return this.checkFolder(src.source);
 		const mirror = await this.ensureMirror(src);
-		return this.headOf(mirror, src.defaultBranch);
-	}
-
-	/** Where to read history: the folder itself, or the URL's mirror after a fetch. */
-	async gitDir(src: RepoSource): Promise<string> {
-		return src.kind === "folder" ? src.source : this.ensureMirror(src);
+		return this.headOf(mirror, src.defaultBranch, true);
 	}
 
 	/** A folder may sit inside a repo; git clones only a top level, so the rest becomes the sub-path. */
@@ -304,13 +299,20 @@ export class RepoSourceService {
 		if (mirror && opts.fetch === false) {
 			const path = mirrorPathFor(src.source);
 			if (existsSync(join(path, "HEAD")))
-				return { repo: path, tip: await this.headOf(path, src.defaultBranch) };
+				return {
+					repo: path,
+					tip: await this.headOf(path, src.defaultBranch, true),
+				};
 			if (opts.onMissing) return opts.onMissing();
 		}
 		const repo = mirror
 			? await abortable(this.ensureMirror(src), signal)
 			: src.source;
-		const tip = await this.headOf(repo, mirror ? src.defaultBranch : undefined);
+		const tip = await this.headOf(
+			repo,
+			mirror ? src.defaultBranch : undefined,
+			mirror,
+		);
 		return { repo, tip };
 	}
 
@@ -343,22 +345,41 @@ export class RepoSourceService {
 		);
 		try {
 			let tips: string[];
-			if (existsSync(join(path, "HEAD"))) {
-				await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
-					cwd: path,
-					env,
-					timeoutMs: GIT_TIMEOUT_MS,
-				});
-				const fetched = await readFile(join(path, "FETCH_HEAD"), "utf8");
-				tips = fetched
-					.split(/\r?\n/)
-					.map((line) => line.split("\t", 1)[0] ?? "");
-			} else {
+			const refresh = existsSync(join(path, "HEAD"));
+			if (!refresh) {
 				mkdirSync(join(path, ".."), { recursive: true });
 				await spawnGit(
 					["clone", "--mirror", "--quiet", "--", src.source, path],
 					{ env, timeoutMs: GIT_TIMEOUT_MS },
 				);
+			}
+			// A mirror's default fetch updates and prunes refs/heads, including branches
+			// created by other threads. Keep upstream branches in Git's tracking namespace.
+			await this.git(
+				[
+					"config",
+					"--replace-all",
+					"remote.origin.fetch",
+					"+refs/heads/*:refs/remotes/origin/*",
+				],
+				path,
+			);
+			await this.git(
+				["config", "--add", "remote.origin.fetch", "+refs/tags/*:refs/tags/*"],
+				path,
+			);
+			if (refresh) {
+				await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
+					cwd: path,
+					env,
+					timeoutMs: GIT_TIMEOUT_MS,
+				});
+				await writeFile(join(path, "prismalens-tracking"), "1");
+				const fetched = await readFile(join(path, "FETCH_HEAD"), "utf8");
+				tips = fetched
+					.split(/\r?\n/)
+					.map((line) => line.split("\t", 1)[0] ?? "");
+			} else {
 				const refs = await this.git(
 					["for-each-ref", "--format=%(objectname)", "refs/heads"],
 					path,
@@ -368,7 +389,13 @@ export class RepoSourceService {
 			// Run worktrees share this repo and its remote: a push from one, which on a mirror pushes
 			// every ref, fails here instead (#676, #925). The mirror itself only ever fetches.
 			await spawnGit(
-				["config", "remote.origin.pushurl", "never-push://prismalens"],
+				[
+					"config",
+					"remote.origin.pushurl",
+					["github.com", "gitlab.com"].includes(urlHost(src.source) ?? "")
+						? "never-push-use-pl-pr-create://prismalens/pl_pr_create"
+						: "never-push://prismalens",
+				],
 				{ cwd: path, env, timeoutMs: GIT_TIMEOUT_MS },
 			);
 			const target = join(path, MIRROR_TIPS);
@@ -389,6 +416,7 @@ export class RepoSourceService {
 	private async headOf(
 		cwd: string,
 		preferBranch?: string | null,
+		mirror = false,
 	): Promise<SourceCheck> {
 		const ref = preferBranch?.trim() || "HEAD";
 		let branch: string | null = null;
@@ -404,6 +432,13 @@ export class RepoSourceService {
 			if (ref === "HEAD" && full) at = full;
 		} catch {
 			branch = ref === "HEAD" ? null : ref;
+		}
+		if (mirror && branch) {
+			const tracking = "refs/remotes/origin/" + branch;
+			// A cached mirror created before remote tracking refs still has only local heads.
+			if (await this.hasCommit(cwd, tracking)) at = tracking;
+			else if (existsSync(join(cwd, "prismalens-tracking")))
+				throw new Error("The upstream branch " + branch + " no longer exists.");
 		}
 		const { stdout: head } = await this.git(["rev-parse", at], cwd);
 		return { branch, head: head.trim() };

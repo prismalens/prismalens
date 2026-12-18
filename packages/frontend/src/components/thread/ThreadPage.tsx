@@ -6,6 +6,7 @@ import {
 	HARNESS_REGISTRY,
 	type HarnessId,
 } from "@prismalens/config/harness";
+import type { GitCommand, GitResult } from "@prismalens/contracts";
 import {
 	compareKeys,
 	FIRST_MESSAGE_LOST,
@@ -27,7 +28,6 @@ import {
 	TriangleAlert,
 } from "lucide-react";
 import {
-	type ComponentProps,
 	type ReactElement,
 	type ReactNode,
 	startTransition,
@@ -95,6 +95,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
 import { useIncident } from "@/lib/api/hooks/use-incidents-orpc";
 import {
@@ -121,8 +122,9 @@ import { orpc } from "@/lib/api/orpc-client";
 import { useAppCommand } from "@/lib/app-commands";
 import { uploadThreadAttachment } from "@/lib/attachments";
 import { useOpeningRead, useReadAdvance } from "@/lib/attention/use-attention";
-import { compose, onCompose } from "@/lib/compose";
+import { onCompose } from "@/lib/compose";
 import {
+	envelopeOf,
 	interceptSend,
 	messageFields,
 	type SendEnvelope,
@@ -156,8 +158,8 @@ import { openNewThread, quoteOf, setItemJumper } from "./composer/quote";
 import { scopedChangesOptions } from "./diff/use-scoped-changes";
 import type { FindView } from "./find/find-highlight";
 import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
-import { gitAsk } from "./git/git-state";
 import type { GitStateCtx } from "./git/git-state.actions";
+import { useGitAction } from "./git/use-git-action";
 import { ParentLink } from "./ParentLink";
 import { PanelStack } from "./panel/PanelStack";
 import { iconOf, PaneMenu } from "./panel/PaneMenu";
@@ -179,6 +181,7 @@ import { prAnswersOf } from "./panel/pr-answers";
 import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { useThreadPanes } from "./panel/use-thread-panes";
+import { SendTurn } from "./send-turn";
 import {
 	FailedDock,
 	failedCause,
@@ -196,6 +199,25 @@ declare module "@tanstack/react-router" {
 		stepFileOrigin?: string | undefined;
 	}
 }
+
+const GitOutcome = lazyPart(
+	() => import("./git/GitOutcome").then((m) => m.GitOutcome),
+	<Loading rows={1} />,
+	{
+		now: true,
+		failed: (retry, props) => (
+			<Problem
+				text="Could not load the Git result."
+				onRetry={retry}
+				back={
+					<Button variant="text" size="sm" onClick={props.close}>
+						Close
+					</Button>
+				}
+			/>
+		),
+	},
+);
 
 /** The confirm loads when an edit, undo or restore opens it, not with the thread's first paint. */
 const RewindDialog = lazyPart(
@@ -1172,7 +1194,32 @@ export function ThreadPage({ id }: { id: string }) {
 		});
 		openPanel({ panel: "changes" });
 	};
+	const sendTurn = useCallback(
+		(text: string) => forward(envelopeOf(text), false),
+		[forward],
+	);
+	const [operation, setOperation] = useState<{
+		id: string;
+		repository?: string;
+		command: GitCommand;
+		result?: GitResult;
+	}>();
+	const runGitAction = useGitAction();
+	const execute = async (command: GitCommand, repository?: string) => {
+		const request = { command, repository, id };
+		setOperation(request);
+		const result = await runGitAction(request);
+		if (result.error || result.comparison || result.conflicts)
+			setOperation((current) =>
+				current === request ? { ...request, result } : current,
+			);
+		else {
+			setOperation((current) => (current === request ? undefined : current));
+			toast({ title: result.message });
+		}
+	};
 	const card = useDetailsCard({
+		execute,
 		running: run.isActive,
 		reread: rereadGit,
 		threadId: id,
@@ -1558,8 +1605,54 @@ export function ThreadPage({ id }: { id: string }) {
 		git && inv
 			? {
 					git,
-					askText: gitAsk(git),
-					ask: compose,
+					perform: async (action) => {
+						const current = context.isSuccess
+							? context
+							: await context.refetch({ cancelRefetch: false });
+						if (current.isError) {
+							toast({
+								title: "Could not read the branch",
+								description: getErrorMessage(current.error),
+							});
+							return;
+						}
+						const repos = current.data?.workspace?.repos ?? [];
+						const repo = git.repository
+							? repos.find((r) => r.name === git.repository)
+							: git.state === "conflict"
+								? repos[0]
+								: repos.find((r) => r.branch === git.branch);
+						if (repo && action === "conflicts") {
+							void execute(
+								{
+									action,
+									expectedHead: repo.tip,
+									...(repo.branch ? { head: repo.branch } : {}),
+								},
+								repo.name,
+							);
+							return;
+						}
+						if (
+							!repo?.branch ||
+							git.state === "conflict" ||
+							repo.branch !== git.branch
+						) {
+							toast({ title: "Refresh the branch first." });
+							return;
+						}
+						void execute(
+							{
+								action,
+								head: repo.branch,
+								expectedHead: repo.tip,
+								...(action === "restore" && git.state === "gone"
+									? { upstream: git.upstream }
+									: {}),
+							},
+							repo.name,
+						);
+					},
 					openFiles: () => openPanel({ panel: "changes" }),
 					reread: rereadGit,
 					settle: () => setSettling(true),
@@ -2245,128 +2338,157 @@ ${about}`
 
 	return (
 		<ThreadWindowEvents.Provider value={windowEvents}>
-			<BlockThread.Provider value={id}>
-				<div className="flex h-full min-h-0 flex-col" data-testid="thread-page">
-					{header}
-					<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
-						{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
-						<DetailsDock
-							off={phone || panelOpen}
-							button={false}
-							rows={cardRows ?? null}
-							layout={boxLayout}
-							height={BOX_H}
-							wrapCard={card.wrap}
-							className="pr-3"
-						>
-							<div className="flex h-full min-h-0 flex-col">{main}</div>
-						</DetailsDock>
-					</div>
-					<RightPanel
-						open={panelOpen}
-						label="Thread panel"
-						onClose={closePanel}
+			<SendTurn.Provider value={sendTurn}>
+				{card.gitForm}
+				{operation?.id === id && (
+					<GitOutcome
+						result={operation.result}
+						close={() =>
+							setOperation((current) =>
+								current === operation ? undefined : current,
+							)
+						}
+						retry={() => void execute(operation.command, operation.repository)}
+						abort={
+							"head" in operation.command && operation.command.head
+								? {
+										id,
+										repository: operation.repository,
+										head: operation.command.head,
+										expectedHead: operation.command.expectedHead,
+									}
+								: undefined
+						}
+					/>
+				)}
+				<BlockThread.Provider value={id}>
+					<div
+						className="flex h-full min-h-0 flex-col"
+						data-testid="thread-page"
 					>
-						<FaultBoundary place="panel">
-							<ThreadSidePanel
-								tabs={tabs}
-								tab={tab}
-								onTab={(t: PanelId) => openPanel({ panel: t })}
-								onClose={closePanel}
-								override={
-									viewedSubagent ? (
-										<SubagentPane
-											key={viewedSubagent.sessionId}
-											runId={inv.id}
-											agent={viewedSubagent}
-											events={run.events}
-											live={run.isActive}
-											onAskMain={askMain}
-										/>
-									) : (
-										viewedPr && (
-											<PrView
-												key={viewedPr.id}
-												pr={viewedPr}
-												initialTab="checks"
-												answers={prAnswersOf(context.data)}
-												threadId={inv.id}
-												// Only a kept workspace has the diff a line opens in.
-												onOpenFile={
-													workspace?.repos?.length ? openPrFile : undefined
-												}
-												onBack={() => openPanel({ panel: "thread" })}
-												own={context.data?.ownPrIds?.includes(viewedPr.id)}
+						{header}
+						<div ref={areaRef} className="flex min-h-0 flex-1 flex-col">
+							{/* Always the dock, so opening a pane never remounts the transcript and composer (#1130). */}
+							<DetailsDock
+								off={phone || panelOpen}
+								button={false}
+								rows={cardRows ?? null}
+								layout={boxLayout}
+								height={BOX_H}
+								wrapCard={card.wrap}
+								className="pr-3"
+							>
+								<div className="flex h-full min-h-0 flex-col">{main}</div>
+							</DetailsDock>
+						</div>
+						<RightPanel
+							open={
+								panelOpen && !(phone && (card.gitForm || operation?.id === id))
+							}
+							label="Thread panel"
+							onClose={closePanel}
+						>
+							<FaultBoundary place="panel">
+								<ThreadSidePanel
+									tabs={tabs}
+									tab={tab}
+									onTab={(t: PanelId) => openPanel({ panel: t })}
+									onClose={closePanel}
+									override={
+										viewedSubagent ? (
+											<SubagentPane
+												key={viewedSubagent.sessionId}
+												runId={inv.id}
+												agent={viewedSubagent}
+												events={run.events}
+												live={run.isActive}
+												onAskMain={askMain}
 											/>
+										) : (
+											viewedPr && (
+												<PrView
+													key={viewedPr.id}
+													pr={viewedPr}
+													initialTab="checks"
+													answers={prAnswersOf(context.data)}
+													threadId={inv.id}
+													// Only a kept workspace has the diff a line opens in.
+													onOpenFile={
+														workspace?.repos?.length ? openPrFile : undefined
+													}
+													onBack={() => openPanel({ panel: "thread" })}
+													own={context.data?.ownPrIds?.includes(viewedPr.id)}
+												/>
+											)
 										)
-									)
-								}
-								overrideLabel={
-									viewedSubagent
-										? "Sub-agent"
-										: viewedPr
-											? "Pull request"
-											: "Sub-agent"
-								}
-								paneMenu={paneMenu}
-								paneCtx={(p) => ({
-									show: () => openPanel({ panel: p }),
-									tile: () => tilePane(p),
-									close: closePanel,
-									closeTab: () => closeTabs([p]),
-									closeOthers: () => {
-										closeTabs(tabs.map((t) => t.id).filter((t) => t !== p));
-										if (p !== tab) openPanel({ panel: p });
-									},
-									move: (by) =>
-										panes.setLayout((l) => ({
-											...l,
-											order: movedOrder(
-												tabs.map((t) => t.id),
-												p,
-												by,
-											),
-										})),
-									widen: () => panelWidth.setFull(!panelWidth.full),
-									link: paneLink(p),
-									facts: {
-										is: {
-											others: tabs.length > 1,
-											first: tabs[0]?.id === p,
-											last: tabs.at(-1)?.id === p,
-											shown: p === tab,
-											tileable:
-												PANE_VIEW[p].tile && p !== tab && p !== splitTab?.id,
-											wide: panelWidth.full,
-											widenable: panelWidth.can,
+									}
+									overrideLabel={
+										viewedSubagent
+											? "Sub-agent"
+											: viewedPr
+												? "Pull request"
+												: "Sub-agent"
+									}
+									paneMenu={paneMenu}
+									paneCtx={(p) => ({
+										show: () => openPanel({ panel: p }),
+										tile: () => tilePane(p),
+										close: closePanel,
+										closeTab: () => closeTabs([p]),
+										closeOthers: () => {
+											closeTabs(tabs.map((t) => t.id).filter((t) => t !== p));
+											if (p !== tab) openPanel({ panel: p });
 										},
-									},
-								})}
-								split={
-									splitTab
-										? {
-												label: splitTab.label,
-												content: panelReady ? (
-													paneBody(splitTab.id)
-												) : (
-													<Loading />
+										move: (by) =>
+											panes.setLayout((l) => ({
+												...l,
+												order: movedOrder(
+													tabs.map((t) => t.id),
+													p,
+													by,
 												),
-												ratio: panes.layout.ratio,
-												onRatio: (ratio) =>
-													panes.setLayout((l) => ({ ...l, ratio })),
-												onClose: () => {
-													panes.setLayout((l) => ({ ...l, split: null }));
-													openPanel({ panel: tab ?? "thread" });
-												},
-											}
-										: undefined
-								}
-								content={panelReady ? paneBody(tab) : <Loading />}
-							/>
-						</FaultBoundary>
-					</RightPanel>
-				</div>
-			</BlockThread.Provider>
+											})),
+										widen: () => panelWidth.setFull(!panelWidth.full),
+										link: paneLink(p),
+										facts: {
+											is: {
+												others: tabs.length > 1,
+												first: tabs[0]?.id === p,
+												last: tabs.at(-1)?.id === p,
+												shown: p === tab,
+												tileable:
+													PANE_VIEW[p].tile && p !== tab && p !== splitTab?.id,
+												wide: panelWidth.full,
+												widenable: panelWidth.can,
+											},
+										},
+									})}
+									split={
+										splitTab
+											? {
+													label: splitTab.label,
+													content: panelReady ? (
+														paneBody(splitTab.id)
+													) : (
+														<Loading />
+													),
+													ratio: panes.layout.ratio,
+													onRatio: (ratio) =>
+														panes.setLayout((l) => ({ ...l, ratio })),
+													onClose: () => {
+														panes.setLayout((l) => ({ ...l, split: null }));
+														openPanel({ panel: tab ?? "thread" });
+													},
+												}
+											: undefined
+									}
+									content={panelReady ? paneBody(tab) : <Loading />}
+								/>
+							</FaultBoundary>
+						</RightPanel>
+					</div>
+				</BlockThread.Provider>
+			</SendTurn.Provider>
 		</ThreadWindowEvents.Provider>
 	);
 }

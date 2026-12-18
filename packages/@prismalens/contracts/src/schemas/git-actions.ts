@@ -27,12 +27,33 @@ export const GitCommandSchema = z
 		}),
 		z.object({
 			action: z.literal("commit"),
+			branch: ref.optional(),
 			files: z.array(z.string()).min(1),
 			revision: ref,
 			message: z.string().trim().min(1).max(65000),
 		}),
 		z.object({ action: z.literal("branch"), branch: ref, push: z.boolean() }),
 		z.object({ action: z.literal("push"), head: ref }),
+		z.object({
+			action: z.literal("markReady"),
+			prId: ref.optional(),
+			head: ref,
+			number: z.number().int().positive(),
+		}),
+		z.object({
+			action: z.literal("restore"),
+			head: ref,
+			upstream: ref.optional(),
+		}),
+		z.object({ action: z.literal("compare"), head: ref }),
+		z.object({ action: z.literal("update"), head: ref, base: ref }),
+		z.object({
+			action: z.literal("abort"),
+			head: ref,
+			mergeHead: ref,
+			mergeAttempt: ref,
+		}),
+		z.object({ action: z.literal("conflicts"), head: ref.optional() }),
 		CreatePrSchema.extend({ action: z.literal("createPr") }),
 	])
 	.and(
@@ -46,6 +67,17 @@ export const GitResultSchema = z.object({
 	message: z.string(),
 	error: z.boolean().optional(),
 	url: z.string().optional(),
+	comparison: z
+		.object({
+			local: z.string(),
+			remote: z.string(),
+			commits: z.string(),
+			files: z.array(z.string()),
+		})
+		.optional(),
+	conflicts: z.array(z.string()).optional(),
+	mergeHead: z.string().optional(),
+	mergeAttempt: z.string().optional(),
 	preview: z
 		.object({
 			files: z.array(z.string()),

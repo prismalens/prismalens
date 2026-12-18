@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { GitCommand, GitResult } from "@prismalens/contracts";
+import { QueryClientContext } from "@tanstack/react-query";
+import { useContext } from "react";
+import { orpc } from "@/lib/api/orpc-client";
+import { getErrorMessage } from "@/lib/get-error-message";
+
+export function useGitAction() {
+	const client = useContext(QueryClientContext);
+	return async (request: {
+		id: string;
+		repository?: string;
+		command: GitCommand;
+	}): Promise<GitResult> => {
+		const result = await orpc.threads.gitAction
+			.call(request)
+			.catch((e: unknown) => ({ error: true, message: getErrorMessage(e) }));
+		void client?.invalidateQueries({
+			predicate: (q) => JSON.stringify(q.queryKey).includes(request.id),
+		});
+		return result;
+	};
+}

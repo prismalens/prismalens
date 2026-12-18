@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { createHash } from "node:crypto";
-import { mkdtemp, open, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, open, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { rename, rm } from "@prismalens/config/held-files";
@@ -48,6 +48,7 @@ export async function createBranch(cwd: string, branch: string) {
 }
 
 interface Selection {
+	branch?: string;
 	files: string[];
 	revision: string;
 	message: string;
@@ -61,7 +62,7 @@ async function snapshot(cwd: string, selection?: Selection) {
 	const git = (args: string[], input?: string) =>
 		localGit(cwd, args, input, index);
 	try {
-		const branch = (await localGit(cwd, ["branch", "--show-current"])).trim();
+		let branch = (await localGit(cwd, ["branch", "--show-current"])).trim();
 		const head = (
 			await localGit(cwd, ["rev-parse", "--verify", "--quiet", "HEAD"]).catch(
 				(e: unknown) => {
@@ -128,10 +129,34 @@ async function snapshot(cwd: string, selection?: Selection) {
 				await writeFile(messageFile, selection.message + "\n");
 				await hook("prepare-commit-msg", messageFile, "message");
 				await hook("commit-msg", messageFile);
-				if ((await git(["write-tree"])) !== reviewed)
+				const produced = (await git(["write-tree"])).trim();
+				const outside = new Set<string>();
+				const checkPaths = async (from: string, to: string) => {
+					if (from.trim() === to.trim()) return;
+					const changed = await git([
+						"diff-tree",
+						"--no-renames",
+						"--name-only",
+						"-r",
+						"-z",
+						from.trim(),
+						to.trim(),
+					]);
+					for (const path of changed.split("\0"))
+						if (path && !selected.has(path)) outside.add(path);
+				};
+				await checkPaths(reviewed, produced);
+				// Compare the worktree separately so an unstaged write outside the selection also stops the commit.
+				await git(["read-tree", tree.trim()]);
+				await git(["add", "-A", "--", "."]);
+				await checkPaths(tree, await git(["write-tree"]));
+				if (outside.size)
 					throw new LocalRefusal(
-						"A Git hook changed the selection. Review the files again.",
+						"A Git hook changed unselected files: " +
+							[...outside].join(", ") +
+							". Review the files again.",
 					);
+				await git(["read-tree", produced]);
 				const sign = await git(["config", "--bool", "commit.gpgSign"]).catch(
 					(e: unknown) => {
 						if (e instanceof GitSpawnError && e.exitCode === 1) return "";
@@ -142,7 +167,7 @@ async function snapshot(cwd: string, selection?: Selection) {
 					await git(
 						[
 							"commit-tree",
-							reviewed.trim(),
+							produced,
 							...(head ? ["-p", head] : []),
 							...(sign.trim() === "true" ? ["-S"] : []),
 						],
@@ -156,6 +181,17 @@ async function snapshot(cwd: string, selection?: Selection) {
 							e.stderr,
 					);
 				throw e;
+			}
+			if (!branch) {
+				if (!selection.branch)
+					throw new LocalRefusal("Enter a branch name before committing.");
+				if (
+					(await localGit(cwd, ["branch", "--show-current"])).trim() ||
+					(await localGit(cwd, ["rev-parse", "HEAD"])).trim() !== head
+				)
+					throw new LocalRefusal("The branch changed. Review the files again.");
+				await createBranch(cwd, selection.branch);
+				branch = selection.branch;
 			}
 			// Prepare the real index under Git's lock, then advance the ref only from the reviewed parent.
 			const live = resolve(
@@ -227,4 +263,128 @@ export function gitPreview(cwd: string) {
 }
 export async function commitFiles(cwd: string, input: Selection) {
 	await snapshot(cwd, input);
+}
+
+export async function compareTips(cwd: string, local: string, remote: string) {
+	const commits = await localGit(cwd, [
+		"log",
+		"--left-right",
+		"--oneline",
+		"--max-count=100",
+		local + "..." + remote,
+	]);
+	const files = (
+		await localGit(cwd, ["diff", "--name-only", "-z", local, remote])
+	)
+		.split("\0")
+		.filter(Boolean);
+	return {
+		message: local === remote ? "The branch tips match." : "Branch comparison",
+		comparison: { local, remote, commits, files },
+	};
+}
+
+async function mergeIdentity(cwd: string) {
+	const mergeHead = (
+		await localGit(cwd, [
+			"rev-parse",
+			"--verify",
+			"--quiet",
+			"MERGE_HEAD",
+		]).catch((e: unknown) => {
+			if (e instanceof GitSpawnError && e.exitCode === 1) return "";
+			throw e;
+		})
+	).trim();
+	if (!mergeHead) return {};
+	// Git recreates MERGE_HEAD for each merge, even when the parents are identical.
+	const path = (
+		await localGit(cwd, ["rev-parse", "--git-path", "MERGE_HEAD"])
+	).trim();
+	const info = await stat(resolve(cwd, path), { bigint: true });
+	const mergeAttempt = createHash("sha256")
+		.update(
+			[info.dev, info.ino, info.birthtimeNs, info.ctimeNs, info.mtimeNs].join(
+				"/",
+			),
+		)
+		.digest("hex");
+	return { mergeHead, mergeAttempt };
+}
+
+export async function conflictsOf(cwd: string) {
+	const conflicts = (
+		await localGit(cwd, ["diff", "--name-only", "--diff-filter=U", "-z"])
+	)
+		.split("\0")
+		.filter(Boolean);
+	if (!conflicts.length)
+		throw new LocalRefusal("No unresolved files. Refresh the thread.");
+	return {
+		message: "Resolve conflicts",
+		conflicts,
+		...(await mergeIdentity(cwd)),
+	};
+}
+
+export async function abortUpdate(
+	cwd: string,
+	sha: string,
+	mergeHead: string,
+	mergeAttempt: string,
+) {
+	const current = await mergeIdentity(cwd);
+	if (
+		current.mergeHead !== mergeHead ||
+		!mergeAttempt ||
+		current.mergeAttempt !== mergeAttempt ||
+		(await localGit(cwd, ["rev-parse", "ORIG_HEAD"])).trim() !== sha
+	)
+		throw new LocalRefusal("The merge changed. Review the current conflicts.");
+	await localGit(cwd, ["merge", "--abort"]);
+	return { message: "Merge aborted." };
+}
+
+export async function mergeBase(
+	cwd: string,
+	branch: string,
+	sha: string,
+	base: string,
+	remote: string,
+) {
+	if (await localGit(cwd, ["status", "--porcelain", "-z"]))
+		throw new LocalRefusal("Commit or stash your changes before updating.");
+	if (
+		(await localGit(cwd, ["branch", "--show-current"])).trim() !== branch ||
+		(await localGit(cwd, ["rev-parse", "HEAD"])).trim() !== sha
+	)
+		throw new LocalRefusal("The branch changed. Review the new commits.");
+	try {
+		await localGit(cwd, [
+			"merge",
+			"--no-edit",
+			"--no-autostash",
+			"--no-overwrite-ignore",
+			"-m",
+			"Merge " + base + " into " + branch,
+			remote,
+		]);
+		return {
+			message:
+				(await localGit(cwd, ["rev-parse", "HEAD"])).trim() === sha
+					? "Already up to date."
+					: "Updated from " + base + ".",
+		};
+	} catch (e) {
+		if (e instanceof GitSpawnError) {
+			try {
+				return await conflictsOf(cwd);
+			} catch {
+				throw new LocalRefusal(
+					"Git could not finish the merge. Check git status and your merge hooks.",
+				);
+			}
+		}
+		throw e;
+	}
 }

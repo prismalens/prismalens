@@ -6,7 +6,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunLink } from "@/lib/run-links";
-import { BrowserTab } from "./BrowserTab";
+import { BrowserTab, ThreadBrowser } from "./BrowserTab";
+
+const browserStatus = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
+	useBrowserStatus: browserStatus,
+}));
 
 vi.mock("@/components/thread/panel/HostBrowserPane", () => ({
 	HostBrowserPane: ({ threadId }: { threadId: string }) => (
@@ -104,6 +109,36 @@ afterEach(async () => {
 });
 
 describe("BrowserTab", () => {
+	it("waits for the host engine before presenting the desktop address field", async () => {
+		const fake = makeFakeBrowser();
+		window.prismalensDesktop = {
+			platform: "win32",
+			setTheme: vi.fn(),
+			browser: fake.browser as never,
+		};
+		browserStatus.mockReturnValue({ isPending: true });
+		await act(async () => root.render(<ThreadBrowser threadId="run-1" />));
+		expect(
+			container.querySelector('[data-testid="host-browser-pane"]'),
+		).toBeNull();
+		expect(container.querySelector("input")).toBeNull();
+		expect(
+			container.querySelector('[role="status"]')?.getAttribute("aria-label"),
+		).toBe("Loading");
+
+		browserStatus.mockReturnValue({
+			isPending: false,
+			data: { engine: "missing" },
+		});
+		await act(async () => root.render(<ThreadBrowser threadId="run-1" />));
+		expect(
+			container
+				.querySelector('[data-testid="browser-address"]')
+				?.getAttribute("aria-label"),
+		).toBe("Address");
+		expect(fake.go).toHaveBeenCalledWith("state");
+	});
+
 	it("shows external links in a plain web browser without a desktop bridge", async () => {
 		delete window.prismalensDesktop;
 		await act(async () =>

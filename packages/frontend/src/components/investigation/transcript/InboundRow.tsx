@@ -3,16 +3,20 @@
 
 import { shortTime } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { BlockThread } from "@/components/kit/blocks";
 import { Clamp, estimateLines } from "@/components/kit/Clamp";
 import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { surfaceEntries } from "@/components/kit/registry";
 import { Status, type StatusKind } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
+import { SendTurn } from "@/components/thread/send-turn";
 import { Button } from "@/components/ui/button";
+import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { THREAD_LINES } from "@/lib/fold";
+import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	type InboundRow,
 	type InboundTone,
@@ -49,8 +53,42 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 	const quoted = row.prEvents?.length ? "" : inboundText(row);
 	const [open, setOpen] = useState(false);
 	const navigate = useNavigate();
+	const send = useContext(SendTurn);
+	const id = useContext(BlockThread);
+	const [missing, setMissing] = useState(false);
+	async function resend() {
+		let text = row.text;
+		if (text.length >= 500 || !text) {
+			const original = id
+				? await orpc.threads.inboundOriginal
+						.call({
+							id,
+							messageId: row.messageId,
+						})
+						.catch(() => null)
+				: null;
+			if (!original?.text || !original.text.startsWith(text)) {
+				setMissing(true);
+				throw new Error(
+					"The original message is unavailable. Review the excerpt before sending.",
+				);
+			}
+			text = original.text;
+		}
+		setMissing(false);
+		await send?.(text);
+	}
+	const [sending, setSending] = useState(false);
+	const [error, setError] = useState("");
 	const ctx: InboundCtx = {
-		sendAgain: () => compose(inboundText(row)),
+		sendAgain: () => {
+			if (!send || sending) return;
+			setSending(true);
+			setError("");
+			void resend()
+				.catch((e) => setError(getErrorMessage(e)))
+				.finally(() => setSending(false));
+		},
 		openPr: () =>
 			void navigate({
 				to: ".",
@@ -60,7 +98,9 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 					section: `pull-requests:${row.prId}`,
 				}),
 			}),
-		facts: { is: { failed: tone === "failed", pr: !!row.prId } },
+		facts: {
+			is: { sending, failed: tone === "failed" && !!send, pr: !!row.prId },
+		},
 	};
 	// A failed row offers its steps; a waiting or delivered one keeps them in its menu.
 	const next =
@@ -72,6 +112,12 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 				data-testid="transcript-inbound"
 				data-state={row.state}
 			>
+				{error && <p role="alert">{error}</p>}
+				{missing && (
+					<Button variant="text" size="sm" onClick={() => compose(row.text)}>
+						Edit excerpt
+					</Button>
+				)}
 				<div className="flex min-w-0 items-center gap-2 text-meta">
 					{tone === "delivered" ? (
 						<Mark id="inbound" state={row.source} word={source} />
@@ -152,11 +198,12 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 									key={e.id}
 									variant="text"
 									size="sm"
+									disabled={e.disabled}
 									onClick={e.onSelect}
 									data-testid={`inbound-${e.id}`}
 								>
 									{e.icon && <e.icon className="size-3" aria-hidden />}
-									{e.label}
+									{sending && e.id === "sendAgain" ? "Sending..." : e.label}
 								</Button>
 							),
 						)}

@@ -418,11 +418,23 @@ export class GatewayService {
 		const tools = [...state.view.direct, ...state.view.deferred].map(
 			(t) => t.name,
 		);
+		const dottedNames =
+			harness &&
+			HARNESS_REGISTRY[harness as keyof typeof HARNESS_REGISTRY]
+				?.dottedMcpToolNames;
 		return {
 			url: `${base}/api/mcp/runs/${runId}`,
 			token,
 			serverName,
-			promptLine: harnessPromptLine(state.view, serverName),
+			promptLine:
+				harnessPromptLine(state.view, serverName) +
+				(tools.includes("pl_pr_create")
+					? "\nWhen asked to open a pull or merge request, create a local branch if detached, commit the changes and call " +
+						(dottedNames
+							? "tools." + serverName + ".pl_pr_create"
+							: "pl_pr_create") +
+						" directly with {title, head: branchName, base: targetBranch}. It pushes for you. A never-push origin is intentional."
+					: ""),
 			tools,
 			autoAllow: autoAllowed(state.view),
 			connected: () => state.connected,

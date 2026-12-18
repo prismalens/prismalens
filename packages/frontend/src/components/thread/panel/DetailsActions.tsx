@@ -10,7 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { MenuEntry } from "@/components/kit/Menu";
+import { Menu, type MenuEntry } from "@/components/kit/Menu";
 import { entryOf, surfaceEntries } from "@/components/kit/registry";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
@@ -22,6 +22,8 @@ import type { DetailsCtx, EditorChoice } from "./details.actions";
 import type { GitAction } from "./git-action";
 
 const VARIANT: Record<GitAction, "primary" | "secondary" | "danger-fill"> = {
+	update: "primary",
+	compare: "primary",
 	publish: "primary",
 	commit: "primary",
 	createBranch: "secondary",
@@ -51,49 +53,49 @@ export function DetailsActions({
 	ctx: DetailsCtx;
 	primary: GitAction | null;
 }) {
-	const ids = [
-		...new Set([
-			primary,
-			"commit",
-			"createBranch",
-			"publish",
-			"push",
-			"createPr",
-		] as const),
-	];
-	const actions = ids.flatMap((id) => {
-		if (!id) return [];
-		const action = row(entryOf(`details.${id}`, ctx));
-		if (!action) return [];
-		const button = (
-			<Button
-				key={id}
-				size="xs"
-				variant={id === primary ? VARIANT[primary] : "secondary"}
-				aria-disabled={action.disabled}
-				onClick={action.disabled ? undefined : action.onSelect}
-				data-testid="details-git-action"
-				data-action={id}
-			>
-				{action.icon && <action.icon aria-hidden />}
-				{action.label}
-			</Button>
-		);
-		return [
-			action.why ? (
-				<Hint key={id} label={action.why}>
-					{button}
-				</Hint>
-			) : (
-				button
-			),
-		];
-	});
-	return actions.length ? (
+	if (!primary) return null;
+	const id = primary;
+	const action = entryOf(`details.${id}`, ctx);
+	if (!action) return null;
+	const otherGit = (entry: MenuEntry) =>
+		!("separator" in entry) &&
+		entry.id !== primary &&
+		entry.id !== "openFolder" &&
+		entry.id !== "openTerminal";
+	const others = surfaceEntries("thread.details", "context", ctx).some(
+		otherGit,
+	);
+	const button = (
+		<Button
+			size="xs"
+			variant={VARIANT[id]}
+			aria-disabled={action.disabled}
+			onClick={action.disabled ? undefined : action.onSelect}
+			data-testid="details-git-action"
+			data-action={id}
+		>
+			{action.icon && <action.icon aria-hidden />}
+			{action.label}
+		</Button>
+	);
+	return (
 		<div className="flex min-h-7 flex-wrap items-center gap-1 px-2">
-			{actions}
+			{action.why ? <Hint label={action.why}>{button}</Hint> : button}
+			{others && (
+				<Menu
+					label="More Git actions"
+					entries={surfaceEntries("thread.details", "context", ctx).filter(
+						otherGit,
+					)}
+					trigger={
+						<Button variant="secondary" size="xs" aria-label="More Git actions">
+							<ChevronDown aria-hidden />
+						</Button>
+					}
+				/>
+			)}
 		</div>
-	) : null;
+	);
 }
 
 /** The computer's own file manager, by its name there. */

@@ -27,6 +27,7 @@ import {
 	SessionOpeningSchema,
 	SeveritySchema,
 } from "@prismalens/contracts";
+import { repoPath, urlHost } from "../../core/harness/git-credential.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
@@ -93,9 +94,11 @@ export async function newBranchName(
 		.replace(/[^a-z0-9]/gi, "")
 		.slice(0, 6)
 		.toLowerCase();
-	const slug = projectSlug(title ?? "")
-		.slice(0, 32)
-		.replace(/-+$/, "");
+	const words = projectSlug(title ?? "");
+	const slug =
+		words.length <= 32
+			? words
+			: words.slice(0, Math.max(0, words.lastIndexOf("-", 32)));
 	const name = await unblockedBranch(
 		ownBranch(`${slug || "thread"}-${id}`),
 		async (ref) => (await probe(dir, ["show-ref", "--verify", ref])) !== null,
@@ -174,6 +177,26 @@ export class ThreadContextService {
 		private readonly pullRequests: PullRequestsService,
 		private readonly workspaces: RunWorkspacesService,
 	) {}
+
+	async inboundOriginal(id: string, messageId: string) {
+		const message = await this.prisma.threadMessage.findFirst({
+			where: { id: messageId, toId: id },
+			select: { text: true },
+		});
+		if (message) return message;
+		const wake = await this.prisma.threadWake.findFirst({
+			where: {
+				id: messageId,
+				investigationId: id,
+				kind: { in: ["agent", "pr_watch", "pr_status", "cron"] },
+			},
+			select: { payload: true, reason: true },
+		});
+		const summary = safeParseJsonObject(wake?.payload ?? null)?.summary;
+		return {
+			text: typeof summary === "string" ? summary : (wake?.reason ?? null),
+		};
+	}
 
 	async context(id: string, isHost: boolean): Promise<ThreadContext> {
 		const run = await this.prisma.investigation.findUnique({
@@ -322,22 +345,38 @@ export class ThreadContextService {
 			own && raw.repos[0]
 				? await newBranchName(raw.repos[0].dir, runId, title)
 				: null;
-		const hosts = await Promise.all(
+		const dirty = await Promise.all(
+			raw.repos.map((r) =>
+				ws.layout === "folder" || ws.layout === "unmapped"
+					? null
+					: probe(r.dir, [
+							"--no-optional-locks",
+							"status",
+							"--porcelain",
+							"-z",
+						]),
+			),
+		);
+		const remotes = await Promise.all(
 			raw.repos.map(async (r) => {
 				const url =
 					r.sourceKind === "url"
 						? r.url
 						: await originOf(r.dir).catch(() => "");
-				const cli = supported(url);
-				return cli === "gh"
-					? ("github" as const)
-					: cli === "glab"
-						? ("gitlab" as const)
-						: url
-							? ("other" as const)
-							: null;
+				return url;
 			}),
 		);
+		const hosts = remotes.map((url) => {
+			if (urlHost(url) === "bitbucket.org") return "bitbucket" as const;
+			const cli = supported(url);
+			return cli === "gh"
+				? ("github" as const)
+				: cli === "glab"
+					? ("gitlab" as const)
+					: url
+						? ("other" as const)
+						: null;
+		});
 		const tips = await Promise.all(
 			raw.repos.map((r) =>
 				ws.layout === "folder" || ws.layout === "unmapped"
@@ -367,6 +406,11 @@ export class ThreadContextService {
 					name: r.name,
 					branch: tip.detached ? null : (live ?? r.branch ?? null),
 					gitHost: hosts[i],
+					gitRepo:
+						hosts[i] === "github" || hosts[i] === "gitlab"
+							? repoPath(remotes[i] ?? "")
+							: undefined,
+					dirty: dirty[i] == null ? undefined : !!dirty[i],
 					head: r.head,
 					...(r.from ? { from: r.from } : {}),
 					additions: ok ? ok.additions : null,

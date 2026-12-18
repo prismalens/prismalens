@@ -113,6 +113,27 @@ export function holdsRemoved(raw: string, text: string): boolean {
 	return pieces.some((p) => p.length >= 4 && folded.includes(fold(p)));
 }
 
+export function hiddenWorkspaceRepo(r: {
+	name: string;
+	dir: string;
+	url: string;
+	sourceKind: string;
+}) {
+	const raw = r.url ?? r.name;
+	return (
+		shownRepoUrl(r.sourceKind, raw) === UNSHOWN_REPO ||
+		holdsRemoved(raw, r.name + "\0" + r.dir) ||
+		shownRepoName(r.sourceKind, r.name) !== r.name
+	);
+}
+
+export function workspaceRepoName(
+	r: Parameters<typeof hiddenWorkspaceRepo>[0],
+	index: number,
+) {
+	return hiddenWorkspaceRepo(r) ? "repo-" + (index + 1) : r.name;
+}
+
 /** A stored repository name: one a legacy address was named by may be that address (#938). */
 export function shownRepoName(sourceKind: string, name: string): string {
 	if (sourceKind === "folder") return name;
