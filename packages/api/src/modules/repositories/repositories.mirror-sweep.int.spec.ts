@@ -77,6 +77,9 @@ function service(hooks: { validated?: () => Promise<void>; register: () => Promi
 			await hooks.register();
 			return fn(tx);
 		},
+		get withRemoved() {
+			return prisma;
+		},
 	};
 	const credentials = {
 		withAccess: async (_ref: unknown, fn: (cred: GitCredential) => Promise<unknown>) => {
