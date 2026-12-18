@@ -6,7 +6,8 @@
  * disk, and adding the same folder back shows it all again (spec-project-removal row 1). Real SQLite,
  * real HTTP routes; only a lifecycle failure is forced.
  */
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
@@ -161,6 +162,42 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 				where: { repositoryId: p.id, status: { in: ["pending", "running"] } },
 			});
 			expect(live).toBe(0);
+		});
+
+		it("with stopRunning ends the real process a thread's run left running, and then hides the project", async () => {
+			const { runDirFor } = await import("../../src/infrastructure/dispatch/investigation-run.js");
+			const { writeReceipt, recordLeftovers, stampOf } = await import("../../src/infrastructure/dispatch/harness-receipt.js");
+			const p = await project(["running"]);
+			const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], {
+				detached: process.platform !== "win32", // leads its own group on POSIX, as a harness does
+				stdio: "ignore",
+				windowsHide: true,
+			});
+			const pid = child.pid as number;
+			const exited = () => {
+				try {
+					process.kill(pid, 0);
+					return false;
+				} catch (e) {
+					return (e as NodeJS.ErrnoException).code === "ESRCH";
+				}
+			};
+			try {
+				const runDir = runDirFor(p.threads[0]!.id);
+				mkdirSync(runDir, { recursive: true });
+				writeReceipt(runDir, pid, undefined, stampOf(pid));
+				await recordLeftovers(runDir);
+				expect(exited()).toBe(false);
+
+				expect(await remove(p.id, true)).toEqual({ stopped: 1 });
+
+				const deadline = Date.now() + 10_000;
+				while (!exited() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+				expect(exited()).toBe(true);
+				expect(await removedAt(p.id)).toBeInstanceOf(Date);
+			} finally {
+				child.kill("SIGKILL");
+			}
 		});
 
 		it("removes nothing, with 409 'Nothing was removed:' naming each still-live thread, when stopping fails", async () => {
