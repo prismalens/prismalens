@@ -41,7 +41,7 @@ vi.mock(import("./worktree-summary-cache.js"), async (importOriginal) => {
 });
 
 const gitHook = vi.hoisted(() => ({
-	before: null as null | ((args: string[], cwd: string | undefined) => void),
+	before: null as null | ((args: string[], cwd: string | undefined) => void | Promise<void>),
 }));
 
 // Runs `gitHook.before` ahead of every git call the stores make, so a test can fail one.
@@ -49,8 +49,8 @@ vi.mock(import("../../core/harness/git-spawn.js"), async (importOriginal) => {
 	const real = await importOriginal();
 	return {
 		...real,
-		spawnGit: (...[args, opts]: Parameters<typeof real.spawnGit>) => {
-			gitHook.before?.(args, opts.cwd);
+		spawnGit: async (...[args, opts]: Parameters<typeof real.spawnGit>) => {
+			await gitHook.before?.(args, opts.cwd);
 			return real.spawnGit(args, opts);
 		},
 	};
@@ -1888,6 +1888,36 @@ describe("worktree-scopes (#1101 category 16)", () => {
 
 		const text = (repo: string, file: string) =>
 			readFileSync(join(repo === "alpha" ? alpha : beta, file), "utf8");
+
+		it.each(["journal", "rollback"] as const)("keeps the store locked until started %s work settles on sibling failure", async (phase) => {
+			await setup();
+			const repo = multi.repos[0];
+			if (!repo) throw new Error("missing alpha");
+			const store = await openStore(multiCtx.runId, 0, repo, [loc]);
+			const order: string[] = [];
+			let rollingBack = false;
+			let calls = 0;
+			let competitor: Promise<void> | undefined;
+			gitHook.before = async (args) => {
+				if (phase === "rollback" && args.includes("checkout-index") && args.at(-1) === "c.txt") {
+					rollingBack = true;
+					throw new Error("start rollback");
+				}
+				const journal = args.includes("update-ref") && args.at(-2)?.endsWith("/target");
+				if (phase === "journal" ? !journal : !rollingBack || !args.includes("check-attr")) return;
+				if (++calls === 2) throw new Error("sibling failed");
+				if (calls !== 1) return;
+				competitor = withStoreLock(store.gitDir, async () => { order.push("acquired"); });
+				// Give an early rejection a full event-loop turn to release the lock.
+				await new Promise<void>((done) => setImmediate(done));
+				order.push("settled");
+			};
+			const outcome = await turnRevert().catch((e: Error) => e.message);
+			await competitor;
+			expect(order).toEqual(["settled", "acquired"]);
+			expect(calls).toBe(2);
+			expect(outcome).toEqual(phase === "journal" ? "sibling failed" : { state: "refused", reason: "interrupted", block: null, paths: [] });
+		});
 
 		it("a failed second write in beta, after alpha's file and beta's first file were written, rolls back all three files to the turn's end", async () => {
 			await setup();
