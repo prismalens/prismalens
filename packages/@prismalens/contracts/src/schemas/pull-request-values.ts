@@ -22,6 +22,14 @@ export const PR_HOST_TERMS: Record<PrHost, PrHostTerms> = {
 		checks: "jobs",
 		ci: "pipeline",
 	},
+	bitbucket: {
+		changeRequest: "pull request",
+		short: "PR",
+		numberPrefix: "#",
+		check: "build",
+		checks: "builds",
+		ci: "builds",
+	},
 	other: {
 		changeRequest: "pull request",
 		short: "PR",

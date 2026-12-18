@@ -153,7 +153,7 @@ describe("GitActionsService.execute: a user action during a turn", () => {
 });
 
 describe("GitActionsService.supported", () => {
-	it("is false when no repository has a GitHub or GitLab remote", async () => {
+	it("is false when no repository has a GitHub, GitLab or Bitbucket remote", async () => {
 		const h = harness({ url: "https://example.com/acme/shop.git" });
 		expect(await h.service.supported(ID)).toBe(false);
 	});
@@ -181,11 +181,11 @@ describe("GitActionsService.supported", () => {
 		).toBe(false);
 	});
 
-	it("push on an unsupported remote asks for a GitHub or GitLab remote and pushes nothing", async () => {
+	it("push on an unsupported remote asks for a GitHub, GitLab or Bitbucket remote and pushes nothing", async () => {
 		const h = harness({ url: "https://example.com/acme/shop.git" });
 		expect(await h.service.execute(ID, PUSH)).toEqual({
 			error: true,
-			message: "Add a GitHub or GitLab remote first.",
+			message: "Add a GitHub, GitLab or Bitbucket remote first.",
 		});
 		expect(hoisted.pushHead).not.toHaveBeenCalled();
 	});

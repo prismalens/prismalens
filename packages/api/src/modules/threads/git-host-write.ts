@@ -175,6 +175,16 @@ export async function pushHead(
 	}
 }
 
+const bbBranch = z.object({ name: z.string() });
+const bbRequest = z.object({
+	state: z.string(),
+	draft: z.boolean(),
+	source: z.object({
+		branch: bbBranch,
+		repository: z.object({ full_name: z.string() }).nullish(),
+	}),
+	links: z.object({ html: z.object({ href: z.string() }) }).optional(),
+});
 const requestShape = z.object({
 	html_url: z.string().optional(),
 	web_url: z.string().optional(),
@@ -188,19 +198,26 @@ const requestShape = z.object({
 function hostApi(url: string, credential: GitCredential, signal?: AbortSignal) {
 	const host = urlHost(url);
 	const facts = host && codeHostNamed(host)?.facts;
-	if (!facts) throw new GitActionError("Choose a GitHub or GitLab repository.");
+	if (!facts) throw new GitActionError("Choose a supported Git repository.");
 	const api = facts.api.cloud;
 	const github = facts.cli === "gh";
-	const hostName = github ? "GitHub" : "GitLab";
+	const bitbucket = facts.cli === "twg";
+	const hostName = bitbucket ? "Bitbucket" : github ? "GitHub" : "GitLab";
 	const path = repoPath(url);
 	const root =
 		facts.api.cloud +
-		(github
-			? "/repos/" + path.split("/").map(encodeURIComponent).join("/")
-			: "/projects/" + encodeURIComponent(path));
-	const endpoint = github ? "/pulls" : "/merge_requests";
+		(bitbucket
+			? "/repositories/" + path.split("/").map(encodeURIComponent).join("/")
+			: github
+				? "/repos/" + path.split("/").map(encodeURIComponent).join("/")
+				: "/projects/" + encodeURIComponent(path));
+	const endpoint = bitbucket
+		? "/pullrequests"
+		: github
+			? "/pulls"
+			: "/merge_requests";
 	const auth = credential.apiAuthorization(root);
-	if (!auth) throw new WriteDenied();
+	if (!auth && !(bitbucket && credential.twg)) throw new WriteDenied();
 	async function request(
 		route: string,
 		body?: unknown,
@@ -255,7 +272,7 @@ function hostApi(url: string, credential: GitCredential, signal?: AbortSignal) {
 				: "The host declined the request. Check the base and head branches, then retry.",
 		);
 	}
-	return { github, path, endpoint, request, hostName };
+	return { bitbucket, github, path, endpoint, request, hostName };
 }
 
 export async function markReady(
@@ -264,12 +281,45 @@ export async function markReady(
 	number: number,
 	credential: GitCredential,
 ) {
-	const { github, endpoint, request, path } = hostApi(url, credential);
+	const { bitbucket, github, endpoint, request, path } = hostApi(
+		url,
+		credential,
+	);
 	const route = endpoint + "/" + number;
-	const current = await request(route);
+	const current =
+		bitbucket && credential.twg
+			? await credential.twg(["prs", "get", String(number), "--repo", path])
+			: await request(route);
 	const stale = new GitActionError(
 		"Check that the request is open and belongs to this branch.",
 	);
+	if (bitbucket) {
+		if (current === null) throw new WriteDenied();
+		const pr = bbRequest.parse(current);
+		if (
+			pr.source.repository?.full_name.toLowerCase() !== path.toLowerCase() ||
+			pr.source.branch.name !== head ||
+			pr.state !== "OPEN"
+		)
+			throw stale;
+		if (!pr.draft) return;
+		const updated = credential.twg
+			? await credential.twg([
+					"prs",
+					"update",
+					"--repo",
+					path,
+					"--pull-request",
+					String(number),
+					"--ready",
+				])
+			: await request(route, { draft: false }, "PUT");
+		if (!z.object({ draft: z.literal(false) }).safeParse(updated).success)
+			throw new GitActionError(
+				"Bitbucket did not confirm the request is ready. Refresh and check its draft status.",
+			);
+		return;
+	}
 	if (github) {
 		const pr = z
 			.object({
@@ -392,34 +442,116 @@ export async function openRequest(
 	credential: GitCredential,
 	signal?: AbortSignal,
 ) {
-	const { github, path, endpoint, request, hostName } = hostApi(
+	const { bitbucket, github, path, endpoint, request, hostName } = hostApi(
 		url,
 		credential,
 		signal,
 	);
 	const { title, body, draft, labels, head, base } = input;
-	const query = github
+	const query = bitbucket
 		? new URLSearchParams({
-				state: "open",
-				head: path.split("/")[0] + ":" + head,
-				base,
+				q:
+					'state="OPEN" AND source.branch.name=' +
+					JSON.stringify(head) +
+					" AND destination.branch.name=" +
+					JSON.stringify(base),
 			})
-		: new URLSearchParams({
-				state: "opened",
-				source_branch: head,
-				target_branch: base,
-			});
+		: github
+			? new URLSearchParams({
+					state: "open",
+					head: path.split("/")[0] + ":" + head,
+					base,
+				})
+			: new URLSearchParams({
+					state: "opened",
+					source_branch: head,
+					target_branch: base,
+				});
 	// A lost create response or a failed link must resume with the existing request.
-	const lookup = async (timeout?: number) =>
-		z
+	const lookup = async (timeout?: number) => {
+		if (bitbucket) {
+			const rows = credential.twg
+				? await credential.twg(
+						[
+							"prs",
+							"query",
+							"--repo",
+							path,
+							"--source=" + head,
+							"--dest=" + base,
+						],
+						signal,
+					)
+				: z
+						.object({ values: z.array(z.unknown()) })
+						.parse(
+							await request(
+								endpoint + "?" + query,
+								undefined,
+								"GET",
+								false,
+								timeout,
+							),
+						).values;
+			if (rows === null) throw new WriteDenied();
+			const found = z
+				.array(
+					bbRequest.pick({ draft: true, links: true }).extend({
+						source: z.object({
+							repository: z.object({ full_name: z.string() }).nullish(),
+						}),
+					}),
+				)
+				.parse(rows)
+				.find(
+					(p) =>
+						p.source.repository?.full_name.toLowerCase() === path.toLowerCase(),
+				);
+			return found
+				? requestShape.parse({
+						html_url: found.links?.html.href,
+						draft: found.draft,
+					})
+				: undefined;
+		}
+		return z
 			.array(requestShape)
 			.parse(
 				await request(endpoint + "?" + query, undefined, "GET", false, timeout),
 			)
 			.find((r) => github || r.source_project_id === r.target_project_id);
+	};
 	const existing = await lookup();
-	const create = async () =>
-		requestShape.parse(
+	const create = async () => {
+		if (bitbucket) {
+			const created = credential.twg
+				? await credential.twg(
+						[
+							"prs",
+							"create",
+							"--repo",
+							path,
+							"--source=" + head,
+							"--dest=" + base,
+							"--title=" + title,
+							"--description=" + body,
+							...(draft ? ["--draft"] : []),
+						],
+						signal,
+					)
+				: await request(endpoint, {
+						title,
+						description: body,
+						draft,
+						source: { branch: { name: head } },
+						destination: { branch: { name: base } },
+					});
+			return requestShape.parse({
+				html_url: bbRequest.pick({ links: true }).parse(created).links?.html
+					.href,
+			});
+		}
+		return requestShape.parse(
 			await request(
 				endpoint,
 				github
@@ -434,6 +566,7 @@ export async function openRequest(
 						},
 			),
 		);
+	};
 	const recover = async (error: unknown) => {
 		if (error instanceof GitActionError || error instanceof WriteDenied)
 			throw error;
@@ -443,7 +576,7 @@ export async function openRequest(
 			const found = await lookup(2000).catch(() => undefined);
 			if (found) return found;
 		}
-		const kind = github ? "pull request" : "merge request";
+		const kind = github || bitbucket ? "pull request" : "merge request";
 		throw new GitActionError(
 			hostName +
 				" failed to confirm the " +
@@ -454,7 +587,7 @@ export async function openRequest(
 		);
 	};
 	const pr = existing ?? (await create().catch(recover));
-	const link = github ? pr.html_url : pr.web_url;
+	const link = github || bitbucket ? pr.html_url : pr.web_url;
 	if (!link)
 		throw new GitActionError(
 			"Could not read the request URL. Retry to find it.",
@@ -467,7 +600,7 @@ export async function openRequest(
 				" status were kept."
 			: "",
 		applyLabels: async () => {
-			if (!github && existing && labels.length)
+			if (!bitbucket && !github && existing && labels.length)
 				await request(
 					endpoint + "/" + pr.iid,
 					{ add_labels: labels.join(",") },

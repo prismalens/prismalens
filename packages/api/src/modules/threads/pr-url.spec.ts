@@ -22,7 +22,7 @@ describe("parsePrUrl", () => {
 		],
 		[
 			"https://bitbucket.org/team/repo/pull-requests/3",
-			{ shape: "other", repo: "team/repo", number: 3 },
+			{ shape: "bitbucket", repo: "team/repo", number: 3, url: "https://bitbucket.org/team/repo/pull-requests/3" },
 		],
 	])("reads %s", (url, want) => {
 		expect(parsePrUrl(url)).toMatchObject(want);
@@ -80,6 +80,7 @@ describe("trust (#1024 decision 2)", () => {
 		expect(apiBase({ host: "gitlab.example.com", shape: "gitlab" })).toBe(
 			"https://gitlab.example.com/api/v4",
 		);
+		expect(apiBase({ host: "bitbucket.org", shape: "bitbucket" })).toBe("https://api.bitbucket.org/2.0");
 		expect(apiBase({ host: "bitbucket.org", shape: "other" })).toBeNull();
 	});
 

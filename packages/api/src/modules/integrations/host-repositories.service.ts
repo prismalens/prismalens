@@ -78,6 +78,13 @@ export class HostRepositoriesService {
 				pick: first.connectionId,
 			});
 		}
+		// Workspace and repository access tokens can list repositories without access to /user.
+		if (
+			host === "bitbucket.org" &&
+			!cred.twg &&
+			!cred.apiAuthorization("https://api.bitbucket.org/2.0")
+		)
+			cred = await this.credentials.resolveForUse({ ...ref, pick: null });
 		const id = cred.display.connectionId;
 		const fields = id
 			? (await this.credentials.tokenFor(probe, id))?.fields

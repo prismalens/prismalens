@@ -232,7 +232,7 @@ export interface EnvGitToken {
 
 /**
  * The env token for `host` (#848): github.com takes GH_TOKEN then GITHUB_TOKEN, the host
- * named by GH_HOST the enterprise pair, gitlab.com or GITLAB_HOST GITLAB_TOKEN; Bitbucket none.
+ * named by GH_HOST the enterprise pair, gitlab.com or GITLAB_HOST GITLAB_TOKEN; bitbucket.org TWG_BBC_TOKEN.
  */
 export function envTokenFor(
 	host: string,
@@ -246,6 +246,7 @@ export function envTokenFor(
 		return null;
 	};
 	const h = host.toLowerCase();
+	if (h === "bitbucket.org") return first("TWG_BBC_TOKEN");
 	if (h === "github.com") return first("GH_TOKEN", "GITHUB_TOKEN");
 	if (env.GH_HOST && normalizeGitHost(env.GH_HOST) === h)
 		return first("GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN");
@@ -274,6 +275,7 @@ export function helperLabel(value: string): string {
  */
 export class GitCredential {
 	readonly display: GitCredentialDisplay;
+	readonly twg?: (args: string[], signal?: AbortSignal) => Promise<unknown>;
 	/** The URL git will contact after `insteadOf`; the header is scoped to its host. */
 	readonly effectiveUrl?: string;
 	#token?: string;
@@ -287,10 +289,12 @@ export class GitCredential {
 			effectiveUrl?: string;
 			host?: string;
 			machineToken?: string;
+			twg?: GitCredential["twg"];
 			useHelper?: boolean;
 		} = {},
 	) {
 		this.display = display;
+		if (opts.host === "bitbucket.org" && opts.twg) this.twg = opts.twg;
 		if (opts.effectiveUrl) this.effectiveUrl = opts.effectiveUrl;
 		this.#token =
 			display.source === "machine" && opts.host
@@ -328,8 +332,14 @@ export class GitCredential {
 		}
 		if (url.protocol !== "https:") return undefined;
 		const member = codeHostFor(this.#host);
-		const api = new URL(apiBaseOf(member, this.#host)).host;
-		if (url.host.toLowerCase() !== api) return undefined;
+		const api = new URL(apiBaseOf(member, this.#host));
+		if (url.origin !== api.origin) return undefined;
+		if (
+			api.pathname !== "/" &&
+			url.pathname !== api.pathname &&
+			!url.pathname.startsWith(api.pathname + "/")
+		)
+			return undefined;
 		return applyAuth(schemeOf(member).apply, { token: this.#token })?.value;
 	}
 

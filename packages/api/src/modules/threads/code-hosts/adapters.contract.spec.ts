@@ -32,6 +32,13 @@ const req = (impl: typeof fetch, base: string) =>
 		maxBytes: 1024 * 1024,
 	});
 
+describe("code-host registry", () => {
+	it("holds an adapter for every contract fixture and a fixture for every adapter", () => {
+		expect(Object.keys(CODE_HOSTS).sort()).toEqual(Object.keys(CONTRACT_FIXTURES).sort());
+		expect(Object.keys(CODE_HOSTS)).toContain("bitbucket");
+	});
+});
+
 describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (adapter) => {
 	const fixture = CONTRACT_FIXTURES[adapter.kind];
 
@@ -88,7 +95,28 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		expect(summary).toEqual(fixture.reviewThreads);
 	});
 
-	it("reads check log returning expected step and last line", async () => {
+	it.skipIf(!fixture.ciLinkOnly)(
+		"reads no checks and sends no request for a log, pointing the reader to the host's page",
+		async () => {
+			const host = fakeHost(fixture.routes());
+			const client = req(host.impl, fixture.apiBase);
+			const locate = vi.fn();
+			const download = vi.fn();
+			const result = await adapter.readCheckLog(
+				{ req: client, apiBase: fixture.apiBase, locate, download },
+				fixture.repo,
+				fixture.checkRun,
+			);
+			expect(result.step).toBeNull();
+			expect(result.lines).toEqual([]);
+			expect(result.unavailable).toMatch(/\S/);
+			expect(host.calls).toEqual([]);
+			expect(locate).not.toHaveBeenCalled();
+			expect(download).not.toHaveBeenCalled();
+		},
+	);
+
+	it.skipIf(!!fixture.ciLinkOnly)("reads check log returning expected step and last line", async () => {
 		const host = fakeHost(fixture.routes());
 		const client = req(host.impl, fixture.apiBase);
 		const locate = vi.fn(async () => ({
@@ -296,7 +324,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		});
 	});
 
-	it("returns LOG_UNAVAILABLE.noAccess when check log request answers 401", async () => {
+	it.skipIf(!!fixture.ciLinkOnly)("returns LOG_UNAVAILABLE.noAccess when check log request answers 401", async () => {
 		const host = fakeHost(fixture.checkLogUnauthorizedRoute);
 		const client = req(host.impl, fixture.apiBase);
 		const locate = vi.fn();
@@ -311,7 +339,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		expect(result.unavailable).toBe(LOG_UNAVAILABLE.noAccess);
 	});
 
-	it("returns LOG_UNAVAILABLE.gone when check log trace or download answers 404", async () => {
+	it.skipIf(!!fixture.ciLinkOnly)("returns LOG_UNAVAILABLE.gone when check log trace or download answers 404", async () => {
 		const host = fakeHost(fixture.checkLogNotFoundRoute);
 		const client = req(host.impl, fixture.apiBase);
 		const locate = vi.fn(async () => ({ status: 404, location: null }));
@@ -330,8 +358,8 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		const client = req(host.impl, fixture.apiBase);
 		const read = await adapter.read(client, fixture.repo, fixture.number, {});
 		expect(read.state).toBe("open");
-		expect(read.conflicts).toBe(true);
-		expect(read.review).toBe("review_required");
+		expect(read.conflicts).toBe(fixture.conflictsKnown === false ? null : true);
+		expect(read.review).toBe(fixture.openReview ?? "review_required");
 	});
 
 	it("reads closed change request with clean merge and review status", async () => {
@@ -339,7 +367,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		const client = req(host.impl, fixture.apiBase);
 		const read = await adapter.read(client, fixture.repo, fixture.number, {});
 		expect(read.state).toBe("closed");
-		expect(read.conflicts).toBe(false);
+		expect(read.conflicts).toBe(fixture.conflictsKnown === false ? null : false);
 		expect(read.review).toBe(fixture.closedReviewStatus);
 	});
 
@@ -372,6 +400,43 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		}));
 		expect(mapped).toEqual(fixture.expectedVerdictActivity);
 	});
+
+	it.skipIf(adapter.kind !== "bitbucket")(
+		"finds a change request by branch with a q filter on the open source branch, and reads the viewer from GET /user",
+		async () => {
+			const host = fakeHost(fixture.routes());
+			const client = req(host.impl, fixture.apiBase);
+			await adapter.findByBranch(client, fixture.repo, fixture.branch);
+			const lookup = new URL(host.calls[0]!.url);
+			expect(lookup.origin + lookup.pathname).toBe(
+				"https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests",
+			);
+			const q = (lookup.searchParams.get("q") ?? "").replace(/\s+/g, "");
+			expect(q).toContain('source.branch.name="feature"');
+
+			const viewerHost = fakeHost(fixture.viewerRoute("alice"));
+			await adapter.readViewer(req(viewerHost.impl, fixture.apiBase), {});
+			expect(new URL(viewerHost.calls[0]!.url).pathname).toBe("/2.0/user");
+		},
+	);
+
+	it.skipIf(adapter.kind !== "bitbucket")(
+		"reads a draft pull request as draft and a merged or declined one by its state",
+		async () => {
+			const draft = fakeHost({
+				"/2.0/repositories/team/repo/pullrequests/12": {
+					body: { id: 12, state: "OPEN", draft: true, source: { commit: { hash: "a".repeat(40) } }, participants: [] },
+				},
+			});
+			expect((await adapter.read(req(draft.impl, fixture.apiBase), fixture.repo, 12, {})).state).toBe("draft");
+			const merged = fakeHost({
+				"/2.0/repositories/team/repo/pullrequests/12": {
+					body: { id: 12, state: "MERGED", draft: false, source: { commit: { hash: "a".repeat(40) } }, participants: [] },
+				},
+			});
+			expect((await adapter.read(req(merged.impl, fixture.apiBase), fixture.repo, 12, {})).state).toBe("merged");
+		},
+	);
 
 	it.skipIf(adapter.kind !== "github")(
 		"rejects GraphQL reply with scope, locked, or rejected failure from GraphQL errors payload",

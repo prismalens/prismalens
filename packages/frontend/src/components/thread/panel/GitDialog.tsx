@@ -236,7 +236,7 @@ function GitForm({
 									? "Enter a commit message."
 									: ""
 						: action !== "createBranch" && !p.host
-							? "Add a GitHub or GitLab remote first."
+							? "Add a GitHub, GitLab or Bitbucket remote first."
 							: branchForm
 								? !branch.trim()
 									? "Enter a branch name."

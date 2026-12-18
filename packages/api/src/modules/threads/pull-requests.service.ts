@@ -74,6 +74,7 @@ import {
 	gitDirOf,
 	setRemoteHead,
 } from "../investigations/remote-heads.js";
+import { twgReads } from "./code-hosts/bitbucket.js";
 import { hostPlain } from "./code-hosts/common.js";
 import { codeHost } from "./code-hosts/registry.js";
 import { liveBranch } from "./fix-git.js";
@@ -750,7 +751,17 @@ export class PullRequestsService implements OnModuleInit {
 		base: string,
 		remote: Remote,
 	): Promise<AuthenticatedRequestFn> {
-		const authorization = await this.authorizationFor(remote);
+		const credential = await this.credentialFor(remote);
+		if (
+			credential?.twg &&
+			remote.host === "bitbucket.org" &&
+			base === "https://api.bitbucket.org/2.0"
+		)
+			return twgReads(remote.repo, credential.twg);
+		const authorization = credential?.authorization(
+			"https://" + remote.host + "/",
+			"bearer",
+		);
 		return sourceRequestFn(
 			base,
 			{
@@ -768,10 +779,9 @@ export class PullRequestsService implements OnModuleInit {
 		);
 	}
 
-	private async authorizationFor(remote: Remote): Promise<string | undefined> {
+	private async credentialFor(remote: Remote) {
 		try {
-			const cred = await this.credentials.remoteCredential(remote.ref);
-			return cred.authorization(`https://${remote.host}/`, "bearer");
+			return await this.credentials.remoteCredential(remote.ref);
 		} catch (e) {
 			if (e instanceof GitFailure) throw e;
 			// The machine-git and public tiers read a public repository without a header.
@@ -1234,7 +1244,10 @@ export class PullRequestsService implements OnModuleInit {
 		const base = host.apiBase(pr.host);
 		try {
 			const req = await this.requestFn(base, remote);
-			const authorization = await this.authorizationFor(remote);
+			const authorization = (await this.credentialFor(remote))?.authorization(
+				"https://" + remote.host + "/",
+				"bearer",
+			);
 			const doFetch = this.fetchImpl ?? fetch;
 			return await host.readCheckLog(
 				{

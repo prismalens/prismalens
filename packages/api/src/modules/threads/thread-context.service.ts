@@ -407,7 +407,9 @@ export class ThreadContextService {
 					branch: tip.detached ? null : (live ?? r.branch ?? null),
 					gitHost: hosts[i],
 					gitRepo:
-						hosts[i] === "github" || hosts[i] === "gitlab"
+						hosts[i] === "github" ||
+						hosts[i] === "gitlab" ||
+						hosts[i] === "bitbucket"
 							? repoPath(remotes[i] ?? "")
 							: undefined,
 					dirty: dirty[i] == null ? undefined : !!dirty[i],

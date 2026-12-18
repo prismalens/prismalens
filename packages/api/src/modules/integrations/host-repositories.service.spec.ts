@@ -73,7 +73,7 @@ describe("HostRepositoriesService", () => {
 			fields: { workspace: "acme-team" },
 		}));
 		await s.list({ host: "bitbucket.org", page: 2 });
-		expect(credentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/_/_", "c1");
+		expect(credentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/", "c1");
 		const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
 		expect(url).toBe("https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=100");
 		expect(new Headers(init.headers).get("authorization")).toBe("Bearer bb-tok");

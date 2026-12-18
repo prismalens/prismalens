@@ -106,10 +106,13 @@ describe("details git actions", () => {
 		expect(visible(host)).toEqual(["push:Push"]);
 	});
 
-	it("shows Create PR for a pushed branch with no PR", async () => {
-		const host = await show({ dirty: false, ahead: 0, gitHost: "github" });
-		expect(visible(host)).toEqual(["createPr:Create PR"]);
-	});
+	it.each(["github", "bitbucket"] as const)(
+		"shows Create PR for a pushed %s branch with no PR",
+		async (gitHost) => {
+			const host = await show({ dirty: false, ahead: 0, gitHost });
+			expect(visible(host)).toEqual(["createPr:Create PR"]);
+		},
+	);
 
 	it("shows Publish for a branch with no remote", async () => {
 		const host = await show(
@@ -154,7 +157,7 @@ describe("details git actions without a supported host", () => {
 	const hosts: [string, Work["gitHost"]][] = [
 		["missing gitHost", undefined],
 		["other host", "other"],
-		["bitbucket", "bitbucket"],
+
 		["no remote", null],
 	];
 	for (const [name, gitHost] of hosts) {

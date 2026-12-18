@@ -21,6 +21,9 @@ export const bitbucket = defineCodeHost({
 	],
 	facts: {
 		host: "bitbucket.org",
+		cli: "twg",
+		installCli:
+			"https://developer.atlassian.com/cloud/twg-cli/getting-started/installation/",
 		api: { cloud: "https://api.bitbucket.org/2.0" },
 		tokenPage: "https://id.atlassian.com/manage-profile/security/api-tokens",
 		fields: [
@@ -28,7 +31,7 @@ export const bitbucket = defineCodeHost({
 				name: "token",
 				label: "Token",
 				description:
-					"An Atlassian API token with read:repository:bitbucket and read:workspace:bitbucket, or a workspace, project or repository access token with Repositories: read.",
+					"An Atlassian API token with read:repository:bitbucket and read:workspace:bitbucket, or a workspace, project or repository access token with Repositories: read. To push and manage pull requests, also grant repository write and pull request read and write.",
 				secret: true,
 				required: true,
 			},

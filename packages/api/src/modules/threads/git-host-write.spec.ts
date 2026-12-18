@@ -7,6 +7,7 @@ import type { GitCredential } from "../../core/harness/git-credential.js";
 import { GitSpawnError } from "../../core/harness/git-spawn.js";
 import {
 	GitActionError,
+	markReady,
 	openRequest,
 	publishRepository,
 	pushHead,
@@ -147,10 +148,10 @@ describe("openRequest on GitHub", () => {
 		);
 	});
 
-	it("rejects a non-GitHub/GitLab host without any request", async () => {
+	it("rejects an unsupported host without any request", async () => {
 		await expect(
 			openRequest("https://example.org/acme/shop.git", input(), credential()),
-		).rejects.toThrow("Choose a GitHub or GitLab repository.");
+		).rejects.toThrow("Choose a supported Git repository.");
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
@@ -266,6 +267,156 @@ describe("openRequest on GitLab", () => {
 		await expect(openRequest(URL_, input(), credential())).rejects.toThrow(
 			"Could not read the request URL.",
 		);
+	});
+});
+
+describe("openRequest on Bitbucket", () => {
+	const URL_ = "https://bitbucket.org/team/repo.git";
+	const API = "https://api.bitbucket.org/2.0/repositories/team/repo";
+	const PR = "https://bitbucket.org/team/repo/pull-requests/7";
+	const created = (over: Record<string, unknown> = {}) => ({
+		id: 7,
+		links: { html: { href: PR } },
+		draft: false,
+		source: { repository: { full_name: "team/repo" } },
+		...over,
+	});
+
+	it("looks up open pull requests by branch with q, then posts title, description, draft and both branch names", async () => {
+		fetchMock.mockResolvedValueOnce(json({ values: [] })).mockResolvedValueOnce(json(created()));
+		const cred = credential();
+		const out = await openRequest(URL_, input({ draft: true }), cred);
+		expect(out.link).toBe(PR);
+		const [lookup, create] = calls();
+		const q = (new URL(lookup!.url).searchParams.get("q") ?? "").replace(/\s+/g, "");
+		expect(lookup).toMatchObject({
+			method: "GET",
+			headers: { Authorization: "Bearer tok", "Content-Type": "application/json" },
+			body: undefined,
+		});
+		expect(lookup!.url.startsWith(`${API}/pullrequests?`)).toBe(true);
+		expect(q).toContain('source.branch.name="feat"');
+		expect(q).toContain('destination.branch.name="main"');
+		expect(q).toContain('state="OPEN"');
+		expect(create).toMatchObject({
+			method: "POST",
+			url: `${API}/pullrequests`,
+			headers: { Authorization: "Bearer tok" },
+		});
+		expect(create!.body).toEqual({
+			title: "Fix pool",
+			description: "Body text",
+			draft: true,
+			source: { branch: { name: "feat" } },
+			destination: { branch: { name: "main" } },
+		});
+		expect(vi.mocked(cred.apiAuthorization).mock.calls[0]?.[0]).toMatch(
+			/^https:\/\/api\.bitbucket\.org\/2\.0\//,
+		);
+	});
+
+	it("reuses the same-repository open pull request, creating nothing", async () => {
+		fetchMock.mockResolvedValueOnce(json({ values: [created({ id: 3 })] }));
+		const out = await openRequest(URL_, input(), credential());
+		expect(out.link).toBe(PR);
+		expect(calls()).toHaveLength(1);
+		expect(calls()[0]?.method).toBe("GET");
+	});
+
+	it("ignores a fork's pull request and creates its own", async () => {
+		fetchMock
+			.mockResolvedValueOnce(
+				json({ values: [created({ source: { repository: { full_name: "fork/repo" } } })] }),
+			)
+			.mockResolvedValueOnce(json(created()));
+		await openRequest(URL_, input(), credential());
+		expect(calls().map((c) => c.method)).toEqual(["GET", "POST"]);
+	});
+
+	it("sends no label request: Bitbucket has none", async () => {
+		fetchMock.mockResolvedValueOnce(json({ values: [] })).mockResolvedValueOnce(json(created()));
+		const out = await openRequest(URL_, input({ labels: ["bug"] }), credential());
+		await out.applyLabels();
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("fails when the created pull request has no html link", async () => {
+		fetchMock.mockResolvedValueOnce(json({ values: [] })).mockResolvedValueOnce(json({ id: 7 }));
+		await expect(openRequest(URL_, input(), credential())).rejects.toThrow(
+			"Could not read the request URL.",
+		);
+	});
+
+	it("denies writing with no request when the credential has no authorization", async () => {
+		await expect(openRequest(URL_, input(), credential(null))).rejects.toBeInstanceOf(WriteDenied);
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		[401, WriteDenied, ""],
+		[403, WriteDenied, ""],
+		[404, GitActionError, "Repository missing, renamed or inaccessible. Check its URL and account."],
+	])("maps status %s to the right error", async (status, cls, message) => {
+		fetchMock.mockResolvedValueOnce(new Response("nope", { status }));
+		const err = await openRequest(URL_, input(), credential()).catch((e) => e);
+		expect(err.constructor).toBe(cls);
+		expect(err.message).toBe(message);
+	});
+
+	it("names Bitbucket, not GitLab, when the host declines", async () => {
+		fetchMock
+			.mockResolvedValueOnce(json({ values: [] }))
+			.mockResolvedValueOnce(json({ type: "error", error: { message: "bad branch" } }, 400));
+		const err = await openRequest(URL_, input(), credential()).catch((e) => e);
+		expect(err.message).toMatch(/^Bitbucket declined the request/);
+		expect(err.message).toContain("bad branch");
+	});
+});
+
+describe("markReady on Bitbucket", () => {
+	const URL_ = "https://bitbucket.org/team/repo.git";
+	const ROUTE = "https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests/7";
+	const pr = (over: Record<string, unknown> = {}) => ({
+		id: 7,
+		state: "OPEN",
+		draft: true,
+		source: { branch: { name: "feat" }, repository: { full_name: "team/repo" } },
+		destination: { repository: { full_name: "team/repo" } },
+		...over,
+	});
+	const stale = "Check that the request is open and belongs to this branch.";
+
+	it("reads the pull request, then PUTs only draft:false to the same route", async () => {
+		fetchMock.mockResolvedValueOnce(json(pr())).mockResolvedValueOnce(json(pr({ draft: false })));
+		await markReady(URL_, "feat", 7, credential());
+		const [get, put] = calls();
+		expect(get).toMatchObject({ method: "GET", url: ROUTE });
+		expect(put).toMatchObject({ method: "PUT", url: ROUTE, headers: { Authorization: "Bearer tok" } });
+		expect(put!.body).toEqual({ draft: false });
+	});
+
+	it("sends nothing after the read when the pull request is already ready", async () => {
+		fetchMock.mockResolvedValueOnce(json(pr({ draft: false })));
+		await markReady(URL_, "feat", 7, credential());
+		expect(calls().map((c) => c.method)).toEqual(["GET"]);
+	});
+
+	it.each([
+		["another branch", { source: { branch: { name: "other" }, repository: { full_name: "team/repo" } } }],
+		["a fork source", { source: { branch: { name: "feat" }, repository: { full_name: "fork/repo" } } }],
+		["a merged pull request", { state: "MERGED" }],
+		["a declined pull request", { state: "DECLINED" }],
+	])("refuses %s and sends no update", async (_why, over) => {
+		fetchMock.mockResolvedValueOnce(json(pr(over)));
+		const err = await markReady(URL_, "feat", 7, credential()).catch((e) => e);
+		expect(err.constructor).toBe(GitActionError);
+		expect(err.message).toBe(stale);
+		expect(calls().map((c) => c.method)).toEqual(["GET"]);
+	});
+
+	it("fails when the host still shows a draft after the update", async () => {
+		fetchMock.mockResolvedValueOnce(json(pr())).mockResolvedValueOnce(json(pr()));
+		await expect(markReady(URL_, "feat", 7, credential())).rejects.toBeInstanceOf(GitActionError);
 	});
 });
 
