@@ -838,6 +838,15 @@ export class AcpAdapter {
 		return { kind: "agent_drift", ...this.base(), ...drift };
 	}
 
+	turnReverted(
+		result: Pick<
+			Extract<CanonicalEvent, { kind: "turn_reverted" }>,
+			"turn" | "repo" | "from" | "result"
+		>,
+	): CanonicalEvent {
+		return { kind: "turn_reverted", ...this.base(), ...result };
+	}
+
 	/** What one turn consumed, as the agent reported it (#1101). */
 	turnUsage(usage: TurnUsage): CanonicalEvent {
 		return { kind: "turn_usage", ...this.base(), usage };

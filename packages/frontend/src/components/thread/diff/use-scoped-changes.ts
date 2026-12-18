@@ -128,6 +128,8 @@ const REFUSED_WORDS: Record<
 	blocked: "Revert is not available here.",
 	"no-snapshot": "Nothing to revert for this.",
 	linked: "A linked file or folder is in the way, so nothing was written.",
+	interrupted:
+		"Some files may have changed. Open Changes and choose Restore files before trying again.",
 	"not-a-hunk": "Revert the whole file for this change.",
 	unavailable: "The worktree is not available.",
 };

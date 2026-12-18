@@ -25,7 +25,7 @@ vi.mock("./GitDialog", () => ({
 interface Work {
 	dirty: boolean;
 	ahead: number | null;
-	gitHost: "github" | null;
+	gitHost: "github" | "other" | "bitbucket" | null | undefined;
 }
 
 const contextOf = (w: Work) =>
@@ -137,4 +137,31 @@ describe("details git actions", () => {
 		);
 		expect(items).not.toContain("Commit");
 	});
+});
+
+describe("details git actions without a supported host", () => {
+	const menuItems = async (host: HTMLElement) => {
+		await act(async () => {
+			more(host)?.dispatchEvent(
+				new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+			);
+			more(host)?.click();
+		});
+		return [...document.body.querySelectorAll('[role="menuitem"]')].map(
+			(i) => i.textContent,
+		);
+	};
+	const hosts: [string, Work["gitHost"]][] = [
+		["missing gitHost", undefined],
+		["other host", "other"],
+		["bitbucket", "bitbucket"],
+		["no remote", null],
+	];
+	for (const [name, gitHost] of hosts) {
+		it(`never offers Create PR for ${name}`, async () => {
+			const host = await show({ dirty: false, ahead: 0, gitHost });
+			expect(visible(host).filter((v) => v.startsWith("createPr"))).toEqual([]);
+			expect(await menuItems(host)).not.toContain("Create PR");
+		});
+	}
 });

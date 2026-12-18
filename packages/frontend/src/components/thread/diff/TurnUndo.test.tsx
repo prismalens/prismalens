@@ -146,4 +146,27 @@ describe("TurnUndo with no end snapshot", () => {
 		);
 		expect(app.container.querySelector("button")).toBeNull();
 	});
+
+	it("with Alpha selected, says the end was not saved when only Beta's snapshot is missing", async () => {
+		const [ok] = changes.repos;
+		const app = await renderWithApp(
+			<TurnUndo runId="run-1" turnId={4} repo="alpha" />,
+			{
+				api: {
+					"investigations.getChanges": {
+						repos: [
+							{ ...ok, repo: "alpha" },
+							{ state: "unavailable", repo: "beta", reason: "no-snapshot" },
+						],
+					} as WorktreeChanges,
+				},
+			},
+		);
+		await vi.waitFor(() =>
+			expect(app.container.textContent).toContain(
+				"Can't undo: the end of this turn was not saved",
+			),
+		);
+		expect(app.container.querySelector("button")).toBeNull();
+	});
 });

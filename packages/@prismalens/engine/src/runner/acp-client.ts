@@ -99,7 +99,7 @@ export type AcpStreamItem =
 			/** The policy answered at once: no `permission_asked` came before it (#673 w21). */
 			sync?: boolean;
 	  }
-	| { kind: "done"; stopReason: string; usage?: TurnUsage }
+	| { kind: "done"; stopReason: string; forced?: true; usage?: TurnUsage }
 	| {
 			kind: "error";
 			message: string;
@@ -1377,7 +1377,7 @@ export class AcpSession {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
 			this.turnOpen = false;
-			this.push({ kind: "done", stopReason: "cancelled" });
+			this.push({ kind: "done", stopReason: "cancelled", forced: true });
 			void this.close();
 		}, CANCEL_GRACE_MS);
 		this.cancelTimer.unref?.();

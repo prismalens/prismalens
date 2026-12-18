@@ -18,6 +18,7 @@ export const threadDetails = defineSurface({
 			"details.push",
 			"details.createPr",
 			"details.fixChecks",
+			"details.editChecks",
 
 			"details.resolveConflicts",
 			"details.restoreBranch",

@@ -54,3 +54,44 @@ it("an unsaved earlier turn says so, and the picker still names it among the run
 		"This turn was not saved, so its changes can't be shown or undone",
 	);
 });
+
+it("Changes names both repositories and offers Restore files for a group interrupted after the first write", async () => {
+	const repos = ["alpha", "beta"].map((name) => ({ name }));
+	const app = await renderWithApp(
+		<DiffSurface
+			runId="run-1"
+			threadId="run-1"
+			live={false}
+			workspace={{ layout: "multi", cwd: "/w", repos } as RunWorkspace}
+			search={{ scope: "all" }}
+			onSearch={() => {}}
+		/>,
+		{
+			api: {
+				"investigations.getChanges": () => ({
+					repos: repos.map(({ name }) => ({
+						state: "ok",
+						repo: name,
+						files: [],
+						scoped: {
+							scope: "all",
+							from: "abc",
+							turns: [],
+							interrupted: name === "alpha" ? ["turn-123"] : [],
+						},
+					})),
+				}),
+			},
+		},
+	);
+	const restore = () =>
+		Array.from(app.container.querySelectorAll("button")).find(
+			(b) => b.textContent === "Restore files",
+		);
+	for (let i = 0; i < 100 && !restore(); i++)
+		await act(() => new Promise((done) => setTimeout(done, 0)));
+	expect(restore()?.parentElement?.textContent).toContain(
+		"An interrupted change may have left files partly restored in alpha, beta.",
+	);
+	expect(restore()?.disabled).toBe(false);
+});

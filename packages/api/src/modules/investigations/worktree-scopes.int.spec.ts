@@ -40,6 +40,22 @@ vi.mock(import("./worktree-summary-cache.js"), async (importOriginal) => {
 	return { createWorktreeSummaryCache: () => cache.createWorktreeSummaryCache(2) };
 });
 
+const gitHook = vi.hoisted(() => ({
+	before: null as null | ((args: string[], cwd: string | undefined) => void | Promise<void>),
+}));
+
+// Runs `gitHook.before` ahead of every git call the stores make, so a test can fail one.
+vi.mock(import("../../core/harness/git-spawn.js"), async (importOriginal) => {
+	const real = await importOriginal();
+	return {
+		...real,
+		spawnGit: async (...[args, opts]: Parameters<typeof real.spawnGit>) => {
+			await gitHook.before?.(args, opts.cwd);
+			return real.spawnGit(args, opts);
+		},
+	};
+});
+
 vi.setConfig({ testTimeout: 69_000 }); // slowest test 22982 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
 const canSymlink = (() => {
@@ -1644,4 +1660,339 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const evicted = await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
 		expect(evicted.repos[0]).toMatchObject({ state: "ok", files: diskFiles });
 	}, 60_000);
+
+	describe("a turn revert on a multi-repo workspace", () => {
+		const START = "one\ntwo\n";
+		const EDITED = "ONE\ntwo\n";
+		let alpha: string;
+		let beta: string;
+		let multi: RunWorkspace;
+		let multiCtx: typeof ctx;
+
+		beforeEach(async () => {
+			const multiId = "33333333-2222-4333-8444-555555555555";
+			const multiRoot = join(loc, `pl-${multiId}`);
+			alpha = join(multiRoot, "alpha");
+			beta = join(multiRoot, "beta");
+			const repos = [
+				{ name: "alpha", dir: alpha, file: "a.txt" },
+				{ name: "beta", dir: beta, file: "b.txt" },
+			].map((r) => {
+				mkdirSync(r.dir, { recursive: true });
+				git(["init", "-q", "-b", "main"], r.dir);
+				git(["config", "core.autocrlf", "false"], r.dir);
+				writeFileSync(join(r.dir, r.file), START);
+				git(["add", "-A"], r.dir);
+				git(["commit", "-q", "-m", "init"], r.dir);
+				return {
+					name: r.name,
+					dir: r.dir,
+					sourceKind: "folder" as const,
+					url: r.dir,
+					subPath: null,
+					connectionId: null,
+					head: git(["rev-parse", "HEAD"], r.dir),
+					branch: "main",
+					services: [],
+				};
+			});
+			multi = { layout: "multi", cwd: multiRoot, repos };
+			multiCtx = { runId: multiId, running: false, canWrite: true, roots: [loc] };
+			await snapshotTurn(multi, multiId, "start", 10, sig, [loc]);
+			writeFileSync(join(alpha, "a.txt"), EDITED);
+			writeFileSync(join(beta, "b.txt"), EDITED);
+			await snapshotTurn(multi, multiId, "end", 10, sig, [loc]);
+		}, 60_000);
+
+		const turnRevert = (repo: string, context: Parameters<typeof revertChanges>[2] = multiCtx) =>
+			revertChanges(
+				multi,
+				{
+					id: multiCtx.runId,
+					repo,
+					scope: "turn",
+					from: "",
+					target: { kind: "turn", seq: 10 },
+					expect: {},
+				},
+				context,
+			);
+
+		const firstScope = async () => {
+			const first = (await readScopedChanges(multi, "turn", 10, multiCtx)).repos[0];
+			if (first?.state !== "ok" || !first.scoped) throw new Error("missing alpha scope");
+			return first.scoped;
+		};
+
+		const restore = (revertId: string) =>
+			revertChanges(
+				multi,
+				{
+					id: multiCtx.runId,
+					repo: "alpha",
+					scope: "turn",
+					from: "",
+					target: { kind: "undo", revertId },
+					expect: {},
+				},
+				multiCtx,
+			);
+
+		it("agent Undo exposes the group redo id on a fresh read until both edits are restored", async () => {
+			const rev = await turnRevert("alpha", { ...multiCtx, agentUndo: true });
+			if (rev.state !== "done") throw new Error(`turn refused: ${rev.reason}`);
+			expect(typeof rev.revertId).toBe("string");
+			expect((await firstScope()).redo).toBe(rev.revertId);
+			expect((await restore(rev.revertId)).state).toBe("done");
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(EDITED);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(EDITED);
+			expect((await firstScope()).redo).toBeUndefined();
+		});
+
+		it("an interrupted group blocks another turn undo until the original id restores alpha", async () => {
+			const rev = await turnRevert("alpha");
+			if (rev.state !== "done") throw new Error(`turn refused: ${rev.reason}`);
+			writeFileSync(join(beta, "b.txt"), EDITED);
+			const repo = multi.repos[0];
+			if (!repo) throw new Error("missing alpha");
+			const store = await openStore(multiCtx.runId, 0, repo, [loc]);
+			const ref = `refs/pl/revert/${rev.revertId}`;
+			const second = multi.repos[1];
+			if (!second) throw new Error("missing beta");
+			const betaStore = await openStore(multiCtx.runId, 1, second, [loc]);
+			// Simulate exit after Alpha finished and before Beta wrote its first file.
+			git(["--git-dir", store.gitDir, "update-ref", `${ref}/pending`, `${ref}/before`]);
+			git(["--git-dir", betaStore.gitDir, "update-ref", "-d", `${ref}/after`]);
+			const completion = (dir: string) => git(["--git-dir", dir, "for-each-ref", "--format=%(refname)", `${ref}/after`]);
+			expect(completion(store.gitDir)).toBe(`${ref}/after`);
+			expect(completion(betaStore.gitDir)).toBe("");
+			expect((await readScopedChanges(multi, "turn", 10, multiCtx)).repos.map(r => r.repo)).toEqual(["alpha", "beta"]);
+			expect((await firstScope()).interrupted).toEqual([rev.revertId]);
+			expect(await turnRevert("alpha")).toMatchObject({
+				state: "refused",
+				reason: "interrupted",
+			});
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(START);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(EDITED);
+			expect((await restore(rev.revertId)).state).toBe("done");
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(EDITED);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(EDITED);
+			expect((await firstScope()).interrupted).toEqual([]);
+		});
+
+		it("turn revert naming only the first repo restores the files of both repos", async () => {
+			const res = await turnRevert("alpha");
+			expect(res).toEqual({
+				state: "done",
+				revertId: expect.any(String),
+				paths: ["alpha/a.txt", "beta/b.txt"],
+				kept: [],
+			});
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(START);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(START);
+		});
+
+		it("undo with the returned revertId puts the edits of both repos back", async () => {
+			const rev = await turnRevert("alpha");
+			if (rev.state !== "done") throw new Error(`expected done, got ${JSON.stringify(rev)}`);
+			const undo = await revertChanges(
+				multi,
+				{
+					id: multiCtx.runId,
+					repo: "alpha",
+					scope: "turn",
+					from: "",
+					target: { kind: "undo", revertId: rev.revertId },
+					expect: {},
+				},
+				multiCtx,
+			);
+			expect(undo).toEqual({
+				state: "done",
+				revertId: expect.any(String),
+				paths: ["alpha/a.txt", "beta/b.txt"],
+				kept: [],
+			});
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(EDITED);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(EDITED);
+		});
+
+		it("a conflict in the second repo is refused as beta/b.txt and leaves the first repo's edit in place", async () => {
+			writeFileSync(join(beta, "b.txt"), "CHANGED_AFTER\ntwo\n");
+			const res = await turnRevert("alpha");
+			expect(res).toEqual({
+				state: "refused",
+				reason: "conflict",
+				paths: ["beta/b.txt"],
+				block: null,
+			});
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(EDITED);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe("CHANGED_AFTER\ntwo\n");
+		});
+	});
+
+	describe("a turn revert on a multi-repo workspace when git fails or a path is filtered", () => {
+		const START = "one\ntwo\n";
+		const EDITED = "ONE\ntwo\n";
+		let alpha: string;
+		let beta: string;
+		let multi: RunWorkspace;
+		let multiCtx: typeof ctx;
+
+		afterEach(() => {
+			gitHook.before = null;
+		});
+
+		// alpha holds a.txt; beta holds b.txt and c.txt, so beta takes two writes after alpha's one.
+		const setup = async (betaAttributes?: string) => {
+			const multiId = "44444444-2222-4333-8444-555555555555";
+			const multiRoot = join(loc, `pl-${multiId}`);
+			alpha = join(multiRoot, "alpha");
+			beta = join(multiRoot, "beta");
+			const repos = [
+				{ name: "alpha", dir: alpha, files: ["a.txt"] },
+				{ name: "beta", dir: beta, files: ["b.txt", "c.txt"] },
+			].map((r) => {
+				mkdirSync(r.dir, { recursive: true });
+				git(["init", "-q", "-b", "main"], r.dir);
+				git(["config", "core.autocrlf", "false"], r.dir);
+				for (const f of r.files) writeFileSync(join(r.dir, f), START);
+				if (r.name === "beta" && betaAttributes)
+					writeFileSync(join(r.dir, ".gitattributes"), betaAttributes);
+				git(["add", "-A"], r.dir);
+				git(["commit", "-q", "-m", "init"], r.dir);
+				return {
+					name: r.name,
+					dir: r.dir,
+					sourceKind: "folder" as const,
+					url: r.dir,
+					subPath: null,
+					connectionId: null,
+					head: git(["rev-parse", "HEAD"], r.dir),
+					branch: "main",
+					services: [],
+				};
+			});
+			multi = { layout: "multi", cwd: multiRoot, repos };
+			multiCtx = { runId: multiId, running: false, canWrite: true, roots: [loc] };
+			await snapshotTurn(multi, multiId, "start", 10, sig, [loc]);
+			for (const f of ["a.txt"]) writeFileSync(join(alpha, f), EDITED);
+			for (const f of ["b.txt", "c.txt"]) writeFileSync(join(beta, f), EDITED);
+			await snapshotTurn(multi, multiId, "end", 10, sig, [loc]);
+		};
+
+		const turnRevert = () =>
+			revertChanges(
+				multi,
+				{
+					id: multiCtx.runId,
+					repo: "alpha",
+					scope: "turn",
+					from: "",
+					target: { kind: "turn", seq: 10 },
+					expect: {},
+				},
+				multiCtx,
+			);
+
+		const text = (repo: string, file: string) =>
+			readFileSync(join(repo === "alpha" ? alpha : beta, file), "utf8");
+
+		it.each(["journal", "rollback"] as const)("keeps the store locked until started %s work settles on sibling failure", async (phase) => {
+			await setup();
+			const repo = multi.repos[0];
+			if (!repo) throw new Error("missing alpha");
+			const store = await openStore(multiCtx.runId, 0, repo, [loc]);
+			const order: string[] = [];
+			let rollingBack = false;
+			let calls = 0;
+			let competitor: Promise<void> | undefined;
+			gitHook.before = async (args) => {
+				if (phase === "rollback" && args.includes("checkout-index") && args.at(-1) === "c.txt") {
+					rollingBack = true;
+					throw new Error("start rollback");
+				}
+				const journal = args.includes("update-ref") && args.at(-2)?.endsWith("/target");
+				if (phase === "journal" ? !journal : !rollingBack || !args.includes("check-attr")) return;
+				if (++calls === 2) throw new Error("sibling failed");
+				if (calls !== 1) return;
+				competitor = withStoreLock(store.gitDir, async () => { order.push("acquired"); });
+				// Give an early rejection a full event-loop turn to release the lock.
+				await new Promise<void>((done) => setImmediate(done));
+				order.push("settled");
+			};
+			const outcome = await turnRevert().catch((e: Error) => e.message);
+			await competitor;
+			expect(order).toEqual(["settled", "acquired"]);
+			expect(calls).toBe(2);
+			expect(outcome).toEqual(phase === "journal" ? "sibling failed" : { state: "refused", reason: "interrupted", block: null, paths: [] });
+		});
+
+		it("a failed second write in beta, after alpha's file and beta's first file were written, rolls back all three files to the turn's end", async () => {
+			await setup();
+			const written: string[] = [];
+			let failed = false;
+			gitHook.before = (args, cwd) => {
+				if (!args.includes("checkout-index") || !cwd) return;
+				const path = args[args.length - 1] as string;
+				if (!failed && cwd.endsWith("beta") && path === "c.txt") {
+					failed = true;
+					throw new Error("injected checkout-index failure");
+				}
+				if (!failed) written.push(`${cwd.endsWith("beta") ? "beta" : "alpha"}/${path}`);
+			};
+
+			await expect(turnRevert()).rejects.toThrow("injected checkout-index failure");
+
+			expect(written).toEqual(["alpha/a.txt", "beta/b.txt"]);
+			expect(text("alpha", "a.txt")).toBe(EDITED);
+			expect(text("beta", "b.txt")).toBe(EDITED);
+			expect(text("beta", "c.txt")).toBe(EDITED);
+		});
+
+		it("a filtered path in beta refuses the turn revert before any file of alpha is written", async () => {
+			await setup("b.txt filter=pl-none\n");
+			const writes: string[][] = [];
+			gitHook.before = (args) => {
+				if (args.includes("checkout-index")) writes.push(args);
+			};
+
+			const res = await turnRevert();
+
+			expect(res).toEqual({
+				state: "refused",
+				reason: "conflict",
+				paths: ["beta/b.txt"],
+				block: null,
+			});
+			expect(writes).toEqual([]);
+			expect(text("alpha", "a.txt")).toBe(EDITED);
+			expect(text("beta", "b.txt")).toBe(EDITED);
+			expect(text("beta", "c.txt")).toBe(EDITED);
+		});
+
+		it("a failed after-ref write never reports done and puts no revert id in the answer or the error", async () => {
+			await setup();
+			let failed = false;
+			gitHook.before = (args) => {
+				const at = args.indexOf("update-ref");
+				if (failed || at < 0 || !String(args[at + 1]).endsWith("/after")) return;
+				failed = true;
+				throw new Error("injected after-ref failure");
+			};
+
+			const outcome = await turnRevert().then(
+				(value) => ({ value }),
+				(error: unknown) => ({ error }),
+			);
+
+			expect(failed).toBe(true);
+			const shown =
+				"error" in outcome
+					? String((outcome.error as Error).message)
+					: JSON.stringify(outcome.value);
+			expect(shown).not.toContain("turn-");
+			expect("value" in outcome ? outcome.value.state : "threw").not.toBe("done");
+		});
+	});
 });

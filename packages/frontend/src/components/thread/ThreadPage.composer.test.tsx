@@ -24,7 +24,10 @@ import type { SendInterceptor } from "@/lib/composer-send";
 import { setTranscriptView } from "@/lib/transcript-view";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { settleEditor, typeIn } from "./composer/editor/test-helpers";
+import { useDetailsCard } from "./panel/use-details-card";
 import { ThreadPage } from "./ThreadPage";
+
+vi.mock("./panel/use-details-card", { spy: true });
 
 /** The page's transcript edit and its rewind dialog's handback, as the page wired them. */
 const rewindState = vi.hoisted(() => ({
@@ -789,4 +792,51 @@ describe("thread Git actions from a cached feed row", () => {
 			"current.txt",
 		);
 	});
+
+	it.each([
+		{ layout: "phone", width: 390, open: "false" },
+		{ layout: "desktop", width: 1280, open: "true" },
+	])(
+		"Edit first focuses the conflict draft on $layout with panel open=$open",
+		async ({ width, open }) => {
+			finished();
+			viewport(width);
+			panelState.search = { panel: "thread" };
+			h.runGit.mockResolvedValue({
+				message: "Resolve conflicts",
+				conflicts: ["current.txt"],
+			});
+			await render();
+			expect(q("panel-shell")?.dataset.open).toBe("true");
+			const execute = vi.mocked(useDetailsCard).mock.calls.at(-1)?.[0].execute;
+			if (!execute) throw new Error("Missing Details Git action");
+			await act(async () =>
+				execute({ action: "conflicts", expectedHead: "abc" }, "api"),
+			);
+			await act(async () => {
+				await vi.dynamicImportSettled();
+			});
+			const edit = Array.from(
+				document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+			).find((button) => button.textContent === "Edit first");
+			if (!edit) throw new Error("Missing Edit first");
+			navigate.mockClear();
+			await act(async () => {
+				edit.focus();
+				edit.click();
+			});
+			const navigation = navigate.mock.calls.at(-1)?.[0];
+			if (navigation) {
+				panelState.search = navigation.search(panelState.search);
+				await render();
+			}
+			expect(document.querySelector('[role="dialog"]')).toBeNull();
+			expect(q("panel-shell")?.dataset.open).toBe(open);
+			expect(q("composer-input")?.textContent).toBe(
+				`Resolve the conflicts in "current.txt". Keep both sides' intent, run the tests and finish the operation.`,
+			);
+			expect(document.activeElement === q("composer-input")).toBe(true);
+			expect(sendMessage).not.toHaveBeenCalled();
+		},
+	);
 });

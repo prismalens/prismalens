@@ -7,13 +7,13 @@ import { Status } from "@/components/kit/Status";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
+import { AskAgent } from "@/components/thread/AskAgent";
 import { LazyTurnUndo } from "@/components/thread/diff/LazyTurnUndo";
 import {
 	snapshotTurnFor,
 	useScopedChanges,
 	useTurnChanges,
 } from "@/components/thread/diff/use-scoped-changes";
-import { compose } from "@/lib/compose";
 import { shortPath } from "@/lib/report-view";
 import {
 	type ChangedFile,
@@ -345,14 +345,11 @@ function VerdictLine({
 							lines in {review.areas} {review.areas === 1 ? "area" : "areas"}
 						</span>
 					</span>
-					<button
-						type="button"
-						onClick={() => compose(SPLIT_ASK)}
-						className="rounded-control font-medium text-text-1 hover:text-accent"
-						data-testid="turn-ask-split"
-					>
-						Ask to split
-					</button>
+					<AskAgent
+						text={SPLIT_ASK}
+						label="Ask the agent to split"
+						testId="turn-ask-split"
+					/>
 				</div>
 			)}
 		</div>

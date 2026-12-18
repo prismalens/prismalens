@@ -481,6 +481,8 @@ export interface StoreRefs {
 	turns: TurnSnapshot[];
 	/** Reverts with a before and a target but no after: cut off mid-write. */
 	interrupted: string[];
+	redo?: string;
+	pending?: string;
 }
 
 /** The store's turn and revert refs, read with one git process. */
@@ -503,9 +505,10 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 			turns.set(seq, turn);
 			continue;
 		}
-		const r = /^refs\/pl\/revert\/(\d+)\/(before|target|after) /.exec(
-			line.trim(),
-		);
+		const r =
+			/^refs\/pl\/revert\/((?:turn-)?\d+)\/(before|target|after|pending|redo) /.exec(
+				line.trim(),
+			);
 		if (!r) continue;
 		const set = seen.get(r[1] as string) ?? new Set();
 		set.add(r[2] as string);
@@ -513,8 +516,21 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 	}
 	return {
 		turns: [...turns.values()].sort((a, b) => a.seq - b.seq),
+		pending: [...seen].find(([, s]) => s.has("pending"))?.[0],
+		redo: [...seen]
+			.filter(([, s]) => s.has("redo"))
+			.map(([id]) => id)
+			.sort()
+			.at(-1),
 		interrupted: [...seen]
-			.filter(([, s]) => s.has("before") && s.has("target") && !s.has("after"))
+			.filter(
+				([id, s]) =>
+					s.has("pending") ||
+					(!id.startsWith("turn-") &&
+						s.has("before") &&
+						s.has("target") &&
+						!s.has("after")),
+			)
 			.map(([id]) => id),
 	};
 }

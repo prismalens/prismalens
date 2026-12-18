@@ -103,6 +103,7 @@ async function setup(page: Page, width = 1440, url = RUN_URL, reads = 1) {
 							omitted: null,
 							truncated: false,
 							scoped: {
+								interrupted: [],
 								scope: "all",
 								from: HEAD,
 								to: HEAD,

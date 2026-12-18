@@ -6,7 +6,6 @@ import type { ReactElement } from "react";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Hint } from "@/components/shared/Hint";
-import { compose } from "@/lib/compose";
 import {
 	checksCount,
 	checksParts,
@@ -16,6 +15,7 @@ import {
 } from "./panel/PullRequests";
 import type { PrCtx } from "./panel/pr.actions";
 import { checksFixMessage } from "./panel/pr-fix";
+import { useAgentRequest } from "./send-turn";
 
 /** The PR the header shows: the newest one still open, else the newest. */
 export function headerPr<T extends Pick<PullRequest, "state">>(
@@ -31,6 +31,7 @@ type ChipPr = Pick<PullRequest, "id" | "number" | "tone" | "checks"> &
 	>;
 
 const prCtx = (
+	ask: ReturnType<typeof useAgentRequest>,
 	pr: ChipPr,
 	onOpen: (prId: string) => void,
 	onRefresh?: () => void,
@@ -39,7 +40,7 @@ const prCtx = (
 	url: pr.url ?? "",
 	openPanel: () => onOpen(pr.id),
 	refresh: () => onRefresh?.(),
-	draftFix: () => compose(checksFixMessage(pr)),
+	draftFix: (edit) => ask(checksFixMessage(pr), edit),
 	// The PR view holds the fix dialog; the chip opens it there (#1176).
 	fixChecks: () => onOpen(pr.id),
 	fixComments: () => onOpen(pr.id),
@@ -70,7 +71,10 @@ export function PrSurface({
 	children: ReactElement;
 }) {
 	return (
-		<Surface id="pr.chip" ctx={prCtx(pr, onOpen, onRefresh, own)}>
+		<Surface
+			id="pr.chip"
+			ctx={prCtx(useAgentRequest(), pr, onOpen, onRefresh, own)}
+		>
 			{children}
 		</Surface>
 	);

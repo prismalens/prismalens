@@ -85,13 +85,13 @@ describe("details actions (#1101)", () => {
 		).not.toBeNull();
 	});
 
-	it("adapts action labels to code host: Create PR/MR, Fix checks/jobs, View PR/MR", () => {
+	it("adapts action labels to code host: Create PR/MR, Ask the agent to fix checks/jobs, View PR/MR", () => {
 		const ghCtx = makeCtx({
 			host: "github",
 			facts: { is: { createPr: true, fixChecks: true, viewPr: true } },
 		});
 		expect(row(entryOf("details.createPr", ghCtx))?.label).toBe("Create PR");
-		expect(row(entryOf("details.fixChecks", ghCtx))?.label).toBe("Fix checks");
+		expect(row(entryOf("details.fixChecks", ghCtx))?.label).toBe("Ask the agent to fix checks");
 		expect(row(entryOf("details.viewPr", ghCtx))?.label).toBe("View PR");
 
 		const glCtx = makeCtx({
@@ -99,7 +99,7 @@ describe("details actions (#1101)", () => {
 			facts: { is: { createPr: true, fixChecks: true, viewPr: true } },
 		});
 		expect(row(entryOf("details.createPr", glCtx))?.label).toBe("Create MR");
-		expect(row(entryOf("details.fixChecks", glCtx))?.label).toBe("Fix jobs");
+		expect(row(entryOf("details.fixChecks", glCtx))?.label).toBe("Ask the agent to fix jobs");
 		expect(row(entryOf("details.viewPr", glCtx))?.label).toBe("View MR");
 	});
 

@@ -59,7 +59,10 @@ import { PatchStandIn } from "./PatchStandIn";
 import type { PatchHunk } from "./patch-lines";
 import {
 	filePatchOptions,
+	revertOrSay,
+	revertToast,
 	useFilePatch,
+	useRevert,
 	useScopedChanges,
 } from "./use-scoped-changes";
 
@@ -274,6 +277,30 @@ export function DiffSurface({
 			return out;
 		});
 	const repos = query.data?.repos ?? [];
+	const recovery = repos.find(
+		(r) => r.state === "ok" && (r.scoped?.interrupted.length || r.scoped?.redo),
+	);
+	const revert = useRevert(runId);
+	const { toast } = useToast();
+	const recoveryScope = recovery?.state === "ok" ? recovery.scoped : undefined;
+	const interrupted = recoveryScope?.interrupted[0];
+	const revertId = interrupted ?? recoveryScope?.redo;
+	const restore = async () => {
+		if (!recoveryScope || !recovery || !revertId) return;
+		const result = await revertOrSay(
+			revert,
+			toast,
+			"Not restored",
+		)({
+			repo: recovery.repo,
+			scope: recoveryScope.scope,
+			turn: recoveryScope.turn ?? undefined,
+			from: recoveryScope.from,
+			target: { kind: "undo", revertId },
+			expect: {},
+		});
+		if (result) toast(revertToast(result, "Files restored", "Not restored"));
+	};
 	const fromPath = search.path?.split(":")[0];
 	const wanted = repos.findIndex((r) => r.repo === fromPath);
 	const repo = repos[wanted >= 0 ? wanted : repoAt] ?? repos[0];
@@ -458,6 +485,21 @@ export function DiffSurface({
 					})}
 				</fieldset>
 			</div>
+			{revertId && (
+				<div className="flex items-center gap-2 px-3 py-1 text-meta">
+					{interrupted
+						? `An interrupted change may have left files partly restored in ${interrupted.startsWith("turn-") ? workspace.repos.map((r) => r.name).join(", ") : recovery?.repo}.`
+						: "The agent undid a turn."}
+					<button
+						type="button"
+						className="underline"
+						disabled={!!recoveryScope?.revert || revert.isPending}
+						onClick={() => void restore()}
+					>
+						{interrupted ? "Restore files" : "Redo"}
+					</button>
+				</div>
+			)}
 			{search.view === "file" && search.path?.includes(":") ? (
 				<FileView
 					runId={runId}

@@ -256,6 +256,7 @@ async function openReadThread(page: Page, contents = buildContent()) {
 							omitted: null,
 							truncated: false,
 							scoped: {
+								interrupted: [],
 								scope: "all",
 								from: SHA,
 								to: SHA,

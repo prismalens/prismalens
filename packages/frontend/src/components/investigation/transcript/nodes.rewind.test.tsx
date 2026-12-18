@@ -71,6 +71,50 @@ const rows = {
 const q = (testid: string) =>
 	document.body.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
 
+it("keeps Redo available for kept paths and disables Restored after a complete retry", async () => {
+	const Turn = rewindNodes.turn_reverted.Node;
+	const event: CanonicalEvent = {
+		...base(20),
+		kind: "turn_reverted",
+		turn: 4,
+		repo: "repo",
+		from: "a".repeat(40),
+		result: { state: "done", revertId: REWIND, paths: ["a.txt", "b.txt"] },
+	};
+	const redo = vi
+		.fn()
+		.mockResolvedValueOnce({
+			state: "done",
+			revertId: "partial",
+			paths: ["a.txt"],
+			kept: [{ path: "b.txt", why: "changed-while-rewinding" }],
+		})
+		.mockResolvedValueOnce({
+			state: "done",
+			revertId: "complete",
+			paths: ["b.txt"],
+		});
+	const app = await renderWithApp(
+		<RewindRowsProvider value={rows}>
+			<Turn event={event} incidentId={null} />
+		</RewindRowsProvider>,
+		{ api: { "investigations.revertChanges": redo } },
+	);
+	const button = () => app.container.querySelector("button");
+	expect(button()?.textContent).toBe("Redo");
+	await act(async () => button()?.click());
+	await vi.waitFor(() => {
+		expect(redo).toHaveBeenCalledTimes(1);
+		expect(app.queryClient.isMutating()).toBe(0);
+	});
+	expect(button()).toMatchObject({ textContent: "Redo", disabled: false });
+	await act(async () => button()?.click());
+	await vi.waitFor(() =>
+		expect(button()).toMatchObject({ textContent: "Restored", disabled: true }),
+	);
+	expect(redo).toHaveBeenCalledTimes(2);
+});
+
 async function showFolded(events: unknown[]) {
 	await renderWithApp(
 		<RewindRowsProvider value={rows}>

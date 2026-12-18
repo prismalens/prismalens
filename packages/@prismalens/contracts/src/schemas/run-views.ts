@@ -231,6 +231,7 @@ export const ScopedDiffSchema = /* @__PURE__ */ lazySchema(() =>
 		revert: RevertBlockSchema.nullable(),
 		/** Reverts cut off mid-write; Undo of each restores the files before it. */
 		interrupted: z.array(z.string()),
+		redo: z.string().optional(),
 	}),
 );
 export type ScopedDiff = z.infer<typeof ScopedDiffSchema>;
@@ -351,7 +352,7 @@ export const RevertTargetSchema = /* @__PURE__ */ lazySchema(() =>
 		z.object({ kind: z.literal("turn"), seq: z.number().int().nonnegative() }),
 		z.object({
 			kind: z.literal("undo"),
-			revertId: z.string().regex(/^\d{1,15}$/),
+			revertId: z.string().regex(/^(?:turn-)?\d{1,15}$/),
 		}),
 	]),
 );
@@ -403,6 +404,7 @@ export const RevertChangesResultSchema = /* @__PURE__ */ lazySchema(() =>
 				"linked",
 				/** A binary, added, deleted or mode-changed file: revert the whole file. */
 				"not-a-hunk",
+				"interrupted",
 				"unavailable",
 			]),
 			paths: z.array(z.string()),

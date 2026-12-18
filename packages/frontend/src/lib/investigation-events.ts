@@ -412,6 +412,7 @@ export const EVENT_VIEWS = {
 			message: `Edited a message: ${event.turns ?? 0} turns folded, ${event.reverted.length} files set back, ${event.kept.length} kept`,
 		}),
 	},
+	turn_reverted: node,
 	rewind_undone: {
 		transcript: "node",
 		row: (event) => ({

@@ -33,6 +33,7 @@ import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Empty, Loading, Problem } from "@/components/shared/State";
+import { AskAgent } from "@/components/thread/AskAgent";
 import { checkExcerptBlock } from "@/components/thread/panel/pr.blocks";
 import { Button } from "@/components/ui/button";
 import { useThreadContextSettings } from "@/lib/api/hooks/use-app-settings-orpc";
@@ -42,6 +43,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
+import { useAgentRequest } from "../send-turn";
 import { CheckFullLog } from "./CheckFullLog";
 import {
 	checkIdent,
@@ -731,6 +733,7 @@ function CheckLine({
 	defaultOpen?: boolean;
 	kit: FixKit;
 } & PrRowActions) {
+	const ask = useAgentRequest(onDraft);
 	const failing = run.state === "failing";
 	const fixable = fixableRun(run) && !!kit.onFix;
 	const blocked = rerunBlocked(run, kit);
@@ -783,8 +786,8 @@ function CheckLine({
 					setOpen(true);
 					setFull(true);
 				},
-				draftFix: () =>
-					onDraft(
+				draftFix: (edit) =>
+					ask(
 						checkFixMessage(
 							pr,
 							run,
@@ -794,6 +797,7 @@ function CheckLine({
 									l.headSha === (run.headSha ?? pr.headSha ?? null),
 							),
 						),
+						edit,
 					),
 				fixThread: () => kit.onFix?.([{ kind: "check", runId: run.id ?? "" }]),
 				rerun: () => kit.onRerun?.(run),
@@ -988,14 +992,12 @@ function CheckLogTail({
 						</Button>
 					))}
 				{run.state === "failing" && own && (
-					<Button
-						variant="text"
-						size="sm"
-						onClick={() => onDraft(checkFixMessage(pr, run, log))}
-						data-testid="pr-fix-check"
-					>
-						Ask this thread
-					</Button>
+					<AskAgent
+						text={checkFixMessage(pr, run, log)}
+						label="Ask the agent to fix"
+						testId="pr-fix-check"
+						edit={onDraft}
+					/>
 				)}
 				{at && onOpenFile && (
 					<Button
@@ -1075,6 +1077,7 @@ function ReviewLine({
 	const box = useRef<HTMLTextAreaElement>(null);
 	const where = t.line ? `${t.path}:${t.line}` : t.path;
 	const state = t.resolved ? "Resolved" : t.outdated ? "Outdated" : "Open";
+	const ask = useAgentRequest(onDraft);
 	const canReply = !t.resolved && !!threadId;
 	const covered = kit.covering(t.id);
 	const fix = () => kit.onFix?.([{ kind: "review", reviewThreadId: t.id }]);
@@ -1088,7 +1091,7 @@ function ReviewLine({
 			ctx={{
 				url: t.url ?? "",
 				reply,
-				draftFix: () => onDraft(reviewFixMessage(pr, t)),
+				draftFix: (edit) => ask(reviewFixMessage(pr, t), edit),
 				fixThread: fix,
 				facts: { is: { hasUrl: !!t.url, open: canReply, own: !!own } },
 			}}
@@ -1187,14 +1190,12 @@ function ReviewLine({
 									</Button>
 								))}
 							{!t.resolved && own && (
-								<Button
-									variant="text"
-									size="sm"
-									onClick={() => onDraft(reviewFixMessage(pr, t))}
-									data-testid="pr-fix-review"
-								>
-									Ask this thread
-								</Button>
+								<AskAgent
+									text={reviewFixMessage(pr, t)}
+									label="Ask the agent to fix"
+									testId="pr-fix-review"
+									edit={onDraft}
+								/>
 							)}
 							{(t.last?.url ?? t.url) && (
 								<a

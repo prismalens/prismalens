@@ -253,6 +253,16 @@ export const PL_TOOL_FACES = {
 		},
 		tally: ["wake", "wakes", "scheduled"],
 	},
+	pl_turn_revert: {
+		kind: "watch",
+		label: {
+			step: "Queued turn undo",
+			ask: "Undo a turn",
+			running: "Queuing turn undo",
+			done: "Queued",
+		},
+		tally: ["turn", "turns", "queued"],
+	},
 	pl_pr_create: {
 		kind: "watch",
 		label: {

@@ -578,6 +578,71 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(errCalls).toEqual([{ phase: "start", turnId: 1 }]);
 	});
 
+	describe("afterTurn's safeToWrite flag", () => {
+		const refused = {
+			turn: 1,
+			repo: "repo",
+			from: "snap",
+			result: { state: "refused" as const, reason: "unavailable" as const, paths: [], block: null },
+		};
+		const record = (answer?: typeof refused) => {
+			const afterTurn = vi.fn(async (_turnId: number, _safeToWrite: boolean) => answer);
+			const phases: string[] = [];
+			const onTurn = async (phase: "start" | "end") => {
+				phases.push(phase);
+			};
+			return { afterTurn, phases, onTurn };
+		};
+
+		it("is true after a turn that ends normally", async () => {
+			const { afterTurn, phases, onTurn } = record();
+			await collect("ok", { afterTurn, onTurn });
+			expect(afterTurn.mock.calls).toEqual([[1, true]]);
+			expect(phases).toEqual(["start", "end"]);
+		});
+
+		it("is false after an unclassified prompt error, which takes no end snapshot, and its turn_reverted event is emitted", async () => {
+			const { afterTurn, phases, onTurn } = record(refused);
+			const { events } = await collect("ok", {
+				afterTurn,
+				onTurn,
+				env: {
+					...process.env,
+					FAKE_ACP_MODE: "ok",
+					FAKE_PROMPT_ERROR: JSON.stringify({ code: -32603, message: "The command failed" }),
+				},
+			});
+			expect(afterTurn.mock.calls).toEqual([[1, false]]);
+			expect(phases).toEqual(["start"]);
+			expect(events.filter((e) => e.kind === "turn_reverted")).toEqual([
+				expect.objectContaining({ kind: "turn_reverted", ...refused }),
+			]);
+			expect(events.at(-1)?.kind).toBe("error");
+		});
+
+		it("is false after a forced stop of an agent that ignores session/cancel, with no end snapshot", async () => {
+			const { afterTurn, phases, onTurn } = record(refused);
+			const stop = new AbortController();
+			const events: CanonicalEvent[] = [];
+			const o = opts("deaf", { afterTurn, onTurn, signal: stop.signal, promptTimeoutMs: undefined });
+			const watch = setInterval(() => {
+				try {
+					if (promptsSent(o.runDir).length) stop.abort();
+				} catch {
+					// the transcript is not written yet
+				}
+			}, 50);
+			try {
+				for await (const ev of runInvestigation(o)) events.push(ev);
+			} finally {
+				clearInterval(watch);
+			}
+			expect(afterTurn.mock.calls).toEqual([[1, false]]);
+			expect(phases).toEqual(["start"]);
+			expect(events.filter((e) => e.kind === "turn_reverted")).toHaveLength(1);
+		}, 30_000);
+	});
+
 	it("delivers the prompt after a two-second start snapshot deadline and aborts stalled snapshots", async () => {
 		vi.useFakeTimers();
 		try {

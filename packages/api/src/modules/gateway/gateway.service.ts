@@ -405,6 +405,7 @@ export class GatewayService {
 				servedTo(this.tools, { ...scope, tree: tree.member }).filter(
 					(t) =>
 						(supportsPr || t.name !== "pl_pr_create") &&
+						(!!repos?.length || t.name !== "pl_turn_revert") &&
 						(browser || !BROWSER_TOOLS.has(t.name)) &&
 						// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
 						!(tree.actsOff && TREE_TOOLS.has(t.name)),
@@ -734,6 +735,11 @@ export class GatewayService {
 			},
 		},
 		watches: {
+			queueRevert: async (id, turn) =>
+				(await import("../investigations/turn-revert.js")).queueRevert(
+					id,
+					turn,
+				),
 			createPr: async (id, input, signal) =>
 				(await this.watches()?.createPr?.(
 					id,

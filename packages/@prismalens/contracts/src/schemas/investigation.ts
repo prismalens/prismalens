@@ -63,7 +63,7 @@ import {
 } from "./pull-request.js";
 import { AgentCommandsSchema } from "./references.js";
 import { RunCredentialSchema, WorkInSchema } from "./repository.js";
-import { RunComparisonSchema } from "./run-views.js";
+import { RevertChangesResultSchema, RunComparisonSchema } from "./run-views.js";
 import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 import {
 	INVESTIGATION_KINDS,
@@ -2027,6 +2027,14 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			priorSessions: PriorSessionsSchema,
 			session: z.enum(["fork", "replay", "new"]),
 			by: RewindBySchema,
+		}),
+		z.object({
+			kind: z.literal("turn_reverted"),
+			...StreamBaseShape,
+			turn: z.number().int().nonnegative(),
+			repo: z.string(),
+			from: z.string(),
+			result: RevertChangesResultSchema,
 		}),
 		z.object({
 			/** A rewind was undone: its turns, files and sessions came back (#1193). */

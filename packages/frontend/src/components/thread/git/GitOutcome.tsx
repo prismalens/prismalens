@@ -15,6 +15,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { toast } from "@/hooks/use-toast";
+import { compose } from "@/lib/compose";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { SendTurn } from "../send-turn";
 import { useGitAction } from "./use-git-action";
@@ -41,6 +42,11 @@ export function GitOutcome({
 	const [confirm, setConfirm] = useState(false);
 	const [sending, setSending] = useState(false);
 
+	const prompt = result?.conflicts
+		? "Resolve the conflicts in " +
+			result.conflicts?.map((file) => JSON.stringify(file)).join(", ") +
+			". Keep both sides' intent, run the tests and finish the operation."
+		: "";
 	const comparison = result?.comparison;
 	const files = result?.conflicts ?? comparison?.files;
 	const attempt = result?.mergeAttempt;
@@ -116,13 +122,7 @@ export function GitOutcome({
 							onClick={() => {
 								if (!send) return;
 								setSending(true);
-								void send(
-									"Resolve the conflicts in " +
-										result.conflicts
-											?.map((file) => JSON.stringify(file))
-											.join(", ") +
-										". Keep both sides' intent, run the tests and finish the operation.",
-								)
+								void send(prompt)
 									.then(close)
 									.catch((e) => {
 										setError(getErrorMessage(e));
@@ -131,6 +131,18 @@ export function GitOutcome({
 							}}
 						>
 							Ask the agent to resolve
+						</Button>
+					)}
+					{result?.conflicts && (
+						<Button
+							variant="text"
+							disabled={sending}
+							onClick={() => {
+								close();
+								compose(prompt);
+							}}
+						>
+							Edit first
 						</Button>
 					)}
 					{error && <p role="alert">{error}</p>}

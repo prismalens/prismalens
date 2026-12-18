@@ -112,6 +112,7 @@ export const EVENT_FOLD: { readonly [K in CanonicalEvent["kind"]]: FoldClass } =
 		auto_paused: "read",
 		pull_request_linked: "read",
 		thread_rewound: "read",
+		turn_reverted: "read",
 		rewind_undone: "read",
 		rewind_interrupted: "read",
 		rewind_restored: "read",

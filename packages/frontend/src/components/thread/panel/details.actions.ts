@@ -60,7 +60,7 @@ export interface DetailsCtx {
 	host: PrHost;
 	pr?: { number: number; repo: string };
 
-	ask: (text: string) => void;
+	ask: (text: string, edit?: boolean) => void;
 	openPr: () => void;
 	openFolder: () => void;
 	openTerminal: () => void;
@@ -140,16 +140,25 @@ export const detailsCreatePr = defineAction({
 	run: (c) => c.gitDialog?.("createPr"),
 });
 
+const fixPrompt = (c: DetailsCtx) =>
+	`${capitalTerm(prHostTerms(c.host).checks)} fail on ${prOf(c)}. Find the cause, fix it on this branch and push.`;
+
 export const detailsFixChecks = defineAction({
 	id: "details.fixChecks",
 	executor: "agent",
-	label: (c) => `Fix ${prHostTerms(c.host).checks}`,
+	label: (c) => `Ask the agent to fix ${prHostTerms(c.host).checks}`,
 	icon: Wrench,
 	when: (f) => !!f.is?.fixChecks,
-	run: (c) =>
-		c.ask(
-			`${capitalTerm(prHostTerms(c.host).checks)} fail on ${prOf(c)}. Find the cause, fix it on this branch and push.`,
-		),
+	run: (c) => c.ask(fixPrompt(c)),
+});
+
+export const detailsEditChecks = defineAction({
+	id: "details.editChecks",
+	executor: "agent",
+	label: "Edit first",
+	icon: Wrench,
+	when: (f) => !!f.is?.fixChecks,
+	run: (c) => c.ask(fixPrompt(c), true),
 });
 
 export const detailsResolveConflicts = defineAction({

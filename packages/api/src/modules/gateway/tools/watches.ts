@@ -50,6 +50,7 @@ export interface SubscribeArgs {
 
 /** What the wake and PR tools change: surface C's wakes and surface D's pull requests. */
 export interface WatchesData {
+	queueRevert?(id: string, turn?: number): Promise<SubscriptionAnswer>;
 	supportsPr?(
 		id: string,
 		repos?: import("@prismalens/contracts").RunWorkspace["repos"],
@@ -105,6 +106,22 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 						: fail("run_ended", r.error, "Finish without a wake.");
 				return { value: { scheduled: r.at, replacedEarlier: r.replaced } };
 			},
+		}),
+		defineHarnessTool({
+			...base,
+			...registered("pl_turn_revert"),
+			serves: attended,
+			world: "open",
+			runsCode: true,
+			input: z.object({ turn: z.number().int().nonnegative().optional() }),
+			run: async ({ turn }, ctx) =>
+				answered(
+					(await data.queueRevert?.(ctx.runId, turn)) ?? {
+						error: "disabled",
+						message: "Turn snapshots unavailable.",
+						next: "Open Changes in the thread.",
+					},
+				),
 		}),
 		defineHarnessTool({
 			...base,
