@@ -46,7 +46,7 @@ export async function originOf(dir: string) {
 	return stdout.trim();
 }
 
-export function cliPath(cli: "gh" | "glab") {
+export function cliPath(cli: "gh" | "glab" | "twg") {
 	const path = findOnPath(cli, {
 		platform: process.platform,
 		PATH: process.env.PATH,
@@ -55,6 +55,48 @@ export function cliPath(cli: "gh" | "glab") {
 	return path && isAbsolute(path) ? path : undefined;
 }
 
+export async function runTwg(
+	path: string,
+	args: string[],
+	signal?: AbortSignal,
+): Promise<unknown> {
+	const doctor = args.length === 0;
+	const env = { ...process.env, NO_COLOR: "1" };
+	for (const name of Object.keys(env))
+		if (name.toUpperCase() === "TWG_BBC_TOKEN")
+			Reflect.deleteProperty(env, name);
+	try {
+		const { stdout } = await promisify(execFile)(
+			path,
+			doctor ? ["doctor", "-o", "json"] : ["bb", ...args, "-o", "json"],
+			{
+				...outsideRepository(env),
+				windowsHide: true,
+				timeout: 20000,
+				maxBuffer: 4 * 1024 * 1024,
+				signal,
+			},
+		);
+		return JSON.parse(stdout);
+	} catch (e) {
+		// doctor can exit 1 for other Atlassian products despite a verified Bitbucket account.
+		if (
+			doctor &&
+			e instanceof Error &&
+			"code" in e &&
+			e.code === 1 &&
+			"stdout" in e &&
+			typeof e.stdout === "string" &&
+			e.stdout
+		)
+			return JSON.parse(e.stdout);
+		if (e instanceof Error && "code" in e && (e.code === 77 || e.code === 1))
+			return null;
+		throw new Error(
+			"Could not check Bitbucket with twg. Save a token in Git hosts.",
+		);
+	}
+}
 export async function cliToken(path: string, cli: "gh" | "glab", host: string) {
 	const env = {
 		...process.env,
@@ -88,6 +130,7 @@ export async function cliToken(path: string, cli: "gh" | "glab", host: string) {
 const identity = z.object({
 	login: z.string().optional(),
 	username: z.string().optional(),
+	nickname: z.string().optional(),
 });
 const membership = z.object({ access_level: z.number() }).nullish();
 const project = z.object({
@@ -140,19 +183,77 @@ export async function verify(
 	if (!facts?.cli) return null;
 	const base = facts.api.cloud;
 	const signal = AbortSignal.timeout(GIT_PROBE_TIMEOUT_MS);
+	if (facts.cli === "twg" && credential.twg) {
+		if (!url) {
+			const check = z
+				.object({
+					data: z.object({
+						bitbucket: z.object({
+							ok: z.literal(true),
+							username: z.string().min(1),
+						}),
+					}),
+				})
+				.safeParse(await credential.twg([]));
+			return check.success
+				? {
+						host,
+						state: "ready",
+						via,
+						account: check.data.data.bitbucket.username,
+						fix: "Save a token to browse workspaces, or add a repository by URL.",
+					}
+				: null;
+		}
+		const repo = repoPath(url);
+		const result = await credential.twg(
+			["repo", "get", "--repo", repo],
+			signal,
+		);
+		if (
+			!result ||
+			z
+				.object({ full_name: z.string() })
+				.parse(result)
+				.full_name.toLowerCase() !== repo.toLowerCase()
+		)
+			return null;
+		return {
+			host,
+			state: "ready",
+			via,
+			canRead: true,
+			fix: "Pull requests via twg. Git uses your own SSH key or Git sign-in.",
+		};
+	}
 	const user = await read(base + "/user", credential, signal);
+	if (!user && facts.cli === "twg" && url) {
+		const repo = await read(
+			base + "/repositories/" + repoPath(url),
+			credential,
+			signal,
+		);
+		return repo ? { host, state: "ready", via, canRead: true } : null;
+	}
 	if (!user) return null;
 	const parsed = identity.parse(user);
-	const account = facts.cli === "gh" ? parsed.login : parsed.username;
+	const account =
+		facts.cli === "gh"
+			? parsed.login
+			: facts.cli === "twg"
+				? (parsed.nickname ?? parsed.username)
+				: parsed.username;
 	if (!account) throw new Error("Missing account");
 	const access: GitAccess = { host, state: "ready", account, via };
 	if (!url) return access;
 	const path = repoPath(url);
 	if (!path.includes("/")) throw new Error("Invalid repository");
 	const endpoint =
-		facts.cli === "gh"
-			? "/repos/" + path
-			: "/projects/" + encodeURIComponent(path);
+		facts.cli === "twg"
+			? "/repositories/" + path
+			: facts.cli === "gh"
+				? "/repos/" + path
+				: "/projects/" + encodeURIComponent(path);
 	const result = await read(base + endpoint, credential, signal);
 	if (!result)
 		return {

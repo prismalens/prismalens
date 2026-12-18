@@ -623,7 +623,7 @@ export const GitAccessSchema = /* @__PURE__ */ lazySchema(() =>
 		host: z.string().optional(),
 		account: z.string().optional(),
 		via: z.string().optional(),
-		cli: z.enum(["gh", "glab"]).optional(),
+		cli: z.enum(["gh", "glab", "twg"]).optional(),
 		canRead: z.boolean().optional(),
 		canPush: z.boolean().optional(),
 		canOpenPr: z.boolean().optional(),

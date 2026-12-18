@@ -51,6 +51,7 @@ export function parsePrUrl(raw: string): PrUrl | null {
 		};
 	};
 	for (const adapter of Object.values(CODE_HOSTS)) {
+		if ((adapter.kind === "bitbucket") !== (host === "bitbucket.org")) continue;
 		const m = adapter.parsePath(parts);
 		if (m) return at(adapter.kind, m.repoParts, m.number, adapter.webPath);
 	}

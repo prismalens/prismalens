@@ -9,6 +9,7 @@ import type {
 } from "@prismalens/contracts";
 import type { FakeRoute } from "../../__fixtures__/fake-host.js";
 import type { CodeHostKind } from "../adapter.js";
+import { bitbucketContract } from "./bitbucket.contract.js";
 import { githubContract } from "./github.contract.js";
 import { gitlabContract } from "./gitlab.contract.js";
 
@@ -104,6 +105,12 @@ export interface ExtendedContractFixture extends ContractFixture {
 	readonly expectedThreadLast: ExpectedThreadLast;
 	readonly verdictActivityRoutes: Record<string, FakeRoute>;
 	readonly expectedVerdictActivity: ExpectedVerdictActivity[];
+	/** A host whose CI and logs are not read here: no checks, and a log is the host's own page. */
+	readonly ciLinkOnly?: true;
+	/** A host that cannot say whether a change request conflicts: `conflicts` reads null. */
+	readonly conflictsKnown?: false;
+	/** The review state of the open change request in `openConflictRoutes`; `review_required` when absent. */
+	readonly openReview?: string;
 }
 
 const extendedGithub: ExtendedContractFixture = {
@@ -463,4 +470,5 @@ export const CONTRACT_FIXTURES: Record<CodeHostKind, ExtendedContractFixture> =
 	{
 		github: extendedGithub,
 		gitlab: extendedGitlab,
+		bitbucket: bitbucketContract,
 	};

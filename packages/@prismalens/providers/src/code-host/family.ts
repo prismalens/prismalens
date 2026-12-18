@@ -17,7 +17,7 @@ import {
 export interface CodeHostFacts {
 	/** The cloud host, e.g. `bitbucket.org`. */
 	readonly host: string;
-	readonly cli?: "gh" | "glab";
+	readonly cli?: "gh" | "glab" | "twg";
 	readonly installCli?: string;
 	/** Its REST root, and the one a self-managed host of the same product takes (`{host}` filled in). */
 	readonly api: { readonly cloud: string; readonly selfManaged?: string };

@@ -55,6 +55,27 @@ describe("HostRepositoriesService", () => {
 		expect(credentials.remoteCredential).toHaveBeenLastCalledWith(expect.objectContaining({ pick: "c1" }));
 	});
 
+	it("lists with the first saved workspace token when twg passed the account check and token selection is ambiguous", async () => {
+		const cli = new GitCredential(
+			{ source: "machine", label: "twg", via: "twg" },
+			undefined,
+			{ host: "bitbucket.org", twg: async () => null },
+		);
+		const { s, credentials, fetchImpl } = service(() => cli, { values: [] });
+		const resolve = vi
+			.fn()
+			.mockRejectedValueOnce(new GitCredentialAmbiguousError("bitbucket.org", []))
+			.mockResolvedValueOnce(stored("bitbucket.org"));
+		Object.assign(credentials, { resolveForUse: resolve });
+		expect((await s.list({ host: "bitbucket.org" })).credential).toBe("resolved");
+		expect(resolve.mock.calls.map(([ref]) => ref.pick)).toEqual([null, "c1"]);
+		expect(
+			new Headers(
+				(fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].headers,
+			).get("authorization"),
+		).toBe("Bearer tok-123");
+	});
+
 	it("passes a host's refusal on, and refuses a non-host", async () => {
 		const { s, fetchImpl } = service(() => stored("gitlab.example.com"));
 		fetchImpl.mockResolvedValueOnce(new Response("", { status: 403 }));
@@ -73,7 +94,7 @@ describe("HostRepositoriesService", () => {
 			fields: { workspace: "acme-team" },
 		}));
 		await s.list({ host: "bitbucket.org", page: 2 });
-		expect(credentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/_/_", "c1");
+		expect(credentials.tokenFor).toHaveBeenCalledWith("https://bitbucket.org/", "c1");
 		const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
 		expect(url).toBe("https://api.bitbucket.org/2.0/repositories/acme-team?sort=-updated_on&pagelen=100");
 		expect(new Headers(init.headers).get("authorization")).toBe("Bearer bb-tok");

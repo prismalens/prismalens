@@ -3,6 +3,7 @@
 
 import type { PrHost } from "@prismalens/contracts";
 import type { CodeHostAdapter, CodeHostKind } from "./adapter.js";
+import { bitbucket } from "./bitbucket.js";
 import { github } from "./github.js";
 import { gitlab } from "./gitlab.js";
 
@@ -14,6 +15,7 @@ import { gitlab } from "./gitlab.js";
 export const CODE_HOSTS: Readonly<Record<CodeHostKind, CodeHostAdapter>> = {
 	gitlab,
 	github,
+	bitbucket,
 };
 
 /** The adapter for a host kind; null for a link PrismaLens shows but cannot read. */

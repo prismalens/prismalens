@@ -272,11 +272,21 @@ export class GitActionsService {
 				if (command.action === "createPr" && branch === command.base)
 					return failure("Choose a different base branch.");
 				if (!remote || !supported(url))
-					return failure(progress + "Add a GitHub or GitLab remote first.");
+					return failure(
+						progress + "Add a GitHub, GitLab or Bitbucket remote first.",
+					);
 				const known = (await this.prs.remotes(repo, repositoryId)).find(
 					(r) => r.repo === remote.repo && r.host === remote.host,
 				);
 				if (!known) return failure(progress + missing);
+				if (
+					known.host === "bitbucket.org" &&
+					command.action === "createPr" &&
+					command.labels.length
+				)
+					return failure(
+						"Bitbucket does not support pull request labels. Remove the labels and retry.",
+					);
 
 				const excluded = new Set<string>();
 				let denied = "";
@@ -285,7 +295,9 @@ export class GitActionsService {
 					const { credential, access } = await this.credentials.checkAccess(
 						known.ref,
 						true,
-						"repository",
+						command.action === "markReady" && known.host === "bitbucket.org"
+							? "api"
+							: "repository",
 						excluded,
 					);
 					if (
@@ -314,7 +326,11 @@ export class GitActionsService {
 									linked.number !== command.number ||
 									linked.repo.toLowerCase() !== remote.repo ||
 									linked.host !==
-										(known.host === "gitlab.com" ? "gitlab" : "github")
+										(known.host === "bitbucket.org"
+											? "bitbucket"
+											: known.host === "gitlab.com"
+												? "gitlab"
+												: "github")
 								)
 									return failure(
 										"The request changed. Refresh the thread and check its repository.",

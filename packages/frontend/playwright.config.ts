@@ -183,7 +183,7 @@ const QUARANTINE = /@quarantine/;
 // them and e2e-browser.yml runs them on their own, one worker, in a separate job (#1154).
 const RESETS = /@reset-data/;
 
-// basic-journeys.spec.ts reads GitHub and GitLab and opens folders through this preload, in each
+// basic-journeys.spec.ts reads code hosts and opens folders through this preload, in each
 // stack's API only; it fakes nothing outside its fixture repositories and test-owned folders.
 const HOSTS_PRELOAD = pathToFileURL(
 	join(repoRoot, "scripts/fakes/basic-journey-hosts.mjs"),

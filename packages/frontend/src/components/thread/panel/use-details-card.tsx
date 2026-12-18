@@ -141,19 +141,17 @@ export function useDetailsCard(o: {
 			);
 	const gitEnabled = !!work && !!context?.machine.isOwner;
 	const canPush =
-		!!branch &&
-		work?.gitHost !== null &&
-		work?.gitHost !== "other" &&
-		work?.gitHost !== "bitbucket";
+		!!branch && work?.gitHost !== null && work?.gitHost !== "other";
 	const base = own?.baseRef || work?.from || "main";
 	const publish = !!branch && work?.gitHost === null;
 	const push = canPush && work?.ahead !== 0;
 	const createPr =
 		canPush &&
-		(work?.gitHost === "github" ||
+		(work?.gitHost === "bitbucket" ||
+			work?.gitHost === "github" ||
 			work?.gitHost === "gitlab" ||
 			(work?.gitHost === undefined &&
-				(host === "github" || host === "gitlab"))) &&
+				(host === "bitbucket" || host === "github" || host === "gitlab"))) &&
 		!own &&
 		branch !== base;
 	function primaryAction(): GitAction | null {
@@ -165,8 +163,7 @@ export function useDetailsCard(o: {
 		if (git && step !== "createPr") return step === "reread" ? "compare" : step;
 		if (publish) return "publish";
 		if (push) return "push";
-		if (step === "branchAndPush" && work?.gitHost === "bitbucket")
-			return "createBranch";
+
 		if (step && step !== "push" && step !== "createPr") return step;
 		return createPr ? "createPr" : "createBranch";
 	}
@@ -211,7 +208,7 @@ export function useDetailsCard(o: {
 		git: git ?? null,
 
 		...(o.reread ? { reread: o.reread } : {}),
-		host: own?.host ?? (host === "bitbucket" ? "other" : host) ?? "other",
+		host: own?.host ?? host ?? "other",
 		...(own ? { pr: { number: own.number, repo: own.repo } } : {}),
 		ask: agentRequest(o.sendTurn ?? null),
 
@@ -225,7 +222,9 @@ export function useDetailsCard(o: {
 						pushable:
 							loose.gitHost === undefined
 								? !!loose.pushable
-								: loose.gitHost === "github" || loose.gitHost === "gitlab",
+								: loose.gitHost === "bitbucket" ||
+									loose.gitHost === "github" ||
+									loose.gitHost === "gitlab",
 						...(repos.length > 1 ? { repo: loose.name } : {}),
 					},
 				}
@@ -253,14 +252,8 @@ export function useDetailsCard(o: {
 							markReady: own?.state === "draft" && canPush,
 							commit: work.dirty !== false && git?.state !== "conflict",
 							publish,
-							createBranch:
-								step !== "branchAndPush" ||
-								!!work?.dirty ||
-								work?.gitHost === "bitbucket",
-							branchAndPush:
-								step === "branchAndPush" &&
-								!work?.dirty &&
-								work?.gitHost !== "bitbucket",
+							createBranch: step !== "branchAndPush" || !!work?.dirty,
+							branchAndPush: step === "branchAndPush" && !work?.dirty,
 							push,
 							createPr,
 							running: !!o.running,
@@ -293,11 +286,6 @@ export function useDetailsCard(o: {
 					</fieldset>
 				)}
 				<DetailsActions ctx={ctx} primary={primary} />
-				{work?.gitHost === "bitbucket" && (
-					<p className="px-2 text-meta text-text-2">
-						Pull requests aren’t available for Bitbucket yet.
-					</p>
-				)}
 			</>
 		) : undefined;
 	const folderOpener = folder ? <DetailsFolder ctx={ctx} /> : undefined;

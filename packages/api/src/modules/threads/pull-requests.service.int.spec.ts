@@ -659,19 +659,82 @@ describe("PullRequestsService edges", () => {
 		});
 		await svc.list(RUN, { force: true });
 		expect(db.prs).toEqual([]);
-		expect(host.calls.map((c) => new URL(c.url).host)).toEqual([
-			"gitlab.com",
+		expect(host.calls.map((c) => new URL(c.url).host).sort()).toEqual([
+			"api.bitbucket.org",
 			"api.github.com",
+			"gitlab.com",
 		]);
 	});
 
-	it("keeps a Bitbucket PR as a link with no state read", async () => {
-		const { svc, db, host } = setup({ repositories });
+	it("reads a Bitbucket PR's state from api.bitbucket.org, never from the web origin", async () => {
+		const BB = "/2.0/repositories/t/r/pullrequests/3";
+		const { svc, db, host } = setup({
+			repositories,
+			routes: {
+				[BB]: {
+					body: {
+						id: 3,
+						title: "Add retry",
+						state: "OPEN",
+						draft: false,
+						source: { branch: { name: "fix" }, commit: { hash: SHA } },
+						participants: [],
+						links: { html: { href: "https://bitbucket.org/t/r/pull-requests/3" } },
+					},
+				},
+				[`${BB}/statuses`]: { body: { values: [] } },
+				[`${BB}/diffstat`]: { body: { values: [{ status: "modified" }] } },
+			},
+		});
 		await svc.readAgentEvents(RUN, [step("https://bitbucket.org/t/r/pull-requests/3")]);
-		const out = await svc.list(RUN);
+		const out = await svc.list(RUN, { force: true });
 		expect(db.prs).toHaveLength(1);
-		expect(out.pullRequests[0]).toMatchObject({ host: "other", tone: "unknown" });
-		expect(host.calls).toHaveLength(0);
+		expect(out.pullRequests[0]).toMatchObject({
+			host: "bitbucket",
+			number: 3,
+			title: "Add retry",
+			state: "open",
+		});
+		expect(host.calls.length).toBeGreaterThan(0);
+		expect([...new Set(host.calls.map((c) => new URL(c.url).host))]).toEqual(["api.bitbucket.org"]);
+	});
+
+	it("a trusted link stored with host other adopts bitbucket after a successful refresh, keeping its row id", async () => {
+		const BB = "/2.0/repositories/t/r/pullrequests/3";
+		const url = "https://bitbucket.org/t/r/pull-requests/3";
+		const { svc, db } = setup({
+			repositories,
+			routes: {
+				[BB]: {
+					body: {
+						id: 3,
+						title: "Add retry",
+						state: "OPEN",
+						draft: false,
+						source: { branch: { name: "fix" }, commit: { hash: SHA } },
+						participants: [],
+						links: { html: { href: url } },
+					},
+				},
+				[`${BB}/statuses`]: { body: { values: [] } },
+				[`${BB}/diffstat`]: { body: { values: [{ status: "modified" }] } },
+			},
+		});
+		const seeded = await db.pullRequest.create({
+			data: {
+				investigationId: RUN,
+				repositoryId: "repo-bb",
+				host: "other",
+				repo: "t/r",
+				url,
+				number: 3,
+				source: "user",
+			},
+		});
+		const out = await svc.list(RUN, { force: true });
+		expect(db.prs).toHaveLength(1);
+		expect(db.prs[0]).toMatchObject({ id: seeded.id, host: "bitbucket", title: "Add retry", state: "open" });
+		expect(out.pullRequests[0]).toMatchObject({ id: seeded.id, host: "bitbucket", state: "open" });
 	});
 
 	it("reads without a header when the credential cannot be resolved, and ignores a bad plan", async () => {

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { GitCredential, tokenUsernameFor } from "./git-credential.js";
+import { envTokenFor, GitCredential, tokenUsernameFor } from "./git-credential.js";
 
 const saved = (host: string | undefined, token = "tok-123") =>
 	new GitCredential(
@@ -63,5 +63,63 @@ describe("GitCredential.apiAuthorization", () => {
 				host: "github.com",
 			}).apiAuthorization(url),
 		).toBeUndefined();
+	});
+});
+
+describe("envTokenFor Bitbucket", () => {
+	it("takes TWG_BBC_TOKEN for bitbucket.org, trimmed and case-insensitive on the host", () => {
+		expect(envTokenFor("bitbucket.org", { TWG_BBC_TOKEN: "  bb-tok \n" })).toEqual({
+			variable: "TWG_BBC_TOKEN",
+			token: "bb-tok",
+		});
+		expect(envTokenFor("BITBUCKET.ORG", { TWG_BBC_TOKEN: "bb-tok" })?.variable).toBe("TWG_BBC_TOKEN");
+	});
+
+	it.each([
+		["a blank value", { TWG_BBC_TOKEN: "  " }],
+		["GH_TOKEN", { GH_TOKEN: "ghp_x", GITHUB_TOKEN: "ghp_y" }],
+		["GITLAB_TOKEN", { GITLAB_TOKEN: "glpat-x" }],
+		["GH_ENTERPRISE_TOKEN with GH_HOST naming it", { GH_HOST: "bitbucket.org", GH_ENTERPRISE_TOKEN: "ghe" }],
+	])("gives bitbucket.org nothing from %s", (_why, env) => {
+		expect(envTokenFor("bitbucket.org", env)).toBeNull();
+	});
+
+	it.each([
+		"github.com",
+		"gitlab.com",
+		"ghe.example.com",
+		"bitbucket.example.com",
+		"api.bitbucket.org",
+		"bitbucket.org.evil.example",
+	])("never hands TWG_BBC_TOKEN to %s", (host) => {
+		expect(envTokenFor(host, { TWG_BBC_TOKEN: "bb-tok", GH_HOST: "ghe.example.com" })).toBeNull();
+	});
+});
+
+describe("GitCredential.apiAuthorization for an env Bitbucket token", () => {
+	const env = (host = "bitbucket.org") =>
+		new GitCredential({ source: "env", label: "env TWG_BBC_TOKEN", via: "TWG_BBC_TOKEN" }, "bb-tok", { host });
+
+	it("signs api.bitbucket.org/2.0 with a bare Bearer token", () => {
+		expect(env().apiAuthorization("https://api.bitbucket.org/2.0/user")).toBe("Bearer bb-tok");
+		expect(env().apiAuthorization("https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests?q=x")).toBe(
+			"Bearer bb-tok",
+		);
+	});
+
+	it.each([
+		["the web origin", "https://bitbucket.org/team/repo.git"],
+		["plain http", "http://api.bitbucket.org/2.0/user"],
+		["another API version", "https://api.bitbucket.org/1.0/user"],
+		["a path that only starts with 2.0", "https://api.bitbucket.org/2.0evil/user"],
+		["a lookalike host", "https://api.bitbucket.org.evil.example/2.0/user"],
+		["GitHub's API", "https://api.github.com/user"],
+		["GitLab's API", "https://gitlab.com/api/v4/user"],
+	])("never signs %s", (_why, url) => {
+		expect(env().apiAuthorization(url)).toBeUndefined();
+	});
+
+	it("signs nothing at another host's API when the token is another host's", () => {
+		expect(env("github.com").apiAuthorization("https://api.bitbucket.org/2.0/user")).toBeUndefined();
 	});
 });

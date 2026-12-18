@@ -370,8 +370,12 @@ export function derive(
 		});
 	}
 
-	// GitLab has no issue events: a state change is keyed by how many there were.
-	if (snap.host === "gitlab" && !baseline && c.state !== snap.state) {
+	// Hosts without issue events key a state change by its sequence number.
+	if (
+		(snap.host === "gitlab" || snap.host === "bitbucket") &&
+		!baseline &&
+		c.state !== snap.state
+	) {
 		const to =
 			snap.state === "merged"
 				? "merged"

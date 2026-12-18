@@ -273,7 +273,7 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type PrDetail = z.infer<typeof PrDetailSchema>;
 
-export const PR_HOSTS = ["github", "gitlab", "other"] as const;
+export const PR_HOSTS = ["github", "gitlab", "bitbucket", "other"] as const;
 export const PrHostSchema = /* @__PURE__ */ lazySchema(() => z.enum(PR_HOSTS));
 export type PrHost = z.infer<typeof PrHostSchema>;
 

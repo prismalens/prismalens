@@ -43,6 +43,7 @@ import {
 	GitHostRateLimit,
 	gitReach,
 	originOf,
+	runTwg,
 	supported,
 	verify,
 } from "./git-access.js";
@@ -223,7 +224,7 @@ export class GitCredentialService {
 		ref: GitRepoRef,
 		url: string,
 		host: string,
-		cli: "gh" | "glab",
+		cli: "gh" | "glab" | "twg",
 		path: string | undefined,
 		transport = false,
 	) {
@@ -285,6 +286,18 @@ export class GitCredentialService {
 					: undefined,
 			async () => {
 				if (!path) return;
+				if (cli === "twg")
+					return transport
+						? undefined
+						: new GitCredential(
+								{ source: "machine", label: "twg", via: "twg" },
+								undefined,
+								{
+									host,
+									effectiveUrl: url,
+									twg: (args, signal) => runTwg(path, args, signal),
+								},
+							);
 				const token = await cliToken(path, cli, host);
 				return token ? machine(cli, token) : undefined;
 			},
@@ -377,6 +390,7 @@ export class GitCredentialService {
 					},
 				);
 				if (!access) {
+					if (credential.twg) continue;
 					if (
 						!ssh &&
 						purpose === "repository" &&
@@ -411,9 +425,11 @@ export class GitCredentialService {
 							canRead,
 							fix: ssh
 								? "Check your SSH key for " + host + "."
-								: "Give " +
-									access.account +
-									" Git read access to this repository.",
+								: credential.twg
+									? "twg can read the pull requests. Set up Git access or save a Bitbucket token in Git hosts."
+									: "Give " +
+										(access.account ?? "this account") +
+										" Git read access to this repository.",
 						},
 					};
 					continue;
@@ -470,11 +486,14 @@ export class GitCredentialService {
 				...base,
 				state: canRead && !isSshUrl(url) ? "public" : "signed-out",
 				canRead,
-				fix: canRead
-					? "Sign in for pull requests."
-					: target
-						? `Check the URL or sign in to ${host}.`
-						: `Sign in to ${host}.`,
+				fix:
+					cli === "twg" && !target
+						? "Save a token to list workspaces. For a repository URL, you can also run twg setup bitbucket."
+						: canRead
+							? "Sign in for pull requests."
+							: target
+								? `Check the URL or sign in to ${host}.`
+								: `Sign in to ${host}.`,
 			},
 		};
 	}
@@ -730,6 +749,7 @@ export class GitCredentialService {
 		const envHosts = [
 			"github.com",
 			"gitlab.com",
+			"bitbucket.org",
 			...[env.GH_HOST, env.GITLAB_HOST].map((h) =>
 				h ? normalizeGitHost(h) : null,
 			),

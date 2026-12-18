@@ -322,7 +322,7 @@ describe("hostOfUrl (#1101)", () => {
 		expect(hostOfUrl("https://github.com/a/b.git")).toBe("github");
 		expect(hostOfUrl("git@gitlab.com:a/b.git")).toBe("gitlab");
 		expect(hostOfUrl("https://gitlab.example.com/a/b")).toBe("gitlab");
-		expect(hostOfUrl("https://bitbucket.org/a/b")).toBe("other");
+		expect(hostOfUrl("https://bitbucket.org/a/b")).toBe("bitbucket");
 		expect(hostOfUrl(undefined)).toBe("other");
 	});
 });

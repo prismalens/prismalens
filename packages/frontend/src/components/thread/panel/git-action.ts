@@ -101,6 +101,7 @@ export function hostOfUrl(url: string | undefined): PrHost {
 			url?.trim() ?? "",
 		);
 	const host = m?.[1]?.toLowerCase() ?? "";
+	if (host === "bitbucket.org") return "bitbucket";
 	if (host === "github.com" || host.endsWith(".github.com")) return "github";
 	if (host === "gitlab.com" || host.startsWith("gitlab.")) return "gitlab";
 	return "other";

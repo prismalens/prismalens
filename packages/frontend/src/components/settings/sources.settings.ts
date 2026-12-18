@@ -8,7 +8,7 @@ export const gitHostsSignIn = define.setting({
 	page: "gitHosts",
 	label: "Git hosts",
 	sentence: "Check your sign-in for private repositories and pull requests.",
-	also: "github gitlab gh glab credential token",
+	also: "github gitlab bitbucket gh glab twg credential token",
 });
 
 export const sourcesSources = define.setting({

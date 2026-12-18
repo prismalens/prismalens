@@ -2037,9 +2037,15 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 						"force-pushes: GitLab reports none",
 						"approvals: GitLab's approvals are not events here, only its review notes",
 					]
-				: pr.host === "other"
-					? ["everything: PrismaLens reads no events from this host"]
-					: [];
+				: pr.host === "bitbucket"
+					? [
+							"checks and pushes: follow builds and branch updates on Bitbucket",
+							"reviews: Bitbucket approval votes are unavailable. Subscribe to comments for inline replies and review_threads for resolutions.",
+							"author role: Bitbucket does not report author associations",
+						]
+					: pr.host === "other"
+						? ["everything: PrismaLens reads no events from this host"]
+						: [];
 		const title = pr.title
 			? sanitizeUntrustedLine(pr.title).slice(0, 200)
 			: null;

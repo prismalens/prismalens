@@ -8,7 +8,7 @@ export function GitLogin({
 	onEnd,
 	onStage,
 }: {
-	cli: "gh" | "glab";
+	cli: "gh" | "glab" | "twg";
 	onEnd: () => void;
 	onStage?: () => void;
 }) {
@@ -18,10 +18,18 @@ export function GitLogin({
 			command={
 				cli === "gh"
 					? "gh auth login --hostname github.com"
-					: "glab auth login --hostname gitlab.com"
+					: cli === "twg"
+						? "twg setup bitbucket"
+						: "glab auth login --hostname gitlab.com"
 			}
 			label="Sign in"
-			accessibleLabel={cli === "gh" ? "Sign in to GitHub" : "Sign in to GitLab"}
+			accessibleLabel={
+				cli === "gh"
+					? "Sign in to GitHub"
+					: cli === "twg"
+						? "Sign in to Bitbucket"
+						: "Sign in to GitLab"
+			}
 			testId={"sign-in-" + cli}
 			onEnd={onEnd}
 			onStage={onStage}

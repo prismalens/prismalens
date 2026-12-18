@@ -833,6 +833,90 @@ describe("reads.ts", () => {
 		expect(resTick2.snap.items.length).toBe(150);
 	});
 
+	it.each(["comments", "reviews"] as const)(
+		"a Bitbucket %s tick reads general and inline comments and derives each event once",
+		async (group) => {
+			const asked: string[] = [];
+			const req: AuthenticatedRequestFn = async (_method, path) => {
+				asked.push(path);
+				return new Response(
+					JSON.stringify({
+						values: [
+							{
+								id: 501,
+								user: { nickname: "alice" },
+								content: { raw: "Please add a test" },
+								created_on: "2026-11-18T09:00:00.000000+00:00",
+								updated_on: "2026-11-18T09:05:00.000000+00:00",
+								links: {
+									html: {
+										href: "https://bitbucket.org/team/repo/pull-requests/17/_/diff#comment-501",
+									},
+								},
+							},
+							{
+								id: 502,
+								user: { nickname: "bob" },
+								content: { raw: "Rename this" },
+								created_on: "2026-11-18T09:10:00.000000+00:00",
+								updated_on: "2026-11-18T09:10:00.000000+00:00",
+								links: {
+									html: {
+										href: "https://bitbucket.org/team/repo/pull-requests/17/_/diff#comment-502",
+									},
+								},
+								inline: { path: "src/a.ts", to: 12 },
+							},
+						],
+					}),
+					{ status: 200, headers: { "Content-Type": "application/json" } },
+				);
+			};
+			const res = await readTick({
+				req,
+				apiBase: "https://api.bitbucket.org/2.0",
+				host: "bitbucket",
+				repo: "team/repo",
+				number: 17,
+				prUrl: "https://bitbucket.org/team/repo/pull-requests/17",
+				read: baseHostRead(),
+				cursor: null,
+				groups: new Set([group]),
+				cache: {} as EtagCache,
+				now: new Date("2026-11-18T10:00:00.000Z"),
+			});
+			expect(asked).toEqual([
+				"repositories/team/repo/pullrequests/17/comments?pagelen=100&page=1",
+			]);
+			expect(res.snap.items).toHaveLength(2);
+			expect(res.snap.items[0]).toMatchObject({
+				source: "note",
+				id: 501,
+				login: "alice",
+				bot: false,
+				body: "Please add a test",
+				createdAt: "2026-11-18T09:00:00.000000+00:00",
+				link: "https://bitbucket.org/team/repo/pull-requests/17/_/diff#comment-501",
+			});
+			expect(res.snap.items[1]).toMatchObject({
+				source: "dn",
+				id: 502,
+				login: "bob",
+				body: "Rename this",
+				path: "src/a.ts",
+				line: 12,
+				link: "https://bitbucket.org/team/repo/pull-requests/17/_/diff#comment-502",
+			});
+			const now = new Date("2026-11-18T10:00:00.000Z");
+			const baseline = derive(null, { ...res.snap, items: [] }, now);
+			const first = derive(baseline.cursor, res.snap, now);
+			expect(first.events.map((event) => [event.kind, event.dedupeKey])).toEqual([
+				["comment", "note:501"],
+				["review_comment", "dn:502"],
+			]);
+			expect(derive(first.cursor, res.snap, now).events).toEqual([]);
+		},
+	);
 	it("a head comparison the host fails with a 5xx fails the read, so the next poll compares again; a 404 does not", async () => {
 		const answer = (compareStatus: number): AuthenticatedRequestFn =>
 			async (_method, path) =>
