@@ -172,7 +172,7 @@ export default defineChecks([
 		item: "18.4",
 		async run({ page, open }) {
 			const fails: string[] = [];
-			await open("/settings?tab=permissions");
+			await open("/settings?tab=pullRequests");
 
 			const riskNotice = page.getByTestId("harness-unattended-github-risk");
 			await expect(riskNotice).toBeVisible();
