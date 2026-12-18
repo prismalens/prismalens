@@ -84,7 +84,9 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-	Link: () => <a href="/">link</a>,
+	Link: ({ children }: { children?: React.ReactNode }) => (
+		<a href="/">{children}</a>
+	),
 	useNavigate: () => () => {},
 }));
 
