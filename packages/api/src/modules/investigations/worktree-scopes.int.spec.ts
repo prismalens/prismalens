@@ -1757,7 +1757,16 @@ describe("worktree-scopes (#1101 category 16)", () => {
 			if (!repo) throw new Error("missing alpha");
 			const store = await openStore(multiCtx.runId, 0, repo, [loc]);
 			const ref = `refs/pl/revert/${rev.revertId}`;
+			const second = multi.repos[1];
+			if (!second) throw new Error("missing beta");
+			const betaStore = await openStore(multiCtx.runId, 1, second, [loc]);
+			// Simulate exit after Alpha finished and before Beta wrote its first file.
 			git(["--git-dir", store.gitDir, "update-ref", `${ref}/pending`, `${ref}/before`]);
+			git(["--git-dir", betaStore.gitDir, "update-ref", "-d", `${ref}/after`]);
+			const completion = (dir: string) => git(["--git-dir", dir, "for-each-ref", "--format=%(refname)", `${ref}/after`]);
+			expect(completion(store.gitDir)).toBe(`${ref}/after`);
+			expect(completion(betaStore.gitDir)).toBe("");
+			expect((await readScopedChanges(multi, "turn", 10, multiCtx)).repos.map(r => r.repo)).toEqual(["alpha", "beta"]);
 			expect((await firstScope()).interrupted).toEqual([rev.revertId]);
 			expect(await turnRevert("alpha")).toMatchObject({
 				state: "refused",
