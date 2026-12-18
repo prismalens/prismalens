@@ -73,6 +73,48 @@ export function twgReads(
 	};
 }
 
+const readBitbucket: CodeHostAdapter["read"] = (req, repo, n, cache) =>
+	cachedGet(req, pulls(repo) + "/" + n, cache, (body) => {
+		const p = obj(body),
+			source = obj(p.source),
+			dest = obj(p.destination);
+		const headRef = str(obj(source.branch).name),
+			baseRef = str(obj(dest.branch).name);
+		const author = person(
+			login(p.author),
+			obj(obj(obj(p.author).links).avatar).href,
+		);
+		const participants = arr(p.participants).map(obj);
+		return {
+			title: str(p.title),
+			state:
+				p.state === "MERGED"
+					? "merged"
+					: p.state === "DECLINED" || p.state === "SUPERSEDED"
+						? "closed"
+						: p.state === "OPEN"
+							? p.draft
+								? "draft"
+								: "open"
+							: "unknown",
+			review: participants.some((x) => x.state === "changes_requested")
+				? "changes_requested"
+				: participants.some((x) => x.approved === true)
+					? "approved"
+					: "unknown",
+			checks: NO_CHECKS,
+			conflicts: null,
+			detail: {
+				...branchPair(headRef, baseRef),
+				...(author ? { author } : {}),
+			},
+			headSha: str(obj(source.commit).hash),
+			headRef,
+			baseRef,
+			headRepo: str(obj(source.repository).full_name),
+		};
+	});
+
 export const bitbucket: CodeHostAdapter = {
 	kind: "bitbucket",
 	terms: PR_HOST_TERMS.bitbucket,
@@ -82,47 +124,7 @@ export const bitbucket: CodeHostAdapter = {
 			? { repoParts: parts.slice(0, 2), number: parts[3] }
 			: null,
 	webPath: (n) => "pull-requests/" + n,
-	read: (req, repo, n, cache) =>
-		cachedGet(req, pulls(repo) + "/" + n, cache, (body) => {
-			const p = obj(body),
-				source = obj(p.source),
-				dest = obj(p.destination);
-			const headRef = str(obj(source.branch).name),
-				baseRef = str(obj(dest.branch).name);
-			const author = person(
-				login(p.author),
-				obj(obj(obj(p.author).links).avatar).href,
-			);
-			const participants = arr(p.participants).map(obj);
-			return {
-				title: str(p.title),
-				state:
-					p.state === "MERGED"
-						? "merged"
-						: p.state === "DECLINED" || p.state === "SUPERSEDED"
-							? "closed"
-							: p.state === "OPEN"
-								? p.draft
-									? "draft"
-									: "open"
-								: "unknown",
-				review: participants.some((x) => x.state === "changes_requested")
-					? "changes_requested"
-					: participants.some((x) => x.approved === true)
-						? "approved"
-						: "unknown",
-				checks: NO_CHECKS,
-				conflicts: null,
-				detail: {
-					...branchPair(headRef, baseRef),
-					...(author ? { author } : {}),
-				},
-				headSha: str(obj(source.commit).hash),
-				headRef,
-				baseRef,
-				headRepo: str(obj(source.repository).full_name),
-			};
-		}),
+	read: readBitbucket,
 	readViewer: (req, cache) =>
 		cachedGet(req, "user", cache, login).catch(() => null),
 	async readHead(req, repo, _n, ref, cache) {

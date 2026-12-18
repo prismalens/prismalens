@@ -52,6 +52,12 @@ const comment = (
 
 const inline = { path: "src/retry.ts", to: 12 };
 
+const checkRun: ExtendedContractFixture["checkRun"] = {
+	id: "build-12",
+	name: "test",
+	state: "failing",
+};
+
 export const bitbucketContract: ExtendedContractFixture = {
 	kind: "bitbucket",
 	host: "bitbucket.org",
@@ -103,7 +109,7 @@ export const bitbucketContract: ExtendedContractFixture = {
 		{ id: "401", resolved: true },
 		{ id: "402", resolved: false },
 	],
-	checkRun: { id: "build-12", name: "test", state: "failing" },
+	checkRun,
 	checkLog: { step: null, unavailable: null, lastLine: "" },
 	ciLinkOnly: true,
 	conflictsKnown: false,
