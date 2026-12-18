@@ -64,7 +64,7 @@ const db = all.$extends({
 			},
 		},
 	},
-});
+}) as unknown as typeof all; // same API; a second extension's type is too deep for tsc
 
 const afterCommit = <T extends (...args: never[]) => unknown>(bound: T): T => {
 	const run = bound as unknown as (...args: unknown[]) => Promise<unknown>;
