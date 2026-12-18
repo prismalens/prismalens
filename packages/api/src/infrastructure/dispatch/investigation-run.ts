@@ -647,7 +647,7 @@ async function runJobInternal(
 				},
 				onPolicyWarning: (message) => logger.warn(message),
 				onHarnessDrift: (message) => logger.warn(message),
-				afterTurn: (turnId) => finishRevert(runId, turnId),
+				afterTurn: (turnId, safe) => finishRevert(runId, turnId, safe),
 				onTurn: (phase, turnId, signal) => {
 					if (phase === "end") files.clear();
 					else
@@ -1511,7 +1511,7 @@ async function runFollowUp(
 				},
 				onPolicyWarning: (message) => logger.warn(message),
 				onHarnessDrift: (message) => logger.warn(message),
-				afterTurn: (turnId) => finishRevert(id, turnId),
+				afterTurn: (turnId, safe) => finishRevert(id, turnId, safe),
 				onTurn: (phase, turnId, signal) => {
 					if (phase === "end") files.clear();
 					else activeTurns.set(id, { ws: toRunWorkspace(workspace), turnId });

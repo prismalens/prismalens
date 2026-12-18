@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAgentRequest } from "./send-turn";
 
@@ -16,6 +17,7 @@ export function AskAgent({
 	edit?: (text: string) => void;
 }) {
 	const ask = useAgentRequest(edit);
+	const [sending, setSending] = useState(false);
 	return (
 		<>
 			<Button
@@ -23,7 +25,15 @@ export function AskAgent({
 				size="sm"
 				variant="text"
 				data-testid={testId}
-				onClick={() => ask(text)}
+				disabled={sending}
+				onClick={async () => {
+					setSending(true);
+					try {
+						await ask(text);
+					} finally {
+						setSending(false);
+					}
+				}}
 			>
 				{label}
 			</Button>

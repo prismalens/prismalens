@@ -442,15 +442,6 @@ export function ThreadPage({ id }: { id: string }) {
 		if (!t.trim()) setKeptWhy(null);
 	}, []);
 	const [focusSignal, setFocusSignal] = useState(0);
-	// "Ask the agent to fix" on a PR check or review thread drafts here; you still press Send.
-	useEffect(
-		() =>
-			onCompose((text) => {
-				if (text) setDraft(text);
-				setFocusSignal((n) => n + 1);
-			}),
-		[],
-	);
 	// A write from the panel (a review reply) lands while no run streams: read it once.
 	const pullWindow = win?.pull;
 	useEffect(
@@ -608,6 +599,20 @@ export function ThreadPage({ id }: { id: string }) {
 			replace: true,
 		});
 	}, [navigate]);
+	const focusAfterPanel = useRef(false);
+	useEffect(() => {
+		if (!panelOpen && focusAfterPanel.current) {
+			focusAfterPanel.current = false;
+			setFocusSignal((n) => n + 1);
+		}
+		return onCompose((text) => {
+			if (text) setDraft(text);
+			if (phone && panelOpen) {
+				focusAfterPanel.current = true;
+				closePanel();
+			} else setFocusSignal((n) => n + 1);
+		});
+	}, [phone, panelOpen, closePanel]);
 	const fromStep = useLocation({
 		select: ({ state }) => state.stepFileOrigin ?? null,
 	});

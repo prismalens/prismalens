@@ -1664,7 +1664,7 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		expect(items).toEqual([]);
 		await vi.advanceTimersByTimeAsync(1);
 		await turn;
-		expect(items).toEqual([{ kind: "done", stopReason: "cancelled" }]);
+		expect(items).toEqual([{ kind: "done", stopReason: "cancelled", forced: true }]);
 
 		// Stop has started teardown. Every caller joins it before releasing the program.
 		const closing = session.close();

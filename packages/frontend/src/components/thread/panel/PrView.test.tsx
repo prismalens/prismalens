@@ -406,6 +406,33 @@ describe("PrView fix request on a failing check", () => {
 		expect(drafted).toEqual([]);
 	});
 
+	it("a double click on Ask the agent to fix sends once while the send is pending, then works again", async () => {
+		let settle: () => void = () => {};
+		const send = vi.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					settle = resolve;
+				}),
+		);
+		await show(
+			<SendTurn.Provider value={send}>
+				<PrView pr={pr} own threadId="thread-1" />
+			</SendTurn.Provider>,
+		);
+		await act(async () => {
+			button("Ask the agent to fix")?.click();
+			button("Ask the agent to fix")?.click();
+		});
+		expect(send.mock.calls).toEqual([[checkFixMessage(pr, run, log)]]);
+
+		await act(async () => settle());
+		await act(async () => button("Ask the agent to fix")?.click());
+		expect(send.mock.calls).toEqual([
+			[checkFixMessage(pr, run, log)],
+			[checkFixMessage(pr, run, log)],
+		]);
+	});
+
 	it("Edit first drafts the same prompt and sends nothing", async () => {
 		const { send, drafted, off } = await open();
 		await act(async () => button("Edit first")?.click());

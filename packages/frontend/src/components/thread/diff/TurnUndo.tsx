@@ -35,10 +35,7 @@ export function TurnUndo({
 	const revert = useRevert(runId);
 	const send = revertOrSay(revert, toast, "Turn not undone");
 	const unsaved = turn.data?.repos.some(
-		(r) =>
-			r.state === "unavailable" &&
-			r.reason === "no-snapshot" &&
-			(!repo || r.repo === repo),
+		(r) => r.state === "unavailable" && r.reason === "no-snapshot",
 	);
 	if (unsaved)
 		return (
@@ -106,7 +103,7 @@ export function TurnUndo({
 			label={
 				block
 					? REVERT_BLOCK_WORDS[block]
-					: "Undo this turn?s file changes in every repository"
+					: "Undo this turn's file changes in every repository"
 			}
 		>
 			<span>

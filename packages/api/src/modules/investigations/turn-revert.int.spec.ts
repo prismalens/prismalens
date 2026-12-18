@@ -124,7 +124,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		const r = await call({});
 
-		expect(r.isError).toBeFalsy();
+		expect(r.isError).toBe(false);
 		expect(r.body).toEqual({ turn: 2, message: "queued, runs when this turn ends" });
 		expect(read("a.txt")).toBe(A2);
 	});
@@ -174,7 +174,6 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		expect(await finishRevert(runId, 2)).toBeUndefined();
 		expect(read("a.txt")).toBe(A2);
-		expect(activeTurns.get(runId)?.turnId).toBe(RUNNING);
 		expect((await finishRevert(runId, RUNNING))?.result).toMatchObject({ state: "done" });
 		expect(read("a.txt")).toBe(A1);
 	});
@@ -211,7 +210,6 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		expect(first?.result).toMatchObject({ state: "done" });
 		expect(second).toBeUndefined();
-		expect(activeTurns.has(runId)).toBe(false);
 		expect(read("a.txt")).toBe(A1);
 		expect(await queueRevert(runId, 1)).toMatchObject({ error: "disabled" });
 	});

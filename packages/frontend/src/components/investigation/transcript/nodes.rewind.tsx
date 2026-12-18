@@ -239,6 +239,8 @@ function TurnRevertedRow({ event }: TranscriptNodeProps) {
 	const { toast } = useToast();
 	const revert = useRevert(rows?.threadId ?? "");
 	const result = e.result;
+	const restoredAll =
+		revert.data?.state === "done" && !revert.data.kept?.length;
 	if (result.state === "refused")
 		return (
 			<Rule>
@@ -256,7 +258,7 @@ function TurnRevertedRow({ event }: TranscriptNodeProps) {
 				<Button
 					variant="text"
 					size="xs"
-					disabled={revert.isPending || revert.data?.state === "done"}
+					disabled={revert.isPending || restoredAll}
 					onClick={async () => {
 						const restored = await revertOrSay(
 							revert,
@@ -276,7 +278,7 @@ function TurnRevertedRow({ event }: TranscriptNodeProps) {
 							);
 					}}
 				>
-					{revert.data?.state === "done" ? "Restored" : "Redo"}
+					{restoredAll ? "Restored" : "Redo"}
 				</Button>
 			)}
 		</Rule>

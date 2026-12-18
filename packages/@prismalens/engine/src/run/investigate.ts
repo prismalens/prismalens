@@ -291,6 +291,7 @@ export interface RunInvestigationOptions {
 	 */
 	afterTurn?: (
 		turnId: number,
+		safeToWrite: boolean,
 	) => Promise<
 		| Pick<
 				Extract<CanonicalEvent, { kind: "turn_reverted" }>,
@@ -1664,6 +1665,7 @@ async function* sessionRun(
 				for (const flushed of adapter.flush()) yield flushed;
 				return {
 					stop: item.stopReason,
+					...(item.forced ? { forced: true as const } : {}),
 					...(item.usage ? { usage: item.usage } : {}),
 				};
 			} else {
@@ -2186,9 +2188,10 @@ async function* sessionRun(
 			// An unclassified error may leave the agent still writing, so it gets no end snapshot.
 			const ended = async function* (
 				out: TurnEnd,
+				safeToWrite = !("forced" in out && out.forced),
 			): AsyncGenerator<CanonicalEvent, TurnEnd> {
-				await turnHook("end", turnId);
-				const result = await opts.afterTurn?.(turnId);
+				if (safeToWrite) await turnHook("end", turnId);
+				const result = await opts.afterTurn?.(turnId, safeToWrite);
 				if (result) yield adapter.turnReverted(result);
 				return out;
 			};
@@ -2201,7 +2204,7 @@ async function* sessionRun(
 			const costBefore = lastCost ?? (opts.resume ? null : undefined);
 			for (;;) {
 				const late = await tripped();
-				if (late) return { error: late };
+				if (late) return yield* ended({ error: late }, false);
 				// attempt 1's seq is the turn snapshot id (TurnEnd.tsx:46) (#1166)
 				// The input line is written only after the prompt went out, so a report's recovery
 				// that sees it never drops an undelivered brief; a crash between may repeat it.
@@ -2209,7 +2212,7 @@ async function* sessionRun(
 				for await (const e of recordInput(sent, attempt)) input.push(e);
 				if (opts.signal?.aborted) return yield* ended({ stop: "cancelled" });
 				const last = await tripped();
-				if (last) return { error: last };
+				if (last) return yield* ended({ error: last }, false);
 				watching = false;
 				const turn = session.prompt(sent);
 				// A prompt refused or never sent (an unread image, an exited agent) writes no line.
@@ -2266,7 +2269,7 @@ async function* sessionRun(
 				// Claude Code and Codex answer a provider 401 with ACP's auth-required: with a key set, the key was rejected.
 				if (!end.failure && keyed && AUTH_REQUIRED.test(end.error))
 					end.failure = { mode: "key_rejected" };
-				if (!end.failure) return end;
+				if (!end.failure) return yield* ended(end, false);
 				const failure: RunFailure = { ...end.failure, attempt };
 				const next = attempt + 1;
 				if (opts.signal?.aborted || !retriesInTurn(failure, next))
@@ -2836,7 +2839,7 @@ function drain(steer: SteerPort | undefined): SteerLine[] {
 
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =
-	| { stop: string; usage?: TurnUsage }
+	| { stop: string; forced?: true; usage?: TurnUsage }
 	| { error: string; failure?: RunFailure; refused?: true };
 
 const AUTH_REQUIRED = /authentication required|auth_required/i;

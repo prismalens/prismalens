@@ -777,11 +777,18 @@ describe("removing a custom model while another settings save is pending", () =>
 
 describe("every Confirm use has a row", () => {
 	it("names no file whose <Confirm count differs from its rows in the table", () => {
-		const sources = import.meta.glob<string>("/src/**/*.tsx", {
-			query: "?raw",
-			import: "default",
-			eager: true,
-		});
+		const sources = import.meta.glob<string>(
+			[
+				"/src/**/*.tsx",
+				"!/src/lint-fixture-kit1/**",
+				"!/src/components/kit/lint-fixture-kit1.tsx",
+			],
+			{
+				query: "?raw",
+				import: "default",
+				eager: true,
+			},
+		);
 		const found: Record<string, number> = {};
 		for (const [path, text] of Object.entries(sources)) {
 			if (/\.test\.tsx$/.test(path)) continue;

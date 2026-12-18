@@ -56,12 +56,26 @@ export async function queueRevert(
 	};
 }
 
-export async function finishRevert(id: string, turnId: number) {
+export async function finishRevert(
+	id: string,
+	turnId: number,
+	safeToWrite = true,
+) {
 	const active = activeTurns.get(id);
 	if (active?.turnId !== turnId) return;
 	activeTurns.delete(id);
 	const pending = active.queued;
 	if (!pending) return;
+	if (!safeToWrite)
+		return {
+			...pending,
+			result: {
+				state: "refused",
+				reason: "blocked",
+				paths: [],
+				block: "running",
+			} satisfies RevertChangesResult,
+		};
 	const result = await revertChanges(
 		active.ws,
 		{
@@ -71,7 +85,7 @@ export async function finishRevert(id: string, turnId: number) {
 			target: { kind: "turn", seq: pending.turn },
 			expect: {},
 		},
-		{ runId: id, running: false, canWrite: true },
+		{ runId: id, running: false, canWrite: true, agentUndo: true },
 	).catch(
 		(): RevertChangesResult => ({
 			state: "refused",

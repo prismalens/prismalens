@@ -6,7 +6,7 @@
  * diff are commits in the snapshot store, resolved here, never named by the client. Every
  * mutation sets paths from the exact state the user was shown to a state the store holds.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants, realpathSync } from "node:fs";
 import {
 	chmod,
@@ -14,6 +14,7 @@ import {
 	lstat,
 	mkdir,
 	realpath,
+	rename,
 	unlink,
 } from "node:fs/promises";
 import {
@@ -70,6 +71,7 @@ import {
 	skippedOf,
 	statesAt,
 	storeGit,
+	storeRefs,
 	TURN_REF,
 	type TurnSnapshot,
 	takeSnapshot,
@@ -90,6 +92,7 @@ const DIFF = [
 ];
 
 export interface ScopeContext {
+	agentUndo?: boolean;
 	runId: string;
 	/** A turn is running now. */
 	running: boolean;
@@ -343,7 +346,8 @@ async function repoScoped(
 					.filter((t) => t.start)
 					.map((t) => ({ seq: t.seq, ended: !!t.end })),
 				revert: blockOf(ws, ctx),
-				interrupted: refs.interrupted,
+				interrupted: refs.pending ? [refs.pending] : refs.interrupted,
+				...(refs.redo ? { redo: refs.redo } : {}),
 			},
 		};
 	} catch (e) {
@@ -625,31 +629,76 @@ export async function revertChanges(
 	const prepare = async (i: number): Promise<RevertChangesResult> => {
 		if (i === ws.repos.length) {
 			const id = (group ? "turn-" : "") + clock.now();
+			const coordinator = stores[0] as SnapshotStore;
+			const original =
+				input.target.kind === "undo" ? input.target.revertId : undefined;
+			const tracked =
+				group ||
+				(ws.repos.length === 1 && (input.target.kind === "turn" || !!original));
+			const refs =
+				tracked || original ? await storeRefs(coordinator) : undefined;
+			const pending = refs?.pending;
+			const recovering = !!original && refs?.interrupted.includes(original);
+			if (pending && pending !== original) return refused("interrupted");
+			const mark = (commands: string[]) =>
+				coordinator.git(["update-ref", "--stdin"], {
+					input: `${commands.join("\n")}\n`,
+				});
+			const clearOriginal = original
+				? [
+						`delete ${REVERT_REF}/${original}/pending`,
+						`delete ${REVERT_REF}/${original}/redo`,
+					]
+				: [];
+			if (recovering && original && !group)
+				clearOriginal.push(
+					`update ${REVERT_REF}/${original}/after ${REVERT_REF}/${original}/before`,
+				);
 			const plans: RevertPlan[] = [];
 			for (const [j, store] of stores.entries()) {
-				const prefix = group ? ws.repos[j]?.name + "/" : "";
-				const result = await prepareRevert(store, input, id, group);
+				const prefix = group ? `${ws.repos[j]?.name}/` : "";
+				const result = await prepareRevert(
+					store,
+					input,
+					id,
+					group || !!recovering,
+				);
 
 				if ("state" in result)
 					return { ...result, paths: result.paths.map((p) => prefix + p) };
 				plans.push({ ...result, prefix });
 			}
-			if (!plans.some((plan) => plan.changes)) return refused("no-snapshot");
+			if (!plans.some((plan) => plan.changes)) {
+				if (original && recovering) {
+					await mark(clearOriginal);
+					return { state: "done", paths: [], kept: [], revertId: original };
+				}
+				return refused("no-snapshot");
+			}
 			// Group Redo needs a journal in every store, even for unchanged repositories.
-			await Promise.all(plans.map((plan) => plan.journal()));
+			for (const plan of plans) await plan.journal();
+			// The first store owns recovery until all stores finish, even if the process exits.
+			const ref = `${REVERT_REF}/${id}`;
+			const start = tracked && !pending;
+			if (start)
+				await coordinator.git([
+					"update-ref",
+					`${ref}/pending`,
+					`${ref}/before`,
+				]);
 			const paths: string[] = [];
 			const kept: RevertKept[] = [];
 			const applied: RevertPlan[] = [];
 			let complete = false;
 			try {
 				for (const plan of plans) {
+					applied.push(plan);
 					const result = await plan.apply();
 					if (result.state === "refused")
 						return {
 							...result,
 							paths: result.paths.map((p) => plan.prefix + p),
 						};
-					applied.push(plan);
 					if ((group || input.target.kind === "turn") && result.kept?.length)
 						return refused(
 							"conflict",
@@ -658,11 +707,19 @@ export async function revertChanges(
 					paths.push(...result.paths.map((p) => plan.prefix + p));
 					kept.push(...(result.kept ?? []));
 				}
+				const finish = kept.length ? [] : [...clearOriginal];
+				if (start) finish.push(`delete ${ref}/pending`);
+				if (ctx.agentUndo) finish.push(`update ${ref}/redo ${ref}/before`);
+				if (finish.length) await mark(finish);
 				complete = true;
 				return { state: "done", revertId: id, paths, kept };
 			} finally {
-				if (!complete)
-					await Promise.all(applied.map((plan) => plan.rollback()));
+				if (!complete) {
+					await rollbackReverts(applied);
+					const cancelled = start ? [`delete ${ref}/pending`] : [];
+					if (!group) cancelled.push(`update ${ref}/after ${ref}/before`);
+					if (cancelled.length) await mark(cancelled);
+				}
 			}
 		}
 		let store: SnapshotStore;
@@ -684,9 +741,26 @@ export async function revertChanges(
 			return prepare(group ? i + 1 : ws.repos.length);
 		});
 	};
-	return prepare(group ? 0 : index);
+	try {
+		return await prepare(group ? 0 : index);
+	} catch (error) {
+		if (error instanceof InterruptedRevert) return refused("interrupted");
+		throw error;
+	}
 }
 
+class InterruptedRevert extends AggregateError {}
+async function rollbackReverts(applied: RevertPlan[]) {
+	const results = await Promise.allSettled(
+		applied.map((plan) => plan.rollback()),
+	);
+	const errors = results.filter((r) => r.status === "rejected");
+	if (errors.length)
+		throw new InterruptedRevert(
+			errors.map((r) => r.reason),
+			"Restore interrupted. Open Changes to restore files.",
+		);
+}
 interface RevertPlan {
 	prefix: string;
 	changes: boolean;
@@ -876,6 +950,8 @@ async function prepareRevert(
 		// The journal is down before the first write: an interrupted revert can be undone.
 		// A filtered path is never written, and its worktree bytes may be a decrypted secret.
 		const filtered = await filteredPaths(store, paths);
+		if ((group || t.kind === "turn") && filtered.size)
+			return refused("conflict", [...filtered]);
 		await keepExact(
 			store,
 			id,
@@ -888,6 +964,7 @@ async function prepareRevert(
 				await store.git(["update-ref", `${REVERT_REF}/${id}/target`, target]);
 			},
 			rollback: async () => {
+				if (!restore.size) return;
 				const back = await writeStates(store, {
 					base: target,
 					targets: restore,
@@ -905,17 +982,14 @@ async function prepareRevert(
 					base: before.commit,
 					targets: final,
 					backup: now,
+					onWritten: (p) => restore.set(p, now.get(p) ?? "absent"),
 					...(t.kind === "undo"
 						? { exact: (p: string) => exactCopy(store, t.revertId, p) }
 						: {}),
 				});
 				if (written.linked)
 					return refused("linked", [written.linked], null, written.kept);
-				for (const row of written.receipt)
-					restore.set(row.path, now.get(row.path) ?? "absent");
-				await takeSnapshot(store, { ref: `${REVERT_REF}/${id}/after` }).catch(
-					() => {},
-				);
+				await takeSnapshot(store, { ref: `${REVERT_REF}/${id}/after` });
 				return {
 					state: "done",
 					revertId: id,
@@ -1097,6 +1171,7 @@ export async function writeStates(
 		backup: Map<string, string>;
 		/** The file holding a path's own bytes, used when they hash to its target. */
 		exact?: (path: string) => string;
+		onWritten?: (path: string) => void;
 	},
 ): Promise<WriteResult> {
 	const kept: RevertKept[] = [];
@@ -1166,7 +1241,7 @@ export async function writeStates(
 				(await linkedPath(store.root, p)) ||
 				(await collides(store.root, p))
 			) {
-				await undo();
+				if (!o.onWritten) await undo();
 				return { receipt: [], kept, linked: p };
 			}
 			const target = o.targets.get(p) ?? "absent";
@@ -1182,6 +1257,7 @@ export async function writeStates(
 			else if (own) await writeOwn(own, join(store.root, p), mode);
 			else await store.git(["checkout-index", "-f", "--", p], work);
 			receipt.push({ path: p, wrote: target });
+			o.onWritten?.(p);
 		}
 		return { receipt, kept, linked: null };
 	} finally {
@@ -1192,11 +1268,16 @@ export async function writeStates(
 /** Writes a path's own bytes the way `checkout-index -f` writes a blob: a new file, at the target's mode. */
 async function writeOwn(from: string, to: string, mode: string) {
 	await mkdir(dirname(to), { recursive: true });
-	await unlinkKnown(to);
-	await copyFile(from, to, constants.COPYFILE_EXCL);
-	const had = (await lstat(to)).mode & 0o777;
-	const run = mode === "100755" ? (had & 0o444) >> 2 : 0;
-	await chmod(to, (had & 0o666) | run);
+	const tmp = join(dirname(to), `.pl-${randomUUID()}`);
+	await copyFile(from, tmp, constants.COPYFILE_EXCL);
+	try {
+		const had = (await lstat(tmp)).mode & 0o777;
+		const run = mode === "100755" ? (had & 0o444) >> 2 : 0;
+		await chmod(tmp, (had & 0o666) | run);
+		await rename(tmp, to);
+	} finally {
+		await unlinkKnown(tmp);
+	}
 }
 
 /** A path, made relative to the repo root when a tool named it absolutely. */

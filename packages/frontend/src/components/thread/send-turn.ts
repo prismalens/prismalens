@@ -10,19 +10,32 @@ export const SendTurn = createContext<
 	((text: string) => Promise<unknown>) | null
 >(null);
 
+const pending = new WeakMap<
+	NonNullable<React.ContextType<typeof SendTurn>>,
+	Map<string, Promise<void>>
+>();
 export function agentRequest(
 	send: React.ContextType<typeof SendTurn>,
 	edit = compose,
 ) {
 	return (text: string, editFirst = false) => {
 		if (editFirst || !send) return edit(text);
-		void send(text).catch((error: unknown) => {
-			toast({
-				title: "Message not sent",
-				description: getErrorMessage(error),
-				variant: "destructive",
-			});
-		});
+		const requests = pending.get(send) ?? new Map<string, Promise<void>>();
+		const previous = requests.get(text);
+		if (previous) return previous;
+		pending.set(send, requests);
+		const request = send(text)
+			.then(() => {})
+			.catch((error: unknown) => {
+				toast({
+					title: "Message not sent",
+					description: getErrorMessage(error),
+					variant: "destructive",
+				});
+			})
+			.finally(() => requests.delete(text));
+		requests.set(text, request);
+		return request;
 	};
 }
 
