@@ -133,7 +133,7 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 	});
 
 	describe("stopping what runs", () => {
-		it("with stopRunning stops both threads, ends their processes, and only then hides the project", async () => {
+		it("with stopRunning hands both threads to the lifecycle to stop and end, and only then hides the project", async () => {
 			const p = await project(["running", "pending"]);
 			const life = await lifecycle();
 			const order: string[] = [];
