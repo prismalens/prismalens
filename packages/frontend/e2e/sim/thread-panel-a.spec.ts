@@ -360,13 +360,18 @@ test.describe
 					)
 				).filter((n) => n === "unit tests"),
 			).toHaveLength(2);
+			await expect(
+				page
+					.getByRole("list", { name: "Waiting checks" })
+					.getByTestId("pr-check-run"),
+			).toHaveAttribute("data-name", "e2e");
 			await expect(page.getByTestId("pr-others-line")).toContainText(
-				"140 other checks",
+				"139 other checks",
 			);
 			await page.getByTestId("pr-others-line").click();
 			await expect(
 				page.getByTestId("pr-others").getByTestId("pr-check-run"),
-			).toHaveCount(7);
+			).toHaveCount(6);
 			await expect(page.getByTestId("pr-others-more")).toHaveText(
 				"133 more on the host",
 			);
