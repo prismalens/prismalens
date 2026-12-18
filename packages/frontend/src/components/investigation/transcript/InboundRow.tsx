@@ -60,10 +60,12 @@ export function InboundRowView({ row }: { row: InboundRow }) {
 		let text = row.text;
 		if (text.length >= 500 || !text) {
 			const original = id
-				? await orpc.threads.inboundOriginal.call({
-						id,
-						messageId: row.messageId,
-					})
+				? await orpc.threads.inboundOriginal
+						.call({
+							id,
+							messageId: row.messageId,
+						})
+						.catch(() => null)
 				: null;
 			if (!original?.text || !original.text.startsWith(text)) {
 				setMissing(true);

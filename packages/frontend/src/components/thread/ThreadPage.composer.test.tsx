@@ -4,6 +4,7 @@
 
 import type {
 	CanonicalEvent,
+	GitState,
 	ThreadAsks,
 	ThreadStatusInfo,
 } from "@prismalens/contracts";
@@ -34,6 +35,11 @@ const rewindState = vi.hoisted(() => ({
 /** The real composer runs; only what asks the API is stubbed. */
 const h = vi.hoisted(() => ({
 	realTranscript: false,
+	git: null as GitState | null,
+	branch: null as string | null,
+	runGit: vi.fn(),
+	loadResult: vi.fn(),
+	importResult: vi.fn(),
 	toast: vi.fn(),
 	accessLevels: {} as Record<string, string>,
 	asks: new Map<string, ThreadAsks["asks"]>(),
@@ -48,6 +54,7 @@ vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
 }));
 vi.mock("@/hooks/use-toast", () => ({
+	toast: h.toast,
 	useToast: () => ({ toast: h.toast }),
 }));
 vi.mock("@/lib/api/hooks/use-references-orpc", async (importOriginal) => ({
@@ -225,7 +232,7 @@ vi.mock("@/lib/attention/use-attention", () => ({
 	useReadAdvance: vi.fn(),
 	useTabVisible: () => true,
 }));
-// 2e87e72c3: the header ⋯ reads the follow state at every width.
+// 2e87e72c3: the header Ã¢â€¹Â¯ reads the follow state at every width.
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
 }));
@@ -238,7 +245,7 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useVisitThread: vi.fn(),
-	useFeedRow: () => undefined,
+	useFeedRow: () => (h.git ? { git: h.git } : undefined),
 	useThreadAskState: () => ({ asks: h.asks }),
 	useThreadStatuses: () => ({
 		data: h.status ? { statuses: { "inv-1": h.status } } : undefined,
@@ -258,8 +265,27 @@ vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useLinksFollowSubagents: () => undefined,
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
-	useThreadContext: () => ({ data: null, isLoading: false }),
+	useThreadContext: () => ({
+		data: null,
+		isLoading: false,
+		refetch: async () => ({
+			data: {
+				workspace: { repos: [{ name: "api", branch: h.branch, tip: "abc" }] },
+			},
+		}),
+	}),
 }));
+vi.mock("./git/use-git-action", () => ({ useGitAction: () => h.runGit }));
+vi.mock("./git/GitOutcome", async (importOriginal) => {
+	await h.importResult();
+	const actual = await importOriginal<typeof import("./git/GitOutcome")>();
+	return {
+		get GitOutcome() {
+			h.loadResult();
+			return actual.GitOutcome;
+		},
+	};
+});
 
 vi.mock("@/lib/api/hooks/use-thread-pull-requests", () => ({
 	usePanelPullRequests: () => ({ data: undefined, watch: () => undefined }),
@@ -295,7 +321,11 @@ vi.mock("@/components/investigation/RunDock", () => ({
 }));
 
 vi.mock("@/components/shell/PanelShell", () => ({
-	RightPanel: ({ children }: { children: ReactNode }) => children,
+	RightPanel: ({ children, open }: { children: ReactNode; open: boolean }) => (
+		<div data-testid="panel-shell" data-open={open}>
+			{children}
+		</div>
+	),
 	// The page reads the panel's Widen state since the diff-and-panes climb fix.
 	useRightPanelWidth: () => ({ can: false, wide: false, setWide: () => {} }),
 }));
@@ -654,5 +684,109 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		});
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
+	});
+});
+
+describe("thread Git actions from a cached feed row", () => {
+	const width = window.innerWidth;
+	const viewport = (width: number) =>
+		(
+			window as unknown as {
+				happyDOM: { setViewport: (v: { width: number }) => void };
+			}
+		).happyDOM.setViewport({ width });
+	afterEach(() => {
+		h.git = null;
+		h.branch = null;
+		h.runGit.mockReset();
+		h.loadResult.mockReset();
+		panelState.search = {};
+		act(() => viewport(width));
+	});
+	it("asks to refresh when api switched from feat/a to feat/b and never restores", async () => {
+		finished();
+		h.git = {
+			state: "gone",
+			branch: "feat/a",
+			upstream: "origin/feat/a",
+			repository: "api",
+		};
+		h.branch = "feat/b";
+		h.runGit.mockResolvedValue({ message: "Restored" });
+		await render();
+		await act(async () => q("git-state-strip-restore")?.click());
+		expect(h.toast).toHaveBeenCalledWith({
+			title: "Refresh the branch first.",
+		});
+		expect(h.runGit).not.toHaveBeenCalled();
+	});
+	it("loads detached conflicts, retries a failed import without repeating Git, and restores the phone panel on Close", async () => {
+		finished();
+		viewport(390);
+		panelState.search = { panel: "thread" };
+		h.git = {
+			state: "conflict",
+			op: "rebase",
+			files: ["cached.txt"],
+			count: 1,
+			repository: "api",
+		};
+		h.runGit.mockResolvedValue({
+			message: "Resolve conflicts",
+			conflicts: ["current.txt"],
+		});
+		let release = () => {};
+		h.importResult.mockReturnValueOnce(
+			new Promise<void>((done) => {
+				release = done;
+			}),
+		);
+		const fail = () => {
+			throw new Error("chunk unavailable");
+		};
+		h.loadResult.mockImplementationOnce(fail).mockImplementationOnce(fail);
+		await render();
+		const open = () => q("panel-shell")?.dataset.open;
+		const resolve = () => q("git-state-strip-resolve")?.click();
+		const button = (label: string) =>
+			Array.from(q("state-problem")?.querySelectorAll("button") ?? []).find(
+				(b) => b.textContent === label,
+			);
+		expect(open()).toBe("true");
+		await act(async () => resolve());
+		expect(h.runGit.mock.calls).toEqual([
+			[
+				{
+					id: "inv-1",
+					repository: "api",
+					command: { action: "conflicts", expectedHead: "abc" },
+				},
+			],
+		]);
+		expect(open()).toBe("false");
+		const loading = q("state-loading")?.getAttribute("aria-label");
+		release();
+		expect(loading).toBe("Loading");
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		expect(q("state-problem")?.textContent).toContain(
+			"Could not load the Git result.",
+		);
+		await act(async () => {
+			button("Retry")?.click();
+			await vi.dynamicImportSettled();
+		});
+		expect(h.loadResult).toHaveBeenCalledTimes(2);
+		expect(h.runGit).toHaveBeenCalledTimes(1);
+		await act(async () => button("Close")?.click());
+		expect(open()).toBe("true");
+		await act(async () => {
+			resolve();
+			await vi.dynamicImportSettled();
+		});
+		expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+			"current.txt",
+		);
 	});
 });

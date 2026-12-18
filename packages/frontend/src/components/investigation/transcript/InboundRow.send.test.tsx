@@ -167,31 +167,37 @@ describe("InboundRowView Send again for a 500-character excerpt", () => {
 		expect(original.length).toBeGreaterThan(500);
 	});
 
-	it("sends nothing when the original is missing, and Edit excerpt composes the excerpt", async () => {
-		const sent: string[] = [];
-		const { seen, off } = watchCompose();
-		const app = await mount(
-			() => ({ text: null }),
-			async (text) => {
-				sent.push(text);
-			},
-		);
+	it.each(["missing", "offline"])(
+		"sends nothing when the original is %s, and Edit excerpt composes the excerpt",
+		async (reason) => {
+			const sent: string[] = [];
+			const { seen, off } = watchCompose();
+			const app = await mount(
+				() => {
+					if (reason === "offline") throw new Error("offline");
+					return { text: null };
+				},
+				async (text) => {
+					sent.push(text);
+				},
+			);
 
-		await act(async () => button(app.container, "Send again")?.click());
-		await vi.waitFor(() =>
-			expect(button(app.container, "Edit excerpt")?.textContent).toBe(
-				"Edit excerpt",
-			),
-		);
+			await act(async () => button(app.container, "Send again")?.click());
+			await vi.waitFor(() =>
+				expect(button(app.container, "Edit excerpt")?.textContent).toBe(
+					"Edit excerpt",
+				),
+			);
 
-		expect(sent).toEqual([]);
-		expect(seen).toEqual([]);
-		const edit = button(app.container, "Edit excerpt");
+			expect(sent).toEqual([]);
+			expect(seen).toEqual([]);
+			const edit = button(app.container, "Edit excerpt");
 
-		await act(async () => edit?.click());
+			await act(async () => edit?.click());
 
-		off();
-		expect(seen).toEqual([excerpt]);
-		expect(sent).toEqual([]);
-	});
+			off();
+			expect(seen).toEqual([excerpt]);
+			expect(sent).toEqual([]);
+		},
+	);
 });
