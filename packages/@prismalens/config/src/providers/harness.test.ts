@@ -429,22 +429,6 @@ describe("preferredModel", () => {
 		).toBe("anthropic/claude-sonnet-4");
 	});
 
-	it("falls back to the first current known -free model when entries is empty, skipping legacy ones", () => {
-		expect(
-			preferredModel(
-				"opencode",
-				null,
-				[],
-				[
-					{ id: "opencode/old-free", status: "legacy" },
-					{ id: "opencode/paid", status: "current" },
-					{ id: "opencode/fresh-free", status: "current" },
-					{ id: "opencode/second-free", status: "current" },
-				],
-			),
-		).toBe("opencode/fresh-free");
-	});
-
 	it("keeps the agent's own served model when it already ends with -free", () => {
 		expect(
 			preferredModel(

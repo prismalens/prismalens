@@ -183,7 +183,6 @@ export function defaultModel(
 		h.models.source === "harness"
 			? h.models.entries.filter((e) => !isAgentDefault(e))
 			: [],
-		h.models.source === "harness" ? [] : h.models.entries,
 	);
 	if (preferred && preferred !== own?.id)
 		return { id: preferred, name: modelName(h, preferred) ?? preferred };

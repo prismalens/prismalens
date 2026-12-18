@@ -342,8 +342,6 @@ export function preferredModel(
 		| null
 		| undefined,
 	entries: readonly { id: string }[],
-	/** The catalogue's current models, for the preferred suffix before the agent lists its own. */
-	known: readonly { id: string; status?: string | null }[] = [],
 ): string | null {
 	const pick = signedInModel(harness, checked, entries);
 	const suffix = HARNESS_REGISTRY[harness].preferModelSuffix;
@@ -352,10 +350,7 @@ export function preferredModel(
 	const keyless = HARNESS_REGISTRY[harness].providerAuth?.keyless ?? [];
 	const provider = pick ? modelProvider(pick) : null;
 	if (pick && provider && !keyless.includes(provider)) return pick;
-	const listed = entries.length
-		? entries
-		: known.filter((e) => e.status === "current");
-	return listed.find((e) => e.id.endsWith(suffix))?.id ?? pick;
+	return entries.find((e) => e.id.endsWith(suffix))?.id ?? pick;
 }
 
 function signedInModel(
