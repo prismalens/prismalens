@@ -53,6 +53,8 @@ function executable(path: string): boolean {
 const nameKey = (name: string) => name.toLowerCase();
 const listings = new Map<string, { mtimeMs: number; names: Set<string> }>();
 const NOTHING: ReadonlySet<string> = new Set();
+/** Coarser than any filesystem's mtime resolution (FAT keeps 2 s). */
+const SETTLED_MS = 3_000;
 
 /**
  * A PATH folder's file names, read again only when the folder changes. Probing every name and
@@ -64,7 +66,9 @@ function namesIn(dir: string): ReadonlySet<string> | null {
 		const seen = listings.get(dir);
 		if (seen?.mtimeMs === mtimeMs) return seen.names;
 		const names = new Set(readdirSync(dir).map(nameKey));
-		listings.set(dir, { mtimeMs, names });
+		// A folder changed within the last few seconds may change again inside the same mtime tick.
+		if (Date.now() - mtimeMs > SETTLED_MS)
+			listings.set(dir, { mtimeMs, names });
 		return names;
 	} catch (e) {
 		const code = (e as NodeJS.ErrnoException).code;

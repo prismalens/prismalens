@@ -342,6 +342,17 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			expect(await (await pl.prisma()).withRemoved.investigation.count({ where: { repositoryId: gone.id } })).toBe(2);
 		});
 
+		it("a follow-up to a removed project's thread is NOT_FOUND 'Thread <id> not found' and starts nothing", async () => {
+			const prisma = await pl.prisma();
+			const thread = gone.threads[0]!;
+			await prisma.withRemoved.investigation.update({ where: { id: thread.id }, data: { workspace: gone.folder } });
+			const r = await refused(pl.api(`/threads/${thread.id}/messages`, { method: "POST", body: { text: "hello" } }));
+			expect(r.status).toBe(404);
+			expect(r.body).toMatchObject({ code: "NOT_FOUND", message: `Thread ${thread.id} not found` });
+			const after = await prisma.withRemoved.investigation.findUniqueOrThrow({ where: { id: thread.id } });
+			expect(after.status).toBe("completed");
+		});
+
 		it("adding the same folder again clears removedAt on the same row, and its threads and schedule show again", async () => {
 			const again = await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: gone.folder } });
 			expect(again.id).toBe(gone.id);

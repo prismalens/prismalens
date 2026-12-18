@@ -331,6 +331,20 @@ describe("resolveOnPath directory listing cache", () => {
 		}
 	});
 
+	it("finds a binary added in the same timestamp tick as a just-changed folder's first scan", () => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-path-tick-"));
+		try {
+			const tick = new Date();
+			utimesSync(dir, tick, tick);
+			expect(resolveOnPath("tick-agent", dir)).toBeNull();
+			const added = writeExe(dir, "tick-agent");
+			utimesSync(dir, tick, tick);
+			expect(resolveOnPath("tick-agent", dir)).toBe(added);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("finds a binary added to a folder after the first scan when its mtime changes", () => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-path-added-"));
 		try {

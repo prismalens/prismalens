@@ -33,6 +33,7 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useTerminalPlace } from "@/lib/terminal/store";
 import { isAskStatus, runStatusInfo } from "@/lib/thread-status";
 import { KindMark } from "./ProjectList";
 import { RemoveProject } from "./RemoveProject";
@@ -56,6 +57,7 @@ export function ProjectPage({ id }: { id: string }) {
 	const { statusFor } = useThreadAskState();
 	const runBase = useRunBase(id);
 	const [removing, setRemoving] = useState(false);
+	useTerminalPlace({ project: id });
 	const navigate = useNavigate();
 	usePageTitle(repo.data ? `${repo.data.fullName}, Projects` : "Projects");
 	const back = (

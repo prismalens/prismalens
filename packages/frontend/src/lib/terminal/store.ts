@@ -88,6 +88,13 @@ export function createTerminalStore() {
 				if (place === next) place = undefined;
 			};
 		},
+		/** Where a tab's shell starts, read as it connects: a tab opened before its page set a place takes it then. */
+		placeFor(id: number): TerminalPlace | undefined {
+			const tab = state.tabs.find((t) => t.id === id);
+			if (!tab || tab.place || !place) return tab?.place;
+			patch(id, { place });
+			return place;
+		},
 		newTab(): number {
 			const id = nextId++;
 			const n = state.tabs.length + 1;

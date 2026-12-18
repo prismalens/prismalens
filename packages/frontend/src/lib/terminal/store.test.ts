@@ -137,4 +137,12 @@ describe("terminal store", () => {
 		const plainTab = store.newTab();
 		expect(store.get().tabs.find((t) => t.id === plainTab)?.place).toBeUndefined();
 	});
+
+	it("a tab opened before its page set a place starts its shell in the place set by the time it connects", () => {
+		const early = store.newTab();
+		const leave = store.setPlace({ project: "proj-1" });
+		expect(store.placeFor(early)).toEqual({ project: "proj-1" });
+		leave();
+		expect(store.placeFor(early)).toEqual({ project: "proj-1" });
+	});
 });

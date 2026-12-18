@@ -291,11 +291,9 @@ export class InvestigationsService {
 		return result;
 	}
 
-	/**
-	 * Find investigation by ID with all relations
-	 */
+	/** By id with its relations; null for a thread of a removed project, which findFirst hides. */
 	async findById(id: string): Promise<InvestigationWithRelations | null> {
-		const investigation = await this.prisma.investigation.findUnique({
+		const investigation = await this.prisma.investigation.findFirst({
 			where: { id },
 			include: {
 				incident: {

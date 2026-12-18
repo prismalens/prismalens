@@ -114,9 +114,7 @@ export function TerminalView({
 					});
 					if (disposed) return;
 					const scheme = location.protocol === "https:" ? "wss" : "ws";
-					const place = terminalStore
-						.get()
-						.tabs.find((t) => t.id === tabId)?.place;
+					const place = terminalStore.placeFor(tabId);
 					const query = new URLSearchParams({
 						ticket,
 						cols: String(xterm.cols),
