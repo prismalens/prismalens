@@ -14,7 +14,7 @@ describe("parsePrUrl", () => {
 	it.each([
 		[
 			"https://github.com/Acme/Cart/pull/7/files?x=1#y",
-			{ shape: "github", repo: "Acme/Cart", number: 7, url: "https://github.com/Acme/Cart/pull/7" },
+			{ shape: "github", repo: "acme/cart", number: 7, url: "https://github.com/acme/cart/pull/7" },
 		],
 		[
 			"https://gitlab.com/group/sub/proj/-/merge_requests/12",

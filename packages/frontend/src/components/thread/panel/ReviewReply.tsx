@@ -36,16 +36,29 @@ const newKey = randomId;
  * A person's reply to one review thread, posted on the code host as them (#1101 category 15).
  * The button holds while the post is in flight; a refusal keeps the draft and says why.
  */
-export const ReviewReply = forwardRef<
+interface ReplyProps {
+	account?: string;
+	prUrl?: string;
+	threadId: string;
+	prId: string;
+	thread: PrReviewThread;
+	onPosted: (thread: PrReviewThread) => void;
+}
+export const ReviewReply = forwardRef<HTMLTextAreaElement, ReplyProps>(
+	function ReviewReply(props, ref) {
+		const slot = JSON.stringify([
+			props.account,
+			props.prUrl ?? props.prId,
+			props.thread.id,
+		]);
+		return <ReplyForm key={slot} slot={slot} {...props} ref={ref} />;
+	},
+);
+const sendingSlots = new Set<string>();
+const ReplyForm = forwardRef<
 	HTMLTextAreaElement,
-	{
-		threadId: string;
-		prId: string;
-		thread: PrReviewThread;
-		onPosted: (thread: PrReviewThread) => void;
-	}
->(function ReviewReply({ threadId, prId, thread, onPosted }, ref) {
-	const slot = `${prId}:${thread.id}`;
+	ReplyProps & { slot: string }
+>(function ReplyForm({ threadId, prId, thread, onPosted, slot, account }, ref) {
 	const [draft, setDraft] = useState<Draft>(
 		() => drafts.get(slot) ?? { text: "", key: newKey() },
 	);
@@ -62,7 +75,8 @@ export const ReviewReply = forwardRef<
 	};
 	const send = async () => {
 		const body = draft.text.trim();
-		if (!body || sending) return;
+		if (!body || sending || sendingSlots.has(slot)) return;
+		sendingSlots.add(slot);
 		setSending(true);
 		setFailed(null);
 		try {
@@ -72,6 +86,7 @@ export const ReviewReply = forwardRef<
 				threadId: thread.id,
 				body,
 				clientKey: draft.key,
+				...(account ? { account } : {}),
 			});
 			if (r.ok) {
 				keep({ text: "", key: newKey() });
@@ -87,6 +102,7 @@ export const ReviewReply = forwardRef<
 				message: "PrismaLens did not answer.",
 			});
 		} finally {
+			sendingSlots.delete(slot);
 			setSending(false);
 		}
 	};
@@ -104,6 +120,7 @@ export const ReviewReply = forwardRef<
 				}}
 				readOnly={sending}
 				rows={2}
+				maxLength={20000}
 				aria-label={`Reply to ${thread.author}, posted as you on the code host`}
 				placeholder="Reply as you, on the code host"
 				data-testid="pr-review-reply-input"
@@ -124,11 +141,11 @@ export const ReviewReply = forwardRef<
 						{failed.failure === "scope" && (
 							<Link
 								to="/settings"
-								search={{ tab: "sources" }}
+								search={{ tab: "gitHosts" }}
 								className="text-accent hover:underline"
 								data-testid="pr-review-reply-regrant"
 							>
-								Re-grant in Settings, under Sources
+								Re-grant in Settings, under Git hosts
 							</Link>
 						)}
 						<span className="block text-text-3">{failed.message}</span>

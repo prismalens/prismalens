@@ -75,10 +75,17 @@ export const MERGE_WORD: Record<PrMergeState, [string, PrTone] | null> = {
 	unknown: null,
 };
 
+const passingCount = (c: PrChecks) =>
+	Math.max(
+		0,
+		c.total - c.failed - c.pending - (c.skipped ?? 0) - (c.cancelled ?? 0),
+	);
+const runningCount = (c: PrChecks) => Math.max(0, c.pending - (c.waiting ?? 0));
+
 /** `7/9`: passing of all; null when the host reports no checks. */
 export function passingOf(c: PrChecks): string | null {
 	if (c.state === "none" || c.state === "unknown" || c.total === 0) return null;
-	return `${c.total - c.failed - c.pending}/${c.total}`;
+	return `${passingCount(c)}/${c.total}`;
 }
 
 /** `7/9 checks`, `7/9 jobs`: in the host's terms (#1122). */
@@ -93,14 +100,23 @@ export function checksCount(
 /** What is not passing, each with its tone: `1 failing`, `1 running`; else `9 passing`. */
 export function checksParts(
 	c: PrChecks,
-): { text: string; tone: "danger" | "running" | "ok" }[] | null {
+): { text: string; tone: "danger" | "running" | "ok" | "quiet" }[] | null {
 	if (c.state === "none" || c.state === "unknown" || c.total === 0) return null;
 	const parts = [
 		...(c.failed
 			? [{ text: `${c.failed} failing`, tone: "danger" as const }]
 			: []),
-		...(c.pending
-			? [{ text: `${c.pending} running`, tone: "running" as const }]
+		...(runningCount(c)
+			? [{ text: `${runningCount(c)} running`, tone: "running" as const }]
+			: []),
+		...(c.waiting
+			? [{ text: `${c.waiting} waiting`, tone: "quiet" as const }]
+			: []),
+		...(c.skipped
+			? [{ text: `${c.skipped} skipped`, tone: "quiet" as const }]
+			: []),
+		...(c.cancelled
+			? [{ text: `${c.cancelled} cancelled`, tone: "quiet" as const }]
 			: []),
 	];
 	return parts.length
@@ -114,11 +130,14 @@ export function checksTitle(
 	terms: PrHostTerms = prHostTerms(null),
 ): string | null {
 	if (c.state === "none" || c.state === "unknown" || c.total === 0) return null;
-	const passing = c.total - c.failed - c.pending;
+	const passing = passingCount(c);
 	return [
 		`${passing} of ${c.total} ${terms.checks} passing`,
 		...(c.failed ? [`${c.failed} failing`] : []),
-		...(c.pending ? [`${c.pending} running`] : []),
+		...(runningCount(c) ? [`${runningCount(c)} running`] : []),
+		...(c.waiting ? [`${c.waiting} waiting`] : []),
+		...(c.skipped ? [`${c.skipped} skipped`] : []),
+		...(c.cancelled ? [`${c.cancelled} cancelled`] : []),
 	].join(" · ");
 }
 
@@ -127,7 +146,10 @@ export function checksLine(c: PrChecks): string | null {
 	if (c.state === "none" || c.state === "unknown" || c.total === 0) return null;
 	const parts = [
 		...(c.failed ? [`${c.failed} failing`] : []),
-		...(c.pending ? [`${c.pending} running`] : []),
+		...(runningCount(c) ? [`${runningCount(c)} running`] : []),
+		...(c.waiting ? [`${c.waiting} waiting`] : []),
+		...(c.skipped ? [`${c.skipped} skipped`] : []),
+		...(c.cancelled ? [`${c.cancelled} cancelled`] : []),
 	];
 	return parts.length
 		? `${parts.join(" · ")} of ${c.total}`

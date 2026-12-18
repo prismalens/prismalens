@@ -115,7 +115,13 @@ export const githubContract: ContractFixture = {
 	read: {
 		state: "draft",
 		headSha: "d43c4e3ad3c34332c803a568f85f116e3ee58f19",
-		checks: { state: "failing", total: 26, failed: 1, pending: 0 },
+		checks: {
+			state: "failing",
+			total: 26,
+			failed: 1,
+			pending: 0,
+			skipped: 13,
+		},
 	},
 	secondReadEtags: ['"p1"', '"r1"', '"c1"', undefined],
 	activity: [

@@ -54,7 +54,9 @@ function prTone(pr: PullRequestView): DetailsPr["tone"] {
 		draft: "passing",
 		unknown: "passing",
 	};
-	return pr.checks.pending > 0 && pr.tone !== "failing"
+	return pr.state === "open" &&
+		pr.checks.pending > (pr.checks.waiting ?? 0) &&
+		pr.tone !== "failing"
 		? "running"
 		: byTone[pr.tone];
 }
@@ -67,7 +69,14 @@ function prOf(pr: PullRequestView | undefined): DetailsPr | undefined {
 	const mergeState =
 		pr.mergeState ?? (pr.conflicts === true ? "conflicts" : undefined);
 	const merge =
-		pr.state === "open" && mergeState ? MERGE_WORD[mergeState] : null;
+		pr.state === "open" &&
+		mergeState &&
+		!(
+			mergeState === "clean" &&
+			(pr.stale || pr.complete === false || pr.tone !== "ready")
+		)
+			? MERGE_WORD[mergeState]
+			: null;
 	const words = counted
 		? (checksParts(c) ?? []).map((p) => p.text).join(" · ")
 		: "";

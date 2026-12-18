@@ -64,6 +64,10 @@ describe("use-app-settings-orpc", () => {
 			prStatus: false,
 			editor: "vscode",
 			rerunChecks: false,
+			prDraft: false,
+			prSettle: true,
+			prLinks: "panel",
+			prProjects: {},
 		});
 		await cachedHook.unmount();
 
@@ -77,6 +81,10 @@ describe("use-app-settings-orpc", () => {
 			prStatus: false,
 			editor: "system",
 			rerunChecks: false,
+			prDraft: false,
+			prSettle: true,
+			prLinks: "panel",
+			prProjects: {},
 		});
 		await emptyHook.unmount();
 	});

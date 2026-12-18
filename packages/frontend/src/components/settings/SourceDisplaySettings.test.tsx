@@ -7,21 +7,13 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SourceDisplayGroup } from "./SourceDisplaySettings";
 
-const updateContextSpy = vi.fn();
 const setImagesSpy = vi.fn();
-let mockContextData: { prStatus: boolean; editor: string } | undefined;
 let mockHostImages = true;
 const mockOperator = { managesPairing: true };
 
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
-	useThreadContextSettings: () => ({
-		data: mockContextData,
-		isPending: false,
-	}),
-	useUpdateThreadContextSettings: () => ({
-		mutate: updateContextSpy,
-		isPending: false,
-	}),
+	useThreadContextSettings: () => ({ data: undefined, isPending: false }),
+	useUpdateThreadContextSettings: () => ({ mutate: vi.fn(), isPending: false }),
 	useHostImages: () => mockHostImages,
 	useSetHostImages: () => ({
 		mutate: setImagesSpy,
@@ -44,9 +36,7 @@ beforeEach(() => {
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
-	updateContextSpy.mockClear();
 	setImagesSpy.mockClear();
-	mockContextData = undefined;
 	mockHostImages = true;
 	mockOperator.managesPairing = true;
 });
@@ -57,32 +47,18 @@ afterEach(async () => {
 });
 
 describe("SourceDisplaySettings", () => {
-	it("disables pull request switch when data is absent and toggles when data is present", async () => {
-		mockContextData = undefined;
-
+	it("holds only the images switch: the pull request switches moved to Settings → Pull requests", async () => {
 		await act(async () => {
 			root.render(<SourceDisplayGroup />);
 		});
-
-		const disabledSwitch = container.querySelector<HTMLButtonElement>(
-			'[data-testid="sources-pr-status"]',
+		const ids = Array.from(container.querySelectorAll("[data-testid]")).map(
+			(el) => el.getAttribute("data-testid"),
 		);
-		expect(disabledSwitch?.disabled).toBe(true);
-
-		mockContextData = { prStatus: true, editor: "system" };
-		await act(async () => {
-			root.render(<SourceDisplayGroup />);
-		});
-
-		const activeSwitch = container.querySelector<HTMLButtonElement>(
-			'[data-testid="sources-pr-status"]',
-		);
-		expect(activeSwitch?.getAttribute("aria-checked")).toBe("true");
-
-		await act(async () => {
-			activeSwitch?.click();
-		});
-		expect(updateContextSpy).toHaveBeenCalledWith({ prStatus: false });
+		expect(ids).toContain("sources-host-images");
+		expect(ids).not.toContain("sources-pr-status");
+		expect(ids).not.toContain("sources-rerun-checks");
+		expect(container.textContent).not.toContain("Follow pull requests");
+		expect(container.textContent).not.toContain("Re-run checks");
 	});
 
 	it("checks images switch when useHostImages returns true and toggles to disabled on click", async () => {

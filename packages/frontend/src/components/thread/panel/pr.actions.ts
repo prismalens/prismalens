@@ -71,16 +71,18 @@ type CheckFact =
 
 /** One review thread in the change-request view: a person replies; the agent is asked to fix. */
 export interface ReviewCtx {
+	resolution?: { key: string; resolved: boolean; run: () => Promise<void> };
 	url: string;
 	reply: () => void;
 	draftFix: (edit?: boolean) => void;
 	fixThread: () => void;
-	facts: Facts<"hasUrl" | "open" | "own">;
+	facts: Facts<"hasUrl" | "open" | "own" | "canResolve">;
 }
 
-export const reviewObject = defineObject<ReviewCtx, "hasUrl" | "open" | "own">(
-	"review",
-);
+export const reviewObject = defineObject<
+	ReviewCtx,
+	"hasUrl" | "open" | "own" | "canResolve"
+>("review");
 
 /** Opens and focuses the thread's Reply box; the post itself is the box's button. */
 export const reviewReply = defineAction({
@@ -89,6 +91,15 @@ export const reviewReply = defineAction({
 	icon: Reply,
 	when: (f) => !!f.is?.open,
 	run: (c) => c.reply(),
+});
+
+export const reviewResolve = defineAction({
+	id: "review.resolve",
+	label: (c: ReviewCtx) => (c.resolution?.resolved ? "Reopen" : "Resolve"),
+	icon: MessageSquare,
+	when: (f) => !!f.is?.canResolve,
+	target: (c) => c.resolution?.key ?? c.url,
+	run: (c) => c.resolution?.run(),
 });
 
 export const reviewFixThread = defineAction({
@@ -195,6 +206,7 @@ export const prRefresh = defineAction({
 	label: "Refresh",
 	icon: RefreshCw,
 	when: (f) => !!f.is?.refreshable,
+	target: (c) => c.url,
 	run: (c) => c.refresh(),
 });
 

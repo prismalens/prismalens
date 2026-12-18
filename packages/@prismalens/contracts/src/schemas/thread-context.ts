@@ -323,10 +323,22 @@ export const OpenInEditorResultSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** Settings rows: Sources → "Show pull request status", General → "Open files in". */
+/** Settings rows: Sources → "Follow pull requests", General → "Open files in". */
 export const ThreadContextSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		prStatus: z.boolean(),
+		prDraft: z.boolean().optional(),
+		prSettle: z.boolean().optional(),
+		prLinks: z.enum(["panel", "browser"]).optional(),
+		prProjects: z
+			.record(
+				z.string(),
+				z.object({
+					prDraft: z.boolean().optional(),
+					prSettle: z.boolean().optional(),
+				}),
+			)
+			.optional(),
 		editor: z.union([EditorIdSchema, z.literal("system")]),
 		/** Settings → Sources → "Re-run checks from PrismaLens" (#1176 D9). */
 		rerunChecks: z.boolean().default(false),
@@ -335,6 +347,10 @@ export const ThreadContextSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 export type ThreadContextSettings = z.infer<typeof ThreadContextSettingsSchema>;
 export const DEFAULT_THREAD_CONTEXT_SETTINGS: ThreadContextSettings = {
 	prStatus: true,
+	prDraft: false,
+	prSettle: true,
+	prLinks: "panel",
+	prProjects: {},
 	editor: "system",
 	rerunChecks: false,
 };

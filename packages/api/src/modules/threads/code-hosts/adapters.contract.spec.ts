@@ -688,6 +688,44 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		},
 	);
 
+	it.skipIf(adapter.kind !== "github")(
+		"never reads passing when combined statuses report more than they list",
+		async () => {
+			const sha = fixture.read.headSha ?? "";
+			const base = "/repos/cli/cli/commits";
+			const host = fakeHost({
+				...fixture.routes(),
+				[`${base}/${sha}/check-runs?per_page=100`]: {
+					body: {
+						total_count: 1,
+						check_runs: [
+							{ id: 1, name: "build", status: "completed", conclusion: "success" },
+						],
+					},
+				},
+				[`${base}/${sha}/status`]: {
+					body: {
+						state: "success",
+						total_count: 3,
+						statuses: [{ id: 7, context: "ci/legacy", state: "success" }],
+					},
+				},
+			});
+			const read = await adapter.read(
+				req(host.impl, fixture.apiBase),
+				fixture.repo,
+				fixture.number,
+				{},
+			);
+			expect(read.checks).toMatchObject({
+				state: "unknown",
+				total: 2,
+				failed: 0,
+				pending: 0,
+			});
+		},
+	);
+
 	it.skipIf(adapter.kind !== "gitlab")(
 		"overrides checks state based on pipeline status when jobs do not reflect it",
 		async () => {

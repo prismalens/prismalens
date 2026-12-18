@@ -65,7 +65,12 @@ export interface CodeHostAdapter {
 		number: number,
 		cache: EtagCache,
 	): Promise<PrActivityItem[]>;
-	/** Review threads with their resolved state. */
+	setReviewResolved?(
+		req: AuthenticatedRequestFn,
+		threadId: string,
+		resolved: boolean,
+		apiBase?: string,
+	): Promise<void>;
 	readReviewThreads(
 		req: AuthenticatedRequestFn,
 		repo: string,

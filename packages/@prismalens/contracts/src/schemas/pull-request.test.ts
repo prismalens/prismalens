@@ -46,6 +46,19 @@ describe("prTone (#1024 item 16)", () => {
 		expect(prTone(open(over as Partial<PrToneInput>))).toBe(tone);
 	});
 
+	it.each([
+		["open", { complete: false }],
+		["open", { stale: true }],
+		["open", { headSha: null }],
+		["attention", { mergeState: "blocked" }],
+		["ready", { complete: true, stale: false, headSha: "abc123", mergeState: "clean" }],
+	] as const)(
+		"an otherwise ready open PR is %s for %j (never ready unless complete, fresh, with a head and a clean merge state)",
+		(tone, over) => {
+			expect(prTone(open(over as Partial<PrToneInput>))).toBe(tone);
+		},
+	);
+
 	it("maps every tone to one design token", () => {
 		for (const tone of PR_TONES) expect(PR_TONE_TOKEN[tone]).toBeTruthy();
 		expect(new Set(Object.values(PR_TONE_TOKEN)).size).toBe(7);

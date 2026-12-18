@@ -7,6 +7,7 @@
 export type SettingsTab =
 	| "general"
 	| "projects"
+	| "pullRequests"
 	| "triggers"
 	| "models"
 	| "permissions"
@@ -40,6 +41,7 @@ export interface SettingsSectionItem {
 export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "general", label: "General" },
 	{ tab: "projects", label: "Projects" },
+	{ tab: "pullRequests", label: "Pull requests" },
 	{ tab: "triggers", label: "Triggers" },
 	{ tab: "models", label: "Models" },
 	{ tab: "permissions", label: "Permissions" },

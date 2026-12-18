@@ -43,6 +43,10 @@ import {
 } from "./git-local.js";
 import { remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import {
+	effectivePrSettings,
+	readThreadContextSettings,
+} from "./thread-context-settings.js";
 import { tryExclusive } from "./thread-gate.js";
 
 const busy =
@@ -176,6 +180,12 @@ export class GitActionsService {
 						message: "",
 						preview: {
 							...preview,
+							prDraft:
+								command.createPr &&
+								effectivePrSettings(
+									await readThreadContextSettings(this.prisma),
+									repositoryId,
+								).prDraft,
 							message: draft || preview.message,
 							base,
 							title: title ?? "",
@@ -279,6 +289,14 @@ export class GitActionsService {
 					(r) => r.repo === remote.repo && r.host === remote.host,
 				);
 				if (!known) return failure(progress + missing);
+				const prDraft =
+					command.action === "createPr"
+						? (command.draft ??
+							effectivePrSettings(
+								await readThreadContextSettings(this.prisma),
+								known.repositoryId,
+							).prDraft)
+						: false;
 				if (
 					known.host === "bitbucket.org" &&
 					command.action === "createPr" &&
@@ -367,7 +385,12 @@ export class GitActionsService {
 						if (command.action !== "createPr") return { message: progress };
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						progress += "Request not confirmed. ";
-						const pr = await openRequest(url, command, credential, signal);
+						const pr = await openRequest(
+							url,
+							{ ...command, draft: prDraft },
+							credential,
+							signal,
+						);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await this.prs.linkFromUser(id, pr.link, source, known);

@@ -307,6 +307,12 @@ export class ThreadsController {
 
 			// POST /threads/:id/pull-requests/:prId/review-threads/:threadId/replies
 			// A person's own reply; no agent tool reaches it (#1131).
+			prReviewResolve: implement(threadsContract.prReviewResolve).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.pullRequests.resolveReview(input);
+				},
+			),
 			prReviewReply: implement(threadsContract.prReviewReply).handler(
 				({ input, context }) => {
 					requireOperate(context.request);

@@ -209,6 +209,7 @@ export function branchPair(
 }
 
 export interface ChecksRead {
+	complete?: boolean;
 	checks: PrChecks;
 	runs: PrCheckRun[];
 }
@@ -252,10 +253,18 @@ export function tally(runs: PrCheckRun[]): ChecksRead {
 	if (!runs.length) return { checks: NO_CHECKS, runs: [] };
 	const failed = runs.filter((r) => r.state === "failing").length;
 	const pending = runs.filter((r) => r.state === "pending").length;
+	const waiting = runs.filter((r) => r.waitingForUser).length;
+	const skipped = runs.filter((r) => r.skipped).length;
+	const cancelled = runs.filter(
+		(r) => r.cancelled && r.state === "neutral",
+	).length;
 	return {
 		checks: {
 			state: failed ? "failing" : pending ? "pending" : "passing",
 			total: runs.length,
+			...(waiting ? { waiting } : {}),
+			...(skipped ? { skipped } : {}),
+			...(cancelled ? { cancelled } : {}),
 			failed,
 			pending,
 		},
@@ -266,7 +275,16 @@ export function tally(runs: PrCheckRun[]): ChecksRead {
 export type RunIdentity = Partial<
 	Pick<
 		PrCheckRun,
-		"id" | "appId" | "headSha" | "cancelled" | "rerunnable" | "group"
+		| "id"
+		| "appId"
+		| "headSha"
+		| "cancelled"
+		| "required"
+		| "skipped"
+		| "waitingForUser"
+		| "cancellationReason"
+		| "rerunnable"
+		| "group"
 	>
 > & {
 	url?: string | null;
@@ -306,6 +324,12 @@ export function run(
 		...(identity.appId ? { appId: identity.appId } : {}),
 		...(identity.headSha ? { headSha: identity.headSha.slice(0, 64) } : {}),
 		...(url ? { url } : {}),
+		...(identity.skipped ? { skipped: true } : {}),
+		...(identity.waitingForUser ? { waitingForUser: true } : {}),
+		...(identity.required !== undefined ? { required: identity.required } : {}),
+		...(identity.cancellationReason
+			? { cancellationReason: identity.cancellationReason.slice(0, 300) }
+			: {}),
 		...(identity.cancelled ? { cancelled: true } : {}),
 		...(identity.rerunnable ? { rerunnable: true } : {}),
 		...(identity.group ? { group: identity.group.slice(0, 100) } : {}),
@@ -335,9 +359,12 @@ export async function readable(
  */
 export function merged(...reads: SourceRead[]): ChecksRead {
 	const got = reads.flatMap((r) => (r.kind === "ok" ? [r.value] : []));
-	const sum = (k: "total" | "failed" | "pending") =>
-		got.reduce((n, r) => n + r.checks[k], 0);
+	const sum = (k: Exclude<keyof PrChecks, "state">) =>
+		got.reduce((n, r) => n + (r.checks[k] ?? 0), 0);
 	const total = sum("total");
+	const waiting = sum("waiting");
+	const skipped = sum("skipped");
+	const cancelled = sum("cancelled");
 	const failed = sum("failed");
 	const pending = sum("pending");
 	const runs = retained(got.flatMap((r) => r.runs));
@@ -352,7 +379,25 @@ export function merged(...reads: SourceRead[]): ChecksRead {
 					: total
 						? "passing"
 						: "none";
-	return { checks: { state, total, failed, pending }, runs };
+	const incomplete = reads.some(
+		(r) => r.kind !== "ok" || r.value.complete === false,
+	);
+	return {
+		checks: {
+			state:
+				incomplete && (state === "passing" || state === "none")
+					? "unknown"
+					: state,
+			total,
+			failed,
+			pending,
+			...(waiting ? { waiting } : {}),
+			...(skipped ? { skipped } : {}),
+			...(cancelled ? { cancelled } : {}),
+		},
+		runs,
+		...(incomplete ? { complete: false } : {}),
+	};
 }
 
 /** A review or comment on a PR, by the host's id, as the PR status feed reads it (#1024 surface F). */

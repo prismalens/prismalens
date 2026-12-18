@@ -582,6 +582,7 @@ export function RunPage() {
 		inv?.id ?? "",
 		(threadContext.data?.pullRequests.length ?? 0) > 0,
 	);
+	const prLinks = pulls.prLinks;
 	const [prId, setPrId] = useState<string | null>(null);
 	const viewedPr = prId
 		? (
@@ -596,11 +597,12 @@ export function RunPage() {
 		const here = `/incidents/${incident.id}/conversation`;
 		return {
 			threadId: inv.id,
-			href: (t: LinkTarget) => hrefOf(t, here),
+			href: (t: LinkTarget) => hrefOf(t, here, prLinks),
 			open: (t: LinkTarget) => {
-				const place = placeOf(t, hasDesktopBrowser());
+				const place = placeOf(t, hasDesktopBrowser(), prLinks);
 				switch (place.to) {
 					case "panel":
+						if (t.type === "pull_request") setPrId(t.pullRequest.id);
 						if (t.type === "file")
 							return openFile(
 								{
@@ -640,7 +642,16 @@ export function RunPage() {
 				}
 			},
 		};
-	}, [inv, incident.id, openFile, setTab, setPanel, navigate, openSubagent]);
+	}, [
+		inv,
+		incident.id,
+		openFile,
+		prLinks,
+		setTab,
+		setPanel,
+		navigate,
+		openSubagent,
+	]);
 	const report = inv?.report;
 	// A chat's answer is its drafted report's summary, in the transcript itself (#1020).
 	const reportTitle =

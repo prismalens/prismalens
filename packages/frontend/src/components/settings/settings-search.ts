@@ -21,6 +21,7 @@ export interface SettingResult {
 const PAGE_WORDS: Record<SettingsTab, string> = {
 	general: "general",
 	projects: "projects",
+	pullRequests: "pull requests",
 	triggers: "triggers",
 	models: "models",
 	permissions: "permissions",

@@ -55,6 +55,13 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	}),
 	useThreads: () => ({ data: { data: [] }, isLoading: false, error: null }),
 }));
+vi.mock("@/lib/api/hooks/use-app-settings-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-app-settings-orpc")
+	>()),
+	useThreadContextSettings: () => ({ data: undefined, isPending: false }),
+	useUpdateThreadContextSettings: () => ({ mutate: vi.fn(), isPending: false }),
+}));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ data: undefined }),
 }));
