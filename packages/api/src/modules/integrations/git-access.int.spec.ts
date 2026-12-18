@@ -259,8 +259,10 @@ describe("GitCredentialService.checkAccess: gh and glab sign-ins", () => {
 		expect(credential.authorization("https://bitbucket.org/team/repo.git", "bearer")).toBe("Bearer bb-fromenv");
 		expect(access).toMatchObject({ state: "ready", via: "TWG_BBC_TOKEN", canRead: true });
 		expect(calls("twg")).toEqual([]);
-		expect(seen.length).toBeGreaterThan(0);
-		expect(seen.every((c) => c.url.startsWith("https://api.bitbucket.org/2.0/") && c.auth === "Bearer bb-fromenv")).toBe(true);
+		expect(seen).toEqual([
+			{ url: BB_USER, auth: "Bearer bb-fromenv" },
+			{ url: BB_REPO, auth: "Bearer bb-fromenv" },
+		]);
 	});
 
 	it("twg has no token export: with no env token the sign-in is `twg bb repo get`, answers ready via twg and sends no HTTP request", async () => {

@@ -323,6 +323,45 @@ describe("openRequest on Bitbucket", () => {
 		expect(calls()[0]?.method).toBe("GET");
 	});
 
+	it("reuses only an exact open twg source and destination pair", async () => {
+		const row = {
+			...created(),
+			state: "OPEN",
+			source: {
+				repository: { full_name: "team/repo" },
+				branch: { name: "feat" },
+			},
+			destination: { branch: { name: "main" } },
+		};
+		const other = { ...row, links: { html: { href: PR + "0" } } };
+		const twg = vi
+			.fn()
+			.mockResolvedValue([
+				{ ...other, state: "MERGED" },
+				{ ...other, source: { ...row.source, branch: { name: "feat2" } } },
+				{ ...other, destination: { branch: { name: "old" } } },
+				row,
+			]);
+		const out = await openRequest(
+			URL_,
+			input(),
+			Object.assign(credential(null), { twg }),
+		);
+		expect(out.link).toBe(PR);
+		expect(twg.mock.calls.map(([args]) => args)).toEqual([
+			[
+				"prs",
+				"query",
+				"--repo",
+				"team/repo",
+				"--state",
+				"OPEN",
+				"--source=feat",
+				"--dest=main",
+			],
+		]);
+	});
+
 	it("ignores a fork's pull request and creates its own", async () => {
 		fetchMock
 			.mockResolvedValueOnce(
@@ -348,7 +387,11 @@ describe("openRequest on Bitbucket", () => {
 	});
 
 	it("denies writing with no request when the credential has no authorization", async () => {
-		await expect(openRequest(URL_, input(), credential(null))).rejects.toBeInstanceOf(WriteDenied);
+		const error = await openRequest(URL_, input(), credential(null)).catch(
+			(e) => e,
+		);
+		expect(error.constructor).toBe(WriteDenied);
+		expect(error.message).toBe("");
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
@@ -416,7 +459,11 @@ describe("markReady on Bitbucket", () => {
 
 	it("fails when the host still shows a draft after the update", async () => {
 		fetchMock.mockResolvedValueOnce(json(pr())).mockResolvedValueOnce(json(pr()));
-		await expect(markReady(URL_, "feat", 7, credential())).rejects.toBeInstanceOf(GitActionError);
+		const error = await markReady(URL_, "feat", 7, credential()).catch((e) => e);
+		expect(error.constructor).toBe(GitActionError);
+		expect(error.message).toBe(
+			"Bitbucket did not confirm the request is ready. Refresh and check its draft status.",
+		);
 	});
 });
 

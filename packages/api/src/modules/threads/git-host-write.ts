@@ -477,6 +477,8 @@ export async function openRequest(
 							"query",
 							"--repo",
 							path,
+							"--state",
+							"OPEN",
 							"--source=" + head,
 							"--dest=" + base,
 						],
@@ -497,7 +499,10 @@ export async function openRequest(
 			const found = z
 				.array(
 					bbRequest.pick({ draft: true, links: true }).extend({
+						state: z.string().optional(),
+						destination: z.object({ branch: bbBranch }).optional(),
 						source: z.object({
+							branch: bbBranch.optional(),
 							repository: z.object({ full_name: z.string() }).nullish(),
 						}),
 					}),
@@ -505,7 +510,12 @@ export async function openRequest(
 				.parse(rows)
 				.find(
 					(p) =>
-						p.source.repository?.full_name.toLowerCase() === path.toLowerCase(),
+						p.source.repository?.full_name.toLowerCase() ===
+							path.toLowerCase() &&
+						(!credential.twg ||
+							(p.state === "OPEN" &&
+								p.source.branch?.name === head &&
+								p.destination?.branch.name === base)),
 				);
 			return found
 				? requestShape.parse({

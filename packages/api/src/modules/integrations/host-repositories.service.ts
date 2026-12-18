@@ -63,28 +63,25 @@ export class HostRepositoriesService {
 		const root = `https://${host}/`;
 		const probe = supported(root) ? root : root + "_/_";
 		const ref = { sourceKind: "url" as const, url: probe, connectionId: null };
-		let cred: GitCredential;
-		try {
-			cred = await this.credentials.remoteCredential({ ...ref, pick: null });
-		} catch (error) {
-			if (error instanceof GitFailure && error.code === "unreachable")
-				throw new HostListingError(error.message);
-			// Two saved tokens for one host: list with the first, as Add project has no repo to pin yet.
-			if (!(error instanceof GitCredentialAmbiguousError)) throw error;
-			const [first] = await this.credentials.candidates(probe);
-			if (!first) throw error;
-			cred = await this.credentials.remoteCredential({
-				...ref,
-				pick: first.connectionId,
-			});
-		}
-		// Workspace and repository access tokens can list repositories without access to /user.
+		const resolve = async (method: "remoteCredential" | "resolveForUse") => {
+			try {
+				return await this.credentials[method]({ ...ref, pick: null });
+			} catch (error) {
+				if (error instanceof GitFailure && error.code === "unreachable")
+					throw new HostListingError(error.message);
+				if (!(error instanceof GitCredentialAmbiguousError)) throw error;
+				const [first] = await this.credentials.candidates(probe);
+				if (!first) throw error;
+				return this.credentials[method]({ ...ref, pick: first.connectionId });
+			}
+		};
+		let cred = await resolve("remoteCredential");
+		// Workspace tokens can list repositories without /user. twg cannot enumerate workspaces.
 		if (
 			host === "bitbucket.org" &&
-			!cred.twg &&
 			!cred.apiAuthorization("https://api.bitbucket.org/2.0")
 		)
-			cred = await this.credentials.resolveForUse({ ...ref, pick: null });
+			cred = await resolve("resolveForUse");
 		const id = cred.display.connectionId;
 		const fields = id
 			? (await this.credentials.tokenFor(probe, id))?.fields

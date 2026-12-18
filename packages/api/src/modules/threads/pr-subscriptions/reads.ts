@@ -11,6 +11,7 @@ import type { PrEventGroup, PrHost } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import * as clock from "../../../core/clock.js";
 import { TRUNCATED_HEADER } from "../../integrations/source-request.js";
+import { bitbucketComments } from "../code-hosts/bitbucket.js";
 import {
 	arr,
 	type EtagCache,
@@ -704,6 +705,52 @@ export async function readTick(
 					next: head,
 					ahead: status.items[0] === "ahead",
 				};
+		}
+	} else if (input.host === "bitbucket") {
+		const wantItems = g.has("comments") || g.has("reviews");
+		const wantThreads = g.has("review_threads");
+		if (wantItems || wantThreads) {
+			const comments = await bitbucketComments(
+				input.req,
+				input.repo,
+				input.number,
+				input.cache,
+				ctx.touched,
+			);
+			if (wantThreads) threads = [];
+			for (const comment of comments) {
+				if (typeof comment.id !== "number") continue;
+				const inline = obj(comment.inline);
+				const path = str(inline.path);
+				const position = inline.to ?? inline.from;
+				const line =
+					typeof position === "number" && position > 0 ? position : null;
+				const user = obj(comment.user);
+				const link = str(obj(obj(comment.links).html).href);
+				if (wantItems)
+					items.push({
+						source: path ? "dn" : "note",
+						id: comment.id,
+						login:
+							str(user.nickname) ??
+							str(user.display_name) ??
+							str(user.username),
+						bot: user.type === "app_user",
+						association: null,
+						body: (str(obj(comment.content).raw) ?? "").slice(0, 8000),
+						createdAt: str(comment.created_on),
+						link,
+						...(path ? { path, line } : {}),
+					});
+				if (path && !comment.parent)
+					threads?.push({
+						id: String(comment.id),
+						path,
+						line,
+						url: link,
+						resolved: !!comment.resolution,
+					});
+			}
 		}
 	} else if (input.host === "gitlab") {
 		const base = `projects/${encodeURIComponent(input.repo)}/merge_requests/${input.number}`;

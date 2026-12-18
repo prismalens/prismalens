@@ -27,7 +27,7 @@ export function GitLogin({
 				cli === "gh"
 					? "Sign in to GitHub"
 					: cli === "twg"
-						? "Set up Bitbucket"
+						? "Sign in to Bitbucket"
 						: "Sign in to GitLab"
 			}
 			testId={"sign-in-" + cli}

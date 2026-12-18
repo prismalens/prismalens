@@ -699,6 +699,44 @@ describe("PullRequestsService edges", () => {
 		expect([...new Set(host.calls.map((c) => new URL(c.url).host))]).toEqual(["api.bitbucket.org"]);
 	});
 
+	it("a trusted link stored with host other adopts bitbucket after a successful refresh, keeping its row id", async () => {
+		const BB = "/2.0/repositories/t/r/pullrequests/3";
+		const url = "https://bitbucket.org/t/r/pull-requests/3";
+		const { svc, db } = setup({
+			repositories,
+			routes: {
+				[BB]: {
+					body: {
+						id: 3,
+						title: "Add retry",
+						state: "OPEN",
+						draft: false,
+						source: { branch: { name: "fix" }, commit: { hash: SHA } },
+						participants: [],
+						links: { html: { href: url } },
+					},
+				},
+				[`${BB}/statuses`]: { body: { values: [] } },
+				[`${BB}/diffstat`]: { body: { values: [{ status: "modified" }] } },
+			},
+		});
+		const seeded = await db.pullRequest.create({
+			data: {
+				investigationId: RUN,
+				repositoryId: "repo-bb",
+				host: "other",
+				repo: "t/r",
+				url,
+				number: 3,
+				source: "user",
+			},
+		});
+		const out = await svc.list(RUN, { force: true });
+		expect(db.prs).toHaveLength(1);
+		expect(db.prs[0]).toMatchObject({ id: seeded.id, host: "bitbucket", title: "Add retry", state: "open" });
+		expect(out.pullRequests[0]).toMatchObject({ id: seeded.id, host: "bitbucket", state: "open" });
+	});
+
 	it("reads without a header when the credential cannot be resolved, and ignores a bad plan", async () => {
 		const { svc, credentials, host, db } = setup();
 		credentials.remoteCredential.mockRejectedValueOnce(new Error("ambiguous"));

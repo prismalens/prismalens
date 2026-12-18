@@ -22,6 +22,7 @@ import {
 	readLogEnd,
 	run,
 } from "./common.js";
+import { bitbucket, twgReads } from "./bitbucket.js";
 import { CODE_HOSTS } from "./registry.js";
 import { CONTRACT_FIXTURES } from "./__fixtures__/contract.js";
 
@@ -109,7 +110,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 			);
 			expect(result.step).toBeNull();
 			expect(result.lines).toEqual([]);
-			expect(result.unavailable).toMatch(/\S/);
+			expect(result.unavailable).toBe("Open the build in Bitbucket to read its log.");
 			expect(host.calls).toEqual([]);
 			expect(locate).not.toHaveBeenCalled();
 			expect(download).not.toHaveBeenCalled();
@@ -353,7 +354,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		expect(result.unavailable).toBe(LOG_UNAVAILABLE.gone);
 	});
 
-	it("reads open change request with conflict and required review", async () => {
+	it("reads the host conflict and review status for an open request", async () => {
 		const host = fakeHost(fixture.openConflictRoutes);
 		const client = req(host.impl, fixture.apiBase);
 		const read = await adapter.read(client, fixture.repo, fixture.number, {});
@@ -362,7 +363,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 		expect(read.review).toBe(fixture.openReview ?? "review_required");
 	});
 
-	it("reads closed change request with clean merge and review status", async () => {
+	it("reads the host conflict and review status for a closed request", async () => {
 		const host = fakeHost(fixture.closedCleanRoutes);
 		const client = req(host.impl, fixture.apiBase);
 		const read = await adapter.read(client, fixture.repo, fixture.number, {});
@@ -402,7 +403,7 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 	});
 
 	it.skipIf(adapter.kind !== "bitbucket")(
-		"finds a change request by branch with a q filter on the open source branch, and reads the viewer from GET /user",
+		"finds a change request by branch with a q filter on the source branch across states, and reads the viewer from GET /user",
 		async () => {
 			const host = fakeHost(fixture.routes());
 			const client = req(host.impl, fixture.apiBase);
@@ -411,6 +412,12 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 			expect(lookup.origin + lookup.pathname).toBe(
 				"https://api.bitbucket.org/2.0/repositories/team/repo/pullrequests",
 			);
+			expect(lookup.searchParams.getAll("state")).toEqual([
+				"OPEN",
+				"MERGED",
+				"DECLINED",
+				"SUPERSEDED",
+			]);
 			const q = (lookup.searchParams.get("q") ?? "").replace(/\s+/g, "");
 			expect(q).toContain('source.branch.name="feature"');
 
@@ -435,6 +442,21 @@ describe.each(Object.values(CODE_HOSTS))("$kind code-host adapter contract", (ad
 				},
 			});
 			expect((await adapter.read(req(merged.impl, fixture.apiBase), fixture.repo, 12, {})).state).toBe("merged");
+			const declined = fakeHost({
+				"/2.0/repositories/team/repo/pullrequests/12": {
+					body: { state: "DECLINED" },
+				},
+			});
+			expect(
+				(
+					await adapter.read(
+						req(declined.impl, fixture.apiBase),
+						fixture.repo,
+						12,
+						{},
+					)
+				).state,
+			).toBe("closed");
 		},
 	);
 
@@ -794,5 +816,65 @@ describe("code-host common utilities", () => {
 		const res = new Response(stream);
 		const retained = await readLogEnd(res, 20);
 		expect(retained).toBe("third chunk of data\n");
+	});
+});
+describe("Bitbucket Cloud reads", () => {
+	it("treats a successful twg query without an exact branch as deleted", async () => {
+		const client = twgReads("team/repo", async () => [{ name: "feature-old" }]);
+		expect(
+			await bitbucket.readHead(client, "team/repo", 12, "feature", {}),
+		).toEqual({ exists: false, sha: null, forcePushed: false });
+	});
+	it("includes a reply on the next page in the thread count and latest excerpt", async () => {
+		const path =
+			"/2.0/repositories/team/repo/pullrequests/12/comments?pagelen=100&page=";
+		const host = fakeHost({
+			[path + 1]: {
+				body: {
+					values: [{ id: 42, inline: { path: "x.ts", to: 3 } }],
+					next: "https://api.bitbucket.org" + path + 2,
+				},
+			},
+			[path + 2]: {
+				body: {
+					values: [
+						{
+							id: 43,
+							parent: { id: 42 },
+							user: { nickname: "sam" },
+							content: { raw: "Later reply" },
+						},
+					],
+				},
+			},
+		});
+		const threads = await bitbucket.readReviewThreads(
+			req(host.impl, bitbucket.apiBase("bitbucket.org")),
+			"team/repo",
+			12,
+		);
+		expect(threads).toMatchObject([
+			{ id: "42", replies: 1, last: { author: "sam", excerpt: "Later reply" } },
+		]);
+	});
+	it("posts the requested parent and reply text", async () => {
+		const send = vi
+			.fn<AuthenticatedRequestFn>()
+			.mockResolvedValue(Response.json({}));
+		await bitbucket.replyToReviewThread(
+			send,
+			"team/repo",
+			12,
+			"401",
+			"Second reply",
+		);
+		expect(send.mock.calls[0]?.slice(0, 2)).toEqual([
+			"POST",
+			"repositories/team/repo/pullrequests/12/comments",
+		]);
+		expect(JSON.parse(String(send.mock.calls[0]?.[2]?.body))).toEqual({
+			parent: { id: 401 },
+			content: { raw: "Second reply" },
+		});
 	});
 });

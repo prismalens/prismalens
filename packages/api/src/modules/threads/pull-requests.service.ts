@@ -438,9 +438,14 @@ export class PullRequestsService implements OnModuleInit {
 		remote: Remote,
 		source: PrSource,
 	): Promise<PullRequestRow> {
-		const existing = await this.prisma.pullRequest.findUnique({
+		let existing = await this.prisma.pullRequest.findUnique({
 			where: { investigationId_url: { investigationId, url: pr.url } },
 		});
+		if (existing?.host === "other" && pr.shape === "bitbucket")
+			existing = await this.prisma.pullRequest.update({
+				where: { id: existing.id },
+				data: { host: pr.shape },
+			});
 		if (
 			existing &&
 			(await this.prisma.investigationEvent.findFirst({
@@ -519,7 +524,7 @@ export class PullRequestsService implements OnModuleInit {
 				clock.now() - row.fetchedAt.getTime() < PR_CACHE_MS;
 			const pr = parsePrUrl(row.url);
 			const remote = pr ? trustedRemote(pr, remotes) : null;
-			if (fresh || !pr || !remote || !apiBase(pr)) {
+			if (!pr || !remote || !apiBase(pr) || (fresh && row.host === pr.shape)) {
 				out.push(row);
 				continue;
 			}
@@ -532,6 +537,7 @@ export class PullRequestsService implements OnModuleInit {
 						this.prisma.pullRequest.update({
 							where: { id: row.id },
 							data: {
+								host: pr.shape,
 								title: read.title,
 								state: read.state,
 								review: read.review,
@@ -586,6 +592,7 @@ export class PullRequestsService implements OnModuleInit {
 				this.prisma.pullRequest.update({
 					where: { id: r.id },
 					data: {
+						host: pr.shape,
 						title: read.title,
 						state: read.state,
 						review: read.review,
