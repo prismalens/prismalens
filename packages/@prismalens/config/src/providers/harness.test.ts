@@ -408,15 +408,25 @@ describe("agent tiles", () => {
 });
 
 describe("preferredModel", () => {
-	it("declares preferModelSuffix -free on opencode and prefers the first -free entry when nothing is picked", () => {
+	it("declares preferModelSuffix -free on opencode and swaps OpenCode's own paid default for the first -free entry", () => {
 		expect(HARNESS_REGISTRY.opencode.preferModelSuffix).toBe("-free");
 		expect(
 			preferredModel(
 				"opencode",
-				{ servedModel: "anthropic/claude-sonnet-4" },
-				[{ id: "anthropic/claude-sonnet-4" }, { id: "opencode/alpha-free" }, { id: "opencode/beta-free" }],
+				{ servedModel: "opencode/big-pickle" },
+				[{ id: "opencode/big-pickle" }, { id: "opencode/alpha-free" }, { id: "opencode/beta-free" }],
 			),
 		).toBe("opencode/alpha-free");
+	});
+
+	it("keeps a model from a provider the person signed OpenCode into", () => {
+		expect(
+			preferredModel(
+				"opencode",
+				{ servedModel: "anthropic/claude-sonnet-4" },
+				[{ id: "anthropic/claude-sonnet-4" }, { id: "opencode/alpha-free" }],
+			),
+		).toBe("anthropic/claude-sonnet-4");
 	});
 
 	it("falls back to the first current known -free model when entries is empty, skipping legacy ones", () => {
