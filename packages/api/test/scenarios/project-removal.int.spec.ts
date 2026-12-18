@@ -232,7 +232,9 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const where = { id: both(key) };
 			const keptIds = [id(kept)[key]].flat().sort();
 			// Hidden, not deleted: a lookup by id still finds every one of the removed project's rows.
-			for (const rowId of [id(gone)[key]].flat()) expect((await d.findUnique({ where: { id: rowId } }))?.id).toBe(rowId);
+			const goneIds = [id(gone)[key]].flat();
+			const found = await Promise.all(goneIds.map(async (rowId) => (await d.findUnique({ where: { id: rowId } }))?.id));
+			expect(found).toEqual(goneIds);
 			expect((await d.findMany({ where })).map((r: { id: string }) => r.id).sort()).toEqual(keptIds);
 			expect(await d.findFirst({ where: { id: { in: [id(gone)[key]].flat() } } })).toBeNull();
 			expect(await d.count({ where })).toBe(shown);
@@ -322,8 +324,12 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const kept = await project(["completed"]);
 			const p = await pl.prisma();
 			const due = new Date("2026-07-01T08:00:00Z");
-			for (const w of [gone, kept])
-				await p.schedule.update({ where: { id: w.schedule.id }, data: { nextRunAt: due } });
+			// The kept schedule's bindings as the scheduler hashes them, so its tick starts a run.
+			const freeze = (svc as unknown as { freeze: (db: unknown, s: unknown) => Promise<{ hash: string }> }).freeze.bind(svc);
+			for (const w of [gone, kept]) {
+				const { hash } = await freeze(p, await p.withRemoved.schedule.findUniqueOrThrow({ where: { id: w.schedule.id } }));
+				await p.schedule.update({ where: { id: w.schedule.id }, data: { nextRunAt: due, bindingsHash: hash } });
+			}
 			await remove(gone.id);
 
 			await svc.evaluate(new Date("2026-07-01T09:00:05Z"));
@@ -332,7 +338,36 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			expect((await ticks(gone.schedule.id)).ticks).toEqual([]);
 			expect((await ticks(gone.schedule.id)).nextRunAt).toEqual(due);
 			expect(await p.withRemoved.investigation.count({ where: { scheduleId: gone.schedule.id } })).toBe(0);
-			expect((await ticks(kept.schedule.id)).ticks).toHaveLength(1);
+			expect((await ticks(kept.schedule.id)).ticks.map((t: { outcome: string }) => t.outcome)).toEqual(["started"]);
+			expect(await p.investigation.count({ where: { scheduleId: kept.schedule.id } })).toBe(1);
 		});
+	});
+});
+
+describe("a thread that starts while Remove stops the others", () => {
+	it("refuses with 409 {reason: running, running: 1}, names the project, and leaves it shown", async () => {
+		const p = await project(["running"]);
+		const life = await lifecycle();
+		const prisma = await pl.prisma();
+		const realEnd = life.endProcesses.bind(life);
+		const end = vi.spyOn(life, "endProcesses").mockImplementation(async (ids) => {
+			const ended = await realEnd(ids);
+			await prisma.investigation.create({
+				data: { kind: "chat", status: "pending", title: "late", repositoryId: p.id },
+			});
+			return ended;
+		});
+		try {
+			const r = await refused(remove(p.id, true));
+			expect(r.status).toBe(409);
+			expect(r.body).toMatchObject({
+				code: "CONFLICT",
+				message: `Nothing was removed: a thread started in ${p.folder.split(/[\\/]/).at(-1)} while removing it. Remove it again to stop it.`,
+				data: { reason: "running", running: 1 },
+			});
+		} finally {
+			end.mockRestore();
+		}
+		expect(await removedAt(p.id)).toBeNull();
 	});
 });

@@ -423,8 +423,8 @@ describe("preferredModel", () => {
 		expect(
 			preferredModel(
 				"opencode",
-				{ servedModel: "anthropic/claude-sonnet-4" },
-				[{ id: "anthropic/claude-sonnet-4" }, { id: "opencode/alpha-free" }],
+				{ providers: ["Anthropic"], servedModel: "anthropic/claude-sonnet-4" },
+				[{ id: "opencode/alpha-free" }, { id: "anthropic/claude-sonnet-4" }],
 			),
 		).toBe("anthropic/claude-sonnet-4");
 	});

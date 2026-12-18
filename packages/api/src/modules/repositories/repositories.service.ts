@@ -607,9 +607,27 @@ export class RepositoriesService {
 			}
 			await lifecycle.endProcesses(ids);
 		}
-		await this.prisma.repository.update({
-			where: { id },
-			data: { removedAt: clock.date() },
+		// A thread or service link can arrive while the stops run: recheck with the hide, in one transaction.
+		await this.prisma.$transaction(async (tx) => {
+			const [started, linked] = await Promise.all([
+				tx.investigation.count({
+					where: { repositoryId: id, status: { in: LIVE } },
+				}),
+				tx.serviceRepository.count({ where: { repositoryId: id } }),
+			]);
+			if (linked)
+				throw new ConflictException(
+					"This project is linked to a service. Unlink it from the service first.",
+				);
+			if (started)
+				throw new ORPCError("CONFLICT", {
+					message: `Nothing was removed: a thread started in ${repo.fullName} while removing it. Remove it again to stop it.`,
+					data: { reason: "running", running: started },
+				});
+			await tx.repository.update({
+				where: { id },
+				data: { removedAt: clock.date() },
+			});
 		});
 		this.logger.log(
 			`Removed project ${shownRepoName(repo.sourceKind, repo.fullName)} (${id}); ${ids.length} running stopped`,

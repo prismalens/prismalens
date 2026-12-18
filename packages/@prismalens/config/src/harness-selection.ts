@@ -49,8 +49,8 @@ function executable(path: string): boolean {
 	}
 }
 
-const nameKey = (name: string) =>
-	process.platform === "win32" ? name.toLowerCase() : name;
+// Any case: a case-insensitive volume finds `CLAUDE` as `claude`; the access check still decides.
+const nameKey = (name: string) => name.toLowerCase();
 const listings = new Map<string, { mtimeMs: number; names: Set<string> }>();
 const NOTHING: ReadonlySet<string> = new Set();
 

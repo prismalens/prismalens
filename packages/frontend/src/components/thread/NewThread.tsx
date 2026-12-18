@@ -155,8 +155,11 @@ export function NewThread({
 	/** A panel beside the box already explains the agent's state, so the box only blocks. */
 	quiet?: boolean;
 }) {
+	const placeSubject = scopeSubject ?? subject;
 	useTerminalPlace(
-		subject.kind === "project" ? { project: subject.repositoryId } : {},
+		placeSubject.kind === "project"
+			? { project: placeSubject.repositoryId }
+			: {},
 	);
 	const choice = useAgentChoice();
 	const start = useStartThread();
