@@ -17,6 +17,7 @@ import {
 	type AccessLevel,
 	levelOfAgentMode,
 	mergeConfigPatch,
+	preferredModel,
 } from "./harness.js";
 
 afterEach(() => {
@@ -403,5 +404,49 @@ describe("agent tiles", () => {
 				add(m.letters, owner.get(id) ?? id);
 		const shared = [...tiles].filter(([, a]) => a.size > 1).map(([l, a]) => `${l}: ${[...a].join(", ")}`);
 		expect(shared).toEqual([]);
+	});
+});
+
+describe("preferredModel", () => {
+	it("declares preferModelSuffix -free on opencode and swaps OpenCode's own paid default for the first -free entry", () => {
+		expect(HARNESS_REGISTRY.opencode.preferModelSuffix).toBe("-free");
+		expect(
+			preferredModel(
+				"opencode",
+				{ servedModel: "opencode/big-pickle" },
+				[{ id: "opencode/big-pickle" }, { id: "opencode/alpha-free" }, { id: "opencode/beta-free" }],
+			),
+		).toBe("opencode/alpha-free");
+	});
+
+	it("keeps a model from a provider the person signed OpenCode into", () => {
+		expect(
+			preferredModel(
+				"opencode",
+				{ providers: ["Anthropic"], servedModel: "anthropic/claude-sonnet-4" },
+				[{ id: "opencode/alpha-free" }, { id: "anthropic/claude-sonnet-4" }],
+			),
+		).toBe("anthropic/claude-sonnet-4");
+	});
+
+	it("keeps the agent's own served model when it already ends with -free", () => {
+		expect(
+			preferredModel(
+				"opencode",
+				{ servedModel: "opencode/mine-free" },
+				[{ id: "opencode/other-free" }],
+			),
+		).toBe("opencode/mine-free");
+	});
+
+	it("leaves agents without preferModelSuffix unchanged", () => {
+		expect(HARNESS_REGISTRY["claude-code"].preferModelSuffix).toBeUndefined();
+		expect(
+			preferredModel(
+				"claude-code",
+				{ servedModel: "claude-sonnet-4" },
+				[{ id: "claude-sonnet-4" }, { id: "claude-something-free" }],
+			),
+		).toBe("claude-sonnet-4");
 	});
 });

@@ -64,6 +64,7 @@ const row: PrismaRepository = {
 	syncedAt: null,
 	iconKey: null,
 	iconCheckedAt: null,
+	removedAt: null,
 	createdAt: CREATED,
 	updatedAt: UPDATED,
 };
@@ -88,6 +89,7 @@ function setup() {
 		addSource: vi.fn().mockResolvedValue(row),
 		setCredential: vi.fn().mockResolvedValue(row),
 		credentialFor: vi.fn().mockResolvedValue(CREDENTIAL),
+		remove: vi.fn().mockResolvedValue({ stopped: 1 }),
 	};
 	const icons = { view: vi.fn().mockReturnValue(ICON) };
 	const routes = new RepositoriesController(
@@ -144,5 +146,28 @@ describe("RepositoriesController source routes need a device that can operate", 
 			),
 		).resolves.toMatchObject(serialized);
 		expect(service.setCredential).toHaveBeenCalledWith(REPO_ID, null);
+	});
+
+	it.each(refused)(
+		"delete from %s rejects FORBIDDEN 'This device can view and answer, not change projects.' and stops nothing",
+		async (_who, request) => {
+			const { service, routes } = setup();
+			await expect(
+				orpcCall(routes.delete, { id: REPO_ID, stopRunning: true }, {
+					context: { request: request as Request },
+				}),
+			).rejects.toMatchObject({ code: "FORBIDDEN", message: VIEW_ONLY });
+			expect(service.remove).toHaveBeenCalledTimes(0);
+		},
+	);
+
+	it("delete from a paired operate device removes the project, stopping its running threads", async () => {
+		const { service, routes } = setup();
+		await expect(
+			orpcCall(routes.delete, { id: REPO_ID, stopRunning: true }, {
+				context: { request: operateRequest as unknown as Request },
+			}),
+		).resolves.toEqual({ stopped: 1 });
+		expect(service.remove).toHaveBeenCalledWith(REPO_ID, { stopRunning: true });
 	});
 });

@@ -193,18 +193,22 @@ export function readyTail(
 /**
  * The env bootDev gives the API and Vite. The home is PRISMALENS_SIM_HOME (the e2e stacks' own
  * folders), else `<sim>/workspace`; an exported PRISMALENS_HOME is the operator's, never the sim's.
+ * CODEX_HOME sits inside it, so Codex never reads the operator's sign-in.
  */
 export function simDevEnv(
 	/** @type {NodeJS.ProcessEnv} */ env,
 	/** @type {string} */ sim,
 	/** @type {{ api: string, ui: string, url: string }} */ { api, ui, url },
 ) {
+	const home = env.PRISMALENS_SIM_HOME || join(sim, "workspace");
 	return {
 		...env,
 		PRISMALENS_PORT: api,
 		PRISMALENS_FRONTEND_PORT: ui,
 		PRISMALENS_FRONTEND_URL: url,
 		PRISMALENS_CORS_ORIGIN: env.PRISMALENS_CORS_ORIGIN ?? url,
-		PRISMALENS_HOME: env.PRISMALENS_SIM_HOME || join(sim, "workspace"),
+		PRISMALENS_HOME: home,
+		// On Windows Codex finds the real profile whatever USERPROFILE says; its own home keeps the sign-in out.
+		CODEX_HOME: join(home, "codex"),
 	};
 }

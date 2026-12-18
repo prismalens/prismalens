@@ -91,4 +91,5 @@ describe("agent choice on a login", () => {
 		expect(onWork && defaultModel(onWork, null)).toBeNull();
 		expect(onWork && chipModel(onWork, "")).toBe("OpenCode");
 	});
+
 });

@@ -242,17 +242,21 @@ export function useUnlinkRepository() {
 	});
 }
 
-/**
- * Delete an unlinked repository
- */
+/** What removing a project would hide and stop, read while its confirm is open. */
+export function useProjectRemoval(id: string, enabled: boolean) {
+	return useQuery({
+		...orpc.repositories.removal.queryOptions({ input: { id } }),
+		enabled: enabled && !!id,
+		staleTime: 0,
+	});
+}
+
+/** Hides a project with its threads and schedules; every list reads again. */
 export function useDeleteRepository() {
 	const queryClient = useQueryClient();
 
 	return useMutation({
 		...orpc.repositories.delete.mutationOptions(),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
-			queryClient.invalidateQueries({ queryKey: serviceKeys.lists() });
-		},
+		onSuccess: () => queryClient.invalidateQueries(),
 	});
 }

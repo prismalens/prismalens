@@ -5,7 +5,7 @@ import {
 	runnableCommand,
 	type TerminalClientFrame,
 } from "@prismalens/contracts";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /**
  * The terminal's tabs and staged commands, outside React so "Run in terminal"
@@ -19,7 +19,11 @@ export interface TerminalTab {
 	draft: string;
 	/** Undefined while the shell runs; its exit code once it ended. */
 	exitCode?: number | null;
+	/** The thread or project whose folder the shell starts in; none starts in the home folder. */
+	place?: TerminalPlace;
 }
+
+export type TerminalPlace = { thread: string } | { project: string };
 
 interface State {
 	hosts: number;
@@ -32,6 +36,7 @@ type Sender = (frame: TerminalClientFrame) => boolean;
 
 export function createTerminalStore() {
 	let state: State = { hosts: 0, tabs: [], active: null };
+	let place: TerminalPlace | undefined;
 	let nextId = 1;
 	const listeners = new Set<() => void>();
 	const openListeners = new Set<() => void>();
@@ -76,13 +81,32 @@ export function createTerminalStore() {
 				l();
 			});
 		},
+		/** The page's thread or project, for tabs opened while it shows; returns the leave. */
+		setPlace(next: TerminalPlace): () => void {
+			place = next;
+			return () => {
+				if (place === next) place = undefined;
+			};
+		},
+		/** Where a tab's shell starts, read as it connects: a tab opened before its page set a place takes it then. */
+		placeFor(id: number): TerminalPlace | undefined {
+			const tab = state.tabs.find((t) => t.id === id);
+			if (!tab || tab.place || !place) return tab?.place;
+			patch(id, { place });
+			return place;
+		},
 		newTab(): number {
 			const id = nextId++;
 			const n = state.tabs.length + 1;
 			set({
 				tabs: [
 					...state.tabs,
-					{ id, title: n === 1 ? "Terminal" : `Terminal ${n}`, draft: "" },
+					{
+						id,
+						title: n === 1 ? "Terminal" : `Terminal ${n}`,
+						draft: "",
+						...(place ? { place } : {}),
+					},
 				],
 				active: id,
 			});
@@ -160,4 +184,13 @@ export function useTerminalState<T>(select: (state: State) => T): T {
 		() => select(terminalStore.get()),
 		() => select(terminalStore.get()),
 	);
+}
+
+/** New terminal tabs start in this thread's folder, or this project's, while the page shows. */
+export function useTerminalPlace(at: { thread?: string; project?: string }) {
+	const { thread, project } = at;
+	useEffect(() => {
+		if (thread) return terminalStore.setPlace({ thread });
+		if (project) return terminalStore.setPlace({ project });
+	}, [thread, project]);
 }

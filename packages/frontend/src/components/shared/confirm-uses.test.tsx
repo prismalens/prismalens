@@ -634,12 +634,16 @@ const USES: Use[] = [
 		opener: () => buttonNamed("Remove"),
 	},
 	{
-		name: "routes/services/index",
-		file: "routes/_authenticated/services/index.tsx",
+		name: "projects/RemoveProject from routes/services/index",
+		file: "components/projects/RemoveProject.tsx",
 		mount: routePage(ServicesRoute),
-		api: { ...chrome, "repositories.list": { data: [repo], total: 1 } },
+		api: {
+			...chrome,
+			"repositories.list": { data: [repo], total: 1 },
+			"repositories.removal": { threads: 0, running: 0, schedules: 0 },
+		},
 		route: "repositories.delete",
-		sends: { id: "repo-1" },
+		sends: { id: "repo-1", stopRunning: false },
 		opener: () => buttonNamed("Remove"),
 	},
 ];

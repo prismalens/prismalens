@@ -118,4 +118,31 @@ describe("terminal store", () => {
 		store.closeTab(tabId);
 		expect(onEnd).toHaveBeenCalledTimes(1);
 	});
+
+	it("records setPlace on new tabs until its leave function runs", () => {
+		const leaveThread = store.setPlace({ thread: "th-1" });
+		const threadTab = store.newTab();
+		expect(store.get().tabs.find((t) => t.id === threadTab)?.place).toEqual({ thread: "th-1" });
+
+		const leaveProject = store.setPlace({ project: "proj-1" });
+		const projectTab = store.newTab();
+		expect(store.get().tabs.find((t) => t.id === projectTab)?.place).toEqual({ project: "proj-1" });
+
+		// Leaving the superseded thread place does not clear the newer project place.
+		leaveThread();
+		const stillProject = store.newTab();
+		expect(store.get().tabs.find((t) => t.id === stillProject)?.place).toEqual({ project: "proj-1" });
+
+		leaveProject();
+		const plainTab = store.newTab();
+		expect(store.get().tabs.find((t) => t.id === plainTab)?.place).toBeUndefined();
+	});
+
+	it("a tab opened before its page set a place starts its shell in the place set by the time it connects", () => {
+		const early = store.newTab();
+		const leave = store.setPlace({ project: "proj-1" });
+		expect(store.placeFor(early)).toEqual({ project: "proj-1" });
+		leave();
+		expect(store.placeFor(early)).toEqual({ project: "proj-1" });
+	});
 });

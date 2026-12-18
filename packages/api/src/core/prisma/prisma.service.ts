@@ -11,7 +11,7 @@ import { prisma } from "@prismalens/database";
 import { liveChanges } from "../live/live-changes.js";
 
 /** Every write is noted for the live change stream after it succeeds, a transaction's after it commits (walk f27). */
-const db = prisma.$extends({
+const all = prisma.$extends({
 	query: {
 		$allModels: {
 			async $allOperations({ model, operation, args, query }) {
@@ -22,6 +22,55 @@ const db = prisma.$extends({
 		},
 	},
 });
+
+const READS = new Set([
+	"findMany",
+	"findFirst",
+	"findFirstOrThrow",
+	"count",
+	"aggregate",
+	"groupBy",
+]);
+const SHOWN_THREAD = {
+	NOT: { repository: { is: { removedAt: { not: null } } } },
+};
+const BY_THREAD = { investigation: { is: SHOWN_THREAD } };
+/** What a removed project hides: the project, its threads and schedules, and what would start their turns. */
+const SHOWN: Record<string, object> = {
+	Repository: { removedAt: null },
+	Investigation: SHOWN_THREAD,
+	Schedule: SHOWN_THREAD,
+	ThreadWake: BY_THREAD,
+	CronJob: BY_THREAD,
+	PrSubscription: BY_THREAD,
+	AttentionEvent: BY_THREAD,
+};
+
+/**
+ * Lists and lookups by filter never see a removed project's rows; a lookup by id still does.
+ * `PrismaService.withRemoved` reads them, for removing and adding a project back.
+ */
+const db = all.$extends({
+	query: {
+		$allModels: {
+			async $allOperations({ model, operation, args, query }) {
+				const shown = SHOWN[model];
+				if (!shown || !READS.has(operation)) return query(args);
+				const where = (args as { where?: object }).where;
+				return query({
+					...args,
+					where: where ? { AND: [where, shown] } : shown,
+				});
+			},
+		},
+	},
+}) as unknown as typeof all; // same API; a second extension's type is too deep for tsc
+
+const afterCommit = <T extends (...args: never[]) => unknown>(bound: T): T => {
+	const run = bound as unknown as (...args: unknown[]) => Promise<unknown>;
+	return ((...args: unknown[]) =>
+		liveChanges.afterCommit(() => run(...args))) as unknown as T;
+};
 
 @Injectable()
 export class PrismaService implements OnModuleInit, OnApplicationShutdown {
@@ -37,10 +86,17 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 	}
 
 	get $transaction() {
-		const bound = db.$transaction.bind(db);
-		const run = bound as (...args: unknown[]) => Promise<unknown>;
-		return ((...args: unknown[]) =>
-			liveChanges.afterCommit(() => run(...args))) as typeof bound;
+		return afterCommit(db.$transaction.bind(db));
+	}
+
+	/** The rows a removed project hides, too: only removing and adding a project back read them. */
+	get withRemoved() {
+		return {
+			$transaction: afterCommit(all.$transaction.bind(all)),
+			repository: all.repository,
+			investigation: all.investigation,
+			schedule: all.schedule,
+		};
 	}
 
 	/** Read-only raw SQL, for what Prisma's filters cannot say (a LIKE with ESCAPE, #1020). */

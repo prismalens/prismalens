@@ -294,6 +294,7 @@ export class ThreadsService {
 						sourceKind: true,
 						plain: true,
 						url: true,
+						removedAt: true,
 						// Only a start that uses the saved choice must revalidate it at admission.
 						workIn: !input.workIn && !input.worktree && !tree,
 					},
@@ -301,7 +302,7 @@ export class ThreadsService {
 			: null;
 		let checkout: string | null = null;
 		if (ids.repositoryId) {
-			if (!project)
+			if (!project || project.removedAt)
 				throw new ORPCError("NOT_FOUND", { message: "Project not found" });
 
 			if (!tree)

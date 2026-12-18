@@ -185,8 +185,10 @@ export class ThreadSearchService {
 			const threads = await this.prisma.$queryRaw<
 				{ id: string; title: string | null }[]
 			>`
-				SELECT id, title FROM threads
-				ORDER BY COALESCE("lastActivityAt", "createdAt") DESC, id
+				SELECT t.id, t.title FROM threads t
+				LEFT JOIN repositories r ON r.id = t."repositoryId"
+				WHERE r."removedAt" IS NULL
+				ORDER BY COALESCE(t."lastActivityAt", t."createdAt") DESC, t.id
 				LIMIT ${THREAD_BATCH} OFFSET ${offset}`;
 			if (threads.length === 0) {
 				offset = -1;

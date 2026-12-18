@@ -58,6 +58,7 @@ import {
 } from "@/lib/composer-send";
 import { rememberSubject } from "@/lib/last-subject";
 import { randomId } from "@/lib/random-id";
+import { useTerminalPlace } from "@/lib/terminal/store";
 import { cn } from "@/lib/utils";
 import { CarryLine } from "./CarryLine";
 import { Composer, type SlashCommand } from "./Composer";
@@ -154,6 +155,12 @@ export function NewThread({
 	/** A panel beside the box already explains the agent's state, so the box only blocks. */
 	quiet?: boolean;
 }) {
+	const placeSubject = scopeSubject ?? subject;
+	useTerminalPlace(
+		placeSubject.kind === "project"
+			? { project: placeSubject.repositoryId }
+			: {},
+	);
 	const choice = useAgentChoice();
 	const start = useStartThread();
 	const threadSettings = useThreadSettings();

@@ -19,6 +19,11 @@ export interface TerminalSocketOptions {
 	authenticate: (req: IncomingMessage) => Promise<GateDevice | null>;
 	loadPty: () => Promise<PtyFactory | null>;
 	shell: () => { file: string; args: string[]; cwd: string };
+	/** The folder of the thread or project the socket names; null keeps the shell's own. */
+	folder?: (place: {
+		thread: string | null;
+		project: string | null;
+	}) => Promise<string | null>;
 	env: () => Record<string, string>;
 	/** Unacknowledged output bytes that pause the shell, and resume it. */
 	highWater?: number;
@@ -84,8 +89,14 @@ export class TerminalSocketServer {
 		try {
 			const factory = await this.options.loadPty();
 			if (!factory) return refuse(socket, 503);
+			const cwd = await this.options
+				.folder?.({
+					thread: url.searchParams.get("thread"),
+					project: url.searchParams.get("project"),
+				})
+				.catch(() => null);
 			this.wss.handleUpgrade(req, socket, head, (ws) =>
-				this.start(ws, factory, req, deviceId, url),
+				this.start(ws, factory, req, deviceId, url, cwd ?? null),
 			);
 		} finally {
 			this.pending--;
@@ -98,12 +109,14 @@ export class TerminalSocketServer {
 		req: IncomingMessage,
 		deviceId: string,
 		url: URL,
+		cwd: string | null,
 	) {
 		const high = this.options.highWater ?? 1024 * 1024;
 		const low = this.options.lowWater ?? 256 * 1024;
 		const shell = this.options.shell();
 		const pty = factory({
 			...shell,
+			...(cwd ? { cwd } : {}),
 			cols: clamp(url.searchParams.get("cols"), 2, 1000, 80),
 			rows: clamp(url.searchParams.get("rows"), 1, 500, 24),
 			env: this.options.env(),

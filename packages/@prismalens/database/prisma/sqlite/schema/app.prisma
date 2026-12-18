@@ -68,6 +68,7 @@ model Repository {
   syncedAt      DateTime?
   iconKey       String?              // JSON of each logo tier found (host, repo file, owner, preview); "{}" when none (#1024)
   iconCheckedAt DateTime?
+  removedAt     DateTime?            // the person removed it: hidden with its threads and schedules, back on re-add
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

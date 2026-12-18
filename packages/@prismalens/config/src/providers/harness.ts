@@ -333,6 +333,7 @@ export function providerSignIn(
 /**
  * The model a run takes when none is starred: the agent's own when its provider is signed in,
  * else the first listed one whose provider is. The agent's own when none is, or its logins were not read.
+ * An agent with `preferModelSuffix` takes the first listed model so named over its own keyless default.
  */
 export function preferredModel(
 	harness: HarnessId,
@@ -340,6 +341,21 @@ export function preferredModel(
 		| { providers?: readonly string[] | null; servedModel?: string | null }
 		| null
 		| undefined,
+	entries: readonly { id: string }[],
+): string | null {
+	const pick = signedInModel(harness, checked, entries);
+	const suffix = HARNESS_REGISTRY[harness].preferModelSuffix;
+	if (!suffix || pick?.endsWith(suffix)) return pick;
+	// A model behind a provider the person signed in to is their choice; the agent's keyless default is not.
+	const keyless = HARNESS_REGISTRY[harness].providerAuth?.keyless ?? [];
+	const provider = pick ? modelProvider(pick) : null;
+	if (pick && provider && !keyless.includes(provider)) return pick;
+	return entries.find((e) => e.id.endsWith(suffix))?.id ?? pick;
+}
+
+function signedInModel(
+	harness: HarnessId,
+	checked: Parameters<typeof preferredModel>[1],
 	entries: readonly { id: string }[],
 ): string | null {
 	const own = checked?.servedModel ?? null;

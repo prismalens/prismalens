@@ -9,9 +9,13 @@ import {
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
+import { ORPCError } from "@orpc/server";
 import {
 	type AddRepositorySourceInput,
 	type GitCredentialDisplay,
+	LIVE_WORKFLOW_STATUSES,
+	type ProjectRemoval,
 	type ProjectScript,
 	type RunBase,
 	WorkInSchema,
@@ -48,6 +52,7 @@ import {
 	GitCredentialService,
 	pickOf,
 } from "../integrations/git-credential.service.js";
+import { ThreadLifecycleService } from "../threads/thread-lifecycle.service.js";
 import type { LinkRepositoryDto } from "./dto/index.js";
 import {
 	projectScripts,
@@ -55,6 +60,8 @@ import {
 	writeScripts,
 } from "./project-scripts.js";
 import { StartGitRefused, startGit } from "./start-git.js";
+
+const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 export type { Repository, ServiceRepository };
 
@@ -86,6 +93,7 @@ export class RepositoriesService {
 		private readonly repoSource: RepoSourceService,
 		private readonly gitCredentials: GitCredentialService,
 		private readonly telemetry: TelemetryService,
+		private readonly moduleRef?: ModuleRef,
 	) {}
 
 	async addSource(input: AddRepositorySourceInput): Promise<Repository> {
@@ -127,7 +135,9 @@ export class RepositoriesService {
 
 		const existing =
 			kind === "url"
-				? await this.prisma.repository.findFirst({ where: { url: source } })
+				? await this.prisma.withRemoved.repository.findFirst({
+						where: { url: source },
+					})
 				: null;
 
 		let sync: SyncFields;
@@ -176,46 +186,50 @@ export class RepositoriesService {
 			plain,
 			...sync,
 			syncedAt: clock.date(),
+			// Adding a removed project's folder again brings it back with its threads and schedules.
+			removedAt: null,
 		};
-		const repository = await this.prisma.$transaction(async (tx) => {
-			const sameRoot = await tx.repository.findFirst({
-				where: { url: source, subPath: own },
-			});
-			const name = displayNameFor(kind, source);
-			const repo = sameRoot
-				? await tx.repository.update({
-						where: { id: sameRoot.id },
-						data: fields,
-					})
-				: await tx.repository.create({
-						data: { ...fields, fullName: own ? `${name}/${own}` : name },
+		const repository = await this.prisma.withRemoved.$transaction(
+			async (tx) => {
+				const sameRoot = await tx.repository.findFirst({
+					where: { url: source, subPath: own },
+				});
+				const name = displayNameFor(kind, source);
+				const repo = sameRoot
+					? await tx.repository.update({
+							where: { id: sameRoot.id },
+							data: fields,
+						})
+					: await tx.repository.create({
+							data: { ...fields, fullName: own ? `${name}/${own}` : name },
+						});
+				// A project on its own has no service to link (#1020).
+				if (!serviceId) return repo;
+				await tx.serviceRepository.updateMany({
+					where: { serviceId },
+					data: { isPrimary: false },
+				});
+				const link = await tx.serviceRepository.findFirst({
+					where: { serviceId, repositoryId: repo.id, subPath },
+				});
+				if (link) {
+					await tx.serviceRepository.update({
+						where: { id: link.id },
+						data: { isPrimary: true },
 					});
-			// A project on its own has no service to link (#1020).
-			if (!serviceId) return repo;
-			await tx.serviceRepository.updateMany({
-				where: { serviceId },
-				data: { isPrimary: false },
-			});
-			const link = await tx.serviceRepository.findFirst({
-				where: { serviceId, repositoryId: repo.id, subPath },
-			});
-			if (link) {
-				await tx.serviceRepository.update({
-					where: { id: link.id },
-					data: { isPrimary: true },
-				});
-			} else {
-				await tx.serviceRepository.create({
-					data: {
-						serviceId,
-						repositoryId: repo.id,
-						subPath,
-						isPrimary: true,
-					},
-				});
-			}
-			return repo;
-		});
+				} else {
+					await tx.serviceRepository.create({
+						data: {
+							serviceId,
+							repositoryId: repo.id,
+							subPath,
+							isPrimary: true,
+						},
+					});
+				}
+				return repo;
+			},
+		);
 		this.logger.log(
 			`${serviceId ? `Service ${serviceId}` : "Project"} repository → ${kind} ${repoLabel(source)}${sync.syncError ? ` (git: ${sync.syncError})` : ""}`,
 		);
@@ -458,10 +472,11 @@ export class RepositoriesService {
 	 * Find repository by ID with linked services
 	 */
 	async findById(id: string) {
-		return this.prisma.repository.findUnique({
+		const repo = await this.prisma.repository.findUnique({
 			where: { id },
 			include: { services: true },
 		});
+		return repo?.removedAt ? null : repo;
 	}
 
 	/**
@@ -537,23 +552,86 @@ export class RepositoriesService {
 		});
 	}
 
+	/** What Remove would stop and hide (spec-project-removal row 1). */
+	async removal(id: string): Promise<ProjectRemoval> {
+		const repo = await this.findById(id);
+		if (!repo) throw new NotFoundException("Project not found");
+		const [threads, running, schedules] = await Promise.all([
+			this.prisma.investigation.count({ where: { repositoryId: id } }),
+			this.prisma.investigation.count({
+				where: { repositoryId: id, status: { in: LIVE } },
+			}),
+			this.prisma.schedule.count({ where: { repositoryId: id } }),
+		]);
+		return { threads, running, schedules };
+	}
+
 	/**
-	 * Delete an unlinked repository
+	 * Hides the project with its threads and schedules; the disk and the git host are untouched.
+	 * Running threads stop first, and only with `stopRunning`; one that will not stop removes nothing.
 	 */
-	async delete(id: string): Promise<void> {
-		const repo = await this.prisma.repository.findUnique({
-			where: { id },
-			include: { services: true },
-		});
-		if (!repo) throw new NotFoundException("Repository not found");
-		if (repo.services.length > 0) {
+	async remove(id: string, opts: { stopRunning?: boolean } = {}) {
+		const repo = await this.findById(id);
+		if (!repo) throw new NotFoundException("Project not found");
+		if (repo.services.length > 0)
 			throw new ConflictException(
-				"Repository is linked to services. Unlink before deleting.",
+				"This project is linked to a service. Unlink it from the service first.",
 			);
+		const live = () =>
+			this.prisma.investigation.findMany({
+				where: { repositoryId: id, status: { in: LIVE } },
+				select: { id: true, title: true },
+			});
+		const running = await live();
+		if (running.length && !opts.stopRunning)
+			throw new ORPCError("CONFLICT", {
+				message: `Removing ${repo.fullName} stops ${running.length} running ${running.length === 1 ? "thread" : "threads"}. Confirm to stop ${running.length === 1 ? "it" : "them"}.`,
+				data: { reason: "running", running: running.length },
+			});
+		const ids = running.map((r) => r.id);
+		if (ids.length) {
+			const lifecycle = this.moduleRef?.get(ThreadLifecycleService, {
+				strict: false,
+			});
+			if (!lifecycle) throw new Error("Thread lifecycle is not available");
+			try {
+				await lifecycle.stopRunning(ids);
+			} catch (e) {
+				const still = await live();
+				const names = still.map((r) => `"${r.title ?? "Untitled thread"}"`);
+				throw new ORPCError("CONFLICT", {
+					message: `Nothing was removed: ${names.join(", ") || "a thread"} did not stop (${(e as Error).message})`,
+					data: { reason: "running", running: still.length },
+					cause: e,
+				});
+			}
+			await lifecycle.endProcesses(ids);
 		}
-		await this.prisma.repository.delete({ where: { id } });
+		// A thread or service link can arrive while the stops run: recheck with the hide, in one transaction.
+		await this.prisma.$transaction(async (tx) => {
+			const [started, linked] = await Promise.all([
+				tx.investigation.count({
+					where: { repositoryId: id, status: { in: LIVE } },
+				}),
+				tx.serviceRepository.count({ where: { repositoryId: id } }),
+			]);
+			if (linked)
+				throw new ConflictException(
+					"This project is linked to a service. Unlink it from the service first.",
+				);
+			if (started)
+				throw new ORPCError("CONFLICT", {
+					message: `Nothing was removed: a thread started in ${repo.fullName} while removing it. Remove it again to stop it.`,
+					data: { reason: "running", running: started },
+				});
+			await tx.repository.update({
+				where: { id },
+				data: { removedAt: clock.date() },
+			});
+		});
 		this.logger.log(
-			`Deleted repository ${shownRepoName(repo.sourceKind, repo.fullName)} (${id})`,
+			`Removed project ${shownRepoName(repo.sourceKind, repo.fullName)} (${id}); ${ids.length} running stopped`,
 		);
+		return { stopped: ids.length };
 	}
 }

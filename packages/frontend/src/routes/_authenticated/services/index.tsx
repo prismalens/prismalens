@@ -7,10 +7,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ListGrid } from "@/components/kit/ListCard";
+import { RemoveProject } from "@/components/projects/RemoveProject";
 import { MakeService } from "@/components/services/MakeService";
 import { healthOf, ServiceCard } from "@/components/services/ServiceCard";
 import { ServiceFormDialog } from "@/components/services/ServiceFormDialog";
-import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
 import { Mono } from "@/components/shared/Mono";
 import { RecordSection } from "@/components/shared/RecordSection";
@@ -30,7 +30,6 @@ import { markFirstOpened, useFirstOpen } from "@/hooks/use-first-open";
 import { useNow } from "@/hooks/use-now";
 import { usePageTitle } from "@/hooks/use-page-title";
 import {
-	useDeleteRepository,
 	useLinkRepository,
 	useRepositories,
 	useServices,
@@ -191,7 +190,6 @@ function ServicesPage() {
 	const totalPages = Math.ceil(total / PAGE_SIZE);
 
 	const linkRepository = useLinkRepository();
-	const deleteRepository = useDeleteRepository();
 	const reviewItems = useMemo<ReviewItem[]>(
 		() =>
 			unlinkedDbRepos
@@ -228,12 +226,6 @@ function ServicesPage() {
 		} catch {
 			// error surfaced in UI
 		}
-	};
-
-	const handleConfirmDelete = async () => {
-		if (!itemToDelete) return;
-		await deleteRepository.mutateAsync({ id: itemToDelete.id });
-		await refetchRepos();
 	};
 
 	// Repositories waiting for a service keep the list page, so they stay reachable.
@@ -512,20 +504,13 @@ function ServicesPage() {
 				onOpenChange={setShowAddDialog}
 				onSuccess={() => refetchServices()}
 			/>
-			<Confirm
+			<RemoveProject
+				id={itemToDelete?.id ?? ""}
+				name={itemToDelete?.fullName ?? ""}
 				open={!!itemToDelete}
 				onOpenChange={(open) => {
 					if (!open) setItemToDelete(null);
 				}}
-				title="Remove this repository?"
-				description={
-					<p>
-						<strong>{itemToDelete?.fullName}</strong> leaves PrismaLens. The
-						repository on its git host is untouched.
-					</p>
-				}
-				confirmLabel="Remove"
-				onConfirm={handleConfirmDelete}
 			/>
 		</div>
 	);

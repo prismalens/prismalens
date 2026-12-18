@@ -7,8 +7,9 @@ import {
 	type ThreadStatus,
 } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, GitBranchPlus, MessageSquare } from "lucide-react";
+import { useState } from "react";
 import { Status } from "@/components/kit/Status";
 import { TickDot } from "@/components/schedules/TickDot";
 import { PathTail } from "@/components/shared/PathTail";
@@ -32,8 +33,10 @@ import {
 } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useTerminalPlace } from "@/lib/terminal/store";
 import { isAskStatus, runStatusInfo } from "@/lib/thread-status";
 import { KindMark } from "./ProjectList";
+import { RemoveProject } from "./RemoveProject";
 
 const TONE = {
 	pending: "live",
@@ -53,6 +56,9 @@ export function ProjectPage({ id }: { id: string }) {
 	const threads = useThreads({ repositoryId: id });
 	const { statusFor } = useThreadAskState();
 	const runBase = useRunBase(id);
+	const [removing, setRemoving] = useState(false);
+	useTerminalPlace({ project: id });
+	const navigate = useNavigate();
 	usePageTitle(repo.data ? `${repo.data.fullName}, Projects` : "Projects");
 	const back = (
 		<Button variant="text" size="sm" asChild>
@@ -101,8 +107,23 @@ export function ProjectPage({ id }: { id: string }) {
 				>
 					{p.fullName}
 				</h1>
+				<Button
+					variant="text"
+					size="sm"
+					onClick={() => setRemoving(true)}
+					data-testid="project-remove"
+				>
+					Remove
+				</Button>
 				<LayoutToggles />
 			</header>
+			<RemoveProject
+				id={p.id}
+				name={p.fullName}
+				open={removing}
+				onOpenChange={setRemoving}
+				onRemoved={() => void navigate({ to: "/" })}
+			/>
 			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
 				<div className="mx-auto grid max-w-(--reading-w) gap-5 pt-4">
 					<section
