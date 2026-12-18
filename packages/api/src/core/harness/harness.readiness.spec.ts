@@ -159,13 +159,14 @@ describe("HarnessService.getStatus readiness (#1486)", () => {
 		expect((await harnessRow(svc, "opencode"))?.readiness).toMatchObject({ ready: false });
 	});
 
-	it("is not ready when OpenCode answered but named no model", async () => {
+	it("is ready on a free model when OpenCode answered but named no model", async () => {
 		onPath("opencode");
 		const { svc } = world();
 		await svc.check("opencode");
 		const row = await harnessRow(svc, "opencode");
 		expect(row?.checked?.outcome).toBe("answers-acp");
-		expect(row?.readiness).toMatchObject({ state: "login-unread", ready: false });
+		expect(row?.readiness).toMatchObject({ state: "ready", ready: true });
+		expect(svc.runModelOf("opencode")).toBe("opencode/deepseek-v4.1-flash-free");
 	});
 
 	it("drops a Claude Code pass once an ambient ANTHROPIC_API_KEY appears", async () => {

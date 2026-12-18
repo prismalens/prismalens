@@ -49,6 +49,10 @@ describe("RepositoriesService.addSource", () => {
 		},
 		investigation: { findMany: vi.fn() },
 		$transaction: vi.fn(),
+		// Adding a source reads removed projects too, so it can bring one back.
+		get withRemoved() {
+			return mockPrisma;
+		},
 	};
 
 	const mockRepoSource = {

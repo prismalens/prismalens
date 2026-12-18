@@ -333,7 +333,7 @@ export function providerSignIn(
 /**
  * The model a run takes when none is starred: the agent's own when its provider is signed in,
  * else the first listed one whose provider is. The agent's own when none is, or its logins were not read.
- * An agent with `preferModelSuffix` takes the first listed model so named over any of those.
+ * An agent with `preferModelSuffix` takes the first listed model so named over its own keyless default.
  */
 export function preferredModel(
 	harness: HarnessId,
@@ -348,6 +348,10 @@ export function preferredModel(
 	const pick = signedInModel(harness, checked, entries);
 	const suffix = HARNESS_REGISTRY[harness].preferModelSuffix;
 	if (!suffix || pick?.endsWith(suffix)) return pick;
+	// A model behind a provider the person signed in to is their choice; the agent's keyless default is not.
+	const keyless = HARNESS_REGISTRY[harness].providerAuth?.keyless ?? [];
+	const provider = pick ? modelProvider(pick) : null;
+	if (pick && provider && !keyless.includes(provider)) return pick;
 	const listed = entries.length
 		? entries
 		: known.filter((e) => e.status === "current");

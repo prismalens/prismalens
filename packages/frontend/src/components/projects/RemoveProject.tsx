@@ -41,7 +41,8 @@ export function RemoveProject({
 				<ul>
 					{running > 0 && (
 						<li data-testid="remove-project-running">
-							{count(running, "running thread")} stop first.
+							{count(running, "running thread")}{" "}
+							{running === 1 ? "stops" : "stop"} first.
 						</li>
 					)}
 					{p && (

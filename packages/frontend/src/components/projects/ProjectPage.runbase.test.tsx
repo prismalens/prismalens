@@ -60,6 +60,7 @@ vi.mock("@/hooks/use-operator", () => ({
 }));
 vi.mock("@/hooks/use-page-title", () => ({ usePageTitle: vi.fn() }));
 vi.mock("@/components/shared/ProjectMark", () => ({ ProjectMark: () => null }));
+vi.mock("./RemoveProject", () => ({ RemoveProject: () => null }));
 vi.mock("@tanstack/react-query", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@tanstack/react-query")>()),
 	useMutation: () => ({ mutate: vi.fn(), isPending: false }),
@@ -67,6 +68,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
+	useNavigate: () => () => {},
 }));
 
 (
