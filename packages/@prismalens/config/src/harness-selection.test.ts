@@ -312,6 +312,25 @@ describe("resolveOnPath directory listing cache", () => {
 		}
 	});
 
+	it.each([
+		["finds", "the volume ignores case", true],
+		["returns null for", "the volume keeps case", false],
+	] as const)("%s a name differing only in case from the listed file when %s", (_verb, _volume, opens) => {
+		const dir = mkdtempSync(join(tmpdir(), "pl-path-case-"));
+		const real = accessSyncSpy.getMockImplementation();
+		try {
+			writeExe(dir, "case-agent");
+			const asked = join(dir, exeName("CASE-AGENT"));
+			accessSyncSpy.mockImplementation((path: string) => {
+				if (!opens || path !== asked) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+			});
+			expect(resolveOnPath("CASE-AGENT", dir)).toBe(opens ? asked : null);
+		} finally {
+			accessSyncSpy.mockImplementation(real ?? (() => {}));
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("finds a binary added to a folder after the first scan when its mtime changes", () => {
 		const dir = mkdtempSync(join(tmpdir(), "pl-path-added-"));
 		try {
