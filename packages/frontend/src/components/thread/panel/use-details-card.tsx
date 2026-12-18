@@ -13,9 +13,9 @@ import { Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
-import { compose } from "@/lib/compose";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { agentRequest } from "../send-turn";
 
 import type { DetailsCtx, DialogAction, EditorChoice } from "./details.actions";
 import { branchPr, type GitAction, gitAction, hostOfUrl } from "./git-action";
@@ -39,6 +39,7 @@ const DetailsFolder = lazyPart(() =>
 export function useDetailsCard(o: {
 	threadId: string;
 	running?: boolean;
+	sendTurn?: (text: string) => Promise<unknown>;
 	execute?: (command: GitCommand, repository?: string) => void;
 	context: ThreadContext | undefined;
 	workspace: RunWorkspace | null | undefined;
@@ -147,14 +148,21 @@ export function useDetailsCard(o: {
 	const base = own?.baseRef || work?.from || "main";
 	const publish = !!branch && work?.gitHost === null;
 	const push = canPush && work?.ahead !== 0;
-	const createPr = canPush && !own && branch !== base;
+	const createPr =
+		canPush &&
+		(work?.gitHost === "github" ||
+			work?.gitHost === "gitlab" ||
+			(work?.gitHost === undefined &&
+				(host === "github" || host === "gitlab"))) &&
+		!own &&
+		branch !== base;
 	function primaryAction(): GitAction | null {
 		if (!gitEnabled)
 			return step === "viewPr" || step === "fixChecks" || step === "reread"
 				? step
 				: null;
 		if (work?.dirty && git?.state !== "conflict") return "commit";
-		if (git) return step === "reread" ? "compare" : step;
+		if (git && step !== "createPr") return step === "reread" ? "compare" : step;
 		if (publish) return "publish";
 		if (push) return "push";
 		if (step === "branchAndPush" && work?.gitHost === "bitbucket")
@@ -205,7 +213,7 @@ export function useDetailsCard(o: {
 		...(o.reread ? { reread: o.reread } : {}),
 		host: own?.host ?? (host === "bitbucket" ? "other" : host) ?? "other",
 		...(own ? { pr: { number: own.number, repo: own.repo } } : {}),
-		ask: compose,
+		ask: agentRequest(o.sendTurn ?? null),
 
 		openPr: () => o.openPr(own),
 		openFolder: () => open(),

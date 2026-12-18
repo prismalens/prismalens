@@ -26,8 +26,8 @@ export interface PrCtx {
 	url: string;
 	openPanel: () => void;
 	refresh: () => void;
-	/** Drafts a fix for its failing checks in this thread's composer; you still press Send. */
-	draftFix: () => void;
+	/** Sends the request in this thread, or opens it for editing. */
+	draftFix: (edit?: boolean) => void;
 	/** Opens its failing checks, where a new thread can fix them. */
 	fixChecks: () => void;
 	/** Opens its open review comments, where a new thread can address them. */
@@ -48,7 +48,7 @@ export interface CheckCtx {
 	toggleLog: () => void;
 	/** Shows the whole log in the panel. */
 	showFull: () => void;
-	draftFix: () => void;
+	draftFix: (edit?: boolean) => void;
 	/** Previews a new thread that fixes it (#1176). */
 	fixThread: () => void;
 	/** Asks to re-run it on the host, behind a confirm. */
@@ -73,7 +73,7 @@ type CheckFact =
 export interface ReviewCtx {
 	url: string;
 	reply: () => void;
-	draftFix: () => void;
+	draftFix: (edit?: boolean) => void;
 	fixThread: () => void;
 	facts: Facts<"hasUrl" | "open" | "own">;
 }
@@ -102,10 +102,19 @@ export const reviewFixThread = defineAction({
 /** Only a thread on the PR's branch can push the fix it is asked for (#1176 D5). */
 export const reviewDraftFix = defineAction({
 	id: "review.draftFix",
-	label: "Ask this thread",
+	executor: "agent",
+	label: "Ask the agent to fix",
 	icon: MessageSquare,
 	when: (f) => !!f.is?.open && !!f.is?.own,
 	run: (c) => c.draftFix(),
+});
+export const reviewEditFix = defineAction({
+	id: "review.editFix",
+	executor: "agent",
+	label: "Edit first",
+	icon: MessageSquare,
+	when: (f) => !!f.is?.open && !!f.is?.own,
+	run: (c) => c.draftFix(true),
 });
 
 export const reviewOpenHost = defineAction({
@@ -134,10 +143,19 @@ export const prOpenPanel = defineAction({
 
 export const prDraftFix = defineAction({
 	id: "pr.draftFix",
-	label: "Ask this thread",
+	executor: "agent",
+	label: "Ask the agent to fix",
 	icon: MessageSquare,
 	when: (f) => !!f.is?.failing && !!f.is?.own,
 	run: (c) => c.draftFix(),
+});
+export const prEditFix = defineAction({
+	id: "pr.editFix",
+	executor: "agent",
+	label: "Edit first",
+	icon: MessageSquare,
+	when: (f) => !!f.is?.failing && !!f.is?.own,
+	run: (c) => c.draftFix(true),
 });
 
 export const prFixChecks = defineAction({
@@ -208,10 +226,19 @@ export const checkFixThread = defineAction({
 /** Only a thread on the PR's branch can push the fix it is asked for (#1176 D5). */
 export const checkDraftFix = defineAction({
 	id: "check.draftFix",
-	label: "Ask this thread",
+	executor: "agent",
+	label: "Ask the agent to fix",
 	icon: MessageSquare,
 	when: (f) => !!f.is?.failing && !!f.is?.own,
 	run: (c) => c.draftFix(),
+});
+export const checkEditFix = defineAction({
+	id: "check.editFix",
+	executor: "agent",
+	label: "Edit first",
+	icon: MessageSquare,
+	when: (f) => !!f.is?.failing && !!f.is?.own,
+	run: (c) => c.draftFix(true),
 });
 
 export const checkRerun = defineAction({

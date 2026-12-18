@@ -614,208 +614,322 @@ export async function revertChanges(
 	if (!ws) return refused("unavailable");
 	const block = blockOf(ws, ctx);
 	if (block) return refused("blocked", [], block);
-	const i = ws.repos.findIndex((r) => r.name === input.repo);
-	if (i < 0) return refused("unavailable");
-	let store: SnapshotStore;
-	try {
-		store = await openStore(
-			input.id,
-			i,
-			ws.repos[i] as RunWorkspace["repos"][number],
-			rootsOf(ws, ctx),
-		);
-	} catch {
-		return refused("unavailable");
-	}
-	// Only the run's own worktree: `pl-<runId>` under a worktree location.
-	if (!ownedBy(store.root, input.id, rootsOf(ws, ctx)))
-		return refused("blocked", [], "borrowed");
-	return withStoreLock(store.gitDir, async () => {
-		forgetNow(store);
-		const t = input.target;
-		// An undo's before and target, or a turn's start and end; an unknown one is refused before a `before` ref is written (#1154).
-		let known: [string, string] = ["", ""];
-		if (t.kind === "undo") {
-			const ref = (k: string) =>
-				store
-					.git([
-						"rev-parse",
-						"--verify",
-						"-q",
-						`${REVERT_REF}/${t.revertId}/${k}`,
-					])
-					.then((o) => o.trim())
-					.catch(() => "");
-			const [b, target] = await Promise.all([ref("before"), ref("target")]);
-			if (!b || !target) return refused("no-snapshot");
-			known = [b, target];
-		} else if (t.kind === "turn") {
-			const turn = (await turnSnapshots(store)).find((x) => x.seq === t.seq);
-			if (!turn?.start || !turn.end) return refused("no-snapshot");
-			known = [turn.start, turn.end];
-		}
-		const id = String(clock.now());
-		const before = await takeSnapshot(store, {
-			ref: `${REVERT_REF}/${id}/before`,
-		});
-		// A = the state each path must still hold; B = the state it is set to.
-		let paths: string[];
-		let want: Map<string, string>;
-		let next: Map<string, string>;
-		/** The commits A and B come from: their skipped lists bar those paths too. */
-		let sources: string[];
-		if (t.kind === "undo" || t.kind === "turn") {
-			// An undo sets the revert's target back to its before; a turn undo, its end to its start.
-			const [b, a] = known;
-			paths = await changedPaths(store, b, a);
-			[want, next] = await Promise.all([
-				statesAt(store, a, paths),
-				statesAt(store, b, paths),
-			]);
-			sources = t.kind === "undo" ? [b] : [b, a];
-		} else {
-			const ends = await endsOf(store, input.scope, input.turn, before.commit, {
-				head: before.head,
-			});
-			if (!ends || ends.from !== input.from) return refused("stale", [t.path]);
-			paths = [t.path];
-			want = new Map([[t.path, input.expect[t.path] ?? "missing"]]);
-			next = await statesAt(store, ends.from, paths);
-			sources = [ends.from];
-			if (t.kind === "hunk") {
-				const a = want.get(t.path) ?? "";
-				const b = next.get(t.path) ?? "";
-				if (
-					!REGULAR.test(a) ||
-					!REGULAR.test(b) ||
-					a.slice(0, 6) !== b.slice(0, 6)
-				)
-					return refused("not-a-hunk", paths);
+	const index = ws.repos.findIndex((r) => r.name === input.repo);
+	if (index < 0) return refused("unavailable");
+	const group =
+		ws.repos.length > 1 &&
+		(input.target.kind === "turn" ||
+			(input.target.kind === "undo" &&
+				input.target.revertId.startsWith("turn-")));
+	const stores: SnapshotStore[] = [];
+	const prepare = async (i: number): Promise<RevertChangesResult> => {
+		if (i === ws.repos.length) {
+			const id = (group ? "turn-" : "") + clock.now();
+			const plans: RevertPlan[] = [];
+			for (const [j, store] of stores.entries()) {
+				const prefix = group ? ws.repos[j]?.name + "/" : "";
+				const result = await prepareRevert(store, input, id, group);
+
+				if ("state" in result)
+					return { ...result, paths: result.paths.map((p) => prefix + p) };
+				plans.push({ ...result, prefix });
+			}
+			if (!plans.some((plan) => plan.changes)) return refused("no-snapshot");
+			// Group Redo needs a journal in every store, even for unchanged repositories.
+			await Promise.all(plans.map((plan) => plan.journal()));
+			const paths: string[] = [];
+			const kept: RevertKept[] = [];
+			const applied: RevertPlan[] = [];
+			let complete = false;
+			try {
+				for (const plan of plans) {
+					const result = await plan.apply();
+					if (result.state === "refused")
+						return {
+							...result,
+							paths: result.paths.map((p) => plan.prefix + p),
+						};
+					applied.push(plan);
+					if ((group || input.target.kind === "turn") && result.kept?.length)
+						return refused(
+							"conflict",
+							result.kept.map((k) => plan.prefix + k.path),
+						);
+					paths.push(...result.paths.map((p) => plan.prefix + p));
+					kept.push(...(result.kept ?? []));
+				}
+				complete = true;
+				return { state: "done", revertId: id, paths, kept };
+			} finally {
+				if (!complete)
+					await Promise.all(applied.map((plan) => plan.rollback()));
 			}
 		}
-		if (!paths.length) return refused("no-snapshot");
-		const [now, ...messages] = await Promise.all([
-			statesAt(store, before.commit, paths),
-			...sources.map((c) => store.git(["log", "-1", "--format=%B", c])),
-		]);
-		const ends_skipped = messages.flatMap((m) => skippedOf(m.trim()));
-		// A path any endpoint left out was never captured: nothing may be set from it.
-		const skipped = new Set([...before.skipped, ...ends_skipped]);
-		const linked = paths.filter((p) => skipped.has(p) || !isSafeRepoPath(p));
-		if (linked.length) return refused("linked", linked);
-		// A path already at B is done (an interrupted revert's restore); one at neither A nor B moved.
-		const moved = paths.filter(
-			(p) => now.get(p) !== want.get(p) && now.get(p) !== next.get(p),
-		);
-		if (moved.length)
-			return refused(
-				t.kind === "turn" || t.kind === "undo" ? "conflict" : "stale",
-				moved,
-			);
-		paths = paths.filter(
-			(p) => now.get(p) !== next.get(p) || t.kind === "hunk",
-		);
-		if (!paths.length) return refused("no-snapshot");
-		for (const p of paths)
-			if ((await linkedPath(store.root, p)) || (await collides(store.root, p)))
-				return refused("linked", [p]);
-		const idx = await scratchIndex();
+		let store: SnapshotStore;
 		try {
-			const [, patch] = await Promise.all([
-				store.git(["read-tree", before.commit], { index: idx.path }),
-				t.kind === "hunk"
-					? store.git([
-							"diff",
-							"--full-index",
-							...DIFF,
-							input.from,
-							before.commit,
-							"--",
-							t.path,
-						])
-					: "",
-			]);
-			if (t.kind === "hunk") {
-				const one = oneHunk(patch, t.header);
-				if (!one) return refused("stale", paths);
-				await store
-					.git(["apply", "--cached", "-R", "--whitespace=nowarn", "-"], {
-						index: idx.path,
-						input: one,
-					})
-					.catch(() => {
-						throw new HunkConflict();
-					});
-			} else {
-				// Mode 0 removes the entry: every path is set by one git process (#1154).
-				const info = paths.map((p) => {
-					const b = next.get(p) ?? "absent";
-					return b === "absent"
-						? `0 ${"0".repeat(before.commit.length)}\t${p}`
-						: `${b}\t${p}`;
-				});
-				await store.git(["update-index", "-z", "--index-info"], {
-					index: idx.path,
-					input: `${info.join("\0")}\0`,
-				});
-			}
-			const tree = (
-				await store.git(["write-tree"], { index: idx.path })
-			).trim();
-			const final = await statesAt(store, tree, paths);
-			// The parent is the HEAD the before snapshot read, under this same lock.
-			const head = before.head;
-			const blobs = [...final.values()]
-				.filter((st) => st !== "absent")
-				.map((st) => st.split(" ")[1] as string);
-			const [target, present] = await Promise.all([
-				store
-					.git(["commit-tree", tree, "-p", head, "-F", "-"], {
-						input: `PrismaLens revert ${id}\n`,
-					})
-					.then((o) => o.trim()),
-				blobs.length
-					? store.git(["cat-file", "--batch-check=%(objectname)"], {
-							input: `${blobs.join("\n")}\n`,
-						})
-					: "",
-			]);
-			// Every blob is checked present before the first write: a pruned object fails here, not halfway.
-			if (present.split("\n").some((l) => l.trim().endsWith(" missing")))
-				throw new SnapshotUnavailable("commit-gone");
-			// The journal is down before the first write: an interrupted revert can be undone.
-			// A filtered path is never written, and its worktree bytes may be a decrypted secret.
-			const filtered = await filteredPaths(store, paths);
-			await keepExact(
-				store,
-				id,
-				paths.filter((p) => now.get(p) !== "absent" && !filtered.has(p)),
+			store = await openStore(
+				input.id,
+				i,
+				ws.repos[i] as RunWorkspace["repos"][number],
+				rootsOf(ws, ctx),
 			);
-			await store.git(["update-ref", `${REVERT_REF}/${id}/target`, target]);
-			const written = await writeStates(store, {
-				base: before.commit,
-				targets: final,
-				backup: now,
-				...(t.kind === "undo"
-					? { exact: (p: string) => exactCopy(store, t.revertId, p) }
-					: {}),
-			});
-			if (written.linked)
-				return refused("linked", [written.linked], null, written.kept);
-			await takeSnapshot(store, { ref: `${REVERT_REF}/${id}/after` });
-			return {
-				state: "done",
-				revertId: id,
-				paths: written.receipt.map((r) => r.path),
-				kept: written.kept,
-			} satisfies RevertChangesResult;
-		} catch (e) {
-			if (e instanceof HunkConflict) return refused("stale", paths);
-			throw e;
-		} finally {
-			await idx.done();
+		} catch {
+			return refused("unavailable");
 		}
+		// Only the run's own worktree: `pl-<runId>` under a worktree location.
+		if (!ownedBy(store.root, input.id, rootsOf(ws, ctx)))
+			return refused("blocked", [], "borrowed");
+		return withStoreLock(store.gitDir, async () => {
+			stores.push(store);
+			return prepare(group ? i + 1 : ws.repos.length);
+		});
+	};
+	return prepare(group ? 0 : index);
+}
+
+interface RevertPlan {
+	prefix: string;
+	changes: boolean;
+	journal(): Promise<void>;
+	apply(): Promise<RevertChangesResult>;
+	rollback(): Promise<void>;
+}
+
+async function prepareRevert(
+	store: SnapshotStore,
+	input: RevertChangesInput,
+	id: string,
+	group: boolean,
+): Promise<Omit<RevertPlan, "prefix"> | RevertChangesResult> {
+	forgetNow(store);
+	const t = input.target;
+	// An undo's before and target, or a turn's start and end; an unknown one is refused before a `before` ref is written (#1154).
+	let known: [string, string] = ["", ""];
+	if (t.kind === "undo") {
+		const ref = (k: string) =>
+			store
+				.git([
+					"rev-parse",
+					"--verify",
+					"-q",
+					`${REVERT_REF}/${t.revertId}/${k}`,
+				])
+				.then((o) => o.trim())
+				.catch(() => "");
+		const [b, target] = await Promise.all([ref("before"), ref("target")]);
+		if (!b || !target) return refused("no-snapshot");
+		known = [b, target];
+	} else if (t.kind === "turn") {
+		const turn = (await turnSnapshots(store)).find((x) => x.seq === t.seq);
+		if (!turn?.start || !turn.end) return refused("no-snapshot");
+		known = [turn.start, turn.end];
+	}
+	const before = await takeSnapshot(store, {
+		ref: `${REVERT_REF}/${id}/before`,
 	});
+	const unchanged = (): Omit<RevertPlan, "prefix"> | RevertChangesResult =>
+		group
+			? {
+					changes: false,
+					journal: async () => {
+						await store.git([
+							"update-ref",
+							`${REVERT_REF}/${id}/after`,
+							before.commit,
+						]);
+						await store.git([
+							"update-ref",
+							`${REVERT_REF}/${id}/target`,
+							before.commit,
+						]);
+					},
+					apply: async () => ({
+						state: "done",
+						revertId: id,
+						paths: [],
+						kept: [],
+					}),
+					rollback: async () => {},
+				}
+			: refused("no-snapshot");
+	// A = the state each path must still hold; B = the state it is set to.
+	let paths: string[];
+	let want: Map<string, string>;
+	let next: Map<string, string>;
+	/** The commits A and B come from: their skipped lists bar those paths too. */
+	let sources: string[];
+	if (t.kind === "undo" || t.kind === "turn") {
+		// An undo sets the revert's target back to its before; a turn undo, its end to its start.
+		const [b, a] = known;
+		paths = await changedPaths(store, b, a);
+		[want, next] = await Promise.all([
+			statesAt(store, a, paths),
+			statesAt(store, b, paths),
+		]);
+		sources = t.kind === "undo" ? [b] : [b, a];
+	} else {
+		const ends = await endsOf(store, input.scope, input.turn, before.commit, {
+			head: before.head,
+		});
+		if (!ends || ends.from !== input.from) return refused("stale", [t.path]);
+		paths = [t.path];
+		want = new Map([[t.path, input.expect[t.path] ?? "missing"]]);
+		next = await statesAt(store, ends.from, paths);
+		sources = [ends.from];
+		if (t.kind === "hunk") {
+			const a = want.get(t.path) ?? "";
+			const b = next.get(t.path) ?? "";
+			if (
+				!REGULAR.test(a) ||
+				!REGULAR.test(b) ||
+				a.slice(0, 6) !== b.slice(0, 6)
+			)
+				return refused("not-a-hunk", paths);
+		}
+	}
+	if (!paths.length) return unchanged();
+	const [now, ...messages] = await Promise.all([
+		statesAt(store, before.commit, paths),
+		...sources.map((c) => store.git(["log", "-1", "--format=%B", c])),
+	]);
+	const ends_skipped = messages.flatMap((m) => skippedOf(m.trim()));
+	// A path any endpoint left out was never captured: nothing may be set from it.
+	const skipped = new Set([...before.skipped, ...ends_skipped]);
+	const linked = paths.filter((p) => skipped.has(p) || !isSafeRepoPath(p));
+	if (linked.length) return refused("linked", linked);
+	// A path already at B is done (an interrupted revert's restore); one at neither A nor B moved.
+	const moved = paths.filter(
+		(p) => now.get(p) !== want.get(p) && now.get(p) !== next.get(p),
+	);
+	if (moved.length)
+		return refused(
+			t.kind === "turn" || t.kind === "undo" ? "conflict" : "stale",
+			moved,
+		);
+	paths = paths.filter((p) => now.get(p) !== next.get(p) || t.kind === "hunk");
+	if (!paths.length) return unchanged();
+	for (const p of paths)
+		if ((await linkedPath(store.root, p)) || (await collides(store.root, p)))
+			return refused("linked", [p]);
+	const idx = await scratchIndex();
+	try {
+		const [, patch] = await Promise.all([
+			store.git(["read-tree", before.commit], { index: idx.path }),
+			t.kind === "hunk"
+				? store.git([
+						"diff",
+						"--full-index",
+						...DIFF,
+						input.from,
+						before.commit,
+						"--",
+						t.path,
+					])
+				: "",
+		]);
+		if (t.kind === "hunk") {
+			const one = oneHunk(patch, t.header);
+			if (!one) return refused("stale", paths);
+			await store
+				.git(["apply", "--cached", "-R", "--whitespace=nowarn", "-"], {
+					index: idx.path,
+					input: one,
+				})
+				.catch(() => {
+					throw new HunkConflict();
+				});
+		} else {
+			// Mode 0 removes the entry: every path is set by one git process (#1154).
+			const info = paths.map((p) => {
+				const b = next.get(p) ?? "absent";
+				return b === "absent"
+					? `0 ${"0".repeat(before.commit.length)}\t${p}`
+					: `${b}\t${p}`;
+			});
+			await store.git(["update-index", "-z", "--index-info"], {
+				index: idx.path,
+				input: `${info.join("\0")}\0`,
+			});
+		}
+		const tree = (await store.git(["write-tree"], { index: idx.path })).trim();
+		const final = await statesAt(store, tree, paths);
+		// The parent is the HEAD the before snapshot read, under this same lock.
+		const head = before.head;
+		const blobs = [...final.values()]
+			.filter((st) => st !== "absent")
+			.map((st) => st.split(" ")[1] as string);
+		const [target, present] = await Promise.all([
+			store
+				.git(["commit-tree", tree, "-p", head, "-F", "-"], {
+					input: `PrismaLens revert ${id}\n`,
+				})
+				.then((o) => o.trim()),
+			blobs.length
+				? store.git(["cat-file", "--batch-check=%(objectname)"], {
+						input: `${blobs.join("\n")}\n`,
+					})
+				: "",
+		]);
+		// Every blob is checked present before the first write: a pruned object fails here, not halfway.
+		if (present.split("\n").some((l) => l.trim().endsWith(" missing")))
+			throw new SnapshotUnavailable("commit-gone");
+		// The journal is down before the first write: an interrupted revert can be undone.
+		// A filtered path is never written, and its worktree bytes may be a decrypted secret.
+		const filtered = await filteredPaths(store, paths);
+		await keepExact(
+			store,
+			id,
+			paths.filter((p) => now.get(p) !== "absent" && !filtered.has(p)),
+		);
+		const restore = new Map<string, string>();
+		return {
+			changes: true,
+			journal: async () => {
+				await store.git(["update-ref", `${REVERT_REF}/${id}/target`, target]);
+			},
+			rollback: async () => {
+				const back = await writeStates(store, {
+					base: target,
+					targets: restore,
+					backup: final,
+					exact: (p) => exactCopy(store, id, p),
+				});
+				if (back.linked || back.kept.length)
+					throw new Error(
+						"A file changed during rollback: " +
+							(back.linked ?? back.kept.map((k) => k.path).join(", ")),
+					);
+			},
+			apply: async () => {
+				const written = await writeStates(store, {
+					base: before.commit,
+					targets: final,
+					backup: now,
+					...(t.kind === "undo"
+						? { exact: (p: string) => exactCopy(store, t.revertId, p) }
+						: {}),
+				});
+				if (written.linked)
+					return refused("linked", [written.linked], null, written.kept);
+				for (const row of written.receipt)
+					restore.set(row.path, now.get(row.path) ?? "absent");
+				await takeSnapshot(store, { ref: `${REVERT_REF}/${id}/after` }).catch(
+					() => {},
+				);
+				return {
+					state: "done",
+					revertId: id,
+					paths: written.receipt.map((r) => r.path),
+					kept: written.kept,
+				} satisfies RevertChangesResult;
+			},
+		};
+	} catch (e) {
+		if (e instanceof HunkConflict) return refused("stale", paths);
+		throw e;
+	} finally {
+		await idx.done();
+	}
 }
 
 class HunkConflict extends Error {}

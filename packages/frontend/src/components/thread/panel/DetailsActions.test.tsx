@@ -44,7 +44,7 @@ function makeCtx(overrides: Partial<DetailsCtx> = {}): DetailsCtx {
 }
 
 describe("DetailsActions (#1101)", () => {
-	it("renders Fix checks button with primary='fixChecks' and clicking it calls ask", async () => {
+	it("renders Ask the agent to fix checks button with primary='fixChecks' and clicking it calls ask", async () => {
 		const ask = vi.fn();
 		const ctx = makeCtx({
 			ask,
@@ -62,7 +62,7 @@ describe("DetailsActions (#1101)", () => {
 		const btn = container.querySelector<HTMLButtonElement>(
 			'[data-testid="details-git-action"]',
 		);
-		expect(btn?.textContent).toBe("Fix checks");
+		expect(btn?.textContent).toBe("Ask the agent to fix checks");
 
 		await act(async () => {
 			btn?.click();

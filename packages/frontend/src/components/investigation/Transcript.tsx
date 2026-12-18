@@ -61,6 +61,7 @@ import type { RunStep } from "@/components/run/run-steps";
 import { StepCard } from "@/components/run/StepCard";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
+import { AskAgent } from "@/components/thread/AskAgent";
 import {
 	CitedIn,
 	useCitedTurn,
@@ -84,7 +85,6 @@ import { useSecondClock } from "@/hooks/use-clock";
 import { useToast } from "@/hooks/use-toast";
 import { useResolvedLinks } from "@/lib/api/hooks/use-thread-context-orpc";
 import { useAppCommand } from "@/lib/app-commands";
-import { compose } from "@/lib/compose";
 import { sizeWord } from "@/lib/evidence-files";
 import { failureSentence } from "@/lib/failure-sentence";
 import {
@@ -1550,18 +1550,13 @@ const TranscriptRow = memo(function TranscriptRow({
 								) : (
 									<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
 										<span className="text-text-2">None named yet.</span>
-										<button
-											type="button"
-											onClick={() =>
-												compose(
-													"What lasting fix would stop this from happening again?",
-												)
+										<AskAgent
+											text={
+												"What lasting fix would stop this from happening again?"
 											}
-											className="inline-flex min-h-6 items-center text-accent hover:underline"
-											data-testid="report-ask-lasting"
-										>
-											Ask for a lasting fix
-										</button>
+											label="Ask the agent for a lasting fix"
+											testId="report-ask-lasting"
+										/>
 									</span>
 								)}
 							</div>

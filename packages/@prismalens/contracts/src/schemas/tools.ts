@@ -357,6 +357,15 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_turn_revert",
+		access: "act",
+		title: "Undo a completed turn",
+		describe: withRules(
+			"Undo a completed turn's file changes across all repositories when this turn ends. Omit turn for the last completed turn or pass its snapshot sequence. The thread shows the outcome and Redo.",
+			"individual files or commits: use the shell.",
+		),
+	}),
+	defineTool({
 		name: "pl_pr_create",
 		access: "act",
 		title: "Create a pull request",

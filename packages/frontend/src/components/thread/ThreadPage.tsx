@@ -1219,6 +1219,7 @@ export function ThreadPage({ id }: { id: string }) {
 		}
 	};
 	const card = useDetailsCard({
+		sendTurn,
 		execute,
 		running: run.isActive,
 		reread: rereadGit,

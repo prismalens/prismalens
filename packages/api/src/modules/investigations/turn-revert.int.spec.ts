@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+/**
+ * Real-git tests for the agent's pl_turn_revert tool: it queues an undo of a completed turn and the
+ * undo runs only when the running turn ends.
+ */
+import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { RunWorkspace } from "@prismalens/contracts";
+import { executeTool, resultValue } from "@prismalens/integrations/harness";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { worktreeRoots } from "../../core/harness/run-worktree.js";
+import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
+import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
+import { revertChanges, snapshotTurn } from "./worktree-scopes.js";
+
+const A0 = "zero\n";
+const A1 = "one, by turn 1\n";
+const A2 = "two, by turn 2\n";
+const USER = "three, saved by the user during turn 3\n";
+const RUNNING = 3;
+
+describe("pl_turn_revert queues an undo that runs when the running turn ends", () => {
+	let baseDir: string;
+	let loc: string;
+	let root: string;
+	let ws: RunWorkspace;
+	let restoreHome: () => void;
+	const runId = "11111111-2222-4333-8444-777777777777";
+	const sig = new AbortController().signal;
+
+	const git = (args: string[]) =>
+		execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], {
+			cwd: root,
+			encoding: "utf8",
+		}).trim();
+	const read = (p: string) => readFileSync(join(root, p), "utf8");
+	const write = (p: string, s: string) => writeFileSync(join(root, p), s);
+	const turn = async (seq: number, work: () => void) => {
+		await snapshotTurn(ws, runId, "start", seq, sig);
+		work();
+		await snapshotTurn(ws, runId, "end", seq, sig);
+	};
+	const call = async (args: { turn?: number }) => {
+		const data = { queueRevert } as unknown as WatchesData;
+		const tool = watchTools(data).find((t) => t.name === "pl_turn_revert");
+		const c = await executeTool(tool as never, args, { runId, signal: sig });
+		return { isError: c.isError, body: resultValue(c.output) as Record<string, unknown> };
+	};
+	/** Turns 1 and 2 are complete and turn 3 is running. */
+	const runningThird = async () => {
+		await turn(1, () => write("a.txt", A1));
+		await turn(2, () => write("a.txt", A2));
+		await snapshotTurn(ws, runId, "start", RUNNING, sig);
+		activeTurns.set(runId, { ws, turnId: RUNNING });
+	};
+
+	beforeEach(() => {
+		baseDir = mkdtempSync(join(tmpdir(), "pl-turn-revert-spec-"));
+		restoreHome = openTestHome(join(baseDir, "data")).restore;
+		loc = worktreeRoots()[0] as string;
+		root = join(loc, `pl-${runId}`);
+		mkdirSync(root, { recursive: true });
+		git(["init", "-q", "-b", "main"]);
+		git(["config", "core.autocrlf", "false"]);
+		write("a.txt", A0);
+		git(["add", "-A"]);
+		git(["commit", "-q", "-m", "init"]);
+		ws = {
+			layout: "single",
+			cwd: root,
+			repos: [
+				{
+					name: "repo",
+					dir: root,
+					sourceKind: "folder",
+					url: root,
+					subPath: null,
+					connectionId: null,
+					head: git(["rev-parse", "HEAD"]),
+					branch: "main",
+					services: [],
+				},
+			],
+		};
+	});
+
+	afterEach(() => {
+		activeTurns.delete(runId);
+		restoreHome();
+		rmSync(baseDir, { recursive: true, force: true });
+	});
+
+	it("refuses an unknown turn and the running turn, queues nothing, and writes nothing", async () => {
+		await runningThird();
+
+		const unknown = await call({ turn: 99 });
+		const current = await call({ turn: RUNNING });
+
+		expect(unknown.isError).toBe(true);
+		expect(unknown.body.error).toBe("not_found");
+		expect(current.isError).toBe(true);
+		expect(current.body.error).toBe("invalid_input");
+		expect(read("a.txt")).toBe(A2);
+		expect(await finishRevert(runId, RUNNING)).toBeUndefined();
+		expect(read("a.txt")).toBe(A2);
+	});
+
+	it("refuses when no turn is running", async () => {
+		const r = await queueRevert(runId, 1);
+
+		expect(r).toMatchObject({ error: "disabled" });
+	});
+
+	it("with the turn omitted it selects the latest completed turn, and says it runs when this turn ends", async () => {
+		await runningThird();
+
+		const r = await call({});
+
+		expect(r.isError).toBeFalsy();
+		expect(r.body).toEqual({ turn: 2, message: "queued, runs when this turn ends" });
+		expect(read("a.txt")).toBe(A2);
+	});
+
+	it("an explicit earlier turn queues that turn, not the latest", async () => {
+		await turn(1, () => write("a.txt", A1));
+		await turn(2, () => write("b.txt", "two\n"));
+		await snapshotTurn(ws, runId, "start", RUNNING, sig);
+		activeTurns.set(runId, { ws, turnId: RUNNING });
+
+		expect((await call({ turn: 1 })).body.turn).toBe(1);
+		const end = await finishRevert(runId, RUNNING);
+
+		expect(end?.turn).toBe(1);
+		expect(end?.repo).toBe("repo");
+		expect(end?.result).toMatchObject({ state: "done", paths: ["a.txt"] });
+		expect([read("a.txt"), read("b.txt")]).toEqual([A0, "two\n"]);
+	});
+
+	it("an earlier turn whose file a later turn changed again is refused at the end and nothing is written", async () => {
+		await runningThird();
+		await call({ turn: 1 });
+
+		const end = await finishRevert(runId, RUNNING);
+
+		expect(end?.result).toMatchObject({ state: "refused" });
+		expect(read("a.txt")).toBe(A2);
+	});
+
+	it("runs the undo only at the end: files are untouched while queued, then set back to the turn's start", async () => {
+		await runningThird();
+		await call({});
+		write("a.txt", A2); // the running turn rewrites the same content
+		expect(read("a.txt")).toBe(A2);
+
+		const end = await finishRevert(runId, RUNNING);
+
+		expect(end?.turn).toBe(2);
+		expect(end?.from).toMatch(/^[0-9a-f]{40}$/);
+		expect(end?.result).toMatchObject({ state: "done", paths: ["a.txt"] });
+		expect(read("a.txt")).toBe(A1);
+	});
+
+	it("finishing a different turn id runs nothing and leaves the queue in place", async () => {
+		await runningThird();
+		await call({});
+
+		expect(await finishRevert(runId, 2)).toBeUndefined();
+		expect(read("a.txt")).toBe(A2);
+		expect(activeTurns.get(runId)?.turnId).toBe(RUNNING);
+		expect((await finishRevert(runId, RUNNING))?.result).toMatchObject({ state: "done" });
+		expect(read("a.txt")).toBe(A1);
+	});
+
+	it("a user save during the turn is not overwritten: the undo refuses at the end and the save stays", async () => {
+		await runningThird();
+		await call({});
+		write("a.txt", USER);
+
+		const end = await finishRevert(runId, RUNNING);
+
+		expect(end?.result).toMatchObject({ state: "refused" });
+		expect(read("a.txt")).toBe(USER);
+	});
+
+	it("queues one turn at a time: the same turn again is accepted and another is refused with limit_reached", async () => {
+		await runningThird();
+		await call({ turn: 2 });
+
+		expect((await call({ turn: 2 })).body.turn).toBe(2);
+		const other = await call({ turn: 1 });
+
+		expect(other.isError).toBe(true);
+		expect(other.body.error).toBe("limit_reached");
+		expect((await finishRevert(runId, RUNNING))?.turn).toBe(2);
+	});
+
+	it("the queue drains once: a second finish does nothing and a revert queued after the end is refused", async () => {
+		await runningThird();
+		await call({});
+
+		const first = await finishRevert(runId, RUNNING);
+		const second = await finishRevert(runId, RUNNING);
+
+		expect(first?.result).toMatchObject({ state: "done" });
+		expect(second).toBeUndefined();
+		expect(activeTurns.has(runId)).toBe(false);
+		expect(read("a.txt")).toBe(A1);
+		expect(await queueRevert(runId, 1)).toMatchObject({ error: "disabled" });
+	});
+
+	it("a turn that ends with nothing queued runs nothing", async () => {
+		await runningThird();
+
+		expect(await finishRevert(runId, RUNNING)).toBeUndefined();
+		expect(read("a.txt")).toBe(A2);
+	});
+
+	it("Redo: undoing the done revert brings the turn's edit back", async () => {
+		await runningThird();
+		await call({});
+		const end = await finishRevert(runId, RUNNING);
+		if (end?.result.state !== "done") throw new Error(`expected done, got ${JSON.stringify(end)}`);
+		expect(read("a.txt")).toBe(A1);
+
+		const redo = await revertChanges(
+			ws,
+			{
+				id: runId,
+				repo: "repo",
+				scope: "turn",
+				from: end.from,
+				target: { kind: "undo", revertId: end.result.revertId },
+				expect: {},
+			},
+			{ runId, running: false, canWrite: true },
+		);
+
+		expect(redo).toMatchObject({ state: "done", paths: ["a.txt"] });
+		expect(read("a.txt")).toBe(A2);
+	});
+});

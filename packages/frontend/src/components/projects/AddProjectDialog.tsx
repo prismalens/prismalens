@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { codeHostNamed } from "@prismalens/config/code-hosts";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, FolderOpen, History, Link2 } from "lucide-react";
 import {
@@ -109,6 +110,7 @@ export function AddProjectDialog({
 		if (!open) savedPick.current = null;
 	}, [open]);
 	const [pasted, setPasted] = useState("");
+	const [signingIn, setSigningIn] = useState(false);
 	const from = folderOnly ? FOLDER : picked;
 	const choice = choices.find((c) => c.host === from && c.connected);
 	const pasting = from === URL_ROW;
@@ -131,6 +133,13 @@ export function AddProjectDialog({
 	const entries = at?.ok ? shownEntries(at.entries, prefix, hidden) : [];
 	const recent = typed ? [] : recentSources();
 	const source = pasting ? pasted.trim() : sourceOf(typed);
+	const address = source
+		?.match(/^(?:(?:https?|ssh):\/\/)?(?:[^@/]+@)?([^/:]+)[:/]/i)?.[1]
+		?.toLowerCase();
+	const signIn =
+		error &&
+		(pasting || url) &&
+		choices.find((c) => c.host === address && c.access?.state === "signed-out");
 
 	const choose = (s: string) => {
 		if (!s || pending) return;
@@ -177,7 +186,7 @@ export function AddProjectDialog({
 	const KindIcon = kind ? KIND_ICON[kind] : null;
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
+		<Dialog open={open && !signingIn} onOpenChange={onOpenChange}>
 			<DialogContent
 				size="lg"
 				className="flex flex-col gap-3 overflow-hidden"
@@ -210,6 +219,10 @@ export function AddProjectDialog({
 							forHost={connecting.host}
 							// A saved token opens its repositories, so the next step is a pick.
 							onSaved={() => {
+								if (pasting || url) {
+									void hosts.refetch();
+									return;
+								}
 								const host = connecting.host;
 								savedPick.current = host;
 								void hosts.refetch().then(() => {
@@ -402,8 +415,43 @@ export function AddProjectDialog({
 									role="alert"
 									data-testid="add-project-error"
 								>
-									{error}
+									{signIn && error.startsWith("No credential for ")
+										? `Sign in to ${signIn.label} to add this repository.`
+										: error}
 								</p>
+							)}
+							{signIn && (
+								<div className="flex flex-wrap items-center gap-2">
+									{signIn.access?.cli && (
+										<GitLogin
+											cli={signIn.access.cli}
+											onStage={() => setSigningIn(true)}
+											onEnd={() => {
+												setSigningIn(false);
+												void hosts.refetch();
+											}}
+										/>
+									)}
+									<Button
+										type="button"
+										size="sm"
+										variant="secondary"
+										onClick={() => setConnecting(signIn)}
+									>
+										Add {signIn.label} token
+									</Button>
+									{!signIn.access?.cli &&
+										codeHostNamed(signIn.host)?.facts.installCli && (
+											<a
+												className="text-meta text-accent hover:underline"
+												href={codeHostNamed(signIn.host)?.facts.installCli}
+												target="_blank"
+												rel="noreferrer"
+											>
+												Install {codeHostNamed(signIn.host)?.facts.cli}
+											</a>
+										)}
+								</div>
 							)}
 						</form>
 					)}

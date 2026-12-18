@@ -503,7 +503,7 @@ export async function storeRefs(store: SnapshotStore): Promise<StoreRefs> {
 			turns.set(seq, turn);
 			continue;
 		}
-		const r = /^refs\/pl\/revert\/(\d+)\/(before|target|after) /.exec(
+		const r = /^refs\/pl\/revert\/((?:turn-)?\d+)\/(before|target|after) /.exec(
 			line.trim(),
 		);
 		if (!r) continue;

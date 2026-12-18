@@ -5,13 +5,16 @@
 import type { PrCheckLog, PrCheckRun, ThreadLink } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { onCompose } from "@/lib/compose";
 import {
 	type ApiRequest,
 	type RenderedApp,
 	renderWithApp,
 } from "@/test/render";
+import { SendTurn } from "../send-turn";
 import { PrView } from "./PrView";
 import type { PullRequestView } from "./PullRequests";
+import { checkFixMessage } from "./pr-fix";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -243,7 +246,7 @@ describe("PrView (#1176)", () => {
 		expect(container.querySelector('[data-testid="pr-fix-thread"]')).toBeNull();
 	});
 
-	it('renders "Ask this thread" only when own is true', async () => {
+	it('renders "Ask the agent to fix" only when own is true', async () => {
 		const run: PrCheckRun = {
 			id: "run-1",
 			name: "typecheck",
@@ -263,7 +266,7 @@ describe("PrView (#1176)", () => {
 		await show(<PrView pr={pr} own={true} />);
 		const askBtn = container.querySelector('[data-testid="pr-fix-check"]');
 		expect(askBtn).not.toBeNull();
-		expect(askBtn?.textContent).toBe("Ask this thread");
+		expect(askBtn?.textContent).toBe("Ask the agent to fix");
 	});
 
 	it("disables Re-run when the setting is off", async () => {
@@ -366,5 +369,48 @@ describe("PrView (#1176)", () => {
 		await act(async () => buttons()[0]?.click());
 		await settle();
 		expect(sent).toEqual(["run-one", "run-two", "run-one"]);
+	});
+});
+
+describe("PrView fix request on a failing check", () => {
+	const run: PrCheckRun = { id: "run-1", name: "typecheck", state: "failing" };
+	const log = keptLog("run-1");
+	const pr: PullRequestView = {
+		...basePr,
+		checks: { state: "failing", total: 1, failed: 1, pending: 0 },
+		checkRuns: [run],
+		checkLogs: [log],
+	};
+	const button = (label: string) =>
+		[...container.querySelectorAll<HTMLButtonElement>("button")].find(
+			(b) => b.textContent === label,
+		);
+
+	async function open() {
+		const send = vi.fn(() => Promise.resolve());
+		const drafted: string[] = [];
+		const off = onCompose((t) => drafted.push(t));
+		await show(
+			<SendTurn.Provider value={send}>
+				<PrView pr={pr} own threadId="thread-1" />
+			</SendTurn.Provider>,
+		);
+		return { send, drafted, off };
+	}
+
+	it("Ask the agent to fix sends the check's fix prompt directly and drafts nothing", async () => {
+		const { send, drafted, off } = await open();
+		await act(async () => button("Ask the agent to fix")?.click());
+		off();
+		expect(send.mock.calls).toEqual([[checkFixMessage(pr, run, log)]]);
+		expect(drafted).toEqual([]);
+	});
+
+	it("Edit first drafts the same prompt and sends nothing", async () => {
+		const { send, drafted, off } = await open();
+		await act(async () => button("Edit first")?.click());
+		off();
+		expect(drafted).toEqual([checkFixMessage(pr, run, log)]);
+		expect(send).not.toHaveBeenCalled();
 	});
 });

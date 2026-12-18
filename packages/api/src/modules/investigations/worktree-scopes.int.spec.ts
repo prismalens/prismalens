@@ -1644,4 +1644,112 @@ describe("worktree-scopes (#1101 category 16)", () => {
 		const evicted = await readScopedChanges(ws, "all", undefined, ctx, { patch: "none" });
 		expect(evicted.repos[0]).toMatchObject({ state: "ok", files: diskFiles });
 	}, 60_000);
+
+	describe("a turn revert on a multi-repo workspace", () => {
+		const START = "one\ntwo\n";
+		const EDITED = "ONE\ntwo\n";
+		let alpha: string;
+		let beta: string;
+		let multi: RunWorkspace;
+		let multiCtx: typeof ctx;
+
+		beforeEach(async () => {
+			const multiId = "33333333-2222-4333-8444-555555555555";
+			const multiRoot = join(loc, `pl-${multiId}`);
+			alpha = join(multiRoot, "alpha");
+			beta = join(multiRoot, "beta");
+			const repos = [
+				{ name: "alpha", dir: alpha, file: "a.txt" },
+				{ name: "beta", dir: beta, file: "b.txt" },
+			].map((r) => {
+				mkdirSync(r.dir, { recursive: true });
+				git(["init", "-q", "-b", "main"], r.dir);
+				git(["config", "core.autocrlf", "false"], r.dir);
+				writeFileSync(join(r.dir, r.file), START);
+				git(["add", "-A"], r.dir);
+				git(["commit", "-q", "-m", "init"], r.dir);
+				return {
+					name: r.name,
+					dir: r.dir,
+					sourceKind: "folder" as const,
+					url: r.dir,
+					subPath: null,
+					connectionId: null,
+					head: git(["rev-parse", "HEAD"], r.dir),
+					branch: "main",
+					services: [],
+				};
+			});
+			multi = { layout: "multi", cwd: multiRoot, repos };
+			multiCtx = { runId: multiId, running: false, canWrite: true, roots: [loc] };
+			await snapshotTurn(multi, multiId, "start", 10, sig, [loc]);
+			writeFileSync(join(alpha, "a.txt"), EDITED);
+			writeFileSync(join(beta, "b.txt"), EDITED);
+			await snapshotTurn(multi, multiId, "end", 10, sig, [loc]);
+		}, 60_000);
+
+		const turnRevert = (repo: string) =>
+			revertChanges(
+				multi,
+				{
+					id: multiCtx.runId,
+					repo,
+					scope: "turn",
+					from: "",
+					target: { kind: "turn", seq: 10 },
+					expect: {},
+				},
+				multiCtx,
+			);
+
+		it("turn revert naming only the first repo restores the files of both repos", async () => {
+			const res = await turnRevert("alpha");
+			expect(res).toEqual({
+				state: "done",
+				revertId: expect.any(String),
+				paths: ["alpha/a.txt", "beta/b.txt"],
+				kept: [],
+			});
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(START);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(START);
+		});
+
+		it("undo with the returned revertId puts the edits of both repos back", async () => {
+			const rev = await turnRevert("alpha");
+			if (rev.state !== "done") throw new Error(`expected done, got ${JSON.stringify(rev)}`);
+			const undo = await revertChanges(
+				multi,
+				{
+					id: multiCtx.runId,
+					repo: "alpha",
+					scope: "turn",
+					from: "",
+					target: { kind: "undo", revertId: rev.revertId },
+					expect: {},
+				},
+				multiCtx,
+			);
+			expect(undo).toEqual({
+				state: "done",
+				revertId: expect.any(String),
+				paths: ["alpha/a.txt", "beta/b.txt"],
+				kept: [],
+			});
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(EDITED);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe(EDITED);
+		});
+
+		it("a conflict in the second repo is refused as beta/b.txt and leaves the first repo's edit in place", async () => {
+			writeFileSync(join(beta, "b.txt"), "CHANGED_AFTER\ntwo\n");
+			const res = await turnRevert("alpha");
+			expect(res).toEqual({
+				state: "refused",
+				reason: "conflict",
+				paths: ["beta/b.txt"],
+				block: null,
+			});
+			expect(readFileSync(join(alpha, "a.txt"), "utf8")).toBe(EDITED);
+			expect(readFileSync(join(beta, "b.txt"), "utf8")).toBe("CHANGED_AFTER\ntwo\n");
+		});
+	});
 });

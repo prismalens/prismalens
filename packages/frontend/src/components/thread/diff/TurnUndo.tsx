@@ -27,7 +27,7 @@ export function TurnUndo({
 	runId: string;
 	/** The turn's snapshot id: `snapshotTurnFor` maps a transcript turn to it. */
 	turnId: number;
-	/** The repo to undo in; the first one the run lists when absent. */
+	/** The repository whose diff is open. Undo covers the whole turn. */
 	repo?: string;
 }) {
 	const { toast } = useToast();
@@ -106,7 +106,7 @@ export function TurnUndo({
 			label={
 				block
 					? REVERT_BLOCK_WORDS[block]
-					: "Set this turn's files back to how they were before it"
+					: "Undo this turn?s file changes in every repository"
 			}
 		>
 			<span>

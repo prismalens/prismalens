@@ -351,7 +351,7 @@ export const RevertTargetSchema = /* @__PURE__ */ lazySchema(() =>
 		z.object({ kind: z.literal("turn"), seq: z.number().int().nonnegative() }),
 		z.object({
 			kind: z.literal("undo"),
-			revertId: z.string().regex(/^\d{1,15}$/),
+			revertId: z.string().regex(/^(?:turn-)?\d{1,15}$/),
 		}),
 	]),
 );

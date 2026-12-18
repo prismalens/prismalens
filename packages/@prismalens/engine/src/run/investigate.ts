@@ -289,6 +289,15 @@ export interface RunInvestigationOptions {
 	 * for both: the seq the turn's first event takes. The host snapshots the worktree (#1101
 	 * category 16); each phase has a deadline, then `signal` aborts it.
 	 */
+	afterTurn?: (
+		turnId: number,
+	) => Promise<
+		| Pick<
+				Extract<CanonicalEvent, { kind: "turn_reverted" }>,
+				"turn" | "repo" | "from" | "result"
+		  >
+		| undefined
+	>;
 	onTurn?: (
 		phase: "start" | "end",
 		turnId: number,
@@ -2175,8 +2184,12 @@ async function* sessionRun(
 			await turnHook("start", turnId);
 			if (opts.signal?.aborted) return { stop: "cancelled" };
 			// An unclassified error may leave the agent still writing, so it gets no end snapshot.
-			const ended = async (out: TurnEnd) => {
+			const ended = async function* (
+				out: TurnEnd,
+			): AsyncGenerator<CanonicalEvent, TurnEnd> {
 				await turnHook("end", turnId);
+				const result = await opts.afterTurn?.(turnId);
+				if (result) yield adapter.turnReverted(result);
 				return out;
 			};
 			// A short provider wait is sat out here and the message sent again, up to five tries (#1101).
@@ -2194,7 +2207,7 @@ async function* sessionRun(
 				// that sees it never drops an undelivered brief; a crash between may repeat it.
 				const input: CanonicalEvent[] = [];
 				for await (const e of recordInput(sent, attempt)) input.push(e);
-				if (opts.signal?.aborted) return await ended({ stop: "cancelled" });
+				if (opts.signal?.aborted) return yield* ended({ stop: "cancelled" });
 				const last = await tripped();
 				if (last) return { error: last };
 				watching = false;
@@ -2235,7 +2248,7 @@ async function* sessionRun(
 							(opts.resume && opts.resume.kind !== "continue")) &&
 						!responded
 					)
-						return await ended({
+						return yield* ended({
 							error: "The agent stopped without an answer",
 						});
 					if (attempt > 1 && retried)
@@ -2248,7 +2261,7 @@ async function* sessionRun(
 						);
 					const usage = turnUsage(end.usage, costBefore, lastCost, lastModel);
 					if (usage) yield adapter.turnUsage(usage);
-					return await ended(end);
+					return yield* ended(end);
 				}
 				// Claude Code and Codex answer a provider 401 with ACP's auth-required: with a key set, the key was rejected.
 				if (!end.failure && keyed && AUTH_REQUIRED.test(end.error))
@@ -2257,7 +2270,7 @@ async function* sessionRun(
 				const failure: RunFailure = { ...end.failure, attempt };
 				const next = attempt + 1;
 				if (opts.signal?.aborted || !retriesInTurn(failure, next))
-					return await ended({ ...end, failure });
+					return yield* ended({ ...end, failure });
 				const wait = retryDelayMs(failure, next);
 				retried = failure.mode as "rate_limited" | "overloaded";
 				yield adapter.providerRetry(
@@ -2267,7 +2280,7 @@ async function* sessionRun(
 					new Date((opts.now?.() ?? new Date()).getTime() + wait),
 				);
 				await (opts.sleep ?? abortableSleep)(wait, opts.signal);
-				if (opts.signal?.aborted) return await ended({ stop: "cancelled" });
+				if (opts.signal?.aborted) return yield* ended({ stop: "cancelled" });
 				attempt = next;
 				// A command turn is its own only text block; a note before it would break it.
 				const retryCommand =

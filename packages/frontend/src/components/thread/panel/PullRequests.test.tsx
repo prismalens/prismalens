@@ -396,7 +396,7 @@ describe("PrView (sheet §4)", () => {
 		};
 		await show(<PrView pr={pr} onDraft={onDraft} own />);
 		const fix = q<HTMLButtonElement>('[data-testid="pr-fix-check"]');
-		expect(fix?.textContent).toBe("Ask this thread");
+		expect(fix?.textContent).toBe("Ask the agent to fix");
 		await act(async () => {
 			fix?.click();
 		});
@@ -487,7 +487,7 @@ describe("PrView (sheet §4)", () => {
 		expect(onOpenFile).toHaveBeenCalledWith(pr, "src/open.ts", 15);
 		expect(
 			threads[0]?.querySelector('[data-testid="pr-fix-review"]')?.textContent,
-		).toBe("Ask this thread");
+		).toBe("Ask the agent to fix");
 		expect(
 			threads[1]?.querySelector('[data-testid="pr-fix-review"]'),
 		).toBeNull();

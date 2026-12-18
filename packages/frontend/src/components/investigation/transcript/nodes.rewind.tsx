@@ -13,8 +13,15 @@ import {
 	useState,
 } from "react";
 import { markLook } from "@/components/kit/marks";
+import {
+	refusedWords,
+	revertOrSay,
+	revertToast,
+	useRevert,
+} from "@/components/thread/diff/use-scoped-changes";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
 import {
 	loadThreadSchemas,
@@ -226,6 +233,56 @@ function RewoundRow({ event }: TranscriptNodeProps) {
 	);
 }
 
+function TurnRevertedRow({ event }: TranscriptNodeProps) {
+	const e = event as Extract<CanonicalEvent, { kind: "turn_reverted" }>;
+	const rows = useContext(RowsContext);
+	const { toast } = useToast();
+	const revert = useRevert(rows?.threadId ?? "");
+	const result = e.result;
+	if (result.state === "refused")
+		return (
+			<Rule>
+				<span className="wrap-anywhere text-meta text-text-2">
+					Turn {e.turn} not undone. {refusedWords(result)}
+				</span>
+			</Rule>
+		);
+	return (
+		<Rule>
+			<span className="text-meta text-text-2">
+				Undid {plural(result.paths.length, "file")} from turn {e.turn}
+			</span>
+			{rows && result.paths.length > 0 && (
+				<Button
+					variant="text"
+					size="xs"
+					disabled={revert.isPending || revert.data?.state === "done"}
+					onClick={async () => {
+						const restored = await revertOrSay(
+							revert,
+							toast,
+							"Not restored",
+						)({
+							repo: e.repo,
+							from: e.from,
+							scope: "turn",
+							turn: e.turn,
+							target: { kind: "undo", revertId: result.revertId },
+							expect: {},
+						});
+						if (restored)
+							toast(
+								revertToast(restored, "Turn's changes back", "Not restored"),
+							);
+					}}
+				>
+					{revert.data?.state === "done" ? "Restored" : "Redo"}
+				</Button>
+			)}
+		</Rule>
+	);
+}
+
 function UndoneRow({ event }: TranscriptNodeProps) {
 	const e = event as Extract<CanonicalEvent, { kind: "rewind_undone" }>;
 	return (
@@ -282,6 +339,7 @@ function RestoredRow({ event }: TranscriptNodeProps) {
 /** Edit-and-rewind's markers (#1193). */
 export const rewindNodes = {
 	thread_rewound: { Node: RewoundRow },
+	turn_reverted: { Node: TurnRevertedRow },
 	rewind_undone: { Node: UndoneRow },
 	rewind_interrupted: { Node: InterruptedRow },
 	rewind_restored: { Node: RestoredRow },

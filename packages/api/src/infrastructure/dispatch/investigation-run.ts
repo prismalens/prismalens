@@ -132,6 +132,10 @@ import {
 	sessionKey,
 } from "../../modules/investigations/follow-up-route.js";
 import { compareFor } from "../../modules/investigations/run-views.js";
+import {
+	activeTurns,
+	finishRevert,
+} from "../../modules/investigations/turn-revert.js";
 import { snapshotTurn } from "../../modules/investigations/worktree-scopes.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
@@ -643,8 +647,11 @@ async function runJobInternal(
 				},
 				onPolicyWarning: (message) => logger.warn(message),
 				onHarnessDrift: (message) => logger.warn(message),
+				afterTurn: (turnId) => finishRevert(runId, turnId),
 				onTurn: (phase, turnId, signal) => {
 					if (phase === "end") files.clear();
+					else
+						activeTurns.set(runId, { ws: toRunWorkspace(workspace), turnId });
 					return snapshotTurn(
 						toRunWorkspace(workspace),
 						runId,
@@ -805,6 +812,7 @@ async function runJobInternal(
 		// The harness's per-run home and the packages it installs under its config dir go too:
 		// 125 MB per OpenCode run in #337 run e (G18). The config files themselves stay.
 		if (unvalidated?.threadId) {
+			activeTurns.delete(unvalidated.threadId);
 			ports.gateway?.revoke(unvalidated.threadId);
 			// A run PrismaLens's own exit cut off keeps its workspace and pid for auto-resume (#981).
 			await settleRun(ports, unvalidated.threadId, isShutdown(io.signal));
@@ -1503,8 +1511,10 @@ async function runFollowUp(
 				},
 				onPolicyWarning: (message) => logger.warn(message),
 				onHarnessDrift: (message) => logger.warn(message),
+				afterTurn: (turnId) => finishRevert(id, turnId),
 				onTurn: (phase, turnId, signal) => {
 					if (phase === "end") files.clear();
+					else activeTurns.set(id, { ws: toRunWorkspace(workspace), turnId });
 					return snapshotTurn(
 						toRunWorkspace(workspace),
 						id,
@@ -1770,6 +1780,7 @@ async function runFollowUp(
 	} finally {
 		files.clear();
 		releaseProgram?.();
+		activeTurns.delete(id);
 		ports.gateway?.revoke(id);
 		await settleRun(ports, id, isShutdown(io.signal) || preserveRecovery);
 	}
