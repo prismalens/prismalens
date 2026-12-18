@@ -361,7 +361,7 @@ export const PL_TOOL_DEFS = [
 		access: "act",
 		title: "Undo a completed turn",
 		describe: withRules(
-			"Undo a completed turn's file changes across all repositories when this turn ends. Omit turn for the last completed turn or pass its snapshot sequence. The thread shows the outcome and Redo.",
+			"Use it to undo a completed turn's file changes across all repositories. Omit turn for the last completed turn or pass its snapshot sequence. Asynchronous: runs when this turn ends. Do not poll. The thread shows the outcome and Redo.",
 			"individual files or commits: use the shell.",
 		),
 	}),

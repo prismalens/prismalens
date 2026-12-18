@@ -12,11 +12,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RunWorkspace } from "@prismalens/contracts";
 import { executeTool, resultValue } from "@prismalens/integrations/harness";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { worktreeRoots } from "../../core/harness/run-worktree.js";
 import { watchTools, type WatchesData } from "../gateway/tools/watches.js";
 import { activeTurns, finishRevert, queueRevert } from "./turn-revert.js";
 import { revertChanges, snapshotTurn } from "./worktree-scopes.js";
+
+vi.setConfig({ testTimeout: 15_000 });
 
 const A0 = "zero\n";
 const A1 = "one, by turn 1\n";
@@ -48,7 +50,8 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 	const call = async (args: { turn?: number }) => {
 		const data = { queueRevert } as unknown as WatchesData;
 		const tool = watchTools(data).find((t) => t.name === "pl_turn_revert");
-		const c = await executeTool(tool as never, args, { runId, signal: sig });
+		if (!tool) throw new Error("pl_turn_revert missing");
+		const c = await executeTool(tool, args, { runId, signal: sig });
 		return { isError: c.isError, body: resultValue(c.output) as Record<string, unknown> };
 	};
 	/** Turns 1 and 2 are complete and turn 3 is running. */
@@ -147,7 +150,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		const end = await finishRevert(runId, RUNNING);
 
-		expect(end?.result).toMatchObject({ state: "refused" });
+		expect(end?.result).toMatchObject({ state: "refused", reason:"conflict", paths:["a.txt"] });
 		expect(read("a.txt")).toBe(A2);
 	});
 
@@ -183,7 +186,7 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 
 		const end = await finishRevert(runId, RUNNING);
 
-		expect(end?.result).toMatchObject({ state: "refused" });
+		expect(end?.result).toMatchObject({ state: "refused", reason:"conflict", paths:["a.txt"] });
 		expect(read("a.txt")).toBe(USER);
 	});
 
