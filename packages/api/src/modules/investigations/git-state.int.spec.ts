@@ -6,9 +6,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmSync } from "@prismalens/config/held-files";
-import type { RunWorkspace } from "@prismalens/contracts";
+import { ThreadContextSchema } from "@prismalens/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { forgetGitState, readGitState, workspaceGitState } from "./git-state.js";
+import { ThreadContextService } from "../threads/thread-context.service.js";
+import { forgetGitState, readGitState } from "./git-state.js";
 import { setRemoteHead } from "./remote-heads.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -56,7 +57,7 @@ describe("git state", () => {
 		expect(await readGitState(dir)).toBeNull();
 	});
 
-	it("a legacy workspace repo name carrying a URL with a token and query never reaches the state's repository", async () => {
+	it("the complete thread context hides a legacy URL in the second repository and identifies its conflict", async () => {
 		const conflicted = repo();
 		git(conflicted, "checkout", "-q", "-b", "other");
 		commit(conflicted, "a.txt", "theirs");
@@ -66,24 +67,39 @@ describe("git state", () => {
 			git(conflicted, ...ident, "merge", "other");
 		} catch {}
 		const clean = repo();
-		const ws = {
+		const id = "11111111-2222-3333-4444-555555555555";
+		const legacy = "https://user:tok3n@github.com/acme/x.git?token=abc123";
+		const workspace = JSON.stringify({
 			layout: "multi",
-			cwd: conflicted,
-			repos: [
-				{
-					name: "https://user:tok3n@github.com/acme/x.git?token=abc123",
-					url: "https://user:tok3n@github.com/acme/x.git?token=abc123",
-					sourceKind:"url",
-					dir: conflicted,
+			cwd: clean,
+			repos: [clean, conflicted].map((dir, index) => ({
+				name: index === 0 ? "other" : legacy,
+				url: index === 0 ? "https://github.com/acme/other.git" : legacy,
+				sourceKind: "url", dir, head: git(dir, "rev-parse", "HEAD"),
+				branch: "main", services: [], subPath: null, connectionId: null,
+			})),
+		});
+		const service = new ThreadContextService(
+			{
+				investigation: {
+					findUnique: async () => ({
+						id, workspace, title: "Test", kind: "chat", status: "running",
+						harness: "claude-code", model: "opus", effort: "high", usage: null,
+					}),
+					findMany: async () => [],
 				},
-				{ name: "other", dir: clean },
-			],
-		} as unknown as RunWorkspace;
-
-		const state = await workspaceGitState(ws);
-
-		expect(state).toMatchObject({ state: "conflict", op: "merge", files: ["a.txt"] });
-		expect(state?.repository).not.toMatch(/tok3n|abc123|user:|https?:\/\//);
-		expect(state?.repository).toBe("repo-1");
+				investigationEvent: { findFirst: async () => null, findMany: async () => [] },
+			} as never,
+			{ stored: async () => [], ownPrIds: async () => [] } as never,
+			{ listForRun: async () => [] } as never,
+		);
+		const response = await service.context(id, false);
+		expect(JSON.stringify(response)).not.toMatch(/tok3n|abc123|user:|https?:\/\//);
+		const ctx = ThreadContextSchema.parse(response);
+		expect(ctx.machine.isOwner).toBe(false);
+		expect(ctx.workspace?.repos.map((r) => r.name)).toEqual(["other", "repo-2"]);
+		expect(ctx.git).toMatchObject({
+			state: "conflict", op: "merge", files: ["a.txt"], repository: "repo-2",
+		});
 	});
 });
