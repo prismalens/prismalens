@@ -610,8 +610,8 @@ importers:
         specifier: 8.1.8
         version: 8.1.8
       undici:
-        specifier: 6.29.2
-        version: 6.29.2
+        specifier: 8.14.1
+        version: 8.14.1
       unpdf:
         specifier: 3.1.0
         version: 3.1.0
