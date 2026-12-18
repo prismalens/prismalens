@@ -256,7 +256,6 @@ async function openAndAssertPr(
 	page: Page,
 	id: string,
 	url: string,
-	title: string,
 	testInfo: TestInfo,
 ) {
 	const link = () =>
@@ -285,7 +284,7 @@ async function openAndAssertPr(
 	await page.reload();
 	await page.getByTestId("panel-toggle").click();
 	await page.getByTestId("pr-row").getByRole("button").click();
-	await expect(page.getByTestId("pr-view-title")).toHaveText(title);
+	await expect(page.getByTestId("pr-view-title")).toHaveText(HOSTED_TITLE);
 	await expect(
 		page.getByRole("link", { name: "Open on the host" }),
 	).toHaveAttribute("href", url);
@@ -533,13 +532,7 @@ for (const agentId of HARNESS_IDS) {
 				const path = hostFixtures[host.id].prPath;
 				if (remote && path) {
 					await test.step("Open the linked change request from the right panel", () =>
-						openAndAssertPr(
-							page,
-							id,
-							`${remote}/${path}`,
-							host.id === "bitbucket" ? `${OWNER}/${name}` : HOSTED_TITLE,
-							testInfo,
-						));
+						openAndAssertPr(page, id, `${remote}/${path}`, testInfo));
 				} else {
 					await test.step("A folder without a code host has no change request", async () => {
 						await page.getByTestId("panel-toggle").click();

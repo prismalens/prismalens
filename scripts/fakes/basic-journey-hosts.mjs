@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Loaded into the e2e API with `--import` (playwright.config.ts): it answers GitHub and GitLab for
+// Loaded into the e2e API with `--import` (playwright.config.ts): it answers code hosts for
 // repositories under prismalens-journey-fixtures only, and swaps the OS folder opener for a quiet
 // process when its target is a test-owned path. Everything else reaches the real fetch and spawn.
 import childProcess from "node:child_process";
@@ -55,7 +55,9 @@ if (server && workspace) {
 				? github(url, method, init)
 				: url.hostname === "gitlab.com"
 					? gitlab(url, method)
-					: undefined;
+					: url.hostname === "api.bitbucket.org"
+						? bitbucket(url, method)
+						: undefined;
 		if (!answer) return realFetch(input, init);
 		log(HOSTS_LOG, {
 			host: url.hostname,
@@ -173,6 +175,39 @@ function github(
 			ref: `refs/heads/${HEAD.ref}`,
 			object: { sha: HEAD.sha, type: "commit" },
 		});
+	return notFound;
+}
+
+function bitbucket(/** @type {URL} */ url, /** @type {string} */ method) {
+	const at = new RegExp(
+		`^/2[.]0/repositories/${OWNER}/([A-Za-z0-9._-]+)/(.+)$`,
+	).exec(url.pathname);
+	if (!at || method !== "GET") return undefined;
+	const repo = `${OWNER}/${at[1]}`;
+	const rest = at[2];
+	const pr = `pullrequests/${NUMBER}`;
+	if (rest === pr)
+		return ok({
+			id: NUMBER,
+			title: TITLE,
+			state: "OPEN",
+			draft: false,
+			author: { nickname: "journey-author" },
+			source: {
+				branch: { name: HEAD.ref },
+				commit: { hash: HEAD.sha },
+				repository: { full_name: repo },
+			},
+			destination: { branch: { name: "main" } },
+			links: {
+				html: { href: `https://bitbucket.org/${repo}/pull-requests/${NUMBER}` },
+			},
+			participants: [],
+		});
+	if (rest === `${pr}/comments` || rest === "pullrequests")
+		return ok({ values: [] });
+	if (rest === `refs/branches/${HEAD.ref}`)
+		return ok({ name: HEAD.ref, target: { hash: HEAD.sha } });
 	return notFound;
 }
 
