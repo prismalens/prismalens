@@ -137,3 +137,4 @@ packages/@prismalens/providers/src/registry.gen.ts
 packages/@prismalens/providers/src/registry.*.gen.ts
 packages/@prismalens/providers/src/registry.manifest.json
 packages/@prismalens/providers/.tmp/
+.async-ratchet-*.biome.json

@@ -74,3 +74,16 @@ it("no-bare-file-move flags a rename or delete imported from Node, not one from 
 		"bare-file-move.ts:5",
 	]);
 });
+
+it("no-sync-calls flags each sync child process and fs call, not the async forms or killProcessTree's sync branch (#1605)", () => {
+	expect(flagged().filter((f) => f.startsWith("sync-calls.ts"))).toEqual([
+		"sync-calls.ts:2",
+		"sync-calls.ts:3",
+		"sync-calls.ts:4",
+		"sync-calls.ts:5",
+		"sync-calls.ts:6",
+		"sync-calls.ts:7",
+		"sync-calls.ts:8",
+		"sync-calls.ts:9",
+	]);
+});

@@ -24,3 +24,4 @@ PrismaLens is one local backend with several ways in. The backend owns the work:
 **Credentials from the machine.** The backend looks for sign-ins that already exist, such as CLI logins, git credential helpers and environment tokens, and asks the user only when none work.
 
 **Local and long-lived.** One person per install, no hosted service. The database outlives upgrades, so every schema change is a new migration ([migrations.md](../contributing/migrations.md)). The scale PrismaLens is built for is in [scale.md](../scale.md).
+**Nothing blocks the event loop.** One sync call stalls every request.

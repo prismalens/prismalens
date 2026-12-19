@@ -80,7 +80,9 @@
 			],
 			"linter": {
 				"rules": {
-					"a11y": { "noSvgWithoutTitle": "off" }
+					"a11y": {
+						"noSvgWithoutTitle": "off"
+					}
 				}
 			}
 		},
@@ -89,9 +91,17 @@
 				"packages/api/src/**/*.spec.ts",
 				"packages/api/test/**/*.spec.ts"
 			],
-			"linter": { "rules": { "preset": "none" } },
-			"formatter": { "enabled": false },
-			"assist": { "enabled": false }
+			"linter": {
+				"rules": {
+					"preset": "none"
+				}
+			},
+			"formatter": {
+				"enabled": false
+			},
+			"assist": {
+				"enabled": false
+			}
 		},
 		{
 			"includes": ["packages/frontend/e2e/**"],
@@ -150,16 +160,16 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"@prismalens/database": "the engine must not depend on @prismalens/database \u00e2\u20ac\u201d it stays db-clean.",
-									"@prismalens/integrations": "the engine must not depend on @prismalens/integrations \u00e2\u20ac\u201d that couples it to app-side external services.",
-									"@prismalens/auth": "the engine must not depend on @prismalens/auth \u00e2\u20ac\u201d that couples it to the app's auth layer.",
-									"@prismalens/api": "the engine must not depend on @prismalens/api \u00e2\u20ac\u201d that couples it to the app.",
-									"@prismalens/frontend": "the engine must not depend on @prismalens/frontend \u00e2\u20ac\u201d that couples it to the app."
+									"@prismalens/database": "the engine must not depend on @prismalens/database â€” it stays db-clean.",
+									"@prismalens/integrations": "the engine must not depend on @prismalens/integrations â€” that couples it to app-side external services.",
+									"@prismalens/auth": "the engine must not depend on @prismalens/auth â€” that couples it to the app's auth layer.",
+									"@prismalens/api": "the engine must not depend on @prismalens/api â€” that couples it to the app.",
+									"@prismalens/frontend": "the engine must not depend on @prismalens/frontend â€” that couples it to the app."
 								},
 								"patterns": [
 									{
 										"group": ["../**/api/**", "../**/frontend/**"],
-										"message": "the engine must not reach into packages/api or packages/frontend via relative import \u00e2\u20ac\u201d that breaks the extraction seam."
+										"message": "the engine must not reach into packages/api or packages/frontend via relative import â€” that breaks the extraction seam."
 									}
 								]
 							}
@@ -177,15 +187,15 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"@prismalens/database": "the CLI must not depend on @prismalens/database \u00e2\u20ac\u201d that couples it to the app's persistence layer.",
-									"@prismalens/integrations": "the CLI must not depend on @prismalens/integrations \u00e2\u20ac\u201d that couples it to app-side external services.",
-									"@prismalens/api": "the CLI must not depend on @prismalens/api \u00e2\u20ac\u201d that couples it to the app.",
-									"@prismalens/frontend": "the CLI must not depend on @prismalens/frontend \u00e2\u20ac\u201d that couples it to the app."
+									"@prismalens/database": "the CLI must not depend on @prismalens/database â€” that couples it to the app's persistence layer.",
+									"@prismalens/integrations": "the CLI must not depend on @prismalens/integrations â€” that couples it to app-side external services.",
+									"@prismalens/api": "the CLI must not depend on @prismalens/api â€” that couples it to the app.",
+									"@prismalens/frontend": "the CLI must not depend on @prismalens/frontend â€” that couples it to the app."
 								},
 								"patterns": [
 									{
 										"group": ["../**/api/**", "../**/frontend/**"],
-										"message": "the CLI must not reach into packages/api or packages/frontend via relative import \u00e2\u20ac\u201d that breaks the extraction seam."
+										"message": "the CLI must not reach into packages/api or packages/frontend via relative import â€” that breaks the extraction seam."
 									}
 								]
 							}
@@ -253,6 +263,20 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": [
+				"packages/@prismalens/engine/src/runner/acp-client.ts",
+				"packages/api/src/modules/investigations/thread-window/resumable-stream.ts",
+				"packages/api/src/modules/repositories/repository-icon.service.ts"
+			],
+			"linter": {
+				"rules": {
+					"nursery": {
+						"noFloatingPromises": "off"
+					}
+				}
+			}
 		}
 	],
 	"tailwind": {
@@ -297,6 +321,97 @@
 				"packages/api/test/**/*.spec.ts",
 				"!packages/api/**/*.int.spec.ts",
 				"!packages/api/test/small-tier*.spec.ts"
+			]
+		},
+		{
+			"path": "./tools/lint/no-sync-calls.grit",
+			"includes": [
+				"packages/api/src/**/*.ts",
+				"packages/@prismalens/{agent-adapters,agent-host,auth,config,database,engine,integrations,logger,providers}/src/**/*.ts",
+				"!**/*.spec.ts",
+				"!**/*.test.ts",
+				"!**/__fixtures__/**",
+				"!packages/@prismalens/agent-adapters/src/index.ts",
+				"!packages/@prismalens/agent-host/src/held-files.ts",
+				"!packages/@prismalens/agent-host/src/launch.ts",
+				"!packages/@prismalens/agent-host/src/workspace/git.ts",
+				"!packages/@prismalens/agent-host/src/workspace/index.ts",
+				"!packages/@prismalens/auth/src/workspace.ts",
+				"!packages/@prismalens/config/src/env/readers.ts",
+				"!packages/@prismalens/config/src/harness-selection.ts",
+				"!packages/@prismalens/config/src/utils/app-data.ts",
+				"!packages/@prismalens/config/src/utils/background-service.ts",
+				"!packages/@prismalens/config/src/utils/diagnostics.ts",
+				"!packages/@prismalens/config/src/utils/encryption-key.ts",
+				"!packages/@prismalens/config/src/utils/home-marker.ts",
+				"!packages/@prismalens/config/src/utils/home-paths.ts",
+				"!packages/@prismalens/config/src/utils/home-tree.ts",
+				"!packages/@prismalens/config/src/utils/process-start.ts",
+				"!packages/@prismalens/config/src/utils/update-channel.ts",
+				"!packages/@prismalens/config/src/utils/update-check.ts",
+				"!packages/@prismalens/config/src/utils/update-install.ts",
+				"!packages/@prismalens/config/src/utils/windows-acl.ts",
+				"!packages/@prismalens/config/src/utils/windows-powershell.ts",
+				"!packages/@prismalens/config/src/utils/workspace-lock.ts",
+				"!packages/@prismalens/database/src/migrator/migration-source.ts",
+				"!packages/@prismalens/database/src/migrator/runner.ts",
+				"!packages/@prismalens/engine/src/run/agent-config.ts",
+				"!packages/@prismalens/engine/src/run/codex-loadout.ts",
+				"!packages/@prismalens/engine/src/run/harness-doctor.ts",
+				"!packages/@prismalens/engine/src/run/investigate.ts",
+				"!packages/@prismalens/engine/src/run/limits-read.ts",
+				"!packages/@prismalens/engine/src/run/local-default.ts",
+				"!packages/@prismalens/engine/src/run/name-thread.ts",
+				"!packages/@prismalens/engine/src/run/sandbox-check.ts",
+				"!packages/@prismalens/engine/src/run/shared-set.ts",
+				"!packages/@prismalens/engine/src/run/thread-folder.ts",
+				"!packages/@prismalens/logger/src/core/logger.ts",
+				"!packages/@prismalens/providers/src/kinds/guards.ts",
+				"!packages/api/src/agent-doctor.ts",
+				"!packages/api/src/app.module.ts",
+				"!packages/api/src/clean.ts",
+				"!packages/api/src/core/harness/agent-instance.service.ts",
+				"!packages/api/src/core/harness/agent-readiness.ts",
+				"!packages/api/src/core/harness/agent-setup.service.ts",
+				"!packages/api/src/core/harness/agent-updates.service.ts",
+				"!packages/api/src/core/harness/copy-index.ts",
+				"!packages/api/src/core/harness/git-spawn.ts",
+				"!packages/api/src/core/harness/harness-models.service.ts",
+				"!packages/api/src/core/harness/harness.service.ts",
+				"!packages/api/src/core/harness/mirror-location.ts",
+				"!packages/api/src/core/harness/repo-source.service.ts",
+				"!packages/api/src/core/harness/run-worktree.ts",
+				"!packages/api/src/core/settings/diagnostics.service.ts",
+				"!packages/api/src/core/settings/update-handoff.ts",
+				"!packages/api/src/core/settings/update.service.ts",
+				"!packages/api/src/infrastructure/dispatch/checkout-status.ts",
+				"!packages/api/src/infrastructure/dispatch/harness-receipt.ts",
+				"!packages/api/src/infrastructure/dispatch/investigation-run.ts",
+				"!packages/api/src/infrastructure/dispatch/pre-run-context.ts",
+				"!packages/api/src/infrastructure/dispatch/secret-files.ts",
+				"!packages/api/src/main.ts",
+				"!packages/api/src/modules/browser/browser-engine.ts",
+				"!packages/api/src/modules/browser/browser-host.service.ts",
+				"!packages/api/src/modules/changes/change-events.service.ts",
+				"!packages/api/src/modules/composer/drafts.service.ts",
+				"!packages/api/src/modules/images/images.service.ts",
+				"!packages/api/src/modules/investigations/attachments.service.ts",
+				"!packages/api/src/modules/investigations/evidence-blob.ts",
+				"!packages/api/src/modules/investigations/git-state.ts",
+				"!packages/api/src/modules/investigations/worktree-changes.ts",
+				"!packages/api/src/modules/investigations/worktree-scopes.ts",
+				"!packages/api/src/modules/investigations/worktree-snapshots.ts",
+				"!packages/api/src/modules/references/file-list.ts",
+				"!packages/api/src/modules/repositories/import/reader-worker.ts",
+				"!packages/api/src/modules/repositories/repository-icon.service.ts",
+				"!packages/api/src/modules/repositories/start-git.ts",
+				"!packages/api/src/modules/run-workspaces/clean-storage.ts",
+				"!packages/api/src/modules/run-workspaces/disk-usage.ts",
+				"!packages/api/src/modules/run-workspaces/editors.ts",
+				"!packages/api/src/modules/terminal/pty.ts",
+				"!packages/api/src/modules/threads/thread-lifecycle.service.ts",
+				"!packages/api/src/run-warning.ts",
+				"!packages/api/src/shared/utils/service-version.ts"
 			]
 		},
 		{
