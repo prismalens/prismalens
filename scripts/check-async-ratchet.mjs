@@ -4,6 +4,7 @@
 
 // Holds the files that predate no-sync-calls.grit and noFloatingPromises to a list that only
 // shrinks. biome.json is the list: the plugin's `!file` includes and the rule's "off" override.
+// noFloatingPromises is on only here: in biome.json it makes every Biome run scan the project.
 // Fails on a file the rules flag that the list lacks, an entry they no longer flag, and an entry
 // origin/main did not have.
 //   node scripts/check-async-ratchet.mjs
@@ -32,14 +33,10 @@ const isFile = (p) => !/[*{]/.test(p);
 /** The scope globs and both allowlists, read from a parsed biome.json. */
 export function readLists(biome) {
 	const plugin = biome.plugins.find((p) => p.path === PLUGIN);
-	const on = biome.overrides.find(
-		(o) => o.linter?.rules?.nursery?.noFloatingPromises?.level === "error",
-	);
 	const off = biome.overrides.find(
 		(o) => o.linter?.rules?.nursery?.noFloatingPromises === "off",
 	);
-	if (!plugin || !on || !off)
-		throw new Error("biome.json lost a ratchet entry");
+	if (!plugin || !off) throw new Error("biome.json lost a ratchet entry");
 	return {
 		scope: plugin.includes.filter((p) => !p.startsWith("!")),
 		excludes: plugin.includes.filter(

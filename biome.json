@@ -266,24 +266,6 @@
 		},
 		{
 			"includes": [
-				"packages/api/src/**/*.ts",
-				"packages/@prismalens/{agent-adapters,agent-host,auth,config,database,engine,integrations,logger,providers}/src/**/*.ts",
-				"!**/*.spec.ts",
-				"!**/*.test.ts",
-				"!**/__fixtures__/**"
-			],
-			"linter": {
-				"rules": {
-					"nursery": {
-						"noFloatingPromises": {
-							"level": "error"
-						}
-					}
-				}
-			}
-		},
-		{
-			"includes": [
 				"packages/@prismalens/engine/src/runner/acp-client.ts",
 				"packages/api/src/modules/investigations/thread-window/resumable-stream.ts",
 				"packages/api/src/modules/repositories/repository-icon.service.ts"
