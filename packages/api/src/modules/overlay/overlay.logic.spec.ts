@@ -13,13 +13,13 @@ describe("computeWindow", () => {
 		const w = computeWindow([t1, t2], reportTime);
 
 		expect(w.start.toISOString()).toBe("2026-07-04T10:00:00.000Z");
-		expect(w.end).toBe(reportTime);
+		expect(w.end.toISOString()).toBe("2026-07-05T13:00:00.000Z");
 	});
 
 	it("falls back to the report time when there are no alert times", () => {
 		const reportTime = new Date("2026-07-05T13:00:00Z");
 		const w = computeWindow([], reportTime);
 		expect(w.start.toISOString()).toBe("2026-07-04T13:00:00.000Z");
-		expect(w.end).toBe(reportTime);
+		expect(w.end.toISOString()).toBe("2026-07-05T13:00:00.000Z");
 	});
 });
