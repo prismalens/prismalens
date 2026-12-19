@@ -6,7 +6,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { AgentHostError } from "../errors.js";
-import { killProcessTree } from "../process.js";
+import { killProcessTreeAndWait } from "../process.js";
 
 const run = promisify(execFile);
 
@@ -110,11 +110,13 @@ export const NO_FSMONITOR = ["-c", "core.fsmonitor="] as const;
 
 /**
  * Node's `signal` kills only the `git.exe` launcher on Windows; its real git keeps writing, so an abort
- * kills the tree. An abort rejects at once: a helper that inherited git's pipes must not hold the caller (#937).
+ * kills the tree. It rejects once git and the tree have exited, not at `close`: a helper that inherited
+ * git's pipes must not hold the caller (#937), but a dying git must not hold the directory cleanup removes.
  */
 function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 	return new Promise((resolve, reject) => {
 		let settled = false;
+		let cancelled = false;
 		const finish = (done: () => void) => {
 			if (settled) return;
 			settled = true;
@@ -122,14 +124,16 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 			done();
 		};
 		const stop = () => {
-			if (process.platform === "win32") killProcessTree(child);
-			else child.kill();
-			finish(() =>
-				reject(
-					Object.assign(new Error("git was cancelled"), {
-						stderr: "",
-						stdout: "",
-					}),
+			if (cancelled) return;
+			cancelled = true;
+			void killProcessTreeAndWait(child).then(() =>
+				finish(() =>
+					reject(
+						Object.assign(new Error("git was cancelled"), {
+							stderr: "",
+							stdout: "",
+						}),
+					),
 				),
 			);
 		};
@@ -144,6 +148,7 @@ function runGit(args: string[], opts: GitOptions): Promise<{ stdout: string }> {
 				windowsHide: true,
 			},
 			(err, stdout, stderr) =>
+				cancelled ||
 				finish(() =>
 					err
 						? reject(Object.assign(err, { stdout, stderr }))
