@@ -623,6 +623,23 @@ export const threadsContract = {
 			},
 		}),
 
+	prReviewResolve: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/pull-requests/{prId}/review-threads/{threadId}/resolution",
+			summary: "Resolve or reopen a review conversation",
+			tags: ["threads"],
+		})
+		.input(
+			PrReviewReplyInputSchema.pick({
+				id: true,
+				prId: true,
+				threadId: true,
+				account: true,
+			}).extend({ resolved: z.boolean() }),
+		)
+		.output(z.object({ resolved: z.boolean() })),
+
 	/**
 	 * A person's reply to a review thread, posted on the code host as them (#1101 category 15)
 	 * POST /threads/:id/pull-requests/:prId/review-threads/:threadId/replies

@@ -255,57 +255,14 @@ afterEach(async () => {
 	}
 });
 
-describe("Permissions → Unattended runs (#1020, #1101 cat 18)", () => {
-	it("keeps the GitHub token off by default; turning it on states the risk and saves only after the second confirm", async () => {
+describe("Permissions no longer holds the GitHub token row (PRVIEW 1)", () => {
+	it("renders no unattended GitHub token row", async () => {
 		await act(async () => {
 			root.render(<PermissionsSettings />);
 		});
-		const row = container.querySelector(
-			'[data-testid="harness-unattended-github-row"]',
-		);
-		expect(row?.textContent).toContain("Only threads you start");
 		expect(
-			container.querySelector('[data-testid="harness-unattended-github-risk"]')
-				?.textContent,
-		).toBe("Risk: a run nobody watches can push and comment as you.");
-		const toggle = container.querySelector<HTMLButtonElement>(
-			'[data-testid="harness-unattended-github"]',
-		);
-		expect(toggle?.getAttribute("aria-checked")).toBe("false");
-		await act(async () => {
-			toggle?.click();
-		});
-		expect(mutateSpy).not.toHaveBeenCalled();
-		expect(mutateAsyncSpy).not.toHaveBeenCalled();
-		const ok = document.querySelector<HTMLButtonElement>(
-			'[data-testid="harness-unattended-github-confirm-ok"]',
-		);
-		expect(ok?.textContent).toBe("Keep the token");
-		await act(async () => {
-			ok?.click();
-		});
-		expect(mutateAsyncSpy).toHaveBeenCalledWith({ unattendedGithub: true });
-	});
-
-	it("is read-only on a paired device and says so on the row", async () => {
-		mockSettings.canEditRuntime = false;
-		try {
-			await act(async () => {
-				root.render(<PermissionsSettings />);
-			});
-			expect(
-				container.querySelector<HTMLButtonElement>(
-					'[data-testid="harness-unattended-github"]',
-				)?.disabled,
-			).toBe(true);
-			expect(
-				container.querySelector(
-					'[data-testid="harness-unattended-github-row"] [data-testid="host-only"]',
-				)?.textContent,
-			).toBe("Only the computer running PrismaLens can change this.");
-		} finally {
-			delete mockSettings.canEditRuntime;
-		}
+			container.querySelector('[data-testid="harness-unattended-github-row"]'),
+		).toBeNull();
 	});
 });
 

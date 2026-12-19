@@ -54,6 +54,7 @@ export type StartedByVia = z.infer<typeof StartedByViaSchema>;
 export const FixRefSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		prId: z.string(),
+		prUrl: z.string().url().optional(),
 		headSha: z.string().max(64),
 		items: z
 			.array(

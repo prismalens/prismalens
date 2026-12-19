@@ -25,9 +25,9 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 
 export const permissionsKeepTheGithubToken = define.setting({
 	id: "permissions.keepTheGithubToken",
-	page: "permissions",
+	page: "pullRequests",
 	anchor: "harness-unattended-github-row",
-	label: "Keep the GitHub token",
+	label: "Keep the GitHub token for scheduled runs",
 	sentence: "Whether scheduled runs can push and comment as you.",
 	also: "permission git token",
 });

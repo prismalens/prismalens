@@ -11,8 +11,19 @@ import type { PrismaService } from "../../core/prisma/prisma.service.js";
 
 const KEY = "threads.context";
 
+export function effectivePrSettings(
+	settings: Pick<ThreadContextSettings, "prDraft" | "prSettle" | "prProjects">,
+	projectId?: string,
+) {
+	const project = projectId ? settings.prProjects?.[projectId] : undefined;
+	return {
+		prDraft: project?.prDraft ?? settings.prDraft ?? false,
+		prSettle: project?.prSettle ?? settings.prSettle ?? true,
+	};
+}
+
 /**
- * Settings → "Show pull request status", "Open files in" and "Re-run checks from PrismaLens"
+ * Settings → "Follow pull requests", "Open files in" and "Re-run checks from PrismaLens"
  * (#1024, #1176); a bad row reads as the defaults, and a row from before a key reads its default.
  */
 export async function readThreadContextSettings(

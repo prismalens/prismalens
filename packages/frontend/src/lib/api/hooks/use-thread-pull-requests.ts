@@ -22,5 +22,9 @@ export function usePanelPullRequests(
 		enabled: enabled && !!threadId,
 		refetchInterval: PANEL_PR_POLL_MS,
 	});
-	return { data: query.data };
+	const settings = useQuery({
+		...orpc.settings.threadContext.get.queryOptions({ input: {} }),
+		enabled: enabled && !!threadId,
+	});
+	return { data: query.data, prLinks: settings.data?.prLinks };
 }

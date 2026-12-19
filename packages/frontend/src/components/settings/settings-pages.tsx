@@ -75,6 +75,9 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 			<m.RunWorkspaceSettings />
 		)),
 	),
+	pullRequests: page(() =>
+		import("./SourceDisplaySettings").then((m) => m.PullRequestSettings),
+	),
 	gitHosts: page(() =>
 		import("./GitHostsSettings").then((m) => m.GitHostsSettings),
 	),

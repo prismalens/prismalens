@@ -123,13 +123,13 @@ describe("POST /references/resolve (#1024)", () => {
 		]);
 	});
 
-	it("a configured repository's pull request the host does not return points at Show pull request status", async () => {
+	it("a configured repository's pull request the host does not return points at Follow pull requests", async () => {
 		const { svc } = setup();
 		const { results } = await svc.resolveUrls(["https://github.com/acme/shop/pull/7"]);
 		expect(results).toEqual([
 			{
 				url: "https://github.com/acme/shop/pull/7",
-				reason: 'GitHub · acme/shop: could not read #7; is "Show pull request status" on?',
+				reason: 'GitHub · acme/shop: could not read #7; is "Follow pull requests" on?',
 			},
 		]);
 	});

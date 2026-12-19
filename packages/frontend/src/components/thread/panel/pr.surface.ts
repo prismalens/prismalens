@@ -23,7 +23,7 @@ export const prChip = defineSurface({
 	marks: ["changeRequest"],
 });
 
-/** A review thread: Reply posts as the person; no Resolve or Merge here (#1101 category 15). */
+/** A review thread: reply and resolution are independent. */
 export const reviewRow = defineSurface({
 	id: "pr.review",
 	object: "review",
@@ -31,6 +31,7 @@ export const reviewRow = defineSurface({
 	menus: {
 		context: [
 			"review.reply",
+			"review.resolve",
 			"review.fixThread",
 			"review.draftFix",
 			"review.editFix",

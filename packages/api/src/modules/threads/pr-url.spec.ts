@@ -14,7 +14,7 @@ describe("parsePrUrl", () => {
 	it.each([
 		[
 			"https://github.com/Acme/Cart/pull/7/files?x=1#y",
-			{ shape: "github", repo: "Acme/Cart", number: 7, url: "https://github.com/Acme/Cart/pull/7" },
+			{ shape: "github", repo: "acme/cart", number: 7, url: "https://github.com/acme/cart/pull/7" },
 		],
 		[
 			"https://gitlab.com/group/sub/proj/-/merge_requests/12",
@@ -86,5 +86,16 @@ describe("trust (#1024 decision 2)", () => {
 
 	it("reads no remote from a path that names no repository", () => {
 		expect(remoteOf("x", "/home/me/folder")).toBeNull();
+	});
+});
+
+describe("parsePrUrl other shape", () => {
+	it("keeps the path case of a link-only forge, whose paths are case-sensitive", () => {
+		expect(parsePrUrl("https://forge.example/Team/Repo/pull-requests/7")).toMatchObject({
+			shape: "other",
+			repo: "Team/Repo",
+			number: 7,
+			url: "https://forge.example/Team/Repo/pull-requests/7",
+		});
 	});
 });

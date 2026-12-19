@@ -485,6 +485,7 @@ export function ThreadPage({ id }: { id: string }) {
 		(context.data?.pullRequests.length ?? 0) > 0 ||
 			!!context.data?.workspace?.repos.some((r) => r.branch),
 	);
+	const prLinks = pulls.prLinks;
 	const viewing = useMemo(() => {
 		if (!search.path) return null;
 		const f = fileFromParam(search.path, workspace);
@@ -1070,9 +1071,9 @@ export function ThreadPage({ id }: { id: string }) {
 	const links = useMemo(
 		() => ({
 			threadId: id,
-			href: (t: Parameters<typeof hrefOf>[0]) => hrefOf(t, threadPath),
+			href: (t: Parameters<typeof hrefOf>[0]) => hrefOf(t, threadPath, prLinks),
 			open: (t: Parameters<typeof hrefOf>[0]) => {
-				const place = placeOf(t, hasDesktopBrowser());
+				const place = placeOf(t, hasDesktopBrowser(), prLinks);
 				switch (place.to) {
 					case "panel":
 						return openPanel(place.search);
@@ -1101,7 +1102,7 @@ export function ThreadPage({ id }: { id: string }) {
 				}
 			},
 		}),
-		[id, threadPath, openPanel, navigate, openSubagent],
+		[id, threadPath, openPanel, prLinks, navigate, openSubagent],
 	);
 	// Only a project's git worktree keeps Changes and Files as standing tabs; elsewhere `+` adds them.
 	const projectCode =

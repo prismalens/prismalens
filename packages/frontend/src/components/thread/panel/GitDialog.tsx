@@ -47,7 +47,11 @@ export function GitDialog(props: Props) {
 			const result = await orpc.threads.gitAction.call({
 				id,
 				repository,
-				command: { action: "preview", publish: action === "publish" },
+				command: {
+					action: "preview",
+					...(action === "createPr" ? { createPr: true } : {}),
+					publish: action === "publish",
+				},
 			});
 			if (!result.preview) throw new Error(result.message);
 			return result.preview;
@@ -213,7 +217,7 @@ function GitForm({
 	const [name, setName] = useState("");
 	const [privateRepo, setPrivate] = useState(true);
 	const [account, setAccount] = useState(p.accounts?.[0]);
-	const [draft, setDraft] = useState(false);
+	const [draft, setDraft] = useState(p.prDraft ?? false);
 	const needsBranch = action === "commit" && !p.branch;
 	const branchForm = action === "createBranch" || action === "branchAndPush";
 	const reason =

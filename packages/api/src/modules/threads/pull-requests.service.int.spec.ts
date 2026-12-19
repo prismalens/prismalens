@@ -2075,3 +2075,249 @@ describe("D3 log storage and rerun ledger", () => {
 		expect(own).toEqual(["pr-1"]);
 	});
 });
+
+describe("shared reads, viewer changes and review writes", () => {
+	const INV2 = "22222222-2222-4222-8222-222222222222";
+	const VIEWER = "viewer-1";
+	const row = (extra: Record<string, unknown> = {}) => ({
+		investigationId: RUN,
+		repositoryId: "repo-cli",
+		host: "github",
+		repo: "cli/cli",
+		url: PR_URL,
+		number: 14927,
+		source: "agent",
+		...extra,
+	});
+	const thread = (extra: Record<string, unknown> = {}) => ({
+		id: "thread-1",
+		path: "src/a.ts",
+		line: 3,
+		author: "alice",
+		resolved: false,
+		outdated: false,
+		excerpt: "first",
+		replies: 0,
+		...extra,
+	});
+	const threadsAnswer = (resolved: boolean) => ({
+		data: {
+			repository: {
+				pullRequest: {
+					reviewThreads: {
+						nodes: [
+							{
+								id: "thread-1",
+								isResolved: resolved,
+								viewerCanResolve: !resolved,
+								viewerCanUnresolve: resolved,
+								isOutdated: false,
+								path: "src/a.ts",
+								line: 3,
+								comments: {
+									totalCount: 1,
+									nodes: [{ author: { login: "alice" }, body: "first" }],
+								},
+							},
+						],
+					},
+				},
+			},
+		},
+	});
+	const json = (body: unknown) =>
+		new Response(JSON.stringify(body), {
+			status: 200,
+			headers: { "content-type": "application/json" },
+		});
+	const bodyOf = (init?: RequestInit) => String(init?.body ?? "");
+
+	it("readShared refreshes an unread row and a known row of the same repository on one URL, and returns the read", async () => {
+		const { svc, db } = setup({
+			routes: {
+				...recorded(),
+				[`${GH}/git/ref/heads/williammartin-multiaccount-draft-08-evaluation`]: {
+					body: { object: { sha: SHA } },
+				},
+				[`${GH}/issues/14927/events?per_page=100`]: { body: [] },
+				[`${GH}/issues/14927/comments?per_page=100`]: { body: [] },
+				[`${GH}/pulls/14927/comments?per_page=100`]: { body: [] },
+				"/user": { body: { login: VIEWER } },
+			},
+		});
+		const unread = await db.pullRequest.create({ data: row() });
+		const known = await db.pullRequest.create({
+			data: row({
+				investigationId: INV2,
+				detail: JSON.stringify({ account: VIEWER }),
+			}),
+		});
+
+		const shared = await svc.readShared(PR_URL, {});
+
+		expect(shared?.viewer).toBe(VIEWER);
+		const stored = await db.pullRequest.findMany({
+			where: { id: { in: [unread.id, known.id] } },
+		});
+		expect(
+			stored.map((r) => ({
+				title: r.title,
+				account: JSON.parse(String(r.detail)).account,
+			})),
+		).toEqual([
+			{ title: "Add guided multi-account setup and evaluation", account: VIEWER },
+			{ title: "Add guided multi-account setup and evaluation", account: VIEWER },
+		]);
+	});
+
+	it("refreshOne accepts a changed, valid viewer and drops the old viewer's review threads when the new read cannot list them", async () => {
+		const { svc, db } = setup({
+			routes: {
+				...recorded(),
+				"/user": { body: { login: "new-viewer" } },
+				"/graphql": { status: 500 },
+			},
+		});
+		const prRow = await db.pullRequest.create({
+			data: row({
+				detail: JSON.stringify({
+					account: "old-viewer",
+					reviewThreads: [thread({ id: "thread-old" })],
+				}),
+			}),
+		});
+
+		const fresh = await svc.refreshOne(RUN, prRow.id);
+
+		const detail = JSON.parse(String((await db.pullRequest.findFirst({ where: { id: prRow.id } }))?.detail));
+		expect(fresh?.title).toBe("Add guided multi-account setup and evaluation");
+		expect(detail.account).toBe("new-viewer");
+		expect(detail.stale).toBeUndefined();
+		expect(detail.reviewThreads).toBeUndefined();
+	});
+
+	it("refreshOne shows a fresh status without the old viewer's account, permissions or conversations when the viewer lookup fails", async () => {
+		const { svc, db } = setup({
+			routes: {
+				...recorded(),
+				"/user": { status: 500 },
+			},
+		});
+		const prRow = await db.pullRequest.create({
+			data: row({
+				title: "Old title",
+				detail: JSON.stringify({
+					account: "old-viewer",
+					reviewThreads: [thread({ id: "thread-old", canResolve: true })],
+				}),
+			}),
+		});
+
+		const fresh = await svc.refreshOne(RUN, prRow.id);
+
+		expect(fresh?.title).toBe("Add guided multi-account setup and evaluation");
+		expect(fresh?.stale).toBeUndefined();
+		expect(fresh?.account).toBeUndefined();
+		expect(fresh?.can?.resolveReview).toBeUndefined();
+		expect(fresh?.can?.reply).toBe(false);
+		expect(fresh?.reviewThreads).toBeUndefined();
+	});
+
+	it("a refresh that read threads before resolveReview finished keeps the thread resolved", async () => {
+		const host = fakeHost({
+			...recorded(),
+			"/user": { body: { login: VIEWER } },
+		});
+		let threadReads = 0;
+		let release: () => void = () => {};
+		const gate = new Promise<void>((r) => {
+			release = r;
+		});
+		let reached: () => void = () => {};
+		const refreshRead = new Promise<void>((r) => {
+			reached = r;
+		});
+		const f = (async (input: string | URL, init?: RequestInit) => {
+			if (!String(input).includes("graphql")) return host.impl(input, init);
+			const body = bodyOf(init);
+			if (body.includes("resolveReviewThread"))
+				return json({
+					data: { resolveReviewThread: { thread: { id: "thread-1", isResolved: true } } },
+				});
+			threadReads++;
+			if (threadReads > 1) return json(threadsAnswer(false));
+			reached();
+			await gate;
+			return json(threadsAnswer(false));
+		}) as typeof fetch;
+		const { svc, db } = setup({ fetch: f });
+		const prRow = await db.pullRequest.create({
+			data: row({
+				detail: JSON.stringify({
+					account: VIEWER,
+					reviewThreads: [thread({ canResolve: true })],
+				}),
+			}),
+		});
+
+		const refreshing = svc.refreshOne(RUN, prRow.id);
+		await refreshRead;
+		await svc.resolveReview({
+			id: RUN,
+			prId: prRow.id,
+			threadId: "thread-1",
+			account: VIEWER,
+			resolved: true,
+		});
+		release();
+		await refreshing;
+
+		const detail = JSON.parse(String((await db.pullRequest.findFirst({ where: { id: prRow.id } }))?.detail));
+		expect(detail.reviewThreads).toEqual([
+			expect.objectContaining({ id: "thread-1", resolved: true }),
+		]);
+	});
+
+	it("replyReview with one client key, account, URL and conversation posts once across two investigations linking the pull request", async () => {
+		const host = fakeHost({
+			...recorded(),
+			"/user": { body: { login: VIEWER } },
+		});
+		let posts = 0;
+		const f = (async (input: string | URL, init?: RequestInit) => {
+			if (
+				String(input).includes("graphql") &&
+				bodyOf(init).includes("addPullRequestReviewThreadReply")
+			) {
+				posts++;
+				return json({
+					data: {
+						addPullRequestReviewThreadReply: {
+							comment: {
+								databaseId: 101,
+								author: { login: VIEWER },
+								body: "Done",
+								url: `${PR_URL}#discussion_r101`,
+							},
+						},
+					},
+				});
+			}
+			return host.impl(input, init);
+		}) as typeof fetch;
+		const { svc, db } = setup({ fetch: f });
+		const detail = JSON.stringify({ account: VIEWER, reviewThreads: [thread()] });
+		const first = await db.pullRequest.create({ data: row({ detail }) });
+		const second = await db.pullRequest.create({
+			data: row({ investigationId: INV2, detail }),
+		});
+		const input = { threadId: "thread-1", account: VIEWER, body: "Done", clientKey: "same-client-key" };
+
+		const a = await svc.replyReview({ ...input, id: RUN, prId: first.id });
+		const b = await svc.replyReview({ ...input, id: INV2, prId: second.id });
+
+		expect(a.ok).toBe(true);
+		expect(b.ok).toBe(true);
+		expect(posts).toBe(1);
+	});
+});

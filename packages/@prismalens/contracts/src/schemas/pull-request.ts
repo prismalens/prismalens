@@ -48,6 +48,9 @@ export const PrChecksSchema = /* @__PURE__ */ lazySchema(() =>
 		total: z.number().int().nonnegative(),
 		failed: z.number().int().nonnegative(),
 		pending: z.number().int().nonnegative(),
+		waiting: z.number().int().nonnegative().optional(),
+		skipped: z.number().int().nonnegative().optional(),
+		cancelled: z.number().int().nonnegative().optional(),
 	}),
 );
 export type PrChecks = z.infer<typeof PrChecksSchema>;
@@ -145,6 +148,9 @@ export const PrCheckRunSchema = /* @__PURE__ */ lazySchema(() =>
 		required: z.boolean().optional(),
 		/** Stopped before it finished; `state` stays failing (#1176). */
 		cancelled: z.boolean().optional(),
+		skipped: z.boolean().optional(),
+		waitingForUser: z.boolean().optional(),
+		cancellationReason: z.string().max(300).optional(),
 		/** The host would run it again now (#1176 D9). */
 		rerunnable: z.boolean().optional(),
 		/** The workflow run, check suite or pipeline it belongs to. */
@@ -181,6 +187,7 @@ export const PrReviewThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		line: z.number().int().positive().nullable(),
 		author: z.string().max(200),
 		resolved: z.boolean(),
+		canResolve: z.boolean().optional(),
 		/** The diff moved on since the comment. */
 		outdated: z.boolean(),
 		excerpt: z.string().max(600),
@@ -255,12 +262,22 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The repository the head branch lives in, as the host names it (#1176 D4). */
 		headRepo: z.string().max(300).optional(),
 		mergeState: PrMergeStateSchema.optional(),
+		hostReason: z.string().max(300).optional(),
+		mergeMethods: z
+			.array(z.enum(["merge", "squash", "rebase"]))
+			.max(3)
+			.optional(),
+		autoMerge: z.boolean().optional(),
+		complete: z.boolean().optional(),
+		stale: z.boolean().optional(),
+		account: z.string().max(200).optional(),
 		reviewThreads: z
 			.array(PrReviewThreadSchema)
 			.max(PR_REVIEW_THREADS_MAX)
 			.optional(),
 		/** Why review threads could not be read; absent when they were. */
 		reviewThreadsNote: z.string().max(300).optional(),
+		reviewsTruncated: z.boolean().optional(),
 		checkLogs: z.array(PrCheckLogSchema).max(PR_CHECK_LOGS_MAX).optional(),
 		/** Comments a person posted from PrismaLens, by activity id: the watch never reports them. */
 		own: z
@@ -300,6 +317,8 @@ export const PrHostCapabilitiesSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Runs one check or job again. */
 		rerunCheck: z.boolean(),
+		resolveReview: z.boolean().optional(),
+		reply: z.boolean().optional(),
 	}),
 );
 export type PrHostCapabilities = z.infer<typeof PrHostCapabilitiesSchema>;
@@ -339,6 +358,7 @@ export const PullRequestSchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string(),
 		url: z.string().url(),
 		host: PrHostSchema,
+		repositoryId: z.string().optional(),
 		/** What the host's adapter can do; absent from an older server. */
 		can: PrHostCapabilitiesSchema.optional(),
 		/** `owner/repo` (GitLab: the full project path). */
@@ -365,7 +385,14 @@ export type PullRequest = z.infer<typeof PullRequestSchema>;
 
 export type PrToneInput = Pick<
 	PullRequest,
-	"state" | "review" | "checks" | "conflicts"
+	| "state"
+	| "review"
+	| "checks"
+	| "conflicts"
+	| "mergeState"
+	| "complete"
+	| "headSha"
+	| "stale"
 >;
 
 /**
@@ -384,13 +411,20 @@ export function prTone(pr: PrToneInput): PrTone {
 	if (
 		pr.review === "changes_requested" ||
 		pr.conflicts === true ||
+		pr.mergeState === "blocked" ||
+		pr.mergeState === "behind" ||
+		pr.mergeState === "conflicts" ||
 		pr.checks.state === "pending"
 	)
 		return "attention";
 	if (
 		(pr.checks.state === "passing" || pr.checks.state === "none") &&
 		(pr.review === "approved" || pr.review === "none") &&
-		pr.conflicts === false
+		pr.conflicts === false &&
+		pr.complete !== false &&
+		!pr.stale &&
+		pr.headSha !== null &&
+		(pr.mergeState === undefined || pr.mergeState === "clean")
 	)
 		return "ready";
 	return "open";
@@ -406,7 +440,7 @@ export const NO_CHECKS: PrChecks = {
 export const ThreadPullRequestsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		pullRequests: z.array(PullRequestSchema),
-		/** Settings → Sources → "Show pull request status"; off means no host is called. */
+		/** Settings → Sources → "Follow pull requests"; off means no host is called. */
 		statusEnabled: z.boolean(),
 	}),
 );
@@ -445,6 +479,7 @@ export const PrCheckLogInputSchema = /* @__PURE__ */ lazySchema(() =>
 export const PrReviewReplyInputSchema = /* @__PURE__ */ lazySchema(() =>
 	UnlinkPullRequestSchema.extend({
 		threadId: z.string().min(1).max(200),
+		account: z.string().max(200).optional(),
 		body: z.string().trim().min(1).max(20_000),
 		clientKey: z.string().min(8).max(100),
 	}),

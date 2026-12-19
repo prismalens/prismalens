@@ -148,7 +148,7 @@ describe("Thread context and pull requests (#1024, surface D)", () => {
 			tone: "draft",
 			count: 1,
 			title: "Add guided multi-account setup and evaluation",
-			checks: { failed: 1, pending: 0, state: "failing", total: 26 },
+			checks: { failed: 1, pending: 0, skipped: 13, state: "failing", total: 26 },
 			stack: [
 				{
 					number: 14927,
