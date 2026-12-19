@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { SEVERITY_LABEL, type Severity } from "@prismalens/contracts";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import type { NewThreadSearch } from "@/components/home/HomeComposer";
@@ -30,7 +29,7 @@ const yes = (v: unknown) => v === true || v === "true" || undefined;
 const slug = (v: unknown) =>
 	typeof v === "string" && /^[a-z0-9-]{1,40}$/.test(v) ? v : undefined;
 
-/** Home's choices from the URL (#1020); `?incident=true` opens it with Incident on. */
+/** Home's choices from the URL (#1020). */
 export function validateNewSearch(
 	search: Record<string, unknown>,
 ): NewThreadSearch {
@@ -38,22 +37,13 @@ export function validateNewSearch(
 		project: id(search.project),
 		service: id(search.service),
 		none: yes(search.none),
-		incident: yes(search.incident),
-		severity: severityOf(search.severity),
 		draft: id(search.draft),
 		setup: slug(search.setup),
 		agent: slug(search.agent),
 	};
 }
 
-/** A severity from the address; a list check keeps the schema library off the first paint. */
-function severityOf(v: unknown): Severity | undefined {
-	return typeof v === "string" && Object.hasOwn(SEVERITY_LABEL, v)
-		? (v as Severity)
-		: undefined;
-}
-
-/** New: the Home box at any time, not only on a workspace with no incidents. */
+/** New: the Home box at any time, not only on first use. */
 export const Route = createFileRoute("/_authenticated/new")({
 	validateSearch: validateNewSearch,
 	// The composer's agents, default and subjects start with the route, not after its code

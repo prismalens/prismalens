@@ -403,7 +403,6 @@ describe("IncidentHeader", () => {
 			id,
 			title,
 			status: "completed",
-			incidentId: "inc-1",
 			scheduleId: null,
 			repositoryId: null,
 			settledAt: null,

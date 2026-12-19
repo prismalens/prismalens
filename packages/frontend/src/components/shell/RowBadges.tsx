@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The meta line's badges (#1020): PR, commits, alerts and the session's agent, named in words
+ * The meta line's badges (#1020): PR, commits and the session's agent, named in words
  * only. They load after the list's first content into the line's reserved end (entry-budget.json).
  */
 import { agentName, type ThreadRow } from "@prismalens/contracts";
@@ -52,16 +52,13 @@ function Badge({
 	);
 }
 
-/** The meta line's end: PR, commits, alerts, then the session's agent, always last. */
+/** The meta line's end: PR, commits, then the session's agent, always last. */
 export function RowBadges({
 	t,
-	alerts,
 	onPrEnter,
 	onPrLeave,
 }: {
 	t: Pick<ThreadRow, "pr" | "commits" | "harness" | "model">;
-	/** The thread's incident's alerts; absent off an incident. */
-	alerts?: number | undefined;
 	onPrEnter?: (el: HTMLElement) => void;
 	onPrLeave?: () => void;
 }) {
@@ -89,12 +86,6 @@ export function RowBadges({
 					{t.commits}
 				</Badge>
 			)}
-			{!!alerts && (
-				<Badge kind="alerts" label={plural(alerts, "alert")}>
-					<AlertsIcon />
-					{alerts}
-				</Badge>
-			)}
 			{t.harness && (
 				<Badge
 					kind="agent"
@@ -109,10 +100,5 @@ export function RowBadges({
 
 function CommitsIcon() {
 	const look = markLook("commits", "any");
-	return <look.icon aria-hidden className={GLYPH} />;
-}
-
-function AlertsIcon() {
-	const look = markLook("alerts", "any");
 	return <look.icon aria-hidden className={GLYPH} />;
 }

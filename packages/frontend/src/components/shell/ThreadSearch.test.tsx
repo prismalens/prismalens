@@ -223,15 +223,6 @@ describe("the search palette (#1101 category 19)", () => {
 
 describe("the palette's type tabs and keys (#1101 category 19)", () => {
 	it("lists every type, moves the selected tab on Tab, and names the keys in its footer", async () => {
-		h.incidents = [
-			{
-				id: "i1",
-				number: 1,
-				title: "Checkout down",
-				severity: "high",
-				status: "open",
-			},
-		];
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
 			root.render(<ThreadSearch open onOpenChange={() => {}} />),
@@ -249,7 +240,6 @@ describe("the palette's type tabs and keys (#1101 category 19)", () => {
 			"Threads",
 			"Pull requests",
 			"Messages",
-			"Incidents",
 			"Projects",
 			"Schedules",
 			"Actions",

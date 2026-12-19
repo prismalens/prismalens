@@ -18,7 +18,6 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
-import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { Status, statusUrgency } from "@/components/kit/Status";
 import { Text } from "@/components/kit/Text";
@@ -32,7 +31,7 @@ import { useThreadAskState } from "@/lib/api/hooks/use-threads-orpc";
 import { eventWords, threadName } from "@/lib/attention/notify-rules";
 import { useAwayView, useMarkEventsRead } from "@/lib/attention/use-attention";
 import { formatDayClock } from "@/lib/format-time";
-import { severityWord, threadLink } from "@/lib/thread-rows";
+import { threadLink } from "@/lib/thread-rows";
 import { ageWord, statusWithAsks } from "@/lib/thread-status";
 import { cn } from "@/lib/utils";
 
@@ -69,7 +68,7 @@ export function AwayView({
 	const { asks } = useThreadAskState(!!away.data?.groups.length);
 	const markRead = useMarkEventsRead();
 	const [open, setOpen] = useState(false);
-	const latest = away.data ? onePerIncident(away.data) : undefined;
+	const latest = away.data;
 	const data =
 		latest && skip
 			? {
@@ -118,54 +117,22 @@ export function AwayDigest() {
 
 export interface DigestLine {
 	id: string;
-	/** An alert thread opens inside its incident, as every other thread link does. */
-	incidentId: string | null;
 	title: string;
 	status: ThreadStatus;
 	detail: string | null;
 	at: string;
 }
 
-/**
- * An incident whose run failed and was retried has two threads; it reads once, as the
- * thread with the newest event. A thread with no incident is its own.
- */
-export function onePerIncident(data: AwayData): AwayData {
-	const winner = new Map<string, string>();
-	const best = new Map<string, number>();
-	for (const { thread, events } of data.groups.flatMap((g) => g.threads)) {
-		const key = thread.incident?.id ?? thread.id;
-		const at = Math.max(...events.map((e) => Date.parse(e.at)), 0);
-		if (at >= (best.get(key) ?? -1)) {
-			best.set(key, at);
-			winner.set(key, thread.id);
-		}
-	}
-	return {
-		...data,
-		groups: data.groups
-			.map((g) => ({
-				...g,
-				threads: g.threads.filter(
-					(t) =>
-						winner.get(t.thread.incident?.id ?? t.thread.id) === t.thread.id,
-				),
-			}))
-			.filter((g) => g.threads.length > 0),
-	};
-}
-
 /** Each changed thread once, at the event matching its status now; newest first. */
 export function digestLines(data: AwayData): DigestLine[] {
-	return onePerIncident(data)
-		.groups.flatMap((g) => g.threads)
+	return data.groups
+		.flatMap((g) => g.threads)
 		.flatMap(({ thread, events }) => {
 			const lead = currentEvent(events, thread.status);
 			if (!lead) return [];
 			return [
 				{
 					id: thread.id,
-					incidentId: thread.incident?.id ?? null,
 					title: threadName(thread),
 					status: kindStatus(lead.kind, lead.status ?? thread.status),
 					detail: eventWords(lead).detail,
@@ -227,11 +194,7 @@ export function AwayDigestCard({
 					<li key={l.id}>
 						{/* The thread opens at its first unseen event, which is this change. */}
 						<Link
-							{...threadLink({
-								id: l.id,
-								incidentId: l.incidentId,
-								scheduleId: null,
-							})}
+							{...threadLink({ id: l.id })}
 							className="-mx-1.5 grid min-w-0 grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)_auto] items-center gap-2 rounded-control px-1.5 py-0.5 text-meta outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]"
 							data-testid="away-line"
 							data-state={l.status}
@@ -389,7 +352,7 @@ export function unreadThreadCount(events: AttentionEvent[]): number {
 
 /**
  * One thread as a list card: its status, the outcome in words (never title-only),
- * an incident's handover, and the one thing waiting on you, answerable here.
+ * and the one thing waiting on you, answerable here.
  */
 export function AwayCard({
 	thread,
@@ -420,7 +383,6 @@ export function AwayCard({
 	const words = lead ? eventWords(lead) : null;
 	const status =
 		pending || !lead ? current : kindStatus(lead.kind, lead.status ?? current);
-	const handover = thread.incident && (thread.cause || thread.nextCommand);
 	const open = () =>
 		void navigate({ to: "/threads/$id", params: { id: thread.id } });
 	return (
@@ -428,48 +390,24 @@ export function AwayCard({
 			title={threadName(thread)}
 			status={status}
 			statusWord={pending ? undefined : words?.word}
-			meta={
-				thread.incident ? (
-					<span className="inline-flex items-center gap-1.5">
-						#{thread.incident.number}
-						<Mark
-							id="severity"
-							state={thread.incident.severity}
-							word={severityWord(thread.incident.severity)}
-							testId="away-severity"
-						/>
-					</span>
-				) : undefined
-			}
 			detail={
 				pending
 					? showActions
 						? thread.cause
 						: pending.ask.title
-					: handover
-						? (thread.cause ?? words?.detail)
-						: words?.detail
+					: words?.detail
 			}
 			footer={
-				(thread.nextCommand && handover) || entry ? (
-					<div className="flex flex-col gap-1.5">
-						{thread.nextCommand && handover && (
-							<code className="block truncate font-mono text-mono">
-								{thread.nextCommand}
-							</code>
-						)}
-						{entry && (
-							<div data-testid="away-ask">
-								<RowAsk
-									state={state}
-									ended={entry.ended}
-									accessLevel={entry.accessLevel}
-									now={now}
-									count={ask.length}
-									openHref={open}
-								/>
-							</div>
-						)}
+				entry ? (
+					<div data-testid="away-ask">
+						<RowAsk
+							state={state}
+							ended={entry.ended}
+							accessLevel={entry.accessLevel}
+							now={now}
+							count={ask.length}
+							openHref={open}
+						/>
 					</div>
 				) : undefined
 			}

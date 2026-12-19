@@ -5,7 +5,7 @@
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
-import { attachStoredEvent, resolveStoredAlert } from "./stack-rows";
+import { attachStoredEvent } from "./stack-rows";
 
 export interface Made {
 	id: string;
@@ -153,17 +153,6 @@ export async function storedAlertCase(
 	return made;
 }
 
-export async function clearStoredAlert(page: Page, id: string) {
-	const { alerts } = await detail(page, id);
-	if (alerts?.length !== 1) throw new Error("Expected one stored alert");
-	resolveStoredAlert(alerts[0].id);
-	await json(
-		await page.request.patch(`/api/incidents/${id}`, {
-			data: { status: "resolved" },
-		}),
-	);
-}
-
 export const QUIET = { name: "pr2-quiet", displayName: "Quiet API" } as const;
 export const LIVE = {
 	name: "booklogr-api",
@@ -198,34 +187,6 @@ export async function waitForRun(
 		const run = (await detail(page, id)).investigations?.[0];
 		return run && ok(run) ? run : undefined;
 	}, what);
-}
-
-export async function acknowledge(page: Page, id: string) {
-	await json(
-		await page.request.patch(`/api/incidents/${id}`, {
-			data: { status: "investigating" },
-		}),
-	);
-}
-
-export async function resolveIncident(
-	page: Page,
-	id: string,
-	cause?: { actualCause?: string; actualCauseCategory?: string },
-) {
-	await json(
-		await page.request.post(`/api/incidents/${id}/close`, {
-			data: cause ?? {},
-		}),
-	);
-}
-
-export async function reopen(page: Page, id: string) {
-	await json(
-		await page.request.patch(`/api/incidents/${id}`, {
-			data: { status: "investigating" },
-		}),
-	);
 }
 
 /** `CheckoutLatencyHigh` reads as "Checkout latency high"; titles with spaces stay as written. */

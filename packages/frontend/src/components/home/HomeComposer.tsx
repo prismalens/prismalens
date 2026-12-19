@@ -5,7 +5,6 @@ import type { HarnessId } from "@prismalens/config/harness";
 import {
 	type HarnessStatus,
 	projectKindOf,
-	type Severity,
 	type ThreadStartSubject,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
@@ -16,7 +15,6 @@ import {
 	FolderGit2,
 	MessageSquare,
 	Plus,
-	Siren,
 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
@@ -68,14 +66,12 @@ const ScheduleDialog = lazyPart(() =>
 	import("@/components/schedules/ScheduleDialog").then((m) => m.ScheduleDialog),
 );
 
-/** Home's choices; on `/new` they live in the URL, so `c` opens it with Incident on. */
+/** Home's choices; on `/new` they live in the URL. */
 export interface NewThreadSearch {
 	project?: string;
 	service?: string;
 	/** No subject, picked on purpose: the recent service is not assumed. */
 	none?: boolean;
-	incident?: boolean;
-	severity?: Severity;
 	/** A seeded box's own draft (Ask in a new thread, `/new`): never Home's shared one. */
 	draft?: string;
 	/** An agent that can't run yet: the composer shows its install or sign-in in place (#1239). */
@@ -83,15 +79,6 @@ export interface NewThreadSearch {
 	/** The hand-off's agent, for a window that never saw its draft's seed (the desktop's first run). */
 	agent?: string;
 }
-
-const SEVERITIES: Severity[] = ["critical", "high", "medium", "low", "info"];
-const SEVERITY_WORD: Record<Severity, string> = {
-	critical: "Critical",
-	high: "High",
-	medium: "Medium",
-	low: "Low",
-	info: "Info",
-};
 
 // Home's own queries (services, projects, schedules) redraw the box; the parts below take no
 // props and redraw only on their own data (#1101 cat 1.8: no task over 100 ms while it loads).
@@ -108,8 +95,8 @@ export function subjectOf(search: NewThreadSearch): ThreadStartSubject {
 
 /**
  * Home (#1020): the cursor in one box under one row of chips, each a mark:
- * the subject (and whether its code is linked), the agent's readiness and,
- * once a service is picked, Incident. Nothing is assumed (sheet §1, #1101).
+ * the subject (and whether its code is linked) and the agent's readiness.
+ * Nothing is assumed (sheet §1, #1101).
  */
 export function HomeComposer({
 	search: given,
@@ -174,7 +161,6 @@ export function HomeComposer({
 		set({
 			service: undefined,
 			none: undefined,
-			incident: undefined,
 			...handOff(repositoryId, agents),
 		});
 	};
@@ -189,24 +175,17 @@ export function HomeComposer({
 	}, [onlyId]);
 	const repo = repos.find((r) => r.id === picked.project);
 	const runBase = useRunBase(repo?.id);
-	// A project that an alert reached lists once, and its same-name service carries the incident.
-	const folded = serviceOfProject(services, repos, picked.project);
-	const service = services.find((s) => s.id === picked.service) ?? folded;
-	// An incident carries a service, not a project (the contract has no repositoryId): #1020.
-	const incidentOff = !!picked.project && !folded;
-	const incident =
-		search.incident && !incidentOff ? (search.severity ?? "high") : null;
-	const subject =
-		incident && folded
-			? ({ kind: "service", serviceId: folded.id } as const)
-			: subjectOf(picked);
+	// A project with a same-name service lists once; the service's code chip still shows.
+	const service =
+		services.find((s) => s.id === picked.service) ??
+		serviceOfProject(services, repos, picked.project);
+	const subject = subjectOf(picked);
 	const pick = (v: string) => {
 		const [kind, id] = v.split(":");
 		set({
 			project: kind === "project" ? id : undefined,
 			service: kind === "service" ? id : undefined,
 			none: kind === "none" ? true : undefined,
-			...(kind === "project" ? { incident: undefined } : {}),
 		});
 	};
 	const top = (
@@ -278,44 +257,6 @@ export function HomeComposer({
 				agentId={live?.id ?? seedAgent}
 				model={live?.model}
 			/>
-			{(service || incident) && (
-				<button
-					type="button"
-					aria-pressed={!!incident}
-					disabled={incidentOff}
-					aria-label={incidentOff ? "Incident: needs a service" : undefined}
-					onClick={() =>
-						set({
-							incident: search.incident ? undefined : true,
-						})
-					}
-					className={cn(
-						CHIP,
-						"gap-1.5",
-						incident && "bg-surface-3 text-text-1",
-						incidentOff && "cursor-not-allowed opacity-50",
-					)}
-					data-testid="composer-incident"
-				>
-					<Siren aria-hidden className="size-3.5" />
-					Incident
-				</button>
-			)}
-			{incident && (
-				<Picker
-					label="Severity"
-					side="bottom"
-					value={incident}
-					onChange={(id) => set({ severity: id as Severity })}
-					options={SEVERITIES.map((sv) => ({
-						id: sv,
-						name: SEVERITY_WORD[sv],
-						mark: <SeverityIcon severity={sv} />,
-						testId: `severity-${sv}`,
-					}))}
-					testId="composer-severity"
-				/>
-			)}
 		</div>
 	);
 
@@ -347,25 +288,12 @@ export function HomeComposer({
 					repo && runBase.isError ? () => void runBase.refetch() : undefined
 				}
 				onFocusBox={repo ? () => void runBase.refetch() : undefined}
-				incident={incident}
 				top={top}
 				onText={(text) => {
 					if (text) setTyped(true);
 				}}
 				placeholder="Ask anything"
 				{...(canSchedule ? { onRepeat: setRepeat } : {})}
-				slash={
-					// Incident words are a facet of a service thread, never of a plain one.
-					!service
-						? []
-						: [
-								{
-									id: "investigate",
-									label: "Investigate",
-									run: () => set({ incident: true }),
-								},
-							]
-				}
 			/>
 			{showSetup && live && (
 				<AgentRecovery
@@ -392,16 +320,6 @@ export function HomeComposer({
 				/>
 			)}
 		</div>
-	);
-}
-
-function SeverityIcon({ severity }: { severity: Severity }) {
-	const look = markLook("severity", severity);
-	return (
-		<look.icon
-			aria-hidden
-			className={cn("size-3.5 shrink-0 stroke-[1.75]", look.className)}
-		/>
 	);
 }
 

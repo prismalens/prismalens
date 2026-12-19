@@ -58,13 +58,8 @@ describe("thread rows (#1020)", () => {
 		expect(rowLine(row({ status: "failed" }))).toBe("Run failed");
 		expect(rowLine(row({ status: "cancelled" }))).toBe("Stopped by you");
 		expect(
-			rowLine(
-				row({ kind: "report", incidentId: "i1", rootCause: "bad deploy" }),
-			),
-		).toBe("Likely cause: bad deploy");
-		expect(rowLine(row({ kind: "report", incidentId: "i1" }))).toBe(
-			"No cause named",
-		);
+			rowLine(row({ kind: "report", rootCause: "bad deploy", latestText: "Done" })),
+		).toBe("Done");
 		expect(rowLine(row({ latestText: "yes" }))).toBe("yes");
 		expect(rowLine(row())).toBeNull();
 	});
@@ -85,12 +80,7 @@ describe("thread rows (#1020)", () => {
 		).toBe(words);
 	});
 
-	it("links each subject to its own page", () => {
-		expect(threadLink(row({ incidentId: "i1" }))).toEqual({
-			to: "/incidents/$id/conversation",
-			params: { id: "i1" },
-			search: { thread: "t1" },
-		});
+	it("links every thread to its own page", () => {
 		// A schedule's thread opens on the thread page; the schedule run route redirects there.
 		expect(threadLink(row({ scheduleId: "s1" }))).toEqual({ to: "/threads/$id", params: { id: "t1" } });
 		expect(threadLink(row())).toEqual({

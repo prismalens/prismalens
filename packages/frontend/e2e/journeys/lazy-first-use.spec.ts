@@ -4,7 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { createIncidentByHand } from "./by-hand";
+import { seedLongThread } from "./long-thread-fixtures";
 
 /**
  * Proof run (#1101 category 12): a menu, a popover and a dialog load their Radix half on first
@@ -44,14 +44,13 @@ test("the shortcut sheet opens on ? pressed before its code arrives", async ({
 	});
 });
 
-test("the incident's menu opens on a press made before its code arrives", async ({
+test("a thread's menu opens on a press made before its code arrives", async ({
 	page,
 }) => {
-	await createIncidentByHand(page, "Checkout fails on retry");
-	const at = page.url();
+	const { id } = seedLongThread(40);
 	await holdLazyHalves(page);
-	await page.goto(at);
-	const more = page.getByTestId("header-more");
+	await page.goto(`/threads/${id}`);
+	const more = page.getByRole("main").getByTestId("thread-menu");
 	await expect(more).toBeVisible({ timeout: 30_000 });
 	await more.click();
 	await expect(page.getByRole("menu")).toBeVisible({ timeout: 15_000 });

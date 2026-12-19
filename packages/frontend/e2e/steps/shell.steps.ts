@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { Given, Then, When } from "./fixtures";
-import { ensureService, FIRST_PAINT, storedAlertCase, visit } from "./product";
+import {
+	detail,
+	ensureService,
+	FIRST_PAINT,
+	storedAlertCase,
+	visit,
+} from "./product";
 
 interface World {
 	/** The page the scenario is on, when a step opened a fresh tab. */
@@ -105,13 +111,15 @@ Then(
 
 Then("the sidebar lists INC-1", async ({ page }) => {
 	const incident = world(page).incident;
-	// A row is found by where it goes: the incident, at its run (#1020).
+	if (!incident) throw new Error("No incident was made");
+	// A row is found by where it goes: the run's own thread page (#1020).
+	const runs = (await detail(page, incident.id)).investigations ?? [];
+	expect(runs.length).toBe(1);
 	await expect(
 		page
 			.getByTestId("sidebar")
 			.getByTestId("thread-list")
-			.locator(`a[href^="/incidents/${incident?.id}/"]`)
-			.first(),
+			.locator(`a[href="/threads/${runs[0]?.id}"]`),
 	).toBeVisible();
 });
 
@@ -399,32 +407,24 @@ Then("I am on Home after the chevron", async ({ page }) => {
 	await expect(p.getByTestId("home")).toBeVisible();
 });
 
-When("I choose Investigate on Home for a service", async ({ page }) => {
+When("I open Home for a service", async ({ page }) => {
 	const service = await ensureService(page, SERVICE);
 	await visit(page, `/new?service=${service}`);
-	await page.getByTestId("composer-input").fill("/in");
-	await page.getByTestId("composer-slash-investigate").click();
+	await expect(page.getByTestId("composer-input")).toBeVisible();
 });
 
-Then(
-	"Home opens with Incident on and fits the screen without sideways scrolling",
-	async ({ page }) => {
-		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
-		const box = await page.getByTestId("home").boundingBox();
-		const width = page.viewportSize()?.width ?? 0;
-		expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
-		expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
-		const overflow = await page.evaluate(
-			() =>
-				document.documentElement.scrollWidth -
-				document.documentElement.clientWidth,
-		);
-		expect(overflow).toBeLessThanOrEqual(0);
-	},
-);
+Then("Home fits the screen without sideways scrolling", async ({ page }) => {
+	const box = await page.getByTestId("home").boundingBox();
+	const width = page.viewportSize()?.width ?? 0;
+	expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+	expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+	const overflow = await page.evaluate(
+		() =>
+			document.documentElement.scrollWidth -
+			document.documentElement.clientWidth,
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
+});
 
 When("I press Settings in the strip", async ({ page }) => {
 	await visit(page, "/new");

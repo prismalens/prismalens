@@ -10,9 +10,8 @@ import { investigateButton } from "./verb";
 /**
  * J17 / C10 — manual authorship.
  *
- * The journey a `pl up` user has when nothing is wired up yet: author an
- * incident by hand from Home, which investigates it. This is the first spec in the suite that drives a *write* path on the
- * incidents surface — `incidents.create` followed by `incidents.investigate`.
+ * An incident made through the API, with no alert behind it, and its
+ * conversation's investigate gate.
  *
  * The harness precondition is stubbed at the route level, not through the
  * settings UI: it belongs to C6's gate, not to this journey, and there is no
@@ -53,45 +52,6 @@ async function serveRunnableSelection(page: Page): Promise<void> {
 
 test.describe("C10 — manual authorship without an alert source", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
-
-	test("creates an incident by hand and starts an investigation from it", async ({
-		page,
-	}) => {
-		const title = `Checkout latency spike ${Date.now()}`;
-
-		// 0. Precondition: the gate reports a runnable harness (#520).
-		await serveRunnableSelection(page);
-
-		// 2. Home with Incident on creates the incident, then investigates it with the
-		//    same words: the investigate call must accept an incident with zero alerts.
-		await page.goto("/new?incident=true&none=true");
-		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
-			"aria-pressed",
-			"true",
-			{ timeout: 15_000 },
-		);
-		const investigate = page.waitForRequest(
-			(req) =>
-				/\/api\/incidents\/[^/]+\/investigate$/.test(req.url()) &&
-				req.method() === "POST",
-		);
-		const box = page.getByTestId("composer-input");
-		await box.fill(`${title}\nLatency started after the 14:00 deploy.`);
-		await expect(page.getByTestId("composer-send")).toBeEnabled();
-		await box.press("Enter");
-		expect((await investigate).postDataJSON()).toMatchObject({
-			brief: `${title}\nLatency started after the 14:00 deploy.`,
-		});
-
-		// 3. An investigation exists and the app stays on the incident, now
-		//    pointed at it — the Conversation URL carries `?thread=<id>`
-		//    with the selected run ID.
-		await expect(page).toHaveURL(
-			/\/incidents\/[0-9a-f-]{36}\/conversation\?thread=[0-9a-f-]{36}$/,
-			{ timeout: 20_000 },
-		);
-		await expect(page.getByTestId("crumb-incident")).toHaveText(title);
-	});
 
 	/**
 	 * The server can still refuse a run the readiness gate reported as runnable —
@@ -160,53 +120,6 @@ test.describe("C10 — manual authorship without an alert source", () => {
 	});
 
 	/**
-	 * Design evidence for the frontend gate (AGENTS.md). Captures the changed
-	 * surfaces in both themes plus the empty and error states, the same way
-	 * #237's `single-origin.spec.ts` captures the artifact's.
-	 */
-	test("design evidence: both themes and the error state", async ({ page }) => {
-		await serveRunnableSelection(page);
-		// New thread with Incident on, light.
-		await page.goto("/new?incident=true&none=true");
-		await page.evaluate(() => {
-			document.cookie = "prismalens-theme=light; path=/; max-age=31536000";
-		});
-		await page.reload();
-		await expect(page.locator("html")).toHaveClass(/light/);
-		await expect(page.getByTestId("new-thread-page")).toBeVisible();
-
-		// The same page, dark.
-		await page.evaluate(() => {
-			document.cookie = "prismalens-theme=dark; path=/; max-age=31536000";
-		});
-		await page.reload();
-		await expect(page.locator("html")).toHaveClass(/dark/);
-		await expect(page.getByTestId("new-thread-page")).toBeVisible();
-
-		// The error state: a create the API refuses is reported under the box,
-		// and the draft is left intact so it can be retried.
-		await page.route("**/api/incidents", async (route) => {
-			if (route.request().method() === "POST") {
-				await route.fulfill({
-					status: 500,
-					contentType: "application/json",
-					body: JSON.stringify({ message: "Internal server error" }),
-				});
-				return;
-			}
-			await route.fallback();
-		});
-		const box = page.getByTestId("composer-input");
-		await box.fill("An incident the server refuses");
-		await box.press("Enter");
-		await expect(page.getByTestId("composer-refusal")).toBeVisible({
-			timeout: 15_000,
-		});
-		await expect(box).toHaveText("An incident the server refuses");
-		await page.unroute("**/api/incidents");
-	});
-
-	/**
 	 * The investigate gate, asserted without touching global state. Stubbing the
 	 * settings response rather than clearing `activeProvider` keeps this
 	 * independent of whatever the other tests have configured — and of whether
@@ -246,24 +159,5 @@ test.describe("C10 — manual authorship without an alert source", () => {
 		await expect(page.getByTestId("composer-blocked")).toContainText(
 			NO_HARNESS_REASON,
 		);
-	});
-
-	test("cannot submit an incident with no title", async ({ page }) => {
-		// The box restores the stack's saved new:home draft after its read lands, over the
-		// fill below; a draft another test left would refill it (#1154).
-		await page.request.delete("/api/drafts/new%3Ahome");
-		await serveRunnableSelection(page);
-		await page.goto("/new?incident=true&none=true");
-		await page.getByTestId("composer-input").fill("");
-		const send = page.getByTestId("composer-send");
-		await expect(send).toBeDisabled({ timeout: 15_000 });
-
-		// Send stays disabled until the box holds real text, so the page cannot
-		// POST an incident the API would reject.
-		await page.getByTestId("composer-input").fill("   ");
-		await expect(send).toBeDisabled();
-
-		await page.getByTestId("composer-input").fill("Has a title now");
-		await expect(send).toBeEnabled();
 	});
 });
