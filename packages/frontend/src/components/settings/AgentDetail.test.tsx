@@ -694,11 +694,9 @@ describe("AgentDetail runtime and environment (#907)", () => {
 		await typeInto(value, "s3cret");
 		expect(addButton().disabled).toBe(false);
 		await act(async () => {
-			value
-				.closest("form")
-				?.dispatchEvent(
-					new Event("submit", { bubbles: true, cancelable: true }),
-				);
+			value.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+			);
 		});
 		expect(mutateSpy).toHaveBeenLastCalledWith(
 			{ env: { "claude-code": { MY_KEY: "s3cret" } } },

@@ -24,7 +24,13 @@ import {
 	Star,
 	X,
 } from "lucide-react";
-import { type FormEvent, type ReactElement, useRef, useState } from "react";
+import {
+	type FormEvent,
+	type ReactElement,
+	type SyntheticEvent,
+	useRef,
+	useState,
+} from "react";
 import { parse, quote } from "shell-quote";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -1038,7 +1044,8 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 	const agent = data?.harnesses.find((h) => h.id === id);
 	const label = agent?.label ?? id;
 	const vars = agent?.envVars ?? [];
-	const add = (e: FormEvent) => {
+	// Not a form: Add agent shows these rows inside its own form.
+	const add = (e: SyntheticEvent) => {
 		e.preventDefault();
 		const key = name.trim();
 		if (!ENV_NAME.test(key)) {
@@ -1123,7 +1130,12 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 						meta="Adding a name that is already set replaces its value."
 						stackOnPhone
 						trailing={
-							<form onSubmit={add} className="flex items-center gap-2">
+							<div
+								className="flex items-center gap-2"
+								onKeyDown={(e) => {
+									if (e.key === "Enter" && !e.nativeEvent.isComposing) add(e);
+								}}
+							>
 								<Input
 									value={name}
 									onChange={(e) => setName(e.target.value)}
@@ -1145,7 +1157,8 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 									data-testid="env-value"
 								/>
 								<Button
-									type="submit"
+									type="button"
+									onClick={add}
 									variant="secondary"
 									size="sm"
 									disabled={!name.trim() || !value || update.isPending}
@@ -1153,7 +1166,7 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 								>
 									Add variable
 								</Button>
-							</form>
+							</div>
 						}
 						below={
 							error ? (

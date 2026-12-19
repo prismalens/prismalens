@@ -28,9 +28,15 @@ vi.mock("@/components/ui/dialog", async (actual) => {
 	return {
 		...(await actual<object>()),
 		Dialog: Pass,
-		DialogContent: ({ children, ...props }: React.ComponentProps<"div">) => (
-			<div {...props}>{children}</div>
-		),
+		DialogContent: ({
+			children,
+			onOpenAutoFocus: _open,
+			onCloseAutoFocus: _close,
+			...props
+		}: React.ComponentProps<"div"> & {
+			onOpenAutoFocus?: unknown;
+			onCloseAutoFocus?: unknown;
+		}) => <div {...props}>{children}</div>,
 		DialogDescription: Pass,
 		DialogHeader: Pass,
 		DialogTitle: ({ children }: { children?: React.ReactNode }) => (
