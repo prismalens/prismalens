@@ -90,6 +90,29 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 });
 
+const forks = async (t: MenuThread) => {
+	await ids(t);
+	return surfaceEntries("thread.row", "context", ctx).flatMap((e) =>
+		"separator" in e || !["fork", "aside"].includes(e.id)
+			? []
+			: [[e.id, e.disabled ?? false, e.why ?? null]],
+	);
+};
+
+// The API refuses to fork a thread with an incident until pass C retires the case conversation.
+describe("a row's menu forks only a thread with no case or schedule", () => {
+	it("offers Fork here and Side question on a plain thread, and turns both off with why on a case's thread", async () => {
+		expect(await forks(thread())).toEqual([
+			["fork", false, null],
+			["aside", false, null],
+		]);
+		expect(await forks(thread({ incidentId: "inc-1" }))).toEqual([
+			["fork", true, "Not on incident threads"],
+			["aside", true, "Not on incident threads"],
+		]);
+	});
+});
+
 describe("a row's menu settles and unsettles as its row does", () => {
 	it("offers Settle on an idle row, and not on a row asking a question or an approval", async () => {
 		expect(await ids(thread())).toContain("settle");
