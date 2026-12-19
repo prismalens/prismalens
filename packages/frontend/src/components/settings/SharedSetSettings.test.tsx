@@ -9,7 +9,7 @@ import type {
 	SharedSource,
 } from "@prismalens/contracts";
 import type React from "react";
-import { act } from "react";
+import { act, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -17,6 +17,7 @@ import {
 	SharedSetSettings,
 	SharedSetView,
 	ShareServerForm,
+	type ShareState,
 } from "./SharedSetSettings";
 
 const live = vi.hoisted(() => ({
@@ -185,6 +186,26 @@ const type = async (id: string, value: string) => {
 const approveDisabled = () =>
 	(byId("share-approve") as HTMLButtonElement).disabled;
 
+// The dialog's Approve; the form alone only reports whether it is ready.
+let shareState: ShareState = { ready: false, approve: () => false };
+let redrawApprove = () => {};
+const onShareState = (next: ShareState) => {
+	shareState = next;
+	redrawApprove();
+};
+function ApproveStandIn() {
+	const [, redraw] = useReducer((n: number) => n + 1, 0);
+	redrawApprove = redraw;
+	return (
+		<button
+			type="button"
+			data-testid="share-approve"
+			disabled={!shareState.ready}
+			onClick={() => shareState.approve()}
+		/>
+	);
+}
+
 const renderForm = async (
 	source: SharedSource,
 	preview: SharedServerPreview,
@@ -192,23 +213,25 @@ const renderForm = async (
 ) => {
 	await act(async () =>
 		root.render(
-			<ShareServerForm
-				sources={[
-					{ ...stdioSource, transport: "stdio" },
-					{ ...httpSource, transport: "http" },
-				]}
-				agents={AGENTS}
-				labelOf={labelOf}
-				initial={source}
-				replace={replace}
-				preview={preview}
-				previewing={false}
-				onPick={onPick}
-				onReveal={onReveal}
-				onApprove={onApprove}
-				pending={false}
-				error={null}
-			/>,
+			<>
+				<ShareServerForm
+					sources={[
+						{ ...stdioSource, transport: "stdio" },
+						{ ...httpSource, transport: "http" },
+					]}
+					agents={AGENTS}
+					labelOf={labelOf}
+					initial={source}
+					replace={replace}
+					preview={preview}
+					previewing={false}
+					onPick={onPick}
+					onReveal={onReveal}
+					onApprove={onApprove}
+					onState={onShareState}
+				/>
+				<ApproveStandIn />
+			</>,
 		),
 	);
 };

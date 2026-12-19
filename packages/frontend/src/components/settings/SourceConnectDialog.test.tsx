@@ -24,6 +24,9 @@ vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
 	}),
 	useConnectSource: () => ({
 		mutate: connectMutate,
+		// Settles as the test's connectMutate answers through onSuccess.
+		mutateAsync: (draft: unknown) =>
+			new Promise((onSuccess) => connectMutate(draft, { onSuccess })),
 		reset: vi.fn(),
 		isPending: false,
 		error: null,

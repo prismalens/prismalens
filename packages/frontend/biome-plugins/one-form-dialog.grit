@@ -1,0 +1,9 @@
+// A dialog the person fills in is shared/FormDialog (design/GUIDELINES.md "Dialogs"): it owns
+// Cancel, the submit, Discard changes, the working state and the failure. Files whose footer
+// is not a form's are excluded in biome.json by name.
+language js
+
+JsxReferenceIdentifier() as $id where {
+	$id <: `DialogFooter`,
+	register_diagnostic(span=$id, message="A dialog's buttons are shared/FormDialog's footer; a confirm is shared/Confirm.")
+}

@@ -50,7 +50,7 @@ async function open(over: Partial<typeof preview> = {}, suggested = "x") {
 		},
 	);
 	await vi.waitFor(() =>
-		expect(document.body.querySelector("form")).not.toBeNull(),
+		expect(document.body.querySelector('[role="checkbox"]')).not.toBeNull(),
 	);
 	return { app, sent };
 }

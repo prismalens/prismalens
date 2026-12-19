@@ -62,7 +62,8 @@ vi.mock("@/lib/api/hooks", () => ({
 	useUpdateConnection: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
-vi.mock("@/components/ui/dialog", () => ({
+vi.mock("@/components/ui/dialog", async (actual) => ({
+	...(await actual<object>()),
 	Dialog: ({ children }: { children: React.ReactNode }) => children,
 	DialogContent: (props: {
 		children: React.ReactNode;
@@ -76,6 +77,7 @@ vi.mock("@/components/ui/dialog", () => ({
 	DialogTitle: ({ children }: { children: React.ReactNode }) => children,
 	DialogDescription: ({ children }: { children: React.ReactNode }) => children,
 	DialogFooter: ({ children }: { children: React.ReactNode }) => children,
+	DialogBody: ({ children }: { children: React.ReactNode }) => children,
 }));
 
 describe("ConnectionFormDialog (f13)", () => {
@@ -88,21 +90,6 @@ describe("ConnectionFormDialog (f13)", () => {
 		const available = filterAvailableTemplates(templates, []);
 
 		expect(available.map((t) => t.name)).toEqual(["Alertmanager", "Prometheus"]);
-	});
-
-	it("leaves outside dismissal to the dialog primitive (#776 review)", () => {
-		renderToStaticMarkup(
-			React.createElement(ConnectionFormDialog, {
-				open: true,
-				onOpenChange: vi.fn(),
-				mode: "create",
-			}),
-		);
-
-		// A custom handler closed the form when the provider Select took focus;
-		// Radix's own backdrop dismissal is covered in e2e connection-dialog.spec.ts.
-		expect(capturedContentProps.onPointerDownOutside).toBeUndefined();
-		expect(capturedContentProps.onInteractOutside).toBeUndefined();
 	});
 
 	it("shows edit-env-change warning when address change alters env token application (case 5)", () => {

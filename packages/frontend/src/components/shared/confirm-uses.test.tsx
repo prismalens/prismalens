@@ -842,7 +842,8 @@ describe("every Confirm use has a row", () => {
 		);
 		const found: Record<string, number> = {};
 		for (const [path, text] of Object.entries(sources)) {
-			if (/\.test\.tsx$/.test(path)) continue;
+			// FormDialog's one Confirm is its Discard changes, held by FormDialog.test.tsx.
+			if (/\.test\.tsx$|shared\/FormDialog\.tsx$/.test(path)) continue;
 			const count = text.match(/<Confirm\b/g)?.length ?? 0;
 			if (count) found[path.replace("/src/", "")] = count;
 		}

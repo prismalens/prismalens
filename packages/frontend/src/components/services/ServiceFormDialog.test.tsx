@@ -17,6 +17,24 @@ vi.mock("@/lib/api/hooks", () => ({
 	useAddRepositorySource: () => ({ ...idle, mutateAsync: addSource }),
 }));
 
+vi.mock("../projects/AddProjectDialog", () => ({
+	BrowseButton: ({
+		onPick,
+		testId,
+	}: {
+		onPick: (path: string) => void;
+		testId?: string;
+	}) => (
+		<button
+			type="button"
+			data-testid={testId}
+			onClick={() => onPick("/tmp/demo-shop")}
+		>
+			Browse
+		</button>
+	),
+}));
+
 const typeInto = (el: HTMLInputElement | null, value: string) => {
 	if (!el) throw new Error("no input");
 	const set = Object.getOwnPropertyDescriptor(
@@ -70,5 +88,42 @@ describe("ServiceFormDialog save mark (#1020)", () => {
 		expect(
 			document.querySelector("[data-ring]")?.getAttribute("data-ring"),
 		).toBe("failed");
+	});
+});
+
+describe("ServiceFormDialog discard", () => {
+	it("asks Discard changes? on Escape after a folder is chosen with Browse", async () => {
+		const host = document.createElement("div");
+		document.body.append(host);
+		const root = createRoot(host);
+		try {
+			act(() =>
+				root.render(<ServiceFormDialog open onOpenChange={() => {}} />),
+			);
+			await act(async () => {
+				document
+					.querySelector<HTMLElement>(
+						'[data-testid="service-repository-browse"]',
+					)
+					?.click();
+			});
+			expect(
+				document.querySelector<HTMLInputElement>(
+					'[data-testid="service-repository-input"]',
+				)?.value,
+			).toBe("/tmp/demo-shop");
+			await act(async () => {
+				document.activeElement?.dispatchEvent(
+					new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+				);
+			});
+			expect(document.querySelector("[role=alertdialog]")).not.toBeNull();
+			expect(
+				document.querySelector("[role=alertdialog]")?.textContent,
+			).toContain("Discard changes?");
+		} finally {
+			act(() => root.unmount());
+			host.remove();
+		}
 	});
 });

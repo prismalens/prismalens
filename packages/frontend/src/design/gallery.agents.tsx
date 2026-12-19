@@ -210,8 +210,7 @@ export const agentsGallery: GallerySection[] = [
 					onPick={noop}
 					onReveal={async () => "server.js"}
 					onApprove={noop}
-					pending={false}
-					error={null}
+					onState={noop}
 				/>
 			</div>
 		),

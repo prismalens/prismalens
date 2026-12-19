@@ -451,6 +451,8 @@ describe("Add agent after a reset (#1180)", () => {
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
 			);
 		});
+		// The typed command asks before it is dropped.
+		await click("add-agent-dialog-discard-ok");
 		expect(q("add-agent-dialog")).toBeNull();
 		await click("reopen");
 		expect(q("acp-registry")).not.toBeNull();
@@ -547,6 +549,28 @@ describe("Add agent steps (#907)", () => {
 		expect(document.body.textContent).toContain(
 			"Only the owner can change what an agent runs.",
 		);
+	});
+});
+
+describe("Add agent discard after a step saved", () => {
+	it("closes on Escape at the next step when nothing was typed there", async () => {
+		const onOpenChange = vi.fn();
+		await act(async () =>
+			root.render(<AddAgentDialog open onOpenChange={onOpenChange} />),
+		);
+		await click("add-agent-tile-local");
+		await typeInto("add-agent-command", "/usr/bin/node");
+		await click("add-agent-next");
+		expect(mutateAsync).toHaveBeenCalledWith({
+			localAgent: { command: "/usr/bin/node", args: [] },
+		});
+		await act(async () => {
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		});
+		expect(document.querySelector("[role=alertdialog]")).toBeNull();
+		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 });
 

@@ -21,21 +21,29 @@ vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock("@/components/ui/dialog", () => {
+vi.mock("@/components/ui/dialog", async (actual) => {
 	const Pass = ({ children }: { children?: React.ReactNode }) => (
 		<>{children}</>
 	);
 	return {
+		...(await actual<object>()),
 		Dialog: Pass,
-		DialogContent: ({ children, ...props }: React.ComponentProps<"div">) => (
-			<div {...props}>{children}</div>
-		),
+		DialogContent: ({
+			children,
+			onOpenAutoFocus: _open,
+			onCloseAutoFocus: _close,
+			...props
+		}: React.ComponentProps<"div"> & {
+			onOpenAutoFocus?: unknown;
+			onCloseAutoFocus?: unknown;
+		}) => <div {...props}>{children}</div>,
 		DialogDescription: Pass,
 		DialogHeader: Pass,
 		DialogTitle: ({ children }: { children?: React.ReactNode }) => (
 			<h2>{children}</h2>
 		),
 		DialogFooter: Pass,
+		DialogBody: Pass,
 	};
 });
 
@@ -120,6 +128,10 @@ describe("ScriptDialog", () => {
 	async function settled(check: () => void) {
 		await act(async () => {
 			await vi.waitFor(check);
+			// FormDialog leaves its working state once the save settles; that render stays in act too.
+			await vi.waitFor(() =>
+				expect(document.querySelector('[aria-busy="true"]')).toBeNull(),
+			);
 			await new Promise((r) => setTimeout(r, 0));
 		});
 	}
@@ -329,7 +341,8 @@ describe("ScriptDialog", () => {
 
 		await settled(() =>
 			expect(
-				container.querySelector('[data-testid="script-error"]')?.textContent,
+				document.querySelector('[data-testid="script-dialog"] [role="alert"]')
+					?.textContent,
 			).toBe("Database error saving script"),
 		);
 		expect(onClose).not.toHaveBeenCalled();

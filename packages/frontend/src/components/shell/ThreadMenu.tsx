@@ -14,16 +14,10 @@ import { MoreHorizontal } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { setPageSurface } from "@/components/kit/active-surface";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
+import { FormDialog } from "@/components/shared/FormDialog";
 import { primeAside } from "@/components/thread/aside-bus";
 import { openNewThread } from "@/components/thread/composer/quote";
 import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { userMovedThreads } from "@/hooks/use-list-hold";
 import { useOperator } from "@/hooks/use-operator";
@@ -455,35 +449,24 @@ function RenameDialog({
 	const rename = useRenameThread();
 	const [value, setValue] = useState(thread.title ?? "");
 	return (
-		<Dialog open onOpenChange={(o) => !o && onClose()}>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>Rename thread</DialogTitle>
-				</DialogHeader>
-				<form
-					onSubmit={(e) => {
-						e.preventDefault();
-						const next = value.trim();
-						if (next) rename.mutate({ id: thread.id, title: next });
-						onClose();
-					}}
-					className="flex flex-col gap-3"
-				>
-					<Input
-						// biome-ignore lint/a11y/noAutofocus: the dialog opens for this one field.
-						autoFocus
-						aria-label="Thread name"
-						value={value}
-						maxLength={80}
-						onChange={(e) => setValue(e.target.value)}
-					/>
-					<DialogFooter>
-						<Button type="submit" disabled={!value.trim()}>
-							Rename
-						</Button>
-					</DialogFooter>
-				</form>
-			</DialogContent>
-		</Dialog>
+		<FormDialog
+			open
+			onOpenChange={(o) => !o && onClose()}
+			title="Rename thread"
+			submitLabel="Rename"
+			submitDisabled={!value.trim()}
+			dirty={value !== (thread.title ?? "")}
+			onSubmit={() =>
+				rename.mutateAsync({ id: thread.id, title: value.trim() })
+			}
+			testId="rename-dialog"
+		>
+			<Input
+				aria-label="Thread name"
+				value={value}
+				maxLength={80}
+				onChange={(e) => setValue(e.target.value)}
+			/>
+		</FormDialog>
 	);
 }
