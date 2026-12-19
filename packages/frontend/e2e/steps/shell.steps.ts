@@ -5,7 +5,13 @@ import { join } from "node:path";
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
 import { Given, Then, When } from "./fixtures";
-import { ensureService, FIRST_PAINT, storedAlertCase, visit } from "./product";
+import {
+	detail,
+	ensureService,
+	FIRST_PAINT,
+	storedAlertCase,
+	visit,
+} from "./product";
 
 interface World {
 	/** The page the scenario is on, when a step opened a fresh tab. */
@@ -105,13 +111,15 @@ Then(
 
 Then("the sidebar lists INC-1", async ({ page }) => {
 	const incident = world(page).incident;
-	// A row is found by where it goes: the incident, at its run (#1020).
+	if (!incident) throw new Error("No incident was made");
+	// A row is found by where it goes: the run's own thread page (#1020).
+	const runs = (await detail(page, incident.id)).investigations ?? [];
+	expect(runs.length).toBe(1);
 	await expect(
 		page
 			.getByTestId("sidebar")
 			.getByTestId("thread-list")
-			.locator(`a[href^="/incidents/${incident?.id}/"]`)
-			.first(),
+			.locator(`a[href="/threads/${runs[0]?.id}"]`),
 	).toBeVisible();
 });
 
