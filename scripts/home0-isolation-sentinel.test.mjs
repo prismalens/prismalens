@@ -7,6 +7,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	rmSync,
 	writeFileSync,
@@ -40,37 +41,90 @@ function runNode(script, args, extraEnv = {}) {
 	});
 }
 
-const PACKAGES = [
-	"packages/@prismalens/agent-adapters",
-	"packages/@prismalens/agent-host",
-	"packages/@prismalens/auth",
-	"packages/@prismalens/config",
-	"packages/@prismalens/contracts",
-	"packages/@prismalens/database",
-	"packages/@prismalens/engine",
-	"packages/@prismalens/integrations",
-	"packages/@prismalens/logger",
-	"packages/@prismalens/providers",
-	"packages/@prismalens/registry",
-	"packages/api",
-	"packages/cli",
-	"packages/desktop",
-	"packages/frontend",
-];
+// Every workspace package that depends on vitest, found from disk so a new one cannot be missed.
+const PACKAGES = ["packages", "packages/@prismalens"].flatMap((parent) =>
+	readdirSync(join(ROOT, parent), { withFileTypes: true })
+		.filter((d) => d.isDirectory() && !d.name.startsWith("@"))
+		.map((d) => `${parent}/${d.name}`)
+		.filter((pkg) => {
+			const manifest = join(ROOT, pkg, "package.json");
+			if (!existsSync(manifest)) return false;
+			const json = JSON.parse(readFileSync(manifest, "utf8"));
+			return "vitest" in { ...json.dependencies, ...json.devDependencies };
+		}),
+);
 
 test("vitest.home.global.mts and vitest.home.setup.mts exist at repo root (§5)", () => {
 	assert.equal(existsSync(join(ROOT, "vitest.home.global.mts")), true);
 	assert.equal(existsSync(join(ROOT, "vitest.home.setup.mts")), true);
 });
 
+test("the package scan finds the api, desktop and config packages", () => {
+	for (const pkg of [
+		"packages/api",
+		"packages/desktop",
+		"packages/@prismalens/config",
+	])
+		assert.ok(PACKAGES.includes(pkg), `${pkg} not in ${PACKAGES.join(", ")}`);
+});
+
 for (const pkg of PACKAGES) {
-	test(`${pkg}/vitest.config.ts wires the home isolation harness (§5)`, () => {
+	test(`${pkg}/vitest.config.ts runs the shared home setup in every setupFiles list (§5)`, () => {
 		const cfgPath = join(ROOT, pkg, "vitest.config.ts");
 		assert.equal(existsSync(cfgPath), true, `missing ${cfgPath}`);
 		const text = readFileSync(cfgPath, "utf8");
-		assert.match(text, /vitest\.home/);
+		const lists = [...text.matchAll(/setupFiles:\s*\[([^\]]*)\]/g)].map(
+			(m) => m[1],
+		);
+		assert.notEqual(lists.length, 0, `${cfgPath} has no setupFiles`);
+		for (const list of lists)
+			assert.match(list, /["'](\.\.\/)+vitest\.home\.setup\.mts["']/);
+		assert.match(
+			text,
+			/globalSetup:\s*\[\s*["'](\.\.\/)+vitest\.home\.global\.mts["']/,
+		);
 	});
 }
+
+test("vitest.home.setup.mts points HOME, USERPROFILE, APPDATA, LOCALAPPDATA, the XDG dirs and os.homedir() at existing folders under the run root", () => {
+	const root = mkdtempSync(join(scratch, "os-home-"));
+	const keys = [
+		"HOME",
+		"USERPROFILE",
+		"APPDATA",
+		"LOCALAPPDATA",
+		"XDG_CONFIG_HOME",
+		"XDG_DATA_HOME",
+		"XDG_STATE_HOME",
+		"XDG_CACHE_HOME",
+	];
+	const probe = `import(${JSON.stringify(pathToFileURL(join(ROOT, "vitest.home.setup.mts")).href)}).then(async () => { const os = await import("node:os"); const keys = ${JSON.stringify(keys)}; console.log(JSON.stringify({ ...Object.fromEntries(keys.map((k) => [k, process.env[k]])), homedir: os.homedir() })); });`;
+	const r = spawnSync(process.execPath, ["--import", TSX_IMPORT, "-e", probe], {
+		cwd: ROOT,
+		env: { ...process.env, PRISMALENS_TEST_ROOT: root },
+		encoding: "utf8",
+		timeout: 15_000,
+		windowsHide: true,
+	});
+	assert.equal(r.status, 0, r.stderr);
+	const got = JSON.parse(r.stdout.trim());
+	const home = got.HOME;
+	assert.match(home, /[\\/]os-home-[^\\/]+$/);
+	assert.equal(dirname(home), root);
+	assert.deepEqual(got, {
+		HOME: home,
+		USERPROFILE: home,
+		APPDATA: join(home, "AppData", "Roaming"),
+		LOCALAPPDATA: join(home, "AppData", "Local"),
+		XDG_CONFIG_HOME: join(home, ".config"),
+		XDG_DATA_HOME: join(home, ".local", "share"),
+		XDG_STATE_HOME: join(home, ".local", "state"),
+		XDG_CACHE_HOME: join(home, ".cache"),
+		homedir: home,
+	});
+	for (const key of keys)
+		assert.equal(existsSync(got[key]), true, `${key} ${got[key]} missing`);
+});
 
 test("vitest.home.setup.mts throws when PRISMALENS_TEST_ROOT is unset (§5)", () => {
 	const env = { ...process.env };
