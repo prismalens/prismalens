@@ -183,6 +183,46 @@ describe("PrView finish: merge a clean pull request", () => {
 		expect(dialog()).toBeNull();
 	});
 
+	it("an uncertain enable-auto-merge stays visible when checks pass mid-flight and Check result retries the original enable with its method and key", async () => {
+		const sent: Record<string, unknown>[] = [];
+		let answer: "uncertain" | "confirmed" = "uncertain";
+		const api = {
+			"threads.prFinish": (req: ApiRequest) => {
+				sent.push(body(req));
+				return { state: answer };
+			},
+		};
+		const waiting: PullRequestView = {
+			...mergeable,
+			checks: { state: "pending", total: 3, failed: 0, pending: 1 },
+			mergeMethods: ["squash", "rebase"],
+			canAutoMerge: true,
+			autoMerge: false,
+		};
+		await show(waiting, api);
+		await act(async () => button("Enable auto-merge")?.click());
+		await settle();
+		await confirm();
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.action).toBe("enable");
+		expect(sent[0]?.method).toBe("squash");
+
+		await show({ ...waiting, checks: mergeable.checks });
+		await settle();
+		expect(dialog()).not.toBeNull();
+		expect(dialog()?.textContent).toContain(
+			"The host has not confirmed this change. Check the result before trying again.",
+		);
+		expect(ok()?.textContent).toBe("Check result");
+
+		answer = "confirmed";
+		await confirm();
+		expect(sent).toHaveLength(2);
+		expect(sent[1]).toEqual(sent[0]);
+		expect(String(sent[0]?.confirmKey)).toMatch(UUID);
+		expect(dialog()).toBeNull();
+	});
+
 	it("cancelling and confirming again mints a new key", async () => {
 		const keys: string[] = [];
 		await show(mergeable, {

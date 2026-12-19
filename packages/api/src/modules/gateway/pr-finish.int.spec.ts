@@ -55,13 +55,13 @@ const names = async (g: GatewayService, token?: string) =>
 	((await body(await g.serve(RUN, rpc("tools/list", {}, token)))).result.tools as { name: string }[]).map((t) => t.name);
 
 describe("pl_pr_finish through the gateway", () => {
-	it("is served only when the thread supports pull requests", async () => {
+	it("is served whether or not the thread has a checkout that supports pull request creation", async () => {
 		const on = gateway({ supportsPr: async () => true });
 		const onEntry = await on.lease(RUN, "prismalens-abcdefgh23");
 		expect(await names(on, onEntry?.token)).toContain("pl_pr_finish");
 		const off = gateway({ supportsPr: async () => false });
 		const offEntry = await off.lease(RUN, "prismalens-abcdefgh23");
-		expect(await names(off, offEntry?.token)).not.toContain("pl_pr_finish");
+		expect(await names(off, offEntry?.token)).toContain("pl_pr_finish");
 	});
 
 	it("passes the input, without an id, to finish with the run's id and answers its value", async () => {

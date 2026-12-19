@@ -598,7 +598,13 @@ export async function openRequest(
 				". Retrying is safe: it looks for an existing request first.",
 		);
 	};
-	const pr = existing ?? (await create().catch(recover));
+	let created = !existing;
+	const pr =
+		existing ??
+		(await create().catch((error) => {
+			created = false;
+			return recover(error);
+		}));
 	const link = github || bitbucket ? pr.html_url : pr.web_url;
 	if (!link)
 		throw new GitActionError(
@@ -606,6 +612,7 @@ export async function openRequest(
 		);
 	return {
 		link,
+		created,
 		notice: existing
 			? " Existing request linked. Its title, body and " +
 				(existing.draft ? "draft" : "review") +
@@ -711,7 +718,11 @@ export async function finishGitlab(
 		body: JSON.stringify(
 			cancel
 				? {}
-				: { sha: input.headSha, auto_merge: input.action === "enable" },
+				: {
+						sha: input.headSha,
+						auto_merge: input.action === "enable",
+						squash: false,
+					},
 		),
 	});
 	if (!response.ok) throw await writeRefusal(response);
@@ -724,31 +735,5 @@ export async function finishGitlab(
 		throw new HostWriteError(
 			"unreachable",
 			"Check the merge request on the host.",
-		);
-}
-
-export async function mergeBitbucket(
-	run: NonNullable<GitCredential["twg"]>,
-	repo: string,
-	n: number,
-	input: PrFinishInput,
-) {
-	const result = await run([
-		"prs",
-		"merge",
-		"--pull-request",
-		String(n),
-		"--merge-strategy",
-		input.method === "merge" ? "merge_commit" : "squash",
-		"--wait",
-		"--wait-timeout",
-		"10",
-		"--repo",
-		repo,
-	]);
-	if (obj(result).state !== "MERGED")
-		throw new HostWriteError(
-			"unreachable",
-			"Check the merge result on Bitbucket.",
 		);
 }

@@ -1,26 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Finishing a Bitbucket pull request through the public adapter and the `twg` reader. */
+/** Reading a Bitbucket pull request through the public adapter and the `twg` reader; the adapter offers no merge. */
 
-import type { PrDetail, PrFinishInput } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
 import { bitbucket, twgReads } from "./bitbucket.js";
 
 const HEAD = "d43c4e3ad3c34332c803a568f85f116e3ee58f19";
-const UUID = "2f1d7c0e-5c4b-4a77-9a55-6d3f1f0a9e10";
 const REPO = "team/repo";
-
-const input = (method: PrFinishInput["method"] = "squash"): PrFinishInput => ({
-	id: UUID,
-	prId: UUID,
-	headSha: HEAD,
-	account: "alice",
-	baseRef: "main",
-	method,
-	action: "merge",
-	confirmKey: UUID,
-});
 
 const check = (
 	type: string,
@@ -62,7 +49,6 @@ function cli(answers: {
 	doctor?: unknown;
 	get?: unknown;
 	mergeability?: unknown;
-	merge?: unknown;
 }) {
 	const calls: string[][] = [];
 	const run = async (args: string[]): Promise<unknown> => {
@@ -71,7 +57,6 @@ function cli(answers: {
 		if (args[0] === "prs" && args[1] === "get") return answers.get ?? null;
 		if (args[0] === "prs" && args[1] === "mergeability")
 			return answers.mergeability ?? null;
-		if (args[0] === "prs" && args[1] === "merge") return answers.merge ?? null;
 		throw new Error("unexpected twg call: " + args.join(" "));
 	};
 	return { calls, run, req: twgReads(REPO, run) };
@@ -102,7 +87,7 @@ describe("bitbucket viewer through twg", () => {
 });
 
 describe("bitbucket merge permission and strategies", () => {
-	it("allows merging when every required check passes and lists the destination's strategies", async () => {
+	it("offers no merge method although every required check passes and the destination lists strategies", async () => {
 		const { req, calls } = cli({
 			doctor: doctorOk,
 			get: pullRequest(),
@@ -111,7 +96,7 @@ describe("bitbucket merge permission and strategies", () => {
 		const read = await bitbucket.read(req, REPO, 12, {});
 		expect(read.detail.canMerge).toBe(true);
 		expect(read.detail.complete).toBe(true);
-		expect(read.detail.mergeMethods).toEqual(["merge", "squash"]);
+		expect(read.detail.mergeMethods).toEqual([]);
 		expect(calls).toContainEqual(["prs", "mergeability", "12", "--repo", REPO]);
 	});
 
@@ -180,47 +165,8 @@ describe("bitbucket merge permission and strategies", () => {
 	});
 });
 
-describe("bitbucket finish", () => {
-	const detail = {
-		canMerge: true,
-		complete: true,
-		mergeMethods: ["merge", "squash"],
-	} as PrDetail;
-	const base = "https://api.bitbucket.org/2.0";
-
-	it("merges with the chosen strategy and waits for the host", async () => {
-		const { req, calls } = cli({ merge: { state: "MERGED" } });
-		await bitbucket.finish?.(req, REPO, 12, input("squash"), detail, base);
-		expect(calls).toEqual([
-			[
-				"prs",
-				"merge",
-				"--pull-request",
-				"12",
-				"--merge-strategy",
-				"squash",
-				"--wait",
-				"--wait-timeout",
-				"10",
-				"--repo",
-				REPO,
-			],
-		]);
-	});
-
-	it("names Bitbucket's merge_commit strategy for a plain merge", async () => {
-		const { req, calls } = cli({ merge: { state: "MERGED" } });
-		await bitbucket.finish?.(req, REPO, 12, input("merge"), detail, base);
-		expect(calls[0]?.slice(4, 6)).toEqual(["--merge-strategy", "merge_commit"]);
-	});
-
-	it("reports a pull request that is still open after the merge as unreachable", async () => {
-		const { req } = cli({ merge: { state: "OPEN" } });
-		await expect(
-			bitbucket.finish?.(req, REPO, 12, input("squash"), detail, base),
-		).rejects.toMatchObject({
-			failure: "unreachable",
-			message: "Check the merge result on Bitbucket.",
-		});
+describe("bitbucket finish capability", () => {
+	it("has none, so no merge command can be built", () => {
+		expect(bitbucket.finish).toBeUndefined();
 	});
 });

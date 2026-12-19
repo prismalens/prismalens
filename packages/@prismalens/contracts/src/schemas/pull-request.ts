@@ -274,12 +274,14 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 		nodeId: z.string().max(300).optional(),
 		openedHere: z.boolean().optional(),
 		settlePending: z.boolean().optional(),
-		finishReceipt: z
+		finishReceipts: z
 			.object({
 				key: z.string(),
 				signature: z.string(),
 				confirmed: z.boolean(),
+				stateOnly: z.boolean().optional(),
 			})
+			.array()
 			.optional(),
 		complete: z.boolean().optional(),
 		stale: z.boolean().optional(),
@@ -614,7 +616,10 @@ export function prFinishActions(
 		: [];
 }
 export const PrFinishResultSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({ state: z.enum(["confirmed", "uncertain"]) }),
+	z.object({
+		state: z.enum(["confirmed", "uncertain"]),
+		stateOnly: z.boolean().optional(),
+	}),
 );
 
 export type PrFinishResult = z.infer<typeof PrFinishResultSchema>;

@@ -49,7 +49,7 @@ const SUBJECT: Partial<Record<PlToolName, (i: Input) => string | null>> = {
 	pl_thread_read: (i) => str(i.threadId),
 	pl_thread_title: (i) => quoted(str(i.title)),
 	pl_pr_create: prSubject,
-	pl_pr_update: prSubject,
+	pl_pr_update: (i) => prSubject(asInput(i.change)),
 	pl_pr_finish: prSubject,
 	pl_pr_link: prSubject,
 	pl_pr_watch: prSubject,

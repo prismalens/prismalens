@@ -5,7 +5,6 @@
 import { NO_CHECKS, PR_HOST_TERMS } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import type { GitCredential } from "../../../core/harness/git-credential.js";
-import { mergeBitbucket } from "../git-host-write.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
@@ -167,51 +166,53 @@ export function twgReads(
 }
 
 const readBitbucket: CodeHostAdapter["read"] = async (req, repo, n, cache) => {
-	const pull = await cachedGet<
-		Awaited<ReturnType<CodeHostAdapter["read"]>> & { strategies: unknown[] }
-	>(req, pulls(repo) + "/" + n, cache, (body) => {
-		const p = obj(body),
-			source = obj(p.source),
-			dest = obj(p.destination);
-		const headRef = str(obj(source.branch).name),
-			baseRef = str(obj(dest.branch).name);
-		const author = person(
-			login(p.author),
-			obj(obj(obj(p.author).links).avatar).href,
-		);
-		const participants = arr(p.participants).map(obj);
-		return {
-			strategies: arr(obj(dest.branch).merge_strategies),
-			title: str(p.title),
-			state:
-				p.state === "MERGED"
-					? "merged"
-					: p.state === "DECLINED" || p.state === "SUPERSEDED"
-						? "closed"
-						: p.state === "OPEN"
-							? p.draft
-								? "draft"
-								: "open"
-							: "unknown",
-			review: participants.some((x) => x.state === "changes_requested")
-				? "changes_requested"
-				: participants.some((x) => x.approved === true)
-					? "approved"
-					: "unknown",
-			checks: NO_CHECKS,
-			conflicts: null,
-			detail: {
-				complete: false,
-				...branchPair(headRef, baseRef),
-				...(author ? { author } : {}),
-			},
-			headSha: str(obj(source.commit).hash),
-			headRef,
-			baseRef,
-			headRepo: str(obj(source.repository).full_name),
-		};
-	});
-	const { strategies, ...read } = pull;
+	const read = await cachedGet<Awaited<ReturnType<CodeHostAdapter["read"]>>>(
+		req,
+		pulls(repo) + "/" + n,
+		cache,
+		(body) => {
+			const p = obj(body),
+				source = obj(p.source),
+				dest = obj(p.destination);
+			const headRef = str(obj(source.branch).name),
+				baseRef = str(obj(dest.branch).name);
+			const author = person(
+				login(p.author),
+				obj(obj(obj(p.author).links).avatar).href,
+			);
+			const participants = arr(p.participants).map(obj);
+			return {
+				title: str(p.title),
+				state:
+					p.state === "MERGED"
+						? "merged"
+						: p.state === "DECLINED" || p.state === "SUPERSEDED"
+							? "closed"
+							: p.state === "OPEN"
+								? p.draft
+									? "draft"
+									: "open"
+								: "unknown",
+				review: participants.some((x) => x.state === "changes_requested")
+					? "changes_requested"
+					: participants.some((x) => x.approved === true)
+						? "approved"
+						: "unknown",
+				checks: NO_CHECKS,
+				conflicts: null,
+				detail: {
+					complete: false,
+					...branchPair(headRef, baseRef),
+					...(author ? { author } : {}),
+				},
+				headSha: str(obj(source.commit).hash),
+				headRef,
+				baseRef,
+				headRepo: str(obj(source.repository).full_name),
+			};
+		},
+	);
+
 	const run = twgClients.get(req);
 	if (!run || read.state !== "open" || !read.headSha) return read;
 	const answer = await run([
@@ -248,9 +249,6 @@ const readBitbucket: CodeHostAdapter["read"] = async (req, repo, n, cache) => {
 				(!(c.required || required.includes(String(c.type))) ||
 					c.status === "PASSED"),
 		);
-	const mergeMethods = (["merge", "squash"] as const).filter((m) =>
-		strategies.includes(m === "merge" ? "merge_commit" : m),
-	);
 	return {
 		...read,
 		review: read.review === "unknown" && canMerge ? "none" : read.review,
@@ -264,7 +262,8 @@ const readBitbucket: CodeHostAdapter["read"] = async (req, repo, n, cache) => {
 			...read.detail,
 			complete,
 			canMerge,
-			mergeMethods,
+			// twg 1.6.1 cannot bind a merge to the confirmed head.
+			mergeMethods: [],
 			mergeState: canMerge ? "clean" : complete ? "blocked" : "unknown",
 		},
 	};
@@ -280,20 +279,6 @@ export const bitbucket: CodeHostAdapter = {
 			: null,
 	webPath: (n) => "pull-requests/" + n,
 	read: readBitbucket,
-	async finish(req, repo, n, input, detail) {
-		const run = twgClients.get(req);
-		if (
-			!run ||
-			input.action !== "merge" ||
-			!detail.canMerge ||
-			!detail.mergeMethods?.includes(input.method)
-		)
-			throw new HostWriteError(
-				"rejected",
-				"Open this pull request in Bitbucket.",
-			);
-		return mergeBitbucket(run, repo, n, input);
-	},
 	readViewer: (req, cache) =>
 		cachedGet(req, "user", cache, login).catch(() => null),
 	async readHead(req, repo, _n, ref, cache) {

@@ -592,6 +592,13 @@ export const gitlab: CodeHostAdapter = {
 	},
 	webPath: (number) => `-/merge_requests/${number}`,
 	read: readGitlab,
+	readTarget: (req, repo, n) =>
+		cachedGet(
+			req,
+			`projects/${encodeURIComponent(repo)}/merge_requests/${n}`,
+			{},
+			(body) => str(obj(body).target_branch),
+		),
 	async finish(req, repo, number, input) {
 		return finishGitlab(req, repo, number, input);
 	},

@@ -404,10 +404,7 @@ export class GatewayService {
 			view: runView(
 				servedTo(this.tools, { ...scope, tree: tree.member }).filter(
 					(t) =>
-						(supportsPr ||
-							(t.name !== "pl_pr_create" &&
-								t.name !== "pl_pr_finish" &&
-								t.name !== "pl_pr_update")) &&
+						(supportsPr || t.name !== "pl_pr_create") &&
 						(!!repos?.length || t.name !== "pl_turn_revert") &&
 						(browser || !BROWSER_TOOLS.has(t.name)) &&
 						// "Never" also stops messaging between threads, though pl_thread_send is a record tool.

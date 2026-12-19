@@ -10,7 +10,10 @@ import { PullRequestsService } from "./pull-requests.service.js";
 vi.setConfig({ testTimeout: 5_000 });
 afterEach(() => vi.useRealTimers());
 
-type PrFinishResult = { state: "confirmed" | "uncertain" };
+type PrFinishResult = {
+	state: "confirmed" | "uncertain";
+	stateOnly?: boolean;
+};
 
 const RUN = "11111111-1111-4111-8111-111111111111";
 const KEY = "44444444-4444-4444-8444-444444444444";
@@ -132,7 +135,14 @@ function scriptedHost(script: {
 
 async function setup(
 	host: ReturnType<typeof scriptedHost>,
-	opts: { token?: boolean; otherOpenPr?: boolean; openedHere?: boolean } = {},
+	opts: {
+		token?: boolean;
+		otherOpenPr?: boolean;
+		openedHere?: boolean;
+		thread?: Record<string, unknown>;
+		wakes?: Record<string, unknown>[];
+		cronJobs?: Record<string, unknown>[];
+	} = {},
 ) {
 	const db = fakeDb({
 		repositories: [
@@ -154,8 +164,11 @@ async function setup(
 				lastTurnOutcome: "answered",
 				error: null,
 				settledAt: null,
+				...opts.thread,
 			},
 		],
+		wakes: opts.wakes,
+		cronJobs: opts.cronJobs,
 		settings: [],
 	});
 	const credentials = {
@@ -196,7 +209,7 @@ async function setup(
 	const row = await db.pullRequest.create({ data: { ...base, url: PR_URL } });
 	if (opts.otherOpenPr)
 		await db.pullRequest.create({
-			data: { ...base, url: OTHER_URL, number: 14928 },
+			data: { ...base, url: OTHER_URL, number: 14928, state: "open" },
 		});
 	const finish = (over: Partial<PrFinishInput> = {}): Promise<PrFinishResult> =>
 		svc.finish({
@@ -214,7 +227,15 @@ async function setup(
 		const found = await db.investigation.findUnique({ where: { id: RUN } });
 		return (found as { settledAt?: Date | null } | null)?.settledAt ?? null;
 	};
-	return { svc, db, finish, settledAt };
+	const saveDetail = (patch: Record<string, unknown>) => {
+		const saved = db.prs.find((p) => p.id === row.id);
+		if (!saved) throw new Error("no pull request row");
+		saved.detail = JSON.stringify({
+			...JSON.parse(saved.detail ?? "{}"),
+			...patch,
+		});
+	};
+	return { svc, db, finish, settledAt, saveDetail };
 }
 
 describe("PullRequestsService.finish: merge on GitHub", () => {
@@ -248,6 +269,22 @@ describe("PullRequestsService.finish: merge on GitHub", () => {
 		const host = scriptedHost({ pull: pullAt({ sha: MOVED }) });
 		const { finish } = await setup(host);
 		await expect(finish()).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(host.puts()).toEqual([]);
+	});
+
+	it("a base retargeted between the confirmed read and the second read before the PUT is a conflict and sends no merge", async () => {
+		let reads = 0;
+		const host = scriptedHost({
+			pull: () => {
+				reads += 1;
+				const pull = pullAt()();
+				if (reads === 1) return pull;
+				return { ...pull, base: { ...(pull.base as object), ref: "release" } };
+			},
+		});
+		const { finish } = await setup(host);
+		await expect(finish()).rejects.toMatchObject({ code: "CONFLICT" });
+		expect(host.pullReads()).toBe(2);
 		expect(host.puts()).toEqual([]);
 	});
 
@@ -318,10 +355,63 @@ describe("PullRequestsService.finish: merge on GitHub", () => {
 		await expect(finish()).resolves.toEqual({ state: "uncertain" });
 		merged = true; // the host applied the merge after the answer was lost
 		const readsBefore = host.pullReads();
-		await expect(finish()).resolves.toEqual({ state: "confirmed" });
+		await expect(finish()).resolves.toEqual({
+			state: "confirmed",
+			stateOnly: true,
+		});
 		expect(host.pullReads()).toBeGreaterThan(readsBefore);
 		expect(host.puts()).toHaveLength(1);
 	});
+
+	it("a same-key replay keeps stateOnly after a second key confirmed, and reads the host no more", async () => {
+		const OTHER_KEY = "55555555-5555-4555-8555-555555555555";
+		let merged = false;
+		const host = scriptedHost({
+			pull: () => pullAt({ merged })(),
+			merge: ["timeout"],
+		});
+		const { finish } = await setup(host);
+		await expect(finish()).resolves.toEqual({ state: "uncertain" });
+		merged = true;
+		await expect(finish()).resolves.toEqual({
+			state: "confirmed",
+			stateOnly: true,
+		});
+		await expect(finish({ confirmKey: OTHER_KEY })).resolves.toEqual({
+			state: "confirmed",
+			stateOnly: true,
+		});
+		const readsBefore = host.pullReads();
+		await expect(finish()).resolves.toEqual({
+			state: "confirmed",
+			stateOnly: true,
+		});
+		expect(host.pullReads()).toBe(readsBefore);
+		expect(host.puts()).toHaveLength(1);
+	});
+
+	it.each([
+		{ saved: { complete: false }, why: "an incomplete saved read" },
+		{ saved: { stale: true }, why: "a stale saved read" },
+	])(
+		"a timeout retried with the same key reconciles a merged PR as confirmed despite $why",
+		async ({ saved }) => {
+			let merged = false;
+			const host = scriptedHost({
+				pull: () => pullAt({ merged })(),
+				merge: ["timeout"],
+			});
+			const { finish, saveDetail } = await setup(host);
+			await expect(finish()).resolves.toEqual({ state: "uncertain" });
+			merged = true;
+			saveDetail(saved);
+			await expect(finish()).resolves.toEqual({
+				state: "confirmed",
+				stateOnly: true,
+			});
+			expect(host.puts()).toHaveLength(1);
+		},
+	);
 
 	it("a signed-out host (no credential) is a denial and sends nothing", async () => {
 		const host = scriptedHost({ pull: pullAt() });
@@ -372,6 +462,90 @@ describe("PullRequestsService.finish: settling the owning thread", () => {
 		vi.useFakeTimers({ toFake: ["Date"], now: at });
 		const host = scriptedHost({ pull: pullAt() });
 		const { finish, settledAt } = await setup(host, { openedHere: true });
+		await expect(finish()).resolves.toEqual({ state: "confirmed" });
+		expect(await settledAt()).toEqual(at);
+	});
+
+	it("a thread settled before its latest activity settles again on a confirmed merge of its only open PR", async () => {
+		const at = new Date("2026-12-19T10:00:00.000Z");
+		vi.useFakeTimers({ toFake: ["Date"], now: at });
+		const host = scriptedHost({ pull: pullAt() });
+		const { finish, settledAt } = await setup(host, {
+			openedHere: true,
+			thread: {
+				settledAt: new Date("2026-12-01T00:00:00.000Z"),
+				lastActivityAt: new Date("2026-12-18T00:00:00.000Z"),
+			},
+		});
+		await expect(finish()).resolves.toEqual({ state: "confirmed" });
+		expect(await settledAt()).toEqual(at);
+	});
+
+	it("a thread settled after its latest activity keeps its settled time", async () => {
+		const before = new Date("2026-12-18T00:00:00.000Z");
+		const host = scriptedHost({ pull: pullAt() });
+		const { finish, settledAt } = await setup(host, {
+			openedHere: true,
+			thread: {
+				settledAt: before,
+				lastActivityAt: new Date("2026-12-01T00:00:00.000Z"),
+			},
+		});
+		await expect(finish()).resolves.toEqual({ state: "confirmed" });
+		expect(await settledAt()).toEqual(before);
+	});
+
+	it.each([
+		{
+			why: "a pending wake",
+			wakes: [{ id: "w1", investigationId: RUN, state: "pending" }],
+		},
+		{
+			why: "a cron with a fire to come",
+			cronJobs: [
+				{
+					id: "c1",
+					investigationId: RUN,
+					nextAt: new Date("2026-12-20T00:00:00.000Z"),
+					pendingSince: null,
+				},
+			],
+		},
+		{
+			why: "a cron with a fire waiting",
+			cronJobs: [
+				{
+					id: "c2",
+					investigationId: RUN,
+					nextAt: null,
+					pendingSince: new Date("2026-12-19T09:00:00.000Z"),
+				},
+			],
+		},
+	])(
+		"a confirmed merge of the only open PR leaves the thread unsettled while it has $why",
+		async ({ wakes, cronJobs }) => {
+			const host = scriptedHost({ pull: pullAt() });
+			const { finish, settledAt } = await setup(host, {
+				openedHere: true,
+				wakes,
+				cronJobs,
+			});
+			await expect(finish()).resolves.toEqual({ state: "confirmed" });
+			expect(await settledAt()).toBeNull();
+		},
+	);
+
+	it("a cron with no fire to come and none waiting does not hold the thread open", async () => {
+		const at = new Date("2026-12-19T10:00:00.000Z");
+		vi.useFakeTimers({ toFake: ["Date"], now: at });
+		const host = scriptedHost({ pull: pullAt() });
+		const { finish, settledAt } = await setup(host, {
+			openedHere: true,
+			cronJobs: [
+				{ id: "c3", investigationId: RUN, nextAt: null, pendingSince: null },
+			],
+		});
 		await expect(finish()).resolves.toEqual({ state: "confirmed" });
 		expect(await settledAt()).toEqual(at);
 	});

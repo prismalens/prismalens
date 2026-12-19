@@ -99,14 +99,22 @@ export class ThreadWatchesService implements WatchesData {
 
 	async updatePr(id: string, change: PrUpdate): Promise<ToolAnswer> {
 		try {
-			switch (change.action) {
-				case "reply":
-					return { value: await this.prs.replyReview({ ...change, id }) };
-				case "resolve":
-					return { value: await this.prs.resolveReview({ ...change, id }) };
-				case "rerun":
-					return { value: await this.prs.rerunCheck({ ...change, id }) };
-			}
+			if (change.action === "resolve")
+				return { value: await this.prs.resolveReview({ ...change, id }) };
+			const result =
+				change.action === "reply"
+					? await this.prs.replyReview({ ...change, id })
+					: await this.prs.rerunCheck({ ...change, id });
+			return result.ok
+				? { value: result }
+				: {
+						error: "invalid_input",
+						message: result.message,
+						next:
+							result.failure === "unknown" || result.failure === "unreachable"
+								? "Check the result on the host before retrying."
+								: "Refresh the pull request and check the item.",
+					};
 		} catch (error) {
 			if (error instanceof ORPCError)
 				return {

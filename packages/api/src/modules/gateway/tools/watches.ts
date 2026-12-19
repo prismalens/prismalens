@@ -166,6 +166,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 		defineHarnessTool({
 			...base,
 			...registered("pl_pr_update"),
+			runsCode: true,
 			world: "open",
 			serves: attended,
 			input: updateSchema,
@@ -181,6 +182,7 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 		defineHarnessTool({
 			...base,
 			...registered("pl_pr_finish"),
+			runsCode: true,
 			world: "open",
 			serves: attended,
 			input: PrFinishInputSchema.omit({ id: true }),

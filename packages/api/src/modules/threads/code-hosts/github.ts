@@ -760,6 +760,10 @@ export const github: CodeHostAdapter &
 			: null,
 	webPath: (number) => `pull/${number}`,
 	read: readGithub,
+	readTarget: (req, repo, n) =>
+		cachedGet(req, `repos/${repo}/pulls/${n}`, {}, (body) =>
+			str(obj(obj(body).base).ref),
+		),
 	async finish(req, repo, number, input, detail, base) {
 		if (input.action === "merge") {
 			return mergeGithub(req, repo, number, input);

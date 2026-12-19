@@ -40,6 +40,11 @@ export interface CheckLogAccess {
  * `req`, already bound to the host's fixed API origin with the repository's credential.
  */
 export interface CodeHostAdapter {
+	readTarget?(
+		req: AuthenticatedRequestFn,
+		repo: string,
+		number: number,
+	): Promise<string | null>;
 	finish?(
 		req: AuthenticatedRequestFn,
 		repo: string,

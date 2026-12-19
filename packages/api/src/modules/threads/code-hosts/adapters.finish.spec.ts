@@ -227,22 +227,22 @@ describe("gitlab finish", () => {
 	const merge = "/api/v4/projects/gitlab-org%2Fcli/merge_requests/1500/merge";
 	const detail = {} as PrDetail;
 
-	it("merges with the confirmed sha and auto_merge false", async () => {
+	it("merges with the confirmed sha, auto_merge false and squash false stated", async () => {
 		const { req, seen } = recorder(() => ({ body: { state: "merged" } }), base);
 		await gl.finish?.(req, repo, 1500, input("merge", "merge"), detail, base);
 		expect(seen).toEqual([
-			{ method: "PUT", path: merge, body: { sha: HEAD, auto_merge: false } },
+			{ method: "PUT", path: merge, body: { sha: HEAD, auto_merge: false, squash: false } },
 		]);
 	});
 
-	it("enables auto merge with sha and auto_merge true, confirmed by merge_when_pipeline_succeeds", async () => {
+	it("enables auto merge with sha, auto_merge true and squash false, confirmed by merge_when_pipeline_succeeds", async () => {
 		const { req, seen } = recorder(
 			() => ({ body: { state: "opened", merge_when_pipeline_succeeds: true } }),
 			base,
 		);
 		await gl.finish?.(req, repo, 1500, input("enable", "merge"), detail, base);
 		expect(seen).toEqual([
-			{ method: "PUT", path: merge, body: { sha: HEAD, auto_merge: true } },
+			{ method: "PUT", path: merge, body: { sha: HEAD, auto_merge: true, squash: false } },
 		]);
 	});
 
@@ -275,15 +275,17 @@ describe("gitlab finish", () => {
 			"SHA does not match HEAD of source branch",
 		]);
 		const notMerged = recorder(() => ({ body: { state: "opened" } }), base);
-		expect(
-			(await failure(gl.finish!(notMerged.req, repo, 1500, input("merge", "merge"), detail, base))).message,
-		).toBe("Check the merge request on the host.");
+		const b = await failure(
+			gl.finish!(notMerged.req, repo, 1500, input("merge", "merge"), detail, base),
+		);
+		expect([b.failure, b.message]).toEqual(["unreachable", "Check the merge request on the host."]);
 		const notQueued = recorder(
 			() => ({ body: { state: "opened", merge_when_pipeline_succeeds: false } }),
 			base,
 		);
-		expect(
-			(await failure(gl.finish!(notQueued.req, repo, 1500, input("enable", "merge"), detail, base))).failure,
-		).toBe("unreachable");
+		const c = await failure(
+			gl.finish!(notQueued.req, repo, 1500, input("enable", "merge"), detail, base),
+		);
+		expect([c.failure, c.message]).toEqual(["unreachable", "Check the merge request on the host."]);
 	});
 });

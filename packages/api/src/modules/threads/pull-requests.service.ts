@@ -9,11 +9,6 @@ import {
 	Optional,
 } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
-/**
- * A thread's pull requests (#1024, surface D): found in the agent's text, on the
- * workspace branch, or pasted; stored once per thread, and read from the git host
- * only while someone looks, with the credential the repository clones with.
- */
 import type {
 	CanonicalEvent,
 	PrCheckFullLog,
@@ -84,6 +79,12 @@ import { hostPlain } from "./code-hosts/common.js";
 import { codeHost } from "./code-hosts/registry.js";
 import { liveBranch } from "./fix-git.js";
 import { checkIdent } from "./fix-seed.js";
+/**
+ * A thread's pull requests (#1024, surface D): found in the agent's text, on the
+ * workspace branch, or pasted; stored once per thread, and read from the git host
+ * only while someone looks, with the credential the repository clones with.
+ */
+import { OUTSTANDING } from "./outstanding.js";
 import {
 	type CheckLogRead,
 	type EtagCache,
@@ -107,6 +108,7 @@ import {
 	remoteOf,
 	trustedRemote,
 } from "./pr-url.js";
+import { isSettled } from "./settled.js";
 import {
 	effectivePrSettings,
 	readThreadContextSettings,
@@ -365,7 +367,7 @@ export class PullRequestsService implements OnModuleInit {
 		url: string,
 		/** `agent` when its `pl_pr_link` tool asked (#1024 spec B). */
 		source: "user" | "agent" = "user",
-		selected?: Remote,
+		selected?: Remote & { openedHere?: boolean },
 	): Promise<PullRequest> {
 		await this.requireThread(investigationId);
 		const pr = parsePrUrl(url);
@@ -382,7 +384,7 @@ export class PullRequestsService implements OnModuleInit {
 				message: `That ${prHostTerms(pr.shape).changeRequest} is not on a repository PrismaLens knows. Add the repository first.`,
 			});
 		const row = await this.store(investigationId, pr, remote, source);
-		if (selected)
+		if (selected?.openedHere)
 			await this.withPrRow(row.id, (now) =>
 				this.prisma.pullRequest.update({
 					where: { id: row.id },
@@ -589,7 +591,13 @@ export class PullRequestsService implements OnModuleInit {
 								checks: JSON.stringify(read.checks),
 								conflicts: read.conflicts,
 								detail: JSON.stringify(
-									keptFrom(detail, now, read.headSha, before),
+									keptFrom(
+										detail,
+										now,
+										read.headSha,
+										before,
+										read.state === "merged" && row.state !== "merged",
+									),
 								),
 								etag: JSON.stringify(cache),
 								headSha: read.headSha,
@@ -599,7 +607,7 @@ export class PullRequestsService implements OnModuleInit {
 					),
 				);
 				if (read.state === "merged" || read.state === "closed")
-					await this.afterHostEnd(row, read);
+					await this.settleMerged(row.investigationId);
 			} catch (e) {
 				this.logger.warn(
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
@@ -673,7 +681,13 @@ export class PullRequestsService implements OnModuleInit {
 						checks: JSON.stringify(read.checks),
 						conflicts: read.conflicts,
 						detail: JSON.stringify(
-							keptFrom(detail, now, read.headSha, snapshots.get(r.id) ?? {}),
+							keptFrom(
+								detail,
+								now,
+								read.headSha,
+								snapshots.get(r.id) ?? {},
+								read.state === "merged" && r.state !== "merged",
+							),
 						),
 						etag: JSON.stringify(cache),
 						headSha: read.headSha,
@@ -682,7 +696,7 @@ export class PullRequestsService implements OnModuleInit {
 				}),
 			);
 		if (read.state === "merged" || read.state === "closed")
-			for (const row of rows) await this.afterHostEnd(row, read);
+			for (const row of rows) await this.settleMerged(row.investigationId);
 		const viewer = detail.account ?? null;
 		const own = rows.flatMap(
 			(r) =>
@@ -1221,7 +1235,7 @@ export class PullRequestsService implements OnModuleInit {
 
 	async finish(
 		input: PrFinishInput,
-	): Promise<{ state: "confirmed" | "uncertain" }> {
+	): Promise<{ state: "confirmed" | "uncertain"; stateOnly?: boolean }> {
 		const {
 			id,
 			prId,
@@ -1258,17 +1272,21 @@ export class PullRequestsService implements OnModuleInit {
 				action,
 				method,
 			]);
-			const prior = saved.finishReceipt;
+			const receipts = saved.finishReceipts ?? [];
+			const prior = receipts.find((r) => r.key === key);
 			if (
 				!(await readThreadContextSettings(this.prisma)).prStatus ||
 				saved.account !== account ||
-				saved.stale ||
-				saved.complete === false
+				(!prior && (saved.stale || saved.complete === false))
 			)
 				throw denied();
-			if (prior?.key === key) {
+			if (prior) {
 				if (prior.signature !== signature) throw conflict();
-				if (prior.confirmed) return { state: "confirmed" };
+				if (prior.confirmed)
+					return {
+						state: "confirmed",
+						...(prior.stateOnly ? { stateOnly: true } : {}),
+					};
 			}
 			const base = host.apiBase(pr.host);
 			const req = await this.requestFn(base, remote, true);
@@ -1300,6 +1318,10 @@ export class PullRequestsService implements OnModuleInit {
 					: action === "ready"
 						? live.state === "open"
 						: live.detail.autoMerge === (action === "enable");
+			const evidence =
+				done && (action === "merge" || action === "enable")
+					? { stateOnly: true }
+					: {};
 			const record = async (confirmed: boolean, clear = false) =>
 				this.rowQueue(prId, async () => {
 					const current = await this.prisma.pullRequest.findFirst({ where });
@@ -1311,7 +1333,10 @@ export class PullRequestsService implements OnModuleInit {
 						...(confirmed && action === "merge" && saved.openedHere
 							? { settlePending: true }
 							: {}),
-						finishReceipt: clear ? undefined : { key, signature, confirmed },
+						finishReceipts: [
+							...receipts.filter((r) => r.key !== key),
+							...(clear ? [] : [{ key, signature, confirmed, ...evidence }]),
+						],
 					};
 					if (confirmed && (action === "enable" || action === "disable"))
 						next.autoMerge = action === "enable";
@@ -1333,13 +1358,7 @@ export class PullRequestsService implements OnModuleInit {
 				});
 			if (!done && row.state === "merged") throw conflict();
 			if (!done) {
-				if (
-					prior &&
-					!prior.confirmed &&
-					prior.signature === signature &&
-					prior.key === key
-				)
-					return { state: "uncertain" };
+				if (prior) return { state: "uncertain" };
 				if (
 					!prFinishActions({
 						...live,
@@ -1352,6 +1371,16 @@ export class PullRequestsService implements OnModuleInit {
 				)
 					throw denied();
 				await record(false);
+				// Neither merge API accepts an expected target. Recheck after the other reads and the durable receipt.
+				if (host.readTarget && (action === "merge" || action === "enable")) {
+					const target = await host
+						.readTarget(req, pr.repo, pr.number)
+						.catch(() => null);
+					if (target !== baseRef) {
+						await record(false, true);
+						throw conflict();
+					}
+				}
 				try {
 					await host.finish(req, pr.repo, pr.number, input, detail, base);
 				} catch (error) {
@@ -1374,26 +1403,8 @@ export class PullRequestsService implements OnModuleInit {
 			await record(true);
 			liveChanges.noteTopic("threads");
 			if (action === "merge") await this.settleMerged(id);
-			return { state: "confirmed" };
+			return { state: "confirmed", ...evidence };
 		});
-	}
-
-	private async afterHostEnd(row: PullRequestRow, read: HostRead) {
-		const old = parseDetail(row.detail);
-		if (
-			read.state === "merged" &&
-			row.state !== "merged" &&
-			old.openedHere &&
-			row.headSha === read.headSha
-		) {
-			await this.withPrRow(row.id, (now) =>
-				this.prisma.pullRequest.update({
-					where: { id: row.id },
-					data: { detail: JSON.stringify({ ...now, settlePending: true }) },
-				}),
-			);
-		}
-		await this.settleMerged(row.investigationId);
 	}
 
 	private async settleMerged(id: string) {
@@ -1416,7 +1427,7 @@ export class PullRequestsService implements OnModuleInit {
 		});
 		if (
 			!thread ||
-			thread.settledAt ||
+			isSettled(thread) ||
 			!["completed", "failed", "cancelled"].includes(thread.status)
 		)
 			return;
@@ -1425,6 +1436,7 @@ export class PullRequestsService implements OnModuleInit {
 				id,
 				status: thread.status,
 				updatedAt: thread.updatedAt,
+				NOT: { OR: OUTSTANDING },
 				pullRequests: { none: { state: { notIn: ["merged", "closed"] } } },
 			},
 			data: { settledAt: clock.date() },
@@ -1860,6 +1872,7 @@ function keptFrom(
 	now: PrDetail,
 	headSha: string | null,
 	before: PrDetail,
+	merged: boolean,
 ): PrDetail {
 	const threads = detail.reviewThreads?.map((thread) => {
 		const current = now.reviewThreads?.find((t) => t.id === thread.id);
@@ -1889,8 +1902,10 @@ function keptFrom(
 		...(threads ? { reviewThreads: threads } : {}),
 		...(now.own ? { own: now.own } : {}),
 		...(now.openedHere ? { openedHere: true } : {}),
-		...(now.settlePending ? { settlePending: true } : {}),
-		...(now.finishReceipt ? { finishReceipt: now.finishReceipt } : {}),
+		...(now.settlePending || (merged && now.openedHere)
+			? { settlePending: true }
+			: {}),
+		...(now.finishReceipts ? { finishReceipts: now.finishReceipts } : {}),
 		...(now.reruns ? { reruns: now.reruns } : {}),
 		...(logs.length ? { checkLogs: logs } : {}),
 	};

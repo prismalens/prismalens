@@ -23,8 +23,16 @@ const labels = {
 	ready: "Ready for review",
 };
 
-export function PrFinish({ pr, id }: { pr: PullRequestView; id: string }) {
-	const [action] = prFinishActions(pr);
+export function PrFinish({
+	pr,
+	id,
+	available = true,
+}: {
+	pr: PullRequestView;
+	id: string;
+	available?: boolean;
+}) {
+	const [offer] = available ? prFinishActions(pr) : [];
 	const methods = pr.mergeMethods ?? [];
 	const storageKey = "pr-method:" + new URL(pr.url).host + "/" + pr.repo;
 	const [method, choose] = useState<PrFinishInput["method"]>(() => {
@@ -35,13 +43,18 @@ export function PrFinish({ pr, id }: { pr: PullRequestView; id: string }) {
 			return methods[0] ?? "merge";
 		}
 	});
-	const [key, confirm] = useState<string>();
+	const [pending, confirm] = useState<PrFinishInput>();
+	const key = pending?.confirmKey;
+	const action = pending?.action ?? offer;
 	const client = useQueryClient();
 	const write = useMutation({
 		mutationFn: (input: PrFinishInput) => orpc.threads.prFinish.call(input),
 		onSuccess: async (result, input) => {
 			if (result.state !== "confirmed") return;
-			if (input.action === "merge" || input.action === "enable") {
+			if (
+				!result.stateOnly &&
+				(input.action === "merge" || input.action === "enable")
+			) {
 				try {
 					localStorage.setItem(storageKey, input.method);
 				} catch {}
@@ -52,21 +65,13 @@ export function PrFinish({ pr, id }: { pr: PullRequestView; id: string }) {
 	const { headSha, baseRef, account } = pr;
 	if (!action || !headSha || !baseRef || !account) return null;
 	const selecting = action === "merge" || action === "enable";
-	const selected = methods.includes(method) ? method : methods[0];
+	const selected =
+		pending?.method ?? (methods.includes(method) ? method : methods[0]);
 	if (selecting && !selected) return null;
 	const uncertain = write.data?.state === "uncertain";
 	const submit = async () => {
-		if (!key) return;
-		const result = await write.mutateAsync({
-			id,
-			prId: pr.id,
-			headSha,
-			baseRef,
-			account,
-			action,
-			method: selected ?? "merge",
-			confirmKey: key,
-		});
+		if (!pending) return;
+		const result = await write.mutateAsync(pending);
 		if (result.state === "uncertain")
 			throw new Error(
 				"The host has not confirmed this change. Check the result before trying again.",
@@ -99,7 +104,18 @@ export function PrFinish({ pr, id }: { pr: PullRequestView; id: string }) {
 				type="button"
 				size="sm"
 				disabled={write.isPending || write.data?.state === "confirmed"}
-				onClick={() => confirm(crypto.randomUUID())}
+				onClick={() =>
+					confirm({
+						id,
+						prId: pr.id,
+						headSha,
+						baseRef,
+						account,
+						action,
+						method: selected ?? "merge",
+						confirmKey: crypto.randomUUID(),
+					})
+				}
 			>
 				{labels[action]}
 			</Button>
@@ -118,9 +134,9 @@ export function PrFinish({ pr, id }: { pr: PullRequestView; id: string }) {
 						{headSha.slice(0, 8)} into {baseRef} as {account}.{" "}
 						{selecting ? "Method: " + selected + ". " : ""}
 						{action === "enable"
-							? "The host will merge when its requirements pass."
+							? "The host will merge when its requirements pass. The target branch can still change."
 							: action === "merge"
-								? "The host will merge this revision now."
+								? "The host checks the revision. The target branch can still change before the merge."
 								: action === "disable"
 									? "The host will stop waiting to merge."
 									: "Reviewers can review this change."}

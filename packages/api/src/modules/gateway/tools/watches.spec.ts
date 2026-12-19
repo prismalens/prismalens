@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { PullRequest } from "@prismalens/contracts";
-import { executeTool, resultValue } from "@prismalens/integrations/harness";
+import { autoAllowed, executeTool, resultValue, runView, servedTo } from "@prismalens/integrations/harness";
 import { describe, expect, it, vi } from "vitest";
 import { type WatchesData, watchTools } from "./watches.js";
 
@@ -28,8 +28,8 @@ function tools(over: Partial<WatchesData> = {}) {
 		...over,
 	} satisfies WatchesData;
 	const byName = Object.fromEntries(watchTools(data).map((t) => [t.name, t]));
-	const call = async (name: string, args: unknown) => {
-		const c = await executeTool(byName[name] as never, args, ctx);
+	const call = async (name: string, args: unknown, signal = ctx.signal) => {
+		const c = await executeTool(byName[name] as never, args, { ...ctx, signal });
 		return { isError: c.isError, body: resultValue(c.output) };
 	};
 	return { data, call };
@@ -121,15 +121,19 @@ describe("the wake and PR tools (#1024 spec B)", () => {
 		expect(data.subscriptions).toHaveBeenCalledWith("run-1");
 	});
 
-	it("serves the two wake-causing tools to attended runs only", () => {
-		const served = Object.fromEntries(
-			watchTools({} as WatchesData).map((t) => [t.name, t.serves]),
+	it("offers the wake and subscribe tools to an attended run and withholds them from an unattended one", () => {
+		const all = watchTools({} as WatchesData);
+		const names = (attended: boolean) => servedTo(all, { attended }).map((t) => t.name);
+		expect(names(true)).toEqual(expect.arrayContaining(["pl_wakeup_schedule", "pl_pr_subscribe"]));
+		expect(names(false)).not.toContain("pl_wakeup_schedule");
+		expect(names(false)).not.toContain("pl_pr_subscribe");
+	});
+
+	it("offers pl_pr_link, pl_pr_unsubscribe and pl_pr_subscriptions to an unattended run", () => {
+		const names = servedTo(watchTools({} as WatchesData), { attended: false }).map((t) => t.name);
+		expect(names).toEqual(
+			expect.arrayContaining(["pl_pr_link", "pl_pr_unsubscribe", "pl_pr_subscriptions"]),
 		);
-		expect(served.pl_wakeup_schedule).toMatchObject({ attended: true });
-		expect(served.pl_pr_subscribe).toMatchObject({ attended: true });
-		expect(served.pl_pr_link).not.toHaveProperty("attended");
-		expect(served.pl_pr_unsubscribe).not.toHaveProperty("attended");
-		expect(served.pl_pr_subscriptions).not.toHaveProperty("attended");
 	});
 });
 
@@ -172,7 +176,7 @@ describe("the pull request tools (#1176)", () => {
 			}),
 		});
 		const r = await call("pl_pr_link", { url: "https://github.com/acme/api/pull/7" });
-		expect(r.isError).toBeFalsy();
+		expect(r.isError).toBe(false);
 		expect(r.body).toEqual({
 			id: "pr-1",
 			account: "octo",
@@ -241,10 +245,19 @@ describe("the pull request tools (#1176)", () => {
 		expect(r.body).toEqual(unavailable);
 	});
 
-	it("serves pl_pr_update and pl_pr_finish to attended runs only", () => {
-		const served = Object.fromEntries(watchTools({} as WatchesData).map((t) => [t.name, t.serves]));
-		expect(served.pl_pr_update).toMatchObject({ attended: true });
-		expect(served.pl_pr_finish).toMatchObject({ attended: true });
+	it("offers pl_pr_update and pl_pr_finish to an attended run and withholds them from an unattended one", () => {
+		const all = watchTools({} as WatchesData);
+		const names = (attended: boolean) => servedTo(all, { attended }).map((t) => t.name);
+		expect(names(true)).toEqual(expect.arrayContaining(["pl_pr_update", "pl_pr_finish"]));
+		expect(names(false)).not.toContain("pl_pr_update");
+		expect(names(false)).not.toContain("pl_pr_finish");
+	});
+
+	it("excludes pl_pr_update and pl_pr_finish from automatic approval", () => {
+  const allowed = autoAllowed(runView(watchTools({} as WatchesData), {search:false}));
+  expect(allowed).toContain("pl_pr_link");
+  expect(allowed).not.toContain("pl_pr_finish");
+  expect(allowed).not.toContain("pl_pr_update");
 	});
 });
 
@@ -268,7 +281,7 @@ describe("the turn revert and PR create tools", () => {
 		});
 	});
 
-	it("pl_pr_create forwards the parsed input, the run id and the abort signal, and answers the result", async () => {
+	it("pl_pr_create forwards the parsed input and the run id, and answers the result", async () => {
 		const createPr = vi.fn(async () => ({ message: "Opened", url: "https://github.com/acme/api/pull/9" }));
 		const { call } = tools({ createPr });
 		const r = await call("pl_pr_create", { title: "Fix", base: "main", head: "fix" });
@@ -277,7 +290,22 @@ describe("the turn revert and PR create tools", () => {
 			{ title: "Fix", body: "", base: "main", head: "fix", labels: [] },
 			expect.any(AbortSignal),
 		);
+		expect(r.isError).toBe(false);
 		expect(r.body).toEqual({ message: "Opened", url: "https://github.com/acme/api/pull/9" });
+	});
+
+	it("pl_pr_create hands createPr a signal that aborts when the run's signal aborts", async () => {
+		const run = new AbortController();
+		let given: AbortSignal | undefined;
+		const createPr = vi.fn(async (_id: string, _input: unknown, signal: AbortSignal) => {
+			given = signal;
+			return { message: "Opened" };
+		});
+		const { call } = tools({ createPr });
+		await call("pl_pr_create", { title: "Fix", base: "main", head: "fix" }, run.signal);
+		expect(given?.aborted).toBe(false);
+		run.abort();
+		expect(given?.aborted).toBe(true);
 	});
 
 	it("pl_pr_create answers invalid_input with the handler's message when it reports an error", async () => {

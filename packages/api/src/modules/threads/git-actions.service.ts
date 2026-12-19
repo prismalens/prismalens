@@ -396,7 +396,10 @@ export class GitActionsService {
 						);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
-						await this.prs.linkFromUser(id, pr.link, source, known);
+						await this.prs.linkFromUser(id, pr.link, source, {
+							...known,
+							openedHere: pr.created,
+						});
 						progress = "Linked " + pr.link + ". Retry to add labels. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await pr.applyLabels();

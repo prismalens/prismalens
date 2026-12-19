@@ -132,7 +132,7 @@ beforeEach(() => {
 	hoisted.pushHead.mockReset().mockResolvedValue(undefined);
 	hoisted.openRequest
 		.mockReset()
-		.mockResolvedValue({ link: PR, applyLabels: vi.fn(async () => undefined) });
+		.mockResolvedValue({ link: PR, created: true, applyLabels: vi.fn(async () => undefined) });
 });
 
 describe("GitActionsService.execute: a user action during a turn", () => {
@@ -267,10 +267,10 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 			error: true,
 			message: "Opened " + PR + ". Retry to link it. alice: link failed",
 		});
-		expect(h.prs.linkFromUser).toHaveBeenLastCalledWith(ID, PR, "user",expect.objectContaining({host:"github.com"}));
+		expect(h.prs.linkFromUser).toHaveBeenLastCalledWith(ID, PR, "user",expect.objectContaining({host:"github.com",openedHere:true}));
 
 		const applyLabels = vi.fn(async () => undefined);
-		hoisted.openRequest.mockResolvedValue({ link: PR, applyLabels });
+		hoisted.openRequest.mockResolvedValue({ link: PR, created: false, applyLabels });
 		expect(await h.service.execute(ID, CREATE_PR)).toEqual({
 			message: "Opened " + PR,
 			url: PR,
@@ -285,8 +285,8 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 			[GITHUB, CREATE_PR, cred("a"),undefined],
 		]);
 		expect(h.prs.linkFromUser.mock.calls).toEqual([
-			[ID, PR, "user",expect.objectContaining({host:"github.com"})],
-			[ID, PR, "user",expect.objectContaining({host:"github.com"})],
+			[ID, PR, "user",expect.objectContaining({host:"github.com",openedHere:true})],
+			[ID, PR, "user",expect.objectContaining({host:"github.com",openedHere:false})],
 		]);
 		expect(applyLabels).toHaveBeenCalledTimes(1);
 	});
@@ -296,6 +296,7 @@ describe("GitActionsService.execute: createPr retry after the push", () => {
 		h.credentials.checkAccess.mockResolvedValue(access);
 		hoisted.openRequest.mockResolvedValue({
 			link: PR,
+			created: true,
 			applyLabels: vi.fn(async () => {
 				throw new WriteDenied();
 			}),
@@ -323,7 +324,7 @@ describe("GitActionsService.execute: agent createPr", () => {
 			message: "Opened " + PR,
 			url: PR,
 		});
-		expect(h.prs.linkFromUser).toHaveBeenCalledWith(ID, PR, "agent",expect.objectContaining({host:"github.com"}));
+		expect(h.prs.linkFromUser).toHaveBeenCalledWith(ID, PR, "agent",expect.objectContaining({host:"github.com",openedHere:true}));
 	});
 
 	it.each(["idle", "failed"])(

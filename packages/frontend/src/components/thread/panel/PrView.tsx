@@ -441,18 +441,15 @@ function PrContent({
 						</ActionButton>
 					</div>
 				)}
-				{threadId && settings.data?.prStatus !== false && !refresh.isError && (
+				{threadId && (
 					<PrFinish
+						available={settings.data?.prStatus !== false && !refresh.isError}
 						key={JSON.stringify([
+							threadId,
 							pr.id,
 							pr.headSha,
 							pr.baseRef,
 							pr.account,
-							pr.autoMerge,
-							pr.mergeMethods,
-							pr.mergeState,
-							pr.checks.state,
-							pr.state,
 						])}
 						pr={pr}
 						id={threadId}
