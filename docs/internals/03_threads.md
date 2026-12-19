@@ -1,0 +1,37 @@
+# Threads
+
+A thread is a conversation with one agent at a time. The user sends a message, the agent works through a turn, and the thread rests until the next message, a scheduled wake or a watched event. Every turn is recorded as a stream of canonical events, and everything else the app shows about a thread is derived from that stream.
+
+## Where it lives
+
+- **Runs and dispatch**: `packages/api/src/infrastructure/dispatch/`. The dispatcher, admission and follow-ups, the in-process event bus and restart recovery.
+- **Threads**: `packages/api/src/modules/threads/` for lifecycle, status and settling; `packages/api/src/modules/investigations/` for the message, handoff and cancel routes and `follow-up-route.ts`.
+- **Waiting and noticing**: `packages/api/src/modules/wakes/`, `attention/`, and `thread-tree/` for threads an agent starts.
+- **The engine**: `packages/@prismalens/engine/`. Runs one turn over ACP and classifies how it ended.
+- **Events**: `CanonicalEventSchema` in `packages/@prismalens/contracts/src/schemas/investigation.ts`.
+
+## How it works
+
+**Runs live in the backend process.** There is no queue service. The dispatcher starts runs in-process under a global cap, and an in-process event bus carries live events and cancels. When a cancel finds no listener, nothing holds the run, so the caller writes its end state.
+
+**The engine is a library.** It drives one turn and reports through two outputs: a live stream that may drop events, and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also redacts secrets an agent echoes back and fences untrusted text before it reaches the agent.
+
+**Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with only what happened since, or hand off to a fresh session seeded with a summary of the thread. A handoff keeps the thread's permission level. A live turn takes messages but not a switch.
+
+**Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
+
+**Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before an agent's prompt cache expires (for agents whose registry entry says so), or when a schedule fires. A user's stop or settle ends the agent's wakes.
+
+**Restarts.** A turn cut off by a backend restart resumes on its own only when it was recently active, its old agent process is gone and it isn't a crash loop. The agent is told what happened.
+
+**Attention.** Status changes become notices, such as needs you, limited, failed or finished. A thread the user is watching in the foreground stays quiet, and threads an agent started notify only when they need the user.
+
+## Constraints
+
+- A follow-up needs the thread's workspace to still exist (for any thread backed by a project or scratch workspace).
+- A thread never moves between the user's checkout and a worktree; that needs a new thread.
+- Threads started by something other than a person get a stricter environment and no GitHub token (see [trust](08_trust.md)).
+
+## Names
+
+A thread is stored as the `Investigation` model, and many functions and the engine's own README still say "investigation". Alert-started investigations are now one kind of thread among others.

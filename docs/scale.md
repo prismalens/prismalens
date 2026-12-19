@@ -8,9 +8,9 @@ The shapes PrismaLens must survive. "Target" marks what the code does not do yet
 
 - **Platforms**: Windows, macOS and Linux, as the CLI and the Electron desktop app. Desktop builds ship unsigned today; signed installers are the target (#697).
 - **Channels**: stable releases and an opt-in nightly, as [VERSIONING.md](../VERSIONING.md#channels) and [RELEASING.md](../RELEASING.md#6-nightly) describe.
-- **Installs**: several on one machine today share one workspace and its database. Target: stable and nightly installs isolated from each other.
+- **Installs**: several on one machine today share one home and its database. Target: stable and nightly installs isolated from each other.
 - **People**: one per install, a local app on the user's own machine. Many agents per install, each a registry entry, and many integrations. Target: integrations signed in with OAuth; the shipped ones take API keys or URLs.
-- **Data**: one long-lived SQLite database per workspace that outlives upgrades, under the rules in [migrations.md](contributing/migrations.md).
+- **Data**: one long-lived SQLite database per home that outlives upgrades, under the rules in [migrations.md](contributing/migrations.md).
 
 ## Library bar
 

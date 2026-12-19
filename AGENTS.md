@@ -1,6 +1,6 @@
 # AGENTS.md
 
-PrismaLens is a local app that runs the user's own coding agents (`packages/@prismalens/providers/src/agent/`) over ACP in threads, each in a git worktree or the user's checkout; an alert can start an investigation with a ranked report. It is a pnpm + Turborepo monorepo: NestJS API, TanStack Start UI, Prisma on SQLite, and the `prismalens` CLI that bundles them. [CONTRIBUTING.md](CONTRIBUTING.md) is the process, [docs/scale.md](docs/scale.md) the scale every choice is judged against; references under `docs/contributing/` hold the detail.
+PrismaLens is a local app for talking to the coding agents a person already uses, in threads; a thread can also work in a project's git worktree or checkout. It is a pnpm + Turborepo monorepo: NestJS API, TanStack Start UI, Prisma on SQLite, and the `prismalens` CLI that bundles them. Read [docs/README.md](docs/README.md) first: what PrismaLens is and how it is built. [CONTRIBUTING.md](CONTRIBUTING.md) is the process, [docs/scale.md](docs/scale.md) the scale every choice is judged against.
 
 ## Commands
 
@@ -36,4 +36,6 @@ Easy to break and expensive to undo.
 A change under `packages/frontend` follows [GUIDELINES.md](packages/frontend/design/GUIDELINES.md) and [CONTRIBUTING.md → UI changes](CONTRIBUTING.md#ui-changes).
 
 ## Docs
-docs.prismalens.io documents a short contract: install and upgrade, the basic use of `pl up`, `pl doctor` and `pl upgrade`, the alert webhook contract, the report's structure, and the trust and data guarantees (`prismalens.io:docs/POLICY.md`). A PR that changes one links the website PR or a docs issue; anything else is described by `--help`, the UI and the release notes ("Docs: none, not on the contract"). `README.md` is the front page, `packages/cli/README.md` the npm page with one line per command, and other package READMEs hold one line and the website link.
+docs.prismalens.io holds the user docs; they live outside this repo. A PR that changes what a user does links the website PR or a docs issue. `README.md` is the front page, `packages/cli/README.md` the npm page with one line per command, and other package READMEs hold one line and the website link.
+
+`docs/internals/` explains how PrismaLens is built: the decisions and their reasons, constraints that span packages, and what the code alone doesn't show. It never lists fields, constants or files, narrates control flow or summarises PRs; the code holds those. When a decision changes, rewrite or delete its text; never append a second account. A rule a check can hold becomes the check, not a sentence.
