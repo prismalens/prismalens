@@ -704,6 +704,33 @@ describe("AgentDetail runtime and environment (#907)", () => {
 		);
 	});
 
+	it("adds no variable on Enter while the last change is still saving", async () => {
+		mockHarnesses[0].envVars = [];
+		mockSaving = true;
+		mutateSpy.mockClear();
+		try {
+			await act(async () => {
+				root.render(<AgentDetail id="claude-code" />);
+			});
+			await typeInto(
+				container.querySelector('[data-testid="env-name"]'),
+				"MY_KEY",
+			);
+			const value = container.querySelector(
+				'[data-testid="env-value"]',
+			) as HTMLInputElement;
+			await typeInto(value, "s3cret");
+			await act(async () => {
+				value.dispatchEvent(
+					new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+				);
+			});
+			expect(mutateSpy).not.toHaveBeenCalled();
+		} finally {
+			mockSaving = false;
+		}
+	});
+
 	it("saves a binary path on Enter", async () => {
 		await act(async () => {
 			root.render(<AgentDetail id="claude-code" />);

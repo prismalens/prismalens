@@ -337,6 +337,8 @@ export function AddAgentDialog({
 				else return;
 				return false;
 			}}
+			// Next saves each step, so only the open step's fields can be lost.
+			dirty={step === 0 ? undefined : step === 1 && !!apiKey}
 			testId="add-agent-dialog"
 		>
 			<RunInTerminalSent.Provider value={closeForTerminal}>
@@ -586,6 +588,7 @@ function Tile({
 		<button
 			type="button"
 			aria-pressed={on}
+			data-no-edit
 			onClick={onClick}
 			className={cn(
 				"flex min-h-14 items-center gap-2.5 rounded-control bg-surface-2 px-3 text-left transition-colors duration-(--dur-instant) hover:bg-surface-3",

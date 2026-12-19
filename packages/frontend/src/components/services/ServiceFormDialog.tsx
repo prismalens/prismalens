@@ -97,6 +97,8 @@ export function ServiceFormDialog({
 	const [notes, setNotes] = useState("");
 	const [named, setNamed] = useState(false);
 	const [more, setMore] = useState(false);
+	// A folder picked with Browse changes fields without typing.
+	const [browsed, setBrowsed] = useState(false);
 	// Set once create succeeds, so a retry after a repository error updates instead of creating twice.
 	const [createdId, setCreatedId] = useState<string | null>(null);
 
@@ -137,6 +139,7 @@ export function ServiceFormDialog({
 				setNotes("");
 			}
 			setCreatedId(null);
+			setBrowsed(false);
 			setNamed(!!service);
 			setMore(!!service);
 		}
@@ -205,6 +208,7 @@ export function ServiceFormDialog({
 			submitLabel={isEditing ? "Save" : "Create service"}
 			submitDisabled={!name.trim()}
 			onSubmit={handleSubmit}
+			dirty={browsed || undefined}
 			testId="service-form-dialog"
 		>
 			<div className="space-y-4">
@@ -224,6 +228,7 @@ export function ServiceFormDialog({
 						/>
 						<BrowseButton
 							onPick={(path) => {
+								setBrowsed(true);
 								setRepository(path);
 								if (!named) setName(nameFromSource(path));
 							}}

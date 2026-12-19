@@ -1133,7 +1133,12 @@ export function EnvironmentRows({ id }: { id: HarnessId }) {
 							<div
 								className="flex items-center gap-2"
 								onKeyDown={(e) => {
-									if (e.key === "Enter" && !e.nativeEvent.isComposing) add(e);
+									if (
+										e.key === "Enter" &&
+										!e.nativeEvent.isComposing &&
+										!update.isPending
+									)
+										add(e);
 								}}
 							>
 								<Input

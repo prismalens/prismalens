@@ -19,6 +19,9 @@ import { Confirm } from "./Confirm";
 import { MutationError } from "./MutationError";
 import { RingTick, useRingTick } from "./RingTick";
 
+/** Controls that change a value without typing; `data-no-edit` marks a pick that only moves on. */
+const PICKED =
+	":is([role=checkbox], [role=radio], [role=switch], [role=option], [aria-pressed]):not([data-no-edit])";
 const FIELD = "input:not([type=hidden]), textarea, select, [role=combobox]";
 
 /** A footer action; `false` from it keeps the dialog open (a wizard step, a field to fix). */
@@ -147,6 +150,8 @@ export function FormDialog({
 		}
 	};
 	const submit = (e: FormEvent) => {
+		// A dialog opened from inside (a folder picker) is portaled, but its submit bubbles here.
+		if (e.target !== e.currentTarget) return;
 		e.preventDefault();
 		if (!submitDisabled) void run("main", onSubmit);
 	};
@@ -186,6 +191,10 @@ export function FormDialog({
 					className="flex min-h-0 flex-1 flex-col gap-4"
 					onSubmit={submit}
 					onInput={() => setTyped(true)}
+					// Capture: a Radix checkbox stops its click from bubbling.
+					onClickCapture={(e) => {
+						if ((e.target as Element).closest?.(PICKED)) setTyped(true);
+					}}
 					noValidate
 				>
 					<DialogBody>

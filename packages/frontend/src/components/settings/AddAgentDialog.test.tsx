@@ -552,6 +552,28 @@ describe("Add agent steps (#907)", () => {
 	});
 });
 
+describe("Add agent discard after a step saved", () => {
+	it("closes on Escape at the next step when nothing was typed there", async () => {
+		const onOpenChange = vi.fn();
+		await act(async () =>
+			root.render(<AddAgentDialog open onOpenChange={onOpenChange} />),
+		);
+		await click("add-agent-tile-local");
+		await typeInto("add-agent-command", "/usr/bin/node");
+		await click("add-agent-next");
+		expect(mutateAsync).toHaveBeenCalledWith({
+			localAgent: { command: "/usr/bin/node", args: [] },
+		});
+		await act(async () => {
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		});
+		expect(document.querySelector("[role=alertdialog]")).toBeNull();
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+	});
+});
+
 describe("Add agent from first-run onboarding (#1239)", () => {
 	const finish = async (
 		onListed: (id: string) => void,

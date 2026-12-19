@@ -3,7 +3,9 @@
 // Copyright 2026 Sumit Patel
 
 import { act, useState } from "react";
+import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
+import { Checkbox } from "@/components/ui/checkbox";
 import { renderWithApp } from "@/test/render";
 import { FormDialog, type FormDialogProps } from "./FormDialog";
 
@@ -392,5 +394,99 @@ describe("FormDialog", () => {
 		expect(dialog()).not.toBeNull();
 		expect(dialog()?.querySelector("[role=alert]")).toBeNull();
 		expect(onClosed).not.toHaveBeenCalled();
+	});
+});
+
+function Bare({
+	onSubmit,
+	children,
+}: {
+	onSubmit: () => unknown;
+	children: React.ReactNode;
+}) {
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			<button type="button" data-testid="opener" onClick={() => setOpen(true)}>
+				Open
+			</button>
+			<FormDialog
+				open={open}
+				onOpenChange={setOpen}
+				title="Add script"
+				submitLabel="Add"
+				onSubmit={onSubmit}
+				testId="f"
+			>
+				{children}
+			</FormDialog>
+		</>
+	);
+}
+
+describe("FormDialog children", () => {
+	it("does not submit when a form inside a child portal is submitted @behaviour:form-dialog#submit-keys", async () => {
+		const onSubmit = vi.fn(async () => {});
+		const onInner = vi.fn();
+		await open(
+			<Bare onSubmit={onSubmit}>
+				{createPortal(
+					<form
+						data-testid="inner"
+						onSubmit={(e) => {
+							e.preventDefault();
+							onInner();
+						}}
+					>
+						<input data-testid="inner-field" />
+					</form>,
+					document.body,
+				)}
+			</Bare>,
+		);
+		const inner = byId("inner") as HTMLFormElement;
+		await act(async () => inner.requestSubmit());
+		await settle();
+		expect(onInner).toHaveBeenCalledTimes(1);
+		expect(onSubmit).not.toHaveBeenCalled();
+	});
+
+	it("asks Discard changes? on Escape after a checkbox is clicked without typing @behaviour:form-dialog#discard-changes", async () => {
+		await open(
+			<Bare onSubmit={() => {}}>
+				<Checkbox aria-label="Include tests" />
+			</Bare>,
+		);
+		await press(document.querySelector("[role=checkbox]"));
+		await pressEscape();
+		await settle();
+		expect(dialog()).not.toBeNull();
+		expect(discard()).not.toBeNull();
+	});
+
+	it("asks Discard changes? on Escape after an aria-pressed button is clicked without typing @behaviour:form-dialog#discard-changes", async () => {
+		function Toggle() {
+			const [on, setOn] = useState(false);
+			return (
+				<button
+					type="button"
+					aria-pressed={on}
+					data-testid="toggle"
+					onClick={() => setOn(!on)}
+				>
+					Star
+				</button>
+			);
+		}
+		await open(
+			<Bare onSubmit={() => {}}>
+				<Toggle />
+			</Bare>,
+		);
+		await press(byId("toggle"));
+		await pressEscape();
+		await settle();
+		expect(dialog()).not.toBeNull();
+		expect(discard()).not.toBeNull();
 	});
 });
