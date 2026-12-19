@@ -128,6 +128,10 @@ describe("ScriptDialog", () => {
 	async function settled(check: () => void) {
 		await act(async () => {
 			await vi.waitFor(check);
+			// FormDialog leaves its working state once the save settles; that render stays in act too.
+			await vi.waitFor(() =>
+				expect(document.querySelector('[aria-busy="true"]')).toBeNull(),
+			);
 			await new Promise((r) => setTimeout(r, 0));
 		});
 	}
