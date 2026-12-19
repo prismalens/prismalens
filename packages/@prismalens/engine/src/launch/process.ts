@@ -81,7 +81,7 @@ let exitReapArmed = false;
 export function reapLiveHarnesses(): void {
 	for (const child of liveHarnesses) {
 		// `killed` only says a signal was sent; a harness that ignored SIGTERM still runs.
-		child.kill("SIGKILL");
+		killProcessTree(child, "SIGKILL", process.platform, true);
 	}
 	liveHarnesses.clear();
 }

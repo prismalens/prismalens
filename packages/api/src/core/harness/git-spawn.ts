@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import { homeTree } from "@prismalens/config";
@@ -86,12 +86,15 @@ export function spawnGit(
 			if (process.platform === "win32" && child.pid) {
 				// Once git has exited its pid may be reused; taskkill /T would hit a stranger.
 				if (child.exitCode !== null || child.signalCode !== null) return;
-				const res = spawnSync(
+				// In the background: a synchronous taskkill held the API's event loop for seconds.
+				const killer = spawn(
 					"taskkill",
 					["/pid", String(child.pid), "/T", "/F"],
-					{ stdio: "ignore", windowsHide: true, timeout: 5000 },
+					{ stdio: "ignore", windowsHide: true },
 				);
-				if (res.error || res.status !== 0) child.kill("SIGKILL");
+				const fallback = () => child.kill("SIGKILL");
+				killer.once("error", fallback);
+				killer.once("exit", (code) => code !== 0 && fallback());
 			} else if (group && child.pid) {
 				signalProcess(-child.pid, "SIGKILL");
 			} else {
