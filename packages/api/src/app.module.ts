@@ -75,15 +75,12 @@ import { AttentionModule } from "./modules/attention/attention.module.js";
 import { BrowserModule } from "./modules/browser/browser.module.js";
 import { ChangesModule } from "./modules/changes/changes.module.js";
 import { EventsModule } from "./modules/events/events.module.js";
-import { FixesModule } from "./modules/fixes/fixes.module.js";
 import { ImagesModule } from "./modules/images/images.module.js";
-import { ImpactModule } from "./modules/impact/impact.module.js";
 import { IncidentsModule } from "./modules/incidents/incidents.module.js";
 import { IntegrationsModule } from "./modules/integrations/integrations.module.js";
 import { InvestigationsModule } from "./modules/investigations/investigations.module.js";
 import { OpenAPIModule } from "./modules/openapi/openapi.module.js";
 import { PushModule } from "./modules/push/push.module.js";
-import { RecommendationsModule } from "./modules/recommendations/recommendations.module.js";
 import { RepositoriesModule } from "./modules/repositories/repositories.module.js";
 import { SchedulesModule } from "./modules/schedules/schedules.module.js";
 import { ServicesModule } from "./modules/services/services.module.js";
@@ -196,12 +193,9 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		BrowserModule, // the host browser an agent drives beside a thread (#1061)
 		UsageModule, // the Usage view and keyboard remaps (#1101)
 		ChangesModule, // What changed around an incident, from its git hosts (#811)
-		ImpactModule, // The Impact chart, live from the alert's own expression (#811)
-		FixesModule, // Stop-the-impact options: applied, undo, check (#811)
 		PushModule, // phone push (#859)
 		AttentionModule, // read state, away view, notifications (#1101)
-		RecommendationsModule,
-		IntegrationsModule, // External tool integrations (GitHub, Prometheus, Slack)
+		IntegrationsModule, // External tool integrations (GitHub, Prometheus)
 		OpenAPIModule, // OpenAPI spec and documentation
 	],
 	controllers: [AppController],

@@ -170,7 +170,7 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 		);
 	});
 
-	it("stamps one id per option into the report and onto its row (#811)", async () => {
+	it("keeps the command on the report option", async () => {
 		const writeResult = vi.fn(async (_id: string, _dto: unknown) => true);
 		const { store } = makeStore(vi.fn(async () => {}), { writeResult });
 		await store.finish({
@@ -181,13 +181,8 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 			],
 		});
 		const dto = writeResult.mock.calls[0]?.[1] as {
-			report: { nextSteps: Array<{ id?: string; command?: string }> };
-			recommendations: Array<{ id?: string; title: string }>;
+			report: { nextSteps: Array<{ command?: string }> };
 		};
-		const ids = dto.report.nextSteps.map((s) => s.id);
-		expect(ids.every((id) => typeof id === "string")).toBe(true);
-		expect(new Set(ids).size).toBe(2);
-		expect(dto.recommendations.map((r) => r.id)).toEqual(ids);
 		expect(dto.report.nextSteps[0]?.command).toBe("kubectl rollout undo deploy/api");
 	});
 

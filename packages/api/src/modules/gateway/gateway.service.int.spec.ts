@@ -227,7 +227,6 @@ const ALL_TOOLS = [
 	"pl_cron_delete",
 	"pl_cron_list",
 	"pl_evidence_record",
-	"pl_fixes_list",
 	"pl_hypothesis_record",
 	"pl_incident_get",
 	"pl_incidents_similar",
@@ -396,7 +395,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	it("a project or service thread is offered its own records, never an incident's (#1020)", async () => {
 		const g = gateway();
 		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project", owes: "answer" });
-		expect(project?.tools).toEqual(expect.arrayContaining(["pl_thread_list", "pl_thread_read", "pl_fixes_list", "pl_runbooks_read", "pl_attachments_list"]));
+		expect(project?.tools).toEqual(expect.arrayContaining(["pl_thread_list", "pl_thread_read", "pl_runbooks_read", "pl_attachments_list"]));
 		for (const n of ["pl_incident_get", "pl_timeline_read", "pl_incidents_similar", "pl_changes_list"])
 			expect(project?.tools).not.toContain(n);
 		const service = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "answer" });
@@ -1156,29 +1155,6 @@ describe("read tools for the coding agent (#848)", () => {
 			createdAt: new Date("2026-10-24T09:00:00Z"),
 		},
 	];
-	const recommendationRow = (id: string, over: Record<string, unknown>) => ({
-		id,
-		investigationId: FINISHED,
-		title: "Raise the pool",
-		description: null,
-		priority: "medium",
-		category: null,
-		status: "pending",
-		implementedAt: null,
-		investigation: { incident: { id: "inc-7", number: 7 } },
-		...over,
-	});
-	const fixCheck = (verdict: string, at: string) => ({
-		metadata: JSON.stringify({
-			investigationId: FINISHED,
-			stepId: "rec-1",
-			event: "fix_check",
-			verdict,
-			checkedAt: at,
-		}),
-		occurredAt: new Date(at),
-	});
-
 	function mocks(over: { run?: unknown } = {}) {
 		return {
 			attachment: {
@@ -1241,21 +1217,6 @@ describe("read tools for the coding agent (#848)", () => {
 					},
 				]),
 			},
-			recommendation: {
-				findMany: vi.fn(async () => [
-					recommendationRow("rec-1", {
-						description: "max 50 to 100",
-						priority: "high",
-						category: "config_change",
-						status: "completed",
-						implementedAt: new Date("2026-10-20T11:00:00Z"),
-					}),
-					recommendationRow("rec-2", {
-						title: "Roll back v2.1.0",
-						status: "rejected",
-					}),
-				]),
-			},
 			investigation: {
 				findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 					where.id === RUN_A
@@ -1310,13 +1271,7 @@ describe("read tools for the coding agent (#848)", () => {
 			},
 			timelineEntry: {
 				count: vi.fn(async () => 3),
-				findMany: vi.fn(async ({ where }: { where: { metadata?: unknown } }) =>
-					where.metadata
-						? [
-								fixCheck("it_worked", "2026-10-20T12:00:00Z"),
-								fixCheck("not_yet", "2026-10-20T10:00:00Z"),
-							]
-						: [
+				findMany: vi.fn(async () => [
 					{
 						type: "status_changed",
 						title: "Status changed to identified",
@@ -2211,106 +2166,11 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 	});
 
-	describe("pl_fixes_list", () => {
-		it("lists fixes proposed on past investigations of the incident's services, with status and the latest check since it was applied", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_fixes_list");
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({
-				incident: 12,
-				fixes: [
-					{
-						id: "rec-1",
-						title: "Raise the pool",
-						detail: "max 50 to 100",
-						incident: 7,
-						investigationId: FINISHED,
-						status: "applied",
-						priority: "high",
-						category: "config_change",
-						appliedAt: "2026-10-20T11:00:00.000Z",
-						lastCheck: {
-							verdict: "it_worked",
-							at: "2026-10-20T12:00:00.000Z",
-						},
-					},
-					{
-						id: "rec-2",
-						title: "Roll back v2.1.0",
-						detail: null,
-						incident: 7,
-						investigationId: FINISHED,
-						status: "rejected",
-						priority: "medium",
-						category: null,
-						appliedAt: null,
-						lastCheck: null,
-					},
-				],
-			});
-			expect(m.recommendation.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: {
-						investigation: {
-							id: { not: RUN_A },
-							incident: { serviceId: { in: ["svc-1", "svc-2"] } },
-						},
-					},
-					orderBy: { createdAt: "desc" },
-					take: 10,
-				}),
-			);
-		});
-
-		it("takes the limit and refuses one over 50", async () => {
-			const m = mocks();
-			await use(m, "pl_fixes_list", { limit: 50 });
-			expect(m.recommendation.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({ take: 50 }),
-			);
-			const out = await use(mocks(), "pl_fixes_list", { limit: 51 });
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-
-		it("reads no checks when there are no fixes", async () => {
-			const m = mocks();
-			m.recommendation.findMany.mockResolvedValueOnce([]);
-			const out = await use(m, "pl_fixes_list");
-			expect(out.value).toEqual({ incident: 12, fixes: [] });
-			expect(m.timelineEntry.findMany).not.toHaveBeenCalled();
-		});
-
-		it("leaves out a fix whose run has no incident, a scheduled check's (#984)", async () => {
-			const m = mocks();
-			m.recommendation.findMany.mockResolvedValueOnce([
-				recommendationRow("rec-1", {}),
-				recommendationRow("rec-3", { investigation: { incident: null } }),
-			]);
-			const out = await use(m, "pl_fixes_list");
-			expect(out.isError).toBe(false);
-			expect(out.value).toMatchObject({
-				incident: 12,
-				fixes: [{ id: "rec-1", incident: 7 }],
-			});
-			expect(m.timelineEntry.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: expect.objectContaining({ incidentId: { in: ["inc-7"] } }),
-				}),
-			);
-		});
-
-		it("a run with no incident is not_found", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_fixes_list");
-			expect(out.value).toEqual(failure("not_found"));
-		});
-	});
-
 	describe("every tool", () => {
 		const LANE_TOOLS = [
 			"pl_attachment_read",
 			"pl_attachments_list",
 			"pl_changes_list",
-			"pl_fixes_list",
 			"pl_incidents_similar",
 			"pl_report_validate",
 			"pl_run_status",

@@ -148,10 +148,6 @@ export default defineConfig({
 				"src/modules/integrations/host-token.ts": NEW_CODE_THRESHOLD,
 				"src/modules/changes/change-events.service.ts": NEW_CODE_THRESHOLD,
 				"src/modules/changes/git-history.ts": NEW_CODE_THRESHOLD,
-				"src/modules/impact/*.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/impact/promql-shape.ts": NEW_CODE_THRESHOLD,
-				"src/modules/impact/series-scope.ts": NEW_CODE_THRESHOLD,
-				"src/modules/fixes/fixes.service.ts": NEW_CODE_THRESHOLD,
 				// #1122: the code-host adapters count with the module they moved out of
 				"src/modules/threads/{*,code-hosts/*}.ts": NEW_CODE_THRESHOLD,
 				"src/modules/composer/drafts.service.ts": NEW_CODE_THRESHOLD,

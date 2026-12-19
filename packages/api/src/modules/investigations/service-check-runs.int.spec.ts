@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * A service check's run with no incident, over a temp SQLite database (#979): its
- * timeline writes, the promotion that links it to an incident on a finding, and the
- * service delete that is refused while check runs exist.
- */
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import type { InvestigationReport } from "@prismalens/contracts/schemas";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
-import { meetsPromotionRule } from "./promotion.js";
 import { runScope, runScopeKey } from "./run-scope.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 816 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -26,7 +20,6 @@ const env = await vi.hoisted(async () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { IncidentsService } = await import("../incidents/incidents.service.js");
 const { TimelineService } = await import("../timeline/timeline.service.js");
 const { InvestigationsService } = await import("./investigations.service.js");
 const { ServicesService } = await import("../services/services.service.js");
@@ -36,7 +29,6 @@ let timeline: InstanceType<typeof TimelineService>;
 let investigations: InstanceType<typeof InvestigationsService>;
 let serviceId: string;
 let incidentNo = 0;
-const computeOverlay = vi.fn(async () => undefined);
 
 const found = (statement = "The pool is exhausted"): InvestigationReport =>
 	({
@@ -103,13 +95,10 @@ beforeAll(async () => {
 	await prisma.$connect();
 	serviceId = (await prisma.service.create({ data: { name: `checkout-${randomUUID()}` } })).id;
 	timeline = new TimelineService(prisma);
-	const incidents = new IncidentsService(prisma, timeline, {} as never);
 	investigations = new InvestigationsService(
 		prisma,
 		timeline,
-		{ computeOverlay } as never,
 		{ isResetting: () => false, resetGeneration: () => 0, resetSince: () => false } as never,
-		incidents,
 	);
 });
 
@@ -123,7 +112,6 @@ beforeEach(async () => {
 	await prisma.recommendation.deleteMany();
 	await prisma.investigation.deleteMany();
 	await prisma.incident.deleteMany();
-	computeOverlay.mockClear();
 });
 
 describe("a run with no incident writes no timeline (#979)", () => {
@@ -164,58 +152,7 @@ describe("a run with no incident writes no timeline (#979)", () => {
 	});
 });
 
-describe("a finding links the check to an incident (#979, adversary OBJ-010)", () => {
-	it("creates an incident on the service when none is open, and links the run in the same write", async () => {
-		const run = await check();
-
-		const written = await investigations.writeResultWithRelations(run.id, result());
-
-		const incident = await prisma.incident.findFirstOrThrow();
-		expect(incident).toMatchObject({ title: "Scheduled check: Morning check", severity: "medium", serviceId, status: "triggered" });
-		expect(written?.incidentId).toBe(incident.id);
-		const titles = (await prisma.timelineEntry.findMany({ where: { incidentId: incident.id } })).map((t) => t.title);
-		expect(titles).toEqual(expect.arrayContaining(["Incident created", "Investigation completed"]));
-		expect(titles).toContain("Scheduled check found: The checkout pool is exhausted.");
-	});
-
-	it("names the incident after the service when the run has no schedule name", async () => {
-		const run = await check({ title: null });
-
-		await investigations.writeResultWithRelations(run.id, result());
-
-		const service = await prisma.service.findUniqueOrThrow({ where: { id: serviceId } });
-		expect((await prisma.incident.findFirstOrThrow()).title).toBe(`Scheduled check: ${service.name}`);
-	});
-
-	it("links to the newest incident on the service that is not resolved or closed, creating none", async () => {
-		await openIncident("older open", "triggered", Date.now() - 3_000);
-		const newest = await openIncident("newest open", "monitoring", Date.now() - 2_000);
-		await openIncident("newer but resolved", "resolved", Date.now() - 1_000);
-		await openIncident("newest but closed", "closed", Date.now());
-		const run = await check();
-
-		const written = await investigations.writeResultWithRelations(run.id, result());
-
-		expect(written?.incidentId).toBe(newest.id);
-		expect(await prisma.incident.count()).toBe(4);
-		expect((await prisma.timelineEntry.findMany({ where: { incidentId: newest.id } })).map((t) => t.title)).toContain(
-			"Scheduled check found: The checkout pool is exhausted.",
-		);
-	});
-
-	it("never links to another service's open incident", async () => {
-		const other = await prisma.service.create({ data: { name: `other-${randomUUID()}` } });
-		incidentNo++;
-		await prisma.incident.create({ data: { number: 2000 + incidentNo, title: "elsewhere", serviceId: other.id } });
-		const run = await check();
-
-		const written = await investigations.writeResultWithRelations(run.id, result());
-
-		expect(await prisma.incident.count()).toBe(2);
-		expect(written?.incidentId).not.toBeNull();
-		expect((await prisma.incident.findUniqueOrThrow({ where: { id: written?.incidentId as string } })).serviceId).toBe(serviceId);
-	});
-
+describe("a service check keeps its original scope", () => {
 	it("a repeated result write changes nothing", async () => {
 		const run = await check();
 		const first = await investigations.writeResultWithRelations(run.id, result());
@@ -223,7 +160,7 @@ describe("a finding links the check to an incident (#979, adversary OBJ-010)", (
 
 		const again = await investigations.writeResultWithRelations(run.id, result());
 
-		expect(first?.incidentId).not.toBeNull();
+		expect(first?.incidentId).toBeNull();
 		expect(again).toBeNull();
 		expect(await counts()).toEqual(after);
 		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } })).incidentId).toBe(first?.incidentId);
@@ -249,25 +186,6 @@ describe("a finding links the check to an incident (#979, adversary OBJ-010)", (
 
 		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });
 		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: quiet.id } })).incidentId).toBeNull();
-	});
-
-	it("a rollback after the incident was created leaves no incident and the run unlinked", async () => {
-		const run = await check();
-		const dup = randomUUID();
-
-		const written = await investigations.writeResultWithRelations(
-			run.id,
-			result({
-				recommendations: [
-					{ id: dup, title: "a" },
-					{ id: dup, title: "b" },
-				] as never,
-			}),
-		);
-
-		expect(written).toBeNull();
-		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });
-		expect(await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({ status: "running", incidentId: null });
 	});
 
 	it("an incident-owned run's result write is unchanged", async () => {
@@ -365,60 +283,5 @@ describe("runScope (#979)", () => {
 	it("keys two schedules apart and an incident by its id", () => {
 		expect(runScopeKey({ incidentId: null, scheduleId: "a" })).not.toBe(runScopeKey({ incidentId: null, scheduleId: "b" }));
 		expect(runScopeKey({ incidentId: "inc-1", scheduleId: "a" })).toBe("inc-1");
-	});
-});
-
-type Hypothesis = InvestigationReport["hypotheses"][number];
-type Evidence = Hypothesis["evidence"][number];
-
-const evidence = (status: Evidence["status"], direction: Evidence["direction"]): Evidence => ({
-	observation: "p99 is 4 s",
-	source: "curl prometheus",
-	status,
-	direction,
-});
-
-const report = (...hypotheses: Hypothesis[]) => ({ hypotheses }) as Pick<InvestigationReport, "hypotheses">;
-const hypothesis = (status: Hypothesis["status"], ...e: Evidence[]): Hypothesis => ({
-	statement: "The pool is exhausted",
-	status,
-	evidence: e,
-});
-
-describe("meetsPromotionRule (#979, adversary OBJ-010)", () => {
-	it.each(["confirmed", "supported"] as const)("%s with verified supporting evidence promotes", (status) => {
-		expect(meetsPromotionRule(report(hypothesis(status, evidence("verified", "supports"))))).toBe(true);
-	});
-
-	it("one verified supporting item among others is enough", () => {
-		expect(
-			meetsPromotionRule(
-				report(hypothesis("supported", evidence("inferred", "supports"), evidence("verified", "contradicts"), evidence("verified", "supports"))),
-			),
-		).toBe(true);
-	});
-
-	it.each([
-		["inferred-only evidence", hypothesis("confirmed", evidence("inferred", "supports"))],
-		["verified but contradicting evidence", hypothesis("confirmed", evidence("verified", "contradicts"))],
-		["a refuted hypothesis with verified support", hypothesis("refuted", evidence("verified", "supports"))],
-		["a speculative hypothesis with verified support", hypothesis("speculative", evidence("verified", "supports"))],
-		["a confirmed hypothesis with no evidence", hypothesis("confirmed")],
-	])("%s does not promote", (_name, h) => {
-		expect(meetsPromotionRule(report(h))).toBe(false);
-	});
-
-	it("needs the status and the evidence on the same hypothesis", () => {
-		expect(
-			meetsPromotionRule(
-				report(hypothesis("supported", evidence("inferred", "supports")), hypothesis("refuted", evidence("verified", "supports"))),
-			),
-		).toBe(false);
-	});
-
-	it("does not promote on no hypotheses, and ignores the culprit", () => {
-		expect(meetsPromotionRule(report())).toBe(false);
-		expect(meetsPromotionRule({ hypotheses: [], culprit: { statement: "a bad deploy" } } as never)).toBe(false);
-		expect(meetsPromotionRule(null)).toBe(false);
 	});
 });

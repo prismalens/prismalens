@@ -8,7 +8,7 @@ export const notificationsNotifications = define.setting({
 	page: "notifications",
 	label: "Notifications",
 	sentence: "Where findings and asks reach you.",
-	also: "slack push alerts",
+	also: "push alerts",
 });
 
 export const notificationsLimits = define.setting({
@@ -16,8 +16,7 @@ export const notificationsLimits = define.setting({
 	page: "notifications",
 	anchor: "notify-limits",
 	label: "Limits and what leaves this machine",
-	sentence:
-		"Browser requirements, phone push data and automatic Slack posts for incident runs.",
+	sentence: "Browser requirements and the data sent with phone notifications.",
 	also: "privacy https ios iphone home screen push data leaves machine",
 });
 

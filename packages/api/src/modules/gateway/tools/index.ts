@@ -47,7 +47,7 @@ export {
 } from "./browser.js";
 export type { CitationsData, CitedTurnView } from "./citations.js";
 export { CRON_JOBS, type CronData } from "./cron.js";
-export type { HistoryData, PastFix, SimilarIncident } from "./history.js";
+export type { HistoryData, SimilarIncident } from "./history.js";
 export type {
 	ChangeItem,
 	IncidentRecordData,

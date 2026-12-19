@@ -69,13 +69,9 @@ import {
 import type {
 	CheckoutSkipped,
 	ContextPack,
-	EffortEstimate,
 	HostStop,
 	PreRunContext,
-	RecommendationCategory,
-	RecommendationPriority,
 	RunUsage,
-	Urgency,
 } from "@prismalens/contracts/schemas";
 import {
 	heldSharedRevision,
@@ -296,15 +292,6 @@ export interface InvestigationResult {
 	investigationId: string;
 	incidentId: string | null;
 	findings: { rootCause?: string; summary?: string };
-	recommendations: Array<{
-		title: string;
-		description?: string;
-		priority?: RecommendationPriority;
-		category?: RecommendationCategory;
-		urgency?: Urgency;
-		actionable?: boolean;
-		estimatedEffort?: EffortEstimate;
-	}>;
 	error?: string;
 	errorType?: string;
 }
@@ -3525,7 +3512,6 @@ function successResult(
 			rootCause: report.rootCause ?? undefined,
 			summary: report.summary,
 		},
-		recommendations: [],
 	};
 }
 
@@ -3536,7 +3522,6 @@ function chatResult(data: InvestigationJobData): InvestigationResult {
 		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
-		recommendations: [],
 	};
 }
 
@@ -3549,7 +3534,6 @@ function failureResult(
 		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
-		recommendations: [],
 		error,
 	};
 }
@@ -3729,7 +3713,6 @@ function interruptedResult(
 		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
-		recommendations: [],
 		error: "PrismaLens stopped while the run was working",
 		errorType: "interrupted",
 	};
@@ -3741,7 +3724,6 @@ function cancelledResult(data: InvestigationJobData): InvestigationResult {
 		investigationId: data.threadId,
 		incidentId: data.incidentId,
 		findings: {},
-		recommendations: [],
 		error: "Investigation cancelled",
 		errorType: "cancelled",
 	};

@@ -1,46 +1,46 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`OpenAPI thread route wire > keeps the pre-move request and response schemas at their signed paths 1`] = `
+exports[`OpenAPI thread route wire > keeps the request and response schemas at their signed paths 1`] = `
 [
   [
     "post",
     "/thread-records",
-    "76150d0ec6b8f10218e57af06028ba7fee4c94b62c6e6c6c118333abfdd8ef21",
+    "aa9c5470fbfa06f78459b80b6f049790e56466539d5e253453949787c1a64b79",
   ],
   [
     "get",
     "/thread-records",
-    "b29008349e4c31b37a010f00c70ea9096aa6e7aaaf3b8b86c77b31ffe5132bfc",
+    "d871f5007065fbe03743d255fbbafa22b99ab1c59d107aa61915599dd95a6eb4",
   ],
   [
     "get",
     "/threads/{id}",
-    "0ab847d09f46defa9c7ea718085b13ee77ab34bc69a2f3971544ad3f51422fba",
+    "f173f2de9f25b08d960a5635b3dc5973af79a10b15dced75d938610b9d52222a",
   ],
   [
     "get",
     "/threads/{id}/status",
-    "fabad7ab537da586751a1dc7ab6aa2d978fbc8db90e7b3a207bd9f73b97482f6",
+    "ee75df76e9287cb84aed32dd331404f729223a20b0dd4ade2631e12973878fe4",
   ],
   [
     "patch",
     "/threads/{id}/status",
-    "107623509da3583a7b40706f467e3cf42dfd77be435eb3ce2446d37a37544a46",
+    "975efef84730487fb1164163ad176803c7df280ac86052f1036ba3a5ecf9aea3",
   ],
   [
     "get",
     "/threads/{id}/events",
-    "452f477744150f2e1a4c31fedb0d7d95b9d3956d6d71a6df7abaf51cb18082eb",
+    "87ba72de2f908537872b0ab338b57939b9f4dc0c0513b4854158cfbc251115d1",
   ],
   [
     "get",
     "/threads/{id}/window",
-    "96bff4f33eeb5d4460e81abc9b8172b9242f7a65ddd917879f1f5967abf90dab",
+    "17a11528ae391e89e6903e2d2d4840bbae2ef67c4ab816a2947a48a3fbd42d57",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-    "df616a0e78aa7e03307301928b0317b8dab6efdcc639a572c7a6ee008cfb7452",
+    "3d312394fb4b78fd04896428bc078e1634874bcd47194933a33205bb1901e426",
   ],
   [
     "get",
@@ -50,7 +50,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "get",
     "/threads/{id}/window/event",
-    "4cf0ca8be479970597799e81634301d208c8125c088b5233efdf4dbe65d0df57",
+    "6d903f695f10c92ab8eb09e991adebeb984bcfdd31535be59d8c72039d137aa5",
   ],
   [
     "get",
@@ -65,7 +65,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "post",
     "/threads/{id}/cancel",
-    "ba3acc01bc834189e4c2386e6d1f27611aa8ddd7d0170857632073a4d4ac545f",
+    "d5ba5b1851941afccb9aac7592ac815d11e850875808b082bcaa047df0d02d4b",
   ],
   [
     "post",
@@ -100,7 +100,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "get",
     "/threads/{id}/subagents/{sessionId}/events",
-    "f9d6666907900fdd3ae0995a99552822a54d16ccd45d89bf169bd3b2d2bd5ff0",
+    "4aeefb9b25b11c6e2490d56acf1424ca94c7e2196d3dd31c675b38828b6e2b63",
   ],
   [
     "post",
@@ -110,7 +110,7 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "post",
     "/threads/{id}/result",
-    "80b21d66131e825fb985e087f3b7be87205b2088916c96598eaad7086a940e27",
+    "1c55c281c5a17447beb24d928f1efb949fc23bd0c31b672622ef4ba78cca660d",
   ],
   [
     "get",
@@ -155,27 +155,22 @@ exports[`OpenAPI thread route wire > keeps the pre-move request and response sch
   [
     "post",
     "/threads/{id}/resume",
-    "004d8ecc8e692891af04e492662655d329f92998b41a2f271195c79523890782",
+    "551af6ba207973c51cfc4b10fb912d4dcf7d7a14c057b9a3916067cc18826241",
   ],
   [
     "post",
     "/threads/{id}/compact",
-    "1fb562c4c88c1a80fe2b5411ade36062ca7c23f2da4521413eb1f87c6a0bf398",
+    "e356e4b70b9fe63145bc018620e9e288bbca29220e561797752d154c20fe5984",
   ],
   [
     "put",
     "/threads/{id}/auto-resume",
-    "5891b90dfb833855bb88735edcc3244f855e9b77e9f4bb03091bf122882e3da8",
+    "deecbc92f6fc1afc52d3f2520fd5768bc961ba33f6e81ab746aaf2dc8fdd2106",
   ],
   [
     "post",
     "/threads/{id}/retry-now",
-    "def869f446312e7f48285e93bf2fdf9d0305527242d9c5ad3a7acd2dc12e2e45",
-  ],
-  [
-    "get",
-    "/threads/{id}/fixes",
-    "2820273c079e91b67112b77712350cdeb66874a956d477b0acd13572f15b5bfc",
+    "729099b1a87f2a7018ac7c9fef27fb103c38999b5107c183d829da5617c461ef",
   ],
   [
     "get",

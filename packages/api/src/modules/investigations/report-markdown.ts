@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * One Markdown rendering of a report (#606), shared by the export download and
- * the GitHub and Slack deliveries so the three never disagree.
- */
-
 import type { Evidence, InvestigationReport } from "@prismalens/contracts";
 import {
 	EVIDENCE_DIRECTION_LABEL,

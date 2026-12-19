@@ -8,7 +8,7 @@ import {
 	registered,
 } from "@prismalens/integrations/harness";
 import { z } from "zod";
-import { INCIDENT_ONLY, SCOPED } from "./serves.js";
+import { INCIDENT_ONLY } from "./serves.js";
 
 export interface SimilarIncident {
 	number: number;
@@ -23,32 +23,12 @@ export interface SimilarIncident {
 	matchedOn: string[];
 }
 
-export interface PastFix {
-	id: string;
-	title: string;
-	detail: string | null;
-	/** The number of the incident the investigation ran on; null for a check with none. */
-	incident: number | null;
-	investigationId: string;
-	/** `applied` for a completed recommendation; otherwise as stored. */
-	status: string;
-	priority: string;
-	category: string | null;
-	appliedAt: string | null;
-	/** The latest fix check since it was applied. */
-	lastCheck: { verdict: string; at: string } | null;
-}
-
 /** What PrismaLens remembers of other incidents; null when the run has nothing to read. */
 export interface HistoryData {
 	similar(
 		runId: string,
 		limit: number,
 	): Promise<{ incident: number; similar: SimilarIncident[] } | null>;
-	fixes(
-		runId: string,
-		limit: number,
-	): Promise<{ incident?: number; fixes: PastFix[] } | null>;
 }
 
 const noIncident = () =>
@@ -70,24 +50,6 @@ export function historyTools(data: HistoryData): HarnessTool[] {
 			run: async ({ limit }, ctx) => {
 				const r = await data.similar(ctx.runId, limit);
 				return r ? { value: r } : noIncident();
-			},
-		}),
-		defineHarnessTool({
-			...registered("pl_fixes_list"),
-			group: "knowledge",
-			serves: SCOPED,
-			input: z.object({
-				limit: z.number().int().min(1).max(50).default(10),
-			}),
-			run: async ({ limit }, ctx) => {
-				const r = await data.fixes(ctx.runId, limit);
-				return r
-					? { value: r }
-					: fail(
-							"not_found",
-							"This thread has no project, service or incident to read fixes for.",
-							"Answer without past fixes.",
-						);
 			},
 		}),
 	];

@@ -28,7 +28,6 @@ import {
 	hasMessage,
 	InvestigationReportSchema,
 	investigationsContract,
-	OverlaySchema,
 	placeAttachments,
 	RunEndReasonSchema,
 	RunUsageSchema,
@@ -38,7 +37,7 @@ import {
 	toAskAnswer,
 	turnCutOf,
 } from "@prismalens/contracts";
-import type { Investigation, Recommendation } from "@prismalens/database";
+import type { Investigation } from "@prismalens/database";
 import { buildHandoff, RESTART_NOTE } from "@prismalens/engine";
 import type { Request } from "express";
 import {
@@ -71,10 +70,7 @@ import { ReferencesService } from "../references/references.service.js";
 import { compactCommandOf, registryFacts } from "../wakes/session.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { AttachmentsService } from "./attachments.service.js";
-import type {
-	InternalInvestigationResultDto,
-	RecommendationDto,
-} from "./dto/index.js";
+import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { EvidenceRequestRefused, readEvidenceBlob } from "./evidence-blob.js";
 
 /** The row keeps the address a rebuild clones; an answer never carries a legacy credential (#938). */
@@ -1166,9 +1162,6 @@ export class InvestigationsController {
 							| undefined,
 						report: input.report,
 						error: input.error,
-						recommendations: input.recommendations as
-							| RecommendationDto[]
-							| undefined,
 					};
 
 					const updated =
@@ -1182,33 +1175,6 @@ export class InvestigationsController {
 				},
 			),
 		};
-	}
-
-	/**
-	 * An overlay degrades section by section, not all at once.
-	 *
-	 * `similarIncidents` changed shape in #338 (`score`/`factors` became
-	 * `rank`/`matchedOn`/`actualCause`), so every overlay written by an earlier
-	 * build fails `OverlaySchema`. Returning null for the whole object would
-	 * also drop `matchedChanges` and `serviceProximity`, which did not change —
-	 * and nothing would bring them back, because `computeOverlay` runs only when
-	 * an investigation *completes*. An investigation that finished before the
-	 * upgrade never completes again, so its Analysis tab would be permanently
-	 * empty rather than briefly stale. 0.5.0 is published, so those rows exist.
-	 *
-	 * Dropping just the stale section keeps the rest and lets the similar list
-	 * fill in on the next investigation that computes one.
-	 */
-	private parseOverlay(raw: Investigation["overlay"]) {
-		const obj = safeParseJsonObject(raw);
-		if (!obj) return null;
-		const parsed = OverlaySchema.safeParse(obj);
-		if (parsed.success) return parsed.data;
-		const withoutSimilar = OverlaySchema.safeParse({
-			...obj,
-			similarIncidents: [],
-		});
-		return withoutSimilar.success ? withoutSimilar.data : null;
 	}
 
 	private parseUsage(raw: Investigation["usage"]) {
@@ -1348,9 +1314,6 @@ export class InvestigationsController {
 				(safeParseJsonObject(
 					investigation.report,
 				) as InvestigationReport | null) ?? null,
-			// Reduce overlay — parsed through OverlaySchema so a
-			// malformed/absent blob degrades to null rather than corrupting the payload.
-			overlay: this.parseOverlay(investigation.overlay),
 			error: investigation.error ?? null,
 			harness: investigation.harness ?? null,
 			agentInstance: investigation.agentInstance ?? null,
@@ -1414,14 +1377,6 @@ export class InvestigationsController {
 		return {
 			...base,
 			incidentNumber: investigation.incident?.number ?? null,
-			recommendations: investigation.recommendations
-				? investigation.recommendations.map((r: Recommendation) => ({
-						id: r.id,
-						title: r.title,
-						priority: r.priority,
-						status: r.status,
-					}))
-				: undefined,
 		};
 	}
 }

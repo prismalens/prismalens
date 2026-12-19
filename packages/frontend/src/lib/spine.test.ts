@@ -117,12 +117,12 @@ describe("matchGateway (#1020)", () => {
 			toolCalls: [{ toolCallId: id, name: "mcp__prismalens-1__tools_call", args: { name: target, arguments: {} } }],
 		});
 		const out = matchGateway([
-			deferred(0, "d1", "pl_fixes_list"),
-			viaCall(1, "pl_fixes_list", "2 fixes"),
+			deferred(0, "d1", "pl_thread_list"),
+			viaCall(1, "pl_thread_list", "2 threads"),
 			deferred(2, "d2", "pl_runbooks_list"),
 			viaCall(3, "pl_changes_list", "1 change"),
 		]);
-		expect(out.byCall.get("d1")?.name).toBe("pl_fixes_list");
+		expect(out.byCall.get("d1")?.name).toBe("pl_thread_list");
 		expect(out.byCall.has("d2")).toBe(false);
 		expect(Array.from(out.unmatched)).toEqual(["main-3"]);
 	});
@@ -147,11 +147,11 @@ describe("matchGateway (#1020)", () => {
 		type Recorded = Extract<CanonicalEvent, { kind: "harness_tool_call" }>;
 		const refused: CanonicalEvent = {
 			...(call(1, "pl_tools_call", "invalid arguments") as Recorded),
-			input: { name: "pl_fixes_list", arguments: "x" },
+			input: { name: "pl_thread_list", arguments: "x" },
 			isError: true,
 		};
 		const later: CanonicalEvent = {
-			...(call(3, "pl_fixes_list", "2 fixes") as Recorded),
+			...(call(3, "pl_thread_list", "2 threads") as Recorded),
 			via: "tools_call",
 		};
 		const deferred = (seq: number, id: string): CanonicalEvent => ({
@@ -162,13 +162,13 @@ describe("matchGateway (#1020)", () => {
 				{
 					toolCallId: id,
 					name: "mcp__prismalens-1__tools_call",
-					args: { name: "pl_fixes_list" },
+					args: { name: "pl_thread_list" },
 				},
 			],
 		});
 		const out = matchGateway([deferred(0, "d1"), refused, deferred(2, "d2"), later]);
 		expect(out.byCall.get("d1")?.output).toBe("invalid arguments");
-		expect(out.byCall.get("d2")?.output).toBe("2 fixes");
+		expect(out.byCall.get("d2")?.output).toBe("2 threads");
 		expect(out.unmatched.size).toBe(0);
 	});
 });

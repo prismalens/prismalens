@@ -144,9 +144,7 @@ beforeAll(async () => {
 	investigations = new InvestigationsService(
 		prisma,
 		timeline as never,
-		{ computeOverlay: vi.fn(async () => undefined) } as never,
 		{ isResetting: () => false, resetGeneration: () => 0, resetSince: () => false } as never,
-		{} as never,
 	);
 });
 
@@ -173,7 +171,6 @@ function realDispatch(
 	resolveSelection: (asked: { harness?: string }) => Promise<unknown> = async (asked) => ({ runnable: true, harness: asked.harness ?? "opencode", auto: false }),
 	checkedOutcome: () => string | null = () => null,
 ) {
-	const deliver = vi.fn(async () => {});
 	const telemetry = {
 		isEnabled: vi.fn(async () => true),
 		capture: vi.fn(async () => {}),
@@ -200,11 +197,10 @@ function realDispatch(
 		{} as never,
 		{} as never,
 		telemetry as never,
-		{ deliver } as never,
 	);
 	vi.spyOn(service["dispatcher"], "tick").mockResolvedValue(undefined);
 	vi.spyOn(service["dispatcher"], "start").mockImplementation(() => {});
-	return { service, deliver, telemetry, attach, ports: env.ports as RunPorts };
+	return { service, telemetry, attach, ports: env.ports as RunPorts };
 }
 
 async function incident(title = `INC ${incidentNo + 1}`) {
@@ -313,7 +309,6 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 			harnessService as any,
 			{} as any,
 			fakePrisma([]),
-			{} as any,
 			{} as any,
 			{} as any,
 			{} as any,
@@ -952,21 +947,20 @@ describe("dispatch run telemetry", () => {
 	});
 });
 
-describe("ports: a refused write delivers nothing (T5, OBJ-010 a)", () => {
-	it("a failed status write after Stop: false back, no delivery, no telemetry, the row stays live", async () => {
-		const { ports, deliver, telemetry } = realDispatch();
+describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
+	it("a failed status write after Stop: false back, no telemetry, the row stays live", async () => {
+		const { ports, telemetry } = realDispatch();
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "running", liveTurn: "report", stopRequestedAt: new Date() });
 
 		expect(await ports.updateStatus(row.id, { status: "failed", error: "boom" })).toBe(false);
 
-		expect(deliver).not.toHaveBeenCalled();
 		expect(telemetry.captureFinished).not.toHaveBeenCalled();
 		expect(await read(row.id)).toMatchObject({ status: "running", liveTurn: "report" });
 	});
 
-	it("a result write after Stop: false back, no recommendation, no timeline entry, no delivery", async () => {
-		const { ports, deliver } = realDispatch();
+	it("a result write after Stop: false back, no timeline entry", async () => {
+		const { ports } = realDispatch();
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "running", liveTurn: "report", stopRequestedAt: new Date() });
 
@@ -975,37 +969,32 @@ describe("ports: a refused write delivers nothing (T5, OBJ-010 a)", () => {
 			incidentId: inc.id,
 			summary: "pool exhausted",
 			report: { summary: "pool exhausted" } as never,
-			recommendations: [{ title: "raise the pool" }],
 		});
 
 		expect(applied).toBe(false);
-		expect(deliver).not.toHaveBeenCalled();
-		expect(await prisma.recommendation.count({ where: { investigationId: row.id } })).toBe(0);
 		expect(await prisma.timelineEntry.count({ where: { incidentId: inc.id } })).toBe(0);
 		expect((await read(row.id)).report).toBeNull();
 	});
 
 	it("a result write on an ended row: false back, the row and its timeline untouched", async () => {
-		const { ports, deliver } = realDispatch();
+		const { ports } = realDispatch();
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "failed", error: "boom" });
 
 		const applied = await ports.writeResult(row.id, { status: "completed", incidentId: inc.id, summary: "late" });
 
 		expect(applied).toBe(false);
-		expect(deliver).not.toHaveBeenCalled();
 		expect(await prisma.timelineEntry.count({ where: { incidentId: inc.id } })).toBe(0);
 		expect(await read(row.id)).toMatchObject({ status: "failed", error: "boom" });
 	});
 
-	it("an applied write ends the live columns and delivers once", async () => {
-		const { ports, deliver } = realDispatch();
+	it("an applied write ends the live columns", async () => {
+		const { ports } = realDispatch();
 		const inc = await incident();
 		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
 
 		expect(await ports.updateStatus(row.id, { status: "failed", error: "boom" })).toBe(true);
 
-		expect(deliver).toHaveBeenCalledTimes(1);
 		expect(await read(row.id)).toMatchObject({ status: "failed", liveTurn: null, stopRequestedAt: null });
 	});
 
@@ -1606,7 +1595,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			{} as never,
 			{} as never,
 			{ isEnabled: vi.fn(async () => true), capture: vi.fn(async () => {}), captureFinished: vi.fn(async () => {}) } as never,
-			{ deliver: vi.fn(async () => {}) } as never,
 			undefined,
 			undefined,
 			undefined,
@@ -2066,13 +2054,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an agent that had a session but left no pid receipt is not proven gone (OBJ-010)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never, {} as never);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never,);
 		expect(await service.previousGone("no-receipt-run", "ses_1")).toBe(false);
 		expect(await service.previousGone("no-receipt-run", null)).toBe(true);
 	});
 
 	it("previousGone logs a missing receipt apart from an unreadable one (#1334 WINRR1)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never, {} as never);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never,);
 		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
 		const { runDirFor } = await import("./investigation-run.js");
 		const { mkdirSync, writeFileSync } = await import("node:fs");

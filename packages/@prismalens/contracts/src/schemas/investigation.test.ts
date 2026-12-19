@@ -24,7 +24,6 @@ import {
 	PL_LEGACY_TOOL_NAMES,
 	plToolName,
 } from "./investigation-values.js";
-import { RecommendationWithRelationsSchema } from "./recommendation.js";
 import { PL_TOOLS } from "./tools.js";
 
 describe("RunFidelitySchema", () => {
@@ -684,33 +683,6 @@ describe("InvestigationContextSchema service-check mode (#979)", () => {
 		);
 		expect(InvestigationContextSchema.parse(built)).toEqual(built);
 		expect(built.alerts).toEqual([]);
-	});
-});
-
-describe("RecommendationWithRelationsSchema (#979)", () => {
-	const base = {
-		id: "11111111-1111-4111-8111-111111111111",
-		investigationId: "22222222-2222-4222-8222-222222222222",
-		title: "Roll back",
-		description: null,
-		priority: "high",
-		category: null,
-		urgency: null,
-		actionable: true,
-		estimatedEffort: null,
-		status: "pending",
-		implementedAt: null,
-		implementedBy: null,
-		createdAt: "2026-10-28T09:00:00.000Z",
-		updatedAt: "2026-10-28T09:00:00.000Z",
-	};
-
-	it("takes a run with no incident yet", () => {
-		const parsed = RecommendationWithRelationsSchema.parse({
-			...base,
-			investigation: { id: base.investigationId, incidentId: null, status: "completed" },
-		});
-		expect(parsed.investigation?.incidentId).toBeNull();
 	});
 });
 

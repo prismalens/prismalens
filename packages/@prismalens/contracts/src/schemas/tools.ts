@@ -150,15 +150,6 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
-		name: "pl_fixes_list",
-		access: "read",
-		title: "Fixes proposed on past investigations",
-		describe: withRules(
-			"Fixes and recommendations from past investigations on this thread's incident services, or its project or service, newest first: title, detail, incident, status (applied, rejected, deferred, pending), priority, when applied and the latest fix-check verdict if any. Use it to see what was proposed and whether it worked.",
-			"applying a fix: propose it to the user.",
-		),
-	}),
-	defineTool({
 		name: "pl_timeline_read",
 		access: "read",
 		title: "This incident's timeline",

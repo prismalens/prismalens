@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { buildOpenApiSpec } from "./build-spec.js";
 
-// Section A lists 38 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
+// The thread API includes 37 oRPC operations and one raw Nest stream, covered by the HTTP scenarios.
 const routes = [
 	["post", "/thread-records"],
 	["get", "/thread-records"],
@@ -40,13 +40,12 @@ const routes = [
 	["post", "/threads/{id}/compact"],
 	["put", "/threads/{id}/auto-resume"],
 	["post", "/threads/{id}/retry-now"],
-	["get", "/threads/{id}/fixes"],
 	["get", "/threads/{runId}/workspaces"],
 	["post", "/threads/{runId}/workspaces/remove"],
 	["post", "/threads/{runId}/workspaces/open"],
 ] as const;
 
-// Snapshot captured from the pre-move contract. Hash the schema payloads without route metadata.
+// Hash the schema payloads without route metadata.
 function schemaDigest(value: unknown): string {
 	const json = JSON.stringify(value, (_, item) =>
 		item && typeof item === "object" && !Array.isArray(item)
@@ -82,7 +81,7 @@ describe("OpenAPI thread route wire", () => {
 		expect(Object.keys(paths["/incidents/{id}/investigate"] ?? {})).toContain("post");
 	});
 
-	it("keeps the pre-move request and response schemas at their signed paths", () => {
+	it("keeps the request and response schemas at their signed paths", () => {
 		const observed = routes.map(([method, path]) => {
 			const operation = spec.paths?.[path]?.[method];
 			return [method, path, operation ? schemaDigest({

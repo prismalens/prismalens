@@ -10,7 +10,6 @@ import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type Artifact,
-	FixVerdictSchema,
 	InvestigationReportSchema,
 	isWorkflowLive,
 	type QuoteAnchor,
@@ -70,7 +69,6 @@ import {
 	gatewayTools,
 	type IncidentView,
 	type InvestigationsQuery,
-	type PastFix,
 	type PastInvestigation,
 	type ProposalsData,
 	type RunStatusView,
@@ -103,9 +101,8 @@ const THREAD_STEP_ROWS = 60;
 const STEP_CHARS = 1_000;
 const TIMELINE_TEXT_CHARS = 500;
 const SERVICE_LINKS = 50;
-/** Attachments one listing returns, and the fix-check entries one pl_fixes_list reads (#848). */
+/** Attachments one listing returns (#848). */
 const ATTACHMENTS_LISTED = 100;
-const FIX_CHECK_ROWS = 500;
 
 /** `raw` as JSON that satisfies `schema`; null when it is absent or not. */
 function parseWith<T>(
@@ -836,7 +833,6 @@ export class GatewayService {
 		},
 		history: {
 			similar: (runId, limit) => this.similarTo(runId, limit),
-			fixes: (runId, limit) => this.pastFixes(runId, limit),
 		},
 		artifacts: {
 			publish: async (runId, page) => {
@@ -1639,96 +1635,6 @@ export class GatewayService {
 							: [],
 					},
 				];
-			}),
-		};
-	}
-
-	private async pastFixes(
-		runId: string,
-		limit: number,
-	): Promise<{ incident?: number; fixes: PastFix[] } | null> {
-		const scope = await this.scopeOf(runId);
-		if (!scope) return null;
-		const { incident, serviceIds } = scope;
-		const owned = incident
-			? serviceIds.length
-				? { incident: { serviceId: { in: serviceIds } } }
-				: null
-			: ownedBy(scope).length
-				? { OR: ownedBy(scope) }
-				: null;
-		const rows = owned
-			? await this.prisma.recommendation.findMany({
-					where: { investigation: { id: { not: runId }, ...owned } },
-					orderBy: { createdAt: "desc" },
-					take: limit,
-					select: {
-						id: true,
-						investigationId: true,
-						title: true,
-						description: true,
-						priority: true,
-						category: true,
-						status: true,
-						implementedAt: true,
-						investigation: {
-							select: { incident: { select: { id: true, number: true } } },
-						},
-					},
-				})
-			: [];
-		// A scheduled check's run has no incident (#984): an incident run leaves its fixes out.
-		const recs = rows.flatMap(({ investigation: { incident: cited }, ...r }) =>
-			cited || !incident ? [{ ...r, incident: cited }] : [],
-		);
-		// A check is on the timeline of the incident whose run it was, in FixesService's own metadata.
-		const checks = recs.length
-			? await this.prisma.timelineEntry.findMany({
-					where: {
-						incidentId: {
-							in: [
-								...new Set(
-									recs.flatMap((r) => (r.incident ? [r.incident.id] : [])),
-								),
-							],
-						},
-						type: "custom",
-						metadata: { contains: '"event":"fix_check"' },
-					},
-					orderBy: { occurredAt: "desc" },
-					take: FIX_CHECK_ROWS,
-					select: { metadata: true, occurredAt: true },
-				})
-			: [];
-		const checked = checks.flatMap((c) => {
-			const m = safeParseJsonObject(c.metadata);
-			const verdict = FixVerdictSchema.safeParse(m?.verdict);
-			return typeof m?.stepId === "string" && verdict.success
-				? [{ stepId: m.stepId, verdict: verdict.data, at: c.occurredAt }]
-				: [];
-		});
-		return {
-			...(incident ? { incident: incident.number } : {}),
-			fixes: recs.map((r) => {
-				// Newest first, so the first check since it was applied is the latest.
-				const last = checked.find(
-					(c) =>
-						c.stepId === r.id && (!r.implementedAt || c.at >= r.implementedAt),
-				);
-				return {
-					id: r.id,
-					title: r.title,
-					detail: r.description,
-					incident: r.incident?.number ?? null,
-					investigationId: r.investigationId,
-					status: r.status === "completed" ? "applied" : r.status,
-					priority: r.priority,
-					category: r.category,
-					appliedAt: r.implementedAt?.toISOString() ?? null,
-					lastCheck: last
-						? { verdict: last.verdict, at: last.at.toISOString() }
-						: null,
-				};
 			}),
 		};
 	}

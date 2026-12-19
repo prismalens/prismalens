@@ -79,7 +79,6 @@ import {
 	TelemetryService,
 	triggerFor,
 } from "../../core/telemetry/telemetry.service.js";
-import { ReportDeliveryService } from "../../modules/delivery/report-delivery.service.js";
 import { GatewayService } from "../../modules/gateway/gateway.service.js";
 import { IncidentsService } from "../../modules/incidents/incidents.service.js";
 import { ConnectorResolverService } from "../../modules/integrations/connector-resolver.service.js";
@@ -567,7 +566,6 @@ export class DispatchService
 		private readonly connectorResolver: ConnectorResolverService,
 		private readonly contextPackService: ContextPackService,
 		private readonly telemetry: TelemetryService,
-		private readonly reportDelivery: ReportDeliveryService,
 		@Optional() private readonly gateway?: GatewayService,
 		@Optional() telemetrySnapshot?: TelemetrySnapshotService,
 		@Optional() private readonly runWorkspaces?: RunWorkspacesService,
@@ -716,7 +714,6 @@ export class DispatchService
 				);
 				// A refused write delivers nothing and counts nothing (#673 w59).
 				if (!written) return false;
-				if (dto.status === "failed") void this.reportDelivery.deliver(id);
 				await this.reportStatus(id, dto.status);
 				return true;
 			},
@@ -863,8 +860,6 @@ export class DispatchService
 				const written =
 					await this.investigationsService.writeResultWithRelations(id, dto);
 				if (!written) return false;
-				// Off the run's path: a slow or failing Slack never delays or fails it.
-				void this.reportDelivery.deliver(id);
 				await this.reportStatus(id, dto.status);
 				return true;
 			},

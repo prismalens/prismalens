@@ -76,18 +76,22 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const payload = JSON.parse(job!.payload);
 		expect(payload.unattended).toBe(true);
 
-		// Promotion rule: supported/confirmed hypothesis backed by verified supporting evidence creates an incident.
+		// A report with verified supporting evidence used to promote to an incident; it must now only finish.
 		const hasPromotionEvidence = (investigation.report?.hypotheses ?? []).some(
 			(h) =>
 				(h.status === "confirmed" || h.status === "supported") &&
 				h.evidence.some((e) => e.status === "verified" && e.direction === "supports"),
 		);
 		expect(hasPromotionEvidence).toBe(true);
-		expect(investigation.incidentId).toBeTruthy();
+		expect(investigation.incidentId ?? null).toBeNull();
 
-		const incidents = await pl.incidents();
-		const incident = incidents.find((i) => i.id === investigation.incidentId);
-		expect(incident).toBeDefined();
+		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
+		expect(row.incidentId).toBeNull();
+		expect(row.overlay).toBeNull();
+		expect(await prisma.incident.count()).toBe(0);
+		expect(await prisma.timelineEntry.count()).toBe(0);
+		expect(await prisma.recommendation.count({ where: { investigationId: runId } })).toBe(0);
+		expect(await pl.incidents()).toEqual([]);
 	}, 60_000);
 
 	it("When a second run is triggered while one is live, Then it answers 409 CONFLICT; sequential runs make distinct ticks", async () => {
@@ -133,4 +137,38 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		);
 	}, 60_000);
 
+	it("When a client calls the retired Slack delivery settings or the recommendations API, Then each route answers 404", async () => {
+		// A stored row, so a 404 means the route is gone, not that the id is unknown.
+		const { prisma } = await import("@prismalens/database");
+		const run = await prisma.investigation.create({ data: { kind: "chat", status: "completed" } });
+		const { id } = await prisma.recommendation.create({
+			data: { investigationId: run.id, title: "Retired route probe" },
+		});
+		const calls: [string, string, unknown?][] = [
+			["GET", "/settings/delivery"],
+			["PUT", "/settings/delivery", { slackWebhookUrl: null }],
+			["GET", "/recommendations"],
+			["GET", "/recommendations/stats"],
+			["GET", `/recommendations/${id}`],
+			["PATCH", `/recommendations/${id}`, { status: "completed" }],
+			["POST", `/recommendations/${id}/complete`, {}],
+			["POST", `/recommendations/${id}/dismiss`, {}],
+		];
+		const statuses: Record<string, number> = {};
+		for (const [method, path, body] of calls) {
+			const res = await pl.fetchAs(method, path, body);
+			await res.text();
+			statuses[`${method} ${path}`] = res.status;
+		}
+		expect(statuses).toEqual({
+			"GET /settings/delivery": 404,
+			"PUT /settings/delivery": 404,
+			"GET /recommendations": 404,
+			"GET /recommendations/stats": 404,
+			[`GET /recommendations/${id}`]: 404,
+			[`PATCH /recommendations/${id}`]: 404,
+			[`POST /recommendations/${id}/complete`]: 404,
+			[`POST /recommendations/${id}/dismiss`]: 404,
+		});
+	});
 });
