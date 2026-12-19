@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Runs before each test file: a home and an install root of its own under the run root.
-import { mkdtempSync } from "node:fs";
+// Runs before each test file: a home, an install root and an OS user home of its own under the
+// run root, so code reading os.homedir(), AppData or XDG dirs never reaches the real profile.
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 
 const root = process.env.PRISMALENS_TEST_ROOT;
@@ -12,3 +13,19 @@ if (!root)
 	);
 process.env.PRISMALENS_HOME = mkdtempSync(join(root, "home-"));
 process.env.PRISMALENS_INSTALL_DIR = mkdtempSync(join(root, "install-"));
+
+const osHome = mkdtempSync(join(root, "os-home-"));
+const dirs = {
+	HOME: osHome,
+	USERPROFILE: osHome,
+	APPDATA: join(osHome, "AppData", "Roaming"),
+	LOCALAPPDATA: join(osHome, "AppData", "Local"),
+	XDG_CONFIG_HOME: join(osHome, ".config"),
+	XDG_DATA_HOME: join(osHome, ".local", "share"),
+	XDG_STATE_HOME: join(osHome, ".local", "state"),
+	XDG_CACHE_HOME: join(osHome, ".cache"),
+};
+for (const [key, dir] of Object.entries(dirs)) {
+	mkdirSync(dir, { recursive: true });
+	process.env[key] = dir;
+}
