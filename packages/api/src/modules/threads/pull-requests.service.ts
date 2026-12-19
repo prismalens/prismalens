@@ -249,6 +249,7 @@ export function pullRequestView(
 		...(row.repositoryId ? { repositoryId: row.repositoryId } : {}),
 		can: {
 			rerunCheck: !!codeHost(host)?.rerunCheck,
+			reply: !!detail?.account && !detail.stale,
 			...(detail?.account && !detail.stale
 				? {
 						resolveReview:
@@ -873,8 +874,6 @@ export class PullRequestsService implements OnModuleInit {
 		const account = await codeHost(pr.shape)
 			?.readViewer(req, viewerCache)
 			.catch(() => null);
-		if (prev?.account && !account)
-			throw new HostReadError("Reconnect the linked Git host account.");
 		let threads =
 			(account ?? undefined) === prev?.account
 				? prev?.reviewThreads
@@ -1018,7 +1017,8 @@ export class PullRequestsService implements OnModuleInit {
 		const base = host.apiBase(pr.host);
 		const req = await this.requestFn(base, remote);
 		if (
-			(detail.account && detail.account !== input.account) ||
+			detail.account !== input.account ||
+			(row.fetchedAt && !detail.account) ||
 			(input.account && (await host.readViewer(req, {})) !== input.account)
 		)
 			return {

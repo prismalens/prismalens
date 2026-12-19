@@ -2196,6 +2196,33 @@ describe("shared reads, viewer changes and review writes", () => {
 		expect(detail.reviewThreads).toBeUndefined();
 	});
 
+	it("refreshOne shows a fresh status without the old viewer's account, permissions or conversations when the viewer lookup fails", async () => {
+		const { svc, db } = setup({
+			routes: {
+				...recorded(),
+				"/user": { status: 500 },
+			},
+		});
+		const prRow = await db.pullRequest.create({
+			data: row({
+				title: "Old title",
+				detail: JSON.stringify({
+					account: "old-viewer",
+					reviewThreads: [thread({ id: "thread-old", canResolve: true })],
+				}),
+			}),
+		});
+
+		const fresh = await svc.refreshOne(RUN, prRow.id);
+
+		expect(fresh?.title).toBe("Add guided multi-account setup and evaluation");
+		expect(fresh?.stale).toBeUndefined();
+		expect(fresh?.account).toBeUndefined();
+		expect(fresh?.can?.resolveReview).toBeUndefined();
+		expect(fresh?.can?.reply).toBe(false);
+		expect(fresh?.reviewThreads).toBeUndefined();
+	});
+
 	it("a refresh that read threads before resolveReview finished keeps the thread resolved", async () => {
 		const host = fakeHost({
 			...recorded(),

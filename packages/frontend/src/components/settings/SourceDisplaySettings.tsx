@@ -161,7 +161,9 @@ function DefaultRows({
 	const update = useUpdateThreadContextSettings();
 	const { managesPairing: host } = useOperator();
 	const project = projectId ? data?.prProjects?.[projectId] : undefined;
+	const disabled = !data || update.isPending || !host;
 	function save(key: "prDraft" | "prSettle", value?: boolean) {
+		if (disabled) return;
 		if (!projectId) return update.mutate({ [key]: value });
 		const projects = { ...data?.prProjects };
 		const next = { ...project };
@@ -176,7 +178,6 @@ function DefaultRows({
 		setting: ReturnType<typeof settingOf>,
 	) {
 		const inherited = data?.[key] ?? key === "prSettle";
-		const disabled = !data || update.isPending || !host;
 		const changed = project ? project[key] !== undefined : false;
 		return (
 			<SettingRow
