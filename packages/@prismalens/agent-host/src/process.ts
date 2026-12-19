@@ -58,6 +58,44 @@ export function killProcessTree(
 	return child.kill(signal);
 }
 
+/**
+ * `killProcessTree`, resolved once the child has exited and taskkill has finished with its tree,
+ * or after `boundMs`: a cut-off git's dying tree still holds its directory until then.
+ */
+export function killProcessTreeAndWait(
+	child: ChildProcess,
+	signal: NodeJS.Signals = "SIGTERM",
+	boundMs = 10_000,
+): Promise<void> {
+	const exited = () => child.exitCode !== null || child.signalCode !== null;
+	const childGone = exited()
+		? Promise.resolve()
+		: new Promise<void>((done) => child.once("exit", () => done()));
+	let killer: Promise<void> = Promise.resolve();
+	if (process.platform === "win32" && child.pid !== undefined && !exited()) {
+		const proc = spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], {
+			windowsHide: true,
+			stdio: "ignore",
+		});
+		killer = new Promise<void>((done) => {
+			proc.once("error", () => done(void child.kill(signal)));
+			proc.once("exit", (code) =>
+				done(void (code !== 0 && child.kill(signal))),
+			);
+		});
+	} else if (!exited()) {
+		killProcessTree(child, signal);
+	}
+	let timer: NodeJS.Timeout | undefined;
+	const bound = new Promise<void>((done) => {
+		timer = setTimeout(done, boundMs);
+	});
+	return Promise.race([
+		Promise.all([childGone, killer]).then(() => {}),
+		bound,
+	]).finally(() => clearTimeout(timer));
+}
+
 /** Starts the plan's agent with exactly the plan's env; `spawnProgram` runs a Windows `.cmd` shim without `shell: true`. */
 export function spawnAgent(
 	plan: Pick<LaunchPlan, "command" | "args" | "cwd" | "env">,
