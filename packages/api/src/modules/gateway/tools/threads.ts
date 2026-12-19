@@ -50,6 +50,7 @@ export interface ThreadAnswer {
 
 export interface ThreadView {
 	answer?: ThreadAnswer | null;
+	eventsLost?: number;
 	id: string;
 	kind: string;
 	status: string;
@@ -71,7 +72,9 @@ export interface ThreadsData {
 		/** `me`: the threads this run started; `starter`: the thread that started it. */
 		startedBy?: "me" | "starter";
 		limit: number;
-	}): Promise<{ threads: ThreadSummary[] } | { error: string }>;
+	}): Promise<
+		{ threads: ThreadSummary[]; incomplete?: boolean } | { error: string }
+	>;
 	/**
 	 * Null when there is no such thread, or it is outside this run's incident, project and
 	 * services and not linked to it. `page` reads a linked thread's or completed chat's steps after `afterSeq`, oldest first.
@@ -110,7 +113,7 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 					...(startedBy ? { startedBy } : {}),
 					limit,
 				});
-				if (!("error" in r)) return { value: { threads: r.threads } };
+				if (!("error" in r)) return { value: r };
 				return fail(
 					"not_found",
 					r.error,

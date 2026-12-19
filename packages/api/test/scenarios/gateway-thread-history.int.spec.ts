@@ -47,6 +47,7 @@ async function chat(repositoryId: string, title: string, status = "completed", m
 }
 
 interface Step {
+	path?: string[];
 	seq: number;
 	text: string;
 	toolCalls?: { toolCallId: string; name: string; args: Record<string, unknown> }[];
@@ -69,7 +70,7 @@ async function steps(threadId: string, rows: Step[]): Promise<void> {
 					kind: "agent_step",
 					runId: threadId,
 					branchId,
-					path: [],
+					path: s.path ?? [],
 					seq: s.seq,
 					ts: TS,
 					text: s.text,
@@ -92,12 +93,14 @@ interface Answer {
 }
 
 interface ReadValue {
+	eventsLost?: number;
 	answer: Answer | null;
 	page?: { steps: { seq: number; text: string }[]; nextSeq: number | null };
 	error?: string;
 }
 
 interface ListValue {
+	incomplete?: boolean;
 	threads: { id: string }[];
 }
 
@@ -142,6 +145,26 @@ describe("pl_thread_read answers", () => {
 		const out = await read(reader, { threadId: done });
 		expect(out.isError).toBe(false);
 		expect(out.value.answer).toBeNull();
+	});
+
+	it("A child tool argument named path cannot hide the top-level reply", async () => {
+		const reader = await chat(shared, "Reader", "running");
+		const done = await chat(shared, "Nested tool");
+		await steps(done, [
+			{ seq: 1, text: "Parent answer" },
+			{ seq: 2, text: "", path: ["child"], toolCalls: [{ toolCallId: "child-call", name: "Read", args: { path: [] } }] },
+		]);
+		const out = await read(reader, { threadId: done });
+		expect(out.value.answer).toMatchObject({ seq: 1, text: "Parent answer" });
+	});
+
+	it("A chat with lost events reports the count and withholds an unverifiable answer", async () => {
+		const reader = await chat(shared, "Reader", "running");
+		const done = await chat(shared, "Incomplete transcript");
+		await steps(done, [{ seq: 1, text: "Earlier turn" }]);
+		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { eventsLost: 2 } });
+		const out = await read(reader, { threadId: done });
+		expect(out.value).toMatchObject({ answer: null, eventsLost: 2 });
 	});
 
 	it("Given a folded final step, Then the answer is the last step that is not folded", async () => {
@@ -248,6 +271,16 @@ describe("pl_thread_list query", () => {
 		const out = await list(caller, { query: char });
 		expect(out.isError).toBe(false);
 		expect(out.value.threads.map((t) => t.id)).toEqual([hit]);
+	});
+
+	it("A literal search signals an incomplete scan after 500 wildcard candidates", async () => {
+		const repositoryId = await project("bounded");
+		const caller = await chat(repositoryId, "Caller", "running");
+		await (await pl.prisma()).investigation.createMany({
+			data: Array.from({ length: 501 }, (_, i) => ({ repositoryId, title: `Build ${i}`, kind: "chat", status: "completed" })),
+		});
+		const out = await list(caller, { query: "Build_" });
+		expect(out.value).toEqual({ threads: [], incomplete: true });
 	});
 
 	it("Given a query that matches nothing, Then the list is empty, not everything", async () => {

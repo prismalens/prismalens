@@ -19,6 +19,7 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts/schemas";
+import type { Prisma } from "@prismalens/database";
 import {
 	type Findings,
 	FindingsLedger,
@@ -1034,7 +1035,9 @@ export class GatewayService {
 		service?: string;
 		startedBy?: "me" | "starter";
 		limit: number;
-	}): Promise<{ threads: ThreadSummary[] } | { error: string }> {
+	}): Promise<
+		{ threads: ThreadSummary[]; incomplete?: boolean } | { error: string }
+	> {
 		if (q.startedBy)
 			return this.startLinks(q.runId, q.startedBy, q.limit, q.query);
 		const scope = await this.scopeOf(q.runId);
@@ -1071,31 +1074,29 @@ export class GatewayService {
 		scope: Record<string, unknown>,
 		limit: number,
 		query?: string,
-	): Promise<{ threads: ThreadSummary[] }> {
+	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
 		const where = query ? { ...scope, title: { contains: query } } : scope;
 		// SQLite LIKE treats _ and % as wildcards. Filter scoped candidates before counting matches.
 		const literal = query && hasWildcard(query) ? query.toLowerCase() : null;
-		const take = literal ? 100 : limit;
-		const threads: ThreadSummary[] = [];
-		let cursor: string | undefined;
-		do {
-			const rows = await this.prisma.investigation.findMany({
-				where,
-				orderBy: literal
-					? [{ createdAt: "desc" }, { id: "desc" }]
-					: { createdAt: "desc" },
-				...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-				take,
-				select: SUMMARY_SELECT,
-			});
-			for (const row of rows) {
-				if (literal && !row.title?.toLowerCase().includes(literal)) continue;
-				threads.push(summaryOf(row));
-				if (threads.length === limit) break;
-			}
-			cursor = literal && rows.length === take ? rows.at(-1)?.id : undefined;
-		} while (cursor && threads.length < limit);
-		return { threads };
+		const scanLimit = 500;
+		const rows = await this.prisma.investigation.findMany({
+			where,
+			orderBy: { createdAt: "desc" },
+			take: literal ? scanLimit + 1 : limit,
+			select: SUMMARY_SELECT,
+		});
+		if (!literal) return { threads: rows.map(summaryOf) };
+		const threads = rows
+			.slice(0, scanLimit)
+			.filter((row) => row.title?.toLowerCase().includes(literal))
+			.slice(0, limit)
+			.map(summaryOf);
+		return {
+			threads,
+			...(rows.length > scanLimit && threads.length < limit
+				? { incomplete: true }
+				: {}),
+		};
 	}
 
 	/** The threads `runId` started, or the one that started it, whatever their subject. */
@@ -1104,7 +1105,7 @@ export class GatewayService {
 		startedBy: "me" | "starter",
 		limit: number,
 		query?: string,
-	): Promise<{ threads: ThreadSummary[] }> {
+	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
 		const self = await this.prisma.investigation.findUnique({
 			where: { id: runId },
 			select: { parentId: true },
@@ -1155,8 +1156,9 @@ export class GatewayService {
 	private async stepsPage(
 		id: string,
 		page: { afterSeq?: number; limit: number },
+		db: Prisma.TransactionClient | PrismaService = this.prisma,
 	): Promise<NonNullable<ThreadView["page"]>> {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await db.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
 				investigationId: id,
@@ -1189,33 +1191,44 @@ export class GatewayService {
 		const member = await this.linked(runId, threadId);
 		const view = await this.threadBody(runId, threadId, member);
 		if (!view) return null;
-		return page && (member || "answer" in view)
+		if (view.kind === "chat" && view.status === "completed") {
+			// A wake can resume the chat after the access check. Read completion and both projections together.
+			return this.prisma.$transaction(async (tx) => {
+				const chat = await tx.investigation.findUnique({
+					where: { id: threadId, kind: "chat", status: "completed" },
+					select: { id: true, harness: true, model: true, eventsLost: true },
+				});
+				if (!chat) return null;
+				return {
+					...view,
+					answer: chat.eventsLost ? null : await this.chatAnswer(tx, chat),
+					...(chat.eventsLost ? { eventsLost: chat.eventsLost } : {}),
+					...(page ? { page: await this.stepsPage(threadId, page, tx) } : {}),
+				};
+			});
+		}
+		return page && member
 			? { ...view, page: await this.stepsPage(view.id, page) }
 			: view;
 	}
 
-	private async chatAnswer(row: {
-		id: string;
-		harness: string | null;
-		model: string | null;
-	}): Promise<NonNullable<ThreadView["answer"]> | null> {
+	private async chatAnswer(
+		tx: Prisma.TransactionClient,
+		row: {
+			id: string;
+			harness: string | null;
+			model: string | null;
+		},
+	): Promise<NonNullable<ThreadView["answer"]> | null> {
 		// A prompt or tool call can end a turn without a reply. Never reach past it for older prose.
-		const [last] = await this.prisma.investigationEvent.findMany({
-			where: {
-				investigationId: row.id,
-				foldedBy: null,
-				branchId: "run",
-				event: { contains: '"path":[]' },
-				OR: [
-					{ event: { contains: '"kind":"agent_step"' } },
-					{ event: { contains: '"kind":"operator_message"' } },
-					{ event: { contains: '"kind":"turn_input"' } },
-				],
-			},
-			orderBy: { seq: "desc" },
-			take: 1,
-			select: { branchId: true, seq: true, event: true },
-		});
+		const [last] = await tx.$queryRaw<
+			{ seq: bigint; branchId: string; event: string }[]
+		>`
+			SELECT seq, branchId, event FROM thread_events
+			WHERE threadId = ${row.id} AND foldedBy IS NULL AND branchId = 'run'
+				AND json_extract(event, '$.path') = '[]'
+				AND json_extract(event, '$.kind') IN ('agent_step', 'operator_message', 'turn_input')
+			ORDER BY seq DESC LIMIT 1`;
 		if (!last) return null;
 		const step = safeParseJsonObject(last.event);
 		if (
@@ -1228,7 +1241,7 @@ export class GatewayService {
 			return null;
 		return {
 			branchId: last.branchId,
-			seq: last.seq,
+			seq: Number(last.seq),
 			text: step.text.slice(0, STEP_CHARS),
 			truncated: step.text.length > STEP_CHARS,
 			agent: row.harness,
@@ -1247,8 +1260,6 @@ export class GatewayService {
 			where: { id: threadId },
 			select: {
 				id: true,
-				harness: true,
-				model: true,
 				kind: true,
 				status: true,
 				summary: true,
@@ -1280,7 +1291,6 @@ export class GatewayService {
 			if (row.kind === "chat")
 				return {
 					...head,
-					answer: await this.chatAnswer(row),
 					report: null,
 					steps: [],
 					error: null,
