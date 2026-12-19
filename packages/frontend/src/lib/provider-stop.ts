@@ -234,7 +234,11 @@ export function stopMarkName(
 						? `Next try ${clock(e.at)}, try ${e.nextTry.n} of ${e.nextTry.of}`
 						: `Resumes ${clock(e.at)}`;
 		case "resumed":
-			return e.reason === "limit_reset" ? "Resumed after the stop" : null;
+			return e.reason === "limit_reset"
+				? "Resumed after the stop"
+				: e.reason === "retry"
+					? "Tried again"
+					: null;
 		case "run_interrupted":
 			return interruptedLabel(e.reason);
 		default:
@@ -297,9 +301,11 @@ export function stopNodeLine(
 		case "resumed":
 			return e.reason === "limit_reset"
 				? "Resumed where it stopped"
-				: e.reason === "idle_compact"
-					? "Compacted while idle"
-					: "Woke up";
+				: e.reason === "retry"
+					? "Tried again"
+					: e.reason === "idle_compact"
+						? "Compacted while idle"
+						: "Woke up";
 		case "run_interrupted":
 			return interruptedLabel(e.reason);
 		default:

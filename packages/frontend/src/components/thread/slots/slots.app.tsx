@@ -154,7 +154,15 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			switchChoices={choices}
 			onSwitchModel={(model) => void ctx.send?.(SWITCH_NOTE, { model })}
 			onSwitchAgent={(id) =>
-				void ctx.send?.(SWITCH_NOTE, { harness: id as HarnessId })
+				ctx
+					.send?.(SWITCH_NOTE, { harness: id as HarnessId })
+					.catch((e: unknown) =>
+						toast({
+							title: `Not switched to ${harnesses.find((h) => h.id === id)?.label ?? id}`,
+							description: getErrorMessage(e),
+							variant: "destructive",
+						}),
+					)
 			}
 		/>
 	);

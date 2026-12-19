@@ -9,6 +9,7 @@ import { useAppSlots } from "./slots.app";
 
 const idle = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const openNewThread = vi.hoisted(() => vi.fn());
+const toast = vi.hoisted(() => vi.fn());
 const investigation = vi.hoisted(() => ({
 	data: {
 		id: "inv-1",
@@ -31,6 +32,7 @@ const investigation = vi.hoisted(() => ({
 	},
 }));
 
+vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/components/agent/agent-choice", () => ({
 	useAgentChoice: () => ({
@@ -100,7 +102,9 @@ beforeEach(async () => {
 afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
-	send.mockClear();
+	send.mockReset();
+	send.mockImplementation(async () => {});
+	toast.mockClear();
 	openNewThread.mockClear();
 });
 
@@ -144,5 +148,38 @@ describe("Switch agent on an account stop", () => {
 			},
 		);
 		expect(openNewThread).not.toHaveBeenCalled();
+	});
+
+	it("says the switch did not happen, with the server's reason, when the send fails, and keeps Switch agent", async () => {
+		send.mockRejectedValueOnce(
+			new Error("OpenCode is off. Turn it on in Settings → Agents."),
+		);
+		const trigger = container.querySelector<HTMLElement>(
+			'[data-testid="limit-dock-switch"]',
+		);
+		if (!trigger) throw new Error("no Switch agent button");
+		await act(async () => {
+			trigger.dispatchEvent(
+				new MouseEvent("pointerdown", { bubbles: true, cancelable: true }),
+			);
+			trigger.click();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		const item = document.querySelector<HTMLElement>(
+			'[data-testid="limit-dock-switch-agent"]',
+		);
+		if (!item) throw new Error("no OpenCode item");
+		await act(async () => {
+			item.click();
+			await new Promise((r) => setTimeout(r, 0));
+		});
+		expect(toast).toHaveBeenCalledExactlyOnceWith({
+			title: "Not switched to OpenCode",
+			description: "OpenCode is off. Turn it on in Settings → Agents.",
+			variant: "destructive",
+		});
+		expect(
+			container.querySelector('[data-testid="limit-dock-switch"]')?.textContent,
+		).toBe("Switch agent");
 	});
 });
