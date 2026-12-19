@@ -1,9 +1,11 @@
 ﻿// SPDX-License-Identifier: Apache-2.0
+
 // Copyright 2026 Sumit Patel
 
 import { NO_CHECKS, PR_HOST_TERMS } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import type { GitCredential } from "../../../core/harness/git-credential.js";
+import { mergeBitbucket } from "../git-host-write.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
@@ -290,24 +292,7 @@ export const bitbucket: CodeHostAdapter = {
 				"rejected",
 				"Open this pull request in Bitbucket.",
 			);
-		const result = await run([
-			"prs",
-			"merge",
-			"--pull-request",
-			String(n),
-			"--merge-strategy",
-			input.method === "merge" ? "merge_commit" : "squash",
-			"--wait",
-			"--wait-timeout",
-			"10",
-			"--repo",
-			repo,
-		]);
-		if (obj(result).state !== "MERGED")
-			throw new HostWriteError(
-				"unreachable",
-				"Check the merge result on Bitbucket.",
-			);
+		return mergeBitbucket(run, repo, n, input);
 	},
 	readViewer: (req, cache) =>
 		cachedGet(req, "user", cache, login).catch(() => null),

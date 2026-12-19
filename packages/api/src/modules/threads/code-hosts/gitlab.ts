@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** GitLab's merge requests and pipeline jobs, behind the code-host seam (#1122). */
 import type {
 	PrCheckRun,
 	PrFile,
@@ -19,6 +18,8 @@ import {
 	PR_REVIEW_THREADS_MAX,
 } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+/** GitLab's merge requests and pipeline jobs, behind the code-host seam (#1122). */
+import { finishGitlab } from "../git-host-write.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
@@ -592,27 +593,7 @@ export const gitlab: CodeHostAdapter = {
 	webPath: (number) => `-/merge_requests/${number}`,
 	read: readGitlab,
 	async finish(req, repo, number, input) {
-		const cancel = input.action === "disable";
-		const path = `projects/${encodeURIComponent(repo)}/merge_requests/${number}/${cancel ? "cancel_merge_when_pipeline_succeeds" : "merge"}`;
-		const response = await req(cancel ? "POST" : "PUT", path, {
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(
-				cancel
-					? {}
-					: { sha: input.headSha, auto_merge: input.action === "enable" },
-			),
-		});
-		if (!response.ok) throw await writeRefusal(response);
-		const mr = obj(await response.json());
-		if (
-			input.action === "merge"
-				? mr.state !== "merged"
-				: mr.merge_when_pipeline_succeeds !== !cancel
-		)
-			throw new HostWriteError(
-				"unreachable",
-				"Check the merge request on the host.",
-			);
+		return finishGitlab(req, repo, number, input);
 	},
 	readActivity: readGitlabActivity,
 	readHead: readGitlabHead,

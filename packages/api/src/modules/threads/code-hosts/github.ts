@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** GitHub's pull requests, check runs and commit statuses, behind the code-host seam (#1122). */
 import type {
 	PrCheckRun,
 	PrDetail,
@@ -20,6 +19,8 @@ import {
 	PR_REVIEW_THREADS_MAX,
 } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+/** GitHub's pull requests, check runs and commit statuses, behind the code-host seam (#1122). */
+import { mergeGithub } from "../git-host-write.js";
 import type { CheckLogAccess, CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
@@ -761,20 +762,7 @@ export const github: CodeHostAdapter &
 	read: readGithub,
 	async finish(req, repo, number, input, detail, base) {
 		if (input.action === "merge") {
-			const response = await req("PUT", `repos/${repo}/pulls/${number}/merge`, {
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					sha: input.headSha,
-					merge_method: input.method,
-				}),
-			});
-			if (!response.ok) throw await writeRefusal(response);
-			if (obj(await response.json()).merged !== true)
-				throw new HostWriteError(
-					"rejected",
-					"The host did not merge the pull request.",
-				);
-			return;
+			return mergeGithub(req, repo, number, input);
 		}
 		const operation =
 			input.action === "ready"

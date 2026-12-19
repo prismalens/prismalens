@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { codeHostNamed } from "@prismalens/config/code-hosts";
-import type { CreatePr } from "@prismalens/contracts";
+import type { CreatePr, PrFinishInput } from "@prismalens/contracts";
+import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import { z } from "zod";
 import * as clock from "../../core/clock.js";
 import {
@@ -17,6 +18,7 @@ import {
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
 import { setRemoteHead } from "../investigations/remote-heads.js";
+import { HostWriteError, obj, writeRefusal } from "./code-hosts/common.js";
 import { localGit } from "./git-local.js";
 
 export class WriteDenied extends Error {}
@@ -672,4 +674,81 @@ export async function publishRepository(
 			"Repository created. Verify the new remote before pushing.",
 		);
 	return url;
+}
+
+export async function mergeGithub(
+	req: AuthenticatedRequestFn,
+	repo: string,
+	number: number,
+	input: PrFinishInput,
+) {
+	const response = await req("PUT", `repos/${repo}/pulls/${number}/merge`, {
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			sha: input.headSha,
+			merge_method: input.method,
+		}),
+	});
+	if (!response.ok) throw await writeRefusal(response);
+	if (obj(await response.json()).merged !== true)
+		throw new HostWriteError(
+			"rejected",
+			"The host did not merge the pull request.",
+		);
+	return;
+}
+
+export async function finishGitlab(
+	req: AuthenticatedRequestFn,
+	repo: string,
+	number: number,
+	input: PrFinishInput,
+) {
+	const cancel = input.action === "disable";
+	const path = `projects/${encodeURIComponent(repo)}/merge_requests/${number}/${cancel ? "cancel_merge_when_pipeline_succeeds" : "merge"}`;
+	const response = await req(cancel ? "POST" : "PUT", path, {
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(
+			cancel
+				? {}
+				: { sha: input.headSha, auto_merge: input.action === "enable" },
+		),
+	});
+	if (!response.ok) throw await writeRefusal(response);
+	const mr = obj(await response.json());
+	if (
+		input.action === "merge"
+			? mr.state !== "merged"
+			: mr.merge_when_pipeline_succeeds !== !cancel
+	)
+		throw new HostWriteError(
+			"unreachable",
+			"Check the merge request on the host.",
+		);
+}
+
+export async function mergeBitbucket(
+	run: NonNullable<GitCredential["twg"]>,
+	repo: string,
+	n: number,
+	input: PrFinishInput,
+) {
+	const result = await run([
+		"prs",
+		"merge",
+		"--pull-request",
+		String(n),
+		"--merge-strategy",
+		input.method === "merge" ? "merge_commit" : "squash",
+		"--wait",
+		"--wait-timeout",
+		"10",
+		"--repo",
+		repo,
+	]);
+	if (obj(result).state !== "MERGED")
+		throw new HostWriteError(
+			"unreachable",
+			"Check the merge result on Bitbucket.",
+		);
 }
