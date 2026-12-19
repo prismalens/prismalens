@@ -7,10 +7,39 @@ import * as clock from "../../../core/clock.js";
 
 type Row = Record<string, unknown>;
 
-function matches(row: Row, where: Row = {}): boolean {
+type Relations = Record<string, Row[]>;
+
+const time = (v: unknown) => (v instanceof Date ? v.getTime() : v);
+
+function operator(value: unknown, op: Row): boolean {
+	return Object.entries(op).every(([name, arg]) => {
+		if (name === "in") return (arg as unknown[]).includes(value);
+		if (name === "notIn") return !(arg as unknown[]).includes(value);
+		if (name === "not") return arg === null ? value != null : value !== arg;
+		if (name === "lt") return value != null && time(value)! < time(arg)!;
+		if (name === "lte") return value != null && time(value)! <= time(arg)!;
+		if (name === "gt") return value != null && time(value)! > time(arg)!;
+		if (name === "gte") return value != null && time(value)! >= time(arg)!;
+		throw new Error(`fake db: unsupported operator ${name}`);
+	});
+}
+
+/** Prisma `where` over one row: OR, AND, NOT, `some`/`none` over linked rows, and scalar operators. */
+function matches(row: Row, where: Row = {}, related: Relations = {}): boolean {
 	return Object.entries(where).every(([k, v]) => {
-		if (v && typeof v === "object" && "in" in (v as Row))
-			return (v as { in: unknown[] }).in.includes(row[k]);
+		if (k === "OR") return (v as Row[]).some((w) => matches(row, w, related));
+		if (k === "AND")
+			return [v as Row | Row[]].flat().every((w) => matches(row, w, related));
+		if (k === "NOT")
+			return ![v as Row | Row[]].flat().some((w) => matches(row, w, related));
+		if (k in related) {
+			const linked = related[k].filter((r) => r.investigationId === row.id);
+			const rel = v as { some?: Row; none?: Row };
+			const hit = (w: Row) => linked.some((r) => matches(r, w));
+			return (!rel.some || hit(rel.some)) && (!rel.none || !hit(rel.none));
+		}
+		if (v instanceof Date) return time(row[k]) === v.getTime();
+		if (v && typeof v === "object") return operator(row[k], v as Row);
 		return row[k] === v;
 	});
 }
@@ -22,6 +51,10 @@ export function fakeDb(seed: {
 	settings?: Row[];
 	incidents?: Row[];
 	events?: Row[];
+	wakes?: Row[];
+	cronJobs?: Row[];
+	prSubscriptions?: Row[];
+	pendingActions?: Row[];
 }) {
 	const prs: PullRequest[] = [];
 	const repositories = seed.repositories ?? [];
@@ -29,6 +62,13 @@ export function fakeDb(seed: {
 	const settings = seed.settings ?? [];
 	const incidents = seed.incidents ?? [];
 	const events = seed.events ?? [];
+	const relations: Relations = {
+		pullRequests: prs as unknown as Row[],
+		wakes: seed.wakes ?? [],
+		cronJobs: seed.cronJobs ?? [],
+		prSubscriptions: seed.prSubscriptions ?? [],
+		pendingActions: seed.pendingActions ?? [],
+	};
 	const db = {
 		prs,
 		repository: { findMany: async () => repositories },
@@ -42,7 +82,7 @@ export function fakeDb(seed: {
 			updateMany: async ({ where, data }: { where: Row; data: Row }) => {
 				let count = 0;
 				for (const r of investigations)
-					if (matches(r, where)) {
+					if (matches(r, where, relations)) {
 						Object.assign(r, data);
 						count++;
 					}

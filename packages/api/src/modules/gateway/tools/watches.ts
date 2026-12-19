@@ -9,6 +9,10 @@ import {
 	PR_EVENT_GROUPS,
 	type PrDeliveryMode,
 	type PrEventGroup,
+	type PrFinishInput,
+	PrFinishInputSchema,
+	PrRerunInputSchema,
+	PrReviewReplyInputSchema,
 	PrSubscriptionFilterSchema,
 	type PrSubscriptionSpecInput,
 	type PullRequest,
@@ -49,7 +53,26 @@ export interface SubscribeArgs {
 }
 
 /** What the wake and PR tools change: surface C's wakes and surface D's pull requests. */
+const updateSchema = z.object({
+	change: z.discriminatedUnion("action", [
+		PrRerunInputSchema.omit({ id: true }).extend({
+			action: z.literal("rerun"),
+		}),
+		PrReviewReplyInputSchema.omit({ id: true })
+			.required({ account: true })
+			.extend({ action: z.literal("reply") }),
+		PrReviewReplyInputSchema.pick({ prId: true, threadId: true, account: true })
+			.required({ account: true })
+			.extend({ action: z.literal("resolve"), resolved: z.boolean() }),
+	]),
+});
+export type PrUpdate = z.infer<typeof updateSchema>["change"];
 export interface WatchesData {
+	updatePr?(id: string, change: PrUpdate): Promise<SubscriptionAnswer>;
+	finish?(
+		id: string,
+		input: Omit<PrFinishInput, "id">,
+	): Promise<SubscriptionAnswer>;
 	queueRevert?(id: string, turn?: number): Promise<SubscriptionAnswer>;
 	supportsPr?(
 		id: string,
@@ -142,6 +165,38 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 		}),
 		defineHarnessTool({
 			...base,
+			...registered("pl_pr_update"),
+			runsCode: true,
+			world: "open",
+			serves: attended,
+			input: updateSchema,
+			run: async ({ change }, ctx) =>
+				data.updatePr
+					? answered(await data.updatePr(ctx.runId, change))
+					: fail(
+							"disabled",
+							"Pull request actions unavailable.",
+							"Open the pull request on the host.",
+						),
+		}),
+		defineHarnessTool({
+			...base,
+			...registered("pl_pr_finish"),
+			runsCode: true,
+			world: "open",
+			serves: attended,
+			input: PrFinishInputSchema.omit({ id: true }),
+			run: async (input, ctx) =>
+				data.finish
+					? answered(await data.finish(ctx.runId, input))
+					: fail(
+							"disabled",
+							"Pull request actions unavailable.",
+							"Open the pull request on the host.",
+						),
+		}),
+		defineHarnessTool({
+			...base,
 			...registered("pl_pr_link"),
 			input: z.object({ url: z.string().trim().url().max(2_000) }),
 			run: async ({ url }, ctx) => {
@@ -154,7 +209,25 @@ export function watchTools(data: WatchesData): HarnessTool[] {
 					);
 				const { id, repo, number, state, review, checks, title } = r.pr;
 				return {
-					value: { id, pr: `${repo}#${number}`, title, state, review, checks },
+					value: {
+						id,
+						account: r.pr.account,
+						headSha: r.pr.headSha,
+						baseRef: r.pr.baseRef,
+						mergeMethods: r.pr.mergeMethods,
+						autoMerge: r.pr.autoMerge,
+						runs: r.pr.checkRuns
+							?.filter((run) => run.rerunnable && run.state === "failing")
+							.map(({ id, name }) => ({ id, name })),
+						conversations: r.pr.reviewThreads?.map(
+							({ id, path, line, resolved }) => ({ id, path, line, resolved }),
+						),
+						pr: `${repo}#${number}`,
+						title,
+						state,
+						review,
+						checks,
+					},
 				};
 			},
 		}),

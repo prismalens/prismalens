@@ -232,10 +232,12 @@ const ALL_TOOLS = [
 	"pl_incident_get",
 	"pl_incidents_similar",
 	"pl_investigations_search",
+	"pl_pr_finish",
 	"pl_pr_link",
 	"pl_pr_subscribe",
 	"pl_pr_subscriptions",
 	"pl_pr_unsubscribe",
+	"pl_pr_update",
 	"pl_propose_action",
 	"pl_report_validate",
 	"pl_run_status",
@@ -314,7 +316,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	const text = (out: Record<string, unknown>) =>
 		(out.result as { content: { text: string }[] }).content[0]?.text as string;
 
-	it("carries only PrismaLens's harness tools, all read-only: no data-access tool, no vendor proxy", async () => {
+	it("lists only harness tools and marks the two linked PR writes as destructive", async () => {
 		const out = await call("tools/list");
 		const tools = (
 			out.result as {
@@ -322,7 +324,12 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			}
 		).tools;
 		expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS);
-		expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+		const writes = ["pl_pr_finish", "pl_pr_update"];
+		expect(tools.filter((t) => !writes.includes(t.name)).every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
+		expect(tools.filter((t) => writes.includes(t.name)).map((t) => t.annotations)).toEqual([
+			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+			{ readOnlyHint: false, destructiveHint: true, openWorldHint: true },
+		]);
 	});
 
 	it("the lease names the same tools, and the prompt line sends data access to the agent's own tools", async () => {
@@ -333,7 +340,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(entry?.promptLine).not.toMatch(/prometheus|loki|alertmanager|sources_list/);
 	});
 
-	it("a no-subject thread's lease lists only the title and publish tools, and asks for no evidence (#1020)", async () => {
+	it("a no-subject thread's lease includes linked PR actions and asks for no evidence (#1020)", async () => {
 		const g = gateway();
 		const none = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "none", owes: "answer" });
 		expect([...(none?.tools ?? [])].sort()).toEqual([
@@ -344,10 +351,12 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",
+			"pl_pr_finish",
 			"pl_pr_link",
 			"pl_pr_subscribe",
 			"pl_pr_subscriptions",
 			"pl_pr_unsubscribe",
+			"pl_pr_update",
 			"pl_propose_action",
 			"pl_thread_title",
 			"pl_usage_read",
@@ -908,9 +917,11 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_evidence_record",
 			"pl_hypothesis_record",
 			"pl_incident_get",
+			"pl_pr_finish",
 			"pl_pr_link",
 			"pl_pr_subscribe",
 			"pl_pr_unsubscribe",
+			"pl_pr_update",
 			"pl_propose_action",
 			"pl_runbooks_read",
 			"pl_thread_title",

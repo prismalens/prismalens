@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** GitLab's merge requests and pipeline jobs, behind the code-host seam (#1122). */
 import type {
 	PrCheckRun,
 	PrFile,
@@ -19,6 +18,8 @@ import {
 	PR_REVIEW_THREADS_MAX,
 } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
+/** GitLab's merge requests and pipeline jobs, behind the code-host seam (#1122). */
+import { finishGitlab } from "../git-host-write.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
@@ -112,6 +113,7 @@ interface GitlabMr {
 	mergeState: PrMergeState;
 	hostReason?: string;
 	autoMerge?: boolean;
+	canMerge?: boolean;
 	author?: PrPerson;
 	reviewers: PrPerson[];
 }
@@ -182,6 +184,9 @@ export async function readGitlab(
 					typeof m.target_project_id === "number" ? m.target_project_id : null,
 				mergeState: gitlabMerge(str(m.detailed_merge_status)),
 				hostReason: str(m.detailed_merge_status)?.slice(0, 300),
+				...(typeof obj(m.user).can_merge === "boolean"
+					? { canMerge: obj(m.user).can_merge === true }
+					: {}),
 				autoMerge:
 					typeof m.merge_when_pipeline_succeeds === "boolean"
 						? m.merge_when_pipeline_succeeds
@@ -243,6 +248,13 @@ export async function readGitlab(
 			...(jobs.complete === false ? { complete: false } : {}),
 			...branchPair(mr.headRef, mr.baseRef),
 			mergeState: mr.mergeState,
+			...(mr.canMerge !== undefined
+				? {
+						canMerge: mr.canMerge,
+						canAutoMerge: mr.canMerge && mr.autoMerge !== undefined,
+						mergeMethods: ["merge" as const],
+					}
+				: {}),
 			...(mr.hostReason ? { hostReason: mr.hostReason } : {}),
 			...(mr.autoMerge !== undefined ? { autoMerge: mr.autoMerge } : {}),
 		},
@@ -580,6 +592,16 @@ export const gitlab: CodeHostAdapter = {
 	},
 	webPath: (number) => `-/merge_requests/${number}`,
 	read: readGitlab,
+	readTarget: (req, repo, n) =>
+		cachedGet(
+			req,
+			`projects/${encodeURIComponent(repo)}/merge_requests/${n}`,
+			{},
+			(body) => str(obj(body).target_branch),
+		),
+	async finish(req, repo, number, input) {
+		return finishGitlab(req, repo, number, input);
+	},
 	readActivity: readGitlabActivity,
 	readHead: readGitlabHead,
 	readViewer: (req, cache) =>

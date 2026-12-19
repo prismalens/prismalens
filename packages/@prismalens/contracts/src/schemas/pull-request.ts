@@ -268,6 +268,21 @@ export const PrDetailSchema = /* @__PURE__ */ lazySchema(() =>
 			.max(3)
 			.optional(),
 		autoMerge: z.boolean().optional(),
+		canMerge: z.boolean().optional(),
+		canAutoMerge: z.boolean().optional(),
+		canReady: z.boolean().optional(),
+		nodeId: z.string().max(300).optional(),
+		openedHere: z.boolean().optional(),
+		settlePending: z.boolean().optional(),
+		finishReceipts: z
+			.object({
+				key: z.string(),
+				signature: z.string(),
+				confirmed: z.boolean(),
+				stateOnly: z.boolean().optional(),
+			})
+			.array()
+			.optional(),
 		complete: z.boolean().optional(),
 		stale: z.boolean().optional(),
 		account: z.string().max(200).optional(),
@@ -557,6 +572,57 @@ export type WorkItem = z.infer<typeof WorkItemSchema>;
 /** Results a work-item search returns at most. */
 export const WORK_ITEM_SEARCH_MAX = 20;
 
+export const PrFinishInputSchema = /* @__PURE__ */ lazySchema(() =>
+	UnlinkPullRequestSchema.extend({
+		account: z.string().min(1).max(200),
+		headSha: z.string().min(1).max(100),
+		baseRef: z.string().min(1).max(300),
+		method: z.enum(["merge", "squash", "rebase"]),
+		action: z.enum(["merge", "enable", "disable", "ready"]),
+		confirmKey: z.string().uuid(),
+	}),
+);
+export type PrFinishInput = z.infer<typeof PrFinishInputSchema>;
+export function prFinishActions(
+	pr: Pick<
+		PullRequest,
+		"state" | "review" | "checks" | "headSha" | "conflicts"
+	> &
+		PrDetail,
+): PrFinishInput["action"][] {
+	if (!pr.headSha || !pr.baseRef || !pr.account || pr.stale || !pr.complete)
+		return [];
+	if (pr.state === "draft") return pr.canReady ? ["ready"] : [];
+	if (pr.state !== "open" || !pr.canMerge || !pr.mergeMethods?.length)
+		return [];
+	if (pr.autoMerge) return pr.canAutoMerge ? ["disable"] : [];
+	if (
+		pr.conflicts !== false ||
+		pr.review === "changes_requested" ||
+		pr.review === "unknown"
+	)
+		return [];
+	if (
+		pr.mergeState === "clean" &&
+		pr.review !== "review_required" &&
+		["passing", "none"].includes(pr.checks.state)
+	)
+		return ["merge"];
+	return pr.canAutoMerge &&
+		pr.autoMerge === false &&
+		pr.checks.state === "pending" &&
+		["clean", "blocked", "unstable"].includes(pr.mergeState ?? "")
+		? ["enable"]
+		: [];
+}
+export const PrFinishResultSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		state: z.enum(["confirmed", "uncertain"]),
+		stateOnly: z.boolean().optional(),
+	}),
+);
+
+export type PrFinishResult = z.infer<typeof PrFinishResultSchema>;
 /** Re-run one check on the host; `confirmKey` is minted per confirm, so a retry never posts twice (#1176 D9). */
 export const PrRerunInputSchema = /* @__PURE__ */ lazySchema(() =>
 	UnlinkPullRequestSchema.extend({

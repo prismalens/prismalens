@@ -40,6 +40,19 @@ export interface CheckLogAccess {
  * `req`, already bound to the host's fixed API origin with the repository's credential.
  */
 export interface CodeHostAdapter {
+	readTarget?(
+		req: AuthenticatedRequestFn,
+		repo: string,
+		number: number,
+	): Promise<string | null>;
+	finish?(
+		req: AuthenticatedRequestFn,
+		repo: string,
+		number: number,
+		input: import("@prismalens/contracts").PrFinishInput,
+		detail: import("@prismalens/contracts").PrDetail,
+		apiBase: string,
+	): Promise<void>;
 	readonly kind: CodeHostKind;
 	/** The host's own words; the UI renders these from the contract, never its own. */
 	readonly terms: PrHostTerms;

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { PullRequest } from "@prismalens/contracts";
-import { executeTool, resultValue } from "@prismalens/integrations/harness";
+import { autoAllowed, executeTool, resultValue, runView, servedTo } from "@prismalens/integrations/harness";
 import { describe, expect, it, vi } from "vitest";
 import { type WatchesData, watchTools } from "./watches.js";
 
@@ -28,8 +28,8 @@ function tools(over: Partial<WatchesData> = {}) {
 		...over,
 	} satisfies WatchesData;
 	const byName = Object.fromEntries(watchTools(data).map((t) => [t.name, t]));
-	const call = async (name: string, args: unknown) => {
-		const c = await executeTool(byName[name] as never, args, ctx);
+	const call = async (name: string, args: unknown, signal = ctx.signal) => {
+		const c = await executeTool(byName[name] as never, args, { ...ctx, signal });
 		return { isError: c.isError, body: resultValue(c.output) };
 	};
 	return { data, call };
@@ -121,14 +121,212 @@ describe("the wake and PR tools (#1024 spec B)", () => {
 		expect(data.subscriptions).toHaveBeenCalledWith("run-1");
 	});
 
-	it("serves the two wake-causing tools to attended runs only", () => {
-		const served = Object.fromEntries(
-			watchTools({} as WatchesData).map((t) => [t.name, t.serves]),
+	it("offers the wake and subscribe tools to an attended run and withholds them from an unattended one", () => {
+		const all = watchTools({} as WatchesData);
+		const names = (attended: boolean) => servedTo(all, { attended }).map((t) => t.name);
+		expect(names(true)).toEqual(expect.arrayContaining(["pl_wakeup_schedule", "pl_pr_subscribe"]));
+		expect(names(false)).not.toContain("pl_wakeup_schedule");
+		expect(names(false)).not.toContain("pl_pr_subscribe");
+	});
+
+	it("offers pl_pr_link, pl_pr_unsubscribe and pl_pr_subscriptions to an unattended run", () => {
+		const names = servedTo(watchTools({} as WatchesData), { attended: false }).map((t) => t.name);
+		expect(names).toEqual(
+			expect.arrayContaining(["pl_pr_link", "pl_pr_unsubscribe", "pl_pr_subscriptions"]),
 		);
-		expect(served.pl_wakeup_schedule).toMatchObject({ attended: true });
-		expect(served.pl_pr_subscribe).toMatchObject({ attended: true });
-		expect(served.pl_pr_link).not.toHaveProperty("attended");
-		expect(served.pl_pr_unsubscribe).not.toHaveProperty("attended");
-		expect(served.pl_pr_subscriptions).not.toHaveProperty("attended");
+	});
+});
+
+describe("the pull request tools (#1176)", () => {
+	const PR_UUID = "11111111-1111-4111-8111-111111111111";
+	const KEY = "22222222-2222-4222-8222-222222222222";
+	const unavailable = {
+		error: "disabled",
+		message: "Pull request actions unavailable.",
+		next: "Open the pull request on the host.",
+	};
+
+	it("pl_pr_link answers the account, head, base, merge settings, only failing rerunnable runs and every conversation", async () => {
+		const { call } = tools({
+			link: async () => ({
+				pr: {
+					id: "pr-1",
+					repo: "acme/api",
+					number: 7,
+					title: "Fix the pool",
+					state: "open",
+					review: "none",
+					checks: "failing",
+					account: "octo",
+					headSha: "abc123",
+					baseRef: "main",
+					mergeMethods: ["squash", "rebase"],
+					autoMerge: true,
+					checkRuns: [
+						{ id: "r1", name: "unit", state: "failing", rerunnable: true },
+						{ id: "r2", name: "lint", state: "failing", rerunnable: false },
+						{ id: "r3", name: "e2e", state: "passing", rerunnable: true },
+						{ id: "r4", name: "docs", state: "pending", rerunnable: true },
+					],
+					reviewThreads: [
+						{ id: "t1", path: "src/a.ts", line: 12, resolved: false, author: "bot", excerpt: "x" },
+						{ id: "t2", path: "src/b.ts", line: null, resolved: true, author: "bot", excerpt: "y" },
+					],
+				} as unknown as PullRequest,
+			}),
+		});
+		const r = await call("pl_pr_link", { url: "https://github.com/acme/api/pull/7" });
+		expect(r.isError).toBe(false);
+		expect(r.body).toEqual({
+			id: "pr-1",
+			account: "octo",
+			headSha: "abc123",
+			baseRef: "main",
+			mergeMethods: ["squash", "rebase"],
+			autoMerge: true,
+			runs: [{ id: "r1", name: "unit" }],
+			conversations: [
+				{ id: "t1", path: "src/a.ts", line: 12, resolved: false },
+				{ id: "t2", path: "src/b.ts", line: null, resolved: true },
+			],
+			pr: "acme/api#7",
+			title: "Fix the pool",
+			state: "open",
+			review: "none",
+			checks: "failing",
+		});
+	});
+
+	it("pl_pr_link leaves runs and conversations out when the host gave none", async () => {
+		const { call } = tools();
+		const r = await call("pl_pr_link", { url: "https://github.com/acme/api/pull/7" });
+		expect(r.body).not.toHaveProperty("runs");
+		expect(r.body).not.toHaveProperty("conversations");
+	});
+
+	it("pl_pr_finish answers a handler failure with its error, message and next", async () => {
+		const { call } = tools({
+			finish: async () => ({ error: "not_found", message: "gone", next: "Link it again" }),
+		});
+		const r = await call("pl_pr_finish", {
+			prId: PR_UUID,
+			account: "octo",
+			headSha: "abc123",
+			baseRef: "main",
+			method: "merge",
+			action: "ready",
+			confirmKey: KEY,
+		});
+		expect(r.isError).toBe(true);
+		expect(r.body).toEqual({ error: "not_found", message: "gone", next: "Link it again" });
+	});
+
+	it("pl_pr_finish answers disabled with host advice when no finish handler exists", async () => {
+		const { call } = tools();
+		const r = await call("pl_pr_finish", {
+			prId: PR_UUID,
+			account: "octo",
+			headSha: "abc123",
+			baseRef: "main",
+			method: "merge",
+			action: "enable",
+			confirmKey: KEY,
+		});
+		expect(r.isError).toBe(true);
+		expect(r.body).toEqual(unavailable);
+	});
+
+	it("pl_pr_update answers disabled with host advice when no update handler exists", async () => {
+		const { call } = tools();
+		const r = await call("pl_pr_update", {
+			change: { action: "rerun", prId: PR_UUID, runId: "r1", confirmKey: KEY },
+		});
+		expect(r.isError).toBe(true);
+		expect(r.body).toEqual(unavailable);
+	});
+
+	it("offers pl_pr_update and pl_pr_finish to an attended run and withholds them from an unattended one", () => {
+		const all = watchTools({} as WatchesData);
+		const names = (attended: boolean) => servedTo(all, { attended }).map((t) => t.name);
+		expect(names(true)).toEqual(expect.arrayContaining(["pl_pr_update", "pl_pr_finish"]));
+		expect(names(false)).not.toContain("pl_pr_update");
+		expect(names(false)).not.toContain("pl_pr_finish");
+	});
+
+	it("excludes pl_pr_update and pl_pr_finish from automatic approval", () => {
+  const allowed = autoAllowed(runView(watchTools({} as WatchesData), {search:false}));
+  expect(allowed).toContain("pl_pr_link");
+  expect(allowed).not.toContain("pl_pr_finish");
+  expect(allowed).not.toContain("pl_pr_update");
+	});
+});
+
+describe("the turn revert and PR create tools", () => {
+	it("pl_turn_revert forwards the turn with the run id and answers the handler's value", async () => {
+		const queueRevert = vi.fn(async () => ({ value: { queued: true } }));
+		const { call } = tools({ queueRevert });
+		const r = await call("pl_turn_revert", { turn: 3 });
+		expect(queueRevert).toHaveBeenCalledExactlyOnceWith("run-1", 3);
+		expect(r.body).toEqual({ queued: true });
+	});
+
+	it("pl_turn_revert answers disabled with the Changes advice when no handler exists", async () => {
+		const { call } = tools();
+		const r = await call("pl_turn_revert", {});
+		expect(r.isError).toBe(true);
+		expect(r.body).toEqual({
+			error: "disabled",
+			message: "Turn snapshots unavailable.",
+			next: "Open Changes in the thread.",
+		});
+	});
+
+	it("pl_pr_create forwards the parsed input and the run id, and answers the result", async () => {
+		const createPr = vi.fn(async () => ({ message: "Opened", url: "https://github.com/acme/api/pull/9" }));
+		const { call } = tools({ createPr });
+		const r = await call("pl_pr_create", { title: "Fix", base: "main", head: "fix" });
+		expect(createPr).toHaveBeenCalledExactlyOnceWith(
+			"run-1",
+			{ title: "Fix", body: "", base: "main", head: "fix", labels: [] },
+			expect.any(AbortSignal),
+		);
+		expect(r.isError).toBe(false);
+		expect(r.body).toEqual({ message: "Opened", url: "https://github.com/acme/api/pull/9" });
+	});
+
+	it("pl_pr_create hands createPr a signal that aborts when the run's signal aborts", async () => {
+		const run = new AbortController();
+		let given: AbortSignal | undefined;
+		const createPr = vi.fn(async (_id: string, _input: unknown, signal: AbortSignal) => {
+			given = signal;
+			return { message: "Opened" };
+		});
+		const { call } = tools({ createPr });
+		await call("pl_pr_create", { title: "Fix", base: "main", head: "fix" }, run.signal);
+		expect(given?.aborted).toBe(false);
+		run.abort();
+		expect(given?.aborted).toBe(true);
+	});
+
+	it("pl_pr_create answers invalid_input with the handler's message when it reports an error", async () => {
+		const { call } = tools({ createPr: async () => ({ message: "No commits to open", error: true }) });
+		const r = await call("pl_pr_create", { title: "Fix", base: "main", head: "fix" });
+		expect(r.isError).toBe(true);
+		expect(r.body).toEqual({
+			error: "invalid_input",
+			message: "No commits to open",
+			next: "Correct the problem and retry.",
+		});
+	});
+
+	it("pl_pr_create answers invalid_input saying Git actions are unavailable when no handler exists", async () => {
+		const { call } = tools();
+		const r = await call("pl_pr_create", { title: "Fix", base: "main", head: "fix" });
+		expect(r.isError).toBe(true);
+		expect(r.body).toEqual({
+			error: "invalid_input",
+			message: "Git actions unavailable.",
+			next: "Correct the problem and retry.",
+		});
 	});
 });

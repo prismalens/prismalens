@@ -31,6 +31,8 @@ type Seeded = {
 	file?: string;
 	runbook?: unknown;
 	cite?: { threadId: string; key: string };
+	/** The linked pull request the thread carries, for pl_pr_finish. */
+	prId?: string;
 };
 const runs = new Map<ThreadSubjectKind, Seeded>();
 
@@ -219,6 +221,29 @@ function inputFor(tool: string, run: Seeded) {
 			return { head: "feature", base: "main", title: "Fix cart totals" };
 		case "pl_pr_link":
 			return { url: PR_URL };
+		// The seeded PR has no saved account, so finish refuses it before any Git host is called.
+		case "pl_pr_finish":
+			return {
+				prId: run.prId,
+				account: "alice",
+				headSha: "d43c4e3ad3c34332c803a568f85f116e3ee58f19",
+				baseRef: "main",
+				method: "squash",
+				action: "merge",
+				confirmKey: "3a1d7c0e-5c4b-4a77-9a55-6d3f1f0a9e11",
+			};
+		// The same seeded PR has no saved account, so a reply is refused before any Git host is called.
+		case "pl_pr_update":
+			return {
+				change: {
+					action: "reply",
+					prId: run.prId,
+					threadId: "PRRT_1",
+					account: "alice",
+					body: "Fixed in the next push.",
+					clientKey: "cov-update-key",
+				},
+			};
 		case "pl_pr_subscribe":
 		case "pl_pr_unsubscribe":
 			return { pr: PR_URL };
@@ -299,6 +324,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 					source: "branch",
 				},
 			});
+			run.prId = pr.id;
 			await prisma.prSubscription.create({
 				data: {
 					investigationId: run.id,
@@ -335,6 +361,8 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			for (const name of ["pl_thread_list", "pl_thread_read", "pl_attachment_read", "pl_runbooks_read", "pl_fixes_list", "pl_changes_list"])
 				if (name in answers) expect(`${name}: ${answers[name]}`).toBe(`${name}: ok`);
 			expect(answers.pl_thread_rewind).toBe(REWIND[subject].answer);
+			expect(answers.pl_pr_finish).toBe("invalid_input");
+			expect(answers.pl_pr_update).toBe("invalid_input");
 			const asked = await prisma.pendingAction.findMany({
 				where: { callerId: run.id, tool: "pl_thread_rewind" },
 			});

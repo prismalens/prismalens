@@ -2412,6 +2412,16 @@ ${about}`
 													key={viewedPr.id}
 													pr={viewedPr}
 													initialTab="checks"
+													onAppend={(text) => {
+														setKeptText((last) => ({
+															id: (last?.id ?? 0) + 1,
+															text,
+														}));
+														if (phone && panelOpen) {
+															focusAfterPanel.current = true;
+															closePanel();
+														} else setFocusSignal((n) => n + 1);
+													}}
 													answers={prAnswersOf(context.data)}
 													threadId={inv.id}
 													// Only a kept workspace has the diff a line opens in.

@@ -223,6 +223,45 @@ describe("pl_wakeup_schedule, pl_pr_link and subscriptions (#1024 spec B, #1179)
 		expect(accepted).not.toHaveProperty("error");
 	});
 
+	it.each([
+		[
+			"rerun",
+			"rerunCheck",
+			{ action: "rerun" as const, prId: "pr1", runId: "9001", confirmKey: "3a1d7c0e-5c4b-4a77-9a55-6d3f1f0a9e11" },
+			{ ok: false, failure: "off", message: "Re-run is off" },
+		],
+		[
+			"reply",
+			"replyReview",
+			{ action: "reply" as const, prId: "pr1", threadId: "PRRT_1", account: "alice", body: "Fixed.", clientKey: "client-key-1" },
+			{ ok: false, failure: "scope", message: "The Git host account changed. Reconnect the original account to post this draft." },
+		],
+	])("updatePr answers a returned ok:false from %s as invalid_input carrying the failure's message", async (_name, method, change, failed) => {
+		const h = harness();
+		const call = vi.fn(async () => failed);
+		(h.prSvc as Record<string, unknown>)[method] = call;
+		expect(await h.svc.updatePr(THREAD, change)).toEqual({
+			error: "invalid_input",
+			message: failed.message,
+			next: "Refresh the pull request and check the item.",
+		});
+		expect(call).toHaveBeenCalledExactlyOnceWith({ ...change, id: THREAD });
+	});
+
+	it("updatePr answers a rerun whose result is unknown as invalid_input with the original message and a host check", async () => {
+		const h = harness();
+		const change = { action: "rerun" as const, prId: "pr1", runId: "9001", confirmKey: "3a1d7c0e-5c4b-4a77-9a55-6d3f1f0a9e11" };
+		const failed = { ok: false, failure: "unknown", message: "The host didn't answer" };
+		const call = vi.fn(async () => failed);
+		(h.prSvc as Record<string, unknown>).rerunCheck = call;
+		expect(await h.svc.updatePr(THREAD, change)).toEqual({
+			error: "invalid_input",
+			message: "The host didn't answer",
+			next: "Check the result on the host before retrying.",
+		});
+		expect(call).toHaveBeenCalledExactlyOnceWith({ ...change, id: THREAD });
+	});
+
 	it("delegates subscribe, unsubscribe and subscriptions to PrSubscriptionsService", async () => {
 		const h = harness();
 		await h.svc.subscribe(THREAD, { pr: "https://github.com/acme/shop/pull/12" });

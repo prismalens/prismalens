@@ -40,6 +40,18 @@ describe("plLabel (#1101)", () => {
 	});
 });
 
+describe("plLabel on the pull request tools that nest their target", () => {
+	it("names the PR a pl_pr_update call changes from change.prId, in every state", () => {
+		const input = { change: { action: "rerun", prId: "https://github.com/acme/api/pull/42", runId: "r1" } };
+		expect(plLabel("pl_pr_update", input, "done")).toBe("Updated PR #42");
+		expect(plLabel("pl_pr_update", input, "running")).toBe("Updating PR #42");
+	});
+
+	it("still names the PR a pl_pr_finish call targets from its top-level prId", () => {
+		expect(plLabel("pl_pr_finish", { prId: "#42" }, "done")).toBe("Updated PR #42");
+	});
+});
+
 describe("plArgsLine (#1101)", () => {
 	it("drops requestId and long strings and formats plain arguments", () => {
 		const input = {

@@ -78,6 +78,7 @@ describe("openRequest on GitHub", () => {
 		const cred = credential();
 		const out = await openRequest(URL_, input({ draft: true }), cred);
 		expect(out.link).toBe("https://github.com/acme/shop/pull/7");
+		expect(out.created).toBe(true);
 		const [lookup, create] = calls();
 		expect(lookup).toMatchObject({
 			method: "GET",
@@ -100,6 +101,7 @@ describe("openRequest on GitHub", () => {
 		const out = await openRequest(URL_, input({draft:true}), credential());
  expect(out.notice).toBe(" Existing request linked. Its title, body and review status were kept.");
  expect(out.link).toBe("https://github.com/acme/shop/pull/3");
+ expect(out.created).toBe(false);
 		expect(calls()).toHaveLength(1);
 		expect(calls()[0]?.method).toBe("GET");
 	});
@@ -195,6 +197,7 @@ describe("openRequest on GitLab", () => {
 		fetchMock.mockResolvedValueOnce(json([])).mockResolvedValueOnce(json({ web_url: MR }));
 		const out = await openRequest(URL_, input({ draft: true, labels: ["bug", "ui"] }), credential());
 		expect(out.link).toBe(MR);
+		expect(out.created).toBe(true);
 		const [lookup, create] = calls();
 		expect(lookup).toMatchObject({
 			method: "GET",
@@ -233,6 +236,7 @@ describe("openRequest on GitLab", () => {
 		);
 		const out = await openRequest(URL_, input(), credential());
 		expect(out.link).toBe(MR);
+		expect(out.created).toBe(false);
 		expect(calls()).toHaveLength(1);
 	});
 
@@ -287,6 +291,7 @@ describe("openRequest on Bitbucket", () => {
 		const cred = credential();
 		const out = await openRequest(URL_, input({ draft: true }), cred);
 		expect(out.link).toBe(PR);
+		expect(out.created).toBe(true);
 		const [lookup, create] = calls();
 		const q = (new URL(lookup!.url).searchParams.get("q") ?? "").replace(/\s+/g, "");
 		expect(lookup).toMatchObject({
@@ -319,6 +324,7 @@ describe("openRequest on Bitbucket", () => {
 		fetchMock.mockResolvedValueOnce(json({ values: [created({ id: 3 })] }));
 		const out = await openRequest(URL_, input(), credential());
 		expect(out.link).toBe(PR);
+		expect(out.created).toBe(false);
 		expect(calls()).toHaveLength(1);
 		expect(calls()[0]?.method).toBe("GET");
 	});
@@ -348,6 +354,7 @@ describe("openRequest on Bitbucket", () => {
 			Object.assign(credential(null), { twg }),
 		);
 		expect(out.link).toBe(PR);
+		expect(out.created).toBe(false);
 		expect(twg.mock.calls.map(([args]) => args)).toEqual([
 			[
 				"prs",
