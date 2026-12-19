@@ -119,12 +119,24 @@ export function FormDialog({
 	};
 	const run = async (which: "main" | "second", action: FormAction) => {
 		if (running.current) return;
-		running.current = true;
 		setFailure(null);
+		let out: unknown;
+		try {
+			out = action();
+		} catch (e) {
+			setFailure(e instanceof Error ? e : new Error(String(e)));
+			return;
+		}
+		// A plain answer settles now; only a promise shows the working state.
+		if (!(out instanceof Promise)) {
+			if (out !== false) onOpenChange(false);
+			return;
+		}
+		running.current = true;
 		setPressed(which);
 		setWorking(true);
 		try {
-			const kept = (await action()) === false;
+			const kept = (await out) === false;
 			running.current = false;
 			if (!kept) onOpenChange(false);
 		} catch (e) {
