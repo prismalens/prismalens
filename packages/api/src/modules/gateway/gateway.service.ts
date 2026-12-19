@@ -42,6 +42,7 @@ import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { hasWildcard } from "../../shared/utils/literal-like.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { attachmentsDir } from "../investigations/attachments.service.js";
 import { Citations } from "../references/citations.js";
@@ -1028,12 +1029,14 @@ export class GatewayService {
 	}
 
 	private async listThreads(q: {
+		query?: string;
 		runId: string;
 		service?: string;
 		startedBy?: "me" | "starter";
 		limit: number;
 	}): Promise<{ threads: ThreadSummary[] } | { error: string }> {
-		if (q.startedBy) return this.startLinks(q.runId, q.startedBy, q.limit);
+		if (q.startedBy)
+			return this.startLinks(q.runId, q.startedBy, q.limit, q.query);
 		const scope = await this.scopeOf(q.runId);
 		if (!scope)
 			return { error: "This thread has no records to list threads from." };
@@ -1061,13 +1064,38 @@ export class GatewayService {
 						],
 					};
 		}
-		const rows = await this.prisma.investigation.findMany({
-			where,
-			orderBy: { createdAt: "desc" },
-			take: q.limit,
-			select: SUMMARY_SELECT,
-		});
-		return { threads: rows.map(summaryOf) };
+		return this.threadSummaries(where, q.limit, q.query);
+	}
+
+	private async threadSummaries(
+		scope: Record<string, unknown>,
+		limit: number,
+		query?: string,
+	): Promise<{ threads: ThreadSummary[] }> {
+		const where = query ? { ...scope, title: { contains: query } } : scope;
+		// SQLite LIKE treats _ and % as wildcards. Filter scoped candidates before counting matches.
+		const literal = query && hasWildcard(query) ? query.toLowerCase() : null;
+		const take = literal ? 100 : limit;
+		const threads: ThreadSummary[] = [];
+		let cursor: string | undefined;
+		do {
+			const rows = await this.prisma.investigation.findMany({
+				where,
+				orderBy: literal
+					? [{ createdAt: "desc" }, { id: "desc" }]
+					: { createdAt: "desc" },
+				...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+				take,
+				select: SUMMARY_SELECT,
+			});
+			for (const row of rows) {
+				if (literal && !row.title?.toLowerCase().includes(literal)) continue;
+				threads.push(summaryOf(row));
+				if (threads.length === limit) break;
+			}
+			cursor = literal && rows.length === take ? rows.at(-1)?.id : undefined;
+		} while (cursor && threads.length < limit);
+		return { threads };
 	}
 
 	/** The threads `runId` started, or the one that started it, whatever their subject. */
@@ -1075,6 +1103,7 @@ export class GatewayService {
 		runId: string,
 		startedBy: "me" | "starter",
 		limit: number,
+		query?: string,
 	): Promise<{ threads: ThreadSummary[] }> {
 		const self = await this.prisma.investigation.findUnique({
 			where: { id: runId },
@@ -1087,13 +1116,7 @@ export class GatewayService {
 						OR: [{ role: null }, { role: { notIn: ["fork", SIDE_QUESTION] } }],
 					}
 				: { id: self?.parentId ?? "" };
-		const rows = await this.prisma.investigation.findMany({
-			where,
-			orderBy: { createdAt: "desc" },
-			take: limit,
-			select: SUMMARY_SELECT,
-		});
-		return { threads: rows.map(summaryOf) };
+		return this.threadSummaries(where, limit, query);
 	}
 
 	/**
@@ -1128,7 +1151,7 @@ export class GatewayService {
 		return !!(await this.readThread(runId, threadId));
 	}
 
-	/** A linked thread's agent steps after `afterSeq`, oldest first, so a starter reads it as it works. */
+	/** Sequence numbers are local to a branch. Page the engine branch in order. */
 	private async stepsPage(
 		id: string,
 		page: { afterSeq?: number; limit: number },
@@ -1137,6 +1160,7 @@ export class GatewayService {
 			where: {
 				foldedBy: null,
 				investigationId: id,
+				branchId: "run",
 				seq: { gt: page.afterSeq ?? -1 },
 				event: { contains: '"kind":"agent_step"' },
 			},
@@ -1165,9 +1189,51 @@ export class GatewayService {
 		const member = await this.linked(runId, threadId);
 		const view = await this.threadBody(runId, threadId, member);
 		if (!view) return null;
-		return page && member
+		return page && (member || "answer" in view)
 			? { ...view, page: await this.stepsPage(view.id, page) }
 			: view;
+	}
+
+	private async chatAnswer(row: {
+		id: string;
+		harness: string | null;
+		model: string | null;
+	}): Promise<NonNullable<ThreadView["answer"]> | null> {
+		// A prompt or tool call can end a turn without a reply. Never reach past it for older prose.
+		const [last] = await this.prisma.investigationEvent.findMany({
+			where: {
+				investigationId: row.id,
+				foldedBy: null,
+				branchId: "run",
+				event: { contains: '"path":[]' },
+				OR: [
+					{ event: { contains: '"kind":"agent_step"' } },
+					{ event: { contains: '"kind":"operator_message"' } },
+					{ event: { contains: '"kind":"turn_input"' } },
+				],
+			},
+			orderBy: { seq: "desc" },
+			take: 1,
+			select: { branchId: true, seq: true, event: true },
+		});
+		if (!last) return null;
+		const step = safeParseJsonObject(last.event);
+		if (
+			step?.kind !== "agent_step" ||
+			typeof step.text !== "string" ||
+			!step.text.trim() ||
+			!Array.isArray(step.toolCalls) ||
+			step.toolCalls.length
+		)
+			return null;
+		return {
+			branchId: last.branchId,
+			seq: last.seq,
+			text: step.text.slice(0, STEP_CHARS),
+			truncated: step.text.length > STEP_CHARS,
+			agent: row.harness,
+			model: row.model,
+		};
 	}
 
 	private async threadBody(
@@ -1181,6 +1247,8 @@ export class GatewayService {
 			where: { id: threadId },
 			select: {
 				id: true,
+				harness: true,
+				model: true,
 				kind: true,
 				status: true,
 				summary: true,
@@ -1209,6 +1277,14 @@ export class GatewayService {
 		} else if (!inScope(scope, row)) return null;
 		const head = { id: row.id, kind: row.kind, status: row.status };
 		if (row.status === "completed") {
+			if (row.kind === "chat")
+				return {
+					...head,
+					answer: await this.chatAnswer(row),
+					report: null,
+					steps: [],
+					error: null,
+				};
 			const report = parseWith(InvestigationReportSchema, row.report);
 			return {
 				...head,

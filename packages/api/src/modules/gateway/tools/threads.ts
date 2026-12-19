@@ -39,11 +39,21 @@ export interface ThreadReport {
 	} | null;
 }
 
+export interface ThreadAnswer {
+	branchId: string;
+	seq: number;
+	text: string;
+	truncated: boolean;
+	agent: string | null;
+	model: string | null;
+}
+
 export interface ThreadView {
+	answer?: ThreadAnswer | null;
 	id: string;
 	kind: string;
 	status: string;
-	/** Set on a finished thread. */
+	/** Set on a completed investigation. */
 	report: ThreadReport | null;
 	/** The last agent-step texts of an unfinished thread, oldest first. */
 	steps: string[];
@@ -57,13 +67,14 @@ export interface ThreadsData {
 	list(q: {
 		runId: string;
 		service?: string;
+		query?: string;
 		/** `me`: the threads this run started; `starter`: the thread that started it. */
 		startedBy?: "me" | "starter";
 		limit: number;
 	}): Promise<{ threads: ThreadSummary[] } | { error: string }>;
 	/**
 	 * Null when there is no such thread, or it is outside this run's incident, project and
-	 * services and not linked to it. `page` reads a linked thread's steps after `afterSeq`, oldest first.
+	 * services and not linked to it. `page` reads a linked thread's or completed chat's steps after `afterSeq`, oldest first.
 	 */
 	read(
 		runId: string,
@@ -86,13 +97,15 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 			group: "knowledge",
 			serves: { ...SCOPED, tree: true },
 			input: z.object({
+				query: z.string().trim().min(1).max(200).optional(),
 				service: z.string().trim().min(1).max(200).optional(),
 				startedBy: z.enum(["me", "starter"]).optional(),
 				limit,
 			}),
-			run: async ({ service, startedBy, limit }, ctx) => {
+			run: async ({ service, query, startedBy, limit }, ctx) => {
 				const r = await data.list({
 					runId: ctx.runId,
+					...(query ? { query } : {}),
 					...(service ? { service } : {}),
 					...(startedBy ? { startedBy } : {}),
 					limit,
