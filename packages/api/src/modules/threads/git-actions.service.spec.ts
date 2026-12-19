@@ -13,6 +13,7 @@ const hoisted = vi.hoisted(() => ({
 	createBranch: vi.fn(),
 	originOf: vi.fn(),
 	localGit: vi.fn(),
+	gitPreview: vi.fn(),
 }));
 const defaultGit = async (_cwd: string, args: string[]) =>
 	args[0] === "branch" ? "feat\n" : "abc123\n";
@@ -31,6 +32,7 @@ vi.mock("./git-local.js", async (orig) => ({
 	...(await orig<typeof import("./git-local.js")>()),
 	localGit: hoisted.localGit,
 	createBranch: hoisted.createBranch,
+	gitPreview: hoisted.gitPreview,
 }));
 
 const ID = "6a3b1c2d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
@@ -88,7 +90,12 @@ function harness(
 	const credentials = { checkAccess: vi.fn() };
 	const prs = {
 		remotes: vi.fn(async () => [
-			{ repo: "acme/shop", host: "github.com", ref: { url: GITHUB } },
+			{
+				repo: "acme/shop",
+				host: "github.com",
+				repositoryId: undefined as string | undefined,
+				ref: { url: GITHUB },
+			},
 		]),
 		linkFromUser: vi.fn(async () => undefined),
 	};
@@ -111,6 +118,13 @@ const BUSY =
 	"A turn or another action is running. Wait for it to finish or stop the turn.";
 
 beforeEach(() => {
+	hoisted.gitPreview.mockReset().mockResolvedValue({
+		files: [],
+		revision: "r1",
+		branch: "feat",
+		message: "",
+		head: "",
+	});
 	hoisted.localGit.mockReset().mockImplementation(defaultGit);
 	hoisted.createBranch.mockReset().mockResolvedValue(undefined);
 	hoisted.publishRepository.mockReset().mockResolvedValue("https://github.com/alice/new");
@@ -671,5 +685,30 @@ describe("GitActionsService.execute: stopped during the push", () => {
 		expect(hoisted.pushHead).toHaveBeenCalledTimes(1);
 		expect(hoisted.openRequest).not.toHaveBeenCalled();
 		expect(h.prs.linkFromUser).not.toHaveBeenCalled();
+	});
+});
+
+describe("GitActionsService.execute: createPr preview in a service thread", () => {
+	// The thread has no repositoryId; the matched remote's project draft override (false) beats the app's true.
+	it("reports the matched remote's project prDraft, not the app default", async () => {
+		const h = harness();
+		h.prs.remotes.mockResolvedValue([
+			{
+				repo: "acme/shop",
+				host: "github.com",
+				repositoryId: "proj-a",
+				ref: { url: GITHUB },
+			},
+		]);
+		(h.prisma as Record<string, unknown>).setting = {
+			findUnique: vi.fn(async () => ({
+				value: JSON.stringify({
+					prDraft: true,
+					prProjects: { "proj-a": { prDraft: false } },
+				}),
+			})),
+		};
+		const got = await h.service.execute(ID, { action: "preview", createPr: true });
+		expect(got.preview?.prDraft).toBe(false);
 	});
 });

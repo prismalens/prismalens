@@ -7,7 +7,7 @@
  * and says it is incomplete. Seam: PullRequestsService.list().
  */
 import type { CanonicalEvent } from "@prismalens/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeDb } from "./__fixtures__/fake-db.js";
 import { type FakeRoute, fakeHost, hostFixture } from "./__fixtures__/fake-host.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -97,12 +97,16 @@ function setup(initial: Record<string, FakeRoute>) {
 	return { svc, setRoutes: (r: Record<string, FakeRoute>) => (current = r), calls };
 }
 
+afterEach(() => vi.useRealTimers());
+
 describe("PullRequestsService.list: completeness of a read (PRVIEW 1)", () => {
-	it("a read of every part says complete: true", async () => {
+	it("a read of every part says complete: true, stamped with the read time", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-01T10:00:00.000Z") });
 		const { svc } = setup(routes());
 		await svc.linkFromUser(RUN, PR_URL);
 		const [pr] = (await svc.list(RUN, { force: true })).pullRequests;
 		expect(pr?.complete).toBe(true);
+		expect(pr?.fetchedAt).toBe("2026-03-01T10:00:00.000Z");
 	});
 
 	it("40 checks come through whole: 40 runs, total 40, the two skipped ones flagged, complete: true", async () => {
@@ -125,13 +129,15 @@ describe("PullRequestsService.list: completeness of a read (PRVIEW 1)", () => {
 	});
 
 	it("stale: a failed refresh keeps the last good read and its fetchedAt, and says complete: false", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-03-01T10:00:00.000Z") });
 		const { svc, setRoutes } = setup(routes({ [CHECKS]: { body: forty() } }));
 		await svc.linkFromUser(RUN, PR_URL);
 		const [good] = (await svc.list(RUN, { force: true })).pullRequests;
-		expect(good?.fetchedAt).toBeTruthy();
+		expect(good?.fetchedAt).toBe("2026-03-01T10:00:00.000Z");
 		setRoutes({});
+		vi.setSystemTime(new Date("2026-03-01T10:30:00.000Z"));
 		const [stale] = (await svc.list(RUN, { force: true })).pullRequests;
-		expect(stale?.fetchedAt).toBe(good?.fetchedAt);
+		expect(stale?.fetchedAt).toBe("2026-03-01T10:00:00.000Z");
 		expect(stale?.checkRuns).toHaveLength(40);
 		expect(stale?.complete).toBe(false);
 	});

@@ -256,7 +256,7 @@ afterEach(async () => {
 });
 
 describe("Permissions no longer holds the GitHub token row (PRVIEW 1)", () => {
-	it("leaves Unattended runs to Settings → Pull requests", async () => {
+	it("renders no unattended GitHub token row", async () => {
 		await act(async () => {
 			root.render(<PermissionsSettings />);
 		});

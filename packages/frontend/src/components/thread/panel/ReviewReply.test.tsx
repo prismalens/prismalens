@@ -132,6 +132,7 @@ describe("ReviewReply drafts and submit (PRVIEW 1)", () => {
 		await press(el, { key: "Enter", ctrlKey: true });
 		await settle();
 		expect(keys).toHaveLength(2);
+		expect(keys[0]).toMatch(/^.{8,100}$/s);
 		expect(keys[1]).toBe(keys[0]);
 	});
 
@@ -172,5 +173,35 @@ describe("ReviewReply drafts and submit (PRVIEW 1)", () => {
 		await settle();
 		expect(keys).toHaveLength(2);
 		expect(keys[1]).not.toBe(keys[0]);
+	});
+
+	it("a reply remounted while its post is in flight shows Posting, and clears the draft when the post succeeds", async () => {
+		let release: () => void = () => {};
+		app = await renderWithApp(ui("pr-remount", "conv-1"), {
+			api: {
+				"threads.prReviewReply": () =>
+					new Promise((resolve) => {
+						release = () => resolve({ ok: true, thread: thread("conv-1") });
+					}),
+			},
+		});
+		const send = (c: HTMLElement) =>
+			c.querySelector<HTMLButtonElement>(
+				'[data-testid="pr-review-reply-send"]',
+			);
+		const el = box(app.container) as HTMLTextAreaElement;
+		await type(el, "still sending");
+		await press(el, { key: "Enter", ctrlKey: true });
+		await settle();
+		await app.rerender(<div />);
+		await app.rerender(ui("pr-remount", "conv-1"));
+		expect(send(app.container)?.textContent).toBe("Posting");
+		expect(send(app.container)?.getAttribute("aria-busy")).toBe("true");
+		expect(box(app.container)?.readOnly).toBe(true);
+		await act(async () => release());
+		await settle();
+		expect(box(app.container)?.value).toBe("");
+		expect(send(app.container)?.textContent).toBe("Reply");
+		expect(send(app.container)?.getAttribute("aria-busy")).toBe("false");
 	});
 });

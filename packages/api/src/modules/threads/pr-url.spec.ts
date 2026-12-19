@@ -88,3 +88,14 @@ describe("trust (#1024 decision 2)", () => {
 		expect(remoteOf("x", "/home/me/folder")).toBeNull();
 	});
 });
+
+describe("parsePrUrl other shape", () => {
+	it("keeps the path case of a link-only forge, whose paths are case-sensitive", () => {
+		expect(parsePrUrl("https://forge.example/Team/Repo/pull-requests/7")).toMatchObject({
+			shape: "other",
+			repo: "Team/Repo",
+			number: 7,
+			url: "https://forge.example/Team/Repo/pull-requests/7",
+		});
+	});
+});

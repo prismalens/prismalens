@@ -145,7 +145,6 @@ export function PrDefaults({ projectId }: { projectId?: string }) {
 		<Read
 			read={read}
 			failed="Could not load pull request settings."
-			loading={null}
 			empty={null}
 		>
 			{(data) => <DefaultRows projectId={projectId} data={data} />}
@@ -177,20 +176,23 @@ function DefaultRows({
 		setting: ReturnType<typeof settingOf>,
 	) {
 		const inherited = data?.[key] ?? key === "prSettle";
+		const disabled = !data || update.isPending || !host;
 		const changed = project ? project[key] !== undefined : false;
 		return (
 			<SettingRow
 				label={setting.label}
 				testId={setting.anchor}
 				description={
-					projectId && !changed ? "Using app default" : setting.sentence
+					projectId && !changed
+						? `Using app default. ${setting.sentence}`
+						: setting.sentence
 				}
 				changed={changed}
-				onReset={() => save(key)}
+				onReset={disabled ? undefined : () => save(key)}
 			>
 				<Switch
 					aria-label={setting.label}
-					disabled={!data || update.isPending || !host}
+					disabled={disabled}
 					checked={project?.[key] ?? inherited}
 					onCheckedChange={(value) => save(key, value)}
 				/>

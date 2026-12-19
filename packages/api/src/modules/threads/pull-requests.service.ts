@@ -553,6 +553,7 @@ export class PullRequestsService implements OnModuleInit {
 				out.push(row);
 				continue;
 			}
+			const before = parseDetail(row.detail);
 			const cache = (safeParseJsonObject(row.etag) ?? {}) as EtagCache;
 			try {
 				const { read, req } = await this.read(pr, remote, cache);
@@ -568,7 +569,9 @@ export class PullRequestsService implements OnModuleInit {
 								review: read.review,
 								checks: JSON.stringify(read.checks),
 								conflicts: read.conflicts,
-								detail: JSON.stringify(keptFrom(detail, now, read.headSha)),
+								detail: JSON.stringify(
+									keptFrom(detail, now, read.headSha, before),
+								),
 								etag: JSON.stringify(cache),
 								headSha: read.headSha,
 								fetchedAt: clock.date(),
@@ -615,12 +618,15 @@ export class PullRequestsService implements OnModuleInit {
 			pr && first ? linkedRemote(pr, await this.remotes(), first) : null;
 		const host = codeHost(pr?.shape);
 		if (!first || !pr || !remote || !host) return null;
+		const snapshots = new Map(
+			rows.map((row) => [row.id, parseDetail(row.detail)]),
+		);
+		const accounts = new Set(
+			Array.from(snapshots.values(), (d) => d.account).filter(Boolean),
+		);
 		if (
-			rows.some(
-				(row) =>
-					row.repositoryId !== first.repositoryId ||
-					parseDetail(row.detail).account !== parseDetail(first.detail).account,
-			)
+			accounts.size > 1 ||
+			rows.some((row) => row.repositoryId !== first.repositoryId)
 		)
 			return null;
 		const cache = (safeParseJsonObject(first.etag) ?? {}) as EtagCache;
@@ -645,7 +651,9 @@ export class PullRequestsService implements OnModuleInit {
 						review: read.review,
 						checks: JSON.stringify(read.checks),
 						conflicts: read.conflicts,
-						detail: JSON.stringify(keptFrom(detail, now, read.headSha)),
+						detail: JSON.stringify(
+							keptFrom(detail, now, read.headSha, snapshots.get(r.id) ?? {}),
+						),
 						etag: JSON.stringify(cache),
 						headSha: read.headSha,
 						fetchedAt: clock.date(),
@@ -865,7 +873,7 @@ export class PullRequestsService implements OnModuleInit {
 		const account = await codeHost(pr.shape)
 			?.readViewer(req, viewerCache)
 			.catch(() => null);
-		if (prev?.account && prev.account !== account)
+		if (prev?.account && !account)
 			throw new HostReadError("Reconnect the linked Git host account.");
 		let threads =
 			(account ?? undefined) === prev?.account
@@ -912,14 +920,16 @@ export class PullRequestsService implements OnModuleInit {
 	 * One post per client key: a second press or a retry gets the first answer; a refusal frees
 	 * the key, and a lost answer is checked against the thread before posting again.
 	 */
-	replyReview(input: PrReviewReplyInput): Promise<PrReviewReply> {
+	private replayReply(
+		key: string,
+		post: (unsure: boolean) => Promise<PrReviewReply>,
+	): Promise<PrReviewReply> {
 		const now = clock.now();
 		for (const [k, v] of this.replies)
 			if (now - v.at > REPLY_KEY_MS) this.replies.delete(k);
-		const key = `${input.id}\0${input.prId}\0${input.threadId}\0${input.clientKey}`;
 		const kept = this.replies.get(key);
 		if (kept && !kept.unsure) return kept.result;
-		const result = this.postReply(input, !!kept?.unsure);
+		const result = post(!!kept?.unsure);
 		const entry = { at: now, result, unsure: false };
 		this.replies.set(key, entry);
 		void result.then(
@@ -984,10 +994,7 @@ export class PullRequestsService implements OnModuleInit {
 		return { resolved: input.resolved };
 	}
 
-	private async postReply(
-		input: PrReviewReplyInput,
-		unsure: boolean,
-	): Promise<PrReviewReply> {
+	async replyReview(input: PrReviewReplyInput): Promise<PrReviewReply> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: input.prId, investigationId: input.id },
 		});
@@ -1020,93 +1027,101 @@ export class PullRequestsService implements OnModuleInit {
 				message:
 					"The Git host account changed. Reconnect the original account to post this draft.",
 			};
-		let posted: ReplyPosted | null = null;
-		if (unsure) {
-			// The last try's answer was lost: the host may hold the reply already.
-			const live = await host
-				.readReviewThreads(req, pr.repo, pr.number, base)
-				.catch((): PrReviewThread[] => []);
-			const last = live.find((t) => t.id === input.threadId)?.last;
-			if (last && last.excerpt === excerptOf(input.body))
-				posted = {
-					author: last.author,
-					excerpt: last.excerpt,
-					...(last.url ? { url: last.url } : {}),
-				};
-		}
-		try {
-			posted ??= await host.replyToReviewThread(
-				req,
-				pr.repo,
-				pr.number,
-				input.threadId,
-				input.body,
-				base,
-			);
-		} catch (e) {
-			return e instanceof HostWriteError
-				? { ok: false, failure: e.failure, message: e.message }
-				: {
-						ok: false,
-						failure: "unreachable",
-						message: "The git host did not answer.",
+		const key = JSON.stringify([
+			input.account,
+			row.url.toLowerCase(),
+			input.threadId,
+			input.clientKey,
+		]);
+		return this.replayReply(key, async (unsure): Promise<PrReviewReply> => {
+			let posted: ReplyPosted | null = null;
+			if (unsure) {
+				// The last try's answer was lost: the host may hold the reply already.
+				const live = await host
+					.readReviewThreads(req, pr.repo, pr.number, base)
+					.catch((): PrReviewThread[] => []);
+				const last = live.find((t) => t.id === input.threadId)?.last;
+				if (last && last.excerpt === excerptOf(input.body))
+					posted = {
+						author: last.author,
+						excerpt: last.excerpt,
+						...(last.url ? { url: last.url } : {}),
 					};
-		}
-		const url =
-			posted.url ??
-			(posted.noteId ? `${row.url}#note_${posted.noteId}` : undefined);
-		const next: PrReviewThread = {
-			...thread,
-			replies: thread.replies + 1,
-			last: {
-				author: posted.author,
-				excerpt: posted.excerpt,
-				...(url ? { url } : {}),
-			},
-		};
-		const activity = posted.activity;
-		await this.withPrRow(row.id, (now) =>
-			this.prisma.pullRequest.update({
-				where: { id: row.id },
-				data: {
-					detail: JSON.stringify({
-						...now,
-						reviewThreads: (now.reviewThreads ?? []).map((t) =>
-							t.id === next.id ? next : t,
-						),
-						...(activity
-							? { own: [...(now.own ?? []), activity].slice(-200) }
-							: {}),
-					}),
+			}
+			try {
+				posted ??= await host.replyToReviewThread(
+					req,
+					pr.repo,
+					pr.number,
+					input.threadId,
+					input.body,
+					base,
+				);
+			} catch (e) {
+				return e instanceof HostWriteError
+					? { ok: false, failure: e.failure, message: e.message }
+					: {
+							ok: false,
+							failure: "unreachable",
+							message: "The git host did not answer.",
+						};
+			}
+			const url =
+				posted.url ??
+				(posted.noteId ? `${row.url}#note_${posted.noteId}` : undefined);
+			const next: PrReviewThread = {
+				...thread,
+				replies: thread.replies + 1,
+				last: {
+					author: posted.author,
+					excerpt: posted.excerpt,
+					...(url ? { url } : {}),
 				},
-			}),
-		);
-		const where = thread.line ? `${thread.path}:${thread.line}` : thread.path;
-		const seq = (await this.investigations.lastEventSeq(input.id)) + 1;
-		const event: CanonicalEvent = {
-			kind: "pr_status",
-			runId: input.id,
-			branchId: LINKS_BRANCH,
-			path: [],
-			label: null,
-			seq,
-			ts: clock.date().toISOString(),
-			prId: row.id,
-			pr: `${pr.repo}#${pr.number}`,
-			host: pr.shape,
-			tone: this.view(row).tone,
-			lines: [`You replied on ${where}: ${posted.excerpt.slice(0, 200)}`],
-			marks: [{ kind: "comment", state: "commented", name: posted.author }],
-			phase: "noted",
-			...(url ? { link: url } : {}),
-		};
-		await this.investigations.appendEvents(input.id, [event]);
-		// The open transcript hears it live, as it hears the PR watch.
-		this.bus?.publish<RelayMessage>(runEventsTopic(input.id), {
-			kind: "event",
-			event,
+			};
+			const activity = posted.activity;
+			await this.withPrRow(row.id, (now) =>
+				this.prisma.pullRequest.update({
+					where: { id: row.id },
+					data: {
+						detail: JSON.stringify({
+							...now,
+							reviewThreads: (now.reviewThreads ?? []).map((t) =>
+								t.id === next.id ? next : t,
+							),
+							...(activity
+								? { own: [...(now.own ?? []), activity].slice(-200) }
+								: {}),
+						}),
+					},
+				}),
+			);
+			const where = thread.line ? `${thread.path}:${thread.line}` : thread.path;
+			const seq = (await this.investigations.lastEventSeq(input.id)) + 1;
+			const event: CanonicalEvent = {
+				kind: "pr_status",
+				runId: input.id,
+				branchId: LINKS_BRANCH,
+				path: [],
+				label: null,
+				seq,
+				ts: clock.date().toISOString(),
+				prId: row.id,
+				pr: `${pr.repo}#${pr.number}`,
+				host: pr.shape,
+				tone: this.view(row).tone,
+				lines: [`You replied on ${where}: ${posted.excerpt.slice(0, 200)}`],
+				marks: [{ kind: "comment", state: "commented", name: posted.author }],
+				phase: "noted",
+				...(url ? { link: url } : {}),
+			};
+			await this.investigations.appendEvents(input.id, [event]);
+			// The open transcript hears it live, as it hears the PR watch.
+			this.bus?.publish<RelayMessage>(runEventsTopic(input.id), {
+				kind: "event",
+				event,
+			});
+			return { ok: true, thread: next, ...(url ? { url } : {}) };
 		});
-		return { ok: true, thread: next, ...(url ? { url } : {}) };
 	}
 
 	/**
@@ -1584,7 +1599,23 @@ function keptFrom(
 	detail: PrDetail,
 	now: PrDetail,
 	headSha: string | null,
+	before: PrDetail,
 ): PrDetail {
+	const threads = detail.reviewThreads?.map((thread) => {
+		const current = now.reviewThreads?.find((t) => t.id === thread.id);
+		const original = before.reviewThreads?.find((t) => t.id === thread.id);
+		if (
+			current &&
+			now.account === detail.account &&
+			current.resolved !== original?.resolved
+		)
+			return {
+				...thread,
+				resolved: current.resolved,
+				canResolve: current.canResolve,
+			};
+		return thread;
+	});
 	const logs = [
 		...(detail.checkLogs ?? []),
 		...(now.checkLogs ?? []).filter(
@@ -1595,6 +1626,7 @@ function keptFrom(
 	].slice(0, PR_CHECK_LOGS_MAX);
 	return {
 		...detail,
+		...(threads ? { reviewThreads: threads } : {}),
 		...(now.own ? { own: now.own } : {}),
 		...(now.reruns ? { reruns: now.reruns } : {}),
 		...(logs.length ? { checkLogs: logs } : {}),

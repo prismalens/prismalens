@@ -5,7 +5,7 @@ import type { PrReplyFailure, PrReviewThread } from "@prismalens/contracts";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
-import { forwardRef, useState } from "react";
+import { forwardRef, useState, useSyncExternalStore } from "react";
 import { Ring } from "@/components/shared/Ring";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,6 +23,8 @@ const FAILURE_WORD: Record<PrReplyFailure, string> = {
 };
 
 interface Draft {
+	sending?: boolean;
+	failed?: { failure: PrReplyFailure; message: string };
 	text: string;
 	/** One per draft: a second press or a retry reuses it, so the host gets one post. */
 	key: string;
@@ -54,31 +56,35 @@ export const ReviewReply = forwardRef<HTMLTextAreaElement, ReplyProps>(
 		return <ReplyForm key={slot} slot={slot} {...props} ref={ref} />;
 	},
 );
-const sendingSlots = new Set<string>();
+const listeners = new Set<() => void>();
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
 const ReplyForm = forwardRef<
 	HTMLTextAreaElement,
 	ReplyProps & { slot: string }
 >(function ReplyForm({ threadId, prId, thread, onPosted, slot, account }, ref) {
-	const [draft, setDraft] = useState<Draft>(
-		() => drafts.get(slot) ?? { text: "", key: newKey() },
-	);
-	const [sending, setSending] = useState(false);
-	const [failed, setFailed] = useState<{
-		failure: PrReplyFailure;
-		message: string;
-	} | null>(null);
+	const [empty] = useState<Draft>(() => ({ text: "", key: newKey() }));
+	const draft =
+		useSyncExternalStore(
+			subscribe,
+			() => drafts.get(slot),
+			() => undefined,
+		) ?? empty;
+	const { sending = false, failed } = draft;
 	const queryClient = useQueryClient();
-	const keep = (d: Draft) => {
-		setDraft(d);
-		if (d.text) drafts.set(slot, d);
+	const keep = (d?: Draft) => {
+		if (d?.text) drafts.set(slot, d);
 		else drafts.delete(slot);
+		for (const notify of listeners) notify();
 	};
 	const send = async () => {
 		const body = draft.text.trim();
-		if (!body || sending || sendingSlots.has(slot)) return;
-		sendingSlots.add(slot);
-		setSending(true);
-		setFailed(null);
+		if (!body || sending || drafts.get(slot) !== draft) return;
+		keep({ ...draft, sending: true, failed: undefined });
 		try {
 			const r = await orpc.threads.prReviewReply.call({
 				id: threadId,
@@ -89,21 +95,22 @@ const ReplyForm = forwardRef<
 				...(account ? { account } : {}),
 			});
 			if (r.ok) {
-				keep({ text: "", key: newKey() });
+				keep();
 				onPosted(r.thread);
 				pullThread(threadId);
 				void queryClient.invalidateQueries({
 					predicate: (q) => JSON.stringify(q.queryKey).includes(threadId),
 				});
-			} else setFailed({ failure: r.failure, message: r.message });
+			} else
+				keep({ ...draft, failed: { failure: r.failure, message: r.message } });
 		} catch {
-			setFailed({
-				failure: "unreachable",
-				message: "PrismaLens did not answer.",
+			keep({
+				...draft,
+				failed: {
+					failure: "unreachable",
+					message: "PrismaLens did not answer.",
+				},
 			});
-		} finally {
-			sendingSlots.delete(slot);
-			setSending(false);
 		}
 	};
 	return (
@@ -111,7 +118,13 @@ const ReplyForm = forwardRef<
 			<Textarea
 				ref={ref}
 				value={draft.text}
-				onChange={(e) => keep({ ...draft, text: e.target.value })}
+				onChange={(e) => {
+					if (!drafts.get(slot)?.sending)
+						keep({
+							key: drafts.has(slot) ? draft.key : newKey(),
+							text: e.target.value,
+						});
+				}}
 				onKeyDown={(e) => {
 					if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
 						e.preventDefault();

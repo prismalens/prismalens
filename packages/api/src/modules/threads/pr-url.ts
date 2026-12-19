@@ -41,7 +41,8 @@ export function parsePrUrl(raw: string): PrUrl | null {
 			return null;
 		if (!repoParts.length || !repoParts.every((p) => SEGMENT.test(p)))
 			return null;
-		const repo = repoParts.join("/").toLowerCase();
+		const path = repoParts.join("/");
+		const repo = shape === "other" ? path : path.toLowerCase();
 		return {
 			url: `https://${host}/${repo}/${tail(number)}`,
 			host,

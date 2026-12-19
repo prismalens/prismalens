@@ -56,5 +56,6 @@ export const prSettle = define.setting({
 	page: "pullRequests",
 	anchor: "pr-settle",
 	label: "Settle its thread",
-	sentence: "When the pull request merges.",
+	sentence:
+		"Saved for future merges in PrismaLens. Merging on the host leaves the thread open.",
 });

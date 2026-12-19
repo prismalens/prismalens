@@ -12,6 +12,7 @@ import { github } from "./github.js";
 const BASE = "https://api.github.com";
 
 interface Sent {
+	origin: string;
 	path: string;
 	query: string;
 	variables: Record<string, unknown>;
@@ -19,6 +20,10 @@ interface Sent {
 
 /** A fetch that records each GraphQL request and answers with the queued bodies in order. */
 function graphql(...answers: unknown[]) {
+	return graphqlAt(BASE, ...answers);
+}
+
+function graphqlAt(base: string, ...answers: unknown[]) {
 	const sent: Sent[] = [];
 	const queue = [...answers];
 	const impl = (async (input: string | URL, init?: RequestInit) => {
@@ -27,6 +32,7 @@ function graphql(...answers: unknown[]) {
 			variables: Record<string, unknown>;
 		};
 		sent.push({
+			origin: new URL(String(input)).origin,
 			path: new URL(String(input)).pathname,
 			query: body.query,
 			variables: body.variables,
@@ -37,7 +43,7 @@ function graphql(...answers: unknown[]) {
 		});
 	}) as typeof fetch;
 	const client = sourceRequestFn(
-		BASE,
+		base,
 		{ ok: true, credential: { kind: "none" } },
 		{ fetchImpl: impl, maxRedirects: 0, maxBytes: 1024 * 1024 },
 	);
@@ -91,13 +97,11 @@ describe("github.setReviewResolved", () => {
 	});
 
 	it("routes to the parent graphql path on an enterprise host", async () => {
-		const { client, sent } = graphql(resolved("T_1", true));
-		await github.setReviewResolved(
-			client,
-			"T_1",
-			true,
-			"https://ghe.local/api/v3",
-		);
+		const ENTERPRISE = "https://ghe.local/api/v3";
+		const { client, sent } = graphqlAt(ENTERPRISE, resolved("T_1", true));
+		await github.setReviewResolved(client, "T_1", true, ENTERPRISE);
+		expect(sent).toHaveLength(1);
+		expect(sent[0]?.origin).toBe("https://ghe.local");
 		expect(sent[0]?.path).toBe("/api/graphql");
 	});
 

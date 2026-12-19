@@ -149,6 +149,11 @@ export class GitActionsService {
 				}
 				const url = await urlOf(repo);
 				const remote = remoteOf("", url);
+				const matchedRemote = async () =>
+					remote &&
+					(await this.prs.remotes(repo, repositoryId)).find(
+						(r) => r.repo === remote.repo && r.host === remote.host,
+					);
 				const destination = remote ? remote.host + "/" + remote.repo : "";
 				if (
 					command.expectedDestination !== undefined &&
@@ -184,7 +189,7 @@ export class GitActionsService {
 								command.createPr &&
 								effectivePrSettings(
 									await readThreadContextSettings(this.prisma),
-									repositoryId,
+									repositoryId ?? (await matchedRemote())?.repositoryId,
 								).prDraft,
 							message: draft || preview.message,
 							base,
@@ -285,9 +290,7 @@ export class GitActionsService {
 					return failure(
 						progress + "Add a GitHub, GitLab or Bitbucket remote first.",
 					);
-				const known = (await this.prs.remotes(repo, repositoryId)).find(
-					(r) => r.repo === remote.repo && r.host === remote.host,
-				);
+				const known = await matchedRemote();
 				if (!known) return failure(progress + missing);
 				const prDraft =
 					command.action === "createPr"

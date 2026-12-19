@@ -46,18 +46,27 @@ describe("prTone (#1024 item 16)", () => {
 		expect(prTone(open(over as Partial<PrToneInput>))).toBe(tone);
 	});
 
-	it.each([
-		["open", { complete: false }],
-		["open", { stale: true }],
-		["open", { headSha: null }],
-		["attention", { mergeState: "blocked" }],
-		["ready", { complete: true, stale: false, headSha: "abc123", mergeState: "clean" }],
-	] as const)(
-		"an otherwise ready open PR is %s for %j (never ready unless complete, fresh, with a head and a clean merge state)",
-		(tone, over) => {
-			expect(prTone(open(over as Partial<PrToneInput>))).toBe(tone);
-		},
-	);
+	it("an otherwise ready open PR with incomplete data is open, not ready", () => {
+		expect(prTone(open({ complete: false }))).toBe("open");
+	});
+
+	it("an otherwise ready open PR with stale data is open, not ready", () => {
+		expect(prTone(open({ stale: true }))).toBe("open");
+	});
+
+	it("an otherwise ready open PR with a null head is open, not ready", () => {
+		expect(prTone(open({ headSha: null }))).toBe("open");
+	});
+
+	it("an otherwise ready open PR with a blocked merge state needs attention", () => {
+		expect(prTone(open({ mergeState: "blocked" }))).toBe("attention");
+	});
+
+	it("an open PR that is complete, fresh, with a head and a clean merge state is ready", () => {
+		expect(
+			prTone(open({ complete: true, stale: false, headSha: "abc123", mergeState: "clean" })),
+		).toBe("ready");
+	});
 
 	it("maps every tone to one design token", () => {
 		for (const tone of PR_TONES) expect(PR_TONE_TOKEN[tone]).toBeTruthy();

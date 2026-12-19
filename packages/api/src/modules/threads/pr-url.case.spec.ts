@@ -25,8 +25,9 @@ describe("parsePrUrl canonical key (#1192 item 2)", () => {
 			"https://bitbucket.org/acme/widgets/pull-requests/7",
 			"acme/widgets",
 		],
-	])("%s: a mixed-case address parses to the lower-case url and repo", (_k, mixed, lower, repo) => {
+	])("%s: a mixed-case address parses to the lower-case url and repo", (kind, mixed, lower, repo) => {
 		const got = parsePrUrl(mixed);
+		expect(got?.shape).toBe(kind);
 		expect(got?.url).toBe(lower);
 		expect(got?.repo).toBe(repo);
 		expect(parsePrUrl(lower)?.url).toBe(lower);
@@ -35,6 +36,7 @@ describe("parsePrUrl canonical key (#1192 item 2)", () => {
 	it("keeps the host's own case-insensitive scheme and host, and the number, untouched", () => {
 		expect(parsePrUrl("HTTPS://GitHub.com/Owner/Repo/pull/10")).toMatchObject({
 			url: "https://github.com/owner/repo/pull/10",
+			shape: "github",
 			host: "github.com",
 			number: 10,
 		});

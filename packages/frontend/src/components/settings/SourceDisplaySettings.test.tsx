@@ -5,15 +5,29 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SourceDisplayGroup } from "./SourceDisplaySettings";
+import { PrDefaults, SourceDisplayGroup } from "./SourceDisplaySettings";
 
 const setImagesSpy = vi.fn();
 let mockHostImages = true;
 const mockOperator = { managesPairing: true };
+const updateSpy = vi.fn();
+let mockUpdatePending = false;
+let mockContext: unknown;
 
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
-	useThreadContextSettings: () => ({ data: undefined, isPending: false }),
-	useUpdateThreadContextSettings: () => ({ mutate: vi.fn(), isPending: false }),
+	useThreadContextSettings: () => ({
+		data: mockContext,
+		status: mockContext ? "success" : "pending",
+		fetchStatus: "idle",
+		refetch: vi.fn(),
+		errorUpdateCount: 0,
+		isPending: false,
+	}),
+	useUpdateThreadContextSettings: () => ({
+		mutate: updateSpy,
+		isPending: mockUpdatePending,
+		isError: false,
+	}),
 	useHostImages: () => mockHostImages,
 	useSetHostImages: () => ({
 		mutate: setImagesSpy,
@@ -39,6 +53,9 @@ beforeEach(() => {
 	setImagesSpy.mockClear();
 	mockHostImages = true;
 	mockOperator.managesPairing = true;
+	updateSpy.mockClear();
+	mockUpdatePending = false;
+	mockContext = undefined;
 });
 
 afterEach(async () => {
@@ -54,7 +71,8 @@ describe("SourceDisplaySettings", () => {
 		const ids = Array.from(container.querySelectorAll("[data-testid]")).map(
 			(el) => el.getAttribute("data-testid"),
 		);
-		expect(ids).toContain("sources-host-images");
+		expect(ids.filter((id) => id === "sources-host-images")).toHaveLength(1);
+		expect(container.querySelectorAll('[role="switch"]')).toHaveLength(1);
 		expect(ids).not.toContain("sources-pr-status");
 		expect(ids).not.toContain("sources-rerun-checks");
 		expect(container.textContent).not.toContain("Follow pull requests");
@@ -77,5 +95,57 @@ describe("SourceDisplaySettings", () => {
 			imagesSwitch?.click();
 		});
 		expect(setImagesSpy).toHaveBeenCalledWith({ enabled: false });
+	});
+
+	describe("project defaults Reset (#1598)", () => {
+		const resets = () =>
+			Array.from(container.querySelectorAll("button")).filter(
+				(b) => b.textContent?.trim() === "Reset",
+			);
+		const renderProject = async () => {
+			mockContext = { prProjects: { "proj-1": { prDraft: true } } };
+			await act(async () => {
+				root.render(<PrDefaults projectId="proj-1" />);
+			});
+		};
+
+		it("offers Reset for a project value the host can change, and sends the project's map without it", async () => {
+			await renderProject();
+			expect(resets()).toHaveLength(1);
+			await act(async () => resets()[0]?.click());
+			expect(updateSpy).toHaveBeenCalledWith({ prProjects: {} });
+		});
+
+		it("resetting one project value keeps its sibling override and other projects' overrides", async () => {
+			mockContext = {
+				prProjects: {
+					"proj-1": { prDraft: true, prSettle: false },
+					"proj-2": { prDraft: false },
+				},
+			};
+			await act(async () => {
+				root.render(<PrDefaults projectId="proj-1" />);
+			});
+			expect(resets()).toHaveLength(2);
+			await act(async () => resets()[0]?.click());
+			expect(updateSpy).toHaveBeenCalledWith({
+				prProjects: {
+					"proj-1": { prSettle: false },
+					"proj-2": { prDraft: false },
+				},
+			});
+		});
+
+		it("offers no Reset while a save is pending", async () => {
+			mockUpdatePending = true;
+			await renderProject();
+			expect(resets()).toHaveLength(0);
+		});
+
+		it("offers no Reset when this computer does not manage the host", async () => {
+			mockOperator.managesPairing = false;
+			await renderProject();
+			expect(resets()).toHaveLength(0);
+		});
 	});
 });

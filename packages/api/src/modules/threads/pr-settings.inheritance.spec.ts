@@ -135,10 +135,12 @@ describe("Settle its thread and Open as drafts inherit per project (PRVIEW 1)", 
 		});
 	});
 
-	it("Reset removes one override: that key follows the app again and the other override stays", () => {
-		const both = { prDraft: true, prSettle: true, prProjects: { "proj-a": { prDraft: false, prSettle: false } } };
-		const reset = { ...both, prProjects: { "proj-a": { prSettle: false } } };
+	it("with both overrides set, each key reads its project value", () => {
+		const both = {
+			...app,
+			prProjects: { "proj-a": { prDraft: false, prSettle: false } },
+		};
 		expect(effectivePrSettings(both, "proj-a")).toEqual({ prDraft: false, prSettle: false });
-		expect(effectivePrSettings(reset, "proj-a")).toEqual({ prDraft: true, prSettle: false });
 	});
+	// Reset itself (dropping one key from the project map) is covered in SourceDisplaySettings.test.tsx.
 });

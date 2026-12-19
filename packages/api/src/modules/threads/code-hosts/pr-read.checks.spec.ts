@@ -109,7 +109,7 @@ describe("github adapter: 40 checks (PRVIEW 1)", () => {
 		const runs = (await read()).detail.checkRuns ?? [];
 		const other = runs.filter((r) => !r.name.startsWith("skip-"));
 		expect(other).toHaveLength(38);
-		expect(other.filter((r) => r.skipped)).toEqual([]);
+		expect(other.map((r) => r.skipped)).toEqual(other.map(() => undefined));
 		expect(stateCount(other, "neutral")).toBe(2);
 		expect(runs.find((r) => r.name === "cancel-01")).toMatchObject({
 			state: "failing",
