@@ -14,7 +14,6 @@ import {
 	MessageSquareText,
 	Moon,
 	Server,
-	Siren,
 	SquarePen,
 	Sun,
 } from "lucide-react";
@@ -69,7 +68,6 @@ import { goCaps, PLACES } from "@/lib/places";
 import { useTheme } from "@/lib/providers/theme-provider";
 import { rowContext, rowLine, threadLink } from "@/lib/thread-rows";
 import { needsYouNow, statusOf, statusReason } from "@/lib/thread-status";
-import { readableTitle } from "@/lib/title";
 import { cn } from "@/lib/utils";
 
 export const PALETTE_TABS = [
@@ -77,7 +75,6 @@ export const PALETTE_TABS = [
 	{ id: "threads", label: "Threads" },
 	{ id: "prs", label: "Pull requests" },
 	{ id: "messages", label: "Messages" },
-	{ id: "incidents", label: "Incidents" },
 	{ id: "projects", label: "Projects" },
 	{ id: "schedules", label: "Schedules" },
 	{ id: "actions", label: "Actions" },
@@ -166,18 +163,7 @@ export function Palette({
 		}),
 		enabled: on("messages") && typed.length >= 2,
 	});
-	const incidents = useQuery({
-		...orpc.incidents.list.queryOptions({
-			input: { ...(typed ? { search: typed } : {}), limit: 8 },
-		}),
-		enabled: on("incidents") && (!!typed || tab === "incidents"),
-	});
-	const anyIncident = useQuery({
-		...orpc.incidents.list.queryOptions({ input: { limit: 1 } }),
-	});
-	const tabs = PALETTE_TABS.filter(
-		(t) => t.id !== "incidents" || (anyIncident.data?.data.length ?? 0) > 0,
-	);
+	const tabs = PALETTE_TABS;
 	const schedules = useQuery({
 		...orpc.schedules.list.queryOptions({ input: {} }),
 		enabled: on("schedules") && (!!typed || tab === "schedules"),
@@ -192,16 +178,7 @@ export function Palette({
 	const named = (label: string) => !q || label.toLowerCase().includes(q);
 
 	const units = feed.data?.pages.flatMap((p) => p.units) ?? [];
-	// An alert's thread carries no title of its own: its incident names it, as in the list.
-	const incidentTitle = new Map(
-		units.flatMap((u) =>
-			u.incident
-				? u.threads.map((t) => [t.id, u.incident?.title] as const)
-				: [],
-		),
-	);
-	const threadLabel = (t: ThreadRow) =>
-		t.title?.trim() || readableTitle(incidentTitle.get(t.id) ?? "") || "Thread";
+	const threadLabel = (t: ThreadRow) => t.title?.trim() || "Thread";
 	// Until the server answers the typed words, the previous feed shows only the rows they name.
 	const staleFeed = feed.isPlaceholderData || typed !== query.trim();
 	const threads = units
@@ -246,10 +223,10 @@ export function Palette({
 						<look.icon aria-hidden className={cn("size-4", look.className)} />
 					),
 					thread: t,
-					// An incident's or a schedule's thread opens where it lives; a plain one on its PR.
+					// A schedule's thread opens where it lives; a plain one on its PR.
 					run: () =>
 						void navigate(
-							t.incidentId || t.scheduleId
+							t.scheduleId
 								? threadLink(t)
 								: {
 										to: "/threads/$id",
@@ -269,21 +246,6 @@ export function Palette({
 				icon: MessageSquareText,
 				run: () => void navigate(findLink(h.threadId, typed, h.key) as never),
 				testId: "thread-search-message",
-			}),
-		),
-		...(q || tab === "incidents" ? (incidents.data?.data ?? []) : []).map(
-			(i): Item => ({
-				key: `incident-${i.id}`,
-				tab: "incidents",
-				label: i.title,
-				sub: `INC-${i.number}, ${i.severity}, ${i.status}`,
-				icon: Siren,
-				run: () =>
-					void navigate({
-						to: "/incidents/$id/conversation",
-						params: { id: i.id },
-					}),
-				testId: "thread-search-incident",
 			}),
 		),
 		// At rest a cached project list would crowd out recents; projects show once typed.

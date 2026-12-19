@@ -4,7 +4,7 @@
 
 /**
  * Thread list journeys (more) (#1020): the sidebar's Waiting for you and
- * Recents, its doors, an incident's threads as one row, and the Threads
+ * Recents, its doors, a unit's threads as rows of their own, and the Threads
  * page's filters.
  */
 import { expect, type Page } from "@playwright/test";
@@ -321,8 +321,8 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).not.toHaveURL(/state=/);
 	});
 
-	// #1101's list is flat (sheet §1): an incident's threads are rows of their own, not one block.
-	test("4. An incident's threads list as rows that open the incident at their run; an alert's run reads as its incident", async ({
+	// #1101's list is flat (sheet §1): a unit's threads are rows of their own, not one block.
+	test("4. A unit's threads list as rows of their own, by last activity, each titled by itself and opening its thread page", async ({
 		page,
 	}) => {
 		const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
@@ -366,15 +366,14 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		const rows = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
-		const at = (n: number) =>
-			`/incidents/${INCIDENT_ID}/conversation?thread=${id(n)}`;
-		// By last activity: the alert's run, the plain thread, then the incident's other run.
+		const at = (n: number) => `/threads/${id(n)}`;
+		// By last activity: the unit's first thread, the plain thread, then the unit's other thread.
 		await expect(rows).toHaveCount(3);
 		await expect(rows.nth(0)).toHaveAttribute("data-id", id(401));
 		await expect(rows.nth(0)).toHaveAttribute("href", at(401));
 		await expect(rows.nth(0)).toHaveAttribute("data-state", "working");
 		await expect(rows.nth(0).getByTestId("row-title")).toHaveText(
-			"Gateway 502 spike",
+			"Root cause analysis",
 		);
 		await expect(rows.nth(1)).toHaveAttribute("href", `/threads/${id(403)}`);
 		await expect(rows.nth(2)).toHaveAttribute("href", at(402));
@@ -384,7 +383,7 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page.getByTestId("thread-unit")).toHaveCount(0);
 		await expect(page.getByTestId("thread-incident-chip")).toHaveCount(0);
 		await rows.nth(0).click();
-		await expect(page).toHaveURL(new RegExp(`thread=${id(401)}`));
+		await expect(page).toHaveURL(new RegExp(`/threads/${id(401)}$`));
 	});
 
 	test("Settings stays below the list and Alt H or Ctrl Shift O opens Home", async ({

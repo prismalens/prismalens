@@ -147,8 +147,6 @@ test.describe("#1020 — thread list and Home", () => {
 		).toHaveCount(0);
 		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
-		// An incident carries a service, not a project, so a project's box offers no Incident.
-		await expect(page.getByTestId("composer-incident")).toHaveCount(0);
 		await page.getByTestId("composer-input").fill("Tidy the retry helper");
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
@@ -158,73 +156,28 @@ test.describe("#1020 — thread list and Home", () => {
 		});
 	});
 
-	test("b. Home with Incident on creates the incident and investigates the text; /threads/new still leads there", async ({
+	test("b. /threads/new leads to Home's box, keeping its subject", async ({
 		page,
 	}) => {
-		let investigated: Record<string, unknown> | null = null;
-		await page.route(
-			(url) => /\/api\/incidents\/[^/]+\/investigate$/.test(url.pathname),
-			async (route) => {
-				investigated = route.request().postDataJSON() as Record<
-					string,
-					unknown
-				>;
-				const incidentId = route.request().url().split("/")[5] ?? "";
-				await route.fulfill({
-					status: 200,
-					contentType: "application/json",
-					body: JSON.stringify({
-						incidentId,
-						investigationId: RUN_ID,
-						jobId: "job-inc-1",
-						queued: true,
-					}),
-				});
-			},
-		);
-		// The box restores the stack's saved new:home draft after its read lands (#1154).
-		await page.request.delete("/api/drafts/new%3Ahome");
-		await page.goto("/threads/new?incident=true&none=true");
-		await expect(page).toHaveURL(/\/new\?.*incident=true/);
+		await page.goto("/threads/new?none=true");
+		await expect(page).toHaveURL(/\/new\?none=true$/);
 		await expect(page.getByTestId("new-thread-page")).toBeVisible({
 			timeout: 15_000,
 		});
-		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
-		await page.getByTestId("composer-severity").click();
-		await page.getByTestId("severity-critical").click();
-		await page
-			.getByTestId("composer-input")
-			.fill("Checkout returns 502 since noon\nSeen on every region");
-		await page.getByTestId("composer-input").press("Enter");
-		await expect(page).toHaveURL(
-			new RegExp(`/incidents/[^/]+/conversation\\?thread=${RUN_ID}`),
-		);
-		expect(investigated).toMatchObject({
-			brief: "Checkout returns 502 since noon\nSeen on every region",
-		});
-		const incidentId = page.url().split("/incidents/")[1]?.split("/")[0];
-		const incident = await page.request.get(`/api/incidents/${incidentId}`);
-		expect(await incident.json()).toMatchObject({
-			title: "Checkout returns 502 since noon",
-			severity: "critical",
-		});
+		await expect(page.getByTestId("composer-input")).toBeVisible();
 	});
 
-	// Incident is a facet of a service thread (#1101): a plain thread's box offers neither it nor its words.
-	test("b2. on a service, the composer's slash command turns Incident on, and none writes a note", async ({
+	// Home's `/` lists Report on any subject; Investigate and Note belong to no new thread.
+	test("b2. Home's slash commands offer Report, never Investigate or Note, with or without a service", async ({
 		page,
 	}) => {
 		await page.goto("/new?none=true");
 		const input = page.getByTestId("composer-input");
 		await expect(input).toBeVisible({ timeout: 15_000 });
-		const incident = page.getByTestId("composer-incident");
-		await expect(incident).toHaveCount(0);
 		await input.fill("/");
 		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
 		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
+		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 		await input.fill("");
 
 		await page.getByTestId("composer-subject").click();
@@ -233,18 +186,9 @@ test.describe("#1020 — thread list and Home", () => {
 			.getByRole("option", { name: "API Gateway" })
 			.click();
 		await expect(page).toHaveURL(/service=/);
-		await expect(incident).toHaveAttribute("aria-pressed", "false");
-
 		await input.fill("/");
 		await expect(page.getByTestId("composer-slash-report")).toBeVisible();
-		await expect(page.getByTestId("composer-slash-investigate")).toBeVisible();
-		await page.getByTestId("composer-slash-investigate").click();
-		await expect(incident).toHaveAttribute("aria-pressed", "true");
-		await expect(page.getByTestId("composer-severity")).toBeVisible();
-
-		await input.fill("/");
-		await expect(page.getByTestId("composer-slash-report")).toHaveCount(0);
-		await expect(page.getByTestId("composer-slash-investigate")).toBeVisible();
+		await expect(page.getByTestId("composer-slash-investigate")).toHaveCount(0);
 		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
 

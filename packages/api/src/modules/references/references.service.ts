@@ -53,7 +53,6 @@ export const APP_COMMANDS: {
 }[] = [
 	{ name: "report", description: "Ends in a report" },
 	{ name: "ask", description: "Ends in an answer" },
-	{ name: "note", description: "A note, no run" },
 	{
 		name: "compact",
 		description: "Summarize to free context",

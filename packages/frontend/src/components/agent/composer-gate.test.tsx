@@ -169,7 +169,6 @@ function incidentRecord() {
 		investigate,
 		chat: vi.fn(),
 		newRun: vi.fn(),
-		addNote: vi.fn(),
 		run: {
 			state: null,
 			events: [],

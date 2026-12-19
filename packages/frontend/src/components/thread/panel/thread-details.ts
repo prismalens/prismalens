@@ -127,8 +127,6 @@ export function detailsOf(o: {
 }): Details {
 	const { context, links, open } = o;
 	const pr = prOf(context.pullRequests[0] as PullRequestView | undefined);
-	// An alert thread's severity, firing, alert and cause live in its header and situation
-	// card; its box holds the same work, place and lineage as any thread (#1101 one fact, one place).
 	const repos = context.workspace?.repos ?? [];
 	const branchRepo = repos.find((r) => r.branch);
 	const branch = branchRepo?.branch ?? undefined;

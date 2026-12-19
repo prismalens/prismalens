@@ -7,7 +7,7 @@ import type {
 } from "@prismalens/contracts";
 import type { ActiveTrigger } from "./trigger";
 
-/** A page's own `/` action (Ask, Investigate, Note), offered beside the search's commands. */
+/** A page's own `/` action (Ask, Investigate, Report), offered beside the search's commands. */
 export interface LocalCommand {
 	id: string;
 	label: string;
@@ -22,7 +22,7 @@ export function shortDetail(c: LocalCommand): string | undefined {
 }
 
 /** App commands only a page can run: the search lists them, the page's actions decide. */
-const PAGE_ACTIONS = new Set(["report", "investigate", "ask", "note"]);
+const PAGE_ACTIONS = new Set(["report", "investigate", "ask"]);
 
 /**
  * What the menu shows (#1024): the search's hits, and under `/` the page's own actions

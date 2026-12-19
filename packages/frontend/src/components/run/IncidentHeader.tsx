@@ -282,7 +282,6 @@ const NO_THREAD: MenuThread = {
 	id: "",
 	title: null,
 	status: "completed",
-	incidentId: null,
 	scheduleId: null,
 	repositoryId: null,
 	settledAt: null,

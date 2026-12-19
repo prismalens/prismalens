@@ -183,9 +183,6 @@
 	:where([data-testid="header-severity"]) {
 		margin-right: auto;
 	}
-	:where([data-testid="header-resolve"], [data-testid="header-reopen"]) {
-		padding-inline: 8px;
-	}
 }
 @media (max-width: 379px) {
 	:where(

@@ -66,21 +66,6 @@ export function attachStoredEvent(
 	}
 }
 
-export function resolveStoredAlert(id: string) {
-	const db = open();
-	try {
-		const now = new Date().toISOString();
-		const result = db
-			.prepare(
-				"UPDATE alerts SET status = 'resolved', resolvedAt = ?, updatedAt = ? WHERE id = ?",
-			)
-			.run(now, now, id);
-		if (result.changes !== 1) throw new Error("Expected one stored alert");
-	} finally {
-		db.close();
-	}
-}
-
 function marks(db: DatabaseSync): RowMarks {
 	const tables = db
 		.prepare(

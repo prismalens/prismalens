@@ -300,7 +300,7 @@ export interface ComposerProps {
 	/** A dock above already says why and offers the fix: the box only greys out. */
 	blockedQuiet?: boolean;
 	autoFocus?: boolean;
-	/** A row above the box: a new thread's subject and Incident toggle. */
+	/** A row above the box: a new thread's subject and agent chips. */
 	top?: ReactNode;
 	/** Quiet controls after Attach, such as a new thread's subject picker. */
 	tools?: ReactNode;

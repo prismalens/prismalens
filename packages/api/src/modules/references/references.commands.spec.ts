@@ -56,7 +56,6 @@ describe("`/` commands (#1024)", () => {
 			[
 				"Commands /report",
 				"Commands /ask",
-				"Commands /note",
 				"Commands /compact",
 				"Commands /new",
 				"Commands /model",
@@ -92,7 +91,7 @@ describe("`/` commands (#1024)", () => {
 			["Codex commands", "/init", "Create an AGENTS.md file (from the last run)"],
 		]);
 		expect(hits.filter((h) => h.source === "app").map((h) => h.ref.label).sort()).toEqual(
-			["/ask", "/effort", "/report", "/model", "/note"].sort(),
+			["/ask", "/effort", "/report", "/model"].sort(),
 		);
 	});
 });

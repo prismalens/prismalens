@@ -6,11 +6,7 @@
  * with no API or agent behind them. The design matrix shoots it; a new component
  * shows its states here before it is wired to data (design/GUIDELINES.md).
  */
-import type {
-	ThreadRow as FeedRow,
-	IncidentWithRelations,
-	ThreadUnit,
-} from "@prismalens/contracts";
+import type { ThreadRow as FeedRow, ThreadUnit } from "@prismalens/contracts";
 import { createFileRoute, notFound } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
@@ -72,86 +68,34 @@ const LANE_SECTIONS = [
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 
-const incident = (
-	title: string,
-	source: string | null,
-	p: Partial<IncidentWithRelations> = {},
-) =>
-	({
-		id: `fixture-${title}`,
-		number: 7,
-		title,
-		status: "investigating",
-		severity: "high",
-		triggeredAt: ago(30),
-		updatedAt: ago(2),
-		alertCount: source ? 1 : 0,
-		alerts: source
-			? [
-					{
-						id: `alert-${title}`,
-						title,
-						status: "triggered",
-						source,
-						triggeredAt: ago(30),
-						labels: { severity: "high", service: "checkout-api" },
-					},
-				]
-			: [],
-		investigations: [],
-		tags: source ? [] : ["chat"],
-		service: { id: "s1", name: "checkout-api", displayName: "Checkout API" },
-		...p,
-	}) as unknown as IncidentWithRelations;
-
-/** A fixture incident as the feed shows it: one unit, one run. */
-const incidentRow = (i: IncidentWithRelations): ThreadRow =>
-	unitRow(
-		{
-			section: "active",
-			incident: {
-				id: i.id,
-				number: i.number,
-				title: i.title,
-				severity: i.severity,
-				status: i.status,
-			},
-			threads: [
-				{
-					id: `run-${i.id}`,
-					incidentId: i.id,
-					kind: "report",
-					status: "completed",
-					title: i.title,
-					triggerType: i.alertCount ? "alert" : "manual",
-					lastActivityAt: i.updatedAt,
-					serviceName: "Checkout API",
-					projectName: null,
-				} as unknown as FeedRow,
-			],
-		} as ThreadUnit,
-		i,
-	);
+/** A fixture thread as the feed shows it: one unit, one thread. */
+const threadRow = (title: string, scheduled = false): ThreadRow =>
+	unitRow({
+		section: "active",
+		incident: null,
+		threads: [
+			{
+				id: `fixture-${title}`,
+				incidentId: null,
+				scheduleId: scheduled ? "s1" : null,
+				kind: scheduled ? "report" : "chat",
+				status: "completed",
+				title,
+				triggerType: scheduled ? "schedule" : "manual",
+				lastActivityAt: ago(2),
+				serviceName: null,
+				projectName: "checkout-api",
+			} as unknown as FeedRow,
+		],
+	} as ThreadUnit);
 
 const ROWS: ThreadRow[] = [
-	{
-		...incidentRow(incident("CheckoutLatencyHigh", "prometheus")),
-		state: "asks",
-	},
-	{
-		...incidentRow(incident("PaymentsQueueBacklog", "prometheus")),
-		state: "failed",
-	},
-	{
-		...incidentRow(incident("CacheMissSpike", "prometheus")),
-		state: "working",
-	},
-	{
-		...incidentRow(incident("ApiLatencyP99High", "prometheus")),
-		state: "ready",
-	},
-	incidentRow(incident("CI failed on main", "github")),
-	incidentRow(incident("Why does the cart reload twice?", null)),
+	{ ...threadRow("Why is checkout latency high?"), state: "asks" },
+	{ ...threadRow("Nightly dependency check", true), state: "failed" },
+	{ ...threadRow("Find the cache miss spike"), state: "working" },
+	{ ...threadRow("Explain the p99 rise"), state: "ready" },
+	threadRow("Weekly flaky test sweep", true),
+	threadRow("Why does the cart reload twice?"),
 ];
 
 const ITEMS: TranscriptItem[] = [

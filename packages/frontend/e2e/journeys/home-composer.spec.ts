@@ -54,6 +54,45 @@ test.describe("Home on a new workspace", () => {
 		await expect(page).not.toHaveTitle(/INC-/);
 	});
 
+	test("Send stays off for an empty or blank box, and a start the server refuses keeps the draft and says so", async ({
+		page,
+		agents,
+	}) => {
+		agents.install(["claude-agent-acp"], "claude");
+		await page.request.post("/api/settings/harness/check", {
+			data: { id: "claude-code" },
+		});
+		await page.request.patch("/api/settings/harness", {
+			data: { harness: "claude-code" },
+		});
+		// The box restores the stack's saved new:home draft after its read lands (#1154).
+		await page.request.delete("/api/drafts/new%3Ahome");
+		await visit(page, "/new?none=true");
+		const box = page.getByTestId("composer-input");
+		const send = page.getByTestId("composer-send");
+		await box.fill("");
+		await expect(send).toBeDisabled({ timeout: 15_000 });
+		await box.fill("   ");
+		await expect(send).toBeDisabled();
+
+		await page.route("**/api/threads", async (route) => {
+			if (route.request().method() !== "POST") return route.fallback();
+			await route.fulfill({
+				status: 500,
+				contentType: "application/json",
+				body: JSON.stringify({ message: "Internal server error" }),
+			});
+		});
+		await box.fill("A start the server refuses");
+		await expect(send).toBeEnabled();
+		await box.press("Enter");
+		await expect(page.getByTestId("composer-refusal")).toBeVisible({
+			timeout: 15_000,
+		});
+		await expect(box).toHaveText("A start the server refuses");
+		await expect(page).toHaveURL(/\/new\?none=true$/);
+	});
+
 	test("the subject picker offers no Add a service, and the Services page opens the service form with its code field", async ({
 		page,
 	}) => {
@@ -87,73 +126,6 @@ test.describe("Home on a new workspace", () => {
 		await expect(
 			page.getByTestId("home").getByTestId("composer-input"),
 		).toBeVisible();
-	});
-
-	test("Severity Picker in /new?incident=true supports keyboard open, ArrowDown, Enter commit, Tab/Shift+Tab dismissal, and Escape", async ({
-		page,
-	}) => {
-		await visit(page, "/new?incident=true&none=true");
-		const trigger = page.getByTestId("composer-severity");
-		await expect(trigger).toBeVisible({ timeout: 15_000 });
-		await expect(trigger).toContainText("High");
-
-		await trigger.focus();
-		await page.keyboard.press("Enter");
-		const dialog = page.getByRole("dialog", { name: "Severity" });
-		await expect(dialog).toBeVisible();
-
-		// Current option is clearly indicated on open.
-		const highOption = dialog.getByTestId("severity-high");
-		await expect(highOption).toHaveAttribute("data-on", "true");
-		await expect(highOption.getByLabel("Current")).toBeVisible();
-
-		// ArrowDown works immediately on open and Enter commits the highlighted option.
-		await expect(dialog.getByTestId("severity-critical")).toHaveAttribute(
-			"data-selected",
-			"true",
-		);
-		await page.keyboard.press("ArrowDown");
-		await expect(highOption).toHaveAttribute("data-selected", "true");
-		await page.keyboard.press("ArrowDown");
-		await expect(dialog.getByTestId("severity-medium")).toHaveAttribute(
-			"data-selected",
-			"true",
-		);
-		await page.keyboard.press("Enter");
-		await expect(dialog).toHaveCount(0);
-		await expect(trigger).toContainText("Medium");
-		await expect(page).toHaveURL(/severity=medium/);
-
-		// Re-open (already loaded): Tab dismisses and moves focus forward to composer input.
-		await trigger.focus();
-		await page.keyboard.press("Enter");
-		await expect(dialog).toBeVisible();
-		await page.keyboard.press("ArrowDown");
-		await page.keyboard.press("Tab");
-		await expect(dialog).toHaveCount(0);
-		await expect(page.getByTestId("composer-input")).toBeFocused();
-		await expect(trigger).toContainText("Medium");
-
-		// Shift+Tab dismisses and moves focus backward to the Incident toggle.
-		await trigger.focus();
-		await page.keyboard.press("Enter");
-		await expect(dialog).toBeVisible();
-		await page.keyboard.press("ArrowDown");
-		await page.keyboard.press("Shift+Tab");
-		await expect(dialog).toHaveCount(0);
-		await expect(page.getByTestId("composer-incident")).toBeFocused();
-		await expect(trigger).toContainText("Medium");
-		await expect(page).toHaveURL(/severity=medium/);
-
-		// Escape dismisses without changing the value and returns focus to the trigger.
-		await trigger.focus();
-		await page.keyboard.press("Enter");
-		await expect(dialog).toBeVisible();
-		await page.keyboard.press("ArrowDown");
-		await page.keyboard.press("Escape");
-		await expect(dialog).toHaveCount(0);
-		await expect(trigger).toContainText("Medium");
-		await expect(trigger).toBeFocused();
 	});
 
 	test("Agent/model picker opens on search and supports rail-to-search keyboard navigation", async ({

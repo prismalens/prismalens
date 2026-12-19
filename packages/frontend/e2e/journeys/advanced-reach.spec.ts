@@ -47,44 +47,6 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		await resetWorkspace(page);
 	});
 
-	test("Home logs a manual incident, and the palette then offers an Incidents tab", async ({
-		page,
-	}) => {
-		const service = await ensureService(page, { name: "checkout" });
-		await page.goto(`/new?service=${service}`);
-		await expect(page.getByTestId("home")).toBeVisible();
-		await page.keyboard.press("Control+k");
-		const palette = page.getByTestId("thread-search");
-		await expect(palette).toBeVisible();
-		await expect(palette.getByTestId("palette-tab-incidents")).toHaveCount(0);
-		await page.keyboard.press("Escape");
-		await expect(palette).toBeHidden();
-		await page.getByTestId("composer-input").fill("/in");
-		await page.getByTestId("composer-slash-investigate").click();
-		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
-		const title = `Checkout returns 502 ${Date.now()}`;
-		await page.getByTestId("composer-input").fill(title);
-		await page.getByTestId("composer-input").press("Enter");
-		await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]{36}\/conversation\?/, {
-			timeout: 30_000,
-		});
-		const list = (await (
-			await page.request.get("/api/incidents?limit=10")
-		).json()) as {
-			data: { title: string }[];
-		};
-		expect(list.data.map((i) => i.title)).toContain(title);
-
-		await expect(page.getByTestId("crumb-incident")).toContainText(title);
-		await page.getByTestId("incident-back").click();
-		await expect(page).toHaveURL(/\/new$/);
-		await page.keyboard.press("Control+k");
-		await expect(page.getByTestId("palette-tab-incidents")).toBeVisible();
-	});
-
 	test("Projects, Services, Make it a service on the fixture, named checkout-api, shows service=checkout-api and links the project", async ({
 		page,
 	}) => {

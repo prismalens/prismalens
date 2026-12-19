@@ -54,7 +54,6 @@ export const threadRow = defineSurface({
 		"gitState",
 		"changeRequest",
 		"commits",
-		"alerts",
 	],
 });
 

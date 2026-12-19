@@ -44,7 +44,7 @@ const t = (over: Partial<Badged> = {}): Badged => ({
 });
 
 describe("RowBadges", () => {
-	it("draws PR, commits, alerts and agent in that order, each named in words, the agent last", async () => {
+	it("draws PR, commits and agent in that order, each named in words, the agent last", async () => {
 		await draw(
 			<RowBadges
 				t={t({
@@ -53,13 +53,11 @@ describe("RowBadges", () => {
 					harness: "claude",
 					model: "opus",
 				})}
-				alerts={4}
 			/>,
 		);
 		expect(names()).toEqual([
 			["row-badge-pr", "3 PRs, newest #412, checks failing"],
 			["row-badge-commits", "2 commits"],
-			["row-badge-alerts", "4 alerts"],
 			["row-badge-agent", "Claude · opus"],
 		]);
 		expect(
@@ -67,22 +65,18 @@ describe("RowBadges", () => {
 		).toBe("#412+2");
 	});
 
-	it("names one PR as a pull request, one commit and one alert in the singular", async () => {
+	it("names one PR as a pull request and one commit in the singular", async () => {
 		await draw(
-			<RowBadges
-				t={t({ pr: { number: 9, tone: "open" }, commits: 1 })}
-				alerts={1}
-			/>,
+			<RowBadges t={t({ pr: { number: 9, tone: "open" }, commits: 1 })} />,
 		);
 		expect(names()).toEqual([
 			["row-badge-pr", "Pull request #9, open"],
 			["row-badge-commits", "1 commit"],
-			["row-badge-alerts", "1 alert"],
 		]);
 	});
 
-	it("leaves out a badge with nothing to say: no PR, no commits, no alerts, no agent", async () => {
-		await draw(<RowBadges t={t({ commits: 0 })} alerts={0} />);
+	it("leaves out a badge with nothing to say: no PR, no commits, no agent", async () => {
+		await draw(<RowBadges t={t({ commits: 0 })} />);
 		expect(names()).toEqual([]);
 	});
 
