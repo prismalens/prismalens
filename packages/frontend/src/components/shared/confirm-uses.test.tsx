@@ -22,6 +22,7 @@ import { SourcesSettings } from "@/components/settings/SourcesSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
+import { PrFinish } from "@/components/thread/panel/PrFinish";
 import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
@@ -357,6 +358,52 @@ const USES: Use[] = [
 		route: "repositories.removeScript",
 		sends: { id: "proj-1", scriptId: "s-1" },
 		opener: () => tid("script-remove-open"),
+	},
+	{
+		name: "thread/panel/PrFinish",
+		file: "components/thread/panel/PrFinish.tsx",
+		mount: () => (
+			<PrFinish
+				id="thread-1"
+				pr={{
+					id: "pr-1",
+					number: 42,
+					host: "github",
+					can: { rerunCheck: true },
+					repo: "acme/shop",
+					title: "Update",
+					url: "https://github.com/acme/shop/pull/42",
+					state: "open",
+					tone: "open",
+					checks: { state: "passing", total: 1, failed: 0, pending: 0 },
+					review: "none",
+					conflicts: false,
+					source: "branch",
+					fetchedAt: null,
+					account: "you",
+					complete: true,
+					canMerge: true,
+					mergeMethods: ["squash"],
+					baseRef: "main",
+					headSha: "a".repeat(40),
+					mergeState: "clean",
+				}}
+			/>
+		),
+		api: {},
+		route: "threads.prFinish",
+		result: { state: "confirmed" },
+		sends: {
+			id: "thread-1",
+			prId: "pr-1",
+			headSha: "a".repeat(40),
+			baseRef: "main",
+			account: "you",
+			action: "merge",
+			method: "squash",
+			confirmKey: expect.stringMatching(/^[0-9a-f-]{36}$/),
+		},
+		opener: () => buttonNamed("Merge"),
 	},
 	{
 		name: "thread/panel/PrSubscriptions",

@@ -137,10 +137,9 @@ export type PrViewTab = "checks" | "reviews" | "files";
  * The PR view (sheet §4): header, then Checks, Reviews and Files as plain
  * tabs. Lines open in place like tool lines; no nested cards, no badges.
  */
-const rememberedTabs = new Map<
-	string,
-	{ tab: PrViewTab; othersOpen: boolean }
->();
+type PrPanelState = { tab: PrViewTab; othersOpen: boolean };
+const rememberedTabs = new Map<string, PrPanelState>();
+const standaloneTabs = new WeakMap<PullRequestView, PrPanelState>();
 
 export function PrView({
 	onAppend,
@@ -186,15 +185,24 @@ function PrContent({
 		(a, b) => Number(a.resolved) - Number(b.resolved),
 	);
 	const open = threads.filter((t) => !t.resolved).length;
-	const tabKey = JSON.stringify([actions.threadId, pr.id, pr.account]);
-	const setTab = (next: PrViewTab) => {
-		rememberedTabs.set(tabKey, { tab: next, othersOpen });
+	const tabKey =
+		actions.threadId && JSON.stringify([actions.threadId, pr.id, pr.account]);
+	const saved = tabKey ? rememberedTabs.get(tabKey) : standaloneTabs.get(pr);
+	const remember = (next: PrPanelState) => {
+		if (!tabKey) {
+			standaloneTabs.set(pr, next);
+			return;
+		}
+		rememberedTabs.set(tabKey, next);
 		if (rememberedTabs.size > 100)
 			rememberedTabs.delete(rememberedTabs.keys().next().value ?? "");
+	};
+	const setTab = (next: PrViewTab) => {
+		remember({ tab: next, othersOpen });
 		selectTab(next);
 	};
 	const [tab, selectTab] = useState<PrViewTab>(
-		rememberedTabs.get(tabKey)?.tab ??
+		saved?.tab ??
 			initialTab ??
 			(runs.length || pr.reviewThreads === undefined
 				? "checks"
@@ -219,9 +227,7 @@ function PrContent({
 	const rerun = useRerunCheck();
 	const [fixing, setFixing] = useState<FixItem[] | null>(null);
 	const [reruns, setReruns] = useState<Record<string, RerunState>>({});
-	const [othersOpen, setOthersOpen] = useState(
-		rememberedTabs.get(tabKey)?.othersOpen ?? false,
-	);
+	const [othersOpen, setOthersOpen] = useState(saved?.othersOpen ?? false);
 	const covering = useMemo(() => {
 		const by = new Map<string, ThreadLink>();
 		for (const l of links.data?.started ?? []) {
@@ -607,7 +613,7 @@ function PrContent({
 											className={cn(TOOL_LINE, "px-1 text-meta text-text-2")}
 											aria-expanded={othersOpen}
 											onClick={() => {
-												rememberedTabs.set(tabKey, {
+												remember({
 													tab,
 													othersOpen: !othersOpen,
 												});
