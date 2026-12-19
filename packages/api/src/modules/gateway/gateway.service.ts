@@ -19,6 +19,7 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts/schemas";
+import type { Prisma } from "@prismalens/database";
 import {
 	type Findings,
 	FindingsLedger,
@@ -42,6 +43,7 @@ import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { hasWildcard } from "../../shared/utils/literal-like.js";
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import { attachmentsDir } from "../investigations/attachments.service.js";
 import { Citations } from "../references/citations.js";
@@ -1028,12 +1030,16 @@ export class GatewayService {
 	}
 
 	private async listThreads(q: {
+		query?: string;
 		runId: string;
 		service?: string;
 		startedBy?: "me" | "starter";
 		limit: number;
-	}): Promise<{ threads: ThreadSummary[] } | { error: string }> {
-		if (q.startedBy) return this.startLinks(q.runId, q.startedBy, q.limit);
+	}): Promise<
+		{ threads: ThreadSummary[]; incomplete?: boolean } | { error: string }
+	> {
+		if (q.startedBy)
+			return this.startLinks(q.runId, q.startedBy, q.limit, q.query);
 		const scope = await this.scopeOf(q.runId);
 		if (!scope)
 			return { error: "This thread has no records to list threads from." };
@@ -1061,13 +1067,36 @@ export class GatewayService {
 						],
 					};
 		}
+		return this.threadSummaries(where, q.limit, q.query);
+	}
+
+	private async threadSummaries(
+		scope: Record<string, unknown>,
+		limit: number,
+		query?: string,
+	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
+		const where = query ? { ...scope, title: { contains: query } } : scope;
+		// SQLite LIKE treats _ and % as wildcards. Filter scoped candidates before counting matches.
+		const literal = query && hasWildcard(query) ? query.toLowerCase() : null;
+		const scanLimit = 500;
 		const rows = await this.prisma.investigation.findMany({
 			where,
 			orderBy: { createdAt: "desc" },
-			take: q.limit,
+			take: literal ? scanLimit + 1 : limit,
 			select: SUMMARY_SELECT,
 		});
-		return { threads: rows.map(summaryOf) };
+		if (!literal) return { threads: rows.map(summaryOf) };
+		const threads = rows
+			.slice(0, scanLimit)
+			.filter((row) => row.title?.toLowerCase().includes(literal))
+			.slice(0, limit)
+			.map(summaryOf);
+		return {
+			threads,
+			...(rows.length > scanLimit && threads.length < limit
+				? { incomplete: true }
+				: {}),
+		};
 	}
 
 	/** The threads `runId` started, or the one that started it, whatever their subject. */
@@ -1075,7 +1104,8 @@ export class GatewayService {
 		runId: string,
 		startedBy: "me" | "starter",
 		limit: number,
-	): Promise<{ threads: ThreadSummary[] }> {
+		query?: string,
+	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
 		const self = await this.prisma.investigation.findUnique({
 			where: { id: runId },
 			select: { parentId: true },
@@ -1087,13 +1117,7 @@ export class GatewayService {
 						OR: [{ role: null }, { role: { notIn: ["fork", SIDE_QUESTION] } }],
 					}
 				: { id: self?.parentId ?? "" };
-		const rows = await this.prisma.investigation.findMany({
-			where,
-			orderBy: { createdAt: "desc" },
-			take: limit,
-			select: SUMMARY_SELECT,
-		});
-		return { threads: rows.map(summaryOf) };
+		return this.threadSummaries(where, limit, query);
 	}
 
 	/**
@@ -1128,15 +1152,17 @@ export class GatewayService {
 		return !!(await this.readThread(runId, threadId));
 	}
 
-	/** A linked thread's agent steps after `afterSeq`, oldest first, so a starter reads it as it works. */
+	/** Sequence numbers are local to a branch. Page the engine branch in order. */
 	private async stepsPage(
 		id: string,
 		page: { afterSeq?: number; limit: number },
+		db: Prisma.TransactionClient | PrismaService = this.prisma,
 	): Promise<NonNullable<ThreadView["page"]>> {
-		const rows = await this.prisma.investigationEvent.findMany({
+		const rows = await db.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
 				investigationId: id,
+				branchId: "run",
 				seq: { gt: page.afterSeq ?? -1 },
 				event: { contains: '"kind":"agent_step"' },
 			},
@@ -1165,9 +1191,62 @@ export class GatewayService {
 		const member = await this.linked(runId, threadId);
 		const view = await this.threadBody(runId, threadId, member);
 		if (!view) return null;
+		if (view.kind === "chat" && view.status === "completed") {
+			// A wake can resume the chat after the access check. Read completion and both projections together.
+			return this.prisma.$transaction(async (tx) => {
+				const chat = await tx.investigation.findUnique({
+					where: { id: threadId, kind: "chat", status: "completed" },
+					select: { id: true, harness: true, model: true, eventsLost: true },
+				});
+				if (!chat) return null;
+				return {
+					...view,
+					answer: chat.eventsLost ? null : await this.chatAnswer(tx, chat),
+					...(chat.eventsLost ? { eventsLost: chat.eventsLost } : {}),
+					...(page ? { page: await this.stepsPage(threadId, page, tx) } : {}),
+				};
+			});
+		}
 		return page && member
 			? { ...view, page: await this.stepsPage(view.id, page) }
 			: view;
+	}
+
+	private async chatAnswer(
+		tx: Prisma.TransactionClient,
+		row: {
+			id: string;
+			harness: string | null;
+			model: string | null;
+		},
+	): Promise<NonNullable<ThreadView["answer"]> | null> {
+		// A prompt or tool call can end a turn without a reply. Never reach past it for older prose.
+		const [last] = await tx.$queryRaw<
+			{ seq: bigint; branchId: string; event: string }[]
+		>`
+			SELECT seq, branchId, event FROM thread_events
+			WHERE threadId = ${row.id} AND foldedBy IS NULL AND branchId = 'run'
+				AND json_extract(event, '$.path') = '[]'
+				AND json_extract(event, '$.kind') IN ('agent_step', 'operator_message', 'turn_input')
+			ORDER BY seq DESC LIMIT 1`;
+		if (!last) return null;
+		const step = safeParseJsonObject(last.event);
+		if (
+			step?.kind !== "agent_step" ||
+			typeof step.text !== "string" ||
+			!step.text.trim() ||
+			!Array.isArray(step.toolCalls) ||
+			step.toolCalls.length
+		)
+			return null;
+		return {
+			branchId: last.branchId,
+			seq: Number(last.seq),
+			text: step.text.slice(0, STEP_CHARS),
+			truncated: step.text.length > STEP_CHARS,
+			agent: row.harness,
+			model: row.model,
+		};
 	}
 
 	private async threadBody(
@@ -1209,6 +1288,13 @@ export class GatewayService {
 		} else if (!inScope(scope, row)) return null;
 		const head = { id: row.id, kind: row.kind, status: row.status };
 		if (row.status === "completed") {
+			if (row.kind === "chat")
+				return {
+					...head,
+					report: null,
+					steps: [],
+					error: null,
+				};
 			const report = parseWith(InvestigationReportSchema, row.report);
 			return {
 				...head,
