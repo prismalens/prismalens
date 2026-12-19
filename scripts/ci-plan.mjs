@@ -149,6 +149,7 @@ export const WORKFLOW_JOBS = {
 			// No ci.yml run runs these; the nightly does.
 			"macos-tests": [],
 			"windows-tests": [],
+			"api-repeat": [],
 			"update-ownership": ["ownership"],
 			"packed-service": ["full"],
 			"packed-service-launchd": ["full"],

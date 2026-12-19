@@ -11,7 +11,7 @@ on:
       suite:
         description: Unit tests to run on the selected branch
         type: choice
-        options: [windows-tests]
+        options: [windows-tests, api-repeat]
         default: windows-tests
         required: true
   workflow_call:
@@ -182,6 +182,37 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: pnpm turbo run test --log-order=stream --filter=@prismalens/api
+
+  # CONTRIBUTING.md rule 6's three api runs, in parallel on Linux; dispatch only.
+  api-repeat:
+    name: API suite, run ${{ matrix.run }} of 3
+    if: inputs.suite == 'api-repeat'
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test the api
+        run: pnpm turbo run test --log-order=stream --force --filter=@prismalens/api
 
   # macOS and Windows run nightly and on a nightly dispatch only, until the installer rewrite (INSTALL1) lands.
   update-ownership:
