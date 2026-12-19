@@ -3,8 +3,6 @@
 
 import {
 	type ThreadRow as FeedRow,
-	type IncidentWithRelations,
-	isAlertFiring,
 	isWorkflowLive,
 	type ThreadUnit,
 } from "@prismalens/contracts";
@@ -33,7 +31,6 @@ import { fact } from "@/components/kit/fact";
 import { DefaultAgent, StartedByMark } from "@/components/kit/MarkBadges";
 import { MARKS } from "@/components/kit/marks";
 import { relTime } from "@/components/kit/rel-time";
-import { startedByUser } from "@/components/run/trigger-types";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
@@ -50,7 +47,6 @@ import { useNow } from "@/hooks/use-now";
 import { useRowKeys } from "@/hooks/use-row-keys";
 import { useSettleUndo } from "@/hooks/use-settle-undo";
 import { useCancelInvestigation } from "@/lib/api/hooks";
-import { useActiveIncidents } from "@/lib/api/hooks/use-active-incidents";
 import {
 	type ThreadFeedInput,
 	useRenameThread,
@@ -77,13 +73,7 @@ import {
 	type ThreadLink,
 	threadLink,
 } from "@/lib/thread-rows";
-import { readableTitle } from "@/lib/title";
-import {
-	isPlainChat,
-	TRIGGER_WORD,
-	type TriggerKind,
-	triggerOf,
-} from "@/lib/trigger";
+import { TRIGGER_WORD, type TriggerKind } from "@/lib/trigger";
 import { cn } from "@/lib/utils";
 
 type State = "asks" | "failed" | "limited" | "working" | "ready" | "new" | null;
@@ -103,26 +93,19 @@ const pausedReason = (t: FeedRow) => {
 };
 const isLimited = (t: FeedRow) => !!lifecycle(t).limit;
 
-type RowLink =
-	ThreadLink | { to: "/incidents/$id/conversation"; params: { id: string } };
-
-/** One row: a thread, or an incident's block of threads, the same shape either way. */
+/** One row: a thread and its children, the same shape either way. */
 export interface ThreadRow {
 	key: string;
 	title: string;
 	origin: TriggerKind;
 	state: State;
 	hint: string;
-	/** The alert's own state, apart from the agent's: firing until it clears (#1020). */
-	firing?: boolean;
 	at: number;
-	link: RowLink;
-	/** The thread Rename, Stop and Settle act on; an incident's first covers its block. */
+	link: ThreadLink;
+	/** The thread Rename, Stop and Settle act on. */
 	thread: FeedRow;
 	/** Settled by hand or by quiet days: off Recents, still on the Threads page. */
 	settled: boolean;
-	incidentId?: string;
-	incidentClosed?: boolean;
 	service?: string | null;
 	/** The live run, for the working time. */
 	live?: { status: string; startedAt: string | null; createdAt: string };
@@ -153,39 +136,23 @@ export function unitState(threads: FeedRow[]): State {
 	return null;
 }
 
-/**
- * A feed unit as one row (#1020). `incident` is the open incident behind it,
- * when loaded: it tells an alert from a webhook and whether the alert still fires.
- */
-export function unitRow(
-	unit: ThreadUnit,
-	incident?: IncidentWithRelations,
-): ThreadRow {
+/** A feed unit as one row (#1020). */
+export function unitRow(unit: ThreadUnit): ThreadRow {
 	const first = unit.threads[0] as FeedRow;
 	const live = unit.threads.find((t) => isWorkflowLive(t.status));
-	const chip = unit.incident;
-	const origin: TriggerKind = first.scheduleId
-		? "schedule"
-		: incident
-			? triggerOf(incident).kind
-			: chip && !startedByUser(first.triggerType)
-				? "alert"
-				: "you";
+	const origin: TriggerKind = first.scheduleId ? "schedule" : "you";
 	const service = first.serviceName ?? first.projectName;
-	const chat = !!incident && isPlainChat(incident);
-	const title = chip
-		? origin === "you"
-			? chip.title
-			: readableTitle(chip.title)
-		: first.title?.trim() || (first.kind === "chat" ? "Thread" : "Run");
+	const title =
+		first.title?.trim() ||
+		unit.incident?.title ||
+		(first.kind === "chat" ? "Thread" : "Run");
 	return {
-		key: chip ? `i-${chip.id}` : `t-${first.id}`,
+		key: `t-${first.id}`,
 		title,
 		origin,
 		state: unitState(unit.threads),
 		hint: [
 			first.hasDraft ? "Draft" : null,
-			chip && !chat ? `INC-${chip.number}` : null,
 			service,
 			TRIGGER_WORD[origin],
 			...unit.threads.flatMap(stateHint),
@@ -193,18 +160,9 @@ export function unitRow(
 			.filter(Boolean)
 			.join(", "),
 		at: Math.max(...unit.threads.map((t) => time(t.lastActivityAt))),
-		firing:
-			origin === "alert" &&
-			!!incident &&
-			incident.status !== "closed" &&
-			(incident.alerts ?? []).some((a) => isAlertFiring(a.status)),
-		link: chip
-			? { to: "/incidents/$id/conversation", params: { id: chip.id } }
-			: threadLink(first),
+		link: threadLink(first),
 		thread: first,
 		settled: unit.section === "settled",
-		incidentId: chip?.id,
-		incidentClosed: chip?.status === "closed",
 		service,
 		...(live
 			? {
@@ -268,20 +226,14 @@ const RECENT = 12;
 /** Waiting threads shown before View all. */
 const WAITING = 3;
 
-/** Every thread, whoever started it, as rows: the feed joined to open incidents. */
+/** Every thread, whoever started it, as rows. */
 export function useThreadRows(input: ThreadFeedInput = {}, enabled = true) {
 	const feed = useThreadFeed(input, enabled);
-	const incidents = useActiveIncidents(enabled);
 	const units = useMemo(
 		() => feed.data?.pages.flatMap((p) => p.units) ?? [],
 		[feed.data],
 	);
-	const rows = useMemo(() => {
-		const byId = new Map(incidents.map((i) => [i.id, i]));
-		return units.map((u) =>
-			unitRow(u, u.incident ? byId.get(u.incident.id) : undefined),
-		);
-	}, [units, incidents]);
+	const rows = useMemo(() => units.map((u) => unitRow(u)), [units]);
 	return { rows, units, feed, isLoading: feed.isLoading };
 }
 
@@ -709,7 +661,8 @@ function StartedByFilter({
 }
 
 export function isOn(r: ThreadRow, pathname: string, investigation?: string) {
-	if (r.incidentId) return pathname.startsWith(`/incidents/${r.incidentId}`);
+	const incidentId = r.thread.incidentId;
+	if (incidentId) return pathname.startsWith(`/incidents/${incidentId}`);
 	const id = r.thread.id;
 	return (
 		pathname === `/threads/${id}` ||
@@ -771,7 +724,6 @@ export function ThreadRowView({
 			<span className="flex min-w-0 items-center gap-1.5 text-meta text-text-3">
 				<span data-testid="row-origin" className="shrink-0">
 					{origin ?? "Chat"}
-					{row.firing && <span className="text-danger"> firing</span>}
 				</span>
 				{row.state ? (
 					<>
@@ -791,14 +743,7 @@ export function ThreadRowView({
 								: null}
 						</span>
 					</>
-				) : (
-					row.incidentClosed && (
-						<>
-							<span aria-hidden>·</span>
-							<span className="shrink-0">Resolved</span>
-						</>
-					)
-				)}
+				) : null}
 				{row.service && (
 					<>
 						<span aria-hidden>·</span>
@@ -877,7 +822,7 @@ function RowMark({
 }) {
 	const origin = ORIGIN_WORD[row.origin];
 	const words = [
-		origin && `${origin}${row.firing ? ", firing" : ""}`,
+		origin,
 		row.state && STATE_WORD[row.state],
 		row.state === "working" && row.live && now
 			? formatElapsed(runElapsed(row.live, now))

@@ -97,7 +97,6 @@ import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
-import { useIncident } from "@/lib/api/hooks/use-incidents-orpc";
 import {
 	useAnswerAsk,
 	useHandoffPreview,
@@ -149,7 +148,6 @@ import { onPullThread } from "@/lib/thread-pull";
 import { useThreadSchemasReady } from "@/lib/thread-schemas-load";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
-import { readableTitle } from "@/lib/title";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
@@ -466,10 +464,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// A diff landing's panel is its first content, so it renders in the first pass.
 	const [diffLanding] = useState(() => firstContentOf() === "diff");
 	const panelReady = settled || (diffLanding && !run.isLoading && !!inv);
-	// An alert's thread carries no title of its own: it reads as its incident (#1101).
-	const incidentTitle = useIncident(inv?.incidentId ?? "").data?.title;
-	const title =
-		inv?.title ?? (incidentTitle ? readableTitle(incidentTitle) : "Thread");
+	const title = inv?.title ?? "Thread";
 	usePageTitle(title);
 	const harness = harnesses.find((h) => h.id === inv?.harness);
 	// A thread whose agent never started recorded none: its next send runs the default (#1101 6).

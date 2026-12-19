@@ -51,19 +51,3 @@ export function isPlainChat(
 export function isEvent(alert: { source?: string | null }): boolean {
 	return !!alert.source && !ALERT_SOURCES.has(alert.source);
 }
-
-export function triggerOf(
-	incident: Pick<IncidentWithRelations, "alerts" | "alertCount">,
-): {
-	kind: TriggerKind;
-	source: string | null;
-} {
-	const first = incident.alerts?.[0];
-	if (!first && !(incident.alertCount ?? 0))
-		return { kind: "you", source: null };
-	const source = first?.source ?? null;
-	return {
-		kind: source && !ALERT_SOURCES.has(source) ? "webhook" : "alert",
-		source,
-	};
-}

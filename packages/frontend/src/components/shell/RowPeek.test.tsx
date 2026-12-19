@@ -41,24 +41,14 @@ const thread = (over: Partial<ThreadRow>): ThreadRow =>
 		...over,
 	}) as ThreadRow;
 
-const node = (t: ThreadRow, alertCount?: number): ListNode => ({
+const node = (t: ThreadRow): ListNode => ({
 	id: t.id,
 	thread: t,
 	info: { status: "done" },
 	at: Date.parse(t.lastActivityAt),
 	unit: {
 		section: "active",
-		incident:
-			alertCount === undefined
-				? null
-				: {
-						id: "00000000-0000-4000-8000-000000000001",
-						number: 7,
-						title: "Checkout slow",
-						severity: "high",
-						status: "investigating",
-						alertCount,
-					},
+		incident: null,
 		threads: [t],
 	} as ThreadUnit,
 });
@@ -105,7 +95,6 @@ describe("Peek, the row's rest card", () => {
 					commits: 2,
 					pr,
 				}),
-				4,
 			),
 			{ more: "Waiting 3m · to run the migration" },
 		);
@@ -115,7 +104,7 @@ describe("Peek, the row's rest card", () => {
 				?.getAttribute("aria-label"),
 		).toBe("Service checkout-api");
 		expect(text("peek-agent")).toBe("Claude · opus");
-		expect(text("peek-counts")).toBe("2 commits · 4 alerts");
+		expect(text("peek-counts")).toBe("2 commits");
 		expect(text("peek-ask-more")).toBe("Waiting 3m · to run the migration");
 		expect(
 			[...host.querySelectorAll('[data-testid="peek-prs"] li')].map(
@@ -141,7 +130,7 @@ describe("Peek, the row's rest card", () => {
 		expect(host.querySelector('[data-testid="row-place"]')).toBeNull();
 	});
 
-	it("leaves out the counts line with no commits and no alerts", async () => {
+	it("leaves out the counts line with no commits", async () => {
 		await draw(node(thread({ commits: 0 })));
 		expect(host.querySelector('[data-testid="peek-counts"]')).toBeNull();
 		expect(text("peek-latest")).toBe("Opened the fix");

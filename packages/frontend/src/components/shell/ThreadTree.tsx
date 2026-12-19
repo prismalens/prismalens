@@ -43,7 +43,6 @@ import {
 	statusTint,
 	statusWord,
 } from "@/components/kit/Status";
-import { startedByUser } from "@/components/run/trigger-types";
 import { DistinctName } from "@/components/shared/DistinctName";
 import { GLYPH, GLYPH_COL } from "@/components/shared/glyph";
 import { Hint } from "@/components/shared/Hint";
@@ -82,7 +81,6 @@ import {
 	rowSettled,
 	statusReason,
 } from "@/lib/thread-status";
-import { readableTitle } from "@/lib/title";
 import { toolTitle } from "@/lib/tool-title";
 import { cn } from "@/lib/utils";
 
@@ -227,14 +225,11 @@ export function StatusLabel({
 /** Only the icon carries colour (sheet §9.1); a word that needs you reads at full strength. */
 export const wordTone = (s: ThreadStatus) => statusText(s);
 
-/** The title a row shows: an alert's run reads as its incident; any other thread by its own title. */
+/** The title a row shows: its own, else its case's until cases go (removal step 5). */
 function rowTitle(n: ListNode): string {
-	const chip = n.unit.incident;
-	if (chip && !startedByUser(n.thread.triggerType))
-		return readableTitle(chip.title);
 	return (
 		n.thread.title?.trim() ||
-		chip?.title ||
+		n.unit.incident?.title ||
 		(n.thread.kind === "chat" ? "Thread" : "Run")
 	);
 }
@@ -669,7 +664,7 @@ function ListRowView({
 	const quiet = recedes(node) && !on;
 	const settleable =
 		!isWorkflowLive(t.status) &&
-		// The thread's own section, as its menu reads it: an incident's unit can mix both (#1101 cat 2.2).
+		// The thread's own section, as its menu reads it (#1101 cat 2.2).
 		!rowSettled(t) &&
 		node.info.status !== "approval" &&
 		node.info.status !== "question";
@@ -928,7 +923,6 @@ function ListRowView({
 								badges={
 									<RowBadges
 										t={t}
-										alerts={node.unit.incident?.alertCount}
 										onPrEnter={(el) => {
 											rest.leave();
 											prRest.enter(el);

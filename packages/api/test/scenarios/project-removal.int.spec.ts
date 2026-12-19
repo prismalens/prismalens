@@ -75,7 +75,8 @@ async function project(statuses: string[] = ["completed"]) {
 		data: { investigationId: first.id, kind: "agent", at: new Date("2026-07-01T09:00:00Z"), reason: "r" },
 	});
 	const cron = await prisma.cronJob.create({
-		data: { investigationId: first.id, name: "c", schedule: "0 9 * * *", prompt: "p" },
+		// A job with no nextAt is expired, and a cron tick deletes it mid-test.
+		data: { investigationId: first.id, name: "c", schedule: "0 9 * * *", prompt: "p", nextAt: new Date(Date.now() + 365 * 86_400_000) },
 	});
 	const attention = await prisma.attentionEvent.create({
 		data: { investigationId: first.id, kind: "finished", ordinal: 1, generation: 1, notify: true },

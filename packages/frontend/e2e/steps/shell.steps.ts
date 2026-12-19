@@ -399,32 +399,24 @@ Then("I am on Home after the chevron", async ({ page }) => {
 	await expect(p.getByTestId("home")).toBeVisible();
 });
 
-When("I choose Investigate on Home for a service", async ({ page }) => {
+When("I open Home for a service", async ({ page }) => {
 	const service = await ensureService(page, SERVICE);
 	await visit(page, `/new?service=${service}`);
-	await page.getByTestId("composer-input").fill("/in");
-	await page.getByTestId("composer-slash-investigate").click();
+	await expect(page.getByTestId("composer-input")).toBeVisible();
 });
 
-Then(
-	"Home opens with Incident on and fits the screen without sideways scrolling",
-	async ({ page }) => {
-		await expect(page.getByTestId("composer-incident")).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
-		const box = await page.getByTestId("home").boundingBox();
-		const width = page.viewportSize()?.width ?? 0;
-		expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
-		expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
-		const overflow = await page.evaluate(
-			() =>
-				document.documentElement.scrollWidth -
-				document.documentElement.clientWidth,
-		);
-		expect(overflow).toBeLessThanOrEqual(0);
-	},
-);
+Then("Home fits the screen without sideways scrolling", async ({ page }) => {
+	const box = await page.getByTestId("home").boundingBox();
+	const width = page.viewportSize()?.width ?? 0;
+	expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+	expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(width);
+	const overflow = await page.evaluate(
+		() =>
+			document.documentElement.scrollWidth -
+			document.documentElement.clientWidth,
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
+});
 
 When("I press Settings in the strip", async ({ page }) => {
 	await visit(page, "/new");

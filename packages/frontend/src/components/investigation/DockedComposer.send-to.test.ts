@@ -170,7 +170,6 @@ function setRecord(over: Record<string, unknown> = {}) {
 			continuable: false,
 			resumable: true,
 			undeliverable: null,
-			clearUndeliverable: vi.fn(),
 		},
 		draft: false,
 		draftChoice: {},
@@ -184,7 +183,6 @@ function setRecord(over: Record<string, unknown> = {}) {
 		investigate: vi.fn(),
 		chat: vi.fn(),
 		newRun: vi.fn(),
-		addNote: vi.fn(),
 		...over,
 	};
 }

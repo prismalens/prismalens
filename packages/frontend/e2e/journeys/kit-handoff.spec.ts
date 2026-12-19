@@ -11,7 +11,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { openGallery } from "../steps/gallery";
 import { visit } from "../steps/product";
-import { createIncidentByHand } from "./by-hand";
+import { seedLongThread } from "./long-thread-fixtures";
 
 /** Holds one lazy chunk (dev module or built asset) until `release`. */
 async function hold(
@@ -93,13 +93,12 @@ async function kitMenu(page: Page) {
 }
 
 async function surfaceMenu(page: Page) {
-	await createIncidentByHand(page, "Checkout fails on retry");
-	const at = page.url();
+	const { id } = seedLongThread(40);
 	const held = await hold(page, "SurfaceMenus");
-	await page.goto(at);
-	const trigger = page.getByTestId("header-more");
+	await page.goto(`/threads/${id}`);
+	const trigger = page.getByRole("main").getByTestId("thread-menu");
 	await keepsFocus(trigger, held, "menu");
-	expect(await focused(page, "data-testid")).toBe("header-more");
+	expect(await focused(page, "data-testid")).toBe("thread-menu");
 }
 
 function at1280() {
@@ -113,7 +112,7 @@ function at1280() {
 	}) => {
 		await kitMenu(page);
 	});
-	test("a focused incident header ⋯ trigger keeps focus when its surface menu code arrives, at 1280×800", async ({
+	test("a focused thread header ⋯ trigger keeps focus when its surface menu code arrives, at 1280×800", async ({
 		page,
 	}) => {
 		await surfaceMenu(page);
@@ -131,7 +130,7 @@ function at390() {
 	}) => {
 		await kitMenu(page);
 	});
-	test("a focused incident header ⋯ trigger keeps focus when its surface menu code arrives, at 390×844 with touch", async ({
+	test("a focused thread header ⋯ trigger keeps focus when its surface menu code arrives, at 390×844 with touch", async ({
 		page,
 	}) => {
 		await surfaceMenu(page);

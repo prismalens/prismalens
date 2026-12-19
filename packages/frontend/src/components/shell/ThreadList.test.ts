@@ -7,23 +7,12 @@ import type {
 	ThreadUnit,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { isPlainChat, triggerOf } from "@/lib/trigger";
+import { isPlainChat } from "@/lib/trigger";
 import { ORIGIN_WORD, STATE_WORD, unitRow, unitState } from "./ThreadList";
 
 const at = (m: number) => new Date(Date.UTC(2026, 10, 4, 12, m)).toISOString();
-type Run = NonNullable<IncidentWithRelations["investigations"]>[number];
 type Alert = NonNullable<IncidentWithRelations["alerts"]>[number];
 
-const run = (p: Partial<Run>) =>
-	({
-		id: crypto.randomUUID(),
-		status: "completed",
-		kind: "report",
-		rootCause: null,
-		createdAt: at(1),
-		completedAt: at(2),
-		...p,
-	}) as Run;
 const alert = (source: string) =>
 	({ id: "a", status: "triggered", source, triggeredAt: at(0) }) as Alert;
 const incident = (p: Partial<IncidentWithRelations>) =>
@@ -65,36 +54,12 @@ const thread = (p: Partial<FeedRow>) =>
 		awaitingApprovalAt: null,
 		...p,
 	}) as FeedRow;
-const unit = (threads: FeedRow[], chip?: ThreadUnit["incident"]) =>
+const unit = (threads: FeedRow[]) =>
 	({
 		section: threads[0]?.section ?? "settled",
-		incident: chip ?? null,
+		incident: null,
 		threads,
 	}) as ThreadUnit;
-const chipOf = (inc: IncidentWithRelations, number: number) =>
-	({
-		id: inc.id,
-		number,
-		title: inc.title,
-		severity: "high",
-		status: "investigating",
-	}) as ThreadUnit["incident"];
-
-describe("triggerOf", () => {
-	it("reads a thread with no alert as started by you", () => {
-		expect(triggerOf(incident({})).kind).toBe("you");
-	});
-	it("reads a monitoring source as an alert", () => {
-		expect(
-			triggerOf(incident({ alertCount: 1, alerts: [alert("prometheus")] })),
-		).toEqual({ kind: "alert", source: "prometheus" });
-	});
-	it("reads any other webhook source as a webhook", () => {
-		expect(
-			triggerOf(incident({ alertCount: 1, alerts: [alert("ci")] })),
-		).toEqual({ kind: "webhook", source: "ci" });
-	});
-});
 
 describe("one state per row (#1020)", () => {
 	it("ranks an ask above a failure above a run above a finding", () => {
@@ -138,66 +103,31 @@ describe("feed rows (#1020)", () => {
 		expect(unitRow(unit([thread({ section: "settled" })])).settled).toBe(true);
 		expect(unitRow(unit([thread({ section: "active" })])).settled).toBe(false);
 	});
+	it("names an untitled case run by its case and opens it on the case's conversation", () => {
+		const t = thread({ incidentId: "i1", title: null, kind: "report" });
+		const row = unitRow({
+			section: "active",
+			incident: {
+				id: "i1",
+				number: 7,
+				title: "Gateway 502 spike",
+				severity: "high",
+				status: "investigating",
+			},
+			threads: [t],
+		} as ThreadUnit);
+		expect(row.title).toBe("Gateway 502 spike");
+		expect(row.link).toEqual({
+			to: "/incidents/$id/conversation",
+			params: { id: "i1" },
+			search: { thread: t.id },
+		});
+	});
 	it("opens a schedule's run on its thread page", () => {
 		const t = thread({ scheduleId: "s1", kind: "report" });
 		const row = unitRow(unit([t]));
 		expect(ORIGIN_WORD[row.origin]).toBe("Scheduled");
 		expect(row.link).toEqual({ to: "/threads/$id", params: { id: t.id } });
-	});
-	it("makes an incident's threads one row on the incident", () => {
-		const inc = incident({
-			title: "DiskAlmostFull",
-			alertCount: 1,
-			alerts: [alert("prometheus")],
-		});
-		const a = thread({ incidentId: inc.id, kind: "report" });
-		const b = thread({
-			incidentId: inc.id,
-			kind: "report",
-			status: "running",
-		});
-		const row = unitRow(unit([a, b], chipOf(inc, 7)), inc);
-		expect(row.title).toBe("Disk almost full");
-		expect(row.key).toBe(`i-${inc.id}`);
-		expect(row.link).toEqual({
-			to: "/incidents/$id/conversation",
-			params: { id: inc.id },
-		});
-		expect([ORIGIN_WORD[row.origin], row.firing, row.state]).toEqual([
-			"Alert",
-			true,
-			"working",
-		]);
-		expect(row.hint).toContain("INC-7");
-	});
-	it("tells a webhook event from an alert, and never says it fires", () => {
-		const inc = incident({
-			title: "CI failed on main",
-			alertCount: 1,
-			alerts: [alert("ci")],
-		});
-		const row = unitRow(
-			unit(
-				[thread({ incidentId: inc.id, triggerType: "webhook" })],
-				chipOf(inc, 2),
-			),
-			inc,
-		);
-		expect([ORIGIN_WORD[row.origin], row.firing]).toEqual(["Webhook", false]);
-	});
-	it("opens a plain chat on its conversation, without an incident number", () => {
-		const inc = incident({ tags: ["chat"], title: "Why is CheckoutSlow?" });
-		const row = unitRow(
-			unit([thread({ incidentId: inc.id })], chipOf(inc, 3)),
-			inc,
-		);
-		expect(row.title).toBe("Why is CheckoutSlow?");
-		expect(ORIGIN_WORD[row.origin]).toBeNull();
-		expect(row.link).toEqual({
-			to: "/incidents/$id/conversation",
-			params: { id: inc.id },
-		});
-		expect(row.hint).not.toContain("INC-");
 	});
 });
 

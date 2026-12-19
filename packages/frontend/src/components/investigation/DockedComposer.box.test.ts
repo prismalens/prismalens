@@ -99,7 +99,6 @@ vi.mock("@/components/incidents/record-context", () => ({
 			continuable: false,
 			resumable: false,
 			undeliverable: null,
-			clearUndeliverable: vi.fn(),
 			...record.run,
 		},
 		investigationId: "inv-1",
@@ -115,7 +114,6 @@ vi.mock("@/components/incidents/record-context", () => ({
 		draftFiles: [],
 		setDraftFiles: () => {},
 		setDraftVerb: vi.fn(),
-		addNote: vi.fn(),
 		...record.extra,
 	}),
 }));

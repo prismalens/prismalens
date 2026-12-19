@@ -78,7 +78,6 @@ export function Peek({
 	if (only === "prs" && t.pr) return <PrList pr={t.pr} />;
 	const reason = statusReason(t, node.info, now);
 	const commits = t.commits ?? 0;
-	const alerts = node.unit.incident?.alertCount ?? 0;
 	return (
 		<div className="flex flex-col gap-1.5 text-body">
 			<p className="truncate font-medium text-text-1">{title}</p>
@@ -121,17 +120,12 @@ export function Peek({
 					{t.branch && <BranchMark branch={t.branch} />}
 				</p>
 			)}
-			{(commits > 0 || !!alerts) && (
+			{commits > 0 && (
 				<p
 					className="text-meta text-text-2 tabular-nums"
 					data-testid="peek-counts"
 				>
-					{[
-						commits > 0 && `${commits} ${commits === 1 ? "commit" : "commits"}`,
-						!!alerts && `${alerts} ${alerts === 1 ? "alert" : "alerts"}`,
-					]
-						.filter(Boolean)
-						.join(" · ")}
+					{`${commits} ${commits === 1 ? "commit" : "commits"}`}
 				</p>
 			)}
 			{t.startedBy && (

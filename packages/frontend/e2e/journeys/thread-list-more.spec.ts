@@ -4,7 +4,7 @@
 
 /**
  * Thread list journeys (more) (#1020): the sidebar's Waiting for you and
- * Recents, its doors, an incident's threads as one row, and the Threads
+ * Recents, its doors, a case's threads as rows of their own, and the Threads
  * page's filters.
  */
 import { expect, type Page } from "@playwright/test";
@@ -321,8 +321,8 @@ test.describe("#1020 — thread list journeys (more)", () => {
 		await expect(page).not.toHaveURL(/state=/);
 	});
 
-	// #1101's list is flat (sheet §1): an incident's threads are rows of their own, not one block.
-	test("4. An incident's threads list as rows that open the incident at their run; an alert's run reads as its incident", async ({
+	// #1101's list is flat (sheet §1): a case's threads are rows of their own, not one block.
+	test("4. A case's threads list as rows of their own, by last activity, each titled by itself and opening the case at its run", async ({
 		page,
 	}) => {
 		const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
@@ -368,13 +368,13 @@ test.describe("#1020 — thread list journeys (more)", () => {
 			.getByTestId("thread-row");
 		const at = (n: number) =>
 			`/incidents/${INCIDENT_ID}/conversation?thread=${id(n)}`;
-		// By last activity: the alert's run, the plain thread, then the incident's other run.
+		// By last activity: the case's first run, the plain thread, then the case's other run.
 		await expect(rows).toHaveCount(3);
 		await expect(rows.nth(0)).toHaveAttribute("data-id", id(401));
 		await expect(rows.nth(0)).toHaveAttribute("href", at(401));
 		await expect(rows.nth(0)).toHaveAttribute("data-state", "working");
 		await expect(rows.nth(0).getByTestId("row-title")).toHaveText(
-			"Gateway 502 spike",
+			"Root cause analysis",
 		);
 		await expect(rows.nth(1)).toHaveAttribute("href", `/threads/${id(403)}`);
 		await expect(rows.nth(2)).toHaveAttribute("href", at(402));

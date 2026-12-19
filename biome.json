@@ -435,7 +435,6 @@
 				"packages/frontend/src/**",
 				"!packages/frontend/src/components/kit/**",
 				"!packages/frontend/src/components/ui/**",
-				"!packages/frontend/src/components/ai/model-selector.tsx",
 				"!packages/frontend/src/components/settings/AppearanceSettings.tsx",
 				"!packages/frontend/src/components/settings/SourceConnectDialog.tsx",
 				"!packages/frontend/src/components/shell/Palette.tsx",

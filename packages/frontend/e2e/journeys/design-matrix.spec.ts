@@ -993,24 +993,16 @@ it("design coverage matrix", async ({ page, agents }) => {
 
 	// Last, so no state above gains a row (#1020): one project thread with every badge. Its
 	// place, branch and two commits are real; the e2e stack has no code host and a project
-	// thread no incident, so the feed is given a two-PR stack and an incident's alerts.
+	// thread has none, so the feed is given a two-PR stack.
 	const badged = await projectThreadWithCommits(page, 2);
 	await page.route("**/api/threads/feed**", async (route) => {
 		const res = await route.fetch();
 		const feed = (await res.json()) as {
-			units: { incident: unknown; threads: Record<string, unknown>[] }[];
+			units: { threads: Record<string, unknown>[] }[];
 		};
 		for (const unit of feed.units) {
 			const row = unit.threads.find((r) => r.id === badged.id);
 			if (!row) continue;
-			unit.incident = {
-				id: "6b0f8e7a-2c41-4d0e-9a51-3f2a8c9d1e04",
-				number: 7,
-				title: "Checkout retries time out",
-				severity: "high",
-				status: "open",
-				alertCount: 3,
-			};
 			row.pr = {
 				number: 42,
 				tone: "open",
@@ -1041,7 +1033,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 				`Branch ${badged.branch}`,
 			);
 			const badges = row.locator('[data-testid^="row-badge-"]');
-			await expect(badges).toHaveCount(4);
+			await expect(badges).toHaveCount(3);
 			expect(
 				await badges.evaluateAll((els) =>
 					els.map((e) => [
@@ -1052,7 +1044,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 			).toEqual([
 				["row-badge-pr", "2 PRs, newest #42, open"],
 				["row-badge-commits", "2 commits"],
-				["row-badge-alerts", "3 alerts"],
 				["row-badge-agent", AGENT_LABEL],
 			]);
 			// The row is redrawn once when its lazy context menu arrives (data-surface marks it), and a

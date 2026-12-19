@@ -6,7 +6,6 @@ import type {
 	ComposerScope,
 	HelperPlace,
 	RunBase,
-	Severity,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -40,19 +39,13 @@ import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
 import { Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import {
-	useCreateIncident,
-	useInvestigateIncident,
-	useUpdateIncident,
-} from "@/lib/api/hooks";
-import {
 	useForkThread,
 	useStartThread,
 	useThreadSettings,
 } from "@/lib/api/hooks/use-threads-orpc";
-import { uploadAttachment, uploadThreadAttachment } from "@/lib/attachments";
+import { uploadThreadAttachment } from "@/lib/attachments";
 import {
 	messageContext,
-	placesOf,
 	type SendEnvelope,
 	uploadEach,
 } from "@/lib/composer-send";
@@ -101,7 +94,6 @@ export function NewThread({
 	runBaseLoading,
 	onRetryRunBase,
 	onFocusBox,
-	incident = null,
 	top,
 	tools,
 	slash,
@@ -129,8 +121,6 @@ export function NewThread({
 	onRetryRunBase?: () => void;
 	/** The box gained focus: the caller reads its run base again (#1239). */
 	onFocusBox?: () => void;
-	/** Incident on: the message creates an incident at this severity and investigates it. */
-	incident?: Severity | null;
 	top?: ReactNode;
 	tools?: ReactNode;
 	slash?: SlashCommand[];
@@ -168,7 +158,7 @@ export function NewThread({
 	const [seed] = useState(() => takeNewThreadSeed(draft));
 	// `/report`: this send starts a thread that ends in a report, not a chat.
 	const [report, setReport] = useState(false);
-	const offersReport = !incident && !seed?.forkOf && !place;
+	const offersReport = !seed?.forkOf && !place;
 	const reporting = report && offersReport;
 	const projectId =
 		subject.kind === "project" ? subject.repositoryId : undefined;
@@ -218,9 +208,6 @@ export function NewThread({
 	const defaultKnown = !!runBase?.workIn || threadSettings.data !== undefined;
 	const sentWorkspace = workspace ?? (defaultKnown ? null : workspaceNow);
 	const fork = useForkThread();
-	const createIncident = useCreateIncident();
-	const investigate = useInvestigateIncident();
-	const updateIncident = useUpdateIncident();
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
 	const navigate = useNavigate();
@@ -251,16 +238,6 @@ export function NewThread({
 		...(seed?.harness ? { harness: seed.harness } : {}),
 		...(seed?.model ? { model: seed.model } : {}),
 	}));
-	// The incident a failed send already made: a retry investigates it, never makes another.
-	const madeIncident = useRef<{
-		id: string;
-		fields: {
-			title: string;
-			description: string;
-			severity: Severity;
-			serviceId?: string;
-		};
-	} | null>(null);
 	const selected =
 		choice.harnesses.find((h) => h.id === picked.harness) ?? choice.effective;
 	const harness = forLogin(selected, choice.instances, picked.agentInstance);
@@ -313,59 +290,6 @@ export function NewThread({
 			: {}),
 		...(model ? { model } : {}),
 		...(picked.effort !== undefined ? { effort: picked.effort } : {}),
-	};
-
-	/** The text is the brief; its first line names the incident. */
-	const sendIncident = async (severity: Severity, env: SendEnvelope) => {
-		const { text } = env;
-		const fields = {
-			title: (text.split("\n")[0] ?? text).slice(0, 120),
-			description: text,
-			severity,
-			...(subject.kind === "service" ? { serviceId: subject.serviceId } : {}),
-		};
-		// A retry may carry edited words: they go onto the incident it reuses (#1020).
-		// A service can be set on an incident, never moved: another service makes a new one,
-		// and the kept one stays until that create succeeds, so a retry for the first still reuses it.
-		const kept =
-			madeIncident.current &&
-			!(
-				madeIncident.current.fields.serviceId &&
-				madeIncident.current.fields.serviceId !== fields.serviceId
-			)
-				? madeIncident.current
-				: null;
-		if (kept) {
-			const changed = Object.fromEntries(
-				Object.entries(fields).filter(
-					([k, v]) => kept.fields[k as keyof typeof fields] !== v,
-				),
-			);
-			if (Object.keys(changed).length)
-				await updateIncident.mutateAsync({ id: kept.id, ...changed });
-		}
-		const id = kept?.id ?? (await createIncident.mutateAsync(fields)).id;
-		madeIncident.current = { id, fields };
-		const uploaded = await uploadEach(env.attachments, (f) =>
-			uploadAttachment(id, f),
-		);
-		const started = await investigate.mutateAsync({
-			id,
-			brief: text,
-			...(env.acceptRating ? { acceptRating: true } : {}),
-			...run,
-			...(env.draftScope ? { draftScope: env.draftScope } : {}),
-			...(env.draftRev !== undefined ? { draftRev: env.draftRev } : {}),
-			...(uploaded.length
-				? { attachments: uploaded.map((a) => a.id), ...placesOf(env) }
-				: {}),
-		});
-		madeIncident.current = null;
-		void navigate({
-			to: "/incidents/$id/conversation",
-			params: { id },
-			search: { thread: started.investigationId },
-		});
 	};
 
 	const startThread = async (env: SendEnvelope) => {
@@ -469,8 +393,7 @@ export function NewThread({
 		}
 	};
 	const onSend = async (env: SendEnvelope) => {
-		if (incident) await sendIncident(incident, env);
-		else if (await startThread(env)) return "cancelled" as const;
+		if (await startThread(env)) return "cancelled" as const;
 		rememberSubject(subject);
 		return "sent" as const;
 	};
@@ -525,8 +448,7 @@ export function NewThread({
 			placeholder={
 				reporting
 					? "What should the report cover?"
-					: (placeholder ??
-						(incident ? "What's wrong?" : "Ask or describe a change"))
+					: (placeholder ?? "Ask or describe a change")
 			}
 			choice={{ harness, model, effort, accessLevel, agentMode }}
 			onChoice={(next) =>
@@ -645,7 +567,7 @@ export function NewThread({
 						]
 					: []),
 				// Repeat lives in `/`, not beside Send: Home's first screen stays light (#1101).
-				...(onRepeat && !incident
+				...(onRepeat
 					? [
 							{
 								id: "repeat",
