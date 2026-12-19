@@ -208,7 +208,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Record evidence",
 		describe: withRules(
-			"Record one piece of evidence as you find it; the run view shows it at once. `quote` is text copied exactly from a tool output you saw in this run, or from the file at `path` in the run's workspace. PrismaLens looks the quote up itself: one it cannot find is kept as unanchored and never counts as verified. Returns the evidence id (e1, e2â€¦) that pl_hypothesis_record links. Use it whenever a tool output supports or refutes something.",
+			"Record one piece of evidence as you find it; the run view shows it at once. `quote` is text copied exactly from a tool output you saw in this run, or from the file at `path` in the run's workspace. PrismaLens looks the quote up itself: one it cannot find is kept as unanchored and never counts as verified. Returns the evidence id (e1, e2…) that pl_hypothesis_record links. Use it whenever a tool output supports or refutes something.",
 			"guesses: record those as hypotheses.",
 		),
 	}),
@@ -217,7 +217,7 @@ export const PL_TOOL_DEFS = [
 		access: "record",
 		title: "Record a hypothesis",
 		describe: withRules(
-			"Record a hypothesis, or update one by its `id` (rh1, rh2â€¦), as your thinking changes; the run view shows it at once. `evidence` lists ids pl_evidence_record returned; on an update it replaces the list, and leaving it out keeps it. Give the hypothesis the same `id` in your report, so the report joins its recorded evidence. Use it when your thinking changes.",
+			"Record a hypothesis, or update one by its `id` (rh1, rh2…), as your thinking changes; the run view shows it at once. `evidence` lists ids pl_evidence_record returned; on an update it replaces the list, and leaving it out keeps it. Give the hypothesis the same `id` in your report, so the report joins its recorded evidence. Use it when your thinking changes.",
 			"evidence: record that with pl_evidence_record.",
 		),
 	}),
