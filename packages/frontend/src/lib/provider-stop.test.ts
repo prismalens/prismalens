@@ -368,6 +368,12 @@ describe("stopMarkName", () => {
 		expect(stopMarkName(ev, clock)).toBe("Resumed after the stop");
 	});
 
+	it("resumed on Try again reads Tried again in both the mark and the node line", () => {
+		const ev = { kind: "resumed", reason: "retry" } as CanonicalEvent;
+		expect(stopMarkName(ev, clock)).toBe("Tried again");
+		expect(stopNodeLine(ev, clock)).toBe("Tried again");
+	});
+
 	it("null for agent_step", () => {
 		const ev = { kind: "agent_step" } as CanonicalEvent;
 		expect(stopMarkName(ev, clock)).toBeNull();

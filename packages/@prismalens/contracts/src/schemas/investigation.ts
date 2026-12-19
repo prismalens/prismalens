@@ -721,6 +721,7 @@ export const SESSION_CAUSES = [
 	"follow_up",
 	"restart",
 	"limit",
+	"retry",
 	"wake",
 	"compact",
 	"idle_compact",
@@ -731,6 +732,7 @@ export type SessionCause = (typeof SESSION_CAUSES)[number];
 /** The causes a job carries; the rest the run reads from the job's own shape. */
 export const RESUME_CAUSES = [
 	"limit",
+	"retry",
 	"wake",
 	"compact",
 	"idle_compact",
@@ -1951,7 +1953,7 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			/** A wake took the thread up again (#1024). */
 			kind: z.literal("resumed"),
 			...StreamBaseShape,
-			reason: z.enum(["limit_reset", "idle_compact", "wake"]),
+			reason: z.enum(["limit_reset", "retry", "idle_compact", "wake"]),
 		}),
 		z.object({
 			/** The agent's plan replaced whole, as ACP sends it (#1024). */

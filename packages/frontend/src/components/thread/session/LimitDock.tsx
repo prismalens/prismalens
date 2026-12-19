@@ -74,7 +74,7 @@ function useSnooze(
 export interface SwitchChoices {
 	/** The thread agent's other models. */
 	models: { id: string; label: string }[];
-	/** Other agents that are ready; each starts a new thread. */
+	/** Other agents that are ready; each takes this thread over. */
 	agents: { id: string; label: string }[];
 }
 
@@ -323,7 +323,9 @@ function SwitchMenu({
 				)}
 				{choices.agents.length > 0 && (
 					<>
-						<DropdownMenuLabel>New thread with</DropdownMenuLabel>
+						{choices.models.length === 0 && (
+							<DropdownMenuLabel>Continue here with</DropdownMenuLabel>
+						)}
 						{choices.agents.map((a) => (
 							<DropdownMenuItem
 								key={a.id}

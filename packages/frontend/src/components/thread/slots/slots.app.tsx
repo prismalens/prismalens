@@ -9,7 +9,6 @@ import {
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
 import { Strip } from "@/components/kit/Strip";
-import { openNewThread } from "@/components/thread/composer/quote";
 import { autoResumeBody } from "@/components/thread/session/auto-resume";
 import type {
 	LimitDock as LimitDockPart,
@@ -58,7 +57,7 @@ const LimitDock = lazyPart(
 	},
 );
 
-/** The note a switch sends with the other model: the agent picks the interrupted turn up. */
+/** The note a switch sends with the other model or agent: it picks the interrupted turn up. */
 const SWITCH_NOTE = "Continue where you left off.";
 
 /**
@@ -111,7 +110,8 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			.filter((m) => m.id !== inv?.model)
 			.slice(0, 8)
 			.map((m) => ({ id: m.id, label: m.name })),
-		agents: harnesses
+		// Another agent takes the thread over by a handoff, so the message and level carry (#1166).
+		agents: (ctx.send ? harnesses : [])
 			.filter((h) => h.runnable && h.id !== inv?.harness)
 			.map((h) => ({ id: h.id, label: h.label })),
 	};
@@ -154,11 +154,15 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 			switchChoices={choices}
 			onSwitchModel={(model) => void ctx.send?.(SWITCH_NOTE, { model })}
 			onSwitchAgent={(id) =>
-				openNewThread({
-					quotes: [],
-					references: [],
-					harness: id as HarnessId,
-				})
+				ctx
+					.send?.(SWITCH_NOTE, { harness: id as HarnessId })
+					.catch((e: unknown) =>
+						toast({
+							title: `Not switched to ${harnesses.find((h) => h.id === id)?.label ?? id}`,
+							description: getErrorMessage(e),
+							variant: "destructive",
+						}),
+					)
 			}
 		/>
 	);

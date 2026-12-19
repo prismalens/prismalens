@@ -46,6 +46,7 @@ import {
 	IDLE_COMPACT_LEAD_MS,
 	IDLE_COMPACT_PER_HOUR,
 	interruptedTurn,
+	lastTurnRan,
 	limitResumeText,
 	limitWakeAt,
 	NO_TIME_ATTEMPTS,
@@ -669,13 +670,20 @@ export class SessionLifecycleService implements OnModuleInit {
 			typeof wake.payload.message === "string"
 				? wake.payload.message
 				: undefined;
-		const turn = interruptedTurn(await this.investigations.allEvents(row.id));
+		const events = await this.investigations.allEvents(row.id);
+		const turn = interruptedTurn(events);
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
 		const inbox = (await this.inbox?.queuedTree(row.id)) ?? [];
+		const mode = wake.payload.mode;
+		// A Blocked first turn never ran: the message goes again as it was, with no note.
+		const unread =
+			isBlockedMode(typeof mode === "string" ? mode : null) &&
+			!!turn &&
+			!lastTurnRan(events);
 		const text = limitResumeText(
 			turn,
 			draft,
-			resumeNoteFor(wake.payload.mode),
+			unread ? "" : resumeNoteFor(mode),
 			inbox.map((m) => m.text),
 		);
 		const kind = continuableRun({
@@ -697,7 +705,15 @@ export class SessionLifecycleService implements OnModuleInit {
 				: {}),
 			...(inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
 		};
-		await this.resume(wake, row, now, text, kind, session, "limit_reset");
+		await this.resume(
+			wake,
+			row,
+			now,
+			text,
+			kind,
+			session,
+			asked ? "retry" : "limit_reset",
+		);
 	}
 
 	private async fireIdleCompact(
@@ -783,7 +799,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		text: string,
 		kind: "chat" | "continue",
 		session: FollowUpSession,
-		reason: "limit_reset" | "idle_compact" | "wake",
+		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
 	): Promise<void> {
 		if (await this.endIfOff(wake, row)) return;
 		// Recorded before the run is admitted, so its own events number after it.

@@ -23,9 +23,9 @@ export const LIMIT_RESET_NOTE =
 /** After a rate limit or a busy provider (#1101). */
 export const PROVIDER_BACK_NOTE =
 	"The model provider is taking requests again; continue where you left off.";
-/** After the user fixed a Blocked stop and pressed Try again (#1101). */
+/** After a Blocked stop's Try again: PrismaLens checks nothing, so it claims no fix. */
 export const UNBLOCKED_NOTE =
-	"The account problem that stopped you was fixed; continue where you left off.";
+	"You stopped on an account problem and the user pressed Try again; nothing was checked. Continue where you left off.";
 
 /** The note a resume opens with, by the stop it waited out. */
 export function resumeNoteFor(mode: unknown): string {
@@ -117,6 +117,16 @@ export function needsResumePrompt(
 export interface InterruptedTurn {
 	text: string;
 	delivers: string[];
+}
+
+/** Whether the agent wrote any step after the user's last delivered message. */
+export function lastTurnRan(events: readonly CanonicalEvent[]): boolean {
+	let ran = false;
+	for (const e of events)
+		if (e.kind === "agent_step") ran = true;
+		else if (e.kind === "operator_message" && e.delivered && !e.via?.restart)
+			ran = false;
+	return ran;
 }
 
 /**

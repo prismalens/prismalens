@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { HarnessId } from "@prismalens/config/harness";
 import type { PendingAsk } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import type { AutoDecision } from "@/components/thread/composer/AskDock";
@@ -21,8 +22,11 @@ export interface SlotContext {
 	agentSaid?: string;
 	/** The composer's draft, for a dock that sends it later (#1101). */
 	draft?: string;
-	/** Sends a message to this thread with a field such as another model (#1101). */
-	send?: (text: string, fields: { model?: string }) => Promise<void>;
+	/** Sends a message to this thread with another model or agent (#1101). */
+	send?: (
+		text: string,
+		fields: { model?: string; harness?: HarnessId },
+	) => Promise<void>;
 }
 
 /** A dock above the box; lower `order` sits higher. */
