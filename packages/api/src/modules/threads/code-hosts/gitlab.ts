@@ -110,6 +110,8 @@ interface GitlabMr {
 	sourceProject: number | null;
 	targetProject: number | null;
 	mergeState: PrMergeState;
+	hostReason?: string;
+	autoMerge?: boolean;
 	author?: PrPerson;
 	reviewers: PrPerson[];
 }
@@ -179,6 +181,11 @@ export async function readGitlab(
 				targetProject:
 					typeof m.target_project_id === "number" ? m.target_project_id : null,
 				mergeState: gitlabMerge(str(m.detailed_merge_status)),
+				hostReason: str(m.detailed_merge_status)?.slice(0, 300),
+				autoMerge:
+					typeof m.merge_when_pipeline_succeeds === "boolean"
+						? m.merge_when_pipeline_succeeds
+						: undefined,
 				...(author ? { author } : {}),
 				reviewers: arr(m.reviewers)
 					.map((r) => person(obj(r).username, obj(r).avatar_url))
@@ -233,8 +240,11 @@ export async function readGitlab(
 			...(mr.author ? { author: mr.author } : {}),
 			reviewers,
 			checkRuns: checks.runs,
+			...(jobs.complete === false ? { complete: false } : {}),
 			...branchPair(mr.headRef, mr.baseRef),
 			mergeState: mr.mergeState,
+			...(mr.hostReason ? { hostReason: mr.hostReason } : {}),
+			...(mr.autoMerge !== undefined ? { autoMerge: mr.autoMerge } : {}),
 		},
 		headSha: mr.sha,
 		headRef: mr.headRef,
@@ -264,8 +274,7 @@ function gitlabJob(
 		GITLAB_PENDING.has(s) || (s === "manual" && o.allow_failure !== true)
 			? "pending"
 			: (s === "failed" && o.allow_failure !== true) ||
-					s === "canceled" ||
-					s === "canceling"
+					(o.allow_failure !== true && (s === "canceled" || s === "canceling"))
 				? "failing"
 				: s === "success"
 					? "passing"
@@ -278,6 +287,12 @@ function gitlabJob(
 			headSha: str(obj(o.commit).id) ?? sha ?? undefined,
 			url: str(o.web_url),
 			cancelled: s === "canceled" || s === "canceling",
+			required:
+				typeof o.allow_failure === "boolean" ? !o.allow_failure : undefined,
+			skipped: s === "skipped",
+			waitingForUser: s === "manual" && o.allow_failure !== true,
+			cancellationReason:
+				s === "canceled" ? (str(o.failure_reason) ?? undefined) : undefined,
 			rerunnable: GITLAB_RERUNNABLE.has(s),
 			// A manual job waits on a person, not the pipeline: it holds no failed job's Re-run (#1176).
 			...(s === "manual" ? {} : { group: String(pipelineId) }),
@@ -302,9 +317,9 @@ async function gitlabJobs(
 			(b) => arr(b).map((j) => gitlabJob(j, pipelineId, sha)),
 		);
 		all.push(...got);
-		if (got.length < 100) break;
+		if (got.length < 100) return tally(all);
 	}
-	return tally(all);
+	return { ...tally(all), complete: false };
 }
 
 /** A merge request's diffs, falling back to its changes on an older GitLab (#1176 D14). */

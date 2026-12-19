@@ -46,6 +46,7 @@ import {
 	resolveMigrationsDir,
 	type ShippedMigration,
 } from "./migration-source.js";
+import { migratePrKeys } from "./pr-keys.js";
 
 const MIGRATIONS_TABLE = "_prisma_migrations";
 /** First migration of the pre-0.5.0 lineage; its presence marks a pre-release database. */
@@ -480,7 +481,9 @@ export async function runMigrations(
 				for (const migration of lockedPending) {
 					const startedAt = Date.now();
 					log(`Applying migration ${migration.name}…`);
-					db.exec(migration.sql);
+					if (migration.name === "20261218120000_pr_keys")
+						migratePrKeys(db, migration.sql);
+					else db.exec(migration.sql);
 					recordApplied(db, migration, startedAt);
 					applied.push(migration.name);
 				}

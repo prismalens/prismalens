@@ -12,6 +12,7 @@ import { ChevronLeft, GitBranchPlus, MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { Status } from "@/components/kit/Status";
 import { TickDot } from "@/components/schedules/TickDot";
+import { PrDefaults } from "@/components/settings/SourceDisplaySettings";
 import { PathTail } from "@/components/shared/PathTail";
 import { ProjectMark } from "@/components/shared/ProjectMark";
 import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
@@ -207,6 +208,7 @@ export function ProjectPage({ id }: { id: string }) {
 						}
 						onFocusBox={() => void runBase.refetch()}
 					/>
+					<PrDefaults projectId={id} />
 					<section aria-label="Threads" data-testid="project-threads">
 						<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
 						{threads.isLoading ? (

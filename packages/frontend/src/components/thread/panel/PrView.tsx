@@ -12,7 +12,7 @@ import {
 	prHostTerms,
 	type ThreadLink,
 } from "@prismalens/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
 	Check,
@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { linkStates } from "@/components/investigation/transcript/link-states";
+import { ActionButton } from "@/components/kit/ActionButton";
 import { Block } from "@/components/kit/Block";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
@@ -36,6 +37,7 @@ import { Empty, Loading, Problem } from "@/components/shared/State";
 import { AskAgent } from "@/components/thread/AskAgent";
 import { checkExcerptBlock } from "@/components/thread/panel/pr.blocks";
 import { Button } from "@/components/ui/button";
+import { ago, useNow } from "@/hooks/use-now";
 import { useThreadContextSettings } from "@/lib/api/hooks/use-app-settings-orpc";
 import { useRerunCheck } from "@/lib/api/hooks/use-fix-thread";
 import { useThreadLinks } from "@/lib/api/hooks/use-thread-tree-orpc";
@@ -44,6 +46,7 @@ import { compose } from "@/lib/compose";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { useAgentRequest } from "../send-turn";
+import { prCtx } from "../ThreadPrChip";
 import { CheckFullLog } from "./CheckFullLog";
 import {
 	checkIdent,
@@ -64,6 +67,7 @@ import {
 	runGroups,
 	sortedRuns,
 } from "./PullRequests";
+import type { ReviewCtx } from "./pr.actions";
 import { annotatedLine, checkFixMessage, reviewFixMessage } from "./pr-fix";
 import { ReviewReply } from "./ReviewReply";
 
@@ -119,6 +123,13 @@ const ICON_BTN =
 	"flex size-7 shrink-0 items-center justify-center rounded-control text-text-2 outline-none hover:bg-surface-3 hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent";
 const OUT = "flex flex-col gap-1.5 pb-2 pl-[22px] text-meta text-text-2";
 
+function groupWord(group: ReturnType<typeof runGroups>[number]) {
+	return group.state === "pending" &&
+		group.runs.some((run) => run.waitingForUser)
+		? "Pending"
+		: RUN_WORD[group.state];
+}
+
 export type PrViewTab = "checks" | "reviews" | "files";
 
 /**
@@ -156,6 +167,17 @@ export function PrView({
 					: "checks"),
 	);
 	const { threadId } = actions;
+	const now = useNow();
+	const ask = useAgentRequest(actions.onDraft);
+	const client = useQueryClient();
+	const refresh = useMutation({
+		mutationFn: (id: string) => orpc.threads.refreshPullRequests.call({ id }),
+		onSuccess: (data, id) =>
+			client.setQueryData(
+				orpc.threads.pullRequests.queryKey({ input: { id } }),
+				data,
+			),
+	});
 	const settings = useThreadContextSettings();
 	const links = useThreadLinks(threadId ?? null);
 	const rerun = useRerunCheck();
@@ -166,11 +188,17 @@ export function PrView({
 		const by = new Map<string, ThreadLink>();
 		for (const l of links.data?.started ?? []) {
 			if (l.via !== "fix" || !l.fix || l.state === "failed") continue;
-			if (l.fix.prId !== pr.id || l.fix.headSha !== pr.headSha) continue;
+			if (
+				(l.fix.prUrl
+					? l.fix.prUrl !== pr.url.toLowerCase()
+					: l.fix.prId !== pr.id) ||
+				l.fix.headSha !== pr.headSha
+			)
+				continue;
 			for (const i of l.fix.items) by.set(i.ident, l);
 		}
 		return (ident: string) => by.get(ident);
-	}, [links.data, pr.id, pr.headSha]);
+	}, [links.data, pr.id, pr.url, pr.headSha]);
 	const send = (run: PrCheckRun, key: string) => {
 		if (!threadId || !run.id) return;
 		const at = checkIdent(run);
@@ -195,8 +223,10 @@ export function PrView({
 	};
 	const kit: FixKit = {
 		covering,
-		onFix: threadId ? setFixing : undefined,
-		rerunOff: settings.data?.rerunChecks !== true,
+		onFix:
+			threadId && settings.data?.prStatus !== false ? setFixing : undefined,
+		rerunOff:
+			settings.data?.prStatus === false || settings.data?.rerunChecks !== true,
 		reruns,
 		onRerun:
 			threadId && pr.can?.rerunCheck
@@ -214,7 +244,10 @@ export function PrView({
 		terms,
 	};
 	const failingRuns = runs.filter((r) => r.state === "failing");
-	const otherRuns = runs.filter((r) => r.state !== "failing");
+	const pendingRuns = runs.filter((r) => r.state === "pending");
+	const otherRuns = runs.filter(
+		(r) => r.state !== "failing" && r.state !== "pending",
+	);
 	const counts = otherCount(pr.checks, runs);
 	const fixable = failingRuns.filter(
 		(r) => fixableRun(r) && !covering(checkIdent(r)),
@@ -224,7 +257,13 @@ export function PrView({
 	const commentBatch = openThreads.slice(0, 5);
 	const Icon = prIcon(pr.tone);
 	const merge =
-		pr.state === "open" ? MERGE_WORD[pr.mergeState ?? "unknown"] : null;
+		pr.state === "open" &&
+		!(
+			pr.mergeState === "clean" &&
+			(pr.stale || pr.complete === false || pr.tone !== "ready")
+		)
+			? MERGE_WORD[pr.mergeState ?? "unknown"]
+			: null;
 	const review = REVIEW_WORD[pr.review];
 	const count = checksCount(pr.checks, terms);
 	const failing = runs.filter((r) => r.state === "failing").length;
@@ -303,7 +342,14 @@ export function PrView({
 								<span aria-hidden className="text-text-3">
 									·
 								</span>
-								<span data-testid="pr-merge">{merge[0]}</span>
+								<span data-testid="pr-merge">
+									{merge[0]}
+									{pr.mergeState === "blocked" &&
+									pr.hostReason &&
+									pr.hostReason !== "blocked"
+										? " / " + pr.hostReason.replaceAll("_", " ")
+										: ""}
+								</span>
 							</>
 						)}
 						{pr.conflicts && pr.mergeState !== "conflicts" && (
@@ -324,6 +370,43 @@ export function PrView({
 						)}
 					</p>
 				</div>
+				{threadId && (
+					<div className="flex items-center gap-2 text-meta text-text-3">
+						<span role="status">
+							{refresh.isError || pr.stale
+								? "Refresh failed"
+								: pr.complete === false
+									? "Partial results"
+									: "Updated"}
+							{pr.fetchedAt ? " " + ago(pr.fetchedAt, now) : ""}
+						</span>
+						<ActionButton
+							variant="text"
+							size="sm"
+							action="pr.refresh"
+							ctx={prCtx(
+								ask,
+								pr,
+								() => setTab("checks"),
+								() => refresh.mutateAsync(threadId),
+								actions.own,
+							)}
+							disabled={settings.data?.prStatus === false}
+						>
+							Refresh
+						</ActionButton>
+					</div>
+				)}
+				{pr.checks.total > runs.length && (
+					<a
+						href={pr.url}
+						target="_blank"
+						rel="noreferrer"
+						className="text-meta text-accent"
+					>
+						See all {pr.checks.total} {terms.checks} on host
+					</a>
+				)}
 				{threadId && <PrSubscriptions threadId={threadId} prId={pr.id} />}
 				{pr.headRef && (
 					<p
@@ -416,7 +499,11 @@ export function PrView({
 									<ul className="m-0 flex list-none flex-col p-0">
 										{failingRuns.map((r, i) => (
 											<CheckLine
-												key={`${r.appName ?? ""}:${r.name}:${r.id ?? ""}`}
+												key={JSON.stringify([
+													r.headSha ?? pr.headSha,
+													checkIdent(r),
+													r.id,
+												])}
 												label={labelOf(r)}
 												pr={pr}
 												run={r}
@@ -437,7 +524,28 @@ export function PrView({
 										</Hint>
 									)}
 								</section>
-								{counts.others > 0 && (
+								{pendingRuns.length > 0 && (
+									<ul
+										aria-label="Waiting checks"
+										className="m-0 flex list-none flex-col p-0"
+									>
+										{pendingRuns.map((r) => (
+											<CheckLine
+												key={JSON.stringify([
+													r.headSha ?? pr.headSha,
+													checkIdent(r),
+													r.id,
+												])}
+												label={labelOf(r)}
+												pr={pr}
+												run={r}
+												kit={kit}
+												{...actions}
+											/>
+										))}
+									</ul>
+								)}
+								{counts.others > pendingRuns.length && (
 									<section data-testid="pr-others">
 										<button
 											type="button"
@@ -447,7 +555,10 @@ export function PrView({
 											data-testid="pr-others-line"
 										>
 											<span className="min-w-0 flex-1 truncate">
-												{counts.others} other {terms.checks}
+												{counts.others - pendingRuns.length} other{" "}
+												{counts.others - pendingRuns.length === 1
+													? terms.check
+													: terms.checks}
 											</span>
 											<ToolLineChevron open={othersOpen} />
 										</button>
@@ -456,7 +567,11 @@ export function PrView({
 												<ul className="m-0 flex list-none flex-col p-0">
 													{otherRuns.map((r) => (
 														<CheckLine
-															key={`${r.appName ?? ""}:${r.name}:${r.id ?? ""}`}
+															key={JSON.stringify([
+																r.headSha ?? pr.headSha,
+																checkIdent(r),
+																r.id,
+															])}
 															label={labelOf(r)}
 															pr={pr}
 															run={r}
@@ -486,18 +601,22 @@ export function PrView({
 								{runGroups(runs).map((g, gi) => (
 									<section
 										key={g.state}
-										aria-label={`${RUN_WORD[g.state]} ${g.runs.length}`}
+										aria-label={`${groupWord(g)} ${g.runs.length}`}
 										data-testid="pr-check-group"
 										data-state={g.state}
 									>
 										<p className="m-0 flex items-baseline gap-1.5 px-1 pb-0.5 text-meta text-text-3">
-											<span>{RUN_WORD[g.state]}</span>
+											<span>{groupWord(g)}</span>
 											<span className="tabular-nums">{g.runs.length}</span>
 										</p>
 										<ul className="m-0 flex list-none flex-col p-0">
 											{g.runs.map((r, i) => (
 												<CheckLine
-													key={`${r.appName ?? ""}:${r.name}:${r.id ?? ""}`}
+													key={JSON.stringify([
+														r.headSha ?? pr.headSha,
+														checkIdent(r),
+														r.id,
+													])}
 													label={labelOf(r)}
 													pr={pr}
 													run={r}
@@ -549,7 +668,7 @@ export function PrView({
 							>
 								{threads.map((t) => (
 									<ReviewLine
-										key={t.id}
+										key={JSON.stringify([pr.account, pr.url, t.id])}
 										pr={pr}
 										thread={t}
 										kit={kit}
@@ -560,6 +679,34 @@ export function PrView({
 						) : (
 							!pr.reviewThreadsNote && <Empty text="No review threads" />
 						)}
+						{pr.reviewsTruncated && (
+							<a
+								href={pr.url}
+								target="_blank"
+								rel="noreferrer"
+								className="text-meta text-accent"
+							>
+								See all conversations on host
+							</a>
+						)}
+						{!pr.reviewsTruncated &&
+							!pr.stale &&
+							!pr.reviewThreadsNote &&
+							pr.account &&
+							pr.state === "open" &&
+							pr.review === "changes_requested" &&
+							threads.every(
+								(t) => t.resolved || t.last?.author === pr.account,
+							) && (
+								<a
+									href={pr.url}
+									target="_blank"
+									rel="noreferrer"
+									className="text-meta text-accent"
+								>
+									Request another review on host
+								</a>
+							)}
 						{pr.reviewThreadsNote && (
 							<p
 								className="px-1 pt-1 text-meta text-text-3"
@@ -753,18 +900,26 @@ function CheckLine({
 					optional && "[&>svg]:text-text-3",
 				)}
 			>
-				{RUN_MARK[run.state]}
+				{RUN_MARK[run.waitingForUser ? "neutral" : run.state]}
 			</span>
 			<span className="min-w-0 flex-1 truncate text-text-1">
 				{label ?? run.name}
 			</span>
+			{run.skipped && <span className="text-meta text-text-3">Skipped</span>}
+			{run.waitingForUser && (
+				<span className="text-meta text-text-3">Waiting for you</span>
+			)}
 			{run.cancelled && (
 				<span
 					className="shrink-0 text-meta text-text-3"
+					title={run.cancellationReason}
 					data-testid="pr-check-cancelled"
 				>
 					Cancelled
 				</span>
+			)}
+			{run.required === true && (
+				<span className="text-meta text-text-3">Required</span>
 			)}
 			{optional && (
 				<span
@@ -1078,24 +1233,55 @@ function ReviewLine({
 	const where = t.line ? `${t.path}:${t.line}` : t.path;
 	const state = t.resolved ? "Resolved" : t.outdated ? "Outdated" : "Open";
 	const ask = useAgentRequest(onDraft);
-	const canReply = !t.resolved && !!threadId;
+	const canReply =
+		!t.resolved && !!threadId && !pr.stale && pr.can?.reply !== false;
+	const client = useQueryClient();
+	const resolution = useMutation({
+		mutationFn: async (id: string) => {
+			await orpc.threads.prReviewResolve.call({
+				id,
+				prId: pr.id,
+				threadId: t.id,
+				account: pr.account,
+				resolved: !t.resolved,
+			});
+			const data = await orpc.threads.refreshPullRequests.call({ id });
+			client.setQueryData(
+				orpc.threads.pullRequests.queryKey({ input: { id } }),
+				data,
+			);
+		},
+	});
 	const covered = kit.covering(t.id);
 	const fix = () => kit.onFix?.([{ kind: "review", reviewThreadId: t.id }]);
 	const reply = () => {
 		setOpen(true);
 		requestAnimationFrame(() => box.current?.focus());
 	};
+	const context: ReviewCtx = {
+		url: t.url ?? "",
+		reply,
+		draftFix: (edit) => ask(reviewFixMessage(pr, t), edit),
+		fixThread: fix,
+		resolution:
+			threadId && pr.account && !pr.stale && t.canResolve
+				? {
+						key: JSON.stringify([pr.account, pr.url, t.id]),
+						resolved: t.resolved,
+						run: () => resolution.mutateAsync(threadId),
+					}
+				: undefined,
+		facts: {
+			is: {
+				hasUrl: !!t.url,
+				open: canReply,
+				own: !!own,
+				canResolve: !!(threadId && pr.account && !pr.stale && t.canResolve),
+			},
+		},
+	};
 	return (
-		<Surface
-			id="pr.review"
-			ctx={{
-				url: t.url ?? "",
-				reply,
-				draftFix: (edit) => ask(reviewFixMessage(pr, t), edit),
-				fixThread: fix,
-				facts: { is: { hasUrl: !!t.url, open: canReply, own: !!own } },
-			}}
-		>
+		<Surface id="pr.review" ctx={context}>
 			<li data-testid="pr-review-thread" data-resolved={t.resolved}>
 				<button
 					type="button"
@@ -1153,9 +1339,26 @@ function ReviewLine({
 								{t.replies} {t.replies === 1 ? "reply" : "replies"}
 							</span>
 						)}
+						{context.resolution && (
+							<ActionButton
+								variant="text"
+								size="sm"
+								action="review.resolve"
+								ctx={context}
+							>
+								{t.resolved ? "Reopen" : "Resolve"}
+							</ActionButton>
+						)}
+						{resolution.isError && (
+							<p role="alert">
+								Could not confirm the change. Refresh or open on the host.
+							</p>
+						)}
 						{canReply && threadId && (
 							<ReviewReply
 								ref={box}
+								account={pr.account}
+								prUrl={pr.url}
 								threadId={threadId}
 								prId={pr.id}
 								thread={t}

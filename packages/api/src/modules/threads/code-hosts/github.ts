@@ -4,6 +4,7 @@
 /** GitHub's pull requests, check runs and commit statuses, behind the code-host seam (#1122). */
 import type {
 	PrCheckRun,
+	PrDetail,
 	PrFile,
 	PrMergeState,
 	PrPerson,
@@ -72,6 +73,7 @@ const GITHUB_FAILED = new Set([
 ]);
 
 interface GithubPull {
+	policy?: Pick<PrDetail, "mergeMethods" | "autoMerge" | "hostReason">;
 	title: string | null;
 	state: PrState;
 	conflicts: boolean | null;
@@ -120,8 +122,29 @@ export async function readGithub(
 							? "open"
 							: "unknown";
 			const author = person(obj(p.user).login, obj(p.user).avatar_url);
+			const target = obj(obj(p.base).repo);
+			const methods = [
+				["merge", target.allow_merge_commit],
+				["squash", target.allow_squash_merge],
+				["rebase", target.allow_rebase_merge],
+			] as const;
 			return {
 				title: str(p.title),
+				policy: {
+					...(methods.every(([, allowed]) => typeof allowed === "boolean")
+						? {
+								mergeMethods: methods
+									.filter(([, allowed]) => allowed)
+									.map(([method]) => method),
+							}
+						: {}),
+					...(p.auto_merge !== undefined
+						? { autoMerge: p.auto_merge !== null }
+						: {}),
+					...(str(p.mergeable_state)
+						? { hostReason: String(p.mergeable_state).slice(0, 300) }
+						: {}),
+				},
 				state,
 				conflicts:
 					p.mergeable === false || p.mergeable_state === "dirty"
@@ -197,8 +220,10 @@ export async function readGithub(
 			...(pull.author ? { author: pull.author } : {}),
 			reviewers,
 			checkRuns: checks.runs,
+			...(checks.complete === false ? { complete: false } : {}),
 			...branchPair(pull.headRef, pull.baseRef),
 			mergeState: pull.mergeState,
+			...pull.policy,
 		},
 		headSha: pull.sha,
 		headRef: pull.headRef,
@@ -272,6 +297,11 @@ function githubRun(raw: unknown, sha: string): PrCheckRun {
 			headSha: str(o.head_sha) ?? sha,
 			url,
 			cancelled: conclusion === "cancelled",
+			skipped: conclusion === "skipped",
+			cancellationReason:
+				conclusion === "cancelled"
+					? (str(obj(o.output).title) ?? undefined)
+					: undefined,
 			rerunnable: actions && completed,
 			group: actions
 				? /\/actions\/runs\/(\d+)\//.exec(url ?? "")?.[1]
@@ -302,9 +332,10 @@ async function githubCheckRuns(
 			}),
 		);
 		all.push(...got.runs);
-		if (got.runs.length < 100 || all.length >= got.total) break;
+		if (all.length >= got.total) return tally(all);
+		if (got.runs.length < 100) break;
 	}
-	return tally(all);
+	return { ...tally(all), complete: false };
 }
 
 async function githubChecks(
@@ -316,8 +347,8 @@ async function githubChecks(
 	const runs = await readable(() => githubCheckRuns(req, base, sha, cache));
 	// Check runs and commit statuses are separate: a failing status beside passing runs still fails.
 	const statuses = await readable(() =>
-		cachedGet(req, `${base}/commits/${sha}/status`, cache, (b) =>
-			tally(
+		cachedGet(req, `${base}/commits/${sha}/status`, cache, (b) => {
+			const result = tally(
 				arr(obj(b).statuses).map((s) => {
 					const o = obj(s);
 					const raw = str(o.state);
@@ -335,8 +366,12 @@ async function githubChecks(
 						{ id: idOf(o.id), headSha: sha, url: str(o.target_url) },
 					);
 				}),
-			),
-		),
+			);
+			const total = obj(b).total_count;
+			return typeof total === "number" && total > result.checks.total
+				? { ...result, complete: false }
+				: result;
+		}),
 	);
 	return merged(runs, statuses);
 }
@@ -422,16 +457,15 @@ async function readGithubActivity(
 	return [...reviews, ...issueComments, ...reviewComments];
 }
 
-const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${PR_REVIEW_THREADS_MAX}){nodes{id isResolved isOutdated path line originalLine comments(first:1){totalCount nodes{author{login} body url}} latest:comments(last:1){nodes{author{login} body url}}}}}}}`;
+const REVIEW_THREADS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:${PR_REVIEW_THREADS_MAX}){nodes{id isResolved viewerCanResolve viewerCanUnresolve isOutdated path line originalLine comments(first:1){totalCount nodes{author{login} body url}} latest:comments(last:1){nodes{author{login} body url}}}}}}}`;
 const REPLY_MUTATION = `mutation($thread:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$thread,body:$body}){comment{databaseId author{login} body url}}}`;
 
-/** GraphQL answers 200 with `errors`: a missing scope, a locked conversation, or a refusal. */
-async function replyGithubReviewThread(
+async function reviewMutation(
 	req: AuthenticatedRequestFn,
-	threadId: string,
-	body: string,
 	graphqlPath: string,
-): Promise<ReplyPosted> {
+	query: string,
+	variables: Record<string, string>,
+) {
 	let res: Response;
 	try {
 		res = await req("POST", graphqlPath, {
@@ -440,8 +474,8 @@ async function replyGithubReviewThread(
 				"Content-Type": "application/json",
 			},
 			body: JSON.stringify({
-				query: REPLY_MUTATION,
-				variables: { thread: threadId, body },
+				query,
+				variables,
 			}),
 		});
 	} catch {
@@ -458,7 +492,7 @@ async function replyGithubReviewThread(
 	if (error) {
 		const type = str(error.type) ?? "";
 		const said = (
-			str(error.message) ?? "The git host refused the reply."
+			str(error.message) ?? "The git host refused the change."
 		).slice(0, 300);
 		if (
 			type === "INSUFFICIENT_SCOPES" ||
@@ -468,6 +502,20 @@ async function replyGithubReviewThread(
 			throw new HostWriteError("scope", said);
 		throw new HostWriteError(/lock/i.test(said) ? "locked" : "rejected", said);
 	}
+	return json;
+}
+
+/** GraphQL answers 200 with `errors`: a missing scope, a locked conversation, or a refusal. */
+async function replyGithubReviewThread(
+	req: AuthenticatedRequestFn,
+	threadId: string,
+	body: string,
+	graphqlPath: string,
+): Promise<ReplyPosted> {
+	const json = await reviewMutation(req, graphqlPath, REPLY_MUTATION, {
+		thread: threadId,
+		body,
+	});
 	const c = obj(obj(obj(json.data).addPullRequestReviewThreadReply).comment);
 	return {
 		author: str(obj(c.author).login) ?? "you",
@@ -533,6 +581,8 @@ export async function readGithubReviewThreads(
 			line: line && line > 0 ? line : null,
 			author: (str(obj(first.author).login) ?? "ghost").slice(0, 200),
 			resolved: t.isResolved === true,
+			canResolve:
+				(t.isResolved ? t.viewerCanUnresolve : t.viewerCanResolve) === true,
 			outdated: t.isOutdated === true,
 			excerpt: excerptOf(str(first.body)),
 			replies:
@@ -657,7 +707,8 @@ async function findGithubByBranch(
 	);
 }
 
-export const github: CodeHostAdapter = {
+export const github: CodeHostAdapter &
+	Required<Pick<CodeHostAdapter, "setReviewResolved">> = {
 	kind: "github",
 	terms: PR_HOST_TERMS.github,
 	apiBase: (host) =>
@@ -672,19 +723,36 @@ export const github: CodeHostAdapter = {
 	readHead: readGithubHead,
 	readViewer: (req, cache) =>
 		cachedGet(req, "user", cache, (b) => str(obj(b).login)).catch(() => null),
+	async setReviewResolved(req, threadId, resolved, apiBase) {
+		const operation = resolved
+			? "resolveReviewThread"
+			: "unresolveReviewThread";
+		const json = await reviewMutation(
+			req,
+			apiBase?.endsWith("/api/v3") ? "../../api/graphql" : "graphql",
+			`mutation($thread:ID!){${operation}(input:{threadId:$thread}){thread{id isResolved}}}`,
+			{ thread: threadId },
+		);
+		const thread = obj(obj(obj(json.data)[operation]).thread);
+		if (thread.id !== threadId || thread.isResolved !== resolved)
+			throw new HostWriteError(
+				"rejected",
+				"The host did not confirm the conversation state.",
+			);
+	},
 	readReviewThreads: (req, repo, number, apiBase) =>
 		readGithubReviewThreads(
 			req,
 			repo,
 			number,
-			apiBase?.endsWith("/api/v3") ? "../graphql" : "graphql",
+			apiBase?.endsWith("/api/v3") ? "../../api/graphql" : "graphql",
 		),
 	replyToReviewThread: (req, _repo, _number, threadId, body, apiBase) =>
 		replyGithubReviewThread(
 			req,
 			threadId,
 			body,
-			apiBase?.endsWith("/api/v3") ? "../graphql" : "graphql",
+			apiBase?.endsWith("/api/v3") ? "../../api/graphql" : "graphql",
 		),
 	readCheckLog: (access: CheckLogAccess, repo, check: PrCheckRun) =>
 		// A commit status has no app and no log behind its link.

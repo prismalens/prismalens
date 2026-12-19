@@ -43,6 +43,7 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
 	{ tab: "general", label: "General" },
 	// Where code lives and what starts threads: set up once, so beside General, not in the sidebar.
 	{ tab: "projects", label: "Projects" },
+	{ tab: "pullRequests", label: "Pull requests" },
 	{ tab: "triggers", label: "Triggers" },
 	{
 		tab: "agent",

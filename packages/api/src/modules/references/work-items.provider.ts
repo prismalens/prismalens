@@ -181,7 +181,7 @@ export class WorkItemsProvider implements ReferenceProvider {
 			throw new SourceUnavailable(
 				group,
 				item.kind === "pull_request"
-					? `could not read #${item.number}; is "Show pull request status" on?`
+					? `could not read #${item.number}; is "Follow pull requests" on?`
 					: `could not find issue #${item.number} in ${remote.repo}; check the link.`,
 			);
 		return {

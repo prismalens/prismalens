@@ -26,11 +26,7 @@ import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import { agentNote, permissionLine } from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import { orpc } from "@/lib/api/orpc-client";
-import {
-	AxisSelect,
-	LEVEL_OPTIONS,
-	UnattendedGithubRow,
-} from "./HarnessSettings";
+import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 
 /** The one level whose risk the row states and a second confirm guards. */
 const DANGEROUS: AccessLevel = "full-access";
@@ -109,12 +105,6 @@ export function PermissionsSettings() {
 						))}
 					</Pool>
 				)}
-			</SettingGroup>
-
-			<SettingGroup title="Unattended runs">
-				<Pool>
-					<UnattendedGithubRow />
-				</Pool>
 			</SettingGroup>
 		</div>
 	);

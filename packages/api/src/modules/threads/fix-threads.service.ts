@@ -125,7 +125,7 @@ export class FixThreadsService {
 			throw new ORPCError("NOT_FOUND", { message: "Pull request not found" });
 		// Every thread that links this PR shares one lock and one coverage (#1176);
 		// keyed by URL, since compute() can re-read the head.
-		return this.queue(pr.url, async () => {
+		return this.queue(pr.url.toLowerCase(), async () => {
 			// The stored head may lag the host: read it now, so a moved head fails the digest.
 			await this.pullRequests
 				.refreshOne(input.id, input.prId)
@@ -406,6 +406,7 @@ export class FixThreadsService {
 			stale,
 			ref: {
 				prId: pr.id,
+				prUrl: pr.url.toLowerCase(),
 				headSha,
 				items: open.map((i) => ({ kind: i.kind, ident: i.ident })),
 			},
@@ -500,12 +501,11 @@ export class FixThreadsService {
 	}> {
 		const rows = await this.prisma.pullRequest.findMany({
 			where: { url: prUrl },
-			select: { id: true, investigationId: true },
+			select: { id: true },
 		});
 		const prIds = new Set(rows.map((r) => r.id));
 		const children = await this.prisma.investigation.findMany({
 			where: {
-				parentId: { in: rows.map((r) => r.investigationId) },
 				triggerReason: { startsWith: "action:fix:" },
 			},
 			orderBy: { createdAt: "desc" },
@@ -526,7 +526,12 @@ export class FixThreadsService {
 		const stale: string[] = [];
 		for (const c of children) {
 			const ref = parseFixReason(c.triggerReason);
-			if (!ref || !prIds.has(ref.prId) || ref.headSha !== headSha) continue;
+			if (
+				!ref ||
+				ref.headSha !== headSha ||
+				(ref.prUrl ? ref.prUrl !== prUrl.toLowerCase() : !prIds.has(ref.prId))
+			)
+				continue;
 			const admitted = !!(await this.prisma.job.findUnique({
 				where: { investigationId: c.id },
 				select: { id: true },

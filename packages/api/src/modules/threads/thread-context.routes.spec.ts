@@ -102,6 +102,10 @@ describe("thread context settings", () => {
 			prStatus: false,
 			editor: "zed",
 			rerunChecks: false,
+			prDraft: false,
+			prSettle: true,
+			prLinks: "panel",
+			prProjects: {},
 		});
 		db.rows.set("threads.context", { value: "{" });
 		expect(await readThreadContextSettings(db as never)).toEqual(
@@ -118,7 +122,15 @@ describe("thread context settings", () => {
 		vi.unstubAllEnvs();
 		expect(editors.editors).toEqual([]);
 		const routes = c.threadContext();
-		const next = { prStatus: false, editor: "system", rerunChecks: false };
+		const next = {
+			prStatus: false,
+			editor: "system",
+			rerunChecks: false,
+			prDraft: false,
+			prSettle: true,
+			prLinks: "panel",
+			prProjects: {},
+		};
 		await expect(call(routes.update, next, false)).rejects.toThrow(/Only the owner can/);
 		await expect(call(routes.update, next, true)).resolves.toEqual(next);
 		await expect(call(routes.get, undefined)).resolves.toEqual(next);

@@ -43,6 +43,10 @@ import {
 } from "./git-local.js";
 import { remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
+import {
+	effectivePrSettings,
+	readThreadContextSettings,
+} from "./thread-context-settings.js";
 import { tryExclusive } from "./thread-gate.js";
 
 const busy =
@@ -145,6 +149,11 @@ export class GitActionsService {
 				}
 				const url = await urlOf(repo);
 				const remote = remoteOf("", url);
+				const matchedRemote = async () =>
+					remote &&
+					(await this.prs.remotes(repo, repositoryId)).find(
+						(r) => r.repo === remote.repo && r.host === remote.host,
+					);
 				const destination = remote ? remote.host + "/" + remote.repo : "";
 				if (
 					command.expectedDestination !== undefined &&
@@ -176,6 +185,12 @@ export class GitActionsService {
 						message: "",
 						preview: {
 							...preview,
+							prDraft:
+								command.createPr &&
+								effectivePrSettings(
+									await readThreadContextSettings(this.prisma),
+									repositoryId ?? (await matchedRemote())?.repositoryId,
+								).prDraft,
 							message: draft || preview.message,
 							base,
 							title: title ?? "",
@@ -275,10 +290,16 @@ export class GitActionsService {
 					return failure(
 						progress + "Add a GitHub, GitLab or Bitbucket remote first.",
 					);
-				const known = (await this.prs.remotes(repo, repositoryId)).find(
-					(r) => r.repo === remote.repo && r.host === remote.host,
-				);
+				const known = await matchedRemote();
 				if (!known) return failure(progress + missing);
+				const prDraft =
+					command.action === "createPr"
+						? (command.draft ??
+							effectivePrSettings(
+								await readThreadContextSettings(this.prisma),
+								known.repositoryId,
+							).prDraft)
+						: false;
 				if (
 					known.host === "bitbucket.org" &&
 					command.action === "createPr" &&
@@ -367,7 +388,12 @@ export class GitActionsService {
 						if (command.action !== "createPr") return { message: progress };
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						progress += "Request not confirmed. ";
-						const pr = await openRequest(url, command, credential, signal);
+						const pr = await openRequest(
+							url,
+							{ ...command, draft: prDraft },
+							credential,
+							signal,
+						);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await this.prs.linkFromUser(id, pr.link, source, known);

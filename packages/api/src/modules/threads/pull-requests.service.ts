@@ -38,6 +38,7 @@ import {
 	AgentPlanSchema,
 	NO_CHECKS,
 	PR_CHECK_LOGS_MAX,
+	PR_REVIEW_THREADS_MAX,
 	PR_STACK_MAX,
 	PrChecksSchema,
 	PrDetailSchema,
@@ -150,6 +151,19 @@ const parseDetail = (raw: string | null | undefined): PrDetail =>
 	PrDetailSchema.safeParse(safeParseJsonObject(raw ?? null)).data ?? {};
 
 /** A configured repository's git remote, or a folder project's `origin`. */
+function linkedRemote(
+	pr: PrUrl,
+	remotes: readonly Remote[],
+	row: PullRequestRow,
+) {
+	return trustedRemote(
+		pr,
+		row.repositoryId
+			? remotes.filter((remote) => remote.repositoryId === row.repositoryId)
+			: remotes,
+	);
+}
+
 interface Remote extends KnownRemote {
 	ref: GitRepoRef;
 }
@@ -217,7 +231,11 @@ export function pullRequestView(
 ): PullRequest {
 	const checks: PrChecks =
 		PrChecksSchema.safeParse(safeParseJsonObject(row.checks)).data ?? NO_CHECKS;
+	const detail = detailView(safeParseJsonObject(row.detail), image);
 	const fields = {
+		...detail,
+		complete: detail?.complete === true && !!row.headSha && !!row.fetchedAt,
+		headSha: row.headSha ?? null,
 		state: PrStateSchema.safeParse(row.state).data ?? "unknown",
 		review: PrReviewSchema.safeParse(row.review).data ?? "unknown",
 		checks,
@@ -228,7 +246,17 @@ export function pullRequestView(
 		id: row.id,
 		url: row.url,
 		host,
-		can: { rerunCheck: !!codeHost(host)?.rerunCheck },
+		...(row.repositoryId ? { repositoryId: row.repositoryId } : {}),
+		can: {
+			rerunCheck: !!codeHost(host)?.rerunCheck,
+			reply: !!detail?.account && !detail.stale,
+			...(detail?.account && !detail.stale
+				? {
+						resolveReview:
+							detail.reviewThreads?.some((t) => t.canResolve) ?? false,
+					}
+				: {}),
+		},
 		repo: row.repo,
 		number: row.number,
 		title: row.title,
@@ -236,8 +264,6 @@ export function pullRequestView(
 		tone: prTone(fields),
 		source: PrSourceSchema.safeParse(row.source).data ?? "agent",
 		fetchedAt: row.fetchedAt?.toISOString() ?? null,
-		headSha: row.headSha ?? null,
-		...detailView(safeParseJsonObject(row.detail), image),
 	};
 }
 
@@ -345,7 +371,7 @@ export class PullRequestsService implements OnModuleInit {
 				message: `That ${prHostTerms(pr.shape).changeRequest} is not on a repository PrismaLens knows. Add the repository first.`,
 			});
 		const row = await this.store(investigationId, pr, remote, source);
-		// The link is stored either way; only "Show pull request status" lets it reach the host.
+		// The link is stored either way; only "Follow pull requests" lets it reach the host.
 		if (!(await readThreadContextSettings(this.prisma)).prStatus)
 			return this.view(row);
 		const [fresh] = await this.refreshRows([row], true);
@@ -523,11 +549,12 @@ export class PullRequestsService implements OnModuleInit {
 				row.fetchedAt &&
 				clock.now() - row.fetchedAt.getTime() < PR_CACHE_MS;
 			const pr = parsePrUrl(row.url);
-			const remote = pr ? trustedRemote(pr, remotes) : null;
+			const remote = pr ? linkedRemote(pr, remotes, row) : null;
 			if (!pr || !remote || !apiBase(pr) || (fresh && row.host === pr.shape)) {
 				out.push(row);
 				continue;
 			}
+			const before = parseDetail(row.detail);
 			const cache = (safeParseJsonObject(row.etag) ?? {}) as EtagCache;
 			try {
 				const { read, req } = await this.read(pr, remote, cache);
@@ -543,7 +570,9 @@ export class PullRequestsService implements OnModuleInit {
 								review: read.review,
 								checks: JSON.stringify(read.checks),
 								conflicts: read.conflicts,
-								detail: JSON.stringify(keptFrom(detail, now, read.headSha)),
+								detail: JSON.stringify(
+									keptFrom(detail, now, read.headSha, before),
+								),
 								etag: JSON.stringify(cache),
 								headSha: read.headSha,
 								fetchedAt: clock.date(),
@@ -556,7 +585,20 @@ export class PullRequestsService implements OnModuleInit {
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
 				);
 				if (hostDown(e)) failures?.push(row.id);
-				out.push(row);
+				out.push(
+					await this.withPrRow(row.id, (now) =>
+						this.prisma.pullRequest.update({
+							where: { id: row.id },
+							data: {
+								detail: JSON.stringify({
+									...now,
+									stale: true,
+									complete: false,
+								}),
+							},
+						}),
+					),
+				);
 			}
 		}
 		return out;
@@ -573,9 +615,21 @@ export class PullRequestsService implements OnModuleInit {
 		const rows = await this.prisma.pullRequest.findMany({ where: { url } });
 		const first = rows[0];
 		const pr = parsePrUrl(url);
-		const remote = pr ? trustedRemote(pr, await this.remotes()) : null;
+		const remote =
+			pr && first ? linkedRemote(pr, await this.remotes(), first) : null;
 		const host = codeHost(pr?.shape);
 		if (!first || !pr || !remote || !host) return null;
+		const snapshots = new Map(
+			rows.map((row) => [row.id, parseDetail(row.detail)]),
+		);
+		const accounts = new Set(
+			Array.from(snapshots.values(), (d) => d.account).filter(Boolean),
+		);
+		if (
+			accounts.size > 1 ||
+			rows.some((row) => row.repositoryId !== first.repositoryId)
+		)
+			return null;
 		const cache = (safeParseJsonObject(first.etag) ?? {}) as EtagCache;
 		const { read, req } = await this.read(pr, remote, cache);
 		// Comments are read by the subscription's own paged reads (#1179), not here.
@@ -586,7 +640,7 @@ export class PullRequestsService implements OnModuleInit {
 						.readHead(req, pr.repo, pr.number, read.headRef, activityCache)
 						.catch(() => null)
 				: null;
-		const detail = await this.withExtras(pr, req, first, read);
+		const detail = await this.withExtras(pr, req, first, read, activityCache);
 		for (const r of rows)
 			await this.withPrRow(r.id, (now) =>
 				this.prisma.pullRequest.update({
@@ -598,14 +652,16 @@ export class PullRequestsService implements OnModuleInit {
 						review: read.review,
 						checks: JSON.stringify(read.checks),
 						conflicts: read.conflicts,
-						detail: JSON.stringify(keptFrom(detail, now, read.headSha)),
+						detail: JSON.stringify(
+							keptFrom(detail, now, read.headSha, snapshots.get(r.id) ?? {}),
+						),
 						etag: JSON.stringify(cache),
 						headSha: read.headSha,
 						fetchedAt: clock.date(),
 					},
 				}),
 			);
-		const viewer = await host.readViewer(req, activityCache);
+		const viewer = detail.account ?? null;
 		const own = rows.flatMap(
 			(r) =>
 				PrDetailSchema.safeParse(safeParseJsonObject(r.detail)).data?.own ?? [],
@@ -808,13 +864,20 @@ export class PullRequestsService implements OnModuleInit {
 		req: AuthenticatedRequestFn,
 		row: PullRequestRow,
 		read: HostRead,
+		viewerCache: EtagCache = {},
 	): Promise<PrDetail> {
 		const prev = PrDetailSchema.safeParse(safeParseJsonObject(row.detail)).data;
 		const logs = (prev?.checkLogs ?? []).filter(
 			(l) => l.headSha === read.headSha,
 		);
 		const base = apiBase(pr) as string;
-		let threads = prev?.reviewThreads;
+		const account = await codeHost(pr.shape)
+			?.readViewer(req, viewerCache)
+			.catch(() => null);
+		let threads =
+			(account ?? undefined) === prev?.account
+				? prev?.reviewThreads
+				: undefined;
 		let note: string | undefined;
 		try {
 			threads = await codeHost(pr.shape)?.readReviewThreads(
@@ -831,9 +894,21 @@ export class PullRequestsService implements OnModuleInit {
 		}
 		return {
 			...read.detail,
+			...(account ? { account } : {}),
+			complete:
+				!!read.headSha &&
+				read.checks.state !== "unknown" &&
+				read.detail.complete !== false &&
+				!!read.detail.mergeState &&
+				read.detail.mergeState !== "unknown",
 			...(read.headRepo ? { headRepo: read.headRepo.slice(0, 300) } : {}),
 			...(prev?.own ? { own: prev.own } : {}),
-			...(threads ? { reviewThreads: threads } : {}),
+			...(threads
+				? {
+						reviewThreads: threads.slice(0, PR_REVIEW_THREADS_MAX),
+						reviewsTruncated: threads.length >= PR_REVIEW_THREADS_MAX,
+					}
+				: {}),
 			...(note ? { reviewThreadsNote: note } : {}),
 			...(logs.length ? { checkLogs: logs } : {}),
 		};
@@ -844,14 +919,16 @@ export class PullRequestsService implements OnModuleInit {
 	 * One post per client key: a second press or a retry gets the first answer; a refusal frees
 	 * the key, and a lost answer is checked against the thread before posting again.
 	 */
-	replyReview(input: PrReviewReplyInput): Promise<PrReviewReply> {
+	private replayReply(
+		key: string,
+		post: (unsure: boolean) => Promise<PrReviewReply>,
+	): Promise<PrReviewReply> {
 		const now = clock.now();
 		for (const [k, v] of this.replies)
 			if (now - v.at > REPLY_KEY_MS) this.replies.delete(k);
-		const key = `${input.id}\0${input.prId}\0${input.threadId}\0${input.clientKey}`;
 		const kept = this.replies.get(key);
 		if (kept && !kept.unsure) return kept.result;
-		const result = this.postReply(input, !!kept?.unsure);
+		const result = post(!!kept?.unsure);
 		const entry = { at: now, result, unsure: false };
 		this.replies.set(key, entry);
 		void result.then(
@@ -865,10 +942,58 @@ export class PullRequestsService implements OnModuleInit {
 		return result;
 	}
 
-	private async postReply(
-		input: PrReviewReplyInput,
-		unsure: boolean,
-	): Promise<PrReviewReply> {
+	async resolveReview(
+		input: Pick<PrReviewReplyInput, "id" | "prId" | "threadId" | "account"> & {
+			resolved: boolean;
+		},
+	) {
+		const row = await this.prisma.pullRequest.findFirst({
+			where: { id: input.prId, investigationId: input.id },
+		});
+		const pr = row && parsePrUrl(row.url);
+		const remote = pr && linkedRemote(pr, await this.remotes(), row);
+		const host = codeHost(pr?.shape);
+		if (!row || !pr || !remote || !host?.setReviewResolved)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Open this conversation on the host.",
+			});
+		const base = host.apiBase(pr.host);
+		const req = await this.requestFn(base, remote);
+		const account = await host.readViewer(req, {});
+		if (!account || account !== input.account)
+			throw new ORPCError("FORBIDDEN", {
+				message: "Reconnect your Git host account.",
+			});
+		const live = await host.readReviewThreads(req, pr.repo, pr.number, base);
+		const thread = live.find((t) => t.id === input.threadId);
+		if (!thread)
+			throw new ORPCError("NOT_FOUND", { message: "Conversation not found." });
+		if (thread.resolved !== input.resolved) {
+			if (!thread.canResolve)
+				throw new ORPCError("FORBIDDEN", {
+					message: "The host does not allow this change.",
+				});
+			await host.setReviewResolved(req, thread.id, input.resolved, base);
+		}
+		await this.withPrRow(row.id, (now) =>
+			this.prisma.pullRequest.update({
+				where: { id: row.id },
+				data: {
+					detail: JSON.stringify({
+						...now,
+						reviewThreads: now.reviewThreads?.map((t) =>
+							t.id === thread.id
+								? { ...t, resolved: input.resolved, canResolve: false }
+								: t,
+						),
+					}),
+				},
+			}),
+		);
+		return { resolved: input.resolved };
+	}
+
+	async replyReview(input: PrReviewReplyInput): Promise<PrReviewReply> {
 		const row = await this.prisma.pullRequest.findFirst({
 			where: { id: input.prId, investigationId: input.id },
 		});
@@ -880,7 +1005,7 @@ export class PullRequestsService implements OnModuleInit {
 		if (!thread)
 			throw new ORPCError("NOT_FOUND", { message: "Review thread not found" });
 		const pr = parsePrUrl(row.url);
-		const remote = pr ? trustedRemote(pr, await this.remotes()) : null;
+		const remote = pr ? linkedRemote(pr, await this.remotes(), row) : null;
 		const host = codeHost(pr?.shape);
 		const terms = prHostTerms(PrHostSchema.safeParse(row.host).data);
 		if (!pr || !remote || !host)
@@ -891,93 +1016,112 @@ export class PullRequestsService implements OnModuleInit {
 			};
 		const base = host.apiBase(pr.host);
 		const req = await this.requestFn(base, remote);
-		let posted: ReplyPosted | null = null;
-		if (unsure) {
-			// The last try's answer was lost: the host may hold the reply already.
-			const live = await host
-				.readReviewThreads(req, pr.repo, pr.number, base)
-				.catch((): PrReviewThread[] => []);
-			const last = live.find((t) => t.id === input.threadId)?.last;
-			if (last && last.excerpt === excerptOf(input.body))
-				posted = {
-					author: last.author,
-					excerpt: last.excerpt,
-					...(last.url ? { url: last.url } : {}),
-				};
-		}
-		try {
-			posted ??= await host.replyToReviewThread(
-				req,
-				pr.repo,
-				pr.number,
-				input.threadId,
-				input.body,
-				base,
-			);
-		} catch (e) {
-			return e instanceof HostWriteError
-				? { ok: false, failure: e.failure, message: e.message }
-				: {
-						ok: false,
-						failure: "unreachable",
-						message: "The git host did not answer.",
+		if (
+			detail.account !== input.account ||
+			(row.fetchedAt && !detail.account) ||
+			(input.account && (await host.readViewer(req, {})) !== input.account)
+		)
+			return {
+				ok: false,
+				failure: "scope",
+				message:
+					"The Git host account changed. Reconnect the original account to post this draft.",
+			};
+		const key = JSON.stringify([
+			input.account,
+			row.url.toLowerCase(),
+			input.threadId,
+			input.clientKey,
+		]);
+		return this.replayReply(key, async (unsure): Promise<PrReviewReply> => {
+			let posted: ReplyPosted | null = null;
+			if (unsure) {
+				// The last try's answer was lost: the host may hold the reply already.
+				const live = await host
+					.readReviewThreads(req, pr.repo, pr.number, base)
+					.catch((): PrReviewThread[] => []);
+				const last = live.find((t) => t.id === input.threadId)?.last;
+				if (last && last.excerpt === excerptOf(input.body))
+					posted = {
+						author: last.author,
+						excerpt: last.excerpt,
+						...(last.url ? { url: last.url } : {}),
 					};
-		}
-		const url =
-			posted.url ??
-			(posted.noteId ? `${row.url}#note_${posted.noteId}` : undefined);
-		const next: PrReviewThread = {
-			...thread,
-			replies: thread.replies + 1,
-			last: {
-				author: posted.author,
-				excerpt: posted.excerpt,
-				...(url ? { url } : {}),
-			},
-		};
-		const activity = posted.activity;
-		await this.withPrRow(row.id, (now) =>
-			this.prisma.pullRequest.update({
-				where: { id: row.id },
-				data: {
-					detail: JSON.stringify({
-						...now,
-						reviewThreads: (now.reviewThreads ?? []).map((t) =>
-							t.id === next.id ? next : t,
-						),
-						...(activity
-							? { own: [...(now.own ?? []), activity].slice(-200) }
-							: {}),
-					}),
+			}
+			try {
+				posted ??= await host.replyToReviewThread(
+					req,
+					pr.repo,
+					pr.number,
+					input.threadId,
+					input.body,
+					base,
+				);
+			} catch (e) {
+				return e instanceof HostWriteError
+					? { ok: false, failure: e.failure, message: e.message }
+					: {
+							ok: false,
+							failure: "unreachable",
+							message: "The git host did not answer.",
+						};
+			}
+			const url =
+				posted.url ??
+				(posted.noteId ? `${row.url}#note_${posted.noteId}` : undefined);
+			const next: PrReviewThread = {
+				...thread,
+				replies: thread.replies + 1,
+				last: {
+					author: posted.author,
+					excerpt: posted.excerpt,
+					...(url ? { url } : {}),
 				},
-			}),
-		);
-		const where = thread.line ? `${thread.path}:${thread.line}` : thread.path;
-		const seq = (await this.investigations.lastEventSeq(input.id)) + 1;
-		const event: CanonicalEvent = {
-			kind: "pr_status",
-			runId: input.id,
-			branchId: LINKS_BRANCH,
-			path: [],
-			label: null,
-			seq,
-			ts: clock.date().toISOString(),
-			prId: row.id,
-			pr: `${pr.repo}#${pr.number}`,
-			host: pr.shape,
-			tone: this.view(row).tone,
-			lines: [`You replied on ${where}: ${posted.excerpt.slice(0, 200)}`],
-			marks: [{ kind: "comment", state: "commented", name: posted.author }],
-			phase: "noted",
-			...(url ? { link: url } : {}),
-		};
-		await this.investigations.appendEvents(input.id, [event]);
-		// The open transcript hears it live, as it hears the PR watch.
-		this.bus?.publish<RelayMessage>(runEventsTopic(input.id), {
-			kind: "event",
-			event,
+			};
+			const activity = posted.activity;
+			await this.withPrRow(row.id, (now) =>
+				this.prisma.pullRequest.update({
+					where: { id: row.id },
+					data: {
+						detail: JSON.stringify({
+							...now,
+							reviewThreads: (now.reviewThreads ?? []).map((t) =>
+								t.id === next.id ? next : t,
+							),
+							...(activity
+								? { own: [...(now.own ?? []), activity].slice(-200) }
+								: {}),
+						}),
+					},
+				}),
+			);
+			const where = thread.line ? `${thread.path}:${thread.line}` : thread.path;
+			const seq = (await this.investigations.lastEventSeq(input.id)) + 1;
+			const event: CanonicalEvent = {
+				kind: "pr_status",
+				runId: input.id,
+				branchId: LINKS_BRANCH,
+				path: [],
+				label: null,
+				seq,
+				ts: clock.date().toISOString(),
+				prId: row.id,
+				pr: `${pr.repo}#${pr.number}`,
+				host: pr.shape,
+				tone: this.view(row).tone,
+				lines: [`You replied on ${where}: ${posted.excerpt.slice(0, 200)}`],
+				marks: [{ kind: "comment", state: "commented", name: posted.author }],
+				phase: "noted",
+				...(url ? { link: url } : {}),
+			};
+			await this.investigations.appendEvents(input.id, [event]);
+			// The open transcript hears it live, as it hears the PR watch.
+			this.bus?.publish<RelayMessage>(runEventsTopic(input.id), {
+				kind: "event",
+				event,
+			});
+			return { ok: true, thread: next, ...(url ? { url } : {}) };
 		});
-		return { ok: true, thread: next, ...(url ? { url } : {}) };
 	}
 
 	/**
@@ -1064,7 +1208,7 @@ export class PullRequestsService implements OnModuleInit {
 		if (!settings.rerunChecks || !settings.prStatus)
 			return { ok: false, failure: "off", message: "Re-run is off" };
 		const pr = parsePrUrl(row.url);
-		const remote = pr ? trustedRemote(pr, await this.remotes()) : null;
+		const remote = pr ? linkedRemote(pr, await this.remotes(), row) : null;
 		const host = codeHost(pr?.shape);
 		if (
 			!pr ||
@@ -1156,7 +1300,7 @@ export class PullRequestsService implements OnModuleInit {
 		if (!(await readThreadContextSettings(this.prisma)).prStatus)
 			return none("Pull request status is off in Settings.");
 		const pr = parsePrUrl(row.url);
-		const remote = pr ? trustedRemote(pr, await this.remotes()) : null;
+		const remote = pr ? linkedRemote(pr, await this.remotes(), row) : null;
 		const host = codeHost(pr?.shape);
 		if (!pr || !remote || !host?.readFiles)
 			return none(
@@ -1242,7 +1386,7 @@ export class PullRequestsService implements OnModuleInit {
 				"Pull request status is off in Settings, so PrismaLens reads no logs.",
 			);
 		const pr = parsePrUrl(row.url);
-		const remote = pr ? trustedRemote(pr, await this.remotes()) : null;
+		const remote = pr ? linkedRemote(pr, await this.remotes(), row) : null;
 		const host = codeHost(pr?.shape);
 		if (!pr || !remote || !host)
 			return none(
@@ -1347,7 +1491,7 @@ export class PullRequestsService implements OnModuleInit {
 
 	/**
 	 * Issues and PRs by number on a configured repository, for the `#` menu; none
-	 * while "Show pull request status" is off or the host is one PrismaLens cannot read.
+	 * while "Follow pull requests" is off or the host is one PrismaLens cannot read.
 	 */
 	async findWorkItems(repositoryId: string, n: number): Promise<WorkItem[]> {
 		const at = await this.workTarget(repositoryId);
@@ -1455,7 +1599,23 @@ function keptFrom(
 	detail: PrDetail,
 	now: PrDetail,
 	headSha: string | null,
+	before: PrDetail,
 ): PrDetail {
+	const threads = detail.reviewThreads?.map((thread) => {
+		const current = now.reviewThreads?.find((t) => t.id === thread.id);
+		const original = before.reviewThreads?.find((t) => t.id === thread.id);
+		if (
+			current &&
+			now.account === detail.account &&
+			current.resolved !== original?.resolved
+		)
+			return {
+				...thread,
+				resolved: current.resolved,
+				canResolve: current.canResolve,
+			};
+		return thread;
+	});
 	const logs = [
 		...(detail.checkLogs ?? []),
 		...(now.checkLogs ?? []).filter(
@@ -1466,6 +1626,7 @@ function keptFrom(
 	].slice(0, PR_CHECK_LOGS_MAX);
 	return {
 		...detail,
+		...(threads ? { reviewThreads: threads } : {}),
 		...(now.own ? { own: now.own } : {}),
 		...(now.reruns ? { reruns: now.reruns } : {}),
 		...(logs.length ? { checkLogs: logs } : {}),

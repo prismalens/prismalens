@@ -17,7 +17,11 @@ export type LinkPlace =
 	| { to: "tab"; href: string };
 
 /** The desktop app's own view takes this machine's pages, and a page the agent served. */
-export function placeOf(target: LinkTarget, desktop: boolean): LinkPlace {
+export function placeOf(
+	target: LinkTarget,
+	desktop: boolean,
+	prLinks?: "panel" | "browser",
+): LinkPlace {
 	switch (target.type) {
 		case "file":
 			// A cited file opens in the Files tab at its line; Show changes moves to the diff (#1101 category 21).
@@ -32,6 +36,8 @@ export function placeOf(target: LinkTarget, desktop: boolean): LinkPlace {
 		case "diff":
 			return { to: "panel", search: { panel: "changes" } };
 		case "pull_request":
+			if (prLinks === "browser")
+				return { to: "tab", href: target.pullRequest.url };
 			return {
 				to: "panel",
 				search: {
@@ -55,8 +61,12 @@ export function placeOf(target: LinkTarget, desktop: boolean): LinkPlace {
 }
 
 /** The address a Ctrl or Cmd click opens in a new tab. */
-export function hrefOf(target: LinkTarget, threadPath: string): string {
-	const place = placeOf(target, false);
+export function hrefOf(
+	target: LinkTarget,
+	threadPath: string,
+	prLinks?: "panel" | "browser",
+): string {
+	const place = placeOf(target, false, prLinks);
 	switch (place.to) {
 		case "panel": {
 			const q = new URLSearchParams(

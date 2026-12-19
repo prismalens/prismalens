@@ -48,6 +48,7 @@ export function checkIdent(run: {
 function canonical(ref: FixRef): FixRef {
 	return {
 		prId: ref.prId,
+		...(ref.prUrl ? { prUrl: ref.prUrl } : {}),
 		headSha: ref.headSha,
 		items: [...ref.items]
 			.map((i) => ({ kind: i.kind, ident: i.ident }))

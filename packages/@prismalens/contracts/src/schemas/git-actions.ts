@@ -9,14 +9,18 @@ export const CreatePrSchema = z.object({
 	body: z.string().max(65000).default(""),
 	base: ref,
 	head: ref,
-	draft: z.boolean().default(false),
+	draft: z.boolean().optional(),
 	labels: z.array(ref).max(50).default([]),
 	repository: ref.optional(),
 });
 export type CreatePr = z.output<typeof CreatePrSchema>;
 export const GitCommandSchema = z
 	.discriminatedUnion("action", [
-		z.object({ action: z.literal("preview"), publish: z.boolean().optional() }),
+		z.object({
+			action: z.literal("preview"),
+			createPr: z.boolean().optional(),
+			publish: z.boolean().optional(),
+		}),
 		z.object({
 			action: z.literal("publish"),
 			host: z.enum(["github.com", "gitlab.com"]),
@@ -90,6 +94,7 @@ export const GitResultSchema = z.object({
 			body: z.string(),
 			host: z.string().optional(),
 			destination: z.string(),
+			prDraft: z.boolean().optional(),
 			accounts: z
 				.array(
 					z.object({

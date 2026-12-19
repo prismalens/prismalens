@@ -56,6 +56,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 		expect(SETTINGS_SECTIONS.map((s) => s.label)).toEqual([
 			"General",
 			"Projects",
+			"Pull requests",
 			"Triggers",
 			"Models",
 			"Permissions",
@@ -75,6 +76,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 		expect(SETTINGS_SECTIONS.map((s) => s.tab)).toEqual([
 			"general",
 			"projects",
+			"pullRequests",
 			"triggers",
 			"models",
 			"permissions",
@@ -95,10 +97,11 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 });
 
 describe("the folded settings list (#1101 cat 18)", () => {
-	it("lists twelve entries beside each page", () => {
+	it("lists thirteen entries beside each page", () => {
 		expect(SETTINGS_NAV.map((n) => n.label)).toEqual([
 			"General",
 			"Projects",
+			"Pull requests",
 			"Triggers",
 			"Agents",
 			"Models",
@@ -117,8 +120,10 @@ describe("the folded settings list (#1101 cat 18)", () => {
 		expect(pages.sort()).toEqual(SETTINGS_SECTIONS.map((s) => s.tab).sort());
 	});
 
-	it("gives Projects and Triggers their own entries, with no pages under them", () => {
+	it("gives Projects, Pull requests and Triggers their own entries, with no pages under them", () => {
 		expect(navOf("projects")?.label).toBe("Projects");
+		expect(navOf("pullRequests")?.label).toBe("Pull requests");
+		expect(navOf("pullRequests")?.pages).toBeUndefined();
 		expect(navOf("triggers")?.label).toBe("Triggers");
 		expect(navOf("projects")?.pages).toBeUndefined();
 		expect(navOf("triggers")?.pages).toBeUndefined();

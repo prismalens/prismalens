@@ -15,6 +15,7 @@ import { PrView } from "./PrView";
 import {
 	checksCount,
 	checksLine,
+	checksTitle,
 	noRunsText,
 	PR_TONE_WORD,
 	type PrWatch,
@@ -78,6 +79,33 @@ describe("checksCount (#1024)", () => {
 		[{ state: "unknown" as const, total: 5, failed: 1, pending: 0 }, null],
 	] as const)("checksCount of %j returns %s", (checks, expected) => {
 		expect(checksCount(checks as PrChecks)).toBe(expected);
+	});
+});
+
+describe("checksTitle: skipped, cancelled and manual waits", () => {
+	it("names skipped and cancelled checks beside the passing count", () => {
+		expect(
+			checksTitle({
+				state: "passing",
+				total: 3,
+				failed: 0,
+				pending: 0,
+				skipped: 1,
+				cancelled: 1,
+			}),
+		).toBe("1 of 3 checks passing · 1 skipped · 1 cancelled");
+	});
+
+	it("shows a manual wait as waiting, not running", () => {
+		expect(
+			checksTitle({
+				state: "pending",
+				total: 1,
+				failed: 0,
+				pending: 1,
+				waiting: 1,
+			}),
+		).toBe("0 of 1 checks passing · 1 waiting");
 	});
 });
 
@@ -219,7 +247,7 @@ describe("PrView (sheet §4)", () => {
 		expect(q('[data-testid="pr-review"]')?.textContent).toBe("Approved");
 	});
 
-	it("lists checks failing first, opens the first failing one, and keeps the others one line", async () => {
+	it("lists checks failing first, then pending ones visible, and folds the rest into one line that excludes the visible waits", async () => {
 		const pr: PullRequestView = {
 			...basePr,
 			checks: { state: "failing", total: 3, failed: 1, pending: 1 },
@@ -230,14 +258,14 @@ describe("PrView (sheet §4)", () => {
 			],
 		};
 		await show(<PrView pr={pr} />);
-		// #1176 D2: the others fold under one line until it is opened.
+		// Pending runs show right after the failures; only the passing ones fold, and the count leaves out the visible wait.
 		const states = () =>
 			Array.from(qa('[data-testid="pr-check-run"]'), (r) =>
 				r.getAttribute("data-state"),
 			);
-		expect(states()).toEqual(["failing"]);
+		expect(states()).toEqual(["failing", "pending"]);
 		expect(q('[data-testid="pr-others-line"]')?.textContent).toBe(
-			"2 other checks",
+			"1 other check",
 		);
 		await act(async () => {
 			q<HTMLButtonElement>('[data-testid="pr-others-line"]')?.click();

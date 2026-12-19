@@ -30,7 +30,7 @@ type ChipPr = Pick<PullRequest, "id" | "number" | "tone" | "checks"> &
 		Pick<PullRequest, "host" | "url" | "repo" | "headSha" | "reviewThreads">
 	>;
 
-const prCtx = (
+export const prCtx = (
 	ask: ReturnType<typeof useAgentRequest>,
 	pr: ChipPr,
 	onOpen: (prId: string) => void,
@@ -83,6 +83,7 @@ export function PrSurface({
 const PART_TONE = {
 	danger: "text-danger",
 	running: "text-text-2",
+	quiet: "text-text-3",
 	ok: "text-text-2",
 } as const;
 

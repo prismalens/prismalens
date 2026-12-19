@@ -156,6 +156,7 @@ const readBitbucket: CodeHostAdapter["read"] = (req, repo, n, cache) =>
 			checks: NO_CHECKS,
 			conflicts: null,
 			detail: {
+				complete: false,
 				...branchPair(headRef, baseRef),
 				...(author ? { author } : {}),
 			},

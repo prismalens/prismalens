@@ -1939,7 +1939,7 @@ export class PrSubscriptionsService implements OnModuleInit, OnModuleDestroy {
 			return {
 				error: "disabled",
 				message:
-					'"Show pull request status" is off in Settings, so PrismaLens reads no PR events.',
+					'"Follow pull requests" is off in Settings, so PrismaLens reads no PR events.',
 				next: "Ask the user to turn it on, or carry on without a subscription.",
 			};
 		const thread = await this.threadRow(threadId);

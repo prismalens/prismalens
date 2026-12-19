@@ -280,14 +280,15 @@ async function openAndAssertPr(
 	}
 	expect(res.status(), await res.text()).toBe(200);
 	const pr: PullRequest = await res.json();
-	expect(pr).toMatchObject({ number: NUMBER, url });
+	const canonicalUrl = url.toLowerCase();
+	expect(pr).toMatchObject({ number: NUMBER, url: canonicalUrl });
 	await page.reload();
 	await page.getByTestId("panel-toggle").click();
 	await page.getByTestId("pr-row").getByRole("button").click();
 	await expect(page.getByTestId("pr-view-title")).toHaveText(HOSTED_TITLE);
 	await expect(
 		page.getByRole("link", { name: "Open on the host" }),
-	).toHaveAttribute("href", url);
+	).toHaveAttribute("href", canonicalUrl);
 	await page.getByTestId("pr-view-back").click();
 }
 
@@ -314,7 +315,10 @@ async function assertStaleRemote(page: Page, id: string, firstUrl: string) {
 	await advanceBasicJourneyClock(stackWorkspace(), REMOTES_CACHE_MS);
 	const accepted = await link(url);
 	expect(accepted.status(), await accepted.text()).toBe(200);
-	expect(await accepted.json()).toMatchObject({ number: NUMBER, url });
+	expect(await accepted.json()).toMatchObject({
+		number: NUMBER,
+		url: url.toLowerCase(),
+	});
 }
 
 async function assertFolderOpen(page: Page, id: string, dir: string) {
