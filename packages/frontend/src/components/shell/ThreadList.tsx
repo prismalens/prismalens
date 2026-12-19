@@ -143,7 +143,9 @@ export function unitRow(unit: ThreadUnit): ThreadRow {
 	const origin: TriggerKind = first.scheduleId ? "schedule" : "you";
 	const service = first.serviceName ?? first.projectName;
 	const title =
-		first.title?.trim() || (first.kind === "chat" ? "Thread" : "Run");
+		first.title?.trim() ||
+		unit.incident?.title ||
+		(first.kind === "chat" ? "Thread" : "Run");
 	return {
 		key: `t-${first.id}`,
 		title,
@@ -659,6 +661,8 @@ function StartedByFilter({
 }
 
 export function isOn(r: ThreadRow, pathname: string, investigation?: string) {
+	const incidentId = r.thread.incidentId;
+	if (incidentId) return pathname.startsWith(`/incidents/${incidentId}`);
 	const id = r.thread.id;
 	return (
 		pathname === `/threads/${id}` ||

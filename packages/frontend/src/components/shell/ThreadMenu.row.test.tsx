@@ -41,6 +41,7 @@ const thread = (over: Partial<MenuThread> = {}): MenuThread => ({
 	id: "t-1",
 	title: "Thread",
 	status: "completed",
+	incidentId: null,
 	scheduleId: null,
 	repositoryId: null,
 	settledAt: null,

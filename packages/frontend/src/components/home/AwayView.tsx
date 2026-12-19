@@ -117,6 +117,8 @@ export function AwayDigest() {
 
 export interface DigestLine {
 	id: string;
+	/** A case's thread opens on its conversation until that route goes. */
+	incidentId: string | null;
 	title: string;
 	status: ThreadStatus;
 	detail: string | null;
@@ -133,6 +135,7 @@ export function digestLines(data: AwayData): DigestLine[] {
 			return [
 				{
 					id: thread.id,
+					incidentId: thread.incident?.id ?? null,
 					title: threadName(thread),
 					status: kindStatus(lead.kind, lead.status ?? thread.status),
 					detail: eventWords(lead).detail,
@@ -194,7 +197,11 @@ export function AwayDigestCard({
 					<li key={l.id}>
 						{/* The thread opens at its first unseen event, which is this change. */}
 						<Link
-							{...threadLink({ id: l.id })}
+							{...threadLink({
+								id: l.id,
+								incidentId: l.incidentId,
+								scheduleId: null,
+							})}
 							className="-mx-1.5 grid min-w-0 grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)_auto] items-center gap-2 rounded-control px-1.5 py-0.5 text-meta outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]"
 							data-testid="away-line"
 							data-state={l.status}

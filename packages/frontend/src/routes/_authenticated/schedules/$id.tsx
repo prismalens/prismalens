@@ -330,7 +330,9 @@ function LatestNote({
 					: ""}
 				<div className="mt-2 flex flex-wrap gap-2">
 					<Button variant="secondary" asChild>
-						<Link {...threadLink(tick.run)}>Open the run</Link>
+						<Link {...threadLink({ ...tick.run, scheduleId: null })}>
+							Open the run
+						</Link>
 					</Button>
 					{canEdit && (
 						<Button variant="ghost" onClick={onRun}>
@@ -455,7 +457,11 @@ function TickRow({
 						</Link>
 					) : (
 						<Link
-							{...threadLink({ id: line.link.id })}
+							{...threadLink({
+								id: line.link.id,
+								incidentId: tick.run?.incidentId ?? null,
+								scheduleId: null,
+							})}
 							className="inline-flex min-h-8 items-center text-meta text-text-2 hover:text-text-1 max-sm:min-h-11"
 						>
 							{line.link.label}

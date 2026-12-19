@@ -66,6 +66,7 @@ export type MenuThread = Pick<
 	| "id"
 	| "title"
 	| "status"
+	| "incidentId"
 	| "scheduleId"
 	| "repositoryId"
 	| "settledAt"
@@ -75,6 +76,18 @@ export type MenuThread = Pick<
 	Partial<
 		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt">
 	>;
+
+/** Why an item cannot run now, or null when it can. */
+export function disabledWhy(
+	t: MenuThread,
+	item: "fork" | "archive",
+): string | null {
+	if (item === "fork")
+		return t.incidentId ? "Incident threads fork from their page" : null;
+	return isWorkflowLive(t.status) && !t.archivedAt
+		? "Stop the run first"
+		: null;
+}
 
 /** What Settle ends, before it runs (#1101 category 2): "Ends 2 watches, 1 schedule and 3 worktrees". */
 export function settlePreviewLine(p: SettlePreview): string {
@@ -192,7 +205,7 @@ export function useThreadCtx(
 				}),
 		);
 	};
-	const standalone = !thread.scheduleId;
+	const standalone = !thread.incidentId && !thread.scheduleId;
 	const ctx: ThreadCtx = {
 		rename: done(() => (onRename ? onRename() : setRenaming(thread))),
 		nameAgain: done(() => {
@@ -320,7 +333,12 @@ export function useThreadCtx(
 
 /** The thread's absolute link, where its route lives. */
 export function threadUrl(t: MenuThread): string {
-	return `${window.location.origin}/threads/${threadLink(t).params.id}`;
+	const l = threadLink(t);
+	const path =
+		l.to === "/threads/$id"
+			? `/threads/${l.params.id}`
+			: `/incidents/${l.params.id}/conversation?thread=${l.search.thread}`;
+	return `${window.location.origin}${path}`;
 }
 
 /** The ⋯ trigger and its kit menu (220 px, down from the trigger). */

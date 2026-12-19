@@ -88,7 +88,7 @@ vi.mock("@/components/shell/LayoutToggles", () => ({
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-it("links every scheduled run to its thread page", async () => {
+it("links scheduled runs to their incident conversation or their thread", async () => {
 	const container = document.createElement("div");
 	document.body.appendChild(container);
 	const root = createRoot(container);
@@ -98,7 +98,10 @@ it("links every scheduled run to its thread page", async () => {
 	const rows = container.querySelectorAll('[data-testid="schedule-tick"]');
 	expect(
 		Array.from(rows, (row) => row.querySelector("a")?.getAttribute("href")),
-	).toEqual(["/threads/run-1", "/threads/run-2"]);
+	).toEqual([
+		"/incidents/incident-1/conversation?thread=run-1",
+		"/threads/run-2",
+	]);
 	await act(async () => root.unmount());
 	container.remove();
 });
