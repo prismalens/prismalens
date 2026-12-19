@@ -22,6 +22,7 @@ import type {
 	PrChecks,
 	PrDetail,
 	PrFiles,
+	PrFinishInput,
 	PrRerunInput,
 	PrRerunResult,
 	PrReviewReply,
@@ -46,6 +47,7 @@ import {
 	PrReviewSchema,
 	PrSourceSchema,
 	PrStateSchema,
+	prFinishActions,
 	prHostTerms,
 	prTone,
 	RunWorkspaceSchema,
@@ -54,7 +56,9 @@ import type { PullRequest as PullRequestRow } from "@prismalens/database";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import * as clock from "../../core/clock.js";
 import { GitFailure } from "../../core/harness/git-failure.js";
+import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
 	EVENT_BUS,
 	type EventBus,
@@ -103,7 +107,10 @@ import {
 	remoteOf,
 	trustedRemote,
 } from "./pr-url.js";
-import { readThreadContextSettings } from "./thread-context-settings.js";
+import {
+	effectivePrSettings,
+	readThreadContextSettings,
+} from "./thread-context-settings.js";
 import { byNumber, search, workApiBase, workHostOf } from "./work-items.js";
 
 /** The fetch PR reads use; tests hand in recorded host answers. */
@@ -306,6 +313,7 @@ export class PullRequestsService implements OnModuleInit {
 		@Optional() @Inject(PR_FETCH) private readonly fetchImpl?: typeof fetch,
 		@Optional() private readonly images?: ImagesService,
 		@Optional() @Inject(EVENT_BUS) private readonly bus?: EventBus,
+		@Optional() private readonly dispatch?: DispatchService,
 	) {}
 
 	/** A row as a read shows it, its avatars through the image proxy (#1024). */
@@ -314,6 +322,9 @@ export class PullRequestsService implements OnModuleInit {
 	}
 
 	onModuleInit(): void {
+		this.dispatch?.onRunSettled(async (id) => {
+			await this.settleMerged(id);
+		});
 		this.investigations.onEventsAppended((id, events) =>
 			this.readAgentEvents(id, events),
 		);
@@ -371,6 +382,13 @@ export class PullRequestsService implements OnModuleInit {
 				message: `That ${prHostTerms(pr.shape).changeRequest} is not on a repository PrismaLens knows. Add the repository first.`,
 			});
 		const row = await this.store(investigationId, pr, remote, source);
+		if (selected)
+			await this.withPrRow(row.id, (now) =>
+				this.prisma.pullRequest.update({
+					where: { id: row.id },
+					data: { detail: JSON.stringify({ ...now, openedHere: true }) },
+				}),
+			);
 		// The link is stored either way; only "Follow pull requests" lets it reach the host.
 		if (!(await readThreadContextSettings(this.prisma)).prStatus)
 			return this.view(row);
@@ -580,6 +598,8 @@ export class PullRequestsService implements OnModuleInit {
 						}),
 					),
 				);
+				if (read.state === "merged" || read.state === "closed")
+					await this.afterHostEnd(row, read);
 			} catch (e) {
 				this.logger.warn(
 					`Could not read ${pr.host} ${pr.repo}#${pr.number}: ${e instanceof Error ? e.message : String(e)}`,
@@ -661,6 +681,8 @@ export class PullRequestsService implements OnModuleInit {
 					},
 				}),
 			);
+		if (read.state === "merged" || read.state === "closed")
+			for (const row of rows) await this.afterHostEnd(row, read);
 		const viewer = detail.account ?? null;
 		const own = rows.flatMap(
 			(r) =>
@@ -813,6 +835,7 @@ export class PullRequestsService implements OnModuleInit {
 	async requestFn(
 		base: string,
 		remote: Remote,
+		requireSignIn = false,
 	): Promise<AuthenticatedRequestFn> {
 		const credential = await this.credentialFor(remote);
 		if (
@@ -825,6 +848,10 @@ export class PullRequestsService implements OnModuleInit {
 			"https://" + remote.host + "/",
 			"bearer",
 		);
+		if (requireSignIn && !authorization)
+			throw new ORPCError("FORBIDDEN", {
+				message: "Reconnect your Git host account.",
+			});
 		return sourceRequestFn(
 			base,
 			{
@@ -1188,6 +1215,239 @@ export class PullRequestsService implements OnModuleInit {
 			unavailable: read.unavailable,
 			fetchedAt: clock.date().toISOString(),
 		};
+	}
+
+	private readonly finishQueue = keyedQueue();
+
+	async finish(
+		input: PrFinishInput,
+	): Promise<{ state: "confirmed" | "uncertain" }> {
+		const {
+			id,
+			prId,
+			headSha,
+			action,
+			method,
+			baseRef,
+			account,
+			confirmKey: key,
+		} = input;
+		const where = { id: prId, investigationId: id };
+		const link = await this.prisma.pullRequest.findFirst({ where });
+		if (!link)
+			throw new ORPCError("NOT_FOUND", { message: "Pull request not found." });
+		return this.finishQueue(link.url, async () => {
+			const row = await this.prisma.pullRequest.findFirst({ where });
+			const pr = row && parsePrUrl(row.url);
+			const remote = pr && linkedRemote(pr, await this.remotes(), row);
+			const host = codeHost(pr?.shape);
+			const denied = () =>
+				new ORPCError("FORBIDDEN", {
+					message: "Check your Git host account and merge permissions.",
+				});
+			const conflict = () =>
+				new ORPCError("CONFLICT", {
+					message: "The pull request changed. Refresh and confirm again.",
+				});
+			if (!row || !pr || !remote || !host?.finish) throw denied();
+			const saved = parseDetail(row.detail);
+			const signature = JSON.stringify([
+				headSha,
+				baseRef,
+				account,
+				action,
+				method,
+			]);
+			const prior = saved.finishReceipt;
+			if (
+				!(await readThreadContextSettings(this.prisma)).prStatus ||
+				saved.account !== account ||
+				saved.stale ||
+				saved.complete === false
+			)
+				throw denied();
+			if (prior?.key === key) {
+				if (prior.signature !== signature) throw conflict();
+				if (prior.confirmed) return { state: "confirmed" };
+			}
+			const base = host.apiBase(pr.host);
+			const req = await this.requestFn(base, remote, true);
+			if ((await host.readViewer(req, {})) !== account) throw denied();
+			const live = await host.read(req, pr.repo, pr.number, {});
+			if (
+				live.headSha !== headSha ||
+				live.detail.baseRef !== baseRef ||
+				row.headSha !== headSha
+			)
+				throw conflict();
+			const detail = {
+				...live.detail,
+				account,
+				complete:
+					live.detail.complete !== false &&
+					live.checks.state !== "unknown" &&
+					!!live.detail.mergeState &&
+					live.detail.mergeState !== "unknown",
+			};
+			if (
+				live.state === "closed" ||
+				(live.state === "merged" && action !== "merge")
+			)
+				throw conflict();
+			const done =
+				action === "merge"
+					? live.state === "merged"
+					: action === "ready"
+						? live.state === "open"
+						: live.detail.autoMerge === (action === "enable");
+			const record = async (confirmed: boolean, clear = false) =>
+				this.rowQueue(prId, async () => {
+					const current = await this.prisma.pullRequest.findFirst({ where });
+					if (!current || current.headSha !== headSha) throw conflict();
+					const next = {
+						...parseDetail(current.detail),
+						...detail,
+						stale: false,
+						...(confirmed && action === "merge" && saved.openedHere
+							? { settlePending: true }
+							: {}),
+						finishReceipt: clear ? undefined : { key, signature, confirmed },
+					};
+					if (confirmed && (action === "enable" || action === "disable"))
+						next.autoMerge = action === "enable";
+					await this.prisma.pullRequest.update({
+						where: { id: prId },
+						data: {
+							detail: JSON.stringify(next),
+							checks: JSON.stringify(live.checks),
+							review: live.review,
+							conflicts: live.conflicts,
+							...(confirmed
+								? {
+										state: action === "merge" ? "merged" : "open",
+										fetchedAt: clock.date(),
+									}
+								: {}),
+						},
+					});
+				});
+			if (!done && row.state === "merged") throw conflict();
+			if (!done) {
+				if (
+					prior &&
+					!prior.confirmed &&
+					prior.signature === signature &&
+					prior.key === key
+				)
+					return { state: "uncertain" };
+				if (
+					!prFinishActions({
+						...live,
+						...detail,
+						headRef: detail.headRef,
+						headRepo: detail.headRepo,
+						baseRef,
+					}).includes(action) ||
+					(action !== "ready" && !detail.mergeMethods?.includes(method))
+				)
+					throw denied();
+				await record(false);
+				try {
+					await host.finish(req, pr.repo, pr.number, input, detail, base);
+				} catch (error) {
+					if (
+						!(error instanceof HostWriteError) ||
+						error.failure === "unreachable"
+					)
+						return { state: "uncertain" };
+					await record(false, true);
+					throw new ORPCError(
+						error.status === 409
+							? "CONFLICT"
+							: error.status === 429
+								? "TOO_MANY_REQUESTS"
+								: "FORBIDDEN",
+						{ message: error.message },
+					);
+				}
+			}
+			await record(true);
+			liveChanges.noteTopic("threads");
+			if (action === "merge") await this.settleMerged(id);
+			return { state: "confirmed" };
+		});
+	}
+
+	private async afterHostEnd(row: PullRequestRow, read: HostRead) {
+		const old = parseDetail(row.detail);
+		if (
+			read.state === "merged" &&
+			row.state !== "merged" &&
+			old.openedHere &&
+			row.headSha === read.headSha
+		) {
+			await this.withPrRow(row.id, (now) =>
+				this.prisma.pullRequest.update({
+					where: { id: row.id },
+					data: { detail: JSON.stringify({ ...now, settlePending: true }) },
+				}),
+			);
+		}
+		await this.settleMerged(row.investigationId);
+	}
+
+	private async settleMerged(id: string) {
+		const rows = await this.rows(id);
+		const owner = rows.find(
+			(r) => r.state === "merged" && parseDetail(r.detail).settlePending,
+		);
+		if (
+			!owner ||
+			rows.some((r) => r.state !== "merged" && r.state !== "closed")
+		)
+			return;
+		const settings = await readThreadContextSettings(this.prisma);
+		if (
+			!effectivePrSettings(settings, owner.repositoryId ?? undefined).prSettle
+		)
+			return;
+		const thread = await this.prisma.investigation.findUnique({
+			where: { id },
+		});
+		if (
+			!thread ||
+			thread.settledAt ||
+			!["completed", "failed", "cancelled"].includes(thread.status)
+		)
+			return;
+		const changed = await this.prisma.investigation.updateMany({
+			where: {
+				id,
+				status: thread.status,
+				updatedAt: thread.updatedAt,
+				pullRequests: { none: { state: { notIn: ["merged", "closed"] } } },
+			},
+			data: { settledAt: clock.date() },
+		});
+		if (changed.count) liveChanges.noteTopic("threads");
+		if (changed.count)
+			for (const r of rows.filter((r) => parseDetail(r.detail).settlePending)) {
+				await this.rowQueue(r.id, async () => {
+					const current = await this.prisma.pullRequest.findFirst({
+						where: { id: r.id, investigationId: id },
+					});
+					if (current)
+						await this.prisma.pullRequest.update({
+							where: { id: r.id },
+							data: {
+								detail: JSON.stringify({
+									...parseDetail(current.detail),
+									settlePending: undefined,
+								}),
+							},
+						});
+				});
+			}
 	}
 
 	/**
@@ -1628,6 +1888,9 @@ function keptFrom(
 		...detail,
 		...(threads ? { reviewThreads: threads } : {}),
 		...(now.own ? { own: now.own } : {}),
+		...(now.openedHere ? { openedHere: true } : {}),
+		...(now.settlePending ? { settlePending: true } : {}),
+		...(now.finishReceipt ? { finishReceipt: now.finishReceipt } : {}),
 		...(now.reruns ? { reruns: now.reruns } : {}),
 		...(logs.length ? { checkLogs: logs } : {}),
 	};

@@ -11,9 +11,14 @@ function matches(row: Row, where: Row = {}): boolean {
 	return Object.entries(where).every(([k, v]) => {
 		if (v && typeof v === "object" && "in" in (v as Row))
 			return (v as { in: unknown[] }).in.includes(row[k]);
+		if (v && typeof v === "object" && "notIn" in (v as Row))
+			return !(v as { notIn: unknown[] }).notIn.includes(row[k]);
 		return row[k] === v;
 	});
 }
+
+/** `where.pullRequests.none`: no PR linked to the investigation matches the filter. */
+type PrRelation = { none?: Row };
 
 /** The Prisma calls the PR service and link resolver make, over arrays. */
 export function fakeDb(seed: {
@@ -40,9 +45,21 @@ export function fakeDb(seed: {
 			findUnique: async ({ where }: { where: Row }) =>
 				investigations.find((r) => matches(r, where)) ?? null,
 			updateMany: async ({ where, data }: { where: Row; data: Row }) => {
+				const { pullRequests: relation, ...own } = where;
+				const none = (relation as PrRelation | undefined)?.none;
 				let count = 0;
 				for (const r of investigations)
-					if (matches(r, where)) {
+					if (
+						matches(r, own) &&
+						!(
+							none &&
+							prs.some(
+								(p) =>
+									p.investigationId === r.id &&
+									matches(p as unknown as Row, none),
+							)
+						)
+					) {
 						Object.assign(r, data);
 						count++;
 					}

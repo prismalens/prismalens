@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { PrCheckLog, PrCheckRun, ThreadLink } from "@prismalens/contracts";
+import type {
+	PrCheckLog,
+	PrCheckRun,
+	PrReviewThread,
+	ThreadLink,
+} from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { onCompose } from "@/lib/compose";
@@ -14,7 +19,7 @@ import {
 import { SendTurn } from "../send-turn";
 import { PrView } from "./PrView";
 import type { PullRequestView } from "./PullRequests";
-import { checkFixMessage } from "./pr-fix";
+import { checkFixMessage, reviewFixMessage } from "./pr-fix";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -439,5 +444,145 @@ describe("PrView fix request on a failing check", () => {
 		off();
 		expect(drafted).toEqual([checkFixMessage(pr, run, log)]);
 		expect(send).not.toHaveBeenCalled();
+	});
+});
+
+describe("PrView Ask appends to the draft (PRVIEW write)", () => {
+	const run: PrCheckRun = { id: "run-1", name: "typecheck", state: "failing" };
+	const log = keptLog("run-1");
+	const checkPr: PullRequestView = {
+		...basePr,
+		id: "pr-append-check",
+		checks: { state: "failing", total: 1, failed: 1, pending: 0 },
+		checkRuns: [run],
+		checkLogs: [log],
+	};
+	const reviewPr: PullRequestView = {
+		...basePr,
+		id: "pr-append-review",
+		checks: { state: "passing", total: 1, failed: 0, pending: 0 },
+		reviewThreads: [
+			{
+				id: "t-open",
+				path: "src/open.ts",
+				line: 15,
+				author: "bob",
+				resolved: false,
+				outdated: false,
+				excerpt: "Please fix",
+				replies: 0,
+			},
+		],
+	};
+	const click = (testId: string) =>
+		act(async () => {
+			container
+				.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
+				?.click();
+		});
+
+	async function open(pr: PullRequestView, tab?: "reviews") {
+		const send = vi.fn(() => Promise.resolve());
+		const onAppend = vi.fn();
+		const drafted: string[] = [];
+		const off = onCompose((t) => drafted.push(t));
+		await show(
+			<SendTurn.Provider value={send}>
+				<PrView
+					pr={pr}
+					own
+					threadId="thread-1"
+					initialTab={tab}
+					onAppend={onAppend}
+				/>
+			</SendTurn.Provider>,
+		);
+		return { send, onAppend, drafted, off };
+	}
+
+	it("a failing check's Ask the agent to fix appends its fix prompt once, sends nothing and replaces no draft", async () => {
+		const { send, onAppend, drafted, off } = await open(checkPr);
+		await click("pr-fix-check");
+		off();
+		expect(onAppend.mock.calls).toEqual([[checkFixMessage(checkPr, run, log)]]);
+		expect(send).not.toHaveBeenCalled();
+		expect(drafted).toEqual([]);
+	});
+
+	it("a double click on a check's Ask appends once", async () => {
+		const { onAppend, off } = await open(checkPr);
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="pr-fix-check"]')
+				?.click();
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="pr-fix-check"]')
+				?.click();
+		});
+		off();
+		expect(onAppend.mock.calls).toEqual([[checkFixMessage(checkPr, run, log)]]);
+	});
+
+	it("an open review thread's Ask the agent to fix appends its fix prompt once, sends nothing and replaces no draft", async () => {
+		const { send, onAppend, drafted, off } = await open(reviewPr, "reviews");
+		await act(async () =>
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="pr-review-toggle"]')
+				?.click(),
+		);
+		await click("pr-fix-review");
+		off();
+		expect(onAppend.mock.calls).toEqual([
+			[
+				reviewFixMessage(
+					reviewPr,
+					reviewPr.reviewThreads?.[0] as PrReviewThread,
+				),
+			],
+		]);
+		expect(send).not.toHaveBeenCalled();
+		expect(drafted).toEqual([]);
+	});
+
+	it("returning to a PR opens the tab last chosen, not the default", async () => {
+		const pr: PullRequestView = {
+			...reviewPr,
+			id: "pr-remembered-tab",
+			checkRuns: [run],
+			checkLogs: [log],
+		};
+		await show(<PrView pr={pr} />);
+		expect(
+			container
+				.querySelector('[data-testid="pr-tab-checks"]')
+				?.getAttribute("data-state"),
+		).toBe("active");
+		const reviews = container.querySelector<HTMLElement>(
+			'[data-testid="pr-tab-reviews"]',
+		);
+		await act(async () => {
+			reviews?.dispatchEvent(
+				new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+			);
+			reviews?.click();
+		});
+		expect(
+			container
+				.querySelector('[data-testid="pr-tab-reviews"]')
+				?.getAttribute("data-state"),
+		).toBe("active");
+
+		await show(<div />);
+		await show(<PrView pr={pr} />);
+		expect(
+			container
+				.querySelector('[data-testid="pr-tab-reviews"]')
+				?.getAttribute("data-state"),
+		).toBe("active");
+		expect(
+			container
+				.querySelector('[data-testid="pr-tab-checks"]')
+				?.getAttribute("data-state"),
+		).toBe("inactive");
 	});
 });

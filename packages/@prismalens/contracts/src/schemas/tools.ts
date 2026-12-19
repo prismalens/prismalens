@@ -375,6 +375,24 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
+		name: "pl_pr_update",
+		access: "act",
+		title: "Update a pull request",
+		describe: withRules(
+			"Use it to re-run one failed check, reply to a conversation, resolve it or reopen it. Get the item ids and account from pl_pr_link. Reuse the same key on retry. Confirm the exact reply or action first.",
+			"merging: use pl_pr_finish.",
+		),
+	}),
+	defineTool({
+		name: "pl_pr_finish",
+		access: "act",
+		title: "Finish a pull request",
+		describe: withRules(
+			"Use it to merge, enable or disable auto-merge, or mark a draft ready. Use pl_pr_link for the PR id, account, head SHA, target and allowed methods. Confirm the target and method with the user first. Use a new UUID confirmKey per confirmation and reuse it on retry.",
+			"a changed revision or missing permission: refresh and ask again.",
+		),
+	}),
+	defineTool({
 		name: "pl_pr_link",
 		access: "record",
 		title: "Link a pull request",

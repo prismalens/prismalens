@@ -205,6 +205,12 @@ async function fakeGithub(
 			status,
 			headers: { "content-type": "application/json" },
 		});
+	if ((init?.method ?? "GET") === "GET" && url.pathname === "/repos/acme/shop")
+		return json({
+			full_name: "acme/shop",
+			archived: false,
+			permissions: { pull: true, push: true },
+		});
 	const own = await githubActions(url, init, dir, json);
 	if (own) return own;
 	const scripted = await githubPr(url, init, dir);
