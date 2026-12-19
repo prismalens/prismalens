@@ -91,10 +91,10 @@ beforeEach(async () => {
 	root = createRoot(container);
 	await act(async () => root.render(<Page />));
 	// The dock is a lazy part: wait for its real body to replace the placeholder.
-	await vi.waitFor(() => {
-		if (!container.querySelector('[data-testid="limit-dock-switch"]'))
-			throw new Error("dock not loaded");
-	});
+	for (let i = 0; i < 50; i++) {
+		if (container.querySelector('[data-testid="limit-dock-switch"]')) break;
+		await act(() => new Promise((r) => setTimeout(r, 20)));
+	}
 });
 
 afterEach(async () => {
@@ -119,6 +119,7 @@ describe("Switch agent on an account stop", () => {
 				new MouseEvent("mousedown", { bubbles: true, cancelable: true }),
 			);
 			trigger.click();
+			await new Promise((r) => setTimeout(r, 0));
 		});
 		const labels = [
 			...document.querySelectorAll(
@@ -132,7 +133,10 @@ describe("Switch agent on an account stop", () => {
 			'[data-testid="limit-dock-switch-agent"]',
 		);
 		expect(item?.textContent).toBe("OpenCode");
-		await act(async () => item?.click());
+		await act(async () => {
+			item?.click();
+			await new Promise((r) => setTimeout(r, 0));
+		});
 		expect(send).toHaveBeenCalledExactlyOnceWith(
 			"Continue where you left off.",
 			{
