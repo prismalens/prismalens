@@ -6,7 +6,7 @@ import type {
 	ChildProcessByStdio,
 	SpawnOptions,
 } from "node:child_process";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import type { Readable, Writable } from "node:stream";
 import which from "which";
 import type { LaunchCommand, LaunchPlan } from "./launch.js";
@@ -22,21 +22,29 @@ export type AgentChild = ChildProcessByStdio<Writable, Readable, Readable>;
 /**
  * Kills `pid`'s whole tree: a POSIX agent leads its own process group, and on
  * Windows taskkill /T reaches the agent behind a `.cmd` shim. False when nothing was signalled.
+ * Windows taskkill runs in the background: it can take seconds on a busy machine, and a
+ * synchronous one held the API's event loop that long. `sync` is for an `exit` listener.
  */
 export function killProcessTree(
 	child: { pid?: number; kill(signal?: NodeJS.Signals): boolean },
 	signal: NodeJS.Signals = "SIGTERM",
 	platform: NodeJS.Platform = process.platform,
+	sync = false,
 ): boolean {
 	if (child.pid !== undefined) {
 		if (platform === "win32") {
-			const res = spawnSync(
-				"taskkill",
-				["/pid", String(child.pid), "/T", "/F"],
-				{
+			const args = ["/pid", String(child.pid), "/T", "/F"];
+			if (!sync) {
+				const killer = spawn("taskkill", args, {
 					windowsHide: true,
-				},
-			);
+					stdio: "ignore",
+				});
+				const fallback = () => child.kill(signal);
+				killer.once("error", fallback);
+				killer.once("exit", (code) => code !== 0 && fallback());
+				return true;
+			}
+			const res = spawnSync("taskkill", args, { windowsHide: true });
 			if (!res.error && res.status === 0) return true;
 		} else {
 			try {
