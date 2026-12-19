@@ -704,7 +704,7 @@ export function ThreadPage({ id }: { id: string }) {
 
 	const { sendMessage } = run;
 	const sendWith = useCallback(
-		(text: string, fields: { model?: string }) =>
+		(text: string, fields: { model?: string; harness?: HarnessId }) =>
 			sendMessage(text, "queue", { kind: "chat", to: fields }),
 		[sendMessage],
 	);

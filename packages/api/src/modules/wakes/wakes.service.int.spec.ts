@@ -619,6 +619,34 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			expect(resumed).toHaveLength(1);
 		});
 
+		it("Try again after an account stop on the first turn re-sends the message alone and records a retry, not a limit reset", async () => {
+			const t = await thread({ status: "failed", error: "Credit balance is too low" });
+			await say(t.id, [{ kind: "operator_message", text: "Add a price formatter.", delivered: true, messageId: "m1" }]);
+			const s = lifecycle();
+			await s.onSettled(t.id, { outcome: "failed", error: "Credit balance is too low" });
+			expect(await s.retryNow(t.id)).toBe(true);
+			expect(resumed).toEqual([
+				{ id: t.id, text: "Add a price formatter.", kind: expect.any(String), session: expect.objectContaining({ cause: "retry" }) },
+			]);
+			expect((await investigations.allEvents(t.id)).filter((e) => e.kind === "resumed")).toEqual([
+				expect.objectContaining({ kind: "resumed", reason: "retry" }),
+			]);
+		});
+
+		it("Try again after an account stop mid-turn says only that it is trying again", async () => {
+			const t = await thread({ status: "failed", error: "Credit balance is too low" });
+			await say(t.id, [
+				{ kind: "operator_message", text: "Add a price formatter.", delivered: true, messageId: "m1" },
+				{ kind: "agent_step", text: "Reading price.js", toolCalls: [] },
+			]);
+			const s = lifecycle();
+			await s.onSettled(t.id, { outcome: "failed", error: "Credit balance is too low" });
+			expect(await s.retryNow(t.id)).toBe(true);
+			expect(resumed.map((r) => r.text)).toEqual([
+				"You stopped on an account problem and the user pressed Try again; nothing was checked. Continue where you left off.\n\nAdd a price formatter.",
+			]);
+		});
+
 	});
 
 	describe("pre-merge re-review (#1024)", () => {

@@ -10,6 +10,7 @@ export interface SessionNames {
 
 const CAUSE_WORDS: Partial<Record<SessionOpening["cause"], string>> = {
 	limit: "after the usage limit reset",
+	retry: "on Try again",
 	wake: "woken by a scheduled wake",
 	compact: "to compact",
 	idle_compact: "to compact",
