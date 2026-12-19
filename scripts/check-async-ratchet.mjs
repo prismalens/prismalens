@@ -67,7 +67,7 @@ export function ratchet({ allowlist, flagged, base, fix }) {
 
 /** Files each rule flags across the scope, ignoring both allowlists. */
 function flaggedNow(lists) {
-	const cfg = join(ROOT, ".async-ratchet.biome.json");
+	const cfg = join(ROOT, `.async-ratchet-${process.pid}.biome.json`);
 	writeFileSync(
 		cfg,
 		JSON.stringify({
@@ -114,23 +114,19 @@ function flaggedNow(lists) {
 	return { sync: [...hits.sync], floating: [...hits.floating] };
 }
 
+/** origin/main's lists; undefined only when main predates the ratchet. Throws if main is unreadable. */
 function baseLists() {
-	try {
-		const base = execFileSync("git", ["merge-base", "HEAD", "origin/main"], {
-			cwd: ROOT,
-			encoding: "utf8",
-		}).trim();
-		return readLists(
-			JSON.parse(
-				execFileSync("git", ["show", `${base}:biome.json`], {
-					cwd: ROOT,
-					encoding: "utf8",
-				}),
-			),
+	const git = (...args) =>
+		execFileSync("git", args, { cwd: ROOT, encoding: "utf8", stdio: "pipe" });
+	const base = git("merge-base", "HEAD", "origin/main").trim();
+	const biome = JSON.parse(git("show", `${base}:biome.json`));
+	if (!biome.plugins?.some((p) => p.path === PLUGIN)) {
+		console.warn(
+			"async ratchet: origin/main has no allowlist yet; add-check skipped",
 		);
-	} catch {
-		return undefined; // no origin/main, or the lists did not exist there yet
+		return undefined;
 	}
+	return readLists(biome);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

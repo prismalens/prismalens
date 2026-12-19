@@ -373,6 +373,7 @@
 				"!packages/api/src/core/harness/agent-instance.service.ts",
 				"!packages/api/src/core/harness/agent-readiness.ts",
 				"!packages/api/src/core/harness/agent-setup.service.ts",
+				"!packages/api/src/core/harness/agent-updates.service.ts",
 				"!packages/api/src/core/harness/copy-index.ts",
 				"!packages/api/src/core/harness/git-spawn.ts",
 				"!packages/api/src/core/harness/harness-models.service.ts",

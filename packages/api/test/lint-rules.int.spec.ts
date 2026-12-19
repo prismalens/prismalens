@@ -83,5 +83,7 @@ it("no-sync-calls flags each sync child process and fs call, not the async forms
 		"sync-calls.ts:5",
 		"sync-calls.ts:6",
 		"sync-calls.ts:7",
+		"sync-calls.ts:8",
+		"sync-calls.ts:9",
 	]);
 });
