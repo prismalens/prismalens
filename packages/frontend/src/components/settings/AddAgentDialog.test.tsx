@@ -451,6 +451,8 @@ describe("Add agent after a reset (#1180)", () => {
 				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
 			);
 		});
+		// The typed command asks before it is dropped.
+		await click("add-agent-dialog-discard-ok");
 		expect(q("add-agent-dialog")).toBeNull();
 		await click("reopen");
 		expect(q("acp-registry")).not.toBeNull();

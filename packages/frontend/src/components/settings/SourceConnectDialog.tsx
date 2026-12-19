@@ -18,17 +18,9 @@ import {
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Check, ExternalLink } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { FormDialog } from "@/components/shared/FormDialog";
 import { MutationError } from "@/components/shared/MutationError";
-import { RingTick, useRingTick } from "@/components/shared/RingTick";
-import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
+import { RingTick } from "@/components/shared/RingTick";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -191,14 +183,6 @@ export function probeWord(r: ProbeReport): Word {
 	return { text: "Failed", tone: "danger" };
 }
 
-/** A save that answered without a connection stored nothing: the mark reads failed. */
-export function saveFailed(m: {
-	error: unknown;
-	data: { connectionId?: string | null } | undefined;
-}): boolean {
-	return !!m.error || (!!m.data && !m.data.connectionId);
-}
-
 const STEPS = ["Kind", "Details", "Test and save"] as const;
 
 /** A code host's declared fields as the form renders them; the secret one is the token. */
@@ -255,12 +239,10 @@ export function SourceConnectDialog({
 	const [report, setReport] = useState<ProbeReport | null>(null);
 	const test = useTestSource();
 	const connect = useConnectSource();
-	const saveRing = useRingTick(connect.isPending, saveFailed(connect));
 	const { toast } = useToast();
 	const nameId = useId();
 	const urlId = useId();
 	const credId = useId();
-	const formId = useId();
 	const kind = SOURCE_KINDS.find((k) => k.id === kindId) ?? SOURCE_KINDS[0];
 	const effectiveKind: SourceCredentialKind = kind.git ? "bearer" : credKind;
 	const host = hostOfUrl(url);
@@ -324,20 +306,20 @@ export function SourceConnectDialog({
 		test.mutate(draft(), { onSuccess: setReport });
 	};
 
-	const save = (untested: boolean) =>
-		connect.mutate(draft(untested), {
-			onSuccess: (r) => {
-				if (r.connectionId) {
-					onSaved?.(r.connectionId);
-					toast({
-						title: replacing
-							? `Replaced the "${replacing.label}" token`
-							: `Added ${name.trim() || host}`,
-					});
-					onOpenChange(false);
-				} else setReport(r.report);
-			},
+	/** Closes the dialog once saved; a report that came back instead stays on show. */
+	const save = async (untested: boolean) => {
+		const r = await connect.mutateAsync(draft(untested));
+		if (!r.connectionId) {
+			setReport(r.report);
+			return false;
+		}
+		onSaved?.(r.connectionId);
+		toast({
+			title: replacing
+				? `Replaced the "${replacing.label}" token`
+				: `Added ${name.trim() || host}`,
 		});
+	};
 
 	// A code host leads with its token, the one thing its step asks for; Name follows.
 	const credentialBlock = (
@@ -395,237 +377,206 @@ export function SourceConnectDialog({
 	);
 	const word = report ? probeWord(report) : null;
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent size="lg" data-testid="add-source-dialog">
-				<DialogHeader>
-					<DialogTitle>
-						{replacing
-							? `Replace the "${replacing.label}" token`
-							: "Add a source"}
-					</DialogTitle>
-					<DialogDescription>
-						Every check is a read. Nothing is saved until you choose Save.
-					</DialogDescription>
-					<StepList steps={STEPS} current={step} />
-				</DialogHeader>
-
-				{step === 0 && (
-					<div>
-						<RadioGroupPrimitive.Root
-							value={kindId}
-							onValueChange={setKindId}
-							aria-label="Kind of source"
-							className="grid gap-2 sm:grid-cols-2"
-						>
-							{SOURCE_KINDS.map((k) => (
-								<RadioGroupPrimitive.Item
-									key={k.id}
-									value={k.id}
-									className="flex min-h-14 items-center gap-3 rounded-pool bg-surface-1 px-3 py-2.5 text-left transition-colors duration-(--dur-instant) hover:bg-surface-3 data-[state=checked]:bg-accent/8 data-[state=checked]:outline-2 data-[state=checked]:-outline-offset-2 data-[state=checked]:outline-accent"
-									data-testid={`source-kind-${k.id}`}
-								>
-									<KindIcon kind={k.id} />
-									<span className="min-w-0">
-										<strong className="block font-semibold">{k.label}</strong>
-										<small className="block text-meta text-text-2">
-											{k.description}
-										</small>
-									</span>
-								</RadioGroupPrimitive.Item>
-							))}
-						</RadioGroupPrimitive.Root>
-						<p className="mt-4 text-meta text-text-3">
-							You paste the credential. PrismaLens stores it encrypted on this
-							machine and never shows it again.
-						</p>
-					</div>
-				)}
-
-				{step === 1 && (
-					<form
-						id={formId}
-						className="flex flex-col gap-4"
-						onSubmit={(e) => {
-							e.preventDefault();
-							runTest();
-						}}
+		<FormDialog
+			open={open}
+			onOpenChange={onOpenChange}
+			size="lg"
+			title={
+				replacing ? `Replace the "${replacing.label}" token` : "Add a source"
+			}
+			description="Every check is a read. Nothing is saved until you choose Save."
+			above={<StepList steps={STEPS} current={step} />}
+			back={
+				step === 0 || ((replacing || forHost) && step === 1)
+					? undefined
+					: () => {
+							setReport(null);
+							setStep(step - 1);
+						}
+			}
+			second={
+				step === 2 && report && !report.ok && !report.untested
+					? {
+							label: "Save anyway",
+							onClick: () => save(true),
+							testId: "source-save-untested",
+						}
+					: undefined
+			}
+			submitLabel={
+				step === 0
+					? "Next"
+					: step === 1
+						? kind.git
+							? "Test token"
+							: "Test connection"
+						: report?.untested
+							? "Save, not tested yet"
+							: replacing
+								? "Save token"
+								: "Save source"
+			}
+			submitTestId={
+				step === 0 ? "source-next" : step === 1 ? "source-test" : "source-save"
+			}
+			submitDisabled={
+				step === 2 && (!report || (!report.ok && !report.untested))
+			}
+			onSubmit={() => {
+				if (step === 0) {
+					// Details belong to one kind: another kind starts from its own defaults.
+					if (detailsKind !== kindId) {
+						setName("");
+						setCredKind("bearer");
+						setValues({});
+						setShowErrors(false);
+						setReport(null);
+						setDetailsKind(kindId);
+					}
+					if (detailsKind !== kindId || !url.trim())
+						setUrl(kind.git ? kind.url : "");
+					setStep(1);
+					return false;
+				}
+				if (step === 1) {
+					runTest();
+					return false;
+				}
+				return save(!report?.ok);
+			}}
+			testId="add-source-dialog"
+		>
+			{step === 0 && (
+				<div>
+					<RadioGroupPrimitive.Root
+						value={kindId}
+						onValueChange={setKindId}
+						aria-label="Kind of source"
+						className="grid gap-2 sm:grid-cols-2"
 					>
-						{kind.git ? credentialBlock : nameField}
-						<Field
-							label="URL"
-							htmlFor={urlId}
-							hint={
-								host
-									? `The credential is sent only to ${host}, and never through a redirect to another host.`
-									: "Enter an http or https address."
-							}
-							error={
-								showErrors &&
-								!host &&
-								"Enter an address that starts with http:// or https://"
-							}
-						>
-							{(describedBy) => (
-								<Input
-									id={urlId}
-									value={url}
-									onChange={(e) => setUrl(e.target.value)}
-									placeholder={kind.url}
-									aria-describedby={describedBy}
-									aria-invalid={showErrors && !host ? true : undefined}
-									readOnly={!!replacing || !!forHost}
-									data-testid="source-url"
-								/>
-							)}
-						</Field>
-						{!kind.git && (
-							<Field label="Credential type" htmlFor={credId}>
-								<Select
-									value={credKind}
-									onValueChange={(v) => {
-										setCredKind(v as SourceCredentialKind);
-										setValues({});
-									}}
-								>
-									<SelectTrigger
-										id={credId}
-										className="w-full justify-between bg-surface-3"
-										data-testid="source-credential-kind"
-									>
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{TELEMETRY_KINDS.map((k) => (
-											<SelectItem key={k} value={k}>
-												{k === "none"
-													? "No credential"
-													: CREDENTIAL_KIND_LABELS[k]}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</Field>
+						{SOURCE_KINDS.map((k) => (
+							<RadioGroupPrimitive.Item
+								key={k.id}
+								value={k.id}
+								className="flex min-h-14 items-center gap-3 rounded-pool bg-surface-1 px-3 py-2.5 text-left transition-colors duration-(--dur-instant) hover:bg-surface-3 data-[state=checked]:bg-accent/8 data-[state=checked]:outline-2 data-[state=checked]:-outline-offset-2 data-[state=checked]:outline-accent"
+								data-testid={`source-kind-${k.id}`}
+							>
+								<KindIcon kind={k.id} />
+								<span className="min-w-0">
+									<strong className="block font-semibold">{k.label}</strong>
+									<small className="block text-meta text-text-2">
+										{k.description}
+									</small>
+								</span>
+							</RadioGroupPrimitive.Item>
+						))}
+					</RadioGroupPrimitive.Root>
+					<p className="mt-4 text-meta text-text-3">
+						You paste the credential. PrismaLens stores it encrypted on this
+						machine and never shows it again.
+					</p>
+				</div>
+			)}
+
+			{step === 1 && (
+				<div className="flex flex-col gap-4">
+					{kind.git ? credentialBlock : nameField}
+					<Field
+						label="URL"
+						htmlFor={urlId}
+						hint={
+							host
+								? `The credential is sent only to ${host}, and never through a redirect to another host.`
+								: "Enter an http or https address."
+						}
+						error={
+							showErrors &&
+							!host &&
+							"Enter an address that starts with http:// or https://"
+						}
+					>
+						{(describedBy) => (
+							<Input
+								id={urlId}
+								value={url}
+								onChange={(e) => setUrl(e.target.value)}
+								placeholder={kind.url}
+								aria-describedby={describedBy}
+								aria-invalid={showErrors && !host ? true : undefined}
+								readOnly={!!replacing || !!forHost}
+								data-testid="source-url"
+							/>
 						)}
-						{kind.git ? nameField : credentialBlock}
-						{showErrors &&
-							Object.entries(credentialProblem(fields, values)).map(
-								([k, m]) => (
-									<p key={k} role="alert" className="text-meta text-danger">
-										{m}
-									</p>
-								),
-							)}
-					</form>
-				)}
-
-				{step === 2 && (
-					<div aria-live="polite" data-testid="source-test-result">
-						{test.isPending ? (
-							<p className="flex items-center gap-2 text-text-2">
-								<RingTick state="busy" className="size-4" />
-								Testing {host}…
-							</p>
-						) : report && word ? (
-							<div className="space-y-2">
-								<StatePill word={word} testId="source-test-word" />
-								{report.probes.map((p) => (
-									<p
-										key={p.id}
-										className={cn(
-											"text-body",
-											p.ok ? "text-text-1" : "text-text-2",
-										)}
-									>
-										{p.detail}
-									</p>
-								))}
-								<p className="text-meta text-text-3">
-									{kind.git
-										? "Checked against the list Add project shows."
-										: "Address and credential only; no service uses it yet."}
-								</p>
-							</div>
-						) : null}
-						<MutationError error={test.error ?? connect.error} />
-					</div>
-				)}
-
-				<DialogFooter>
-					{step === 0 || ((replacing || forHost) && step === 1) ? (
-						<Button variant="text" onClick={() => onOpenChange(false)}>
-							Cancel
-						</Button>
-					) : (
-						<Button
-							variant="text"
-							onClick={() => {
-								setReport(null);
-								setStep(step - 1);
-							}}
-						>
-							Back
-						</Button>
-					)}
-					{step === 0 && (
-						<Button
-							variant="primary"
-							onClick={() => {
-								// Details belong to one kind: another kind starts from its own defaults.
-								if (detailsKind !== kindId) {
-									setName("");
-									setCredKind("bearer");
+					</Field>
+					{!kind.git && (
+						<Field label="Credential type" htmlFor={credId}>
+							<Select
+								value={credKind}
+								onValueChange={(v) => {
+									setCredKind(v as SourceCredentialKind);
 									setValues({});
-									setShowErrors(false);
-									setReport(null);
-									setDetailsKind(kindId);
-								}
-								if (detailsKind !== kindId || !url.trim())
-									setUrl(kind.git ? kind.url : "");
-								setStep(1);
-							}}
-						>
-							Next
-						</Button>
+								}}
+							>
+								<SelectTrigger
+									id={credId}
+									className="w-full justify-between bg-surface-3"
+									data-testid="source-credential-kind"
+								>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{TELEMETRY_KINDS.map((k) => (
+										<SelectItem key={k} value={k}>
+											{k === "none"
+												? "No credential"
+												: CREDENTIAL_KIND_LABELS[k]}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</Select>
+						</Field>
 					)}
-					{step === 1 && (
-						<Button
-							variant="primary"
-							type="submit"
-							form={formId}
-							data-testid="source-test"
-						>
-							{kind.git ? "Test token" : "Test connection"}
-						</Button>
-					)}
-					{step === 2 && report && !report.ok && !report.untested && (
-						<Button
-							variant="text"
-							disabled={connect.isPending}
-							onClick={() => save(true)}
-							data-testid="source-save-untested"
-						>
-							Save anyway
-						</Button>
-					)}
-					{step === 2 && (
-						<Button
-							variant="primary"
-							disabled={
-								!report || (!report.ok && !report.untested) || connect.isPending
-							}
-							onClick={() => save(!report?.ok)}
-							data-testid="source-save"
-						>
-							{saveRing && <RingTick state={saveRing} />}
-							{report?.untested
-								? "Save, not tested yet"
-								: replacing
-									? "Save token"
-									: "Save source"}
-						</Button>
-					)}
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					{kind.git ? nameField : credentialBlock}
+					{showErrors &&
+						Object.entries(credentialProblem(fields, values)).map(([k, m]) => (
+							<p key={k} role="alert" className="text-meta text-danger">
+								{m}
+							</p>
+						))}
+				</div>
+			)}
+
+			{step === 2 && (
+				<div aria-live="polite" data-testid="source-test-result">
+					{test.isPending ? (
+						<p className="flex items-center gap-2 text-text-2">
+							<RingTick state="busy" className="size-4" />
+							Testing {host}…
+						</p>
+					) : report && word ? (
+						<div className="space-y-2">
+							<StatePill word={word} testId="source-test-word" />
+							{report.probes.map((p) => (
+								<p
+									key={p.id}
+									className={cn(
+										"text-body",
+										p.ok ? "text-text-1" : "text-text-2",
+									)}
+								>
+									{p.detail}
+								</p>
+							))}
+							<p className="text-meta text-text-3">
+								{kind.git
+									? "Checked against the list Add project shows."
+									: "Address and credential only; no service uses it yet."}
+							</p>
+						</div>
+					) : null}
+					<MutationError error={test.error} />
+				</div>
+			)}
+		</FormDialog>
 	);
 }

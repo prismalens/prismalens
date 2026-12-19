@@ -15,23 +15,23 @@ import {
 	type SharedSet,
 	type SharedSource,
 } from "@prismalens/contracts";
-import { useEffect, useId, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
+import { FormDialog } from "@/components/shared/FormDialog";
 import { Mono } from "@/components/shared/Mono";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -330,41 +330,20 @@ function ValueRows({
 	);
 }
 
-function Footer({
-	stdio,
-	ready,
-	pending,
-	error,
-	onApprove,
-}: {
-	stdio: boolean;
-	ready: boolean;
-	pending: boolean;
-	error: unknown;
-	onApprove: () => void;
-}) {
+/** What approving shares; the dialog's Approve sits under it. */
+function ShareNotes({ stdio }: { stdio: boolean }) {
 	return (
-		<>
-			<div className="flex flex-col gap-1 text-meta text-text-3">
-				<p>{SHARED_AS_SHOWN}</p>
-				{stdio && <p>{STARTS_IN_FOLDER}</p>}
-			</div>
-			{!!error && (
-				<p className="text-meta text-danger" data-testid="share-error">
-					{errorText(error)}
-				</p>
-			)}
-			<DialogFooter>
-				<Button
-					disabled={!ready || pending}
-					onClick={onApprove}
-					data-testid="share-approve"
-				>
-					{pending ? "Approving" : "Approve"}
-				</Button>
-			</DialogFooter>
-		</>
+		<div className="flex flex-col gap-1 text-meta text-text-3">
+			<p>{SHARED_AS_SHOWN}</p>
+			{stdio && <p>{STARTS_IN_FOLDER}</p>}
+		</div>
 	);
+}
+
+/** What the dialog's Approve reads from the form showing now. */
+export interface ShareState {
+	ready: boolean;
+	approve: () => unknown;
 }
 
 /** The shared server Copy again replaces: approval keeps its name and starts from its recipients. */
@@ -383,16 +362,14 @@ function PreviewServer({
 	replace,
 	onReveal,
 	onApprove,
-	pending,
-	error,
+	onState,
 }: {
 	preview: SharedServerPreview;
 	agents: readonly AgentChoice[];
 	replace?: ReplaceTarget;
 	onReveal: (row: number | "path") => Promise<string>;
-	onApprove: (input: ApproveSharedServerInput) => void;
-	pending: boolean;
-	error: unknown;
+	onApprove: (input: ApproveSharedServerInput) => unknown;
+	onState: (state: ShareState) => void;
 }) {
 	const [typed, setName] = useState(serverName(preview.source.key));
 	const name = replace?.name ?? typed;
@@ -416,6 +393,7 @@ function PreviewServer({
 				? setPath((p) => ({ ...p, shown }))
 				: setArgs((a) => a.map((r, i) => (i === row ? { ...r, shown } : r))),
 		);
+	useLayoutEffect(() => onState({ ready, approve }));
 	const approve = () => {
 		const def: SharedMcpDef = stdio
 			? {
@@ -437,7 +415,7 @@ function PreviewServer({
 				!r.confirmed && r.secret ? [[argName(i), r.secret]] : [],
 			),
 		);
-		onApprove({
+		return onApprove({
 			name,
 			def,
 			values: { ...nonEmpty(values), ...secrets },
@@ -498,13 +476,7 @@ function PreviewServer({
 				picked={recipients}
 				onChange={setRecipients}
 			/>
-			<Footer
-				stdio={stdio}
-				ready={ready}
-				pending={pending}
-				error={error}
-				onApprove={approve}
-			/>
+			<ShareNotes stdio={stdio} />
 		</>
 	);
 }
@@ -514,14 +486,12 @@ function TypedServer({
 	agents,
 	replace,
 	onApprove,
-	pending,
-	error,
+	onState,
 }: {
 	agents: readonly AgentChoice[];
 	replace?: ReplaceTarget;
-	onApprove: (input: ApproveSharedServerInput) => void;
-	pending: boolean;
-	error: unknown;
+	onApprove: (input: ApproveSharedServerInput) => unknown;
+	onState: (state: ShareState) => void;
 }) {
 	const [typed, setName] = useState("");
 	const name = replace?.name ?? typed;
@@ -539,6 +509,7 @@ function TypedServer({
 		NAME.test(name) &&
 		recipients.length > 0 &&
 		(stdio ? !!command.trim() && typeof args !== "string" : !!url);
+	useLayoutEffect(() => onState({ ready, approve }));
 	const approve = () =>
 		onApprove({
 			name,
@@ -613,13 +584,7 @@ function TypedServer({
 				picked={recipients}
 				onChange={setRecipients}
 			/>
-			<Footer
-				stdio={stdio}
-				ready={ready}
-				pending={pending}
-				error={error}
-				onApprove={approve}
-			/>
+			<ShareNotes stdio={stdio} />
 		</>
 	);
 }
@@ -639,8 +604,7 @@ export function ShareServerForm({
 	onPick,
 	onReveal,
 	onApprove,
-	pending,
-	error,
+	onState,
 }: {
 	sources: readonly SourceRow[];
 	agents: readonly AgentChoice[];
@@ -653,9 +617,8 @@ export function ShareServerForm({
 	previewing: boolean;
 	onPick: (source: SharedSource) => void;
 	onReveal: (row: number | "path") => Promise<string>;
-	onApprove: (input: ApproveSharedServerInput) => void;
-	pending: boolean;
-	error: unknown;
+	onApprove: (input: ApproveSharedServerInput) => unknown;
+	onState: (state: ShareState) => void;
 }) {
 	const [picked, setPicked] = useState<string>(
 		initial ? sourceKey(initial) : sources.length ? "" : TYPED,
@@ -693,8 +656,7 @@ export function ShareServerForm({
 					agents={agents}
 					replace={replace}
 					onApprove={onApprove}
-					pending={pending}
-					error={error}
+					onState={onState}
 				/>
 			) : shown ? (
 				<PreviewServer
@@ -704,15 +666,26 @@ export function ShareServerForm({
 					replace={replace}
 					onReveal={onReveal}
 					onApprove={onApprove}
-					pending={pending}
-					error={error}
+					onState={onState}
 				/>
 			) : (
-				previewing && <Loading rows={2} />
+				<Waiting previewing={previewing} onState={onState} />
 			)}
 		</div>
 	);
 }
+
+function Waiting({
+	previewing,
+	onState,
+}: {
+	previewing: boolean;
+	onState: (state: ShareState) => void;
+}) {
+	useLayoutEffect(() => onState(NOTHING), [onState]);
+	return previewing ? <Loading rows={2} /> : null;
+}
+const NOTHING: ShareState = { ready: false, approve: () => false };
 
 const installedAgents = (hs: readonly HarnessStatus[]): AgentChoice[] =>
 	hs.filter((h) => h.installed).map((h) => ({ id: h.id, label: h.label }));
@@ -741,8 +714,15 @@ export function ShareServerDialog({
 	const source = preview.data?.source;
 	const revision = preview.data?.revision ?? "";
 	const { mutate: previewMutate } = preview;
+	// The approve function changes each render; only readiness redraws the dialog.
+	const approveNow = useRef(NOTHING.approve);
+	const [ready, setReady] = useState(false);
+	const onState = useCallback((next: ShareState) => {
+		approveNow.current = next.approve;
+		setReady(next.ready);
+	}, []);
 	return (
-		<Dialog
+		<FormDialog
 			open={open}
 			onOpenChange={(o) => {
 				onOpenChange(o);
@@ -751,43 +731,39 @@ export function ShareServerDialog({
 					approve.reset();
 				}
 			}}
+			size="lg"
+			title="Share a server"
+			description="Env and header values are typed here, never read from a file."
+			submitLabel="Approve"
+			submitDisabled={!ready}
+			onSubmit={() => approveNow.current()}
+			error={(preview.error ?? reveal.error) as Error | null}
+			testId="share-dialog"
+			submitTestId="share-approve"
 		>
-			<DialogContent size="lg" data-testid="share-dialog">
-				<DialogHeader>
-					<DialogTitle>Share a server</DialogTitle>
-					<DialogDescription>
-						Env and header values are typed here, never read from a file.
-					</DialogDescription>
-				</DialogHeader>
-				{open && (
-					<ShareServerForm
-						sources={sources}
-						agents={installedAgents(harnesses)}
-						labelOf={labelOf}
-						initial={initial}
-						replace={replace}
-						preview={preview.data ?? null}
-						previewing={preview.isPending}
-						onPick={previewMutate}
-						onReveal={async (row) =>
-							source
-								? (await reveal.mutateAsync({ source, row, revision })).value
-								: Promise.reject(new Error("Pick a server first."))
-						}
-						onApprove={(input) =>
-							approve.mutate(input, {
-								onSuccess: () => {
-									onSaved?.();
-									onOpenChange(false);
-								},
-							})
-						}
-						pending={approve.isPending}
-						error={approve.error ?? preview.error ?? reveal.error}
-					/>
-				)}
-			</DialogContent>
-		</Dialog>
+			{open && (
+				<ShareServerForm
+					sources={sources}
+					agents={installedAgents(harnesses)}
+					labelOf={labelOf}
+					initial={initial}
+					replace={replace}
+					preview={preview.data ?? null}
+					previewing={preview.isPending}
+					onPick={previewMutate}
+					onReveal={async (row) =>
+						source
+							? (await reveal.mutateAsync({ source, row, revision })).value
+							: Promise.reject(new Error("Pick a server first."))
+					}
+					onApprove={async (input) => {
+						await approve.mutateAsync(input);
+						onSaved?.();
+					}}
+					onState={onState}
+				/>
+			)}
+		</FormDialog>
 	);
 }
 

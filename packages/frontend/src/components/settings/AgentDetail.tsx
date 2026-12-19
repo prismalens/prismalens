@@ -807,22 +807,18 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 			<CustomModelDialog
 				model={editing}
 				onOpenChange={(open) => !open && setEditing(null)}
-				isPending={update.isPending}
 				onSave={(next) =>
-					update.mutate(
-						{
-							customModels: {
-								[id]: stored.map((m) =>
-									idOf(m) !== next.id
-										? m
-										: next.name || next.labels
-											? next
-											: next.id,
-								),
-							},
+					update.mutateAsync({
+						customModels: {
+							[id]: stored.map((m) =>
+								idOf(m) !== next.id
+									? m
+									: next.name || next.labels
+										? next
+										: next.id,
+							),
 						},
-						{ onSuccess: () => setEditing(null) },
-					)
+					})
 				}
 			/>
 			<Confirm

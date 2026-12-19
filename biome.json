@@ -318,6 +318,18 @@
 			]
 		},
 		{
+			"path": "./packages/frontend/biome-plugins/one-form-dialog.grit",
+			"includes": [
+				"packages/frontend/src/**/*.tsx",
+				"!packages/frontend/src/components/ui/**",
+				"!packages/frontend/src/components/shared/FormDialog.tsx",
+				"!packages/frontend/src/components/schedules/ScheduleDialog.tsx",
+				"!packages/frontend/src/components/thread/git/GitOutcome.tsx",
+				"!packages/frontend/src/components/thread/panel/FixDialogs.tsx",
+				"!packages/frontend/src/components/thread/session/ContextMeter.tsx"
+			]
+		},
+		{
 			"path": "./packages/frontend/biome-plugins/token-colours.grit",
 			"includes": [
 				"packages/frontend/src/**/*.tsx",

@@ -1162,14 +1162,11 @@ describe("AgentDetail update, sign-out and change account (#1180)", () => {
 				) as HTMLButtonElement
 			).click(),
 		);
-		expect(mutateSpy).toHaveBeenLastCalledWith(
-			{
-				customModels: {
-					"claude-code": [{ id: "gw-a", name: "Gateway A" }, "gw-z"],
-				},
+		expect(mutateAsyncSpy).toHaveBeenLastCalledWith({
+			customModels: {
+				"claude-code": [{ id: "gw-a", name: "Gateway A" }, "gw-z"],
 			},
-			expect.objectContaining({ onSuccess: expect.any(Function) }),
-		);
+		});
 	});
 });
 

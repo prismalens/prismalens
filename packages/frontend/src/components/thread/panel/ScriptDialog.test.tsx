@@ -21,11 +21,12 @@ vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: React.ReactNode }) => children,
 }));
 
-vi.mock("@/components/ui/dialog", () => {
+vi.mock("@/components/ui/dialog", async (actual) => {
 	const Pass = ({ children }: { children?: React.ReactNode }) => (
 		<>{children}</>
 	);
 	return {
+		...(await actual<object>()),
 		Dialog: Pass,
 		DialogContent: ({ children, ...props }: React.ComponentProps<"div">) => (
 			<div {...props}>{children}</div>
@@ -36,6 +37,7 @@ vi.mock("@/components/ui/dialog", () => {
 			<h2>{children}</h2>
 		),
 		DialogFooter: Pass,
+		DialogBody: Pass,
 	};
 });
 
@@ -329,7 +331,8 @@ describe("ScriptDialog", () => {
 
 		await settled(() =>
 			expect(
-				container.querySelector('[data-testid="script-error"]')?.textContent,
+				document.querySelector('[data-testid="script-dialog"] [role="alert"]')
+					?.textContent,
 			).toBe("Database error saving script"),
 		);
 		expect(onClose).not.toHaveBeenCalled();

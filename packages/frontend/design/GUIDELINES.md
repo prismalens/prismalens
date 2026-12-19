@@ -42,13 +42,13 @@ Plugins live in `biome-plugins/`. A plugin's exclusions in `biome.json` only shr
 | It can be undone | Do it, then a notice with Undo |
 | PrismaLens needs an answer | A card in the thread and Needs you, never a dialog |
 | It loses work, stops an agent or lowers safety | `shared/Confirm` |
-| The person fills something in | A form dialog |
+| The person fills something in | `shared/FormDialog` |
 | A quick look or pick | Popover or menu |
 
 - The title asks with verb and thing; the body says what is lost and stays. The button repeats the verb, "Cancel" to its left.
 - Red, focus on Cancel: only for permanent loss or lower safety.
 - Escape and an outside click cancel, except while working. A failure shows inside; the same button retries.
-- Focus returns to the opener or the next control. Mod+Enter submits a form.
+- Focus returns to the opener or the next control. Mod+Enter submits; typed text asks first.
 - One at a time. A typed word only to reset the app.
 
 ## Shared components

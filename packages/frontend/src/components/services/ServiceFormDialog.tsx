@@ -17,16 +17,9 @@ import {
 } from "@prismalens/contracts";
 import { useEffect, useState } from "react";
 import { Field } from "@/components/settings/Field";
-import { RingTick, useRingTick } from "@/components/shared/RingTick";
+import { FormDialog } from "@/components/shared/FormDialog";
 import { TagInput } from "@/components/shared/TagInput";
 import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -102,7 +95,6 @@ export function ServiceFormDialog({
 	const [tags, setTags] = useState<string[]>([]);
 	const [repository, setRepository] = useState("");
 	const [notes, setNotes] = useState("");
-	const [error, setError] = useState<string | null>(null);
 	const [named, setNamed] = useState(false);
 	const [more, setMore] = useState(false);
 	// Set once create succeeds, so a retry after a repository error updates instead of creating twice.
@@ -112,11 +104,6 @@ export function ServiceFormDialog({
 	const createService = useCreateService();
 	const updateService = useUpdateService();
 	const addSource = useAddRepositorySource();
-	const isPending =
-		createService.isPending || updateService.isPending || addSource.isPending;
-	// One flag for the whole save, so a git sync error after the request resolved still reads as failed.
-	const [saving, setSaving] = useState(false);
-	const ring = useRingTick(saving, !!error);
 	const primaryRepo = service?.repositories?.find((r) => r.isPrimary);
 	const currentRepository = !primaryRepo
 		? ""
@@ -149,7 +136,6 @@ export function ServiceFormDialog({
 				setRepository("");
 				setNotes("");
 			}
-			setError(null);
 			setCreatedId(null);
 			setNamed(!!service);
 			setMore(!!service);
@@ -157,13 +143,7 @@ export function ServiceFormDialog({
 	}, [service, open, currentRepository]);
 
 	const handleSubmit = async () => {
-		if (!name.trim()) {
-			setError("A service needs a name.");
-			return;
-		}
-
-		setError(null);
-		setSaving(true);
+		if (!name.trim()) throw new Error("A service needs a name.");
 
 		// The rest of `metadata` (the trigger policy) is kept as stored (#673).
 		const investigation = investigationOf(service?.metadata);
@@ -176,7 +156,7 @@ export function ServiceFormDialog({
 				}
 			: undefined;
 
-		try {
+		{
 			let serviceId = service?.id ?? createdId ?? undefined;
 			if (serviceId) {
 				await updateService.mutateAsync({
@@ -208,189 +188,161 @@ export function ServiceFormDialog({
 				const repo = await addSource.mutateAsync({ serviceId, source });
 				if (repo.syncError) {
 					// The service and link are saved; keep the dialog open so git's answer is read.
-					setError(`Saved, but git could not read the code: ${repo.syncError}`);
-					return;
+					throw new Error(
+						`Saved, but git could not read the code: ${repo.syncError}`,
+					);
 				}
 			}
-			onOpenChange(false);
 			onSuccess?.();
-		} catch (err) {
-			const message =
-				err instanceof Error ? err.message : "The service was not saved.";
-			setError(message);
-		} finally {
-			setSaving(false);
 		}
 	};
 
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent data-testid="service-form-dialog">
-				<DialogHeader>
-					<DialogTitle>
-						{isEditing ? `Edit ${service.name}` : "Add a service"}
-					</DialogTitle>
-				</DialogHeader>
-
-				{/* The fields scroll; the footer with Create stays in view. */}
-				<div className="-mx-1 max-h-[55dvh] space-y-4 overflow-y-auto px-1">
-					<Field label="Code" htmlFor="repository">
-						<div className="flex items-center gap-2">
-							<Input
-								id="repository"
-								value={repository}
-								onChange={(e) => {
-									setRepository(e.target.value);
-									if (!named) setName(nameFromSource(e.target.value));
-								}}
-								placeholder="~/code/payments-api or a git URL"
-								autoFocus={!isEditing}
-								className="min-w-0 flex-1"
-								data-testid="service-repository-input"
-							/>
-							<BrowseButton
-								onPick={(path) => {
-									setRepository(path);
-									if (!named) setName(nameFromSource(path));
-								}}
-								testId="service-repository-browse"
-							/>
-						</div>
-					</Field>
-					<Field label="Name" htmlFor="name">
+		<FormDialog
+			open={open}
+			onOpenChange={onOpenChange}
+			title={isEditing ? `Edit ${service.name}` : "Add a service"}
+			submitLabel={isEditing ? "Save" : "Create service"}
+			submitDisabled={!name.trim()}
+			onSubmit={handleSubmit}
+			testId="service-form-dialog"
+		>
+			<div className="space-y-4">
+				<Field label="Code" htmlFor="repository">
+					<div className="flex items-center gap-2">
 						<Input
-							id="name"
-							value={name}
+							id="repository"
+							value={repository}
 							onChange={(e) => {
-								setName(e.target.value);
-								setNamed(true);
+								setRepository(e.target.value);
+								if (!named) setName(nameFromSource(e.target.value));
 							}}
-							placeholder="payments-api"
-							disabled={isEditing}
+							placeholder="~/code/payments-api or a git URL"
+							autoFocus={!isEditing}
+							className="min-w-0 flex-1"
+							data-testid="service-repository-input"
 						/>
-					</Field>
-					{!more ? (
-						<Button
-							variant="text"
-							size="sm"
-							className="-ml-2"
-							onClick={() => setMore(true)}
-							data-testid="service-more"
-						>
-							More
-						</Button>
-					) : (
-						<>
-							<Field label="Display name" htmlFor="displayName">
-								<Input
-									id="displayName"
-									value={displayName}
-									onChange={(e) => setDisplayName(e.target.value)}
-									placeholder="Payments API"
-								/>
-							</Field>
-							<Field label="Description" htmlFor="description">
-								<Textarea
-									id="description"
-									value={description}
-									onChange={(e) => setDescription(e.target.value)}
-									placeholder="Takes card payments for checkout"
-									rows={2}
-									className="min-h-14 resize-none"
-								/>
-							</Field>
-
-							<div className="grid grid-cols-2 gap-3">
-								<Field label="Kind" htmlFor="service-kind">
-									<Select
-										value={type}
-										onValueChange={(v) => setType(v as ServiceType)}
-									>
-										<SelectTrigger id="service-kind" className="w-full">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{SERVICE_TYPES.map((t) => (
-												<SelectItem key={t.value} value={t.value}>
-													{t.label}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</Field>
-								<Field label="Tier" htmlFor="service-tier">
-									<Select
-										value={tier}
-										onValueChange={(v) => setTier(v as ServiceTier)}
-									>
-										<SelectTrigger id="service-tier" className="w-full">
-											<SelectValue />
-										</SelectTrigger>
-										<SelectContent>
-											{SERVICE_TIERS.map((t) => (
-												<SelectItem key={t.value} value={t.value}>
-													{t.label}
-												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</Field>
-							</div>
-
-							<div className="grid grid-cols-2 gap-3">
-								<Field label="Team" htmlFor="service-team">
-									<Input
-										id="service-team"
-										value={team}
-										onChange={(e) => setTeam(e.target.value)}
-										placeholder="Payments"
-									/>
-								</Field>
-								<Field label="Tags">
-									<TagInput tags={tags} onChange={setTags} />
-								</Field>
-							</div>
-
-							<Field
-								label="Agent notes"
-								htmlFor="service-investigation-notes"
-								hint="What the agent should know first about this service: dashboards, usual causes, what not to touch."
-							>
-								<Textarea
-									id="service-investigation-notes"
-									value={notes}
-									onChange={(e) => setNotes(e.target.value)}
-									maxLength={SERVICE_NOTES_MAX}
-									rows={3}
-									className="min-h-20 resize-y"
-									data-testid="service-investigation-notes"
-								/>
-							</Field>
-						</>
-					)}
-				</div>
-
-				<DialogFooter className="items-center">
-					<div className="mr-auto min-h-5 min-w-0 flex-1">
-						{error && (
-							<p role="alert" className="text-meta text-danger">
-								{error}
-							</p>
-						)}
+						<BrowseButton
+							onPick={(path) => {
+								setRepository(path);
+								if (!named) setName(nameFromSource(path));
+							}}
+							testId="service-repository-browse"
+						/>
 					</div>
-					<Button variant="text" onClick={() => onOpenChange(false)}>
-						Cancel
-					</Button>
+				</Field>
+				<Field label="Name" htmlFor="name">
+					<Input
+						id="name"
+						value={name}
+						onChange={(e) => {
+							setName(e.target.value);
+							setNamed(true);
+						}}
+						placeholder="payments-api"
+						disabled={isEditing}
+					/>
+				</Field>
+				{!more ? (
 					<Button
-						variant="primary"
-						onClick={handleSubmit}
-						disabled={isPending || !name.trim()}
+						variant="text"
+						size="sm"
+						className="-ml-2"
+						onClick={() => setMore(true)}
+						data-testid="service-more"
 					>
-						{ring && <RingTick state={ring} />}
-						{isEditing ? "Save" : "Create service"}
+						More
 					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+				) : (
+					<>
+						<Field label="Display name" htmlFor="displayName">
+							<Input
+								id="displayName"
+								value={displayName}
+								onChange={(e) => setDisplayName(e.target.value)}
+								placeholder="Payments API"
+							/>
+						</Field>
+						<Field label="Description" htmlFor="description">
+							<Textarea
+								id="description"
+								value={description}
+								onChange={(e) => setDescription(e.target.value)}
+								placeholder="Takes card payments for checkout"
+								rows={2}
+								className="min-h-14 resize-none"
+							/>
+						</Field>
+
+						<div className="grid grid-cols-2 gap-3">
+							<Field label="Kind" htmlFor="service-kind">
+								<Select
+									value={type}
+									onValueChange={(v) => setType(v as ServiceType)}
+								>
+									<SelectTrigger id="service-kind" className="w-full">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{SERVICE_TYPES.map((t) => (
+											<SelectItem key={t.value} value={t.value}>
+												{t.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
+							<Field label="Tier" htmlFor="service-tier">
+								<Select
+									value={tier}
+									onValueChange={(v) => setTier(v as ServiceTier)}
+								>
+									<SelectTrigger id="service-tier" className="w-full">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{SERVICE_TIERS.map((t) => (
+											<SelectItem key={t.value} value={t.value}>
+												{t.label}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
+						</div>
+
+						<div className="grid grid-cols-2 gap-3">
+							<Field label="Team" htmlFor="service-team">
+								<Input
+									id="service-team"
+									value={team}
+									onChange={(e) => setTeam(e.target.value)}
+									placeholder="Payments"
+								/>
+							</Field>
+							<Field label="Tags">
+								<TagInput tags={tags} onChange={setTags} />
+							</Field>
+						</div>
+
+						<Field
+							label="Agent notes"
+							htmlFor="service-investigation-notes"
+							hint="What the agent should know first about this service: dashboards, usual causes, what not to touch."
+						>
+							<Textarea
+								id="service-investigation-notes"
+								value={notes}
+								onChange={(e) => setNotes(e.target.value)}
+								maxLength={SERVICE_NOTES_MAX}
+								rows={3}
+								className="min-h-20 resize-y"
+								data-testid="service-investigation-notes"
+							/>
+						</Field>
+					</>
+				)}
+			</div>
+		</FormDialog>
 	);
 }

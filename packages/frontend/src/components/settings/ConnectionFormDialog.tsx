@@ -13,17 +13,7 @@ import {
 	type SourceCredentialKind,
 } from "@prismalens/contracts/schemas";
 import { useEffect, useMemo, useState } from "react";
-import { MutationError } from "@/components/shared/MutationError";
-import { RingTick, useRingTick } from "@/components/shared/RingTick";
-import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "@/components/ui/dialog";
+import { FormDialog } from "@/components/shared/FormDialog";
 import { Input } from "@/components/ui/input";
 import {
 	Select,
@@ -135,7 +125,6 @@ export function ConnectionFormDialog({
 		Record<string, string>
 	>({});
 	const [showErrors, setShowErrors] = useState(false);
-	const [error, setError] = useState<Error | null>(null);
 	/** For a source with credential kinds (#848); "" on edit keeps the saved credential. */
 	const [credentialKind, setCredentialKind] = useState<
 		SourceCredentialKind | ""
@@ -151,7 +140,6 @@ export function ConnectionFormDialog({
 				setConnectionFieldValues(savedFields(connection));
 				setCredentialKind("");
 				setShowErrors(false);
-				setError(null);
 			} else {
 				setSelectedValue(preselectedIntegrationId ?? null);
 				setConnectionLabel("");
@@ -159,7 +147,6 @@ export function ConnectionFormDialog({
 				setConnectionFieldValues({});
 				setCredentialKind("");
 				setShowErrors(false);
-				setError(null);
 			}
 		}
 	}, [open, mode, connection, preselectedIntegrationId]);
@@ -228,7 +215,6 @@ export function ConnectionFormDialog({
 	const handleOpenChange = (nextOpen: boolean) => {
 		if (!nextOpen) {
 			setShowErrors(false);
-			setError(null);
 		}
 		onOpenChange(nextOpen);
 	};
@@ -239,16 +225,13 @@ export function ConnectionFormDialog({
 		setConnectionFieldValues({});
 		setCredentialKind("");
 		setShowErrors(false);
-		setError(null);
 	};
 
 	const handleSave = async () => {
-		setError(null);
-
 		if (mode === "create") {
 			if (!selectedValue) {
 				setShowErrors(true);
-				return;
+				return false;
 			}
 
 			// Validate connection fields
@@ -259,7 +242,7 @@ export function ConnectionFormDialog({
 				);
 				if (Object.keys(fieldErrors).length > 0) {
 					setShowErrors(true);
-					return;
+					return false;
 				}
 			}
 
@@ -275,7 +258,7 @@ export function ConnectionFormDialog({
 				);
 				if (Object.keys(credErrors).length > 0) {
 					setShowErrors(true);
-					return;
+					return false;
 				}
 			}
 
@@ -302,7 +285,6 @@ export function ConnectionFormDialog({
 						credentials: credentialsToSave(),
 						connectionConfig: connectionFieldValues,
 					});
-					handleOpenChange(false);
 					onSuccess?.();
 				} catch (connErr) {
 					if (isNewTemplate) {
@@ -315,9 +297,9 @@ export function ConnectionFormDialog({
 					throw connErr;
 				}
 			} catch (err) {
-				setError(
-					err instanceof Error ? err : new Error("Failed to create connection"),
-				);
+				throw err instanceof Error
+					? err
+					: new Error("Failed to create connection");
 			}
 		} else if (mode === "edit" && connection) {
 			try {
@@ -336,21 +318,23 @@ export function ConnectionFormDialog({
 					credentials: hasNewCredentials ? credentialsToSave() : undefined,
 					connectionConfig: fieldsChanged ? connectionFieldValues : undefined,
 				});
-				handleOpenChange(false);
 				onSuccess?.();
 			} catch (err) {
-				setError(
-					err instanceof Error ? err : new Error("Failed to update connection"),
-				);
+				throw err instanceof Error
+					? err
+					: new Error("Failed to update connection");
 			}
 		}
 	};
 
-	const isSaving =
-		mode === "create"
-			? createConnection.isPending || createIntegration.isPending
-			: updateConnection.isPending;
-	const ring = useRingTick(isSaving, !!error);
+	const saved = mode === "edit" && connection ? savedFields(connection) : {};
+	const dirty =
+		connectionLabel !== (mode === "edit" ? (connection?.label ?? "") : "") ||
+		credentialKind !== "" ||
+		Object.values(credentialValues).some((v) => v.trim() !== "") ||
+		Object.entries(connectionFieldValues).some(
+			([k, v]) => v.trim() !== (saved[k] ?? ""),
+		);
 
 	const blankKeeps =
 		mode === "edit" ? "blank keeps the saved value" : undefined;
@@ -366,178 +350,171 @@ export function ConnectionFormDialog({
 			: null;
 
 	return (
-		<Dialog open={open} onOpenChange={handleOpenChange}>
-			<DialogContent>
-				<DialogHeader>
-					<DialogTitle>
-						{gitHost
-							? mode === "create"
-								? "Add a git host token"
-								: "Edit token"
-							: mode === "create"
-								? "Add connection"
-								: "Edit connection"}
-					</DialogTitle>
-					<DialogDescription>
-						{gitHost && mode === "create"
-							? "Runs clone with it when this machine's own git login can't reach the host."
-							: mode === "create"
-								? "An account an integration reaches through."
-								: oauth
-									? "Sign in again with the provider."
-									: "New credentials replace the saved ones."}
-					</DialogDescription>
-				</DialogHeader>
-
-				<div className="space-y-4">
-					{mode === "create" && (
-						<Field
-							label="Integration"
-							htmlFor="integrationSelect"
-							error={showErrors && !selectedValue && "Choose an integration."}
+		<FormDialog
+			open={open}
+			onOpenChange={handleOpenChange}
+			title={
+				gitHost
+					? mode === "create"
+						? "Add a git host token"
+						: "Edit token"
+					: mode === "create"
+						? "Add connection"
+						: "Edit connection"
+			}
+			description={
+				gitHost && mode === "create"
+					? "Runs clone with it when this machine's own git login can't reach the host."
+					: mode === "create"
+						? "An account an integration reaches through."
+						: oauth
+							? "Sign in again with the provider."
+							: "New credentials replace the saved ones."
+			}
+			submitLabel={
+				oauth
+					? mode === "edit"
+						? "Sign in again"
+						: "Continue with the provider"
+					: "Save"
+			}
+			onSubmit={handleSave}
+			dirty={dirty}
+			testId="connection-form-dialog"
+		>
+			<div className="space-y-4">
+				{mode === "create" && (
+					<Field
+						label="Integration"
+						htmlFor="integrationSelect"
+						error={showErrors && !selectedValue && "Choose an integration."}
+					>
+						<Select
+							value={selectedValue ?? ""}
+							onValueChange={handleSelectionChange}
 						>
-							<Select
-								value={selectedValue ?? ""}
-								onValueChange={handleSelectionChange}
+							<SelectTrigger
+								id="integrationSelect"
+								className="w-full justify-between bg-surface-3"
 							>
-								<SelectTrigger
-									id="integrationSelect"
-									className="w-full justify-between bg-surface-3"
-								>
-									<SelectValue placeholder="Choose one" />
-								</SelectTrigger>
-								<SelectContent>
-									{integrations && integrations.length > 0 && (
-										<SelectGroup>
-											<SelectLabel>Yours</SelectLabel>
-											{integrations.map((integration: Integration) => (
-												<SelectItem key={integration.id} value={integration.id}>
-													<span className="flex items-center gap-2">
-														{getTemplateIcon(integration.templateId)}
-														<span>{integration.label}</span>
-													</span>
-												</SelectItem>
-											))}
-										</SelectGroup>
-									)}
-
-									{availableTemplates.length > 0 && (
-										<SelectGroup>
-											<SelectLabel>Add a new one</SelectLabel>
-											{availableTemplates.map(
-												(template: AuthTemplateResponse) => (
-													<SelectItem
-														key={template.id}
-														value={`${NEW_TEMPLATE_PREFIX}${template.id}`}
-													>
-														<span className="flex items-center gap-2">
-															{getTemplateIcon(template.id)}
-															<span>{template.name}</span>
-														</span>
-													</SelectItem>
-												),
-											)}
-										</SelectGroup>
-									)}
-								</SelectContent>
-							</Select>
-						</Field>
-					)}
-
-					{selectedTemplate && (
-						<>
-							{(mode === "create" || credentialKinds) && (
-								<Field
-									label={mode === "create" ? "Label" : "Name"}
-									note={mode === "create" ? "optional" : undefined}
-									htmlFor="connectionLabel"
-								>
-									<Input
-										id="connectionLabel"
-										value={connectionLabel}
-										onChange={(e) => setConnectionLabel(e.target.value)}
-										placeholder="Personal account"
-									/>
-								</Field>
-							)}
-
-							{selectedTemplate.connectionFields &&
-								selectedTemplate.connectionFields.length > 0 && (
-									<DynamicCredentialForm
-										fields={selectedTemplate.connectionFields}
-										values={connectionFieldValues}
-										onChange={setConnectionFieldValues}
-										showErrors={showErrors}
-									/>
+								<SelectValue placeholder="Choose one" />
+							</SelectTrigger>
+							<SelectContent>
+								{integrations && integrations.length > 0 && (
+									<SelectGroup>
+										<SelectLabel>Yours</SelectLabel>
+										{integrations.map((integration: Integration) => (
+											<SelectItem key={integration.id} value={integration.id}>
+												<span className="flex items-center gap-2">
+													{getTemplateIcon(integration.templateId)}
+													<span>{integration.label}</span>
+												</span>
+											</SelectItem>
+										))}
+									</SelectGroup>
 								)}
 
-							{envChange && (
-								<p
-									className="text-meta text-warn"
-									role="status"
-									data-testid="edit-env-change"
-								>
-									{envChange === "stops"
-										? "The environment's token is for the old address, so it stops applying here."
-										: "The environment has a token for this address; it applies while no credential is set here."}
-								</p>
-							)}
-
-							{credentialKinds && (
-								<Field label="Credential" htmlFor="credentialKind">
-									<Select
-										value={credentialKind}
-										onValueChange={(v) => {
-											setCredentialKind(v as SourceCredentialKind);
-											setCredentialValues({});
-										}}
-									>
-										<SelectTrigger
-											id="credentialKind"
-											className="w-full justify-between bg-surface-3"
-											data-testid="credential-kind"
-										>
-											<SelectValue placeholder="Keep the saved credential" />
-										</SelectTrigger>
-										<SelectContent>
-											{credentialKinds.map((k) => (
-												<SelectItem key={k} value={k}>
-													{CREDENTIAL_KIND_LABELS[k]}
+								{availableTemplates.length > 0 && (
+									<SelectGroup>
+										<SelectLabel>Add a new one</SelectLabel>
+										{availableTemplates.map(
+											(template: AuthTemplateResponse) => (
+												<SelectItem
+													key={template.id}
+													value={`${NEW_TEMPLATE_PREFIX}${template.id}`}
+												>
+													<span className="flex items-center gap-2">
+														{getTemplateIcon(template.id)}
+														<span>{template.name}</span>
+													</span>
 												</SelectItem>
-											))}
-										</SelectContent>
-									</Select>
-								</Field>
-							)}
+											),
+										)}
+									</SelectGroup>
+								)}
+							</SelectContent>
+						</Select>
+					</Field>
+				)}
 
-							{!oauth && credentialFields.length > 0 && (
+				{selectedTemplate && (
+					<>
+						{(mode === "create" || credentialKinds) && (
+							<Field
+								label={mode === "create" ? "Label" : "Name"}
+								note={mode === "create" ? "optional" : undefined}
+								htmlFor="connectionLabel"
+							>
+								<Input
+									id="connectionLabel"
+									value={connectionLabel}
+									onChange={(e) => setConnectionLabel(e.target.value)}
+									placeholder="Personal account"
+								/>
+							</Field>
+						)}
+
+						{selectedTemplate.connectionFields &&
+							selectedTemplate.connectionFields.length > 0 && (
 								<DynamicCredentialForm
-									fields={credentialFields}
-									values={credentialValues}
-									onChange={setCredentialValues}
+									fields={selectedTemplate.connectionFields}
+									values={connectionFieldValues}
+									onChange={setConnectionFieldValues}
 									showErrors={showErrors}
-									note={credentialKinds ? undefined : blankKeeps}
 								/>
 							)}
-						</>
-					)}
-					<MutationError error={error} />
-				</div>
 
-				<DialogFooter>
-					<Button variant="text" onClick={() => handleOpenChange(false)}>
-						Cancel
-					</Button>
-					<Button variant="primary" onClick={handleSave} disabled={isSaving}>
-						{ring && <RingTick state={ring} />}
-						{oauth
-							? mode === "edit"
-								? "Sign in again"
-								: "Continue with the provider"
-							: "Save"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+						{envChange && (
+							<p
+								className="text-meta text-warn"
+								role="status"
+								data-testid="edit-env-change"
+							>
+								{envChange === "stops"
+									? "The environment's token is for the old address, so it stops applying here."
+									: "The environment has a token for this address; it applies while no credential is set here."}
+							</p>
+						)}
+
+						{credentialKinds && (
+							<Field label="Credential" htmlFor="credentialKind">
+								<Select
+									value={credentialKind}
+									onValueChange={(v) => {
+										setCredentialKind(v as SourceCredentialKind);
+										setCredentialValues({});
+									}}
+								>
+									<SelectTrigger
+										id="credentialKind"
+										className="w-full justify-between bg-surface-3"
+										data-testid="credential-kind"
+									>
+										<SelectValue placeholder="Keep the saved credential" />
+									</SelectTrigger>
+									<SelectContent>
+										{credentialKinds.map((k) => (
+											<SelectItem key={k} value={k}>
+												{CREDENTIAL_KIND_LABELS[k]}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</Field>
+						)}
+
+						{!oauth && credentialFields.length > 0 && (
+							<DynamicCredentialForm
+								fields={credentialFields}
+								values={credentialValues}
+								onChange={setCredentialValues}
+								showErrors={showErrors}
+								note={credentialKinds ? undefined : blankKeeps}
+							/>
+						)}
+					</>
+				)}
+			</div>
+		</FormDialog>
 	);
 }
