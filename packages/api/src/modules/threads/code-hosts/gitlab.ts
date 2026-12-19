@@ -112,6 +112,7 @@ interface GitlabMr {
 	mergeState: PrMergeState;
 	hostReason?: string;
 	autoMerge?: boolean;
+	canMerge?: boolean;
 	author?: PrPerson;
 	reviewers: PrPerson[];
 }
@@ -182,6 +183,9 @@ export async function readGitlab(
 					typeof m.target_project_id === "number" ? m.target_project_id : null,
 				mergeState: gitlabMerge(str(m.detailed_merge_status)),
 				hostReason: str(m.detailed_merge_status)?.slice(0, 300),
+				...(typeof obj(m.user).can_merge === "boolean"
+					? { canMerge: obj(m.user).can_merge === true }
+					: {}),
 				autoMerge:
 					typeof m.merge_when_pipeline_succeeds === "boolean"
 						? m.merge_when_pipeline_succeeds
@@ -243,6 +247,13 @@ export async function readGitlab(
 			...(jobs.complete === false ? { complete: false } : {}),
 			...branchPair(mr.headRef, mr.baseRef),
 			mergeState: mr.mergeState,
+			...(mr.canMerge !== undefined
+				? {
+						canMerge: mr.canMerge,
+						canAutoMerge: mr.canMerge && mr.autoMerge !== undefined,
+						mergeMethods: ["merge" as const],
+					}
+				: {}),
 			...(mr.hostReason ? { hostReason: mr.hostReason } : {}),
 			...(mr.autoMerge !== undefined ? { autoMerge: mr.autoMerge } : {}),
 		},
@@ -580,6 +591,29 @@ export const gitlab: CodeHostAdapter = {
 	},
 	webPath: (number) => `-/merge_requests/${number}`,
 	read: readGitlab,
+	async finish(req, repo, number, input) {
+		const cancel = input.action === "disable";
+		const path = `projects/${encodeURIComponent(repo)}/merge_requests/${number}/${cancel ? "cancel_merge_when_pipeline_succeeds" : "merge"}`;
+		const response = await req(cancel ? "POST" : "PUT", path, {
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(
+				cancel
+					? {}
+					: { sha: input.headSha, auto_merge: input.action === "enable" },
+			),
+		});
+		if (!response.ok) throw await writeRefusal(response);
+		const mr = obj(await response.json());
+		if (
+			input.action === "merge"
+				? mr.state !== "merged"
+				: mr.merge_when_pipeline_succeeds !== !cancel
+		)
+			throw new HostWriteError(
+				"unreachable",
+				"Check the merge request on the host.",
+			);
+	},
 	readActivity: readGitlabActivity,
 	readHead: readGitlabHead,
 	readViewer: (req, cache) =>

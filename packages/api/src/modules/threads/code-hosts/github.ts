@@ -73,7 +73,7 @@ const GITHUB_FAILED = new Set([
 ]);
 
 interface GithubPull {
-	policy?: Pick<PrDetail, "mergeMethods" | "autoMerge" | "hostReason">;
+	policy?: PrDetail;
 	title: string | null;
 	state: PrState;
 	conflicts: boolean | null;
@@ -131,6 +131,18 @@ export async function readGithub(
 			return {
 				title: str(p.title),
 				policy: {
+					...(typeof obj(target.permissions).push === "boolean"
+						? { canMerge: obj(target.permissions).push === true }
+						: {}),
+					...(typeof p.node_id === "string"
+						? {
+								nodeId: p.node_id,
+								canReady: obj(target.permissions).push === true,
+								canAutoMerge:
+									obj(target.permissions).push === true &&
+									target.allow_auto_merge === true,
+							}
+						: {}),
 					...(methods.every(([, allowed]) => typeof allowed === "boolean")
 						? {
 								mergeMethods: methods
@@ -167,6 +179,34 @@ export async function readGithub(
 			};
 		},
 	);
+	if (
+		pull.policy?.nodeId &&
+		(pull.policy.canMerge === undefined || !pull.policy.mergeMethods)
+	) {
+		const repoPolicy = await cachedGet(req, base, cache, (body) => {
+			const info = obj(body);
+			const flags = [
+				info.allow_merge_commit,
+				info.allow_squash_merge,
+				info.allow_rebase_merge,
+			];
+			if (
+				typeof obj(info.permissions).push !== "boolean" ||
+				!flags.every((f) => typeof f === "boolean")
+			)
+				return {};
+			const canMerge = obj(info.permissions).push === true;
+			return {
+				canMerge,
+				canReady: canMerge,
+				canAutoMerge: canMerge && info.allow_auto_merge === true,
+				mergeMethods: (["merge", "squash", "rebase"] as const).filter(
+					(_, i) => flags[i],
+				),
+			};
+		}).catch(() => ({}));
+		pull.policy = { ...pull.policy, ...repoPolicy };
+	}
 	const reviewed = await cachedGet<PrReviewer[]>(
 		req,
 		`${base}/pulls/${number}/reviews?per_page=100`,
@@ -719,6 +759,55 @@ export const github: CodeHostAdapter &
 			: null,
 	webPath: (number) => `pull/${number}`,
 	read: readGithub,
+	async finish(req, repo, number, input, detail, base) {
+		if (input.action === "merge") {
+			const response = await req("PUT", `repos/${repo}/pulls/${number}/merge`, {
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					sha: input.headSha,
+					merge_method: input.method,
+				}),
+			});
+			if (!response.ok) throw await writeRefusal(response);
+			if (obj(await response.json()).merged !== true)
+				throw new HostWriteError(
+					"rejected",
+					"The host did not merge the pull request.",
+				);
+			return;
+		}
+		const operation =
+			input.action === "ready"
+				? "markPullRequestReadyForReview"
+				: input.action === "enable"
+					? "enablePullRequestAutoMerge"
+					: "disablePullRequestAutoMerge";
+		const extra =
+			input.action === "enable"
+				? `,mergeMethod:${input.method.toUpperCase()},expectedHeadOid:$sha`
+				: "";
+		const variables: Record<string, string> = { id: detail.nodeId ?? "" };
+		if (extra) variables.sha = input.headSha;
+		const result = await reviewMutation(
+			req,
+			base.endsWith("/api/v3") ? "../../api/graphql" : "graphql",
+			`mutation($id:ID!${extra ? ", $sha:GitObjectID!" : ""}){${operation}(input:{pullRequestId:$id${extra}}){pullRequest{id isDraft autoMergeRequest{enabledAt}}}}`,
+			variables,
+		);
+		const changed = obj(obj(obj(result.data)[operation]).pullRequest);
+		if (
+			changed.id !== detail.nodeId ||
+			(input.action === "ready"
+				? changed.isDraft !== false
+				: input.action === "enable"
+					? !changed.autoMergeRequest
+					: changed.autoMergeRequest !== null)
+		)
+			throw new HostWriteError(
+				"unreachable",
+				"Check the pull request on the host.",
+			);
+	},
 	readActivity: readGithubActivity,
 	readHead: readGithubHead,
 	readViewer: (req, cache) =>

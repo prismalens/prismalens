@@ -11,7 +11,7 @@ import {
 	EVENT_BUS,
 	type EventBus,
 } from "../../infrastructure/dispatch/event-bus.js";
-import type { WatchesData } from "../gateway/tools/watches.js";
+import type { PrUpdate, WatchesData } from "../gateway/tools/watches.js";
 import { WakesService } from "../wakes/wakes.service.js";
 import { GitActionsService } from "./git-actions.service.js";
 import { lastPersonMessageAt, personSilent } from "./person-clock.js";
@@ -95,6 +95,43 @@ export class ThreadWatchesService implements WatchesData {
 			...(replaced ? { replaced: true } : {}),
 		});
 		return { at: at.toISOString(), replaced };
+	}
+
+	async updatePr(id: string, change: PrUpdate): Promise<ToolAnswer> {
+		try {
+			switch (change.action) {
+				case "reply":
+					return { value: await this.prs.replyReview({ ...change, id }) };
+				case "resolve":
+					return { value: await this.prs.resolveReview({ ...change, id }) };
+				case "rerun":
+					return { value: await this.prs.rerunCheck({ ...change, id }) };
+			}
+		} catch (error) {
+			if (error instanceof ORPCError)
+				return {
+					error: "invalid_input",
+					message: error.message,
+					next: "Refresh the pull request and check the item.",
+				};
+			throw error;
+		}
+	}
+	async finish(
+		id: string,
+		input: Omit<import("@prismalens/contracts").PrFinishInput, "id">,
+	): Promise<ToolAnswer> {
+		try {
+			return { value: await this.prs.finish({ ...input, id }) };
+		} catch (error) {
+			if (error instanceof ORPCError)
+				return {
+					error: "invalid_input",
+					message: error.message,
+					next: "Refresh the pull request and check the confirmed revision.",
+				};
+			throw error;
+		}
 	}
 
 	async link(

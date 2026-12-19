@@ -279,6 +279,12 @@ export class ThreadsController {
 					this.pullRequests.checkLogFull(input.id, input.prId, input.runId),
 			),
 
+			prFinish: implement(threadsContract.prFinish).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.pullRequests.finish(input);
+				},
+			),
 			// POST /threads/:id/pull-requests/:prId/checks/:runId/rerun - Once per confirm key (#1176 D9)
 			prCheckRerun: implement(threadsContract.prCheckRerun).handler(
 				({ input, context }) => {
@@ -305,8 +311,6 @@ export class ThreadsController {
 				},
 			),
 
-			// POST /threads/:id/pull-requests/:prId/review-threads/:threadId/replies
-			// A person's own reply; no agent tool reaches it (#1131).
 			prReviewResolve: implement(threadsContract.prReviewResolve).handler(
 				({ input, context }) => {
 					requireOperate(context.request);

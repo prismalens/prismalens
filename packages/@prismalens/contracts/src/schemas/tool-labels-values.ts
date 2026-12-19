@@ -273,6 +273,26 @@ export const PL_TOOL_FACES = {
 		},
 		tally: ["PR", "PRs", "created"],
 	},
+	pl_pr_update: {
+		kind: "watch",
+		label: {
+			step: "Updated a pull request",
+			ask: "Update a pull request",
+			running: "Updating",
+			done: "Updated",
+		},
+		tally: ["PR", "PRs", "updated"],
+	},
+	pl_pr_finish: {
+		kind: "watch",
+		label: {
+			step: "Updated a pull request",
+			ask: "Update a pull request",
+			running: "Updating",
+			done: "Updated",
+		},
+		tally: ["PR", "PRs", "updated"],
+	},
 	pl_pr_link: {
 		kind: "watch",
 		label: {

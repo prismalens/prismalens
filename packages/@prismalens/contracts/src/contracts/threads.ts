@@ -24,6 +24,8 @@ import {
 	PrCheckLogInputSchema,
 	PrCheckLogSchema,
 	PrFilesSchema,
+	PrFinishInputSchema,
+	PrFinishResultSchema,
 	PrRerunInputSchema,
 	PrRerunResultSchema,
 	PrReviewReplyInputSchema,
@@ -560,6 +562,15 @@ export const threadsContract = {
 		.input(PrCheckLogInputSchema)
 		.output(PrCheckFullLogSchema),
 
+	prFinish: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/pull-requests/{prId}/finish",
+			summary: "Confirm a pull request action on its current revision",
+			tags: ["threads"],
+		})
+		.input(PrFinishInputSchema)
+		.output(PrFinishResultSchema),
 	/**
 	 * Re-run one failing check on the code host, at most once per confirm (#1176 D9)
 	 * POST /threads/:id/pull-requests/:prId/checks/:runId/rerun

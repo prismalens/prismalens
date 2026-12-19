@@ -45,9 +45,10 @@ import { orpc } from "@/lib/api/orpc-client";
 import { compose } from "@/lib/compose";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
-import { useAgentRequest } from "../send-turn";
+import { SendTurn, useAgentRequest } from "../send-turn";
 import { prCtx } from "../ThreadPrChip";
 import { CheckFullLog } from "./CheckFullLog";
+import { PrFinish } from "./PrFinish";
 import {
 	checkIdent,
 	checksCount,
@@ -136,7 +137,34 @@ export type PrViewTab = "checks" | "reviews" | "files";
  * The PR view (sheet §4): header, then Checks, Reviews and Files as plain
  * tabs. Lines open in place like tool lines; no nested cards, no badges.
  */
+const rememberedTabs = new Map<
+	string,
+	{ tab: PrViewTab; othersOpen: boolean }
+>();
+
 export function PrView({
+	onAppend,
+	...props
+}: Parameters<typeof PrContent>[0] & { onAppend?: (text: string) => void }) {
+	const recent = useRef<{ text: string; at: number } | null>(null);
+	if (!onAppend) return <PrContent {...props} />;
+	return (
+		<SendTurn.Provider value={null}>
+			<PrContent
+				{...props}
+				onDraft={(text) => {
+					const at = performance.now();
+					if (recent.current?.text === text && at - recent.current.at < 500)
+						return;
+					recent.current = { text, at };
+					onAppend(text);
+				}}
+			/>
+		</SendTurn.Provider>
+	);
+}
+
+function PrContent({
 	pr,
 	answers,
 	files,
@@ -158,8 +186,16 @@ export function PrView({
 		(a, b) => Number(a.resolved) - Number(b.resolved),
 	);
 	const open = threads.filter((t) => !t.resolved).length;
-	const [tab, setTab] = useState<PrViewTab>(
-		initialTab ??
+	const tabKey = JSON.stringify([actions.threadId, pr.id, pr.account]);
+	const setTab = (next: PrViewTab) => {
+		rememberedTabs.set(tabKey, { tab: next, othersOpen });
+		if (rememberedTabs.size > 100)
+			rememberedTabs.delete(rememberedTabs.keys().next().value ?? "");
+		selectTab(next);
+	};
+	const [tab, selectTab] = useState<PrViewTab>(
+		rememberedTabs.get(tabKey)?.tab ??
+			initialTab ??
 			(runs.length || pr.reviewThreads === undefined
 				? "checks"
 				: open
@@ -183,7 +219,9 @@ export function PrView({
 	const rerun = useRerunCheck();
 	const [fixing, setFixing] = useState<FixItem[] | null>(null);
 	const [reruns, setReruns] = useState<Record<string, RerunState>>({});
-	const [othersOpen, setOthersOpen] = useState(false);
+	const [othersOpen, setOthersOpen] = useState(
+		rememberedTabs.get(tabKey)?.othersOpen ?? false,
+	);
 	const covering = useMemo(() => {
 		const by = new Map<string, ThreadLink>();
 		for (const l of links.data?.started ?? []) {
@@ -397,6 +435,23 @@ export function PrView({
 						</ActionButton>
 					</div>
 				)}
+				{threadId && settings.data?.prStatus !== false && !refresh.isError && (
+					<PrFinish
+						key={JSON.stringify([
+							pr.id,
+							pr.headSha,
+							pr.baseRef,
+							pr.account,
+							pr.autoMerge,
+							pr.mergeMethods,
+							pr.mergeState,
+							pr.checks.state,
+							pr.state,
+						])}
+						pr={pr}
+						id={threadId}
+					/>
+				)}
 				{pr.checks.total > runs.length && (
 					<a
 						href={pr.url}
@@ -551,7 +606,13 @@ export function PrView({
 											type="button"
 											className={cn(TOOL_LINE, "px-1 text-meta text-text-2")}
 											aria-expanded={othersOpen}
-											onClick={() => setOthersOpen(!othersOpen)}
+											onClick={() => {
+												rememberedTabs.set(tabKey, {
+													tab,
+													othersOpen: !othersOpen,
+												});
+												setOthersOpen(!othersOpen);
+											}}
 											data-testid="pr-others-line"
 										>
 											<span className="min-w-0 flex-1 truncate">

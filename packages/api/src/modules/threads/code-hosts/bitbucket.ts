@@ -54,17 +54,55 @@ export async function bitbucketComments(
 const login = (v: unknown) =>
 	str(obj(v).nickname) ?? str(obj(v).display_name) ?? str(obj(v).username);
 const link = (v: unknown) => str(obj(obj(obj(v).links).html).href);
+const twgClients = new WeakMap<
+	AuthenticatedRequestFn,
+	NonNullable<GitCredential["twg"]>
+>();
+
 // twg returns raw objects and arrays, while the REST reader expects paged collections.
 export function twgReads(
 	repo: string,
 	run: NonNullable<GitCredential["twg"]>,
 ): AuthenticatedRequestFn {
-	return async (method, path) => {
+	const request: AuthenticatedRequestFn = async (method, path, options) => {
 		const unsupported = () =>
 			Response.json(
 				{ message: "Save a Bitbucket token in Git hosts for this operation." },
 				{ status: 403 },
 			);
+		if (method === "GET" && path === "user") {
+			const viewer = obj(obj(obj(await run([])).data).bitbucket);
+			return viewer.ok === true && str(viewer.username)
+				? Response.json({ username: viewer.username })
+				: unsupported();
+		}
+		const comment = /^pullrequests\/([0-9]+)\/comments$/.exec(
+			path.slice(root(repo).length + 1),
+		);
+		if (
+			method === "POST" &&
+			path.startsWith(root(repo) + "/") &&
+			comment?.[1] &&
+			typeof options?.body === "string"
+		) {
+			const payload = obj(JSON.parse(options.body));
+			const parent = obj(payload.parent).id;
+			const text = str(obj(payload.content).raw);
+			if (!text || typeof parent !== "number") return unsupported();
+			const reply = await run([
+				"prs",
+				"comment",
+				"create",
+				"--pull-request",
+				comment[1],
+				"--reply-to",
+				String(parent),
+				"--text=" + text,
+				"--repo",
+				repo,
+			]);
+			return reply ? Response.json(reply) : unsupported();
+		}
 		if (method !== "GET" || !path.startsWith(root(repo) + "/"))
 			return unsupported();
 		const resource = path.slice(root(repo).length + 1);
@@ -122,10 +160,14 @@ export function twgReads(
 		}
 		return unsupported();
 	};
+	twgClients.set(request, run);
+	return request;
 }
 
-const readBitbucket: CodeHostAdapter["read"] = (req, repo, n, cache) =>
-	cachedGet(req, pulls(repo) + "/" + n, cache, (body) => {
+const readBitbucket: CodeHostAdapter["read"] = async (req, repo, n, cache) => {
+	const pull = await cachedGet<
+		Awaited<ReturnType<CodeHostAdapter["read"]>> & { strategies: unknown[] }
+	>(req, pulls(repo) + "/" + n, cache, (body) => {
 		const p = obj(body),
 			source = obj(p.source),
 			dest = obj(p.destination);
@@ -137,6 +179,7 @@ const readBitbucket: CodeHostAdapter["read"] = (req, repo, n, cache) =>
 		);
 		const participants = arr(p.participants).map(obj);
 		return {
+			strategies: arr(obj(dest.branch).merge_strategies),
 			title: str(p.title),
 			state:
 				p.state === "MERGED"
@@ -166,6 +209,64 @@ const readBitbucket: CodeHostAdapter["read"] = (req, repo, n, cache) =>
 			headRepo: str(obj(source.repository).full_name),
 		};
 	});
+	const { strategies, ...read } = pull;
+	const run = twgClients.get(req);
+	if (!run || read.state !== "open" || !read.headSha) return read;
+	const answer = await run([
+		"prs",
+		"mergeability",
+		String(n),
+		"--repo",
+		repo,
+	]).catch(() => null);
+	const checks = arr(Array.isArray(answer) ? answer : obj(answer).values).map(
+		obj,
+	);
+	const required = [
+		"current_user_permission_check",
+		"pullrequest_state_check",
+		"git_mergeability_check",
+	];
+	const complete =
+		required.every((type) => checks.some((c) => c.type === type)) &&
+		checks.every(
+			(c) =>
+				typeof c.required === "boolean" &&
+				typeof c.blocking === "boolean" &&
+				["PASSED", "FAILED", "SKIPPED"].includes(String(c.status)),
+		) &&
+		(!obj(answer).size || obj(answer).size === checks.length);
+	const git = checks.find((c) => c.type === "git_mergeability_check");
+	const canMerge =
+		complete &&
+		git?.reason === "clean" &&
+		checks.every(
+			(c) =>
+				c.blocking === false &&
+				(!(c.required || required.includes(String(c.type))) ||
+					c.status === "PASSED"),
+		);
+	const mergeMethods = (["merge", "squash"] as const).filter((m) =>
+		strategies.includes(m === "merge" ? "merge_commit" : m),
+	);
+	return {
+		...read,
+		review: read.review === "unknown" && canMerge ? "none" : read.review,
+		conflicts:
+			git?.reason === "conflicts"
+				? true
+				: git?.reason === "clean"
+					? false
+					: null,
+		detail: {
+			...read.detail,
+			complete,
+			canMerge,
+			mergeMethods,
+			mergeState: canMerge ? "clean" : complete ? "blocked" : "unknown",
+		},
+	};
+};
 
 export const bitbucket: CodeHostAdapter = {
 	kind: "bitbucket",
@@ -177,6 +278,37 @@ export const bitbucket: CodeHostAdapter = {
 			: null,
 	webPath: (n) => "pull-requests/" + n,
 	read: readBitbucket,
+	async finish(req, repo, n, input, detail) {
+		const run = twgClients.get(req);
+		if (
+			!run ||
+			input.action !== "merge" ||
+			!detail.canMerge ||
+			!detail.mergeMethods?.includes(input.method)
+		)
+			throw new HostWriteError(
+				"rejected",
+				"Open this pull request in Bitbucket.",
+			);
+		const result = await run([
+			"prs",
+			"merge",
+			"--pull-request",
+			String(n),
+			"--merge-strategy",
+			input.method === "merge" ? "merge_commit" : "squash",
+			"--wait",
+			"--wait-timeout",
+			"10",
+			"--repo",
+			repo,
+		]);
+		if (obj(result).state !== "MERGED")
+			throw new HostWriteError(
+				"unreachable",
+				"Check the merge result on Bitbucket.",
+			);
+	},
 	readViewer: (req, cache) =>
 		cachedGet(req, "user", cache, login).catch(() => null),
 	async readHead(req, repo, _n, ref, cache) {

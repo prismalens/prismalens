@@ -404,7 +404,10 @@ export class GatewayService {
 			view: runView(
 				servedTo(this.tools, { ...scope, tree: tree.member }).filter(
 					(t) =>
-						(supportsPr || t.name !== "pl_pr_create") &&
+						(supportsPr ||
+							(t.name !== "pl_pr_create" &&
+								t.name !== "pl_pr_finish" &&
+								t.name !== "pl_pr_update")) &&
 						(!!repos?.length || t.name !== "pl_turn_revert") &&
 						(browser || !BROWSER_TOOLS.has(t.name)) &&
 						// "Never" also stops messaging between threads, though pl_thread_send is a record tool.
@@ -753,6 +756,10 @@ export class GatewayService {
 				(await this.watches()?.wakeup(runId, delay, reason)) ?? {
 					error: "PrismaLens cannot schedule a wake here.",
 				},
+			updatePr: async (runId, change) =>
+				(await this.watches()?.updatePr?.(runId, change)) ?? NO_SUBSCRIPTIONS,
+			finish: async (runId, input) =>
+				(await this.watches()?.finish?.(runId, input)) ?? NO_SUBSCRIPTIONS,
 			link: async (runId, url) =>
 				(await this.watches()?.link(runId, url)) ?? {
 					error: "PrismaLens cannot link a pull request here.",
