@@ -102,9 +102,18 @@ describe("setting's schema", () => {
 
 	it("rejects a value entry missing sensitivity", () => {
 		const { sensitivity: _drop, ...without } = valueEntry;
-		const fields = (issuesOf(without) ?? []).map((i) => i.path?.join("."));
-		expect(fields).not.toEqual([]);
-		expect(issuesOf(without)).not.toBeUndefined();
+		const issues = issuesOf(without) as readonly {
+			code: string;
+			errors: readonly (readonly { path: readonly string[] }[])[];
+		}[];
+		expect(
+			issues.map((i) => ({
+				code: i.code,
+				failedAt: i.errors.map((branch) => branch.map((b) => b.path.join("."))),
+			})),
+		).toEqual([
+			{ code: "invalid_union", failedAt: [["nav"], ["sensitivity"]] },
+		]);
 	});
 
 	it("accepts a nav entry with none of the value fields", () => {
