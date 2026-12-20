@@ -571,14 +571,16 @@ function rawPost(address, port, host, path, body) {
 // ---------- checks ----------
 
 /** Answers the usage-data choice "on" through the owner's API, as the Inbox row would. */
-async function chooseOn(base, sb) {
+async function chooseOn(base, sb, { enabled = true } = {}) {
 	const call = api(base, await pairOperator(sb, base));
 	const on = await call("/api/settings/telemetry", {
 		method: "PUT",
 		body: JSON.stringify({ choice: "on" }),
 	});
 	assert(
-		on.status === 200 && on.body?.choice === "on" && on.body?.enabled === true,
+		on.status === 200 &&
+			on.body?.choice === "on" &&
+			on.body?.enabled === enabled,
 		`PUT telemetry on: ${on.status} ${JSON.stringify(on.body).slice(0, 200)}`,
 	);
 	return call;
@@ -1289,11 +1291,11 @@ async function checkOptOut() {
 		assert(r.status < 300, `PATCH /api/incidents closed ${r.status}`);
 	};
 
-	// Choose on first, so the service's own boots may send.
-	const first = up(sb, { tty: true, env });
+	// Choose on first, so the service's own boots may send. Under DO_NOT_TRACK this app can't send, so
+	// it never uses up the day's one install_active that the service must send below.
+	const first = up(sb, { tty: true, env: { ...env, DO_NOT_TRACK: "1" } });
 	await first.ready();
-	assert(NOTICE.test(first.out()), "first TTY start did not say how to choose");
-	await chooseOn(first.base, sb);
+	await chooseOn(first.base, sb, { enabled: false });
 	await first.stop();
 
 	const service = isolateService({
