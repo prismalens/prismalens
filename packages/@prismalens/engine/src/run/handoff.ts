@@ -139,7 +139,7 @@ function renderCall(c: Call): string {
 	const { head, body, capped } = partsOf(c);
 	return `${head}\n  ${indent(body)}${
 		capped
-			? `\n  … (cut when it was recorded: only the first ${count(RESULT_PREVIEW_CHARS)} characters were kept, and the full length is not known)`
+			? ` … (cut when it was recorded: only the first ${count(RESULT_PREVIEW_CHARS)} characters were kept, and the full length is not known)`
 			: ""
 	}`;
 }

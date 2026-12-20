@@ -1623,7 +1623,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		await eventually(() => row(initial.id), (r) => r.status === "completed" && r.liveTurn === null && r.harness === to, "the new agent to answer", 40_000);
 
 		const [handoff] = promptsWith(next);
-		expect(handoff).toContain("You are taking over an investigation");
+		expect(handoff).toContain("You are taking over a thread");
 		const [userPart, ownPart] = (handoff ?? "").split("## PrismaLens's own messages\n");
 		expect(userPart).toMatch(new RegExp(`## The user's messages[^\\n]*\\n1\\. Remember ${mark} [^\\n]*\\n2\\. ${good}\\n`));
 		expect(userPart).not.toContain(poison);
