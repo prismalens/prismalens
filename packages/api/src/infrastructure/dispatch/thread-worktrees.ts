@@ -105,9 +105,9 @@ export async function worktreeRefusal(
 	});
 	const ws = parseWorkspace(row?.workspace);
 	if (!ws) return null;
+	if (!(await hasKept(db, id))) return null;
 	const { gone, unreachable } = await missingWorktrees(ws);
 	if (!gone.length && !unreachable.length) return null;
-	if (!(await hasKept(db, id))) return null;
 	if (unreachable.length)
 		return { gone: false, message: unreachableReason(unreachable) };
 	const message = goneReason(gone);
