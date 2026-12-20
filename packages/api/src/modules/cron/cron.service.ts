@@ -100,11 +100,17 @@ export const fireText = (job: Pick<CronJobRow, "name" | "prompt">) =>
  * The due jobs one wake carries, oldest first. A slash command only runs as its exact text,
  * so a command job rides alone and the jobs after it wait for the next wake.
  */
-export function batchOfJobs<J extends { prompt: string }>(
-	due: readonly J[],
-): J[] {
-	const at = due.findIndex((j) => commandLine(j.prompt));
-	return due.slice(0, at < 0 ? undefined : Math.max(at, 1));
+export function batchOfJobs<
+	J extends { prompt: string; pendingSince?: Date | null },
+>(due: readonly J[]): J[] {
+	// Jobs due at the same instant send their text first, so a command never holds back a fire.
+	const at0 = (j: J) => j.pendingSince?.getTime() ?? 0;
+	const command = (j: J) => Number(!!commandLine(j.prompt));
+	const ordered = [...due].sort(
+		(a, b) => at0(a) - at0(b) || (a.pendingSince ? command(a) - command(b) : 0),
+	);
+	const at = ordered.findIndex((j) => commandLine(j.prompt));
+	return ordered.slice(0, at < 0 ? undefined : Math.max(at, 1));
 }
 
 interface CronWakeJob {

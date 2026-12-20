@@ -65,6 +65,7 @@ const FENCE =
 export function spokenPart(/** @type {string} */ prompt) {
 	return prompt
 		.replace(FENCE, "")
+		.replace(/^\[From [^\]\n]*\]\n/gm, "")
 		.replace(/fake-session:[a-z0-9-]+|delay-ms:\d+/g, "")
 		.trim();
 }
