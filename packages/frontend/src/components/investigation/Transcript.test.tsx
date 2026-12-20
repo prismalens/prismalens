@@ -1683,3 +1683,188 @@ describe("Worked for leaves out waiting on the person", () => {
 		expect(textOf("turn-fold")?.split(" · ")[0]).toBe(`Worked for ${shown}`);
 	});
 });
+
+describe("what the agent got, from a message's details (#1166)", () => {
+	const RUN_ID = "00000000-0000-4000-8000-000000000001";
+	const INPUT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const inputs = [
+		{
+			runId: RUN_ID,
+			inputId: INPUT_ID,
+			attempt: 1,
+			chars: 2040,
+			recorded: true,
+		},
+	];
+	const api: ApiMap = {
+		"investigations.turnInput": {
+			id: INPUT_ID,
+			seq: 1,
+			attempt: 1,
+			chars: 2040,
+			parts: [{ type: "text", text: "Read the deploy note" }],
+		},
+	};
+	const sent: TranscriptItem = {
+		kind: "operator",
+		key: "main-2",
+		text: "Read the deploy note",
+		at: "2026-11-03T10:00:00Z",
+		state: "delivered",
+		mode: "queue",
+		attachments: [],
+		inputs,
+	};
+	const q = (testId: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+	const click = (el: HTMLElement | null) =>
+		act(async () => {
+			el?.click();
+		});
+
+	it("opens from a button on the message, shows the label, and closes by that label with focus back on the message", async () => {
+		const scroll = Element.prototype.scrollIntoView;
+		// Newer Chrome returns a promise; an effect that returned it crashed the page.
+		Element.prototype.scrollIntoView = () =>
+			Promise.resolve() as unknown as undefined;
+		try {
+			app = await renderWithApp(
+				<Transcript items={[sent]} incidentId={null} agent="Claude Code" />,
+				{ api },
+			);
+			container = app.container;
+			const open = q("turn-input-open");
+			expect(open?.getAttribute("aria-label")).toBe("What the agent got");
+			expect(open?.getAttribute("aria-expanded")).toBe("false");
+			expect(q("turn-input")).toBeNull();
+
+			await click(open);
+			expect(q("turn-input-open")?.getAttribute("aria-expanded")).toBe("true");
+			expect(q("turn-input")).not.toBeNull();
+			expect(q("turn-input-label")?.textContent).toBe(
+				"What the agent got · about 510 tokens · exact",
+			);
+			await vi.waitFor(() =>
+				expect(q("turn-input-part")?.querySelector("pre")?.textContent).toBe(
+					"Read the deploy note",
+				),
+			);
+
+			await click(q("turn-input-label"));
+			expect(q("turn-input")).toBeNull();
+			expect(q("turn-input-open")?.getAttribute("aria-expanded")).toBe("false");
+			expect(document.activeElement).toBe(q("transcript-operator"));
+		} finally {
+			Element.prototype.scrollIntoView = scroll;
+		}
+	});
+
+	it("shows nothing of what it got for a message the agent got no recorded input for", async () => {
+		await show(
+			<Transcript
+				items={[{ ...sent, inputs: undefined }]}
+				incidentId={null}
+				agent="Claude Code"
+			/>,
+		);
+		expect(q("turn-input-open")).toBeNull();
+		expect(q("turn-input")).toBeNull();
+	});
+
+	const handoff = (input: string): TranscriptItem => ({
+		kind: "divider",
+		key: "session-main-2",
+		text: "New session · OpenCode · handed off from Claude Code. It got the report.",
+		session: {
+			how: "handoff",
+			cause: "follow_up",
+			harness: "opencode",
+			model: null,
+			from: "claude-code",
+			carried: "the report",
+		},
+		input,
+	});
+
+	it("opens the same details from a handoff divider's What it got", async () => {
+		app = await renderWithApp(
+			<Transcript
+				items={[handoff("main-2"), sent]}
+				incidentId={null}
+				agent="OpenCode"
+			/>,
+			{ api },
+		);
+		container = app.container;
+		expect(q("transcript-divider")?.getAttribute("data-session")).toBe(
+			"handoff",
+		);
+		expect(q("turn-input")).toBeNull();
+		await click(q("session-what-it-got"));
+		expect(q("turn-input")).not.toBeNull();
+		expect(q("turn-input-label")?.textContent).toBe(
+			"What the agent got · about 510 tokens · exact",
+		);
+	});
+
+	it("opens the details from a handoff divider when the turn's message is PrismaLens's restart row", async () => {
+		const restart: TranscriptItem = {
+			...sent,
+			restart: {
+				stoppedAt: "2026-11-03T09:00:00Z",
+				resumedAt: "2026-11-03T09:05:00Z",
+				by: "auto",
+			},
+		} as TranscriptItem;
+		app = await renderWithApp(
+			<Transcript
+				items={[handoff("main-2"), restart]}
+				incidentId={null}
+				agent="OpenCode"
+			/>,
+			{ api },
+		);
+		container = app.container;
+		expect(q("transcript-restart")).not.toBeNull();
+		expect(q("turn-input-label")).toBeNull();
+		await click(q("session-what-it-got"));
+		expect(q("turn-input-label")?.textContent).toBe(
+			"What the agent got · about 510 tokens · exact",
+		);
+	});
+
+	it("gives a delivered row from another thread the same button", async () => {
+		const received: TranscriptItem = {
+			kind: "node",
+			key: "main-3",
+			event: {
+				kind: "thread_message",
+				runId: RUN_ID,
+				branchId: "main",
+				path: [],
+				seq: 3,
+				label: null,
+				ts: "2026-11-03T10:00:00Z",
+				direction: "received",
+				peerId: "peer",
+				peerLink: "/threads/peer",
+				peerTitle: "Checkout 502s",
+				mode: "queue",
+				text: "Pool is saturated",
+			} as CanonicalEvent,
+			inputs,
+		};
+		app = await renderWithApp(
+			<Transcript items={[received]} incidentId={null} agent="Claude Code" />,
+			{ api },
+		);
+		container = app.container;
+		const open = q("turn-input-open");
+		expect(open?.getAttribute("aria-label")).toBe("What the agent got");
+		expect(q("turn-input")).toBeNull();
+		await click(open);
+		expect(q("turn-input-label")?.textContent).toBe(
+			"What the agent got · about 510 tokens · exact",
+		);
+	});
+});
