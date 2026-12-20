@@ -16,7 +16,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **The engine is a library.** It drives one turn and reports through two outputs: a live stream that may drop events, and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also redacts secrets an agent echoes back and fences untrusted text before it reaches the agent.
 
-**Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with only what happened since, or hand off to a fresh session seeded with a summary of the thread. A handoff keeps the thread's permission level. A live turn takes messages but not a switch.
+**Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with only what happened since, or hand off to a fresh session seeded with a summary of the thread. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation mentions it only when it matters: another agent or model, lost context, a fresh session. Message details hold what the agent got.
 
 **Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
 

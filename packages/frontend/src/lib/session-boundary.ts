@@ -65,7 +65,7 @@ export function sessionHow(o: SessionOpening, names: SessionNames): string {
 	}
 }
 
-/** One session boundary (#1166): `Same session · Claude Code · Opus · reloaded`, with its cause. */
+/** One session boundary in full (#1166), for the thread panel: `Same session · Claude Code · Opus · reloaded`, with its cause. */
 export function sessionLine(
 	o: SessionOpening,
 	names: SessionNames,
@@ -89,4 +89,31 @@ export function sessionLine(
 	const cause = CAUSE_WORDS[o.cause];
 	if (cause) parts.push(cause);
 	return parts.join(" · ");
+}
+
+/**
+ * What the conversation says of an opening, or null when nothing unusual happened: a first
+ * start or a reopened session stays quiet. `before` is the thread's opening before this one.
+ */
+export function sessionNotice(
+	o: SessionOpening,
+	names: SessionNames,
+	before: SessionOpening | null,
+	code?: string | null,
+): string | null {
+	if (o.how === "resume" || o.how === "load" || o.how === "fork") {
+		const was =
+			o.modelFrom ??
+			(before?.harness === o.harness && o.model ? before.model : null);
+		if (!was || was === o.model) return null;
+		return `Switched from ${names.model(was)}${o.model ? ` to ${names.model(o.model)}` : ""}`;
+	}
+	if (o.how !== "new") return sessionLine(o, names, code);
+	if (o.cause === "first" && !before) return null;
+	return [
+		"New session",
+		names.agent(o.harness),
+		...(o.model ? [names.model(o.model)] : []),
+		`started ${o.cause === "rewind" ? "from your edited message" : "fresh"}${code ? `, code at ${code}` : ""}`,
+	].join(" · ");
 }

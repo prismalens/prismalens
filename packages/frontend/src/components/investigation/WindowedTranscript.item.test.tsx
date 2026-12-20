@@ -43,7 +43,9 @@ describe("the windowed transcript's row item", () => {
 		expect(item?.tagName).toBe("LI");
 		expect(item?.getAttribute("class")).toBeNull();
 		expect(item?.getAttribute("style")).toBe("position: absolute; top: 40px;");
-		expect(item?.firstElementChild?.getAttribute("class")).toBe("px-4 pt-3");
+		expect(item?.firstElementChild?.getAttribute("class")).toBe(
+			"pt-3 pr-4 pl-(--lane-pl)",
+		);
 		expect(item?.textContent).toBe("row");
 	});
 });

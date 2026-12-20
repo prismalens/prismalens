@@ -43,7 +43,10 @@ import {
 	ConversationScrollButton,
 } from "@/components/ai/conversation";
 import { type MessageLinks, MessageResponse } from "@/components/ai/message";
-import { messageCtx } from "@/components/investigation/message.actions";
+import {
+	type MessageEdit,
+	messageCtx,
+} from "@/components/investigation/message.actions";
 import { errorDetailBlock } from "@/components/investigation/transcript.blocks";
 import { Block } from "@/components/kit/Block";
 import { Clamp, estimateLines } from "@/components/kit/Clamp";
@@ -76,9 +79,10 @@ import {
 } from "@/components/thread/rewind-edit";
 import { SubagentNode } from "@/components/thread/SubagentNode";
 import {
-	openTurnInput,
-	TurnInput,
-	TurnInputBody,
+	TurnInputButton,
+	TurnInputRow,
+	TurnInputs,
+	turnInputFold,
 } from "@/components/thread/session/TurnInput";
 import { CommandChip } from "@/components/ui/command-chip";
 import { useSecondClock } from "@/hooks/use-clock";
@@ -537,6 +541,9 @@ export const Transcript = memo(function Transcript({
 			notes.set(next, it.text);
 			noted.add(i);
 		});
+	items.forEach((it, i) => {
+		if (it.kind === "operator" && it.code) notes.set(i, `code at ${it.code}`);
+	});
 	// Filled from the end, so the first is the latest response.
 	const lastResponse = responseEnds.values().next().value;
 	const now = Date.now();
@@ -795,7 +802,7 @@ export const Transcript = memo(function Transcript({
 			<TranscriptLinksContext.Provider value={linkValue}>
 				<EditProvider edit={edit} beforeReport={beforeReport}>
 					<Conversation className="h-full" data-testid="transcript-scroller">
-						<ConversationContent className="px-4 pt-5 pb-2">
+						<ConversationContent className="pt-5 pr-4 pb-2 pl-(--lane-pl)">
 							<ol
 								className="mx-auto flex w-full max-w-(--lane-w) min-w-0 list-none flex-col gap-3 p-0"
 								data-testid="transcript"
@@ -1042,27 +1049,29 @@ const RESUME_WORDS: Readonly<Record<ResumeCause, string>> = {
 };
 
 function RestartNote({
+	itemKey,
 	restart,
 	text,
 	session,
-	input,
+	inputs,
 	agent,
 	cause,
 }: {
+	itemKey: string;
 	restart?: RestartVia;
 	text: string;
 	session?: string;
-	input?: TurnInputRef;
+	inputs?: TurnInputRef[];
 	agent: string;
 	/** A resume PrismaLens wrote without a restart: its line names why. */
 	cause?: ResumeCause;
 }) {
-	const [open, setOpen] = useState(false);
+	const [open, toggle] = useFold(turnInputFold(itemKey), false);
 	return (
 		<li data-testid={restart ? "transcript-restart" : "transcript-system"}>
 			<button
 				type="button"
-				onClick={() => setOpen((o) => !o)}
+				onClick={toggle}
 				aria-expanded={open}
 				className={TOOL_LINE}
 				title={
@@ -1079,14 +1088,94 @@ function RestartNote({
 				</span>
 				<ToolLineChevron open={open} />
 			</button>
-			{open && input ? (
-				<TurnInputBody input={input} agent={agent} />
+			{open && inputs?.length ? (
+				<TurnInputs inputs={inputs} agent={agent} onToggle={toggle} />
 			) : open ? (
 				<p className="mt-1 whitespace-pre-wrap border-border border-l-2 pl-3 text-meta text-text-2">
 					{text}
 				</p>
 			) : null}
 		</li>
+	);
+}
+
+/** A session boundary worth saying, and, for a new session, what it got. */
+function SessionDivider({
+	item,
+}: {
+	item: Extract<TranscriptItem, { kind: "divider" }>;
+}) {
+	const [open, toggle] = useFold(turnInputFold(item.input ?? ""), false);
+	return (
+		<li
+			className={cn("flex items-center gap-3 text-meta text-text-3", ENTER)}
+			data-testid="transcript-divider"
+			data-session={item.session?.how}
+		>
+			<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
+			<span className="min-w-0 text-center [overflow-wrap:anywhere]">
+				{item.text}
+			</span>
+			{item.input ? (
+				<button
+					type="button"
+					onClick={toggle}
+					aria-expanded={open}
+					className="shrink-0 rounded-control text-text-2 outline-none hover:text-text-1 hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
+					data-hold-place
+					data-testid="session-what-it-got"
+				>
+					What it got
+				</button>
+			) : null}
+			<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
+		</li>
+	);
+}
+
+/** A turn no message started: one quiet line stands in for the message and holds its details. */
+function MessagelessTurn({
+	itemKey,
+	inputs,
+	agent,
+}: {
+	itemKey: string;
+	inputs: readonly TurnInputRef[];
+	agent: string;
+}) {
+	const [open, toggle] = useFold(turnInputFold(itemKey), false);
+	return (
+		<li data-testid="turn-input">
+			<TurnInputs inputs={inputs} agent={agent} open={open} onToggle={toggle} />
+		</li>
+	);
+}
+
+/**
+ * A row that started a turn without being your message (another thread's, a wake, an outcome):
+ * its own row, then a button for what the agent got.
+ */
+function TurnInputAside({
+	itemKey,
+	inputs,
+	agent,
+	children,
+}: {
+	itemKey: string;
+	inputs: readonly TurnInputRef[] | undefined;
+	agent: string;
+	children: ReactNode;
+}) {
+	const [open, toggle] = useFold(turnInputFold(itemKey), false);
+	if (!inputs?.length) return children;
+	return (
+		<>
+			<li className="flex min-w-0 items-start gap-1">
+				<ul className="m-0 min-w-0 flex-1 list-none p-0">{children}</ul>
+				<TurnInputButton open={open} onToggle={toggle} />
+			</li>
+			{open && <TurnInputRow inputs={inputs} agent={agent} onClose={toggle} />}
+		</>
 	);
 }
 
@@ -1270,37 +1359,15 @@ const TranscriptRow = memo(function TranscriptRow({
 				</li>
 			);
 		case "input":
-			return <TurnInput itemKey={item.key} input={item.input} agent={agent} />;
+			return (
+				<MessagelessTurn
+					itemKey={item.key}
+					inputs={item.inputs}
+					agent={agent}
+				/>
+			);
 		case "divider":
-			if (item.session) {
-				const to = item.input;
-				return (
-					<li
-						className={cn(
-							"flex items-center gap-3 text-meta text-text-3",
-							ENTER,
-						)}
-						data-testid="transcript-divider"
-						data-session={item.session.how}
-					>
-						<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
-						<span className="min-w-0 text-center [overflow-wrap:anywhere]">
-							{item.text}
-						</span>
-						{to ? (
-							<button
-								type="button"
-								onClick={() => openTurnInput(to)}
-								className="shrink-0 rounded-control text-text-2 outline-none hover:text-text-1 hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
-								data-testid="session-what-it-got"
-							>
-								What it got
-							</button>
-						) : null}
-						<span aria-hidden className="h-px min-w-4 flex-1 bg-hairline" />
-					</li>
-				);
-			}
+			if (item.session) return <SessionDivider item={item} />;
 			return (
 				<li
 					className={cn("text-meta text-text-3", ENTER)}
@@ -1430,32 +1497,36 @@ const TranscriptRow = memo(function TranscriptRow({
 			if (item.restart)
 				return (
 					<RestartNote
+						itemKey={item.key}
 						restart={item.restart}
 						text={item.text}
 						session={item.session}
-						input={item.input}
+						inputs={item.inputs}
 						agent={agent}
 					/>
 				);
 			if (item.system && !item.inbound)
 				return (
 					<RestartNote
+						itemKey={item.key}
 						cause={item.system}
 						text={item.text}
-						input={item.input}
+						inputs={item.inputs}
 						agent={agent}
 					/>
 				);
 			if (item.inbound)
 				return (
-					<InboundRowView
-						row={{
-							...item.inbound,
-							state: item.inbound.state === "failed" ? "failed" : "delivered",
-							arrivedAt: item.at,
-							text: item.text,
-						}}
-					/>
+					<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
+						<InboundRowView
+							row={{
+								...item.inbound,
+								state: item.inbound.state === "failed" ? "failed" : "delivered",
+								arrivedAt: item.at,
+								text: item.text,
+							}}
+						/>
+					</TurnInputAside>
 				);
 			// Only the user's own sent words can be edited (#1193): never a queued one, never a starter's brief.
 			const own =
@@ -1468,26 +1539,18 @@ const TranscriptRow = memo(function TranscriptRow({
 					text={item.text}
 				>
 					{(edit) => (
-						<Surface
-							id="message"
-							ctx={messageCtx(
-								item.text,
-								onFork ? () => onFork(item.key) : undefined,
-								undefined,
-								messageQuote(item.text, itemEventKey(item.key)),
-								edit,
-							)}
-						>
-							<OperatorMessage
-								item={item}
-								chat={chat}
-								runName={runName}
-								briefBy={briefBy}
-								briefFrom={briefFrom}
-								note={note}
-								runId={runId}
-							/>
-						</Surface>
+						<SentMessage
+							item={item}
+							chat={chat}
+							runName={runName}
+							briefBy={briefBy}
+							briefFrom={briefFrom}
+							note={note}
+							runId={runId}
+							agent={agent}
+							edit={edit}
+							onFork={onFork ? () => onFork(item.key) : undefined}
+						/>
 					)}
 				</EditableMessage>
 			);
@@ -1648,10 +1711,16 @@ const TranscriptRow = memo(function TranscriptRow({
 		case "inbound":
 			return <InboundRowView row={item.row} />;
 		case "outcome":
-			return <OutcomeRow item={item} />;
+			return (
+				<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
+					<OutcomeRow item={item} />
+				</TurnInputAside>
+			);
 		case "node":
 			return (
-				<TranscriptNode event={item.event} runId={runId} incidentId={null} />
+				<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
+					<TranscriptNode event={item.event} runId={runId} incidentId={null} />
+				</TurnInputAside>
 			);
 	}
 });
@@ -1998,6 +2067,45 @@ function ThinkingLine({
  * hover beside it (`META_SENDER`, `META_STATE`); only a sender that isn't you and a verb
  * still pending or failed keep a visible line (#1101 operator review, 2026-11-15).
  */
+/** Your message with its menu, and what the agent got for it while its details are open. */
+function SentMessage({
+	agent,
+	edit,
+	onFork,
+	...message
+}: {
+	agent: string;
+	edit: MessageEdit | undefined;
+	onFork: (() => void) | undefined;
+} & Omit<ComponentPropsWithRef<typeof OperatorMessage>, "received">) {
+	const { item } = message;
+	const [open, toggle] = useFold(turnInputFold(item.key), false);
+	const inputs = item.inputs?.length ? item.inputs : null;
+	return (
+		<>
+			<Surface
+				id="message"
+				ctx={messageCtx(
+					item.text,
+					onFork,
+					undefined,
+					messageQuote(item.text, itemEventKey(item.key)),
+					edit,
+					inputs ? toggle : undefined,
+				)}
+			>
+				<OperatorMessage
+					{...message}
+					received={inputs ? { open, onToggle: toggle } : undefined}
+				/>
+			</Surface>
+			{open && inputs && (
+				<TurnInputRow inputs={inputs} agent={agent} onClose={toggle} />
+			)}
+		</>
+	);
+}
+
 function OperatorMessage({
 	item,
 	chat,
@@ -2006,6 +2114,7 @@ function OperatorMessage({
 	briefFrom,
 	note,
 	runId,
+	received,
 	...slot
 }: {
 	item: Extract<TranscriptItem, { kind: "operator" }>;
@@ -2015,6 +2124,8 @@ function OperatorMessage({
 	briefFrom?: string;
 	note?: string;
 	runId?: string;
+	/** Set once the agent got something for it: the details' button. */
+	received?: { open: boolean; onToggle: () => void };
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
 	const brief = item.state === "started" && !chat;
@@ -2072,6 +2183,16 @@ function OperatorMessage({
 					/>
 				)}
 				{note && `, ${note}`}
+				{received && (
+					<TurnInputButton
+						{...received}
+						words
+						className={cn(
+							"ml-1 align-middle max-md:ml-0 max-md:w-full max-md:justify-start",
+							!meta.open && "max-md:hidden",
+						)}
+					/>
+				)}
 			</MessageMeta>
 			{(sender === "shown" || verb === "shown") && (
 				<span className="text-meta text-text-3">

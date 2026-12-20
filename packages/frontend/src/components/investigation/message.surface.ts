@@ -18,6 +18,7 @@ export const messageSurface = defineSurface({
 			"message.fork",
 			"-",
 			"message.edit",
+			"message.received",
 		],
 		more: ["message.copy", "message.fork", "message.edit"],
 	},
