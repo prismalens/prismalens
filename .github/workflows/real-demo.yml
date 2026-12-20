@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       agents:
-        description: "Agents, comma-separated: opencode, claude (claude spends the API credits)"
+        description: "Agents, comma-separated: opencode, claude-openrouter (Claude Code on a free model, GitHub only) or claude (spends the API credits)"
         required: false
-        default: "opencode"
+        default: "opencode,claude-openrouter"
       hosts:
         description: "Hosts, comma-separated: github, gitlab, bitbucket"
         required: false
@@ -67,9 +67,10 @@ jobs:
 
       - name: Run the demo path
         env:
-          REAL_DEMO_AGENTS: ${{ inputs.agents || 'opencode' }}
+          REAL_DEMO_AGENTS: ${{ inputs.agents || 'opencode,claude-openrouter' }}
           REAL_DEMO_HOSTS: ${{ inputs.hosts || 'github,gitlab,bitbucket' }}
           E2E_ANTHROPIC_API_KEY: ${{ secrets.E2E_ANTHROPIC_API_KEY }}
+          E2E_OPENROUTER_API_KEY: ${{ secrets.E2E_OPENROUTER_API_KEY }}
           E2E_GITHUB_TOKEN: ${{ secrets.E2E_GITHUB_TOKEN }}
           E2E_GITLAB_TOKEN: ${{ secrets.E2E_GITLAB_TOKEN }}
           E2E_BITBUCKET_TOKEN: ${{ secrets.E2E_BITBUCKET_TOKEN }}
