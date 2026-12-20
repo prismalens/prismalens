@@ -14,7 +14,7 @@ export const generalSidebar = define.setting({
 		"Full shows names, Folded shows icons only. Kept in this browser.",
 	default: { value: "full" },
 	scope: "device",
-	store: { kind: "browser", key: "pl.layout.sidebar" },
+	store: { kind: "browser", key: "pl.layout", path: "sidebarRest" },
 	sensitivity: "read",
 });
 

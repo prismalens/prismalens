@@ -92,7 +92,7 @@ export const notificationsWhen = define.setting({
 	sentence: "Whether to notify while PrismaLens is in front.",
 	also: "focus background",
 	description:
-		"Unfocused notifies only while PrismaLens is not the window in front; Always notifies either way.",
+		"The fallback for groups with no policy of their own: Unfocused notifies only while PrismaLens is not the window in front, Always notifies either way. A group policy, such as the Threads choice, overrides it.",
 	default: { value: "unfocused" },
 	scope: "server",
 	store: { kind: "settings", key: "attention.prefs", path: "when" },

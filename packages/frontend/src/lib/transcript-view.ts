@@ -14,7 +14,8 @@ export type TranscriptView =
 	(typeof appearanceTranscriptView.options)[number]["value"];
 
 const VIEWS = appearanceTranscriptView.options.map((o) => o.value);
-const KEY = appearanceTranscriptView.store.path;
+/** The person value's own name: its path inside `ui.person`, without the `values.` wrapper. */
+const KEY = appearanceTranscriptView.store.path.slice("values.".length);
 const DEFAULT = VIEWS[0];
 
 let current: TranscriptView | null = null;

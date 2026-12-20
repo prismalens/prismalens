@@ -44,7 +44,7 @@ export const appearancePanelWidth = define.setting({
 		"The side panel's width in pixels. Unset fits the window. Follows you across devices.",
 	default: { follows: "fits the window" },
 	scope: "person",
-	store: { kind: "settings", key: "ui.person", path: "pl.panelWidth" },
+	store: { kind: "settings", key: "ui.person", path: "values.pl.panelWidth" },
 	sensitivity: "read",
 });
 
@@ -61,7 +61,11 @@ export const appearanceTranscriptView = define.setting({
 		"How much of a thread shows unfolded: Standard folds tool steps, Focus shows only your messages, each turn's summary and its answer, Full opens everything. Follows you across devices.",
 	default: { value: "standard" },
 	scope: "person",
-	store: { kind: "settings", key: "ui.person", path: "pl.transcriptView" },
+	store: {
+		kind: "settings",
+		key: "ui.person",
+		path: "values.pl.transcriptView",
+	},
 	sensitivity: "read",
 	surfaces: ["message"],
 	options: [

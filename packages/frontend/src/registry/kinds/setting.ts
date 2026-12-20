@@ -31,7 +31,7 @@ interface SettingBase {
  */
 export type SettingScope =
 	"person" | "device" | "server" | "agent" | "project" | "instance" | "thread";
-/** `settings`: a server settings row named `key`; `path` is the dotted path inside its JSON. */
+/** `settings`: a server settings row named `key`; `path` is the dotted path inside its JSON (a map key keeps its own dots). */
 export type SettingStoreKind =
 	"settings" | "column" | "cookie" | "browser" | "file" | "os";
 export interface SettingStore {
