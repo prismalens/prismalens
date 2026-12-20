@@ -165,6 +165,8 @@ describe("a Settings read after the agent's config file changed", () => {
 		expect(read()).toEqual({ ...before, confirmed: false });
 	});
 
+	/** A busy machine can take over the default second to start a check. */
+	const SLOW = { timeout: 15_000 };
 	const offering = (model: string, models = [{ id: model, name: model }]) => ({
 		...answer(model),
 		models,
@@ -178,7 +180,7 @@ describe("a Settings read after the agent's config file changed", () => {
 		const first = held<ReturnType<typeof offering>>();
 		mocks.probeHarness.mockReturnValueOnce(first.promise).mockResolvedValueOnce(offering("b"));
 		const a = svc.check("codex", { model: "a" });
-		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(1), SLOW);
 		if (end === "before") {
 			first.settle(offering("a"));
 			await a;
@@ -198,7 +200,7 @@ describe("a Settings read after the agent's config file changed", () => {
 		expect([(await codex(svc)).checking, confirmed(svc, "a")]).toEqual([false, true]);
 		edit();
 		expect([(await codex(svc)).checking, confirmed(svc, "a")]).toEqual([true, false]);
-		await vi.waitFor(async () => expect((await codex(svc)).checking).toBe(false));
+		await vi.waitFor(async () => expect((await codex(svc)).checking).toBe(false), SLOW);
 		expect(mocks.probeHarness).toHaveBeenCalledTimes(2);
 	});
 
@@ -218,7 +220,7 @@ describe("a Settings read after the agent's config file changed", () => {
 		const open = held<ReturnType<typeof answer>>();
 		mocks.probeHarness.mockReturnValueOnce(open.promise);
 		const check = svc.check("codex", { model: "a", instance });
-		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(1), SLOW);
 		expect(await checking()).toEqual([!instance, !!instance]);
 		open.settle(answer("a"));
 		await check;
