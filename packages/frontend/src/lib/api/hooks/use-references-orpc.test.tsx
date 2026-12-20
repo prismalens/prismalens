@@ -5,12 +5,12 @@
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderHookWithApp } from "@/test/render";
-import { useReferenceSearch } from "./use-references-orpc";
+import { SEARCH_DEBOUNCE_MS, useReferenceSearch } from "./use-references-orpc";
 
-/** Each poll flushes inside act, so a query that settles meanwhile is not an update outside it. */
+/** Each poll waits inside act, so the debounce timer and the query settle inside it, not between polls. */
 const settle = (check: () => void) =>
 	vi.waitFor(async () => {
-		await act(async () => {});
+		await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
 		check();
 	});
 

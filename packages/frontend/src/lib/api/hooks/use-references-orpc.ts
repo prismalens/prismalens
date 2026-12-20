@@ -25,7 +25,7 @@ export function useComposerClient(): QueryClient {
 }
 
 /** Typing settles this long before the search runs. */
-const SEARCH_DEBOUNCE_MS = 120;
+export const SEARCH_DEBOUNCE_MS = 120;
 
 function useDebounced<T>(value: T, ms: number): T {
 	const [v, setV] = useState(value);
