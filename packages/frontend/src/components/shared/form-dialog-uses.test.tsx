@@ -5,7 +5,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ServiceFormDialog } from "@/components/services/ServiceFormDialog";
 import { AddAgentDialog } from "@/components/settings/AddAgentDialog";
 import { ConnectionFormDialog } from "@/components/settings/ConnectionFormDialog";
 import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
@@ -263,24 +262,6 @@ const USES: Use[] = [
 		route: "integrations.createConnection",
 		fill: async () => {
 			await until(() => firstField() !== null);
-		},
-	},
-	{
-		name: "services/ServiceFormDialog",
-		file: "components/services/ServiceFormDialog.tsx",
-		mount: () => (
-			<Opener>
-				{(open, set) => <ServiceFormDialog open={open} onOpenChange={set} />}
-			</Opener>
-		),
-		api: {},
-		route: "services.create",
-		result: { id: "svc-1" },
-		fill: async () => {
-			await typeInto(
-				dialog()?.querySelector<HTMLInputElement>("input#name") ?? null,
-				"demo-shop",
-			);
 		},
 	},
 	{

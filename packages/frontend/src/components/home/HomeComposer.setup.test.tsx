@@ -83,7 +83,6 @@ vi.mock("@/lib/api/hooks", () => {
 		useCreateIncident: () => ({ mutateAsync: vi.fn() }),
 		useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
 		useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-		useServices: () => ({ data: { data: [] } }),
 		useRepositories,
 		useAllRepositories: useRepositories,
 	};

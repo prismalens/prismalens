@@ -35,12 +35,12 @@ afterEach(async () => {
 describe("HelperThread (#1020)", () => {
 	// The lean footer (model alone) is this branch's helper box change; see the commit adding `lean`.
 	it("starts a no-subject thread that names its page and nothing else, without taking focus, with the model alone", async () => {
-		await act(async () => root.render(<HelperThread place="services" />));
+		await act(async () => root.render(<HelperThread place="schedules" />));
 		expect(seen.at(-1)).toEqual({
 			subject: { kind: "none" },
 			branch: null,
-			place: "services",
-			placeholder: "Ask how to add a service",
+			place: "schedules",
+			placeholder: "Ask how schedules work",
 			autoFocus: false,
 			lean: true,
 		});
@@ -48,11 +48,6 @@ describe("HelperThread (#1020)", () => {
 			container
 				.querySelector("[data-testid=helper-thread]")
 				?.getAttribute("data-place"),
-		).toBe("services");
-	});
-
-	it("names the schedule helper", async () => {
-		await act(async () => root.render(<HelperThread place="schedules" />));
-		expect(seen.at(-1)?.placeholder).toBe("Ask how schedules work");
+		).toBe("schedules");
 	});
 });

@@ -180,15 +180,13 @@ export function ConnectionDetail({
 				{row.usedBy.length ? (
 					<div className="flex flex-wrap gap-1.5">
 						{row.usedBy.map((u) => (
-							<Link
+							<span
 								key={u.serviceId}
-								to="/services/$id"
-								params={{ id: u.serviceId }}
-								className="inline-flex h-[22px] items-center gap-1.5 rounded-control bg-surface-3 px-2 text-meta text-text-1 hover:bg-surface-4"
+								className="inline-flex h-[22px] items-center gap-1.5 rounded-control bg-surface-3 px-2 text-meta text-text-1"
 							>
 								<Boxes className="size-[13px] text-text-2" aria-hidden />
 								{u.name}
-							</Link>
+							</span>
 						))}
 					</div>
 				) : (

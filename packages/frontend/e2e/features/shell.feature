@@ -14,14 +14,10 @@ Feature: Shell and Back
     When I open Triggers
     Then Triggers is current, the page offers schedules, and the sidebar keeps the threads
 
-  Scenario: One primary on Services, none on Settings
-    When I open Services, then Settings
-    Then Services shows one "New service", Settings none, and nothing else creates
-
-  @area:services
-  Scenario: Creating a service with a local folder
-    When I create a service with a folder from Services
-    Then the new service lists that folder as its code
+  Scenario: Settings creates nothing
+    When I open the app
+    And I open Settings
+    Then no button on the page creates anything
 
   Scenario: Settings keeps the app's sidebar and Back returns to where I was
     Given I am on my chat

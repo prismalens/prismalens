@@ -166,29 +166,42 @@ export default defineChecks([
 			const fails: string[] = [];
 			const values: string[] = [];
 
-			// Service: its card's menu holds its page's Edit and Delete, and Edit opens the page's dialog.
-			// The sim seeds no service, so the check makes one and deletes it after.
-			const made = await page.request.post("/api/services", {
-				data: { name: `bar-20-4-${Date.now()}` },
+			// A schedule's card menu holds its page's actions. The check makes one and deletes it after.
+			const name = `bar-20-4-${Date.now()}`;
+			const made = await page.request.post("/api/schedules", {
+				data: {
+					name,
+					serviceId: null,
+					runbook: null,
+					brief: "Check the checkout",
+					recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
+					harness: "opencode",
+					model: null,
+					effort: null,
+					missedPolicy: "run_once",
+					catchUpMinutes: 60,
+				},
 			});
 			expect(made.ok(), await made.text()).toBe(true);
-			const { id: serviceId } = (await made.json()) as { id: string };
+			const { id: scheduleId } = (await made.json()) as { id: string };
 			try {
-				await open("/services");
-				const service = page.getByTestId("service-row").first();
-				await expect(service).toBeVisible({ timeout: 30_000 });
-				await service.click({ button: "right", position: { x: 4, y: 4 } });
-				const serviceRows = await menuRows(page);
-				for (const id of ["open", "edit", "delete", "link"])
-					if (!serviceRows.includes(id))
-						fails.push(`service row lacks ${id} (${serviceRows})`);
-				await page.getByTestId("menu-edit").click();
-				await expect(page.getByTestId("service-page")).toBeVisible();
-				await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 });
-				await page.keyboard.press("Escape");
-				values.push(`service: ${serviceRows.join(", ")}`);
+				await open("/settings?tab=triggers", "automation-page");
+				const row = page.getByTestId("schedule-row").filter({ hasText: name });
+				await expect(row).toBeVisible({ timeout: 30_000 });
+				await row.click({ button: "right", position: { x: 4, y: 4 } });
+				const rows = await menuRows(page);
+				for (const id of ["open", "runNow", "pause", "copyLink"])
+					if (!rows.includes(id))
+						fails.push(`schedule row lacks ${id} (${rows})`);
+				await page
+					.getByRole("menu")
+					.last()
+					.getByRole("menuitem", { name: "Open", exact: true })
+					.click();
+				await expect(page).toHaveURL(new RegExp(`/schedules/${scheduleId}$`));
+				values.push(`schedule: ${rows.join(", ")}`);
 			} finally {
-				await page.request.delete(`/api/services/${serviceId}`);
+				await page.request.delete(`/api/schedules/${scheduleId}`);
 			}
 
 			return verdict(fails, values.join("; "));

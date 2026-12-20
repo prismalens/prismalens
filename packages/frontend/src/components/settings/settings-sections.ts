@@ -27,8 +27,6 @@ export type SettingsTab =
 /** Past this many rows Sources becomes tiles, filters and master-detail (#848). */
 export const MANY_SOURCES = 8;
 
-export type SettingsSection = SettingsTab | "services";
-
 export interface SettingsSectionItem {
 	tab: SettingsTab;
 	label: string;

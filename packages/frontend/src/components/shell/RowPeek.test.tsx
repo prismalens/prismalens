@@ -89,7 +89,7 @@ describe("Peek, the row's rest card", () => {
 		await draw(
 			node(
 				thread({
-					serviceName: "checkout-api",
+					projectName: "checkout-api",
 					harness: "claude",
 					model: "opus",
 					commits: 2,
@@ -102,7 +102,7 @@ describe("Peek, the row's rest card", () => {
 			host
 				.querySelector('[data-testid="row-place"]')
 				?.getAttribute("aria-label"),
-		).toBe("Service checkout-api");
+		).toBe("Project checkout-api");
 		expect(text("peek-agent")).toBe("Claude · opus");
 		expect(text("peek-counts")).toBe("2 commits");
 		expect(text("peek-ask-more")).toBe("Waiting 3m · to run the migration");
@@ -118,7 +118,7 @@ describe("Peek, the row's rest card", () => {
 	});
 
 	it("shows only the PR list when the PR badge was rested on", async () => {
-		await draw(node(thread({ serviceName: "checkout-api", pr })), {
+		await draw(node(thread({ projectName: "checkout-api", pr })), {
 			only: "prs",
 		});
 		expect(

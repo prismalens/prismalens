@@ -123,7 +123,7 @@ describe("a row has fixed lines: place and status corner, title, meta (#1020)", 
 			thread({
 				id: "done",
 				title: "Done one",
-				serviceName: "checkout-api",
+				projectName: "checkout-api",
 				harness: "claude-code",
 			} as Partial<ThreadRow>),
 			thread({
@@ -155,7 +155,7 @@ describe("a row has fixed lines: place and status corner, title, meta (#1020)", 
 			wrapOf("done")
 				.querySelector('[data-testid="row-place"]')
 				?.getAttribute("aria-label"),
-		).toBe("Service checkout-api");
+		).toBe("Project checkout-api");
 		expect(
 			wrapOf("other").querySelector('[data-testid="row-place"]'),
 		).toBeNull();

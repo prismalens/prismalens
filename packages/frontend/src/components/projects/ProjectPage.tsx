@@ -36,6 +36,7 @@ import { orpc } from "@/lib/api/orpc-client";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { isAskStatus, runStatusInfo } from "@/lib/thread-status";
+import { CredentialPicker } from "./CredentialPicker";
 import { KindMark } from "./ProjectList";
 import { RemoveProject } from "./RemoveProject";
 
@@ -49,7 +50,7 @@ const TONE = {
 
 /**
  * A project's page (#1020): its name and code, a new thread on it and its threads.
- * Make it a service lives on the Services tab (#1239). Thread titles are the user's own first lines, plain text.
+ * Thread titles are the user's own first lines, plain text.
  */
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
@@ -196,6 +197,7 @@ export function ProjectPage({ id }: { id: string }) {
 								)}
 							</div>
 						)}
+						<CredentialPicker repo={p} />
 						{kind === "folder" && <StartGit id={id} />}
 					</section>
 					<NewThread

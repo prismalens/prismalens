@@ -985,7 +985,7 @@ export const barItems = defineClosed(
 		"20.4": {
 			category: "20",
 			mark: "checked",
-			text: "Service and incident rows open, on right-click, the same action list as their page's menu; an action that needs the page opens it and runs there.",
+			text: "A schedule's card opens, on right-click, its action list, and Open leads to its page.",
 		},
 		"21.1": {
 			category: "21",
@@ -1045,7 +1045,7 @@ export const barItems = defineClosed(
 		"22.4": {
 			category: "22",
 			mark: "checked",
-			text: "Templates: watch a service, a daily digest, re-check a PR.",
+			text: "Templates: a daily digest, re-check a PR.",
 		},
 		"22.5": {
 			category: "22",
