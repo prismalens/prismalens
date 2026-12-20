@@ -20,7 +20,7 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **An agent's environment depends on who started it.** A person's thread inherits the user's environment minus PrismaLens's own secrets. Anything started without a person, such as an alert or a schedule, gets an allowlist only and no GitHub token, because that text can be written by an attacker. Untrusted text is fenced, and the agent is told to report instructions found in it, not follow them.
 
-**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)), and the thread's level decides the answer. At Ask always, every request waits for the person. At Auto, PrismaLens's rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. A run nobody is watching refuses every request at once.
+**Permission levels answer the agent's asks.** Each level maps onto the agent's own modes (see [agents](02_agents.md)), and the thread's level decides the answer. At Ask always, every request waits for the person. OpenCode never asks for MCP tools by itself, so a watched thread's config makes it. At Auto, PrismaLens's rules reviewer (`packages/@prismalens/engine/src/run/auto-review.ts`) passes edits inside the thread's folders, read-only commands and the project's test, build and lint scripts, and sends anything else to the person. A run nobody is watching refuses every request at once.
 
 **Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Tokens PrismaLens injected are redacted if an agent echoes them.
 

@@ -96,7 +96,7 @@ import {
 	type SessionSeed,
 	sessionOpening,
 } from "./handoff.js";
-import { opencodeUserConfig } from "./local-default.js";
+import { opencodeConfigLayers, opencodeUserConfig } from "./local-default.js";
 import {
 	type AutoReviewer,
 	abortOutcome,
@@ -774,6 +774,7 @@ export type PrepareRunEnvOptions = Pick<
 	| "model"
 	| "env"
 	| "accessLevel"
+	| "unattended"
 	| "customModel"
 	| "binaryPath"
 	| "launch"
@@ -877,8 +878,12 @@ export function prepareRunEnv(
 			? { overrides: { [customKey]: opts.model } }
 			: {}),
 		...(opts.harness === "opencode"
-			? { userConfig: opencodeUserConfig({ ...host, ...stored }) }
+			? {
+					userConfig: opencodeUserConfig({ ...host, ...stored }),
+					configLayers: opencodeConfigLayers({ ...host, ...stored }, opts.cwd),
+				}
 			: {}),
+		...(opts.unattended ? { unattended: true } : {}),
 		...(opts.gateway
 			? {
 					gateway: {

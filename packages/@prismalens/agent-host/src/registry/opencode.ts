@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { isJsonObject, type JsonObject } from "./levels.js";
+import {
+	isJsonObject,
+	type JsonObject,
+	type LevelRun,
+	mergeConfigPatch,
+} from "./levels.js";
 
 const OPENCODE_TOOLS = [
 	"edit",
@@ -23,6 +28,76 @@ function userPatterns(rule: unknown): JsonObject {
 	return all === "deny" ? { "*": "deny", ...patterns } : patterns;
 }
 
+/** Every MCP tool's permission name: OpenCode 1.19.6 joins server and tool with "_" (mcp/catalog.ts toolName). */
+const ANY_MCP = "*_*";
+/** A second spelling of one pattern. OpenCode's merge leaves a key the user already has in its old place; a new key goes last. */
+const again = (pattern: string) => `${pattern} *`;
+const asMap = (rule: unknown): JsonObject =>
+	isJsonObject(rule) ? rule : { "*": rule };
+
+/** A config's `permission`, after its older `tools` switches, as OpenCode reads the two together. */
+function rulesOf(scopes: readonly unknown[]): JsonObject {
+	let tools: JsonObject = {};
+	let permission: JsonObject = {};
+	for (const scope of scopes) {
+		if (!isJsonObject(scope)) continue;
+		if (isJsonObject(scope.tools))
+			for (const [tool, on] of Object.entries(scope.tools))
+				tools = { ...tools, [tool]: on ? "allow" : "deny" };
+		if (scope.permission !== undefined)
+			permission = mergeConfigPatch(permission, asMap(scope.permission));
+	}
+	return mergeConfigPatch(tools, permission);
+}
+
+/** `first` then `second` as one list of rules, the later one winning. */
+function inOrder(first: JsonObject, second: JsonObject): JsonObject {
+	const out = { ...first };
+	for (const [key, rule] of Object.entries(second)) {
+		const before = key in out ? asMap(out[key]) : {};
+		delete out[key];
+		out[key] = { ...before, ...asMap(rule) };
+	}
+	return out;
+}
+
+/**
+ * `base` for every MCP tool, then the user's `rules` again so the last match is still theirs.
+ * Their "*" names no server, so an allow there asks, as it does for a built-in tool.
+ */
+function mcpRules(
+	rules: JsonObject,
+	base: "ask" | "deny",
+	gateway: string | undefined,
+	externalDirectory: unknown,
+): JsonObject {
+	const listed = Object.entries(rules).filter(
+		([key]) => !OPENCODE_TOOLS.some((tool) => tool === key),
+	);
+	const at = listed.findIndex(([key, rule]) => key === "*" && asMap(rule)["*"]);
+	const all = at < 0 ? undefined : asMap(listed[at]?.[1])["*"];
+	const out: JsonObject = {
+		[ANY_MCP]: all === undefined ? base : all === "deny" ? "deny" : "ask",
+	};
+	// The other names with "_" keep the answer they had: OpenCode's loop check, ours, and outside folders.
+	if (all === "allow") out[again("doom_loop")] = "allow";
+	if (gateway && (all === "allow" || (all === undefined && base === "ask")))
+		out[again(`${gateway.replace(/[^a-zA-Z0-9_-]/g, "_")}_*`)] = "allow";
+	for (const [key, rule] of listed.slice(at + 1))
+		if (key !== "*") out[again(key)] = rule;
+	out[again("external_directory")] = externalDirectory;
+	return out;
+}
+
+/** OPENCODE_PERMISSION, which OpenCode merges after every file and skips when it isn't JSON. */
+function envRules(run: LevelRun): JsonObject {
+	try {
+		return { permission: JSON.parse(run.env.OPENCODE_PERMISSION ?? "{}") };
+	} catch {
+		return {};
+	}
+}
+
 /**
  * A level's catch-all per tool, with the user's own patterns listed again after it on every agent:
  * OpenCode uses the last matching rule and merges this file after theirs in their key order (#809).
@@ -30,7 +105,9 @@ function userPatterns(rule: unknown): JsonObject {
 export function opencodePermission(
 	edit: "ask" | "allow",
 	rest: "ask" | "allow",
-): (user: JsonObject) => JsonObject {
+	/** `mcpAsks`: in a watched run, the MCP tools the user added ask too. */
+	opts: { mcpAsks?: boolean } = {},
+): (user: JsonObject, run?: LevelRun) => JsonObject {
 	const level: Record<(typeof OPENCODE_TOOLS)[number], string> = {
 		edit,
 		bash: rest,
@@ -38,7 +115,7 @@ export function opencodePermission(
 		websearch: rest,
 		external_directory: rest,
 	};
-	return (user) => {
+	return (user, run) => {
 		const top = isJsonObject(user.permission) ? user.permission : {};
 		const agents = isJsonObject(user.agent) ? user.agent : {};
 		const forAgent = (name: string) => {
@@ -64,16 +141,46 @@ export function opencodePermission(
 			);
 		};
 		const names = new Set([...OPENCODE_AGENTS, ...Object.keys(agents)]);
+		const permission: JsonObject = Object.fromEntries(
+			OPENCODE_TOOLS.map((tool) => [
+				tool,
+				OPENCODE_ACTION_ONLY.has(tool) ? level[tool] : { "*": level[tool] },
+			]),
+		);
+		const agent = Object.fromEntries(
+			[...names].map((name) => [name, { permission: forAgent(name) }]),
+		);
+		if (!opts.mcpAsks || !run || run.unattended) return { permission, agent };
+		const layers = [...run.layers, envRules(run)];
+		const mine = rulesOf(layers);
+		const outside = (rules: JsonObject, ours: JsonObject) =>
+			mergeConfigPatch(rules, {
+				external_directory: ours.external_directory,
+			}).external_directory;
+		// `explore` has no MCP tools of its own, so there the top-level ask goes back to a deny.
+		const explore = rulesOf(
+			layers.map((l) => (isJsonObject(l.agent) ? l.agent.explore : undefined)),
+		);
+		const exploreOurs = forAgent("explore");
 		return {
-			permission: Object.fromEntries(
-				OPENCODE_TOOLS.map((tool) => [
-					tool,
-					OPENCODE_ACTION_ONLY.has(tool) ? level[tool] : { "*": level[tool] },
-				]),
-			),
-			agent: Object.fromEntries(
-				[...names].map((name) => [name, { permission: forAgent(name) }]),
-			),
+			permission: {
+				...mcpRules(mine, "ask", run.gateway, outside(mine, permission)),
+				...permission,
+			},
+			agent: {
+				...agent,
+				explore: {
+					permission: {
+						...mcpRules(
+							inOrder(mine, explore),
+							"deny",
+							run.gateway,
+							outside(explore, exploreOurs),
+						),
+						...exploreOurs,
+					},
+				},
+			},
 		};
 	};
 }

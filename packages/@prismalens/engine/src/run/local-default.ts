@@ -6,9 +6,9 @@
  * (#673 w21 ruling 2026-10-10). Files only: managed, MDM and in-memory values
  * are not seen, and every answer names the file it read. Never throws.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
 	type AccessLevel,
 	type HarnessId,
@@ -211,4 +211,45 @@ export function opencodeUserConfig(
 		if (config) merged = mergeConfigPatch(merged, config);
 	}
 	return merged;
+}
+
+/**
+ * Every config file OpenCode 1.19.6 merges for a session in `cwd`, in its order (config.ts
+ * loadInstanceState). A remote or managed config is not read. Never throws.
+ */
+export function opencodeConfigLayers(
+	env: NodeJS.ProcessEnv,
+	cwd: string,
+	onDebug?: (message: string) => void,
+): Record<string, unknown>[] {
+	const start = resolve(cwd);
+	// From the session's folder up to its checkout's root, or the drive's outside one.
+	const up = [start];
+	for (let dir = start; !existsSync(join(dir, ".git")); ) {
+		const parent = dirname(dir);
+		if (parent === dir) break;
+		up.push(parent);
+		dir = parent;
+	}
+	const project = !/^(1|true)$/i.test(
+		env.OPENCODE_DISABLE_PROJECT_CONFIG ?? "",
+	);
+	const pair = (dir: string) => [
+		join(dir, "opencode.json"),
+		join(dir, "opencode.jsonc"),
+	];
+	const files = [
+		...(env.OPENCODE_CONFIG ? [resolve(start, env.OPENCODE_CONFIG)] : []),
+		...(project ? [...up].reverse().flatMap(pair) : []),
+		...(project ? up.flatMap((dir) => pair(join(dir, ".opencode"))) : []),
+		...pair(join(env.HOME ?? homedir(), ".opencode")),
+		...(env.OPENCODE_CONFIG_DIR
+			? pair(resolve(start, env.OPENCODE_CONFIG_DIR))
+			: []),
+	];
+	const read = [...new Set(files)].map((file) => readJsonc(file, onDebug));
+	return [
+		opencodeUserConfig(env, onDebug),
+		...read.filter((config) => config !== null),
+	];
 }
