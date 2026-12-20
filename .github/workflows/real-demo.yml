@@ -65,6 +65,11 @@ jobs:
             echo "$bin" >> "$GITHUB_PATH"
           done
 
+      - name: Print the agents' versions
+        run: |
+          opencode --version
+          claude --version
+
       - name: Run the demo path
         env:
           REAL_DEMO_AGENTS: ${{ inputs.agents || 'opencode,claude-openrouter' }}
@@ -79,6 +84,4 @@ jobs:
           E2E_GITLAB_GROUP: ${{ vars.E2E_GITLAB_GROUP }}
           E2E_BITBUCKET_WORKSPACE: ${{ vars.E2E_BITBUCKET_WORKSPACE }}
         run: |
-          opencode --version
-          claude --version
           REAL_DEMO_REPORT="$GITHUB_STEP_SUMMARY" node scripts/real-demo.mjs "$RUNNER_TEMP/tarballs"

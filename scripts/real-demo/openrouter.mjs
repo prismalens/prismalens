@@ -8,6 +8,16 @@ import { createServer } from "node:http";
 /** Pinned: a `~latest` alias could move to a model that can't do the run. */
 export const OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free";
 
+/** OpenRouter's own request fields: each can send a call to another model or add a paid extra. */
+const ROUTING = [
+	"fallbacks",
+	"models",
+	"route",
+	"preset",
+	"provider",
+	"plugins",
+];
+
 const OPENROUTER = "https://openrouter.ai/api";
 
 /**
@@ -69,6 +79,9 @@ export async function openGateway({ key, model, upstream = OPENROUTER }) {
 	const authorization = `Bearer ${key}`;
 	/** @type {string | undefined} */
 	let cause;
+	let run = 0;
+	/** @type {Set<AbortController>} */
+	const open = new Set();
 	const server = createServer(async (req, res) => {
 		const refuse = (/** @type {number} */ status, /** @type {string} */ why) =>
 			res.writeHead(status, { "content-type": "application/json" }).end(
@@ -77,6 +90,15 @@ export async function openGateway({ key, model, upstream = OPENROUTER }) {
 					error: { type: "invalid_request_error", message: why },
 				}),
 			);
+		const upstreamCall = new AbortController();
+		// A call that outlives its run is no evidence about the next one.
+		const during = run;
+		const settle = (/** @type {string | undefined} */ why) => {
+			if (during === run) cause = why;
+		};
+		let forwarded = false;
+		res.on("close", () => upstreamCall.abort());
+		open.add(upstreamCall);
 		try {
 			const chunks = [];
 			for await (const c of req) chunks.push(c);
@@ -87,19 +109,23 @@ export async function openGateway({ key, model, upstream = OPENROUTER }) {
 			)
 				return refuse(404, "the demo proxy serves model calls only");
 			const body = Buffer.concat(chunks);
-			const asked = JSON.parse(body.toString("utf8")).model;
-			if (asked !== model)
+			const asked = JSON.parse(body.toString("utf8"));
+			if (asked.model !== model)
 				return refuse(400, `the demo proxy serves ${model} only`);
+			const routing = ROUTING.find((field) => field in asked);
+			if (routing) return refuse(400, `the demo proxy takes no ${routing}`);
 			/** @type {Record<string, string>} */
 			const headers = { authorization, "content-type": "application/json" };
 			for (const name of ["anthropic-version", "anthropic-beta"]) {
 				const value = req.headers[name];
 				if (typeof value === "string") headers[name] = value;
 			}
+			forwarded = true;
 			const up = await fetch(upstream + req.url, {
 				method: "POST",
 				headers,
 				body,
+				signal: upstreamCall.signal,
 			});
 			/** @type {Record<string, string>} */
 			const back = {
@@ -109,17 +135,20 @@ export async function openGateway({ key, model, upstream = OPENROUTER }) {
 			if (wait) back["retry-after"] = wait;
 			if (!up.ok) {
 				const text = await up.text();
-				cause = unavailable(up.status, text, model);
+				settle(unavailable(up.status, text, model));
 				res.writeHead(up.status, back).end(text);
 				return;
 			}
-			cause = undefined;
+			settle(undefined);
 			res.writeHead(up.status, back);
 			for await (const c of up.body ?? []) res.write(c);
 			res.end();
 		} catch {
+			if (forwarded) settle(undefined);
 			if (res.headersSent) res.destroy();
 			else refuse(502, "the demo proxy could not complete the call");
+		} finally {
+			open.delete(upstreamCall);
 		}
 	});
 	await new Promise((done, fail) => {
@@ -134,6 +163,7 @@ export async function openGateway({ key, model, upstream = OPENROUTER }) {
 	return {
 		url: `http://127.0.0.1:${port}`,
 		startRun() {
+			run++;
 			cause = undefined;
 		},
 		unavailable: () => cause,
@@ -149,6 +179,7 @@ export async function openGateway({ key, model, upstream = OPENROUTER }) {
 			return usage;
 		},
 		close() {
+			for (const c of open) c.abort();
 			server.close();
 			server.closeAllConnections();
 		},

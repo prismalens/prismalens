@@ -251,23 +251,19 @@ test("unavailable gives no cause for 401, 402, 500 or another 400", () => {
 
 test("claudeEnv points every Claude Code model at the one model, with a blank API key, a placeholder token and few extra calls", () => {
 	const env = claudeEnv("http://127.0.0.1:1", MODEL);
-	assert.match(env.ANTHROPIC_AUTH_TOKEN, /\S/);
-	assert.deepEqual(
-		{ ...env, ANTHROPIC_AUTH_TOKEN: "placeholder" },
-		{
-			ANTHROPIC_BASE_URL: "http://127.0.0.1:1",
-			ANTHROPIC_API_KEY: "",
-			ANTHROPIC_AUTH_TOKEN: "placeholder",
-			ANTHROPIC_DEFAULT_FABLE_MODEL: MODEL,
-			ANTHROPIC_DEFAULT_OPUS_MODEL: MODEL,
-			ANTHROPIC_DEFAULT_SONNET_MODEL: MODEL,
-			ANTHROPIC_DEFAULT_HAIKU_MODEL: MODEL,
-			ANTHROPIC_SMALL_FAST_MODEL: MODEL,
-			CLAUDE_CODE_SUBAGENT_MODEL: MODEL,
-			CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-			CLAUDE_CODE_MAX_RETRIES: "2",
-		},
-	);
+	assert.deepEqual(env, {
+		ANTHROPIC_BASE_URL: "http://127.0.0.1:1",
+		ANTHROPIC_API_KEY: "",
+		ANTHROPIC_AUTH_TOKEN: "held-by-the-demo-proxy",
+		ANTHROPIC_DEFAULT_FABLE_MODEL: MODEL,
+		ANTHROPIC_DEFAULT_OPUS_MODEL: MODEL,
+		ANTHROPIC_DEFAULT_SONNET_MODEL: MODEL,
+		ANTHROPIC_DEFAULT_HAIKU_MODEL: MODEL,
+		ANTHROPIC_SMALL_FAST_MODEL: MODEL,
+		CLAUDE_CODE_SUBAGENT_MODEL: MODEL,
+		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+		CLAUDE_CODE_MAX_RETRIES: "2",
+	});
 });
 
 test("openGateway rejects a model that is not free", async () => {
@@ -394,6 +390,32 @@ test("the gateway answers 400 to a call for another model and forwards nothing",
 	assert.equal(upstream.requests.length, 0);
 });
 
+test("the gateway answers 400 to a call that names other ways to route it, and forwards nothing", async (t) => {
+	const upstream = await fakeUpstream(t, (res) => reply(res, 200, "{}"));
+	const gateway = await gatewayTo(t, upstream.url);
+	const answers = [];
+	for (const extra of [
+		{ fallbacks: [{ model: "anthropic/claude-haiku-4.5" }] },
+		{ models: ["anthropic/claude-haiku-4.5"] },
+		{ route: "fallback" },
+		{ preset: "paid" },
+		{ provider: { order: ["anthropic"] } },
+		{ plugins: [{ id: "web" }] },
+	]) {
+		const res = await call(gateway.url, "/v1/messages", {
+			body: JSON.stringify({ model: MODEL, ...extra }),
+		});
+		answers.push([res.status, (await res.json()).error.message]);
+	}
+	assert.deepEqual(
+		answers,
+		["fallbacks", "models", "route", "preset", "provider", "plugins"].map(
+			(field) => [400, `the demo proxy takes no ${field}`],
+		),
+	);
+	assert.equal(upstream.requests.length, 0);
+});
+
 test("the gateway answers 404 to any other path or method and forwards nothing", async (t) => {
 	const upstream = await fakeUpstream(t, (res) => reply(res, 200, "{}"));
 	const gateway = await gatewayTo(t, upstream.url);
@@ -437,6 +459,68 @@ test("the gateway's cause follows the last forwarded model call", async (t) => {
 	assert.equal(await after(500, "oops"), undefined);
 });
 
+test("a call the upstream drops clears an earlier call's cause", async (t) => {
+	let drop = false;
+	const upstream = await fakeUpstream(t, (res) =>
+		drop ? res.destroy() : reply(res, 429, "free-models-per-day"),
+	);
+	const gateway = await gatewayTo(t, upstream.url);
+	await (await call(gateway.url, "/v1/messages")).text();
+	assert.equal(gateway.unavailable(), DAILY);
+	drop = true;
+	assert.equal((await call(gateway.url, "/v1/messages")).status, 502);
+	assert.equal(gateway.unavailable(), undefined);
+});
+
+test("a call answered after the next run starts gives that run no cause", async (t) => {
+	/** @type {(res: import("node:http").ServerResponse) => void} */
+	let arrived = () => {};
+	const held = new Promise((r) => {
+		arrived = r;
+	});
+	const upstream = await fakeUpstream(t, (res) => arrived(res));
+	const gateway = await gatewayTo(t, upstream.url);
+	gateway.startRun();
+	const late = call(gateway.url, "/v1/messages");
+	const res = await held;
+	gateway.startRun();
+	reply(res, 429, "free-models-per-day");
+	assert.equal((await late).status, 429);
+	assert.equal(gateway.unavailable(), undefined);
+});
+
+for (const [name, end] of /** @type {const} */ ([
+	["the client goes away", (/** @type {any} */ p) => p.client.abort()],
+	["the gateway closes", (/** @type {any} */ p) => p.gateway.close()],
+]))
+	test(`the gateway drops an open upstream answer when ${name}`, async (t) => {
+		/** @type {() => void} */
+		let dropped = () => {};
+		const closed = new Promise((r) => {
+			dropped = () => r("dropped");
+		});
+		const upstream = await fakeUpstream(t, (res) => {
+			res.on("close", dropped);
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write("data: one\n\n");
+		});
+		const gateway = await gatewayTo(t, upstream.url);
+		const client = new AbortController();
+		const res = await call(gateway.url, "/v1/messages", {
+			signal: client.signal,
+		});
+		const rest = res.text().catch(() => {});
+		end({ client, gateway });
+		assert.equal(
+			await Promise.race([
+				closed,
+				new Promise((r) => setTimeout(() => r("still open"), 2000).unref()),
+			]),
+			"dropped",
+		);
+		await rest;
+	});
+
 test("spent reads the key's usage from GET /v1/key with the key", async (t) => {
 	const upstream = await fakeUpstream(t, (res) =>
 		reply(res, 200, '{"data":{"usage":0.125}}'),
@@ -449,10 +533,21 @@ test("spent reads the key's usage from GET /v1/key with the key", async (t) => {
 	);
 });
 
-for (const [name, status, body] of /** @type {const} */ ([
-	["a non-2xx answer", 401, `{"error":"bad key ${KEY}","data":{"usage":0}}`],
-	["a missing usage", 200, `{"data":{"label":"${KEY}"}}`],
-	["a usage that is not a number", 200, `{"data":{"usage":"${KEY}"}}`],
+const NO_USAGE = "OpenRouter's key check names no usage";
+for (const [name, status, body, message] of /** @type {const} */ ([
+	[
+		"a non-2xx answer",
+		401,
+		`{"error":"bad key ${KEY}","data":{"usage":0}}`,
+		"OpenRouter's key check → 401",
+	],
+	["a missing usage", 200, `{"data":{"label":"${KEY}"}}`, NO_USAGE],
+	[
+		"a usage that is not a number",
+		200,
+		`{"data":{"usage":"${KEY}"}}`,
+		NO_USAGE,
+	],
 ]))
 	test(`spent rejects on ${name}, without the key in its error`, async (t) => {
 		const upstream = await fakeUpstream(t, (res) => reply(res, status, body));
@@ -460,14 +555,14 @@ for (const [name, status, body] of /** @type {const} */ ([
 		const outcome = await gateway.spent().then(
 			(value) => ({ resolved: value }),
 			(error) => ({
-				isError: error instanceof Error,
+				message: error.message,
 				leaks:
 					`${error.message}\n${error.stack}\n${JSON.stringify(error)}`.includes(
 						KEY,
 					),
 			}),
 		);
-		assert.deepEqual(outcome, { isError: true, leaks: false });
+		assert.deepEqual(outcome, { message, leaks: false });
 	});
 
 test("close stops the gateway listening", async (t) => {
@@ -583,6 +678,29 @@ for (const [name, status, cause] of /** @type {const} */ ([
 	});
 }
 
+for (const [name, spent] of /** @type {const} */ ([
+	["has spent money", async () => 0.25],
+	[
+		"cannot be checked",
+		async () => {
+			throw new Error("key endpoint answered 500");
+		},
+	],
+]))
+	test(`no second thread is tried once the key ${name}, even if none was created`, async (t) => {
+		const { app, host, calls } = fakeApp(t, {
+			over: {
+				"POST /threads": () => {
+					throw new Error("threads are down");
+				},
+			},
+		});
+		const agent = gated({ spent });
+		const row = await withRetry(agent, () => demo(app, agent, host, "repo"));
+		assert.deepEqual([row.ok, row.mayHaveSpent], [false, true]);
+		assert.equal(calls.filter((c) => c === "POST /threads").length, 1);
+	});
+
 test("demo fails, not skips, a run whose branch cannot be deleted", async (t) => {
 	const { app, host } = fakeApp(t, { status: "failed" });
 	host.deleteBranch = async () => {
@@ -661,10 +779,7 @@ test("withRetry gives claude no second try", async () => {
 for (const [name, extra] of /** @type {const} */ ([
 	["left its branch", { leftBranch: true }],
 	["stopped the app", { appStopped: true }],
-	[
-		"spent money on the gateway's key",
-		{ cost: { input: 0, output: 0, usd: 0.01, source: "OpenRouter key" } },
-	],
+	["may have spent money", { mayHaveSpent: true }],
 ]))
 	test(`withRetry does not retry a run that ${name}`, async () => {
 		assert.deepEqual(await retried(gated(), extra), {
@@ -789,7 +904,7 @@ test("verdict does not read all-skipped or no runs as a pass", () => {
 	});
 });
 
-test("the workflow gives the OpenRouter key to the demo step alone", () => {
+test("the workflow gives the OpenRouter key to the demo step alone, which starts nothing but the demo", () => {
 	const workflow = parse(
 		readFileSync(
 			join(import.meta.dirname, "..", ".github", "workflows", "real-demo.yml"),
@@ -804,6 +919,10 @@ test("the workflow gives the OpenRouter key to the demo step alone", () => {
 		demoSteps[0].env.E2E_OPENROUTER_API_KEY,
 		// biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub Actions expression
 		"${{ secrets.E2E_OPENROUTER_API_KEY }}",
+	);
+	assert.equal(
+		demoSteps[0].run.trim(),
+		'REAL_DEMO_REPORT="$GITHUB_STEP_SUMMARY" node scripts/real-demo.mjs "$RUNNER_TEMP/tarballs"',
 	);
 	assert.equal(
 		JSON.stringify(workflow).split("secrets.E2E_OPENROUTER_API_KEY").length - 1,

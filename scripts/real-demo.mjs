@@ -177,7 +177,7 @@ export function costOf(events, price) {
 }
 
 /**
- * @typedef {{ agent: string, host: string, ok: boolean, skipped?: string, retried?: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string, leftBranch?: boolean, appStopped?: boolean }} Row
+ * @typedef {{ agent: string, host: string, ok: boolean, skipped?: string, retried?: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string, leftBranch?: boolean, appStopped?: boolean, mayHaveSpent?: boolean }} Row
  *   `skipped` is why the model could not be reached; such a row is neither a pass nor a failure.
  */
 
@@ -479,6 +479,7 @@ async function chargeRow(row, gateway) {
 		row.cost = { ...row.cost, usd: spent, source: "OpenRouter key" };
 	if (spent === 0) return;
 	row.ok = false;
+	row.mayHaveSpent = true;
 	row.skipped = undefined;
 	row.error =
 		`${row.error ?? ""} ${typeof spent === "number" ? `the free model's key has spent $${spent}` : spent.message}`.trim();
@@ -523,7 +524,7 @@ function explain(app, id) {
 
 /**
  * Gives a failed run the agent's fresh threads. An attempt that left its branch behind gets none, so the
- * report still says so, and neither does one that took the app down or spent money. A failure is never
+ * report still says so, and neither does one that took the app down or may have spent money. A failure is never
  * replaced by a later attempt's skip.
  * @param {Agent} agent @param {() => Promise<Row>} attempt @returns {Promise<Row>}
  */
@@ -533,8 +534,7 @@ export async function withRetry(agent, attempt) {
 	let failure;
 	for (let left = agent.retries; left > 0; left--) {
 		if (!row.ok && !row.skipped) failure = row;
-		const spent = agent.gateway && row.cost?.usd;
-		if (row.ok || row.leftBranch || row.appStopped || spent) break;
+		if (row.ok || row.leftBranch || row.appStopped || row.mayHaveSpent) break;
 		log(`retrying ${agent.id}/${row.host}, ${left} left`);
 		row = { ...(await attempt()), retried: true };
 	}
@@ -609,10 +609,12 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 		process.env.ANTHROPIC_API_KEY = key;
 	}
 	const free = agents.find((a) => a.id === "claude-openrouter");
+	/** @type {Gateway | undefined} */
+	let gateway;
 	if (free) {
 		const key = env.E2E_OPENROUTER_API_KEY?.trim();
 		if (!key) throw new Error("E2E_OPENROUTER_API_KEY is not set");
-		const gateway = await openGateway({ key, model: free.model });
+		gateway = await openGateway({ key, model: free.model });
 		free.gateway = gateway;
 		Object.assign(process.env, claudeEnv(gateway.url, free.model));
 	}
@@ -631,22 +633,27 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 		GIT_TERMINAL_PROMPT: "0",
 	});
 
-	const app = await guard.adopt(
-		await openPackedTarget(
-			{
-				name: "live",
-				agent: "real",
-				port: env.REAL_DEMO_PORT ?? "3111",
-				model: undefined,
-				journeys: undefined,
-				eventsOut: undefined,
-				tgz: findTarball(argv[2], env),
-				fetchTimeoutMs: 120_000,
-				operator: true,
-			},
-			log,
-		),
+	const target = await openPackedTarget(
+		{
+			name: "live",
+			agent: "real",
+			port: env.REAL_DEMO_PORT ?? "3111",
+			model: undefined,
+			journeys: undefined,
+			eventsOut: undefined,
+			tgz: findTarball(argv[2], env),
+			fetchTimeoutMs: 120_000,
+			operator: true,
+		},
+		log,
 	);
+	const app = await guard.adopt({
+		...target,
+		async cleanup() {
+			gateway?.close();
+			await target.cleanup();
+		},
+	});
 	if (free)
 		await app.api("/settings/harness", {
 			method: "PATCH",
