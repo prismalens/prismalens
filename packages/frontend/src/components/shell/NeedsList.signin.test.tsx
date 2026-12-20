@@ -3,7 +3,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
-import { createElement, type ReactNode } from "react";
+import { act, createElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { threadList } from "@/lib/thread-list";
 import { renderWithApp } from "@/test/render";
@@ -114,10 +114,12 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 				},
 			},
 		);
-		await vi.waitFor(() =>
-			expect(
-				container.querySelector('[data-testid="needs-fix"]')?.textContent,
-			).toBe("Copy codex login --home work"),
-		);
+		const fix = () =>
+			container.querySelector('[data-testid="needs-fix"]')?.textContent;
+		// The agents' answer re-renders the row, so the wait for it runs inside act.
+		await act(async () => {
+			await vi.waitUntil(() => fix() !== "Open");
+		});
+		expect(fix()).toBe("Copy codex login --home work");
 	});
 });
