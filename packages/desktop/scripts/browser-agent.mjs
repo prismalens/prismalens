@@ -7,12 +7,14 @@
  * packed app uses IPC. Started by `launch-browser-isolation.mjs`, phase `agent`.
  */
 
+import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { DESKTOP_BROWSER } from "@prismalens/config";
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, webContents } from "electron";
 import {
 	attachBrowser,
 	guardAppWindow,
@@ -64,6 +66,48 @@ ${frame ? `<iframe src="${frame}" style="position:absolute;left:10px;top:170px;w
 <script>window.ev=[];window.n={click:0,dbl:0,hover:0,submit:0};
 for(const t of ["mousedown","mouseup","keydown","keyup"])addEventListener(t,e=>ev.push([t,e.key??e.clientX]),true);
 b.onclick=()=>{n.click++;document.body.style.background=n.click%2?"#f00":"#00f"};b.ondblclick=()=>n.dbl++;h.onmouseenter=()=>n.hover++;</script>`;
+
+const TYPIST = `Add-Type @'
+using System; using System.Runtime.InteropServices;
+public class K {
+ [DllImport("user32.dll")] public static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string n, string t);
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr w, uint m, IntPtr p, IntPtr l);
+ public static void X(IntPtr w) {
+  IntPtr t = FindWindowEx(w, IntPtr.Zero, "Chrome_RenderWidgetHostHWND", null); if (t == IntPtr.Zero) t = w;
+  PostMessage(t, 0x100, (IntPtr)0x58, (IntPtr)0x2d0001);
+  PostMessage(t, 0x101, (IntPtr)0x58, (IntPtr)unchecked((int)0xc02d0001)); } }
+'@
+[Console]::Out.WriteLine("ready")
+while ($l = [Console]::In.ReadLine()) { [K]::X([IntPtr][long]$l); [Console]::Out.WriteLine("ok") }`;
+
+/**
+ * Presses X with the window's own key messages, which Chromium routes by its real focus;
+ * `sendInputEvent` names its page and would hide a key that went to the wrong one.
+ */
+async function windowsTypist(win) {
+	if (process.platform !== "win32") return null;
+	const shell = spawn(
+		"powershell",
+		[
+			"-NoProfile",
+			"-EncodedCommand",
+			Buffer.from(TYPIST, "utf16le").toString("base64"),
+		],
+		{ stdio: ["pipe", "pipe", "ignore"] },
+	);
+	const lines = createInterface({ input: shell.stdout })[
+		Symbol.asyncIterator
+	]();
+	await lines.next();
+	const handle = win.getNativeWindowHandle().readUInt32LE();
+	return {
+		x: async () => {
+			shell.stdin.write(`${handle}\n`);
+			await lines.next();
+		},
+		stop: () => shell.kill(),
+	};
+}
 
 async function main() {
 	log("phase agent");
@@ -306,20 +350,85 @@ async function main() {
 		);
 	}
 
-	// The person types in the composer while the agent works. Sent keys follow the app page's
-	// own focus, as real ones do, so a key lands in the guest whenever the guest has that focus.
+	const contents = webContents
+		.getAllWebContents()
+		.find((c) => c.getType() === "webview");
+	const typist = await windowsTypist(win);
 	await page.goto(`${base}/form`, ACTION);
-	await place(SHOWN);
+	if (!typist)
+		log(
+			"skip the person types in the composer while the agent works (real key messages are sent on Windows only)",
+		);
+	for (const [name, style] of typist
+		? [
+				["panel open", SHOWN],
+				["panel closed", PARKED],
+			]
+		: []) {
+		await place(style);
+		win.focus();
+		win.webContents.focus();
+		await app$('composer.value="";composer.focus();0');
+		await page.locator("#i").fill("", ACTION);
+		seen.human = 0;
+		let working = true;
+		let typed = 0;
+		const person = (async () => {
+			while (working) {
+				await typist.x();
+				typed++;
+				await wait(15);
+			}
+		})();
+		let error = null;
+		for (let k = 0; k < 10 && !error; k++)
+			await (async () => {
+				await page.locator("#b").click(ACTION);
+				await page.locator("#i").click(ACTION);
+				await page.locator("#i").pressSequentially("qrs", ACTION);
+			})().catch((e) => {
+				error = e.message;
+			});
+		working = false;
+		await person;
+		const all = await until(
+			async () => (await app$("composer.value.length")) === typed,
+		);
+		const composer = await app$("composer.value");
+		const field = await page.locator("#i").inputValue();
+		check(
+			`${name}: the person types in the composer while the agent clicks and types: every key lands in its own field`,
+			all &&
+				composer === "x".repeat(typed) &&
+				[...field].sort().join("") ===
+					"q".repeat(10) + "r".repeat(10) + "s".repeat(10) &&
+				seen.human === 0,
+			{ typed, composer: composer.length, field, human: seen.human, error },
+		);
+	}
+
+	typist?.stop();
+
+	// Another window is in front: the agent's work never raises the app.
+	const other = new BrowserWindow({ width: 300, height: 200 });
+	other.focus();
+	if (await until(() => other.isFocused(), 2_000)) {
+		let raised = 0;
+		win.on("focus", () => raised++);
+		await page.locator("#b").click(ACTION);
+		await page.locator("#i").pressSequentially("qrs", ACTION);
+		await wait(200);
+		check(
+			"the agent's click and keys never bring the app in front of another window",
+			raised === 0 && other.isFocused(),
+			{ raised, other: other.isFocused() },
+		);
+	} else log("skip no window here takes focus: whether the app stays behind");
+	other.destroy();
 	win.focus();
-	win.webContents.focus();
-	await app$('composer.value="";composer.focus();0');
 
 	// Control.
 	seen.human = 0;
-	const guest =
-		win.webContents.getAllWebContents?.() ??
-		(await import("electron")).webContents.getAllWebContents();
-	const contents = guest.find((c) => c.getType() === "webview");
 	await page.locator("#b").click(ACTION);
 	check(
 		"the agent's own click and keys never take control from it",
