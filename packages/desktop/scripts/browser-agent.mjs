@@ -371,44 +371,64 @@ async function main() {
 		await app$(
 			`clearInterval(globalThis.busy);if(${busy})globalThis.busy=setInterval(()=>{const end=performance.now()+${busy};while(performance.now()<end);},${busy + 10});0`,
 		);
-		win.focus();
-		win.webContents.focus();
-		await app$('composer.value="";composer.focus();0');
-		await page.locator("#i").fill("", ACTION);
-		seen.human = 0;
-		let working = true;
-		let typed = 0;
-		const person = (async () => {
-			while (working) {
-				await typist.x();
-				typed++;
-				await wait(15);
-			}
-		})();
-		let error = null;
-		for (let k = 0; k < 10 && !error; k++)
-			await (async () => {
-				await page.locator("#b").click(ACTION);
-				await page.locator("#i").click(ACTION);
-				await page.locator("#i").pressSequentially("qrs", ACTION);
-			})().catch((e) => {
-				error = e.message;
-			});
-		working = false;
-		await person;
-		const all = await until(
-			async () => (await app$("composer.value.length")) === typed,
-		);
-		const composer = await app$("composer.value");
-		const field = await page.locator("#i").inputValue();
+		let result;
+		// Another program taking the keyboard mid-run loses the person's keys before they reach the app.
+		for (let tries = 0; tries < 3; tries++) {
+			win.focus();
+			win.webContents.focus();
+			await app$('composer.value="";composer.focus();0');
+			await page.locator("#i").fill("", ACTION);
+			seen.human = 0;
+			let blurred = 0;
+			const onBlur = () => blurred++;
+			win.on("blur", onBlur);
+			let working = true;
+			let typed = 0;
+			const person = (async () => {
+				while (working) {
+					await typist.x();
+					typed++;
+					await wait(15);
+				}
+			})();
+			let error = null;
+			for (let k = 0; k < 10 && !error; k++)
+				await (async () => {
+					await page.locator("#b").click(ACTION);
+					await page.locator("#i").click(ACTION);
+					await page.locator("#i").pressSequentially("qrs", ACTION);
+				})().catch((e) => {
+					error = e.message;
+				});
+			working = false;
+			await person;
+			const all = await until(
+				async () => (await app$("composer.value.length")) === typed,
+			);
+			win.off("blur", onBlur);
+			const composer = await app$("composer.value");
+			const field = await page.locator("#i").inputValue();
+			result = {
+				ok:
+					all &&
+					composer === "x".repeat(typed) &&
+					[...field].sort().join("") ===
+						"q".repeat(10) + "r".repeat(10) + "s".repeat(10) &&
+					seen.human === 0,
+				typed,
+				composer: composer.length,
+				field,
+				human: seen.human,
+				error,
+				blurred,
+			};
+			if (result.ok || !blurred) break;
+			log(`     ${name}: the window lost the keyboard, again`);
+		}
 		check(
 			`${name}: the person types in the composer while the agent clicks and types: every key lands in its own field`,
-			all &&
-				composer === "x".repeat(typed) &&
-				[...field].sort().join("") ===
-					"q".repeat(10) + "r".repeat(10) + "s".repeat(10) &&
-				seen.human === 0,
-			{ typed, composer: composer.length, field, human: seen.human, error },
+			result.ok,
+			result,
 		);
 	}
 
@@ -494,6 +514,24 @@ async function main() {
 		(await page.evaluate(() => ev.at(-1))).join() === "keyup,b",
 		await page.evaluate(() => ev.at(-1)),
 	);
+	// After the person worked in the page it keeps the focus, and the agent's keys take another path.
+	seen.human = 0;
+	await place(SHOWN);
+	win.focus();
+	win.webContents.focus();
+	await app$('document.querySelector("webview").focus();0');
+	if (await until(() => !!contents.focusedFrame, 2_000)) {
+		await page.locator("#i").fill("", ACTION);
+		await page.locator("#i").pressSequentially("qrs", ACTION);
+		await wait(200);
+		const field = await page.locator("#i").inputValue();
+		check(
+			"the agent's keys in a page that has the focus arrive and never take control from it",
+			field === "qrs" && seen.human === 0,
+			{ field, human: seen.human },
+		);
+	} else
+		log("skip no page here takes focus: the agent's keys in a focused page");
 
 	// Popup, lost tab.
 	await page.evaluate((u) => void window.open(u), `${base}/popup`);
