@@ -140,6 +140,11 @@ export interface AgentDescriptor {
 	/** The env var naming the agent's own config folder (#907). */
 	configDir?: { envKey: string; shownDefault: string };
 	/**
+	 * The agent's own files that change which models it offers; an edit drops the kept list.
+	 * `{configDir}` is the folder above (or its default), `{xdgConfig}` XDG_CONFIG_HOME or ~/.config.
+	 */
+	modelConfigFiles?: readonly string[];
+	/**
 	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it;
 	 * `dataDir` leaves config alone and only `instanceCredentials.dirs` point into it.
 	 * Absent, only the user's own external login runs.

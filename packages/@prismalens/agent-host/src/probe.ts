@@ -208,6 +208,29 @@ function selectOptions(
 	return null;
 }
 
+interface LegacyModels {
+	currentModelId?: string | null;
+	availableModels?: { modelId: string; name?: string }[];
+}
+
+/** The `model` config option first, then the legacy unstable `models` list some agents still send. */
+function offeredModels(
+	res: NewSessionResponse,
+): { current: string | null; available: NamedMode[] } | null {
+	const option = selectOptions(res, "model");
+	if (option) return option;
+	// Dropped from the SDK's types, still sent by codex-acp and others.
+	const legacy = (res as { models?: LegacyModels }).models;
+	if (!legacy?.availableModels?.length) return null;
+	return {
+		current: legacy.currentModelId ?? null,
+		available: legacy.availableModels.map((m) => ({
+			id: m.modelId,
+			name: m.name ?? m.modelId,
+		})),
+	};
+}
+
 /** ACP's order, as the engine reads it: the `mode` config option first, then the mode list. */
 export function offeredModes(
 	res: NewSessionResponse,
@@ -495,7 +518,7 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 			...result,
 			outcome: "answers-acp",
 			modes,
-			models: selectOptions(session, "model"),
+			models: offeredModels(session),
 			levels: checkLevels(input.agent, modes?.available ?? null),
 		};
 	} catch (err) {

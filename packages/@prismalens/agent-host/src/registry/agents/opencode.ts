@@ -37,6 +37,10 @@ export const opencode = {
 		),
 	}),
 	providerKeys: PROVIDER_KEYS,
+	modelConfigFiles: [
+		"{xdgConfig}/opencode/opencode.json",
+		"{xdgConfig}/opencode/opencode.jsonc",
+	],
 	// OpenCode offers its agents as the ACP `mode` config option; a level is a catch-all overlay on its rules.
 	levels: {
 		supervised: {

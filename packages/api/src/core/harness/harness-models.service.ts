@@ -30,6 +30,7 @@ import {
 } from "@prismalens/contracts/schemas";
 import { z } from "zod";
 import * as clock from "../clock.js";
+import { configStamp } from "./agent-config.js";
 
 export const OPERATOR_CATALOGUE_FILE = "model-catalogue.json";
 
@@ -78,6 +79,8 @@ export class HarnessModelsService {
 		string,
 		NonNullable<HarnessStatus["checked"]>
 	>();
+	/** Each key's model config files as its last check started; see configChanged. */
+	private readonly stamps = new Map<string, string>();
 	/** The runtime key each kept check ran under (#1171). */
 	private readonly runtimes = new Map<string, string>();
 
@@ -86,6 +89,21 @@ export class HarnessModelsService {
 		if (models?.length)
 			this.offered.set(id, { at: clock.date().toISOString(), models });
 		else this.offered.delete(id);
+	}
+
+	/** Notes the agent's model config files as a check starts, so a later edit is seen. */
+	async stampConfig(id: string, paths: string[]): Promise<void> {
+		this.stamps.set(id, await configStamp(paths));
+	}
+
+	/** True, and the offered list dropped, when a config file changed since the last check started. */
+	async configChanged(id: string, paths: string[]): Promise<boolean> {
+		const before = this.stamps.get(id);
+		if (before === undefined || !this.offered.has(id)) return false;
+		if ((await configStamp(paths)) === before) return false;
+		this.offered.delete(id);
+		this.stamps.delete(id);
+		return true;
 	}
 
 	/** What the check read from the harness itself: its current model, effort option and image capability. */
@@ -238,15 +256,18 @@ export class HarnessModelsService {
 		};
 	}
 
+	/** `endpointNote` marks the bundled entries only: the agent's own list is what its endpoint offers. */
 	modelsFor(
 		id: HarnessId,
 		catalogue = this.catalogue(),
+		endpointNote?: string | null,
 	): HarnessStatus["models"] {
 		const vendor = HARNESS_REGISTRY[id].vendor;
 		return (
 			this.offeredModels(id, id, catalogue) ?? {
 				source: "catalogue",
 				asOf: catalogue.updatedAt,
+				...(endpointNote ? { endpointNote } : {}),
 				entries: catalogueModels(catalogue, id).map((m) => ({
 					id: m.id,
 					name: m.name,

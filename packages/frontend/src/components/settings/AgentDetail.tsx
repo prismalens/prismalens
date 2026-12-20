@@ -618,7 +618,11 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 					)}
 				</span>
 			}
-			description={modelsLine(agent, models[id])}
+			description={
+				agent.models.endpointNote
+					? `${modelsLine(agent, models[id])} ${agent.models.endpointNote}`
+					: modelsLine(agent, models[id])
+			}
 		>
 			{list.length > 0 && (
 				<Input
@@ -677,7 +681,15 @@ export function ModelsSection({ agent }: { agent: HarnessStatus }) {
 									)}
 								</span>
 							}
-							meta={<Mono>{m.id}</Mono>}
+							meta={
+								agent.models.endpointNote && !m.custom ? (
+									<>
+										<Mono>{m.id}</Mono> · May not be served
+									</>
+								) : (
+									<Mono>{m.id}</Mono>
+								)
+							}
 							trailing={
 								<span className="flex items-center gap-1">
 									<Button

@@ -98,6 +98,7 @@ import { CredentialsService } from "../../modules/integrations/crypto/credential
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { claudeEndpointNote, modelConfigPaths } from "./agent-config.js";
 import { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
@@ -1235,13 +1236,40 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (reason) throw new HarnessSettingsError(reason);
 		const key = this.runtimeKey(inst, settings, stored);
 		this.models.checked(inst.key, key);
+		const runtime = this.runtimeOf(inst, settings, stored);
+		// Not awaited: a gap here would let two callers start two probes.
+		void this.models.stampConfig(
+			inst.key,
+			modelConfigPaths(inst.harness, configDirOf(inst, settings), {
+				...process.env,
+				...runtime.env,
+			}),
+		);
 		return {
-			runtime: this.runtimeOf(inst, settings, stored),
+			runtime,
 			guard: {
 				key,
 				current: () => this.runtimeKey(inst),
 			},
 		};
+	}
+
+	/**
+	 * A Settings read stats the agent's model config files: an edit since its last check drops the
+	 * kept list and starts a background check. Returns Claude Code's endpoint note, if any.
+	 */
+	private async readModelConfig(
+		h: { id: string; installed: boolean },
+		s: HarnessSettings,
+		env: Record<string, string> | undefined,
+	): Promise<string | null> {
+		const id = h.id as HarnessId;
+		const merged = { ...process.env, ...env };
+		const dir = configDirOf(externalInstance(id), s);
+		const paths = modelConfigPaths(id, dir, merged);
+		if (h.installed && (await this.models.configChanged(id, paths)))
+			void this.backgroundCheck(id).catch(() => undefined);
+		return id === "claude-code" ? claudeEndpointNote(dir, merged) : null;
 	}
 
 	/** Turned off in Settings, unless `PRISMALENS_HARNESS` names it. */
@@ -1975,6 +2003,11 @@ export class HarnessService implements OnApplicationBootstrap {
 			),
 		);
 		const instances = await this.instances.list();
+		const configs = await Promise.all(
+			listed.map((h) =>
+				this.readModelConfig(h, settings, runtimes.get(h.id)?.env),
+			),
+		);
 		if (epoch !== this.cacheEpoch) return this.getStatus();
 		return {
 			harnesses: listed.map((h, i) => {
@@ -2014,7 +2047,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					versionVsTested: testedPair(checked, h.tested),
 					localDefault: this.localDefaultOf(h.id, runtimes.get(h.id)?.env),
 					envVars: envVarStates(h.id, settings.envNames?.[h.id] ?? []),
-					models: this.models.modelsFor(h.id, catalogue),
+					models: this.models.modelsFor(h.id, catalogue, configs[i]),
 					checked,
 					...cleanProfileStatus(
 						h.id,

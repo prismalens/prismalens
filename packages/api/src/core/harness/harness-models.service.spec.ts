@@ -56,6 +56,25 @@ describe("HarnessModelsService (#639)", () => {
 		expect(service.modelsFor("opencode").source).toBe("catalogue");
 	});
 
+	it("drops the agent's offered list once one of its config files changes, and only then", async () => {
+		const file = join(dir, "settings.json");
+		writeFileSync(file, "{}");
+		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }]);
+		await service.stampConfig("claude-code", [file]);
+		expect(await service.configChanged("claude-code", [file])).toBe(false);
+		expect(service.modelsFor("claude-code").source).toBe("harness");
+		writeFileSync(file, JSON.stringify({ env: { ANTHROPIC_DEFAULT_SONNET_MODEL: "gemma4" } }));
+		expect(await service.configChanged("claude-code", [file])).toBe(true);
+		expect(service.modelsFor("claude-code").source).toBe("catalogue");
+	});
+
+	it("marks bundled catalogue entries with the endpoint note, and never the agent's own list", () => {
+		const note = "Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled Claude models may not be served there.";
+		expect(service.modelsFor("claude-code", undefined, note).endpointNote).toBe(note);
+		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }]);
+		expect(service.modelsFor("claude-code", undefined, note).endpointNote).toBeUndefined();
+	});
+
 	it("says nothing was checked until a check answers, then what the harness reported (R4.2, R4.3)", () => {
 		expect(service.checked("codex")).toBeNull();
 		service.rememberCheck("codex", {

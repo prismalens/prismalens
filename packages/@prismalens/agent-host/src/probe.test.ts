@@ -53,7 +53,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
 		send({
 			jsonrpc: "2.0",
 			id: msg.id,
-			result: { sessionId: "s1" },
+			result: { sessionId: "s1", ...JSON.parse(process.env.SESSION_EXTRA ?? "{}") },
 		});
 	} else if (msg.method === "auth/status") {
 		if (process.env.AUTH_STATUS_ERROR) {
@@ -119,6 +119,34 @@ describe("probeAgent", () => {
 			{ agent: "codex" },
 		);
 		expect(renamed.levels?.supervised).toEqual({ mode: "read-only", offered: false, runs: null });
+	});
+
+	it("reads the legacy `models` list when session/new sends no model config option", async () => {
+		const r = await probeAgent({
+			agent: "codex",
+			command: process.execPath,
+			args: [authHelper],
+			cwd,
+			env: {
+				PATH: process.env.PATH ?? "",
+				SESSION_EXTRA: JSON.stringify({
+					models: {
+						currentModelId: "lab/b",
+						availableModels: [
+							{ modelId: "lab/a", name: "Lab A" },
+							{ modelId: "lab/b", name: "Lab B" },
+						],
+					},
+				}),
+			},
+		});
+		expect(r.models).toEqual({
+			current: "lab/b",
+			available: [
+				{ id: "lab/a", name: "Lab A" },
+				{ id: "lab/b", name: "Lab B" },
+			],
+		});
 	});
 
 	it("sign-in-needed: session/new answers auth_required, and authenticate is never called", async () => {
