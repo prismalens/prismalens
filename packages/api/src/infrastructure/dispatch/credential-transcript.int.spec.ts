@@ -75,7 +75,7 @@ describe("a stored credential never reaches the agent's transcript or the run's 
 		const window = { start: new Date(Date.now() - 3_600_000), end: new Date() };
 
 		const telemetry = await new TelemetrySnapshotService(prisma as never, integrations as never).fetch(undefined, window);
-		const snap = buildPreRunSnapshot({ window, telemetry: telemetry.sources, pastIncidents: [], runbooks: [], now: new Date() });
+		const snap = buildPreRunSnapshot({ window, telemetry: telemetry.sources, runbooks: [], now: new Date() });
 		const cwd = tmp("cred-clone");
 		const runDir = tmp("cred-run");
 		const copy = await writeReadCopies([{ dir: cwd }], RUN_ID, snap);

@@ -183,7 +183,6 @@ import {
 	NOT_RESUMED,
 	notResumedReason,
 	RESTART_ATTEMPT_CAP,
-	type RestartFacts,
 } from "./restart-recovery.js";
 import type { RequestedSecrets, RunPorts } from "./run-ports.js";
 import { sweepSecretFiles } from "./secret-files.js";
@@ -973,8 +972,6 @@ export class DispatchService
 				const incident = await this.incidentsService.findById(id);
 				return incident as unknown as Record<string, unknown> | null;
 			},
-			restartAlerts: (incidentId, since, until) =>
-				this.restartAlerts(incidentId, since, until),
 			resolveConnectors: (serviceId) =>
 				this.connectorResolver.resolve({ serviceId }),
 			contextPack: (subject) =>
@@ -3113,45 +3110,6 @@ export class DispatchService
 				category: "general",
 			},
 		});
-	}
-
-	private async restartAlerts(
-		incidentId: string | null,
-		since: Date,
-		until: Date,
-	): Promise<RestartFacts["alerts"]> {
-		// No incident, no alerts to check; a null filter would read every unlinked one (#1167).
-		if (!incidentId) return { fired: [], resolved: [] };
-		const inGap = { gte: since, lte: until };
-		const rows = await this.prisma.alert.findMany({
-			where: {
-				incidentId,
-				OR: [
-					{ triggeredAt: inGap },
-					{ createdAt: inGap },
-					{ resolvedAt: inGap },
-				],
-			},
-			select: {
-				title: true,
-				triggeredAt: true,
-				createdAt: true,
-				resolvedAt: true,
-			},
-			orderBy: { triggeredAt: "asc" },
-		});
-		const within = (d: Date | null) =>
-			!!d && d.getTime() >= since.getTime() && d.getTime() <= until.getTime();
-		const fired = rows
-			.filter((a) => within(a.triggeredAt) || within(a.createdAt))
-			.map((a) => ({
-				title: a.title,
-				at: within(a.triggeredAt) ? a.triggeredAt : a.createdAt,
-			}));
-		const resolved = rows
-			.filter((a) => within(a.resolvedAt))
-			.map((a) => ({ title: a.title, at: a.resolvedAt as Date }));
-		return { fired, resolved };
 	}
 
 	/** What the last start did with the runs a stop cut off (#981). */

@@ -65,32 +65,9 @@ export const NeighborServiceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type NeighborService = z.infer<typeof NeighborServiceSchema>;
 
-/**
- * A past incident this one resembles. ORDERED most → least similar by array
- * position — deliberately NO score. `matchedOn` carries the honest
- * "why" a number would otherwise stand in for.
- */
-export const PriorIncidentFactSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** Human-readable reference, e.g. "INC-142". */
-		reference: z.string().max(40),
-		/** Untrusted-ish free text (operator-authored). Capped. */
-		title: z.string().max(200),
-		/** The cause the operator recorded on that incident, when they did. */
-		recordedCause: z.string().max(500).nullable(),
-		/** The latest completed run's root cause: the agent's claim, unconfirmed. */
-		agentRootCause: z.string().max(500).nullable(),
-		/** The latest completed run's summary. Not a cause. */
-		agentSummary: z.string().max(500).nullable(),
-		/** The alert labels / service name shared with the current incident. */
-		matchedOn: z.array(z.string().max(80)).max(10),
-	}),
-);
-export type PriorIncidentFact = z.infer<typeof PriorIncidentFactSchema>;
-
 export const UnavailableFamilySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		family: z.enum(["changes", "neighbors", "priorIncidents"]),
+		family: z.enum(["changes", "neighbors"]),
 		/** Why — "provider timeout", "no active connection", "credential rejected". */
 		reason: z.string().max(200),
 	}),
@@ -108,8 +85,6 @@ export const ContextPackSchema = /* @__PURE__ */ lazySchema(() =>
 		changes: z.array(ChangeFactSchema).max(20),
 		/** One-hop dependency neighbourhood in both directions, dependents first. */
 		neighbors: z.array(NeighborServiceSchema).max(20),
-		/** Prior incidents, most → least similar (array order IS the rank). */
-		priorIncidents: z.array(PriorIncidentFactSchema).max(5),
 		/** Families the host could not fill. Empty array = everything succeeded. */
 		unavailable: z.array(UnavailableFamilySchema).max(3),
 		/** When the host assembled this (ISO). */

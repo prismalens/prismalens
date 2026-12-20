@@ -18,7 +18,6 @@ import { isAbsolute, join, relative } from "node:path";
 import { promisify } from "node:util";
 import {
 	type CheckoutSkipped,
-	type ContextPack,
 	type FiringAlert,
 	type PreRunContext,
 	type PreRunCopy,
@@ -148,7 +147,6 @@ export function buildPreRunSnapshot(input: {
 	window: SnapshotWindow;
 	telemetry: readonly SourceOutcome[];
 	notConfigured?: PreRunSnapshot["notConfigured"];
-	pastIncidents: ContextPack["priorIncidents"];
 	runbooks: readonly RunbookEntry[];
 	runbooksSkipped?: string;
 	telemetrySkipped?: string;
@@ -219,14 +217,6 @@ export function buildPreRunSnapshot(input: {
 			...(truncated ? { truncated } : {}),
 		});
 	}
-	if (input.pastIncidents.length)
-		files.push({
-			name: "past-incidents.json",
-			about: `${input.pastIncidents.length} similar past incidents`,
-			text: clean(
-				JSON.stringify(scrubDeep(input.pastIncidents, secrets), null, 1),
-			),
-		});
 	if (input.runbooks.length)
 		files.push({
 			name: "runbooks.md",

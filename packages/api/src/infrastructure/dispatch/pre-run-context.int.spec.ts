@@ -40,7 +40,7 @@ const run = (cwd: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
 
 describe("the run's pre-run snapshot (#848)", () => {
-	it("holds the snapshot, past incidents and runbooks as scrubbed files, and reads back as stored", () => {
+	it("holds the snapshot and runbooks as scrubbed files, and reads back as stored", () => {
 		const ctx = buildPreRunSnapshot({
 			window: WINDOW,
 			telemetry: [
@@ -54,7 +54,6 @@ describe("the run's pre-run snapshot (#848)", () => {
 				},
 				{ kind: "loki", label: "LOKI_URL", from: "env", status: "skipped", reason: "the source did not answer in time" },
 			],
-			pastIncidents: [{ reference: "INC-7", title: "pool exhausted" } as never],
 			runbooks: [
 				{
 					title: "checkout",
@@ -68,7 +67,6 @@ describe("the run's pre-run snapshot (#848)", () => {
 		});
 		expect(ctx.files.map((f) => f.name)).toEqual([
 			"telemetry-prometheus-1.json",
-			"past-incidents.json",
 			"runbooks.md",
 		]);
 		const text = (name: string) => ctx.files.find((f) => f.name === name)?.text ?? "";
@@ -88,7 +86,6 @@ describe("the run's pre-run snapshot (#848)", () => {
 		const ctx = buildPreRunSnapshot({
 			window: WINDOW,
 			telemetry: [{ kind: "prometheus", label: "p", from: "set", status: "skipped", reason: "credential missing" }],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});
@@ -140,7 +137,6 @@ describe("the run's pre-run snapshot (#848)", () => {
 						secrets: [],
 					},
 				],
-				pastIncidents: [],
 				runbooks: [],
 				now: NOW,
 			});
@@ -192,7 +188,6 @@ describe("the run's pre-run snapshot (#848)", () => {
 					secrets: [],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});
@@ -212,7 +207,6 @@ describe("the run's pre-run snapshot (#848)", () => {
 					secrets: [],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});
@@ -234,7 +228,6 @@ describe("the run's pre-run snapshot (#848)", () => {
 						secrets: ["sources", "kind", "found", "repo"],
 					},
 				],
-				pastIncidents: [],
 				runbooks: [
 					{
 						title: "deploy runbook",
@@ -282,7 +275,6 @@ describe("the run log names each source's value and its origin (#848)", () => {
 					{ kind: "alertmanager", label: "am", from: "set", status: "found", part, secrets: [], facts: facts({ connectionId: "c2", credentialFrom: "none" }) },
 					{ kind: "loki", label: "LOKI_URL", from: "env", status: "skipped", reason: "the source did not answer in time" },
 				],
-				pastIncidents: [],
 				runbooks: [],
 				now: NOW,
 			});
@@ -348,7 +340,6 @@ describe("safe writing of read copies and scrubbing (#848)", () => {
 				secrets: [],
 			},
 		],
-		pastIncidents: [],
 		runbooks: [],
 		now: NOW,
 	});
@@ -588,7 +579,6 @@ describe("safe writing of read copies and scrubbing (#848)", () => {
 					secrets: [quotedBearer, multiLineKey, shortToken],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});
@@ -661,7 +651,6 @@ describe("safe writing of read copies and scrubbing (#848)", () => {
 					secrets: [],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});
@@ -690,7 +679,6 @@ describe("safe writing of read copies and scrubbing (#848)", () => {
 					secrets: [secret],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [
 				{
 					title: `runbook-${secret}`,
@@ -721,7 +709,6 @@ describe("stored snapshot markers (#848)", () => {
 				secrets: [],
 			},
 		],
-		pastIncidents: [],
 		runbooks: [],
 		now: NOW,
 	});
@@ -776,7 +763,6 @@ describe("scrub-before-truncate: no window of a long secret survives cutStrings 
 					secrets: [secret],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});
@@ -806,7 +792,6 @@ describe("scrub-before-truncate: no window of a long secret survives cutStrings 
 					secrets: [secret],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});
@@ -830,7 +815,6 @@ describe("scrub-before-truncate: no window of a long secret survives cutStrings 
 					secrets: [],
 				},
 			],
-			pastIncidents: [],
 			runbooks: [],
 			now: NOW,
 		});

@@ -1530,7 +1530,6 @@ describe("context pack reaches the run (#633)", () => {
 		window: { start: "2026-09-19T00:00:00Z", end: "2026-09-20T00:00:00Z" },
 		changes: [],
 		neighbors: [],
-		priorIncidents: [],
 		unavailable: [],
 		assembledAt: "2026-09-20T00:00:00Z",
 	};
@@ -1802,11 +1801,7 @@ describe("follow-up on a finished run (#747)", () => {
 	});
 
 	it("a recovery after a restart stays unattended, and sends PrismaLens's own message about the gap (#981)", async () => {
-		const restartAlerts = vi.fn(async () => ({
-			fired: [{ title: "CheckoutLatencyHigh", at: new Date("2026-10-28T09:03:00Z") }],
-			resolved: [],
-		}));
-		const ports = followUpPorts({ restartAlerts });
+		const ports = followUpPorts();
 		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
 			await run.store.create();
 			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
@@ -1841,12 +1836,9 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.accessLevel).toBe("auto");
 		expect(typeof opts.onSpawn).toBe("function");
 		expect(opts.resume.text).toMatch(/^PrismaLens stopped at .* and started again at /);
-		expect(opts.resume.text).toContain("1 alert fired on this incident; the ALERTS_WHILE_STOPPED block below names them.");
-		expect(opts.resume.text).toContain(": CheckoutLatencyHigh\n<<<END ALERTS_WHILE_STOPPED>>>");
 		expect(opts.resume.text).toContain("Continue the investigation from your last step.");
 		expect(opts.resume.afterRestart).toBeUndefined();
 		expect(opts.resume.via.restart).toMatchObject({ by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z" });
-		expect(restartAlerts).toHaveBeenCalledWith("inc-1", new Date("2026-10-28T08:52:00.000Z"), resumedAt);
 	});
 
 	it("a scheduled run recovered after a restart is held to the schedule's terms, though it waits for asks (#1252)", async () => {
@@ -2178,7 +2170,6 @@ describe("follow-up on a finished run (#747)", () => {
 		const saved = buildPreRunSnapshot({
 			window: { start: new Date("2026-10-24T09:00:00Z"), end: new Date("2026-10-24T10:00:00Z") },
 			telemetry: [{ kind: "loki", label: "logs", from: "set", status: "skipped", reason: "the source did not answer in time" }],
-			pastIncidents: [],
 			runbooks: [],
 			now: new Date("2026-10-24T10:00:00Z"),
 		});
@@ -2239,7 +2230,6 @@ describe("follow-up on a finished run (#747)", () => {
 		const saved = buildPreRunSnapshot({
 			window: { start: new Date("2026-10-24T09:00:00Z"), end: new Date("2026-10-24T10:00:00Z") },
 			telemetry: [],
-			pastIncidents: [],
 			runbooks: [],
 			now: new Date("2026-10-24T10:00:00Z"),
 		});
@@ -4021,7 +4011,6 @@ describe("a service check with no incident (#979)", () => {
 		window: { start: "2026-10-27T00:00:00Z", end: "2026-10-28T00:00:00Z" },
 		changes: [],
 		neighbors: [],
-		priorIncidents: [],
 		unavailable: [],
 		assembledAt: "2026-10-28T00:00:00Z",
 	};

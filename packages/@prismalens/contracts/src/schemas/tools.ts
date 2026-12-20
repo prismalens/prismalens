@@ -459,7 +459,7 @@ export const PL_TOOL_DEFS = [
 		name: "pl_tools_search",
 		access: "read",
 		title: "Find more PrismaLens tools",
-		describe: `Find PrismaLens tools that are not listed up front, by what you want to do (e.g. "past incidents", "runbooks"). Use it before guessing a tool name. Returns each match's name, description and input schema; run one with pl_tools_call. Not for tools already listed. ${HOUSE_RULES}`,
+		describe: `Find PrismaLens tools that are not listed up front, by what you want to do (e.g. "runbooks"). Use it before guessing a tool name. Returns each match's name, description and input schema; run one with pl_tools_call. Not for tools already listed. ${HOUSE_RULES}`,
 	}),
 	defineTool({
 		name: "pl_tools_call",

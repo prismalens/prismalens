@@ -290,16 +290,6 @@ function pack(overrides: Record<string, unknown> = {}) {
 		neighbors: [
 			{ name: "payments", relation: "dependent", criticality: "required" },
 		],
-		priorIncidents: [
-			{
-				reference: "INC-142",
-				title: "Checkout latency spike",
-				recordedCause: "connection pool exhausted",
-				agentRootCause: "pool size dropped in deploy 41",
-				agentSummary: null,
-				matchedOn: ["service=checkout-api", "alertname=HighLatency"],
-			},
-		],
 		unavailable: [],
 		assembledAt: "2026-07-27T02:15:01Z",
 		...overrides,
