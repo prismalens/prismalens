@@ -7,7 +7,7 @@ import type {
 	ServiceWorkspace,
 } from "@prismalens/contracts";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { ServiceWorkspaceOverrides } from "./ServiceWorkspaceOverrides";
 
@@ -22,12 +22,18 @@ for (const [k, v] of Object.entries(domStubs)) {
 	if (!(k in Element.prototype)) Object.assign(Element.prototype, { [k]: v });
 }
 
-/** Each poll flushes inside act, so a query that settles meanwhile is not an update outside it. */
-const settle = (check: () => void) =>
-	vi.waitFor(async () => {
-		await act(async () => {});
-		check();
-	});
+/** Waits inside `act`, so a read that lands between two checks updates React there too. */
+const settle = async (check: () => void) => {
+	const deadline = Date.now() + 2_000;
+	for (;;) {
+		await act(async () => new Promise((r) => setTimeout(r, 10)));
+		try {
+			return check();
+		} catch (error) {
+			if (Date.now() > deadline) throw error;
+		}
+	}
+};
 
 const ID_A = "6f1c1b0e-0b0a-4c55-9d52-0d3a0a1a00a1";
 const ID_B = "6f1c1b0e-0b0a-4c55-9d52-0d3a0a1a00b2";
