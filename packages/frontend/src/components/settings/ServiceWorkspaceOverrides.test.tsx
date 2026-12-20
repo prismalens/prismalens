@@ -22,6 +22,13 @@ for (const [k, v] of Object.entries(domStubs)) {
 	if (!(k in Element.prototype)) Object.assign(Element.prototype, { [k]: v });
 }
 
+/** Each poll flushes inside act, so a query that settles meanwhile is not an update outside it. */
+const settle = (check: () => void) =>
+	vi.waitFor(async () => {
+		await act(async () => {});
+		check();
+	});
+
 const ID_A = "6f1c1b0e-0b0a-4c55-9d52-0d3a0a1a00a1";
 const ID_B = "6f1c1b0e-0b0a-4c55-9d52-0d3a0a1a00b2";
 const FIELD_KEYS = [
@@ -96,6 +103,27 @@ const rows = () =>
 			),
 	);
 
+const loading = () =>
+	document.body.querySelector<HTMLElement>(
+		'[role="status"][aria-label="Loading"]',
+	);
+const locationRow = () =>
+	document.body.querySelector<HTMLElement>(
+		'[data-testid="service-workspace-location"]',
+	);
+const button = (within: ParentNode | null, text: string) =>
+	Array.from(within?.querySelectorAll("button") ?? []).find(
+		(b) => b.textContent?.trim() === text,
+	);
+
+function deferred<T>() {
+	let resolve!: (value: T) => void;
+	const promise = new Promise<T>((r) => {
+		resolve = r;
+	});
+	return { promise, resolve };
+}
+
 async function open() {
 	await act(async () => {
 		picker()?.dispatchEvent(
@@ -134,7 +162,7 @@ describe("ServiceWorkspaceOverrides", () => {
 				),
 			},
 		});
-		await vi.waitFor(() => expect(group()).not.toBeNull());
+		await settle(() => expect(group()).not.toBeNull());
 		expect(picker()?.textContent).toBe("Choose a service");
 		expect(rows()).toEqual([]);
 		await open();
@@ -162,10 +190,10 @@ describe("ServiceWorkspaceOverrides", () => {
 				},
 			},
 		});
-		await vi.waitFor(() => expect(picker()).not.toBeNull());
+		await settle(() => expect(picker()).not.toBeNull());
 		await open();
 		await choose("Billing worker");
-		await vi.waitFor(() =>
+		await settle(() =>
 			expect(
 				document.body.querySelector(
 					'[data-testid="service-workspace-location"]',
@@ -206,7 +234,7 @@ describe("ServiceWorkspaceOverrides", () => {
 				.querySelector<HTMLElement>('[data-testid="service-workspace-save"]')
 				?.click();
 		});
-		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		await settle(() => expect(sent).toHaveLength(1));
 		expect(sent).toEqual([
 			{
 				params: { serviceId: ID_B },
@@ -220,7 +248,8 @@ describe("ServiceWorkspaceOverrides", () => {
 		const app = await renderWithApp(<ServiceWorkspaceOverrides />, {
 			api: { "services.list": list() },
 		});
-		await vi.waitFor(() => expect(app.calls).toEqual(["services.list"]));
+		await settle(() => expect(loading()).toBeNull());
+		expect(app.calls).toEqual(["services.list"]);
 		expect(app.container.innerHTML).toBe("");
 	});
 
@@ -235,7 +264,7 @@ describe("ServiceWorkspaceOverrides", () => {
 				},
 			},
 		});
-		await vi.waitFor(() =>
+		await settle(() =>
 			expect(document.body.querySelector('[role="alert"]')).not.toBeNull(),
 		);
 		const alert = document.body.querySelector('[role="alert"]');
@@ -248,9 +277,145 @@ describe("ServiceWorkspaceOverrides", () => {
 		await act(async () => {
 			retry?.click();
 		});
-		await vi.waitFor(() => expect(group()).not.toBeNull());
+		await settle(() => expect(group()).not.toBeNull());
 		expect(reads).toBe(2);
 		expect(app.calls).toEqual(["services.list", "services.list"]);
 		expect(document.body.querySelector('[role="alert"]')).toBeNull();
+	});
+});
+
+describe("ServiceWorkspaceOverrides loading and switching", () => {
+	const TWO = list(
+		svc(ID_A, "checkout-api", "Checkout API"),
+		svc(ID_B, "billing-worker", "Billing worker"),
+	);
+	const api = () => ({
+		"services.list": TWO,
+		"runWorkspaces.get": globalRead,
+		"runWorkspaces.getService": ({
+			params,
+		}: {
+			params: { serviceId?: string };
+		}) => serviceRead(params.serviceId ?? ""),
+	});
+	const typeLocation = async (value: string) => {
+		await act(async () => {
+			button(locationRow(), "Set for this service")?.click();
+		});
+		const input = locationRow()?.querySelector<HTMLInputElement>(
+			'input[aria-label="Location"]',
+		);
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(
+				window.HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(input, value);
+			input?.dispatchEvent(new Event("input", { bubbles: true }));
+			input?.dispatchEvent(new Event("change", { bubbles: true }));
+		});
+	};
+	const locationValue = () =>
+		locationRow()?.querySelector<HTMLInputElement>(
+			'input[aria-label="Location"]',
+		)?.value;
+	const pickFirstAndEdit = async () => {
+		await renderWithApp(<ServiceWorkspaceOverrides />, { api: api() });
+		await settle(() => expect(picker()).not.toBeNull());
+		await open();
+		await choose("Checkout API");
+		await settle(() => expect(locationRow()).not.toBeNull());
+		await typeLocation("/typed/here");
+	};
+
+	it("draws the Loading status while the service list loads, then the picker", async () => {
+		const gate = deferred<ReturnType<typeof list>>();
+		await renderWithApp(<ServiceWorkspaceOverrides />, {
+			api: { "services.list": () => gate.promise },
+		});
+		expect(loading()?.getAttribute("aria-label")).toBe("Loading");
+		expect(group()).toBeNull();
+
+		await act(async () => gate.resolve(TWO));
+		await settle(() => expect(group()).not.toBeNull());
+		expect(loading()).toBeNull();
+	});
+
+	it("draws Loading while the picked service's workspace loads, then its fields", async () => {
+		const gate = deferred<ServiceWorkspace>();
+		await renderWithApp(<ServiceWorkspaceOverrides />, {
+			api: {
+				...api(),
+				"runWorkspaces.getService": () => gate.promise,
+			},
+		});
+		await settle(() => expect(picker()).not.toBeNull());
+		await open();
+		await choose("Checkout API");
+		await settle(() => expect(loading()).not.toBeNull());
+		expect(rows()).toEqual([]);
+
+		await act(async () => gate.resolve(serviceRead(ID_A)));
+		await settle(() => expect(locationRow()).not.toBeNull());
+		expect(loading()).toBeNull();
+	});
+
+	it("says This service's workspace did not load. with Retry, and Retry reads it again and draws the fields", async () => {
+		let reads = 0;
+		await renderWithApp(<ServiceWorkspaceOverrides />, {
+			api: {
+				...api(),
+				"runWorkspaces.getService": ({ params }) => {
+					reads += 1;
+					if (reads === 1) throw new Error("workspace unavailable");
+					return serviceRead(params.serviceId ?? "");
+				},
+			},
+		});
+		await settle(() => expect(picker()).not.toBeNull());
+		await open();
+		await choose("Checkout API");
+		await settle(() =>
+			expect(document.body.querySelector('[role="alert"]')).not.toBeNull(),
+		);
+		const alert = document.body.querySelector<HTMLElement>('[role="alert"]');
+		expect(alert?.textContent).toContain(
+			"This service's workspace did not load.",
+		);
+		expect(rows()).toEqual([]);
+
+		await act(async () => {
+			button(alert, "Retry")?.click();
+		});
+		await settle(() => expect(locationRow()).not.toBeNull());
+		expect(reads).toBe(2);
+		expect(document.body.querySelector('[role="alert"]')).toBeNull();
+	});
+
+	it("holds the picker with a note while the open service has an unsaved edit, and Discard frees it", async () => {
+		await pickFirstAndEdit();
+		expect(locationValue()).toBe("/typed/here");
+		expect(picker()?.hasAttribute("disabled")).toBe(true);
+		expect(group()?.querySelector('[role="note"]')?.textContent).toBe(
+			"Save or discard to choose another service.",
+		);
+
+		await act(async () => {
+			button(group(), "Discard")?.click();
+		});
+		expect(picker()?.hasAttribute("disabled")).toBe(false);
+		expect(group()?.querySelector('[role="note"]')).toBeNull();
+	});
+
+	it("switches at once when the open service has no unsaved edit", async () => {
+		await renderWithApp(<ServiceWorkspaceOverrides />, { api: api() });
+		await settle(() => expect(picker()).not.toBeNull());
+		await open();
+		await choose("Checkout API");
+		await settle(() => expect(locationRow()).not.toBeNull());
+
+		await open();
+		await choose("Billing worker");
+
+		expect(picker()?.textContent).toBe("Billing worker");
 	});
 });

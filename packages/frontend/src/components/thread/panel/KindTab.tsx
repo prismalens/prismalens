@@ -68,7 +68,8 @@ export function KindTab({ context }: { context: ThreadContext }) {
 			return <RunsKind context={context} />;
 		case "project":
 			return <ProjectKind context={context} />;
-		default:
+		case "service":
+		case "none":
 			return null;
 	}
 }

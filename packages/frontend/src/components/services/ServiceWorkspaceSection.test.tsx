@@ -35,6 +35,12 @@ const state = {
 	globalSettings: { ...globalSettings },
 	override: {} as RunWorkspaceOverride,
 	updateMutate: vi.fn(),
+	/** A read in flight or failed; null: it answers with the fields above. */
+	serviceRead: null as null | {
+		data: undefined;
+		isError: boolean;
+		refetch: () => void;
+	},
 };
 
 vi.mock("@tanstack/react-query", () => ({
@@ -44,6 +50,7 @@ vi.mock("@tanstack/react-query", () => ({
 	useQuery: (options: { queryKey?: () => unknown[] }) => {
 		const key = options.queryKey ? options.queryKey() : [];
 		if (Array.isArray(key) && key.includes("getService")) {
+			if (state.serviceRead) return state.serviceRead;
 			return {
 				data: {
 					serviceId: "svc-1",
@@ -63,6 +70,7 @@ vi.mock("@tanstack/react-query", () => ({
 				defaultLocation: state.defaultLocation,
 				canEdit: state.canEdit,
 			},
+			refetch: vi.fn(),
 		};
 	},
 	useMutation: () => ({
@@ -100,6 +108,7 @@ beforeEach(() => {
 	state.globalSettings = { ...globalSettings };
 	state.override = {};
 	state.updateMutate = vi.fn();
+	state.serviceRead = null;
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -199,5 +208,44 @@ describe("ServiceWorkspaceSection", () => {
 				location: "/service-custom-location",
 			},
 		});
+	});
+});
+
+describe("ServiceWorkspaceSection while its workspace is read", () => {
+	const status = () =>
+		container.querySelector('[role="status"][aria-label="Loading"]');
+	const draw = () =>
+		act(async () =>
+			root.render(
+				createElement(ServiceWorkspaceSection, { serviceId: "svc-1" }),
+			),
+		);
+
+	it("draws the Loading status and no field rows while the read is in flight", async () => {
+		state.serviceRead = { data: undefined, isError: false, refetch: vi.fn() };
+		await draw();
+
+		expect(status()?.getAttribute("aria-label")).toBe("Loading");
+		expect(
+			container.querySelector('[data-testid="service-workspace-location"]'),
+		).toBeNull();
+	});
+
+	it("says This service's workspace did not load. when the read fails, and Retry reads it again", async () => {
+		const refetch = vi.fn();
+		state.serviceRead = { data: undefined, isError: true, refetch };
+		await draw();
+
+		const alert = container.querySelector('[role="alert"]');
+		expect(alert?.textContent).toBe(
+			"This service's workspace did not load.Retry",
+		);
+		expect(status()).toBeNull();
+		await act(async () => {
+			Array.from(alert?.querySelectorAll("button") ?? [])
+				.find((b) => b.textContent?.trim() === "Retry")
+				?.click();
+		});
+		expect(refetch).toHaveBeenCalledTimes(1);
 	});
 });

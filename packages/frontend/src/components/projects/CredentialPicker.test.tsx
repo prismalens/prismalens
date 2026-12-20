@@ -19,6 +19,13 @@ for (const [k, v] of Object.entries(domStubs)) {
 	if (!(k in Element.prototype)) Object.assign(Element.prototype, { [k]: v });
 }
 
+/** Each poll flushes inside act, so a query that settles meanwhile is not an update outside it. */
+const settle = (check: () => void) =>
+	vi.waitFor(async () => {
+		await act(async () => {});
+		check();
+	});
+
 const REPO_ID = "6f1c1b0e-0b0a-4c55-9d52-0d3a0a1a0001";
 const TOKEN_A = "6f1c1b0e-0b0a-4c55-9d52-0d3a0a1a00a1";
 const TOKEN_B = "6f1c1b0e-0b0a-4c55-9d52-0d3a0a1a00b2";
@@ -128,6 +135,13 @@ describe("CredentialPicker (#673)", () => {
 		]);
 	});
 
+	it("labels the picker with the visible text Git token, before the Auto select", async () => {
+		const app = await renderWithApp(<CredentialPicker repo={ambiguous} />, {
+			api: {},
+		});
+		expect(app.container.textContent).toBe(`${MESSAGE}Git tokenAuto`);
+	});
+
 	it("sends the repository id and the picked candidate's connectionId", async () => {
 		const sent: unknown[] = [];
 		const app = await renderWithApp(<CredentialPicker repo={ambiguous} />, {
@@ -140,7 +154,7 @@ describe("CredentialPicker (#673)", () => {
 		});
 		await open();
 		await choose("token B, fp bbbb2222");
-		await vi.waitFor(() => expect(app.calls).toHaveLength(1));
+		await settle(() => expect(app.calls).toHaveLength(1));
 		expect(app.calls).toEqual(["repositories.setCredential"]);
 		expect(sent).toEqual([
 			{ params: { id: REPO_ID }, body: { connectionId: TOKEN_B } },
@@ -161,7 +175,7 @@ describe("CredentialPicker (#673)", () => {
 		expect(picker()?.textContent).toBe("B, fp bbbb2222");
 		await open();
 		await choose("Auto");
-		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		await settle(() => expect(sent).toHaveLength(1));
 		expect(sent).toEqual([
 			{ params: { id: REPO_ID }, body: { connectionId: null } },
 		]);
@@ -198,7 +212,7 @@ describe("CredentialPicker (#673)", () => {
 		});
 		await open();
 		await choose("token A, fp aaaa1111");
-		await vi.waitFor(() =>
+		await settle(() =>
 			expect(document.body.querySelector('[role="alert"]')).not.toBeNull(),
 		);
 		expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(

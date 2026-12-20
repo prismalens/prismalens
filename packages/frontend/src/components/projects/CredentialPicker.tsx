@@ -56,6 +56,9 @@ export function CredentialPicker({ repo }: { repo: Repository }) {
 					{credential.problem.message}
 				</span>
 			)}
+			<span className="text-meta text-text-2" aria-hidden>
+				Git token
+			</span>
 			<Select
 				value={pin ?? AUTO}
 				disabled={set.isPending}
@@ -65,7 +68,7 @@ export function CredentialPicker({ repo }: { repo: Repository }) {
 			>
 				<SelectTrigger
 					className="h-7 w-auto min-w-32"
-					aria-label="Which token this project clones with"
+					aria-label="Git token this project clones with"
 					data-testid="project-credential-picker"
 				>
 					<SelectValue />

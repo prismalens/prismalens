@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ServiceWorkspaceSection } from "@/components/services/ServiceWorkspaceSection";
 import { SettingGroup } from "@/components/shared/SettingRow";
-import { Problem } from "@/components/shared/State";
+import { Loading, Problem } from "@/components/shared/State";
 import {
 	Select,
 	SelectContent,
@@ -21,7 +21,9 @@ export function ServiceWorkspaceOverrides() {
 		orpc.services.list.queryOptions({ input: { limit: 100 } }),
 	);
 	const [picked, setPicked] = useState("");
-	if (services.isError)
+	const [dirty, setDirty] = useState(false);
+	if (services.isPending) return <Loading rows={1} />;
+	if (services.isError && !services.data)
 		return (
 			<Problem
 				text="Workspace overrides did not load."
@@ -35,7 +37,8 @@ export function ServiceWorkspaceOverrides() {
 			title="Overrides by service"
 			testId="service-workspace-overrides"
 		>
-			<Select value={picked} onValueChange={setPicked}>
+			{/* Held while the open service has unsaved fields, so a switch never drops them. */}
+			<Select value={picked} onValueChange={setPicked} disabled={dirty}>
 				<SelectTrigger
 					className="w-full max-w-64"
 					aria-label="Service"
@@ -51,7 +54,18 @@ export function ServiceWorkspaceOverrides() {
 					))}
 				</SelectContent>
 			</Select>
-			{picked && <ServiceWorkspaceSection key={picked} serviceId={picked} />}
+			{dirty && (
+				<p className="mt-1 text-meta text-text-3" role="note">
+					Save or discard to choose another service.
+				</p>
+			)}
+			{picked && (
+				<ServiceWorkspaceSection
+					key={picked}
+					serviceId={picked}
+					onDirty={setDirty}
+				/>
+			)}
 		</SettingGroup>
 	);
 }

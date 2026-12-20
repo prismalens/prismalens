@@ -118,6 +118,21 @@ const detail = (id: string) => {
 };
 
 describe("a row has fixed lines: place and status corner, title, meta (#1020)", () => {
+	it("draws no place label and links only to the thread for a thread whose stored service is checkout and whose project is null", async () => {
+		await render([
+			thread({
+				id: "svc",
+				title: "Check the pool",
+				projectName: null,
+				serviceName: "checkout",
+			}),
+		]);
+		expect(wrapOf("svc").querySelector('[data-testid="row-place"]')).toBeNull();
+		expect(
+			Array.from(container.querySelectorAll("a"), (a) => a.getAttribute("to")),
+		).toEqual(["/threads/$id"]);
+	});
+
 	it("draws place and corner, then title, then meta on every row, the corner holding the status icon and the time", async () => {
 		await render([
 			thread({

@@ -2,9 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderHookWithApp } from "@/test/render";
 import { useReferenceSearch } from "./use-references-orpc";
+
+/** Each poll flushes inside act, so a query that settles meanwhile is not an update outside it. */
+const settle = (check: () => void) =>
+	vi.waitFor(async () => {
+		await act(async () => {});
+		check();
+	});
 
 const hit = (kind: string, id: string) => ({
 	ref: { kind, id, label: id },
@@ -30,7 +38,7 @@ describe("useReferenceSearch (#1024)", () => {
 				},
 			},
 		);
-		await vi.waitFor(() => {
+		await settle(() => {
 			expect(result.current.data).toBeDefined();
 		});
 		expect(result.current.data?.hits.map((h) => h.ref.id)).toEqual([

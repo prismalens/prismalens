@@ -985,7 +985,7 @@ export const barItems = defineClosed(
 		"20.4": {
 			category: "20",
 			mark: "checked",
-			text: "A schedule's card opens, on right-click, its action list, and Open leads to its page.",
+			text: "A schedule's card opens, on right-click, actions its page's menu also lists; they act on that schedule, and Open leads to its page.",
 		},
 		"21.1": {
 			category: "21",
