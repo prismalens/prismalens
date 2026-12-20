@@ -79,6 +79,7 @@ import {
 	flushBrowserSession,
 	prepareBrowserSession,
 } from "./browser-session.js";
+import { runBrowserSmoke } from "./browser-smoke.js";
 import {
 	backgroundColor,
 	frameOptions,
@@ -597,6 +598,11 @@ async function runSmokeCommand(command: SmokeCommand): Promise<unknown> {
 						"document.documentElement.dataset.liveStream ?? null",
 					)
 				: null;
+		case "api":
+		case "browser-read":
+		case "browser-type":
+		case "browser-paste":
+			return runBrowserSmoke(command, window);
 		case "quit":
 			app.quit();
 			return null;

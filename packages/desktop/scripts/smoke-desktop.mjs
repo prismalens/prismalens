@@ -18,7 +18,6 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	rmSync,
 	statSync,
@@ -30,35 +29,18 @@ import { fileURLToPath } from "node:url";
 import { listPackage } from "@electron/asar";
 import { requireDisposableWindowsRunner } from "../../../scripts/lib/desktop-control.mjs";
 import { baseEnv, homeDirs } from "../../../scripts/lib/gate-portable.mjs";
+import { unpackedApp } from "./unpacked-app.mjs";
 
 requireDisposableWindowsRunner();
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const release = resolve(here, "../release");
 const out = resolve(process.argv[2] ?? "desktop-smoke.png");
 const TIMEOUT_MS = 180_000;
 const MIN_PNG_BYTES = 10_000;
 /** From the capture (the app quits right after it) to exit: under the backend's 10s forced-exit deadline. */
 const QUIT_BUDGET_MS = 8_000;
 
-/** The unpacked app's executable, whatever electron-builder named the directory. */
-function executable() {
-	for (const dir of readdirSync(release)) {
-		const base = join(release, dir);
-		if (!statSync(base).isDirectory()) continue;
-		const candidates =
-			process.platform === "darwin"
-				? [join(base, "PrismaLens.app", "Contents", "MacOS", "PrismaLens")]
-				: process.platform === "win32"
-					? [join(base, "PrismaLens.exe")]
-					: [join(base, "prismalens")];
-		const found = candidates.find((p) => existsSync(p));
-		if (found) return found;
-	}
-	throw new Error(`no unpacked app under ${release}`);
-}
-
-const bin = executable();
+const bin = unpackedApp();
 const resources = process.platform === "darwin" ? "../Resources" : "resources";
 const archive = resolve(dirname(bin), resources, "prismalens.asar");
 const files = listPackage(archive).map((name) => name.replaceAll("\\", "/"));

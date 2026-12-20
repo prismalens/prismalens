@@ -41,6 +41,9 @@ export type SmokeCommand =
 			id: number;
 			op: "window-state" | "close-window" | "resize-window" | "open-settings";
 	  }
+	| { id: number; op: "api"; method: string; path: string; body?: unknown }
+	| { id: number; op: "browser-read"; script: string }
+	| { id: number; op: "browser-type" | "browser-paste"; text: string }
 	| { id: number; op: "quit" };
 
 export function eventLine(event: SmokeEvent, at: number, pid: number): string {
@@ -60,6 +63,15 @@ function asCommand(v: unknown): SmokeCommand | null {
 			return isInt(c.dialog) && isInt(c.index) ? (c as SmokeCommand) : null;
 		case "click-notification":
 			return isInt(c.index) ? (c as SmokeCommand) : null;
+		case "api":
+			return typeof c.method === "string" && typeof c.path === "string"
+				? (c as SmokeCommand)
+				: null;
+		case "browser-read":
+			return typeof c.script === "string" ? (c as SmokeCommand) : null;
+		case "browser-type":
+		case "browser-paste":
+			return typeof c.text === "string" ? (c as SmokeCommand) : null;
 		case "disconnect":
 		case "url":
 		case "text":
