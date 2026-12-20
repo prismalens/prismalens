@@ -82,30 +82,4 @@ test.describe("Advanced surfaces on a fresh workspace (#1239)", {
 		await page.goto("/settings?tab=triggers");
 		await expect(page.getByText("Watch a service")).toBeVisible();
 	});
-
-	test("Sources tests and saves a working Alertmanager connection", async ({
-		page,
-		alertmanager,
-	}) => {
-		await page.goto("/settings?tab=sources");
-		await page.getByTestId("sources-add").click();
-		const dialog = page.getByTestId("add-source-dialog");
-		await dialog.getByTestId("source-kind-alertmanager").click();
-		await dialog.getByRole("button", { name: "Next" }).click();
-		await dialog.getByTestId("source-url").fill(alertmanager.url);
-		await dialog.getByTestId("source-name").fill("Fixture Alertmanager");
-		await dialog.getByTestId("source-credential-kind").click();
-		await page.getByRole("option", { name: "No credential" }).click();
-		await dialog.getByTestId("source-test").click();
-		await expect(dialog.getByTestId("source-test-word")).toHaveText(
-			"Connected",
-			{ timeout: 20_000 },
-		);
-		await dialog.getByTestId("source-save").click();
-		await expect(dialog).toBeHidden({ timeout: 20_000 });
-		const row = page
-			.getByTestId("source-row")
-			.filter({ hasText: "Fixture Alertmanager" });
-		await expect(row.getByTestId("source-state")).toHaveText("Connected");
-	});
 });

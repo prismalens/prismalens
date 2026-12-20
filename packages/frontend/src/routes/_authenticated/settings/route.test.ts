@@ -25,13 +25,6 @@ describe("Settings tab search (w8-2)", () => {
 		expect(merged({ tab: "agent" }).tab).toBe("agent");
 	});
 
-	it("keeps a source only on Sources, for a coverage Fix (#848)", () => {
-		expect(merged({ tab: "sources", source: "conn-7" }).source).toBe("conn-7");
-		expect(merged({ tab: "general", source: "conn-7" }).source).toBeUndefined();
-		expect(merged({ tab: "sources", source: 7 }).source).toBeUndefined();
-		expect(merged({ tab: "sources", source: "" }).source).toBeUndefined();
-	});
-
 	it("passes a project through the router to the agent page's search, from a URL and from a navigation (#1180)", async () => {
 		const router = await routerAt("/settings?tab=agent&agent=codex&repositoryId=r-2");
 		const page = () => router.state.matches.at(-1);

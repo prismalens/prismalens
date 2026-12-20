@@ -4,13 +4,6 @@
 export type { AuthManagerDeps } from "./auth-manager.js";
 export { AuthManager } from "./auth-manager.js";
 export {
-	assertCapability,
-	CapabilityNotSupportedError,
-	getCapabilities,
-	getTemplatesForCapability,
-	hasCapability,
-} from "./capability-check.js";
-export {
 	AuthError,
 	CredentialsInvalidError,
 	ProviderError,
@@ -28,8 +21,6 @@ export type {
 	StartAuthorizationParams,
 } from "./oauth2-flow.js";
 export { OAuth2Flow } from "./oauth2-flow.js";
-export type { PermissionCheckResult } from "./permission-check.js";
-export { checkOAuthScopes } from "./permission-check.js";
 export {
 	httpStatusDiagnostic,
 	providerHttpError,
@@ -38,4 +29,3 @@ export {
 export type { RefreshableConnection, RefreshDeps } from "./token-refresh.js";
 export { TokenRefresher } from "./token-refresh.js";
 export { TokenVault } from "./token-vault.js";
-export { urlOnlyRequestFn } from "./url-only-request.js";

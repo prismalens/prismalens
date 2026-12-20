@@ -2260,7 +2260,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 		context: z.record(z.string(), z.unknown()).optional(),
-		connectionIds: z.array(z.string()).optional(),
 		alerts: z.array(FiringAlertSchema).optional(),
 		/** The operator's brief for the agent (#743). */
 		brief: z.string().max(4000).optional(),

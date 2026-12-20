@@ -7,13 +7,10 @@ import {
 	fieldsOf,
 	memberOf,
 } from "@prismalens/config/code-hosts";
-import {
-	CREDENTIAL_KIND_FIELDS,
-	CREDENTIAL_KIND_LABELS,
-	type ProbeReport,
-	type SourceCredentialKind,
-	type SourceDraft,
-	type TemplateField,
+import type {
+	ProbeReport,
+	SourceDraft,
+	TemplateField,
 } from "@prismalens/contracts/schemas";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import { Check, ExternalLink } from "lucide-react";
@@ -22,13 +19,6 @@ import { FormDialog } from "@/components/shared/FormDialog";
 import { MutationError } from "@/components/shared/MutationError";
 import { RingTick } from "@/components/shared/RingTick";
 import { Input } from "@/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import {
 	useConnectSource,
@@ -44,59 +34,20 @@ export interface SourceKindOption {
 	id: string;
 	label: string;
 	description: string;
-	/** The draft's `type`: a telemetry template, or the git host token. */
-	type: string;
 	url: string;
-	git: boolean;
 }
 
-export const SOURCE_KINDS: readonly SourceKindOption[] = [
-	{
-		id: "prometheus",
-		label: "Prometheus",
-		description: "Firing alerts and target health over the incident window",
-		type: "prometheus",
-		url: "http://prometheus.internal:9090",
-		git: false,
-	},
-	{
-		id: "alertmanager",
-		label: "Alertmanager",
-		description: "Alerts that are active now",
-		type: "alertmanager",
-		url: "http://alertmanager.internal:9093",
-		git: false,
-	},
-	{
-		id: "loki",
-		label: "Loki",
-		description: "Log lines over the incident window",
-		type: "loki",
-		url: "http://loki.internal:3100",
-		git: false,
-	},
-	// One option per code host in the registry, in its order (settings.sources entry point).
-	...CODE_HOSTS.map(
-		(c): SourceKindOption => ({
-			id: memberOf(c),
-			label: c.name,
-			description: c.facts.claimsOtherHosts
-				? `Repositories on ${c.facts.host} or your own server, cloned with your token`
-				: "Repositories you pick, cloned with your token",
-			type: "git-host-token",
-			url: `https://${c.facts.host}`,
-			git: true,
-		}),
-	),
-];
-
-const TELEMETRY_KINDS: readonly SourceCredentialKind[] = [
-	"bearer",
-	"basic",
-	"header",
-	"mtls",
-	"none",
-];
+/** One option per code host in the registry, in its order. */
+export const SOURCE_KINDS: readonly SourceKindOption[] = CODE_HOSTS.map(
+	(c) => ({
+		id: memberOf(c),
+		label: c.name,
+		description: c.facts.claimsOtherHosts
+			? `Repositories on ${c.facts.host} or your own server, cloned with your token`
+			: "Repositories you pick, cloned with your token",
+		url: `https://${c.facts.host}`,
+	}),
+);
 
 /** The steps a flow walks, the finished ones ticked (#848). Add agent reads it too. */
 export function StepList({
@@ -167,7 +118,7 @@ function credentialProblem(
 				"A token has no spaces or line breaks. Check what you pasted.";
 		else if (v && f.sensitive && v.length < 4)
 			out[f.name] =
-				"Use at least 4 characters. PrismaLens cannot keep a shorter value out of the snapshot.";
+				"Use at least 4 characters. PrismaLens cannot keep a shorter value out of its logs.";
 	}
 	return out;
 }
@@ -176,14 +127,12 @@ function credentialProblem(
 export function probeWord(r: ProbeReport): Word {
 	if (r.ok && r.discovered.repositories === 0)
 		return { text: "No repositories", tone: "warn" };
-	if (r.ok && r.type === "git-host-token")
-		return { text: "Token works", tone: "ok" };
-	if (r.ok) return { text: "Connected", tone: "ok" };
+	if (r.ok) return { text: "Token works", tone: "ok" };
 	if (r.untested) return { text: "Not tested yet", tone: "neutral" };
 	return { text: "Failed", tone: "danger" };
 }
 
-const STEPS = ["Kind", "Details", "Test and save"] as const;
+const STEPS = ["Host", "Details", "Test and save"] as const;
 
 /** A code host's declared fields as the form renders them; the secret one is the token. */
 function hostFormFields(host: string): TemplateField[] {
@@ -206,14 +155,14 @@ export interface ReplacingToken {
 }
 
 /**
- * Add a source (#848): Kind, Details, then Test and save. Every check is a
+ * Add a git host token (#848): Host, Details, then Test and save. Every check is a
  * read and nothing is saved before Save; "Save, not tested yet" keeps the
  * row at Not tested yet until a Test passes.
  */
 export function SourceConnectDialog({
 	open,
 	onOpenChange,
-	initialKind = "prometheus",
+	initialKind = SOURCE_KINDS[0].id,
 	replacing,
 	forHost,
 	onSaved,
@@ -233,7 +182,6 @@ export function SourceConnectDialog({
 	const [url, setUrl] = useState("");
 	// The kind every Details value was entered for: a value never reaches another kind's host.
 	const [detailsKind, setDetailsKind] = useState<string | null>(null);
-	const [credKind, setCredKind] = useState<SourceCredentialKind>("bearer");
 	const [values, setValues] = useState<Record<string, string>>({});
 	const [showErrors, setShowErrors] = useState(false);
 	const [report, setReport] = useState<ProbeReport | null>(null);
@@ -242,34 +190,25 @@ export function SourceConnectDialog({
 	const { toast } = useToast();
 	const nameId = useId();
 	const urlId = useId();
-	const credId = useId();
 	const kind = SOURCE_KINDS.find((k) => k.id === kindId) ?? SOURCE_KINDS[0];
-	const effectiveKind: SourceCredentialKind = kind.git ? "bearer" : credKind;
 	const host = hostOfUrl(url);
-	const gitHost = kind.git ? (host ?? new URL(kind.url).host) : null;
-	const fields = gitHost
-		? hostFormFields(gitHost)
-		: CREDENTIAL_KIND_FIELDS[effectiveKind];
-	const member = gitHost ? codeHostFor(gitHost) : null;
+	const gitHost = host ?? new URL(kind.url).host;
+	const fields = hostFormFields(gitHost);
+	const member = codeHostFor(gitHost);
 	const tokenPage =
-		member && member.facts.host === gitHost ? member.facts.tokenPage : null;
+		member.facts.host === gitHost ? member.facts.tokenPage : null;
 
 	// Reset only when the dialog opens; the mutations reset with it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset and initialKind are all it reads.
 	useEffect(() => {
 		if (!open) return;
 		const fixed = replacing?.host ?? forHost;
-		const start = fixed
-			? (SOURCE_KINDS.find(
-					(k) => k.git && k.id === memberOf(codeHostFor(fixed)),
-				)?.id ?? initialKind)
-			: initialKind;
+		const start = fixed ? memberOf(codeHostFor(fixed)) : initialKind;
 		setStep(fixed ? 1 : 0);
 		setKindId(start);
 		setName(replacing?.label ?? "");
 		setUrl(fixed ? `https://${fixed}` : "");
 		setDetailsKind(fixed ? start : null);
-		setCredKind("bearer");
 		setValues({});
 		setShowErrors(false);
 		setReport(null);
@@ -284,15 +223,15 @@ export function SourceConnectDialog({
 	const secretNames = new Set(
 		fields.filter((f) => f.sensitive).map((f) => f.name),
 	);
-	const pick = (secret: boolean) =>
+	const plainFields = () =>
 		Object.fromEntries(
-			Object.entries(values).filter(([k]) => secretNames.has(k) === secret),
+			Object.entries(values).filter(([k]) => !secretNames.has(k)),
 		);
 	const draft = (saveUntested?: boolean): SourceDraft => ({
-		type: kind.type,
+		type: "git-host-token",
 		url: url.trim(),
-		credential: { kind: effectiveKind, ...(kind.git ? pick(true) : values) },
-		...(kind.git ? { fields: pick(false) } : {}),
+		credential: { kind: "bearer", token: values.token ?? "" },
+		fields: plainFields(),
 		...(replacing ? { replaces: replacing.connectionId } : {}),
 		...(name.trim() ? { label: name.trim() } : {}),
 		...(saveUntested ? { saveUntested: true } : {}),
@@ -324,7 +263,7 @@ export function SourceConnectDialog({
 	// A code host leads with its token, the one thing its step asks for; Name follows.
 	const credentialBlock = (
 		<>
-			{tokenPage && member?.facts.cli && (
+			{tokenPage && member.facts.cli && (
 				<p className="text-meta text-text-2">
 					Write access lets PrismaLens push commits and open pull or merge
 					requests when you ask.
@@ -343,34 +282,23 @@ export function SourceConnectDialog({
 					<span className="sr-only">(opens in a new tab)</span>
 				</a>
 			)}
-			{fields.length > 0 ? (
-				<DynamicCredentialForm
-					fields={fields.map((f) =>
-						kind.git && f.name === "token" ? { ...f, label: "Token" } : f,
-					)}
-					values={values}
-					onChange={setValues}
-					showErrors={showErrors}
-				/>
-			) : (
-				<p className="text-text-2">
-					Requests will go without a credential. This is stored as a choice: a
-					token in your environment will not be sent either.
-				</p>
-			)}
+			<DynamicCredentialForm
+				fields={fields.map((f) =>
+					f.name === "token" ? { ...f, label: "Token" } : f,
+				)}
+				values={values}
+				onChange={setValues}
+				showErrors={showErrors}
+			/>
 		</>
 	);
 	const nameField = (
-		<Field
-			label="Name"
-			htmlFor={nameId}
-			hint="Shown in lists and in reports. Optional."
-		>
+		<Field label="Name" htmlFor={nameId} hint="Shown in Git hosts. Optional.">
 			<Input
 				id={nameId}
 				value={name}
 				onChange={(e) => setName(e.target.value)}
-				placeholder={kind.git ? "work token" : `${kind.id}-prod`}
+				placeholder="work token"
 				data-testid="source-name"
 			/>
 		</Field>
@@ -382,7 +310,9 @@ export function SourceConnectDialog({
 			onOpenChange={onOpenChange}
 			size="lg"
 			title={
-				replacing ? `Replace the "${replacing.label}" token` : "Add a source"
+				replacing
+					? `Replace the "${replacing.label}" token`
+					: "Add a git host token"
 			}
 			description="Every check is a read. Nothing is saved until you choose Save."
 			above={<StepList steps={STEPS} current={step} />}
@@ -407,14 +337,10 @@ export function SourceConnectDialog({
 				step === 0
 					? "Next"
 					: step === 1
-						? kind.git
-							? "Test token"
-							: "Test connection"
+						? "Test token"
 						: report?.untested
 							? "Save, not tested yet"
-							: replacing
-								? "Save token"
-								: "Save source"
+							: "Save token"
 			}
 			submitTestId={
 				step === 0 ? "source-next" : step === 1 ? "source-test" : "source-save"
@@ -427,14 +353,12 @@ export function SourceConnectDialog({
 					// Details belong to one kind: another kind starts from its own defaults.
 					if (detailsKind !== kindId) {
 						setName("");
-						setCredKind("bearer");
 						setValues({});
 						setShowErrors(false);
 						setReport(null);
 						setDetailsKind(kindId);
 					}
-					if (detailsKind !== kindId || !url.trim())
-						setUrl(kind.git ? kind.url : "");
+					if (detailsKind !== kindId || !url.trim()) setUrl(kind.url);
 					setStep(1);
 					return false;
 				}
@@ -451,7 +375,7 @@ export function SourceConnectDialog({
 					<RadioGroupPrimitive.Root
 						value={kindId}
 						onValueChange={setKindId}
-						aria-label="Kind of source"
+						aria-label="Git host"
 						className="grid gap-2 sm:grid-cols-2"
 					>
 						{SOURCE_KINDS.map((k) => (
@@ -480,7 +404,7 @@ export function SourceConnectDialog({
 
 			{step === 1 && (
 				<div className="flex flex-col gap-4">
-					{kind.git ? credentialBlock : nameField}
+					{credentialBlock}
 					<Field
 						label="URL"
 						htmlFor={urlId}
@@ -508,35 +432,7 @@ export function SourceConnectDialog({
 							/>
 						)}
 					</Field>
-					{!kind.git && (
-						<Field label="Credential type" htmlFor={credId}>
-							<Select
-								value={credKind}
-								onValueChange={(v) => {
-									setCredKind(v as SourceCredentialKind);
-									setValues({});
-								}}
-							>
-								<SelectTrigger
-									id={credId}
-									className="w-full justify-between bg-surface-3"
-									data-testid="source-credential-kind"
-								>
-									<SelectValue />
-								</SelectTrigger>
-								<SelectContent>
-									{TELEMETRY_KINDS.map((k) => (
-										<SelectItem key={k} value={k}>
-											{k === "none"
-												? "No credential"
-												: CREDENTIAL_KIND_LABELS[k]}
-										</SelectItem>
-									))}
-								</SelectContent>
-							</Select>
-						</Field>
-					)}
-					{kind.git ? nameField : credentialBlock}
+					{nameField}
 					{showErrors &&
 						Object.entries(credentialProblem(fields, values)).map(([k, m]) => (
 							<p key={k} role="alert" className="text-meta text-danger">
@@ -568,9 +464,7 @@ export function SourceConnectDialog({
 								</p>
 							))}
 							<p className="text-meta text-text-3">
-								{kind.git
-									? "Checked against the list Add project shows."
-									: "Address and credential only; no service uses it yet."}
+								Checked against the list Add project shows.
 							</p>
 						</div>
 					) : null}

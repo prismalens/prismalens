@@ -71,7 +71,7 @@ describe("BrandMark", () => {
 			render(<KindIcon kind="gitlab" />).querySelector("[data-brand-mark]"),
 		).not.toBeNull();
 		expect(
-			render(<KindIcon kind="loki" />).querySelector("[data-brand-mark]"),
+			render(<KindIcon kind="unknown" />).querySelector("[data-brand-mark]"),
 		).toBeNull();
 	});
 });

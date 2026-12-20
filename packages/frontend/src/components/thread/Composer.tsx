@@ -536,7 +536,7 @@ function connectHint(url: string): string {
 	if (host === "github.com") return "Connect GitHub to preview";
 	if (host === "gitlab.com") return "Connect GitLab to preview";
 	if (host === "bitbucket.org") return "Connect Bitbucket to preview";
-	return "Connect a source to preview";
+	return "Connect a git host to preview";
 }
 
 /**
@@ -2220,7 +2220,7 @@ export function Composer({
 						{hint ?? "Not saved yet"}
 						{hint?.startsWith("Connect") && (
 							<Button variant="text" size="sm" asChild>
-								<Link to="/settings" search={{ tab: "sources" }}>
+								<Link to="/settings" search={{ tab: "gitHosts" }}>
 									Settings
 								</Link>
 							</Button>

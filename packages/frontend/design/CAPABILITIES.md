@@ -21,7 +21,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Settle quiet threads after some days; the editor files open in | Settings, General | 2 |
 | Cold conversations and resume after a limit | Settings, Agents | 2 |
 | Whether agents start threads | Settings, Agent-started threads | 2 |
-| Pull request status and images from the git host | Settings, Sources | 2 |
+| Pull request status and images from the git host | Settings, Git hosts and Pull requests | 2 |
 | Settings | Sidebar foot Settings; phone menu | 1 |
 | See and install an update | Sidebar foot Update ready, then About | 1 to 2 |
 | Terminal, theme | Sidebar foot buttons | 1 |

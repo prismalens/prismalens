@@ -10,7 +10,6 @@ import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/confi
 import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
 import { HarnessesResponseSchema } from "@prismalens/contracts/schemas";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
-import { envVars, QUERY_KINDS } from "../../modules/integrations/source-query.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import {
 	envVarStates,
@@ -1034,8 +1033,10 @@ describe("HarnessService agent runtime settings (#907)", () => {
 		expect((await svc.runtimeFor("codex")).env.ANTHROPIC_BASE_URL).toBeUndefined();
 	});
 
-	it("counts every telemetry source token PrismaLens reads by name among its own secrets (#817)", () => {
-		for (const kind of QUERY_KINDS) expect(PRISMALENS_OWN_SECRETS.names).toContain(envVars(kind).token);
+	it("counts every telemetry source token among its own secrets (#817)", () => {
+		expect(PRISMALENS_OWN_SECRETS.names).toEqual(
+			expect.arrayContaining(["PROMETHEUS_TOKEN", "ALERTMANAGER_TOKEN", "LOKI_TOKEN"]),
+		);
 	});
 
 	it("resume after a restart is on by default, stored only when turned off (#981)", async () => {
