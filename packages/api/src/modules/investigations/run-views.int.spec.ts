@@ -157,38 +157,8 @@ describe("readRunTree", () => {
 });
 
 describe("compareFor", () => {
-	it("pairs the newest recorded deployment with the one before it", async () => {
-		const pair = await compareFor(src, "repo", c3, [
-			{ sha: c3, name: "v2.14.0" },
-			{ sha: c1, name: "v2.13.2" },
-		]);
-		expect(pair).toEqual({
-			repo: "repo",
-			head: c3,
-			headKind: "deployment",
-			headName: "v2.14.0",
-			base: c1,
-			baseKind: "deployment",
-			baseName: "v2.13.2",
-			between: 3,
-		});
-	});
-
-	it("skips a deployment that is not in the recorded head's history", async () => {
-		git(["checkout", "-q", "-b", "side", c1], src);
-		const side = commit(src, { "x.txt": "x\n" }, "side");
-		git(["checkout", "-q", "main"], src);
-		const pair = await compareFor(src, "repo", c3, [
-			{ sha: side, name: "side" },
-			{ sha: c3, name: "v2.14.0" },
-			{ sha: c1, name: "v2.13.2" },
-		]);
-		expect(pair?.head).toBe(c3);
-		expect(pair?.base).toBe(c1);
-	});
-
-	it("falls back to tags, named as tags and never as deployments", async () => {
-		const pair = await compareFor(src, "repo", c3, []);
+	it("pairs the head's tag with the tag before it", async () => {
+		const pair = await compareFor(src, "repo", c3);
 		expect(pair).toMatchObject({
 			head: c3,
 			headKind: "tag",
@@ -203,7 +173,7 @@ describe("compareFor", () => {
 	it("falls back to the parent when nothing names the ends", async () => {
 		git(["tag", "-d", "v2.14.0"], src);
 		git(["tag", "-d", "v2.13.2"], src);
-		const pair = await compareFor(src, "repo", c3, []);
+		const pair = await compareFor(src, "repo", c3);
 		expect(pair).toMatchObject({
 			head: c3,
 			headKind: "commit",
@@ -217,7 +187,7 @@ describe("compareFor", () => {
 		const solo = join(root, "solo");
 		git(["init", "-q", "-b", "main", solo], root);
 		const only = commit(solo, { "a.txt": "a\n" }, "only");
-		expect(await compareFor(solo, "repo", only, [])).toBeNull();
+		expect(await compareFor(solo, "repo", only)).toBeNull();
 	});
 });
 
@@ -330,7 +300,7 @@ describe("readRunDiff", () => {
 	});
 
 	it("gives up on a pair it cannot work out in time, and never fails the run", async () => {
-		const pair = await compareFor(src, "repo", c3, [], AbortSignal.abort());
+		const pair = await compareFor(src, "repo", c3, AbortSignal.abort());
 		expect(pair).toBeNull();
 	});
 

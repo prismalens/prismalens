@@ -45,63 +45,20 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 describe("comparisonsFor", () => {
-	it("records the parent pair when no deployment is known", async () => {
-		const pairs = await comparisonsFor(
-			repos,
-			{ deployments: async () => [] },
-			new AbortController().signal,
-		);
+	it("records the parent pair of an untagged head", async () => {
+		const pairs = await comparisonsFor(repos, new AbortController().signal);
 		expect(pairs).toHaveLength(1);
 		expect(pairs[0]?.between).toBe(1);
 	});
 
-	it("pairs deployments recorded as a short or uppercase sha, keeping the full ids", async () => {
-		const second = git(["rev-parse", "HEAD"], root);
-		writeFileSync(join(root, "c.txt"), "c");
-		git(["add", "--", "c.txt"], root);
-		git(["commit", "-q", "-m", "c"], root);
-		const third = git(["rev-parse", "HEAD"], root);
-		const head = repos[0];
-		if (!head) throw new Error("fixture");
-		const pairs = await comparisonsFor(
-			[{ ...head, head: third }],
-			{
-				deployments: async () => [
-					{ sha: third.slice(0, 8).toUpperCase(), name: "v2" },
-					{ sha: second.slice(0, 10), name: "v1" },
-				],
-			},
-			new AbortController().signal,
-		);
-		expect(pairs[0]).toMatchObject({
-			headKind: "deployment",
-			head: third,
-			headName: "v2",
-			base: second,
-			baseKind: "deployment",
-			baseName: "v1",
-		});
-	});
-
-	it("moves on when the deployment lookup never answers", async () => {
-		const started = Date.now();
-		const pairs = await comparisonsFor(
-			repos,
-			{ deployments: () => new Promise(() => {}) },
-			new AbortController().signal,
-			50,
-		);
+	it("moves on without a pair once its deadline passes", async () => {
+		const pairs = await comparisonsFor(repos, new AbortController().signal, 0);
 		expect(pairs).toEqual([]);
-		expect(Date.now() - started).toBeLessThan(2000);
 	});
 
 	it("stops when the run is stopped", async () => {
 		const stop = new AbortController();
-		const pending = comparisonsFor(
-			repos,
-			{ deployments: () => new Promise(() => {}) },
-			stop.signal,
-		);
+		const pending = comparisonsFor(repos, stop.signal);
 		stop.abort();
 		await expect(pending).resolves.toEqual([]);
 	});

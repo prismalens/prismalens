@@ -67,10 +67,8 @@ import {
 	type WorkflowStatus,
 } from "@prismalens/contracts";
 import type {
-	CheckoutSkipped,
 	ContextPack,
 	HostStop,
-	PreRunContext,
 	RunUsage,
 } from "@prismalens/contracts/schemas";
 import {
@@ -89,11 +87,9 @@ import {
 	newGatewayServerName,
 	type PermissionPolicy,
 	prismalensLaunchPolicy,
-	type ResolvedConnector,
 	type RunInvestigationOptions,
 	type StartedBy,
 	type SteerPort,
-	telemetryEndpointsFrom,
 } from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
 import { enrichContext, Logger } from "@prismalens/logger";
@@ -114,10 +110,7 @@ import {
 	sweepRunWorktrees,
 	unbindRun,
 } from "../../core/harness/run-worktree.js";
-import type { RunbookIndex } from "../../modules/gateway/gateway.service.js";
 import { ASK_DOCK } from "../../modules/gateway/tools/asks.js";
-import type { SnapshotWindow } from "../../modules/integrations/source-query.js";
-import type { TelemetrySnapshot } from "../../modules/integrations/telemetry-snapshot.service.js";
 import { objectDirFor } from "../../modules/investigations/evidence-blob.js";
 import {
 	type AgentSession,
@@ -150,18 +143,6 @@ import {
 	watchReceipt,
 	writeReceipt,
 } from "./harness-receipt.js";
-import {
-	buildPreRunSnapshot,
-	type CopyTarget,
-	markerReason,
-	notSavedMarker,
-	parseStoredSnapshot,
-	preRunContext,
-	SNAPSHOT_IO_MS,
-	snapshotWindow,
-	unavailableMarker,
-	writeReadCopies,
-} from "./pre-run-context.js";
 import { createPrismaInvestigationStore } from "./prisma-investigation-store.js";
 import {
 	CONTINUE_TEXT,
@@ -183,9 +164,6 @@ export const CHECKOUT_BUDGET_MS = 600_000;
 const CHECKOUT_CONCURRENCY = 3;
 /** Stops only pathological data: every repo below it is attempted (#848). */
 export const WORKSPACE_REPOS_GUARD = 32;
-const TELEMETRY_MS = 15_000;
-const RUNBOOKS_MS = 10_000;
-
 const LATE = Symbol("late");
 
 /** `work`, or `LATE` once `ms` pass first. */
@@ -472,11 +450,6 @@ async function runJobInternal(
 					null,
 				)
 			: null;
-		const connectors = await assembled(
-			"the connectors",
-			() => ports.resolveConnectors(serviceIdOf(incident, data)),
-			[],
-		);
 		const contextPack = subject
 			? await assembled(
 					"the context pack",
@@ -487,29 +460,8 @@ async function runJobInternal(
 		const context = await assembleInvestigationContext(
 			incident,
 			data,
-			connectors,
 			contextPack,
 		);
-		// Telemetry is read while the repos clone (#848 ruling 2026-10-24).
-		const window = snapshotWindow(
-			context.alerts,
-			clock.date(),
-			context.service?.name,
-		);
-		const telemetry =
-			ports.preRun && subject
-				? assembled(
-						"telemetry",
-						() =>
-							(ports.preRun as NonNullable<RunPorts["preRun"]>).telemetry(
-								subject,
-								window,
-								AbortSignal.any([io.signal, AbortSignal.timeout(TELEMETRY_MS)]),
-							),
-						null,
-						TELEMETRY_MS,
-					)
-				: null;
 		const checkout = await resolveWorkspace(data, ports, io.signal);
 		const workspace = {
 			...checkout,
@@ -518,9 +470,9 @@ async function runJobInternal(
 			compare:
 				checkout.layout === "in_place"
 					? []
-					: await comparisonsFor(checkout.repos, ports, io.signal),
+					: await comparisonsFor(checkout.repos, io.signal),
 		};
-		await recordWorkspace(data, workspace, ports, context);
+		await recordWorkspace(data, workspace, ports);
 		// A rerun of a first job (#1334 L3) finds its first attempt's events: it counts on past them.
 		const afterSetup =
 			(await logBorrowed(
@@ -537,21 +489,6 @@ async function runJobInternal(
 		const runDir = runDirFor(runId);
 		mkdirSync(runDir, { recursive: true });
 		mkdirSync(dataRunDirFor(runId), { recursive: true });
-		if (ports.preRun && telemetry) {
-			const preRun = await gatherPreRun(ports.preRun, runId, workspace, {
-				window,
-				telemetry,
-				checkoutsSkipped: workspace.checkoutsSkipped,
-				signal: io.signal,
-			});
-			if (preRun) context.preRun = preRun;
-			// The prompt names the sources the selection picked, not every connector (#848).
-			const picked = await telemetry;
-			if (picked)
-				context.telemetry = telemetryEndpointsFrom(picked.endpoints, (m) =>
-					logger.warn(m),
-				);
-		}
 		const sink: InvestigationSink = async (event) => {
 			await io.emit(event);
 		};
@@ -806,138 +743,6 @@ async function runJobInternal(
 	}
 }
 
-/** The run's pre-run context: built, saved, then copied whatever the save did; never throws. */
-async function gatherPreRun(
-	port: NonNullable<RunPorts["preRun"]>,
-	runId: string,
-	workspace: Workspace,
-	input: {
-		window: SnapshotWindow;
-		telemetry: Promise<TelemetrySnapshot | null>;
-		checkoutsSkipped: CheckoutSkipped[];
-		signal: AbortSignal;
-	},
-): Promise<PreRunContext | undefined> {
-	try {
-		const [telemetry, runbooks] = await Promise.all([
-			input.telemetry,
-			runbookScan(port, runId, input.signal),
-		]);
-		const snap = buildPreRunSnapshot({
-			window: input.window,
-			telemetry: telemetry?.sources ?? [],
-			notConfigured: telemetry?.notConfigured ?? [],
-			runbooks: runbooks.entries,
-			...(runbooks.skipped ? { runbooksSkipped: runbooks.skipped } : {}),
-			...(telemetry
-				? {}
-				: {
-						telemetrySkipped: `it did not finish in ${TELEMETRY_MS / 1000} s, or failed`,
-					}),
-			checkoutsSkipped: input.checkoutsSkipped,
-			now: clock.date(),
-		});
-		const saved = await saveSnapshot(port, runId, JSON.stringify(snap));
-		// The row keeps our own words, never the driver's message: it is served to the UI (#848).
-		if (!saved.ok)
-			void saveMarker(
-				port,
-				runId,
-				notSavedMarker(
-					snap,
-					saved.late ? saved.error : "the database write failed",
-				),
-			);
-		return preRunContext(snap, saved, await copiesOf(workspace, runId, snap));
-	} catch (e) {
-		logger.warn(
-			`Could not build the pre-run context; the run starts without it (${errorTag(e)})`,
-		);
-		return undefined;
-	}
-}
-
-async function saveSnapshot(
-	port: NonNullable<RunPorts["preRun"]>,
-	runId: string,
-	text: string,
-): Promise<{ ok: true } | { ok: false; error: string; late: boolean }> {
-	try {
-		const got = await within(SNAPSHOT_IO_MS, port.save(runId, text));
-		return got === LATE
-			? {
-					ok: false,
-					error: `the save did not finish in ${SNAPSHOT_IO_MS / 1000} s`,
-					late: true,
-				}
-			: { ok: true };
-	} catch (e) {
-		return {
-			ok: false,
-			error: `the database write failed (${errorTag(e)})`,
-			late: false,
-		};
-	}
-}
-
-/** A state marker in the run's `preRun` column, so its detail can say why no snapshot is there; never throws, never awaited. */
-async function saveMarker(
-	port: NonNullable<RunPorts["preRun"]>,
-	runId: string,
-	text: string,
-): Promise<void> {
-	try {
-		if ((await within(SNAPSHOT_IO_MS, port.save(runId, text))) === LATE)
-			logger.warn("pre-run: the state marker did not save in time");
-	} catch (e) {
-		logger.warn(`pre-run: could not save the state marker (${errorTag(e)})`);
-	}
-}
-
-async function copiesOf(
-	workspace: Workspace,
-	runId: string,
-	snap: Parameters<typeof writeReadCopies>[2],
-): Promise<Awaited<ReturnType<typeof writeReadCopies>>> {
-	try {
-		return await writeReadCopies(copyTargets(workspace), runId, snap);
-	} catch (e) {
-		return { state: "failed", reason: messageOf(e) };
-	}
-}
-
-/** A follow-up's context: the stored snapshot with fresh copies, or why there is none. */
-async function reloadPreRun(
-	port: NonNullable<RunPorts["preRun"]>,
-	runId: string,
-	workspace: Workspace,
-): Promise<NonNullable<InvestigationContext["preRun"]>> {
-	let reason = "no stored snapshot for this run";
-	try {
-		const got = await within(SNAPSHOT_IO_MS, port.load(runId));
-		if (got === LATE)
-			reason = `the stored snapshot did not load in ${SNAPSHOT_IO_MS / 1000} s`;
-		else if (got === null)
-			// Only an empty column is marked: a value that did not load or parse is kept.
-			void saveMarker(port, runId, unavailableMarker(reason));
-		else {
-			const snap = parseStoredSnapshot(got);
-			if (snap)
-				return preRunContext(
-					snap,
-					{ ok: true },
-					await copiesOf(workspace, runId, snap),
-				);
-			reason = markerReason(got) ?? "the stored snapshot could not be read";
-		}
-	} catch (e) {
-		logger.warn(`Could not load the stored pre-run snapshot (${errorTag(e)})`);
-		reason = "the stored snapshot could not be read";
-	}
-	logger.warn(`pre-run: not available on this follow-up: ${reason}`);
-	return { state: "unavailable", reason };
-}
-
 /** The cwds an agent session sees: the run's cwd, and the primary checkout when several repos sit under it (#922). */
 export function sessionCwds(ws: RunWorkspace): string[] {
 	const first = ws.repos[0];
@@ -1015,48 +820,6 @@ function refreshOwnTranscript(
 	} catch {
 		return false;
 	}
-}
-
-function copyTargets(ws: RunWorkspace): CopyTarget[] {
-	// Read copies go into a snapshot; a plain folder or a borrowed checkout is the user's own (#1020, #1024).
-	if (ws.layout === "folder" || ws.layout === "in_place") return [];
-	return sessionCwds(ws).map((dir) => {
-		const repo = ws.repos.find((r) => {
-			const rel = relative(r.dir, dir);
-			return !rel.startsWith("..") && !isAbsolute(rel);
-		});
-		return repo ? { dir, checkout: repo.dir } : { dir };
-	});
-}
-
-/** The runbook index, aborted at its deadline so its git children die; never throws. */
-async function runbookScan(
-	port: NonNullable<RunPorts["preRun"]>,
-	runId: string,
-	signal: AbortSignal,
-): Promise<RunbookIndex> {
-	const deadline = new AbortController();
-	const timer = clock.setTimeout(
-		() => deadline.abort(new Error("runbook scan deadline")),
-		RUNBOOKS_MS,
-	);
-	const both = AbortSignal.any([deadline.signal, signal]);
-	try {
-		const got = await within(RUNBOOKS_MS, port.runbooks(runId, both));
-		if (got !== LATE) return got;
-	} catch (e) {
-		if (!deadline.signal.aborted) {
-			logger.warn(`Could not read runbooks before the run (${errorTag(e)})`);
-			return { entries: [], skipped: "the runbook scan failed" };
-		}
-	} finally {
-		clock.clearTimeout(timer);
-		deadline.abort();
-	}
-	return {
-		entries: [],
-		skipped: `the runbook scan did not finish in ${RUNBOOKS_MS / 1000} s`,
-	};
 }
 
 const USAGE_WRITE_EVERY_MS = 5_000;
@@ -1285,22 +1048,13 @@ async function runFollowUp(
 		};
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
-		const connectors = await assembled(
-			"the connectors",
-			() => ports.resolveConnectors(serviceIdOf(incident, data)),
-			[],
-		);
 		// A follow-up's job carries no kind (admitHeld), so the thread's own row says report or chat.
-		const context = await assembleInvestigationContext(
-			incident,
-			{ ...data, kind },
-			connectors,
-		);
+		const context = await assembleInvestigationContext(incident, {
+			...data,
+			kind,
+		});
 		const multi = workspaceContext(workspace);
 		if (multi) context.workspace = multi;
-		// The run's stored snapshot, never a new fetch (#848).
-		if (ports.preRun)
-			context.preRun = await reloadPreRun(ports.preRun, id, workspace);
 
 		mkdirSync(runDir, { recursive: true });
 		mkdirSync(dataRunDirFor(id), { recursive: true });
@@ -1449,11 +1203,6 @@ async function runFollowUp(
 							restartAt,
 							await ports.events(id),
 							await observeWorkspace(workspace.repos, existed),
-							!ports.preRun || !data.incidentId
-								? "none"
-								: context.preRun?.state === "unavailable"
-									? "unavailable"
-									: "available",
 						),
 					)
 				: null;
@@ -2476,12 +2225,9 @@ function runFolder(runs: string, investigationId: string): string {
 
 export interface Workspace extends RunWorkspace {
 	note: string;
-	/** What this run could not check out; empty on a follow-up. */
-	checkoutsSkipped: CheckoutSkipped[];
 }
 
 const COMPARE_MS = 15_000;
-const COMPARE_DEPLOYMENTS = 10;
 
 /**
  * The panel's diff pairs, one per repo, recorded before the agent starts so
@@ -2490,7 +2236,6 @@ const COMPARE_DEPLOYMENTS = 10;
  */
 export async function comparisonsFor(
 	repos: RunWorkspace["repos"],
-	ports: Pick<RunPorts, "deployments">,
 	cancel: AbortSignal,
 	deadlineMs = COMPARE_MS,
 ): Promise<RunComparison[]> {
@@ -2502,19 +2247,7 @@ export async function comparisonsFor(
 		const dir = objectDirFor(repo);
 		if (!dir) continue;
 		try {
-			const deployments = (
-				(await untilAborted(
-					ports.deployments?.(repo.services) ?? Promise.resolve([]),
-					signal,
-				)) ?? []
-			).slice(0, COMPARE_DEPLOYMENTS);
-			const pair = await compareFor(
-				dir,
-				repo.name,
-				repo.head,
-				deployments,
-				signal,
-			);
+			const pair = await compareFor(dir, repo.name, repo.head, signal);
 			if (pair) pairs.push(pair);
 		} catch (error) {
 			logger.warn(
@@ -2525,11 +2258,7 @@ export async function comparisonsFor(
 	return pairs;
 }
 
-function toRunWorkspace({
-	note: _note,
-	checkoutsSkipped: _skipped,
-	...ws
-}: Workspace): RunWorkspace {
+function toRunWorkspace({ note: _note, ...ws }: Workspace): RunWorkspace {
 	return ws;
 }
 
@@ -2707,7 +2436,7 @@ export async function resolveWorkspace(
 		}
 	}
 	const runId = data.threadId;
-	// A project has no service: its display name never selects a service's policy or deployments (#1020).
+	// A project has no service: its display name never selects a service's policy (#1020).
 	const deduped = dedupeRepos(listed).map((r) =>
 		onProject(data) ? { ...r, services: [] } : r,
 	);
@@ -2729,12 +2458,10 @@ export async function resolveWorkspace(
 			.map(({ repo }) => ({
 				repo,
 				reason: "a folder with no git runs only in a thread you start",
-				code: "failed" as const,
 			})),
 		...all.slice(WORKSPACE_REPOS_GUARD).map(({ repo }) => ({
 			repo,
 			reason: `over the ${WORKSPACE_REPOS_GUARD}-repository guard`,
-			code: "guard" as const,
 		})),
 	];
 	if (repos.length === 0)
@@ -2796,7 +2523,7 @@ export async function resolveWorkspace(
 					exitCode: null,
 					output: printed[i] as string,
 				});
-			skipped.push({ repo, reason: outcome.reason, code: outcome.code });
+			skipped.push({ repo, reason: outcome.reason });
 			continue;
 		}
 		const { snap, credential } = outcome.value;
@@ -2804,7 +2531,7 @@ export async function resolveWorkspace(
 		try {
 			inCheckout(runId, snap.path, repo.subPath);
 		} catch (e) {
-			skipped.push({ repo, reason: messageOf(e), code: "failed" });
+			skipped.push({ repo, reason: messageOf(e) });
 			continue;
 		}
 		taken.push({
@@ -2825,11 +2552,6 @@ export async function resolveWorkspace(
 	skipped.push(...guarded);
 	for (const k of skipped)
 		logger.warn(`Skipped ${whereFrom(k.repo)}: ${k.reason}`);
-	const checkoutsSkipped = skipped.map((k) => ({
-		repo: k.repo.url,
-		reason: k.reason,
-		code: k.code,
-	}));
 	const listedSkips = skipped
 		.map((k) => `${whereFrom(k.repo)} (${k.reason})`)
 		.join("; ");
@@ -2844,7 +2566,6 @@ export async function resolveWorkspace(
 		return unmappedWorkspace(
 			runDir,
 			`Ran without code: no repository could be checked out: ${listedSkips}.`,
-			checkoutsSkipped,
 		);
 	const omitted = skipped.length
 		? `Not included, because it could not be copied: ${listedSkips}.`
@@ -2864,7 +2585,6 @@ export async function resolveWorkspace(
 			layout: "single",
 			cwd: inside(only.dir, only.subPath),
 			repos: taken,
-			checkoutsSkipped,
 			note: noted(
 				`Investigating a snapshot of ${whereFrom(only)} at ${only.branch ? `${only.branch} ` : ""}${only.head.slice(0, 12)}. Uncommitted changes are not included.`,
 			),
@@ -2880,7 +2600,6 @@ export async function resolveWorkspace(
 		layout: "multi",
 		cwd: runWorktreeDir(runId),
 		repos: taken,
-		checkoutsSkipped,
 		note: noted(
 			`Investigating snapshots of ${taken.length} repositories: ${listing}. Uncommitted changes are not included.`,
 		),
@@ -2902,7 +2621,6 @@ async function reopenCheckout(
 	onDisk(root, ws.cwd, relative(root, ws.cwd));
 	return {
 		...ws,
-		checkoutsSkipped: [],
 		note: `Continuing in your checkout ${root}. PrismaLens cannot undo changes made there.`,
 	};
 }
@@ -2930,7 +2648,6 @@ function ownedBy(runId: string): (path: string) => void {
 interface Skip {
 	repo: IncidentRepo;
 	reason: string;
-	code: CheckoutSkipped["code"];
 }
 
 /** A thread a person started on its project; never an incident's, a schedule's or an unattended run (#1020, #1024). */
@@ -2997,7 +2714,6 @@ async function borrowedWorkspace(
 			},
 		],
 		borrowed,
-		checkoutsSkipped: [],
 		note: `Working in your checkout ${root}${borrowed.branch ? ` on ${borrowed.branch}` : ""} at ${borrowed.head.slice(0, 12)}. PrismaLens cannot undo changes made there.`,
 	};
 }
@@ -3017,23 +2733,17 @@ async function folderWorkspace(
 		layout: "folder",
 		cwd: dir,
 		repos: [],
-		checkoutsSkipped: [],
 		note: `Working in the folder ${dir} itself. Changes there are not undone.`,
 	};
 }
 
-function unmappedWorkspace(
-	runDir: string,
-	note: string,
-	checkoutsSkipped: CheckoutSkipped[] = [],
-): Workspace {
+function unmappedWorkspace(runDir: string, note: string): Workspace {
 	const cwd = unmappedDir(runDir);
-	return { layout: "unmapped", cwd, repos: [], checkoutsSkipped, note };
+	return { layout: "unmapped", cwd, repos: [], note };
 }
 
 type CheckoutOutcome<T> =
-	| { ok: true; value: T }
-	| { ok: false; code: "failed" | "budget"; reason: string };
+	{ ok: true; value: T } | { ok: false; reason: string };
 
 const OUT_OF_TIME = "the time for checkouts ran out";
 
@@ -3068,7 +2778,7 @@ async function checkoutAll<T>(
 			const i = next++;
 			const signal = (controllers[i] as AbortController).signal;
 			if (signal.aborted) {
-				outcomes[i] = { ok: false, code: "budget", reason: OUT_OF_TIME };
+				outcomes[i] = { ok: false, reason: OUT_OF_TIME };
 				continue;
 			}
 			try {
@@ -3079,8 +2789,8 @@ async function checkoutAll<T>(
 			} catch (e) {
 				outcomes[i] =
 					over && signal.aborted
-						? { ok: false, code: "budget", reason: OUT_OF_TIME }
-						: { ok: false, code: "failed", reason: messageOf(e) };
+						? { ok: false, reason: OUT_OF_TIME }
+						: { ok: false, reason: messageOf(e) };
 			}
 		}
 	};
@@ -3215,7 +2925,6 @@ export async function rebuildWorkspace(
 	return {
 		...ws,
 		repos,
-		checkoutsSkipped: [],
 		note: ws.repos.length
 			? `${how} in a fresh workspace pinned to ${pinned}.`
 			: `${how}; this run had no repository.`,
@@ -3226,36 +2935,9 @@ async function recordWorkspace(
 	data: InvestigationJobData,
 	ws: Workspace,
 	ports: RunPorts,
-	context?: InvestigationContext,
 ): Promise<void> {
 	const only = ws.repos[0];
 	try {
-		const promHost = context?.telemetry?.prometheusUrl
-			? (() => {
-					try {
-						return new URL(context.telemetry.prometheusUrl).hostname;
-					} catch {
-						return undefined;
-					}
-				})()
-			: undefined;
-		const amHost = context?.telemetry?.alertmanagerUrl
-			? (() => {
-					try {
-						return new URL(context.telemetry.alertmanagerUrl).hostname;
-					} catch {
-						return undefined;
-					}
-				})()
-			: undefined;
-		const telemetry =
-			promHost || amHost
-				? {
-						...(promHost ? { prometheus: promHost } : {}),
-						...(amHost ? { alertmanager: amHost } : {}),
-					}
-				: undefined;
-
 		await ports.createTimelineEntry({
 			incidentId: data.incidentId,
 			type: "investigation_started",
@@ -3279,7 +2961,6 @@ async function recordWorkspace(
 					url: r.url,
 					head: r.head,
 				})),
-				...(telemetry ? { telemetry } : {}),
 			},
 		});
 	} catch (e) {
@@ -3341,12 +3022,10 @@ async function persistRejected(
 async function assembleInvestigationContext(
 	incident: Record<string, unknown> | null,
 	data: InvestigationJobData,
-	connectors: ResolvedConnector[] = [],
 	contextPack: ContextPack | null = null,
 ): Promise<InvestigationContext> {
 	if (data.thread && !data.incidentId) {
 		// A coding chat: never an alert made up from nothing (#1020, OBJ-003).
-		const telemetry = telemetryEndpointsFrom(connectors, (m) => logger.warn(m));
 		const name = data.thread.name ?? undefined;
 		const place = data.thread.place ?? undefined;
 		// `/report`: a person's check of the subject, on the schedule's alert-free path.
@@ -3360,7 +3039,6 @@ async function assembleInvestigationContext(
 						: {}),
 				},
 				{
-					...(telemetry ? { telemetry } : {}),
 					...(contextPack ? { contextPack } : {}),
 				},
 			);
@@ -3374,13 +3052,11 @@ async function assembleInvestigationContext(
 				...(data.thread.subject === "service" && name
 					? { service: { name } }
 					: {}),
-				...(telemetry ? { telemetry } : {}),
 				...(contextPack ? { contextPack } : {}),
 			},
 		);
 	}
 	if (data.scheduled && !data.incidentId) {
-		const telemetry = telemetryEndpointsFrom(connectors, (m) => logger.warn(m));
 		const notes = data.scheduled.serviceNotes?.trim();
 		const subject = data.scheduled.subject ?? "service";
 		const project = data.scheduled.projectName ?? undefined;
@@ -3391,7 +3067,6 @@ async function assembleInvestigationContext(
 				{ subject, ...(name ? { name } : {}) },
 				{
 					...(subject === "service" && name ? { service: { name } } : {}),
-					...(telemetry ? { telemetry } : {}),
 					...(contextPack ? { contextPack } : {}),
 				},
 			);
@@ -3409,7 +3084,6 @@ async function assembleInvestigationContext(
 				...(subject === "project" && project ? { project } : {}),
 			},
 			{
-				...(telemetry ? { telemetry } : {}),
 				...(contextPack ? { contextPack } : {}),
 			},
 		);
@@ -3429,8 +3103,7 @@ async function assembleInvestigationContext(
 		| null
 		| undefined;
 	const notes = serviceNotes(service?.metadata);
-	const telemetry = telemetryEndpointsFrom(connectors, (m) => logger.warn(m));
-	return correlatedAlertsContext(firingAlerts, telemetry, {
+	return correlatedAlertsContext(firingAlerts, {
 		incident: incident ? incidentMeta(incident) : undefined,
 		...(service?.name
 			? {
@@ -3655,7 +3328,6 @@ function restartFacts(
 	resumedAt: Date,
 	events: readonly CanonicalEvent[],
 	workspace: WorkspaceState[],
-	snapshot: RestartFacts["snapshot"],
 ): RestartFacts {
 	const restart = resume.restart as NonNullable<typeof resume.restart>;
 	const stoppedAt = new Date(restart.stoppedAt);
@@ -3684,7 +3356,6 @@ function restartFacts(
 			: {}),
 		deniedAsks: [...new Set(denied)],
 		workspace,
-		snapshot,
 	};
 }
 
