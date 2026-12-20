@@ -45,6 +45,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 	let dir: string;
 	let rows: Row[];
 	const prisma = {
+		incident: { findUnique: async () => ({ id: "i1" }) },
 		investigation: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === RUN || where.id === OTHER_RUN
@@ -196,13 +197,20 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		}
 	});
 
-	it("refuses a run that is gone, and points an incident's run at its incident", async () => {
+	it("refuses a run that is gone, and uses the linked incident for uploads and reads", async () => {
 		await expect(service().uploadForRun("nope", text("x"))).rejects.toThrow(
 			/not found/,
 		);
-		await expect(
-			service().uploadForRun(INCIDENT_RUN, text("x")),
-		).rejects.toThrow(/on its incident/);
+		const existing = await service().upload("i1", text("before"));
+		const file = await service().readForRun(INCIDENT_RUN, existing.id);
+		expect(await file.body.text()).toBe("before");
+		const added = await service().uploadForRun(INCIDENT_RUN, text("after"));
+		expect(added.incidentId).toBe("i1");
+		const sent = await service().forJob("i1", [added.id]);
+		expect(sent.map((item) => item.id)).toEqual([added.id]);
+		await expect(service().readForRun(RUN, added.id)).rejects.toThrow(
+			/No such attachment/,
+		);
 	});
 
 	it("refuses a scheduled check with no incident yet, whose message route takes no files", async () => {

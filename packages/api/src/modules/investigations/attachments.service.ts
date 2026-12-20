@@ -154,7 +154,7 @@ export class AttachmentsService {
 		return this.uploadOwned({ draftKey, investigationId: null }, file);
 	}
 
-	/** A file for a project, service or no-subject thread's next message (#1020). */
+	/** The message handler resolves file IDs against the same owner (#1020). */
 	async uploadForRun(investigationId: string, file: File): Promise<Attachment> {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: investigationId },
@@ -164,10 +164,7 @@ export class AttachmentsService {
 			throw new ORPCError("NOT_FOUND", {
 				message: `Thread ${investigationId} not found`,
 			});
-		if (run.incidentId)
-			throw new ORPCError("BAD_REQUEST", {
-				message: "Attach this run's files on its incident.",
-			});
+		if (run.incidentId) return this.upload(run.incidentId, file);
 		if (run.scheduleId)
 			throw new ORPCError("BAD_REQUEST", {
 				message:
@@ -245,9 +242,13 @@ export class AttachmentsService {
 		const row = await this.prisma.attachment.findFirst({
 			where: { id, investigationId, incidentId: null },
 		});
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: "No such attachment" });
-		return served(row);
+		if (row) return served(row);
+		const run = await this.prisma.investigation.findUnique({
+			where: { id: investigationId },
+			select: { incidentId: true },
+		});
+		if (run?.incidentId) return this.read(run.incidentId, id);
+		throw new ORPCError("NOT_FOUND", { message: "No such attachment" });
 	}
 
 	private async uploadOwned(
