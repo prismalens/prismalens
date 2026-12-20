@@ -2,10 +2,17 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { parse } from "yaml";
 import {
 	BRANCH_PREFIX,
 	branchName,
@@ -21,6 +28,7 @@ import {
 	HAIKU_PRICE,
 	hostsOf,
 	report,
+	runAll,
 	wireLine,
 	withRetry,
 } from "./real-demo.mjs";
@@ -361,12 +369,17 @@ function fakeApp(t, testFile, over = {}) {
 				? [{ number: 7, url: "https://h/7", branch, state: "open" }]
 				: [],
 		closePr: async () => {},
-		deleteBranch: async () => {},
+		deleteBranch: async () => void calls.push("delete branch"),
 	};
 	return {
 		calls,
 		host: /** @type {any} */ (host),
-		app: /** @type {any} */ ({ workspace, runTimeoutMs: 10_000, api }),
+		app: /** @type {any} */ ({
+			workspace,
+			runTimeoutMs: 10_000,
+			api,
+			stop: async () => void calls.push("stop app"),
+		}),
 	};
 }
 
@@ -409,6 +422,47 @@ test("demo cancels a thread it can no longer follow, waits for its end, and keep
 	assert.equal(row.error, "asks are down");
 	assert.equal(calls.filter((c) => c === "POST /threads/:id/cancel").length, 1);
 	assert.equal(reads, 3);
+});
+
+test("a run that cannot be confirmed stopped shuts the app down before cleanup, and nothing runs after it", async (t) => {
+	const { app, host, calls } = fakeApp(t, "", {
+		"POST /repositories/source": () => ({ id: "repo" }),
+		"GET /threads/asks": () => {
+			throw new Error("asks are down");
+		},
+		"POST /threads/:id/cancel": () => {
+			throw new Error("cancel is down");
+		},
+	});
+	const rows = await runAll(app, [FREE], [host, { ...host, id: "gitlab" }]);
+	assert.deepEqual(
+		calls.filter((c) =>
+			["POST /threads", "stop app", "delete branch"].includes(c),
+		),
+		["POST /threads", "stop app", "delete branch"],
+	);
+	assert.deepEqual(
+		rows.map((r) => [r.host, r.ok, r.error]),
+		[
+			["github", false, "asks are down"],
+			["gitlab", false, "not run: an earlier run could not be stopped"],
+		],
+	);
+});
+
+test("the workflow reports to the runner's own job summary file", () => {
+	const text = readFileSync(
+		join(import.meta.dirname, "..", ".github", "workflows", "real-demo.yml"),
+		"utf8",
+	);
+	const steps = Object.values(parse(text).jobs).flatMap((j) => j.steps ?? []);
+	const demoSteps = steps.filter((s) => s.run?.includes("real-demo.mjs"));
+	assert.equal(demoSteps.length, 1);
+	assert.equal(demoSteps[0].env.REAL_DEMO_REPORT, undefined);
+	assert.match(
+		demoSteps[0].run,
+		/^REAL_DEMO_REPORT="\$GITHUB_STEP_SUMMARY" node scripts\/real-demo\.mjs /m,
+	);
 });
 
 test("withRetry gives a failed free run one more try", async () => {

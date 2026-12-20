@@ -189,8 +189,8 @@ async function connectHosts(app, hosts) {
 
 /**
  * Lets the run go on: approves each permission ask the thread raises, once, until it ends. A run it
- * can't follow to its end is stopped first, so no later run shares the machine with it.
- * @param {Target} app @param {string} id @param {{ approvals: number }} counts
+ * can't follow to its end is stopped first; `counts.running` says the stop could not be confirmed.
+ * @param {Target} app @param {string} id @param {{ approvals: number, running: boolean }} counts
  */
 async function runToEnd(app, id, counts) {
 	const run = await eventually(
@@ -221,7 +221,7 @@ async function runToEnd(app, id, counts) {
 		`thread ${id} to end`,
 		app.runTimeoutMs,
 	).catch(async (error) => {
-		await stopRun(app, id);
+		counts.running = !(await stopRun(app, id));
 		// The timeout's own message carries the whole thread record.
 		throw error.message.startsWith("timed out after")
 			? new Error(
@@ -232,7 +232,7 @@ async function runToEnd(app, id, counts) {
 	return run;
 }
 
-/** A cancel can answer while the run is still stopping, so this waits for the end. @param {Target} app @param {string} id */
+/** A cancel can answer while the run is still stopping, so this waits for the end and says whether it came. @param {Target} app @param {string} id */
 async function stopRun(app, id) {
 	try {
 		await app.api(`${threadPath(id)}/cancel`, { method: "POST" });
@@ -242,8 +242,10 @@ async function stopRun(app, id) {
 			`thread ${id} to stop`,
 			60_000,
 		);
+		return true;
 	} catch (error) {
 		log(`thread ${id} may still be running: ${error.message.slice(0, 200)}`);
+		return false;
 	}
 }
 
@@ -285,13 +287,13 @@ export async function demo(app, agent, host, repositoryId) {
 	const started = Date.now();
 	const branch = branchName(started, agent.id, host.id);
 	const stem = `nightly/${branch.split("/")[1]}`;
-	/** @type {{ agent: string, host: string, ok: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string, leftBranch?: boolean }} */
+	/** @type {{ agent: string, host: string, ok: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string, leftBranch?: boolean, appStopped?: boolean }} */
 	const row = {
 		agent: `${agent.id} (${agent.model})`,
 		host: host.id,
 		ok: false,
 	};
-	const counts = { approvals: 0 };
+	const counts = { approvals: 0, running: false };
 	/** @type {string | undefined} */
 	let threadId;
 	try {
@@ -380,6 +382,12 @@ export async function demo(app, agent, host, repositoryId) {
 				await eventsOf(app, threadId).catch(() => []),
 				agent.price,
 			);
+		// The agent may still push, so it goes down with the app before its branch is deleted.
+		if (counts.running) {
+			assert.ok(app.stop, "the target cannot be stopped");
+			await app.stop();
+			row.appStopped = true;
+		}
 		await removeBranch(host, branch).then(
 			(closed) => log(`cleaned ${host.id} ${branch} (closed ${closed.length})`),
 			(e) => {
@@ -431,12 +439,13 @@ function explain(app, id) {
 
 /**
  * A free model can go silent mid-turn; one fresh thread is its second chance. An attempt that left its
- * branch behind gets none, so the report still says so.
+ * branch behind gets none, so the report still says so, and neither does one that took the app down.
  * @param {Agent} agent @param {() => ReturnType<typeof demo>} attempt
  */
 export async function withRetry(agent, attempt) {
 	const row = await attempt();
-	if (row.ok || row.leftBranch || agent.price !== null) return row;
+	if (row.ok || row.leftBranch || row.appStopped || agent.price !== null)
+		return row;
 	log(`retrying ${agent.id}/${row.host} once`);
 	return { ...(await attempt()), retried: true };
 }
@@ -459,6 +468,42 @@ async function sweep(hosts) {
 			log(`swept ${host.id} ${name}`);
 		}
 	}
+}
+
+/** @param {Agent} agent @param {Host} host */
+const notRun = (agent, host) => ({
+	agent: `${agent.id} (${agent.model})`,
+	host: host.id,
+	ok: false,
+	error: "not run: an earlier run could not be stopped",
+});
+
+/**
+ * Every agent on every host, one at a time. A run that could not be stopped took the app down with it,
+ * so the rest are reported as not run.
+ * @param {Target} app @param {Agent[]} agents @param {Host[]} hosts
+ */
+export async function runAll(app, agents, hosts) {
+	/** @type {(Awaited<ReturnType<typeof demo>> & { retried?: boolean })[]} */
+	const rows = [];
+	for (const host of hosts) {
+		if (rows.some((r) => r.appStopped)) {
+			for (const agent of agents) rows.push(notRun(agent, host));
+			continue;
+		}
+		const repo = await app.api("/repositories/source", {
+			method: "POST",
+			body: { source: host.cloneUrl },
+		});
+		log(`OK   ${host.id}: demo-shop cloned as ${repo.id}`);
+		for (const agent of agents)
+			rows.push(
+				rows.some((r) => r.appStopped)
+					? notRun(agent, host)
+					: await withRetry(agent, () => demo(app, agent, host, repo.id)),
+			);
+	}
+	return rows;
 }
 
 /** @param {{ env?: NodeJS.ProcessEnv, argv?: string[], guard: ReturnType<typeof targetGuard> }} p */
@@ -502,17 +547,7 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 		),
 	);
 	await connectHosts(app, hosts);
-	const rows = [];
-	for (const host of hosts) {
-		const repo = await app.api("/repositories/source", {
-			method: "POST",
-			body: { source: host.cloneUrl },
-		});
-		log(`OK   ${host.id}: demo-shop cloned as ${repo.id}`);
-		for (const agent of agents) {
-			rows.push(await withRetry(agent, () => demo(app, agent, host, repo.id)));
-		}
-	}
+	const rows = await runAll(app, agents, hosts);
 	const md = report(rows);
 	console.log(md);
 	if (env.REAL_DEMO_REPORT) {
