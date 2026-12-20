@@ -13,16 +13,22 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 import { Logger } from "@nestjs/common";
-import { probeAgent, probeVersion } from "@prismalens/agent-host";
+import { probeAgent, probeVersion, shimTarget } from "@prismalens/agent-host";
 import {
 	bundledAgentCompat,
 	type ComponentId,
 	homePaths,
 	managedComponents,
 } from "@prismalens/config";
-import { factMismatches, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
+	factMismatches,
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/config/harness";
+import {
+	type AgentSource,
 	type LaunchCopies,
+	resolveOnPath,
 	shippedAdapter,
 } from "@prismalens/config/harness-selection";
 import { rename, rm } from "@prismalens/config/held-files";
@@ -47,6 +53,8 @@ export interface StagedAgent {
 	component: ComponentId;
 	version: string;
 	entry: string;
+	/** A managed adapter's agent program, as a launch pairs them. */
+	companion?: string;
 	pathDirs: string[];
 	env: Record<string, string>;
 	signal?: AbortSignal;
@@ -78,6 +86,12 @@ export async function qualifyAgent(
 		? entry
 		: row.adapterPackage && shippedAdapter(row.adapterPackage);
 	if (row.adapterPackage && !script) throw new AgentInstallError("unavailable");
+	// codex-acp 2.16 starts codex at launch and, without CODEX_PATH, looks for an @openai/codex we never ship.
+	if (adapter && row.companionBinary && !staged.companion)
+		throw new AgentInstallError(
+			"unavailable",
+			`no ${row.companionBinary} to run`,
+		);
 	const home = await mkdtemp(join(staged.tmp ?? tmpdir(), "profile-"));
 	try {
 		const run = {
@@ -85,7 +99,9 @@ export async function qualifyAgent(
 			dataDir: home,
 			cwd: home,
 			shipped: !!script,
-			companionPath: adapter ? undefined : entry,
+			companionPath: adapter
+				? staged.companion && shimTarget(staged.companion)
+				: entry,
 		};
 		const env: Record<string, string> = {
 			HOME: home,
@@ -169,6 +185,10 @@ interface InstallOptions {
 	channels?: AgentChannels;
 	resolve?: (component: ComponentId, version: string) => Promise<Artifact>;
 	qualify: (staged: StagedAgent) => Promise<void>;
+	/** An agent's launch settings: its Binary path and the source (managed or own) it runs from. */
+	launchSettings?: (
+		id: HarnessId,
+	) => Promise<{ binaryPath?: string; source?: AgentSource }>;
 }
 
 const versionName = z.string().regex(/^\d(?:[\w.+-]*[\w+-])?$/);
@@ -514,6 +534,26 @@ export class AgentInstallService {
 		return readLaunchCopies(this.paths, this.entryCache);
 	}
 
+	/** The companion `harnessLaunch` picks: managed copy unless the source is own, Binary path, PATH. */
+	private async companionOf(component: ComponentId) {
+		const found = Object.entries(HARNESS_REGISTRY).find(
+			([, item]) => item.managed?.adapter === component,
+		);
+		const [id, row] = found ?? [];
+		if (!id || !row?.managed || !row.companionBinary) return undefined;
+		const launch = (await this.options.launchSettings?.(id as HarnessId)) ?? {};
+		const copy =
+			launch.source === "own"
+				? undefined
+				: (await this.launchCopies())[row.managed.cli];
+		return (
+			copy?.entry ??
+			launch.binaryPath ??
+			resolveOnPath(row.companionBinary) ??
+			undefined
+		);
+	}
+
 	phase(component: ComponentId) {
 		return this.progress.get(component)?.phase;
 	}
@@ -632,8 +672,10 @@ export class AgentInstallService {
 				? await payloadDigest(staging)
 				: undefined;
 			const launch = await launchFiles(component, files.entry, args ?? []);
+			const companion = await this.companionOf(component);
 			try {
 				await this.options.qualify({
+					...(companion ? { companion } : {}),
 					archiveUrl: artifact.kind === "archive" ? artifact.url : undefined,
 					component,
 					version,

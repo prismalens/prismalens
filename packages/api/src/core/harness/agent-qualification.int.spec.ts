@@ -18,6 +18,18 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { qualifyAgent } from "./agent-install.service.js";
 
+const spawned = vi.hoisted(() => ({ count: 0 }));
+vi.mock("@prismalens/agent-host", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@prismalens/agent-host")>();
+	return {
+		...actual,
+		probeAgent: (...args: Parameters<typeof actual.probeAgent>) => {
+			spawned.count++;
+			return actual.probeAgent(...args);
+		},
+	};
+});
+
 vi.setConfig({ testTimeout: 15_000 });
 
 const SECRETS = ["OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_HOME"] as const;
@@ -27,12 +39,13 @@ const FAKE = `
 import { existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const [report, protocol, gate] = process.argv.slice(2);
+writeFileSync(report + ".started", "");
 const methods = [];
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const { id, method } = JSON.parse(line);
 	methods.push(method);
-	const { HOME, USERPROFILE, OPENAI_API_KEY, CODEX_API_KEY, CODEX_HOME } = process.env;
-	writeFileSync(report, JSON.stringify({ methods, HOME, USERPROFILE, OPENAI_API_KEY, CODEX_API_KEY, CODEX_HOME }));
+	const { HOME, USERPROFILE, OPENAI_API_KEY, CODEX_API_KEY, CODEX_HOME, CODEX_PATH } = process.env;
+	writeFileSync(report, JSON.stringify({ methods, HOME, USERPROFILE, OPENAI_API_KEY, CODEX_API_KEY, CODEX_HOME, CODEX_PATH }));
 	const reply = method === "initialize"
 		? { result: { protocolVersion: Number(protocol), agentCapabilities: {}, authMethods: [] } }
 		: { error: { code: -32601, message: "Method not found" } };
@@ -71,6 +84,7 @@ async function adapter(protocol: number, bundledVersion = "2.1.0") {
 		component: "codex-acp" as const,
 		version: "2.1.0",
 		entry,
+		companion: join(dir, "codex"),
 		pathDirs: [],
 		env: {},
 		args: [join(dir, "report.json"), String(protocol)],
@@ -137,6 +151,34 @@ describe("staged agent qualification", () => {
 			undefined,
 			undefined,
 		]);
+	});
+
+	it("runs a managed adapter with the companion it is given as CODEX_PATH", async () => {
+		await qualifyAgent(await adapter(1));
+		expect((await report()).CODEX_PATH).toBe(join(dir, "codex"));
+	});
+
+	it.skipIf(process.platform !== "win32")(
+		"hands a managed adapter the .exe behind a .cmd companion, as a launch does",
+		async () => {
+			const exe = join(dir, "node_modules", "codex", "codex.exe");
+			await mkdir(join(dir, "node_modules", "codex"), { recursive: true });
+			await writeFile(exe, "");
+			const shim = join(dir, "codex.cmd");
+			await writeFile(shim, '@"%dp0%\\node_modules\\codex\\codex.exe" %*\r\n');
+			await qualifyAgent({ ...(await adapter(1)), companion: shim });
+			expect((await report()).CODEX_PATH).toBe(exe);
+		},
+	);
+
+	// codex-acp 2.16 starts codex at launch; without CODEX_PATH it looks for an @openai/codex we never ship.
+	it("refuses a managed adapter with no companion before starting it", async () => {
+		const { companion: _, ...alone } = await adapter(1);
+		spawned.count = 0;
+		await expect(qualifyAgent(alone)).rejects.toMatchObject({ code: "unavailable" });
+		expect(existsSync(join(dir, "report.json"))).toBe(false);
+		expect(existsSync(join(dir, "report.json.started"))).toBe(false);
+		expect(spawned.count).toBe(0);
 	});
 
 	it("refuses an adapter answering an unsupported protocol version", async () => {
