@@ -477,6 +477,7 @@ describe("install", () => {
 	it.each([
 		["the active managed codex, ahead of the Binary path and PATH", "managed", true, true, "managed"],
 		["the Binary path when the source is own, though a managed codex is active", "own", true, true, "setting"],
+		["the codex on PATH when the source is own, though a managed codex is active", "own", false, true, "path"],
 		["the Binary path, ahead of PATH, with no managed codex", "managed", true, false, "setting"],
 		["the codex on PATH when nothing else is set", "managed", false, false, "path"],
 		["no companion when codex is neither set, managed nor on PATH", "managed", false, false, "none"],
