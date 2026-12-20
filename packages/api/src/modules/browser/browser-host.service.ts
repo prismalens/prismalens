@@ -1322,6 +1322,20 @@ export class BrowserHostService
 		}
 	}
 
+	async controlByUser(
+		threadId: string,
+		id: string,
+		to: BrowserOwner,
+	): Promise<BrowserTab> {
+		// Handed back to agents that may not use it, the tab would be nobody's.
+		if (to === "agent" && !(await this.enabled()))
+			throw new BrowserError(
+				"BAD_REQUEST",
+				"Agents can't use the browser now. Turn it on in Settings, Browser.",
+			);
+		return this.control(threadId, id, to);
+	}
+
 	control(threadId: string, id: string, to: BrowserOwner): BrowserTab {
 		const tab = this.userTab(threadId, id);
 		if (tab.owner !== to) this.setOwner(tab, to);
