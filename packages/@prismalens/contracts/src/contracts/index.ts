@@ -36,6 +36,7 @@ export {
 export { type PairedDevice, pairingContract } from "./pairing.js";
 export { prSubscriptionsContract } from "./pr-subscriptions.js";
 export { projectImportContract } from "./project-import.js";
+export { projectSettingsContract } from "./project-settings.js";
 export {
 	ASK_LINK_STATES,
 	type AskLinkState,
@@ -82,6 +83,7 @@ import { operatorContract } from "./operator.js";
 import { pairingContract } from "./pairing.js";
 import { prSubscriptionsContract } from "./pr-subscriptions.js";
 import { projectImportContract } from "./project-import.js";
+import { projectSettingsContract } from "./project-settings.js";
 import { pushContract } from "./push.js";
 import { repositoriesContract } from "./repositories.js";
 import { runWorkspacesContract } from "./run-workspaces.js";
@@ -110,6 +112,7 @@ export type Contract = {
 	investigations: typeof investigationsContract;
 	live: typeof liveContract;
 	projectImport: typeof projectImportContract;
+	projectSettings: typeof projectSettingsContract;
 	repositories: typeof repositoriesContract;
 	runWorkspaces: typeof runWorkspacesContract;
 	schedules: typeof schedulesContract;
@@ -141,6 +144,7 @@ export const contract: Contract = {
 	investigations: investigationsContract,
 	live: liveContract,
 	projectImport: projectImportContract,
+	projectSettings: projectSettingsContract,
 	repositories: repositoriesContract,
 	runWorkspaces: runWorkspacesContract,
 	schedules: schedulesContract,

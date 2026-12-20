@@ -1086,6 +1086,17 @@ export function workspaceInfo(dir: string): WorkspaceInfo | null {
 	};
 }
 
+/** A repository that moved still has worktrees linked to its old folder; git rewrites both ends. */
+export async function repairWorktrees(
+	repo: string,
+	dirs: readonly string[],
+): Promise<void> {
+	await git(["worktree", "repair", ...dirs], {
+		cwd: repo,
+		env: gitEnv(process.env),
+	});
+}
+
 /**
  * A kept workspace taken up again by a later attempt of its run (a follow-up): locked
  * again under a new reason, its kept clock cleared. Null when `dir` is not kept.

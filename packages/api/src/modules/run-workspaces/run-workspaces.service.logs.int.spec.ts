@@ -44,6 +44,7 @@ beforeEach(() => {
 	tmp = mkdtempSync(join(tmpdir(), "pl-logs-"));
 	restoreHome = openTestHome(join(tmp, "app")).restore;
 	const prisma = {
+		withRemoved: { repository: { findMany: async () => [] } },
 		setting: {
 			findMany: vi.fn(async () => []),
 			findUnique: vi.fn(async () => null),

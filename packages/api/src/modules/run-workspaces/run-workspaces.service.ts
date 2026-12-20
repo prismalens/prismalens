@@ -14,6 +14,10 @@ import {
 	type DiskWorkspace,
 	type EditorId,
 	type KeptWorkspace,
+	type MemberOverride,
+	MemberOverrideSchema,
+	type ProjectOverride,
+	ProjectOverrideSchema,
 	type RunWorkspaceGlobal,
 	type RunWorkspaceOverride,
 	RunWorkspaceOverrideSchema,
@@ -66,11 +70,25 @@ const CopiesSchema = z.object({
 });
 const REMOVALS_KEPT = 100;
 const HOUR_MS = 60 * 60_000;
+const PROJECT_OWN = {
+	id: true,
+	url: true,
+	overrides: true,
+	settingsRevision: true,
+	members: { select: { path: true, overrides: true } },
+} as const;
+interface ProjectOwn {
+	id: string;
+	url: string;
+	overrides: string | null;
+	settingsRevision: number;
+	members: { path: string; overrides: string | null }[];
+}
 
 export class RunWorkspaceNotFoundError extends Error {}
 
 /**
- * Run workspace settings (#925): the global ones and each service's override, held in
+ * Run workspace settings (#925): the global ones and each project's and service's override, held in
  * memory for the run path and the sweeps, which read them synchronously. Sweeps at boot
  * (from dispatch, once these are loaded) and hourly.
  */
@@ -79,6 +97,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger(RunWorkspacesService.name);
 	private global: RunWorkspaceSettings = DEFAULT_RUN_WORKSPACE_SETTINGS;
 	private overrides = new Map<string, RunWorkspaceOverride>();
+	private projects = new Map<
+		string,
+		{ revision: number; own: RunWorkspaceOverride }
+	>();
 	/** Every location a setting ever named, so a workspace left there is still swept and listed. */
 	private locations = new Set<string>();
 	private copies: z.infer<typeof CopiesSchema> = {
@@ -97,12 +119,13 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	onModuleInit(): Promise<void> {
 		setRunWorkspaceSource({
 			global: () => this.global,
-			override: (id) => this.overrides.get(id),
+			override: (id) => this.overrideOf(id),
 			locations: () => [
 				...this.locations,
-				...[...this.overrides.values()].flatMap((o) =>
-					o.location ? [o.location] : [],
-				),
+				...[
+					...this.overrides.values(),
+					...[...this.projects.values()].map((p) => p.own),
+				].flatMap((o) => (o.location ? [o.location] : [])),
 			],
 			serviceIdOf: async (name) =>
 				(
@@ -204,7 +227,47 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					);
 			}
 		}
+		// A removed project's kept worktrees are still swept by its own rules.
+		const projects = await this.prisma.withRemoved.repository.findMany({
+			where: {
+				OR: [
+					{ overrides: { not: null } },
+					{ members: { some: { overrides: { not: null } } } },
+				],
+			},
+			select: PROJECT_OWN,
+		});
+		for (const row of projects) this.holdProject(row);
 		setMirrorLocations(this.copies.location, this.copies.previous);
+	}
+
+	private overrideOf(ownerId: string): RunWorkspaceOverride | undefined {
+		return this.projects.get(ownerId)?.own ?? this.overrides.get(ownerId);
+	}
+
+	/** Reads a project's values again after a change to them, for the next checkout and every sweep. */
+	async refreshProject(id: string): Promise<void> {
+		await this.ready();
+		const row = await this.prisma.withRemoved.repository.findUnique({
+			where: { id },
+			select: PROJECT_OWN,
+		});
+		if (!row) return;
+		await this.remember(this.projects.get(id)?.own.location);
+		this.holdProject(row);
+		await this.remember(this.projects.get(id)?.own.location);
+	}
+
+	/** The project's values with its own repository's exceptions on top; an older read never lands on a newer one. */
+	private holdProject(row: ProjectOwn): void {
+		const held = this.projects.get(row.id);
+		if (held && held.revision > row.settingsRevision) return;
+		const { workIn: _, ...project } = readProjectOverride(row.overrides);
+		const self = row.members.find((m) => m.path === row.url);
+		this.projects.set(row.id, {
+			revision: row.settingsRevision,
+			own: { ...project, ...readMemberOverride(self?.overrides ?? null) },
+		});
 	}
 
 	/** The hourly sweep; a live run's workspace is never touched, and two sweeps never overlap. */
@@ -514,7 +577,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			select: { id: true, name: true },
 		});
 		const plain = await this.plainRuns(kept.map((k) => k.runId));
-		const names = new Map(services.map((s) => [s.id, s.name]));
+		const projects = await this.prisma.repository.findMany({
+			where: { id: { in: [...new Set(kept.map((k) => k.serviceId))] } },
+			select: { id: true, fullName: true },
+		});
+		const names = new Map([
+			...services.map((s) => [s.id, s.name] as const),
+			...projects.map((p) => [p.id, p.fullName] as const),
+		]);
 		return kept.map(({ w, runId, serviceId }) => ({
 			...this.toKept(w, history, plain.has(runId)),
 			runId,
@@ -533,7 +603,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			keptReason(
 				resolveRunWorkspaceSettings(
 					this.global,
-					w.project ? this.overrides.get(w.project) : undefined,
+					w.project ? this.overrideOf(w.project) : undefined,
 				).effective,
 			);
 		return {
@@ -597,7 +667,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	open(runId: string, dir: string): { opened: boolean } {
-		const target = this.kept(runId, dir);
+		return this.reveal(this.kept(runId, dir));
+	}
+
+	/** Opens a folder in this computer's file manager; the caller vouches for the path. */
+	reveal(target: string): { opened: boolean } {
 		const [cmd, args] =
 			process.platform === "win32"
 				? ["explorer.exe", [target]]
@@ -649,6 +723,14 @@ function keptReason(s: RunWorkspaceSettings): string {
 		s.retention.kind === "keep-until-resolved"
 		? s.retention.kind
 		: "changed";
+}
+
+export function readProjectOverride(json: string | null): ProjectOverride {
+	return ProjectOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
+}
+
+export function readMemberOverride(json: string | null): MemberOverride {
+	return MemberOverrideSchema.safeParse(parseJson(json ?? "")).data ?? {};
 }
 
 function parseJson(text: string): unknown {

@@ -121,7 +121,15 @@ export function ProjectList({ add: openAtStart = false }: { add?: boolean }) {
 											testId="project-row-url"
 										/>
 									</span>
-									{r.syncBranch && (
+									{r.missing && (
+										<span
+											className="text-meta text-warn"
+											data-testid="project-row-missing"
+										>
+											Folder gone
+										</span>
+									)}
+									{r.syncBranch && !r.missing && (
 										<span className="text-meta text-text-3">
 											{r.syncBranch}
 										</span>

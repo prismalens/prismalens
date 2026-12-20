@@ -64,6 +64,26 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", async (importOriginal) => ({
 	useThreadContextSettings: () => ({ data: undefined, isPending: false }),
 	useUpdateThreadContextSettings: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
+	useProjectSettings: () => ({
+		data: undefined,
+		status: "pending",
+		fetchStatus: "fetching",
+		errorUpdateCount: 0,
+		refetch: vi.fn(),
+	}),
+	useProjectScan: () => ({ data: undefined, isError: false }),
+	useProjectMembers: () => ({
+		add: { mutate: vi.fn(), isPending: false, error: null },
+		remove: { mutate: vi.fn(), isPending: false, error: null },
+	}),
+	useRenameProject: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+	useOpenProjectFolder: () => ({
+		mutate: vi.fn(),
+		isPending: false,
+		error: null,
+	}),
+}));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ data: undefined }),
 }));
@@ -78,6 +98,7 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children?: ReactNode }) => <a href="/">{children}</a>,
 	useNavigate: () => () => {},
+	useLocation: () => "",
 }));
 
 (

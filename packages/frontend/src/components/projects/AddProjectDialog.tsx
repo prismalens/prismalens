@@ -638,11 +638,13 @@ export function BrowseButton({
 	onPick,
 	folderOnly = false,
 	disabled = false,
+	label = "Browse",
 	testId = "browse-folder",
 }: {
 	onPick: (source: string) => void;
 	folderOnly?: boolean;
 	disabled?: boolean;
+	label?: string;
 	testId?: string;
 }) {
 	const [open, setOpen] = useState(false);
@@ -656,7 +658,7 @@ export function BrowseButton({
 				data-testid={testId}
 			>
 				<FolderOpen />
-				Browse
+				{label}
 			</Button>
 			{open && (
 				<AddProjectDialog

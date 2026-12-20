@@ -12,6 +12,8 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Add a project | Search, Add project; Home subject menu, Add project | 2 |
 | Add a project from a git host | Add project, the host switch | 1 |
 | Projects and their code | Settings, Projects | 2 |
+| Rename a project, its settings, repositories, removal | Its page under Settings, Projects; a thread row's menu, Project settings | 2 |
+| Point a project at a folder that moved | Project page, Locate (owner only) | 1 |
 | See every thread | Sidebar Threads group; on the rail, the Threads sheet | 1 |
 | Filter threads by who started them, status or project | Filter on the Threads heading | 1 |
 | Rename, stop or settle a thread, and undo a settle | Sidebar row on hover, then its button | 2 |
