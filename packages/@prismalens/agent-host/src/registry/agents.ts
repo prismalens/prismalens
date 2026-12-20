@@ -144,6 +144,8 @@ export interface AgentDescriptor {
 	 * `{configDir}` is the folder above (or its default), `{xdgConfig}` XDG_CONFIG_HOME or ~/.config.
 	 */
 	modelConfigFiles?: readonly string[];
+	/** The env var naming the endpoint the agent sends model calls to, and the vendor's own host suffix. */
+	modelEndpoint?: { envKey: string; vendorHost: string; vendor: string };
 	/**
 	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it;
 	 * `dataDir` leaves config alone and only `instanceCredentials.dirs` point into it.

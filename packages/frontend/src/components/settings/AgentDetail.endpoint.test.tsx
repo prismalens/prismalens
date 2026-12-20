@@ -10,7 +10,7 @@ import { renderWithApp } from "@/test/render";
 import { ModelsSection } from "./AgentDetail";
 
 const NOTE =
-	"Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled Claude models may not be served there.";
+	"Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled models may not be served there.";
 
 const agent = {
 	id: "claude-code",

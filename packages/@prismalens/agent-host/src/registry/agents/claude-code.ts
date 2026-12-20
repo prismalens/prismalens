@@ -105,6 +105,11 @@ export const claudeCode = {
 	signInAtFirstTurn: true,
 	configDir: { envKey: "CLAUDE_CONFIG_DIR", shownDefault: "~/.claude" },
 	modelConfigFiles: ["{configDir}/settings.json"],
+	modelEndpoint: {
+		envKey: "ANTHROPIC_BASE_URL",
+		vendorHost: "anthropic.com",
+		vendor: "Anthropic",
+	},
 	instanceHome: "configDir",
 	// code.claude.com/docs/en/authentication: every credential that outranks the instance's own login.
 	instanceCredentials: {

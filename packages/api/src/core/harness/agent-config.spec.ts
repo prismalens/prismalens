@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { claudeEndpointNote, modelConfigPaths } from "./agent-config.js";
+import { endpointNote, modelConfigPaths } from "./agent-config.js";
 
 describe("agent config the model list depends on", () => {
 	let dir: string;
@@ -25,16 +25,16 @@ describe("agent config the model list depends on", () => {
 
 	it("notes a non-Anthropic ANTHROPIC_BASE_URL from settings.json over the spawn env", async () => {
 		const note =
-			"Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled Claude models may not be served there.";
-		expect(await claudeEndpointNote(dir, { ANTHROPIC_BASE_URL: "http://localhost:11434" })).toBe(note);
+			"Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled models may not be served there.";
+		expect(await endpointNote("claude-code", dir, { ANTHROPIC_BASE_URL: "http://localhost:11434" })).toBe(note);
 		writeFileSync(
 			join(dir, "settings.json"),
 			JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com" } }),
 		);
-		expect(await claudeEndpointNote(dir, { ANTHROPIC_BASE_URL: "http://localhost:11434" })).toBeNull();
+		expect(await endpointNote("claude-code", dir, { ANTHROPIC_BASE_URL: "http://localhost:11434" })).toBeNull();
 		writeFileSync(join(dir, "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "http://localhost:11434/" } }));
-		expect(await claudeEndpointNote(dir, {})).toBe(note);
+		expect(await endpointNote("claude-code", dir, {})).toBe(note);
 		writeFileSync(join(dir, "settings.json"), "{ not json");
-		expect(await claudeEndpointNote(dir, {})).toBeNull();
+		expect(await endpointNote("claude-code", dir, {})).toBeNull();
 	});
 });

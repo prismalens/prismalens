@@ -98,7 +98,7 @@ import { CredentialsService } from "../../modules/integrations/crypto/credential
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { claudeEndpointNote, modelConfigPaths } from "./agent-config.js";
+import { endpointNote, modelConfigPaths } from "./agent-config.js";
 import { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
@@ -1269,7 +1269,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		const paths = modelConfigPaths(id, dir, merged);
 		if (h.installed && (await this.models.configChanged(id, paths)))
 			void this.backgroundCheck(id).catch(() => undefined);
-		return id === "claude-code" ? claudeEndpointNote(dir, merged) : null;
+		return endpointNote(id, dir, merged);
 	}
 
 	/** Turned off in Settings, unless `PRISMALENS_HARNESS` names it. */
