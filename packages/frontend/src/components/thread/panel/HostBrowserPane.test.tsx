@@ -12,6 +12,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserView } from "@/lib/api/hooks/use-browser-orpc";
+import { setHeldGuests } from "@/lib/guest-slots";
 import { HostBrowserPane, LiveView } from "./HostBrowserPane";
 
 (
@@ -35,6 +36,7 @@ const mockCloseMutate = vi.hoisted(() => vi.fn());
 const mockInput = vi.hoisted(() => vi.fn());
 const mockResize = vi.hoisted(() => vi.fn());
 
+const mockStreamArgs = vi.hoisted(() => vi.fn());
 const mockStream = vi.hoisted(() => ({
 	view: {
 		frame: null,
@@ -58,7 +60,10 @@ vi.mock("@/lib/api/hooks/use-browser-orpc", () => ({
 		input: mockInput,
 		resize: mockResize,
 	}),
-	useBrowserStream: () => mockStream.view,
+	useBrowserStream: (...args: unknown[]) => {
+		mockStreamArgs(...args);
+		return mockStream.view;
+	},
 }));
 
 let container: HTMLDivElement;
@@ -714,5 +719,98 @@ describe("LiveView resize and click mapping", () => {
 			img.dispatchEvent(wheelAt(60, 80, 0, 50));
 		});
 		expect(onInput).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("a tab the desktop window holds (#1411)", () => {
+	const guestTab = (owner: "agent" | "human"): BrowserTab => ({
+		id: "t1",
+		threadId: "th-1",
+		url: "https://example.com",
+		title: "Example",
+		loading: false,
+		owner,
+		generation: 1,
+		lastAction: 'Clicked "Save"',
+		busy: true,
+		guest: { slot: "t1", temporary: null, refused: null, login: false },
+	});
+	const WINDOWS = [
+		{ window: "this window holds it", held: "t1", holds: true },
+		{ window: "another window holds it", held: "t9", holds: false },
+	];
+	const render = async (owner: "agent" | "human", held: string) => {
+		setHeldGuests([{ tab: held, token: "token" }]);
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			tabs: [guestTab(owner)],
+			agentTab: owner === "agent" ? "t1" : null,
+		};
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+	};
+	const find = (id: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+	beforeEach(() => {
+		mockStreamArgs.mockClear();
+		mockStream.view = {
+			frame: { data: "AA==", width: 800, height: 600 },
+			tab: null,
+			flash: null,
+			closed: false,
+		};
+	});
+
+	afterEach(() => {
+		setHeldGuests([]);
+		mockStream.view = { frame: null, tab: null, flash: null, closed: false };
+	});
+
+	it.each(WINDOWS)(
+		"shows the guest slot or the frames, never both, when $window",
+		async ({ held, holds }) => {
+			await render("agent", held);
+			expect({
+				slot: !!find("browser-slot"),
+				frame: !!find("browser-frame"),
+				images: container.querySelectorAll("img").length,
+				stream: mockStreamArgs.mock.lastCall,
+			}).toEqual({
+				slot: holds,
+				frame: !holds,
+				images: holds ? 0 : 1,
+				stream: ["th-1", "t1", !holds],
+			});
+		},
+	);
+
+	it.each(WINDOWS)(
+		"keeps the control strip, last action and Take control when $window",
+		async ({ held }) => {
+			await render("agent", held);
+			expect(find("browser-control-strip")?.textContent).toBe(
+				'Agent is using this tabClicked "Save"Take control',
+			);
+			expect(find("browser-last-action")?.textContent).toBe('Clicked "Save"');
+			await act(async () => find("browser-take-control")?.click());
+			expect(mockControlMutate.mock.calls).toEqual([
+				[{ tab: "t1", to: "human" }],
+			]);
+		},
+	);
+
+	it.each(WINDOWS)("keeps Hand back when $window", async ({ held }) => {
+		await render("human", held);
+		expect(find("browser-control-strip")?.textContent).toBe(
+			"You have controlHand back",
+		);
+		await act(async () => find("browser-hand-back")?.click());
+		expect(mockControlMutate.mock.calls).toEqual([
+			[{ tab: "t1", to: "agent" }],
+		]);
 	});
 });
