@@ -463,7 +463,12 @@ const USES: Use[] = [
 		},
 		route: "browser.clear",
 		sends: {},
-		opener: () => tid("browser-clear"),
+		result: { browsers: { desktop: false, web: true } },
+		// Held until the operator read says this is the host.
+		opener: () =>
+			document.querySelector<HTMLElement>(
+				'[data-testid="browser-clear"]:not([disabled])',
+			),
 	},
 	{
 		name: "settings/DangerZoneSettings reset",
