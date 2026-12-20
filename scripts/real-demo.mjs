@@ -193,10 +193,9 @@ async function connectHosts(app, hosts) {
 async function runToEnd(app, id, counts) {
 	const run = await eventually(
 		async () => {
-			const asks = await app.api("/threads/asks");
-			const list = Array.isArray(asks) ? asks : (asks.asks ?? asks.data ?? []);
-			for (const ask of list) {
-				if (ask.threadId !== id || ask.kind !== "permission") continue;
+			const { asks } = await app.api("/threads/asks");
+			for (const { ask, ended } of asks) {
+				if (ended || ask.threadId !== id || ask.kind !== "permission") continue;
 				await app
 					.api(`${threadPath(id)}/asks/${ask.askId}`, {
 						method: "POST",
@@ -291,10 +290,15 @@ async function demo(app, agent, host, repositoryId) {
 			`the agent's change holds ${JSON.stringify(preview.files)}`,
 		);
 		await git(app, id, { action: "branch", branch, push: false });
+		// The revision names the branch too, so the commit reviews the files again on the new one.
+		const { preview: onBranch } = await git(app, id, {
+			action: "preview",
+			createPr: true,
+		});
 		await git(app, id, {
 			action: "commit",
 			files,
-			revision: preview.revision,
+			revision: onBranch.revision,
 			message: `Add clamp and its test (nightly ${agent.id})`,
 		});
 		const opened = await git(app, id, {
@@ -313,12 +317,11 @@ async function demo(app, agent, host, repositoryId) {
 			`${host.id} lists ${onHost.length} requests from ${branch}`,
 		);
 		assert.equal(onHost[0].url, opened.url);
-		const linked = await app.api(`${threadPath(id)}/pull-requests`);
-		const rows = Array.isArray(linked)
-			? linked
-			: (linked.data ?? linked.pullRequests ?? []);
+		const { pullRequests } = await app.api(`${threadPath(id)}/pull-requests`);
 		assert.ok(
-			rows.some((/** @type {any} */ p) => p.number === onHost[0].number),
+			pullRequests.some(
+				(/** @type {any} */ p) => p.number === onHost[0].number,
+			),
 			`the thread does not list request ${onHost[0].number}`,
 		);
 		row.ok = true;
