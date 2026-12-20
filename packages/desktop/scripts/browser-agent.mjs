@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import { appendFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { DESKTOP_BROWSER } from "@prismalens/config";
@@ -93,7 +94,8 @@ async function windowsTypist(win) {
 			"-EncodedCommand",
 			Buffer.from(TYPIST, "utf16le").toString("base64"),
 		],
-		{ stdio: ["pipe", "pipe", "ignore"] },
+		// PowerShell keeps its caches in the working folder when the profile is a scratch one.
+		{ cwd: tmpdir(), stdio: ["pipe", "pipe", "ignore"] },
 	);
 	const lines = createInterface({ input: shell.stdout })[
 		Symbol.asyncIterator

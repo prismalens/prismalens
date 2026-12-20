@@ -67,8 +67,8 @@ export function BrowserMark({
 		<Hint label={`${words}. Show it.`}>
 			<button
 				type="button"
-				aria-label={`Show the browser: ${words.toLowerCase()}`}
-				className="inline-flex shrink-0 items-center gap-1.5 rounded-control text-meta text-text-2 max-sm:min-h-11 max-sm:px-1.5 h-7 bg-surface-2 px-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
+				aria-label={`Show browser: ${words.toLowerCase()}`}
+				className="inline-flex shrink-0 items-center gap-1.5 rounded-control text-meta text-text-2 max-sm:min-h-11 max-sm:min-w-11 max-sm:justify-center h-7 bg-surface-2 px-2 transition-colors duration-(--dur-instant) hover:bg-surface-3 hover:text-text-1"
 				onClick={() => {
 					if (data.agentTab) pickBrowserTab(threadId, data.agentTab);
 					onShow();

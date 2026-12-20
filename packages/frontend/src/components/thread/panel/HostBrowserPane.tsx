@@ -38,6 +38,7 @@ import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Tabs } from "@/components/kit/Tabs";
 import { Hint } from "@/components/shared/Hint";
+import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import {
 	BROWSER_TEXT_MAX,
@@ -127,7 +128,21 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 		facts: { is: { hasUrl: !!t.url, agent: t.owner === "agent" } },
 	});
 
-	if (status.data && !status.data.canDrive)
+	if (!status.data)
+		return (
+			<div className="p-3">
+				{/* A failed read goes back to pending while it retries, and stays failed until it answers. */}
+				{status.errorUpdateCount > 0 ? (
+					<Problem
+						text="The browser's tabs didn't load."
+						onRetry={() => void status.refetch()}
+					/>
+				) : (
+					<Loading />
+				)}
+			</div>
+		);
+	if (!status.data.canDrive)
 		return (
 			<PaneUnavailable
 				title="Only the host can watch"
@@ -135,7 +150,7 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 				testId="browser-host-only"
 			/>
 		);
-	if (status.data?.engine === "missing") {
+	if (status.data.engine === "missing") {
 		const desktop = desktopBridge();
 		return (
 			<PaneUnavailable
@@ -261,7 +276,8 @@ export function BrowserEmpty() {
 
 const shortTitle = (t: BrowserTab) => {
 	const text = t.title || t.url.replace(/^https?:\/\//, "") || "New tab";
-	return text.length > 24 ? `${text.slice(0, 23)}…` : text;
+	const letters = [...text];
+	return letters.length > 24 ? `${letters.slice(0, 23).join("")}…` : text;
 };
 
 function AddressBar({
