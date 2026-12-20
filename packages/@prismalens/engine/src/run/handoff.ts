@@ -109,15 +109,30 @@ function callsOf(events: readonly CanonicalEvent[]): Call[] {
 const count = (n: number) => n.toLocaleString("en-US");
 const indent = (text: string) => text.replace(/\n/g, "\n  ");
 
-/** The first characters of `text` that fit `room`, saying how many of how many they are. */
-function shorten(text: string, room: number, of = "characters"): string {
-	if (text.length <= room) return text;
+const RECORDED_CUT = ` … (cut when it was recorded: only the first ${count(RESULT_PREVIEW_CHARS)} characters were kept, and the full length is not known)`;
+
+/** `text` with its own closing mark when `room` holds both, else its first characters, saying how many of how many they are. */
+function shorten(
+	text: string,
+	room: number,
+	{ indented = false, capped = false } = {},
+): string {
+	const lay = indented ? indent : (t: string) => t;
+	const whole = `${lay(text)}${capped ? RECORDED_CUT : ""}`;
+	if (whole.length <= room) return whole;
 	const mark = (n: number) =>
-		` … (cut: the first ${count(n)} of ${count(text.length)} ${of})`;
-	const n = Math.max(0, room - mark(text.length).length);
+		` … (cut: the first ${count(n)} of ${count(text.length)} ${capped ? "recorded characters" : "characters"})`;
+	let left = room - mark(text.length).length;
+	let n = 0;
+	// Never all of it: a capped text can fit where its closing mark does not.
+	while (n < text.length - 1) {
+		left -= lay(text.charAt(n)).length;
+		if (left < 0) break;
+		n++;
+	}
 	// Never half of a surrogate pair.
 	const kept = text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
-	return `${kept}${mark(kept.length)}`;
+	return `${lay(kept)}${mark(kept.length)}`;
 }
 
 function partsOf(c: Call): { head: string; body: string; capped: boolean } {
@@ -137,11 +152,7 @@ function partsOf(c: Call): { head: string; body: string; capped: boolean } {
 /** The call with all that was recorded of its result. */
 function renderCall(c: Call): string {
 	const { head, body, capped } = partsOf(c);
-	return `${head}\n  ${indent(body)}${
-		capped
-			? ` … (cut when it was recorded: only the first ${count(RESULT_PREVIEW_CHARS)} characters were kept, and the full length is not known)`
-			: ""
-	}`;
+	return `${head}\n  ${indent(body)}${capped ? RECORDED_CUT : ""}`;
 }
 
 /** One reply or call of the note: whole, or shortened to at most `room` characters. */
@@ -160,10 +171,7 @@ const callPiece = (c: Call): Piece => ({
 	cut: (room) => {
 		const { head, body, capped } = partsOf(c);
 		const command = shorten(head, Math.floor(room / 2));
-		const left = room - command.length - 3;
-		// Indenting adds two characters a line.
-		const lines = body.slice(0, left).split("\n").length - 1;
-		return `${command}\n  ${indent(shorten(body, left - 2 * lines, capped ? "recorded characters" : "characters"))}`;
+		return `${command}\n  ${shorten(body, room - command.length - 3, { indented: true, capped })}`;
 	},
 });
 

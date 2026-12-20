@@ -676,6 +676,11 @@ describe("buildHandoff: what the room goes to first", () => {
 		expect(h.text).toContain(unique("c", 400));
 		expect(h.text).toContain(unique("f", 400));
 		expect(h.omitted).toContain("tool calls");
+		// Room for only one of the two.
+		const one = hand(evs, { report: citing("cited"), budgetChars: 600 });
+		expect(one.text).toContain(unique("c", 400));
+		expect(one.text).not.toContain("run failed");
+		expect(one.carried).toBe("the conversation, 1 message, the report and 1 cited call");
 	});
 
 	it("takes the newest of the other calls first", () => {
@@ -747,6 +752,16 @@ describe("buildHandoff: a shortened item says how much it kept", () => {
 		expect(cuts[0]?.isPrefix).toBe(true);
 		expect(cuts[0]?.said).toBe(cuts[0]?.there);
 		expect(cuts[0]?.there).toBeGreaterThan(1_500);
+	});
+
+	it("fills the room with a result of many short lines, counting only the kept lines' indentation", () => {
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: "x\n".repeat(1_900) })], {
+			budgetChars: 2_000,
+		});
+		// 1,903 characters are left beside the heading, command and mark; "x" and an indented newline take 4.
+		expect(h.text).toContain("… (cut: the first 951 of 3,800 characters)");
+		expect(budgetedOf(h.text).length).toBeGreaterThan(1_990);
+		expect(budgetedOf(h.text).length).toBeLessThanOrEqual(2_000);
 	});
 });
 
@@ -909,6 +924,21 @@ describe("buildHandoff: a result the recorder capped", () => {
 		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped })], {
 			budgetChars: 2_000,
 		});
-		expect(h.text).toMatch(/… \(cut: the first [\d,]+ of 4,00[01] recorded characters\)/);
+		expect(h.text).toMatch(/… \(cut: the first [\d,]+ of 4,000 recorded characters\)/);
 	});
+
+	// At 4,100 the kept text fits and no mark does; at 4,140 only the shorter mark fits beside it.
+	it.each([
+		{ budgetChars: 4_100, first: "3,994" },
+		{ budgetChars: 4_140, first: "3,999" },
+	])(
+		"still says it was capped when the kept text fits $budgetChars characters but its mark does not",
+		({ budgetChars, first }) => {
+			const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped })], {
+				budgetChars,
+			});
+			expect(h.text).toContain(`… (cut: the first ${first} of 4,000 recorded characters)`);
+			expect(budgetedOf(h.text).length).toBeLessThanOrEqual(budgetChars);
+		},
+	);
 });
