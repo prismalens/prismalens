@@ -448,18 +448,20 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 				outcome: "read",
 				configOptions: session.configOptions ?? [],
 			};
-		const answer = await race(
-			connection.agent
-				.request(methods.agent.session.setConfigOption, {
-					sessionId: session.sessionId,
-					configId: option.id,
-					value: model,
-				})
-				.catch((err: unknown) =>
-					err instanceof Error ? err : new Error(String(err)),
-				),
-			budgets.session,
-		);
+		const select = (value: string) =>
+			race(
+				connection.agent
+					.request(methods.agent.session.setConfigOption, {
+						sessionId: session.sessionId,
+						configId: option.id,
+						value,
+					})
+					.catch((err: unknown) =>
+						err instanceof Error ? err : new Error(String(err)),
+					),
+				budgets.session,
+			);
+		const answer = await select(model);
 		if (answer === "timeout")
 			return {
 				model,
@@ -488,6 +490,9 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 				outcome: "refused",
 				detail: `the agent stayed on ${String(now ?? option.currentValue)}`,
 			};
+		// OpenCode starts its next session on the last one's model, so a check puts it back.
+		if (typeof option.currentValue === "string")
+			await select(option.currentValue);
 		return { model, outcome: "read", configOptions };
 	};
 	const ended = (

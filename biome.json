@@ -160,16 +160,16 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"@prismalens/database": "the engine must not depend on @prismalens/database â€” it stays db-clean.",
-									"@prismalens/integrations": "the engine must not depend on @prismalens/integrations â€” that couples it to app-side external services.",
-									"@prismalens/auth": "the engine must not depend on @prismalens/auth â€” that couples it to the app's auth layer.",
-									"@prismalens/api": "the engine must not depend on @prismalens/api â€” that couples it to the app.",
-									"@prismalens/frontend": "the engine must not depend on @prismalens/frontend â€” that couples it to the app."
+									"@prismalens/database": "the engine must not depend on @prismalens/database — it stays db-clean.",
+									"@prismalens/integrations": "the engine must not depend on @prismalens/integrations — that couples it to app-side external services.",
+									"@prismalens/auth": "the engine must not depend on @prismalens/auth — that couples it to the app's auth layer.",
+									"@prismalens/api": "the engine must not depend on @prismalens/api — that couples it to the app.",
+									"@prismalens/frontend": "the engine must not depend on @prismalens/frontend — that couples it to the app."
 								},
 								"patterns": [
 									{
 										"group": ["../**/api/**", "../**/frontend/**"],
-										"message": "the engine must not reach into packages/api or packages/frontend via relative import â€” that breaks the extraction seam."
+										"message": "the engine must not reach into packages/api or packages/frontend via relative import — that breaks the extraction seam."
 									}
 								]
 							}
@@ -187,15 +187,15 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"@prismalens/database": "the CLI must not depend on @prismalens/database â€” that couples it to the app's persistence layer.",
-									"@prismalens/integrations": "the CLI must not depend on @prismalens/integrations â€” that couples it to app-side external services.",
-									"@prismalens/api": "the CLI must not depend on @prismalens/api â€” that couples it to the app.",
-									"@prismalens/frontend": "the CLI must not depend on @prismalens/frontend â€” that couples it to the app."
+									"@prismalens/database": "the CLI must not depend on @prismalens/database — that couples it to the app's persistence layer.",
+									"@prismalens/integrations": "the CLI must not depend on @prismalens/integrations — that couples it to app-side external services.",
+									"@prismalens/api": "the CLI must not depend on @prismalens/api — that couples it to the app.",
+									"@prismalens/frontend": "the CLI must not depend on @prismalens/frontend — that couples it to the app."
 								},
 								"patterns": [
 									{
 										"group": ["../**/api/**", "../**/frontend/**"],
-										"message": "the CLI must not reach into packages/api or packages/frontend via relative import â€” that breaks the extraction seam."
+										"message": "the CLI must not reach into packages/api or packages/frontend via relative import — that breaks the extraction seam."
 									}
 								]
 							}

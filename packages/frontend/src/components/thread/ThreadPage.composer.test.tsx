@@ -235,7 +235,7 @@ vi.mock("@/lib/attention/use-attention", () => ({
 	useReadAdvance: vi.fn(),
 	useTabVisible: () => true,
 }));
-// 2e87e72c3: the header Ã¢â€¹Â¯ reads the follow state at every width.
+// 2e87e72c3: the header ⋯ reads the follow state at every width.
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
 }));
