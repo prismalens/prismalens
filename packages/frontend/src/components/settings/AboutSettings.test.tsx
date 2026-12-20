@@ -142,9 +142,16 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadFeed: () => ({ data: undefined }),
 }));
 
-const managed = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const managed = vi.hoisted(() => ({
+	rows: [] as unknown[],
+	failed: false,
+	refetch: vi.fn(),
+}));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
-	useAgentUpdates: () => ({ data: { rows: managed.rows } }),
+	useAgentUpdates: () =>
+		managed.failed
+			? { isError: true, refetch: managed.refetch }
+			: { data: { rows: managed.rows } },
 }));
 
 vi.mock("@/hooks/use-operator", () => ({
@@ -234,6 +241,18 @@ describe("AboutSettings agent updates line", () => {
 		container.querySelector('[data-testid="about-agent-updates"]');
 	afterEach(() => {
 		managed.rows = [];
+		managed.failed = false;
+	});
+
+	it("says the check failed, with a Retry that reads the list again", async () => {
+		managed.failed = true;
+		managed.refetch.mockReset();
+		await act(async () => root.render(createElement(AboutSettings)));
+		expect(line()?.textContent).toBe("Couldn't check for agent updatesRetry");
+		const retry = line()?.querySelector("button");
+		expect(retry?.textContent).toBe("Retry");
+		await act(async () => retry?.click());
+		expect(managed.refetch.mock.calls).toEqual([[]]);
 	});
 
 	it.each([
@@ -245,9 +264,11 @@ describe("AboutSettings agent updates line", () => {
 			managed.rows = rows;
 			await act(async () => root.render(createElement(AboutSettings)));
 			expect(line()?.textContent).toBe(`${words}Open Agents`);
-			expect(line()?.querySelector("a")?.getAttribute("data-tab")).toBe(
-				"agent",
-			);
+			const link = line()?.querySelector("a");
+			expect([
+				link?.getAttribute("to"),
+				link?.getAttribute("data-tab"),
+			]).toEqual(["/settings", "agent"]);
 		},
 	);
 

@@ -91,10 +91,15 @@ const { stageSpy, checkHarnessSpy } = vi.hoisted(() => ({
 const managed = vi.hoisted(() => ({
 	jobs: [] as unknown[],
 	rows: [] as unknown[],
+	failed: false,
+	refetch: vi.fn(),
 }));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
 	useManagedJobs: () => managed.jobs,
-	useAgentUpdates: () => ({ data: { rows: managed.rows } }),
+	useAgentUpdates: () =>
+		managed.failed
+			? { isError: true, refetch: managed.refetch }
+			: { data: { rows: managed.rows } },
 }));
 
 // Its rows have their own tests.
@@ -934,5 +939,25 @@ describe("HarnessSettings update mark", () => {
 				(mark) => [mark.getAttribute("data-testid"), mark.textContent],
 			),
 		).toEqual([["harness-update-opencode", "Update available"]]);
+	});
+});
+
+describe("HarnessSettings failed update check", () => {
+	afterEach(() => {
+		managed.failed = false;
+	});
+
+	it("says so, with a Retry that reads the list again", async () => {
+		managed.failed = true;
+		managed.refetch.mockReset();
+		await act(async () => root.render(<HarnessSettings />));
+		const line = container.querySelector(
+			'[data-testid="harness-updates-error"]',
+		);
+		expect(line?.textContent).toBe("Couldn't check for agent updates. Retry");
+		const retry = line?.querySelector("button");
+		expect(retry?.textContent).toBe("Retry");
+		await act(async () => retry?.click());
+		expect(managed.refetch.mock.calls).toEqual([[]]);
 	});
 });

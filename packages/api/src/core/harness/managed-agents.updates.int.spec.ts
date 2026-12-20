@@ -20,6 +20,8 @@ import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { ModuleRef } from "@nestjs/core";
 import { homePaths, openHome } from "@prismalens/config";
+import { HARNESS_REGISTRY } from "@prismalens/config/harness";
+import { shippedVersion } from "@prismalens/config/harness-selection";
 import { firstValueFrom } from "rxjs";
 import { create } from "tar";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -211,7 +213,10 @@ function bytes(component: string, version: string) {
 	);
 }
 
-function setup(qualify: (staged: StagedAgent) => Promise<void> = async () => {}) {
+function setup(
+	qualify: (staged: StagedAgent) => Promise<void> = async () => {},
+	ownVersions?: () => Promise<{ cli?: string }>,
+) {
 	const channels = new AgentChannels({
 		home,
 		registry: `${origin}/`,
@@ -219,7 +224,12 @@ function setup(qualify: (staged: StagedAgent) => Promise<void> = async () => {})
 		compatUrl: `${origin}/compat.json`,
 		checksOn: () => checks,
 	});
-	const installs = new AgentInstallService({ home, channels, qualify });
+	const installs = new AgentInstallService({
+		home,
+		channels,
+		qualify,
+		ownVersions,
+	});
 	const harness = { prepareManagedSelection: vi.fn() };
 	const service = new ManagedAgentsService(
 		channels,
@@ -608,4 +618,219 @@ describe("two agents", () => {
 		expect(bytes("copilot", "3.0.0")).toEqual(before);
 		expect(versionsOnDisk("copilot")).toEqual(["3.0.0"]);
 	});
+});
+
+describe("what the agent will run is checked before its copies change", () => {
+	const needs = (range: string, adapter: string) => ({
+		range,
+		rating: "supported",
+		note: "",
+		by: "nightly",
+		requires: { "codex-acp": adapter },
+	});
+	/** CLI 1.2.0 needs the adapter from `next` on; older CLIs can't use it. */
+	const split = (next: string) =>
+		manifest({
+			codex: rules([
+				needs("<1.2.0", `<${next}`),
+				needs(">=1.2.0", `>=${next}`),
+			]),
+		});
+	async function published(adapters = ["2.0.0", "2.1.0"]) {
+		await publishCli("codex", "1.2.0", { "1.0.0": {}, "1.2.0": {} });
+		await publishAdapters(adapters);
+	}
+	async function paired(adapters?: string[]) {
+		installed("codex", "1.0.0");
+		installed("codex-acp", "2.0.0");
+		await published(adapters);
+		split("2.1.0");
+	}
+	const input = { agent: "codex" as const, version: "1.2.0", pair: "2.1.0" };
+	const states = () => [state("codex"), state("codex-acp")];
+	const conflict = (version: string) => ({
+		code: "CONFLICT",
+		message: `${version} doesn't work with this agent's other installed version.`,
+	});
+
+	it("offers no pair that the person's own CLI can't use", async () => {
+		installed("codex", "1.1.0");
+		installed("codex-acp", "2.0.0");
+		await published();
+		split("2.1.0");
+		const { service } = setup(undefined, async () => ({ cli: "1.0.0" }));
+
+		expect((await service.updates()).rows).toEqual([]);
+	});
+
+	it("fails a waiting update when the person switched to an own CLI it can't use", async () => {
+		await paired();
+		let own: { cli?: string } = {};
+		const { service } = setup(undefined, async () => own);
+		const release = hold("codex");
+		const before = [bytes("codex", "1.0.0"), bytes("codex-acp", "2.0.0")];
+		const { operation, outcome } = await start(service, input);
+		await reaches(service, [{ ...operation, phase: "waiting" }]);
+
+		own = { cli: "1.0.0" };
+		release();
+
+		expect(await outcome).toMatchObject({
+			result: "failed",
+			reason: "It doesn't work with the version this agent runs now.",
+		});
+		expect([bytes("codex", "1.0.0"), bytes("codex-acp", "2.0.0")]).toEqual(
+			before,
+		);
+	});
+
+	it("rolls a first paired update back to the built-in adapter", async () => {
+		const shipped = shippedVersion(HARNESS_REGISTRY.codex.adapterPackage ?? "");
+		if (!shipped) throw new Error("no built-in codex adapter");
+		const next = `${Number(shipped.split(".")[0]) + 1}.0.0`;
+		installed("codex", "1.0.0");
+		await published([shipped, next]);
+		split(next);
+		const { service } = setup();
+		const selection = join(dirOf("codex-acp"), "state.json");
+		expect(existsSync(selection)).toBe(false);
+		await apply(service, { ...input, pair: next });
+
+		const { rows } = await service.updates();
+
+		const rollback = {
+			active: "1.2.0",
+			previous: "1.0.0",
+			pair: { active: next, previous: null },
+		};
+		expect(rows).toEqual([row("codex", "1.2.0", { rollback })]);
+		await service.maintain(
+			"codex",
+			"rollback",
+			"cli",
+			rows[0]?.rollback ?? undefined,
+		);
+		expect(state("codex")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+		expect(existsSync(selection)).toBe(false);
+	});
+
+	it("refuses a single rollback once the adapter has moved past the old CLI", async () => {
+		installed("codex", "1.0.0");
+		installed("codex", "1.2.0", "1.0.0");
+		installed("codex-acp", "2.0.0");
+		await published();
+		manifest({ codex: rules([needs("<1.2.0", "<2.1.0")]) });
+		const { service } = setup();
+		const listed = (await service.updates()).rows.find(
+			(item) => item.target === "cli",
+		)?.rollback;
+		expect(listed).toEqual({ active: "1.2.0", previous: "1.0.0" });
+		await apply(service, {
+			agent: "codex",
+			target: "adapter",
+			version: "2.1.0",
+		});
+		const before = states();
+
+		await expect(
+			service.maintain("codex", "rollback", "cli", listed ?? undefined),
+		).rejects.toMatchObject(conflict("1.0.0"));
+
+		expect(states()).toEqual(before);
+	});
+
+	it("offers to switch both halves back with checks off, and does", async () => {
+		await paired();
+		const first = setup().service;
+		await apply(first, input);
+		const listed = (await first.updates()).rows[0]?.rollback;
+		await first.maintain("codex", "rollback", "cli", listed ?? undefined);
+		checks = false;
+		const { service } = setup();
+		const cli = { active: "1.0.0", previous: "1.2.0" };
+		const adapter = { active: "2.0.0", previous: "2.1.0" };
+
+		const { rows } = await service.updates();
+
+		expect(rows).toEqual([
+			row("codex", "1.0.0", { switchTo: { ...cli, pair: adapter } }),
+			row("codex", "2.0.0", {
+				target: "adapter",
+				switchTo: { ...adapter, pair: cli },
+			}),
+		]);
+		await service.maintain("codex", "rollback", "cli", rows[0]?.switchTo);
+		expect(states()).toEqual([
+			{ active: "1.2.0", previous: "1.0.0" },
+			{ active: "2.1.0", previous: "2.0.0" },
+		]);
+	});
+
+	it("offers the older adapter after the newest needs a newer PrismaLens", async () => {
+		await paired(["2.0.0", "2.1.0", "2.2.0"]);
+		const { service } = setup(async ({ component, version }) => {
+			if (component === "codex-acp" && version === "2.2.0")
+				throw new AgentInstallError("qualification", PROTOCOL);
+		});
+
+		expect(await apply(service, { ...input, pair: "2.2.0" })).toMatchObject({
+			result: "failed",
+			reason: "It needs a newer PrismaLens. Update PrismaLens first.",
+		});
+
+		expect((await service.updates()).rows).toEqual([
+			row("codex", "1.0.0", { update: { version: "1.2.0", pair: "2.1.0" } }),
+		]);
+	});
+
+	const one = { active: "1.0.0", previous: null };
+	it.each([
+		[
+			"the program",
+			{ active: "2.0.0", previous: null },
+			{ active: "1.2.0", previous: "1.0.0" },
+			{ active: "2.0.0", previous: null },
+		],
+		[
+			"an adapter that had no selection",
+			null,
+			one,
+			{ active: "2.1.0", previous: null },
+		],
+	])(
+		"restores both selections at the next start after an exit that switched %s",
+		async (_, adapterBefore, cliNow, adapterNow) => {
+			installed("codex", "1.0.0");
+			installed("codex", "1.2.0", "1.0.0");
+			installed("codex-acp", "2.0.0");
+			installed("codex-acp", "2.1.0");
+			const select = (component: string, value: object) =>
+				write(
+					join(dirOf(component), "state.json"),
+					JSON.stringify(value),
+				);
+			select("codex", cliNow);
+			select("codex-acp", adapterNow);
+			const journal = join(home, "tmp", "agent-pair.json");
+			write(
+				journal,
+				JSON.stringify([
+					{ component: "codex", state: one },
+					{ component: "codex-acp", state: adapterBefore },
+				]),
+			);
+
+			await new AgentInstallService({
+				home,
+				qualify: async () => {},
+			}).onModuleInit();
+
+			expect(state("codex")).toEqual(one);
+			const selection = join(dirOf("codex-acp"), "state.json");
+			expect(
+				existsSync(selection) ? state("codex-acp") : null,
+			).toEqual(adapterBefore);
+			expect(existsSync(journal)).toBe(false);
+		},
+	);
 });

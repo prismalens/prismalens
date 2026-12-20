@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // Host-only routes over the managed agent copies.
+import { RequestMethod } from "@nestjs/common";
 import { call } from "@orpc/server";
 import { ACCESS_SCOPE } from "@prismalens/auth";
 import { agentsContract } from "@prismalens/contracts";
@@ -127,6 +128,19 @@ const UPDATE_ROUTES = [
 	["updates", "list"],
 	["update", "apply"],
 ] as const;
+const listed = {
+	agent: "codex",
+	target: "cli",
+	active: "1.2.0",
+	update: { version: "1.3.0", pair: "2.1.0", note: "No images." },
+	needsApp: "1.4.0",
+	rollback: {
+		active: "1.2.0",
+		previous: "1.1.0",
+		pair: { active: "2.0.0", previous: null },
+	},
+	switchTo: { active: "1.2.0", previous: "1.5.0" },
+};
 const change = {
 	agent: "codex",
 	target: "adapter",
@@ -136,7 +150,7 @@ const change = {
 
 function invokeUpdate(method: "updates" | "update", req: unknown) {
 	const service = {
-		updates: vi.fn(async () => ({ rows: [] })),
+		updates: vi.fn(async () => ({ rows: [listed] })),
 		update: vi.fn(async () => ({ ...change, id: "run" })),
 	};
 	const controller = new ManagedAgentsController(
@@ -151,10 +165,13 @@ function invokeUpdate(method: "updates" | "update", req: unknown) {
 }
 
 describe("agent update routes", () => {
-	it.each(UPDATE_ROUTES)("declares %s as POST /agents/updates/%s", (_, name) => {
-		const route = agentsContract.updates[name]["~orpc"].route;
-		expect({ method: route.method, path: route.path }).toEqual({
-			method: "POST",
+	it.each(UPDATE_ROUTES)("binds %s() to POST /agents/updates/%s", (method, name) => {
+		const handler = ManagedAgentsController.prototype[method];
+		expect({
+			method: Reflect.getMetadata("method", handler),
+			path: Reflect.getMetadata("path", handler),
+		}).toEqual({
+			method: RequestMethod.POST,
 			path: `/agents/updates/${name}`,
 		});
 	});
@@ -178,7 +195,7 @@ describe("agent update routes", () => {
 	it("answers the host's list with the service's rows", async () => {
 		const { run, service } = invokeUpdate("updates", request());
 
-		await expect(run).resolves.toEqual({ rows: [] });
+		await expect(run).resolves.toEqual({ rows: [listed] });
 		expect(service.updates.mock.calls).toEqual([[]]);
 	});
 
