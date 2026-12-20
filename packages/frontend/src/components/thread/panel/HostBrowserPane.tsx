@@ -592,6 +592,7 @@ export function LiveView({
 			)}
 			{notice && (
 				<p
+					role="status"
 					className="shrink-0 px-3 pb-1.5 text-meta text-text-3"
 					data-testid="browser-notice"
 				>
