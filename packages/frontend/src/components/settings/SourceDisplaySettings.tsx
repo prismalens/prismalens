@@ -29,17 +29,14 @@ import { UnattendedGithubRow } from "./HarnessSettings";
 export function SourceDisplayGroup() {
 	const images = useHostImages();
 	const setImages = useSetHostImages();
+	const s = settingOf("sources.hostImages");
 	return (
 		<SettingGroup title="From the git host" testId="sources-host-display">
 			<Pool>
 				<SettingRow
-					label={
-						<label htmlFor="sources-host-images">
-							Images from the git host
-						</label>
-					}
-					description="Project logos and owner avatars"
-					testId="sources-host-images-row"
+					label={<label htmlFor="sources-host-images">{s.label}</label>}
+					description={s.sentence}
+					testId={s.anchor}
 				>
 					<Switch
 						id="sources-host-images"

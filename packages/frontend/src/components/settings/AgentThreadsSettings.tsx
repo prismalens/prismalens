@@ -149,11 +149,12 @@ export function AgentThreadsGroup() {
 function AgentBrowserRow({ host }: { host: boolean }) {
 	const { data } = useBrowserSettings();
 	const update = useUpdateBrowserSettings();
+	const s = settingOf("agent.agentBrowser");
 	return (
 		<SettingRow
-			label={<label htmlFor="agent-browser">Agents can use the browser</label>}
-			description={host ? "Its own profile; take control any time" : HOST_ONLY}
-			testId="agent-browser-row"
+			label={<label htmlFor="agent-browser">{s.label}</label>}
+			description={host ? s.sentence : HOST_ONLY}
+			testId={s.anchor}
 		>
 			<Switch
 				id="agent-browser"

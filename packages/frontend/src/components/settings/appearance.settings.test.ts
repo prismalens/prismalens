@@ -7,7 +7,7 @@ import { appearancePanelWidth } from "./appearance.settings";
 
 describe("appearancePanelWidth", () => {
 	it("stores under the key the panel shell reads at first paint", () => {
-		expect(appearancePanelWidth.key).toBe("pl.panelWidth");
+		expect(appearancePanelWidth.store.path).toBe("values.pl.panelWidth");
 		expect(PANEL_WIDTH_KEY).toBe("pl.panelWidth");
 	});
 });

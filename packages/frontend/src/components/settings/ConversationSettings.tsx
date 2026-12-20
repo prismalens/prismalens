@@ -110,13 +110,12 @@ export function CompactIdleRow({
 }) {
 	const { settings, update, hostOnly, disabled } = useRuntimeSettings();
 	if (!applies) return null;
+	const s = settingOf("agent.compactIdle");
 	return (
 		<SettingRow
-			label={
-				<label htmlFor="harness-compact-idle">Compact idle conversations</label>
-			}
-			description={hostOnly ? HOST_ONLY : "Before the agent's cache expires"}
-			testId="harness-compact-idle-row"
+			label={<label htmlFor="harness-compact-idle">{s.label}</label>}
+			description={hostOnly ? HOST_ONLY : s.sentence}
+			testId={s.anchor}
 		>
 			<Switch
 				id="harness-compact-idle"

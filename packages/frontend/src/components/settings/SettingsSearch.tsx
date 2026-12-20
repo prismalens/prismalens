@@ -68,6 +68,7 @@ export function SettingsResults({ query }: { query: string }) {
 								</Link>
 							}
 							meta={s.sentence}
+							wholeMeta
 							trailing={
 								<span className="flex items-center gap-1 text-meta text-text-3">
 									{page.get(s.tab)}

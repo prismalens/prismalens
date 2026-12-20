@@ -11,6 +11,7 @@ export const permissionsPermissionLevels = define.setting({
 	sentence:
 		"Lowest first. What each agent enforced comes from its own runs here.",
 	also: "permission sandbox access ladder approve ask always auto-accept edits auto full access",
+	nav: true,
 });
 
 export const permissionsDefaultPermissionPerAgent = define.setting({
@@ -21,6 +22,12 @@ export const permissionsDefaultPermissionPerAgent = define.setting({
 	sentence:
 		"New threads start at this level. Change a thread’s level in its message box. Always allow lets the agent decide which future requests your approval covers. The approval can also cover requests in later sessions.",
 	also: "permission access full access",
+	description:
+		"The permission level new threads on each agent start at. Full access lets the agent run any command and edit any file without asking. Kept per agent.",
+	default: { follows: "the agent's own, else Supervised" },
+	scope: "agent",
+	store: { kind: "settings", key: "HARNESS", path: "accessLevels" },
+	sensitivity: "read",
 });
 
 export const permissionsKeepTheGithubToken = define.setting({
@@ -30,4 +37,10 @@ export const permissionsKeepTheGithubToken = define.setting({
 	label: "Keep the GitHub token for scheduled runs",
 	sentence: "Whether scheduled runs can push and comment as you.",
 	also: "permission git token",
+	description:
+		"On: scheduled runs keep your GitHub token, so they can push and comment as you while you are away. Off removes it from their environment.",
+	default: { value: false },
+	scope: "server",
+	store: { kind: "settings", key: "HARNESS", path: "unattendedGithub" },
+	sensitivity: "read",
 });

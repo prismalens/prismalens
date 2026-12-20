@@ -14,8 +14,15 @@ vi.mock("@/lib/desktop", () => ({
 	desktopBridge: () => mockDesktopBridge,
 }));
 
+let mockIdleCompaction = true;
+vi.mock("./ConversationSettings", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./ConversationSettings")>()),
+	idleCompactionApplies: () => mockIdleCompaction,
+}));
+
 beforeEach(() => {
 	mockDesktopBridge = null;
+	mockIdleCompaction = true;
 });
 
 describe("settings search, read from the registry", () => {
@@ -70,5 +77,12 @@ describe("settings search, read from the registry", () => {
 		);
 		expect(hit?.name).toBe("Keep the computer awake while agents work");
 		expect(hit?.tab).toBe("general");
+	});
+
+	it("lists Compact idle conversations only while idle compaction applies to some agent", () => {
+		const names = () => searchSettings("compact idle").map((r) => r.anchor);
+		expect(names()).toEqual(["harness-compact-idle-row"]);
+		mockIdleCompaction = false;
+		expect(names()).toEqual([]);
 	});
 });

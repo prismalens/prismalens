@@ -16,6 +16,7 @@ export function Row({
 	trailing,
 	below,
 	stackOnPhone = false,
+	wholeMeta = false,
 	className,
 	testId,
 	anchor,
@@ -30,6 +31,8 @@ export function Row({
 	below?: ReactNode;
 	/** On a phone the trailing control drops under the label. */
 	stackOnPhone?: boolean;
+	/** Show every line of `meta`: for text the row exists to show, such as a search result's sentence. */
+	wholeMeta?: boolean;
 	className?: string;
 	testId?: string;
 	/** An id a link can land on (Settings search); the row flashes when it is the target. */
@@ -63,7 +66,12 @@ export function Row({
 				<div className="min-w-0 max-w-[36rem] flex-1">
 					<div className="text-heading text-text-1">{label}</div>
 					{meta && (
-						<div className="mt-0.5 line-clamp-2 text-meta text-text-2">
+						<div
+							className={cn(
+								"mt-0.5 text-meta text-text-2",
+								!wholeMeta && "line-clamp-2",
+							)}
+						>
 							{meta}
 						</div>
 					)}

@@ -4,6 +4,7 @@
 import { allSettings, settingOf } from "@/components/kit/registry";
 import { desktopBridge } from "@/lib/desktop";
 import { shortcuts } from "@/lib/shortcuts";
+import { idleCompactionApplies } from "./ConversationSettings";
 import type { SettingsTab } from "./SettingsFrame";
 
 /** One search result: a setting's page, the row's anchor, its name and one plain sentence. */
@@ -87,11 +88,15 @@ export function searchSettings(
 	const score = (s: SettingResult) =>
 		(PAGE_WORDS[s.tab].includes(first) ? 2 : 0) +
 		(s.name.toLowerCase().includes(first) ? 1 : 0);
-	const hidden = desktopBridge()?.keepAwake
-		? null
-		: settingOf("general.keepAwake").anchor;
+	// Rows their page leaves out here, so a result never opens a page without its row.
+	const hidden = new Set([
+		...(desktopBridge()?.keepAwake
+			? []
+			: [settingOf("general.keepAwake").anchor]),
+		...(idleCompactionApplies() ? [] : [settingOf("agent.compactIdle").anchor]),
+	]);
 	return index
-		.filter((s) => s.anchor !== hidden)
+		.filter((s) => !hidden.has(s.anchor))
 		.filter((s) => words.every((w) => hay(s).includes(w)))
 		.map((s, i) => ({ s, i, score: score(s) }))
 		.sort((a, b) => b.score - a.score || a.i - b.i)
