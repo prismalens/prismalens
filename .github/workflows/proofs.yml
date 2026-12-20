@@ -112,11 +112,12 @@ jobs:
 
   # Nightly only: a third of PR macOS jobs got no runner since 11-01 (#1292), and on every push to main
   # they held runners the day's PRs waited on (#1412). A red night opens the `Nightly CI failing` issue.
-  # macos-latest is 3 or 5 CPUs, so turbo runs two tasks at a time (#885); the api's suite runs alone.
+  # Routine checks use Intel so Apple Silicon stays available for the desktop and arm64 artifacts.
   macos-tests:
-    name: Unit tests (macos-latest)
+    name: Unit tests (macos-26-intel)
     if: (inputs.full || inputs.code) && !inputs.ci
-    runs-on: macos-latest
+    # No retirement date announced for 26 Intel. Track https://github.com/actions/runner-images#image-deprecation-policy
+    runs-on: macos-26-intel
     # The suite runs 20-30 minutes on hosted macOS, so 30 cut it off mid-run (#1085).
     timeout-minutes: 45
     steps:
@@ -350,32 +351,6 @@ jobs:
           node scripts/lib/service-proof.mjs tarballs
           PROOF
 
-  # launchd's counterpart of `packed-service`, on main and the nightly like `macos-tests` (#732).
-  packed-service-launchd:
-    name: "Tarball: pl service under launchd"
-    needs: pack
-    if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full && !inputs.ci) }}
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref }}
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ needs.pack.result == 'success' && 'proofs-tarballs' || inputs.tarballs }}
-          path: tarballs
-
-      - name: Install the launchd agent, check /health, uninstall it
-        run: node scripts/lib/service-proof-launchd.mjs tarballs
-
   gate-side-checks:
     # The release gate's side checks (#673), scripted: telemetry, update notice, lock,
     # reset, hosts, `pl upgrade` and, on Linux, its rollback under systemd, each in a
@@ -383,7 +358,7 @@ jobs:
     # script runs on all three OSes and `--no-skip` makes a SKIP a failure (#920).
     #
     # Blocking on a release PR: `ci.yml`'s `CI gate` waits on the `proofs` job that calls this (#920).
-    # A pull request runs the Linux leg only; main and the nightly run all three, like `macos-tests`.
+    # CI runs the Linux leg. Nightly runs all three.
     name: "Tarball: release side checks (${{ matrix.os }})"
     needs: pack
     if: ${{ !cancelled() && (needs.pack.result == 'success' || (needs.pack.result == 'skipped' && inputs.tarballs != '' && inputs.ref == '')) && (inputs.full || (inputs.code && !inputs.ci)) }}
@@ -433,6 +408,11 @@ jobs:
           set -eu
           if [ "$RUNNER_OS" = "Linux" ]; then export XDG_RUNTIME_DIR="/run/user/$(id -u)"; fi
           node scripts/gate-side-checks.mjs --no-skip --tarball "$(ls tarballs/prismalens-[0-9]*.tgz | head -1)"
+
+      # Use the same Apple Silicon runner and tarballs even when a side check failed.
+      - name: Install the launchd agent, check /health, uninstall it
+        if: ${{ !cancelled() && runner.os == 'macOS' && inputs.full && !inputs.ci }}
+        run: node scripts/lib/service-proof-launchd.mjs tarballs
 
   agent-legs:
     name: Agents with a pin

@@ -384,7 +384,7 @@ test("proofs.yml runs import-scan-trace only when its scan input is true, defaul
 	);
 });
 
-test("proofs.yml runs windows-tests beside macos-tests nightly with the api alone on the runner, and packed-service-launchd on full nightly runs", () => {
+test("proofs.yml runs windows-tests beside macos-tests nightly with the api alone on the runner, and the launchd proof as a macOS step of gate-side-checks on full nightly runs", () => {
 	const proofs = workflow("proofs.yml");
 	const { jobs } = proofs;
 
@@ -417,6 +417,11 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 	assert.equal(Object.hasOwn(proofs.on.workflow_call.inputs, "suite"), false);
 	assert.equal(win["timeout-minutes"], 60);
 	assert.equal(jobs["macos-tests"]["timeout-minutes"], 45);
+	assert.equal(jobs["macos-tests"]["runs-on"], "macos-26-intel");
+	assert.equal(
+		workflow("e2e-browser.yml").jobs["e2e-macos"]["runs-on"],
+		"macos-26-intel",
+	);
 	const install = win.steps.findIndex(
 		(st) => st.run === "pnpm install --frozen-lockfile",
 	);
@@ -453,15 +458,40 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		run: "pnpm turbo run test --filter=@prismalens/api",
 	});
 
-	const launchd = jobs["packed-service-launchd"];
-	assert.equal(launchd["runs-on"], "macos-latest");
-	assert.equal(launchd.needs, "pack");
-	assert.equal(launchd.if, packedIf("(inputs.full && !inputs.ci)"));
+	// No separate launchd job: its command is a macOS-only step of the side checks' own matrix leg.
+	assert.equal(Object.hasOwn(jobs, "packed-service-launchd"), false);
+	const sideChecks = jobs["gate-side-checks"];
+	const launchdCommand = "node scripts/lib/service-proof-launchd.mjs tarballs";
+	const launchd = sideChecks.steps.filter((st) => st.run === launchdCommand);
+	assert.equal(launchd.length, 1);
 	assert.equal(
-		launchd.steps.some(
-			(st) => st.run === "node scripts/lib/service-proof-launchd.mjs tarballs",
+		launchd[0].if,
+		"${{ !cancelled() && runner.os == 'macOS' && inputs.full && !inputs.ci }}",
+	);
+	// The real side checks still run on every leg, unconditionally, and before the launchd step.
+	const real = sideChecks.steps.findIndex((st) =>
+		st.run?.includes(
+			'node scripts/gate-side-checks.mjs --no-skip --tarball "$(ls tarballs/prismalens-[0-9]*.tgz | head -1)"',
 		),
-		true,
+	);
+	assert.equal(real >= 0, true);
+	assert.equal(sideChecks.steps[real].if, undefined);
+	assert.equal(sideChecks.steps.indexOf(launchd[0]) > real, true);
+
+	// macos-tests (Intel) blocks the nightly draft through proofs; the macOS journeys only report.
+	const night = workflow("nightly.yml").jobs;
+	assert.equal(night["nightly-draft"].needs, "proofs");
+	assert.match(
+		night["nightly-draft"].if,
+		/^needs\.proofs\.result == 'success' && \(/,
+	);
+	assert.equal(
+		workflow("e2e-browser.yml").jobs["e2e-macos"].strategy["max-parallel"],
+		1,
+	);
+	assert.equal(
+		workflow("e2e-browser.yml").jobs["e2e-macos"].strategy["fail-fast"],
+		false,
 	);
 	assert.equal(
 		existsSync(join(dir, "..", "..", "scripts/lib/service-proof-launchd.mjs")),
