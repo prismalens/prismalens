@@ -56,8 +56,5 @@ export function useBack(
 	);
 }
 
-/** Leaves: one incident (its tabs included), Settings. */
-export const inIncident = (id: string) => (pathname: string) =>
-	pathname === `/incidents/${id}` || pathname.startsWith(`/incidents/${id}/`);
 export const inSettings = (pathname: string) =>
 	pathname.startsWith("/settings");

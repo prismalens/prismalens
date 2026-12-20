@@ -103,7 +103,7 @@ describe("feed rows (#1020)", () => {
 		expect(unitRow(unit([thread({ section: "settled" })])).settled).toBe(true);
 		expect(unitRow(unit([thread({ section: "active" })])).settled).toBe(false);
 	});
-	it("names an untitled case run by its case and opens it on the case's conversation", () => {
+	it("names an untitled case run by its case and opens its thread", () => {
 		const t = thread({ incidentId: "i1", title: null, kind: "report" });
 		const row = unitRow({
 			section: "active",
@@ -118,9 +118,8 @@ describe("feed rows (#1020)", () => {
 		} as ThreadUnit);
 		expect(row.title).toBe("Gateway 502 spike");
 		expect(row.link).toEqual({
-			to: "/incidents/$id/conversation",
-			params: { id: "i1" },
-			search: { thread: t.id },
+			to: "/threads/$id",
+			params: { id: t.id },
 		});
 	});
 	it("opens a schedule's run on its thread page", () => {

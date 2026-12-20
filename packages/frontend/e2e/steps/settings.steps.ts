@@ -12,12 +12,11 @@ import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { CODEX_COMPANION } from "../journeys/fresh-workspace";
 import { Given, Then, When } from "./fixtures";
-import { ensureService, QUIET, storedAlertCase, visit } from "./product";
+import { ensureService, visit } from "./product";
 
 interface World {
 	source?: string;
-	incident?: string;
-	/** The investigate request's body (#673 w52). */
+	/** The new thread request. */
 	sent?: Record<string, unknown>;
 }
 const worlds = new WeakMap<Page, World>();
@@ -351,17 +350,22 @@ When('I open "booklogr-api"', async ({ page }) => {
 });
 
 Then(
-	'I see "Code the run reads", "Connections", "Dependencies", "Runs" and "Incidents" on one page with no tabs',
+	'I see "Code the run reads", "Connections", "Dependencies" and "Runs" on one page with no tabs',
 	async ({ page }) => {
 		const service = page.getByTestId("service-page");
-		for (const title of [
-			"Code the run reads",
-			"Connections",
-			"Dependencies",
-			"Runs",
-			"Incidents",
-		])
-			await expect(service.getByRole("heading", { name: title })).toBeVisible();
+		await expect(
+			service.getByRole("heading", { name: "Code the run reads" }),
+		).toBeVisible();
+		await expect(
+			service.getByRole("heading", { name: "Connections" }),
+		).toBeVisible();
+		await expect(
+			service.getByRole("heading", { name: "Dependencies" }),
+		).toBeVisible();
+		await expect(service.getByRole("heading", { name: "Runs" })).toBeVisible();
+		await expect(
+			service.getByRole("heading", { name: "Incidents" }),
+		).toHaveCount(0);
 		await expect(service.getByRole("tablist")).toHaveCount(0);
 		await expect(service.getByRole("tab")).toHaveCount(0);
 	},
@@ -557,15 +561,9 @@ Then(
 	},
 );
 
-/** A draft on a fresh quiet incident, where the box's chips read the next run. */
-async function openDraft(page: Page, name: string) {
-	const made = await storedAlertCase(page, {
-		name,
-		service: QUIET,
-		quiet: true,
-	});
-	await visit(page, `/incidents/${made.id}/conversation?thread=new`);
-	await expect(page.getByTestId("docked-composer")).toBeVisible();
+async function openDraft(page: Page) {
+	await visit(page, "/new");
+	await expect(page.getByTestId("home")).toBeVisible();
 }
 
 async function pickAgent(page: Page, harness: string) {
@@ -575,14 +573,11 @@ async function pickAgent(page: Page, harness: string) {
 	expect(res.ok(), await res.text()).toBe(true);
 }
 
-When(
-	"I pick Codex and open a new run's draft",
-	async ({ page, agents, unique }) => {
-		await pickerScene(page, agents);
-		await pickAgent(page, "codex");
-		await openDraft(page, unique("PickerCodex"));
-	},
-);
+When("I pick Codex and open a new run's draft", async ({ page, agents }) => {
+	await pickerScene(page, agents);
+	await pickAgent(page, "codex");
+	await openDraft(page);
+});
 
 Then(
 	/^the effort chip reads Codex's default "(.+)", and its menu tags it "(.+)"$/,
@@ -612,13 +607,10 @@ Then(
 	},
 );
 
-When(
-	"I pick Claude Code and open a new run's draft",
-	async ({ page, unique }) => {
-		await pickAgent(page, "claude-code");
-		await openDraft(page, unique("PickerClaude"));
-	},
-);
+When("I pick Claude Code and open a new run's draft", async ({ page }) => {
+	await pickAgent(page, "claude-code");
+	await openDraft(page);
+});
 
 // With no effort levels the chip offers only a context window; the large one needs a model id to suffix (AgentPicker EffortChip).
 Then(
@@ -641,7 +633,7 @@ Then(
 		for (const id of ["claude-code", "codex", "opencode"]) {
 			await pickAgent(page, id);
 			await page.reload();
-			await expect(page.getByTestId("docked-composer")).toBeVisible();
+			await expect(page.getByTestId("home")).toBeVisible();
 			const chip = page.getByTestId("access-chip");
 			await chip.click();
 			const menu = page.getByTestId("access-menu");
@@ -718,14 +710,13 @@ Given(
 
 When(
 	/^on a new run's draft I pick Codex's "(.+)" and "(.+)" effort in the box$/,
-	async ({ page, unique }, model, level) => {
-		await openDraft(page, unique("ChipRun"));
-		w(page).incident = new URL(page.url()).pathname.split("/")[2];
+	async ({ page }, model, level) => {
+		await openDraft(page);
 		await page.getByTestId("agent-picker").click();
 		// Codex's tile on the rail (#673 w7): its ids are its names in lower case.
 		await (await row(page, "Codex", "codex", model.toLowerCase())).click();
 		await expect(
-			page.getByTestId("docked-composer").getByTestId("agent-picker"),
+			page.getByTestId("home").getByTestId("agent-picker"),
 		).toHaveAttribute("aria-label", `Model: ${model} · via Codex`);
 		await page.getByTestId("effort-chip").click();
 		await page.getByTestId("effort-option").filter({ hasText: level }).click();
@@ -743,29 +734,13 @@ Then(
 	},
 );
 
-Then(
-	/^the box still reads "(.+)" and "(.+)" after I open Services and come back$/,
-	async ({ page }, model, level) => {
-		await page.getByTestId("nav-search").click();
-		const palette = page.getByTestId("thread-search");
-		await palette.getByTestId("thread-search-input").fill("Go to Services");
-		await palette
-			.getByTestId("thread-search-place")
-			.filter({ hasText: "Go to Services" })
-			.click();
-		await expect(page.getByTestId("service-page")).toBeVisible();
-		await page.goBack();
-		await expect(page.getByTestId("docked-composer")).toBeVisible();
-		await expect(
-			page.getByTestId("docked-composer").getByTestId("agent-picker"),
-		).toHaveAttribute("aria-label", `Model: ${model} · via Codex`);
-		await expect(page.getByTestId("effort-chip")).toContainText(level);
-	},
-);
-
-When('I press "Investigate" in the box', async ({ page }) => {
+When("I send a message from the box", async ({ page }) => {
+	await page
+		.getByTestId("composer-input")
+		.fill("Check the draft fake-session:success");
 	const sent = page.waitForRequest(
-		(r) => r.method() === "POST" && /\/investigate$/.test(r.url()),
+		(r) =>
+			r.method() === "POST" && new URL(r.url()).pathname === "/api/threads",
 	);
 	await page.getByTestId("composer-send").click();
 	w(page).sent = (await sent).postDataJSON() as Record<string, unknown>;
@@ -782,17 +757,12 @@ Then(
 		await expect
 			.poll(
 				async () => {
-					const res = await page.request.get(
-						`/api/incidents/${w(page).incident}`,
-					);
-					const runs = (
-						(await res.json()) as {
-							investigations?: { id: string }[];
-						}
-					).investigations;
-					if (!runs?.[0]) return null;
+					const id = new URL(page.url()).pathname.match(
+						/^\/threads\/([^/]+)/,
+					)?.[1];
+					if (!id) return null;
 					const inv = (await (
-						await page.request.get(`/api${threadPath(runs[0].id)}`)
+						await page.request.get("/api" + threadPath(id))
 					).json()) as { harness?: string; model?: string; effort?: string };
 					return { harness: inv.harness, model: inv.model, effort: inv.effort };
 				},
@@ -819,23 +789,17 @@ When("I choose {string}", async ({ page }, name: string) => {
 });
 
 Then(
-	"the picker's chip, the Settings row and the box on an incident all read {string}",
-	async ({ page, unique }, name: string) => {
+	"the picker's chip, the Settings row and the box on Home all read {string}",
+	async ({ page }, name: string) => {
 		// The chip's name is its label; its text adds a short form for the phone (kit Picker).
 		const settingsRow = page.getByTestId("harness-run-row");
 		await expect(settingsRow.getByTestId("agent-picker")).toHaveAttribute(
 			"aria-label",
 			`Model: ${name} · via OpenCode`,
 		);
-		const made = await storedAlertCase(page, {
-			name: unique("PickerBox"),
-			service: QUIET,
-			quiet: true,
-		});
-		w(page).incident = made.id;
-		await page.goto(`/incidents/${made.id}/conversation`);
+		await openDraft(page);
 		await expect(
-			page.getByTestId("docked-composer").getByTestId("agent-picker"),
+			page.getByTestId("home").getByTestId("agent-picker"),
 		).toHaveAttribute("aria-label", `Model: ${name} · via OpenCode`);
 	},
 );
@@ -843,10 +807,7 @@ Then(
 Then(
 	/^"DeepSeek V4\.1 Flash \(free\)" carries the warning "(.+)" and the picker ticks one model by its name, with no Default row$/,
 	async ({ page }, warning: string) => {
-		await page
-			.getByTestId("docked-composer")
-			.getByTestId("agent-picker")
-			.click();
+		await page.getByTestId("home").getByTestId("agent-picker").click();
 		const free = await row(
 			page,
 			"OpenCode",
@@ -919,41 +880,3 @@ Then(
 );
 
 // --- What Send does (#673 w59, #1020) ----------------------------------------------
-
-Then(
-	"the box's action reads {string} and {string} offers {string} alone",
-	async ({ page }, verb: string, slash: string, other: string) => {
-		const mode = page.getByTestId("composer-mode");
-		await expect(mode).toHaveText(verb);
-		await page.getByTestId("composer-input").fill(slash);
-		// A command row reads as typed; a detail over five words is left out (commands.ts shortDetail).
-		const command = page.getByTestId(`composer-slash-${other.slice(1)}`);
-		await expect(command).toHaveText(other);
-		await expect(
-			page.getByTestId(`composer-slash-${verb.toLowerCase()}`),
-		).toHaveCount(0);
-	},
-);
-
-When(
-	"I pick {string} under {string}",
-	async ({ page }, command: string, _slash: string) => {
-		await page.getByTestId(`composer-slash-${command.slice(1)}`).click();
-		await expect(page.getByTestId("composer-slash")).toBeHidden();
-		await expect(page.getByTestId("composer-mode")).toHaveAttribute(
-			"data-mode",
-			command.slice(1),
-		);
-	},
-);
-
-Then(
-	"the box's one send control is the arrow and its placeholder reads {string}",
-	async ({ page }, placeholder: string) => {
-		await expect(page.getByTestId("composer-send")).toBeVisible();
-		await expect(page.getByTestId("composer-input")).toHaveAttribute(
-			"aria-label",
-			placeholder,
-		);
-	},
-);

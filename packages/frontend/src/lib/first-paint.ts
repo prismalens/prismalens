@@ -76,13 +76,6 @@ export const FIRST_PAINT: readonly FirstPaintPage[] = [
 		soon: THREAD_SOON,
 		next: THREAD_NEXT,
 	},
-	// The device check otherwise waits behind the page's code: 4 s on the slow link (#1130).
-	{
-		name: "run",
-		path: /^\/incidents\/([0-9a-f-]{36})\/conversation(?:\?.*)?$/,
-		calls: [...SHELL_CALLS, "/api/incidents/$1"],
-		hold: false,
-	},
 	{
 		name: "settings",
 		path: /^\/settings(?:\?.*)?$/,

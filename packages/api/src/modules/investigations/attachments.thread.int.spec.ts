@@ -27,7 +27,7 @@ const DRAFT = "d1111111-1111-4111-8111-111111111111";
 const OTHER_DRAFT = "d2222222-2222-4222-8222-222222222222";
 const RUN = "c1111111-1111-4111-8111-111111111111";
 const OTHER_RUN = "r2222222-2222-4222-8222-222222222222";
-const INCIDENT_RUN = "r3333333-3333-4333-8333-333333333333";
+const INCIDENT_RUN = "c3333333-3333-4333-8333-333333333333";
 const SCHEDULED_RUN = "r4444444-4444-4444-8444-444444444444";
 
 type Row = Record<string, unknown>;
@@ -45,6 +45,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 	let dir: string;
 	let rows: Row[];
 	const prisma = {
+		incident: { findUnique: async () => ({ id: "i1" }) },
 		investigation: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === RUN || where.id === OTHER_RUN
@@ -156,7 +157,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		expect(await file.body.text()).toBe("b");
 	});
 
-	it("serves stored XML as a sandboxed download and an image inline, over HTTP", async () => {
+	it("serves sandboxed XML, inline images and only the linked incident's files over HTTP", async () => {
 		const xml = await service().uploadForRun(
 			RUN,
 			new File(
@@ -169,6 +170,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 			RUN,
 			new File([PNG], "shot.png", { type: "image/png" }),
 		);
+		const existing = await service().upload("i1", text("before"));
 		const handler = new OpenAPIHandler(
 			implement(threadsContract).router({
 				attachment: implement(threadsContract.attachment).handler(({ input }) =>
@@ -181,8 +183,16 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 			if (!matched) res.writeHead(404).end();
 		});
 		await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-		const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/threads/${RUN}/attachments`;
+		const threads = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/threads`;
+		const base = `${threads}/${RUN}/attachments`;
 		try {
+			const linked = await fetch(
+				`${threads}/${INCIDENT_RUN}/attachments/${existing.id}`,
+			);
+			expect(linked.status).toBe(200);
+			expect(await linked.text()).toBe("before");
+			const unrelated = await fetch(`${base}/${existing.id}`);
+			expect(unrelated.status).toBe(404);
 			const doc = await fetch(`${base}/${xml.id}`);
 			expect(doc.headers.get("content-disposition")).toMatch(/^attachment;/);
 			expect(doc.headers.get("content-security-policy")).toContain("sandbox");
@@ -196,13 +206,14 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		}
 	});
 
-	it("refuses a run that is gone, and points an incident's run at its incident", async () => {
+	it("refuses a run that is gone, and uses the linked incident for uploads", async () => {
 		await expect(service().uploadForRun("nope", text("x"))).rejects.toThrow(
 			/not found/,
 		);
-		await expect(
-			service().uploadForRun(INCIDENT_RUN, text("x")),
-		).rejects.toThrow(/on its incident/);
+		const added = await service().uploadForRun(INCIDENT_RUN, text("after"));
+		expect(added.incidentId).toBe("i1");
+		const sent = await service().forJob("i1", [added.id]);
+		expect(sent.map((item) => item.id)).toEqual([added.id]);
 	});
 
 	it("refuses a scheduled check with no incident yet, whose message route takes no files", async () => {

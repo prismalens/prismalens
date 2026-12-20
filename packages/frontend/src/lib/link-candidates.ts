@@ -19,12 +19,10 @@ const PATH_RE = new RegExp(
 );
 const UUID_RE =
 	/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
-const INCIDENT_RE = /\bINC-\d+\b/g;
 const FENCE_RE = /```[\s\S]*?(?:```|$)/g;
 
 /**
- * What in one message could open somewhere (#1024): paths, URLs, thread ids and
- * incident numbers, each once, in the order they first appear. Fenced code is skipped.
+ * Resolve paths, URLs and thread ids once in prose order. Skip fenced code.
  */
 export function linkCandidates(text: string): LinkCandidate[] {
 	const prose = text.replace(FENCE_RE, (m) => " ".repeat(m.length));
@@ -50,8 +48,6 @@ export function linkCandidates(text: string): LinkCandidate[] {
 		add(m.index, { kind: "path", text: m[0] });
 	for (const m of Array.from(rest.matchAll(UUID_RE)))
 		add(m.index, { kind: "thread", text: m[0].toLowerCase() });
-	for (const m of Array.from(rest.matchAll(INCIDENT_RE)))
-		add(m.index, { kind: "incident", text: m[0] });
 	return found
 		.sort((a, b) => a.at - b.at)
 		.map((f) => f.c)

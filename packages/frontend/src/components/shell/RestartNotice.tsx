@@ -112,24 +112,13 @@ export function RestartNotice({
 			className="self-start"
 			data-testid="restart-notice-open"
 		>
-			{view.open.incidentId ? (
-				<Link
-					to="/incidents/$id/conversation"
-					params={{ id: view.open.incidentId }}
-					search={{ thread: view.open.investigationId }}
-					onClick={dismiss}
-				>
-					{view.open.label}
-				</Link>
-			) : (
-				<Link
-					to="/threads/$id"
-					params={{ id: view.open.investigationId }}
-					onClick={dismiss}
-				>
-					{view.open.label}
-				</Link>
-			)}
+			<Link
+				to="/threads/$id"
+				params={{ id: view.open.investigationId }}
+				onClick={dismiss}
+			>
+				{view.open.label}
+			</Link>
 		</Button>
 	);
 	const close = (

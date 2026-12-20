@@ -51,23 +51,8 @@ export function rowContext(t: ThreadRow): string | null {
 	return t.projectName ?? t.serviceName ?? null;
 }
 
-export type ThreadLink =
-	| {
-			to: "/incidents/$id/conversation";
-			params: { id: string };
-			search: { thread: string };
-	  }
-	| { to: "/threads/$id"; params: { id: string } };
-
-export function threadLink(
-	t: Pick<ThreadRow, "id" | "incidentId" | "scheduleId">,
-): ThreadLink {
-	if (t.incidentId)
-		return {
-			to: "/incidents/$id/conversation",
-			params: { id: t.incidentId },
-			search: { thread: t.id },
-		};
+export type ThreadLink = { to: "/threads/$id"; params: { id: string } };
+export function threadLink(t: Pick<ThreadRow, "id">): ThreadLink {
 	return { to: "/threads/$id", params: { id: t.id } };
 }
 

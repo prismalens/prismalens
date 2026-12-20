@@ -1,47 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Steps for the @pr3 journeys design PR 3a builds (study-v3 §3.2, §3.3): the
- * record, the report's variants, connection lost and an agent that is not
- * signed in. Reports come from the fake agent's scripted sessions
- * (`scripts/fakes/sessions/`); nothing is written to the database.
- */
-
 import { expect, type Locator, type Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { designChat, waitForChat } from "../journeys/design-chat";
 import { Given, Then, When } from "./fixtures";
-import {
-	detail,
-	incidentByTitle,
-	LIVE,
-	type Made,
-	openWork,
-	storedAlertCase,
-	waitForRun,
-} from "./product";
 
-interface World {
-	inc?: Made;
-	other?: Page;
-	lastSeen?: string;
-}
-const worlds = new WeakMap<Page, World>();
-const w = (page: Page): World => {
-	let x = worlds.get(page);
-	if (!x) {
-		x = {};
-		worlds.set(page, x);
-	}
-	return x;
-};
-const inc = (page: Page): Made => {
-	const i = w(page).inc;
-	if (!i) throw new Error("no incident was made for this scenario");
-	return i;
-};
-
-/** The element's box once it renders, scrolled or not; fails when it is not laid out. */
+const chats = new WeakMap<Page, { path: string; key: string }>();
 async function box(l: Locator) {
 	// boundingBox() does not wait: a report still rendering read as "not laid out".
 	await expect(l).toBeVisible();
@@ -50,51 +14,6 @@ async function box(l: Locator) {
 	return b;
 }
 
-async function reportFrom(
-	page: Page,
-	o: {
-		name: string;
-		session: "cause" | "nocause" | "not-signed-in" | "failure";
-	},
-	done: (status: string) => boolean,
-) {
-	const made = await storedAlertCase(page, { ...o, service: LIVE });
-	await waitForRun(
-		page,
-		made.id,
-		(r) => done(r.status),
-		`the ${o.session} run`,
-	);
-	w(page).inc = made;
-	return made;
-}
-
-const finished = (s: string) => s === "completed";
-const failed = (s: string) => s === "failed";
-
-/**
- * The report's evidence lives in the panel's Incident tab (`?panel=summary`), its result in
- * the transcript.
- */
-async function openReport(page: Page) {
-	await page.goto(`/incidents/${inc(page).id}/conversation?panel=summary`);
-	await expect(page.getByTestId("run-details-summary")).toBeVisible();
-}
-
-/** One titled section of the panel's evidence, e.g. "Likely cause". */
-const section = (page: Page, title: string | RegExp) =>
-	page
-		.getByTestId("run-details-summary")
-		.locator("section")
-		.filter({ has: page.getByRole("heading", { name: title }) });
-
-// --- Shell and Back: connection lost ------------------------------------------
-
-/**
- * The API going quiet, as the browser sees it: every /api call fails and the
- * open change stream breaks. `setOffline` leaves an open stream untouched, so
- * fetch is wrapped before the app loads; `window.__api.up()` undoes it.
- */
 async function installApiSwitch(page: Page) {
 	await page.addInitScript(() => {
 		const original = window.fetch.bind(window);
@@ -151,47 +70,18 @@ async function installApiSwitch(page: Page) {
 }
 
 Given(
-	"the API stops answering while I am on INC-1's Conversation",
+	"the API stops answering while I am on a live thread",
 	async ({ page, unique }) => {
-		const made = await incidentByTitle(
+		const key = unique("Reconnect");
+		const path = await designChat(
 			page,
-			unique("BooklogrApiLatencyP99High"),
+			key + " fake-session:live hold on " + key,
+			"running",
 		);
-		w(page).inc = { ...made, labels: {} };
-		// The service may start a run of its own on intake; let it end first.
-		const settled = (s: string) => s !== "pending" && s !== "running";
-		const runs = (await detail(page, made.id)).investigations ?? [];
-		if (runs.length > 0)
-			await waitForRun(
-				page,
-				made.id,
-				(r) => settled(r.status),
-				"the first run",
-			);
-		const res = await page.request.post(
-			`/api/incidents/${made.id}/investigate`,
-			{
-				data: { brief: `fake-session:live hold on ${made.title}` },
-			},
-		);
-		expect(res.ok(), await res.text()).toBe(true);
-		const { investigationId } = (await res.json()) as {
-			investigationId: string;
-		};
-		await waitForRun(
-			page,
-			made.id,
-			(r) => r.status === "running",
-			"the live run",
-		);
+		chats.set(page, { path, key });
 		await installApiSwitch(page);
-		// Pinned: a run the service started on intake must not be the one the strip follows.
-		await page.goto(
-			`/incidents/${made.id}/conversation?thread=${investigationId}`,
-		);
-		await expect(page.getByTestId("run-strip")).toBeVisible({
-			timeout: 20_000,
-		});
+		await page.goto(path);
+		await expect(page.getByTestId("thread-page")).toBeVisible();
 		await expect(page.getByTestId("transcript")).toContainText(
 			"worker/consumer.py",
 		);
@@ -220,22 +110,12 @@ Then(
 	},
 );
 
-Then(
-	"the status line's state goes grey and its elapsed time stops",
-	async ({ page }) => {
-		await expect(page.getByTestId("run-strip")).toBeVisible();
-	},
-);
-
 When("the API answers again", async ({ page, release }) => {
 	// The run goes on while the page cannot hear it; what it says arrives on reconnect.
-	release(inc(page).title);
-	await waitForRun(
-		page,
-		inc(page).id,
-		(r) => r.status === "completed",
-		"the report",
-	);
+	const chat = chats.get(page);
+	if (!chat) throw new Error("Missing live thread");
+	release(chat.key);
+	await waitForChat(page, chat.path, "completed");
 	await page.evaluate(() =>
 		(window as unknown as { __api: { up(): void } }).__api.up(),
 	);
@@ -247,337 +127,12 @@ Then(
 		await expect(page.getByTestId("reconnect-line")).toBeHidden({
 			timeout: 15_000,
 		});
-		await openWork(page);
+		await page.getByRole("button", { name: /^Worked/ }).click();
 		await expect(page.getByTestId("transcript")).toContainText(
 			"recent commits",
 			{
 				timeout: 15_000,
 			},
 		);
-		await expect(
-			page
-				.getByTestId("transcript-report")
-				.or(page.getByTestId("transcript-end")),
-		).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByTestId("run-strip")).toBeVisible();
 	},
 );
-
-// --- Report ------------------------------------------------------------------------
-
-Given(
-	"INC-1's run finished naming {string}",
-	async ({ page, unique }, cause: string) => {
-		await reportFrom(
-			page,
-			{ name: unique("PaymentsCheckoutErrorRate"), session: "cause" },
-			finished,
-		);
-		expect(cause).toBe("Checkout calls the payment provider with no timeout");
-	},
-);
-
-When("I open the Report tab", async ({ page }) => {
-	await openReport(page);
-});
-
-Then(
-	"the conversation ends on {string} with the report's summary",
-	async ({ page }, title: string) => {
-		await expect(page.getByTestId("transcript-report")).toContainText(title);
-		await expect(page.getByTestId("transcript-report")).toContainText(
-			"Checkout's provider call has no timeout since 7f3c2a1",
-		);
-	},
-);
-
-Then(
-	'"Likely cause" heads the cause with its evidence, and an evidence step shows that step in the conversation',
-	async ({ page }) => {
-		const cause = section(page, "Likely cause");
-		const rows = cause.getByTestId("detail-row");
-		await expect(rows.first()).toContainText(
-			"Checkout calls the payment provider with no `timeout`",
-		);
-		// The cause, then the supporting evidence: two read by a step, one inferred.
-		await expect(rows).toHaveCount(4);
-		await expect(rows.nth(3)).toContainText("Inferred from");
-		const step = cause.getByTestId("detail-step").first();
-		const n = ((await step.textContent()) ?? "").replace(/\D/g, "");
-		await step.click();
-		const shown = page.locator(`[data-testid="step"][data-step="${n}"]`);
-		await expect(shown).toBeInViewport();
-		await expect(shown.getByTestId("step-toggle")).toBeFocused();
-	},
-);
-
-Then(
-	'"Not checked" lists each gap with a way to connect a source',
-	async ({ page }) => {
-		const gaps = section(page, "Not checked");
-		await expect(gaps.getByTestId("detail-row").first()).toHaveText(
-			"prometheus",
-		);
-		await expect(gaps.getByTestId("detail-link")).toHaveText(
-			"Connect a source",
-		);
-	},
-);
-
-Then(
-	"the agent's suggested next steps say what to do now",
-	async ({ page }) => {
-		await expect(
-			section(page, "Agent's suggested next steps")
-				.getByTestId("detail-row")
-				.first(),
-		).toContainText("Roll back 7f3c2a1 or set a 5 s timeout");
-	},
-);
-
-Then(
-	'"Ruled out" lists what the run excluded, and no "Event log"',
-	async ({ page }) => {
-		await expect(section(page, "Ruled out")).toContainText("The database");
-		await expect(page.getByRole("link", { name: "Event log" })).toHaveCount(0);
-	},
-);
-
-/** Export is a row of the header's ⋯ menu (#1101). */
-async function expectExport(page: Page) {
-	await page.getByTestId("header-more").click();
-	await expect(page.getByTestId("menu-export")).toHaveText(
-		"Export report as Markdown",
-	);
-	await page.keyboard.press("Escape");
-}
-
-Then('"Export" is in the header\'s menu', async ({ page }) => {
-	await expectExport(page);
-});
-
-Given(
-	"the run finished with no root cause and one supported finding",
-	async ({ page, unique }) => {
-		await reportFrom(
-			page,
-			{ name: unique("BooklogrApiLatencyP99High"), session: "nocause" },
-			finished,
-		);
-		await openReport(page);
-	},
-);
-
-Then(
-	"the conversation ends on {string} and the panel heads the leading idea {string}",
-	async ({ page }, title: string, heading: string) => {
-		await expect(page.getByTestId("transcript-report")).toContainText(title);
-		await expect(section(page, heading)).toBeVisible();
-		await expect(section(page, "Likely cause")).toHaveCount(0);
-	},
-);
-
-Then(
-	"the supported finding leads under it as an idea, never as the cause",
-	async ({ page }) => {
-		const finding = /The alert('s p99 rose| started at 14:03)/;
-		await expect(
-			section(page, "No cause named").getByTestId("detail-row").first(),
-		).toContainText(finding);
-		await expect(page.getByTestId("transcript-report")).not.toContainText(
-			finding,
-		);
-	},
-);
-
-Then('a refused query appears under "Not checked"', async ({ page }) => {
-	await expect(
-		section(page, "Not checked").getByTestId("detail-row").first(),
-	).not.toBeEmpty();
-});
-
-Given(
-	/^the run failed with "(.+)"$/,
-	async ({ page, unique }, _error: string) => {
-		await reportFrom(
-			page,
-			{ name: unique("BooklogrDbPoolExhausted"), session: "not-signed-in" },
-			failed,
-		);
-	},
-);
-
-const NOT_SIGNED_IN = /is not signed in|Not logged in/;
-
-Then(
-	`I read "No report", the agent's own error verbatim, that the alert still fires, and the conversation ends on the failure`,
-	async ({ page }) => {
-		await expect(section(page, "No report")).toContainText(
-			"The run failed before it reported.",
-		);
-		await expect(section(page, /^Run$/)).toContainText(NOT_SIGNED_IN);
-		await expect(page.getByTestId("header-firing")).toContainText("Firing");
-		await expect(page.getByTestId("transcript-end")).toContainText(
-			NOT_SIGNED_IN,
-		);
-	},
-);
-
-Then('the run strip offers "Retry"', async ({ page }) => {
-	await expect(page.getByTestId("run-strip-retry")).toHaveText("Retry");
-});
-
-Given("the run was stopped", async ({ page, unique }) => {
-	const made = await storedAlertCase(page, {
-		name: unique("StoppedRun"),
-		service: LIVE,
-		session: "live",
-	});
-	w(page).inc = made;
-	const running = await waitForRun(
-		page,
-		made.id,
-		(r) => r.status === "running",
-		"the live run",
-	);
-	// claude-agent-acp resumes (@prismalens/config harness.ts), so cancelling
-	// a real run here, rather than mocking the status, exercises the same
-	// resumable computation a reopened session relies on (#747).
-	const res = await page.request.post(`/api${threadPath(running.id)}/cancel`);
-	expect(res.ok(), await res.text()).toBe(true);
-	await waitForRun(
-		page,
-		made.id,
-		(r) => r.status === "cancelled",
-		"the stopped run",
-	);
-});
-
-Then(
-	'I read "No report" and when it was stopped, and the box offers to continue where the agent can reopen its session',
-	async ({ page }) => {
-		await expect(page.getByTestId("run-strip")).toContainText("stopped");
-		// A stopped run that can reopen its session continues to a report (R4.4); sending continues it.
-		await expect(page.getByTestId("composer-mode")).toHaveCount(0);
-		await expect(page.getByTestId("composer-send")).toBeVisible();
-		// The box is an editor now: its placeholder is its accessible name.
-		await expect(page.getByTestId("composer-input")).toHaveAttribute(
-			"aria-label",
-			/^Message /,
-		);
-	},
-);
-
-Given(
-	"the run failed after 9 minutes with findings in the conversation",
-	async ({ page, unique }) => {
-		await reportFrom(
-			page,
-			{ name: unique("BooklogrQueueLag"), session: "failure" },
-			failed,
-		);
-	},
-);
-
-Then(
-	'I read "No report" and "The run failed before it reported.", and the conversation keeps what the run did',
-	async ({ page }) => {
-		// The fake fails seconds in, not nine minutes; what it ran stays in the conversation.
-		await expect(section(page, "No report")).toContainText(
-			"The run failed before it reported.",
-		);
-		// The fake's 401 is a provider stop (#1171): its own line ends the conversation, said once,
-		// with no "Failed" end beside it (#1193, sheet §10).
-		await expect(page.getByTestId("node-provider_blocked")).toContainText(
-			"API key was rejected",
-		);
-		await expect(page.getByTestId("transcript-end")).toHaveCount(0);
-		await expect(page.getByTestId("transcript-tools").first()).toBeVisible();
-	},
-);
-
-Given(
-	"a phone at 390 px and INC-1's report names a cause",
-	async ({ page, unique }) => {
-		await page.setViewportSize({ width: 390, height: 844 });
-		await reportFrom(
-			page,
-			{ name: unique("PaymentsCheckoutErrorRate"), session: "cause" },
-			finished,
-		);
-	},
-);
-
-Then(
-	"without scrolling I see the conclusion, its summary and its first step",
-	async ({ page }) => {
-		// On a phone the panel is a sheet over the page; the first screen is the page under it.
-		await page.goto(`/incidents/${inc(page).id}/conversation`);
-		await expect(page.getByTestId("run-details")).toHaveCount(0);
-		const report = page.getByTestId("transcript-report");
-		await expect(report).toContainText("likely cause");
-		await expect(report).toContainText(
-			"Checkout's provider call has no timeout since 7f3c2a1",
-		);
-		await expect(report).toBeInViewport();
-		await expect(report.getByTestId("report-stop")).toBeInViewport();
-	},
-);
-
-Then(
-	'"Export" sits in the header\'s menu, beside the run',
-	async ({ page }) => {
-		await expectExport(page);
-	},
-);
-
-// --- Agent not signed in --------------------------------------------------------------
-
-Given(
-	"Claude Code is installed and not signed in",
-	async ({ page, agents }) => {
-		agents.install(["claude-agent-acp"], "not-signed-in");
-		const res = await page.request.patch("/api/settings/harness", {
-			data: { harness: "claude-code" },
-		});
-		expect(res.ok(), await res.text()).toBe(true);
-	},
-);
-
-When("a run starts on it", async ({ page, unique }) => {
-	const made = await storedAlertCase(page, {
-		name: unique("ClaudeNotSignedIn"),
-		service: LIVE,
-	});
-	w(page).inc = made;
-});
-
-Then("the run fails", async ({ page }) => {
-	await waitForRun(
-		page,
-		inc(page).id,
-		(r) => r.status === "failed",
-		"the failed run",
-	);
-});
-
-Then(
-	/^the Conversation's end line and the Report tab show "(.+)" verbatim$/,
-	async ({ page }, _words: string) => {
-		await page.goto(`/incidents/${inc(page).id}/conversation`);
-		await expect(page.getByTestId("transcript-end")).toContainText(
-			/is not signed in|Not logged in/,
-		);
-		await openReport(page);
-		await expect(section(page, /^Run$/)).toContainText(NOT_SIGNED_IN);
-	},
-);
-
-Then("no screen says PrismaLens will sign in for me", async ({ page }) => {
-	const promise = /PrismaLens (will|can) sign|sign you in|we('| wi)ll sign/i;
-	await page.goto(`/incidents/${inc(page).id}/conversation`);
-	await expect(page.getByTestId("incident-header")).toBeVisible();
-	expect(await page.locator("main, body").first().innerText()).not.toMatch(
-		promise,
-	);
-});

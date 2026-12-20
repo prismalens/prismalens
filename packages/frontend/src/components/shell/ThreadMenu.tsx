@@ -327,12 +327,7 @@ export function useThreadCtx(
 
 /** The thread's absolute link, where its route lives. */
 export function threadUrl(t: MenuThread): string {
-	const l = threadLink(t);
-	const path =
-		l.to === "/threads/$id"
-			? `/threads/${l.params.id}`
-			: `/incidents/${l.params.id}/conversation?thread=${l.search.thread}`;
-	return `${window.location.origin}${path}`;
+	return `${window.location.origin}/threads/${t.id}`;
 }
 
 /** The ⋯ trigger and its kit menu (220 px, down from the trigger). */

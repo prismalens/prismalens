@@ -256,14 +256,12 @@ export class PushService
 		if (!row) throw new PushNotFoundError("No such notification.");
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: row.investigationId },
-			select: { id: true, incidentId: true, archivedAt: true },
+			select: { id: true, archivedAt: true },
 		});
 		const url =
 			!run || run.archivedAt
 				? "/"
-				: run.incidentId
-					? `/incidents/${run.incidentId}/conversation?thread=${run.id}`
-					: `/threads/${run.id}${row.askId ? `?ask=${encodeURIComponent(row.askId)}` : ""}`;
+				: `/threads/${run.id}${row.askId ? `?ask=${encodeURIComponent(row.askId)}` : ""}`;
 		const body =
 			row.kind === "ask_refused"
 				? "A thread needs approval."

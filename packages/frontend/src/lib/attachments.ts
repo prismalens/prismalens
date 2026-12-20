@@ -95,14 +95,6 @@ export async function downscaleImage(file: File): Promise<File> {
 	return file;
 }
 
-/** Multipart, so the shared client's JSON content type stays off this one call. */
-export function uploadAttachment(
-	incidentId: string,
-	file: File,
-): Promise<Attachment> {
-	return uploadTo(`/api/incidents/${incidentId}/attachments`, file);
-}
-
 /** A thread's file: owned by its run, or by the draft key before the run exists (#1020). */
 export function uploadThreadAttachment(
 	owner: { runId: string } | { draftKey: string },

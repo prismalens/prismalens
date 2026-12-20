@@ -5,13 +5,12 @@ Feature: Shell and Back
 
   Background:
     Given a paired browser at 1440 px
-    And incident INC-1 "BooklogrApiLatencyP99High" on service "Booklogr API" with one alert
 
   Scenario: The sidebar keeps the thread list across Home and Triggers
-    Given I start a run on INC-1 for the thread list
+    Given I start a chat for the thread list
     When I open the app
     Then the sidebar shows the threads with Search, New thread and Settings as icons and no Projects or Triggers door
-    And the sidebar lists INC-1
+    And the sidebar lists my chat
     When I open Triggers
     Then Triggers is current, the page offers schedules, and the sidebar keeps the threads
 
@@ -25,13 +24,13 @@ Feature: Shell and Back
     Then the new service lists that folder as its code
 
   Scenario: Settings keeps the app's sidebar and Back returns to where I was
-    Given I am on INC-1's conversation
+    Given I am on my chat
     When I open Settings
     Then the page lists the settings sections beside the app's own sidebar
     When I press "Back"
-    Then I am on INC-1's conversation
+    Then I am on my chat
     When I open Settings and press Escape
-    Then I am on INC-1's conversation
+    Then I am on my chat
 
   Scenario: Shortcuts live in tooltips and the help sheet
     When I hover Search in the sidebar

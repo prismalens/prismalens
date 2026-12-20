@@ -268,7 +268,7 @@ describe("PushService", () => {
 		expect(words.body).toBe("A thread needs your answer.");
 		expect(JSON.stringify(words)).not.toContain(INCIDENT_TEXT);
 		expect(JSON.stringify(words)).not.toContain("rm -rf");
-		expect(words.url).toBe(`/incidents/${inv.incidentId}/conversation?thread=${inv.id}`);
+		expect(words.url).toBe(`/threads/${inv.id}?ask=${askId}`);
 	});
 
 	it.each([
@@ -291,7 +291,7 @@ describe("PushService", () => {
 		["finding_ready", "A thread finished."],
 		["run_failed", "A thread failed."],
 	] as const)(
-		"words %s for an incident run with fixed privacy-safe copy and preserves its url",
+		"words %s for an incident run with fixed privacy-safe copy and links its thread and any ask",
 		async (kind, expectedBody) => {
 			const push = new PushService(prisma);
 			const inv = await run();
@@ -308,7 +308,7 @@ describe("PushService", () => {
 			expect(words).toMatchObject({
 				title: "PrismaLens",
 				body: expectedBody,
-				url: `/incidents/${inv.incidentId}/conversation?thread=${inv.id}`,
+				url: `/threads/${inv.id}${askId ? `?ask=${askId}` : ""}`,
 			});
 			const serialized = JSON.stringify(words);
 			expect(serialized).not.toContain(INCIDENT_TEXT);

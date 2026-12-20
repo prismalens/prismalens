@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { isIncidentOpen } from "@prismalens/contracts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
@@ -16,7 +15,6 @@ import { ServiceCodeSection } from "@/components/services/ServiceCodeSection";
 import { ServiceDependenciesSection } from "@/components/services/ServiceDependenciesSection";
 import { ServiceDetailSkeleton } from "@/components/services/ServiceDetailSkeleton";
 import { ServiceFormDialog } from "@/components/services/ServiceFormDialog";
-import { ServiceIncidentsSection } from "@/components/services/ServiceIncidentsSection";
 import { ServiceInvestigationsSection } from "@/components/services/ServiceInvestigationsSection";
 import { ServiceTelemetrySection } from "@/components/services/ServiceTelemetrySection";
 import { ServiceWorkspaceSection } from "@/components/services/ServiceWorkspaceSection";
@@ -57,8 +55,6 @@ export const Route = createFileRoute("/_authenticated/services/$id/")({
 
 /** A service record is a leaf; Back leaves it for wherever you came from. */
 const inServiceRecord = (pathname: string) => pathname.startsWith("/services/");
-
-const DAY = 86_400_000;
 
 /**
  * One service, one page (study-v3 §7, decision 1): what a run reads and what
@@ -101,11 +97,6 @@ function ServicePage() {
 		enabled: !!service,
 	});
 	const { data: integrations = [] } = useServiceIntegrations(id);
-	const { data: incidents } = useQuery(
-		orpc.incidents.list.queryOptions({
-			input: { serviceId: id, limit: 100 },
-		}),
-	);
 	const removeDep = useRemoveServiceDependency();
 	const queryClient = useQueryClient();
 	usePageTitle(service ? `${service.name}, Services` : "Services");
@@ -156,11 +147,6 @@ function ServicePage() {
 		);
 	}
 
-	const rows = incidents?.data ?? [];
-	const open = rows.filter((i) => isIncidentOpen(i.status)).length;
-	const recent = rows.filter(
-		(i) => Date.now() - new Date(i.triggeredAt).getTime() < 30 * DAY,
-	).length;
 	const backHref = backTarget(inServiceRecord, "/services");
 	const ctx: ServiceCtx = {
 		open: () => {},
@@ -239,13 +225,6 @@ function ServicePage() {
 					{service.description && (
 						<p className="text-body text-text-1">{service.description}</p>
 					)}
-					<p
-						className="mt-1 text-meta text-text-2 tabular-nums"
-						data-testid="service-summary"
-					>
-						{open === 1 ? "1 incident open" : `${open} incidents open`},{" "}
-						{recent} in 30 days.
-					</p>
 					<div className="mt-8">
 						<ServiceCodeSection service={service} />
 						<ServiceTelemetrySection
@@ -262,10 +241,6 @@ function ServicePage() {
 							metadata={service.metadata}
 						/>
 						<ServiceWorkspaceSection serviceId={id} />
-						<ServiceIncidentsSection
-							incidents={rows}
-							total={incidents?.pagination.total ?? rows.length}
-						/>
 					</div>
 				</div>
 			</div>

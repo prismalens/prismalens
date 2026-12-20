@@ -26,7 +26,6 @@ export const INVESTIGATION_ID = "d0111111-1111-4111-8111-111111111111";
 /** The demo seed's second investigation — for navigating between two of them. */
 export const SECOND_INVESTIGATION_ID = "d0222222-2222-4222-8222-222222222222";
 export const RUN_ID = "e0111111-1111-4111-8111-111111111111";
-export const DETAIL_URL = `/incidents/b0111111-1111-4111-8111-111111111111/conversation?thread=${INVESTIGATION_ID}`;
 
 interface StreamSourceDouble {
 	url: string;

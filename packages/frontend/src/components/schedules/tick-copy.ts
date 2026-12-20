@@ -20,7 +20,7 @@ export interface TickLine {
 	/** The closed-set status the row shows with the kit Status (#1101). */
 	status: StatusKind;
 	text: string;
-	link: { kind: "run" | "incident"; id: string; label: string } | null;
+	link: { kind: "run"; id: string; label: string } | null;
 }
 
 const runs = (n: number, overflow: boolean) =>
@@ -119,17 +119,6 @@ export function tickLine(
 			status: "stopped",
 			text: `${late}${lower("Stopped")}`,
 			link: open,
-		};
-	if (r.incidentId)
-		return {
-			tone: "warn",
-			status: "done",
-			text: `${late}${lower(`Found a likely cause: INC-${r.incidentNumber}`)}`,
-			link: {
-				kind: "incident",
-				id: r.incidentId,
-				label: `Open INC-${r.incidentNumber}`,
-			},
 		};
 	const answer = firstLine(r.summary);
 	return {

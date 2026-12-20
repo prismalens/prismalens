@@ -28,26 +28,17 @@ Feature: Agent and model picker
     When I open the access chip
     Then the popover lists Codex's three modes with "Ask always" first and ticked
 
-
-  # #1020: what Send does reads above the box; the other actions are under "/".
-  Scenario: The box says what the next message asks for
-    When I pick Codex and open a new run's draft
-    Then the box's action reads "Investigate" and "/" offers "/ask" alone
-    When I pick "/ask" under "/"
-    Then the box's one send control is the arrow and its placeholder reads "Ask about this incident"
-
   Scenario: A chip changes only this run, never Settings
     Given OpenCode and Codex are checked and Settings names OpenCode
     When on a new run's draft I pick Codex's "GPT-5.6" and "High" effort in the box
     Then Settings still names OpenCode, with no model or effort for Codex
-    And the box still reads "GPT-5.6" and "High" after I open Services and come back
-    When I press "Investigate" in the box
+    When I send a message from the box
     Then the run asks for Codex, "gpt-5.6" and "high", and keeps them on the run
 
   Scenario: One model has one name, and a training tier says so
     Given OpenCode offers "Claude Sonnet 5.5" and "DeepSeek V4.1 Flash (free)"
     When I choose "Claude Sonnet 5.5"
-    Then the picker's chip, the Settings row and the box on an incident all read "Claude Sonnet 5.5"
+    Then the picker's chip, the Settings row and the box on Home all read "Claude Sonnet 5.5"
     And "DeepSeek V4.1 Flash (free)" carries the warning "Trains on your prompts" and the picker ticks one model by its name, with no Default row
 
   Scenario: Rows carry their maker's mark, each tile holds its agent's models, Starred holds favourites across agents

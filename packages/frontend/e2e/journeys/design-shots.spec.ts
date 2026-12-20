@@ -6,15 +6,8 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
-import { threadPath } from "@prismalens/contracts/thread-paths";
 import { test } from "../steps/fixtures";
-import {
-	ensureService,
-	LIVE,
-	storedAlertCase,
-	visit,
-	waitForRun,
-} from "../steps/product";
+import { ensureService, LIVE, visit } from "../steps/product";
 import { designChat, fresh as it, waitForChat } from "./design-chat";
 
 /**
@@ -125,130 +118,6 @@ test("ordinary thread and composer shots", async ({ page, agents }) => {
 		}
 	}
 });
-test("design shots", async ({ page, agents }) => {
-	mkdirSync(OUT, { recursive: true });
-	agents.install(["claude-agent-acp"], "claude");
-	let res = await page.request.post("/api/settings/harness/check", {
-		data: { id: "claude-code" },
-	});
-	expect(res.ok(), await res.text()).toBe(true);
-	res = await page.request.patch("/api/settings/harness", {
-		data: {
-			harness: "claude-code",
-			models: { "claude-code": "claude-sonnet-5-5" },
-			efforts: { "claude-code": "high" },
-		},
-	});
-	expect(res.ok(), await res.text()).toBe(true);
-
-	const done = await storedAlertCase(page, {
-		name: "BooklogrApiLatencyP99High",
-		service: LIVE,
-		severity: "critical",
-		session: "success",
-	});
-	await waitForRun(
-		page,
-		done.id,
-		(r) => r.status === "completed",
-		"the done run",
-	);
-	const live = await storedAlertCase(page, {
-		name: "BooklogrCacheMissSpike",
-		service: LIVE,
-		severity: "warning",
-		session: "live",
-	});
-	await waitForRun(
-		page,
-		live.id,
-		(r) => r.status === "running",
-		"the live run",
-	);
-	// A reportless run stopped by the operator: both verbs act on it (#673 w59).
-	const stopped = await storedAlertCase(page, {
-		name: "BooklogrQueueLag",
-		service: LIVE,
-		severity: "warning",
-		session: "live",
-	});
-	const halt = await waitForRun(
-		page,
-		stopped.id,
-		(r) => r.status === "running",
-		"the run to stop",
-	);
-	expect(
-		(await page.request.post(`/api${threadPath(halt.id)}/cancel`)).ok(),
-	).toBe(true);
-	await waitForRun(
-		page,
-		stopped.id,
-		(r) => r.status === "cancelled",
-		"the stopped run",
-	);
-
-	for (const size of SIZES) {
-		await page.setViewportSize({ width: size.width, height: size.height });
-		for (const t of size.themes) {
-			await theme(page, t);
-			const tag = `${size.width}-${t}`;
-			await visit(page, `/incidents/${live.id}/conversation`);
-			await shot(page, `overview-live-${tag}`);
-			await visit(page, `/incidents/${live.id}/conversation`);
-			await expect(page.getByTestId("transcript")).toBeVisible();
-			await shot(page, `conversation-live-${tag}`);
-			await visit(page, `/incidents/${done.id}/conversation`);
-			await expect(page.getByTestId("transcript-end")).toBeVisible();
-			await shot(page, `conversation-done-${tag}`);
-			await visit(page, `/incidents/${done.id}/conversation`);
-			await expect(page.getByTestId("report-answer")).toBeVisible();
-			await shot(page, `report-${tag}`);
-			await visit(page, `/incidents/${done.id}/conversation?thread=new`);
-			await expect(page.getByTestId("run-page")).toHaveAttribute(
-				"data-draft",
-				"",
-			);
-			// This incident has a report, so the draft opens on Ask.
-			await expect(page.getByTestId("composer-mode")).toHaveAttribute(
-				"data-mode",
-				"ask",
-			);
-			await shot(page, `conversation-draft-ask-${tag}`);
-			await page.getByTestId("composer-input").fill("/");
-			await expect(page.getByTestId("composer-slash")).toBeVisible();
-			await shot(page, `picker-verbs-${tag}`);
-			await page.getByTestId("composer-slash-investigate").click();
-			await expect(page.getByTestId("composer-send")).toBeVisible();
-			await shot(page, `conversation-draft-investigate-${tag}`);
-			await visit(page, `/incidents/${stopped.id}/conversation`);
-			// One way to send: no mode above the box, the placeholder says it.
-			await expect(page.getByTestId("composer-input")).toHaveAttribute(
-				"placeholder",
-				/^Message /,
-			);
-			await expect(page.getByTestId("composer-mode")).toHaveCount(0);
-			await shot(page, `conversation-stopped-${tag}`);
-			await visit(page, `/incidents/${done.id}/conversation?thread=new`);
-			await expect(page.getByTestId("run-page")).toHaveAttribute(
-				"data-draft",
-				"",
-			);
-			for (const [chip, menu, name] of [
-				["agent-picker", "agent-picker-list", "picker-models"],
-				["effort-chip", "effort-menu", "picker-effort"],
-				["access-chip", "access-menu", "picker-permissions"],
-			] as const) {
-				await page.getByTestId(chip).click();
-				await expect(page.getByTestId(menu)).toBeVisible();
-				await shot(page, `${name}-${tag}`);
-				await page.keyboard.press("Escape");
-				await expect(page.getByTestId(menu)).toBeHidden();
-			}
-		}
-	}
-});
-
 /** The usage row prompts for a choice on a fresh install. */
 async function freshTelemetry(page: Page) {
 	await page.route("**/api/settings/telemetry", (route) =>

@@ -20,7 +20,6 @@ export const action = define.behaviour({
 		"checkpoint-cleared",
 		"checkpoint-fresh-attempt",
 		"refreshes",
-		"investigate-once",
 		"submit-once",
 		"link-retry",
 		"saved-status",

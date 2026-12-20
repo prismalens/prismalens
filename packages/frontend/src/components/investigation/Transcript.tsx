@@ -263,7 +263,6 @@ function useGroupSteps(
  */
 export const Transcript = memo(function Transcript({
 	items,
-	incidentId,
 	cwd,
 	agent,
 	steps,
@@ -301,8 +300,7 @@ export const Transcript = memo(function Transcript({
 	/** Fork a new thread from this response; the row shows Fork only when it is set. */
 	onFork?: (itemKey: string) => void;
 	items: TranscriptItem[];
-	/** Null on a scheduled check no finding has linked yet (#979). */
-	incidentId: string | null;
+	incidentId?: string | null;
 	/** The run's workspace, shown as `repo/` (walk f16). */
 	cwd?: string | null;
 	agent: string;
@@ -620,7 +618,6 @@ export const Transcript = memo(function Transcript({
 				node: (
 					<TranscriptRow
 						item={item}
-						incidentId={incidentId}
 						cwd={cwd}
 						agent={agent}
 						runName={runName}
@@ -1158,7 +1155,6 @@ interface RowSteps {
 
 const TranscriptRow = memo(function TranscriptRow({
 	item,
-	incidentId,
 	cwd,
 	agent,
 	runName,
@@ -1188,7 +1184,6 @@ const TranscriptRow = memo(function TranscriptRow({
 	/** The thread's status when this is its standing end; its word labels a failure. */
 	endStatus?: StatusKind;
 	item: TranscriptItem;
-	incidentId: string | null;
 	cwd?: string | null;
 	agent: string;
 	runName?: string;
@@ -1490,7 +1485,6 @@ const TranscriptRow = memo(function TranscriptRow({
 								briefBy={briefBy}
 								briefFrom={briefFrom}
 								note={note}
-								incidentId={incidentId}
 								runId={runId}
 							/>
 						</Surface>
@@ -1561,16 +1555,6 @@ const TranscriptRow = memo(function TranscriptRow({
 									</span>
 								)}
 							</div>
-						)}
-						{incidentId && (
-							<Link
-								to="."
-								search={(s) => ({ ...s, panel: "summary" as const })}
-								className="inline-flex min-h-6 items-center self-start text-accent underline-offset-[3px] hover:underline"
-								data-testid="transcript-report-details"
-							>
-								Evidence and details
-							</Link>
 						)}
 						{item.hint && (
 							<span
@@ -1667,11 +1651,7 @@ const TranscriptRow = memo(function TranscriptRow({
 			return <OutcomeRow item={item} />;
 		case "node":
 			return (
-				<TranscriptNode
-					event={item.event}
-					runId={runId}
-					incidentId={incidentId}
-				/>
+				<TranscriptNode event={item.event} runId={runId} incidentId={null} />
 			);
 	}
 });
@@ -2025,7 +2005,6 @@ function OperatorMessage({
 	briefBy,
 	briefFrom,
 	note,
-	incidentId,
 	runId,
 	...slot
 }: {
@@ -2035,7 +2014,6 @@ function OperatorMessage({
 	briefBy: string;
 	briefFrom?: string;
 	note?: string;
-	incidentId: string | null;
 	runId?: string;
 } & ComponentPropsWithRef<"li">) {
 	const meta = useMessageMeta();
@@ -2125,13 +2103,7 @@ function OperatorMessage({
 					quotes={item.quotes}
 					references={item.references}
 					here={runId}
-					base={
-						incidentId
-							? `/api/incidents/${incidentId}/attachments`
-							: runId
-								? `/api/threads/${runId}/attachments`
-								: null
-					}
+					base={runId ? `/api/threads/${runId}/attachments` : null}
 				/>
 			</OwnClamp>
 			<CitedIn eventKey={itemEventKey(item.key)} />
