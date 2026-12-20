@@ -904,7 +904,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			skipReleasedBy: (hold: string) => hold,
 			restartLine: (text: string) => `You were answering: "${text}". Answer it.`,
 			followUp: {},
-			filesOf: (r: { id: string; incidentId: string | null }) => `/threads/${r.id}/attachments`,
 		},
 		// Alert runs only: this arm, heldReportRun and SKIP_REPORT_NOTE.
 		{
@@ -917,7 +916,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			skipReleasedBy: () => "Continue the investigation from your last step.",
 			restartLine: (text: string) => `You were acting on: "${text}". Carry on with it.`,
 			followUp: { kind: "continue" },
-			filesOf: (r: { id: string; incidentId: string | null }) => `/incidents/${r.incidentId}/attachments`,
 		},
 	];
 
@@ -1260,50 +1258,24 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(sent[2]).toBe(sent[0]);
 	}, 90_000);
 
-	/** A supervised first prompt carrying `file`: the composer's route, then an alert's Investigate. */
-	const FIRST_FILE = [
-		{
-			arm: "chat",
-			body: "PL-FILE-BODY-chat pods: 3\n",
-			start: async (text: string) => {
-				const draftKey = randomUUID();
-				const file = await pl.upload(`/threads/drafts/${draftKey}/attachments`, text, "notes");
-				const { investigationId } = await pl.api<{ investigationId: string }>("/threads", {
-					method: "POST",
-					body: {
-						subject: { kind: "none" },
-						text: "BooksSlow fake-session:provider-refuse-first",
-						accessLevel: "supervised",
-						attachments: [file.id],
-						draftKey,
-					},
-				});
-				return investigationId;
-			},
-			carries: ["BooksSlow"],
-		},
-		// Alert runs only.
-		{
-			arm: "alert report",
-			body: "PL-FILE-BODY-alert pods: 3\n",
-			start: async (text: string) => {
-				const incident = await pl.storedAlertCase("books-first-file", "BooksSlow fake-session:provider-refuse-first");
-				const file = await pl.upload(`/incidents/${incident.id}/attachments`, text, "notes");
-				await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised", attachments: [file.id] } });
-				const [run] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
-				return run.id;
-			},
-			carries: ["BooksSlow", "FIRING ALERT\n<<<ALERT_PAYLOAD", "THIS RUN"],
-		},
-	];
-
-	it.each(FIRST_FILE)("a refused first prompt with a text file goes again with its own prompt text and the file fenced once ($arm)", async ({ arm, body, start, carries }) => {
-		// Claude's system prompt holds the standing instructions, leaving THIS RUN in the turn.
+	it("a refused first chat prompt goes again with its own text and the file fenced once", async () => {
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "claude-code" } });
 		onTestFinished(async () => {
 			await pl.api("/settings/harness", { method: "PATCH", body: { harness: "auto" } });
 		});
-		const id = await start(body);
+		const body = "PL-FILE-BODY-chat pods: 3\n";
+		const draftKey = randomUUID();
+		const file = await pl.upload(`/threads/drafts/${draftKey}/attachments`, body, "notes");
+		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: {
+				subject: { kind: "none" },
+				text: "BooksSlow fake-session:provider-refuse-first",
+				accessLevel: "supervised",
+				attachments: [file.id],
+				draftKey,
+			},
+		});
 		const cut = await eventually(() => row(id), (r) => settled(r), "the first prompt to be refused", 30_000);
 		const marker = body.split(" ")[0] as string;
 
@@ -1311,20 +1283,15 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		await eventually(async () => promptsWith(marker), (p) => p.length === 2, "the first prompt to go again", 30_000);
 
 		const sent = promptsWith(marker);
-		// An alert takes a fresh context snapshot on resume. Only the initial run lists its read copies.
-		const prompt = (text: string) => arm === "chat" ? text : text
-			.replace(/^(  PrismaLens read this before the run, at )[\dT:.Z-]+\.$/m, "$1<time>.")
-			.replace(/^  Read copies are in \.prismalens\/runs\/[\da-f-]+\/ in your working directory \(read-only\):\n  - nothing was read\n/m, "")
-			.replace(/^(  WINDOW  [\dT:.Z-]+ \u2192 )[\dT:.Z-]+$/m, "$1<time>");
-		expect(prompt(sent[1] ?? "")).toBe(prompt(sent[0] ?? ""));
+		expect(sent[1]).toBe(sent[0]);
 		expect(sent[1]).toContain(`>>>\n${body}\n<<<END ATTACHMENT>>>`);
 		expect(sent[1]?.split("<<<END ATTACHMENT>>>").length - 1).toBe(1);
 		expect(sent[1]?.split("<<<ATTACHMENT").length - 1).toBe(1);
 		expect(sent[1]?.split(marker).length - 1).toBe(1);
-		expect(carries.filter((part) => !sent[1]?.includes(part))).toEqual([]);
+		expect(sent[1]).toContain("BooksSlow");
 	}, 90_000);
 
-	it.each(TURNS)("a refused follow-up to a stopped first turn goes again with the shared instructions once and its file again ($arm)", async ({ arm, start, followUp, filesOf }) => {
+	it.each(TURNS)("a refused follow-up to a stopped first turn goes again with the shared instructions once and its file again ($arm)", async ({ arm, start, followUp }) => {
 		// An agent with a system-prompt slot takes the instructions there; OpenCode takes them in its first prompt.
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
 		const { id } = await start("continue-shared");
@@ -1333,7 +1300,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		const instructions = `PL-SHARED-INSTR cite the runbook ${Date.now()}`;
 		await pl.api("/settings/agents/shared-set", { method: "PATCH", body: { instructions, instructionsFor: [done.harness] } });
 		try {
-			const file = await pl.upload(filesOf(done), "PL-CONT-FILE pods: 3\n", "notes");
+			const file = await pl.upload(`/threads/${id}/attachments`, "PL-CONT-FILE pods: 3\n", "notes");
 			const poison = `PL-POISON-continue-${arm.replace(" ", "-")}-${Date.now()}`;
 			await send(id, { text: `check the pods then ${poison}`, ...followUp, attachments: [file.id] });
 			const cut = await eventually(() => row(id), (r) => settled(r) && r.cutCause === "provider", "the follow-up to be refused", 30_000);

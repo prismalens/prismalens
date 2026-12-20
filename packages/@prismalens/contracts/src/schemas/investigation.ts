@@ -1201,7 +1201,7 @@ export const SendInvestigationMessageSchema = /* @__PURE__ */ lazySchema(() =>
 		mode: OperatorMessageModeSchema.default("queue"),
 		/** What the message asks for; on a live run it must match the live turn (#673 w59). */
 		kind: FollowUpKindSchema.optional(),
-		/** Uploaded with `POST /incidents/{id}/attachments` first. */
+		/** Uploaded with `POST /threads/{id}/attachments` first. */
 		attachments: AttachmentIdsSchema.optional(),
 		attachmentsAt: AttachmentPlacesSchema.optional(),
 		/** A finished run's follow-up may go to another agent or model; absent fields keep the run's. */

@@ -45,12 +45,11 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 	let dir: string;
 	let rows: Row[];
 	const prisma = {
-		incident: { findUnique: async () => ({ id: "i1" }) },
 		investigation: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
-				where.id === RUN || where.id === OTHER_RUN
+				where.id === OTHER_RUN
 					? { incidentId: null }
-					: where.id === INCIDENT_RUN
+					: where.id === INCIDENT_RUN || where.id === RUN
 						? { incidentId: "i1" }
 						: where.id === SCHEDULED_RUN
 							? { incidentId: null, scheduleId: "s1" }
@@ -108,8 +107,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 			delete: vi.fn(),
 		},
 	};
-	const service = () =>
-		new AttachmentsService(prisma as never, { create: vi.fn() } as never);
+	const service = () => new AttachmentsService(prisma as never);
 	const text = (body: string, name = "notes.txt") =>
 		new File([body], name, { type: "text/plain" });
 
@@ -125,7 +123,6 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 
 	it("keeps a draft's file under its key with no incident, then hands it to the run that starts with it", async () => {
 		const made = await service().uploadDraft(DRAFT, text("todo"));
-		expect(made.incidentId).toBeNull();
 		expect(rows[0]).toMatchObject({ draftKey: DRAFT, incidentId: null });
 		await service().checkDraft(DRAFT, [made.id]);
 		const [job] = await service().claimDraft(DRAFT, [made.id], RUN);
@@ -157,7 +154,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		expect(await file.body.text()).toBe("b");
 	});
 
-	it("serves sandboxed XML, inline images and only the linked incident's files over HTTP", async () => {
+	it("serves sandboxed XML, inline images and only the owning thread's files even on the same incident over HTTP", async () => {
 		const xml = await service().uploadForRun(
 			RUN,
 			new File(
@@ -170,7 +167,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 			RUN,
 			new File([PNG], "shot.png", { type: "image/png" }),
 		);
-		const existing = await service().upload("i1", text("before"));
+		const existing = await service().uploadForRun(INCIDENT_RUN, text("before"));
 		const handler = new OpenAPIHandler(
 			implement(threadsContract).router({
 				attachment: implement(threadsContract.attachment).handler(({ input }) =>
@@ -206,20 +203,20 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		}
 	});
 
-	it("refuses a run that is gone, and uses the linked incident for uploads", async () => {
+	it("refuses a run that is gone, and keeps uploads on the linked thread", async () => {
 		await expect(service().uploadForRun("nope", text("x"))).rejects.toThrow(
 			/not found/,
 		);
 		const added = await service().uploadForRun(INCIDENT_RUN, text("after"));
-		expect(added.incidentId).toBe("i1");
-		const sent = await service().forJob("i1", [added.id]);
+		expect(rows[0]).toMatchObject({ investigationId: INCIDENT_RUN, incidentId: null });
+		const sent = await service().forRun(INCIDENT_RUN, [added.id]);
 		expect(sent.map((item) => item.id)).toEqual([added.id]);
 	});
 
-	it("refuses a scheduled check with no incident yet, whose message route takes no files", async () => {
+	it("refuses a scheduled check whose message route takes no files", async () => {
 		await expect(
 			service().uploadForRun(SCHEDULED_RUN, text("x")),
-		).rejects.toThrow(/no incident yet/);
+		).rejects.toThrow(/scheduled run/);
 		expect(rows).toHaveLength(0);
 	});
 
@@ -250,13 +247,6 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		expect(tx.attachment.findMany).toHaveBeenCalledTimes(1);
 		expect(prisma.attachment.updateMany).not.toHaveBeenCalled();
 		expect(prisma.attachment.findMany).not.toHaveBeenCalled();
-	});
-
-	it("refuses a scheduled check with no incident yet, whose message route takes no files", async () => {
-		await expect(
-			service().uploadForRun(SCHEDULED_RUN, text("x")),
-		).rejects.toThrow(/no incident yet/);
-		expect(rows).toHaveLength(0);
 	});
 
 	it("keeps one row for the same bytes from one owner, and takes nothing for an empty list", async () => {

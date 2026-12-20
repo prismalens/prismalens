@@ -21,13 +21,7 @@ import {
 	SeveritySchema,
 } from "./common.js";
 import { MessageContextShape } from "./composer.js";
-import {
-	AttachmentIdsSchema,
-	AttachmentPlacesSchema,
-	AttachmentRefSchema,
-	RunChoiceSchema,
-	TurnCutSchema,
-} from "./investigation.js";
+import { RunChoiceSchema, TurnCutSchema } from "./investigation.js";
 import { MESSAGE_TEXT_MAX } from "./investigation-values.js";
 import { ServiceSchema } from "./service.js";
 import { AccessLevelSchema } from "./settings.js";
@@ -291,9 +285,6 @@ export const InvestigateIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		brief: z.string().trim().max(4000).optional(),
 		...RunChoiceSchema.shape,
-		/** Uploaded with `POST /incidents/{id}/attachments` first (R4.3). */
-		attachments: AttachmentIdsSchema.optional(),
-		attachmentsAt: AttachmentPlacesSchema.optional(),
 		/** The draft this send came from: deleted once the run is stored, when `draftRev` is current. */
 		draftScope: MessageContextShape.draftScope,
 		draftRev: MessageContextShape.draftRev,
@@ -303,54 +294,11 @@ export const InvestigateIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 /** A person's message that starts a chat run on the incident (#673). */
 export const ChatIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		/** Empty only with files; the route refuses a send with neither (`hasMessage`). */
 		text: z.string().trim().max(MESSAGE_TEXT_MAX),
 		...RunChoiceSchema.shape,
-		attachments: AttachmentIdsSchema.optional(),
-		attachmentsAt: AttachmentPlacesSchema.optional(),
 		...MessageContextShape,
 	}),
 );
-export const ATTACHMENT_TEXT_MAX_BYTES = 256 * 1024;
-
-export const UploadAttachmentSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		file: z.file(),
-	}),
-);
-
-export const AttachmentSchema = /* @__PURE__ */ lazySchema(() =>
-	AttachmentRefSchema.extend({
-		/** Null on a project, service or no-subject thread's file (#1020). */
-		incidentId: z.string().uuid().nullable(),
-		sha256: z.string(),
-		createdAt: DateStringSchema,
-	}),
-);
-export type Attachment = z.infer<typeof AttachmentSchema>;
-
-export const GetAttachmentSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		attachmentId: z.string().uuid(),
-	}),
-);
-/**
- * An attached file as served: only the four image types render inline, and
- * every response is sandboxed, so stored bytes never run in the app's origin.
- */
-export const ServedAttachmentSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		headers: z.object({
-			"content-disposition": z.string(),
-			"content-security-policy": z.string(),
-			"x-content-type-options": z.literal("nosniff"),
-		}),
-		body: z.file(),
-	}),
-);
-export type ServedAttachment = z.infer<typeof ServedAttachmentSchema>;
 export type InvestigateIncidentInput = z.infer<
 	typeof InvestigateIncidentSchema
 >;

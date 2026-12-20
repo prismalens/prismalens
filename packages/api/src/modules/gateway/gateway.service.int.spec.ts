@@ -895,8 +895,7 @@ describe("read tools for the coding agent (#848)", () => {
 
 	type AttachmentRow = {
 		id: string;
-		incidentId: string | null;
-		investigationId?: string;
+		investigationId: string;
 		name: string;
 		mimeType: string;
 		size: number;
@@ -905,7 +904,7 @@ describe("read tools for the coding agent (#848)", () => {
 	const attachmentRows: AttachmentRow[] = [
 		{
 			id: "att-1",
-			incidentId: "inc-1",
+			investigationId: RUN_A,
 			name: "app.log",
 			mimeType: "text/plain",
 			size: 20,
@@ -913,7 +912,7 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-2",
-			incidentId: "inc-1",
+			investigationId: RUN_A,
 			name: "graph.png",
 			mimeType: "image/png",
 			size: 4_000,
@@ -921,24 +920,15 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 		{
 			id: "att-big",
-			incidentId: "inc-1",
+			investigationId: RUN_A,
 			name: "big.log",
 			mimeType: "text/plain",
 			size: 32_004,
 			createdAt: new Date("2026-10-24T09:00:00Z"),
 		},
 		{
-			id: "att-own",
-			incidentId: null,
-			investigationId: RUN_A,
-			name: "notes.txt",
-			mimeType: "text/plain",
-			size: 9,
-			createdAt: new Date("2026-10-24T09:00:00Z"),
-		},
-		{
 			id: "att-other",
-			incidentId: "inc-9",
+			investigationId: FINISHED,
 			name: "other.log",
 			mimeType: "text/plain",
 			size: 14,
@@ -948,22 +938,17 @@ describe("read tools for the coding agent (#848)", () => {
 	function mocks(over: { run?: unknown } = {}) {
 		return {
 			attachment: {
-				findMany: vi.fn(async () =>
-					attachmentRows.filter((a) => a.incidentId === "inc-1"),
+				findMany: vi.fn(async ({ where }: { where: { investigationId: string } }) =>
+					attachmentRows.filter((a) => a.investigationId === where.investigationId),
 				),
 				findFirst: vi.fn(
 					async ({
 						where,
 					}: {
-						where: { id: string; incidentId?: string; investigationId?: string };
+						where: { id: string; investigationId: string };
 					}) =>
 						attachmentRows.find(
-							(a) =>
-								a.id === where.id &&
-								(where.incidentId
-									? a.incidentId === where.incidentId
-									: (a as { investigationId?: string }).investigationId ===
-										where.investigationId),
+							(a) => a.id === where.id && a.investigationId === where.investigationId,
 						) ?? null,
 				),
 			},
@@ -1554,12 +1539,11 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_attachments_list", () => {
-		it("lists the incident's attached files, newest first", async () => {
+		it("lists only the thread's attached files, newest first", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_attachments_list");
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
-				incident: 12,
 				attachments: [
 					{
 						id: "att-1",
@@ -1584,28 +1568,20 @@ describe("read tools for the coding agent (#848)", () => {
 					},
 				],
 			});
-			expect(m.attachment.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { incidentId: "inc-1" },
-					orderBy: { createdAt: "desc" },
-				}),
-			);
 		});
 
-		it("an incident with none gives an empty list", async () => {
+		it("a thread with none gives an empty list", async () => {
 			const m = mocks();
 			m.attachment.findMany.mockResolvedValueOnce([]);
 			const out = await use(m, "pl_attachments_list");
-			expect(out.value).toEqual({ incident: 12, attachments: [] });
+			expect(out.value).toEqual({ attachments: [] });
 		});
 
 		it("a run with no incident lists its own files, whatever its subject (#1024)", async () => {
 			const m = mocks({ run: { incident: null, serviceId: null, repositoryId: null } });
 			const out = await use(m, "pl_attachments_list");
 			expect(out.isError).toBe(false);
-			expect(m.attachment.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({ where: { investigationId: RUN_A } }),
-			);
+			expect(out.value.attachments).toMatchObject([{ id: "att-1" }, { id: "att-2" }, { id: "att-big" }]);
 		});
 	});
 
@@ -1628,7 +1604,7 @@ describe("read tools for the coding agent (#848)", () => {
 			rmSync(dir, { recursive: true, force: true });
 		});
 
-		it("returns the text of an attachment on the run's incident", async () => {
+		it("returns the text of an attachment on the thread", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_attachment_read", { id: "att-1" });
 			expect(out.isError).toBe(false);
@@ -1642,14 +1618,9 @@ describe("read tools for the coding agent (#848)", () => {
 				total: 21,
 				truncated: false,
 			});
-			expect(m.attachment.findFirst).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { id: "att-1", incidentId: "inc-1" },
-				}),
-			);
 		});
 
-		it("an attachment of another incident is not_found, and its file is not read", async () => {
+		it("an attachment of another thread is not_found, and its file is not read", async () => {
 			const out = await use(mocks(), "pl_attachment_read", { id: "att-other" });
 			expect(out.isError).toBe(true);
 			expect(out.value).toEqual(failure("not_found"));
@@ -1682,12 +1653,11 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a thread with no subject reads its own file, and no other run's (#1024)", async () => {
-			writeFileSync(join(dir, "data", "attachments", "att-own"), "own notes");
 			const none = { incident: null, serviceId: null, repositoryId: null };
-			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-own" });
+			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-1" });
 			expect(own.isError).toBe(false);
-			expect(own.value.text).toBe("own notes");
-			const other = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-1" });
+			expect(own.value.text).toBe("ERROR pool exhausted\n");
+			const other = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-other" });
 			expect(other.value).toEqual(failure("not_found"));
 		});
 
@@ -1748,7 +1718,7 @@ describe("read tools for the coding agent (#848)", () => {
 				const m = mocks();
 				m.attachment.findFirst.mockResolvedValueOnce({
 					id: "att-1",
-					incidentId: "inc-1",
+					investigationId: RUN_A,
 					name: "f",
 					mimeType,
 					size: 20,

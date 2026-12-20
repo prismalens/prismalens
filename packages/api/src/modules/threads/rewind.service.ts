@@ -708,10 +708,7 @@ export class RewindService {
 		const ids = (m.attachments ?? []).map((a) => a.id);
 		const files: JobAttachment[] = !ids.length
 			? []
-			: await (t.incidentId
-					? this.attachments.forJob(t.incidentId, ids)
-					: this.attachments.forRun(t.id, ids)
-				).catch(() => []);
+			: await this.attachments.forRun(t.id, ids).catch(() => []);
 		const context: JobMessageContext | undefined = await this.references
 			?.compose(
 				{

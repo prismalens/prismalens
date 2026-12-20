@@ -100,7 +100,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "Files attached to this thread",
 		describe: withRules(
-			"The files the operator attached to this run's incident, or to this thread when it has no incident, newest first: id, name, mime type, size in bytes and when. Read a text one with pl_attachment_read. Use it when the operator says they attached something.",
+			"The files the operator attached to this thread, newest first: id, name, mime type, size in bytes and when. Read a text one with pl_attachment_read. Use it when the operator says they attached something.",
 			"images, which the prompt already carries.",
 		),
 	}),

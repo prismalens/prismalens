@@ -23,12 +23,10 @@ export interface AttachmentItem {
 	at: string;
 }
 
-/** The files on the run's incident, or on the thread itself when it has none (#1020). */
+/** The files the operator attached to this thread. */
 export interface AttachmentsData {
 	/** Null when the run has nothing to read. */
-	list(
-		runId: string,
-	): Promise<{ incident?: number; attachments: AttachmentItem[] } | null>;
+	list(runId: string): Promise<{ attachments: AttachmentItem[] } | null>;
 	/** Null unless the attachment is the run's to read; `text` is null when its file is gone. */
 	read(
 		runId: string,

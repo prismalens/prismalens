@@ -9,7 +9,6 @@ import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { DraftsService } from "../composer/drafts.service.js";
 import type { IntegrationsService } from "../integrations/integrations.service.js";
-import type { AttachmentsService } from "../investigations/attachments.service.js";
 import type { InvestigationsService } from "../investigations/investigations.service.js";
 import type { ReferencesService } from "../references/references.service.js";
 import { IncidentsController } from "./incidents.controller.js";
@@ -124,7 +123,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 			dispatchService as unknown as DispatchService,
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -213,7 +211,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 			{} as unknown as DispatchService,
 			{} as unknown as IntegrationsService,
 			{} as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -303,7 +300,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			dispatchService as unknown as DispatchService,
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -344,7 +340,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 				resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
 			} as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -383,7 +378,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				dispatchService as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				{ ensureReady: vi.fn().mockResolvedValue({ ready: true }), resolveSelection } as unknown as HarnessService,
-				{} as unknown as AttachmentsService,
 				{ consume: async () => "none" } as unknown as DraftsService,
 				{ compose: async () => undefined, cite: async () => undefined } as unknown as ReferencesService,
 			);
@@ -413,7 +407,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
 				} as unknown as HarnessService,
-				{} as never,
 				{ consume } as never,
 				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
@@ -450,7 +443,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				dispatchService as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				ready(),
-				{} as never,
 				{ consume: async () => "none" } as never,
 				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
@@ -484,7 +476,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				dispatchService as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn() } as unknown as IntegrationsService,
 				ready(),
-				{} as never,
 				{ consume: async () => "none" } as never,
 				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
@@ -509,7 +500,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "codex", auto: true }),
 					ensureReady: vi.fn().mockResolvedValue({ ready: false, reason: "Codex: sign in needed" }),
 				} as unknown as HarnessService,
-				{} as never,
 				{ consume: async () => "none" } as never,
 				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
@@ -535,7 +525,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
 				} as unknown as HarnessService,
-				{} as never,
 				{ consume: async () => "none" } as never,
 				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
@@ -598,7 +587,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			dispatchService as unknown as DispatchService,
 			{ getIntegrationsForService: vi.fn() } as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -633,7 +621,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			dispatchService as unknown as DispatchService,
 			{} as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -674,7 +661,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				dispatchService as unknown as DispatchService,
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				harnessService as unknown as HarnessService,
-				{} as never,
 				{ consume } as never,
 				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
@@ -816,7 +802,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			dispatchService as unknown as DispatchService,
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -883,7 +868,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			dispatchService as unknown as DispatchService,
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -941,7 +925,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			dispatchService as unknown as DispatchService,
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -980,7 +963,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			{} as unknown as DispatchService,
 			{} as unknown as IntegrationsService,
 			{} as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -1046,7 +1028,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			{} as any,
 			{} as any,
 			{} as unknown as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -1104,7 +1085,6 @@ describe("IncidentsController - one-step Resolve (R1a)", () => {
 			{} as DispatchService,
 			{} as IntegrationsService,
 			{} as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -1262,7 +1242,6 @@ describe("IncidentsController - merge (#673 w37)", () => {
 			{} as DispatchService,
 			{} as IntegrationsService,
 			{} as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
@@ -1324,7 +1303,6 @@ describe("IncidentsController - runs as threads (#673)", () => {
 			{} as DispatchService,
 			{} as IntegrationsService,
 			{} as HarnessService,
-			{} as never,
 			{ consume: async () => "none" } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
