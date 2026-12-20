@@ -42,7 +42,6 @@ import type { SnapshotWindow } from "../../modules/integrations/source-query.js"
 import type { TelemetrySnapshot } from "../../modules/integrations/telemetry-snapshot.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
 import type { TimelineWrite } from "../../modules/timeline/timeline.service.js";
-import type { RestartFacts } from "./restart-recovery.js";
 
 export interface TurnInputWrite {
 	id: string;
@@ -280,12 +279,6 @@ export interface RunPorts {
 	/** Starts a new thread's generated title; never awaited, never throws (#1101). */
 	nameThread?(runId: string, harness: HarnessId, firstText: string): void;
 	getIncident(id: string): Promise<Record<string, unknown> | null>;
-	/** What happened on the incident while PrismaLens was stopped, for a restart's message (#981). */
-	restartAlerts?(
-		incidentId: string | null,
-		since: Date,
-		until: Date,
-	): Promise<RestartFacts["alerts"]>;
 	/**
 	 * The repos of the incident's service, then of each service its alerts name,
 	 * primary first. Not deduped. Empty means the run is unmapped.
@@ -297,7 +290,7 @@ export interface RunPorts {
 	): Promise<ResolvedConnector[]>;
 	/**
 	 * Host-assembled facts. Implemented by ContextPackService; null when the incident
-	 * does not exist. A service check passes its service and gets no prior incidents (#979).
+	 * does not exist.
 	 */
 	contextPack(subject: RunSubject): Promise<ContextPack | null>;
 	/** The pre-run fetch (#848 ruling 2026-10-24); each part is best effort and never fails the run. */

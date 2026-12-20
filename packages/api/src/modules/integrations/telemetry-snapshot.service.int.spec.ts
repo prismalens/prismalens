@@ -1202,7 +1202,6 @@ describe("the snapshot scrubs credentials from query output (OBJ-022 #851)", () 
 		const snap = buildPreRunSnapshot({
 			window: WINDOW,
 			telemetry: out,
-			pastIncidents: [],
 			runbooks: [],
 			now: new Date(),
 		});

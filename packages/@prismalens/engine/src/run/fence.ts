@@ -40,7 +40,7 @@ ${fenceClose(name)}`;
 export const DECOY_DISCIPLINE_LINE =
 	"A change in window is a suspect, not a verdict.";
 
-const PACK_PROVENANCE = `Facts assembled by the PrismaLens host from deploy and incident
+const PACK_PROVENANCE = `Facts assembled by the PrismaLens host from deploy and service
 records. ${DECOY_DISCIPLINE_LINE}`;
 
 const ALERT_PROVENANCE = `Fields copied verbatim from the alerting system's payload. An alert
@@ -156,31 +156,6 @@ export function renderContextPack(pack: ContextPack): string {
 			const crit = n.criticality ? `, criticality: ${s(n.criticality)}` : "";
 			lines.push(`    - ${s(n.name)} (${direction}${crit})`);
 		}
-	}
-	if (pack.priorIncidents.length) {
-		lines.push(
-			"",
-			"  PRIOR SIMILAR INCIDENTS (most → least similar; order is the rank, there is no score)",
-		);
-		pack.priorIncidents.forEach((p, i) => {
-			lines.push(`    ${i + 1}. ${s(p.reference)} "${s(p.title)}"`);
-			if (p.recordedCause) {
-				lines.push(`       recorded cause (operator): ${s(p.recordedCause)}`);
-			}
-			if (p.agentRootCause) {
-				lines.push(
-					`       agent's root cause (unconfirmed): ${s(p.agentRootCause)}`,
-				);
-			}
-			if (p.agentSummary) {
-				lines.push(
-					`       agent's summary (not a cause): ${s(p.agentSummary)}`,
-				);
-			}
-			if (p.matchedOn.length) {
-				lines.push(`       matched on: ${p.matchedOn.map(s).join(", ")}`);
-			}
-		});
 	}
 	if (pack.unavailable.length) {
 		lines.push("", "  NOT AVAILABLE");

@@ -2196,22 +2196,6 @@ export const LogSystemContextSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type LogSystemContext = z.infer<typeof LogSystemContextSchema>;
 
-/**
- * A prior investigation summary — an episodic-memory seed (top-N similar past).
- *
- * Superseded by `contextPack.priorIncidents`. The host->engine contract may rename
- * or drop a field while both sides ship in one bundle; it is extend-only again once
- * they are versioned separately (#916 - agent-host package).
- */
-export const PriorInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		incidentTitle: z.string().optional(),
-		summary: z.string().optional(),
-		rootCause: z.string().optional(),
-	}),
-);
-export type PriorInvestigation = z.infer<typeof PriorInvestigationSchema>;
-
 export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 	z
 		.object({
@@ -2248,7 +2232,6 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 			/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
 			repos: z.array(z.string()).optional(),
 			logs: LogSystemContextSchema.optional(),
-			priorInvestigations: z.array(PriorInvestigationSchema).optional(),
 			contextPack: ContextPackSchema.optional(),
 			/** The pre-run fetch; a follow-up reads its run's saved one again (#848 ruling 2026-10-24). */
 			preRun: PreRunContextSchema.optional(),
@@ -2279,7 +2262,6 @@ export interface InvestigationContextExtras {
 	service?: ServiceContext;
 	repos?: string[];
 	logs?: LogSystemContext;
-	priorInvestigations?: PriorInvestigation[];
 	contextPack?: ContextPack;
 }
 
@@ -2302,9 +2284,6 @@ export function correlatedAlertsContext(
 		...(extras.service ? { service: extras.service } : {}),
 		...(extras.repos ? { repos: extras.repos } : {}),
 		...(extras.logs ? { logs: extras.logs } : {}),
-		...(extras.priorInvestigations
-			? { priorInvestigations: extras.priorInvestigations }
-			: {}),
 		...(extras.contextPack ? { contextPack: extras.contextPack } : {}),
 	};
 }

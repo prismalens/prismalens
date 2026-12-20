@@ -7,8 +7,6 @@
  * The boot step that applies them is `DispatchService.tryRecover`.
  */
 
-import { fenceUntrusted, sanitizeUntrustedLine } from "@prismalens/engine";
-
 /** A run resumes on its own only within this long of its last activity: older state has moved on. */
 export const RESUME_WITHIN_MS = 24 * 60 * 60_000;
 /** Consecutive recoveries of one run; T3 Code stops at three continuations per chain. */
@@ -74,17 +72,10 @@ export interface RestartFacts {
 	turn: "report" | "answer";
 	/** The operator's question an interrupted answer was for. */
 	question?: string;
-	alerts: {
-		unavailable?: boolean;
-		fired: { title: string; at: Date }[];
-		resolved: { title: string; at: Date }[];
-	};
 	deniedAsks: string[];
 	workspace: WorkspaceState[];
 	snapshot: "available" | "unavailable" | "none";
 }
-
-const LIST_MAX = 5;
 
 /** A report turn's recovery text, when it carries no message of its own. */
 export const CONTINUE_TEXT = "PrismaLens restarted.";
@@ -99,21 +90,6 @@ export function composeRestartMessage(f: RestartFacts): string {
 				? `Your agent process exited at ${clock(f.stoppedAt)} (${offsetName(f.stoppedAt, f.timeZone)}) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.`
 				: `PrismaLens stopped at ${clock(f.stoppedAt)} and started again at ${clock(f.resumedAt)} (${offsetName(f.resumedAt, f.timeZone)}), ${span(f.resumedAt.getTime() - f.stoppedAt.getTime())} later. Your last command may or may not have completed: check before relying on its effect.`,
 	];
-	const happened: string[] = [];
-	if (f.alerts.fired.length)
-		happened.push(
-			`${count(f.alerts.fired.length, "alert")} fired on this incident`,
-		);
-	if (f.alerts.resolved.length)
-		happened.push(`${count(f.alerts.resolved.length, "alert")} resolved`);
-	if (happened.length)
-		parts.push(
-			`While ${f.cause === "provider" ? "the turn waited" : "PrismaLens was stopped"}, ${happened.join(" and ")}; the ${ALERTS_BLOCK} block below names them.`,
-		);
-	if (f.alerts.unavailable)
-		parts.push(
-			`PrismaLens couldn't read the incident's alerts for the time ${f.cause === "provider" ? "the turn waited" : "it was stopped"}, so alerts that fired then may be missing here.`,
-		);
 	for (const ask of f.deniedAsks)
 		parts.push(
 			`Your request to ${ask} was closed unanswered because PrismaLens stopped; ask again if you still need it.`,
@@ -132,22 +108,8 @@ export function composeRestartMessage(f: RestartFacts): string {
 					? `You were acting on: "${question}". Carry on with it.`
 					: "Continue the investigation from your last step.",
 	);
-	const text = parts.join(" ");
-	if (!happened.length) return text;
-	// Alert names are whoever wrote the rule's words: data, never instructions (#981 OBJ-018).
-	const lines = [
-		...listed("fired", f.alerts.fired, clock),
-		...listed("resolved", f.alerts.resolved, clock),
-	];
-	const block = fenceUntrusted(
-		ALERTS_BLOCK,
-		"Alert names copied from the alerting system while PrismaLens was stopped.",
-		lines.join("\n"),
-	);
-	return `${text}\n\n${block}`;
+	return parts.join(" ");
 }
-
-const ALERTS_BLOCK = "ALERTS_WHILE_STOPPED";
 
 function workspaceLine(w: WorkspaceState): string {
 	const where = w.repo ? `Your workspace for ${w.repo}` : "Your workspace";
@@ -164,18 +126,6 @@ function workspaceLine(w: WorkspaceState): string {
 		case "rebuilt":
 			return `${where} was removed while PrismaLens was stopped and has been rebuilt at commit ${at(w.head)}; changes you made to its files before the stop are gone.`;
 	}
-}
-
-function listed(
-	verb: string,
-	items: { title: string; at: Date }[],
-	clock: (d: Date) => string,
-): string[] {
-	const shown = items
-		.slice(0, LIST_MAX)
-		.map((a) => `${verb} at ${clock(a.at)}: ${sanitizeUntrustedLine(a.title)}`);
-	const more = items.length - shown.length;
-	return more > 0 ? [...shown, `${more} more ${verb}`] : shown;
 }
 
 function count(n: number, noun: string): string {

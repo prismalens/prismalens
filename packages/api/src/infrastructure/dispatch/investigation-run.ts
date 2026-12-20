@@ -541,7 +541,6 @@ async function runJobInternal(
 			const preRun = await gatherPreRun(ports.preRun, runId, workspace, {
 				window,
 				telemetry,
-				pastIncidents: contextPack?.priorIncidents ?? [],
 				checkoutsSkipped: workspace.checkoutsSkipped,
 				signal: io.signal,
 			});
@@ -815,7 +814,6 @@ async function gatherPreRun(
 	input: {
 		window: SnapshotWindow;
 		telemetry: Promise<TelemetrySnapshot | null>;
-		pastIncidents: ContextPack["priorIncidents"];
 		checkoutsSkipped: CheckoutSkipped[];
 		signal: AbortSignal;
 	},
@@ -829,7 +827,6 @@ async function gatherPreRun(
 			window: input.window,
 			telemetry: telemetry?.sources ?? [],
 			notConfigured: telemetry?.notConfigured ?? [],
-			pastIncidents: input.pastIncidents,
 			runbooks: runbooks.entries,
 			...(runbooks.skipped ? { runbooksSkipped: runbooks.skipped } : {}),
 			...(telemetry
@@ -1447,10 +1444,9 @@ async function runFollowUp(
 			resume.restart &&
 			(resume.restart.cause !== "provider" || resume.restart.toolRan)
 				? composeRestartMessage(
-						await restartFacts(
+						restartFacts(
 							resume,
 							restartAt,
-							data.incidentId,
 							await ports.events(id),
 							await observeWorkspace(workspace.repos, existed),
 							!ports.preRun || !data.incidentId
@@ -1458,7 +1454,6 @@ async function runFollowUp(
 								: context.preRun?.state === "unavailable"
 									? "unavailable"
 									: "available",
-							ports,
 						),
 					)
 				: null;
@@ -3655,17 +3650,14 @@ async function gitIn(dir: string, args: string[]): Promise<string | null> {
 	}
 }
 
-async function restartFacts(
+function restartFacts(
 	resume: NonNullable<InvestigationJobData["resume"]>,
 	resumedAt: Date,
-	incidentId: string | null,
 	events: readonly CanonicalEvent[],
 	workspace: WorkspaceState[],
 	snapshot: RestartFacts["snapshot"],
-	ports: RunPorts,
-): Promise<RestartFacts> {
+): RestartFacts {
 	const restart = resume.restart as NonNullable<typeof resume.restart>;
-	// The message says "while PrismaLens was stopped", so the window opens at the stop.
 	const stoppedAt = new Date(restart.stoppedAt);
 	const asks = new Map<string, string>();
 	const denied: string[] = [];
@@ -3678,13 +3670,6 @@ async function restartFacts(
 				),
 			);
 	}
-	const alerts = (await ports
-		.restartAlerts?.(incidentId, stoppedAt, resumedAt)
-		.catch(() => null)) ?? {
-		unavailable: true,
-		fired: [],
-		resolved: [],
-	};
 	return {
 		...(restart.cause && restart.cause !== "restart"
 			? { cause: restart.cause }
@@ -3697,7 +3682,6 @@ async function restartFacts(
 		(resume.kind !== "continue" || resume.text !== CONTINUE_TEXT)
 			? { question: resume.text }
 			: {}),
-		alerts,
 		deniedAsks: [...new Set(denied)],
 		workspace,
 		snapshot,
