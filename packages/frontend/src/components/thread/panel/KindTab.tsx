@@ -103,13 +103,7 @@ function IncidentKind({ context }: { context: Of<"incident"> }) {
 			<PanelSection id="incident" title="Incident">
 				<Rows>
 					<Row term="Incident">
-						<Link
-							to="/incidents/$id/conversation"
-							params={{ id: incident.id }}
-							className="hover:underline"
-						>
-							INC-{incident.number} {incident.title}
-						</Link>
+						INC-{incident.number} {incident.title}
 					</Row>
 					<Row term="Severity">
 						<Mark

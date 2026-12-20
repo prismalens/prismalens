@@ -6,7 +6,7 @@ Feature: Shell and Back
 
   Background:
     Given a paired browser at 1440 px
-    And incident INC-1 "BooklogrApiLatencyP99High" on service "Booklogr API" with one alert
+    And the Booklogr API service exists
 
   Scenario: Back from a service
     When I open Services, then "booklogr-api", and press the chevron

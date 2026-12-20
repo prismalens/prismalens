@@ -7,7 +7,6 @@ export const incidents = define.area({
 	id: "incidents",
 	label: "Incidents: an incident's record and its investigations",
 	roots: [
-		"packages/frontend/src/routes/_authenticated/incidents",
 		"packages/frontend/src/components/incidents",
 		"packages/frontend/src/components/ai",
 		"packages/api/src/modules/incidents",
@@ -17,7 +16,7 @@ export const incidents = define.area({
 
 export const run = define.area({
 	id: "incidents/run",
-	label: "An investigation's run page: its tools, its report and retries",
+	label: "Run status, tools and report details",
 	roots: ["packages/frontend/src/components/run"],
 });
 

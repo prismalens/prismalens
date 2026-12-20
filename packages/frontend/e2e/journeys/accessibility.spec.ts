@@ -7,13 +7,6 @@ import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { hideQueryDevtools, setTheme } from "./live-stream-fixtures";
 
-/** The demo storm incident PRISMALENS_SEED_DEMO seeds on every stack. */
-const DEMO_INCIDENT =
-	"/incidents/b0111111-1111-4111-8111-111111111111/conversation";
-/** Demo incident #3 has alerts but no investigation runs, so it opens on a new conversation. */
-const DEMO_INCIDENT_NO_RUN =
-	"/incidents/b0333333-3333-4333-8333-333333333333/conversation";
-
 /**
  * Known and not yet fixed, so a new violation still fails: a model row is a
  * role="option" holding its star button (a listbox redesign, not a small fix).
@@ -61,18 +54,6 @@ test.describe("Accessibility at 1440, dark", () => {
 		await setTheme(page, "dark");
 	});
 
-	test("the conversation has no serious or critical axe violations", async ({
-		page,
-	}) => {
-		test.slow();
-		// The box and its chips live on Conversation (#673); a draft shows all three.
-		await page.goto(`${DEMO_INCIDENT}?thread=new`);
-		await expect(page.getByTestId("docked-composer")).toBeVisible({
-			timeout: 15_000,
-		});
-		expect(await blocking(page, "conversation")).toEqual([]);
-	});
-
 	test("Home, the picker, an ordinary thread and Settings have no serious or critical axe violations", async ({
 		page,
 		agents,
@@ -118,16 +99,5 @@ test.describe("Accessibility at 1440, dark", () => {
 			picker: [],
 			settings: [],
 		});
-	});
-
-	test("an incident record has no serious or critical axe violations", async ({
-		page,
-	}) => {
-		await page.goto(DEMO_INCIDENT_NO_RUN);
-		await expect(page.getByTestId("run-page")).toBeVisible({
-			timeout: 15_000,
-		});
-		const found = await blocking(page, "record");
-		expect(found).toEqual([]);
 	});
 });

@@ -364,48 +364,6 @@ test("B6: a commit on the detached worktree shows its tip and offers a branch th
 		.screenshot({ path: `${SHOTS}/b-06-docked-place.png` });
 });
 
-test("B7: the incident conversation page has a visible panel toggle that opens the panel", async ({
-	page,
-}) => {
-	await page.goto(
-		`${sim.url}/incidents/${fixture.incident}/conversation?thread=${fixture.incidentThread}`,
-	);
-	const toggle = page
-		.getByTestId("incident-header")
-		.getByTestId("panel-toggle");
-	await expect(toggle).toBeVisible();
-	await expect(toggle).toHaveAttribute("aria-expanded", "false");
-	await toggle.click();
-	await expect(page.getByTestId("thread-panel")).toBeVisible();
-	await expect(toggle).toHaveCount(0);
-	await expect(
-		page.getByTestId("thread-panel").getByTestId("panel-toggle"),
-	).toHaveAttribute("aria-expanded", "true");
-	await shot(page, "07", "incident-toggle");
-});
-
-test("B8: at phone width the incident toggle and the open-with split stay reachable", async ({
-	page,
-}) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto(
-		`${sim.url}/incidents/${fixture.incident}/conversation?thread=${fixture.incidentThread}`,
-	);
-	await expect(
-		page.getByTestId("incident-header").getByTestId("panel-toggle"),
-	).toBeInViewport();
-	await shot(page, "08", "phone-incident");
-	await openThread(page);
-	// A phone carries the box behind the header's Details button (#1101 cat 21).
-	await page.getByRole("button", { name: "Details" }).first().click();
-	const chevron = page.getByTestId("details-open-with").first();
-	await chevron.scrollIntoViewIfNeeded();
-	await expect(chevron).toBeInViewport();
-	await chevron.click();
-	await expect(page.getByTestId("menu-openIn.system")).toBeVisible();
-	await shot(page, "08", "phone");
-});
-
 test("B9: a send from Home and from a project never loops a render", async ({
 	page,
 }) => {

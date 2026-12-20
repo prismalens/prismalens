@@ -85,13 +85,8 @@ describe("thread rows (#1020)", () => {
 		).toBe(words);
 	});
 
-	it("links each subject to its own page", () => {
-		expect(threadLink(row({ incidentId: "i1" }))).toEqual({
-			to: "/incidents/$id/conversation",
-			params: { id: "i1" },
-			search: { thread: "t1" },
-		});
-		// A schedule's thread opens on the thread page; the schedule run route redirects there.
+	it("opens each run on its own thread", () => {
+		expect(threadLink(row({ incidentId: "i1" }))).toEqual({ to: "/threads/$id", params: { id: "t1" } });
 		expect(threadLink(row({ scheduleId: "s1" }))).toEqual({ to: "/threads/$id", params: { id: "t1" } });
 		expect(threadLink(row())).toEqual({
 			to: "/threads/$id",

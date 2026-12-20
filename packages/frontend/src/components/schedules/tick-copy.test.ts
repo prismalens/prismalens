@@ -38,13 +38,8 @@ describe("tickLine (#979)", () => {
 		}
 	});
 
-	it("says what a run found, and links its incident", () => {
+	it("describes completed, failed and running checks", () => {
 		expect(tickLine(tick({ run: run() }), fmt)).toMatchObject({ tone: "ok", text: "Nothing wrong found" });
-		expect(tickLine(tick({ run: run({ incidentId: "i", incidentNumber: 41 }) }), fmt)).toMatchObject({
-			tone: "warn",
-			text: "Found a likely cause: INC-41",
-			link: { kind: "incident", id: "i", label: "Open INC-41" },
-		});
 		expect(tickLine(tick({ run: run({ status: "failed", error: "the agent stopped responding" }) }), fmt)).toMatchObject({
 			tone: "bad",
 			text: "Failed: the agent stopped responding",

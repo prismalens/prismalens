@@ -25,7 +25,6 @@ import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedThreadsIndexRouteImport } from './routes/_authenticated/threads/index'
 import { Route as AuthenticatedThreadsIdRouteImport } from './routes/_authenticated/threads/$id'
 import { Route as AuthenticatedThreadsNewRouteImport } from './routes/_authenticated/threads/new'
-import { Route as AuthenticatedIncidentsIdConversationRouteImport } from './routes/_authenticated/incidents/$id/conversation'
 import { Route as AuthenticatedServicesIdIndexRouteImport } from './routes/_authenticated/services/$id/index'
 import { Route as AuthenticatedSchedulesIdRunsRunIdRouteImport } from './routes/_authenticated/schedules/$id_.runs.$runId'
 
@@ -114,12 +113,6 @@ const AuthenticatedThreadsNewRoute = AuthenticatedThreadsNewRouteImport.update({
   path: '/threads/new',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
-const AuthenticatedIncidentsIdConversationRoute =
-  AuthenticatedIncidentsIdConversationRouteImport.update({
-    id: '/incidents/$id/conversation',
-    path: '/incidents/$id/conversation',
-    getParentRoute: () => AuthenticatedRoute,
-  } as any)
 const AuthenticatedServicesIdIndexRoute =
   AuthenticatedServicesIdIndexRouteImport.update({
     id: '/services/$id/',
@@ -149,7 +142,6 @@ export interface FileRoutesByFullPath {
   '/services/': typeof AuthenticatedServicesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/threads/': typeof AuthenticatedThreadsIndexRoute
-  '/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
   '/services/$id/': typeof AuthenticatedServicesIdIndexRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -168,7 +160,6 @@ export interface FileRoutesByTo {
   '/services': typeof AuthenticatedServicesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/threads': typeof AuthenticatedThreadsIndexRoute
-  '/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
   '/services/$id': typeof AuthenticatedServicesIdIndexRoute
   '/schedules/$id/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -190,7 +181,6 @@ export interface FileRoutesById {
   '/_authenticated/services/': typeof AuthenticatedServicesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/threads/': typeof AuthenticatedThreadsIndexRoute
-  '/_authenticated/incidents/$id/conversation': typeof AuthenticatedIncidentsIdConversationRoute
   '/_authenticated/services/$id/': typeof AuthenticatedServicesIdIndexRoute
   '/_authenticated/schedules/$id_/runs/$runId': typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -212,7 +202,6 @@ export interface FileRouteTypes {
     | '/services/'
     | '/settings/'
     | '/threads/'
-    | '/incidents/$id/conversation'
     | '/services/$id/'
     | '/schedules/$id/runs/$runId'
   fileRoutesByTo: FileRoutesByTo
@@ -231,7 +220,6 @@ export interface FileRouteTypes {
     | '/services'
     | '/settings'
     | '/threads'
-    | '/incidents/$id/conversation'
     | '/services/$id'
     | '/schedules/$id/runs/$runId'
   id:
@@ -252,7 +240,6 @@ export interface FileRouteTypes {
     | '/_authenticated/services/'
     | '/_authenticated/settings/'
     | '/_authenticated/threads/'
-    | '/_authenticated/incidents/$id/conversation'
     | '/_authenticated/services/$id/'
     | '/_authenticated/schedules/$id_/runs/$runId'
   fileRoutesById: FileRoutesById
@@ -378,13 +365,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedThreadsNewRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
-    '/_authenticated/incidents/$id/conversation': {
-      id: '/_authenticated/incidents/$id/conversation'
-      path: '/incidents/$id/conversation'
-      fullPath: '/incidents/$id/conversation'
-      preLoaderRoute: typeof AuthenticatedIncidentsIdConversationRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/services/$id/': {
       id: '/_authenticated/services/$id/'
       path: '/services/$id'
@@ -428,7 +408,6 @@ interface AuthenticatedRouteChildren {
   AuthenticatedSchedulesIndexRoute: typeof AuthenticatedSchedulesIndexRoute
   AuthenticatedServicesIndexRoute: typeof AuthenticatedServicesIndexRoute
   AuthenticatedThreadsIndexRoute: typeof AuthenticatedThreadsIndexRoute
-  AuthenticatedIncidentsIdConversationRoute: typeof AuthenticatedIncidentsIdConversationRoute
   AuthenticatedServicesIdIndexRoute: typeof AuthenticatedServicesIdIndexRoute
   AuthenticatedSchedulesIdRunsRunIdRoute: typeof AuthenticatedSchedulesIdRunsRunIdRoute
 }
@@ -445,8 +424,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSchedulesIndexRoute: AuthenticatedSchedulesIndexRoute,
   AuthenticatedServicesIndexRoute: AuthenticatedServicesIndexRoute,
   AuthenticatedThreadsIndexRoute: AuthenticatedThreadsIndexRoute,
-  AuthenticatedIncidentsIdConversationRoute:
-    AuthenticatedIncidentsIdConversationRoute,
   AuthenticatedServicesIdIndexRoute: AuthenticatedServicesIdIndexRoute,
   AuthenticatedSchedulesIdRunsRunIdRoute:
     AuthenticatedSchedulesIdRunsRunIdRoute,

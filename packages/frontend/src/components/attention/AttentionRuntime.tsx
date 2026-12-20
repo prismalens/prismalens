@@ -30,21 +30,8 @@ const RENEW_MS = 25_000;
 
 const THREAD_PATH = /^\/threads\/([0-9a-f-]{36})(?:\/|$)/i;
 
-const ID = /^[0-9a-f-]{36}$/i;
-
-/** The thread open on screen: its own page, or an incident's conversation with it (#1101 cat 4). */
-export function threadOnScreen(
-	pathname: string,
-	search?: { thread?: unknown },
-): string | null {
-	const own = THREAD_PATH.exec(pathname)?.[1];
-	if (own) return own;
-	const inv = search?.thread;
-	return /^\/incidents\/[^/]+\/conversation\/?$/.test(pathname) &&
-		typeof inv === "string" &&
-		ID.test(inv)
-		? inv
-		: null;
+export function threadOnScreen(pathname: string): string | null {
+	return THREAD_PATH.exec(pathname)?.[1] ?? null;
 }
 
 function focusMain() {
@@ -115,11 +102,7 @@ function useBadge(n: number) {
 
 export function AttentionRuntime() {
 	const viewing = useRouterState({
-		select: (s) =>
-			threadOnScreen(
-				s.location.pathname,
-				s.location.search as { thread?: unknown },
-			),
+		select: (s) => threadOnScreen(s.location.pathname),
 	});
 
 	const needs = useNeedsYouCount();

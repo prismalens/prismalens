@@ -6,7 +6,6 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { overviewSteps, RunOverview } from "./RunDetailsPanel";
 import { RunStrip } from "./RunStrip";
 import {
 	codeLine,
@@ -192,7 +191,7 @@ describe("toolTurns, toolsStatus, and toolsWord (#848)", () => {
 	});
 });
 
-describe("overviewSteps and RunOverview component (#848)", () => {
+describe("RunStrip tools and retry", () => {
 	let container: HTMLDivElement | null = null;
 	let root: ReturnType<typeof createRoot> | null = null;
 
@@ -209,73 +208,6 @@ describe("overviewSteps and RunOverview component (#848)", () => {
 			container = null;
 			root = null;
 		}
-	});
-
-	it("maps each ToolsStatus to the right overview step labels and tones", () => {
-		const reached = overviewSteps({
-			snapshot: "Saved",
-			code: "1 repo",
-			agent: "Claude",
-			status: { state: "reached", firstAt: "2026-10-10T12:00:00Z" },
-		});
-		expect(reached.find((s) => s.name === "Tools")).toMatchObject({
-			text: "Connected",
-			tone: "ok",
-		});
-		expect(reached.find((s) => s.name === "Model")).toMatchObject({
-			text: "Used a tool",
-			tone: "ok",
-		});
-
-		const notReached = overviewSteps({
-			snapshot: "Saved",
-			code: "1 repo",
-			agent: "Claude",
-			status: { state: "not-reached" },
-		});
-		expect(notReached.find((s) => s.name === "Tools")).toMatchObject({
-			text: "Not connected",
-			tone: "warn",
-		});
-		expect(notReached.find((s) => s.name === "Model")).toMatchObject({
-			text: "Did not get them",
-			tone: "warn",
-		});
-	});
-
-	it("renders the tools status without a hint when tools did not reach", async () => {
-		const turns = toolTurns([
-			{
-				kind: "harness_tools",
-				turn: "first",
-				connected: false,
-				calls: [],
-			} as never,
-		]);
-		const status = toolsStatus(turns, {
-			loading: false,
-			error: false,
-			live: false,
-		});
-		const steps = overviewSteps({
-			snapshot: "Saved",
-			code: "1 repo",
-			agent: "GitHub Copilot",
-			status,
-		});
-
-		await act(async () => {
-			root?.render(<RunOverview steps={steps} status={status} turns={turns} />);
-		});
-
-		const statusEl = container?.querySelector(
-			'[data-testid="run-tools-status"]',
-		);
-		expect(statusEl?.textContent).toBe("Did not reach the model");
-
-		expect(
-			container?.querySelector('[data-testid="run-tools-hint"]'),
-		).toBeNull();
 	});
 
 	it("renders RunStrip showing run-strip-tools only when tools chip is provided", async () => {

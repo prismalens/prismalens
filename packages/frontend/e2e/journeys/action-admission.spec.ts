@@ -6,24 +6,10 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import {
-	detail,
-	LIVE,
-	storedAlertCase,
-	visit,
-	waitForRun,
-} from "../steps/product";
+import { visit } from "../steps/product";
 import { fixtureRepo, openMakeService } from "./fresh-workspace";
 
-async function investigateAgain(page: Page) {
-	// The loading header is replaced when the report arrives, closing an open menu.
-	await expect(page.getByTestId("transcript-report")).toBeVisible();
-	await page.getByTestId("header-more").click();
-	await page.getByTestId("menu-investigateAgain").click();
-}
-
-/** Counts POSTs to `match` and holds the ones `hold` names until `release`. */
-function holdPosts(
+function _holdPosts(
 	page: Page,
 	match: (url: URL) => boolean,
 	hold: (url: URL) => boolean,
@@ -52,7 +38,7 @@ function holdPosts(
  * A second POST is counted as soon as it is seen. If none arrives, the list is
  * copied after `quietMs`, so an unguarded second activation fails the count.
  */
-async function postedQuiet(
+async function _postedQuiet(
 	posts: string[],
 	quietMs: number,
 ): Promise<string[]> {
@@ -88,130 +74,6 @@ async function removeProject(page: Page, repoId: string, serviceName: string) {
 }
 
 test.describe("action admission", () => {
-	test("a reported incident's Investigate again from the header and then the palette sends one run request @behaviour:action#investigate-once", async ({
-		page,
-		unique,
-	}) => {
-		test.setTimeout(120_000);
-		const made = await storedAlertCase(page, {
-			name: unique("InvestigateOnce"),
-			service: LIVE,
-			session: "success",
-		});
-		const run = await waitForRun(
-			page,
-			made.id,
-			(r) => r.status === "completed",
-			"the reported run",
-		);
-		await visit(page, `/incidents/${made.id}/conversation?thread=${run.id}`);
-		const held = holdPosts(
-			page,
-			(url) => url.pathname === `/api/incidents/${made.id}/investigate`,
-			() => true,
-		);
-		await held.ready;
-		const path = `/api/incidents/${made.id}/investigate`;
-		await investigateAgain(page);
-		await expect.poll(() => held.posts.length).toBe(1);
-		expect(held.settled).toEqual([]);
-		await page.getByTestId("incident-header").focus();
-		await page.keyboard.press("Control+k");
-		const paletteAgain = page.getByTestId(
-			"palette-surface-action-investigateAgain",
-		);
-		await expect(paletteAgain).toBeVisible();
-		await paletteAgain.scrollIntoViewIfNeeded();
-		await paletteAgain.click({ force: true });
-		const seen = await postedQuiet(held.posts, 2_000);
-		expect(seen).toHaveLength(1);
-		expect(seen).toEqual([path]);
-		expect(held.settled).toEqual([]);
-		held.release();
-		await expect.poll(() => held.settled.slice()).toEqual([path]);
-		expect(held.posts).toEqual([path]);
-		await expect
-			.poll(async () => (await detail(page, made.id)).investigations?.length)
-			.toBe(2);
-		await waitForRun(
-			page,
-			made.id,
-			(r) => r.status === "completed",
-			"the repeat run to finish",
-		);
-	});
-
-	test("a second incident's Investigate again proceeds while the first incident's run is held @behaviour:action#other-target", async ({
-		page,
-		unique,
-	}) => {
-		test.setTimeout(180_000);
-		const first = await storedAlertCase(page, {
-			name: unique("InvestigateHeld"),
-			service: LIVE,
-			session: "success",
-		});
-		const second = await storedAlertCase(page, {
-			name: unique("InvestigateOther"),
-			service: LIVE,
-			session: "success",
-		});
-		const firstRun = await waitForRun(
-			page,
-			first.id,
-			(r) => r.status === "completed",
-			"the first reported run",
-		);
-		await waitForRun(
-			page,
-			second.id,
-			(r) => r.status === "completed",
-			"the second reported run",
-		);
-		const held = holdPosts(
-			page,
-			(url) => /\/api\/incidents\/[^/]+\/investigate$/.test(url.pathname),
-			(url) => url.pathname === `/api/incidents/${first.id}/investigate`,
-		);
-		await held.ready;
-		await visit(
-			page,
-			`/incidents/${first.id}/conversation?thread=${firstRun.id}`,
-		);
-		await investigateAgain(page);
-		await expect.poll(() => held.posts.length).toBe(1);
-		const other = await page.context().newPage();
-		await visit(other, `/incidents/${second.id}/conversation`);
-		await investigateAgain(other);
-		await expect
-			.poll(() => held.settled.slice())
-			.toEqual([`/api/incidents/${second.id}/investigate`]);
-		expect(held.posts).toEqual([
-			`/api/incidents/${first.id}/investigate`,
-			`/api/incidents/${second.id}/investigate`,
-		]);
-		await expect
-			.poll(async () => (await detail(page, second.id)).investigations?.length)
-			.toBe(2);
-		expect((await detail(page, first.id)).investigations?.length).toBe(1);
-		held.release();
-		await expect
-			.poll(async () => (await detail(page, first.id)).investigations?.length)
-			.toBe(2);
-		await waitForRun(
-			page,
-			first.id,
-			(r) => r.status === "completed",
-			"the repeat run to finish",
-		);
-		await waitForRun(
-			page,
-			second.id,
-			(r) => r.status === "completed",
-			"the repeat run to finish",
-		);
-	});
-
 	test("Enter in the service name and a click on Make service send one create, and the button stays pending until it settles @behaviour:action#submit-once", async ({
 		page,
 	}) => {

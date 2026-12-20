@@ -1,34 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { expect, type Page } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
 	THREAD_RECORDS_PATH,
 	threadPath,
 } from "@prismalens/contracts/thread-paths";
-import { Given, Then, When } from "./fixtures";
-import { type Made, QUIET, storedAlertCase, visit } from "./product";
-
-interface World {
-	inc?: Made;
-	/** Incidents a scene made, by role. */
-	named: Record<string, Made>;
-}
-const worlds = new WeakMap<Page, World>();
-const w = (page: Page): World => {
-	let x = worlds.get(page);
-	if (!x) {
-		x = { named: {} };
-		worlds.set(page, x);
-	}
-	return x;
-};
-const inc = (page: Page): Made => {
-	const i = w(page).inc;
-	if (!i) throw new Error("no incident was made for this scenario");
-	return i;
-};
-// --- First run ------------------------------------------------------------------
+import { Given, Then } from "./fixtures";
+import { visit } from "./product";
 
 Given("a paired browser on a workspace with no incidents", async ({ page }) => {
 	// Settings, Danger zone, Reset data: the product's own way to an empty workspace.
@@ -92,33 +71,3 @@ Then(
 		await expect(page.getByTestId("settings-title")).toHaveText("Agents");
 	},
 );
-
-When("I open an incident's Conversation", async ({ page, unique }) => {
-	const made = await storedAlertCase(page, {
-		name: unique("NoAgent"),
-		service: QUIET,
-		quiet: true,
-	});
-	// The box lives on Conversation (#673); with no run it opens on the draft.
-	await visit(page, `/incidents/${made.id}/conversation`);
-});
-
-Then(
-	'the box reads "No coding agent on this machine" with the install line, and "Investigate" is withheld',
-	async ({ page }) => {
-		const box = page.getByTestId("docked-composer");
-		await expect(box).toContainText("No coding agent on this machine");
-		await expect(box).toContainText("Install one:");
-		await expect(box.getByTestId("composer-send")).toBeDisabled();
-	},
-);
-
-// --- Incident page ----------------------------------------------------------------
-
-Given("INC-1 is Triggered with no run yet", async ({ page, unique }) => {
-	w(page).inc = await storedAlertCase(page, {
-		name: unique("BandAction"),
-		service: QUIET,
-		quiet: true,
-	});
-});

@@ -28,10 +28,8 @@ describe("linkCandidates (#1024)", () => {
 		]);
 	});
 
-	it("identifies INC-7 as an incident candidate", () => {
-		expect(linkCandidates("Check INC-7 for details")).toEqual([
-			{ kind: "incident", text: "INC-7" },
-		]);
+	it("leaves case numbers as plain text", () => {
+		expect(linkCandidates("Check INC-7 for details")).toEqual([]);
 	});
 
 	it("includes duplicates only once in candidate list", () => {

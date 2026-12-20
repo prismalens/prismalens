@@ -13,7 +13,6 @@ import { hideQueryDevtools } from "./live-stream-fixtures";
  * which is all `data-desktop` keys on; Chromium has no window-controls overlay
  * here, so the controls' box is the fallback in tokens.css.
  */
-const INCIDENT_ID = "b0111111-1111-4111-8111-111111111111";
 /** TITLEBAR_HEIGHT in packages/desktop/src/chrome.ts, and `--header-h`. */
 const ROW_H = 44;
 /** tokens.css's fallback widths: the overlay controls off macOS, the traffic lights on it. */
@@ -32,9 +31,7 @@ async function open(page: Page, path: string, platform?: "win32" | "darwin") {
 			window.prismalensDesktop = { platform: p, setTheme: () => {} };
 		}, platform);
 	await page.goto(path);
-	const header = page
-		.locator('[data-testid="incident-header"], [data-testid="page-header"]')
-		.first();
+	const header = page.locator('[data-testid="page-header"]').first();
 	await expect(header).toBeVisible({ timeout: 15_000 });
 	return header;
 }
@@ -64,7 +61,7 @@ function underControls(page: Page, box: { left: number; right: number }) {
 
 // The desktop window's minWidth is 800 (packages/desktop/src/main.ts).
 for (const width of [800, 1024, 1440]) {
-	for (const path of [`/incidents/${INCIDENT_ID}/conversation`, "/settings"]) {
+	for (const path of ["/services", "/settings"]) {
 		test(`the title row sits above ${path} at ${width}px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			const header = await open(page, path, "win32");

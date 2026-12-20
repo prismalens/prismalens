@@ -21,10 +21,7 @@ import {
 	LIVE,
 	setFirstRunDone,
 	sidewaysFaults,
-	storedAlertCase,
-	storedEventCase,
 	visit,
-	waitForRun,
 	windowScrollFaults,
 } from "../steps/product";
 import { designChat, fresh as it } from "./design-chat";
@@ -179,7 +176,7 @@ const shownFacts = (page: Page) =>
 	page.evaluate((places) => {
 		const thread = (href: string | null) =>
 			href
-				? /\/(?:threads|investigations|incidents)\/([^/?#]+)/.exec(href)?.[1]
+				? /\/(?:threads|investigations)\/([^/?#]+)/.exec(href)?.[1]
 				: undefined;
 		const out: ShownFact[] = [];
 		for (const el of Array.from(
@@ -242,7 +239,7 @@ const shownFacts = (page: Page) =>
 					thread(
 						el
 							.closest("li, [role=listitem]")
-							?.querySelector("a[href*='/threads/'], a[href*='/incidents/']")
+							?.querySelector("a[href*='/threads/']")
 							?.getAttribute("href") ?? null,
 					) ??
 					thread(location.pathname) ??
@@ -611,7 +608,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 		await page.keyboard.press("Escape");
 	}
 
-	// One service, then many incidents with long names, a failed and a live run.
+	// A single service before the long list.
 	await ensureService(page, {
 		name: "checkout-api-eu-west-payments-gateway-v2",
 		displayName: "Checkout API EU West Payments Gateway v2",
@@ -648,43 +645,8 @@ it("design coverage matrix", async ({ page, agents }) => {
 		expect(p.getByTestId("transcript")).toBeVisible(),
 	);
 	await shoot("chats-home", "/new", home);
-	for (let i = 0; i < 42; i++)
-		await page.request.post("/api/incidents", {
-			data: {
-				title:
-					i % 3 === 0
-						? `Checkout latency p99 above 2s for EU customers on the payments gateway after deploy ${i}`
-						: `Incident ${i} queue lag`,
-			},
-		});
-	const failed = await storedAlertCase(page, {
-		name: "BooklogrWorkerCrashLoopWithAVeryLongAlertNameForTruncation",
-		service: LIVE,
-		severity: "high",
-		session: "failure",
-	});
-	await waitForRun(page, failed.id, (r) => r.status === "failed", "failed");
-	const done = await storedAlertCase(page, {
-		name: "BooklogrApiLatencyP99High",
-		service: LIVE,
-		severity: "critical",
-		session: "success",
-	});
-	await waitForRun(page, done.id, (r) => r.status === "completed", "done");
-	const live = await storedAlertCase(page, {
-		name: "BooklogrCacheMissSpike",
-		service: LIVE,
-		severity: "warning",
-		session: "live",
-	});
-	await waitForRun(page, live.id, (r) => r.status === "running", "live");
-
 	await shoot("new", "/new", home);
 
-	const hookId = await storedEventCase(page);
-	await shoot("webhook-thread", `/incidents/${hookId}/conversation`, (p) =>
-		expect(p.getByTestId("draft-known")).toBeVisible(),
-	);
 	const asking = await designChat(
 		page,
 		"Check the payments backlog fake-session:ask",
@@ -789,31 +751,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 	expect((await page.request.post(`/api${runningChat}/cancel`)).ok()).toBe(
 		true,
 	);
-	// A thread with a run opens on its transcript, which ends on the report (#1020).
-	await shoot("finished", `/incidents/${done.id}/conversation`, (p) =>
-		expect(p.getByTestId("transcript-report")).toBeVisible(),
-	);
-	await shoot(
-		"incident-panel",
-		`/incidents/${done.id}/conversation`,
-		async (p) => {
-			await p.getByTestId("transcript-report-details").click();
-			await expect(p.getByTestId("run-details-summary")).toBeVisible();
-		},
-	);
-	// With the panel closed, as the acceptance test asks: the panel shot above leaves it open.
-	await shoot("failed", `/incidents/${failed.id}/conversation`, async (p) => {
-		await expect(p.getByTestId("run-page")).toBeVisible();
-		// The remembered panel renders deferred (#1130), so it can show after the page does.
-		const close = p
-			.getByTestId("run-details-close")
-			.or(p.getByTestId("run-details").getByTestId("panel-toggle"));
-		await close.waitFor({ timeout: 3000 }).then(
-			() => close.click(),
-			() => {},
-		);
-		await expect(p.getByTestId("run-details-summary")).toBeHidden();
-	});
 	// A provider stop on a real run (#1101): the dock above the box, Limited or Blocked.
 	for (const [session, state, name] of [
 		["limit-mid-turn", "resuming", "PaymentsLimitMidTurn"],
@@ -846,8 +783,12 @@ it("design coverage matrix", async ({ page, agents }) => {
 	for (const t of THEMES) {
 		await theme(page, t);
 		await page.setViewportSize({ width: DESK.w, height: DESK.h });
-		await visit(page, `/incidents/${done.id}/conversation`);
-		await page.getByTestId("header-more").click();
+		await visit(page, firstChat);
+		await page
+			.getByTestId("thread-page")
+			.getByTestId("thread-menu")
+			.first()
+			.click();
 		await shotHere(`menu-action-${DESK.w}-${t}`);
 		await page.keyboard.press("Escape");
 		const row = page.getByTestId("thread-row").first();
@@ -860,20 +801,14 @@ it("design coverage matrix", async ({ page, agents }) => {
 	await theme(page, "dark");
 	await page.setViewportSize({ width: DESK.w, height: DESK.h });
 	// The live run as frames, then with reduced motion.
-	const again = await storedAlertCase(page, {
-		name: "BooklogrFramesSpike",
-		service: LIVE,
-		severity: "warning",
-		session: "live",
-	});
-	await visit(page, `/incidents/${again.id}/conversation`);
+	await visit(page, runningChat);
 	for (let i = 0; i < 5; i++) {
 		await page.screenshot({ path: join(OUT, `frames-live-${i + 1}.png`) });
 		await page.waitForTimeout(300);
 	}
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.reload();
-	await expect(page.getByTestId("run-page")).toBeVisible();
+	await expect(page.getByTestId("thread-page")).toBeVisible();
 	await page.waitForTimeout(500);
 	await page.screenshot({ path: join(OUT, "frames-live-reduced.png") });
 

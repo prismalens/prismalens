@@ -209,7 +209,6 @@ export const FIRST_PAINT = { timeout: 15_000 };
 
 /** The frame each route paints first; the first match wins. */
 const FRAMES: [RegExp, string][] = [
-	[/^\/incidents\/[^/?]+/, "incident-record-frame"],
 	[/^\/(new)?(\?|$)/, "home"],
 	[/^\/threads\/[^/?]+/, "thread-page"],
 	[/^\/threads/, "threads-page"],

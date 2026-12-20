@@ -18,7 +18,6 @@ import {
 	it,
 	vi,
 } from "vitest";
-import { DockedComposer } from "@/components/investigation/DockedComposer";
 import { loadEditorKit } from "@/components/thread/composer/editor/load-kit";
 import {
 	getEditor,
@@ -28,7 +27,6 @@ import { NewThread } from "@/components/thread/NewThread";
 
 const h = vi.hoisted(() => ({
 	harness: {} as unknown,
-	record: {} as Record<string, unknown>,
 	start: vi.fn(async () => ({ investigationId: "run-1" })),
 }));
 
@@ -55,11 +53,7 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 		isLoading: false,
 	}),
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
+vi.mock("@/lib/api/hooks", () => ({}));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: h.start }),
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
@@ -109,18 +103,6 @@ vi.mock("@/lib/api/hooks/use-drafts-orpc", async (importOriginal) => ({
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useCompactThread: () => ({ mutate: vi.fn() }),
 }));
-vi.mock("@/components/incidents/record-context", () => ({
-	useIncidentRecord: () => h.record,
-}));
-vi.mock("@/components/incidents/run-facts", () => ({
-	useRunAgentModel: () => ({ agent: "OpenCode", model: "m" }),
-	runEffort: () => null,
-	runNumber: () => 1,
-	runElapsed: () => 0,
-	runTimed: () => false,
-	modelSource: () => "the agent's own",
-	runAccessLine: () => null,
-}));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -153,32 +135,6 @@ const agent = (
 		},
 	}) as unknown as HarnessStatus;
 
-const investigate = vi.fn(async () => {});
-
-function incidentRecord() {
-	return {
-		draft: true,
-		draftText: "look",
-		draftChoice: {},
-		setDraftText: vi.fn(),
-		setDraftChoice: vi.fn(),
-		runs: [],
-		liveRun: null,
-		incident: { id: "inc-1", alertCount: 1 },
-		isStarting: false,
-		investigate,
-		chat: vi.fn(),
-		newRun: vi.fn(),
-		run: {
-			state: null,
-			events: [],
-			investigation: null,
-			queued: [],
-			asks: [],
-		},
-	};
-}
-
 let container: HTMLDivElement;
 let root: Root;
 const q = (id: string) =>
@@ -189,8 +145,6 @@ beforeAll(() => loadEditorKit());
 beforeEach(() => {
 	localStorage.clear();
 	h.start.mockClear();
-	investigate.mockClear();
-	h.record = incidentRecord();
 	container = document.createElement("div");
 	document.body.appendChild(container);
 	root = createRoot(container);
@@ -216,11 +170,6 @@ const composers = [
 				getEditor(box).commands.insertContent("look");
 			});
 		},
-	},
-	{
-		name: "DockedComposer",
-		sent: investigate,
-		render: () => show(<DockedComposer />),
 	},
 ];
 

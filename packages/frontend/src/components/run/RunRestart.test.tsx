@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	CanonicalEvent,
-	InvestigationWithRelations,
-} from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,7 +12,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { formatClock, formatDayClock } from "@/lib/format-time";
 import { deriveTranscript } from "@/lib/investigation-events";
 import { resumeFailed } from "@/lib/restart";
-import { endReasonStatus, stripKind, stripWords } from "./RunPage";
 import { RunStrip } from "./RunStrip";
 
 /** The header's run reads its hints through the app's tooltip provider. */
@@ -370,193 +366,6 @@ describe("the Resume button on the run strip (#981)", () => {
 			description: "The run was not interrupted by a restart, or is live",
 			variant: "destructive",
 		});
-	});
-});
-
-describe("the strip's words after a restart (#981)", () => {
-	const inv = (over: Record<string, unknown> = {}) =>
-		({
-			id: RUN_ID,
-			kind: "report",
-			status: "running",
-			error: null,
-			completedAt: null,
-			createdAt: MONDAY,
-			updatedAt: MONDAY,
-			...over,
-		}) as unknown as InvestigationWithRelations;
-	const words = (
-		i: InvestigationWithRelations,
-		state: "working" | "failed",
-		restart: Parameters<typeof stripWords>[7],
-	) =>
-		stripWords(i, state, "Working on it", "Run 1", NOW, "Codex", null, restart);
-
-	it("says a live run resumed after PrismaLens restarted, or by you", () => {
-		const base = { stoppedAt: STOPPED, resumedAt: RESUMED };
-		expect(words(inv(), "working", { ...base, by: "auto" }).detail).toBe(
-			"Resumed after PrismaLens restarted",
-		);
-		expect(words(inv(), "working", { ...base, by: "operator" }).detail).toBe(
-			"Resumed by you",
-		);
-		// Without a restart the strip keeps time; the activity is the transcript's (#1020).
-		expect(words(inv(), "working", null).detail).toMatch(
-			/^(\d+s|\d+m \d{2}s|\d+h \d{2}m|Working)$/,
-		);
-	});
-
-	const RESTART_CUT = { turnId: "t-0", cause: "restart" };
-
-	it("names why an interrupted run was not resumed", () => {
-		const run = inv({
-			status: "failed",
-			endReason: "interrupted",
-			error: NOT_RESUMED,
-			cut: RESTART_CUT,
-		});
-		expect(words(run, "failed", null).detail).toBe(
-			"PrismaLens restarted, not resumed",
-		);
-		expect(endReasonStatus(run, "Codex")).toEqual({
-			text: "Interrupted",
-			sub: NOT_RESUMED,
-		});
-	});
-
-	it("names an agent exit in the strip when the cut says so (#1334 L3)", () => {
-		const cut = { turnId: "t-1", cause: "agent_exit" };
-		const unresumed = inv({
-			status: "failed",
-			endReason: "interrupted",
-			error: NOT_RESUMED,
-			cut,
-		});
-		expect(words(unresumed, "failed", null).detail).toBe(
-			"Codex exited, not resumed",
-		);
-		const resumable = inv({
-			status: "failed",
-			endReason: "interrupted",
-			error: "boom",
-			cut,
-			completedAt: null,
-		});
-		expect(words(resumable, "failed", null).detail).toMatch(
-			/^Codex exited(, .+)?$/,
-		);
-		const base = {
-			stoppedAt: STOPPED,
-			resumedAt: RESUMED,
-			cause: "agent_exit" as const,
-		};
-		expect(words(inv(), "working", { ...base, by: "operator" }).detail).toBe(
-			"Resumed by you after its agent exited",
-		);
-	});
-
-	it("reads a turn its agent's exits left cut as interrupted, though the row names no end reason (#1334 L3)", () => {
-		const run = inv({
-			status: "failed",
-			endReason: null,
-			error:
-				"Not resumed: Codex exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
-			cut: { turnId: "t-2", cause: "agent_exit" },
-		});
-		expect(stripKind(run, "failed", false)).toBe("interrupted");
-		expect(words(run, "failed", null)).toEqual({
-			label: "Run 1 interrupted",
-			detail: "Codex exited, not resumed",
-		});
-		expect(endReasonStatus(run, "Codex")).toEqual({
-			text: "Interrupted",
-			sub: "Not resumed: Codex exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying.",
-		});
-	});
-
-	it("reads a run with no cut turn as failed, though a restart ended it, since Resume has nothing to continue (#1334 L3)", () => {
-		const run = inv({
-			status: "failed",
-			endReason: "interrupted",
-			error: "boom",
-			cut: null,
-		});
-		expect(stripKind(run, "failed", false)).toBe("failed");
-		expect(endReasonStatus(run, "Codex")).toBeNull();
-	});
-
-	it("keeps today's text on an interrupted run without that prefix", () => {
-		const run = inv({
-			status: "failed",
-			endReason: "interrupted",
-			error: "boom",
-			cut: RESTART_CUT,
-		});
-		expect(endReasonStatus(run, "Codex")?.sub).toContain(
-			"Its last command may or may not have completed.",
-		);
-		expect(words(run, "failed", null).detail).toMatch(/^PrismaLens restarted/);
-	});
-
-	it.each([
-		["sign_in", "Codex's sign-in expired"],
-		["sleep", "The computer went to sleep"],
-		["reopen", "Codex could not reopen the conversation"],
-	] as const)("names a %s cut in the strip (#1334 L3)", (cause, sentence) => {
-		const run = inv({
-			status: "failed",
-			endReason: "interrupted",
-			error: NOT_RESUMED,
-			cut: { turnId: "t-1", cause },
-		});
-		expect(words(run, "failed", null).detail).toBe(`${sentence}, not resumed`);
-	});
-
-	it.each(["sign_in", "sleep", "reopen"] as const)(
-		"a %s cut in the strip never reads PrismaLens restarted (#1334 L3)",
-		(cause) => {
-			const run = inv({
-				status: "failed",
-				endReason: "interrupted",
-				error: NOT_RESUMED,
-				cut: { turnId: "t-1", cause },
-			});
-			expect(words(run, "failed", null).detail).not.toContain(
-				"PrismaLens restarted",
-			);
-		},
-	);
-});
-
-describe("a resumed run's strip leaves out the time PrismaLens was off (#1010 N5)", () => {
-	it("reads the seconds it worked, not the restart gap", async () => {
-		const done = {
-			id: RUN_ID,
-			kind: "report",
-			status: "completed",
-			error: null,
-			report: null,
-			startedAt: new Date("2026-10-28T08:50:00").toISOString(),
-			completedAt: new Date("2026-10-28T09:16:00").toISOString(),
-			createdAt: new Date("2026-10-28T08:50:00").toISOString(),
-			updatedAt: new Date("2026-10-28T09:16:00").toISOString(),
-		} as unknown as InvestigationWithRelations;
-		const w = stripWords(
-			done,
-			"done",
-			null,
-			"Run 1",
-			NOW,
-			"Codex",
-			null,
-			null,
-			[restartMessage("auto")],
-		);
-		await act(async () => {
-			renderIn(<RunStrip state="done" label={w.label} detail={w.detail} />);
-		});
-		const detail = container.querySelector('[data-testid="run-strip-detail"]');
-		expect(detail?.textContent).toContain("took 4m 00s");
 	});
 });
 

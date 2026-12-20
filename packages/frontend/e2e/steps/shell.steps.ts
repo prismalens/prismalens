@@ -4,13 +4,14 @@
 import { join } from "node:path";
 import { type Browser, devices, expect, type Page } from "@playwright/test";
 import { guessDeviceName } from "../../src/lib/device-name";
+import { designChat } from "../journeys/design-chat";
 import { Given, Then, When } from "./fixtures";
-import { ensureService, FIRST_PAINT, storedAlertCase, visit } from "./product";
+import { ensureService, FIRST_PAINT, visit } from "./product";
 
 interface World {
 	/** The page the scenario is on, when a step opened a fresh tab. */
 	page?: Page;
-	incident?: { id: string; number: number; title: string };
+	thread?: string;
 	newCounts?: { screen: string; header: number; creators: number }[];
 	link?: string;
 }
@@ -40,44 +41,17 @@ Given("a paired phone at {int} px", async ({ page }, width: number) => {
 	await page.setViewportSize({ width, height: 844 });
 });
 
-Given(
-	"incident INC-1 {string} on service {string} with one alert",
-	async ({ page, unique }, name: string, service: string) => {
-		expect(service).toBe(SERVICE.displayName);
-		const title = unique(name);
-		const incident = await storedAlertCase(page, {
-			name: title,
-			service: SERVICE,
-			severity: "warning",
-			quiet: true,
-		});
-		world(page).incident = incident;
-	},
-);
-
-/** The phone's scenarios name INC-1 without a Background that makes it. */
-async function incidentOf(
-	page: Page,
-	make: () => Promise<void>,
-): Promise<NonNullable<World["incident"]>> {
-	if (!world(page).incident) await make();
-	const incident = world(page).incident;
-	if (!incident) throw new Error("no incident was made");
-	return incident;
-}
+Given("the Booklogr API service exists", async ({ page }) => {
+	await ensureService(page, SERVICE);
+});
 
 // --- Shell and Back --------------------------------------------------------
 
-Given("I start a run on INC-1 for the thread list", async ({ page }) => {
-	const incident = world(page).incident;
-	if (!incident) throw new Error("no incident was made");
-	const res = await page.request.post(
-		`/api/incidents/${incident.id}/investigate`,
-		{
-			data: { brief: "fake-session:success" },
-		},
+Given("I start a chat for the thread list", async ({ page, unique }) => {
+	world(page).thread = await designChat(
+		page,
+		unique("Sidebar") + " fake-session:success",
 	);
-	expect(res.ok(), await res.text()).toBe(true);
 });
 
 Then(
@@ -103,14 +77,14 @@ Then(
 	},
 );
 
-Then("the sidebar lists INC-1", async ({ page }) => {
-	const incident = world(page).incident;
-	// A row is found by where it goes: the incident, at its run (#1020).
+Then("the sidebar lists my chat", async ({ page }) => {
+	const path = world(page).thread;
+	if (!path) throw new Error("No chat was started");
 	await expect(
 		page
 			.getByTestId("sidebar")
 			.getByTestId("thread-list")
-			.locator(`a[href^="/incidents/${incident?.id}/"]`)
+			.locator('a[href="' + path + '"]')
 			.first(),
 	).toBeVisible();
 });
@@ -205,11 +179,16 @@ Then(
 	},
 );
 
-Given("I am on INC-1's conversation", async ({ page }) => {
-	const path = `/incidents/${world(page).incident?.id}/conversation`;
+Given("I am on my chat", async ({ page, unique }) => {
+	const state = world(page);
+	state.thread ??= await designChat(
+		page,
+		unique("SettingsBack") + " fake-session:success",
+	);
+	const path = state.thread;
 	if (page.url() === "about:blank") await visit(page, path);
 	await expect.poll(() => pathOf(page)).toBe(path);
-	await expect(page.getByTestId("run-page")).toBeVisible();
+	await expect(page.getByTestId("thread-page")).toBeVisible();
 });
 
 When("I open Settings", async ({ page }) => {
@@ -363,40 +342,20 @@ Then("Home is the page", async ({ page }) => {
 	await expect(page.getByTestId("sidebar")).toBeHidden();
 });
 
-Given(
-	"a fresh tab opens INC-1's Report from a Slack link",
-	async ({ page, unique }) => {
-		const incident = await incidentOf(page, async () => {
-			const found = await storedAlertCase(page, {
-				name: unique("BooklogrApiLatencyP99High"),
-				service: SERVICE,
-				severity: "warning",
-				quiet: true,
-			});
-			world(page).incident = found;
-		});
-		const tab = await page.context().newPage();
-		await tab.setViewportSize(
-			page.viewportSize() ?? { width: 390, height: 844 },
-		);
-		await visit(tab, `/incidents/${incident.id}/conversation`);
-		world(page).page = tab;
-	},
-);
-
-Then("the incident opens on its conversation", async ({ page }) => {
-	await expect(here(page).getByTestId("run-page")).toBeVisible();
+Given("a fresh phone tab opens a thread link", async ({ page, unique }) => {
+	const path = await designChat(
+		page,
+		unique("Phone") + " fake-session:success",
+	);
+	const tab = await page.context().newPage();
+	await tab.setViewportSize(page.viewportSize() ?? { width: 390, height: 844 });
+	await visit(tab, path);
+	world(page).page = tab;
+	world(page).thread = path;
 });
-
-When("I press the chevron at the left of the band", async ({ page }) => {
-	await here(page).getByTestId("incident-back").click();
-});
-
-// The incident header's Back leads Home, where a new thread starts (IncidentHeader, #1101).
-Then("I am on Home after the chevron", async ({ page }) => {
-	const p = here(page);
-	await expect.poll(() => pathOf(p)).toBe("/new");
-	await expect(p.getByTestId("home")).toBeVisible();
+Then("the phone shows the linked thread", async ({ page }) => {
+	await expect(here(page).getByTestId("thread-page")).toBeVisible();
+	expect(pathOf(here(page))).toBe(world(page).thread);
 });
 
 When("I open Home for a service", async ({ page }) => {

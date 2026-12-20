@@ -197,11 +197,7 @@ export function AwayDigestCard({
 					<li key={l.id}>
 						{/* The thread opens at its first unseen event, which is this change. */}
 						<Link
-							{...threadLink({
-								id: l.id,
-								incidentId: l.incidentId,
-								scheduleId: null,
-							})}
+							{...threadLink(l)}
 							className="-mx-1.5 grid min-w-0 grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)_auto] items-center gap-2 rounded-control px-1.5 py-0.5 text-meta outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent max-sm:min-h-11 max-sm:grid-cols-[auto_minmax(0,1fr)_auto]"
 							data-testid="away-line"
 							data-state={l.status}

@@ -4,7 +4,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { LIVE, storedAlertCase, visit, waitForRun } from "../steps/product";
+import { visit } from "../steps/product";
 
 // The walk's browser drew real scrollbars, which narrow a scrolling pane; headless hides them by default.
 test.use({ launchOptions: { ignoreDefaultArgs: ["--hide-scrollbars"] } });
@@ -100,48 +100,3 @@ test("an ordinary thread fits the phone with its title and input visible", async
 });
 
 // Its beforeEach empties the stack (Reset data), so it runs alone after the rest (#1154).
-test.describe("the walk's phone measurements (0.5.3 walk W11, F2)", {
-	tag: "@reset-data",
-}, () => {
-	test.beforeEach(async ({ page, agents }) => {
-		await page.request.post("/api/settings/danger/reset-data", {
-			data: { confirmation: "RESET" },
-		});
-		await page.request.put("/api/settings/telemetry", {
-			data: { choice: "off" },
-		});
-		agents.install(["claude-agent-acp"], "claude");
-		await page.request.post("/api/settings/harness/check", {
-			data: { id: "claude-code" },
-		});
-		await page.request.patch("/api/settings/harness", {
-			data: { harness: "claude-code" },
-		});
-	});
-
-	test("INC-1's run page, Run 1 with no cause named: nothing past the screen", async ({
-		page,
-		unique,
-	}) => {
-		test.setTimeout(90_000);
-		const inc = await storedAlertCase(page, {
-			name: unique("WalkWorkerQueueBacklog"),
-			service: LIVE,
-			severity: "high",
-			session: "nocause",
-		});
-		await waitForRun(page, inc.id, (r) => r.status === "completed", "ready");
-		await visit(page, `/incidents/${inc.id}/conversation`);
-		await expect(page.getByTestId("transcript-report")).toBeVisible();
-		await walk(
-			page,
-			"run-page",
-			'[data-testid="transcript-scroller"]',
-			["transcript-report", "header-more"],
-			async () => {
-				await expect(page.getByTestId("transcript-report")).toBeVisible();
-				await expect(page.getByTestId("header-more")).toBeAttached();
-			},
-		);
-	});
-});

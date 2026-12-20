@@ -33,7 +33,6 @@ import { MARKS } from "@/components/kit/marks";
 import { relTime } from "@/components/kit/rel-time";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
-import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
 import {
 	FilterTrigger,
@@ -41,7 +40,6 @@ import {
 } from "@/components/shell/ThreadFilterTrigger";
 import { ThreadTreeView } from "@/components/shell/ThreadTree";
 import { gitWord } from "@/components/thread/git/git-state";
-import { Input } from "@/components/ui/input";
 import { useListHold } from "@/hooks/use-list-hold";
 import { useNow } from "@/hooks/use-now";
 import { useRowKeys } from "@/hooks/use-row-keys";
@@ -49,7 +47,6 @@ import { useSettleUndo } from "@/hooks/use-settle-undo";
 import { useCancelInvestigation } from "@/lib/api/hooks";
 import {
 	type ThreadFeedInput,
-	useRenameThread,
 	useSettleThread,
 	useThreadAskState,
 	useThreadFeed,
@@ -222,9 +219,9 @@ const STATE_TONE: Record<NonNullable<State>, string> = {
 	new: "text-accent",
 };
 /** Recents rows before View all. */
-const RECENT = 12;
+const _RECENT = 12;
 /** Waiting threads shown before View all. */
-const WAITING = 3;
+const _WAITING = 3;
 
 /** Every thread, whoever started it, as rows. */
 export function useThreadRows(input: ThreadFeedInput = {}, enabled = true) {
@@ -661,8 +658,6 @@ function StartedByFilter({
 }
 
 export function isOn(r: ThreadRow, pathname: string, investigation?: string) {
-	const incidentId = r.thread.incidentId;
-	if (incidentId) return pathname.startsWith(`/incidents/${incidentId}`);
 	const id = r.thread.id;
 	return (
 		pathname === `/threads/${id}` ||
