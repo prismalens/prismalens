@@ -142,7 +142,7 @@ function FontPreview() {
 		>
 			<div className="text-title">Checkout 5xx above 2% in staging</div>
 			<div className="text-text-2">
-				2 sources read before the run · 1 skipped · started 12:04
+				3 files changed · 1 check failed · started 12:04
 			</div>
 			<code className="mt-1 justify-self-start rounded-[4px] bg-surface-3 px-1.5 font-mono text-mono">
 				{'{namespace="checkout"}'}
