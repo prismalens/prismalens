@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUNDLED_MODEL_CATALOGUE } from "@prismalens/config/harness";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { configStamp } from "./agent-config.js";
 import {
 	HarnessModelsService,
 	OPERATOR_CATALOGUE_FILE,
@@ -59,13 +60,23 @@ describe("HarnessModelsService (#639)", () => {
 	it("drops the agent's offered list once one of its config files changes, and only then", async () => {
 		const file = join(dir, "settings.json");
 		writeFileSync(file, "{}");
-		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }]);
-		await service.stampConfig("claude-code", [file]);
+		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }], await configStamp([file]));
 		expect(await service.configChanged("claude-code", [file])).toBe(false);
 		expect(service.modelsFor("claude-code").source).toBe("harness");
 		writeFileSync(file, JSON.stringify({ env: { ANTHROPIC_DEFAULT_SONNET_MODEL: "gemma4" } }));
 		expect(await service.configChanged("claude-code", [file])).toBe(true);
 		expect(service.modelsFor("claude-code").source).toBe("catalogue");
+	});
+
+	it("keeps a list a probe published while the config files were being read", async () => {
+		const file = join(dir, "settings.json");
+		writeFileSync(file, "{}");
+		service.remember("claude-code", [{ id: "old", name: "Old" }], "stale");
+		const fresh = await configStamp([file]);
+		const changed = service.configChanged("claude-code", [file]);
+		service.remember("claude-code", [{ id: "new", name: "New" }], fresh);
+		expect(await changed).toBe(false);
+		expect(service.modelsFor("claude-code").entries.map((m) => m.id)).toEqual(["new"]);
 	});
 
 	it("marks bundled catalogue entries with the endpoint note, and never the agent's own list", () => {

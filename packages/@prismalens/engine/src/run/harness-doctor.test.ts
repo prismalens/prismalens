@@ -155,6 +155,24 @@ describe("probeHarness", () => {
 		expect(result.sandbox).toEqual({ "read-only": { state: "enforced", reason: "refused" } });
 	});
 
+	it("reports the legacy models list, and a model config option over it", async () => {
+		const legacy = JSON.stringify({
+			currentModelId: "lab/a",
+			availableModels: [{ modelId: "lab/a", name: "Lab A" }],
+		});
+		const read = (env: Record<string, string>) =>
+			probeHarness("opencode", {
+				descriptor: {
+					...descriptor("ok"),
+					acpEnv: () => ({ FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy, ...env }),
+				},
+			});
+		const only = await read({});
+		expect([only.models, only.servedModel]).toEqual([[{ id: "lab/a", name: "Lab A" }], "lab/a"]);
+		const both = await read({ FAKE_MODELS: "new/b" });
+		expect([both.models?.map((m) => m.id), both.servedModel]).toEqual([["new/b"], "new/b"]);
+	});
+
 	it("lists the agent's own modes and effort levels by name (#673 w21)", async () => {
 		const result = await probeHarness("opencode", {
 			descriptor: {

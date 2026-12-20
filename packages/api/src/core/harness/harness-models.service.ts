@@ -36,6 +36,8 @@ export const OPERATOR_CATALOGUE_FILE = "model-catalogue.json";
 
 type Check = NonNullable<HarnessStatus["checked"]>;
 type OfferedModel = { id: string; name: string; description?: string };
+/** `config` stamps the agent's model config files as the probe that read this list started. */
+type Offered = { at: string; models: OfferedModel[]; config?: string };
 
 /** The Setting row HARNESS_CHECKS (#1171): each agent's last check, the runtime it ran, and its models. */
 export const ChecksSnapshotSchema = z.object({
@@ -55,6 +57,7 @@ export const ChecksSnapshotSchema = z.object({
 							description: z.string().optional(),
 						}),
 					),
+					config: z.string().optional(),
 				})
 				.nullable(),
 		}),
@@ -66,10 +69,7 @@ export type ChecksSnapshot = z.infer<typeof ChecksSnapshotSchema>;
 export class HarnessModelsService {
 	private readonly logger = new Logger(HarnessModelsService.name);
 	/** Keyed by instance key (#1398): an isolated instance's id, else the harness id. */
-	private readonly offered = new Map<
-		string,
-		{ at: string; models: OfferedModel[] }
-	>();
+	private readonly offered = new Map<string, Offered>();
 	private lastWarning: string | undefined;
 
 	/** Where the operator's drop-in lives; a field so a test can point it elsewhere. */
@@ -79,30 +79,28 @@ export class HarnessModelsService {
 		string,
 		NonNullable<HarnessStatus["checked"]>
 	>();
-	/** Each key's model config files as its last check started; see configChanged. */
-	private readonly stamps = new Map<string, string>();
 	/** The runtime key each kept check ran under (#1171). */
 	private readonly runtimes = new Map<string, string>();
 
 	/** Remember what a readiness check saw the harness offer. An empty list forgets. */
-	remember(id: string, models: OfferedModel[] | undefined) {
+	remember(id: string, models: OfferedModel[] | undefined, config?: string) {
 		if (models?.length)
-			this.offered.set(id, { at: clock.date().toISOString(), models });
+			this.offered.set(id, {
+				at: clock.date().toISOString(),
+				models,
+				...(config === undefined ? {} : { config }),
+			});
 		else this.offered.delete(id);
 	}
 
-	/** Notes the agent's model config files as a check starts, so a later edit is seen. */
-	async stampConfig(id: string, paths: string[]): Promise<void> {
-		this.stamps.set(id, await configStamp(paths));
-	}
-
-	/** True, and the offered list dropped, when a config file changed since the last check started. */
+	/** True, and the offered list dropped, when a config file changed since the probe that read it. */
 	async configChanged(id: string, paths: string[]): Promise<boolean> {
-		const before = this.stamps.get(id);
-		if (before === undefined || !this.offered.has(id)) return false;
-		if ((await configStamp(paths)) === before) return false;
+		const kept = this.offered.get(id);
+		if (kept?.config === undefined) return false;
+		if ((await configStamp(paths)) === kept.config) return false;
+		// A probe published a newer list during the stat.
+		if (this.offered.get(id) !== kept) return false;
 		this.offered.delete(id);
-		this.stamps.delete(id);
 		return true;
 	}
 

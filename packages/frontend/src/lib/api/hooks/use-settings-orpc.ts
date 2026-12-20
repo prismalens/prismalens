@@ -41,7 +41,10 @@ export function useHarnesses() {
 		// error stays until "Try again" or the settings page's own invalidate.
 		retryOnMount: false,
 		refetchInterval: (query) =>
-			query.state.data?.harnesses.some((h) => h.checking) ? 2000 : false,
+			query.state.data?.harnesses.some((h) => h.checking) ||
+			query.state.data?.instances?.some((i) => i.checking)
+				? 2000
+				: false,
 	});
 }
 

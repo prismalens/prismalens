@@ -14,6 +14,7 @@ import type { HarnessLaunch } from "@prismalens/config/harness-selection";
 import type { HarnessProbeResult } from "@prismalens/contracts/schemas";
 import { probeHarness } from "@prismalens/engine";
 import * as clock from "../clock.js";
+import { configStamp } from "./agent-config.js";
 import { HarnessModelsService } from "./harness-models.service.js";
 
 @Injectable()
@@ -48,10 +49,15 @@ export class HarnessProbeService {
 			requireIsolation?: boolean;
 			key?: string;
 			nonInteractive?: boolean;
+			/** The agent's model config files, stamped before the launch and kept with the list it reads. */
+			configPaths?: string[];
 		} = {},
 	): Promise<HarnessProbeResult> {
 		const key = opts.key ?? id;
 		const order = seq ?? (this.published.get(key) ?? 0) + 1;
+		const config = opts.configPaths
+			? await configStamp(opts.configPaths)
+			: undefined;
 		const probed = await probeHarness(id, {
 			...(opts.nonInteractive ? { nonInteractive: true } : {}),
 			...(opts.requireIsolation ? { requireIsolation: true } : {}),
@@ -67,7 +73,7 @@ export class HarnessProbeService {
 			order > (this.published.get(key) ?? 0);
 		if (current) this.published.set(key, order);
 		if (current && probed.outcome === "answers-acp")
-			this.models.remember(key, probed.models);
+			this.models.remember(key, probed.models, config);
 		// The handshake passes signed out; the agent's own push says so (w8-9).
 		const result: typeof probed =
 			probed.outcome === "answers-acp" && probed.signedOut === true

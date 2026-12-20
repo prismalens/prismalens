@@ -149,6 +149,24 @@ describe("probeAgent", () => {
 		});
 	});
 
+	it("still passes an agent whose legacy `models` list is malformed, keeping the entries it can read", async () => {
+		const read = (models: unknown) =>
+			probeAgent({
+				agent: "codex",
+				command: process.execPath,
+				args: [authHelper],
+				cwd,
+				env: { PATH: process.env.PATH ?? "", SESSION_EXTRA: JSON.stringify({ models }) },
+			});
+		const wrong = await read({ availableModels: { a: 1 } });
+		expect([wrong.outcome, wrong.models]).toEqual(["answers-acp", null]);
+		const mixed = await read({ currentModelId: 7, availableModels: [null, { name: "No id" }, { modelId: "lab/a" }] });
+		expect([mixed.outcome, mixed.models]).toEqual([
+			"answers-acp",
+			{ current: null, available: [{ id: "lab/a", name: "lab/a" }] },
+		]);
+	});
+
 	it("sign-in-needed: session/new answers auth_required, and authenticate is never called", async () => {
 		const r = await probe({ FAKE_ACP_MODE: "auth-required" });
 		expect(r.outcome).toBe("sign-in-needed");

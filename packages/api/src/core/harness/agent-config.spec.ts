@@ -18,6 +18,7 @@ describe("agent config the model list depends on", () => {
 		expect(modelConfigPaths("claude-code", dir, {})).toEqual([join(dir, "settings.json")]);
 		expect(modelConfigPaths("codex", undefined, { CODEX_HOME: dir })).toEqual([join(dir, "config.toml")]);
 		expect(modelConfigPaths("opencode", undefined, { XDG_CONFIG_HOME: dir })).toEqual([
+			join(dir, "opencode", "config.json"),
 			join(dir, "opencode", "opencode.json"),
 			join(dir, "opencode", "opencode.jsonc"),
 		]);
@@ -36,5 +37,10 @@ describe("agent config the model list depends on", () => {
 		expect(await endpointNote("claude-code", dir, {})).toBe(note);
 		writeFileSync(join(dir, "settings.json"), "{ not json");
 		expect(await endpointNote("claude-code", dir, {})).toBeNull();
+		expect(
+			await endpointNote("claude-code", dir, {
+				ANTHROPIC_BASE_URL: "http://localhost:11434",
+			}),
+		).toBe(note);
 	});
 });

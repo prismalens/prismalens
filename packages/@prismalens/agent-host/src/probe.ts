@@ -19,6 +19,7 @@ import {
 	RequestError,
 } from "@agentclientprotocol/sdk";
 import { methods as unstable } from "@agentclientprotocol/sdk/unstable";
+import { z } from "zod";
 
 /** The ACP major this client speaks; an agent that answers another is held (#1082). */
 export const CLIENT_PROTOCOL_VERSION: number = PROTOCOL_VERSION;
@@ -208,10 +209,15 @@ function selectOptions(
 	return null;
 }
 
-interface LegacyModels {
-	currentModelId?: string | null;
-	availableModels?: { modelId: string; name?: string }[];
-}
+/** Dropped from the SDK's types but still sent; an unreadable part is skipped, never a failed check. */
+const LegacyModels = z.object({
+	currentModelId: z.string().nullable().catch(null),
+	availableModels: z.array(z.unknown()).catch([]),
+});
+const LegacyModel = z.object({
+	modelId: z.string().min(1),
+	name: z.string().optional().catch(undefined),
+});
 
 /** The `model` config option first, then the legacy unstable `models` list some agents still send. */
 function offeredModels(
@@ -219,16 +225,17 @@ function offeredModels(
 ): { current: string | null; available: NamedMode[] } | null {
 	const option = selectOptions(res, "model");
 	if (option) return option;
-	// Dropped from the SDK's types, still sent by codex-acp and others.
-	const legacy = (res as { models?: LegacyModels }).models;
-	if (!legacy?.availableModels?.length) return null;
-	return {
-		current: legacy.currentModelId ?? null,
-		available: legacy.availableModels.map((m) => ({
-			id: m.modelId,
-			name: m.name ?? m.modelId,
-		})),
-	};
+	const legacy = LegacyModels.safeParse(
+		(res as { models?: unknown }).models,
+	).data;
+	const available = (legacy?.availableModels ?? []).flatMap((entry) => {
+		const model = LegacyModel.safeParse(entry).data;
+		return model
+			? [{ id: model.modelId, name: model.name || model.modelId }]
+			: [];
+	});
+	if (!available.length) return null;
+	return { current: legacy?.currentModelId ?? null, available };
 }
 
 /** ACP's order, as the engine reads it: the `mode` config option first, then the mode list. */

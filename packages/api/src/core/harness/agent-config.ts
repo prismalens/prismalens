@@ -57,15 +57,14 @@ async function endpointOf(
 ): Promise<string | undefined> {
 	const [path] = modelConfigPaths(id, configDir, env);
 	const fromSettings = path?.endsWith(".json")
-		? await readFile(path, "utf8").then(
-				(text) => {
+		? await readFile(path, "utf8")
+				.then((text) => {
 					const parsed: unknown = JSON.parse(text);
 					const value = (parsed as { env?: Record<string, unknown> } | null)
 						?.env?.[envKey];
 					return typeof value === "string" ? value : undefined;
-				},
-				() => undefined,
-			)
+				})
+				.catch(() => undefined)
 		: undefined;
 	return (fromSettings ?? env[envKey])?.trim() || undefined;
 }
