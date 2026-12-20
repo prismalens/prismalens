@@ -118,8 +118,8 @@ jobs:
     if: (inputs.full || inputs.code) && !inputs.ci
     # No retirement date announced for 26 Intel. Track https://github.com/actions/runner-images#image-deprecation-policy
     runs-on: macos-26-intel
-    # The suite runs 20-30 minutes on hosted macOS, so 30 cut it off mid-run (#1085).
-    timeout-minutes: 45
+    # The suite took 45 minutes on Intel against 35 on Apple Silicon; a tight limit cuts it off mid-run (#1085).
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
