@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { BrowserStreamEvent, BrowserTab, CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type LaunchFailure, launchEngine } from "../../src/modules/browser/browser-engine.js";
+import { jpegSize } from "../../src/modules/browser/browser-frame.js";
 import type { BrowserHostService } from "../../src/modules/browser/browser-host.service.js";
 import type { DesktopChannel } from "../../src/modules/browser/desktop-browser.js";
 import type { BrowserToolCall } from "../../src/modules/gateway/tools/browser.js";
@@ -124,15 +125,6 @@ const noteNow = async (threadId: string): Promise<string> =>
 		})
 	).result;
 
-/** The pixel size a JPEG's frame header declares. */
-function jpegSize(base64: string): { width: number; height: number } {
-	const b = Buffer.from(base64, "base64");
-	for (let i = 2; i + 9 < b.length; i += 2 + b.readUInt16BE(i + 2))
-		if (b[i + 1] === 0xc0 || b[i + 1] === 0xc2)
-			return { width: b.readUInt16BE(i + 7), height: b.readUInt16BE(i + 5) };
-	throw new Error("no frame header in the JPEG");
-}
-
 describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => {
 	const peer = engine === "desktop" ? new DesktopPeer() : null;
 
@@ -211,7 +203,7 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 			await eventually(async () => frames.length, (n) => n > seen, "a screencast frame");
 			stop.abort();
 			await watching;
-			const sizes = frames.flatMap((f) => [`${f.width}x${f.height}`, `${jpegSize(f.data).width}x${jpegSize(f.data).height}`]);
+			const sizes = frames.flatMap((f) => [`${f.width}x${f.height}`, `${jpegSize(f.data)?.width}x${jpegSize(f.data)?.height}`]);
 			expect([...new Set(sizes)]).toStrictEqual(["900x640"]);
 		});
 

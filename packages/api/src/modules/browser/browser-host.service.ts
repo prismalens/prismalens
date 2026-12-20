@@ -46,6 +46,7 @@ import {
 	launchEngine,
 	VIEWPORT,
 } from "./browser-engine.js";
+import { jpegSize } from "./browser-frame.js";
 import {
 	type ElementFacts,
 	elementFacts,
@@ -1442,6 +1443,9 @@ export class BrowserHostService
 			const { deviceWidth: width, deviceHeight: height } = f.metadata;
 			const viewport = tab.page.viewportSize() ?? { width, height };
 			if (width !== viewport.width || height !== viewport.height) return;
+			// Just after a resize, Chromium can label a frame of the old size, scaled down, with the new one.
+			const drawn = jpegSize(f.data);
+			if (drawn?.width !== width || drawn.height !== height) return;
 			this.emit(tab, {
 				kind: "frame",
 				data: f.data,
