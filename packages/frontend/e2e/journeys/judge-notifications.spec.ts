@@ -4,9 +4,9 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { visit, waitForRun } from "../steps/product";
+import { startChat, visit, waitForRun } from "../steps/product";
 import { hideQueryDevtools } from "./live-stream-fixtures";
 
 /**
@@ -114,17 +114,7 @@ test("notifications, the badge and the toast, logged", async ({
 	await page.request.patch("/api/settings/harness", {
 		data: { harness: "claude-code" },
 	});
-	const chat = async (text: string) => {
-		const made = await page.request.post("/api/incidents", {
-			data: { title: text, tags: ["chat"] },
-		});
-		const { id } = (await made.json()) as { id: string };
-		const started = await page.request.post(`/api/incidents/${id}/chat`, {
-			data: { text },
-		});
-		expect(started.ok(), await started.text()).toBe(true);
-		return id;
-	};
+	const chat = (text: string) => startChat(page, text);
 	/** Each width loads the page afresh, so each keeps its own log. */
 	const runs: (Logged & { width: number; steps: string[] })[] = [];
 	for (const size of [

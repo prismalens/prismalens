@@ -2066,6 +2066,81 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		expect(turn?.delivers).toContain(wakeId);
 	});
 
+	const line = (runId: string, seq: number, over: Record<string, unknown>) =>
+		({
+			runId,
+			branchId: "main",
+			path: [],
+			seq,
+			ts: "2026-11-18T10:00:00.000Z",
+			text: "carried prompt",
+			mode: "queue",
+			...over,
+		}) as unknown as CanonicalEvent;
+
+	it.each([
+		{ folded: false, answer: "delivered" },
+		{ folded: true, answer: "queued" },
+	] as const)("wakeSeen reads a receipt reached through an earlier carrier line as $answer when folded is $folded", async ({ folded, answer }) => {
+		const prisma = await pl.prisma();
+		const threadId = await createThread(prisma, `carrier folded ${folded}`);
+		const wakeId = "22222222-2222-4222-8222-222222222222";
+		const carrier = "33333333-3333-4333-8333-333333333333";
+		await pl["app"]!.get(InvestigationsService).appendEvents(threadId, [
+			line(threadId, 1, { kind: "message_queued", messageId: carrier, delivers: [wakeId] }),
+			line(threadId, 2, { kind: "operator_message", label: null, messageId: carrier, delivered: true }),
+		]);
+		expect(
+			(await prisma.investigationEvent.updateMany({ where: { investigationId: threadId, seq: 2 }, data: { foldedBy: folded ? "rewind-1" : null } })).count,
+		).toBe(1);
+
+		expect(await (await pl.sessions()).wakeSeen(threadId, wakeId)).toBe(answer);
+	});
+
+	it("a read by kind leaves out an event that only names the kind inside a tool call's arguments", async () => {
+		const threadId = await createThread(await pl.prisma(), "nested kind");
+		const investigations = pl["app"]!.get(InvestigationsService);
+		const step = line(threadId, 1, {
+			kind: "agent_step",
+			label: null,
+			toolCalls: [{ toolCallId: "call-1", name: "note", args: { kind: "operator_message" } }],
+		});
+		await investigations.appendEvents(threadId, [step, line(threadId, 2, { kind: "operator_message", label: null, delivered: true })]);
+		expect((await investigations.allEvents(threadId)).map((e) => e.kind)).toEqual(["agent_step", "operator_message"]);
+		expect((await investigations.allEvents(threadId, ["operator_message"])).map((e) => e.kind)).toEqual(["operator_message"]);
+	});
+
+	it("wakeSeen loads only the visible operator_message and message_queued rows", async () => {
+		const prisma = await pl.prisma();
+		const threadId = await createThread(prisma, "wake seen rows");
+		const wakeId = "44444444-4444-4444-8444-444444444444";
+		await pl["app"]!.get(InvestigationsService).appendEvents(threadId, [
+			line(threadId, 1, { kind: "message_queued", messageId: wakeId }),
+			line(threadId, 2, { kind: "operator_message", label: null, messageId: wakeId, delivered: true }),
+			line(threadId, 3, { kind: "operator_message", label: null, delivered: true }),
+			line(threadId, 4, { kind: "operator_message", label: null, delivered: true }),
+			...Array.from({ length: 20 }, (_, i) => line(threadId, 5 + i, { kind: "agent_step" })),
+			line(threadId, 25, { kind: "thread_message" }),
+		]);
+		await prisma.investigationEvent.updateMany({ where: { investigationId: threadId, seq: 4 }, data: { foldedBy: "rewind-1" } });
+		expect(await prisma.investigationEvent.count({ where: { investigationId: threadId } })).toBe(25);
+
+		const delegate = prisma.investigationEvent;
+		const original = delegate.findMany;
+		const loaded: string[] = [];
+		delegate.findMany = (async (args: never) => {
+			const rows = await original.call(delegate, args);
+			loaded.push(...rows.map((r) => (JSON.parse(r.event) as CanonicalEvent).kind));
+			return rows;
+		}) as unknown as typeof original;
+		try {
+			expect(await (await pl.sessions()).wakeSeen(threadId, wakeId)).toBe("delivered");
+		} finally {
+			delegate.findMany = original;
+		}
+		expect(loaded.sort()).toEqual(["message_queued", "operator_message", "operator_message"]);
+	});
+
 	it("P16b: Stop between admission and prompt withdraws memberships and delivers nothing", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread(prisma, "stop between admission");

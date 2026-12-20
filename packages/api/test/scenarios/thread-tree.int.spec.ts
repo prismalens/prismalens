@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ASKS_PORT } from "../../src/modules/asks/asks.contract.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { type ToolAnswer, toolClient } from "./support/tool-client.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 56_000 }); // slowest test 18504 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -267,4 +268,221 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		);
 		await setTree("allow");
 	}, 120_000);
+});
+
+describe("Two calls that arrive together at one below a cap", () => {
+	// No dispatch: a started or woken thread stays queued, so only the two calls change the counts.
+	beforeAll(async () => {
+		(await pl.admission()).drain();
+	});
+
+	afterAll(async () => {
+		await setTree("allow");
+		(await pl.admission()).restore();
+	});
+
+	async function caps(over: Record<string, number>) {
+		const value = JSON.stringify({ agentsStartThreads: "allow", children: 20, perTree: 50, pairPerDay: 1000, turnsPerDay: 10_000, ...over });
+		await (await pl.prisma()).setting.update({ where: { key: "threads.tree" }, data: { value } });
+	}
+
+	async function thread(title: string, data: { parentId?: string; status?: string } = {}) {
+		return (
+			await (await pl.prisma()).investigation.create({
+				data: { kind: "chat", status: "completed", title, harness: "claude-code", lastTurnOutcome: "answered", ...data },
+			})
+		).id;
+	}
+
+	/** A sender with its own two receivers, both linked to it as threads it started. */
+	async function trio() {
+		const from = await thread("race sender");
+		// Running receivers: a send stays queued for them and reopens nothing.
+		const a = await thread("race receiver a", { parentId: from, status: "running" });
+		const b = await thread("race receiver b", { parentId: from, status: "running" });
+		return { from, a, b, call: await toolClient(pl, from) };
+	}
+
+	const send = (to: string, requestId: string) => ({ to, text: `note ${requestId}`, mode: "queue", requestId });
+	const startArgs = (requestId: string) => ({ title: requestId, brief: "Check the cache settings for this service.", workspace: { kind: "same_project_fresh" }, requestId });
+
+	/** What the daily cap counts: agent starts, and messages neither held nor a stop notice, in 24 hours. */
+	async function usedToday() {
+		const db = await pl.prisma();
+		const since = new Date(Date.now() - 24 * 60 * 60_000);
+		const starts = await db.investigation.count({
+			where: { parentId: { not: null }, createdAt: { gte: since }, OR: [{ role: null }, { role: { notIn: ["fork", "side_question"] } }] },
+		});
+		const messages = await db.threadMessage.count({ where: { createdAt: { gte: since }, state: { not: "held" }, type: "message" } });
+		return starts + messages;
+	}
+
+	/** Fills the day with old-news rows until exactly one more turn fits, and sets that cap. */
+	async function oneTurnLeft() {
+		const filler = await thread("race filler");
+		const peer = await thread("race filler peer");
+		const db = await pl.prisma();
+		do {
+			await db.threadMessage.create({
+				data: { rootId: filler, fromId: filler, toId: peer, type: "message", text: "filler", mode: "queue", state: "delivered", requestId: randomUUID() },
+			});
+		} while ((await usedToday()) < 9);
+		const limit = (await usedToday()) + 1;
+		await caps({ turnsPerDay: limit });
+		return limit;
+	}
+
+	const dailyRefusal = (limit: number) => ({
+		error: "limit_reached",
+		message: `Agents have started or messaged ${limit} threads in the last 24 hours, the daily cap.`,
+		next: "Finish with what you have; the cap is Settings → Agent-started threads → A day.",
+	});
+
+	const split = (answers: ToolAnswer[]) => ({
+		admitted: answers.filter((x) => !x.isError),
+		refused: answers.filter((x) => x.isError),
+	});
+
+	/** What a sender's messages were stored as, by request. */
+	const stored = async (fromId: string) =>
+		(await pl.prisma()).threadMessage.findMany({
+			where: { fromId },
+			orderBy: { requestId: "asc" },
+			select: { toId: true, text: true, mode: true, requestId: true, state: true },
+		});
+	const asStored = (to: string, requestId: string, state: string) => ({ toId: to, text: `note ${requestId}`, mode: "queue", requestId, state });
+
+	/** A started thread holds the start's title, its first letter raised, and its job the brief after the line naming its starter. */
+	async function expectStarted(id: string, parentId: string, title: string) {
+		const db = await pl.prisma();
+		expect(await db.investigation.findUniqueOrThrow({ where: { id }, select: { title: true, parentId: true } })).toEqual({ title, parentId });
+		const job = JSON.parse((await db.job.findUniqueOrThrow({ where: { investigationId: id } })).payload) as { chat: { text: string } };
+		expect(job.chat.text.split("\n\n")[1]).toBe("Check the cache settings for this service.");
+	}
+
+	it("pair cap: of two sends at one below it, one is queued and the other is held", async () => {
+		await caps({ pairPerDay: 2 });
+		const { from, a, call } = await trio();
+		expect((await call("pl_thread_send", send(a, "pair-0"))).value.status).toBe("queued");
+		const answers = await Promise.all([call("pl_thread_send", send(a, "pair-1")), call("pl_thread_send", send(a, "pair-2"))]);
+		expect(answers.map((x) => x.value.status).sort()).toEqual(["held", "queued"]);
+		expect(answers.find((x) => x.value.status === "held")?.value.note).toMatch(/have sent each other 2 messages in 24 hours, the cap\./);
+		expect(await stored(from)).toEqual([
+			asStored(a, "pair-0", "queued"),
+			asStored(a, "pair-1", answers[0]?.value.status as string),
+			asStored(a, "pair-2", answers[1]?.value.status as string),
+		]);
+	});
+
+	it("daily cap: of two sends at one below it, one is admitted and the other refused", async () => {
+		const { from, a, b, call } = await trio();
+		const limit = await oneTurnLeft();
+		const answers = await Promise.all([call("pl_thread_send", send(a, "day-a")), call("pl_thread_send", send(b, "day-b"))]);
+		const { admitted, refused } = split(answers);
+		expect(admitted).toHaveLength(1);
+		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
+		expect(await stored(from)).toEqual([answers[0]?.isError ? asStored(b, "day-b", "queued") : asStored(a, "day-a", "queued")]);
+		expect(await usedToday()).toBe(limit);
+	});
+
+	it("daily cap: of a start and a send at one below it, exactly one is admitted", async () => {
+		const { from, a, call } = await trio();
+		const limit = await oneTurnLeft();
+		// The overlap, made certain: the start, already past its cap check, reads its subject and goes on to
+		// write its thread only once the send has answered (or after 2 s, when the send waits for the start).
+		const delegate = (await pl.prisma()).investigation;
+		const { findUniqueOrThrow } = delegate;
+		let release = () => {};
+		const sent = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		let reached = () => {};
+		const atWrite = new Promise<void>((resolve) => {
+			reached = resolve;
+		});
+		delegate.findUniqueOrThrow = (async (args: { where: { id?: string }; select?: { accessLevel?: boolean } }) => {
+			const row = await findUniqueOrThrow.call(delegate, args as never);
+			if (args.where.id === from && args.select?.accessLevel) {
+				reached();
+				await Promise.race([sent, new Promise((r) => setTimeout(r, 2_000))]);
+			}
+			return row;
+		}) as unknown as typeof findUniqueOrThrow;
+		let answers: ToolAnswer[];
+		try {
+			const starting = call("pl_thread_start", startArgs("day-start"));
+			// A start refused before its write never reaches the hold.
+			await Promise.race([atWrite, starting]);
+			const sending = call("pl_thread_send", send(a, "day-send")).finally(release);
+			answers = await Promise.all([starting, sending]);
+		} finally {
+			Object.assign(delegate, { findUniqueOrThrow });
+		}
+		const { admitted, refused } = split(answers);
+		expect(admitted).toHaveLength(1);
+		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
+		// The start is held until the send has answered, so the send takes the last turn.
+		expect(answers[0]?.isError).toBe(true);
+		expect(await stored(from)).toEqual([asStored(a, "day-send", "queued")]);
+		// Only its two receivers: the refused start left no thread behind.
+		expect(await (await pl.prisma()).investigation.count({ where: { parentId: from } })).toBe(2);
+		expect(await usedToday()).toBe(limit);
+	});
+
+	it("duplicate requestId: two identical sends that fill the daily cap store one row and both get its id", async () => {
+		const { from, a, call } = await trio();
+		const limit = await oneTurnLeft();
+		// The overlap, made certain: the second call counts the day only once the first call's row is written
+		// (or after 2 s, for a send that counts and writes without this delegate).
+		const delegate = (await pl.prisma()).threadMessage;
+		const { count, create } = delegate;
+		let written = () => {};
+		const firstRow = new Promise<void>((resolve) => {
+			written = resolve;
+			setTimeout(resolve, 2_000);
+		});
+		let dayCounts = 0;
+		delegate.count = (async (args: { where?: { state?: unknown } }) => {
+			if (args?.where?.state && ++dayCounts === 2) await firstRow;
+			return count.call(delegate, args as never);
+		}) as unknown as typeof count;
+		delegate.create = (async (args: never) => {
+			const row = await create.call(delegate, args);
+			written();
+			return row;
+		}) as unknown as typeof create;
+		let answers: ToolAnswer[];
+		try {
+			answers = await Promise.all([call("pl_thread_send", send(a, "twice")), call("pl_thread_send", send(a, "twice"))]);
+		} finally {
+			Object.assign(delegate, { count, create });
+		}
+		const rows = await (await pl.prisma()).threadMessage.findMany({ where: { fromId: from } });
+		expect(rows).toHaveLength(1);
+		expect(await stored(from)).toEqual([asStored(a, "twice", "queued")]);
+		expect(await usedToday()).toBe(limit);
+		expect(answers.map((x) => ({ isError: x.isError, messageId: x.value.messageId }))).toEqual([
+			{ isError: false, messageId: rows[0]?.id },
+			{ isError: false, messageId: rows[0]?.id },
+		]);
+	});
+
+	it("children cap: of two starts at one below it, one starts and the other is refused", async () => {
+		await caps({ children: 2 });
+		const from = await thread("race starter");
+		await thread("already running", { parentId: from, status: "running" });
+		const call = await toolClient(pl, from);
+		const answers = await Promise.all([call("pl_thread_start", startArgs("child-1")), call("pl_thread_start", startArgs("child-2"))]);
+		const { admitted, refused } = split(answers);
+		expect(admitted).toHaveLength(1);
+		expect(refused.map((x) => x.value)).toEqual([
+			{
+				error: "limit_reached",
+				message: "This thread already has 2 running threads it started, the cap.",
+				next: "Wait for one to finish or cancel one; the cap is Settings → Agent-started threads → At once per starter.",
+			},
+		]);
+		expect(await (await pl.prisma()).investigation.count({ where: { parentId: from } })).toBe(2);
+		await expectStarted(admitted[0]?.value.id as string, from, answers[0]?.isError ? "Child-2" : "Child-1");
+	});
 });

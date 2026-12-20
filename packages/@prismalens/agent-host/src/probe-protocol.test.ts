@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { probeAgent } from "./probe.js";
+import { needsNewerClient, probeAgent } from "./probe.js";
 
 const cwd = realpathSync(mkdtempSync(join(tmpdir(), "ah-protocol-")));
 afterAll(() => rmSync(cwd, { recursive: true, force: true }));
@@ -165,4 +165,17 @@ describe("probeAgent: what the agent sends that the probe does not handle", () =
 			expect(result.outcome).toBe("answers-acp");
 		},
 	);
+});
+
+describe("needsNewerClient", () => {
+	it.each([
+		["Unsupported ACP protocol version 2; expected 1", true],
+		["Codex: Unsupported ACP protocol version 999; expected 1.", true],
+		["Unsupported ACP protocol version 1; expected 1", false],
+		["Unsupported ACP protocol version 0; expected 1", false],
+		["Missing or malformed ACP protocol version; expected 1", false],
+		["bad build", false],
+	])("reads %s as %s", (text, newer) => {
+		expect(needsNewerClient(text)).toBe(newer);
+	});
 });

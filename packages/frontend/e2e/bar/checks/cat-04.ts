@@ -3,6 +3,7 @@
 
 import { expect, type Page } from "@playwright/test";
 import type { AttentionEvent, AttentionThread } from "@prismalens/contracts";
+import { startChat } from "../../steps/product";
 import { defineChecks, type Sim, verdict } from "../bar";
 
 function makeThread(partial: Partial<AttentionThread> = {}): AttentionThread {
@@ -786,18 +787,10 @@ export default defineChecks([
 		item: "4.7",
 		async run({ page, open }) {
 			// A turn of its own that stays running (the fake agent's live-stuck session).
-			const made = await page.request.post("/api/incidents", {
-				data: { title: "Bar check 4.7 running", tags: ["chat"] },
-			});
-			const { id } = (await made.json()) as { id: string };
-			const started = await page.request.post(`/api/incidents/${id}/chat`, {
-				data: { text: "Keep going fake-session:live-stuck" },
-			});
-			if (!started.ok())
-				throw new Error(`start chat failed: ${await started.text()}`);
-			const { investigationId } = (await started.json()) as {
-				investigationId: string;
-			};
+			const investigationId = await startChat(
+				page,
+				"Keep going fake-session:live-stuck",
+			);
 			await open(`/threads/${investigationId}`, "thread-page");
 			const followBtn = page.getByTestId("thread-follow");
 			await expect(followBtn).toBeVisible();

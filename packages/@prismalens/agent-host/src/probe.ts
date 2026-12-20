@@ -31,6 +31,12 @@ export function acpVersionError(version: unknown): string | null {
 		: `Missing or malformed ACP protocol version; expected ${CLIENT_PROTOCOL_VERSION}`;
 }
 
+/** True when `text` carries `acpVersionError`'s words for a protocol newer than this client speaks. */
+export function needsNewerClient(text: string): boolean {
+	const version = /Unsupported ACP protocol version (\d+)/.exec(text)?.[1];
+	return Number(version) > CLIENT_PROTOCOL_VERSION;
+}
+
 import { type AgentChild, killProcessTree, spawnAgent } from "./process.js";
 import {
 	ACCESS_LEVELS,

@@ -916,6 +916,50 @@ export class HarnessService implements OnApplicationBootstrap {
 		return launchProbeOf(this.selectionInput(this.lastSettings), id);
 	}
 
+	/** The versions of what the person chose to run in place of PrismaLens's copies; null when unread. */
+	async ownVersions(id: HarnessId) {
+		const settings = await this.launchSettings();
+		const launch = harnessLaunch(
+			HARNESS_REGISTRY[id],
+			launchProbeOf(settings, id),
+		);
+		if (!launch) return {};
+		const inst = await this.instances.resolve({ harness: id });
+		const checked = this.models.checked(
+			inst.key,
+			checkRuntimeKey(inst, settings, await this.readEnv()),
+		);
+		const policy = prismalensLaunchPolicy({
+			strict: settings.strictEnv === true,
+		});
+		const read = (path?: string) =>
+			path
+				? versionOf(
+						path,
+						5_000,
+						Object.fromEntries(
+							Object.entries(process.env).filter(([name]) =>
+								hostNameReaches(policy, name),
+							),
+						),
+					)
+				: null;
+		const cli = launch.adapter ? launch.companionPath : launch.command;
+		return {
+			// A missing copy falls back to the person's, but an update brings ours back.
+			...(launch.source === "own" && !launch.fellBack
+				? {
+						cli:
+							(launch.adapter ? checked?.companionVersion : checked?.version) ??
+							(await read(cli)),
+					}
+				: {}),
+			...(launch.adapter?.source === "own"
+				? { adapter: checked?.version ?? (await read(launch.command)) }
+				: {}),
+		};
+	}
+
 	/** Settings and loadout reads need the configured environment even when a turn would be refused. */
 	async configurationFor(id: HarnessId): Promise<AgentRuntime> {
 		return this.runtimeOf(
