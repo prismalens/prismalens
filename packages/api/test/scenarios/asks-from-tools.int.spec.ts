@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { filesHolding } from "./support/files-holding.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
@@ -51,21 +50,6 @@ const closesOf = (all: CanonicalEvent[], askId: string | undefined) =>
 /** How many times the agent said back an answer it was handed. */
 const heardBy = async (runId: string) =>
 	(await events(runId)).filter((e) => e.kind === "agent_step" && e.text.includes("Heard:")).length;
-
-/** Every file under `dir` whose bytes hold `needle`: the database, its journal, transcripts and logs. */
-function filesHolding(dir: string, needle: string): string[] {
-	const found: string[] = [];
-	const walk = (d: string) => {
-		for (const name of readdirSync(d)) {
-			const path = join(d, name);
-			const info = statSync(path);
-			if (info.isDirectory()) walk(path);
-			else if (info.isFile() && readFileSync(path).includes(needle)) found.push(path);
-		}
-	};
-	walk(dir);
-	return found;
-}
 
 describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 spec B)", () => {
 	it("Given pl_ask_user, When the user picks an option, Then the ask docks as the tool's, returns at once, and the answer reaches the agent as a message", async () => {
@@ -157,10 +141,10 @@ describe("Walk: the agent asks the user through PrismaLens's own tools (#1024 sp
 		const row = await (await pl.prisma()).secretRequested.findUnique({ where: { requestId: ask?.askId ?? "" } });
 		expect(row?.valueEnc).toBeTruthy();
 		expect(row?.valueEnc).not.toContain(value);
-		expect(filesHolding(pl.workspace, value)).toEqual([]);
+		expect(await filesHolding(pl.workspace, value)).toEqual([]);
 		// The scan read the run's transcript, which shows the echo redacted.
 		expect(
-			filesHolding(pl.workspace, "[redacted]").some((f) => f.endsWith("transcript.jsonl")),
+			(await filesHolding(pl.workspace, "[redacted]")).some((f) => f.endsWith("transcript.jsonl")),
 		).toBe(true);
 	}, 180_000);
 	it("Given a question and a secret still waiting and a question already answered, When PrismaLens restarts, Then each waiting ask closes once as restarted and refuses a late reply, and the answered one is not delivered again", async () => {
