@@ -26,10 +26,14 @@ export function useDeleteConnection() {
 			queryClient.setQueryData(
 				orpc.sources.gitHosts.queryKey({ input: {} }),
 				(hosts) =>
-					hosts?.map((h) => ({
-						...h,
-						stored: h.stored.filter((t) => t.connectionId !== id),
-					})),
+					hosts?.map((h) => {
+						const stored = h.stored.filter((t) => t.connectionId !== id);
+						return {
+							...h,
+							stored,
+							ambiguous: h.ambiguous && stored.length > 1,
+						};
+					}),
 			);
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
 		},

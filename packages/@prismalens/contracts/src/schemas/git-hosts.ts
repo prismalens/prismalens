@@ -24,11 +24,11 @@ export const SourceDraftSchema = /* @__PURE__ */ lazySchema(() =>
 			.url()
 			.refine((u) => !hasUserinfo(u), {
 				message:
-					"Credentials in the address are not supported; choose how to sign in below.",
+					"Credentials in the address are not supported. Put the token in its own field.",
 			})
 			.refine((u) => !/[?#]/.test(u), {
 				message:
-					"A query string or fragment in the address is not supported; choose how to sign in below.",
+					"A query string or fragment in the address is not supported. Put the token in its own field.",
 			}),
 		credential: z.object({
 			kind: z.literal("bearer"),

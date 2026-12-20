@@ -38,4 +38,33 @@ describe("useDeleteConnection", () => {
 		await act(() => vi.waitFor(() => expect(reads).toBe(2)));
 		expect(stored()).toEqual([["b"]]);
 	});
+
+	it("stops calling a host ambiguous once the delete leaves it one token", async () => {
+		let reads = 0;
+		const { result } = await renderHookWithApp(
+			() => ({ hosts: useGitHosts(), remove: useDeleteConnection() }),
+			{
+				api: {
+					"sources.gitHosts": () => {
+						reads += 1;
+						const stored = [token("a"), token("b"), token("c")];
+						return reads === 1
+							? [{ host: "github.com", ambiguous: true, stored }]
+							: new Promise(() => {});
+					},
+					"integrations.deleteConnection": {},
+				},
+			},
+		);
+		const ambiguous = () => result.current.hosts.data?.[0]?.ambiguous;
+		await act(() => vi.waitFor(() => expect(ambiguous()).toBe(true)));
+		await act(async () => {
+			await result.current.remove.mutateAsync({ id: "a" });
+		});
+		expect(ambiguous()).toBe(true);
+		await act(async () => {
+			await result.current.remove.mutateAsync({ id: "b" });
+		});
+		expect(ambiguous()).toBe(false);
+	});
 });

@@ -37,11 +37,6 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^console: src/modules/integrations/git-credential\\.service\\.spec\\.ts: Template 'unknown-template' not found",
-			"why": "the spec drives this failure path on purpose",
-			"ref": "#1392"
-		},
-		{
 			"match": "^(turbo|console: \\S+): (WARNING  )?no output files found for task \\S+#test\\.",
 			"why": "`test` lists coverage/** as its outputs, and only cli, database and api write coverage",
 			"ref": "#1392"

@@ -4,7 +4,6 @@
 import type { AuthTemplate } from "../types.js";
 import { gitHostToken } from "./git-host-token.js";
 import { githubToken } from "./github.js";
-import { isLegacyTemplateId } from "./legacy.js";
 
 export { gitHostToken } from "./git-host-token.js";
 export { githubToken } from "./github.js";
@@ -16,13 +15,7 @@ const TEMPLATES = new Map<string, AuthTemplate>([
 ]);
 
 export function getTemplate(id: string): AuthTemplate | undefined {
-	const template = TEMPLATES.get(id);
-	if (!template && !isLegacyTemplateId(id)) {
-		console.warn(
-			`Template '${id}' not found — connection may reference a removed template`,
-		);
-	}
-	return template;
+	return TEMPLATES.get(id);
 }
 
 export function getAllTemplates(): AuthTemplate[] {
