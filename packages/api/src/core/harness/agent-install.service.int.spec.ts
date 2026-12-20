@@ -473,13 +473,14 @@ describe("install", () => {
 		});
 	});
 
-	// The order a launch pairs codex-acp with codex: Binary path setting, managed copy, PATH.
+	// harnessLaunch's order: the managed copy unless the source is own, then Binary path, then PATH.
 	it.each([
-		["the Binary path setting, ahead of a managed and a PATH codex", true, true, "setting"],
-		["the active managed codex, ahead of a PATH codex", false, true, "managed"],
-		["the codex on PATH when nothing else is set", false, false, "path"],
-		["no companion when codex is neither set, managed nor on PATH", false, false, "none"],
-	] as const)("hands the codex-acp adapter %s as its companion", async (_name, setting, managed, want) => {
+		["the active managed codex, ahead of the Binary path and PATH", "managed", true, true, "managed"],
+		["the Binary path when the source is own, though a managed codex is active", "own", true, true, "setting"],
+		["the Binary path, ahead of PATH, with no managed codex", "managed", true, false, "setting"],
+		["the codex on PATH when nothing else is set", "managed", false, false, "path"],
+		["no companion when codex is neither set, managed nor on PATH", "managed", false, false, "none"],
+	] as const)("hands the codex-acp adapter %s as its companion", async (_name, source, setting, managed, want) => {
 		const pathDir = join(sandbox, "path-bin");
 		await mkdir(pathDir, { recursive: true });
 		const onPath = join(pathDir, `codex${EXE}`);
@@ -499,7 +500,8 @@ describe("install", () => {
 			home,
 			resolve,
 			qualify,
-			binaryPath: async (id) => (setting && id === "codex" ? configured : undefined),
+			launchSettings: async (id) =>
+				id === "codex" ? { source, ...(setting ? { binaryPath: configured } : {}) } : {},
 		});
 		await svc.install("codex-acp", "2.16.1");
 

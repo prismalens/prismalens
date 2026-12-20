@@ -45,8 +45,13 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 					channels,
 					qualify: qualifyAgent,
 					// Looked up per call: HarnessService itself depends on this service.
-					binaryPath: async (id) =>
-						(await modules.get(HarnessService).getSettings()).binaryPaths?.[id],
+					launchSettings: async (id) => {
+						const s = await modules.get(HarnessService).getSettings();
+						return {
+							binaryPath: s.binaryPaths?.[id],
+							source: s.agentSource?.[id],
+						};
+					},
 				}),
 		},
 		AgentInstanceService,
