@@ -5,6 +5,8 @@ import type { Input, WebContents } from "electron";
 
 /** The app page's own focus around an agent's press in a guest (#1411). */
 export interface HostFocus {
+	/** Takes the keys on their way to the app page, which its moving focus could lose; returns the stop. */
+	hold(take: (key: Input) => void): () => void;
 	save(): Promise<void>;
 	/** False when the app's field could not get focus back. */
 	restore(): Promise<boolean>;
@@ -20,6 +22,18 @@ export function hostFocus(host: WebContents): HostFocus {
 			? false
 			: host.executeJavaScript(code).catch(() => false);
 	return {
+		hold: (take) => {
+			const onKey = (event: { preventDefault(): void }, key: Input) => {
+				// An input method owns its composition, and a replay would break it.
+				if (key.isComposing) return;
+				event.preventDefault();
+				take(key);
+			};
+			host.on("before-input-event", onKey);
+			return () => {
+				if (!host.isDestroyed()) host.off("before-input-event", onKey);
+			};
+		},
 		save: async () => {
 			await run(
 				`(() => { const a = document.activeElement;
@@ -50,7 +64,8 @@ export function hostFocus(host: WebContents): HostFocus {
 			if (
 				key.type === "keyDown" &&
 				text.length === 1 &&
-				!key.control &&
+				// Windows reports AltGr, which types, as Control and Alt.
+				(!key.control || key.alt) &&
 				!key.meta
 			)
 				host.sendInputEvent({ type: "char", keyCode: text, modifiers });

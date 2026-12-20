@@ -359,13 +359,18 @@ async function main() {
 		log(
 			"skip the person types in the composer while the agent works (real key messages are sent on Windows only)",
 		);
-	for (const [name, style] of typist
+	for (const [name, style, busy] of typist
 		? [
-				["panel open", SHOWN],
-				["panel closed", PARKED],
+				["panel open", SHOWN, 0],
+				["panel closed", PARKED, 0],
+				// A slow app page is where focus and a key in flight can pass each other.
+				["panel closed, the app page busy", PARKED, 30],
 			]
 		: []) {
 		await place(style);
+		await app$(
+			`clearInterval(globalThis.busy);if(${busy})globalThis.busy=setInterval(()=>{const end=performance.now()+${busy};while(performance.now()<end);},${busy + 10});0`,
+		);
 		win.focus();
 		win.webContents.focus();
 		await app$('composer.value="";composer.focus();0');
@@ -408,6 +413,7 @@ async function main() {
 	}
 
 	typist?.stop();
+	await app$("clearInterval(globalThis.busy);0");
 
 	// Another window is in front: the agent's work never raises the app.
 	const other = new BrowserWindow({ width: 300, height: 200 });

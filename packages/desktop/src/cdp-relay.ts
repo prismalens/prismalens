@@ -47,6 +47,9 @@ const FOCUSED_FRAME = `(() => { let d = document; for (;;) { const a = d.activeE
 	if (a?.tagName !== "IFRAME" && a?.tagName !== "FRAME") return null;
 	if (!a.contentDocument) return a; d = a.contentDocument; } })()`;
 
+const SELECT_ALL = `(() => { let d = document; for (let a; (a = d.activeElement)?.contentDocument;) d = a.contentDocument;
+	d.execCommand("selectAll"); })()`;
+
 type Params = Record<string, unknown>;
 
 interface Command {
@@ -480,10 +483,12 @@ export class CdpRelay {
 				return send();
 			// Chromium gives a pressed guest the app's focus. Give it back at once, and replay what the
 			// person typed meanwhile only once their field has it again: a key never goes to the page.
-			await this.host.save();
-			this.gap = [];
+			const gap: Input[] = [];
+			this.gap = gap;
+			const stop = this.host.hold((key) => gap.push(key));
 			let timer: NodeJS.Timeout | undefined;
 			try {
+				await this.host.save();
 				const pressed = send();
 				await Promise.race([
 					pressed,
@@ -495,9 +500,10 @@ export class CdpRelay {
 			} finally {
 				clearTimeout(timer);
 				const back = await this.host.restore();
-				const keys = this.gap ?? [];
+				stop();
+				const keep = back && this.gap === gap;
 				this.gap = null;
-				if (back) for (const key of keys) this.host.replay(key);
+				if (keep) for (const key of gap) this.host.replay(key);
 			}
 		});
 	}
@@ -516,12 +522,14 @@ export class CdpRelay {
 			this.sendingKey = true;
 			try {
 				for (const event of keyEvents(p)) this.guest.sendInputEvent(event);
-				// macOS runs editing keys as commands, which a sent key does not carry.
-				const commands = Array.isArray(p.commands) ? p.commands : [];
-				if (commands.includes("selectAll")) this.guest.selectAll();
 			} finally {
 				this.sendingKey = false;
 			}
+			// macOS runs editing keys as commands, which a sent key does not carry, and
+			// `webContents.selectAll()` does nothing in a page without focus.
+			const commands = Array.isArray(p.commands) ? p.commands : [];
+			if (commands.includes("selectAll"))
+				await this.cdp("Runtime.evaluate", { expression: SELECT_ALL });
 		});
 	}
 

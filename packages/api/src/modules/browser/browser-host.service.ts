@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
 	Inject,
 	Injectable,
+	type OnApplicationBootstrap,
 	type OnModuleDestroy,
 	Optional,
 } from "@nestjs/common";
@@ -175,7 +176,9 @@ const push = <T>(list: T[], item: T) => {
  * and nothing between the page and the web is intercepted.
  */
 @Injectable()
-export class BrowserHostService implements OnModuleDestroy {
+export class BrowserHostService
+	implements OnApplicationBootstrap, OnModuleDestroy
+{
 	private engine: Engine | null = null;
 	private starting: Promise<Engine | null> | null = null;
 	private engineName: string | null = null;
@@ -479,13 +482,24 @@ export class BrowserHostService implements OnModuleDestroy {
 		return go.catch(() => {});
 	}
 
+	/** A turn may come back to a tab an earlier one left open, so it counts from its start. */
+	onApplicationBootstrap(): void {
+		if (!this.desktop?.present) return;
+		this.runs()?.onTurn((threadId) => {
+			for (const tab of this.tabs.values())
+				if (tab.threadId === threadId && tab.owner === "agent") this.use(tab);
+		});
+	}
+
+	private runs(): RunsInFlight | undefined {
+		return this.moduleRef?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false });
+	}
+
 	/** The agent's turn uses the tab until it ends: the desktop keeps it painting and its window alive. */
 	private use(tab: Tab): void {
 		const guest = tab.guest;
 		if (!guest || guest.inUse) return;
-		const turn = this.moduleRef
-			?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false })
-			.turn(tab.threadId);
+		const turn = this.runs()?.turn(tab.threadId);
 		if (!turn) return;
 		guest.inUse = true;
 		guest.tab.inUse(true);

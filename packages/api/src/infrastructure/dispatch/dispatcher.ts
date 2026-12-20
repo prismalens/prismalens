@@ -106,6 +106,8 @@ export interface DispatcherOptions {
 	onClaim?: (job: ClaimedJob) => void;
 	/** Awaited between a job's claim and its start: a thread's rewind finishes first (#1193). */
 	beforeStart?: (job: ClaimedJob) => Promise<void>;
+	/** Called once `turn()` answers for the thread. */
+	onTurn?: (threadId: string) => void;
 	/** Called when a job reaches a terminal state. */
 	onSettled?: (job: ClaimedJob, outcome: RunOutcome) => void;
 	log?: {
@@ -340,6 +342,7 @@ export class Dispatcher {
 			() => {},
 		);
 		this.turns.set(job.investigationId, turn);
+		this.options.onTurn?.(job.investigationId);
 
 		// Cancel is out-of-band: the API publishes on the run's cancel topic and this
 		// subscription forwards it to the run. The subscriber count IS the answer to
