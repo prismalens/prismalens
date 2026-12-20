@@ -2026,6 +2026,29 @@ export class HarnessService implements OnApplicationBootstrap {
 		return command ? { command } : null;
 	}
 
+	/**
+	 * The id of the model a new session of this agent opens on when none is asked for:
+	 * what its last answering check saw, else a check now. Null when it names none.
+	 */
+	async defaultModelOf(
+		id: HarnessId,
+		instance?: string | null,
+	): Promise<string | null> {
+		const inst = await this.instances.resolve({ harness: id, instance });
+		const settings = await this.launchSettings();
+		const remembered = this.models.checked(
+			inst.key,
+			this.runtimeKey(inst, settings),
+		);
+		const check =
+			remembered?.outcome === "answers-acp"
+				? remembered
+				: await this.checkOnce(inst);
+		return check?.outcome === "answers-acp"
+			? (check.servedModel ?? null)
+			: null;
+	}
+
 	/** The last readiness check's verdict for this agent; null when none has run. */
 	checkedOutcome(id: string): HarnessProbeOutcome | null {
 		return this.models.checked(id)?.outcome ?? null;

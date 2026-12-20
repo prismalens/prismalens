@@ -127,7 +127,8 @@ export interface AdapterContext {
 	seqStart?: number;
 }
 
-const DEFAULT_PREVIEW_LIMIT = 4000;
+/** A longer tool result is recorded as this many characters and an ellipsis. */
+export const RESULT_PREVIEW_CHARS = 4000;
 
 interface ToolMeta {
 	name: string;
@@ -174,7 +175,7 @@ export class AcpAdapter {
 
 	constructor(private readonly ctx: AdapterContext) {
 		this.now = ctx.now ?? (() => new Date());
-		this.previewLimit = ctx.previewLimit ?? DEFAULT_PREVIEW_LIMIT;
+		this.previewLimit = ctx.previewLimit ?? RESULT_PREVIEW_CHARS;
 		this.seqCounter = ctx.seqStart ?? 0;
 	}
 

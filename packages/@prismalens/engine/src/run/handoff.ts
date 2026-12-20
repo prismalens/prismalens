@@ -10,12 +10,16 @@ import {
 	systemWritten,
 	withoutSetAside,
 } from "@prismalens/contracts/schemas";
+import { RESULT_PREVIEW_CHARS } from "../adapter/acp-adapter.js";
 import type { ReopenPath } from "../runner/acp-client.js";
 import { fenceUntrusted, sanitizeUntrustedBlock } from "./fence.js";
 
 /** About 16k tokens: the budgeted part of a handoff, after what is always carried. */
 export const HANDOFF_BUDGET_CHARS = 64_000;
-const RESULT_CHARS = 1_500;
+/** What each reply or result gets before any gets more, so one long item cannot take the older ones' room. */
+const FIRST_SHARE_CHARS = 1_500;
+/** Less room than this is left empty: a shorter cut says nothing. */
+const MIN_CUT_CHARS = 200;
 
 export const RESTART_NOTE =
 	"PrismaLens restarted while the previous session was working: its last command may or may not have completed. Check before relying on its effect.";
@@ -42,9 +46,9 @@ export interface Handoff {
 	text: string;
 	/** The whole conversation, for the transcript file. */
 	transcript: string;
-	/** e.g. "the alert, 2 messages, the report and 9 cited calls". */
+	/** e.g. "the conversation, 2 messages, 3 agent turns and 9 tool calls". */
 	carried: string;
-	/** e.g. "the other 23 tool calls"; they stay in the transcript file. Null when nothing is left out. */
+	/** e.g. "the other 23 tool calls and the rest of 1 shortened item"; they stay in the transcript file. Null when nothing is left out. */
 	omitted: string | null;
 }
 
@@ -102,13 +106,111 @@ function callsOf(events: readonly CanonicalEvent[]): Call[] {
 	return [...calls.values()];
 }
 
-function renderCall(c: Call): string {
+const count = (n: number) => n.toLocaleString("en-US");
+const indent = (text: string) => text.replace(/\n/g, "\n  ");
+
+/** The first characters of `text` that fit `room`, saying how many of how many they are. */
+function shorten(text: string, room: number, of = "characters"): string {
+	if (text.length <= room) return text;
+	const mark = (n: number) =>
+		` … (cut: the first ${count(n)} of ${count(text.length)} ${of})`;
+	const n = Math.max(0, room - mark(text.length).length);
+	// Never half of a surrogate pair.
+	const kept = text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
+	return `${kept}${mark(kept.length)}`;
+}
+
+function partsOf(c: Call): { head: string; body: string; capped: boolean } {
 	const head = `- ${c.name} ${c.result?.source ?? JSON.stringify(c.args)}`;
-	if (!c.result) return `${head}\n  (no result recorded)`;
-	const body = c.result.ok
+	if (!c.result) return { head, body: "(no result recorded)", capped: false };
+	const text = c.result.ok
 		? c.result.preview
-		: `FAILED: ${c.result.error ?? c.result.preview}`;
-	return `${head}\n  ${body.slice(0, RESULT_CHARS).replace(/\n/g, "\n  ")}`;
+		: (c.result.error ?? c.result.preview);
+	const capped = text.length > RESULT_PREVIEW_CHARS;
+	return {
+		head,
+		body: `${c.result.ok ? "" : "FAILED: "}${capped ? text.slice(0, RESULT_PREVIEW_CHARS) : text}`,
+		capped,
+	};
+}
+
+/** The call with all that was recorded of its result. */
+function renderCall(c: Call): string {
+	const { head, body, capped } = partsOf(c);
+	return `${head}\n  ${indent(body)}${
+		capped
+			? `\n  … (cut when it was recorded: only the first ${count(RESULT_PREVIEW_CHARS)} characters were kept, and the full length is not known)`
+			: ""
+	}`;
+}
+
+/** One reply or call of the note: whole, or shortened to at most `room` characters. */
+interface Piece {
+	whole: string;
+	cut: (room: number) => string;
+}
+
+const replyPiece = (text: string): Piece => ({
+	whole: `- ${text}`,
+	cut: (room) => `- ${shorten(text, room - 2)}`,
+});
+
+const callPiece = (c: Call): Piece => ({
+	whole: renderCall(c),
+	cut: (room) => {
+		const { head, body, capped } = partsOf(c);
+		const command = shorten(head, Math.floor(room / 2));
+		const left = room - command.length - 3;
+		// Indenting adds two characters a line.
+		const lines = body.slice(0, left).split("\n").length - 1;
+		return `${command}\n  ${indent(shorten(body, left - 2 * lines, capped ? "recorded characters" : "characters"))}`;
+	},
+});
+
+interface Section {
+	text: string;
+	carried: number;
+	shortened: number;
+}
+
+const sectionCost = (heading: string, pieces: readonly Piece[]) =>
+	pieces.length
+		? pieces.reduce((n, p) => n + p.whole.length + 1, heading.length + 2)
+		: 0;
+
+/**
+ * As many of `pieces`, newest first, as `room` holds with the heading and the
+ * blank line after it. Each gets a first share; what is left then completes the newest.
+ */
+function fill(
+	heading: string,
+	pieces: readonly Piece[],
+	room: number,
+): Section {
+	let left = room - heading.length - 2;
+	const taken: { piece: Piece; chars: number }[] = [];
+	for (const piece of pieces) {
+		const want = Math.min(piece.whole.length, FIRST_SHARE_CHARS);
+		const chars = Math.min(want, left - 1);
+		if (chars < want && chars < MIN_CUT_CHARS) break;
+		taken.push({ piece, chars });
+		left -= chars + 1;
+		if (chars < want) break;
+	}
+	if (!taken.length) return { text: "", carried: 0, shortened: 0 };
+	for (const t of taken) {
+		const more = Math.min(t.piece.whole.length - t.chars, left);
+		t.chars += more;
+		left -= more;
+	}
+	const lines = taken.map(({ piece, chars }) =>
+		chars >= piece.whole.length ? piece.whole : piece.cut(chars),
+	);
+	return {
+		text: `${heading}\n${lines.join("\n")}`,
+		carried: taken.length,
+		shortened: taken.filter((t) => t.chars < t.piece.whole.length).length,
+	};
 }
 
 function renderReport(r: InvestigationReport): string {
@@ -125,7 +227,8 @@ function renderReport(r: InvestigationReport): string {
 /**
  * The context a fresh session needs to carry on a run another session started.
  * The request, every user message, the report with every hypothesis status and
- * the permission with its denials are never trimmed; tool calls fill a budget newest first.
+ * the permission with its denials are never trimmed. A budget takes the cited calls,
+ * then the failed ones, then the agent's replies and its other calls by halves.
  */
 export function buildHandoff(handed: HandoffInput): Handoff {
 	const input = { ...handed, events: withoutSetAside(handed.events) };
@@ -163,6 +266,9 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	const failedCalls = calls.filter(
 		(c) => !cited.has(c.id) && c.result && !c.result.ok,
 	);
+	const otherCalls = calls.filter(
+		(c) => !cited.has(c.id) && (!c.result || c.result.ok),
+	);
 	const turns = events
 		.filter(
 			(e): e is Extract<CanonicalEvent, { kind: "agent_step" }> =>
@@ -174,7 +280,7 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		since === undefined && input.ownSession
 			? `You are back in a thread you worked on earlier, but your session no longer holds what you were last sent. While you were away, ${input.from ?? "another agent"} carried it on; this note carries everything the thread holds. The full transcript is at ${HANDOFF_TRANSCRIPT_PATH}; read it for anything this note leaves out.`
 			: since === undefined
-				? `You are taking over an investigation that ${input.from ?? "another agent"} started. Its session cannot be reopened here, so this note carries what it knew. The full transcript is at ${HANDOFF_TRANSCRIPT_PATH}; read it for anything this note leaves out.`
+				? `You are taking over a thread that ${input.from ?? "another agent"} started. Its session cannot be reopened here, so this note carries what it knew. The full transcript is at ${HANDOFF_TRANSCRIPT_PATH}; read it for anything this note leaves out.`
 				: `You are back in a thread you worked on earlier. While you were away, ${input.from ?? "another agent"} carried it on; this note holds only what happened since your last turn. The full transcript is at ${HANDOFF_TRANSCRIPT_PATH}.`,
 	];
 	if (input.afterRestart) kept.push(RESTART_NOTE);
@@ -205,67 +311,79 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		kept.push(
 			`## PrismaLens's own messages\n${notes.map((m) => `- ${m.text}`).join("\n")}`,
 		);
-	kept.push(
-		since !== undefined && !report
-			? "## The report\n(unchanged since your last turn)"
-			: `## The current report\n${report ? renderReport(report) : "(no report yet)"}`,
-	);
+	if (report) kept.push(`## The current report\n${renderReport(report)}`);
+	else if (stored) kept.push("## The report\n(unchanged since your last turn)");
 
 	let room = input.budgetChars ?? HANDOFF_BUDGET_CHARS;
-	const fit = <T>(items: T[], render: (t: T) => string) => {
-		const out: string[] = [];
-		for (const item of items) {
-			const line = render(item);
-			if (line.length > room) break;
-			room -= line.length;
-			out.push(line);
-		}
-		return out;
+	const take = (heading: string, pieces: readonly Piece[], limit = room) => {
+		const section = fill(heading, pieces, limit);
+		if (section.text) room -= section.text.length + 2;
+		return section;
 	};
-	const citedOut = fit(citedCalls, renderCall);
-	const failedOut = fit(failedCalls, renderCall);
-	const turnsOut = fit(
-		turns,
-		(t) => `- ${t.text.trim().slice(0, RESULT_CHARS)}`,
+	const citedOut = take(
+		"## Tool calls the report cites, newest first",
+		citedCalls.map(callPiece),
 	);
-	const budgeted: string[] = [];
-	if (citedOut.length)
-		budgeted.push(
-			`## Tool calls the report cites, newest first\n${citedOut.join("\n")}`,
-		);
-	if (failedOut.length)
-		budgeted.push(
-			`## Tool calls that failed, newest first\n${failedOut.join("\n")}`,
-		);
-	if (turnsOut.length)
-		budgeted.push(
-			`## What the agent said, newest first\n${turnsOut.join("\n")}`,
-		);
+	const failedOut = take(
+		"## Tool calls that failed, newest first",
+		failedCalls.map(callPiece),
+	);
+	const otherHeading = "## Other tool calls, newest first";
+	const otherPieces = otherCalls.map(callPiece);
+	// Each side is sure of half, and takes what the other does not need.
+	const turnsOut = take(
+		"## What the agent said, newest first",
+		turns.map((t) => replyPiece(t.text.trim())),
+		Math.max(
+			Math.floor(room / 2),
+			room - sectionCost(otherHeading, otherPieces),
+		),
+	);
+	const otherOut = take(otherHeading, otherPieces);
+	const sections = [citedOut, failedOut, turnsOut, otherOut];
+	const budgeted = sections.flatMap((x) => (x.text ? [x.text] : []));
 
 	const refuted = (report?.hypotheses ?? []).filter(
 		(h) => h.status === "refuted",
 	).length;
 	const carried = list([
-		...(since === undefined ? ["the alert"] : []),
+		...(since === undefined ? ["the conversation"] : []),
 		...(messages.length ? [plural(messages.length, "message")] : []),
 		...(report ? ["the report"] : []),
 		...(refuted
 			? [plural(refuted, "refuted hypothesis", "refuted hypotheses")]
 			: []),
 		...(denials.length ? [plural(denials.length, "denial")] : []),
-		...(citedOut.length ? [plural(citedOut.length, "cited call")] : []),
-		...(failedOut.length ? [plural(failedOut.length, "failed call")] : []),
-	]);
-	const leftCalls = calls.length - citedOut.length - failedOut.length;
-	const leftTurns = turns.length - turnsOut.length;
-	const omittedParts = [
-		...(leftCalls > 0
+		...(turnsOut.carried ? [plural(turnsOut.carried, "agent turn")] : []),
+		...(citedOut.carried ? [plural(citedOut.carried, "cited call")] : []),
+		...(failedOut.carried ? [plural(failedOut.carried, "failed call")] : []),
+		...(otherOut.carried
 			? [
-					`${citedOut.length + failedOut.length ? "the other " : ""}${plural(leftCalls, "tool call")}`,
+					plural(
+						otherOut.carried,
+						citedOut.carried || failedOut.carried ? "other call" : "tool call",
+					),
 				]
 			: []),
-		...(leftTurns > 0 ? [plural(leftTurns, "agent turn")] : []),
+	]);
+	const callsOut = citedOut.carried + failedOut.carried + otherOut.carried;
+	const leftCalls = calls.length - callsOut;
+	const leftTurns = turns.length - turnsOut.carried;
+	const shortened = sections.reduce((n, x) => n + x.shortened, 0);
+	const omittedParts = [
+		...(leftCalls > 0
+			? [`${callsOut ? "the other " : ""}${plural(leftCalls, "tool call")}`]
+			: []),
+		...(leftTurns > 0
+			? [
+					`${turnsOut.carried ? "the other " : ""}${plural(leftTurns, "agent turn")}`,
+				]
+			: []),
+		...(shortened
+			? [`the rest of ${plural(shortened, "shortened item")}`]
+			: []),
 	];
+	const omitted = omittedParts.length ? list(omittedParts) : null;
 
 	return {
 		text: [
@@ -279,10 +397,13 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 						),
 					]
 				: []),
+			...(omitted
+				? [`Left out of this note, but in the transcript: ${omitted}.`]
+				: []),
 		].join("\n\n"),
 		transcript: renderTranscript(input.events),
 		carried: carried || "nothing new",
-		omitted: omittedParts.length ? list(omittedParts) : null,
+		omitted,
 	};
 }
 

@@ -17,6 +17,7 @@ import type {
 	InvestigationReport,
 	LiveTurn,
 	RootCauseCategory,
+	RunChoice,
 	TurnOutcome,
 	WorkflowStatus,
 } from "@prismalens/contracts";
@@ -93,6 +94,7 @@ import * as clock from "../../core/clock.js";
 import {
 	agentSessionsOf,
 	inheritedLevel,
+	namesDefaultModel,
 	sessionKey,
 	sessionsOf,
 } from "./follow-up-route.js";
@@ -842,6 +844,7 @@ export class InvestigationsController {
 						const reason = followUpBlockedReason(investigation);
 						if (reason) throw new ORPCError("CONFLICT", { message: reason });
 						const chosen = await this.followUpSession(investigation, input);
+						const model = await this.askedModel(investigation, input);
 						const kind =
 							input.kind ??
 							(this.resumeState(investigation).continuable
@@ -860,7 +863,7 @@ export class InvestigationsController {
 									...(input.agentInstance
 										? { agentInstance: input.agentInstance }
 										: {}),
-									...(input.model !== undefined ? { model: input.model } : {}),
+									...(model !== undefined ? { model } : {}),
 									...(input.effort !== undefined
 										? { effort: input.effort }
 										: {}),
@@ -1227,7 +1230,24 @@ export class InvestigationsController {
 		}
 	}
 
-	/** Only a finished run can take a follow-up; a live one takes messages (#747). */
+	/** The model the message asks for; its agent's default by name where the open session would keep another. */
+	private async askedModel(
+		investigation: Investigation,
+		input: RunChoice & { fresh?: boolean },
+	): Promise<string | null | undefined> {
+		const target = input.fresh ? null : namesDefaultModel(investigation, input);
+		if (!target) return input.model;
+		const model = await this.harnessService.defaultModelOf(
+			target.harness,
+			target.agentInstance,
+		);
+		if (!model)
+			throw new ORPCError("CONFLICT", {
+				message: `${HARNESS_REGISTRY[target.harness].label} does not say which model is its default, so this thread would stay on ${investigation.model}. Pick a model, or start fresh.`,
+			});
+		return model;
+	}
+
 	/** The cold-session prompt's choice, as the follow-up's trailing argument; none when it made none (#1024). */
 	private async followUpSession(
 		investigation: Investigation,
@@ -1256,6 +1276,7 @@ export class InvestigationsController {
 		};
 	}
 
+	/** Only a finished run can take a follow-up; a live one takes messages (#747). */
 	private resumeState(investigation: Investigation) {
 		if (!TERMINAL_STATUSES.has(investigation.status))
 			return {
