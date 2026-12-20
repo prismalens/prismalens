@@ -3,10 +3,12 @@
 
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
+import type { CanonicalEvent, MessageOrigin, PendingAsk } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { isFailure, type ToolOutcome } from "@prismalens/integrations/harness";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AsksPort, ClosedAsk, OpenAsk } from "../asks/asks.contract.js";
+import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 
 vi.setConfig({ testTimeout: 6_000 }); // slowest test 1753 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -92,18 +94,18 @@ class FakeAsks implements AsksPort {
 }
 
 /** What the run side did: messages to live runs, reopened sessions, stops. */
-const sent: { id: string; text: string; mode: string }[] = [];
-const resumed: { id: string; text: string }[] = [];
+const sent: { id: string; text: string; origin: MessageOrigin; mode: string }[] = [];
+const resumed: { id: string; text: string; origin: MessageOrigin }[] = [];
 let live = new Set<string>();
 
 const dispatch = {
-	sendMessage: vi.fn((id: string, text: string, mode: string) => {
+	sendMessage: vi.fn((id: string, { text, origin }: OutgoingMessage, mode: string) => {
 		if (!live.has(id)) return null;
-		sent.push({ id, text, mode });
+		sent.push({ id, text, origin, mode });
 		return "queued";
 	}),
-	resumeInvestigation: vi.fn(async (id: string, text: string) => {
-		resumed.push({ id, text });
+	resumeInvestigation: vi.fn(async (id: string, { text, origin }: OutgoingMessage) => {
+		resumed.push({ id, text, origin });
 		await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 		return true;
 	}),
@@ -569,7 +571,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		live.add(f.root);
 		const r = value(await tree.send(f.api, msg("starter", "the pool is 10", "m1")));
 		expect(r).toMatchObject({ status: "delivered", link: `/threads/${f.root}` });
-		expect(sent.at(-1)).toEqual({ id: f.root, text: `[Message from api (/threads/${f.api})] the pool is 10`, mode: "queue" });
+		expect(sent.at(-1)).toEqual({ id: f.root, text: "the pool is 10", origin: { kind: "child", id: f.api, name: "api", link: `/threads/${f.api}` }, mode: "queue" });
 		value(await tree.send(f.api, msg("starter", "the pool is 10", "m1")));
 		expect(await prisma.threadMessage.count()).toBe(1);
 		expect((await prisma.threadMessage.findFirstOrThrow()).type).toBe("message");
@@ -586,7 +588,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		await prisma.investigation.update({ where: { id: f.root }, data: { status: "completed", completedAt: new Date() } });
 		const r = value(await tree.send(f.api, msg(`/threads/${f.root}`, "done: raise the pool to 20", "w1")));
 		expect(r.status).toBe("reopened");
-		expect(resumed).toEqual([{ id: f.root, text: `[Message from api (/threads/${f.api})] done: raise the pool to 20` }]);
+		expect(resumed).toEqual([{ id: f.root, text: "done: raise the pool to 20", origin: { kind: "child", id: f.api, name: "api", link: `/threads/${f.api}` } }]);
 	});
 
 	it("refuses a settled receiver up front, and never reopens one for a message already queued", async () => {
@@ -613,8 +615,8 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		const third = value(await tree.send(f.api, msg("starter", "three", "p3")));
 		expect(third).toMatchObject({ status: "held", note: expect.stringContaining("have sent each other 2 messages in 24 hours, the cap") });
 		expect(sent.filter((m) => m.id === f.root).map((m) => m.text)).toEqual([
-			`[Message from api (/threads/${f.api})] one`,
-			`[Message from api (/threads/${f.api})] two`,
+			`one`,
+			`two`,
 		]);
 		expect((await prisma.threadMessage.findFirstOrThrow({ where: { requestId: "p3" } })).state).toBe("held");
 		const held = (e: CanonicalEvent) => e.kind === "thread_message" && e.held === true;
@@ -629,7 +631,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		tree.canRead = async () => true;
 		live.add(f.db);
 		value(await tree.send(f.api, msg(`/threads/${f.db}`, "wrong table", "st1", "steer")));
-		expect(sent.at(-1)).toEqual({ id: f.db, text: `[Message from api (/threads/${f.api})] wrong table`, mode: "now" });
+		expect(sent.at(-1)).toEqual({ id: f.db, text: "wrong table", origin: { kind: "thread", id: f.api, name: "api", link: `/threads/${f.api}` }, mode: "now" });
 	});
 
 	it("refuses a thread it cannot read, itself, and `starter` on a thread nobody started", async () => {
@@ -661,7 +663,7 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		});
 		await tree.drain();
 		await tree.drain();
-		expect(sent.filter((m) => m.id === f.root).map((m) => m.text)).toEqual([`[Message from api (/threads/${f.api})] /threads/x finished: answered.`]);
+		expect(sent.filter((m) => m.id === f.root).map((m) => m.text)).toEqual([`/threads/x finished: answered.`]);
 	});
 
 	it("serves start links: its starter, the threads it started with state and unread, and a fork's forked-from", async () => {
@@ -987,17 +989,17 @@ describe("delivery (#1024 spec F)", () => {
 		const io = new TreeIo(prisma, dispatch as never, investigations as never, relay as never);
 		const t = await thread({ status: "pending" });
 		dispatch.sendMessage.mockReturnValueOnce("conflict" as never);
-		expect((await io.deliver(t.id, "x", { reopen: false })).state).toBe("later");
-		expect((await io.deliver(t.id, "x", { reopen: false })).state).toBe("later");
-		expect((await io.deliver(randomUUID(), "x", { reopen: true })).state).toBe("parked");
+		expect((await io.deliver(t.id, fromPerson("x"), { reopen: false })).state).toBe("later");
+		expect((await io.deliver(t.id, fromPerson("x"), { reopen: false })).state).toBe("later");
+		expect((await io.deliver(randomUUID(), fromPerson("x"), { reopen: true })).state).toBe("parked");
 		const ended = await thread({ status: "completed" });
-		expect((await io.deliver(ended.id, "x", { reopen: false })).state).toBe("parked");
+		expect((await io.deliver(ended.id, fromPerson("x"), { reopen: false })).state).toBe("parked");
 		dispatch.resumeInvestigation.mockRejectedValueOnce(new FollowUpRefused("busy"));
-		expect((await io.deliver(ended.id, "x", { reopen: true })).state).toBe("later");
+		expect((await io.deliver(ended.id, fromPerson("x"), { reopen: true })).state).toBe("later");
 		dispatch.resumeInvestigation.mockResolvedValueOnce(false);
-		expect((await io.deliver(ended.id, "x", { reopen: true })).state).toBe("later");
+		expect((await io.deliver(ended.id, fromPerson("x"), { reopen: true })).state).toBe("later");
 		dispatch.resumeInvestigation.mockRejectedValueOnce(new Error("db down"));
-		await expect(io.deliver(ended.id, "x", { reopen: true })).rejects.toThrow("db down");
+		await expect(io.deliver(ended.id, fromPerson("x"), { reopen: true })).rejects.toThrow("db down");
 	});
 
 	it("emits a recorded node onto a live stream, and never throws when it cannot record", async () => {
@@ -1039,7 +1041,7 @@ describe("delivery (#1024 spec F)", () => {
 		const t = await thread({ status: "failed", endReason: "limited" });
 		dispatch.resumeInvestigation.mockClear();
 
-		const result = await io.deliver(t.id, "x", { reopen: true });
+		const result = await io.deliver(t.id, fromPerson("x"), { reopen: true });
 
 		expect(result).toEqual({ state: "parked" });
 		expect(dispatch.resumeInvestigation).not.toHaveBeenCalled();
@@ -1051,20 +1053,20 @@ describe("delivery (#1024 spec F)", () => {
 		live.add(liveRun.id);
 		dispatch.sendMessage.mockClear();
 
-		const liveResult = await io.deliver(liveRun.id, "x", { reopen: false, messageId: "m-1" });
+		const liveResult = await io.deliver(liveRun.id, fromPerson("x"), { reopen: false, messageId: "m-1" });
 		expect(liveResult).toEqual({ state: "delivered", messageId: "m-1" });
-		expect(dispatch.sendMessage).toHaveBeenCalledWith(liveRun.id, "x", "queue", [], undefined, "m-1");
+		expect(dispatch.sendMessage).toHaveBeenCalledWith(liveRun.id, fromPerson("x"), "queue", [], undefined, "m-1");
 		live.delete(liveRun.id);
 
 		const ended = await thread({ status: "completed" });
 		dispatch.resumeInvestigation.mockClear();
 		dispatch.resumeInvestigation.mockResolvedValueOnce(true);
 
-		const reopenResult = await io.deliver(ended.id, "x", { reopen: true, messageId: "m-1" });
+		const reopenResult = await io.deliver(ended.id, fromPerson("x"), { reopen: true, messageId: "m-1" });
 		expect(reopenResult).toEqual({ state: "delivered", messageId: "m-1" });
 		expect(dispatch.resumeInvestigation).toHaveBeenCalledWith(
 			ended.id,
-			"x",
+			fromPerson("x"),
 			"queue",
 			"chat",
 			[],
@@ -1137,8 +1139,8 @@ describe("one runner per action, and messages put off (#1024 spec F)", () => {
 	const allow = () => settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
 	const restoreResume = () => {
 		dispatch.resumeInvestigation.mockReset();
-		dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
-			resumed.push({ id, text });
+		dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
+			resumed.push({ id, text, origin });
 			await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 			return true;
 		});
@@ -1213,7 +1215,7 @@ describe("one runner per action, and messages put off (#1024 spec F)", () => {
 		await prisma.investigation.update({ where: { id: root.id }, data: { status: "running" } });
 		live.add(root.id);
 		await tree.drain();
-		expect(sent.filter((m) => m.id === root.id).map((m) => m.text)).toEqual([`[Message from Check the db (/threads/${db})] done`]);
+		expect(sent.filter((m) => m.id === root.id).map((m) => m.text)).toEqual([`done`]);
 	});
 });
 
@@ -1454,8 +1456,8 @@ describe("records follow their threads, and nothing waits forever (#1024 spec F)
 			tries = dispatch.resumeInvestigation.mock.calls.length;
 		} finally {
 			dispatch.resumeInvestigation.mockReset();
-			dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
-				resumed.push({ id, text });
+			dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
+				resumed.push({ id, text, origin });
 				await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 				return true;
 			});
@@ -1616,8 +1618,8 @@ describe("plain folders and overlapping deliveries (#1024 spec F)", () => {
 describe("one failing delivery never stops the rest (#1024 spec F)", () => {
 	const restore = () => {
 		dispatch.resumeInvestigation.mockReset();
-		dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
-			resumed.push({ id, text });
+		dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
+			resumed.push({ id, text, origin });
 			await prisma.investigation.update({ where: { id }, data: { status: "pending" } });
 			return true;
 		});
@@ -1658,9 +1660,9 @@ describe("one failing delivery never stops the rest (#1024 spec F)", () => {
 		await prisma.pendingAction.create({
 			data: { callerId: later.id, rootId: later.id, tool: "pl_thread_start", args: "{}", requestId: "after", state: "denied" },
 		});
-		dispatch.resumeInvestigation.mockImplementation(async (id: string, text: string) => {
+		dispatch.resumeInvestigation.mockImplementation(async (id: string, { text, origin }: OutgoingMessage) => {
 			if (id === ended.id) throw new Error("UNIQUE constraint failed: jobs.id");
-			resumed.push({ id, text });
+			resumed.push({ id, text, origin });
 			return true;
 		});
 		try {

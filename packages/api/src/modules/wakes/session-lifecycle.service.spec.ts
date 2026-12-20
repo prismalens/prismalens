@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { WakeKind } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { describe, expect, it, vi } from "vitest";
 import { SessionLifecycleService } from "./session-lifecycle.service.js";
 import { WakesService } from "./wakes.service.js";
@@ -232,8 +233,8 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 	const wakesSvc = new WakesService(prisma as never);
 
 	const dispatch = {
-		sendMessage: vi.fn((_threadId: string, _text: string, _mode: string, _files: unknown, _u: unknown, _wakeId: string) => "queued"),
-		resumeInvestigation: vi.fn(async (_threadId: string, _text: string, _mode: string, _kind: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
+		sendMessage: vi.fn((_threadId: string, _said: OutgoingMessage, _mode: string, _files: unknown, _u: unknown, _wakeId: string) => "queued"),
+		resumeInvestigation: vi.fn(async (_threadId: string, _said: OutgoingMessage, _mode: string, _kind: string, _files: unknown, _opts: unknown, _u: unknown, session?: { wakeId?: string; wakeDoneAt?: Date }) => {
 			if (session?.wakeId) {
 				await wakesSvc.finish(session.wakeId, "done", undefined, session.wakeDoneAt ?? now);
 			}
@@ -577,8 +578,8 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 
 	it("a due limit wake with two queued tree messages calls resumeInvestigation whose text ends with those two lines in order and session has claims and delivers containing both", async () => {
 		const queued = [
-			{ id: "t1", text: "[FROM db #2] result: one" },
-			{ id: "t2", text: "[FROM api #3] result: two" },
+			{ id: "t1", text: "[FROM db #2] result: one", origin: { kind: "child" } },
+			{ id: "t2", text: "[FROM api #3] result: two", origin: { kind: "child" } },
 		];
 		const inbox = {
 			queuedTree: vi.fn(async () => queued),
@@ -598,7 +599,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 
 		expect(h.dispatch.resumeInvestigation).toHaveBeenCalledTimes(1);
 		const call = h.dispatch.resumeInvestigation.mock.calls[0];
-		const text = call[1] as string;
+		const text = call[1].text;
 		const session = call[7] as { claims?: string[]; delivers?: string[] };
 		expect(
 			text.endsWith(

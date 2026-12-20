@@ -6,6 +6,7 @@ import type { RunSink } from "./dispatcher.js";
 import { createInProcessRunner } from "./in-process-runner.js";
 import type { ClaimedJob } from "./job-store.js";
 import type { RunPorts } from "./run-ports.js";
+import { fromPerson } from "./message-origin.js";
 
 vi.mock("./investigation-run.js", () => ({
 	default: vi.fn(),
@@ -158,9 +159,9 @@ describe("createInProcessRunner", () => {
 			const runner = createInProcessRunner(ports);
 			const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1", ...extra }), sink());
 
-			expect(running.message?.("stale page", "queue", [], wrong)).toBe("conflict");
-			expect(running.message?.("also the TTL", "queue", [], right)).toBe("queued");
-			expect(running.message?.("no kind", "queue", [])).toBe("queued");
+			expect(running.message?.(fromPerson("stale page"), "queue", [], wrong)).toBe("conflict");
+			expect(running.message?.(fromPerson("also the TTL"), "queue", [], right)).toBe("queued");
+			expect(running.message?.(fromPerson("no kind"), "queue", [])).toBe("queued");
 			await vi.waitFor(() => expect(heard).toEqual(["also the TTL", "no kind"]));
 			running.kill();
 		},

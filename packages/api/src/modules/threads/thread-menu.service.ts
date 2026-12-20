@@ -261,6 +261,7 @@ export class ThreadMenuService {
 				depth: 0,
 				title: text.split("\n")[0]?.slice(0, 80) ?? title,
 				actionId: recovery?.input.attemptId ?? randomUUID(),
+				origin: { kind: "person" },
 				carry,
 			},
 		);

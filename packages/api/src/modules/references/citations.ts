@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	authorOf,
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	CITATION_EXCERPT_CHARS,
@@ -9,6 +10,7 @@ import {
 	messageRefId,
 	parseEventKey,
 	parseMessageRefId,
+	partsOf,
 	type Quote,
 	type ReferenceKind,
 	type ReferenceRef,
@@ -55,6 +57,12 @@ const EDIT_CHARS = 1500;
 const PATH_KEYS = ["path", "file_path", "filePath", "notebook_path"] as const;
 const EDIT_KEYS = ["patch", "diff", "new_string", "content", "edits"] as const;
 const OP = '"kind":"operator_message"';
+
+const ASKED = {
+	you: "User asked",
+	thread: "Another thread said",
+	system: "PrismaLens said",
+} as const;
 
 const cut = (s: string, n: number) =>
 	s.length > n ? `${s.slice(0, n - 1)}…` : s;
@@ -380,7 +388,10 @@ export class Citations {
 			const mark =
 				rowKey(r.branchId, r.seq) === key ? " (the cited message)" : "";
 			if (e.kind === "operator_message" && e.text.trim())
-				lines.push(`User asked${mark}:\n${reply(e.text.trim(), mark)}`);
+				for (const p of partsOf(e))
+					lines.push(
+						`${ASKED[authorOf(p)]}${mark}:\n${reply(p.text.trim(), mark)}`,
+					);
 			if (e.kind !== "agent_step") continue;
 			if (e.text.trim())
 				lines.push(`Agent said${mark}:\n${reply(e.text.trim(), mark)}`);

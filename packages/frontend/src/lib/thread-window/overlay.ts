@@ -46,6 +46,8 @@ export function queueEvents(
 		ts: q.at,
 		messageId: q.messageId,
 		text: q.text,
+		...(q.origin ? { origin: q.origin } : {}),
+		...(q.parts ? { parts: q.parts } : {}),
 	}));
 }
 

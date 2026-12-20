@@ -46,13 +46,13 @@ import * as clock from "../../core/clock.js";
 import { storedUseDefault } from "../../core/harness/harness.service.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
+import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
-import { SIDE_QUESTION } from "../threads/side-question.js";
 import { fixOf, startedVia } from "../threads/started-via.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
@@ -69,7 +69,7 @@ import {
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
-import { threadLink, treeMessageText } from "./tree-text.js";
+import { NOT_AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
 
 export { threadLink };
 
@@ -177,8 +177,6 @@ const ROW = {
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
 
-/** A person's fork and a side question also carry `parentId`; neither was started by an agent. */
-const NOT_AGENT_STARTED = ["fork", SIDE_QUESTION];
 const AGENT_ROLE = {
 	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
 };
@@ -874,6 +872,12 @@ export class ThreadTreeService
 						depth: caller.depth + 1,
 						title: args.title,
 						actionId,
+						origin: {
+							kind: "thread",
+							id: caller.id,
+							name: nameOf(caller).slice(0, 200),
+							link: threadLink(caller),
+						},
 						admit: async (tx) => {
 							const refused = await this.startCaps(tx, callerId, s);
 							if (refused) throw new StartRefused(refused);
@@ -1199,14 +1203,14 @@ export class ThreadTreeService
 	}
 
 	private async deliverMessage(m: ThreadMessageRow): Promise<"refused" | void> {
-		const text = await treeMessageText(this.prisma, m);
+		const said = await treeMessageText(this.prisma, m);
 		// A limit's resume may have carried it since this pass read it.
 		const fresh = await this.prisma.threadMessage.findUnique({
 			where: { id: m.id },
 			select: { state: true },
 		});
 		if (fresh?.state !== "queued") return;
-		const got = await this.io.deliver(m.toId, text, {
+		const got = await this.io.deliver(m.toId, said, {
 			steer: m.mode === "steer",
 			reopen: true,
 			messageId: m.id,
@@ -1302,7 +1306,7 @@ export class ThreadTreeService
 				.filter(Boolean)
 				.join("\n");
 			try {
-				const got = await this.io.deliver(starter, text, {
+				const got = await this.io.deliver(starter, fromSystem(text), {
 					reopen: wake,
 					messageId: list[0]?.id as string,
 				});

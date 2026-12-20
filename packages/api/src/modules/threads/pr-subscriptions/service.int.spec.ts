@@ -1698,6 +1698,7 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 		const turn = interruptedTurn(events);
 		expect(turn).toEqual({
 			text: "PrismaLens: 1 new event",
+			parts: [{ origin: { kind: "person" }, text: "PrismaLens: 1 new event" }],
 			delivers: [msgId, del1],
 		});
 	});

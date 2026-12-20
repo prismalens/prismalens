@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { InvestigationJobData } from "@prismalens/contracts";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RunPorts } from "./run-ports.js";
+import { fromPerson } from "./message-origin.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1162 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -408,13 +409,14 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const done = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt), report: "{}" });
 		await job(done.id, inc.id, {}, "succeeded");
 
-		expect(await service.resumeInvestigation(done.id, "why the pool?", "queue")).toBe(true);
+		expect(await service.resumeInvestigation(done.id, fromPerson("why the pool?"), "queue")).toBe(true);
 
 		expect(await read(done.id)).toMatchObject({ status: "pending", completedAt: null, liveTurn: "answer" });
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } });
 		expect(rearmed.status).toBe("pending");
 		expect(JSON.parse(rearmed.payload).resume).toEqual({
 			text: "why the pool?",
+			origin: { kind: "person" },
 			mode: "queue",
 			kind: "chat",
 			restore: restoreDone,
@@ -432,7 +434,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			.spyOn(PrismaJobStore.prototype, "enqueue")
 			.mockRejectedValueOnce(new Error("disk full"));
 
-		await expect(service.resumeInvestigation(done.id, "why?", "queue")).rejects.toThrow("disk full");
+		await expect(service.resumeInvestigation(done.id, fromPerson("why?"), "queue")).rejects.toThrow("disk full");
 
 		rearm.mockRestore();
 		expect(await read(done.id)).toMatchObject({
@@ -447,14 +449,14 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const { service } = realDispatch();
 		const inc = await incident();
 		const ran = await thread(inc.id, { agentMode: "acceptEdits", accessLevel: "auto-edits" });
-		await service.resumeInvestigation(ran.id, "and now?", "queue");
+		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const kept = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect(JSON.parse(kept.payload)).toMatchObject({ accessLevel: "auto-edits" });
 
 		const inc2 = await incident();
 		const old = await thread(inc2.id, { agentMode: "acceptEdits" });
 		await job(old.id, inc2.id, { access: "workspace-write" } as never, "succeeded");
-		await service.resumeInvestigation(old.id, "and now?", "queue");
+		await service.resumeInvestigation(old.id, fromPerson("and now?"), "queue");
 		const dropped = await prisma.job.findUniqueOrThrow({ where: { investigationId: old.id } });
 		expect(JSON.parse(dropped.payload)).not.toHaveProperty("accessLevel");
 		expect(JSON.parse(dropped.payload)).not.toHaveProperty("agentMode");
@@ -464,7 +466,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const { service } = realDispatch();
 		const inc = await incident();
 		const ran = await thread(inc.id, { triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
-		await service.resumeInvestigation(ran.id, "and now?", "queue");
+		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect(JSON.parse(rearmed.payload)).toMatchObject({ accessLevel: "supervised" });
 		expect(JSON.parse(rearmed.payload)).not.toHaveProperty("unattended");
@@ -474,13 +476,13 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const { service } = realDispatch();
 		const inc = await incident();
 		const ran = await thread(inc.id, { triggerType: "auto_critical", accessLevel: "auto", agentMode: "build" });
-		await service.resumeInvestigation(ran.id, "and now?", "queue");
+		await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue");
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect(JSON.parse(rearmed.payload)).toMatchObject({ startedBy: "alert" });
 
 		const inc2 = await incident();
 		const mine = await thread(inc2.id, { triggerType: "manual", accessLevel: "auto" });
-		await service.resumeInvestigation(mine.id, "and now?", "queue");
+		await service.resumeInvestigation(mine.id, fromPerson("and now?"), "queue");
 		const own = await prisma.job.findUniqueOrThrow({ where: { investigationId: mine.id } });
 		expect(JSON.parse(own.payload)).toMatchObject({ startedBy: "person" });
 	});
@@ -490,7 +492,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const inc = await incident();
 		const ran = await thread(inc.id, { accessLevel: "auto-edits" });
 		const to = { accessLevel: "full-access" } as never;
-		expect(await service.resumeInvestigation(ran.id, "and now?", "queue", "chat", [], to)).toBe(true);
+		expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue", "chat", [], to)).toBe(true);
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect({ row: (await read(ran.id)).accessLevel, job: JSON.parse(rearmed.payload).accessLevel }).toEqual({
 			row: "full-access",
@@ -503,7 +505,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const inc = await incident();
 		const ran = await thread(inc.id, { triggerType: "auto_critical", accessLevel: "auto" });
 		const to = { accessLevel: "full-access" } as never;
-		expect(await service.resumeInvestigation(ran.id, "and now?", "queue", "chat", [], to)).toBe(true);
+		expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue", "chat", [], to)).toBe(true);
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } });
 		expect({ row: (await read(ran.id)).accessLevel, job: JSON.parse(rearmed.payload).accessLevel }).toEqual({
 			row: "full-access",
@@ -533,7 +535,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const due = await prisma.threadWake.create({
 				data: { investigationId: id, kind: "limit", at: new Date(), reason: "limit reset" },
 			});
-			return service.resumeInvestigation(id, "carry on", "queue", "chat", [], {}, undefined, {
+			return service.resumeInvestigation(id, fromPerson("carry on"), "queue", "chat", [], {}, undefined, {
 				wakeId: due.id,
 			});
 		}
@@ -562,14 +564,14 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		it("a person's message queues the saved full-access", async () => {
 			const { service } = savedFullAccess();
 			const ran = await alertThread({ accessLevel: "auto" });
-			expect(await service.resumeInvestigation(ran.id, "and now?", "queue")).toBe(true);
+			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("full-access");
 		});
 
 		it("a person's message queues the level of the thread's agent instance", async () => {
 			const { service, effectiveChoice } = savedFullAccess();
 			const ran = await alertThread({ accessLevel: "auto", agentInstance: "work" });
-			expect(await service.resumeInvestigation(ran.id, "and now?", "queue")).toBe(true);
+			expect(await service.resumeInvestigation(ran.id, fromPerson("and now?"), "queue")).toBe(true);
 			expect((await queued(ran.id)).accessLevel).toBe("supervised");
 			expect(effectiveChoice).toHaveBeenCalledWith("opencode", false, "work");
 		});
@@ -580,7 +582,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const { service } = realDispatch();
 			const inc = await incident();
 			const ran = await thread(inc.id, { accessLevel: "auto-edits" });
-			await service.resumeInvestigation(ran.id, "second opinion?", "queue", "chat", [], { harness: "codex", model: "gpt-x" });
+			await service.resumeInvestigation(ran.id, fromPerson("second opinion?"), "queue", "chat", [], { harness: "codex", model: "gpt-x" });
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } })).payload);
 			expect(payload.accessLevel).toBe("auto-edits");
 			expect(payload.resume).toMatchObject({ handoff: true, to: { harness: "codex", model: "gpt-x" } });
@@ -590,7 +592,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const { service } = realDispatch();
 			const inc = await incident();
 			const ran = await thread(inc.id);
-			await service.resumeInvestigation(ran.id, "and?", "queue", "chat", [], { effort: "high" });
+			await service.resumeInvestigation(ran.id, fromPerson("and?"), "queue", "chat", [], { effort: "high" });
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: ran.id } })).payload);
 			expect(payload.resume).not.toHaveProperty("handoff");
 			expect(payload.resume.to).toEqual({ harness: "opencode", effort: "high" });
@@ -600,7 +602,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const { service } = realDispatch();
 			const inc = await incident();
 			const cut = await thread(inc.id, { status: "failed", endReason: "interrupted", acpSessionId: null });
-			await service.resumeInvestigation(cut.id, "carry on", "queue", "continue");
+			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "continue");
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: cut.id } })).payload);
 			expect(payload.resume).toMatchObject({ kind: "continue", handoff: true, afterRestart: true });
 		});
@@ -617,7 +619,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 					event: JSON.stringify({ kind: "operator_message", resumed: [], text: "earlier", mode: "queue", delivered: true }),
 				},
 			});
-			await service.resumeInvestigation(cut.id, "carry on", "queue", "continue");
+			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "continue");
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: cut.id } })).payload);
 			expect(payload.resume).not.toHaveProperty("afterRestart");
 		});
@@ -637,7 +639,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const inc = await incident();
 			const ran = await thread(inc.id);
 			await expect(
-				service.resumeInvestigation(ran.id, "and?", "queue", "chat", [], { harness: "codex" }),
+				service.resumeInvestigation(ran.id, fromPerson("and?"), "queue", "chat", [], { harness: "codex" }),
 			).rejects.toThrow("Codex is not on this machine. Install: npm i -g @openai/codex Install it (");
 			expect(await read(ran.id)).toMatchObject({ status: "completed" });
 		});
@@ -647,7 +649,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const inc = await incident();
 			const ran = await thread(inc.id);
 			await expect(
-				service.resumeInvestigation(ran.id, "and?", "queue", "chat", [], { harness: "claude-code" }),
+				service.resumeInvestigation(ran.id, fromPerson("and?"), "queue", "chat", [], { harness: "claude-code" }),
 			).rejects.toThrow("Claude Code is not signed in. Sign in:");
 		});
 	});
@@ -658,8 +660,8 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const failed = await thread(inc.id, { status: "failed", error: "boom" });
 
 		const results = await Promise.all([
-			service.resumeInvestigation(failed.id, "a", "queue"),
-			service.resumeInvestigation(failed.id, "b", "queue"),
+			service.resumeInvestigation(failed.id, fromPerson("a"), "queue"),
+			service.resumeInvestigation(failed.id, fromPerson("b"), "queue"),
 		]);
 
 		expect(results.filter(Boolean)).toHaveLength(1);
@@ -706,7 +708,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		const admitted = await service.resumeInvestigation(
 			done.id,
-			"resuming with claims",
+			fromPerson("resuming with claims"),
 			"queue",
 			"chat",
 			[],
@@ -763,7 +765,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 
 		const admitted = await service.resumeInvestigation(
 			done.id,
-			"resuming with stale claim",
+			fromPerson("resuming with stale claim"),
 			"queue",
 			"chat",
 			[],
@@ -790,10 +792,10 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const inc = await incident();
 			const row = await thread(inc.id, data);
 
-			await expect(service.resumeInvestigation(row.id, "go on", "queue", "continue")).rejects.toThrow(
+			await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue", "continue")).rejects.toThrow(
 				sentence,
 			);
-			await expect(service.resumeInvestigation(row.id, "go on", "queue", "continue")).rejects.toBeInstanceOf(
+			await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue", "continue")).rejects.toBeInstanceOf(
 				FollowUpRefused,
 			);
 			expect((await read(row.id)).status).toBe(data.status);
@@ -804,7 +806,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const inc = await incident();
 			const row = await thread(inc.id, { status: "failed", error: "report did not validate" });
 
-			expect(await service.resumeInvestigation(row.id, "try the report again", "queue", "continue")).toBe(true);
+			expect(await service.resumeInvestigation(row.id, fromPerson("try the report again"), "queue", "continue")).toBe(true);
 
 			expect(await read(row.id)).toMatchObject({ status: "pending", liveTurn: "report", error: null });
 			const queued = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
@@ -839,7 +841,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			data: { incidentId: null, repositoryId: inner.id, kind: "chat", status: "running" },
 		});
 
-		await expect(service.resumeInvestigation(done.id, "tidy up", "queue")).rejects.toThrow(
+		await expect(service.resumeInvestigation(done.id, fromPerson("tidy up"), "queue")).rejects.toThrow(
 			"A thread is already working in this folder.",
 		);
 		expect((await read(done.id)).status).toBe("completed");
@@ -852,7 +854,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const older = await thread(inc.id, {}, Date.now() - 60_000);
 			await thread(inc.id, { status: "running", liveTurn: "report" });
 
-			await expect(service.resumeInvestigation(older.id, "why?", "queue")).rejects.toThrow(
+			await expect(service.resumeInvestigation(older.id, fromPerson("why?"), "queue")).rejects.toThrow(
 				"Run #2 is working; message it or stop it.",
 			);
 			expect((await read(older.id)).status).toBe("completed");
@@ -865,7 +867,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 				const older = await thread(inc.id, {}, Date.now() - 60_000);
 				const settled = await Promise.allSettled([
 					investigations.startOrGet({ incidentId: inc.id }),
-					service.resumeInvestigation(older.id, "why?", "queue"),
+					service.resumeInvestigation(older.id, fromPerson("why?"), "queue"),
 				]);
 				const live = await prisma.investigation.count({
 					where: { incidentId: inc.id, status: { in: ["pending", "running"] } },
@@ -1519,11 +1521,11 @@ describe("service checks with no incident never see each other (#979)", () => {
 		const older = await check("sch-a", {}, Date.now() - 60_000);
 		await check("sch-b", { status: "running", liveTurn: "report" });
 
-		expect(await service.resumeInvestigation(older.id, "why?", "queue")).toBe(true);
+		expect(await service.resumeInvestigation(older.id, fromPerson("why?"), "queue")).toBe(true);
 		await prisma.investigation.update({ where: { id: older.id }, data: { status: "completed", liveTurn: null } });
 		await check("sch-a", { status: "running", liveTurn: "report" });
 
-		await expect(service.resumeInvestigation(older.id, "why?", "queue")).rejects.toThrow(
+		await expect(service.resumeInvestigation(older.id, fromPerson("why?"), "queue")).rejects.toThrow(
 			"Run #2 is working; message it or stop it.",
 		);
 	});
@@ -1546,7 +1548,7 @@ describe("service checks with no incident never see each other (#979)", () => {
 			data: { investigationId: run.id, incidentId: null, payload: "{}", status: "succeeded" },
 		});
 
-		expect(await service.resumeInvestigation(run.id, "and now?", "queue")).toBe(true);
+		expect(await service.resumeInvestigation(run.id, fromPerson("and now?"), "queue")).toBe(true);
 
 		const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: run.id } })).payload);
 		expect(payload).toMatchObject({ incidentId: null, scheduled, brief: "Look at p99." });
@@ -2319,7 +2321,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await job(row.id, inc.id, {}, "succeeded");
 		const { service } = recovering();
 
-		expect(await service.resumeInvestigation(row.id, "carry on", "queue")).toBe(true);
+		expect(await service.resumeInvestigation(row.id, fromPerson("carry on"), "queue")).toBe(true);
 
 		expect(await read(row.id)).toMatchObject({ status: "pending", cutTurnId: null, cutCause: null });
 		const data = await payloadOf(row.id);
@@ -2416,7 +2418,7 @@ describe("project, service and no-subject threads (#1020)", () => {
 			},
 		});
 
-		expect(await service.resumeInvestigation(done.id, "and the tests?", "queue")).toBe(true);
+		expect(await service.resumeInvestigation(done.id, fromPerson("and the tests?"), "queue")).toBe(true);
 
 		const rearmed = await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } });
 		expect(JSON.parse(rearmed.payload)).toMatchObject({

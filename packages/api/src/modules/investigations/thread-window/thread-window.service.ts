@@ -16,6 +16,7 @@ import {
 	type ThreadPage,
 	type ThreadPageInput,
 	type ThreadState,
+	withEditedText,
 } from "@prismalens/contracts";
 import { PrismaService } from "../../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../../shared/utils/json-utils.js";
@@ -682,21 +683,20 @@ export function stateOf(
 	const openAsks = pending.filter(
 		(a) => a.source.kind === "tool" || !ended.has(a.askId),
 	);
-	const queue = new Map<
-		string,
-		{ messageId: string; text: string; at: string }
-	>();
+	const queue = new Map<string, ThreadState["queue"][number]>();
 	for (const e of events) {
 		if (e.kind === "message_queued") {
 			for (const id of e.delivers ?? []) queue.delete(id);
 			queue.set(e.messageId, {
 				messageId: e.messageId,
 				text: e.text,
+				...(e.origin ? { origin: e.origin } : {}),
+				...(e.parts ? { parts: e.parts } : {}),
 				at: e.ts,
 			});
 		} else if (e.kind === "message_edited") {
 			const q = queue.get(e.messageId);
-			if (q) queue.set(e.messageId, { ...q, text: e.text });
+			if (q) queue.set(e.messageId, withEditedText(q, e.text));
 		} else if (e.kind === "message_withdrawn") queue.delete(e.messageId);
 		else if (e.kind === "operator_message" && e.messageId) {
 			queue.delete(e.messageId);

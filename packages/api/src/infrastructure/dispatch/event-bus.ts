@@ -7,7 +7,7 @@ import type {
 	JobAttachment,
 	JobMessageContext,
 } from "@prismalens/contracts";
-import type { AskResult } from "@prismalens/engine";
+import type { AskResult, OutgoingMessage } from "@prismalens/engine";
 
 /**
  * EventBus — the dispatch-layer fan-out seam that replaced Redis pub/sub.
@@ -79,7 +79,7 @@ export function runMessageTopic(investigationId: string): string {
 
 /** An operator message for a live run; the holder answers through `reply`. */
 export interface RunMessageRequest {
-	text: string;
+	said: OutgoingMessage;
 	mode: "queue" | "now";
 	/** Files that go with it, as the job reads them (R4.3). */
 	attachments?: JobAttachment[];

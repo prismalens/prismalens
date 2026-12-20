@@ -40,7 +40,7 @@ async function setTree(agentsStartThreads: "ask" | "allow" | "never", pairPerDay
 }
 
 const heard = async (id: string) =>
-	(await eventsOf(id)).flatMap((e) => (e.kind === "operator_message" ? [e.text] : []));
+	(await eventsOf(id)).flatMap((e) => (e.kind === "operator_message" && e.origin?.kind === "child" ? [e] : []));
 
 /** Where each report to `id` is, so a timeout names the hop that lost it: the start, the send, the queue or the reopen. */
 async function reportsTo(id: string) {
@@ -71,7 +71,7 @@ beforeAll(async () => {
 	// Both started threads report back, and the starter reopens for each message.
 	await eventually(
 		() => reportsTo(root),
-		(r) => r.heard.filter((x) => x.includes("[Message from ")).length >= 2,
+		(r) => r.heard.length >= 2,
 		"both reports to reach the starter",
 		90_000,
 	);
@@ -135,9 +135,11 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 
 	it("Then the starter is reopened for each report, which names its sender and link", async () => {
 		const links = await pl.api<ThreadLinks>(`/threads/${root}/links`);
-		const texts = (await heard(root)).filter((x) => x.includes("[Message from "));
+		const reports = await heard(root);
 		for (const l of links.started)
-			expect(texts.some((t) => t.includes(`[Message from ${l.title} (/threads/${l.id})] The pool has 10 connections and all are busy.`))).toBe(true);
+			expect(reports.filter((e) => e.origin?.id === l.id).map((e) => [e.origin, e.text])).toEqual([
+				[{ kind: "child", id: l.id, name: l.title, link: l.link }, "The pool has 10 connections and all are busy."],
+			]);
 	});
 
 	it("Then each report is recorded on the sender's side with the starter's title", async () => {
@@ -278,8 +280,14 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		expect((await db.investigation.findUniqueOrThrow({ where: { id: made } })).parentId).toBe(asker);
 		// The ended caller is reopened with the outcome.
 		await eventually(
-			() => heard(asker),
-			(t) => t.some((x) => x.includes('pl_thread_start call (requestId "ask-cache") was approved')),
+			() => eventsOf(asker),
+			(all) =>
+				all.some(
+					(e) =>
+						e.kind === "operator_message" &&
+						e.origin?.kind === "system" &&
+						e.text.includes('pl_thread_start call (requestId "ask-cache") was approved'),
+				),
 			"the outcome delivered to the reopened caller",
 			60_000,
 		);

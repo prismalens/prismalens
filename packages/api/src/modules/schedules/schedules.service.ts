@@ -47,6 +47,7 @@ import {
 	PrismaJobStore,
 	SCHEDULED_KIND,
 } from "../../infrastructure/dispatch/job-store.js";
+import { type OpeningJob } from "../../infrastructure/dispatch/message-origin.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { isUnseen } from "../threads/thread-sections.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
@@ -403,9 +404,15 @@ export class SchedulesService
 			},
 			select: { id: true },
 		});
-		const data: InvestigationJobData = {
+		const data: OpeningJob = {
 			incidentId: null,
 			threadId: run.id,
+			origin: {
+				kind: "schedule",
+				id: s.id,
+				name: s.name.slice(0, 200),
+				link: `/schedules/${s.id}`,
+			},
 			scheduled,
 			...(chat
 				? { kind: "chat" as const, chat: { text: s.brief } }

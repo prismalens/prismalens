@@ -20,6 +20,7 @@ import runInvestigationJob, {
 	type InvestigationResult,
 } from "./investigation-run.js";
 import type { ClaimedJob } from "./job-store.js";
+import { fromPerson } from "./message-origin.js";
 import { payloadTurn } from "./prisma-investigation-store.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
@@ -187,15 +188,29 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			cancel: () => controller.abort(),
 			kill: () => controller.abort(SHUTDOWN_REASON),
 			// The turn this job runs answers only what it owes (#804 OBJ-032).
-			message: (text, mode, attachments, kind, id, context) =>
+			message: (said, mode, attachments, kind, id, context) =>
 				kind && kind !== owes
 					? "conflict"
-					: steer.send(text, mode, attachments, id, context),
+					: steer.send(
+							said,
+							// Going now ends the agent's step and its open ask, which only a person may answer.
+							said.origin.kind !== "person" && asks.pending().length
+								? "queue"
+								: mode,
+							attachments,
+							id,
+							context,
+						),
 			answer: (askId, answer) => {
 				const result = asks.answer(askId, answer);
 				// ACP carries no reason on a rejection, so it follows as the next message (#1024).
 				if (result && result !== "invalid" && result.reason)
-					steer.send(result.reason, "queue", undefined, randomUUID());
+					steer.send(
+						fromPerson(result.reason),
+						"queue",
+						undefined,
+						randomUUID(),
+					);
 				return result;
 			},
 			change: (messageId, text) => steer.change(messageId, text),

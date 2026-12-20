@@ -54,7 +54,10 @@ import {
 	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
+	type MessageOrigin,
+	type MessagePart,
 	parseEventRows,
+	partsOf,
 	questionTimeoutFrom,
 	queuedLeftWaiting,
 	type RunWorkspace,
@@ -66,6 +69,8 @@ import type { Prisma } from "@prismalens/database";
 import {
 	type AskResult,
 	classifyFailure,
+	commandOf,
+	type OutgoingMessage,
 	reapLiveHarnesses,
 } from "@prismalens/engine";
 import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
@@ -150,6 +155,14 @@ import {
 	runSubagentTopic,
 } from "./event-bus.js";
 import { FOLDER_BUSY, FOLDER_TX, folderBusy } from "./folder-lock.js";
+import {
+	batchOf,
+	fromSystem,
+	jobMessage,
+	type OpeningJob,
+	openingOrigin,
+	senderOf,
+} from "./message-origin.js";
 
 /** Settings → Agent → "Questions from agents wait for", in minutes (#1024). */
 export const QUESTION_TIMEOUT_SETTING = "agents.questionTimeoutMinutes";
@@ -430,13 +443,20 @@ export function recoveryPayload(
 				: prev?.restart && prev.text !== CONTINUE_TEXT
 					? prev.text
 					: undefined;
+	const said: OutgoingMessage =
+		question === undefined
+			? fromSystem(CONTINUE_TEXT)
+			: prev && !(turn === "report" && briefPending)
+				? jobMessage(prev)
+				: { text: question, origin: openingOrigin(original) };
 	// The note quotes the message, so an inline file's place in it no longer holds.
 	const unplaced = (files: JobAttachment[]) =>
 		files.map(({ at: _at, ...f }) => f);
 	return {
 		...rest,
 		resume: {
-			text: question ?? CONTINUE_TEXT,
+			text: said.text,
+			...senderOf(said),
 			mode: "queue",
 			kind: turn === "report" ? "continue" : "chat",
 			// Evidence from before the stop counts, or a report-only resume fails as "no tool ran" (#981).
@@ -1325,7 +1345,7 @@ export class DispatchService
 	}
 
 	enqueueThreadJob(
-		data: InvestigationJobData,
+		data: OpeningJob,
 		tx: Prisma.TransactionClient,
 	): Promise<string> {
 		return new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue(
@@ -1333,9 +1353,7 @@ export class DispatchService
 		);
 	}
 
-	async addInvestigationJob(
-		data: InvestigationJobData,
-	): Promise<string | null> {
+	async addInvestigationJob(data: OpeningJob): Promise<string | null> {
 		try {
 			const jobId = await this.store.enqueue(jobInput(data));
 			// Attach the relay at enqueue time, exactly as the Redis subscription used to
@@ -1550,6 +1568,8 @@ export class DispatchService
 					label: null,
 					ts,
 					text: q.text,
+					...(q.origin ? { origin: q.origin } : {}),
+					...(q.parts?.length ? { parts: q.parts } : {}),
 					mode: "queue" as const,
 					delivered: false,
 					messageId: q.messageId,
@@ -1719,7 +1739,7 @@ export class DispatchService
 	 */
 	async resumeInvestigation(
 		id: string,
-		text: string,
+		said: OutgoingMessage,
 		mode: OperatorMessageMode,
 		kind: FollowUpKind = "chat",
 		attachments: JobAttachment[] = [],
@@ -1728,14 +1748,14 @@ export class DispatchService
 		session: FollowUpSession = {},
 	): Promise<boolean> {
 		return this.withAdmission(id, () =>
-			this.admitHeld(id, text, mode, kind, attachments, to, context, session),
+			this.admitHeld(id, said, mode, kind, attachments, to, context, session),
 		);
 	}
 
 	/** {@link resumeInvestigation}'s body, for a caller already inside `withAdmission` (a rewind). */
 	async admitHeld(
 		id: string,
-		text: string,
+		said: OutgoingMessage,
 		mode: OperatorMessageMode,
 		kind: FollowUpKind = "chat",
 		attachments: JobAttachment[] = [],
@@ -1769,7 +1789,21 @@ export class DispatchService
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
 		// What a settle ended rides this turn once, fenced, so the agent can re-arm it (#1024 surface F).
-		if (row.endedNote) text = `${endedNote(row.endedNote)}\n\n${text}`;
+		// A slash command only runs as its exact text, so the note waits for the next message.
+		const noted = !!row.endedNote && !commandOf(said);
+		// A wake may carry the user's own words again, but nobody sent it now.
+		const person = said.origin.kind === "person" && !session.wakeId;
+		if (row.endedNote && noted) {
+			const note = endedNote(row.endedNote);
+			const { parts = [{ origin: said.origin, text: said.text }] } = said;
+			said = {
+				text: `${note}\n\n${said.text}`,
+				origin: said.origin,
+				...(person && !said.parts
+					? {}
+					: { parts: [{ origin: { kind: "system" }, text: note }, ...parts] }),
+			};
+		}
 		// Notes reach the agent with the prompt, never the user's own message line.
 		for (const note of this.promptNotes) {
 			const line = await note(id).catch(() => null);
@@ -1779,7 +1813,6 @@ export class DispatchService
 					addendum: context?.addendum ? `${context.addendum}\n\n${line}` : line,
 				};
 		}
-		const person = !session.wakeId;
 		const plan = await this.planFollowUp(row, to);
 		if (!plan) throw new FollowUpRefused("Pick an agent to continue in.");
 		// A named instance that is gone is refused before anything is queued (#1398).
@@ -1843,7 +1876,8 @@ export class DispatchService
 					}
 				: {}),
 			resume: {
-				text,
+				text: said.text,
+				...senderOf(said),
 				mode,
 				restore,
 				// Explicit on every follow-up so its intent never depends on a default.
@@ -1914,7 +1948,7 @@ export class DispatchService
 						error: null,
 						stopRequestedAt: null,
 						liveTurn: kind === "continue" ? "report" : "answer",
-						endedNote: null,
+						...(noted ? { endedNote: null } : {}),
 						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
 						cutTurnId: null,
 						cutCause: null,
@@ -2344,7 +2378,7 @@ export class DispatchService
 	/** Hand a live run an operator message; null when nothing holds the run or it stopped listening. */
 	sendMessage(
 		investigationId: string,
-		text: string,
+		said: OutgoingMessage,
 		mode: "queue" | "now",
 		attachments: JobAttachment[] = [],
 		kind?: FollowUpKind,
@@ -2353,7 +2387,7 @@ export class DispatchService
 	): MessageState {
 		let state: MessageState = null;
 		this.bus.publish<RunMessageRequest>(runMessageTopic(investigationId), {
-			text,
+			said,
 			mode,
 			attachments,
 			...(context ? { context } : {}),
@@ -3209,22 +3243,35 @@ export class DispatchService
 					delivers: _d,
 					attachments: _a,
 					context: _c,
+					parts: _p,
+					asSent: _s,
 					restart,
 					...kept
 				} = data.resume;
 				data.resume = {
 					...kept,
 					text: CONTINUE_TEXT,
+					origin: { kind: "system" },
 					...(restart ? { restart: { ...restart, toolRan: true } } : {}),
 				};
 			} else if (refused)
-				data.resume = await this.resendRefused(id, data.resume, refused);
+				data.resume = await this.resendRefused(
+					id,
+					data.resume,
+					refused,
+					original,
+				);
 		}
 		// The note quotes the message whose prompt the lapse ended, not the job's first one.
 		if (how.cause === "sign_in" && data.resume) {
 			const refused = await this.refusedPrompt(id);
 			if (refused?.later)
-				data.resume = await this.resendRefused(id, data.resume, refused);
+				data.resume = await this.resendRefused(
+					id,
+					data.resume,
+					refused,
+					original,
+				);
 		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
@@ -3379,7 +3426,7 @@ export class DispatchService
 			// The marker commits with the admission (`setAsideTurn`): every later seed leaves the range out.
 			const ok = await this.admitHeld(
 				id,
-				turn === "report" ? SKIP_REPORT_NOTE : SKIP_NOTE,
+				fromSystem(turn === "report" ? SKIP_REPORT_NOTE : SKIP_NOTE),
 				"queue",
 				turn === "report" ? "continue" : "chat",
 				[],
@@ -3491,6 +3538,7 @@ export class DispatchService
 		id: string,
 		resume: NonNullable<InvestigationJobData["resume"]>,
 		refused: NonNullable<Awaited<ReturnType<DispatchService["refusedPrompt"]>>>,
+		original: InvestigationJobData,
 	): Promise<NonNullable<InvestigationJobData["resume"]>> {
 		const said = refused.carried.filter((m) => !systemWritten(m));
 		// The job's own message is not what went out: those fields would carry it again.
@@ -3500,6 +3548,8 @@ export class DispatchService
 			delivers: _d,
 			attachments: _a,
 			context: _c,
+			parts: _p,
+			asSent: _s,
 			...kept
 		} = resume;
 		if (said.length) {
@@ -3517,6 +3567,7 @@ export class DispatchService
 			);
 			const one = said.length === 1 ? contexts[0] : undefined;
 			const files: JobAttachment[] = [];
+			const parts: MessagePart[] = [];
 			let text = "";
 			for (const [i, m] of said.entries()) {
 				if (text) text += "\n\n";
@@ -3526,13 +3577,21 @@ export class DispatchService
 						path: join(attachmentsDir(), a.id),
 						...(a.at !== undefined ? { at: a.at + text.length } : {}),
 					});
-				text += m.text;
+				const own = partsOf(m).map((p) => ({ ...p }));
 				const addendum = said.length > 1 ? contexts[i]?.addendum : undefined;
-				if (addendum) text += `\n\n${addendum}`;
+				const last = own.at(-1);
+				if (addendum && last) last.text += `\n\n${addendum}`;
+				text += own.map((p) => p.text).join("\n\n");
+				parts.push(...own);
 			}
+			const whole = batchOf(
+				parts,
+				parts.some((p) => p.origin.kind === "person") ? "person" : "system",
+			);
 			return {
 				...kept,
-				text,
+				text: whole.text,
+				...senderOf(whole),
 				...(files.length ? { attachments: files } : {}),
 				...(one ? { context: one } : {}),
 			};
@@ -3545,7 +3604,13 @@ export class DispatchService
 		const text = body?.parts
 			.flatMap((p) => (p.type === "text" ? [p.text] : []))
 			.join("\n\n");
-		return text ? { ...kept, text } : resume;
+		// The body holds each sender's line already; a later prompt of the job is PrismaLens's own.
+		const origin: MessageOrigin = refused.later
+			? { kind: "system" }
+			: original.resume
+				? jobMessage(original.resume).origin
+				: openingOrigin(original);
+		return text ? { ...kept, text, origin, asSent: true } : resume;
 	}
 
 	/** Runs a cut turn whose prompt never went out again as it was, under a new turn id. */

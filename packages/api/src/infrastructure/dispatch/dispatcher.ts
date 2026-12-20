@@ -24,7 +24,7 @@ import type {
 	CanonicalEvent,
 	JobMessageContext,
 } from "@prismalens/contracts";
-import type { AskResult } from "@prismalens/engine";
+import type { AskResult, OutgoingMessage } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import {
 	type EventBus,
@@ -65,7 +65,7 @@ export interface RunningJob {
 	kill(): void;
 	/** Hand the run an operator message; null once it no longer listens. */
 	message?(
-		text: string,
+		said: OutgoingMessage,
 		mode: "queue" | "now",
 		attachments?: JobAttachment[],
 		kind?: FollowUpKind,
@@ -363,7 +363,7 @@ export class Dispatcher {
 			(m) =>
 				m.reply(
 					running.message?.(
-						m.text,
+						m.said,
 						m.mode,
 						m.attachments,
 						m.kind,

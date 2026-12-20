@@ -180,6 +180,7 @@ export class FixThreadsService {
 				depth: 0,
 				title: preview.title,
 				actionId: fixActionId(ref),
+				origin: { kind: "person" },
 				carry: preview.evidence,
 				at: (r) => (r.url === repoUrl ? place.headSha : undefined),
 			};

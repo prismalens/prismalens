@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { CRON_USER_QUIET_DAYS } from "@prismalens/contracts";
+import {
+	authorOf,
+	type CanonicalEvent,
+	CRON_USER_QUIET_DAYS,
+} from "@prismalens/contracts";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -72,8 +76,12 @@ async function fromRecord(
 		});
 		for (const r of rows) {
 			try {
-				const e = JSON.parse(r.event) as { messageId?: string; ts?: string };
+				const e = JSON.parse(r.event) as Extract<
+					CanonicalEvent,
+					{ kind: "operator_message" }
+				>;
 				if (e.messageId && wakeIds.has(e.messageId)) continue;
+				if (authorOf(e) !== "you") continue;
 				if (e.ts) return new Date(e.ts);
 			} catch {}
 		}
