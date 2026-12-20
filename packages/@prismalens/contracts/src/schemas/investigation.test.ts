@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { ChatIncidentSchema, InvestigateIncidentSchema } from "./incident.js";
+import { StartThreadSchema } from "./thread.js";
+import { InvestigateIncidentSchema } from "./incident.js";
 import {
 	AnswerAskSchema,
 	CanonicalEventSchema,
@@ -501,9 +502,8 @@ describe("a run's own chips (#673 w52)", () => {
 	it("takes a known agent, a model or null, an effort or null, on investigate, chat and the job", () => {
 		const choice = { harness: "claude-code", model: "opus[1m]", effort: null };
 		expect(InvestigateIncidentSchema.parse(choice)).toMatchObject(choice);
-		expect(
-			ChatIncidentSchema.parse({ text: "hi", ...choice, model: null }),
-		).toMatchObject({ model: null });
+		const chat = { subject: { kind: "none" }, text: "hi", ...choice, model: null };
+		expect(StartThreadSchema.parse(chat)).toEqual(chat);
 		expect(
 			InvestigationJobDataSchema.parse({
 				incidentId: "i",
