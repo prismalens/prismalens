@@ -37,7 +37,7 @@ const simState = JSON.parse(
 
 let api: APIRequestContext;
 let thread = "";
-let incidentThread = "";
+let standaloneThread = "";
 const prs: Record<number, string> = {};
 let fixChild = "";
 let headSha = "";
@@ -250,10 +250,10 @@ test.describe
 					},
 				);
 			thread = /fixture: thread \/threads\/([\w-]+)/.exec(out)?.[1] ?? "";
-			incidentThread =
-				/fixture: incident thread \/threads\/([\w-]+)/.exec(out)?.[1] ?? "";
+			standaloneThread =
+				/fixture: standalone thread \/threads\/([\w-]+)/.exec(out)?.[1] ?? "";
 			expect(thread, out).not.toBe("");
-			for (const id of [thread, incidentThread]) {
+			for (const id of [thread, standaloneThread]) {
 				const list = await ok<{
 					pullRequests: { id: string; number: number; headSha?: string }[];
 				}>("GET", `/threads/${id}/pull-requests`);
@@ -897,18 +897,18 @@ test.describe
 			await page.waitForURL((u) => !u.pathname.endsWith(thread));
 		});
 
-		test("A22 an incident run's PR starts a fix thread too", async ({
+		test("A22 a standalone chat's PR starts a fix thread too", async ({
 			page,
 		}) => {
 			const pr = prs[418] as string;
-			const p = await preview(pr, checks("2"), incidentThread);
+			const p = await preview(pr, checks("2"), standaloneThread);
 			expect(p.refusal).toBeNull();
-			await openPr(page, pr, incidentThread);
+			await openPr(page, pr, standaloneThread);
 			const row = await checkRow(page, ACTIONS_UNIT);
 			await row.getByTestId("pr-fix-thread").click();
 			await expect(page.getByTestId("fix-start")).toBeEnabled();
 			await expect(page.getByTestId("fix-refusal")).toHaveCount(0);
-			await shot(page, "a22-incident-fix");
+			await shot(page, "a22-standalone-fix");
 		});
 
 		test("A23 the Started section reads stored sub-agents and threads", async ({
