@@ -17,6 +17,19 @@ export const BrowserOwnerSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type BrowserOwner = z.infer<typeof BrowserOwnerSchema>;
 
+/** What a tab in the desktop window says beside its page (#1411). */
+export const BrowserGuestSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Why this tab's sign-ins end with the app, or null when they are kept. */
+		temporary: z.enum(["locked", "unavailable"]).nullable(),
+		/** The address of a navigation the page was refused. */
+		refused: z.string().nullable(),
+		/** The page asked for the browser's login box, which is never answered (#977). */
+		login: z.boolean(),
+	}),
+);
+export type BrowserGuest = z.infer<typeof BrowserGuestSchema>;
+
 export const BrowserTabSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string(),
@@ -30,6 +43,8 @@ export const BrowserTabSchema = /* @__PURE__ */ lazySchema(() =>
 		lastAction: z.string().nullable(),
 		/** An agent action runs now. */
 		busy: z.boolean(),
+		/** Set while the desktop app's window holds this tab as a live page; absent, it is streamed as frames. */
+		guest: BrowserGuestSchema.optional(),
 	}),
 );
 export type BrowserTab = z.infer<typeof BrowserTabSchema>;

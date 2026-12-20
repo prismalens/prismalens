@@ -88,7 +88,13 @@ export const browserContract = {
 	/** POST /browser/clear — sign out of everything: the profile is deleted. Owner only. */
 	clear: route("POST", "/browser/clear", "Clear the browser's data")
 		.input(z.object({}))
-		.output(z.object({ cleared: z.boolean() })),
+		.output(
+			z.object({
+				cleared: z.boolean(),
+				/** Which browsers were signed out: the desktop app's, and this server's own. */
+				browsers: z.object({ desktop: z.boolean(), web: z.boolean() }),
+			}),
+		),
 
 	/** GET /browser/settings */
 	getSettings: route("GET", "/browser/settings", "Read the browser settings")

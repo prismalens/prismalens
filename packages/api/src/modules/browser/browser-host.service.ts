@@ -8,6 +8,7 @@ import {
 	type OnModuleDestroy,
 	Optional,
 } from "@nestjs/common";
+import { ModuleRef } from "@nestjs/core";
 import { homeTree } from "@prismalens/config";
 import { rmSync } from "@prismalens/config/held-files";
 import {
@@ -15,6 +16,7 @@ import {
 	BROWSER_TABS_PER_HOST,
 	BROWSER_TABS_PER_THREAD,
 	type BrowserEngineState,
+	type BrowserGuest,
 	type BrowserInput,
 	type BrowserOwner,
 	type BrowserSettings,
@@ -27,6 +29,10 @@ import { Logger } from "@prismalens/logger";
 import type { BrowserContext, CDPSession, Page } from "playwright-core";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import {
+	RUNS_IN_FLIGHT,
+	type RunsInFlight,
+} from "../../core/runs-in-flight.js";
 import type {
 	BrowserAction,
 	BrowserToolCall,
@@ -46,6 +52,7 @@ import {
 	secretRefusal,
 	secretRule,
 } from "./browser-page.js";
+import { DesktopBrowser, type GuestTab } from "./desktop-browser.js";
 
 const logger = new Logger({ context: "BrowserHost" });
 const KEY = "browser.agent";
@@ -89,6 +96,13 @@ interface Tab {
 	queue: Promise<unknown>;
 	listeners: Set<(e: BrowserStreamEvent) => void>;
 	cast: CDPSession | null;
+	/** Set when the desktop's window holds the page; it never changes (#1411). */
+	guest: {
+		tab: GuestTab;
+		state: BrowserGuest;
+		loading: boolean;
+		inUse: boolean;
+	} | null;
 	console: ConsoleEntry[];
 	network: NetworkEntry[];
 }
@@ -166,10 +180,14 @@ export class BrowserHostService implements OnModuleDestroy {
 	private readonly sizes = new Map<string, { width: number; height: number }>();
 	private idle: ReturnType<typeof setTimeout> | undefined;
 	private readonly profileDir: string;
+	/** Threads whose desktop tab went away under them, until their agent is told once. */
+	private readonly lost = new Map<string, string>();
 
 	constructor(
 		private readonly prisma: PrismaService,
 		@Optional() @Inject(BROWSER_PROFILE_DIR) profileDir?: string,
+		@Optional() private readonly desktop?: DesktopBrowser,
+		@Optional() private readonly moduleRef?: ModuleRef,
 	) {
 		this.profileDir = profileDir ?? homeTree.browserWeb();
 	}
@@ -216,7 +234,10 @@ export class BrowserHostService implements OnModuleDestroy {
 	}> {
 		if (!(await this.enabled())) return { state: "off", name: this.engineName };
 		if (this.engine) return { state: "running", name: this.engineName };
-		return { state: this.missing ? "missing" : "ready", name: this.engineName };
+		return {
+			state: this.missing && !this.desktop?.ready ? "missing" : "ready",
+			name: this.engineName,
+		};
 	}
 
 	private async context(): Promise<BrowserContext | null> {
@@ -264,14 +285,18 @@ export class BrowserHostService implements OnModuleDestroy {
 		this.idle.unref?.();
 	}
 
-	async clear(): Promise<void> {
+	/** Signs out of both browsers; true only for the ones it did clear. */
+	async clear(): Promise<{ desktop: boolean; web: boolean }> {
 		this.handAllToUser();
+		for (const tab of [...this.tabs.values()])
+			if (tab.guest) await this.closeTab(tab);
 		const ctx = this.engine?.context;
 		this.engine = null;
 		for (const tab of [...this.tabs.values()]) this.dropTab(tab);
 		this.current.clear();
 		await ctx?.close().catch(() => {});
 		rmSync(this.profileDir, { recursive: true, force: true });
+		return { desktop: (await this.desktop?.clear()) ?? false, web: true };
 	}
 
 	async onModuleDestroy(): Promise<void> {
@@ -293,11 +318,12 @@ export class BrowserHostService implements OnModuleDestroy {
 			threadId: tab.threadId,
 			url: tab.page.isClosed() ? "" : tab.page.url(),
 			title: tab.title,
-			loading: false,
+			loading: tab.guest?.loading ?? false,
 			owner: tab.owner,
 			generation: tab.generation,
 			lastAction: tab.lastAction,
 			busy: tab.busy,
+			...(tab.guest ? { guest: tab.guest.state } : {}),
 		};
 	}
 
@@ -324,7 +350,98 @@ export class BrowserHostService implements OnModuleDestroy {
 		return null;
 	}
 
-	private track(page: Page, threadId: string, owner: BrowserOwner): Tab {
+	/**
+	 * A blank tab in the desktop's window when it can hold one, else in the host's own engine.
+	 * Decided here once: a tab never moves between them (#1411).
+	 */
+	private async blank(
+		threadId: string,
+		owner: BrowserOwner,
+	): Promise<Tab | null> {
+		const guest = await this.desktop?.open(owner);
+		if (guest) {
+			const tab = this.track(guest.page, threadId, owner, guest);
+			guest.on({
+				page: (_url, title, loading, state) => {
+					if (!tab.guest) return;
+					tab.guest.state = state;
+					tab.guest.loading = loading;
+					tab.title = title;
+					this.emit(tab, { kind: "tab", tab: this.view(tab) });
+				},
+				humanInput: () => {
+					if (tab.owner === "agent") this.setOwner(tab, "human");
+				},
+				popup: (url) => void this.popup(tab, url),
+				gone: () => {
+					if (!this.tabs.has(tab.id)) return;
+					this.lost.set(tab.threadId, tab.id);
+					this.dropTab(tab);
+				},
+			});
+			return tab;
+		}
+		const ctx = await this.context();
+		return ctx ? this.track(await ctx.newPage(), threadId, owner) : null;
+	}
+
+	private async popup(parent: Tab, url: string): Promise<void> {
+		if (this.capRefusal(parent.threadId)) return;
+		const tab = await this.blank(parent.threadId, parent.owner);
+		if (!tab) return;
+		if (parent.owner === "agent") this.current.set(tab.threadId, tab.id);
+		this.goByUser(tab, url);
+	}
+
+	/** Navigates outside the agent's connection, which the desktop refuses once the person has control. */
+	private goByUser(tab: Tab, to: string): Promise<unknown> {
+		const opts = { timeout: LOAD_MS, waitUntil: "domcontentloaded" as const };
+		if (tab.guest) {
+			const landed = tab.page
+				.waitForEvent("domcontentloaded", {
+					// With nothing to go back to, no page ever loads.
+					timeout: to === "back" || to === "forward" ? 2_000 : LOAD_MS,
+				})
+				.catch(() => {});
+			tab.guest.tab.send({ type: "navigate", to });
+			return landed;
+		}
+		const go =
+			to === "back"
+				? tab.page.goBack(opts)
+				: to === "forward"
+					? tab.page.goForward(opts)
+					: to === "reload"
+						? tab.page.reload(opts)
+						: tab.page.goto(to, opts);
+		return go.catch(() => {});
+	}
+
+	/** The agent's turn uses the tab until it ends: the desktop keeps it painting and its window alive. */
+	private use(tab: Tab): void {
+		const guest = tab.guest;
+		if (!guest || guest.inUse) return;
+		const turn = this.moduleRef
+			?.get<RunsInFlight>(RUNS_IN_FLIGHT, { strict: false })
+			.turn(tab.threadId);
+		if (!turn) return;
+		guest.inUse = true;
+		guest.tab.inUse(true);
+		void turn.then(() => this.unuse(tab));
+	}
+
+	private unuse(tab: Tab): void {
+		if (!tab.guest?.inUse) return;
+		tab.guest.inUse = false;
+		tab.guest.tab.inUse(false);
+	}
+
+	private track(
+		page: Page,
+		threadId: string,
+		owner: BrowserOwner,
+		guest?: GuestTab,
+	): Tab {
 		const tab: Tab = {
 			id: `t${++this.serial}`,
 			threadId,
@@ -338,12 +455,20 @@ export class BrowserHostService implements OnModuleDestroy {
 			queue: Promise.resolve(),
 			listeners: new Set(),
 			cast: null,
+			guest: guest
+				? {
+						tab: guest,
+						state: { temporary: null, refused: null, login: false },
+						loading: false,
+						inUse: false,
+					}
+				: null,
 			console: [],
 			network: [],
 		};
 		this.tabs.set(tab.id, tab);
 		const size = this.sizes.get(threadId);
-		if (size) void page.setViewportSize(size).catch(() => {});
+		if (size && !guest) void page.setViewportSize(size).catch(() => {});
 		page.on("framenavigated", (frame) => {
 			if (frame !== page.mainFrame()) return;
 			void page.title().then(
@@ -404,7 +529,8 @@ export class BrowserHostService implements OnModuleDestroy {
 				e.failure = r.failure()?.errorText ?? "failed";
 			}),
 		);
-		page.on("close", () => this.dropTab(tab));
+		// A desktop tab ends with its own `gone`, which says why.
+		if (!guest) page.on("close", () => this.dropTab(tab));
 		this.touch();
 		return tab;
 	}
@@ -446,6 +572,9 @@ export class BrowserHostService implements OnModuleDestroy {
 		tab.busy = false;
 		tab.abort.abort();
 		tab.abort = new AbortController();
+		tab.guest?.tab.owner(owner);
+		if (owner === "human") this.unuse(tab);
+		else this.use(tab);
 		this.emit(tab, { kind: "tab", tab: this.view(tab) });
 	}
 
@@ -463,6 +592,15 @@ export class BrowserHostService implements OnModuleDestroy {
 				"The browser is off for agents on this PrismaLens.",
 				"Use your own browser tools, or finish without a browser.",
 			);
+		const lost = this.lost.get(threadId);
+		if (lost) {
+			this.lost.delete(threadId);
+			return fail(
+				"not_found",
+				`Tab ${lost} is gone: the PrismaLens window that held it reloaded or closed, or its page crashed.`,
+				"Call pl_browser_tabs to see what is open, or open the page again with pl_browser_navigate.",
+			);
+		}
 		try {
 			if (c.tool === "pl_browser_tabs")
 				return await this.tabsCall(threadId, c, signal);
@@ -534,6 +672,7 @@ export class BrowserHostService implements OnModuleDestroy {
 				"The user has control of this tab.",
 				"Wait for the user to hand it back, then take a new snapshot before acting again.",
 			);
+		this.use(tab);
 		return tab;
 	}
 
@@ -619,7 +758,7 @@ export class BrowserHostService implements OnModuleDestroy {
 						"The user has control of this tab.",
 						"Leave it open; the user closes it.",
 					);
-				await tab.page.close().catch(() => {});
+				await this.closeTab(tab);
 			}
 		}
 		const current = this.currentTab(threadId);
@@ -656,8 +795,8 @@ export class BrowserHostService implements OnModuleDestroy {
 				refused,
 				"Close a tab you opened with pl_browser_tabs, action close.",
 			);
-		const ctx = await this.context();
-		if (!ctx)
+		const tab = await this.blank(threadId, "agent");
+		if (!tab)
 			return this.slowEngine()
 				? fail(
 						"disabled",
@@ -669,8 +808,8 @@ export class BrowserHostService implements OnModuleDestroy {
 						"No browser engine was found on this PrismaLens host.",
 						"Use your own browser tools; the user can install one with `npx playwright-core install chromium`.",
 					);
-		const tab = this.track(await ctx.newPage(), threadId, "agent");
 		this.current.set(threadId, tab.id);
+		this.use(tab);
 		return this.inLane(tab, signal, () =>
 			this.doing(tab, `Opened ${pathOf(url.href)}`, () =>
 				this.goto(tab, url.href, signal),
@@ -985,18 +1124,15 @@ export class BrowserHostService implements OnModuleDestroy {
 			);
 		const refused = this.capRefusal(threadId);
 		if (refused) throw new BrowserError("BAD_REQUEST", refused);
-		const ctx = await this.context();
-		if (!ctx)
+		const tab = await this.blank(threadId, "human");
+		if (!tab)
 			throw new BrowserError(
 				"NOT_FOUND",
 				this.slowEngine()
 					? `${this.slowEngine()} did not start within ${LAUNCH_MS / 1000} s. Try again.`
 					: "No browser engine on this host.",
 			);
-		const tab = this.track(await ctx.newPage(), threadId, "human");
-		await tab.page
-			.goto(url.href, { timeout: LOAD_MS, waitUntil: "domcontentloaded" })
-			.catch(() => {});
+		await this.goByUser(tab, url.href);
 		return this.view(tab);
 	}
 
@@ -1014,19 +1150,14 @@ export class BrowserHostService implements OnModuleDestroy {
 	): Promise<BrowserTab> {
 		const tab = this.userTab(threadId, id);
 		if (tab.owner === "agent") this.setOwner(tab, "human");
-		const opts = { timeout: LOAD_MS, waitUntil: "domcontentloaded" as const };
-		if (to === "back") await tab.page.goBack(opts).catch(() => {});
-		else if (to === "forward") await tab.page.goForward(opts).catch(() => {});
-		else if (to === "reload") await tab.page.reload(opts).catch(() => {});
-		else {
-			const url = agentUrl(to);
-			if (!url)
-				throw new BrowserError(
-					"BAD_REQUEST",
-					"Only http and https pages open here.",
-				);
-			await tab.page.goto(url.href, opts).catch(() => {});
-		}
+		const url =
+			to === "back" || to === "forward" || to === "reload" ? to : agentUrl(to);
+		if (!url)
+			throw new BrowserError(
+				"BAD_REQUEST",
+				"Only http and https pages open here.",
+			);
+		await this.goByUser(tab, typeof url === "string" ? url : url.href);
 		return this.view(tab);
 	}
 
@@ -1038,6 +1169,7 @@ export class BrowserHostService implements OnModuleDestroy {
 	): Promise<void> {
 		const tab = this.userTab(threadId, id);
 		if (tab.owner === "agent") this.setOwner(tab, "human");
+		if (tab.guest) return tab.guest.tab.send({ type: "input", input });
 		const p = tab.page;
 		if (input.kind === "click")
 			await p.mouse.click(input.x, input.y, { clickCount: input.clicks });
@@ -1056,6 +1188,8 @@ export class BrowserHostService implements OnModuleDestroy {
 		size: { width: number; height: number },
 	): Promise<void> {
 		const tab = this.userTab(threadId, id);
+		// The desktop's own pane sizes its page; a second viewer only watches it.
+		if (tab.guest) return;
 		this.sizes.set(threadId, size);
 		const now = tab.page.viewportSize();
 		if (now?.width === size.width && now.height === size.height) return;
@@ -1074,10 +1208,15 @@ export class BrowserHostService implements OnModuleDestroy {
 	}
 
 	async closeByUser(threadId: string, id: string): Promise<boolean> {
-		await this.userTab(threadId, id)
-			.page.close()
-			.catch(() => {});
+		await this.closeTab(this.userTab(threadId, id));
 		return true;
+	}
+
+	private async closeTab(tab: Tab): Promise<void> {
+		if (tab.guest) {
+			this.dropTab(tab);
+			tab.guest.tab.close();
+		} else await tab.page.close().catch(() => {});
 	}
 
 	// Watching ---------------------------------------------------------------
@@ -1133,27 +1272,37 @@ export class BrowserHostService implements OnModuleDestroy {
 		}
 	}
 
+	/** Over the desktop's connection Playwright knows no viewport: the page itself says its size. */
+	private async sizeOf(page: Page): Promise<{ width: number; height: number }> {
+		return (
+			page.viewportSize() ??
+			(await page
+				.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+				.catch(() => VIEWPORT))
+		);
+	}
+
 	private async captureFrame(page: Page): Promise<BrowserStreamEvent | null> {
-		const { width, height } = page.viewportSize() ?? VIEWPORT;
+		const { width, height } = await this.sizeOf(page);
 		const jpeg = await page
 			.screenshot({ type: "jpeg", quality: 60, scale: "css", timeout: 5_000 })
 			.catch(() => null);
-		const current = page.viewportSize() ?? VIEWPORT;
+		const current = await this.sizeOf(page);
 		if (!jpeg || current.width !== width || current.height !== height)
 			return null;
 		return { kind: "frame", data: jpeg.toString("base64"), width, height };
 	}
 
 	private async cast(tab: Tab): Promise<void> {
-		if (tab.cast || !this.engine) return;
-		const cdp = await this.engine.context.newCDPSession(tab.page);
+		if (tab.cast) return;
+		const cdp = await tab.page.context().newCDPSession(tab.page);
 		tab.cast = cdp;
 		cdp.on("Page.screencastFrame", (f) => {
 			void cdp
 				.send("Page.screencastFrameAck", { sessionId: f.sessionId })
 				.catch(() => {});
 			const { deviceWidth: width, deviceHeight: height } = f.metadata;
-			const viewport = tab.page.viewportSize() ?? VIEWPORT;
+			const viewport = tab.page.viewportSize() ?? { width, height };
 			if (width !== viewport.width || height !== viewport.height) return;
 			this.emit(tab, {
 				kind: "frame",
@@ -1162,7 +1311,7 @@ export class BrowserHostService implements OnModuleDestroy {
 				height,
 			});
 		});
-		await this.screencast(cdp, tab.page.viewportSize() ?? VIEWPORT);
+		await this.screencast(cdp, await this.sizeOf(tab.page));
 	}
 
 	/** (Re)starts the screencast at the page's size: frames past `max` are scaled down. */

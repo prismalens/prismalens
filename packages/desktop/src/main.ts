@@ -71,7 +71,9 @@ import { trustedSender } from "./browser.js";
 import {
 	attachBrowser,
 	guardAppWindow,
+	hideWhileInUse,
 	navigateWindow,
+	serveBrowser,
 } from "./browser-pane.js";
 import {
 	flushBrowserSession,
@@ -720,6 +722,7 @@ function adopt(backend: ChildProcess): void {
 	stderrTail = [];
 	child = backend;
 	owned = true;
+	serveBrowser(backend);
 	exited = new Promise((resolve) => backend.once("exit", () => resolve()));
 	backend.on("message", (message) => {
 		if (
@@ -1646,7 +1649,10 @@ function openMain(path: string): void {
 		return { action: "deny" };
 	});
 	guardAppWindow(window, () => baseUrl);
-	if (local) attachBrowser(window, () => baseUrl, app.isPackaged);
+	if (local) {
+		attachBrowser(window, () => baseUrl, app.isPackaged);
+		hideWhileInUse(window, () => quitting);
+	}
 	window.loadURL(`${baseUrl}${path}`);
 }
 

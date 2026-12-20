@@ -127,6 +127,8 @@ const NOOP_LOG = {
 export class Dispatcher {
 	private readonly owner: string;
 	private readonly inFlight = new Map<string, RunningJob>();
+	/** Each in-flight job's end, by thread. */
+	private readonly turns = new Map<string, Promise<void>>();
 	/** Each in-flight job's agent, for the per-agent caps. */
 	private readonly agents = new Map<string, string | null>();
 	private readonly log: NonNullable<DispatcherOptions["log"]>;
@@ -159,6 +161,11 @@ export class Dispatcher {
 	/** How many runs this loop currently owns. */
 	get running(): number {
 		return this.inFlight.size;
+	}
+
+	/** The end of the thread's running turn, or null with none running. */
+	turn(investigationId: string): Promise<void> | null {
+		return this.turns.get(investigationId) ?? null;
 	}
 
 	get working(): number {
@@ -328,6 +335,11 @@ export class Dispatcher {
 		}
 
 		this.inFlight.set(job.id, running);
+		const turn = running.done.then(
+			() => {},
+			() => {},
+		);
+		this.turns.set(job.investigationId, turn);
 
 		// Cancel is out-of-band: the API publishes on the run's cancel topic and this
 		// subscription forwards it to the run. The subscriber count IS the answer to
@@ -413,6 +425,8 @@ export class Dispatcher {
 				subagentSub.unsubscribe();
 				queueSub.unsubscribe();
 				this.inFlight.delete(job.id);
+				if (this.turns.get(job.investigationId) === turn)
+					this.turns.delete(job.investigationId);
 				this.agents.delete(job.id);
 				// A freed slot is worth claiming into immediately rather than waiting for
 				// the next enqueue — but not from inside this callback's stack.

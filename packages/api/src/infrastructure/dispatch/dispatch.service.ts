@@ -2468,6 +2468,10 @@ export class DispatchService
 		return this.dispatcher.running;
 	}
 
+	turn(threadId: string): Promise<void> | null {
+		return this.dispatcher.turn(threadId);
+	}
+
 	workingCount(): number {
 		return this.dispatcher.working;
 	}

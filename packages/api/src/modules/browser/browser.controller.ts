@@ -119,8 +119,8 @@ export class BrowserController {
 			),
 			clear: implement(browserContract.clear).handler(async ({ context }) => {
 				owner(context.request);
-				await this.browser.clear();
-				return { cleared: true };
+				const browsers = await this.browser.clear();
+				return { cleared: true, browsers };
 			}),
 			getSettings: implement(browserContract.getSettings).handler(() =>
 				this.browser.settings(),

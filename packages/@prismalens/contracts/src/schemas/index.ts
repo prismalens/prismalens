@@ -29,6 +29,7 @@ export * from "./composer-values.js";
 export * from "./context-pack.js";
 export * from "./cron.js";
 export * from "./cron-values.js";
+export * from "./desktop-browser.js";
 export * from "./event.js";
 export * from "./evidence-blob.js";
 export * from "./evidence-blob-values.js";

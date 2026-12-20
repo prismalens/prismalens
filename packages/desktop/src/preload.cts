@@ -53,17 +53,17 @@ contextBridge.exposeInMainWorld("prismalensDesktop", {
 	...(process.argv.includes("--pl-browser")
 		? {
 				browser: {
-					owner: (id: string) =>
-						ipcRenderer.send("prismalens:browser:owner", id),
-					onGuest: subscribe<string | null>("prismalens:browser:guest"),
-					onPress: subscribe<void>("prismalens:browser:press"),
-					onLeave: subscribe<void>("prismalens:browser:leave"),
-					open: (url: string) =>
-						ipcRenderer.send("prismalens:browser:open", url),
-					go: (
-						to: "back" | "forward" | "reload" | "external" | "state" | "clear",
-					) => ipcRenderer.send("prismalens:browser:go", to),
-					onState: subscribe<unknown>("prismalens:browser:state"),
+					onGuests: (
+						listener: (guests: { tab: string; token: string }[]) => void,
+					) => {
+						const off = subscribe<{ tab: string; token: string }[]>(
+							"prismalens:browser:guests",
+						)(listener);
+						ipcRenderer.send("prismalens:browser:mounted");
+						return off;
+					},
+					onPress: subscribe<string>("prismalens:browser:press"),
+					onLeave: subscribe<string>("prismalens:browser:leave"),
 				},
 			}
 		: {}),
