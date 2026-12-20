@@ -171,6 +171,7 @@ test("agentsOf defaults to opencode alone, so no run spends API credits unasked"
 			harness: "opencode",
 			model: "opencode/deepseek-v4.1-flash-free",
 			price: null,
+			retries: 1,
 		},
 	]);
 });
@@ -181,6 +182,7 @@ test("agentsOf gives claude Haiku at its API price when asked", () => {
 		harness: "claude-code",
 		model: "haiku",
 		price: HAIKU_PRICE,
+		retries: 0,
 	});
 });
 
@@ -197,12 +199,21 @@ test("agentsOf takes model overrides and the listed ids only", () => {
 				harness: "claude-code",
 				model: "sonnet",
 				price: HAIKU_PRICE,
+				retries: 0,
 			},
 		],
 	);
 	assert.deepEqual(
 		agentsOf({ REAL_DEMO_AGENTS: "opencode", FREE_MODEL: "x/y" }),
-		[{ id: "opencode", harness: "opencode", model: "x/y", price: null }],
+		[
+			{
+				id: "opencode",
+				harness: "opencode",
+				model: "x/y",
+				price: null,
+				retries: 1,
+			},
+		],
 	);
 });
 

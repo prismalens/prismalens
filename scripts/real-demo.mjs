@@ -12,7 +12,7 @@
  * Env: E2E_GITHUB_TOKEN, E2E_GITHUB_ORG, E2E_GITLAB_TOKEN, E2E_GITLAB_GROUP, E2E_BITBUCKET_TOKEN,
  *   E2E_BITBUCKET_EMAIL, E2E_BITBUCKET_WORKSPACE; REAL_DEMO_AGENTS (default "opencode"; "claude" spends API credits);
  *   FREE_MODEL for OpenCode; E2E_ANTHROPIC_API_KEY for Claude, which the app hands to Claude Code
- *   as ANTHROPIC_API_KEY. REAL_DEMO_HOSTS narrows the hosts; REAL_DEMO_REPORT names the Markdown
+ *   as ANTHROPIC_API_KEY; E2E_OPENROUTER_API_KEY for "claude-openrouter", Claude Code on a free model. REAL_DEMO_HOSTS narrows the hosts; REAL_DEMO_REPORT names the Markdown
  *   report (the job summary). REAL_DEMO_PORT (default 3111).
  */
 import assert from "node:assert/strict";
@@ -40,14 +40,30 @@ import {
 	isStale,
 	removeBranch,
 } from "./real-demo/hosts.mjs";
+import {
+	claudeEnv,
+	OPENROUTER_MODEL,
+	openGateway,
+} from "./real-demo/openrouter.mjs";
 
 /** @import { Target } from "./journeys/types.mjs" */
 /** @import { Host } from "./real-demo/hosts.mjs" */
+/** @import { Gateway } from "./real-demo/openrouter.mjs" */
 
 /** API list price, USD per million tokens, prompts under 100k: platform.claude.com/docs/en/about-claude/pricing. */
 export const HAIKU_PRICE = { input: 0.1, output: 0.5 };
 
-/** @typedef {{ id: "opencode" | "claude", harness: string, model: string, price: { input: number, output: number } | null }} Agent */
+/**
+ * @typedef {{
+ *   id: "opencode" | "claude" | "claude-openrouter",
+ *   harness: string,
+ *   model: string,
+ *   price: { input: number, output: number } | null,
+ *   retries: number,
+ *   hosts?: Host["id"][],
+ *   gateway?: Pick<Gateway, "startRun" | "unavailable" | "spent">,
+ * }} Agent `hosts` absent: every host. `gateway` serves the agent's model and knows its real cost.
+ */
 
 /** @param {NodeJS.ProcessEnv} env @returns {Agent[]} */
 export function agentsOf(env) {
@@ -58,15 +74,27 @@ export function agentsOf(env) {
 			harness: "opencode",
 			model: env.FREE_MODEL ?? "opencode/deepseek-v4.1-flash-free",
 			price: null,
+			// A free model can go silent mid-turn.
+			retries: 1,
 		},
 		claude: {
 			id: "claude",
 			harness: "claude-code",
 			model: env.REAL_DEMO_CLAUDE_MODEL ?? "haiku",
 			price: HAIKU_PRICE,
+			retries: 0,
+		},
+		"claude-openrouter": {
+			id: "claude-openrouter",
+			harness: "claude-code",
+			model: OPENROUTER_MODEL,
+			price: null,
+			// The key gets 50 free requests a day and a run takes about 16.
+			retries: 2,
+			hosts: ["github"],
 		},
 	};
-	return (env.REAL_DEMO_AGENTS ?? "opencode")
+	const agents = (env.REAL_DEMO_AGENTS ?? "opencode")
 		.split(",")
 		.map((s) => s.trim())
 		.filter(Boolean)
@@ -75,6 +103,10 @@ export function agentsOf(env) {
 			if (!agent) throw new Error(`REAL_DEMO_AGENTS names no agent ${id}`);
 			return agent;
 		});
+	// Both are Claude Code in one app, which has one endpoint for it.
+	if (agents.filter((a) => a.harness === "claude-code").length > 1)
+		throw new Error("REAL_DEMO_AGENTS takes claude or claude-openrouter");
+	return agents;
 }
 
 /** @param {NodeJS.ProcessEnv} env @returns {Host[]} */
@@ -144,7 +176,12 @@ export function costOf(events, price) {
 	};
 }
 
-/** @param {{ agent: string, host: string, ok: boolean, retried?: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string }[]} rows */
+/**
+ * @typedef {{ agent: string, host: string, ok: boolean, skipped?: string, retried?: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string, leftBranch?: boolean, appStopped?: boolean, mayHaveSpent?: boolean }} Row
+ *   `skipped` is why the model could not be reached; such a row is neither a pass nor a failure.
+ */
+
+/** @param {Row[]} rows */
 export function report(rows) {
 	const total = rows.reduce((s, r) => s + (r.cost?.usd ?? 0), 0);
 	const lines = [
@@ -154,12 +191,18 @@ export function report(rows) {
 		"| :-- | :-- | :-: | :-- | --: | --: | --: | --: |",
 		...rows.map(
 			(r) =>
-				`| ${r.agent} | ${r.host} | ${r.ok ? "passed" : "failed"}${r.retried ? " (2nd try)" : ""} | ${r.pr ?? "-"} | ${r.approvals ?? "-"} | ${r.seconds === undefined ? "-" : `${r.seconds}s`} | ${r.cost ? `${r.cost.input} / ${r.cost.output}` : "-"} | ${r.cost ? `${r.cost.usd.toFixed(4)} (${r.cost.source})` : "-"} |`,
+				`| ${r.agent} | ${r.host} | ${r.ok ? "passed" : r.skipped ? "skipped" : "failed"}${r.retried ? " (retried)" : ""} | ${r.pr ?? "-"} | ${r.approvals ?? "-"} | ${r.seconds === undefined ? "-" : `${r.seconds}s`} | ${r.cost ? `${r.cost.input} / ${r.cost.output}` : "-"} | ${r.cost ? `${r.cost.usd.toFixed(4)} (${r.cost.source})` : "-"} |`,
 		),
 		"",
 		`Total cost this run: **$${total.toFixed(4)}**. Claude's credits are prepaid with auto-reload off, so the balance is the ceiling.`,
 	];
-	const failures = rows.filter((r) => !r.ok);
+	const skips = rows.filter((r) => r.skipped);
+	if (skips.length) {
+		lines.push("", "### Skipped", "");
+		for (const s of skips)
+			lines.push(`- ${s.agent} on ${s.host}: ${s.skipped}`);
+	}
+	const failures = rows.filter((r) => !r.ok && !r.skipped);
 	if (failures.length) {
 		lines.push("", "### Failures", "");
 		for (const f of failures)
@@ -168,6 +211,25 @@ export function report(rows) {
 			);
 	}
 	return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The run's last line. A run passes only if a leg passed and none failed, so one where every leg was
+ * skipped is an error.
+ * @param {Row[]} rows
+ */
+export function verdict(rows) {
+	const failed = rows.filter((r) => !r.ok && !r.skipped);
+	const skipped = rows.filter((r) => r.skipped);
+	if (failed.length)
+		throw new Error(`${failed.length} of ${rows.length} demo runs failed`);
+	if (skipped.length === rows.length)
+		throw new Error(
+			`nothing was proven: ${rows.length ? "every demo run was skipped" : "no demo run was started"}`,
+		);
+	return skipped.length
+		? `REAL DEMO OK, ${skipped.length} of ${rows.length} skipped`
+		: "REAL DEMO OK";
 }
 
 const log = (/** @type {string} */ m) => console.log(`[real-demo] ${m}`);
@@ -287,7 +349,7 @@ export async function demo(app, agent, host, repositoryId) {
 	const started = Date.now();
 	const branch = branchName(started, agent.id, host.id);
 	const stem = `nightly/${branch.split("/")[1]}`;
-	/** @type {{ agent: string, host: string, ok: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string, leftBranch?: boolean, appStopped?: boolean }} */
+	/** @type {Row} */
 	const row = {
 		agent: `${agent.id} (${agent.model})`,
 		host: host.id,
@@ -296,6 +358,7 @@ export async function demo(app, agent, host, repositoryId) {
 	const counts = { approvals: 0, running: false };
 	/** @type {string | undefined} */
 	let threadId;
+	agent.gateway?.startRun();
 	try {
 		const { investigationId: id } = await app.api("/threads", {
 			method: "POST",
@@ -314,6 +377,7 @@ export async function demo(app, agent, host, repositoryId) {
 		threadId = id;
 		log(`${agent.id}/${host.id}: thread ${id}`);
 		const run = await runToEnd(app, id, counts);
+		if (run.status === "failed") row.skipped = agent.gateway?.unavailable();
 		assert.equal(
 			run.status,
 			"completed",
@@ -372,7 +436,9 @@ export async function demo(app, agent, host, repositoryId) {
 		log(`OK   ${agent.id}/${host.id}: ${opened.url}`);
 	} catch (error) {
 		row.error = error instanceof Error ? error.message : String(error);
-		log(`FAIL ${agent.id}/${host.id}: ${row.error}`);
+		log(
+			`${row.skipped ? "SKIP" : "FAIL"} ${agent.id}/${host.id}: ${row.skipped ?? row.error}`,
+		);
 		if (threadId) explain(app, threadId);
 	} finally {
 		row.seconds = Math.round((Date.now() - started) / 1000);
@@ -382,6 +448,7 @@ export async function demo(app, agent, host, repositoryId) {
 				await eventsOf(app, threadId).catch(() => []),
 				agent.price,
 			);
+		if (agent.gateway) await chargeRow(row, agent.gateway);
 		// The agent may still push, so it goes down with the app before its branch is deleted.
 		if (counts.running) {
 			assert.ok(app.stop, "the target cannot be stopped");
@@ -393,11 +460,29 @@ export async function demo(app, agent, host, repositoryId) {
 			(e) => {
 				row.ok = false;
 				row.leftBranch = true;
+				row.skipped = undefined;
 				row.error = `${row.error ?? ""} cleanup failed: ${e.message}`.trim();
 			},
 		);
 	}
 	return row;
+}
+
+/**
+ * Puts the key's real cost on the row: Claude Code prices a model it doesn't know as one of its own.
+ * Free models must cost nothing, so a cost, or no answer, fails the row.
+ * @param {Row} row @param {Pick<Gateway, "spent">} gateway
+ */
+async function chargeRow(row, gateway) {
+	const spent = await gateway.spent().catch((/** @type {Error} */ e) => e);
+	if (typeof spent === "number" && row.cost)
+		row.cost = { ...row.cost, usd: spent, source: "OpenRouter key" };
+	if (spent === 0) return;
+	row.ok = false;
+	row.mayHaveSpent = true;
+	row.skipped = undefined;
+	row.error =
+		`${row.error ?? ""} ${typeof spent === "number" ? `the free model's key has spent $${spent}` : spent.message}`.trim();
 }
 
 /**
@@ -438,16 +523,22 @@ function explain(app, id) {
 }
 
 /**
- * A free model can go silent mid-turn; one fresh thread is its second chance. An attempt that left its
- * branch behind gets none, so the report still says so, and neither does one that took the app down.
- * @param {Agent} agent @param {() => ReturnType<typeof demo>} attempt
+ * Gives a failed run the agent's fresh threads. An attempt that left its branch behind gets none, so the
+ * report still says so, and neither does one that took the app down or may have spent money. A failure is never
+ * replaced by a later attempt's skip.
+ * @param {Agent} agent @param {() => Promise<Row>} attempt @returns {Promise<Row>}
  */
 export async function withRetry(agent, attempt) {
-	const row = await attempt();
-	if (row.ok || row.leftBranch || row.appStopped || agent.price !== null)
-		return row;
-	log(`retrying ${agent.id}/${row.host} once`);
-	return { ...(await attempt()), retried: true };
+	let row = await attempt();
+	/** @type {Row | undefined} */
+	let failure;
+	for (let left = agent.retries; left > 0; left--) {
+		if (!row.ok && !row.skipped) failure = row;
+		if (row.ok || row.leftBranch || row.appStopped || row.mayHaveSpent) break;
+		log(`retrying ${agent.id}/${row.host}, ${left} left`);
+		row = { ...(await attempt()), retried: true };
+	}
+	return row.skipped && failure ? { ...failure, retried: true } : row;
 }
 
 /**
@@ -484,11 +575,13 @@ const notRun = (agent, host) => ({
  * @param {Target} app @param {Agent[]} agents @param {Host[]} hosts
  */
 export async function runAll(app, agents, hosts) {
-	/** @type {(Awaited<ReturnType<typeof demo>> & { retried?: boolean })[]} */
+	/** @type {Row[]} */
 	const rows = [];
 	for (const host of hosts) {
+		const here = agents.filter((a) => !a.hosts || a.hosts.includes(host.id));
+		if (!here.length) continue;
 		if (rows.some((r) => r.appStopped)) {
-			for (const agent of agents) rows.push(notRun(agent, host));
+			for (const agent of here) rows.push(notRun(agent, host));
 			continue;
 		}
 		const repo = await app.api("/repositories/source", {
@@ -496,7 +589,7 @@ export async function runAll(app, agents, hosts) {
 			body: { source: host.cloneUrl },
 		});
 		log(`OK   ${host.id}: demo-shop cloned as ${repo.id}`);
-		for (const agent of agents)
+		for (const agent of here)
 			rows.push(
 				rows.some((r) => r.appStopped)
 					? notRun(agent, host)
@@ -515,6 +608,16 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 		if (!key) throw new Error("E2E_ANTHROPIC_API_KEY is not set");
 		process.env.ANTHROPIC_API_KEY = key;
 	}
+	const free = agents.find((a) => a.id === "claude-openrouter");
+	/** @type {Gateway | undefined} */
+	let gateway;
+	if (free) {
+		const key = env.E2E_OPENROUTER_API_KEY?.trim();
+		if (!key) throw new Error("E2E_OPENROUTER_API_KEY is not set");
+		gateway = await openGateway({ key, model: free.model });
+		free.gateway = gateway;
+		Object.assign(process.env, claudeEnv(gateway.url, free.model));
+	}
 	dropCredentials(process.env);
 	await sweep(hosts);
 	// The app's git sees only this config: a commit identity and no credential helper, so every
@@ -530,22 +633,32 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 		GIT_TERMINAL_PROMPT: "0",
 	});
 
-	const app = await guard.adopt(
-		await openPackedTarget(
-			{
-				name: "live",
-				agent: "real",
-				port: env.REAL_DEMO_PORT ?? "3111",
-				model: undefined,
-				journeys: undefined,
-				eventsOut: undefined,
-				tgz: findTarball(argv[2], env),
-				fetchTimeoutMs: 120_000,
-				operator: true,
-			},
-			log,
-		),
+	const target = await openPackedTarget(
+		{
+			name: "live",
+			agent: "real",
+			port: env.REAL_DEMO_PORT ?? "3111",
+			model: undefined,
+			journeys: undefined,
+			eventsOut: undefined,
+			tgz: findTarball(argv[2], env),
+			fetchTimeoutMs: 120_000,
+			operator: true,
+		},
+		log,
 	);
+	const app = await guard.adopt({
+		...target,
+		async cleanup() {
+			gateway?.close();
+			await target.cleanup();
+		},
+	});
+	if (free)
+		await app.api("/settings/harness", {
+			method: "PATCH",
+			body: { harness: "auto", customModels: { [free.harness]: [free.model] } },
+		});
 	await connectHosts(app, hosts);
 	const rows = await runAll(app, agents, hosts);
 	const md = report(rows);
@@ -556,10 +669,7 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 	}
 	if (env.REAL_DEMO_JSON)
 		writeFileSync(env.REAL_DEMO_JSON, JSON.stringify(rows, null, 2));
-	const failed = rows.filter((r) => !r.ok);
-	if (failed.length)
-		throw new Error(`${failed.length} of ${rows.length} demo runs failed`);
-	log("REAL DEMO OK");
+	log(verdict(rows));
 }
 
 if (
