@@ -90,4 +90,34 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 		expect(restartFix?.getAttribute("data-action")).toBe("needs.resume");
 		expect(restartFix?.textContent).toBe("Resume");
 	});
+
+	it("copies an isolated login's own command, not the agent's default one (#1334 L6)", async () => {
+		const row = {
+			...interruptedThread("iso", "sign_in"),
+			agentInstance: "work",
+		};
+		const model = threadList([unit(row)]);
+		const { container } = await renderWithApp(
+			<NeedsList needs={model.needs} asks={new Map()} now={NOW} />,
+			{
+				api: {
+					"settings.harnesses.getHarnesses": {
+						harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
+						instances: [
+							{
+								id: "work",
+								harness: "codex",
+								signIn: { command: "codex login --home work" },
+							},
+						],
+					},
+				},
+			},
+		);
+		await vi.waitFor(() =>
+			expect(
+				container.querySelector('[data-testid="needs-fix"]')?.textContent,
+			).toBe("Copy codex login --home work"),
+		);
+	});
 });
