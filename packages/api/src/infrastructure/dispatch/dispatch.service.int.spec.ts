@@ -2088,7 +2088,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const { service } = recovering();
 		type Internals = {
 			recoverable: (id: string) => Promise<{ inv: { cutTurnId: string | null } } | null>;
-			borrowedCheckout: () => Promise<string>;
+			borrowedCheckouts: () => Promise<string[]>;
 			freeCheckout: () => Promise<void>;
 		};
 		const internals = service as never as Internals;
@@ -2098,7 +2098,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			const found = await read0(id);
 			return found && { ...found, inv: { ...found.inv, cutTurnId: "turn-3" } };
 		});
-		vi.spyOn(internals, "borrowedCheckout").mockResolvedValue("/code/borrowed");
+		vi.spyOn(internals, "borrowedCheckouts").mockResolvedValue(["/code/borrowed"]);
 		vi.spyOn(internals, "freeCheckout").mockResolvedValue();
 
 		await expect(service.resumeInterrupted(row.id, "turn-3")).rejects.toThrow(
@@ -2441,19 +2441,19 @@ describe("DispatchService.abandonUnstarted: an admission that stored no job (#10
 	});
 });
 
-describe("DispatchService.borrowedCheckout: a checkout that cannot be read right now (#1024)", () => {
+describe("DispatchService.borrowedCheckouts: a checkout that cannot be read right now (#1024)", () => {
 	it("is refused as retryable, not as gone, so a wake tries again", async () => {
 		const { service } = realDispatch();
 		const lease = await import("./checkout-lease.js");
 		const { GitSpawnError } = await import("../../core/harness/git-spawn.js");
-		vi.spyOn(service, "recordedCheckout").mockResolvedValue("/code/shop");
+		vi.spyOn(service, "recordedCheckouts").mockResolvedValue(["/code/shop"]);
 		vi.spyOn(prisma.repository, "findUnique").mockResolvedValue({ url: "/code/shop" } as never);
 		lease.setCheckoutGit(async () =>
 			Promise.reject(new GitSpawnError("git rev-parse timed out", null, "", true)),
 		);
 		try {
 			const refused = await service
-				.borrowedCheckout("any-id", "repo-id")
+				.borrowedCheckouts("any-id", "repo-id")
 				.catch((e: unknown) => e);
 			expect(refused).toBeInstanceOf(FollowUpRefused);
 			expect(refused).not.toBeInstanceOf(CheckoutGone);
@@ -2461,7 +2461,7 @@ describe("DispatchService.borrowedCheckout: a checkout that cannot be read right
 			lease.setCheckoutGit(async () =>
 				Promise.reject(new GitSpawnError("git rev-parse failed (exit 128)", 128, "", false)),
 			);
-			await expect(service.borrowedCheckout("any-id", "repo-id")).rejects.toBeInstanceOf(CheckoutGone);
+			await expect(service.borrowedCheckouts("any-id", "repo-id")).rejects.toBeInstanceOf(CheckoutGone);
 		} finally {
 			lease.setCheckoutGit(null);
 			vi.restoreAllMocks();
