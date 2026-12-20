@@ -824,10 +824,10 @@ export class InvestigationsController {
 					const withContext = messageContext ? [messageContext] : [];
 					// A thread never moves between the user's checkout and a worktree (#1024).
 					if (input.workIn) {
-						const borrowed = await this.dispatchService.recordedCheckout(
-							input.id,
-						);
-						if ((input.workIn === "checkout") !== !!borrowed)
+						const borrowed = (
+							await this.dispatchService.recordedCheckouts(input.id)
+						).length;
+						if ((input.workIn === "checkout") !== borrowed > 0)
 							throw new ORPCError("CONFLICT", {
 								message: borrowed
 									? "This thread works in your checkout. Start a new thread to work in a new worktree."

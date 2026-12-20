@@ -17,7 +17,9 @@ import type {
 import {
 	ConnectionDock,
 	DiskDock,
+	GoneDock,
 	InterruptedDock,
+	RepoFailedDock,
 } from "@/components/thread/session/StopDocks";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -28,6 +30,10 @@ import {
 	useRetryNow,
 	useSetAutoResume,
 } from "@/lib/api/hooks/use-session-orpc";
+import {
+	useThreadRootActions,
+	useThreadRoots,
+} from "@/lib/api/hooks/use-threads-orpc";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { accountLink, stopMode, stopStrip } from "@/lib/provider-stop";
@@ -222,14 +228,50 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 		/>
 	);
 	// No disk for its worktree: the agent never ran, so there is no session stop to dock.
-	const diskFull =
-		!live &&
-		!!threadId &&
-		!limit &&
-		inv?.status === "failed" &&
-		inv.endReason === "disk_full";
-	const diskDock = diskFull && (
+	const hostStop =
+		!live && threadId && !limit && inv?.status === "failed"
+			? inv.endReason
+			: null;
+	const roots = useThreadRoots(
+		threadId ?? "",
+		["disk_full", "repo_failed", "folder_gone"].includes(hostStop ?? ""),
+	);
+	const rootActions = useThreadRootActions();
+	const act = Object.values(rootActions);
+	const rootsPending = act.some((a) => a.isPending) || roots.isFetching;
+	const failedAct = act.find((a) => a.error)?.error ?? roots.error;
+	const rootsError = failedAct ? getErrorMessage(failedAct) : null;
+	const again = (without?: string[]) =>
+		rootActions.startAgain.mutate({
+			id: threadId ?? "",
+			...(without ? { without } : {}),
+		});
+	const goneDock =
+		hostStop === "folder_gone" ? (
+			<GoneDock
+				roots={roots.data}
+				pending={rootsPending}
+				error={rootsError}
+				onContinue={() =>
+					rootActions.continueInNew.mutate({ id: threadId ?? "" })
+				}
+				onStop={() => rootActions.stopGone.mutate({ id: threadId ?? "" })}
+				onCheck={() => void roots.refetch()}
+			/>
+		) : hostStop === "repo_failed" ? (
+			<RepoFailedDock
+				roots={roots.data}
+				pending={rootsPending}
+				error={rootsError}
+				onTryAgain={() => again()}
+				onWithout={(memberId) => again([memberId])}
+			/>
+		) : null;
+	const diskDock = hostStop === "disk_full" && (
 		<DiskDock
+			onTryAgain={roots.data?.canStartAgain ? () => again() : undefined}
+			pending={rootsPending}
+			error={rootsError}
 			onFreeSpace={() =>
 				void navigate({ to: "/settings", search: { tab: "runs" } })
 			}
@@ -242,6 +284,14 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 						id: "disk-full",
 						order: DOCK_ORDER.usageLimit,
 						node: diskDock,
+						strip: true as const,
+					}
+				: null,
+			goneDock
+				? {
+						id: "repositories",
+						order: DOCK_ORDER.usageLimit,
+						node: goneDock,
 						strip: true as const,
 					}
 				: null,

@@ -71,6 +71,7 @@ model Repository {
   overrides     String?              // JSON ProjectOverride: an absent key follows the app's setting; workIn has its own column
   settingsRevision Int   @default(0) // each change to its settings or members moves it; a stale editor is refused
   missingAt     DateTime?            // its folder was not on disk when last looked for
+  lastRoots     String?              // JSON member ids: the repositories a person's last thread here opened
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -104,6 +105,49 @@ model ProjectMember {
   @@unique([repositoryId, path])
   @@unique([repositoryId, destination])
   @@map("project_members")
+}
+
+/// One repository a thread opens, as it stood when the thread started. memberId has no foreign key:
+/// the thread keeps its repositories after the project's list changes.
+model ThreadRoot {
+  id          String   @id @default(uuid())
+  threadId    String
+  memberId    String
+  position    Int
+  name        String
+  path        String
+  gitDir      String
+  destination String
+  baseRef     String?  // the branch it starts from; null is the checkout's own HEAD
+  settings    String   // JSON ProjectValues at the start: teardown runs from here, never from the agent-writable worktree
+  skipped     String?  // JSON CheckoutSkipped: why it was not opened
+  failure     String?  // why it stopped the thread's last start
+  createdAt   DateTime @default(now())
+
+  thread Investigation @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@unique([threadId, position])
+  @@unique([threadId, memberId])
+  @@map("thread_roots")
+}
+
+/// One repository each run of a schedule opens; never grows by itself.
+model ScheduleRoot {
+  id          String  @id @default(uuid())
+  scheduleId  String
+  memberId    String
+  position    Int
+  name        String
+  path        String
+  gitDir      String
+  destination String
+  baseRef     String?
+
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+
+  @@unique([scheduleId, position])
+  @@unique([scheduleId, memberId])
+  @@map("schedule_roots")
 }
 
 /// Junction table linking Services to Repositories (M:N with subPath for monorepos)
@@ -319,6 +363,7 @@ model Investigation {
   agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
   agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)
   workspace         String? // JSON RunWorkspace (#747)
+  workspaceKeptAt   DateTime? // its worktrees were left on disk; cleared when PrismaLens removes one, so a missing folder here was deleted outside it
   origin            String    @default("local")
   schemaVersion     Int       @default(1)
   createdAt         DateTime  @default(now())
@@ -401,6 +446,7 @@ model Investigation {
   cronJobs         CronJob[]
   secretsRequested SecretRequested[]
   checkoutLeases  CheckoutLease[]
+  roots           ThreadRoot[]
 
   @@index([rootId])
   @@index([parentId])
@@ -788,6 +834,7 @@ model Schedule {
   service    Service?       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   repository Repository?    @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   ticks      ScheduleTick[]
+  roots      ScheduleRoot[]
 
   @@index([enabled, nextRunAt])
   @@index([repositoryId])

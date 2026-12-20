@@ -23,6 +23,7 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
+import { committedHeads } from "./committed-heads.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { ThreadsService } from "./threads.service.js";
 
@@ -230,6 +231,12 @@ export class ThreadMenuService {
 			});
 		const recovery = retryFirst ? await this.retryOpening(id, text) : undefined;
 		if (recovery?.accepted) return recovery.accepted;
+		// A fork of several repositories starts at what each has committed now, not at the project's.
+		const heads =
+			!retryFirst &&
+			(await this.prisma.threadRoot.count({ where: { threadId: id } }))
+				? await committedHeads(parent.workspace)
+				: undefined;
 		const carry = retryFirst ? undefined : (await this.summary(parent)).text;
 		return this.threads.start(
 			{
@@ -257,6 +264,7 @@ export class ThreadMenuService {
 				actionId: recovery?.input.attemptId ?? randomUUID(),
 				origin: { kind: "person" },
 				carry,
+				...(heads ? { at: (r) => heads.get(r.url) } : {}),
 			},
 		);
 	}

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus, InterruptCause } from "@prismalens/contracts";
+import type {
+	HarnessStatus,
+	InterruptCause,
+	ThreadRoots,
+} from "@prismalens/contracts";
 import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
@@ -137,7 +141,18 @@ export function InterruptedDock({
  * No disk space for the thread's worktree (#1101 git.worktree-disk): Blocked, with the
  * cause's registered fix, Free space, which opens the workspaces and their sizes.
  */
-export function DiskDock({ onFreeSpace }: { onFreeSpace: () => void }) {
+export function DiskDock({
+	onFreeSpace,
+	onTryAgain,
+	pending = false,
+	error,
+}: {
+	onFreeSpace: () => void;
+	/** Only where the first message can run again in this thread. */
+	onTryAgain?: () => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
 	const cause = stopCause("disk_full");
 	// The cause's registered fix, so the dock and Home's card offer the same action.
 	const fix = cause.fix ? actionById(cause.fix) : undefined;
@@ -151,11 +166,29 @@ export function DiskDock({ onFreeSpace }: { onFreeSpace: () => void }) {
 				head={cause.head}
 				label={cause.name}
 				title={cause.next}
+				detail={
+					error && (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					)
+				}
 				actions={
-					<StripAction onClick={onFreeSpace} testId="disk-dock-free-space">
-						{Icon && <Icon className="size-3" aria-hidden />}
-						{label}
-					</StripAction>
+					<>
+						<StripAction onClick={onFreeSpace} testId="disk-dock-free-space">
+							{Icon && <Icon className="size-3" aria-hidden />}
+							{label}
+						</StripAction>
+						{onTryAgain && (
+							<StripAction
+								disabled={pending}
+								onClick={onTryAgain}
+								testId="disk-dock-try-again"
+							>
+								Try again
+							</StripAction>
+						)}
+					</>
 				}
 			/>
 		</div>
@@ -345,4 +378,163 @@ export function failedCause(
 	const s = failureSentence(agent, error, hint);
 	if (!s.words) return s.detail && s.next ? `${s.said} ${s.next}` : s.said;
 	return s.words;
+}
+
+const shortHead = (head: string) => head.slice(0, 7);
+
+/** Where a new worktree starts, in the person's words. */
+const startsAt = (g: ThreadRoots["gone"][number]) =>
+	g.from === "branch"
+		? `${g.name} from ${g.branch} at ${shortHead(g.head)}`
+		: g.from === "commit"
+			? `${g.name} from commit ${shortHead(g.head)}`
+			: `${g.name} from ${shortHead(g.head)}, where this thread started; later commits were not found`;
+
+/**
+ * The thread's worktree was deleted outside PrismaLens. A drive that does not answer offers no
+ * new worktree: the work may still be there.
+ */
+export function GoneDock({
+	roots,
+	onContinue,
+	onStop,
+	onCheck,
+	pending = false,
+	error,
+}: {
+	/** Absent while it loads. */
+	roots?: Pick<ThreadRoots, "gone" | "unreachable">;
+	onContinue: () => void;
+	onStop: () => void;
+	onCheck: () => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
+	const cause = stopCause("folder_gone");
+	const away = !!roots?.unreachable.length;
+	const back = !!roots && !away && !roots.gone.length;
+	return (
+		<div className="contents" data-testid="gone-dock">
+			<Strip
+				status="blocked"
+				head={away ? "Can't reach its folder" : cause.head}
+				label={cause.name}
+				title={
+					away
+						? roots.unreachable.join(", ")
+						: roots?.gone.map((g) => g.path).join(", ") || cause.next
+				}
+				detail={
+					error ? (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					) : !roots ? null : away ? (
+						"Reconnect the drive, then check again."
+					) : back ? (
+						"It is back. Continue to use it again."
+					) : (
+						<span className="[overflow-wrap:anywhere]">
+							Committed work comes back. Uncommitted changes in the deleted
+							folder don't. New worktree: {roots.gone.map(startsAt).join("; ")}.
+						</span>
+					)
+				}
+				actions={
+					roots && (
+						<>
+							{away ? (
+								<StripAction
+									disabled={pending}
+									onClick={onCheck}
+									testId="gone-dock-check"
+								>
+									Check again
+								</StripAction>
+							) : (
+								<StripAction
+									disabled={pending}
+									onClick={onContinue}
+									testId="gone-dock-continue"
+								>
+									{back ? "Continue" : "Continue in a new worktree"}
+								</StripAction>
+							)}
+							<StripAction
+								disabled={pending}
+								onClick={onStop}
+								testId="gone-dock-stop"
+							>
+								Stop
+							</StripAction>
+						</>
+					)
+				}
+			/>
+		</div>
+	);
+}
+
+/** One repository stopped the start. The saved first message runs again, with or without it. */
+export function RepoFailedDock({
+	roots,
+	onTryAgain,
+	onWithout,
+	pending = false,
+	error,
+}: {
+	roots?: Pick<ThreadRoots, "roots" | "canStartAgain">;
+	onTryAgain: () => void;
+	onWithout: (memberId: string) => void;
+	pending?: boolean;
+	error?: string | null;
+}) {
+	const cause = stopCause("repo_failed");
+	const failed = roots?.roots.find((r) => r.failure);
+	const others = roots?.roots.some((r) => r !== failed && !r.skipped);
+	return (
+		<div className="contents" data-testid="repo-failed-dock">
+			<Strip
+				status="blocked"
+				head={failed ? `Couldn't open ${failed.name}` : cause.head}
+				label={cause.name}
+				title={failed?.path ?? cause.next}
+				detail={
+					error ? (
+						<span className="text-danger" role="alert">
+							{error}
+						</span>
+					) : (
+						failed?.failure && (
+							<span className="line-clamp-2 [overflow-wrap:anywhere]">
+								{failed.failure}
+							</span>
+						)
+					)
+				}
+				actions={
+					roots?.canStartAgain && (
+						<>
+							<StripAction
+								disabled={pending}
+								onClick={onTryAgain}
+								testId="repo-failed-dock-again"
+							>
+								Try again
+							</StripAction>
+							{failed && others && (
+								<StripAction
+									disabled={pending}
+									onClick={() => onWithout(failed.memberId)}
+									testId="repo-failed-dock-without"
+								>
+									Start without {failed.name}
+								</StripAction>
+							)}
+						</>
+					)
+				}
+			/>
+		</div>
+	);
 }

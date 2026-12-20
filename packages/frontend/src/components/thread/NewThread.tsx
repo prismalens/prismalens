@@ -198,6 +198,13 @@ export function NewThread({
 	// default applies, only once that default is known here too; until then, what shows is sent.
 	const defaultKnown = !!runBase?.workIn || threadSettings.data !== undefined;
 	const sentWorkspace = workspace ?? (defaultKnown ? null : workspaceNow);
+	// A first send on a project of many repositories: the server lists them instead of opening all.
+	const [choose, setChoose] = useState<{
+		projectId?: string;
+		roots: { memberId: string }[];
+		all: boolean;
+	} | null>(null);
+	const many = choose?.projectId === projectId ? choose : null;
 	const fork = useForkThread();
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
@@ -316,6 +323,7 @@ export function NewThread({
 						...(workspace ? {} : { rememberWorkIn: false }),
 					}
 				: {}),
+			...(many?.all ? { roots: many.roots } : {}),
 			...run,
 		};
 		// A draft can autosave between Cancel and retry even though the message didn't change.
@@ -373,7 +381,17 @@ export function NewThread({
 		} catch (e) {
 			if (visit.current === from) onFocusBox?.();
 			if (controller.signal.aborted) return "cancelled" as const;
-			const data = (e as { data?: { failure?: string } } | null)?.data;
+			const data = (
+				e as {
+					data?: { failure?: string; chooseRoots?: { memberId: string }[] };
+				} | null
+			)?.data;
+			if (visit.current === from && data?.chooseRoots)
+				setChoose({
+					projectId,
+					all: false,
+					roots: data.chooseRoots.map(({ memberId }) => ({ memberId })),
+				});
 			if (visit.current === from && data?.failure === "not-ready")
 				setFailedCheck(hid);
 			throw e;
@@ -432,6 +450,38 @@ export function NewThread({
 					>
 						Agent settings
 					</Button>
+				) : many && projectId ? (
+					<div className="flex flex-wrap items-center gap-2 px-3 text-meta text-text-2">
+						{many.all ? (
+							<span role="status">
+								Opens all {many.roots.length} repositories. Send again.
+							</span>
+						) : (
+							<Button
+								type="button"
+								variant="text"
+								size="sm"
+								onClick={() => setChoose({ ...many, all: true })}
+								data-testid="composer-open-all"
+							>
+								Open all {many.roots.length}
+							</Button>
+						)}
+						<Button
+							type="button"
+							variant="text"
+							size="sm"
+							onClick={() =>
+								void navigate({
+									to: "/projects/$id",
+									params: { id: projectId },
+								})
+							}
+							data-testid="composer-ignore-some"
+						>
+							Ignore some in the project
+						</Button>
+					</div>
 				) : null
 			}
 			seed={seed}

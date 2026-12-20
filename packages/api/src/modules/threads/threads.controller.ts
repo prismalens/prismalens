@@ -26,6 +26,7 @@ import { RewindService } from "./rewind.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
+import { ThreadRootsService } from "./thread-roots.service.js";
 import { ThreadStatusService } from "./thread-status.service.js";
 import { ThreadsService } from "./threads.service.js";
 
@@ -54,6 +55,7 @@ export class ThreadsController {
 		@Optional() private readonly fixes?: FixThreadsService,
 		@Optional() private readonly rewinds?: RewindService,
 		@Optional() private readonly gitActions?: GitActionsService,
+		@Optional() private readonly roots?: ThreadRootsService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -136,6 +138,35 @@ export class ThreadsController {
 								throw new ORPCError("CLIENT_CLOSED_REQUEST");
 							throw error;
 						});
+				},
+			),
+
+			// GET /threads/:id/roots - Its repositories, and its worktrees missing from disk
+			roots: implement(threadsContract.roots).handler(({ input }) =>
+				this.need(this.roots).read(input.id),
+			),
+
+			// POST /threads/:id/start-again
+			startAgain: implement(threadsContract.startAgain).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.roots).startAgain(input.id, input.without);
+				},
+			),
+
+			// POST /threads/:id/new-worktree
+			continueInNewWorktree: implement(
+				threadsContract.continueInNewWorktree,
+			).handler(({ input, context }) => {
+				requireOperate(context.request);
+				return this.need(this.roots).continueInNew(input.id);
+			}),
+
+			// POST /threads/:id/stop-gone
+			stopGone: implement(threadsContract.stopGone).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.roots).stopGone(input.id);
 				},
 			),
 

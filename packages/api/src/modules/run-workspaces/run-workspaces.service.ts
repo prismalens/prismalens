@@ -135,6 +135,20 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					})
 				)?.id ?? null,
 			record: (removals) => this.record(removals),
+			rootSettings: async (runId) =>
+				new Map(
+					(
+						await this.prisma.threadRoot.findMany({
+							where: { threadId: runId },
+							select: { destination: true, settings: true },
+						})
+					).map((r) => [
+						r.destination,
+						RunWorkspaceOverrideSchema.safeParse(parseJson(r.settings)).data ??
+							{},
+					]),
+				),
+			settled: () => this.writing,
 		});
 		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
 		this.timer.unref();
@@ -461,6 +475,15 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			.then(async () => {
 				const batch = this.pending.splice(0);
 				if (!batch.length) return;
+				// A folder PrismaLens removed itself is made again in silence, never reported as gone.
+				const gone = batch.flatMap((r) =>
+					r.removed && r.runId && r.reason !== "gone" ? [r.runId] : [],
+				);
+				if (gone.length)
+					await this.prisma.investigation.updateMany({
+						where: { id: { in: gone } },
+						data: { workspaceKeptAt: null },
+					});
 				const row = await this.prisma.setting.findUnique({
 					where: { key: REMOVALS_KEY },
 				});
