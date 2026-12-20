@@ -52,8 +52,8 @@ const target = z.object({
 });
 const swap = z.object({ active: z.string(), previous: z.string() });
 const rollback = swap.extend({
-	/** The other half, when it rolls back in the same step. */
-	pair: swap.optional(),
+	/** The other half, when it changes in the same step; null goes back to the built-in adapter. */
+	pair: swap.extend({ previous: z.string().nullable() }).optional(),
 });
 const updateRow = z.object({
 	agent,
@@ -70,6 +70,8 @@ const updateRow = z.object({
 	/** A newest release that only a newer PrismaLens can run. */
 	needsApp: z.string().nullable(),
 	rollback: rollback.nullable(),
+	/** The newer copy a rollback left on disk, when `update` doesn't offer it. */
+	switchTo: rollback.optional(),
 });
 export type AgentUpdateRow = z.infer<typeof updateRow>;
 const maintenance = (action: "rollback" | "repair" | "remove") =>

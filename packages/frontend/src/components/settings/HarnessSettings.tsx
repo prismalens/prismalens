@@ -93,7 +93,8 @@ function OpenAddAgent({ open }: { open: (value: boolean) => void }) {
 }
 export function HarnessSettings({ add }: { add?: boolean } = {}) {
 	const jobs = useManagedJobs();
-	const updates = useAgentUpdates().data?.rows.filter((row) => row.update);
+	const discovery = useAgentUpdates();
+	const updates = discovery.data?.rows.filter((row) => row.update);
 	const { data, isLoading, isError, refetch } = useHarnesses();
 	const { data: settings, isLoading: settingsLoading } = useHarnessSettings();
 	const setting = settings?.harness ?? "auto";
@@ -197,6 +198,18 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 							/>
 						))}
 					</Pool>
+				)}
+				{discovery.isError && (
+					<p role="alert" data-testid="harness-updates-error">
+						Couldn't check for agent updates.{" "}
+						<Button
+							variant="text"
+							size="sm"
+							onClick={() => void discovery.refetch()}
+						>
+							Retry
+						</Button>
+					</p>
 				)}
 				<Pool>
 					<CheckEveryRow />

@@ -319,8 +319,19 @@ function WorkspaceRow({ about }: { about: About }) {
 
 /** Agent updates live on each agent's page; About only says how many wait there. */
 function AgentUpdatesLine() {
-	const count =
-		useAgentUpdates().data?.rows.filter((row) => row.update).length ?? 0;
+	const updates = useAgentUpdates();
+	if (updates.isError)
+		return (
+			<SettingRow
+				label="Couldn't check for agent updates"
+				testId="about-agent-updates"
+			>
+				<Button variant="text" size="sm" onClick={() => void updates.refetch()}>
+					Retry
+				</Button>
+			</SettingRow>
+		);
+	const count = updates.data?.rows.filter((row) => row.update).length ?? 0;
 	if (!count) return null;
 	return (
 		<SettingRow
@@ -330,7 +341,7 @@ function AgentUpdatesLine() {
 			<Link
 				to="/settings"
 				search={{ tab: "agent" }}
-				className="text-body text-accent hover:underline"
+				className="inline-flex min-h-6 items-center text-body text-accent hover:underline"
 			>
 				Open Agents
 			</Link>

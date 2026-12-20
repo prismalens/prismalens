@@ -9,6 +9,7 @@ import {
 	rate,
 	ratePair,
 } from "@prismalens/config";
+import type { AgentUpdateRow } from "@prismalens/contracts";
 import type { AgentInstallService } from "./agent-install.service.js";
 
 /** One half of an agent: its program or its adapter. */
@@ -17,6 +18,37 @@ export type Half = Awaited<ReturnType<AgentInstallService["versions"]>>;
 interface Offers {
 	update: { version: string; pair?: string; note?: string } | null;
 	needsApp: string | null;
+}
+
+const works = (
+	compat: AgentCompat,
+	versions: Partial<Record<ComponentId, string | null>>,
+	os: NodeJS.Platform,
+) => ratePair(compat, versions, os).rating !== "broken";
+
+/**
+ * Whether the agent launches as well after `change` as it does now. A half the person runs
+ * their own copy of stays at that copy's version, whatever happens to PrismaLens's.
+ */
+export function keepsWorking(
+	compat: AgentCompat,
+	halves: (Half | null)[],
+	change: Partial<Record<ComponentId, string | null>>,
+	os: NodeJS.Platform = process.platform,
+) {
+	const present = halves.filter((half) => half !== null);
+	const now = Object.fromEntries(
+		present.map(({ component, runs }) => [component, runs]),
+	);
+	const next = Object.fromEntries(
+		present.map(({ component, own, runs, shipped }) => [
+			component,
+			own || change[component] === undefined
+				? runs
+				: (change[component] ?? shipped),
+		]),
+	);
+	return works(compat, next, os) || !works(compat, now, os);
 }
 
 /**
@@ -36,9 +68,11 @@ export function offerUpdate(
 	// A half that is broken by itself can't hold the other one back.
 	const runs =
 		other?.runs && !broken(other.component, other.runs) ? other.runs : null;
-	// A program the person installed lists no `newer`, so it is never replaced to complete a pair.
-	const partners =
-		other?.newer.filter((version) => !broken(other.component, version)) ?? [];
+	// Replacing a copy the person doesn't run can't complete a pair.
+	const partners = other?.own
+		? []
+		: (other?.newer.filter((version) => !broken(other.component, version)) ??
+			[]);
 	for (const version of self.newer) {
 		if (broken(self.component, version)) continue;
 		for (const pair of [undefined, ...partners]) {
@@ -51,6 +85,11 @@ export function offerUpdate(
 				os,
 			);
 			if (rating === "broken") continue;
+			const change = {
+				[self.component]: version,
+				...(other && pair ? { [other.component]: pair } : {}),
+			};
+			if (!keepsWorking(compat, [self, other], change, os)) continue;
 			return {
 				update: {
 					version,
@@ -70,32 +109,53 @@ export function offerUpdate(
 	return { update: null, needsApp: tooNew ? newest : null };
 }
 
-/** The version an update replaced, and the other half's when the two only work together. */
-export function offerRollback(
+/** The other version on disk, with the other half's when the two only work together. */
+export function offerSwap(
 	compat: AgentCompat,
 	self: Half,
 	other: Half | null,
 	os: NodeJS.Platform = process.platform,
-) {
+): NonNullable<AgentUpdateRow["rollback"]> | null {
 	const { active, previous } = self;
-	if (!active || !previous || !isNewer(active, previous)) return null;
-	const works = (version: string | null | undefined) =>
-		!other ||
-		ratePair(
+	if (!active || !previous) return null;
+	const swap = { active, previous };
+	const fits = (change: Partial<Record<ComponentId, string | null>>) =>
+		works(
 			compat,
-			{ [self.component]: previous, [other.component]: version ?? null },
+			{
+				[self.component]: previous,
+				...(other
+					? {
+							[other.component]:
+								change[other.component] === undefined
+									? other.runs
+									: (change[other.component] ?? other.shipped),
+						}
+					: {}),
+			},
 			os,
-		).rating !== "broken";
+		) &&
+		keepsWorking(
+			compat,
+			[self, other],
+			{ [self.component]: previous, ...change },
+			os,
+		);
+	if (fits({})) return swap;
+	// The first managed adapter replaced the built-in one, which is what it goes back to.
 	if (
 		other?.active &&
-		other.previous &&
-		!works(other.runs) &&
-		works(other.previous)
+		!other.own &&
+		(other.previous || other.shipped) &&
+		fits({ [other.component]: other.previous })
 	)
 		return {
-			active,
-			previous,
+			...swap,
 			pair: { active: other.active, previous: other.previous },
 		};
-	return { active, previous };
+	const now = {
+		[self.component]: self.runs,
+		...(other ? { [other.component]: other.runs } : {}),
+	};
+	return works(compat, now, os) ? null : swap;
 }

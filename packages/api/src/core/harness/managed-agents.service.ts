@@ -6,7 +6,7 @@ import { Injectable } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
 import { needsNewerClient } from "@prismalens/agent-host";
-import type { ComponentId } from "@prismalens/config";
+import { type ComponentId, isNewer } from "@prismalens/config";
 import {
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
@@ -23,7 +23,12 @@ import { SettingsService } from "../settings/settings.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService } from "./agent-install.service.js";
-import { type Half, offerRollback, offerUpdate } from "./agent-offers.js";
+import {
+	type Half,
+	keepsWorking,
+	offerSwap,
+	offerUpdate,
+} from "./agent-offers.js";
 import {
 	changeAgentProgram,
 	changeAgentProgramWhenIdle,
@@ -93,15 +98,16 @@ export class ManagedAgentsService {
 			});
 		return changeAgentProgram(agent, async () => {
 			try {
-				if (action === "rollback")
+				if (action === "rollback") {
+					const swap = await this.agreedSwap(agent, target, expected);
 					await this.installs.rollback(
 						component,
-						expected,
-						expected?.pair && other
-							? { component: other, expected: expected.pair }
+						swap,
+						swap?.pair && other
+							? { component: other, expected: swap.pair }
 							: undefined,
 					);
-				else await this.installs[action](component);
+				} else await this.installs[action](component);
 				if (
 					(action === "rollback" ||
 						(action === "remove" && target === "cli")) &&
@@ -130,6 +136,30 @@ export class ManagedAgentsService {
 				});
 			}
 		});
+	}
+
+	/** The rollback to make: what was asked for, unless the copies on disk no longer work that way. */
+	private async agreedSwap(
+		agent: HarnessId,
+		target: Target,
+		expected?: NonNullable<AgentUpdateRow["rollback"]>,
+	) {
+		const { cli, adapter } = await this.installs.halves(agent);
+		const [self, other] = target === "cli" ? [cli, adapter] : [adapter, cli];
+		// A changed or missing copy is refused by the rollback itself.
+		if (
+			!self?.previous ||
+			(expected &&
+				(expected.active !== self.active ||
+					expected.previous !== self.previous))
+		)
+			return expected;
+		const swap = offerSwap(await this.installs.compatibility(), self, other);
+		if (!swap || (expected && !expected.pair !== !swap.pair))
+			throw new ORPCError("CONFLICT", {
+				message: `${self.previous} doesn't work with this agent's other installed version.`,
+			});
+		return expected ?? swap;
 	}
 
 	async offer(agent: HarnessId) {
@@ -175,21 +205,34 @@ export class ManagedAgentsService {
 		const rows = await Promise.all(
 			HARNESS_IDS.map(async (agent): Promise<AgentUpdateRow[]> => {
 				const { managed, legacy } = HARNESS_REGISTRY[agent];
-				if (!managed || managed.deferInstall || legacy) return [];
-				const cli = await this.installs.versions(managed.cli);
-				const adapter = managed.adapter
-					? await this.installs.versions(managed.adapter)
-					: null;
+				if (!managed) return [];
+				const offering = checking && !managed.deferInstall && !legacy;
+				const { cli, adapter } = await this.installs.halves(agent);
 				const row = (target: Target, self: Half, other: Half | null) => {
 					if (!self.active) return [];
-					const offers = checking
+					const offers = offering
 						? offerUpdate(compat, self, other, (component, version) =>
 								this.needsApp.has(`${component}@${version}`),
 							)
 						: { update: null, needsApp: null };
-					const rollback = offerRollback(compat, self, other);
-					return offers.update || offers.needsApp || rollback
-						? [{ agent, target, active: self.active, ...offers, rollback }]
+					const swap = offerSwap(compat, self, other);
+					const back = swap && isNewer(swap.active, swap.previous);
+					const rollback = back ? swap : null;
+					const switchTo =
+						swap && !back && swap.previous !== offers.update?.version
+							? { switchTo: swap }
+							: {};
+					return offers.update || offers.needsApp || swap
+						? [
+								{
+									agent,
+									target,
+									active: self.active,
+									...offers,
+									rollback,
+									...switchTo,
+								},
+							]
 						: [];
 				};
 				const program = row("cli", cli, adapter);
@@ -200,7 +243,9 @@ export class ManagedAgentsService {
 					...program,
 					...bridge.flatMap((item) => {
 						if (!pair?.pair || item.update?.version !== pair.pair) return item;
-						return item.rollback ? { ...item, update: null } : [];
+						return item.rollback || item.switchTo
+							? { ...item, update: null }
+							: [];
 					}),
 				];
 			}),
@@ -237,6 +282,18 @@ export class ManagedAgentsService {
 			component,
 			{
 				...(pair && other ? { pair: { component: other, version: pair } } : {}),
+				// The person may have switched to their own copy while this one waited.
+				verify: async () => {
+					const { cli, adapter } = await this.installs.halves(agent);
+					return keepsWorking(
+						await this.installs.compatibility(),
+						[cli, adapter],
+						{
+							[component]: version,
+							...(pair && other ? { [other]: pair } : {}),
+						},
+					);
+				},
 			},
 		);
 	}
@@ -276,6 +333,8 @@ export class ManagedAgentsService {
 			/** Points the agent at the new copy; an update leaves the person's choice alone. */
 			select?: () => Promise<boolean>;
 			pair?: { component: ComponentId; version: string };
+			/** Asked just before the new copy is used; false leaves everything as it was. */
+			verify?: () => Promise<boolean>;
 		},
 	) {
 		const operation = { ...change, id: randomUUID() };
@@ -296,7 +355,7 @@ export class ManagedAgentsService {
 
 	private async run(
 		attempt: Attempt,
-		{ select, pair }: Parameters<ManagedAgentsService["begin"]>[2],
+		{ select, pair, verify }: Parameters<ManagedAgentsService["begin"]>[2],
 	) {
 		const { component, controller, waiting: _, ...operation } = attempt;
 		const { agent, version } = operation;
@@ -312,8 +371,10 @@ export class ManagedAgentsService {
 					attempt.waiting = true;
 					return changeAgentProgramWhenIdle(
 						agent,
-						() => {
+						async () => {
 							attempt.waiting = false;
+							if (verify && !(await verify()))
+								throw new AgentInstallError("stale");
 							return activate();
 						},
 						controller.signal,
@@ -331,17 +392,22 @@ export class ManagedAgentsService {
 					error instanceof AgentInstallError &&
 					error.code === "qualification" &&
 					needsNewerClient(String(error.cause));
-				if (tooNew) this.needsApp.add(`${component}@${version}`);
+				if (tooNew) {
+					const release = error.release ?? { component, version };
+					this.needsApp.add(`${release.component}@${release.version}`);
+				}
 				reason = installed
 					? "Installed, but couldn't select this copy. Check the agent in Settings."
 					: tooNew
 						? "It needs a newer PrismaLens. Update PrismaLens first."
-						: error instanceof AgentInstallError &&
-								["qualification", "integrity", "version", "archive"].includes(
-									error.code,
-								)
-							? "This copy didn't pass verification."
-							: "Couldn't download this copy.";
+						: error instanceof AgentInstallError && error.code === "stale"
+							? "It doesn't work with the version this agent runs now."
+							: error instanceof AgentInstallError &&
+									["qualification", "integrity", "version", "archive"].includes(
+										error.code,
+									)
+								? "This copy didn't pass verification."
+								: "Couldn't download this copy.";
 			}
 		}
 		attempt.outcome = {

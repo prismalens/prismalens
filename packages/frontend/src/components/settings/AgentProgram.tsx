@@ -139,7 +139,7 @@ function ProgramActions({
 	source,
 	adapterChoice,
 }: Props & { source?: "own" | "managed"; adapterChoice?: boolean }) {
-	const { program, updates, apply, rollback, repair, remove, install } =
+	const { program, updates, apply, rollback, repair, remove, install, job } =
 		useAgentProgram(id);
 	const ctx = (save: () => Promise<unknown>) => ({
 		facts: {},
@@ -152,7 +152,7 @@ function ProgramActions({
 	} | null>(null);
 	const copies = program.data;
 
-	const live = install.job && !install.job.outcome;
+	const live = job && !job.outcome;
 	const busy =
 		apply.isPending ||
 		rollback.isPending ||
@@ -187,12 +187,13 @@ function ProgramActions({
 			(item) => item.agent === id && item.target === target,
 		);
 		const next = row?.update;
+		// Without the list PrismaLens still checks the swap before it makes it.
 		const expected =
 			row?.rollback ??
-			(copy.active && copy.previous
+			row?.switchTo ??
+			(updates.isError && !updates.data && copy.active && copy.previous
 				? { active: copy.active, previous: copy.previous }
 				: null);
-		const job = install.job;
 		const failed =
 			!!next &&
 			job?.outcome?.result === "failed" &&
@@ -258,7 +259,7 @@ function ProgramActions({
 						{useOwn ? "Use mine" : "Use PrismaLens's copy"}
 					</ActionButton>
 				)}
-				{expected && expected.previous !== next?.version && (
+				{expected && (
 					<ActionButton
 						action="app.agentProgram"
 						variant="secondary"
@@ -267,10 +268,11 @@ function ProgramActions({
 						ctx={ctx(() => rollback.mutateAsync({ ...input, expected }))}
 					>
 						{/* After a rollback the copy it left is the newer one. */}
-						{row?.rollback || !updates.data ? "Roll back" : "Switch"} to{" "}
-						{expected.previous}
+						{row?.switchTo ? "Switch" : "Roll back"} to {expected.previous}
 						{expected.pair &&
-							` with ${cli ? "adapter" : agent.label} ${expected.pair.previous}`}
+							(expected.pair.previous
+								? ` with ${cli ? "adapter" : agent.label} ${expected.pair.previous}`
+								: " with the built-in adapter")}
 					</ActionButton>
 				)}
 				{installed && (
@@ -314,13 +316,13 @@ function ProgramActions({
 					retry={() => void updates.refetch()}
 				/>
 			)}
-			{live && install.job ? (
+			{live ? (
 				<div role="status">
-					{installText(install.job)}{" "}
+					{installText(job)}{" "}
 					<Button
 						size="sm"
 						variant="text"
-						disabled={install.pending || install.job.phase === "cancelling"}
+						disabled={install.pending || job.phase === "cancelling"}
 						onClick={install.cancel}
 					>
 						Cancel
@@ -329,10 +331,10 @@ function ProgramActions({
 			) : (
 				!copies.cli.active && (
 					<>
-						{install.job?.outcome?.result === "failed" && (
+						{job?.outcome?.result === "failed" && (
 							<p role="alert">
-								Couldn't install {agent.label} {install.job.version}:{" "}
-								{install.job.outcome.reason} Nothing was changed.
+								Couldn't install {agent.label} {job.version}:{" "}
+								{job.outcome.reason} Nothing was changed.
 							</p>
 						)}
 						{install.checkingOffer && (
@@ -346,7 +348,7 @@ function ProgramActions({
 									disabled={busy}
 									onClick={install.start}
 								>
-									{install.job?.outcome?.result === "failed"
+									{job?.outcome?.result === "failed"
 										? "Retry"
 										: fallback
 											? "Repair"

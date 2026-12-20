@@ -194,6 +194,10 @@ interface InstallOptions {
 	launchSettings?: (
 		id: HarnessId,
 	) => Promise<{ binaryPath?: string; source?: AgentSource }>;
+	/** The versions of what the person runs in place of PrismaLens's copies; null when unread. */
+	ownVersions?: (
+		id: HarnessId,
+	) => Promise<{ cli?: string | null; adapter?: string | null }>;
 }
 
 const versionName = z.string().regex(/^\d(?:[\w.+-]*[\w+-])?$/);
@@ -223,6 +227,14 @@ const stateSchema = z.object({
 	previous: versionName.nullable(),
 });
 type State = z.infer<typeof stateSchema>;
+/** The selections a change to both halves replaces, kept until the change is whole. */
+const journalSchema = z.array(
+	z.object({
+		component: z.enum(components),
+		state: stateSchema.nullable(),
+	}),
+);
+type Journal = z.infer<typeof journalSchema>;
 const discard = (path: string) =>
 	rm(path, { recursive: true, force: true, maxRetries: 5 });
 function absent(error: unknown) {
@@ -386,6 +398,12 @@ async function activate(dir: string, state: State) {
 	}
 }
 
+/** Makes `state` the selection; null leaves the component without a copy. */
+async function select(dir: string, state: State | null) {
+	if (state) await activate(dir, state);
+	else await rm(join(dir, "state.json"), { force: true });
+}
+
 async function discardVersion(component: ComponentId, dir: string) {
 	if (process.platform === "win32") {
 		// Try the executable first so a sharing violation preserves its helpers and marker.
@@ -442,9 +460,7 @@ async function place(
 	let moved = false;
 	let active = false;
 	async function undo() {
-		if (active && state) await activate(dir, state);
-		if (active && state === null)
-			await rm(join(dir, "state.json"), { force: true });
+		if (active && state !== undefined) await select(dir, state);
 		if (moved) await discard(target);
 		if (saved) await rename(backup, target);
 	}
@@ -620,17 +636,32 @@ export class AgentInstallService {
 		return readLaunchCopies(this.paths, this.entryCache);
 	}
 
-	/** The versions on disk and the releases newer than the one that launches, newest first. */
-	async versions(component: ComponentId) {
+	/** An agent's program and adapter, as `versions` reads each. */
+	async halves(agent: HarnessId) {
+		const { managed } = HARNESS_REGISTRY[agent];
+		if (!managed) throw new AgentInstallError("unavailable");
+		const { cli, adapter } = managed;
+		const own = adapter ? await this.options.ownVersions?.(agent) : undefined;
+		return {
+			cli: await this.versions(cli, own?.cli),
+			adapter: adapter ? await this.versions(adapter, own?.adapter) : null,
+		};
+	}
+
+	/** The versions on disk, the one that launches, and the releases newer than our copy, newest first. */
+	private async versions(component: ComponentId, own?: string | null) {
 		const state = await readState(this.paths.agentBin(component));
-		const runs = state?.active ?? shippedAdapterVersion(component);
+		const shipped = shippedAdapterVersion(component);
+		const ours = state?.active ?? shipped;
 		return {
 			component,
 			active: state?.active ?? null,
 			previous: state?.previous ?? null,
-			runs,
+			shipped,
+			own: own !== undefined,
+			runs: own === undefined ? ours : own,
 			newer: (this.newer.get(component) ?? []).filter(
-				(version) => runs && isNewer(version, runs),
+				(version) => ours && isNewer(version, ours),
 			),
 		};
 	}
@@ -683,9 +714,46 @@ export class AgentInstallService {
 		>;
 	}
 
+	private get journal() {
+		return join(this.paths.home, "tmp", "agent-pair.json");
+	}
+
+	/** Runs a change to several selections; one cut off by an exit is undone at the next start. */
+	private async together(
+		before: { component: ComponentId; state: State | null | undefined }[],
+		change: () => Promise<void>,
+	) {
+		if (before.length < 2) return change();
+		const entries: Journal = before.flatMap(({ component, state }) =>
+			state === undefined ? [] : [{ component, state }],
+		);
+		await mkdir(dirname(this.journal), { recursive: true });
+		const temp = `${this.journal}-${randomUUID()}`;
+		await writeFile(temp, JSON.stringify(entries), { flag: "wx" });
+		await rename(temp, this.journal);
+		try {
+			await change();
+		} finally {
+			await rm(this.journal, { force: true });
+		}
+	}
+
+	private async recover() {
+		const text = await readFile(this.journal, "utf8").catch((error) => {
+			if (absent(error)) return null;
+			throw error;
+		});
+		if (text === null) return;
+		for (const { component, state } of journalSchema.parse(JSON.parse(text)))
+			await select(this.paths.agentBin(component), state);
+		await rm(this.journal, { force: true });
+	}
+
 	async sweep() {
-		if (!this.busy.size)
+		if (!this.busy.size) {
+			await this.recover();
 			await sweepOld(join(this.paths.home, "tmp"), "agents-");
+		}
 		for (const component of components) {
 			if (this.busy.has(component)) continue;
 			this.busy.add(component);
@@ -876,8 +944,21 @@ export class AgentInstallService {
 				tmp: item.tmp,
 			});
 		} catch (error) {
-			if (error instanceof AgentInstallError) throw error;
-			throw new AgentInstallError("qualification", error);
+			const failure =
+				error instanceof AgentInstallError
+					? error
+					: new AgentInstallError("qualification", error);
+			// An adapter answers for its program.
+			const speaks =
+				isAdapter || !row?.adapter
+					? item
+					: staged.find((other) => other !== item);
+			if (speaks)
+				failure.release = {
+					component: speaks.component,
+					version: speaks.version,
+				};
+			throw failure;
 		}
 		signal?.throwIfAborted();
 		const complete = {
@@ -899,12 +980,14 @@ export class AgentInstallService {
 
 	private async activateAll(staged: Staged[], signal?: AbortSignal) {
 		const placed: Awaited<ReturnType<typeof place>>[] = [];
-		try {
-			for (const item of staged) placed.push(await place(item, signal));
-		} catch (error) {
-			for (const done of placed.reverse()) await done.undo();
-			throw error;
-		}
+		await this.together(staged, async () => {
+			try {
+				for (const item of staged) placed.push(await place(item, signal));
+			} catch (error) {
+				for (const done of placed.reverse()) await done.undo();
+				throw error;
+			}
+		});
 		for (const [index, { component, dir }] of staged.entries()) {
 			const { backup, next } = placed[index] ?? {};
 			if (backup) await discard(backup).catch(() => undefined);
@@ -912,18 +995,27 @@ export class AgentInstallService {
 		}
 	}
 
-	/** `pair` rolls the other half back in the same step. */
+	/** `pair` rolls the other half back in the same step, to the built-in adapter when it has no `previous`. */
 	rollback(
 		component: ComponentId,
 		expected?: State,
 		pair?: { component: ComponentId; expected: State },
 	) {
-		const parts = [{ component, expected }, ...(pair ? [pair] : [])];
+		const parts: { component: ComponentId; expected?: State }[] = [
+			{ component, expected },
+			...(pair ? [pair] : []),
+		];
 		return this.locked(
 			parts.map((part) => part.component),
 			async () => {
-				const states: { dir: string; state: State; next: State }[] = [];
-				for (const { component, expected } of parts) {
+				const states: {
+					component: ComponentId;
+					dir: string;
+					state: State;
+					next: State | null;
+				}[] = [];
+				for (const part of parts) {
+					const { component, expected } = part;
 					const dir = this.paths.agentBin(component);
 					const state = await readState(dir);
 					if (
@@ -932,24 +1024,32 @@ export class AgentInstallService {
 							state.previous !== expected.previous)
 					)
 						throw new AgentInstallError("stale");
+					if (state && part === pair && !state.previous) {
+						states.push({ component, dir, state, next: null });
+						continue;
+					}
 					if (
 						!state?.previous ||
 						!(await verified(component, join(dir, state.previous)))
 					)
 						throw new AgentInstallError("rollback");
 					const next = { active: state.previous, previous: state.active };
-					states.push({ dir, state, next });
+					states.push({ component, dir, state, next });
 				}
 				const done: typeof states = [];
-				try {
-					for (const item of states) {
-						await activate(item.dir, item.next);
-						done.push(item);
+				await this.together(states, async () => {
+					try {
+						for (const item of states) {
+							await select(item.dir, item.next);
+							done.push(item);
+						}
+					} catch (error) {
+						for (const { dir, state } of done) await activate(dir, state);
+						throw error;
 					}
-				} catch (error) {
-					for (const { dir, state } of done) await activate(dir, state);
-					throw error;
-				}
+				});
+				for (const { component, dir, next } of states)
+					if (!next) await prune(component, dir, null).catch(() => undefined);
 			},
 		);
 	}
