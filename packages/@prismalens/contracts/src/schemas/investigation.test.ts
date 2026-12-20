@@ -502,9 +502,8 @@ describe("a run's own chips (#673 w52)", () => {
 	it("takes a known agent, a model or null, an effort or null, on investigate, chat and the job", () => {
 		const choice = { harness: "claude-code", model: "opus[1m]", effort: null };
 		expect(InvestigateIncidentSchema.parse(choice)).toMatchObject(choice);
-		expect(
-			StartThreadSchema.parse({ subject: { kind: "none" }, text: "hi", ...choice, model: null }),
-		).toMatchObject({ model: null });
+		const chat = { subject: { kind: "none" }, text: "hi", ...choice, model: null };
+		expect(StartThreadSchema.parse(chat)).toEqual(chat);
 		expect(
 			InvestigationJobDataSchema.parse({
 				incidentId: "i",
