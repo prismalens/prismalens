@@ -96,25 +96,9 @@ export const PL_TOOL_FACES = {
 		kind: "schedule",
 		label: { step: "Deleted a scheduled prompt" },
 	},
-	pl_incidents_similar: {
-		kind: "lookup",
-		label: { step: "Searched for similar incidents" },
-	},
-	pl_timeline_read: {
-		kind: "lookup",
-		label: { step: "Read the timeline" },
-	},
 	pl_changes_list: {
 		kind: "lookup",
 		label: { step: "Listed recent changes" },
-	},
-	pl_incident_get: {
-		kind: "lookup",
-		label: { step: "Read the incident" },
-	},
-	pl_investigations_search: {
-		kind: "search",
-		label: { step: "Searched past reports" },
 	},
 	pl_propose_action: {
 		kind: "ask",

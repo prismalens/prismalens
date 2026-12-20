@@ -36,20 +36,6 @@ function prisma() {
 					: null,
 			),
 		},
-		incident: {
-			findMany: vi.fn(async () => [{ id: INC, number: 7, title: "Checkout p99", status: "triggered", createdAt: new Date(base.ts) }]),
-			findFirst: vi.fn(async ({ where }: { where: { number: number } }) =>
-				where.number === 7 ? { id: INC, number: 7, title: "Checkout p99", status: "triggered" } : null,
-			),
-			findUnique: vi.fn(async () => ({
-				id: INC,
-				number: 7,
-				title: "Checkout p99",
-				severity: "high",
-				status: "triggered",
-				investigations: [{ rootCause: "Pool exhausted after deploy" }],
-			})),
-		},
 		service: {
 			findMany: vi.fn(async () => [{ id: SVC, name: "checkout-api", displayName: "Checkout" }]),
 			findUnique: vi.fn(async () => ({
@@ -84,9 +70,9 @@ function prisma() {
 			})),
 		},
 		pullRequest: {
-			findMany: vi.fn(async () => [
+			findMany: vi.fn(async ({ where }: { where?: { number?: number } }) => [
 				{ repositoryId: null, repo: "acme/shop", number: 331, title: "Roll back the pool change", state: "open", url: "https://example.test/acme/shop/pull/331", investigationId: RUN },
-			]),
+			].filter((pr) => where?.number === undefined || pr.number === where.number)),
 		},
 		investigationEvent: {
 			findMany: vi.fn(async () => [
@@ -118,15 +104,12 @@ describe("RecordsProvider (#1024)", () => {
 			limit: 50,
 		});
 		const kinds = new Set(hits.map((h) => h.ref.kind));
-		for (const k of ["file", "thread", "incident", "service", "project", "schedule", "attachment", "artifact", "alert", "pull_request"])
+		for (const k of ["file", "thread", "service", "project", "schedule", "attachment", "artifact", "alert", "pull_request"])
 			expect(kinds.has(k as never)).toBe(true);
+		expect(kinds.has("incident")).toBe(false);
 		expect(hits.find((h) => h.ref.kind === "pull_request")).toMatchObject({
 			ref: { id: "local:pull_request:331", label: "#331 Roll back the pool change" },
 			group: "Pull requests",
-		});
-		expect(hits.find((h) => h.ref.kind === "incident")).toMatchObject({
-			ref: { label: "INC-7 Checkout p99" },
-			group: "Incidents",
 		});
 		expect(hits.find((h) => h.ref.kind === "artifact")?.ref.id).toBe(`${RUN}/a1`);
 	});
@@ -153,12 +136,14 @@ describe("RecordsProvider (#1024)", () => {
 		expect(hits.filter((h) => h.ref.id === OLD)).toHaveLength(1);
 	});
 
-	it("finds an incident by number for #7", async () => {
-		const p = new RecordsProvider(prisma() as never);
-		const ctx = { root: null, kinds: ["incident"] as const, limit: 10 };
-		expect(await p.byNumber(7, { ...ctx, kinds: ["incident"] })).toHaveLength(1);
-		expect(await p.byNumber(8, { ...ctx, kinds: ["incident"] })).toEqual([]);
-		expect(await p.byNumber(7, { ...ctx, kinds: ["thread"] })).toEqual([]);
+	it("finds a stored pull request by number only when requested", async () => {
+		const db = prisma();
+		const p = new RecordsProvider(db as never);
+		const ctx = { root: null, limit: 10 };
+		const hits = await p.byNumber(331, { ...ctx, kinds: ["pull_request"] });
+		expect(hits.map((hit) => hit.ref.id)).toEqual(["local:pull_request:331"]);
+		expect(await p.byNumber(332, { ...ctx, kinds: ["pull_request"] })).toEqual([]);
+		expect(await p.byNumber(331, { ...ctx, kinds: ["thread"] })).toEqual([]);
 	});
 
 	it("snapshots each kind within bounds, naming the read tool only in scope", async () => {
@@ -168,10 +153,6 @@ describe("RecordsProvider (#1024)", () => {
 			p.snapshot({ kind: kind as never, id, label: id }, at);
 		expect(await snap("file", "pool.ts")).toMatchObject({ outOfScope: false, text: `File: ${join(dir, "pool.ts")}` });
 		expect(await snap("file", "../../etc/passwd")).toMatchObject({ outOfScope: true });
-		expect(await snap("incident", INC)).toMatchObject({
-			readTool: "pl_incident_get",
-			text: expect.stringContaining("Cause: Pool exhausted after deploy"),
-		});
 		expect((await snap("thread", RUN))?.text).toContain("The pool ran out.");
 		expect(await snap("service", SVC)).toMatchObject({
 			outOfScope: false,
@@ -195,28 +176,6 @@ describe("RecordsProvider (#1024)", () => {
 			]),
 		).toBe("first");
 		expect(lastAnswer([])).toBeNull();
-	});
-
-	it("an incident is in scope only when it is the run's own incident (#1024)", async () => {
-		const p = new RecordsProvider(prisma() as never);
-		const own = await p.snapshotIn(
-			{ kind: "incident", id: INC, label: "INC-7" },
-			{ threadId: RUN, incidentId: INC, repositoryId: null, serviceId: null, scheduleId: null, root: null },
-		);
-		expect(own).toMatchObject({ outOfScope: false, readTool: "pl_incident_get" });
-		const other = await p.snapshotIn(
-			{ kind: "incident", id: INC, label: "INC-7" },
-			{
-				threadId: RUN,
-				incidentId: "9f8e7d6c-5b4a-4392-8171-605f4e3d2c1b",
-				repositoryId: null,
-				serviceId: null,
-				scheduleId: null,
-				root: null,
-			},
-		);
-		expect(other?.outOfScope).toBe(true);
-		expect(other?.readTool).toBeUndefined();
 	});
 });
 

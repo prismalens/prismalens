@@ -20,22 +20,6 @@ describe("ThreadContextSchema (#1024)", () => {
 	it.each([
 		["project", { project: { id: "r", name: "acme/cart" }, scripts: [] }],
 		[
-			"incident",
-			{
-				incident: {
-					id: "i",
-					number: 4,
-					title: "500s",
-					severity: "high",
-					status: "investigating",
-					alertCount: 2,
-					impact: null,
-				},
-				suspects: [{ id: "h", statement: "deploy", status: "supported" }],
-				report: "running",
-			},
-		],
-		[
 			"service",
 			{
 				service: {

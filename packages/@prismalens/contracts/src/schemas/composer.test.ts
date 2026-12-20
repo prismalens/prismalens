@@ -129,10 +129,11 @@ describe("composer scopes and drafts (#1024)", () => {
 describe("reference search input (#1024)", () => {
 	it("`/` does, `@` mentions every record and monitoring item, `#` finds work items", () => {
 		expect(TRIGGER_KINDS["/"]).toEqual(["command"]);
+		expect(TRIGGER_KINDS["@"]).not.toContain("incident");
 		expect(TRIGGER_KINDS["@"]).toEqual(
-			expect.arrayContaining(["file", "thread", "incident", "schedule", "alert"]),
+			expect.arrayContaining(["file", "thread", "schedule", "alert"]),
 		);
-		expect(TRIGGER_KINDS["#"]).toEqual(["thread", "message", "incident", "pull_request", "issue"]);
+		expect(TRIGGER_KINDS["#"]).toEqual(["thread", "message", "pull_request", "issue"]);
 	});
 
 	it("reads #123, !123 and a tracker key; words are not a number", () => {

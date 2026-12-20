@@ -10,7 +10,6 @@ import type { PanelSearch } from "./panel-model";
 export type LinkPlace =
 	| { to: "panel"; search: PanelSearch }
 	| { to: "thread"; id: string }
-	| { to: "incident"; id: string }
 	| { to: "subagent"; sessionId: string }
 	| { to: "artifact"; id: string }
 	| { to: "browser"; href: string }
@@ -47,8 +46,6 @@ export function placeOf(
 			};
 		case "thread":
 			return { to: "thread", id: target.id };
-		case "incident":
-			return { to: "incident", id: target.id };
 		case "subagent":
 			return { to: "subagent", sessionId: target.sessionId };
 		case "artifact":

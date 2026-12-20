@@ -620,8 +620,8 @@ describe("Transcript spine (#1020)", () => {
 				kind: "gateway",
 				key: "g1",
 				node: "knowledge",
-				name: "pl_incidents_similar",
-				outcome: "INC-7 retry storm",
+				name: "pl_run_status",
+				outcome: "Running on the first turn",
 				failed: false,
 				at: "x",
 			},
@@ -646,11 +646,11 @@ describe("Transcript spine (#1020)", () => {
 		expect(
 			container.querySelector('[data-testid="transcript-gateway"]')
 				?.textContent,
-		).toContain("INC-7 retry storm");
+		).toContain("Running on the first turn");
 		expect(
 			container.querySelector('[data-testid="transcript-gateway"]')
 				?.textContent,
-		).toContain("Searched for similar incidents");
+		).toContain("Checked the run");
 	});
 
 	it("draws a steered message's delivery as the arrow mark, a queued one as words (#1101)", async () => {

@@ -521,21 +521,6 @@ describe("PrView (sheet §4)", () => {
 		).toBeNull();
 	});
 
-	it("renders Answers incident #7: likely ... when answers are provided", async () => {
-		await show(
-			<PrView
-				pr={basePr}
-				answers={{
-					incidentNumber: 7,
-					cause: "likely connection timeout in auth service",
-				}}
-			/>,
-		);
-		expect(q('[data-testid="pr-answers"]')?.textContent).toBe(
-			"Answers incident #7: likely connection timeout in auth service",
-		);
-	});
-
 	it("calls onBack from its Back button", async () => {
 		const onBack = vi.fn();
 		await show(<PrView pr={basePr} onBack={onBack} />);

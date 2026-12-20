@@ -837,15 +837,15 @@ describe("the spine's findings and PrismaLens calls (#1020)", () => {
 
 	it("gives a PrismaLens call no step carries its own row with its outcome; a carried one stays the step", () => {
 		const items = deriveTranscript([
-			step(0, "", [{ id: "c1", name: "mcp__prismalens-1__incidents_similar" }]),
-			gateway(1, "pl_incidents_similar", "INC-7 retry storm"),
-			gateway(2, "pl_timeline_read", "3 entries\nmore"),
+			step(0, "", [{ id: "c1", name: "mcp__prismalens-1__run_status" }]),
+			gateway(1, "pl_run_status", "Running on the first turn"),
+			gateway(2, "pl_usage_read", "3 entries\nmore"),
 			gateway(3, "pl_service_get", "", true),
 			gateway(4, "pl_evidence_record", "ok"),
 		]);
 		const rows = items.filter((i) => i.kind === "gateway");
 		expect(rows).toEqual([
-			expect.objectContaining({ name: "pl_timeline_read", node: "knowledge", outcome: "3 entries" }),
+			expect.objectContaining({ name: "pl_usage_read", node: "knowledge", outcome: "3 entries" }),
 			expect.objectContaining({ name: "pl_service_get", node: "failed", failed: true, outcome: "Failed" }),
 		]);
 		expect(items.find((i) => i.kind === "tools")).toMatchObject({ at: at(0), until: at(0) });

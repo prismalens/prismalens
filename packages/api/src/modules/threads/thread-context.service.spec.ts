@@ -24,7 +24,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 	harness: "claude-code",
 	model: "opus",
 	effort: "high",
-	report: null,
 	agentPlan: JSON.stringify([{ content: "Read logs", status: "completed" }]),
 	workspace: null,
 	incidentId: null,
@@ -32,7 +31,6 @@ const run = (over: Record<string, unknown> = {}) => ({
 	repositoryId: null,
 	serviceId: null,
 	helperPlace: null,
-	incident: null,
 	repository: null,
 	service: null,
 	...over,
@@ -58,28 +56,7 @@ function service(row: ReturnType<typeof run>, opts: { schedule?: unknown } = {})
 		schedule: { findUnique: vi.fn(async () => opts.schedule ?? null) },
 		investigationEvent: {
 			findFirst: vi.fn(async () => null),
-			findMany: vi.fn(async () => [
-				{
-					event: JSON.stringify({
-						kind: "finding_recorded",
-						runId: RUN,
-						branchId: "root",
-						path: [],
-						seq: 3,
-						label: null,
-						ts: "2026-11-06T00:00:00.000Z",
-						finding: {
-							type: "hypothesis",
-							id: "h1",
-							statement: "The deploy dropped an index",
-							status: "supported",
-							evidenceIds: [],
-							at: "2026-11-06T00:00:00.000Z",
-						},
-					}),
-				},
-				{ event: "{" },
-			]),
+			findMany: vi.fn(async () => [{ event: "{" }]),
 		},
 	};
 	const prs = {
@@ -118,56 +95,6 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 		if (ctx.kind !== "project") throw new Error("kind");
 		expect(ctx.project.id).toBe("r1");
 		expect(ctx.scripts).toEqual([{ runner: "npm", name: "test", command: "npm run test" }]);
-	});
-
-	it("serves an incident thread with its suspects and report state", async () => {
-		const { svc } = service(
-			run({
-				status: "running",
-				incidentId: "i1",
-				incident: {
-					id: "i1",
-					number: 4,
-					title: "500s",
-					severity: "odd",
-					status: "investigating",
-					alertCount: 3,
-					customerImpact: "Checkout fails",
-				},
-			}),
-		);
-		const ctx = parse(await svc.context(RUN, false));
-		if (ctx.kind !== "incident") throw new Error("kind");
-		expect(ctx.incident).toMatchObject({ number: 4, severity: "medium", alertCount: 3 });
-		expect(ctx.suspects).toEqual([
-			{ id: "h1", statement: "The deploy dropped an index", status: "supported" },
-		]);
-		expect(ctx.report).toBe("running");
-		expect(ctx.machine.isHost).toBe(false);
-	});
-
-	it.each([
-		[{ status: "completed", report: "{}" }, "ready"],
-		[{ status: "failed" }, "failed"],
-		[{ status: "completed" }, "none"],
-	])("reads the report state of %j as %s", async (over, want) => {
-		const { svc } = service(
-			run({
-				...over,
-				incidentId: "i1",
-				incident: {
-					id: "i1",
-					number: 4,
-					title: "x",
-					severity: "high",
-					status: "x",
-					alertCount: 0,
-					customerImpact: null,
-				},
-			}),
-		);
-		const ctx = await svc.context(RUN, false);
-		expect(ctx.kind === "incident" && ctx.report).toBe(want);
 	});
 
 	it("serves a service thread with tier, owner and dependencies", async () => {
@@ -229,6 +156,7 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 	it("serves a no-subject thread with its helper place, and a bad plan as none", async () => {
 		const { svc } = service(run({ helperPlace: "services", agentPlan: "{" }));
 		const ctx = parse(await svc.context(RUN, false));
+		expect(ctx.machine.isHost).toBe(false);
 		expect(ctx).toMatchObject({ kind: "none", helperPlace: "services", plan: null });
 	});
 

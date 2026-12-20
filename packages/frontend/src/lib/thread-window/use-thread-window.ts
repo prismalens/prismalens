@@ -174,9 +174,17 @@ export function useThreadWindow(id: string, opts: ThreadWindowOptions) {
 					...(at ? { at } : {}),
 					...(position ? { position } : {}),
 				};
-				// The route started this page while its code loaded; else ask now.
-				const result = await (takeWindow(id, landing) ??
-					client.investigations.openWindow({ id, fold: true, ...landing }));
+				// A fast run can finish after the route prefetched an empty page but
+				// before this view saw it live. No stream will fill that page.
+				const early = await takeWindow(id, landing);
+				const result =
+					early && (liveNow.current || early.index.total > 0)
+						? early
+						: await client.investigations.openWindow({
+								id,
+								fold: true,
+								...landing,
+							});
 				setLanding(result.landing);
 				store.applyOpen(result);
 				// The transcript renders from this; the calls held for it go out now.

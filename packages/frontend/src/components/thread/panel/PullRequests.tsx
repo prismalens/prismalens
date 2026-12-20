@@ -235,12 +235,6 @@ export function runGroups(
 	return out;
 }
 
-/** What the PR answers, from the thread's incident and report (#1101 category 15 item 6). */
-export interface PrAnswers {
-	incidentNumber?: number | null;
-	cause?: string | null;
-}
-
 export type PullRequestView = Omit<PullRequest, "watch"> & { watch?: PrWatch };
 
 /** Where the row sends its actions; each absent hides its control. */

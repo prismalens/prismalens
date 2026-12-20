@@ -192,8 +192,6 @@ function inputFor(tool: string, run: Seeded) {
 			return run.runbook ?? {};
 		case "pl_service_get":
 			return { name: SERVICE };
-		case "pl_investigations_search":
-			return { query: "cart" };
 		case "pl_thread_title":
 			return { title: "Restarting the cart service" };
 		case "pl_artifact_publish":

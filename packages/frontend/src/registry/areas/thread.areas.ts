@@ -47,7 +47,6 @@ export const pr = define.area({
 		"packages/frontend/src/components/thread/panel/ReviewReply.tsx",
 		"packages/frontend/src/components/thread/panel/FixDialogs.tsx",
 		"packages/frontend/src/components/thread/panel/CheckFullLog.tsx",
-		"packages/frontend/src/components/thread/panel/pr-answers.ts",
 		"packages/frontend/src/components/thread/panel/pr-fix.ts",
 		"packages/frontend/src/components/thread/panel/pr.actions.ts",
 		"packages/frontend/src/components/thread/panel/pr.blocks.ts",

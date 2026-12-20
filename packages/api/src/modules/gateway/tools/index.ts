@@ -12,14 +12,7 @@ import { type AttachmentsData, attachmentTools } from "./attachments.js";
 import { type BrowserData, browserTools } from "./browser.js";
 import { type CitationsData, citationTools } from "./citations.js";
 import { type CronData, cronTools } from "./cron.js";
-import { type HistoryData, historyTools } from "./history.js";
 import { type IncidentRecordData, incidentTools } from "./incident.js";
-import {
-	type IncidentLookup,
-	type InvestigationsQuery,
-	knowledgeTools,
-	type PastInvestigation,
-} from "./knowledge.js";
 import { type ProposalsData, proposeTools } from "./propose.js";
 import { type FindingsData, recordTools } from "./record.js";
 import { reportTools } from "./report.js";
@@ -47,18 +40,10 @@ export {
 } from "./browser.js";
 export type { CitationsData, CitedTurnView } from "./citations.js";
 export { CRON_JOBS, type CronData } from "./cron.js";
-export type { HistoryData, SimilarIncident } from "./history.js";
 export type {
 	ChangeItem,
 	IncidentRecordData,
-	TimelineItem,
 } from "./incident.js";
-export type {
-	IncidentLookup,
-	IncidentView,
-	InvestigationsQuery,
-	PastInvestigation,
-} from "./knowledge.js";
 export type { ProposalsData } from "./propose.js";
 export type { FindingsData } from "./record.js";
 export type { RunStatusLookup, RunStatusView } from "./run.js";
@@ -75,8 +60,6 @@ export { THREAD_WATCHES, type WatchesData } from "./watches.js";
 
 /** What the tools read; the api answers from its own database. */
 export interface GatewayToolData {
-	searchInvestigations(q: InvestigationsQuery): Promise<PastInvestigation[]>;
-	incident: IncidentLookup;
 	runbooks: RunbooksData;
 	findings: FindingsData;
 	artifacts: ArtifactsData;
@@ -86,7 +69,6 @@ export interface GatewayToolData {
 	service: ServiceLookup;
 	runStatus: RunStatusLookup;
 	attachments: AttachmentsData;
-	history: HistoryData;
 	tree: ThreadTreeData;
 	proposals: ProposalsData;
 	asks: AsksData;
@@ -103,7 +85,6 @@ export interface GatewayToolData {
 export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
 	const registry = new HarnessRegistry();
 	for (const tool of [
-		...knowledgeTools((q) => data.searchInvestigations(q), data.incident),
 		...runbookTools(data.runbooks),
 		...recordTools(data.findings),
 		...artifactTools(data.artifacts),
@@ -114,7 +95,6 @@ export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
 		...runTools(data.runStatus),
 		...reportTools(),
 		...attachmentTools(data.attachments),
-		...historyTools(data.history),
 		...threadTreeTools(data.tree),
 		...proposeTools(data.proposals),
 		...askTools(data.asks),

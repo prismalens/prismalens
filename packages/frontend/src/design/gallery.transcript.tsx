@@ -199,7 +199,7 @@ const EVENTS: CanonicalEvent[] = [
 		...base,
 		seq: 2,
 		server: "prismalens",
-		name: "pl_incident_get",
+		name: "pl_run_status",
 		at: AT,
 		turn: "first",
 		output: "x".repeat(60_000),

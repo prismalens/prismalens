@@ -18,6 +18,7 @@ import type { CanonicalEvent, PendingAsk } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { filesHolding } from "./support/files-holding.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 180_000 });
@@ -124,22 +125,6 @@ async function deliver(runId: string, askId: string, value = `synthetic-secret-$
 	expect(parts).toEqual(["", expect.stringMatching(/^pl-secret-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/), "value"]);
 	expect(sha256).toBe(createHash("sha256").update(value).digest("hex"));
 	return { value, path };
-}
-
-/** Every file under `dir` whose bytes hold `needle`: the database, its journal, transcripts and logs. */
-async function filesHolding(dir: string, needle: string): Promise<string[]> {
-	// A file being written or removed can fail one pass; the last failure is thrown, never skipped.
-	for (let attempt = 1; ; attempt++) {
-		try {
-			return readdirSync(dir, { recursive: true, encoding: "utf8" })
-				.map((name) => join(dir, name))
-				.filter((path) => statSync(path).isFile() && readFileSync(path).includes(needle));
-		} catch (error) {
-			const { code } = error as NodeJS.ErrnoException;
-			if (attempt === 20 || (code !== "EBUSY" && code !== "ENOENT")) throw error;
-			await new Promise((r) => setTimeout(r, 100));
-		}
-	}
 }
 
 /** Secret files left under H/tmp. */

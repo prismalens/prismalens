@@ -48,7 +48,7 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		).toBeVisible();
 		const pl = page.locator('[data-testid="step"][data-node="knowledge"]');
 		await expect(pl.getByTestId("step-outcome")).toHaveText(
-			"INC-7 retry storm",
+			"Running on the first turn",
 		);
 		const evidence = page.locator(
 			'[data-testid="transcript-finding"][data-type="evidence"]',

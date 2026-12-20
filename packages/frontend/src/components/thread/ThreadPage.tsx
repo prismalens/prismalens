@@ -175,7 +175,6 @@ import {
 	rememberTab,
 	shownTab,
 } from "./panel/panel-model";
-import { prAnswersOf } from "./panel/pr-answers";
 import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { useThreadPanes } from "./panel/use-thread-panes";
@@ -1077,8 +1076,6 @@ export function ThreadPage({ id }: { id: string }) {
 							to: "/threads/$id",
 							params: { id: place.id },
 						});
-					case "incident":
-						return;
 					case "subagent":
 						return openSubagent(place.sessionId);
 					case "artifact":
@@ -2419,7 +2416,6 @@ ${about}`
 															closePanel();
 														} else setFocusSignal((n) => n + 1);
 													}}
-													answers={prAnswersOf(context.data)}
 													threadId={inv.id}
 													// Only a kept workspace has the diff a line opens in.
 													onOpenFile={

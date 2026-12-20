@@ -67,18 +67,13 @@ import {
 	type CronData,
 	type GatewayToolData,
 	gatewayTools,
-	type IncidentView,
-	type InvestigationsQuery,
-	type PastInvestigation,
 	type ProposalsData,
 	type RunStatusView,
 	type ServiceView,
-	type SimilarIncident,
 	THREAD_WATCHES,
 	type ThreadSummary,
 	type ThreadTreeData,
 	type ThreadView,
-	type TimelineItem,
 	TOOL_ASKS,
 	USAGE_READ,
 	type UsageData,
@@ -89,9 +84,6 @@ import {
 export const GATEWAY_ROUTE = "mcp/runs/:runId";
 
 const RUNBOOKS_SETTING = "sources.runbooks.enabled";
-/** How far before the incident `pl_incident_get` reads change events, and how many (#848). */
-const CHANGES_BEFORE_MS = 24 * 3_600_000;
-const CHANGES_TAKE = 20;
 /** What the pre-run index reads: the first repos, one at a time, and the first entries (#848). */
 const INDEX_REPOS = 5;
 const INDEX_ENTRIES = 50;
@@ -99,7 +91,6 @@ const INDEX_ENTRIES = 50;
 const THREAD_STEPS = 20;
 const THREAD_STEP_ROWS = 60;
 const STEP_CHARS = 1_000;
-const TIMELINE_TEXT_CHARS = 500;
 const SERVICE_LINKS = 50;
 /** Attachments one listing returns (#848). */
 const ATTACHMENTS_LISTED = 100;
@@ -791,8 +782,6 @@ export class GatewayService {
 							disabled: true,
 						},
 		},
-		searchInvestigations: (q) => this.searchInvestigations(q),
-		incident: (q) => this.incident(q),
 		threads: {
 			list: (q) => this.listThreads(q),
 			read: (runId, threadId, page) => this.readThread(runId, threadId, page),
@@ -803,7 +792,6 @@ export class GatewayService {
 				new Citations(this.prisma).turn(runId, threadId, key),
 		},
 		incidentRecord: {
-			timeline: (runId, limit) => this.timeline(runId, limit),
 			scope: (runId) => this.changeScope(runId),
 			changes: (q) => this.changesIn(q),
 		},
@@ -830,9 +818,6 @@ export class GatewayService {
 				this.treePort
 					? this.treePort.proposals.propose(runId, change, why)
 					: { error: "Proposals are not running in this PrismaLens." },
-		},
-		history: {
-			similar: (runId, limit) => this.similarTo(runId, limit),
 		},
 		artifacts: {
 			publish: async (runId, page) => {
@@ -938,24 +923,6 @@ export class GatewayService {
 			select: { workspace: true },
 		});
 		return parseWith(RunWorkspaceSchema, row?.workspace);
-	}
-
-	/** The run's incident; null when the run has none. */
-	private async runIncident(runId: string) {
-		const row = await this.prisma.investigation.findUnique({
-			where: { id: runId },
-			select: {
-				incident: {
-					select: {
-						id: true,
-						number: true,
-						triggeredAt: true,
-						serviceId: true,
-					},
-				},
-			},
-		});
-		return row?.incident ?? null;
 	}
 
 	/** The incident's own service and every alert's, not just the alerts shown (#848). */
@@ -1338,52 +1305,6 @@ export class GatewayService {
 		return { ...head, report: null, steps, error: row.error };
 	}
 
-	private async timeline(
-		runId: string,
-		limit: number,
-	): Promise<{
-		incident: number;
-		total: number;
-		entries: TimelineItem[];
-	} | null> {
-		const incident = await this.runIncident(runId);
-		if (!incident) return null;
-		const where = { incidentId: incident.id };
-		const [rows, total] = await Promise.all([
-			this.prisma.timelineEntry.findMany({
-				where,
-				orderBy: { occurredAt: "desc" },
-				take: limit,
-				select: {
-					type: true,
-					title: true,
-					description: true,
-					source: true,
-					occurredAt: true,
-				},
-			}),
-			this.prisma.timelineEntry.count({ where }),
-		]);
-		return {
-			incident: incident.number,
-			total,
-			entries: [...rows].reverse().map((r) => ({
-				type: r.type,
-				source:
-					r.source === "user"
-						? "operator"
-						: r.source === "ai_worker"
-							? "agent"
-							: "system",
-				text: (r.description ? `${r.title}: ${r.description}` : r.title).slice(
-					0,
-					TIMELINE_TEXT_CHARS,
-				),
-				at: r.occurredAt.toISOString(),
-			})),
-		};
-	}
-
 	private async changeScope(runId: string): Promise<{
 		number?: number;
 		triggeredAt?: string;
@@ -1581,64 +1502,6 @@ export class GatewayService {
 		};
 	}
 
-	private async similarTo(
-		runId: string,
-		limit: number,
-	): Promise<{ incident: number; similar: SimilarIncident[] } | null> {
-		const incident = await this.runIncident(runId);
-		if (!incident) return null;
-		const scored = await this.prisma.incidentSimilarity.findMany({
-			where: { incidentId: incident.id },
-			orderBy: [{ similarityScore: "desc" }, { calculatedAt: "desc" }],
-			take: limit,
-			select: {
-				similarIncidentId: true,
-				similarityScore: true,
-				matchFactors: true,
-			},
-		});
-		const rows = scored.length
-			? await this.prisma.incident.findMany({
-					where: { id: { in: scored.map((s) => s.similarIncidentId) } },
-					select: {
-						id: true,
-						number: true,
-						title: true,
-						status: true,
-						resolvedAt: true,
-						actualCause: true,
-						actualCauseCategory: true,
-						service: { select: { name: true } },
-					},
-				})
-			: [];
-		const byId = new Map(rows.map((r) => [r.id, r]));
-		return {
-			incident: incident.number,
-			similar: scored.flatMap((s) => {
-				const r = byId.get(s.similarIncidentId);
-				if (!r) return [];
-				const matched = safeParseJsonObject(s.matchFactors)?.matchedOn;
-				return [
-					{
-						number: r.number,
-						title: r.title,
-						service: r.service?.name ?? null,
-						status: r.status,
-						resolvedAt: r.resolvedAt?.toISOString() ?? null,
-						actualCause: r.actualCause
-							? { cause: r.actualCause, category: r.actualCauseCategory }
-							: null,
-						similarityScore: s.similarityScore,
-						matchedOn: Array.isArray(matched)
-							? matched.filter((m): m is string => typeof m === "string")
-							: [],
-					},
-				];
-			}),
-		};
-	}
-
 	private async runStatus(runId: string): Promise<RunStatusView | null> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: runId },
@@ -1682,176 +1545,5 @@ export class GatewayService {
 				services: r.services,
 			})),
 		};
-	}
-
-	private async incident(q: {
-		runId: string;
-		number?: number;
-	}): Promise<IncidentView | null> {
-		const select = {
-			id: true,
-			number: true,
-			title: true,
-			status: true,
-			severity: true,
-			description: true,
-			triggeredAt: true,
-			serviceId: true,
-			service: { select: { name: true } },
-			alerts: {
-				select: {
-					title: true,
-					severity: true,
-					labels: true,
-					triggeredAt: true,
-					serviceId: true,
-				},
-				orderBy: { triggeredAt: "asc" as const },
-				take: 50,
-			},
-		};
-		const row = q.number
-			? await this.prisma.incident.findUnique({
-					where: { number: q.number },
-					select,
-				})
-			: (
-					await this.prisma.investigation.findUnique({
-						where: { id: q.runId },
-						select: { incident: { select } },
-					})
-				)?.incident;
-		if (!row) return null;
-		// Every alert's service, not just the 50 shown, so a late one still brings its changes (#848).
-		const serviceIds = await this.serviceIdsOf(row.id, row.serviceId);
-		const changes = serviceIds.length
-			? await this.prisma.changeEvent.findMany({
-					where: {
-						serviceId: { in: serviceIds },
-						timestamp: {
-							gte: new Date(row.triggeredAt.getTime() - CHANGES_BEFORE_MS),
-							lte: clock.date(),
-						},
-					},
-					orderBy: { timestamp: "desc" },
-					take: CHANGES_TAKE,
-					select: {
-						type: true,
-						source: true,
-						timestamp: true,
-						description: true,
-						metadata: true,
-						service: { select: { name: true } },
-					},
-				})
-			: [];
-		return {
-			number: row.number,
-			title: row.title,
-			status: row.status,
-			severity: row.severity,
-			service: row.service?.name ?? null,
-			triggeredAt: row.triggeredAt.toISOString(),
-			description: row.description,
-			alerts: row.alerts.map((a) => ({
-				title: a.title,
-				severity: a.severity,
-				labels: safeParseJsonObject(a.labels) ?? null,
-				triggeredAt: a.triggeredAt.toISOString(),
-			})),
-			changes: changes.map((c) => ({
-				type: c.type,
-				source: c.source,
-				timestamp: c.timestamp.toISOString(),
-				service: c.service?.name ?? null,
-				description: c.description,
-				...changeFacts(c.metadata),
-			})),
-		};
-	}
-
-	private async searchInvestigations(
-		q: InvestigationsQuery,
-	): Promise<PastInvestigation[]> {
-		const text = { contains: q.query };
-		const rows = await this.prisma.investigation.findMany({
-			where: {
-				id: { not: q.excludeRunId },
-				status: "completed",
-				AND: [
-					{
-						OR: [
-							{ summary: text },
-							{ rootCause: text },
-							{ title: text },
-							{ incident: { title: text } },
-							{ incident: { description: text } },
-							{ incident: { actualCause: text } },
-						],
-					},
-					// A service check is found by its own service too (#979).
-					...(q.service
-						? [
-								{
-									OR: [
-										{
-											incident: {
-												service: {
-													OR: [{ name: q.service }, { displayName: q.service }],
-												},
-											},
-										},
-										{
-											service: {
-												OR: [{ name: q.service }, { displayName: q.service }],
-											},
-										},
-									],
-								},
-							]
-						: []),
-				],
-			},
-			orderBy: { completedAt: "desc" },
-			take: q.limit,
-			select: {
-				id: true,
-				completedAt: true,
-				summary: true,
-				rootCause: true,
-				rootCauseCategory: true,
-				incident: {
-					select: {
-						number: true,
-						title: true,
-						actualCause: true,
-						actualCauseCategory: true,
-						service: { select: { name: true } },
-					},
-				},
-			},
-		});
-		return rows.map((r) => ({
-			investigationId: r.id,
-			incident: r.incident
-				? {
-						number: r.incident.number,
-						title: r.incident.title,
-						service: r.incident.service?.name ?? null,
-					}
-				: null,
-			completedAt: r.completedAt?.toISOString() ?? null,
-			agentFinding: {
-				summary: r.summary,
-				rootCause: r.rootCause,
-				category: r.rootCauseCategory,
-			},
-			operatorRecordedCause: r.incident?.actualCause
-				? {
-						cause: r.incident.actualCause,
-						category: r.incident.actualCauseCategory,
-					}
-				: null,
-		}));
 	}
 }

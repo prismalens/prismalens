@@ -181,5 +181,3 @@ export function ThreadTab({
 		</PanelStack>
 	);
 }
-
-export { prAnswersOf } from "./pr-answers";

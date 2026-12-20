@@ -43,7 +43,6 @@ function prisma(over: Record<string, unknown> = {}) {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) => threads[where.id] ?? null),
 			findMany: vi.fn(async () => []),
 		},
-		incident: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null), findUnique: vi.fn(async () => null) },
 		service: { findMany: vi.fn(async () => []) },
 		repository: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
 		schedule: { findMany: vi.fn(async () => []) },
@@ -221,27 +220,17 @@ describe("ReferencesService (#1024)", () => {
 		}
 	});
 
-	it("a new thread's scope reaches the snapshot: its own incident is in scope before any run exists", async () => {
+	it("a new thread's scope reaches the snapshot: its own service is in scope before any run exists", async () => {
 		const db = prisma({
-			incident: {
-				findMany: vi.fn(async () => []),
-				findFirst: vi.fn(async () => null),
-				findUnique: vi.fn(async () => ({
-					id: INC,
-					number: 7,
-					title: "Checkout p99",
-					severity: "high",
-					status: "triggered",
-					investigations: [],
-				})),
-			},
+			service: { findUnique: async () => ({ id: OTHER, name: "Checkout", repositories: [] }) },
 		});
 		const svc = new ReferencesService(db as never);
 		const [snap] = await svc.snapshots(
-			[{ kind: "incident", id: INC, label: "INC-7" }],
-			{ threadId: null, scope: `new:incident:${INC}` },
+			[{ kind: "service", id: OTHER, label: "Checkout" }],
+			{ threadId: null, scope: `new:service:${OTHER}` },
 		);
-		expect(snap).toMatchObject({ outOfScope: false, readTool: "pl_incident_get" });
+		expect(snap?.outOfScope).toBe(false);
+		expect(snap?.readTool).toBeUndefined();
 	});
 
 	it("reports unavailable with FILE_LIST_TIMED_OUT when file lister times out (#1066)", async () => {

@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type { WorktreeChanges } from "@prismalens/contracts";
 import { readWorktreeChanges } from "../investigations/worktree-changes.js";
 import { fakeDb } from "./__fixtures__/fake-db.js";
-import { incidentNumber, LinksService, parsePathRef } from "./links.service.js";
+import { LinksService, parsePathRef } from "./links.service.js";
 
 vi.mock("../investigations/worktree-changes.js", () => ({
 	readWorktreeChanges: vi.fn(async () => ({ repos: [] })),
@@ -73,7 +73,6 @@ function service(extra: { id: string; workspace: string; title: string; status: 
 			},
 			...extra,
 		],
-		incidents: [{ id: "inc-7", number: 7 }],
 		events: [artifactEvent, { investigationId: RUN, event: "not json" }],
 	});
 	return { db, svc: new LinksService(db as never) };
@@ -96,11 +95,6 @@ describe("parsePathRef", () => {
 		expect(parsePathRef("two words")).toBeNull();
 	});
 
-	it("reads incident numbers", () => {
-		expect(incidentNumber("#42")).toBe(42);
-		expect(incidentNumber("incident #7")).toBe(7);
-		expect(incidentNumber("thread #7")).toBeNull();
-	});
 });
 
 describe("LinksService.resolve (#1024 decision 4)", () => {
@@ -133,7 +127,7 @@ describe("LinksService.resolve (#1024 decision 4)", () => {
 		]);
 	});
 
-	it("resolves URLs, threads, incidents and artifacts that exist, and only those", async () => {
+	it("resolves URLs, threads and artifacts that exist, and only those", async () => {
 		const { svc, db } = service();
 		await db.pullRequest.create({
 			data: {
@@ -153,9 +147,6 @@ describe("LinksService.resolve (#1024 decision 4)", () => {
 			{ kind: "thread", text: `thread ${OTHER}` },
 			{ kind: "thread", text: "33333333-3333-4333-8333-333333333333" },
 			{ kind: "thread", text: "#4" },
-			{ kind: "incident", text: "incident #7" },
-			{ kind: "incident", text: "#8" },
-			{ kind: "incident", text: "seven" },
 			{ kind: "artifact", text: "latency chart" },
 			{ kind: "artifact", text: "Nothing" },
 			{ kind: "subagent", text: "helper" },
@@ -175,10 +166,8 @@ describe("LinksService.resolve (#1024 decision 4)", () => {
 			state: "running",
 		});
 		expect(out.slice(5, 7)).toEqual([null, null]);
-		expect(out[7]).toEqual({ type: "incident", id: "inc-7", number: 7 });
-		expect(out.slice(8, 10)).toEqual([null, null]);
-		expect(out[10]).toEqual({ type: "artifact", id: "art-1", title: "Latency chart" });
-		expect(out.slice(11)).toEqual([null, null]);
+		expect(out[7]).toEqual({ type: "artifact", id: "art-1", title: "Latency chart" });
+		expect(out.slice(8)).toEqual([null, null]);
 	});
 
 	it("links a file in a folder workspace, which records no repos, inside its cwd only", async () => {

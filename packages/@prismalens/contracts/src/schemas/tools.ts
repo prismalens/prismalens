@@ -141,48 +141,12 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
-		name: "pl_incidents_similar",
-		access: "read",
-		title: "Past incidents like this one",
-		describe: withRules(
-			"The past incidents PrismaLens scored most like this run's incident, best first: number, title, service, status, when resolved, the cause the operator recorded if any, the stored similarity score (0 to 100) and what it matched on. Use it to find a precedent, then read its threads with pl_thread_list.",
-			"this incident's own threads: use pl_thread_list.",
-		),
-	}),
-	defineTool({
-		name: "pl_timeline_read",
-		access: "read",
-		title: "This incident's timeline",
-		describe: withRules(
-			"The timeline PrismaLens keeps for this run's incident, oldest first: type, who wrote it (operator, agent or system), text and time. Returns the latest `limit` entries and the total. Use it to see what the operator and earlier runs did.",
-			"change events: use pl_changes_list.",
-		),
-	}),
-	defineTool({
 		name: "pl_changes_list",
 		access: "read",
 		title: "Changes and deploys in a window",
 		describe: withRules(
 			"Change and deploy events PrismaLens recorded, newest first: type, source, time, service, description, environment, version. Defaults to this thread's services, from a day before its incident started (or a day ago) until now. `from` and `to` are ISO times and the window is at most 7 days. Use it to find what changed before a failure.",
-			"the incident's notes: use pl_timeline_read.",
-		),
-	}),
-	defineTool({
-		name: "pl_incident_get",
-		access: "read",
-		title: "Look up an incident",
-		describe: withRules(
-			"An incident PrismaLens recorded: title, status, severity and service, with the alerts, deploy and change events PrismaLens recorded for its services from a day before it started. Without `number`, the incident this run investigates. Use it first on an incident thread.",
-			"project or service threads, which have no incident.",
-		),
-	}),
-	defineTool({
-		name: "pl_investigations_search",
-		access: "read",
-		title: "Search past investigations",
-		describe: withRules(
-			"Past PrismaLens investigations matching a text query, newest first. `agentFinding` is what the agent concluded; `operatorRecordedCause` is what the operator recorded as the real cause, and wins where they differ. Use it to find earlier causes of a symptom.",
-			"this run's own findings.",
+			"the contents of a thread: use pl_thread_read.",
 		),
 	}),
 	defineTool({

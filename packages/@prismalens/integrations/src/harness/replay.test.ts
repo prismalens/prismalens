@@ -241,8 +241,8 @@ describe("fixturesFrom", () => {
 	it("creates fixture entries where first entry has hasToolResult:false and later have afterTool", () => {
 		const calls: RecordedCall[] = [
 			{
-				name: "pl_incident_get",
-				input: { number: 12 },
+				name: "pl_run_status",
+				input: {},
 				output: "{}",
 			},
 			{
@@ -273,7 +273,7 @@ describe("fixturesFrom", () => {
 				hasToolResult: false,
 			},
 			response: {
-				toolCalls: [{ name: "$gw:pl_incident_get", arguments: { number: 12 } }],
+				toolCalls: [{ name: "$gw:pl_run_status", arguments: {} }],
 			},
 		});
 
@@ -281,7 +281,7 @@ describe("fixturesFrom", () => {
 			match: {
 				inConversation: "test-marker",
 				toolResults: 1,
-				afterTool: "$gw:pl_incident_get",
+				afterTool: "$gw:pl_run_status",
 			},
 			response: {
 				toolCalls: [{ name: "$gw:pl_runbooks_list", arguments: { service: "web" } }],
@@ -311,14 +311,14 @@ describe("fixturesFrom through pl_tools_call (#848)", () => {
 		const entries = fixturesFrom(
 			[
 				{ name: "pl_tools_search", input: { query: "past" } },
-				{ name: "investigations_search", input: { query: "x" }, via: "tools_call" },
-				{ name: "pl_incident_get", input: {} },
+				{ name: "thread_list", input: { query: "x" }, via: "tools_call" },
+				{ name: "pl_run_status", input: {} },
 			],
 			"[row:r]",
 		);
 		expect(entries[1]?.response.toolCalls[0]).toEqual({
 			name: "$gw:pl_tools_call",
-			arguments: { name: "pl_investigations_search", arguments: { query: "x" } },
+			arguments: { name: "pl_thread_list", arguments: { query: "x" } },
 		});
 		expect(entries[2]?.match.afterTool).toBe("$gw:pl_tools_call");
 	});
@@ -328,9 +328,9 @@ describe("fixturesFrom with repeated wrapper calls (#848)", () => {
 	it("tells repeated pl_tools_call steps apart by how many results came before", () => {
 		const entries = fixturesFrom(
 			[
-				{ name: "investigations_search", input: { query: "a" }, via: "tools_call" },
-				{ name: "investigations_search", input: { query: "b" }, via: "tools_call" },
-				{ name: "investigations_search", input: { query: "c" }, via: "tools_call" },
+				{ name: "thread_list", input: { query: "a" }, via: "tools_call" },
+				{ name: "thread_list", input: { query: "b" }, via: "tools_call" },
+				{ name: "thread_list", input: { query: "c" }, via: "tools_call" },
 			],
 			"[row:r]",
 		);

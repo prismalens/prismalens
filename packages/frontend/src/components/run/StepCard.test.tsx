@@ -160,21 +160,21 @@ describe("A PrismaLens tool's step header (#1020)", () => {
 		availability = undefined;
 		render(
 			step({
-				title: "Searched for similar incidents",
-				command: 'pl_incidents_similar (prismalens-1)({"q":"x"})',
+				title: "Checked the run",
+				command: 'pl_run_status (prismalens-1)({"q":"x"})',
 				gateway: true,
 				shell: false,
 			}),
 			true,
 		);
 		const header = q("step")?.querySelector("button");
-		expect(header?.textContent).toContain("Searched for similar incidents");
-		expect(header?.textContent).not.toContain("pl_incidents_similar");
-		expect(q("step-body")?.textContent).toContain("pl_incidents_similar");
+		expect(header?.textContent).toContain("Checked the run");
+		expect(header?.textContent).not.toContain("pl_run_status");
+		expect(q("step-body")?.textContent).toContain("pl_run_status");
 	});
 
 	it("leaves out the verb on a finished gateway step and keeps a failed one", () => {
-		const gw = { title: "Read the incident", gateway: true, shell: false };
+		const gw = { title: "Checked the run", gateway: true, shell: false };
 		render(step(gw), false);
 		expect(q("step-verb")).toBeNull();
 		render(step({ ...gw, ok: false, verb: "Failed" }), false);

@@ -20,11 +20,11 @@ describe("plLabel (#1101)", () => {
 	});
 
 	it("maps plLabel with running, done, and failed states without subject", () => {
-		expect(plLabel("pl_timeline_read", {}, "running")).toBe(
-			"Read the timeline, still running",
+		expect(plLabel("pl_usage_read", {}, "running")).toBe(
+			"Read agent usage and limits, still running",
 		);
-		expect(plLabel("pl_timeline_read", {}, "done")).toBe("Read the timeline");
-		expect(plLabel("pl_timeline_read", {}, "failed")).toBe("Read the timeline");
+		expect(plLabel("pl_usage_read", {}, "done")).toBe("Read agent usage and limits");
+		expect(plLabel("pl_usage_read", {}, "failed")).toBe("Read agent usage and limits");
 	});
 
 	it("maps legacy bare name like pr_watch to the pl_ label", () => {
@@ -81,7 +81,7 @@ describe("plSummary (#1101)", () => {
 			"pl_pr_watch",
 			"pl_runbooks_read",
 			"pl_service_get",
-			"incident_get",
+			"run_status",
 		];
 		expect(plSummary(names)).toBe(
 			"started 2 threads, watched 1 PR, 3 lookups",
@@ -213,7 +213,7 @@ describe("pl-tools and spine registry guards (#1125)", () => {
 		const { gatewayNode } = await import("./spine");
 		expect(gatewayNode("pl_browser_navigate")).toBe("browse");
 		expect(gatewayNode("pl_evidence_record")).toBe("evidence");
-		expect(gatewayNode("pl_incident_get")).toBe("knowledge");
+		expect(gatewayNode("pl_run_status")).toBe("knowledge");
 	});
 });
 

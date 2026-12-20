@@ -112,7 +112,6 @@ export function panelSearchOf(search: Record<string, unknown>): PanelSearch {
 
 /** The kind tab's name; a thread with no subject has none. */
 export const KIND_TAB: Record<ThreadContextKind, string | null> = {
-	incident: "Incident",
 	schedule: "Runs",
 	service: "Service",
 	project: "Project",

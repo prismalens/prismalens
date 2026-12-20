@@ -7,12 +7,10 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { IncidentStatusSchema, SeveritySchema } from "./common.js";
 import { GitStateSchema } from "./git-state.js";
 import {
 	AgentPlanSchema,
 	HelperPlaceSchema,
-	RecordedHypothesisSchema,
 	RunUsageSchema,
 	SessionOpeningSchema,
 } from "./investigation.js";
@@ -144,27 +142,6 @@ export const ThreadContextSchema = /* @__PURE__ */ lazySchema(() =>
 			scripts: z.array(ProjectScriptSchema),
 		}),
 		z.object({
-			kind: z.literal("incident"),
-			...ContextBaseShape,
-			incident: z.object({
-				id: z.string(),
-				number: z.number().int(),
-				title: z.string(),
-				severity: SeveritySchema,
-				status: IncidentStatusSchema,
-				alertCount: z.number().int(),
-				impact: z.string().nullable(),
-			}),
-			suspects: z.array(
-				RecordedHypothesisSchema.pick({
-					id: true,
-					statement: true,
-					status: true,
-				}),
-			),
-			report: z.enum(["none", "running", "ready", "failed"]),
-		}),
-		z.object({
 			kind: z.literal("service"),
 			...ContextBaseShape,
 			service: z.object({
@@ -231,11 +208,6 @@ export const LinkTargetSchema = /* @__PURE__ */ lazySchema(() =>
 			state: z.string(),
 		}),
 		z.object({
-			type: z.literal("incident"),
-			id: z.string(),
-			number: z.number().int(),
-		}),
-		z.object({
 			type: z.literal("artifact"),
 			id: z.string(),
 			title: z.string(),
@@ -254,7 +226,6 @@ export const LINK_CANDIDATE_KINDS = [
 	"path",
 	"url",
 	"thread",
-	"incident",
 	"artifact",
 	"subagent",
 ] as const;

@@ -570,7 +570,7 @@ async function sessionLanes(id: string): Promise<void> {
 
 const INCIDENT_TITLE = "Checkout 502s after the orders index was dropped";
 
-/** A thread an incident started, with a confirmed cause and a PR whose checks are recorded (#1101 15.6). */
+/** A thread an incident started, with a PR for the fix-thread preview. */
 async function incidentPrThread(api: Api): Promise<string> {
 	const incident = await api<{ id: string }>("/incidents", {
 		method: "POST",
@@ -594,36 +594,6 @@ async function incidentPrThread(api: Api): Promise<string> {
 	await prisma.investigation.update({
 		where: { id },
 		data: { triggerReason: MARK },
-	});
-	const last = await prisma.investigationEvent.aggregate({
-		where: { investigationId: id, branchId: "root" },
-		_max: { seq: true },
-	});
-	const at = new Date().toISOString();
-	const seq = (last._max.seq ?? 0) + 1;
-	await prisma.investigationEvent.create({
-		data: {
-			investigationId: id,
-			seq,
-			branchId: "root",
-			event: JSON.stringify({
-				kind: "finding_recorded",
-				runId: id,
-				branchId: "root",
-				path: [],
-				seq,
-				label: null,
-				ts: at,
-				finding: {
-					type: "hypothesis",
-					id: "h1",
-					statement: "the deploy dropped the orders index",
-					status: "confirmed",
-					evidenceIds: [],
-					at,
-				},
-			}),
-		},
 	});
 	await attachPr(id, {
 		number: 418,
