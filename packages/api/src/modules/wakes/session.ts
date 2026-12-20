@@ -214,7 +214,7 @@ export function limitResumeText(
 	const parts: MessagePart[] = [
 		...(noted ? [] : [{ origin: { kind: "system" as const }, text: note }]),
 		...(turn?.parts ?? []),
-		...carried.map(({ text, origin }) => ({ text, origin })),
+		...carried.flatMap((m) => m.parts ?? [{ text: m.text, origin: m.origin }]),
 		...(draft ? [{ origin: { kind: "person" as const }, text: draft }] : []),
 	];
 	// PrismaLens resumes the thread, so the batch is its own even where it carries the user's words.
