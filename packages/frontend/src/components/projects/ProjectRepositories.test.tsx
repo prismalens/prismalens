@@ -363,3 +363,234 @@ describe("changing a project's repositories", () => {
 		expect(p.removeButtons()).toEqual([]);
 	});
 });
+
+const MEMBER = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+
+/** A project of several repositories, with each member write recorded. */
+async function several(
+	list: ProjectMember[] = [
+		member(1, "/work/shop", { relative: "" }),
+		member(2, "/work/shop/api", {
+			override: {
+				setup: { posix: "make api" },
+				teardown: { posix: "make clean" },
+			},
+		}),
+		member(3, "/work/shop/web"),
+		member(4, "/work/shop/old", { ignored: true }),
+		member(5, "/work/shop/lost", { missing: true }),
+	],
+	canEdit = true,
+) {
+	const writes: {
+		route: string;
+		id: string;
+		member?: string;
+		body: unknown;
+	}[] = [];
+	const view = () => settings({ canEdit, members: list, revision: 9 });
+	const record =
+		(route: string) =>
+		({ params, body }: ApiRequest) => {
+			writes.push({
+				route,
+				id: params.id ?? "",
+				...(params.memberId ? { member: params.memberId } : {}),
+				body,
+			});
+			return view();
+		};
+	const app = await renderWithApp(<ProjectRepositories id={ID} kind="repo" />, {
+		api: {
+			"projectSettings.get": view,
+			"projectSettings.scan": view,
+			"projectSettings.updateMember": record("update"),
+			"projectSettings.locate": record("locate"),
+			"operator.whoami": { via: "local", scopes: [], reason: null },
+			"repositories.pickFolderAvailable": { available: false },
+		},
+	});
+	await idle(app.queryClient);
+	await until(() => expect(rows(app.container)).toHaveLength(list.length));
+	const rowOf = (name: string) => {
+		const found = Array.from(
+			app.container.querySelectorAll<HTMLElement>(
+				'[data-testid="project-repository"]',
+			),
+		).find((r) => r.querySelector(".text-heading")?.textContent === name);
+		if (!found) throw new Error(`no repository ${name}`);
+		return found;
+	};
+	const click = async (el: Element | null | undefined) => {
+		if (!el) throw new Error("nothing to click");
+		await act(async () => (el as HTMLElement).click());
+	};
+	const type = async (el: Element | null | undefined, value: string) => {
+		if (!el) throw new Error("nothing to type in");
+		const proto =
+			el instanceof HTMLTextAreaElement
+				? HTMLTextAreaElement.prototype
+				: HTMLInputElement.prototype;
+		await act(async () => {
+			Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, value);
+			el.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+	};
+	const written = async (count: number) => {
+		await until(() => expect(writes).toHaveLength(count));
+		await until(() => expect(app.queryClient.isMutating()).toBe(0));
+		await idle(app.queryClient);
+	};
+	const buttons = (testId: string) =>
+		Array.from(
+			app.container.querySelectorAll(`[data-testid="${testId}"]`),
+			(b) => b.getAttribute("aria-label") ?? b.textContent,
+		);
+	return { ...app, writes, rowOf, click, type, written, buttons };
+}
+
+describe("ignoring, locating and commands of one repository", () => {
+	it.each([
+		["api", "Ignore", 2, true],
+		["old", "Restore", 4, false],
+	] as const)(
+		"%s: %s sends the revision and ignored for that repository",
+		async (name, word, n, ignored) => {
+			const p = await several();
+			const button = p
+				.rowOf(name)
+				.querySelector('[data-testid="project-repository-ignore"]');
+			expect(button?.textContent).toBe(word);
+			await p.click(button);
+			await p.written(1);
+			expect(p.writes).toStrictEqual([
+				{
+					route: "update",
+					id: ID,
+					member: MEMBER(n),
+					body: { revision: 9, ignored },
+				},
+			]);
+		},
+	);
+
+	it("Locate sends the missing repository's memberId and the picked path", async () => {
+		const p = await several();
+		await p.click(
+			p
+				.rowOf("lost")
+				.querySelector('[data-testid="project-repository-locate"]'),
+		);
+		const at = (id: string) =>
+			document.body.querySelector(`[data-testid="${id}"]`);
+		await until(() => expect(at("add-project-source")?.tagName).toBe("INPUT"));
+		await p.type(at("add-project-source"), "/moved/lost");
+		await p.click(at("add-project-submit"));
+		await p.written(1);
+		expect(p.writes).toStrictEqual([
+			{
+				route: "locate",
+				id: ID,
+				body: { memberId: MEMBER(5), path: "/moved/lost" },
+			},
+		]);
+	});
+
+	it.each([
+		["setup", "Setup command on macOS and Linux", "make web", "make web"],
+		[
+			"teardown",
+			"Teardown command on macOS and Linux",
+			"make down",
+			"make down",
+		],
+		["copyIn", "Files to copy in", ".env", [".env"]],
+	] as const)(
+		"Commands saves only %s, for that repository",
+		async (field, label, typed, sent) => {
+			const p = await several();
+			const row = p.rowOf("api");
+			await p.click(
+				row.querySelector('[data-testid="project-repository-commands"]'),
+			);
+			expect(
+				Array.from(
+					p.container.querySelectorAll('[data-testid="member-settings"]'),
+					(m) => row.contains(m),
+				),
+			).toEqual([true]);
+			await p.type(row.querySelector(`[aria-label="${label}"]`), typed);
+			await p.click(
+				row.querySelector(`[data-testid="member-setting-${field}-save"]`),
+			);
+			await p.written(1);
+			expect(p.writes).toStrictEqual([
+				{
+					route: "update",
+					id: ID,
+					member: MEMBER(2),
+					body: {
+						revision: 9,
+						set: {
+							[field]: field === "copyIn" ? sent : { posix: sent },
+						},
+					},
+				},
+			]);
+		},
+	);
+
+	it("Commands shows that repository's own values, and Reset sends reset for that field only", async () => {
+		const p = await several();
+		const row = p.rowOf("api");
+		await p.click(
+			row.querySelector('[data-testid="project-repository-commands"]'),
+		);
+		expect(
+			row.querySelector<HTMLInputElement>(
+				'[aria-label="Setup command on macOS and Linux"]',
+			)?.value,
+		).toBe("make api");
+		await p.click(
+			row.querySelector('[data-testid="member-setting-teardown-reset"]'),
+		);
+		await p.written(1);
+		expect(p.writes).toStrictEqual([
+			{
+				route: "update",
+				id: ID,
+				member: MEMBER(2),
+				body: { revision: 9, reset: ["teardown"] },
+			},
+		]);
+	});
+
+	it("offers no Ignore, Restore or Locate to a device that cannot edit", async () => {
+		const p = await several(undefined, false);
+		expect(p.buttons("project-repository-ignore")).toEqual([]);
+		expect(p.buttons("project-repository-locate")).toEqual([]);
+		const row = p.rowOf("api");
+		await p.click(
+			row.querySelector('[data-testid="project-repository-commands"]'),
+		);
+		expect(
+			Array.from(
+				row.querySelectorAll<HTMLInputElement>(
+					'[data-testid="member-settings"] input, [data-testid="member-settings"] textarea',
+				),
+				(c) => c.disabled,
+			),
+		).toEqual([true, true, true, true, true]);
+		expect(
+			row.querySelectorAll(
+				'[data-testid^="member-setting-"][data-testid$="-reset"]',
+			),
+		).toHaveLength(0);
+	});
+
+	it("shows no Commands and no Ignore on a project holding only itself", async () => {
+		const p = await several([member(1, "/work/shop", { relative: "" })]);
+		expect(p.buttons("project-repository-commands")).toEqual([]);
+		expect(p.buttons("project-repository-ignore")).toEqual([]);
+	});
+});

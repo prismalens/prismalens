@@ -229,3 +229,40 @@ describe("NewThread holds Send while runBaseLoading is true (COMP1)", () => {
 		);
 	});
 });
+
+describe("NewThread on a project of many repositories", () => {
+	it("keeps the typed text when asked to choose, and Open all sends every repository", async () => {
+		startThread.mockRejectedValueOnce(
+			Object.assign(new Error("Choose which repositories to open."), {
+				data: {
+					chooseRoots: [
+						{ memberId: "m1", name: "api" },
+						{ memberId: "m2", name: "web" },
+					],
+				},
+			}),
+		);
+		await render(base, false);
+		const box = inputBox();
+		if (!box) throw new Error("composer-input missing");
+		await act(async () => {
+			getEditor(box).commands.insertContent("go");
+		});
+		await act(async () => sendBtn()?.click());
+		expect(box.textContent).toBe("go");
+		const openAll = container.querySelector<HTMLButtonElement>(
+			'[data-testid="composer-open-all"]',
+		);
+		expect(openAll?.textContent).toBe("Open all 2");
+		await act(async () => openAll?.click());
+		await act(async () => sendBtn()?.click());
+		expect(
+			(startThread.mock.calls as unknown as [Record<string, unknown>][]).map(
+				([input]) => [input.text, input.roots],
+			),
+		).toEqual([
+			["go", undefined],
+			["go", [{ memberId: "m1" }, { memberId: "m2" }]],
+		]);
+	});
+});
