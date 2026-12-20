@@ -150,6 +150,21 @@ describe("a Settings read after the agent's config file changed", () => {
 		);
 	});
 
+	it("keeps a model's options, unconfirmed, after the edit", async () => {
+		const svc = host();
+		const options = [{ id: "fast", name: "Fast", type: "boolean", value: true }];
+		mocks.probeHarness
+			.mockResolvedValueOnce({ ...answer("old"), modelOptions: { old: { options } } })
+			.mockResolvedValue(silent);
+		await svc.check("codex", { model: "old" });
+		const read = () => svc["models"].modelOptions("codex", "old");
+		const before = read();
+		expect([before?.options, before?.confirmed]).toEqual([options, true]);
+		edit();
+		await codex(svc);
+		expect(read()).toEqual({ ...before, confirmed: false });
+	});
+
 	it("drops the old list when the check after the edit got no answer", async () => {
 		const svc = host();
 		mocks.probeHarness.mockResolvedValueOnce(answer("old")).mockResolvedValue(silent);
