@@ -168,6 +168,7 @@ interface Staged {
 	component: string;
 	version: string;
 	entry: string;
+	companion?: string;
 	args?: string[];
 	tmp?: string;
 	pathDirs: string[];
@@ -219,6 +220,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	vi.unstubAllEnvs();
 	await releaseHolders();
 	server.closeAllConnections();
 	await new Promise((done) => server.close(done));
@@ -325,6 +327,14 @@ async function expectOnlyV1(before: Record<string, string>) {
 	expect(await snapshot(bin("claude-code"))).toEqual(before);
 	expect(children(bin("claude-code"))).toEqual(["1.0.0", "state.json"]);
 	expect(leftovers()).toEqual([]);
+}
+
+async function installCodex(version: string) {
+	npm("codex", version, [
+		{ name: `vendor/triple/bin/codex${EXE}`, body: "codex" },
+		{ name: "vendor/triple/codex-path/helper", body: "helper" },
+	]);
+	await service().install("codex", version);
 }
 
 describe("install", () => {
@@ -461,6 +471,26 @@ describe("install", () => {
 			entry: join("vendor", "triple", "bin", `codex${EXE}`),
 			pathDirs: [join("vendor", "triple", "codex-path")],
 		});
+	});
+
+	it.each([
+		["the active managed codex", true],
+		["no companion when codex is neither managed nor on PATH", false],
+	])("hands the codex-acp adapter %s as its companion", async (_name, managed) => {
+		vi.stubEnv("PATH", "");
+		if (managed) {
+			await installCodex("0.172.0");
+		}
+		npm("codex-acp", "2.16.1", [{ name: "dist/adapters/codex-acp.mjs", body: "adapter" }]);
+		let companion: string | undefined = "unset";
+		qualify.mockImplementation(async (s) => {
+			companion = s.component === "codex-acp" ? s.companion : companion;
+		});
+		await service().install("codex-acp", "2.16.1");
+
+		expect(companion).toBe(
+			managed ? bin("codex", "0.172.0", "vendor", "triple", "bin", `codex${EXE}`) : undefined,
+		);
 	});
 
 	it.skipIf(process.platform === "win32")(
@@ -852,14 +882,6 @@ describe("rollback, repair and remove", () => {
 		await refuses(svc.rollback("claude-code"), "rollback");
 		await expectOnlyV1(before);
 	});
-
-	async function installCodex(version: string) {
-		npm("codex", version, [
-			{ name: `vendor/triple/bin/codex${EXE}`, body: "codex" },
-			{ name: "vendor/triple/codex-path/helper", body: "helper" },
-		]);
-		await service().install("codex", version);
-	}
 
 	it("refuses rollback and repairs a file replacing an entry directory", async () => {
 		const svc = service();

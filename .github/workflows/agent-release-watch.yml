@@ -50,6 +50,9 @@ on:
       - "packages/@prismalens/providers/src/agents.ts"
       - "scripts/sync-models.mjs"
       - "packages/@prismalens/agent-adapters/**"
+      - "packages/api/src/core/harness/agent-install.service.ts"
+      - "packages/api/src/core/harness/agent-artifact.ts"
+      - "packages/api/src/core/harness/agent-channels.ts"
 
 permissions:
   contents: read
