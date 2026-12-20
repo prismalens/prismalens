@@ -903,20 +903,20 @@ describe("read tools for the coding agent (#848)", () => {
 	};
 	const attachmentRows: AttachmentRow[] = [
 		{
-			id: "att-1",
-			investigationId: RUN_A,
-			name: "app.log",
-			mimeType: "text/plain",
-			size: 20,
-			createdAt: new Date("2026-10-24T09:40:00Z"),
-		},
-		{
 			id: "att-2",
 			investigationId: RUN_A,
 			name: "graph.png",
 			mimeType: "image/png",
 			size: 4_000,
 			createdAt: new Date("2026-10-24T09:10:00Z"),
+		},
+		{
+			id: "att-1",
+			investigationId: RUN_A,
+			name: "app.log",
+			mimeType: "text/plain",
+			size: 20,
+			createdAt: new Date("2026-10-24T09:40:00Z"),
 		},
 		{
 			id: "att-big",
@@ -938,9 +938,15 @@ describe("read tools for the coding agent (#848)", () => {
 	function mocks(over: { run?: unknown } = {}) {
 		return {
 			attachment: {
-				findMany: vi.fn(async ({ where }: { where: { investigationId: string } }) =>
-					attachmentRows.filter((a) => a.investigationId === where.investigationId),
-				),
+				findMany: vi.fn(async ({ where, orderBy }: {
+					where: { investigationId: string };
+					orderBy?: { createdAt: "asc" | "desc" };
+				}) => {
+					const rows = attachmentRows.filter((a) => a.investigationId === where.investigationId);
+					if (!orderBy?.createdAt) return rows;
+					const direction = orderBy.createdAt === "desc" ? -1 : 1;
+					return rows.sort((a, b) => direction * (a.createdAt.getTime() - b.createdAt.getTime()));
+				}),
 				findFirst: vi.fn(
 					async ({
 						where,

@@ -821,6 +821,37 @@ describe("RewindService (#1193)", () => {
 		expect(read(cwd, "src/app.txt")).toBe(APP_TURN_2);
 	});
 
+	it("an edit whose message has an attachment id missing on its thread is done but unsent, with the attach-again reason, and queues nothing", async () => {
+		const { id, cwd } = await fixture();
+		const seq = await seqOf(id, MESSAGE_2);
+		const prisma = await pl.prisma();
+		const row = await prisma.investigationEvent.findFirstOrThrow({
+			where: { investigationId: id, seq, event: { contains: '"kind":"operator_message"' } },
+			select: { id: true, event: true },
+		});
+		const attachments = [{ id: randomUUID(), name: "gone.txt", mimeType: "text/plain", size: 4 }];
+		await prisma.investigationEvent.update({
+			where: { id: row.id },
+			data: { event: JSON.stringify({ ...JSON.parse(row.event), attachments }) },
+		});
+		const rewindId = randomUUID();
+
+		const r = doneOf(await rewindAt(id, seq, "Set the retries to 5", rewindId));
+
+		expect([r.sent, r.why]).toEqual([
+			false,
+			"An attachment is unavailable on this thread. Attach it again and resend the edit.",
+		]);
+		const after = await visible(id);
+		expect(after.flatMap((e) => (e.kind === "thread_rewound" ? [e.rewindId] : []))).toEqual([rewindId]);
+		expect(
+			after.filter(
+				(e) => (e.kind === "operator_message" || e.kind === "message_queued") && e.text === "Set the retries to 5",
+			),
+		).toEqual([]);
+		expect(read(cwd, "src/app.txt")).toBe(APP_TURN_1);
+	});
+
 	it("after rewind A, rewind B and Undo of B, Undo of A is done and brings the files back to before A", async () => {
 		const { id, cwd } = await fixture();
 		const a = doneOf(await rewindAt(id, await seqOf(id, MESSAGE_2), "Set the retries to 5"));
