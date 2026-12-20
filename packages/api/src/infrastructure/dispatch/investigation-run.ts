@@ -1009,12 +1009,11 @@ async function runFollowUp(
 			? newer
 			: null;
 		// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
-		const lost = resume.recreate ? null : await missingWorktrees(recorded);
-		if (
-			lost &&
-			(lost.unreachable.length || lost.gone.length) &&
-			(await ports.hasKeptWorktrees?.(id))
-		)
+		const lost =
+			!resume.recreate && (await ports.hasKeptWorktrees?.(id))
+				? await missingWorktrees(recorded)
+				: null;
+		if (lost && (lost.unreachable.length || lost.gone.length))
 			throw lost.unreachable.length
 				? new Error(unreachableReason(lost.unreachable))
 				: new HostStopError("folder_gone", goneReason(lost.gone));
