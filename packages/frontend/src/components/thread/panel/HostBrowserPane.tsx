@@ -37,6 +37,7 @@ import { createPortal } from "react-dom";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Tabs } from "@/components/kit/Tabs";
+import { Text } from "@/components/kit/Text";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { Loading, Problem } from "@/components/shared/State";
@@ -583,12 +584,13 @@ export function LiveView({
 					/>
 					{loading}
 					{live.lastAction && (
-						<span
-							className="order-last min-w-0 basis-full truncate text-text-3 @sm:order-none @sm:basis-auto @sm:flex-1"
-							data-testid="browser-last-action"
+						<Text
+							overflow="truncate"
+							className="order-last basis-full text-text-3 @sm:order-none @sm:basis-auto @sm:flex-1"
+							testId="browser-last-action"
 						>
 							{live.lastAction}
-						</span>
+						</Text>
 					)}
 					<Button
 						variant="text"
