@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type DynamicModule, Module } from "@nestjs/common";
+import { type DynamicModule, HttpException, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD, REQUEST } from "@nestjs/core";
 import { EventEmitterModule } from "@nestjs/event-emitter";
@@ -120,9 +120,9 @@ const orpcLogger = new Logger({ context: "oRPC" });
 				interceptors: [
 					onError((error) => {
 						// Client errors are not server errors; avoid logging them with a stack trace.
-						if (error instanceof ORPCError && error.status < 500) {
+						if (error instanceof ORPCError && error.status < 500) return;
+						if (error instanceof HttpException && error.getStatus() < 500)
 							return;
-						}
 						// Log oRPC errors for debugging
 						orpcLogger.error(`oRPC Error: ${error.message}`, error);
 					}),

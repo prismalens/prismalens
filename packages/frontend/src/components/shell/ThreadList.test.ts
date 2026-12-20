@@ -93,7 +93,7 @@ describe("feed rows (#1020)", () => {
 		const t = thread({ repositoryId: "r1", projectName: "payments-api" });
 		const row = unitRow(unit([t]));
 		expect(row.link).toEqual({ to: "/threads/$id", params: { id: t.id } });
-		expect([row.origin, row.service, row.title]).toEqual([
+		expect([row.origin, row.project, row.title]).toEqual([
 			"you",
 			"payments-api",
 			"Why is the cart slow?",

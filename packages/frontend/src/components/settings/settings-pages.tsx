@@ -70,8 +70,14 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 		),
 	),
 	runs: page(() =>
-		import("./RunWorkspaceSettings").then((m) => () => (
-			<m.RunWorkspaceSettings />
+		Promise.all([
+			import("./RunWorkspaceSettings"),
+			import("./ServiceWorkspaceOverrides"),
+		]).then(([r, s]) => () => (
+			<>
+				<r.RunWorkspaceSettings />
+				<s.ServiceWorkspaceOverrides />
+			</>
 		)),
 	),
 	pullRequests: page(() =>

@@ -8,14 +8,7 @@ import {
 	type ThreadStartSubject,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
-import {
-	Bot,
-	Boxes,
-	Clock,
-	FolderGit2,
-	MessageSquare,
-	Plus,
-} from "lucide-react";
+import { Bot, Clock, FolderGit2, MessageSquare, Plus } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -25,36 +18,24 @@ import {
 } from "@/components/agent/AgentPicker";
 import { providerState } from "@/components/agent/agent-choice";
 import { agentReadiness } from "@/components/agent/agent-readiness";
-import { Mark } from "@/components/kit/Mark";
 import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
 import { AddProjectFlow } from "@/components/projects/AddProjectFlow";
 import { ProjectsProblem } from "@/components/projects/ProjectsProblem";
 import type { SchedulePrefill } from "@/components/schedules/ScheduleDialog";
-import { codeWhere } from "@/components/services/service-detail.utils";
 import { Hint } from "@/components/shared/Hint";
 import { RestartNotice } from "@/components/shell/RestartNotice";
 import { peekNewThreadSeed } from "@/components/thread/composer/quote";
 import { NewThread } from "@/components/thread/NewThread";
 import { useToast } from "@/hooks/use-toast";
-import {
-	useAllRepositories,
-	useCheckHarness,
-	useServices,
-} from "@/lib/api/hooks";
+import { useAllRepositories, useCheckHarness } from "@/lib/api/hooks";
 import {
 	runBaseLabel,
 	useRunBase,
 } from "@/lib/api/hooks/use-repositories-orpc";
 import { useSchedules } from "@/lib/api/hooks/use-schedules-orpc";
 import type { ImportedAgent } from "@/lib/import-agent";
-import {
-	lastSubject,
-	onlyProject,
-	serviceIsProject,
-	serviceOfProject,
-	subjectMenu,
-} from "@/lib/last-subject";
+import { lastSubject, onlyProject, subjectMenu } from "@/lib/last-subject";
 import { lazyPart } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { AgentRecovery } from "./AgentRecovery";
@@ -69,8 +50,7 @@ const ScheduleDialog = lazyPart(() =>
 /** Home's choices; on `/new` they live in the URL. */
 export interface NewThreadSearch {
 	project?: string;
-	service?: string;
-	/** No subject, picked on purpose: the recent service is not assumed. */
+	/** No subject, picked on purpose: the recent project is not assumed. */
 	none?: boolean;
 	/** A seeded box's own draft (Ask in a new thread, `/new`): never Home's shared one. */
 	draft?: string;
@@ -80,7 +60,7 @@ export interface NewThreadSearch {
 	agent?: string;
 }
 
-// Home's own queries (services, projects, schedules) redraw the box; the parts below take no
+// Home's own queries (projects, schedules) redraw the box; the parts below take no
 // props and redraw only on their own data (#1101 cat 1.8: no task over 100 ms while it loads).
 const HomeHandover = memo(HomeHandoverView);
 const RestartNoticeInline = memo(function RestartNoticeInline() {
@@ -89,7 +69,6 @@ const RestartNoticeInline = memo(function RestartNoticeInline() {
 
 export function subjectOf(search: NewThreadSearch): ThreadStartSubject {
 	if (search.project) return { kind: "project", repositoryId: search.project };
-	if (search.service) return { kind: "service", serviceId: search.service };
 	return { kind: "none" };
 }
 
@@ -113,12 +92,9 @@ export function HomeComposer({
 		onSearch ??
 		((next: Partial<NewThreadSearch>) =>
 			setLocal((prev) => ({ ...prev, ...next })));
-	const servicesQ = useServices({ limit: 100 });
 	const reposQ = useAllRepositories();
-	const services = servicesQ.data?.data ?? [];
 	const repos = reposQ.data?.data ?? [];
 	// First use: nothing to pick yet, so the way to a project sits beside the picker (#1101 first use).
-	// It waits on projects alone: a slow services call left first use with no Add at all.
 	const noSubjects = !!reposQ.data && repos.length === 0;
 	// Only the host saves a schedule, so only the host is offered Repeat… (#1020).
 	const canSchedule = useSchedules().data?.canEdit === true;
@@ -159,7 +135,6 @@ export function HomeComposer({
 		setFirstRun(false);
 		setSwitchTo(undefined);
 		set({
-			service: undefined,
 			none: undefined,
 			...handOff(repositoryId, agents),
 		});
@@ -175,16 +150,11 @@ export function HomeComposer({
 	}, [onlyId]);
 	const repo = repos.find((r) => r.id === picked.project);
 	const runBase = useRunBase(repo?.id);
-	// A project with a same-name service lists once; the service's code chip still shows.
-	const service =
-		services.find((s) => s.id === picked.service) ??
-		serviceOfProject(services, repos, picked.project);
 	const subject = subjectOf(picked);
 	const pick = (v: string) => {
 		const [kind, id] = v.split(":");
 		set({
 			project: kind === "project" ? id : undefined,
-			service: kind === "service" ? id : undefined,
 			none: kind === "none" ? true : undefined,
 		});
 	};
@@ -194,20 +164,8 @@ export function HomeComposer({
 			data-testid="composer-top"
 		>
 			<SubjectPicker
-				value={
-					picked.project
-						? `project:${picked.project}`
-						: picked.service
-							? `service:${picked.service}`
-							: "none"
-				}
+				value={picked.project ? `project:${picked.project}` : "none"}
 				projects={repos.map((r) => ({ id: r.id, name: r.fullName }))}
-				services={services
-					.filter((s) => !serviceIsProject(s, repos))
-					.map((s) => ({
-						id: s.id,
-						name: s.displayName || s.name,
-					}))}
 				onPick={pick}
 				onAddProject={() => setAdding(true)}
 			/>
@@ -240,17 +198,6 @@ export function HomeComposer({
 						Add project
 					</button>
 				</Hint>
-			)}
-			{service && !codeWhere(service) && (
-				<Link
-					to="/services/$id"
-					params={{ id: service.id }}
-					aria-label="No code linked: link it"
-					className={cn(CHIP, "px-2")}
-					data-testid="composer-code"
-				>
-					<Mark id="code" state="missing" word="No code linked" />
-				</Link>
 			)}
 			<AgentReady
 				sending={live?.checking}
@@ -323,31 +270,27 @@ export function HomeComposer({
 	);
 }
 
-/** The subject chip: the kit picker of projects and services, searchable past nine rows. */
+/** The subject chip: the kit picker of projects, searchable past nine rows. */
 function SubjectPicker({
 	value,
 	projects,
-	services,
 	onPick,
 	onAddProject,
 }: {
 	value: string;
 	projects: { id: string; name: string }[];
-	services: { id: string; name: string }[];
 	onPick: (value: string) => void;
 	onAddProject: () => void;
 }) {
 	// Read when the menu renders, so a send in this tab shows up next time.
-	const menu = subjectMenu(projects, services, lastSubject());
-	const kindIcon = (v: string) =>
-		v.startsWith("project:") ? FolderGit2 : Boxes;
+	const menu = subjectMenu(projects, lastSubject());
 	const options: PickerOption[] = [
 		...(menu.first
 			? [
 					{
 						id: menu.first.value,
 						name: menu.first.name,
-						icon: kindIcon(menu.first.value),
+						icon: FolderGit2,
 						testId: "subject-last",
 					},
 				]
@@ -364,13 +307,6 @@ function SubjectPicker({
 			icon: FolderGit2,
 			group: "Projects",
 			testId: `subject-project-${p.id}`,
-		})),
-		...menu.services.map((s) => ({
-			id: `service:${s.id}`,
-			name: s.name,
-			icon: Boxes,
-			group: "Services",
-			testId: `subject-service-${s.id}`,
 		})),
 	];
 	return (

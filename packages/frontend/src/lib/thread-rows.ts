@@ -46,9 +46,9 @@ export function rowLine(t: ThreadRow): string | null {
 	return lastPlainLine(t.latestText);
 }
 
-/** The first line's context: the project or service, else nothing. */
+/** The first line's context: the project, else nothing. */
 export function rowContext(t: ThreadRow): string | null {
-	return t.projectName ?? t.serviceName ?? null;
+	return t.projectName ?? null;
 }
 
 export type ThreadLink = { to: "/threads/$id"; params: { id: string } };

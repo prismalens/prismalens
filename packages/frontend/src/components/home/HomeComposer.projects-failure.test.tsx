@@ -43,7 +43,6 @@ vi.mock("@/lib/api/hooks", async (importOriginal) => {
 	});
 	return {
 		...(await importOriginal<typeof import("@/lib/api/hooks")>()),
-		useServices: () => ({ data: { data: [] } }),
 		useRepositories,
 		useAllRepositories: useRepositories,
 		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),

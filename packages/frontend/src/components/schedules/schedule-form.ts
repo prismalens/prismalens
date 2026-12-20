@@ -109,14 +109,6 @@ export function formOf(r: RecurrenceInput, hostZone = "UTC"): WhenForm {
 	return { ...base, preset: "cron" };
 }
 
-/** What the dialog's service field shows: a wait, a way to Services, or the picker (#984). */
-export function serviceChoice(
-	services: readonly { id: string }[] | undefined,
-): "loading" | "none" | "pick" {
-	if (!services) return "loading";
-	return services.length ? "pick" : "none";
-}
-
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** A recurrence as a card's few words (#1101 bar 22.1): "Weekdays 09:00", "Every 6 h"; null for a custom cron. */

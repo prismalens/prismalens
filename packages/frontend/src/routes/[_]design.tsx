@@ -242,7 +242,7 @@ function Sections() {
 					<Empty text="No threads yet." />
 					<Loading rows={3} />
 					<Problem text="This run did not load." onRetry={() => undefined} />
-					<Blank title="Add your first service" testId="gallery-blank">
+					<Blank title="Add your first project" testId="gallery-blank">
 						<p className="text-body text-text-2">One action fills this.</p>
 					</Blank>
 				</div>

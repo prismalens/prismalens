@@ -5,8 +5,8 @@
 import { resolveSpec, type ThreadContext } from "@prismalens/contracts";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { RemoveProject } from "@/components/projects/RemoveProject";
 import { KeptWorkspaces } from "@/components/run/KeptWorkspaces";
-import { DeleteServiceDialog } from "@/components/services/DeleteServiceDialog";
 import {
 	EnvironmentRows,
 	ModelsSection,
@@ -27,8 +27,6 @@ import { PrSubscriptions } from "@/components/thread/panel/PrSubscriptions";
 import { RewindDialog } from "@/components/thread/RewindDialog";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Route as ScheduleRoute } from "@/routes/_authenticated/schedules/$id";
-import { Route as ServiceRoute } from "@/routes/_authenticated/services/$id/index";
-import { Route as ServicesRoute } from "@/routes/_authenticated/services/index";
 import { type ApiMap, type ApiRequest, renderWithApp } from "@/test/render";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -248,14 +246,11 @@ const program = {
 const chrome: ApiMap = {
 	...settingsApi,
 	"threads.asks": { asks: [] },
-	"services.list": { data: [], total: 0 },
 	"repositories.list": { data: [], total: 0 },
 	"schedules.preview": { next: [] },
 	"sources.gitHosts": [],
 	"sources.hostImages": { enabled: true },
-	"runWorkspaces.getService": {},
 	"runWorkspaces.get": {},
-	"services.teams": { teams: [] },
 	"drafts.get": null,
 	"threads.getSettings": {},
 	"incidents.list": { data: [], pagination: { total: 0 } },
@@ -264,12 +259,6 @@ const routePage = (route: { options: { component?: unknown } }) => () => {
 	const Page = route.options.component as () => ReactNode;
 	return <Page />;
 };
-const service = j(
-	'{"id":"id-1","name":"demo-shop","displayName":"","description":null,"type":"service","team":null,"metadata":{},"repositories":[],"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}',
-);
-const repo = j(
-	'{"id":"repo-1","fullName":"acme/demo","url":"https://github.com/acme/demo","subPath":null,"description":null,"services":[],"kind":"git"}',
-);
 const openMenu = async () => {
 	await pointer(tid("schedule.header-more"), "pointerdown");
 	await wait();
@@ -327,27 +316,6 @@ const USES: Use[] = [
 		result: { removed: true, reason: "removed-by-user" },
 		sends: { runId: "run-1", dir: "/w/a" },
 		opener: () => buttonNamed("Remove"),
-	},
-	{
-		name: "services/DeleteServiceDialog",
-		file: "components/services/DeleteServiceDialog.tsx",
-		mount: () => (
-			<Opener>
-				{(open, set) => (
-					<DeleteServiceDialog
-						open={open}
-						onOpenChange={set}
-						serviceId="svc-1"
-						serviceName="demo-shop"
-					/>
-				)}
-			</Opener>
-		),
-		api: {},
-		route: "services.delete",
-		result: {},
-		sends: { id: "svc-1" },
-		opener: () => buttonNamed("Open it"),
 	},
 	{
 		name: "thread/panel/KindTab",
@@ -665,35 +633,26 @@ const USES: Use[] = [
 		open: openMenu,
 	},
 	{
-		name: "routes/services/$id",
-		file: "routes/_authenticated/services/$id/index.tsx",
-		mount: routePage(ServiceRoute),
-		api: {
-			...chrome,
-			"services.get": service,
-			"services.getTopology": {
-				upstream: [
-					{ service: { id: "dep-1", name: "postgres", type: "database" } },
-				],
-				downstream: [],
-			},
-		},
-		route: "services.removeDependency",
-		sends: { id: "id-1", dependencyId: "dep-1" },
-		opener: () => buttonNamed("Remove"),
-	},
-	{
-		name: "projects/RemoveProject from routes/services/index",
+		name: "projects/RemoveProject",
 		file: "components/projects/RemoveProject.tsx",
-		mount: routePage(ServicesRoute),
+		mount: () => (
+			<Opener>
+				{(open, set) => (
+					<RemoveProject
+						id="repo-1"
+						name="acme/demo"
+						open={open}
+						onOpenChange={set}
+					/>
+				)}
+			</Opener>
+		),
 		api: {
-			...chrome,
-			"repositories.list": { data: [repo], total: 1 },
 			"repositories.removal": { threads: 0, running: 0, schedules: 0 },
 		},
 		route: "repositories.delete",
 		sends: { id: "repo-1", stopRunning: false },
-		opener: () => buttonNamed("Remove"),
+		opener: () => buttonNamed("Open it"),
 	},
 ];
 

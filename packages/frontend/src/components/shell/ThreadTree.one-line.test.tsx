@@ -289,12 +289,6 @@ describe("a settled row in the sidebar is one line", () => {
 							unit("proj", "active", "2026-11-12T11:00:00.000Z", {
 								projectName: "acme/cart",
 								repositoryId: "r1",
-								serviceName: null,
-							}),
-							unit("svc", "active", "2026-11-12T10:00:00.000Z", {
-								projectName: "acme/cart",
-								repositoryId: "r1",
-								serviceName: "Checkout API",
 							}),
 						],
 						0,
@@ -318,17 +312,6 @@ describe("a settled row in the sidebar is one line", () => {
 		expect(
 			projRow.querySelector('[data-testid="row-project-name"]'),
 		).toBeNull();
-
-		const svcRow = container.querySelector(
-			'[data-testid="thread-row"][data-id="svc"]',
-		) as HTMLElement;
-		expect(childIds(svcRow)).toEqual(["row-context", "row-title", "row-meta"]);
-		expect(
-			svcRow
-				.querySelector('[data-testid="row-place"]')
-				?.getAttribute("aria-label"),
-		).toBe("Service Checkout API, project acme/cart");
-		expect(svcRow.querySelector('[data-testid="row-project-name"]')).toBeNull();
 	});
 
 	it("leaves an active row's lines as they were: context, title and meta", async () => {

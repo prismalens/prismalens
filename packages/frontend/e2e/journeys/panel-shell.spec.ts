@@ -150,7 +150,7 @@ test.describe("Shared panel layout (#973)", () => {
 		await expect(header).toBeVisible();
 	});
 
-	for (const path of ["/new", "/services", "/settings"]) {
+	for (const path of ["/new", "/settings?tab=projects", "/settings"]) {
 		test(`${path} still fills the frame without scrolling the page`, async ({
 			page,
 		}) => {

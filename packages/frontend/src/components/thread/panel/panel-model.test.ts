@@ -23,7 +23,6 @@ describe("panelTabs (#1024)", () => {
 		[
 			"service",
 			[
-				{ id: "kind", label: "Service" },
 				{ id: "thread", label: "Details" },
 				{ id: "changes", label: "Changes" },
 			],
