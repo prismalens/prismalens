@@ -63,9 +63,6 @@ vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
 		isPending: false,
 		refetch: vi.fn(),
 	}),
-	useSourcesPreRun: () => ({
-		data: { kinds: [] },
-	}),
 	useSetRepositoryCredential: () => ({
 		mutate: pinMutate,
 		isPending: false,

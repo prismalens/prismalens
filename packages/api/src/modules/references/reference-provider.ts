@@ -53,8 +53,7 @@ export class SourceUnavailable extends Error {
 
 /**
  * One source a message can refer to (#1024): PrismaLens's own records, a repo host's
- * issues and pull requests, a monitoring source's alerts. Lane B registers the
- * sources' providers. A provider throws `SourceUnavailable` for an unreachable or
+ * issues and pull requests. A provider throws `SourceUnavailable` for an unreachable or
  * credential-less source; the others still answer.
  */
 export interface ReferenceProvider {

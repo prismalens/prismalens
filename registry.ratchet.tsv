@@ -8,7 +8,7 @@ packages/@prismalens/contracts/src/contracts/push.ts	L9	1
 packages/@prismalens/contracts/src/contracts/threads.ts	L9	1
 packages/@prismalens/contracts/src/schemas/evidence-blob-values.ts	biome-ignore	1
 packages/@prismalens/contracts/src/schemas/pr-subscription.ts	biome-ignore	1
-packages/@prismalens/contracts/src/schemas/source-type.ts	L9	2
+packages/@prismalens/contracts/src/schemas/source-type.ts	L9	1
 packages/@prismalens/engine/scripts/acp-admission.ts	agent-id-handmade	2
 packages/@prismalens/engine/scripts/stub-gateway.ts	as-never	1
 packages/@prismalens/engine/src/run/investigate.ts	agent-id-handmade	1

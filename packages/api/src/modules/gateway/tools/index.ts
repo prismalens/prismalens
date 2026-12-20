@@ -5,19 +5,16 @@ import {
 	HarnessRegistry,
 	type HarnessTool,
 } from "@prismalens/integrations/harness";
-import type { RunbooksData } from "../runbooks.js";
 import { type ArtifactsData, artifactTools } from "./artifacts.js";
 import { type AsksData, askTools } from "./asks.js";
 import { type AttachmentsData, attachmentTools } from "./attachments.js";
 import { type BrowserData, browserTools } from "./browser.js";
 import { type CitationsData, citationTools } from "./citations.js";
 import { type CronData, cronTools } from "./cron.js";
-import { type IncidentRecordData, incidentTools } from "./incident.js";
 import { type ProposalsData, proposeTools } from "./propose.js";
 import { type FindingsData, recordTools } from "./record.js";
 import { reportTools } from "./report.js";
 import { type RunStatusLookup, runTools } from "./run.js";
-import { runbookTools } from "./runbooks.js";
 import { type ServiceLookup, serviceTools } from "./services.js";
 import { type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
 import { type ThreadsData, threadTools } from "./threads.js";
@@ -40,10 +37,6 @@ export {
 } from "./browser.js";
 export type { CitationsData, CitedTurnView } from "./citations.js";
 export { CRON_JOBS, type CronData } from "./cron.js";
-export type {
-	ChangeItem,
-	IncidentRecordData,
-} from "./incident.js";
 export type { ProposalsData } from "./propose.js";
 export type { FindingsData } from "./record.js";
 export type { RunStatusLookup, RunStatusView } from "./run.js";
@@ -60,12 +53,10 @@ export { THREAD_WATCHES, type WatchesData } from "./watches.js";
 
 /** What the tools read; the api answers from its own database. */
 export interface GatewayToolData {
-	runbooks: RunbooksData;
 	findings: FindingsData;
 	artifacts: ArtifactsData;
 	threads: ThreadsData;
 	citations: CitationsData;
-	incidentRecord: IncidentRecordData;
 	service: ServiceLookup;
 	runStatus: RunStatusLookup;
 	attachments: AttachmentsData;
@@ -85,12 +76,10 @@ export interface GatewayToolData {
 export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
 	const registry = new HarnessRegistry();
 	for (const tool of [
-		...runbookTools(data.runbooks),
 		...recordTools(data.findings),
 		...artifactTools(data.artifacts),
 		...threadTools(data.threads),
 		...citationTools(data.citations),
-		...incidentTools(data.incidentRecord),
 		...serviceTools(data.service),
 		...runTools(data.runStatus),
 		...reportTools(),

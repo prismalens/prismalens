@@ -63,7 +63,7 @@ export interface ConnectionFormDialogProps {
 	connection?: ConnectionWithIntegration | null;
 	preselectedIntegrationId?: string;
 	onSuccess?: () => void;
-	/** The origin the environment's token is for, from `GET /sources/pre-run` (#848). */
+	/** The origin the environment's token is for, when the edited source uses it (#848). */
 	envOrigin?: string | null;
 }
 

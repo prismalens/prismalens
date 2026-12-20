@@ -25,10 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { PHONE, SIDEBAR_FULL, useMediaQuery } from "@/hooks/use-media-query";
 import { useConnections, useDeleteConnection } from "@/lib/api/hooks";
-import {
-	useSourcesOverview,
-	useSourcesPreRun,
-} from "@/lib/api/hooks/use-sources-orpc";
+import { useSourcesOverview } from "@/lib/api/hooks/use-sources-orpc";
 import { cn } from "@/lib/utils";
 import { ConnectionFormDialog } from "./ConnectionFormDialog";
 import { DeleteConnectionDialog } from "./DeleteConnectionDialog";
@@ -156,7 +153,7 @@ export function SourcesSettings({ source }: { source?: string }) {
 		[data],
 	);
 	const editingRow = data?.sources.find((s) => s.connectionId === editing);
-	const envOrigin = useEnvOrigin(editingRow);
+	const envOrigin = envOriginOf(editingRow);
 	const actions: SourceActions = {
 		onEdit: setEditing,
 		onDelete: (id) => {
@@ -253,15 +250,10 @@ export function SourcesSettings({ source }: { source?: string }) {
 	);
 }
 
-/** The environment origin for the edited row's kind, from the run's own resolver (C16a). */
-export function useEnvOrigin(row: SourceRow | undefined): string | null {
-	const preRun = useSourcesPreRun(row?.usedBy[0]?.serviceId ?? null);
-	if (!row) return null;
-	const fallback = preRun.data?.kinds.find((k) => k.kind === row.kind)
-		?.envFallback?.origin;
-	if (fallback) return fallback;
+/** The environment token's origin, when the edited row uses it. */
+function envOriginOf(row: SourceRow | undefined): string | null {
 	// With env in use, the env token is this address's by definition.
-	return row.credential === "env" && row.address
+	return row?.credential === "env" && row.address
 		? new URL(row.address).origin
 		: null;
 }

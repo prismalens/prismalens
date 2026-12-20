@@ -258,12 +258,6 @@ describe("InvestigationSchema envelope record identity stamps", () => {
 });
 
 
-const TELEMETRY = {
-	prometheusUrl: "http://prom:9090",
-	alertmanagerUrl: "http://am:9093",
-	apiUrl: "http://api:5000",
-};
-
 const ALERT = {
 	alertname: "HighLatency",
 	severity: "critical",
@@ -272,21 +266,9 @@ const ALERT = {
 	startsAt: null,
 };
 
-function changeFact(summary: string) {
-	return {
-		kind: "deployment",
-		service: "checkout-api",
-		at: "2026-07-27T01:52:00Z",
-		source: "render",
-		ref: "dep-7f21c",
-		summary,
-	};
-}
-
 function pack(overrides: Record<string, unknown> = {}) {
 	return {
 		window: { start: "2026-07-27T01:00:00Z", end: "2026-07-27T02:15:00Z" },
-		changes: [changeFact("Deploy of main@7f21c")],
 		neighbors: [
 			{ name: "payments", relation: "dependent", criticality: "required" },
 		],
@@ -300,44 +282,18 @@ describe("InvestigationContextSchema.contextPack", () => {
 	it("parses with NO contextPack — every pre-pack context stays valid", () => {
 		const parsed = InvestigationContextSchema.parse({
 			alerts: [ALERT],
-			telemetry: TELEMETRY,
 		});
 		expect(parsed.contextPack).toBeUndefined();
 	});
 
 	it("round-trips a full pack losslessly", () => {
-		const input = { alerts: [ALERT], telemetry: TELEMETRY, contextPack: pack() };
+		const input = { alerts: [ALERT], contextPack: pack() };
 		expect(InvestigationContextSchema.parse(input)).toEqual(input);
-	});
-
-	// The caps are the injection guard's structural half (#207): an oversized
-	// payload is rejected by zod BEFORE any prompt is built.
-	it("REJECTS a changes[0].summary of 301 characters (cap 300)", () => {
-		expect(() =>
-			InvestigationContextSchema.parse({
-				alerts: [ALERT],
-				telemetry: TELEMETRY,
-				contextPack: pack({ changes: [changeFact("x".repeat(301))] }),
-			}),
-		).toThrow();
-	});
-
-	it("REJECTS 21 changes (cap 20)", () => {
-		expect(() =>
-			InvestigationContextSchema.parse({
-				alerts: [ALERT],
-				telemetry: TELEMETRY,
-				contextPack: pack({
-					changes: Array.from({ length: 21 }, () => changeFact("deploy")),
-				}),
-			}),
-		).toThrow();
 	});
 
 	it("parses a neighbour with relation 'dependency' and fails with 'sibling'", () => {
 		const valid = InvestigationContextSchema.parse({
 			alerts: [ALERT],
-			telemetry: TELEMETRY,
 			contextPack: pack({
 				neighbors: [
 					{ name: "postgres", relation: "dependency", criticality: null },
@@ -349,7 +305,6 @@ describe("InvestigationContextSchema.contextPack", () => {
 		expect(() =>
 			InvestigationContextSchema.parse({
 				alerts: [ALERT],
-				telemetry: TELEMETRY,
 				contextPack: pack({
 					neighbors: [
 						{ name: "postgres", relation: "sibling", criticality: null },

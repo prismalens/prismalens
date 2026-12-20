@@ -25,7 +25,9 @@ import { HostRepositoriesService } from "./host-repositories.service.js";
 import type { HostToken } from "./host-token.js";
 import { IntegrationsService } from "./integrations.service.js";
 import {
+	envVars,
 	mappingConfig,
+	originOf,
 	QUERY_KINDS,
 	type QueryKind,
 	redactAddress,
@@ -39,7 +41,6 @@ export { redactAddress, sourceErrorText };
 import * as clock from "../../core/clock.js";
 import { sourceRequestFn } from "./source-request.js";
 import { writeStored } from "./stored-credential.js";
-import { envVars, originOf } from "./telemetry-snapshot.service.js";
 
 type Env = Record<string, string | undefined>;
 

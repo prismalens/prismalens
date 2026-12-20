@@ -127,7 +127,7 @@ describe("composer scopes and drafts (#1024)", () => {
 });
 
 describe("reference search input (#1024)", () => {
-	it("`/` does, `@` mentions every record and monitoring item, `#` finds work items", () => {
+	it("`/` does, `@` mentions every record, `#` finds work items", () => {
 		expect(TRIGGER_KINDS["/"]).toEqual(["command"]);
 		expect(TRIGGER_KINDS["@"]).not.toContain("incident");
 		expect(TRIGGER_KINDS["@"]).toEqual(

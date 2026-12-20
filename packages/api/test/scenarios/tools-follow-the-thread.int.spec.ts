@@ -23,13 +23,11 @@ vi.setConfig({ testTimeout: 6_000 }); // slowest test 1974 ms; 3x, rounded up to
 
 const pl = new ScenarioApp();
 const SERVICE = "cart-api";
-const RUNBOOK = "runbooks/restart.md";
 /** The latest run of each subject, and an earlier thread it may read. */
 type Seeded = {
 	id: string;
 	other?: string;
 	file?: string;
-	runbook?: unknown;
 	cite?: { threadId: string; key: string };
 	/** The linked pull request the thread carries, for pl_pr_finish. */
 	prId?: string;
@@ -70,9 +68,8 @@ async function thread(subject: Record<string, string>, text: string, file?: stri
 beforeAll(async () => {
 	await pl.boot();
 	const repo = join(pl.workspace, "repo-cart");
-	mkdirSync(join(repo, "runbooks"), { recursive: true });
+	mkdirSync(repo, { recursive: true });
 	writeFileSync(join(repo, "README.md"), "# cart\n");
-	writeFileSync(join(repo, RUNBOOK), "# Restart the cart\n\nRoll the pods.\n");
 	const git = (...args: string[]) =>
 		execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: repo });
 	git("init", "-q", "-b", "main");
@@ -188,8 +185,6 @@ function inputFor(tool: string, run: Seeded) {
 			return { threadId: run.other };
 		case "pl_attachment_read":
 			return { id: run.file };
-		case "pl_runbooks_read":
-			return run.runbook ?? {};
 		case "pl_service_get":
 			return { name: SERVICE };
 		case "pl_thread_title":
@@ -339,13 +334,6 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			const offered = servedTo(g.tools, { subject, owes });
 			expect(offered.length).toBeGreaterThan(0);
 			const answers: Record<string, string> = {};
-			const ctx = { runId: run.id, signal: new AbortController().signal };
-			const list = g.tools.find((t) => t.name === "pl_runbooks_list");
-			const listed = list ? await list.run({}, ctx) : null;
-			// pl_runbooks_read takes a path and service exactly as pl_runbooks_list gave them.
-			const first = (listed as { value?: { runbooks?: { path: string; service: string }[] } })
-				?.value?.runbooks?.[0];
-			if (first) run.runbook = { path: first.path, service: first.service };
 			for (const tool of offered) {
 				const r = await tool.run(tool.input.parse(inputFor(tool.name, run)), {
 					runId: run.id,
@@ -359,10 +347,8 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 				...(subject !== "none" && {
 					pl_thread_list: "ok",
 					pl_thread_read: "ok",
-					pl_runbooks_read: "ok",
 				}),
 				...(subject !== "schedule" && { pl_attachment_read: "ok" }),
-				...(subject !== "none" && subject !== "project" && { pl_changes_list: "ok" }),
 			});
 			expect(answers.pl_thread_rewind).toBe(REWIND[subject].answer);
 			expect(answers.pl_pr_finish).toBe("invalid_input");

@@ -19,7 +19,6 @@ export * from "./attachment-values.js";
 export * from "./attention.js";
 export * from "./attention-values.js";
 export * from "./browser.js";
-export * from "./change-event.js";
 // Common schemas (enums, pagination, utilities)
 export * from "./common.js";
 export * from "./common-values.js";

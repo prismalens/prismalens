@@ -16,7 +16,6 @@ import { ServiceDependenciesSection } from "@/components/services/ServiceDepende
 import { ServiceDetailSkeleton } from "@/components/services/ServiceDetailSkeleton";
 import { ServiceFormDialog } from "@/components/services/ServiceFormDialog";
 import { ServiceInvestigationsSection } from "@/components/services/ServiceInvestigationsSection";
-import { ServiceTelemetrySection } from "@/components/services/ServiceTelemetrySection";
 import { ServiceWorkspaceSection } from "@/components/services/ServiceWorkspaceSection";
 import type { ServiceCtx } from "@/components/services/service.actions";
 import {
@@ -34,10 +33,7 @@ import { Button } from "@/components/ui/button";
 import { backTarget, useBack } from "@/hooks/use-back";
 import { listenKeys } from "@/hooks/use-global-shortcuts";
 import { usePageTitle } from "@/hooks/use-page-title";
-import {
-	useRemoveServiceDependency,
-	useServiceIntegrations,
-} from "@/lib/api/hooks";
+import { useRemoveServiceDependency } from "@/lib/api/hooks";
 import { orpc } from "@/lib/api/orpc-client";
 
 export const Route = createFileRoute("/_authenticated/services/$id/")({
@@ -96,7 +92,6 @@ function ServicePage() {
 		...orpc.services.getTopology.queryOptions({ input: { id } }),
 		enabled: !!service,
 	});
-	const { data: integrations = [] } = useServiceIntegrations(id);
 	const removeDep = useRemoveServiceDependency();
 	const queryClient = useQueryClient();
 	usePageTitle(service ? `${service.name}, Services` : "Services");
@@ -227,10 +222,6 @@ function ServicePage() {
 					)}
 					<div className="mt-8">
 						<ServiceCodeSection service={service} />
-						<ServiceTelemetrySection
-							serviceId={id}
-							integrations={integrations}
-						/>
 						<ServiceDependenciesSection
 							serviceId={id}
 							topology={topology}
