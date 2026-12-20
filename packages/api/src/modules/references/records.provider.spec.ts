@@ -70,9 +70,9 @@ function prisma() {
 			})),
 		},
 		pullRequest: {
-			findMany: vi.fn(async () => [
+			findMany: vi.fn(async ({ where }: { where?: { number?: number } }) => [
 				{ repositoryId: null, repo: "acme/shop", number: 331, title: "Roll back the pool change", state: "open", url: "https://example.test/acme/shop/pull/331", investigationId: RUN },
-			]),
+			].filter((pr) => where?.number === undefined || pr.number === where.number)),
 		},
 		investigationEvent: {
 			findMany: vi.fn(async () => [
@@ -141,8 +141,8 @@ describe("RecordsProvider (#1024)", () => {
 		const p = new RecordsProvider(db as never);
 		const ctx = { root: null, limit: 10 };
 		const hits = await p.byNumber(331, { ...ctx, kinds: ["pull_request"] });
-		expect(db.pullRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { number: 331 } }));
 		expect(hits.map((hit) => hit.ref.id)).toEqual(["local:pull_request:331"]);
+		expect(await p.byNumber(332, { ...ctx, kinds: ["pull_request"] })).toEqual([]);
 		expect(await p.byNumber(331, { ...ctx, kinds: ["thread"] })).toEqual([]);
 	});
 
