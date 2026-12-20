@@ -16,7 +16,6 @@ import {
 	ThreadSettingsSchema,
 } from "@prismalens/contracts";
 import type { CronJob as CronJobRow } from "@prismalens/database";
-import { commandLine } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -95,23 +94,6 @@ export function cronView(row: CronJobRow): CronJob {
 /** The text one fire delivers: its name, then the agent's own prompt. */
 export const fireText = (job: Pick<CronJobRow, "name" | "prompt">) =>
 	`Scheduled: ${job.name}\n${job.prompt}`;
-
-/**
- * The due jobs one wake carries, oldest first. A slash command only runs as its exact text,
- * so a command job rides alone and the jobs after it wait for the next wake.
- */
-export function batchOfJobs<
-	J extends { prompt: string; pendingSince?: Date | null },
->(due: readonly J[]): J[] {
-	// Jobs due at the same instant send their text first, so a command never holds back a fire.
-	const at0 = (j: J) => j.pendingSince?.getTime() ?? 0;
-	const command = (j: J) => Number(!!commandLine(j.prompt));
-	const ordered = [...due].sort(
-		(a, b) => at0(a) - at0(b) || (a.pendingSince ? command(a) - command(b) : 0),
-	);
-	const at = ordered.findIndex((j) => commandLine(j.prompt));
-	return ordered.slice(0, at < 0 ? undefined : Math.max(at, 1));
-}
 
 interface CronWakeJob {
 	id: string;
@@ -317,11 +299,10 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			});
 			if (wake?.state === "pending" && wake.payload.sentTo !== undefined)
 				return;
-			const due = await tx.cronJob.findMany({
+			const jobs = await tx.cronJob.findMany({
 				where: { investigationId: threadId, pendingSince: { not: null } },
 				orderBy: { pendingSince: "asc" },
 			});
-			const jobs = batchOfJobs<CronJobRow>(due);
 			const carried: CronWakeJob[] = jobs.map((j) => ({
 				id: j.id,
 				since: (j.pendingSince as Date).toISOString(),
