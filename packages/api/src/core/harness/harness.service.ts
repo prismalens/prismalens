@@ -98,6 +98,7 @@ import { CredentialsService } from "../../modules/integrations/crypto/credential
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { endpointNote, modelConfigPaths } from "./agent-config.js";
 import { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
@@ -726,6 +727,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			normal?: Promise<HarnessProbeResult>;
 		}
 	>();
+	/** Keys whose config edit started a check that may not be in `inFlight` yet. */
+	private readonly refreshing = new Set<string>();
 
 	/** The last settings read, so the sync follow-up gate sees binary paths (#907). */
 	private lastSettings: LaunchSettings = { harness: "auto" };
@@ -1136,10 +1139,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		const seq = this.reserve(inst.key);
 		const release = useAgentProgram(id);
 		try {
-			const { runtime, guard } = await this.probeInputs(inst);
+			const inputs = await this.probeInputs(inst);
 			return await this.sharedProbe(
 				inst,
-				{ runtime, guard },
+				inputs,
 				seq,
 				opts.requireIsolation ? "isolated" : "explicit",
 			);
@@ -1150,7 +1153,11 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	private sharedProbe(
 		inst: ResolvedInstance,
-		{ runtime, guard }: Awaited<ReturnType<HarnessService["probeInputs"]>>,
+		{
+			runtime,
+			guard,
+			configPaths,
+		}: Awaited<ReturnType<HarnessService["probeInputs"]>>,
 		seq: number,
 		request: "isolated" | "explicit" | "readiness",
 	): Promise<HarnessProbeResult> {
@@ -1173,6 +1180,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			const answer = await this.probe.check(inst.harness, runtime, guard, seq, {
 				...(mode === "isolated" ? { requireIsolation: true } : {}),
 				key: inst.key,
+				configPaths,
 			});
 			void this.persistChecks();
 			return answer;
@@ -1235,13 +1243,45 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (reason) throw new HarnessSettingsError(reason);
 		const key = this.runtimeKey(inst, settings, stored);
 		this.models.checked(inst.key, key);
+		const runtime = this.runtimeOf(inst, settings, stored);
 		return {
-			runtime: this.runtimeOf(inst, settings, stored),
+			runtime,
+			configPaths: modelConfigPaths(inst.harness, configDirOf(inst, settings), {
+				...process.env,
+				...runtime.env,
+			}),
 			guard: {
 				key,
 				current: () => this.runtimeKey(inst),
 			},
 		};
+	}
+
+	/**
+	 * A Settings read stats the agent's model config files: an edit since the kept list was read
+	 * drops it and starts a background check, shown as `checking` from this read on.
+	 */
+	private async refreshOnConfigEdit(
+		inst: ResolvedInstance,
+		s: HarnessSettings,
+		env: Record<string, string> = {},
+	): Promise<void> {
+		const { key, harness } = inst;
+		const paths = modelConfigPaths(harness, configDirOf(inst, s), {
+			...process.env,
+			...env,
+		});
+		if (!(await this.models.configChanged(key, paths))) return;
+		void this.persistChecks();
+		if (s.off?.includes(harness) || !checksInBackground(harness)) return;
+		this.refreshing.add(key);
+		void this.backgroundCheck(harness, inst.id)
+			.catch((err: unknown) =>
+				this.logger.warn(
+					`${harness}: check after a config edit failed: ${(err as Error).message}`,
+				),
+			)
+			.finally(() => this.refreshing.delete(key));
 	}
 
 	/** Turned off in Settings, unless `PRISMALENS_HARNESS` names it. */
@@ -1975,6 +2015,28 @@ export class HarnessService implements OnApplicationBootstrap {
 			),
 		);
 		const instances = await this.instances.list();
+		const [notes] = await Promise.all([
+			Promise.all(
+				listed.map((h) =>
+					endpointNote(h.id, configDirOf(externalInstance(h.id), settings), {
+						...process.env,
+						...runtimes.get(h.id)?.env,
+					}),
+				),
+			),
+			...listed
+				.filter((h) => h.installed)
+				.map((h) =>
+					this.refreshOnConfigEdit(
+						externalInstance(h.id),
+						settings,
+						runtimes.get(h.id)?.env,
+					),
+				),
+			...instances.map((i) =>
+				this.refreshOnConfigEdit({ ...i, key: i.id }, settings),
+			),
+		]);
 		if (epoch !== this.cacheEpoch) return this.getStatus();
 		return {
 			harnesses: listed.map((h, i) => {
@@ -1998,7 +2060,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				return {
 					...(lines[i] ?? {}),
 					...h,
-					...(this.inFlight.has(h.id) ? { checking: true } : {}),
+					...(this.isChecking(h.id) ? { checking: true } : {}),
 					readiness,
 					installed,
 					runnable: installed && !off && this.checkPasses(h.id),
@@ -2014,7 +2076,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					versionVsTested: testedPair(checked, h.tested),
 					localDefault: this.localDefaultOf(h.id, runtimes.get(h.id)?.env),
 					envVars: envVarStates(h.id, settings.envNames?.[h.id] ?? []),
-					models: this.models.modelsFor(h.id, catalogue),
+					models: this.models.modelsFor(h.id, catalogue, notes[i]),
 					checked,
 					...cleanProfileStatus(
 						h.id,
@@ -2065,6 +2127,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		);
 	}
 
+	private isChecking(key: string): boolean {
+		return this.inFlight.has(key) || this.refreshing.has(key);
+	}
+
 	/** Its own sign-in and sign-out run in its home; the external login's saved rows never reach it (#1398). */
 	private instanceStatus(
 		i: AgentInstanceRow,
@@ -2111,6 +2177,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			home: i.home,
 			createdAt: i.createdAt.toISOString(),
 			...(models ? { models } : {}),
+			...(this.isChecking(i.id) ? { checking: true } : {}),
 			envModel: harnessEnvModel(i.harness, process.env),
 			localDefault: this.localDefaultOf(
 				i.harness,

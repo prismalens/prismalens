@@ -267,6 +267,8 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		models: z.object({
 			source: z.enum(["harness", "catalogue"]),
 			asOf: z.string(),
+			/** Why the bundled entries may not run: the agent is pointed at another endpoint. */
+			endpointNote: z.string().optional(),
 			entries: z.array(
 				z.object({
 					id: z.string(),
@@ -671,6 +673,7 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		checked: HarnessStatusSchema.shape.checked,
 		localDefault: HarnessStatusSchema.shape.localDefault,
 		models: HarnessStatusSchema.shape.models.optional(),
+		checking: HarnessStatusSchema.shape.checking,
 		envModel: HarnessStatusSchema.shape.envModel.optional(),
 		/** Its own login and sign-out, staged in the terminal against its home; null when the agent has none. */
 		signIn: z.object({ command: z.string() }).nullable().optional(),

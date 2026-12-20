@@ -454,7 +454,10 @@ export async function probeHarness(
 		}
 		const options = probed.raw.session.configOptions;
 		const fastModel = fastModelOf(options, descriptor);
-		const models = offeredModels(options);
+		const listed = offeredModels(options);
+		// The probe also reads the legacy `models` list, for an agent with no model option.
+		const legacy = listed.length ? null : probed.models;
+		const models = legacy?.available ?? listed;
 		const effort = offeredEffort(options);
 		const modes = offeredModes(probed.raw.session).modes;
 		const agent = {
@@ -479,7 +482,7 @@ export async function probeHarness(
 			...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 			companionVersion: await companion(),
 			...(models.length ? { models } : {}),
-			servedModel: selectedModel(options),
+			servedModel: selectedModel(options) ?? legacy?.current ?? null,
 			...(fastModel ? { fastModel } : {}),
 			effort,
 			modes: modes.length ? modes : null,

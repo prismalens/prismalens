@@ -825,6 +825,7 @@ describe("HarnessService.ensureReady (#673 w9)", () => {
 		expect(check).toHaveBeenCalledTimes(1);
 		expect(check.mock.calls[0]?.[4]).toEqual({
 			requireIsolation: true,
+			configPaths: [expect.stringMatching(/config\.toml$/)],
 			key: "codex",
 		});
 	});

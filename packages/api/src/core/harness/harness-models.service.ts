@@ -30,11 +30,14 @@ import {
 } from "@prismalens/contracts/schemas";
 import { z } from "zod";
 import * as clock from "../clock.js";
+import { configStamp } from "./agent-config.js";
 
 export const OPERATOR_CATALOGUE_FILE = "model-catalogue.json";
 
 type Check = NonNullable<HarnessStatus["checked"]>;
 type OfferedModel = { id: string; name: string; description?: string };
+/** `config` stamps the agent's model config files as the probe that read this list started. */
+type Offered = { at: string; models: OfferedModel[]; config?: string };
 
 /** The Setting row HARNESS_CHECKS (#1171): each agent's last check, the runtime it ran, and its models. */
 export const ChecksSnapshotSchema = z.object({
@@ -54,6 +57,7 @@ export const ChecksSnapshotSchema = z.object({
 							description: z.string().optional(),
 						}),
 					),
+					config: z.string().optional(),
 				})
 				.nullable(),
 		}),
@@ -65,10 +69,7 @@ export type ChecksSnapshot = z.infer<typeof ChecksSnapshotSchema>;
 export class HarnessModelsService {
 	private readonly logger = new Logger(HarnessModelsService.name);
 	/** Keyed by instance key (#1398): an isolated instance's id, else the harness id. */
-	private readonly offered = new Map<
-		string,
-		{ at: string; models: OfferedModel[] }
-	>();
+	private readonly offered = new Map<string, Offered>();
 	private lastWarning: string | undefined;
 
 	/** Where the operator's drop-in lives; a field so a test can point it elsewhere. */
@@ -82,10 +83,25 @@ export class HarnessModelsService {
 	private readonly runtimes = new Map<string, string>();
 
 	/** Remember what a readiness check saw the harness offer. An empty list forgets. */
-	remember(id: string, models: OfferedModel[] | undefined) {
+	remember(id: string, models: OfferedModel[] | undefined, config?: string) {
 		if (models?.length)
-			this.offered.set(id, { at: clock.date().toISOString(), models });
+			this.offered.set(id, {
+				at: clock.date().toISOString(),
+				models,
+				...(config === undefined ? {} : { config }),
+			});
 		else this.offered.delete(id);
+	}
+
+	/** True, and the offered list dropped, when a config file changed since the probe that read it. */
+	async configChanged(id: string, paths: string[]): Promise<boolean> {
+		const kept = this.offered.get(id);
+		if (kept?.config === undefined) return false;
+		if ((await configStamp(paths)) === kept.config) return false;
+		// A probe published a newer list during the stat.
+		if (this.offered.get(id) !== kept) return false;
+		this.offered.delete(id);
+		return true;
 	}
 
 	/** What the check read from the harness itself: its current model, effort option and image capability. */
@@ -238,15 +254,18 @@ export class HarnessModelsService {
 		};
 	}
 
+	/** `endpointNote` marks the bundled entries only: the agent's own list is what its endpoint offers. */
 	modelsFor(
 		id: HarnessId,
 		catalogue = this.catalogue(),
+		endpointNote?: string | null,
 	): HarnessStatus["models"] {
 		const vendor = HARNESS_REGISTRY[id].vendor;
 		return (
 			this.offeredModels(id, id, catalogue) ?? {
 				source: "catalogue",
 				asOf: catalogue.updatedAt,
+				...(endpointNote ? { endpointNote } : {}),
 				entries: catalogueModels(catalogue, id).map((m) => ({
 					id: m.id,
 					name: m.name,

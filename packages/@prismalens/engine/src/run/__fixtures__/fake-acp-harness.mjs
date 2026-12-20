@@ -21,6 +21,7 @@
 // or "auth-required" (offers authMethods, then answers session/new with ACP's -32000).
 // FAKE_MODELS / FAKE_EFFORTS offer model and thought_level options that session/set_config_option
 // switches (FAKE_REFUSE_SET keeps the old value; FAKE_REJECT_SET answers with an RPC error instead);
+// FAKE_LEGACY_MODELS is the JSON `models` field session/new sends;
 // FAKE_MODES offers modes for session/new and session/load (first is currentModeId);
 // FAKE_USAGE=1 sends one usage_update before the final message; FAKE_RATE_LIMIT=1 adds
 // Claude Code's `_claude/rateLimit` five-hour window to it.
@@ -870,6 +871,9 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 				sessionId: "s1",
 				...(options.length ? { configOptions: options } : {}),
 				...(modes ? { modes } : {}),
+				...(process.env.FAKE_LEGACY_MODELS
+					? { models: JSON.parse(process.env.FAKE_LEGACY_MODELS) }
+					: {}),
 			},
 		});
 		if (!process.env.FAKE_SDK_INIT_EARLY) sendInit();
