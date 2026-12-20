@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { GallerySection } from "./gallery";
 import { agentsGallery } from "./gallery.agents";
+import { projectsGallery } from "./gallery.projects";
 
 /** An installed agent a release behind, with its own sign-out and account lines (#1180). */
 const behind = (id: string, label: string, command: string): HarnessStatus =>
@@ -205,5 +206,6 @@ export const settingsGallery: GallerySection[] = [
 			</div>
 		),
 	},
+	...projectsGallery,
 	...agentsGallery,
 ];

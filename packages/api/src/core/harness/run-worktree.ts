@@ -5,7 +5,7 @@
  * A local-folder run works in a `git worktree` (or a clone) of the user's repo under
  * `<location>/pl-<run>`, so the trust the user gave that repo in their agent covers
  * the run (#918). The checkout is agent-host's workspace (#916), made and
- * released under the user's run workspace settings (#925): global, overridden per service.
+ * released under the user's run workspace settings (#925): the app's, overridden per project or service.
  */
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -48,8 +48,9 @@ const LOCK_PREFIX = "prismalens run ";
 /** Where the settings come from and where decisions go; the Nest service sets it at boot. */
 export interface RunWorkspaceSource {
 	global(): RunWorkspaceSettings;
-	override(serviceId: string): RunWorkspaceOverride | undefined;
-	/** Every location a service names or any setting ever named, so a sweep still finds their workspaces. */
+	/** A project's or a service's own values, by its id. */
+	override(ownerId: string): RunWorkspaceOverride | undefined;
+	/** Every location a project or service names or any setting ever named, so a sweep still finds their workspaces. */
 	locations(): string[];
 	serviceIdOf(serviceName: string): Promise<string | null>;
 	record(removals: WorkspaceRemoval[]): void;
@@ -68,10 +69,10 @@ export function setRunWorkspaceSource(next: RunWorkspaceSource | null): void {
 	source = next ?? NO_SOURCE;
 }
 
-export function settingsFor(serviceId?: string | null): RunWorkspaceSettings {
+export function settingsFor(ownerId?: string | null): RunWorkspaceSettings {
 	return resolveRunWorkspaceSettings(
 		source.global(),
-		serviceId ? source.override(serviceId) : undefined,
+		ownerId ? source.override(ownerId) : undefined,
 	).effective;
 }
 
@@ -95,7 +96,8 @@ export function worktreeRoots(): string[] {
 }
 
 interface RunBinding {
-	serviceId: string | null;
+	/** The project or service whose settings these are; null is the app's. */
+	ownerId: string | null;
 	settings: RunWorkspaceSettings;
 	root: string;
 	branch: string;
@@ -103,8 +105,8 @@ interface RunBinding {
 const runs = new Map<string, RunBinding>();
 
 /**
- * Fixes a run's settings before its checkouts: those of its incident's service, or the
- * global ones. A follow-up whose workspace is still on disk keeps that workspace's folder.
+ * Fixes a run's settings before its checkouts: those of its project or its incident's
+ * service, or the global ones. A follow-up whose workspace is still on disk keeps that workspace's folder.
  */
 export async function bindRun(
 	runId: string,
@@ -118,23 +120,26 @@ export async function bindRun(
 		recorded?: string;
 		/** A project thread's project name, for its branch (#1020). */
 		project?: string | null;
+		/** The project whose settings apply; they win over a service's. */
+		projectId?: string | null;
 	},
 ): Promise<RunBinding> {
-	const serviceId =
-		opts.serviceId !== undefined
+	const ownerId = opts.projectId
+		? opts.projectId
+		: opts.serviceId !== undefined
 			? opts.serviceId
 			: opts.serviceName
 				? await source.serviceIdOf(opts.serviceName).catch(() => null)
 				: null;
-	const settings = settingsFor(serviceId);
+	const settings = settingsFor(ownerId);
 	const binding: RunBinding = {
-		serviceId,
+		ownerId,
 		settings,
 		root:
 			existingRootOf(runId) ??
 			recordedRootOf(runId, opts.recorded) ??
 			rootOf(settings.location),
-		branch: runBranch(runId, opts),
+		branch: runBranch(runId, opts, settings.branchPrefix),
 	};
 	runs.set(runId, binding);
 	return binding;
@@ -150,18 +155,19 @@ export function projectSlug(name: string): string {
 		.replace(/-+$/, "");
 }
 
-/** Every branch PrismaLens creates is `pl/<rest>`; branches made under the old prefix keep their names. */
-export function ownBranch(rest: string): string {
-	return `pl/${rest}`;
+/** Every branch PrismaLens names is `<prefix>/<rest>`, `pl` unless the person set one. */
+export function ownBranch(rest: string, prefix = ""): string {
+	return `${prefix || "pl"}/${rest}`;
 }
 
 export function runBranch(
 	runId: string,
 	opts: { incidentId: string | null; project?: string | null },
+	prefix = "",
 ): string {
-	if (opts.incidentId) return ownBranch(`${opts.incidentId}-${runId}`);
+	if (opts.incidentId) return ownBranch(`${opts.incidentId}-${runId}`, prefix);
 	const slug = opts.project ? projectSlug(opts.project) : "";
-	return ownBranch(slug ? `${slug}-${runId}` : runId);
+	return ownBranch(slug ? `${slug}-${runId}` : runId, prefix);
 }
 
 export function unbindRun(runId: string): void {
@@ -332,7 +338,7 @@ export async function addRunWorktree(
 	const resumed = await resumeWorkspace({
 		...asWorkspace(dest),
 		lockLabel: runId,
-		...(binding ? { project: binding.serviceId } : {}),
+		...(binding ? { project: binding.ownerId } : {}),
 	});
 	if (resumed) return resumed;
 	await releaseWorktree(dest, undefined, true);
@@ -340,7 +346,7 @@ export async function addRunWorktree(
 	const workspace = await createWorkspace({
 		...asWorkspace(dest),
 		lockLabel: runId,
-		...(binding?.serviceId ? { project: binding.serviceId } : {}),
+		...(binding?.ownerId ? { project: binding.ownerId } : {}),
 		source: { kind: "local", repo, commit },
 		policy: toPolicy(
 			settings,

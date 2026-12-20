@@ -188,6 +188,7 @@ export class RepositoriesService {
 			syncedAt: clock.date(),
 			// Adding a removed project's folder again brings it back with its threads and schedules.
 			removedAt: null,
+			missingAt: null,
 		};
 		const repository = await this.prisma.withRemoved.$transaction(
 			async (tx) => {

@@ -24,7 +24,11 @@ import {
 	GIT_PROBE_TIMEOUT_MS,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
-import { ownBranch, projectSlug } from "../../core/harness/run-worktree.js";
+import {
+	ownBranch,
+	projectSlug,
+	settingsFor,
+} from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { originOf, supported } from "../integrations/git-access.js";
@@ -81,6 +85,7 @@ export async function newBranchName(
 	dir: string,
 	runId: string,
 	title: string | null,
+	prefix = "",
 ): Promise<string | null> {
 	const id = runId
 		.replace(/[^a-z0-9]/gi, "")
@@ -92,7 +97,7 @@ export async function newBranchName(
 			? words
 			: words.slice(0, Math.max(0, words.lastIndexOf("-", 32)));
 	const name = await unblockedBranch(
-		ownBranch(`${slug || "thread"}-${id}`),
+		ownBranch(`${slug || "thread"}-${id}`, prefix),
 		async (ref) => (await probe(dir, ["show-ref", "--verify", ref])) !== null,
 	);
 	if (!SAFE_REF.test(name) || name.endsWith(".lock")) return null;
@@ -219,7 +224,12 @@ export class ThreadContextService {
 			// The controller passes isOwner(request) as isHost: the host is the owner's computer.
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
 			agent: { harness: run.harness, model: run.model, effort: run.effort },
-			workspace: await this.workspace(run.id, ws, run.title),
+			workspace: await this.workspace(
+				run.id,
+				ws,
+				run.title,
+				run.repositoryId ?? run.serviceId,
+			),
 			git: await workspaceGitState(ws),
 			lineage: await this.lineage(run),
 			plan: AgentPlanSchema.safeParse(parseJson(run.agentPlan)).data ?? null,
@@ -301,13 +311,19 @@ export class ThreadContextService {
 		runId: string,
 		raw: RunWorkspace | null,
 		title: string | null,
+		ownerId: string | null,
 	): Promise<ThreadContext["workspace"]> {
 		const ws = shownWorkspace(raw);
 		if (!ws || !raw) return null;
 		const own = OWN_LAYOUTS.has(ws.layout);
 		const suggestedBranch =
 			own && raw.repos[0]
-				? await newBranchName(raw.repos[0].dir, runId, title)
+				? await newBranchName(
+						raw.repos[0].dir,
+						runId,
+						title,
+						settingsFor(ownerId).branchPrefix,
+					)
 				: null;
 		const dirty = await Promise.all(
 			raw.repos.map((r) =>

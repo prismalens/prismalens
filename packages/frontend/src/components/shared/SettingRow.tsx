@@ -14,6 +14,8 @@ export interface SettingRowProps {
 	label: ReactNode;
 	/** One line under the label: what the setting does or what it is set to. */
 	description?: ReactNode;
+	/** Show every line of a description that the row exists to show. */
+	wholeDescription?: boolean;
 	/** The control, right-aligned: a switch, a button, an input, a state word. */
 	children?: ReactNode;
 	/** Below the row, full width: an input that needs the room, an error. */
@@ -35,6 +37,7 @@ export interface SettingRowProps {
 export function SettingRow({
 	label,
 	description,
+	wholeDescription,
 	children,
 	below,
 	className,
@@ -116,6 +119,7 @@ export function SettingRow({
 			}
 			below={below}
 			stackOnPhone
+			wholeMeta={wholeDescription}
 			className={className}
 			testId={testId}
 			anchor={anchor}

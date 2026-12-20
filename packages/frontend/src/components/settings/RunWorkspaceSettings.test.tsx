@@ -26,6 +26,7 @@ const defaultSettings: Settings = {
 	copyIn: [".env"],
 	submodules: "skip",
 	branch: "detached",
+	branchPrefix: "",
 };
 
 const state = {
@@ -44,6 +45,11 @@ const state = {
 		| { location: string | null; defaultLocation: string; previous: string[] }
 		| undefined,
 };
+
+vi.mock("@tanstack/react-router", () => ({
+	Link: ({ children }: { children?: React.ReactNode }) =>
+		createElement("a", { href: "/" }, children),
+}));
 
 vi.mock("@tanstack/react-query", () => ({
 	useQueryClient: () => ({

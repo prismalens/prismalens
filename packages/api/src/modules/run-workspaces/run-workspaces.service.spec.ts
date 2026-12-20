@@ -56,6 +56,12 @@ describe("RunWorkspacesService", () => {
 					return null;
 				}),
 			},
+			withRemoved: {
+				repository: {
+					findMany: vi.fn(async () => []),
+					findUnique: vi.fn(async () => null),
+				},
+			},
 			investigation: {
 				findMany: vi.fn(async () => []),
 				findUnique: vi.fn(async () => null),
@@ -264,6 +270,7 @@ describe("RunWorkspacesService", () => {
 			{ id: "x", dir: "/w/elsewhere", project: "svc-1", method: "worktree", createdAt: "t0", keptAt: "t1" },
 		]);
 		mockPrisma.service.findMany = vi.fn(async () => [{ id: "svc-1", name: "auth-service" }]);
+		mockPrisma.repository = { ...mockPrisma.repository, findMany: vi.fn(async () => []) };
 
 		expect(await service.listKept()).toEqual([
 			{

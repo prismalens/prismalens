@@ -11,6 +11,9 @@ import { Folder, FolderGit2, Globe, type LucideIcon } from "lucide-react";
 /** The server's own test is `classifySource`; this only picks what the dialog shows. */
 const URL_LIKE = /^(https?:\/\/|ssh:\/\/|git:\/\/|[\w.-]+@[\w.-]+:)/;
 
+/** The project page's Settings section, where a "Project settings" link lands. */
+export const PROJECT_SETTINGS_ANCHOR = "project-settings";
+
 export const isGitUrl = (s: string) => URL_LIKE.test(s.trim());
 
 export const KIND_WORD: Record<ProjectKind, string> = {

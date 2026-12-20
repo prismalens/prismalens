@@ -25,6 +25,7 @@ export const FIELDS: { key: WorkspaceField; label: string }[] = [
 	{ key: "copyIn", label: "Files to copy in" },
 	{ key: "submodules", label: "Submodules" },
 	{ key: "branch", label: "Branch" },
+	{ key: "branchPrefix", label: "Branch prefix" },
 ];
 
 const METHOD = {
@@ -42,9 +43,11 @@ const SUBMODULES = {
 	"top-level": "Top level",
 	recursive: "Recursive",
 } as const;
+/** What the server puts first when no prefix is set. */
+const DEFAULT_PREFIX = "pl";
 const BRANCH = {
 	detached: "Detached",
-	named: "Named prismalens/<incident>-<run>",
+	named: "Named for its thread",
 } as const;
 
 function commands(c: RunWorkspaceSettings["setup"]): string {
@@ -79,6 +82,8 @@ export function describeField(
 			return SUBMODULES[s.submodules];
 		case "branch":
 			return BRANCH[s.branch];
+		case "branchPrefix":
+			return s.branchPrefix || `None, so ${DEFAULT_PREFIX}/`;
 	}
 }
 
@@ -308,6 +313,18 @@ export function FieldEditor({
 					disabled={disabled}
 				/>
 			);
+		case "branchPrefix":
+			return (
+				<Input
+					aria-label="Branch prefix"
+					placeholder={DEFAULT_PREFIX}
+					value={value.branchPrefix}
+					maxLength={60}
+					onChange={(e) => onChange("branchPrefix", e.target.value)}
+					disabled={disabled}
+					className="font-mono sm:w-72"
+				/>
+			);
 	}
 }
 
@@ -327,6 +344,8 @@ export const HELP: Record<WorkspaceField, string> = {
 	submodules: "Whether to check out the repo's submodules.",
 	branch:
 		"A run reads the code at a commit; a named branch is there if you want to keep its work. A worktree of a git URL's copy is always detached.",
+	branchPrefix:
+		"What a thread's branch name starts with: feat makes feat/fix-login. Empty uses pl.",
 };
 
 /** Why a workspace was removed or kept, as the history and the run page say it. */

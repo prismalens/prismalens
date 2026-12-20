@@ -27,6 +27,7 @@ const globalSettings: RunWorkspaceSettings = {
 	copyIn: [".env"],
 	submodules: "skip",
 	branch: "detached",
+	branchPrefix: "",
 };
 
 const state = {

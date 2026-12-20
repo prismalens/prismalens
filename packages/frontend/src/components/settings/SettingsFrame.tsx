@@ -2,12 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { Check } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Help } from "@/components/kit/Help";
 import { Tabs } from "@/components/kit/Tabs";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { useLandOnHash } from "@/hooks/use-land-on-hash";
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { cn } from "@/lib/utils";
@@ -329,36 +330,4 @@ function PageTabs({ section }: { section: SettingsSection }) {
 			/>
 		</div>
 	);
-}
-
-/** A search result's link lands on its row: scroll to it once the page has drawn it. */
-function useLandOnHash() {
-	const frame = useRef<HTMLDivElement>(null);
-	const hash = useLocation({ select: (l) => l.hash });
-	useEffect(() => {
-		const root = frame.current;
-		if (!hash || !root) return;
-		let landed: HTMLElement | null = null;
-		let off = 0;
-		const clear = () => landed?.removeAttribute("data-landed");
-		const land = () => {
-			const row = document.getElementById(hash);
-			if (!row || !root.contains(row)) return;
-			observer.disconnect();
-			landed = row;
-			row.scrollIntoView({ block: "center" });
-			row.setAttribute("data-landed", "");
-			off = window.setTimeout(clear, 2000);
-		};
-		// A lazy settings page may mount after the router has applied the hash.
-		const observer = new MutationObserver(land);
-		observer.observe(root, { childList: true, subtree: true });
-		land();
-		return () => {
-			observer.disconnect();
-			window.clearTimeout(off);
-			clear();
-		};
-	}, [hash]);
-	return frame;
 }
