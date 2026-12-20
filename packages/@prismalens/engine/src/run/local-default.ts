@@ -9,6 +9,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import type { ConfigLayer } from "@prismalens/agent-host";
 import {
 	type AccessLevel,
 	type HarnessId,
@@ -221,7 +222,7 @@ export function opencodeConfigLayers(
 	env: NodeJS.ProcessEnv,
 	cwd: string,
 	onDebug?: (message: string) => void,
-): Record<string, unknown>[] {
+): ConfigLayer[] {
 	const start = resolve(cwd);
 	// From the session's folder up to its checkout's root, or the drive's outside one.
 	const up = [start];
@@ -238,18 +239,28 @@ export function opencodeConfigLayers(
 		join(dir, "opencode.json"),
 		join(dir, "opencode.jsonc"),
 	];
+	const yours = pair(join(env.HOME ?? homedir(), ".opencode"));
+	const inProject = project
+		? [
+				...[...up].reverse().flatMap(pair),
+				...up.flatMap((dir) => pair(join(dir, ".opencode"))),
+			]
+		: [];
 	const files = [
 		...(env.OPENCODE_CONFIG ? [resolve(start, env.OPENCODE_CONFIG)] : []),
-		...(project ? [...up].reverse().flatMap(pair) : []),
-		...(project ? up.flatMap((dir) => pair(join(dir, ".opencode"))) : []),
-		...pair(join(env.HOME ?? homedir(), ".opencode")),
+		...inProject,
+		...yours,
 		...(env.OPENCODE_CONFIG_DIR
 			? pair(resolve(start, env.OPENCODE_CONFIG_DIR))
 			: []),
 	];
-	const read = [...new Set(files)].map((file) => readJsonc(file, onDebug));
 	return [
-		opencodeUserConfig(env, onDebug),
-		...read.filter((config) => config !== null),
+		{ config: opencodeUserConfig(env, onDebug) },
+		...[...new Set(files)].flatMap((file) => {
+			const config = readJsonc(file, onDebug);
+			// Outside a checkout the walk up can pass the user's own ~/.opencode.
+			const own = !inProject.includes(file) || yours.includes(file);
+			return config ? [{ config, project: !own }] : [];
+		}),
 	];
 }

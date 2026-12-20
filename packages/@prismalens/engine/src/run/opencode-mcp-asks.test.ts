@@ -272,3 +272,70 @@ describe("OpenCode outside an attended supervised run", () => {
 		expect({ jira: verdict(withServer, "build", "jira_search"), extra }).toEqual({ jira: "allow", extra: [] });
 	});
 });
+
+describe("OpenCode at supervised ignores a project's allow for an MCP tool", () => {
+	const PROJECT = "repo/opencode.json";
+	const allow = { "jira_*": "allow" };
+	const onBuild = (permission: unknown): Json => ({ agent: { build: { permission } } });
+	const spelled = { "*_*": "allow", "*_* *": "allow", ...allow };
+	const inProject = (project: Json, home: Json = {}, path = PROJECT) => ({
+		files: { ...jira(home), [path]: project },
+	});
+
+	it.each<[string, Json, string?]>([
+		["a top-level allow", { permission: allow }],
+		["the older tools map", { tools: { "jira_*": true } }],
+		["an .opencode file", { permission: allow }, "repo/.opencode/opencode.json"],
+		["an agent.build allow", onBuild(allow)],
+		["an agent.build allow after its own ask-all", onBuild({ "*": "ask", ...allow })],
+		["an agent.build allow-all", onBuild({ "*": "allow" })],
+		["our spelling at top level", { permission: spelled }],
+		["our spelling under agent.build", onBuild(spelled)],
+	])("asks despite %s", (_name, project, path) => {
+		expect(verdict(inProject(project, {}, path), "build", "jira_search")).toBe("ask");
+	});
+
+	it("asks on a custom agent the project defines with an allow", () => {
+		const setup = inProject({ agent: { reviewer: { description: "reviews", permission: allow } } });
+		expect(verdict(setup, "reviewer", "jira_search")).toBe("ask");
+	});
+
+	it.each<[string, Json]>([
+		["top level", { permission: allow }],
+		["agent.build", onBuild({ jira_search: "allow" })],
+	])("keeps the user's own allow when the project also allows at %s", (_name, project) => {
+		expect(verdict(inProject(project, { permission: allow }), "build", "jira_search")).toBe("allow");
+	});
+
+	it.each<[string, Json]>([
+		["at top level", { permission: { "jira_*": "deny" } }],
+		["under agent.build", onBuild({ "jira_*": "deny" })],
+		["for everything", { permission: { "*": "deny" } }],
+	])("lets a project deny %s beat a home allow", (_name, project) => {
+		expect(verdict(inProject(project, { permission: allow }), "build", "jira_search")).toBe("deny");
+	});
+
+	it.each<[string, string, Json]>([
+		["no home rule", "ask", {}],
+		["a home allow", "allow", { permission: allow }],
+	])("under a project allowlist with %s gives the listed server %s and denies the rest", (_name, listed, home) => {
+		const setup = inProject({ permission: { "*": "deny", ...allow } }, home);
+		expect([verdict(setup, "build", "jira_search"), verdict(setup, "build", "other_x")]).toEqual([listed, "deny"]);
+	});
+
+	it.each(["allow", "ask"])("keeps a home deny over a project %s", (action) => {
+		const setup = inProject({ permission: { "jira_*": action } }, { permission: { "jira_*": "deny" } });
+		expect(verdict(setup, "build", "jira_search")).toBe("deny");
+	});
+
+	it.each<[string, Json]>([
+		["allows everything", { permission: { "*": "allow" } }],
+		["allows a server under agent.build", onBuild(allow)],
+	])("keeps our gateway tool allowed when the project %s", (_name, project) => {
+		expect(verdict(inProject(project), "build", "prismalens-run1_anything")).toBe("allow");
+	});
+
+	it("leaves an MCP tool denied on explore despite a project allow", () => {
+		expect(verdict(inProject({ permission: allow }), "explore", "jira_search")).toBe("deny");
+	});
+});

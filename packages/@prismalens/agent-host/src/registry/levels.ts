@@ -19,14 +19,21 @@ export type JsonObject = Record<string, unknown>;
 export const isJsonObject = (v: unknown): v is JsonObject =>
 	!!v && typeof v === "object" && !Array.isArray(v);
 
+/** One config the agent merges before the run's. */
+export interface ConfigLayer {
+	config: JsonObject;
+	/** From the project's folder, which a cloned repo or the agent itself can write. */
+	project?: boolean;
+}
+
 /** What a level's overlay may need to know about the run it is written for. */
 export interface LevelRun {
 	/** Nobody is there to answer an ask. */
 	unattended?: boolean;
 	/** The name the product's own MCP server is offered under; its tools never ask. */
 	gateway?: string;
-	/** Every config the agent merges before the run's, in its order, the project's included. */
-	layers: readonly JsonObject[];
+	/** Every config the agent merges before the run's, in its order. */
+	layers: readonly ConfigLayer[];
 	/** The environment the agent starts with. */
 	env: Readonly<Record<string, string | undefined>>;
 }
