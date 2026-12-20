@@ -7,7 +7,10 @@
  * control: the person's input stops the agent's here, before the page sees it.
  */
 
-import type { BrowserInput, BrowserOwner } from "@prismalens/contracts";
+import type {
+	BrowserInput,
+	BrowserOwner,
+} from "@prismalens/config/desktop-browser";
 import type { Input, KeyboardInputEvent, WebContents } from "electron";
 import type { HostFocus } from "./host-focus.js";
 

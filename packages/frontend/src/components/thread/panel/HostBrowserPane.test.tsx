@@ -829,7 +829,7 @@ describe("a tab the desktop window holds (#1411)", () => {
 		{ window: "another window holds it", held: "t9", holds: false },
 	];
 	const render = async (owner: "agent" | "human", held: string) => {
-		setHeldGuests([{ tab: held, token: "token" }]);
+		await act(async () => setHeldGuests([{ tab: held, token: "token" }]));
 		mockStatus.data = {
 			engine: "ready",
 			engineName: "Chromium",
@@ -854,8 +854,8 @@ describe("a tab the desktop window holds (#1411)", () => {
 		};
 	});
 
-	afterEach(() => {
-		setHeldGuests([]);
+	afterEach(async () => {
+		await act(async () => setHeldGuests([]));
 		mockStream.view = { frame: null, tab: null, flash: null, closed: false };
 	});
 

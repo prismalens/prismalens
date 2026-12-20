@@ -771,9 +771,6 @@ importers:
       '@electron/asar':
         specifier: 4.3.4
         version: 4.3.4
-      '@prismalens/contracts':
-        specifier: workspace:*
-        version: link:../@prismalens/contracts
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

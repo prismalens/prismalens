@@ -5,31 +5,26 @@
  * The host browser (#1061): one persistent profile per host, tabs owned by a
  * thread, driven by the agent through `pl_browser_*` and watched in the pane.
  */
+import {
+	BrowserGuestSchema,
+	BrowserInputSchema,
+	BrowserOwnerSchema,
+} from "@prismalens/config/desktop-browser";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { QueryBooleanSchema } from "./common.js";
 
+export {
+	type BrowserGuest,
+	BrowserGuestSchema,
+	type BrowserInput,
+	BrowserInputSchema,
+	type BrowserOwner,
+	BrowserOwnerSchema,
+} from "@prismalens/config/desktop-browser";
+
 export const BROWSER_TABS_PER_THREAD = 8;
 export const BROWSER_TABS_PER_HOST = 32;
-
-/** Who acts on a tab now; a takeover bumps `generation`, so the agent's stale refs fail. */
-export const BrowserOwnerSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["agent", "human"]),
-);
-export type BrowserOwner = z.infer<typeof BrowserOwnerSchema>;
-
-/** What a tab in the desktop window says beside its page (#1411). */
-export const BrowserGuestSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** Why this tab's sign-ins end with the app, or null when they are kept. */
-		temporary: z.enum(["locked", "unavailable"]).nullable(),
-		/** The address of a navigation the page was refused. */
-		refused: z.string().nullable(),
-		/** The page asked for the browser's login box, which is never answered (#977). */
-		login: z.boolean(),
-	}),
-);
-export type BrowserGuest = z.infer<typeof BrowserGuestSchema>;
 
 export const BrowserTabSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -128,28 +123,6 @@ export const BrowserStreamEventSchema = /* @__PURE__ */ lazySchema(() =>
 	]),
 );
 export type BrowserStreamEvent = z.infer<typeof BrowserStreamEventSchema>;
-
-/** The user's own input on the frame, in the frame's CSS pixels. Owner only. */
-export const BrowserInputSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("kind", [
-		z.object({
-			kind: z.literal("click"),
-			x: z.number().min(0).max(10_000),
-			y: z.number().min(0).max(10_000),
-			clicks: z.number().int().min(1).max(3).default(1),
-		}),
-		z.object({
-			kind: z.literal("wheel"),
-			x: z.number().min(0).max(10_000),
-			y: z.number().min(0).max(10_000),
-			dx: z.number().min(-10_000).max(10_000),
-			dy: z.number().min(-10_000).max(10_000),
-		}),
-		z.object({ kind: z.literal("key"), key: z.string().min(1).max(40) }),
-		z.object({ kind: z.literal("text"), text: z.string().min(1).max(2_000) }),
-	]),
-);
-export type BrowserInput = z.infer<typeof BrowserInputSchema>;
 
 export const BrowserThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ id: z.string().min(1) }),

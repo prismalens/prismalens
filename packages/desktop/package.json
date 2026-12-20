@@ -34,7 +34,6 @@
 	},
 	"devDependencies": {
 		"@electron/asar": "4.3.4",
-		"@prismalens/contracts": "workspace:*",
 		"@types/node": "catalog:",
 		"builder-util": "27.0.0-alpha.17",
 		"concurrently": "^10.1.0",

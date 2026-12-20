@@ -11,7 +11,7 @@ import {
 	type DesktopBrowserCommand,
 	type DesktopBrowserEvent,
 	DesktopBrowserEventSchema,
-} from "@prismalens/contracts";
+} from "@prismalens/config/desktop-browser";
 import type { Browser, Page } from "playwright-core";
 import { type WebSocket, WebSocketServer } from "ws";
 import * as clock from "../../core/clock.js";

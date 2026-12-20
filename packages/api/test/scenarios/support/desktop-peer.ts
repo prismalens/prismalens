@@ -9,7 +9,7 @@ import type {
 	BrowserOwner,
 	DesktopBrowserCommand,
 	DesktopBrowserEvent,
-} from "@prismalens/contracts";
+} from "@prismalens/config/desktop-browser";
 import type { CDPSession, Page } from "playwright-core";
 import {
 	type Engine,

@@ -160,9 +160,15 @@ describe("A later turn of the thread uses the tabs it left open (#1411)", () => 
 	const uses = (slot: string) =>
 		peer.heard.flatMap((c) => (c.type === "in-use" && c.tab === slot ? [c.inUse] : []));
 
-	/** A thread whose first turn has ended, so a tab opened now belongs to no turn. */
+	let threads = 0;
+	/**
+	 * A thread whose first turn has ended, so a tab opened now belongs to no turn.
+	 * The fake reads its session from the first prompt only; `live-stuck` holds later turns too.
+	 */
 	async function idleThread(): Promise<string> {
-		const id = await pl.startChat("Warm up", "auto");
+		const warm = `warm-${++threads}`;
+		releaseRun(warm, pl.fakeState);
+		const id = await pl.startChat(`Warm up fake-session:live-stuck ${warm}`, "auto");
 		await eventually(() => running(id), (r) => !r, "the first turn to end", 60_000);
 		return id;
 	}
@@ -172,7 +178,7 @@ describe("A later turn of the thread uses the tabs it left open (#1411)", () => 
 		const hold = `hold-${id}`;
 		await pl.api(`${threadPath(id)}/messages`, {
 			method: "POST",
-			body: { text: `Look again fake-session:live ${hold}` },
+			body: { text: `Look again ${hold}` },
 		});
 		return async () => {
 			releaseRun(hold, pl.fakeState);

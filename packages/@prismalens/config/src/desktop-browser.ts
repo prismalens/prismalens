@@ -3,15 +3,51 @@
 
 /**
  * Browser tabs the desktop app's window holds for its own backend (#1411), over the
- * launcher's IPC. Each message also carries `kind: DESKTOP_BROWSER` from `@prismalens/config`.
+ * launcher's IPC. Each message also carries `kind: DESKTOP_BROWSER` from this package.
  */
 import { z } from "zod";
-import { lazySchema } from "../lazy-schema.js";
-import {
-	BrowserGuestSchema,
-	BrowserInputSchema,
-	BrowserOwnerSchema,
-} from "./browser.js";
+import { lazySchema } from "./lazy-schema.js";
+
+/** Who acts on a tab now; a takeover bumps `generation`, so the agent's stale refs fail. */
+export const BrowserOwnerSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(["agent", "human"]),
+);
+export type BrowserOwner = z.infer<typeof BrowserOwnerSchema>;
+
+/** What a tab in the desktop window says beside its page (#1411). */
+export const BrowserGuestSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Why this tab's sign-ins end with the app, or null when they are kept. */
+		temporary: z.enum(["locked", "unavailable"]).nullable(),
+		/** The address of a navigation the page was refused. */
+		refused: z.string().nullable(),
+		/** The page asked for the browser's login box, which is never answered (#977). */
+		login: z.boolean(),
+	}),
+);
+export type BrowserGuest = z.infer<typeof BrowserGuestSchema>;
+
+/** The user's own input on the frame, in the frame's CSS pixels. Owner only. */
+export const BrowserInputSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("kind", [
+		z.object({
+			kind: z.literal("click"),
+			x: z.number().min(0).max(10_000),
+			y: z.number().min(0).max(10_000),
+			clicks: z.number().int().min(1).max(3).default(1),
+		}),
+		z.object({
+			kind: z.literal("wheel"),
+			x: z.number().min(0).max(10_000),
+			y: z.number().min(0).max(10_000),
+			dx: z.number().min(-10_000).max(10_000),
+			dy: z.number().min(-10_000).max(10_000),
+		}),
+		z.object({ kind: z.literal("key"), key: z.string().min(1).max(40) }),
+		z.object({ kind: z.literal("text"), text: z.string().min(1).max(2_000) }),
+	]),
+);
+export type BrowserInput = z.infer<typeof BrowserInputSchema>;
 
 const tab = z.string().min(1).max(40);
 
