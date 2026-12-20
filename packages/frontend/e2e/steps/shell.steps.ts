@@ -150,9 +150,7 @@ When("I open New from the sidebar", async ({ page }) => {
 });
 
 const KEYS = new Set(["Escape", "Enter", "Tab", "?"]);
-const OPENS_ON: Record<string, string> = {
-	"Add source": "/settings?tab=sources",
-};
+const OPENS_ON: Record<string, string> = {};
 
 /** A key by its name, Back in Settings' bar, else the button with that label, an open dialog's first. */
 When("I press {string}", async ({ page }, key: string) => {

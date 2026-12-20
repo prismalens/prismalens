@@ -57,6 +57,9 @@ vi.mock("@/lib/api/hooks/use-project-import", () => ({
 		mutate: vi.fn(),
 	}),
 }));
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
+	useHostImages: () => true,
+}));
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useGitHosts: () => ({ data: [] }),
 	useHostRepositories: () => ({
@@ -65,7 +68,6 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 		error: null,
 		refetch: vi.fn(),
 	}),
-	useHostImages: () => true,
 }));
 vi.mock("@/hooks/use-operator", () => ({
 	useOperator: () => ({ managesPairing: true }),

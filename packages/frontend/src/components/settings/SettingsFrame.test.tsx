@@ -67,7 +67,6 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"Keyboard shortcuts",
 			"Usage",
 			"Runs",
-			"Sources",
 			"Git hosts",
 			"Devices",
 			"Usage data",
@@ -87,7 +86,6 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"shortcuts",
 			"usage",
 			"runs",
-			"sources",
 			"gitHosts",
 			"devices",
 			"telemetry",
@@ -97,7 +95,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 });
 
 describe("the folded settings list (#1101 cat 18)", () => {
-	it("lists thirteen entries beside each page", () => {
+	it("lists twelve entries beside each page", () => {
 		expect(SETTINGS_NAV.map((n) => n.label)).toEqual([
 			"General",
 			"Projects",
@@ -109,7 +107,6 @@ describe("the folded settings list (#1101 cat 18)", () => {
 			"Shortcuts",
 			"Notifications",
 			"Usage",
-			"Sources",
 			"Git hosts",
 			"About",
 		]);
@@ -165,7 +162,7 @@ describe("the rendered Settings list", () => {
 		expect(link?.getAttribute("aria-current")).toBe("page");
 		expect(
 			container
-				.querySelector('[data-testid="settings-nav-sources"]')
+				.querySelector('[data-testid="settings-nav-general"]')
 				?.getAttribute("aria-current"),
 		).toBeNull();
 		await act(async () => root.unmount());

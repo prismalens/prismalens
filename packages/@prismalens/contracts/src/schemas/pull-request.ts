@@ -455,7 +455,7 @@ export const NO_CHECKS: PrChecks = {
 export const ThreadPullRequestsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		pullRequests: z.array(PullRequestSchema),
-		/** Settings → Sources → "Follow pull requests"; off means no host is called. */
+		/** Settings → Pull requests → "Follow pull requests"; off means no host is called. */
 		statusEnabled: z.boolean(),
 	}),
 );

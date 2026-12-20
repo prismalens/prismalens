@@ -82,7 +82,7 @@ describe("IntegrationsController owner guard (#1066)", () => {
 			route["~orpc"].handler({ input, context: { request: pairedRequest } }),
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "Only the owner can change source credentials.",
+			message: "Only the owner can change git host credentials.",
 		});
 		expect(sources.connect).not.toHaveBeenCalled();
 
@@ -101,7 +101,7 @@ describe("IntegrationsController owner guard (#1066)", () => {
 			route["~orpc"].handler({ input, context: { request: pairedRequest } }),
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "Only the owner can change source credentials.",
+			message: "Only the owner can change git host credentials.",
 		});
 		expect(integrationsService.createConnection).not.toHaveBeenCalled();
 
@@ -120,7 +120,7 @@ describe("IntegrationsController owner guard (#1066)", () => {
 			route["~orpc"].handler({ input, context: { request: pairedRequest } }),
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "Only the owner can change source credentials.",
+			message: "Only the owner can change git host credentials.",
 		});
 		expect(integrationsService.updateConnection).not.toHaveBeenCalled();
 
@@ -141,7 +141,7 @@ describe("IntegrationsController owner guard (#1066)", () => {
 			route["~orpc"].handler({ input, context: { request: pairedRequest } }),
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "Only the owner can change source credentials.",
+			message: "Only the owner can change git host credentials.",
 		});
 		expect(integrationsService.deleteConnection).not.toHaveBeenCalled();
 
@@ -160,7 +160,7 @@ describe("IntegrationsController owner guard (#1066)", () => {
 			route["~orpc"].handler({ input, context: { request: pairedRequest } }),
 		).rejects.toMatchObject({
 			code: "FORBIDDEN",
-			message: "Only the owner can change source credentials.",
+			message: "Only the owner can change git host credentials.",
 		});
 		expect(integrationsService.updateConnectionConfig).not.toHaveBeenCalled();
 
@@ -186,7 +186,7 @@ describe("IntegrationsController owner guard (#1066)", () => {
 				route["~orpc"].handler({ input, context: { request: pairedRequest } }),
 			).rejects.toMatchObject({
 				code: "FORBIDDEN",
-				message: "Only the owner can change source credentials.",
+				message: "Only the owner can change git host credentials.",
 			});
 			expect(integrationsService[name]).not.toHaveBeenCalled();
 		},

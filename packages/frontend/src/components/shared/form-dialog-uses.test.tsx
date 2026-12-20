@@ -6,7 +6,6 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AddAgentDialog } from "@/components/settings/AddAgentDialog";
-import { ConnectionFormDialog } from "@/components/settings/ConnectionFormDialog";
 import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
 import { ShareServerDialog } from "@/components/settings/SharedSetSettings";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
@@ -236,32 +235,6 @@ const USES: Use[] = [
 		fill: async () => {
 			await typeInto_("script-name", "unit tests");
 			await typeInto_("script-command", "pnpm test:unit");
-		},
-	},
-	{
-		name: "settings/ConnectionFormDialog",
-		file: "components/settings/ConnectionFormDialog.tsx",
-		mount: () => (
-			<Opener>
-				{(open, set) => (
-					<ConnectionFormDialog
-						open={open}
-						onOpenChange={set}
-						mode="create"
-						preselectedIntegrationId="int-1"
-					/>
-				)}
-			</Opener>
-		),
-		api: {
-			"integrations.listIntegrations": [
-				{ id: "int-1", templateId: "tpl-1", label: "Acme" },
-			],
-			"integrations.listTemplates": [template],
-		},
-		route: "integrations.createConnection",
-		fill: async () => {
-			await until(() => firstField() !== null);
 		},
 	},
 	{

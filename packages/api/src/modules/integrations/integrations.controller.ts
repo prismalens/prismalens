@@ -9,13 +9,8 @@ import type {
 	Connection as ConnectionResponse,
 	ConnectionWithIntegration as ConnectionWithIntegrationResponse,
 	Integration as IntegrationResponse,
-	ServiceIntegration as ServiceIntegrationResponse,
 } from "@prismalens/contracts/schemas";
-import type {
-	Connection,
-	Integration,
-	ServiceIntegration,
-} from "@prismalens/database";
+import type { Connection, Integration } from "@prismalens/database";
 import {
 	type AuthTemplate,
 	getTemplate,
@@ -31,11 +26,12 @@ import {
 } from "./host-repositories.service.js";
 import type { ConnectionWithIntegration } from "./integrations.service.js";
 import { IntegrationsService } from "./integrations.service.js";
-import { redactAddress, shownError, withShownAddress } from "./source-query.js";
+import { shownError } from "./source-query.js";
 import { SourcesService } from "./sources.service.js";
 
-/** Source credentials are instance-wide: only the owner sets them. */
-const CREDENTIALS_OWNER_ONLY = "Only the owner can change source credentials.";
+/** Git host credentials are instance-wide: only the owner sets them. */
+const CREDENTIALS_OWNER_ONLY =
+	"Only the owner can change git host credentials.";
 @Controller()
 export class IntegrationsController {
 	private readonly logger = new Logger(IntegrationsController.name);
@@ -51,17 +47,9 @@ export class IntegrationsController {
 	private sourcesOrThrow(): SourcesService {
 		if (!this.sources)
 			throw new ORPCError("SERVICE_UNAVAILABLE", {
-				message: "Sources are not available here",
+				message: "Git host tokens are not available here",
 			});
 		return this.sources;
-	}
-
-	@Implement(sourcesContract.overview)
-	sourcesOverview() {
-		return implement(sourcesContract.overview).handler(async () => ({
-			...(await this.sourcesOrThrow().overview()),
-			hostImages: this.images?.enabled ?? true,
-		}));
 	}
 
 	@Implement(sourcesContract.test)
@@ -131,7 +119,14 @@ export class IntegrationsController {
 		);
 	}
 
-	/** Sources → "Images from the git host" (#1024 E). */
+	@Implement(sourcesContract.hostImages)
+	sourcesHostImages() {
+		return implement(sourcesContract.hostImages).handler(async () => ({
+			enabled: this.images?.enabled ?? true,
+		}));
+	}
+
+	/** Git hosts → "Images from the git host" (#1024 E). */
 	@Implement(sourcesContract.setHostImages)
 	sourcesSetHostImages() {
 		return implement(sourcesContract.setHostImages).handler(
@@ -377,74 +372,6 @@ export class IntegrationsController {
 				this.logger.log(`Updated config for connection: ${input.id}`);
 				return this.serializeConnection(connection);
 			}),
-
-			// =========================================================================
-			// SERVICE INTEGRATION ENDPOINTS
-			// =========================================================================
-
-			getServiceIntegrations: implement(
-				integrationsContract.getServiceIntegrations,
-			).handler(async ({ input }) => {
-				return this.integrationsService.getServiceIntegrationsWithStatus(
-					input.serviceId,
-				);
-			}),
-
-			setServiceIntegrationOrder: implement(
-				integrationsContract.setServiceIntegrationOrder,
-			).handler(async ({ input }) => {
-				const rows = await this.integrationsService.setServiceIntegrationOrder(
-					input.serviceId,
-					input.overrideIds,
-				);
-				if (!rows)
-					throw new ORPCError("BAD_REQUEST", {
-						message: "Every id must be a mapping of this service, listed once",
-					});
-				return rows.map((si) => this.serializeServiceIntegration(si));
-			}),
-
-			createServiceIntegration: implement(
-				integrationsContract.createServiceIntegration,
-			).handler(async ({ input }) => {
-				const serviceIntegration =
-					await this.integrationsService.createServiceIntegration(input);
-				this.logger.log(
-					`Created service integration: ${serviceIntegration.id}`,
-				);
-				return this.serializeServiceIntegration(serviceIntegration);
-			}),
-
-			updateServiceIntegration: implement(
-				integrationsContract.updateServiceIntegration,
-			).handler(async ({ input }) => {
-				const { id, ...updateData } = input;
-				const serviceIntegration =
-					await this.integrationsService.updateServiceIntegrationById(
-						id,
-						updateData,
-					);
-				if (!serviceIntegration) {
-					throw new ORPCError("NOT_FOUND", {
-						message: "Service integration not found",
-					});
-				}
-				this.logger.log(`Updated service integration: ${id}`);
-				return this.serializeServiceIntegration(serviceIntegration);
-			}),
-
-			deleteServiceIntegration: implement(
-				integrationsContract.deleteServiceIntegration,
-			).handler(async ({ input }) => {
-				const deleted =
-					await this.integrationsService.deleteServiceIntegrationById(input.id);
-				if (!deleted) {
-					throw new ORPCError("NOT_FOUND", {
-						message: "Service integration not found",
-					});
-				}
-				this.logger.log(`Deleted service integration: ${input.id}`);
-			}),
 		};
 	}
 
@@ -473,9 +400,6 @@ export class IntegrationsController {
 			postCreationAction: template.postIntegrationCreation.action,
 			postCreationNavigateTo: template.postIntegrationCreation.navigateTo,
 			...(template.gitHost ? { gitHost: true } : {}),
-			...(template.credentialKinds
-				? { credentialKinds: [...template.credentialKinds] }
-				: {}),
 			...(template.display.listed === false ? { listed: false } : {}),
 		};
 	}
@@ -520,13 +444,8 @@ export class IntegrationsController {
 		const { integration } = connection;
 		const legacy = isLegacyTemplateId(integration.templateId);
 		const template = legacy ? undefined : getTemplate(integration.templateId);
-		// A URL-only source holds no secret: its URL and its network error are what
-		// Settings, Alert sources shows (study-v3 §7). A git host token's errors are
-		// git's scrubbed taxonomy messages (#673); other token errors stay redacted.
-		const urlOnly = template?.urlOnly === true;
-		const base = urlOnly
-			? this.integrationsService.baseUrlOf(connection)
-			: null;
+		// A git host token's errors are git's scrubbed taxonomy messages (#673);
+		// other connections' errors stay redacted.
 		const git = template?.gitHost
 			? this.integrationsService.gitHostInfo(connection)
 			: null;
@@ -538,18 +457,11 @@ export class IntegrationsController {
 		return {
 			...serialized,
 			...(expired ? { status: "TOKEN_EXPIRED" as const } : {}),
-			...(urlOnly
-				? {
-						baseUrl: base === null ? null : redactAddress(base),
-						lastErrorMessage: shownError(connection.lastErrorMessage, {
-							address: base,
-						}),
-					}
-				: {}),
 			...(template?.gitHost
 				? {
 						lastErrorMessage: shownError(connection.lastErrorMessage, {
-							git: { host: git?.host ?? null, label: connection.label ?? "" },
+							host: git?.host ?? null,
+							label: connection.label ?? "",
 						}),
 					}
 				: {}),
@@ -564,23 +476,6 @@ export class IntegrationsController {
 		};
 	}
 
-	private serializeServiceIntegration(
-		si: ServiceIntegration,
-	): ServiceIntegrationResponse {
-		return {
-			id: si.id,
-			serviceId: si.serviceId,
-			connectionId: si.connectionId,
-			priority: si.priority ?? 0,
-			config: si.config
-				? withShownAddress(this.safeParseJson(si.config))
-				: null,
-			isEnabled: si.isEnabled,
-			createdAt: si.createdAt.toISOString(),
-			updatedAt: si.updatedAt.toISOString(),
-		};
-	}
-
 	private parseStringArray(value: string | string[] | null): string[] {
 		if (!value) return [];
 		if (Array.isArray(value)) return value;
@@ -588,15 +483,6 @@ export class IntegrationsController {
 			return JSON.parse(value) as string[];
 		} catch {
 			return [];
-		}
-	}
-
-	private safeParseJson(value: string): Record<string, unknown> | null {
-		try {
-			return JSON.parse(value) as Record<string, unknown>;
-		} catch {
-			this.logger.warn("Failed to parse JSON config");
-			return null;
 		}
 	}
 }

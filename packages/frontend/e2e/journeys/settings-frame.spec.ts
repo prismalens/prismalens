@@ -39,7 +39,7 @@ test.describe("#523 — the settings frame", () => {
 			["shortcuts", "Shortcuts"],
 			["notifications", "Notifications"],
 			["usage", "Usage"],
-			["sources", "Sources"],
+			["gitHosts", "Git hosts"],
 			["about", "About"],
 		]) {
 			await expect(sections.getByTestId(`settings-nav-${tab}`)).toContainText(
@@ -161,7 +161,7 @@ test.describe("#523 — the settings frame", () => {
 		await expect(
 			sections.getByTestId("settings-sub-notifications"),
 		).toHaveCount(0);
-		await expect(sections.getByTestId("settings-sub-sources")).toHaveCount(0);
+		await expect(sections.getByTestId("settings-sub-gitHosts")).toHaveCount(0);
 		await expect(sections.getByTestId("settings-sub-about")).toHaveCount(0);
 
 		await page.goto("/settings?tab=runs");

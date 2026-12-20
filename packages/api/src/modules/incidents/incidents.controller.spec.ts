@@ -8,7 +8,6 @@ import { HarnessSettingsError, type HarnessService } from "../../core/harness/ha
 import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import type { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import type { DraftsService } from "../composer/drafts.service.js";
-import type { IntegrationsService } from "../integrations/integrations.service.js";
 import type { InvestigationsService } from "../investigations/investigations.service.js";
 import { IncidentsController } from "./incidents.controller.js";
 import type { IncidentsService } from "./incidents.service.js";
@@ -103,10 +102,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 			addInvestigationJob: vi.fn().mockResolvedValue("job-123"),
 		};
 
-		const integrationsService = {
-			getIntegrationsForService: vi.fn().mockResolvedValue([]),
-		};
-
 		const harnessService = {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({
@@ -120,7 +115,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -207,7 +201,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 			incidentsService as unknown as IncidentsService,
 			{} as unknown as InvestigationsService,
 			{} as unknown as DispatchService,
-			{} as unknown as IntegrationsService,
 			{} as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -278,11 +271,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		};
 		const dispatchService = {
 			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
-		};
-		const integrationsService = {
-			getIntegrationsForService: vi.fn().mockResolvedValue([]),
-		};
-		const harnessService = {
+		};		const harnessService = {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({
 				runnable: true,
@@ -295,7 +284,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -331,7 +319,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 			{
 				ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 				resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
@@ -371,7 +358,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-race" }, created: true }),
 				} as unknown as InvestigationsService,
 				dispatchService as unknown as DispatchService,
-				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				{ ensureReady: vi.fn().mockResolvedValue({ ready: true }), resolveSelection } as unknown as HarnessService,
 				{ consume: async () => "none" } as unknown as DraftsService,
 			);
@@ -396,7 +382,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-3" }, created: true }),
 				} as unknown as InvestigationsService,
 				{ addInvestigationJob: vi.fn().mockResolvedValue(jobId) } as unknown as DispatchService,
-				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				{
 					ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
@@ -427,7 +412,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				{ findById: vi.fn().mockResolvedValue(mockIncident), update: vi.fn() } as unknown as IncidentsService,
 				investigationsService as unknown as InvestigationsService,
 				dispatchService as unknown as DispatchService,
-				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				{
 					ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
@@ -491,7 +475,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			{ getIntegrationsForService: vi.fn() } as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -524,7 +507,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			{} as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -563,7 +545,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				incidentsService as unknown as IncidentsService,
 				investigationsService as unknown as InvestigationsService,
 				dispatchService as unknown as DispatchService,
-				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				harnessService as unknown as HarnessService,
 				{ consume } as never,
 			);
@@ -663,11 +644,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		};
 		const dispatchService = {
 			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
-		};
-		const integrationsService = {
-			getIntegrationsForService: vi.fn().mockResolvedValue([]),
-		};
-		const harnessService = {
+		};		const harnessService = {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({
 				runnable: false,
@@ -681,7 +658,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -727,11 +703,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		};
 		const dispatchService = {
 			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
-		};
-		const integrationsService = {
-			getIntegrationsForService: vi.fn().mockResolvedValue([]),
-		};
-		const harnessService = {
+		};		const harnessService = {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({
 				runnable: false,
@@ -746,7 +718,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -784,11 +755,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		};
 		const dispatchService = {
 			addInvestigationJob: vi.fn().mockResolvedValue("job-789"),
-		};
-		const integrationsService = {
-			getIntegrationsForService: vi.fn().mockResolvedValue([]),
-		};
-		const harnessService = {
+		};		const harnessService = {
 			ensureReady: vi.fn().mockResolvedValue({ ready: true }),
 			resolveSelection: vi.fn().mockResolvedValue({
 				runnable: false,
@@ -802,7 +769,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			investigationsService as unknown as InvestigationsService,
 			dispatchService as unknown as DispatchService,
-			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -839,7 +805,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as unknown as IncidentsService,
 			{} as unknown as InvestigationsService,
 			{} as unknown as DispatchService,
-			{} as unknown as IntegrationsService,
 			{} as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -903,7 +868,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			incidentsService as any,
 			{} as any,
 			{} as any,
-			{} as any,
 			{} as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -959,7 +923,6 @@ describe("IncidentsController - one-step Resolve (R1a)", () => {
 			incidentsService as unknown as IncidentsService,
 			{} as InvestigationsService,
 			{} as DispatchService,
-			{} as IntegrationsService,
 			{} as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -1115,7 +1078,6 @@ describe("IncidentsController - merge (#673 w37)", () => {
 			incidentsService as unknown as IncidentsService,
 			{} as InvestigationsService,
 			{} as DispatchService,
-			{} as IntegrationsService,
 			{} as HarnessService,
 			{ consume: async () => "none" } as never,
 		);
@@ -1172,7 +1134,6 @@ describe("IncidentsController - runs as threads (#673)", () => {
 			{} as IncidentsService,
 			{} as InvestigationsService,
 			{} as DispatchService,
-			{} as IntegrationsService,
 			{} as HarnessService,
 			{ consume: async () => "none" } as never,
 		);

@@ -18,14 +18,10 @@ export type SettingsTab =
 	| "shortcuts"
 	| "usage"
 	| "runs"
-	| "sources"
 	| "gitHosts"
 	| "devices"
 	| "telemetry"
 	| "about";
-
-/** Past this many rows Sources becomes tiles, filters and master-detail (#848). */
-export const MANY_SOURCES = 8;
 
 export interface SettingsSectionItem {
 	tab: SettingsTab;
@@ -50,7 +46,6 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "shortcuts", label: "Keyboard shortcuts" },
 	{ tab: "usage", label: "Usage" },
 	{ tab: "runs", label: "Runs" },
-	{ tab: "sources", label: "Sources" },
 	{ tab: "gitHosts", label: "Git hosts" },
 	{ tab: "devices", label: "Devices" },
 	{ tab: "telemetry", label: "Usage data" },

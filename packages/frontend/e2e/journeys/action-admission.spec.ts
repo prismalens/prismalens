@@ -99,26 +99,24 @@ test.describe("action admission", () => {
 		expect(sent).toEqual([{ harness: "claude-code", label: "Work" }]);
 	});
 
-	test("Test stays pending and the saved status stays Not tested yet until the connections re-read lands @behaviour:action#refreshes @behaviour:action#saved-status", async ({
+	test("Test stays pending and the saved status stays Not tested yet until the Git hosts re-read lands @behaviour:action#refreshes @behaviour:action#saved-status", async ({
 		page,
-		alertmanager,
 	}) => {
 		const label = `Untested ${Date.now()}`;
 		const saved = await page.request.post("/api/sources/connect", {
 			data: {
-				type: "alertmanager",
-				url: alertmanager.url,
-				credential: { kind: "none" },
+				type: "git-host-token",
+				url: "https://git.example.test",
+				credential: { kind: "bearer", token: "glpat-journey-token" },
 				label,
 				saveUntested: true,
 			},
 		});
 		expect(saved.ok(), await saved.text()).toBe(true);
 		await visit(page, "/settings");
-		await page.getByTestId("settings-nav-sources").click();
-		const row = page.getByTestId("source-row").filter({ hasText: label });
-		await expect(row.getByTestId("source-state")).toHaveText("Not tested yet");
-		await row.getByRole("button").first().click();
+		await page.getByTestId("settings-nav-gitHosts").click();
+		const row = page.getByTestId("git-host-row").filter({ hasText: label });
+		await expect(row.getByTestId("token-state")).toHaveText("Not tested yet");
 		const button = row.getByTestId("source-test-saved");
 		await expect(button).toBeEnabled();
 		let posts = 0;
@@ -134,13 +132,18 @@ test.describe("action admission", () => {
 				const method = route.request().method();
 				const testing = method === "POST" && url.pathname.endsWith("/test");
 				const reread =
-					method === "GET" &&
-					(url.pathname.includes("/sources") ||
-						url.pathname.includes("/connections"));
+					method === "GET" && url.pathname === "/api/sources/git-hosts";
 				if (testing) posts += 1;
 				if (reread) {
 					rereads.push(`${method} ${url.pathname}`);
 					await reads;
+					// The host answers no Test here, so the re-read itself carries the saved pass.
+					const hosts = (await (await route.fetch()).json()) as {
+						stored: { label: string; testedAt: string | null }[];
+					}[];
+					for (const t of hosts.flatMap((h) => h.stored))
+						if (t.label === label) t.testedAt = new Date().toISOString();
+					return route.fulfill({ json: hosts });
 				}
 				await route.fallback();
 			},
@@ -149,15 +152,20 @@ test.describe("action admission", () => {
 		await expect(button).toBeDisabled();
 		await expect(button).toHaveAttribute("aria-busy", "true");
 		await expect(button).toHaveAttribute("data-pending", "true");
-		await expect(row.getByTestId("source-state")).toHaveText("Not tested yet");
+		await expect(row.getByTestId("token-state")).toHaveText("Not tested yet");
 		expect(posts).toBe(1);
 		await expect
-			.poll(() => rereads.slice().sort())
-			.toEqual(["GET /api/integrations/connections", "GET /api/sources"]);
+			.poll(() => rereads.slice())
+			.toEqual(["GET /api/sources/git-hosts"]);
 		releaseReads();
-		await expect(row.getByTestId("source-state")).toHaveText("Connected");
+		await expect(row.getByTestId("token-state")).toHaveText("Connected");
 		await expect(button).toBeEnabled();
 		await expect(button).not.toHaveAttribute("data-pending");
 		expect(posts).toBe(1);
+		const connections = (await (
+			await page.request.get("/api/integrations/connections")
+		).json()) as { id: string; label: string }[];
+		for (const c of connections.filter((x) => x.label === label))
+			await page.request.delete(`/api/integrations/connections/${c.id}`);
 	});
 });

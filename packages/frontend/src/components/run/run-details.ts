@@ -20,7 +20,7 @@ export type DetailLink =
 	/** In-page: opens the hypotheses card's larger preview. */
 	| { kind: "hypotheses" }
 	| { kind: "run"; id: string }
-	| { kind: "settings"; section: "agent" | "sources" };
+	| { kind: "settings"; section: "agent" };
 
 export interface DetailRow {
 	label?: string;
@@ -364,14 +364,7 @@ function reportSections(
 	if (report.coverage.notQueried.length)
 		out.push({
 			title: "Not checked",
-			rows: [
-				...report.coverage.notQueried.map((text) => ({ text })),
-				{
-					text: "A source the agent could not reach can be connected in Settings.",
-					link: { kind: "settings", section: "sources" },
-					action: "Connect a source",
-				},
-			],
+			rows: report.coverage.notQueried.map((text) => ({ text })),
 		});
 	if (report.nextSteps.length)
 		out.push({

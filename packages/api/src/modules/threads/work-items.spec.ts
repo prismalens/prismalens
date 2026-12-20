@@ -7,7 +7,7 @@ import { fakeHost, hostFixture } from "./__fixtures__/fake-host.js";
 import { byNumber, search, workApiBase, workHostOf } from "./work-items.js";
 
 const req = (impl: typeof fetch, base: string) =>
-	sourceRequestFn(base, { ok: true, credential: { kind: "none" } }, {
+	sourceRequestFn(base, { kind: "none" }, {
 		fetchImpl: impl,
 		maxRedirects: 0,
 	});

@@ -311,10 +311,10 @@ export function ComposerMenu({
 						className="flex items-center gap-2 px-2.5 py-1 text-meta text-text-3"
 						data-testid="composer-menu-connect"
 					>
-						Connect a source
+						Connect a git host
 						<Button variant="text" size="sm" asChild>
-							<Link to="/settings" search={{ tab: "sources" }}>
-								Settings, Sources
+							<Link to="/settings" search={{ tab: "gitHosts" }}>
+								Settings, Git hosts
 							</Link>
 						</Button>
 					</div>

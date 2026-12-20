@@ -2,26 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Settings, Sources in words (#848): one state per thing, one credential chip,
- * and at most one note. The API names the facts (`problem`, `credential`); the
- * resolution behind them stays in the report and `pl doctor`.
+ * Settings, Git hosts in words (#848): one state per token and one credential
+ * chip. How a repository picks its token stays in the report and `pl doctor`.
  */
 import { codeHostNamed, memberOf } from "@prismalens/config/code-hosts";
 import {
-	type GitHostView,
-	type SourceRow,
-	sourceType,
-} from "@prismalens/contracts/schemas";
-import {
-	Bell,
-	ChartLine,
 	CircleCheck,
 	CircleDashed,
-	CircleMinus,
 	CircleX,
 	GitBranch,
 	Lock,
-	Logs,
 	SquareTerminal,
 	TriangleAlert,
 } from "lucide-react";
@@ -41,22 +31,6 @@ export interface Word {
 const CONNECTED: Word = { text: "Connected", tone: "ok" };
 const UNTESTED: Word = { text: "Not tested yet", tone: "neutral" };
 
-/** A telemetry connection's one state word, from what the API derived (C17 table). */
-export function sourceState(
-	row: Pick<SourceRow, "status" | "testedAt" | "problem">,
-): Word {
-	if (row.problem === "credential-refused")
-		return { text: "Credential refused", tone: "warn" };
-	if (row.problem === "cant-reach")
-		return { text: "Can't reach", tone: "warn" };
-	if (row.problem === "needs-credential")
-		return { text: "Needs a credential", tone: "warn" };
-	if (row.status === "TOKEN_EXPIRED") return { text: "Expired", tone: "warn" };
-	if (row.status === "ACTIVE") return row.testedAt ? CONNECTED : UNTESTED;
-	if (row.status === "ERROR") return { text: "Problem", tone: "warn" };
-	return UNTESTED;
-}
-
 /** A stored git token's state; "Not tested yet" until a Test passes (OBJ-007). */
 export function tokenState(t: {
 	status: string;
@@ -69,68 +43,10 @@ export function tokenState(t: {
 	return t.testedAt ? CONNECTED : UNTESTED;
 }
 
-/** A git host's state: its ambiguity first, then its tokens; none when nothing is set. */
-export function hostState(h: GitHostView): Word | null {
-	if (h.ambiguous) return { text: "Pick a token", tone: "warn" };
-	if (h.stored.length) {
-		const words = h.stored.map(tokenState);
-		return (
-			words.find((w) => w.tone === "ok") ??
-			words.find((w) => w.tone === "warn") ??
-			UNTESTED
-		);
-	}
-	return h.env ? UNTESTED : null;
-}
-
-export type CredentialWord =
-	"Set in PrismaLens" | "No credential" | "From environment" | "Not set";
-
-export function credentialWord(
-	row: Pick<SourceRow, "credential" | "credentialKind">,
-): CredentialWord {
-	if (row.credential === "stored")
-		return row.credentialKind === "none"
-			? "No credential"
-			: "Set in PrismaLens";
-	return row.credential === "env" ? "From environment" : "Not set";
-}
-
-/** The one credential chip a git host shows, on its row; its details list each token instead. */
-export function hostCredentialWord(h: GitHostView): string {
-	if (h.stored.length)
-		return `${h.stored.length} ${h.stored.length === 1 ? "token" : "tokens"} stored`;
-	return h.env ? "From environment" : "Not set";
-}
-
-export const KIND_LABEL: Record<string, string> = {
-	prometheus: "Prometheus",
-	alertmanager: "Alertmanager",
-	loki: "Loki",
-};
-
-export const kindLabel = (kind: string) =>
-	KIND_LABEL[kind] ?? sourceType(kind)?.vendor ?? kind;
-
-/** The vendor a git host belongs to, for its second line: its code host's name, else "Git host". */
-export function hostVendor(host: string): string {
-	return codeHostNamed(host)?.name ?? "Git host";
-}
-
 /** The kind a git host's icon is drawn for: its code host member, else the generic git kind. */
 export function hostKind(host: string): string {
 	const c = codeHostNamed(host);
 	return c ? memberOf(c) : "git";
-}
-
-/** `host[:port]` of an address, for display. */
-export function hostOf(url: string | null | undefined): string {
-	if (!url) return "";
-	try {
-		return new URL(url).host;
-	} catch {
-		return url;
-	}
 }
 
 const TONE_CLASS: Record<WordTone, string> = {
@@ -176,7 +92,6 @@ export function StatePill({
 
 const CRED_ICON: Record<string, typeof Lock> = {
 	"Set in PrismaLens": Lock,
-	"No credential": CircleMinus,
 	"From environment": SquareTerminal,
 	"Not set": CircleDashed,
 };
@@ -207,27 +122,6 @@ export function CredentialChip({
 	);
 }
 
-/** "Overrides PROMETHEUS_TOKEN": a stored credential wins over the shell's (C5). */
-export function OverridesNote({ variable }: { variable: string }) {
-	return (
-		<span
-			className="inline-flex items-center gap-1 text-meta text-text-2"
-			data-testid="source-overrides"
-		>
-			Overrides
-			<code className="rounded-[4px] bg-surface-3 px-1 font-mono text-mono text-text-1">
-				{variable}
-			</code>
-		</span>
-	);
-}
-
-const KIND_ICON: Record<string, typeof Bell> = {
-	prometheus: ChartLine,
-	alertmanager: Bell,
-	loki: Logs,
-};
-
 /** The kind's icon in its well. */
 export function KindIcon({
 	kind,
@@ -238,7 +132,6 @@ export function KindIcon({
 	small?: boolean;
 	className?: string;
 }): ReactNode {
-	const Icon = KIND_ICON[kind] ?? GitBranch;
 	const size = small ? "size-3.5" : "size-4";
 	const brand = <BrandMark id={kind} className={size} />;
 	return (
@@ -250,7 +143,7 @@ export function KindIcon({
 				className,
 			)}
 		>
-			{brandMarkOf(kind) ? brand : <Icon className={size} />}
+			{brandMarkOf(kind) ? brand : <GitBranch className={size} />}
 		</span>
 	);
 }

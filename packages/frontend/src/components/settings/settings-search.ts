@@ -33,7 +33,6 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	shortcuts: "keyboard shortcuts",
 	usage: "usage",
 	runs: "runs",
-	sources: "sources",
 	gitHosts: "git hosts",
 	devices: "devices",
 	telemetry: "usage data",

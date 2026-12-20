@@ -115,7 +115,6 @@ function makeController(): IncidentsController {
 		null as never,
 		null as never,
 		null as never,
-		null as never,
 		{ consume: async () => "none" } as never,
 	);
 }
