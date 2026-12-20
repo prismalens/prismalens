@@ -27,6 +27,9 @@ const mockStatus = vi.hoisted(() => ({
 		tabs: [] as BrowserTab[],
 		agentTab: null as string | null,
 	} as BrowserStatus | undefined,
+	status: "success" as "pending" | "error" | "success",
+	errorUpdateCount: 0,
+	refetch: vi.fn(),
 }));
 
 const mockControlMutate = vi.hoisted(() => vi.fn());
@@ -79,6 +82,9 @@ beforeEach(() => {
 	mockCloseMutate.mockClear();
 	mockInput.mockClear();
 	mockResize.mockClear();
+	mockStatus.status = "success";
+	mockStatus.errorUpdateCount = 0;
+	mockStatus.refetch.mockClear();
 });
 
 afterEach(async () => {
@@ -364,6 +370,88 @@ describe("HostBrowserPane (#1061)", () => {
 		} finally {
 			globalThis.ResizeObserver = originalRO;
 		}
+	});
+});
+
+describe("a status that has not answered (#1411)", () => {
+	const find = (id: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	const render = async (
+		status: "pending" | "error",
+		errorUpdateCount: number,
+	) => {
+		mockStatus.data = undefined;
+		mockStatus.status = status;
+		mockStatus.errorUpdateCount = errorUpdateCount;
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+	};
+
+	it("shows the loading state, with no address field or empty state, before any answer", async () => {
+		await render("pending", 0);
+		expect({
+			loading: find("state-loading")?.getAttribute("aria-label"),
+			problem: !!find("state-problem"),
+			address: !!find("browser-address"),
+			empty: !!find("browser-empty"),
+		}).toEqual({
+			loading: "Loading",
+			problem: false,
+			address: false,
+			empty: false,
+		});
+	});
+
+	it("says the tabs didn't load after a failed read, and Retry refetches once", async () => {
+		await render("error", 1);
+		const problem = find("state-problem");
+		expect(problem?.querySelector("span.min-w-0")?.textContent).toBe(
+			"The browser's tabs didn't load.",
+		);
+		expect(problem?.textContent).toBe("The browser's tabs didn't load.Retry");
+		expect(mockStatus.refetch).toHaveBeenCalledTimes(0);
+		await act(async () => problem?.querySelector("button")?.click());
+		expect(mockStatus.refetch).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the failed text while a failed read retries", async () => {
+		await render("pending", 1);
+		expect(find("state-problem")?.textContent).toBe(
+			"The browser's tabs didn't load.Retry",
+		);
+		expect(find("state-loading")).toBeNull();
+	});
+});
+
+describe("a long title in the tab strip (#1411)", () => {
+	const tab = (id: string, title: string): BrowserTab => ({
+		id,
+		threadId: "th-1",
+		url: "https://example.com",
+		title,
+		loading: false,
+		owner: "human",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+	});
+
+	it("cuts it to 23 whole characters plus an ellipsis, keeping an emoji at the cut unbroken", async () => {
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			// The emoji is the 23rd character and two UTF-16 units wide.
+			tabs: [tab("t1", `${"a".repeat(22)}😀bb`), tab("t2", "Short")],
+			agentTab: null,
+		};
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+		expect(
+			container.querySelector('[data-testid="browser-tab-t1"]')?.textContent,
+		).toBe(`${"a".repeat(22)}😀…`);
 	});
 });
 

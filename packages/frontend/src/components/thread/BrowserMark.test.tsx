@@ -119,6 +119,17 @@ it("opens the first ask made after a read that had none", async () => {
 	});
 });
 
+it("names the button starting with its visible words", async () => {
+	await render(status());
+	expect({
+		words: mark()?.textContent,
+		name: mark()?.getAttribute("aria-label"),
+	}).toEqual({
+		words: "Show browser",
+		name: "Show browser: agent has a browser tab open",
+	});
+});
+
 it("gives a device that cannot drive the mark and no button", async () => {
 	await render(status({ canDrive: false }));
 	expect(mark()?.getAttribute("aria-label")).toBe(
