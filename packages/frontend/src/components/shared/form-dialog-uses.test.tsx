@@ -344,6 +344,7 @@ const USES: Use[] = [
 			...harnessApi([]),
 			"settings.about.get": null,
 			"agents.managed.status": { jobs: [], offer: null },
+			"agents.updates.list": { rows: [] },
 		},
 		route: "settings.harnesses.updateSettings",
 		result: SETTINGS,
