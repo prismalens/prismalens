@@ -13,7 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 import { Logger } from "@nestjs/common";
-import { probeAgent, probeVersion } from "@prismalens/agent-host";
+import { probeAgent, probeVersion, shimTarget } from "@prismalens/agent-host";
 import {
 	bundledAgentCompat,
 	type ComponentId,
@@ -94,7 +94,9 @@ export async function qualifyAgent(
 			dataDir: home,
 			cwd: home,
 			shipped: !!script,
-			companionPath: adapter ? staged.companion : entry,
+			companionPath: adapter
+				? staged.companion && shimTarget(staged.companion)
+				: entry,
 		};
 		const env: Record<string, string> = {
 			HOME: home,
