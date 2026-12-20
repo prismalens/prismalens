@@ -1130,7 +1130,12 @@ export class HarnessService implements OnApplicationBootstrap {
 	/** The Settings Check button: the handshake with this agent's runtime (#907). */
 	async check(
 		id: HarnessId,
-		opts: { requireIsolation?: boolean; instance?: string | null } = {},
+		opts: {
+			requireIsolation?: boolean;
+			instance?: string | null;
+			/** Also read the options this model offers. */
+			model?: string;
+		} = {},
 	): Promise<HarnessProbeResult> {
 		const inst = await this.instances.resolve({
 			harness: id,
@@ -1145,6 +1150,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				inputs,
 				seq,
 				opts.requireIsolation ? "isolated" : "explicit",
+				opts.model,
 			);
 		} finally {
 			release();
@@ -1160,12 +1166,15 @@ export class HarnessService implements OnApplicationBootstrap {
 		}: Awaited<ReturnType<HarnessService["probeInputs"]>>,
 		seq: number,
 		request: "isolated" | "explicit" | "readiness",
+		model?: string,
 	): Promise<HarnessProbeResult> {
 		const mode = request === "isolated" ? "isolated" : "normal";
-		let running = this.inFlight.get(inst.key);
+		// A check that names a model is joined only by one naming the same model.
+		const slot = model ? JSON.stringify([inst.key, model]) : inst.key;
+		let running = this.inFlight.get(slot);
 		if (running?.runtimeKey !== guard.key) {
 			running = { runtimeKey: guard.key };
-			this.inFlight.set(inst.key, running);
+			this.inFlight.set(slot, running);
 		}
 		if (running[mode]) return running[mode];
 		if (running.isolated) {
@@ -1173,7 +1182,10 @@ export class HarnessService implements OnApplicationBootstrap {
 			// Only a manual Check can retry a declined sweep. A send can leave while it waits.
 			return running.isolated.catch((error: unknown) => {
 				if (!(error instanceof CheckNotIsolatedError)) throw error;
-				return this.check(inst.harness, { instance: inst.id });
+				return this.check(inst.harness, {
+					instance: inst.id,
+					...(model ? { model } : {}),
+				});
 			});
 		}
 		const run = async () => {
@@ -1181,6 +1193,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				...(mode === "isolated" ? { requireIsolation: true } : {}),
 				key: inst.key,
 				configPaths,
+				...(model ? { model } : {}),
 			});
 			void this.persistChecks();
 			return answer;
@@ -1190,9 +1203,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			if (
 				!running.normal &&
 				!running.isolated &&
-				this.inFlight.get(inst.key) === running
+				this.inFlight.get(slot) === running
 			)
-				this.inFlight.delete(inst.key);
+				this.inFlight.delete(slot);
 		});
 		running[mode] = result;
 		return result;
@@ -1205,6 +1218,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	async backgroundCheck(
 		id: HarnessId,
 		instance: string | null = null,
+		model?: string,
 	): Promise<HarnessProbeResult> {
 		if (await this.isOff(id))
 			throw new HarnessSettingsError(this.offMessage(id));
@@ -1213,7 +1227,11 @@ export class HarnessService implements OnApplicationBootstrap {
 				`${HARNESS_REGISTRY[id].label} has no background check. Check it in Settings, Agent.`,
 			);
 		try {
-			return await this.check(id, { requireIsolation: true, instance });
+			return await this.check(id, {
+				requireIsolation: true,
+				instance,
+				...(model ? { model } : {}),
+			});
 		} catch (err) {
 			if ((err as Error).name !== "CheckNotIsolatedError") throw err;
 			throw new HarnessSettingsError(

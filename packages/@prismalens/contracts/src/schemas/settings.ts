@@ -97,6 +97,43 @@ export const EffortLevelSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type EffortLevel = z.infer<typeof EffortLevelSchema>;
 
+const OptionFields = {
+	id: z.string(),
+	name: z.string(),
+	description: z.string().optional(),
+};
+/** One config option as the agent lists it (ACP `configOptions`): a choice from a list, or on/off. */
+export const AgentOptionSchema = /* @__PURE__ */ lazySchema(() =>
+	z.discriminatedUnion("type", [
+		z.object({
+			...OptionFields,
+			category: z.string().optional(),
+			type: z.literal("select"),
+			value: z.string().nullable(),
+			choices: z.array(z.object(OptionFields)),
+		}),
+		z.object({
+			...OptionFields,
+			category: z.string().optional(),
+			type: z.literal("boolean"),
+			value: z.boolean(),
+		}),
+	]),
+);
+export type AgentOption = z.infer<typeof AgentOptionSchema>;
+
+/** What an agent offers while one model is selected. */
+export const ModelOptionsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		options: z.array(AgentOptionSchema),
+		/** The model id that picks each context window; absent unless the agent lists both for this model. */
+		contextWindows: z
+			.array(z.object({ model: z.string(), name: z.string() }))
+			.optional(),
+	}),
+);
+export type ModelOptions = z.infer<typeof ModelOptionsSchema>;
+
 /** A starred model, across agents (R4.2). */
 export const FavouriteModelSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -718,11 +755,13 @@ export const CheckHarnessInputSchema = /* @__PURE__ */ lazySchema(() =>
 		agentInstance: AgentInstanceIdSchema.optional(),
 		/** Home's ask for an agent never checked: only the isolated check the startup sweep runs (#1239). */
 		background: z.boolean().optional(),
+		/** Also read the options this model offers; the agent's own model keeps the rest of the check. */
+		model: ModelIdSchema.optional(),
 	}),
 );
 export type CheckHarnessInput = z.infer<typeof CheckHarnessInputSchema>;
 
-/** `initialize` + `session/new`, no prompt turn. Four outcomes; `detail` is the words Settings shows, one line. */
+/** `initialize` + `session/new`, and the asked model's switch, no prompt turn. Four outcomes; `detail` is the words Settings shows, one line. */
 export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.enum(HARNESS_IDS),
@@ -748,6 +787,16 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 		modes: z.array(AgentModeOptionSchema).nullable().optional(),
 		efforts: z.array(EffortLevelSchema).nullable().optional(),
 		images: z.boolean().optional(),
+		/** By model id: the agent's own model, and the asked one when the agent took it. */
+		modelOptions: z.record(z.string(), ModelOptionsSchema).optional(),
+		/** What came of the asked `model`; a refusal leaves `outcome` as it was. */
+		modelCheck: z
+			.object({
+				model: z.string(),
+				outcome: z.enum(["read", "refused", "no-model-option", "no-answer"]),
+				detail: z.string().optional(),
+			})
+			.optional(),
 		mcpHttp: z.boolean().optional(),
 		sandbox: SandboxChecksSchema.nullable().optional(),
 		account: AgentAccountSchema.nullable().optional(),

@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Readiness probe: `initialize` then `session/new`, no prompt turn, no model call,
- * never `authenticate`. A pass means "answers ACP", not "signed in": some agents
+ * Readiness probe: `initialize` then `session/new`, and one model switch when asked,
+ * no prompt turn, no model call, never `authenticate`. A pass means "answers ACP", not "signed in": some agents
  * check credentials only at the first turn (#630, #916).
  */
 import { Readable, Writable } from "node:stream";
@@ -104,6 +104,8 @@ export interface ProbeInput {
 	authStatusWaitMs?: number;
 	nonInteractive?: boolean;
 	initializeOnly?: boolean;
+	/** Switch the session to this model after `session/new`, to read the options it offers. */
+	model?: string;
 	signal?: AbortSignal;
 }
 
@@ -166,7 +168,25 @@ export interface LevelCheck {
 	runs: string | null;
 }
 
+/**
+ * What came of `ProbeInput.model`. `configOptions` is the agent's list while that model is
+ * selected; only `read` has one, and no other result changes the probe's own outcome.
+ */
+export type ModelProbe =
+	| {
+			model: string;
+			outcome: "read";
+			configOptions: NonNullable<NewSessionResponse["configOptions"]>;
+	  }
+	| {
+			model: string;
+			outcome: "refused" | "no-model-option" | "no-answer";
+			detail: string;
+	  };
+
 export interface ProbeResult {
+	/** Absent when no model was asked for or the session never opened. */
+	model?: ModelProbe;
 	outcome: ProbeOutcome;
 	agentInfo: { name: string; title?: string | null; version: string } | null;
 	protocolVersion: number | null;
@@ -406,6 +426,70 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		clearTimeout(t);
 		return answer;
 	};
+	const switchModel = async (
+		model: string,
+		session: NewSessionResponse,
+	): Promise<ModelProbe> => {
+		const modelOption = (
+			options: NewSessionResponse["configOptions"] | undefined,
+		) =>
+			options?.find((o) => o.category === "model" && o.type === "select") ??
+			null;
+		const option = modelOption(session.configOptions);
+		if (!option)
+			return {
+				model,
+				outcome: "no-model-option",
+				detail: "the agent offers no model option",
+			};
+		if (option.currentValue === model)
+			return {
+				model,
+				outcome: "read",
+				configOptions: session.configOptions ?? [],
+			};
+		const answer = await race(
+			connection.agent
+				.request(methods.agent.session.setConfigOption, {
+					sessionId: session.sessionId,
+					configId: option.id,
+					value: model,
+				})
+				.catch((err: unknown) =>
+					err instanceof Error ? err : new Error(String(err)),
+				),
+			budgets.session,
+		);
+		if (answer === "timeout")
+			return {
+				model,
+				outcome: "no-answer",
+				detail: `session/set_config_option: no answer in ${Math.max(1, Math.round(budgets.session / 1000))}s`,
+			};
+		// A closed connection rejects the request before the child's exit is seen.
+		if (
+			answer === "died" ||
+			(answer instanceof Error && !(answer instanceof RequestError))
+		)
+			return {
+				model,
+				outcome: "no-answer",
+				detail: "session/set_config_option: the agent exited",
+			};
+		if (answer instanceof Error)
+			return { model, outcome: "refused", detail: oneLine(answer.message) };
+		const configOptions = answer?.configOptions;
+		const now = Array.isArray(configOptions)
+			? modelOption(configOptions)?.currentValue
+			: undefined;
+		if (!configOptions || now !== model)
+			return {
+				model,
+				outcome: "refused",
+				detail: `the agent stayed on ${String(now ?? option.currentValue)}`,
+			};
+		return { model, outcome: "read", configOptions };
+	};
 	const ended = (
 		why: "died" | "timeout",
 		step: ProbeStep,
@@ -431,6 +515,8 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 				protocolVersion: PROTOCOL_VERSION,
 				clientCapabilities: {
 					fs: { readTextFile: false, writeTextFile: false },
+					// Without it an agent may not list its on/off options.
+					session: { configOptions: { boolean: {} } },
 				},
 			}),
 			budgets.initialize,
@@ -520,6 +606,7 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 				result.account = answer.account;
 			}
 		}
+		if (input.model) result.model = await switchModel(input.model, session);
 		const modes = offeredModes(session);
 		return {
 			...result,

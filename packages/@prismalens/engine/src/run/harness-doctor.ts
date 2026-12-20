@@ -3,8 +3,8 @@
 
 /**
  * The readiness check (#630, Unit D on #337): agent-host's `probeAgent` (#916) with the
- * run's own launch plan, and the words Settings shows. `initialize` + `session/new` only:
- * no prompt turn, no model call. A pass means "answers ACP", never "ready": opencode needs
+ * run's own launch plan, and the words Settings shows. `initialize` + `session/new`, then one
+ * model switch when the check names a model: no prompt turn, no model call. A pass means "answers ACP", never "ready": opencode needs
  * no provider for `session/new`, and claude-agent-acp checks credentials at turn start.
  */
 import { execFile } from "node:child_process";
@@ -23,6 +23,7 @@ import {
 	type Isolation,
 	isolateLaunch,
 	type LaunchPolicy,
+	type ModelProbe,
 	type ProbeAccount,
 	type ProbeInput,
 	type ProbeResult,
@@ -42,9 +43,11 @@ import {
 	type AcpOfferedEffort,
 	type AcpOfferedMode,
 	type AcpOfferedModel,
+	type AcpOfferedOption,
 	offeredEffort,
 	offeredModels,
 	offeredModes,
+	offeredOptions,
 	selectedModel,
 } from "../runner/acp-client.js";
 import { foundMcpNames } from "./agent-config.js";
@@ -63,6 +66,20 @@ const AUTH_STATUS_WAIT_MS = 3_000;
 
 export type HarnessProbeOutcome =
 	"answers-acp" | "sign-in-needed" | "no-answer" | "failed-to-start";
+
+/** The options an agent lists while one model is selected. */
+export interface AcpModelOptions {
+	options: AcpOfferedOption[];
+	/** The model ids that select each context window; absent unless the agent offers both for this model. */
+	contextWindows?: { model: string; name: string }[];
+}
+
+/** What came of a check's `model`; a refusal leaves the agent's own outcome as it was. */
+export interface HarnessModelCheck {
+	model: string;
+	outcome: ModelProbe["outcome"];
+	detail?: string;
+}
 
 export interface HarnessProbeResult {
 	id: HarnessId;
@@ -86,6 +103,10 @@ export interface HarnessProbeResult {
 	modes?: AcpOfferedMode[] | null;
 	efforts?: { id: string; name: string; default: boolean }[] | null;
 	images?: boolean;
+	/** By model id: the served model's options, and the asked model's when the agent took it. */
+	modelOptions?: Record<string, AcpModelOptions>;
+	/** Present when the check named a model and the agent opened a session. */
+	modelCheck?: HarnessModelCheck;
 	/** ACP `mcpCapabilities.http` (#1180 §3.3). */
 	mcpHttp?: boolean;
 	/** Per offered mode (or `agent-default`): does the agent's own sandbox hold it on this machine (#673 w51). */
@@ -159,6 +180,29 @@ function effortLevels(
 ): HarnessProbeResult["efforts"] {
 	if (!effort) return null;
 	return effort.levels.map((l) => ({ ...l, default: l.id === effort.default }));
+}
+
+/**
+ * The two ids that pick a model's context window, when the agent lists both. The registry row's
+ * `modelWindow` says only how the larger one is spelled, never that this model has one.
+ */
+export function contextWindowsOf(
+	model: string,
+	models: readonly { id: string }[],
+	window: HarnessDescriptor["modelWindow"],
+): AcpModelOptions["contextWindows"] {
+	if (!window) return undefined;
+	const base = model.endsWith(window.alias)
+		? model.slice(0, -window.alias.length)
+		: model;
+	const large = `${base}${window.alias}`;
+	const listed = (id: string) => models.some((m) => m.id === id);
+	return listed(base) && listed(large)
+		? [
+				{ model: base, name: window.base },
+				{ model: large, name: window.large },
+			]
+		: undefined;
 }
 
 function oneLine(message: string): string {
@@ -326,7 +370,7 @@ export async function isolateCheck<
 }
 
 /**
- * `initialize` -> `session/new`, no prompt turn, closed immediately. Callers
+ * `initialize` -> `session/new` -> the asked model, no prompt turn, closed immediately. Callers
  * loop harness ids and `await` each in turn — never `Promise.all` — so two
  * probes never race for the same process group or confuse a hang in one
  * harness for a hang in another.
@@ -345,6 +389,7 @@ export async function probeHarness(
 			| "adapterPackage"
 			| "providerAuth"
 			| "fastModeOption"
+			| "modelWindow"
 		>;
 		budgets?: ProbeInput["budgets"];
 		sandbox?: typeof checkSandbox;
@@ -359,6 +404,8 @@ export async function probeHarness(
 		binaryPath?: string;
 		launch?: HarnessLaunch;
 		launchArgs?: string[];
+		/** Also read the options this model offers; the rest of the result still describes the agent's own model. */
+		model?: string;
 		/** Test-only: fills the check's scratch folder right after it is made. */
 		seedWorkspace?: (cwd: string) => void;
 	} & CheckIsolationOptions = {},
@@ -430,6 +477,7 @@ export async function probeHarness(
 		const probed = await probeAgent({
 			agent: harness,
 			...(opts.nonInteractive ? { nonInteractive: true } : {}),
+			...(opts.model ? { model: opts.model } : {}),
 			command: launch.command,
 			args,
 			cwd,
@@ -458,6 +506,23 @@ export async function probeHarness(
 		// The probe also reads the legacy `models` list, for an agent with no model option.
 		const legacy = listed.length ? null : probed.models;
 		const models = legacy?.available ?? listed;
+		const servedModel = selectedModel(options) ?? legacy?.current ?? null;
+		const switched = probed.model;
+		const modelOptions: Record<string, AcpModelOptions> = {};
+		const readOptions = (model: string, configOptions: unknown) => {
+			const contextWindows = contextWindowsOf(
+				model,
+				models,
+				descriptor.modelWindow,
+			);
+			modelOptions[model] = {
+				options: offeredOptions(configOptions),
+				...(contextWindows ? { contextWindows } : {}),
+			};
+		};
+		if (servedModel) readOptions(servedModel, options);
+		if (switched?.outcome === "read")
+			readOptions(switched.model, switched.configOptions);
 		const effort = offeredEffort(options);
 		const modes = offeredModes(probed.raw.session).modes;
 		const agent = {
@@ -482,7 +547,19 @@ export async function probeHarness(
 			...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 			companionVersion: await companion(),
 			...(models.length ? { models } : {}),
-			servedModel: selectedModel(options) ?? legacy?.current ?? null,
+			servedModel,
+			...(Object.keys(modelOptions).length ? { modelOptions } : {}),
+			...(switched
+				? {
+						modelCheck: {
+							model: switched.model,
+							outcome: switched.outcome,
+							...(switched.outcome === "read"
+								? {}
+								: { detail: switched.detail }),
+						},
+					}
+				: {}),
 			...(fastModel ? { fastModel } : {}),
 			effort,
 			modes: modes.length ? modes : null,
