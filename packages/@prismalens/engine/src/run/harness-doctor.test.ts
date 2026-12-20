@@ -859,6 +859,34 @@ describe("probeHarness reading one model's options", () => {
 		]);
 	});
 
+	it("puts the agent's own model back when a refused switch left it on a third one", async () => {
+		const { result, wire } = await read("lab/b", {
+			FAKE_MODELS: "lab/a,lab/b,lab/c",
+			FAKE_MODEL_LANDS: JSON.stringify({ "lab/b": "lab/c" }),
+		});
+		expect(wire.slice(2).map((m) => [m.method, m.params.value])).toEqual([
+			["session/set_config_option", "lab/b"],
+			["session/set_config_option", "lab/a"],
+		]);
+		expect(result.modelCheck).toStrictEqual({
+			model: "lab/b",
+			outcome: "refused",
+			detail: "the agent stayed on lab/c",
+		});
+		expect([result.outcome, result.servedModel]).toEqual(["answers-acp", "lab/a"]);
+	});
+
+	it.each([
+		["answers with an RPC error", { FAKE_REJECT_MODEL: "lab/a" }, "rejected: model=lab/a"],
+		["stays on the asked model", { FAKE_MODEL_LANDS: JSON.stringify({ "lab/a": "lab/b" }) }, "the agent stayed on lab/b"],
+	])("when the switch back %s, says so beside the options it read", async (_, env, notRestored) => {
+		const { result, methods } = await read("lab/b", { ...TWO_MODELS, ...env });
+		expect(methods).toEqual([...SWITCHED, "session/set_config_option"]);
+		expect(result.modelCheck).toEqual({ model: "lab/b", outcome: "read", notRestored });
+		expect(result.modelOptions).toEqual({ "lab/a": { options: [A] }, "lab/b": { options: [B] } });
+		expect([result.outcome, result.servedModel]).toEqual(["answers-acp", "lab/a"]);
+	});
+
 	it("says the agent offers no model option when it lists none", async () => {
 		const { result, methods } = await read("lab/b", { FAKE_EFFORTS: "low,high" });
 		expect(methods).toEqual(["initialize", "session/new"]);
@@ -886,6 +914,24 @@ describe("probeHarness reading one model's options", () => {
 			[served]: { options: [], contextWindows },
 			[asked]: { options: [], contextWindows },
 		});
+	});
+
+	const BOTH_WINDOWS = [
+		{ model: "sonnet", name: "200k" },
+		{ model: "sonnet[1m]", name: "1M" },
+	];
+
+	it.each([
+		["drops the larger window", "opus,sonnet,sonnet[1m]", ["opus", "sonnet"], { options: [] }],
+		["adds the larger window", "opus,sonnet", ["opus", "sonnet", "sonnet[1m]"], { options: [], contextWindows: BOTH_WINDOWS }],
+	])("when the model list after the switch %s, the asked model's windows follow it", async (_, before, after, sonnet) => {
+		const { result } = await read(
+			"sonnet",
+			{ FAKE_MODELS: before, FAKE_MODEL_LISTS: JSON.stringify({ sonnet: after }) },
+			{ row: WINDOW },
+		);
+		expect(result.modelOptions).toStrictEqual({ opus: { options: [] }, sonnet });
+		expect(result.models?.map((m) => m.id)).toEqual(before.split(","));
 	});
 
 	it.each(["sonnet", "sonnet[1m]"])("lists no context windows when the agent offers only %s", async (only) => {

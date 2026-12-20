@@ -165,6 +165,66 @@ describe("a Settings read after the agent's config file changed", () => {
 		expect(read()).toEqual({ ...before, confirmed: false });
 	});
 
+	const offering = (model: string, models = [{ id: model, name: model }]) => ({
+		...answer(model),
+		models,
+		modelOptions: { [model]: { options: [{ id: "fast", name: "Fast", type: "boolean", value: true }] } },
+	});
+	const confirmed = (svc: HarnessService, model: string) =>
+		svc["models"].modelOptions("codex", model)?.confirmed;
+
+	it.each(["before", "after"])("unconfirms a model whose check started before the edit and ended %s it, once a later check read another model", async (end) => {
+		const svc = host();
+		const first = held<ReturnType<typeof offering>>();
+		mocks.probeHarness.mockReturnValueOnce(first.promise).mockResolvedValueOnce(offering("b"));
+		const a = svc.check("codex", { model: "a" });
+		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(1));
+		if (end === "before") {
+			first.settle(offering("a"));
+			await a;
+			expect(confirmed(svc, "a")).toBe(true);
+		}
+		edit();
+		await svc.check("codex", { model: "b" });
+		first.settle(offering("a"));
+		await a;
+		expect([confirmed(svc, "a"), confirmed(svc, "b")]).toEqual([false, true]);
+	});
+
+	it("unconfirms options after the edit and checks once more when the agent listed no models", async () => {
+		const svc = host();
+		mocks.probeHarness.mockResolvedValueOnce(offering("a", [])).mockResolvedValue(silent);
+		await svc.check("codex", { model: "a" });
+		expect([(await codex(svc)).checking, confirmed(svc, "a")]).toEqual([false, true]);
+		edit();
+		expect([(await codex(svc)).checking, confirmed(svc, "a")]).toEqual([true, false]);
+		await vi.waitFor(async () => expect((await codex(svc)).checking).toBe(false));
+		expect(mocks.probeHarness).toHaveBeenCalledTimes(2);
+	});
+
+	it.each([
+		["external", undefined],
+		["isolated", INSTANCE],
+	])("shows the %s login as checking while a check of one model runs", async (_, instance) => {
+		instances = [{ id: INSTANCE, harness: "codex", label: "Work", createdAt: new Date("2026-01-01T00:00:00Z") }];
+		const svc = host();
+		const checking = async () => {
+			const status = await svc.getStatus();
+			return [
+				status.harnesses.find((h) => h.id === "codex")?.checking ?? false,
+				status.instances.find((i) => i.id === INSTANCE)?.checking ?? false,
+			];
+		};
+		const open = held<ReturnType<typeof answer>>();
+		mocks.probeHarness.mockReturnValueOnce(open.promise);
+		const check = svc.check("codex", { model: "a", instance });
+		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(1));
+		expect(await checking()).toEqual([!instance, !!instance]);
+		open.settle(answer("a"));
+		await check;
+		expect(await checking()).toEqual([false, false]);
+	});
+
 	it("drops the old list when the check after the edit got no answer", async () => {
 		const svc = host();
 		mocks.probeHarness.mockResolvedValueOnce(answer("old")).mockResolvedValue(silent);

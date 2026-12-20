@@ -79,6 +79,8 @@ export interface HarnessModelCheck {
 	model: string;
 	outcome: ModelProbe["outcome"];
 	detail?: string;
+	/** Why the agent may still be on another model than its own; absent when it was put back. */
+	notRestored?: string;
 }
 
 export interface HarnessProbeResult {
@@ -509,7 +511,11 @@ export async function probeHarness(
 		const servedModel = selectedModel(options) ?? legacy?.current ?? null;
 		const switched = probed.model;
 		const modelOptions: Record<string, AcpModelOptions> = {};
-		const readOptions = (model: string, configOptions: unknown) => {
+		const readOptions = (
+			model: string,
+			configOptions: unknown,
+			models: readonly { id: string }[],
+		) => {
 			const contextWindows = contextWindowsOf(
 				model,
 				models,
@@ -520,9 +526,13 @@ export async function probeHarness(
 				...(contextWindows ? { contextWindows } : {}),
 			};
 		};
-		if (servedModel) readOptions(servedModel, options);
+		if (servedModel) readOptions(servedModel, options, models);
 		if (switched?.outcome === "read")
-			readOptions(switched.model, switched.configOptions);
+			readOptions(
+				switched.model,
+				switched.configOptions,
+				offeredModels(switched.configOptions),
+			);
 		const effort = offeredEffort(options);
 		const modes = offeredModes(probed.raw.session).modes;
 		const agent = {
@@ -557,6 +567,9 @@ export async function probeHarness(
 							...(switched.outcome === "read"
 								? {}
 								: { detail: switched.detail }),
+							...(switched.notRestored === undefined
+								? {}
+								: { notRestored: switched.notRestored }),
 						},
 					}
 				: {}),

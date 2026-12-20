@@ -25,6 +25,9 @@
 // FAKE_MODEL_EFFORTS=<JSON {model: [effort]}> gives each listed model its own thought_level list;
 // FAKE_BOOLEAN_OPTION=<id> offers an on/off option, only to a client that declares
 // clientCapabilities.session.configOptions.boolean; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
+// FAKE_MODEL_LANDS=<JSON {asked: landed}> makes a switch to one model end on another;
+// FAKE_REJECT_MODEL=<id> answers a switch to that model with an RPC error;
+// FAKE_MODEL_LISTS=<JSON {model: [id]}> is the model list offered once that model is selected;
 // FAKE_HANG_SET=1 never answers session/set_config_option; FAKE_EXIT_ON_SET=1 exits on it;
 // FAKE_RECORD_METHODS=<path>: every method received, with its params, one JSON line each.
 // FAKE_MODES offers modes for session/new and session/load (first is currentModeId);
@@ -198,6 +201,8 @@ const current = {
 	reasoning_effort: offered.reasoning_effort[0],
 };
 const modelEfforts = JSON.parse(process.env.FAKE_MODEL_EFFORTS ?? "{}");
+const modelLands = JSON.parse(process.env.FAKE_MODEL_LANDS ?? "{}");
+const modelLists = JSON.parse(process.env.FAKE_MODEL_LISTS ?? "{}");
 const booleanId = process.env.FAKE_BOOLEAN_OPTION;
 let clientBooleans = false;
 let booleanValue = false;
@@ -994,7 +999,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		if (process.env.FAKE_HANG_SET) return;
 		if (process.env.FAKE_EXIT_ON_SET) process.exit(3);
 		// FAKE_REJECT_SET: the agent answers with an RPC error instead of a silent non-switch.
-		if (process.env.FAKE_REJECT_SET) {
+		if (
+			process.env.FAKE_REJECT_SET ||
+			(configId === "model" && process.env.FAKE_REJECT_MODEL === value)
+		) {
 			send({
 				jsonrpc: "2.0",
 				id: msg.id,
@@ -1019,7 +1027,11 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 			offered[configId]?.includes(value)
 		) {
 			current[configId] = value;
-			if (configId === "model") useModelEfforts();
+			if (configId === "model") {
+				current.model = modelLands[value] ?? value;
+				offered.model = modelLists[current.model] ?? offered.model;
+				useModelEfforts();
+			}
 		} else if (configId === booleanId && clientBooleans) booleanValue = value;
 		send({
 			jsonrpc: "2.0",

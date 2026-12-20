@@ -76,6 +76,8 @@ export class HarnessProbeService {
 		const sameRuntime = !guard || guard.current() === guard.key;
 		const current = sameRuntime && order > (this.published.get(key) ?? 0);
 		if (current) this.published.set(key, order);
+		if (current && config !== undefined)
+			this.models.rememberConfig(key, config);
 		if (current && probed.outcome === "answers-acp")
 			this.models.remember(key, probed.models, config);
 		// The handshake passes signed out; the agent's own push says so (w8-9).
@@ -128,7 +130,7 @@ export class HarnessProbeService {
 				},
 				guard?.key,
 			);
-		if (sameRuntime) this.publishOptions(key, order, probed);
+		if (sameRuntime) this.publishOptions(key, order, probed, config);
 		return {
 			id: result.id,
 			...(key !== id ? { agentInstance: key } : {}),
@@ -163,6 +165,7 @@ export class HarnessProbeService {
 		key: string,
 		order: number,
 		probed: Awaited<ReturnType<typeof probeHarness>>,
+		config?: string,
 	): void {
 		const newest = (model: string) => {
 			const slot = JSON.stringify([key, model]);
@@ -184,6 +187,7 @@ export class HarnessProbeService {
 			this.models.rememberOptions(key, Object.fromEntries(read), {
 				version: probed.version ?? null,
 				companionVersion: probed.companionVersion ?? null,
+				...(config === undefined ? {} : { config }),
 			});
 	}
 }

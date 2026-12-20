@@ -172,7 +172,10 @@ export interface LevelCheck {
  * What came of `ProbeInput.model`. `configOptions` is the agent's list while that model is
  * selected; only `read` has one, and no other result changes the probe's own outcome.
  */
-export type ModelProbe =
+export type ModelProbe = {
+	/** Why the agent may still be on another model than its own; absent when it was put back. */
+	notRestored?: string;
+} & (
 	| {
 			model: string;
 			outcome: "read";
@@ -182,7 +185,8 @@ export type ModelProbe =
 			model: string;
 			outcome: "refused" | "no-model-option" | "no-answer";
 			detail: string;
-	  };
+	  }
+);
 
 export interface ProbeResult {
 	/** Absent when no model was asked for or the session never opened. */
@@ -461,39 +465,51 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 					),
 				budgets.session,
 			);
+		type Answer = Awaited<ReturnType<typeof select>>;
+		const noAnswer = (answer: Answer): string | null => {
+			if (answer === "timeout")
+				return `session/set_config_option: no answer in ${Math.max(1, Math.round(budgets.session / 1000))}s`;
+			// A closed connection rejects the request before the child's exit is seen.
+			return answer === "died" ||
+				(answer instanceof Error && !(answer instanceof RequestError))
+				? "session/set_config_option: the agent exited"
+				: null;
+		};
+		const optionsIn = (answer: Answer) =>
+			typeof answer === "object" &&
+			!(answer instanceof Error) &&
+			Array.isArray(answer?.configOptions)
+				? answer.configOptions
+				: undefined;
 		const answer = await select(model);
-		if (answer === "timeout")
-			return {
-				model,
-				outcome: "no-answer",
-				detail: `session/set_config_option: no answer in ${Math.max(1, Math.round(budgets.session / 1000))}s`,
-			};
-		// A closed connection rejects the request before the child's exit is seen.
-		if (
-			answer === "died" ||
-			(answer instanceof Error && !(answer instanceof RequestError))
-		)
-			return {
-				model,
-				outcome: "no-answer",
-				detail: "session/set_config_option: the agent exited",
-			};
+		const silent = noAnswer(answer);
+		if (silent) return { model, outcome: "no-answer", detail: silent };
 		if (answer instanceof Error)
 			return { model, outcome: "refused", detail: oneLine(answer.message) };
-		const configOptions = answer?.configOptions;
-		const now = Array.isArray(configOptions)
-			? modelOption(configOptions)?.currentValue
-			: undefined;
-		if (!configOptions || now !== model)
-			return {
-				model,
-				outcome: "refused",
-				detail: `the agent stayed on ${String(now ?? option.currentValue)}`,
-			};
+		const configOptions = optionsIn(answer);
+		const now = modelOption(configOptions)?.currentValue;
 		// OpenCode starts its next session on the last one's model, so a check puts it back.
-		if (typeof option.currentValue === "string")
-			await select(option.currentValue);
-		return { model, outcome: "read", configOptions };
+		const own = option.currentValue;
+		let notRestored: string | undefined;
+		if (typeof own === "string" && now !== own) {
+			const back = await select(own);
+			const after = modelOption(optionsIn(back))?.currentValue;
+			if (after !== own)
+				notRestored =
+					noAnswer(back) ??
+					(back instanceof Error
+						? oneLine(back.message)
+						: `the agent stayed on ${String(after ?? now ?? model)}`);
+		}
+		const left = notRestored === undefined ? {} : { notRestored };
+		return configOptions && now === model
+			? { model, outcome: "read", configOptions, ...left }
+			: {
+					model,
+					outcome: "refused",
+					detail: `the agent stayed on ${String(now ?? own)}`,
+					...left,
+				};
 	};
 	const ended = (
 		why: "died" | "timeout",

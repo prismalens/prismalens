@@ -155,6 +155,8 @@ describe("the options each model offers, through HarnessService.check", () => {
 		at: T1,
 		...VERSIONS,
 		confirmed: true,
+		// The stamp of a login with no config file.
+		config: "-",
 		...over,
 	});
 
@@ -322,5 +324,19 @@ describe("the options each model offers, through HarnessService.check", () => {
 		await after.svc["restoreChecks"]();
 		expect(after.models.modelOptions("codex", "m-a")).toEqual(kept("m-a"));
 		expect(after.models.modelOptions(ISOLATED, "m-b")).toEqual(kept("m-b"));
+	});
+
+	it("loads a live isolated login's options, unconfirmed, when no isolated login has a saved check", async () => {
+		const before = host();
+		answers();
+		await before.svc.check("codex", { model: "m-a" });
+		await before.svc.check("codex", { instance: ISOLATED, model: "m-b" });
+		before.models.forget(ISOLATED);
+		rows.set("HARNESS_CHECKS", JSON.stringify(before.models.snapshot()));
+		const after = host();
+		await after.svc["restoreChecks"]();
+		expect(after.models.checked(ISOLATED)).toBeNull();
+		expect(after.models.modelOptions(ISOLATED, "m-b")).toEqual(kept("m-b", { confirmed: false }));
+		expect(after.models.modelOptions("codex", "m-a")).toEqual(kept("m-a"));
 	});
 });

@@ -795,6 +795,8 @@ export const HarnessProbeResultSchema = /* @__PURE__ */ lazySchema(() =>
 				model: z.string(),
 				outcome: z.enum(["read", "refused", "no-model-option", "no-answer"]),
 				detail: z.string().optional(),
+				/** Why the agent may still be on another model than its own; absent when it was put back. */
+				notRestored: z.string().optional(),
 			})
 			.optional(),
 		mcpHttp: z.boolean().optional(),

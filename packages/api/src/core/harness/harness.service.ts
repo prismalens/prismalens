@@ -722,6 +722,8 @@ export class HarnessService implements OnApplicationBootstrap {
 	private readonly inFlight = new Map<
 		string,
 		{
+			/** The login's instance key; a check that names a model has its own slot. */
+			login: string;
 			runtimeKey: string;
 			isolated?: Promise<HarnessProbeResult>;
 			normal?: Promise<HarnessProbeResult>;
@@ -838,9 +840,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (!row) return;
 		try {
 			const snapshot = ChecksSnapshotSchema.parse(JSON.parse(row.value));
-			const isolated = Object.keys(snapshot.agents).some(
-				(key) => !HARNESS_IDS.includes(key as HarnessId),
-			);
+			const isolated = [
+				...Object.keys(snapshot.agents),
+				...Object.keys(snapshot.modelOptions ?? {}),
+			].some((key) => !HARNESS_IDS.includes(key as HarnessId));
 			const live = new Map(
 				(isolated ? await this.instances.list() : []).map((i) => [
 					i.id,
@@ -1173,7 +1176,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		const slot = model ? JSON.stringify([inst.key, model]) : inst.key;
 		let running = this.inFlight.get(slot);
 		if (running?.runtimeKey !== guard.key) {
-			running = { runtimeKey: guard.key };
+			running = { login: inst.key, runtimeKey: guard.key };
 			this.inFlight.set(slot, running);
 		}
 		if (running[mode]) return running[mode];
@@ -1817,7 +1820,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		]);
 		for (const id of changed) {
 			this.models.forget(id);
-			this.inFlight.delete(id);
+			this.dropInFlight(id);
 			if (checksInBackground(id))
 				void this.checkOnce(id, { requireIsolation: true });
 		}
@@ -1829,7 +1832,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			for (const i of await this.instances.list())
 				if (floor || shared.has(i.harness)) {
 					this.models.forget(i.id);
-					this.inFlight.delete(i.id);
+					this.dropInFlight(i.id);
 				}
 		if (changed.size) void this.persistChecks();
 		for (const id of turnedOn)
@@ -2146,7 +2149,15 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	private isChecking(key: string): boolean {
-		return this.inFlight.has(key) || this.refreshing.has(key);
+		return (
+			this.refreshing.has(key) ||
+			[...this.inFlight.values()].some(({ login }) => login === key)
+		);
+	}
+
+	private dropInFlight(key: string): void {
+		for (const [slot, { login }] of this.inFlight)
+			if (login === key) this.inFlight.delete(slot);
 	}
 
 	/** Its own sign-in and sign-out run in its home; the external login's saved rows never reach it (#1398). */
