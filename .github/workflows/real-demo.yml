@@ -1,0 +1,84 @@
+# The demo path every night with nothing faked: the packed tarball, a real agent and the real test
+# accounts' demo-shop on GitHub, GitLab and Bitbucket (scripts/real-demo.mjs). It opens a pull request
+# on each host and closes it again. The `e2e-real` environment admits main only, so no PR runs it.
+name: Real demo
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      agents:
+        description: "Agents, comma-separated: opencode, claude (claude spends the API credits)"
+        required: false
+        default: "opencode"
+      hosts:
+        description: "Hosts, comma-separated: github, gitlab, bitbucket"
+        required: false
+        default: "github,gitlab,bitbucket"
+
+permissions:
+  contents: read
+
+# One run at a time: the test accounts are shared, and a run sweeps what an earlier one left.
+concurrency:
+  group: real-demo
+  cancel-in-progress: false
+
+env:
+  # OpenCode's own free model, as nightly.yml's live jobs.
+  FREE_MODEL: opencode/deepseek-v4.1-flash-free
+
+jobs:
+  demo:
+    name: Demo path on the test accounts
+    if: github.event_name == 'workflow_dispatch' || vars.NIGHTLY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: e2e-real
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Pack the tarball
+        run: |
+          mkdir -p "$RUNNER_TEMP/tarballs"
+          node scripts/pack-cli.mjs --out "$RUNNER_TEMP/tarballs"
+
+      - name: Install the pinned agents
+        run: |
+          for pin in opencode-ai @anthropic-ai/claude-code; do
+            bin=$(node scripts/agent-locks.mjs install "$pin")
+            echo "$bin" >> "$GITHUB_PATH"
+          done
+
+      - name: Run the demo path
+        env:
+          REAL_DEMO_AGENTS: ${{ inputs.agents || 'opencode' }}
+          REAL_DEMO_HOSTS: ${{ inputs.hosts || 'github,gitlab,bitbucket' }}
+          REAL_DEMO_REPORT: ${{ github.step_summary }}
+          E2E_ANTHROPIC_API_KEY: ${{ secrets.E2E_ANTHROPIC_API_KEY }}
+          E2E_GITHUB_TOKEN: ${{ secrets.E2E_GITHUB_TOKEN }}
+          E2E_GITLAB_TOKEN: ${{ secrets.E2E_GITLAB_TOKEN }}
+          E2E_BITBUCKET_TOKEN: ${{ secrets.E2E_BITBUCKET_TOKEN }}
+          E2E_BITBUCKET_EMAIL: ${{ secrets.E2E_BITBUCKET_EMAIL }}
+          E2E_GITHUB_ORG: ${{ vars.E2E_GITHUB_ORG }}
+          E2E_GITLAB_GROUP: ${{ vars.E2E_GITLAB_GROUP }}
+          E2E_BITBUCKET_WORKSPACE: ${{ vars.E2E_BITBUCKET_WORKSPACE }}
+        run: |
+          opencode --version
+          claude --version
+          node scripts/real-demo.mjs "$RUNNER_TEMP/tarballs"
