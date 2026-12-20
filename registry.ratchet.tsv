@@ -41,6 +41,5 @@ packages/api/src/modules/wakes/session-lifecycle.service.ts	as-never	1
 packages/api/test/factories/composer.factory.ts	as-never	4
 packages/api/test/scenarios/support/scenario-app.ts	as-never	1
 packages/frontend/e2e/bar/checks/cat-18.ts	agent-id-handmade	3
-packages/frontend/e2e/steps/conversation.steps.ts	agent-id-handmade	1
 packages/frontend/e2e/steps/fixtures.ts	agent-id-handmade	12
 packages/frontend/e2e/steps/settings.steps.ts	agent-id-handmade	7
