@@ -869,11 +869,18 @@ describe("Sign in on the thread's own login (#1334 L6)", () => {
 		expect(login?.command).not.toBe(agent.signIn?.command);
 	});
 
-	it("an agent with no signIn takes the command in its loginHint", () => {
-		expect(threadLogin({ ...agent, signIn: null }, [work], undefined)).toEqual({
+	it("an agent whose status carries no signIn takes the command in its loginHint", () => {
+		const { signIn: _s, ...absent } = agent;
+		expect(threadLogin(absent, [work], undefined)).toEqual({
 			agent: "opencode",
 			command: "opencode auth login",
 		});
+	});
+
+	it("an agent whose signIn is null, as a stored login key leaves it, gets no login, though its loginHint has one", () => {
+		expect(
+			threadLogin({ ...agent, signIn: null }, [work], undefined),
+		).toBeNull();
 	});
 
 	it.each([

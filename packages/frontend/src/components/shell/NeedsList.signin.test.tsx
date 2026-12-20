@@ -121,5 +121,16 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 			await vi.waitUntil(() => fix() !== "Open");
 		});
 		expect(fix()).toBe("Copy codex login --home work");
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(navigator, "clipboard", {
+			value: { writeText },
+			configurable: true,
+		});
+		await act(async () => {
+			container
+				.querySelector<HTMLButtonElement>('[data-testid="needs-fix"]')
+				?.click();
+		});
+		expect(writeText.mock.calls).toEqual([["codex login --home work"]]);
 	});
 });

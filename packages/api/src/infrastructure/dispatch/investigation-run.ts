@@ -1427,8 +1427,13 @@ async function runFollowUp(
 					...(continuing
 						? { kind: "continue" as const, sawEvidence: !!resume.sawEvidence }
 						: {}),
+					// Offsets index the user's text; a note in its place would take the file mid-sentence.
 					...(resume.attachments?.length
-						? { attachments: resume.attachments }
+						? {
+								attachments: restartText
+									? resume.attachments.map(({ at: _at, ...f }) => f)
+									: resume.attachments,
+							}
 						: {}),
 					...(resume.context ? { context: resume.context } : {}),
 					...(moved ? { newer: moved } : {}),

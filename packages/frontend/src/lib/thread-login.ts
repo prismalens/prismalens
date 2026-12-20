@@ -25,6 +25,10 @@ export function threadLogin(
 		)?.signIn?.command;
 		return command ? { agent: agent.id, agentInstance, command } : null;
 	}
-	const command = agent.signIn?.command ?? signInCommand(agent.loginHint);
+	// Null is the API's "no command here", e.g. a stored login key moved the login; only absent falls back.
+	const command =
+		agent.signIn === undefined
+			? signInCommand(agent.loginHint)
+			: agent.signIn?.command;
 	return command ? { agent: agent.id, command } : null;
 }

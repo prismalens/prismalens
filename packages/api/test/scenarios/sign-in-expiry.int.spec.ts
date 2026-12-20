@@ -77,6 +77,16 @@ function sessionPrompts(sessionId: string): string[] {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** The follow-up's `toolu_lapse` result lands before the sign_in interruption. */
+function expectToolBeforeCut(evs: Event[]) {
+	const tool = evs.findIndex(
+		(e) => (e.result as { toolCallId?: string } | undefined)?.toolCallId === "toolu_lapse",
+	);
+	const cut = evs.findIndex((e) => e.kind === "run_interrupted");
+	expect(tool).toBeGreaterThan(-1);
+	expect(cut).toBeGreaterThan(tool);
+}
+
 async function startThread(session: string, text: string): Promise<string> {
 	const res = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
@@ -123,6 +133,7 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 			expect(cut.cutTurnId).toMatch(/^[0-9a-f-]{36}$/);
 			const evs = await events(id);
 			expect(evs.filter((e) => e.kind === "run_interrupted")).toHaveLength(1);
+			expectToolBeforeCut(evs);
 			expect(evs.at(-1)).toMatchObject({
 				kind: "run_interrupted",
 				reason: "sign_in",
@@ -154,6 +165,44 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 		);
 		expect(marks).toHaveLength(1);
 		expect(marks[0]?.via?.restart?.by).toBe("operator");
+	});
+
+	it("Resume of a sign_in cut of a later prompt whose queued message placed a file inside its text keeps the sign-in note whole and sends the file once", async () => {
+		const hold = `hold-${randomUUID().slice(0, 8)}`;
+		const head = "look at ";
+		const queued = `${head}PL-B-file-${Date.now()}`;
+		const now = `PL-LAPSE-AUTH-C-now-${Date.now()}`;
+		const id = await startThread("sign-in-lapse-held", `Remember PL-MARK-file${Date.now()} ${hold}`);
+		await eventually(
+			() => events(id),
+			(evs) => evs.some((e) => (e.result as { toolCallId?: string } | undefined)?.toolCallId === "toolu_held"),
+			"the first turn to be held",
+			20_000,
+		);
+		const file = await pl.upload(`/threads/${id}/attachments`, "pods: 3\n", "notes");
+		await pl.api(`${threadPath(id)}/messages`, {
+			method: "POST",
+			body: { text: queued, mode: "queue", attachments: [file.id], attachmentsAt: [head.length] },
+		});
+		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: now, mode: "now" } });
+		const cut = await eventually(() => row(id), (r) => settled(r), "the batched prompt to be cut", 25_000);
+		releaseRun(hold, pl.fakeState);
+		expect(cut.cutCause).toBe("sign_in");
+		const sessionId = cut.acpSessionId ?? "";
+		const before = sessionPrompts(sessionId).length;
+
+		const res = await pl.fetchAs("POST", `${threadPath(id)}/resume`, { turnId: cut.cutTurnId });
+		expect(res.status).toBe(200);
+		await eventually(() => row(id), (r) => done(r), "the resumed turn to complete", 25_000);
+
+		const sent = sessionPrompts(sessionId).slice(before);
+		expect(sent).toHaveLength(1);
+		const note = sent[0]?.indexOf(SIGN_IN_NOTE) ?? -1;
+		expect(note).toBeGreaterThan(-1);
+		expect(sent[0]?.slice(note, note + SIGN_IN_NOTE.length)).toBe(SIGN_IN_NOTE);
+		expect(sent[0]?.split("<<<ATTACHMENT").length - 1).toBe(1);
+		expect(sent[0]).toContain("pods: 3");
+		expect(sent[0]).toContain(queued);
 	});
 
 	it("two Resumes at once answer one 200 and one 409 This turn is already resuming, and send one prompt in total", async () => {
@@ -205,9 +254,9 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 			cutCause: "sign_in",
 			cutTurnId: cut.cutTurnId,
 		});
-		expect((await events(id)).filter((e) => e.kind === "run_interrupted").map((e) => e.reason)).toEqual([
-			"sign_in",
-		]);
+		const evs = await events(id);
+		expect(evs.filter((e) => e.kind === "run_interrupted").map((e) => e.reason)).toEqual(["sign_in"]);
+		expectToolBeforeCut(evs);
 		expect(sessionPrompts(sessionId).filter((p) => p.includes(text))).toHaveLength(1);
 
 		const before = sessionPrompts(sessionId).length;
