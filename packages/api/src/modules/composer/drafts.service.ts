@@ -224,15 +224,14 @@ export class DraftsService implements OnApplicationBootstrap, OnModuleDestroy {
 		const run = threadId
 			? await this.prisma.investigation.findUnique({
 					where: { id: threadId },
-					select: { incidentId: true },
+					select: { id: true },
 				})
 			: null;
 		return draftAttachmentRows(
 			this.prisma,
 			{
 				draftKey: draft.draftKey,
-				investigationId: run ? threadId : null,
-				incidentId: run?.incidentId ?? null,
+				investigationId: run?.id ?? null,
 			},
 			ids,
 		);

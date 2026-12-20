@@ -808,28 +808,17 @@ export class InvestigationsController {
 						});
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
-					if (
-						input.attachments?.length &&
-						!investigation.incidentId &&
-						investigation.scheduleId
-					)
+					if (input.attachments?.length && investigation.scheduleId)
 						throw new ORPCError("BAD_REQUEST", {
-							message:
-								"Files attach to an incident, and this run has none yet.",
+							message: "Files cannot be attached to a scheduled run.",
 						});
-					// A thread's files are its run's own, never matched through a null incident (#1020).
 					const attachments = placeAttachments(
-						!input.attachments?.length
-							? []
-							: investigation.incidentId
-								? await this.attachments.forJob(
-										investigation.incidentId,
-										input.attachments,
-									)
-								: await this.attachments.forRun(
-										investigation.id,
-										input.attachments,
-									),
+						input.attachments?.length
+							? await this.attachments.forRun(
+									investigation.id,
+									input.attachments,
+								)
+							: [],
 						input.attachments,
 						input.attachmentsAt,
 					);

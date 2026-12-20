@@ -10,7 +10,6 @@ import {
 	deliveryEnvelope,
 	INVESTIGATION_REPORT_BRANCH,
 	InvestigationJobDataSchema,
-	type JobAttachment,
 	type JobMessageContext,
 	type KeepWhy,
 	type PriorSessions,
@@ -706,12 +705,11 @@ export class RewindService {
 		rewind: NonNullable<Parameters<DispatchService["admitHeld"]>[7]>["rewind"],
 	): Promise<string | null> {
 		const ids = (m.attachments ?? []).map((a) => a.id);
-		const files: JobAttachment[] = !ids.length
+		const files = !ids.length
 			? []
-			: await (t.incidentId
-					? this.attachments.forJob(t.incidentId, ids)
-					: this.attachments.forRun(t.id, ids)
-				).catch(() => []);
+			: await this.attachments.forRun(t.id, ids).catch(() => null);
+		if (!files)
+			return "An attachment is unavailable on this thread. Attach it again and resend the edit.";
 		const context: JobMessageContext | undefined = await this.references
 			?.compose(
 				{

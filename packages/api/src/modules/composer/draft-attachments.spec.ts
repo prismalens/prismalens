@@ -39,7 +39,6 @@ const KEY = "0b3c2f1e-1111-4222-8333-444455556666";
 function fakePrisma(now = () => new Date("2026-11-07T10:00:00Z")) {
 	const rows = new Map<string, Row>();
 	const attachments: StoredAttachment[] = [];
-	const investigations = new Map<string, { incidentId: string | null }>();
 
 	const composerDraft = {
 		findUnique: async ({ where }: { where: { scope: string } }) => {
@@ -102,22 +101,14 @@ function fakePrisma(now = () => new Date("2026-11-07T10:00:00Z")) {
 		},
 	};
 
-	const investigation = {
-		findUnique: async ({ where }: { where: { id: string } }) => {
-			const inv = investigations.get(where.id);
-			return inv ? { incidentId: inv.incidentId } : null;
-		},
-	};
-
 	const prisma = {
 		composerDraft,
 		attachment,
-		investigation,
 		$transaction: async (arg: unknown) =>
 			typeof arg === "function" ? (arg as (tx: unknown) => unknown)(prisma) : Promise.all(arg as unknown[]),
 	};
 
-	return { prisma, rows, attachments, investigations };
+	return { prisma, rows, attachments };
 }
 
 function callProc<TInput, TOutput>(proc: unknown, input: TInput): Promise<TOutput> {
@@ -341,7 +332,7 @@ describe("composer draft attachments (#1024)", () => {
 
 		const rows = await draftAttachmentRows(
 			prisma as never,
-			{ draftKey: KEY, investigationId: null, incidentId: null },
+			{ draftKey: KEY, investigationId: null },
 			[ATT_2],
 		);
 		expect(rows).toEqual([

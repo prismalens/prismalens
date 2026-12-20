@@ -16,7 +16,7 @@ import { InvestigationsController } from "./investigations.controller.js";
 import { InvestigationsService } from "./investigations.service.js";
 
 const service = { findById: vi.fn(), findAll: vi.fn() };
-const attachments = { forJob: vi.fn(async () => []) };
+const attachments = { forRun: vi.fn(async () => []) };
 
 function check(over: Record<string, unknown> = {}) {
 	const now = new Date("2026-10-28T09:00:00.000Z");
@@ -133,7 +133,7 @@ describe("InvestigationsController on a service check with no incident (#979)", 
 		});
 	});
 
-	it("a follow-up carrying attachments answers BAD_REQUEST: attachments belong to an incident", async () => {
+	it("refuses files on a scheduled follow-up", async () => {
 		service.findById.mockResolvedValue(check());
 
 		await expect(
@@ -142,6 +142,6 @@ describe("InvestigationsController on a service check with no incident (#979)", 
 				context: { request: { operator: { device: { id: "h", scopes: ["admin:access", "investigate:operate"] } } } },
 			}),
 		).rejects.toMatchObject({ code: "BAD_REQUEST" });
-		expect(attachments.forJob).not.toHaveBeenCalled();
+		expect(attachments.forRun).not.toHaveBeenCalled();
 	});
 });

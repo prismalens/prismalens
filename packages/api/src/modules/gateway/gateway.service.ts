@@ -205,10 +205,6 @@ function inScope(
 	);
 }
 
-/** An incident's files, or a thread's own when it has no incident. */
-const filesOf = (runId: string, incident: { id: string } | null) =>
-	incident ? { incidentId: incident.id } : { investigationId: runId };
-
 export interface RunbookIndex {
 	entries: RunbookEntry[];
 	/** Why the scan did not run, when it did not. */
@@ -1438,29 +1434,19 @@ export class GatewayService {
 		};
 	}
 
-	/**
-	 * Whose files a run reads: its incident's, else its own, whatever the subject (#1024).
-	 * Undefined when there is no such run.
-	 */
-	private async fileOwner(
-		runId: string,
-	): Promise<{ id: string; number: number } | null | undefined> {
-		const scope = await this.scopeOf(runId);
-		if (scope) return scope.incident;
-		const run = await this.prisma.investigation.findUnique({
+	private attachmentOwner(runId: string) {
+		return this.prisma.investigation.findUnique({
 			where: { id: runId },
 			select: { id: true },
 		});
-		return run ? null : undefined;
 	}
 
 	private async attachmentsOf(
 		runId: string,
-	): Promise<{ incident?: number; attachments: AttachmentItem[] } | null> {
-		const incident = await this.fileOwner(runId);
-		if (incident === undefined) return null;
+	): Promise<{ attachments: AttachmentItem[] } | null> {
+		if (!(await this.attachmentOwner(runId))) return null;
 		const rows = await this.prisma.attachment.findMany({
-			where: filesOf(runId, incident),
+			where: { investigationId: runId },
 			orderBy: { createdAt: "desc" },
 			take: ATTACHMENTS_LISTED,
 			select: {
@@ -1472,7 +1458,6 @@ export class GatewayService {
 			},
 		});
 		return {
-			...(incident ? { incident: incident.number } : {}),
 			attachments: rows.map((r) => ({
 				id: r.id,
 				name: r.name,
@@ -1484,10 +1469,9 @@ export class GatewayService {
 	}
 
 	private async attachmentOf(runId: string, id: string) {
-		const incident = await this.fileOwner(runId);
-		if (incident === undefined) return null;
+		if (!(await this.attachmentOwner(runId))) return null;
 		const row = await this.prisma.attachment.findFirst({
-			where: { id, ...filesOf(runId, incident) },
+			where: { id, investigationId: runId },
 			select: { id: true, name: true, mimeType: true, size: true },
 		});
 		if (!row) return null;

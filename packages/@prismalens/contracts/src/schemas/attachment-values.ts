@@ -8,8 +8,9 @@
  * ATTACHMENT_MAX_BYTES is accepted; the rest reach the agent as a link (#1024).
  */
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+export const ATTACHMENT_TEXT_MAX_BYTES = 256 * 1024;
 
-/** All files one thread, draft or incident holds together. */
+/** All files one thread or draft holds together. */
 export const ATTACHMENT_TOTAL_MAX_BYTES = 200 * 1024 * 1024;
 
 export const ATTACHMENT_IMAGE_TYPES = [

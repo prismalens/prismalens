@@ -139,12 +139,12 @@ runs.set("schedule", { id: check, other: s1.id });
 		{ method: "POST", body: {} },
 	);
 	await settled(first.investigationId);
-	const file = await pl.upload(`/incidents/${incident.id}/attachments`, "500s at 14:02", "log");
 	const again = await pl.api<{ investigationId: string }>(
 		`/incidents/${incident.id}/investigate`,
-		{ method: "POST", body: { attachments: [file.id] } },
+		{ method: "POST", body: {} },
 	);
 	await settled(again.investigationId);
+	const file = await pl.upload(`/threads/${again.investigationId}/attachments`, "500s at 14:02", "log");
 	runs.set("incident", {
 		id: again.investigationId,
 		other: first.investigationId,

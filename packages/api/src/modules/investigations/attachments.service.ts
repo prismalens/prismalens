@@ -26,7 +26,6 @@ import {
 import type { Prisma } from "@prismalens/database";
 import { fileTypeFromBuffer } from "file-type";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { TimelineService } from "../timeline/timeline.service.js";
 
 export function attachmentsDir(): string {
 	return homeTree.attachments();
@@ -69,7 +68,6 @@ function writeAttachment(id: string, bytes: Buffer): void {
 
 type Row = {
 	id: string;
-	incidentId: string | null;
 	name: string;
 	mimeType: string;
 	size: number;
@@ -79,7 +77,6 @@ type Row = {
 
 const toAttachment = (r: Row): Attachment => ({
 	id: r.id,
-	incidentId: r.incidentId,
 	name: r.name,
 	mimeType: r.mimeType,
 	size: r.size,
@@ -93,61 +90,7 @@ type ThreadOwner =
 
 @Injectable()
 export class AttachmentsService {
-	constructor(
-		private readonly prisma: PrismaService,
-		private readonly timeline: TimelineService,
-	) {}
-
-	async upload(incidentId: string, file: File): Promise<Attachment> {
-		const incident = await this.prisma.incident.findUnique({
-			where: { id: incidentId },
-			select: { id: true },
-		});
-		if (!incident)
-			throw new ORPCError("NOT_FOUND", {
-				message: `Incident ${incidentId} not found`,
-			});
-		const { bytes, mimeType, sha256 } = await this.accept(file);
-		const same = await this.prisma.attachment.findFirst({
-			where: { incidentId, sha256 },
-		});
-		if (same) {
-			// A row whose file went missing takes the bytes again rather than answering ENOENT forever.
-			writeAttachment(same.id, bytes);
-			return toAttachment(same);
-		}
-		const row = await this.store({ incidentId }, file, bytes, mimeType, sha256);
-		await this.timeline.create({
-			incidentId,
-			type: "custom",
-			title: `Attached ${row.name}`,
-			source: "user",
-			metadata: { attachmentId: row.id },
-		});
-		return toAttachment(row);
-	}
-
-	/** The ids as a job carries them; refuses one that is not this incident's. */
-	async forJob(incidentId: string, ids: string[]): Promise<JobAttachment[]> {
-		if (ids.length === 0) return [];
-		const rows = await this.prisma.attachment.findMany({
-			where: { incidentId, id: { in: ids } },
-		});
-		if (rows.length !== new Set(ids).size)
-			throw new ORPCError("BAD_REQUEST", {
-				message: "An attachment is not on this incident; attach it again.",
-			});
-		return asJob(rows, ids);
-	}
-
-	async read(incidentId: string, id: string): Promise<ServedAttachment> {
-		const row = await this.prisma.attachment.findFirst({
-			where: { id, incidentId },
-		});
-		if (!row)
-			throw new ORPCError("NOT_FOUND", { message: "No such attachment" });
-		return served(row);
-	}
+	constructor(private readonly prisma: PrismaService) {}
 
 	/** A thread's file before its run exists; the start claims it (#1020). */
 	uploadDraft(draftKey: string, file: File): Promise<Attachment> {
@@ -158,17 +101,15 @@ export class AttachmentsService {
 	async uploadForRun(investigationId: string, file: File): Promise<Attachment> {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: investigationId },
-			select: { incidentId: true, scheduleId: true },
+			select: { scheduleId: true },
 		});
 		if (!run)
 			throw new ORPCError("NOT_FOUND", {
 				message: `Thread ${investigationId} not found`,
 			});
-		if (run.incidentId) return this.upload(run.incidentId, file);
 		if (run.scheduleId)
 			throw new ORPCError("BAD_REQUEST", {
-				message:
-					"Files attach to an incident, and this run has no incident yet.",
+				message: "Files cannot be attached to a scheduled run.",
 			});
 		return this.uploadOwned({ investigationId }, file);
 	}
@@ -230,7 +171,7 @@ export class AttachmentsService {
 	): Promise<JobAttachment[]> {
 		if (ids.length === 0) return [];
 		const rows = await this.prisma.attachment.findMany({
-			where: { investigationId, incidentId: null, id: { in: ids } },
+			where: { investigationId, id: { in: ids } },
 		});
 		return asJob(rows, ids);
 	}
@@ -240,15 +181,11 @@ export class AttachmentsService {
 		id: string,
 	): Promise<ServedAttachment> {
 		const row = await this.prisma.attachment.findFirst({
-			where: { id, investigationId, incidentId: null },
+			where: { id, investigationId },
 		});
-		if (row) return served(row);
-		const run = await this.prisma.investigation.findUnique({
-			where: { id: investigationId },
-			select: { incidentId: true },
-		});
-		if (run?.incidentId) return this.read(run.incidentId, id);
-		throw new ORPCError("NOT_FOUND", { message: "No such attachment" });
+		if (!row)
+			throw new ORPCError("NOT_FOUND", { message: "No such attachment" });
+		return served(row);
 	}
 
 	private async uploadOwned(
@@ -257,7 +194,7 @@ export class AttachmentsService {
 	): Promise<Attachment> {
 		const { bytes, mimeType, sha256 } = await this.accept(file);
 		const same = await this.prisma.attachment.findFirst({
-			where: { ...owner, incidentId: null, sha256 },
+			where: { ...owner, sha256 },
 		});
 		if (same) {
 			writeAttachment(same.id, bytes);
@@ -267,14 +204,14 @@ export class AttachmentsService {
 	}
 
 	private async store(
-		owner: { incidentId: string } | ThreadOwner,
+		owner: ThreadOwner,
 		file: File,
 		bytes: Buffer,
 		mimeType: string,
 		sha256: string,
 	): Promise<Row> {
 		const held = await this.prisma.attachment.aggregate({
-			where: "incidentId" in owner ? owner : { ...owner, incidentId: null },
+			where: owner,
 			_sum: { size: true },
 		});
 		if ((held._sum.size ?? 0) + bytes.length > ATTACHMENT_TOTAL_MAX_BYTES)
@@ -335,11 +272,10 @@ function asJob(rows: Row[], ids: string[]): JobAttachment[] {
 	});
 }
 
-/** Who holds a draft's files: its key before the run exists, then the thread's run or incident. */
+/** A draft holds files by key until the thread claims them. */
 export interface DraftOwner {
 	draftKey: string | null;
 	investigationId: string | null;
-	incidentId: string | null;
 }
 
 /** The rows among `ids` this draft's owner holds (#1024); an id another owner holds is left out. */
@@ -352,8 +288,7 @@ export async function draftAttachmentRows(
 	if (owner.draftKey)
 		held.push({ draftKey: owner.draftKey, investigationId: null });
 	if (owner.investigationId)
-		held.push({ investigationId: owner.investigationId, incidentId: null });
-	if (owner.incidentId) held.push({ incidentId: owner.incidentId });
+		held.push({ investigationId: owner.investigationId });
 	if (!held.length || !ids.length) return [];
 	return prisma.attachment.findMany({
 		where: { id: { in: ids }, OR: held },

@@ -7,11 +7,9 @@
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
-	AttachmentSchema,
 	ChatIncidentSchema,
 	CloseIncidentSchema,
 	CreateIncidentSchema,
-	GetAttachmentSchema,
 	IdParamSchema,
 	IncidentQuerySchema,
 	IncidentSchema,
@@ -23,9 +21,7 @@ import {
 	InvestigationRefusalSchema,
 	MergeIncidentSchema,
 	paginatedResponseSchema,
-	ServedAttachmentSchema,
 	UpdateIncidentSchema,
-	UploadAttachmentSchema,
 } from "../schemas/index.js";
 
 export const incidentsContract = {
@@ -139,35 +135,6 @@ export const incidentsContract = {
 				message: "A run is working on this incident",
 			},
 		}),
-
-	/**
-	 * Attach a file for the agent, before the message or brief that carries it (R4.3)
-	 * POST /incidents/:id/attachments
-	 */
-	uploadAttachment: oc
-		.route({
-			method: "POST",
-			path: "/incidents/{id}/attachments",
-			summary: "Attach an image or a text file for the agent",
-			tags: ["incidents"],
-		})
-		.input(UploadAttachmentSchema)
-		.output(AttachmentSchema),
-
-	/**
-	 * The attached file's bytes
-	 * GET /incidents/:id/attachments/:attachmentId
-	 */
-	attachment: oc
-		.route({
-			method: "GET",
-			path: "/incidents/{id}/attachments/{attachmentId}",
-			summary: "Download an attached file",
-			tags: ["incidents"],
-			outputStructure: "detailed",
-		})
-		.input(GetAttachmentSchema)
-		.output(ServedAttachmentSchema),
 
 	/**
 	 * Resolve an incident

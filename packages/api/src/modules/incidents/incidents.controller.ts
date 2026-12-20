@@ -12,7 +12,6 @@ import {
 	INCIDENT_STATUS_SET_FROM,
 	incidentsContract,
 	isIncidentEnded,
-	placeAttachments,
 	toFiringAlert,
 	turnCutOf,
 } from "@prismalens/contracts";
@@ -36,7 +35,6 @@ import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
 import { IntegrationsService } from "../integrations/integrations.service.js";
-import { AttachmentsService } from "../investigations/attachments.service.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
@@ -135,7 +133,6 @@ export class IncidentsController {
 		private readonly dispatchService: DispatchService,
 		private readonly integrationsService: IntegrationsService,
 		private readonly harnessService: HarnessService,
-		private readonly attachments: AttachmentsService,
 		private readonly drafts: DraftsService,
 		private readonly references: ReferencesService,
 	) {}
@@ -295,14 +292,6 @@ export class IncidentsController {
 
 					refuseUnless("investigate", incident.status);
 					refuseIfMerged(incident);
-					const attachments = input.attachments?.length
-						? placeAttachments(
-								await this.attachments.forJob(input.id, input.attachments),
-								input.attachments,
-								input.attachmentsAt,
-							)
-						: [];
-
 					const choice = await this.requireReadyHarness(runChoice(input));
 
 					// A second click returns the running investigation instead of a second session on the user's quota (#637).
@@ -330,7 +319,6 @@ export class IncidentsController {
 						...(input.brief ? { brief: input.brief } : {}),
 						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 						...choice,
-						...(attachments.length ? { attachments } : {}),
 					});
 					// Only a stored job is a sent message: a failed admission keeps the draft (#1024).
 					if (jobId)
@@ -363,13 +351,6 @@ export class IncidentsController {
 					refuseIfMerged(incident);
 					if (!hasMessage(input))
 						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
-					const attachments = input.attachments?.length
-						? placeAttachments(
-								await this.attachments.forJob(input.id, input.attachments),
-								input.attachments,
-								input.attachmentsAt,
-							)
-						: [];
 					const choice = await this.requireReadyHarness(runChoice(input));
 					const context = await this.references.compose(input, {
 						threadId: null,
@@ -381,7 +362,7 @@ export class IncidentsController {
 							afterResolve: isIncidentEnded(incident.status),
 							triggerType: "manual",
 							kind: "chat",
-							title: (input.text || attachments[0]?.name || "").slice(0, 120),
+							title: input.text.slice(0, 120),
 							accessLevel: input.accessLevel ?? null,
 						})
 						.catch((error: unknown) =>
@@ -405,7 +386,6 @@ export class IncidentsController {
 						...choice,
 						chat: {
 							text: input.text,
-							...(attachments.length ? { attachments } : {}),
 							...(context ? { context } : {}),
 						},
 					});
@@ -425,16 +405,6 @@ export class IncidentsController {
 						queued: jobId !== null,
 					};
 				},
-			),
-
-			// POST /incidents/:id/attachments - A file for the agent (R4.3)
-			uploadAttachment: implement(incidentsContract.uploadAttachment).handler(
-				({ input }) => this.attachments.upload(input.id, input.file),
-			),
-
-			// GET /incidents/:id/attachments/:attachmentId
-			attachment: implement(incidentsContract.attachment).handler(({ input }) =>
-				this.attachments.read(input.id, input.attachmentId),
 			),
 
 			// POST /incidents/:id/resolve - Resolve an incident
