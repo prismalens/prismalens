@@ -21,6 +21,7 @@ import {
 	QUESTION_TIMEOUT_SETTING,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
+import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import {
 	ASK_USER,
 	AskConflict,
@@ -144,7 +145,9 @@ export class ToolAsksService {
 		const names = rows.map(({ name }) => `$${name}`).join(", ");
 		return this.dispatch.resumeInvestigation(
 			threadId,
-			`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
+			fromPerson(
+				`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
+			),
 			"queue",
 			"chat",
 		);
@@ -306,7 +309,7 @@ export class ToolAsksService {
 		if (!TERMINAL.has(run.status)) {
 			const state = this.dispatch.sendMessage(
 				threadId,
-				text,
+				fromPerson(text),
 				"queue",
 				[],
 				undefined,
@@ -316,6 +319,11 @@ export class ToolAsksService {
 			// The run ended between the read and the send: continue it instead.
 		}
 		if (!resume) return;
-		await this.dispatch.resumeInvestigation(threadId, text, "queue", "chat");
+		await this.dispatch.resumeInvestigation(
+			threadId,
+			fromPerson(text),
+			"queue",
+			"chat",
+		);
 	}
 }

@@ -20,16 +20,21 @@ import {
 	isWorkflowTerminal,
 	LIMIT_WINDOWS,
 	type LimitWindow,
+	MessagePartSchema,
+	PrInboundEventsSchema,
 	type RunFailure,
 	RunFailureSchema,
 	type WakeKind,
 } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { batchOf } from "../../infrastructure/dispatch/message-origin.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { StreamRelayService } from "../investigations/stream-relay.service.js";
 import { TREE_BRANCH, treeMessageText } from "../thread-tree/tree-text.js";
 import { registryFacts } from "./session.js";
+import type { Wake } from "./wakes.service.js";
 
 type Inbound = Extract<CanonicalEvent, { kind: "message_inbound" }>;
 export type InboundEntry = Pick<
@@ -51,6 +56,24 @@ export function wakeSource(kind: WakeKind): InboundSource {
 	if (kind === "cron") return "schedule";
 	if (kind === "pr_status" || kind === "pr_watch") return "pr";
 	return "wake";
+}
+
+/** A wake as its thread's agent gets it; a wake stored before its jobs had senders keeps its text. */
+export function wakeMessage(
+	wake: Pick<Wake, "id" | "kind" | "reason" | "payload">,
+): OutgoingMessage {
+	const kind = wakeSource(wake.kind);
+	const parts = MessagePartSchema.array().min(1).safeParse(wake.payload.parts);
+	if (parts.success) return batchOf(parts.data, "system");
+	const prs = PrInboundEventsSchema.safeParse(wake.payload.prEvents).data ?? [];
+	return {
+		text: wake.reason,
+		origin: {
+			kind,
+			id: wake.id,
+			...(prs.length === 1 && prs[0] ? { name: prs[0].pr.slice(0, 200) } : {}),
+		},
+	};
 }
 
 const modeOf = (v: unknown): FailureMode | undefined =>
@@ -154,14 +177,14 @@ export class InboxService implements OnModuleInit {
 	/** Tree messages queued for `threadId`, oldest first, as its agent reads them. */
 	async queuedTree(
 		threadId: string,
-	): Promise<Array<{ id: string; text: string }>> {
+	): Promise<Array<{ id: string } & OutgoingMessage>> {
 		const rows = await this.prisma.threadMessage.findMany({
 			where: { toId: threadId, state: "queued" },
 			orderBy: { createdAt: "asc" },
 		});
-		const out: Array<{ id: string; text: string }> = [];
+		const out: Array<{ id: string } & OutgoingMessage> = [];
 		for (const m of rows)
-			out.push({ id: m.id, text: await treeMessageText(this.prisma, m) });
+			out.push({ id: m.id, ...(await treeMessageText(this.prisma, m)) });
 		return out;
 	}
 

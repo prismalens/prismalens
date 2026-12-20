@@ -234,6 +234,7 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 				depth: 1,
 				title: "Look at the retry helper",
 				actionId: "66666666-6666-4666-8666-666666666666",
+				origin: { kind: "person" as const },
 			},
 		);
 		expect(job().thread.byAgent).toBe(true);

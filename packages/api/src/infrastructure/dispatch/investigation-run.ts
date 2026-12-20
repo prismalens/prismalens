@@ -94,6 +94,7 @@ import {
 	type StartedBy,
 	type SteerPort,
 	telemetryEndpointsFrom,
+	withSender,
 } from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
 import { enrichContext, Logger } from "@prismalens/logger";
@@ -150,6 +151,12 @@ import {
 	watchReceipt,
 	writeReceipt,
 } from "./harness-receipt.js";
+import {
+	fromSystem,
+	jobMessage,
+	openingOrigin,
+	senderOf,
+} from "./message-origin.js";
 import {
 	buildPreRunSnapshot,
 	type CopyTarget,
@@ -659,7 +666,7 @@ async function runJobInternal(
 				...((data.chat?.context ?? data.briefContext)
 					? { messageContext: data.chat?.context ?? data.briefContext }
 					: {}),
-				...(brief ? { brief } : {}),
+				...(brief ? { brief, origin: openingOrigin(data) } : {}),
 				onSession: (s) => keepSession(ports, runId, harness, s),
 			},
 			{ sink, store },
@@ -736,6 +743,7 @@ async function runJobInternal(
 							mode: "queue",
 							delivered: false,
 							text,
+							origin: openingOrigin(parsed.data),
 							attachments: attachments?.map((a) =>
 								AttachmentRefSchema.parse(a),
 							),
@@ -1144,6 +1152,7 @@ async function runFollowUp(
 ): Promise<InvestigationResult> {
 	const data = InvestigationJobDataSchema.parse(rawPayload);
 	const resume = data.resume as NonNullable<InvestigationJobData["resume"]>;
+	const said = jobMessage(resume);
 	const continuing = resume.kind === "continue";
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;
@@ -1230,9 +1239,10 @@ async function runFollowUp(
 			harness,
 			runtime,
 			secrets,
+			// A wake is refused even on a person's thread: the vendor's terms ask for a person (#1549).
 			resume.wakeId || data.unattended
 				? "alert"
-				: resume.restart
+				: resume.restart || said.origin.kind !== "person"
 					? startedByOf(data)
 					: "person",
 		);
@@ -1669,7 +1679,9 @@ async function runFollowUp(
 								}
 							: {}),
 					},
-					text: restartText ?? resume.text,
+					...(restartText
+						? fromSystem(restartText)
+						: { text: said.text, ...senderOf(said) }),
 					mode: resume.mode,
 					heads: workspace.repos.map((r) => ({ name: r.name, head: r.head })),
 					...(continuing
@@ -2230,6 +2242,8 @@ export function followUpNotDelivered(
 			...base,
 			seq,
 			text: resume.text,
+			...(resume.origin ? { origin: resume.origin } : {}),
+			...(resume.parts?.length ? { parts: resume.parts } : {}),
 			mode: resume.mode,
 			delivered: false,
 			// A wake's message stays tied to its incoming row, never a user line (#1101 category 10).
@@ -3680,7 +3694,7 @@ function restartFacts(
 		// A provider note never quotes the message (#1334 OBJ-013); a report turn quotes only a message it carries.
 		...(restart.cause !== "provider" &&
 		(resume.kind !== "continue" || resume.text !== CONTINUE_TEXT)
-			? { question: resume.text }
+			? { question: withSender(resume.text, jobMessage(resume)) }
 			: {}),
 		deniedAsks: [...new Set(denied)],
 		workspace,

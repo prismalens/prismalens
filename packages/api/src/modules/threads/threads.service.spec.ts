@@ -255,6 +255,7 @@ describe("ThreadsService (#1020)", () => {
 			depth: 1,
 			title: "Why did the canary pass?",
 			actionId: DRAFT,
+			origin: { kind: "person" as const },
 		});
 		const input = {
 			subject: { kind: "none" as const },
@@ -277,6 +278,7 @@ describe("ThreadsService (#1020)", () => {
 			depth: 1,
 			title: "Why did the canary pass?",
 			actionId: DRAFT,
+			origin: { kind: "person" as const },
 		});
 		const input = {
 			subject: { kind: "none" as const },

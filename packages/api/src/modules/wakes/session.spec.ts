@@ -58,12 +58,12 @@ describe("what a limit resume sends (#1024)", () => {
 				msg(1, "Why?"),
 				msg(2, "PrismaLens restarted.", { via: { harness: "codex", model: null, accessLevel: null, restart: { stoppedAt: "a", resumedAt: "b", by: "auto" } } }),
 			]),
-		).toEqual({ text: "Why?", delivers: [] });
+		).toEqual({ text: "Why?", parts: [{ origin: { kind: "person" }, text: "Why?" }], delivers: [] });
 	});
 
 	it("nothing when nobody wrote anything", () => {
 		expect(interruptedTurn([])).toBeNull();
-		expect(limitResumeText(null, undefined)).toBe(LIMIT_RESET_NOTE);
+		expect(limitResumeText(null, undefined)).toEqual({ text: LIMIT_RESET_NOTE, origin: { kind: "system" } });
 	});
 
 	it("a queued message a resume already carried is not sent again, though the resume named it only in delivers", () => {
@@ -73,7 +73,7 @@ describe("what a limit resume sends (#1024)", () => {
 				{ kind: "message_queued", ...base, seq: 1, messageId: id, text: "Then this." } as CanonicalEvent,
 				msg(2, "Resumed with: Then this.", { delivers: [id] }),
 			]),
-		).toEqual({ text: "Resumed with: Then this.", delivers: [id] });
+		).toEqual({ text: "Resumed with: Then this.", parts: [{ origin: { kind: "person" }, text: "Resumed with: Then this." }], delivers: [id] });
 	});
 
 	it("a resume line queued again after another failed compaction never repeats the text it carries", () => {
@@ -87,16 +87,13 @@ describe("what a limit resume sends (#1024)", () => {
 			{ kind: "message_queued", ...base, seq: 3, messageId: w2, text: first, delivers: [w1, q] },
 		] as CanonicalEvent[];
 		const turn = interruptedTurn(events);
-		expect(limitResumeText(turn, undefined)).toBe(first);
+		expect(limitResumeText(turn, undefined).text).toBe(first);
 		expect(new Set(turn?.delivers)).toEqual(new Set([w2, w1, q]));
 	});
 
 	it("a resume line already starting with the reset note gets no second note", () => {
-		expect(limitResumeText({ text: `${LIMIT_RESET_NOTE}
-
-Why?`, delivers: [] }, undefined)).toBe(`${LIMIT_RESET_NOTE}
-
-Why?`);
+		const text = `${LIMIT_RESET_NOTE}\n\nWhy?`;
+		expect(limitResumeText({ text, parts: [{ origin: { kind: "system" }, text }], delivers: [] }, undefined).text).toBe(text);
 	});
 
 	// The resume's own note differs from the one the queued line opens with, so a check on one note alone fails.
@@ -105,9 +102,10 @@ Why?`);
 		[PROVIDER_BACK_NOTE, UNBLOCKED_NOTE],
 		[UNBLOCKED_NOTE, LIMIT_RESET_NOTE],
 	])("limitResumeText adds no second note when the line already opens with %s", (opening, resumeNote) => {
+		const text = `${opening}\n\nWhy?`;
 		expect(
-			limitResumeText({ text: `${opening}\n\nWhy?`, delivers: [] }, undefined, resumeNote),
-		).toBe(`${opening}\n\nWhy?`);
+			limitResumeText({ text, parts: [{ origin: { kind: "system" }, text }], delivers: [] }, undefined, resumeNote).text,
+		).toBe(text);
 	});
 
 	it("a delivered queued message is not sent again", () => {
@@ -117,7 +115,7 @@ Why?`);
 				{ kind: "message_queued", ...base, seq: 1, messageId: id, text: "Queued." } as CanonicalEvent,
 				msg(2, "Queued.", { messageId: id }),
 			]),
-		).toEqual({ text: "Queued.", delivers: [id] });
+		).toEqual({ text: "Queued.", parts: [{ origin: { kind: "person" }, text: "Queued." }], delivers: [id] });
 	});
 
 	it("interruptedTurn returns an undelivered operator_message with messageId joined in event order with an earlier queued line, its delivers holding both ids in order", () => {
@@ -129,6 +127,10 @@ Why?`);
 		];
 		expect(interruptedTurn(events)).toEqual({
 			text: "Earlier queued.\n\nUndelivered op.",
+			parts: [
+				{ origin: { kind: "person" }, text: "Earlier queued." },
+				{ origin: { kind: "person" }, text: "Undelivered op." },
+			],
 			delivers: [qId, opId],
 		});
 	});
@@ -160,15 +162,25 @@ Why?`);
 		];
 		expect(interruptedTurn(events)).toEqual({
 			text: "Resumed and delivered.",
+			parts: [{ origin: { kind: "person" }, text: "Resumed and delivered." }],
 			delivers: [dId],
 		});
 	});
 
-	it("limitResumeText(turn, 'draft', LIMIT_RESET_NOTE, ['a', 'b']) is the note, the turn text, a, b, draft, joined by blank lines", () => {
-		const turn = { text: "Turn text.", delivers: ["x"] };
+	it("limitResumeText(turn, 'draft', LIMIT_RESET_NOTE, ['a', 'b']) is the note, the turn text, a, b, draft, joined by blank lines, each with its sender", () => {
+		const parts = [
+			{ origin: { kind: "person" as const }, text: "Turn text." },
+			{ origin: { kind: "child" as const, id: "c1", name: "db" }, text: "a" },
+			{ origin: { kind: "thread" as const, id: "t1", name: "api" }, text: "b" },
+		];
+		const [turnPart, ...carried] = parts;
 		expect(
-			limitResumeText(turn, "draft", LIMIT_RESET_NOTE, ["a", "b"]),
-		).toBe(`${LIMIT_RESET_NOTE}\n\nTurn text.\n\na\n\nb\n\ndraft`);
+			limitResumeText({ text: "Turn text.", parts: [turnPart!], delivers: ["x"] }, "draft", LIMIT_RESET_NOTE, carried),
+		).toEqual({
+			text: `${LIMIT_RESET_NOTE}\n\nTurn text.\n\na\n\nb\n\ndraft`,
+			origin: { kind: "system" },
+			parts: [{ origin: { kind: "system" }, text: LIMIT_RESET_NOTE }, ...parts, { origin: { kind: "person" }, text: "draft" }],
+		});
 	});
 
 	it("waits two minutes past a known reset, and stops after six blind retries", () => {

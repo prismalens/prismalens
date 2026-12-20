@@ -61,6 +61,7 @@ import {
 	FollowUpRefused,
 	type FollowUpSession,
 } from "../../infrastructure/dispatch/dispatch.service.js";
+import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import type { RootCauseCategory as DtoRootCauseCategory } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AskConflict, AskForbidden } from "../asks/asks.contract.js";
@@ -851,7 +852,7 @@ export class InvestigationsController {
 						const resumed = await this.dispatchService
 							.resumeInvestigation(
 								input.id,
-								input.text,
+								fromPerson(input.text),
 								input.mode,
 								kind,
 								attachments,
@@ -908,7 +909,7 @@ export class InvestigationsController {
 					const messageId = randomUUID();
 					let state = this.dispatchService.sendMessage(
 						input.id,
-						input.text,
+						fromPerson(input.text),
 						input.mode,
 						attachments,
 						input.kind,
@@ -919,7 +920,7 @@ export class InvestigationsController {
 						await clock.sleep(CANCEL_PUBLISH_RETRY_MS);
 						state = this.dispatchService.sendMessage(
 							input.id,
-							input.text,
+							fromPerson(input.text),
 							input.mode,
 							attachments,
 							input.kind,

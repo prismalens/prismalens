@@ -528,9 +528,14 @@ export class PendingActionsService {
 		ready: PendingAction[],
 	): Promise<Delivery> {
 		const reopen = (REOPENS as readonly string[]).includes(row.state);
-		const got = await this.io.deliver(row.callerId, this.outcomeText(row), {
-			reopen,
-		});
+		const got = await this.io.deliver(
+			row.callerId,
+			{
+				text: this.outcomeText(row),
+				origin: { kind: "system", id: row.requestId, name: row.tool },
+			},
+			{ reopen },
+		);
 		if (got.state !== "delivered" && ready.includes(row))
 			this.putOff.defer(row.id);
 		if (got.state === "later") {

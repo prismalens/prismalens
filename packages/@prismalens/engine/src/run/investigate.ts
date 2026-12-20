@@ -48,6 +48,8 @@ import {
 	type InvestigationKind,
 	type JobAttachment,
 	type JobMessageContext,
+	type MessageOrigin,
+	type MessagePart,
 	type OperatorMessageMode,
 	type PendingAsk,
 	PROVIDER_RETRY_ATTEMPTS,
@@ -98,6 +100,12 @@ import {
 } from "./handoff.js";
 import { opencodeUserConfig } from "./local-default.js";
 import {
+	commandOf,
+	type OutgoingMessage,
+	type Said,
+	withSender,
+} from "./origin.js";
+import {
 	type AutoReviewer,
 	abortOutcome,
 	askWindow,
@@ -113,7 +121,6 @@ import {
 	buildChatPrompt,
 	buildInvestigationPrompt,
 	COMMAND_LEAD,
-	commandLine,
 	investigationPromptParts,
 	type NewerRun,
 	newerRunNote,
@@ -276,6 +283,8 @@ export interface RunInvestigationOptions {
 	messageContext?: JobMessageContext;
 	/** The operator's brief: appended to the first prompt and recorded as its first message. */
 	brief?: string;
+	/** Who sent `brief`. */
+	origin?: MessageOrigin;
 	/** `chat`: `brief` is a person's message, the whole first turn; the run ends with no report (#673). */
 	kind?: InvestigationKind;
 	/** Appended to the prompt. Used by the registry admission script to provoke a write; never by the API. */
@@ -343,6 +352,10 @@ export interface RunInvestigationOptions {
 		/** Recorded on the follow-up's first message. */
 		via?: Extract<CanonicalEvent, { kind: "operator_message" }>["via"];
 		text: string;
+		/** Who sent `text`; the caller reads a job from before #1334 L12 through its envelope. */
+		origin?: MessageOrigin;
+		parts?: MessagePart[];
+		asSent?: boolean;
 		mode: OperatorMessageMode;
 		heads: { name: string; head: string }[];
 		/** `continue` takes a stopped run on to its report (R4.4); `chat` when absent. */
@@ -450,8 +463,7 @@ export interface SteerPort {
 }
 
 /** One operator message and the files that go with it (R4.3). */
-export interface SteerLine {
-	text: string;
+export interface SteerLine extends OutgoingMessage {
 	attachments?: JobAttachment[];
 	/** The id the API gave a queued line; its events carry it (#820). */
 	id?: string;
@@ -496,7 +508,7 @@ export function parseAgentCommands(update: unknown): AgentCommand[] | null {
 export function createSteerChannel(): {
 	port: SteerPort;
 	send(
-		text: string,
+		said: OutgoingMessage,
 		mode: OperatorMessageMode,
 		attachments?: JobAttachment[],
 		id?: string,
@@ -546,7 +558,10 @@ export function createSteerChannel(): {
 			if (!open || at < 0) return null;
 			const line = queue[at] as SteerLine;
 			if (text === null) queue.splice(at, 1);
-			else line.text = text;
+			else {
+				line.text = text;
+				delete line.parts;
+			}
 			// A line not yet recorded as queued is recorded as it now stands, or not at all.
 			if (unrecorded.has(line)) {
 				if (text === null) unrecorded.delete(line);
@@ -556,10 +571,12 @@ export function createSteerChannel(): {
 			}
 			return text === null ? "withdrawn" : "edited";
 		},
-		send(text, mode, attachments, id, context) {
+		send({ text, origin, parts }, mode, attachments, id, context) {
 			if (!open) return null;
 			const line: SteerLine = {
 				text,
+				origin,
+				...(parts?.length ? { parts } : {}),
 				...(attachments?.length ? { attachments } : {}),
 				...(id ? { id } : {}),
 				...(context ? { context } : {}),
@@ -1111,6 +1128,8 @@ function openingMessage(
 		undefined,
 		via,
 		opts.messageContext,
+		undefined,
+		opts,
 	);
 }
 
@@ -1690,6 +1709,8 @@ async function* sessionRun(
 					line.text,
 					refsOf(line.attachments),
 					line.context,
+					undefined,
+					line,
 				);
 		for (const c of opts.steer?.changes?.() ?? [])
 			yield adapter.messageChanged(c.id, c.text);
@@ -1783,6 +1804,8 @@ async function* sessionRun(
 				line.id,
 				undefined,
 				line.context,
+				undefined,
+				line,
 			);
 	};
 	const unsubscribe = opts.steer?.onNow((line) => {
@@ -2301,7 +2324,7 @@ async function* sessionRun(
 		 * before, and the command line is its own turn's only text block.
 		 */
 		const say = async function* (
-			line: string,
+			said: Said,
 			context: JobMessageContext | undefined,
 			attachments: JobAttachment[] | undefined,
 			frame: {
@@ -2315,14 +2338,17 @@ async function* sessionRun(
 			const before = frame.before ?? [];
 			const after = frame.after ?? [];
 			const wrap = frame.wrap ?? ((m: string) => m);
-			const command = commandLine(line);
+			const command = commandOf(said);
 			if (!command)
 				return yield* turn(
 					promptParts(
 						wrap(
 							[
 								...before,
-								withAddendum(markPlaces(line, attachments), context),
+								withAddendum(
+									withSender(markPlaces(said.text, attachments), said),
+									context,
+								),
 								...after,
 							].join("\n\n"),
 						),
@@ -2420,20 +2446,25 @@ async function* sessionRun(
 						line.id,
 						undefined,
 						line.context,
+						undefined,
+						line,
 					),
 				);
 			let commandSent = false;
 			const flush = async function* (command: SteerLine | null) {
 				for (const l of held) yield record(l, true);
 				const said = held.map((l) =>
-					withAddendum(markPlaces(l.text, l.attachments), l.context),
+					withAddendum(
+						withSender(markPlaces(l.text, l.attachments), l),
+						l.context,
+					),
 				);
 				const files = [...held, ...(command ? [command] : [])].flatMap(
 					(l) => l.attachments ?? [],
 				);
 				held = [];
 				return command
-					? yield* say(command.text, command.context, files, {
+					? yield* say(command, command.context, files, {
 							before: said,
 							beforeCommand: () => {
 								commandSent = true;
@@ -2443,7 +2474,7 @@ async function* sessionRun(
 					: yield* turn(promptParts(said.join("\n\n"), files, linkOpts()));
 			};
 			for (const [at, line] of lines.entries()) {
-				if (!commandLine(line.text)) {
+				if (!commandOf(line)) {
 					held.push(line);
 					continue;
 				}
@@ -2460,6 +2491,9 @@ async function* sessionRun(
 		};
 
 		let outcome: TurnEnd;
+		// Another thread's brief already opens with who started this one (`startedByLine`).
+		const briefSender =
+			opts.origin?.kind === "thread" ? undefined : opts.origin;
 		// A compaction can fail on a usage limit: the line waits as queued, so a later resume still sends it.
 		const lineId =
 			opts.resume?.messageId ??
@@ -2473,6 +2507,7 @@ async function* sessionRun(
 				refsOf(opts.resume.attachments),
 				opts.resume.context,
 				opts.resume.delivers,
+				opts.resume,
 			);
 		const compacted = opts.resume?.compact
 			? yield* compactTurn(opts.resume.compact)
@@ -2505,9 +2540,10 @@ async function* sessionRun(
 				),
 				opts.resume.context,
 				opts.resume.delivers,
+				opts.resume,
 			);
 			// A resumed command's receipt is its own turn's, never a lead prompt's before it.
-			const resumedCommand = !!commandLine(line);
+			const resumedCommand = !!commandOf(opts.resume);
 			yield resumedCommand ? resumed : carry(resumed);
 			const seed = (said: string) =>
 				kind === "continue"
@@ -2518,7 +2554,7 @@ async function* sessionRun(
 							modeName,
 						});
 			carrying = !!missed;
-			outcome = yield* say(line, opts.resume.context, attachments, {
+			outcome = yield* say(opts.resume, opts.resume.context, attachments, {
 				before: [
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
@@ -2546,8 +2582,8 @@ async function* sessionRun(
 				opts.onReopen?.(reopen);
 			}
 		} else if (opts.kind === "chat") {
-			const message = opts.brief?.trim() ?? "";
-			outcome = yield* say(message, opts.messageContext, opts.attachments, {
+			const opening = { text: opts.brief?.trim() ?? "", origin: briefSender };
+			outcome = yield* say(opening, opts.messageContext, opts.attachments, {
 				wrap: (said) =>
 					buildChatPrompt(opts.context, said, {
 						noNetwork,
@@ -2569,6 +2605,8 @@ async function* sessionRun(
 					undefined,
 					opened(undefined),
 					opts.messageContext,
+					undefined,
+					opts,
 				);
 			outcome = yield* turn(
 				promptParts(
@@ -2581,7 +2619,7 @@ async function* sessionRun(
 						// A schedule's check prompt already holds its brief (#979); a `/report` brief rides here.
 						((brief || opts.messageContext?.addendum) &&
 						!opts.context.check?.brief
-							? `\n\n${withAddendum(markPlaces(brief ?? "", opts.attachments), opts.messageContext).trim()}`
+							? `\n\n${withAddendum(brief ? withSender(markPlaces(brief, opts.attachments), { text: brief, origin: briefSender }) : "", opts.messageContext).trim()}`
 							: "") +
 						(opts.promptSuffix ? `\n\n${opts.promptSuffix}` : ""),
 					opts.attachments,

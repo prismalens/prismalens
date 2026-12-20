@@ -8,6 +8,7 @@
  * GitHub through the subscription poll; every admitted turn run by the fake agent. Time is a
  * fake `Date` that jumps to the next due instant (`Replay`), so only the turns cost real time.
  */
+import { partsOf } from "@prismalens/contracts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -207,8 +208,9 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 				where: { investigationId: id, event: { contains: '"kind":"operator_message"' } },
 				select: { event: true },
 			})
-		).map((e) => String((JSON.parse(e.event) as { text?: string }).text ?? ""));
-		const fired = (prompt: string) => said.filter((t) => t.includes(`Scheduled: ${prompt}\n${prompt}`)).length;
+		).flatMap((e) => partsOf(JSON.parse(e.event)));
+		const fired = (prompt: string) =>
+			said.filter((p) => p.origin.kind === "schedule" && p.origin.name === prompt && p.text === prompt).length;
 		expect(CRONS.map(([, prompt]) => fired(prompt))).toEqual([
 			fires((t) => t.getMinutes() % 30 === 0),
 			fires((t) => t.getMinutes() === 10 && t.getHours() % 2 === 0),

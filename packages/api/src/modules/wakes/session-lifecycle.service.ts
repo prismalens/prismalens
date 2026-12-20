@@ -25,6 +25,7 @@ import {
 	type ThreadSession,
 	usageWindowState,
 } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { classifyFailure, parseReset, retryDelayMs } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
@@ -36,10 +37,14 @@ import {
 	type FollowUpSession,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
+	fromPerson,
+	fromSystem,
+} from "../../infrastructure/dispatch/message-origin.js";
+import {
 	followUpBlockedReason,
 	InvestigationsService,
 } from "../investigations/investigations.service.js";
-import { InboxService, wakeSource } from "./inbox.service.js";
+import { InboxService, wakeMessage, wakeSource } from "./inbox.service.js";
 import {
 	type AgentSessionFacts,
 	compactCommandOf,
@@ -539,7 +544,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			) {
 				const state = this.dispatch.sendMessage(
 					row.id,
-					wake.reason,
+					wakeMessage(wake),
 					"queue",
 					[],
 					undefined,
@@ -553,7 +558,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			}
 			return;
 		}
-		await this.resume(wake, row, now, wake.reason, "chat", {}, "wake");
+		await this.resume(wake, row, now, wakeMessage(wake), "chat", {}, "wake");
 	}
 
 	/**
@@ -589,7 +594,7 @@ export class SessionLifecycleService implements OnModuleInit {
 					// The text read under the lock: a rebuild may have rewritten it (OBJ-033).
 					const state = this.dispatch.sendMessage(
 						row.id,
-						fresh.reason,
+						wakeMessage(fresh),
 						"queue",
 						[],
 						undefined,
@@ -609,7 +614,7 @@ export class SessionLifecycleService implements OnModuleInit {
 				return;
 			}
 			if (seen === "queued") return;
-			await this.resume(fresh, row, at, fresh.reason, "chat", {}, "wake");
+			await this.resume(fresh, row, at, wakeMessage(fresh), "chat", {}, "wake");
 		});
 	}
 
@@ -680,11 +685,11 @@ export class SessionLifecycleService implements OnModuleInit {
 			isBlockedMode(typeof mode === "string" ? mode : null) &&
 			!!turn &&
 			!lastTurnRan(events);
-		const text = limitResumeText(
+		const said = limitResumeText(
 			turn,
 			draft,
 			unread ? "" : resumeNoteFor(mode),
-			inbox.map((m) => m.text),
+			inbox,
 		);
 		const kind = continuableRun({
 			kind: row.kind,
@@ -709,7 +714,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			wake,
 			row,
 			now,
-			text,
+			said,
 			kind,
 			session,
 			asked ? "retry" : "limit_reset",
@@ -756,7 +761,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			wake,
 			row,
 			now,
-			`/${command}`,
+			fromSystem(`/${command}`),
 			"chat",
 			{ compact: { command, only: true } },
 			"idle_compact",
@@ -796,7 +801,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		wake: Wake,
 		row: ThreadRow,
 		now: Date,
-		text: string,
+		said: OutgoingMessage,
 		kind: "chat" | "continue",
 		session: FollowUpSession,
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
@@ -814,7 +819,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			// The admission ends the wake in its own transaction: nothing after it can admit twice.
 			await this.dispatch.resumeInvestigation(
 				row.id,
-				text,
+				said,
 				"queue",
 				kind,
 				[],
@@ -916,7 +921,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			);
 		return this.dispatch.resumeInvestigation(
 			id,
-			`/${command}`,
+			fromPerson(`/${command}`),
 			"queue",
 			"chat",
 			[],

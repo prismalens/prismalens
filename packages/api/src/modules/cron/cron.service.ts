@@ -12,9 +12,11 @@ import {
 	type CronCreateInput,
 	type CronJob,
 	type CronLimits,
+	type MessagePart,
 	ThreadSettingsSchema,
 } from "@prismalens/contracts";
 import type { CronJob as CronJobRow } from "@prismalens/database";
+import { commandLine } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -93,6 +95,17 @@ export function cronView(row: CronJobRow): CronJob {
 /** The text one fire delivers: its name, then the agent's own prompt. */
 export const fireText = (job: Pick<CronJobRow, "name" | "prompt">) =>
 	`Scheduled: ${job.name}\n${job.prompt}`;
+
+/**
+ * The due jobs one wake carries, oldest first. A slash command only runs as its exact text,
+ * so a command job rides alone and the jobs after it wait for the next wake.
+ */
+export function batchOfJobs<J extends { prompt: string }>(
+	due: readonly J[],
+): J[] {
+	const at = due.findIndex((j) => commandLine(j.prompt));
+	return due.slice(0, at < 0 ? undefined : Math.max(at, 1));
+}
 
 interface CronWakeJob {
 	id: string;
@@ -294,10 +307,11 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			});
 			if (wake?.state === "pending" && wake.payload.sentTo !== undefined)
 				return;
-			const jobs = await tx.cronJob.findMany({
+			const due = await tx.cronJob.findMany({
 				where: { investigationId: threadId, pendingSince: { not: null } },
 				orderBy: { pendingSince: "asc" },
 			});
+			const jobs = batchOfJobs<CronJobRow>(due);
 			const carried: CronWakeJob[] = jobs.map((j) => ({
 				id: j.id,
 				since: (j.pendingSince as Date).toISOString(),
@@ -315,12 +329,25 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 					});
 				return;
 			}
+			const parts = jobs.map(
+				(j): MessagePart => ({
+					origin: { kind: "schedule", id: j.id, name: j.name.slice(0, 200) },
+					text: j.prompt,
+				}),
+			);
 			await this.wakes.schedule(
 				threadId,
 				"cron",
 				open?.at ?? now,
-				jobs.map(fireText).join("\n\n"),
-				{ from: "cron", jobs: carried, units: jobs.length },
+				parts.map((p) => p.text).join("\n\n"),
+				{
+					from: "cron",
+					jobs: carried,
+					units: jobs.length,
+					parts,
+					// The inbox line names each job; the agent is told by the message's own header.
+					summary: jobs.map(fireText).join("\n\n"),
+				},
 				1,
 				tx,
 			);

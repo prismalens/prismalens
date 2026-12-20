@@ -6,8 +6,9 @@ import type { CanonicalEvent, InterruptCause } from "./investigation.js";
 import { INVESTIGATION_REPORT_BRANCH } from "./investigation-values.js";
 import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
+import { withoutStartedByLine } from "./thread-tree-values.js";
 import type { IndexAuthor, IndexEntry, RailMark } from "./thread-window.js";
-import { deliveryEnvelope } from "./transcript-fold.js";
+import { authorOf, deliveryEnvelope, partsOf } from "./transcript-fold.js";
 
 /** Each turn's summary supersedes its previous status. A call proves a connection before the summary arrives. */
 export function toolConnectionOf(event: CanonicalEvent) {
@@ -184,19 +185,26 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 					e.via.restart.stoppedAt,
 				];
 			{
+				const author = authorOf(e);
 				// A delivery is read before the preview cuts it: no envelope reaches the rail.
-				const env = deliveryEnvelope(e.text);
-				if (env?.from === "thread")
+				const parts = partsOf(e);
+				const text = parts.map((p) => p.text).join(" ");
+				if (author === "thread")
 					return [
 						key,
 						"thread",
 						null,
-						preview(`${env.name}: ${env.text}`),
+						preview(
+							`${parts[0]?.origin.name ?? "A thread"}: ${withoutStartedByLine(text)}`,
+						),
 						e.ts,
 						null,
 					];
-				if (env?.from === "outcome")
-					return [key, "system", null, preview(env.title), e.ts, null];
+				if (author === "system") {
+					const env = deliveryEnvelope(text);
+					const said = env?.from === "outcome" ? env.title : text;
+					return [key, "system", null, preview(said), e.ts, null];
+				}
 			}
 			return [key, "you", null, preview(e.text), e.ts, null];
 		case "agent_step": {
@@ -285,22 +293,6 @@ export function stopMark(mode: FailureMode): RailMark {
 	}
 }
 
-/** Resume causes whose message PrismaLens wrote; a `compact` resume carries the user's own words. */
-const SYSTEM_CAUSES = new Set([
-	"limit",
-	"retry",
-	"idle_compact",
-	"wake",
-	"skip",
-]);
-
-/** PrismaLens wrote this message (a restart, a limit's resume, a wake), so it is never the user's (#1193). */
-export function systemWritten(
-	e: Extract<CanonicalEvent, { kind: "operator_message" }>,
-): boolean {
-	return !!e.via?.restart || SYSTEM_CAUSES.has(e.via?.cause ?? "");
-}
-
 /** The events a seed may carry: every range a `turn_set_aside` names stays out (#1334 L3-03). */
 export function withoutSetAside<E extends CanonicalEvent>(
 	events: readonly E[],
@@ -316,7 +308,7 @@ export function withoutSetAside<E extends CanonicalEvent>(
 
 /** Who opens a turn, when the event does; null when it does not start one. */
 export function turnAuthorOf(e: CanonicalEvent): IndexAuthor | null {
-	if (e.kind === "operator_message") return systemWritten(e) ? "system" : "you";
+	if (e.kind === "operator_message") return authorOf(e);
 	if (e.kind === "thread_message" && e.direction === "received")
 		return "thread";
 	return null;

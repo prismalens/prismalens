@@ -10,6 +10,7 @@ import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenari
 import { TreeIo } from "../thread-tree/tree-io.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
+import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4209 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -669,7 +670,7 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		const treeIo = pl.resolve<TreeIo>(TreeIo)!;
 		expect(treeIo).toBeDefined();
 
-		const delivery = await treeIo.deliver(threadId, "child result for settled parent", {
+		const delivery = await treeIo.deliver(threadId, fromPerson("child result for settled parent"), {
 			reopen: true,
 		});
 

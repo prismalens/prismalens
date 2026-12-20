@@ -30,6 +30,7 @@ import { client } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { senderName } from "@/lib/sender";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
 import { rowSettleable, rowSettled } from "@/lib/thread-status";
@@ -92,7 +93,8 @@ export function settlePreviewLine(p: SettlePreview): string {
 export function transcriptText(events: readonly CanonicalEvent[]): string {
 	const lines: string[] = [];
 	for (const e of events) {
-		if (e.kind === "operator_message") lines.push(`You: ${e.text}`);
+		if (e.kind === "operator_message")
+			lines.push(`${senderName(e)}: ${e.text}`);
 		else if (e.kind === "agent_step" && e.text?.trim())
 			lines.push(`Agent: ${e.text.trim()}`);
 	}

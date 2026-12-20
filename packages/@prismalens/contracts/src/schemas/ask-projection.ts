@@ -7,6 +7,7 @@
  */
 import type { AskAnswer, AskClosedOutcome, PendingAsk } from "./asks.js";
 import type { CanonicalEvent } from "./investigation.js";
+import { withEditedText } from "./transcript-fold.js";
 
 export interface ProjectedAsk {
 	ask: PendingAsk;
@@ -94,7 +95,7 @@ export function queuedLeftWaiting(events: readonly CanonicalEvent[]): Queued[] {
 		if (e.kind === "message_queued") open.set(e.messageId, e);
 		else if (e.kind === "message_edited") {
 			const q = open.get(e.messageId);
-			if (q) open.set(e.messageId, { ...q, text: e.text });
+			if (q) open.set(e.messageId, withEditedText(q, e.text));
 		} else if (
 			e.kind === "message_withdrawn" ||
 			(e.kind === "operator_message" && e.messageId)

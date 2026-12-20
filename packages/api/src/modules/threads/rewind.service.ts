@@ -4,10 +4,10 @@
 import { randomUUID } from "node:crypto";
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import {
+	authorOf,
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	CONVERSATION_BRANCHES,
-	deliveryEnvelope,
 	INVESTIGATION_REPORT_BRANCH,
 	InvestigationJobDataSchema,
 	type JobMessageContext,
@@ -43,6 +43,7 @@ import {
 	type RelayMessage,
 	runEventsTopic,
 } from "../../infrastructure/dispatch/event-bus.js";
+import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { forkSource } from "../investigations/fork-source.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
@@ -230,12 +231,7 @@ export class RewindService {
 	): Promise<RewindBlock | null> {
 		if (!canWrite) return "view-only";
 		const e = m.event;
-		if (
-			e.kind !== "operator_message" ||
-			deliveryEnvelope(e.text) ||
-			e.via?.restart ||
-			e.via?.cause
-		)
+		if (e.kind !== "operator_message" || authorOf(e) !== "you" || e.via?.cause)
 			return "not-yours";
 		if (await this.running(t)) return "running";
 		if (queuedOf(rows).length) return "queued";
@@ -720,10 +716,15 @@ export class RewindService {
 			)
 			.catch(() => undefined);
 		try {
+			// An agent's edit is that thread's message, never the user's.
 			const said =
 				by.kind === "thread"
-					? await senderLine(this.prisma, by.id, text)
-					: text;
+					? await treeMessageText(this.prisma, {
+							fromId: by.id,
+							toId: t.id,
+							text,
+						})
+					: fromPerson(text);
 			const ok = await this.dispatch.admitHeld(
 				t.id,
 				said,
@@ -1284,15 +1285,6 @@ function queuedOf(rows: Row[]): string[] {
 		}
 	}
 	return [...queued];
-}
-
-/** An agent's edit reads as that thread's message, never the user's. */
-function senderLine(
-	prisma: PrismaService,
-	fromId: string,
-	text: string,
-): Promise<string> {
-	return treeMessageText(prisma, { fromId, text });
 }
 
 type MarkerBody =

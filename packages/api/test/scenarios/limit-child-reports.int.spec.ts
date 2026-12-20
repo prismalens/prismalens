@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { partsOf } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { LIMIT_RESET_NOTE } from "../../src/modules/wakes/session.js";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
@@ -59,10 +60,11 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 	};
 	const inbound = async (id: string) =>
 		(await events(id)).filter((e): e is Event & Inbound => e.kind === "message_inbound");
-	const said = async (id: string) =>
-		(await events(id)).flatMap((e) =>
-			e.kind === "operator_message" && e.delivered === true ? [e.text as string] : [],
-		);
+	/** Each delivered message that holds another thread's words, as its parts. */
+	const reports = async (id: string) =>
+		(await events(id))
+			.flatMap((e) => (e.kind === "operator_message" && e.delivered === true ? [partsOf(e as never)] : []))
+			.filter((parts) => parts.some((p) => p.origin.kind === "child"));
 
 	it.each([{ restart: false }, { restart: true }])(
 		"limit-with-child-reports (restart: $restart): three reports by message wait while Limited, then reach the starter once each, in order, on resume",
@@ -102,7 +104,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			expect((await queued()).map((m) => [m.id, m.state])).toEqual(waiting.map((e) => [e.messageId, "queued"]));
 			expect(await pl.investigation(id)).toMatchObject({ status: "failed", endReason: "limited" });
 			expect((await events(id)).filter((e) => e.kind === "resumed")).toHaveLength(0);
-			expect((await said(id)).filter((t) => t.includes("[Message from "))).toEqual([]);
+			expect(await reports(id)).toEqual([]);
 			expect((await session(id)).limit).toMatchObject({ mode: "usage_limit" });
 
 			if (restart) {
@@ -123,14 +125,14 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			expect(all.filter((e) => e.kind === "resumed")).toHaveLength(1);
 			expect(all.filter((e) => e.kind === "usage_limit")).toHaveLength(1);
 			// One resume line carries the three reports, oldest first; no report reaches the agent twice.
-			const lines = (await said(id)).filter((t) => t.includes("[Message from "));
+			const lines = await reports(id);
 			expect(lines).toHaveLength(1);
-			const order = ["Check the database pool", "Check the api retries", "Check the cache"].map((who) =>
-				lines[0]?.indexOf(`[Message from ${who} (`),
-			);
-			expect(order.every((i) => (i ?? -1) > 0)).toBe(true);
-			expect([...order].sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual(order);
-			expect(lines[0]?.startsWith(LIMIT_RESET_NOTE)).toBe(true);
+			expect(lines[0]?.filter((p) => p.origin.kind === "child").map((p) => p.origin.name)).toEqual([
+				"Check the database pool",
+				"Check the api retries",
+				"Check the cache",
+			]);
+			expect(lines[0]?.[0]).toEqual({ origin: { kind: "system" }, text: LIMIT_RESET_NOTE });
 			const delivered = (await inbound(id)).filter((e) => e.state === "delivered");
 			expect(delivered.map((e) => e.messageId)).toEqual(waiting.map((e) => e.messageId));
 			expect(delivered.map((e) => e.line)).toEqual(["Delivered", "Delivered", "Delivered"]);
@@ -139,7 +141,7 @@ describe("Limited while a message waits (#1101 category 17 item 9)", () => {
 			const liveTree = await treeService();
 			await liveTree.tick();
 			await liveTree.tick();
-			expect((await said(id)).filter((t) => t.includes("[Message from "))).toHaveLength(1);
+			expect(await reports(id)).toHaveLength(1);
 		},
 		180_000,
 	);

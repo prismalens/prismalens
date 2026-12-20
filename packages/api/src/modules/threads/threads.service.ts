@@ -9,6 +9,7 @@ import type {
 	AutoPause,
 	Investigation as InvestigationView,
 	JobAttachment,
+	MessageOrigin,
 	RunChoice,
 	SettledState,
 	SettleResponse,
@@ -126,6 +127,8 @@ export interface TreePlacement {
 	title: string;
 	/** The pending action that started it: a retried start finds this thread again. */
 	actionId: string;
+	/** Who wrote the opening message: the thread that started this one, or the person who forked it. */
+	origin: MessageOrigin;
 	/** The commit or ref each repo is checked out at; absent takes the default branch. */
 	at?: (repo: { url: string }) => string | undefined;
 	/** Text the agent receives after the message: a fork's summary, a fix thread's evidence (#1176). */
@@ -438,6 +441,7 @@ export class ThreadsService {
 						{
 							incidentId: null,
 							threadId: id,
+							origin: tree?.origin ?? { kind: "person" },
 							thread,
 							...(tree?.rootId === null
 								? { startedBy: "person" as const }

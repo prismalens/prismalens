@@ -218,10 +218,10 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 
 		const wakes = await prisma.threadWake.findMany({ where: { investigationId: id, kind: "cron" } });
 		expect(wakes.map((w) => ({ state: w.state, reason: w.reason }))).toEqual([
-			{ state: "done", reason: "Scheduled: one shot\nVerify the fix once" },
+			{ state: "done", reason: "Verify the fix once" },
 		]);
 		expect(await turnEnded(id)).toEqual(ANSWERED);
-		expect(await heard(id)).toEqual(["Scheduled: one shot\nVerify the fix once"]);
+		expect(await heard(id)).toEqual(["Verify the fix once"]);
 	}, 90_000);
 
 	it("a weekly cron job whose next fire is ahead survives the settle pass and fires at nextAt", async () => {
@@ -245,7 +245,7 @@ describe("auto-settle leaves outstanding work to deliver (#1334)", () => {
 
 		expect((await prisma.cronJob.findUnique({ where: { id: job.id } }))?.lastFiredAt).toEqual(nextAt);
 		expect(await turnEnded(id)).toEqual(ANSWERED);
-		expect(await heard(id)).toEqual(["Scheduled: weekly review\nReview the week"]);
+		expect(await heard(id)).toEqual(["Review the week"]);
 	}, 90_000);
 
 	it("a live PR subscription survives the settle pass, stays active and its failing check reaches the thread", async () => {

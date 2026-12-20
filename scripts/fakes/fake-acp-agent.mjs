@@ -484,7 +484,7 @@ function run() {
 				"{{from}}",
 				[
 					...prompt.matchAll(
-						/\[Message from [^\]]*\((\/threads\/[0-9a-f-]{36})\)\]/g,
+						/^\[From [^\]]*\((\/threads\/[0-9a-f-]{36})\), (?:a|another) thread[^\]]*\]$/gm,
 					),
 				].at(-1)?.[1] ?? "starter",
 			)

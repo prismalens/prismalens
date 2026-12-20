@@ -162,6 +162,7 @@ async function alertRun(title: string) {
 	await pl.resolve<DispatchService>(DispatchService)!.addInvestigationJob({
 		incidentId: incident.id,
 		threadId: id,
+		origin: { kind: "system" },
 		startedBy: "alert",
 	});
 	const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
