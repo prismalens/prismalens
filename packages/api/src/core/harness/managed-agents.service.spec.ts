@@ -86,7 +86,7 @@ describe("ManagedAgentsService", () => {
 		await service.offer("codex");
 		const op = service.start("codex", "1.2.3");
 		expect(op.id).toEqual(expect.any(String));
-		expect(installs.install).toHaveBeenCalledWith("codex", "1.2.3", expect.any(AbortSignal));
+		expect(installs.install).toHaveBeenCalledWith("codex", "1.2.3", expect.any(AbortSignal), expect.any(Function), undefined);
 		expect(service.status()).toEqual([expect.objectContaining({ agent: "codex", id: op.id, phase: "downloading" })]);
 	});
 

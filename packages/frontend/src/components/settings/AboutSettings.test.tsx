@@ -139,6 +139,12 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 const managed = vi.hoisted(() => ({ jobs: [] as unknown[] }));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
 	useManagedJobs: () => managed.jobs,
+	useAgentUpdates: () => ({
+		list: { data: { rows: [] }, isError: false },
+		apply: {},
+		cancel: {},
+		rollback: {},
+	}),
 }));
 
 vi.mock("@/hooks/use-operator", () => ({

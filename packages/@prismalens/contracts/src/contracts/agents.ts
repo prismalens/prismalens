@@ -11,7 +11,16 @@ const offer = z.object({
 	source: z.enum(["npm", "vendor"]),
 	size: z.number().optional(),
 });
-const operation = z.object({ agent, id: z.string(), version: z.string() });
+const half = z.enum(["cli", "adapter"]);
+const change = z.object({
+	agent,
+	/** The half `version` names; the agent's own program when absent. */
+	target: half.optional(),
+	version: z.string(),
+	/** The other half's version, when the two change together. */
+	pair: z.string().optional(),
+});
+const operation = change.extend({ id: z.string() });
 const outcome = operation.extend({
 	kind: z.literal("agent-install"),
 	destination: z.literal("agent-settings"),
@@ -20,7 +29,13 @@ const outcome = operation.extend({
 	reason: z.string().optional(),
 });
 const job = operation.extend({
-	phase: z.enum(["downloading", "checking", "cancelling", "finished"]),
+	phase: z.enum([
+		"downloading",
+		"checking",
+		"waiting",
+		"cancelling",
+		"finished",
+	]),
 	outcome: outcome.optional(),
 });
 export type AgentInstallOutcome = z.infer<typeof outcome>;
@@ -33,8 +48,30 @@ const copy = z.object({
 });
 const target = z.object({
 	agent,
-	target: z.enum(["cli", "adapter"]).optional(),
+	target: half.optional(),
 });
+const swap = z.object({ active: z.string(), previous: z.string() });
+const rollback = swap.extend({
+	/** The other half, when it rolls back in the same step. */
+	pair: swap.optional(),
+});
+const updateRow = z.object({
+	agent,
+	target: half,
+	active: z.string(),
+	update: z
+		.object({
+			version: z.string(),
+			pair: z.string().optional(),
+			/** Why PrismaLens supports this release only partly. */
+			note: z.string().optional(),
+		})
+		.nullable(),
+	/** A newest release that only a newer PrismaLens can run. */
+	needsApp: z.string().nullable(),
+	rollback: rollback.nullable(),
+});
+export type AgentUpdateRow = z.infer<typeof updateRow>;
 const maintenance = (action: "rollback" | "repair" | "remove") =>
 	oc.route({
 		method: "POST",
@@ -44,6 +81,25 @@ const maintenance = (action: "rollback" | "repair" | "remove") =>
 	});
 
 export const agentsContract = {
+	updates: {
+		list: oc
+			.route({
+				method: "POST",
+				path: "/agents/updates/list",
+				summary: "List updates and rollbacks for installed agent copies",
+				tags: ["agents"],
+			})
+			.output(z.object({ rows: z.array(updateRow) })),
+		apply: oc
+			.route({
+				method: "POST",
+				path: "/agents/updates/apply",
+				summary: "Update one installed agent copy",
+				tags: ["agents"],
+			})
+			.input(change)
+			.output(operation),
+	},
 	managed: {
 		program: oc
 			.route({
@@ -57,7 +113,7 @@ export const agentsContract = {
 		rollback: maintenance("rollback")
 			.input(
 				target.extend({
-					expected: z.object({ active: z.string(), previous: z.string() }),
+					expected: rollback,
 				}),
 			)
 			.output(z.object({})),

@@ -5,10 +5,17 @@ import { randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { ORPCError } from "@orpc/nest";
-import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
+import { needsNewerClient } from "@prismalens/agent-host";
+import type { ComponentId } from "@prismalens/config";
+import {
+	HARNESS_IDS,
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/config/harness";
 import type {
 	AgentInstallJob,
 	AgentInstallOutcome,
+	AgentUpdateRow,
 } from "@prismalens/contracts";
 import { Subject } from "rxjs";
 import * as clock from "../clock.js";
@@ -16,14 +23,20 @@ import { SettingsService } from "../settings/settings.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
 import { AgentInstallService } from "./agent-install.service.js";
-import { changeAgentProgram, isAgentProgramChanging } from "./agent-use.js";
+import { type Half, offerRollback, offerUpdate } from "./agent-offers.js";
+import {
+	changeAgentProgram,
+	changeAgentProgramWhenIdle,
+	isAgentProgramChanging,
+} from "./agent-use.js";
 import { HarnessService } from "./harness.service.js";
 
-type Attempt = {
-	agent: Exclude<HarnessId, "local">;
-	id: string;
-	version: string;
+type Target = AgentUpdateRow["target"];
+type Change = Omit<AgentInstallOutcome, "occurredAt" | "result" | "reason">;
+type Attempt = Omit<Change, "kind" | "destination"> & {
+	component: ComponentId;
 	controller: AbortController;
+	waiting?: boolean;
 	outcome?: AgentInstallOutcome;
 };
 
@@ -33,6 +46,8 @@ export class ManagedAgentsService {
 	readonly outcomes = this.settled.asObservable();
 	private readonly offered = new Map<HarnessId, string>();
 	private readonly attempts = new Map<HarnessId, Attempt>();
+	/** Releases whose check found a protocol this PrismaLens doesn't speak. */
+	private readonly needsApp = new Set<string>();
 	constructor(
 		private readonly channels: AgentChannels,
 		private readonly installs: AgentInstallService,
@@ -62,9 +77,11 @@ export class ManagedAgentsService {
 		agent: HarnessId,
 		action: "rollback" | "repair" | "remove",
 		target: "cli" | "adapter" = "cli",
-		expected?: { active: string; previous: string },
+		expected?: NonNullable<AgentUpdateRow["rollback"]>,
 	) {
-		const component = this.components(agent)[target];
+		const halves = this.components(agent);
+		const component = halves[target];
+		const other = target === "cli" ? halves.adapter : halves.cli;
 		if (!component)
 			throw new ORPCError("BAD_REQUEST", {
 				message: "This agent has no managed adapter.",
@@ -77,11 +94,17 @@ export class ManagedAgentsService {
 		return changeAgentProgram(agent, async () => {
 			try {
 				if (action === "rollback")
-					await this.installs.rollback(component, expected);
+					await this.installs.rollback(
+						component,
+						expected,
+						expected?.pair && other
+							? { component: other, expected: expected.pair }
+							: undefined,
+					);
 				else await this.installs[action](component);
 				if (
-					action === "remove" &&
-					target === "cli" &&
+					(action === "rollback" ||
+						(action === "remove" && target === "cli")) &&
 					this.attempts.get(agent)?.outcome
 				)
 					this.attempts.delete(agent);
@@ -129,20 +152,96 @@ export class ManagedAgentsService {
 	status(): AgentInstallJob[] {
 		return Array.from(
 			this.attempts.values(),
-			({ controller, ...job }): AgentInstallJob => ({
+			({ controller, waiting, component, ...job }): AgentInstallJob => ({
 				...job,
 				phase: job.outcome
 					? "finished"
 					: controller.signal.aborted
 						? "cancelling"
-						: this.installs.phase(job.agent) === "checking"
-							? "checking"
-							: "downloading",
+						: waiting
+							? "waiting"
+							: this.installs.phase(component) === "checking"
+								? "checking"
+								: "downloading",
 			}),
 		);
 	}
 
-	start(agent: HarnessId, version: string) {
+	/** With update checks off this reads only what is on disk, so a rollback stays offered. */
+	async updates() {
+		const checking = await this.channels.refresh();
+		if (checking) await this.installs.refresh();
+		const compat = await this.installs.compatibility();
+		const rows = await Promise.all(
+			HARNESS_IDS.map(async (agent): Promise<AgentUpdateRow[]> => {
+				const { managed, legacy } = HARNESS_REGISTRY[agent];
+				if (!managed || managed.deferInstall || legacy) return [];
+				const cli = await this.installs.versions(managed.cli);
+				const adapter = managed.adapter
+					? await this.installs.versions(managed.adapter)
+					: null;
+				const row = (target: Target, self: Half, other: Half | null) => {
+					if (!self.active) return [];
+					const offers = checking
+						? offerUpdate(compat, self, other, (component, version) =>
+								this.needsApp.has(`${component}@${version}`),
+							)
+						: { update: null, needsApp: null };
+					const rollback = offerRollback(compat, self, other);
+					return offers.update || offers.needsApp || rollback
+						? [{ agent, target, active: self.active, ...offers, rollback }]
+						: [];
+				};
+				const program = row("cli", cli, adapter);
+				const bridge = adapter ? row("adapter", adapter, cli) : [];
+				// One pair is one update, listed under the agent.
+				const pair = program[0]?.update;
+				return [
+					...program,
+					...bridge.flatMap((item) => {
+						if (!pair?.pair || item.update?.version !== pair.pair) return item;
+						return item.rollback ? { ...item, update: null } : [];
+					}),
+				];
+			}),
+		);
+		return { rows: rows.flat() };
+	}
+
+	async update({
+		agent,
+		target = "cli",
+		version,
+		pair,
+	}: Pick<Change, "agent" | "target" | "version" | "pair">) {
+		const { rows } = await this.updates();
+		const offered = rows.find(
+			(row) => row.agent === agent && row.target === target,
+		)?.update;
+		if (offered?.version !== version || offered.pair !== pair)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "Check the available version and try again.",
+			});
+		this.refuseBusy(agent);
+		const halves = this.components(agent);
+		const [component, other] =
+			target === "cli"
+				? [halves.cli, halves.adapter]
+				: [halves.adapter, halves.cli];
+		if (!component)
+			throw new ORPCError("BAD_REQUEST", {
+				message: "This agent has no managed adapter.",
+			});
+		return this.begin(
+			{ agent, target, version, ...(pair ? { pair } : {}) },
+			component,
+			{
+				...(pair && other ? { pair: { component: other, version: pair } } : {}),
+			},
+		);
+	}
+
+	private refuseBusy(agent: HarnessId) {
 		if (isAgentProgramChanging(agent))
 			throw new ORPCError("CONFLICT", {
 				message:
@@ -153,6 +252,10 @@ export class ManagedAgentsService {
 			throw new ORPCError("CONFLICT", {
 				message: "This agent is already downloading.",
 			});
+	}
+
+	start(agent: HarnessId, version: string) {
+		this.refuseBusy(agent);
 		const cli = HARNESS_REGISTRY[agent].managed?.cli;
 		if (!cli || this.offered.get(agent) !== version)
 			throw new ORPCError("BAD_REQUEST", {
@@ -163,10 +266,26 @@ export class ManagedAgentsService {
 		const select = this.harness.prepareManagedSelection(cli, () =>
 			settings.resetSince(generation),
 		);
-		const operation = { agent: cli, version, id: randomUUID() };
-		const attempt = { ...operation, controller: new AbortController() };
-		this.attempts.set(agent, attempt);
-		void this.run(attempt, select);
+		return this.begin({ agent, version }, cli, { select });
+	}
+
+	private begin(
+		change: Omit<Change, "kind" | "destination" | "id">,
+		component: ComponentId,
+		options: {
+			/** Points the agent at the new copy; an update leaves the person's choice alone. */
+			select?: () => Promise<boolean>;
+			pair?: { component: ComponentId; version: string };
+		},
+	) {
+		const operation = { ...change, id: randomUUID() };
+		const attempt: Attempt = {
+			...operation,
+			component,
+			controller: new AbortController(),
+		};
+		this.attempts.set(change.agent, attempt);
+		void this.run(attempt, options);
 		return operation;
 	}
 
@@ -175,35 +294,60 @@ export class ManagedAgentsService {
 		if (current?.id === id && !current.outcome) current.controller.abort();
 	}
 
-	private async run(attempt: Attempt, select: () => Promise<boolean>) {
-		const { agent, version, id, controller } = attempt;
+	private async run(
+		attempt: Attempt,
+		{ select, pair }: Parameters<ManagedAgentsService["begin"]>[2],
+	) {
+		const { component, controller, waiting: _, ...operation } = attempt;
+		const { agent, version } = operation;
 		let result: AgentInstallOutcome["result"] = "installed";
 		let reason: string | undefined;
 		let installed = false;
 		try {
-			await this.installs.install(agent, version, controller.signal);
+			await this.installs.install(
+				component,
+				version,
+				controller.signal,
+				(activate) => {
+					attempt.waiting = true;
+					return changeAgentProgramWhenIdle(
+						agent,
+						() => {
+							attempt.waiting = false;
+							return activate();
+						},
+						controller.signal,
+					);
+				},
+				pair,
+			);
 			installed = true;
-			if (!(await select())) reason = "Agent selection unchanged.";
+			if (select && !(await select())) reason = "Agent selection unchanged.";
 		} catch (error) {
 			if (controller.signal.aborted && !installed) result = "cancelled";
 			else {
 				result = "failed";
+				const tooNew =
+					error instanceof AgentInstallError &&
+					error.code === "qualification" &&
+					needsNewerClient(String(error.cause));
+				if (tooNew) this.needsApp.add(`${component}@${version}`);
 				reason = installed
 					? "Installed, but couldn't select this copy. Check the agent in Settings."
-					: error instanceof AgentInstallError &&
-							["qualification", "integrity", "version", "archive"].includes(
-								error.code,
-							)
-						? "This copy didn't pass verification."
-						: "Couldn't download this copy.";
+					: tooNew
+						? "It needs a newer PrismaLens. Update PrismaLens first."
+						: error instanceof AgentInstallError &&
+								["qualification", "integrity", "version", "archive"].includes(
+									error.code,
+								)
+							? "This copy didn't pass verification."
+							: "Couldn't download this copy.";
 			}
 		}
 		attempt.outcome = {
 			kind: "agent-install",
 			destination: "agent-settings",
-			agent,
-			version,
-			id,
+			...operation,
 			occurredAt: clock.date().toISOString(),
 			result,
 			reason,

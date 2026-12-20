@@ -52,6 +52,15 @@ const distribution = z.object({
 	version: z.string().regex(/^\d[\w.+-]*$/),
 	distribution: z.object({ binary: z.record(z.string(), z.unknown()) }),
 });
+const ADAPTERS = "@prismalens/agent-adapters";
+type AdapterManifest = pacote.Manifest & {
+	prismalens?: { adapters?: Record<string, string> };
+};
+function adapterVendor(component: ComponentId) {
+	return Object.values(HARNESS_REGISTRY).find(
+		(row) => row.managed?.adapter === component,
+	)?.adapterPackage;
+}
 const registry = z.object({ agents: z.array(z.unknown()).min(1) });
 
 async function cacheJson(dir: string, name: string, value: unknown) {
@@ -157,6 +166,23 @@ export class AgentChannels {
 		};
 	}
 
+	private async npm() {
+		return {
+			...(await npmOptions(this.options.registry)),
+			cache: join(this.cache, "npm"),
+			retry: { retries: 0 },
+			timeout: 15000,
+			packumentCache: new Map<string, pacote.Packument>(),
+		};
+	}
+
+	private async packument(name: string) {
+		return pacote.packument(name, {
+			...(await this.npm()),
+			fullMetadata: true,
+		});
+	}
+
 	private async offer(
 		component: ComponentId,
 		pin?: string,
@@ -165,13 +191,7 @@ export class AgentChannels {
 	): Promise<Offer | null> {
 		const { channel } = managedComponents[component];
 		if (channel.kind === "acp-registry") return this.archive(channel.id, pin);
-		const options = {
-			...(await npmOptions(this.options.registry)),
-			cache: join(this.cache, "npm"),
-			retry: { retries: 0 },
-			timeout: 15000,
-			packumentCache: new Map<string, pacote.Packument>(),
-		};
+		const options = await this.npm();
 		const artifact = (
 			name: string,
 			manifest: Pick<pacote.Manifest, "version" | "dist">,
@@ -189,21 +209,14 @@ export class AgentChannels {
 			};
 		};
 		if (channel.kind === "adapters") {
-			const vendor = Object.values(HARNESS_REGISTRY).find(
-				(row) => row.managed?.adapter === component,
-			)?.adapterPackage;
+			const vendor = adapterVendor(component);
 			if (!vendor) return null;
-			const name = "@prismalens/agent-adapters";
-			const { versions } = await pacote.packument(name, {
-				...options,
-				fullMetadata: true,
-			});
+			const name = ADAPTERS;
+			const { versions } = await this.packument(name);
 			for (const key of Object.keys(versions).sort(
 				(left, right) => compareVersions(right, left) ?? 0,
 			)) {
-				const manifest = versions[key] as pacote.Manifest & {
-					prismalens?: { adapters?: Record<string, string> };
-				};
+				const manifest = versions[key] as AdapterManifest;
 				const version = manifest.prismalens?.adapters?.[vendor];
 				if (
 					version &&
@@ -262,6 +275,32 @@ export class AgentChannels {
 	newest(component: ComponentId, active?: string) {
 		return this.offer(component, undefined, active);
 	}
+
+	/** Releases newer than `active`, newest first, so a broken newest has something to fall back to. */
+	async newer(component: ComponentId, active: string): Promise<string[]> {
+		const { channel } = managedComponents[component];
+		const newest = (await this.newest(component, active))?.version;
+		const published: (string | undefined)[] = [newest];
+		// The ACP registry lists one version of each agent.
+		if (channel.kind !== "acp-registry") {
+			const { versions, "dist-tags": tags } = await this.packument(
+				channel.kind === "npm" ? channel.package : ADAPTERS,
+			);
+			const vendor = adapterVendor(component);
+			for (const manifest of Object.values(versions) as AdapterManifest[]) {
+				if (manifest.deprecated) continue;
+				if (channel.kind === "adapters")
+					published.push(vendor && manifest.prismalens?.adapters?.[vendor]);
+				else if (isNewer(tags[channel.distTag] ?? "", manifest.version))
+					published.push(manifest.version);
+			}
+		}
+		return [...new Set(published)]
+			.filter((version) => version !== undefined)
+			.filter((version) => isNewer(version, active))
+			.sort((left, right) => compareVersions(right, left) ?? 0);
+	}
+
 	async resolve(component: ComponentId, version: string, baseline = false) {
 		const found = await this.offer(component, version, undefined, baseline);
 		if (!found) throw new AgentInstallError("unavailable");

@@ -199,7 +199,12 @@ export function UpdatesRow({ about }: { about: About }) {
 	const { managesPairing: host } = useOperator();
 	const save = useMutation({
 		...orpc.settings.update.prefs.mutationOptions(),
-		onSuccess: (next) => queryClient.setQueryData(aboutKey(), next),
+		onSuccess: (next) => {
+			queryClient.setQueryData(aboutKey(), next);
+			void queryClient.invalidateQueries({
+				queryKey: orpc.agents.updates.key(),
+			});
+		},
 	});
 	const idleBlocked = idleInstallBlocked(about);
 	const value = updatesValue(about);
@@ -211,11 +216,13 @@ export function UpdatesRow({ about }: { about: About }) {
 					? "Only the computer running PrismaLens can change this."
 					: about.update.disabledBy
 						? `${about.update.disabledBy} turns the check off`
-						: about.channel === "electron"
-							? "Notify me checks for releases without downloading them."
-							: idleBlocked
-								? `Install when idle: ${blockedWords(idleBlocked)}`
-								: "Installs never interrupt a run"
+						: value === "idle" && !idleBlocked
+							? "PrismaLens installs when no run is live. Agents wait for you to update them."
+							: about.channel === "electron"
+								? "Notify me checks for releases without downloading them."
+								: idleBlocked
+									? `Install when idle: ${blockedWords(idleBlocked)}`
+									: "Installs never interrupt a run"
 			}
 			testId="about-updates-row"
 		>
