@@ -16,6 +16,7 @@
  *   report (the job summary). REAL_DEMO_PORT (default 3111).
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	existsSync,
@@ -27,7 +28,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { eventsOf, eventually } from "./journeys/lib.mjs";
+import { ended, eventsOf, eventually } from "./journeys/lib.mjs";
 import { findTarball, openPackedTarget } from "./journeys/targets/packed.mjs";
 import { targetGuard } from "./lib/target-guard.mjs";
 import { threadPath } from "./lib/thread-paths.mjs";
@@ -122,11 +123,11 @@ export function costOf(events, price) {
 	let reported = 0;
 	let reportedAny = false;
 	for (const e of events) {
-		if (e.kind !== "branch_done") continue;
-		input += e.usage?.input_tokens ?? 0;
-		output += e.usage?.output_tokens ?? 0;
-		if (typeof e.total_cost_usd === "number") {
-			reported += e.total_cost_usd;
+		if (e.kind !== "turn_usage") continue;
+		input += e.usage.inputTokens ?? 0;
+		output += e.usage.outputTokens ?? 0;
+		if (e.usage.cost?.currency === "USD") {
+			reported += e.usage.cost.amount;
 			reportedAny = true;
 		}
 	}
@@ -187,15 +188,16 @@ async function connectHosts(app, hosts) {
 }
 
 /**
- * Lets the run go on: approves each permission ask the thread raises, once, until it ends.
+ * Lets the run go on: approves each permission ask the thread raises, once, until it ends. A run it
+ * can't follow to its end is stopped first, so no later run shares the machine with it.
  * @param {Target} app @param {string} id @param {{ approvals: number }} counts
  */
 async function runToEnd(app, id, counts) {
 	const run = await eventually(
 		async () => {
 			const { asks } = await app.api("/threads/asks");
-			for (const { ask, ended } of asks) {
-				if (ended || ask.threadId !== id || ask.kind !== "permission") continue;
+			for (const { ask, ended: over } of asks) {
+				if (over || ask.threadId !== id || ask.kind !== "permission") continue;
 				await app
 					.api(`${threadPath(id)}/asks/${ask.askId}`, {
 						method: "POST",
@@ -215,15 +217,54 @@ async function runToEnd(app, id, counts) {
 			}
 			return app.api(threadPath(id));
 		},
-		(r) => !["pending", "running"].includes(r.status),
+		ended,
 		`thread ${id} to end`,
 		app.runTimeoutMs,
-	).catch(() => {
-		throw new Error(
-			`the run did not end within ${app.runTimeoutMs / 60_000} minutes`,
-		);
+	).catch(async (error) => {
+		await stopRun(app, id);
+		// The timeout's own message carries the whole thread record.
+		throw error.message.startsWith("timed out after")
+			? new Error(
+					`the run did not end within ${app.runTimeoutMs / 60_000} minutes`,
+				)
+			: error;
 	});
 	return run;
+}
+
+/** A cancel can answer while the run is still stopping, so this waits for the end. @param {Target} app @param {string} id */
+async function stopRun(app, id) {
+	try {
+		await app.api(`${threadPath(id)}/cancel`, { method: "POST" });
+		await eventually(
+			() => app.api(threadPath(id)),
+			ended,
+			`thread ${id} to stop`,
+			60_000,
+		);
+	} catch (error) {
+		log(`thread ${id} may still be running: ${error.message.slice(0, 200)}`);
+	}
+}
+
+/**
+ * Runs the agent's test itself: a completed thread doesn't say the test passed. The agent wrote this
+ * code, so it gets no environment beyond what Node needs.
+ * @param {Target} app @param {string} id @param {string} file
+ */
+function runAgentTest(app, id, file) {
+	assert.ok(app.workspace, "the target names no workspace");
+	const { PATH, SystemRoot } = process.env;
+	const ran = spawnSync(process.execPath, ["--test", file], {
+		cwd: join(app.workspace, "worktrees", `pl-${id}`),
+		env: { PATH, ...(SystemRoot ? { SystemRoot } : {}) },
+		timeout: 60_000,
+		stdio: "ignore",
+	});
+	if (ran.status !== 0)
+		throw new Error(
+			`the agent's own test does not pass: ${ran.error?.message ?? `exit ${ran.status}`}`,
+		);
 }
 
 /** @param {Target} app @param {string} id @param {any} command */
@@ -240,11 +281,11 @@ async function git(app, id, command) {
  * One agent on one host: thread, change and test, commit, push, pull request, then cleanup.
  * @param {Target} app @param {Agent} agent @param {Host} host @param {string} repositoryId
  */
-async function demo(app, agent, host, repositoryId) {
+export async function demo(app, agent, host, repositoryId) {
 	const started = Date.now();
 	const branch = branchName(started, agent.id, host.id);
 	const stem = `nightly/${branch.split("/")[1]}`;
-	/** @type {{ agent: string, host: string, ok: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string }} */
+	/** @type {{ agent: string, host: string, ok: boolean, pr?: string, approvals?: number, seconds?: number, cost?: ReturnType<typeof costOf>, error?: string, leftBranch?: boolean }} */
 	const row = {
 		agent: `${agent.id} (${agent.model})`,
 		host: host.id,
@@ -289,6 +330,7 @@ async function demo(app, agent, host, repositoryId) {
 			[`${stem}.js`, `${stem}.test.js`],
 			`the agent's change holds ${JSON.stringify(preview.files)}`,
 		);
+		runAgentTest(app, id, `${stem}.test.js`);
 		await git(app, id, { action: "branch", branch, push: false });
 		// The revision names the branch too, so the commit reviews the files again on the new one.
 		const { preview: onBranch } = await git(app, id, {
@@ -342,11 +384,38 @@ async function demo(app, agent, host, repositoryId) {
 			(closed) => log(`cleaned ${host.id} ${branch} (closed ${closed.length})`),
 			(e) => {
 				row.ok = false;
+				row.leftBranch = true;
 				row.error = `${row.error ?? ""} cleanup failed: ${e.message}`.trim();
 			},
 		);
 	}
 	return row;
+}
+
+/**
+ * One wire line as a failure log shows it: what happened, never text. Workflow logs are public, and
+ * the wire holds a private repository's source and the agent's output.
+ * @param {string} line
+ */
+export function wireLine(line) {
+	try {
+		const { t, d, m } = JSON.parse(line);
+		const { method, params, error } = JSON.parse(m);
+		const u = params?.update ?? params?.toolCall;
+		return [
+			t,
+			d,
+			method ?? "response",
+			u?.sessionUpdate,
+			u?.kind,
+			u?.status,
+			error && `error ${error.code}`,
+		]
+			.filter((v) => v !== undefined)
+			.join(" ");
+	} catch {
+		return "unreadable line";
+	}
 }
 
 /** The end of a failed run's ACP wire, so the log names what the agent last did. @param {Target} app @param {string} id */
@@ -357,7 +426,28 @@ function explain(app, id) {
 	if (!wire || !existsSync(wire)) return;
 	const lines = readFileSync(wire, "utf8").trimEnd().split("\n");
 	log(`its ACP wire: ${lines.length} lines; last 12:`);
-	for (const l of lines.slice(-12)) log(`  ${l.slice(0, 400)}`);
+	for (const l of lines.slice(-12)) log(`  ${wireLine(l)}`);
+}
+
+/**
+ * A free model can go silent mid-turn; one fresh thread is its second chance. An attempt that left its
+ * branch behind gets none, so the report still says so.
+ * @param {Agent} agent @param {() => ReturnType<typeof demo>} attempt
+ */
+export async function withRetry(agent, attempt) {
+	const row = await attempt();
+	if (row.ok || row.leftBranch || agent.price !== null) return row;
+	log(`retrying ${agent.id}/${row.host} once`);
+	return { ...(await attempt()), retried: true };
+}
+
+/**
+ * Takes the test accounts' secrets out of `env`, which the app and its agents inherit.
+ * @param {NodeJS.ProcessEnv} env
+ */
+export function dropCredentials(env) {
+	for (const name of Object.keys(env))
+		if (name.startsWith("E2E_")) delete env[name];
 }
 
 /** Closes and deletes what a run that died left behind. @param {Host[]} hosts */
@@ -380,6 +470,7 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 		if (!key) throw new Error("E2E_ANTHROPIC_API_KEY is not set");
 		process.env.ANTHROPIC_API_KEY = key;
 	}
+	dropCredentials(process.env);
 	await sweep(hosts);
 	// The app's git sees only this config: a commit identity and no credential helper, so every
 	// push and request authenticates with the token saved in Sources, as on a fresh machine.
@@ -419,13 +510,7 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 		});
 		log(`OK   ${host.id}: demo-shop cloned as ${repo.id}`);
 		for (const agent of agents) {
-			// A free model can go silent mid-turn; one fresh thread is its second chance.
-			let row = await demo(app, agent, host, repo.id);
-			if (!row.ok && agent.price === null) {
-				log(`retrying ${agent.id}/${host.id} once`);
-				row = { ...(await demo(app, agent, host, repo.id)), retried: true };
-			}
-			rows.push(row);
+			rows.push(await withRetry(agent, () => demo(app, agent, host, repo.id)));
 		}
 	}
 	const md = report(rows);

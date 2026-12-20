@@ -140,10 +140,15 @@ export function gitlab({ token, group, repo = "demo-shop" }) {
 			}));
 		},
 		async branches() {
-			const list = await api(
-				`${r}/repository/branches?per_page=100&search=${encodeURIComponent(`^${BRANCH_PREFIX}`)}`,
-			);
-			return list.map((/** @type {any} */ b) => b.name);
+			/** @type {string[]} */
+			const names = [];
+			for (let page = 1; ; page++) {
+				const list = await api(
+					`${r}/repository/branches?per_page=100&page=${page}&search=${encodeURIComponent(`^${BRANCH_PREFIX}`)}`,
+				);
+				names.push(...list.map((/** @type {any} */ b) => b.name));
+				if (list.length < 100) return names;
+			}
 		},
 		async closePr(pr) {
 			await api(`${r}/merge_requests/${pr.number}`, {
@@ -191,10 +196,15 @@ export function bitbucket({ token, email, workspace, repo = "demo-shop" }) {
 		},
 		async branches() {
 			const q = encodeURIComponent(`name ~ "${BRANCH_PREFIX}"`);
-			const page = await api(`${r}/refs/branches?pagelen=100&q=${q}`);
-			return page.values
-				.map((/** @type {any} */ b) => b.name)
-				.filter((/** @type {string} */ n) => n.startsWith(BRANCH_PREFIX));
+			/** @type {string[]} */
+			const names = [];
+			for (let page = 1; ; page++) {
+				const list = await api(
+					`${r}/refs/branches?pagelen=100&page=${page}&q=${q}`,
+				);
+				names.push(...list.values.map((/** @type {any} */ b) => b.name));
+				if (!list.next) return names.filter((n) => n.startsWith(BRANCH_PREFIX));
+			}
 		},
 		async closePr(pr) {
 			await api(`${r}/pullrequests/${pr.number}/decline`, { method: "POST" });

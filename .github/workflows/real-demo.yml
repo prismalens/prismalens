@@ -69,7 +69,6 @@ jobs:
         env:
           REAL_DEMO_AGENTS: ${{ inputs.agents || 'opencode' }}
           REAL_DEMO_HOSTS: ${{ inputs.hosts || 'github,gitlab,bitbucket' }}
-          REAL_DEMO_REPORT: ${{ github.step_summary }}
           E2E_ANTHROPIC_API_KEY: ${{ secrets.E2E_ANTHROPIC_API_KEY }}
           E2E_GITHUB_TOKEN: ${{ secrets.E2E_GITHUB_TOKEN }}
           E2E_GITLAB_TOKEN: ${{ secrets.E2E_GITLAB_TOKEN }}
@@ -81,4 +80,4 @@ jobs:
         run: |
           opencode --version
           claude --version
-          node scripts/real-demo.mjs "$RUNNER_TEMP/tarballs"
+          REAL_DEMO_REPORT="$GITHUB_STEP_SUMMARY" node scripts/real-demo.mjs "$RUNNER_TEMP/tarballs"
