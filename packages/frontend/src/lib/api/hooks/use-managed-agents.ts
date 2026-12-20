@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessId } from "@prismalens/config/harness";
-import type { AgentInstallJob } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { agentFacts } from "@/lib/agent-facts";
@@ -98,40 +97,24 @@ export function useManagedInstall(
 	};
 }
 
-/** Settings → About: what each installed copy can update or roll back to. Host only. */
-export function useAgentUpdates(jobs: AgentInstallJob[]) {
+/** What each installed copy can update or roll back to. Host only. */
+export function useAgentUpdates() {
 	const client = useQueryClient();
 	const host = useHarnessSettings().data?.canEditRuntime;
-	const api = orpc.agents;
+	const api = orpc.agents.updates;
+	const completed = useManagedJobs()
+		.map((job) => job.outcome?.id ?? "")
+		.join("");
 	const list = useQuery({
-		...api.updates.list.queryOptions(),
+		...api.list.queryOptions(),
 		enabled: !!host,
 		retry: false,
 		staleTime: 0,
 	});
-	const completed = jobs.map((job) => job.outcome?.id ?? "").join();
 	useEffect(() => {
-		if (completed)
-			void client.invalidateQueries({ queryKey: api.updates.key() });
+		if (completed) void client.invalidateQueries({ queryKey: api.key() });
 	}, [api, client, completed]);
-	const refresh = () =>
-		Promise.all([
-			client.invalidateQueries({ queryKey: api.key() }),
-			client.invalidateQueries({ queryKey: harnessKeys.status() }),
-		]);
-	const apply = useMutation({
-		...api.updates.apply.mutationOptions(),
-		onSettled: refresh,
-	});
-	const cancel = useMutation({
-		...api.managed.cancel.mutationOptions(),
-		onSettled: refresh,
-	});
-	const rollback = useMutation({
-		...api.managed.rollback.mutationOptions(),
-		onSettled: refresh,
-	});
-	return { list, apply, cancel, rollback };
+	return list;
 }
 
 export function useAgentProgram(agent: HarnessId) {
@@ -159,8 +142,18 @@ export function useAgentProgram(agent: HarnessId) {
 			client.invalidateQueries({
 				queryKey: api.program.queryKey({ input: { agent } }),
 			}),
+			client.invalidateQueries({ queryKey: orpc.agents.updates.key() }),
 			client.invalidateQueries({ queryKey: harnessKeys.status() }),
 		]);
+	const updates = useAgentUpdates();
+	const apply = useMutation({
+		...orpc.agents.updates.apply.mutationOptions(),
+		onSettled: () =>
+			Promise.all([
+				refresh(),
+				client.invalidateQueries({ queryKey: api.status.key() }),
+			]),
+	});
 	const rollback = useMutation({
 		...api.rollback.mutationOptions(),
 		onSettled: refresh,
@@ -174,5 +167,5 @@ export function useAgentProgram(agent: HarnessId) {
 		onSuccess: () => client.invalidateQueries({ queryKey: api.status.key() }),
 		onSettled: refresh,
 	});
-	return { program, rollback, repair, remove, install };
+	return { program, updates, apply, rollback, repair, remove, install };
 }

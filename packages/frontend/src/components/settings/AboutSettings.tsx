@@ -3,7 +3,7 @@
 
 import type { About, UpdateChannel } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useLocation } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { ExternalLink, FolderOpen } from "lucide-react";
 import { useEffect } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
@@ -25,11 +25,11 @@ import {
 } from "@/components/ui/select";
 import { useOperator } from "@/hooks/use-operator";
 import { useToast } from "@/hooks/use-toast";
+import { useAgentUpdates } from "@/lib/api/hooks/use-managed-agents";
 import { orpc } from "@/lib/api/orpc-client";
 import { formatDateTime } from "@/lib/format-time";
 import { formatValue } from "@/lib/format-value";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { ComponentUpdates } from "./about/ComponentUpdates";
 import {
 	CheckNowButton,
 	CopyDiagnosticsRow,
@@ -317,6 +317,27 @@ function WorkspaceRow({ about }: { about: About }) {
 	);
 }
 
+/** Agent updates live on each agent's page; About only says how many wait there. */
+function AgentUpdatesLine() {
+	const count =
+		useAgentUpdates().data?.rows.filter((row) => row.update).length ?? 0;
+	if (!count) return null;
+	return (
+		<SettingRow
+			label={`${count} agent ${count === 1 ? "update" : "updates"} available`}
+			testId="about-agent-updates"
+		>
+			<Link
+				to="/settings"
+				search={{ tab: "agent" }}
+				className="text-body text-accent hover:underline"
+			>
+				Open Agents
+			</Link>
+		</SettingRow>
+	);
+}
+
 export function AboutSettings() {
 	const { data: about, isError, refetch } = useAbout();
 	const desktopUpdate = useDesktopUpdate(
@@ -507,7 +528,7 @@ export function AboutSettings() {
 						</SettingRow>
 					)}
 					<UpdatesRow about={about} />
-					<ComponentUpdates />
+					<AgentUpdatesLine />
 					<ReleaseChannelRow about={about} />
 					{update.feed && (
 						<SettingRow

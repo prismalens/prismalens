@@ -24,7 +24,10 @@ import {
 	EffortChip,
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
-import { useManagedJobs } from "@/lib/api/hooks/use-managed-agents";
+import {
+	useAgentUpdates,
+	useManagedJobs,
+} from "@/lib/api/hooks/use-managed-agents";
 import { AddAgentDialog } from "./AddAgentDialog";
 import { agentState, testedHint, versionText } from "./AgentDetail";
 import { UpdateAllButton, useAgentListCtx } from "./AgentLines";
@@ -90,6 +93,7 @@ function OpenAddAgent({ open }: { open: (value: boolean) => void }) {
 }
 export function HarnessSettings({ add }: { add?: boolean } = {}) {
 	const jobs = useManagedJobs();
+	const updates = useAgentUpdates().data?.rows.filter((row) => row.update);
 	const { data, isLoading, isError, refetch } = useHarnesses();
 	const { data: settings, isLoading: settingsLoading } = useHarnessSettings();
 	const setting = settings?.harness ?? "auto";
@@ -188,6 +192,7 @@ export function HarnessSettings({ add }: { add?: boolean } = {}) {
 								job={jobs.find((j) => j.agent === harness.id)}
 								key={harness.id}
 								harness={harness}
+								hasUpdate={!!updates?.some((row) => row.agent === harness.id)}
 								inUse={selection?.harness === harness.id}
 							/>
 						))}
@@ -504,10 +509,12 @@ function StrictEnvRow() {
 function AgentRow({
 	job,
 	harness,
+	hasUpdate,
 	inUse,
 }: {
 	job?: ReturnType<typeof useManagedJobs>[number];
 	harness: HarnessStatus;
+	hasUpdate: boolean;
 	inUse: boolean;
 }) {
 	const harnessId = harness.id as HarnessId;
@@ -558,6 +565,7 @@ function AgentRow({
 			}
 			meta={
 				(job ||
+					hasUpdate ||
 					note ||
 					account ||
 					version ||
@@ -580,6 +588,11 @@ function AgentRow({
 								data-testid={`harness-version-${harness.id}`}
 							>
 								{version}
+							</span>
+						)}
+						{hasUpdate && (
+							<span data-testid={`harness-update-${harness.id}`}>
+								Update available
 							</span>
 						)}
 						{note && (

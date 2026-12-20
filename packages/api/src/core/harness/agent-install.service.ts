@@ -592,7 +592,12 @@ export class AgentInstallService {
 			components.map(async (component) => {
 				const state = await readState(this.paths.agentBin(component));
 				// The app ships an adapter, so its releases count from that one.
-				const from = state?.active ?? shippedAdapterVersion(component);
+				const active = state?.active ?? shippedAdapterVersion(component);
+				// From the older copy, so a rollback still finds what it can update to.
+				const from =
+					active && state?.previous && isNewer(active, state.previous)
+						? state.previous
+						: active;
 				if (from) {
 					const versions = await channels.newer(component, from);
 					this.newer.set(component, versions);

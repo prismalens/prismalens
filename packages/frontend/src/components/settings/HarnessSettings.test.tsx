@@ -88,9 +88,13 @@ const { stageSpy, checkHarnessSpy } = vi.hoisted(() => ({
 	checkHarnessSpy: vi.fn(async () => ({})),
 }));
 
-const managed = vi.hoisted(() => ({ jobs: [] as unknown[] }));
+const managed = vi.hoisted(() => ({
+	jobs: [] as unknown[],
+	rows: [] as unknown[],
+}));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
 	useManagedJobs: () => managed.jobs,
+	useAgentUpdates: () => ({ data: { rows: managed.rows } }),
 }));
 
 // Its rows have their own tests.
@@ -905,5 +909,30 @@ describe("HarnessSettings Update all (#1180)", () => {
 		expect(
 			container.querySelector('[data-testid="agents-update-all"]'),
 		).toBeNull();
+	});
+});
+
+describe("HarnessSettings update mark", () => {
+	afterEach(() => {
+		managed.rows = [];
+	});
+
+	it("marks the agent with an update, not the one that can only roll back", async () => {
+		managed.rows = [
+			{ agent: "opencode", target: "cli", update: { version: "1.3.0" } },
+			{
+				agent: "claude-code",
+				target: "cli",
+				update: null,
+				rollback: { active: "2.0.0", previous: "1.9.0" },
+			},
+		];
+		await act(async () => root.render(<HarnessSettings />));
+		expect(
+			Array.from(
+				container.querySelectorAll('[data-testid^="harness-update-"]'),
+				(mark) => [mark.getAttribute("data-testid"), mark.textContent],
+			),
+		).toEqual([["harness-update-opencode", "Update available"]]);
 	});
 });
