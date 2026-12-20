@@ -312,6 +312,6 @@ export class DesktopPeer {
 		if ((input || NAVIGATES.has(c.method)) && held.owner !== "agent")
 			throw new Error("The user has control of this tab.");
 		const session = await this.session(tab, held, c.sessionId ?? "page");
-		return session.send(c.method as never, c.params as never);
+		return Reflect.apply(session.send, session, [c.method, c.params]);
 	}
 }

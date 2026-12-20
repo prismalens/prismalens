@@ -38,6 +38,7 @@ import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Tabs } from "@/components/kit/Tabs";
 import { Hint } from "@/components/shared/Hint";
+import { Ring } from "@/components/shared/Ring";
 import { Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import {
@@ -114,7 +115,9 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 	useEffect(() => onBrowserPick(threadId, setPicked), [threadId]);
 	// The pane follows the agent to the tab it switches to, until the user picks another.
 	const [followed, setFollowed] = useState(agentTab);
-	if (agentTab !== followed) {
+	// An address being typed belongs to the tab it was started on.
+	const [typing, setTyping] = useState(false);
+	if (agentTab !== followed && !typing) {
 		setFollowed(agentTab);
 		if (agentTab) setPicked(agentTab);
 	}
@@ -192,6 +195,7 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 			)}
 			<AddressBar
 				tab={current}
+				onTyping={setTyping}
 				onOpen={(url) =>
 					current
 						? actions.navigate.mutate({ tab: current.id, to: url })
@@ -282,11 +286,13 @@ const shortTitle = (t: BrowserTab) => {
 
 function AddressBar({
 	tab,
+	onTyping,
 	onOpen,
 	onGo,
 	onClose,
 }: {
 	tab: BrowserTab | null;
+	onTyping: (typing: boolean) => void;
 	onOpen: (url: string) => void;
 	onGo: (to: "back" | "forward" | "reload") => void;
 	onClose: () => void;
@@ -299,6 +305,7 @@ function AddressBar({
 	const submit = (e: FormEvent) => {
 		e.preventDefault();
 		editing.current = false;
+		onTyping(false);
 		if (address.trim()) onOpen(address.trim());
 	};
 	return (
@@ -341,10 +348,12 @@ function AddressBar({
 				value={address}
 				onChange={(e) => {
 					editing.current = true;
+					onTyping(true);
 					setAddress(e.target.value);
 				}}
 				onBlur={() => {
 					editing.current = false;
+					onTyping(false);
 				}}
 				aria-label="Address"
 				placeholder="Address"
@@ -356,7 +365,9 @@ function AddressBar({
 				type="button"
 				variant="text"
 				size="icon"
-				aria-label="Open in a new tab"
+				aria-label={
+					desktopBridge() ? "Open in your browser" : "Open in a new tab"
+				}
 				disabled={!tab?.url}
 				onClick={() => tab?.url && window.open(tab.url, "_blank", "noreferrer")}
 			>
@@ -415,17 +426,18 @@ function Live({
 	);
 }
 
-/** What a tab must say beside its page, or null. */
+/** What a tab must say beside its page, or null; while the page has the keys, the way out comes with it. */
 function tabNotice(tab: BrowserTab, focused: boolean): string | null {
+	const out = focused ? ` ${LEAVE_HINT}` : "";
 	if (tab.guest?.refused)
-		return `Not opened: ${tab.guest.refused}. PrismaLens opens only http and https pages here.`;
+		return `Not opened: ${tab.guest.refused}. PrismaLens opens only http and https pages here.${out}`;
 	if (tab.guest?.login)
-		return "This page asks for a browser login, which this panel does not answer. Open it in your browser.";
+		return `This page asks for a browser login, which this panel does not answer. Open it in your browser.${out}`;
+	if (focused) return LEAVE_HINT;
 	if (tab.guest?.temporary)
 		return `${tab.guest.temporary === "locked" ? "Profile in use elsewhere." : "Browser profile unavailable."} Sign-ins here won't be kept after you quit.`;
-	if (focused) return LEAVE_HINT;
 	return tab.ownSignIns
-		? "This tab has its own sign-ins, apart from the app window's."
+		? "This tab has its own sign-ins, apart from the desktop app's."
 		: null;
 }
 
@@ -548,6 +560,12 @@ export function LiveView({
 			});
 	};
 
+	const loading = live.loading && (
+		<span className="inline-flex shrink-0" data-testid="browser-loading">
+			<Ring />
+			<span className="sr-only">Loading the page</span>
+		</span>
+	);
 	const controls = (
 		<div
 			ref={strip}
@@ -563,6 +581,7 @@ export function LiveView({
 						word="Agent is using this tab"
 						className="shrink-0"
 					/>
+					{loading}
 					{live.lastAction && (
 						<span
 							className="order-last min-w-0 basis-full truncate text-text-3 @sm:order-none @sm:basis-auto @sm:flex-1"
@@ -584,6 +603,7 @@ export function LiveView({
 			) : (
 				<>
 					<span className="font-medium text-text-2">You have control</span>
+					{loading}
 					<Button
 						variant="text"
 						size="sm"
@@ -606,14 +626,30 @@ export function LiveView({
 			) : (
 				controls
 			)}
-			{notice && (
-				<p
-					role="status"
-					className="shrink-0 px-3 pb-1.5 text-meta text-text-3"
-					data-testid="browser-notice"
-				>
-					{notice}
-				</p>
+			{/* A held page keeps the hint's room: a line appearing on focus would move the page under the press. */}
+			{(notice || slot) && (
+				<div className="grid shrink-0 px-3 pb-1.5 text-meta text-text-3">
+					<p
+						role="status"
+						className="col-start-1 row-start-1 wrap-anywhere"
+						data-testid="browser-notice"
+					>
+						{notice}
+					</p>
+					{slot &&
+						[LEAVE_HINT, tabNotice(live, false)].map(
+							(words) =>
+								words && (
+									<span
+										key={words}
+										aria-hidden
+										className="invisible col-start-1 row-start-1 wrap-anywhere"
+									>
+										{words}
+									</span>
+								),
+						)}
+				</div>
 			)}
 			{slot ? (
 				<div

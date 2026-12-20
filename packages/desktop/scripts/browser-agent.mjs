@@ -14,7 +14,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { DESKTOP_BROWSER } from "@prismalens/config";
+import { DESKTOP_BROWSER, resolveWindowsPowerShell } from "@prismalens/config";
 import { app, BrowserWindow, webContents } from "electron";
 import {
 	attachBrowser,
@@ -88,7 +88,7 @@ while ($l = [Console]::In.ReadLine()) { [K]::X([IntPtr][long]$l); [Console]::Out
 async function windowsTypist(win) {
 	if (process.platform !== "win32") return null;
 	const shell = spawn(
-		"powershell",
+		resolveWindowsPowerShell(),
 		[
 			"-NoProfile",
 			"-EncodedCommand",

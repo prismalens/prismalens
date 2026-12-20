@@ -15,6 +15,8 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "@/hooks/use-toast";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { client, orpc } from "../orpc-client";
 
 /**
@@ -125,14 +127,18 @@ export function useBrowserActions(threadId: string) {
 	// One input at a time, so typing reaches the page in order; text typed while one is
 	// in flight goes as one request, so a fast typist doesn't wait a round trip per key.
 	const queue = useRef<{ tab: string; input: BrowserInput }[]>([]);
+	const failed = (title: string) => (e: unknown) =>
+		void toast({ title, description: getErrorMessage(e) });
 	const open = useMutation({
 		mutationFn: (url: string) => client.browser.open({ id: threadId, url }),
 		onSuccess: refresh,
+		onError: failed("Could not open the page"),
 	});
 	const navigate = useMutation({
 		mutationFn: (v: { tab: string; to: string }) =>
 			client.browser.navigate({ id: threadId, ...v }),
 		onSuccess: refresh,
+		onError: failed("Could not open the page"),
 	});
 	const control = useMutation({
 		mutationFn: (v: { tab: string; to: BrowserOwner }) => {
@@ -142,10 +148,12 @@ export function useBrowserActions(threadId: string) {
 			return client.browser.control({ id: threadId, ...v });
 		},
 		onSuccess: refresh,
+		onError: failed("Could not change who has control"),
 	});
 	const close = useMutation({
 		mutationFn: (tab: string) => client.browser.close({ id: threadId, tab }),
 		onSuccess: refresh,
+		onError: failed("Could not close the tab"),
 	});
 	const busy = useRef(false);
 	const pump = async () => {
@@ -208,6 +216,11 @@ export function useUpdateBrowserSettings() {
 				queryKey: orpc.browser.status.key(),
 			});
 		},
+		onError: (e) =>
+			void toast({
+				title: "Could not save the setting",
+				description: getErrorMessage(e),
+			}),
 	});
 }
 
@@ -216,6 +229,8 @@ export function useClearBrowser() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		mutationFn: () => client.browser.clear({}),
+		// Clearing has its own toast; the page's "Saved" is for settings.
+		meta: { notASave: true },
 		onSuccess: () =>
 			queryClient.invalidateQueries({ queryKey: orpc.browser.status.key() }),
 	});

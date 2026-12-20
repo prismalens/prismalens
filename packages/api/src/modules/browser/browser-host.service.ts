@@ -1268,7 +1268,6 @@ export class BrowserHostService
 		to: string,
 	): Promise<BrowserTab> {
 		const tab = this.userTab(threadId, id);
-		if (tab.owner === "agent") this.setOwner(tab, "human");
 		const url =
 			to === "back" || to === "forward" || to === "reload" ? to : agentUrl(to);
 		if (!url)
@@ -1276,18 +1275,21 @@ export class BrowserHostService
 				"BAD_REQUEST",
 				"Only http and https pages open here.",
 			);
+		// A refused address changes nothing, so it must not take the tab either.
+		if (tab.owner === "agent") this.setOwner(tab, "human");
 		await this.goByUser(tab, typeof url === "string" ? url : url.href);
 		return this.view(tab);
 	}
 
-	/** The user's own input; it takes control from the agent first. */
+	/** The user's own input; a click or a key takes control from the agent first, and a scroll only looks. */
 	async input(
 		threadId: string,
 		id: string,
 		input: BrowserInput,
 	): Promise<void> {
 		const tab = this.userTab(threadId, id);
-		if (tab.owner === "agent") this.setOwner(tab, "human");
+		if (tab.owner === "agent" && input.kind !== "wheel")
+			this.setOwner(tab, "human");
 		if (tab.guest) return tab.guest.tab.send({ type: "input", input });
 		const p = tab.page;
 		if (input.kind === "click")

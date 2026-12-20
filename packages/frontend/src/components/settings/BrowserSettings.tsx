@@ -29,13 +29,18 @@ import { browserLinks } from "./browser.settings";
 
 const HOST_ONLY = "Only the computer running PrismaLens can change this.";
 
-/** What Clear did, naming the browsers when one of them still holds its sign-ins. */
+/** What Clear did. Without the desktop app's answer it can only speak for the server's browser. */
 export function clearedWords(
 	browsers: { desktop: boolean; web: boolean },
 	desktop: boolean,
 ): string {
-	if (browsers.desktop || !desktop) return "Signed out of every site";
-	return "Signed out of the server's browser. The desktop app's sign-ins are still there.";
+	if (browsers.desktop) return "Signed out of every site";
+	// In the desktop app its own sign-ins are the ones meant: the confirm stays open to try again.
+	if (desktop)
+		throw new Error(
+			"Only the server's browser was signed out. The desktop app's sign-ins are still there.",
+		);
+	return "Signed out of the server's browser";
 }
 
 /** Settings, Browser (#1411): who may use the browser beside a thread, and its sign-ins. */
@@ -47,6 +52,7 @@ export function BrowserSettings() {
 	const { toast } = useToast();
 	const [asking, setAsking] = useState(false);
 	const desktop = !!desktopBridge();
+	const locked = host ? undefined : HOST_ONLY;
 	const agents = settingOf("agent.agentBrowser");
 	const links = settingOf("browser.links");
 	const sites = settingOf("browser.clear");
@@ -62,7 +68,8 @@ export function BrowserSettings() {
 						<>
 							<SettingRow
 								label={<label htmlFor="agent-browser">{agents.label}</label>}
-								description={host ? agents.sentence : HOST_ONLY}
+								description={agents.sentence}
+								locked={locked}
 								testId={agents.anchor}
 							>
 								<Switch
@@ -78,7 +85,8 @@ export function BrowserSettings() {
 							{desktop && (
 								<SettingRow
 									label={links.label}
-									description={host ? links.sentence : HOST_ONLY}
+									description={links.sentence}
+									locked={locked}
 									testId={links.anchor}
 								>
 									<Select
@@ -109,7 +117,8 @@ export function BrowserSettings() {
 				</Read>
 				<SettingRow
 					label={sites.label}
-					description={host ? sites.sentence : HOST_ONLY}
+					description={sites.sentence}
+					locked={locked}
 					testId={sites.anchor}
 				>
 					<Button

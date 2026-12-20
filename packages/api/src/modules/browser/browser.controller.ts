@@ -105,9 +105,15 @@ export class BrowserController {
 			control: implement(browserContract.control).handler(
 				({ input, context }) => {
 					owner(context.request);
-					return mapped(async () =>
-						this.browser.control(input.id, input.tab, input.to),
-					);
+					return mapped(async () => {
+						// Handed back to agents that may not use it, the tab would be nobody's.
+						if (input.to === "agent" && !(await this.browser.enabled()))
+							throw new BrowserError(
+								"BAD_REQUEST",
+								"Agents can't use the browser now. Turn it on in Settings, Browser.",
+							);
+						return this.browser.control(input.id, input.tab, input.to);
+					});
 				},
 			),
 			close: implement(browserContract.close).handler(
