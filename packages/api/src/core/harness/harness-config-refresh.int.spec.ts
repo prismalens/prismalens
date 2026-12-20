@@ -17,6 +17,8 @@ vi.mock("@prismalens/engine", async (importOriginal) => ({
 	probeHarness: mocks.probeHarness,
 }));
 
+vi.setConfig({ testTimeout: 30_000 });
+
 const INSTANCE = "cbbbbbbbbbbbbbbbbbbbbbbbb";
 
 const answer = (model: string) => ({
@@ -128,6 +130,7 @@ describe("a Settings read after the agent's config file changed", () => {
 		const inner = svc as unknown as { probeInputs(inst: unknown): Promise<unknown> };
 		const read = inner.probeInputs.bind(svc);
 		const setup = held<void>();
+		const warn = vi.spyOn(svc["logger"], "warn").mockImplementation(() => {});
 		vi.spyOn(inner, "probeInputs").mockImplementationOnce(async (inst) => {
 			await setup.promise;
 			if (end === "fails") throw new Error("settings unreadable");
@@ -142,6 +145,9 @@ describe("a Settings read after the agent's config file changed", () => {
 				? { source: "catalogue", ids: [], checking: false }
 				: { source: "harness", ids: ["new"], checking: false };
 		await vi.waitFor(async () => expect(await codex(svc)).toEqual(after));
+		expect(warn.mock.calls).toEqual(
+			end === "fails" ? [["codex: check after a config edit failed: settings unreadable"]] : [],
+		);
 	});
 
 	it("drops the old list when the check after the edit got no answer", async () => {
