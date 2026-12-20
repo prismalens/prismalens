@@ -24,6 +24,8 @@ PrismaLens runs the user's own agents on the user's own machine, with no sandbox
 
 **Agent writes are narrow.** An agent opens pull requests only through the backend, and only mid-turn. Tokens PrismaLens injected are redacted if an agent echoes them.
 
+**An agent's page can't act.** An allowlist cleans it before the sandbox, which a middle-clicked link escapes. Saved copies keep both.
+
 **Nothing leaves without consent.** Telemetry is off until the user turns it on, and only sends enums, buckets and booleans. Images from code hosts go through a proxy with an origin allowlist and no credentials. An agent's own sign-in is never read or stored by PrismaLens.
 
 ## Constraints

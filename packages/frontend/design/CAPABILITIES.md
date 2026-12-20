@@ -33,6 +33,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | A thread's changed files and diff | Panel, Changes tab, or the status box's changes; `?panel=changes` | 1 to 2 |
 | A page the agent opened (desktop app) | Panel, Browser tab, once a page was opened; `?panel=browser` | 1 |
 | Open a path, PR, thread or page the agent named | The link in the agent's message | 1 |
+| Save a page an agent made as an HTML file | Save on the page's card, or in its larger view | 1 to 2 |
 | Message a thread an agent started | Panel, Thread tab, Threads, then that thread's own box | 2 |
 | Apply or dismiss an agent's proposal; revoke "Agents may start threads here" | The proposal card in the transcript; Panel, Thread tab, Threads (host only) | 1 to 2 |
 | Start git in a plain folder | Project page, Start git here (host only) | 1 |
