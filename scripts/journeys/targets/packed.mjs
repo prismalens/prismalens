@@ -249,8 +249,10 @@ ${bootLog.slice(-4000)}`);
 
 /**
  * Installs the tarball's launcher, boots `pl up` and pairs a device.
- * @param {ReturnType<typeof packedConfig> & { tgz: string, env?: Record<string, string> }} config
- *   `env` applies to every `pl` command once the launcher is installed, not to npm.
+ * @param {ReturnType<typeof packedConfig> & { tgz: string, env?: Record<string, string>, fetchTimeoutMs?: number, operator?: boolean }} config
+ *   `env` applies to every `pl` command once the launcher is installed, not to npm. `fetchTimeoutMs`
+ *   bounds each API call, for a caller whose calls reach a code host; `operator` pairs as the
+ *   machine's own browser, which may also change Settings.
  * @param {(message: string) => void} [log]
  * @returns {Promise<Target>}
  */
@@ -364,7 +366,7 @@ export async function openPackedTarget(config, log = console.log) {
 		/** @param {string} path @param {RequestInit} [init] */
 		const raw = (path, init) =>
 			fetch(base + path, {
-				signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+				signal: AbortSignal.timeout(config.fetchTimeoutMs ?? FETCH_TIMEOUT_MS),
 				...init,
 				headers: {
 					"content-type": "application/json",
@@ -372,7 +374,13 @@ export async function openPackedTarget(config, log = console.log) {
 					...(init?.headers ?? {}),
 				},
 			});
-		cookie = await pairDevice({ bin, workspace, raw, log });
+		cookie = await pairDevice({
+			bin,
+			workspace,
+			raw,
+			log,
+			operator: config.operator ?? false,
+		});
 
 		/** @type {Target["api"]} */
 		const api = async (path, init = {}) => {
@@ -412,13 +420,13 @@ export async function openPackedTarget(config, log = console.log) {
 
 /**
  * Pairs a device the way an operator does, `pl pair`, and checks what the pairing promises.
- * @param {{ bin: string, workspace: string, raw: (path: string, init?: RequestInit) => Promise<Response>, log: (m: string) => void }} p
+ * @param {{ bin: string, workspace: string, raw: (path: string, init?: RequestInit) => Promise<Response>, log: (m: string) => void, operator?: boolean }} p
  * @returns {Promise<string>} the device cookie
  */
-async function pairDevice({ bin, workspace, raw, log }) {
+async function pairDevice({ bin, workspace, raw, log, operator = false }) {
 	const pairOut = runLauncher(bin, [
 		"pair",
-		"--start-runs",
+		operator ? "--operator" : "--start-runs",
 		"--home",
 		workspace,
 	]);
@@ -467,12 +475,14 @@ async function pairDevice({ bin, workspace, raw, log }) {
 		);
 	}
 	const devices = await raw("/api/pairing/devices", { headers: { cookie } });
-	if (devices.status !== 403) {
+	if (devices.status !== (operator ? 200 : 403)) {
 		throw new Error(
 			`GET /api/pairing/devices with device cookie failed: status ${devices.status}`,
 		);
 	}
-	log("OK   a link redeems once, and a device cannot list devices");
+	log(
+		`OK   a link redeems once, and the device ${operator ? "can" : "cannot"} list devices`,
+	);
 	return cookie;
 }
 

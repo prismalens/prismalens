@@ -84,3 +84,4 @@ No workflow in this repo holds `statuses: write` or `checks: write`; keep it tha
 | `REVIEW_TELEMETRY_URL`, `REVIEW_TELEMETRY_TOKEN` | the review stubs, `pr-state.yml`, `review-findings-sweep.yml`, `telemetry-health.yml` | review telemetry is not reported |
 | `RELEASE_ENABLED`, `NIGHTLY_ENABLED`, `NIGHTLY_PUBLISH` (variables) | `release.yml`, `nightly.yml` | the release, the nightly and its publication stay off |
 | `NIGHTLY_PACKAGE_MANAGERS` (variable) | `nightly.yml` | no nightly tap or bucket push |
+| `E2E_*` (`e2e-real`) | `real-demo.yml` | it cannot run |
