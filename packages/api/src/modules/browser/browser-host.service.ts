@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { join } from "node:path";
 import {
 	Inject,
 	Injectable,
@@ -775,18 +774,25 @@ export class BrowserHostService
 		work: () => Promise<ToolOutcome>,
 	): Promise<ToolOutcome> {
 		const generation = tab.generation;
+		const taken = () =>
+			fail(
+				"disabled",
+				"The user has control of this tab.",
+				"Take a new snapshot before acting again.",
+			);
 		const run = async (): Promise<ToolOutcome> => {
 			if (
 				tab.generation !== generation ||
 				tab.owner !== "agent" ||
 				signal.aborted
 			)
-				return fail(
-					"disabled",
-					"The user has control of this tab.",
-					"Take a new snapshot before acting again.",
-				);
-			return work();
+				return taken();
+			try {
+				return await work();
+			} catch (e) {
+				if (tab.generation !== generation && !signal.aborted) return taken();
+				throw e;
+			}
 		};
 		const next = tab.queue.then(run, run);
 		tab.queue = next.catch(() => {});
@@ -1136,13 +1142,17 @@ export class BrowserHostService
 		script: string,
 		ref?: string,
 	): Promise<ToolOutcome> {
-		// A function's source as a string is called in the page, past its CSP, as the console is.
+		// Playwright calls a function but only evaluates a string, so the source goes as a function's.
+		const call: (el?: unknown) => unknown = Object.assign(() => undefined, {
+			toString: () =>
+				`(el) => { const f = (${script}\n); return typeof f === "function" ? f(el) : f; }`,
+		});
 		const run = async (): Promise<unknown> =>
 			(ref
 				? await tab.page
 						.getByRef(ref)
-						.evaluate(script, undefined, { timeout: LOAD_MS })
-				: await tab.page.evaluate(script)) ?? null;
+						.evaluate(call, undefined, { timeout: LOAD_MS })
+				: await tab.page.evaluate(call)) ?? null;
 		return this.doing(tab, "Ran a script", async () => {
 			try {
 				const result = await run();
