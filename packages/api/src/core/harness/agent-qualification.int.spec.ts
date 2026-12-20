@@ -27,6 +27,7 @@ const FAKE = `
 import { existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const [report, protocol, gate] = process.argv.slice(2);
+writeFileSync(report + ".started", "");
 const methods = [];
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const { id, method } = JSON.parse(line);
@@ -150,6 +151,7 @@ describe("staged agent qualification", () => {
 		const { companion: _, ...alone } = await adapter(1);
 		await expect(qualifyAgent(alone)).rejects.toMatchObject({ code: "unavailable" });
 		expect(existsSync(join(dir, "report.json"))).toBe(false);
+		expect(existsSync(join(dir, "report.json.started"))).toBe(false);
 	});
 
 	it("refuses an adapter answering an unsupported protocol version", async () => {

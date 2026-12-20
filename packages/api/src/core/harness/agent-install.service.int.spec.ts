@@ -480,6 +480,7 @@ describe("install", () => {
 		vi.stubEnv("PATH", "");
 		if (managed) {
 			await installCodex("0.172.0");
+			await installCodex("0.173.0");
 		}
 		npm("codex-acp", "2.16.1", [{ name: "dist/adapters/codex-acp.mjs", body: "adapter" }]);
 		let companion: string | undefined = "unset";
@@ -489,7 +490,7 @@ describe("install", () => {
 		await service().install("codex-acp", "2.16.1");
 
 		expect(companion).toBe(
-			managed ? bin("codex", "0.172.0", "vendor", "triple", "bin", `codex${EXE}`) : undefined,
+			managed ? bin("codex", "0.173.0", "vendor", "triple", "bin", `codex${EXE}`) : undefined,
 		);
 	});
 
