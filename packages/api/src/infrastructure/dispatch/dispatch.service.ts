@@ -123,13 +123,10 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import {
 	busyReason,
 	CheckoutUnreadable,
-	checkoutBusy,
 	checkoutRoot,
-	leasedBy,
 	releaseIfGone,
 	releaseLease,
 	sameCheckout,
-	takeLease,
 } from "./checkout-lease.js";
 import {
 	Dispatcher,
@@ -186,6 +183,13 @@ import {
 } from "./restart-recovery.js";
 import type { RequestedSecrets, RunPorts } from "./run-ports.js";
 import { sweepSecretFiles } from "./secret-files.js";
+import {
+	movedCheckout,
+	recordedCheckouts,
+	takeLeases,
+	worktreePorts,
+	worktreeRefusal,
+} from "./thread-worktrees.js";
 
 export type { InvestigationJobData };
 
@@ -249,6 +253,8 @@ export interface FollowUpSession {
 	>;
 	/** With `setAside`: the cut turn whose `turn_set_aside` marker commits with the admission. */
 	setAsideTurn?: string;
+	/** Deleted worktrees the person chose to make again. */
+	recreate?: NonNullable<InvestigationJobData["resume"]>["recreate"];
 }
 
 /** A wake's admission found it already consumed; its transaction rolls back. */
@@ -955,6 +961,7 @@ export class DispatchService
 									kind: ref.sourceKind,
 									source: ref.url,
 									defaultBranch: ref.defaultBranch,
+									...(ref.branch ? { branch: ref.branch } : {}),
 									credential: cred,
 								},
 								dest,
@@ -998,6 +1005,7 @@ export class DispatchService
 				});
 			},
 			...(this.gateway ? { gateway: this.gateway } : {}),
+			...worktreePorts(this.prisma),
 			...(telemetrySnapshot
 				? {
 						preRun: {
@@ -1859,18 +1867,25 @@ export class DispatchService
 					"Only a stopped or failed run can be continued.",
 				);
 		}
-		const checkout = await this.borrowedCheckout(id, row.repositoryId);
-		if (checkout) await this.freeCheckout(checkout);
+		const checkouts = await this.borrowedCheckouts(id, row.repositoryId);
+		if (!session.recreate) await this.requireWorktrees(id);
+		for (const path of checkouts) await this.freeCheckout(path);
 		const accessLevel =
 			!person && startedByAlert(row.triggerType)
 				? (AccessLevelSchema.safeParse(row.accessLevel).data ?? "auto")
 				: (to.accessLevel ?? (await this.followUpLevel(row)));
 		const sawEvidence = kind === "continue" && (await this.hasToolResult(id));
 		const restore = {
-			status: row.status as WorkflowStatus,
+			// A thread whose folder was made again is not failed any more.
+			...(session.recreate
+				? { status: "completed" as const }
+				: { status: row.status as WorkflowStatus }),
 			completedAt: row.completedAt?.toISOString() ?? null,
 			// The admission clears the cut, so the cut's own "Not resumed" line goes with it.
-			error: row.error?.startsWith(NOT_RESUMED) ? null : row.error,
+			error:
+				session.recreate || row.error?.startsWith(NOT_RESUMED)
+					? null
+					: row.error,
 		};
 		const data: InvestigationJobData = {
 			incidentId: row.incidentId,
@@ -1916,6 +1931,7 @@ export class DispatchService
 				...(session.rewind ? { rewind: session.rewind } : {}),
 				...(session.setAside ? { setAside: session.setAside } : {}),
 				...(session.fresh ? { fresh: true } : {}),
+				...(session.recreate ? { recreate: session.recreate } : {}),
 				...(session.compact && !session.fresh
 					? { compact: session.compact }
 					: {}),
@@ -1945,7 +1961,7 @@ export class DispatchService
 					: null;
 				if (row.repositoryId && (await folderBusy(tx, row.repositoryId, id)))
 					throw new FollowUpRefused(FOLDER_BUSY);
-				if (checkout) await this.leaseIn(tx, checkout, id);
+				await this.leaseIn(tx, checkouts, id);
 				if (other) {
 					const n = await tx.investigation.count({
 						where: {
@@ -1963,6 +1979,7 @@ export class DispatchService
 						status: "pending",
 						completedAt: null,
 						error: null,
+						...(session.recreate ? { endReason: null } : {}),
 						stopRequestedAt: null,
 						liveTurn: kind === "continue" ? "report" : "answer",
 						endedNote: null,
@@ -2049,15 +2066,25 @@ export class DispatchService
 	}
 
 	/**
-	 * The user's checkout this thread works in (#1024), or null for any other thread. Throws
-	 * CheckoutGone when it no longer resolves to the path the thread borrowed.
+	 * The user's checkouts this thread works in (#1024), none for any other thread. Throws
+	 * CheckoutGone when one no longer resolves to the path the thread borrowed.
 	 */
-	async borrowedCheckout(
+	async borrowedCheckouts(
 		id: string,
 		repositoryId: string | null,
-	): Promise<string | null> {
-		const recorded = await this.recordedCheckout(id);
-		if (!recorded) return null;
+	): Promise<string[]> {
+		const paths = await this.recordedCheckouts(id);
+		const [recorded] = paths;
+		if (!recorded) return [];
+		if (paths.length > 1) {
+			const moved = await movedCheckout(paths).catch((e: unknown) => {
+				if (e instanceof CheckoutUnreadable)
+					throw new FollowUpRefused(e.message);
+				throw e;
+			});
+			if (moved) throw new CheckoutGone(checkoutGoneReason(moved));
+			return paths;
+		}
 		const repo = repositoryId
 			? await this.prisma.repository.findUnique({
 					where: { id: repositoryId },
@@ -2074,26 +2101,19 @@ export class DispatchService
 			: null;
 		if (!now || !sameCheckout(now, recorded))
 			throw new CheckoutGone(checkoutGoneReason(recorded));
-		return recorded;
+		return paths;
 	}
 
-	/** The checkout path the thread borrowed (#1024): from its workspace, else its first turn's lease. */
-	async recordedCheckout(id: string): Promise<string | null> {
-		const inv = await this.prisma.investigation.findUnique({
-			where: { id },
-			select: { workspace: true },
-		});
-		let ws: RunWorkspace | undefined;
-		try {
-			ws = inv?.workspace
-				? RunWorkspaceSchema.safeParse(JSON.parse(inv.workspace)).data
-				: undefined;
-		} catch {
-			ws = undefined;
-		}
-		if (ws)
-			return ws.layout === "in_place" ? (ws.borrowed?.path ?? null) : null;
-		return leasedBy(this.prisma, id);
+	/** Refuses a turn whose worktree was deleted, or is on a drive that does not answer. */
+	private async requireWorktrees(id: string): Promise<void> {
+		const refusal = await worktreeRefusal(this.prisma, id);
+		if (refusal?.gone) throw new CheckoutGone(refusal.message);
+		if (refusal) throw new FollowUpRefused(refusal.message);
+	}
+
+	/** The checkouts the thread borrowed (#1024): from its workspace, else its first turn's leases. */
+	recordedCheckouts(id: string): Promise<string[]> {
+		return recordedCheckouts(this.prisma, id);
 	}
 
 	/**
@@ -2156,15 +2176,14 @@ export class DispatchService
 		);
 	}
 
-	/** Takes the checkout's lease again for this thread, or refuses while another run holds it. */
+	/** Takes the checkouts' leases again for this thread, or refuses while another run holds one. */
 	private async leaseIn(
-		tx: Parameters<typeof checkoutBusy>[0],
-		checkout: string,
+		tx: Parameters<typeof takeLeases>[0],
+		checkouts: readonly string[],
 		id: string,
 	): Promise<void> {
-		if (await checkoutBusy(tx, checkout, id))
-			throw new FollowUpRefused(await busyReason(tx, checkout, id));
-		await takeLease(tx, checkout, id);
+		const busy = await takeLeases(tx, checkouts, id);
+		if (busy) throw new FollowUpRefused(await busyReason(tx, busy, id));
 	}
 
 	/** A project, service or no-subject thread's subject and code as they stand now (#1020). */
@@ -2825,8 +2844,9 @@ export class DispatchService
 			select: { repositoryId: true },
 		});
 		if (!current) return false;
-		const checkout = await this.borrowedCheckout(id, current.repositoryId);
-		if (checkout) await this.freeCheckout(checkout);
+		const checkouts = await this.borrowedCheckouts(id, current.repositoryId);
+		await this.requireWorktrees(id);
+		for (const path of checkouts) await this.freeCheckout(path);
 		await this.store.waitForFinish(id);
 		return this.prisma.$transaction(async (tx) => {
 			const own = await tx.investigation.findUnique({
@@ -2875,7 +2895,7 @@ export class DispatchService
 			});
 			if (count === 0) return false;
 			// After the compare-and-set, so a refused Resume commits no lease.
-			if (checkout) await this.leaseIn(tx, checkout, id);
+			await this.leaseIn(tx, checkouts, id);
 			// A scheduled job stays one, so it still counts against the scheduled slot.
 			const prev = await tx.job.findUnique({
 				where: { investigationId: id },
