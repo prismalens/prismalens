@@ -10,6 +10,12 @@ export const generalSidebar = define.setting({
 	label: "Sidebar",
 	sentence: "Folded shows icons only. Press [ to hide it.",
 	also: "layout",
+	description:
+		"Full shows names, Folded shows icons only. Kept in this browser.",
+	default: { value: "full" },
+	scope: "device",
+	store: { kind: "browser", key: "pl.layout.sidebar" },
+	sensitivity: "read",
 });
 
 export const generalSettleQuietThreads = define.setting({
@@ -19,6 +25,12 @@ export const generalSettleQuietThreads = define.setting({
 	label: "Settle quiet threads",
 	sentence:
 		"Moves a quiet thread to Settled. Its scheduled jobs and PR watches keep running.",
+	description:
+		"Days without activity before a thread moves to Settled, 1 to 90. Its scheduled jobs and pull request watches keep running.",
+	default: { value: 7 },
+	scope: "server",
+	store: { kind: "settings", key: "threads.list", path: "settleAfterDays" },
+	sensitivity: "read",
 });
 
 export const generalOpenFilesIn = define.setting({
@@ -28,6 +40,12 @@ export const generalOpenFilesIn = define.setting({
 	label: "Open files in",
 	sentence: "The editor a file link opens in.",
 	also: "editor vscode",
+	description:
+		"The editor a file link opens in. System uses the program the operating system opens the file with.",
+	default: { value: "system" },
+	scope: "server",
+	store: { kind: "settings", key: "threads.context", path: "editor" },
+	sensitivity: "read",
 });
 
 export const generalKeepAwake = define.setting({
@@ -38,4 +56,10 @@ export const generalKeepAwake = define.setting({
 	sentence:
 		"Only while plugged in. The screen can turn off, and the computer can sleep when agents are waiting for you.",
 	also: "sleep power battery desktop",
+	description:
+		"The desktop app keeps the computer from sleeping while agents work, only while plugged in. The screen can still turn off.",
+	default: { value: true },
+	scope: "device",
+	store: { kind: "file", key: "keep-awake.json" },
+	sensitivity: "read",
 });

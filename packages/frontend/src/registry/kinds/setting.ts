@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineKind } from "@prismalens/registry";
+import { defineKind, guard } from "@prismalens/registry";
 import type { SurfaceId } from "@/components/kit/actions";
 import type { SettingsTab } from "@/components/settings/SettingsFrame";
 import { defineSetting } from "../defines";
 import { drawnOnItsPage, labelled } from "../guards";
 import { dottedId, text, z } from "./schema";
 
-/** One setting a person can find and change: where it lives, what it does, what it shapes. */
-export interface SettingSpec {
+/** Fields every setting entry has, value or not. */
+interface SettingBase {
 	/** `page.name`, e.g. `models.newThread`. */
 	id: string;
 	page: SettingsTab;
@@ -17,19 +17,56 @@ export interface SettingSpec {
 	anchor?: string;
 	/** The row's name, as search lists it. */
 	label: string;
-	/** One plain sentence on what it does. */
+	/** One plain sentence on what it does: the row's line and search's. */
 	sentence: string;
 	/** Other words a person might type for it. */
 	also?: string;
-	/** The stored settings key it reads and writes, when it has one. */
-	key?: string;
-	/** `person`: stored with the person on the server and cached in the browser, so it follows them across devices. */
-	scope?: "person";
 	/** The surfaces whose look or behaviour it changes. */
 	surfaces?: readonly SurfaceId[];
-	/** A choice's stored values and their words, first the default; its control lists these. */
+}
+
+/**
+ * Where one value is kept, for an agent or the server to find it by entry. Who reads it:
+ * `person` follows the person across devices; `agent` is kept per kind of agent.
+ */
+export type SettingScope =
+	"person" | "device" | "server" | "agent" | "project" | "instance" | "thread";
+/** `settings`: a server settings row named `key`; `path` is the dotted path inside its JSON. */
+export type SettingStoreKind =
+	"settings" | "column" | "cookie" | "browser" | "file" | "os";
+export interface SettingStore {
+	readonly kind: SettingStoreKind;
+	readonly key: string;
+	readonly path?: string;
+}
+/** `read`: safe to show an agent. `private`: a path, URL, command or text; ask first. `credential`: say only set or unset. */
+export type SettingSensitivity = "read" | "private" | "credential";
+/** A fixed value, or what it follows when unset (`follows`: one phrase, e.g. "the agent's own"). */
+export type SettingDefault =
+	| { readonly value: string | number | boolean | null }
+	| { readonly follows: string };
+
+/** One value a person can change: what it does, its default, where it is kept and who may see it. */
+export interface SettingValueSpec extends SettingBase {
+	/** What changes, for whom, its unit and range, and its cost or risk: enough to advise from. */
+	description: string;
+	default: SettingDefault;
+	scope: SettingScope;
+	store: SettingStore;
+	sensitivity: SettingSensitivity;
+	/** The environment variable that wins over it, when one does. */
+	env?: string;
+	/** A choice's stored values and their words; its control lists these. */
 	options?: readonly SettingOption[];
 }
+
+/** A page, list or group search opens, with no value of its own. */
+export interface SettingNavSpec extends SettingBase {
+	nav: true;
+}
+
+/** One setting a person can find, and change unless it is `nav`. */
+export type SettingSpec = SettingValueSpec | SettingNavSpec;
 
 export interface SettingOption {
 	readonly value: string;
@@ -38,28 +75,78 @@ export interface SettingOption {
 
 export type SettingDef = SettingSpec & { readonly kind: "setting" };
 
+const base = {
+	kind: z.literal("setting"),
+	id: dottedId,
+	page: text,
+	anchor: z.optional(text),
+	label: text,
+	sentence: text,
+	also: z.optional(text),
+	surfaces: z.optional(z.array(z.string())),
+};
+
+/** A choice's default is one of its options. */
+const defaultIsAnOption = guard(
+	"default-option",
+	"Set `default.value` to one of the entry's option values.",
+	(c) =>
+		c.entries.flatMap((e) => {
+			const opts = e.fields.options;
+			const d = e.fields.default;
+			if (!Array.isArray(opts) || typeof d !== "object" || d === null)
+				return [];
+			if (!("value" in d)) return [];
+			const values = opts.map((o) =>
+				typeof o === "object" && o !== null && "value" in o ? o.value : null,
+			);
+			return values.includes(d.value)
+				? []
+				: [
+						`setting "${e.id}" defaults to ${JSON.stringify(d.value)}, not one of its options`,
+					];
+		}),
+);
+
 export const setting = defineKind({
 	name: "setting",
 	suffix: ".settings.ts",
 	about:
-		"A setting: its page and anchor, its name and sentence for search, its stored key, and the surfaces it shapes.",
-	schema: z.object({
-		kind: z.literal("setting"),
-		id: dottedId,
-		page: text,
-		anchor: z.optional(text),
-		label: text,
-		sentence: text,
-		also: z.optional(text),
-		key: z.optional(text),
-		scope: z.optional(z.literal("person")),
-		surfaces: z.optional(z.array(z.string())),
-		options: z.optional(
-			z.array(z.object({ value: text, label: text })).check(z.minLength(2)),
-		),
-	}),
+		"A setting: its page and anchor, its words for search, and for a value its description, default, scope, store and sensitivity.",
+	schema: z.union([
+		z.object({ ...base, nav: z.literal(true) }),
+		z.object({
+			...base,
+			description: text,
+			default: z.union([
+				z.object({
+					value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
+				}),
+				z.object({ follows: text }),
+			]),
+			scope: z.enum([
+				"person",
+				"device",
+				"server",
+				"agent",
+				"project",
+				"instance",
+				"thread",
+			]),
+			store: z.object({
+				kind: z.enum(["settings", "column", "cookie", "browser", "file", "os"]),
+				key: text,
+				path: z.optional(text),
+			}),
+			sensitivity: z.enum(["read", "private", "credential"]),
+			env: z.optional(text),
+			options: z.optional(
+				z.array(z.object({ value: text, label: text })).check(z.minLength(2)),
+			),
+		}),
+	]),
 	refs: { surfaces: "surface" },
-	guards: [labelled, drawnOnItsPage],
+	guards: [labelled, drawnOnItsPage, defaultIsAnOption],
 	uses: { calls: ["settingOf"] },
 	define: defineSetting,
 	keywords: [
@@ -80,6 +167,11 @@ export const setting = defineKind({
 	page: "{{object}}",
 	label: "{{label}}",
 	sentence: "{{label}}: one plain sentence on what it does.",
+	description: "What changes, for whom, its unit and range, and its cost or risk.",
+	default: { value: false },
+	scope: "server",
+	store: { kind: "settings", key: "TODO" },
+	sensitivity: "read",
 });`,
 	},
 });

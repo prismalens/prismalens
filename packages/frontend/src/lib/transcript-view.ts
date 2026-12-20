@@ -14,7 +14,7 @@ export type TranscriptView =
 	(typeof appearanceTranscriptView.options)[number]["value"];
 
 const VIEWS = appearanceTranscriptView.options.map((o) => o.value);
-const KEY = appearanceTranscriptView.key;
+const KEY = appearanceTranscriptView.store.path;
 const DEFAULT = VIEWS[0];
 
 let current: TranscriptView | null = null;

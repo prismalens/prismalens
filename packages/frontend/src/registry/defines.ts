@@ -7,7 +7,7 @@ import type { BehaviourDef, BehaviourSpec } from "./kinds/behaviour";
 import type { BlockDef, BlockSpec } from "./kinds/block";
 import type { ConditionDef, ConditionSpec } from "./kinds/condition";
 import type { LensDef, LensSpec } from "./kinds/lens";
-import type { SettingDef, SettingSpec } from "./kinds/setting";
+import type { SettingSpec } from "./kinds/setting";
 
 /*
  * Each kind's define function, apart from its kind file: the app loads these at
@@ -22,7 +22,7 @@ export function defineBlock<D>(spec: BlockSpec<D>): BlockDef<D> {
 /** `S` keeps a choice's option values literal, so its control reads them typed. */
 export function defineSetting<const S extends SettingSpec>(
 	spec: S,
-): S & SettingDef {
+): S & { readonly kind: "setting" } {
 	return entry("setting", spec);
 }
 
