@@ -75,7 +75,6 @@ export const diff = define.area({
 	roots: [
 		"packages/frontend/src/components/thread/diff",
 		"packages/frontend/src/components/thread/git",
-		"packages/api/src/modules/changes",
 	],
 });
 

@@ -40,10 +40,10 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 		}),
 	});
 
-	const runbooksList = defineHarnessTool({
-		name: "pl_runbooks_list",
-		title: "List runbooks",
-		description: "List runbooks matching service.",
+	const attachmentsList = defineHarnessTool({
+		name: "pl_attachments_list",
+		title: "List attachments",
+		description: "List attachments matching service.",
 		group: "knowledge",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
@@ -52,7 +52,7 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 			value: [
 				{
 					title: "Restart DB",
-					path: "runbooks/db.md",
+					path: "attachments/db.md",
 					service: "db",
 					matchedBy: "service",
 					origin: "repo",
@@ -61,10 +61,10 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 		}),
 	});
 
-	const runbooksRead = defineHarnessTool({
-		name: "pl_runbooks_read",
-		title: "Read runbook",
-		description: "Read the markdown content of a runbook.",
+	const attachmentRead = defineHarnessTool({
+		name: "pl_attachment_read",
+		title: "Read attachment",
+		description: "Read the text of one of the attachments.",
 		group: "core",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
@@ -72,7 +72,7 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 		run: async () => ({
 			value: {
 				ok: true,
-				path: "runbooks/db.md",
+				path: "attachments/db.md",
 				markdown: "# Restart DB",
 			},
 		}),
@@ -116,8 +116,8 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 	return [
 		runStatus,
 		threadList,
-		runbooksList,
-		runbooksRead,
+		attachmentsList,
+		attachmentRead,
 		evidenceRecord,
 		hypothesisRecord,
 	];
@@ -135,11 +135,11 @@ describe("runView", () => {
 		const tools = makeFakeTools();
 		const view = runView(tools, { search: true });
 		const deferredNames = view.deferred.map((t) => t.name).sort();
-		expect(deferredNames).toEqual(["pl_runbooks_list", "pl_thread_list"]);
+		expect(deferredNames).toEqual(["pl_attachments_list", "pl_thread_list"]);
 
 		const directNames = view.direct.map((t) => t.name);
 		expect(directNames).toContain("pl_run_status");
-		expect(directNames).toContain("pl_runbooks_read");
+		expect(directNames).toContain("pl_attachment_read");
 		expect(directNames).toContain("pl_evidence_record");
 		expect(directNames).toContain("pl_hypothesis_record");
 		expect(directNames).toContain(TOOLS_SEARCH);
@@ -194,23 +194,23 @@ describe("pl_tools_search", () => {
 		const parsed = resultValue(call.output);
 		expect(parsed.tools).toEqual([]);
 		expect(parsed.available).toEqual(
-			expect.arrayContaining(["pl_thread_list", "pl_runbooks_list"]),
+			expect.arrayContaining(["pl_thread_list", "pl_attachments_list"]),
 		);
 	});
 
 	it("limit bounds deferred and listed matches together, the best one first", async () => {
 		const view = runView(makeFakeTools(), { search: true });
 		const searchTool = view.direct.find((t) => t.name === TOOLS_SEARCH);
-		// "runbooks" names deferred pl_runbooks_list and listed pl_runbooks_read.
+		// "attachments" names deferred pl_attachments_list and listed pl_attachment_read.
 		const call = await executeTool(
 			searchTool!,
-			{ query: "runbooks read", limit: 1 },
+			{ query: "attachments read", limit: 1 },
 			{ runId: "run-test", signal: new AbortController().signal },
 		);
 		const parsed = resultValue(call.output);
 		expect(parsed.tools).toHaveLength(1);
 		expect(parsed.tools[0]).toMatchObject({
-			name: "pl_runbooks_read",
+			name: "pl_attachment_read",
 			listed: true,
 		});
 	});
@@ -220,13 +220,13 @@ describe("pl_tools_search", () => {
 		const searchTool = view.direct.find((t) => t.name === TOOLS_SEARCH);
 		const call = await executeTool(
 			searchTool!,
-			{ query: "runbooks read", limit: 2 },
+			{ query: "attachments read", limit: 2 },
 			{ runId: "run-test", signal: new AbortController().signal },
 		);
 		const names = resultValue(call.output).tools.map(
 			(t: { name: string }) => t.name,
 		);
-		expect(names).toEqual(["pl_runbooks_read", "pl_runbooks_list"]);
+		expect(names).toEqual(["pl_attachment_read", "pl_attachments_list"]);
 	});
 });
 

@@ -40,7 +40,7 @@ export function serviceTools(service: ServiceLookup): HarnessTool[] {
 					: fail(
 							"not_found",
 							`PrismaLens has no service named "${name}".`,
-							"Use a service name from pl_thread_list, pl_changes_list or this thread's own context.",
+							"Use a service name from pl_thread_list or this thread's own context.",
 						);
 			},
 		}),

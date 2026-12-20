@@ -917,7 +917,7 @@ export class GitCredentialService {
 					};
 				const why = expired(picked)
 					? `expired on ${formatDay(picked.tokenExpiresAt as Date)}`
-					: `in error: ${shownError(picked.lastErrorMessage, { git: picked }) ?? picked.status}`;
+					: `in error: ${shownError(picked.lastErrorMessage, picked) ?? picked.status}`;
 				const message = `Pinned token ${picked.label} is ${why}; replace it or set Auto.`;
 				if (mode === "use")
 					throw new GitFailure(
@@ -978,8 +978,8 @@ export class GitCredentialService {
 				passedOver: new GitFailure(
 					"token-expired",
 					only.tokenExpiresAt
-						? `Token "${only.label}" expired on ${formatDay(only.tokenExpiresAt)}. Replace it in Settings → Sources.`
-						: `Token "${only.label}" has expired. Replace it in Settings → Sources.`,
+						? `Token "${only.label}" expired on ${formatDay(only.tokenExpiresAt)}. Replace it in Settings → Git hosts.`
+						: `Token "${only.label}" has expired. Replace it in Settings → Git hosts.`,
 					"replace-token",
 				),
 				display: {

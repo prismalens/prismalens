@@ -11,6 +11,7 @@ import {
 } from "@prismalens/integrations/harness";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import { ASKS_PORT } from "../../src/modules/asks/asks.contract.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { type ToolAnswer, toolClient } from "./support/tool-client.js";
@@ -41,6 +42,22 @@ async function setTree(agentsStartThreads: "ask" | "allow" | "never", pairPerDay
 const heard = async (id: string) =>
 	(await eventsOf(id)).flatMap((e) => (e.kind === "operator_message" ? [e.text] : []));
 
+/** Where each report to `id` is, so a timeout names the hop that lost it: the start, the send, the queue or the reopen. */
+async function reportsTo(id: string) {
+	const db = await pl.prisma();
+	const run = { id: true, status: true, error: true, lastTurnOutcome: true, cutCause: true, stopRequestedAt: true } as const;
+	const job = (of: string) => db.job.findUnique({ where: { investigationId: of }, select: { status: true, attempts: true, lastError: true } });
+	const started = await db.investigation.findMany({ where: { parentId: id }, select: run });
+	return {
+		heard: await heard(id),
+		starter: { ...(await db.investigation.findUnique({ where: { id }, select: run })), job: await job(id) },
+		messages: await db.threadMessage.findMany({ where: { toId: id }, select: { id: true, fromId: true, state: true, createdAt: true, deliveredAt: true } }),
+		started: await Promise.all(
+			started.map(async (t) => ({ ...t, job: await job(t.id), said: (await eventsOf(t.id)).flatMap((e) => (e.kind === "agent_step" ? [e.text] : [])) })),
+		),
+	};
+}
+
 let root = "";
 
 beforeAll(async () => {
@@ -53,8 +70,8 @@ beforeAll(async () => {
 	root = started.investigationId;
 	// Both started threads report back, and the starter reopens for each message.
 	await eventually(
-		() => heard(root),
-		(t) => t.filter((x) => x.includes("[Message from ")).length >= 2,
+		() => reportsTo(root),
+		(r) => r.heard.filter((x) => x.includes("[Message from ")).length >= 2,
 		"both reports to reach the starter",
 		90_000,
 	);
@@ -268,6 +285,44 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		);
 		await setTree("allow");
 	}, 120_000);
+});
+
+describe("A report its receiver's turn ended without reading", () => {
+	it("Given a starter whose turn fails with a report queued, Then the starter is reopened and reads that report once", async () => {
+		await setTree("allow");
+		const hold = `unread-${randomUUID()}`;
+		const { investigationId: starter } = await pl.api<{ investigationId: string }>("/threads", {
+			method: "POST",
+			body: { subject: { kind: "none" }, text: `fake-session:report-unread ${hold}` },
+		});
+		const db = await pl.prisma();
+		await eventually(
+			async () => (await eventsOf(starter)).some((e) => e.kind === "turn_input"),
+			(prompted) => prompted,
+			"the starter's turn to begin",
+			60_000,
+		);
+		const reporter = (
+			await db.investigation.create({
+				data: { kind: "chat", status: "completed", title: "Check the queue", harness: "claude-code", lastTurnOutcome: "answered", parentId: starter },
+			})
+		).id;
+		const call = await toolClient(pl, reporter);
+		const answer = await call("pl_thread_send", { to: "starter", text: "The queue is empty.", mode: "queue", requestId: "unread" });
+		expect(answer.isError).toBe(false);
+		const id = answer.value.messageId as string;
+		// The turn took it into its queue; it ends in an error before its next pause.
+		releaseRun(hold, pl.fakeState);
+		const reads = async () =>
+			(await eventsOf(starter)).flatMap((e) =>
+				(e.kind === "operator_message" || e.kind === "message_received") && JSON.stringify(e).includes(id)
+					? [e.kind === "operator_message" ? `message delivered: ${e.delivered}` : "received"]
+					: [],
+			);
+		await eventually(reads, (r) => r.includes("received"), "the starter's agent to receive the report", 30_000);
+		expect(await reads()).toEqual(["message delivered: false", "message delivered: true", "received"]);
+		expect((await db.threadMessage.findUniqueOrThrow({ where: { id } })).state).toBe("delivered");
+	});
 });
 
 describe("Two calls that arrive together at one below a cap", () => {

@@ -34,9 +34,6 @@ vi.mock("@/lib/api/orpc-client", () => ({
 		settings: { key: () => ["settings"] },
 	},
 }));
-vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
-	useSourcesOverview: () => ({ data: undefined }),
-}));
 vi.mock("@/hooks/use-media-query", () => ({
 	PHONE: "phone",
 	useMediaQuery: () => false,

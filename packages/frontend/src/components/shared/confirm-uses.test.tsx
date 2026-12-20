@@ -16,10 +16,10 @@ import { AgentProgram } from "@/components/settings/AgentProgram";
 import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
+import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
 import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
 import { PermissionsSettings } from "@/components/settings/PermissionsSettings";
 import { SharedSetSettings } from "@/components/settings/SharedSetSettings";
-import { SourcesSettings } from "@/components/settings/SourcesSettings";
 import { SettleDialog } from "@/components/shell/SettleDialog";
 import { GitOutcome } from "@/components/thread/git/GitOutcome";
 import { KindTab } from "@/components/thread/panel/KindTab";
@@ -252,9 +252,8 @@ const chrome: ApiMap = {
 	"services.list": { data: [], total: 0 },
 	"repositories.list": { data: [], total: 0 },
 	"schedules.preview": { next: [] },
-	"integrations.getServiceIntegrations": [],
-	"sources.overview": { sources: [], gitHosts: [] },
-	"sources.preRun": { kinds: [] },
+	"sources.gitHosts": [],
+	"sources.hostImages": { enabled: true },
 	"runWorkspaces.getService": {},
 	"runWorkspaces.get": {},
 	"services.teams": { teams: [] },
@@ -569,27 +568,24 @@ const USES: Use[] = [
 		opener: opens,
 	},
 	{
-		name: "settings/DeleteConnectionDialog (SourcesSettings)",
+		name: "settings/DeleteConnectionDialog (GitHostsSettings)",
 		file: "components/settings/DeleteConnectionDialog.tsx",
-		mount: () => <SourcesSettings source="s-1" />,
+		mount: () => <GitHostsSettings />,
 		api: {
-			"sources.overview": j(
-				'{"gitHosts":[],"sources":[{"connectionId":"s-1","kind":"prometheus","label":"Prometheus","address":"http://localhost:9090","status":"ACTIVE","testedAt":"2026-10-25T00:00:00Z","problem":null,"lastErrorMessage":null,"credential":"none","usedBy":[]}]}',
+			"sources.gitHosts": j(
+				'[{"host":"github.com","order":["stored"],"ambiguous":false,"stored":[{"connectionId":"s-1","label":"work","fingerprint":"fp","status":"ACTIVE","testedAt":null,"pinnedRepos":[]}],"env":null,"machine":null,"unpinnedRepos":[]}]',
 			),
+			"sources.hostImages": { enabled: true },
 			"integrations.getConnectionDeletionImpact": {
 				repositories: [],
-				affectedServices: [],
 				connections: [],
 			},
-			"integrations.listConnections": [],
-			"integrations.listIntegrations": [],
-			"integrations.listTemplates": [],
 			"settings.threadContext.get": {},
 			"operator.whoami": { via: "token", scopes: [] },
 		},
 		route: "integrations.deleteConnection",
 		sends: { id: "s-1" },
-		opener: () => tid("source-delete"),
+		opener: () => tid("host-delete-token"),
 	},
 	{
 		name: "settings/PermissionsSettings",

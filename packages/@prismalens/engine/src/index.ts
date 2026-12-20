@@ -10,7 +10,6 @@ export * from "./run/agent-config.js";
 export * from "./run/auto-review.js";
 export * from "./run/codex-loadout.js";
 export * from "./run/conductor.js";
-export * from "./run/connectors.js";
 export * from "./run/elicitation.js";
 export * from "./run/fence.js";
 export * from "./run/findings.js";

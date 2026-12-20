@@ -81,13 +81,11 @@ import {
 } from "../../core/telemetry/telemetry.service.js";
 import { GatewayService } from "../../modules/gateway/gateway.service.js";
 import { IncidentsService } from "../../modules/incidents/incidents.service.js";
-import { ConnectorResolverService } from "../../modules/integrations/connector-resolver.service.js";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import {
 	GitCredentialService,
 	pickOf,
 } from "../../modules/integrations/git-credential.service.js";
-import { TelemetrySnapshotService } from "../../modules/integrations/telemetry-snapshot.service.js";
 import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
 import { ContextPackService } from "../../modules/investigations/context-pack.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
@@ -563,11 +561,9 @@ export class DispatchService
 		private readonly repoSource: RepoSourceService,
 		private readonly prisma: PrismaService,
 		private readonly gitCredentials: GitCredentialService,
-		private readonly connectorResolver: ConnectorResolverService,
 		private readonly contextPackService: ContextPackService,
 		private readonly telemetry: TelemetryService,
 		@Optional() private readonly gateway?: GatewayService,
-		@Optional() telemetrySnapshot?: TelemetrySnapshotService,
 		@Optional() private readonly runWorkspaces?: RunWorkspacesService,
 		@Optional() private readonly lifecycle?: RuntimeLifecycleService,
 		@Optional() admission?: AdmissionService,
@@ -973,62 +969,11 @@ export class DispatchService
 				const incident = await this.incidentsService.findById(id);
 				return incident as unknown as Record<string, unknown> | null;
 			},
-			resolveConnectors: (serviceId) =>
-				this.connectorResolver.resolve({ serviceId }),
 			contextPack: (subject) =>
 				typeof subject === "string"
 					? this.contextPackService.assemble(subject)
 					: this.contextPackService.assembleForService(subject.serviceId),
-			deployments: async (services) => {
-				const rows = await this.prisma.changeEvent.findMany({
-					where: {
-						type: { in: ["deploy", "deployment"] },
-						service: { name: { in: services } },
-					},
-					orderBy: { timestamp: "desc" },
-					take: 50,
-					select: { metadata: true },
-				});
-				return rows.flatMap((r) => {
-					const meta = safeParseJsonObject(r.metadata ?? null) ?? {};
-					const sha = meta.sha ?? meta.commit;
-					const name = meta.version ?? meta.tag;
-					return typeof sha === "string"
-						? [{ sha, name: typeof name === "string" ? name : null }]
-						: [];
-				});
-			},
 			...(this.gateway ? { gateway: this.gateway } : {}),
-			...(telemetrySnapshot
-				? {
-						preRun: {
-							telemetry: (subject, window, signal) =>
-								typeof subject === "string"
-									? telemetrySnapshot.fetch(subject, window, signal)
-									: telemetrySnapshot.fetchForService(
-											subject.serviceId,
-											window,
-											signal,
-										),
-							runbooks: (runId, signal) =>
-								this.gateway?.runbookIndex(runId, signal) ??
-								Promise.resolve({ entries: [] }),
-							save: async (runId, snapshot) => {
-								await this.prisma.investigation.update({
-									where: { id: runId },
-									data: { preRun: snapshot },
-								});
-							},
-							load: async (runId) =>
-								(
-									await this.prisma.investigation.findUnique({
-										where: { id: runId },
-										select: { preRun: true },
-									})
-								)?.preRun ?? null,
-						},
-					}
-				: {}),
 		};
 
 		this.dispatcher = new Dispatcher(

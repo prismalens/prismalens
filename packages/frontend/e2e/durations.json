@@ -1,7 +1,6 @@
 {
 	"basicSeconds": 960,
 	"specs": {
-		"packages/frontend/e2e/features/alert-sources.feature": 19,
 		"packages/frontend/e2e/features/conversation.feature": 470,
 		"packages/frontend/e2e/features/devices.feature": 34,
 		"packages/frontend/e2e/features/phone.feature": 20,
@@ -16,7 +15,6 @@
 		"packages/frontend/e2e/journeys/add-agent.spec.ts": 31,
 		"packages/frontend/e2e/journeys/add-project.spec.ts": 17,
 		"packages/frontend/e2e/journeys/agent-browser.spec.ts": 20,
-		"packages/frontend/e2e/journeys/alert-source-row.spec.ts": 8,
 		"packages/frontend/e2e/journeys/alerts-investigations.spec.ts": 78,
 		"packages/frontend/e2e/journeys/composer-keys.spec.ts": 128,
 		"packages/frontend/e2e/journeys/design-matrix.spec.ts": 0,

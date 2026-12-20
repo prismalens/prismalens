@@ -64,7 +64,6 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard, likePattern } from "../../shared/utils/literal-like.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
 import { incidentSearch, stepText } from "../incidents/incidents.service.js";
-import { IntegrationsService } from "../integrations/integrations.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { workspaceCommits } from "../investigations/branch-commits.js";
 import { workspaceGitState } from "../investigations/git-state.js";
@@ -242,7 +241,6 @@ export class ThreadsService {
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
 		private readonly attachments: AttachmentsService,
-		private readonly integrations: IntegrationsService,
 		private readonly drafts: DraftsService,
 		private readonly references: ReferencesService,
 		private readonly pullRequests: PullRequestsService,
@@ -368,9 +366,6 @@ export class ThreadsService {
 		const thread = tree
 			? { ...pinned, byAgent: true }
 			: { ...pinned, ...(checkout ? { checkout } : {}) };
-		const connections = ids.serviceId
-			? await this.integrations.getIntegrationsForService(ids.serviceId)
-			: [];
 		let jobId!: string;
 		const draftKey = input.draftKey;
 		const repositoryId = ids.repositoryId;
@@ -446,9 +441,6 @@ export class ThreadsService {
 								? { startedBy: "person" as const }
 								: {}),
 							kind,
-							...(connections.length
-								? { connectionIds: connections.map((c) => c.connectionId) }
-								: {}),
 							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 							...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
 							...choice,

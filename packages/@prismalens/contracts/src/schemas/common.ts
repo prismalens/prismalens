@@ -200,11 +200,6 @@ export const ConnectionStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	]),
 );
 
-// Change Tracking
-export const ChangeEventTypeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["deployment", "config", "migration", "commit", "rollback"]),
-);
-
 // =============================================================================
 // PAGINATION & COMMON QUERY SCHEMAS
 // =============================================================================
@@ -325,5 +320,4 @@ export type TimelineSource = z.infer<typeof TimelineSourceSchema>;
 export type SettingType = z.infer<typeof SettingTypeSchema>;
 export type SettingCategory = z.infer<typeof SettingCategorySchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;
-export type ChangeEventType = z.infer<typeof ChangeEventTypeSchema>;
 export type Pagination = z.infer<typeof PaginationSchema>;

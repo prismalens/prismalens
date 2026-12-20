@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Steps for the @pr2 Settings, Sources, Services and picker journeys
+ * Steps for the @pr2 Settings, Git hosts, Services and picker journeys
  * (study-v3 §8). Scenes are set through the product's API; the fake agents
  * are swapped on PATH by the `agents` fixture, which puts them back.
  */
@@ -15,7 +15,6 @@ import { Given, Then, When } from "./fixtures";
 import { ensureService, visit } from "./product";
 
 interface World {
-	source?: string;
 	/** The new thread request. */
 	sent?: Record<string, unknown>;
 }
@@ -170,7 +169,7 @@ const SECTIONS = [
 	"general",
 	"appearance",
 	"agent",
-	"sources",
+	"gitHosts",
 	"notifications",
 	"devices",
 	"usage",
@@ -229,70 +228,6 @@ Then(
 	},
 );
 
-Then(
-	'the kinds offered include "Alertmanager" and "Prometheus"',
-	async ({ page }) => {
-		const dialog = page.getByTestId("add-source-dialog");
-		await expect(dialog.getByTestId("source-kind-alertmanager")).toBeVisible();
-		await expect(dialog.getByTestId("source-kind-prometheus")).toBeVisible();
-	},
-);
-
-When(
-	"I choose Alertmanager, enter {string} and {string}, test it and save",
-	async ({ page }, url: string, name: string) => {
-		const dialog = page.getByTestId("add-source-dialog");
-		await dialog.getByTestId("source-kind-alertmanager").click();
-		await dialog.getByRole("button", { name: "Next" }).click();
-		await dialog.getByTestId("source-url").fill(url);
-		await dialog.getByTestId("source-name").fill(name);
-		await dialog.getByTestId("source-credential-kind").click();
-		await page.getByRole("option", { name: "No credential" }).click();
-		await dialog.getByTestId("source-test").click();
-		await expect(dialog.getByTestId("source-test-word")).toBeVisible({
-			timeout: 20_000,
-		});
-		// Nothing answers there in the suite, so it saves untested (#848).
-		const untested = dialog.getByTestId("source-save-untested");
-		if (await untested.count()) await untested.click();
-		else await dialog.getByTestId("source-save").click();
-		await expect(dialog).toBeHidden({ timeout: 20_000 });
-		w(page).source = name;
-	},
-);
-
-Then(
-	"a row {string} appears in Sources with its address and a state word",
-	async ({ page }, name: string) => {
-		const row = page
-			.getByTestId("source-row")
-			.filter({
-				has: page.getByTestId("source-name").getByText(name, { exact: true }),
-			})
-			.first();
-		await expect(row).toBeVisible();
-		await expect(row).toContainText("127.0.0.1:9093");
-		await expect(row.getByTestId("source-state")).toHaveText(
-			/Connected|Not tested yet/,
-		);
-	},
-);
-
-Then('there is no "Connections" section in Settings', async ({ page }) => {
-	await expect(
-		page.getByTestId("settings-sections").getByText("Connections"),
-	).toHaveCount(0);
-	// Leave no unreachable source behind for the scenarios after this one.
-	const list = (await (
-		await page.request.get("/api/integrations/connections")
-	).json()) as {
-		id: string;
-		label: string;
-	}[];
-	for (const c of list.filter((x) => x.label === w(page).source))
-		await page.request.delete(`/api/integrations/connections/${c.id}`);
-});
-
 // --- Services -----------------------------------------------------------------------
 
 When("I open Services", async ({ page, unique }) => {
@@ -350,14 +285,11 @@ When('I open "booklogr-api"', async ({ page }) => {
 });
 
 Then(
-	'I see "Code the run reads", "Connections", "Dependencies" and "Runs" on one page with no tabs',
+	'I see "Code the run reads", "Dependencies" and "Runs" on one page with no tabs',
 	async ({ page }) => {
 		const service = page.getByTestId("service-page");
 		await expect(
 			service.getByRole("heading", { name: "Code the run reads" }),
-		).toBeVisible();
-		await expect(
-			service.getByRole("heading", { name: "Connections" }),
 		).toBeVisible();
 		await expect(
 			service.getByRole("heading", { name: "Dependencies" }),

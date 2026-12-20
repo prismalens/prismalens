@@ -33,7 +33,7 @@ const named = (member: string) => {
 conformance("code-host", HOSTS, [
 	{
 		id: "entry-points",
-		title: "offers Sources and Add project",
+		title: "offers Git hosts and Add project",
 		run: (p) => {
 			expect(REQUIRED).toEqual(["projects.add", "settings.sources"]);
 			expect(REQUIRED.filter((id) => !p.entryPoints.includes(id))).toEqual([]);

@@ -68,7 +68,6 @@ const SUBJECT: Partial<Record<PlToolName, (i: Input) => string | null>> = {
 			? `in ${Math.round(i.delaySeconds / 60)} min`
 			: null,
 	pl_artifact_publish: (i) => quoted(str(i.title)),
-	pl_runbooks_read: (i) => str(i.path),
 	pl_service_get: (i) => str(i.name),
 	pl_evidence_record: (i) => quoted(str(i.observation)),
 	pl_hypothesis_record: (i) => quoted(str(i.statement)),

@@ -18,7 +18,7 @@ const SETTINGS_PAGES = [
 	{ tab: "shortcuts", label: "Keyboard shortcuts" },
 	{ tab: "usage", label: "Usage" },
 	{ tab: "runs", label: "Runs" },
-	{ tab: "sources", label: "Sources" },
+	{ tab: "gitHosts", label: "Git hosts" },
 	{ tab: "devices", label: "Devices" },
 	{ tab: "telemetry", label: "Usage data" },
 	{ tab: "about", label: "About" },

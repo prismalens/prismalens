@@ -18,11 +18,11 @@ import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
 import {
 	useGitHosts,
-	useHostImages,
 	useSetHostImages,
 	useThreadContextSettings,
 	useUpdateThreadContextSettings,
 } from "@/lib/api/hooks/use-app-settings-orpc";
+import { useHostImages } from "@/lib/api/hooks/use-sources-orpc";
 import { useRead } from "@/lib/api/read";
 import { UnattendedGithubRow } from "./HarnessSettings";
 

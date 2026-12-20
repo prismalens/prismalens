@@ -101,7 +101,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			{} as never,
 			{} as never,
 			{} as never,
-			{} as never,
 			{ consume: async () => "none", withDrafts: async () => new Set() } as never,
 			{ compose: async () => undefined } as never,
 			{ rowGlyphs: async () => new Map() } as never,
@@ -231,7 +230,6 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		const drafts = new Set([`thread:${quiet.id}`]);
 		const svc = new ThreadsService(
 			prisma as never,
-			{} as never,
 			{} as never,
 			{} as never,
 			{} as never,

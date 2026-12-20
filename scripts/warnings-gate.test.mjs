@@ -152,21 +152,21 @@ test("a multi-line pino message is one line of text, so an entry names its whole
 
 test("every message in a batched Vitest stderr block counts, not only the first", () => {
 	const block = [
-		"stderr | src/modules/integrations/git-credential.service.spec.ts > resolves",
-		"Template 'unknown-template' not found — connection may reference a removed template",
+		"stderr | src/launcher.test.ts > starts",
+		"launcher: could not start the app",
 		"Unexpected network request to example.com",
 		"",
-		" ✓ src/modules/integrations/git-credential.service.spec.ts (3 tests) 12ms",
+		" ✓ src/launcher.test.ts (3 tests) 12ms",
 	];
 	const r = gate("unit", block);
 	assert.equal(r.status, 1, r.stdout);
 	assert.ok(
 		r.stderr.includes(
-			"  console: src/modules/integrations/git-credential.service.spec.ts: Unexpected network request to example.com",
+			"  console: src/launcher.test.ts: Unexpected network request to example.com",
 		),
 		r.stderr,
 	);
-	assert.ok(!r.stderr.includes("Template 'unknown-template'"), r.stderr);
+	assert.ok(!r.stderr.includes("launcher: could not"), r.stderr);
 	assert.equal(
 		gate("unit", [...block.slice(0, 2), ...block.slice(3)]).status,
 		0,

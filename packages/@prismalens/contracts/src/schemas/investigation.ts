@@ -481,180 +481,6 @@ export const RunWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RunWorkspace = z.infer<typeof RunWorkspaceSchema>;
 
-export const TelemetrySourceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		kind: z.enum(["prometheus", "alertmanager", "loki"]),
-		label: z.string(),
-		url: z.string(),
-		/** Needs a credential PrismaLens holds: PrismaLens reads it before the run, and the prompt gives no curl for it. */
-		authenticated: z.boolean().optional(),
-	}),
-);
-export type TelemetrySource = z.infer<typeof TelemetrySourceSchema>;
-
-/** Why a telemetry unit was picked (#848); `selectionText` words it. */
-export const PreRunSelectionSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		rule: z.enum([
-			"tag-match",
-			"untagged",
-			"other-tag",
-			"only-unmapped",
-			"env",
-		]),
-		service: z.string(),
-		priority: z.number().optional(),
-		/** The deployment the incident names. */
-		deployment: z.string().optional(),
-		tagFrom: z.enum(["alert", "deploy-event"]).optional(),
-		/** Env was used because every mapped connection is turned off. */
-		mappedOff: z.boolean().optional(),
-	}),
-);
-export type PreRunSelection = z.infer<typeof PreRunSelectionSchema>;
-
-/** One telemetry source PrismaLens read before the run, or skipped (#848 ruling 2026-10-24). */
-export const PreRunSourceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		kind: TelemetrySourceSchema.shape.kind,
-		label: z.string(),
-		/** Where its address and credential came from: the user's env, or the entry saved in PrismaLens (#907). */
-		from: z.enum(["env", "set"]),
-		connectionId: z.string().optional(),
-		envVar: z.string().optional(),
-		credentialFrom: z.enum(["stored", "env", "none"]).optional(),
-		/** The env token this stored credential overrides on the same origin. */
-		overridesEnv: z.string().optional(),
-		services: z.array(z.string()).optional(),
-		/** The connection's deployment tag. */
-		deployment: z.string().optional(),
-		selector: z.string().optional(),
-		selection: PreRunSelectionSchema.optional(),
-		selectedBy: z.string().optional(),
-		/** `found`: it answered with data for the window; `empty`: with none; `not-read`: over the limit. */
-		status: z.enum(["found", "empty", "skipped", "not-read"]),
-		/** Read: what it held, one line. Skipped: why, in PrismaLens's own words. */
-		detail: z.string(),
-		/** The file under `dir` holding what was fetched. */
-		file: z.string().optional(),
-		/** The start of that file, for the prompt. */
-		excerpt: z.string().optional(),
-		/** What the byte bound dropped (#848). */
-		truncated: z.object({ dropped: z.number(), reason: z.string() }).optional(),
-	}),
-);
-export type PreRunSource = z.infer<typeof PreRunSourceSchema>;
-
-/** A repository the run did not check out, and why (#848). */
-export const CheckoutSkippedSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		repo: z.string(),
-		reason: z.string(),
-		code: z.enum(["failed", "budget", "guard"]),
-	}),
-);
-export type CheckoutSkipped = z.infer<typeof CheckoutSkippedSchema>;
-
-/** What PrismaLens read before the run (#848): stored with the run, the source of truth a follow-up reads again. */
-export const PreRunSnapshotSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		fetchedAt: z.string(),
-		window: z.object({
-			start: z.string(),
-			end: z.string(),
-			service: z.string().optional(),
-		}),
-		sources: z.array(PreRunSourceSchema),
-		/** Kinds no connection or env serves for the incident's services. */
-		notConfigured: z.array(
-			z.object({ kind: z.string(), services: z.array(z.string()) }),
-		),
-		runbooks: z.array(
-			z.object({
-				title: z.string(),
-				service: z.string(),
-				path: z.string(),
-				origin: z.enum(["repo"]),
-				link: z.string().optional(),
-			}),
-		),
-		/** Why the runbook scan did not run, when it did not. */
-		runbooksSkipped: z.string().optional(),
-		/** Why no telemetry was read, when the whole read did not finish. */
-		telemetrySkipped: z.string().optional(),
-		checkoutsSkipped: z.array(CheckoutSkippedSchema),
-		/** The read copies' contents, scrubbed. */
-		files: z.array(
-			z.object({ name: z.string(), about: z.string(), text: z.string() }),
-		),
-	}),
-);
-export type PreRunSnapshot = z.infer<typeof PreRunSnapshotSchema>;
-
-/** The snapshot without the files' text. */
-export const PreRunSummarySchema = /* @__PURE__ */ lazySchema(() =>
-	PreRunSnapshotSchema.omit({
-		files: true,
-	}).extend({
-		files: z.array(z.object({ name: z.string(), about: z.string() })),
-	}),
-);
-export type PreRunSummary = z.infer<typeof PreRunSummarySchema>;
-
-/** The read copies under the session cwd; `dir` is relative to it. */
-export const PreRunCopySchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		state: z.enum(["written", "failed"]),
-		dir: z.string().optional(),
-		reason: z.string().optional(),
-	}),
-);
-export type PreRunCopy = z.infer<typeof PreRunCopySchema>;
-
-/** The run's pre-run context: stored and copied, copied only, or not there on a follow-up (#848). */
-export const PreRunContextSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("state", [
-		PreRunSummarySchema.extend({
-			state: z.literal("ready"),
-			copy: PreRunCopySchema,
-		}),
-		PreRunSummarySchema.extend({
-			state: z.literal("not-saved"),
-			saveError: z.string(),
-			copy: PreRunCopySchema,
-		}),
-		z.object({
-			state: z.literal("unavailable"),
-			reason: z.string(),
-			checkoutsSkipped: z.array(CheckoutSkippedSchema).optional(),
-		}),
-	]),
-);
-export type PreRunContext = z.infer<typeof PreRunContextSchema>;
-
-const PreRunDetailSummarySchema = /* @__PURE__ */ lazySchema(() =>
-	PreRunSummarySchema.extend({
-		sources: z.array(PreRunSourceSchema.omit({ excerpt: true })),
-	}),
-);
-
-/** A run detail's pre-run context: PreRunContext without the copy or the excerpts (#848 C16a). */
-export const PreRunDetailSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("state", [
-		PreRunDetailSummarySchema.extend({ state: z.literal("ready") }),
-		PreRunDetailSummarySchema.extend({
-			state: z.literal("not-saved"),
-			saveError: z.string(),
-		}),
-		z.object({
-			state: z.literal("unavailable"),
-			reason: z.string(),
-			checkoutsSkipped: z.array(CheckoutSkippedSchema).optional(),
-		}),
-	]),
-);
-export type PreRunDetail = z.infer<typeof PreRunDetailSchema>;
-
 export const InvestigationKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(INVESTIGATION_KINDS),
 );
@@ -988,17 +814,6 @@ export const CreateInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// INVESTIGATION WITH RELATIONS
-// =============================================================================
-
-export const InvestigationWithRelationsSchema = /* @__PURE__ */ lazySchema(() =>
-	InvestigationSchema.extend({
-		/** What PrismaLens read before the run, without excerpts; null on a run from before #848. */
-		preRun: PreRunDetailSchema.nullable().optional(),
-	}),
-);
-
-// =============================================================================
 // INVESTIGATION STATUS (includes job queue info)
 // =============================================================================
 
@@ -1038,9 +853,8 @@ export type Investigation = z.infer<typeof InvestigationSchema>;
 export type CreateInvestigationInput = z.infer<
 	typeof CreateInvestigationSchema
 >;
-export type InvestigationWithRelations = z.infer<
-	typeof InvestigationWithRelationsSchema
->;
+/** A run as the API answers it; the API's own type of this name adds its rows. */
+export type InvestigationWithRelations = z.infer<typeof InvestigationSchema>;
 export type InvestigationStatus = z.infer<typeof InvestigationStatusSchema>;
 export type InvestigationQuery = z.infer<typeof InvestigationQuerySchema>;
 
@@ -2136,31 +1950,6 @@ export const FiringAlertSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type FiringAlert = z.infer<typeof FiringAlertSchema>;
 
-/** Read-only telemetry + app endpoints the harness may query. */
-export const TelemetryEndpointsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** Every connected source (#848). The two single-URL fields below are the shim older callers read. */
-		sources: z.array(TelemetrySourceSchema).optional(),
-		prometheusUrl: z.string().optional(),
-		alertmanagerUrl: z.string().optional(),
-		apiUrl: z.string().optional(),
-	}),
-);
-export type TelemetryEndpoints = z.infer<typeof TelemetryEndpointsSchema>;
-
-/** The sources list, with a context that only has the old `prometheusUrl` / `alertmanagerUrl` read into it. */
-export function telemetrySources(t?: TelemetryEndpoints): TelemetrySource[] {
-	const out = [...(t?.sources ?? [])];
-	const legacy = [
-		["prometheus", t?.prometheusUrl],
-		["alertmanager", t?.alertmanagerUrl],
-	] as const;
-	for (const [kind, url] of legacy)
-		if (url && !out.some((s) => s.kind === kind && s.url === url))
-			out.push({ kind, label: kind, url });
-	return out;
-}
-
 /** Incident meta for framing — no lifecycle fields. */
 export const IncidentContextSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -2186,15 +1975,6 @@ export const ServiceContextSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type ServiceContext = z.infer<typeof ServiceContextSchema>;
-
-/** A read-only log-query system the harness may curl (Loki, Elasticsearch, …). */
-export const LogSystemContextSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		kind: z.string().optional(),
-		url: z.string().optional(),
-	}),
-);
-export type LogSystemContext = z.infer<typeof LogSystemContextSchema>;
 
 export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 	z
@@ -2226,15 +2006,11 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 					project: z.string().optional(),
 				})
 				.optional(),
-			telemetry: TelemetryEndpointsSchema.optional(),
 			incident: IncidentContextSchema.optional(),
 			service: ServiceContextSchema.optional(),
 			/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
 			repos: z.array(z.string()).optional(),
-			logs: LogSystemContextSchema.optional(),
 			contextPack: ContextPackSchema.optional(),
-			/** The pre-run fetch; a follow-up reads its run's saved one again (#848 ruling 2026-10-24). */
-			preRun: PreRunContextSchema.optional(),
 			/** Several repos, each at its absolute `path` (#747, #918). */
 			workspace: z
 				.object({
@@ -2261,13 +2037,11 @@ export interface InvestigationContextExtras {
 	incident?: IncidentContext;
 	service?: ServiceContext;
 	repos?: string[];
-	logs?: LogSystemContext;
 	contextPack?: ContextPack;
 }
 
 export function correlatedAlertsContext(
 	alerts: readonly FiringAlert[],
-	telemetry: TelemetryEndpoints | undefined,
 	extras: InvestigationContextExtras = {},
 ): InvestigationContext {
 	// The schema's `.min(1)` would reject this downstream; throwing here names the
@@ -2279,11 +2053,9 @@ export function correlatedAlertsContext(
 	}
 	return {
 		alerts: [...alerts],
-		...(telemetry ? { telemetry } : {}),
 		...(extras.incident ? { incident: extras.incident } : {}),
 		...(extras.service ? { service: extras.service } : {}),
 		...(extras.repos ? { repos: extras.repos } : {}),
-		...(extras.logs ? { logs: extras.logs } : {}),
 		...(extras.contextPack ? { contextPack: extras.contextPack } : {}),
 	};
 }
@@ -2298,18 +2070,14 @@ export function serviceCheckContext(
 		runbook?: string | null;
 		project?: string;
 	},
-	extras: Omit<InvestigationContextExtras, "service"> & {
-		telemetry?: TelemetryEndpoints;
-	} = {},
+	extras: Omit<InvestigationContextExtras, "service"> = {},
 ): InvestigationContext {
 	return {
 		mode: "service-check",
 		alerts: [],
 		check,
 		...(service ? { service } : {}),
-		...(extras.telemetry ? { telemetry: extras.telemetry } : {}),
 		...(extras.repos ? { repos: extras.repos } : {}),
-		...(extras.logs ? { logs: extras.logs } : {}),
 		...(extras.contextPack ? { contextPack: extras.contextPack } : {}),
 	};
 }
@@ -2321,27 +2089,22 @@ export function threadChatContext(
 		name?: string;
 		place?: HelperPlace;
 	},
-	extras: Pick<InvestigationContextExtras, "contextPack"> & {
-		telemetry?: TelemetryEndpoints;
-		service?: ServiceContext;
-	} = {},
+	extras: Pick<InvestigationContextExtras, "contextPack" | "service"> = {},
 ): InvestigationContext {
 	return {
 		mode: "project-chat",
 		alerts: [],
 		thread,
 		...(extras.service ? { service: extras.service } : {}),
-		...(extras.telemetry ? { telemetry: extras.telemetry } : {}),
 		...(extras.contextPack ? { contextPack: extras.contextPack } : {}),
 	};
 }
 
 export function singleAlertContext(
 	alert: FiringAlert,
-	telemetry: TelemetryEndpoints | undefined,
 	extras: InvestigationContextExtras = {},
 ): InvestigationContext {
-	return correlatedAlertsContext([alert], telemetry, extras);
+	return correlatedAlertsContext([alert], extras);
 }
 
 // =============================================================================
@@ -2488,7 +2251,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 		context: z.record(z.string(), z.unknown()).optional(),
-		connectionIds: z.array(z.string()).optional(),
 		alerts: z.array(FiringAlertSchema).optional(),
 		/** The operator's brief for the agent (#743). */
 		brief: z.string().max(4000).optional(),

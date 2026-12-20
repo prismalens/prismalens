@@ -10,15 +10,12 @@ import type {
 import { Link } from "@tanstack/react-router";
 import {
 	Bell,
-	BellOff,
-	BookOpen,
 	CircleDot,
 	Clock,
 	FileText,
 	Folder,
 	FolderGit2,
 	GitPullRequest,
-	ListChecks,
 	type LucideIcon,
 	MessageSquare,
 	MessageSquareText,
@@ -129,15 +126,12 @@ const KIND_ICON: Record<ReferenceHit["ref"]["kind"], LucideIcon> = {
 	project: FolderGit2,
 	attachment: Paperclip,
 	artifact: Package,
-	runbook: BookOpen,
 	thread: MessageSquare,
 	incident: Siren,
 	schedule: Clock,
 	pull_request: GitPullRequest,
 	issue: CircleDot,
 	alert: Bell,
-	silence: BellOff,
-	alert_rule: ListChecks,
 	command: SquareSlash,
 	message: MessageSquareText,
 };
@@ -317,10 +311,10 @@ export function ComposerMenu({
 						className="flex items-center gap-2 px-2.5 py-1 text-meta text-text-3"
 						data-testid="composer-menu-connect"
 					>
-						Connect a source
+						Connect a git host
 						<Button variant="text" size="sm" asChild>
-							<Link to="/settings" search={{ tab: "sources" }}>
-								Settings, Sources
+							<Link to="/settings" search={{ tab: "gitHosts" }}>
+								Settings, Git hosts
 							</Link>
 						</Button>
 					</div>
