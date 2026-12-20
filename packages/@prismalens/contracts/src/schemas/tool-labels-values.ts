@@ -100,10 +100,6 @@ export const PL_TOOL_FACES = {
 		kind: "lookup",
 		label: { step: "Searched for similar incidents" },
 	},
-	pl_fixes_list: {
-		kind: "lookup",
-		label: { step: "Listed past fixes" },
-	},
 	pl_timeline_read: {
 		kind: "lookup",
 		label: { step: "Read the timeline" },

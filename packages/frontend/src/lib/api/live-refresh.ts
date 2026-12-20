@@ -110,7 +110,6 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	incidents: () => [
 		orpc.incidents.key(),
 		orpc.setup.key(),
-		orpc.recommendations.key(),
 		orpc.timeline.key(),
 		orpc.threads.key(),
 	],

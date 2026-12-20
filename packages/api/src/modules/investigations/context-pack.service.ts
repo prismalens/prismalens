@@ -15,14 +15,14 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { computeWindow } from "../overlay/overlay.logic.js";
 
-/** Coerce a metadata value to a trimmed identifier string, or null (mirrors overlay.service.ts). */
+/** Coerce a metadata value to a trimmed identifier string, or null. */
 function asIdentifier(value: unknown): string | null {
 	if (typeof value === "string") return value.trim() || null;
 	if (typeof value === "number") return String(value);
 	return null;
 }
 
-/** Parse a DB JSON labels field into a flat string map (mirrors overlay.service.ts). */
+/** Parse a DB JSON labels field into a flat string map. */
 function parseLabels(raw: string | null): Record<string, string> | null {
 	const obj = safeParseJsonObject(raw);
 	if (!obj) return null;
@@ -81,11 +81,6 @@ function intersect<T>(a: Set<T>, b: Set<T>): Set<T> {
  * neighbourhood, and prior similar incidents.
  *
  * PRE-dispatch, pulled on demand.
- * Deliberately does NOT import {@link OverlayService} — that one is POST-report
- * enrichment keyed on report hypotheses, computed after the run. This reuses only
- * the query shapes {@link OverlayService} already proved out (affected-service
- * resolution, {@link computeWindow}), not the service itself.
- *
  * {@link assemble} never throws: a family whose query fails is recorded in
  * `unavailable` with its reason and the other families still fill (honest
  * degradation). Returns `null` only when the incident does not exist.
@@ -300,8 +295,7 @@ export class ContextPackService {
 		const currentLabelPairs = labelPairSet(currentAlerts);
 		const affectedSet = new Set(affected);
 
-		// Ended incidents only, as the overlay's Similar past incidents (#673 w40),
-		// plus the incidents merged into this one, whose findings lead (#673 w37).
+		// Merged findings precede other ended incidents (#673 w37).
 		const candidates = await this.prisma.incident.findMany({
 			where: {
 				id: { not: incidentId },

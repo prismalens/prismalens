@@ -34,11 +34,7 @@ import {
 	type TurnInputPart,
 	TurnInputPartSchema,
 } from "@prismalens/contracts/schemas";
-import {
-	type Investigation,
-	Prisma,
-	type Recommendation,
-} from "@prismalens/database";
+import { type Investigation, Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
@@ -47,8 +43,6 @@ import {
 } from "../../core/settings/settings.service.js";
 import { TimelineEntryType, TimelineSource } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
-import { IncidentsService } from "../incidents/incidents.service.js";
-import { OverlayService } from "../overlay/overlay.service.js";
 import { owePush, pushOwedBy } from "../push/push-outbox.js";
 import { withAsk } from "../schedules/allowed-asks.js";
 import { instantTitle } from "../threads/thread-titles.js";
@@ -58,7 +52,6 @@ import {
 	CreateInvestigationDto,
 	type InternalInvestigationResultDto,
 } from "./dto/index.js";
-import { meetsPromotionRule } from "./promotion.js";
 import { runScope, sharesAdmission } from "./run-scope.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
@@ -132,7 +125,6 @@ export type InvestigationWithRelations = Investigation & {
 		/** The incident a merge moved this one's alerts to (#673 w37). */
 		mergedInto?: { number: number } | null;
 	} | null;
-	recommendations: Recommendation[];
 };
 
 /** Waits before each retry of a busy status write: three attempts in all. */
@@ -156,10 +148,7 @@ export class InvestigationsService {
 		private readonly prisma: PrismaService,
 		@Inject(forwardRef(() => TimelineService))
 		private readonly timelineService: TimelineService,
-		private readonly overlayService: OverlayService,
 		private readonly settingsService: SettingsService,
-		@Inject(forwardRef(() => IncidentsService))
-		private readonly incidentsService: IncidentsService,
 	) {}
 
 	/**
@@ -309,9 +298,6 @@ export class InvestigationsService {
 						mergedIntoId: true,
 					},
 				},
-				recommendations: {
-					orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
-				},
 			},
 		});
 		const mergedIntoId = investigation?.incident?.mergedIntoId;
@@ -366,7 +352,6 @@ export class InvestigationsService {
 							status: true,
 						},
 					},
-					recommendations: true,
 				},
 				orderBy: { createdAt: "desc" },
 				take: options?.limit,
@@ -657,9 +642,6 @@ export class InvestigationsService {
 				where: { id },
 				select: {
 					incidentId: true,
-					serviceId: true,
-					title: true,
-					status: true,
 					kind: true,
 				},
 			});
@@ -701,42 +683,6 @@ export class InvestigationsService {
 						investigationId: id,
 					});
 
-				// A finding links an unlinked service check to an incident (#979).
-				const linked =
-					!investigation.incidentId &&
-					investigation.serviceId &&
-					!chat &&
-					dto.status === "completed" &&
-					meetsPromotionRule(dto.report)
-						? await this.linkFinding(tx, {
-								id,
-								serviceId: investigation.serviceId,
-								title: investigation.title,
-								summary: dto.summary ?? dto.report?.summary ?? "",
-							})
-						: null;
-				const incidentId = linked ?? investigation.incidentId;
-
-				// 2. Create recommendations
-				if (dto.recommendations && dto.recommendations.length > 0) {
-					await tx.recommendation.createMany({
-						data: dto.recommendations.map((rec) => ({
-							...(rec.id ? { id: rec.id } : {}),
-							investigationId: id,
-							title: rec.title,
-							description: rec.description,
-							priority: rec.priority ?? "medium",
-							category: rec.category,
-							urgency: rec.urgency,
-							actionable: rec.actionable ?? true,
-							estimatedEffort: rec.estimatedEffort,
-							status: "pending",
-						})),
-					});
-				}
-
-				// A run never moves the incident's status (#673 w19, w20).
-				// 3. Create timeline entry for completion
 				const timelineTitle = chat
 					? dto.status === "failed"
 						? "Chat error"
@@ -753,10 +699,10 @@ export class InvestigationsService {
 								? `Root cause identified: ${dto.rootCause}`
 								: "Investigation completed";
 
-				if (incidentId)
+				if (investigation.incidentId)
 					await tx.timelineEntry.create({
 						data: {
-							incidentId,
+							incidentId: investigation.incidentId,
 							type:
 								dto.status === "failed"
 									? "investigation_failed"
@@ -768,7 +714,6 @@ export class InvestigationsService {
 								investigationId: id,
 								rootCause: dto.rootCause,
 								rootCauseCategory: dto.rootCauseCategory,
-								recommendationCount: dto.recommendations?.length ?? 0,
 							}),
 						},
 					});
@@ -781,25 +726,6 @@ export class InvestigationsService {
 				return null;
 			}
 
-			this.logger.log(
-				`Wrote full result for investigation ${id} with ${dto.recommendations?.length ?? 0} recommendations`,
-			);
-
-			// Reduce overlay — enrich the report app-side AFTER it
-			// lands. AWAITED so the worker's __done__ sentinel (published once its
-			// writeResult call returns) cannot beat the overlay row to the UI's
-			// completion refetch; still guarded, because overlay failure must NEVER
-			// fail the investigation write.
-			// A chat has no report, so nothing to enrich (#673).
-			if (dto.status === "completed" && dto.report) {
-				await this.overlayService.computeOverlay(id).catch((error) => {
-					this.logger.error(
-						`Overlay computation failed for investigation ${id}`,
-						error,
-					);
-				});
-			}
-
 			return this.findById(id);
 		} catch (error) {
 			this.logger.error(
@@ -808,62 +734,6 @@ export class InvestigationsService {
 			);
 			return null;
 		}
-	}
-
-	/**
-	 * Link a service check to the newest unresolved incident on its service, or a new one,
-	 * inside the result transaction. The link only takes while the run has no incident, so
-	 * a repeated write is a no-op (#979, adversary OBJ-010).
-	 */
-	private async linkFinding(
-		tx: Prisma.TransactionClient,
-		run: {
-			id: string;
-			serviceId: string;
-			title: string | null;
-			summary: string;
-		},
-	): Promise<string | null> {
-		const open = await tx.incident.findFirst({
-			where: {
-				serviceId: run.serviceId,
-				status: { notIn: ["resolved", "closed"] },
-			},
-			orderBy: { createdAt: "desc" },
-			select: { id: true },
-		});
-		const incidentId =
-			open?.id ??
-			(await (async () => {
-				const service = run.title
-					? null
-					: await tx.service.findUnique({
-							where: { id: run.serviceId },
-							select: { name: true },
-						});
-				return (
-					await this.incidentsService.createInTx(tx, {
-						title: `Scheduled check: ${run.title ?? service?.name ?? "service"}`,
-						severity: "medium",
-						serviceId: run.serviceId,
-					})
-				).id;
-			})());
-		const { count } = await tx.investigation.updateMany({
-			where: { id: run.id, incidentId: null },
-			data: { incidentId },
-		});
-		if (count === 0) return null;
-		await tx.timelineEntry.create({
-			data: {
-				incidentId,
-				type: TimelineEntryType.custom,
-				title: `Scheduled check found: ${run.summary}`,
-				source: TimelineSource.ai_worker,
-				metadata: JSON.stringify({ investigationId: run.id }),
-			},
-		});
-		return incidentId;
 	}
 
 	/** Committed-row pings per thread: a resumable stream reads the rows past what it sent (#1101 cat 12). */
@@ -961,7 +831,7 @@ export class InvestigationsService {
 				seq: event.seq,
 				branchId,
 				// Stored as JSON text (sqlite String / pg JSONB) and re-parsed on
-				// read — mirrors the report/overlay dialect split.
+				// read.
 				event: JSON.stringify(event),
 			};
 			const owed = pushOwedBy(investigationId, event);

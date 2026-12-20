@@ -729,11 +729,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 				expect.objectContaining({
 					status: "completed",
 					lastTurnOutcome: "answered",
-					// Each option carries the id the host stamps on it (#811).
-					report: {
-						...report,
-						nextSteps: report.nextSteps.map((s) => ({ ...s, id: expect.any(String) })),
-					},
+					report,
 				}),
 			],
 		]);

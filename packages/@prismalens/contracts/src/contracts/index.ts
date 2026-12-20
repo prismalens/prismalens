@@ -8,8 +8,6 @@ export { browserContract } from "./browser.js";
 export { changesContract } from "./changes.js";
 export { draftsContract, referencesContract } from "./composer.js";
 export { eventsContract } from "./events.js";
-export { fixesContract } from "./fixes.js";
-export { impactContract } from "./impact.js";
 export { incidentsContract } from "./incidents.js";
 export { type InstanceInfo, instanceContract } from "./instance.js";
 export { integrationsContract } from "./integrations.js";
@@ -51,7 +49,6 @@ export {
 	PushPayloadSchema,
 	pushContract,
 } from "./push.js";
-export { recommendationsContract } from "./recommendations.js";
 export { repositoriesContract } from "./repositories.js";
 export { runWorkspacesContract } from "./run-workspaces.js";
 export { schedulesContract } from "./schedules.js";
@@ -78,8 +75,6 @@ import { browserContract } from "./browser.js";
 import { changesContract } from "./changes.js";
 import { draftsContract, referencesContract } from "./composer.js";
 import { eventsContract } from "./events.js";
-import { fixesContract } from "./fixes.js";
-import { impactContract } from "./impact.js";
 import { incidentsContract } from "./incidents.js";
 import { instanceContract } from "./instance.js";
 import { integrationsContract } from "./integrations.js";
@@ -90,7 +85,6 @@ import { pairingContract } from "./pairing.js";
 import { prSubscriptionsContract } from "./pr-subscriptions.js";
 import { projectImportContract } from "./project-import.js";
 import { pushContract } from "./push.js";
-import { recommendationsContract } from "./recommendations.js";
 import { repositoriesContract } from "./repositories.js";
 import { runWorkspacesContract } from "./run-workspaces.js";
 import { schedulesContract } from "./schedules.js";
@@ -115,12 +109,9 @@ export type Contract = {
 	changes: typeof changesContract;
 	drafts: typeof draftsContract;
 	references: typeof referencesContract;
-	fixes: typeof fixesContract;
-	impact: typeof impactContract;
 	incidents: typeof incidentsContract;
 	investigations: typeof investigationsContract;
 	live: typeof liveContract;
-	recommendations: typeof recommendationsContract;
 	projectImport: typeof projectImportContract;
 	repositories: typeof repositoriesContract;
 	runWorkspaces: typeof runWorkspacesContract;
@@ -150,12 +141,9 @@ export const contract: Contract = {
 	changes: changesContract,
 	drafts: draftsContract,
 	references: referencesContract,
-	fixes: fixesContract,
-	impact: impactContract,
 	incidents: incidentsContract,
 	investigations: investigationsContract,
 	live: liveContract,
-	recommendations: recommendationsContract,
 	projectImport: projectImportContract,
 	repositories: repositoriesContract,
 	runWorkspaces: runWorkspacesContract,

@@ -58,18 +58,6 @@ export {
 	useRestartSummary,
 	useResumeInvestigation,
 } from "./use-investigations-orpc";
-// Recommendation hooks
-export {
-	recommendationKeys,
-	useCompleteRecommendation,
-	useDismissRecommendation,
-	useRecommendation,
-	useRecommendationStats,
-	useRecommendations,
-	useRecommendationsByInvestigation,
-	useUpdateRecommendation,
-} from "./use-recommendations-orpc";
-
 // Repository hooks
 export {
 	repositoryKeys,

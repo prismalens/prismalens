@@ -71,7 +71,6 @@ describe("Thread route wire inventory", () => {
 		["POST", "/investigations/invalid/compact", "/threads/invalid/compact", 400],
 		["PUT", "/investigations/invalid/auto-resume", "/threads/invalid/auto-resume", 400],
 		["POST", "/investigations/invalid/retry-now", "/threads/invalid/retry-now", 400],
-		["GET", "/investigations/invalid/fixes", "/threads/invalid/fixes", 400],
 		["GET", "/investigations/invalid/workspaces", "/threads/invalid/workspaces", 400],
 		["POST", "/investigations/invalid/workspaces/remove", "/threads/invalid/workspaces/remove", 400],
 		["POST", "/investigations/invalid/workspaces/open", "/threads/invalid/workspaces/open", 400],

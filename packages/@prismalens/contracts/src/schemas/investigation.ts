@@ -43,7 +43,6 @@ import {
 	REWIND_PATHS_MAX,
 	SUBAGENT_STATES,
 } from "./investigation-values.js";
-import { OverlaySchema } from "./overlay.js";
 import { PrInboundEventsSchema } from "./pr-subscription.js";
 import {
 	PR_DELIVERY_MODES,
@@ -231,8 +230,6 @@ export const NextStepSchema = /* @__PURE__ */ lazySchema(() =>
 		command: z.string().min(1).max(2000).optional(),
 		/** Up to three short facts beside the option; one states the undo, "No undo known" or "Not reversible". */
 		facts: z.array(z.string().min(1).max(300)).max(3).optional(),
-		/** Host-stamped: the Recommendation row this option is (#811). Absent on reports written before it, which are read-only. */
-		id: z.string().uuid().optional(),
 	}),
 );
 
@@ -374,7 +371,7 @@ export const InvestigationReportSchema = /* @__PURE__ */ lazySchema(() =>
 const step = NextStepSchema.shape;
 /** An option's optional extras that break their limits are dropped, not the whole report. */
 const ModelNextStepSchema = /* @__PURE__ */ lazySchema(() =>
-	NextStepSchema.omit({ id: true }).extend({
+	NextStepSchema.extend({
 		kind: z.preprocess(
 			(v) => (NextStepKindSchema.safeParse(v).success ? v : undefined),
 			step.kind,
@@ -914,7 +911,6 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		rootCause: z.string().nullable(),
 		rootCauseCategory: RootCauseCategorySchema.nullable(),
 		report: InvestigationReportSchema.nullable().optional(),
-		overlay: OverlaySchema.nullable().optional(),
 		error: z.string().nullable(),
 		/** The harness and model the run started with; the report's fidelity says what actually ran (#743). */
 		harness: z.string().nullable().optional(),
@@ -995,19 +991,8 @@ export const CreateInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 // INVESTIGATION WITH RELATIONS
 // =============================================================================
 
-// Recommendation reference (minimal)
-const RecommendationRefSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		title: z.string(),
-		priority: z.string(),
-		status: z.string(),
-	}),
-);
-
 export const InvestigationWithRelationsSchema = /* @__PURE__ */ lazySchema(() =>
 	InvestigationSchema.extend({
-		recommendations: z.array(RecommendationRefSchema).optional(),
 		/** What PrismaLens read before the run, without excerpts; null on a run from before #848. */
 		preRun: PreRunDetailSchema.nullable().optional(),
 	}),
@@ -1076,18 +1061,6 @@ export const UpdateInvestigationStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-export const CreateRecommendationInputSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		title: z.string(),
-		description: z.string().optional(),
-		priority: z.string().optional(), // 'low' | 'medium' | 'high' | 'critical'
-		category: z.string().optional(),
-		urgency: z.string().optional(),
-		actionable: z.boolean().optional(),
-		estimatedEffort: z.string().optional(),
-	}),
-);
-
 export const WriteInvestigationResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
@@ -1097,7 +1070,6 @@ export const WriteInvestigationResultSchema = /* @__PURE__ */ lazySchema(() =>
 		rootCauseCategory: z.string().optional(),
 		report: InvestigationReportSchema.optional(),
 		error: z.string().optional(),
-		recommendations: z.array(CreateRecommendationInputSchema).optional(),
 		origin: z.string().optional(),
 		schemaVersion: z.number().int().optional(),
 	}),

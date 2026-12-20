@@ -106,7 +106,7 @@ describe("PushService", () => {
 		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 		prisma = new PrismaService();
 		await prisma.$connect();
-		investigations = new InvestigationsService(prisma, {} as never, {} as never, {} as never, {} as never);
+		investigations = new InvestigationsService(prisma, {} as never, {} as never,);
 		const store = prismaPairingStore(prisma);
 		const link = await createPairingLink(store, { label: "phone" });
 		deviceId = (await redeemPairingLink(store, { token: link.token, name: "phone" })).device.id;

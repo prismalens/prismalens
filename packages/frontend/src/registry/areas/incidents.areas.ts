@@ -12,11 +12,6 @@ export const incidents = define.area({
 		"packages/frontend/src/components/ai",
 		"packages/api/src/modules/incidents",
 		"packages/api/src/modules/timeline",
-		"packages/api/src/modules/impact",
-		"packages/api/src/modules/recommendations",
-		"packages/api/src/modules/fixes",
-		"packages/api/src/modules/delivery",
-		"packages/api/src/modules/overlay",
 	],
 });
 

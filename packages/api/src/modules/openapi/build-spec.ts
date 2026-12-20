@@ -43,7 +43,6 @@ export function buildOpenApiSpec(
 			{ name: "alerts", description: "Alert management" },
 			{ name: "incidents", description: "Incident management" },
 			{ name: "investigations", description: "AI-powered investigations" },
-			{ name: "recommendations", description: "Recommendations management" },
 			{ name: "services", description: "Service catalog management" },
 			{ name: "events", description: "Event management" },
 			{ name: "timeline", description: "Incident timeline entries" },

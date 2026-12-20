@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from "vitest";
 import { PreRunDetailSchema, PreRunSummarySchema } from "@prismalens/contracts/schemas";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
-import type { OverlayService } from "../overlay/overlay.service.js";
 import type { TimelineService } from "../timeline/timeline.service.js";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { InvestigationsService, preRunDetailOf } from "./investigations.service.js";
@@ -24,7 +23,6 @@ function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
 				count: refuses(where) ? 0 : 1,
 			})),
 		},
-		recommendation: { createMany: vi.fn() },
 		timelineEntry: { create: vi.fn() },
 		pushOutbox: { create: vi.fn() },
 		incident: { update: vi.fn(), updateMany: vi.fn() },
@@ -46,16 +44,13 @@ function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
 			fn(tx),
 		),
 	};
-	const overlay = { computeOverlay: vi.fn(async () => undefined) };
 	const service = new InvestigationsService(
 		prisma as unknown as PrismaService,
 		{ create: vi.fn() } as unknown as TimelineService,
-		overlay as unknown as OverlayService,
 		{} as SettingsService,
-		{} as never,
 	);
 	vi.spyOn(service, "findById").mockResolvedValue(null);
-	return { service, tx, prisma, overlay };
+	return { service, tx, prisma };
 }
 
 describe("writeResultWithRelations", () => {
@@ -111,15 +106,14 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 		expect(args.where).not.toHaveProperty("stopRequestedAt");
 	});
 
-	it("the result write skips: no recommendations, no timeline entry, no overlay, and null back", async () => {
-		const { service, tx, overlay } = serviceWith("report", new Date());
+	it("the result write skips: no timeline entry and null back", async () => {
+		const { service, tx } = serviceWith("report", new Date());
 
 		const written = await service.writeResultWithRelations("inv-1", {
 			incidentId: "inc-1",
 			status: "completed",
 			summary: "s",
 			report: { summary: "s" },
-			recommendations: [{ title: "raise the pool" }],
 		} as unknown as InternalInvestigationResultDto);
 
 		expect(written).toBeNull();
@@ -128,15 +122,13 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 				where: expect.objectContaining({ stopRequestedAt: null, report: null }),
 			}),
 		);
-		expect(tx.recommendation.createMany).not.toHaveBeenCalled();
 		expect(tx.timelineEntry.create).not.toHaveBeenCalled();
-		expect(overlay.computeOverlay).not.toHaveBeenCalled();
 	});
 });
 
 describe("runs as threads (#673)", () => {
-	it("a chat that completes with no report says Chat ended and computes no overlay", async () => {
-		const { service, tx, overlay } = serviceWith("chat");
+	it("a chat that completes with no report says Chat ended", async () => {
+		const { service, tx } = serviceWith("chat");
 
 		await service.writeResultWithRelations("inv-1", {
 			incidentId: "inc-1",
@@ -151,7 +143,6 @@ describe("runs as threads (#673)", () => {
 		expect(tx.timelineEntry.create).toHaveBeenCalledWith({
 			data: expect.objectContaining({ title: "Chat ended" }),
 		});
-		expect(overlay.computeOverlay).not.toHaveBeenCalled();
 	});
 
 	it("lists only the incident's runs when asked for one incident", async () => {
@@ -303,9 +294,7 @@ describe("admission per subject (#1020)", () => {
 		const service = new InvestigationsService(
 			prisma as unknown as PrismaService,
 			timeline as unknown as TimelineService,
-			{} as OverlayService,
 			settings as unknown as SettingsService,
-			{} as never,
 		);
 		return { service, tx, timeline };
 	}
@@ -488,9 +477,7 @@ describe("delete (#1487)", () => {
 		const service = new InvestigationsService(
 			prisma as unknown as PrismaService,
 			{} as TimelineService,
-			{} as OverlayService,
 			{} as SettingsService,
-			{} as never,
 		);
 		return { service, rows, filesAtCommit };
 	}

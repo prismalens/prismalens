@@ -14,7 +14,6 @@
 
 import { ORPCError } from "@orpc/nest";
 import { describe, expect, it, vi } from "vitest";
-import type { OverlayService } from "../../modules/overlay/overlay.service.js";
 import type { TimelineService } from "../../modules/timeline/timeline.service.js";
 import { InvestigationsService } from "../../modules/investigations/investigations.service.js";
 import { InvestigationsController } from "../../modules/investigations/investigations.controller.js";
@@ -52,9 +51,7 @@ function investigations(options: {
 	return new InvestigationsService(
 		prisma,
 		{ create: vi.fn() } as unknown as TimelineService,
-		{} as OverlayService,
 		options.settings as SettingsService,
-		{} as never,
 	);
 }
 

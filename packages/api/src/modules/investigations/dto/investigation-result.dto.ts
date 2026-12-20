@@ -6,22 +6,11 @@ import {
 	TURN_OUTCOMES,
 	type TurnOutcome,
 } from "@prismalens/contracts";
-import { Type } from "class-transformer";
-import {
-	IsArray,
-	IsEnum,
-	IsIn,
-	IsNotEmpty,
-	IsObject,
-	IsOptional,
-	IsString,
-	ValidateNested,
-} from "class-validator";
+import { IsEnum, IsIn, IsObject, IsOptional, IsString } from "class-validator";
 import {
 	RootCauseCategory,
 	WorkflowStatus,
 } from "../../../shared/enums/index.js";
-import { RecommendationDto } from "./recommendation.dto.js";
 
 /**
  * Subset of WorkflowStatus for result status (only completed or failed)
@@ -70,13 +59,6 @@ export class InternalInvestigationResultDto {
 	@IsOptional()
 	@IsIn(TURN_OUTCOMES)
 	lastTurnOutcome?: TurnOutcome;
-
-	/** Recommendations generated */
-	@IsOptional()
-	@IsArray()
-	@ValidateNested({ each: true })
-	@Type(() => RecommendationDto)
-	recommendations?: RecommendationDto[];
 
 	/** Timeline entry for completion (optional - can be created separately) */
 	@IsOptional()

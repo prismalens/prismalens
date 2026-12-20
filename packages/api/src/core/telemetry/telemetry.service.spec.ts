@@ -768,8 +768,6 @@ describe("no event property is free text", () => {
 			error_class: "timeout",
 		},
 		report_viewed: {},
-		// Wired at both call sites since #661 merged: the Markdown export route
-		// and the Slack delivery attempt.
 		report_exported: { target: "markdown" },
 		incident_closed: {},
 		install_active: {},

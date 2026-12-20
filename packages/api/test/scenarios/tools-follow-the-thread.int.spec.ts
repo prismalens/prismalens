@@ -357,9 +357,15 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 			}
 			g.revoke(run.id);
 			expect(Object.entries(answers).filter(([, a]) => a === "not_found")).toEqual([]);
-			// The reads that follow the subject answer with data, not a refusal.
-			for (const name of ["pl_thread_list", "pl_thread_read", "pl_attachment_read", "pl_runbooks_read", "pl_fixes_list", "pl_changes_list"])
-				if (name in answers) expect(`${name}: ${answers[name]}`).toBe(`${name}: ok`);
+			expect(answers).toMatchObject({
+				...(subject !== "none" && {
+					pl_thread_list: "ok",
+					pl_thread_read: "ok",
+					pl_runbooks_read: "ok",
+				}),
+				...(subject !== "schedule" && { pl_attachment_read: "ok" }),
+				...(subject !== "none" && subject !== "project" && { pl_changes_list: "ok" }),
+			});
 			expect(answers.pl_thread_rewind).toBe(REWIND[subject].answer);
 			expect(answers.pl_pr_finish).toBe("invalid_input");
 			expect(answers.pl_pr_update).toBe("invalid_input");

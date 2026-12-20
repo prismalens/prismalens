@@ -48,7 +48,6 @@ describe("createInProcessRunner", () => {
 				investigationId: "inv-1",
 				incidentId: "inc-1",
 				findings: {},
-				recommendations: [],
 			};
 		});
 
@@ -81,7 +80,6 @@ describe("createInProcessRunner", () => {
 			investigationId: "inv-1",
 			incidentId: "inc-1",
 			findings: {},
-			recommendations: [],
 			error: "Investigation cancelled",
 			errorType: "cancelled",
 		});
@@ -163,7 +161,6 @@ describe("createInProcessRunner", () => {
 				investigationId: "inv-1",
 				incidentId: "inc-1",
 				findings: {},
-				recommendations: [],
 			};
 		});
 
@@ -223,7 +220,6 @@ describe("createInProcessRunner", () => {
 				investigationId: "inv-1",
 				incidentId: "inc-1",
 				findings: {},
-				recommendations: [],
 			};
 		});
 

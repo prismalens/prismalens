@@ -1143,38 +1143,6 @@ export type UpdateTelemetrySettings = z.infer<
 >;
 
 /**
- * Where a finished report is posted (#606: a Slack incoming webhook
- * first). The URL is a secret; it is stored encrypted and never read back.
- */
-export const ReportDeliverySettingsSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		slackConfigured: z.boolean(),
-	}),
-);
-export type ReportDeliverySettings = z.infer<
-	typeof ReportDeliverySettingsSchema
->;
-
-/** Only Slack's own webhook hosts, so the setting cannot point the server anywhere else. */
-export const SLACK_WEBHOOK_URL =
-	/^https:\/\/hooks\.slack(-gov)?\.com\/services\/[A-Za-z0-9/_-]+$/;
-
-export const UpdateReportDeliverySchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** null removes the webhook. */
-		slackWebhookUrl: z
-			.string()
-			.trim()
-			.regex(
-				SLACK_WEBHOOK_URL,
-				"Must be a https://hooks.slack.com/services/… URL",
-			)
-			.nullable(),
-	}),
-);
-export type UpdateReportDelivery = z.infer<typeof UpdateReportDeliverySchema>;
-
-/**
  * Keyboard remaps (#1101 cat 18): a shortcut id to the keys it now takes, in
  * the registry's own format (`Mod+K`, `G H`); an id left out keeps its default.
  */
