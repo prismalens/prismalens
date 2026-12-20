@@ -54,6 +54,20 @@ export const STOP_REASONS: Readonly<Record<ThreadStopReason, StopReasonDef>> = {
 		tellsHuman: "never",
 		status: "blocked",
 	}),
+	// Only a person decides whether to continue without the work that was in it.
+	folder_gone: defineStopReason({
+		how: "its worktree folder was deleted",
+		wakes: false,
+		tellsHuman: "never",
+		status: "blocked",
+	}),
+	// The same repository would stop it again until someone looks.
+	repo_failed: defineStopReason({
+		how: "one of its repositories could not be opened",
+		wakes: false,
+		tellsHuman: "never",
+		status: "blocked",
+	}),
 };
 
 /** The text a run whose agent process died ends with (engine `acp-client`). */
@@ -80,7 +94,12 @@ export function stopReasonOf(r: {
 	if (r.status !== "failed") return null;
 	if (r.endReason === "limited") return "usage_limit";
 	if (r.endReason === "blocked") return "provider_failure";
-	if (r.endReason === "disk_full") return "disk_full";
+	if (
+		r.endReason === "disk_full" ||
+		r.endReason === "folder_gone" ||
+		r.endReason === "repo_failed"
+	)
+		return r.endReason;
 	if (r.endReason === "interrupted") return "interrupted";
 	return r.error && CRASH.test(r.error) ? "crashed" : "error";
 }

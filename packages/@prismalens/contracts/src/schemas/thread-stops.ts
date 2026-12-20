@@ -18,6 +18,8 @@ export const THREAD_STOP_REASONS = [
 	"user_stop",
 	"usage_limit",
 	"disk_full",
+	"folder_gone",
+	"repo_failed",
 ] as const;
 export const ThreadStopReasonSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(THREAD_STOP_REASONS),

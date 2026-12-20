@@ -50,6 +50,72 @@ export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadStartSubject = z.infer<typeof ThreadStartSubjectSchema>;
 
+/** At most this many repositories open in one thread. */
+export const THREAD_ROOTS_MAX = 32;
+/** A project with more repositories than this opens none by itself the first time. */
+export const FIRST_ROOTS_MAX = 8;
+
+/** One repository a new thread opens; their order is the thread's. */
+export const ThreadRootChoiceSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		memberId: z.string().uuid(),
+		/** The branch or commit its worktree starts from; absent is what its checkout has now. */
+		baseRef: z
+			.string()
+			.regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/)
+			.optional(),
+	}),
+);
+export type ThreadRootChoice = z.infer<typeof ThreadRootChoiceSchema>;
+
+/** Where one repository of a starting thread is. */
+export const ThreadRootStateSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(["waiting", "opening", "open", "failed"]),
+);
+export type ThreadRootState = z.infer<typeof ThreadRootStateSchema>;
+
+/** The repositories a thread opens, and what is missing from disk now. */
+export const ThreadRootsSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		roots: z.array(
+			z.object({
+				memberId: z.string(),
+				name: z.string(),
+				path: z.string(),
+				/** Why it was not opened; null once it was, or will be. */
+				skipped: z.string().nullable(),
+				/** Why it stopped the last start. */
+				failure: z.string().nullable(),
+				/** Only while the thread starts. */
+				state: ThreadRootStateSchema.nullable(),
+			}),
+		),
+		/** Worktrees deleted outside PrismaLens; `from` says what a new one holds. */
+		gone: z.array(
+			z.object({
+				name: z.string(),
+				path: z.string(),
+				from: z.enum(["branch", "commit", "start"]),
+				branch: z.string().nullable(),
+				head: z.string(),
+			}),
+		),
+		/** Worktrees on a drive that does not answer now. */
+		unreachable: z.array(z.string()),
+		/** The first message never reached its agent, so the same thread can start again. */
+		canStartAgain: z.boolean(),
+	}),
+);
+export type ThreadRoots = z.infer<typeof ThreadRootsSchema>;
+
+/** `POST /threads/{id}/start-again`: the saved first message again, without the repositories named here. */
+export const StartAgainSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		without: z.array(z.string().uuid()).max(THREAD_ROOTS_MAX).optional(),
+	}),
+);
+
 /** Body of `POST /threads`: the first message starts the thread's run. */
 export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 	z
@@ -72,6 +138,22 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			rememberWorkIn: z.boolean().optional(),
 			/** An existing worktree of a local git project, from its run base's `worktrees`; borrowed like a checkout. */
 			worktree: z.string().min(1).optional(),
+			/** The project's repositories to open; absent takes the last selection, else the first default. */
+			roots: z
+				.array(ThreadRootChoiceSchema)
+				.min(1)
+				// Past THREAD_ROOTS_MAX they are named as not opened, so every one may be sent.
+				.max(500)
+				.refine((r) => new Set(r.map((x) => x.memberId)).size === r.length, {
+					message: "Each repository can be picked once.",
+				})
+				.optional(),
+			/** The project settings revision `roots` was picked under; an older one is refused. */
+			projectRevision: z.number().int().optional(),
+		})
+		.refine((v) => !v.roots || v.subject.kind === "project", {
+			message: "Only a project's thread opens repositories.",
+			path: ["roots"],
 		})
 		.refine(hasMessage, { message: EMPTY_MESSAGE, path: ["text"] })
 		.refine((v) => !(v.worktree && v.workIn === "worktree"), {

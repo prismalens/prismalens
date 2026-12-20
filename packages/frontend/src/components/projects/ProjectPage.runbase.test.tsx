@@ -76,7 +76,9 @@ vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
 	useProjectMembers: () => ({
 		add: { mutate: vi.fn(), isPending: false, error: null },
 		remove: { mutate: vi.fn(), isPending: false, error: null },
+		update: { mutate: vi.fn(), isPending: false, error: null },
 	}),
+	useLocateProject: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 	useRenameProject: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 	useOpenProjectFolder: () => ({
 		mutate: vi.fn(),

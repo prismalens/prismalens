@@ -53,6 +53,7 @@ import {
 	pickOf,
 } from "../integrations/git-credential.service.js";
 import { ThreadLifecycleService } from "../threads/thread-lifecycle.service.js";
+import { isGrouped } from "../threads/thread-roots.js";
 import type { LinkRepositoryDto } from "./dto/index.js";
 import {
 	projectScripts,
@@ -422,8 +423,21 @@ export class RepositoriesService {
 
 	/** What a new thread's copy starts from, by the snapshot's own rule; a URL is not fetched (#1239). */
 	async runBase(id: string): Promise<RunBase | null> {
-		const repo = await this.prisma.repository.findUnique({ where: { id } });
+		const repo = await this.prisma.repository.findUnique({
+			where: { id },
+			include: { members: { select: { path: true, ignored: true } } },
+		});
 		if (!repo) return null;
+		const picked = WorkInSchema.safeParse(repo.workIn).data;
+		// The folder itself is no repository, but the ones in it each get a worktree.
+		if (repo.plain && isGrouped(repo))
+			return {
+				workspace: "worktree",
+				branch: null,
+				head: "",
+				worktrees: [],
+				...(picked ? { workIn: picked } : {}),
+			};
 		if (repo.plain) return { workspace: "folder", branch: null, head: "" };
 		const kind = repo.sourceKind === "folder" ? "folder" : "url";
 		const source = {
@@ -454,7 +468,7 @@ export class RepositoriesService {
 								)
 							).result,
 					});
-		const workIn = WorkInSchema.safeParse(repo.workIn).data;
+		const workIn = picked;
 		return {
 			workspace: "worktree",
 			branch: base

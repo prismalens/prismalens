@@ -101,7 +101,7 @@ describe("RepositoryList", () => {
 					member(1, "/work/shop/api"),
 					member(2, "/work/billing/api", { missing: true }),
 				]}
-				plain
+				settings={settings()}
 				partial={false}
 			/>,
 		);
@@ -114,7 +114,11 @@ describe("RepositoryList", () => {
 
 	it("says the list may be short when the scan was partial", async () => {
 		const app = await renderWithApp(
-			<RepositoryList members={[member(1, "/work/shop/api")]} plain partial />,
+			<RepositoryList
+				members={[member(1, "/work/shop/api")]}
+				settings={settings()}
+				partial
+			/>,
 		);
 		expect(
 			byId(app.container, "project-repositories-partial")?.textContent,
@@ -125,7 +129,7 @@ describe("RepositoryList", () => {
 		const app = await renderWithApp(
 			<RepositoryList
 				members={[member(1, "/work/shop", { relative: "" })]}
-				plain={false}
+				settings={settings()}
 				partial={false}
 			/>,
 		);
@@ -134,7 +138,7 @@ describe("RepositoryList", () => {
 
 	it('says "No repositories found" for a plain folder with none', async () => {
 		const app = await renderWithApp(
-			<RepositoryList members={[]} plain partial={false} />,
+			<RepositoryList members={[]} settings={settings()} partial={false} />,
 		);
 		const section = byId(app.container, "project-repositories");
 		expect(section?.lastElementChild?.textContent).toBe(

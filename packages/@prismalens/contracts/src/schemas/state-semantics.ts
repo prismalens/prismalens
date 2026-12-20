@@ -334,13 +334,16 @@ export type LiveTurn = (typeof LIVE_TURNS)[number];
 
 /**
  * Why a failed run ended: a restart cut it off, its provider limited it, its API account
- * blocked it, or the host had no disk left for its worktree (#1101).
+ * blocked it, the host had no disk left for its worktree (#1101), its worktree was deleted,
+ * or one of its repositories could not be opened.
  */
 export const RUN_END_REASONS = [
 	"interrupted",
 	"limited",
 	"blocked",
 	"disk_full",
+	"folder_gone",
+	"repo_failed",
 ] as const;
 export type RunEndReason = (typeof RUN_END_REASONS)[number];
 

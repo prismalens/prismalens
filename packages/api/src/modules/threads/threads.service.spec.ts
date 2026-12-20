@@ -21,6 +21,7 @@ const TX = {
 		})),
 	},
 	investigation: {
+		findFirst: vi.fn(async () => null),
 		findMany: vi.fn(async (): Promise<unknown[]> => []),
 	},
 };
