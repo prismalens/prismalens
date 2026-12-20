@@ -641,15 +641,15 @@ export function keptWorkspaces(runId?: string, any = false): WorkspaceInfo[] {
 			if (runId && entry.name !== `${WORKTREE_PREFIX}${runId}`) continue;
 			const dir = join(root, entry.name);
 			if (isWorkspace(dir)) take(dir);
-			else if (entry.isSymbolicLink())
+			else if (entry.isSymbolicLink()) {
 				for (const inner of readdirSync(dir, { withFileTypes: true }))
 					if (inner.isDirectory() || inner.isSymbolicLink())
 						take(join(dir, inner.name));
-					else {
-						for (const inner of readdirSync(dir, { withFileTypes: true }))
-							if (inner.isSymbolicLink()) take(join(dir, inner.name));
-						for (const path of checkoutsIn(dir)) take(path);
-					}
+			} else {
+				for (const inner of readdirSync(dir, { withFileTypes: true }))
+					if (inner.isSymbolicLink()) take(join(dir, inner.name));
+				for (const path of checkoutsIn(dir)) take(path);
+			}
 		}
 	}
 	return out;

@@ -1014,21 +1014,26 @@ export class SchedulesService
 		if (!s.repositoryId) return false;
 		const repo = await this.prisma.repository.findUnique({
 			where: { id: s.repositoryId },
-			select: { sourceKind: true, url: true },
+			select: {
+				sourceKind: true,
+				url: true,
+				members: { select: { id: true, missingAt: true } },
+			},
 		});
 		if (repo?.sourceKind !== "folder") return false;
 		const roots = await this.prisma.scheduleRoot.findMany({
 			where: { scheduleId: s.id },
-			select: { path: true },
+			select: { path: true, memberId: true },
 		});
+		// One already known to be gone is in the hash, so a schedule saved without it still runs.
+		const known = new Set(
+			repo.members.filter((m) => m.missingAt).map((m) => m.id),
+		);
+		const saved = roots.filter((r) => !known.has(r.memberId));
 		try {
-			for (const path of new Set([repo.url, ...roots.map((r) => r.path)])) {
+			for (const path of new Set([repo.url, ...saved.map((r) => r.path)])) {
 				const real = await canonical(path);
-				// A saved repository that is gone changes the hash, so only a moved one counts here.
-				if (
-					real === null ? path === repo.url : !sameAsDisk(resolve(path), real)
-				)
-					return true;
+				if (real === null || !sameAsDisk(resolve(path), real)) return true;
 			}
 			return false;
 		} catch (e) {
