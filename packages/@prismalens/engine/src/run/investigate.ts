@@ -510,6 +510,8 @@ export function createSteerChannel(): {
 	 * null once it was claimed or never queued. Claiming is `next`, on the same tick.
 	 */
 	change(id: string, text: string | null): "edited" | "withdrawn" | null;
+	/** Stops taking messages and hands back those no turn read, for a run that ended before its agent listened. */
+	close(): SteerLine[];
 } {
 	const queue: SteerLine[] = [];
 	const unrecorded = new Set<SteerLine>();
@@ -558,6 +560,11 @@ export function createSteerChannel(): {
 				onQueued?.();
 			}
 			return text === null ? "withdrawn" : "edited";
+		},
+		close() {
+			open = false;
+			unrecorded.clear();
+			return queue.splice(0);
 		},
 		send(text, mode, attachments, id, context) {
 			if (!open) return null;
