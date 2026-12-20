@@ -350,14 +350,11 @@ When('I open "booklogr-api"', async ({ page }) => {
 });
 
 Then(
-	'I see "Code the run reads", "Connections", "Dependencies" and "Runs" on one page with no tabs',
+	'I see "Code the run reads", "Dependencies" and "Runs" on one page with no tabs',
 	async ({ page }) => {
 		const service = page.getByTestId("service-page");
 		await expect(
 			service.getByRole("heading", { name: "Code the run reads" }),
-		).toBeVisible();
-		await expect(
-			service.getByRole("heading", { name: "Connections" }),
 		).toBeVisible();
 		await expect(
 			service.getByRole("heading", { name: "Dependencies" }),

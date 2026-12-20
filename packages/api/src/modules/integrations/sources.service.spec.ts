@@ -10,7 +10,6 @@ import type { GitCredentialService } from "./git-credential.service.js";
 import type { HostRepositoriesService } from "./host-repositories.service.js";
 import type { IntegrationsService } from "./integrations.service.js";
 import { IntegrationsController } from "./integrations.controller.js";
-import { QueryFailed } from "./source-query.js";
 import { OffOriginError, SourceConfigError } from "./source-request.js";
 import { redactAddress, sourceErrorText, sourceProblem, SourcesService } from "./sources.service.js";
 
@@ -265,7 +264,6 @@ describe("SourcesService (#848 C17)", () => {
 				["a redirect off the origin", () => new OffOriginError("https://x.example"), (h) => `Could not reach ${h}: it redirected elsewhere, which PrismaLens does not follow`],
 				["an unusable credential", () => new SourceConfigError("secret words"), (h) => `Could not use the saved credential for ${h}`],
 				["an HTTP status on the error", () => Object.assign(new Error("x"), { status: 503 }), (h) => `The source at ${h} answered 503`],
-				["a QueryFailed HTTP status", () => new QueryFailed("the source answered HTTP 404"), (h) => `The source at ${h} answered 404`],
 				["a JSON parse error", () => new SyntaxError("Unexpected token <"), (h) => `The source at ${h} sent a response this kind of source does not give`],
 				["a schema error", () => named("ZodError"), (h) => `The source at ${h} sent a response this kind of source does not give`],
 			];
@@ -737,7 +735,6 @@ describe("SourcesService (#848 C17)", () => {
 			const controller = new IntegrationsController(
 				mockIntegrations,
 				mockGitCredentials,
-				undefined,
 				service,
 			);
 
@@ -760,21 +757,5 @@ describe("SourcesService (#848 C17)", () => {
 			});
 			expect(connectSpy).toHaveBeenCalledWith({ type: "prometheus", url: "http://prom:9090" });
 		});
-	});
-});
-
-describe("getJson (#848)", () => {
-	it("names a 200 body that is not JSON by category, never by the parser's quote of it", async () => {
-		const { getJson } = await import("./source-query.js");
-		const src = {
-			request: async () => new Response("sentinel-credential {", { status: 200 }),
-		};
-
-		const err = await getJson(src as never, "/api/v1/query", {}, new AbortController().signal).catch(
-			(e: unknown) => e,
-		);
-
-		expect(err).toBeInstanceOf(QueryFailed);
-		expect((err as Error).message).toBe("the source sent a response that is not valid JSON");
 	});
 });

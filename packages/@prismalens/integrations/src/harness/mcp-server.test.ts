@@ -37,10 +37,10 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 		}),
 	});
 
-	const runbooksList = defineHarnessTool({
-		name: "pl_runbooks_list",
-		title: "List runbooks",
-		description: "List runbooks matching service.",
+	const attachmentsList = defineHarnessTool({
+		name: "pl_attachments_list",
+		title: "List attachments",
+		description: "List attachments matching service.",
 		group: "knowledge",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
@@ -50,10 +50,10 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 		}),
 	});
 
-	const runbooksRead = defineHarnessTool({
-		name: "pl_runbooks_read",
-		title: "Read runbook",
-		description: "Read the markdown content of a runbook.",
+	const attachmentRead = defineHarnessTool({
+		name: "pl_attachment_read",
+		title: "Read attachment",
+		description: "Read the text content of an attachment.",
 		group: "core",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
@@ -101,8 +101,8 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 	return [
 		runStatus,
 		threadList,
-		runbooksList,
-		runbooksRead,
+		attachmentsList,
+		attachmentRead,
 		evidenceRecord,
 		hypothesisRecord,
 	];

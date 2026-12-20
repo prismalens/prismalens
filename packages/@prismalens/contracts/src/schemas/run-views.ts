@@ -13,7 +13,7 @@ import { CommitShaSchema, RepoPathSchema } from "./evidence-blob.js";
 
 /** What an end of a comparison is, from what PrismaLens holds about it. */
 export const ComparisonEndKindSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["deployment", "tag", "merge", "commit"]),
+	z.enum(["tag", "merge", "commit"]),
 );
 export type ComparisonEndKind = z.infer<typeof ComparisonEndKindSchema>;
 
@@ -24,7 +24,7 @@ export const RunComparisonSchema = /* @__PURE__ */ lazySchema(() =>
 		repo: z.string(),
 		head: CommitShaSchema,
 		headKind: ComparisonEndKindSchema,
-		/** A deployment's version or a tag's name; null for a plain commit. */
+		/** A tag's name; null for a plain commit. */
 		headName: z.string().nullable(),
 		base: CommitShaSchema,
 		baseKind: ComparisonEndKindSchema,
@@ -134,7 +134,6 @@ export type RunDiff = z.infer<typeof RunDiffSchema>;
 
 function end(kind: ComparisonEndKind, name: string | null, sha: string) {
 	const short = sha.slice(0, 7);
-	if (kind === "deployment") return `Deployment ${name ?? short}`;
 	if (kind === "tag") return `Tag ${name ?? short}`;
 	if (kind === "merge") return `Merge ${name ?? short}`;
 	return `Commit ${short}`;
@@ -146,7 +145,7 @@ function end(kind: ComparisonEndKind, name: string | null, sha: string) {
  */
 export function comparisonLabel(c: RunComparison): string {
 	const head = end(c.headKind, c.headName, c.head);
-	if (c.between === 1 && c.baseKind !== "deployment" && c.baseKind !== "tag")
+	if (c.between === 1 && c.baseKind !== "tag")
 		return `${head} against its parent`;
 	const base = end(c.baseKind, c.baseName, c.base);
 	const n = c.between === 1 ? "1 commit" : `${c.between} commits`;

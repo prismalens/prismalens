@@ -22,21 +22,16 @@ export {
 // Integration hooks
 export {
 	integrationsKeys,
-	serviceIntegrationsKeys,
 	useConnection,
 	useConnectionDeletionImpact,
 	useConnections,
 	useCreateConnection,
 	useCreateIntegration,
-	useCreateServiceIntegration,
 	useDeleteConnection,
 	useDeleteIntegration,
-	useDeleteServiceIntegration,
 	useIntegrationDeletionImpact,
 	useIntegrations,
 	// Service integration hooks
-	useServiceIntegrations,
-	useSetServiceIntegrationOrder,
 	useTemplate,
 	// New names (three-layer model)
 	useTemplates,
@@ -44,7 +39,6 @@ export {
 	useUpdateConnection,
 	useUpdateConnectionConfig,
 	useUpdateIntegration,
-	useUpdateServiceIntegration,
 } from "./use-integrations-orpc";
 // Investigation hooks
 export {

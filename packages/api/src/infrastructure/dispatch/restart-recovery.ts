@@ -74,7 +74,6 @@ export interface RestartFacts {
 	question?: string;
 	deniedAsks: string[];
 	workspace: WorkspaceState[];
-	snapshot: "available" | "unavailable" | "none";
 }
 
 /** A report turn's recovery text, when it carries no message of its own. */
@@ -95,8 +94,6 @@ export function composeRestartMessage(f: RestartFacts): string {
 			`Your request to ${ask} was closed unanswered because PrismaLens stopped; ask again if you still need it.`,
 		);
 	parts.push(...f.workspace.map(workspaceLine));
-	if (f.snapshot === "unavailable")
-		parts.push("The pre-run evidence snapshot is unavailable.");
 	// A provider note never quotes the message: it may have taken effect (#1334 OBJ-013).
 	const question = f.cause === "provider" ? undefined : f.question;
 	parts.push(

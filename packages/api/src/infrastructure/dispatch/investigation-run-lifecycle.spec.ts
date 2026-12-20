@@ -97,7 +97,6 @@ function makePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 		getIncident: vi.fn(async () => ({ id: "inc-1", title: "Boom" })),
 		incidentRepos: vi.fn(async () => []),
 		snapshotWith: cloneAs(async () => ({ path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const })),
-		resolveConnectors: vi.fn(async () => []),
 		contextPack: vi.fn(async () => null),
 		...overrides,
 	};

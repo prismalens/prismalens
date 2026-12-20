@@ -79,7 +79,7 @@ describe("plSummary (#1101)", () => {
 			"pl_thread_start",
 			"pl_thread_start",
 			"pl_pr_watch",
-			"pl_runbooks_read",
+			"pl_attachment_read",
 			"pl_service_get",
 			"run_status",
 		];
@@ -89,7 +89,7 @@ describe("plSummary (#1101)", () => {
 	});
 
 	it("handles singular counts correctly", () => {
-		expect(plSummary(["pl_thread_start", "pl_runbooks_read"])).toBe(
+		expect(plSummary(["pl_thread_start", "pl_attachment_read"])).toBe(
 			"started 1 thread, 1 lookup",
 		);
 	});

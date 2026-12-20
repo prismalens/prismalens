@@ -195,7 +195,6 @@ function realDispatch(
 		prisma,
 		{} as never,
 		{} as never,
-		{} as never,
 		telemetry as never,
 	);
 	vi.spyOn(service["dispatcher"], "tick").mockResolvedValue(undefined);
@@ -309,7 +308,6 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 			harnessService as any,
 			{} as any,
 			fakePrisma([]),
-			{} as any,
 			{} as any,
 			{} as any,
 			{} as any,
@@ -1593,9 +1591,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			prisma,
 			{} as never,
 			{} as never,
-			{} as never,
 			{ isEnabled: vi.fn(async () => true), capture: vi.fn(async () => {}), captureFinished: vi.fn(async () => {}) } as never,
-			undefined,
 			undefined,
 			undefined,
 			{
@@ -2054,13 +2050,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an agent that had a session but left no pid receipt is not proven gone (OBJ-010)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never,);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never);
 		expect(await service.previousGone("no-receipt-run", "ses_1")).toBe(false);
 		expect(await service.previousGone("no-receipt-run", null)).toBe(true);
 	});
 
 	it("previousGone logs a missing receipt apart from an unreadable one (#1334 WINRR1)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never, {} as never,);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, {} as never, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never);
 		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
 		const { runDirFor } = await import("./investigation-run.js");
 		const { mkdirSync, writeFileSync } = await import("node:fs");
