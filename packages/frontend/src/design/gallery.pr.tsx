@@ -135,11 +135,6 @@ export const FIXTURE_PR: PullRequestView = {
 	],
 };
 
-const ANSWERS = {
-	incidentNumber: 7,
-	cause: "likely the orders list query lost its index",
-};
-
 const statusEvent = (
 	tone: PullRequestView["tone"],
 	lines: string[],
@@ -750,7 +745,6 @@ export const prGallery: GallerySection[] = [
 					}}
 					initialTab="reviews"
 					threadId="gallery-thread"
-					answers={ANSWERS}
 					onWatch={noop}
 					onDraft={noop}
 					onBack={noop}
@@ -763,13 +757,7 @@ export const prGallery: GallerySection[] = [
 		title: "PR view: checks, failing first, the first one open",
 		render: () => (
 			<div className={VIEW}>
-				<PrView
-					pr={FIXTURE_PR}
-					answers={ANSWERS}
-					onWatch={noop}
-					onDraft={noop}
-					onBack={noop}
-				/>
+				<PrView pr={FIXTURE_PR} onWatch={noop} onDraft={noop} onBack={noop} />
 			</div>
 		),
 	},
@@ -778,13 +766,7 @@ export const prGallery: GallerySection[] = [
 		title: "MR view: a pipeline's jobs, failing first, one allowed to fail",
 		render: () => (
 			<div className={VIEW}>
-				<PrView
-					pr={FIXTURE_MR}
-					answers={ANSWERS}
-					onWatch={noop}
-					onDraft={noop}
-					onBack={noop}
-				/>
+				<PrView pr={FIXTURE_MR} onWatch={noop} onDraft={noop} onBack={noop} />
 			</div>
 		),
 	},

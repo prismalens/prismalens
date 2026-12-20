@@ -44,20 +44,20 @@ describe("stepNode (#1020): an ordinary call by what it names", () => {
 	});
 
 	it("draws a PrismaLens tool by its own name", () => {
-		expect(stepNode({ name: "mcp__pl__incidents_similar", args: {}, gateway: "pl_incidents_similar" })).toBe(
+		expect(stepNode({ name: "mcp__pl__run_status", args: {}, gateway: "pl_run_status" })).toBe(
 			"knowledge",
 		);
 		expect(gatewayNode("pl_evidence_record")).toBe("evidence");
 		expect(gatewayNode("pl_hypothesis_record")).toBe("suspect");
 		expect(gatewayNode("pl_artifact_publish")).toBe("artifact");
 		expect(gatewayNode("pl_report_validate")).toBe("report");
-		expect(gatewayNode("pl_timeline_read")).toBe("knowledge");
+		expect(gatewayNode("pl_usage_read")).toBe("knowledge");
 	});
 });
 
 describe("outcomeLine (#1020)", () => {
 	it("is the first line as plain text, capped, or Failed for an empty error", () => {
-		expect(outcomeLine({ output: "\n  INC-7 retry storm\nmore" })).toBe("INC-7 retry storm");
+		expect(outcomeLine({ output: "\n  Running on the first turn\nmore" })).toBe("Running on the first turn");
 		expect(outcomeLine({ output: "a\u0007b" })).toBe("a b");
 		expect(outcomeLine({ output: "x".repeat(200) })?.length).toBe(120);
 		expect(outcomeLine({ output: "", isError: true })).toBe("Failed");
@@ -92,15 +92,15 @@ describe("matchGateway (#1020)", () => {
 
 	it("pairs each recorded call with the agent's own call of it, in order; the rest stand alone", () => {
 		const out = matchGateway([
-			step(0, "c1", "mcp__prismalens-1__incidents_similar"),
-			call(1, "pl_incidents_similar", "INC-7"),
-			step(2, "c2", "mcp__prismalens-1__incidents_similar"),
-			call(3, "pl_incidents_similar", "INC-9"),
-			call(4, "pl_timeline_read", "3 entries"),
-			step(5, "c3", "mcp__other__incidents_similar"),
+			step(0, "c1", "mcp__prismalens-1__run_status"),
+			call(1, "pl_run_status", "running"),
+			step(2, "c2", "mcp__prismalens-1__run_status"),
+			call(3, "pl_run_status", "completed"),
+			call(4, "pl_usage_read", "3 entries"),
+			step(5, "c3", "mcp__other__run_status"),
 		]);
-		expect(out.byCall.get("c1")?.output).toBe("INC-7");
-		expect(out.byCall.get("c2")?.output).toBe("INC-9");
+		expect(out.byCall.get("c1")?.output).toBe("running");
+		expect(out.byCall.get("c2")?.output).toBe("completed");
 		expect(out.byCall.has("c3")).toBe(false);
 		expect(Array.from(out.unmatched)).toEqual(["main-4"]);
 	});

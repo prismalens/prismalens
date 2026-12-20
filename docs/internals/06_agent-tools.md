@@ -26,7 +26,3 @@ PrismaLens offers its own tools to every agent through one MCP server named `pri
 ## Adding a tool
 
 A tool is an entry in `tools.ts`, its labels in `tool-labels-values.ts`, an implementation under `gateway/tools/` and its wiring in `gateway.service.ts`. Run `pnpm registry where <tool>` first.
-
-## Names
-
-A few tools keep old names, such as `pl_investigations_search` and `pl_incident_get`, beside the `pl_thread_*` tools.

@@ -80,10 +80,7 @@ export const PL_LEGACY_TOOL_NAMES: readonly string[] = [
 	"evidence_record",
 	"fixes_list",
 	"hypothesis_record",
-	"incident_get",
-	"incidents_similar",
 	"propose_action",
-	"investigations_search",
 	"report_validate",
 	"run_status",
 	"runbooks_list",
@@ -99,7 +96,6 @@ export const PL_LEGACY_TOOL_NAMES: readonly string[] = [
 	"thread_start",
 	"thread_title",
 	"thread_wait",
-	"timeline_read",
 	"tools_call",
 	"tools_search",
 ];

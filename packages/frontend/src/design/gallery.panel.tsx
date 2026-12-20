@@ -266,27 +266,6 @@ const USAGES: {
 const KINDS: ThreadContext[] = [
 	{
 		...base,
-		kind: "incident",
-		incident: {
-			id: "i1",
-			number: 7,
-			title: "CheckoutLatencyHigh",
-			severity: "high",
-			status: "investigating",
-			alertCount: 2,
-			impact: "p99 checkout latency above 2 s",
-		},
-		suspects: [
-			{
-				id: "h1",
-				statement: "The list query lost its index",
-				status: "supported",
-			},
-		],
-		report: "ready",
-	} as ThreadContext,
-	{
-		...base,
 		kind: "schedule",
 		schedule: {
 			id: "s1",

@@ -32,7 +32,6 @@ export const TRIGGER_KINDS: Record<ReferenceTrigger, readonly ReferenceKind[]> =
 			"file",
 			"folder",
 			"thread",
-			"incident",
 			"service",
 			"project",
 			"schedule",
@@ -44,7 +43,7 @@ export const TRIGGER_KINDS: Record<ReferenceTrigger, readonly ReferenceKind[]> =
 			"silence",
 			"alert_rule",
 		],
-		"#": ["thread", "message", "incident", "pull_request", "issue"],
+		"#": ["thread", "message", "pull_request", "issue"],
 	};
 
 /** `#123`, `!123` (a merge request) or a bare `123` after the trigger; null when the query is words. */

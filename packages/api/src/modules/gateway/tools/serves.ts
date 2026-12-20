@@ -14,4 +14,3 @@ export const FOR_A_REPORT: HarnessServes = {
 	subjects: EVERY_SUBJECT,
 	owes: "report",
 };
-export const INCIDENT_ONLY: HarnessServes = { subjects: ["incident"] };

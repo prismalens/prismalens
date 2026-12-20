@@ -59,7 +59,6 @@ import {
 	otherCount,
 	PR_STATUS,
 	PR_TONE_WORD,
-	type PrAnswers,
 	type PrRowActions,
 	type PullRequestView,
 	prIcon,
@@ -165,14 +164,12 @@ export function PrView({
 
 function PrContent({
 	pr,
-	answers,
 	files,
 	onBack,
 	initialTab,
 	...actions
 }: {
 	pr: PullRequestView;
-	answers?: PrAnswers | null;
 	/** The Files tab's body: the thread's shared diff. */
 	files?: ReactNode;
 	onBack?: () => void;
@@ -477,19 +474,6 @@ function PrContent({
 								<span className="font-sans"> into </span>
 								{pr.baseRef}
 							</>
-						)}
-					</p>
-				)}
-				{answers && (answers.incidentNumber || answers.cause) && (
-					<p
-						className="min-w-0 truncate text-meta text-text-2"
-						data-testid="pr-answers"
-					>
-						{answers.incidentNumber
-							? `Answers incident #${answers.incidentNumber}`
-							: "Answers this thread's report"}
-						{answers.cause && (
-							<span className="text-text-3">: {answers.cause}</span>
 						)}
 					</p>
 				)}

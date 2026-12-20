@@ -240,16 +240,16 @@ describe("deriveSteps nodes (#1020)", () => {
 		const out = deriveSteps([
 			{ kind: "agent_step", ...b(0), text: "", toolCalls: [
 				{ toolCallId: "a", name: "Bash", args: { command: "ls" } },
-				{ toolCallId: "b", name: "mcp__prismalens-1__incidents_similar", args: {} },
+				{ toolCallId: "b", name: "mcp__prismalens-1__run_status", args: {} },
 			] },
-			{ kind: "harness_tool_call", ...b(1), server: "prismalens-1", name: "pl_incidents_similar", at: ts, turn: "first", output: "INC-7 retry storm" },
+			{ kind: "harness_tool_call", ...b(1), server: "prismalens-1", name: "pl_run_status", at: ts, turn: "first", output: "Running on the first turn" },
 		]);
 		expect(out.map((s) => [s.node, s.outcome])).toEqual([
 			["command", null],
-			["knowledge", "INC-7 retry storm"],
+			["knowledge", "Running on the first turn"],
 		]);
 		// A PrismaLens step reads as plain words, never its raw tool name.
-		expect(out[1]?.title).toBe("Searched for similar incidents");
+		expect(out[1]?.title).toBe("Checked the run");
 	});
 
 	it("marks only the first PrismaLens step to show the data note, and never puts the note in an outcome", () => {

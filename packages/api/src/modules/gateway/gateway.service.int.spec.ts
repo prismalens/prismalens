@@ -228,9 +228,6 @@ const ALL_TOOLS = [
 	"pl_cron_list",
 	"pl_evidence_record",
 	"pl_hypothesis_record",
-	"pl_incident_get",
-	"pl_incidents_similar",
-	"pl_investigations_search",
 	"pl_pr_finish",
 	"pl_pr_link",
 	"pl_pr_subscribe",
@@ -246,75 +243,21 @@ const ALL_TOOLS = [
 	"pl_thread_list",
 	"pl_thread_read",
 	"pl_thread_title",
-	"pl_timeline_read",
 	"pl_usage_read",
 	"pl_wakeup_schedule",
 ];
 
 describe("gateway tools (#848 ruling 2026-10-24)", () => {
-	const investigation = {
-		findUnique: vi.fn(async () => ({
-			workspace: null,
-			incident: {
-				number: 12,
-				title: "checkout errors",
-				status: "investigating",
-				severity: "high",
-				description: null,
-				serviceId: "svc-1",
-				triggeredAt: new Date("2026-10-24T09:00:00Z"),
-				service: { name: "checkout" },
-				alerts: [
-					{
-						title: "HighErrorRate",
-						severity: "high",
-						serviceId: "svc-1",
-						labels: '{"alertname":"HighErrorRate"}',
-						triggeredAt: new Date("2026-10-24T09:00:00Z"),
-					},
-				],
-			},
-		})),
-		findMany: vi.fn(async () => [
-			{
-				id: RUN_B,
-				completedAt: new Date("2026-10-18T10:00:00Z"),
-				summary: "checkout 500s",
-				rootCause: "pool exhausted",
-				rootCauseCategory: "config",
-				incident: {
-					number: 7,
-					title: "checkout errors",
-					actualCause: "bad deploy",
-					actualCauseCategory: "code",
-					service: { name: "checkout" },
-				},
-			},
-		]),
-	};
-	const incident = { findUnique: vi.fn(async () => null) };
-	const changeEvent = { findMany: vi.fn(async () => []) };
-	const alert = { findMany: vi.fn(async () => [{ serviceId: "svc-1" }]) };
-
 	async function call(
 		method: string,
 		params: Record<string, unknown> = {},
 	): Promise<Record<string, unknown>> {
-		const g = gateway({
-			investigation,
-			incident,
-			changeEvent,
-			alert,
-			setting: { findUnique: async () => null },
-		});
+		const g = gateway();
 		const entry = await g.lease(RUN_A, NAME);
 		const res = await g.serve(RUN_A, rpc(RUN_A, method, params, entry?.token));
 		expect(res.status).toBe(200);
 		return body(res);
 	}
-	const text = (out: Record<string, unknown>) =>
-		(out.result as { content: { text: string }[] }).content[0]?.text as string;
-
 	it("lists only harness tools and marks the two linked PR writes as destructive", async () => {
 		const out = await call("tools/list");
 		const tools = (
@@ -392,15 +335,13 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 	});
 
-	it("a project or service thread is offered its own records, never an incident's (#1020)", async () => {
+	it("a service thread can read changes while a project thread reads its own records (#1020)", async () => {
 		const g = gateway();
 		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project", owes: "answer" });
 		expect(project?.tools).toEqual(expect.arrayContaining(["pl_thread_list", "pl_thread_read", "pl_runbooks_read", "pl_attachments_list"]));
-		for (const n of ["pl_incident_get", "pl_timeline_read", "pl_incidents_similar", "pl_changes_list"])
-			expect(project?.tools).not.toContain(n);
+		expect(project?.tools).not.toContain("pl_changes_list");
 		const service = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "answer" });
 		expect(service?.tools).toContain("pl_changes_list");
-		expect(service?.tools).not.toContain("pl_incidents_similar");
 	});
 
 	it("every PrismaLens tool, search and call included, has a plain step name in PL_TOOLS (#1020; moved to the registry by #1125)", () => {
@@ -411,8 +352,6 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(names).not.toEqual(expect.arrayContaining(["pl_thread_roster"]));
 		for (const n of names) expect(PL_TOOLS[n as keyof typeof PL_TOOLS].label.step, n).toMatch(/^[A-Z][a-z]+( [A-Za-z]+){1,4}$/);
 		expect(Object.keys(PL_TOOLS).sort()).toEqual([...names].sort());
-		// A search can come back empty: its step line never claims a find.
-		expect(PL_TOOLS.pl_incidents_similar.label.step).toBe("Searched for similar incidents");
 	});
 
 	it("a report's tools go by what the run owes, not by its subject (#1020)", async () => {
@@ -422,7 +361,6 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		for (const n of report) expect(chat?.tools).not.toContain(n);
 		const check = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "report" });
 		expect(check?.tools).toEqual(expect.arrayContaining(report));
-		expect(check?.tools).not.toContain("pl_timeline_read");
 	});
 
 	it("toolsServer: lease carries the given serverName in the prompt line and entry", async () => {
@@ -432,15 +370,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	});
 
 	it("initialize then tools/list gives no calls, two tools/call fire onCall twice and calls() returns count: 2 (#848)", async () => {
-		const g = gateway({
-			investigation: {
-				findUnique: vi.fn(async () => ({
-					incident: { number: 1, service: { name: "checkout" }, alerts: [] },
-				})),
-			},
-			incident: { findUnique: vi.fn(async () => null) },
-			setting: { findUnique: async () => null },
-		});
+		const g = gateway();
 		const entry = await g.lease(RUN_A, NAME);
 		const callsFired: { name: string; at: string }[] = [];
 		entry?.onCall((c) => callsFired.push(c));
@@ -450,176 +380,37 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(callsFired).toHaveLength(0);
 		expect(entry?.calls()).toEqual([]);
 
-		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_incident_get", arguments: {} }, entry?.token)));
-		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_incident_get", arguments: {} }, entry?.token)));
+		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_runbooks_list", arguments: {} }, entry?.token)));
+		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_runbooks_list", arguments: {} }, entry?.token)));
 
 		expect(callsFired).toHaveLength(2);
-		expect(callsFired[0]?.name).toBe("pl_incident_get");
-		expect(callsFired[1]?.name).toBe("pl_incident_get");
+		expect(callsFired[0]?.name).toBe("pl_runbooks_list");
+		expect(callsFired[1]?.name).toBe("pl_runbooks_list");
 		const recorded = entry?.calls();
 		expect(recorded).toHaveLength(1);
 		expect(recorded?.[0]).toEqual({
-			name: "pl_incident_get",
+			name: "pl_runbooks_list",
 			firstCalledAt: callsFired[0]?.at,
 			count: 2,
 		});
 	});
 
-	for (const name of ["prometheus_query", "loki_query_range", "alertmanager_alerts", "sources_list", "vendor__tool"])
-		it(`${name} is not a tool any more`, async () => {
-			const out = await call("tools/call", { name, arguments: {} });
-			const failed =
-				out.error !== undefined ||
-				(out.result as { isError?: boolean } | undefined)?.isError === true;
-			expect(failed).toBe(true);
+	it.each([
+		"pl_incident_get",
+		"pl_timeline_read",
+		"pl_incidents_similar",
+		"pl_investigations_search",
+		"prometheus_query",
+		"loki_query_range",
+		"alertmanager_alerts",
+		"sources_list",
+		"vendor__tool",
+	])("rejects %s as an unknown tool", async (name) => {
+		const out = await call("tools/call", { name, arguments: {} });
+		expect(out.error).toMatchObject({
+			code: -32602,
+			message: `Unknown tool: ${name}`,
 		});
-
-	it("pl_incident_get without a number returns the run's own incident with its alerts", async () => {
-		const got = resultValue(
-			text(await call("tools/call", { name: "pl_incident_get", arguments: {} })),
-		);
-		expect(got).toMatchObject({
-			number: 12,
-			service: "checkout",
-			alerts: [{ title: "HighErrorRate", labels: { alertname: "HighErrorRate" } }],
-		});
-		expect(investigation.findUnique).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { id: RUN_A } }),
-		);
-	});
-
-	it("pl_incident_get by a number that does not exist is an error", async () => {
-		const out = await call("tools/call", { name: "pl_incident_get", arguments: { number: 99 } });
-		expect((out.result as { isError?: boolean }).isError).toBe(true);
-		expect(incident.findUnique).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { number: 99 } }),
-		);
-	});
-
-	it("pl_investigations_search keeps the operator's recorded cause apart and never returns this run", async () => {
-		const out = await call("tools/call", {
-			name: "pl_investigations_search",
-			arguments: { query: "checkout", limit: 3 },
-		});
-		const [hit] = resultValue(text(out));
-		expect(hit.agentFinding.rootCause).toBe("pool exhausted");
-		expect(hit.operatorRecordedCause).toEqual({
-			cause: "bad deploy",
-			category: "code",
-		});
-		const where = (
-			investigation.findMany.mock.calls.at(-1) as unknown as [
-				{ where: { id: unknown }; take: number },
-			]
-		)[0];
-		expect(where.where.id).toEqual({ not: RUN_A });
-		expect(where.take).toBe(3);
-	});
-
-	it("pl_investigations_search names an unlinked service check's match without an incident, and finds it by service (#979)", async () => {
-		investigation.findMany.mockResolvedValueOnce([
-			{
-				id: RUN_B,
-				completedAt: new Date("2026-10-27T10:00:00Z"),
-				summary: "checkout p99 drifting",
-				rootCause: null,
-				rootCauseCategory: null,
-				incident: null,
-			},
-		] as never);
-
-		const out = await call("tools/call", { name: "pl_investigations_search", arguments: { query: "p99", service: "checkout" } });
-
-		expect(out.error).toBeUndefined();
-		const found = resultValue(text(out)) as { investigationId: string; incident: unknown; operatorRecordedCause: unknown }[];
-		expect(found).toHaveLength(1);
-		expect(found[0]).toMatchObject({ investigationId: RUN_B, incident: null, operatorRecordedCause: null });
-		const where = JSON.stringify(investigation.findMany.mock.calls.at(-1));
-		expect(where).toContain('"service":{"OR":[{"name":"checkout"},{"displayName":"checkout"}]}');
-	});
-
-	it("pl_investigations_search refuses a limit over 20", async () => {
-		const out = await call("tools/call", {
-			name: "pl_investigations_search",
-			arguments: { query: "x", limit: 21 },
-		});
-		const failed =
-			out.error !== undefined ||
-			(out.result as { isError?: boolean } | undefined)?.isError === true;
-		expect(failed).toBe(true);
-	});
-
-	it("pl_incident_get changes: serves alerts and deploy and change events from the database (#848 C8)", async () => {
-		const changeEvents = [
-			{
-				type: "deploy",
-				source: "argocd",
-				timestamp: new Date("2026-10-24T08:30:00Z"),
-				description: "deployed checkout v2.1.0",
-				metadata: JSON.stringify({ environment: "production", version: "v2.1.0" }),
-				service: { name: "checkout" },
-			},
-			{
-				type: "feature_flag",
-				source: "launchdarkly",
-				timestamp: new Date("2026-10-24T08:00:00Z"),
-				description: "enabled new_cart",
-				metadata: JSON.stringify({ env: "prod" }),
-				service: { name: "checkout" },
-			},
-		];
-		changeEvent.findMany.mockResolvedValueOnce(changeEvents as never);
-
-		const res = await call("tools/call", { name: "pl_incident_get", arguments: {} });
-		const got = resultValue(text(res));
-
-		expect(got.changes).toEqual([
-			{
-				type: "deploy",
-				source: "argocd",
-				timestamp: "2026-10-24T08:30:00.000Z",
-				service: "checkout",
-				description: "deployed checkout v2.1.0",
-				environment: "production",
-				version: "v2.1.0",
-			},
-			{
-				type: "feature_flag",
-				source: "launchdarkly",
-				timestamp: "2026-10-24T08:00:00.000Z",
-				service: "checkout",
-				description: "enabled new_cart",
-				environment: "prod",
-				version: null,
-			},
-		]);
-
-		const [callArg] = (changeEvent.findMany.mock.calls.at(-1) as unknown as [
-			{ where: { serviceId: { in: string[] }; timestamp: { gte: Date; lte: Date } }; orderBy: { timestamp: string }; take: number },
-		]);
-		expect(callArg.where.serviceId).toEqual({ in: ["svc-1"] });
-		expect(callArg.where.timestamp.gte).toEqual(new Date("2026-10-23T09:00:00.000Z"));
-		expect(callArg.orderBy).toEqual({ timestamp: "desc" });
-		expect(callArg.take).toBe(20);
-
-		const listOut = await call("tools/list");
-		const incidentGet = (listOut.result as { tools: { name: string; description: string }[] }).tools.find(
-			(t) => t.name === "pl_incident_get",
-		);
-		expect(incidentGet?.description).toContain("alerts, deploy and change events PrismaLens recorded");
-	});
-
-	it("alert.findMany returning a second service id makes changeEvent.findMany get both ids (#848)", async () => {
-		alert.findMany.mockResolvedValueOnce([{ serviceId: "svc-1" }, { serviceId: "svc-2" }]);
-		changeEvent.findMany.mockResolvedValueOnce([]);
-
-		await call("tools/call", { name: "pl_incident_get", arguments: {} });
-
-		const [callArg] = (changeEvent.findMany.mock.calls.at(-1) as unknown as [
-			{ where: { serviceId: { in: string[] } } },
-		]);
-		expect(callArg.where.serviceId.in).toEqual(expect.arrayContaining(["svc-1", "svc-2"]));
-		expect(callArg.where.serviceId.in).toHaveLength(2);
 	});
 });
 
@@ -876,14 +667,14 @@ describe("gateway views, search and the call record (#848)", () => {
 	it("a failure reaches the agent as {error, message, next}", async () => {
 		const g = gateway({
 			...EMPTY,
-			incident: { findUnique: async () => null },
+			service: { findUnique: async () => null },
 		});
 		const a = await leased(g, RUN_A);
-		const out = await send(g, RUN_A, a.token, "pl_incident_get", { number: 99 });
+		const out = await send(g, RUN_A, a.token, "pl_service_get", { name: "absent" });
 		expect((out.result as { isError?: boolean }).isError).toBe(true);
 		expect(textOf(out)).toEqual({
 			error: "not_found",
-			message: expect.stringContaining("#99"),
+			message: expect.stringContaining("absent"),
 			next: expect.any(String),
 		});
 	});
@@ -900,7 +691,7 @@ describe("gateway views, search and the call record (#848)", () => {
 		const findMany = vi.fn(async () => []);
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => null, findMany },
+			investigation: { findUnique: async () => ({ serviceId: "s1" }), findMany },
 		});
 		g.toolSearch = () => true;
 		const a = await leased(g, RUN_A, "any");
@@ -915,7 +706,6 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_cron_list",
 			"pl_evidence_record",
 			"pl_hypothesis_record",
-			"pl_incident_get",
 			"pl_pr_finish",
 			"pl_pr_link",
 			"pl_pr_subscribe",
@@ -929,26 +719,26 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_wakeup_schedule",
 		]);
 		expect(a.promptLine).toContain("pl_tools_search");
-		const direct = await send(g, RUN_A, a.token, "pl_investigations_search", {
+		const direct = await send(g, RUN_A, a.token, "pl_thread_list", {
 			query: "checkout",
 		});
 		expect(direct.error).toBeDefined();
 		expect(findMany).not.toHaveBeenCalled();
 		const found = textOf(
 			await send(g, RUN_A, a.token, "pl_tools_search", {
-				query: "past investigations",
+				query: "pl_thread_list",
 			}),
 		);
-		expect(found.tools[0].name).toBe("pl_investigations_search");
+		expect(found.tools[0].name).toBe("pl_thread_list");
 		const seen: string[] = [];
 		a.onCall((c) => seen.push(c.name));
 		const out = await send(g, RUN_A, a.token, "pl_tools_call", {
-			name: "pl_investigations_search",
+			name: "pl_thread_list",
 			arguments: { query: "checkout" },
 		});
-		expect(textOf(out)).toEqual([]);
+		expect(textOf(out)).toEqual({ threads: [] });
 		expect(findMany).toHaveBeenCalledTimes(1);
-		expect(seen).toEqual(["pl_investigations_search"]);
+		expect(seen).toEqual(["pl_thread_list"]);
 		const refused = await send(g, RUN_A, a.token, "pl_tools_call", {
 			name: "pl_evidence_record",
 			arguments: { observation: "o", source: "s", quote: "abcd" },
@@ -1177,46 +967,6 @@ describe("read tools for the coding agent (#848)", () => {
 						) ?? null,
 				),
 			},
-			incidentSimilarity: {
-				findMany: vi.fn(async () => [
-					{
-						similarIncidentId: "inc-7",
-						similarityScore: 72,
-						matchFactors: JSON.stringify({
-							matchedOn: ["same service", "alert labels"],
-						}),
-					},
-					{
-						similarIncidentId: "inc-3",
-						similarityScore: 41,
-						matchFactors: null,
-					},
-				]),
-			},
-			incident: {
-				findMany: vi.fn(async () => [
-					{
-						id: "inc-3",
-						number: 3,
-						title: "checkout 5xx",
-						status: "investigating",
-						resolvedAt: null,
-						actualCause: null,
-						actualCauseCategory: null,
-						service: null,
-					},
-					{
-						id: "inc-7",
-						number: 7,
-						title: "payments timeouts",
-						status: "resolved",
-						resolvedAt: new Date("2026-09-01T10:00:00Z"),
-						actualCause: "pool max too low",
-						actualCauseCategory: "config",
-						service: { name: "payments" },
-					},
-				]),
-			},
 			investigation: {
 				findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 					where.id === RUN_A
@@ -1268,32 +1018,6 @@ describe("read tools for the coding agent (#848)", () => {
 								: where.id?.in.includes(s.id),
 						),
 				),
-			},
-			timelineEntry: {
-				count: vi.fn(async () => 3),
-				findMany: vi.fn(async () => [
-					{
-						type: "status_changed",
-						title: "Status changed to identified",
-						description: null,
-						source: "user",
-						occurredAt: new Date("2026-10-24T09:30:00Z"),
-					},
-					{
-						type: "investigation_completed",
-						title: "Investigation finished",
-						description: "pool exhausted",
-						source: "ai_worker",
-						occurredAt: new Date("2026-10-24T09:20:00Z"),
-					},
-					{
-						type: "incident_created",
-						title: "Incident created",
-						description: null,
-						source: "system",
-						occurredAt: new Date("2026-10-24T09:00:00Z"),
-					},
-				]),
 			},
 			changeEvent: {
 				findMany: vi.fn(async () => [
@@ -1532,65 +1256,6 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 	});
 
-	describe("pl_timeline_read", () => {
-		it("returns the incident's timeline oldest first with who wrote each line", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_timeline_read");
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({
-				incident: 12,
-				total: 3,
-				entries: [
-					{
-						type: "incident_created",
-						source: "system",
-						text: "Incident created",
-						at: "2026-10-24T09:00:00.000Z",
-					},
-					{
-						type: "investigation_completed",
-						source: "agent",
-						text: "Investigation finished: pool exhausted",
-						at: "2026-10-24T09:20:00.000Z",
-					},
-					{
-						type: "status_changed",
-						source: "operator",
-						text: "Status changed to identified",
-						at: "2026-10-24T09:30:00.000Z",
-					},
-				],
-			});
-			expect(m.timelineEntry.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { incidentId: "inc-1" },
-					orderBy: { occurredAt: "desc" },
-					take: 10,
-				}),
-			);
-		});
-
-		it("takes the limit", async () => {
-			const m = mocks();
-			await use(m, "pl_timeline_read", { limit: 5 });
-			expect(m.timelineEntry.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({ take: 5 }),
-			);
-		});
-
-		it("a run with no incident is not_found", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_timeline_read");
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("refuses a limit of 0 or over 50", async () => {
-			for (const limit of [0, 51])
-				expect((await use(mocks(), "pl_timeline_read", { limit })).value).toEqual(
-					failure("invalid_input"),
-				);
-		});
-	});
-
 	describe("pl_service_get", () => {
 		it("returns the service's facts with dependencies both ways", async () => {
 			const out = await use(mocks(), "pl_service_get", { name: "checkout" });
@@ -1613,7 +1278,6 @@ describe("read tools for the coding agent (#848)", () => {
 			const out = await use(mocks(), "pl_service_get", { name: "nope" });
 			expect(out.isError).toBe(true);
 			expect(out.value).toEqual(failure("not_found"));
-			expect(out.value.next).not.toContain("pl_incident_get");
 			expect(out.value.next).toContain("pl_thread_list");
 			expect(JSON.stringify(out.value)).not.toContain("payments");
 		});
@@ -2101,83 +1765,16 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 	});
 
-	describe("pl_incidents_similar", () => {
-		it("lists the past incidents the table holds for this one, best first, with the recorded cause", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_incidents_similar");
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({
-				incident: 12,
-				similar: [
-					{
-						number: 7,
-						title: "payments timeouts",
-						service: "payments",
-						status: "resolved",
-						resolvedAt: "2026-09-01T10:00:00.000Z",
-						actualCause: { cause: "pool max too low", category: "config" },
-						similarityScore: 72,
-						matchedOn: ["same service", "alert labels"],
-					},
-					{
-						number: 3,
-						title: "checkout 5xx",
-						service: null,
-						status: "investigating",
-						resolvedAt: null,
-						actualCause: null,
-						similarityScore: 41,
-						matchedOn: [],
-					},
-				],
-			});
-			expect(m.incidentSimilarity.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { incidentId: "inc-1" },
-					orderBy: [{ similarityScore: "desc" }, { calculatedAt: "desc" }],
-					take: 5,
-				}),
-			);
-		});
-
-		it("takes the limit and refuses one over 20", async () => {
-			const m = mocks();
-			await use(m, "pl_incidents_similar", { limit: 20 });
-			expect(m.incidentSimilarity.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({ take: 20 }),
-			);
-			const out = await use(mocks(), "pl_incidents_similar", { limit: 21 });
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-
-		it("an incident with no similarity rows gives an empty list", async () => {
-			const m = mocks();
-			m.incidentSimilarity.findMany.mockResolvedValueOnce([]);
-			const out = await use(m, "pl_incidents_similar");
-			expect(out.value).toEqual({ incident: 12, similar: [] });
-		});
-
-		it("a run with no incident is not_found", async () => {
-			const out = await use(
-				mocks({ run: { incident: null } }),
-				"pl_incidents_similar",
-			);
-			expect(out.value).toEqual(failure("not_found"));
-		});
-	});
-
 	describe("every tool", () => {
 		const LANE_TOOLS = [
 			"pl_attachment_read",
 			"pl_attachments_list",
 			"pl_changes_list",
-			"pl_incidents_similar",
 			"pl_report_validate",
 			"pl_run_status",
 			"pl_service_get",
 			"pl_thread_list",
 			"pl_thread_read",
-			"pl_timeline_read",
 			"pl_usage_read",
 		];
 

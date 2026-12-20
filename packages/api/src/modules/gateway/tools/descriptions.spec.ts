@@ -42,9 +42,9 @@ describe("every tool description follows the checklist (#1024 spec F, decision 6
 		expect(d).toContain("restart or a usage-limit resume");
 	});
 
-	it("covers the old tools and the new ones", () => {
+	it("covers thread discovery, reading, starting and proposals", () => {
 		const names = tools.map((t) => t.name);
-		for (const n of ["pl_incident_get", "pl_thread_read", "pl_thread_start", "pl_propose_action"])
+		for (const n of ["pl_thread_list", "pl_thread_read", "pl_thread_start", "pl_propose_action"])
 			expect(names).toContain(n);
 		expect(every.map((t) => t.name).sort()).toEqual(["pl_tools_call", "pl_tools_search"]);
 	});

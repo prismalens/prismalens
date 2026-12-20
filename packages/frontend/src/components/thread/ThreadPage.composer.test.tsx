@@ -369,7 +369,6 @@ vi.mock("./panel/KindTab", () => ({
 
 vi.mock("./panel/ThreadTab", () => ({
 	ThreadTab: () => null,
-	prAnswersOf: () => null,
 }));
 vi.mock("@/components/schedules/schedule-templates", () => ({
 	AddScheduleFromThread: () => null,

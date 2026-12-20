@@ -10,22 +10,14 @@ import { join } from "node:path";
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import { unblockedBranch } from "@prismalens/agent-host";
-import type {
-	CanonicalEvent,
-	RunWorkspace,
-	ThreadContext,
-} from "@prismalens/contracts";
+import type { RunWorkspace, ThreadContext } from "@prismalens/contracts";
 import {
 	AgentPlanSchema,
-	CanonicalEventSchema,
 	HelperPlaceSchema,
-	IncidentStatusSchema,
 	RecurrenceSchema,
 	RunUsageSchema,
 	RunWorkspaceSchema,
-	recordedFindings,
 	SessionOpeningSchema,
-	SeveritySchema,
 } from "@prismalens/contracts";
 import { repoPath, urlHost } from "../../core/harness/git-credential.js";
 import {
@@ -202,7 +194,6 @@ export class ThreadContextService {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id },
 			include: {
-				incident: true,
 				repository: true,
 				service: {
 					include: {
@@ -240,33 +231,6 @@ export class ThreadContextService {
 				.catch(() => []),
 		};
 		const kind = threadSubject(run);
-		if (kind === "incident" && run.incident) {
-			const i = run.incident;
-			return {
-				kind,
-				...base,
-				incident: {
-					id: i.id,
-					number: i.number,
-					title: i.title,
-					severity: SeveritySchema.safeParse(i.severity).data ?? "medium",
-					status: IncidentStatusSchema.safeParse(i.status).data ?? "triggered",
-					alertCount: i.alertCount,
-					impact: i.customerImpact,
-				},
-				suspects: recordedFindings(await this.events(run.id)).hypotheses.map(
-					(h) => ({ id: h.id, statement: h.statement, status: h.status }),
-				),
-				report:
-					run.status === "pending" || run.status === "running"
-						? "running"
-						: run.report
-							? "ready"
-							: run.status === "failed"
-								? "failed"
-								: "none",
-			};
-		}
 		if (kind === "schedule" && run.scheduleId) {
 			const s = await this.prisma.schedule.findUnique({
 				where: { id: run.scheduleId },
@@ -517,23 +481,5 @@ export class ThreadContextService {
 		return row
 			? (SessionOpeningSchema.safeParse(parseJson(row.event)).data ?? null)
 			: null;
-	}
-
-	private async events(id: string): Promise<CanonicalEvent[]> {
-		const rows = await this.prisma.investigationEvent.findMany({
-			where: {
-				foldedBy: null,
-				investigationId: id,
-				event: { contains: '"finding_recorded"' },
-			},
-			orderBy: { seq: "asc" },
-			select: { event: true },
-		});
-		const out: CanonicalEvent[] = [];
-		for (const r of rows) {
-			const parsed = CanonicalEventSchema.safeParse(parseJson(r.event));
-			if (parsed.success) out.push(parsed.data);
-		}
-		return out;
 	}
 }

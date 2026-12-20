@@ -37,19 +37,14 @@ import {
 
 /** Words a row's fixture looks for in a tool's result to prove the real tool answered. */
 export const STUB_FACTS = {
-	incident: "ScenarioIncident",
-	past: "ScenarioPastCause",
 	runbook: "ScenarioRunbookStep",
 	threadSummary: "ScenarioPriorSummary",
 	threadCause: "ScenarioThreadCause",
-	timeline: "ScenarioTimelineNote",
 	team: "ScenarioTeamPlatform",
 	change: "ScenarioDeploy",
 	repo: "ScenarioRepo",
 	attachment: "ScenarioAttachment",
 	attachmentText: "ScenarioAttachmentText",
-	similar: "ScenarioSimilarTitle",
-	fix: "ScenarioFixTitle",
 	tree: "ScenarioTreeChild",
 	proposal: "ScenarioProposal",
 } as const;
@@ -86,7 +81,7 @@ export function stubSearch(harness: string): boolean {
 }
 
 export async function startStubGateway(
-	opts: { incidentTitle?: string; search?: boolean; harness?: string } = {},
+	opts: { search?: boolean; harness?: string } = {},
 ): Promise<StubGateway> {
 	const { gatewayTools } = (await import(API_TOOLS)) as {
 		gatewayTools: GatewayTools;
@@ -94,7 +89,6 @@ export async function startStubGateway(
 	const token = randomBytes(24).toString("hex");
 	const serverName = newGatewayServerName();
 	const search = opts.search ?? stubSearch(opts.harness ?? "");
-	const title = opts.incidentTitle ?? STUB_FACTS.incident;
 	let connected = false;
 	let requests = 0;
 	let open = true;
@@ -113,37 +107,6 @@ export async function startStubGateway(
 		error: "This run is not live, so nothing can be recorded on it",
 	};
 	const tools = gatewayTools({
-		searchInvestigations: async () => [
-			{
-				investigationId: "00000000-0000-4000-8000-0000000000b2",
-				incident: {
-					number: 7,
-					title: "Checkout timeouts",
-					service: "scenario",
-				},
-				completedAt: "2026-01-01T00:00:00.000Z",
-				agentFinding: { summary: null, rootCause: null, category: null },
-				operatorRecordedCause: { cause: STUB_FACTS.past, category: "deploy" },
-			},
-		],
-		incident: async () => ({
-			number: 1,
-			title,
-			status: "investigating",
-			severity: "warning",
-			service: "scenario",
-			triggeredAt: "2026-01-01T00:00:00.000Z",
-			description: null,
-			alerts: [
-				{
-					title,
-					severity: "warning",
-					labels: { alertname: title },
-					triggeredAt: "2026-01-01T00:00:00.000Z",
-				},
-			],
-			changes: [],
-		}),
 		threads: {
 			list: async () => ({
 				threads: [
@@ -179,18 +142,6 @@ export async function startStubGateway(
 		},
 		citations: { turn: async () => null },
 		incidentRecord: {
-			timeline: async () => ({
-				incident: 1,
-				total: 1,
-				entries: [
-					{
-						type: "note",
-						source: "operator",
-						text: STUB_FACTS.timeline,
-						at: "2026-01-01T00:01:00.000Z",
-					},
-				],
-			}),
 			scope: async () => ({
 				number: 1,
 				triggeredAt: "2026-01-01T00:00:00.000Z",
@@ -345,40 +296,6 @@ export async function startStubGateway(
 			secret: async (_run: string, input: { name: string }) => ({
 				requestId: "00000000-0000-4000-8000-0000000000a6",
 				name: input.name,
-			}),
-		},
-		history: {
-			similar: async () => ({
-				incident: 1,
-				similar: [
-					{
-						number: 7,
-						title: STUB_FACTS.similar,
-						service: "scenario",
-						status: "resolved",
-						resolvedAt: "2025-12-01T00:00:00.000Z",
-						actualCause: { cause: STUB_FACTS.past, category: "deploy" },
-						similarityScore: 80,
-						matchedOn: ["same service"],
-					},
-				],
-			}),
-			fixes: async () => ({
-				incident: 1,
-				fixes: [
-					{
-						id: "00000000-0000-4000-8000-0000000000e1",
-						title: STUB_FACTS.fix,
-						detail: null,
-						incident: 7,
-						investigationId: "00000000-0000-4000-8000-0000000000b2",
-						status: "applied",
-						priority: "high",
-						category: "config_change",
-						appliedAt: "2025-12-01T00:00:00.000Z",
-						lastCheck: { verdict: "it_worked", at: "2025-12-01T01:00:00.000Z" },
-					},
-				],
 			}),
 		},
 		runbooks: {

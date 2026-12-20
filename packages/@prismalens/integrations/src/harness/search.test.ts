@@ -14,51 +14,29 @@ import {
 import { defineHarnessTool, EVERY_SUBJECT } from "./tool.js";
 
 const makeFakeTools = (recorded: unknown[] = []) => {
-	const incidentGet = defineHarnessTool({
-		name: "pl_incident_get",
-		title: "Get current incident details",
-		description: "Read details of the incident currently being investigated.",
+	const runStatus = defineHarnessTool({
+		name: "pl_run_status",
+		title: "Check the run",
+		description: "Read the status of the current run.",
 		group: "core",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
-		input: z.object({ number: z.number().optional() }),
+		input: z.object({}),
 		run: async () => ({
-			value: {
-				number: 42,
-				title: "DB down",
-				status: "open",
-				severity: "sev1",
-				service: "db",
-				triggeredAt: "2026-01-01T00:00:00Z",
-				description: "DB incident",
-				alerts: [],
-				changes: [],
-			},
+			value: { status: "running" },
 		}),
 	});
 
-	const investigationsSearch = defineHarnessTool({
-		name: "pl_investigations_search",
-		title: "Search past investigations",
-		description: "Find past investigations matching query keywords.",
+	const threadList = defineHarnessTool({
+		name: "pl_thread_list",
+		title: "Search past threads",
+		description: "Find past threads matching query keywords.",
 		group: "knowledge",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
 		input: z.object({ query: z.string() }),
 		run: async () => ({
-			value: [
-				{
-					investigationId: "inv-1",
-					incident: { number: 42, title: "DB down", service: "db" },
-					completedAt: "2026-01-01T00:00:00Z",
-					agentFinding: {
-						summary: "OOM",
-						rootCause: "Leak",
-						category: "memory",
-					},
-					operatorRecordedCause: null,
-				},
-			],
+			value: { threads: [] },
 		}),
 	});
 
@@ -136,8 +114,8 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 	});
 
 	return [
-		incidentGet,
-		investigationsSearch,
+		runStatus,
+		threadList,
 		runbooksList,
 		runbooksRead,
 		evidenceRecord,
@@ -157,10 +135,10 @@ describe("runView", () => {
 		const tools = makeFakeTools();
 		const view = runView(tools, { search: true });
 		const deferredNames = view.deferred.map((t) => t.name).sort();
-		expect(deferredNames).toEqual(["pl_investigations_search", "pl_runbooks_list"]);
+		expect(deferredNames).toEqual(["pl_runbooks_list", "pl_thread_list"]);
 
 		const directNames = view.direct.map((t) => t.name);
-		expect(directNames).toContain("pl_incident_get");
+		expect(directNames).toContain("pl_run_status");
 		expect(directNames).toContain("pl_runbooks_read");
 		expect(directNames).toContain("pl_evidence_record");
 		expect(directNames).toContain("pl_hypothesis_record");
@@ -174,7 +152,7 @@ describe("runView", () => {
 });
 
 describe("pl_tools_search", () => {
-	it("returns pl_investigations_search first with inputSchema when query matches past investigations", async () => {
+	it("returns pl_thread_list first with inputSchema when query matches past threads", async () => {
 		const tools = makeFakeTools();
 		const view = runView(tools, { search: true });
 		const searchTool = view.direct.find((t) => t.name === TOOLS_SEARCH);
@@ -182,7 +160,7 @@ describe("pl_tools_search", () => {
 
 		const call = await executeTool(
 			searchTool!,
-			{ query: "past investigations" },
+			{ query: "past threads" },
 			{
 				runId: "run-test",
 				signal: new AbortController().signal,
@@ -193,7 +171,7 @@ describe("pl_tools_search", () => {
 		const parsed = resultValue(call.output);
 		expect(parsed.tools).toBeDefined();
 		expect(parsed.tools.length).toBeGreaterThan(0);
-		expect(parsed.tools[0].name).toBe("pl_investigations_search");
+		expect(parsed.tools[0].name).toBe("pl_thread_list");
 		expect(parsed.tools[0].inputSchema).toBeDefined();
 	});
 
@@ -216,7 +194,7 @@ describe("pl_tools_search", () => {
 		const parsed = resultValue(call.output);
 		expect(parsed.tools).toEqual([]);
 		expect(parsed.available).toEqual(
-			expect.arrayContaining(["pl_investigations_search", "pl_runbooks_list"]),
+			expect.arrayContaining(["pl_thread_list", "pl_runbooks_list"]),
 		);
 	});
 
@@ -256,7 +234,7 @@ describe("resolveCall", () => {
 	it("refuses a deferred tool called directly by name (returns undefined)", () => {
 		const tools = makeFakeTools();
 		const view = runView(tools, { search: true });
-		const resolved = resolveCall(view, "pl_investigations_search", { query: "x" });
+		const resolved = resolveCall(view, "pl_thread_list", { query: "x" });
 		expect(resolved).toBeUndefined();
 	});
 
@@ -264,11 +242,11 @@ describe("resolveCall", () => {
 		const tools = makeFakeTools();
 		const view = runView(tools, { search: true });
 		const resolved = resolveCall(view, TOOLS_CALL, {
-			name: "pl_investigations_search",
+			name: "pl_thread_list",
 			arguments: { query: "x" },
 		});
 		expect(resolved).toBeDefined();
-		expect(resolved?.tool.name).toBe("pl_investigations_search");
+		expect(resolved?.tool.name).toBe("pl_thread_list");
 		expect(resolved?.args).toEqual({ query: "x" });
 	});
 
@@ -298,15 +276,15 @@ describe("resolveCall", () => {
 		expect(resolved).toBeUndefined();
 	});
 
-	it("a pre-pl_ bare name (incident_get) is an unknown tool (#1101)", () => {
+	it("a pre-pl_ bare name (run_status) is an unknown tool (#1101)", () => {
 		const view = runView(makeFakeTools(), { search: false });
-		expect(resolveCall(view, "incident_get", { number: 42 })).toBeUndefined();
+		expect(resolveCall(view, "run_status", {})).toBeUndefined();
 	});
 
 	it("pl_tools_call with a bare target name runs the wrapper itself, never the target (#1101)", () => {
 		const view = runView(makeFakeTools(), { search: true });
 		const resolved = resolveCall(view, TOOLS_CALL, {
-			name: "investigations_search",
+			name: "thread_list",
 			arguments: { query: "DB" },
 		});
 		expect(resolved?.tool.name).toBe(TOOLS_CALL);

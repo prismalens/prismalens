@@ -58,12 +58,6 @@ export function parsePathRef(text: string): PathRef | null {
 	return null;
 }
 
-/** `#42`, `incident #42` or `incident 42`. */
-export function incidentNumber(text: string): number | null {
-	const m = /^(?:incident\s*)?#?(\d{1,9})$/i.exec(text.trim());
-	return m?.[1] ? Number(m[1]) : null;
-}
-
 interface ChangedPath {
 	repo: string;
 	path: string;
@@ -146,9 +140,6 @@ export class LinksService {
 					break;
 				case "thread":
 					out.push(await this.thread(c.text));
-					break;
-				case "incident":
-					out.push(await this.incident(c.text));
 					break;
 				case "artifact": {
 					const a = artifacts.find(
@@ -274,16 +265,6 @@ export class LinksService {
 					state: t.status,
 				}
 			: null;
-	}
-
-	private async incident(text: string): Promise<LinkTarget | null> {
-		const number = incidentNumber(text);
-		if (number === null) return null;
-		const i = await this.prisma.incident.findUnique({
-			where: { number },
-			select: { id: true, number: true },
-		});
-		return i ? { type: "incident", id: i.id, number: i.number } : null;
 	}
 
 	/** Pages this run published, newest title winning. */

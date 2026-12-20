@@ -11,23 +11,23 @@ import { runView } from "./search.js";
 import { annotationsFor, defineHarnessTool, EVERY_SUBJECT } from "./tool.js";
 
 const makeFakeTools = (recorded: unknown[] = []) => {
-	const incidentGet = defineHarnessTool({
-		name: "pl_incident_get",
-		title: "Get current incident details",
-		description: "Read details of the incident currently being investigated.",
+	const runStatus = defineHarnessTool({
+		name: "pl_run_status",
+		title: "Check the run",
+		description: "Read the status of the current run.",
 		group: "core",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
-		input: z.object({ number: z.number().optional() }),
+		input: z.object({}),
 		run: async () => ({
-			value: { number: 42, title: "DB down" },
+			value: { status: "running" },
 		}),
 	});
 
-	const investigationsSearch = defineHarnessTool({
-		name: "pl_investigations_search",
-		title: "Search past investigations",
-		description: "Find past investigations matching query keywords.",
+	const threadList = defineHarnessTool({
+		name: "pl_thread_list",
+		title: "Search past threads",
+		description: "Find past threads matching query keywords.",
 		group: "knowledge",
 		serves: { subjects: EVERY_SUBJECT },
 		effect: "read",
@@ -99,8 +99,8 @@ const makeFakeTools = (recorded: unknown[] = []) => {
 	});
 
 	return [
-		incidentGet,
-		investigationsSearch,
+		runStatus,
+		threadList,
 		runbooksList,
 		runbooksRead,
 		evidenceRecord,
@@ -168,7 +168,7 @@ describe("harnessMcpServer", () => {
 			// Calling deferred tool directly or unknown tool rejected with protocol error
 			await expect(
 				client.callTool({
-					name: "pl_investigations_search",
+					name: "pl_thread_list",
 					arguments: { query: "test" },
 				}),
 			).rejects.toThrow();
@@ -217,13 +217,13 @@ describe("harnessMcpServer", () => {
 			await client.callTool({
 				name: "pl_tools_call",
 				arguments: {
-					name: "pl_investigations_search",
+					name: "pl_thread_list",
 					arguments: { query: "latency" },
 				},
 			});
 
 			expect(recordedCalls.length).toBe(2);
-			expect(recordedCalls[1].name).toBe("pl_investigations_search");
+			expect(recordedCalls[1].name).toBe("pl_thread_list");
 		} finally {
 			await client.close();
 			await server.close();

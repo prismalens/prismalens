@@ -5,7 +5,6 @@ import type { ThreadContext } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { fact } from "@/components/kit/fact";
 import { Mark } from "@/components/kit/Mark";
 import { Confirm } from "@/components/shared/Confirm";
 import { Hint } from "@/components/shared/Hint";
@@ -15,9 +14,6 @@ import { RunInTerminal } from "@/components/terminal/RunInTerminal";
 import { Button } from "@/components/ui/button";
 import { useEditProjectScript } from "@/lib/api/hooks/use-project-scripts";
 import { lazyPart } from "@/lib/lazy";
-import { statusWord } from "@/lib/spine";
-import { severityWord } from "@/lib/thread-rows";
-import { cn } from "@/lib/utils";
 import { PanelSection } from "./ThreadSections";
 
 type Of<K extends ThreadContext["kind"]> = Extract<ThreadContext, { kind: K }>;
@@ -66,25 +62,8 @@ function Row({ term, children }: { term: string; children: ReactNode }) {
 	);
 }
 
-/**
- * The tab named for the thread's subject (#1024): Incident, Runs, Service or Project.
- * An incident page passes its own richer body (`incident`); the context fills the rest.
- */
-export function KindTab({
-	context,
-	incident,
-}: {
-	context: ThreadContext;
-	/** The incident page's own sections: impact, runbooks, brief, delivery, labels, flagged content. */
-	incident?: ReactNode;
-}) {
+export function KindTab({ context }: { context: ThreadContext }) {
 	switch (context.kind) {
-		case "incident":
-			return incident ? (
-				<div data-testid="kind-tab-incident">{incident}</div>
-			) : (
-				<IncidentKind context={context} />
-			);
 		case "schedule":
 			return <RunsKind context={context} />;
 		case "service":
@@ -94,64 +73,6 @@ export function KindTab({
 		case "none":
 			return null;
 	}
-}
-
-function IncidentKind({ context }: { context: Of<"incident"> }) {
-	const { incident, suspects, report } = context;
-	return (
-		<div className="flex flex-col gap-4" data-testid="kind-tab-incident">
-			<PanelSection id="incident" title="Incident">
-				<Rows>
-					<Row term="Incident">
-						INC-{incident.number} {incident.title}
-					</Row>
-					<Row term="Severity">
-						<Mark
-							id="severity"
-							state={incident.severity}
-							word={severityWord(incident.severity)}
-							className="align-middle"
-							testId="kind-severity"
-						/>
-					</Row>
-					<Row term="Status">{incident.status}</Row>
-					<Row term="Alerts">{incident.alertCount}</Row>
-					{incident.impact && <Row term="Impact">{incident.impact}</Row>}
-				</Rows>
-			</PanelSection>
-			{suspects.length > 0 && (
-				<PanelSection id="suspects" title="Suspects">
-					<ol className="m-0 flex list-none flex-col gap-1 p-0 px-2">
-						{suspects.map((h) => (
-							<li key={h.id} className="flex flex-col" data-testid="suspect">
-								<span
-									className={cn(
-										"text-meta",
-										h.status === "refuted" ? "text-text-3" : "text-accent",
-									)}
-									{...fact("cause")}
-								>
-									{statusWord(h.status)}
-								</span>
-								<span className="text-text-1">{h.statement}</span>
-							</li>
-						))}
-					</ol>
-				</PanelSection>
-			)}
-			{report !== "none" && (
-				<PanelSection id="report" title="Report">
-					<p className="m-0 px-2 text-meta text-text-1">
-						{report === "ready"
-							? "Report ready"
-							: report === "running"
-								? "Writing the report"
-								: "The report failed"}
-					</p>
-				</PanelSection>
-			)}
-		</div>
-	);
 }
 
 function RunsKind({ context }: { context: Of<"schedule"> }) {

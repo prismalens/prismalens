@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect, type Page } from "@playwright/test";
-import { defineChecks, notSetUp, verdict } from "../bar";
+import { defineChecks, verdict } from "../bar";
 import { apiGet } from "./help-rewind";
 
 /** The PR's entry on screen: the header chip, or the box's PR row where the box shows (wide screens). */
@@ -310,36 +310,6 @@ export default defineChecks([
 				fails,
 				`watch state is visible (was "${before}", now "${word}") and changeable from the panel; pushed status in transcript`,
 			);
-		},
-	},
-	{
-		item: "15.6",
-		async run({ page, open, sim }) {
-			// The fourth huge.diff link is the incident thread with PR #418 and a confirmed cause (#1101).
-			await open(sim.thread("huge.diff", 3));
-			await prEntry(page).click();
-			await expect(page.getByTestId("pr-view")).toBeVisible();
-
-			const answers = page.getByTestId("pr-answers");
-			if (!(await answers.isVisible())) {
-				return notSetUp(
-					"the sim's incident thread with a PR is not staged, so there is nothing for its row to answer",
-				);
-			}
-
-			const fails: string[] = [];
-			const text = await answers.innerText();
-			if (
-				!/^Answers incident #\d+: the deploy dropped the orders index$/.test(
-					text.trim(),
-				)
-			) {
-				fails.push(
-					`pr-answers missing expected answer sentence (got: "${text}")`,
-				);
-			}
-
-			return verdict(fails, `PR row states what it answers: "${text}"`);
 		},
 	},
 	{

@@ -28,7 +28,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Hide or show the sidebar | Sidebar head button; page header Show | 1 |
 | Open a thread | Select its row to open `/threads/$id` | 1 |
 | A thread's status | Thread page header Status | 1 |
-| What a thread is about: incident and suspects, a schedule's runs, a service, a project and its scripts | Thread page header Panel, the kind tab (Incident, Runs, Service or Project); `?panel=kind` | 1 to 2 |
+| What a thread is about: a schedule's runs, a service, a project and its scripts | Thread page header Panel, the kind tab (Runs, Service or Project); `?panel=kind` | 1 to 2 |
 | A thread's pull requests and checks, the threads its agent started, its plan, steps, machine and agent | Panel, Thread tab; `?panel=thread` | 1 to 2 |
 | A thread's changed files and diff | Panel, Changes tab, or the status box's changes; `?panel=changes` | 1 to 2 |
 | A page the agent opened (desktop app) | Panel, Browser tab, once a page was opened; `?panel=browser` | 1 |

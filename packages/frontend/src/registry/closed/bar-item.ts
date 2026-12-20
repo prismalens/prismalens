@@ -141,7 +141,6 @@ export const barItems = defineClosed(
 		"15.3",
 		"15.4",
 		"15.5",
-		"15.6",
 		"15.7",
 		"15.8",
 		"16.1",
@@ -787,11 +786,6 @@ export const barItems = defineClosed(
 			category: "15",
 			mark: "checked",
 			text: "The watch state is visible and changeable. Each pushed status is a quiet transcript line with the panel's tone, and the row updates without a reload.",
-		},
-		"15.6": {
-			category: "15",
-			mark: "checked",
-			text: "The row says which incident, report and cause the PR answers.",
 		},
 		"15.7": {
 			category: "15",

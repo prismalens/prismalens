@@ -9,14 +9,6 @@ import {
 } from "@prismalens/integrations/harness";
 import { z } from "zod";
 import * as clock from "../../../core/clock.js";
-import { INCIDENT_ONLY } from "./serves.js";
-
-export interface TimelineItem {
-	type: string;
-	source: "operator" | "agent" | "system";
-	text: string;
-	at: string;
-}
 
 export interface ChangeItem {
 	type: string;
@@ -28,17 +20,7 @@ export interface ChangeItem {
 	version: string | null;
 }
 
-/** What the run's incident holds beyond `pl_incident_get`: its timeline and its services' changes. */
 export interface IncidentRecordData {
-	/** The latest `limit` entries; null when the run has no incident. */
-	timeline(
-		runId: string,
-		limit: number,
-	): Promise<{
-		incident: number;
-		total: number;
-		entries: TimelineItem[];
-	} | null>;
 	/** The run's incident, if any, and the names of its services; null when it has neither. */
 	scope(runId: string): Promise<{
 		number?: number;
@@ -63,22 +45,6 @@ const time = z.iso.datetime({ offset: true });
 
 export function incidentTools(data: IncidentRecordData): HarnessTool[] {
 	return [
-		defineHarnessTool({
-			...registered("pl_timeline_read"),
-			group: "knowledge",
-			serves: INCIDENT_ONLY,
-			input: z.object({ limit }),
-			run: async ({ limit }, ctx) => {
-				const t = await data.timeline(ctx.runId, limit);
-				return t
-					? { value: t }
-					: fail(
-							"not_found",
-							"This run has no incident recorded, so there is no timeline.",
-							"Continue from the alerts in your prompt.",
-						);
-			},
-		}),
 		defineHarnessTool({
 			...registered("pl_changes_list"),
 			group: "knowledge",

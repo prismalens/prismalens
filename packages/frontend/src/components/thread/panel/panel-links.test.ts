@@ -63,18 +63,6 @@ describe("placeOf for LinkTarget types (#1024)", () => {
 		});
 	});
 
-	it("maps incident to incident target", () => {
-		const target: LinkTarget = {
-			type: "incident",
-			id: "inc-1",
-			number: 7,
-		};
-		expect(placeOf(target, false)).toEqual({
-			to: "incident",
-			id: "inc-1",
-		});
-	});
-
 	it("maps subagent to subagent target", () => {
 		const target: LinkTarget = {
 			type: "subagent",

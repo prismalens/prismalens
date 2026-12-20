@@ -2347,17 +2347,17 @@ describe("harness tool call live events and summary (#848)", () => {
 			token: "t0k",
 			serverName: "prismalens-abcdefgh23",
 			promptLine: "",
-			tools: ["pl_incident_get"],
+			tools: ["pl_thread_list"],
 			connected: () => true,
 			waitConnected: async () => {
-				onCallCb?.({ name: "pl_incident_get", at: callAt });
+				onCallCb?.({ name: "pl_thread_list", at: callAt });
 				return true;
 			},
 			onCall: (cb: (c: { name: string; at: string }) => void) => {
 				onCallCb = cb;
 				return () => {};
 			},
-			calls: () => [{ name: "pl_incident_get", firstCalledAt: callAt, count: 1 }],
+			calls: () => [{ name: "pl_thread_list", firstCalledAt: callAt, count: 1 }],
 		};
 		const { events } = await collect("ok", {
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MCP_HTTP: "1" },
@@ -2373,7 +2373,7 @@ describe("harness tool call live events and summary (#848)", () => {
 		expect(events[toolCallIdx]).toMatchObject({
 			kind: "harness_tool_call",
 			server: "prismalens-abcdefgh23",
-			name: "pl_incident_get",
+			name: "pl_thread_list",
 			at: callAt,
 			turn: "first",
 		});
@@ -2382,7 +2382,7 @@ describe("harness tool call live events and summary (#848)", () => {
 			expect(summary.server).toBe("prismalens-abcdefgh23");
 			expect(summary.turn).toBe("first");
 			expect(summary.connected).toBe(true);
-			expect(summary.calls).toEqual([{ name: "pl_incident_get", firstCalledAt: callAt, count: 1 }]);
+			expect(summary.calls).toEqual([{ name: "pl_thread_list", firstCalledAt: callAt, count: 1 }]);
 			expect(new Date(callAt).getTime()).toBeLessThan(new Date(summary.ts).getTime());
 		}
 	});
@@ -2490,7 +2490,7 @@ describe("harness tool call live events and summary (#848)", () => {
 			token: "t0k",
 			serverName: "prismalens-abcdefgh23",
 			promptLine: "",
-			tools: ["pl_incident_get"],
+			tools: ["pl_thread_list"],
 			connected: () => true,
 			waitConnected: async () => true,
 			onCall: () => () => {},
@@ -2508,7 +2508,7 @@ describe("harness tool call live events and summary (#848)", () => {
 
 		const gateway2 = {
 			...gateway1,
-			calls: () => [{ name: "pl_incident_get", firstCalledAt: "2026-10-24T10:05:00.000Z", count: 1 }],
+			calls: () => [{ name: "pl_thread_list", firstCalledAt: "2026-10-24T10:05:00.000Z", count: 1 }],
 		};
 		const followUp = await collect("continue", {
 			env: { ...process.env, FAKE_ACP_MODE: "continue", FAKE_LOAD_SESSION: "1", FAKE_MCP_HTTP: "1" },
@@ -2526,13 +2526,13 @@ describe("harness tool call live events and summary (#848)", () => {
 		let onCallCb: ((c: { name: string; at: string }) => void) | undefined;
 		const call1At = "2026-10-24T10:00:00.000Z";
 		const call2At = "2026-10-24T10:00:05.000Z";
-		const callList = [{ name: "pl_incident_get", firstCalledAt: call1At, count: 1 }];
+		const callList = [{ name: "pl_thread_list", firstCalledAt: call1At, count: 1 }];
 		const gateway = {
 			url: "http://127.0.0.1:1/mcp",
 			token: "t0k",
 			serverName: "prismalens-abcdefgh23",
 			promptLine: "",
-			tools: ["pl_incident_get", "incident_notes"],
+			tools: ["pl_thread_list", "incident_notes"],
 			connected: () => true,
 			waitConnected: async () => true,
 			onCall: (cb: (c: { name: string; at: string }) => void) => {
@@ -2577,7 +2577,7 @@ describe("harness tool call live events and summary (#848)", () => {
 		expect(summary?.kind).toBe("harness_tools");
 		if (summary?.kind === "harness_tools") {
 			expect(summary.calls).toEqual([
-				{ name: "pl_incident_get", firstCalledAt: call1At, count: 1 },
+				{ name: "pl_thread_list", firstCalledAt: call1At, count: 1 },
 				{ name: "incident_notes", firstCalledAt: call2At, count: 1 },
 			]);
 		}
@@ -2598,7 +2598,7 @@ describe("harness tool call live events and summary (#848)", () => {
 			token: "t0k",
 			serverName: "prismalens-abcdefgh23",
 			promptLine: "",
-			tools: ["pl_incident_get"],
+			tools: ["pl_thread_list"],
 			connected: () => true,
 			waitConnected: async () => true,
 			onCall: () => () => {},
@@ -2631,7 +2631,7 @@ describe("harness tool call live events and summary (#848)", () => {
 			token: "t0k",
 			serverName: "prismalens-abcdefgh23",
 			promptLine: "",
-			tools: ["pl_incident_get"],
+			tools: ["pl_thread_list"],
 			connected: () => true,
 			waitConnected: async () => true,
 			onCall: () => () => {},

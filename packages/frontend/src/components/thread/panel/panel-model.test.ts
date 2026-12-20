@@ -13,14 +13,6 @@ import {
 describe("panelTabs (#1024)", () => {
 	it.each([
 		[
-			"incident",
-			[
-				{ id: "kind", label: "Incident" },
-				{ id: "thread", label: "Details" },
-				{ id: "changes", label: "Changes" },
-			],
-		],
-		[
 			"schedule",
 			[
 				{ id: "kind", label: "Runs" },
@@ -68,13 +60,13 @@ describe("panelTabs (#1024)", () => {
 	it("drops Changes when changes is false", () => {
 		expect(
 			panelTabs({
-				kind: "incident",
+				kind: "project",
 				thread: true,
 				changes: false,
 				browser: false,
 			}),
 		).toEqual([
-			{ id: "kind", label: "Incident" },
+			{ id: "kind", label: "Project" },
 			{ id: "thread", label: "Details" },
 		]);
 	});
@@ -82,7 +74,7 @@ describe("panelTabs (#1024)", () => {
 	it("appends Browser when browser is true, and includes Files and New tab when asked", () => {
 		expect(
 			panelTabs({
-				kind: "incident",
+				kind: "project",
 				thread: true,
 				changes: true,
 				files: true,
@@ -90,7 +82,7 @@ describe("panelTabs (#1024)", () => {
 				newTab: true,
 			}),
 		).toEqual([
-			{ id: "kind", label: "Incident" },
+			{ id: "kind", label: "Project" },
 			{ id: "thread", label: "Details" },
 			{ id: "changes", label: "Changes" },
 			{ id: "files", label: "Files" },

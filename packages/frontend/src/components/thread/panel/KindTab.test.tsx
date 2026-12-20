@@ -122,47 +122,6 @@ describe("recurrenceLine (#1024)", () => {
 });
 
 describe("KindTab (#1024)", () => {
-	it("renders kind-tab-incident with INC-7 CheckoutLatencyHigh, its severity mark, a suspect statement, and its status word", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			kind: "incident",
-			incident: {
-				id: "inc-7",
-				number: 7,
-				title: "CheckoutLatencyHigh",
-				severity: "high",
-				status: "investigating",
-				alertCount: 2,
-				impact: null,
-			},
-			suspects: [
-				{
-					id: "s1",
-					statement: "Database connection pool exhausted",
-					status: "supported",
-				},
-			],
-			report: "ready",
-		};
-
-		await act(async () => {
-			root.render(<KindTab context={context} />);
-		});
-
-		const el = container.querySelector('[data-testid="kind-tab-incident"]');
-		expect(el).not.toBeNull();
-		expect(container.textContent).toContain("INC-7 CheckoutLatencyHigh");
-		expect(
-			container
-				.querySelector('[data-testid="kind-severity"]')
-				?.getAttribute("aria-label"),
-		).toBe("Severity: High");
-		const suspect = container.querySelector('[data-testid="suspect"]');
-		expect(suspect?.textContent).toBe(
-			"SupportedDatabase connection pool exhausted",
-		);
-	});
-
 	it("renders kind-tab-schedule with recurrence line and last runs", async () => {
 		const context: ThreadContext = {
 			...baseContext,
