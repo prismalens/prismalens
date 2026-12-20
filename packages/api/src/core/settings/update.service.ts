@@ -34,6 +34,7 @@ import {
 	RESTART_EXIT_CODE,
 	releaseNotesFor,
 	resolvePort,
+	serviceManagerKind,
 	UPDATE_PATHS,
 	underServiceManager,
 	updateCheckDisabledBy,
@@ -420,9 +421,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		const cfg: HandoffConfig = {
 			pid: process.pid,
 			mode: managed
-				? this.platform === "darwin"
-					? "launchd"
-					: "systemd"
+				? (serviceManagerKind(this.platform) ?? "terminal")
 				: "terminal",
 			from: this.version,
 			to: version,

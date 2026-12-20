@@ -322,7 +322,7 @@ export interface TrialDeps {
 	check: () => Promise<{ ok: true } | { ok: false; reason: string }>;
 	/** Stops the trial; true only once nothing holds the database. */
 	stop: () => Promise<boolean> | boolean;
-	start: () => boolean;
+	start: () => Promise<boolean> | boolean;
 	/** Reinstates the previous runtime; a reason when this channel can't. */
 	switchBack: () => string | null;
 }
@@ -354,7 +354,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	}
 	restoreSnapshot(workspace);
 	const blocked = deps.switchBack();
-	const restarted = blocked === null && deps.start();
+	const restarted = blocked === null && (await deps.start());
 	const outcome: Outcome = {
 		...pick(trial),
 		result: restarted ? "rolled-back" : "restored-only",

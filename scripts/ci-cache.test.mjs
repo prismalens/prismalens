@@ -468,6 +468,14 @@ test("proofs.yml runs windows-tests beside macos-tests nightly with the api alon
 		launchd[0].if,
 		"${{ !cancelled() && runner.os == 'macOS' && inputs.full && !inputs.ci }}",
 	);
+	const schtasks = sideChecks.steps.filter(
+		(st) => st.run === "node scripts/lib/service-proof-schtasks.mjs tarballs",
+	);
+	assert.equal(schtasks.length, 1);
+	assert.equal(
+		schtasks[0].if,
+		"${{ !cancelled() && runner.os == 'Windows' && inputs.full && !inputs.ci }}",
+	);
 	// The real side checks still run on every leg, unconditionally, and before the launchd step.
 	const real = sideChecks.steps.findIndex((st) =>
 		st.run?.includes(

@@ -647,8 +647,8 @@ export default defineCommand({
 		const kind = config.serviceManagerKind();
 		const uid = process.getuid?.() ?? 0;
 		const viaService = kind !== null && service !== null;
-		const startService = () =>
-			!viaService || runAction(kind, "start", service.unitPath, uid);
+		const startService = async () =>
+			!viaService || (await runAction(kind, "start", service.unitPath, uid));
 		const trialMs = Number(args["trial-seconds"] ?? 120) * 1000;
 		if (!(trialMs > 0)) {
 			consola.error("--trial-seconds takes a positive number.");
@@ -672,12 +672,12 @@ export default defineCommand({
 						}),
 					stop: async () => {
 						if (
-							!runAction(
+							!(await runAction(
 								kind as "systemd",
 								"stop",
 								service?.unitPath ?? "",
 								uid,
-							)
+							))
 						)
 							return false;
 						const free = () =>
@@ -707,7 +707,7 @@ export default defineCommand({
 				consola.warn(
 					`An upgrade from ${leftover.from} to ${leftover.to} didn't finish; checking it first.`,
 				);
-				startService();
+				await startService();
 				if (!(await settle(leftover))) process.exit(1);
 				consola.info(
 					"That upgrade is now settled. Run pl upgrade again to continue.",
@@ -715,7 +715,8 @@ export default defineCommand({
 				return;
 			}
 			consola.start("Stopping the background service for the upgrade…");
-			if (!runAction(kind, "stop", service.unitPath, uid)) process.exit(1);
+			if (!(await runAction(kind, "stop", service.unitPath, uid)))
+				process.exit(1);
 			await lockReleased(
 				() => config.readWorkspaceLockState(workspace).kind !== "held",
 			);
@@ -727,7 +728,7 @@ export default defineCommand({
 			consola.error(
 				`pl up is running (pid ${lock.owner.pid}). Stop it first, then run pl upgrade again.`,
 			);
-			startService();
+			await startService();
 			process.exit(1);
 		}
 
@@ -773,12 +774,12 @@ export default defineCommand({
 					at: new Date().toISOString(),
 				});
 			}
-			startService();
+			await startService();
 			process.exit(1);
 		}
 		if (trial) {
 			consola.start(`Starting ${target} as a trial…`);
-			startService();
+			await startService();
 			if (!(await settle(trial))) process.exit(1);
 			consola.success(
 				`Upgraded to ${target}; the background service is running it.`,

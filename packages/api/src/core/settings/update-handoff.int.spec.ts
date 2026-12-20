@@ -70,6 +70,10 @@ function deps(health: (n: number) => string | null, exits = false) {
 			ran.push(argv);
 			return true;
 		},
+		task: async (action) => {
+			ran.push([action]);
+			return null;
+		},
 	};
 	return { d, launched, ran };
 }
@@ -147,6 +151,19 @@ describe("runHandoff", () => {
 		const { d, ran } = deps(() => null);
 		await runHandoff({ ...cfg, mode: "launchd" }, d);
 		expect(ran).toEqual([["launchctl", "kickstart", "-k", "gui/501/io.prismalens.server"]]);
+	});
+
+	it("under the Windows task it stops, then starts it after a rollback, and records a failed start", async () => {
+		const { d, launched, ran } = deps(() => null);
+		const task = d.task;
+		const result = await runHandoff(
+			{ ...cfg, mode: "schtasks" },
+			{ ...d, task: async (action) => (await task(action)) ?? (action === "start" ? "schtasks /Run failed: denied" : null) },
+		);
+		expect(launched).toEqual([]);
+		expect(ran).toEqual([["stop"], ["start"]]);
+		expect(result.reason).toMatch(/; schtasks \/Run failed: denied$/);
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
 	});
 });
 

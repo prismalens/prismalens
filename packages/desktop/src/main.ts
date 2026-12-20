@@ -29,11 +29,13 @@ import {
 	installerDataDir,
 	isNightlyVersion,
 	openHome,
+	readWindowsUnit,
 	readWorkspaceLockState,
 	serviceManagerKind,
 	serviceOwnsWorkspace,
 	setAsideHome,
 	setHomeCreator,
+	startTask,
 	type UpdateChannel,
 	updateActionFor,
 	updateCheckDisabledBy,
@@ -676,7 +678,7 @@ async function boot(): Promise<void> {
 	});
 	owned = plan.kind === "spawn";
 	if (plan.kind === "spawn") await spawnOwned(plan.target);
-	if (plan.kind === "service" && service) startService(service.unitPath);
+	if (plan.kind === "service" && service) await startService(service.unitPath);
 	const lockPath = join(dir, WORKSPACE_LOCK_FILE);
 	await connect(
 		plan.target,
@@ -918,10 +920,18 @@ async function portHolder(target: Target): Promise<string | null> {
 	}
 }
 
-/** Start, never enable, the unit `pl service install` wrote (#763). */
-function startService(unitPath: string): void {
+/** Start, never enable, the unit `pl service install` wrote (#763); Windows can't start a disabled task. */
+async function startService(unitPath: string): Promise<void> {
 	const kind = serviceManagerKind();
 	if (!kind) return;
+	if (kind === "schtasks") {
+		const unit = readWindowsUnit(unitPath);
+		const failed = unit
+			? await startTask(unit, unitPath)
+			: `${unitPath} is missing or damaged`;
+		if (failed) throw new Error(failed);
+		return;
+	}
 	for (const step of serviceStartCommands(
 		kind,
 		unitPath,

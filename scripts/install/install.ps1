@@ -512,6 +512,13 @@ if ($Uninstall) {
 	$ownId = $rec["desktop_app_id"]
 	if (Get-DesktopProcesses) { Fail "The PrismaLens app is running; quit it (tray icon, then Quit) and run this again. Nothing was removed." }
 	$dir = if ($rec["bin_dir"]) { $rec["bin_dir"] } else { $binDir }
+	# The background service runs this install's pl; it goes first, or its open files stay.
+	$servicePl = Join-Path $dir "pl.cmd"
+	if ((Test-Path -LiteralPath (Join-Path $localAppData "prismalens-service\service.json")) -and (Test-Path -LiteralPath $servicePl)) {
+		& $servicePl service uninstall | Out-Null
+		if ($LASTEXITCODE -ne 0) { Fail "Could not remove the background service. Run pl service uninstall, then this again. Nothing was removed." }
+		Done "Removed the background service"
+	}
 	if ($Purge) {
 		# Pinned electron-builder AppInfo.updaterCacheDirName for @prismalens/desktop.
 		$cacheName = "@prismalensdesktop-updater"

@@ -911,6 +911,29 @@ function global:Copy-Item {
 		Get-Receipt | Should -Contain "desktop=0"
 	}
 
+	It "uninstall removes the background service first, and removes nothing when that fails" {
+		(Invoke-Installer $work $base $want).ExitCode | Should -Be 0
+		$local = Join-Path $work "local"
+		New-Item -ItemType Directory -Path (Join-Path $local "prismalens-service") -Force | Out-Null
+		Set-Content -Path (Join-Path $local "prismalens-service\service.json") -Value "{}"
+		$pl = Join-Path $work "data\runtime\$version\bin\pl.cmd"
+		$asked = Join-Path $work "asked.txt"
+		$setup = "`$env:LOCALAPPDATA = '$local'"
+
+		Set-Content -Path $pl -Encoding ASCII -Value "@echo %*>`"$asked`"&exit /b 1"
+		$run = Invoke-Installer $work $base $setup "-Uninstall"
+		$run.ExitCode | Should -Not -Be 0
+		$run.Stderr | Should -Match "Could not remove the background service"
+		Test-Path $pl | Should -BeTrue
+
+		Set-Content -Path $pl -Encoding ASCII -Value "@echo %*>`"$asked`"&exit /b 0"
+		$run = Invoke-Installer $work $base $setup "-Uninstall"
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Match "Removed the background service"
+		(Get-Content $asked).Trim() | Should -BeExactly "service uninstall"
+		Test-Path $pl | Should -BeFalse
+	}
+
 	It "uninstall removes the shortcut and the app, and leaves another copy's shortcut" {
 		(Invoke-Installer $work $base $want).ExitCode | Should -Be 0
 		$run = Invoke-Installer $work $base "" "-Uninstall"

@@ -9,7 +9,6 @@ import {
 	type DiagnosticGitRun,
 	runDiagnostics,
 	serviceCheck,
-	WINDOWS_START_AT_LOGIN,
 } from "./diagnostics.js";
 
 // Every test's temp folder sits under a run root named prismalens-test-*, so a real file there is
@@ -133,24 +132,9 @@ describe("runDiagnostics (#936: one set of checks for About and pl doctor)", () 
 });
 
 describe("serviceCheck with null service", () => {
-	it("win32 detail is exactly not installed and directs to desktop app tray menu without pl service install", () => {
-		const check = serviceCheck(null, workspace, "win32");
-		expect(check.detail).toBe(
-			`not installed. ${WINDOWS_START_AT_LOGIN}`,
+	it("says how to install one", () => {
+		expect(serviceCheck(null, workspace).detail).toBe(
+			"not installed (pl service install runs PrismaLens in the background)",
 		);
-		expect(check.detail).toBe(
-			"not installed. On Windows, turn on Start at login in the desktop app's tray menu.",
-		);
-		expect(check.detail).not.toContain("pl service install");
 	});
-
-	it.each(["linux", "darwin"] as const)(
-		"%s detail is exactly not installed (pl service install runs PrismaLens in the background)",
-		(platform) => {
-			const check = serviceCheck(null, workspace, platform);
-			expect(check.detail).toBe(
-				"not installed (pl service install runs PrismaLens in the background)",
-			);
-		},
-	);
 });
