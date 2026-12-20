@@ -82,7 +82,7 @@ export const modelsAuto = define.setting({
 export const modelsModel = define.setting({
 	id: "models.model",
 	page: "models",
-	label: "Model",
+	label: "Default per agent",
 	sentence: "The model each agent uses for a thread you start.",
 	also: "model default",
 	description:
@@ -96,7 +96,7 @@ export const modelsModel = define.setting({
 export const modelsFavourites = define.setting({
 	id: "models.favourites",
 	page: "models",
-	label: "Favourite models",
+	label: "Favourites",
 	sentence: "Models pinned to the top of the picker.",
 	also: "favourite pin star",
 	description: "Models pinned to the top of the model picker, across agents.",
@@ -109,7 +109,7 @@ export const modelsFavourites = define.setting({
 export const modelsCustomModels = define.setting({
 	id: "models.customModels",
 	page: "models",
-	label: "Added models",
+	label: "Added to the picker",
 	sentence: "Model ids you added beside the agent's own list.",
 	also: "custom model add",
 	description:
@@ -123,7 +123,7 @@ export const modelsCustomModels = define.setting({
 export const modelsHiddenModels = define.setting({
 	id: "models.hiddenModels",
 	page: "models",
-	label: "Hidden models",
+	label: "Hidden from the picker",
 	sentence: "Models left out of the picker.",
 	also: "hide model",
 	description:
@@ -137,7 +137,7 @@ export const modelsHiddenModels = define.setting({
 export const modelsModelOrder = define.setting({
 	id: "models.modelOrder",
 	page: "models",
-	label: "Model order",
+	label: "Picker order",
 	sentence: "Your order of an agent's models in the picker.",
 	also: "order sort model",
 	description:
@@ -165,7 +165,7 @@ export const modelsTitlesEnabled = define.setting({
 export const modelsTitlesModel = define.setting({
 	id: "models.titlesModel",
 	page: "models",
-	label: "Title model",
+	label: "Title writer",
 	sentence: "The model that names threads on each agent.",
 	also: "title model",
 	description:
