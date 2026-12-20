@@ -101,19 +101,44 @@ async function start() {
 		stdio: "inherit",
 	});
 	app = { child };
-	await control.event(
-		(e) => e.kind === "ready",
+	const since = () => control.events().slice(from);
+	let answered = 0;
+	await until(
+		() => {
+			// macOS offers to move an app that runs outside Applications; this one stays.
+			for (const ask of since()
+				.filter((e) => e.kind === "dialog")
+				.slice(answered)) {
+				answered++;
+				console.log(`dialog: ${ask.message}`);
+				control.send({
+					op: "answer",
+					dialog: ask.id,
+					index: ask.buttons.length - 1,
+				});
+			}
+			return since().some((e) => e.kind === "ready");
+		},
 		"desktop ready",
 		120_000,
-		from,
 	);
-	// Settings mounts the signed-in shell, which holds the browser's tabs.
-	await control.call({ op: "open-settings" });
+	// Settings mounts the signed-in shell, which holds the browser's tabs. The first page can
+	// still move to the welcome screen after it, so ask again until Settings is what shows.
 	await until(
-		async () => /Appearance/.test((await control.call({ op: "text" })) ?? ""),
+		async () => {
+			const url = (await control.call({ op: "url" })) ?? "";
+			if (/\/settings/.test(url))
+				return /Appearance/.test((await control.call({ op: "text" })) ?? "");
+			await control.call({ op: "open-settings" });
+			return false;
+		},
 		"the app to render",
 		60_000,
-	);
+	).catch(async (error) => {
+		console.error(await control.call({ op: "url" }));
+		console.error(await control.call({ op: "text" }));
+		throw error;
+	});
 	app.backend = (await control.call({ op: "window-state" })).backend;
 }
 
