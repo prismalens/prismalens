@@ -316,7 +316,6 @@ describe("the options each model offers, through HarnessService.check", () => {
 		const saved = () => JSON.parse(rows.get("HARNESS_CHECKS") ?? "{}").modelOptions;
 		await vi.waitFor(() =>
 			expect(saved()).toEqual({ codex: { "m-a": kept("m-a") }, [ISOLATED]: { "m-b": kept("m-b") } }),
-	
 			{ timeout: 500 },
 		);
 		const after = host();
