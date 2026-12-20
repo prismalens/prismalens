@@ -270,4 +270,48 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 			expect(host().threadTabs(id).map((t) => t.id)).toStrictEqual([tab]);
 		});
 	});
+
+	describe("The person at an agent's tab (#1411)", () => {
+		const owner = (id: string) => host().threadTabs(id).map((t) => t.owner);
+
+		it("When the person enters a mailto: address, Then it is refused and the tab stays the agent's", async () => {
+			const id = `${engine}-refused`;
+			const tab = await openTab(id);
+			await expect(host().navigateByUser(id, tab, "mailto:a@example.com")).rejects.toMatchObject({
+				code: "BAD_REQUEST",
+				message: "Only http and https pages open here.",
+			});
+			expect(owner(id)).toStrictEqual(["agent"]);
+			await host().closeByUser(id, tab);
+		});
+
+		it("When the person scrolls, Then the agent keeps the tab, and a click or a key each make it theirs", async () => {
+			const id = `${engine}-input`;
+			const tab = await openTab(id);
+			await host().input(id, tab, { kind: "wheel", x: 10, y: 10, dx: 0, dy: 40 });
+			expect(owner(id)).toStrictEqual(["agent"]);
+			await host().input(id, tab, { kind: "click", x: 1, y: 1, clicks: 1 });
+			expect(owner(id)).toStrictEqual(["human"]);
+			host().control(id, tab, "agent");
+			await host().input(id, tab, { kind: "key", key: "Shift" });
+			expect(owner(id)).toStrictEqual(["human"]);
+		});
+
+		it("Given the browser is off for agents, When the person hands a tab back, Then the route answers 400 and the tab stays theirs", async () => {
+			const id = `${engine}-off`;
+			const tab = await openTab(id);
+			try {
+				await host().setSettings({ agentBrowser: false });
+				await expect(
+					pl.api(`${threadPath(id)}/browser/${tab}/control`, { method: "POST", body: { to: "agent" } }),
+				).rejects.toThrow(
+					/→ 400: .*"message":"Agents can't use the browser now\. Turn it on in Settings, Browser\."/,
+				);
+				expect(owner(id)).toStrictEqual(["human"]);
+			} finally {
+				await host().setSettings({ agentBrowser: true });
+				await host().closeByUser(id, tab);
+			}
+		});
+	});
 });

@@ -5,7 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BrowserSettings, clearedWords } from "./BrowserSettings";
+import { BrowserSettings } from "./BrowserSettings";
 
 const h = vi.hoisted(() => ({
 	update: vi.fn(),
@@ -32,6 +32,9 @@ vi.mock("@/hooks/use-operator", () => ({
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+const ABOUT_LINKS = "Pages this computer serves always open beside the thread.";
+const ABOUT_CLEAR = "Signs out of every site and closes every tab.";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -75,34 +78,76 @@ describe("Settings, Browser", () => {
 		expect(by("browser-links")?.textContent).toBe("Your browser");
 	});
 
-	it("clears only after the confirm, then says what was signed out", async () => {
-		h.clear.mockResolvedValue({
-			cleared: true,
-			browsers: { desktop: false, web: true },
-		});
-		await render();
+	const pressClear = async () => {
 		await act(async () => by("browser-clear")?.click());
-		expect(h.clear).not.toHaveBeenCalled();
 		await act(async () => by("browser-clear-confirm-ok")?.click());
+	};
+	const answer = (desktop: boolean) =>
+		h.clear.mockResolvedValueOnce({
+			cleared: true,
+			browsers: { desktop, web: true },
+		});
+
+	it.each([
+		{ desktop: false, title: "Signed out of the server's browser" },
+		{ desktop: true, title: "Signed out of every site" },
+	])(
+		"clears only after the confirm, then closes it and says $title",
+		async ({ desktop, title }) => {
+			answer(desktop);
+			await render();
+			await act(async () => by("browser-clear")?.click());
+			expect(h.clear).not.toHaveBeenCalled();
+			await act(async () => by("browser-clear-confirm-ok")?.click());
+			expect(h.clear).toHaveBeenCalledTimes(1);
+			expect(h.toast.mock.calls).toEqual([[{ title }]]);
+			expect(by("browser-clear-confirm")).toBeNull();
+		},
+	);
+
+	it("keeps the confirm open in the desktop app when only the server's browser was signed out, and Clear tries again", async () => {
+		window.prismalensDesktop = { platform: "win32", setTheme: () => {} };
+		answer(false);
+		answer(true);
+		await render();
+		await pressClear();
 		expect(h.clear).toHaveBeenCalledTimes(1);
+		expect(h.toast.mock.calls).toEqual([]);
+		expect(
+			by("browser-clear-confirm")?.querySelector('[role="alert"]')?.textContent,
+		).toBe(
+			"Only the server's browser was signed out. The desktop app's sign-ins are still there.",
+		);
+		await act(async () => by("browser-clear-confirm-ok")?.click());
+		expect(h.clear).toHaveBeenCalledTimes(2);
 		expect(h.toast.mock.calls).toEqual([
 			[{ title: "Signed out of every site" }],
 		]);
+		expect(by("browser-clear-confirm")).toBeNull();
 	});
 
-	it("is read-only on a device that is not the host", async () => {
+	it("is read-only on a device that is not the host, and each row says so beside its own explanation", async () => {
 		h.host = false;
+		window.prismalensDesktop = { platform: "win32", setTheme: () => {} };
 		await render();
 		expect(by("agent-browser")?.disabled).toBe(true);
 		expect(by("browser-clear")?.disabled).toBe(true);
-	});
-
-	it("says so when the desktop app's own sign-ins were out of reach", () => {
-		expect(clearedWords({ desktop: false, web: true }, true)).toBe(
-			"Signed out of the server's browser. The desktop app's sign-ins are still there.",
-		);
-		expect(clearedWords({ desktop: true, web: true }, true)).toBe(
-			"Signed out of every site",
-		);
+		const rows = [
+			...document.querySelectorAll('[data-testid="host-only"]'),
+		].map((why) => {
+			const row = why.closest('[data-testid$="-row"]');
+			return {
+				why: why.textContent,
+				about: row
+					?.querySelector('[data-testid="setting-about"]')
+					?.getAttribute("aria-description"),
+			};
+		});
+		const why = "Only the computer running PrismaLens can change this.";
+		expect(rows).toEqual([
+			{ why, about: "Its own profile; take control any time" },
+			{ why, about: ABOUT_LINKS },
+			{ why, about: ABOUT_CLEAR },
+		]);
 	});
 });

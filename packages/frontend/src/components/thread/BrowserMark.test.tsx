@@ -54,6 +54,7 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	unsubscribe();
 	container.remove();
+	vi.unstubAllGlobals();
 });
 
 const render = async (data: BrowserStatus | undefined, shown = false) => {
@@ -130,10 +131,50 @@ it("names the button starting with its visible words", async () => {
 	});
 });
 
-it("gives a device that cannot drive the mark and no button", async () => {
+it("gives a device that cannot drive a button that says the tab is on the host and shows nothing", async () => {
 	await render(status({ canDrive: false }));
-	expect(mark()?.getAttribute("aria-label")).toBe(
-		"Agent has a browser tab open on the host",
-	);
-	expect(container.querySelectorAll("button")).toHaveLength(0);
+	const button = mark();
+	expect({
+		tag: button?.tagName,
+		name: button?.getAttribute("aria-label"),
+	}).toEqual({
+		tag: "BUTTON",
+		name: "Agent has a browser tab open on the host",
+	});
+	await act(async () => button?.click());
+	const words =
+		"Agent has a browser tab open on the host. Its pages show only there.";
+	await act(async () => {
+		await vi.waitFor(() =>
+			expect(
+				[...document.querySelectorAll("p")].map((p) => p.textContent),
+			).toEqual([words]),
+		);
+	});
+	expect({ picked, shows: onShow.mock.calls.length }).toEqual({
+		picked: [],
+		shows: 0,
+	});
 });
+
+it.each([
+	{ width: 1023, shows: 0 },
+	{ width: 1024, shows: 1 },
+])(
+	"picks the asked tab in a $width px window and calls onShow $shows times",
+	async ({ width, shows }) => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(min-width: 1024px)" && width >= 1024,
+			media: query,
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		}));
+		await render(status());
+		await render(status({ show: { tab: "t2", serial: 1 } }));
+		expect({ picked, shows: onShow.mock.calls.length }).toEqual({
+			picked: ["t2"],
+			shows,
+		});
+		expect(mark()?.textContent).toBe("Show browser");
+	},
+);

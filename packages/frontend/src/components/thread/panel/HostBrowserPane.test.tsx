@@ -12,6 +12,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrowserView } from "@/lib/api/hooks/use-browser-orpc";
+import { LEAVE_HINT } from "@/lib/desktop";
 import { setHeldGuests } from "@/lib/guest-slots";
 import { HostBrowserPane, LiveView } from "./HostBrowserPane";
 
@@ -900,5 +901,170 @@ describe("a tab the desktop window holds (#1411)", () => {
 		expect(mockControlMutate.mock.calls).toEqual([
 			[{ tab: "t1", to: "agent" }],
 		]);
+	});
+});
+
+describe("what a tab says beside its page (#1411)", () => {
+	const find = (id: string) =>
+		container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+	const tab = (over: Partial<BrowserTab> = {}): BrowserTab => ({
+		id: "t1",
+		threadId: "th-1",
+		url: "https://example.com",
+		title: "Example",
+		loading: false,
+		owner: "human",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+		...over,
+	});
+	const guest = (over: Partial<NonNullable<BrowserTab["guest"]>>) =>
+		tab({
+			guest: {
+				slot: "t1",
+				temporary: null,
+				refused: null,
+				login: false,
+				...over,
+			},
+		});
+	const render = (t: BrowserTab, focused: boolean) =>
+		act(async () => {
+			root.render(
+				<LiveView
+					slot="t1"
+					focused={focused}
+					tab={t}
+					frame={null}
+					flash={null}
+					onControl={vi.fn()}
+					onInput={vi.fn()}
+				/>,
+			);
+		});
+
+	it("keeps the way out's room with an empty notice, and shows it once the page has the keys", async () => {
+		const room = () =>
+			[
+				...(find("browser-notice")?.parentElement?.querySelectorAll(
+					'span[aria-hidden="true"].invisible',
+				) ?? []),
+			].map((s) => s.textContent);
+		await render(guest({}), false);
+		expect(find("browser-notice")?.textContent).toBe("");
+		expect(room()).toEqual([LEAVE_HINT]);
+		await render(guest({}), true);
+		expect(find("browser-notice")?.textContent).toBe(LEAVE_HINT);
+	});
+
+	it.each([
+		{
+			of: "a temporary profile",
+			state: { temporary: "locked" as const },
+			words: LEAVE_HINT,
+		},
+		{
+			of: "a refused address",
+			state: { refused: "mailto:a@example.com" },
+			words: `Not opened: mailto:a@example.com. PrismaLens opens only http and https pages here. ${LEAVE_HINT}`,
+		},
+		{
+			of: "a login request",
+			state: { login: true },
+			words: `This page asks for a browser login, which this panel does not answer. Open it in your browser. ${LEAVE_HINT}`,
+		},
+	])(
+		"says the way out for $of while the page has the keys",
+		async ({ state, words }) => {
+			await render(guest(state), true);
+			expect(find("browser-notice")?.textContent).toBe(words);
+		},
+	);
+
+	it.each(["human", "agent"] as const)(
+		"says the page is loading in the control strip of a tab the %s owns, only while it loads",
+		async (owner) => {
+			const words = () => ({
+				strip: find("browser-control-strip")?.textContent?.includes(
+					"Loading the page",
+				),
+				mark: find("browser-loading")?.textContent ?? null,
+			});
+			await render(tab({ owner, loading: true }), false);
+			expect(words()).toEqual({ strip: true, mark: "Loading the page" });
+			await render(tab({ owner, loading: false }), false);
+			expect(words()).toEqual({ strip: false, mark: null });
+		},
+	);
+});
+
+describe("an address being typed while the agent switches tabs (#1411)", () => {
+	const tab = (id: string): BrowserTab => ({
+		id,
+		threadId: "th-1",
+		url: `https://${id}.example.com`,
+		title: id,
+		loading: false,
+		owner: "agent",
+		generation: 1,
+		lastAction: null,
+		busy: false,
+	});
+	const render = async (agentTab: string) => {
+		mockStatus.data = {
+			engine: "ready",
+			engineName: "Chromium",
+			canDrive: true,
+			tabs: [tab("t1"), tab("t2")],
+			agentTab,
+		};
+		await act(async () => {
+			root.render(<HostBrowserPane threadId="th-1" />);
+		});
+	};
+	const field = () =>
+		container.querySelector<HTMLInputElement>(
+			'[data-testid="browser-address"]',
+		) as HTMLInputElement;
+	const shown = () =>
+		container
+			.querySelector('[role="tab"][aria-selected="true"]')
+			?.getAttribute("data-testid");
+	/** On the first tab, with an address half typed, when the agent moves to the second. */
+	const typeThenAgentMoves = async () => {
+		await render("t2");
+		await render("t1");
+		await act(async () => {
+			field().focus();
+			Object.getOwnPropertyDescriptor(
+				HTMLInputElement.prototype,
+				"value",
+			)?.set?.call(field(), "typed.example.com");
+			field().dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		await render("t2");
+		expect({ tab: shown(), address: field().value }).toEqual({
+			tab: "browser-tab-t1",
+			address: "typed.example.com",
+		});
+	};
+
+	it("stays on the tab and Enter opens the typed address in it", async () => {
+		await typeThenAgentMoves();
+		await act(async () => field().form?.requestSubmit());
+		expect(mockNavigateMutate.mock.calls).toEqual([
+			[{ tab: "t1", to: "typed.example.com" }],
+		]);
+		expect(mockOpenMutate.mock.calls).toEqual([]);
+	});
+
+	it("follows the agent once the edit ends", async () => {
+		await typeThenAgentMoves();
+		await act(async () => field().blur());
+		expect({ tab: shown(), address: field().value }).toEqual({
+			tab: "browser-tab-t2",
+			address: "https://t2.example.com",
+		});
 	});
 });
