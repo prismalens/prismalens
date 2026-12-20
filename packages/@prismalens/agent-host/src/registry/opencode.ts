@@ -33,15 +33,18 @@ const ANY_MCP = "*_*";
 const asMap = (rule: unknown): JsonObject =>
 	isJsonObject(rule) ? rule : { "*": rule };
 
+/** The names an older `tools` switch may use for the one `edit` permission. */
+const EDIT_NAMES = new Set(["write", "patch"]);
+
 /** A config's `permission`, after its older `tools` switches, as OpenCode reads the two together. */
 function rulesOf(scopes: readonly unknown[]): JsonObject {
-	let tools: JsonObject = {};
+	const tools: JsonObject = {};
 	let permission: JsonObject = {};
 	for (const scope of scopes) {
 		if (!isJsonObject(scope)) continue;
 		if (isJsonObject(scope.tools))
 			for (const [tool, on] of Object.entries(scope.tools))
-				tools = { ...tools, [tool]: on ? "allow" : "deny" };
+				tools[EDIT_NAMES.has(tool) ? "edit" : tool] = on ? "allow" : "deny";
 		if (scope.permission !== undefined)
 			permission = mergeConfigPatch(permission, asMap(scope.permission));
 	}
@@ -59,28 +62,79 @@ function inOrder(first: JsonObject, second: JsonObject): JsonObject {
 	return out;
 }
 
-/** Whether `wide` matches every name `narrow` does; any MCP tool's name matches ANY_MCP. */
+type Rule = [pattern: string, rule: unknown];
+
+/** Whether `wide` matches all that `narrow` does. OpenCode lets "x *" match "x" alone. */
 function covers(wide: string, narrow: string): boolean {
-	if (wide === ANY_MCP) return true;
 	const source = wide
 		.replace(/[.+^${}()|[\]\\]/g, "\\$&")
 		.replace(/\*/g, ".*")
-		.replace(/\?/g, "[^*]");
+		.replace(/\?/g, "[^*]")
+		.replace(/ \.\*$/, "( .*)?");
 	return new RegExp(`^${source}$`, "s").test(narrow);
 }
 
-/** `pattern` narrowed to MCP names: one of its "*" must span the "_" (`read*` gives `read*_*`). */
-function mcpOnly(pattern: string): string[] {
-	if (pattern.includes("_")) return [pattern];
-	return [...pattern.matchAll(/\*/g)].map(
-		({ index }) => `${pattern.slice(0, index)}*_*${pattern.slice(index + 1)}`,
+/** Whether some text matches both patterns. */
+function meets(a: string, b: string): boolean {
+	const [x, y] = [a, b].map((p) => p.replace(/ \*$/, "*")) as [string, string];
+	// reach[j]: the part of x read so far and y's first j characters can match one text.
+	let reach = Array.from({ length: y.length + 1 }, (_, j) =>
+		/^\**$/.test(y.slice(0, j)),
 	);
+	for (const c of x) {
+		const next = [c === "*" && !!reach[0]];
+		for (let j = 1; j <= y.length; j++) {
+			const d = y[j - 1];
+			next[j] =
+				c === "*" || d === "*"
+					? !!reach[j] || !!next[j - 1]
+					: !!reach[j - 1] && (c === d || c === "?" || d === "?");
+		}
+		reach = next;
+	}
+	return !!reach[y.length];
+}
+
+/**
+ * `own`, whose first rule is the catch-all, then `project`'s rules, the last match winning. A project
+ * can only tighten: its allow gives back our own answer, where an earlier rule of its had changed it.
+ */
+function tightened(own: readonly Rule[], project: readonly Rule[]): Rule[] {
+	const out = [...own];
+	let changed = false;
+	for (const [pattern, rule] of project) {
+		const action = asMap(rule)["*"];
+		if (action === "deny") out.push([pattern, "deny"]);
+		else if (action === "ask" || (action === "allow" && changed))
+			own.forEach(([mine, ownRule], i) => {
+				const answer = asMap(ownRule)["*"];
+				const on =
+					i === 0 || covers(mine, pattern)
+						? pattern
+						: covers(pattern, mine) ||
+								(answer === "deny" && meets(mine, pattern))
+							? mine
+							: null;
+				if (on && answer)
+					out.push([
+						on,
+						action === "ask" && answer !== "deny" ? "ask" : answer,
+					]);
+			});
+		changed ||= action === "deny" || action === "ask";
+	}
+	return out;
+}
+
+/** Sets `key` after every other key of `map`. */
+function putLast(map: JsonObject, key: string, value: unknown): void {
+	delete map[key];
+	map[key] = value;
 }
 
 /**
  * `base` for every MCP tool, then the user's rules, then the project's; the last match wins.
- * A "*" names no server, so the user's allow there asks, as it does for a built-in tool. A project
- * rule can only tighten: its allow gives back the user's own answer.
+ * A "*" names no server, so the user's allow there asks, as it does for a built-in tool.
  */
 function mcpRules(
 	user: JsonObject,
@@ -98,8 +152,8 @@ function mcpRules(
 	const listed = named(user);
 	const at = listed.findIndex(([key, rule]) => key === "*" && asMap(rule)["*"]);
 	const all = at < 0 ? undefined : asMap(listed[at]?.[1])["*"];
-	const own: [pattern: string, rule: unknown][] = [
-		[ANY_MCP, all === undefined ? base : all === "deny" ? "deny" : "ask"],
+	const own: Rule[] = [
+		["*", all === undefined ? base : all === "deny" ? "deny" : "ask"],
 	];
 	// The other names with "_" keep the answer they had: OpenCode's loop check, ours, and outside folders.
 	if (all === "allow") own.push(["doom_loop", "allow"]);
@@ -107,29 +161,7 @@ function mcpRules(
 		own.push([`${gateway.replace(/[^a-zA-Z0-9_-]/g, "_")}_*`, "allow"]);
 	own.push(...listed.slice(at + 1).filter(([key]) => key !== "*"));
 
-	const out = [...own];
-	let tightened = false;
-	for (const [key, rule] of named(project)) {
-		const action = asMap(rule)["*"];
-		const pattern = key === "*" ? ANY_MCP : key;
-		if (action === "deny") out.push([pattern, "deny"]);
-		else if (action === "ask" || (action === "allow" && tightened))
-			for (const [mine, ownRule] of own) {
-				const answer = asMap(ownRule)["*"];
-				const on = covers(mine, pattern)
-					? pattern
-					: covers(pattern, mine)
-						? mine
-						: null;
-				if (on && answer)
-					for (const spelled of mine === ANY_MCP ? mcpOnly(on) : [on])
-						out.push([
-							spelled,
-							action === "ask" && answer !== "deny" ? "ask" : answer,
-						]);
-			}
-		tightened ||= action === "deny" || action === "ask";
-	}
+	const out = tightened(own, named(project));
 	out.push(["external_directory", externalDirectory]);
 
 	// OpenCode's merge leaves a key a file already has in its old place, so each goes in under a
@@ -137,11 +169,39 @@ function mcpRules(
 	const taken = new Set([...Object.keys(user), ...Object.keys(project)]);
 	const placed: JsonObject = {};
 	for (const [pattern, rule] of out) {
-		let spelled = pattern;
+		let spelled = pattern === "*" ? ANY_MCP : pattern;
 		while (spelled.includes("*") && taken.has(`${spelled} *`))
 			spelled = spelled.replace("*", "**");
-		delete placed[`${spelled} *`];
-		placed[`${spelled} *`] = rule;
+		putLast(placed, `${spelled} *`, rule);
+	}
+	return placed;
+}
+
+/**
+ * `ours` for each built-in tool the project has a deny for, or an allow our merge would leave last,
+ * with the project's denies after it. Only a deny counts: the level answers the rest.
+ */
+function builtInRules(
+	ours: JsonObject,
+	level: JsonObject,
+	project: JsonObject,
+): JsonObject {
+	const placed: JsonObject = {};
+	for (const tool of OPENCODE_TOOLS) {
+		const theirs = Object.entries(project)
+			.filter(([key]) => covers(key, tool))
+			.flatMap(([, rule]) => Object.entries(asMap(rule)))
+			.map(([on, action]): Rule => [on, action === "ask" ? "allow" : action]);
+		if (!theirs.length) continue;
+		const map: JsonObject = {};
+		const own = { "*": level[tool], ...asMap(ours[tool]) };
+		for (const [pattern, action] of tightened(Object.entries(own), theirs))
+			putLast(map, pattern, action);
+		// A spelling of the tool's name the file doesn't use, so no pattern of its sits in this map.
+		let key = `${tool} *`;
+		for (let at = tool.length - 1; key in project && at >= 0; at--)
+			key = `${tool.slice(0, at).padEnd(tool.length, "?")} *`;
+		placed[key] = map;
 	}
 	return placed;
 }
@@ -208,7 +268,7 @@ export function opencodePermission(
 			Object.fromEntries(
 				[...names].map((name) => [name, { permission: forAgent(name) }]),
 			);
-		if (!opts.mcpAsks || !run || run.unattended) return { permission, agent };
+		if (!run) return { permission, agent };
 		const layers = [...run.layers, { config: envRules(run) }];
 		/** The user's rules and the project's: the top-level ones, then agent `name`'s. */
 		const scoped = (name?: string) => {
@@ -249,21 +309,29 @@ export function opencodePermission(
 		);
 		// An agent's rules come after the top-level ones, so one given rules gets the block again.
 		// `explore` has no MCP tools of its own, so there the top-level ask goes back to a deny.
-		for (const name of new Set(["explore", ...ruledAgents])) {
-			const own = scoped(name);
-			const ruled =
-				Object.keys(own.project).length || Object.keys(own.user).length;
-			if (name !== "explore" && !ruled) continue;
-			const ours = forAgent(name);
-			const base = name === "explore" ? "deny" : "ask";
-			agent[name] = { permission: block(own, ours, base, everyone) };
-		}
-		// OPENCODE_PERMISSION merges last, but a key already present keeps its place: "*" goes first.
-		const env = asMap(envRules(run).permission ?? {});
-		const first = "*" in env ? { "*": env["*"] } : {};
-		return {
-			permission: { ...first, ...block(everyone, permission, "ask") },
+		const asks = opts.mcpAsks && !run.unattended;
+		const result = {
+			permission: asks ? block(everyone, permission, "ask") : permission,
 			agent,
 		};
+		for (const name of asks ? new Set(["explore", ...projectAgents]) : []) {
+			const own = scoped(name);
+			if (name !== "explore" && !Object.keys(own.project).length) continue;
+			const base = name === "explore" ? "deny" : "ask";
+			agent[name] = { permission: block(own, forAgent(name), base, everyone) };
+		}
+		const guard = (map: JsonObject, ours: JsonObject, project: JsonObject) => {
+			const rules = builtInRules(ours, level, project);
+			for (const [key, rule] of Object.entries(rules)) putLast(map, key, rule);
+		};
+		// At the top for an agent this config can't name, such as one from a Markdown file.
+		guard(result.permission, forAgent(""), everyone.project);
+		for (const name of new Set([...names, ...projectAgents])) {
+			const ours = forAgent(name);
+			agent[name] ??= { permission: ours };
+			const rules = inOrder(everyone.project, scoped(name).project);
+			guard(agent[name].permission, ours, rules);
+		}
+		return result;
 	};
 }

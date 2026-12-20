@@ -210,9 +210,7 @@ export interface PlanLaunchInput {
 	stored?: Readonly<Record<string, string>>;
 	/** The caller's last word, e.g. a custom model key. Still subject to every refusal. */
 	overrides?: Readonly<Record<string, string>>;
-	/** The user's own agent config the level's overlay keeps rules from (OpenCode); the product reads it. */
-	userConfig?: JsonObject;
-	/** Every config file the agent merges, in its order; `userConfig` when absent. */
+	/** Every config file the agent merges, in its order, that the level's overlay keeps rules from (OpenCode); the product reads them. */
 	configLayers?: readonly ConfigLayer[];
 	/** Nobody is there to answer an ask. */
 	unattended?: boolean;
@@ -643,13 +641,13 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	const inline = row.configEnv
 		? userConfigEnv(row.configEnv.key, env[row.configEnv.key])
 		: {};
+	const layers = [...(input.configLayers ?? []), { config: inline }];
 	const patch = level?.configPatch?.(
-		mergeConfigPatch(input.userConfig ?? {}, inline),
+		layers
+			.filter((layer) => !layer.project)
+			.reduce<JsonObject>((all, l) => mergeConfigPatch(all, l.config), {}),
 		{
-			layers: [
-				...(input.configLayers ?? [{ config: input.userConfig ?? {} }]),
-				{ config: inline },
-			],
+			layers,
 			env,
 			...(input.unattended ? { unattended: true } : {}),
 			...(input.gateway ? { gateway: input.gateway.name } : {}),
