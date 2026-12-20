@@ -19,6 +19,9 @@ let mockHosts: { data: unknown[] | undefined } = { data: [] };
 const mockHarnessSettings: Record<string, unknown> = {};
 const mockOperator = { managesPairing: true };
 
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
+	useHostImages: () => true,
+}));
 vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 	useThreadContextSettings: () => ({ data: mockContext, isPending: false }),
 	useUpdateThreadContextSettings: () => ({
@@ -26,7 +29,6 @@ vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
 		isPending: false,
 	}),
 	useGitHosts: () => mockHosts,
-	useHostImages: () => true,
 	useSetHostImages: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 

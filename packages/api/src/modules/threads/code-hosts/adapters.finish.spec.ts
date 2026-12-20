@@ -44,7 +44,7 @@ function recorder(answer: (seen: Seen) => Reply, base: string) {
 	}) as typeof fetch;
 	const req = sourceRequestFn(
 		base,
-		{ ok: true, credential: { kind: "none" } },
+		{ kind: "none" },
 		{ fetchImpl: impl, maxRedirects: 0, maxBytes: 1024 * 1024 },
 	);
 	return { req, seen };

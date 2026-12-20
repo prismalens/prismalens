@@ -193,7 +193,7 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		UsageModule, // the Usage view and keyboard remaps (#1101)
 		PushModule, // phone push (#859)
 		AttentionModule, // read state, away view, notifications (#1101)
-		IntegrationsModule, // External tool integrations (GitHub, Prometheus)
+		IntegrationsModule, // git host sign-ins and stored tokens
 		OpenAPIModule, // OpenAPI spec and documentation
 	],
 	controllers: [AppController],

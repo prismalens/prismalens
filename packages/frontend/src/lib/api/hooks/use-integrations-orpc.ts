@@ -3,150 +3,11 @@
 
 "use client";
 
-/**
- * Integration hooks using oRPC client
- *
- * Three-layer model: Template → Integration → Connection
- */
+/** A stored git host token, as the connection the API keeps it in. */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 
-/**
- * Query key factory for integrations
- */
-export const integrationsKeys = {
-	all: () => orpc.integrations.key(),
-	templates: {
-		all: () => orpc.integrations.listTemplates.key(),
-		detail: (id: string) =>
-			orpc.integrations.getTemplate.key({ input: { id } }),
-	},
-	integrations: {
-		all: () => orpc.integrations.listIntegrations.key(),
-		detail: (id: string) =>
-			orpc.integrations.getIntegration.key({ input: { id } }),
-	},
-	connections: {
-		all: () => orpc.integrations.listConnections.key(),
-		list: (params?: { templateId?: string }) =>
-			orpc.integrations.listConnections.key({ input: params ?? {} }),
-		detail: (id: string) =>
-			orpc.integrations.getConnection.key({ input: { id } }),
-	},
-};
-
-// =============================================================================
-// TEMPLATES (from @prismalens/integrations package)
-// =============================================================================
-
-/**
- * Fetch all available integration templates
- */
-export function useTemplates() {
-	return useQuery(
-		orpc.integrations.listTemplates.queryOptions({
-			input: {},
-		}),
-	);
-}
-
-/**
- * Fetch a single template by ID
- */
-export function useTemplate(id: string) {
-	return useQuery({
-		...orpc.integrations.getTemplate.queryOptions({
-			input: { id },
-		}),
-		enabled: !!id,
-	});
-}
-
-// =============================================================================
-// INTEGRATIONS (OAuth client creds / provider instances)
-// =============================================================================
-
-/**
- * Fetch all integrations
- */
-export function useIntegrations(params?: { templateId?: string }) {
-	return useQuery(
-		orpc.integrations.listIntegrations.queryOptions({
-			input: params ?? {},
-		}),
-	);
-}
-
-/**
- * Create a new integration (OAuth client creds)
- */
-export function useCreateIntegration() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.integrations.createIntegration.mutationOptions(),
-		onSuccess: () => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.integrations.all(),
-			});
-		},
-	});
-}
-
-/**
- * Update an integration (label, credentials)
- */
-export function useUpdateIntegration() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.integrations.updateIntegration.mutationOptions(),
-		onSuccess: (_data, variables) => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.integrations.all(),
-			});
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.integrations.detail(variables.id),
-			});
-		},
-	});
-}
-
-/**
- * Delete an integration
- */
-export function useDeleteIntegration() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.integrations.deleteIntegration.mutationOptions(),
-		onSuccess: () => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.integrations.all(),
-			});
-		},
-	});
-}
-
-// =============================================================================
-// DELETION IMPACT PREVIEW
-// =============================================================================
-
-/**
- * Preview what would be deleted if an integration is removed
- */
-export function useIntegrationDeletionImpact(id: string | null) {
-	return useQuery({
-		...orpc.integrations.getIntegrationDeletionImpact.queryOptions({
-			input: { id: id ?? "" },
-		}),
-		enabled: !!id,
-	});
-}
-
-/**
- * Preview what would be deleted if a connection is removed
- */
+/** What stops using a connection once it is deleted. */
 export function useConnectionDeletionImpact(id: string | null) {
 	return useQuery({
 		...orpc.integrations.getConnectionDeletionImpact.queryOptions({
@@ -156,124 +17,36 @@ export function useConnectionDeletionImpact(id: string | null) {
 	});
 }
 
-// =============================================================================
-// CONNECTIONS (user tokens / API keys)
-// =============================================================================
-
-/**
- * Fetch all connections with integration info
- */
-export function useConnections(params?: { templateId?: string }) {
-	return useQuery(
-		orpc.integrations.listConnections.queryOptions({
-			input: params ?? {},
-		}),
-	);
-}
-
-/**
- * Fetch a single connection by ID
- */
-export function useConnection(id: string) {
-	return useQuery({
-		...orpc.integrations.getConnection.queryOptions({
-			input: { id },
-		}),
-		enabled: !!id,
-	});
-}
-
-/**
- * Create a new connection (for API key / basic auth integrations)
- */
-export function useCreateConnection() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.integrations.createConnection.mutationOptions(),
-		onSuccess: () => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.connections.all(),
-			});
-		},
-	});
-}
-
-/**
- * Update a connection
- */
-export function useUpdateConnection() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.integrations.updateConnection.mutationOptions(),
-		onSuccess: (_data, variables) => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.connections.all(),
-			});
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.connections.detail(variables.id),
-			});
-			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
-		},
-	});
-}
-
-/**
- * Delete a connection
- */
 export function useDeleteConnection() {
 	const queryClient = useQueryClient();
-
 	return useMutation({
 		...orpc.integrations.deleteConnection.mutationOptions(),
-		onSuccess: () => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.connections.all(),
-			});
+		onSuccess: (_, { id }) => {
+			// The re-read asks each host's CLI and takes seconds; the token leaves the list now.
+			queryClient.setQueryData(
+				orpc.sources.gitHosts.queryKey({ input: {} }),
+				(hosts) =>
+					hosts?.map((h) => {
+						const stored = h.stored.filter((t) => t.connectionId !== id);
+						return {
+							...h,
+							stored,
+							ambiguous: h.ambiguous && stored.length > 1,
+						};
+					}),
+			);
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
 		},
 	});
 }
 
-/**
- * Test a connection health
- */
+/** The test writes the connection's status and last error, which Git hosts shows. */
 export function useTestConnection() {
 	const queryClient = useQueryClient();
-
-	// The test writes the connection's status and last error.
 	return useMutation({
 		...orpc.integrations.testConnection.mutationOptions(),
 		onSettled: () => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.connections.all(),
-			});
-			// Sources reads the same status and the last passing Test (#848).
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
-		},
-	});
-}
-
-// =============================================================================
-// CONNECTION CONFIG
-// =============================================================================
-
-/**
- * Update connection config (e.g., selected repos after OAuth)
- */
-export function useUpdateConnectionConfig() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.integrations.updateConnectionConfig.mutationOptions(),
-		onSuccess: (_data, variables) => {
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.connections.all(),
-			});
-			queryClient.invalidateQueries({
-				queryKey: integrationsKeys.connections.detail(variables.id),
-			});
 		},
 	});
 }

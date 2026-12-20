@@ -9,7 +9,7 @@ import { monogramOf, ProjectMark, ProjectMarkView } from "./ProjectMark";
 
 let mockHostImages = true;
 
-vi.mock("@/lib/api/hooks/use-app-settings-orpc", () => ({
+vi.mock("@/lib/api/hooks/use-sources-orpc", () => ({
 	useHostImages: () => mockHostImages,
 }));
 

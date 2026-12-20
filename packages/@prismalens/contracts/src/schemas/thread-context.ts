@@ -311,7 +311,7 @@ export const ThreadContextSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 			)
 			.optional(),
 		editor: z.union([EditorIdSchema, z.literal("system")]),
-		/** Settings → Sources → "Re-run checks from PrismaLens" (#1176 D9). */
+		/** Settings → Pull requests → "Re-run checks from PrismaLens" (#1176 D9). */
 		rerunChecks: z.boolean().default(false),
 	}),
 );

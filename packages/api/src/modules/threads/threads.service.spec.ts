@@ -84,7 +84,6 @@ describe("ThreadsService (#1020)", () => {
 		checkDraft: ReturnType<typeof vi.fn>;
 		claimDraft: ReturnType<typeof vi.fn>;
 	};
-	let integrations: { getIntegrationsForService: ReturnType<typeof vi.fn> };
 	let lifecycle: {
 		block: ReturnType<typeof vi.fn>;
 		descendants: ReturnType<typeof vi.fn>;
@@ -100,7 +99,6 @@ describe("ThreadsService (#1020)", () => {
 			dispatch as never,
 			harness as never,
 			attachments as never,
-			integrations as never,
 			{ consume: async () => "none", withDrafts: async () => new Set() } as never,
 			{ compose, cite: async () => undefined } as never,
 			{ rowGlyphs: async () => new Map() } as never,
@@ -169,9 +167,6 @@ describe("ThreadsService (#1020)", () => {
 				{ id: "f1", name: "a.txt", mimeType: "text/plain", size: 1, path: "/x" },
 			]),
 		};
-		integrations = {
-			getIntegrationsForService: vi.fn(async () => [{ connectionId: "c1" }]),
-		};
 	});
 
 	it("starts a project report and queues its brief without a chat", async () => {
@@ -226,7 +221,6 @@ describe("ThreadsService (#1020)", () => {
 		});
 		expect(job.alerts).toBeUndefined();
 		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
-		expect(integrations.getIntegrationsForService).not.toHaveBeenCalled();
 	});
 
 	it("queues the agent admission picked and the access level the client sent, even when a check since ranks another agent first (#1215)", async () => {
@@ -301,7 +295,7 @@ describe("ThreadsService (#1020)", () => {
 		expect(child).not.toHaveProperty("startedBy", "person");
 	});
 
-	it("gives a service chat the service's connections, and a no-subject chat nothing", async () => {
+	it("binds a service chat to its service, and a no-subject chat to nothing", async () => {
 		await service().start({
 			subject: { kind: "service", serviceId: SERVICE },
 			text: "Why is p99 up?",
@@ -309,18 +303,12 @@ describe("ThreadsService (#1020)", () => {
 		expect(investigations.startOrGet).toHaveBeenCalledWith(
 			expect.objectContaining({ serviceId: SERVICE }),
 		);
-		expect(dispatch.enqueueThreadJob.mock.calls[0]?.[0]).toMatchObject({
-			connectionIds: ["c1"],
-		});
 		await service().start({ subject: { kind: "none" }, text: "hello" });
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: null,
 			serviceId: null,
 			helperPlace: null,
 		});
-		expect(
-			dispatch.enqueueThreadJob.mock.calls[1]?.[0].connectionIds,
-		).toBeUndefined();
 	});
 
 	it("refuses a second live thread in a plain folder, inside the admitting transaction (#1020)", async () => {
@@ -480,7 +468,6 @@ describe("ThreadsService (#1020)", () => {
 				dispatch as never,
 				harness as never,
 				attachments as never,
-				integrations as never,
 				{ consume: c } as never,
 				{ compose: async () => undefined, cite } as never,
 				{} as never,
@@ -512,7 +499,6 @@ describe("ThreadsService (#1020)", () => {
 			dispatch as never,
 			harness as never,
 			attachments as never,
-			integrations as never,
 			{ consume: async () => { throw new Error("db locked"); } } as never,
 			{ compose: async () => undefined, cite: async () => { throw new Error("cite failed"); } } as never,
 			{} as never,
@@ -804,7 +790,6 @@ describe("ThreadsService.settle (#1020)", () => {
 			lifecycle,
 			svc: new ThreadsService(
 				db as never,
-				{} as never,
 				{} as never,
 				{} as never,
 				{} as never,

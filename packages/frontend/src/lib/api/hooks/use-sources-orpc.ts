@@ -4,13 +4,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 
-/** Every telemetry connection with its state, and the git hosts (#848 C17). */
-export function useSourcesOverview(enabled = true) {
-	return useQuery({
-		...orpc.sources.overview.queryOptions({ input: {} }),
-		enabled,
+/** Git hosts → "Images from the git host"; absent is on. */
+export function useHostImages(): boolean {
+	const images = useQuery({
+		...orpc.sources.hostImages.queryOptions({ input: {} }),
 		staleTime: 30_000,
 	});
+	return images.data?.enabled !== false;
 }
 
 /** A draft's probe: the address and credential only; nothing is saved. */

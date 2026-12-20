@@ -77,7 +77,6 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 				ensureReady: vi.fn(async () => ({ ready: true })),
 			} as never,
 			{} as never,
-			{} as never,
 			{ consume: async () => "none", withDrafts: async () => new Set() } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,
 			{ rowGlyphs: async () => new Map() } as never,
@@ -303,7 +302,6 @@ describe("Work in: This checkout or New worktree (#1024)", () => {
 				{} as never,
 				{} as never,
 				{} as never,
-				{} as never,
 			).start({ subject: { kind: "none" }, text: "hi", workIn: "checkout" }),
 		).rejects.toThrow(/local git repository/);
 	});
@@ -338,7 +336,6 @@ describe("Work in: an existing worktree of the project", () => {
 				resolveSelection: vi.fn(async () => ({ runnable: true, harness: "claude-code" })),
 				ensureReady: vi.fn(async () => ({ ready: true })),
 			} as never,
-			{} as never,
 			{} as never,
 			{ consume: async () => "none", withDrafts: async () => new Set() } as never,
 			{ compose: async () => undefined, cite: async () => undefined } as never,

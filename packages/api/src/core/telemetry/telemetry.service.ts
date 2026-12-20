@@ -93,12 +93,7 @@ export function utcMidnightTimestamp(date: Date): string {
 }
 
 export const SERVICE_SOURCES = ["local", "git"] as const;
-export const INTEGRATION_KINDS = [
-	"github",
-	"slack",
-	"render",
-	"other",
-] as const;
+export const INTEGRATION_KINDS = ["github", "slack", "other"] as const;
 export const INVESTIGATION_TRIGGERS = ["manual", "chat", "other"] as const;
 export const INVESTIGATION_STATES = [
 	"completed",
@@ -148,7 +143,6 @@ export function integrationKindFor(
 		return host?.toLowerCase() === "github.com" ? "github" : "other";
 	if (id.startsWith("github")) return "github";
 	if (id.startsWith("slack")) return "slack";
-	if (id.startsWith("render")) return "render";
 	return "other";
 }
 

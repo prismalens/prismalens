@@ -814,14 +814,6 @@ export const CreateInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 );
 
 // =============================================================================
-// INVESTIGATION WITH RELATIONS
-// =============================================================================
-
-export const InvestigationWithRelationsSchema = /* @__PURE__ */ lazySchema(() =>
-	InvestigationSchema.extend({}),
-);
-
-// =============================================================================
 // INVESTIGATION STATUS (includes job queue info)
 // =============================================================================
 
@@ -861,9 +853,8 @@ export type Investigation = z.infer<typeof InvestigationSchema>;
 export type CreateInvestigationInput = z.infer<
 	typeof CreateInvestigationSchema
 >;
-export type InvestigationWithRelations = z.infer<
-	typeof InvestigationWithRelationsSchema
->;
+/** A run as the API answers it; the API's own type of this name adds its rows. */
+export type InvestigationWithRelations = z.infer<typeof InvestigationSchema>;
 export type InvestigationStatus = z.infer<typeof InvestigationStatusSchema>;
 export type InvestigationQuery = z.infer<typeof InvestigationQuerySchema>;
 
@@ -2260,7 +2251,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			.optional(),
 		priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 		context: z.record(z.string(), z.unknown()).optional(),
-		connectionIds: z.array(z.string()).optional(),
 		alerts: z.array(FiringAlertSchema).optional(),
 		/** The operator's brief for the agent (#743). */
 		brief: z.string().max(4000).optional(),

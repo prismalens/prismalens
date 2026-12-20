@@ -41,7 +41,7 @@ export type HostTokenCheck =
 	| { ok: false; refused: boolean; message: string };
 
 /**
- * Add project → From a code host (#1024 E), and a draft token's check on Sources. Both read
+ * Add project → From a code host (#1024 E), and a draft token's check on Git hosts. Both read
  * the same listing, so a token that passes its check lists repositories, and a pick becomes
  * the ordinary git-URL source.
  */

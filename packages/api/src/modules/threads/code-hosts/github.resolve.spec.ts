@@ -44,7 +44,7 @@ function graphqlAt(base: string, ...answers: unknown[]) {
 	}) as typeof fetch;
 	const client = sourceRequestFn(
 		base,
-		{ ok: true, credential: { kind: "none" } },
+		{ kind: "none" },
 		{ fetchImpl: impl, maxRedirects: 0, maxBytes: 1024 * 1024 },
 	);
 	return { client, sent };
