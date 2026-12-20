@@ -10,7 +10,6 @@ import type { DispatchService } from "../../infrastructure/dispatch/dispatch.ser
 import type { DraftsService } from "../composer/drafts.service.js";
 import type { IntegrationsService } from "../integrations/integrations.service.js";
 import type { InvestigationsService } from "../investigations/investigations.service.js";
-import type { ReferencesService } from "../references/references.service.js";
 import { IncidentsController } from "./incidents.controller.js";
 import type { IncidentsService } from "./incidents.service.js";
 
@@ -124,7 +123,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -212,7 +210,6 @@ describe("IncidentsController - storm path alert serialization", () => {
 			{} as unknown as IntegrationsService,
 			{} as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -301,7 +298,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -341,7 +337,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
 			} as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		await (getHandlers(controller).investigate as (a: { input: { id: string; brief: string } }) => Promise<unknown>)({
@@ -362,9 +357,9 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 		);
 	});
 
-	it.each(["investigate", "chat"] as const)(
-		"%s queues the agent admission picked and the access level the client sent, even when a check since ranks another agent first (#1215)",
-		async (handler) => {
+	it(
+		"investigate queues the agent admission picked and the access level the client sent, even when a check since ranks another agent first (#1215)",
+		async () => {
 			const resolveSelection = vi
 				.fn()
 				.mockResolvedValueOnce({ runnable: true, harness: "claude-code", auto: true })
@@ -379,10 +374,9 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				{ ensureReady: vi.fn().mockResolvedValue({ ready: true }), resolveSelection } as unknown as HarnessService,
 				{ consume: async () => "none" } as unknown as DraftsService,
-				{ compose: async () => undefined, cite: async () => undefined } as unknown as ReferencesService,
 			);
-			await (getHandlers(controller)[handler] as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
-				input: { id: mockIncident.id, text: "Is the pool saturated?", accessLevel: "full-access" },
+			await (getHandlers(controller).investigate as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
+				input: { id: mockIncident.id, brief: "Is the pool saturated?", accessLevel: "full-access" },
 			});
 			expect(resolveSelection).toHaveBeenCalledTimes(1);
 			expect(resolveSelection).toHaveBeenCalledWith(expect.anything(), { personStarted: true });
@@ -408,7 +402,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
 				} as unknown as HarnessService,
 				{ consume } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
 			await (getHandlers(controller).investigate as (a: { input: Record<string, unknown> }) => Promise<unknown>)({
 				input: { id: mockIncident.id, brief: "Look at the pool.", draftScope: "new:home", draftRev: 4 },
@@ -422,92 +415,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 
 		const notStored = await run(null);
 		expect(notStored).not.toHaveBeenCalled();
-	});
-
-	describe("chat (#673: runs as threads)", () => {
-		const ready = () =>
-			({
-				ensureReady: vi.fn().mockResolvedValue({ ready: true }),
-				resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
-			}) as unknown as HarnessService;
-		type Chat = (a: { input: { id: string; text: string; accessLevel?: string } }) => Promise<unknown>;
-
-		it("starts a chat run whose job carries the message and no brief", async () => {
-			const investigationsService = {
-				startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-chat" }, created: true }),
-			};
-			const dispatchService = { addInvestigationJob: vi.fn().mockResolvedValue("job-c") };
-			const controller = new IncidentsController(
-				{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
-				investigationsService as unknown as InvestigationsService,
-				dispatchService as unknown as DispatchService,
-				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
-				ready(),
-				{ consume: async () => "none" } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
-			);
-			const text = `Is the pool still saturated? ${"x".repeat(200)}`;
-			const result = await (getHandlers(controller).chat as Chat)({
-				input: { id: mockIncident.id, text, accessLevel: "auto" },
-			});
-			expect(result).toMatchObject({ investigationId: "inv-chat", jobId: "job-c", queued: true });
-			expect(investigationsService.startOrGet).toHaveBeenCalledWith(
-				expect.objectContaining({
-					kind: "chat",
-					triggerType: "manual",
-					title: text.slice(0, 120),
-					accessLevel: "auto",
-				}),
-			);
-			const job = dispatchService.addInvestigationJob.mock.calls[0][0];
-			expect(job).toMatchObject({ kind: "chat", chat: { text } });
-			expect(job).not.toHaveProperty("brief");
-		});
-
-		it("answers CONFLICT naming the live run, and never hands it the message", async () => {
-			const investigationsService = {
-				startOrGet: vi.fn().mockResolvedValue({ investigation: { id: "inv-2" }, created: false }),
-				findByIncidentId: vi.fn().mockResolvedValue([{ id: "inv-2" }, { id: "inv-1" }]),
-			};
-			const dispatchService = { addInvestigationJob: vi.fn() };
-			const controller = new IncidentsController(
-				{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
-				investigationsService as unknown as InvestigationsService,
-				dispatchService as unknown as DispatchService,
-				{ getIntegrationsForService: vi.fn() } as unknown as IntegrationsService,
-				ready(),
-				{ consume: async () => "none" } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
-			);
-			await expect(
-				(getHandlers(controller).chat as Chat)({ input: { id: mockIncident.id, text: "hi" } }),
-			).rejects.toMatchObject({
-				code: "CONFLICT",
-				message: "Run #2 is working; message it or stop it",
-				data: { liveInvestigationId: "inv-2" },
-			});
-			expect(dispatchService.addInvestigationJob).not.toHaveBeenCalled();
-		});
-
-		it("refuses before any run when the agent is not ready", async () => {
-			const investigationsService = { startOrGet: vi.fn() };
-			const controller = new IncidentsController(
-				{ findById: vi.fn().mockResolvedValue(mockIncident) } as unknown as IncidentsService,
-				investigationsService as unknown as InvestigationsService,
-				{} as DispatchService,
-				{} as IntegrationsService,
-				{
-					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "codex", auto: true }),
-					ensureReady: vi.fn().mockResolvedValue({ ready: false, reason: "Codex: sign in needed" }),
-				} as unknown as HarnessService,
-				{ consume: async () => "none" } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
-			);
-			await expect(
-				(getHandlers(controller).chat as Chat)({ input: { id: mockIncident.id, text: "hi" } }),
-			).rejects.toMatchObject({ code: "PRECONDITION_FAILED", message: "Codex: sign in needed" });
-			expect(investigationsService.startOrGet).not.toHaveBeenCalled();
-		});
 	});
 
 	it("starts any permission level, and carries the chosen one on the job and the row (#673 w21)", async () => {
@@ -526,7 +433,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 					resolveSelection: vi.fn().mockResolvedValue({ runnable: true, harness: "opencode", auto: true }),
 				} as unknown as HarnessService,
 				{ consume: async () => "none" } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
 			const investigate = getHandlers(controller).investigate as (a: {
 				input: { id: string; accessLevel?: string };
@@ -588,7 +494,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			{ getIntegrationsForService: vi.fn() } as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const result = await getHandlers(controller).investigate({
@@ -622,7 +527,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			{} as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const thrown = await getHandlers(controller)
@@ -662,34 +566,13 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 				{ getIntegrationsForService: vi.fn().mockResolvedValue([]) } as unknown as IntegrationsService,
 				harnessService as unknown as HarnessService,
 				{ consume } as never,
-				{ compose: async () => undefined, cite: async () => undefined } as never,
 			);
 			const handlers = getHandlers(controller) as unknown as Record<
-				"investigate" | "chat",
+				"investigate",
 				(a: { input: Record<string, unknown> }) => Promise<unknown>
 			>;
-			return { dispatchService, incidentsService, investigationsService, harnessService, handlers, consume };
+			return { dispatchService, incidentsService, investigationsService, harnessService, handlers };
 		};
-
-		it("tombstones the chat's draft only once its job is stored (#1024)", async () => {
-			const t = make({ ready: true });
-			const input = { id: mockIncident.id, text: "hi", draftScope: `new:incident:${mockIncident.id}`, draftRev: 2 };
-			t.dispatchService.addInvestigationJob.mockResolvedValueOnce(null);
-			await t.handlers.chat({ input });
-			expect(t.consume).not.toHaveBeenCalled();
-			await t.handlers.chat({ input });
-			expect(t.consume).toHaveBeenCalledWith(input.draftScope, 2);
-		});
-
-		it("a tombstone that fails after the job is stored does not fail the chat (#1024)", async () => {
-			const t = make({ ready: true });
-			t.consume.mockRejectedValueOnce(new Error("db locked"));
-			await expect(
-				t.handlers.chat({
-					input: { id: mockIncident.id, text: "hi", draftScope: `new:incident:${mockIncident.id}`, draftRev: 1 },
-				}),
-			).resolves.toMatchObject({ queued: true });
-		});
 
 		it("gates on the agent the request names, with that agent's reason", async () => {
 			const t = make({ ready: false, reason: "Codex: sign in needed" });
@@ -710,7 +593,7 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 
 		it("gates on Settings' agent when the request names none", async () => {
 			const t = make({ ready: true });
-			await t.handlers.chat({ input: { id: mockIncident.id, text: "hi" } });
+			await t.handlers.investigate({ input: { id: mockIncident.id } });
 			expect(t.harnessService.resolveSelection).toHaveBeenCalledWith({}, { personStarted: true });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("opencode", undefined, null);
 			// Admission names the agent it admitted, and the job carries it (#1239 B3).
@@ -719,52 +602,50 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			);
 		});
 
-		it.each(["investigate", "chat"] as const)("returns a conflict and queues no job when reset wins: %s", async (action) => {
+		it("returns a conflict and queues no job when reset wins", async () => {
 			const t = make({ ready: true });
 			const reset = new ResetInProgressError();
 			t.investigationsService.startOrGet.mockRejectedValueOnce(reset);
-			await expect(t.handlers[action]({
-				input: { id: mockIncident.id, text: "start" },
+			await expect(t.handlers.investigate({
+				input: { id: mockIncident.id, brief: "start" },
 			})).rejects.toMatchObject({ code: "CONFLICT", message: reset.message });
 			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
 		});
 
-		it.each(["investigate", "chat"] as const)("reports a removed incident after a stale admission read: %s", async (action) => {
+		it("reports a removed incident after a stale admission read", async () => {
 			const t = make({ ready: true });
 			const foreignKey = Object.assign(new Error("foreign key violation"), { code: "P2003" });
 			t.incidentsService.findById.mockResolvedValueOnce(mockIncident).mockResolvedValueOnce(null);
 			t.investigationsService.startOrGet.mockRejectedValueOnce(foreignKey);
-			await expect(t.handlers[action]({
-				input: { id: mockIncident.id, text: "start" },
+			await expect(t.handlers.investigate({
+				input: { id: mockIncident.id, brief: "start" },
 			})).rejects.toMatchObject({ code: "NOT_FOUND", message: `Incident ${mockIncident.id} not found` });
 			expect(t.incidentsService.findById).toHaveBeenLastCalledWith(mockIncident.id);
 			expect(t.dispatchService.addInvestigationJob).not.toHaveBeenCalled();
 		});
 
-		it("carries the request's choice on the job, investigate and chat alike", async () => {
+		it("carries the request's choice on the job", async () => {
 			const t = make({ ready: true });
 			const choice = { harness: "claude-code", model: "opus[1m]", effort: null };
 			await t.handlers.investigate({ input: { id: mockIncident.id, ...choice } });
-			await t.handlers.chat({ input: { id: mockIncident.id, text: "hi", ...choice } });
-			for (const call of t.dispatchService.addInvestigationJob.mock.calls)
-				expect(call[0]).toMatchObject(choice);
+			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(expect.objectContaining(choice));
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", null);
 		});
 
-		it.each(["investigate", "chat"] as const)("gates and enqueues the selected agent instance: %s", async (action) => {
+		it("gates and enqueues the selected agent instance", async () => {
 			const t = make({ ready: true });
 			const agentInstance = "c12345678901234567890123";
-			await t.handlers[action]({ input: { id: mockIncident.id, text: "hi", harness: "claude-code", model: "opus[1m]", agentInstance } });
+			await t.handlers.investigate({ input: { id: mockIncident.id, brief: "hi", harness: "claude-code", model: "opus[1m]", agentInstance } });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", agentInstance);
 			expect(t.dispatchService.addInvestigationJob).toHaveBeenCalledWith(expect.objectContaining({ agentInstance }));
 		});
 
-		it.each(["investigate", "chat"] as const)("refuses a missing agent instance without enqueuing: %s", async (action) => {
+		it("refuses a missing agent instance without enqueuing", async () => {
 			const t = make({ ready: true });
 			const agentInstance = "c12345678901234567890123";
 			const message = `Agent instance ${agentInstance} does not exist. Choose another agent in Settings → Agents.`;
 			t.harnessService.ensureReady.mockRejectedValueOnce(new HarnessSettingsError(message));
-			const thrown = await t.handlers[action]({ input: { id: mockIncident.id, text: "hi", harness: "claude-code", model: "opus[1m]", agentInstance } }).catch((err: unknown) => err);
+			const thrown = await t.handlers.investigate({ input: { id: mockIncident.id, brief: "hi", harness: "claude-code", model: "opus[1m]", agentInstance } }).catch((err: unknown) => err);
 			expect(thrown).toBeInstanceOf(ORPCError);
 			expect(thrown).toMatchObject({ code: "PRECONDITION_FAILED", message });
 			expect(t.harnessService.ensureReady).toHaveBeenCalledWith("claude-code", "opus[1m]", agentInstance);
@@ -803,7 +684,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -869,7 +749,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -926,7 +805,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			integrationsService as unknown as IntegrationsService,
 			harnessService as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -964,7 +842,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			{} as unknown as IntegrationsService,
 			{} as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -1029,7 +906,6 @@ describe("IncidentsController - investigate runnability gate (#520)", () => {
 			{} as any,
 			{} as unknown as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 
 		const handlers = getHandlers(controller);
@@ -1086,7 +962,6 @@ describe("IncidentsController - one-step Resolve (R1a)", () => {
 			{} as IntegrationsService,
 			{} as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 		const procedures = controller.incidents() as unknown as Record<
 			string,
@@ -1243,7 +1118,6 @@ describe("IncidentsController - merge (#673 w37)", () => {
 			{} as IntegrationsService,
 			{} as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 		const procedures = controller.incidents() as unknown as Record<
 			string,
@@ -1289,9 +1163,6 @@ describe("IncidentsController - merge (#673 w37)", () => {
 		await expect(call("investigate", {}).result).rejects.toMatchObject({
 			code: "CONFLICT",
 		});
-		await expect(call("chat", { text: "hi" }).result).rejects.toMatchObject({
-			code: "CONFLICT",
-		});
 	});
 });
 
@@ -1304,7 +1175,6 @@ describe("IncidentsController - runs as threads (#673)", () => {
 			{} as IntegrationsService,
 			{} as HarnessService,
 			{ consume: async () => "none" } as never,
-			{ compose: async () => undefined, cite: async () => undefined } as never,
 		);
 		const at = new Date("2026-10-07T10:00:00Z");
 		const out = (

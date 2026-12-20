@@ -37,11 +37,9 @@ import {
 
 /** Words a row's fixture looks for in a tool's result to prove the real tool answered. */
 export const STUB_FACTS = {
-	runbook: "ScenarioRunbookStep",
 	threadSummary: "ScenarioPriorSummary",
 	threadCause: "ScenarioThreadCause",
 	team: "ScenarioTeamPlatform",
-	change: "ScenarioDeploy",
 	repo: "ScenarioRepo",
 	attachment: "ScenarioAttachment",
 	attachmentText: "ScenarioAttachmentText",
@@ -141,27 +139,6 @@ export async function startStubGateway(
 					: null,
 		},
 		citations: { turn: async () => null },
-		incidentRecord: {
-			scope: async () => ({
-				number: 1,
-				triggeredAt: "2026-01-01T00:00:00.000Z",
-				services: ["scenario"],
-			}),
-			changes: async () => ({
-				unknown: [],
-				changes: [
-					{
-						type: "deploy",
-						source: "scenario",
-						at: "2026-01-01T00:00:00.000Z",
-						service: "scenario",
-						description: STUB_FACTS.change,
-						environment: "production",
-						version: "v1",
-					},
-				],
-			}),
-		},
 		service: async (name: string) =>
 			name === "scenario"
 				? {
@@ -297,21 +274,6 @@ export async function startStubGateway(
 				requestId: "00000000-0000-4000-8000-0000000000a6",
 				name: input.name,
 			}),
-		},
-		runbooks: {
-			list: async () => [
-				{
-					title: "Scenario restart",
-					path: "scenario/runbooks/restart.md",
-					service: "scenario",
-					matchedBy: "runbooks/",
-					origin: "repo",
-				},
-			],
-			read: async (_run: string, path: string, service: string) =>
-				path === "scenario/runbooks/restart.md" && service === "scenario"
-					? { ok: true, path, markdown: `# Restart\n\n${STUB_FACTS.runbook}` }
-					: { ok: false, error: `"${path}" is not a listed runbook` },
 		},
 		artifacts: {
 			publish: async (_run: string, page: { title: string; html: string }) => {

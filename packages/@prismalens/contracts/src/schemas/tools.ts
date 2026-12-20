@@ -37,8 +37,6 @@ export const withRules = (text: string, notFor: string): string =>
 const BROWSER_TAKEN =
 	"If the user takes control of the tab, calls answer that they have it until they hand it back.";
 
-/** Characters one `pl_runbooks_read` returns. */
-export const RUNBOOK_CHARS = 32_000;
 /** Text characters one `pl_attachment_read` returns. */
 export const ATTACHMENT_READ_CHARS = 32_000;
 /** Raw bytes one `pl_attachment_read` returns as base64 (24k characters once encoded). */
@@ -141,15 +139,6 @@ export const PL_TOOL_DEFS = [
 		),
 	}),
 	defineTool({
-		name: "pl_changes_list",
-		access: "read",
-		title: "Changes and deploys in a window",
-		describe: withRules(
-			"Change and deploy events PrismaLens recorded, newest first: type, source, time, service, description, environment, version. Defaults to this thread's services, from a day before its incident started (or a day ago) until now. `from` and `to` are ISO times and the window is at most 7 days. Use it to find what changed before a failure.",
-			"the contents of a thread: use pl_thread_read.",
-		),
-	}),
-	defineTool({
 		name: "pl_propose_action",
 		access: "record",
 		title: "Propose a change to the user",
@@ -201,24 +190,6 @@ export const PL_TOOL_DEFS = [
 		describe: withRules(
 			"Each agent's plan-limit windows as last reported (used percent, reset time, status, or why none is known) and the tokens and cost PrismaLens's threads used in `range` (default 24h), with `agent` narrowing both. It reads what is recorded and never checks the agent's account itself. Use it to pace long or parallel work before a window fills.",
 			"this run's own context: use pl_run_status.",
-		),
-	}),
-	defineTool({
-		name: "pl_runbooks_list",
-		access: "read",
-		title: "Runbooks in the bound repos",
-		describe: withRules(
-			"Runbooks found in the repositories bound to services, read at the commit this run saw: markdown under runbooks/ and docs/runbooks/, RUNBOOK*.md, and runbook links in catalog-info.yaml (links are returned as links, never fetched). Optionally for one service. Use it before acting on a service.",
-			"fetching linked pages: open them yourself if allowed.",
-		),
-	}),
-	defineTool({
-		name: "pl_runbooks_read",
-		access: "read",
-		title: "Read a runbook",
-		describe: withRules(
-			`The markdown of a runbook pl_runbooks_list returned, cut at ${RUNBOOK_CHARS} characters. Pass its path and service exactly as listed. Use it on a pl_runbooks_list entry.`,
-			"paths pl_runbooks_list did not return.",
 		),
 	}),
 	defineTool({
@@ -459,7 +430,7 @@ export const PL_TOOL_DEFS = [
 		name: "pl_tools_search",
 		access: "read",
 		title: "Find more PrismaLens tools",
-		describe: `Find PrismaLens tools that are not listed up front, by what you want to do (e.g. "runbooks"). Use it before guessing a tool name. Returns each match's name, description and input schema; run one with pl_tools_call. Not for tools already listed. ${HOUSE_RULES}`,
+		describe: `Find PrismaLens tools that are not listed up front, by what you want to do (e.g. "attachments"). Use it before guessing a tool name. Returns each match's name, description and input schema; run one with pl_tools_call. Not for tools already listed. ${HOUSE_RULES}`,
 	}),
 	defineTool({
 		name: "pl_tools_call",

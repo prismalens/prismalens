@@ -5,7 +5,6 @@ export * from "./agents.js";
 // Import individual contracts
 export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
-export { changesContract } from "./changes.js";
 export { draftsContract, referencesContract } from "./composer.js";
 export { eventsContract } from "./events.js";
 export { incidentsContract } from "./incidents.js";
@@ -72,7 +71,6 @@ import { agentsContract } from "./agents.js";
 // Re-import for combined contract
 import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
-import { changesContract } from "./changes.js";
 import { draftsContract, referencesContract } from "./composer.js";
 import { eventsContract } from "./events.js";
 import { incidentsContract } from "./incidents.js";
@@ -106,7 +104,6 @@ import { usageContract } from "./usage.js";
 export type Contract = {
 	browser: typeof browserContract;
 	attention: typeof attentionContract;
-	changes: typeof changesContract;
 	drafts: typeof draftsContract;
 	references: typeof referencesContract;
 	incidents: typeof incidentsContract;
@@ -138,7 +135,6 @@ export type Contract = {
 export const contract: Contract = {
 	browser: browserContract,
 	attention: attentionContract,
-	changes: changesContract,
 	drafts: draftsContract,
 	references: referencesContract,
 	incidents: incidentsContract,

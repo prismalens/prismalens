@@ -10,8 +10,7 @@ import { HARNESS_IDS, HARNESS_REGISTRY, type HarnessId } from "@prismalens/confi
 import { type LaunchCopies, resolveOnPath, shippedAdapter } from "@prismalens/config/harness-selection";
 import { HarnessesResponseSchema } from "@prismalens/contracts/schemas";
 import { CheckNotIsolatedError, PRISMALENS_OWN_SECRETS } from "@prismalens/engine";
-import { QUERY_KINDS } from "../../modules/integrations/source-query.js";
-import { envVars } from "../../modules/integrations/telemetry-snapshot.service.js";
+import { envVars, QUERY_KINDS } from "../../modules/integrations/source-query.js";
 import type { PrismaService } from "../prisma/prisma.service.js";
 import {
 	envVarStates,

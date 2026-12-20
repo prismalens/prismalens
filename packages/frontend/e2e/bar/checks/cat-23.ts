@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { expect } from "@playwright/test";
+import { startChat } from "../../steps/product";
 import { defineChecks, verdict } from "../bar";
 
 /** The sim's failing threads: every stop and error condition that owns one. */
@@ -94,26 +95,11 @@ export default defineChecks([
 		item: "23.2",
 		async run({ page, open }) {
 			// A thread this check makes, so its draft never lands on a shared sim thread.
-			const made = await page.request.post("/api/incidents", {
-				data: { title: "Bar check 23.2 connection", tags: ["chat"] },
-			});
-			if (!made.ok())
-				throw new Error(`create incident failed: ${await made.text()}`);
-			const { id: incidentId } = (await made.json()) as { id: string };
-			const started = await page.request.post(
-				`/api/incidents/${incidentId}/chat`,
-				{
-					data: {
-						text: "Investigate latency fake-session:compact",
-						harness: "claude-code",
-					},
-				},
+			const runId = await startChat(
+				page,
+				"Investigate latency fake-session:compact",
+				"claude-code",
 			);
-			if (!started.ok())
-				throw new Error(`start chat failed: ${await started.text()}`);
-			const { investigationId: runId } = (await started.json()) as {
-				investigationId: string;
-			};
 			await open(`/threads/${runId}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			await expect(

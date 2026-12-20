@@ -66,7 +66,6 @@ function setup() {
 	const controller = new IntegrationsController(
 		integrationsService as unknown as IntegrationsService,
 		gitCredentials as unknown as GitCredentialService,
-		undefined,
 		sources as unknown as SourcesService,
 	);
 

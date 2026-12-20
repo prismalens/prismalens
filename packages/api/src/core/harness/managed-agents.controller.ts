@@ -8,7 +8,7 @@ import { requireHostOwner } from "../auth/host.js";
 import { MutationThrottleGuard } from "../throttle/mutation-throttle.guard.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
 
-const { managed } = agentsContract;
+const { managed, updates } = agentsContract;
 
 @Controller()
 export class ManagedAgentsController {
@@ -19,6 +19,21 @@ export class ManagedAgentsController {
 		return implement(managed.program).handler(({ input, context }) => {
 			requireHostOwner(context.request);
 			return this.agents.program(input.agent);
+		});
+	}
+	@Implement(updates.list)
+	updates() {
+		return implement(updates.list).handler(({ context }) => {
+			requireHostOwner(context.request);
+			return this.agents.updates();
+		});
+	}
+	@UseGuards(MutationThrottleGuard)
+	@Implement(updates.apply)
+	update() {
+		return implement(updates.apply).handler(({ input, context }) => {
+			requireHostOwner(context.request);
+			return this.agents.update(input);
 		});
 	}
 	@UseGuards(MutationThrottleGuard)

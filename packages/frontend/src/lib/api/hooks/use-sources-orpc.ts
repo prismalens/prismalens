@@ -28,20 +28,3 @@ export function useConnectSource() {
 		},
 	});
 }
-
-/** What a service's runs would read for a deployment: the run's own resolver, shown as it answers (C16a). */
-export function useSourcesPreRun(
-	serviceId: string | null,
-	deployment?: string,
-) {
-	return useQuery({
-		...orpc.sources.preRun.queryOptions({
-			input: {
-				serviceId: serviceId ?? "",
-				...(deployment ? { deployment } : {}),
-			},
-		}),
-		enabled: !!serviceId,
-		staleTime: 30_000,
-	});
-}

@@ -249,7 +249,6 @@ const chrome: ApiMap = {
 	"repositories.list": { data: [], total: 0 },
 	"schedules.preview": { next: [] },
 	"sources.overview": { sources: [], gitHosts: [] },
-	"sources.preRun": { kinds: [] },
 	"runWorkspaces.get": {},
 	"drafts.get": null,
 	"threads.getSettings": {},
@@ -608,6 +607,12 @@ const USES: Use[] = [
 		api: {
 			...agentApi(harness({ id: "opencode" })),
 			"agents.managed.status": { jobs: [], offer: null },
+			"agents.updates.list": { rows: [] },
+			"settings.about.get": {
+				checkForUpdates: true,
+				autoInstall: "off",
+				update: { available: false, latest: null },
+			},
 			"agents.managed.program": program,
 		},
 		route: "agents.managed.remove",

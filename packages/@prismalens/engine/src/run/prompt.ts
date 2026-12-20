@@ -6,7 +6,6 @@ import {
 	ACCESS_LEVEL_LABEL,
 	type HelperPlace,
 	type InvestigationContext,
-	telemetrySources,
 } from "@prismalens/contracts/schemas";
 import {
 	fenceClose,
@@ -21,54 +20,13 @@ import {
 } from "./fence.js";
 import { CONTEXT_PACK_SOURCE, reportJsonSchema } from "./report.js";
 
-/** What the agent can reach: telemetry addresses, then the code, one line each. */
+/** What the agent can reach, one line each. */
 function renderSurfaces(
 	context: InvestigationContext,
-	online: boolean,
 	/** Names a fence that lists the folders instead, so no project-supplied name sits outside it. */
 	reposIn?: string,
 ): string[] {
-	const t = context.telemetry;
 	const surfaces: string[] = [];
-	if (t?.prometheusUrl) {
-		surfaces.push(
-			`  - Prometheus    ${t.prometheusUrl}${
-				online
-					? `\n      curl -sG '${t.prometheusUrl}/api/v1/query' --data-urlencode 'query=<promql>'   ·   /api/v1/rules`
-					: ""
-			}`,
-		);
-	}
-	if (t?.alertmanagerUrl) {
-		surfaces.push(
-			`  - Alertmanager  ${t.alertmanagerUrl}${online ? `      curl -s '${t.alertmanagerUrl}/api/v2/alerts'` : ""}`,
-		);
-	}
-	// Sources past the two curl recipes above: Loki, and any that need a credential (#848).
-	for (const src of telemetrySources(t)) {
-		if (src.url === t?.prometheusUrl || src.url === t?.alertmanagerUrl)
-			continue;
-		const name = {
-			prometheus: "Prometheus",
-			alertmanager: "Alertmanager",
-			loki: "Loki",
-		}[src.kind];
-		surfaces.push(
-			src.authenticated
-				? `  - ${name} (${src.label})  needs a credential PrismaLens holds: PrismaLens read it before the run (PRE-RUN CONTEXT); query it further only with your own tools`
-				: `  - ${name}  ${src.url}${
-						online && src.kind === "loki"
-							? `\n      curl -sG '${src.url}/loki/api/v1/query_range' --data-urlencode 'query=<logql>' --data-urlencode 'limit=100'`
-							: ""
-					}`,
-		);
-	}
-	if (t?.apiUrl) surfaces.push(`  - Application API ${t.apiUrl}`);
-	if (context.logs?.url) {
-		surfaces.push(
-			`  - Logs (${context.logs.kind ?? "log system"})   ${context.logs.url}${online ? "      query recent logs for the affected service" : ""}`,
-		);
-	}
 	const repos = context.workspace?.repos ?? [];
 	if (repos.length && reposIn) {
 		surfaces.push(
@@ -93,84 +51,6 @@ function renderSurfaces(
 }
 
 /**
- * What PrismaLens read before the run (#848): the read-copy folder when it was written,
- * each source's result, the runbooks, then the start of each telemetry file fenced as data.
- */
-export function renderPreRun(
-	context: InvestigationContext,
-	owes: "report" | "answer" = "report",
-): string {
-	const p = context.preRun;
-	if (!p) return "";
-	if (p.state === "unavailable")
-		return `\n\nPRE-RUN CONTEXT\n  Not available: ${sanitizeUntrustedLine(p.reason)}.`;
-	const lines = [
-		"PRE-RUN CONTEXT",
-		`  PrismaLens read this before the run, at ${sanitizeUntrustedLine(p.fetchedAt)}.`,
-	];
-	if (p.copy.state === "written" && p.copy.dir) {
-		lines.push(
-			`  Read copies are in ${p.copy.dir}/ in your working directory (read-only):`,
-			...p.files.map(
-				(f) =>
-					`  - ${sanitizeUntrustedLine(f.name)}  ${sanitizeUntrustedLine(f.about)}`,
-			),
-		);
-		if (!p.files.length) lines.push("  - nothing was read");
-	}
-	const line = (s: (typeof p.sources)[number]) =>
-		`${sanitizeUntrustedLine(s.label)} (${s.kind}): ${sanitizeUntrustedLine(s.detail)}`;
-	const group = (status: string, title: string) => {
-		const of = p.sources.filter((s) => s.status === status);
-		if (of.length) lines.push(`  ${title}: ${of.map(line).join("; ")}.`);
-	};
-	group("found", "Read");
-	group("empty", "Queried, nothing for the window");
-	group("skipped", "Skipped before the run");
-	group("not-read", "Not read");
-	if (p.runbooks.length)
-		lines.push(
-			"  Runbooks found (read one with pl_runbooks_read):",
-			fenceUntrusted(
-				"PRE_RUN_RUNBOOKS",
-				"Runbook titles and paths read from the service's repository.",
-				p.runbooks
-					.map(
-						(r) =>
-							`  - ${sanitizeUntrustedLine(r.title)} (service ${sanitizeUntrustedLine(r.service)}): ${sanitizeUntrustedLine(r.path)}`,
-					)
-					.join("\n"),
-				owes,
-			),
-		);
-	if (p.runbooksSkipped)
-		lines.push(
-			`  Runbooks: skipped before the run, ${sanitizeUntrustedLine(p.runbooksSkipped)}.`,
-		);
-	if (p.telemetrySkipped)
-		lines.push(
-			`  Telemetry: skipped before the run, ${sanitizeUntrustedLine(p.telemetrySkipped)}.`,
-		);
-	if (p.state === "not-saved")
-		lines.push(
-			"  This snapshot was not saved, so a follow-up on this run will not have it.",
-		);
-	const excerpts = p.sources
-		.filter((s) => (s.status === "found" || s.status === "empty") && s.excerpt)
-		.map((s) => `--- ${s.file} (start)\n${s.excerpt}`);
-	if (excerpts.length)
-		lines.push(
-			fenceUntrusted(
-				"PRE_RUN_TELEMETRY",
-				"Read by PrismaLens from the user's telemetry sources before the run.",
-				sanitizeUntrustedBlock(excerpts.join("\n")),
-				owes,
-			),
-		);
-	return `\n\n${lines.join("\n")}`;
-}
-
-/**
  * A chat run's first turn (#673): the surfaces and the untrusted-data guard,
  * then the person's message. No alert block, no method, no report ask.
  */
@@ -184,7 +64,7 @@ export function buildChatPrompt(
 	return `You are helping an on-call engineer with a live incident. Answer their message below; this is a conversation, not a report. Your job here is to answer, not to change the system.
 
 SURFACES
-${renderSurfaces(context, !options.noNetwork).join("\n")}${renderPreRun(context, "answer")}${toolsBlock(options)}
+${renderSurfaces(context).join("\n")}${toolsBlock(options)}
 
 ${UNTRUSTED_DATA_CHAT_GUARD}
 
@@ -233,7 +113,7 @@ function buildThreadPrompt(
 	const surfaces =
 		t?.subject === "none"
 			? ["  - No project is linked: there is no code here to read."]
-			: renderSurfaces(context, !options.noNetwork, "THREAD_SUBJECT");
+			: renderSurfaces(context, "THREAD_SUBJECT");
 	const place = t?.subject === "none" && t.place ? PLACE_LINES[t.place] : null;
 	const page = place
 		? `
@@ -251,7 +131,7 @@ THIS PAGE
 	return `You are a coding assistant working${where}. No alert fired and this is not an incident. Do what the user's message below asks: read, run and change files in your working directory as the task needs, within the permission level below. Say what you changed. ${ANSWER_FIRST}
 
 SURFACES
-${surfaces.join("\n")}${renderThreadSubject(context)}${renderPreRun(context, "answer")}${toolsBlock(options)}${page}
+${surfaces.join("\n")}${renderThreadSubject(context)}${toolsBlock(options)}${page}
 
 THIS RUN
 ${runLines.map((l) => `  - ${l}`).join("\n")}
@@ -312,7 +192,7 @@ ${fenceClose("RUNBOOK_NOTES")}`;
 
 /** Replaces the Network line when the harness's own sandbox allows none (r4 R4.1 rev). */
 const NO_NETWORK =
-	"Network: none. Your sandbox allows no network, so do not query the addresses above; list them under what you could not check.";
+	"Network: none. Your sandbox allows no network, so do not try to reach one; list what needed it under what you could not check.";
 
 /** A call the agent's own settings deny is the operator's standing rule, not a person's answer (#673 w7-6). */
 const RULE_DENIAL =
@@ -391,6 +271,7 @@ function renderCheck(context: InvestigationContext): string {
 					"CHECK_PROJECT",
 					"The project's name, taken from its folder or git address.",
 					`Project: ${sanitizeUntrustedLine(c.project)}`,
+					"report",
 				)}`
 			: "";
 	return `${checkHeading(context)}${about}${
@@ -426,10 +307,7 @@ function promptPieces(
 			}`
 		: "";
 
-	const t = context.telemetry;
-	// With no network, only the addresses remain, for What we could not check (#778).
-	const online = !options.noNetwork;
-	const surfaces = renderSurfaces(context, online);
+	const surfaces = renderSurfaces(context);
 
 	const pack = context.contextPack;
 	const notes = s?.notes?.trim();
@@ -460,11 +338,6 @@ function promptPieces(
 					"RUNBOOK_NOTES is the operator's advice about this service; follow it where it applies and say when you did not.",
 				]
 			: []),
-		...(t?.prometheusUrl && online
-			? [
-					"Confirm the signal: which metric or expression fired and how far past threshold.",
-				]
-			: []),
 		"Localise: which operation, endpoint or component the signal is about.",
 		"Read that code path's handler and the configuration it depends on; git log and git blame on what you read; a recent change is a suspect.",
 		"Hold at least two hypotheses until the evidence rules one out; a probe that confirms your favourite and tests nothing else is not the next probe.",
@@ -491,7 +364,7 @@ ${renderAlertPayload(primary, rest)}`;
 	const turn = `${opening}${serviceBlock}
 
 SURFACES
-${surfaces.join("\n")}${renderPreRun(context)}${packBlock}${
+${surfaces.join("\n")}${packBlock}${
 	runLinesInTurn
 		? `\n\nTHIS RUN\n${runLines.map((l) => `  - ${l}`).join("\n")}`
 		: ""

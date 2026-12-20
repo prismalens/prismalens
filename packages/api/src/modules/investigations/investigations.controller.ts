@@ -100,7 +100,6 @@ import {
 	followUpBlockedReason,
 	InvestigationsService,
 	type InvestigationWithRelations,
-	preRunDetailOf,
 } from "./investigations.service.js";
 import { reportFilename, reportToMarkdown } from "./report-markdown.js";
 import { threadSubject } from "./run-scope.js";
@@ -1349,7 +1348,6 @@ export class InvestigationsController {
 		return {
 			...base,
 			session: await this.sessions.sessionOf(investigation),
-			preRun: preRunDetailOf(investigation.preRun),
 			agentMode,
 			agentModeName: this.harnessService.modeName(
 				investigation.harness ?? null,

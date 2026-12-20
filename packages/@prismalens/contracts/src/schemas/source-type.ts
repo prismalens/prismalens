@@ -7,7 +7,6 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { PreRunSourceSchema } from "./investigation.js";
 import {
 	SOURCE_CREDENTIAL_KINDS,
 	type SourceCredentialKind,
@@ -355,30 +354,6 @@ export function templateCategory(id: string): SourceCategory | undefined {
 export const CONNECTION_NAME_MAX = 16;
 export const CONNECTION_NAME = /^(?=.{1,16}$)[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 
-/** A source PrismaLens reads without a connection: found in what the run already holds. */
-export interface BuiltinSourceDescriptor {
-	id: string;
-	category: SourceCategory;
-	label: string;
-	steps: readonly ConnectStep[];
-	tools: readonly string[];
-	docsUrl: string;
-}
-
-export const BUILTIN_SOURCES: readonly BuiltinSourceDescriptor[] = [
-	{
-		id: "runbooks",
-		category: "knowledge",
-		label: "Runbooks in your repos",
-		steps: ["toggle", "confirm"],
-		tools: ["pl_runbooks_list", "pl_runbooks_read"],
-		docsUrl: "https://docs.prismalens.io/integrations/runbooks/",
-	},
-];
-
-/** Knowledge bases teams keep runbooks in that PrismaLens cannot read yet. */
-export const UNSUPPORTED_KNOWLEDGE_VENDORS = ["Confluence", "Notion"] as const;
-
 /** Git hosts PrismaLens cannot read the API of yet. */
 export const UNSUPPORTED_SCM_VENDORS = [
 	"Gitea",
@@ -402,11 +377,8 @@ export function sourceTypeBySlug(
  * sorts first), submit the auth form or "use detected" (test and discover run on submit),
  * choose a discovered value when the descriptor asks, confirm.
  */
-export type ConnectStep = "pick" | "auth" | "choose" | "confirm" | "toggle";
-export function connectSteps(
-	d: SourceTypeDescriptor | BuiltinSourceDescriptor,
-): ConnectStep[] {
-	if ("steps" in d) return [...d.steps];
+export type ConnectStep = "pick" | "auth" | "choose" | "confirm";
+export function connectSteps(d: SourceTypeDescriptor): ConnectStep[] {
 	return [
 		"pick",
 		"auth",
@@ -705,47 +677,3 @@ export const HostRepositoriesSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type HostRepositories = z.infer<typeof HostRepositoriesSchema>;
 export type SourcesOverview = z.infer<typeof SourcesOverviewSchema>;
-
-export const SourcesPreRunInputSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string(),
-		/** The deployment to preview; the untagged and other-tag rules apply without one. */
-		deployment: z.string().trim().max(64).optional(),
-	}),
-);
-
-/** A unit a service's runs would read: the snapshot's source fields, before anything is read. */
-export const PreRunUnitSchema = /* @__PURE__ */ lazySchema(() =>
-	PreRunSourceSchema.omit({
-		status: true,
-		detail: true,
-		file: true,
-		excerpt: true,
-		truncated: true,
-	}),
-);
-
-/** `GET /sources/pre-run`: the run's own resolver for one service and deployment (#848). */
-export const SourcesPreRunSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		kinds: z.array(
-			z.object({
-				kind: PreRunSourceSchema.shape.kind,
-				units: z.array(PreRunUnitSchema),
-				notConfigured: z.boolean(),
-				/** Why nothing is read for this kind, e.g. several connections and none mapped. */
-				skipped: z.string().nullable(),
-				/** The env pseudo-connection: its variable, its URL's origin, and whether its token is set. */
-				envFallback: z
-					.object({
-						variable: z.string(),
-						origin: z.string(),
-						tokenSet: z.boolean(),
-					})
-					.nullable(),
-			}),
-		),
-		deploymentsSeen: z.array(z.string()),
-	}),
-);
-export type SourcesPreRun = z.infer<typeof SourcesPreRunSchema>;

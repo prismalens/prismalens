@@ -18,9 +18,15 @@ vi.mock("@/lib/terminal/store", () => ({
 		pick({ hosts: 1 }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: React.ReactNode }) => (
-		<a href="/">{children}</a>
-	),
+	Link: ({
+		children,
+		to,
+		search,
+	}: {
+		children: React.ReactNode;
+		to?: string;
+		search?: Record<string, string>;
+	}) => <a href={`${to}?${new URLSearchParams(search)}`}>{children}</a>,
 }));
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	AgentLimitsRow: () => null,
@@ -84,12 +90,20 @@ const api = {
 	repair: vi.fn(),
 	remove: vi.fn(),
 	update: vi.fn(),
+	updates: vi.fn(),
+	apply: vi.fn(),
+	cancel: vi.fn(),
+	status: vi.fn(),
+	about: vi.fn(),
 };
 
 beforeEach(() => {
 	notifyManager.setNotifyFunction((notify) => act(notify));
 	for (const f of Object.values(api)) f.mockReset().mockReturnValue({});
 	api.program.mockImplementation(() => program);
+	api.updates.mockImplementation(serverRows);
+	api.status.mockReturnValue({ jobs: [], offer: null });
+	api.about.mockReturnValue(about());
 	readiness = managed();
 	program = {
 		cli: { active: "1.19.6", previous: "1.19.5", sizeOnDisk: 150_000_000 },
@@ -131,6 +145,24 @@ const status = (): HarnessStatus => ({
 	},
 });
 
+/** What the server lists for copies that have nothing to update: their rollback. */
+const serverRows = () => ({
+	rows: (["cli", "adapter"] as const).flatMap((target) => {
+		const { active, previous } = program[target] ?? {};
+		if (!active || !previous) return [];
+		const rollback = { active, previous };
+		const row = { agent: "opencode", target, active, rollback };
+		return [{ ...row, update: null, needsApp: null }];
+	}),
+});
+
+const about = (over: Record<string, unknown> = {}) => ({
+	checkForUpdates: true,
+	autoInstall: "off",
+	update: { available: false, latest: null },
+	...over,
+});
+
 // The spec writes a straight apostrophe, the app a curly one; either is the same copy.
 const plain = (s: string | null | undefined) => (s ?? "").replace(/’/g, "'");
 
@@ -165,7 +197,11 @@ async function show(): Promise<RenderedApp> {
 				canEditRuntime: canEdit,
 			}),
 			"settings.harnesses.updateSettings": ({ body }) => api.update(body),
-			"agents.managed.status": { jobs: [], offer: null },
+			"agents.managed.status": () => api.status(),
+			"agents.managed.cancel": ({ body }) => api.cancel(body),
+			"agents.updates.list": () => api.updates(),
+			"agents.updates.apply": ({ body }) => api.apply(body),
+			"settings.about.get": () => api.about(),
 			"agents.managed.program": ({ body }) => api.program(body),
 			"agents.managed.rollback": ({ body }) => api.rollback(body),
 			"agents.managed.repair": ({ body }) => api.repair(body),
@@ -384,5 +420,338 @@ describe("AgentDetail Program section", () => {
 			"Remove PrismaLens's copy",
 		].filter((name) => button(name));
 		expect(offered).toEqual([]);
+	});
+});
+
+describe("AgentDetail Program section updates", () => {
+	const row = (extra: Record<string, unknown> = {}) => ({
+		agent: "opencode",
+		target: "cli",
+		active: "1.19.6",
+		update: { version: "1.20.0" },
+		needsApp: null,
+		rollback: { active: "1.19.6", previous: "1.19.5" },
+		...extra,
+	});
+	const serve = (...rows: unknown[]) => api.updates.mockReturnValue({ rows });
+	const texts = (selector: string) =>
+		Array.from(document.body.querySelectorAll(selector), (node) =>
+			plain(node.textContent),
+		);
+	const updateButtons = () =>
+		buttons()
+			.filter((b) => ["Update", "Retry"].includes(b.textContent ?? ""))
+			.map((b) => [b.textContent, b.getAttribute("aria-label")]);
+	const job = (extra: Record<string, unknown>) => ({
+		agent: "opencode",
+		target: "cli",
+		version: "1.20.0",
+		id: "run",
+		...extra,
+	});
+
+	it("says which version is available and updates to exactly it", async () => {
+		serve(row());
+		await show();
+		expect(texts('[role="status"]')).toEqual(["OpenCode 1.20.0 is available."]);
+		expect(updateButtons()).toEqual([["Update", "Update OpenCode 1.20.0"]]);
+		await press(button("Update"));
+		expect(api.apply.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli", version: "1.20.0" }],
+		]);
+	});
+
+	it("names a pair and sends both versions", async () => {
+		serve(row({ update: { version: "1.20.0", pair: "2.1.0" } }));
+		await show();
+		expect(texts('[role="status"]')).toEqual([
+			"OpenCode 1.20.0 with adapter 2.1.0 is available.",
+		]);
+		await press(button("Update"));
+		expect(api.apply.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli", version: "1.20.0", pair: "2.1.0" }],
+		]);
+	});
+
+	it("adds why support is limited", async () => {
+		serve(row({ update: { version: "1.20.0", note: "No images." } }));
+		await show();
+		expect(texts('[role="status"]')).toEqual([
+			"OpenCode 1.20.0 is available. It has limited support in PrismaLens: No images.",
+		]);
+	});
+
+	it("says a release needs a newer PrismaLens, with no Update", async () => {
+		serve(row({ update: null, needsApp: "1.20.0" }));
+		const { container } = await show();
+		expect(plain(container.textContent)).toContain(
+			"OpenCode 1.20.0 needs a newer PrismaLens. Update PrismaLens first.",
+		);
+		expect(updateButtons()).toEqual([]);
+	});
+
+	it("says a waiting update installs when runs end, offers Cancel and no available line", async () => {
+		serve(row());
+		api.status.mockReturnValue({
+			jobs: [job({ phase: "waiting" })],
+			offer: null,
+		});
+		const { container } = await show();
+		expect(plain(container.textContent)).toContain(
+			"1.20.0 is ready. It installs when this agent's runs end.",
+		);
+		expect(plain(container.textContent)).not.toContain("is available");
+		await press(button("Cancel"));
+		expect(api.cancel.mock.calls).toEqual([[{ agent: "opencode", id: "run" }]]);
+	});
+
+	it("shows a failed update's reason in an alert and retries it", async () => {
+		serve(row());
+		const reason = "This copy didn't pass verification.";
+		const failed = job({ phase: "finished" });
+		api.status.mockReturnValue({
+			jobs: [
+				{
+					...failed,
+					outcome: {
+						...failed,
+						phase: undefined,
+						kind: "agent-install",
+						destination: "agent-settings",
+						occurredAt: "2026-01-01T00:00:00.000Z",
+						result: "failed",
+						reason,
+					},
+				},
+			],
+			offer: null,
+		});
+		await show();
+		expect(texts('[role="alert"]')).toEqual([
+			`Couldn't update to OpenCode 1.20.0: ${reason} Nothing was changed.`,
+		]);
+		expect(updateButtons()).toEqual([["Retry", "Retry OpenCode 1.20.0"]]);
+		await press(button("Retry"));
+		expect(api.apply.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli", version: "1.20.0" }],
+		]);
+	});
+
+	it("rolls a pair back with both halves expected", async () => {
+		const expected = {
+			active: "1.19.6",
+			previous: "1.19.5",
+			pair: { active: "2.1.0", previous: "2.0.0" },
+		};
+		serve(row({ update: null, rollback: expected }));
+		await show();
+		await press(button("Roll back to 1.19.5 with adapter 2.0.0"));
+		expect(api.rollback.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli", expected }],
+		]);
+	});
+
+	const versionButtons = () =>
+		buttons()
+			.map((b) => b.textContent ?? "")
+			.filter((words) => /^(Update|Retry|Roll back|Switch)/.test(words));
+	/** As a rollback from 1.20.0 leaves the copy: the newer one is `previous`. */
+	const rolledBack = () => {
+		readiness = managed("1.19.0");
+		program.cli = {
+			active: "1.19.0",
+			previous: "1.20.0",
+			sizeOnDisk: 150_000_000,
+		};
+	};
+
+	it("offers only Update when the previous copy is the version on offer", async () => {
+		rolledBack();
+		serve(row({ active: "1.19.0", rollback: null }));
+		await show();
+		expect(versionButtons()).toEqual(["Update"]);
+	});
+
+	it("reads Switch from switchTo, with its pair, and sends it", async () => {
+		rolledBack();
+		const switchTo = {
+			active: "1.19.0",
+			previous: "1.20.0",
+			pair: { active: "2.0.0", previous: "2.1.0" },
+		};
+		serve(row({ active: "1.19.0", update: null, rollback: null, switchTo }));
+		api.about.mockReturnValue(about({ checkForUpdates: false }));
+		await show();
+		expect(versionButtons()).toEqual(["Switch to 1.20.0 with adapter 2.1.0"]);
+		await press(button("Switch to 1.20.0 with adapter 2.1.0"));
+		expect(api.rollback.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli", expected: switchTo }],
+		]);
+	});
+
+	it("names the built-in adapter as where a rollback goes", async () => {
+		const expected = {
+			active: "1.19.6",
+			previous: "1.19.5",
+			pair: { active: "2.1.0", previous: null },
+		};
+		serve(row({ update: null, rollback: expected }));
+		await show();
+		const words = "Roll back to 1.19.5 with the built-in adapter";
+		expect(versionButtons()).toEqual([words]);
+		await press(button(words));
+		expect(api.rollback.mock.calls).toEqual([
+			[{ agent: "opencode", target: "cli", expected }],
+		]);
+	});
+
+	it("offers no rollback or switch when the loaded list has neither", async () => {
+		serve();
+		await show();
+		expect(button("Repair")?.textContent).toBe("Repair");
+		expect(versionButtons()).toEqual([]);
+	});
+
+	it("leaves the rollback to the server, without a pair, when the list failed", async () => {
+		api.updates.mockImplementation(() => {
+			throw new Error("offline");
+		});
+		await show();
+		// Retry is the failed check's own button.
+		expect(versionButtons()).toEqual(["Roll back to 1.19.5", "Retry"]);
+		await press(button("Roll back to 1.19.5"));
+		expect(api.rollback.mock.calls).toEqual([
+			[
+				{
+					agent: "opencode",
+					target: "cli",
+					expected: { active: "1.19.6", previous: "1.19.5" },
+				},
+			],
+		]);
+	});
+
+	const adapterCopy = () => {
+		program.adapter = {
+			active: "2.0.0",
+			previous: null,
+			sizeOnDisk: 1_000_000,
+		};
+		serve(
+			row({
+				target: "adapter",
+				active: "2.0.0",
+				update: { version: "2.1.0" },
+				rollback: null,
+			}),
+		);
+	};
+	const adapterJob = (extra: Record<string, unknown>) =>
+		job({ target: "adapter", version: "2.1.0", ...extra });
+	const ended = (result: string, reason?: string) =>
+		adapterJob({
+			phase: "finished",
+			outcome: {
+				agent: "opencode",
+				target: "adapter",
+				version: "2.1.0",
+				id: "run",
+				kind: "agent-install",
+				destination: "agent-settings",
+				occurredAt: "2026-01-01T00:00:00.000Z",
+				result,
+				reason,
+			},
+		});
+
+	it("shows a failed adapter update's reason and Retry", async () => {
+		adapterCopy();
+		const reason = "This copy didn't pass verification.";
+		api.status.mockReturnValue({
+			jobs: [ended("failed", reason)],
+			offer: null,
+		});
+		await show();
+		expect(texts('[role="alert"]')).toEqual([
+			`Couldn't update to OpenCode adapter 2.1.0: ${reason} Nothing was changed.`,
+		]);
+		expect(updateButtons()).toEqual([
+			["Retry", "Retry OpenCode adapter 2.1.0"],
+		]);
+	});
+
+	it("reads the installed copies again when an adapter update finishes", async () => {
+		adapterCopy();
+		let done = false;
+		api.status.mockImplementation(() => ({
+			jobs: [done ? ended("installed") : adapterJob({ phase: "checking" })],
+			offer: null,
+		}));
+		await show();
+		program.adapter = {
+			active: "2.1.0",
+			previous: "2.0.0",
+			sizeOnDisk: 2_000_000,
+		};
+
+		done = true;
+		await vi.waitFor(() => expect(button("Cancel")).toBeUndefined(), {
+			timeout: 4000,
+		});
+		await settle();
+
+		const adapter = document.body.querySelector(
+			'fieldset[aria-label="OpenCode adapter"]',
+		) as Element;
+		await press(
+			buttons(adapter).find(
+				(b) => plain(b.textContent) === "Remove PrismaLens's copy",
+			),
+		);
+		expect(plain(dialog()?.textContent)).toContain(
+			"Remove PrismaLens's copy of OpenCode adapter (2 MB)?",
+		);
+	});
+
+	it("keeps Cancel when the status request after an accepted update fails", async () => {
+		serve(row());
+		api.apply.mockImplementation(() => {
+			api.status.mockImplementation(() => {
+				throw new Error("offline");
+			});
+			return { agent: "opencode", target: "cli", version: "1.20.0", id: "run" };
+		});
+		await show();
+
+		await press(button("Update"));
+
+		await press(button("Cancel"));
+		expect(api.cancel.mock.calls).toEqual([[{ agent: "opencode", id: "run" }]]);
+	});
+
+	const SILENT =
+		"Updates is set to Never check, so new versions don't show. Change it in About";
+	const notice = () =>
+		texts("p").filter((words) => words.includes("new versions don't show"));
+
+	it("says Never check hides new versions, with a way to About", async () => {
+		api.about.mockReturnValue(about({ checkForUpdates: false }));
+		await show();
+		expect(notice()).toEqual([SILENT]);
+		expect(
+			Array.from(document.body.querySelectorAll("a"))
+				.filter((a) => a.textContent === "Change it in About")
+				.map((a) => a.getAttribute("href")),
+		).toEqual(["/settings?tab=about"]);
+	});
+
+	it.each([
+		["Notify me", "off"],
+		["Install when idle", "idle"],
+	])("says nothing about checks under %s", async (_, autoInstall) => {
+		api.about.mockReturnValue(about({ autoInstall }));
+		await show();
+		expect(api.about).toHaveBeenCalled();
+		expect(notice()).toEqual([]);
 	});
 });

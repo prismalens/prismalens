@@ -17,8 +17,6 @@ import {
 	ProbeReportSchema,
 	SourceDraftSchema,
 	SourcesOverviewSchema,
-	SourcesPreRunInputSchema,
-	SourcesPreRunSchema,
 } from "../schemas/index.js";
 
 export const sourcesContract = {
@@ -95,15 +93,4 @@ export const sourcesContract = {
 		})
 		.input(HostImagesToggleSchema)
 		.output(HostImagesToggleSchema),
-
-	preRun: oc
-		.route({
-			method: "GET",
-			path: "/sources/pre-run",
-			summary:
-				"What a service's runs would read before they start, for a deployment",
-			tags: ["sources"],
-		})
-		.input(SourcesPreRunInputSchema)
-		.output(SourcesPreRunSchema),
 };

@@ -73,7 +73,6 @@ import { HealthModule } from "./infrastructure/health/health.module.js";
 // Feature modules
 import { AttentionModule } from "./modules/attention/attention.module.js";
 import { BrowserModule } from "./modules/browser/browser.module.js";
-import { ChangesModule } from "./modules/changes/changes.module.js";
 import { EventsModule } from "./modules/events/events.module.js";
 import { ImagesModule } from "./modules/images/images.module.js";
 import { IncidentsModule } from "./modules/incidents/incidents.module.js";
@@ -192,7 +191,6 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		ThreadTreeModule, // threads that start threads (#1024)
 		BrowserModule, // the host browser an agent drives beside a thread (#1061)
 		UsageModule, // the Usage view and keyboard remaps (#1101)
-		ChangesModule, // What changed around an incident, from its git hosts (#811)
 		PushModule, // phone push (#859)
 		AttentionModule, // read state, away view, notifications (#1101)
 		IntegrationsModule, // External tool integrations (GitHub, Prometheus)

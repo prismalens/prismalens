@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { HarnessId } from "@prismalens/config/harness";
+import type { AgentInstallJob } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { agentFacts } from "@/lib/agent-facts";
@@ -33,6 +34,27 @@ export function useManagedJobs() {
 	return jobs ?? [];
 }
 
+/** Keeps Cancel and polling available if the first status request fails (#1557). */
+function useSeedJob() {
+	const client = useQueryClient();
+	return (
+		operation: Pick<
+			AgentInstallJob,
+			"agent" | "id" | "version" | "target" | "pair"
+		>,
+	) =>
+		client.setQueryData(
+			orpc.agents.managed.status.queryKey({ input: {} }),
+			(previous) => ({
+				offer: null,
+				jobs: [
+					...(previous?.jobs ?? []).filter((j) => j.agent !== operation.agent),
+					{ ...operation, phase: "downloading" as const },
+				],
+			}),
+		);
+}
+
 export function useManagedInstall(
 	agent: HarnessId | null,
 	enabled: boolean,
@@ -40,7 +62,11 @@ export function useManagedInstall(
 ) {
 	const client = useQueryClient();
 	const api = orpc.agents.managed;
-	const job = useManagedJobs().find((j) => j.agent === agent);
+	const seed = useSeedJob();
+	// Only updates name a target; a finished one says nothing about installing the agent.
+	const job = useManagedJobs().find(
+		(j) => j.agent === agent && (!j.target || !j.outcome),
+	);
 	const managed = agentFacts(agent)?.managed;
 	const offer = useQuery({
 		...api.status.queryOptions({ input: { agent: agent ?? undefined } }),
@@ -58,16 +84,7 @@ export function useManagedInstall(
 		client.invalidateQueries({ queryKey: jobsKey, exact: true });
 	const install = useMutation({
 		...api.install.mutationOptions(),
-		onSuccess: (operation) => {
-			// Keep Cancel and polling available if the first status request fails (#1557).
-			client.setQueryData(jobsKey, (previous) => ({
-				offer: null,
-				jobs: [
-					...(previous?.jobs ?? []).filter((j) => j.agent !== operation.agent),
-					{ ...operation, phase: "downloading" as const },
-				],
-			}));
-		},
+		onSuccess: seed,
 		onError: () => void offer.refetch(),
 		onSettled: refresh,
 	});
@@ -95,6 +112,26 @@ export function useManagedInstall(
 	};
 }
 
+/** What each installed copy can update or roll back to. Host only. */
+export function useAgentUpdates() {
+	const client = useQueryClient();
+	const host = useHarnessSettings().data?.canEditRuntime;
+	const api = orpc.agents.updates;
+	const completed = useManagedJobs()
+		.map((job) => job.outcome?.id ?? "")
+		.join("");
+	const list = useQuery({
+		...api.list.queryOptions(),
+		enabled: !!host,
+		retry: false,
+		staleTime: 0,
+	});
+	useEffect(() => {
+		if (completed) void client.invalidateQueries({ queryKey: api.key() });
+	}, [api, client, completed]);
+	return list;
+}
+
 export function useAgentProgram(agent: HarnessId) {
 	const client = useQueryClient();
 	const api = orpc.agents.managed;
@@ -108,7 +145,9 @@ export function useAgentProgram(agent: HarnessId) {
 		!!program.data && !program.data.cli.active,
 		true,
 	);
-	const completed = install.job?.outcome?.id;
+	const seed = useSeedJob();
+	const job = useManagedJobs().find((j) => j.agent === agent);
+	const completed = job?.outcome?.id;
 	useEffect(() => {
 		if (completed)
 			void client.invalidateQueries({
@@ -120,8 +159,19 @@ export function useAgentProgram(agent: HarnessId) {
 			client.invalidateQueries({
 				queryKey: api.program.queryKey({ input: { agent } }),
 			}),
+			client.invalidateQueries({ queryKey: orpc.agents.updates.key() }),
 			client.invalidateQueries({ queryKey: harnessKeys.status() }),
 		]);
+	const updates = useAgentUpdates();
+	const apply = useMutation({
+		...orpc.agents.updates.apply.mutationOptions(),
+		onSuccess: seed,
+		onSettled: () =>
+			Promise.all([
+				refresh(),
+				client.invalidateQueries({ queryKey: api.status.key() }),
+			]),
+	});
 	const rollback = useMutation({
 		...api.rollback.mutationOptions(),
 		onSettled: refresh,
@@ -135,5 +185,5 @@ export function useAgentProgram(agent: HarnessId) {
 		onSuccess: () => client.invalidateQueries({ queryKey: api.status.key() }),
 		onSettled: refresh,
 	});
-	return { program, rollback, repair, remove, install };
+	return { program, updates, apply, rollback, repair, remove, install, job };
 }

@@ -1010,7 +1010,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			}
 		}
 		return seenAs(
-			await this.investigations.allEvents(threadId),
+			await this.investigations.allEvents(threadId, SEEN_KINDS),
 			wakeId,
 			carried,
 		);
@@ -1057,6 +1057,9 @@ function compactionOf(raw: string | undefined): ThreadSession["compaction"] {
 		return "none";
 	}
 }
+
+/** The only lines `seenAs` reads. */
+const SEEN_KINDS = ["operator_message", "message_queued"] as const;
 
 export type WakeSeen = "delivered" | "queued" | "lost" | "missing";
 

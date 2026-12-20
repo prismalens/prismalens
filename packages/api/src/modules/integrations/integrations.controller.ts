@@ -33,7 +33,6 @@ import type { ConnectionWithIntegration } from "./integrations.service.js";
 import { IntegrationsService } from "./integrations.service.js";
 import { redactAddress, shownError, withShownAddress } from "./source-query.js";
 import { SourcesService } from "./sources.service.js";
-import { TelemetrySnapshotService } from "./telemetry-snapshot.service.js";
 
 /** Source credentials are instance-wide: only the owner sets them. */
 const CREDENTIALS_OWNER_ONLY = "Only the owner can change source credentials.";
@@ -44,7 +43,6 @@ export class IntegrationsController {
 	constructor(
 		private readonly integrationsService: IntegrationsService,
 		private readonly gitCredentials: GitCredentialService,
-		@Optional() private readonly telemetrySnapshot?: TelemetrySnapshotService,
 		@Optional() private readonly sources?: SourcesService,
 		@Optional() private readonly hostRepositories?: HostRepositoriesService,
 		@Optional() private readonly images?: ImagesService,
@@ -145,17 +143,6 @@ export class IntegrationsController {
 				return { enabled: await this.images.setEnabled(input.enabled) };
 			},
 		);
-	}
-
-	@Implement(sourcesContract.preRun)
-	sourcesPreRun() {
-		return implement(sourcesContract.preRun).handler(({ input }) => {
-			if (!this.telemetrySnapshot)
-				throw new ORPCError("SERVICE_UNAVAILABLE", {
-					message: "The pre-run preview is not available here",
-				});
-			return this.telemetrySnapshot.preview(input.serviceId, input.deployment);
-		});
 	}
 
 	@Implement(integrationsContract)
