@@ -674,6 +674,8 @@ export class SessionLifecycleService implements OnModuleInit {
 		const turn = interruptedTurn(events);
 		// What reached the thread while it was stopped follows, oldest first; admitting it takes each (#1101).
 		const inbox = (await this.inbox?.queuedTree(row.id)) ?? [];
+		// One the cut turn left unread is queued again too; `turn` already carries its text.
+		const waiting = inbox.filter((m) => !turn?.delivers.includes(m.id));
 		const mode = wake.payload.mode;
 		// A Blocked first turn never ran: the message goes again as it was, with no note.
 		const unread =
@@ -684,7 +686,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			turn,
 			draft,
 			unread ? "" : resumeNoteFor(mode),
-			inbox.map((m) => m.text),
+			waiting.map((m) => m.text),
 		);
 		const kind = continuableRun({
 			kind: row.kind,
@@ -700,8 +702,10 @@ export class SessionLifecycleService implements OnModuleInit {
 			...(command && (usedOf(row.usage) ?? 0) >= (await this.threshold())
 				? { compact: { command } }
 				: {}),
-			...(turn?.delivers.length || inbox.length
-				? { delivers: [...(turn?.delivers ?? []), ...inbox.map((m) => m.id)] }
+			...(turn?.delivers.length || waiting.length
+				? {
+						delivers: [...(turn?.delivers ?? []), ...waiting.map((m) => m.id)],
+					}
 				: {}),
 			...(inbox.length ? { claims: inbox.map((m) => m.id) } : {}),
 		};
