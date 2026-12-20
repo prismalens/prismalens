@@ -343,6 +343,23 @@ describe("Two calls that arrive together at one below a cap", () => {
 		refused: answers.filter((x) => x.isError),
 	});
 
+	/** What a sender's messages were stored as, by request. */
+	const stored = async (fromId: string) =>
+		(await pl.prisma()).threadMessage.findMany({
+			where: { fromId },
+			orderBy: { requestId: "asc" },
+			select: { toId: true, text: true, mode: true, requestId: true, state: true },
+		});
+	const asStored = (to: string, requestId: string, state: string) => ({ toId: to, text: `note ${requestId}`, mode: "queue", requestId, state });
+
+	/** A started thread holds the start's title, its first letter raised, and its job the brief after the line naming its starter. */
+	async function expectStarted(id: string, parentId: string, title: string) {
+		const db = await pl.prisma();
+		expect(await db.investigation.findUniqueOrThrow({ where: { id }, select: { title: true, parentId: true } })).toEqual({ title, parentId });
+		const job = JSON.parse((await db.job.findUniqueOrThrow({ where: { investigationId: id } })).payload) as { chat: { text: string } };
+		expect(job.chat.text.split("\n\n")[1]).toBe("Check the cache settings for this service.");
+	}
+
 	it("pair cap: of two sends at one below it, one is queued and the other is held", async () => {
 		await caps({ pairPerDay: 2 });
 		const { from, a, call } = await trio();
@@ -350,18 +367,21 @@ describe("Two calls that arrive together at one below a cap", () => {
 		const answers = await Promise.all([call("pl_thread_send", send(a, "pair-1")), call("pl_thread_send", send(a, "pair-2"))]);
 		expect(answers.map((x) => x.value.status).sort()).toEqual(["held", "queued"]);
 		expect(answers.find((x) => x.value.status === "held")?.value.note).toMatch(/have sent each other 2 messages in 24 hours, the cap\./);
-		const db = await pl.prisma();
-		expect(await db.threadMessage.count({ where: { fromId: from } })).toBe(3);
-		expect(await db.threadMessage.count({ where: { fromId: from, state: "held" } })).toBe(1);
+		expect(await stored(from)).toEqual([
+			asStored(a, "pair-0", "queued"),
+			asStored(a, "pair-1", answers[0]?.value.status as string),
+			asStored(a, "pair-2", answers[1]?.value.status as string),
+		]);
 	});
 
 	it("daily cap: of two sends at one below it, one is admitted and the other refused", async () => {
 		const { from, a, b, call } = await trio();
 		const limit = await oneTurnLeft();
-		const { admitted, refused } = split(await Promise.all([call("pl_thread_send", send(a, "day-a")), call("pl_thread_send", send(b, "day-b"))]));
+		const answers = await Promise.all([call("pl_thread_send", send(a, "day-a")), call("pl_thread_send", send(b, "day-b"))]);
+		const { admitted, refused } = split(answers);
 		expect(admitted).toHaveLength(1);
 		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
-		expect(await (await pl.prisma()).threadMessage.count({ where: { fromId: from } })).toBe(1);
+		expect(await stored(from)).toEqual([answers[0]?.isError ? asStored(b, "day-b", "queued") : asStored(a, "day-a", "queued")]);
 		expect(await usedToday()).toBe(limit);
 	});
 
@@ -401,16 +421,17 @@ describe("Two calls that arrive together at one below a cap", () => {
 		const { admitted, refused } = split(answers);
 		expect(admitted).toHaveLength(1);
 		expect(refused.map((x) => x.value)).toEqual([dailyRefusal(limit)]);
-		const db = await pl.prisma();
-		// The two receivers are the sender's children already.
-		const started = (await db.investigation.count({ where: { parentId: from } })) - 2;
-		expect(started + (await db.threadMessage.count({ where: { fromId: from } }))).toBe(1);
+		// The start is held until the send has answered, so the send takes the last turn.
+		expect(answers[0]?.isError).toBe(true);
+		expect(await stored(from)).toEqual([asStored(a, "day-send", "queued")]);
+		// Only its two receivers: the refused start left no thread behind.
+		expect(await (await pl.prisma()).investigation.count({ where: { parentId: from } })).toBe(2);
 		expect(await usedToday()).toBe(limit);
 	});
 
 	it("duplicate requestId: two identical sends that fill the daily cap store one row and both get its id", async () => {
 		const { from, a, call } = await trio();
-		await oneTurnLeft();
+		const limit = await oneTurnLeft();
 		// The overlap, made certain: the second call counts the day only once the first call's row is written
 		// (or after 2 s, for a send that counts and writes without this delegate).
 		const delegate = (await pl.prisma()).threadMessage;
@@ -438,6 +459,8 @@ describe("Two calls that arrive together at one below a cap", () => {
 		}
 		const rows = await (await pl.prisma()).threadMessage.findMany({ where: { fromId: from } });
 		expect(rows).toHaveLength(1);
+		expect(await stored(from)).toEqual([asStored(a, "twice", "queued")]);
+		expect(await usedToday()).toBe(limit);
 		expect(answers.map((x) => ({ isError: x.isError, messageId: x.value.messageId }))).toEqual([
 			{ isError: false, messageId: rows[0]?.id },
 			{ isError: false, messageId: rows[0]?.id },
@@ -449,7 +472,8 @@ describe("Two calls that arrive together at one below a cap", () => {
 		const from = await thread("race starter");
 		await thread("already running", { parentId: from, status: "running" });
 		const call = await toolClient(pl, from);
-		const { admitted, refused } = split(await Promise.all([call("pl_thread_start", startArgs("child-1")), call("pl_thread_start", startArgs("child-2"))]));
+		const answers = await Promise.all([call("pl_thread_start", startArgs("child-1")), call("pl_thread_start", startArgs("child-2"))]);
+		const { admitted, refused } = split(answers);
 		expect(admitted).toHaveLength(1);
 		expect(refused.map((x) => x.value)).toEqual([
 			{
@@ -459,5 +483,6 @@ describe("Two calls that arrive together at one below a cap", () => {
 			},
 		]);
 		expect(await (await pl.prisma()).investigation.count({ where: { parentId: from } })).toBe(2);
+		await expectStarted(admitted[0]?.value.id as string, from, answers[0]?.isError ? "Child-2" : "Child-1");
 	});
 });

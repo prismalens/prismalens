@@ -154,6 +154,9 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				next: "Ask the user to keep this running.",
 			};
 		const limits = await this.limits();
+		// Worked out before the transaction, which holds the database's only write lock.
+		const why = cronScheduleError(input.schedule, now, limits.minGapMinutes);
+		const next = why ? null : nextFire(input.schedule, now);
 		// Counted and written in one transaction, so two creates at the limit admit only one.
 		return this.prisma.$transaction(async (tx) => {
 			const count = await tx.cronJob.count({
@@ -165,14 +168,12 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 					code: "limit_reached",
 					next: "Delete one with `pl_cron_delete`.",
 				};
-			const why = cronScheduleError(input.schedule, now, limits.minGapMinutes);
 			if (why)
 				return {
 					error: why,
 					code: "invalid_input",
 					next: `Pass five cron fields in the host's time zone, at least ${limits.minGapMinutes} minutes apart.`,
 				};
-			const next = nextFire(input.schedule, now);
 			if (!next)
 				return {
 					error: "This cron expression never runs.",

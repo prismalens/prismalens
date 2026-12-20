@@ -2090,12 +2090,24 @@ describe("PrSubscriptionsService (ScenarioApp with SQLite)", () => {
 			line(threadId, 1, { kind: "message_queued", messageId: carrier, delivers: [wakeId] }),
 			line(threadId, 2, { kind: "operator_message", label: null, messageId: carrier, delivered: true }),
 		]);
-		if (folded)
-			expect(
-				(await prisma.investigationEvent.updateMany({ where: { investigationId: threadId, seq: 2 }, data: { foldedBy: "rewind-1" } })).count,
-			).toBe(1);
+		expect(
+			(await prisma.investigationEvent.updateMany({ where: { investigationId: threadId, seq: 2 }, data: { foldedBy: folded ? "rewind-1" : null } })).count,
+		).toBe(1);
 
 		expect(await (await pl.sessions()).wakeSeen(threadId, wakeId)).toBe(answer);
+	});
+
+	it("a read by kind leaves out an event that only names the kind inside a tool call's arguments", async () => {
+		const threadId = await createThread(await pl.prisma(), "nested kind");
+		const investigations = pl["app"]!.get(InvestigationsService);
+		const step = line(threadId, 1, {
+			kind: "agent_step",
+			label: null,
+			toolCalls: [{ toolCallId: "call-1", name: "note", args: { kind: "operator_message" } }],
+		});
+		await investigations.appendEvents(threadId, [step, line(threadId, 2, { kind: "operator_message", label: null, delivered: true })]);
+		expect((await investigations.allEvents(threadId)).map((e) => e.kind)).toEqual(["agent_step", "operator_message"]);
+		expect((await investigations.allEvents(threadId, ["operator_message"])).map((e) => e.kind)).toEqual(["operator_message"]);
 	});
 
 	it("wakeSeen loads only the visible operator_message and message_queued rows", async () => {

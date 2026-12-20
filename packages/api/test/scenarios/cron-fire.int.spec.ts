@@ -116,7 +116,15 @@ describe("Cron job limit", () => {
 			expect(answers.filter((x) => x.isError).map((x) => x.value)).toEqual([
 				{ error: "limit_reached", message: "This thread already has 2 cron jobs, its limit.", next: "Delete one with `pl_cron_delete`." },
 			]);
-			expect(await prisma.cronJob.count({ where: { investigationId: id } })).toBe(2);
+			const made = answers.find((x) => !x.isError)?.value.name as string;
+			expect(["second", "third"]).toContain(made);
+			const jobs = await prisma.cronJob.findMany({
+				where: { investigationId: id },
+				orderBy: { name: "asc" },
+				select: { name: true, schedule: true, prompt: true, recurring: true },
+			});
+			const sent = { schedule: "0 0 * * *", prompt: "Check memory", recurring: true };
+			expect(jobs).toEqual([{ name: "first", ...sent }, { name: made, ...sent }]);
 		} finally {
 			if (before) await prisma.setting.update({ where: { key: "threads.list" }, data: { value: before.value } });
 			else await prisma.setting.delete({ where: { key: "threads.list" } });

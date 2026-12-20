@@ -1116,7 +1116,9 @@ export class InvestigationsService {
 			const obj = safeParseJsonObject(row.event);
 			const parsed = obj ? CanonicalEventSchema.safeParse(obj) : null;
 			if (parsed?.success) {
-				events.push(parsed.data);
+				// The text match also finds a kind nested in a tool call's arguments.
+				if (!kinds || kinds.includes(parsed.data.kind))
+					events.push(parsed.data);
 			} else {
 				this.logger.warn(
 					`Dropped corrupt durable event row ${row.id} for investigation ${investigationId}`,
