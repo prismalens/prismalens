@@ -751,10 +751,13 @@ describe("probeHarness reading one model's options", () => {
 
 	const SWITCHED = ["initialize", "session/new", "session/set_config_option"];
 
-	it("switches to the asked model after session/new, reads its options and sends no prompt, leaving the agent's own model in the result", async () => {
+	it("switches to the asked model, reads its options, switches back and sends no prompt, leaving the agent's own model in the result", async () => {
 		const { result, wire, methods } = await read("lab/b", TWO_MODELS);
-		expect(methods).toEqual(SWITCHED);
-		expect(wire[2]?.params).toEqual({ sessionId: "s1", configId: "model", value: "lab/b" });
+		expect(methods).toEqual([...SWITCHED, "session/set_config_option"]);
+		expect(wire.slice(2).map((m) => m.params)).toStrictEqual([
+			{ sessionId: "s1", configId: "model", value: "lab/b" },
+			{ sessionId: "s1", configId: "model", value: "lab/a" },
+		]);
 		expect(result.modelOptions).toEqual({
 			"lab/a": { options: [A] },
 			"lab/b": { options: [B] },
