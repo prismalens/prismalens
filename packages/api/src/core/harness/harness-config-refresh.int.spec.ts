@@ -121,6 +121,29 @@ describe("a Settings read after the agent's config file changed", () => {
 		expect(mocks.probeHarness).toHaveBeenCalledTimes(2);
 	});
 
+	it.each(["answers", "fails"])("says it is checking while the check is still reading its settings, until it %s", async (end) => {
+		const svc = host();
+		mocks.probeHarness.mockResolvedValueOnce(answer("old")).mockResolvedValueOnce(answer("new"));
+		await svc.check("codex");
+		const inner = svc as unknown as { probeInputs(inst: unknown): Promise<unknown> };
+		const read = inner.probeInputs.bind(svc);
+		const setup = held<void>();
+		vi.spyOn(inner, "probeInputs").mockImplementationOnce(async (inst) => {
+			await setup.promise;
+			if (end === "fails") throw new Error("settings unreadable");
+			return read(inst);
+		});
+		edit();
+		expect(await codex(svc)).toEqual({ source: "catalogue", ids: [], checking: true });
+		expect(mocks.probeHarness).toHaveBeenCalledTimes(1);
+		setup.settle();
+		const after =
+			end === "fails"
+				? { source: "catalogue", ids: [], checking: false }
+				: { source: "harness", ids: ["new"], checking: false };
+		await vi.waitFor(async () => expect(await codex(svc)).toEqual(after));
+	});
+
 	it("drops the old list when the check after the edit got no answer", async () => {
 		const svc = host();
 		mocks.probeHarness.mockResolvedValueOnce(answer("old")).mockResolvedValue(silent);
