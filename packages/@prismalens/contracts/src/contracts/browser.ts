@@ -16,6 +16,7 @@ import {
 	BrowserTabRefSchema,
 	BrowserTabSchema,
 	BrowserThreadSchema,
+	BrowserWatchInputSchema,
 } from "../schemas/browser.js";
 
 const route = (
@@ -36,7 +37,7 @@ export const browserContract = {
 		"/threads/{id}/browser/{tab}/stream",
 		"Watch a browser tab",
 	)
-		.input(BrowserTabRefSchema)
+		.input(BrowserWatchInputSchema)
 		.output(eventIterator(BrowserStreamEventSchema)),
 
 	/** POST /threads/:id/browser — the user opens a tab. Owner only. */

@@ -28,6 +28,7 @@ import { fail, type ToolOutcome } from "@prismalens/integrations/harness";
 import { Logger } from "@prismalens/logger";
 import type { BrowserContext, CDPSession, Page } from "playwright-core";
 import * as clock from "../../core/clock.js";
+import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	RUNS_IN_FLIGHT,
@@ -63,6 +64,10 @@ const LOAD_MS = 15_000;
 const IDLE_MS = 10 * 60_000;
 /** Entries each tab keeps of its console and of its requests, since its last page load. */
 const LOG_ENTRIES = 500;
+/** Whether a tab an agent opens is shown when it does not say. */
+const SHOW_BY_DEFAULT = false;
+/** How long a tab asked to show may take to appear before the agent hears that it did not. */
+const SHOWN_WITHIN_MS = 1_500;
 /** The profile lives here unless a test names another. */
 export const BROWSER_PROFILE_DIR = Symbol("BROWSER_PROFILE_DIR");
 
@@ -95,6 +100,10 @@ interface Tab {
 	abort: AbortController;
 	queue: Promise<unknown>;
 	listeners: Set<(e: BrowserStreamEvent) => void>;
+	/** Watchers that want frames: the screencast runs for these alone. */
+	framed: number;
+	/** Called when the first watcher arrives, while an agent waits to hear it is shown. */
+	onWatched: (() => void) | null;
 	cast: CDPSession | null;
 	/** Set when the desktop's window holds the page; it never changes (#1411). */
 	guest: {
@@ -178,6 +187,9 @@ export class BrowserHostService implements OnModuleDestroy {
 	private serial = 0;
 	/** The pane's last size per thread: a tab the agent opens later starts at it. */
 	private readonly sizes = new Map<string, { width: number; height: number }>();
+	/** Each thread's last ask to show a tab. */
+	private readonly shows = new Map<string, { tab: string; serial: number }>();
+	private showSerial = 0;
 	private idle: ReturnType<typeof setTimeout> | undefined;
 	private readonly profileDir: string;
 	/** Threads whose desktop tab went away under them, until their agent is told once. */
@@ -323,7 +335,11 @@ export class BrowserHostService implements OnModuleDestroy {
 			generation: tab.generation,
 			lastAction: tab.lastAction,
 			busy: tab.busy,
-			...(tab.guest ? { guest: tab.guest.state } : {}),
+			...(tab.guest
+				? { guest: tab.guest.state }
+				: this.desktop?.present
+					? { ownSignIns: true }
+					: {}),
 		};
 	}
 
@@ -337,6 +353,46 @@ export class BrowserHostService implements OnModuleDestroy {
 	currentTab(threadId: string): string | null {
 		const id = this.current.get(threadId);
 		return id && this.tabs.get(id)?.threadId === threadId ? id : null;
+	}
+
+	agentHasTab(threadId: string): boolean {
+		return [...this.tabs.values()].some(
+			(t) => t.threadId === threadId && t.owner === "agent",
+		);
+	}
+
+	/** The thread's last ask to show a tab that is still open. */
+	showAsked(threadId: string): { tab: string; serial: number } | null {
+		const ask = this.shows.get(threadId);
+		return ask && this.tabs.has(ask.tab) ? ask : null;
+	}
+
+	/** Asks any window already on the thread to show the tab; true once one does. */
+	private async show(tab: Tab, signal: AbortSignal): Promise<boolean> {
+		if (tab.listeners.size) {
+			// Another tab may be in front: the pane still moves to this one.
+			this.askToShow(tab);
+			return true;
+		}
+		const seen = new Promise<boolean>((resolve) => {
+			const done = (shown: boolean) => {
+				clock.clearTimeout(timer);
+				signal.removeEventListener("abort", no);
+				tab.onWatched = null;
+				resolve(shown);
+			};
+			const no = () => done(false);
+			const timer = clock.setTimeout(no, SHOWN_WITHIN_MS);
+			signal.addEventListener("abort", no, { once: true });
+			tab.onWatched = () => done(true);
+		});
+		this.askToShow(tab);
+		return seen;
+	}
+
+	private askToShow(tab: Tab): void {
+		this.shows.set(tab.threadId, { tab: tab.id, serial: ++this.showSerial });
+		liveChanges.noteTopic("browser");
 	}
 
 	private capRefusal(threadId: string): string | null {
@@ -390,7 +446,8 @@ export class BrowserHostService implements OnModuleDestroy {
 		const tab = await this.blank(parent.threadId, parent.owner);
 		if (!tab) return;
 		if (parent.owner === "agent") this.current.set(tab.threadId, tab.id);
-		this.goByUser(tab, url);
+		else if (parent.listeners.size) this.askToShow(tab);
+		void this.goByUser(tab, url);
 	}
 
 	/** Navigates outside the agent's connection, which the desktop refuses once the person has control. */
@@ -454,6 +511,8 @@ export class BrowserHostService implements OnModuleDestroy {
 			abort: new AbortController(),
 			queue: Promise.resolve(),
 			listeners: new Set(),
+			framed: 0,
+			onWatched: null,
 			cast: null,
 			guest: guest
 				? {
@@ -532,6 +591,7 @@ export class BrowserHostService implements OnModuleDestroy {
 		// A desktop tab ends with its own `gone`, which says why.
 		if (!guest) page.on("close", () => this.dropTab(tab));
 		this.touch();
+		liveChanges.noteTopic("browser");
 		return tab;
 	}
 
@@ -547,6 +607,7 @@ export class BrowserHostService implements OnModuleDestroy {
 		}
 		this.emit(tab, { kind: "closed" });
 		tab.listeners.clear();
+		liveChanges.noteTopic("browser");
 		this.touch();
 	}
 
@@ -560,6 +621,7 @@ export class BrowserHostService implements OnModuleDestroy {
 				const tab = this.track(page, parent.threadId, parent.owner);
 				// A page the agent's click opened is where it works next.
 				if (parent.owner === "agent") this.current.set(tab.threadId, tab.id);
+				else if (parent.listeners.size) this.askToShow(tab);
 			},
 			() => {},
 		);
@@ -576,6 +638,7 @@ export class BrowserHostService implements OnModuleDestroy {
 		if (owner === "human") this.unuse(tab);
 		else this.use(tab);
 		this.emit(tab, { kind: "tab", tab: this.view(tab) });
+		liveChanges.noteTopic("browser");
 	}
 
 	// Agent calls ------------------------------------------------------------
@@ -615,7 +678,7 @@ export class BrowserHostService implements OnModuleDestroy {
 						"You have no tab open.",
 						"Give pl_browser_navigate a URL to open one.",
 					);
-				return await this.open(threadId, c.to, signal);
+				return await this.open(threadId, c.to, signal, c.show);
 			}
 			const tab = this.own(threadId, c.tab);
 			if ("failure" in tab) return tab;
@@ -628,7 +691,17 @@ export class BrowserHostService implements OnModuleDestroy {
 					return await this.inLane(tab, signal, () => {
 						switch (c.tool) {
 							case "pl_browser_navigate":
-								return this.navigate(tab, c.to, signal);
+								return this.navigate(tab, c.to, signal).then(async (out) =>
+									c.show && "value" in out
+										? {
+												...out,
+												value: {
+													...(out.value as object),
+													shown: await this.show(tab, signal),
+												},
+											}
+										: out,
+								);
 							case "pl_browser_snapshot":
 								return this.snapshot(tab, signal);
 							case "pl_browser_screenshot":
@@ -734,7 +807,7 @@ export class BrowserHostService implements OnModuleDestroy {
 					"`open` needs a `url`.",
 					"Pass the page's http(s) URL.",
 				);
-			return this.open(threadId, c.url, signal);
+			return this.open(threadId, c.url, signal, c.show);
 		}
 		if (c.action !== "list") {
 			if (!c.tab)
@@ -750,8 +823,19 @@ export class BrowserHostService implements OnModuleDestroy {
 					`No tab ${c.tab} in this thread.`,
 					"Call pl_browser_tabs with action list to see the ids.",
 				);
-			if (c.action === "switch") this.current.set(threadId, tab.id);
-			else {
+			if (c.action === "show")
+				return {
+					value: {
+						tab: tab.id,
+						url: tab.page.url(),
+						title: tab.title,
+						shown: await this.show(tab, signal),
+					},
+				};
+			if (c.action === "switch") {
+				this.current.set(threadId, tab.id);
+				liveChanges.noteTopic("browser");
+			} else {
 				if (tab.owner !== "agent")
 					return fail(
 						"disabled",
@@ -771,6 +855,7 @@ export class BrowserHostService implements OnModuleDestroy {
 					title,
 					control: owner === "agent" ? "you" : "user",
 					...(id === current ? { current: true } : {}),
+					...(this.tabs.get(id)?.listeners.size ? { shown: true } : {}),
 				})),
 			},
 		};
@@ -780,6 +865,7 @@ export class BrowserHostService implements OnModuleDestroy {
 		threadId: string,
 		raw: string,
 		signal: AbortSignal,
+		show = SHOW_BY_DEFAULT,
 	): Promise<ToolOutcome> {
 		const url = agentUrl(raw);
 		if (!url)
@@ -810,18 +896,22 @@ export class BrowserHostService implements OnModuleDestroy {
 					);
 		this.current.set(threadId, tab.id);
 		this.use(tab);
+		const shown = show ? this.show(tab, signal) : null;
 		return this.inLane(tab, signal, () =>
-			this.doing(tab, `Opened ${pathOf(url.href)}`, () =>
-				this.goto(tab, url.href, signal),
-			),
+			this.doing(tab, `Opened ${pathOf(url.href)}`, async () => {
+				await this.load(tab, url.href, signal);
+				return this.landed(tab, {
+					shown: shown ? await shown : tab.listeners.size > 0,
+				});
+			}),
 		);
 	}
 
-	private async goto(
+	private async load(
 		tab: Tab,
 		href: string,
 		signal: AbortSignal,
-	): Promise<ToolOutcome> {
+	): Promise<void> {
 		const stop = this.stops(tab, signal);
 		await Promise.race([
 			tab.page
@@ -829,7 +919,6 @@ export class BrowserHostService implements OnModuleDestroy {
 				.catch(() => {}),
 			new Promise((r) => stop.addEventListener("abort", r, { once: true })),
 		]);
-		return this.landed(tab);
 	}
 
 	/** Where the tab is now. */
@@ -878,9 +967,10 @@ export class BrowserHostService implements OnModuleDestroy {
 				`Not an http or https address: ${to}`,
 				"Give a full http(s) URL.",
 			);
-		return this.doing(tab, `Went to ${pathOf(url.href)}`, () =>
-			this.goto(tab, url.href, signal),
-		);
+		return this.doing(tab, `Went to ${pathOf(url.href)}`, async () => {
+			await this.load(tab, url.href, signal);
+			return this.landed(tab);
+		});
 	}
 
 	private async snapshot(tab: Tab, signal: AbortSignal): Promise<ToolOutcome> {
@@ -1230,6 +1320,7 @@ export class BrowserHostService implements OnModuleDestroy {
 		threadId: string,
 		id: string,
 		signal?: AbortSignal,
+		frames = true,
 	): AsyncGenerator<BrowserStreamEvent> {
 		const tab = this.userTab(threadId, id);
 		const queue: BrowserStreamEvent[] = [];
@@ -1242,12 +1333,14 @@ export class BrowserHostService implements OnModuleDestroy {
 			wake?.();
 		};
 		tab.listeners.add(listener);
+		tab.onWatched?.();
+		if (frames) tab.framed++;
 		const stop = () => wake?.();
 		signal?.addEventListener("abort", stop, { once: true });
 		try {
-			await this.cast(tab).catch(() => {});
+			if (frames) await this.cast(tab).catch(() => {});
 			yield { kind: "tab", tab: this.view(tab) };
-			const first = await this.captureFrame(tab.page);
+			const first = frames ? await this.captureFrame(tab.page) : null;
 			if (first) yield first;
 			while (!signal?.aborted && this.tabs.has(tab.id)) {
 				if (!queue.length && !frame)
@@ -1262,13 +1355,13 @@ export class BrowserHostService implements OnModuleDestroy {
 				}
 				const f = frame as BrowserStreamEvent | null;
 				frame = null;
-				if (f) yield f;
+				if (f && frames) yield f;
 			}
 			if (!this.tabs.has(tab.id)) yield { kind: "closed" };
 		} finally {
 			signal?.removeEventListener("abort", stop);
 			tab.listeners.delete(listener);
-			if (!tab.listeners.size) await this.uncast(tab);
+			if (frames && --tab.framed === 0) await this.uncast(tab);
 		}
 	}
 

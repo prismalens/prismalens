@@ -7,6 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
+import { QueryBooleanSchema } from "./common.js";
 
 export const BROWSER_TABS_PER_THREAD = 8;
 export const BROWSER_TABS_PER_HOST = 32;
@@ -45,6 +46,8 @@ export const BrowserTabSchema = /* @__PURE__ */ lazySchema(() =>
 		busy: z.boolean(),
 		/** Set while the desktop app's window holds this tab as a live page; absent, it is streamed as frames. */
 		guest: BrowserGuestSchema.optional(),
+		/** A streamed tab beside the desktop app: its sign-ins are not the app window's. */
+		ownSignIns: z.boolean().optional(),
 	}),
 );
 export type BrowserTab = z.infer<typeof BrowserTabSchema>;
@@ -65,6 +68,12 @@ export const BrowserStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		tabs: z.array(BrowserTabSchema),
 		/** The tab the agent works in; its tools act here unless they name another. */
 		agentTab: z.string().nullable(),
+		/** The agent has a tab open; said on every device, which may not see the tabs themselves. */
+		agentOpen: z.boolean(),
+		/** The last ask to show a tab: a window already on this thread opens its pane when `serial` grows. */
+		show: z
+			.object({ tab: z.string(), serial: z.number().int().positive() })
+			.nullable(),
 	}),
 );
 export type BrowserStatus = z.infer<typeof BrowserStatusSchema>;
@@ -136,6 +145,10 @@ export const BrowserTabRefSchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string().min(1),
 		tab: z.string().min(1),
 	}),
+);
+/** `frames: false`: only the tab's state and what the agent does, for a window that holds the page itself. */
+export const BrowserWatchInputSchema = /* @__PURE__ */ lazySchema(() =>
+	BrowserTabRefSchema.extend({ frames: QueryBooleanSchema.optional() }),
 );
 
 export const BrowserOpenInputSchema = /* @__PURE__ */ lazySchema(() =>

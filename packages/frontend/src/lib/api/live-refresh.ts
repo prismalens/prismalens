@@ -140,6 +140,7 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 		orpc.services.key(),
 		orpc.threads.key(),
 	],
+	browser: () => [orpc.browser.status.key()],
 };
 
 export const ALL_TOPICS = Object.keys(KEYS_BY_TOPIC) as LiveTopic[];

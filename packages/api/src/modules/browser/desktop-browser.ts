@@ -97,6 +97,11 @@ export class DesktopBrowser implements OnModuleDestroy {
 		for (const tab of [...this.held.values()]) tab.gone();
 	}
 
+	/** The desktop app started this backend, whatever its window does now. */
+	get present(): boolean {
+		return this.channel !== null;
+	}
+
 	/** Its window can hold a new tab now. */
 	get ready(): boolean {
 		return this.window;

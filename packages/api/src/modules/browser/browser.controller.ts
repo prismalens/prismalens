@@ -48,6 +48,8 @@ export class BrowserController {
 						canDrive,
 						tabs: canDrive ? this.browser.threadTabs(input.id) : [],
 						agentTab: canDrive ? this.browser.currentTab(input.id) : null,
+						agentOpen: this.browser.agentHasTab(input.id),
+						show: canDrive ? this.browser.showAsked(input.id) : null,
 					};
 				},
 			),
@@ -62,6 +64,7 @@ export class BrowserController {
 						input.id,
 						input.tab,
 						context.request as Request,
+						input.frames ?? true,
 						signal,
 					);
 				},
@@ -139,6 +142,7 @@ export class BrowserController {
 		threadId: string,
 		tab: string,
 		request: Request,
+		frames: boolean,
 		signal?: AbortSignal,
 	) {
 		const stop = new AbortController();
@@ -153,7 +157,7 @@ export class BrowserController {
 		}, RECHECK_MS);
 		timer.unref?.();
 		try {
-			yield* this.browser.watch(threadId, tab, both);
+			yield* this.browser.watch(threadId, tab, both, frames);
 		} finally {
 			clock.clearInterval(timer);
 		}
