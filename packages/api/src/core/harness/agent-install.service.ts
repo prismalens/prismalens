@@ -20,7 +20,11 @@ import {
 	homePaths,
 	managedComponents,
 } from "@prismalens/config";
-import { factMismatches, HARNESS_REGISTRY } from "@prismalens/config/harness";
+import {
+	factMismatches,
+	HARNESS_REGISTRY,
+	type HarnessId,
+} from "@prismalens/config/harness";
 import {
 	type LaunchCopies,
 	resolveOnPath,
@@ -180,6 +184,8 @@ interface InstallOptions {
 	channels?: AgentChannels;
 	resolve?: (component: ComponentId, version: string) => Promise<Artifact>;
 	qualify: (staged: StagedAgent) => Promise<void>;
+	/** Settings → Agent → Binary path for an agent, when set. */
+	binaryPath?: (id: HarnessId) => Promise<string | undefined>;
 }
 
 const versionName = z.string().regex(/^\d(?:[\w.+-]*[\w+-])?$/);
@@ -525,12 +531,15 @@ export class AgentInstallService {
 		return readLaunchCopies(this.paths, this.entryCache);
 	}
 
-	/** The program a launch would pair this adapter with: the active managed copy, else PATH's. */
+	/** The program a launch would pair this adapter with: Binary path, managed copy, then PATH. */
 	private async companionOf(component: ComponentId) {
-		const row = Object.values(HARNESS_REGISTRY).find(
-			(item) => item.managed?.adapter === component,
+		const found = Object.entries(HARNESS_REGISTRY).find(
+			([, item]) => item.managed?.adapter === component,
 		);
-		if (!row?.managed || !row.companionBinary) return undefined;
+		const [id, row] = found ?? [];
+		if (!id || !row?.managed || !row.companionBinary) return undefined;
+		const configured = await this.options.binaryPath?.(id as HarnessId);
+		if (configured) return configured;
 		const copy = (await this.launchCopies())[row.managed.cli];
 		return copy?.entry ?? resolveOnPath(row.companionBinary) ?? undefined;
 	}

@@ -3,6 +3,7 @@
 
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
+import { ModuleRef } from "@nestjs/core";
 import { homePaths } from "@prismalens/config";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import { PrismaModule } from "../prisma/prisma.module.js";
@@ -37,12 +38,15 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 		},
 		{
 			provide: AgentInstallService,
-			inject: [AgentChannels],
-			useFactory: (channels: AgentChannels) =>
+			inject: [AgentChannels, ModuleRef],
+			useFactory: (channels: AgentChannels, modules: ModuleRef) =>
 				new AgentInstallService({
 					home: homePaths().home,
 					channels,
 					qualify: qualifyAgent,
+					// Looked up per call: HarnessService itself depends on this service.
+					binaryPath: async (id) =>
+						(await modules.get(HarnessService).getSettings()).binaryPaths?.[id],
 				}),
 		},
 		AgentInstanceService,

@@ -473,11 +473,19 @@ describe("install", () => {
 		});
 	});
 
+	// The order a launch pairs codex-acp with codex: Binary path setting, managed copy, PATH.
 	it.each([
-		["the active managed codex", true],
-		["no companion when codex is neither managed nor on PATH", false],
-	])("hands the codex-acp adapter %s as its companion", async (_name, managed) => {
-		vi.stubEnv("PATH", "");
+		["the Binary path setting, ahead of a managed and a PATH codex", true, true, "setting"],
+		["the active managed codex, ahead of a PATH codex", false, true, "managed"],
+		["the codex on PATH when nothing else is set", false, false, "path"],
+		["no companion when codex is neither set, managed nor on PATH", false, false, "none"],
+	] as const)("hands the codex-acp adapter %s as its companion", async (_name, setting, managed, want) => {
+		const pathDir = join(sandbox, "path-bin");
+		await mkdir(pathDir, { recursive: true });
+		const onPath = join(pathDir, `codex${EXE}`);
+		await writeFile(onPath, "codex", { mode: 0o755 });
+		vi.stubEnv("PATH", want === "none" ? "" : pathDir);
+		const configured = join(sandbox, "configured", `codex${EXE}`);
 		if (managed) {
 			await installCodex("0.172.0");
 			await installCodex("0.173.0");
@@ -487,10 +495,23 @@ describe("install", () => {
 		qualify.mockImplementation(async (s) => {
 			companion = s.component === "codex-acp" ? s.companion : companion;
 		});
-		await service().install("codex-acp", "2.16.1");
+		const svc = new AgentInstallService({
+			home,
+			resolve,
+			qualify,
+			binaryPath: async (id) => (setting && id === "codex" ? configured : undefined),
+		});
+		await svc.install("codex-acp", "2.16.1");
 
-		expect(companion).toBe(
-			managed ? bin("codex", "0.173.0", "vendor", "triple", "bin", `codex${EXE}`) : undefined,
+		// Windows matches the PATHEXT spelling (codex.EXE), and file names there ignore case.
+		const spelled = (p?: string) => (process.platform === "win32" ? p?.toLowerCase() : p);
+		expect(spelled(companion)).toBe(
+			spelled({
+				setting: configured,
+				managed: bin("codex", "0.173.0", "vendor", "triple", "bin", `codex${EXE}`),
+				path: onPath,
+				none: undefined,
+			}[want]),
 		);
 	});
 
