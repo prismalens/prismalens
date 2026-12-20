@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { CronService } from "../../src/modules/cron/cron.service.js";
 import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
+import { toolClient } from "./support/tool-client.js";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 1121 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -95,4 +96,38 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		expect(parsedEvent.text?.startsWith(`Scheduled: ${jobName}`)).toBe(true);
 		expect(parsedEvent.text).toBe(expectedFireText);
 	}, 90_000);
+});
+
+describe("Cron job limit", () => {
+	it("of two creates at one below the limit, one is made and the other refused", async () => {
+		const prisma = await pl.prisma();
+		const before = await prisma.setting.findUnique({ where: { key: "threads.list" } });
+		const value = JSON.stringify({ settleAfterDays: 3, cron: { jobs: 2 } });
+		await prisma.setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
+		try {
+			const { id } = await prisma.investigation.create({
+				data: { kind: "chat", status: "completed", harness: "claude-code", title: "Cron limit thread", lastTurnOutcome: "answered" },
+			});
+			const call = await toolClient(pl, id);
+			const create = (name: string) => call("pl_cron_create", { name, schedule: "0 0 * * *", prompt: "Check memory", recurring: true });
+			expect((await create("first")).isError).toBe(false);
+			const answers = await Promise.all([create("second"), create("third")]);
+			expect(answers.filter((x) => !x.isError)).toHaveLength(1);
+			expect(answers.filter((x) => x.isError).map((x) => x.value)).toEqual([
+				{ error: "limit_reached", message: "This thread already has 2 cron jobs, its limit.", next: "Delete one with `pl_cron_delete`." },
+			]);
+			const made = answers[0]?.isError ? "third" : "second";
+			expect(answers.find((x) => !x.isError)?.value.name).toBe(made);
+			const jobs = await prisma.cronJob.findMany({
+				where: { investigationId: id },
+				orderBy: { name: "asc" },
+				select: { name: true, schedule: true, prompt: true, recurring: true },
+			});
+			const sent = { schedule: "0 0 * * *", prompt: "Check memory", recurring: true };
+			expect(jobs).toEqual([{ name: "first", ...sent }, { name: made, ...sent }]);
+		} finally {
+			if (before) await prisma.setting.update({ where: { key: "threads.list" }, data: { value: before.value } });
+			else await prisma.setting.delete({ where: { key: "threads.list" } });
+		}
+	});
 });

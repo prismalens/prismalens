@@ -6,8 +6,6 @@ import { Implement, implement, ORPCError } from "@orpc/nest";
 import {
 	canIncidentAction,
 	canSetIncidentStatus,
-	EMPTY_MESSAGE,
-	hasMessage,
 	INCIDENT_ACTION_FROM,
 	INCIDENT_STATUS_SET_FROM,
 	incidentsContract,
@@ -39,7 +37,6 @@ import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
-import { ReferencesService } from "../references/references.service.js";
 import type { CreateIncidentDto, UpdateIncidentDto } from "./dto/index.js";
 import { IncidentsService, type MergeRefusal } from "./incidents.service.js";
 
@@ -134,7 +131,6 @@ export class IncidentsController {
 		private readonly integrationsService: IntegrationsService,
 		private readonly harnessService: HarnessService,
 		private readonly drafts: DraftsService,
-		private readonly references: ReferencesService,
 	) {}
 
 	@Implement(incidentsContract)
@@ -328,76 +324,6 @@ export class IncidentsController {
 							input.draftRev,
 						);
 
-					return {
-						incidentId: input.id,
-						investigationId: investigation.id,
-						jobId,
-						queued: jobId !== null,
-					};
-				},
-			),
-
-			// POST /incidents/:id/chat - A person's message starts a chat run (#673)
-			chat: implement(incidentsContract.chat).handler(
-				async ({ input, context: rpc }) => {
-					requireOperate(rpc.request);
-					const incident = await this.incidentsService.findById(input.id);
-					if (!incident) {
-						throw new ORPCError("NOT_FOUND", {
-							message: `Incident ${input.id} not found`,
-						});
-					}
-					refuseUnless("investigate", incident.status);
-					refuseIfMerged(incident);
-					if (!hasMessage(input))
-						throw new ORPCError("BAD_REQUEST", { message: EMPTY_MESSAGE });
-					const choice = await this.requireReadyHarness(runChoice(input));
-					const context = await this.references.compose(input, {
-						threadId: null,
-						scope: input.draftScope ?? `new:incident:${input.id}`,
-					});
-					const { investigation, created } = await this.investigationsService
-						.startOrGet({
-							incidentId: input.id,
-							afterResolve: isIncidentEnded(incident.status),
-							triggerType: "manual",
-							kind: "chat",
-							title: input.text.slice(0, 120),
-							accessLevel: input.accessLevel ?? null,
-						})
-						.catch((error: unknown) =>
-							this.rethrowRunStartError(error, input.id),
-						);
-					// Never hand the message to the live run silently (#673 review M7).
-					if (!created) {
-						const runs = await this.investigationsService.findByIncidentId(
-							input.id,
-						);
-						const n =
-							runs.length - runs.findIndex((r) => r.id === investigation.id);
-						throw new ORPCError("CONFLICT", {
-							message: `Run #${n} is working; message it or stop it`,
-							data: { liveInvestigationId: investigation.id },
-						});
-					}
-					const jobId = await this.enqueueRun(incident, investigation.id, {
-						kind: "chat",
-						...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
-						...choice,
-						chat: {
-							text: input.text,
-							...(context ? { context } : {}),
-						},
-					});
-					// Only a stored job is a sent message: a failed admission keeps the draft (#1024).
-					if (jobId) {
-						await this.references.cite(investigation.id, input);
-						await consumeAfterSend(
-							this.drafts,
-							input.draftScope,
-							input.draftRev,
-						);
-					}
 					return {
 						incidentId: input.id,
 						investigationId: investigation.id,

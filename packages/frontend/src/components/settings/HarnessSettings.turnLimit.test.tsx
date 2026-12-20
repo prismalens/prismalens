@@ -84,6 +84,7 @@ async function page(
 	const app = await renderWithApp(<HarnessSettings />, {
 		api: {
 			"agents.managed.status": { jobs: [], offer: null },
+			"agents.updates.list": { rows: [] },
 			"settings.harnesses.getHarnesses": {
 				harnesses: [] as HarnessStatus[],
 				selection: { harness: null },

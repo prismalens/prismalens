@@ -24,6 +24,7 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Pull request status and images from the git host | Settings, Sources | 2 |
 | Settings | Sidebar foot Settings; phone menu | 1 |
 | See and install an update | Sidebar foot Update ready, then About | 1 to 2 |
+| Update or roll back an agent PrismaLens installed | Settings, Agents, then the agent's Program section | 2 |
 | Terminal, theme | Sidebar foot buttons | 1 |
 | Hide or show the sidebar | Sidebar head button; page header Show | 1 |
 | Open a thread | Select its row to open `/threads/$id` | 1 |

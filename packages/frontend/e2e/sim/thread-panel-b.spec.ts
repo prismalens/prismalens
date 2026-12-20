@@ -10,7 +10,7 @@ import { readSim } from "../bar/bar";
 
 /**
  * #1176 PR B's proof (spec §8.3) on a packed sim with the PR checks fixture: the open-with
- * split, project scripts, the detached branch row and its action, the incident panel toggle,
+ * split, project scripts, the detached branch row and its action,
  * phone width, and no render loop after a send. Each state is screenshotted.
  */
 const SIM_DIR = resolve(process.env.BAR_SIM_DIR ?? "../../.sim");
@@ -61,7 +61,7 @@ interface Ctx {
 }
 type Editors = { editors: { id: string; label: string }[] };
 
-const fixture = { thread: "", incidentThread: "", incident: "", project: "" };
+const fixture = { thread: "", project: "" };
 
 test.beforeAll(async ({ browser }) => {
 	mkdirSync(SHOTS, { recursive: true });
@@ -69,24 +69,19 @@ test.beforeAll(async ({ browser }) => {
 	const list = await api<{
 		data: { id: string; title: string | null; incidentId: string | null }[];
 	}>(page, `${THREAD_RECORDS_PATH}?limit=100`);
-	const incidents = await api<{ data: { id: string; title: string }[] }>(
-		page,
-		"/incidents?limit=100",
-	);
 	const thread = list.data.find((r) => r.title === "Fix the slow orders query");
-	const incident = incidents.data.find(
-		(i) => i.title === "Checkout 502s after the orders index was dropped",
+	const standalone = list.data.find(
+		(r) =>
+			r.title === "Checkout 502s after the orders index was dropped" &&
+			r.incidentId === null,
 	);
-	const incidentThread = list.data.find((r) => r.incidentId === incident?.id);
 	expect(thread?.id, "the PR checks fixture's project thread").toMatch(
 		/^[0-9a-f-]{36}$/,
 	);
-	expect(incidentThread?.id, "the fixture's incident thread").toMatch(
+	expect(standalone?.id, "the fixture's standalone chat").toMatch(
 		/^[0-9a-f-]{36}$/,
 	);
 	fixture.thread = thread?.id ?? "";
-	fixture.incidentThread = incidentThread?.id ?? "";
-	fixture.incident = incident?.id ?? "";
 	const ctx = await api<Ctx>(page, `/threads/${fixture.thread}/context`);
 	fixture.project = ctx.project?.id ?? "";
 	// A rerun starts from the fixture's one stored script.

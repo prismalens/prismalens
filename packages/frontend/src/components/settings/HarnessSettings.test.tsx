@@ -88,9 +88,18 @@ const { stageSpy, checkHarnessSpy } = vi.hoisted(() => ({
 	checkHarnessSpy: vi.fn(async () => ({})),
 }));
 
-const managed = vi.hoisted(() => ({ jobs: [] as unknown[] }));
+const managed = vi.hoisted(() => ({
+	jobs: [] as unknown[],
+	rows: [] as unknown[],
+	failed: false,
+	refetch: vi.fn(),
+}));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
 	useManagedJobs: () => managed.jobs,
+	useAgentUpdates: () =>
+		managed.failed
+			? { isError: true, refetch: managed.refetch }
+			: { data: { rows: managed.rows } },
 }));
 
 // Its rows have their own tests.
@@ -905,5 +914,50 @@ describe("HarnessSettings Update all (#1180)", () => {
 		expect(
 			container.querySelector('[data-testid="agents-update-all"]'),
 		).toBeNull();
+	});
+});
+
+describe("HarnessSettings update mark", () => {
+	afterEach(() => {
+		managed.rows = [];
+	});
+
+	it("marks the agent with an update, not the one that can only roll back", async () => {
+		managed.rows = [
+			{ agent: "opencode", target: "cli", update: { version: "1.3.0" } },
+			{
+				agent: "claude-code",
+				target: "cli",
+				update: null,
+				rollback: { active: "2.0.0", previous: "1.9.0" },
+			},
+		];
+		await act(async () => root.render(<HarnessSettings />));
+		expect(
+			Array.from(
+				container.querySelectorAll('[data-testid^="harness-update-"]'),
+				(mark) => [mark.getAttribute("data-testid"), mark.textContent],
+			),
+		).toEqual([["harness-update-opencode", "Update available"]]);
+	});
+});
+
+describe("HarnessSettings failed update check", () => {
+	afterEach(() => {
+		managed.failed = false;
+	});
+
+	it("says so, with a Retry that reads the list again", async () => {
+		managed.failed = true;
+		managed.refetch.mockReset();
+		await act(async () => root.render(<HarnessSettings />));
+		const line = container.querySelector(
+			'[data-testid="harness-updates-error"]',
+		);
+		expect(line?.textContent).toBe("Couldn't check for agent updates. Retry");
+		const retry = line?.querySelector("button");
+		expect(retry?.textContent).toBe("Retry");
+		await act(async () => retry?.click());
+		expect(managed.refetch.mock.calls).toEqual([[]]);
 	});
 });
