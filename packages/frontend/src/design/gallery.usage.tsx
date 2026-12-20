@@ -242,6 +242,7 @@ function panel(
 	data: UsageSummary,
 	limits: UsageLimits = LIMITS,
 	waiting: WaitingThread[] = [],
+	reading?: readonly string[],
 ) {
 	return (
 		<UsagePanel
@@ -255,6 +256,8 @@ function panel(
 			limits={{ status: "ready", data: limits }}
 			now={NOW}
 			waiting={waiting}
+			onRefresh={noop}
+			{...(reading ? { reading } : {})}
 		/>
 	);
 }
@@ -284,6 +287,11 @@ export const usageGallery: GallerySection[] = [
 		id: "usage-limits",
 		title: "Usage: limits, one agent reports none",
 		render: () => panel("limits", WITH_DATA),
+	},
+	{
+		id: "usage-limits-reading",
+		title: "Usage: limits while Refresh reads Claude Code",
+		render: () => panel("limits", WITH_DATA, LIMITS, [], ["claude-code"]),
 	},
 	{
 		id: "usage-limits-hot",

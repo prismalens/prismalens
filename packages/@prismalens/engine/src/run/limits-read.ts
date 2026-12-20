@@ -95,8 +95,8 @@ export async function readLimits(
 }
 
 /**
- * A read on the run env a check of `agent` plans, in a scratch folder: the agent's own CLI
- * from Settings or PATH, never a copy PrismaLens ships. Null when that CLI is not found.
+ * A read on the run env a check of `agent` plans, in a scratch folder, with the copy `launch`
+ * picks as a run would; without one, the CLI from Settings or PATH. Null when none is found.
  */
 export async function readAgentLimits(
 	agent: HarnessId,

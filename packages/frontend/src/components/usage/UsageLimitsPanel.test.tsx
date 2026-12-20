@@ -144,6 +144,48 @@ describe("UsageLimitsPanel limit reads on open (#1180)", () => {
 	});
 });
 
+describe("UsageLimitsPanel Refresh", () => {
+	it("reads an agent on Refresh even when its read is fresh, and offers none for an agent with no read", async () => {
+		let settle = () => {};
+		readLimits.mockImplementationOnce(
+			(input) =>
+				new Promise((r) => {
+					settle = () => r({ agent: input.agent, windows: [] });
+				}),
+		);
+		await render(
+			{
+				agents: [
+					{
+						agent: "claude-code",
+						windows: [],
+						empty: "no-run-yet",
+						checkedAt: ago(1),
+					},
+					{ agent: "opencode", windows: [], empty: "not-reported" },
+				],
+			},
+			true,
+		);
+		expect(readLimits).not.toHaveBeenCalled();
+		expect(
+			container.querySelector('[data-testid="limits-refresh-opencode"]'),
+		).toBe(null);
+		const button = container.querySelector<HTMLButtonElement>(
+			'[data-testid="limits-refresh-claude-code"]',
+		);
+		expect(button?.textContent).toBe("Refresh");
+		await act(async () => button?.click());
+		expect(readLimits.mock.calls.map((c) => c[0])).toEqual([
+			{ agent: "claude-code" },
+		]);
+		expect(text("limits-refresh-claude-code")).toBe("Reading…");
+		expect(button?.disabled).toBe(true);
+		await act(async () => settle());
+		expect(text("limits-refresh-claude-code")).toBe("Refresh");
+	});
+});
+
 describe("AgentLimitsRow (#1180)", () => {
 	it("shows the agent's Checked time and reads it again when its read is old", async () => {
 		served = {

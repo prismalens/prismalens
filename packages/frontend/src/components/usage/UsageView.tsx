@@ -76,6 +76,8 @@ export function UsagePanel({
 	now,
 	waiting,
 	readOnOpen = false,
+	onRefresh,
+	reading,
 	prices,
 }: {
 	range: UsageRange;
@@ -92,6 +94,9 @@ export function UsagePanel({
 	waiting?: readonly WaitingThread[];
 	/** The live view reads limits again on open (#1180); the gallery does not. */
 	readOnOpen?: boolean;
+	/** The gallery's stand-in for the live view's Refresh, and the agents shown reading. */
+	onRefresh?: (agent: string) => void;
+	reading?: readonly string[];
 	/** Settings → Usage → Prices under the Cost tab, drawn by the live view. */
 	prices?: ReactNode;
 }) {
@@ -172,6 +177,8 @@ export function UsagePanel({
 									now={now}
 									waiting={waiting}
 									readOnOpen={readOnOpen}
+									{...(onRefresh ? { onRefresh } : {})}
+									{...(reading ? { reading } : {})}
 								/>
 							)}
 						</Loaded>
