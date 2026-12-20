@@ -209,10 +209,10 @@ try {
 	console.log("ok: paste reaches the page");
 	await until(
 		async () => (await owner()) === "human",
-		"the key to take control",
+		"the input to take control",
 		10_000,
 	);
-	console.log("ok: the person's key took control");
+	console.log("ok: the person's input took control");
 
 	assert.equal(
 		(await api("POST", `/${tab}/control`, { to: "agent" })).owner,

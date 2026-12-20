@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type BrowserWindow, clipboard, webContents } from "electron";
+import {
+	type BrowserWindow,
+	clipboard,
+	type WebContents,
+	webContents,
+} from "electron";
 import type { SmokeCommand } from "./smoke-control.js";
 
 type BrowserCommand = Extract<
@@ -46,7 +51,21 @@ export async function runBrowserSmoke(
 	clipboard.writeText(command.text);
 	page.sendInputEvent({ type: "keyDown", keyCode: "V", modifiers: [MARK] });
 	page.sendInputEvent({ type: "keyUp", keyCode: "V", modifiers: [MARK] });
-	// On macOS the shortcut is the Edit menu's, which a synthetic key does not reach.
-	if (process.platform === "darwin") page.paste();
+	if (process.platform === "darwin") await pasteFromMenu(page);
 	return null;
+}
+
+/** On macOS the shortcut is the Edit menu's, which pastes in the page that has the focus: a press gives it. */
+async function pasteFromMenu(page: WebContents): Promise<void> {
+	const { x, y } = await page.executeJavaScript(
+		"(() => { const r = document.activeElement.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()",
+	);
+	const press = { x, y, button: "left", clickCount: 1 } as const;
+	page.sendInputEvent({ type: "mouseDown", ...press });
+	page.sendInputEvent({ type: "mouseUp", ...press });
+	const end = Date.now() + 5_000;
+	while (!page.focusedFrame && Date.now() < end)
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	if (!page.focusedFrame) throw new Error("The pressed page took no focus");
+	page.paste();
 }
