@@ -28,12 +28,12 @@ import {
 	useRetryNow,
 	useSetAutoResume,
 } from "@/lib/api/hooks/use-session-orpc";
-import { signInCommand } from "@/lib/failure-words";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
 import { accountLink, stopMode, stopStrip } from "@/lib/provider-stop";
 import { notResumedReason } from "@/lib/restart";
 import { stopCause } from "@/lib/stop-causes";
+import { threadLogin } from "@/lib/thread-login";
 import { DOCK_ORDER, type LaneSlots, type SlotContext } from "./types";
 
 // Docks the thread shows over its box load when one is drawn (#1101 category 12); the
@@ -70,7 +70,7 @@ const SKIP_UNDO_MS = 5_000;
 export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const { threadId, live } = ctx;
 	const inv = useInvestigation(threadId ?? "").data;
-	const { harnesses } = useAgentChoice();
+	const { harnesses, instances } = useAgentChoice();
 	const navigate = useNavigate();
 	const autoResume = useSetAutoResume(threadId ?? "");
 	const retry = useRetryNow(threadId ?? "");
@@ -172,7 +172,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const interruptedDock = interrupted && inv && (
 		<InterruptedDock
 			cause={inv.cut?.cause}
-			signIn={signInCommand(agent?.loginHint)}
+			signIn={threadLogin(agent, instances, inv.agentInstance)}
 			notResumed={notResumedReason(inv.error)}
 			pending={resume.isPending}
 			skipping={skipping}

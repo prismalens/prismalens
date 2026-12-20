@@ -17,13 +17,10 @@ import {
 	useStreamStatus,
 } from "@/lib/api/live-refresh";
 import { failureSentence } from "@/lib/failure-sentence";
-import {
-	failureWords,
-	protocolRefusal,
-	signInCommand,
-} from "@/lib/failure-words";
+import { failureWords, protocolRefusal } from "@/lib/failure-words";
 import { formatClock } from "@/lib/format-time";
 import { stopCause } from "@/lib/stop-causes";
+import type { ThreadLogin } from "@/lib/thread-login";
 import { SignInButton } from "./SignInButton";
 
 /**
@@ -43,8 +40,8 @@ export function InterruptedDock({
 }: {
 	/** What cut the turn (#1334 L3). */
 	cause?: InterruptCause;
-	/** The agent's sign-in command; a sign-in cut offers it before Resume. */
-	signIn?: string | null;
+	/** This thread's login; a sign-in cut offers it before Resume. */
+	signIn?: ThreadLogin | null;
 	/** Why the start did not resume it by itself. */
 	notResumed?: string | null;
 	onResume: () => void;
@@ -90,12 +87,12 @@ export function InterruptedDock({
 					<>
 						{cause === "sign_in" && signIn && (
 							<SignInButton
-								command={signIn}
+								login={signIn}
 								then="Resume"
 								trigger={(onClick) => (
 									<StripAction
 										onClick={onClick}
-										title={`Run ${signIn}, then Resume`}
+										title={`Run ${signIn.command}, then Resume`}
 										testId="interrupted-dock-sign-in"
 									>
 										Sign in
@@ -226,8 +223,8 @@ export function FailedDock({
 	onRetry?: () => void;
 	retryHint?: string;
 	pending?: boolean;
-	/** A signed-out agent's sign-in command: Sign in opens the terminal to run it (#1101 cat 23). */
-	signIn?: string | null;
+	/** A signed-out thread's login: Sign in stages its command in the terminal (#1101 cat 23). */
+	signIn?: ThreadLogin | null;
 }) {
 	const refusal =
 		agent && protocolRefusal(agent, error, runVersion, adapterPath);
@@ -267,11 +264,11 @@ export function FailedDock({
 						<>
 							{signIn && (
 								<SignInButton
-									command={signIn}
+									login={signIn}
 									trigger={(onClick) => (
 										<StripAction
 											onClick={onClick}
-											title={`Run ${signIn}, then Retry`}
+											title={`Run ${signIn.command}, then Retry`}
 											testId="failed-dock-sign-in"
 										>
 											Sign in
@@ -331,12 +328,12 @@ export function ScheduledFailedDock({
 	);
 }
 
-/** The agent's sign-in command when signing in is what fixes this error; null otherwise. */
+/** The thread's login when signing in is what fixes this error; null otherwise. */
 export function signInOf(
 	error: string | null | undefined,
-	hint: string | undefined,
-): string | null {
-	return error && failureWords(error).signIn ? signInCommand(hint) : null;
+	login: ThreadLogin | null,
+): ThreadLogin | null {
+	return error && failureWords(error).signIn ? login : null;
 }
 
 /** The failed dock's one line, always: the strip carries the cause even when the transcript also says it (#1101). */

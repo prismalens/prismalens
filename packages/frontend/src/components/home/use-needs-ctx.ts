@@ -8,10 +8,12 @@ import { causeOf, stopOf } from "@/components/home/needs-cause";
 import { agentFacts } from "@/lib/agent-facts";
 import { useResumeInvestigation } from "@/lib/api/hooks/use-investigations-orpc";
 import { useRetryNow } from "@/lib/api/hooks/use-session-orpc";
+import { useHarnesses } from "@/lib/api/hooks/use-settings-orpc";
 import { signInCommand } from "@/lib/failure-words";
 import { accountLink } from "@/lib/provider-stop";
 import { stopCause } from "@/lib/stop-causes";
 import type { ListNode } from "@/lib/thread-list";
+import { threadLogin } from "@/lib/thread-login";
 import { threadLink } from "@/lib/thread-rows";
 
 /** The context a card's registered fix actions run with. */
@@ -21,13 +23,21 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 	const resume = useResumeInvestigation();
 	const t = node.thread;
 	const cause = causeOf(node);
+	// Only an isolated login needs the list: its command names its own folder.
+	const harnesses = useHarnesses(cause === "sign_in" && !!t.agentInstance);
 	const stop = stopOf(node);
 	const view = stop ? stopCause(stop) : null;
 	const link = view?.account
 		? accountLink(t.harness, view.account.page, t.model)
 		: null;
 	const url = link?.url ?? null;
-	const command = signInCommand(agentFacts(t.harness)?.loginHint);
+	const command = t.agentInstance
+		? (threadLogin(
+				harnesses.data?.harnesses.find((h) => h.id === t.harness),
+				harnesses.data?.instances,
+				t.agentInstance,
+			)?.command ?? null)
+		: signInCommand(agentFacts(t.harness)?.loginHint);
 	return {
 		answer,
 		updateKey: () =>

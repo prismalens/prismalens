@@ -2816,6 +2816,38 @@ describe("session lifecycle over a fake ACP harness (#1024)", () => {
 		expect(last).not.toHaveProperty("failure");
 	});
 
+	const authPromptError = (keyed: boolean, message: string) => {
+		const key = HARNESS_REGISTRY.opencode.providerKeys[0];
+		if (!key) throw new Error("OpenCode has no provider key");
+		const env = {
+			...process.env,
+			FAKE_ACP_MODE: "ok",
+			FAKE_PROMPT_ERROR: JSON.stringify({ code: -32000, message }),
+		};
+		for (const name of HARNESS_REGISTRY.opencode.providerKeys) delete env[name];
+		if (keyed) env[key] = "test-provider-key";
+		return collect("ok", { env }).then(({ events }) => events.at(-1));
+	};
+
+	it("a -32000 prompt error whose words do not say auth, with no key configured, ends as an error that names the sign-in, with no refused field (#1334 L6)", async () => {
+		const last = await authPromptError(false, "Your login lapsed");
+		expect(last).toMatchObject({ kind: "error", message: "Authentication required: Your login lapsed" });
+		expect(last).not.toHaveProperty("refused");
+		expect(last).not.toHaveProperty("failure");
+	});
+
+	it("a -32000 prompt error whose words do not say auth, with a key configured, ends as key_rejected, with no refused field (#1334 L6)", async () => {
+		const last = await authPromptError(true, "Your login lapsed");
+		expect(last).toMatchObject({ kind: "error", failure: { mode: "key_rejected" } });
+		expect(last).not.toHaveProperty("refused");
+	});
+
+	it("a -32000 \"Authentication required\" prompt error keeps its message unprefixed (#1334 L6)", async () => {
+		const last = await authPromptError(false, "Authentication required");
+		expect(last).toMatchObject({ kind: "error", message: "Authentication required" });
+		expect(last).not.toHaveProperty("refused");
+	});
+
 	it("compacts with the agent's own command before the message, between two boundary events", async () => {
 		const { events } = await collect("resume", {
 			// Claude Code's compact takes focus instructions; the registry says so.

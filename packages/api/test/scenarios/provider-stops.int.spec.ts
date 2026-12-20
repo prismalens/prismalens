@@ -143,22 +143,21 @@ describe("An agent that exits mid-turn (#1334 L3-05)", () => {
 		expect(promptsWith(EXIT_WARNING).filter((t) => t.includes(marker))).toEqual([]);
 	}, 31_000); // 10241 ms on ubuntu CI; 3x, rounded up to the second (#1154)
 
-	it("Given an agent that exits because it is not signed in, Then the run fails on its own words and is not continued as an agent exit", async () => {
+	it("Given an agent that exits because it is not signed in, Then the turn is cut for its sign-in and is not continued as an agent exit", async () => {
 		const marker = `Not signed in then exit ${Date.now()}`;
 		const id = await startThread("not-signed-in", marker);
 
-		const failed = await eventually(
+		const cut = await eventually(
 			() => row(id),
-			(r) => r.status === "failed" && r.liveTurn === null,
-			"the run to fail",
+			(r) => r.status === "failed" && r.liveTurn === null && r.cutTurnId !== null,
+			"the turn to be cut",
 			20_000,
 		);
 		// Give a wrongly started continuation the time it would take to open.
 		await new Promise((r) => setTimeout(r, 1_500));
 
-		expect(await row(id)).toMatchObject({ status: "failed", cutTurnId: null, cutCause: null });
-		expect(failed.error).toBe("harness exited early (code=1 signal=null): Not logged in. Run claude /login");
-		expect((await events(id)).filter((e) => e.kind === "run_interrupted")).toEqual([]);
+		expect(await row(id)).toMatchObject({ status: "failed", cutTurnId: cut.cutTurnId, cutCause: "sign_in" });
+		expect((await events(id)).filter((e) => e.kind === "run_interrupted").map((e) => e.reason)).toEqual(["sign_in"]);
 		expect(promptsWith(marker)).toHaveLength(1);
 	}, 31_000);
 
@@ -410,7 +409,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 		const again = await eventually(
 			() => row(initial.id),
-			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== cut.cutTurnId,
+			(r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId !== null && r.cutTurnId !== cut.cutTurnId,
 			"retried poison turn to settle",
 			20_000,
 		);

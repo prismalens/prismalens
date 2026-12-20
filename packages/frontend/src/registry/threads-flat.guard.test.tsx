@@ -36,6 +36,9 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useAnsweredHere: () => [],
 	useResumeInvestigation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock("@/lib/api/hooks/use-settings-orpc", () => ({
+	useHarnesses: () => ({ data: undefined }),
+}));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => ({ mutate: vi.fn(), isPending: false }),
 }));

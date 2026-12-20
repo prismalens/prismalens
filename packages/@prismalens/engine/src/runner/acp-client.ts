@@ -1322,9 +1322,15 @@ export class AcpSession {
 					!failure &&
 					err.code !== -32000 &&
 					err.code !== -32800;
+				// Every reader past here knows a sign-in by its words, so the code's meaning goes into them.
+				const signedOut =
+					err instanceof AcpRpcError &&
+					!failure &&
+					err.code === -32000 &&
+					!/authentication required|auth_required/i.test(said);
 				this.push({
 					kind: "error",
-					message: said,
+					message: signedOut ? `Authentication required: ${said}` : said,
 					...(failure ? { failure } : {}),
 					...(refused ? { refused: true as const } : {}),
 				});
