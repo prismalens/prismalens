@@ -271,6 +271,10 @@ Given(
 		const phone = await ctx.newPage();
 		await visit(phone, threadPath(chat(page).id));
 		await expect(phone.getByTestId("thread-page")).toBeVisible();
+		await expect(phone.getByTestId("composer-input")).toHaveAttribute(
+			"aria-label",
+			"Message the agent",
+		);
 		w(page).phone = phone;
 	},
 );
@@ -304,7 +308,7 @@ When("I press Stop on the laptop", async ({ page }) => {
 });
 
 Then(
-	'the phone\'s status line reads "Stopped by you" and its box reads "Message, then the agent name"',
+	'the phone\'s status line reads "Stopped by you" and its box reads "Reply"',
 	async ({ page }) => {
 		const phone = phoneOf(page);
 		await expect(phone.getByTestId("transcript")).toContainText(
@@ -312,7 +316,7 @@ Then(
 		);
 		await expect(phone.getByTestId("composer-input")).toHaveAttribute(
 			"aria-label",
-			/^Message /,
+			"Reply",
 		);
 		await phone.context().close();
 	},

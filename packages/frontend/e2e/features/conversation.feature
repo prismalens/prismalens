@@ -31,7 +31,7 @@ Feature: Messages and permissions
       When I send "Check the deploy diff" from the phone
       Then the laptop shows the message as "You" within 2 seconds
       When I press Stop on the laptop
-      Then the phone's status line reads "Stopped by you" and its box reads "Message, then the agent name"
+      Then the phone's status line reads "Stopped by you" and its box reads "Reply"
 
   Rule: Ask
     PrismaLens answers an ask by the run's permission level: at Ask always it waits for you.
