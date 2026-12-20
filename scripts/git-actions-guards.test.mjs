@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * X9a (spec-git-actions Ã‚Â§3, Ã‚Â§5): the app does the git work, once.
+ * X9a (spec-git-actions §3, §5): the app does the git work, once.
  *  1. An action that the app runs declares `executor: "app"` and never puts a message in the composer.
  *  2. Button and agent tool share one server operation, and only git-host-write.ts writes to the host.
  *  3. GitActionsService finds sign-ins through the credential service, with no sign-in path of its own.
@@ -86,7 +86,7 @@ export function actionsIn(file, text) {
 	return found;
 }
 
-/** Names in a `run` that put a message in the composer: `ask`, `composeÃ¢â‚¬Â¦`, however the context is reached. */
+/** Names in a `run` that put a message in the composer: `ask`, `compose…`, however the context is reached. */
 export function composerUses(run) {
 	const hits = [];
 	if (run)
@@ -196,7 +196,7 @@ for (const [file, entry] of [
 	});
 }
 
-/** Static text of a string or template literal, with each `${Ã¢â‚¬Â¦}` as `{}`. */
+/** Static text of a string or template literal, with each `${…}` as `{}`. */
 const staticText = (n) =>
 	ts.isStringLiteralLike(n)
 		? n.text
@@ -205,8 +205,8 @@ const staticText = (n) =>
 			: undefined;
 
 const WRITE_METHOD = /^(POST|PUT|PATCH)$/;
-// Open or merge a change request: POST Ã¢â‚¬Â¦/pulls, Ã¢â‚¬Â¦/merge_requests, Ã¢â‚¬Â¦/pulls/{n}/merge, Ã¢â‚¬Â¦/merge_requests/{n}/merge.
-// A reply (Ã¢â‚¬Â¦/comments, Ã¢â‚¬Â¦/notes) is another operation and is not matched.
+// Open or merge a change request: POST …/pulls, …/merge_requests, …/pulls/{n}/merge, …/merge_requests/{n}/merge.
+// A reply (…/comments, …/notes) is another operation and is not matched.
 const HOST_WRITE_PATH = /(^|\/)(pulls|merge_requests)(\/\{\})?(\/merge)?$/;
 
 // Cheap text prefilter: a file that names none of these cannot hold a write the scanner flags.
