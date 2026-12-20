@@ -165,3 +165,45 @@ describe("useManagedJobs (#1557)", () => {
 		await hook.unmount();
 	});
 });
+
+describe("useManagedInstall after a finished update", () => {
+	it("still offers the agent's install", async () => {
+		const done = { ...operation, target: "cli" as const };
+		api.status.mockImplementation(async (input: { agent?: string }) =>
+			input.agent
+				? { jobs: [], offer: { version: "1.3.0", source: "npm" } }
+				: {
+						jobs: [
+							{
+								...done,
+								phase: "finished",
+								outcome: {
+									...done,
+									kind: "agent-install",
+									destination: "agent-settings",
+									occurredAt: "2026-01-01T00:00:00.000Z",
+									result: "installed",
+								},
+							},
+						],
+						offer: null,
+					},
+		);
+		const hook = await renderHookWithApp(() => ({
+			jobs: useManagedJobs(),
+			install: useManagedInstall("opencode", true),
+		}));
+		await vi.waitFor(() =>
+			expect(hook.result.current.jobs.map((job) => job.id)).toEqual(["run"]),
+		);
+
+		await vi.waitFor(() =>
+			expect(hook.result.current.install.offer).toEqual({
+				version: "1.3.0",
+				source: "npm",
+			}),
+		);
+		expect(hook.result.current.install.job).toBeUndefined();
+		await hook.unmount();
+	});
+});

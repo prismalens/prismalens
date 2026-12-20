@@ -52,6 +52,7 @@ import { ThreadNamerService } from "./thread-namer.service.js";
 							source: s.agentSource?.[id],
 						};
 					},
+					ownVersions: (id) => modules.get(HarnessService).ownVersions(id),
 				}),
 		},
 		AgentInstanceService,

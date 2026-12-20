@@ -22,7 +22,6 @@ import {
 } from "./common.js";
 import { MessageContextShape } from "./composer.js";
 import { RunChoiceSchema, TurnCutSchema } from "./investigation.js";
-import { MESSAGE_TEXT_MAX } from "./investigation-values.js";
 import { ServiceSchema } from "./service.js";
 import { AccessLevelSchema } from "./settings.js";
 import {
@@ -291,14 +290,6 @@ export const InvestigateIncidentSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** A person's message that starts a chat run on the incident (#673). */
-export const ChatIncidentSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		text: z.string().trim().max(MESSAGE_TEXT_MAX),
-		...RunChoiceSchema.shape,
-		...MessageContextShape,
-	}),
-);
 export type InvestigateIncidentInput = z.infer<
 	typeof InvestigateIncidentSchema
 >;

@@ -637,6 +637,12 @@ const USES: Use[] = [
 		api: {
 			...agentApi(harness({ id: "opencode" })),
 			"agents.managed.status": { jobs: [], offer: null },
+			"agents.updates.list": { rows: [] },
+			"settings.about.get": {
+				checkForUpdates: true,
+				autoInstall: "off",
+				update: { available: false, latest: null },
+			},
 			"agents.managed.program": program,
 		},
 		route: "agents.managed.remove",

@@ -24,7 +24,7 @@ import { isWindowsMountPath, isWsl } from "./utils/wsl.js";
 // Re-exported so the union stays importable from the module that produces it,
 // even though it is now declared beside the registry.
 export type { HarnessSelectionFailure };
-export { shippedAdapter };
+export { shippedAdapter, shippedVersion };
 
 export function isOnPath(
 	bin: string,

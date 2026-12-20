@@ -14,17 +14,19 @@ An agent is a coding CLI the user already has, such as Claude Code, Codex or Ope
 
 **The environment is built in layers.** Who started the run decides the base environment—person-started threads inherit the user's environment minus PrismaLens's own secrets, while automated runs start from a safe floor plus the row's provider-key allowlist (never a wildcard); see [trust](08_trust.md). On top of that base, `launch.ts` layers the user's stored values, the row's own settings and the caller's overrides.
 
-**Sign-ins carry their terms.** Each sign-in method records what its vendor's terms allow, with the quoted clause and a link. Before a run starts, the app checks those terms against who started it: a person, a schedule or something automatic. `pnpm agent:terms` shows the answer for each agent, and `pnpm agent:terms check` fails when a quoted clause has changed at the source.
+**Sign-ins carry their terms.** Each sign-in method records what its vendor's terms allow, with the quoted clause and a link. Before a run starts, the app checks those terms against who started it: a person, a schedule or something automatic. `pnpm agent:terms check` fails when a quoted clause has changed at the source.
 
 **Isolated instances sign in on their own.** An agent instance can get its own home folder, so its credentials and config stay apart from the user's everyday setup. The row says which host variables never reach it and which version range isolation is known to hold for. Outside that range, the run is refused rather than run unisolated.
 
-**Readiness means "answers ACP".** The readiness check starts a session but never calls the model, so passing it doesn't prove the agent is signed in. Some agents only check credentials at their first turn.
+**Readiness means "answers ACP".** The check never calls the model, so passing it doesn't prove the agent is signed in: some agents only check credentials at their first turn.
+
+**An agent copy PrismaLens installed changes only between runs.** Updates follow the vendor's newest release unless our compatibility manifest rates it broken. The old copy stays for a rollback. An agent and its adapter change together when one needs the other.
 
 **The user's setup stays out of checks.** Health checks and "Clean profile" turn off the user's and the repository's hooks, plugins and MCP servers; PrismaLens's own tool server stays on.
 
 ## Adding an agent
 
-An agent is a launch row, a descriptor with a matching id, its `pin.json`, and the registry columns that store an agent id. Run `pnpm registry where agent` first; [registry.md](../contributing/registry.md) has the rules. Mode ids are the agent's own and change between versions, so names shown in the UI come from the last readiness check, never from a hand-kept list.
+An agent is a launch row, a descriptor with a matching id, its `pin.json`, and the registry columns that store an agent id. [registry.md](../contributing/registry.md) has the rules. Mode names shown in the UI come from the last readiness check, since ids change between versions.
 
 ## Names
 

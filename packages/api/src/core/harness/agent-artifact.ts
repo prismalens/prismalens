@@ -16,7 +16,7 @@ import { dirname, join, relative, resolve, win32 } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { getCACertificates } from "node:tls";
 import { createBrotliDecompress } from "node:zlib";
-import type { ManagedComponent } from "@prismalens/config";
+import type { ComponentId, ManagedComponent } from "@prismalens/config";
 import { networkSettings, readNpmConfig } from "@prismalens/config/npm-network";
 import pacote from "pacote";
 import { extract } from "tar";
@@ -105,6 +105,8 @@ export async function publicDownload(url: URL | string, signal?: AbortSignal) {
 }
 
 export class AgentInstallError extends Error {
+	/** The release that answered a failed check; for a pair, its adapter. */
+	release?: { component: ComponentId; version: string };
 	constructor(
 		readonly code:
 			| "integrity"

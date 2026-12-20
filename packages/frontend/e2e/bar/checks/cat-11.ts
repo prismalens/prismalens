@@ -3,6 +3,7 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
+import { startChat } from "../../steps/product";
 import { defineChecks, verdict } from "../bar";
 
 /** The hint opens on pointer movement after a delay, so hover and then nudge the pointer. */
@@ -158,27 +159,11 @@ export default defineChecks([
 			const fails: string[] = [];
 
 			// 1. Completed compaction with tokens before and after and focus instruction echoed
-			const made = await page.request.post("/api/incidents", {
-				data: { title: "Bar check 11.3 compaction", tags: ["chat"] },
-			});
-			if (!made.ok())
-				throw new Error(`create incident failed: ${await made.text()}`);
-			const { id: incidentId } = (await made.json()) as { id: string };
-
-			const started = await page.request.post(
-				`/api/incidents/${incidentId}/chat`,
-				{
-					data: {
-						text: "Investigate latency fake-session:compact",
-						harness: "claude-code",
-					},
-				},
+			const runId = await startChat(
+				page,
+				"Investigate latency fake-session:compact",
+				"claude-code",
 			);
-			if (!started.ok())
-				throw new Error(`start chat failed: ${await started.text()}`);
-			const { investigationId: runId } = (await started.json()) as {
-				investigationId: string;
-			};
 
 			await open(`/threads/${runId}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
@@ -232,23 +217,11 @@ export default defineChecks([
 			}
 
 			// 2. Failed compaction offers Retry
-			const madeFail = await page.request.post("/api/incidents", {
-				data: { title: "Bar check 11.3 failed compaction", tags: ["chat"] },
-			});
-			const { id: failIncId } = (await madeFail.json()) as { id: string };
-
-			const startedFail = await page.request.post(
-				`/api/incidents/${failIncId}/chat`,
-				{
-					data: {
-						text: "Investigate timeout fake-session:limit-follow-up",
-						harness: "claude-code",
-					},
-				},
+			const failRunId = await startChat(
+				page,
+				"Investigate timeout fake-session:limit-follow-up",
+				"claude-code",
 			);
-			const { investigationId: failRunId } = (await startedFail.json()) as {
-				investigationId: string;
-			};
 
 			await open(`/threads/${failRunId}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
@@ -327,27 +300,11 @@ export default defineChecks([
 			const fails: string[] = [];
 
 			// Create a thread with an agent that can compact (fake-session:compact)
-			const made = await page.request.post("/api/incidents", {
-				data: { title: "Bar check 11.5 context control", tags: ["chat"] },
-			});
-			if (!made.ok())
-				throw new Error(`create incident failed: ${await made.text()}`);
-			const { id: incidentId } = (await made.json()) as { id: string };
-
-			const started = await page.request.post(
-				`/api/incidents/${incidentId}/chat`,
-				{
-					data: {
-						text: "Investigate latency fake-session:compact",
-						harness: "claude-code",
-					},
-				},
+			const runId = await startChat(
+				page,
+				"Investigate latency fake-session:compact",
+				"claude-code",
 			);
-			if (!started.ok())
-				throw new Error(`start chat failed: ${await started.text()}`);
-			const { investigationId: runId } = (await started.json()) as {
-				investigationId: string;
-			};
 
 			await open(`/threads/${runId}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible({

@@ -3,6 +3,7 @@
 
 // Scenes use the product API. Historical alerts are attached to manual cases.
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import { threadPath } from "@prismalens/contracts/thread-paths";
 import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
 import { attachStoredEvent } from "./stack-rows";
@@ -57,6 +58,15 @@ async function json<T>(res: {
 }): Promise<T> {
 	if (!res.ok()) throw new Error(`${res.status()}: ${await res.text()}`);
 	return (await res.json()) as T;
+}
+
+export async function startChat(page: Page, text: string, harness?: string) {
+	const { investigationId } = await json<{ investigationId: string }>(
+		await page.request.post("/api/threads", {
+			data: { subject: { kind: "none" }, text, harness },
+		}),
+	);
+	return investigationId;
 }
 
 /** A service by name, made through the API when it does not exist yet. */
@@ -176,16 +186,17 @@ export async function detail(page: Page, id: string): Promise<Detail> {
 	return json<Detail>(await page.request.get(`/api/incidents/${id}`));
 }
 
-/** Waits until the incident's newest run satisfies `ok`. */
 export async function waitForRun(
 	page: Page,
 	id: string,
-	ok: (run: NonNullable<Detail["investigations"]>[number]) => boolean,
+	ok: (run: { status: string }) => boolean,
 	what: string,
 ) {
 	return waitFor(async () => {
-		const run = (await detail(page, id)).investigations?.[0];
-		return run && ok(run) ? run : undefined;
+		const run = await json<{ status: string }>(
+			await page.request.get(`/api${threadPath(id)}`),
+		);
+		return ok(run) ? run : undefined;
 	}, what);
 }
 

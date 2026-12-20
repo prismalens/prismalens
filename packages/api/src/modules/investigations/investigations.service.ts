@@ -1021,12 +1021,15 @@ export class InvestigationsService {
 		});
 	}
 
-	/** Every stored event of a run, in order. */
-	async allEvents(investigationId: string): Promise<CanonicalEvent[]> {
+	/** Every stored event of a run, in order; with `kinds`, only those are loaded. */
+	async allEvents(
+		investigationId: string,
+		kinds?: readonly CanonicalEvent["kind"][],
+	): Promise<CanonicalEvent[]> {
 		const all: CanonicalEvent[] = [];
 		let cursor: number | undefined;
 		do {
-			const page = await this.getEvents(investigationId, cursor, 1000);
+			const page = await this.getEvents(investigationId, cursor, 1000, kinds);
 			all.push(...page.events);
 			cursor = page.nextCursor ?? undefined;
 		} while (cursor !== undefined);
@@ -1037,11 +1040,16 @@ export class InvestigationsService {
 		investigationId: string,
 		cursor: number | undefined,
 		limit: number,
+		kinds?: readonly CanonicalEvent["kind"][],
 	): Promise<{ events: CanonicalEvent[]; nextCursor: number | null }> {
+		const ofKind = kinds
+			? { OR: kinds.map((k) => ({ event: { contains: `"kind":"${k}"` } })) }
+			: {};
 		const rows = await this.prisma.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
 				investigationId,
+				...ofKind,
 				...(cursor !== undefined ? { seq: { gt: cursor } } : {}),
 			},
 			orderBy: [{ seq: "asc" }, { branchId: "asc" }],
@@ -1058,7 +1066,12 @@ export class InvestigationsService {
 				// The whole fetch is one seq group wider than the limit: return the
 				// entire group rather than looping forever on the same cursor.
 				page = await this.prisma.investigationEvent.findMany({
-					where: { foldedBy: null, investigationId, seq: overflowSeq },
+					where: {
+						foldedBy: null,
+						investigationId,
+						seq: overflowSeq,
+						...ofKind,
+					},
 					orderBy: [{ branchId: "asc" }],
 				});
 			}
@@ -1070,7 +1083,9 @@ export class InvestigationsService {
 			const obj = safeParseJsonObject(row.event);
 			const parsed = obj ? CanonicalEventSchema.safeParse(obj) : null;
 			if (parsed?.success) {
-				events.push(parsed.data);
+				// The text match also finds a kind nested in a tool call's arguments.
+				if (!kinds || kinds.includes(parsed.data.kind))
+					events.push(parsed.data);
 			} else {
 				this.logger.warn(
 					`Dropped corrupt durable event row ${row.id} for investigation ${investigationId}`,
