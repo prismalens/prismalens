@@ -87,6 +87,7 @@ export const reviewObject = defineObject<
 /** Opens and focuses the thread's Reply box; the post itself is the box's button. */
 export const reviewReply = defineAction({
 	id: "review.reply",
+	feature: "pull-requests",
 	label: "Reply",
 	icon: Reply,
 	when: (f) => !!f.is?.open,
@@ -95,6 +96,7 @@ export const reviewReply = defineAction({
 
 export const reviewResolve = defineAction({
 	id: "review.resolve",
+	feature: "pull-requests",
 	label: (c: ReviewCtx) => (c.resolution?.resolved ? "Reopen" : "Resolve"),
 	icon: MessageSquare,
 	when: (f) => !!f.is?.canResolve,
@@ -104,6 +106,7 @@ export const reviewResolve = defineAction({
 
 export const reviewFixThread = defineAction({
 	id: "review.fixThread",
+	feature: "pull-requests",
 	label: "Fix in a new thread",
 	icon: Wrench,
 	when: (f) => !!f.is?.open,
@@ -113,6 +116,7 @@ export const reviewFixThread = defineAction({
 /** Only a thread on the PR's branch can push the fix it is asked for (#1176 D5). */
 export const reviewDraftFix = defineAction({
 	id: "review.draftFix",
+	feature: "pull-requests",
 	executor: "agent",
 	label: "Ask the agent to fix",
 	icon: MessageSquare,
@@ -121,6 +125,7 @@ export const reviewDraftFix = defineAction({
 });
 export const reviewEditFix = defineAction({
 	id: "review.editFix",
+	feature: "pull-requests",
 	executor: "agent",
 	label: "Edit first",
 	icon: MessageSquare,
@@ -130,6 +135,7 @@ export const reviewEditFix = defineAction({
 
 export const reviewOpenHost = defineAction({
 	id: "review.openHost",
+	feature: "pull-requests",
 	label: "Reply on the host",
 	icon: SquareArrowOutUpRight,
 	when: (f) => !!f.is?.hasUrl,
@@ -147,6 +153,7 @@ export const checkObject = defineObject<CheckCtx, CheckFact>("check");
 
 export const prOpenPanel = defineAction({
 	id: "pr.openPanel",
+	feature: "pull-requests",
 	label: "Open in the panel",
 	icon: PanelRight,
 	run: (c) => c.openPanel(),
@@ -154,6 +161,7 @@ export const prOpenPanel = defineAction({
 
 export const prDraftFix = defineAction({
 	id: "pr.draftFix",
+	feature: "pull-requests",
 	executor: "agent",
 	label: "Ask the agent to fix",
 	icon: MessageSquare,
@@ -162,6 +170,7 @@ export const prDraftFix = defineAction({
 });
 export const prEditFix = defineAction({
 	id: "pr.editFix",
+	feature: "pull-requests",
 	executor: "agent",
 	label: "Edit first",
 	icon: MessageSquare,
@@ -171,6 +180,7 @@ export const prEditFix = defineAction({
 
 export const prFixChecks = defineAction({
 	id: "pr.fixChecks",
+	feature: "pull-requests",
 	label: "Fix checks in a new thread",
 	icon: Wrench,
 	when: (f) => !!f.is?.failing,
@@ -179,6 +189,7 @@ export const prFixChecks = defineAction({
 
 export const prFixComments = defineAction({
 	id: "pr.fixComments",
+	feature: "pull-requests",
 	label: "Fix comments in a new thread",
 	icon: Wrench,
 	when: (f) => !!f.is?.comments,
@@ -187,6 +198,7 @@ export const prFixComments = defineAction({
 
 export const prOpenHost = defineAction({
 	id: "pr.openHost",
+	feature: "pull-requests",
 	label: "Open on the host",
 	icon: SquareArrowOutUpRight,
 	when: (f) => !!f.is?.hasUrl,
@@ -195,6 +207,7 @@ export const prOpenHost = defineAction({
 
 export const prCopyLink = defineAction({
 	id: "pr.copyLink",
+	feature: "pull-requests",
 	label: "Copy link",
 	icon: Link2,
 	when: (f) => !!f.is?.hasUrl,
@@ -203,6 +216,7 @@ export const prCopyLink = defineAction({
 
 export const prRefresh = defineAction({
 	id: "pr.refresh",
+	feature: "pull-requests",
 	label: "Refresh",
 	icon: RefreshCw,
 	when: (f) => !!f.is?.refreshable,
@@ -212,6 +226,7 @@ export const prRefresh = defineAction({
 
 export const checkToggleLog = defineAction({
 	id: "check.toggleLog",
+	feature: "pull-requests",
 	label: (c: CheckCtx) => (c.facts.is?.logOpen ? "Hide the log" : "Open log"),
 	icon: (c: CheckCtx) =>
 		c.facts.is?.logOpen ? ChevronsDownUp : ChevronsUpDown,
@@ -222,6 +237,7 @@ export const checkToggleLog = defineAction({
 /** Listed on every check, so the menu reads the same; only a failing one has something to fix. */
 export const checkFixThread = defineAction({
 	id: "check.fixThread",
+	feature: "pull-requests",
 	label: "Fix in a new thread",
 	icon: Wrench,
 	disabled: (f) =>
@@ -238,6 +254,7 @@ export const checkFixThread = defineAction({
 /** Only a thread on the PR's branch can push the fix it is asked for (#1176 D5). */
 export const checkDraftFix = defineAction({
 	id: "check.draftFix",
+	feature: "pull-requests",
 	executor: "agent",
 	label: "Ask the agent to fix",
 	icon: MessageSquare,
@@ -246,6 +263,7 @@ export const checkDraftFix = defineAction({
 });
 export const checkEditFix = defineAction({
 	id: "check.editFix",
+	feature: "pull-requests",
 	executor: "agent",
 	label: "Edit first",
 	icon: MessageSquare,
@@ -255,6 +273,7 @@ export const checkEditFix = defineAction({
 
 export const checkRerun = defineAction({
 	id: "check.rerun",
+	feature: "pull-requests",
 	label: "Re-run",
 	icon: RotateCw,
 	when: (f) => !!f.is?.failing && !!f.can?.rerunCheck,
@@ -272,6 +291,7 @@ export const checkRerun = defineAction({
 /** The whole log in the panel, so reading CI never sends the person to the host (#1101 parity). */
 export const checkFullLog = defineAction({
 	id: "check.fullLog",
+	feature: "pull-requests",
 	label: "Show the full log",
 	icon: ScrollText,
 	when: (f) => !!f.is?.canFull,
@@ -280,6 +300,7 @@ export const checkFullLog = defineAction({
 
 export const checkOpenLog = defineAction({
 	id: "check.openLog",
+	feature: "pull-requests",
 	label: "Open on the host",
 	icon: SquareArrowOutUpRight,
 	when: (f) => !!f.is?.hasUrl,

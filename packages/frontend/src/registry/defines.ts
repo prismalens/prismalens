@@ -6,6 +6,7 @@ import type { AreaDef, AreaSpec } from "./kinds/area";
 import type { BehaviourDef, BehaviourSpec } from "./kinds/behaviour";
 import type { BlockDef, BlockSpec } from "./kinds/block";
 import type { ConditionDef, ConditionSpec } from "./kinds/condition";
+import type { FeatureDef, FeatureSpec } from "./kinds/feature";
 import type { LensDef, LensSpec } from "./kinds/lens";
 import type { SettingSpec } from "./kinds/setting";
 
@@ -40,4 +41,8 @@ export function defineBehaviour(spec: BehaviourSpec): BehaviourDef {
 
 export function defineArea(spec: AreaSpec): AreaDef {
 	return entry("area", spec);
+}
+
+export function defineFeature(spec: FeatureSpec): FeatureDef {
+	return entry("feature", spec);
 }

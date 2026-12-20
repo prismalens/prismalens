@@ -5,6 +5,7 @@ import { define } from "@/registry/define";
 
 export const agentAgents = define.setting({
 	id: "agent.agents",
+	feature: "add-agent",
 	page: "agent",
 	anchor: "harness-registry",
 	label: "Agents",
@@ -285,6 +286,7 @@ export const agentOff = define.setting({
 
 export const agentAdded = define.setting({
 	id: "agent.added",
+	feature: "add-agent",
 	page: "agent",
 	label: "Added by hand",
 	sentence: "Agents you added that did not pass their check are listed anyway.",

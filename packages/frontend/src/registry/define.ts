@@ -8,6 +8,7 @@ import {
 	defineBehaviour,
 	defineBlock,
 	defineCondition,
+	defineFeature,
 	defineLens,
 	defineSetting,
 } from "./defines";
@@ -24,6 +25,7 @@ export const define: Define<typeof kinds> = {
 	behaviour: defineBehaviour,
 	block: defineBlock,
 	condition: defineCondition,
+	feature: defineFeature,
 	lens: defineLens,
 	setting: defineSetting,
 	surface: defineSurface,

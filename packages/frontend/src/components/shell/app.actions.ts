@@ -38,6 +38,7 @@ export const appObject = defineObject<AppCtx, AppState>("app");
 
 export const appAddAgent = define.action({
 	id: "app.add-agent",
+	feature: "add-agent",
 	label: "Add agent",
 	icon: Plus,
 	when: (f) => !!f.is?.addAgent,

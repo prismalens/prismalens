@@ -23,6 +23,7 @@ export const sourcesSources = define.setting({
 
 export const prFollow = define.setting({
 	id: "pullRequests.follow",
+	feature: "pull-requests",
 	page: "pullRequests",
 	anchor: "sources-pr-status-row",
 	label: "Follow pull requests",
@@ -37,6 +38,7 @@ export const prFollow = define.setting({
 
 export const prRerun = define.setting({
 	id: "pullRequests.rerun",
+	feature: "pull-requests",
 	page: "pullRequests",
 	anchor: "sources-rerun-checks-row",
 	label: "Re-run checks from PrismaLens",
@@ -51,6 +53,7 @@ export const prRerun = define.setting({
 
 export const prLinks = define.setting({
 	id: "pullRequests.links",
+	feature: "pull-requests",
 	page: "pullRequests",
 	anchor: "pr-links",
 	label: "Open pull request links in",
@@ -65,6 +68,7 @@ export const prLinks = define.setting({
 
 export const prDraft = define.setting({
 	id: "pullRequests.draft",
+	feature: "pull-requests",
 	page: "pullRequests",
 	anchor: "pr-draft",
 	label: "Open pull requests as drafts",
@@ -78,6 +82,7 @@ export const prDraft = define.setting({
 
 export const prSettle = define.setting({
 	id: "pullRequests.settle",
+	feature: "pull-requests",
 	page: "pullRequests",
 	anchor: "pr-settle",
 	label: "Settle its thread",

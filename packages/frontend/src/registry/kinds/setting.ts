@@ -6,7 +6,8 @@ import type { SurfaceId } from "@/components/kit/actions";
 import type { SettingsTab } from "@/components/settings/SettingsFrame";
 import { defineSetting } from "../defines";
 import { drawnOnItsPage, labelled } from "../guards";
-import { dottedId, text, z } from "./schema";
+import type { FeatureId } from "../registry.gen";
+import { dottedId, ofFeature, text, z } from "./schema";
 
 /** Fields every setting entry has, value or not. */
 interface SettingBase {
@@ -23,6 +24,8 @@ interface SettingBase {
 	also?: string;
 	/** The surfaces whose look or behaviour it changes. */
 	surfaces?: readonly SurfaceId[];
+	/** The feature or features it belongs to. */
+	feature?: FeatureId | readonly FeatureId[];
 }
 
 /**
@@ -84,6 +87,7 @@ const base = {
 	sentence: text,
 	also: z.optional(text),
 	surfaces: z.optional(z.array(z.string())),
+	feature: ofFeature,
 };
 
 /** A choice's default is one of its options. */
@@ -145,7 +149,7 @@ export const setting = defineKind({
 			),
 		}),
 	]),
-	refs: { surfaces: "surface" },
+	refs: { surfaces: "surface", feature: "feature" },
 	guards: [labelled, drawnOnItsPage, defaultIsAnOption],
 	uses: { calls: ["settingOf"] },
 	define: defineSetting,

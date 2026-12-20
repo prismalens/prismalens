@@ -4,7 +4,7 @@
 import { defineKind } from "@prismalens/registry";
 import { defineAction } from "@/components/kit/actions";
 import { labelled, reachable } from "../guards";
-import { dottedId, fn, icon, text, z } from "./schema";
+import { dottedId, fn, icon, ofFeature, text, z } from "./schema";
 
 export const action = defineKind({
 	name: "action",
@@ -38,8 +38,9 @@ export const action = defineKind({
 		),
 		refreshes: z.optional(fn),
 		placement: z.optional(z.literal("form")),
+		feature: ofFeature,
 	}),
-	refs: {},
+	refs: { feature: "feature" },
 	guards: [labelled, reachable],
 	define: defineAction,
 	aliases: ["defineAction"],

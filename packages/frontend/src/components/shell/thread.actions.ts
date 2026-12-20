@@ -221,6 +221,7 @@ export const threadFind = defineAction({
 
 export const threadPr = defineAction({
 	id: "thread.pr",
+	feature: "pull-requests",
 	label: (c: ThreadCtx) => c.page?.prLabel ?? "Pull request",
 	icon: GitPullRequest,
 	when: (f) => phone(f) && !!f.is?.hasPr,
@@ -335,6 +336,7 @@ export const threadAside = defineAction({
 // A child never borrows the checkout (#1024), so a fork is how a thread moves to a worktree.
 export const threadWorktree = defineAction({
 	id: "thread.worktree",
+	feature: "worktrees",
 	keys: {
 		combo: "W",
 		label: "Fork the focused thread into a worktree",

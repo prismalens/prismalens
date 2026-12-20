@@ -6,6 +6,7 @@ import { defineSurface } from "@/components/kit/actions";
 /** The details card: right-click and the palette list its one git action and its openers. */
 export const threadDetails = defineSurface({
 	id: "thread.details",
+	feature: "worktrees",
 	object: "details",
 	label: "Details actions",
 	menus: {

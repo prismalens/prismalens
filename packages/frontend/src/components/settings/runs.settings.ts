@@ -5,6 +5,7 @@ import { define } from "@/registry/define";
 
 export const runsRunWorkspaces = define.setting({
 	id: "runs.runWorkspaces",
+	feature: "worktrees",
 	page: "runs",
 	label: "Run workspaces",
 	sentence: "Where a run checks out the code, and what is kept.",
@@ -14,6 +15,7 @@ export const runsRunWorkspaces = define.setting({
 
 export const runsDisk = define.setting({
 	id: "runs.disk",
+	feature: "worktrees",
 	page: "runs",
 	label: "Disk",
 	sentence: "Free space, and every run's workspace by size, with Remove.",
@@ -24,6 +26,7 @@ export const runsDisk = define.setting({
 /** Where a new thread on a local git project works unless its composer picks otherwise. */
 export const runsNewThreadsWorkIn = define.setting({
 	id: "runs.newThreadsWorkIn",
+	feature: "worktrees",
 	page: "runs",
 	anchor: "runs-work-in-row",
 	label: "New threads work in",
@@ -40,6 +43,7 @@ export const runsNewThreadsWorkIn = define.setting({
 
 export const runsWorkspaceMethod = define.setting({
 	id: "runs.workspaceMethod",
+	feature: "worktrees",
 	page: "runs",
 	label: "Workspace method",
 	sentence: "How a run checks out the code.",
@@ -54,6 +58,7 @@ export const runsWorkspaceMethod = define.setting({
 
 export const runsWorkspaceLocation = define.setting({
 	id: "runs.workspaceLocation",
+	feature: "worktrees",
 	page: "runs",
 	label: "Workspace location",
 	sentence: "The folder run workspaces go in.",
@@ -68,6 +73,7 @@ export const runsWorkspaceLocation = define.setting({
 
 export const runsWorkspaceRetention = define.setting({
 	id: "runs.workspaceRetention",
+	feature: "worktrees",
 	page: "runs",
 	label: "Keep workspaces",
 	sentence: "How long a run's workspace is kept.",
@@ -86,6 +92,7 @@ export const runsWorkspaceRetention = define.setting({
 
 export const runsWorkspaceSetup = define.setting({
 	id: "runs.workspaceSetup",
+	feature: "worktrees",
 	page: "runs",
 	label: "Setup commands",
 	sentence: "Commands run in a new workspace before the agent starts.",
@@ -100,6 +107,7 @@ export const runsWorkspaceSetup = define.setting({
 
 export const runsWorkspaceTeardown = define.setting({
 	id: "runs.workspaceTeardown",
+	feature: "worktrees",
 	page: "runs",
 	label: "Teardown commands",
 	sentence: "Commands run before a workspace is removed.",
@@ -114,6 +122,7 @@ export const runsWorkspaceTeardown = define.setting({
 
 export const runsWorkspaceCopyIn = define.setting({
 	id: "runs.workspaceCopyIn",
+	feature: "worktrees",
 	page: "runs",
 	label: "Copy in",
 	sentence: "Untracked files copied into each workspace.",
@@ -128,6 +137,7 @@ export const runsWorkspaceCopyIn = define.setting({
 
 export const runsWorkspaceSubmodules = define.setting({
 	id: "runs.workspaceSubmodules",
+	feature: "worktrees",
 	page: "runs",
 	label: "Submodules",
 	sentence: "Whether submodules are checked out.",
@@ -142,6 +152,7 @@ export const runsWorkspaceSubmodules = define.setting({
 
 export const runsWorkspaceBranch = define.setting({
 	id: "runs.workspaceBranch",
+	feature: "worktrees",
 	page: "runs",
 	label: "Workspace branch",
 	sentence: "Whether a workspace is on a named branch.",

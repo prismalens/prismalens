@@ -101,6 +101,8 @@ export const THREAD_NOTICES = {
 		origin: string;
 		lifetime: string;
 		action: string;
+		/** The feature it belongs to, read from source by `pnpm registry feature`. */
+		feature?: string;
 	}
 >;
 export interface TabFacts {

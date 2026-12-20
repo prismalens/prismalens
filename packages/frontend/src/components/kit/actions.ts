@@ -5,6 +5,7 @@ import type { AccessLevel } from "@prismalens/config/harness";
 import type { QueryKey } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import type {
+	FeatureId,
 	ActionObjects as GeneratedActionObjects,
 	ObjectContexts as GeneratedObjectContexts,
 	ObjectStates as GeneratedObjectStates,
@@ -112,6 +113,8 @@ export interface ActionDef<Id extends ActionId = ActionId> {
 	refreshes?: (ctx: ActionCtx<Id>) => readonly QueryKey[];
 	/** Run from its own form's submit, not placed in a surface's menu. */
 	placement?: "form";
+	/** The feature or features it belongs to. */
+	feature?: FeatureId | readonly FeatureId[];
 }
 
 export interface SurfaceDef<Id extends SurfaceId = SurfaceId> {
@@ -133,6 +136,8 @@ export interface SurfaceDef<Id extends SurfaceId = SurfaceId> {
 	>;
 	/** The metadata marks it shows, from `kit/marks.ts`. */
 	marks: readonly MarkId[];
+	/** The feature or features it belongs to. */
+	feature?: FeatureId | readonly FeatureId[];
 }
 
 export function defineAction<Id extends ActionId>(

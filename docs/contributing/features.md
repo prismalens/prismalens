@@ -1,0 +1,3 @@
+# Features
+
+A setting, action, surface, notification or `pl` command may name its `feature`. `pnpm registry feature <id>` computes the map from those names. The `feature` entry holds a `none` reason per empty place and what removal does; a place with neither an entry nor a reason fails `gen`. Places are the closed set `featurePlace`. Notifications and commands are read from their own source, listed under `declared` in `registry.workspace.json`. `pnpm registry touches` lists the areas and features a change reaches. A trial: three features, and nothing else has to name one. It sees an empty place, not a thin one.

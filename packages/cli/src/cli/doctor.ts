@@ -16,10 +16,10 @@ import {
 	runDiagnostics,
 	type VersionRun,
 } from "@prismalens/config";
-import { defineCommand } from "citty";
 import consola from "consola";
 import { cliVersion } from "../version.js";
 import { reportOrphans } from "./clean.js";
+import { defineCommand } from "./command.js";
 import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";
 import { windowsSpawnPlan } from "./windows-spawn.js";
@@ -156,6 +156,7 @@ export function summary(checks: Check[]): {
 }
 
 export default defineCommand({
+	feature: ["add-agent", "worktrees"],
 	meta: {
 		name: "doctor",
 		description: "Preflight check the `pl up` environment",

@@ -6,6 +6,7 @@ import { area } from "./area";
 import { behaviour } from "./behaviour";
 import { block } from "./block";
 import { condition } from "./condition";
+import { feature } from "./feature";
 import { lens } from "./lens";
 import { setting } from "./setting";
 import { surface } from "./surface";
@@ -17,6 +18,7 @@ export const kinds = [
 	behaviour,
 	block,
 	condition,
+	feature,
 	lens,
 	setting,
 	surface,

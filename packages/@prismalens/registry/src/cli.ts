@@ -16,12 +16,13 @@ import {
 	reader,
 	where,
 } from "./gen/commands.ts";
-import { repoPaths } from "./gen/git.ts";
+import { featureMap, type Reach, touches } from "./gen/features.ts";
+import { git, repoPaths } from "./gen/git.ts";
 import { ratchetGuard } from "./gen/guard.ts";
 import { type Config, generate, loadConfig } from "./gen/index.ts";
 import { guardLabelCheck, labelCheck } from "./gen/label-run.ts";
 import { ratchet } from "./gen/ratchet-run.ts";
-import { generateWorkspace, workspaceOf } from "./gen/workspace.ts";
+import { generateWorkspace, kindPrefix, workspaceOf } from "./gen/workspace.ts";
 import type { Manifest } from "./manifest.ts";
 import { profileConditions, profileSeeds } from "./ui/quality.ts";
 import {
@@ -37,6 +38,10 @@ export const USAGE = `usage: registry [--config <file>] <command>
                                 every host, or only this config's; --write-ledger appends new claims
   where "<thing>"               which kind it is, the file to create, an example and the guards
   ls [kind] [--surface <id>]    what exists
+  feature <id>                  where a feature goes: each place, why one has nothing, and its removal
+  touches [--base <ref>] [<path>…]
+                                the areas the paths reach and the features to re-check; with no path,
+                                everything changed since --base (default origin/main)
   new <kind> <object.name> [--said "<quote>" --date <utc> --where <source>]
                                 scaffold an entry, a test stub and a gallery stub, then regenerate
   new behaviour <id> --rows <a,b,…>
@@ -246,6 +251,18 @@ export function main(argv: string[]): number {
 		console.log(ls(readManifest(cfg), rest[0], surface));
 		return 0;
 	}
+	if (cmd === "feature") {
+		const id = rest[0];
+		if (!id) return fail([USAGE]);
+		const m = readManifest(cfg);
+		const map = featureMap(m, id);
+		if (map === undefined)
+			return fail([
+				`No feature "${id}". Features: ${(m.entries.feature ?? []).map((e) => e.id).join(", ") || "none"}.`,
+			]);
+		console.log(map);
+		return 0;
+	}
 	if (cmd === "new") {
 		const [kind, id] = rest;
 		if (!kind || !id) return fail([USAGE]);
@@ -342,6 +359,58 @@ export function main(argv: string[]): number {
 	return fail([USAGE]);
 }
 
+/** The repo's own `scripts/lib/areas.mjs`, which reads the import graph; only `touches` needs it. */
+interface AreasModule {
+	loadAll(root: string): Promise<unknown>;
+	areasForPaths(paths: readonly string[], ctx: unknown): Reach;
+	areaOf(path: string, ctx: unknown): string[];
+}
+
+/** Every path changed since `base`'s merge base, uncommitted and untracked ones included. */
+const changedSince = (root: string, base: string) => {
+	const lines = (args: string[]) =>
+		git(args, { cwd: root }).split("\n").filter(Boolean);
+	const from = git(["merge-base", base, "HEAD"], { cwd: root }).trim();
+	return [
+		...new Set([
+			...lines(["diff", "--name-only", "--no-renames", from]),
+			...lines(["ls-files", "--others", "--exclude-standard"]),
+		]),
+	];
+};
+
+/** `touches`: apart from `main` because the import graph is read asynchronously. */
+export async function touchesRun(argv: string[]): Promise<number> {
+	const args = [...argv];
+	const cfg = loadConfig(opt(args, "--config") ?? "registry.config.json");
+	const rest = args.slice(1);
+	const base = opt(rest, "--base") ?? "origin/main";
+	const ws = workspaceOf(cfg);
+	if (!ws) return fail(["touches needs a host that names its workspace"]);
+	const paths = rest.length
+		? rest.map((p) => p.split("\\").join("/"))
+		: changedSince(ws.root, base);
+	const manifest = generateWorkspace(ws).manifest;
+	const areas = (await import(
+		pathToFileURL(join(ws.root, "scripts/lib/areas.mjs")).href
+	)) as AreasModule;
+	const ctx = await areas.loadAll(ws.root);
+	console.log(
+		touches(
+			manifest,
+			paths,
+			areas.areasForPaths(paths, ctx),
+			(p) => areas.areaOf(p, ctx),
+			kindPrefix(ws),
+		),
+	);
+	return 0;
+}
+
 // Run only when invoked directly as a script, not when imported by tests.
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
-	process.exitCode = main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+	const argv = process.argv.slice(2);
+	const at = argv[0] === "--config" ? 2 : 0;
+	process.exitCode =
+		argv[at] === "touches" ? await touchesRun(argv) : main(argv);
+}

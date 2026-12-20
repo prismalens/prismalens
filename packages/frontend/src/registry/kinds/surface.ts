@@ -4,7 +4,7 @@
 import { defineKind } from "@prismalens/registry";
 import { defineSurface } from "@/components/kit/actions";
 import { galleryStates, labelled, rendered } from "../guards";
-import { plainId, states, text, z } from "./schema";
+import { ofFeature, plainId, states, text, z } from "./schema";
 
 const menu = z.optional(z.array(z.string()));
 
@@ -21,8 +21,14 @@ export const surface = defineKind({
 		menus: z.object({ context: menu, more: menu }),
 		states,
 		marks: z.array(z.string()),
+		feature: ofFeature,
 	}),
-	refs: { "menus.context": "action", "menus.more": "action", marks: "mark" },
+	refs: {
+		"menus.context": "action",
+		"menus.more": "action",
+		marks: "mark",
+		feature: "feature",
+	},
 	guards: [labelled, galleryStates, rendered],
 	define: defineSurface,
 	aliases: ["defineSurface"],

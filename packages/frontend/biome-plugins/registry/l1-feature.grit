@@ -1,0 +1,7 @@
+// L1: a feature is defined only in its kind's *.features.ts files, so the collector and the
+// generator see every one. biome.json scopes this plugin to everything else.
+language js
+
+`define.feature($def)` as $call where {
+	register_diagnostic(span=$call, message="[L1] A feature is defined only in a *.features.ts file. Fix: move this call into the object's *.features.ts (`pnpm new feature <id>` writes one).", severity="warn")
+}

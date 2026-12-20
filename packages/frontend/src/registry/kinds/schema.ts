@@ -37,4 +37,8 @@ export const ymd = z
 	.check(z.regex(/^\d{4}-\d{2}-\d{2}$/, "must be YYYY-MM-DD"));
 /** Who asked for an entry: a date, their words and where they said them. */
 export const said = z.object({ date: ymd, quote: text, where: text });
+/** The feature or features an entry belongs to; only a trialled feature has an id. */
+export const ofFeature = z.optional(
+	z.union([text, z.array(text).check(z.minLength(1))]),
+);
 export { z };

@@ -2,9 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, posix, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import type { Manifest } from "../manifest.ts";
 import type { Forbid } from "./extract.ts";
+import { type Declared, featureProblems, readDeclared } from "./features.ts";
 import { type Config, generate, loadConfig } from "./index.ts";
 
 /** One import boundary: no file under `from` may import a specifier starting with any of `deny`. */
@@ -33,6 +34,8 @@ export interface Workspace {
 	readonly guard?: Guard;
 	/** The host and kind whose `<family>.<member>` entries name the ids forbid rules read. */
 	readonly ids?: { readonly host: string; readonly kind: string };
+	/** Things a feature can name that no kind declares, read from their own source. */
+	readonly declared?: readonly Declared[];
 }
 
 export function loadWorkspace(file: string): Workspace {
@@ -43,6 +46,7 @@ export function loadWorkspace(file: string): Workspace {
 		boundaries?: Boundary[];
 		guard?: Guard;
 		ids?: Workspace["ids"];
+		declared?: readonly Declared[];
 	};
 	return {
 		root,
@@ -50,6 +54,7 @@ export function loadWorkspace(file: string): Workspace {
 		boundaries: raw.boundaries ?? [],
 		guard: raw.guard,
 		ids: raw.ids,
+		declared: raw.declared ?? [],
 	};
 }
 
@@ -140,12 +145,37 @@ export function generateWorkspace(
 		generate(h, { ...opts, write: !opts.only || h.root === opts.only }),
 	);
 	const merged = mergeManifests(runs.map((r) => r.manifest));
+	const declared = (ws.declared ?? []).map((d) => ({
+		kind: d.kind,
+		...readDeclared(ws.root, d),
+	}));
+	const manifest: Manifest = {
+		...merged.manifest,
+		entries: {
+			...merged.manifest.entries,
+			...Object.fromEntries(declared.map((d) => [d.kind, d.entries])),
+		},
+	};
 	return {
-		manifest: merged.manifest,
+		manifest,
 		problems: [
 			...runs.flatMap((r) => r.problems),
 			...merged.problems,
 			...boundaryProblems(ws.root, ws.boundaries),
+			...declared.flatMap((d) => d.problems),
+			...featureProblems(manifest),
 		],
 	};
+}
+
+/** Where a kind's entry files are relative to: its host's folder, repo-relative, or the repo root when none declares it. */
+export function kindPrefix(ws: Workspace): (kind: string) => string {
+	const prefixes = new Map(
+		ws.hosts.flatMap((h) =>
+			Object.keys(generate(h, { write: false }).manifest.kinds).map(
+				(k) => [k, relative(ws.root, h.root).split("\\").join("/")] as const,
+			),
+		),
+	);
+	return (kind) => prefixes.get(kind) ?? "";
 }

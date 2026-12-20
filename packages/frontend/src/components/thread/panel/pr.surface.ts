@@ -5,6 +5,7 @@ import { defineSurface } from "@/components/kit/actions";
 
 export const prChip = defineSurface({
 	id: "pr.chip",
+	feature: "pull-requests",
 	label: "Change request actions",
 	menus: {
 		context: [
@@ -26,6 +27,7 @@ export const prChip = defineSurface({
 /** A review thread: reply and resolution are independent. */
 export const reviewRow = defineSurface({
 	id: "pr.review",
+	feature: "pull-requests",
 	object: "review",
 	label: "Review thread actions",
 	menus: {
@@ -45,6 +47,7 @@ export const reviewRow = defineSurface({
 
 export const checkRow = defineSurface({
 	id: "check.row",
+	feature: "pull-requests",
 	label: "Check actions",
 	menus: {
 		context: [

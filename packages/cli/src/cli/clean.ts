@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { defineCommand } from "citty";
+import { defineCommand } from "./command.js";
 import { assertKnownFlags } from "./flags.js";
 import { HOME_FLAG } from "./home-flag.js";
 
@@ -23,6 +23,7 @@ export async function reportOrphans(mode: "manual" | "inspect") {
 }
 
 export default defineCommand({
+	feature: "worktrees",
 	meta: {
 		name: "clean",
 		description:

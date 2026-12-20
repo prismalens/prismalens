@@ -132,6 +132,7 @@ export const detailsPush = defineAction({
 
 export const detailsCreatePr = defineAction({
 	id: "details.createPr",
+	feature: "pull-requests",
 	label: (c) => `Create ${prHostTerms(c.host).short}`,
 	icon: GitPullRequestCreate,
 	when: (f) => !!f.is?.createPr,
@@ -145,6 +146,7 @@ const fixPrompt = (c: DetailsCtx) =>
 
 export const detailsFixChecks = defineAction({
 	id: "details.fixChecks",
+	feature: "pull-requests",
 	executor: "agent",
 	label: (c) => `Ask the agent to fix ${prHostTerms(c.host).checks}`,
 	icon: Wrench,
@@ -154,6 +156,7 @@ export const detailsFixChecks = defineAction({
 
 export const detailsEditChecks = defineAction({
 	id: "details.editChecks",
+	feature: "pull-requests",
 	executor: "agent",
 	label: "Edit first",
 	icon: Wrench,
@@ -208,6 +211,7 @@ export const detailsReread = defineAction({
 
 export const detailsMarkReady = defineAction({
 	id: "details.markReady",
+	feature: "pull-requests",
 	executor: "app",
 	disabled: waitForTurn,
 	label: "Mark ready",
@@ -218,6 +222,7 @@ export const detailsMarkReady = defineAction({
 
 export const detailsViewPr = defineAction({
 	id: "details.viewPr",
+	feature: "pull-requests",
 	label: (c) => `View ${prHostTerms(c.host).short}`,
 	icon: PanelRightOpen,
 	when: (f) => !!f.is?.viewPr,

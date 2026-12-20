@@ -7,6 +7,18 @@
 		"host": "packages/@prismalens/providers/registry.config.json",
 		"kind": "provider"
 	},
+	"declared": [
+		{
+			"kind": "notification",
+			"file": "packages/@prismalens/contracts/src/schemas/attention-values.ts",
+			"record": "THREAD_NOTICES"
+		},
+		{
+			"kind": "command",
+			"dir": "packages/cli/src/cli",
+			"call": "defineCommand"
+		}
+	],
 	"guard": {
 		"ratchet": "registry.ratchet.tsv",
 		"lint": "registry.lint.json",

@@ -8,7 +8,7 @@ A host is a package with a `registry.config.json`. Its kinds live in its `kinds`
 
 | Host | `collect` | Kinds | Read by |
 |---|---|---|---|
-| `packages/frontend` | `source` (default): literals read from source; a Vite glob loads the entries | action, area, behaviour, block, condition, lens, setting, surface | the app, vitest, CI |
+| `packages/frontend` | `source` (default): literals read from source; a Vite glob loads the entries | action, area, behaviour, block, condition, feature, lens, setting, surface | the app, vitest, CI |
 | `packages/@prismalens/providers` | `module`: Node imports the files and writes a static barrel (not in git) | provider, entryPoint | the API, the engine, scripts, the UI |
 
 Pick `module` for a kind the server reads, and keep its entry files free of build-only imports. Descriptors import nothing built, so `gen` runs before any build.
@@ -25,7 +25,7 @@ Fill the descriptor in, then run `pnpm registry gen`. Its guards name anything t
 
 ## Add a kind
 
-`pnpm new kind <name>` scaffolds a frontend kind. A module kind is a `defineKind` file in the providers host's `src/kinds`. Every kind needs at least one guard, and the kernel adds four: unique, fresh, refs and populated. The `populated` guard means a kind lands together with its first entry.
+`pnpm new kind <name>` scaffolds a frontend kind. A module kind is a `defineKind` file in the providers host's `src/kinds`. See [features](features.md). Every kind needs a guard, and the kernel adds four: unique, fresh, refs and populated. The `populated` guard means a kind lands together with its first entry.
 
 ## Add a guard
 
