@@ -52,6 +52,8 @@ export interface GuestEvents {
 }
 
 export interface GuestTab {
+	/** Its name in the desktop's window, which is not the thread's tab id. */
+	slot: string;
 	page: Page;
 	on(events: GuestEvents): void;
 	owner(owner: BrowserOwner): void;
@@ -206,6 +208,7 @@ export class DesktopBrowser implements OnModuleDestroy {
 				return null;
 			}
 			return {
+				slot: tab,
 				page,
 				on: (events) => {
 					held.events = events;

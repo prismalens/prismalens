@@ -167,7 +167,10 @@ export class CdpRelay {
 
 	receive(data: string): void {
 		if (this.disposed) return;
-		if (data.length > MAX_MESSAGE) return this.out.close();
+		if (data.length > MAX_MESSAGE) {
+			this.out.close();
+			return;
+		}
 		let c: Command;
 		try {
 			c = JSON.parse(data);
@@ -231,9 +234,15 @@ export class CdpRelay {
 	private write(message: Params): void {
 		if (this.disposed) return;
 		const data = JSON.stringify(message);
-		if (data.length <= MAX_MESSAGE) return this.out.cdp(data);
+		if (data.length <= MAX_MESSAGE) {
+			this.out.cdp(data);
+			return;
+		}
 		// A dropped event would leave Playwright out of step with the page; a reply only fails its call.
-		if (message.id === undefined) return this.out.close();
+		if (message.id === undefined) {
+			this.out.close();
+			return;
+		}
 		const { id, sessionId } = message;
 		this.out.cdp(
 			JSON.stringify({

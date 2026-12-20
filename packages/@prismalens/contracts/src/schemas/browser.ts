@@ -44,8 +44,8 @@ export const BrowserTabSchema = /* @__PURE__ */ lazySchema(() =>
 		lastAction: z.string().nullable(),
 		/** An agent action runs now. */
 		busy: z.boolean(),
-		/** Set while the desktop app's window holds this tab as a live page; absent, it is streamed as frames. */
-		guest: BrowserGuestSchema.optional(),
+		/** Set while the desktop app's window holds this tab as the live page in `slot`; absent, it is streamed as frames. */
+		guest: BrowserGuestSchema.extend({ slot: z.string() }).optional(),
 		/** A streamed tab beside the desktop app: its sign-ins are not the app window's. */
 		ownSignIns: z.boolean().optional(),
 	}),
@@ -69,11 +69,11 @@ export const BrowserStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The tab the agent works in; its tools act here unless they name another. */
 		agentTab: z.string().nullable(),
 		/** The agent has a tab open; said on every device, which may not see the tabs themselves. */
-		agentOpen: z.boolean(),
+		agentOpen: z.boolean().optional(),
 		/** The last ask to show a tab: a window already on this thread opens its pane when `serial` grows. */
 		show: z
 			.object({ tab: z.string(), serial: z.number().int().positive() })
-			.nullable(),
+			.nullish(),
 	}),
 );
 export type BrowserStatus = z.infer<typeof BrowserStatusSchema>;
@@ -82,11 +82,25 @@ export const BrowserSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Settings → Agent → "Agents can use the browser"; on by default. */
 		agentBrowser: z.boolean(),
+		/**
+		 * Where a link in a thread opens in the desktop app: `system`, the person's own browser,
+		 * except pages this computer serves; `thread`, the thread's browser.
+		 */
+		links: z.enum(["system", "thread"]).default("system"),
 	}),
 );
+/** A change to some of the settings; what it leaves out keeps its value. */
+export const BrowserSettingsChangeSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		agentBrowser: z.boolean().optional(),
+		links: z.enum(["system", "thread"]).optional(),
+	}),
+);
+export type BrowserSettingsChange = z.infer<typeof BrowserSettingsChangeSchema>;
 export type BrowserSettings = z.infer<typeof BrowserSettingsSchema>;
 export const BROWSER_SETTINGS_DEFAULTS: BrowserSettings = {
 	agentBrowser: true,
+	links: "system",
 };
 
 const BoxSchema = /* @__PURE__ */ lazySchema(() =>

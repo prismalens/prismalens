@@ -33,6 +33,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { Status } from "@/components/kit/Status";
 import { Surface } from "@/components/kit/Surface";
 import { Tabs } from "@/components/kit/Tabs";
@@ -45,9 +46,11 @@ import {
 	useBrowserStream,
 } from "@/lib/api/hooks/use-browser-orpc";
 import { desktopBridge, LEAVE_HINT } from "@/lib/desktop";
+import { showGuest, useGuests } from "@/lib/guest-slots";
 import { isMac } from "@/lib/shortcuts";
 import type { BrowserTabCtx } from "./browser.actions";
 import { PaneUnavailable } from "./PaneBodies";
+import { onBrowserPick } from "./thread-browser";
 
 /** Keys the frame forwards as presses; printable text goes as typed text. */
 const KEYS = new Set([
@@ -107,6 +110,7 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 	const tabs = status.data?.tabs ?? [];
 	const [picked, setPicked] = useState<string | null>(null);
 	const agentTab = status.data?.agentTab ?? null;
+	useEffect(() => onBrowserPick(threadId, setPicked), [threadId]);
 	// The pane follows the agent to the tab it switches to, until the user picks another.
 	const [followed, setFollowed] = useState(agentTab);
 	if (agentTab !== followed) {
@@ -367,9 +371,14 @@ function Live({
 	actions: ReturnType<typeof useBrowserActions>;
 	menu: BrowserTabCtx;
 }) {
-	const view = useBrowserStream(threadId, tab.id);
+	const { held, focused } = useGuests();
+	const slot = tab.guest?.slot;
+	// Only the window that holds the page shows it; any other watches its frames.
+	const here = !!slot && held.some((g) => g.tab === slot);
+	const view = useBrowserStream(threadId, tab.id, !here);
 	return (
 		<LiveView
+			{...(here ? { slot, focused: focused === slot } : {})}
 			// The stream and the status poll both report the tab; the later generation wins.
 			tab={view.tab && view.tab.generation >= tab.generation ? view.tab : tab}
 			frame={
@@ -390,7 +399,21 @@ function Live({
 	);
 }
 
-/** One tab as the user sees it: who drives, and the live frame; from props only, for the gallery too. */
+/** What a tab must say beside its page, or null. */
+function tabNotice(tab: BrowserTab, focused: boolean): string | null {
+	if (tab.guest?.refused)
+		return `Not opened: ${tab.guest.refused}. PrismaLens opens only http and https pages here.`;
+	if (tab.guest?.login)
+		return "This page asks for a browser login, which this panel does not answer. Open it in your browser.";
+	if (tab.guest?.temporary)
+		return `${tab.guest.temporary === "locked" ? "Profile in use elsewhere." : "Browser profile unavailable."} Sign-ins here won't be kept after you quit.`;
+	if (focused) return LEAVE_HINT;
+	return tab.ownSignIns
+		? "This tab has its own sign-ins, apart from the app window's."
+		: null;
+}
+
+/** One tab as the user sees it: who drives, and the live page or its frames; from props only, for the gallery too. */
 export function LiveView({
 	tab,
 	frame,
@@ -399,7 +422,13 @@ export function LiveView({
 	onInput,
 	onResize,
 	menu,
+	slot,
+	focused = false,
 }: {
+	/** This window holds the page: it is drawn over this slot by `BrowserGuestLayer`. */
+	slot?: string;
+	/** The held page has the keys. */
+	focused?: boolean;
 	/** The frame area's size in CSS pixels, so the page is laid out to fill it. */
 	onResize?: (size: { width: number; height: number }) => void;
 	/** The tab's menu on its control strip, so one tab without a strip of tabs has it too. */
@@ -464,6 +493,17 @@ export function LiveView({
 		return { x, y };
 	};
 	const strip = useRef<HTMLDivElement>(null);
+	useEffect(() => (slot ? showGuest(slot) : undefined), [slot]);
+	useEffect(
+		() =>
+			slot
+				? desktopBridge()?.browser?.onLeave((tab) => {
+						if (tab === slot) strip.current?.querySelector("button")?.focus();
+					})
+				: undefined,
+		[slot],
+	);
+	const notice = tabNotice(live, focused);
 	const lastEscape = useRef(Number.NEGATIVE_INFINITY);
 	const onKey = (e: KeyboardEvent) => {
 		const key = pageKey(e);
@@ -550,57 +590,98 @@ export function LiveView({
 			) : (
 				controls
 			)}
-			<div
-				ref={area}
-				className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2"
-			>
-				{view.frame ? (
-					<div
-						// biome-ignore lint/a11y/noNoninteractiveTabindex: the frame takes the user's keys, as a page does.
-						tabIndex={0}
-						role="application"
-						aria-label={`Page: ${live.title || live.url}`}
-						aria-description={LEAVE_HINT}
-						className="relative h-full w-full outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
-						onKeyDown={onKey}
-						onPaste={onPaste}
-						data-testid="browser-frame"
-					>
-						<img
-							ref={img}
-							src={view.frame.src}
-							alt=""
-							draggable={false}
-							className="h-full w-full select-none object-contain object-top"
-							onClick={(e) => {
-								const p = at(e.clientX, e.clientY);
-								if (p)
-									actions.input(tab.id, {
-										kind: "click",
-										...p,
-										clicks: e.detail > 1 ? 2 : 1,
-									});
-							}}
-							onWheel={(e) => {
-								const p = at(e.clientX, e.clientY);
-								if (p)
-									actions.input(tab.id, {
-										kind: "wheel",
-										...p,
-										dx: e.deltaX,
-										dy: e.deltaY,
-									});
-							}}
-						/>
-						{view.flash && (
-							<Flash box={view.flash} frame={view.frame} img={img.current} />
-						)}
-					</div>
-				) : (
-					<p className="p-3 text-meta text-text-3">Loading the page</p>
-				)}
-			</div>
+			{notice && (
+				<p
+					className="shrink-0 px-3 pb-1.5 text-meta text-text-3"
+					data-testid="browser-notice"
+				>
+					{notice}
+				</p>
+			)}
+			{slot ? (
+				<div
+					style={{ anchorName: "--browser-slot" }}
+					className="mx-2 mb-2 min-h-0 flex-1 rounded-surface bg-surface-2"
+					data-testid="browser-slot"
+				>
+					{view.flash && <SlotFlash box={view.flash} />}
+				</div>
+			) : (
+				<div
+					ref={area}
+					className="relative mx-2 mb-2 min-h-0 flex-1 overflow-hidden rounded-surface bg-surface-2"
+				>
+					{view.frame ? (
+						<div
+							// biome-ignore lint/a11y/noNoninteractiveTabindex: the frame takes the user's keys, as a page does.
+							tabIndex={0}
+							role="application"
+							aria-label={`Page: ${live.title || live.url}`}
+							aria-description={LEAVE_HINT}
+							className="relative h-full w-full outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]"
+							onKeyDown={onKey}
+							onPaste={onPaste}
+							data-testid="browser-frame"
+						>
+							<img
+								ref={img}
+								src={view.frame.src}
+								alt=""
+								draggable={false}
+								className="h-full w-full select-none object-contain object-top"
+								onClick={(e) => {
+									const p = at(e.clientX, e.clientY);
+									if (p)
+										actions.input(tab.id, {
+											kind: "click",
+											...p,
+											clicks: e.detail > 1 ? 2 : 1,
+										});
+								}}
+								onWheel={(e) => {
+									const p = at(e.clientX, e.clientY);
+									if (p)
+										actions.input(tab.id, {
+											kind: "wheel",
+											...p,
+											dx: e.deltaX,
+											dy: e.deltaY,
+										});
+								}}
+							/>
+							{view.flash && (
+								<Flash box={view.flash} frame={view.frame} img={img.current} />
+							)}
+						</div>
+					) : (
+						<p className="p-3 text-meta text-text-3">Loading the page</p>
+					)}
+				</div>
+			)}
 		</div>
+	);
+}
+
+/** The same outline over a live page, which is drawn above this pane. */
+function SlotFlash({
+	box,
+}: {
+	box: { x: number; y: number; width: number; height: number };
+}) {
+	return createPortal(
+		<span
+			aria-hidden
+			className="pointer-events-none fixed rounded-control shadow-[0_0_0_2px_var(--accent)]"
+			style={{
+				positionAnchor: "--browser-slot",
+				left: `calc(anchor(left) + ${box.x}px)`,
+				top: `calc(anchor(top) + ${box.y}px)`,
+				width: box.width,
+				height: box.height,
+			}}
+			data-testid="browser-flash"
+		/>,
+		document.body,
 	);
 }
 

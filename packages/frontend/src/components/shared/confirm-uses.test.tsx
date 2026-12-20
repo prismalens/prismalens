@@ -13,6 +13,7 @@ import {
 	RuntimeFields,
 } from "@/components/settings/AgentDetail";
 import { AgentProgram } from "@/components/settings/AgentProgram";
+import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { UnattendedGithubRow } from "@/components/settings/HarnessSettings";
@@ -451,6 +452,18 @@ const USES: Use[] = [
 		route: "settings.agentSetup.removeSharedServer",
 		sends: { name: "docs" },
 		opener: () => buttonNamed("Remove"),
+	},
+	{
+		name: "settings/BrowserSettings",
+		file: "components/settings/BrowserSettings.tsx",
+		mount: () => <BrowserSettings />,
+		api: {
+			"browser.getSettings": { agentBrowser: true, links: "system" },
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
+		},
+		route: "browser.clear",
+		sends: {},
+		opener: () => tid("browser-clear"),
 	},
 	{
 		name: "settings/DangerZoneSettings reset",

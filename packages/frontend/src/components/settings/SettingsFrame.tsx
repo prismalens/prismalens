@@ -58,6 +58,7 @@ export const SETTINGS_NAV: readonly SettingsNavItem[] = [
 		label: "Notifications",
 		pages: ["notifications", "devices"],
 	},
+	{ tab: "browser", label: "Browser" },
 	{ tab: "usage", label: "Usage" },
 	{ tab: "sources", label: "Sources" },
 	{ tab: "gitHosts", label: "Git hosts" },

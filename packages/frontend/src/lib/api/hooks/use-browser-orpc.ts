@@ -4,18 +4,30 @@
 import type {
 	BrowserInput,
 	BrowserOwner,
+	BrowserSettingsChange,
 	BrowserStreamEvent,
 	BrowserTab,
 } from "@prismalens/contracts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	type QueryClient,
+	useMutation,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { client, orpc } from "../orpc-client";
 
-/** The engine and this thread's tabs in the host browser (#1061); refreshed while the pane shows. */
-export function useBrowserStatus(threadId: string) {
+/**
+ * The engine and this thread's tabs in the host browser (#1061), polled while the pane shows.
+ * `live`: the change stream alone refreshes it, for a mark that stays mounted.
+ */
+export function useBrowserStatus(
+	threadId: string,
+	{ live = false }: { live?: boolean } = {},
+) {
 	return useQuery({
 		...orpc.browser.status.queryOptions({ input: { id: threadId } }),
-		refetchInterval: 3_000,
+		refetchInterval: live ? false : 3_000,
 	});
 }
 
@@ -26,10 +38,11 @@ export interface BrowserView {
 	closed: boolean;
 }
 
-/** One tab's live frames and state; the server streams only while this is mounted. */
+/** One tab's live state, and its frames unless this window holds the page; streamed only while mounted. */
 export function useBrowserStream(
 	threadId: string,
 	tabId: string | null,
+	frames = true,
 ): BrowserView {
 	const queryClient = useQueryClient();
 	const [view, setView] = useState<BrowserView>({
@@ -46,7 +59,7 @@ export function useBrowserStream(
 		void (async () => {
 			try {
 				const stream = await client.browser.stream(
-					{ id: threadId, tab: tabId },
+					{ id: threadId, tab: tabId, frames },
 					{ signal: controller.signal },
 				);
 				for await (const e of stream as AsyncIterable<BrowserStreamEvent>) {
@@ -78,7 +91,7 @@ export function useBrowserStream(
 			controller.abort();
 			clearTimeout(flashTimer);
 		};
-	}, [threadId, tabId, queryClient]);
+	}, [threadId, tabId, frames, queryClient]);
 	return view;
 }
 
@@ -165,16 +178,27 @@ export function useBrowserActions(threadId: string) {
 	return { open, navigate, control, close, input, resize };
 }
 
-/** Agent → "Agents can use the browser"; on by default (#1061). */
-export function useBrowserSettings() {
-	return useQuery(orpc.browser.getSettings.queryOptions({ input: {} }));
+/** Settings, Browser: who may use it and where links open (#1061). */
+export function useBrowserSettings(enabled = true) {
+	return useQuery({
+		...orpc.browser.getSettings.queryOptions({ input: {} }),
+		enabled,
+	});
+}
+
+/** Which links a click sends to the thread's browser; the thread's mark keeps the setting read. */
+export function browserLinks(queryClient?: QueryClient): "all" | true {
+	const saved = queryClient?.getQueryData(
+		orpc.browser.getSettings.queryKey({ input: {} }),
+	);
+	return saved?.links === "thread" ? "all" : true;
 }
 
 export function useUpdateBrowserSettings() {
 	const queryClient = useQueryClient();
 	return useMutation({
-		mutationFn: (agentBrowser: boolean) =>
-			client.browser.setSettings({ agentBrowser }),
+		mutationFn: (change: BrowserSettingsChange) =>
+			client.browser.setSettings(change),
 		onSuccess: (saved) => {
 			queryClient.setQueryData(
 				orpc.browser.getSettings.queryKey({ input: {} }),
@@ -184,5 +208,15 @@ export function useUpdateBrowserSettings() {
 				queryKey: orpc.browser.status.key(),
 			});
 		},
+	});
+}
+
+/** Signs every site out of the app's browsers; the answer names the ones it cleared. */
+export function useClearBrowser() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		mutationFn: () => client.browser.clear({}),
+		onSuccess: () =>
+			queryClient.invalidateQueries({ queryKey: orpc.browser.status.key() }),
 	});
 }

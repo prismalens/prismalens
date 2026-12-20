@@ -11,7 +11,7 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `p
 3. **One thing calls for attention.** Needs you sits above the threads with its full count. Colour marks state, never decoration.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
 5. **The sidebar is the thread list**, the same on every page: Search and New, then Needs you, Pinned, Threads and a folded Settled group. There is no Threads page. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
-6. **The thread page is transcript first.** A thread with a run opens on its transcript. Detail lives in the right panel, which never opens by itself. Completion never moves a reader or steals focus.
+6. **The thread page is transcript first.** A thread with a run opens on its transcript. Details live in the right panel, opened by you or an agent's `show`. Completion never moves a reader or steals focus.
 7. **Every async surface has a loading, content and empty or failed state.**
 8. **No glow;** only floating layers are translucent.
 

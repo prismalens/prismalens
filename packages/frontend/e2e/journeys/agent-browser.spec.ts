@@ -208,11 +208,11 @@ test.describe("#1061 — the browser pane while an agent drives it", () => {
 		expect(controls).toEqual([{ to: "human" }, { to: "agent" }]);
 	});
 
-	test("Settings → Agent has the browser switch, on by default, as only the host can change it", async ({
+	test("Settings → Browser has the agents switch, on by default, as only the host can change it", async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width: 1280, height: 800 });
-		await page.goto("/settings?tab=organizer");
+		await page.goto("/settings?tab=browser");
 		const row = page.getByTestId("agent-browser-row");
 		await expect(row).toContainText("Agents can use the browser");
 		await expect(row.getByTestId("setting-about")).toHaveAttribute(

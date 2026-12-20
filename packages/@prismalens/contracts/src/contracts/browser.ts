@@ -10,6 +10,7 @@ import {
 	BrowserNavigateInputSchema,
 	BrowserOpenInputSchema,
 	BrowserResizeInputSchema,
+	BrowserSettingsChangeSchema,
 	BrowserSettingsSchema,
 	BrowserStatusSchema,
 	BrowserStreamEventSchema,
@@ -104,6 +105,6 @@ export const browserContract = {
 
 	/** PUT /browser/settings. Owner only. */
 	setSettings: route("PUT", "/browser/settings", "Change the browser settings")
-		.input(BrowserSettingsSchema)
+		.input(BrowserSettingsChangeSchema)
 		.output(BrowserSettingsSchema),
 };

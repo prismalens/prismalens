@@ -248,6 +248,7 @@ vi.mock("@/lib/attention/use-attention", () => ({
 	useTabVisible: () => true,
 }));
 // 2e87e72c3: the header ⋯ reads the follow state at every width.
+vi.mock("./BrowserMark", () => ({ BrowserMark: () => null }));
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
 }));

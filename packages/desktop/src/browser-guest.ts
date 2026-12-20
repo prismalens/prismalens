@@ -128,10 +128,17 @@ async function clear(): Promise<void> {
 }
 
 function command(c: DesktopBrowserCommand): void {
-	if (c.type === "hello") return emit({ type: "ready", window: !!holder });
-	if (c.type === "clear") return void clear();
-	if (c.type === "open") {
-		if (!holder) return emit({ type: "detached", tab: c.tab });
+	if (c.type === "hello") emit({ type: "ready", window: !!holder });
+	else if (c.type === "clear") void clear();
+	else if (c.type === "open") open(c);
+	else {
+		const g = guests.get(c.tab);
+		if (g) tabCommand(g, c);
+	}
+}
+
+function open(c: Extract<DesktopBrowserCommand, { type: "open" }>): void {
+	if (holder) {
 		guests.set(c.tab, {
 			tab: c.tab,
 			token: randomUUID(),
@@ -140,10 +147,14 @@ function command(c: DesktopBrowserCommand): void {
 			refused: null,
 			login: false,
 		});
-		return announce();
-	}
-	const g = guests.get(c.tab);
-	if (!g) return;
+		announce();
+	} else emit({ type: "detached", tab: c.tab });
+}
+
+function tabCommand(
+	g: Guest,
+	c: Exclude<DesktopBrowserCommand, { type: "hello" | "clear" | "open" }>,
+): void {
 	if (c.type === "close") drop(g);
 	else if (c.type === "cdp") g.relay?.receive(c.data);
 	else if (c.type === "navigate") navigate(g, c.to);

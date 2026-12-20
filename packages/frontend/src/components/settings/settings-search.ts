@@ -31,6 +31,7 @@ const PAGE_WORDS: Record<SettingsTab, string> = {
 	appearance: "appearance",
 	notifications: "notifications",
 	shortcuts: "keyboard shortcuts",
+	browser: "browser",
 	usage: "usage",
 	runs: "runs",
 	sources: "sources",

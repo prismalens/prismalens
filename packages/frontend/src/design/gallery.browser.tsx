@@ -112,7 +112,7 @@ export const browserGallery: GallerySection[] = [
 	{
 		id: "browser",
 		title:
-			"Browser pane: the agent acting, between actions, the user in control, and a script's ask",
+			"Browser pane: the agent acting, between actions, the user in control, what a tab says of its sign-ins, and a script's ask",
 		render: () => (
 			<div className="grid max-w-[1040px] gap-3 md:grid-cols-2">
 				<div className={frameBox} data-testid="gallery-browser-agent">
@@ -140,6 +140,34 @@ export const browserGallery: GallerySection[] = [
 				<div className={frameBox} data-testid="gallery-browser-human">
 					<LiveView
 						tab={{ ...TAB, owner: "human", busy: false, generation: 1 }}
+						frame={FRAME}
+						flash={null}
+						onControl={noop}
+						onInput={noop}
+					/>
+				</div>
+				<div className={frameBox} data-testid="gallery-browser-temporary">
+					<LiveView
+						tab={{
+							...TAB,
+							owner: "human",
+							busy: false,
+							guest: {
+								slot: "g1",
+								temporary: "locked",
+								refused: null,
+								login: false,
+							},
+						}}
+						frame={FRAME}
+						flash={null}
+						onControl={noop}
+						onInput={noop}
+					/>
+				</div>
+				<div className={frameBox} data-testid="gallery-browser-own-sign-ins">
+					<LiveView
+						tab={{ ...TAB, busy: false, ownSignIns: true }}
 						frame={FRAME}
 						flash={null}
 						onControl={noop}

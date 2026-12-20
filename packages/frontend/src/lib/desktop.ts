@@ -1,33 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** The run panel's browser as main reports it (`packages/desktop/src/browser-pane.ts`, #973). */
-export interface DesktopBrowserState {
-	url: string;
-	title: string;
-	canGoBack: boolean;
-	canGoForward: boolean;
-	loading: boolean;
-	refused: string | null;
-	popup: string | null;
-	login: boolean;
-	temporary: "locked" | "unavailable" | null;
-	focused: boolean;
+/** A tab the desktop's window holds: its name, and the token that admits its `<webview>` (#1411). */
+export interface GuestSlot {
+	tab: string;
+	token: string;
 }
 
 export interface DesktopBrowser {
-	open: (url: string) => void;
-	owner: (id: string) => void;
-	onGuest: (listener: (token: string | null) => void) => () => void;
-	onLeave: (listener: () => void) => () => void;
-	onPress: (listener: () => void) => () => void;
-	go: (
-		to: "back" | "forward" | "reload" | "external" | "state" | "clear",
-	) => void;
-	/** `null` when the view has not been made yet. */
-	onState: (
-		listener: (state: DesktopBrowserState | null) => void,
-	) => () => void;
+	/** The tabs to render, now and on every change; listening says this page can hold them. */
+	onGuests: (listener: (guests: GuestSlot[]) => void) => () => void;
+	/** Escape twice in a tab: focus comes back to the app. */
+	onLeave: (listener: (tab: string) => void) => () => void;
+	/** The person pressed in a tab, so open menus close. */
+	onPress: (listener: (tab: string) => void) => () => void;
 }
 
 /** What the Electron preload exposes (`packages/desktop/src/preload.cts`); absent in a browser. */
@@ -76,15 +62,9 @@ export function desktopBridge(): DesktopBridge | undefined {
 	// and use the host browser when its preload cannot manage a guest (#1520).
 	if (
 		browser &&
-		[
-			browser.open,
-			browser.owner,
-			browser.go,
-			browser.onState,
-			browser.onGuest,
-			browser.onLeave,
-			browser.onPress,
-		].some((method) => typeof method !== "function")
+		[browser.onGuests, browser.onLeave, browser.onPress].some(
+			(method) => typeof method !== "function",
+		)
 	) {
 		return { ...bridge, browser: undefined };
 	}

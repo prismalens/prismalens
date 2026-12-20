@@ -15,10 +15,13 @@ export type LinkPlace =
 	| { to: "browser"; href: string }
 	| { to: "tab"; href: string };
 
-/** The desktop app's own view takes this machine's pages, and a page the agent served. */
+/**
+ * In the desktop app the thread's browser takes this machine's pages, such as one the agent
+ * serves; `all` sends it every web page (Settings, Browser).
+ */
 export function placeOf(
 	target: LinkTarget,
-	desktop: boolean,
+	desktop: boolean | "all",
 	prLinks?: "panel" | "browser",
 ): LinkPlace {
 	switch (target.type) {
@@ -51,7 +54,7 @@ export function placeOf(
 		case "artifact":
 			return { to: "artifact", id: target.id };
 		case "url":
-			return desktop && isLocalUrl(target.href)
+			return desktop === "all" || (desktop && isLocalUrl(target.href))
 				? { to: "browser", href: target.href }
 				: { to: "tab", href: target.href };
 	}
@@ -81,5 +84,5 @@ export function hrefOf(
 	}
 }
 
-/** True in the desktop app with its own browser view. */
+/** True in the desktop app's own window, which holds browser tabs. */
 export const hasDesktopBrowser = () => !!desktopBridge()?.browser;

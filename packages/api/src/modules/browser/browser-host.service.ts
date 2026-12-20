@@ -20,6 +20,7 @@ import {
 	type BrowserInput,
 	type BrowserOwner,
 	type BrowserSettings,
+	type BrowserSettingsChange,
 	BrowserSettingsSchema,
 	type BrowserStreamEvent,
 	type BrowserTab,
@@ -217,8 +218,12 @@ export class BrowserHostService implements OnModuleDestroy {
 		}
 	}
 
-	async setSettings(next: BrowserSettings): Promise<BrowserSettings> {
-		const value = JSON.stringify(BrowserSettingsSchema.parse(next));
+	async setSettings(change: BrowserSettingsChange): Promise<BrowserSettings> {
+		const next = BrowserSettingsSchema.parse({
+			...(await this.settings()),
+			...change,
+		});
+		const value = JSON.stringify(next);
 		await this.prisma.setting.upsert({
 			where: { key: KEY },
 			create: { key: KEY, value },
@@ -336,7 +341,7 @@ export class BrowserHostService implements OnModuleDestroy {
 			lastAction: tab.lastAction,
 			busy: tab.busy,
 			...(tab.guest
-				? { guest: tab.guest.state }
+				? { guest: { ...tab.guest.state, slot: tab.guest.tab.slot } }
 				: this.desktop?.present
 					? { ownSignIns: true }
 					: {}),
