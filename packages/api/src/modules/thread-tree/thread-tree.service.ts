@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import {
 	Injectable,
 	type OnApplicationBootstrap,
@@ -16,7 +14,6 @@ import {
 	REWIND_BLOCK_WORDS,
 	type RewindBlock,
 	type RewindPreview,
-	RunWorkspaceSchema,
 	STOP_REASONS,
 	SUBAGENT_STATES,
 	type SubagentState,
@@ -47,10 +44,12 @@ import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
+import { committedHeads } from "../threads/committed-heads.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
 import { fixOf, startedVia } from "../threads/started-via.js";
+import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
@@ -70,7 +69,6 @@ import { threadLink, treeMessageText } from "./tree-text.js";
 
 export { threadLink };
 
-const git = promisify(execFile);
 const logger = new Logger({ context: "ThreadTree" });
 
 /** How often queued messages and approved actions are looked at. */
@@ -678,9 +676,9 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.investigation.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: { plain: true } } },
+			select: { repository: { select: ROOTS_PROJECT } },
 		});
-		if (project?.repository?.plain)
+		if (project?.repository?.plain && !isGrouped(project.repository))
 			return fail(
 				"invalid_input",
 				"This project is a plain folder with no git, so a new thread would work in the same folder as this one.",
@@ -762,25 +760,7 @@ export class ThreadTreeService
 	): Promise<Map<string, string> | string | undefined> {
 		if (kind === "same_project_fresh") return undefined;
 		if (kind === "new_from_ref") return ref;
-		const ws = workspace
-			? RunWorkspaceSchema.safeParse(JSON.parse(workspace))
-			: null;
-		if (!ws?.success) return undefined;
-		const pins = new Map<string, string>();
-		for (const repo of ws.data.repos) {
-			let head = repo.head;
-			// A folder's worktree shares its objects, so a commit the starter made is reachable.
-			if (repo.sourceKind === "folder")
-				head =
-					(
-						await git("git", ["-C", repo.dir, "rev-parse", "HEAD"], {
-							windowsHide: true,
-							timeout: 5_000,
-						}).catch(() => ({ stdout: head }))
-					).stdout.trim() || head;
-			pins.set(repo.url, head);
-		}
-		return pins;
+		return committedHeads(workspace);
 	}
 
 	private async startThread(

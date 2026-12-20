@@ -705,6 +705,42 @@ async function dropRegistration(
 	});
 }
 
+/**
+ * Where a deleted worktree of `repo` at `dir` stood: its branch or commit, from the entry git
+ * keeps until a prune. Null once that entry is gone.
+ */
+export async function lostWorktree(
+	repo: string,
+	dir: string,
+): Promise<{ branch: string | null; head: string } | null> {
+	const env = gitEnv(process.env);
+	const out = await git(["worktree", "list", "--porcelain", "-z"], {
+		cwd: repo,
+		env,
+	}).catch(() => "");
+	let parent = dirname(dir);
+	// The whole thread folder may be gone: resolve the nearest part that is still there.
+	const tail = [basename(dir)];
+	while (!existsSync(parent) && dirname(parent) !== parent) {
+		tail.unshift(basename(parent));
+		parent = dirname(parent);
+	}
+	try {
+		parent = realpathSync.native(parent);
+	} catch {}
+	const real = join(parent, ...tail);
+	for (const block of out.split("\0\0")) {
+		const fields = block.split("\0").filter(Boolean);
+		const at = fields.find((f) => f.startsWith("worktree "))?.slice(9);
+		const head = fields.find((f) => f.startsWith("HEAD "))?.slice(5);
+		if (!at || !head || /^0+$/.test(head)) continue;
+		if (!samePath(at, dir) && !samePath(at, real)) continue;
+		const ref = fields.find((f) => f.startsWith("branch "))?.slice(7);
+		return { branch: ref?.replace(/^refs\/heads\//, "") ?? null, head };
+	}
+	return null;
+}
+
 export interface ReleaseInput extends WorkspaceOwner {
 	id: string;
 	policy: WorkspacePolicy;
@@ -947,8 +983,10 @@ function ownedEntries(owner: WorkspaceOwner): { id: string; dir: string }[] {
 }
 
 export interface SweepInput extends WorkspaceOwner {
-	/** One policy, or the policy for a workspace's project (a per-project override). */
-	policy: WorkspacePolicy | ((project: string | undefined) => WorkspacePolicy);
+	/** One policy, or the policy for a workspace's project (a per-project override) and its own id. */
+	policy:
+		| WorkspacePolicy
+		| ((project: string | undefined, id?: string) => WorkspacePolicy);
 	/** A workspace whose run is still going is never touched. */
 	isLive: (id: string) => boolean;
 	/** For `keep-until-resolved`. */
@@ -969,8 +1007,10 @@ export async function sweepWorkspaces(
 	const judge: Judge = { owner: input, env, isLive: input.isLive };
 	const cap = input.teardownCapMs ?? TEARDOWN_CAP_MS;
 	const now = (input.now ?? new Date()).getTime();
-	const policyOf = (project: string | undefined) =>
-		typeof input.policy === "function" ? input.policy(project) : input.policy;
+	const policyOf = (project: string | undefined, id?: string) =>
+		typeof input.policy === "function"
+			? input.policy(project, id)
+			: input.policy;
 	const out: RemovalRecord[] = [];
 	const projects = new Set<string>();
 	for (const { id, dir } of ownedEntries(input)) {
@@ -978,7 +1018,7 @@ export async function sweepWorkspaces(
 		if (side?.project) projects.add(side.project);
 		// One entry that throws (EBUSY on Windows) is recorded and the sweep goes on (#918).
 		try {
-			out.push(await sweepOne(id, dir, side, policyOf(side?.project)));
+			out.push(await sweepOne(id, dir, side, policyOf(side?.project, id)));
 		} catch {
 			out.push(record(dir, id, side, false, "remove-failed"));
 		}

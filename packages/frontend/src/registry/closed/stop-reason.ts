@@ -19,6 +19,8 @@ export const stopReasons = defineClosed(
 		"user_stop",
 		"usage_limit",
 		"disk_full",
+		"folder_gone",
+		"repo_failed",
 	] as const satisfies readonly ThreadStopReason[],
 	STOP_REASONS,
 );

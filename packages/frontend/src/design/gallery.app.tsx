@@ -3,6 +3,7 @@
 
 import type {
 	ServiceWithRelations,
+	ThreadRoots,
 	ThreadSession,
 } from "@prismalens/contracts";
 import type { ReactNode } from "react";
@@ -18,14 +19,39 @@ import { ParentLinkView } from "@/components/thread/ParentLink";
 import { LimitDock } from "@/components/thread/session/LimitDock";
 import {
 	ConnectionDock,
+	DiskDock,
 	FailedDock,
+	GoneDock,
 	InterruptedDock,
+	RepoFailedDock,
 } from "@/components/thread/session/StopDocks";
 import { ChunkUnavailable } from "@/lib/chunk-load";
 import type { InboundRow } from "@/lib/inbound-rows";
 import type { GallerySection } from "./gallery";
 
 const noop = () => undefined;
+
+const goneRepo = {
+	name: "api",
+	path: "~/.prismalens/worktrees/3f2a/api",
+	from: "branch" as const,
+	branch: "prismalens/3f2a",
+	head: "1a2b3c4d5e6f",
+};
+const goneDocks: [string, Pick<ThreadRoots, "gone" | "unreachable">][] = [
+	["Its worktree was deleted", { gone: [goneRepo], unreachable: [] }],
+	[
+		"Deleted, with no branch or commit found",
+		{
+			gone: [{ ...goneRepo, from: "start", branch: null }],
+			unreachable: [],
+		},
+	],
+	[
+		"Its worktree is on a drive that does not answer",
+		{ gone: [], unreachable: ["D:/worktrees/3f2a/api"] },
+	],
+];
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 
@@ -392,6 +418,53 @@ export const appGallery: GallerySection[] = [
 						/>
 					</div>
 				))}
+				{goneDocks.map(([name, roots]) => (
+					<div key={name} className="flex flex-col gap-1">
+						<span className="text-meta text-text-3">{name}</span>
+						<GoneDock
+							roots={roots}
+							onContinue={noop}
+							onStop={noop}
+							onCheck={noop}
+						/>
+					</div>
+				))}
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						A repository did not open
+					</span>
+					<RepoFailedDock
+						roots={{
+							canStartAgain: true,
+							roots: [
+								{
+									memberId: "a",
+									name: "api",
+									path: "~/code/shop/api",
+									skipped: null,
+									failure: null,
+									state: null,
+								},
+								{
+									memberId: "b",
+									name: "web",
+									path: "~/code/shop/web",
+									skipped: null,
+									failure: "its setup command ended with exit code 1",
+									state: null,
+								},
+							],
+						}}
+						onTryAgain={noop}
+						onWithout={noop}
+					/>
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						No disk space for its worktrees
+					</span>
+					<DiskDock onFreeSpace={noop} onTryAgain={noop} />
+				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>
 					<InterruptedDock onResume={noop} />

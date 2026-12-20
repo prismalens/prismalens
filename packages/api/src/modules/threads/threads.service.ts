@@ -49,10 +49,9 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	busyReason,
 	CheckoutUnreadable,
-	checkoutBusy,
 	checkoutRoot,
 	checkoutWorktrees,
-	takeLease,
+	sameCheckout,
 } from "../../infrastructure/dispatch/checkout-lease.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import {
@@ -60,6 +59,7 @@ import {
 	FOLDER_BUSY,
 	folderBusy,
 } from "../../infrastructure/dispatch/folder-lock.js";
+import { takeLeases } from "../../infrastructure/dispatch/thread-worktrees.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard, likePattern } from "../../shared/utils/literal-like.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
@@ -71,6 +71,7 @@ import { workspaceGitState } from "../investigations/git-state.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { threadSubject } from "../investigations/run-scope.js";
 import { ReferencesService } from "../references/references.service.js";
+import { ProjectSettingsService } from "../repositories/project-settings.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { nextTryOf } from "../wakes/session.js";
@@ -81,6 +82,18 @@ import { SIDE_QUESTION } from "./side-question.js";
 import { startedVia } from "./started-via.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import {
+	inherited,
+	isGrouped,
+	jobRepos,
+	type PickedRoot,
+	pickOne,
+	pickRoots,
+	ROOTS_PROJECT,
+	RootChoiceError,
+	type RootsProject,
+	saveThreadRoots,
+} from "./thread-roots.js";
+import {
 	isQuiet,
 	isUnseen,
 	threadSection,
@@ -90,6 +103,8 @@ import { ThreadStatusService } from "./thread-status.service.js";
 import { renameThread } from "./thread-titles.js";
 
 const SETTINGS_KEY = "threads.list";
+const PROJECT_CHANGED =
+	"This project's repositories changed. Look at them again, then send.";
 const NOT_A_CHECKOUT =
 	"Only a project on a local git repository can work in its checkout.";
 /** The newest threads the list ranks; older ones stay reachable by search. */
@@ -128,8 +143,17 @@ export interface TreePlacement {
 	actionId: string;
 	/** The commit or ref each repo is checked out at; absent takes the default branch. */
 	at?: (repo: { url: string }) => string | undefined;
+	/** Opens this one repository of the project, whatever its starter opens. */
+	only?: string;
 	/** Text the agent receives after the message: a fork's summary, a fix thread's evidence (#1176). */
 	carry?: string;
+}
+
+interface OpenedRoots {
+	project: RootsProject & { settingsRevision: number };
+	roots: PickedRoot[];
+	/** The person's own checkouts by repository; empty for new worktrees. */
+	checkouts: Map<string, string>;
 }
 
 /** The trigger reason that keys a child to the action that started it. */
@@ -246,6 +270,7 @@ export class ThreadsService {
 		private readonly pullRequests: PullRequestsService,
 		private readonly lifecycle: ThreadLifecycleService,
 		@Optional() private readonly status?: ThreadStatusService,
+		@Optional() private readonly projects?: ProjectSettingsService,
 	) {}
 
 	workingCount(): number {
@@ -301,11 +326,13 @@ export class ThreadsService {
 				})
 			: null;
 		let checkout: string | null = null;
+		let opened: OpenedRoots | null = null;
 		if (ids.repositoryId) {
 			if (!project || project.removedAt)
 				throw new ORPCError("NOT_FOUND", { message: "Project not found" });
 
-			if (!tree)
+			opened = await this.rootsFor(project, input, tree);
+			if (!tree && !opened)
 				checkout = input.worktree
 					? await this.worktreeFor(project, input.worktree)
 					: await this.checkoutFor(project, input.workIn);
@@ -363,16 +390,30 @@ export class ThreadsService {
 				}
 			: plain;
 		// All tree placements use isolated workspaces, including a person's forks (#1024).
+		const set = opened
+			? {
+					...plain,
+					...jobRepos(opened.roots, opened.project, plain.name ?? "", {
+						...(pin ? { at: (r) => pin({ url: r.path }) } : {}),
+						checkouts: opened.checkouts,
+					}),
+				}
+			: pinned;
 		const thread = tree
-			? { ...pinned, byAgent: true }
-			: { ...pinned, ...(checkout ? { checkout } : {}) };
+			? { ...set, byAgent: true }
+			: { ...set, ...(checkout ? { checkout } : {}) };
+		const checkouts = opened
+			? [...opened.checkouts.values()]
+			: checkout
+				? [checkout]
+				: [];
 		const connections = ids.serviceId
 			? await this.integrations.getIntegrationsForService(ids.serviceId)
 			: [];
 		let jobId!: string;
 		const draftKey = input.draftKey;
 		const repositoryId = ids.repositoryId;
-		if (checkout) await this.dispatch.freeCheckout(checkout);
+		for (const path of checkouts) await this.dispatch.freeCheckout(path);
 		signal?.throwIfAborted();
 		const { investigation, created } = await this.investigations.startOrGet({
 			incidentId: null,
@@ -407,14 +448,18 @@ export class ThreadsService {
 							...(tree.title ? { titleSetBy: "agent" } : {}),
 						},
 					});
+				if (opened) {
+					await this.requireSameRoots(tx, opened);
+					await saveThreadRoots(tx, id, opened.roots);
+				}
 				if (repositoryId && (await folderBusy(tx, repositoryId, id)))
 					throw new ORPCError("CONFLICT", { message: FOLDER_BUSY });
-				if (checkout) {
-					if (await checkoutBusy(tx, checkout, id))
-						throw new ORPCError("CONFLICT", {
-							message: await busyReason(tx, checkout, id),
-						});
-					await takeLease(tx, checkout, id);
+				const busy = await takeLeases(tx, checkouts, id);
+				if (busy) {
+					const reason = await busyReason(tx, busy, id);
+					throw new ORPCError("CONFLICT", {
+						message: opened ? `${busy}: ${reason}` : reason,
+					});
 				}
 				if (draftKey && files.length)
 					attachments = placeAttachments(
@@ -431,6 +476,13 @@ export class ThreadsService {
 					await tx.repository.update({
 						where: { id: repositoryId },
 						data: { workIn: input.workIn },
+					});
+				if (repositoryId && opened && input.roots && !tree)
+					await tx.repository.update({
+						where: { id: repositoryId },
+						data: {
+							lastRoots: JSON.stringify(input.roots.map((r) => r.memberId)),
+						},
 					});
 
 				try {
@@ -498,6 +550,107 @@ export class ThreadsService {
 		}
 		await consumeAfterSend(this.drafts, input.draftScope, input.draftRev);
 		return { investigationId: investigation.id, jobId, queued: true };
+	}
+
+	/** The repositories a thread on this project opens as a set; null when it is the project's one. */
+	private async rootsFor(
+		repo: { id: string; workIn: string | null },
+		input: StartThreadInput,
+		tree: TreePlacement | undefined,
+	): Promise<OpenedRoots | null> {
+		if (input.worktree) return null;
+		const load = () =>
+			this.prisma.repository.findUnique({
+				where: { id: repo.id },
+				select: ROOTS_PROJECT,
+			});
+		let project = await load();
+		// A folder added before its repositories were looked for: look once, now.
+		if (project?.plain && !project.members?.length && this.projects) {
+			await this.projects.scan(repo.id).catch(() => null);
+			project = await load();
+		}
+		if (!project?.members) return null;
+		const from =
+			tree && !tree.only
+				? await this.prisma.threadRoot.findMany({
+						where: { threadId: tree.parentId },
+						orderBy: { position: "asc" },
+					})
+				: [];
+		if (!from.length && !isGrouped(project)) return null;
+		// A thread from before the project held several keeps its one repository, and so do its forks.
+		if (tree && !tree.only && !from.length && !project.plain) return null;
+		if (
+			input.projectRevision !== undefined &&
+			input.projectRevision !== project.settingsRevision
+		)
+			throw new ORPCError("CONFLICT", { message: PROJECT_CHANGED });
+		let roots: PickedRoot[];
+		try {
+			roots = tree?.only
+				? pickOne(project, tree.only)
+				: from.length
+					? inherited(from)
+					: pickRoots(project, input.roots);
+		} catch (e) {
+			if (!(e instanceof RootChoiceError)) throw e;
+			throw new ORPCError("BAD_REQUEST", {
+				message: e.message,
+				...(e.choose
+					? {
+							data: {
+								chooseRoots: e.choose,
+								revision: project.settingsRevision,
+							},
+						}
+					: {}),
+			});
+		}
+		const checkouts = new Map<string, string>();
+		const workIn = tree
+			? "worktree"
+			: (input.workIn ??
+				WorkInSchema.safeParse(repo.workIn).data ??
+				(await this.getSettings()).newThreadsWorkIn ??
+				"worktree");
+		if (workIn === "checkout")
+			for (const r of roots) {
+				if (r.skipped) continue;
+				const at = await checkoutRoot(r.path).catch((e: unknown) => {
+					if (e instanceof CheckoutUnreadable)
+						throw new ORPCError("SERVICE_UNAVAILABLE", {
+							message: `${r.name}: ${e.message}`,
+						});
+					throw e;
+				});
+				if (!at || !sameCheckout(at, r.path))
+					throw new ORPCError("CONFLICT", {
+						message: `Your checkout of ${r.name} at ${r.path} is gone or is not a git repository. Start in a new worktree, or without it.`,
+					});
+				checkouts.set(r.memberId, at);
+			}
+		return { project, roots, checkouts };
+	}
+
+	/** Inside the start's transaction: the project's list is still the one the choice was made from. */
+	private async requireSameRoots(
+		tx: Prisma.TransactionClient,
+		{ project, roots }: OpenedRoots,
+	): Promise<void> {
+		const now = await tx.repository.findUnique({
+			where: { id: project.id },
+			select: { settingsRevision: true, members: true },
+		});
+		const paths = new Map(now?.members.map((m) => [m.id, m.path]));
+		const known = new Set(project.members.map((m) => m.id));
+		if (
+			now?.settingsRevision !== project.settingsRevision ||
+			roots.some(
+				(r) => known.has(r.memberId) && paths.get(r.memberId) !== r.path,
+			)
+		)
+			throw new ORPCError("CONFLICT", { message: PROJECT_CHANGED });
 	}
 
 	/**

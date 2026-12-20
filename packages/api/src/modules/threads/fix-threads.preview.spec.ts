@@ -27,6 +27,7 @@ function setupService(opts: {
 			sourceKind: "url",
 			url: "https://github.com/cli/cli.git",
 			plain: false,
+			members: [],
 			connectionId: null,
 			metadata: null,
 			...opts.repositoryOverrides,

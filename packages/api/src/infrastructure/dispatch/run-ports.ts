@@ -67,6 +67,13 @@ export interface IncidentRepo {
 	plain?: boolean;
 	/** A child thread's commit or ref; absent takes the default branch's tip (#1024). */
 	at?: string;
+	/** Which of its project's repositories it is, in a thread that opens them as a set. */
+	root?: {
+		memberId: string;
+		name: string;
+		destination: string;
+		checkout?: string;
+	};
 }
 
 export interface RequestedSecrets {
@@ -77,6 +84,17 @@ export interface RequestedSecrets {
 export interface RunPorts {
 	/** The run's agent has exited: its checkout lease goes (#1024). */
 	releaseLease?(investigationId: string): Promise<void>;
+	/** Why one repository stopped the thread's start; null clears every earlier one. */
+	rootFailed?(
+		id: string,
+		failed: { memberId: string; reason: string } | null,
+	): Promise<void>;
+	/** The thread's worktrees were left on disk, so one missing later was deleted outside PrismaLens. */
+	worktreesKept?(id: string): Promise<void>;
+	/** Whether {@link worktreesKept} still holds: PrismaLens removed none of them since. */
+	hasKeptWorktrees?(id: string): Promise<boolean>;
+	/** An ended thread's worktree is gone: it reads Blocked until the person continues or stops. */
+	worktreeGone?(id: string, reason: string): Promise<void>;
 	findInvestigation(id: string): Promise<{
 		id: string;
 		status: string;
@@ -352,4 +370,6 @@ export interface RepoRef {
 	url: string;
 	connectionId: string | null;
 	defaultBranch?: string | null;
+	/** The branch a deleted worktree stood on, to check out again. */
+	branch?: string;
 }

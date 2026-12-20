@@ -33,7 +33,7 @@ export function bucketOf(
 }
 
 /** Host conditions that stop a thread before its agent starts; each reads Blocked (#1101). */
-export const HOST_STOPS = ["disk_full"] as const;
+export const HOST_STOPS = ["disk_full", "folder_gone", "repo_failed"] as const;
 export const HostStopSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(HOST_STOPS),
 );
@@ -41,6 +41,8 @@ export type HostStop = z.infer<typeof HostStopSchema>;
 /** The reason line each host stop reads under Blocked. */
 export const HOST_STOP_WORDS: Readonly<Record<HostStop, string>> = {
 	disk_full: "No disk space left for its worktree",
+	folder_gone: "Its folder is gone",
+	repo_failed: "A repository could not be opened",
 };
 
 /** What a Waiting thread waits on (#1101 category 2 item 3). */

@@ -72,14 +72,14 @@ function renderSurfaces(
 	const repos = context.workspace?.repos ?? [];
 	if (repos.length && reposIn) {
 		surfaces.push(
-			`  - Application SOURCE CODE: ${repos.length} repositories, one folder each, listed in ${reposIn} below.`,
+			`  - Application SOURCE CODE: ${repos.length === 1 ? "1 repository" : `${repos.length} repositories`}, one folder each, listed in ${reposIn} below.`,
 		);
 	} else if (repos.length) {
 		surfaces.push(
-			`  - Application SOURCE CODE: ${repos.length} repositories, one folder each:`,
+			`  - Application SOURCE CODE: ${repos.length === 1 ? "1 repository" : `${repos.length} repositories`}, one folder each:`,
 			...repos.map(
 				(r) =>
-					`      ${r.path}  services: ${r.services.join(", ")}  (at ${r.head.slice(0, 12)})${
+					`      ${r.path}${r.services.length ? `  services: ${r.services.join(", ")}` : ""}  (at ${r.head.slice(0, 12)})${
 						r.subPath ? `  sub-path: ${r.subPath}` : ""
 					}`,
 			),
@@ -89,6 +89,16 @@ function renderSurfaces(
 			"  - Application SOURCE CODE is in your current working directory — ls / cat / grep / head / git log.",
 		);
 	}
+	// A project thread names these beside its folders instead, fenced as names the user chose.
+	const skipped = reposIn ? [] : (context.workspace?.skipped ?? []);
+	if (skipped.length)
+		surfaces.push(
+			"  - NOT AVAILABLE in this run, so say so if the answer depends on one:",
+			...skipped.map(
+				(s) =>
+					`      ${sanitizeUntrustedLine(s.repo)}  (${sanitizeUntrustedLine(s.reason)})`,
+			),
+		);
 	return surfaces;
 }
 
@@ -275,9 +285,13 @@ function renderThreadSubject(context: InvestigationContext): string {
 			: []),
 		...repos.map(
 			(r) =>
-				`Folder ${quotedPath(r.path)}  services: ${sanitizeUntrustedLine(r.services.join(", "))}  (at ${sanitizeUntrustedLine(r.head.slice(0, 12))})${
+				`Folder ${quotedPath(r.path)}${r.services.length ? `  services: ${sanitizeUntrustedLine(r.services.join(", "))}` : ""}  (at ${sanitizeUntrustedLine(r.head.slice(0, 12))})${
 					r.subPath ? `  sub-path: ${quotedPath(r.subPath)}` : ""
 				}`,
+		),
+		...(context.workspace?.skipped ?? []).map(
+			(s) =>
+				`Not opened in this thread: ${sanitizeUntrustedLine(s.repo)} (${sanitizeUntrustedLine(s.reason)})`,
 		),
 	];
 	if (!lines.length) return "";

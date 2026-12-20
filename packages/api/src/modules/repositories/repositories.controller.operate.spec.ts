@@ -54,6 +54,7 @@ const row: PrismaRepository = {
 	plain: false,
 	workIn: null,
 	overrides: null,
+	lastRoots: null,
 	settingsRevision: 0,
 	missingAt: null,
 	description: null,

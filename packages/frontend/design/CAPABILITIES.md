@@ -13,6 +13,9 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Add a project from a git host | Add project, the host switch | 1 |
 | Projects and their code | Settings, Projects | 2 |
 | Rename a project, its settings, repositories, removal | Its page under Settings, Projects; a thread row's menu, Project settings | 2 |
+| Ignore or restore a repository, point it at where it moved, or set its own setup, teardown and files to copy | Project page, Repositories, the repository's row (owner only) | 1 to 2 |
+| Start again, or without one repository, when a repository did not open | The strip above the message box | 1 |
+| Continue a thread whose folder was deleted in a new worktree, or stop it | The strip above the message box | 1 |
 | Point a project at a folder that moved | Project page, Locate (owner only) | 1 |
 | Services and their code | Search, Go to Services; or Settings, Projects, Services | 2 |
 | See every thread | Sidebar Threads group; on the rail, the Threads sheet | 1 |
