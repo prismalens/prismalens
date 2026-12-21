@@ -56,7 +56,6 @@ export function ProjectRepositories({
 			read={read}
 			failed="Could not load this project's repositories."
 			empty={null}
-			loading={null}
 		>
 			{(data) => (
 				<RepositoryList

@@ -13,6 +13,7 @@ import {
 	SCAN_EVERY_MS,
 	useProjectSettings,
 } from "@/lib/api/hooks/use-project-settings-orpc";
+import { orpc } from "@/lib/api/orpc-client";
 import { type ApiRequest, renderWithApp } from "@/test/render";
 import { ProjectRepositories, RepositoryList } from "./ProjectRepositories";
 
@@ -234,6 +235,51 @@ describe("looking for repositories while the page is open", () => {
 		await until(() => expect(app.queryClient.isFetching()).toBe(0));
 		expect(app.container.querySelector("output")?.textContent).toBe(
 			"5 /work/new/api",
+		);
+	});
+	it("shows loading while the repositories are read", async () => {
+		const app = await renderWithApp(
+			<ProjectRepositories id={ID} kind="folder" />,
+			{
+				api: { "projectSettings.get": () => new Promise(() => {}) },
+			},
+		);
+		await until(() =>
+			expect(
+				app.container
+					.querySelector('[data-testid="state-loading"]')
+					?.getAttribute("aria-label"),
+			).toBe("Loading"),
+		);
+	});
+
+	it("does not let a read that answers an older revision overwrite a newer one held", async () => {
+		let revision = 5;
+		const app = await renderWithApp(<Held />, {
+			api: {
+				"projectSettings.get": () =>
+					settings({
+						revision,
+						members: [member(1, `/work/r${revision}/api`)],
+					}),
+			},
+		});
+		await until(() =>
+			expect(app.container.querySelector("output")?.textContent).toBe(
+				"5 /work/r5/api",
+			),
+		);
+		// A save answered 7 while this read was on its way with what the server held before it.
+		app.queryClient.setQueryData(
+			orpc.projectSettings.get.queryKey({ input: { id: ID } }),
+			settings({ revision: 7, members: [member(1, "/work/r7/api")] }),
+		);
+		revision = 6;
+		await act(async () => {
+			await app.queryClient.refetchQueries();
+		});
+		expect(app.container.querySelector("output")?.textContent).toBe(
+			"7 /work/r7/api",
 		);
 	});
 });

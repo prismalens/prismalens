@@ -25,8 +25,15 @@ function keep(queryClient: QueryClient, next: ProjectSettings) {
 
 /** A project's settings, read again on open and focus so an app value is never an old one. */
 export function useProjectSettings(id: string) {
+	const queryClient = useQueryClient();
 	return useQuery({
 		...orpc.projectSettings.get.queryOptions({ input: { id } }),
+		// A read sent before a save can answer after it; the revision says which is newer.
+		queryFn: async ({ signal }) => {
+			const read = await orpc.projectSettings.get.call({ id }, { signal });
+			const held = queryClient.getQueryData<ProjectSettings>(keyOf(id));
+			return held && held.revision > read.revision ? held : read;
+		},
 		refetchOnMount: "always",
 		refetchOnWindowFocus: "always",
 	});
