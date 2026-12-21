@@ -377,7 +377,7 @@ export class ProjectSettingsService {
 		await this.repairWorktrees(url, { from: project.url, to: url }).catch(
 			(e: Error) => {
 				throw new InternalServerErrorException(
-					`The project now uses ${url}, but its worktrees could not be repaired: ${e.message.trim()} PrismaLens tries again each time it reads the project's folder.`,
+					`The project now uses ${url}, but its worktrees could not be repaired: ${e.message.replace(/\s+/g, " ").replace(/[. ]+$/, "")}. PrismaLens tries again each time it reads the project's folder.`,
 				);
 			},
 		);

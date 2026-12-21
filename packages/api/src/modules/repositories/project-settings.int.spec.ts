@@ -555,7 +555,7 @@ describe("repositories in a project's folder", () => {
 				await expect(service.locate(id, moved)).rejects.toMatchObject({
 					status: 500,
 					message: expect.stringMatching(
-						/^The project now uses .+, but its worktrees could not be repaired: .+ PrismaLens tries again each time it reads the project's folder\.$/,
+						/^The project now uses .+, but its worktrees could not be repaired: git worktree: repair: [^\n]+\. PrismaLens tries again each time it reads the project's folder\.$/,
 					),
 				});
 			} finally {
