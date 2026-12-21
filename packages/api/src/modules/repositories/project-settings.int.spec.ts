@@ -392,6 +392,26 @@ describe("repositories in a project's folder", () => {
 		expect(state(await service.scan(id))).toEqual([[first, one, false], [second, two, false]]);
 	});
 
+	// chmod does not stop a read on Windows, so an unreadable folder cannot be set up there.
+	it.skipIf(process.platform === "win32")(
+		"a repository whose folder cannot be checked answers partial and is left as it was",
+		async () => {
+			const parent = folder("parent");
+			const shut = folder("shut");
+			const outside = repo("shut", "lib");
+			const id = await project(parent, true);
+			await service.addMember(id, outside);
+			chmodSync(shut, 0o000);
+			let view: Awaited<ReturnType<typeof service.scan>>;
+			try {
+				view = await service.scan(id);
+			} finally {
+				chmodSync(shut, 0o755);
+			}
+			expect([view.partial, view.members.map((m) => [m.path, m.missing])]).toEqual([true, [[outside, false]]]);
+		},
+	);
+
 	it.each(["timeout", "denied"] as const)(
 		"a folder that reads as %s answers partial and marks nothing missing",
 		async (error) => {

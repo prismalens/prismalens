@@ -149,6 +149,8 @@ export class ProjectSettingsService {
 		const scan = await scanFolder(project.url);
 		const gone =
 			scan.root === "unknown" ? null : await this.goneMembers(project.members);
+		// A repository left unchecked may be gone: the answer is then partial.
+		const checked = !gone || gone.size === project.members.length;
 		await this.saveScan(id, project.url, scan, gone);
 		// Finishes a repair Locate could not, or one cut short by a restart.
 		if (!project.plain && scan.root === "here")
@@ -157,7 +159,7 @@ export class ProjectSettingsService {
 					`Could not repair project ${id}'s worktrees: ${e.message}`,
 				),
 			);
-		return this.view(await this.project(id), !scan.complete);
+		return this.view(await this.project(id), !scan.complete || !checked);
 	}
 
 	/** Each member's folder: true when it is gone, false when there; one that can't be read is left out. */
