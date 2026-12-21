@@ -483,6 +483,14 @@ export function smallestModel(
 	return models.find((m) => SMALL_MODEL.test(`${m.id} ${m.name}`))?.id ?? null;
 }
 
+/** The title model to suggest: only from the agent's own list; the bundled catalogue is a placeholder. */
+export function titleModelOf(models: {
+	source: "harness" | "catalogue";
+	entries: readonly { id: string; name: string }[];
+}): string | null {
+	return models.source === "harness" ? smallestModel(models.entries) : null;
+}
+
 /**
  * Persisted harness choice; PRISMALENS_HARNESS wins over it. The model is
  * stored per harness (#639): an id is in one harness's own format, so a model
