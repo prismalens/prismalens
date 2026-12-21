@@ -59,6 +59,7 @@ export class HarnessProbeService {
 	): Promise<HarnessProbeResult> {
 		const key = opts.key ?? id;
 		const order = seq ?? (this.published.get(key) ?? 0) + 1;
+		const gen = this.models.configGeneration(key);
 		const config = opts.configPaths
 			? await configStamp(opts.configPaths)
 			: undefined;
@@ -76,9 +77,11 @@ export class HarnessProbeService {
 		const sameRuntime = !guard || guard.current() === guard.key;
 		const current = sameRuntime && order > (this.published.get(key) ?? 0);
 		if (current) this.published.set(key, order);
-		if (current && config !== undefined)
+		const fresh =
+			config === undefined || !this.models.staleConfig(key, config, gen);
+		if (current && fresh && config !== undefined)
 			this.models.rememberConfig(key, config);
-		if (current && probed.outcome === "answers-acp")
+		if (current && fresh && probed.outcome === "answers-acp")
 			this.models.remember(key, probed.models, config);
 		// The handshake passes signed out; the agent's own push says so (w8-9).
 		const result: typeof probed =

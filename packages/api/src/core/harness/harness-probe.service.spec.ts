@@ -272,26 +272,30 @@ describe("the options each model offers, through HarnessService.check", () => {
 		expect(models.modelOptions("codex", "m-b")).toEqual(kept("m-b"));
 	});
 
-	it.each([
-		["the first", [0, 1]],
-		["the second", [1, 0]],
-	])("keeps both models' options from checks in flight at once when %s ends first", async (_, order) => {
+	it("starts a second model's check on one login only after the first ends, and another login's at once", async () => {
 		const { svc, models } = host();
-		const settle: (() => void)[] = [];
+		const settle = new Map<string, () => void>();
 		mocks.probeHarness.mockImplementation(
-			(_id, opts: { model?: string }) =>
+			(_id, opts: { model?: string; instanceHome?: string }) =>
 				new Promise((resolve) => {
-					settle[opts.model === "m-a" ? 0 : 1] = () => resolve(answer(opts.model));
+					settle.set(`${opts.instanceHome ? ISOLATED : "codex"}:${opts.model}`, () => resolve(answer(opts.model)));
 				}),
 		);
-		const checks = [svc.check("codex", { model: "m-a" }), svc.check("codex", { model: "m-b" })];
+		const first = svc.check("codex", { model: "m-a" });
+		const second = svc.check("codex", { model: "m-b" });
+		const other = svc.check("codex", { instance: ISOLATED, model: "m-b" });
 		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(2), { timeout: 500 });
+		expect([...settle.keys()]).toEqual(["codex:m-a", `${ISOLATED}:m-b`]);
 		// Waiting moves the faked clock.
 		vi.setSystemTime(new Date(T1));
-		for (const i of order) {
-			settle[i]?.();
-			await checks[i];
-		}
+		settle.get("codex:m-a")?.();
+		await first;
+		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(3), { timeout: 500 });
+		expect([...settle.keys()]).toEqual(["codex:m-a", `${ISOLATED}:m-b`, "codex:m-b"]);
+		vi.setSystemTime(new Date(T1));
+		settle.get("codex:m-b")?.();
+		settle.get(`${ISOLATED}:m-b`)?.();
+		await Promise.all([second, other]);
 		expect(models.modelOptions("codex", "m-a")).toEqual(kept("m-a"));
 		expect(models.modelOptions("codex", "m-b")).toEqual(kept("m-b"));
 	});

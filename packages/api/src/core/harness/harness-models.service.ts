@@ -98,6 +98,8 @@ export class HarnessModelsService {
 	private readonly options = new Map<string, Map<string, KeptModelOptions>>();
 	/** By instance key, the config stamp of the newest check. */
 	private readonly configs = new Map<string, string>();
+	/** By instance key, the stamp a status read last saw change and how many changes it has seen. */
+	private readonly seen = new Map<string, { gen: number; config: string }>();
 	private lastWarning: string | undefined;
 
 	/** Where the operator's drop-in lives; a field so a test can point it elsewhere. */
@@ -131,6 +133,7 @@ export class HarnessModelsService {
 			([, entry]) => entry.confirmed && entry.config !== undefined,
 		);
 		if (list?.config === undefined && !options.length) return false;
+		const before = this.configs.get(id);
 		const now = await configStamp(paths);
 		// What a probe published during the stat is newer than `now`, so only what was read before it counts.
 		const listChanged =
@@ -144,7 +147,23 @@ export class HarnessModelsService {
 		);
 		for (const [model, entry] of stale)
 			kept?.set(model, { ...entry, confirmed: false });
-		return listChanged || stale.length > 0;
+		const changed = listChanged || stale.length > 0;
+		if (changed) {
+			this.seen.set(id, { gen: this.configGeneration(id) + 1, config: now });
+			if (this.configs.get(id) === before) this.configs.set(id, now);
+		}
+		return changed;
+	}
+
+	/** Taken before a check stamps the config, so `staleConfig` can tell it started before a seen edit. */
+	configGeneration(id: string): number {
+		return this.seen.get(id)?.gen ?? 0;
+	}
+
+	/** A check that started before a status read saw an edit, and stamped another config, publishes no config or list. */
+	staleConfig(id: string, config: string, gen: number): boolean {
+		const seen = this.seen.get(id);
+		return seen !== undefined && gen < seen.gen && config !== seen.config;
 	}
 
 	/** The newest check started under this config stamp: options read under another are unconfirmed. */

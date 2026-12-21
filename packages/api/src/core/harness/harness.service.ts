@@ -719,6 +719,8 @@ type LaunchSettings = HarnessSettings & {
 export class HarnessService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(HarnessService.name);
 	/** A sweep must not join an unrestricted check, so both can be active at once. */
+	/** By login, the last model check queued: each restores the model it found, so two never overlap. */
+	private readonly modelChecks = new Map<string, Promise<unknown>>();
 	private readonly inFlight = new Map<
 		string,
 		{
@@ -1245,7 +1247,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			void this.persistChecks();
 			return answer;
 		};
-		const result = run().finally(() => {
+		const result = (
+			model ? this.afterModelChecks(inst.key, run) : run()
+		).finally(() => {
 			delete running[mode];
 			if (
 				!running.normal &&
@@ -1256,6 +1260,16 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 		running[mode] = result;
 		return result;
+	}
+
+	private afterModelChecks<T>(login: string, run: () => Promise<T>) {
+		const next = (this.modelChecks.get(login) ?? Promise.resolve()).then(run);
+		const tail = next.catch(() => undefined);
+		this.modelChecks.set(login, tail);
+		void tail.then(() => {
+			if (this.modelChecks.get(login) === tail) this.modelChecks.delete(login);
+		});
+		return next;
 	}
 
 	/**

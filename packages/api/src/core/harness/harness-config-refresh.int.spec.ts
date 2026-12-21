@@ -187,10 +187,29 @@ describe("a Settings read after the agent's config file changed", () => {
 			expect(confirmed(svc, "a")).toBe(true);
 		}
 		edit();
-		await svc.check("codex", { model: "b" });
+		// Model checks of one login run in turn, so b starts once a ends.
+		const b = svc.check("codex", { model: "b" });
 		first.settle(offering("a"));
-		await a;
+		await Promise.all([a, b]);
 		expect([confirmed(svc, "a"), confirmed(svc, "b")]).toEqual([false, true]);
+	});
+
+	it("keeps a model's options unconfirmed when its check started before a read saw the edit and ends before the check that read started", async () => {
+		const svc = host();
+		mocks.probeHarness.mockResolvedValueOnce(offering("a"));
+		await svc.check("codex", { model: "a" });
+		const stale = held<ReturnType<typeof offering>>();
+		const refresh = held<ReturnType<typeof answer>>();
+		mocks.probeHarness.mockReturnValueOnce(stale.promise).mockReturnValueOnce(refresh.promise);
+		const b = svc.check("codex", { model: "b" });
+		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(2), SLOW);
+		edit();
+		expect([(await codex(svc)).checking, confirmed(svc, "a")]).toEqual([true, false]);
+		await vi.waitFor(() => expect(mocks.probeHarness).toHaveBeenCalledTimes(3), SLOW);
+		stale.settle(offering("b"));
+		await b;
+		expect([confirmed(svc, "a"), confirmed(svc, "b")]).toEqual([false, false]);
+		refresh.settle(answer("b"));
 	});
 
 	it("unconfirms options after the edit and checks once more when the agent listed no models", async () => {
