@@ -318,6 +318,25 @@ test.describe("a published page is static", () => {
 		});
 });
 
+test("a MathML href is gone from the preview and the saved file", async ({
+	page,
+	browser,
+}) => {
+	await noPickers(page);
+	await openThread(
+		page,
+		`<math><mi href="#sec">x</mi></math><p id="sec">S</p>`,
+	);
+	const href = (frame: FrameLocator) =>
+		frame.locator("mi").evaluate((mi) => mi.getAttribute("href"));
+	expect(
+		await href(page.frameLocator('[data-testid="artifact-frame"]')),
+	).toBeNull();
+	const file = await openFile(browser, await save(page, "artifact-card"));
+	expect(await href(file.page.frameLocator("iframe"))).toBeNull();
+	await file.context.close();
+});
+
 test.describe("an image srcset", () => {
 	for (const [name, srcset, kept, said] of [
 		[
