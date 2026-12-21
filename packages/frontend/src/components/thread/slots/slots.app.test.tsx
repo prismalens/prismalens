@@ -24,6 +24,13 @@ const investigation = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@/lib/api/hooks/use-threads-orpc", async (importOriginal) => ({
+	...(await importOriginal<
+		typeof import("@/lib/api/hooks/use-threads-orpc")
+	>()),
+	useThreadRoots: () => ({ data: undefined }),
+	useThreadRootActions: () => ({}),
+}));
 vi.mock("@/components/agent/agent-choice", () => ({
 	useAgentChoice: () => ({ harnesses: [] }),
 	agentCurrentModel: () => null,

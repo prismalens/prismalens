@@ -247,6 +247,7 @@ vi.mock("@/lib/api/hooks/use-schedules-orpc", () => ({
 	useSchedules: () => ({ data: { canEdit: false } }),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadRoots: () => ({ data: undefined }),
 	useVisitThread: vi.fn(),
 	useFeedRow: () => (h.git ? { git: h.git } : undefined),
 	useThreadAskState: () => ({ asks: h.asks }),
