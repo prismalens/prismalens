@@ -353,9 +353,14 @@ vi.mock("./panel/ThreadSidePanel", () => ({
 	ThreadSidePanel: (props: {
 		paneCtx?: (p: string) => { closeTab: () => void };
 		override?: ReactNode;
+		tab?: string;
 	}) => {
 		panelState.paneCtx = props.paneCtx ?? null;
-		return <div data-testid="thread-panel">{props.override}</div>;
+		return (
+			<div data-testid="thread-panel" data-tab={props.tab}>
+				{props.override}
+			</div>
+		);
 	},
 	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
@@ -877,6 +882,10 @@ it("Show browser while a sub-agent's view fills the panel replaces that view", a
 	).not.toBeNull();
 	await act(async () => panelState.showBrowser?.());
 	expect(q("thread-panel")?.innerHTML).toBe("");
-	const search = navigate.mock.calls.at(-1)?.[0]?.search;
-	expect(search?.({ panel: "thread" })).toMatchObject({ panel: "browser" });
+	panelState.search = navigate.mock.calls
+		.at(-1)?.[0]
+		?.search(panelState.search);
+	await render();
+	expect(q("thread-panel")?.dataset.tab).toBe("browser");
+	expect(q("thread-panel")?.innerHTML).toBe("");
 });
