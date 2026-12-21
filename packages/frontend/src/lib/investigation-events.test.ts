@@ -1378,6 +1378,43 @@ describe("deriveTranscript: a quiet session and what the agent got (#1166)", () 
 		expect(items.filter((i) => i.kind === "input")).toEqual([]);
 	});
 
+	it("keeps a later turn's first prompt apart from the message before it", () => {
+		const items = deriveTranscript([
+			message(1, "Read the deploy note"),
+			input(2, A, 1),
+			agentStep("main", 3, "Read it."),
+			input(4, B, 1),
+		]);
+		const operators = items.filter((i) => i.kind === "operator");
+		expect(operators.map((o) => o.inputs)).toEqual([[ref(A)]]);
+		expect(items.filter((i) => i.kind === "input").map((i) => i.inputs)).toEqual([[ref(B)]]);
+	});
+
+	it("shows a carried message's input in a windowed load when its received row comes after it", () => {
+		const messageId = "22222222-2222-4222-8222-222222222222";
+		const text = "[Message from Checkout 502s (/threads/peer)] Pool is saturated";
+		const items = deriveTranscript(
+			[
+				message(1, text, { messageId }),
+				input(2, A),
+				{
+					kind: "thread_message",
+					...at(3),
+					messageId,
+					direction: "received",
+					peerId: "peer",
+					peerLink: "/threads/peer",
+					peerTitle: "Checkout 502s",
+					mode: "queue",
+					text: "Pool is saturated",
+				} as CanonicalEvent,
+			],
+			{ nodes: () => true, prior: { agent: true, ended: false, operators: 1 } },
+		);
+		const shown = items.flatMap((i) => ("inputs" in i && i.inputs ? i.inputs : []));
+		expect(shown).toEqual([ref(A)]);
+	});
+
 	it("hands a received thread message its input, and draws no operator row for it", () => {
 		const messageId = "11111111-1111-4111-8111-111111111111";
 		const items = deriveTranscript(

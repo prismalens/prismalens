@@ -22,6 +22,7 @@ import {
 import { Virtualizer, type VirtualizerHandle } from "virtua";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Ring } from "@/components/shared/Ring";
+import { HOLD_PLACE } from "@/components/thread/session/TurnInput";
 import type { TranscriptItem } from "@/lib/investigation-events";
 import { plSummary } from "@/lib/pl-tools";
 import { workedLabel } from "@/lib/spine";
@@ -326,13 +327,13 @@ export function WindowedTranscript({
 		const kinds = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 		for (const k of kinds) el.addEventListener(k, mark, { passive: true });
 		// Details opened on a message keep that message in place, not the tail under it.
-		const hold = (e: Event) => {
-			if ((e.target as Element).closest("[data-hold-place]"))
-				setFollowing(false);
+		const hold = () => {
+			holdingItem.current = true;
+			setFollowing(false);
 		};
-		el.addEventListener("click", hold, { capture: true });
+		el.addEventListener(HOLD_PLACE, hold);
 		return () => {
-			el.removeEventListener("click", hold, { capture: true });
+			el.removeEventListener(HOLD_PLACE, hold);
 			for (const k of kinds) el.removeEventListener(k, mark);
 		};
 	}, [setFollowing]);

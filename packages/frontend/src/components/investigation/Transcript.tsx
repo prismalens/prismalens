@@ -1122,7 +1122,6 @@ function SessionDivider({
 					onClick={toggle}
 					aria-expanded={open}
 					className="shrink-0 rounded-control text-text-2 outline-none hover:text-text-1 hover:underline focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11"
-					data-hold-place
 					data-testid="session-what-it-got"
 				>
 					What it got

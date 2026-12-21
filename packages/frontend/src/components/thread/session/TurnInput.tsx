@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { Info } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TOOL_LINE, ToolLineChevron } from "@/components/kit/ToolLine";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, Problem } from "@/components/shared/State";
@@ -58,7 +58,6 @@ export function TurnInputButton({
 					"inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center gap-1 rounded-control text-meta text-text-3 outline-none hover:text-text-1 focus-visible:ring-2 focus-visible:ring-accent max-md:min-h-11 max-md:min-w-11",
 					className,
 				)}
-				data-hold-place
 				data-testid="turn-input-open"
 			>
 				<Info aria-hidden className="size-3.5" />
@@ -87,7 +86,6 @@ function Input({
 				onClick={onToggle}
 				aria-expanded={open}
 				className={cn(TOOL_LINE, "max-md:min-h-11")}
-				data-hold-place
 				data-testid="turn-input-label"
 			>
 				<span className="truncate text-meta text-text-3">
@@ -134,7 +132,10 @@ export function TurnInputs({
 	});
 }
 
-/** What a turn's prompts sent, under the message that started it, brought into view as it opens. */
+/** Fired by details opening under a message: the transcript stops following its tail. */
+export const HOLD_PLACE = "transcript-hold-place";
+
+/** What a turn's prompts sent, under the message that started it; the message stays where it is. */
 export function TurnInputRow({
 	inputs,
 	agent,
@@ -145,9 +146,9 @@ export function TurnInputRow({
 	onClose: () => void;
 }) {
 	const row = useRef<HTMLLIElement>(null);
-	// A block body: scrollIntoView answers a promise in newer browsers, which is no cleanup.
-	useEffect(() => {
-		row.current?.scrollIntoView({ block: "nearest" });
+	// Every way in mounts this row; the transcript holds the message in place before it grows.
+	useLayoutEffect(() => {
+		row.current?.dispatchEvent(new Event(HOLD_PLACE, { bubbles: true }));
 	}, []);
 	return (
 		<li ref={row} data-testid="turn-input">

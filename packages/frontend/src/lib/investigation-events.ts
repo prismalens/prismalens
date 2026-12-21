@@ -1458,15 +1458,16 @@ export function deriveTranscript(
 					(event.messageId && carried.has(event.messageId)) ||
 					(fromThread && carriedText.has(fromThread.text))
 				) {
-					turnOwner = items.findLast(
-						(i): i is Extract<TranscriptItem, { kind: "node" }> =>
-							i.kind === "node" &&
-							i.event.kind === "thread_message" &&
-							i.event.direction === "received" &&
-							(event.messageId && i.event.messageId
-								? i.event.messageId === event.messageId
-								: i.event.text === fromThread?.text),
-					);
+					turnOwner =
+						items.findLast(
+							(i): i is Extract<TranscriptItem, { kind: "node" }> =>
+								i.kind === "node" &&
+								i.event.kind === "thread_message" &&
+								i.event.direction === "received" &&
+								(event.messageId && i.event.messageId
+									? i.event.messageId === event.messageId
+									: i.event.text === fromThread?.text),
+						) ?? null;
 					break;
 				}
 				const env = deliveryEnvelope(event.text);
@@ -1658,7 +1659,8 @@ export function deriveTranscript(
 					chars: event.chars,
 					recorded: event.recorded !== false,
 				};
-				if (turnOwner) {
+				// A turn's tries share its message; a second first try is a later turn no message started.
+				if (turnOwner && (input.attempt > 1 || !turnOwner.inputs?.length)) {
 					turnOwner.inputs = [...(turnOwner.inputs ?? []), input];
 					break;
 				}
