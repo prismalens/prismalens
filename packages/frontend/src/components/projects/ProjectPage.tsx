@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	type GitAccess,
 	type Investigation,
 	projectKindOf,
 	type ThreadStatus,
@@ -151,51 +152,13 @@ export function ProjectPage({ id }: { id: string }) {
 										.join(" ")}
 						</span>
 						{!p.plain && (
-							<div className="flex flex-wrap items-center gap-2 text-meta text-text-2">
-								{check.isPending ? (
-									<Loading rows={1} className="w-32" />
-								) : check.isError ? (
-									<Problem
-										text="Could not check Git access."
-										onRetry={() => void check.refetch()}
-									/>
-								) : (
-									<>
-										<span className="min-w-0 wrap-anywhere" aria-live="polite">
-											{[
-												check.data.host,
-												check.data.account &&
-													check.data.account + " via " + check.data.via,
-												check.data.state === "public"
-													? "Public repository"
-													: null,
-												check.data.fix,
-											]
-												.filter(Boolean)
-												.join(" \u00b7 ")}
-										</span>
-										{check.data.state !== "local" && (
-											<Button
-												variant="text"
-												size="sm"
-												disabled={check.isFetching}
-												onClick={() => void check.refetch()}
-											>
-												Refresh
-											</Button>
-										)}
-									</>
-								)}
-								{check.data?.host && (
-									<Link
-										className="underline"
-										to="/settings"
-										search={{ tab: "gitHosts" }}
-									>
-										Git hosts
-									</Link>
-								)}
-							</div>
+							<GitAccessLine
+								pending={check.isPending}
+								failed={check.isError}
+								fetching={check.isFetching}
+								access={check.data}
+								onRefresh={() => void check.refetch()}
+							/>
 						)}
 						<CredentialPicker repo={p} />
 						{kind === "folder" && <StartGit id={id} />}
@@ -211,32 +174,103 @@ export function ProjectPage({ id }: { id: string }) {
 						onFocusBox={() => void runBase.refetch()}
 					/>
 					<PrDefaults projectId={id} />
-					<section aria-label="Threads" data-testid="project-threads">
-						<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
-						{threads.isLoading ? (
-							<Loading rows={2} />
-						) : threads.error ? (
-							<Problem
-								text={getErrorMessage(threads.error)}
-								onRetry={() => void threads.refetch()}
-							/>
-						) : rows.length === 0 ? (
-							<Empty text="No threads yet" />
-						) : (
-							<ul className="grid gap-1">
-								{rows.map((t) => (
-									<ThreadRow
-										key={t.id}
-										thread={t}
-										status={statusFor(t.id, runStatusInfo(t.status)).status}
-									/>
-								))}
-							</ul>
-						)}
-					</section>
+					<ProjectThreads
+						rows={rows}
+						loading={threads.isLoading}
+						error={threads.error}
+						onRetry={() => void threads.refetch()}
+						statusOf={(t) => statusFor(t.id, runStatusInfo(t.status)).status}
+					/>
 				</div>
 			</div>
 		</div>
+	);
+}
+
+/** Who reaches the project's remote, and how; the gallery renders it from fixtures. */
+export function GitAccessLine({
+	pending,
+	failed,
+	fetching,
+	access,
+	onRefresh,
+}: {
+	pending: boolean;
+	failed: boolean;
+	fetching: boolean;
+	access: GitAccess | undefined;
+	onRefresh: () => void;
+}) {
+	return (
+		<div className="flex flex-wrap items-center gap-2 text-meta text-text-2">
+			{pending ? (
+				<Loading rows={1} className="w-32" />
+			) : failed || !access ? (
+				<Problem text="Could not check Git access." onRetry={onRefresh} />
+			) : (
+				<>
+					<span className="min-w-0 wrap-anywhere" aria-live="polite">
+						{[
+							access.host,
+							access.account && `${access.account} via ${access.via}`,
+							access.state === "public" ? "Public repository" : null,
+							access.fix,
+						]
+							.filter(Boolean)
+							.join(" \u00b7 ")}
+					</span>
+					{access.state !== "local" && (
+						<Button
+							variant="text"
+							size="sm"
+							disabled={fetching}
+							onClick={onRefresh}
+						>
+							Refresh
+						</Button>
+					)}
+				</>
+			)}
+			{access?.host && (
+				<Link className="underline" to="/settings" search={{ tab: "gitHosts" }}>
+					Git hosts
+				</Link>
+			)}
+		</div>
+	);
+}
+
+/** The project's threads, as the API lists them; the gallery renders it from fixtures. */
+export function ProjectThreads({
+	rows,
+	loading,
+	error,
+	onRetry,
+	statusOf,
+}: {
+	rows: Investigation[];
+	loading: boolean;
+	error: unknown;
+	onRetry: () => void;
+	statusOf: (thread: Investigation) => ThreadStatus;
+}) {
+	return (
+		<section aria-label="Threads" data-testid="project-threads">
+			<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
+			{loading ? (
+				<Loading rows={2} />
+			) : error ? (
+				<Problem text={getErrorMessage(error)} onRetry={onRetry} />
+			) : rows.length === 0 ? (
+				<Empty text="No threads yet" />
+			) : (
+				<ul className="grid gap-1">
+					{rows.map((t) => (
+						<ThreadRow key={t.id} thread={t} status={statusOf(t)} />
+					))}
+				</ul>
+			)}
+		</section>
 	);
 }
 
