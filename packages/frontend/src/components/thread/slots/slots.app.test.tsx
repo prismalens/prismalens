@@ -10,22 +10,27 @@ import { useAppSlots } from "./slots.app";
 
 const resume = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const idle = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const choice = vi.hoisted(() => ({
+	harnesses: [] as unknown[],
+	instances: [] as unknown[],
+}));
 const investigation = vi.hoisted(() => ({
 	data: {
 		id: "inv-1",
 		harness: "opencode",
+		agentInstance: null as string | null,
 		model: null,
 		status: "failed",
 		endReason: null,
 		error: null,
 		session: undefined,
-		cut: { turnId: "turn-7", cause: "provider" },
+		cut: { turnId: "turn-7", cause: "provider" } as Record<string, unknown>,
 	},
 }));
 
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/components/agent/agent-choice", () => ({
-	useAgentChoice: () => ({ harnesses: [] }),
+	useAgentChoice: () => choice,
 	agentCurrentModel: () => null,
 }));
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
@@ -35,6 +40,12 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
 	useSetAutoResume: () => idle,
+}));
+// The button's terminal check needs a query client; the test reads only the login it was given.
+vi.mock("@/components/thread/session/SignInButton", () => ({
+	SignInButton: ({ login }: { login: { command: string } }) => (
+		<span data-testid="sign-in-login">{login.command}</span>
+	),
 }));
 // The Radix action needs its toast root; the test shows the action node on its own.
 vi.mock("@/components/ui/toast", () => ({
@@ -127,6 +138,8 @@ beforeEach(async () => {
 	document.body.appendChild(probe);
 	probeRoot = createRoot(probe);
 	investigation.data.cut = { turnId: "turn-7", cause: "provider" };
+	choice.harnesses = [];
+	choice.instances = [];
 	await act(async () => root.render(<Page />));
 });
 
@@ -295,5 +308,30 @@ describe("a pending skip that outlives its page or its cut (#1334 L3-03)", () =>
 			id: "inv-1",
 			turnId: "turn-7",
 		});
+	});
+});
+
+describe("the interrupted dock's sign-in, wired in useAppSlots (#1334 L6)", () => {
+	it("signs in the login a switch was cut on, not the thread's own", async () => {
+		choice.harnesses = [
+			{ id: "opencode", signIn: { command: "opencode auth login" } },
+			{ id: "claude-code", signIn: { command: "claude /login" } },
+		];
+		choice.instances = [
+			{
+				id: "work",
+				harness: "claude-code",
+				signIn: { command: "claude /login --home work" },
+			},
+		];
+		investigation.data.cut = {
+			turnId: "turn-7",
+			cause: "sign_in",
+			login: { harness: "claude-code", agentInstance: "work" },
+		};
+		await act(async () => root.render(<Page threadId="inv-1" key="login" />));
+		expect(
+			container.querySelector('[data-testid="sign-in-login"]')?.textContent,
+		).toBe("claude /login --home work");
 	});
 });

@@ -535,6 +535,10 @@ export const TurnCutSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		turnId: z.string().min(1).max(80),
 		cause: z.enum(INTERRUPT_CAUSES),
+		/** A sign_in cut of a follow-up to another login: the login to sign in; absent is the thread's own. */
+		login: z
+			.object({ harness: z.string(), agentInstance: z.string().nullable() })
+			.optional(),
 	}),
 );
 export type TurnCut = z.infer<typeof TurnCutSchema>;
@@ -1319,7 +1323,9 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 							resumedAt: z.string(),
 							by: z.enum(["auto", "operator"]),
 							/** What cut the turn: absent for a restart, from before #1334 L3. */
-							cause: z.enum(["restart", "agent_exit", "provider"]).optional(),
+							cause: z
+								.enum(["restart", "agent_exit", "provider", "sign_in"])
+								.optional(),
 						})
 						.optional(),
 				})
@@ -2191,7 +2197,7 @@ export const RestartRecoverySchema = /* @__PURE__ */ lazySchema(() =>
 		/** `operator`: Resume was pressed on a run PrismaLens did not resume itself. */
 		by: z.enum(["auto", "operator"]),
 		/** What cut the turn; absent is a restart (#1334 L3). */
-		cause: z.enum(["restart", "agent_exit", "provider"]).optional(),
+		cause: z.enum(["restart", "agent_exit", "provider", "sign_in"]).optional(),
 		/** A provider cut after a tool ran: a note carries on, never the message again (#1334 OBJ-013). */
 		toolRan: z.boolean().optional(),
 	}),

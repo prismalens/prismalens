@@ -3098,8 +3098,12 @@ export class DispatchService
 		if (skip && stored !== "provider")
 			throw new FollowUpRefused(SKIP_NOT_PROVIDER);
 		if (skip) return this.skipCut(id, turnId);
-		// Its session never reopened, so its prompt never went out: the turn runs again as it was.
-		if (stored === "reopen" || stored === "sign_in")
+		// Its prompt never went out (a session that never reopened, a sign-in refused before it):
+		// the turn runs again as it was. A sign-in that lapsed after it continues instead.
+		if (
+			stored === "reopen" ||
+			(stored === "sign_in" && !(await this.promptSent(id)))
+		)
 			return this.rerunCut(id, turnId);
 		// A refused job's own first message, with no tool run, runs again as it was (#1334 L3-03).
 		// A thread's first message so reruns in a new session, never the saved one: that holds
@@ -3110,7 +3114,9 @@ export class DispatchService
 				return this.rerunCut(id, turnId);
 		}
 		const cause =
-			stored === "agent_exit" || stored === "provider" ? stored : "restart";
+			stored === "agent_exit" || stored === "provider" || stored === "sign_in"
+				? stored
+				: "restart";
 		// A Resume of an agent exit authorizes one continuation: it counts on from the turn's
 		// last attempt, so a capped turn is not continued again on its own after that click.
 		await this.continueCut(id, turnId, {
@@ -3120,12 +3126,37 @@ export class DispatchService
 		});
 	}
 
+	/** Whether the run's last claim sent a prompt; with no claim on record it counts as sent. */
+	private async promptSent(id: string): Promise<boolean> {
+		const [job, inv] = await Promise.all([
+			this.prisma.job.findUnique({
+				where: { investigationId: id },
+				select: { claimedAt: true },
+			}),
+			this.prisma.investigation.findUnique({
+				where: { id },
+				select: { eventsLost: true },
+			}),
+		]);
+		// Lost events may include its turn_input: a warned continuation is safe, a bare resend may repeat it.
+		if (!job?.claimedAt || inv?.eventsLost) return true;
+		return (
+			(await this.prisma.investigationEvent.count({
+				where: {
+					investigationId: id,
+					createdAt: { gte: job.claimedAt },
+					event: { contains: '"kind":"turn_input"' },
+				},
+			})) > 0
+		);
+	}
+
 	/** Continues the cut turn `turnId` once: the compare-and-set in `rearm` admits one caller. */
 	private async continueCut(
 		id: string,
 		turnId: string,
 		how: Pick<RestartRecovery, "by"> & {
-			cause: "restart" | "agent_exit" | "provider";
+			cause: "restart" | "agent_exit" | "provider" | "sign_in";
 			attempt: number | "next";
 		},
 	): Promise<void> {
@@ -3189,6 +3220,12 @@ export class DispatchService
 			} else if (refused)
 				data.resume = await this.resendRefused(id, data.resume, refused);
 		}
+		// The note quotes the message whose prompt the lapse ended, not the job's first one.
+		if (how.cause === "sign_in" && data.resume) {
+			const refused = await this.refusedPrompt(id);
+			if (refused?.later)
+				data.resume = await this.resendRefused(id, data.resume, refused);
+		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
 		if (
@@ -3211,8 +3248,8 @@ export class DispatchService
 		const id = claimed.investigationId;
 		if (outcome.outcome !== "failed" || !AGENT_EXIT.test(outcome.error ?? ""))
 			return;
-		// An agent that exits on its provider's refusal (a rejected key, a spent limit) or on its
-		// own sign-in failed on that cause: continuing it would only meet the refusal again.
+		// An agent that exits on its provider's refusal (a rejected key, a spent limit) or on its own
+		// sign-in would only meet it again; `afterPromptRefused` cuts the sign-in for Resume.
 		if (classifyFailure(outcome.error) || agentSignedOut(outcome.error)) return;
 		const parsed = InvestigationJobDataSchema.safeParse(
 			safeJson(claimed.payload),
@@ -3593,6 +3630,7 @@ export class DispatchService
 				data: {
 					cutTurnId: turnId,
 					cutCause: cut.cause,
+					cutLogin: switchedLogin(parsed.data),
 					error: `${NOT_RESUMED}${cut.text}`,
 				},
 			});
@@ -3603,6 +3641,7 @@ export class DispatchService
 	/**
 	 * A turn whose message the model provider refused (#1334 L3-03): the prompt went out and
 	 * came back as an error no provider rule names, so the turn is cut for Resume or a skip.
+	 * An agent that lost its sign-in, by its answer or its exit, is cut as `sign_in` (L6).
 	 */
 	private async afterPromptRefused(
 		claimed: ClaimedJob,
@@ -3642,7 +3681,36 @@ export class DispatchService
 				(e) => safeJson(e.event) as CanonicalEvent | null,
 			);
 			const last = events.findLast((e) => e?.kind === "error");
-			if (last?.kind !== "error" || !last.refused) return;
+			if (last?.kind !== "error") return;
+			const prompted = events.some((e) => e?.kind === "turn_input");
+			// A rejected API key or another provider stop keeps its own route, never a sign-in cut.
+			const signedOut =
+				!last.failure &&
+				!last.reopen &&
+				(prompted || AGENT_EXIT.test(last.message)) &&
+				agentSignedOut(last.message) &&
+				!classifyFailure(last.message);
+			if (signedOut) {
+				const { count } = await this.prisma.investigation.updateMany({
+					where: {
+						id,
+						stopRequestedAt: null,
+						status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
+					},
+					data: {
+						cutTurnId: turnId,
+						cutCause: "sign_in",
+						cutLogin: switchedLogin(parsed.data),
+						endReason: "interrupted",
+						error: prompted
+							? `${NOT_RESUMED}${agent}'s sign-in expired during this turn. Sign in, then Resume carries on from the last step.`
+							: `${NOT_RESUMED}${agent} needs you to sign in before it can start this turn. Sign in, then Resume sends it.`,
+					},
+				});
+				if (count > 0) await this.markInterrupted(id, turnId, "sign_in");
+				return;
+			}
+			if (!last.refused) return;
 			const said = last.message.slice(0, 200).replace(/[\s.!?]+$/, "");
 			const refused = await this.refusedPrompt(id);
 			const { count } = await this.prisma.investigation.updateMany({
@@ -3791,4 +3859,14 @@ export class DispatchService
 			error: job.lastError,
 		};
 	}
+}
+
+/** The login a follow-up switched to, as `turnCutOf` reads it; null when it named none. */
+function switchedLogin(data: InvestigationJobData): string | null {
+	const to = data.resume?.to;
+	if (!to?.harness && !to?.agentInstance) return null;
+	return JSON.stringify({
+		harness: to.harness,
+		agentInstance: to.agentInstance,
+	});
 }

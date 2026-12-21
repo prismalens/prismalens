@@ -350,7 +350,7 @@ export const appGallery: GallerySection[] = [
 						cause="sign_in"
 						onResume={noop}
 						notResumed="Claude Code needs you to sign in again before it can reopen this thread's conversation."
-						signIn="claude /login"
+						signIn={{ agent: "claude-code", command: "claude /login" }}
 					/>
 				</div>
 				<div className="flex flex-col gap-1">

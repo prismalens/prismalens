@@ -3,20 +3,25 @@
 
 import type { ReactElement } from "react";
 import { KitPopover } from "@/components/kit/Popover";
+import { useCanStage, useRecheck } from "@/components/settings/StagedCommand";
 import { CommandChip } from "@/components/ui/command-chip";
 import { useLayoutPrefs } from "@/hooks/use-layout-prefs";
+import { terminalStore } from "@/lib/terminal/store";
 import { useTerminalAvailability } from "@/lib/terminal/use-terminal-availability";
+import type { ThreadLogin } from "@/lib/thread-login";
 
 /**
- * Sign in for a signed-out agent (#1101 cat 23). On the host it opens the terminal to run
- * the command; a paired device can't open one, so it shows the command to run on the host.
+ * Sign in for a signed-out agent (#1101 cat 23). On the host it stages this login's command in
+ * a terminal tab whose end checks the login again (#1334 L6). A paired device can't open one,
+ * so it shows the command to run on the host.
  */
 export function SignInButton({
-	command,
+	login,
 	trigger,
 	then = "Retry",
 }: {
-	command: string;
+	/** The login to sign in, with its own command. */
+	login: ThreadLogin;
 	/** The action that picks the thread up once signed in. */
 	then?: "Retry" | "Resume";
 	/** The button, from the surface it sits on (a dock strip or the run header). */
@@ -24,9 +29,17 @@ export function SignInButton({
 }) {
 	const { setBottomPanel } = useLayoutPrefs();
 	const terminal = useTerminalAvailability();
+	const recheck = useRecheck([login.agent], login.agentInstance);
+	const line = `${login.command}; exit`;
+	const canStage = useCanStage(line);
 	const paired =
 		terminal?.available === false && terminal.reason === "not-host";
-	if (!paired) return trigger(() => setBottomPanel(true));
+	if (!paired)
+		return trigger(() =>
+			canStage
+				? terminalStore.stage(line, { fresh: true, onEnd: recheck })
+				: setBottomPanel(true),
+		);
 	return (
 		<KitPopover
 			trigger={trigger()}
@@ -40,7 +53,7 @@ export function SignInButton({
 					Run this on the machine PrismaLens runs on. Once it is signed in,{" "}
 					{then} picks the thread up where it stopped.
 				</p>
-				<CommandChip command={command} wrap testId="sign-in-command" />
+				<CommandChip command={login.command} wrap testId="sign-in-command" />
 			</div>
 		</KitPopover>
 	);

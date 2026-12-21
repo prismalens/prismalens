@@ -28,8 +28,9 @@ export const harnessKeys = {
 	settings: () => orpc.settings.harnesses.getSettings.key(),
 };
 
-export function useHarnesses() {
+export function useHarnesses(enabled = true) {
 	return useQuery({
+		enabled,
 		...orpc.settings.harnesses.getHarnesses.queryOptions({
 			input: {},
 		}),

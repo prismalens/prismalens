@@ -153,6 +153,12 @@ describe("composeRestartMessage after a provider refusal or a restart on a repor
 		},
 	);
 
+	it("a sign-in note says the sign-in expired, that PrismaLens is continuing, and to confirm a state-changing command did not take effect", () => {
+		const opening =
+			"Your sign-in expired during this turn, so it stopped part way, and PrismaLens is continuing it. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it.";
+		expect(composeRestartMessage(facts({ cause: "sign_in" })).slice(0, opening.length)).toBe(opening);
+	});
+
 	it("a restart or agent exit keeps its own wording", () => {
 		expect(composeRestartMessage(facts({ cause: "agent_exit" }))).toBe(
 			"Your agent process exited at 28 Oct, 08:52 (times UTC) during this turn and PrismaLens started it again. Your last command may or may not have completed: confirm a state-changing command did not take effect before repeating it. Your workspace is at commit 4f1c2ab, as it was. Continue the investigation from your last step.",

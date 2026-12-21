@@ -84,6 +84,7 @@ export class InvestigationFactory {
 			endReason: null,
 			cutTurnId: null,
 			cutCause: null,
+			cutLogin: null,
 			preRun: null,
 			origin: "local",
 			schemaVersion: 1,

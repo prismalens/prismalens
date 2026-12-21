@@ -144,6 +144,7 @@ import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
+import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
 import { useThreadSchemasReady } from "@/lib/thread-schemas-load";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
@@ -2061,7 +2062,10 @@ export function ThreadPage({ id }: { id: string }) {
 						: retry
 				}
 				pending={retrying}
-				signIn={signInOf(inv.error, harness?.loginHint)}
+				signIn={signInOf(
+					inv.error,
+					threadLogin(harness, instances, inv.agentInstance),
+				)}
 			/>
 		));
 	// The git state's own strip; a run stop or an ask outranks it on the composer's edge (#1101 bar 15).

@@ -212,7 +212,15 @@ export class ThreadStatusService {
 		if (!ended.length) return new Map();
 		const found = await this.prisma.investigation.findMany({
 			where: { id: { in: ended }, cutTurnId: { not: null } },
-			select: { id: true, status: true, cutTurnId: true, cutCause: true },
+			select: {
+				id: true,
+				status: true,
+				cutTurnId: true,
+				cutCause: true,
+				cutLogin: true,
+				harness: true,
+				agentInstance: true,
+			},
 		});
 		return new Map(
 			found.flatMap((r) => {
