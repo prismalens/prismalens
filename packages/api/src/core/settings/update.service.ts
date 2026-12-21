@@ -55,6 +55,7 @@ import type {
 import { resolveServiceVersion } from "../../shared/utils/service-version.js";
 import * as clock from "../clock.js";
 import { AgentInstallService } from "../harness/agent-install.service.js";
+import { ManagedAgentsService } from "../harness/managed-agents.service.js";
 import { AdmissionService } from "../lifecycle/admission.service.js";
 import { requestRestartExit } from "../lifecycle/restart-exit.js";
 import { PrismaService } from "../prisma/prisma.service.js";
@@ -164,6 +165,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		private readonly about: AboutService,
 		@Optional() private readonly admission?: AdmissionService,
 		@Optional() private readonly agents?: AgentInstallService,
+		@Optional() private readonly managed?: ManagedAgentsService,
 	) {}
 
 	onModuleInit(): void {
@@ -676,6 +678,12 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				?.refresh()
 				.catch((error) =>
 					this.logger.warn(`Could not refresh agent updates: ${String(error)}`),
+				);
+		if (prefs?.autoInstall === "idle" && checksOnFor(prefs, this.env))
+			void this.managed
+				?.applyWhenIdle()
+				.catch((error) =>
+					this.logger.warn(`Could not apply agent updates: ${String(error)}`),
 				);
 		if (await this.live().catch(() => true)) {
 			this.quietSince = now;

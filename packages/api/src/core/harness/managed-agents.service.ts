@@ -298,6 +298,34 @@ export class ManagedAgentsService {
 		);
 	}
 
+	/**
+	 * Install when idle: starts each offered update once per version. Its new copy becomes
+	 * active only when no run uses that agent (`changeAgentProgramWhenIdle`).
+	 */
+	async applyWhenIdle(): Promise<string[]> {
+		const { rows } = await this.updates();
+		const started: string[] = [];
+		for (const row of rows) {
+			if (!row.update) continue;
+			const key = `${row.agent}:${row.target}@${row.update.version}`;
+			if (this.autoTried.has(key)) continue;
+			try {
+				await this.update({
+					agent: row.agent,
+					target: row.target,
+					version: row.update.version,
+					...(row.update.pair ? { pair: row.update.pair } : {}),
+				});
+				this.autoTried.add(key);
+				started.push(key);
+			} catch {
+				// Busy with another change of this agent: the next tick tries again.
+			}
+		}
+		return started;
+	}
+	private readonly autoTried = new Set<string>();
+
 	private refuseBusy(agent: HarnessId) {
 		if (isAgentProgramChanging(agent))
 			throw new ORPCError("CONFLICT", {
