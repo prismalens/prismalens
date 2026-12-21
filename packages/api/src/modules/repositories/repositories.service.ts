@@ -142,6 +142,8 @@ export class RepositoriesService {
 
 		let sync: SyncFields;
 		let plain = false;
+		// Only a folder seen on disk clears its folder-gone mark.
+		let seen = true;
 		if (kind === "folder") {
 			sync = { syncBranch: null, syncHead: null, syncError: null };
 			try {
@@ -152,6 +154,8 @@ export class RepositoriesService {
 			} catch (err) {
 				if (err instanceof PlainFolderError) plain = true;
 				else sync.syncError = (err as Error).message;
+				if (!(err instanceof PlainFolderError || err instanceof NoHeadError))
+					seen = false;
 				if (err instanceof NoHeadError) {
 					source = err.root;
 					subPath = [err.prefix, subPath].filter(Boolean).join("/") || null;
@@ -188,7 +192,7 @@ export class RepositoriesService {
 			syncedAt: clock.date(),
 			// Adding a removed project's folder again brings it back with its threads and schedules.
 			removedAt: null,
-			missingAt: null,
+			...(seen ? { missingAt: null } : {}),
 		};
 		const repository = await this.prisma.withRemoved.$transaction(
 			async (tx) => {
