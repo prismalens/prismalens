@@ -878,7 +878,8 @@ export const panelGallery: GallerySection[] = [
 		render: () => (
 			<div className="grid gap-4 md:grid-cols-2">
 				{[true, false].map((pushable) => (
-					<div key={String(pushable)} className="w-full max-w-[280px]">
+					// Wide enough that "Open with" never folds: at 280 px Linux fonts fold it and Windows' don't.
+					<div key={String(pushable)} className="w-full max-w-[360px]">
 						<DetailsCard
 							rows={detachedRows(pushable)}
 							layout={DETAILS_LAYOUT.thread}
