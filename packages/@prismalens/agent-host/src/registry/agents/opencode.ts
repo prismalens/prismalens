@@ -46,7 +46,7 @@ export const opencode = {
 	levels: {
 		supervised: {
 			mode: "build",
-			configPatch: opencodePermission("ask", "ask"),
+			configPatch: opencodePermission("ask", "ask", { mcpAsks: true }),
 			mechanism: "opencode-permission",
 		},
 		"auto-edits": {
