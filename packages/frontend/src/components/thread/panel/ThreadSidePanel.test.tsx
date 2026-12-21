@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRightPanelControl } from "@/components/shell/LayoutToggles";
 import { PanelShell, RightPanel } from "@/components/shell/PanelShell";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import type { PanelTab } from "./panel-model";
+import type { PaneCtx } from "./pane.actions";
+import type { PanelId, PanelTab } from "./panel-model";
 import { ThreadSidePanel } from "./ThreadSidePanel";
 
 (
@@ -238,5 +239,65 @@ describe("ThreadSidePanel (#1024)", () => {
 		} finally {
 			window.matchMedia = realMatchMedia;
 		}
+	});
+
+	it("a tab's context menu runs its pane action for that tab: Close others on Changes closes the others of Changes", async () => {
+		const closeOthers = vi.fn();
+		const asked: PanelId[] = [];
+		const paneCtx = (id: PanelId): PaneCtx => {
+			asked.push(id);
+			return {
+				show: vi.fn(),
+				tile: vi.fn(),
+				close: vi.fn(),
+				closeTab: vi.fn(),
+				closeOthers: () => closeOthers(id),
+				move: vi.fn(),
+				widen: vi.fn(),
+				link: `/threads/t1?pane=${id}`,
+				facts: { is: { shown: id === "thread", others: true } },
+			};
+		};
+		const tabs: PanelTab[] = [
+			{ id: "thread", label: "Details" },
+			{ id: "changes", label: "Changes" },
+		];
+		await act(async () => {
+			root.render(
+				<TooltipProvider>
+					<ThreadSidePanel
+						tabs={tabs}
+						tab="thread"
+						onTab={vi.fn()}
+						onClose={vi.fn()}
+						paneCtx={paneCtx}
+						content={<div>Thread content</div>}
+					/>
+				</TooltipProvider>,
+			);
+		});
+		const changes = container.querySelector(
+			'[data-testid="panel-tab-changes"]',
+		);
+		await act(async () => {
+			changes?.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		const item = await vi.waitFor(() => {
+			const found = [
+				...document.querySelectorAll('[role="menu"] [role="menuitem"]'),
+			].find((el) => el.textContent?.trim() === "Close others");
+			expect(found?.textContent?.trim()).toBe("Close others");
+			return found as HTMLElement;
+		});
+		await act(async () => item.click());
+		expect(closeOthers.mock.calls).toEqual([["changes"]]);
+		expect(asked).toContain("changes");
 	});
 });

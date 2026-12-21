@@ -51,6 +51,10 @@ export const STATUS_VOCABS: {
 			means: "A thread asked you something or waits on you.",
 		},
 		Started: { kind: "working", means: "A thread started a run." },
+		"Scheduled run": {
+			kind: "working",
+			means: "A schedule started a thread's run.",
+		},
 	},
 	pr: {
 		Ready: {

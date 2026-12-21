@@ -41,8 +41,8 @@ export interface Inspection {
 
 export interface InspectOptions {
 	readonly state?: string;
-	/** A gallery id's snapshot path, repo-relative. */
-	readonly aria: (gallery: string) => string;
+	/** A gallery id's snapshot path, repo-relative, under the host that declares `kind`. */
+	readonly aria: (gallery: string, kind: string) => string;
 	readonly exists: (path: string) => boolean;
 }
 
@@ -103,7 +103,7 @@ export function inspect(
 					file: e.file,
 					label: asText(e.fields.label),
 					states: states.map((s) => {
-						const aria = opts.aria(s.gallery);
+						const aria = opts.aria(s.gallery, kind);
 						return { ...s, aria, ariaExists: opts.exists(aria) };
 					}),
 					data: stringsIn(e.fields.data),

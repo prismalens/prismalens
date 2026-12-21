@@ -63,3 +63,25 @@ export function parseOwed(text: string): OwedRow[] {
 			};
 		});
 }
+
+/** The kinds that carry fact fields, and so the only kinds a row may owe for. */
+export const SCREEN_KINDS = ["surface", "area", "block"] as const;
+
+/** Rows the fact guards would skip: an unknown kind, no fingerprint, or no fact field owed. */
+export function owedRowProblems(rows: readonly OwedRow[]): string[] {
+	return rows.flatMap((r) => {
+		const at = `${OWED_FILE} row "${r.kind} ${r.id}"`;
+		if (!(SCREEN_KINDS as readonly string[]).includes(r.kind))
+			return [
+				`${at} names kind "${r.kind}"; owed rows are for ${SCREEN_KINDS.slice(0, -1).join(", ")} or ${SCREEN_KINDS.at(-1)}`,
+			];
+		if (!/^[0-9a-f]{12}$/.test(r.print)) return [`${at} has no fingerprint`];
+		if (!r.fields.size) return [`${at} owes no fields; remove the row`];
+		return [...r.fields]
+			.filter((f) => !(FACT_FIELDS as readonly string[]).includes(f))
+			.map(
+				(f) =>
+					`${at} owes "${f}", which is no fact field (${FACT_FIELDS.join(", ")})`,
+			);
+	});
+}

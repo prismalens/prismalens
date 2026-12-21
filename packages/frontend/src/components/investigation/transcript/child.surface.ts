@@ -16,7 +16,18 @@ export const childCard = defineSurface({
 		"src/lib/api/hooks/use-investigations-orpc.ts#useCancelInvestigation",
 	],
 	words: {
-		status: ["waiting", "working", "done", "failed", "stopped"],
+		status: [
+			"approval",
+			"question",
+			"blocked",
+			"failed",
+			"interrupted",
+			"limited",
+			"working",
+			"waiting",
+			"stopped",
+			"done",
+		],
 		marks: ["startedBy", "status"],
 	},
 	why: {

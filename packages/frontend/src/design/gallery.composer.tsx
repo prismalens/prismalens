@@ -662,10 +662,10 @@ const composerStates: GallerySection[] = [
 						</Stage>
 					))}
 				</div>
-				{/* The cache line and Compacting show in the dialog: a click on each meter opens it. */}
+				{/* The cache line and Compacting show in each meter's dialog, which a click opens; the snapshot holds the meters only. */}
 				<Stage
 					id="context-meter-states"
-					caption="Meters whose dialogs read cache cold, cache unknown, then Compacting"
+					caption="Meters for cache cold, cache unknown, then Compacting; a click opens each one's dialog"
 				>
 					<div className="flex gap-4">
 						<span className="contents" data-testid="gallery-context-cold">

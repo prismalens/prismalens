@@ -18,6 +18,38 @@ export interface LabelInput {
 	readonly renames?: ReadonlyMap<string, string>;
 	/** JSON budget files whose numbers may only fall, at the base and the head. */
 	readonly budgets?: readonly { path: string; base: string; head: string }[];
+	/** A shrink-only ledger (`kind<TAB>id<TAB>print<TAB>field,field`), at the base and the head. */
+	readonly owed?: { path: string; base: string; head: string };
+}
+
+const owedRows = (text: string) =>
+	new Map(
+		text
+			.split(/\r?\n/)
+			.filter((l) => l.trim() && !l.startsWith("#"))
+			.map((l) => {
+				const [kind = "", id = "", print = "", fields = ""] = l.split("\t");
+				return [
+					`${kind} ${id}`,
+					{ print, fields: fields.split(",").filter(Boolean) },
+				] as const;
+			}),
+	);
+
+/** Each head row must be a base row, same fingerprint, owing no field it did not owe. */
+function owedGrowth(o: NonNullable<LabelInput["owed"]>): string[] {
+	const was = owedRows(o.base);
+	return [...owedRows(o.head)].flatMap(([key, row]) => {
+		const before = was.get(key);
+		if (!before) return [`${key} is a new row in ${o.path}`];
+		if (row.print !== before.print)
+			return [`${key} changed its fingerprint in ${o.path}`];
+		return row.fields
+			.filter((f) => !before.fields.includes(f))
+			.map(
+				(f) => `${key} owes ${f}, which it did not owe before, in ${o.path}`,
+			);
+	});
 }
 
 /**
@@ -59,6 +91,7 @@ export function labelProblems(i: LabelInput): string[] {
 	for (const f of i.changed)
 		if (
 			f !== i.ratchet &&
+			f !== i.owed?.path &&
 			!budgets.some((b) => b.path === f) &&
 			i.protectedPaths.some(
 				(p) => f === p || f.startsWith(p.endsWith("/") ? p : `${p}/`),
@@ -95,9 +128,19 @@ export function labelProblems(i: LabelInput): string[] {
 		for (const k of was.keys())
 			if (!now.has(k)) broken.push(`${dotted(k)} was removed from ${b.path}`);
 	}
+	const seed = i.owed && !owedRows(i.owed.base).size;
+	const seeded = seed && i.owed ? owedRows(i.owed.head).size : 0;
+	if (seeded)
+		asked.push(
+			`${i.owed?.path} starts with ${seeded} row${seeded === 1 ? "" : "s"}`,
+		);
+	const shrink = (i.owed && !seed ? owedGrowth(i.owed) : []).map(
+		(p) => `${p}. Fix: fill the entry's facts; rows only leave the ledger.`,
+	);
 	return [
 		...(labelled ? [] : asked.map(ask)),
 		...broken.map(undo),
 		...failed.map(fix),
+		...shrink,
 	];
 }

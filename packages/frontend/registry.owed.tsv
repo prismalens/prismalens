@@ -1,5 +1,5 @@
 # Entries that predate the fact fields (data, words, why, tests): kind, id, fingerprint, fields owed.
-# A row covers an entry only while its fingerprint matches; rows only leave this file (registry.md, Facts).
+# A row covers an entry only while its fingerprint matches; rows only leave this file (docs/contributing/registry-facts.md).
 area	core	a5f58d90ddd2	data,words,why,tests
 area	design	d0db26e9335c	data,words,why,tests
 area	incidents	2dd6a6b41ab6	data,words,why,tests

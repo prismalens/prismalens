@@ -6,6 +6,8 @@ import { TICK_OUTCOMES } from "@prismalens/contracts";
 import { statusKinds, statusShort, statusWord } from "@/components/kit/Status";
 import { tickLine } from "@/components/schedules/tick-copy";
 import { PR_STATUS, PR_TONE_WORD } from "@/components/thread/panel/PullRequests";
+import type { AttentionEvent } from "@prismalens/contracts";
+import { eventWords } from "@/lib/attention/notify-rules";
 import { testLine } from "@/lib/turn-review";
 import { drift, leadingWord, STATUS_VOCABS, STATUS_WORDS, unlisted } from "./status-words";
 
@@ -117,5 +119,12 @@ describe("the one status-word list", () => {
 				return word && STATUS_VOCABS.check[word]?.kind === kind(v.ok) ? [] : [testLine(v)];
 			}),
 		).toEqual([]);
+	});
+
+	it("a started event, scheduled or not, leads with an event word: Started and Scheduled run", () => {
+		const started = (detail: string | null) =>
+			eventWords({ kind: "started", detail, thread: { answer: null } } as unknown as AttentionEvent).word;
+		expect([started(null), started("scheduled")]).toEqual(["Started", "Scheduled run"]);
+		expect(drift([["event", started(null)], ["event", started("scheduled")]])).toEqual([]);
 	});
 });

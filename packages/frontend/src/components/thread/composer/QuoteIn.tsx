@@ -6,7 +6,6 @@ import { useDeferredValue, useState } from "react";
 import { Problem } from "@/components/shared/State";
 import {
 	Command,
-	CommandEmpty,
 	CommandGroup,
 	CommandInput,
 	CommandItem,
@@ -61,7 +60,6 @@ export function QuotePicker({
 				data-testid="quote-in-input"
 			/>
 			<CommandList className="max-h-[360px]">
-				<CommandEmpty>{loading ? "Loading threads" : "No thread"}</CommandEmpty>
 				{failed && (
 					<Problem
 						text="Threads did not load."
@@ -79,6 +77,15 @@ export function QuotePicker({
 						New thread
 					</CommandItem>
 				</CommandGroup>
+				{/* Not CommandEmpty: New thread is always an item, so cmdk never counts zero. */}
+				{!failed && !threads.length && (
+					<p
+						className="px-3 py-2 text-meta text-text-3"
+						data-testid="quote-in-list-state"
+					>
+						{loading ? "Loading threads" : "No thread"}
+					</p>
+				)}
 				{threads.length > 0 && (
 					<CommandGroup heading="Threads">
 						{threads.map((t) => {

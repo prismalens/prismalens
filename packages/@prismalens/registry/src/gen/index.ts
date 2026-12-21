@@ -62,6 +62,8 @@ export interface Config {
 	readonly label?: string;
 	/** Repo-relative JSON budgets that ratchet: a number may fall freely, only the label raises one. */
 	readonly budgets?: readonly string[];
+	/** A host-relative ledger of entries that owe facts: its rows may only lose fields or leave. */
+	readonly owed?: string;
 	/** Where the registry's L1 plugins live, and the gallery file `new` adds section stubs to. */
 	readonly plugins?: string;
 	readonly newGallery?: string;

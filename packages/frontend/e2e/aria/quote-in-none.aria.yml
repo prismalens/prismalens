@@ -3,3 +3,4 @@
 - listbox "Suggestions":
   - group:
     - option "New thread" [selected]
+  - paragraph: No thread

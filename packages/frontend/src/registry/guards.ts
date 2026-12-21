@@ -4,6 +4,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isContractProcedure } from "@orpc/contract";
+import { contract } from "@prismalens/contracts";
 import {
 	fieldAt,
 	guard,
@@ -11,6 +13,7 @@ import {
 	stringsIn,
 } from "@prismalens/registry";
 import { g1, g2, g3, g5, g6 } from "@prismalens/registry/ui";
+import ts from "typescript";
 import {
 	type Area,
 	areaTags,
@@ -23,6 +26,7 @@ import {
 	fingerprint,
 	OWED_FILE,
 	type OwedRow,
+	owedRowProblems,
 	parseOwed,
 } from "./owed";
 
@@ -379,7 +383,7 @@ export const areaCases = guard(
 	},
 );
 
-const owedRows = () => parseOwed(read(OWED_FILE) ?? "");
+const owedRowsRead = () => parseOwed(read(OWED_FILE) ?? "");
 
 /** A missing fact fails unless registry.owed.tsv lists the unchanged entry; a row outlives nothing it owes. */
 export function owedProblems(
@@ -424,43 +428,66 @@ function factGuard(
 	valid: (e: ManifestEntry, c: { kind: string }) => string[],
 ) {
 	return guard(`facts-${field}`, fix, (c) => [
-		...owedProblems(c.kind, c.entries, field, owedRows()),
+		...owedProblems(c.kind, c.entries, field, owedRowsRead()),
 		...c.entries
 			.filter((e) => e.fields[field] !== undefined)
 			.flatMap((e) => valid(e, c)),
 	]);
 }
 
-const CONTRACTS = "../@prismalens/contracts/src/contracts";
-/** `ns.proc[.sub]`: the router maps ns to a contract object, whose own block declares each later segment. */
+/** `ns.proc`: each segment is a member of the one before, ending on a procedure of the router. */
 function contractProblem(path: string): string | null {
 	const [ns = "", ...rest] = path.split(".");
-	const index = read(`${CONTRACTS}/index.ts`) ?? "";
-	const name = index.match(new RegExp(`^\\t${ns}: (\\w+),$`, "m"))?.[1];
-	if (!name) return "names no contract in the router";
-	// One file may hold several contracts, imported together: read only this one's object.
-	const file = index.match(
-		new RegExp(
-			`import \\{[^}]*\\b${name}\\b[^}]*\\} from "\\./([\\w-]+)\\.js"`,
-		),
-	)?.[1];
-	const text = file ? (read(`${CONTRACTS}/${file}.ts`) ?? "") : "";
-	const start = text.indexOf(`export const ${name} = {`);
-	const end = text.indexOf("\nexport const ", start + 1);
-	const own = start < 0 ? "" : text.slice(start, end < 0 ? undefined : end);
-	return rest.every((seg) => new RegExp(`^\\s+${seg}:`, "m").test(own))
+	const root = (contract as Record<string, unknown>)[ns];
+	if (!root) return "names no contract in the router";
+	let at: unknown = root;
+	for (const seg of rest)
+		at =
+			at && typeof at === "object" && !isContractProcedure(at)
+				? (at as Record<string, unknown>)[seg]
+				: undefined;
+	return isContractProcedure(at)
 		? null
 		: `is not a procedure of the ${ns} contract`;
+}
+/** The names a module exports, an alias by its exported name. */
+function exportedNames(module: string, text: string): Set<string> {
+	const names = new Set<string>();
+	const file = ts.createSourceFile(module, text, ts.ScriptTarget.Latest);
+	for (const s of file.statements) {
+		if (
+			ts.isExportDeclaration(s) &&
+			s.exportClause &&
+			ts.isNamedExports(s.exportClause)
+		)
+			for (const e of s.exportClause.elements) names.add(e.name.text);
+		const exported =
+			ts.canHaveModifiers(s) &&
+			ts.getModifiers(s)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
+		if (!exported) continue;
+		if (ts.isVariableStatement(s))
+			for (const d of s.declarationList.declarations)
+				if (ts.isIdentifier(d.name)) names.add(d.name.text);
+		if (
+			(ts.isFunctionDeclaration(s) ||
+				ts.isClassDeclaration(s) ||
+				ts.isInterfaceDeclaration(s) ||
+				ts.isTypeAliasDeclaration(s) ||
+				ts.isEnumDeclaration(s)) &&
+			s.name
+		)
+			names.add(s.name.text);
+	}
+	return names;
 }
 /** `src/…#name`: the module exists and exports the name. */
 function symbolProblem(path: string): string | null {
 	const [module = "", name = ""] = path.split("#");
 	const text = read(module);
 	if (text === null) return `${module} does not exist`;
-	const exported = new RegExp(
-		`export\\s+(?:async\\s+)?(?:function|const|class|let|type|interface)\\s+${name}\\b|export\\s*\\{[^}]*\\b${name}\\b`,
-	);
-	return exported.test(text) ? null : `${module} does not export ${name}`;
+	return exportedNames(module, text).has(name)
+		? null
+		: `${module} does not export ${name}`;
 }
 
 export const factsData = factGuard(
@@ -487,11 +514,19 @@ export const factsWhy = factGuard(
 	'Say why it exists: why: { line: "<one sentence>", issue: <number of the issue that holds the story> }.',
 	(e, c) => {
 		const issue = fieldAt(e.fields, "why.issue");
-		return typeof issue === "number" && issue > 0
-			? []
-			: [
-					`${c.kind} "${e.id}" why names issue ${String(issue)}; give the issue that holds the story`,
-				];
+		const line = fieldAt(e.fields, "why.line");
+		return [
+			...(typeof issue === "number" && issue > 0
+				? []
+				: [
+						`${c.kind} "${e.id}" why names issue ${String(issue)}; give the issue that holds the story`,
+					]),
+			...(typeof line === "string" && /[\r\n]/.test(line)
+				? [
+						`${c.kind} "${e.id}" why.line holds a line break; say it in one line`,
+					]
+				: []),
+		];
 	},
 );
 
@@ -510,6 +545,13 @@ export const factsTests = factGuard(
 				: read(t) !== null;
 			return exists ? [] : [`${c.kind} "${e.id}" tests "${t}" does not exist`];
 		}),
+);
+
+/** The whole owed ledger, once: rows no fact guard would read fail here. */
+export const owedRows = guard(
+	"facts-owed-rows",
+	"Each row of registry.owed.tsv is kind<TAB>id<TAB>fingerprint<TAB>field,field, for a surface, area or block, owing data, words, why or tests.",
+	() => owedRowProblems(owedRowsRead()),
 );
 
 /** The fact guards every screen kind (surface, area, block) runs. */

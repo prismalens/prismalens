@@ -259,11 +259,14 @@ export function main(argv: string[]): number {
 		const json = rest.includes("--json");
 		const id = rest.find((a) => !a.startsWith("--"));
 		if (!id) return fail([USAGE]);
-		const { prefix, toRoot } = placeOf(cfg.root);
-		const dir = posix.join(prefix, cfg.aria ?? "e2e/aria");
+		const { toRoot } = placeOf(cfg.root);
 		const r = inspect(readManifest(cfg), id, {
 			state,
-			aria: (g) => posix.join(dir, `${g}.aria.yml`),
+			aria: (g, kind) => {
+				const host = hostOf(cfg, kind);
+				const { prefix } = placeOf(host.root);
+				return posix.join(prefix, host.aria ?? "e2e/aria", `${g}.aria.yml`);
+			},
 			exists: (p) => existsSync(join(cfg.root, toRoot, p)),
 		});
 		if (r.found.length && !r.problems.length)

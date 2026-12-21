@@ -89,12 +89,12 @@ describe("ls", () => {
 });
 
 describe("inspect", () => {
-	const facts = `export const w2 = define.widget({ id: "w.two", label: "Two", states: { default: "two", phone: "two-phone" }, data: ["threads.feed"], why: { line: "Shows two.", issue: 7 }, tests: ["src/a/two.test.ts"] });`;
+	const facts = `export const w2 = define.widget({ id: "w.two", label: "Two", states: { default: "two", phone: "two-phone" }, data: ["threads.feed"], words: { status: ["failed", "done"] }, why: { line: "Shows two.", issue: 7 }, tests: ["src/a/two.test.ts"] });`;
 
 	it("prints an entry's why, data, words, tests and each state's ARIA snapshot under the config's aria folder, returning 0", () => {
 		put("src/a/two.widgets.ts", facts);
-		put("e2e/aria/two-phone.aria.yml", "- text: Two\n");
-		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "e2e/aria" }));
+		put("shots/a11y/two-phone.aria.yml", "- text: Two\n");
+		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "shots/a11y" }));
 		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
 		expect(main(["--config", cfgFile, "inspect", "w.two"])).toBe(0);
 		expect(log.mock.calls).toEqual([
@@ -103,10 +103,10 @@ describe("inspect", () => {
 					"widget w.two: Two (src/a/two.widgets.ts)",
 					"  why: Shows two. (#7)",
 					"  data: threads.feed",
-					"  words: (none)",
+					"  words: status failed, status done",
 					"  tests: src/a/two.test.ts",
-					"  state default: gallery two, aria e2e/aria/two.aria.yml (not recorded)",
-					"  state phone: gallery two-phone, aria e2e/aria/two-phone.aria.yml",
+					"  state default: gallery two, aria shots/a11y/two.aria.yml (not recorded)",
+					"  state phone: gallery two-phone, aria shots/a11y/two-phone.aria.yml",
 				].join("\n"),
 			],
 		]);
@@ -114,12 +114,12 @@ describe("inspect", () => {
 
 	it("--state with --json prints only that state as JSON", () => {
 		put("src/a/two.widgets.ts", facts);
-		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "e2e/aria" }));
+		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "shots/a11y" }));
 		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
 		expect(main(["--config", cfgFile, "inspect", "w.two", "--state", "phone", "--json"])).toBe(0);
 		const out = JSON.parse(String(log.mock.calls[0]?.[0])) as { id: string; states: { name: string; aria: string; ariaExists: boolean }[] }[];
 		expect(out.map((f) => [f.id, f.states])).toEqual([
-			["w.two", [{ name: "phone", gallery: "two-phone", aria: "e2e/aria/two-phone.aria.yml", ariaExists: false }]],
+			["w.two", [{ name: "phone", gallery: "two-phone", aria: "shots/a11y/two-phone.aria.yml", ariaExists: false }]],
 		]);
 	});
 
@@ -456,6 +456,26 @@ describe("a host that names its workspace", () => {
 		expect(main(["--config", cfgFile, "ls"])).toBe(0);
 		expect(log.mock.calls).toEqual([
 			["widget\t1\t.widgets.ts\ngadget\t1\t.gadgets.ts"],
+		]);
+	});
+
+	it("inspect names another host's snapshot under that host's folder, not the invoking one's", () => {
+		git(["init", "-q"], { cwd: root });
+		put(
+			"other/registry.config.json",
+			JSON.stringify({ src: "src", kinds: "src/registry/kinds", out: "src/registry", gallery: "src/design", aria: "snaps" }),
+		);
+		put("other/src/registry/kinds/gadget.ts", KIND_SRC.replaceAll("widget", "gadget").replace("defineWidget", "defineGadget"));
+		put("other/src/a/b.gadgets.ts", 'export const g = define.gadget({ id: "g.one", label: "One", states: { default: "g-one", phone: "g-one" } });');
+		put("other/src/design/.keep", "");
+		put("other/snaps/g-one.aria.yml", "- text: One\n");
+		workspace([], ["other/registry.config.json"]);
+		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "g.one", "--json"])).toBe(0);
+		const out = JSON.parse(String(log.mock.calls[0]?.[0])) as { states: { aria: string; ariaExists: boolean }[] }[];
+		expect(out.flatMap((f) => f.states.map((st) => [st.aria, st.ariaExists]))).toEqual([
+			["other/snaps/g-one.aria.yml", true],
+			["other/snaps/g-one.aria.yml", true],
 		]);
 	});
 });

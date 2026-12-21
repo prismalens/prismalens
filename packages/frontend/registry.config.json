@@ -25,6 +25,7 @@
 		".github/workflows/registry-guard.yml"
 	],
 	"budgets": ["packages/frontend/entry-budget.json"],
+	"owed": "registry.owed.tsv",
 	"plugins": "biome-plugins/registry",
 	"newGallery": "src/design/gallery.registry.tsx",
 	"closed": "src/registry/closed",

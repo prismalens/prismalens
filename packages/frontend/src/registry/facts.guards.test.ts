@@ -9,7 +9,7 @@ import {
 } from "@prismalens/registry";
 import { describe, expect, it } from "vitest";
 import { factsData, factsTests, factsWhy, factsWords, owedProblems } from "./guards";
-import { fingerprint, type OwedRow, parseOwed } from "./owed";
+import { fingerprint, type OwedRow, owedRowProblems, parseOwed } from "./owed";
 import manifestText from "./registry.manifest.json?raw";
 
 const committed = JSON.parse(manifestText) as Manifest;
@@ -91,14 +91,18 @@ describe("the four fact fields on surface, area and block entries", () => {
 		const c = ctx([
 			surface("a.card", {
 				...FULL,
-				data: ["threads.feed", "attention.away", "drafts.get", "references.search", "references.get", "threads.nope", "nothing.here", "src/lib/thread-list.ts#threadList", "src/lib/thread-list.ts#nope", "src/gone.ts#x"],
+				data: ["threads.feed", "attention.away", "drafts.get", "references.search", "references.get", "threads.nope", "threads", "threads.method", "threads.feed.list", "nothing.here", "src/lib/thread-list.ts#threadList", "src/lib/thread-list.ts#nope", "src/lib/attention/notify-rules.ts#decide", "src/lib/attention/notify-rules.ts#decideAttention", "src/gone.ts#x"],
 			}),
 		]);
 		expect(factsData.check(c)).toEqual([
 			'surface "a.card" data "references.get" is not a procedure of the references contract',
 			'surface "a.card" data "threads.nope" is not a procedure of the threads contract',
+			'surface "a.card" data "threads" is not a procedure of the threads contract',
+			'surface "a.card" data "threads.method" is not a procedure of the threads contract',
+			'surface "a.card" data "threads.feed.list" is not a procedure of the threads contract',
 			'surface "a.card" data "nothing.here" names no contract in the router',
 			'surface "a.card" data "src/lib/thread-list.ts#nope": src/lib/thread-list.ts does not export nope',
+			'surface "a.card" data "src/lib/attention/notify-rules.ts#decideAttention": src/lib/attention/notify-rules.ts does not export decideAttention',
 			'surface "a.card" data "src/gone.ts#x": src/gone.ts does not exist',
 		]);
 	});
@@ -121,8 +125,27 @@ describe("the four fact fields on surface, area and block entries", () => {
 	});
 
 	it("why carries one line and an issue number", () => {
+		expect(factsWhy.check(ctx([surface("a.card", { ...FULL, why: { line: "Shows each thread once.", issue: 1101 } })]))).toEqual([]);
 		expect(factsWhy.check(ctx([surface("a.card", { ...FULL, why: { line: "x", issue: 0 } })]))).toEqual([
 			'surface "a.card" why names issue 0; give the issue that holds the story',
+		]);
+		expect(factsWhy.check(ctx([surface("a.card", { ...FULL, why: { line: "First\nSecond", issue: 1101 } })]))).toEqual([
+			'surface "a.card" why.line holds a line break; say it in one line',
+		]);
+	});
+
+	it("an owed row names a screen kind, a fingerprint and fact fields, or the ledger fails", () => {
+		expect(
+			owedRowProblems(
+				parseOwed(
+					"surface\tthread.row\ta5f58d90ddd2\tdata,why\nscreen\tx.card\ta5f58d90ddd2\tdata\nblock\ty.card\ta5f58d90ddd2\t\narea\tcore\ta5f58d90ddd2\tdata,colour\nsurface\tz.card\t\tdata\n",
+				),
+			),
+		).toEqual([
+			'registry.owed.tsv row "screen x.card" names kind "screen"; owed rows are for surface, area or block',
+			'registry.owed.tsv row "block y.card" owes no fields; remove the row',
+			'registry.owed.tsv row "area core" owes "colour", which is no fact field (data, words, why, tests)',
+			'registry.owed.tsv row "surface z.card" has no fingerprint',
 		]);
 	});
 

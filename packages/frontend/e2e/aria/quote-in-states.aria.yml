@@ -4,11 +4,13 @@
 - listbox "Suggestions":
   - group:
     - option "New thread" [selected]
+  - paragraph: No thread
 - text: Threads loading
 - combobox [expanded]
 - listbox "Suggestions":
   - group:
     - option "New thread" [selected]
+  - paragraph: Loading threads
 - text: "Threads didn't load: Retry"
 - combobox [expanded]
 - listbox "Suggestions":
