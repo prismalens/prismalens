@@ -127,7 +127,8 @@ export interface AdapterContext {
 	seqStart?: number;
 }
 
-const DEFAULT_PREVIEW_LIMIT = 4000;
+/** A longer tool result is recorded as this many characters and an ellipsis. */
+export const RESULT_PREVIEW_CHARS = 4000;
 
 interface ToolMeta {
 	name: string;
@@ -174,7 +175,7 @@ export class AcpAdapter {
 
 	constructor(private readonly ctx: AdapterContext) {
 		this.now = ctx.now ?? (() => new Date());
-		this.previewLimit = ctx.previewLimit ?? DEFAULT_PREVIEW_LIMIT;
+		this.previewLimit = ctx.previewLimit ?? RESULT_PREVIEW_CHARS;
 		this.seqCounter = ctx.seqStart ?? 0;
 	}
 
@@ -907,12 +908,11 @@ export class AcpAdapter {
 		const meta = this.toolMeta.get(toolCallId);
 		const name = meta?.name ?? pickName(u);
 		const ok = u.status !== "failed";
-		const preview = ruleDenied(u._meta)
+		const output = ruleDenied(u._meta)
 			? RULE_DENIED
-			: truncate(
-					meta?.output ?? this.cleanOutput(toolOutputText(u)),
-					this.previewLimit,
-				);
+			: (meta?.output ?? this.cleanOutput(toolOutputText(u)));
+		const cut = output.length > this.previewLimit;
+		const preview = truncate(output, this.previewLimit);
 		return {
 			kind: "tool_result",
 			...this.base(),
@@ -924,6 +924,7 @@ export class AcpAdapter {
 				ok,
 				error: ok ? null : preview || "tool failed",
 				preview,
+				...(cut ? { cut: true as const } : {}),
 			},
 		};
 	}

@@ -1129,7 +1129,10 @@ async function runFollowUp(
 		const modelBefore = back ? (entry?.model ?? null) : inv.model;
 		const modelSource = pick
 			? pick.modelSource
-			: followUpModelSource(harness, model, runtime.env);
+			: // A reopened session keeps its own model: one the env names must still be set on it.
+				model && asked !== undefined && asked !== modelBefore
+				? "operator"
+				: followUpModelSource(harness, model, runtime.env);
 		// A reloaded session takes an added model the same way the run did (#673 w57).
 		const gateway = await ports.gateway
 			?.lease(

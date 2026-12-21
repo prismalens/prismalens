@@ -2134,7 +2134,7 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.resume.handoff).toContain("may or may not have completed");
 		expect(opts.resume.via).toMatchObject({
 			harness: "codex",
-			handoff: { from: "opencode", carried: "the alert, 2 messages, the report and 1 refuted hypothesis" },
+			handoff: { from: "opencode", carried: "the conversation, 2 messages, the report and 1 refuted hypothesis" },
 		});
 	});
 
@@ -2283,6 +2283,38 @@ describe("follow-up on a finished run (#747)", () => {
 
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ model: string; modelSource: string }];
 		expect(opts).toMatchObject({ model: "opencode/some-model", modelSource: "operator" });
+	});
+
+	it("a follow-up asking for the model the environment also names tells the engine it was the operator's, so a reopened session on another takes it", async () => {
+		for (const bin of ["claude", "claude.cmd", "claude-agent-acp", "claude-agent-acp.cmd"])
+			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
+		const ports = followUpPorts({
+			findInvestigation: vi.fn(async () => ({
+				id: "inv-1",
+				status: "pending",
+				harness: "claude-code",
+				model: "claude-opus-5-5",
+				acpSessionId: "ses_abc",
+				workspace: recorded(join(tmp, "worktrees", "pl-inv-1")),
+			})),
+			agentRuntime: vi.fn(async (_id: HarnessId) => ({ env: { ANTHROPIC_MODEL: "claude-sonnet-5-5" }, note: null })),
+			resolveHarness: vi.fn(async () => ({ selection: { runnable: true as const, harness: "claude-code" as const, auto: false } })),
+		});
+		mocks.conductRun.mockResolvedValue({ runId: "inv-1", report: null, error: null, failureKind: "none" });
+
+		await runInvestigationJob(
+			{ id: "job-2", investigationId: "inv-1", attempts: 1 },
+			{ ...data, resume: { ...data.resume!, to: { model: "claude-sonnet-5-5" } } },
+			io(),
+			ports,
+		);
+
+		const [opts] = mocks.conductRun.mock.calls[0] as [{ model: string; modelSource: string; resume: { sessionId?: string } }];
+		expect({ model: opts.model, modelSource: opts.modelSource, sessionId: opts.resume.sessionId }).toEqual({
+			model: "claude-sonnet-5-5",
+			modelSource: "operator",
+			sessionId: "ses_abc",
+		});
 	});
 
 	it("passes resume.newer to conductRun when newerRun returns a different head (#673 w27)", async () => {

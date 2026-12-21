@@ -162,6 +162,19 @@ export function followUpRoute(
 	};
 }
 
+/**
+ * The agent whose default model must be named: a reopened session keeps the model
+ * it last ran, so asking it for none changes nothing. Null when nothing needs naming.
+ */
+export function namesDefaultModel(
+	inv: Parameters<typeof followUpRoute>[0] & { model: string | null },
+	to: RunChoice,
+): { harness: HarnessId; agentInstance?: string } | null {
+	if (to.model !== null || !inv.model) return null;
+	const plan = followUpRoute(inv, to.harness, to);
+	return plan?.route === "load" ? plan : null;
+}
+
 /** Each agent's own session for the thread's record (#1168); never the checkpoint text. */
 export function sessionsOf(inv: {
 	harness: string | null;

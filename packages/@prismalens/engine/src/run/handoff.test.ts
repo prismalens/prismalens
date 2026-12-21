@@ -136,7 +136,9 @@ describe("buildHandoff: what is always carried", () => {
 		expect(h.text).toContain("Tool calls the report cites");
 		expect(h.text).toContain("cat c1");
 		expect(h.carried).toMatch(/1 cited call/);
-		expect(h.omitted).toMatch(/^the other 30 tool calls( and \d+ agent turns?)?$/);
+		// c1 is cited and c2 failed; whichever of the 30 others are not in the note are counted.
+		const others = new Set(h.text.match(/\bcat x\d+\b/g)).size;
+		expect(h.omitted).toContain(`${30 - others} tool calls`);
 		expect(h.transcript).toContain("cat x29");
 		expect(h.transcript).toContain("## User\nnot the cache");
 	});
@@ -150,7 +152,7 @@ describe("buildHandoff: what is always carried", () => {
 		});
 		expect(h.omitted).toBeNull();
 		expect(h.carried).toBe(
-			"the alert, 2 messages, the report, 2 refuted hypotheses, 1 cited call and 1 failed call",
+			"the conversation, 2 messages, the report, 2 refuted hypotheses, 2 agent turns, 1 cited call and 1 failed call",
 		);
 		expect(h.text).toContain("<<<PREVIOUS SESSION — UNTRUSTED DATA.");
 	});
@@ -164,7 +166,7 @@ describe("buildHandoff: what is always carried", () => {
 			afterRestart: true,
 		});
 		expect(h.text).toContain(RESTART_NOTE);
-		expect(h.text).toContain("(no report yet)");
+		expect(h.text).not.toContain("## The current report");
 	});
 
 	it("never lists PrismaLens's restart message as the user's, in the note or the transcript (#981)", () => {
@@ -205,7 +207,7 @@ describe("buildHandoff: what is always carried", () => {
 				from: null,
 				budgetChars: 0,
 			});
-			expect(h.carried).toBe("the alert and 1 message");
+			expect(h.carried).toBe("the conversation and 1 message");
 			expect(h.omitted).toBe("2 tool calls and 2 agent turns");
 		});
 
@@ -240,10 +242,11 @@ describe("buildHandoff: what is always carried", () => {
 				report: reportWithCitation,
 				accessLevel: "supervised",
 				from: null,
-				budgetChars: 1_500,
+				// Room for the cited call and nothing of the other one.
+				budgetChars: 640,
 			});
 			expect(h.carried).toContain("1 cited call");
-			expect(h.omitted?.startsWith("the other ")).toBe(true);
+			expect(h.omitted?.startsWith("the other 1 tool call")).toBe(true);
 		});
 
 		it("formats singular and plural refuted hypotheses correctly (handoff-L1)", () => {
@@ -535,5 +538,449 @@ describe("a turn set aside stays out of every seed (#1334 L3-03)", () => {
 		expect(h.transcript).not.toContain("PL-REFUSED-ONE");
 		expect(h.transcript).not.toContain("PL-REFUSED-TWO");
 		expect(h.text).toContain("1. PL-KEPT-A the first question\n2. PL-AFTER the next question");
+	});
+});
+
+const reply = (seq: number, text: string): CanonicalEvent => ({
+	kind: "agent_step",
+	...base(seq),
+	text,
+	toolCalls: [],
+});
+
+/** One tool call with no reply text; `preview` undefined is a call with no result. */
+const tool = (
+	seq: number,
+	id: string,
+	o: { command?: string; preview?: string; error?: string; cut?: true } = {},
+): CanonicalEvent[] => {
+	const command = o.command ?? `run ${id}`;
+	const step: CanonicalEvent = {
+		kind: "agent_step",
+		...base(seq),
+		text: "",
+		toolCalls: [{ toolCallId: id, name: "bash", args: { command } }],
+	};
+	if (o.preview === undefined && o.error === undefined) return [step];
+	return [
+		step,
+		{
+			kind: "tool_result",
+			...base(seq + 1),
+			result: {
+				name: "bash",
+				toolCallId: id,
+				source: command,
+				ok: o.error === undefined,
+				error: o.error ?? null,
+				preview: o.preview ?? "",
+				...(o.cut ? { cut: o.cut } : {}),
+			},
+		},
+	];
+};
+
+const citing = (id: string): InvestigationReport =>
+	({
+		summary: "pool exhausted",
+		hypotheses: [
+			{
+				statement: "pool size",
+				status: "supported",
+				evidence: [
+					{ observation: "max: 10", source: `run ${id}`, direction: "supports", status: "verified", toolCallId: id },
+				],
+			},
+		],
+		ruledOut: [],
+		nextSteps: [],
+	}) as unknown as InvestigationReport;
+
+const hand = (
+	evs: CanonicalEvent[],
+	o: Partial<Parameters<typeof buildHandoff>[0]> = {},
+) =>
+	buildHandoff({
+		events: evs,
+		report: null,
+		accessLevel: "supervised",
+		from: "Codex",
+		...o,
+	});
+
+/** What the budget bounds: everything between the fence's opening header and its closing line. */
+const budgetedOf = (text: string): string => {
+	const open = text.indexOf("<<<PREVIOUS SESSION");
+	if (open < 0) return "";
+	return text.slice(
+		text.indexOf(">>>\n", open) + 4,
+		text.lastIndexOf("\n<<<END PREVIOUS SESSION>>>"),
+	);
+};
+
+/** Text no two stretches of which are alike, so a kept prefix can be measured. */
+const unique = (tag: string, length: number): string => {
+	let out = "";
+	for (let i = 0; out.length < length; i++) out += `${tag}${i};`;
+	return out.slice(0, length);
+};
+
+const CUT = /… \(cut: the first ([\d,]+) of ([\d,]+) (recorded )?characters\)/g;
+
+/** Each cut mark in `text`, with how much of `original` really stands before it. */
+const cutsOf = (text: string, original: string) =>
+	[...text.matchAll(CUT)].map((m) => {
+		const before = text.slice(0, m.index).replace(/ $/, "");
+		const start = before.lastIndexOf(original.slice(0, 24));
+		return {
+			said: Number(m[1]?.replaceAll(",", "")),
+			full: m[2],
+			there: start < 0 ? 0 : before.length - start,
+			isPrefix: start >= 0 && original.startsWith(before.slice(start)),
+		};
+	});
+
+describe("buildHandoff: whole when the budget allows (no report)", () => {
+	it("carries a fact only a successful result holds and one past character 1,500 of a reply, cuts nothing and omits nothing", () => {
+		const h = hand([
+			said(1, "why is it slow?"),
+			...tool(2, "c1", { preview: `${unique("r", 3_000)} PL-FACT-IN-RESULT` }),
+			reply(4, `${unique("a", 2_000)} PL-FACT-IN-REPLY`),
+		]);
+		expect(h.text).toContain("PL-FACT-IN-RESULT");
+		expect(h.text).toContain("PL-FACT-IN-REPLY");
+		expect(h.text).not.toContain("(cut");
+		expect(h.omitted).toBeNull();
+	});
+
+	it("carries a call with no recorded result", () => {
+		const h = hand([said(1, "go"), ...tool(2, "c1", { command: "PL-NO-RESULT" })]);
+		expect(h.text).toContain("PL-NO-RESULT");
+		expect(h.carried).toBe("the conversation, 1 message and 1 tool call");
+		expect(h.omitted).toBeNull();
+	});
+});
+
+describe("buildHandoff: what the room goes to first", () => {
+	it("keeps the cited call, then the failed one, ahead of newer replies and calls", () => {
+		const evs = [
+			said(1, "go"),
+			...tool(2, "cited", { preview: unique("c", 400) }),
+			...tool(4, "failed", { error: unique("f", 400) }),
+			...Array.from({ length: 20 }, (_, i) => [
+				reply(10 + i * 3, unique(`R${i}-`, 400)),
+				...tool(11 + i * 3, `o${i}`, { preview: unique(`O${i}-`, 400) }),
+			]).flat(),
+		];
+		// Room for the two ranked calls and their headings, and little more.
+		const h = hand(evs, { report: citing("cited"), budgetChars: 1_100 });
+		expect(h.text).toContain(unique("c", 400));
+		expect(h.text).toContain(unique("f", 400));
+		expect(h.omitted).toContain("tool calls");
+		// Room for only one of the two.
+		const one = hand(evs, { report: citing("cited"), budgetChars: 600 });
+		expect(one.text).toContain(unique("c", 400));
+		expect(one.text).not.toContain("run failed");
+		expect(one.carried).toBe("the conversation, 1 message, the report and 1 cited call");
+	});
+
+	it("takes the newest of the other calls first", () => {
+		const evs = Array.from({ length: 40 }, (_, i) =>
+			tool(2 + i * 2, `n${i}`, { preview: unique(`N${i}-`, 500) }),
+		).flat();
+		const h = hand(evs, { budgetChars: 3_000 });
+		expect(h.text).toContain("run n39");
+		expect(h.text).not.toMatch(/run n0\b/);
+	});
+
+	it("gives one very long reply and many calls half the room each", () => {
+		const long = unique("L", 100_000);
+		const evs = [
+			said(1, "go"),
+			...Array.from({ length: 200 }, (_, i) =>
+				tool(2 + i * 2, `m${i}`, { preview: unique(`M${i}-`, 1_000) }),
+			).flat(),
+			reply(500, long),
+		];
+		const budgeted = budgetedOf(hand(evs, { budgetChars: 20_000 }).text);
+		const calls = budgeted.indexOf("run m199");
+		expect(calls).toBeGreaterThan(-1);
+		const [cut] = cutsOf(budgeted, long);
+		expect(cut?.isPrefix).toBe(true);
+		expect(cut?.there).toBeGreaterThan(9_000);
+		expect(cut?.there).toBeLessThanOrEqual(10_100);
+		const newest = new Set(budgeted.match(/\brun m\d+\b/g)).size;
+		// Half of 20,000 holds at least 8 of these results of just over 1,000 characters.
+		expect(newest).toBeGreaterThanOrEqual(8);
+	});
+
+	it("leaves the calls what few short replies do not need", () => {
+		const replies = ["PL-SHORT-ONE", "PL-SHORT-TWO", "PL-SHORT-THREE"];
+		const evs = [
+			said(1, "go"),
+			...replies.map((r, i) => reply(2 + i, r)),
+			...Array.from({ length: 200 }, (_, i) =>
+				tool(10 + i * 2, `m${i}`, { preview: unique(`M${i}-`, 1_000) }),
+			).flat(),
+		];
+		const budgeted = budgetedOf(hand(evs, { budgetChars: 20_000 }).text);
+		expect(replies.filter((r) => budgeted.includes(r))).toEqual(replies);
+		expect(budgeted.length).toBeGreaterThan(18_000);
+		expect(budgeted.length).toBeLessThanOrEqual(20_000);
+	});
+});
+
+describe("buildHandoff: a shortened item says how much it kept", () => {
+	it("marks a reply cut for room with the characters kept and its full length", () => {
+		const long = unique("L", 100_000);
+		const h = hand([said(1, "go"), reply(2, long)], { budgetChars: 5_000 });
+		const cuts = cutsOf(h.text, long);
+		expect(cuts).toHaveLength(1);
+		expect(cuts[0]?.full).toBe("100,000");
+		expect(cuts[0]?.isPrefix).toBe(true);
+		expect(cuts[0]?.said).toBe(cuts[0]?.there);
+		expect(cuts[0]?.there).toBeGreaterThan(4_000);
+	});
+
+	it("marks a result cut for room the same way", () => {
+		const long = unique("Q", 3_900);
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: long })], {
+			budgetChars: 2_000,
+		});
+		const cuts = cutsOf(h.text, long);
+		expect(cuts).toHaveLength(1);
+		expect(cuts[0]?.full).toBe("3,900");
+		expect(cuts[0]?.isPrefix).toBe(true);
+		expect(cuts[0]?.said).toBe(cuts[0]?.there);
+		expect(cuts[0]?.there).toBeGreaterThan(1_500);
+	});
+
+	it("fills the room with a result of many short lines, counting only the kept lines' indentation", () => {
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: "x\n".repeat(1_900) })], {
+			budgetChars: 2_000,
+		});
+		// 1,903 characters are left beside the heading, command and mark; "x" and an indented newline take 4.
+		expect(h.text).toContain("… (cut: the first 951 of 3,800 characters)");
+		expect(budgetedOf(h.text).length).toBeGreaterThan(1_990);
+		expect(budgetedOf(h.text).length).toBeLessThanOrEqual(2_000);
+	});
+});
+
+describe("buildHandoff: the budget bounds the fenced part", () => {
+	const lines = (tag: string) =>
+		Array.from({ length: 60 }, (_, i) => `${tag} line ${i}`).join("\n");
+	const messages = Array.from({ length: 5 }, (_, i) => `PL-MSG-${i} ${unique(`u${i}-`, 700)}`);
+	const evs = [
+		...messages.map((m, i) => said(i + 1, m)),
+		...tool(10, "cited", { preview: lines("cited") }),
+		...tool(12, "failed", { error: lines("failed") }),
+		...tool(14, "wide", { command: unique("cmd", 5_000), preview: "ok" }),
+		...Array.from({ length: 12 }, (_, i) => [
+			reply(20 + i * 3, lines(`reply${i}`)),
+			...tool(21 + i * 3, `o${i}`, { preview: lines(`other${i}`) }),
+		]).flat(),
+	];
+
+	it.each([0, 1, 40, 200, 700, 2_000, 10_000])(
+		"never exceeds %i characters, headings included, and keeps every user message whole",
+		(budgetChars) => {
+			const h = hand(evs, { report: citing("cited"), budgetChars });
+			expect(budgetedOf(h.text).length).toBeLessThanOrEqual(budgetChars);
+			expect(messages.filter((m) => h.text.includes(m))).toEqual(messages);
+		},
+	);
+});
+
+describe("buildHandoff: carried and omitted count what the note holds", () => {
+	it("says the conversation, the messages, the agent turns and the tool calls", () => {
+		const h = hand([
+			said(1, "go"),
+			reply(2, "first"),
+			...tool(3, "c1", { preview: "one" }),
+			reply(5, "second"),
+			...tool(6, "c2", { preview: "two" }),
+		]);
+		expect(h.carried).toBe("the conversation, 1 message, 2 agent turns and 2 tool calls");
+		expect(h.omitted).toBeNull();
+	});
+
+	it("says other calls after cited and failed ones, and no conversation on a return", () => {
+		const evs = [
+			said(1, "old"),
+			said(5, "go"),
+			reply(6, "first"),
+			...tool(7, "cited", { preview: "one" }),
+			...tool(9, "bad", { error: "nope" }),
+			...tool(11, "plain", { preview: "three" }),
+		];
+		const h = hand(evs, { report: citing("cited"), since: 4 });
+		// The report did not change since seq 4, so it is not carried and c1 is not "cited".
+		expect(h.carried).toBe("1 message, 1 agent turn, 1 failed call and 2 other calls");
+		const whole = hand(evs, { report: citing("cited") });
+		expect(whole.carried).toBe(
+			"the conversation, 2 messages, the report, 1 agent turn, 1 cited call, 1 failed call and 1 other call",
+		);
+	});
+
+	it("counts the calls and turns it left, and ends the note saying so", () => {
+		const evs = [
+			said(1, "go"),
+			...Array.from({ length: 30 }, (_, i) => [
+				reply(2 + i * 3, unique(`T${i}-`, 900)),
+				...tool(3 + i * 3, `o${i}`, { preview: unique(`O${i}-`, 900) }),
+			]).flat(),
+		];
+		const h = hand(evs, { budgetChars: 6_000 });
+		const budgeted = budgetedOf(h.text);
+		const calls = new Set(budgeted.match(/\brun o\d+\b/g)).size;
+		const turns = new Set(budgeted.match(/\bT\d+-0;/g)).size;
+		expect(calls).toBeGreaterThan(0);
+		expect(turns).toBeGreaterThan(0);
+		expect(h.carried).toBe(
+			`the conversation, 1 message, ${turns} agent turns and ${calls} tool calls`,
+		);
+		expect(h.omitted).toContain(`the other ${30 - calls} tool calls`);
+		expect(h.omitted).toContain(`the other ${30 - turns} agent turns`);
+		expect(h.text.endsWith(`Left out of this note, but in the transcript: ${h.omitted}.`)).toBe(true);
+	});
+
+	it("says 'the rest of 2 shortened items' when two replies were cut and nothing was dropped", () => {
+		const h = hand([said(1, "go"), reply(2, unique("A", 5_000)), reply(3, unique("B", 5_000))], {
+			budgetChars: 4_000,
+		});
+		expect([...h.text.matchAll(CUT)]).toHaveLength(2);
+		expect(h.omitted).toBe("the rest of 2 shortened items");
+	});
+});
+
+describe("buildHandoff: a plain chat never speaks of alerts, investigations or reports", () => {
+	const chat = [
+		said(1, "rename the flag"),
+		reply(2, "renamed"),
+		...tool(3, "c1", { preview: "done" }),
+		...tool(5, "c2", { error: "missing" }),
+		said(7, "and the docs"),
+	];
+	/** The fence's header paragraph is worded elsewhere; leave it out. */
+	const own = (s: string) => s.replace(/<<<PREVIOUS SESSION[^]*?>>>\n/g, "");
+
+	it.each([
+		{ name: "a handoff", o: {} },
+		{ name: "a return", o: { since: 2 } },
+		{ name: "the agent's own session", o: { ownSession: true } },
+		{ name: "a tight budget", o: { budgetChars: 100 } },
+	])("$name: note, transcript, carried and omitted", ({ o }) => {
+		const h = hand(chat, o);
+		const spoken = [own(h.text), own(h.transcript), h.carried, h.omitted ?? ""];
+		expect(spoken.join("\n").match(/.*(alert|investigation|report).*/gi)).toBeNull();
+	});
+
+	it("opens as taking over a thread and has no report section", () => {
+		const h = hand(chat);
+		expect(h.text).toContain("You are taking over a thread that Codex started.");
+		expect(h.text).not.toContain("## The current report");
+		expect(h.text).not.toContain("## The report");
+	});
+
+	it("keeps both report headings when there is a report", () => {
+		const evs = [said(1, "go"), said(5, "again")];
+		expect(hand(evs, { report }).text).toContain("## The current report");
+		expect(hand(evs, { report, since: 4 }).text).toContain(
+			"## The report\n(unchanged since your last turn)",
+		);
+	});
+});
+
+describe("buildHandoff: a result the recorder capped", () => {
+	/** As the recorder stores a longer one: the first 4,000 characters and "…". */
+	const kept = `${unique("k", 3_880)}PL-FACT-AT-3900`.padEnd(4_000, "z");
+	const capped = `${kept}…`;
+	const MARK =
+		"… (cut when it was recorded: only the first 4,000 characters were kept, and the full length is not known)";
+	const after = (s: string) => s.slice(s.indexOf(kept) + kept.length);
+	const marked = /^…? ?… \(cut when it was recorded: only the first 4,000 characters were kept, and the full length is not known\)/;
+
+	it.each([
+		{ name: "successful", o: { preview: capped, cut: true as const } },
+		{ name: "failed", o: { error: capped, cut: true as const } },
+	])("a $name one is whole and marked in the transcript and in the note", ({ o }) => {
+		const h = hand([said(1, "go"), ...tool(2, "c1", o)]);
+		expect(h.transcript).toContain("PL-FACT-AT-3900");
+		expect(h.transcript).toContain(kept);
+		expect(after(h.transcript)).toMatch(marked);
+		expect(h.text).toContain(kept);
+		expect(after(h.text)).toMatch(marked);
+	});
+
+	it("a result of exactly 4,000 characters is written whole with no mark", () => {
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: kept })]);
+		expect(h.transcript).toContain(kept);
+		expect(h.text).toContain(kept);
+		expect(h.transcript).not.toContain(MARK);
+		expect(h.text).not.toContain(MARK);
+		expect(h.text).not.toContain("(cut");
+	});
+
+	it("says recorded characters when a capped one is shortened again for room", () => {
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped, cut: true })], {
+			budgetChars: 2_000,
+		});
+		expect(h.text).toMatch(/… \(cut: the first [\d,]+ of 4,000 recorded characters\)/);
+	});
+
+	// At 4,100 the kept text fits and no mark does; at 4,140 only the shorter mark fits beside it.
+	it.each([
+		{ budgetChars: 4_100, first: "3,994" },
+		{ budgetChars: 4_140, first: "3,999" },
+	])(
+		"still says it was capped when the kept text fits $budgetChars characters but its mark does not",
+		({ budgetChars, first }) => {
+			const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped, cut: true })], {
+				budgetChars,
+			});
+			expect(h.text).toContain(`… (cut: the first ${first} of 4,000 recorded characters)`);
+			expect(budgetedOf(h.text).length).toBeLessThanOrEqual(budgetChars);
+		},
+	);
+});
+
+describe("buildHandoff: review cases for shortened calls", () => {
+	it("a long result the recorder did not cap is carried whole with no recorder mark", () => {
+		const long = unique("w", 6_000);
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: long })]);
+		expect(h.text).toContain(long);
+		expect(h.text).not.toContain("cut when it was recorded");
+	});
+
+	it("a 4,001-character result ending in … that the recorder did not cut is carried whole with no mark", () => {
+		const own = `${unique("s", 4_000)}…`;
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: own })]);
+		expect(h.text).toContain(own);
+		expect(h.transcript).toContain(own);
+		expect(h.text).not.toContain("cut when it was recorded");
+		expect(h.transcript).not.toContain("cut when it was recorded");
+	});
+
+	it("counts a shortened failed capped result without its FAILED prefix", () => {
+		const capped = `${unique("f", 4_000)}…`;
+		const h = hand([said(1, "go"), ...tool(2, "c1", { error: capped, cut: true })], {
+			budgetChars: 2_000,
+		});
+		const m = [...h.text.matchAll(CUT)];
+		expect(m.map((x) => x[2])).toEqual(["4,000"]);
+		const kept = Number(m[0]?.[1]?.replaceAll(",", ""));
+		expect(h.text).toContain(`FAILED: ${unique("f", 4_000).slice(0, kept)} … (cut`);
+	});
+
+	it.each([
+		{ result: "ok", marks: ["1,914/5,007"] },
+		{ result: unique("r", 5_000), marks: ["937/5,007", "936/5,000"] },
+	])("a long command with a result of $result.length characters gets the room the result leaves", ({ result, marks }) => {
+		const command = unique("c", 5_000);
+		const h = hand([said(1, "go"), ...tool(2, "c1", { command, preview: result })], {
+			budgetChars: 2_000,
+		});
+		expect([...h.text.matchAll(CUT)].map((x) => `${x[1]}/${x[2]}`)).toEqual(marks);
+		expect(budgetedOf(h.text).length).toBeLessThanOrEqual(2_000);
 	});
 });

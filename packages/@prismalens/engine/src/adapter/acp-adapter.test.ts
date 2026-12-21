@@ -247,7 +247,7 @@ describe("AcpAdapter.normalize", () => {
 			status: "completed",
 			rawOutput: { formatted_output: "0123456789", exit_code: 0 },
 		});
-		expect(r).toMatchObject({ result: { preview: "01234…" } });
+		expect(r).toMatchObject({ result: { preview: "01234…", cut: true } });
 		const mcp = new AcpAdapter(ctx).normalize({
 			sessionUpdate: "tool_call_update",
 			toolCallId: "c2",
@@ -258,6 +258,7 @@ describe("AcpAdapter.normalize", () => {
 			},
 		});
 		expect(mcp).toMatchObject({ result: { preview: "pong" } });
+		expect(mcp?.kind === "tool_result" && "cut" in mcp.result).toBe(false);
 	});
 
 	it("keeps Claude content ahead of rawOutput", () => {
