@@ -23,6 +23,7 @@ import { Status, statusWord } from "@/components/kit/Status";
 import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import { ScheduleDialog } from "@/components/schedules/ScheduleDialog";
+import { spanText } from "@/components/schedules/schedule-form";
 import {
 	clock,
 	durationText,
@@ -374,7 +375,7 @@ function Facts({ schedule: s }: { schedule: Schedule }) {
 			"If missed",
 			s.missedPolicy === "run_once" ? "Run once when back" : "Skip it",
 			s.missedPolicy === "run_once"
-				? `Within ${s.catchUpMinutes / 60} hours`
+				? `Within ${spanText(s.catchUpMinutes)}`
 				: "",
 		],
 	];
