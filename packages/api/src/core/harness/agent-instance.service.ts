@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type Dirent, readdirSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Injectable } from "@nestjs/common";
@@ -109,6 +109,53 @@ export class AgentInstanceService {
 		};
 	}
 
+	/**
+	 * Deletes an added login's row, then its folder. The use check and the delete share one
+	 * transaction, so a run, schedule or wake committed first refuses it. With the row already
+	 * gone, a retry only finishes the folder a failed delete left behind.
+	 */
+	async remove(id: string): Promise<void> {
+		const removed = await this.prisma.$transaction(async (tx) => {
+			const row = await tx.agentInstance.findUnique({ where: { id } });
+			if (!row) return false;
+			const [runs, schedules, sessions] = await Promise.all([
+				tx.investigation.findMany({
+					where: { agentInstance: id, status: { in: ["pending", "running"] } },
+					select: { id: true, title: true },
+				}),
+				tx.schedule.findMany({
+					where: { agentInstance: id },
+					select: { name: true },
+				}),
+				tx.investigation.findMany({
+					where: {
+						agentInstance: id,
+						status: { notIn: ["pending", "running"] },
+						wakes: { some: { state: "pending" } },
+					},
+					select: { id: true, title: true },
+				}),
+			]);
+			const users = [
+				...runs.map((r) => `run “${r.title ?? r.id}”`),
+				...schedules.map((s) => `schedule “${s.name}”`),
+				...sessions.map((r) => `live session “${r.title ?? r.id}”`),
+			];
+			if (users.length) throw new InstanceInUseError(row.label, users);
+			await tx.agentInstance.delete({ where: { id } });
+			return true;
+		});
+		const dir = homePaths().agentInstance(id);
+		if (!removed && !existsSync(dir)) throw gone(id);
+		try {
+			removeInstanceDir(id);
+		} catch (err) {
+			throw new HarnessSettingsError(
+				`The login is removed, but its folder ${dir} could not be deleted (${(err as Error).message}). Remove it again to finish.`,
+			);
+		}
+	}
+
 	private resolved(id: string, harness: HarnessId): ResolvedInstance {
 		return { key: id, harness, id, home: homeOf(id) };
 	}
@@ -137,6 +184,18 @@ export function removeInstanceDirs(): void {
 		throw err;
 	}
 	for (const e of entries) if (e.isDirectory()) removeInstanceDir(e.name);
+}
+
+/** Something still names the login; each user is listed by name. */
+export class InstanceInUseError extends Error {
+	constructor(
+		label: string,
+		readonly users: string[],
+	) {
+		super(
+			`${label} is in use by ${users.join(", ")}. Stop or change ${users.length > 1 ? "them" : "it"}, then remove the login again.`,
+		);
+	}
 }
 
 function gone(id: string): HarnessSettingsError {

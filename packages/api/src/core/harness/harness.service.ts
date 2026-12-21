@@ -2171,6 +2171,13 @@ export class HarnessService implements OnApplicationBootstrap {
 		);
 	}
 
+	/** Removes an added login and drops its kept check, so nothing answers for it afterwards. */
+	async removeInstance(id: string): Promise<void> {
+		await this.instances.remove(id);
+		this.models.forget(id);
+		this.inFlight.delete(id);
+	}
+
 	private isChecking(key: string): boolean {
 		return this.inFlight.has(key) || this.refreshing.has(key);
 	}
@@ -2239,6 +2246,10 @@ export class HarnessService implements OnApplicationBootstrap {
 				),
 			),
 			versionRefusal,
+			keychain:
+				row.instanceCredentials?.keychain?.platform === process.platform
+					? row.instanceCredentials.keychain.entry
+					: null,
 		};
 	}
 }
