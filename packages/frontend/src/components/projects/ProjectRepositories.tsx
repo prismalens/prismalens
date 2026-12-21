@@ -4,9 +4,9 @@
 import type { ProjectKind, ProjectMember } from "@prismalens/contracts";
 import { FolderGit2 } from "lucide-react";
 import { Read } from "@/components/kit/Read";
+import { Text } from "@/components/kit/Text";
 import { shortPaths } from "@/components/run-workspace/WorkspacePicker";
 import { MutationError } from "@/components/shared/MutationError";
-import { PathTail } from "@/components/shared/PathTail";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
 import { Empty } from "@/components/shared/State";
@@ -103,7 +103,7 @@ export function RepositoryList({
 							key={m.id}
 							lead={<FolderGit2 className="size-4 text-text-3" aria-hidden />}
 							label={short.get(m.path)}
-							meta={<PathTail path={m.path} className="font-mono" />}
+							meta={<Text overflow="wrap">{m.path}</Text>}
 							trailing={
 								<>
 									{m.missing && (
