@@ -298,7 +298,7 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 		dock: (
 			<FailedDock
 				cause="Claude Code is not signed in. Run claude /login, then Retry."
-				signIn="claude /login"
+				signIn={{ agent: "claude-code", command: "claude /login" }}
 				onRetry={noop}
 			/>
 		),
