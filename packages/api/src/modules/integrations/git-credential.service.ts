@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { CODE_HOSTS, codeHostOrder } from "@prismalens/config/code-hosts";
 import type { GitHostView } from "@prismalens/contracts/schemas";
 import { isLegacyTemplateId } from "@prismalens/integrations";
@@ -164,9 +164,8 @@ export class GitCredentialService {
 	>();
 
 	async projectAccess(id: string) {
-		const repo = await this.prisma.repository.findUniqueOrThrow({
-			where: { id },
-		});
+		const repo = await this.prisma.repository.findUnique({ where: { id } });
+		if (!repo) throw new NotFoundException("Project not found");
 		return (
 			await this.checkAccess(
 				{

@@ -80,7 +80,6 @@ export function useSetHostImages() {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
 			queryClient.invalidateQueries({ queryKey: orpc.repositories.key() });
-			queryClient.invalidateQueries({ queryKey: orpc.services.key() });
 		},
 	});
 }

@@ -646,6 +646,76 @@ export function offeredEffort(
 	return null;
 }
 
+/** One config option as the agent lists it: a choice from a list, or on/off. */
+export type AcpOfferedOption = {
+	id: string;
+	name: string;
+	description?: string;
+	category?: string;
+} & (
+	| {
+			type: "select";
+			value: string | null;
+			choices: { id: string; name: string; description?: string }[];
+	  }
+	| { type: "boolean"; value: boolean }
+);
+
+/**
+ * Every config option the agent lists, except its model picker, which `offeredModels` reads.
+ * An option of an unknown shape is skipped, never fatal.
+ */
+export function offeredOptions(
+	configOptions: NewSessionResponse["configOptions"] | unknown,
+): AcpOfferedOption[] {
+	if (!Array.isArray(configOptions)) return [];
+	const named = (id: string, o: Record<string, unknown>) => ({
+		id,
+		name: typeof o.name === "string" && o.name ? o.name : id,
+		...(typeof o.description === "string" && o.description
+			? { description: o.description }
+			: {}),
+	});
+	return (configOptions as Array<Record<string, unknown>>).flatMap(
+		(option): AcpOfferedOption[] => {
+			if (typeof option?.id !== "string" || option.category === "model")
+				return [];
+			const base = {
+				...named(option.id, option),
+				...(typeof option.category === "string"
+					? { category: option.category }
+					: {}),
+			};
+			if (option.type === "boolean")
+				return typeof option.currentValue === "boolean"
+					? [{ ...base, type: "boolean", value: option.currentValue }]
+					: [];
+			if (option.type !== "select" || !Array.isArray(option.options)) return [];
+			const choices = (option.options as Array<Record<string, unknown>>)
+				.flatMap((e) =>
+					Array.isArray(e?.options)
+						? (e.options as Array<Record<string, unknown>>)
+						: [e],
+				)
+				.flatMap((o) =>
+					typeof o?.value === "string" ? [named(o.value, o)] : [],
+				);
+			if (!choices.length) return [];
+			return [
+				{
+					...base,
+					type: "select",
+					value:
+						typeof option.currentValue === "string"
+							? option.currentValue
+							: null,
+					choices,
+				},
+			];
+		},
+	);
+}
+
 /** The id of the `select` option in `category`; null when the harness offers none. */
 export function optionIdOf(
 	configOptions: NewSessionResponse["configOptions"] | unknown,
@@ -663,11 +733,12 @@ export function optionIdOf(
 function currentValueOf(
 	configOptions: unknown,
 	configId: string,
-): string | null {
+): string | boolean | null {
 	if (!Array.isArray(configOptions)) return null;
 	for (const option of configOptions as Array<Record<string, unknown>>) {
 		if (option?.id === configId)
-			return typeof option.currentValue === "string"
+			return typeof option.currentValue === "string" ||
+				typeof option.currentValue === "boolean"
 				? option.currentValue
 				: null;
 	}
@@ -1157,17 +1228,23 @@ export class AcpSession {
 	 * `session/set_config_option` (R4.2). Answers the option's `currentValue`
 	 * from the harness's reply, the proof of what it took; null when the reply
 	 * carries no such option or the agent refused the value as invalid params
-	 * (#1171). The caller refuses anything but the asked value.
+	 * (#1171). The caller refuses anything but the asked value. An on/off option takes
+	 * `true` or `false`, which ACP marks with `type: "boolean"`.
 	 */
 	async setConfigOption(
 		configId: string,
-		value: string,
-	): Promise<string | null> {
+		value: string | boolean,
+	): Promise<string | boolean | null> {
 		if (!this.currentSessionId)
 			throw new Error("setConfigOption before open()");
 		const answer = (await this.request(
 			"session/set_config_option",
-			{ sessionId: this.currentSessionId, configId, value },
+			{
+				sessionId: this.currentSessionId,
+				configId,
+				...(typeof value === "boolean" ? { type: "boolean" } : {}),
+				value,
+			},
 			this.config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
 		).catch((err: unknown) => {
 			if (err instanceof AcpRpcError && err.code === INVALID_PARAMS)

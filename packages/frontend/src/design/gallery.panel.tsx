@@ -280,17 +280,6 @@ const KINDS: ThreadContext[] = [
 	},
 	{
 		...base,
-		kind: "service",
-		service: {
-			id: "svc1",
-			name: "checkout-api",
-			tier: "tier 1",
-			owner: "payments",
-			dependencies: [{ id: "svc2", name: "orders-db" }],
-		},
-	},
-	{
-		...base,
 		kind: "project",
 		project: { id: "p1", name: "acme/shop" },
 		scripts: [{ runner: "pnpm", name: "test", command: "pnpm run test" }],

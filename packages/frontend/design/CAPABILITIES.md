@@ -5,14 +5,13 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Capability | Where | Interactions |
 | :- | :- | :-: |
 | Start a thread | Sidebar New icon or the mark, then the Home box | 1 |
-| Start it on a project or service | Home, the subject under the question | 1 |
+| Start it on a project | Home, the subject under the question | 1 |
 | Pick where a new thread works (new worktree, your checkout, an existing worktree) | Composer Workspace chip on a local git project; default in Settings, Runs | 1 |
 | Repeat a message as a schedule | Composer Repeat… beside Send (host only) | 1 |
-| Search threads, services, projects and pages | Sidebar Search icon | 1 |
+| Search threads, projects and pages | Sidebar Search icon | 1 |
 | Add a project | Search, Add project; Home subject menu, Add project | 2 |
 | Add a project from a git host | Add project, the host switch | 1 |
 | Projects and their code | Settings, Projects | 2 |
-| Services and their code | Search, Go to Services; or Settings, Projects, Services | 2 |
 | See every thread | Sidebar Threads group; on the rail, the Threads sheet | 1 |
 | Filter threads by who started them, status or project | Filter on the Threads heading | 1 |
 | Rename, stop or settle a thread, and undo a settle | Sidebar row on hover, then its button | 2 |
@@ -29,11 +28,13 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Hide or show the sidebar | Sidebar head button; page header Show | 1 |
 | Open a thread | Select its row to open `/threads/$id` | 1 |
 | A thread's status | Thread page header Status | 1 |
-| What a thread is about: a schedule's runs, a service, a project and its scripts | Thread page header Panel, the kind tab (Runs, Service or Project); `?panel=kind` | 1 to 2 |
+| A service's own workspace fields | Settings, Runs, Overrides by service | 3 |
+| What a thread is about: a schedule's runs, a project and its scripts | Thread page header Panel, the kind tab (Runs or Project); `?panel=kind` | 1 to 2 |
 | A thread's pull requests and checks, the threads its agent started, its plan, steps, machine and agent | Panel, Thread tab; `?panel=thread` | 1 to 2 |
 | A thread's changed files and diff | Panel, Changes tab, or the status box's changes; `?panel=changes` | 1 to 2 |
 | A page the agent opened | Show browser in the thread's header, or the panel's Browser tab; `?panel=browser` | 1 |
 | Open a path, PR, thread or page the agent named | The link in the agent's message | 1 |
+| Save a page an agent made as an HTML file | Save on the page's card, or in its larger view | 1 to 2 |
 | Message a thread an agent started | Panel, Thread tab, Threads, then that thread's own box | 2 |
 | Apply or dismiss an agent's proposal; revoke "Agents may start threads here" | The proposal card in the transcript; Panel, Thread tab, Threads (host only) | 1 to 2 |
 | Start git in a plain folder | Project page, Start git here (host only) | 1 |

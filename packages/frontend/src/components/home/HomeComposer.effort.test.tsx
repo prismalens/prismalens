@@ -54,7 +54,6 @@ vi.mock("@/lib/api/hooks", () => {
 		settled: true,
 	});
 	return {
-		useServices: () => ({ data: { data: [] } }),
 		useRepositories,
 		useAllRepositories: useRepositories,
 		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),

@@ -97,7 +97,7 @@ export function Peek({
 					{more}
 				</p>
 			)}
-			{(t.serviceName || t.projectName) && <RowPlace t={t} />}
+			{t.projectName && <RowPlace t={t} />}
 			{t.harness && (
 				<p
 					className="flex items-center gap-1.5 has-[[data-clear-space]]:gap-2 text-meta text-text-2"

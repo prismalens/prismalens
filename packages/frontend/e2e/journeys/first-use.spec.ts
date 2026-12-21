@@ -172,13 +172,12 @@ test.describe("First use on a fresh workspace (#1239)", {
 		expect(await advancedWordsOn(page), "thread page").toEqual([]);
 	});
 
-	test("a fresh workspace has no Pull alerts row, Watch a service template, Incidents tab or Alerts tab", async ({
+	test("a fresh workspace has no Pull alerts row, Incidents tab or Alerts tab", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=triggers");
 		await expect(page.getByTestId("automation-page")).toBeVisible();
 		await expect(page.getByText(/Pull alerts/)).toHaveCount(0);
-		await expect(page.getByText("Watch a service")).toHaveCount(0);
 
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("palette-tab-all")).toBeVisible();

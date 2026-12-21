@@ -719,9 +719,13 @@ type LaunchSettings = HarnessSettings & {
 export class HarnessService implements OnApplicationBootstrap {
 	private readonly logger = new Logger(HarnessService.name);
 	/** A sweep must not join an unrestricted check, so both can be active at once. */
+	/** By login, the last model check queued: each restores the model it found, so two never overlap. */
+	private readonly modelChecks = new Map<string, Promise<unknown>>();
 	private readonly inFlight = new Map<
 		string,
 		{
+			/** The login's instance key; a check that names a model has its own slot. */
+			login: string;
 			runtimeKey: string;
 			isolated?: Promise<HarnessProbeResult>;
 			normal?: Promise<HarnessProbeResult>;
@@ -838,9 +842,10 @@ export class HarnessService implements OnApplicationBootstrap {
 		if (!row) return;
 		try {
 			const snapshot = ChecksSnapshotSchema.parse(JSON.parse(row.value));
-			const isolated = Object.keys(snapshot.agents).some(
-				(key) => !HARNESS_IDS.includes(key as HarnessId),
-			);
+			const isolated = [
+				...Object.keys(snapshot.agents),
+				...Object.keys(snapshot.modelOptions ?? {}),
+			].some((key) => !HARNESS_IDS.includes(key as HarnessId));
 			const live = new Map(
 				(isolated ? await this.instances.list() : []).map((i) => [
 					i.id,
@@ -1174,7 +1179,12 @@ export class HarnessService implements OnApplicationBootstrap {
 	/** The Settings Check button: the handshake with this agent's runtime (#907). */
 	async check(
 		id: HarnessId,
-		opts: { requireIsolation?: boolean; instance?: string | null } = {},
+		opts: {
+			requireIsolation?: boolean;
+			instance?: string | null;
+			/** Also read the options this model offers. */
+			model?: string;
+		} = {},
 	): Promise<HarnessProbeResult> {
 		const inst = await this.instances.resolve({
 			harness: id,
@@ -1189,6 +1199,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				inputs,
 				seq,
 				opts.requireIsolation ? "isolated" : "explicit",
+				opts.model,
 			);
 		} finally {
 			release();
@@ -1204,12 +1215,15 @@ export class HarnessService implements OnApplicationBootstrap {
 		}: Awaited<ReturnType<HarnessService["probeInputs"]>>,
 		seq: number,
 		request: "isolated" | "explicit" | "readiness",
+		model?: string,
 	): Promise<HarnessProbeResult> {
 		const mode = request === "isolated" ? "isolated" : "normal";
-		let running = this.inFlight.get(inst.key);
+		// A check that names a model is joined only by one naming the same model.
+		const slot = model ? JSON.stringify([inst.key, model]) : inst.key;
+		let running = this.inFlight.get(slot);
 		if (running?.runtimeKey !== guard.key) {
-			running = { runtimeKey: guard.key };
-			this.inFlight.set(inst.key, running);
+			running = { login: inst.key, runtimeKey: guard.key };
+			this.inFlight.set(slot, running);
 		}
 		if (running[mode]) return running[mode];
 		if (running.isolated) {
@@ -1217,7 +1231,10 @@ export class HarnessService implements OnApplicationBootstrap {
 			// Only a manual Check can retry a declined sweep. A send can leave while it waits.
 			return running.isolated.catch((error: unknown) => {
 				if (!(error instanceof CheckNotIsolatedError)) throw error;
-				return this.check(inst.harness, { instance: inst.id });
+				return this.check(inst.harness, {
+					instance: inst.id,
+					...(model ? { model } : {}),
+				});
 			});
 		}
 		const run = async () => {
@@ -1225,21 +1242,34 @@ export class HarnessService implements OnApplicationBootstrap {
 				...(mode === "isolated" ? { requireIsolation: true } : {}),
 				key: inst.key,
 				configPaths,
+				...(model ? { model } : {}),
 			});
 			void this.persistChecks();
 			return answer;
 		};
-		const result = run().finally(() => {
+		const result = (
+			model ? this.afterModelChecks(inst.key, run) : run()
+		).finally(() => {
 			delete running[mode];
 			if (
 				!running.normal &&
 				!running.isolated &&
-				this.inFlight.get(inst.key) === running
+				this.inFlight.get(slot) === running
 			)
-				this.inFlight.delete(inst.key);
+				this.inFlight.delete(slot);
 		});
 		running[mode] = result;
 		return result;
+	}
+
+	private afterModelChecks<T>(login: string, run: () => Promise<T>) {
+		const next = (this.modelChecks.get(login) ?? Promise.resolve()).then(run);
+		const tail = next.catch(() => undefined);
+		this.modelChecks.set(login, tail);
+		void tail.then(() => {
+			if (this.modelChecks.get(login) === tail) this.modelChecks.delete(login);
+		});
+		return next;
 	}
 
 	/**
@@ -1249,6 +1279,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	async backgroundCheck(
 		id: HarnessId,
 		instance: string | null = null,
+		model?: string,
 	): Promise<HarnessProbeResult> {
 		if (await this.isOff(id))
 			throw new HarnessSettingsError(this.offMessage(id));
@@ -1257,7 +1288,11 @@ export class HarnessService implements OnApplicationBootstrap {
 				`${HARNESS_REGISTRY[id].label} has no background check. Check it in Settings, Agent.`,
 			);
 		try {
-			return await this.check(id, { requireIsolation: true, instance });
+			return await this.check(id, {
+				requireIsolation: true,
+				instance,
+				...(model ? { model } : {}),
+			});
 		} catch (err) {
 			if ((err as Error).name !== "CheckNotIsolatedError") throw err;
 			throw new HarnessSettingsError(
@@ -1843,7 +1878,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		]);
 		for (const id of changed) {
 			this.models.forget(id);
-			this.inFlight.delete(id);
+			this.dropInFlight(id);
 			if (checksInBackground(id))
 				void this.checkOnce(id, { requireIsolation: true });
 		}
@@ -1855,7 +1890,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			for (const i of await this.instances.list())
 				if (floor || shared.has(i.harness)) {
 					this.models.forget(i.id);
-					this.inFlight.delete(i.id);
+					this.dropInFlight(i.id);
 				}
 		if (changed.size) void this.persistChecks();
 		for (const id of turnedOn)
@@ -2172,7 +2207,15 @@ export class HarnessService implements OnApplicationBootstrap {
 	}
 
 	private isChecking(key: string): boolean {
-		return this.inFlight.has(key) || this.refreshing.has(key);
+		return (
+			this.refreshing.has(key) ||
+			[...this.inFlight.values()].some(({ login }) => login === key)
+		);
+	}
+
+	private dropInFlight(key: string): void {
+		for (const [slot, { login }] of this.inFlight)
+			if (login === key) this.inFlight.delete(slot);
 	}
 
 	/** Its own sign-in and sign-out run in its home; the external login's saved rows never reach it (#1398). */

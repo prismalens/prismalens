@@ -229,10 +229,6 @@ vi.mock("@/lib/api/hooks/use-incidents-orpc", () => ({
 	useIncident: () => ({ data: undefined }),
 }));
 
-vi.mock("@/lib/api/hooks/use-services-orpc", () => ({
-	useService: () => ({ data: null }),
-}));
-
 vi.mock("@/components/shell/ThreadMenu", () => ({ ThreadMenu: () => null }));
 
 // The attention lane's hooks and bell call the API; this file tests sending only.

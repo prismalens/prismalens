@@ -50,9 +50,7 @@ vi.mock("@/hooks/use-operator", () => ({
 vi.mock("@/components/attention/EventList", () => ({
 	useUnreadEvents: () => 0,
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useServices: () => ({ data: { data: [] } }),
-}));
+vi.mock("@/lib/api/hooks", () => ({}));
 
 vi.mock("@/hooks/use-media-query", () => ({
 	PHONE: "(max-width: 767px)",

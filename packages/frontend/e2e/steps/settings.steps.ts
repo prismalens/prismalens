@@ -2,17 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Steps for the @pr2 Settings, Git hosts, Services and picker journeys
+ * Steps for the @pr2 Settings, Git hosts and picker journeys
  * (study-v3 §8). Scenes are set through the product's API; the fake agents
  * are swapped on PATH by the `agents` fixture, which puts them back.
  */
 
-import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { CODEX_COMPANION } from "../journeys/fresh-workspace";
 import { Given, Then, When } from "./fixtures";
-import { ensureService, visit } from "./product";
+import { visit } from "./product";
 
 interface World {
 	/** The new thread request. */
@@ -27,41 +26,6 @@ const w = (page: Page): World => {
 	}
 	return x;
 };
-const repoRoot = () => join(process.cwd(), "..", "..");
-
-// --- Shell and Back: a service ---------------------------------------------------------
-
-async function openService(page: Page, name: string) {
-	await page.goto("/services");
-	await page
-		.getByTestId("service-row")
-		.filter({
-			has: page.locator("[data-card-title]").getByText(name, { exact: true }),
-		})
-		.getByTestId("service-row-link")
-		.click();
-	await expect(page.getByTestId("service-page")).toBeVisible();
-}
-
-When(
-	'I open Services, then "booklogr-api", and press the chevron',
-	async ({ page }) => {
-		await openService(page, "booklogr-api");
-		await page.getByTestId("service-back").click();
-	},
-);
-
-Then("I am on the services list", async ({ page }) => {
-	await expect.poll(() => new URL(page.url()).pathname).toBe("/services");
-	await expect(page.getByTestId("services-list")).toBeVisible();
-});
-
-When('I open "booklogr-api" again and press Escape', async ({ page }) => {
-	await openService(page, "booklogr-api");
-	await page.mouse.click(5, 5);
-	await page.keyboard.press("Escape");
-});
-
 // --- Settings ----------------------------------------------------------------------
 
 /**
@@ -225,119 +189,6 @@ Then(
 				});
 			}
 		}
-	},
-);
-
-// --- Services -----------------------------------------------------------------------
-
-When("I open Services", async ({ page, unique }) => {
-	const id = await ensureService(page, {
-		name: unique("pr2-gateway"),
-		type: "gateway",
-		tier: "tier_2",
-	});
-	const added = await page.request.post("/api/repositories/source", {
-		data: { serviceId: id, source: repoRoot() },
-	});
-	expect(added.ok(), await added.text()).toBe(true);
-	await page.goto("/services");
-	await expect(page.getByTestId("services-list")).toBeVisible();
-});
-
-Then(
-	"each row shows the name, its health, its kind \\(Service, Database, Gateway, …), its code source as a folder path or host\\/owner\\/repo, and its open incidents",
-	async ({ page, unique }) => {
-		const rows = page.getByTestId("service-row");
-		expect(await rows.count()).toBeGreaterThan(0);
-		const KIND =
-			/(Service|Database|Queue|Cache|Gateway|External|Infrastructure)( ·|$)/;
-		for (const row of (await rows.all()).slice(0, 15)) {
-			await expect(row.locator("[data-card-title]")).not.toBeEmpty();
-			await expect(row.getByTestId("service-health")).toHaveAttribute(
-				"aria-label",
-				/^Health: (Nothing open|Degraded|Down|Stopped reporting)$/,
-			);
-			await expect(row.getByTestId("service-line")).toHaveText(KIND);
-			await expect(row.getByTestId("service-open")).toHaveAttribute(
-				"aria-label",
-				/^Alert: (\d+ open|None open)$/,
-			);
-		}
-		const mine = rows.filter({ hasText: unique("pr2-gateway") });
-		await expect(mine.getByTestId("service-line")).toContainText("Gateway");
-		// git reports the root with forward slashes on Windows too.
-		await expect(mine.getByTestId("service-code")).toHaveAttribute(
-			"aria-label",
-			`Code: ${repoRoot().replace(/\\/g, "/")}`,
-		);
-	},
-);
-
-When('I open "booklogr-api"', async ({ page }) => {
-	await ensureService(page, {
-		name: "booklogr-api",
-		displayName: "Booklogr API",
-		type: "service",
-		tier: "tier_1",
-		team: "Booklogr team",
-	});
-	await openService(page, "booklogr-api");
-});
-
-Then(
-	'I see "Code the run reads", "Dependencies" and "Runs" on one page with no tabs',
-	async ({ page }) => {
-		const service = page.getByTestId("service-page");
-		await expect(
-			service.getByRole("heading", { name: "Code the run reads" }),
-		).toBeVisible();
-		await expect(
-			service.getByRole("heading", { name: "Dependencies" }),
-		).toBeVisible();
-		await expect(service.getByRole("heading", { name: "Runs" })).toBeVisible();
-		await expect(
-			service.getByRole("heading", { name: "Incidents" }),
-		).toHaveCount(0);
-		await expect(service.getByRole("tablist")).toHaveCount(0);
-		await expect(service.getByRole("tab")).toHaveCount(0);
-	},
-);
-
-Then("the band shows the kind, tier and team", async ({ page }) => {
-	const meta = page.getByTestId("service-band").getByTestId("service-meta");
-	await expect(meta).toContainText("Service");
-	await expect(meta).toContainText("Tier 1");
-	await expect(meta).toContainText("Booklogr team");
-});
-
-When(
-	"I add {string} as an upstream dependency",
-	async ({ page }, other: string) => {
-		const dbId = await ensureService(page, {
-			name: other,
-			type: "database",
-			tier: "tier_1",
-		});
-		// A retry on the same stack finds the edge an earlier attempt saved, and the picker leaves it out (#892).
-		const apiId = await ensureService(page, { name: "booklogr-api" });
-		await page.request.delete(`/api/services/${apiId}/dependencies/${dbId}`);
-		await page.request.delete(`/api/services/${dbId}/dependencies/${apiId}`);
-		await page.reload();
-		await page.getByTestId("add-dependency").click();
-		await page.getByTestId("dependency-service").click();
-		await page.getByRole("option", { name: other, exact: true }).click();
-		await page.getByTestId("dependency-direction-upstream").click();
-		await page.getByTestId("dependency-save").click();
-	},
-);
-
-Then(
-	"it appears under {string} as {string}",
-	async ({ page }, _section: string, words: string) => {
-		const row = page
-			.getByTestId("service-dependency-row")
-			.filter({ hasText: "booklogr-db" });
-		await expect(row.getByTestId("dependency-kind")).toHaveText(words);
 	},
 );
 

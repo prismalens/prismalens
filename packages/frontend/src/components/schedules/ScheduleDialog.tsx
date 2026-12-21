@@ -43,7 +43,7 @@ import {
 } from "@/components/ui/select";
 import { ToastAction } from "@/components/ui/toast";
 import { toast } from "@/hooks/use-toast";
-import { useAllRepositories, useServices } from "@/lib/api/hooks";
+import { useAllRepositories } from "@/lib/api/hooks";
 import {
 	useCreateSchedule,
 	useSchedulePreview,
@@ -129,7 +129,7 @@ export interface SchedulePrefill {
 	agentInstance?: string | null;
 }
 
-/** The subject picker's value: `none`, `project:<id>` or `service:<id>`. */
+/** The subject picker's value: `none`, `project:<id>` or a saved schedule's `service:<id>`. */
 export function aboutOf(s: {
 	serviceId?: string | null;
 	repositoryId?: string | null;
@@ -141,12 +141,20 @@ export function aboutOf(s: {
 			: "none";
 }
 
+/** What a saved schedule loses when its subject changes: the server clears its grants then. */
+export function droppedBy(s: Schedule, keepsGrants: boolean): string | null {
+	const lost = [
+		s.serviceId && `its link to ${s.serviceName}`,
+		s.runbook && "its runbook",
+		!keepsGrants && s.alwaysAllow.length > 0 && "what you always allowed",
+	].filter((l): l is string => !!l);
+	return lost.length
+		? `Saving drops ${new Intl.ListFormat("en").format(lost)}.`
+		: null;
+}
+
 function subjectAbout(subject: ThreadStartSubject): string {
-	return subject.kind === "project"
-		? `project:${subject.repositoryId}`
-		: subject.kind === "service"
-			? `service:${subject.serviceId}`
-			: "none";
+	return subject.kind === "project" ? aboutOf(subject) : "none";
 }
 
 /** A short name from the text's first line, for a schedule made from New thread. */
@@ -177,14 +185,12 @@ export function ScheduleDialog({
 	canSetHostZone: boolean;
 }) {
 	const agents = useAgentChoice();
-	const services = useServices({ limit: 100 }).data?.data ?? [];
 	const projectsQ = useAllRepositories();
 	const projects = projectsQ.data?.data ?? [];
 	const create = useCreateSchedule();
 	const update = useUpdateSchedule();
 	const [name, setName] = useState("");
 	const [about, setAbout] = useState("none");
-	const [runbook, setRunbook] = useState("");
 	const [brief, setBrief] = useState("");
 	const [when, setWhen] = useState<WhenForm>(defaultWhen(HOST_ZONE));
 	const [harness, setHarness] = useState<string>("");
@@ -219,7 +225,6 @@ export function ScheduleDialog({
 		setAbout(
 			seed ? aboutOf(seed) : prefill ? subjectAbout(prefill.subject) : "none",
 		);
-		setRunbook(seed?.runbook ?? "");
 		setBrief(seed?.brief ?? prefill?.brief ?? "");
 		setWhen(
 			seed
@@ -265,8 +270,11 @@ export function ScheduleDialog({
 	const source = editing ?? copyOf;
 	const catchUp = source?.catchUpMinutes ?? CATCH_UP_MINUTES;
 	const [kind, aboutId = null] = about.split(":");
-	const serviceId = kind === "service" ? aboutId : null;
 	const repositoryId = kind === "project" ? aboutId : null;
+	// Only a schedule saved with a service has one to keep.
+	const serviceId = kind === "service" ? aboutId : null;
+	const dropped =
+		source && about !== aboutOf(source) ? droppedBy(source, !editing) : null;
 	const project = projects.find((r) => r.id === repositoryId);
 	// A Folder project runs only in a thread you start (#1020 R26).
 	const folder = !!project && projectKindOf(project) === "folder";
@@ -282,7 +290,7 @@ export function ScheduleDialog({
 					name: name.trim(),
 					serviceId,
 					repositoryId,
-					runbook: serviceId ? runbook.trim() || null : null,
+					runbook: serviceId ? (source?.runbook ?? null) : null,
 					brief: text.trim(),
 					recurrence,
 					harness: harness as HarnessId,
@@ -343,7 +351,6 @@ export function ScheduleDialog({
 		onOpenChange(false);
 	};
 
-	const serviceName = services.find((s) => s.id === serviceId)?.name;
 	const zone = when.timezone;
 	const label = "mb-1.5 block text-meta text-text-3";
 
@@ -438,6 +445,14 @@ export function ScheduleDialog({
 											>
 												No project
 											</SelectItem>
+											{source?.serviceId && (
+												<SelectItem
+													value={`service:${source.serviceId}`}
+													data-testid="schedule-subject-service"
+												>
+													{source.serviceName}
+												</SelectItem>
+											)}
 											{projects.length > 0 && (
 												<SelectGroup>
 													<SelectLabel>Projects</SelectLabel>
@@ -449,20 +464,6 @@ export function ScheduleDialog({
 															data-testid={`schedule-subject-project-${r.id}`}
 														>
 															{r.fullName}
-														</SelectItem>
-													))}
-												</SelectGroup>
-											)}
-											{services.length > 0 && (
-												<SelectGroup>
-													<SelectLabel>Services</SelectLabel>
-													{services.map((sv) => (
-														<SelectItem
-															key={sv.id}
-															value={`service:${sv.id}`}
-															data-testid={`schedule-subject-service-${sv.id}`}
-														>
-															{sv.name}
 														</SelectItem>
 													))}
 												</SelectGroup>
@@ -491,25 +492,13 @@ export function ScheduleDialog({
 								</div>
 							}
 						/>
-						{serviceId && (
-							<div>
-								<Label className={label} htmlFor="sch-runbook">
-									Follow a runbook (optional)
-								</Label>
-								<Input
-									id="sch-runbook"
-									value={runbook}
-									onChange={(e) => setRunbook(e.target.value)}
-									placeholder="docs/runbooks/morning.md"
-								/>
-							</div>
-						)}
-						{serviceId && report && (
-							<p className="text-meta text-text-3">
-								If the agent finds a likely cause, PrismaLens opens an incident
-								on {serviceName ?? "the service"} with the report, or adds it to
-								one already open there. Otherwise the run is kept in this
-								schedule's history.
+						{dropped && (
+							<p
+								className="text-meta text-warn"
+								role="status"
+								data-testid="schedule-dropped"
+							>
+								{dropped}
 							</p>
 						)}
 					</section>

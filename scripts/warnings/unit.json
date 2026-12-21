@@ -17,7 +17,7 @@
 			"ref": "#1392"
 		},
 		{
-			"match": "^console: src/(components/projects/ProjectList\\.test\\.tsx|components/agent/AgentMark\\.test\\.tsx|components/run/RunTools\\.test\\.tsx|components/settings/usage\\.settings\\.test\\.ts|components/settings/agent-checks\\.test\\.tsx|components/usage/UsageLimitsPanel\\.test\\.tsx|hooks/use-row-keys\\.test\\.tsx|components/services/ServiceFormDialog\\.test\\.tsx|components/kit/Tabs\\.test\\.tsx|components/shared/RingTick\\.test\\.tsx|components/icons/brand-marks\\.test\\.tsx): The current testing environment is not configured to support act",
+			"match": "^console: src/(components/projects/ProjectList\\.test\\.tsx|components/agent/AgentMark\\.test\\.tsx|components/run/RunTools\\.test\\.tsx|components/settings/usage\\.settings\\.test\\.ts|components/settings/agent-checks\\.test\\.tsx|components/usage/UsageLimitsPanel\\.test\\.tsx|hooks/use-row-keys\\.test\\.tsx|components/kit/Tabs\\.test\\.tsx|components/shared/RingTick\\.test\\.tsx|components/icons/brand-marks\\.test\\.tsx): The current testing environment is not configured to support act",
 			"why": "these frontend tests render without IS_REACT_ACT_ENVIRONMENT set",
 			"ref": "#1392"
 		},

@@ -66,7 +66,7 @@ export function tickLine(
 			return {
 				tone: "warn",
 				status: "blocked",
-				text: "Skipped and paused: the service's repositories or notes changed",
+				text: "Skipped and paused: its repositories or notes changed",
 				link: null,
 			};
 		case "expired_host_busy":

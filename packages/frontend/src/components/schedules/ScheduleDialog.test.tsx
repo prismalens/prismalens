@@ -102,9 +102,6 @@ vi.mock("@/lib/api/hooks", () => {
 		settled: true,
 	});
 	return {
-		useServices: () => ({
-			data: { data: [{ id: SERVICE, name: "checkout" }] },
-		}),
 		useRepositories,
 		useAllRepositories: useRepositories,
 	};
@@ -129,9 +126,9 @@ const codex: Agent = { id: "codex", label: "Codex" };
 const source = {
 	id: "s1",
 	name: "Morning check",
-	serviceId: SERVICE,
-	repositoryId: null,
-	serviceName: "checkout",
+	serviceId: null,
+	repositoryId: PROJECT,
+	serviceName: "",
 	runbook: null,
 	brief: "Look at the pool",
 	recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -139,11 +136,21 @@ const source = {
 	model: "opus",
 	effort: "high",
 	accessLevel: null,
+	alwaysAllow: [],
 	report: true,
 	whenAsks: "decide",
 	missedPolicy: "skip",
 	catchUpMinutes: 90,
 } as unknown as Schedule;
+
+for (const [k, v] of Object.entries({
+	hasPointerCapture: (): boolean => false,
+	setPointerCapture: (): void => undefined,
+	releasePointerCapture: (): void => undefined,
+	scrollIntoView: (): void => undefined,
+})) {
+	if (!(k in Element.prototype)) Object.assign(Element.prototype, { [k]: v });
+}
 
 let root: Root;
 const render = (props: Partial<Parameters<typeof ScheduleDialog>[0]> = {}) =>
@@ -268,8 +275,8 @@ describe("ScheduleDialog (#979)", () => {
 				name: "Morning check (copy)",
 				effort: "high",
 				catchUpMinutes: 90,
-				serviceId: SERVICE,
-				repositoryId: null,
+				serviceId: null,
+				repositoryId: PROJECT,
 				report: false,
 				whenAsks: "wait",
 			}),
@@ -381,12 +388,7 @@ describe("a schedule is a saved composer (#1020)", () => {
 	});
 
 	it("reads the subject and names a schedule from its first line", () => {
-		expect(aboutOf({ serviceId: SERVICE, repositoryId: null })).toBe(
-			`service:${SERVICE}`,
-		);
-		expect(aboutOf({ serviceId: null, repositoryId: PROJECT })).toBe(
-			`project:${PROJECT}`,
-		);
+		expect(aboutOf({ repositoryId: PROJECT })).toBe(`project:${PROJECT}`);
 		expect(aboutOf({})).toBe("none");
 		expect(nameFrom("x".repeat(80))).toHaveLength(60);
 	});
@@ -506,5 +508,82 @@ describe("schedule sign-in choice (#1398)", () => {
 				input.schedule.agentInstance,
 			]),
 		).toEqual([["s1", 4, "claude-code", "claude-work"]]);
+	});
+});
+
+describe("a saved schedule that still has a service", () => {
+	const GRANT = { kind: "checkout", identity: "ab".repeat(32) };
+	const saved = {
+		...source,
+		serviceId: SERVICE,
+		repositoryId: null,
+		serviceName: "checkout",
+		runbook: "Check the pool first.",
+		alwaysAllow: [GRANT],
+		revision: 3,
+	} as Schedule;
+	const save = () =>
+		act(async () =>
+			(
+				document.querySelector('button[aria-label="Save"]') as HTMLButtonElement
+			)?.click(),
+		);
+	const openSubject = () =>
+		act(async () => {
+			q("schedule-subject")?.dispatchEvent(
+				new KeyboardEvent("keydown", {
+					key: "Enter",
+					bubbles: true,
+					cancelable: true,
+				}),
+			);
+		});
+	const pickSubject = async (id: string) => {
+		await openSubject();
+		await act(async () => (q(id) as HTMLElement | null)?.click());
+	};
+
+	it("shows the service's name as the subject and saves a rename with the same service and runbook, drawing no drop note", async () => {
+		await render({ editing: saved });
+		expect(q("schedule-subject")?.textContent).toBe("checkout");
+
+		await typeIn(document.getElementById("sch-name"), "Renamed check");
+		await save();
+
+		expect(q("schedule-dropped")).toBeNull();
+		expect(update).toHaveBeenCalledTimes(1);
+		expect(update.mock.calls[0]?.[0].schedule).toMatchObject({
+			name: "Renamed check",
+			serviceId: SERVICE,
+			runbook: "Check the pool first.",
+			repositoryId: null,
+		});
+	});
+
+	it("says switching to No project drops the link, runbook and grants, saves null for both, and clears the note when the service is picked again", async () => {
+		await render({ editing: saved });
+
+		await pickSubject("schedule-subject-none");
+		expect(q("schedule-subject")?.textContent).toBe("No project");
+		expect(q("schedule-dropped")?.textContent).toBe(
+			"Saving drops its link to checkout, its runbook, and what you always allowed.",
+		);
+		await save();
+		expect(update.mock.calls[0]?.[0].schedule).toMatchObject({
+			serviceId: null,
+			runbook: null,
+			repositoryId: null,
+		});
+
+		await pickSubject("schedule-subject-service");
+		expect(q("schedule-subject")?.textContent).toBe("checkout");
+		expect(q("schedule-dropped")).toBeNull();
+	});
+
+	it("offers no service in the subject list of a new schedule", async () => {
+		await render();
+		await openSubject();
+		expect(q("schedule-subject-none")?.textContent).toBe("No project");
+		expect(q("schedule-subject-service")).toBeNull();
 	});
 });

@@ -84,11 +84,7 @@
 		--sidebar-w: 0px;
 	}
 	:root[data-sidebar-hidden]
-		:is(
-			[data-testid="page-header"],
-			[data-testid="alert-band"],
-			[data-testid="service-band"]
-		) {
+		:is([data-testid="page-header"], [data-testid="alert-band"]) {
 		/* Show, then the Needs you badge while something waits (Sidebar.tsx). */
 		padding-left: calc(
 			var(--header-h) +

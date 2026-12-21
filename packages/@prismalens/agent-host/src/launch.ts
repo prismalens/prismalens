@@ -22,6 +22,7 @@ import {
 	type AgentDescriptor,
 	type AgentId,
 	type AgentRunEnv,
+	type ConfigLayer,
 	isJsonObject,
 	isSafeGatewayUrl,
 	type JsonObject,
@@ -211,6 +212,10 @@ export interface PlanLaunchInput {
 	overrides?: Readonly<Record<string, string>>;
 	/** The user's own agent config the level's overlay keeps rules from (OpenCode); the product reads it. */
 	userConfig?: JsonObject;
+	/** Every config file the agent merges, in its order; `userConfig` when absent. */
+	configLayers?: readonly ConfigLayer[];
+	/** Nobody is there to answer an ask. */
+	unattended?: boolean;
 	/** The product's MCP gateway; reaches the run only on a row with `gatewayDelivery` (#848). */
 	gateway?: AgentRunEnv["gateway"];
 	/**
@@ -640,6 +645,15 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 		: {};
 	const patch = level?.configPatch?.(
 		mergeConfigPatch(input.userConfig ?? {}, inline),
+		{
+			layers: [
+				...(input.configLayers ?? [{ config: input.userConfig ?? {} }]),
+				{ config: inline },
+			],
+			env,
+			...(input.unattended ? { unattended: true } : {}),
+			...(input.gateway ? { gateway: input.gateway.name } : {}),
+		},
 	);
 	const planned = Object.fromEntries(
 		Object.entries(levelFiles(row.configFiles?.(runEnv) ?? {}, patch)).map(

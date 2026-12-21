@@ -5,7 +5,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { ServiceFormDialog } from "@/components/services/ServiceFormDialog";
 import { AddAgentDialog } from "@/components/settings/AddAgentDialog";
 import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
 import { ShareServerDialog } from "@/components/settings/SharedSetSettings";
@@ -236,24 +235,6 @@ const USES: Use[] = [
 		fill: async () => {
 			await typeInto_("script-name", "unit tests");
 			await typeInto_("script-command", "pnpm test:unit");
-		},
-	},
-	{
-		name: "services/ServiceFormDialog",
-		file: "components/services/ServiceFormDialog.tsx",
-		mount: () => (
-			<Opener>
-				{(open, set) => <ServiceFormDialog open={open} onOpenChange={set} />}
-			</Opener>
-		),
-		api: {},
-		route: "services.create",
-		result: { id: "svc-1" },
-		fill: async () => {
-			await typeInto(
-				dialog()?.querySelector<HTMLInputElement>("input#name") ?? null,
-				"demo-shop",
-			);
 		},
 	},
 	{

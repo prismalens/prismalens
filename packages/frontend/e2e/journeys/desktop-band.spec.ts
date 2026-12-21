@@ -61,7 +61,7 @@ function underControls(page: Page, box: { left: number; right: number }) {
 
 // The desktop window's minWidth is 800 (packages/desktop/src/main.ts).
 for (const width of [800, 1024, 1440]) {
-	for (const path of ["/services", "/settings"]) {
+	for (const path of ["/settings?tab=projects", "/settings"]) {
 		test(`the title row sits above ${path} at ${width}px`, async ({ page }) => {
 			await page.setViewportSize({ width, height: 800 });
 			const header = await open(page, path, "win32");

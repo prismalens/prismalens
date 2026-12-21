@@ -17,13 +17,11 @@ import {
 	useSettingsQuery,
 } from "./SettingsSearch";
 
-import type { SettingsSection, SettingsTab } from "./settings-sections";
+import type { SettingsTab } from "./settings-sections";
 import { SETTINGS_SECTIONS } from "./settings-sections";
 
 export {
 	SETTINGS_SECTIONS,
-	type SettingsSection,
-	type SettingsSectionItem,
 	type SettingsTab,
 } from "./settings-sections";
 
@@ -75,7 +73,7 @@ const TAB_WORD: Partial<Record<SettingsTab, string>> = {
 };
 
 /** The nav entry a page sits under. */
-export function navOf(tab: SettingsSection): SettingsNavItem | undefined {
+export function navOf(tab: SettingsTab): SettingsNavItem | undefined {
 	return SETTINGS_NAV.find(
 		(n) => n.tab === tab || n.pages?.includes(tab as SettingsTab),
 	);
@@ -85,8 +83,7 @@ export function navOf(tab: SettingsSection): SettingsNavItem | undefined {
 export const FIRST_SETTINGS_TAB: SettingsTab = "general";
 
 /**
- * The content of a Settings section, or of Services, which keeps this frame
- * while it waits for its own page. The header reads "Settings  Agent"; Back
+ * The content of a Settings section. The header reads "Settings  Agent"; Back
  * lives at the foot of the section list (#848), and on the phone, where the
  * list is a page of its own, at the head of each section (L65 ruling).
  */
@@ -98,7 +95,7 @@ export function SettingsFrame({
 	wide,
 	children,
 }: {
-	section: SettingsSection;
+	section: SettingsTab;
 	title: string;
 	intro?: ReactNode;
 	actions?: ReactNode;
@@ -106,10 +103,9 @@ export function SettingsFrame({
 	wide?: boolean;
 	children: ReactNode;
 }) {
-	const services = section === "services";
 	const phone = useMediaQuery(PHONE);
 	const query = useSettingsQuery();
-	usePageTitle(services ? title : `${title}, Settings`);
+	usePageTitle(`${title}, Settings`);
 	const frame = useLandOnHash();
 	return (
 		<div
@@ -117,13 +113,11 @@ export function SettingsFrame({
 			ref={frame}
 			data-testid="settings-frame"
 		>
-			<PageHeader title={services ? "Services" : "Settings"}>
-				{!services && (
-					<span className="text-body text-text-3" aria-hidden>
-						{title}
-					</span>
-				)}
-				{!services && phone && (
+			<PageHeader title="Settings">
+				<span className="text-body text-text-3" aria-hidden>
+					{title}
+				</span>
+				{phone && (
 					<Link
 						to="/settings"
 						className="-order-1 flex h-8 items-center rounded-control pr-1 text-body font-medium text-text-1"
@@ -134,7 +128,7 @@ export function SettingsFrame({
 				)}
 			</PageHeader>
 			<div className="flex min-h-0 flex-1">
-				{!services && !phone && <SectionList current={section} query={query} />}
+				{!phone && <SectionList current={section} query={query} />}
 				<div className="min-h-0 flex-1 overflow-y-auto">
 					<div
 						className={cn(
@@ -142,22 +136,20 @@ export function SettingsFrame({
 							wide ? "max-w-[64rem]" : "max-w-[42rem]",
 						)}
 					>
-						{!services && phone && <SettingsSearchBox query={query} />}
-						{!services && query ? (
+						{phone && <SettingsSearchBox query={query} />}
+						{query ? (
 							<SettingsResults query={query} />
 						) : (
 							<>
 								{/* Beside the list its sub-entries switch pages; the phone has no list, so it keeps the tab row. */}
-								{!services && phone && <PageTabs section={section} />}
+								{phone && <PageTabs section={section} />}
 								<div className="mb-6 flex flex-wrap items-start justify-between gap-3">
 									{/* The section's intro is opt-in behind one ? beside its title (sheet §0.3). */}
 									<div className="flex min-w-0 items-center gap-1.5">
-										{!services && (
-											<h2 className="text-display" data-testid="settings-title">
-												{title}
-											</h2>
-										)}
-										{typeof intro === "string" && !services ? (
+										<h2 className="text-display" data-testid="settings-title">
+											{title}
+										</h2>
+										{typeof intro === "string" ? (
 											<Help about={title} text={intro} />
 										) : (
 											intro && (
@@ -168,7 +160,7 @@ export function SettingsFrame({
 										)}
 									</div>
 									<span className="ml-auto flex items-center gap-2">
-										{!services && <SavedMark />}
+										<SavedMark />
 										{actions}
 									</span>
 								</div>
@@ -233,7 +225,7 @@ function SectionList({
 	current,
 	query,
 }: {
-	current: SettingsSection;
+	current: SettingsTab;
 	query: string;
 }) {
 	return (
@@ -306,7 +298,7 @@ export const settingsPageWord = (tab: SettingsTab): string =>
 	TAB_WORD[tab] ?? SETTINGS_SECTIONS.find((s) => s.tab === tab)?.label ?? tab;
 
 /** A folded entry's pages as one tab row over the page; a single page draws none. */
-function PageTabs({ section }: { section: SettingsSection }) {
+function PageTabs({ section }: { section: SettingsTab }) {
 	const navigate = useNavigate();
 	const nav = navOf(section);
 	if (!nav?.pages) return null;

@@ -5,8 +5,9 @@ import type { HelperPlace } from "@prismalens/contracts";
 import { cn } from "@/lib/utils";
 import { NewThread } from "./NewThread";
 
-const PLACEHOLDER: Record<HelperPlace, string> = {
-	services: "Ask how to add a service",
+type Place = Exclude<HelperPlace, "services">;
+
+const PLACEHOLDER: Record<Place, string> = {
 	schedules: "Ask how schedules work",
 };
 
@@ -18,7 +19,7 @@ export function HelperThread({
 	place,
 	className,
 }: {
-	place: HelperPlace;
+	place: Place;
 	className?: string;
 }) {
 	return (

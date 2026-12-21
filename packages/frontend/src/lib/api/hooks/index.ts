@@ -43,28 +43,12 @@ export {
 	useAddRepositorySource,
 	useAllRepositories,
 	useDeleteRepository,
-	useLinkRepository,
 	useRepositories,
 	useRepository,
 	useSetRepositoryCredential,
 	useUnlinkedRepositoryCount,
-	useUnlinkRepository,
 } from "./use-repositories-orpc";
 
-// Service hooks
-export {
-	serviceKeys,
-	useAddServiceDependency,
-	useCreateService,
-	useDeleteService,
-	useRemoveServiceDependency,
-	useService,
-	useServices,
-	useServiceTeams,
-	useServiceTopology,
-	useUpdateService,
-	useUpdateServiceDependency,
-} from "./use-services-orpc";
 // Settings hooks
 export {
 	harnessKeys,

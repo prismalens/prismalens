@@ -24,8 +24,6 @@ export type SettingsTab =
 	| "telemetry"
 	| "about";
 
-export type SettingsSection = SettingsTab | "services";
-
 export interface SettingsSectionItem {
 	tab: SettingsTab;
 	label: string;

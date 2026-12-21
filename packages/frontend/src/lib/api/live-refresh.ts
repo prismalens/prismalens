@@ -137,7 +137,6 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 		orpc.repositories.list.key(),
 		orpc.repositories.get.key(),
 		orpc.repositories.unlinkedCount.key(),
-		orpc.services.key(),
 		orpc.threads.key(),
 	],
 	browser: () => [orpc.browser.status.key()],

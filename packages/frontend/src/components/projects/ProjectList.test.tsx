@@ -127,7 +127,7 @@ describe("ProjectList with no projects", () => {
 		).not.toBeNull();
 	});
 
-	it("keeps Add project and the Services link at the top of the page once a project exists", () => {
+	it("keeps Add project at the top of the page once a project exists", () => {
 		h.rows = [
 			{
 				id: "p1",
@@ -141,16 +141,7 @@ describe("ProjectList with no projects", () => {
 		act(() => root.render(<ProjectList />));
 		expect(host.querySelector('[data-testid="projects-none"]')).toBeNull();
 		expect(adds()).toHaveLength(1);
-		const top = adds()[0]?.parentElement;
-		expect(
-			top
-				?.querySelector('[data-testid="projects-services"]')
-				?.getAttribute("href"),
-		).toBe("/services");
-		expect(
-			top?.querySelector('[data-testid="projects-services"]')?.textContent,
-		).toBe("Manage services");
-		expect(top?.closest('[data-testid="projects-page"]')).not.toBeNull();
+		expect(adds()[0]?.closest('[data-testid="projects-page"]')).not.toBeNull();
 	});
 });
 
@@ -254,11 +245,6 @@ describe("ProjectList when the list fails", () => {
 		act(() => problem?.querySelector<HTMLButtonElement>("button")?.click());
 		expect(h.retry).toHaveBeenCalledTimes(1);
 		expect(adds()).toHaveLength(1);
-		expect(
-			host
-				.querySelector('[data-testid="projects-services"]')
-				?.getAttribute("href"),
-		).toBe("/services");
 		act(() => (adds()[0] as HTMLButtonElement).click());
 		expect(
 			host.querySelector('[data-testid="add-project-flow"]'),
@@ -299,9 +285,6 @@ describe("ProjectList when a refresh fails over an empty list", () => {
 		).toBe("Projects did not load.Retry");
 		expect(host.querySelector('[data-testid="projects-none"]')).toBeNull();
 		expect(adds().length).toBe(1);
-		expect(
-			host.querySelector('[data-testid="projects-services"]'),
-		).not.toBeNull();
 	});
 
 	it("still shows the empty page's one Add project when nothing failed", () => {

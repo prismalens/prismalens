@@ -2,7 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	Boxes,
 	FolderGit2,
 	House,
 	type LucideIcon,
@@ -11,13 +10,13 @@ import {
 } from "lucide-react";
 
 export type PlaceId =
-	"home" | "threads" | "automation" | "services" | "projects" | "settings";
+	"home" | "threads" | "automation" | "projects" | "settings";
 
 export interface Place {
 	id: PlaceId;
 	label: string;
 	icon: LucideIcon;
-	to: "/new" | "/threads" | "/services" | "/settings";
+	to: "/new" | "/threads" | "/settings";
 	/** A Settings page's tab: Projects and Triggers are Settings pages. */
 	search?: { tab: "projects" | "triggers" };
 	/** Its go key, always with a modifier: a bare letter types into the message box (#1101). */
@@ -26,8 +25,6 @@ export interface Place {
 	hint?: string;
 	/** Other words Search finds it by, such as a name it used to have. */
 	also?: string;
-	/** A tab inside another place's door: one name in the nav, one tab strip on the page (#1101 nav). */
-	within?: PlaceId;
 }
 
 /** The one list of places (#1020): the sidebar doors, the palette, go keys and the shortcut sheet read it. */
@@ -52,14 +49,6 @@ export const PLACES: readonly Place[] = [
 		also: "repositories folders",
 	},
 	{
-		id: "services",
-		label: "Services",
-		icon: Boxes,
-		to: "/services",
-		hint: "Projects grouped by service",
-		within: "projects",
-	},
-	{
 		id: "settings",
 		label: "Settings",
 		icon: SlidersHorizontal,
@@ -72,13 +61,6 @@ export const placeOf = (id: PlaceId): Place => {
 	const place = PLACES.find((p) => p.id === id);
 	if (!place) throw new Error(`No place ${id}`);
 	return place;
-};
-
-/** A door's place and the places inside it, in registry order: the page's tab strip. */
-export const placeTabs = (id: PlaceId): Place[] => {
-	const door = placeOf(id);
-	const home = door.within ? placeOf(door.within) : door;
-	return [home, ...PLACES.filter((p) => p.within === home.id)];
 };
 
 /** The go keys, from the one places list. Rendered by the `?` sheet too. */

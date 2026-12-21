@@ -10,7 +10,6 @@ import {
 	Layers,
 	PanelRight,
 	Plus,
-	Server,
 	SquareTerminal,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -42,7 +41,6 @@ const ICON: Record<PaneTool["id"], LucideIcon> = {
 /** The kind pane is named by the thread's kind; each kind keeps its own icon. */
 const KIND_ICON: Record<string, LucideIcon> = {
 	project: FolderGit2,
-	service: Server,
 };
 export const iconOf = (t: PaneTool) =>
 	t.id === "kind" ? (KIND_ICON[t.label.toLowerCase()] ?? Layers) : ICON[t.id];

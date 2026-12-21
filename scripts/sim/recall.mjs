@@ -30,7 +30,6 @@ const SCREENS = [
 	"/settings?tab=general",
 	"/settings?tab=usage",
 	"/automation",
-	"/services",
 	"/events",
 	"{thread:0}",
 	"{thread:1}",
