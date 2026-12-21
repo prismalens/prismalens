@@ -1722,12 +1722,12 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			el?.click();
 		});
 	// The details body is lazy and fetches; let it land inside the test so React sees no late update.
-	const bodyShown = () =>
-		vi.waitFor(() =>
-			expect(q("turn-input-part")?.querySelector("pre")?.textContent).toBe(
-				"Read the deploy note",
-			),
-		);
+	const bodyShown = async () => {
+		const text = () => q("turn-input-part")?.querySelector("pre")?.textContent;
+		for (let i = 0; i < 100 && text() === undefined; i++)
+			await act(() => new Promise((r) => setTimeout(r, 10)));
+		expect(text()).toBe("Read the deploy note");
+	};
 
 	it("opens from a button on the message, shows the label, and closes by that label with focus back on the message", async () => {
 		const scroll = Element.prototype.scrollIntoView;
@@ -1751,11 +1751,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 			expect(q("turn-input-label")?.textContent).toBe(
 				"What the agent got · about 510 tokens · exact",
 			);
-			await vi.waitFor(() =>
-				expect(q("turn-input-part")?.querySelector("pre")?.textContent).toBe(
-					"Read the deploy note",
-				),
-			);
+			await bodyShown();
 
 			await click(q("turn-input-label"));
 			expect(q("turn-input")).toBeNull();
