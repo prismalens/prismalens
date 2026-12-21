@@ -98,7 +98,7 @@ import { CredentialsService } from "../../modules/integrations/crypto/credential
 import { redactAddress } from "../../modules/integrations/source-query.js";
 import * as clock from "../clock.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { endpointNote, modelConfigPaths } from "./agent-config.js";
+import { modelConfigPaths } from "./agent-config.js";
 import { AgentInstallService } from "./agent-install.service.js";
 import {
 	type AgentInstanceRow,
@@ -2117,15 +2117,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			),
 		);
 		const instances = await this.instances.list();
-		const [notes] = await Promise.all([
-			Promise.all(
-				listed.map((h) =>
-					endpointNote(h.id, configDirOf(externalInstance(h.id), settings), {
-						...process.env,
-						...runtimes.get(h.id)?.env,
-					}),
-				),
-			),
+		await Promise.all([
 			...listed
 				.filter((h) => h.installed)
 				.map((h) =>
@@ -2178,7 +2170,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					versionVsTested: testedPair(checked, h.tested),
 					localDefault: this.localDefaultOf(h.id, runtimes.get(h.id)?.env),
 					envVars: envVarStates(h.id, settings.envNames?.[h.id] ?? []),
-					models: this.models.modelsFor(h.id, catalogue, notes[i]),
+					models: this.models.modelsFor(h.id, catalogue),
 					checked,
 					...cleanProfileStatus(
 						h.id,

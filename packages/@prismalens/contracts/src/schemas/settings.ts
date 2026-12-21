@@ -309,8 +309,6 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 			 */
 			state: z.enum(["unknown", "empty", "stale", "confirmed"]).optional(),
 			asOf: z.string(),
-			/** Why the bundled entries may not run: the agent is pointed at another endpoint. */
-			endpointNote: z.string().optional(),
 			entries: z.array(
 				z.object({
 					id: z.string(),

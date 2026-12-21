@@ -104,6 +104,12 @@ export interface AgentDescriptor {
 	acpArgs: (env: AgentRunEnv) => string[];
 	/** Env vars the host sets on the child; Settings refuses them as stored values. */
 	acpEnv: (env: AgentRunEnv) => Record<string, string>;
+	/** Env vars set only where the host, the user and the overrides left them unset. */
+	envDefaults?: Readonly<Record<string, string>>;
+	/** How long the agent may take to list an endpoint's models after its first `session/new`; null, no wait. */
+	modelDiscoveryWaitMs?: (
+		env: Readonly<Record<string, string | undefined>>,
+	) => number | null;
 	/** Files written under configDir before the run. */
 	configFiles?: (env: AgentRunEnv) => Record<string, string>;
 	/** This config file goes inline in the env key instead, merged over a value the user set there. */
@@ -144,8 +150,6 @@ export interface AgentDescriptor {
 	 * `{configDir}` is the folder above (or its default), `{xdgConfig}` XDG_CONFIG_HOME or ~/.config.
 	 */
 	modelConfigFiles?: readonly string[];
-	/** The env var naming the endpoint the agent sends model calls to, and the vendor's own host suffix. */
-	modelEndpoint?: { envKey: string; vendorHost: string; vendor: string };
 	/**
 	 * How an isolated instance gets its own home (#1398): `configDir` points the env var above at it;
 	 * `dataDir` leaves config alone and only `instanceCredentials.dirs` point into it.

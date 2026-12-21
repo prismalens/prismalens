@@ -598,16 +598,34 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		}
 		const meta =
 			input.sessionMeta ?? AGENT_REGISTRY[input.agent].sessionMeta?.();
-		const session = await race(
-			connection.agent.request(methods.agent.session.new, {
-				cwd: input.cwd,
-				mcpServers: input.mcpServers ?? [],
-				...(meta ? { _meta: meta } : {}),
-			}),
-			budgets.session,
-		);
+		const newSession = () =>
+			race(
+				connection.agent.request(methods.agent.session.new, {
+					cwd: input.cwd,
+					mcpServers: input.mcpServers ?? [],
+					...(meta ? { _meta: meta } : {}),
+				}),
+				budgets.session,
+			);
+		let session = await newSession();
 		if (session === "died" || session === "timeout")
 			return ended(session, "session/new", budgets.session);
+		const discovery = AGENT_REGISTRY[input.agent].modelDiscoveryWaitMs?.(
+			input.env,
+		);
+		if (discovery) {
+			await new Promise<void>((resolve) => {
+				const wait = setTimeout(resolve, discovery);
+				input.signal?.addEventListener(
+					"abort",
+					() => (clearTimeout(wait), resolve()),
+					{ once: true },
+				);
+			});
+			input.signal?.throwIfAborted();
+			const relisted = await newSession();
+			if (relisted !== "died" && relisted !== "timeout") session = relisted;
+		}
 		result.raw.session = session;
 		const wait = input.authStatusWaitMs ?? 0;
 		if (
