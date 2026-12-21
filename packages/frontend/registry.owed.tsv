@@ -5,9 +5,6 @@ area	design	d0db26e9335c	data,words,why,tests
 area	incidents	2dd6a6b41ab6	data,words,why,tests
 area	incidents/investigation	1b99d3b7ad25	data,words,why,tests
 area	incidents/run	f34f88f044b4	data,words,why,tests
-area	onboarding	61292c5d0181	data,words,why,tests
-area	projects	2d07f01d40f1	data,words,why,tests
-area	schedules	33b1e22d4161	data,words,why,tests
 area	settings	8e6b06c0f65a	data,words,why,tests
 area	settings/about	93f43cc5e3a7	data,words,why,tests
 area	settings/agents	354ce56e321f	data,words,why,tests
@@ -59,8 +56,6 @@ surface	pane.tab	d58f91cd7ebd	data,words,why,tests
 surface	pr.chip	801c81ce46ec	data,words,why,tests
 surface	pr.review	4ab1148bcb41	data,words,why,tests
 surface	sample.row	085305df69bf	data,words,why,tests
-surface	schedule.header	1ab8dc17cfdb	data,words,why,tests
-surface	schedule.row	63c88887a148	data,words,why,tests
 surface	selection	d15b7e6c4370	data,words,why,tests
 surface	settings.row	ca9a8dbc4a8a	data,words,why,tests
 surface	subagent.node	b0b90d3c3212	data,words,why,tests
