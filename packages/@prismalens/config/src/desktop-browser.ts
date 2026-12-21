@@ -72,7 +72,8 @@ export const DesktopBrowserEventSchema = /* @__PURE__ */ lazySchema(() =>
 		z.object({ type: z.literal("human-input"), tab }),
 		/** The page opened a window, which opens as a tab of the same thread. */
 		z.object({ type: z.literal("popup"), tab, url: z.string() }),
-		z.object({ type: z.literal("cleared"), ok: z.boolean() }),
+		/** Answers the `clear` with the same id. */
+		z.object({ type: z.literal("cleared"), id: z.number(), ok: z.boolean() }),
 	]),
 );
 export type DesktopBrowserEvent = z.infer<typeof DesktopBrowserEventSchema>;
@@ -92,7 +93,7 @@ export const DesktopBrowserCommandSchema = /* @__PURE__ */ lazySchema(() =>
 		z.object({ type: z.literal("navigate"), tab, to: z.string() }),
 		/** The person's input from a viewer that only sees frames. */
 		z.object({ type: z.literal("input"), tab, input: BrowserInputSchema }),
-		z.object({ type: z.literal("clear") }),
+		z.object({ type: z.literal("clear"), id: z.number() }),
 	]),
 );
 export type DesktopBrowserCommand = z.infer<typeof DesktopBrowserCommandSchema>;

@@ -61,6 +61,8 @@ export class DesktopPeer {
 	/** False: an `open` is never answered, so the tab never attaches. */
 	attaches = true;
 	clears = true;
+	/** Set: each `cleared` answer waits here until the test sends it. */
+	heldClears: Array<() => void> | null = null;
 
 	async start(): Promise<void> {
 		this.profile = mkdtempSync(join(tmpdir(), "pl-peer-"));
@@ -150,7 +152,10 @@ export class DesktopPeer {
 		}
 		if (c.type === "clear") {
 			if (this.clears) await this.engine?.context.clearCookies();
-			return this.tell({ type: "cleared", ok: this.clears });
+			const answer = { ...c, type: "cleared" as const, ok: this.clears };
+			if (this.heldClears)
+				return void this.heldClears.push(() => this.tell(answer));
+			return this.tell(answer);
 		}
 		const held = this.tabs.get(c.tab);
 		if (!held) return;

@@ -114,22 +114,22 @@ function navigate(g: Guest, to: string): void {
 }
 
 /** Signs every site out; the profile folder stays, since Chromium holds it open. */
-async function clear(): Promise<void> {
+async function clear(id: number): Promise<void> {
 	for (const g of [...guests.values()]) drop(g);
 	const profile = browserSession().session;
 	try {
 		await profile.clearStorageData();
 		await profile.clearCache();
 		await profile.clearAuthCache();
-		emit({ type: "cleared", ok: true });
+		emit({ type: "cleared", id, ok: true });
 	} catch {
-		emit({ type: "cleared", ok: false });
+		emit({ type: "cleared", id, ok: false });
 	}
 }
 
 function command(c: DesktopBrowserCommand): void {
 	if (c.type === "hello") emit({ type: "ready", window: !!holder });
-	else if (c.type === "clear") void clear();
+	else if (c.type === "clear") void clear(c.id);
 	else if (c.type === "open") open(c);
 	else {
 		const g = guests.get(c.tab);

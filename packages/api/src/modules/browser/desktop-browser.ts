@@ -82,7 +82,8 @@ interface Held {
 export class DesktopBrowser implements OnModuleDestroy {
 	private window = false;
 	private readonly held = new Map<string, Held>();
-	private clearing: ((ok: boolean) => void) | null = null;
+	private clearing: { id: number; settle: (ok: boolean) => void } | null = null;
+	private clears = 0;
 	private clearAnswer: Promise<boolean> | null = null;
 	private readonly channel: DesktopChannel | null;
 	private readonly off: (() => void) | undefined;
@@ -121,7 +122,7 @@ export class DesktopBrowser implements OnModuleDestroy {
 			return;
 		}
 		if (e.type === "cleared") {
-			this.clearing?.(e.ok);
+			if (this.clearing?.id === e.id) this.clearing.settle(e.ok);
 			return;
 		}
 		const tab = this.held.get(e.tab);
@@ -240,6 +241,7 @@ export class DesktopBrowser implements OnModuleDestroy {
 		if (!this.channel) return Promise.resolve(false);
 		// A clear asked for while one runs shares its answer.
 		if (this.clearAnswer) return this.clearAnswer;
+		const id = ++this.clears;
 		this.clearAnswer = new Promise<boolean>((resolve) => {
 			const settle = (ok: boolean) => {
 				clock.clearTimeout(timer);
@@ -248,10 +250,10 @@ export class DesktopBrowser implements OnModuleDestroy {
 				resolve(ok);
 			};
 			const timer = clock.setTimeout(() => settle(false), CLEAR_MS);
-			this.clearing = settle;
+			this.clearing = { id, settle };
 		});
 		const answer = this.clearAnswer;
-		this.channel.send({ type: "clear" });
+		this.channel.send({ type: "clear", id });
 		return answer;
 	}
 }

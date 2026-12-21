@@ -366,6 +366,37 @@ describe("Clear signs out of both browsers (#1411)", () => {
 		]);
 	});
 
+	it("Given a clear that timed out, When its late answer arrives during the next clear, Then the next clear keeps its own answer", async () => {
+		const clock = await import("../../src/core/clock.js");
+		const timeouts: Array<() => void> = [];
+		clock.useTimers({
+			setTimeout: ((fn: () => void, ms?: number) =>
+				ms === 15_000 ? timeouts.push(fn) : setTimeout(fn, ms)) as typeof setTimeout,
+			clearTimeout,
+			setInterval,
+			clearInterval,
+		});
+		const held: Array<() => void> = [];
+		peer.heldClears = held;
+		try {
+			const first = host.clear();
+			await vi.waitFor(() => expect(held).toHaveLength(1));
+			timeouts[0]?.();
+			expect(await first).toStrictEqual({ desktop: false, web: true });
+			peer.clears = false;
+			const second = host.clear();
+			await vi.waitFor(() => expect(held).toHaveLength(2));
+			held[0]?.();
+			await heard();
+			held[1]?.();
+			expect(await second).toStrictEqual({ desktop: false, web: true });
+		} finally {
+			clock.useTimers(null);
+			peer.heldClears = null;
+			peer.clears = true;
+		}
+	});
+
 	it("When the desktop does not clear, Then the result names only the web browser", async () => {
 		peer.clears = false;
 		try {
