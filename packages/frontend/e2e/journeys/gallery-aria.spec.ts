@@ -8,7 +8,7 @@ import { expect, type Page } from "@playwright/test";
 import manifestText from "../../src/registry/registry.manifest.json" with {
 	type: "json",
 };
-import { drift, leadWord } from "../../src/registry/status-words";
+import { drift, type StatusVocab } from "../../src/registry/status-words";
 import { test } from "../steps/fixtures";
 import { galleryComplete } from "../steps/gallery";
 import { visit } from "../steps/product";
@@ -36,12 +36,19 @@ const stateBox = (page: Page, id: string) =>
 		.locator(`[data-kit-state="${id}"], [data-gallery-state="${id}"]`)
 		.first();
 
-/** The word each kit Status draws; other `data-status` vocabularies (PR, check, tab) are not the thread's. */
+/** Each word a kit Status draws, with the list it is checked against (`vocab`); a caption has none. */
 const statusWords = (page: Page) =>
 	page
 		.locator("[data-status-word]")
-		.evaluateAll((els) => els.map((el) => el.textContent ?? ""))
-		.then((words) => words.map(leadWord).filter(Boolean));
+		.evaluateAll((els) =>
+			els.map(
+				(el) =>
+					[
+						(el as HTMLElement).dataset.statusWord as StatusVocab,
+						el.textContent ?? "",
+					] as const,
+			),
+		);
 
 test("every gallery state matches its ARIA snapshot, and every status word drawn is on the list", async ({
 	page,
@@ -81,8 +88,5 @@ test("every gallery state matches its ARIA snapshot, and every status word drawn
 				animations: "disabled",
 			});
 	}
-	expect(drift(await statusWords(page))).toEqual({
-		unlisted: [],
-		staleOwed: [],
-	});
+	expect(drift(await statusWords(page))).toEqual([]);
 });

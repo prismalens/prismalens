@@ -7,5 +7,5 @@
   - listitem:
     - link "Nightly dependency check":
       - /url: /schedules/s-fixture
-    - text: Two flaky tests in checkout; opened a fix.
+    - text: "Done: Two flaky tests in checkout; opened a fix."
     - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/

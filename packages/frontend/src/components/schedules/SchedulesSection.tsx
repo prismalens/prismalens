@@ -130,6 +130,7 @@ export function ScheduleRow({
 			title={s.name}
 			status={!s.enabled ? "idle" : (last?.status ?? "idle")}
 			statusWord={!s.enabled ? "Paused" : (last?.text ?? "No runs yet")}
+			statusVocab="run"
 			meta={
 				unread > 0 ? (
 					<Mark

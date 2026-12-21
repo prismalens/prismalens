@@ -160,14 +160,15 @@ export function TickRow({
 			: stop
 				? infoReason(info, Date.now())
 				: null;
-	const line =
-		info && (stop || isAskStatus(info.status))
-			? {
-					...base,
-					status: info.status,
-					text: [statusWord(info.status), why].filter(Boolean).join(": "),
-				}
-			: base;
+	// A row that shows its thread's own status says a thread's word, not a run's.
+	const fromThread = !!info && (stop || isAskStatus(info.status));
+	const line = fromThread
+		? {
+				...base,
+				status: info.status,
+				text: [statusWord(info.status), why].filter(Boolean).join(": "),
+			}
+		: base;
 	const unseen = tick.run?.unseen === true;
 	return (
 		<div
@@ -185,7 +186,12 @@ export function TickRow({
 				{unseen && <span className="sr-only">, unread</span>}
 			</span>
 			<span className="col-start-1 flex min-w-0 text-body @3xl:col-start-auto">
-				<Status kind={line.status} word={line.text} className="min-w-0" />
+				<Status
+					kind={line.status}
+					word={line.text}
+					vocab={fromThread ? "thread" : "run"}
+					className="min-w-0"
+				/>
 			</span>
 			<span className="hidden text-meta text-text-3 @3xl:block">
 				{durationText(

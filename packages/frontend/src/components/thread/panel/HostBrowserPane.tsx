@@ -585,6 +585,7 @@ export function LiveView({
 						kind={live.busy ? "working" : "idle"}
 						fact={null}
 						word="Agent is using this tab"
+						vocab="tab"
 						className="shrink-0"
 					/>
 					{loading}

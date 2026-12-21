@@ -101,7 +101,7 @@ const run = (
 ): NonNullable<ScheduleTick["run"]> => ({
 	id: "r-fixture",
 	status: "completed",
-	summary: "Nothing wrong found",
+	summary: null,
 	error: null,
 	startedAt: at(-40),
 	completedAt: at(-35),

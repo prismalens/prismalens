@@ -77,54 +77,53 @@ export function tickLine(
 				link: r ? { kind: "run", id: r.id, label: "Open run" } : null,
 			};
 	}
+	// The outcome leads, as the row's status word (#1101); a late start follows it.
 	const late =
 		t.outcome === "late_started"
-			? `Ran late at ${time(t.decidedAt)}${t.reason === "asleep" ? " after sleep" : t.reason === "off" ? " after PrismaLens was off" : ""}: `
+			? ` (ran late at ${time(t.decidedAt)}${t.reason === "asleep" ? " after sleep" : t.reason === "off" ? " after PrismaLens was off" : ""})`
 			: "";
 	if (!r)
 		return {
 			tone: "muted",
 			status: "idle",
-			text: `${late || "Started"}`,
+			text: `Started${late}`,
 			link: null,
 		};
 	const open = { kind: "run" as const, id: r.id, label: "Open run" };
-	const lower = (s: string) =>
-		late ? s.charAt(0).toLowerCase() + s.slice(1) : s;
 	// A run waiting on its agent's limit is Limited, whatever its status says (#1101).
 	if (r.limit)
 		return {
 			tone: "warn",
 			status: "limited",
-			text: `${late}${lower(limitLine(r.limit.resetsAt, time))}`,
+			text: `${limitLine(r.limit.resetsAt, time)}${late}`,
 			link: open,
 		};
 	if (r.status === "pending" || r.status === "running")
 		return {
 			tone: "live",
 			status: r.status === "running" ? "working" : "waiting",
-			text: `${late}${lower(r.status === "running" ? "Running now" : "Waiting to start")}`,
+			text: `${r.status === "running" ? "Running now" : "Waiting to start"}${late}`,
 			link: open,
 		};
 	if (r.status === "failed")
 		return {
 			tone: "bad",
 			status: "failed",
-			text: `${late}${lower(`Failed: ${firstLine(r.error) ?? firstLine(r.summary) ?? "the run stopped"}`)}`,
+			text: `Failed: ${firstLine(r.error) ?? firstLine(r.summary) ?? "the run stopped"}${late}`,
 			link: open,
 		};
 	if (r.status === "cancelled")
 		return {
 			tone: "muted",
 			status: "stopped",
-			text: `${late}${lower("Stopped")}`,
+			text: `Stopped${late}`,
 			link: open,
 		};
 	const answer = firstLine(r.summary);
 	return {
 		tone: "ok",
 		status: "done",
-		text: `${late}${lower(answer ?? "Nothing wrong found")}`,
+		text: `${answer ? `Done: ${answer}` : "Nothing wrong found"}${late}`,
 		link: open,
 	};
 }

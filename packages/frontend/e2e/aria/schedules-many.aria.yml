@@ -20,7 +20,7 @@
   - listitem:
     - link "Schedule 4":
       - /url: /schedules/s-many-3
-    - text: Two flaky tests in checkout; opened a fix.
+    - text: "Done: Two flaky tests in checkout; opened a fix."
     - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
   - listitem:
     - link "Schedule 5":
@@ -48,7 +48,7 @@
   - listitem:
     - link "Schedule 9":
       - /url: /schedules/s-many-8
-    - text: "/Ran late at \\d+:\\d+ after sleep: nothing wrong found/"
+    - text: /Nothing wrong found \(ran late at \d+:\d+ after sleep\)/
     - 'img "Unread runs: 2 unread runs"'
     - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
   - listitem:

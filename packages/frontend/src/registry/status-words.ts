@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { StatusKind } from "@/components/kit/Status";
+
 /**
  * Every word the app may show as a thread's status, with what it means: one vocabulary
  * everywhere (#1101). The gallery's ARIA spec fails on a status word drawn that is not here.
@@ -30,54 +32,150 @@ export function unlisted(words: readonly string[]): string[] {
 	return [...new Set(words)].filter((w) => !Object.hasOwn(STATUS_WORDS, w));
 }
 
-/** A status word a caller overrode ("Failed: the agent exited") leads with its status: that part. */
-export const leadWord = (text: string): string =>
-	text.split(/[:,]\s/, 1)[0].trim();
+/** Which list a drawn status word is checked against; the kit Status says it (`vocab`). */
+export type StatusVocab = "thread" | "event" | "pr" | "check" | "run" | "tab";
+
+type VocabWords = Readonly<Record<string, { kind: StatusKind; means: string }>>;
 
 /**
- * Words the kit Status draws today for other things (a PR, a check, a schedule run, a tab):
- * not thread statuses, and owed a ruling on whether they join the list or get their own (#1101).
- * The list only shrinks: `drift` fails a word here that nothing draws.
+ * The other things the kit Status draws, each its own list (#1101): a word gives its
+ * shape and colour through `kind`, and a drawn word leads with one, its detail after.
+ * An event says a thread's own words, plus these.
  */
-export const STATUS_WORDS_OWED: readonly string[] = [
-	"Agent is using this tab",
-	"Branch is in a fork",
-	"Closed",
-	"Draft",
-	"Failing",
-	"Has a thread",
-	"Merged",
-	"Missed",
-	"Missed 3 runs",
-	"Missed many runs",
-	"Needs attention",
-	"Needs you",
-	"Not started",
-	"Nothing wrong found",
-	"Open",
-	"Paused",
-	"Ran late at 00:20 after sleep",
-	"Ready",
-	"Removes a check",
-	"Running now",
-	"Skipped",
-	"Skipped and paused",
-	"Tests failed (2 of 38)",
-	"Tests passed",
-	"Tests passed (38)",
-	"Two flaky tests in checkout; opened a fix.",
-	"Unknown",
-	"Usage limit",
-	"Waiting to start",
-];
+export const STATUS_VOCABS: {
+	readonly [V in Exclude<StatusVocab, "thread">]: VocabWords;
+} = {
+	event: {
+		"Needs you": {
+			kind: "approval",
+			means: "A thread asked you something or waits on you.",
+		},
+		Started: { kind: "working", means: "A thread started a run." },
+	},
+	pr: {
+		Ready: {
+			kind: "done",
+			means: "Checks pass and reviews approve: it can merge.",
+		},
+		Open: {
+			kind: "idle",
+			means: "Open, with nothing yet to say about checks or reviews.",
+		},
+		Draft: { kind: "idle", means: "A draft: not asking for review." },
+		"Needs attention": {
+			kind: "question",
+			means: "A review asks for changes, or a conflict needs you.",
+		},
+		Failing: { kind: "failed", means: "A required check fails." },
+		Merged: { kind: "settled", means: "Merged into its base." },
+		Closed: { kind: "settled", means: "Closed without merging." },
+		Unknown: { kind: "idle", means: "Its host did not say its state." },
+	},
+	check: {
+		"Tests running": {
+			kind: "working",
+			means: "The turn's last test command is still running.",
+		},
+		"Tests passed": {
+			kind: "done",
+			means: "The turn's last test command passed; the count follows.",
+		},
+		"Tests failed": {
+			kind: "failed",
+			means: "The turn's last test command failed; the counts follow.",
+		},
+		Removes: {
+			kind: "blocked",
+			means: "The turn removes checks a change was held to; how many follows.",
+		},
+	},
+	run: {
+		Started: {
+			kind: "idle",
+			means: "The slot started a run that has no record yet.",
+		},
+		"Waiting to start": {
+			kind: "waiting",
+			means: "The run is queued behind its agent.",
+		},
+		"Running now": { kind: "working", means: "The run is going." },
+		"Nothing wrong found": {
+			kind: "done",
+			means: "The run finished without an answer to show.",
+		},
+		Done: {
+			kind: "done",
+			means: "The run finished; its answer's first line follows.",
+		},
+		Failed: {
+			kind: "failed",
+			means: "The run ended in an error; its cause follows.",
+		},
+		Stopped: { kind: "stopped", means: "Someone stopped the run." },
+		"Usage limit": {
+			kind: "limited",
+			means: "The run waits on its agent's usage limit; the reset follows.",
+		},
+		Missed: {
+			kind: "idle",
+			means: "The slot passed while PrismaLens could not run it; why follows.",
+		},
+		Skipped: {
+			kind: "idle",
+			means: "The slot was passed over on purpose; why follows.",
+		},
+		"Skipped and paused": {
+			kind: "blocked",
+			means: "The schedule paused itself, as what it reads changed.",
+		},
+		"Not started": {
+			kind: "idle",
+			means: "PrismaLens was too busy to start the run in time.",
+		},
+		Paused: { kind: "idle", means: "The schedule is paused." },
+		"No runs yet": {
+			kind: "idle",
+			means: "The schedule has not had a slot yet.",
+		},
+	},
+	tab: {
+		"Agent is using this tab": {
+			kind: "working",
+			means: "An agent drives the tab: between actions it rests idle.",
+		},
+	},
+};
 
-/** Drawn words neither listed nor owed, and owed words nothing drew. */
+const wordsOf = (vocab: StatusVocab): readonly string[] =>
+	vocab === "thread"
+		? Object.keys(STATUS_WORDS)
+		: vocab === "event"
+			? [...Object.keys(STATUS_WORDS), ...Object.keys(STATUS_VOCABS.event)]
+			: Object.keys(STATUS_VOCABS[vocab]);
+
+/** The longest word of the vocabulary the text leads with, whole or before its detail; else null. */
+export function leadingWord(vocab: StatusVocab, text: string): string | null {
+	const t = text.trim();
+	return (
+		wordsOf(vocab)
+			.filter(
+				(w) =>
+					t === w ||
+					([" ", ":", ","].includes(t.charAt(w.length)) && t.startsWith(w)),
+			)
+			.sort((a, b) => b.length - a.length)[0] ?? null
+	);
+}
+
+/** Each drawn word not led by its own vocabulary's word, as "vocab: text", once. */
 export function drift(
-	words: readonly string[],
-	owed: readonly string[] = STATUS_WORDS_OWED,
-): { unlisted: string[]; staleOwed: string[] } {
-	return {
-		unlisted: unlisted(words).filter((w) => !owed.includes(w)),
-		staleOwed: owed.filter((w) => !words.includes(w)),
-	};
+	drawn: readonly (readonly [StatusVocab, string])[],
+): string[] {
+	return [
+		...new Set(
+			drawn
+				.filter(([v, t]) => leadingWord(v, t) === null)
+				.map(([v, t]) => `${v}: ${t.trim()}`),
+		),
+	];
 }

@@ -132,6 +132,7 @@ function Cards() {
 						title="Watch checkout"
 						status="done"
 						statusWord="Nothing wrong found"
+						statusVocab="run"
 						meta="Weekdays 09:00"
 						onOpen={noop}
 						menu={ROW_MENU}
@@ -140,6 +141,7 @@ function Cards() {
 						title="Daily digest"
 						status="limited"
 						statusWord="Usage limit"
+						statusVocab="run"
 						meta="Resumes 10:15"
 						onOpen={noop}
 						menu={ROW_MENU}

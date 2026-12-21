@@ -278,6 +278,7 @@ function VerdictLine({
 				<span data-testid="turn-blocker">
 					<Status
 						kind="blocked"
+						vocab="check"
 						word={
 							review.blockers.length === 1
 								? "Removes a check"
@@ -293,6 +294,7 @@ function VerdictLine({
 				<Status
 					kind={tests.ok === null ? "working" : tests.ok ? "done" : "failed"}
 					word={testLine(tests)}
+					vocab="check"
 				/>
 			</span>,
 		);

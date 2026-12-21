@@ -201,7 +201,7 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 		run: {
 			id: "r1",
 			status: "completed",
-			summary: "Nothing wrong found",
+			summary: null,
 			error: null,
 			startedAt: at(-40),
 			completedAt: at(-35),
