@@ -1203,6 +1203,12 @@ export function deriveTranscript(
 	let opening: SessionOpening | null = null;
 	/** What started the turn, which holds what the agent got; undefined before the window's first. */
 	let turnOwner: { inputs?: TurnInputRef[] } | null | undefined;
+	/** A carried message whose received row is recorded after its turn starts, and the row holding its input meanwhile. */
+	let awaiting: {
+		messageId?: string;
+		text?: string;
+		row?: Extract<TranscriptItem, { kind: "input" }>;
+	} | null = null;
 	// The run's first end (report, stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
 	let standingAt = -1;
@@ -1468,6 +1474,8 @@ export function deriveTranscript(
 									? i.event.messageId === event.messageId
 									: i.event.text === fromThread?.text),
 						) ?? null;
+					if (!turnOwner)
+						awaiting = { messageId: event.messageId, text: fromThread?.text };
 					break;
 				}
 				const env = deliveryEnvelope(event.text);
@@ -1669,6 +1677,7 @@ export function deriveTranscript(
 				const row = { kind: "input" as const, key, inputs: [input] };
 				items.push(row);
 				turnOwner = row;
+				if (awaiting && !awaiting.row) awaiting.row = row;
 				break;
 			}
 			case "session_config":
@@ -1954,7 +1963,27 @@ export function deriveTranscript(
 						);
 						if (at >= 0) cutItem(at);
 					}
-					items.push({ kind: "node", key, event });
+					const node: Extract<TranscriptItem, { kind: "node" }> = {
+						kind: "node",
+						key,
+						event,
+					};
+					const held = awaiting?.row;
+					if (
+						held &&
+						event.kind === "thread_message" &&
+						event.direction === "received" &&
+						(awaiting?.messageId && event.messageId
+							? event.messageId === awaiting.messageId
+							: event.text === awaiting?.text)
+					) {
+						node.inputs = held.inputs;
+						const at = items.indexOf(held);
+						if (at >= 0) cutItem(at);
+						if (turnOwner === held) turnOwner = node;
+						awaiting = null;
+					}
+					items.push(node);
 				}
 			}
 		}
