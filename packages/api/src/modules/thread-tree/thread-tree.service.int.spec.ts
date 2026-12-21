@@ -1228,19 +1228,19 @@ describe("a message its receiver did not read is never lost", () => {
 		const from = value(await startIn(root.id)).id as string;
 		await prisma.investigation.update({ where: { id: root.id }, data: { status } });
 		const m = await prisma.threadMessage.create({ data: { rootId: root.id, fromId: from, toId: root.id, type: "message", text: "done", requestId: "unread" } });
-		return { root: root.id, id: m.id, text: `[Message from Check the db (/threads/${from})] done` };
+		return { root: root.id, id: m.id, text: "done", origin: { kind: "child", id: from, name: "Check the db", link: `/threads/${from}` } as MessageOrigin };
 	}
 	const state = async (id: string) => (await prisma.threadMessage.findUniqueOrThrow({ where: { id } })).state;
 	const unread = (messageId: string) => [{ kind: "operator_message", text: "done", mode: "queue", delivered: false, messageId }];
 	const received = async (id: string) => (await events(id)).filter((e) => e.kind === "thread_message" && e.direction === "received").length;
 
 	it("Given a receiver that stays busy for more than 30 passes and ends between two, Then its message still reopens it", async () => {
-		const { root, id, text } = await report("pending");
+		const { root, id, text, origin } = await report("pending");
 		for (let i = 0; i < 31; i++) await tree.drain();
 		expect(await state(id)).toBe("queued");
 		await prisma.investigation.update({ where: { id: root }, data: { status: "completed" } });
 		await tree.drain();
-		expect(resumed).toEqual([{ id: root, text }]);
+		expect(resumed).toEqual([{ id: root, text, origin }]);
 		expect(await state(id)).toBe("delivered");
 	});
 
@@ -1254,13 +1254,13 @@ describe("a message its receiver did not read is never lost", () => {
 		await prisma.investigation.update({ where: { id: caller.id }, data: { status: "completed" } });
 		await actions.deliverOutcomes();
 		expect(resumed).toEqual([
-			{ id: caller.id, text: '[PrismaLens] Your pl_thread_start call (requestId "busy") was denied by the user. Do not ask again for the same thing.' },
+			{ id: caller.id, text: '[PrismaLens] Your pl_thread_start call (requestId "busy") was denied by the user. Do not ask again for the same thing.', origin: { kind: "system", id: "busy", name: "pl_thread_start" } },
 		]);
 		expect((await prisma.pendingAction.findUniqueOrThrow({ where: { id: row.id } })).deliveredAt).not.toBeNull();
 	});
 
 	it("Given a turn that fails with the message unread, Then it is queued again, reopens the receiver and is recorded received once", async () => {
-		const { root, id, text } = await report("running");
+		const { root, id, text, origin } = await report("running");
 		live.add(root);
 		await tree.drain();
 		expect(await state(id)).toBe("delivered");
@@ -1269,13 +1269,13 @@ describe("a message its receiver did not read is never lost", () => {
 		expect(await state(id)).toBe("queued");
 		await prisma.investigation.update({ where: { id: root }, data: { status: "failed" } });
 		await tree.drain();
-		expect(resumed).toEqual([{ id: root, text }]);
+		expect(resumed).toEqual([{ id: root, text, origin }]);
 		expect(await state(id)).toBe("delivered");
 		expect(await received(root)).toBe(1);
 	});
 
 	it("Given a turn the user stopped with the message unread, Then the receiver stays stopped and reads it at its next run", async () => {
-		const { root, id, text } = await report("running");
+		const { root, id, text, origin } = await report("running");
 		live.add(root);
 		await tree.drain();
 		live.clear();
@@ -1289,7 +1289,7 @@ describe("a message its receiver did not read is never lost", () => {
 		await prisma.investigation.update({ where: { id: root }, data: { status: "running" } });
 		live.add(root);
 		await tree.drain();
-		expect(sent).toEqual([{ id: root, text, mode: "queue" }]);
+		expect(sent).toEqual([{ id: root, text, origin, mode: "queue" }]);
 	});
 
 	it("Given reopened turns that keep failing before the agent reads, Then it reopens the receiver 3 times in all and then waits", async () => {
