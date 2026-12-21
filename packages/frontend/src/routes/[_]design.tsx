@@ -49,23 +49,32 @@ export const Route = createFileRoute("/_design")({
 });
 
 /** Each lane adds its states to its own file, so lanes never edit this one (#1024). */
-const LANE_SECTIONS = [
-	...kitGallery,
-	...blocksGallery,
-	...composerGallery,
-	...panelGallery,
-	...appGallery,
-	...transcriptGallery,
-	...listGallery,
-	...attentionGallery,
-	...importGallery,
-	...prGallery,
-	...settingsGallery,
-	...usageGallery,
-	...phoneGallery,
-	...registryGallery,
-	...stableGallery,
-];
+const LANES = {
+	kit: kitGallery,
+	blocks: blocksGallery,
+	composer: composerGallery,
+	panel: panelGallery,
+	app: appGallery,
+	transcript: transcriptGallery,
+	list: listGallery,
+	attention: attentionGallery,
+	import: importGallery,
+	pr: prGallery,
+	settings: settingsGallery,
+	usage: usageGallery,
+	phone: phoneGallery,
+	registry: registryGallery,
+	stable: stableGallery,
+};
+const LANE_SECTIONS = Object.values(LANES).flat();
+
+/** `?lane=kit` draws one lane's file alone: a spec that drives a few states skips the rest's weight. */
+const laneOnly = (): (typeof LANE_SECTIONS)[number][] | null => {
+	const lane = new URLSearchParams(location.search).get("lane");
+	return lane && Object.hasOwn(LANES, lane)
+		? LANES[lane as keyof typeof LANES]
+		: null;
+};
 
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
@@ -154,6 +163,13 @@ function Complete({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
 }
 
 function Sections() {
+	const only = laneOnly();
+	if (only)
+		return only.map((s) => (
+			<Section key={s.id} id={s.id} title={s.title}>
+				{s.render()}
+			</Section>
+		));
 	return (
 		<>
 			<Section title="Thread rows: sidebar, then the Threads page">
