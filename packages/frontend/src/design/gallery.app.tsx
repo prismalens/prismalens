@@ -243,10 +243,10 @@ export const GALLERY_HARNESS: HarnessStatus = {
 };
 
 /** Stops not in the list above: auto-resume off and on, sign-in, an adapter's refusal, a schedule, the disk. */
-const MORE_STOPS: { id: string; caption: string; dock: ReactNode }[] = [
+const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 	{
 		id: "stop-limit-resume-off",
-		caption: "Usage limit, auto-resume off: Resume at reset",
+		title: "Usage limit, auto-resume off: Resume at reset",
 		dock: (
 			<LimitDock
 				limit={{
@@ -270,7 +270,7 @@ const MORE_STOPS: { id: string; caption: string; dock: ReactNode }[] = [
 	},
 	{
 		id: "stop-limit-resume-on",
-		caption: "Usage limit, auto-resume on, nothing queued: Cancel auto-resume",
+		title: "Usage limit, auto-resume on, nothing queued: Cancel auto-resume",
 		dock: (
 			<LimitDock
 				limit={{
@@ -294,7 +294,7 @@ const MORE_STOPS: { id: string; caption: string; dock: ReactNode }[] = [
 	},
 	{
 		id: "stop-failed-sign-in",
-		caption: "Failed turn: the agent is signed out, Sign in then Retry",
+		title: "Failed turn: the agent is signed out, Sign in then Retry",
 		dock: (
 			<FailedDock
 				cause="Claude Code is not signed in. Run claude /login, then Retry."
@@ -305,7 +305,7 @@ const MORE_STOPS: { id: string; caption: string; dock: ReactNode }[] = [
 	},
 	{
 		id: "stop-failed-adapter",
-		caption: "Failed turn: an adapter on PATH speaks another ACP protocol",
+		title: "Failed turn: an adapter on PATH speaks another ACP protocol",
 		dock: (
 			<FailedDock
 				agent={GALLERY_HARNESS}
@@ -319,8 +319,7 @@ const MORE_STOPS: { id: string; caption: string; dock: ReactNode }[] = [
 	},
 	{
 		id: "stop-scheduled-failed",
-		caption:
-			"A scheduled run failed and kept no workspace: Retry runs it again",
+		title: "A scheduled run failed and kept no workspace: Retry runs it again",
 		dock: (
 			<ScheduledFailedDock
 				scheduleId="s1"
@@ -330,7 +329,7 @@ const MORE_STOPS: { id: string; caption: string; dock: ReactNode }[] = [
 	},
 	{
 		id: "stop-disk",
-		caption: "Blocked: no disk space for the worktree",
+		title: "Blocked: no disk space for the worktree",
 		dock: <DiskDock onFreeSpace={noop} />,
 	},
 ];
@@ -552,7 +551,7 @@ export const appGallery: GallerySection[] = [
 		render: () => (
 			<div className="flex max-w-[760px] flex-col gap-4">
 				{MORE_STOPS.map((s) => (
-					<Stage key={s.id} id={s.id} caption={s.caption}>
+					<Stage key={s.id} id={s.id} caption={s.title}>
 						{s.dock}
 					</Stage>
 				))}

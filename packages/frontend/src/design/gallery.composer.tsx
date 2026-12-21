@@ -379,36 +379,36 @@ const find = (s: Partial<FindState>): ThreadFind => ({
 	...s,
 });
 
-const FINDS: { id: string; caption: string; find: ThreadFind }[] = [
-	{ id: "find-hits", caption: "Hits: the third of 12", find: find({}) },
+const FINDS: { id: string; title: string; find: ThreadFind }[] = [
+	{ id: "find-hits", title: "Hits: the third of 12", find: find({}) },
 	{
 		id: "find-before-move",
-		caption: "Counted, no move yet; Match case on, Tools only",
+		title: "Counted, no move yet; Match case on, Tools only",
 		find: find({ active: -1, caseSensitive: true, scope: "tools" }),
 	},
 	{
 		id: "find-counting",
-		caption: "Counting, nothing found yet",
+		title: "Counting, nothing found yet",
 		find: find({ status: "counting", total: 0, active: -1, hits: [] }),
 	},
 	{
 		id: "find-counting-hits",
-		caption: "Counting, the first page in",
+		title: "Counting, the first page in",
 		find: find({ status: "counting", total: 40, active: 0 }),
 	},
 	{
 		id: "find-none",
-		caption: "No match",
+		title: "No match",
 		find: find({ query: "zzz", total: 0, active: -1, hits: [] }),
 	},
 	{
 		id: "find-error",
-		caption: "The search failed: Retry",
+		title: "The search failed: Retry",
 		find: find({ status: "error", total: 0, active: -1, hits: [] }),
 	},
 	{
 		id: "find-empty",
-		caption: "Opened, nothing typed",
+		title: "Opened, nothing typed",
 		find: find({ query: "", status: "idle", total: 0, active: -1, hits: [] }),
 	},
 ];
@@ -476,37 +476,37 @@ const ENDED = ask({
 const used = 261_000;
 const CHOICES: {
 	id: string;
-	caption: string;
+	title: string;
 	choice: ContextChoice;
 	compact: boolean;
 }[] = [
 	{
 		id: "context-keep",
-		caption: "Keep: the agent can compact, not chosen",
+		title: "Keep: the agent can compact, not chosen",
 		choice: { used, size: 400_000, autoAt: 85, canCompact: true },
 		compact: false,
 	},
 	{
 		id: "context-compact",
-		caption: "Compact first, near the agent's own compaction point",
+		title: "Compact first, near the agent's own compaction point",
 		choice: { used: 330_000, size: 400_000, autoAt: 85, canCompact: true },
 		compact: true,
 	},
 	{
 		id: "context-fresh",
-		caption: "Summarize: no compact command, a fresh start instead",
+		title: "Summarize: no compact command, a fresh start instead",
 		choice: { used, size: 400_000, canCompact: false, canFresh: true },
 		compact: true,
 	},
 	{
 		id: "context-cannot",
-		caption: "This agent can't compact: Keep, inert",
+		title: "This agent can't compact: Keep, inert",
 		choice: { used, size: 400_000, canCompact: false },
 		compact: false,
 	},
 	{
 		id: "context-no-window",
-		caption: "Window size not reported: no share on the ring",
+		title: "Window size not reported: no share on the ring",
 		choice: { used, canCompact: true },
 		compact: false,
 	},
@@ -603,7 +603,7 @@ const composerStates: GallerySection[] = [
 		render: () => (
 			<div className="flex max-w-[760px] flex-col gap-3">
 				{FINDS.map((f) => (
-					<Stage key={f.id} id={f.id} caption={f.caption}>
+					<Stage key={f.id} id={f.id} caption={f.title}>
 						<FindBar find={f.find} onClose={noop} />
 					</Stage>
 				))}
@@ -651,7 +651,7 @@ const composerStates: GallerySection[] = [
 			<div className="flex flex-col gap-3">
 				<div className="flex flex-wrap gap-4">
 					{CHOICES.map((c) => (
-						<Stage key={c.id} id={c.id} caption={c.caption}>
+						<Stage key={c.id} id={c.id} caption={c.title}>
 							<ContextControl
 								choice={c.choice}
 								compact={c.compact}
@@ -735,12 +735,27 @@ const composerStates: GallerySection[] = [
 			<div className="grid max-w-[760px] gap-3 md:grid-cols-3">
 				{(
 					[
-						["quote-in-none", "No other thread", false, false],
-						["quote-in-loading", "Threads loading", true, false],
-						["quote-in-failed", "Threads didn't load: Retry", false, true],
+						{
+							id: "quote-in-none",
+							title: "No other thread",
+							loading: false,
+							failed: false,
+						},
+						{
+							id: "quote-in-loading",
+							title: "Threads loading",
+							loading: true,
+							failed: false,
+						},
+						{
+							id: "quote-in-failed",
+							title: "Threads didn't load: Retry",
+							loading: false,
+							failed: true,
+						},
 					] as const
-				).map(([id, caption, loading, failed]) => (
-					<Stage key={id} id={id} caption={caption}>
+				).map(({ id, title, loading, failed }) => (
+					<Stage key={id} id={id} caption={title}>
 						<div className="rounded-pool bg-surface-2">
 							<QuotePicker
 								threads={[]}

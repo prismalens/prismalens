@@ -674,20 +674,20 @@ const CHIP_CHECKS: Record<
 };
 
 /** The refresh line's states; it shows only with a thread, whose reads stay pending here. */
-const FRESHNESS: { id: string; caption: string; pr: PullRequestView }[] = [
+const FRESHNESS: { id: string; title: string; pr: PullRequestView }[] = [
 	{
 		id: "pr-view-stale",
-		caption: "The last read failed: Refresh failed, with the age of what shows",
+		title: "The last read failed: Refresh failed, with the age of what shows",
 		pr: { ...FIXTURE_PR, reviewThreads: [], stale: true },
 	},
 	{
 		id: "pr-view-partial",
-		caption: "The host answered in part: Partial results",
+		title: "The host answered in part: Partial results",
 		pr: { ...FIXTURE_PR, reviewThreads: [], complete: false },
 	},
 	{
 		id: "pr-view-hours-old",
-		caption: "Read three hours ago",
+		title: "Read three hours ago",
 		pr: { ...FIXTURE_PR, reviewThreads: [] },
 	},
 ];
@@ -794,7 +794,7 @@ export const prGallery: GallerySection[] = [
 			<div className="flex flex-wrap gap-4">
 				{FRESHNESS.map((f) => (
 					<div key={f.id} className="flex flex-col gap-2" data-kit-state={f.id}>
-						<span className="text-meta text-text-3">{f.caption}</span>
+						<span className="text-meta text-text-3">{f.title}</span>
 						<div className={VIEW}>
 							<PrView
 								pr={{

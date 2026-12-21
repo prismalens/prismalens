@@ -672,25 +672,90 @@ function Details() {
 			>
 				{(
 					[
-						["push", "github"],
-						["createPr", "gitlab"],
-						["fixChecks", "github"],
-						["resolveConflicts", "github"],
-						["markReady", "github"],
-						["viewPr", "gitlab"],
-						["update", "github"],
-						["compare", "github"],
-						["publish", "github"],
-						["commit", "github"],
-						["createBranch", "github"],
-						["restoreBranch", "github"],
-						["reread", "github"],
+						{
+							id: "details-actions-push",
+							title: "Primary: push",
+							a: "push",
+							host: "github",
+						},
+						{
+							id: "details-actions-createPr",
+							title: "Primary: createPr",
+							a: "createPr",
+							host: "gitlab",
+						},
+						{
+							id: "details-actions-fixChecks",
+							title: "Primary: fixChecks",
+							a: "fixChecks",
+							host: "github",
+						},
+						{
+							id: "details-actions-resolveConflicts",
+							title: "Primary: resolveConflicts",
+							a: "resolveConflicts",
+							host: "github",
+						},
+						{
+							id: "details-actions-markReady",
+							title: "Primary: markReady",
+							a: "markReady",
+							host: "github",
+						},
+						{
+							id: "details-actions-viewPr",
+							title: "Primary: viewPr",
+							a: "viewPr",
+							host: "gitlab",
+						},
+						{
+							id: "details-actions-update",
+							title: "Primary: update",
+							a: "update",
+							host: "github",
+						},
+						{
+							id: "details-actions-compare",
+							title: "Primary: compare",
+							a: "compare",
+							host: "github",
+						},
+						{
+							id: "details-actions-publish",
+							title: "Primary: publish",
+							a: "publish",
+							host: "github",
+						},
+						{
+							id: "details-actions-commit",
+							title: "Primary: commit",
+							a: "commit",
+							host: "github",
+						},
+						{
+							id: "details-actions-createBranch",
+							title: "Primary: createBranch",
+							a: "createBranch",
+							host: "github",
+						},
+						{
+							id: "details-actions-restoreBranch",
+							title: "Primary: restoreBranch",
+							a: "restoreBranch",
+							host: "github",
+						},
+						{
+							id: "details-actions-reread",
+							title: "Primary: reread",
+							a: "reread",
+							host: "github",
+						},
 					] as const
-				).map(([a, host]) => (
+				).map(({ id, title, a, host }) => (
 					<Stage
-						key={a}
-						id={`details-actions-${a}`}
-						caption={`Primary: ${a}`}
+						key={id}
+						id={id}
+						caption={title}
 						className="w-full min-w-0 max-w-[280px]"
 					>
 						<DetailsActions ctx={detailsCtx(a, host)} primary={a} />

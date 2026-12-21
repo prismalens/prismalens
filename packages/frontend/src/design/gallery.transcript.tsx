@@ -462,20 +462,64 @@ const end = (
 	...p,
 });
 
-/** One raw error per failure `failureWords` names, then none and one it does not know. */
-const FAILURES: [string, string | null][] = [
-	["model", "Claude Code would not switch to gpt-5.2; it offered opus, sonnet"],
-	["credit", "Your credit balance is too low to access the Anthropic API."],
-	["spend-cap", "spend_limit_exceeded: workspace spend limit reached"],
-	["key", "401 authentication_error: invalid x-api-key"],
-	["busy", "529 overloaded_error: Overloaded"],
-	["rate", "429 rate_limit_error: Number of requests exceeded"],
-	["expired", "OAuth token has expired. Please log in again."],
-	["signed-out", "Not logged in · Please run /login"],
-	["timeout", "Request timed out after 600000 ms"],
-	["disk", "No disk space left to check out the worktree (needs 1.2 GB)"],
-	["none", null],
-	["unknown", "Segmentation fault in worker 3"],
+/** One raw error per failure `failureWords` names, then none and one it does not know; the stage reads its error from `title`. */
+const FAILURES: { id: string; key: string; title: string | null }[] = [
+	{
+		id: "run-end-failed-model",
+		key: "model",
+		title: "Claude Code would not switch to gpt-5.2; it offered opus, sonnet",
+	},
+	{
+		id: "run-end-failed-credit",
+		key: "credit",
+		title: "Your credit balance is too low to access the Anthropic API.",
+	},
+	{
+		id: "run-end-failed-spend-cap",
+		key: "spend-cap",
+		title: "spend_limit_exceeded: workspace spend limit reached",
+	},
+	{
+		id: "run-end-failed-key",
+		key: "key",
+		title: "401 authentication_error: invalid x-api-key",
+	},
+	{
+		id: "run-end-failed-busy",
+		key: "busy",
+		title: "529 overloaded_error: Overloaded",
+	},
+	{
+		id: "run-end-failed-rate",
+		key: "rate",
+		title: "429 rate_limit_error: Number of requests exceeded",
+	},
+	{
+		id: "run-end-failed-expired",
+		key: "expired",
+		title: "OAuth token has expired. Please log in again.",
+	},
+	{
+		id: "run-end-failed-signed-out",
+		key: "signed-out",
+		title: "Not logged in · Please run /login",
+	},
+	{
+		id: "run-end-failed-timeout",
+		key: "timeout",
+		title: "Request timed out after 600000 ms",
+	},
+	{
+		id: "run-end-failed-disk",
+		key: "disk",
+		title: "No disk space left to check out the worktree (needs 1.2 GB)",
+	},
+	{ id: "run-end-failed-none", key: "none", title: null },
+	{
+		id: "run-end-failed-unknown",
+		key: "unknown",
+		title: "Segmentation fault in worker 3",
+	},
 ];
 
 const op = (
@@ -493,14 +537,46 @@ const op = (
 });
 
 const OPERATOR_STATES = [
-	"started",
-	"resumed",
-	"asked",
-	"queued",
-	"sent_now",
-	"delivered",
-	"answered",
-	"not_delivered",
+	{
+		id: "message-started",
+		title: "Delivery: started",
+		state: "started",
+	},
+	{
+		id: "message-resumed",
+		title: "Delivery: resumed",
+		state: "resumed",
+	},
+	{
+		id: "message-asked",
+		title: "Delivery: asked",
+		state: "asked",
+	},
+	{
+		id: "message-queued",
+		title: "Delivery: queued",
+		state: "queued",
+	},
+	{
+		id: "message-sent-now",
+		title: "Delivery: sent_now",
+		state: "sent_now",
+	},
+	{
+		id: "message-delivered",
+		title: "Delivery: delivered",
+		state: "delivered",
+	},
+	{
+		id: "message-answered",
+		title: "Delivery: answered",
+		state: "answered",
+	},
+	{
+		id: "message-not-delivered",
+		title: "Delivery: not_delivered",
+		state: "not_delivered",
+	},
 ] as const;
 
 const LONG_MESSAGE = Array.from(
@@ -633,20 +709,49 @@ const input = (p: Partial<TurnInputRef> = {}): TurnInputRef => ({
 });
 
 const RESUME_CAUSES = [
-	"limit",
-	"retry",
-	"wake",
-	"compact",
-	"idle_compact",
-	"rewind",
-	"skip",
+	{
+		id: "resume-limit",
+		title: "PrismaLens resumed: limit",
+		cause: "limit",
+	},
+	{
+		id: "resume-retry",
+		title: "PrismaLens resumed: retry",
+		cause: "retry",
+	},
+	{
+		id: "resume-wake",
+		title: "PrismaLens resumed: wake",
+		cause: "wake",
+	},
+	{
+		id: "resume-compact",
+		title: "PrismaLens resumed: compact",
+		cause: "compact",
+	},
+	{
+		id: "resume-idle-compact",
+		title: "PrismaLens resumed: idle_compact",
+		cause: "idle_compact",
+	},
+	{
+		id: "resume-rewind",
+		title: "PrismaLens resumed: rewind",
+		cause: "rewind",
+	},
+	{
+		id: "resume-skip",
+		title: "PrismaLens resumed: skip",
+		cause: "skip",
+	},
 ] as const;
 
 /** Every provider stop, retry, resume and drift node, keyed for its stage. */
-const STOP_NODES: [string, CanonicalEvent][] = [
-	[
-		"limit-reset-known",
-		{
+const STOP_NODES: { id: string; title: string; event: CanonicalEvent }[] = [
+	{
+		id: "stop-limit-reset-known",
+		title: "limit-reset-known",
+		event: {
 			kind: "usage_limit",
 			...base,
 			seq: 60,
@@ -654,20 +759,22 @@ const STOP_NODES: [string, CanonicalEvent][] = [
 			text: "Claude usage limit reached",
 			resetsAt: "2026-11-05T13:30:00Z",
 		},
-	],
-	[
-		"limit-reset-unknown",
-		{
+	},
+	{
+		id: "stop-limit-reset-unknown",
+		title: "limit-reset-unknown",
+		event: {
 			kind: "usage_limit",
 			...base,
 			seq: 61,
 			agent: "Claude Code",
 			text: "Claude usage limit reached",
 		},
-	],
-	[
-		"limit-rate",
-		{
+	},
+	{
+		id: "stop-limit-rate",
+		title: "limit-rate",
+		event: {
 			kind: "usage_limit",
 			...base,
 			seq: 62,
@@ -675,10 +782,11 @@ const STOP_NODES: [string, CanonicalEvent][] = [
 			text: "Rate limited",
 			mode: "rate_limited",
 		},
-	],
-	[
-		"limit-busy",
-		{
+	},
+	{
+		id: "stop-limit-busy",
+		title: "limit-busy",
+		event: {
 			kind: "usage_limit",
 			...base,
 			seq: 63,
@@ -686,33 +794,58 @@ const STOP_NODES: [string, CanonicalEvent][] = [
 			text: "Overloaded",
 			mode: "overloaded",
 		},
-	],
-	...(["out_of_credit", "key_rejected", "spend_cap"] as const).map(
-		(mode, i): [string, CanonicalEvent] => [
-			`blocked-${mode.replaceAll("_", "-")}`,
-			{
-				kind: "provider_blocked",
-				...base,
-				seq: 64 + i,
-				agent: "Claude Code",
-				mode,
-				text: mode,
-			},
-		],
-	),
-	[
-		"resume-at-reset",
-		{
+	},
+	{
+		id: "stop-blocked-out-of-credit",
+		title: "blocked-out-of-credit",
+		event: {
+			kind: "provider_blocked",
+			...base,
+			seq: 64,
+			agent: "Claude Code",
+			mode: "out_of_credit",
+			text: "out_of_credit",
+		},
+	},
+	{
+		id: "stop-blocked-key-rejected",
+		title: "blocked-key-rejected",
+		event: {
+			kind: "provider_blocked",
+			...base,
+			seq: 65,
+			agent: "Claude Code",
+			mode: "key_rejected",
+			text: "key_rejected",
+		},
+	},
+	{
+		id: "stop-blocked-spend-cap",
+		title: "blocked-spend-cap",
+		event: {
+			kind: "provider_blocked",
+			...base,
+			seq: 66,
+			agent: "Claude Code",
+			mode: "spend_cap",
+			text: "spend_cap",
+		},
+	},
+	{
+		id: "stop-resume-at-reset",
+		title: "resume-at-reset",
+		event: {
 			kind: "resume_scheduled",
 			...base,
 			seq: 70,
 			at: "2026-11-05T13:30:00Z",
 			wakeKind: "limit",
 		},
-	],
-	[
-		"resume-next-try",
-		{
+	},
+	{
+		id: "stop-resume-next-try",
+		title: "resume-next-try",
+		event: {
 			kind: "resume_scheduled",
 			...base,
 			seq: 71,
@@ -721,10 +854,11 @@ const STOP_NODES: [string, CanonicalEvent][] = [
 			mode: "rate_limited",
 			nextTry: { n: 2, of: 5 },
 		},
-	],
-	[
-		"resume-gave-up",
-		{
+	},
+	{
+		id: "stop-resume-gave-up",
+		title: "resume-gave-up",
+		event: {
 			kind: "resume_scheduled",
 			...base,
 			seq: 72,
@@ -732,22 +866,61 @@ const STOP_NODES: [string, CanonicalEvent][] = [
 			wakeKind: "limit",
 			gaveUp: true,
 		},
-	],
-	...(["limit_reset", "retry", "idle_compact", "wake"] as const).map(
-		(reason, i): [string, CanonicalEvent] => [
-			`resumed-${reason.replaceAll("_", "-")}`,
-			{ kind: "resumed", ...base, seq: 73 + i, reason },
-		],
-	),
-	...(
-		["restart", "agent_exit", "sign_in", "sleep", "reopen", "provider"] as const
-	).map((reason, i): [string, CanonicalEvent] => [
-		`interrupted-${reason.replaceAll("_", "-")}`,
-		{ kind: "run_interrupted", ...base, seq: 80 + i, reason },
-	]),
-	[
-		"retry-tried",
-		{
+	},
+	{
+		id: "stop-resumed-limit-reset",
+		title: "resumed-limit-reset",
+		event: { kind: "resumed", ...base, seq: 73, reason: "limit_reset" },
+	},
+	{
+		id: "stop-resumed-retry",
+		title: "resumed-retry",
+		event: { kind: "resumed", ...base, seq: 74, reason: "retry" },
+	},
+	{
+		id: "stop-resumed-idle-compact",
+		title: "resumed-idle-compact",
+		event: { kind: "resumed", ...base, seq: 75, reason: "idle_compact" },
+	},
+	{
+		id: "stop-resumed-wake",
+		title: "resumed-wake",
+		event: { kind: "resumed", ...base, seq: 76, reason: "wake" },
+	},
+	{
+		id: "stop-interrupted-restart",
+		title: "interrupted-restart",
+		event: { kind: "run_interrupted", ...base, seq: 80, reason: "restart" },
+	},
+	{
+		id: "stop-interrupted-agent-exit",
+		title: "interrupted-agent-exit",
+		event: { kind: "run_interrupted", ...base, seq: 81, reason: "agent_exit" },
+	},
+	{
+		id: "stop-interrupted-sign-in",
+		title: "interrupted-sign-in",
+		event: { kind: "run_interrupted", ...base, seq: 82, reason: "sign_in" },
+	},
+	{
+		id: "stop-interrupted-sleep",
+		title: "interrupted-sleep",
+		event: { kind: "run_interrupted", ...base, seq: 83, reason: "sleep" },
+	},
+	{
+		id: "stop-interrupted-reopen",
+		title: "interrupted-reopen",
+		event: { kind: "run_interrupted", ...base, seq: 84, reason: "reopen" },
+	},
+	{
+		id: "stop-interrupted-provider",
+		title: "interrupted-provider",
+		event: { kind: "run_interrupted", ...base, seq: 85, reason: "provider" },
+	},
+	{
+		id: "stop-retry-tried",
+		title: "retry-tried",
+		event: {
 			kind: "provider_retry",
 			...base,
 			seq: 90,
@@ -757,10 +930,11 @@ const STOP_NODES: [string, CanonicalEvent][] = [
 			phase: "waiting",
 			at: "2026-11-05T12:01:00Z",
 		},
-	],
-	[
-		"retry-exhausted",
-		{
+	},
+	{
+		id: "stop-retry-exhausted",
+		title: "retry-exhausted",
+		event: {
 			kind: "provider_retry",
 			...base,
 			seq: 91,
@@ -770,26 +944,28 @@ const STOP_NODES: [string, CanonicalEvent][] = [
 			phase: "waiting",
 			at: "2026-11-05T12:05:00Z",
 		},
-	],
-	[
-		"drift-words",
-		{
+	},
+	{
+		id: "stop-drift-words",
+		title: "drift-words",
+		event: {
 			kind: "agent_drift",
 			...base,
 			seq: 92,
 			update: "available_modes_update",
 			text: "plan, act",
 		},
-	],
-	[
-		"drift-bare",
-		{
+	},
+	{
+		id: "stop-drift-bare",
+		title: "drift-bare",
+		event: {
 			kind: "agent_drift",
 			...base,
 			seq: 93,
 			update: "usage_snapshot",
 		},
-	],
+	},
 ];
 
 const SUB_EVENTS: CanonicalEvent[] = [
@@ -852,37 +1028,37 @@ const inbound = (p: Partial<InboundRow>): InboundRow => ({
 	...p,
 });
 
-const INBOUND_VARIANTS: [string, string, InboundRow][] = [
-	[
-		"inbound-child",
-		"From a child thread, delivered",
-		inbound({
+const INBOUND_VARIANTS: { id: string; title: string; row: InboundRow }[] = [
+	{
+		id: "inbound-child",
+		title: "From a child thread, delivered",
+		row: inbound({
 			from: { name: "Check the orders index", link: "/threads/c1" },
 		}),
-	],
-	[
-		"inbound-thread",
-		"From another thread, waiting while this one runs",
-		inbound({
+	},
+	{
+		id: "inbound-thread",
+		title: "From another thread, waiting while this one runs",
+		row: inbound({
 			source: "thread",
 			state: "waiting",
 			from: { name: "Payments 502s" },
 			line: "Waiting: the agent is working",
 		}),
-	],
-	[
-		"inbound-schedule",
-		"A schedule, merged into a later fire",
-		inbound({
+	},
+	{
+		id: "inbound-schedule",
+		title: "A schedule, merged into a later fire",
+		row: inbound({
 			source: "schedule",
 			text: "Nightly: check the replica lag.",
 			mergedAt: "2026-11-14T10:00:00Z",
 		}),
-	],
-	[
-		"inbound-wake",
-		"A wake, rate limited and retrying",
-		inbound({
+	},
+	{
+		id: "inbound-wake",
+		title: "A wake, rate limited and retrying",
+		row: inbound({
 			source: "wake",
 			state: "waiting",
 			text: "The wake you scheduled is due: look at the deploy again.",
@@ -898,11 +1074,11 @@ const INBOUND_VARIANTS: [string, string, InboundRow][] = [
 				},
 			],
 		}),
-	],
-	[
-		"inbound-retried",
-		"Went through on its second try",
-		inbound({
+	},
+	{
+		id: "inbound-retried",
+		title: "Went through on its second try",
+		row: inbound({
 			source: "wake",
 			text: "The wake you scheduled is due: look at the deploy again.",
 			retries: [
@@ -915,26 +1091,25 @@ const INBOUND_VARIANTS: [string, string, InboundRow][] = [
 				},
 			],
 		}),
-	],
-	[
-		"inbound-long",
-		"A long message, clamped to three lines",
-		inbound({
+	},
+	{
+		id: "inbound-long",
+		title: "A long message, clamped to three lines",
+		row: inbound({
 			source: "thread",
 			from: { name: "Payments 502s" },
 			text: "Retries from checkout double the load on the pool. ".repeat(10),
 		}),
-	],
+	},
 ];
 
 /** A stage holding one transcript in a fixed box. */
 const shot = (
-	id: string,
-	caption: string,
+	{ id, title }: { id: string; title: string },
 	items: TranscriptItem[],
 	rest: Omit<ComponentProps<typeof Box>, "items"> = {},
 ) => (
-	<Stage key={id} id={id} caption={caption}>
+	<Stage key={id} id={id} caption={title}>
 		<Box items={items} h="h-[120px]" {...rest} />
 	</Stage>
 );
@@ -1265,17 +1440,21 @@ export const transcriptGallery: GallerySection[] = [
 		render: () => (
 			<div className="flex flex-col gap-4">
 				<div className={GRID}>
-					{FAILURES.map(([key, error]) =>
+					{FAILURES.map(({ id, key, title: error }) =>
 						shot(
-							`run-end-failed-${key}`,
-							error ? `Failed: ${error}` : "Failed with no reason",
+							{
+								id,
+								title: error ? `Failed: ${error}` : "Failed with no reason",
+							},
 							[end(key, { error })],
 							key === "signed-out" ? { loginHint: "claude /login" } : {},
 						),
 					)}
 					{shot(
-						"run-end-failed-hint",
-						"Failed, with what the box can do next",
+						{
+							id: "run-end-failed-hint",
+							title: "Failed, with what the box can do next",
+						},
 						[
 							end("hint", {
 								error: "Segmentation fault in worker 3",
@@ -1284,8 +1463,10 @@ export const transcriptGallery: GallerySection[] = [
 						],
 					)}
 					{shot(
-						"run-end-blocked",
-						"The header's Blocked word on the last end",
+						{
+							id: "run-end-blocked",
+							title: "The header's Blocked word on the last end",
+						},
 						[
 							end("blocked", {
 								error: "Your credit balance is too low to access the API.",
@@ -1295,7 +1476,7 @@ export const transcriptGallery: GallerySection[] = [
 					)}
 				</div>
 				<div className={GRID}>
-					{shot("run-end-stopped", "Stopped by you", [
+					{shot({ id: "run-end-stopped", title: "Stopped by you" }, [
 						end("stopped", {
 							tone: "stale",
 							text: "Stopped by you at 14:02",
@@ -1303,29 +1484,38 @@ export const transcriptGallery: GallerySection[] = [
 							at: null,
 						}),
 					])}
-					{shot("run-end-provider-stop", "A provider stop's end", [
-						end("provider-stop", {
-							tone: "stale",
-							text: "Usage limit reached. Resumes 13:30",
-							at: null,
-						}),
-					])}
-					{shot("run-end-dividers", "Restart separator and Settled", [
-						{
-							kind: "divider",
-							key: "restart-gap",
-							text: "PrismaLens stopped at 14:02",
-							separator: true,
-						},
-						{ kind: "divider", key: "settled", text: "Settled 14:02" },
-					])}
-					{shot("run-end-empty", "A thread with no messages", [
+					{shot(
+						{ id: "run-end-provider-stop", title: "A provider stop's end" },
+						[
+							end("provider-stop", {
+								tone: "stale",
+								text: "Usage limit reached. Resumes 13:30",
+								at: null,
+							}),
+						],
+					)}
+					{shot(
+						{ id: "run-end-dividers", title: "Restart separator and Settled" },
+						[
+							{
+								kind: "divider",
+								key: "restart-gap",
+								text: "PrismaLens stopped at 14:02",
+								separator: true,
+							},
+							{ kind: "divider", key: "settled", text: "Settled 14:02" },
+						],
+					)}
+					{shot({ id: "run-end-empty", title: "A thread with no messages" }, [
 						{ kind: "empty", key: "e", text: "No messages yet. Write below." },
 					])}
-					{shot("run-end-starting", "Starting and stopping lines", [
-						{ kind: "line", key: "starting", text: "Starting…" },
-						{ kind: "line", key: "stopping", text: "Stopping…" },
-					])}
+					{shot(
+						{ id: "run-end-starting", title: "Starting and stopping lines" },
+						[
+							{ kind: "line", key: "starting", text: "Starting…" },
+							{ kind: "line", key: "stopping", text: "Stopping…" },
+						],
+					)}
 				</div>
 			</div>
 		),
@@ -1336,10 +1526,9 @@ export const transcriptGallery: GallerySection[] = [
 			"Your message in each delivery state, a starter's brief, clamps and a time break",
 		render: () => (
 			<div className={GRID}>
-				{OPERATOR_STATES.map((state) =>
+				{OPERATOR_STATES.map(({ state, ...stage }) =>
 					shot(
-						`message-${state.replaceAll("_", "-")}`,
-						`Delivery: ${state}`,
+						stage,
 						[
 							op(state === "queued" ? "queued-1" : state, {
 								state,
@@ -1349,12 +1538,15 @@ export const transcriptGallery: GallerySection[] = [
 						{ chat: state !== "started" },
 					),
 				)}
-				{shot("message-waiting-limit", "Queued behind a usage limit", [
-					op("queued-limit", { state: "queued", waitingOn: "limit" }),
-				])}
 				{shot(
-					"message-brief-from-thread",
-					"A brief another thread wrote, its name linked",
+					{ id: "message-waiting-limit", title: "Queued behind a usage limit" },
+					[op("queued-limit", { state: "queued", waitingOn: "limit" })],
+				)}
+				{shot(
+					{
+						id: "message-brief-from-thread",
+						title: "A brief another thread wrote, its name linked",
+					},
 					[op("brief", { state: "started" })],
 					{
 						briefBy: "Pool size review",
@@ -1363,19 +1555,23 @@ export const transcriptGallery: GallerySection[] = [
 					},
 				)}
 				{shot(
-					"message-long",
-					"Twelve lines: clamped with Show more",
+					{ id: "message-long", title: "Twelve lines: clamped with Show more" },
 					[op("long", { text: LONG_MESSAGE })],
 					{ h: "h-[260px]" },
 				)}
-				{shot("message-unbroken", "200 characters without a break", [
-					op("unbroken", {
-						text: "orders_created_at_".repeat(11).slice(0, 200),
-					}),
-				])}
 				{shot(
-					"message-time-break",
-					"Two messages 2.5 h apart: a time break between",
+					{ id: "message-unbroken", title: "200 characters without a break" },
+					[
+						op("unbroken", {
+							text: "orders_created_at_".repeat(11).slice(0, 200),
+						}),
+					],
+				)}
+				{shot(
+					{
+						id: "message-time-break",
+						title: "Two messages 2.5 h apart: a time break between",
+					},
 					[
 						op("tb-1", { at: "2026-11-05T09:00:00Z" }),
 						op("tb-2", {
@@ -1396,10 +1592,10 @@ export const transcriptGallery: GallerySection[] = [
 			const ago = (s: number) => new Date(Date.now() - s * 1000).toISOString();
 			return (
 				<div className={GRID}>
-					{shot("thinking-live", "Thinking for 12s", [
+					{shot({ id: "thinking-live", title: "Thinking for 12s" }, [
 						{ kind: "thinking", key: "th", since: ago(12), quiet: null },
 					])}
-					{shot("thinking-quiet", "Quiet for 3m", [
+					{shot({ id: "thinking-quiet", title: "Quiet for 3m" }, [
 						{ kind: "thinking", key: "q", since: ago(180), quiet: ago(180) },
 					])}
 				</div>
@@ -1413,11 +1609,15 @@ export const transcriptGallery: GallerySection[] = [
 		render: () => (
 			<div className="flex flex-col gap-4">
 				<div className={GRID}>
-					{shot("turn-fold-closed", "Finished turn, folded", TURN, {
-						foldTurns: { live: false },
-						all: TURN_STEPS,
-						h: "h-[260px]",
-					})}
+					{shot(
+						{ id: "turn-fold-closed", title: "Finished turn, folded" },
+						TURN,
+						{
+							foldTurns: { live: false },
+							all: TURN_STEPS,
+							h: "h-[260px]",
+						},
+					)}
 					<Stage id="turn-fold-open" caption="Finished turn, opened by hand">
 						<Pressed selector='[data-testid="turn-fold"]'>
 							<Box
@@ -1429,9 +1629,13 @@ export const transcriptGallery: GallerySection[] = [
 						</Pressed>
 					</Stage>
 				</div>
-				{shot("run-fold", "20 work rows: the middle folds", RUNAWAY, {
-					h: "h-[420px]",
-				})}
+				{shot(
+					{ id: "run-fold", title: "20 work rows: the middle folds" },
+					RUNAWAY,
+					{
+						h: "h-[420px]",
+					},
+				)}
 				<div className={GRID}>
 					<Stage id="remote-fold-idle" caption="A turn the page sent folded">
 						<ol className="m-0 list-none p-0">
@@ -1477,8 +1681,10 @@ export const transcriptGallery: GallerySection[] = [
 		render: () => (
 			<div className={GRID}>
 				{shot(
-					"step-group-unfinished",
-					"A group whose turn ended mid-call",
+					{
+						id: "step-group-unfinished",
+						title: "A group whose turn ended mid-call",
+					},
 					[
 						{
 							kind: "tools",
@@ -1516,29 +1722,37 @@ export const transcriptGallery: GallerySection[] = [
 						/>
 					</ol>
 				</Stage>
-				{shot("gateway-rows", "PrismaLens tool rows: done and failed", [
-					{
-						kind: "gateway",
-						key: "gw-ok",
-						node: "knowledge",
-						name: "pl_run_status",
-						outcome: "Running, 3 steps",
-						failed: false,
-						at: AT,
-					},
-					{
-						kind: "gateway",
-						key: "gw-failed",
-						node: "knowledge",
-						name: "pl_run_status",
-						outcome: "No run with that id",
-						failed: true,
-						at: AT,
-					},
-				])}
 				{shot(
-					"tool-named-delegated",
-					"Named the thread, delegated a sub-agent",
+					{
+						id: "gateway-rows",
+						title: "PrismaLens tool rows: done and failed",
+					},
+					[
+						{
+							kind: "gateway",
+							key: "gw-ok",
+							node: "knowledge",
+							name: "pl_run_status",
+							outcome: "Running, 3 steps",
+							failed: false,
+							at: AT,
+						},
+						{
+							kind: "gateway",
+							key: "gw-failed",
+							node: "knowledge",
+							name: "pl_run_status",
+							outcome: "No run with that id",
+							failed: true,
+							at: AT,
+						},
+					],
+				)}
+				{shot(
+					{
+						id: "tool-named-delegated",
+						title: "Named the thread, delegated a sub-agent",
+					},
 					[
 						{ kind: "line", key: "named", text: "Named · Orders index check" },
 						{
@@ -1556,18 +1770,24 @@ export const transcriptGallery: GallerySection[] = [
 		title: "Evidence and suspects the agent recorded",
 		render: () => (
 			<div className={GRID}>
-				{shot("finding-evidence", "Evidence with its place", [
+				{shot({ id: "finding-evidence", title: "Evidence with its place" }, [
 					{ kind: "finding", key: "f1", at: AT, finding: evidence("e1", true) },
 				])}
-				{shot("finding-unverified", "Evidence whose quote was not found", [
+				{shot(
 					{
-						kind: "finding",
-						key: "f2",
-						at: AT,
-						finding: evidence("e2", false),
+						id: "finding-unverified",
+						title: "Evidence whose quote was not found",
 					},
-				])}
-				{shot("finding-speculative", "A suspect: Speculative", [
+					[
+						{
+							kind: "finding",
+							key: "f2",
+							at: AT,
+							finding: evidence("e2", false),
+						},
+					],
+				)}
+				{shot({ id: "finding-speculative", title: "A suspect: Speculative" }, [
 					{
 						kind: "finding",
 						key: "f3",
@@ -1575,7 +1795,7 @@ export const transcriptGallery: GallerySection[] = [
 						finding: suspect("h1", "speculative"),
 					},
 				])}
-				{shot("finding-confirmed", "A suspect: Confirmed", [
+				{shot({ id: "finding-confirmed", title: "A suspect: Confirmed" }, [
 					{
 						kind: "finding",
 						key: "f4",
@@ -1591,7 +1811,7 @@ export const transcriptGallery: GallerySection[] = [
 		title: "What became of a question: chosen, Other, superseded, not answered",
 		render: () => (
 			<div className={GRID}>
-				{shot("question-chosen", "You chose an option", [
+				{shot({ id: "question-chosen", title: "You chose an option" }, [
 					{
 						kind: "choice",
 						key: "c1",
@@ -1599,7 +1819,7 @@ export const transcriptGallery: GallerySection[] = [
 						next: "sent to the agent",
 					},
 				])}
-				{shot("question-other", "You wrote your own answer", [
+				{shot({ id: "question-other", title: "You wrote your own answer" }, [
 					{
 						kind: "choice",
 						key: "c2",
@@ -1607,10 +1827,10 @@ export const transcriptGallery: GallerySection[] = [
 						next: "sent to the agent",
 					},
 				])}
-				{shot("question-superseded", "Replaced by an edit", [
+				{shot({ id: "question-superseded", title: "Replaced by an edit" }, [
 					{ kind: "line", key: "sup", text: "Superseded by an edit" },
 				])}
-				{shot("question-not-answered", "Cut off by a restart", [
+				{shot({ id: "question-not-answered", title: "Cut off by a restart" }, [
 					{
 						kind: "line",
 						key: "na",
@@ -1626,72 +1846,94 @@ export const transcriptGallery: GallerySection[] = [
 			"Restart and resume lines, session dividers, what the agent got, handoff and config lines",
 		render: () => (
 			<div className={GRID}>
-				{shot("restart-note", "Resumed automatically after a restart", [
-					op("restart", {
-						text: "PrismaLens restarted. Carry on from where you stopped.",
-						restart: {
-							stoppedAt: "2026-11-05T08:52:00Z",
-							resumedAt: "2026-11-05T09:14:00Z",
-							by: "auto",
-						},
-						session: sessionLine(opening({}), NAMES),
-						input: input(),
-					}),
-				])}
-				{shot("restart-note-by-you", "Resumed by you after the agent exited", [
-					op("restart-op", {
-						text: "The agent exited. Carry on from where you stopped.",
-						restart: {
-							stoppedAt: "2026-11-05T08:52:00Z",
-							resumedAt: "2026-11-05T09:20:00Z",
-							by: "operator",
-							cause: "agent_exit",
-						},
-					}),
-				])}
-				{RESUME_CAUSES.map((cause) =>
-					shot(
-						`resume-${cause.replaceAll("_", "-")}`,
-						`PrismaLens resumed: ${cause}`,
-						[
-							op(`sys-${cause}`, {
-								text: "Continue where you stopped.",
-								system: cause,
-							}),
-						],
-					),
-				)}
-				{shot("session-divider-same", "Same session, with What it got", [
-					{
-						kind: "divider",
-						key: "sd-1",
-						text: sessionLine(opening({ cause: "limit" }), NAMES),
-						session: opening({ cause: "limit" }),
-						input: "sd-in",
-					},
-					{ kind: "input", key: "sd-in", input: input() },
-				])}
-				{shot("session-divider-handoff", "A new session another agent took", [
-					{
-						kind: "divider",
-						key: "sd-2",
-						text: sessionLine(
-							opening({
-								how: "handoff",
-								cause: "follow_up",
-								harness: "codex",
-								model: "gpt-6.2",
-								from: "claude",
-								carried: "a summary of 14 turns",
-							}),
-							NAMES,
-						),
-						session: opening({ how: "handoff", cause: "follow_up" }),
-					},
-				])}
 				{shot(
-					"turn-input-rows",
-					"What the agent got: exact, a second try, not recorded",
+					{
+						id: "restart-note",
+						title: "Resumed automatically after a restart",
+					},
+					[
+						op("restart", {
+							text: "PrismaLens restarted. Carry on from where you stopped.",
+							restart: {
+								stoppedAt: "2026-11-05T08:52:00Z",
+								resumedAt: "2026-11-05T09:14:00Z",
+								by: "auto",
+							},
+							session: sessionLine(opening({}), NAMES),
+							input: input(),
+						}),
+					],
+				)}
+				{shot(
+					{
+						id: "restart-note-by-you",
+						title: "Resumed by you after the agent exited",
+					},
+					[
+						op("restart-op", {
+							text: "The agent exited. Carry on from where you stopped.",
+							restart: {
+								stoppedAt: "2026-11-05T08:52:00Z",
+								resumedAt: "2026-11-05T09:20:00Z",
+								by: "operator",
+								cause: "agent_exit",
+							},
+						}),
+					],
+				)}
+				{RESUME_CAUSES.map(({ cause, ...stage }) =>
+					shot(stage, [
+						op(`sys-${cause}`, {
+							text: "Continue where you stopped.",
+							system: cause,
+						}),
+					]),
+				)}
+				{shot(
+					{
+						id: "session-divider-same",
+						title: "Same session, with What it got",
+					},
+					[
+						{
+							kind: "divider",
+							key: "sd-1",
+							text: sessionLine(opening({ cause: "limit" }), NAMES),
+							session: opening({ cause: "limit" }),
+							input: "sd-in",
+						},
+						{ kind: "input", key: "sd-in", input: input() },
+					],
+				)}
+				{shot(
+					{
+						id: "session-divider-handoff",
+						title: "A new session another agent took",
+					},
+					[
+						{
+							kind: "divider",
+							key: "sd-2",
+							text: sessionLine(
+								opening({
+									how: "handoff",
+									cause: "follow_up",
+									harness: "codex",
+									model: "gpt-6.2",
+									from: "claude",
+									carried: "a summary of 14 turns",
+								}),
+								NAMES,
+							),
+							session: opening({ how: "handoff", cause: "follow_up" }),
+						},
+					],
+				)}
+				{shot(
+					{
+						id: "turn-input-rows",
+						title: "What the agent got: exact, a second try, not recorded",
+					},
 					[
 						{ kind: "input", key: "ti-1", input: input() },
 						{
@@ -1707,7 +1949,7 @@ export const transcriptGallery: GallerySection[] = [
 					],
 					{ h: "h-[160px]" },
 				)}
-				{shot("handoff-line", "Another agent took over", [
+				{shot({ id: "handoff-line", title: "Another agent took over" }, [
 					{
 						kind: "line",
 						key: "handoff",
@@ -1727,26 +1969,32 @@ export const transcriptGallery: GallerySection[] = [
 						),
 					},
 				])}
-				{shot("session-config-lines", "A model taken, an effort refused", [
+				{shot(
 					{
-						kind: "line",
-						key: "cfg-1",
-						text: sessionConfigLine({
-							option: "model",
-							value: "Opus 5.5",
-							accepted: true,
-						}),
+						id: "session-config-lines",
+						title: "A model taken, an effort refused",
 					},
-					{
-						kind: "line",
-						key: "cfg-2",
-						text: sessionConfigLine({
-							option: "effort",
-							value: "max",
-							accepted: false,
-						}),
-					},
-				])}
+					[
+						{
+							kind: "line",
+							key: "cfg-1",
+							text: sessionConfigLine({
+								option: "model",
+								value: "Opus 5.5",
+								accepted: true,
+							}),
+						},
+						{
+							kind: "line",
+							key: "cfg-2",
+							text: sessionConfigLine({
+								option: "effort",
+								value: "max",
+								accepted: false,
+							}),
+						},
+					],
+				)}
 			</div>
 		),
 	},
@@ -1755,8 +2003,8 @@ export const transcriptGallery: GallerySection[] = [
 		title: "Provider stops, retries, resumes, interruptions and drift",
 		render: () => (
 			<div className={GRID}>
-				{STOP_NODES.map(([key, event]) => (
-					<Stage key={key} id={`stop-${key}`} caption={key}>
+				{STOP_NODES.map(({ id, title, event }) => (
+					<Stage key={id} id={id} caption={title}>
 						<ul className="m-0 list-none p-0">
 							<TranscriptNode event={event} incidentId={null} />
 						</ul>
@@ -1851,8 +2099,8 @@ export const transcriptGallery: GallerySection[] = [
 		title: "Incoming messages by source, merged, retried and long",
 		render: () => (
 			<div className={GRID}>
-				{INBOUND_VARIANTS.map(([id, caption, row]) => (
-					<Stage key={id} id={id} caption={caption}>
+				{INBOUND_VARIANTS.map(({ id, title, row }) => (
+					<Stage key={id} id={id} caption={title}>
 						<ol className="m-0 list-none p-0">
 							<InboundRowView row={{ ...row, messageId: id }} />
 						</ol>
@@ -1897,8 +2145,10 @@ export const transcriptGallery: GallerySection[] = [
 		render: () => (
 			<div className={GRID}>
 				{shot(
-					"prose-report-draft",
-					"The draft as the agent wrote it, folded",
+					{
+						id: "prose-report-draft",
+						title: "The draft as the agent wrote it, folded",
+					},
 					[
 						{
 							kind: "prose",
@@ -1910,7 +2160,7 @@ export const transcriptGallery: GallerySection[] = [
 					],
 					{ h: "h-[160px]" },
 				)}
-				{shot("report-draft-lines", "Drafted, and cut off", [
+				{shot({ id: "report-draft-lines", title: "Drafted, and cut off" }, [
 					{ kind: "line", key: "rd-1", text: "Report drafted" },
 					{ kind: "line", key: "rd-2", text: "Report draft cut off" },
 				])}
