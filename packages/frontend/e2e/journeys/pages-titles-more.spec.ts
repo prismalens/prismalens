@@ -219,9 +219,14 @@ test.describe("#1020 — pages, titles, schedules", () => {
 			.first();
 		const menu = row.getByTestId("thread-menu");
 		await expect(menu).toBeEnabled();
-		await row.hover();
-		await menu.click();
-		await page.getByRole("menuitem", { name: "Rename" }).click();
+		const rename = page.getByRole("menuitem", { name: "Rename" });
+		// A remount after this check can still close the menu, so open it until Rename stays.
+		await expect(async () => {
+			await row.hover();
+			if (!(await rename.isVisible())) await menu.click();
+			await expect(rename).toBeVisible({ timeout: 2_000 });
+		}).toPass({ timeout: 30_000 });
+		await rename.click();
 
 		const input = page.getByTestId("thread-rename-input");
 		await expect(input).toBeFocused();
