@@ -605,7 +605,10 @@ export class CdpRelay {
 		if (i < 0 && this.frames.size)
 			i = this.sent.findIndex((s) => s.type === mouse.type);
 		if (i < 0) {
-			if (mouse.type === "mouseDown") this.takeover();
+			if (mouse.type !== "mouseDown") return;
+			// The person's click wants the focus in the page, also once they already hold control.
+			this.gap = null;
+			this.takeover();
 			return;
 		}
 		// Sent before the takeover, not yet in the page. A release still goes through.

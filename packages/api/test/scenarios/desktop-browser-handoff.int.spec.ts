@@ -235,10 +235,17 @@ describe("Tabs past the thread's limit (#1411)", () => {
 		const id = "popups";
 		const { slot } = await open(id);
 		for (let i = 0; i < 6; i++) await open(id);
+		const asked = peer.heard.length;
 		peer.opensPopup(slot as string, `${base}/blank`);
 		peer.opensPopup(slot as string, `${base}/blank`);
-		await eventually(async () => host.threadTabs(id).length, (n) => n >= 8, "a popup to open");
-		await new Promise((r) => setTimeout(r, 1_000));
+		// Both pass the cap before either attaches; the one over it is closed once it has.
+		const heardNow = () => peer.heard.slice(asked).filter((c) => c.type === "open" || c.type === "close");
+		await vi.waitFor(() => expect(heardNow().some((c) => c.type === "close")).toBe(true), { timeout: 15_000 });
+		const opened = heardNow().filter((c) => c.type === "open").map((c) => c.tab);
+		const closed = new Set(heardNow().filter((c) => c.type === "close").map((c) => c.tab));
+		expect(opened).toHaveLength(2);
+		expect([...closed].filter((t) => opened.includes(t))).toHaveLength(1);
+		expect(closed.size).toBe(1);
 		expect(host.threadTabs(id)).toHaveLength(8);
 		for (const t of host.threadTabs(id)) await tool(id, { tool: "pl_browser_tabs", action: "close", tab: t.id });
 	});

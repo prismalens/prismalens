@@ -47,6 +47,7 @@ const h = vi.hoisted(() => ({
 	accessLevels: {} as Record<string, string>,
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
+	openSubagent: null as null | ((sessionId: string) => void),
 }));
 
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
@@ -93,12 +94,14 @@ vi.mock("@/components/investigation/Transcript", async (importOriginal) => {
 		>();
 	return {
 		...actual,
-		Transcript: (props: Parameters<typeof actual.Transcript>[0]) =>
-			h.realTranscript ? (
+		Transcript: (props: Parameters<typeof actual.Transcript>[0]) => {
+			h.openSubagent = props.onOpenSubagent ?? null;
+			return h.realTranscript ? (
 				<actual.Transcript {...props} />
 			) : (
 				<div data-testid="transcript" />
-			),
+			);
+		},
 	};
 });
 
@@ -129,6 +132,9 @@ const panelState = vi.hoisted(() => ({
 	search: {} as Record<string, unknown>,
 	paneCtx: null as null | ((p: string) => { closeTab: () => void }),
 	layouts: [] as ((l: { closed: string[]; split: string | null }) => unknown)[],
+	/** What the page handed the browser mark, and the sub-agents the thread stored. */
+	showBrowser: null as null | (() => void),
+	subagents: undefined as undefined | Array<Record<string, unknown>>,
 }));
 const invState = vi.hoisted(() => ({
 	investigation: {
@@ -236,7 +242,12 @@ vi.mock("@/lib/attention/use-attention", () => ({
 	useTabVisible: () => true,
 }));
 // 2e87e72c3: the header ⋯ reads the follow state at every width.
-vi.mock("./BrowserMark", () => ({ BrowserMark: () => null }));
+vi.mock("./BrowserMark", () => ({
+	BrowserMark: (props: { onShow: () => void }) => {
+		panelState.showBrowser = props.onShow;
+		return null;
+	},
+}));
 vi.mock("@/components/attention/FollowButton", () => ({
 	FollowButton: () => null,
 }));
@@ -265,7 +276,11 @@ vi.mock("./aside", () => ({
 }));
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
-	useThreadLinks: () => ({ data: undefined }),
+	useThreadLinks: () => ({
+		data: panelState.subagents
+			? { subagents: panelState.subagents }
+			: undefined,
+	}),
 	useLinksFollowSubagents: () => undefined,
 }));
 vi.mock("@/lib/api/hooks/use-thread-context-orpc", () => ({
@@ -337,9 +352,10 @@ vi.mock("@/components/shell/PanelShell", () => ({
 vi.mock("./panel/ThreadSidePanel", () => ({
 	ThreadSidePanel: (props: {
 		paneCtx?: (p: string) => { closeTab: () => void };
+		override?: ReactNode;
 	}) => {
 		panelState.paneCtx = props.paneCtx ?? null;
-		return <div data-testid="thread-panel" />;
+		return <div data-testid="thread-panel">{props.override}</div>;
 	},
 	PanelStack: ({ children }: { children: ReactNode }) => children,
 }));
@@ -451,6 +467,7 @@ beforeEach(() => {
 	h.accessLevels = {};
 	h.asks = new Map();
 	h.status = undefined;
+	panelState.subagents = undefined;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -839,4 +856,27 @@ describe("thread Git actions from a cached feed row", () => {
 			expect(sendMessage).not.toHaveBeenCalled();
 		},
 	);
+});
+
+it("Show browser while a sub-agent's view fills the panel replaces that view", async () => {
+	panelState.search = { panel: "thread" };
+	panelState.subagents = [
+		{
+			sessionId: "sub-1",
+			parentSessionId: null,
+			title: "Check the docs",
+			state: "running",
+			startedAt: "2026-10-11T16:00:00.000Z",
+			endedAt: null,
+		},
+	];
+	await render();
+	await act(async () => h.openSubagent?.("sub-1"));
+	expect(
+		q("thread-panel")?.querySelector('[data-testid="subagent-pane"]'),
+	).not.toBeNull();
+	await act(async () => panelState.showBrowser?.());
+	expect(q("thread-panel")?.innerHTML).toBe("");
+	const search = navigate.mock.calls.at(-1)?.[0]?.search;
+	expect(search?.({ panel: "thread" })).toMatchObject({ panel: "browser" });
 });

@@ -437,6 +437,18 @@ describe("keys the person types while an agent's press has the focus", () => {
 		expect(app.take).toBeNull();
 	});
 
+	it("end when the person clicks the page after Take control: later keys reach the page", async () => {
+		const { relay, host, mouseEvent, keyEvent, prevented, release } =
+			await pressing(true);
+		relay.setOwner("human");
+		mouseEvent("mouseDown", 300, 400);
+		keyEvent(key("b"));
+		await release();
+		expect(prevented).not.toHaveBeenCalled();
+		expect(host.restore).not.toHaveBeenCalled();
+		expect(host.replay).not.toHaveBeenCalled();
+	});
+
 	it("from the app page and the guest replay in the order they were typed", async () => {
 		const { host, app, keyEvent, release } = await pressing(true);
 		app.take?.(key("a"));
@@ -453,7 +465,7 @@ describe("keys the person types while an agent's press has the focus", () => {
 	});
 });
 
-it("selects all in a page without focus by running script in it, after the key", async () => {
+it("sends select-all to a page without focus as script that runs execCommand, after the key", async () => {
 	const { ask, sent } = await open();
 	await ask("Input.dispatchKeyEvent", {
 		type: "keyDown",

@@ -172,7 +172,7 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 	describe("The same calls have the same outcomes (#1411)", () => {
 		it(`Then the agent's tab is held by the ${engine} engine`, () => {
 			const tabs = host().threadTabs(thread);
-			expect(tabs.map((t) => t.id)).toStrictEqual(["t1"]);
+			expect(tabs.map((t) => [t.id, t.owner])).toStrictEqual([["t1", "agent"]]);
 			const [tab] = tabs;
 			expect(tab?.guest).toStrictEqual(
 				peer ? { temporary: null, refused: null, login: false, slot: [...peer.tabs.keys()][0] } : undefined,
