@@ -1598,6 +1598,27 @@ describe("the agent's own mode (#673 w21)", () => {
 		expect(report.report.fidelity).toMatchObject({ mode: "default", access: "full-access", ranAccess: "supervised" });
 	});
 
+	it("Given Full access lowered to Ask always, Then the agent's execute asks reach the person instead of being answered by the asked level", async () => {
+		const asked: string[] = [];
+		await collect("ok", {
+			harness: "claude-code",
+			accessLevel: "full-access",
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default" },
+			permission: (req, ctx) => {
+				asked.push(req.toolCall?.title ?? "");
+				return decision(req, ctx);
+			},
+		});
+		expect(asked).toEqual(["pwd", "echo spike > PRISMALENS_SPIKE.txt"]);
+	});
+
+	it("Given Antigravity at Full access offering only default, Then the run holds Auto by its asks and the report records Auto, not Ask always", async () => {
+		const { events } = await collect("ok", { harness: "antigravity", accessLevel: "full-access", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default" } });
+		const report = events.at(-1);
+		if (report?.kind !== "report") throw new Error("no report");
+		expect(report.report.fidelity).toMatchObject({ mode: "default", access: "full-access", ranAccess: "auto" });
+	});
+
 	it("Given no level at or below the asked one that the agent offers, Then the run fails before the first prompt, never raised", async () => {
 		const { events, runDir } = await collect("ok", { harness: "claude-code", accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "bypassPermissions" } });
 		expect(events.at(-1)).toMatchObject({

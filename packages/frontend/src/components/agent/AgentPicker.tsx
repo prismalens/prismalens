@@ -720,6 +720,7 @@ export function ModeChip({
 				}))}
 				value={`level:${held?.level ?? level}`}
 				hint={lowered}
+				reselect={!!held?.lowered}
 				onChange={(id) =>
 					onPick({
 						accessLevel: id.slice("level:".length) as AccessLevel,
@@ -768,6 +769,7 @@ export function ModeChip({
 			})}
 			value={chosenMode(harness, at, agentMode) ?? ""}
 			hint={agentMode ? undefined : lowered}
+			reselect={!agentMode && !!held?.lowered}
 			onChange={(id) => {
 				const mapped = levelOfMode(harness, id, at);
 				onPick(

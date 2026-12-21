@@ -681,6 +681,61 @@ describe("Permissions → Default per agent (#673 w21, #1101 cat 18)", () => {
 	});
 });
 
+describe("Permissions → Default per agent, the level in force", () => {
+	const rowText = (id: string) =>
+		container.querySelector(`[data-testid="permissions-agent-${id}"]`)
+			?.textContent;
+
+	it("names the narrower level a stored level runs as when the agent's check lacks its mode", async () => {
+		const claude = mockHarnesses[0];
+		const saved = claude.checked;
+		claude.checked = {
+			at: "",
+			outcome: "answers-acp",
+			detail: "",
+			version: null,
+			companionVersion: null,
+			servedModel: null,
+			effort: null,
+			modes: [{ id: "default", name: "Manual" }],
+			efforts: [],
+			images: true,
+			sandbox: null,
+		} as unknown as HarnessStatus["checked"];
+		mockChoice = {
+			...mockChoice,
+			axes: { accessLevels: { "claude-code": "full-access" } },
+		};
+		try {
+			await act(async () => {
+				root.render(<PermissionsSettings />);
+			});
+			expect(
+				container.querySelector('[data-testid="permissions-held-claude-code"]')
+					?.textContent,
+			).toBe(
+				"Claude Code doesn't offer Full access here, so it runs at Ask always.",
+			);
+		} finally {
+			claude.checked = saved;
+		}
+	});
+
+	it("says a stored level held only by answering the agent's asks applies when it asks", async () => {
+		mockChoice = {
+			...mockChoice,
+			axes: { accessLevels: { opencode: "auto" } },
+		};
+		await act(async () => {
+			root.render(<PermissionsSettings />);
+		});
+		expect(rowText("opencode")).toContain("Auto applies when this agent asks.");
+		expect(rowText("claude-code")).not.toContain(
+			"applies when this agent asks",
+		);
+	});
+});
+
 describe("versionText", () => {
 	it("returns '1.18.32, tested with 1.18.30' when checked.version differs from tested.version", () => {
 		const h = {

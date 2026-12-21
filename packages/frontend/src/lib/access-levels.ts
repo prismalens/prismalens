@@ -132,6 +132,30 @@ export function heldLine(
 	return `${h?.label ?? "This agent"} doesn't offer ${ACCESS_LEVEL_LABEL[level]} here`;
 }
 
+/** Settings' line on a stored level the agent lacks: what runs instead, or that nothing can. */
+export function inForceLine(
+	h: HarnessStatus | undefined,
+	level: AccessLevel,
+): string | null {
+	const lacks = heldLine(h, level);
+	if (!lacks) return null;
+	const held = levelHeld(h, level);
+	return held
+		? `${lacks}, so it runs at ${ACCESS_LEVEL_LABEL[held.level]}.`
+		: `${lacks}, nor any narrower level, so a run stops before it starts.`;
+}
+
+/** Settings' line on a level held only by answering the agent's asks; null when its own mode holds it. */
+export function asksLine(
+	h: HarnessStatus | undefined,
+	level: AccessLevel,
+): string | null {
+	const held = levelHeld(h, level);
+	return held?.enforcement === "asks"
+		? `${ACCESS_LEVEL_LABEL[held.level]} applies when this agent asks.`
+		: null;
+}
+
 /** A level's row words, with {@link ASKS_NOTE} where only answered asks hold it. */
 export function levelLine(
 	h: HarnessStatus | undefined,

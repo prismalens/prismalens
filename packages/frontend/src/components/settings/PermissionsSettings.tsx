@@ -25,7 +25,8 @@ import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
 import {
 	agentNote,
-	heldLine,
+	asksLine,
+	inForceLine,
 	levelsOffered,
 	permissionLine,
 } from "@/lib/access-levels";
@@ -124,7 +125,9 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const set = axes.accessLevels[id];
 	const value = set ?? defaultAccessOf(harness, axes).level.level;
 	const note = agentNote(harness);
-	const held = heldLine(harness, value);
+	const held = inForceLine(harness, value);
+	const asks = asksLine(harness, value);
+	const offered = levelsOffered(harness);
 	return (
 		<SettingRow
 			label={
@@ -145,9 +148,10 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 							className="block text-text-3"
 							data-testid={`permissions-held-${harness.id}`}
 						>
-							{held}.
+							{held}
 						</span>
 					)}
+					{asks && <span className="block text-text-3">{asks}</span>}
 				</>
 			}
 			testId={`permissions-agent-${harness.id}`}
@@ -156,8 +160,9 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 		>
 			<AxisSelect
 				value={value}
-				options={LEVEL_OPTIONS.filter((o) =>
-					levelsOffered(harness).includes(o.value),
+				// The stored level stays listed while the agent lacks it, so the row still shows it.
+				options={LEVEL_OPTIONS.filter(
+					(o) => offered.includes(o.value) || o.value === value,
 				)}
 				label={`Permission for ${harness.label}`}
 				testId={`permissions-agent-${harness.id}`}
