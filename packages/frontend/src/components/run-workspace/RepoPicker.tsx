@@ -14,7 +14,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useMemberBranches } from "@/lib/api/hooks/use-project-settings-orpc";
-import { type RepoRow, repoSummary } from "./repo-choice";
+import { checkoutLine, type RepoRow, repoSummary } from "./repo-choice";
 
 const FILTER_FROM = 8;
 /** Radix Select takes no empty value; "~" is never in a branch name, so this one means the checkout as it is. */
@@ -29,6 +29,7 @@ export function RepoPicker({
 	value,
 	onChange,
 	bases,
+	checkout,
 	disabled,
 }: {
 	rows: readonly RepoRow[];
@@ -41,6 +42,8 @@ export function RepoPicker({
 		value: Readonly<Record<string, string>>;
 		onChange: (id: string, ref: string | null) => void;
 	};
+	/** In My checkout: each picked repository's branch and uncommitted work, read from this project. */
+	checkout?: { projectId: string };
 	disabled?: boolean;
 }) {
 	const [open, setOpen] = useState(false);
@@ -148,6 +151,9 @@ export function RepoPicker({
 							/>
 							<span className="truncate">{r.name}</span>
 						</label>
+						{checkout && value.includes(r.id) && (
+							<CheckoutState projectId={checkout.projectId} row={r} />
+						)}
 						{bases && value.includes(r.id) && (
 							<BaseBranch
 								projectId={bases.projectId}
@@ -163,6 +169,27 @@ export function RepoPicker({
 				)}
 			</div>
 		</KitPopover>
+	);
+}
+
+/** A checkout as My checkout will find it: nothing is stashed or reset first. */
+function CheckoutState({
+	projectId,
+	row,
+}: {
+	projectId: string;
+	row: RepoRow;
+}) {
+	const state = useMemberBranches(projectId, row.id).data;
+	if (!state) return null;
+	return (
+		<span
+			className="max-w-[140px] shrink-0 truncate px-1 text-meta text-text-3"
+			title={checkoutLine(state)}
+			data-testid="repo-checkout"
+		>
+			{checkoutLine(state)}
+		</span>
 	);
 }
 

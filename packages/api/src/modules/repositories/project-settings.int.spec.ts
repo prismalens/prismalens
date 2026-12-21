@@ -346,11 +346,27 @@ describe("repositories in a project's folder", () => {
 		expect(await service.branches(id, member?.id as string)).toEqual({
 			current: "main",
 			branches: ["zeta", "main"],
+			changes: { staged: 0, unstaged: 0, untracked: 0 },
+		});
+		// a.txt staged then edited again (in both counts), c.txt edited only, new.txt untracked.
+		writeFileSync(join(web, "c.txt"), "c");
+		git(web, "add", "c.txt");
+		git(web, "commit", "-q", "-m", "c");
+		writeFileSync(join(web, "a.txt"), "v2");
+		git(web, "add", "a.txt");
+		writeFileSync(join(web, "a.txt"), "v3");
+		writeFileSync(join(web, "c.txt"), "c2");
+		writeFileSync(join(web, "new.txt"), "n");
+		expect((await service.branches(id, member?.id as string)).changes).toEqual({
+			staged: 1,
+			unstaged: 2,
+			untracked: 1,
 		});
 		rmSync(join(web, ".git"), { recursive: true, force: true });
 		expect(await service.branches(id, member?.id as string)).toEqual({
 			current: null,
 			branches: [],
+			changes: { staged: 0, unstaged: 0, untracked: 0 },
 		});
 	});
 

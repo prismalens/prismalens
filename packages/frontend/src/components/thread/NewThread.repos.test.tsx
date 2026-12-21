@@ -65,7 +65,11 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 }));
 vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
 	useMemberBranches: () => ({
-		data: { current: "main", branches: ["main", "fix/cart"] },
+		data: {
+			current: "main",
+			branches: ["main", "fix/cart"],
+			changes: { staged: 1, unstaged: 2, untracked: 3 },
+		},
 	}),
 }));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
@@ -367,6 +371,14 @@ describe("a picked repository's starting branch", () => {
 		expect(reposChip()?.textContent).toBe("web, api");
 		await openRepos();
 		expect(document.querySelector('[data-testid="repo-base"]')).toBeNull();
+		expect(
+			[...document.querySelectorAll('[data-testid="repo-checkout"]')].map(
+				(e) => e.textContent,
+			),
+		).toEqual([
+			"main · 1 staged, 2 unstaged, 3 untracked",
+			"main · 1 staged, 2 unstaged, 3 untracked",
+		]);
 		await sendMessage();
 		expect(sent().roots).toEqual([
 			{ memberId: uuid(1) },

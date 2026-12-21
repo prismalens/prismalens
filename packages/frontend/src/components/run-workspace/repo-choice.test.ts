@@ -3,7 +3,7 @@
 
 import type { ProjectSettings } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { firstRoots, repoRows, repoSummary } from "./repo-choice";
+import { checkoutLine, firstRoots, repoRows, repoSummary } from "./repo-choice";
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const member = (n: number, path: string, over: Partial<ProjectSettings["members"][number]> = {}) => ({
@@ -79,5 +79,20 @@ describe("repoSummary", () => {
 		[{ [uuid(1)]: "a", [uuid(2)]: "b" }, [uuid(1), uuid(2), uuid(3)], "3 repositories, from several branches"],
 	])("names the starting branches %j of %j as %s", (bases, chosen, text) => {
 		expect(repoSummary(rows, chosen, bases)).toBe(text);
+	});
+});
+
+describe("checkoutLine", () => {
+	const state = (current: string | null, staged: number, unstaged: number, untracked: number) => ({
+		current,
+		branches: [],
+		changes: { staged, unstaged, untracked },
+	});
+	it.each([
+		[state("main", 0, 0, 0), "main · no changes"],
+		[state("main", 0, 2, 0), "main · 2 unstaged"],
+		[state(null, 1, 0, 4), "Detached · 1 staged, 4 untracked"],
+	])("reads %j as %s", (s, text) => {
+		expect(checkoutLine(s)).toBe(text);
 	});
 });

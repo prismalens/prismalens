@@ -108,7 +108,7 @@ export class ProjectSettingsService {
 				(o) => o.stdout.trim(),
 				() => "",
 			);
-		const [current, list] = await Promise.all([
+		const [current, list, status] = await Promise.all([
 			git(["symbolic-ref", "--quiet", "--short", "HEAD"]),
 			git([
 				"for-each-ref",
@@ -117,10 +117,18 @@ export class ProjectSettingsService {
 				"--format=%(refname:short)",
 				"refs/heads",
 			]),
+			git(["status", "--porcelain=v1", "--untracked-files=normal"]),
 		]);
+		const lines = status ? status.split(/\r?\n/) : [];
 		return {
 			current: current || null,
 			branches: list ? list.split(/\r?\n/) : [],
+			changes: {
+				staged: lines.filter((l) => !l.startsWith("??") && l[0] !== " ").length,
+				unstaged: lines.filter((l) => !l.startsWith("??") && l[1] !== " ")
+					.length,
+				untracked: lines.filter((l) => l.startsWith("??")).length,
+			},
 		};
 	}
 

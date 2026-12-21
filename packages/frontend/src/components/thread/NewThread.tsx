@@ -663,6 +663,9 @@ export function NewThread({
 											? { projectId, value: bases, onChange: setBase }
 											: undefined
 									}
+									checkout={
+										!newWorktree && projectId ? { projectId } : undefined
+									}
 								/>
 								<MissingRepos
 									rows={repoList}

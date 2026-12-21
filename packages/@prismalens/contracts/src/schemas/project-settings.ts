@@ -136,6 +136,12 @@ export const MemberBranchesSchema = /* @__PURE__ */ lazySchema(() =>
 		/** What its checkout has now; null when detached. */
 		current: z.string().nullable(),
 		branches: z.array(z.string()),
+		/** Uncommitted work in its checkout now, which My checkout starts from. */
+		changes: z.object({
+			staged: z.number().int(),
+			unstaged: z.number().int(),
+			untracked: z.number().int(),
+		}),
 	}),
 );
 export type MemberBranches = z.infer<typeof MemberBranchesSchema>;

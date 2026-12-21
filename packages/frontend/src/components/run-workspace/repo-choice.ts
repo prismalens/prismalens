@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { FIRST_ROOTS_MAX, type ProjectSettings } from "@prismalens/contracts";
+import {
+	FIRST_ROOTS_MAX,
+	type MemberBranches,
+	type ProjectSettings,
+} from "@prismalens/contracts";
 import { shortPaths } from "./WorkspacePicker";
 
 /** One repository a new thread can open, in the project's order. */
@@ -41,6 +45,17 @@ export function firstRoots(
 	}
 	const here = rows.filter((r) => !r.missing);
 	return here.length > FIRST_ROOTS_MAX ? [] : here.map((r) => r.id);
+}
+
+/** A checkout's branch and its uncommitted work, as My checkout will find it. */
+export function checkoutLine(state: MemberBranches): string {
+	const { staged, unstaged, untracked } = state.changes;
+	const parts = [
+		staged && `${staged} staged`,
+		unstaged && `${unstaged} unstaged`,
+		untracked && `${untracked} untracked`,
+	].filter(Boolean);
+	return `${state.current ?? "Detached"} · ${parts.length ? parts.join(", ") : "no changes"}`;
 }
 
 /** One or two names, else a count. */

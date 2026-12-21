@@ -39,7 +39,8 @@ export function useMemberBranches(id: string, memberId: string) {
 		...orpc.projectSettings.branches.queryOptions({
 			input: { id, memberId },
 		}),
-		staleTime: 30_000,
+		// My checkout shows uncommitted work from this, so each opening reads it again.
+		staleTime: 0,
 	});
 }
 
