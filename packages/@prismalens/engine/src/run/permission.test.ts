@@ -603,7 +603,8 @@ describe("levelPolicy", () => {
 
 		it.each(["edit", "delete", "move"])("%s naming no path opens a card at auto-edits", (kind) => {
 			const channel = createAskChannel({ timeoutMs: 5000 });
-			const policy = levelPolicy("auto-edits", channel);
+			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, scripts: () => null };
+			const policy = levelPolicy("auto-edits", channel, { folder: () => folder });
 			const askCtx: AskContext = { askId: `ask_${kind}`, signal: new AbortController().signal };
 			void policy(makeReq(kind), askCtx);
 			expect(channel.pending().map((p) => p.askId)).toEqual([`ask_${kind}`]);
@@ -1287,7 +1288,7 @@ describe("levelPolicy bounds: edits stay in the folder, credential reads are ask
 	const run = (level: "auto-edits" | "supervised", r: PermissionRequest, unattended = false) => {
 		const card = vi.fn(() => CARD);
 		const askCtx: AskContext = { askId: "a", signal: new AbortController().signal };
-		const verdict = levelPolicy(level, { policy: card }, { folder, unattended })(r, askCtx);
+		const verdict = levelPolicy(level, { policy: card }, { folder: () => folder, unattended })(r, askCtx);
 		return { verdict, carded: card.mock.calls.length, why: askCtx.why };
 	};
 

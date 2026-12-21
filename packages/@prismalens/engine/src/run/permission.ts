@@ -404,8 +404,8 @@ export function levelPolicy(
 		gateway?: GatewayAsks;
 		/** Who reviews at Auto now, read at each ask: the session can reach another mode than asked. */
 		reviewer?: () => AutoReviewer;
-		/** The workspace and chosen folders Auto-accept edits may change. */
-		folder?: ThreadFolder;
+		/** The workspace and chosen folders Auto-accept edits may change, read at each ask. */
+		folder?: () => ThreadFolder;
 		/** Asks a person allowed always on this schedule; matched on kind and title exactly (#1020). */
 		remembered?: readonly RememberedAsk[];
 	} = {},
@@ -421,7 +421,7 @@ export function levelPolicy(
 			{
 				level,
 				reviewer: opts.reviewer?.() ?? null,
-				...(opts.folder ? { folder: opts.folder } : {}),
+				...(opts.folder ? { folder: opts.folder() } : {}),
 				unattended: opts.unattended,
 				waitForAsks: opts.waitForAsks,
 			},
