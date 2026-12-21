@@ -146,7 +146,6 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 					harness: "claude-code",
 					model: "opus",
 					effort: "high",
-					report: null,
 					agentPlan: null,
 					workspace: JSON.stringify({
 						layout: "single",

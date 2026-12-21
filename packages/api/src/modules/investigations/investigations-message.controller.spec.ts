@@ -65,7 +65,6 @@ function investigation(id: string, status: string) {
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		overlay: null,
 		error: null,
 		createdAt: now,

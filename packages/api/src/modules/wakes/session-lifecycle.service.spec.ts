@@ -13,7 +13,6 @@ interface MemInvestigation {
 	kind: string;
 	harness: string | null;
 	usage: string | null;
-	report: string | null;
 	workspace: string | null;
 	endReason: string | null;
 	error: string | null;
@@ -300,7 +299,6 @@ function harness(baseNow: Date = new Date("2026-11-11T12:00:00.000Z"), inboxStub
 				kind: "chat",
 				harness: "mock",
 				usage: null,
-				report: null,
 				workspace: null,
 				endReason: null,
 				error: null,

@@ -62,7 +62,6 @@ describe("the resetting flag", () => {
 			prismaWith(async (fn) => {
 				seen.push(service.isResetting());
 				return fn({
-					recommendation: { deleteMany: vi.fn() },
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
@@ -88,7 +87,6 @@ describe("the resetting flag", () => {
 			prismaWith(async (fn) => {
 				if (fail) throw new Error("database is locked");
 				return fn({
-					recommendation: { deleteMany: vi.fn() },
 					prDelivery: { deleteMany: vi.fn() },
 					prOwnWrite: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
