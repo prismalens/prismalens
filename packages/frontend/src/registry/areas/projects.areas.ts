@@ -23,7 +23,7 @@ export const projects = define.area({
 	// Rows other than an ask show only a dot by run status, no word.
 	words: { status: ["question", "approval"] },
 	why: {
-		line: "A project's page holds its code, a composer on it and its last 50 threads; Settings → Projects lists them.",
+		line: "A project's page holds its code, a composer on it and its last 50 threads; the Projects tab in Settings lists them.",
 		issue: 1020,
 	},
 	tests: [
