@@ -1712,3 +1712,56 @@ describe("AcpSession.stop ends a turn the agent will not end (#1334)", () => {
 		await session.close();
 	}, 15_000);
 });
+
+describe("AcpSession setConfigOption", () => {
+	/** An agent holding one option, answering each set with the value asked for. */
+	async function opened(option: Record<string, unknown>) {
+		const sent: Array<{ method: string; params: unknown }> = [];
+		const child = quietChild();
+		const stdout = child.stdout as PassThrough;
+		child.stdin = new Writable({
+			write(chunk, _enc, cb) {
+				for (const line of String(chunk).split("\n").filter(Boolean)) {
+					const msg = JSON.parse(line);
+					if (msg.method === undefined) continue;
+					sent.push({ method: msg.method, params: msg.params });
+					const result =
+						msg.method === "initialize"
+							? { protocolVersion: 1 }
+							: msg.method === "session/new"
+								? { sessionId: "s1", configOptions: [option] }
+								: { configOptions: [{ ...option, currentValue: msg.params.value }] };
+					stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result })}\n`);
+				}
+				cb();
+			},
+		});
+		const session = sessionOver(child);
+		await session.open();
+		const sets = () => sent.filter((m) => m.method === "session/set_config_option").map((m) => m.params);
+		return { session, sets };
+	}
+
+	it.each([true, false])("sends %s as a typed boolean and answers that boolean", async (value) => {
+		const { session, sets } = await opened({ id: "fast", name: "Fast", type: "boolean", currentValue: !value });
+		expect(await session.setConfigOption("fast", value)).toBe(value);
+		expect(sets()).toStrictEqual([{ sessionId: "s1", configId: "fast", type: "boolean", value }]);
+		await session.close();
+	});
+
+	it("sends a string with no type and answers the value the option now holds", async () => {
+		const { session, sets } = await opened({
+			id: "effort",
+			name: "Effort",
+			type: "select",
+			currentValue: "low",
+			options: [
+				{ value: "low", name: "Low" },
+				{ value: "high", name: "High" },
+			],
+		});
+		expect(await session.setConfigOption("effort", "high")).toBe("high");
+		expect(sets()).toStrictEqual([{ sessionId: "s1", configId: "effort", value: "high" }]);
+		await session.close();
+	});
+});

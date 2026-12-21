@@ -27,6 +27,8 @@ import {
 import {
 	type HarnessStatus,
 	HarnessStatusSchema,
+	type ModelOptions,
+	ModelOptionsSchema,
 } from "@prismalens/contracts/schemas";
 import { z } from "zod";
 import * as clock from "../clock.js";
@@ -38,6 +40,20 @@ type Check = NonNullable<HarnessStatus["checked"]>;
 type OfferedModel = { id: string; name: string; description?: string };
 /** `config` stamps the agent's model config files as the probe that read this list started. */
 type Offered = { at: string; models: OfferedModel[]; config?: string };
+type Versions = { version: string | null; companionVersion: string | null };
+
+const KeptModelOptionsSchema = z.object({
+	...ModelOptionsSchema.shape,
+	at: z.string(),
+	/** The agent and the CLI behind its adapter that listed these. */
+	version: z.string().nullable(),
+	companionVersion: z.string().nullable(),
+	/** False once the agent, its adapter or its settings changed since `at`. */
+	confirmed: z.boolean(),
+	/** Stamps the agent's model config files as the check that read these started. */
+	config: z.string().optional(),
+});
+export type KeptModelOptions = z.infer<typeof KeptModelOptionsSchema>;
 
 /** The Setting row HARNESS_CHECKS (#1171): each agent's last check, the runtime it ran, and its models. */
 export const ChecksSnapshotSchema = z.object({
@@ -62,14 +78,28 @@ export const ChecksSnapshotSchema = z.object({
 				.nullable(),
 		}),
 	),
+	/** By instance key, then model id. Apart from `agents`: these outlive the check that read them. */
+	modelOptions: z
+		.record(z.string(), z.record(z.string(), KeptModelOptionsSchema))
+		.optional(),
 });
 export type ChecksSnapshot = z.infer<typeof ChecksSnapshotSchema>;
+
+/** An agent that reported no version says nothing about a change. */
+const differs = (kept: string | null, now: string | null) =>
+	kept !== null && now !== null && kept !== now;
 
 @Injectable()
 export class HarnessModelsService {
 	private readonly logger = new Logger(HarnessModelsService.name);
 	/** Keyed by instance key (#1398): an isolated instance's id, else the harness id. */
 	private readonly offered = new Map<string, Offered>();
+	/** By instance key, then model id. */
+	private readonly options = new Map<string, Map<string, KeptModelOptions>>();
+	/** By instance key, the config stamp of the newest check. */
+	private readonly configs = new Map<string, string>();
+	/** By instance key, the stamp a status read last saw change and how many changes it has seen. */
+	private readonly seen = new Map<string, { gen: number; config: string }>();
 	private lastWarning: string | undefined;
 
 	/** Where the operator's drop-in lives; a field so a test can point it elsewhere. */
@@ -93,15 +123,100 @@ export class HarnessModelsService {
 		else this.offered.delete(id);
 	}
 
-	/** True, and the offered list dropped, when a config file changed since the probe that read it. */
+	/**
+	 * True when a config file changed since the probe that read the offered list or a confirmed
+	 * model's options: that list is dropped and those options are unconfirmed.
+	 */
 	async configChanged(id: string, paths: string[]): Promise<boolean> {
-		const kept = this.offered.get(id);
-		if (kept?.config === undefined) return false;
-		if ((await configStamp(paths)) === kept.config) return false;
-		// A probe published a newer list during the stat.
-		if (this.offered.get(id) !== kept) return false;
-		this.offered.delete(id);
-		return true;
+		const list = this.offered.get(id);
+		const options = [...(this.options.get(id) ?? [])].filter(
+			([, entry]) => entry.confirmed && entry.config !== undefined,
+		);
+		if (list?.config === undefined && !options.length) return false;
+		const before = this.configs.get(id);
+		const now = await configStamp(paths);
+		// What a probe published during the stat is newer than `now`, so only what was read before it counts.
+		const listChanged =
+			list?.config !== undefined &&
+			list.config !== now &&
+			this.offered.get(id) === list;
+		if (listChanged) this.offered.delete(id);
+		const kept = this.options.get(id);
+		const stale = options.filter(
+			([model, entry]) => entry.config !== now && kept?.get(model) === entry,
+		);
+		for (const [model, entry] of stale)
+			kept?.set(model, { ...entry, confirmed: false });
+		const changed = listChanged || stale.length > 0;
+		if (changed) {
+			this.seen.set(id, { gen: this.configGeneration(id) + 1, config: now });
+			if (this.configs.get(id) === before) this.configs.set(id, now);
+		}
+		return changed;
+	}
+
+	/** Taken before a check stamps the config, so `staleConfig` can tell it started before a seen edit. */
+	configGeneration(id: string): number {
+		return this.seen.get(id)?.gen ?? 0;
+	}
+
+	/** A check that started before a status read saw an edit, and stamped another config, publishes no config or list. */
+	staleConfig(id: string, config: string, gen: number): boolean {
+		const seen = this.seen.get(id);
+		return seen !== undefined && gen < seen.gen && config !== seen.config;
+	}
+
+	/** The newest check started under this config stamp: options read under another are unconfirmed. */
+	rememberConfig(id: string, config: string): void {
+		this.configs.set(id, config);
+		this.unconfirmOptions(id, { config });
+	}
+
+	/** Keeps what a check read for each model it selected; every other model's options stay. */
+	rememberOptions(
+		id: string,
+		read: Record<string, ModelOptions>,
+		from: Versions & { config?: string },
+	): void {
+		const kept = this.options.get(id) ?? new Map<string, KeptModelOptions>();
+		for (const [model, offered] of Object.entries(read))
+			kept.set(model, {
+				...offered,
+				...from,
+				at: clock.date().toISOString(),
+				confirmed: true,
+			});
+		this.options.set(id, kept);
+		// A slower check can finish after one that already met a newer version or config.
+		const latest = this.checks.get(id);
+		if (latest) this.unconfirmOptions(id, latest);
+		const config = this.configs.get(id);
+		if (config !== undefined) this.unconfirmOptions(id, { config });
+	}
+
+	/** Null until a check selected `model` on this login. */
+	modelOptions(id: string, model: string): KeptModelOptions | null {
+		return this.options.get(id)?.get(model) ?? null;
+	}
+
+	/** Marks kept options unconfirmed: all of them, one model's, or those another version or config listed. */
+	unconfirmOptions(
+		id: string,
+		only?: Versions | { model: string } | { config: string },
+	): void {
+		const kept = this.options.get(id);
+		for (const [model, entry] of kept ?? []) {
+			const hit =
+				!only ||
+				("model" in only
+					? only.model === model
+					: "config" in only
+						? entry.config !== undefined && entry.config !== only.config
+						: differs(entry.version, only.version) ||
+							differs(entry.companionVersion, only.companionVersion));
+			if (hit && entry.confirmed)
+				kept?.set(model, { ...entry, confirmed: false });
+		}
 	}
 
 	/** What the check read from the harness itself: its current model, effort option and image capability. */
@@ -147,6 +262,10 @@ export class HarnessModelsService {
 			lastTry: null,
 		});
 		this.runtimes.set(id, runtime);
+		this.unconfirmOptions(id, {
+			version: facts.version ?? null,
+			companionVersion: facts.companionVersion ?? null,
+		});
 	}
 
 	/** A later check that did not answer: the pass stands, with the try beside it. */
@@ -155,9 +274,14 @@ export class HarnessModelsService {
 		if (kept) this.checks.set(id, { ...kept, lastTry });
 	}
 
-	/** Drops what the last check saw, after a runtime field changed what the next run starts (#907). */
+	/**
+	 * Drops what the last check saw, after a runtime field changed what the next run starts (#907).
+	 * Each model's options stay, unconfirmed.
+	 */
 	forget(id: string): void {
+		this.unconfirmOptions(id);
 		this.offered.delete(id);
+		this.configs.delete(id);
 		this.checks.delete(id);
 		this.runtimes.delete(id);
 	}
@@ -171,10 +295,19 @@ export class HarnessModelsService {
 				runtime: this.runtimes.get(id) ?? "",
 				offered: this.offered.get(id) ?? null,
 			};
-		return { v: 1, agents };
+		return {
+			v: 1,
+			agents,
+			modelOptions: Object.fromEntries(
+				[...this.options].map(([id, kept]) => [id, Object.fromEntries(kept)]),
+			),
+		};
 	}
 
-	/** Loads a snapshot, keeping only the entries whose runtime is still the agent's current one. */
+	/**
+	 * Loads a snapshot, keeping only the checks whose runtime is still the agent's current one.
+	 * Options of a live login always load, unconfirmed when its check did not.
+	 */
 	restore(
 		snapshot: ChecksSnapshot,
 		/** Null for a key that is neither a harness nor a live instance: its entry is dropped. */
@@ -185,6 +318,12 @@ export class HarnessModelsService {
 			this.checks.set(key, entry.check);
 			this.runtimes.set(key, entry.runtime);
 			if (entry.offered) this.offered.set(key, entry.offered);
+		}
+		for (const [key, kept] of Object.entries(snapshot.modelOptions ?? {})) {
+			const runtime = currentRuntime(key);
+			if (runtime === null) continue;
+			this.options.set(key, new Map(Object.entries(kept)));
+			if (snapshot.agents[key]?.runtime !== runtime) this.unconfirmOptions(key);
 		}
 	}
 
