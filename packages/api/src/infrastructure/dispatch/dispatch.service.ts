@@ -85,7 +85,6 @@ import {
 	triggerFor,
 } from "../../core/telemetry/telemetry.service.js";
 import { GatewayService } from "../../modules/gateway/gateway.service.js";
-import { IncidentsService } from "../../modules/incidents/incidents.service.js";
 import { CredentialsService } from "../../modules/integrations/crypto/credentials.service.js";
 import {
 	GitCredentialService,
@@ -575,7 +574,6 @@ export class DispatchService
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
 		private readonly streamRelay: StreamRelayService,
 		private readonly investigationsService: InvestigationsService,
-		private readonly incidentsService: IncidentsService,
 		private readonly timelineService: TimelineService,
 		private readonly harnessService: HarnessService,
 		private readonly repoSource: RepoSourceService,
@@ -986,7 +984,13 @@ export class DispatchService
 				return { snap, credential: run };
 			},
 			getIncident: async (id) => {
-				const incident = await this.incidentsService.findById(id);
+				const incident = await this.prisma.incident.findUnique({
+					where: { id },
+					include: {
+						alerts: { orderBy: { triggeredAt: "desc" } },
+						service: true,
+					},
+				});
 				return incident as unknown as Record<string, unknown> | null;
 			},
 			contextPack: (subject) =>

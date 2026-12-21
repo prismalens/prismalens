@@ -78,7 +78,7 @@ describe("OpenAPI thread route wire", () => {
 		);
 		expect(Object.keys(paths).filter((path) => /^\/investigations(?:\/|$)/.test(path))).toEqual([]);
 		expect(Object.keys(paths["/restart"] ?? {})).toContain("get");
-		expect(Object.keys(paths["/incidents/{id}/investigate"] ?? {})).toContain("post");
+		expect(Object.keys(paths).filter((path) => /^\/incidents(?:\/|$)/.test(path))).toEqual([]);
 	});
 
 	it("keeps the request and response schemas at their signed paths", () => {

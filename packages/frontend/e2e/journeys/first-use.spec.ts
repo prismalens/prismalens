@@ -112,8 +112,6 @@ test.describe("First use on a fresh workspace (#1239)", {
 			agent.id,
 		);
 
-		const incidents = await page.request.get("/api/incidents/stats");
-		expect((await incidents.json()).total).toBe(0);
 		const services = await page.request.get("/api/services?limit=1");
 		expect((await services.json()).total).toBe(0);
 		const harnesses = (await (

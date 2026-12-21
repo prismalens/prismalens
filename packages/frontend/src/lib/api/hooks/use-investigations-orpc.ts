@@ -22,7 +22,6 @@ import { useRef } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { resumeFailed } from "@/lib/restart";
 import { orpc } from "../orpc-client";
-import { incidentKeys } from "./use-incidents-orpc";
 
 /**
  * Query key factory for investigations
@@ -152,7 +151,6 @@ export function useResumeInvestigation(
 					queryKey: investigationKeys.detail(id),
 				}),
 				queryClient.invalidateQueries({ queryKey: investigationKeys.lists() }),
-				queryClient.invalidateQueries({ queryKey: incidentKeys.all() }),
 				queryClient.invalidateQueries({ queryKey: orpc.threads.feed.key() }),
 			]),
 	});

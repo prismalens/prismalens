@@ -107,17 +107,11 @@ export function lineAsOf(s: StreamStatus, now: number): number | null {
 
 const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	// A Do now tick and a Timeline entry are written under the incident's topic (live-changes.ts).
-	incidents: () => [
-		orpc.incidents.key(),
-		orpc.setup.key(),
-		orpc.timeline.key(),
-		orpc.threads.key(),
-	],
-	alerts: () => [orpc.incidents.key(), orpc.setup.key()],
+	incidents: () => [orpc.setup.key(), orpc.timeline.key(), orpc.threads.key()],
+	alerts: () => [orpc.setup.key()],
 	// A run's record carries its PR subscriptions' changes and receipts (#1179).
 	investigations: () => [
 		orpc.investigations.key(),
-		orpc.incidents.key(),
 		orpc.schedules.key(),
 		orpc.threads.key(),
 		orpc.threadTree.key(),

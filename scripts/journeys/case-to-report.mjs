@@ -19,31 +19,40 @@ import {
 /** @param {Target} target @param {string} name */
 export async function startLinkedReport(target, name) {
 	const { repo, service } = await serviceWithRepo(target, name);
-	const incident = await target.api("/incidents", {
+	// A schedule names its agent; the one Settings selects is what a manual start used.
+	const { selection } = await target.api("/settings/harnesses");
+	const schedule = await target.api("/schedules", {
 		method: "POST",
 		body: {
+			name: `${name} report`,
 			serviceId: service.id,
-			title: `Empty token file${scriptedSession(target, "intake")}`,
-			description:
-				"The receiver answers 500 when the bearer token file is empty. Find the cause.",
-			severity: "critical",
+			repositoryId: null,
+			runbook: null,
+			brief: `Empty token file${scriptedSession(target, "intake")}. The receiver answers 500 when the bearer token file is empty. Find the cause.`,
+			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+			harness: selection.harness,
+			model: null,
+			effort: null,
+			accessLevel: "supervised",
+			report: true,
+			// The ask waits in the thread, so waitForRun answers it as the person would.
+			whenAsks: "wait",
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
 		},
 	});
-	const { investigationId: id } = await target.api(
-		`/incidents/${incident.id}/investigate`,
-		{
-			method: "POST",
-			body: { accessLevel: "supervised" },
-		},
-	);
-	return { repo, id };
+	const tick = await target.api(`/schedules/${schedule.id}/run`, {
+		method: "POST",
+	});
+	assert.ok(tick.run, `no run for the tick: ${JSON.stringify(tick)}`);
+	return { repo, id: tick.run.id };
 }
 
 /** @type {Journey} */
 export const caseToReport = {
 	name: "case-to-report",
 	title:
-		"A manual investigation on a linked case reports a hypothesis citing files in its repository",
+		"A scheduled report on a service's repository reports a hypothesis citing files in it",
 	timeoutMs: 20 * 60_000,
 	async run(target, ctx) {
 		const { repo, id } = await startLinkedReport(target, "packed-intake");

@@ -95,21 +95,28 @@ function cap(/** @type {Parameters<typeof setFakeCapability>[0]} */ name, on) {
 }
 
 async function reportCase() {
-	const incident = await api("/incidents", {
+	const { selection } = await api("/settings/harnesses");
+	const schedule = await api("/schedules", {
 		method: "POST",
 		body: {
-			title: `Session boundaries ${Date.now()}`,
-			description: `fake-session:${SESSION}`,
-			severity: "high",
+			name: `Session boundaries ${Date.now()}`,
+			serviceId: null,
+			repositoryId: null,
+			runbook: null,
+			brief: `fake-session:${SESSION}`,
+			recurrence: { type: "cron", expr: "0 9 1 1 *", timezone: "UTC" },
+			harness: selection.harness,
+			model: null,
+			effort: null,
+			accessLevel: null,
+			report: true,
+			whenAsks: "decide",
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
 		},
 	});
-	const { investigationId: id } = await api(
-		`/incidents/${incident.id}/investigate`,
-		{
-			method: "POST",
-			body: {},
-		},
-	);
+	const tick = await api(`/schedules/${schedule.id}/run`, { method: "POST" });
+	const id = tick.run.id;
 	threads.add(id);
 	await ended(id);
 	const evs = await events(api, id);

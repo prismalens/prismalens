@@ -13,7 +13,7 @@
  * import { AlertSchema } from '@prismalens/contracts/schemas'
  *
  * // Import contracts for oRPC
- * import { contract, incidentsContract } from '@prismalens/contracts/contracts'
+ * import { contract } from '@prismalens/contracts/contracts'
  *
  * // Or import everything from root
  * import { contract, AlertSchema } from '@prismalens/contracts'

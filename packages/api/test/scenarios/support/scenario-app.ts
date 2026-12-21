@@ -25,14 +25,6 @@ process.env.PRISMALENS_HOME = DATA_DIR;
 const TMP_VARS = ["TMPDIR", "TEMP", "TMP"] as const;
 const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 
-export interface Incident {
-	id: string;
-	number: number;
-	status: string;
-	title: string;
-	alerts?: Array<{ id: string; externalId: string | null; status: string }>;
-}
-
 export interface Investigation {
 	id: string;
 	/** Null for a scheduled check no finding linked yet (#979). */
@@ -449,50 +441,6 @@ export class ScenarioApp {
 			body: { serviceId: service.id, source: repo },
 		});
 		return service;
-	}
-
-	async storedAlertCase(service: string, title: string): Promise<Incident> {
-		const { id: serviceId } = await this.serviceWithRepo(service);
-		const incident = await this.api<Incident>("/incidents", {
-			method: "POST",
-			body: { title, serviceId, severity: "medium" },
-		});
-		const db = await this.prisma();
-		await db.incident.update({
-			where: { id: incident.id },
-			data: {
-				alertCount: { increment: 1 },
-				alerts: {
-					create: {
-						dedupKey: incident.id,
-						externalId: incident.id,
-						title,
-						serviceId,
-						source: "prometheus",
-						labels: JSON.stringify({ alertname: title, service }),
-					},
-				},
-			},
-		});
-		return incident;
-	}
-
-	async incidents(): Promise<Incident[]> {
-		const body = await this.api<{ data: Incident[] }>("/incidents?limit=100");
-		return body.data;
-	}
-
-	async incidentFor(fingerprint: string): Promise<Incident[]> {
-		return (await this.incidents()).filter((i) =>
-			(i.alerts ?? []).some((a) => a.externalId === fingerprint),
-		);
-	}
-
-	async investigations(incidentId: string): Promise<Investigation[]> {
-		const body = await this.api<{ data: Investigation[] }>(
-			`${THREAD_RECORDS_PATH}?limit=100`,
-		);
-		return body.data.filter((i) => i.incidentId === incidentId);
 	}
 
 	/** A run that ended limited or blocked, once its wake and stop events exist: the lifecycle listener writes them just after the row is terminal. */

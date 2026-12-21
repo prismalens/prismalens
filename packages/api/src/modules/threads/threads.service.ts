@@ -46,6 +46,7 @@ import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { requireReadyHarness } from "../../core/harness/ready-harness.js";
 import { liveChanges } from "../../core/live/live-changes.js";
+import { stepText } from "../../core/live/step-text.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	busyReason,
@@ -64,7 +65,6 @@ import {
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard, likePattern } from "../../shared/utils/literal-like.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
-import { incidentSearch, stepText } from "../incidents/incidents.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { workspaceCommits } from "../investigations/branch-commits.js";
 import { workspaceGitState } from "../investigations/git-state.js";
@@ -1260,4 +1260,16 @@ function activityOf(row: FeedRow, lastEventAt: Date | null | undefined): Date {
 function serviceNameOf(row: FeedRow): string | null {
 	const s = row.service ?? row.incident?.service ?? null;
 	return s ? s.displayName || s.name : null;
+}
+
+/** `INC-42`, `#42` or `42` matches the number; anything else the title (#1020). */
+function incidentSearch(
+	raw: string | undefined,
+): Prisma.IncidentWhereInput | null {
+	const q = raw?.trim();
+	if (!q) return null;
+	const n = /^(?:inc-?|#)?(\d{1,9})$/i.exec(q)?.[1];
+	return {
+		OR: [{ title: { contains: q } }, ...(n ? [{ number: Number(n) }] : [])],
+	};
 }

@@ -9,7 +9,6 @@ import { ASKS_PORT } from "../asks/asks.contract.js";
 import { AsksService } from "../asks/asks.service.js";
 import { ComposerModule } from "../composer/composer.module.js";
 import { TOOL_ASKS } from "../gateway/tools/asks.js";
-import { IncidentsModule } from "../incidents/incidents.module.js";
 import { IntegrationsModule } from "../integrations/integrations.module.js";
 import { TimelineModule } from "../timeline/timeline.module.js";
 import { AttachmentsService } from "./attachments.service.js";
@@ -27,7 +26,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 		ConfigModule,
 		HarnessModule,
 		forwardRef(() => TimelineModule),
-		forwardRef(() => IncidentsModule),
 		SettingsModule,
 		IntegrationsModule,
 		ComposerModule,

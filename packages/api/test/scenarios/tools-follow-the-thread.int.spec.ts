@@ -126,28 +126,6 @@ beforeAll(async () => {
 	const check = detail.ticks.find((t) => t.run)?.run?.id as string;
 runs.set("schedule", { id: check, other: s1.id });
 
-	// An incident made by hand, investigated, then asked a follow-up chat.
-	const incident = await pl.api<{ id: string }>("/incidents", {
-		method: "POST",
-		body: { title: "Cart errors", severity: "high", serviceId: service.id },
-	});
-	const first = await pl.api<{ investigationId: string }>(
-		`/incidents/${incident.id}/investigate`,
-		{ method: "POST", body: {} },
-	);
-	await settled(first.investigationId);
-	const again = await pl.api<{ investigationId: string }>(
-		`/incidents/${incident.id}/investigate`,
-		{ method: "POST", body: {} },
-	);
-	await settled(again.investigationId);
-	const file = await pl.upload(`/threads/${again.investigationId}/attachments`, "500s at 14:02", "log");
-	runs.set("incident", {
-		id: again.investigationId,
-		other: first.investigationId,
-		file: file.id,
-	});
-
 	// pl_citation_read answers only for a message the user cited into the thread (#1195): each run sends one.
 	for (const run of runs.values()) {
 		const source = run.other ?? p2.id;
@@ -276,7 +254,6 @@ const REWIND = {
 	project: { answer: "ok", cards: [REWIND_CARD] },
 	service: { answer: "ok", cards: [REWIND_CARD] },
 	schedule: { answer: "ok", cards: [REWIND_CARD] },
-	incident: { answer: "invalid_input", cards: [] },
 	none: { answer: "invalid_input", cards: [] },
 } as const;
 
@@ -293,7 +270,7 @@ describe("Tools follow the thread (#1020): no offered tool always fails", () => 
 		expect(JSON.stringify(r)).toContain(project?.other);
 	});
 
-	it.each(["incident", "project", "service", "schedule", "none"] as const)(
+	it.each(["project", "service", "schedule", "none"] as const)(
 		"Given a seeded %s thread, Then every tool its view offers answers something other than not_found",
 		async (subject) => {
 			const g = await pl.gateway();

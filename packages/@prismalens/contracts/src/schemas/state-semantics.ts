@@ -210,10 +210,7 @@ export function canIncidentAction(
 
 /**
  * Which statuses a generic update may move an incident *from*, per target.
- * Resolving and closing keep their own routes (they stamp the times); this is
- * the rule for a status set on `PATCH /incidents/:id`, which the record uses
- * to acknowledge and to move between the working phases. Never backwards to
- * triggered; out of closed only into investigating (a reopen).
+ * Never backwards to triggered; out of closed only into investigating (a reopen).
  */
 export const INCIDENT_STATUS_SET_FROM: Record<
 	IncidentStatus,

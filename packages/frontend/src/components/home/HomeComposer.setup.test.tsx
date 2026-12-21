@@ -80,9 +80,6 @@ vi.mock("@/lib/api/hooks", () => {
 	});
 	return {
 		useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
-		useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-		useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-		useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
 		useRepositories,
 		useAllRepositories: useRepositories,
 	};

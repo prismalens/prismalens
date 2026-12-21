@@ -14,7 +14,6 @@ const h = vi.hoisted(() => ({
 	phone: false,
 	navigate: vi.fn(),
 	repoArgs: [] as Array<Record<string, unknown>>,
-	incidents: [] as Array<Record<string, unknown>>,
 	threads: [
 		{ id: "t1", title: "Why the pool", kind: "chat" },
 		{ id: "t2", title: "Checkout down", kind: "report" },
@@ -29,16 +28,7 @@ vi.mock("@/hooks/use-layout-prefs", () => ({
 	useLayoutPrefs: () => ({ bottomPanel: false, setBottomPanel: vi.fn() }),
 }));
 vi.mock("@tanstack/react-query", () => ({
-	useQuery: (opts: { queryKey?: [string, { limit?: number } | undefined] }) => {
-		const [route, input] = opts.queryKey ?? [];
-		const rows = route === "incidents.list" ? h.incidents : undefined;
-		return {
-			data:
-				rows && input?.limit === 1
-					? { data: rows.slice(0, 1), total: rows.length }
-					: undefined,
-		};
-	},
+	useQuery: () => ({ data: undefined }),
 }));
 vi.mock("@/lib/api/orpc-client", () => {
 	const route = (name: string) => ({
@@ -48,7 +38,6 @@ vi.mock("@/lib/api/orpc-client", () => {
 	});
 	return {
 		orpc: {
-			incidents: { list: route("incidents.list") },
 			schedules: { list: route("schedules.list") },
 			threads: { searchMessages: route("threads.searchMessages") },
 		},
@@ -113,7 +102,6 @@ let root: Root;
 const THREADS = [...h.threads];
 beforeEach(() => {
 	h.threads = [...THREADS];
-	h.incidents = [];
 	h.navigate.mockClear();
 	container = document.createElement("div");
 	document.body.appendChild(container);

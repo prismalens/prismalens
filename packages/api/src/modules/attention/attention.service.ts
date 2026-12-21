@@ -45,8 +45,8 @@ import {
 import type { Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
+import { stepText } from "../../core/live/step-text.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { stepText } from "../incidents/incidents.service.js";
 import { ThreadWindowService } from "../investigations/thread-window/thread-window.service.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";

@@ -52,16 +52,3 @@ it("a scheduled report records the cause the agent found", async () => {
 	expect(done.status).toBe("completed");
 	expect(done.report?.rootCause).toContain("d37d888");
 });
-
-it("a manual investigation on a repository-linked case completes with a report", async () => {
-	const incident = await pl.storedAlertCase("books", "BooksListSlow fake-session:success");
-	await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: {} });
-	const [run] = await eventually(
-		() => pl.investigations(incident.id),
-		(runs) => runs.length === 1,
-		"the manual run",
-	);
-	const done = await eventually(() => pl.investigation(run.id), finished, "the run to finish", 30_000);
-	expect(done.status).toBe("completed");
-	expect(done.report?.rootCause).toContain("d37d888");
-}, 60_000);

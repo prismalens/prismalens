@@ -1,36 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-// Scenes use the product API. Historical alerts are attached to manual cases.
+// Scenes use the product API.
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { OWN_ADAPTERS } from "../own-adapters";
 import type { Stack } from "../stacks";
-import { attachStoredEvent } from "./stack-rows";
-
-export interface Made {
-	id: string;
-	number: number;
-	title: string;
-	labels: Record<string, string>;
-}
-
-export interface Detail {
-	id: string;
-	number: number;
-	title: string;
-	status: string;
-	actualCause: string | null;
-	createdAt: string;
-	alerts?: { id: string; status: string }[];
-	investigations?: {
-		id: string;
-		status: string;
-		createdAt: string;
-		lastEventAt?: string | null;
-		rootCause?: string | null;
-	}[];
-}
 
 export async function waitFor<T>(
 	read: () => Promise<T | undefined>,
@@ -67,123 +42,6 @@ export async function startChat(page: Page, text: string, harness?: string) {
 		}),
 	);
 	return investigationId;
-}
-
-/** A service by name, made through the API when it does not exist yet. */
-export async function ensureService(
-	page: Page,
-	s: {
-		name: string;
-		displayName?: string;
-		type?: string;
-		tier?: string;
-		team?: string;
-	},
-): Promise<string> {
-	const found = await json<{ data: { id: string; name: string }[] }>(
-		await page.request.get(
-			`/api/services?search=${encodeURIComponent(s.name)}&limit=100`,
-		),
-	);
-	const existing = found.data.find((x) => x.name === s.name);
-	const body = {
-		...(s.displayName ? { displayName: s.displayName } : {}),
-		...(s.type ? { type: s.type } : {}),
-		...(s.tier ? { tier: s.tier } : {}),
-		...(s.team ? { team: s.team } : {}),
-	};
-	if (existing) {
-		if (Object.keys(body).length)
-			await json(
-				await page.request.patch(`/api/services/${existing.id}`, {
-					data: body,
-				}),
-			);
-		return existing.id;
-	}
-	const made = await json<{ id: string }>(
-		await page.request.post("/api/services", {
-			data: { name: s.name, ...body },
-		}),
-	);
-	return made.id;
-}
-
-async function storedCase(
-	page: Page,
-	serviceId: string,
-	event: Parameters<typeof attachStoredEvent>[2],
-) {
-	const { title, description, severity } = event;
-	const made = await json<Omit<Made, "labels">>(
-		await page.request.post("/api/incidents", {
-			data: { title, description, serviceId, severity },
-		}),
-	);
-	attachStoredEvent(made.id, serviceId, event);
-	return { ...made, labels: event.labels };
-}
-
-export async function storedEventCase(page: Page): Promise<string> {
-	const made = await storedCase(page, await ensureService(page, LIVE), {
-		title: "CI failed on main",
-		description: "fake-session:success",
-		severity: "medium",
-		source: "ci",
-		labels: { branch: "main", job: "build" },
-	});
-	return made.id;
-}
-
-export async function storedAlertCase(
-	page: Page,
-	o: {
-		name: string;
-		service: { name: string; displayName: string };
-		severity?: string;
-		session?: string;
-		harness?: string;
-		quiet?: boolean;
-	},
-): Promise<Made> {
-	const severity = o.severity ?? "critical";
-	const made = await storedCase(page, await ensureService(page, o.service), {
-		title: o.name,
-		description: o.session ? `fake-session:${o.session}` : o.name,
-		severity: severity === "warning" ? "medium" : severity,
-		source: "prometheus",
-		labels: { alertname: o.name, severity, service: o.service.name },
-	});
-	if (!o.quiet)
-		await json(
-			await page.request.post(`/api/incidents/${made.id}/investigate`, {
-				data: { harness: o.harness },
-			}),
-		);
-	return made;
-}
-
-export const QUIET = { name: "pr2-quiet", displayName: "Quiet API" } as const;
-export const LIVE = {
-	name: "booklogr-api",
-	displayName: "Booklogr API",
-} as const;
-
-export async function incidentByTitle(
-	page: Page,
-	title: string,
-): Promise<Made & { status: string }> {
-	return waitFor(async () => {
-		const { data } = await json<{
-			data: { id: string; number: number; title: string; status: string }[];
-		}>(await page.request.get("/api/incidents?limit=100"));
-		const i = data.find((x) => x.title === title);
-		return i ? { ...i, labels: {} } : undefined;
-	}, `an incident titled ${title}`);
-}
-
-export async function detail(page: Page, id: string): Promise<Detail> {
-	return json<Detail>(await page.request.get(`/api/incidents/${id}`));
 }
 
 export async function waitForRun(

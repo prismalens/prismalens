@@ -66,9 +66,6 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 		isPending: false,
 	}),
 }));
-vi.mock("@/lib/api/hooks/use-incidents-orpc", () => ({
-	incidentKeys: { all: () => [] },
-}));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
