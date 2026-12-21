@@ -691,7 +691,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			turn,
 			draft,
 			unread ? "" : resumeNoteFor(mode),
-			waiting.map((m) => m.text),
+			waiting,
 		);
 		const kind = continuableRun({
 			kind: row.kind,

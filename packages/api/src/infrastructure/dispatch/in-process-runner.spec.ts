@@ -107,13 +107,13 @@ describe("createInProcessRunner", () => {
 		const appendEvents = vi.fn(async () => {});
 		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
 		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), sink());
-		expect(running.message?.("The pool is full.", "queue", [], undefined, "m-1")).toBe("queued");
+		expect(running.message?.(fromPerson("The pool is full."), "queue", [], undefined, "m-1")).toBe("queued");
 		failRun(new Error("no workspace"));
 		expect(await running.done).toEqual({ outcome: "failed", error: "no workspace" });
 		expect(appendEvents.mock.calls).toEqual([
 			["inv-1", [expect.objectContaining({ kind: "operator_message", seq: 5, text: "The pool is full.", delivered: false, messageId: "m-1" })]],
 		]);
-		expect(running.message?.("Late.", "queue", [], undefined, "m-2")).toBeNull();
+		expect(running.message?.(fromPerson("Late."), "queue", [], undefined, "m-2")).toBeNull();
 	});
 
 	it("cancel() and kill() both abort the run's signal", async () => {

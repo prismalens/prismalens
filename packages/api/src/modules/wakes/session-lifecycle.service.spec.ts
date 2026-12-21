@@ -537,8 +537,8 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 	});
 
 	it("a report the limited turn left unread and queued again is sent once by the limit's resume, before one that came later", async () => {
-		const unread = { id: "t1", text: "[Message from db] one" };
-		const later = { id: "t2", text: "[Message from api] two" };
+		const unread = { id: "t1", text: "one", origin: { kind: "child" } };
+		const later = { id: "t2", text: "two", origin: { kind: "child" } };
 		const h = harness(undefined, {
 			queuedTree: vi.fn(async () => [unread, later]),
 			providerStop: vi.fn(async () => null),
@@ -551,6 +551,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 			body: {
 				kind: "operator_message",
 				text: unread.text,
+				origin: unread.origin,
 				mode: "queue",
 				delivered: false,
 				messageId: unread.id,
@@ -566,7 +567,7 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 
 		expect(h.dispatch.resumeInvestigation).toHaveBeenCalledTimes(1);
 		const call = h.dispatch.resumeInvestigation.mock.calls[0];
-		expect((call[1] as string).split("\n\n").slice(1)).toEqual([
+		expect(call[1].text.split("\n\n").slice(1)).toEqual([
 			unread.text,
 			later.text,
 		]);
