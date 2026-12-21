@@ -156,9 +156,11 @@ export function below(root: string, path: string): string | null {
 
 /** One folder name safe on every system, and never one an agent reads as its own configuration. */
 function segment(name: string): string {
-	const safe = name
-		// biome-ignore lint/suspicious/noControlCharactersInRegex: Windows forbids them in a name.
-		.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
+	// Windows forbids these and control characters in a name.
+	const safe = Array.from(name, (c) =>
+		c.charCodeAt(0) < 32 || '<>:"/\\|?*'.includes(c) ? "-" : c,
+	)
+		.join("")
 		.replace(/^\.+/, "")
 		.replace(/[. ]+$/, "")
 		.slice(0, 80);
