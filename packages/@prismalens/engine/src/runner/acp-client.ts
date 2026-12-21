@@ -1283,6 +1283,7 @@ export class AcpSession {
 			return typeof took === "string" ? took : null;
 		}
 		if (this.modelVia !== "legacy" || !this.currentSessionId) return null;
+		if (!this.legacy?.available.some((m) => m.id === model)) return null;
 		const ok = await this.request(
 			"session/set_model",
 			{ sessionId: this.currentSessionId, modelId: model },
@@ -1296,6 +1297,7 @@ export class AcpSession {
 		);
 		if (!ok) return null;
 		this.servedModel = model;
+		if (this.legacy) this.legacy = { ...this.legacy, current: model };
 		return model;
 	}
 

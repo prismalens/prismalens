@@ -80,7 +80,6 @@ export const ChecksSnapshotSchema = z.object({
 						}),
 					),
 					config: z.string().optional(),
-					stale: z.boolean().optional(),
 				})
 				.nullable(),
 		}),
@@ -296,12 +295,15 @@ export class HarnessModelsService {
 	/** Every kept check with its runtime and offered models, for the HARNESS_CHECKS row. */
 	snapshot(): ChecksSnapshot {
 		const agents: ChecksSnapshot["agents"] = {};
-		for (const [id, check] of this.checks)
+		for (const [id, check] of this.checks) {
+			// A stale list stays in memory only: an older build would read it as current.
+			const offered = this.offered.get(id);
 			agents[id] = {
 				check,
 				runtime: this.runtimes.get(id) ?? "",
-				offered: this.offered.get(id) ?? null,
+				offered: offered && !offered.stale ? offered : null,
 			};
+		}
 		return {
 			v: 1,
 			agents,

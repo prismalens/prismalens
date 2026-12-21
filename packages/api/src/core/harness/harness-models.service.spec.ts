@@ -92,7 +92,7 @@ describe("HarnessModelsService (#639)", () => {
 		expect(await service.configChanged("claude-code", [file])).toBe(false);
 	});
 
-	it("a stale list survives a snapshot round trip as stale", async () => {
+	it("saves no stale list, so a build that cannot read the mark never dispatches from it", async () => {
 		const file = join(dir, "settings.json");
 		writeFileSync(file, "{}");
 		service.remember("claude-code", [{ id: "sonnet", name: "Sonnet" }], await configStamp([file]));
@@ -100,8 +100,10 @@ describe("HarnessModelsService (#639)", () => {
 		writeFileSync(file, "{ }");
 		await service.configChanged("claude-code", [file]);
 		const back = new HarnessModelsService();
-		back.restore(service.snapshot(), () => "");
-		expect(back.modelsFor("claude-code").state).toBe("stale");
+		const saved = service.snapshot();
+		expect(saved.agents["claude-code"]?.offered).toBeNull();
+		back.restore(saved, () => "");
+		expect(back.modelsFor("claude-code").state).toBe("unknown");
 	});
 
 	it("keeps a list a probe published while the config files were being read", async () => {

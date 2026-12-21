@@ -14,6 +14,7 @@ import {
 import {
 	type AgentInstance,
 	type AxisSource,
+	choosableModels,
 	effectiveAccess,
 	type HarnessSetting,
 	type HarnessStatus,
@@ -180,15 +181,13 @@ export function defaultModel(
 	const preferred = preferredModel(
 		h.id as HarnessId,
 		{ ...h.checked, servedModel: own?.id ?? null },
-		h.models.source === "harness"
-			? h.models.entries.filter((e) => !isAgentDefault(e))
-			: [],
+		choosableModels(h.models).filter((e) => !isAgentDefault(e)),
 	);
 	if (preferred && preferred !== own?.id)
 		return { id: preferred, name: modelName(h, preferred) ?? preferred };
 	if (own) return own;
 	// A catalogue can label a model, but its first row is not the agent's default.
-	if (h.models.source !== "harness") return null;
+	if (!choosableModels(h.models).length) return null;
 	return firstModel(h);
 }
 

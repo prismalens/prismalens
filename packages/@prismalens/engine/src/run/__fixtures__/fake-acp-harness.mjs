@@ -22,7 +22,7 @@
 // FAKE_MODELS / FAKE_EFFORTS offer model and thought_level options that session/set_config_option
 // switches (FAKE_REFUSE_SET keeps the old value; FAKE_REJECT_SET answers with an RPC error instead);
 // FAKE_LEGACY_MODELS is the JSON `models` field session/new sends; session/set_model takes
-// any of its availableModels and refuses anything else;
+// any of its availableModels and refuses anything else (FAKE_LEGACY_TAKES_ANY=1 takes any id);
 // FAKE_MODEL_EFFORTS=<JSON {model: [effort]}> gives each listed model its own thought_level list;
 // FAKE_BOOLEAN_OPTION=<id> offers an on/off option, only to a client that declares
 // clientCapabilities.session.configOptions.boolean; FAKE_EXTRA_OPTIONS=<JSON array> is appended as is;
@@ -999,7 +999,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		const legacy = JSON.parse(process.env.FAKE_LEGACY_MODELS ?? "{}");
 		const ids = (legacy.availableModels ?? []).map((m) => m.modelId);
 		send(
-			ids.includes(msg.params?.modelId)
+			process.env.FAKE_LEGACY_TAKES_ANY || ids.includes(msg.params?.modelId)
 				? { jsonrpc: "2.0", id: msg.id, result: {} }
 				: {
 						jsonrpc: "2.0",

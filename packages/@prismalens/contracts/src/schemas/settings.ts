@@ -484,11 +484,23 @@ export function smallestModel(
 }
 
 /** The title model to suggest: only from the agent's own list; the bundled catalogue is a placeholder. */
-export function titleModelOf(models: {
+export function titleModelOf(models: ChoosableModels): string | null {
+	return smallestModel(choosableModels(models));
+}
+
+type ChoosableModels = {
 	source: "harness" | "catalogue";
+	state?: "unknown" | "empty" | "stale" | "confirmed";
 	entries: readonly { id: string; name: string }[];
-}): string | null {
-	return models.source === "harness" ? smallestModel(models.entries) : null;
+};
+
+/** The rows a model may be picked from unasked: the agent's own list, unless a config edit made it stale. */
+export function choosableModels<T extends ChoosableModels>(
+	models: T,
+): T["entries"] {
+	return models.source === "harness" && models.state !== "stale"
+		? models.entries
+		: [];
 }
 
 /**

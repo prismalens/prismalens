@@ -21,4 +21,8 @@ describe("titleModelOf", () => {
 	it("names none when the agent listed no models", () => {
 		expect(titleModelOf({ source: "harness", entries: [] })).toBeNull();
 	});
+
+	it("names none from a list a config edit made stale", () => {
+		expect(titleModelOf({ source: "harness", state: "stale", entries: small })).toBeNull();
+	});
 });

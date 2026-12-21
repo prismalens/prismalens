@@ -280,6 +280,37 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(readFileSync(join(runDir, "transcript.jsonl"), "utf8")).not.toContain("session/prompt");
 	});
 
+	it("refuses an unlisted legacy model itself, even when the agent would take it, before any prompt", async () => {
+		const legacy = JSON.stringify({ currentModelId: "test/served", availableModels: [{ modelId: "test/served" }] });
+		const { events, runDir } = await collect("ok", {
+			model: "test/absent",
+			modelSource: "operator",
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy, FAKE_LEGACY_TAKES_ANY: "1" },
+		});
+		expect(events.at(-1)).toMatchObject({
+			kind: "error",
+			message: "OpenCode would not switch to test/absent; it offered test/served",
+		});
+		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
+		expect(wire).not.toContain("session/set_model");
+		expect(wire).not.toContain("session/prompt");
+	});
+
+	it("opens on the legacy model it switched to when an effort is set after it", async () => {
+		const legacy = JSON.stringify({
+			currentModelId: "test/served",
+			availableModels: [{ modelId: "test/served" }, { modelId: "test/legacy" }],
+		});
+		const { events } = await collect("ok", {
+			model: "test/legacy",
+			modelSource: "operator",
+			effort: "high",
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy, FAKE_EFFORTS: "medium,high" },
+		});
+		expect(events.find((e) => e.kind === "session_config" && e.option === "effort")).toMatchObject({ value: "high", accepted: true });
+		expect(events.find((e) => e.kind === "session_opened")).toMatchObject({ model: "test/legacy" });
+	});
+
 	it("selects through the model config option when the legacy list is sent too", async () => {
 		const legacy = JSON.stringify({ currentModelId: "test/served", availableModels: [{ modelId: "test/served" }, { modelId: "test/asked" }] });
 		const { events, runDir } = await collect("ok", {
