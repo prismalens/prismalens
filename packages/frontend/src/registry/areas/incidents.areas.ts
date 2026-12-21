@@ -9,7 +9,6 @@ export const incidents = define.area({
 	roots: [
 		"packages/frontend/src/components/incidents",
 		"packages/frontend/src/components/ai",
-		"packages/api/src/modules/incidents",
 		"packages/api/src/modules/timeline",
 	],
 });
