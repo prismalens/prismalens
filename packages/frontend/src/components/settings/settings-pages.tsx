@@ -9,7 +9,6 @@ import type { SettingsTab } from "./settings-sections";
 
 export interface SettingsPageProps {
 	agent?: HarnessId;
-	source?: string;
 	add?: boolean;
 }
 
@@ -71,8 +70,14 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 		),
 	),
 	runs: page(() =>
-		import("./RunWorkspaceSettings").then((m) => () => (
-			<m.RunWorkspaceSettings />
+		Promise.all([
+			import("./RunWorkspaceSettings"),
+			import("./ServiceWorkspaceOverrides"),
+		]).then(([r, s]) => () => (
+			<>
+				<r.RunWorkspaceSettings />
+				<s.ServiceWorkspaceOverrides />
+			</>
 		)),
 	),
 	pullRequests: page(() =>
@@ -80,11 +85,6 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 	),
 	gitHosts: page(() =>
 		import("./GitHostsSettings").then((m) => m.GitHostsSettings),
-	),
-	sources: page(() =>
-		import("./SourcesSettings").then((m) => ({ source }: SettingsPageProps) => (
-			<m.SourcesSettings source={source} />
-		)),
 	),
 	notifications: page(() =>
 		import("./NotificationsSettings").then((m) => () => (
@@ -104,13 +104,6 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 		import("./AboutSettings").then((m) => () => <m.AboutSettings />),
 	),
 };
-
-/** Sources' header button, from the same lazy module as its page. */
-export const AddSourceButton = lazyPart(
-	() => import("./SourcesSettings").then((m) => m.AddSourceButton),
-	null,
-	{ now: true },
-);
 
 // A cold load starts the open page's code with the route's, not after its first render (#1130).
 if (typeof window !== "undefined" && location.pathname === "/settings") {

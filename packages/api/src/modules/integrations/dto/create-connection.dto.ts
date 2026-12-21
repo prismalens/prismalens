@@ -2,9 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	IsBoolean,
 	IsNotEmpty,
-	IsNumber,
 	IsObject,
 	IsOptional,
 	IsString,
@@ -51,24 +49,4 @@ export class CreateConnectionDto {
 	@IsOptional()
 	@IsObject()
 	connectionConfig?: Record<string, string>;
-}
-
-export class CreateServiceIntegrationDto {
-	@IsUUID()
-	serviceId!: string;
-
-	@IsUUID()
-	connectionId!: string;
-
-	@IsOptional()
-	@IsObject()
-	config?: Record<string, unknown>;
-
-	@IsOptional()
-	@IsNumber()
-	priority?: number;
-
-	@IsOptional()
-	@IsBoolean()
-	isEnabled?: boolean;
 }

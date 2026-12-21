@@ -51,18 +51,11 @@ import { SIDE_QUESTION } from "../threads/side-question.js";
 import { setAgentTitle } from "../threads/thread-titles.js";
 import { bearerOf, RunTokens } from "./run-tokens.js";
 import {
-	listRunbooks,
-	type RunbookEntry,
-	type RunbookRepo,
-	readRunbook,
-} from "./runbooks.js";
-import {
 	type AsksData,
 	type AttachmentItem,
 	BROWSER_HOST,
 	BROWSER_TOOLS,
 	type BrowserData,
-	type ChangeItem,
 	CRON_JOBS,
 	type CronData,
 	type GatewayToolData,
@@ -83,10 +76,6 @@ import {
 /** The route, under the global `api` prefix: one path per run. */
 export const GATEWAY_ROUTE = "mcp/runs/:runId";
 
-const RUNBOOKS_SETTING = "sources.runbooks.enabled";
-/** What the pre-run index reads: the first repos, one at a time, and the first entries (#848). */
-const INDEX_REPOS = 5;
-const INDEX_ENTRIES = 50;
 /** What `pl_thread_read` returns of an unfinished thread, and the rows it looks through for it (#848). */
 const THREAD_STEPS = 20;
 const THREAD_STEP_ROWS = 60;
@@ -111,25 +100,10 @@ function parseWith<T>(
 	}
 }
 
-/** The environment and version a change event's metadata names. */
-function changeFacts(metadata: string | null): {
-	environment: string | null;
-	version: string | null;
-} {
-	const meta = safeParseJsonObject(metadata) ?? {};
-	const env = meta.environment ?? meta.env;
-	return {
-		environment: typeof env === "string" ? env : null,
-		version: typeof meta.version === "string" ? meta.version : null,
-	};
-}
-
 /** A run's records: its incident, else its project, and the services in play (#1020). */
 interface RecordScope {
 	incident: {
 		id: string;
-		number: number;
-		triggeredAt: Date;
 		serviceId: string | null;
 	} | null;
 	repositoryId: string | null;
@@ -203,12 +177,6 @@ function inScope(
 		(!!row.serviceId && ids.includes(row.serviceId)) ||
 		(!!row.incident?.serviceId && ids.includes(row.incident.serviceId))
 	);
-}
-
-export interface RunbookIndex {
-	entries: RunbookEntry[];
-	/** Why the scan did not run, when it did not. */
-	skipped?: string;
 }
 
 const logger = new Logger({ context: "Gateway" });
@@ -764,20 +732,6 @@ export class GatewayService {
 					error: "PrismaLens cannot ask the user here.",
 				},
 		},
-		runbooks: {
-			list: async (runId, service) =>
-				(await this.runbooksEnabled())
-					? listRunbooks(await this.runbookRepos(runId), { service })
-					: [],
-			read: async (runId, path, service) =>
-				(await this.runbooksEnabled())
-					? readRunbook(await this.runbookRepos(runId), path, service)
-					: {
-							ok: false,
-							error: "Runbook discovery is turned off in PrismaLens.",
-							disabled: true,
-						},
-		},
 		threads: {
 			list: (q) => this.listThreads(q),
 			read: (runId, threadId, page) => this.readThread(runId, threadId, page),
@@ -786,10 +740,6 @@ export class GatewayService {
 		citations: {
 			turn: (runId, threadId, key) =>
 				new Citations(this.prisma).turn(runId, threadId, key),
-		},
-		incidentRecord: {
-			scope: (runId) => this.changeScope(runId),
-			changes: (q) => this.changesIn(q),
 		},
 		service: (name) => this.serviceView(name),
 		runStatus: (runId) => this.runStatus(runId),
@@ -865,54 +815,6 @@ export class GatewayService {
 		},
 	};
 
-	/** The pre-run index of the run's runbooks: titles and paths only, never their text. */
-	async runbookIndex(
-		runId: string,
-		signal?: AbortSignal,
-	): Promise<RunbookIndex> {
-		signal?.throwIfAborted();
-		if (!(await this.runbooksEnabled()))
-			return { entries: [], skipped: "runbook discovery is turned off" };
-		signal?.throwIfAborted();
-		const repos = (await this.runbookRepos(runId)).slice(0, INDEX_REPOS);
-		return {
-			entries: await listRunbooks(repos, {
-				limit: INDEX_ENTRIES,
-				...(signal ? { signal } : {}),
-			}),
-		};
-	}
-
-	/** On unless the operator switched it off. */
-	async runbooksEnabled(): Promise<boolean> {
-		const row = await this.prisma.setting.findUnique({
-			where: { key: RUNBOOKS_SETTING },
-			select: { value: true },
-		});
-		return row?.value !== "false";
-	}
-
-	/** The repos the run recorded, each at the commit it saw. */
-	private async runbookRepos(runId: string): Promise<RunbookRepo[]> {
-		const ws = await this.workspaceOf(runId);
-		const project = !!(await this.scopeOf(runId))?.repositoryId;
-		return (ws?.repos ?? []).flatMap((r) => {
-			// A project thread's repos name no service (#1020): its runbooks go by the repo's name.
-			const services = r.services.length ? r.services : project ? [r.name] : [];
-			return services.length
-				? [
-						{
-							name: r.name,
-							dir: r.dir,
-							head: r.head,
-							subPath: r.subPath,
-							services,
-						},
-					]
-				: [];
-		});
-	}
-
 	private async workspaceOf(runId: string): Promise<RunWorkspace | null> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: runId },
@@ -953,8 +855,6 @@ export class GatewayService {
 				incident: {
 					select: {
 						id: true,
-						number: true,
-						triggeredAt: true,
 						serviceId: true,
 					},
 				},
@@ -1299,72 +1199,6 @@ export class GatewayService {
 			.slice(0, THREAD_STEPS)
 			.reverse();
 		return { ...head, report: null, steps, error: row.error };
-	}
-
-	private async changeScope(runId: string): Promise<{
-		number?: number;
-		triggeredAt?: string;
-		services: string[];
-	} | null> {
-		const scope = await this.scopeOf(runId);
-		if (!scope) return null;
-		const { incident, serviceIds: ids } = scope;
-		const services = ids.length
-			? await this.prisma.service.findMany({
-					where: { id: { in: ids } },
-					select: { name: true },
-					orderBy: { name: "asc" },
-				})
-			: [];
-		const names = services.map((s) => s.name);
-		return incident
-			? {
-					number: incident.number,
-					triggeredAt: incident.triggeredAt.toISOString(),
-					services: names,
-				}
-			: { services: names };
-	}
-
-	private async changesIn(q: {
-		services: string[];
-		from: string;
-		to: string;
-		limit: number;
-	}): Promise<{ unknown: string[]; changes: ChangeItem[] }> {
-		const found = await this.prisma.service.findMany({
-			where: { name: { in: q.services } },
-			select: { id: true, name: true },
-		});
-		const unknown = q.services.filter((n) => !found.some((s) => s.name === n));
-		if (unknown.length) return { unknown, changes: [] };
-		const rows = await this.prisma.changeEvent.findMany({
-			where: {
-				serviceId: { in: found.map((s) => s.id) },
-				timestamp: { gte: new Date(q.from), lte: new Date(q.to) },
-			},
-			orderBy: { timestamp: "desc" },
-			take: q.limit,
-			select: {
-				type: true,
-				source: true,
-				timestamp: true,
-				description: true,
-				metadata: true,
-				service: { select: { name: true } },
-			},
-		});
-		return {
-			unknown: [],
-			changes: rows.map((c) => ({
-				type: c.type,
-				source: c.source,
-				at: c.timestamp.toISOString(),
-				service: c.service?.name ?? null,
-				description: c.description,
-				...changeFacts(c.metadata),
-			})),
-		};
 	}
 
 	private async serviceView(name: string): Promise<ServiceView | null> {

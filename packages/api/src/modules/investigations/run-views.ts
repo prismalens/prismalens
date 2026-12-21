@@ -209,35 +209,6 @@ async function listLevel(
 
 type Run = (args: string[]) => ReturnType<typeof gitIn>;
 
-async function isAncestor(git: Run, a: string, b: string) {
-	try {
-		await git(["merge-base", "--is-ancestor", a, b]);
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-/** A webhook may record a short or uppercase sha; an ambiguous or unknown one resolves to null. */
-async function fullCommitId(
-	git: Run,
-	recorded: string,
-): Promise<string | null> {
-	if (!/^[0-9a-f]{4,64}$/i.test(recorded)) return null;
-	try {
-		const { stdout } = await git([
-			"rev-parse",
-			"--verify",
-			"--quiet",
-			`${recorded.toLowerCase()}^{commit}`,
-		]);
-		const sha = stdout.trim();
-		return CommitShaSchema.safeParse(sha).success ? sha : null;
-	} catch {
-		return null;
-	}
-}
-
 async function tagAt(git: Run, sha: string): Promise<string | null> {
 	const { stdout } = await git([
 		"tag",
@@ -255,19 +226,17 @@ async function kindOf(git: Run, sha: string) {
 
 /**
  * The pair the panel may diff, recorded at run start (#973 OBJ-001/002):
- * the newest recorded deployment in the head's history against the one
- * before it; else the newest tag against the tag before it; else the head
- * against its first parent. Each end keeps the word for what it is.
+ * the head's newest tag against the tag before it; else the head against its
+ * first parent. Each end keeps the word for what it is.
  */
 export async function compareFor(
 	dir: string,
 	repo: string,
 	head: string,
-	deployments: { sha: string; name: string | null }[],
 	signal?: AbortSignal,
 ): Promise<RunComparison | null> {
 	try {
-		return await pairFor(dir, repo, head, deployments, signal);
+		return await pairFor(dir, repo, head, signal);
 	} catch (error) {
 		// Out of time or cancelled: the run goes on without a comparison (#975 OBJ-014).
 		if (signal?.aborted) return null;
@@ -279,7 +248,6 @@ async function pairFor(
 	dir: string,
 	repo: string,
 	head: string,
-	deployments: { sha: string; name: string | null }[],
 	signal?: AbortSignal,
 ): Promise<RunComparison | null> {
 	signal?.throwIfAborted();
@@ -288,27 +256,6 @@ async function pairFor(
 		Number(
 			(await git(["rev-list", "--count", `${base}..${tip}`])).stdout.trim(),
 		);
-	const known: { sha: string; name: string | null }[] = [];
-	for (const recorded of deployments) {
-		const sha = await fullCommitId(git, recorded.sha);
-		if (!sha || known.some((k) => k.sha === sha)) continue;
-		if (await isAncestor(git, sha, known[0]?.sha ?? head))
-			known.push({ sha, name: recorded.name });
-		if (known.length === 2) break;
-	}
-	const [tip, prev] = known;
-	if (tip && prev && tip.sha !== prev.sha)
-		return {
-			repo,
-			head: tip.sha,
-			headKind: "deployment",
-			headName: tip.name,
-			base: prev.sha,
-			baseKind: "deployment",
-			baseName: prev.name,
-			between: await between(prev.sha, tip.sha),
-		};
-
 	const tag = await tagAt(git, head);
 	if (tag) {
 		try {

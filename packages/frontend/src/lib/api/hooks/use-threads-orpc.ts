@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * Project, service and no-subject threads (#1020).
+ * Project and no-subject threads (#1020).
  */
 import type {
 	ThreadAsks,
@@ -35,14 +35,11 @@ export const threadKeys = {
 	lists: () => orpc.threads.list.key(),
 };
 
-/** A project's or a service's own threads, newest first. */
-export function useThreads(params: {
-	repositoryId?: string;
-	serviceId?: string;
-}) {
+/** A project's own threads, newest first. */
+export function useThreads(params: { repositoryId?: string }) {
 	return useQuery({
 		...orpc.threads.list.queryOptions({ input: { ...params, limit: 50 } }),
-		enabled: !!(params.repositoryId || params.serviceId),
+		enabled: !!params.repositoryId,
 	});
 }
 

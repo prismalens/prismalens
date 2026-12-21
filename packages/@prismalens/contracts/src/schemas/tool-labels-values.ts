@@ -96,10 +96,6 @@ export const PL_TOOL_FACES = {
 		kind: "schedule",
 		label: { step: "Deleted a scheduled prompt" },
 	},
-	pl_changes_list: {
-		kind: "lookup",
-		label: { step: "Listed recent changes" },
-	},
 	pl_propose_action: {
 		kind: "ask",
 		label: { step: "Proposed a change" },
@@ -131,19 +127,6 @@ export const PL_TOOL_FACES = {
 	pl_run_status: {
 		kind: "lookup",
 		label: { step: "Checked the run" },
-	},
-	pl_runbooks_list: {
-		kind: "lookup",
-		label: { step: "Listed runbooks" },
-	},
-	pl_runbooks_read: {
-		kind: "lookup",
-		label: {
-			step: "Read a runbook",
-			ask: "Read the runbooks",
-			running: "Reading runbook",
-			done: "Read runbook",
-		},
 	},
 	pl_service_get: {
 		kind: "lookup",

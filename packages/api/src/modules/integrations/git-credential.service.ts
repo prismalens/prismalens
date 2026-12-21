@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { CODE_HOSTS, codeHostOrder } from "@prismalens/config/code-hosts";
 import type { GitHostView } from "@prismalens/contracts/schemas";
 import { isLegacyTemplateId } from "@prismalens/integrations";
@@ -164,9 +164,8 @@ export class GitCredentialService {
 	>();
 
 	async projectAccess(id: string) {
-		const repo = await this.prisma.repository.findUniqueOrThrow({
-			where: { id },
-		});
+		const repo = await this.prisma.repository.findUnique({ where: { id } });
+		if (!repo) throw new NotFoundException("Project not found");
 		return (
 			await this.checkAccess(
 				{
@@ -917,7 +916,7 @@ export class GitCredentialService {
 					};
 				const why = expired(picked)
 					? `expired on ${formatDay(picked.tokenExpiresAt as Date)}`
-					: `in error: ${shownError(picked.lastErrorMessage, { git: picked }) ?? picked.status}`;
+					: `in error: ${shownError(picked.lastErrorMessage, picked) ?? picked.status}`;
 				const message = `Pinned token ${picked.label} is ${why}; replace it or set Auto.`;
 				if (mode === "use")
 					throw new GitFailure(
@@ -978,8 +977,8 @@ export class GitCredentialService {
 				passedOver: new GitFailure(
 					"token-expired",
 					only.tokenExpiresAt
-						? `Token "${only.label}" expired on ${formatDay(only.tokenExpiresAt)}. Replace it in Settings → Sources.`
-						: `Token "${only.label}" has expired. Replace it in Settings → Sources.`,
+						? `Token "${only.label}" expired on ${formatDay(only.tokenExpiresAt)}. Replace it in Settings → Git hosts.`
+						: `Token "${only.label}" has expired. Replace it in Settings → Git hosts.`,
 					"replace-token",
 				),
 				display: {

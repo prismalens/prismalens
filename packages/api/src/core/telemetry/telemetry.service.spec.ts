@@ -913,7 +913,7 @@ describe("buckets and classes", () => {
 		expect(integrationKindFor("github-token")).toBe("github");
 		expect(integrationKindFor("git-host-token", "github.com")).toBe("github");
 		expect(integrationKindFor("git-host-token", "gitlab.com")).toBe("other");
-		expect(integrationKindFor("render")).toBe("render");
+		expect(integrationKindFor("slack")).toBe("slack");
 		expect(integrationKindFor("slack-webhook")).toBe("slack");
 		expect(integrationKindFor("some-vendor-nobody-shipped")).toBe("other");
 	});

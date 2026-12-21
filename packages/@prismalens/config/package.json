@@ -49,10 +49,6 @@
 			"types": "./dist/mcp.d.ts",
 			"import": "./dist/mcp.js"
 		},
-		"./integrations": {
-			"types": "./dist/integrations.d.ts",
-			"import": "./dist/integrations.js"
-		},
 		"./investigation": {
 			"types": "./dist/investigation.d.ts",
 			"import": "./dist/investigation.js"

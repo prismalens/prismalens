@@ -11,6 +11,7 @@ import {
 } from "@nestjs/common";
 import { ACCESS_LEVELS, type AccessLevel } from "@prismalens/config/harness";
 import {
+	type CanonicalEvent,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	REWIND_BLOCK_WORDS,
@@ -28,9 +29,11 @@ import {
 	type ThreadMessageMode,
 	type ThreadNodeState,
 	type ThreadStopReason,
+	type ThreadTreeSettings,
 } from "@prismalens/contracts";
 import type {
 	Investigation,
+	Prisma,
 	ThreadMessage as ThreadMessageRow,
 } from "@prismalens/database";
 import {
@@ -81,6 +84,24 @@ const MESSAGE_BATCH = 100;
 const WAKE_GAP_MS = 60_000;
 /** Refused reopens of an idle receiver before its message waits for the receiver's next run. */
 const REOPEN_TRIES = 30;
+/** Turns that may end without reading one message before it waits for the receiver's next run. */
+const UNREAD_TRIES = 3;
+
+interface CapDb {
+	investigation: {
+		count(a: { where: Prisma.InvestigationWhereInput }): Promise<number>;
+	};
+	threadMessage: {
+		count(a: { where: Prisma.ThreadMessageWhereInput }): Promise<number>;
+	};
+}
+
+/** A cap refused a start inside its transaction, which rolls it back. */
+class StartRefused extends Error {
+	constructor(readonly failure: Failure) {
+		super(failure.failure.message);
+	}
+}
 
 export type WorkspaceKind =
 	"new_from_parent" | "new_from_ref" | "same_project_fresh";
@@ -260,6 +281,8 @@ export class ThreadTreeService
 	private readonly putOff = new PutOff();
 	/** Refused or failed reopens per message; past REOPEN_TRIES it waits for a running receiver. */
 	private readonly refused = new Map<string, number>();
+	/** Turns that ended without reading a message they had taken, per message. */
+	private readonly unread = new Map<string, number>();
 	private draining: Promise<void> = Promise.resolve();
 	/** Set by the gateway binding; until then only linked threads are readable. */
 	canRead: CanRead = (a, b) => this.linked(a, b);
@@ -284,6 +307,7 @@ export class ThreadTreeService
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.((id) => this.statusLine(id));
+		investigations.onEventsAppended((id, events) => this.takeBack(id, events));
 		actions.register("pl_thread_start", {
 			check: (caller) => this.startRefusal(caller),
 			run: (caller, args, actionId) =>
@@ -686,7 +710,16 @@ export class ThreadTreeService
 				"This project is a plain folder with no git, so a new thread would work in the same folder as this one.",
 				"Do the work in this thread, or tell the user that Start git on the project gives each thread its own worktree.",
 			);
-		const mine = await this.prisma.investigation.count({
+		return this.startCaps(this.prisma, callerId, s);
+	}
+
+	/** The three caps on a start. Counted again in the start's own transaction, where no other write can land between. */
+	private async startCaps(
+		db: CapDb,
+		callerId: string,
+		s: ThreadTreeSettings,
+	): Promise<Failure | null> {
+		const mine = await db.investigation.count({
 			where: { parentId: callerId, ...AGENT_ROLE, status: { in: LIVE } },
 		});
 		if (mine >= s.children)
@@ -695,7 +728,7 @@ export class ThreadTreeService
 				`This thread already has ${mine} running threads it started, the cap.`,
 				"Wait for one to finish or cancel one; the cap is Settings → Agent-started threads → At once per starter.",
 			);
-		const live = await this.prisma.investigation.count({
+		const live = await db.investigation.count({
 			where: { ...AGENT_STARTED, status: { in: LIVE } },
 		});
 		if (live >= s.perTree)
@@ -704,17 +737,17 @@ export class ThreadTreeService
 				`Agents already have ${live} threads running, the cap.`,
 				"Wait for one to finish; the cap is Settings → Agent-started threads → At once in total.",
 			);
-		return this.turnsToday(s.turnsPerDay);
+		return this.turnsToday(db, s.turnsPerDay);
 	}
 
 	/** Settings → Agent-started threads → A day: starts and delivered-or-queued messages in 24 hours. */
-	private async turnsToday(limit: number): Promise<Failure | null> {
+	private async turnsToday(db: CapDb, limit: number): Promise<Failure | null> {
 		const since = new Date(clock.now() - DAY_MS);
 		const [starts, messages] = await Promise.all([
-			this.prisma.investigation.count({
+			db.investigation.count({
 				where: { ...AGENT_STARTED, createdAt: { gte: since } },
 			}),
-			this.prisma.threadMessage.count({
+			db.threadMessage.count({
 				where: {
 					createdAt: { gte: since },
 					state: { not: "held" },
@@ -820,31 +853,43 @@ export class ThreadTreeService
 				args.model ??
 				(use && agent === use.harness ? use.model : undefined) ??
 				(agent === starter.harness ? starter.model : undefined);
-			const started = await this.threads.start(
-				{
-					subject,
-					text: firstPrompt(caller, args.brief),
-					accessLevel: access,
-					...(agent ? { harness: agent as never } : {}),
-					...(model ? { model } : {}),
-					...((args.effort ?? starter.effort)
-						? { effort: args.effort ?? starter.effort }
-						: {}),
-				},
-				{
-					parentId: callerId,
-					rootId: this.chainOf(caller),
-					role: null,
-					depth: caller.depth + 1,
-					title: args.title,
-					actionId,
-					...(pins
-						? {
-								at: (r) => (typeof pins === "string" ? pins : pins.get(r.url)),
-							}
-						: {}),
-				},
-			);
+			const s = await this.settings.get();
+			let started: Awaited<ReturnType<ThreadsService["start"]>>;
+			try {
+				started = await this.threads.start(
+					{
+						subject,
+						text: firstPrompt(caller, args.brief),
+						accessLevel: access,
+						...(agent ? { harness: agent as never } : {}),
+						...(model ? { model } : {}),
+						...((args.effort ?? starter.effort)
+							? { effort: args.effort ?? starter.effort }
+							: {}),
+					},
+					{
+						parentId: callerId,
+						rootId: this.chainOf(caller),
+						role: null,
+						depth: caller.depth + 1,
+						title: args.title,
+						actionId,
+						admit: async (tx) => {
+							const refused = await this.startCaps(tx, callerId, s);
+							if (refused) throw new StartRefused(refused);
+						},
+						...(pins
+							? {
+									at: (r) =>
+										typeof pins === "string" ? pins : pins.get(r.url),
+								}
+							: {}),
+					},
+				);
+			} catch (e) {
+				if (e instanceof StartRefused) return e.failure;
+				throw e;
+			}
 			startedId = started.investigationId;
 			queued = started.queued;
 			const made = (await this.row(startedId)) as Row;
@@ -895,36 +940,37 @@ export class ThreadTreeService
 				`No thread "${args.to}" that this thread can read.`,
 				"Pass a link from pl_thread_list, or `starter`.",
 			);
-		const seen = await this.prisma.threadMessage.findUnique({
-			where: {
-				fromId_requestId: { fromId: callerId, requestId: args.requestId },
-			},
-		});
-		if (seen) return this.sent(seen, to);
-		if (isSettled(to))
-			return fail(
-				"invalid_input",
-				`${threadLink(to)} is settled; a message would stay unread.`,
-				"Tell the user instead, or start a new thread.",
-			);
 		const s = await this.settings.get();
-		const today = await this.turnsToday(s.turnsPerDay);
-		if (today) return today;
-		const since = new Date(clock.now() - DAY_MS);
-		const pair = await this.prisma.threadMessage.count({
-			where: {
-				createdAt: { gte: since },
-				type: { not: NOTICE },
-				OR: [
-					{ fromId: callerId, toId: to.id },
-					{ fromId: to.id, toId: callerId },
-				],
-			},
-		});
-		const held = pair >= s.pairPerDay;
-		let message: ThreadMessageRow;
-		try {
-			message = await this.prisma.threadMessage.create({
+		// Counted and written in one transaction, so two sends at a cap admit only one.
+		const wrote = await this.prisma.$transaction(async (tx) => {
+			const seen = await tx.threadMessage.findUnique({
+				where: {
+					fromId_requestId: { fromId: callerId, requestId: args.requestId },
+				},
+			});
+			if (seen) return { seen };
+			if (isSettled(to))
+				return {
+					refused: fail(
+						"invalid_input",
+						`${threadLink(to)} is settled; a message would stay unread.`,
+						"Tell the user instead, or start a new thread.",
+					),
+				};
+			const refused = await this.turnsToday(tx, s.turnsPerDay);
+			if (refused) return { refused };
+			const pair = await tx.threadMessage.count({
+				where: {
+					createdAt: { gte: new Date(clock.now() - DAY_MS) },
+					type: { not: NOTICE },
+					OR: [
+						{ fromId: callerId, toId: to.id },
+						{ fromId: to.id, toId: callerId },
+					],
+				},
+			});
+			const held = pair >= s.pairPerDay;
+			const message = await tx.threadMessage.create({
 				data: {
 					rootId: this.chainOf(self),
 					fromId: callerId,
@@ -936,15 +982,11 @@ export class ThreadTreeService
 					...(held ? { state: "held" } : {}),
 				},
 			});
-		} catch (e) {
-			if (!isDuplicate(e)) throw e;
-			const again = await this.prisma.threadMessage.findUniqueOrThrow({
-				where: {
-					fromId_requestId: { fromId: callerId, requestId: args.requestId },
-				},
-			});
-			return this.sent(again, to);
-		}
+			return { message, held, pair };
+		});
+		if ("seen" in wrote) return this.sent(wrote.seen, to);
+		if ("refused" in wrote) return wrote.refused;
+		const { message, held, pair } = wrote;
 		const sentEvent = {
 			kind: "thread_message",
 			direction: "sent",
@@ -1108,6 +1150,54 @@ export class ThreadTreeService
 		}
 	}
 
+	/**
+	 * A turn takes a message before its agent reads it; one that ended first records it not
+	 * delivered. It is queued again, and reopens the receiver unless the user stopped that turn.
+	 */
+	private async takeBack(
+		threadId: string,
+		events: CanonicalEvent[],
+	): Promise<void> {
+		const ids = new Set<string>();
+		for (const e of events) {
+			if (e.kind !== "operator_message") continue;
+			for (const id of [e.messageId, ...(e.delivers ?? [])]) {
+				if (!id) continue;
+				if (e.delivered) {
+					ids.delete(id);
+					this.unread.delete(id);
+				} else ids.add(id);
+			}
+		}
+		if (!ids.size) return;
+		const rows = await this.prisma.threadMessage.findMany({
+			where: {
+				id: { in: [...ids] },
+				toId: threadId,
+				state: "delivered",
+				// A notice has no try limit, so a starter that keeps failing would be woken for it forever.
+				type: { not: NOTICE },
+			},
+			select: { id: true },
+		});
+		if (!rows.length) return;
+		const receiver = await this.prisma.investigation.findUnique({
+			where: { id: threadId },
+			select: { status: true, stopRequestedAt: true },
+		});
+		const stopped =
+			receiver?.status === "cancelled" || !!receiver?.stopRequestedAt;
+		for (const { id } of rows) {
+			const tries = (this.unread.get(id) ?? 0) + 1;
+			this.unread.set(id, tries);
+			if (stopped || tries >= UNREAD_TRIES) this.refused.set(id, REOPEN_TRIES);
+		}
+		await this.prisma.threadMessage.updateMany({
+			where: { id: { in: rows.map((r) => r.id) }, state: "delivered" },
+			data: { state: "queued" },
+		});
+	}
+
 	private async deliverMessage(m: ThreadMessageRow): Promise<"refused" | void> {
 		const text = await treeMessageText(this.prisma, m);
 		// A limit's resume may have carried it since this pass read it.
@@ -1123,7 +1213,8 @@ export class ThreadTreeService
 		});
 		if (got.state !== "delivered") {
 			this.putOff.defer(m.id);
-			if (got.state === "later") this.refuse(m.id);
+			// A busy or starting receiver refused nothing: the message waits for it however long that takes.
+			if (got.state === "later" && got.refused) this.refuse(m.id);
 			return got.state === "later" && got.refused ? "refused" : undefined;
 		}
 		this.refused.delete(m.id);
@@ -1131,6 +1222,8 @@ export class ThreadTreeService
 			where: { id: m.id, state: "queued" },
 			data: { state: "delivered", deliveredAt: clock.date() },
 		});
+		// Delivered again after a turn left it unread: the receiver's record of its arrival stands.
+		if (m.deliveredAt) return;
 		const from = await this.row(m.fromId);
 		if (!from) return;
 		await this.io.record(m.toId, {

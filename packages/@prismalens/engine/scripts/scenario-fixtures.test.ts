@@ -168,6 +168,51 @@ describe("the scripted admission", () => {
 	});
 });
 
+describe("the scripted gateway-read row", () => {
+	const ID = "00000000-0000-4000-8000-0000000000d1";
+	const direct = (name: string, args: object) => ({ name, args });
+	const viaCall = (name: string, args: object) => ({
+		name: "pl_tools_call",
+		args: { name, arguments: args },
+	});
+
+	it.each([
+		["both listed", ["pl_run_status", "pl_attachment_read"], direct, direct],
+		["only the status listed", ["pl_run_status", "pl_tools_call"], direct, viaCall],
+		["only the attachment listed", ["pl_attachment_read", "pl_tools_call"], viaCall, direct],
+		["neither listed", ["pl_tools_call"], viaCall, viaCall],
+	])("reads the status, then the attachment, with %s", async (_name, offered, status, attachment) => {
+		const model = await startScriptedModel("opencode");
+		const messages: unknown[] = [{ role: "user", content: "[row:gateway-read]" }];
+		const reply = async () => {
+			const response = await fetch(model.openaiBaseUrl + "/chat/completions", {
+				method: "POST",
+				headers: { authorization: `Bearer ${SCRIPTED_KEY}`, "content-type": "application/json" },
+				body: JSON.stringify({
+					model: "scripted",
+					messages,
+					tools: ["bash", ...offered].map((name) => ({ type: "function", function: { name } })),
+				}),
+			});
+			if (!response.ok) throw new Error(await response.text());
+			return (await response.json()).choices[0].message;
+		};
+		const step = async (result: string) => {
+			const message = await reply();
+			const call = message.tool_calls[0];
+			messages.push(message, { role: "tool", tool_call_id: call.id, content: result });
+			return { name: call.function.name, args: JSON.parse(call.function.arguments) };
+		};
+		try {
+			expect(await step("ScenarioRepo")).toEqual(status("pl_run_status", {}));
+			expect(await step("ScenarioAttachmentText")).toEqual(attachment("pl_attachment_read", { id: ID }));
+			expect((await reply()).content).toBe("SCENARIO-OK");
+		} finally {
+			await model.close();
+		}
+	});
+});
+
 describe("the scripted Codex review", () => {
 	const prefixes = [
 		"The following is the Codex agent history whose request action you are assessing.",
@@ -311,7 +356,6 @@ describe("the behaviour matrix is well formed (#914)", () => {
 				"gateway-thread-list",
 				"gateway-thread-read",
 				"gateway-service-get",
-				"gateway-changes-list",
 				"gateway-run-status",
 				"gateway-report-validate",
 				"gateway-attachments-list",

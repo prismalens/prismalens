@@ -13,7 +13,6 @@ import {
 	MessageSquare,
 	MessageSquareText,
 	Moon,
-	Server,
 	SquarePen,
 	Sun,
 } from "lucide-react";
@@ -56,7 +55,7 @@ import {
 import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { useNow } from "@/hooks/use-now";
 import { toast } from "@/hooks/use-toast";
-import { useRepositories, useServices } from "@/lib/api/hooks";
+import { useRepositories } from "@/lib/api/hooks";
 import {
 	useSettleThread,
 	useThreadAskState,
@@ -173,7 +172,6 @@ export function Palette({
 		limit: 100,
 		enabled: on("projects") && (!!typed || tab === "projects"),
 	});
-	const services = useServices({ limit: 100 });
 	const settle = useSettleThread();
 	const named = (label: string) => !q || label.toLowerCase().includes(q);
 
@@ -272,23 +270,6 @@ export function Palette({
 					testId: "thread-search-project",
 				}),
 			),
-		...(q
-			? (services.data?.data ?? [])
-					.filter((sv) => named(`${sv.displayName ?? ""} ${sv.name}`))
-					.slice(0, 6)
-					.map(
-						(sv): Item => ({
-							key: `service-${sv.id}`,
-							tab: "projects",
-							label: sv.displayName || sv.name,
-							sub: "Service",
-							icon: Server,
-							run: () =>
-								void navigate({ to: "/services/$id", params: { id: sv.id } }),
-							testId: "thread-search-service",
-						}),
-					)
-			: []),
 		...(q || tab === "schedules" ? (schedules.data?.schedules ?? []) : [])
 			.filter((s) => named(s.name))
 			.slice(0, 8)

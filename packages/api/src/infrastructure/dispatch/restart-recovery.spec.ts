@@ -80,7 +80,6 @@ const facts = (over: Partial<RestartFacts> = {}): RestartFacts => ({
 	turn: "report",
 	deniedAsks: [],
 	workspace: [{ repo: null, state: "as-was", head: "4f1c2ab9d0" }],
-	snapshot: "available",
 	...over,
 });
 
@@ -99,7 +98,6 @@ describe("composeRestartMessage (#981)", () => {
 					{ repo: "web", state: "moved", head: "aaaaaaa1", recorded: "bbbbbbb2" },
 					{ repo: "infra", state: "rebuilt", head: "ccccccc3" },
 				],
-				snapshot: "unavailable",
 			}),
 		);
 		expect(text).toContain(
@@ -107,7 +105,6 @@ describe("composeRestartMessage (#981)", () => {
 		);
 		expect(text).toContain("Your workspace for web is at commit aaaaaaa, not bbbbbbb as recorded.");
 		expect(text).toContain("changes you made to its files before the stop are gone.");
-		expect(text).toContain("The pre-run evidence snapshot is unavailable.");
 	});
 
 	it("an interrupted answer is told the question, and a denied ask may be asked again", () => {

@@ -7,7 +7,7 @@
 // kept log tail and review threads on a file the thread changed, plus schedules with run history
 // and a run held by a usage limit. The PR's host data is recorded: nothing calls a git host.
 // #1176 adds a head commit on the PR's branch, usage, sub-agents and the PRs #413 and #414;
-// the project stores one script and an incident has a run.
+// the project stores one script and a separate chat has a PR.
 //   PRISMALENS_HOME=<server's workspace> pnpm --filter @prismalens/api fixture:pr-checks --url http://127.0.0.1:3311 [--remote]
 import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -49,7 +49,6 @@ async function clear(): Promise<void> {
 	await prisma.investigation.deleteMany({
 		where: { id: { in: threads.map((t) => t.id) } },
 	});
-	await prisma.incident.deleteMany({ where: { title: INCIDENT_TITLE } });
 	await prisma.schedule.deleteMany({
 		where: { brief: { endsWith: BRIEF_END } },
 	});
@@ -568,19 +567,14 @@ async function sessionLanes(id: string): Promise<void> {
 		});
 }
 
-const INCIDENT_TITLE = "Checkout 502s after the orders index was dropped";
-
-/** A thread an incident started, with a PR for the fix-thread preview. */
-async function incidentPrThread(api: Api): Promise<string> {
-	const incident = await api<{ id: string }>("/incidents", {
-		method: "POST",
-		body: { title: INCIDENT_TITLE, tags: ["chat"] },
-	});
+/** A standalone chat with a PR for the fix-thread preview. */
+async function standalonePrThread(api: Api): Promise<string> {
 	const { investigationId: id } = await api<{ investigationId: string }>(
-		`/incidents/${incident.id}/chat`,
+		"/threads",
 		{
 			method: "POST",
 			body: {
+				subject: { kind: "none" },
 				text: "Why are checkouts failing: the orders list got slow after the last migration.",
 				harness: "claude-code",
 			},
@@ -593,7 +587,10 @@ async function incidentPrThread(api: Api): Promise<string> {
 	}
 	await prisma.investigation.update({
 		where: { id },
-		data: { triggerReason: MARK },
+		data: {
+			triggerReason: MARK,
+			title: "Checkout 502s after the orders index was dropped",
+		},
 	});
 	await attachPr(id, {
 		number: 418,
@@ -715,7 +712,7 @@ export async function fixture(): Promise<void> {
 	await clear();
 	const api = await connect(url);
 	const thread = await prThread(api, workspace);
-	const incidentThread = await incidentPrThread(api);
+	const standaloneThread = await standalonePrThread(api);
 	const watch = await schedule("Watch checkout", "0 9 * * 1-5", [
 		{
 			hoursAgo: 72,
@@ -751,7 +748,7 @@ export async function fixture(): Promise<void> {
 		{ hoursAgo: 0.5, status: "failed", limited: true },
 	]);
 	console.log(`fixture: thread /threads/${thread}`);
-	console.log(`fixture: incident thread /threads/${incidentThread}`);
+	console.log(`fixture: standalone thread /threads/${standaloneThread}`);
 	console.log(
 		`fixture: schedules /schedules/${watch} and /schedules/${digest}`,
 	);

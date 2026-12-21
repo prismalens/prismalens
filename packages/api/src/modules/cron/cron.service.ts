@@ -153,44 +153,48 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				code: "disabled",
 				next: "Ask the user to keep this running.",
 			};
-		const count = await this.prisma.cronJob.count({
-			where: { investigationId: threadId },
-		});
 		const limits = await this.limits();
-		if (count >= limits.jobs)
-			return {
-				error: `This thread already has ${limits.jobs} cron jobs, its limit.`,
-				code: "limit_reached",
-				next: "Delete one with `pl_cron_delete`.",
-			};
+		// Worked out before the transaction, which holds the database's only write lock.
 		const why = cronScheduleError(input.schedule, now, limits.minGapMinutes);
-		if (why)
-			return {
-				error: why,
-				code: "invalid_input",
-				next: `Pass five cron fields in the host's time zone, at least ${limits.minGapMinutes} minutes apart.`,
-			};
-		const next = nextFire(input.schedule, now);
-		if (!next)
-			return {
-				error: "This cron expression never runs.",
-				code: "invalid_input",
-				next: "Pass a schedule that runs.",
-			};
-		const row = await this.prisma.cronJob.create({
-			data: {
-				investigationId: threadId,
-				name: input.name ?? input.prompt.slice(0, 40),
-				schedule: input.schedule.trim(),
-				prompt: input.prompt,
-				recurring: input.recurring,
-				nextAt: next,
-				expiresAt: input.recurring
-					? new Date(now.getTime() + limits.expiresDays * DAY_MS)
-					: null,
-			},
+		const next = why ? null : nextFire(input.schedule, now);
+		// Counted and written in one transaction, so two creates at the limit admit only one.
+		return this.prisma.$transaction(async (tx) => {
+			const count = await tx.cronJob.count({
+				where: { investigationId: threadId },
+			});
+			if (count >= limits.jobs)
+				return {
+					error: `This thread already has ${limits.jobs} cron jobs, its limit.`,
+					code: "limit_reached",
+					next: "Delete one with `pl_cron_delete`.",
+				};
+			if (why)
+				return {
+					error: why,
+					code: "invalid_input",
+					next: `Pass five cron fields in the host's time zone, at least ${limits.minGapMinutes} minutes apart.`,
+				};
+			if (!next)
+				return {
+					error: "This cron expression never runs.",
+					code: "invalid_input",
+					next: "Pass a schedule that runs.",
+				};
+			const row = await tx.cronJob.create({
+				data: {
+					investigationId: threadId,
+					name: input.name ?? input.prompt.slice(0, 40),
+					schedule: input.schedule.trim(),
+					prompt: input.prompt,
+					recurring: input.recurring,
+					nextAt: next,
+					expiresAt: input.recurring
+						? new Date(now.getTime() + limits.expiresDays * DAY_MS)
+						: null,
+				},
+			});
+			return { id: row.id, name: row.name, next: next.toISOString() };
 		});
-		return { id: row.id, name: row.name, next: next.toISOString() };
 	}
 
 	async list(threadId: string): Promise<CronJob[]> {

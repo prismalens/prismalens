@@ -30,7 +30,6 @@ import {
 	InvestigationReportMarkdownSchema,
 	InvestigationSchema,
 	InvestigationStatusSchema,
-	InvestigationWithRelationsSchema,
 	OpenThreadInputSchema,
 	OpenThreadSchema,
 	paginatedResponseSchema,
@@ -94,7 +93,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 		})
 		.input(InvestigationQuerySchema)
-		.output(paginatedResponseSchema(InvestigationWithRelationsSchema)),
+		.output(paginatedResponseSchema(InvestigationSchema)),
 
 	/**
 	 * Get a single investigation by ID
@@ -108,7 +107,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 		})
 		.input(IdParamSchema)
-		.output(InvestigationWithRelationsSchema),
+		.output(InvestigationSchema),
 
 	/**
 	 * Get investigation status (includes job queue info)
@@ -404,7 +403,7 @@ export const investigationsContract = {
 			tags: ["investigations"],
 		})
 		.input(WriteInvestigationResultSchema)
-		.output(InvestigationWithRelationsSchema),
+		.output(InvestigationSchema),
 
 	/**
 	 * A completed investigation's report as Markdown

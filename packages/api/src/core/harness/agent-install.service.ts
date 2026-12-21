@@ -18,6 +18,7 @@ import {
 	bundledAgentCompat,
 	type ComponentId,
 	homePaths,
+	isNewer,
 	managedComponents,
 } from "@prismalens/config";
 import {
@@ -30,6 +31,7 @@ import {
 	type LaunchCopies,
 	resolveOnPath,
 	shippedAdapter,
+	shippedVersion,
 } from "@prismalens/config/harness-selection";
 import { rename, rm } from "@prismalens/config/held-files";
 import { isolateCheck } from "@prismalens/engine";
@@ -55,6 +57,8 @@ export interface StagedAgent {
 	entry: string;
 	/** A managed adapter's agent program, as a launch pairs them. */
 	companion?: string;
+	/** The managed adapter script an agent program will run with; the shipped one when absent. */
+	adapter?: string;
 	pathDirs: string[];
 	env: Record<string, string>;
 	signal?: AbortSignal;
@@ -84,7 +88,8 @@ export async function qualifyAgent(
 	const adapter = row.managed.adapter === component;
 	const script = adapter
 		? entry
-		: row.adapterPackage && shippedAdapter(row.adapterPackage);
+		: row.adapterPackage &&
+			(staged.adapter ?? shippedAdapter(row.adapterPackage));
 	if (row.adapterPackage && !script) throw new AgentInstallError("unavailable");
 	// codex-acp 2.16 starts codex at launch and, without CODEX_PATH, looks for an @openai/codex we never ship.
 	if (adapter && row.companionBinary && !staged.companion)
@@ -189,6 +194,10 @@ interface InstallOptions {
 	launchSettings?: (
 		id: HarnessId,
 	) => Promise<{ binaryPath?: string; source?: AgentSource }>;
+	/** The versions of what the person runs in place of PrismaLens's copies; null when unread. */
+	ownVersions?: (
+		id: HarnessId,
+	) => Promise<{ cli?: string | null; adapter?: string | null }>;
 }
 
 const versionName = z.string().regex(/^\d(?:[\w.+-]*[\w+-])?$/);
@@ -218,6 +227,14 @@ const stateSchema = z.object({
 	previous: versionName.nullable(),
 });
 type State = z.infer<typeof stateSchema>;
+/** The selections a change to both halves replaces, kept until the change is whole. */
+const journalSchema = z.array(
+	z.object({
+		component: z.enum(components),
+		state: stateSchema.nullable(),
+	}),
+);
+type Journal = z.infer<typeof journalSchema>;
 const discard = (path: string) =>
 	rm(path, { recursive: true, force: true, maxRetries: 5 });
 function absent(error: unknown) {
@@ -328,6 +345,13 @@ async function verified(component: ComponentId, dir: string, hash = digest) {
 	}
 }
 
+function shippedAdapterVersion(component: ComponentId) {
+	const row = Object.values(HARNESS_REGISTRY).find(
+		(item) => item.managed?.adapter === component,
+	);
+	return row?.adapterPackage ? shippedVersion(row.adapterPackage) : null;
+}
+
 async function children(dir: string) {
 	try {
 		return await readdir(dir, { withFileTypes: true });
@@ -374,6 +398,12 @@ async function activate(dir: string, state: State) {
 	}
 }
 
+/** Makes `state` the selection; null leaves the component without a copy. */
+async function select(dir: string, state: State | null) {
+	if (state) await activate(dir, state);
+	else await rm(join(dir, "state.json"), { force: true });
+}
+
 async function discardVersion(component: ComponentId, dir: string) {
 	if (process.platform === "win32") {
 		// Try the executable first so a sharing violation preserves its helpers and marker.
@@ -395,6 +425,63 @@ async function prune(component: ComponentId, dir: string, state: State | null) {
 				() => undefined,
 			);
 	}
+}
+
+interface Part {
+	component: ComponentId;
+	version: string;
+}
+/** Runs the activation, or holds it until nothing uses the copies it replaces. */
+type Apply = (activate: () => Promise<void>) => Promise<void>;
+interface Staged extends Part {
+	dir: string;
+	state: State | null | undefined;
+	artifact: Artifact;
+	args?: string[];
+	staging: string;
+	tmp: string;
+	files: Awaited<ReturnType<typeof stageArtifact>>;
+	launch: Awaited<ReturnType<typeof launchFiles>>;
+}
+
+/** Puts one staged copy in place; `undo` restores the folder and the selection it replaced. */
+async function place(
+	{ dir, version, staging, state }: Staged,
+	signal?: AbortSignal,
+) {
+	const target = join(dir, version);
+	const backup = join(dir, `.staging-${randomUUID()}`);
+	const next = {
+		active: version,
+		previous:
+			state?.active === version ? state.previous : (state?.active ?? null),
+	};
+	let saved = false;
+	let moved = false;
+	let active = false;
+	async function undo() {
+		if (active && state !== undefined) await select(dir, state);
+		if (moved) await discard(target);
+		if (saved) await rename(backup, target);
+	}
+	try {
+		signal?.throwIfAborted();
+		try {
+			await rename(target, backup);
+			saved = true;
+		} catch (error) {
+			if (!absent(error)) throw error;
+		}
+		await rename(staging, target);
+		moved = true;
+		signal?.throwIfAborted();
+		await activate(dir, next);
+		active = true;
+	} catch (error) {
+		await undo();
+		throw error;
+	}
+	return { undo, next, backup: saved ? backup : null };
 }
 
 type EntryCache = Map<string, { key: string; hash: Promise<string> }>;
@@ -456,6 +543,7 @@ export async function readLaunchCopies(
 export class AgentInstallService {
 	private readonly entryCache: EntryCache = new Map();
 	private readonly latest = new Map<ComponentId, string>();
+	private readonly newer = new Map<ComponentId, string[]>();
 	private nextRefresh = 0;
 	private refreshing?: Promise<void>;
 	private readonly busy = new Set<ComponentId>();
@@ -519,7 +607,21 @@ export class AgentInstallService {
 		await Promise.allSettled(
 			components.map(async (component) => {
 				const state = await readState(this.paths.agentBin(component));
-				const offer = await channels.newest(component, state?.active);
+				// The app ships an adapter, so its releases count from that one.
+				const active = state?.active ?? shippedAdapterVersion(component);
+				// From the older copy, so a rollback still finds what it can update to.
+				const from =
+					active && state?.previous && isNewer(active, state.previous)
+						? state.previous
+						: active;
+				if (from) {
+					const versions = await channels.newer(component, from);
+					this.newer.set(component, versions);
+					if (versions[0]) this.latest.set(component, versions[0]);
+					else this.latest.delete(component);
+					return;
+				}
+				const offer = await channels.newest(component);
 				if (offer) this.latest.set(component, offer.version);
 				else this.latest.delete(component);
 			}),
@@ -532,6 +634,36 @@ export class AgentInstallService {
 
 	launchCopies() {
 		return readLaunchCopies(this.paths, this.entryCache);
+	}
+
+	/** An agent's program and adapter, as `versions` reads each. */
+	async halves(agent: HarnessId) {
+		const { managed } = HARNESS_REGISTRY[agent];
+		if (!managed) throw new AgentInstallError("unavailable");
+		const { cli, adapter } = managed;
+		const own = adapter ? await this.options.ownVersions?.(agent) : undefined;
+		return {
+			cli: await this.versions(cli, own?.cli),
+			adapter: adapter ? await this.versions(adapter, own?.adapter) : null,
+		};
+	}
+
+	/** The versions on disk, the one that launches, and the releases newer than our copy, newest first. */
+	private async versions(component: ComponentId, own?: string | null) {
+		const state = await readState(this.paths.agentBin(component));
+		const shipped = shippedAdapterVersion(component);
+		const ours = state?.active ?? shipped;
+		return {
+			component,
+			active: state?.active ?? null,
+			previous: state?.previous ?? null,
+			shipped,
+			own: own !== undefined,
+			runs: own === undefined ? ours : own,
+			newer: (this.newer.get(component) ?? []).filter(
+				(version) => ours && isNewer(version, ours),
+			),
+		};
 	}
 
 	/** The companion `harnessLaunch` picks: managed copy unless the source is own, Binary path, PATH. */
@@ -582,9 +714,46 @@ export class AgentInstallService {
 		>;
 	}
 
+	private get journal() {
+		return join(this.paths.home, "tmp", "agent-pair.json");
+	}
+
+	/** Runs a change to several selections; one cut off by an exit is undone at the next start. */
+	private async together(
+		before: { component: ComponentId; state: State | null | undefined }[],
+		change: () => Promise<void>,
+	) {
+		if (before.length < 2) return change();
+		const entries: Journal = before.flatMap(({ component, state }) =>
+			state === undefined ? [] : [{ component, state }],
+		);
+		await mkdir(dirname(this.journal), { recursive: true });
+		const temp = `${this.journal}-${randomUUID()}`;
+		await writeFile(temp, JSON.stringify(entries), { flag: "wx" });
+		await rename(temp, this.journal);
+		try {
+			await change();
+		} finally {
+			await rm(this.journal, { force: true });
+		}
+	}
+
+	private async recover() {
+		const text = await readFile(this.journal, "utf8").catch((error) => {
+			if (absent(error)) return null;
+			throw error;
+		});
+		if (text === null) return;
+		for (const { component, state } of journalSchema.parse(JSON.parse(text)))
+			await select(this.paths.agentBin(component), state);
+		await rm(this.journal, { force: true });
+	}
+
 	async sweep() {
-		if (!this.busy.size)
+		if (!this.busy.size) {
+			await this.recover();
 			await sweepOld(join(this.paths.home, "tmp"), "agents-");
+		}
 		for (const component of components) {
 			if (this.busy.has(component)) continue;
 			this.busy.add(component);
@@ -599,169 +768,290 @@ export class AgentInstallService {
 		}
 	}
 
-	install(component: ComponentId, version: string, signal?: AbortSignal) {
-		return this.exclusive(component, (dir) =>
-			this.replace(dir, component, version, signal),
-		);
+	/** Holds every component, so a pair changes together or not at all. */
+	private locked(
+		[component, ...rest]: ComponentId[],
+		task: () => Promise<void>,
+	): Promise<void> {
+		if (!component) return task();
+		return this.exclusive(component, () => this.locked(rest, task));
 	}
 
-	private async replace(
-		dir: string,
+	/** `pair` is the other half of an agent and its adapter, installed in the same step. */
+	install(
 		component: ComponentId,
 		version: string,
 		signal?: AbortSignal,
+		apply?: Apply,
+		pair?: Part,
 	) {
+		const parts = [{ component, version }, ...(pair ? [pair] : [])];
+		return this.locked(
+			parts.map((part) => part.component),
+			() => this.replace(parts, signal, apply),
+		);
+	}
+
+	private async replace(parts: Part[], signal?: AbortSignal, apply?: Apply) {
 		try {
-			await this.attempt(dir, component, version, signal);
+			await this.attempt(parts, signal, apply);
 		} catch (error) {
+			const npm = parts.find(
+				(part) => managedComponents[part.component].channel.kind === "npm",
+			);
 			if (
 				!(error instanceof AgentInstallError) ||
 				!["version", "qualification"].includes(error.code) ||
 				!this.options.channels ||
-				managedComponents[component].channel.kind !== "npm"
+				!npm
 			)
 				throw error;
 			if (signal?.aborted) throw new AgentInstallError("cancelled");
 			const fallback = await this.options.channels
-				.resolve(component, version, true)
+				.resolve(npm.component, npm.version, true)
 				.catch(() => null);
 			if (signal?.aborted) throw new AgentInstallError("cancelled");
 			if (!fallback) throw error;
-			await this.attempt(dir, component, version, signal, fallback);
+			await this.attempt(parts, signal, apply, {
+				component: npm.component,
+				artifact: fallback,
+			});
 		}
 	}
 
 	private async attempt(
-		dir: string,
-		component: ComponentId,
-		version: string,
+		parts: Part[],
 		signal?: AbortSignal,
-		fallback?: Artifact,
+		apply?: Apply,
+		fallback?: { component: ComponentId; artifact: Artifact },
 	) {
-		if (!versionName.safeParse(version).success)
-			throw new AgentInstallError("unavailable");
-		const tmpRoot = join(this.paths.home, "tmp");
-		this.progress.set(component, { phase: "downloading" });
-		let staging: string | undefined;
-		let tmp: string | undefined;
+		const scratch: string[] = [];
+		const phase = (phase: Progress["phase"]) => {
+			for (const { component } of parts)
+				this.progress.set(component, { phase });
+		};
+		phase("downloading");
 		try {
-			signal?.throwIfAborted();
-			const state = await readState(dir);
-			const artifact =
-				fallback ??
-				(await (this.options.resolve?.(component, version) ??
-					this.options.channels?.resolve(component, version)));
-			if (!artifact) throw new AgentInstallError("unavailable");
-			const args = artifact.kind === "archive" ? artifact.args : undefined;
-			signal?.throwIfAborted();
-			await mkdir(dir, { recursive: true });
-			await mkdir(tmpRoot, { recursive: true });
-			staging = await mkdtemp(join(dir, ".staging-"));
-			tmp = await mkdtemp(join(tmpRoot, "agents-"));
-			const files = await stageArtifact(
-				artifact,
-				managedComponents[component],
-				staging,
-				tmp,
-				signal,
-			);
-			signal?.throwIfAborted();
-			this.progress.set(component, { phase: "checking" });
-			const entrySha256 = await digest(files.entry);
-			const payloadSha256 = managedComponents[component].windowsNodeScript
-				? await payloadDigest(staging)
-				: undefined;
-			const launch = await launchFiles(component, files.entry, args ?? []);
-			const companion = await this.companionOf(component);
-			try {
-				await this.options.qualify({
-					...(companion ? { companion } : {}),
-					archiveUrl: artifact.kind === "archive" ? artifact.url : undefined,
-					component,
-					version,
-					...files,
-					signal,
-					...(launch.entry !== files.entry
-						? { ...launch, versionArgs: launch.args.slice(0, 1) }
-						: { args }),
-					tmp,
-				});
-			} catch (error) {
-				if (error instanceof AgentInstallError) throw error;
-				throw new AgentInstallError("qualification", error);
-			}
-			signal?.throwIfAborted();
-			const stagedRoot = staging;
-			const complete = {
-				args,
-				source: artifact.kind,
-				...(artifact.kind === "npm"
-					? { integrity: artifact.integrity }
-					: { sha256: artifact.sha256 ?? null }),
-				entrySha256,
-				payloadSha256,
-				installedAt: clock.date().toISOString(),
-				entry: relative(stagedRoot, files.entry),
-				pathDirs: files.pathDirs.map((folder) => relative(stagedRoot, folder)),
-			};
-			await writeFile(join(staging, ".complete"), JSON.stringify(complete), {
-				flag: "wx",
-			});
-			const target = join(dir, version);
-			const backup = join(dir, `.staging-${randomUUID()}`);
-			const next = {
-				active: version,
-				previous:
-					state?.active === version ? state.previous : (state?.active ?? null),
-			};
-			signal?.throwIfAborted();
-			let saved = false;
-			try {
-				await rename(target, backup);
-				saved = true;
-			} catch (error) {
-				if (!absent(error)) throw error;
-			}
-			let moved = false;
-			try {
-				await rename(staging, target);
-				moved = true;
-				signal?.throwIfAborted();
-				await activate(dir, next);
-			} catch (error) {
-				if (moved) await discard(target);
-				if (saved) await rename(backup, target);
-				throw error;
-			}
-			if (saved) await discard(backup).catch(() => undefined);
-			await prune(component, dir, next).catch(() => undefined);
+			const staged: Staged[] = [];
+			for (const part of parts)
+				staged.push(
+					await this.stage(
+						part,
+						scratch,
+						signal,
+						fallback?.component === part.component
+							? fallback.artifact
+							: undefined,
+					),
+				);
+			phase("checking");
+			for (const item of staged) await this.check(item, staged, signal);
+			const activateAll = () => this.activateAll(staged, signal);
+			// A first install replaces nothing a run could hold.
+			if (apply && staged.some(({ state }) => state?.active))
+				await apply(activateAll);
+			else await activateAll();
 		} catch (error) {
 			if (signal?.aborted) throw new AgentInstallError("cancelled", error);
 			throw error;
 		} finally {
 			// A locked scratch directory can wait for the sweep. Keep the activation or refusal result.
-			if (staging) await discard(staging).catch(() => undefined);
-			if (tmp) await discard(tmp).catch(() => undefined);
+			for (const dir of scratch) await discard(dir).catch(() => undefined);
 		}
 	}
 
+	private async stage(
+		{ component, version }: Part,
+		scratch: string[],
+		signal?: AbortSignal,
+		fallback?: Artifact,
+	): Promise<Staged> {
+		if (!versionName.safeParse(version).success)
+			throw new AgentInstallError("unavailable");
+		const dir = this.paths.agentBin(component);
+		const tmpRoot = join(this.paths.home, "tmp");
+		signal?.throwIfAborted();
+		const state = await readState(dir);
+		const artifact =
+			fallback ??
+			(await (this.options.resolve?.(component, version) ??
+				this.options.channels?.resolve(component, version)));
+		if (!artifact) throw new AgentInstallError("unavailable");
+		const args = artifact.kind === "archive" ? artifact.args : undefined;
+		signal?.throwIfAborted();
+		await mkdir(dir, { recursive: true });
+		await mkdir(tmpRoot, { recursive: true });
+		const staging = await mkdtemp(join(dir, ".staging-"));
+		scratch.push(staging);
+		const tmp = await mkdtemp(join(tmpRoot, "agents-"));
+		scratch.push(tmp);
+		const files = await stageArtifact(
+			artifact,
+			managedComponents[component],
+			staging,
+			tmp,
+			signal,
+		);
+		signal?.throwIfAborted();
+		const launch = await launchFiles(component, files.entry, args ?? []);
+		return {
+			component,
+			version,
+			dir,
+			state,
+			artifact,
+			args,
+			staging,
+			tmp,
+			files,
+			launch,
+		};
+	}
+
+	/** Qualifies one staged copy against what it will launch with: its staged pair, else today's. */
+	private async check(item: Staged, staged: Staged[], signal?: AbortSignal) {
+		const { component, version, artifact, args, staging, files, launch } = item;
+		const entrySha256 = await digest(files.entry);
+		const payloadSha256 = managedComponents[component].windowsNodeScript
+			? await payloadDigest(staging)
+			: undefined;
+		const row = Object.values(HARNESS_REGISTRY).find(
+			({ managed }) =>
+				managed?.adapter &&
+				(managed.cli === component || managed.adapter === component),
+		)?.managed;
+		const peer = staged.find((other) => other !== item)?.launch.entry;
+		const isAdapter = row?.adapter === component;
+		const companion = isAdapter
+			? (peer ?? (await this.companionOf(component)))
+			: undefined;
+		const adapter =
+			!isAdapter && row?.adapter
+				? (peer ?? (await this.launchCopies())[row.adapter]?.entry)
+				: undefined;
+		try {
+			await this.options.qualify({
+				...(companion ? { companion } : {}),
+				...(adapter ? { adapter } : {}),
+				archiveUrl: artifact.kind === "archive" ? artifact.url : undefined,
+				component,
+				version,
+				...files,
+				signal,
+				...(launch.entry !== files.entry
+					? { ...launch, versionArgs: launch.args.slice(0, 1) }
+					: { args }),
+				tmp: item.tmp,
+			});
+		} catch (error) {
+			const failure =
+				error instanceof AgentInstallError
+					? error
+					: new AgentInstallError("qualification", error);
+			// An adapter answers for its program.
+			const speaks =
+				isAdapter || !row?.adapter
+					? item
+					: staged.find((other) => other !== item);
+			if (speaks)
+				failure.release = {
+					component: speaks.component,
+					version: speaks.version,
+				};
+			throw failure;
+		}
+		signal?.throwIfAborted();
+		const complete = {
+			args,
+			source: artifact.kind,
+			...(artifact.kind === "npm"
+				? { integrity: artifact.integrity }
+				: { sha256: artifact.sha256 ?? null }),
+			entrySha256,
+			payloadSha256,
+			installedAt: clock.date().toISOString(),
+			entry: relative(staging, files.entry),
+			pathDirs: files.pathDirs.map((folder) => relative(staging, folder)),
+		};
+		await writeFile(join(staging, ".complete"), JSON.stringify(complete), {
+			flag: "wx",
+		});
+	}
+
+	private async activateAll(staged: Staged[], signal?: AbortSignal) {
+		const placed: Awaited<ReturnType<typeof place>>[] = [];
+		await this.together(staged, async () => {
+			try {
+				for (const item of staged) placed.push(await place(item, signal));
+			} catch (error) {
+				for (const done of placed.reverse()) await done.undo();
+				throw error;
+			}
+		});
+		for (const [index, { component, dir }] of staged.entries()) {
+			const { backup, next } = placed[index] ?? {};
+			if (backup) await discard(backup).catch(() => undefined);
+			if (next) await prune(component, dir, next).catch(() => undefined);
+		}
+	}
+
+	/** `pair` rolls the other half back in the same step, to the built-in adapter when it has no `previous`. */
 	rollback(
 		component: ComponentId,
-		expected?: { active: string; previous: string },
+		expected?: State,
+		pair?: { component: ComponentId; expected: State },
 	) {
-		return this.exclusive(component, async (dir) => {
-			const state = await readState(dir);
-			if (
-				expected &&
-				(state?.active !== expected.active ||
-					state.previous !== expected.previous)
-			)
-				throw new AgentInstallError("stale");
-			if (!state?.previous) throw new AgentInstallError("rollback");
-			if (!(await verified(component, join(dir, state.previous))))
-				throw new AgentInstallError("rollback");
-			await activate(dir, { active: state.previous, previous: state.active });
-		});
+		const parts: { component: ComponentId; expected?: State }[] = [
+			{ component, expected },
+			...(pair ? [pair] : []),
+		];
+		return this.locked(
+			parts.map((part) => part.component),
+			async () => {
+				const states: {
+					component: ComponentId;
+					dir: string;
+					state: State;
+					next: State | null;
+				}[] = [];
+				for (const part of parts) {
+					const { component, expected } = part;
+					const dir = this.paths.agentBin(component);
+					const state = await readState(dir);
+					if (
+						expected &&
+						(state?.active !== expected.active ||
+							state.previous !== expected.previous)
+					)
+						throw new AgentInstallError("stale");
+					if (state && part === pair && !state.previous) {
+						states.push({ component, dir, state, next: null });
+						continue;
+					}
+					if (
+						!state?.previous ||
+						!(await verified(component, join(dir, state.previous)))
+					)
+						throw new AgentInstallError("rollback");
+					const next = { active: state.previous, previous: state.active };
+					states.push({ component, dir, state, next });
+				}
+				const done: typeof states = [];
+				await this.together(states, async () => {
+					try {
+						for (const item of states) {
+							await select(item.dir, item.next);
+							done.push(item);
+						}
+					} catch (error) {
+						for (const { dir, state } of done) await activate(dir, state);
+						throw error;
+					}
+				});
+				for (const { component, dir, next } of states)
+					if (!next) await prune(component, dir, null).catch(() => undefined);
+			},
+		);
 	}
 	repair(component: ComponentId) {
 		return this.exclusive(component, async (dir) => {
@@ -772,12 +1062,12 @@ export class AgentInstallService {
 						item.isDirectory() && versionName.safeParse(item.name).success,
 				);
 				if (versions.length === 1 && versions[0])
-					return this.replace(dir, component, versions[0].name);
+					return this.replace([{ component, version: versions[0].name }]);
 			}
 			if (!state) throw new AgentInstallError("unavailable");
 			const active = join(dir, state.active);
 			if (await verified(component, active)) return;
-			await this.replace(dir, component, state.active);
+			await this.replace([{ component, version: state.active }]);
 		});
 	}
 	remove(component: ComponentId) {

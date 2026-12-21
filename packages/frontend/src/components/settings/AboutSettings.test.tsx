@@ -14,8 +14,14 @@ import { AboutSettings, resetCommand } from "./AboutSettings";
 
 vi.mock("@tanstack/react-router", () => ({
 	useLocation: () => ({ hash: "" }),
-	Link: ({ children, ...props }: { children?: React.ReactNode }) =>
-		createElement("a", props, children),
+	Link: ({
+		children,
+		search,
+		...props
+	}: {
+		children?: React.ReactNode;
+		search?: { tab?: string };
+	}) => createElement("a", { ...props, "data-tab": search?.tab }, children),
 }));
 
 vi.mock("@/lib/api/orpc-client", async (original) => {
@@ -136,9 +142,16 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadFeed: () => ({ data: undefined }),
 }));
 
-const managed = vi.hoisted(() => ({ jobs: [] as unknown[] }));
+const managed = vi.hoisted(() => ({
+	rows: [] as unknown[],
+	failed: false,
+	refetch: vi.fn(),
+}));
 vi.mock("@/lib/api/hooks/use-managed-agents", () => ({
-	useManagedJobs: () => managed.jobs,
+	useAgentUpdates: () =>
+		managed.failed
+			? { isError: true, refetch: managed.refetch }
+			: { data: { rows: managed.rows } },
 }));
 
 vi.mock("@/hooks/use-operator", () => ({
@@ -218,34 +231,54 @@ const allHints = () =>
 		e.getAttribute("aria-description"),
 	).join("\n");
 
-describe("AboutSettings walked-away install", () => {
-	const FAILED = "1.2.3 failed. Download unavailable.";
+describe("AboutSettings agent updates line", () => {
+	const offered = { update: { version: "1.3.0" } };
+	const backOnly = {
+		update: null,
+		rollback: { active: "1.2.0", previous: "1.1.0" },
+	};
+	const line = () =>
+		container.querySelector('[data-testid="about-agent-updates"]');
 	afterEach(() => {
-		managed.jobs = [];
+		managed.rows = [];
+		managed.failed = false;
 	});
 
-	it("shows no install result without a job", async () => {
+	it("says the check failed, with a Retry that reads the list again", async () => {
+		managed.failed = true;
+		managed.refetch.mockReset();
 		await act(async () => root.render(createElement(AboutSettings)));
-		expect(
-			container.querySelectorAll('[data-testid="agent-install-status"]'),
-		).toHaveLength(0);
+		expect(line()?.textContent).toBe("Couldn't check for agent updatesRetry");
+		const retry = line()?.querySelector("button");
+		expect(retry?.textContent).toBe("Retry");
+		await act(async () => retry?.click());
+		expect(managed.refetch.mock.calls).toEqual([[]]);
 	});
 
-	it("labels the failed install with its result", async () => {
-		managed.jobs = [
-			{
-				agent: "codex",
-				id: "run",
-				version: "1.2.3",
-				phase: "finished",
-				outcome: { result: "failed", reason: "Download unavailable." },
-			},
-		];
+	it.each([
+		[[offered], "1 agent update available"],
+		[[offered, backOnly, offered], "2 agent updates available"],
+	])(
+		"counts the rows with an update and links to Agents",
+		async (rows, words) => {
+			managed.rows = rows;
+			await act(async () => root.render(createElement(AboutSettings)));
+			expect(line()?.textContent).toBe(`${words}Open Agents`);
+			const link = line()?.querySelector("a");
+			expect([
+				link?.getAttribute("to"),
+				link?.getAttribute("data-tab"),
+			]).toEqual(["/settings", "agent"]);
+		},
+	);
+
+	it.each([
+		["no rows", []],
+		["rollback-only rows", [backOnly]],
+	])("is absent with %s", async (_, rows) => {
+		managed.rows = rows;
 		await act(async () => root.render(createElement(AboutSettings)));
-		expect(
-			container.querySelector('[data-testid="agent-install-status"]')
-				?.textContent,
-		).toBe(FAILED);
+		expect(line()).toBeNull();
 	});
 });
 

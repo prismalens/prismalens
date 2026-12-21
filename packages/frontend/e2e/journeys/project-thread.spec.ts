@@ -159,8 +159,6 @@ test.describe("#1020 — a project thread", () => {
 		await page.getByTestId("add-project-submit").click();
 		await expect(page.getByTestId("project-page")).toBeVisible();
 		state.repositoryId = page.url().split("/projects/")[1] ?? null;
-		// Make it a service lives under Projects, Services (#1239), not on the project's page.
-		await expect(page.getByTestId("make-service")).toHaveCount(0);
 
 		// Start a thread from the project's composer.
 		await page.getByTestId("composer-input").fill("Rename retryOnce to retry");

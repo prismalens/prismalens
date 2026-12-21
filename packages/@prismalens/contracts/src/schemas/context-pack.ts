@@ -7,11 +7,9 @@
  * app-side BEFORE dispatch, pulled on demand,
  * and injected as ORDERED EVIDENCE.
  *
- * SECURITY (#207): every free-text field here may be attacker-controllable —
- * deploy names and branch names come from outside our trust boundary. Each fact
- * type therefore exposes exactly ONE free-text field, hard-capped, and the
- * engine renders the whole pack inside a fenced DATA-ONLY block. Do not add a
- * second prose field without re-reading the guard in decompose.ts.
+ * SECURITY (#207): every free-text field here may be attacker-controllable, so
+ * each is hard-capped and the engine renders the whole pack inside a fenced
+ * DATA-ONLY block.
  *
  * NOT the same object as `Overlay` (./overlay.ts): that one is POST-report
  * enrichment keyed on report hypotheses. This one is PRE-dispatch input.
@@ -19,31 +17,6 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { DependencyCriticalitySchema } from "./common.js";
-
-/** A deploy/release/config change that landed in the alert window. */
-export const ChangeFactSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/**
-		 * Which timeline family this came from. Deliberately NARROWER than the DB's
-		 * `ChangeEventType` enum (`packages/@prismalens/database/prisma/pg/schema/app.prisma`)
-		 * and `ChangeEventTypeSchema` (`./common.ts`) — both of those also allow
-		 * `commit`. Commits are out of scope, so `commit` rows are DROPPED by the
-		 * host's mapping, never re-labelled as another kind.
-		 */
-		kind: z.enum(["deployment", "config", "migration", "rollback"]),
-		/** Affected service name, when the host could resolve one. */
-		service: z.string().max(120).nullable(),
-		/** When it landed (ISO 8601). */
-		at: z.iso.datetime({ offset: true }).max(40),
-		/** Origin system — "render", "vercel", "manual", … */
-		source: z.string().max(40),
-		/** Stable external identifier (deploy id, version, sha) — no prose. */
-		ref: z.string().max(120).nullable(),
-		/** THE ONE FREE-TEXT FIELD. Untrusted. Capped. */
-		summary: z.string().max(300),
-	}),
-);
-export type ChangeFact = z.infer<typeof ChangeFactSchema>;
 
 /** A service one dependency-graph hop from the affected service. */
 export const NeighborServiceSchema = /* @__PURE__ */ lazySchema(() =>
@@ -67,7 +40,7 @@ export type NeighborService = z.infer<typeof NeighborServiceSchema>;
 
 export const UnavailableFamilySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		family: z.enum(["changes", "neighbors"]),
+		family: z.enum(["neighbors"]),
 		/** Why — "provider timeout", "no active connection", "credential rejected". */
 		reason: z.string().max(200),
 	}),
@@ -81,8 +54,6 @@ export const ContextPackSchema = /* @__PURE__ */ lazySchema(() =>
 			start: z.iso.datetime({ offset: true }).max(40),
 			end: z.iso.datetime({ offset: true }).max(40),
 		}),
-		/** Changes in window, most recent first. */
-		changes: z.array(ChangeFactSchema).max(20),
 		/** One-hop dependency neighbourhood in both directions, dependents first. */
 		neighbors: z.array(NeighborServiceSchema).max(20),
 		/** Families the host could not fill. Empty array = everything succeeded. */

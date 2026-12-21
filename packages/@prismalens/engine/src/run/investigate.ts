@@ -51,7 +51,6 @@ import {
 	type OperatorMessageMode,
 	type PendingAsk,
 	PROVIDER_RETRY_ATTEMPTS,
-	type PreRunSource,
 	QUESTION_ASK_TIMEOUT_MS,
 	type RecordedFinding,
 	type RunFailure,
@@ -86,7 +85,11 @@ import {
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ElicitationAsk } from "./elicitation.js";
-import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
+import {
+	ATTACHED_IMAGE_GUARD,
+	type FenceOwes,
+	renderAttachment,
+} from "./fence.js";
 import { withFindings } from "./findings.js";
 import { type GatewayEntry, gatewayOffer } from "./gateway.js";
 import {
@@ -507,6 +510,8 @@ export function createSteerChannel(): {
 	 * null once it was claimed or never queued. Claiming is `next`, on the same tick.
 	 */
 	change(id: string, text: string | null): "edited" | "withdrawn" | null;
+	/** Stops taking messages and hands back those no turn read, for a run that ended before its agent listened. */
+	close(): SteerLine[];
 } {
 	const queue: SteerLine[] = [];
 	const unrecorded = new Set<SteerLine>();
@@ -555,6 +560,11 @@ export function createSteerChannel(): {
 				onQueued?.();
 			}
 			return text === null ? "withdrawn" : "edited";
+		},
+		close() {
+			open = false;
+			unrecorded.clear();
+			return queue.splice(0);
 		},
 		send(text, mode, attachments, id, context) {
 			if (!open) return null;
@@ -620,6 +630,8 @@ export interface PromptLink {
 	dir: string | null;
 	/** The adapter joins every text block once a file goes as a link, so links keep the old layout. */
 	regroupsLinks?: boolean;
+	/** What this run owes, which a fenced file's wording follows. */
+	owes?: FenceOwes;
 }
 
 /**
@@ -671,7 +683,7 @@ export function promptParts(
 			});
 			placedImage = true;
 		} else
-			body += `\n\n${renderAttachment(a.name, bytes.toString("utf8"))}\n\n`;
+			body += `\n\n${renderAttachment(a.name, bytes.toString("utf8"), link.owes)}\n\n`;
 	}
 	const fenced: string[] = [];
 	const images: PromptPart[] = [];
@@ -689,7 +701,8 @@ export function promptParts(
 				data: bytes.toString("base64"),
 				mimeType: a.mimeType,
 			});
-		else fenced.push(renderAttachment(a.name, bytes.toString("utf8")));
+		else
+			fenced.push(renderAttachment(a.name, bytes.toString("utf8"), link.owes));
 	}
 	if (images.length || placedImage) fenced.push(ATTACHED_IMAGE_GUARD);
 	if (links.length || placedLink) fenced.push(LINKED_FILES_NOTE);
@@ -1323,6 +1336,9 @@ async function* sessionRun(
 				? opts.attachmentsDir
 				: null,
 		regroupsLinks: !!descriptor.facts?.regroupsLinks?.value,
+		owes: (opts.resume ? opts.resume.kind === "continue" : opts.kind !== "chat")
+			? "report"
+			: "answer",
 	});
 	// Auto can fall back to a mode with no reviewer, so this reads the mode the session is in.
 	const autoReviewer = (): AutoReviewer => {
@@ -2681,9 +2697,7 @@ async function* sessionRun(
 				? merged
 				: withCwdRelativeSources(merged, opts.cwd);
 		const gapped = noNetwork ? withSandboxGap(answered, label) : answered;
-		yield adapter.report(
-			stampReport(withPreRunCoverage(gapped, opts.context), fidelity),
-		);
+		yield adapter.report(stampReport(gapped, fidelity));
 	} catch (err) {
 		yield* leftovers();
 		if (err instanceof AcpVersionRefused) {
@@ -2755,83 +2769,6 @@ function withSandboxGap<R extends { coverage: { notQueried: string[] } }>(
 		coverage: {
 			...report.coverage,
 			notQueried: [...report.coverage.notQueried, gap],
-		},
-	};
-}
-
-const FROM_WORDS = {
-	set: "saved in PrismaLens",
-	env: "from the environment",
-} as const;
-
-/** Where a pre-run source's address and credential came from, for the report and the run log (#848). */
-export function sourceOrigin(
-	s: Pick<PreRunSource, "from" | "credentialFrom" | "envVar" | "overridesEnv">,
-): string {
-	const parts: string[] = [FROM_WORDS[s.from]];
-	if (s.from === "set" && s.credentialFrom === "env")
-		parts.push(`token from ${s.envVar ?? "the environment"}`);
-	if (s.credentialFrom === "none") parts.push("no credential");
-	if (s.overridesEnv) parts.push(`overrides ${s.overridesEnv}`);
-	return parts.join(", ");
-}
-
-/**
- * What PrismaLens read before the run, in the report's coverage whatever the agent wrote (#848):
- * found and empty sources under queried; skipped and not-read sources, skipped runbooks and
- * checkouts, and a snapshot that was not saved, copied or there, under what we could not check.
- */
-export function withPreRunCoverage<
-	R extends { coverage: { queried: string[]; notQueried: string[] } },
->(report: R, context: Pick<InvestigationContext, "preRun">): R {
-	const pre = context.preRun;
-	if (!pre) return report;
-	const queried: string[] = [];
-	const notQueried: string[] = [];
-	if (pre.state !== "unavailable") {
-		for (const s of pre.sources) {
-			const who = `${s.label} (${s.kind}, ${sourceOrigin(s)})`;
-			if (s.status === "found") queried.push(`${who}: ${s.detail}`);
-			else if (s.status === "empty")
-				queried.push(`${who}: queried, nothing for the window`);
-			else if (s.status === "skipped")
-				notQueried.push(`${who}: skipped before the run, ${s.detail}`);
-			else notQueried.push(`${who}: not read, ${s.detail}`);
-		}
-		if (pre.runbooksSkipped)
-			notQueried.push(
-				`Runbooks: skipped before the run, ${pre.runbooksSkipped}`,
-			);
-		if (pre.telemetrySkipped)
-			notQueried.push(
-				`Telemetry: skipped before the run, ${pre.telemetrySkipped}`,
-			);
-	}
-	for (const c of pre.checkoutsSkipped ?? [])
-		notQueried.push(
-			`Repository ${c.repo}: not checked out before the run, ${c.reason}`,
-		);
-	if (pre.state === "not-saved")
-		notQueried.push(
-			"Pre-run snapshot: not saved; a follow-up will not have it",
-		);
-	if (pre.state !== "unavailable" && pre.copy.state === "failed")
-		notQueried.push(
-			`Pre-run read copy: not written, ${pre.copy.reason ?? "no working directory took it"}`,
-		);
-	if (pre.state === "unavailable")
-		notQueried.push(`Pre-run snapshot: not available, ${pre.reason}`);
-	const add = (have: string[], lines: string[]) =>
-		lines.filter((l) => !have.includes(l));
-	const q = add(report.coverage.queried, queried);
-	const n = add(report.coverage.notQueried, notQueried);
-	if (!q.length && !n.length) return report;
-	return {
-		...report,
-		coverage: {
-			...report.coverage,
-			queried: [...report.coverage.queried, ...q],
-			notQueried: [...report.coverage.notQueried, ...n],
 		},
 	};
 }

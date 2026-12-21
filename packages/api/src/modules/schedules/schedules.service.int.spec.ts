@@ -117,25 +117,9 @@ describe("SchedulesService (#979)", () => {
 	});
 
 	describe("built-in jobs (#1215)", () => {
-		const connect = async (templateId: string) => {
-			const integration = await prisma.integration.create({ data: { templateId, label: templateId } });
-			await prisma.connection.create({
-				data: { integrationId: integration.id, label: templateId, status: "ACTIVE", credentialsEnc: Buffer.from("{}") },
-			});
-		};
 		const builtInIds = async () => (await scheduler().list()).builtIns.map((b) => b.id);
 
-		beforeEach(async () => {
-			await prisma.connection.deleteMany();
-			await prisma.integration.deleteMany();
-		});
-
-		it("lists no alert pull while no alertmanager or prometheus connection exists", async () => {
-			expect(await builtInIds()).toEqual(["workspace-sweep"]);
-		});
-
-		it.each(["alertmanager", "prometheus"])("lists only the workspace sweep while an active %s connection exists", async (templateId) => {
-			await connect(templateId);
+		it("lists only the workspace sweep", async () => {
 			expect(await builtInIds()).toEqual(["workspace-sweep"]);
 		});
 	});

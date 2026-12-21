@@ -2,6 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 // Host-only routes over the managed agent copies.
+import { RequestMethod } from "@nestjs/common";
 import { call } from "@orpc/server";
 import { ACCESS_SCOPE } from "@prismalens/auth";
 import { agentsContract } from "@prismalens/contracts";
@@ -120,5 +121,88 @@ describe("managed agent routes", () => {
 			await expect(run).rejects.toMatchObject({ code: "BAD_REQUEST" });
 			expect(service.maintain).not.toHaveBeenCalled();
 		});
+	});
+});
+
+const UPDATE_ROUTES = [
+	["updates", "list"],
+	["update", "apply"],
+] as const;
+const listed = {
+	agent: "codex",
+	target: "cli",
+	active: "1.2.0",
+	update: { version: "1.3.0", pair: "2.1.0", note: "No images." },
+	needsApp: "1.4.0",
+	rollback: {
+		active: "1.2.0",
+		previous: "1.1.0",
+		pair: { active: "2.0.0", previous: null },
+	},
+	switchTo: { active: "1.2.0", previous: "1.5.0" },
+};
+const change = {
+	agent: "codex",
+	target: "adapter",
+	version: "2.1.0",
+	pair: "1.3.0",
+};
+
+function invokeUpdate(method: "updates" | "update", req: unknown) {
+	const service = {
+		updates: vi.fn(async () => ({ rows: [listed] })),
+		update: vi.fn(async () => ({ ...change, id: "run" })),
+	};
+	const controller = new ManagedAgentsController(
+		service as unknown as ManagedAgentsService,
+	);
+	const procedure = controller[method]() as Parameters<typeof call>[0];
+	const input = method === "update" ? change : undefined;
+	const run = call(procedure, input as never, {
+		context: { request: req } as never,
+	});
+	return { run, service };
+}
+
+describe("agent update routes", () => {
+	it.each(UPDATE_ROUTES)("binds %s() to POST /agents/updates/%s", (method, name) => {
+		const handler = ManagedAgentsController.prototype[method];
+		expect({
+			method: Reflect.getMetadata("method", handler),
+			path: Reflect.getMetadata("path", handler),
+		}).toEqual({
+			method: RequestMethod.POST,
+			path: `/agents/updates/${name}`,
+		});
+	});
+
+	describe.each(UPDATE_ROUTES)("%s", (method) => {
+		it.each([
+			["a paired device", request({}, ["investigate:operate"])],
+			["a proxied owner", request({ "x-forwarded-for": "100.64.0.1" })],
+		])("refuses %s without reaching the service", async (_, req) => {
+			const { run, service } = invokeUpdate(method, req);
+
+			await expect(run).rejects.toMatchObject({
+				code: "FORBIDDEN",
+				message: HOST_ONLY,
+			});
+			expect(service.updates).not.toHaveBeenCalled();
+			expect(service.update).not.toHaveBeenCalled();
+		});
+	});
+
+	it("answers the host's list with the service's rows", async () => {
+		const { run, service } = invokeUpdate("updates", request());
+
+		await expect(run).resolves.toEqual({ rows: [listed] });
+		expect(service.updates.mock.calls).toEqual([[]]);
+	});
+
+	it("passes the whole change the host applies", async () => {
+		const { run, service } = invokeUpdate("update", request());
+
+		await expect(run).resolves.toEqual({ ...change, id: "run" });
+		expect(service.update.mock.calls).toEqual([[change]]);
 	});
 });

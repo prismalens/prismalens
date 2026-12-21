@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	CanonicalEvent,
-	CheckoutSkipped,
-	RunWorkspace,
-} from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/contracts";
 
 type ToolCall = Extract<CanonicalEvent, { kind: "harness_tool_call" }>;
 type ToolsSummary = Extract<CanonicalEvent, { kind: "harness_tools" }>;
@@ -140,25 +136,4 @@ export function turnLine(t: TurnTools): string {
 	if (!t.total)
 		return t.connected === false ? "Not connected" : "Connected, no calls";
 	return `${t.total} ${t.total === 1 ? "call" : "calls"}, first at ${clockSec(t.firstAt ?? "")}`;
-}
-
-const SKIP_WORD: Record<CheckoutSkipped["code"], string> = {
-	budget: "Skipped: the time for checkouts ran out",
-	failed: "Not checked out",
-	guard: "Skipped: over the 32-repository guard",
-};
-
-export const skippedWord = (s: Pick<CheckoutSkipped, "code">) =>
-	SKIP_WORD[s.code];
-
-/** The Code step: one repository's name, or "8 repositories, 1 skipped". */
-export function codeLine(
-	workspace: Pick<RunWorkspace, "repos"> | null | undefined,
-	skipped: readonly CheckoutSkipped[],
-): string {
-	const n = workspace?.repos.length ?? 0;
-	const s = skipped.length ? `, ${skipped.length} skipped` : "";
-	if (n === 0) return skipped.length ? `None${s}` : "Ran without code";
-	if (n === 1 && !s) return workspace?.repos[0]?.name ?? "1 repository";
-	return `${n + skipped.length} repositories${s}`;
 }

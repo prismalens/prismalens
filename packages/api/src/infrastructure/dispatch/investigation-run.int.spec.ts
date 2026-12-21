@@ -8,7 +8,7 @@ import os from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import { type CanonicalEvent, CanonicalEventSchema, type InvestigationJobData, type RunWorkspace } from "@prismalens/contracts";
-import { type conductRun, prismalensLaunchPolicy, withPreRunCoverage } from "@prismalens/engine";
+import { type conductRun, prismalensLaunchPolicy } from "@prismalens/engine";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
 import { readReceipt, writeReceipt } from "./harness-receipt.js";
@@ -105,7 +105,6 @@ function fakePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 		getIncident: vi.fn(async () => ({ title: "Checkout 5xx" })),
 		incidentRepos: vi.fn(async () => []),
 		snapshotWith: cloneAs(async () => ({ path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const })),
-		resolveConnectors: vi.fn(async () => []),
 		contextPack: vi.fn(async () => null),
 		...overrides,
 	};
@@ -215,9 +214,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 		const ws = await resolveWorkspace(minimalData(), ports);
 		expect(ws.layout).toBe("unmapped");
-		expect(ws.checkoutsSkipped).toEqual([
-			{ repo: "https://github.com/acme/api-gateway", code: "failed", reason: expect.stringMatching(/escapes the snapshot/) },
-		]);
+		expect(ws.note).toMatch(/no repository could be checked out: .*acme\/api-gateway.* \(.*escapes the snapshot/);
 	});
 
 	it("a repo whose subPath is a junction to an outside dir throws escapes the snapshot and is skipped (#848)", async () => {
@@ -251,13 +248,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 
 			const ws = await resolveWorkspace(minimalData(), ports);
 			expect(ws.layout).toBe("unmapped");
-			expect(ws.checkoutsSkipped).toEqual([
-				{
-					repo: "https://github.com/acme/api-gateway",
-					code: "failed",
-					reason: expect.stringMatching(/escapes the snapshot: linked-sub/),
-				},
-			]);
+			expect(ws.note).toMatch(/no repository could be checked out: .*acme\/api-gateway.* \(.*escapes the snapshot: linked-sub/);
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmp, { recursive: true, force: true });
@@ -487,7 +478,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 		}
 	});
 
-	it("resolveWorkspace with subPath 'linked/missing' over a junction link skips the repo with code failed (OBJ-001)", async () => {
+	it("resolveWorkspace with subPath 'linked/missing' over a junction link skips the repo (OBJ-001)", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-resolve-junction-"));
 		const outside = mkdtempSync(join(os.tmpdir(), "pl-outside-res-"));
 		openTestHome(tmp);
@@ -517,13 +508,7 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			});
 
 			const ws = await resolveWorkspace(minimalData(), ports);
-			expect(ws.checkoutsSkipped).toEqual([
-				{
-					repo: "https://github.com/acme/api",
-					code: "failed",
-					reason: "the sub-path linked/missing is not in the repository",
-				},
-			]);
+			expect(ws.note).toContain("(the sub-path linked/missing is not in the repository)");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmp, { recursive: true, force: true });
@@ -1440,91 +1425,6 @@ describe("runDirFor (#643 review)", () => {
 	});
 });
 
-describe("connector resolution into investigation telemetry (#633)", () => {
-	afterEach(() => {
-		vi.unstubAllEnvs();
-	});
-
-	it("records telemetry.prometheus hostname in investigation_started metadata when resolver returns prometheus", async () => {
-		const timelineMock = vi.fn(async () => {});
-		const ports = fakePorts({
-			createTimelineEntry: timelineMock,
-			getIncident: vi.fn(async () => ({
-				id: "inc-telemetry",
-				title: "Prometheus alert",
-				serviceId: "svc-1",
-			})),
-			resolveConnectors: vi.fn(async () => [
-				{
-					templateId: "prometheus",
-					connectionId: "conn-1",
-					label: "Prometheus",
-					baseUrl: "http://prom.internal:9090",
-					segments: ["metrics"],
-				},
-			]),
-		});
-		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValueOnce({
-			failureKind: null,
-			report: { summary: "done", rootCause: null, nextSteps: [] },
-		});
-
-		await runInvestigationJob(
-			{ id: "job-telemetry", investigationId: "inv-telemetry", attempts: 1 },
-			{ threadId: "inv-telemetry", incidentId: "inc-telemetry" },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			ports,
-		);
-
-		expect(timelineMock).toHaveBeenCalledWith(
-			expect.objectContaining({
-				type: "investigation_started",
-				metadata: expect.objectContaining({
-					telemetry: { prometheus: "prom.internal" },
-				}),
-			}),
-		);
-	});
-
-	it("proceeds with no telemetry when resolveConnectors throws", async () => {
-		const timelineMock = vi.fn(async () => {});
-		const ports = fakePorts({
-			createTimelineEntry: timelineMock,
-			getIncident: vi.fn(async () => ({
-				id: "inc-err",
-				title: "Prometheus alert",
-				serviceId: "svc-1",
-			})),
-			resolveConnectors: vi.fn(async () => {
-				throw new Error("DB error resolving connectors");
-			}),
-		});
-		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValueOnce({
-			failureKind: null,
-			report: { summary: "done", rootCause: null, nextSteps: [] },
-		});
-
-		const result = await runInvestigationJob(
-			{ id: "job-err", investigationId: "inv-err", attempts: 1 },
-			{ threadId: "inv-err", incidentId: "inc-err" },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			ports,
-		);
-
-		expect(result.success).toBe(true);
-		expect(timelineMock).toHaveBeenCalledWith(
-			expect.objectContaining({
-				type: "investigation_started",
-				metadata: expect.not.objectContaining({
-					telemetry: expect.anything(),
-				}),
-			}),
-		);
-	});
-});
-
 describe("context pack reaches the run (#633)", () => {
 	const PACK = {
 		window: { start: "2026-09-19T00:00:00Z", end: "2026-09-20T00:00:00Z" },
@@ -1774,7 +1674,6 @@ describe("follow-up on a finished run (#747)", () => {
 
 		expect(result.success).toBe(true);
 		expect(ports.getIncident).not.toHaveBeenCalled();
-		expect(ports.resolveConnectors).toHaveBeenCalledWith("svc-1");
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { mode?: string; alerts: unknown[] } }];
 		expect(opts.context).toMatchObject({ mode: "service-check", alerts: [] });
 	});
@@ -2163,247 +2062,6 @@ describe("follow-up on a finished run (#747)", () => {
 			}),
 			expect.anything(),
 		);
-	});
-
-	it("reuses its run's stored pre-run snapshot and fetches nothing (#848)", async () => {
-		const { buildPreRunSnapshot } = await import("./pre-run-context.js");
-		const saved = buildPreRunSnapshot({
-			window: { start: new Date("2026-10-24T09:00:00Z"), end: new Date("2026-10-24T10:00:00Z") },
-			telemetry: [{ kind: "loki", label: "logs", from: "set", status: "skipped", reason: "the source did not answer in time" }],
-			runbooks: [],
-			now: new Date("2026-10-24T10:00:00Z"),
-		});
-		const telemetry = vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] }));
-		const ports = followUpPorts({
-			preRun: {
-				telemetry,
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save: vi.fn(async () => {}),
-				load: vi.fn(async () => JSON.stringify(saved)),
-			},
-		});
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
-			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-		});
-
-		await runInvestigationJob({ id: "job-pre", investigationId: "inv-1", attempts: 1 }, data, io(), ports);
-
-		expect(telemetry).not.toHaveBeenCalled();
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { preRun?: { state: string; sources: unknown } } }];
-		expect(opts.context.preRun).toMatchObject({ state: "ready", sources: saved.sources });
-	});
-
-	it("follow-up when load returns null gives unavailable and fetches no telemetry (#848)", async () => {
-		const telemetry = vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] }));
-		const save = vi.fn(async () => {});
-		const ports = followUpPorts({
-			preRun: {
-				telemetry,
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save,
-				load: vi.fn(async () => null),
-			},
-		});
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
-			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-		});
-
-		await runInvestigationJob({ id: "job-null-load", investigationId: "inv-1", attempts: 1 }, data, io(), ports);
-
-		expect(telemetry).not.toHaveBeenCalled();
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { preRun?: { state: string; reason: string } } }];
-		expect(opts.context.preRun).toEqual({ state: "unavailable", reason: "no stored snapshot for this run" });
-		const { PreRunContextSchema } = await import("@prismalens/contracts/schemas");
-		expect(PreRunContextSchema.safeParse(opts.context.preRun).success).toBe(true);
-		await vi.waitFor(() => {
-			expect(save).toHaveBeenCalledWith(
-				"inv-1",
-				JSON.stringify({ state: "unavailable", reason: "no stored snapshot for this run" }),
-			);
-		});
-	});
-
-	it("follow-up when load returns a not-saved marker gives unavailable reason and does not save (#848)", async () => {
-		const { buildPreRunSnapshot, notSavedMarker } = await import("./pre-run-context.js");
-		const saved = buildPreRunSnapshot({
-			window: { start: new Date("2026-10-24T09:00:00Z"), end: new Date("2026-10-24T10:00:00Z") },
-			telemetry: [],
-			runbooks: [],
-			now: new Date("2026-10-24T10:00:00Z"),
-		});
-		const save = vi.fn(async () => {});
-		const notSaved = notSavedMarker(saved, "write failed");
-		const ports = followUpPorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save,
-				load: vi.fn(async () => notSaved),
-			},
-		});
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
-			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-		});
-
-		await runInvestigationJob({ id: "job-not-saved-load", investigationId: "inv-1", attempts: 1 }, data, io(), ports);
-
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { preRun?: { state: string; reason: string } } }];
-		expect(opts.context.preRun).toEqual({
-			state: "unavailable",
-			reason: "the run's snapshot was not saved",
-		});
-		expect(save).not.toHaveBeenCalled();
-	});
-
-	it("follow-up when load times out or returns unparsable text does not save (#848)", async () => {
-		const save = vi.fn(async () => {});
-		const portsBadJson = followUpPorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save,
-				load: vi.fn(async () => "{ not json"),
-			},
-		});
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
-			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-		});
-
-		await runInvestigationJob({ id: "job-bad-json", investigationId: "inv-1", attempts: 1 }, data, io(), portsBadJson);
-		expect(save).not.toHaveBeenCalled();
-
-		vi.useFakeTimers();
-		try {
-			const saveTimeout = vi.fn(async () => {});
-			const portsTimeout = followUpPorts({
-				preRun: {
-					telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-					runbooks: vi.fn(async () => ({ entries: [] })),
-					save: saveTimeout,
-					load: vi.fn(() => new Promise<string | null>(() => {})),
-				},
-			});
-			const jobPromise = runInvestigationJob({ id: "job-load-timeout-nosave", investigationId: "inv-1", attempts: 1 }, data, io(), portsTimeout);
-			await vi.advanceTimersByTimeAsync(5_100);
-			await jobPromise;
-			expect(saveTimeout).not.toHaveBeenCalled();
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it("save on first run, then follow-up loads and rewrites the read copies (#848)", { timeout: 20_000 }, async () => {
-		let savedSnapshotText: string | undefined;
-		mocks.conductRun.mockResolvedValue({ runId: "inv-good", report: null, error: null, failureKind: "none" });
-		const { delimiter } = await import("node:path");
-		const gitDir = process.platform === "win32" ? "C:\\Program Files\\Git\\cmd" : "/usr/bin";
-		vi.stubEnv("PATH", `${join(tmp, "bin")}${delimiter}${gitDir}${delimiter}${SYSTEM_PATH}`);
-		const firstPorts = fakePorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({
-					sources: [
-						{
-							kind: "loki" as const,
-							label: "LOKI_URL",
-							from: "env" as const,
-							status: "found" as const,
-							part: { summary: "3 error log lines", data: { result: [] }, count: 3 },
-							secrets: [],
-						},
-					],
-					notConfigured: [],
-					endpoints: [],
-				})),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save: vi.fn(async (_id: string, text: string) => {
-					savedSnapshotText = text;
-				}),
-				load: vi.fn(async () => null),
-			},
-		});
-
-		await runInvestigationJob(
-			{ id: "job-good-first", investigationId: "inv-good", attempts: 1 },
-			{ threadId: "inv-good", incidentId: "inc-1" },
-			io(),
-			firstPorts,
-		);
-		expect(savedSnapshotText).toBeDefined();
-
-		mocks.conductRun.mockReset();
-		const followPorts = followUpPorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save: vi.fn(async () => {}),
-				load: vi.fn(async () => savedSnapshotText!),
-			},
-			snapshotWith: cloneAs(async (_src: unknown, dest: string) => {
-				mkdirSync(dest, { recursive: true });
-				const { execSync } = await import("node:child_process");
-				execSync("git init", { cwd: dest, stdio: "ignore" });
-				return { path: dest, head: HEAD, branch: null };
-			}),
-		});
-		let followCopied = false;
-		mocks.conductRun.mockImplementation(async (o: { cwd: string }, run: { store: { create(): Promise<void> } }) => {
-			await run.store.create();
-			followCopied = existsSync(join(o.cwd, ".prismalens", "runs", "inv-1", "telemetry-loki-1.json"));
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-		});
-
-		const result = await runInvestigationJob({ id: "job-follow-good", investigationId: "inv-1", attempts: 1 }, data, io(), followPorts);
-		expect(result.error).toBeUndefined();
-		expect(result.success).toBe(true);
-
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { preRun?: { state: string; copy: { state: string } } } }];
-		expect(opts.context.preRun?.state).toBe("ready");
-		expect(opts.context.preRun?.copy.state).toBe("written");
-		expect(followCopied).toBe(true);
-	});
-
-	it("a load that never settles still lets conductRun start within 5 s on follow-up (#848)", async () => {
-		vi.useFakeTimers();
-		try {
-			let onLoadCalled!: () => void;
-			const loadCalled = new Promise<void>((r) => {
-				onLoadCalled = r;
-			});
-			const neverSettlingLoad = new Promise<string | null>(() => {});
-			const ports = followUpPorts({
-				preRun: {
-					telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-					runbooks: vi.fn(async () => ({ entries: [] })),
-					save: vi.fn(async () => {}),
-					load: vi.fn(() => {
-						onLoadCalled();
-						return neverSettlingLoad;
-					}),
-				},
-			});
-			mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
-				await run.store.create();
-				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-			});
-
-			const jobPromise = runInvestigationJob({ id: "job-load-timeout", investigationId: "inv-1", attempts: 1 }, data, io(), ports);
-			await loadCalled;
-			await vi.advanceTimersByTimeAsync(5_100);
-			const result = await jobPromise;
-
-			expect(result.success).toBe(true);
-			const [opts] = mocks.conductRun.mock.calls[0] as [
-				{ context: { preRun?: { state: string; reason?: string } } },
-			];
-			expect(opts.context.preRun?.state).toBe("unavailable");
-			expect(opts.context.preRun?.reason).toBe("the stored snapshot did not load in 5 s");
-		} finally {
-			vi.useRealTimers();
-		}
 	});
 
 	it("hands off to a fresh session of another agent, carrying every message and refuted hypothesis, at the run's own level or narrower", async () => {
@@ -2965,7 +2623,7 @@ describe("a chat run (#673)", () => {
 });
 
 
-describe("the pre-run fetch reaches the run (#848 ruling 2026-10-24)", () => {
+describe("reads before the run never hold it (#848)", () => {
 	let tmp: string;
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-prerun-run-"));
@@ -2982,312 +2640,6 @@ describe("the pre-run fetch reaches the run (#848 ruling 2026-10-24)", () => {
 	});
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
 	const job = (id: string) => [{ id: `job-${id}`, investigationId: id, attempts: 1 }, { threadId: id, incidentId: "inc-1" }] as const;
-
-	it("starts the run with a skipped source named in its context, stores the snapshot, and copies it into the cwd", async () => {
-		const save = vi.fn(async (_id: string, _text: string) => {});
-		let copied = false;
-		const ports = fakePorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({
-					sources: [
-						{ kind: "prometheus" as const, label: "prod prom", from: "set" as const, status: "skipped" as const, reason: "the source did not answer in time" },
-						{ kind: "loki" as const, label: "LOKI_URL", from: "env" as const, status: "found" as const, part: { summary: "3 error log lines from 1 streams", data: { result: [] }, count: 3 }, secrets: [] },
-					],
-					notConfigured: [],
-					endpoints: [],
-				})),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save,
-				load: vi.fn(async () => null),
-			},
-		});
-		mocks.conductRun.mockImplementation(async (o: { cwd: string }) => {
-			copied = existsSync(join(o.cwd, ".prismalens", "runs", "inv-pre", "telemetry-loki-1.json"));
-			return { failureKind: null, report: { summary: "done", rootCause: null, nextSteps: [] } };
-		});
-
-		const result = await runInvestigationJob(...job("inv-pre"), io(), ports);
-
-		expect(result.success).toBe(true);
-		const [opts] = mocks.conductRun.mock.calls[0] as [
-			{ context: { preRun?: { state: string; copy: { state: string }; sources: unknown[]; files: { name: string }[] } } },
-		];
-		const pre = opts.context.preRun;
-		expect(pre?.state).toBe("ready");
-		expect(pre?.copy.state).toBe("written");
-		expect(copied).toBe(true);
-		expect(pre?.sources).toEqual([
-			{ kind: "prometheus", label: "prod prom", from: "set", status: "skipped", detail: "the source did not answer in time" },
-			expect.objectContaining({ label: "LOKI_URL", status: "found", file: "telemetry-loki-1.json" }),
-		]);
-		expect(pre?.files.map((f) => f.name)).toEqual(["telemetry-loki-1.json"]);
-		expect(JSON.parse(save.mock.calls[0]?.[1] ?? "{}").files[0].name).toBe("telemetry-loki-1.json");
-	});
-
-	it("a telemetry port that throws still starts the run, with nothing fetched", async () => {
-		const ports = fakePorts({
-			preRun: {
-				telemetry: vi.fn(async () => {
-					throw new Error("db down");
-				}),
-				runbooks: vi.fn(async () => {
-					throw new Error("git missing");
-				}),
-				save: vi.fn(async () => {}),
-				load: vi.fn(async () => null),
-			},
-		});
-
-		const result = await runInvestigationJob(...job("inv-pre-err"), io(), ports);
-
-		expect(result.success).toBe(true);
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { preRun?: { sources: unknown[]; files: unknown[] } } }];
-		expect(opts.context.preRun).toMatchObject({ sources: [], files: [] });
-	});
-
-	it("each new investigation fetches afresh", async () => {
-		const telemetry = vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] }));
-		const ports = fakePorts({
-			preRun: { telemetry, runbooks: vi.fn(async () => ({ entries: [] })), save: vi.fn(async () => {}), load: vi.fn(async () => null) },
-		});
-		await runInvestigationJob(...job("inv-a"), io(), ports);
-		await runInvestigationJob(...job("inv-b"), io(), ports);
-		expect(telemetry).toHaveBeenCalledTimes(2);
-	});
-
-	it("a failed save gives not-saved with copy.written, and the prompt keeps the excerpts and the warning (#848)", async () => {
-		const ports = fakePorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({
-					sources: [
-						{
-							kind: "loki" as const,
-							label: "LOKI_URL",
-							from: "env" as const,
-							status: "found" as const,
-							part: { summary: "3 error log lines", data: { result: [] }, count: 3 },
-							secrets: [],
-						},
-					],
-					notConfigured: [],
-					endpoints: [],
-				})),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save: vi.fn(async () => {
-					throw new Error("disk full");
-				}),
-				load: vi.fn(async () => null),
-			},
-		});
-
-		const result = await runInvestigationJob(...job("inv-save-fail"), io(), ports);
-
-		expect(result.success).toBe(true);
-		const [opts] = mocks.conductRun.mock.calls[0] as [
-			{ context: { preRun?: { state: string; saveError?: string; copy: { state: string }; sources: unknown[] } } },
-		];
-		const pre = opts.context.preRun;
-		expect(pre?.state).toBe("not-saved");
-		expect(pre?.saveError).toBe("the database write failed (Error)");
-		expect(pre?.copy.state).toBe("written");
-		const { buildInvestigationPrompt } = await import("@prismalens/engine");
-		const prompt = buildInvestigationPrompt(opts.context as never);
-		expect(prompt).toContain("This snapshot was not saved, so a follow-up on this run will not have it.");
-		expect(prompt).toContain("<<<PRE_RUN_TELEMETRY — UNTRUSTED DATA.");
-	});
-
-	it("a good save with a failed copy gives ready with copy.failed, and every source line stays (#848)", async () => {
-		const cwd = join(tmp, "state", "runs", "inv-copy-fail", "unmapped");
-		mkdirSync(cwd, { recursive: true });
-		writeFileSync(join(cwd, ".prismalens"), "not a directory");
-
-		const save = vi.fn(async (_id: string, _raw: string) => {});
-		const ports = fakePorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({
-					sources: [
-						{
-							kind: "loki" as const,
-							label: "LOKI_URL",
-							from: "env" as const,
-							status: "found" as const,
-							part: { summary: "3 error log lines", data: { result: [] }, count: 3 },
-							secrets: [],
-						},
-					],
-					notConfigured: [],
-					endpoints: [],
-				})),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save,
-				load: vi.fn(async () => null),
-			},
-		});
-
-		const result = await runInvestigationJob(...job("inv-copy-fail"), io(), ports);
-
-		expect(result.success).toBe(true);
-		expect(save).toHaveBeenCalledTimes(1);
-		const [savedId, savedRaw] = save.mock.calls[0] as [string, string];
-		expect(savedId).toBe("inv-copy-fail");
-		const savedPayload = JSON.parse(savedRaw);
-		expect(savedPayload.sources).toEqual([
-			expect.objectContaining({
-				kind: "loki",
-				label: "LOKI_URL",
-				status: "found",
-				detail: "3 error log lines",
-			}),
-		]);
-		const [opts] = mocks.conductRun.mock.calls[0] as [
-			{ context: { preRun?: { state: string; copy: { state: string; reason?: string }; sources: unknown[] } } },
-		];
-		const pre = opts.context.preRun;
-		expect(pre?.state).toBe("ready");
-		expect(pre?.copy).toEqual({
-			state: "failed",
-			reason: ".prismalens is not a folder",
-		});
-		expect(pre?.sources).toEqual([
-			expect.objectContaining({
-				kind: "loki",
-				label: "LOKI_URL",
-				from: "env",
-				status: "found",
-				detail: "3 error log lines",
-			}),
-		]);
-		const { buildInvestigationPrompt } = await import("@prismalens/engine");
-		const prompt = buildInvestigationPrompt(opts.context as never);
-		expect(prompt).not.toContain("Read copies are in");
-		expect(prompt).toContain("Read: LOKI_URL (loki): 3 error log lines.");
-	});
-
-	it("a save that rejects with a message containing a secret calls save twice without the secret (#848)", async () => {
-		const secret = "s3cr3t-xyz";
-		const save = vi.fn()
-			.mockRejectedValueOnce(new Error(`database write failed: ${secret}`))
-			.mockResolvedValueOnce(undefined);
-		const ports = fakePorts({
-			preRun: {
-				telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-				runbooks: vi.fn(async () => ({ entries: [] })),
-				save,
-				load: vi.fn(async () => null),
-			},
-		});
-
-		const result = await runInvestigationJob(...job("inv-save-secret"), io(), ports);
-		expect(result.success).toBe(true);
-
-		await vi.waitFor(() => {
-			expect(save).toHaveBeenCalledTimes(2);
-		});
-		const [, secondRaw] = save.mock.calls[1] as [string, string];
-		const secondPayload = JSON.parse(secondRaw);
-		expect(secondPayload.state).toBe("not-saved");
-		expect(secondPayload.saveError).toBe("the database write failed");
-		expect(secondRaw).not.toContain(secret);
-		const logged = JSON.stringify(mocks.logged, (_key, value: unknown) =>
-			value instanceof Error
-				? { name: value.name, message: value.message, stack: value.stack, cause: value.cause }
-				: value,
-		);
-		expect(logged).toContain("the database write failed (Error)");
-		expect(logged).not.toContain(secret);
-		const [opts] = mocks.conductRun.mock.calls.at(-1) as [
-			{ context: { preRun?: { saveError?: string } } },
-		];
-		expect(opts.context.preRun?.saveError).not.toContain(secret);
-	});
-
-	it("a save that never settles still lets conductRun start within 5 s (#848)", async () => {
-		vi.useFakeTimers();
-		try {
-			let onSaveCalled!: () => void;
-			const saveCalled = new Promise<void>((r) => {
-				onSaveCalled = r;
-			});
-			const neverSettlingSave = new Promise<void>(() => {});
-			const save = vi.fn()
-				.mockImplementationOnce(() => {
-					onSaveCalled();
-					return neverSettlingSave;
-				})
-				.mockResolvedValueOnce(undefined);
-			const ports = fakePorts({
-				preRun: {
-					telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-					runbooks: vi.fn(async () => ({ entries: [] })),
-					save,
-					load: vi.fn(async () => null),
-				},
-			});
-
-			const jobPromise = runInvestigationJob(...job("inv-save-timeout"), io(), ports);
-			await saveCalled;
-			await vi.advanceTimersByTimeAsync(5_100);
-			const result = await jobPromise;
-
-			expect(result.success).toBe(true);
-			const call = mocks.conductRun.mock.calls.find(
-				(c) => (c[0] as { runId?: string }).runId === "inv-save-timeout",
-			);
-			expect(call).toBeDefined();
-			const [opts] = (call ?? mocks.conductRun.mock.calls[0]) as [
-				{ context: { preRun?: { state: string; saveError?: string } } },
-			];
-			expect(opts.context.preRun?.state).toBe("not-saved");
-			expect(opts.context.preRun?.saveError).toBe("the save did not finish in 5 s");
-			expect(save).toHaveBeenCalledTimes(2);
-			const [, secondRaw] = save.mock.calls[1] as [string, string];
-			const secondPayload = JSON.parse(secondRaw);
-			expect(secondPayload.saveError).toBe("the save did not finish in 5 s");
-		} finally {
-			vi.useRealTimers();
-		}
-	});
-
-	it("a telemetry port that never settles gives a snapshot with telemetrySkipped set and an aborted signal (#848)", async () => {
-		vi.useFakeTimers();
-		const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
-			const ctrl = new AbortController();
-			setTimeout(() => ctrl.abort(), ms);
-			return ctrl.signal;
-		});
-		try {
-			let passedSignal: AbortSignal | undefined;
-			let savedText: string | undefined;
-			const neverSettlingTelemetry = new Promise(() => {});
-			const ports = fakePorts({
-				preRun: {
-					telemetry: vi.fn((_id, _w, sig) => {
-						passedSignal = sig;
-						return neverSettlingTelemetry as never;
-					}),
-					runbooks: vi.fn(async () => ({ entries: [] })),
-					save: vi.fn(async (_id, text) => {
-						savedText = text;
-					}),
-					load: vi.fn(async () => null),
-				},
-			});
-
-			const jobPromise = runInvestigationJob(...job("inv-telemetry-timeout"), io(), ports);
-			await vi.advanceTimersByTimeAsync(15_100);
-			const result = await jobPromise;
-
-			expect(result.success).toBe(true);
-			expect(passedSignal?.aborted).toBe(true);
-			const savedSnapshot = JSON.parse(savedText ?? "{}") as { telemetrySkipped?: string };
-			expect(savedSnapshot.telemetrySkipped).toBe(
-				"it did not finish in 15 s, or failed",
-			);
-		} finally {
-			timeoutSpy.mockRestore();
-			vi.useRealTimers();
-		}
-	});
 
 	it("a findInvestigation that never settles does not block the run past ASSEMBLY_MS (#848)", async () => {
 		vi.useFakeTimers();
@@ -3637,13 +2989,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			const ws = await wsPromise;
 
 			expect(ws.repos).toHaveLength(7);
-			expect(ws.checkoutsSkipped).toEqual([
-				{
-					repo: "https://github.com/acme/repo-7",
-					code: "budget",
-					reason: "the time for checkouts ran out",
-				},
-			]);
+			expect(ws.note).toContain("Not included, because it could not be copied: URL https://github.com/acme/repo-7 (the time for checkouts ran out).");
 			expect(abortedSignal?.aborted).toBe(true);
 			rmSync(tmpDir, { recursive: true, force: true });
 		} finally {
@@ -3723,7 +3069,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			await vi.advanceTimersByTimeAsync(600_000);
 			const ws = await wsPromise;
 			vi.useRealTimers();
-			expect(ws.checkoutsSkipped.map((k) => k.code)).toEqual(["budget"]);
+			expect(ws.note).toContain("(the time for checkouts ran out)");
 
 			open();
 			await vi.waitFor(
@@ -3788,15 +3134,14 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 
 			expect(snapshotWith).toHaveBeenCalledTimes(32);
 			expect(ws.repos).toHaveLength(32);
-			expect(ws.checkoutsSkipped).toHaveLength(8);
-			expect(ws.checkoutsSkipped.every((s) => s.code === "guard" && s.reason === "over the 32-repository guard")).toBe(true);
+			expect(ws.note.match(/\(over the 32-repository guard\)/g)).toHaveLength(8);
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("checkout failure: primary-only failure has valid cwd, note, report line, and conductRun is called", async () => {
+	it("checkout failure: primary-only failure has valid cwd, note, and conductRun is called", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-primary-fail-"));
 		openTestHome(tmpDir);
 		try {
@@ -3812,12 +3157,6 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 				snapshotWith: vi.fn(async () => {
 					throw new Error("clone failed");
 				}),
-				preRun: {
-					telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-					runbooks: vi.fn(async () => ({ entries: [] })),
-					save: vi.fn(async () => {}),
-					load: vi.fn(async () => null),
-				},
 			});
 
 			await runInvestigationJob(
@@ -3828,20 +3167,18 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			);
 
 			expect(mocks.conductRun).toHaveBeenCalled();
-			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string; context: Parameters<typeof withPreRunCoverage>[1] }];
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string }];
 			expect(opts.cwd).toContain("unmapped");
 			const [entry] = vi.mocked(ports.createTimelineEntry).mock.calls[0] as [CreateTimelineEntryDto];
 			expect(entry.metadata?.mapped).toBe(false);
 			expect(entry.description).toContain("Ran without code: no repository could be checked out: URL https://github.com/acme/primary (clone failed).");
-			const report = withPreRunCoverage({ coverage: { queried: [], notQueried: [] } }, opts.context);
-			expect(report.coverage.notQueried).toContain("Repository https://github.com/acme/primary: not checked out before the run, clone failed");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("checkout failure: all-checkouts failure has valid cwd, note, report line, and conductRun is called", async () => {
+	it("checkout failure: all-checkouts failure has valid cwd, note, and conductRun is called", async () => {
 		const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-all-fail-"));
 		openTestHome(tmpDir);
 		try {
@@ -3860,12 +3197,6 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 				snapshotWith: vi.fn(async () => {
 					throw new Error("network down");
 				}),
-				preRun: {
-					telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-					runbooks: vi.fn(async () => ({ entries: [] })),
-					save: vi.fn(async () => {}),
-					load: vi.fn(async () => null),
-				},
 			});
 
 			await runInvestigationJob(
@@ -3876,14 +3207,11 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			);
 
 			expect(mocks.conductRun).toHaveBeenCalled();
-			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string; context: Parameters<typeof withPreRunCoverage>[1] }];
+			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string }];
 			expect(opts.cwd).toContain("unmapped");
 			const [entry] = vi.mocked(ports.createTimelineEntry).mock.calls[0] as [CreateTimelineEntryDto];
 			expect(entry.metadata?.mapped).toBe(false);
-			expect(entry.description).toContain("Ran without code: no repository could be checked out");
-			const report = withPreRunCoverage({ coverage: { queried: [], notQueried: [] } }, opts.context);
-			expect(report.coverage.notQueried).toContain("Repository https://github.com/acme/repo-a: not checked out before the run, network down");
-			expect(report.coverage.notQueried).toContain("Repository https://github.com/acme/repo-b: not checked out before the run, network down");
+			expect(entry.description).toContain("no repository could be checked out: URL https://github.com/acme/repo-a (network down); URL https://github.com/acme/repo-b (network down).");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmpDir, { recursive: true, force: true });
@@ -3915,12 +3243,6 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 						credential: PUBLIC_CREDENTIAL,
 					};
 				}),
-				preRun: {
-					telemetry: vi.fn(async () => ({ sources: [], notConfigured: [], endpoints: [] })),
-					runbooks: vi.fn(async () => ({ entries: [] })),
-					save: vi.fn(async () => {}),
-					load: vi.fn(async () => null),
-				},
 			});
 
 			await runInvestigationJob(
@@ -3935,9 +3257,6 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 			expect(entry.metadata?.mapped).toBe(true);
 			expect(entry.metadata?.repo).toBe("https://github.com/acme/secondary");
 			expect(entry.description).toContain("Not included, because it could not be copied: URL https://github.com/acme/primary (primary clone error).");
-			const [opts] = mocks.conductRun.mock.calls[0] as [{ cwd: string; context: Parameters<typeof withPreRunCoverage>[1] }];
-			const report = withPreRunCoverage({ coverage: { queried: [], notQueried: [] } }, opts.context);
-			expect(report.coverage.notQueried).toContain("Repository https://github.com/acme/primary: not checked out before the run, primary clone error");
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmpDir, { recursive: true, force: true });
@@ -4051,8 +3370,7 @@ describe("a service check with no incident (#979)", () => {
 		expect(ws.note).not.toContain("incident");
 	});
 
-	it("runs from the service: no incident read, connectors, pack and telemetry by service, notes from the frozen values", async () => {
-		const telemetry = vi.fn(async (_subject: unknown) => ({ sources: [], notConfigured: [], endpoints: [] }));
+	it("runs from the service: no incident read, pack by service, notes from the frozen values", async () => {
 		const ports = fakePorts({
 			getIncident: vi.fn(async () => {
 				throw new Error("a service check reads no incident");
@@ -4061,7 +3379,6 @@ describe("a service check with no incident (#979)", () => {
 				throw new Error("a service check reads no live bindings");
 			}),
 			contextPack: vi.fn(async (subject: unknown) => (typeof subject === "string" ? null : pack)),
-			preRun: { telemetry, runbooks: vi.fn(async () => ({ entries: [] })), save: vi.fn(async () => {}), load: vi.fn(async () => null) },
 		});
 
 		const result = await runInvestigationJob({ id: "job-check", investigationId: "inv-check", attempts: 1 }, data(), io(), ports);
@@ -4069,9 +3386,7 @@ describe("a service check with no incident (#979)", () => {
 		expect(result).toMatchObject({ success: true, incidentId: null });
 		expect(ports.getIncident).not.toHaveBeenCalled();
 		expect(ports.incidentRepos).not.toHaveBeenCalled();
-		expect(ports.resolveConnectors).toHaveBeenCalledWith("svc-1");
 		expect(ports.contextPack).toHaveBeenCalledWith({ serviceId: "svc-1" });
-		expect(telemetry.mock.calls[0]?.[0]).toEqual({ serviceId: "svc-1" });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.context).toMatchObject({
 			mode: "service-check",
@@ -4183,7 +3498,6 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 			check: { brief: "Run the tests and say what broke.", project: "shop-monorepo" },
 		});
 		expect(opts.context.service).toBeUndefined();
-		expect(vi.mocked(ports.resolveConnectors)).toHaveBeenCalledWith(undefined);
 		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "schedule", owes: "report", attended: false });
 	});
 
@@ -4298,21 +3612,6 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		const service = { ...thread, subject: "service" as const, repositoryId: null, serviceId: "svc-1", name: "checkout", repos: [{ ...thread.repos[0], serviceName: "checkout" }] };
 		await resolveWorkspace(data({ thread: service as never }), ports);
 		expect(serviceIdOf).toHaveBeenCalledWith("checkout");
-	});
-
-	it("a project named like a service never reads that service's deployments", async () => {
-		const deployments = vi.fn(async () => []);
-		const ports = fakePorts({
-			deployments,
-			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => ({ path: dest, head: "abc123def456789", branch: "main" as const })),
-		});
-
-		const ws = await resolveWorkspace(data(), ports);
-		expect(ws.repos[0]?.services).toEqual([]);
-
-		await runInvestigationJob({ id: "job-deploys", investigationId: "inv-thread", attempts: 1 }, data(), io(), ports);
-		for (const [names] of deployments.mock.calls as unknown as [string[]][])
-			expect(names).not.toContain("shop-monorepo");
 	});
 
 	it("a thread with no project runs without code and says so, naming no incident", async () => {
@@ -4432,13 +3731,12 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		rmSync(outside, { recursive: true, force: true });
 	});
 
-	it("a service thread reads the service's connectors and names the service", async () => {
+	it("a service thread names the service", async () => {
 		const ports = fakePorts();
 		const service = { ...thread, subject: "service" as const, repositoryId: null, serviceId: "svc-1", name: "checkout", repos: [] };
 
 		await runInvestigationJob({ id: "job-svc", investigationId: "inv-thread", attempts: 1 }, data({ thread: service }), io(), ports);
 
-		expect(ports.resolveConnectors).toHaveBeenCalledWith("svc-1");
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown> }];
 		expect(opts.context).toMatchObject({ mode: "project-chat", service: { name: "checkout" }, thread: { subject: "service" } });
 	});

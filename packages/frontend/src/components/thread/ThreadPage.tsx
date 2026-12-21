@@ -104,7 +104,6 @@ import {
 } from "@/lib/api/hooks/use-investigations-orpc";
 import { useOpenThreadAsks } from "@/lib/api/hooks/use-open-thread-asks";
 import { useRepository } from "@/lib/api/hooks/use-repositories-orpc";
-import { useService } from "@/lib/api/hooks/use-services-orpc";
 import { useThreadContext } from "@/lib/api/hooks/use-thread-context-orpc";
 import { usePanelPullRequests } from "@/lib/api/hooks/use-thread-pull-requests";
 import {
@@ -345,28 +344,19 @@ const ThreadBrowser = lazyPart(
 /** A session that received the prompt can pick up where it stopped. */
 const RETRY_NOTE = "Try that again.";
 
-/** Where Back goes: the thread's project, its service, or home. */
-function backOf(inv: {
-	repositoryId?: string | null;
-	serviceId?: string | null;
-}) {
+/** Where Back goes: the thread's project, or home. */
+function backOf(inv: { repositoryId?: string | null }) {
 	if (inv.repositoryId)
 		return {
 			to: "/projects/$id" as const,
 			params: { id: inv.repositoryId },
 			label: "Back to the project",
 		};
-	if (inv.serviceId)
-		return {
-			to: "/services/$id" as const,
-			params: { id: inv.serviceId },
-			label: "Back to the service",
-		};
 	return { to: "/" as const, params: {}, label: "Back home" };
 }
 
 /**
- * A project, service or no-subject thread's own page (#1020): the transcript spine,
+ * A project or no-subject thread's own page (#1020): the transcript spine,
  * the status box and the right panel, both closed until you open them, and the
  * shared composer. Its title is the user's first line, shown as plain text.
  */
@@ -471,7 +461,6 @@ export function ThreadPage({ id }: { id: string }) {
 		? forLogin(harness, instances, inv.agentInstance)
 		: effective;
 	const repo = useRepository(inv?.repositoryId ?? "");
-	const service = useService(inv?.repositoryId ? "" : (inv?.serviceId ?? ""));
 	const workspace = inv?.workspace;
 	const context = useThreadContext(inv?.id ?? null, run.isActive);
 	const pulls = usePanelPullRequests(
@@ -1238,7 +1227,7 @@ export function ThreadPage({ id }: { id: string }) {
 					// Git trouble's step is the composer's strip; the box never says it twice.
 					actions: context.data.git ? undefined : card.actions,
 					folder: card.folder,
-					project: repo.data?.fullName ?? service.data?.name ?? null,
+					project: repo.data?.fullName ?? null,
 					source: workspace?.repos[0]?.url ?? null,
 					open: {
 						diff: workspace ? () => openPanel({ panel: "changes" }) : undefined,
@@ -1810,9 +1799,7 @@ export function ThreadPage({ id }: { id: string }) {
 							scheduleFrom={{
 								subject: inv.repositoryId
 									? { kind: "project", repositoryId: inv.repositoryId }
-									: inv.serviceId
-										? { kind: "service", serviceId: inv.serviceId }
-										: { kind: "none" },
+									: { kind: "none" },
 								...(chipPr?.url ? { prUrl: chipPr.url } : {}),
 							}}
 							thread={{

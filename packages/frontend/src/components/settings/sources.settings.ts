@@ -12,15 +12,6 @@ export const gitHostsSignIn = define.setting({
 	nav: true,
 });
 
-export const sourcesSources = define.setting({
-	id: "sources.sources",
-	page: "sources",
-	label: "Sources",
-	sentence: "What a run reads before it starts.",
-	also: "integrations github prometheus",
-	nav: true,
-});
-
 export const prFollow = define.setting({
 	id: "pullRequests.follow",
 	page: "pullRequests",
@@ -93,7 +84,7 @@ export const prSettle = define.setting({
 
 export const sourcesHostImages = define.setting({
 	id: "sources.hostImages",
-	page: "sources",
+	page: "gitHosts",
 	anchor: "sources-host-images-row",
 	label: "Images from the git host",
 	sentence: "Project logos and owner avatars",

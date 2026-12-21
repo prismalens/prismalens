@@ -234,7 +234,7 @@ export function verdict(rows) {
 
 const log = (/** @type {string} */ m) => console.log(`[real-demo] ${m}`);
 
-/** Saves each host's token the way Settings → Sources does, and checks it sees demo-shop. @param {Target} app @param {Host[]} hosts */
+/** Saves each host's token the way Settings → Git hosts does, and checks it sees demo-shop. @param {Target} app @param {Host[]} hosts */
 async function connectHosts(app, hosts) {
 	for (const host of hosts) {
 		const saved = await app.api("/sources/connect", {
@@ -621,7 +621,7 @@ export async function main({ env = process.env, argv = process.argv, guard }) {
 	dropCredentials(process.env);
 	await sweep(hosts);
 	// The app's git sees only this config: a commit identity and no credential helper, so every
-	// push and request authenticates with the token saved in Sources, as on a fresh machine.
+	// push and request authenticates with the token saved in Git hosts, as on a fresh machine.
 	const gitHome = mkdtempSync(join(tmpdir(), "real-demo-git-"));
 	writeFileSync(
 		join(gitHome, "gitconfig"),
