@@ -132,6 +132,35 @@ describe("the Quote in another thread picker (#1195)", () => {
 	});
 });
 
+describe("the picker's list states", () => {
+	const picker = (loading: boolean, failed = false) => (
+		<QuotePicker
+			threads={[]}
+			loading={loading}
+			failed={failed}
+			onRetry={vi.fn()}
+			query=""
+			onQuery={vi.fn()}
+			onNew={vi.fn()}
+			onPick={vi.fn()}
+		/>
+	);
+
+	it("says Loading threads while the list loads and No thread when it loaded empty, beside New thread", async () => {
+		await act(async () => root.render(picker(true)));
+		expect(q("quote-in-list-state")?.textContent).toBe("Loading threads");
+		expect(q("quote-in-new")?.textContent).toBe("New thread");
+		await act(async () => root.render(picker(false)));
+		expect(q("quote-in-list-state")?.textContent).toBe("No thread");
+	});
+
+	it("says neither when the list failed: the problem and Retry say it", async () => {
+		await act(async () => root.render(picker(false, true)));
+		expect(q("quote-in-list-state")).toBeNull();
+		expect(q("state-problem")?.textContent).toBe("Threads did not load.Retry");
+	});
+});
+
 describe("the picker's code loading (#1195)", () => {
 	const props = {
 		chip: null,

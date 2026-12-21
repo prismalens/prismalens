@@ -15,4 +15,33 @@ export const home = define.area({
 		"packages/api/src/modules/events",
 		"packages/api/src/modules/push",
 	],
+	data: [
+		"attention.away",
+		"attention.events",
+		"threads.start",
+		"src/components/home/AwayView.tsx#digestLines",
+	],
+	words: {
+		status: [
+			"approval",
+			"question",
+			"blocked",
+			"failed",
+			"limited",
+			"working",
+			"done",
+			"stopped",
+		],
+		marks: ["agentReady", "away"],
+	},
+	why: {
+		line: "Home is the composer first, then What changed since you were last here; / and /threads land on it, and the sidebar holds the needs queue.",
+		issue: 1101,
+	},
+	tests: [
+		"src/components/home/AwayView.test.tsx",
+		"src/components/home/HomeComposer.agent-ready.test.tsx",
+		"e2e/journeys/home-composer.spec.ts",
+		"e2e/journeys/thread-list-more.spec.ts",
+	],
 });

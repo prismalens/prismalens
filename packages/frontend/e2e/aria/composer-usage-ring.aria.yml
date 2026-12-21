@@ -1,0 +1,3 @@
+- 'heading "Composer footer: usage ring near and at the limit" [level=2]'
+- 'img /Usage window: Session, 5 hours: \d+% used, resets Thu, \d+:\d+ PM UTC \(in \d+[hmsp]+ [\d,.]+[bkmBKM]+\)/'
+- 'img /Usage window: Weekly: \d+% used, resets Sat, \d+:\d+ PM UTC \(in 2d\)/'

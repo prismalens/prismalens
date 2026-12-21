@@ -15,6 +15,7 @@ import {
 } from "@/components/usage/UsageLimitsPanel";
 import { UsagePanel, type UsageTab } from "@/components/usage/UsageView";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const NOW = Date.parse("2026-11-12T15:15:00Z");
 const at = (min: number) => new Date(NOW + min * 60_000).toISOString();
@@ -224,13 +225,13 @@ const LIMITS_HOT: UsageLimits = {
 /** Threads a limit holds: one goes on at the reset, one waits for a person. */
 const WAITING: WaitingThread[] = [
 	{
-		id: "t-limited",
+		id: fixtureId("t-limited"),
 		title: "Nightly flaky test triage",
 		harness: "claude-code",
 		limit: { resetsAt: at(95) },
 	},
 	{
-		id: "t-blocked",
+		id: fixtureId("t-blocked"),
 		title: "Why are checkouts failing",
 		harness: "claude-code",
 		limit: { resetsAt: null, mode: "spend_cap" },

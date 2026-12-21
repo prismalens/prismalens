@@ -1,0 +1,7 @@
+- heading "A scheduled run that hit a usage limit, with its reset" [level=2]
+- list "Schedules":
+  - listitem:
+    - link "Daily digest":
+      - /url: /schedules/s2
+    - text: /Usage limit, resets \d+:\d+/
+    - paragraph: /Every 2 h · Next Thu 5 Nov, \d+:\d+ · No project/

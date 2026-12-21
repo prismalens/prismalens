@@ -1,0 +1,20 @@
+- 'heading "Agents: the PrismaLens set, a server needing values and one changed at its source" [level=2]'
+- heading "PrismaLens set" [level=3]
+- button "Share a server"
+- paragraph: Instructions and MCP servers PrismaLens sends to the agents you pick.
+- text: Instructions Sent to agents and kept with each thread.
+- textbox "Instructions": Prefer read-only commands. Name the file and line for every claim.
+- button "Save" [disabled]
+- heading "Servers" [level=4]
+- text: docs stdio · node · 2 arguments To OpenCode, Claude Code Needs values
+- button "Remove"
+- text: tickets http · mcp.example.com To OpenCode Changed in Codex
+- button "Copy again"
+- button "Remove"
+- heading "Agents" [level=4]
+- text: OpenCode
+- 'switch "Use PrismaLens set: OpenCode" [checked]'
+- text: Claude Code
+- 'switch "Use PrismaLens set: Claude Code" [checked]'
+- text: Codex
+- 'switch "Use PrismaLens set: Codex"'

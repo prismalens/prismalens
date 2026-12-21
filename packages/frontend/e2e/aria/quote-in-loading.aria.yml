@@ -1,0 +1,6 @@
+- text: Threads loading
+- combobox [expanded]
+- listbox "Suggestions":
+  - group:
+    - option "New thread" [selected]
+  - paragraph: Loading threads

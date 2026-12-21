@@ -1,0 +1,24 @@
+- heading "The event list, Unread" [level=2]
+- tablist "Events":
+  - tab "Unread 6" [selected]
+  - tab "All"
+- button "Mark all read"
+- list:
+  - listitem:
+    - button /Needs you Restart the checkout pods \d+[hmsp]+ Needs you · Run kubectl Started by Checkout \d+[hmsp]+ after deploy Checkout \d+[hmsp]+ after deploy/:
+      - text: ""
+      - img /Started by Checkout \d+[hmsp]+ after deploy/
+      - text: ""
+  - listitem:
+    - button /Done Checkout \d+[hmsp]+ after deploy \d+[hmsp]+ Done · v2\.\d+\.\d+ cut the checkout DB pool from \d+ to 5 connections\./
+  - listitem:
+    - 'button /Done Bisect the deploy \d+[hmsp]+ Done · Found it: 3f2a1c9 changes DB_POOL_SIZE from \d+ to 5\. Started by Checkout \d+[hmsp]+ after deploy Checkout \d+[hmsp]+ after deploy/':
+      - text: ""
+      - img /Started by Checkout \d+[hmsp]+ after deploy/
+      - text: ""
+  - listitem:
+    - 'button /Failed Migrate the cron jobs \d+[hmsp]+ Failed · The new scheduler refused the \d+:\d+ job: its timezone is missing\./'
+  - listitem:
+    - button /Blocked Nightly flaky test triage \d+[hmsp]+ Blocked · API key rejected/
+  - listitem:
+    - button /Limited Upgrade the payment SDK \d+[hmsp]+ Limited · Resumes in [\d,.]+[bkmBKM]+/

@@ -1,0 +1,44 @@
+- heading "Composer chips, inline" [level=2]
+- textbox "Composer example":
+  - paragraph:
+    - text: compare
+    - 'button "Pool exhaustion on api: details"'
+    - button "Remove Pool exhaustion on api"
+    - text: with
+    - 'button /#\d+ · Raise the pool size: details/'
+    - text: Open
+    - 'button /Remove #\d+ · Raise the pool size/'
+    - text: and
+    - 'button "grafana.png: details"'
+    - text: /PNG, \d+ KB/
+    - button "Remove grafana.png"
+- textbox "Composer example":
+  - paragraph:
+    - text: compare
+    - 'button "Pool exhaustion on api: details"'
+    - button "Remove Pool exhaustion on api"
+    - text: with
+    - 'button /#\d+ · Raise the pool size: details/'
+    - text: Open
+    - 'button /Remove #\d+ · Raise the pool size/'
+    - text: and
+    - 'button "grafana.png: details"'
+    - text: /PNG, \d+ KB/
+    - button "Remove grafana.png"
+- textbox "Composer example":
+  - paragraph:
+    - 'button /Pasted text, \d+ lines: details/'
+    - button "Expand into the box"
+    - button /Remove Pasted text, \d+ lines/
+    - 'button "core.dump: details"'
+    - text: /Over \d+ MB/
+    - button "Remove core.dump"
+    - 'button /The pool hit its cap at \d+:\d+: details/'
+    - text: /cut to \d+,\d+ characters/
+    - button /Remove The pool hit its cap at \d+:\d+/
+- textbox "Composer example":
+  - paragraph:
+    - 'button "/review: details"'
+    - text: Codex
+    - button "Remove /review"
+    - text: "[commit|branch|pr]"

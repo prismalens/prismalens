@@ -1,0 +1,2 @@
+- text: "One registered surface: right-click and ⋯ list the same actions kubectl get pods"
+- button "Tool actions" [expanded]

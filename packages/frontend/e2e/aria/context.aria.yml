@@ -1,0 +1,33 @@
+- heading "Context meter warning before compaction, and /context" [level=2]
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+- button "Context use not reported"
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+- table:
+  - rowgroup:
+    - row /Brief and alert \d+ <1%/:
+      - cell "Brief and alert"
+      - cell /\d+/
+      - cell "<1%"
+    - row /Attachments [\d,.]+[bkmBKM]+ <1%/:
+      - cell "Attachments"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell "<1%"
+    - row /PrismaLens tools [\d,.]+[bkmBKM]+ 8%/:
+      - cell "PrismaLens tools"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell "8%"
+    - row /Agent's setup and history [\d,.]+[bkmBKM]+ \d+%/:
+      - cell "Agent's setup and history"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell /\d+%/
+    - row /Free [\d,.]+[bkmBKM]+/:
+      - cell "Free"
+      - cell /[\d,.]+[bkmBKM]+/
+      - cell
+- button "Copy breakdown"
+- paragraph: Largest items
+- paragraph: /pl_run_status [\d,.]+[bkmBKM]+/
+- paragraph: /grafana\.png [\d,.]+[bkmBKM]+/
+- paragraph: /The brief \d+/
+- paragraph: Estimated

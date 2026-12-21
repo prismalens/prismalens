@@ -1,0 +1,21 @@
+- 'heading "Quote in another thread: no threads, loading, failed" [level=2]'
+- text: No other thread
+- combobox [expanded]
+- listbox "Suggestions":
+  - group:
+    - option "New thread" [selected]
+  - paragraph: No thread
+- text: Threads loading
+- combobox [expanded]
+- listbox "Suggestions":
+  - group:
+    - option "New thread" [selected]
+  - paragraph: Loading threads
+- text: "Threads didn't load: Retry"
+- combobox [expanded]
+- listbox "Suggestions":
+  - alert:
+    - text: Threads did not load.
+    - button "Retry"
+  - group:
+    - option "New thread" [selected]

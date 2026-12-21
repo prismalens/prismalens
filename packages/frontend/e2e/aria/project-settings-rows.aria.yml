@@ -1,0 +1,35 @@
+- 'heading "Project settings: from the app, and overrides with Reset" [level=2]'
+- heading "New threads" [level=3]
+- text: New threads work in From app Picking another in the message box changes it here too.
+- combobox "New threads work in": New worktree
+- heading "Worktrees" [level=3]
+- paragraph:
+  - text: For new threads here. Anything not set follows the
+  - link "app's settings":
+    - /url: /settings?tab=runs#run-workspace-settings
+  - text: .
+- text: Location From app The folder run workspaces are made in.
+- textbox "Location":
+  - /placeholder: /home/sam/.prismalens/worktrees
+- button "Browse"
+- text: "Branch prefix Project override. App: None, so pl/ What a thread's branch name starts with: feat makes feat/fix-login. Empty uses pl."
+- button "Reset"
+- textbox "Branch prefix":
+  - /placeholder: pl
+  - text: feat
+- text: "Setup command Project override. App: macOS and Linux: pnpm install; Windows: pnpm install Runs in the new workspace before the agent starts. Cancelled after 5 minutes with no output."
+- button "Reset"
+- textbox "Setup command on macOS and Linux":
+  - /placeholder: macOS and Linux, e.g. pnpm install
+- textbox "Setup command on Windows":
+  - /placeholder: Windows, e.g. pnpm install
+- text: /Teardown command From app Runs before a workspace is removed, for \d+ seconds at most\. Changes are checked again after it\./
+- textbox "Teardown command on macOS and Linux":
+  - /placeholder: macOS and Linux, e.g. pnpm install
+- textbox "Teardown command on Windows":
+  - /placeholder: Windows, e.g. pnpm install
+- text: Files to copy in From app Paths from the top of your folder, such as ignored .env files, copied into each workspace. A git URL has no folder to copy from.
+- textbox "Files to copy in":
+  - /placeholder: ".env\nconfig/local.json"
+- text: Submodules From app Whether to check out the repo's submodules.
+- combobox "Submodules": Skip

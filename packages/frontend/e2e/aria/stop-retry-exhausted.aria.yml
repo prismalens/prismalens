@@ -1,0 +1,3 @@
+- text: retry-exhausted
+- list:
+  - listitem: Retry 5/5 · Rate limited · stopped retrying

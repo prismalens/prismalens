@@ -1,0 +1,40 @@
+- heading "Incoming messages by source, merged, retried and long" [level=2]
+- text: From a child thread, delivered
+- list:
+  - listitem:
+    - 'img "Sent by: A thread you started"'
+    - link "Check the orders index":
+      - /url: /threads/c1
+    - text: /9:\d+ AM/
+    - paragraph: /The index is back on the primary; p99 is \d+ ms again\./
+- text: From another thread, waiting while this one runs
+- list:
+  - listitem:
+    - text: "/Waiting Payments \\d+[hmsp]+ · Waiting: the agent is working 9:\\d+ AM/"
+    - paragraph: /The index is back on the primary; p99 is \d+ ms again\./
+- text: A schedule, merged into a later fire
+- list:
+  - listitem:
+    - 'img "Sent by: Your schedule"'
+    - text: /Your schedule · Merged into the \d+:\d+ AM run 9:\d+ AM/
+    - paragraph: "Nightly: check the replica lag."
+- text: A wake, rate limited and retrying
+- list:
+  - listitem:
+    - text: /Waiting Wake-up · Waiting for the limit 9:\d+ AM/
+    - paragraph: look at the deploy again.
+    - text: /Rate limited · try 2 of 5 at 9:\d+ AM/
+- text: Went through on its second try
+- list:
+  - listitem:
+    - 'img "Sent by: Wake-up"'
+    - text: /Wake-up 9:\d+ AM/
+    - paragraph: look at the deploy again.
+    - text: Went through on try 2
+- text: A long message, clamped to three lines
+- list:
+  - listitem:
+    - 'img "Sent by: Another thread"'
+    - text: /Payments \d+[hmsp]+ 9:\d+ AM/
+    - paragraph: Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool. Retries from checkout double the load on the pool.
+    - button "Show more"

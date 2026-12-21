@@ -1,0 +1,6 @@
+- text: "Failed: spend_limit_exceeded: workspace spend limit reached"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Your organization's spend cap was reached\\. Raise the cap on the provider's limits page, or switch to another agent\\./"
+      - group: The provider's error

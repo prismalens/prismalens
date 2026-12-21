@@ -1,0 +1,6 @@
+- text: "Delivery: started"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, brief for this run/
+      - paragraph: Check whether the orders index still exists.

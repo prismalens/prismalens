@@ -73,9 +73,13 @@ jobs:
           HEAD_REF: ${{ github.event.pull_request.head.sha }}
         run: |
           base=$(git merge-base "$BASE_REF" "$HEAD_REF")
-          run=$(gh api "repos/${{ github.repository }}/actions/workflows/ui-shots.yml/runs?head_sha=$base&status=success&event=push" --jq '.workflow_runs[0].id // empty' || true)
-          if [ -n "$run" ] && gh run download "$run" --repo "${{ github.repository }}" --name "ui-shots-$base" --dir "$RUNNER_TEMP/base"; then
-            echo "base $base from run $run"
+          # Any run whose kit job uploaded the artifact counts: a failed states job does not void it.
+          found=""
+          for run in $(gh api "repos/${{ github.repository }}/actions/workflows/ui-shots.yml/runs?head_sha=$base&event=push" --jq '.workflow_runs[].id' || true); do
+            if gh run download "$run" --repo "${{ github.repository }}" --name "ui-shots-$base" --dir "$RUNNER_TEMP/base"; then found=$run; break; fi
+          done
+          if [ -n "$found" ]; then
+            echo "base $base from run $found"
           else
             echo "::notice::no shots of the merge base $base; the diff reports the baseline as unavailable"
           fi
@@ -93,3 +97,68 @@ jobs:
           name: ui-shots-diff
           path: ${{ runner.temp }}/diff
           retention-days: 30
+
+  # Its own job and timeout: shooting every state must never cut the kit shots' diff short.
+  states:
+    name: Gallery state shots
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build monorepo packages
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        working-directory: packages/frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      # One PNG per gallery state, the pictures beside `pnpm registry inspect`'s ARIA snapshots;
+      # never committed or gated: the e2e run gates the snapshots themselves.
+      - name: Shoot every gallery state
+        working-directory: packages/frontend
+        continue-on-error: true
+        env:
+          DESIGN_SHOTS: "1"
+          DESIGN_SHOTS_DIR: ${{ runner.temp }}/shots
+        run: pnpm exec playwright test gallery-aria --project=chromium --workers=1 --reporter=list
+
+      # Every committed ARIA snapshot is one state: a set short of them is named partial and lists what is missing.
+      - name: Check the state set
+        id: set
+        if: ${{ !cancelled() }}
+        working-directory: packages/frontend
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots/states"
+          missing=$(comm -23 <(ls e2e/aria | sed -n 's/\.aria\.yml$//p' | sort) <(ls "$RUNNER_TEMP/shots/states" | sed -n 's/\.png$//p' | sort))
+          if [ -n "$missing" ]; then
+            echo "$missing" > "$RUNNER_TEMP/shots/states/MISSING.txt"
+            echo "::warning::$(echo "$missing" | wc -l) gallery states have no shot; the artifact is named partial"
+            echo "name=ui-states-partial" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=ui-states" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.set.outputs.name }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            ${{ runner.temp }}/shots/states/*.png
+            ${{ runner.temp }}/shots/states/MISSING.txt
+          retention-days: ${{ github.event_name == 'push' && 90 || 14 }}
+

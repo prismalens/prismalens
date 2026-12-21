@@ -1,0 +1,6 @@
+- text: Queued behind a usage limit
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+ waiting for the limit/
+      - paragraph: Check whether the orders index still exists.

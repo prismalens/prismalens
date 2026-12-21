@@ -1,0 +1,4 @@
+- text: You wrote your own answer
+- log:
+  - list:
+    - listitem: "You chose Other: use the replica in eu-west-1 · sent to the agent"

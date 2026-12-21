@@ -1,0 +1,13 @@
+- text: "/ untyped: five of the agent's commands, then type to filter"
+- listbox "Suggestions":
+  - group "PrismaLens":
+    - text: ""
+    - option "/compact Compact the conversation" [selected]
+  - group "Codex":
+    - text: ""
+    - option "/review Review the current changes"
+    - option "/init Write an agents file"
+    - option "/diff Show the working diff"
+    - option "/model Choose a model"
+    - option "/status Show the session's status"
+    - text: "3 more: type to filter"

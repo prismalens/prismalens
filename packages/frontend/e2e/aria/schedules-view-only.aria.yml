@@ -1,0 +1,11 @@
+- 'heading "Schedules on a paired device: view only" [level=2]'
+- paragraph:
+  - text: You can view schedules here. To create or change one, use PrismaLens on
+  - strong: dana-laptop
+  - text: ", the computer that runs them."
+- list "Schedules":
+  - listitem:
+    - link "Nightly dependency check":
+      - /url: /schedules/s-fixture
+    - text: "Done: Two flaky tests in checkout; opened a fix."
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/

@@ -1,0 +1,53 @@
+- heading "Phone Home, needs you first" [level=2]
+- heading "Home" [level=1]
+- button "Show the terminal"
+- button "No panel on this page" [disabled]
+- region "Needs you":
+  - heading "Needs you 5" [level=2]
+  - list:
+    - listitem:
+      - link /\d+[hmsp]+ on checkout [\d,.]+[bkmBKM]+ Approval needed Run kubectl rollout restart checkout-api/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+    - listitem:
+      - link /Slow search after deploy [\d,.]+[bkmBKM]+ Question Which environment\?/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+    - listitem:
+      - link /Nightly dependency check [\d,.]+[bkmBKM]+ Limited Resets at 3:\d+ PM checkout-api/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+    - listitem:
+      - 'link /Watch PR #\d+ [\d,.]+[bkmBKM]+ Blocked Automatic updates paused/':
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+    - listitem:
+      - link /Cache hit rate drop \d+[hmsp]+ Failed Agent not signed in checkout-api/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+- region "Other threads":
+  - heading "Other threads" [level=2]
+  - list:
+    - listitem:
+      - link /Disk pressure on db-2 [\d,.]+[bkmBKM]+ Working Reading the slow query log/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+    - listitem:
+      - 'link /Release notes [\d,.]+[bkmBKM]+ Waiting Watching PR #\d+ checks checkout-api/':
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+    - listitem:
+      - link /Memory leak in worker \d+[hmsp]+ Done A retained listener/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+- link /All threads, \d+ more/:
+  - /url: /threads
+- heading "Home" [level=1]
+- button "Show the terminal"
+- button "No panel on this page" [disabled]
+- region "Needs you":
+  - heading "Needs you 0" [level=2]
+  - paragraph: Nothing needs you
+- region "Other threads":
+  - heading "Other threads" [level=2]
+  - list:
+    - listitem:
+      - link /Disk pressure on db-2 [\d,.]+[bkmBKM]+ Working Reading the slow query log/:
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+    - listitem:
+      - 'link /Release notes [\d,.]+[bkmBKM]+ Waiting Watching PR #\d+ checks checkout-api/':
+        - /url: /threads/00000000-0000-4000-8000-000000000001
+- link "All threads":
+  - /url: /threads

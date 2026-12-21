@@ -1,0 +1,38 @@
+- 'heading "Worst realistic rows: long names, non-Latin, deep path, every agent, nothing picked" [level=2]'
+- region "Start from the projects you already work in":
+  - text: PrismaLens
+  - button "Skip"
+  - heading "Start from the projects you already work in" [level=1]
+  - paragraph: From Claude Code, Codex and OpenCode history · Stays on this computer
+  - paragraph: 3 projects found
+  - list "Projects found":
+    - listitem:
+      - checkbox "northwind-industries-holdings-customer-portal-frontend-v2 ~\\source\\repos\\clients\\northwind\\northwind-industries-holdings-customer-portal-frontend-v2"
+      - text: northwind-industries-holdings-customer-portal-frontend-v2 ~\source\repos\clients\northwind\northwind-industries-holdings-customer-portal-frontend-v2 github.com/acme/northwind-industries-holdings-customer-portal-frontend-v2
+      - img "OpenCode"
+      - img "Claude Code"
+      - img "Codex"
+      - img "and Antigravity, GitHub Copilot": "+2"
+      - time: now
+    - listitem:
+      - checkbox "ドキュメント整理ツール ~/code/ドキュメント整理ツール"
+      - text: ドキュメント整理ツール ~/code/ドキュメント整理ツール
+      - img "OpenCode"
+      - time: 1d ago
+    - listitem:
+      - checkbox "x ~/code/x"
+      - text: x ~/code/x github.com/acme/x
+      - img "Claude Code"
+      - time: 3d ago
+  - list "What each agent's history gave":
+    - listitem: "OpenCode: 4 found·"
+    - listitem: "Claude Code: 2 found·"
+    - listitem: "Codex: 2 found·"
+    - listitem: "Antigravity: 2 found·"
+    - listitem: "GitHub Copilot: no history on this computer·"
+    - listitem: ": history could not be read (permission denied)·"
+    - listitem: /\d+ on other drives, not read·/
+    - listitem: 3 not checked in time·
+    - listitem: /\d+ older not shown/
+  - button "Choose a folder"
+  - button "Add projects" [disabled]

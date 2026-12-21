@@ -1,0 +1,2 @@
+- text: "This agent can't compact: Keep, inert"
+- button /Keep [\d,.]+[bkmBKM]+/ [disabled]

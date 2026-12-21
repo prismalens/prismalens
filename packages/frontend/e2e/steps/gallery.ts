@@ -17,9 +17,10 @@ export async function galleryComplete(page: Page) {
  * focus as it mounts, which would close a popup a test had already opened. This
  * returns once focus has rested on one of them.
  */
-export async function openGallery(page: Page) {
+/** `lane` draws that gallery file alone (`/_design?lane=kit`), for a spec that drives only its states. */
+export async function openGallery(page: Page, lane?: string) {
 	// No `visit`: its first-paint cutoff is shorter than the gallery needs (#1394).
-	await page.goto("/_design");
+	await page.goto(lane ? `/_design?lane=${lane}` : "/_design");
 	await galleryComplete(page);
 	// A late surface menu takes focus when its placeholder is replaced, closing an open picker.
 	await expect(

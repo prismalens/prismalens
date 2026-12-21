@@ -1,0 +1,30 @@
+- 'heading "A long group: ends shown, middle folded, a flagged step kept" [level=2]'
+- log:
+  - list:
+    - listitem:
+      - button /Ran \d+ commands/ [expanded]
+    - listitem:
+      - button /Ran git log -n 1 [\d,.]+[hmsp]+/
+    - listitem:
+      - button /Ran git log -n 2 [\d,.]+[hmsp]+/
+    - listitem:
+      - button /Ran git log -n 3 [\d,.]+[hmsp]+/
+    - listitem:
+      - button "2 more"
+    - listitem:
+      - button /Ran git log -n 6 [\d,.]+[hmsp]+/
+      - note: This output contained an instruction aimed at the agent. The agent ignored it.
+    - listitem:
+      - button "3 more"
+    - listitem:
+      - button /Ran git log -n \d+ [\d,.]+[hmsp]+/
+    - listitem:
+      - button /Ran git log -n \d+ [\d,.]+[hmsp]+/
+    - listitem:
+      - button /Ran git log -n \d+ [\d,.]+[hmsp]+/ [expanded]
+      - text: $
+      - code: /git log -n \d+/
+      - button "Copy command"
+      - text: "/services\\/api\\/list\\.ts:\\d+: dropIndex\\('orders_created_at'\\)/"
+      - button "Wrap lines"
+      - button "Copy output"

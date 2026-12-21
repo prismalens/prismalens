@@ -1,0 +1,3 @@
+- text: A next-step command
+- code: kubectl rollout undo deploy/checkout-api
+- button "Copy command"

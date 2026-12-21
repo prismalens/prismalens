@@ -170,12 +170,32 @@ const RESTART_ASK: RowAskEntry = {
 	} as PendingAsk,
 };
 
-const PERMISSIONS: PermissionState[] = [
-	"default",
-	"granted",
-	"denied",
-	"insecure",
-	"unsupported",
+const PERMISSIONS: { id: string; title: string; p: PermissionState }[] = [
+	{
+		id: "notify-default",
+		title: "Notifications, browser permission: default",
+		p: "default",
+	},
+	{
+		id: "notify-granted",
+		title: "Notifications, browser permission: granted",
+		p: "granted",
+	},
+	{
+		id: "notify-denied",
+		title: "Notifications, browser permission: denied",
+		p: "denied",
+	},
+	{
+		id: "notify-insecure",
+		title: "Notifications, browser permission: insecure",
+		p: "insecure",
+	},
+	{
+		id: "notify-unsupported",
+		title: "Notifications, browser permission: unsupported",
+		p: "unsupported",
+	},
 ];
 
 const noop = () => {};
@@ -372,11 +392,10 @@ export const attentionGallery: GallerySection[] = [
 			</div>
 		),
 	},
-	...PERMISSIONS.map((p) => ({
-		id: `notify-${p}`,
-		title: `Notifications, browser permission: $p`,
+	...PERMISSIONS.map(({ p, ...stage }) => ({
+		...stage,
 		render: () => (
-			<div className="max-w-[720px]" data-testid={`gallery-notify-$p`}>
+			<div className="max-w-[720px]" data-testid={`gallery-notify-${p}`}>
 				<NotifyChoicesView
 					prefs={DEFAULT_NOTIFY_PREFS}
 					onChange={noop}

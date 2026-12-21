@@ -1,0 +1,4 @@
+- text: Meters for cache cold, cache unknown, then Compacting; a click opens each one's dialog
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/
+- button /Context \d+ percent used/: /[\d,.]+[bkmBKM]+\/[\d,.]+[bkmBKM]+/

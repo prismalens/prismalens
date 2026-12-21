@@ -1,0 +1,6 @@
+- text: "/Failed: \\d+ rate_limit_error: Number of requests exceeded/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: The model provider limited the request rate\\. Try again in a minute, or pick another model\\./"
+      - group: The provider's error

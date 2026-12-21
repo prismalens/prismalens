@@ -1,0 +1,5 @@
+- text: Restart separator and Settled
+- log:
+  - list:
+    - separator: /PrismaLens stopped at \d+:\d+/
+    - listitem: /Settled \d+:\d+/

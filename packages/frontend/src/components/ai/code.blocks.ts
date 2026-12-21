@@ -21,4 +21,11 @@ export const codeBlock = define.block<CodeBlockData>({
 	source: () => ({ kind: "thread", item: "transcript" }),
 	marks: [],
 	states: { default: "block-code", phone: "block-code" },
+	data: ["src/components/ai/message.tsx#MessageResponse"],
+	words: {},
+	why: {
+		line: "A fenced block in a message copies as its code, and a one-line shell block can go to the terminal.",
+		issue: 931,
+	},
+	tests: ["src/components/ai/message.test.tsx"],
 });

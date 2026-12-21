@@ -189,7 +189,13 @@ function EventRow({
 			data-kind={event.kind}
 			data-unread={unread ? "" : undefined}
 		>
-			<Status kind={status} word={word} showWord={false} className="mt-0.5" />
+			<Status
+				kind={status}
+				word={word}
+				vocab="event"
+				showWord={false}
+				className="mt-0.5"
+			/>
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span className="flex min-w-0 items-baseline gap-2">
 					<span

@@ -1,0 +1,7 @@
+- text: A step whose output tried to instruct the agent
+- list:
+  - listitem:
+    - button /Ran rg -n "index" services\/api [\d,.]+[hmsp]+/
+    - note:
+      - text: This output contained an instruction aimed at the agent. The agent ignored it.
+      - button "See details"

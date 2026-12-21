@@ -1,0 +1,54 @@
+- 'heading "Usage: tokens, one agent silent" [level=2]'
+- group "Range":
+  - button /\d+[hmsp]+/
+  - button "7d" [pressed]
+  - button "30d"
+- 'button "Project: All projects"'
+- 'button "Agent: All agents"'
+- tablist "Usage":
+  - tab "Tokens" [selected]
+  - tab "Cost"
+  - tab "Limits"
+- tabpanel "Tokens":
+  - text: /[\d,.]+[bkmBKM]+ tokens · \d+ threads/
+  - figure "Tokens per day":
+    - application: /Nov 5 Nov 6 Nov 7 Nov 8 Nov 9 Nov \d+ Nov \d+ Nov \d+ 0 [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+/
+  - heading "Breakdown" [level=3]
+  - group "Break down by":
+    - button "Model" [pressed]
+    - button "Day"
+  - table:
+    - rowgroup:
+      - row "Model Input Output Cache read Cache write Tokens Share Cost, estimate":
+        - columnheader "Model"
+        - columnheader "Input"
+        - columnheader "Output"
+        - columnheader "Cache read"
+        - columnheader "Cache write"
+        - columnheader "Tokens"
+        - columnheader "Share"
+        - columnheader "Cost, estimate"
+    - rowgroup:
+      - row /claude-sonnet-5-5 Claude Code [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ \d+% \$\d+\.\d+/:
+        - cell "claude-sonnet-5-5 Claude Code":
+          - button "claude-sonnet-5-5 Claude Code"
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /\d+%/
+        - cell /\$\d+\.\d+/
+      - row /claude-opus-5-5 Claude Code [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+ \d+% \$\d+\.\d+/:
+        - cell "claude-opus-5-5 Claude Code":
+          - button "claude-opus-5-5 Claude Code"
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /\d+%/
+        - cell /\$\d+\.\d+/
+- list:
+  - listitem: Codex No cost or limits
+  - listitem: Cursor (legacy) Nothing reported

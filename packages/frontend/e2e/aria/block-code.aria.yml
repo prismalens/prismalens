@@ -1,0 +1,4 @@
+- text: A code block in a message
+- code: kubectl rollout restart deploy/checkout-api
+- button "Wrap lines"
+- button "Copy code"

@@ -1,0 +1,52 @@
+- 'heading "Details: started by, then sub-agents and started threads" [level=2]'
+- paragraph: Started · 3 running
+- link /Started by Checkout \d+[hmsp]+ after deploy Checkout \d+[hmsp]+ after deploy Working/:
+  - /url: /threads/t0
+  - img /Started by Checkout \d+[hmsp]+ after deploy/
+  - text: ""
+- button /Failed Sub-agent Bisect the deploy [\d,.]+[bkmBKM]+ \d+[hmsp]+/:
+  - text: ""
+  - img "Sub-agent"
+  - text: ""
+- link "Failed Side question Check the build path 1 unread":
+  - /url: /threads/t5
+  - text: ""
+  - img "Side question"
+  - text: ""
+- button /Working Sub-agent Read the pool settings \d+[hmsp]+ [\d,.]+[bkmBKM]+/:
+  - text: ""
+  - img "Sub-agent"
+  - text: ""
+- link /Working Fork Check the reviewer path 2 unread \d+[hmsp]+ [\d,.]+[bkmBKM]+/:
+  - /url: /threads/t3
+  - text: ""
+  - img "Fork"
+  - text: ""
+- link /Working Fork Check the load path \d+[hmsp]+ [\d,.]+[bkmBKM]+/:
+  - /url: /threads/t7
+  - text: ""
+  - img "Fork"
+  - text: ""
+- link "Waiting Agent Check the tester path":
+  - /url: /threads/t2
+  - text: ""
+  - img "Agent"
+  - text: ""
+- button "Finished 4"
+- paragraph:
+  - text: 0 of 4 running
+  - link "Limits":
+    - /url: /settings?tab=agent
+- paragraph:
+  - text: Agents may start threads here
+  - button "Revoke"
+- paragraph: Started
+- link /Started by Checkout \d+[hmsp]+ after deploy Checkout \d+[hmsp]+ after deploy Working/:
+  - /url: /threads/t0
+  - img /Started by Checkout \d+[hmsp]+ after deploy/
+  - text: ""
+- button "Finished 3"
+- paragraph:
+  - text: 0 of 4 running
+  - link "Limits":
+    - /url: /settings?tab=agent

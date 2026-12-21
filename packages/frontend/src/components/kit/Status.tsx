@@ -19,6 +19,7 @@ import {
 import { Ring } from "@/components/shared/Ring";
 import { causeFixes } from "@/lib/stop-causes";
 import { cn } from "@/lib/utils";
+import type { StatusVocab } from "@/registry/status-words";
 import type { ActionId } from "./actions";
 import { type FactId, fact as factAttr } from "./fact";
 
@@ -174,6 +175,7 @@ export function Status({
 	showWord = true,
 	className,
 	fact = "status",
+	vocab = "thread",
 }: {
 	kind: StatusKind;
 	word?: string;
@@ -181,6 +183,8 @@ export function Status({
 	className?: string;
 	/** The fact it shows: a PR's state reads `pr`; null for another thread's, which is not this screen's. */
 	fact?: FactId | null;
+	/** The word list the gallery checks the word against (registry/status-words.ts); null for a caption. */
+	vocab?: StatusVocab | null;
 }) {
 	const s = STATUS_DEFS[kind];
 	const text = word ?? s.word;
@@ -198,9 +202,16 @@ export function Status({
 				)}
 			</span>
 			{showWord ? (
-				<span className={cn("truncate font-medium", s.text)}>{text}</span>
+				<span
+					className={cn("truncate font-medium", s.text)}
+					data-status-word={vocab ?? undefined}
+				>
+					{text}
+				</span>
 			) : (
-				<span className="sr-only">{text}</span>
+				<span className="sr-only" data-status-word={vocab ?? undefined}>
+					{text}
+				</span>
 			)}
 		</span>
 	);

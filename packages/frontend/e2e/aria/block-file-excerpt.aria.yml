@@ -1,0 +1,2 @@
+- text: "/A file, lines 2 to 3 selected export const pool = createPool\\(\\{ max: \\d+, idleTimeoutMs: 30_000, \\}\\);/"
+- button "Copy file"

@@ -1,0 +1,19 @@
+- heading "Files where they sat, code with its copy" [level=2]
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: the p99 jumps here grafana.png right after this deploy deploy.diff , so compare the two
+    - listitem:
+      - paragraph: "The pool caps at 5, so checkout waits for a connection:"
+      - code: "export const pool = createPool({ max: 5 });"
+      - button "Wrap lines"
+      - button "Copy code"
+      - paragraph:
+        - text: Raise
+        - strong: max
+        - text: /to \d+ and run/
+        - code: pnpm test
+        - text: .
+    - listitem:
+      - button "Copy"

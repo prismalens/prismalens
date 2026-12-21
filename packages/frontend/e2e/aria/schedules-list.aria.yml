@@ -1,0 +1,13 @@
+- 'heading "Schedules: cadence, next run, last result, unread runs" [level=2]'
+- list "Schedules":
+  - listitem:
+    - link "Watch checkout":
+      - /url: /schedules/s1
+    - text: Nothing wrong found
+    - 'img "Unread runs: 2 unread runs"'
+    - paragraph: /Every 2 h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Daily digest":
+      - /url: /schedules/s2
+    - text: /Usage limit, resets \d+:\d+/
+    - paragraph: /Every 2 h · Next Thu 5 Nov, \d+:\d+ · No project/

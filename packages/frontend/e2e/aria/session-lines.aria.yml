@@ -1,0 +1,76 @@
+- heading "Restart and resume lines, session dividers, what the agent got, handoff and config lines" [level=2]
+- text: Resumed automatically after a restart
+- log:
+  - list:
+    - listitem:
+      - button /Stopped at Nov 5, \d+ \d+:\d+, resumed at Nov 5, \d+ \d+:\d+ · Same session · Claude Code · Opus 5\.5 · resumed/
+- text: Resumed by you after the agent exited
+- log:
+  - list:
+    - listitem:
+      - button /Stopped at Nov 5, \d+ \d+:\d+, resumed at Nov 5, \d+ \d+:\d+/
+- text: "PrismaLens resumed: limit"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens resumed after limit"
+- text: "PrismaLens resumed: retry"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens tried again"
+- text: "PrismaLens resumed: wake"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens woke the thread"
+- text: "PrismaLens resumed: compact"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens compacted and resumed"
+- text: "PrismaLens resumed: idle_compact"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens resumed after idle compaction"
+- text: "PrismaLens resumed: rewind"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens sent the edited message"
+- text: "PrismaLens resumed: skip"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens carried on without the refused message"
+- text: Same session, with What it got
+- log:
+  - list:
+    - listitem:
+      - text: Same session · Claude Code · Opus 5.5 · resumed · after the usage limit reset
+      - button "What it got"
+    - listitem:
+      - button /What the agent got · about \d+,\d+ tokens · exact/
+- text: A new session another agent took
+- log:
+  - list:
+    - listitem: /New session · Codex · GPT-6\.2 · handed off from Claude Code\. It got a summary of \d+ turns\./
+- text: "What the agent got: exact, a second try, not recorded"
+- log:
+  - list:
+    - listitem:
+      - button /What the agent got · about \d+,\d+ tokens · exact/
+    - listitem:
+      - button /What the agent got · about \d+,\d+ tokens · exact · try 2/
+    - listitem:
+      - button "What the agent got · Not recorded"
+- text: Another agent took over
+- log:
+  - list:
+    - listitem: /Codex, GPT-6\.2, took over from Claude Code at \d+:\d+, in a fresh session\. It got a summary of \d+ turns\./
+- text: A model taken, an effort refused
+- log:
+  - list:
+    - listitem: The agent took model Opus 5.5
+    - listitem: The agent would not take max effort

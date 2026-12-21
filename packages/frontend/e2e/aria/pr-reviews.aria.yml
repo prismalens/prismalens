@@ -1,0 +1,26 @@
+- 'heading "PR view: review threads, each with its start and a Reply box when open" [level=2]'
+- button "Back"
+- heading "Restore the orders index the checkout query lost" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/412
+- paragraph: "/Failing #\\d+ 7\\/9 checks Merge blocked Changes requested/"
+- status: Updated 26d
+- button "Refresh"
+- link "See all 9 checks on host":
+  - /url: https://example.com/acme/shop/pull/412
+- alert:
+  - text: Subscriptions didn't load
+  - button "Retry"
+- paragraph: fix/orders-index into main
+- tablist "Pull request":
+  - tab "Checks 2"
+  - tab "Reviews 1" [selected]
+  - tab "Files"
+- tabpanel "Reviews 1":
+  - list:
+    - listitem:
+      - button /packages\/api\/src\/orders\/query\.ts:\d+ dana · Open/
+      - paragraph: This still sorts in memory. Can the index cover created_at too?
+    - listitem:
+      - button /packages\/api\/prisma\/schema\.prisma:\d+ lee · Resolved/
+      - paragraph: Name the index so the migration diff stays readable.

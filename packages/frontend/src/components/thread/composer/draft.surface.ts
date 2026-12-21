@@ -13,4 +13,14 @@ export const draftConflict = defineSurface({
 	},
 	states: { default: "composer-conflict", phone: "composer-conflict" },
 	marks: [],
+	data: [
+		"src/lib/api/hooks/use-drafts-orpc.ts#useServerDraft",
+		"src/lib/api/hooks/use-drafts-orpc.ts#useSaveDraft",
+	],
+	words: {},
+	why: {
+		line: "When another device saved a newer draft, the box says so and offers one Choose control to keep this copy or use the other.",
+		issue: 1024,
+	},
+	tests: ["src/components/thread/composer/draft-conflict.test.tsx"],
 });

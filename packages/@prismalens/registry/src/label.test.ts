@@ -222,4 +222,42 @@ describe("the operator's label check", () => {
 			).toEqual([]);
 		});
 	});
+
+	it("lets an owed ledger only shrink: a row may lose fields or leave, never be added or re-fingerprinted", () => {
+		const OWED = "packages/frontend/registry.owed.tsv";
+		const owedBase = "# kind\tid\tprint\tfields\nsurface\ta.card\taaaaaaaaaaaa\tdata,why\nsurface\tb.card\tbbbbbbbbbbbb\tdata\n";
+		const run = (head: string, labels: string[] = []) =>
+			labelProblems({
+				...base,
+				protectedPaths: [...base.protectedPaths, OWED],
+				changed: [OWED],
+				headTsv: base.baseTsv,
+				labels,
+				owed: { path: OWED, base: owedBase, head },
+			});
+		expect(run("surface\ta.card\taaaaaaaaaaaa\tdata\n")).toEqual([]);
+		const grown =
+			"surface\ta.card\tcccccccccccc\tdata,why\nsurface\tb.card\tbbbbbbbbbbbb\tdata,tests\nsurface\tnew.card\tdddddddddddd\tdata\n";
+		const problems = [
+			`surface a.card changed its fingerprint in ${OWED}`,
+			`surface b.card owes tests, which it did not owe before, in ${OWED}`,
+			`surface new.card is a new row in ${OWED}`,
+		].map((p) => `${p}. Fix: fill the entry's facts; rows only leave the ledger.`);
+		expect(run(grown)).toEqual(problems);
+		expect(run(grown, approved)).toEqual(problems);
+	});
+
+	it("asks for the label to start an owed ledger the base does not have", () => {
+		const OWED = "packages/frontend/registry.owed.tsv";
+		const start = (labels: string[]) =>
+			labelProblems({
+				...base,
+				changed: [OWED],
+				headTsv: base.baseTsv,
+				labels,
+				owed: { path: OWED, base: "", head: "surface\ta.card\taaaaaaaaaaaa\tdata\n" },
+			});
+		expect(start([])).toEqual([ask(`${OWED} starts with 1 row`)]);
+		expect(start(approved)).toEqual([]);
+	});
 });

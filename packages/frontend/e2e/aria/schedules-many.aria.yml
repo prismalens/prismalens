@@ -1,0 +1,87 @@
+- 'heading /Schedules: \d+, one long name, every last result/ [level=2]'
+- list "Schedules":
+  - listitem:
+    - link "Weekly review of every open pull request across the checkout, billing and identity services before the Monday planning meeting":
+      - /url: /schedules/s-many-0
+    - text: Running now
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Schedule 2":
+      - /url: /schedules/s-many-1
+    - text: Waiting to start
+    - 'img "Unread runs: 1 unread run"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Schedule 3":
+      - /url: /schedules/s-many-2
+    - text: Running now
+    - 'img "Unread runs: 2 unread runs"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Schedule 4":
+      - /url: /schedules/s-many-3
+    - text: "Done: Two flaky tests in checkout; opened a fix."
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Schedule 5":
+      - /url: /schedules/s-many-4
+    - text: Paused
+    - 'img "Unread runs: 1 unread run"'
+    - paragraph: /Every \d+ h · Paused · acme\/checkout/
+  - listitem:
+    - link "Schedule 6":
+      - /url: /schedules/s-many-5
+    - text: "Failed: The agent exited with code 1"
+    - 'img "Unread runs: 2 unread runs"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Schedule 7":
+      - /url: /schedules/s-many-6
+    - text: /Usage limit, resets \d+:\d+/
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Schedule 8":
+      - /url: /schedules/s-many-7
+    - text: Stopped
+    - 'img "Unread runs: 1 unread run"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link "Schedule 9":
+      - /url: /schedules/s-many-8
+    - text: /Nothing wrong found \(ran late at \d+:\d+ after sleep\)/
+    - 'img "Unread runs: 2 unread runs"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link /Schedule \d+/:
+      - /url: /schedules/s-many-9
+    - text: Paused
+    - paragraph: /Every \d+ h · Paused · acme\/checkout/
+  - listitem:
+    - link /Schedule \d+/:
+      - /url: /schedules/s-many-10
+    - text: "Missed 3 runs: PrismaLens was off"
+    - 'img "Unread runs: 1 unread run"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link /Schedule \d+/:
+      - /url: /schedules/s-many-11
+    - text: "Missed many runs: PrismaLens was not running checks at that time"
+    - 'img "Unread runs: 2 unread runs"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link /Schedule \d+/:
+      - /url: /schedules/s-many-12
+    - text: "Skipped: the previous run was still going"
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link /Schedule \d+/:
+      - /url: /schedules/s-many-13
+    - text: "Skipped: Claude Code needs a sign-in"
+    - 'img "Unread runs: 1 unread run"'
+    - paragraph: /Every \d+ h · Next Thu 5 Nov, \d+:\d+ · acme\/checkout/
+  - listitem:
+    - link /Schedule \d+/:
+      - /url: /schedules/s-many-14
+    - text: Paused
+    - 'img "Unread runs: 2 unread runs"'
+    - paragraph: /Every \d+ h · Paused · acme\/checkout/

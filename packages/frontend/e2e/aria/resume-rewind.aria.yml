@@ -1,0 +1,5 @@
+- text: "PrismaLens resumed: rewind"
+- log:
+  - list:
+    - listitem:
+      - button "PrismaLens sent the edited message"

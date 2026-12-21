@@ -226,7 +226,11 @@ export default defineConfig({
 	retries: process.env.CI ? 1 : 0,
 	// A navigation boots the app from ~320 unbundled module requests: up to 6.7 s with a stack per
 	// core. An assertion after one needs 15 s, and a twelve-step scenario took 73 s. #1048
-	expect: { timeout: 15_000 },
+	// One snapshot per gallery state, by id, where `pnpm registry inspect` names it (registry.config.json `aria`).
+	expect: {
+		timeout: 15_000,
+		toMatchAriaSnapshot: { pathTemplate: "{testDir}/aria/{arg}{ext}" },
+	},
 	timeout: 120_000,
 	// One worker against `pl up`: it is a single process with one SQLite file,
 	// and the first-run journey mutates global setup state. The dev stack runs

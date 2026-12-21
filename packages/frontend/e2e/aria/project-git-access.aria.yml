@@ -1,0 +1,17 @@
+- 'heading "Project page: Git access, each state" [level=2]'
+- status "Loading"
+- alert:
+  - text: Could not check Git access.
+  - button "Retry"
+- text: github.com · dana via gh
+- button "Refresh"
+- link "Git hosts":
+  - /url: /settings?tab=gitHosts
+- text: github.com · Run gh auth login
+- button "Refresh"
+- link "Git hosts":
+  - /url: /settings?tab=gitHosts
+- text: github.com · Public repository
+- button "Refresh"
+- link "Git hosts":
+  - /url: /settings?tab=gitHosts

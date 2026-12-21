@@ -189,23 +189,39 @@ const agent = (extra: Partial<HarnessStatus>): HarnessStatus =>
 		loginHint: `Run \`${A} login\` in a terminal.`,
 		...extra,
 	}) as unknown as HarnessStatus;
-const RECOVERY: [string, string, HarnessStatus, boolean][] = [
-	[
-		"missing",
-		"Not installed: the install command",
-		agent({ installed: false }),
-		false,
-	],
-	["unchecked", "Installed, never checked: Check now", agent({}), false],
-	[
-		"sign-in",
-		"Checked, asks for a sign-in: the login command",
-		agent({
+const RECOVERY: {
+	id: string;
+	title: string;
+	a: HarnessStatus;
+	ready: boolean;
+}[] = [
+	{
+		id: "agent-recovery-missing",
+		title: "Composer's agent setup: Not installed: the install command",
+		a: agent({ installed: false }),
+		ready: false,
+	},
+	{
+		id: "agent-recovery-unchecked",
+		title: "Composer's agent setup: Installed, never checked: Check now",
+		a: agent({}),
+		ready: false,
+	},
+	{
+		id: "agent-recovery-sign-in",
+		title:
+			"Composer's agent setup: Checked, asks for a sign-in: the login command",
+		a: agent({
 			checked: { outcome: "sign-in-needed", detail: "sign-in needed" },
 		} as unknown as Partial<HarnessStatus>),
-		false,
-	],
-	["ready", "Ready after Check again", agent({}), true],
+		ready: false,
+	},
+	{
+		id: "agent-recovery-ready",
+		title: "Composer's agent setup: Ready after Check again",
+		a: agent({}),
+		ready: true,
+	},
 ];
 
 const byPath = new Map(SCAN.candidates.map((c) => [c.path, c]));
@@ -359,14 +375,10 @@ export const importGallery: GallerySection[] = [
 		),
 	},
 	...RECOVERY.map(
-		([state, title, a, ready]): GallerySection => ({
-			id: `agent-recovery-${state}`,
-			title: `Composer's agent setup: ${title}`,
+		({ a, ready, ...stage }): GallerySection => ({
+			...stage,
 			render: () => (
-				<div
-					className="max-w-[680px]"
-					data-testid={`gallery-agent-recovery-${state}`}
-				>
+				<div className="max-w-[680px]" data-testid={`gallery-${stage.id}`}>
 					<AgentRecoveryView
 						agent={a}
 						ready={ready}

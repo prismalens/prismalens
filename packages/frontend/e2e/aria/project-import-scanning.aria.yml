@@ -1,0 +1,7 @@
+- heading "The scan running" [level=2]
+- region "Start from the projects you already work in":
+  - text: PrismaLens
+  - button "Skip"
+  - heading "Start from the projects you already work in" [level=1]
+  - paragraph: From Claude Code, Codex and OpenCode history · Stays on this computer
+  - status: Looking for projects

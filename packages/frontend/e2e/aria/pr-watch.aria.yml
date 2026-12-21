@@ -1,0 +1,46 @@
+- 'heading "Pull requests: the watch line in each state" [level=2]'
+- heading "Watch watching" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/300
+- paragraph: "/Open #\\d+/"
+- tablist "Pull request":
+  - tab "Checks" [selected]
+  - tab "Reviews"
+  - tab "Files"
+- tabpanel "Checks": No checks reported
+- heading "Watch waiting" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/301
+- paragraph: "/Open #\\d+/"
+- tablist "Pull request":
+  - tab "Checks" [selected]
+  - tab "Reviews"
+  - tab "Files"
+- tabpanel "Checks": No checks reported
+- heading "Watch disconnected" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/302
+- paragraph: "/Open #\\d+/"
+- tablist "Pull request":
+  - tab "Checks" [selected]
+  - tab "Reviews"
+  - tab "Files"
+- tabpanel "Checks": No checks reported
+- heading "Watch expired" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/303
+- paragraph: "/Open #\\d+/"
+- tablist "Pull request":
+  - tab "Checks" [selected]
+  - tab "Reviews"
+  - tab "Files"
+- tabpanel "Checks": No checks reported
+- heading "Watch stopped" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/pull/304
+- paragraph: "/Open #\\d+/"
+- tablist "Pull request":
+  - tab "Checks" [selected]
+  - tab "Reviews"
+  - tab "Files"
+- tabpanel "Checks": No checks reported

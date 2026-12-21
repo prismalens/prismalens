@@ -1,0 +1,5 @@
+- heading "A toast for another thread's event" [level=2]
+- region "Example toasts":
+  - list:
+    - listitem: "Needs you: Restart the checkout pods Run kubectl"
+    - listitem: "/High · Finished: Checkout \\d+[hmsp]+ after deploy Likely cause: v2\\.\\d+\\.\\d+ cut the checkout DB pool from \\d+ to 5\\./"

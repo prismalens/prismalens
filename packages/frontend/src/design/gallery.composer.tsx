@@ -8,6 +8,7 @@ import {
 	type PendingAsk,
 	type ReferenceHit,
 	type ReferenceSearchResult,
+	type ThreadStatusInfo,
 	textDoc,
 } from "@prismalens/contracts";
 import { NodeSelection } from "@tiptap/pm/state";
@@ -18,6 +19,10 @@ import { Mark } from "@/components/kit/Mark";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { AskDock } from "@/components/thread/composer/AskDock";
 import { ComposerMenu } from "@/components/thread/composer/ComposerMenu";
+import {
+	type ContextChoice,
+	ContextControl,
+} from "@/components/thread/composer/ContextControl";
 import { ConflictLine, SendKeys } from "@/components/thread/composer/chips";
 import {
 	ChipContext,
@@ -26,7 +31,14 @@ import {
 } from "@/components/thread/composer/editor/ChipView";
 import { composerExtensions } from "@/components/thread/composer/editor/extensions";
 import { QuotePicker } from "@/components/thread/composer/QuoteIn";
+import { FindBar } from "@/components/thread/find/FindBar";
+import type {
+	FindState,
+	ThreadFind,
+} from "@/components/thread/find/use-thread-find";
+import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const THREAD = "00000000-0000-4000-8000-000000000001";
 const noop = () => {};
@@ -342,6 +354,428 @@ const PLACED: ComposerInline[] = [
 	word(", so compare the two"),
 ];
 
+/** One find bar per state: the bar paints what the search reports, so a plain object draws each. */
+const find = (s: Partial<FindState>): ThreadFind => ({
+	open: true,
+	query: "orders_created_at",
+	caseSensitive: false,
+	scope: "all",
+	status: "ready",
+	total: 12,
+	active: 2,
+	hits: [
+		["0001", 3],
+		["0007", 9],
+	],
+	focus: 0,
+	current: null,
+	openFind: noop,
+	close: noop,
+	setQuery: noop,
+	setCase: noop,
+	setScope: noop,
+	next: noop,
+	prev: noop,
+	retry: noop,
+	...s,
+});
+
+const FINDS: { id: string; title: string; find: ThreadFind }[] = [
+	{ id: "find-hits", title: "Hits: the third of 12", find: find({}) },
+	{
+		id: "find-before-move",
+		title: "Counted, no move yet; Match case on, Tools only",
+		find: find({ active: -1, caseSensitive: true, scope: "tools" }),
+	},
+	{
+		id: "find-counting",
+		title: "Counting, nothing found yet",
+		find: find({ status: "counting", total: 0, active: -1, hits: [] }),
+	},
+	{
+		id: "find-counting-hits",
+		title: "Counting, the first page in",
+		find: find({ status: "counting", total: 40, active: 0 }),
+	},
+	{
+		id: "find-none",
+		title: "No match",
+		find: find({ query: "zzz", total: 0, active: -1, hits: [] }),
+	},
+	{
+		id: "find-error",
+		title: "The search failed: Retry",
+		find: find({ status: "error", total: 0, active: -1, hits: [] }),
+	},
+	{
+		id: "find-empty",
+		title: "Opened, nothing typed",
+		find: find({ query: "", status: "idle", total: 0, active: -1, hits: [] }),
+	},
+];
+
+const ASK_AT = "2026-11-11T10:00:00.000Z";
+/** Three questions in one ask: one pick with long reasons, several picks, and a pick or your own words. */
+const MULTI = ask({
+	askId: "4b9e2c1a-7d3f-4e58-9a06-1c2b3d4e5f60",
+	title: "Before I change the pool, three questions",
+	openedAt: ASK_AT,
+	questions: [
+		{
+			id: "env",
+			header: "Environment",
+			prompt: "Which environment should I check first?",
+			multiSelect: false,
+			allowOther: false,
+			options: [
+				{
+					id: "prod",
+					label: "Production",
+					description:
+						"Where the p99 rise was seen. Reading its pool metrics needs the read-only Grafana token, and nothing there is changed; the query plan is read with EXPLAIN only, never ANALYZE, so no statement runs twice.",
+				},
+				{
+					id: "staging",
+					label: "Staging",
+					description:
+						"Has the same deploy and a copy of last week's orders, so the slow query can run there with ANALYZE without touching customers.",
+				},
+			],
+		},
+		{
+			id: "checks",
+			header: "Checks",
+			prompt: "Which checks should run after the change?",
+			multiSelect: true,
+			allowOther: false,
+			options: [
+				{ id: "unit", label: "Unit tests" },
+				{ id: "e2e", label: "Checkout e2e" },
+				{ id: "load", label: "Load test, 5 min" },
+				{ id: "lint", label: "Lint" },
+			],
+		},
+		{
+			id: "size",
+			header: "Pool size",
+			prompt: "What should the pool's max be?",
+			multiSelect: false,
+			allowOther: true,
+			options: [
+				{ id: "20", label: "20" },
+				{ id: "40", label: "40" },
+			],
+		},
+	],
+});
+const ENDED = ask({
+	askId: "5c0f3d2b-8e4a-4f69-8b17-2d3c4e5f6071",
+	openedAt: ASK_AT,
+	questions: QUESTION.questions,
+});
+
+const used = 261_000;
+const CHOICES: {
+	id: string;
+	title: string;
+	choice: ContextChoice;
+	compact: boolean;
+}[] = [
+	{
+		id: "context-keep",
+		title: "Keep: the agent can compact, not chosen",
+		choice: { used, size: 400_000, autoAt: 85, canCompact: true },
+		compact: false,
+	},
+	{
+		id: "context-compact",
+		title: "Compact first, near the agent's own compaction point",
+		choice: { used: 330_000, size: 400_000, autoAt: 85, canCompact: true },
+		compact: true,
+	},
+	{
+		id: "context-fresh",
+		title: "Summarize: no compact command, a fresh start instead",
+		choice: { used, size: 400_000, canCompact: false, canFresh: true },
+		compact: true,
+	},
+	{
+		id: "context-cannot",
+		title: "This agent can't compact: Keep, inert",
+		choice: { used, size: 400_000, canCompact: false },
+		compact: false,
+	},
+	{
+		id: "context-no-window",
+		title: "Window size not reported: no share on the ring",
+		choice: { used, canCompact: true },
+		compact: false,
+	},
+];
+
+const command = (id: string, detail: string) =>
+	hit(`/${id}`, "Codex", { source: "agent", detail });
+/** Eight agent commands, untyped: five show, the rest wait for typing. */
+const MANY: ReferenceSearchResult = {
+	hits: [
+		hit("/compact", "PrismaLens", {
+			source: "app",
+			detail: "Compact the conversation",
+		}),
+		command("review", "Review the current changes"),
+		command("init", "Write an agents file"),
+		command("diff", "Show the working diff"),
+		command("model", "Choose a model"),
+		command("status", "Show the session's status"),
+		command("mention", "Mention a file"),
+		command("approvals", "Choose what runs without asking"),
+		command("logout", "Sign out"),
+	],
+	truncated: false,
+	unavailable: [],
+};
+const threadHit = (id: string, label: string): ReferenceHit => ({
+	ref: { kind: "thread", id, label },
+	group: "Threads",
+	why: "open",
+	score: 1,
+});
+const THREAD_HITS: ReferenceSearchResult = {
+	hits: [
+		threadHit("t1", "Checkout p99 after deploy"),
+		threadHit("t2", "Pool size review"),
+		threadHit("t3", "Payments 502s"),
+	],
+	truncated: false,
+	unavailable: [],
+};
+const HIT_STATUSES: Record<string, ThreadStatusInfo> = {
+	t1: { status: "working" },
+	t2: { status: "question" },
+	t3: { status: "failed" },
+};
+const NONE: ReferenceSearchResult = {
+	hits: [],
+	truncated: false,
+	unavailable: [],
+};
+
+const menu = (
+	trigger: "/" | "@" | "#",
+	query: string,
+	result: ReferenceSearchResult,
+	statuses?: Record<string, ThreadStatusInfo>,
+) => (
+	<ComposerMenu
+		trigger={trigger}
+		query={query}
+		result={result}
+		loading={false}
+		failed={null}
+		active={0}
+		onActive={noop}
+		onPick={noop}
+		statuses={statuses}
+	/>
+);
+
+function Stage({
+	id,
+	caption,
+	children,
+}: {
+	id: string;
+	caption: string;
+	children: ReactNode;
+}) {
+	return (
+		<div className="flex min-w-0 flex-col gap-2" data-kit-state={id}>
+			<span className="text-meta text-text-3">{caption}</span>
+			<div>{children}</div>
+		</div>
+	);
+}
+
+/** Composer states mapped from the thread page (find, asks, context, menus). */
+const composerStates: GallerySection[] = [
+	{
+		id: "find-bar",
+		title: "Find in thread: each state of the bar",
+		render: () => (
+			<div className="flex max-w-[760px] flex-col gap-3">
+				{FINDS.map((f) => (
+					<Stage key={f.id} id={f.id} caption={f.title}>
+						<FindBar find={f.find} onClose={noop} />
+					</Stage>
+				))}
+			</div>
+		),
+	},
+	{
+		id: "composer-asks-more",
+		title: "Asks at the box: three questions, ended with its run, already said",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
+				<Stage
+					id="ask-questions"
+					caption="Three questions: one pick, several, or other"
+				>
+					<Box>
+						<AskDock asks={[MULTI]} threadId={THREAD} agent="Codex" />
+					</Box>
+				</Stage>
+				<Stage id="ask-ended" caption="Its run ended: nothing to answer">
+					<Box>
+						<AskDock asks={[ENDED]} threadId={THREAD} agent="Codex" ended />
+					</Box>
+				</Stage>
+				<Stage
+					id="ask-said"
+					caption="The agent's last words already ask it: the mark, not the words again"
+				>
+					<Box>
+						<AskDock
+							asks={[ENDED]}
+							threadId={THREAD}
+							agent="Codex"
+							said="Prod and staging both show the rise. Which environment should I check?"
+						/>
+					</Box>
+				</Stage>
+			</div>
+		),
+	},
+	{
+		id: "composer-context",
+		title: "Context in the footer: each choice, and the meter per cache state",
+		render: () => (
+			<div className="flex flex-col gap-3">
+				<div className="flex flex-wrap gap-4">
+					{CHOICES.map((c) => (
+						<Stage key={c.id} id={c.id} caption={c.title}>
+							<ContextControl
+								choice={c.choice}
+								compact={c.compact}
+								onCompact={noop}
+								onBreakdown={noop}
+							/>
+						</Stage>
+					))}
+				</div>
+				{/* The cache line and Compacting show in each meter's dialog, which a click opens; the snapshot holds the meters only. */}
+				<Stage
+					id="context-meter-states"
+					caption="Meters for cache cold, cache unknown, then Compacting; a click opens each one's dialog"
+				>
+					<div className="flex gap-4">
+						<span className="contents" data-testid="gallery-context-cold">
+							<ContextMeter
+								usage={{ used: 152_000, size: 200_000 }}
+								autoAt={85}
+								session={{ cache: "cold", compactCommand: "/compact" }}
+								onCompact={noop}
+							/>
+						</span>
+						<span className="contents" data-testid="gallery-context-unknown">
+							<ContextMeter
+								usage={{ used: 152_000, size: 200_000 }}
+								autoAt={85}
+								session={{ cache: "unknown", compactCommand: "/compact" }}
+								cacheUntil="14:05"
+								onCompact={noop}
+							/>
+						</span>
+						<span className="contents" data-testid="gallery-context-compacting">
+							<ContextMeter
+								usage={{ used: 186_000, size: 200_000 }}
+								autoAt={85}
+								session={{ cache: "warm", compactCommand: "/compact" }}
+								onCompact={noop}
+								compacting
+							/>
+						</span>
+					</div>
+				</Stage>
+			</div>
+		),
+	},
+	{
+		id: "composer-menu-more",
+		title:
+			"Composer menu: nothing recent, no git host, more commands, thread states",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3">
+				<Stage id="menu-nothing-recent" caption="@ untyped, nothing used yet">
+					{menu("@", "", NONE)}
+				</Stage>
+				<Stage
+					id="menu-connect-host"
+					caption="# untyped, no git host connected"
+				>
+					{menu("#", "", NONE)}
+				</Stage>
+				<Stage
+					id="menu-more-commands"
+					caption="/ untyped: five of the agent's commands, then type to filter"
+				>
+					{menu("/", "", MANY)}
+				</Stage>
+				<Stage
+					id="menu-thread-states"
+					caption="@ threads, each with its status"
+				>
+					{menu("@", "pay", THREAD_HITS, HIT_STATUSES)}
+				</Stage>
+			</div>
+		),
+	},
+	{
+		id: "quote-in-states",
+		title: "Quote in another thread: no threads, loading, failed",
+		render: () => (
+			<div className="grid max-w-[760px] gap-3 md:grid-cols-3">
+				{(
+					[
+						{
+							id: "quote-in-none",
+							title: "No other thread",
+							loading: false,
+							failed: false,
+						},
+						{
+							id: "quote-in-loading",
+							title: "Threads loading",
+							loading: true,
+							failed: false,
+						},
+						{
+							id: "quote-in-failed",
+							title: "Threads didn't load: Retry",
+							loading: false,
+							failed: true,
+						},
+					] as const
+				).map(({ id, title, loading, failed }) => (
+					<Stage key={id} id={id} caption={title}>
+						<div className="rounded-pool bg-surface-2">
+							<QuotePicker
+								threads={[]}
+								loading={loading}
+								failed={failed}
+								onRetry={noop}
+								query=""
+								onQuery={noop}
+								onNew={noop}
+								onPick={noop}
+							/>
+						</div>
+					</Stage>
+				))}
+			</div>
+		),
+	},
+];
+
 export const composerGallery: GallerySection[] = [
 	{
 		id: "composer-markdown",
@@ -564,9 +998,13 @@ export const composerGallery: GallerySection[] = [
 			<div className="max-w-[520px] rounded-pool bg-surface-2">
 				<QuotePicker
 					threads={[
-						{ id: "t1", title: "Checkout p99 after deploy", kind: "chat" },
-						{ id: "t2", title: "Pool size review", kind: "report" },
-						{ id: "t3", title: "Payments 502s", kind: "chat" },
+						{
+							id: fixtureId("t1"),
+							title: "Checkout p99 after deploy",
+							kind: "chat",
+						},
+						{ id: fixtureId("t2"), title: "Pool size review", kind: "report" },
+						{ id: fixtureId("t3"), title: "Payments 502s", kind: "chat" },
 					]}
 					loading={false}
 					query=""
@@ -577,4 +1015,5 @@ export const composerGallery: GallerySection[] = [
 			</div>
 		),
 	},
+	...composerStates,
 ];

@@ -18,9 +18,14 @@ import type { IncidentCtx } from "@/components/run/incident.actions";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
-import { StatusMark, ThreadTreeView } from "@/components/shell/ThreadTree";
+import {
+	StatusLabel,
+	StatusMark,
+	ThreadTreeView,
+} from "@/components/shell/ThreadTree";
 import type { ThreadCtx } from "@/components/shell/thread.actions";
 import { threadList } from "@/lib/thread-list";
+import { infoReason } from "@/lib/thread-status";
 import type { GallerySection } from "./gallery";
 
 const NOW = Date.parse("2026-11-12T15:15:00Z");
@@ -452,6 +457,33 @@ const MODEL = threadList(units(), undefined, 7);
 /** The 40-thread fixture, for Home's Needs you in the attention gallery. */
 export const LIST_FIXTURE = { model: MODEL, asks: ASKS, now: NOW };
 
+/** The header's status label in each state with a reason; the reason is a hover hint there, so it is spelt out beside it. */
+const LABELS: {
+	info: ThreadStatusInfo;
+	kind?: ComponentProps<typeof StatusLabel>["kind"];
+}[] = [
+	{ info: st("working") },
+	{ info: st("working", { quietSince: ago(12) }) },
+	{
+		info: st("waiting", {
+			waitingOn: { kind: "pr", number: 331, until: "checks_done" },
+		}),
+	},
+	{
+		info: st("waiting", {
+			waitingOn: { kind: "cron", schedule: "0 9 * * 1-5", nextAt: null },
+		}),
+	},
+	{ info: st("limited", { mode: "usage_limit" }) },
+	{ info: st("blocked", { mode: "key_rejected" }) },
+	{ info: st("blocked", { host: "disk_full" }) },
+	{ info: st("blocked", { paused: true }) },
+	{ info: st("interrupted", { cause: "restart" }) },
+	{ info: st("stopped") },
+	{ info: st("failed") },
+	{ info: st("done"), kind: "settled" },
+];
+
 /** The thread list, statuses, a row's ask and the thread menu (#1101 categories 1, 2, 8, 20). */
 export const listGallery: GallerySection[] = [
 	{
@@ -465,6 +497,31 @@ export const listGallery: GallerySection[] = [
 						<span {...fact("status")}>{statusWord(s)}</span>
 					</li>
 				))}
+			</ul>
+		),
+	},
+	{
+		id: "thread-status-labels",
+		title: "The header's status label: each status with its reason",
+		render: () => (
+			<ul
+				className="m-0 grid list-none gap-1.5 p-0 text-body"
+				data-kit-state="status-labels"
+			>
+				{LABELS.map(({ info, kind }) => {
+					const reason = infoReason(info, NOW);
+					return (
+						<li
+							key={JSON.stringify([info, kind])}
+							className="flex min-w-0 items-center gap-3"
+						>
+							<StatusLabel info={info} now={NOW} kind={kind} />
+							<span className="min-w-0 truncate text-meta text-text-3">
+								{reason ?? "No reason"}
+							</span>
+						</li>
+					);
+				})}
 			</ul>
 		),
 	},

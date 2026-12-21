@@ -1,0 +1,7 @@
+- text: "Twelve lines: clamped with Show more"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - paragraph: "/Line 1: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 2: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 3: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 4: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 5: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 6: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 7: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 8: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line 9: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line \\d+: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line \\d+: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\. Line \\d+: p99 on \\/orders went from \\d+ ms to 1\\.9 s\\./"
+      - button "Show more"

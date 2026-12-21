@@ -1,0 +1,23 @@
+- 'heading "MR view: a pipeline''s jobs, failing first, one allowed to fail" [level=2]'
+- button "Back"
+- heading "Restore the orders index the checkout query lost" [level=2]
+- link "Open on the host":
+  - /url: https://example.com/acme/shop/-/merge_requests/88
+- paragraph: /Failing !\d+ 3\/5 jobs Merge blocked Changes requested/
+- paragraph: fix/orders-index into main
+- tablist "Merge request":
+  - tab "Pipeline 2" [selected]
+  - tab "Reviews 1"
+  - tab "Files"
+- tabpanel "Pipeline 2":
+  - region "Failing 2":
+    - text: ""
+    - list:
+      - listitem:
+        - button "test:unit" [expanded]
+        - text: Failed at script
+        - region "Log tail": "/\\$ pnpm test FAIL src\\/orders\\/query\\.test\\.ts > lists a customer's orders by date ❯ src\\/orders\\/query\\.test\\.ts:\\d+:\\d+ ERROR: Job failed: exit code 1/"
+        - button "Copy log"
+      - listitem:
+        - button "deploy:review Optional"
+  - button "3 other jobs"

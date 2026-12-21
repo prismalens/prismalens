@@ -1,0 +1,7 @@
+- 'heading "Repositories: equal names, one gone, a scan cut short" [level=2]'
+- heading "Repositories 3" [level=3]
+- button "Add folder"
+- paragraph: Repositories inside this folder are included automatically. A thread works in this folder; it does not open folders added from elsewhere yet.
+- text: shop/api /home/sam/code/northwind/shop/api billing/api /home/sam/code/northwind/billing/api mobile /home/sam/code/northwind/mobile Folder gone
+- button "Remove mobile from this project"
+- paragraph: Some folders could not be read, so this list may be short.

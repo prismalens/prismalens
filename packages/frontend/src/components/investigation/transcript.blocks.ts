@@ -18,4 +18,10 @@ export const errorDetailBlock = define.block<ErrorDetailData>({
 	source: () => ({ kind: "thread", item: "transcript" }),
 	marks: ["break"],
 	states: { default: "block-error-detail", phone: "block-error-detail" },
+	data: ["src/lib/failure-sentence.ts#failureSentence"],
+	words: {},
+	why: {
+		line: "The agent's own words for why a run failed stay one click under the sentence that explains them.",
+		issue: 1101,
+	},
 });

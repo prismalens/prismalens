@@ -1,0 +1,112 @@
+- 'heading "Provider stops: limits, API-key failures, restart and connection" [level=2]'
+- text: Usage limit, resumes at the reset, a queued message
+- region "Usage limit reached":
+  - text: /Usage limit reached Resumes \d+:\d+ · sends your message/
+  - button "Retry now"
+  - button "Remove message"
+  - button "Cancel auto-resume"
+  - button "Switch"
+- text: Usage limit, reset unknown, try 2 of 7
+- region "Usage limit reached":
+  - text: /Usage limit reached Next try \d+:\d+ \(2 of 7\)/
+  - button "Retry now"
+  - button "Send at reset"
+  - button "Cancel auto-resume"
+  - button "Switch"
+- text: Rate limited, try 2 of 5
+- region "Rate limited":
+  - text: /Rate limited Next try \d+:\d+ \(2 of 5\)/
+  - button "Cancel auto-resume"
+- text: Provider busy, try 3 of 5
+- region "Provider busy":
+  - text: Provider busy Retrying in 1 min (3 of 5)
+  - button "Retry now"
+  - button "Cancel auto-resume"
+- text: Provider busy, five tries spent
+- region "Provider busy":
+  - text: Provider busy Stopped after 5 tries
+  - button "Retry now"
+  - button "Switch"
+- text: "Blocked: out of credit"
+- region "Out of credit":
+  - text: ""
+  - link "Open Anthropic billing":
+    - /url: https://platform.claude.com/settings/billing
+  - button "Try again"
+  - button "Switch agent"
+- text: "Blocked: API key rejected"
+- region "API key rejected":
+  - text: ""
+  - button "Update key"
+  - button "Try again"
+  - button "Switch agent"
+- text: "Blocked: spend cap"
+- region "Spend cap reached":
+  - text: ""
+  - link "Open Anthropic limits":
+    - /url: https://platform.claude.com/settings/limits
+  - button "Switch agent"
+- text: Interrupted by restart
+- region "Interrupted by restart":
+  - text: Interrupted by restart Its last command may or may not have finished.
+  - button "Resume"
+- text: Interrupted by its agent's exit, not resumed
+- region "Interrupted by agent exit":
+  - text: "Interrupted by agent exit Not resumed: Claude Code exited during each of the last 3 continuations of this turn, so PrismaLens stopped trying."
+  - button "Resume"
+- text: Interrupted by restart, not resumed
+- region "Interrupted by restart":
+  - text: "/Interrupted by restart Not resumed: PrismaLens was off for \\d+ hours, and a run resumes on its own only within a day of stopping\\./"
+  - button "Resume"
+- text: "Interrupted: sign-in needed"
+- 'region "Interrupted: sign-in needed"':
+  - text: "Interrupted: sign-in needed Not resumed: Claude Code needs you to sign in again before it can reopen this thread's conversation."
+  - button "Sign in"
+  - button "Resume"
+- text: "Interrupted: the conversation didn't reopen"
+- 'region "Interrupted: the conversation didn''t reopen"':
+  - text: "Interrupted: the conversation didn't reopen Not resumed: Claude Code could not reopen this thread's conversation (\"Internal error\"). Resume tries again."
+  - button "Resume"
+- text: "Interrupted: the provider refused the message"
+- 'region "Interrupted: the provider refused the message"':
+  - text: "/Interrupted: the provider refused the message Not resumed: Claude Code's model provider refused the message \\(\"Provider refused request \\(\\d+\\): bad message\"\\)\\. Resume sends it again, or carry on without it\\./"
+  - button "Resume"
+  - button "Carry on without it"
+- text: Incoming messages during a limit
+- list:
+  - listitem:
+    - text: Waiting
+    - link "Check 1":
+      - /url: "#"
+    - text: /· Waiting for the limit 3:\d+ PM/
+    - paragraph: 2 tests flake in cart.spec.ts
+  - listitem:
+    - text: Waiting
+    - link "Check 2":
+      - /url: "#"
+    - text: /· Waiting for the limit 3:\d+ PM/
+    - paragraph: Done no flake in payments
+  - listitem:
+    - 'img "Sent by: A thread you started"'
+    - link "Check 3":
+      - /url: "#"
+    - text: /3:\d+ PM/
+    - paragraph: All three checks pass after the retry.
+  - listitem:
+    - text: Failed
+    - link "Check 4":
+      - /url: "#"
+    - text: /· Not delivered · the thread has ended 3:\d+ PM/
+    - paragraph: Report the flaky tests
+- text: Connection lost
+- status "Connection lost":
+  - text: /Waiting Reconnecting As of \d+:\d+/
+  - button "Retry now"
+- text: Failed turn
+- region "Turn failed":
+  - text: /Failed checkout-api answered \d+ on every health probe/
+  - button "Retry"
+- text: Failed turn, its cause in the agent's last message
+- region "Turn failed":
+  - text: Failed
+  - button "Retry"

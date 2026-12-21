@@ -1,0 +1,5 @@
+- text: A sub-agent's view in place of the tabs
+- heading "Sub-agent" [level=2]
+- button "Close panel"
+- region "Sub-agent":
+  - paragraph: "/Read the pool settings: \\d+ steps/"

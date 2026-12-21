@@ -393,6 +393,7 @@ export function AwayCard({
 			title={threadName(thread)}
 			status={status}
 			statusWord={pending ? undefined : words?.word}
+			statusVocab="event"
 			detail={
 				pending
 					? showActions

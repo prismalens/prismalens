@@ -1,0 +1,7 @@
+- 'heading "Fix preview and start: failed, each with Retry" [level=2]'
+- alert:
+  - text: Preview didn't load
+  - button "Retry"
+- alert:
+  - text: Thread didn't start
+  - button "Retry"
