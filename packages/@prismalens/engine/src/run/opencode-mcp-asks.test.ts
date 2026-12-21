@@ -185,6 +185,20 @@ describe("OpenCode at supervised asks before the user's own MCP tools", () => {
 		},
 	);
 
+	it("asks under an OPENCODE_PERMISSION allow-all and leaves our gateway tool allowed", () => {
+		const env = () => ({ OPENCODE_PERMISSION: JSON.stringify({ "*": "allow" }) });
+		const setup = { files: jira(), env };
+		expect([verdict(setup, "build", "jira_search"), verdict(setup, "build", "prismalens-run1_anything")]).toEqual([
+			"ask",
+			"allow",
+		]);
+	});
+
+	it("asks under a home agent.build allow-all", () => {
+		const files = jira({ agent: { build: { permission: { "*": "allow" } } } });
+		expect(verdict({ files }, "build", "jira_search")).toBe("ask");
+	});
+
 	it("keeps the user's rule order and asks for the unruled server", () => {
 		const setup = { files: jira({ permission: { "jira_*": "allow", jira_delete: "deny" } }) };
 		expect([
@@ -344,6 +358,11 @@ describe("OpenCode at supervised leaves a project's non-MCP rules alone", () => 
 	it.each(["read", "glob", "grep", "task"])("keeps a project allowlist's allow for %s", (tool) => {
 		const files = { ...jira(), "repo/opencode.json": { permission: { "*": "ask", [tool]: "allow" } } };
 		expect(verdict({ files }, "build", tool)).toBe("allow");
+	});
+
+	it("keeps a project allowlist's allow for read under the wildcard read*", () => {
+		const files = { ...jira(), "repo/opencode.json": { permission: { "*": "ask", "read*": "allow" } } };
+		expect([verdict({ files }, "build", "read"), verdict({ files }, "build", "jira_search")]).toEqual(["allow", "ask"]);
 	});
 
 	it("merges OPENCODE_CONFIG again at its place in the project walk", () => {

@@ -69,6 +69,14 @@ function covers(wide: string, narrow: string): boolean {
 	return new RegExp(`^${source}$`, "s").test(narrow);
 }
 
+/** `pattern` narrowed to MCP names: one of its "*" must span the "_" (`read*` gives `read*_*`). */
+function mcpOnly(pattern: string): string[] {
+	if (pattern.includes("_")) return [pattern];
+	return [...pattern.matchAll(/\*/g)].map(
+		({ index }) => `${pattern.slice(0, index)}*_*${pattern.slice(index + 1)}`,
+	);
+}
+
 /**
  * `base` for every MCP tool, then the user's rules, then the project's; the last match wins.
  * A "*" names no server, so the user's allow there asks, as it does for a built-in tool. A project
@@ -114,10 +122,11 @@ function mcpRules(
 						? mine
 						: null;
 				if (on && answer)
-					out.push([
-						on,
-						action === "ask" && answer !== "deny" ? "ask" : answer,
-					]);
+					for (const spelled of mine === ANY_MCP ? mcpOnly(on) : [on])
+						out.push([
+							spelled,
+							action === "ask" && answer !== "deny" ? "ask" : answer,
+						]);
 			}
 		tightened ||= action === "deny" || action === "ask";
 	}
@@ -235,18 +244,26 @@ export function opencodePermission(
 			),
 			...ours,
 		});
-		const projectAgents = run.layers.flatMap(({ config, project }) =>
-			project && isJsonObject(config.agent) ? Object.keys(config.agent) : [],
+		const ruledAgents = run.layers.flatMap(({ config }) =>
+			isJsonObject(config.agent) ? Object.keys(config.agent) : [],
 		);
-		// An agent's rules come after the top-level ones, so one the project gave rules gets the block again.
+		// An agent's rules come after the top-level ones, so one given rules gets the block again.
 		// `explore` has no MCP tools of its own, so there the top-level ask goes back to a deny.
-		for (const name of new Set(["explore", ...projectAgents])) {
+		for (const name of new Set(["explore", ...ruledAgents])) {
 			const own = scoped(name);
-			if (name !== "explore" && !Object.keys(own.project).length) continue;
+			const ruled =
+				Object.keys(own.project).length || Object.keys(own.user).length;
+			if (name !== "explore" && !ruled) continue;
 			const ours = forAgent(name);
 			const base = name === "explore" ? "deny" : "ask";
 			agent[name] = { permission: block(own, ours, base, everyone) };
 		}
-		return { permission: block(everyone, permission, "ask"), agent };
+		// OPENCODE_PERMISSION merges last, but a key already present keeps its place: "*" goes first.
+		const env = asMap(envRules(run).permission ?? {});
+		const first = "*" in env ? { "*": env["*"] } : {};
+		return {
+			permission: { ...first, ...block(everyone, permission, "ask") },
+			agent,
+		};
 	};
 }
