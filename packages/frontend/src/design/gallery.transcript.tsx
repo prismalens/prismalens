@@ -29,6 +29,7 @@ import {
 	ContextMeter,
 	ContextTable,
 } from "@/components/thread/session/ContextMeter";
+import { agentName } from "@/components/usage/usage-math";
 import { contextBreakdown } from "@/lib/context-breakdown";
 import { handoffRecord } from "@/lib/handoff-line";
 import type { InboundRow } from "@/lib/inbound-rows";
@@ -688,14 +689,14 @@ const suspect = (
 });
 
 const NAMES = {
-	agent: (id: string) => ({ claude: "Claude Code", codex: "Codex" })[id] ?? id,
+	agent: agentName,
 	model: (id: string) => ({ opus: "Opus 5.5", "gpt-6.2": "GPT-6.2" })[id] ?? id,
 };
 
 const opening = (o: Partial<SessionOpening>): SessionOpening => ({
 	how: "resume",
 	cause: "restart",
-	harness: "claude",
+	harness: "claude-code",
 	model: "opus",
 	...o,
 });
@@ -1921,7 +1922,7 @@ export const transcriptGallery: GallerySection[] = [
 									cause: "follow_up",
 									harness: "codex",
 									model: "gpt-6.2",
-									from: "claude",
+									from: "claude-code",
 									carried: "a summary of 14 turns",
 								}),
 								NAMES,
@@ -1960,7 +1961,7 @@ export const transcriptGallery: GallerySection[] = [
 								model: "gpt-6.2",
 								accessLevel: null,
 								handoff: {
-									from: "claude",
+									from: "claude-code",
 									carried: "a summary of 14 turns",
 									omitted: null,
 								},
