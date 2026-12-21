@@ -51,7 +51,6 @@ import {
 	type InvestigationContext,
 	type InvestigationJobData,
 	InvestigationJobDataSchema,
-	type InvestigationReport,
 	isWorkflowLive,
 	type RunComparison,
 	type RunWorkspace,
@@ -844,21 +843,6 @@ function contextOf(raw: string | null | undefined): number | undefined {
 	}
 }
 
-/** Read as stored, not re-validated: a report an older schema wrote still hands off its hypotheses. */
-function storedReport(
-	raw: string | null | undefined,
-): InvestigationReport | null {
-	if (!raw) return null;
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		return parsed && typeof parsed === "object"
-			? (parsed as InvestigationReport)
-			: null;
-	} catch {
-		return null;
-	}
-}
-
 /** Only a session the harness can load again is worth keeping (#747). */
 function keepSession(
 	ports: RunPorts,
@@ -1142,12 +1126,10 @@ async function runFollowUp(
 			: resume.fresh
 				? buildFreshSummary({
 						events: await ports.events(id),
-						report: storedReport(inv.report),
 						from: own ? HARNESS_REGISTRY[own].label : null,
 					})
 				: buildHandoff({
 						events: await ports.events(id),
-						report: storedReport(inv.report),
 						accessLevel: inheritedLevel(runLevel),
 						from: own ? HARNESS_REGISTRY[own].label : null,
 						afterRestart: !!resume.afterRestart,
@@ -1155,7 +1137,6 @@ async function runFollowUp(
 		if (seed) writeHandoffTranscript(workspace, seed.transcript);
 		const missed = sessionId
 			? await missedSince(entry, sessionId, harness, own, ports, id, {
-					report: storedReport(inv.report),
 					accessLevel: inheritedLevel(runLevel),
 					afterRestart: !!resume.afterRestart,
 				})
@@ -1274,7 +1255,6 @@ async function runFollowUp(
 								fresh: async () => {
 									const fresh = buildHandoff({
 										events: await ports.events(id),
-										report: storedReport(inv.report),
 										accessLevel: inheritedLevel(runLevel),
 										from: row.label,
 										afterRestart: !!resume.afterRestart,
@@ -1304,7 +1284,6 @@ async function runFollowUp(
 								fresh: async () => {
 									const fresh = buildHandoff({
 										events: await ports.events(id),
-										report: storedReport(inv.report),
 										accessLevel: inheritedLevel(runLevel),
 										from: returning ? (missed?.from ?? null) : row.label,
 										afterRestart: !!resume.afterRestart,
@@ -1785,7 +1764,7 @@ async function missedSince(
 	own: HarnessId | undefined,
 	ports: RunPorts,
 	id: string,
-	input: Pick<HandoffInput, "report" | "accessLevel" | "afterRestart">,
+	input: Pick<HandoffInput, "accessLevel" | "afterRestart">,
 ): Promise<{
 	from: string | null;
 	delta?: NonNullable<

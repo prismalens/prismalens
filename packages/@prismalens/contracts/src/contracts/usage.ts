@@ -5,14 +5,13 @@ import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
 	AgentLimitsSchema,
-	EnforcementSchema,
 	ModelPricesSchema,
 	UsageLimitsSchema,
 	UsageQuerySchema,
 	UsageSummarySchema,
 } from "../schemas/usage.js";
 
-/** The Usage view (#1101 cat 17) and the Permissions page's enforcement line (cat 18). */
+/** The Usage view (#1101 cat 17). */
 export const usageContract = {
 	summary: oc
 		.route({
@@ -61,14 +60,4 @@ export const usageContract = {
 		})
 		.input(ModelPricesSchema)
 		.output(ModelPricesSchema),
-	enforcement: oc
-		.route({
-			method: "GET",
-			path: "/usage/enforcement",
-			summary:
-				"What each agent enforced at each permission level, from its runs",
-			tags: ["usage"],
-		})
-		.input(z.object({}))
-		.output(EnforcementSchema),
 };

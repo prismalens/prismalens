@@ -18,8 +18,7 @@ import { useCallback, useEffect } from "react";
 import { useWindowEventsFor } from "@/lib/thread-window/window-events-context";
 import { eventsKey, fetchEventsAfter } from "../events-history";
 
-const eventKey = (e: CanonicalEvent) =>
-	e.kind === "report" ? `report:${e.seq}` : `${e.branchId}:${e.seq}`;
+const eventKey = (e: CanonicalEvent) => `${e.branchId}:${e.seq}`;
 
 /** `have` with the events of `more` it lacks, in `seq` order; `have` itself when none are new. */
 export function appendEvents(

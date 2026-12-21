@@ -107,8 +107,6 @@ const THREAD_SELECT = {
 	autoResume: true,
 	eventOrdinal: true,
 	eventGeneration: true,
-	rootCause: true,
-	report: true,
 	summary: true,
 	error: true,
 	endReason: true,
@@ -801,7 +799,6 @@ export class AttentionService
 		);
 		const answers = await this.answers(rows.map((r) => r.id));
 		return rows.map((r) => {
-			const report = handover(r.report);
 			const starterId = agentStarted(r) ? r.parentId : null;
 			return {
 				id: r.id,
@@ -822,8 +819,6 @@ export class AttentionService
 									"medium",
 							}
 						: null,
-				cause: report.cause ?? r.rootCause,
-				nextCommand: report.command,
 				// A scheduled run often records only its summary, no agent text (#1101 cat 3).
 				answer: answers.get(r.id) ?? r.summary ?? null,
 				error: r.status === "failed" ? r.error : null,
@@ -1064,28 +1059,5 @@ export class AttentionService
 			create: { key, value: json, type: "json", category: "notifications" },
 			update: { value: json },
 		});
-	}
-}
-
-/** An incident report's cause and its first command, for the handover card. */
-export function handover(raw: string | null): {
-	cause: string | null;
-	command: string | null;
-} {
-	if (!raw) return { cause: null, command: null };
-	try {
-		const r = JSON.parse(raw) as {
-			rootCause?: unknown;
-			nextSteps?: Array<{ command?: unknown }>;
-		};
-		const command = Array.isArray(r.nextSteps)
-			? r.nextSteps.find((s) => typeof s?.command === "string")?.command
-			: undefined;
-		return {
-			cause: typeof r.rootCause === "string" ? r.rootCause : null,
-			command: typeof command === "string" ? command : null,
-		};
-	} catch {
-		return { cause: null, command: null };
 	}
 }

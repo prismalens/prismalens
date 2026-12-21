@@ -282,7 +282,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 							model: thread.model,
 							effort: thread.effort,
 							accessLevel: null,
-							report: false,
 							whenAsks: "decide",
 							missedPolicy: "run_once",
 							catchUpMinutes: 60,

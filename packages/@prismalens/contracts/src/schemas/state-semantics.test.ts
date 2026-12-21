@@ -214,12 +214,12 @@ describe("latestRun (#673: runs as threads)", () => {
 		expect(latestRun(incident)?.id).toBe("chat-new");
 	});
 
-	it("filters by kind, and a row without one is an investigation", () => {
-		expect(latestRun(incident, { kind: "report" })?.id).toBe("inv");
+	it("filters by kind, and a row without one is a chat", () => {
+		expect(latestRun(incident, { kind: "chat" })?.id).toBe("chat-new");
 		expect(
 			latestRun(
 				{ investigations: [incident.investigations[2]] },
-				{ kind: "report" },
+				{ kind: "chat" },
 			)?.id,
 		).toBe("legacy");
 		expect(latestRun({ investigations: [] }, { kind: "chat" })).toBeNull();

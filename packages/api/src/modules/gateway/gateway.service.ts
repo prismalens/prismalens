@@ -10,7 +10,6 @@ import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type Artifact,
-	InvestigationReportSchema,
 	isWorkflowLive,
 	RunUsageSchema,
 	type RunWorkspace,
@@ -994,9 +993,6 @@ export class GatewayService {
 				id: true,
 				kind: true,
 				status: true,
-				summary: true,
-				rootCause: true,
-				report: true,
 				error: true,
 				serviceId: true,
 				repositoryId: true,
@@ -1019,37 +1015,9 @@ export class GatewayService {
 				return null;
 		} else if (!inScope(scope, row)) return null;
 		const head = { id: row.id, kind: row.kind, status: row.status };
-		if (row.status === "completed") {
-			if (row.kind === "chat")
-				return {
-					...head,
-					report: null,
-					steps: [],
-					error: null,
-				};
-			const report = parseWith(InvestigationReportSchema, row.report);
-			return {
-				...head,
-				report: {
-					summary: report?.summary ?? row.summary,
-					rootCause: report?.rootCause ?? row.rootCause,
-					hypotheses: (report?.hypotheses ?? []).map((h) => ({
-						statement: h.statement,
-						status: h.status,
-					})),
-					nextSteps: (report?.nextSteps ?? []).map((n) => ({
-						title: n.title,
-						detail: n.detail,
-					})),
-					culprit: report?.culprit ?? null,
-				},
-				steps: [],
-				error: null,
-			};
-		}
+		if (row.status === "completed") return { ...head, steps: [], error: null };
 		// A live thread gives its status only: another run's unfinished reasoning is not evidence.
-		if (isWorkflowLive(row.status))
-			return { ...head, report: null, steps: [], error: null };
+		if (isWorkflowLive(row.status)) return { ...head, steps: [], error: null };
 		const events = await this.prisma.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
@@ -1071,7 +1039,7 @@ export class GatewayService {
 			})
 			.slice(0, THREAD_STEPS)
 			.reverse();
-		return { ...head, report: null, steps, error: row.error };
+		return { ...head, steps, error: row.error };
 	}
 
 	private async serviceView(name: string): Promise<ServiceView | null> {

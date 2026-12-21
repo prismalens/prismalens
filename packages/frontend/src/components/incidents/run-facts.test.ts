@@ -237,38 +237,6 @@ describe("runAccessLine (#673 w21 ruling 2026-10-10)", () => {
 		expect(runAccessLine(inv, claudeHarness)).toBe("Ask always (Manual)");
 	});
 
-	it("formats 'Auto asked, ran in Auto-accept edits'", () => {
-		const inv = {
-			agentMode: "acceptEdits",
-			accessLevel: "auto" as const,
-			harness: "claude-code",
-			report: {
-				fidelity: {
-					mode: "acceptEdits",
-					access: "auto" as const,
-					ranAccess: "auto-edits" as const,
-				},
-			},
-		} as Parameters<typeof runAccessLine>[0];
-		expect(runAccessLine(inv, claudeHarness)).toBe(
-			"Auto asked, ran in Auto-accept edits",
-		);
-	});
-
-	it("formats #778 legacy row (no agentMode, fidelity has legacy level)", () => {
-		const inv = {
-			agentMode: null,
-			accessLevel: undefined,
-			harness: "codex",
-			report: {
-				fidelity: {
-					mode: "read-only",
-				},
-			},
-		} as Parameters<typeof runAccessLine>[0];
-		expect(runAccessLine(inv, codexHarness)).toBe("Ask always");
-	});
-
 	it("formats #808 row (inv.agentMode set, but no accessLevel)", () => {
 		const inv = {
 			agentMode: "read-only",

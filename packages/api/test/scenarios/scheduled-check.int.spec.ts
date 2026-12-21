@@ -40,7 +40,6 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			catchUpMinutes: 60,
 			repositoryId: null,
 			accessLevel: null,
-			report: true,
 			whenAsks: "decide",
 		};
 

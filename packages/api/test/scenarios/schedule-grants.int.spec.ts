@@ -53,7 +53,6 @@ async function create(name: string): Promise<{ schedule: Schedule; input: Schedu
 		model: null,
 		effort: null,
 		accessLevel: "supervised",
-		report: true,
 		whenAsks: "wait",
 		missedPolicy: "run_once",
 		catchUpMinutes: 60,

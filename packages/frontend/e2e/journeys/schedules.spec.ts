@@ -121,7 +121,6 @@ test.describe("#979 - schedules", () => {
 		).find((s) => s.name === name);
 		expect(made).toMatchObject({
 			subject: "none",
-			report: false,
 			whenAsks: "wait",
 			serviceId: null,
 		});

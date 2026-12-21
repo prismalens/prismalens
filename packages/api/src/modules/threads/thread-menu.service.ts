@@ -9,7 +9,6 @@ import {
 	AccessLevelSchema,
 	type AutoSettle,
 	type ForkPreview,
-	type InvestigationReport,
 	isWorkflowLive,
 	type Quote,
 	type RunChoice,
@@ -46,7 +45,7 @@ export class ThreadMenuService {
 	async forkPreview(id: string): Promise<ForkPreview> {
 		const parent = await this.prisma.investigation.findUnique({
 			where: { id },
-			select: { id: true, harness: true, report: true },
+			select: { id: true, harness: true },
 		});
 		if (!parent)
 			throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
@@ -61,7 +60,6 @@ export class ThreadMenuService {
 	private async summary(parent: {
 		id: string;
 		harness: string | null;
-		report: string | null;
 	}): Promise<Handoff> {
 		const from =
 			parent.harness && parent.harness in HARNESS_REGISTRY
@@ -70,10 +68,6 @@ export class ThreadMenuService {
 				: null;
 		return buildFreshSummary({
 			events: await this.investigations.allEvents(parent.id),
-			report:
-				(safeParseJsonObject(parent.report) as
-					| InvestigationReport
-					| undefined) ?? null,
 			from,
 			budgetChars: FORK_SUMMARY_CHARS,
 			opening: `You are starting from a conversation ${from ?? "an agent"} had in another thread. A summary of it follows; that thread is unchanged.`,

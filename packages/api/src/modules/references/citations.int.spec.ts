@@ -61,7 +61,7 @@ async function thread(title: string, events: CanonicalEvent[], foldedSeqs: numbe
 			data: {
 				investigationId: t.id,
 				seq: e.seq,
-				branchId: "branchId" in e ? e.branchId : "__report__",
+				branchId: e.branchId,
 				event: JSON.stringify(e),
 				foldedBy: foldedSeqs.includes(e.seq) ? "rewind-1" : null,
 			},

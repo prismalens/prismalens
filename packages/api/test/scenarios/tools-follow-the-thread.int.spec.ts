@@ -169,12 +169,6 @@ function inputFor(tool: string, run: Seeded) {
 			return { title: "Restarting the cart service" };
 		case "pl_artifact_publish":
 			return { title: "Cart", html: "<p>cart</p>" };
-		case "pl_evidence_record":
-			return { observation: "Cart pods restarted", source: "kubectl", quote: "restarted" };
-		case "pl_hypothesis_record":
-			return { statement: "A bad deploy", status: "speculative" };
-		case "pl_report_validate":
-			return { report: "{}" };
 		// Ask each time opens a card for the start; a thread nobody started has no `starter` (2cc93e1ad).
 		case "pl_thread_start":
 			return { title: "Check the cart", brief: "Find why the cart fails and return the cause.", requestId: "cov-start" };

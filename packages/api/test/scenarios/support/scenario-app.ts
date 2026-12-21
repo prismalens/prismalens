@@ -206,11 +206,7 @@ export class ScenarioApp {
 		});
 	}
 
-	async scheduledRun(
-		name: string,
-		brief: string,
-		{ report = false }: { report?: boolean } = {},
-	): Promise<string> {
+	async scheduledRun(name: string, brief: string): Promise<string> {
 		const input: ScheduleInput = {
 			name,
 			serviceId: null,
@@ -222,7 +218,6 @@ export class ScenarioApp {
 			model: null,
 			effort: null,
 			accessLevel: null,
-			report,
 			whenAsks: "decide",
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,

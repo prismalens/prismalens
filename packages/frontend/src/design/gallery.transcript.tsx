@@ -654,40 +654,6 @@ const UNFINISHED = step(50, {
 	took: null,
 });
 
-const evidence = (
-	id: string,
-	anchored: boolean,
-): Extract<TranscriptItem, { kind: "finding" }>["finding"] => ({
-	type: "evidence",
-	id,
-	observation: anchored
-		? "The migration drops orders_created_at on the primary."
-		: "The deploy log says the index was rebuilt at 11:40.",
-	source: anchored ? "rg -n orders_created_at db/" : "deploy log",
-	quote: "DROP INDEX orders_created_at;",
-	direction: "supports",
-	...(anchored ? { path: "db/migrations/0041_orders.sql" } : {}),
-	anchor: anchored
-		? { in: "file", path: "db/migrations/0041_orders.sql", line: 12 }
-		: null,
-	at: AT,
-});
-
-const suspect = (
-	id: string,
-	status: "speculative" | "confirmed",
-): Extract<TranscriptItem, { kind: "finding" }>["finding"] => ({
-	type: "hypothesis",
-	id,
-	statement:
-		status === "confirmed"
-			? "The dropped index makes the list query scan 4.1M rows."
-			: "Retries from checkout double the load on the pool.",
-	status,
-	evidenceIds: [],
-	at: AT,
-});
-
 const NAMES = {
 	agent: agentName,
 	model: (id: string) => ({ opus: "Opus 5.5", "gpt-6.2": "GPT-6.2" })[id] ?? id,
@@ -1767,47 +1733,7 @@ export const transcriptGallery: GallerySection[] = [
 			</div>
 		),
 	},
-	{
-		id: "finding-rows",
-		title: "Evidence and suspects the agent recorded",
-		render: () => (
-			<div className={GRID}>
-				{shot({ id: "finding-evidence", title: "Evidence with its place" }, [
-					{ kind: "finding", key: "f1", at: AT, finding: evidence("e1", true) },
-				])}
-				{shot(
-					{
-						id: "finding-unverified",
-						title: "Evidence whose quote was not found",
-					},
-					[
-						{
-							kind: "finding",
-							key: "f2",
-							at: AT,
-							finding: evidence("e2", false),
-						},
-					],
-				)}
-				{shot({ id: "finding-speculative", title: "A suspect: Speculative" }, [
-					{
-						kind: "finding",
-						key: "f3",
-						at: AT,
-						finding: suspect("h1", "speculative"),
-					},
-				])}
-				{shot({ id: "finding-confirmed", title: "A suspect: Confirmed" }, [
-					{
-						kind: "finding",
-						key: "f4",
-						at: AT,
-						finding: suspect("h2", "confirmed"),
-					},
-				])}
-			</div>
-		),
-	},
+
 	{
 		id: "question-outcomes",
 		title: "What became of a question: chosen, Other, superseded, not answered",

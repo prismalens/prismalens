@@ -148,13 +148,11 @@ async function serve(page: Page) {
 		harness: null,
 		model: null,
 		effort: null,
-		hasReport: false,
 		startedAt: new Date().toISOString(),
 		completedAt: new Date().toISOString(),
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		error: null,
 		liveTurn: null,
 		workspace: {
