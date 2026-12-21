@@ -60,6 +60,35 @@ describe("fetchLatestVersion", () => {
 		expect(requested.at(-1)).toBe("https://api.github.com/repos/prismalens/prismalens/releases?per_page=10");
 	});
 
+	it("pages past ten newer prereleases to the newest ready nightly, and stops at five pages", async () => {
+		const rc = (n: number) => ({ tag_name: `v0.6.0-rc.${n}`, draft: false, assets: [{ name: "SHA256SUMS" }] });
+		const pages: Record<string, unknown[]> = {
+			"": Array.from({ length: 10 }, (_, i) => rc(20 - i)),
+			"&page=2": [...Array.from({ length: 9 }, (_, i) => rc(10 - i)), { tag_name: "v0.5.6-nightly.20261117.12", draft: false, assets: [{ name: "SHA256SUMS" }] }],
+			"&page=3": [{ tag_name: "v0.5.6-nightly.20261116.11", draft: false, assets: [{ name: "SHA256SUMS" }] }],
+		};
+		const paged: string[] = [];
+		const pagedFetch = (async (url: string | URL | Request) => {
+			paged.push(String(url));
+			const key = String(url).replace("https://api.github.com/repos/prismalens/prismalens/releases?per_page=10", "");
+			return { ok: true, json: async () => pages[key] ?? Array.from({ length: 10 }, (_, i) => rc(i)) } as unknown as Response;
+		}) as unknown as typeof fetch;
+		expect(await lookupLatestVersion(pagedFetch, "nightly", true)).toEqual({ version: "0.5.6-nightly.20261117.12" });
+		expect(paged).toEqual([
+			"https://api.github.com/repos/prismalens/prismalens/releases?per_page=10",
+			"https://api.github.com/repos/prismalens/prismalens/releases?per_page=10&page=2",
+		]);
+
+		paged.length = 0;
+		pages["&page=2"] = Array.from({ length: 10 }, (_, i) => rc(10 - i));
+		pages["&page=3"] = Array.from({ length: 10 }, (_, i) => rc(i));
+		expect(await lookupLatestVersion(pagedFetch, "nightly", true)).toEqual({
+			version: null,
+			reason: "none of GitHub's newest 50 releases is a nightly release with its downloads attached",
+		});
+		expect(paged).toHaveLength(5);
+	});
+
 	it("picks a stable release once it overtakes the newest nightly", async () => {
 		expect(await fetchLatestVersion(releases([{ tag_name: "v0.5.6", draft: false, assets: [{ name: "SHA256SUMS" }] }, { tag_name: "v0.5.6-nightly.20261117.12", draft: false, assets: [{ name: "SHA256SUMS" }] }]), "nightly")).toBe("0.5.6");
 	});
