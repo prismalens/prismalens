@@ -318,6 +318,39 @@ test.describe("a published page is static", () => {
 		});
 });
 
+test.describe("an image srcset", () => {
+	for (const [name, srcset, kept, said] of [
+		[
+			"keeps its data candidates and drops a remote one",
+			`${PNG} 1x, https://remote.test/b.png 2x`,
+			`${PNG} 1x`,
+			["Left out of this page: remote files."],
+		],
+		[
+			"drops a remote candidate that follows a fragment",
+			"#a 1x, https://remote.test/b.png 2x",
+			"#a 1x",
+			["Left out of this page: remote files."],
+		],
+		[
+			"keeps a data URL whose commas are its own",
+			`data:image/svg+xml,a,b 1x, ${PNG} 2x`,
+			`data:image/svg+xml,a,b 1x, ${PNG} 2x`,
+			[],
+		],
+	] as const)
+		test(name, async ({ page }) => {
+			await openThread(page, `<img alt="i" srcset="${srcset}">`);
+			const img = page
+				.frameLocator('[data-testid="artifact-frame"]')
+				.locator("img");
+			expect(await img.getAttribute("srcset")).toBe(kept);
+			expect(
+				await page.getByTestId("artifact-left-out").allInnerTexts(),
+			).toEqual(said);
+		});
+});
+
 const STYLED = `<style>.rule{color:rgb(10,20,30)}td{padding:7px;border:2px solid rgb(1,2,3)}</style>
 <body class="themed" style="letter-spacing:2px">
 <style>.themed{margin:13px}</style>

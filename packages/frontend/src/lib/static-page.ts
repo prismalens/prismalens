@@ -65,6 +65,18 @@ function removedPart(node: Node): Part | null {
 	return UNSEEN.has(tag) ? null : (TAG_PART[tag] ?? "other content");
 }
 
+/** Splits on commas between candidates only: a URL runs to whitespace, so its own commas stay. */
+function srcsetCandidates(value: string): string[] {
+	const out: string[] = [];
+	const re = /[\s,]*(\S+)([^,]*)/g;
+	for (let m = re.exec(value); m?.[1]; m = re.exec(value)) {
+		const url = m[1].replace(/,+$/, "");
+		out.push((url + (url === m[1] ? m[2] : "")).trim());
+		if (url !== m[1]) re.lastIndex = m.index + m[0].length - m[2].length;
+	}
+	return out;
+}
+
 let purify: DOMPurify | undefined;
 let found = new Set<Part>();
 
@@ -83,6 +95,15 @@ function sanitizer(): DOMPurify {
 		if (name.startsWith("on")) found.add("scripts");
 		else if (URL_ATTRS.has(name)) {
 			const link = LINK_TAGS.has(tag) || node.closest("math") !== null;
+			if (name === "srcset" && !link) {
+				const all = srcsetCandidates(data.attrValue);
+				const kept = all.filter((c) => INLINE_URL.test(c));
+				if (kept.length < all.length) found.add("remote files");
+				// DOMPurify drops any data: srcset, and a forced keep skips its write, so set it here.
+				data.keepAttr = data.forceKeepAttr = kept.length > 0;
+				if (kept.length) (node as Element).setAttribute(name, kept.join(", "));
+				return;
+			}
 			if (!link && INLINE_URL.test(data.attrValue)) return;
 			data.keepAttr = false;
 			if (link) found.add("links");

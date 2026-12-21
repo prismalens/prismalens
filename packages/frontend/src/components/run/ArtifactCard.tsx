@@ -187,7 +187,7 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 								data-testid="artifact-preview"
 							>
 								<DialogHeader>
-									<div className="flex items-center gap-2">
+									<div className="flex items-center gap-2 pr-10">
 										<DialogTitle className="min-w-0 flex-1">
 											{artifact.title}
 										</DialogTitle>
@@ -200,7 +200,7 @@ export function ArtifactCard({ artifact }: { artifact: Artifact }) {
 								<Frame
 									title={artifact.title}
 									page={page}
-									className="h-[70vh]"
+									className="h-[min(70vh,calc(80dvh-11rem))]"
 									testId="artifact-frame-larger"
 								/>
 								{problem}
