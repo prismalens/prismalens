@@ -656,3 +656,70 @@ describe("shortModel, the phone footer's model name (#1101 bar 5.7)", () => {
 		expect(shortModel("(free)")).toBe("(free)");
 	});
 });
+
+describe("the permission chip holds only levels the agent can (#harness-levels)", () => {
+	const withModes = (id: string, label: string, modes: string[]) =>
+		claude({
+			id,
+			label,
+			checked: {
+				...(claude().checked as NonNullable<HarnessStatus["checked"]>),
+				modes: modes.map((m) => ({ id: m, name: m })),
+			},
+		});
+
+	it("notes each level a mode-less agent holds only by answering its asks", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: claude({ id: "grok", label: "Grok", checked: null }),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain(
+			'data-hint="Reads and file changes are approved and logged; every other ask waits for you. Applies when this agent asks."',
+		);
+		const notes = new Set(
+			Array.from(html.matchAll(/data-hint="([^"]*Applies when this agent asks\.)"/g), (m) => m[1]),
+		);
+		expect(notes.size).toBe(4);
+	});
+
+	it("shows a stored level the agent lacks as the narrower one it runs, and says so", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: withModes("antigravity", "Antigravity", ["default", "yolo"]),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain(
+			'aria-label="Permission: Ask always · Antigravity doesn&#x27;t offer Auto-accept edits here"',
+		);
+		expect(html).toMatch(/data-on="true"[^>]*data-testid="access-mode-default"/);
+	});
+
+	it("shows Codex's read-only fallback as the level it runs and says it was lowered", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: withModes("codex", "Codex", ["read-only", "agent", "agent-full-access"]),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain(
+			'aria-label="Permission: Ask always · Codex doesn&#x27;t offer Auto-accept edits here"',
+		);
+	});
+
+	it("says nothing extra when the stored level runs as itself", () => {
+		const html = renderToStaticMarkup(
+			React.createElement(ModeChip, {
+				harness: withModes("antigravity", "Antigravity", ["default", "auto_edit", "yolo"]),
+				level: "auto-edits",
+				onPick: () => {},
+			}),
+		);
+		expect(html).toContain('aria-label="Permission: Auto-accept edits"');
+	});
+});

@@ -1587,11 +1587,22 @@ describe("the agent's own mode (#673 w21)", () => {
 		expect(wireOut(runDir).some((m) => m.includes("session/prompt"))).toBe(false);
 	});
 
-	it("Given a mode the agent does not offer, nor its fallback, Then the run fails before the first prompt", async () => {
+	it("Given a level whose mode and fallback the agent does not offer, Then the run lowers to the nearest narrower level it offers and records both", async () => {
 		const { events, runDir } = await collect("ok", { harness: "claude-code", accessLevel: "full-access", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default" } });
+		const sent = wireOut(runDir).map((m) => JSON.parse(m) as { method?: string; params?: { modeId?: string } });
+		// The session already starts in `default`, so lowering sends no set_mode at all.
+		expect(sent.filter((m) => m.method === "session/set_mode").map((m) => m.params?.modeId)).toEqual([]);
+		expect(sent.some((m) => m.method === "session/prompt")).toBe(true);
+		const report = events.at(-1);
+		if (report?.kind !== "report") throw new Error("no report");
+		expect(report.report.fidelity).toMatchObject({ mode: "default", access: "full-access", ranAccess: "supervised" });
+	});
+
+	it("Given no level at or below the asked one that the agent offers, Then the run fails before the first prompt, never raised", async () => {
+		const { events, runDir } = await collect("ok", { harness: "claude-code", accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "bypassPermissions" } });
 		expect(events.at(-1)).toMatchObject({
 			kind: "error",
-			message: 'Claude Code did not offer mode "bypassPermissions"; run a check in Settings, Agent',
+			message: 'Claude Code did not offer mode "default"; run a check in Settings, Agent',
 		});
 		expect(wireOut(runDir).some((m) => m.includes("session/prompt"))).toBe(false);
 	});

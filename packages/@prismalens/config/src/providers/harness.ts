@@ -47,6 +47,8 @@ export {
 	historyEnvKeys,
 	historyRows,
 	isSafeGatewayUrl,
+	type LevelInForce,
+	levelInForce,
 	levelOfAgentMode,
 	type ModeMechanism,
 	mergeConfigPatch,
@@ -56,6 +58,7 @@ export {
 	runsInSandbox,
 	type SubagentStopFacts,
 	staleFacts,
+	supportedLevels,
 } from "@prismalens/agent-host/registry";
 
 export {

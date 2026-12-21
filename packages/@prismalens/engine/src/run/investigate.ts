@@ -21,6 +21,7 @@ import {
 	type HarnessDescriptor,
 	type HarnessId,
 	type HarnessRunEnv,
+	levelInForce,
 	levelOfAgentMode,
 	type ModelSource,
 	mergeConfigPatch,
@@ -1860,10 +1861,17 @@ async function* sessionRun(
 			!keepMode &&
 			!(opts.resume?.sessionId && session.offeredModes.length === 0)
 		) {
+			// A level the agent does not offer runs as the nearest narrower one it does, never wider.
+			const held = opts.agentMode
+				? null
+				: levelInForce(opts.harness, level, session.offeredModes);
+			const runs = held?.lowered
+				? resolveAccess(opts.harness, held.level)
+				: access;
 			const refused = await applyMode(session, {
 				label,
-				target: askedMode,
-				fallback: opts.agentMode ? undefined : access.fallbackMode,
+				target: opts.agentMode ?? runs.mode ?? null,
+				fallback: opts.agentMode ? undefined : runs.fallbackMode,
 			});
 			if (refused) {
 				yield* leftovers();

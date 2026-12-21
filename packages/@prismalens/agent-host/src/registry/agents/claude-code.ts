@@ -79,18 +79,30 @@ export const claudeCode = {
 	// claude-agent-acp 0.81.1 takes an id outside its list only through this (#808 probe).
 	customModelEnvKey: "ANTHROPIC_CUSTOM_MODEL_OPTION",
 	levels: {
-		supervised: { mode: "default", mechanism: "acp-mode" },
-		"auto-edits": { mode: "acceptEdits", mechanism: "acp-mode" },
+		supervised: {
+			mode: "default",
+			mechanism: "acp-mode",
+			enforcement: "native",
+		},
+		"auto-edits": {
+			mode: "acceptEdits",
+			mechanism: "acp-mode",
+			enforcement: "native",
+		},
 		// A custom model id is outside the adapter's model list, so the CLI itself can refuse Auto (#809).
 		auto: {
 			mode: "auto",
 			fallbackMode: "acceptEdits",
+			fallbackEnforcement: "asks",
 			mechanism: "acp-mode",
+			enforcement: "native",
 		},
 		"full-access": {
 			mode: "bypassPermissions",
 			fallbackMode: "acceptEdits",
+			fallbackEnforcement: "asks",
 			mechanism: "acp-mode",
+			enforcement: "native",
 		},
 	},
 	autoReviewer: { mode: "auto" },

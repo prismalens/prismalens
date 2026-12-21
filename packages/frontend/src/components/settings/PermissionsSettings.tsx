@@ -23,7 +23,12 @@ import { settingOf } from "@/components/kit/registry";
 import { Confirm } from "@/components/shared/Confirm";
 import { Pool } from "@/components/shared/Row";
 import { SettingGroup, SettingRow } from "@/components/shared/SettingRow";
-import { agentNote, permissionLine } from "@/lib/access-levels";
+import {
+	agentNote,
+	heldLine,
+	levelsOffered,
+	permissionLine,
+} from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
 import { orpc } from "@/lib/api/orpc-client";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
@@ -119,6 +124,7 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 	const set = axes.accessLevels[id];
 	const value = set ?? defaultAccessOf(harness, axes).level.level;
 	const note = agentNote(harness);
+	const held = heldLine(harness, value);
 	return (
 		<SettingRow
 			label={
@@ -134,6 +140,14 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 						<span className="block text-warn">{FULL_ACCESS_RISK}</span>
 					)}
 					{note && <span className="block text-text-3">{note}</span>}
+					{held && (
+						<span
+							className="block text-text-3"
+							data-testid={`permissions-held-${harness.id}`}
+						>
+							{held}.
+						</span>
+					)}
 				</>
 			}
 			testId={`permissions-agent-${harness.id}`}
@@ -142,7 +156,9 @@ function AgentLevelRow({ harness }: { harness: HarnessStatus }) {
 		>
 			<AxisSelect
 				value={value}
-				options={LEVEL_OPTIONS}
+				options={LEVEL_OPTIONS.filter((o) =>
+					levelsOffered(harness).includes(o.value),
+				)}
 				label={`Permission for ${harness.label}`}
 				testId={`permissions-agent-${harness.id}`}
 				onChange={(v) =>

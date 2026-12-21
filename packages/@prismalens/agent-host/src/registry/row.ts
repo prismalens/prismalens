@@ -44,7 +44,11 @@ export function probed(values: ProbedValues) {
 }
 
 export function noMode(): Record<AccessLevel, LevelFacts> {
-	const facts: LevelFacts = { mode: null, mechanism: "none" };
+	const facts: LevelFacts = {
+		mode: null,
+		mechanism: "none",
+		enforcement: "asks",
+	};
 	return {
 		supervised: facts,
 		"auto-edits": facts,
