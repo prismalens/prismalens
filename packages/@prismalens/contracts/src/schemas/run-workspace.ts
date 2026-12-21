@@ -57,7 +57,7 @@ export const BranchPrefixSchema = /* @__PURE__ */ lazySchema(() =>
 					.split("/")
 					.every(
 						(s) =>
-							/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(s) &&
+							/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(s) &&
 							!/\.\.|\.$|\.lock$/i.test(s),
 					),
 			"Letters, numbers, dots, dashes and slashes, as git allows in a branch name",
