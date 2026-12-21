@@ -256,7 +256,8 @@ export function opencodeConfigLayers(
 	];
 	return [
 		{ config: opencodeUserConfig(env, onDebug) },
-		...[...new Set(files)].flatMap((file) => {
+		// A file listed twice merges twice, as OpenCode does.
+		...files.flatMap((file) => {
 			const config = readJsonc(file, onDebug);
 			// Outside a checkout the walk up can pass the user's own ~/.opencode.
 			const own = !inProject.includes(file) || yours.includes(file);

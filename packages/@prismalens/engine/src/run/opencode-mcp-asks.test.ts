@@ -339,3 +339,20 @@ describe("OpenCode at supervised ignores a project's allow for an MCP tool", () 
 		expect(verdict(inProject({ permission: allow }), "explore", "jira_search")).toBe("deny");
 	});
 });
+
+describe("OpenCode at supervised leaves a project's non-MCP rules alone", () => {
+	it.each(["read", "glob", "grep", "task"])("keeps a project allowlist's allow for %s", (tool) => {
+		const files = { ...jira(), "repo/opencode.json": { permission: { "*": "ask", [tool]: "allow" } } };
+		expect(verdict({ files }, "build", tool)).toBe("allow");
+	});
+
+	it("merges OPENCODE_CONFIG again at its place in the project walk", () => {
+		const files = {
+			...jira(),
+			"repo/opencode.json": { permission: { "jira_*": "ask" } },
+			"repo/pkg/opencode.json": { permission: { "jira_*": "deny" } },
+		};
+		const env = (r: string) => ({ OPENCODE_CONFIG: join(r, "repo/pkg/opencode.json") });
+		expect(verdict({ files, cwd: "repo/pkg", env }, "build", "jira_search")).toBe("deny");
+	});
+});

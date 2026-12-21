@@ -82,8 +82,10 @@ function mcpRules(
 	externalDirectory: unknown,
 ): JsonObject {
 	const named = (rules: JsonObject) =>
+		// An MCP tool's name is "server_tool", so a key without "_" or a wildcard names none.
 		Object.entries(rules).filter(
-			([key]) => !OPENCODE_TOOLS.some((tool) => tool === key),
+			([key]) =>
+				/[_*?]/.test(key) && !OPENCODE_TOOLS.some((tool) => tool === key),
 		);
 	const listed = named(user);
 	const at = listed.findIndex(([key, rule]) => key === "*" && asMap(rule)["*"]);
