@@ -657,7 +657,7 @@ describe("shortModel, the phone footer's model name (#1101 bar 5.7)", () => {
 	});
 });
 
-describe("the permission chip holds only levels the agent can (#harness-levels)", () => {
+describe("the permission chip holds only levels the agent can", () => {
 	const withModes = (id: string, label: string, modes: string[]) =>
 		claude({
 			id,
