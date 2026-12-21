@@ -1383,6 +1383,15 @@ async function* sessionRun(
 					{
 						unattended: !!opts.unattended,
 						reviewer: autoReviewer,
+						folder: {
+							...threadFolder(opts.cwd, opts.roots?.cwd ?? opts.cwd),
+							roots: [
+								opts.cwd,
+								...(opts.roots?.cwd ? [opts.roots.cwd] : []),
+								...(opts.roots?.additional ?? []),
+								...(opts.attachmentsDir ? [opts.attachmentsDir] : []),
+							],
+						},
 						...(opts.waitForAsks ? { waitForAsks: true } : {}),
 						...(opts.gateway ? { gateway: opts.gateway } : {}),
 						...(opts.alwaysAllow?.length
