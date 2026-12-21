@@ -936,7 +936,7 @@ async function runFollowUp(
 		const row = HARNESS_REGISTRY[harness];
 		if (!handoff && !reopens(row))
 			throw new Error(
-				`${row.label} can't reopen a finished session, so a new run starts from the report.`,
+				`${row.label} can't reopen a finished session, so a new session starts from the thread's record.`,
 			);
 		const consent = ratingConsent(data);
 		releaseProgram = useAgentProgram(harness);
