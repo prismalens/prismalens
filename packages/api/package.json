@@ -97,6 +97,7 @@
 		"@vitest/coverage-v8": "^5.1.2",
 		"cross-env": "^10.1.0",
 		"dotenv-cli": "^11.1.0",
+		"jpeg-js": "0.4.4",
 		"tsx": "catalog:",
 		"typescript": "catalog:",
 		"unplugin-swc": "^2.0.0",

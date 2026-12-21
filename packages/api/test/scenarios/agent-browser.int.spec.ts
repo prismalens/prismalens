@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { BrowserStreamEvent, BrowserTab, CanonicalEvent } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { type LaunchFailure, launchEngine } from "../../src/modules/browser/browser-engine.js";
+import jpeg from "jpeg-js";
 import { jpegSize } from "../../src/modules/browser/browser-frame.js";
 import type { BrowserHostService } from "../../src/modules/browser/browser-host.service.js";
 import type { DesktopChannel } from "../../src/modules/browser/desktop-browser.js";
@@ -51,6 +52,13 @@ const posts: string[] = [];
 let site: Server;
 let base = "";
 let thread = "";
+
+/** The RGB of a JPEG frame's middle pixel, each channel rounded to 0 or 255 to absorb compression. */
+function centre(base64: string): string {
+	const { width, height, data } = jpeg.decode(Buffer.from(base64, "base64"), { useTArray: true });
+	const at = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+	return [0, 1, 2].map((c) => ((data[at + c] ?? 0) > 127 ? 255 : 0)).join(",");
+}
 
 async function eventsOf(id: string): Promise<CanonicalEvent[]> {
 	return (await pl.api<{ events: CanonicalEvent[] }>(`${threadPath(id)}/events?limit=200`)).events;
@@ -187,7 +195,7 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 			expect(ran.result).toBe('"Deploy note"');
 		});
 
-		it("When a viewer watches a 900x640 tab, Then the first frame and those after the page changes are 900x640", async () => {
+		it("When a viewer watches a 900x640 tab and the page turns red, Then a later frame shows the red page, and every frame is 900x640", async () => {
 			const id = `${engine}-frames`;
 			const tab = await openTab(id);
 			await host().resize(id, tab, PEER_SIZE);
@@ -202,7 +210,9 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 				tool: "pl_browser_run_script",
 				script: "document.body.style.background = 'red'",
 			});
-			await eventually(async () => frames.length, (n) => n > seen, "a screencast frame");
+			// A frame from before the change can arrive late, so wait for one that shows it.
+			await eventually(async () => frames.slice(seen).map((f) => centre(f.data)), (c) => c.includes("255,0,0"), "a red frame");
+			expect(centre(frames[0]?.data ?? "")).not.toBe("255,0,0");
 			stop.abort();
 			await watching;
 			const sizes = frames.flatMap((f) => [`${f.width}x${f.height}`, `${jpegSize(f.data)?.width}x${jpegSize(f.data)?.height}`]);
