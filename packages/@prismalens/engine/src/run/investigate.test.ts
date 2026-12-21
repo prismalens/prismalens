@@ -1606,7 +1606,7 @@ describe("the agent's own mode (#673 w21)", () => {
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODES: "default" },
 			permission: (req, ctx) => {
 				asked.push(req.toolCall?.title ?? "");
-				return decision(req, ctx);
+				return autoApprovePolicy(req, ctx);
 			},
 		});
 		expect(asked).toEqual(["pwd", "echo spike > PRISMALENS_SPIKE.txt"]);
