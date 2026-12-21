@@ -74,21 +74,34 @@ async function picker(page: Page) {
 // Not on the gallery: its forced-open menus share MenuImpl and take focus as they mount.
 async function kitMenu(page: Page) {
 	const name = `Handoff ${Date.now()}`;
-	const made = await page.request.post("/api/services", { data: { name } });
-	expect(made.status()).toBe(200);
+	const made = await page.request.post("/api/schedules", {
+		data: {
+			name,
+			serviceId: null,
+			runbook: null,
+			brief: "Check the checkout",
+			recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
+			harness: "opencode",
+			model: null,
+			effort: null,
+			missedPolicy: "run_once",
+			catchUpMinutes: 60,
+		},
+	});
+	expect(made.ok(), await made.text()).toBe(true);
 	const { id } = (await made.json()) as { id: string };
 	try {
 		const held = await hold(page, "MenuImpl");
-		await visit(page, "/services");
-		const card = page.getByTestId("service-row").filter({ hasText: name });
+		await visit(page, "/settings?tab=triggers");
+		const card = page.getByTestId("schedule-row").filter({ hasText: name });
 		// By CSS: a ⋯ hidden again after the swap must still be found, to read its focus.
 		const trigger = card.locator(`button[aria-label="${name} actions"]`);
 		// The ⋯ shows on a touch screen, or once the card holds focus.
-		await card.getByTestId("service-row-link").focus();
+		await card.getByRole("link", { name, exact: true }).focus();
 		await keepsFocus(trigger, held, "menu");
 		expect(await focused(page, "aria-label")).toBe(`${name} actions`);
 	} finally {
-		await page.request.delete(`/api/services/${id}`);
+		await page.request.delete(`/api/schedules/${id}`);
 	}
 }
 
@@ -107,7 +120,7 @@ function at1280() {
 	}) => {
 		await picker(page);
 	});
-	test("a focused service card ⋯ menu trigger keeps focus when its menu code arrives, at 1280×800", async ({
+	test("a focused schedule card ⋯ menu trigger keeps focus when its menu code arrives, at 1280×800", async ({
 		page,
 	}) => {
 		await kitMenu(page);
@@ -125,7 +138,7 @@ function at390() {
 	}) => {
 		await picker(page);
 	});
-	test("a focused service card ⋯ menu trigger keeps focus when its menu code arrives, at 390×844 with touch", async ({
+	test("a focused schedule card ⋯ menu trigger keeps focus when its menu code arrives, at 390×844 with touch", async ({
 		page,
 	}) => {
 		await kitMenu(page);

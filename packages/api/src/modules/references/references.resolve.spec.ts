@@ -2,8 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import type { WorkItem } from "@prismalens/contracts";
-import type { OpenedSource } from "../integrations/open-source.js";
-import { type MonitoringSources, MonitoringProvider } from "./monitoring.provider.js";
 import { ReferencesService } from "./references.service.js";
 import { WorkItemsProvider, type WorkItemsSource } from "./work-items.provider.js";
 
@@ -25,34 +23,6 @@ const INJECTION_PR: WorkItem = {
 	url: "https://github.com/acme/shop/pull/99",
 };
 
-const amSource: MonitoringSources = {
-	connections: async () => [{ id: "am-1", label: "prod" }],
-	baseUrl: async (id) => (id === "am-1" ? "http://alertmanager.example.com" : null),
-	open: async (src) => ({
-		id: src.id,
-		label: src.label,
-		kind: "alertmanager",
-		secrets: [],
-		request: vi.fn(async (_m: string, path: string) => {
-			if (path.startsWith("api/v2/alerts")) {
-				return new Response(
-					JSON.stringify([
-						{
-							fingerprint: "f1",
-							labels: { alertname: "DiskFull", severity: "critical" },
-							annotations: { summary: "Disk full on /var" },
-							startsAt: "2026-11-06T10:00:00Z",
-							status: { state: "active" },
-						},
-					]),
-					{ status: 200 },
-				);
-			}
-			return new Response("not found", { status: 404 });
-		}) as unknown as OpenedSource["request"],
-	}),
-};
-
 function setup() {
 	const findWorkItems = vi.fn(async (_repositoryId: string, n: number) => {
 		if (n === 42) return [PR];
@@ -64,10 +34,7 @@ function setup() {
 		findWorkItems,
 		searchWorkItems: async () => [],
 	};
-	const svc = new ReferencesService({} as never, [
-		new WorkItemsProvider(() => source),
-		new MonitoringProvider("Alertmanager", amSource),
-	]);
+	const svc = new ReferencesService({} as never, [new WorkItemsProvider(() => source)]);
 	return { svc, findWorkItems };
 }
 
@@ -130,36 +97,6 @@ describe("POST /references/resolve (#1024)", () => {
 			{
 				url: "https://github.com/acme/shop/pull/7",
 				reason: 'GitHub · acme/shop: could not read #7; is "Follow pull requests" on?',
-			},
-		]);
-	});
-
-	it("a monitoring Alertmanager link on a saved connection's origin resolves to a hit", async () => {
-		const { svc } = setup();
-		const { results } = await svc.resolveUrls([
-			"http://alertmanager.example.com/#/alerts?filter=%7Balertname%3D%22DiskFull%22%7D",
-		]);
-		expect(results).toEqual([
-			{
-				url: "http://alertmanager.example.com/#/alerts?filter=%7Balertname%3D%22DiskFull%22%7D",
-				ref: { kind: "alert", id: "am-1:f1", label: "DiskFull" },
-				detail: "active · critical",
-				group: "Alertmanager",
-				why: "match",
-				score: 1,
-			},
-		]);
-	});
-
-	it("the same path on another origin yields {url, reason}", async () => {
-		const { svc } = setup();
-		const { results } = await svc.resolveUrls([
-			"http://other.example.com/#/alerts?filter=%7Balertname%3D%22DiskFull%22%7D",
-		]);
-		expect(results).toEqual([
-			{
-				url: "http://other.example.com/#/alerts?filter=%7Balertname%3D%22DiskFull%22%7D",
-				reason: "No connected source recognises this link.",
 			},
 		]);
 	});

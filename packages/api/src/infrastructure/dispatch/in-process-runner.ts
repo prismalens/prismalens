@@ -2,13 +2,19 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { InvestigationJobData } from "@prismalens/contracts";
+import {
+	AttachmentRefSchema,
+	type CanonicalEvent,
+	type InvestigationJobData,
+} from "@prismalens/contracts";
 import {
 	createAskChannel,
 	createSteerChannel,
 	elicitationAccepts,
+	type SteerLine,
 } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
+import * as clock from "../../core/clock.js";
 import type { JobRunner, RunningJob, RunSink } from "./dispatcher.js";
 import runInvestigationJob, {
 	type InvestigationResult,
@@ -19,6 +25,43 @@ import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
 
 const logger = new Logger({ context: "InProcessRunner" });
+
+/** A run that ended before its agent listened says which messages it never read, as the engine does for a later end (#820). */
+async function recordUnread(
+	ports: RunPorts,
+	sink: RunSink,
+	id: string,
+	lines: SteerLine[],
+): Promise<void> {
+	let seq = (await ports.lastEventSeq(id)) + 1;
+	const events = lines.map(
+		(line): CanonicalEvent => ({
+			kind: "operator_message" as const,
+			runId: id,
+			branchId: "run",
+			path: [],
+			seq: seq++,
+			ts: clock.date().toISOString(),
+			text: line.text,
+			mode: "queue" as const,
+			delivered: false,
+			...(line.id ? { messageId: line.id } : {}),
+			...(line.attachments?.length
+				? {
+						attachments: line.attachments.map((a) =>
+							AttachmentRefSchema.parse(a),
+						),
+					}
+				: {}),
+			...(line.context?.quotes?.length ? { quotes: line.context.quotes } : {}),
+			...(line.context?.references?.length
+				? { references: line.context.references }
+				: {}),
+		}),
+	);
+	await ports.appendEvents(id, events);
+	for (const event of events) sink.onEvent(event);
+}
 
 export function createInProcessRunner(ports: RunPorts): JobRunner {
 	return (job: ClaimedJob, sink: RunSink): RunningJob => {
@@ -105,9 +148,15 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			ports,
 		)
-			.finally(() => {
+			.finally(async () => {
 				finished = true;
 				asks.close();
+				const unread = steer.close();
+				if (unread.length)
+					await recordUnread(ports, sink, job.investigationId, unread).catch(
+						(e) =>
+							logger.warn("Could not record the messages a run never read", e),
+					);
 			})
 			.then(
 				(result: InvestigationResult) => {

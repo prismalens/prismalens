@@ -32,7 +32,6 @@ import { requireReadyHarness } from "../../core/harness/ready-harness.js";
 import { ResetInProgressError } from "../../core/settings/settings.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
-import { IntegrationsService } from "../integrations/integrations.service.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
@@ -128,7 +127,6 @@ export class IncidentsController {
 		private readonly incidentsService: IncidentsService,
 		private readonly investigationsService: InvestigationsService,
 		private readonly dispatchService: DispatchService,
-		private readonly integrationsService: IntegrationsService,
 		private readonly harnessService: HarnessService,
 		private readonly drafts: DraftsService,
 	) {}
@@ -413,16 +411,12 @@ export class IncidentsController {
 		return requireReadyHarness(this.harnessService, requested);
 	}
 
-	/** The job for a new run; only connectionIds ride in it, credentials are fetched on demand. */
+	/** The job for a new run. */
 	private async enqueueRun(
 		incident: NonNullable<Awaited<ReturnType<IncidentsService["findById"]>>>,
 		investigationId: string,
 		extra: Partial<InvestigationJobData>,
 	): Promise<string | null> {
-		const integrations =
-			await this.integrationsService.getIntegrationsForService(
-				incident.serviceId ?? undefined,
-			);
 		return this.dispatchService.addInvestigationJob({
 			incidentId: incident.id,
 			threadId: investigationId,
@@ -433,7 +427,6 @@ export class IncidentsController {
 				alertCount: incident.alertCount,
 				serviceName: incident.service?.name,
 			},
-			connectionIds: integrations.map((i) => i.connectionId),
 			alerts: incident.alerts
 				? incident.alerts.map((a: Record<string, unknown>) => toFiringAlert(a))
 				: undefined,

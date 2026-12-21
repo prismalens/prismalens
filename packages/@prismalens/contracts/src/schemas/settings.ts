@@ -899,7 +899,6 @@ export type McpServerId = MCPServerId;
 
 /**
  * Per-server MCP configuration stored in DB
- * Note: Credentials come from IntegrationContext, not stored here
  */
 export const McpServerSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({

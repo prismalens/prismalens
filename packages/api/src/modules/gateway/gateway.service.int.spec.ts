@@ -221,7 +221,6 @@ const ALL_TOOLS = [
 	"pl_artifact_publish",
 	"pl_attachment_read",
 	"pl_attachments_list",
-	"pl_changes_list",
 	"pl_citation_read",
 	"pl_cron_create",
 	"pl_cron_delete",
@@ -237,8 +236,6 @@ const ALL_TOOLS = [
 	"pl_propose_action",
 	"pl_report_validate",
 	"pl_run_status",
-	"pl_runbooks_list",
-	"pl_runbooks_read",
 	"pl_service_get",
 	"pl_thread_list",
 	"pl_thread_read",
@@ -335,13 +332,13 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 	});
 
-	it("a service thread can read changes while a project thread reads its own records (#1020)", async () => {
+	it("a project or service thread reads its own records (#1020)", async () => {
 		const g = gateway();
+		const records = ["pl_thread_list", "pl_thread_read", "pl_attachments_list"];
 		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project", owes: "answer" });
-		expect(project?.tools).toEqual(expect.arrayContaining(["pl_thread_list", "pl_thread_read", "pl_runbooks_read", "pl_attachments_list"]));
-		expect(project?.tools).not.toContain("pl_changes_list");
+		expect(project?.tools).toEqual(expect.arrayContaining(records));
 		const service = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "answer" });
-		expect(service?.tools).toContain("pl_changes_list");
+		expect(service?.tools).toEqual(expect.arrayContaining(records));
 	});
 
 	it("every PrismaLens tool, search and call included, has a plain step name in PL_TOOLS (#1020; moved to the registry by #1125)", () => {
@@ -380,16 +377,16 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(callsFired).toHaveLength(0);
 		expect(entry?.calls()).toEqual([]);
 
-		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_runbooks_list", arguments: {} }, entry?.token)));
-		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_runbooks_list", arguments: {} }, entry?.token)));
+		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_attachments_list", arguments: {} }, entry?.token)));
+		await body(await g.serve(RUN_A, rpc(RUN_A, "tools/call", { name: "pl_attachments_list", arguments: {} }, entry?.token)));
 
 		expect(callsFired).toHaveLength(2);
-		expect(callsFired[0]?.name).toBe("pl_runbooks_list");
-		expect(callsFired[1]?.name).toBe("pl_runbooks_list");
+		expect(callsFired[0]?.name).toBe("pl_attachments_list");
+		expect(callsFired[1]?.name).toBe("pl_attachments_list");
 		const recorded = entry?.calls();
 		expect(recorded).toHaveLength(1);
 		expect(recorded?.[0]).toEqual({
-			name: "pl_runbooks_list",
+			name: "pl_attachments_list",
 			firstCalledAt: callsFired[0]?.at,
 			count: 2,
 		});
@@ -648,13 +645,17 @@ describe("gateway views, search and the call record (#848)", () => {
 		);
 
 	it("onCall carries what replay needs: id, input, the text the agent got, timing and schema", async () => {
-		const g = gateway();
+		const g = gateway({
+			...EMPTY,
+			investigation: { findUnique: async () => ({ id: RUN_A }) },
+			attachment: { findMany: async () => [] },
+		});
 		const a = await leased(g, RUN_A);
 		const seen: Record<string, unknown>[] = [];
 		a.onCall((c) => seen.push({ ...c }));
-		await send(g, RUN_A, a.token, "pl_runbooks_list", {});
+		await send(g, RUN_A, a.token, "pl_attachments_list", {});
 		expect(seen[0]).toMatchObject({
-			name: "pl_runbooks_list",
+			name: "pl_attachments_list",
 			input: {},
 			isError: false,
 			output: expect.any(String),
@@ -712,7 +713,6 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_pr_unsubscribe",
 			"pl_pr_update",
 			"pl_propose_action",
-			"pl_runbooks_read",
 			"pl_thread_title",
 			"pl_tools_call",
 			"pl_tools_search",
@@ -1010,21 +1010,6 @@ describe("read tools for the coding agent (#848)", () => {
 						),
 				),
 			},
-			changeEvent: {
-				findMany: vi.fn(async () => [
-					{
-						type: "deploy",
-						source: "argocd",
-						timestamp: new Date("2026-10-24T08:30:00Z"),
-						description: "deployed checkout v2.1.0",
-						metadata: JSON.stringify({
-							environment: "production",
-							version: "v2.1.0",
-						}),
-						service: { name: "checkout" },
-					},
-				]),
-			},
 			setting: { findUnique: async () => null },
 		};
 	}
@@ -1035,7 +1020,6 @@ describe("read tools for the coding agent (#848)", () => {
 			problems?: { field: string; expected: string }[];
 			threads?: Record<string, unknown>[];
 			entries?: Record<string, unknown>[];
-			changes?: Record<string, unknown>[];
 		};
 	};
 	async function use(
@@ -1275,122 +1259,6 @@ describe("read tools for the coding agent (#848)", () => {
 
 		it("an empty name is invalid_input", async () => {
 			const out = await use(mocks(), "pl_service_get", { name: " " });
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-	});
-
-	describe("pl_changes_list", () => {
-		it("defaults to the incident's services, from a day before it started until now", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_changes_list");
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({
-				window: {
-					from: "2026-10-23T09:00:00.000Z",
-					to: "2026-10-25T09:00:00.000Z",
-				},
-				services: ["checkout", "payments"],
-				changes: [
-					{
-						type: "deploy",
-						source: "argocd",
-						at: "2026-10-24T08:30:00.000Z",
-						service: "checkout",
-						description: "deployed checkout v2.1.0",
-						environment: "production",
-						version: "v2.1.0",
-					},
-				],
-			});
-			expect(m.changeEvent.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: {
-						serviceId: { in: ["svc-1", "svc-2"] },
-						timestamp: {
-							gte: new Date("2026-10-23T09:00:00Z"),
-							lte: NOW,
-						},
-					},
-					orderBy: { timestamp: "desc" },
-					take: 10,
-				}),
-			);
-		});
-
-		it("takes named services and an explicit window", async () => {
-			const m = mocks();
-			await use(m, "pl_changes_list", {
-				services: ["payments"],
-				from: "2026-10-22T00:00:00Z",
-				to: "2026-10-23T00:00:00Z",
-				limit: 4,
-			});
-			expect(m.changeEvent.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: {
-						serviceId: { in: ["svc-2"] },
-						timestamp: {
-							gte: new Date("2026-10-22T00:00:00Z"),
-							lte: new Date("2026-10-23T00:00:00Z"),
-						},
-					},
-					take: 4,
-				}),
-			);
-		});
-
-		it("a lone old `from` ends seven days later, not now", async () => {
-			const out = await use(mocks(), "pl_changes_list", {
-				from: "2026-10-10T00:00:00Z",
-			});
-			expect(out.value.window).toEqual({
-				from: "2026-10-10T00:00:00.000Z",
-				to: "2026-10-17T00:00:00.000Z",
-			});
-		});
-
-		it("works without an incident when services are named", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_changes_list", {
-				services: ["checkout"],
-			});
-			expect(out.isError).toBe(false);
-			expect(out.value.window).toEqual({
-				from: "2026-10-24T09:00:00.000Z",
-				to: "2026-10-25T09:00:00.000Z",
-			});
-		});
-
-		it("with no incident and no services is not_found", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_changes_list");
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("an unknown service is not_found and names it", async () => {
-			const out = await use(mocks(), "pl_changes_list", {
-				services: ["checkout", "nope"],
-			});
-			expect(out.value).toEqual(failure("not_found"));
-			expect(out.value.message).toContain("nope");
-		});
-
-		it("a window over seven days is invalid_input", async () => {
-			const out = await use(mocks(), "pl_changes_list", {
-				from: "2026-10-01T00:00:00Z",
-				to: "2026-10-09T00:00:00Z",
-			});
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-
-		it("a window that ends before it starts is invalid_input", async () => {
-			const out = await use(mocks(), "pl_changes_list", {
-				from: "2026-10-24T00:00:00Z",
-				to: "2026-10-23T00:00:00Z",
-			});
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-
-		it("a time that is not ISO is invalid_input", async () => {
-			const out = await use(mocks(), "pl_changes_list", { from: "yesterday" });
 			expect(out.value).toEqual(failure("invalid_input"));
 		});
 	});
@@ -1745,7 +1613,6 @@ describe("read tools for the coding agent (#848)", () => {
 		const LANE_TOOLS = [
 			"pl_attachment_read",
 			"pl_attachments_list",
-			"pl_changes_list",
 			"pl_report_validate",
 			"pl_run_status",
 			"pl_service_get",

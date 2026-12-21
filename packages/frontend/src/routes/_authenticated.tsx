@@ -11,7 +11,6 @@ import { useCallback, useState } from "react";
 import { BrowserGuestLayer } from "@/components/run/BrowserGuestLayer";
 import { PanelShell } from "@/components/shell/PanelShell";
 import { TerminalDock } from "@/components/terminal/TerminalDock";
-import { useVisitTrail } from "@/hooks/use-back";
 import { readOperator } from "@/hooks/use-operator";
 import { useLiveChanges } from "@/lib/api/live-refresh";
 import { orpc } from "@/lib/api/orpc-client";
@@ -73,7 +72,6 @@ function AuthenticatedLayout() {
 	const [helpOpen, setHelpOpen] = useState(false);
 	const openHelp = useCallback(() => setHelpOpen(true), []);
 	useLiveChanges();
-	useVisitTrail();
 	const later = useAfterFirstContent();
 	const pathname = useLocation({ select: (l) => l.pathname });
 	const helpMounted = useOpenedOnce(helpOpen);

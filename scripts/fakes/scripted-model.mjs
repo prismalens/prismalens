@@ -186,37 +186,53 @@ export function resolveEntry(entry, tools, mainLoop) {
 	};
 }
 
-// A read can be listed directly or reached through tool search. Keep the same
-// arguments and result checks in both views, including the invalid-input retry.
-/** @param {import("@copilotkit/aimock").FixtureFileEntry} entry */
+/** Reads an agent may list directly or only reach through `pl_tools_call`. */
+const READS = new Set([
+	"$gw:pl_thread_list",
+	"$gw:pl_run_status",
+	"$gw:pl_attachment_read",
+]);
+const VIA = "$gw:pl_tools_call";
+
+// The read a step answers and the read it calls each take either route on their own:
+// an agent can list one and not the other. Arguments and result checks stay the same.
+/**
+ * @param {import("@copilotkit/aimock").FixtureFileEntry} entry
+ * @returns {import("@copilotkit/aimock").FixtureFileEntry[]}
+ */
 function readVariants(entry) {
 	const match = /** @type {Record<string,unknown>} */ (entry.match);
-	const calls = entry.response.toolCalls ?? [];
-	const direct = [match.afterTool, ...calls.map((c) => c.name)].find(
-		(n) => n === "$gw:pl_thread_list" || n === "$gw:pl_run_status",
-	);
-	if (typeof direct !== "string") return [entry];
-	const indirect = "$gw:pl_tools_call";
+	const called = [
+		match.toolName,
+		...(entry.response.toolCalls ?? []).map((c) => c.name),
+	].find((n) => typeof n === "string" && READS.has(n));
+	const answersRead =
+		typeof match.afterTool === "string" && READS.has(match.afterTool);
 
-	const via = structuredClone(entry);
-	const when = /** @type {Record<string,unknown>} */ (via.match);
-	if (when.afterTool === direct) when.afterTool = indirect;
-	if (when.toolName === direct) when.toolName = indirect;
-	for (const call of via.response.toolCalls ?? []) {
-		if (call.name !== direct) continue;
-		call.name = indirect;
-		call.arguments = {
-			name: direct.slice(GW.length),
-			arguments: call.arguments,
-		};
-	}
-	if (!match.toolName && !match.afterTool) {
-		return [
-			{ ...entry, match: { ...entry.match, toolName: direct } },
-			{ ...via, match: { ...via.match, toolName: indirect } },
-		];
-	}
-	return [entry, via];
+	const variants = [];
+	for (const viaCall of called ? [false, true] : [false])
+		for (const viaAnswer of answersRead ? [false, true] : [false]) {
+			const variant = structuredClone(entry);
+			const when = /** @type {Record<string,unknown>} */ (variant.match);
+			if (viaAnswer) when.afterTool = VIA;
+			if (called) {
+				const route = viaCall ? VIA : called;
+				// A step after a tool still needs the agent's shell, so its route is an extra offer.
+				if (match.afterTool && !match.toolName)
+					when.offers = [when.offers, route].flat().filter(Boolean);
+				else when.toolName = route;
+			}
+			for (const call of variant.response.toolCalls ?? []) {
+				if (!viaCall || call.name !== called) continue;
+				call.name = VIA;
+				call.arguments = {
+					name: called.slice(GW.length),
+					arguments: call.arguments,
+				};
+			}
+			variants.push(variant);
+		}
+	return variants;
 }
 
 /**

@@ -140,7 +140,7 @@ test.describe("paired", () => {
 		// A deep link the API has no controller for. It must return the SPA shell —
 		// this is the assertion that a wrong `exclude` list or a missing index.html
 		// breaks, and it cannot be made against the dev stack at all.
-		const deep = await page.request.get("/services");
+		const deep = await page.request.get("/settings?tab=projects");
 		expect(deep.status()).toBe(200);
 		expect(deep.headers()["content-type"]).toContain("text/html");
 
@@ -152,11 +152,9 @@ test.describe("paired", () => {
 		// And the client router takes over from that shell: a deep link to a guarded
 		// route resolves its guard in the browser, which it can only do after the
 		// SPA bundle loaded and reached the API on this same origin.
-		await page.goto("/services");
-		await page.waitForURL(/\/services/, { timeout: 30_000 });
-		await expect(
-			page.getByRole("heading", { name: "Services", exact: true }),
-		).toBeVisible();
+		await page.goto("/settings?tab=projects");
+		await page.waitForURL(/\/settings\?tab=projects/, { timeout: 30_000 });
+		await expect(page.getByTestId("projects-page")).toBeVisible();
 	});
 
 	test("theme survives a reload with no server function behind it", async ({

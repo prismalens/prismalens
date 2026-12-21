@@ -868,12 +868,9 @@ export class PullRequestsService implements OnModuleInit {
 			});
 		return sourceRequestFn(
 			base,
-			{
-				ok: true,
-				credential: authorization
-					? { kind: "header", name: "Authorization", value: authorization }
-					: { kind: "none" },
-			},
+			authorization
+				? { kind: "header", name: "Authorization", value: authorization }
+				: { kind: "none" },
 			{
 				maxRedirects: 0,
 				maxBytes: PR_MAX_BYTES,

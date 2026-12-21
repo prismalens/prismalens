@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/**
- * Sources: one connect flow for every category (#848). The descriptors in
- * `schemas/source-type.ts` say what each type needs; these routes test and save it.
- */
+/** Git hosts: their credentials, tokens, repositories and images. */
 import { oc } from "@orpc/contract";
 import { z } from "zod";
 import {
@@ -16,22 +13,9 @@ import {
 	HostRepositoriesSchema,
 	ProbeReportSchema,
 	SourceDraftSchema,
-	SourcesOverviewSchema,
-	SourcesPreRunInputSchema,
-	SourcesPreRunSchema,
 } from "../schemas/index.js";
 
 export const sourcesContract = {
-	overview: oc
-		.route({
-			method: "GET",
-			path: "/sources",
-			summary: "Every telemetry connection with its state, and the git hosts",
-			tags: ["sources"],
-		})
-		.input(z.object({}))
-		.output(SourcesOverviewSchema),
-
 	test: oc
 		.route({
 			method: "POST",
@@ -85,6 +69,16 @@ export const sourcesContract = {
 		.input(HostRepositoriesInputSchema)
 		.output(HostRepositoriesSchema),
 
+	hostImages: oc
+		.route({
+			method: "GET",
+			path: "/sources/host-images",
+			summary: "Whether images from the git host are shown",
+			tags: ["sources"],
+		})
+		.input(z.object({}))
+		.output(HostImagesToggleSchema),
+
 	setHostImages: oc
 		.route({
 			method: "PUT",
@@ -95,15 +89,4 @@ export const sourcesContract = {
 		})
 		.input(HostImagesToggleSchema)
 		.output(HostImagesToggleSchema),
-
-	preRun: oc
-		.route({
-			method: "GET",
-			path: "/sources/pre-run",
-			summary:
-				"What a service's runs would read before they start, for a deployment",
-			tags: ["sources"],
-		})
-		.input(SourcesPreRunInputSchema)
-		.output(SourcesPreRunSchema),
 };

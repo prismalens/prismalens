@@ -70,7 +70,6 @@ vi.mock("@/lib/api/hooks", () => ({
 		h.repoArgs.push(args);
 		return { data: { data: [{ id: "r1", fullName: "shop" }], total: 1 } };
 	},
-	useServices: () => ({ data: { data: [] } }),
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadAskState: () => ({
@@ -195,7 +194,6 @@ describe("the search palette (#1101 category 19)", () => {
 			"Add project",
 			"Go to Home",
 			"Go to Projects",
-			"Go to Services",
 			"Go to Settings",
 			"Go to Triggers",
 			"Use the light theme",
@@ -214,10 +212,10 @@ describe("the search palette (#1101 category 19)", () => {
 			"value",
 		)?.set;
 		await act(async () => {
-			set?.call(input, "services");
+			set?.call(input, "repositories");
 			input.dispatchEvent(new Event("input", { bubbles: true }));
 		});
-		expect(actionLabels()).toEqual(["Go to Services"]);
+		expect(actionLabels()).toEqual(["Go to Projects"]);
 	});
 });
 

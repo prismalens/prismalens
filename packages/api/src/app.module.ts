@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type DynamicModule, Module } from "@nestjs/common";
+import { type DynamicModule, HttpException, Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { APP_GUARD, REQUEST } from "@nestjs/core";
 import { EventEmitterModule } from "@nestjs/event-emitter";
@@ -73,7 +73,6 @@ import { HealthModule } from "./infrastructure/health/health.module.js";
 // Feature modules
 import { AttentionModule } from "./modules/attention/attention.module.js";
 import { BrowserModule } from "./modules/browser/browser.module.js";
-import { ChangesModule } from "./modules/changes/changes.module.js";
 import { EventsModule } from "./modules/events/events.module.js";
 import { ImagesModule } from "./modules/images/images.module.js";
 import { IncidentsModule } from "./modules/incidents/incidents.module.js";
@@ -121,9 +120,9 @@ const orpcLogger = new Logger({ context: "oRPC" });
 				interceptors: [
 					onError((error) => {
 						// Client errors are not server errors; avoid logging them with a stack trace.
-						if (error instanceof ORPCError && error.status < 500) {
+						if (error instanceof ORPCError && error.status < 500) return;
+						if (error instanceof HttpException && error.getStatus() < 500)
 							return;
-						}
 						// Log oRPC errors for debugging
 						orpcLogger.error(`oRPC Error: ${error.message}`, error);
 					}),
@@ -192,10 +191,9 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		ThreadTreeModule, // threads that start threads (#1024)
 		BrowserModule, // the host browser an agent drives beside a thread (#1061)
 		UsageModule, // the Usage view and keyboard remaps (#1101)
-		ChangesModule, // What changed around an incident, from its git hosts (#811)
 		PushModule, // phone push (#859)
 		AttentionModule, // read state, away view, notifications (#1101)
-		IntegrationsModule, // External tool integrations (GitHub, Prometheus)
+		IntegrationsModule, // git host sign-ins and stored tokens
 		OpenAPIModule, // OpenAPI spec and documentation
 	],
 	controllers: [AppController],

@@ -26,20 +26,13 @@ import type {
 	RunUsage,
 	TurnInputPart,
 } from "@prismalens/contracts/schemas";
-import type {
-	GatewayEntry,
-	ResolvedConnector,
-	RunInvestigationOptions,
-} from "@prismalens/engine";
+import type { GatewayEntry, RunInvestigationOptions } from "@prismalens/engine";
 import type { HarnessScope } from "@prismalens/integrations/harness";
 import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import type {
 	RepoSource,
 	Snapshot,
 } from "../../core/harness/repo-source.service.js";
-import type { RunbookIndex } from "../../modules/gateway/gateway.service.js";
-import type { SnapshotWindow } from "../../modules/integrations/source-query.js";
-import type { TelemetrySnapshot } from "../../modules/integrations/telemetry-snapshot.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
 import type { TimelineWrite } from "../../modules/timeline/timeline.service.js";
 
@@ -284,37 +277,11 @@ export interface RunPorts {
 	 * primary first. Not deduped. Empty means the run is unmapped.
 	 */
 	incidentRepos(incidentId: string): Promise<IncidentRepo[]>;
-	/** The connectors (telemetry) available to the run. Implemented by ConnectorResolverService. */
-	resolveConnectors(
-		serviceId: string | undefined,
-	): Promise<ResolvedConnector[]>;
 	/**
 	 * Host-assembled facts. Implemented by ContextPackService; null when the incident
 	 * does not exist.
 	 */
 	contextPack(subject: RunSubject): Promise<ContextPack | null>;
-	/** The pre-run fetch (#848 ruling 2026-10-24); each part is best effort and never fails the run. */
-	preRun?: {
-		/** Picked by the incident's services; the selection reads the database inside the run's telemetry budget. */
-		telemetry(
-			subject: RunSubject,
-			window: SnapshotWindow,
-			signal?: AbortSignal,
-		): Promise<TelemetrySnapshot>;
-		/** Read from the workspace the run recorded, so after `recordWorkspace`; titles and paths only. */
-		runbooks(runId: string, signal?: AbortSignal): Promise<RunbookIndex>;
-		/** Stores the run's snapshot, the source of truth its follow-ups read. */
-		save(runId: string, snapshot: string): Promise<void>;
-		/** The stored snapshot, or null when the run has none. */
-		load(runId: string): Promise<string | null>;
-	};
-	/**
-	 * Stored deployment events' commits for these services, newest first (#973):
-	 * the panel's diff pairs the newest in the run's history with the one before it.
-	 */
-	deployments?(
-		services: string[],
-	): Promise<{ sha: string; name: string | null }[]>;
 	/** The run's MCP gateway bearer (#848): leased before the agent starts, revoked however the run ends. */
 	gateway?: {
 		lease(

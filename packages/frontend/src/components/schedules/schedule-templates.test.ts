@@ -7,22 +7,9 @@ import { SCHEDULE_TEMPLATES } from "./schedule-templates";
 
 describe("SCHEDULE_TEMPLATES (#1101)", () => {
 	const subject: ThreadStartSubject = {
-		kind: "service",
-		serviceId: "11111111-1111-4111-8111-111111111111",
+		kind: "project",
+		repositoryId: "11111111-1111-4111-8111-111111111111",
 	};
-
-	it("watch-service prefill gives exact name, when, report and subject", () => {
-		const template = SCHEDULE_TEMPLATES.find((t) => t.id === "watch-service");
-		if (!template) throw new Error("watch-service template not found");
-		const prefill = template.prefill(subject);
-		expect(prefill.name).toBe("Watch a service");
-		expect(prefill.when).toEqual({ preset: "hours", everyHours: 2 });
-		expect(prefill.report).toBe(true);
-		expect(prefill.subject).toEqual(subject);
-		expect(prefill.brief).toBe(
-			"Check this service's recent errors, alerts and deploys. Say whether anything new is wrong, with the evidence, or that nothing is.",
-		);
-	});
 
 	it("daily-digest prefill gives exact name, when, report and subject", () => {
 		const template = SCHEDULE_TEMPLATES.find((t) => t.id === "daily-digest");

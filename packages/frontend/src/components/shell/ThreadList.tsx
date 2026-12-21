@@ -103,7 +103,7 @@ export interface ThreadRow {
 	thread: FeedRow;
 	/** Settled by hand or by quiet days: off Recents, still on the Threads page. */
 	settled: boolean;
-	service?: string | null;
+	project?: string | null;
 	/** The live run, for the working time. */
 	live?: { status: string; startedAt: string | null; createdAt: string };
 }
@@ -138,7 +138,6 @@ export function unitRow(unit: ThreadUnit): ThreadRow {
 	const first = unit.threads[0] as FeedRow;
 	const live = unit.threads.find((t) => isWorkflowLive(t.status));
 	const origin: TriggerKind = first.scheduleId ? "schedule" : "you";
-	const service = first.serviceName ?? first.projectName;
 	const title =
 		first.title?.trim() ||
 		unit.incident?.title ||
@@ -150,7 +149,7 @@ export function unitRow(unit: ThreadUnit): ThreadRow {
 		state: unitState(unit.threads),
 		hint: [
 			first.hasDraft ? "Draft" : null,
-			service,
+			first.projectName,
 			TRIGGER_WORD[origin],
 			...unit.threads.flatMap(stateHint),
 		]
@@ -160,7 +159,7 @@ export function unitRow(unit: ThreadUnit): ThreadRow {
 		link: threadLink(first),
 		thread: first,
 		settled: unit.section === "settled",
-		service,
+		project: first.projectName,
 		...(live
 			? {
 					live: {
@@ -739,10 +738,10 @@ export function ThreadRowView({
 						</span>
 					</>
 				) : null}
-				{row.service && (
+				{row.project && (
 					<>
 						<span aria-hidden>·</span>
-						<span className="min-w-0 truncate">{row.service}</span>
+						<span className="min-w-0 truncate">{row.project}</span>
 					</>
 				)}
 			</span>

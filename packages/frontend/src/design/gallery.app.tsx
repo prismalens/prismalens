@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type {
-	ServiceWithRelations,
-	ThreadSession,
-} from "@prismalens/contracts";
+import type { ThreadSession } from "@prismalens/contracts";
 import type { ReactNode } from "react";
 import { AgentReadyChip } from "@/components/home/HomeComposer";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, type MarkId } from "@/components/kit/marks";
-import { ServiceCard } from "@/components/services/ServiceCard";
 import { FaultNotice } from "@/components/shell/Fault";
 import { faultPlaces } from "@/components/shell/fault-places";
 import { ParentLinkView } from "@/components/thread/ParentLink";
@@ -45,34 +41,6 @@ function Stage({
 		</div>
 	);
 }
-
-const service = (
-	name: string,
-	over: Partial<ServiceWithRelations> = {},
-): ServiceWithRelations =>
-	({
-		id: `svc-${name}`,
-		name,
-		displayName: name,
-		type: "service",
-		tier: "tier_2",
-		team: "platform",
-		repositories: [],
-		...over,
-	}) as unknown as ServiceWithRelations;
-
-const linked = {
-	repositories: [
-		{
-			isPrimary: true,
-			subPath: null,
-			repository: {
-				sourceKind: "git",
-				url: "https://example.com/acme/api.git",
-			},
-		},
-	],
-} as unknown as Partial<ServiceWithRelations>;
 
 /** Each state a mark from `marks.ts` can take, with its word. */
 function MarkRow({ id }: { id: MarkId }) {
@@ -284,7 +252,6 @@ export const appGallery: GallerySection[] = [
 							"severity",
 							"firing",
 							"alert",
-							"health",
 							"code",
 							"reach",
 							"repeats",
@@ -324,46 +291,6 @@ export const appGallery: GallerySection[] = [
 						<Mark id="code" state="missing" word="No code linked" />
 					</span>
 				</div>
-			</Stage>
-		),
-	},
-	{
-		id: "app-services",
-		title: "Service cards",
-		render: () => (
-			<Stage
-				id="app-services"
-				caption="Healthy with code, degraded, down, stopped reporting"
-			>
-				<ListGrid label="Services">
-					<ServiceCard
-						service={service("checkout-api", linked)}
-						open={0}
-						health="ok"
-					/>
-					<ServiceCard
-						service={service("payments", { type: "database" })}
-						open={1}
-						health="degraded"
-					/>
-					<ServiceCard
-						service={service("edge-gateway", {
-							type: "gateway",
-							tier: "tier_1",
-						})}
-						open={3}
-						health="down"
-					/>
-					<ServiceCard
-						service={service("ledger-sync", {
-							...linked,
-							lastReportAt: ago(3 * 24 * 60),
-						})}
-						open={0}
-						health="silent"
-						now={NOW}
-					/>
-				</ListGrid>
 			</Stage>
 		),
 	},

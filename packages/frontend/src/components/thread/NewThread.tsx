@@ -65,9 +65,7 @@ export function newThreadScope(
 	const base =
 		subject.kind === "project"
 			? `new:project:${subject.repositoryId}`
-			: subject.kind === "service"
-				? `new:service:${subject.serviceId}`
-				: "new:home";
+			: "new:home";
 	return (draft ? `${base}:${draft}` : base) as ComposerScope;
 }
 

@@ -92,7 +92,7 @@ export function homeItems(
 				status: info.status,
 				word: statusWord(info.status),
 				line: ask?.title ?? statusReason(t, info, now) ?? t.latestText ?? null,
-				context: t.projectName ?? t.serviceName ?? null,
+				context: t.projectName ?? null,
 				at: Date.parse(t.lastActivityAt),
 				needs,
 				link: linkTo(t, needs ? (ask?.askId ?? null) : null),

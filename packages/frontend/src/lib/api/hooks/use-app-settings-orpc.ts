@@ -9,7 +9,6 @@ import {
 } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
-import { useSourcesOverview } from "./use-sources-orpc";
 
 // The routes replace the whole record, so writes run one at a time, each from what the last saved.
 let writes: Promise<unknown> = Promise.resolve();
@@ -74,11 +73,6 @@ export function useUpdateTreeSettings() {
 	});
 }
 
-/** Sources → "Images from the git host"; absent is on. */
-export function useHostImages(): boolean {
-	return useSourcesOverview().data?.hostImages !== false;
-}
-
 export function useSetHostImages() {
 	const queryClient = useQueryClient();
 	return useMutation({
@@ -86,7 +80,6 @@ export function useSetHostImages() {
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: orpc.sources.key() });
 			queryClient.invalidateQueries({ queryKey: orpc.repositories.key() });
-			queryClient.invalidateQueries({ queryKey: orpc.services.key() });
 		},
 	});
 }

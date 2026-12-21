@@ -23,7 +23,6 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	}),
 }));
 vi.mock("@/lib/api/hooks", () => ({
-	useServices: () => ({ data: { data: [] } }),
 	useRepositories: () => ({ data: { data: [] } }),
 	useCheckHarness: (id?: string) => ({
 		mutate: h.check,

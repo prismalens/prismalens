@@ -535,6 +535,46 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(h.dispatch.resumeInvestigation).not.toHaveBeenCalled();
 	});
 
+	it("a report the limited turn left unread and queued again is sent once by the limit's resume, before one that came later", async () => {
+		const unread = { id: "t1", text: "[Message from db] one" };
+		const later = { id: "t2", text: "[Message from api] two" };
+		const h = harness(undefined, {
+			queuedTree: vi.fn(async () => [unread, later]),
+			providerStop: vi.fn(async () => null),
+			arrived: vi.fn(async () => {}),
+		});
+		const threadId = "thread-limit-unread";
+		h.seedThread(threadId, { status: "failed", autoResume: true });
+		h.events.push({
+			investigationId: threadId,
+			body: {
+				kind: "operator_message",
+				text: unread.text,
+				mode: "queue",
+				delivered: false,
+				messageId: unread.id,
+			},
+		});
+		await h.seedWake(threadId, "limit", {
+			state: "pending",
+			at: h.now,
+			payload: { mode: "usage_limit" },
+		});
+
+		await h.svc.process(h.now);
+
+		expect(h.dispatch.resumeInvestigation).toHaveBeenCalledTimes(1);
+		const call = h.dispatch.resumeInvestigation.mock.calls[0];
+		expect((call[1] as string).split("\n\n").slice(1)).toEqual([
+			unread.text,
+			later.text,
+		]);
+		expect(call[7]).toMatchObject({
+			claims: ["t1", "t2"],
+			delivers: ["t1", "t2"],
+		});
+	});
+
 	it("a due limit wake with two queued tree messages calls resumeInvestigation whose text ends with those two lines in order and session has claims and delivers containing both", async () => {
 		const queued = [
 			{ id: "t1", text: "[FROM db #2] result: one" },

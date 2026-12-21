@@ -11,7 +11,6 @@ import type { FileAt } from "@/lib/evidence-files";
 import { STATUS_WORD } from "@/lib/hypothesis-tree";
 import type { OperatorState, TranscriptItem } from "@/lib/investigation-events";
 import { commandText } from "@/lib/report-view";
-import { skippedWord } from "./RunTools";
 import { shortCredential } from "./run-labels";
 
 export type DetailTone = "ok" | "live" | "warn" | "danger";
@@ -21,7 +20,7 @@ export type DetailLink =
 	/** In-page: opens the hypotheses card's larger preview. */
 	| { kind: "hypotheses" }
 	| { kind: "run"; id: string }
-	| { kind: "settings"; section: "agent" | "sources" };
+	| { kind: "settings"; section: "agent" };
 
 export interface DetailRow {
 	label?: string;
@@ -137,9 +136,6 @@ export function summarySections(
 }
 
 function codeRows(inv: InvestigationWithRelations): DetailRow[] {
-	const skipped = (inv.preRun?.checkoutsSkipped ?? []).map(
-		(s): DetailRow => ({ label: s.repo, text: skippedWord(s), tone: "warn" }),
-	);
 	return [
 		...(inv.workspace?.repos ?? []).map((r) => {
 			const c = r.credential;
@@ -160,7 +156,6 @@ function codeRows(inv: InvestigationWithRelations): DetailRow[] {
 				...(c?.fallbackFrom ? { flag: "Fell back" } : {}),
 			};
 		}),
-		...skipped,
 	];
 }
 
@@ -369,14 +364,7 @@ function reportSections(
 	if (report.coverage.notQueried.length)
 		out.push({
 			title: "Not checked",
-			rows: [
-				...report.coverage.notQueried.map((text) => ({ text })),
-				{
-					text: "A source the agent could not reach can be connected in Settings.",
-					link: { kind: "settings", section: "sources" },
-					action: "Connect a source",
-				},
-			],
+			rows: report.coverage.notQueried.map((text) => ({ text })),
 		});
 	if (report.nextSteps.length)
 		out.push({

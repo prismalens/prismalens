@@ -16,7 +16,7 @@ test.describe("#523 — the settings frame", () => {
 		projectId = null;
 	});
 
-	test("Settings keeps the sidebar and lists sections inside the page, the agent picker sets a model, Projects door opens Services", async ({
+	test("Settings keeps the sidebar and lists sections inside the page, the agent picker sets a model, Projects lists a project", async ({
 		page,
 	}) => {
 		await page.goto("/settings");
@@ -39,7 +39,7 @@ test.describe("#523 — the settings frame", () => {
 			["shortcuts", "Shortcuts"],
 			["notifications", "Notifications"],
 			["usage", "Usage"],
-			["sources", "Sources"],
+			["gitHosts", "Git hosts"],
 			["about", "About"],
 		]) {
 			await expect(sections.getByTestId(`settings-nav-${tab}`)).toContainText(
@@ -50,7 +50,6 @@ test.describe("#523 — the settings frame", () => {
 			"aria-current",
 			"page",
 		);
-		await expect(sections.getByTestId("settings-nav-services")).toHaveCount(0);
 
 		// 2. Agent picker choose and model pill set
 		await page.goto("/settings?tab=models");
@@ -74,12 +73,13 @@ test.describe("#523 — the settings frame", () => {
 		await expect(picker).toBeVisible();
 		await expect(picker).not.toHaveText(/default$/i);
 
-		// 3. Projects is a Settings page; with a project it offers Services, which leaves Settings
+		// 3. Projects is a Settings page
 		const added = await page.request.post("/api/repositories/source", {
 			data: { source: process.cwd() },
 		});
 		expect(added.ok(), await added.text()).toBe(true);
-		projectId = ((await added.json()) as { id: string }).id;
+		const project = (await added.json()) as { id: string; fullName: string };
+		projectId = project.id;
 		await sections.getByTestId("settings-nav-projects").click();
 		await expect(page).toHaveURL(/\/settings\?tab=projects/);
 		await expect(sections.getByTestId("settings-nav-projects")).toHaveAttribute(
@@ -87,12 +87,9 @@ test.describe("#523 — the settings frame", () => {
 			"page",
 		);
 		await expect(page.getByTestId("projects-page")).toBeVisible();
-		await page.getByTestId("projects-services").click();
-		// From the door at this width the first service opens (look ruling L32);
-		// a service is one page, with no tabs (services.feature).
-		await expect(page).toHaveURL(/\/services\/[0-9a-f-]{36}/);
-		await expect(page.getByTestId("service-page")).toBeVisible();
-		await expect(page.getByRole("tab")).toHaveCount(0);
+		await expect(
+			page.getByTestId("project-row").filter({ hasText: project.fullName }),
+		).toBeVisible();
 	});
 
 	test("the New thread model picker keeps 8px clear of both viewport sides", async ({
@@ -125,23 +122,21 @@ test.describe("#523 — the settings frame", () => {
 			.toEqual({ width: 380, leftClear: true, rightClear: true });
 	});
 
-	test("a service that is gone says so; one that failed to load offers Retry", async ({
+	test("a project that is gone says so; one that failed to load offers Retry", async ({
 		page,
 	}) => {
-		await page.goto("/services/00000000-0000-4000-8000-000000000000");
+		await page.goto("/projects/00000000-0000-4000-8000-000000000000");
 		await expect(page.getByTestId("state-not-found")).toContainText(
-			"may have been deleted",
+			"No project here.",
 			{ timeout: 15_000 },
 		);
 
-		await page.route(/\/api\/services\/[0-9a-f-]{36}$/, (route) =>
+		await page.route(/\/api\/repositories\/[0-9a-f-]{36}$/, (route) =>
 			route.fulfill({ status: 500, body: "{}" }),
 		);
-		await page.goto("/services/00000000-0000-4000-8000-000000000001");
+		await page.goto("/projects/00000000-0000-4000-8000-000000000001");
 		const problem = page.getByTestId("state-problem");
-		await expect(problem).toContainText("This service did not load.", {
-			timeout: 15_000,
-		});
+		await expect(problem).toBeVisible({ timeout: 15_000 });
 		await expect(problem.getByRole("button", { name: "Retry" })).toBeVisible();
 		await expect(page.getByTestId("state-not-found")).toHaveCount(0);
 	});
@@ -166,7 +161,7 @@ test.describe("#523 — the settings frame", () => {
 		await expect(
 			sections.getByTestId("settings-sub-notifications"),
 		).toHaveCount(0);
-		await expect(sections.getByTestId("settings-sub-sources")).toHaveCount(0);
+		await expect(sections.getByTestId("settings-sub-gitHosts")).toHaveCount(0);
 		await expect(sections.getByTestId("settings-sub-about")).toHaveCount(0);
 
 		await page.goto("/settings?tab=runs");

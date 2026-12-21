@@ -43,4 +43,4 @@ A judge's 9 with weaker evidence than the other's 8 does not raise the merged sc
 
 ## Task walks
 
-When navigation or a whole screen changes, add a stranger walk: a fresh delegate with no context gets five tasks (start a chat; find the thread an alert started; approve what is waiting; find where schedules live; tell whether a service is healthy) and reports its clicks, wrong turns and **what looked odd, misled or confused it**, not only whether it finished.
+When navigation or a whole screen changes, add a stranger walk: a fresh delegate with no context gets five tasks (start a chat; find the thread an alert started; approve what is waiting; find where schedules live; find which project a thread works in) and reports its clicks, wrong turns and **what looked odd, misled or confused it**, not only whether it finished.

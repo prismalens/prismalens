@@ -7,14 +7,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunStrip } from "./RunStrip";
-import {
-	codeLine,
-	skippedWord,
-	toolsStatus,
-	toolsWord,
-	toolTurns,
-	turnLine,
-} from "./RunTools";
+import { toolsStatus, toolsWord, toolTurns, turnLine } from "./RunTools";
 
 vi.mock("@/components/run/EvidenceFileView", () => ({
 	EvidenceFileView: () => null,
@@ -23,39 +16,6 @@ vi.mock("@/components/run/EvidenceFileView", () => ({
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
 }));
-
-describe("codeLine (#848)", () => {
-	it("formats codeLine for empty, single, and skipped repositories", () => {
-		expect(codeLine(null, [])).toBe("Ran without code");
-		expect(codeLine({ repos: [] }, [])).toBe("Ran without code");
-		expect(codeLine({ repos: [{ name: "booklogr" }] as never }, [])).toBe(
-			"booklogr",
-		);
-		expect(
-			codeLine({ repos: [] }, [
-				{ repo: "api", reason: "budget exceeded", code: "budget" },
-			]),
-		).toBe("None, 1 skipped");
-		const repos = Array.from({ length: 7 }, (_, i) => ({
-			name: `r${i}`,
-		})) as never;
-		expect(
-			codeLine({ repos }, [
-				{ repo: "r8", reason: "budget exceeded", code: "budget" },
-			]),
-		).toBe("8 repositories, 1 skipped");
-	});
-
-	it("translates checkout skipped reasons", () => {
-		expect(skippedWord({ code: "budget" })).toBe(
-			"Skipped: the time for checkouts ran out",
-		);
-		expect(skippedWord({ code: "failed" })).toBe("Not checked out");
-		expect(skippedWord({ code: "guard" })).toBe(
-			"Skipped: over the 32-repository guard",
-		);
-	});
-});
 
 describe("toolTurns, toolsStatus, and toolsWord (#848)", () => {
 	it("detects mid-turn reload with live harness_tool_call events", () => {

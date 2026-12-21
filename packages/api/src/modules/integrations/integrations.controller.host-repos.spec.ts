@@ -37,7 +37,6 @@ function setup(urlFor: (u: string | undefined) => string | undefined) {
 		{} as IntegrationsService,
 		{} as GitCredentialService,
 		undefined,
-		undefined,
 		hostRepositories as unknown as HostRepositoriesService,
 		images as unknown as ImagesService,
 	);
