@@ -49,6 +49,37 @@ function headed(origin: MessageOrigin, text: string): string {
 	return `${header}\n${text}`;
 }
 
+/** A file's mark in a prompt's text: it takes no place in the parts the text was joined from. */
+const MARK = /^\ue001[0-9a-f-]{36}\ue002/i;
+
+/**
+ * Each part's slice of `text`, which joins the parts with blank lines and may hold marks for its
+ * files; a mark at a part's end stays with that part. Empty when `text` was not joined from them.
+ */
+function markedParts(text: string, parts: readonly MessagePart[]): string[] {
+	const out: string[] = [];
+	let at = 0;
+	for (const [i, p] of parts.entries()) {
+		let slice = "";
+		for (let left = p.text.length; ; ) {
+			const mark = MARK.exec(text.slice(at))?.[0];
+			if (mark) {
+				slice += mark;
+				at += mark.length;
+			} else if (left-- > 0 && at < text.length) slice += text[at++];
+			else break;
+		}
+		if (slice.replace(new RegExp(MARK.source.slice(1), "gi"), "") !== p.text)
+			return [];
+		out.push(slice);
+		if (i < parts.length - 1) {
+			if (!text.startsWith("\n\n", at)) return [];
+			at += 2;
+		}
+	}
+	return at === text.length ? out : [];
+}
+
 /** A message as a queue, a job or an event holds it; `origin` is absent on one from before #1334 L12. */
 export type Said = Pick<OutgoingMessage, "text" | "parts" | "asSent"> & {
 	origin?: MessageOrigin;
@@ -74,8 +105,12 @@ export function withSender(text: string, said: Said): string {
 	if (said.asSent || commandOf(said)) return text;
 	const { origin, parts } = said;
 	// A part among others names its sender even when that is the user, or it would read as the part before it.
-	if (parts?.some((p) => p.origin.kind !== "person"))
-		return parts.map((p) => headed(p.origin, p.text)).join("\n\n");
+	if (parts?.some((p) => p.origin.kind !== "person")) {
+		const marked = markedParts(text, parts);
+		return parts
+			.map((p, i) => headed(p.origin, marked[i] ?? p.text))
+			.join("\n\n");
+	}
 	if (parts?.length || !origin || origin.kind === "person") return text;
 	return headed(origin, text);
 }

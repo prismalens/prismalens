@@ -166,6 +166,14 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		expect(again.dispatch.resumeInvestigation).toHaveBeenCalledWith(THREAD, { text: expect.any(String), origin: { kind: "person" } }, "queue", "chat");
 	});
 
+	it("Given a question to a live run that nobody answered, Then the note that it ended is queued from PrismaLens, not the user", async () => {
+		const live = wired("running");
+		await live.svc.question(THREAD, question.questions ?? []);
+		live.close((live.asks.open.mock.calls[0] as unknown as [string, { askId: string }])[1].askId, "expired");
+		await settle();
+		expect(live.dispatch.sendMessage).toHaveBeenCalledWith(THREAD, { text: expect.any(String), origin: { kind: "system" } }, "queue", [], undefined, expect.any(String));
+	});
+
 	it("Given a live run that ended between the read and the send, Then the answer continues it instead", async () => {
 		const h = wired("running", "conflict");
 		await h.svc.question(THREAD, question.questions ?? []);

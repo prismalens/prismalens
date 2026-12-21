@@ -116,6 +116,31 @@ describe("createInProcessRunner", () => {
 		expect(running.message?.(fromPerson("Late."), "queue", [], undefined, "m-2")).toBeNull();
 	});
 
+	it("records another thread's unread message with its sender and its batch's senders", async () => {
+		const runInvestigationJob = (await import("./investigation-run.js")).default;
+		let failRun = (_: Error) => {};
+		vi.mocked(runInvestigationJob).mockImplementation(
+			() =>
+				new Promise((_, reject) => {
+					failRun = reject;
+				}),
+		);
+		const appendEvents = vi.fn(async () => {});
+		const runner = createInProcessRunner({ ...ports, lastEventSeq: async () => 4, appendEvents } as unknown as RunPorts);
+		const running = runner(job({ investigationId: "inv-1", incidentId: "inc-1" }), sink());
+		const origin = { kind: "child", id: "t2", name: "Check the db", link: "/threads/t2" } as const;
+		const parts = [
+			{ origin, text: "done" },
+			{ origin: { kind: "system" }, text: "note" },
+		] as const;
+		expect(running.message?.({ text: "done\n\nnote", origin, parts: [...parts] }, "queue", [], undefined, "m-1")).toBe("queued");
+		failRun(new Error("no workspace"));
+		await running.done;
+		expect(appendEvents.mock.calls).toEqual([
+			["inv-1", [expect.objectContaining({ kind: "operator_message", text: "done\n\nnote", origin, parts, delivered: false, messageId: "m-1" })]],
+		]);
+	});
+
 	it("cancel() and kill() both abort the run's signal", async () => {
 		const runInvestigationJob = (await import("./investigation-run.js")).default;
 		let sawSignal: AbortSignal | undefined;

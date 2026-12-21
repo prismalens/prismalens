@@ -92,7 +92,7 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 		expect(msgEvent).toBeDefined();
 		const parsedEvent = JSON.parse(msgEvent?.event ?? "{}") as { text?: string; origin?: unknown };
 		expect(parsedEvent.text).toBe(promptText);
-		expect(parsedEvent.origin).toEqual({ kind: "schedule", id: expect.any(String), name: jobName });
+		expect(parsedEvent.origin).toEqual({ kind: "schedule", id: cronJob.id, name: jobName });
 	}, 90_000);
 });
 

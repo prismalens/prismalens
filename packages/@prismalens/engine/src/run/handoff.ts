@@ -5,6 +5,7 @@ import type { AccessLevel } from "@prismalens/config/harness";
 import {
 	authorOf,
 	type CanonicalEvent,
+	eachPart,
 	type InvestigationReport,
 	originOf,
 	recordedFindings,
@@ -267,10 +268,12 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		since === undefined || events.some((e) => e.kind === "report")
 			? stored
 			: null;
-	const said = events.filter(
-		(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
-			e.kind === "operator_message",
-	);
+	const said = events
+		.filter(
+			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
+				e.kind === "operator_message",
+		)
+		.flatMap(eachPart);
 	// PrismaLens's own notes (a restart, a limit's resume, a wake, a skip) are not the user's words (#981).
 	const messages = said.filter((m) => authorOf(m) === "you");
 	const restarts = said.filter((m) => m.via?.restart);
@@ -445,9 +448,10 @@ export function renderTranscript(events: readonly CanonicalEvent[]): string {
 	const shown = new Set<string>();
 	for (const e of events) {
 		if (e.kind === "operator_message")
-			out.push(
-				`## ${{ you: "User", thread: `Message from ${originOf(e).name ?? "another thread"}`, system: "PrismaLens" }[authorOf(e)]}\n${e.text}`,
-			);
+			for (const m of eachPart(e))
+				out.push(
+					`## ${{ you: "User", thread: `Message from ${originOf(m).name ?? "another thread"}`, system: "PrismaLens" }[authorOf(m)]}\n${m.text}`,
+				);
 		else if (e.kind === "agent_step") {
 			if (e.text.trim()) out.push(`## Agent\n${e.text}`);
 			for (const c of e.toolCalls) {

@@ -355,11 +355,15 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 		]);
 		await pl.stop();
 		await pl.boot();
+		const events: unknown[] = [];
+		const windows: unknown[] = [];
 		for (const s of sent) {
-			expect((await said(s.id, s.text)).map((e) => e.origin)).toEqual([s.origin]);
-			const window = await pl.api(`${threadPath(s.id)}/window`);
-			expect(findMessage(window, s.text)).toEqual([s.origin]);
+			events.push((await said(s.id, s.text)).map((e) => e.origin));
+			windows.push(findMessage(await pl.api(`${threadPath(s.id)}/window`), s.text));
 		}
+		const origins = sent.map((s) => [s.origin]);
+		expect(events).toEqual(origins);
+		expect(windows).toEqual(origins);
 	});
 });
 

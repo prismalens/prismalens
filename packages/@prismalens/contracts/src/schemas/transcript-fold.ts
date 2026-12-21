@@ -280,6 +280,17 @@ export function authorOf(m: SaidMessage): "you" | "thread" | "system" {
 	return kind === "thread" || kind === "child" ? "thread" : "system";
 }
 
+/** `m` as one message per part of its batch, each with that part's sender and words. */
+export function eachPart<M extends SaidMessage>(m: M): M[] {
+	if ((m.parts?.length ?? 0) < 2) return [m];
+	const { parts, ...rest } = m;
+	return (parts ?? []).map((p) => ({
+		...(rest as M),
+		origin: p.origin,
+		text: p.text,
+	}));
+}
+
 /** `m` with its words replaced: an edit is one text again, so a batch's parts go. */
 export function withEditedText<M extends SaidMessage>(m: M, text: string): M {
 	const { parts: _parts, ...rest } = m;

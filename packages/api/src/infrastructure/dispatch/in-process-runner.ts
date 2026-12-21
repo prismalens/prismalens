@@ -44,6 +44,8 @@ async function recordUnread(
 			seq: seq++,
 			ts: clock.date().toISOString(),
 			text: line.text,
+			...(line.origin ? { origin: line.origin } : {}),
+			...(line.parts?.length ? { parts: line.parts } : {}),
 			mode: "queue" as const,
 			delivered: false,
 			...(line.id ? { messageId: line.id } : {}),

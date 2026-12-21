@@ -265,6 +265,7 @@ describe("ThreadsService (#1020)", () => {
 
 	it("queues a person's fork and side question as person-started, an agent's child not, each in an agent worktree", async () => {
 		Object.assign(TX.investigation, { update: vi.fn(async () => ({})) });
+		const caller = { kind: "thread" as const, id: REPO, name: "Repo chat", link: `/threads/${REPO}` };
 		const place = (role: string | null, rootId: string | null) => ({
 			parentId: REPO,
 			rootId,
@@ -272,7 +273,7 @@ describe("ThreadsService (#1020)", () => {
 			depth: 1,
 			title: "Why did the canary pass?",
 			actionId: DRAFT,
-			origin: { kind: "person" as const },
+			origin: role ? { kind: "person" as const } : caller,
 		});
 		const input = {
 			subject: { kind: "none" as const },
@@ -288,12 +289,13 @@ describe("ThreadsService (#1020)", () => {
 		expect(fork).toMatchObject({
 			startedBy: "person",
 			thread: { byAgent: true },
+			origin: { kind: "person" },
 		});
 		expect(side).toMatchObject({
 			startedBy: "person",
 			thread: { byAgent: true },
 		});
-		expect(child).toMatchObject({ thread: { byAgent: true } });
+		expect(child).toMatchObject({ thread: { byAgent: true }, origin: caller });
 		expect(child).not.toHaveProperty("startedBy", "person");
 	});
 

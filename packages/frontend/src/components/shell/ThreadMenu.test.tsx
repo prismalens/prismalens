@@ -97,4 +97,32 @@ describe("ThreadMenu helpers (#1101 category 20)", () => {
 			"You: Hello agent\n\nAgent: Hello operator! How can I help?\n\nAgent: Here is the plan.",
 		);
 	});
+
+	it("transcriptText names each part of a batch by its own sender", () => {
+		const text = transcriptText([
+			{
+				runId: "11111111-1111-4111-8111-111111111111",
+				branchId: "main",
+				path: [],
+				ts: "2026-11-12T12:00:00.000Z",
+				kind: "operator_message",
+				text: "Carry on\n\nnightly run\n\nmy draft",
+				origin: { kind: "system" },
+				parts: [
+					{ origin: { kind: "system" }, text: "Carry on" },
+					{
+						origin: { kind: "schedule", name: "nightly" },
+						text: "nightly run",
+					},
+					{ origin: { kind: "person" }, text: "my draft" },
+				],
+				mode: "queue",
+				delivered: true,
+				seq: 1,
+			},
+		]);
+		expect(text).toBe(
+			"PrismaLens: Carry on\n\nnightly: nightly run\n\nYou: my draft",
+		);
+	});
 });

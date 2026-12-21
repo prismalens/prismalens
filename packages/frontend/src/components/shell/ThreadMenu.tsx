@@ -3,6 +3,7 @@
 
 import {
 	type CanonicalEvent,
+	eachPart,
 	isWorkflowLive,
 	type SettlePreview,
 	type ThreadRow,
@@ -95,7 +96,7 @@ export function transcriptText(events: readonly CanonicalEvent[]): string {
 	const lines: string[] = [];
 	for (const e of events) {
 		if (e.kind === "operator_message")
-			lines.push(`${senderName(e)}: ${e.text}`);
+			for (const m of eachPart(e)) lines.push(`${senderName(m)}: ${m.text}`);
 		else if (e.kind === "agent_step" && e.text?.trim())
 			lines.push(`Agent: ${e.text.trim()}`);
 	}

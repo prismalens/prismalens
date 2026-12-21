@@ -54,6 +54,17 @@ describe("withSender", () => {
 		).toBe("[From PrismaLens, not the user]\nnote\n\n[From the user]\nmine");
 	});
 
+	it("keeps a file's mark where it was placed in its part when it heads each part", () => {
+		const mark = "\ue0010f8fad5b-d9cb-469f-a165-70867728950e\ue002";
+		const parts = [
+			part({ kind: "person" }, "see here"),
+			part({ kind: "child", name: "Pool", link }, "done"),
+		];
+		expect(
+			withSender(`see ${mark}here\n\ndone`, { text: "see here\n\ndone", origin: { kind: "person" }, parts }),
+		).toBe(`[From the user]\nsee ${mark}here\n\n[From Pool (/threads/t1), a thread you started, not the user]\ndone`);
+	});
+
 	it("keeps a batch of only the person's parts as one text", () => {
 		const parts = [part({ kind: "person" }, "a"), part({ kind: "person" }, "b")];
 		expect(
