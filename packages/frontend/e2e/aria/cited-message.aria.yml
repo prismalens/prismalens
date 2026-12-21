@@ -1,0 +1,17 @@
+- heading /A message cited from another thread, and where a message was cited \(#\d+\)/ [level=2]
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, delivered at the next pause/
+      - link "The pool caps at 5, so checkout waits for a connection. turn 3":
+        - /url: /threads/22222222-2222-4222-8222-222222222222#item-run:42
+      - paragraph: /Does this explain the \d+[hmsp]+ here\?/
+      - link "Retries double the load on the pool":
+        - /url: /threads/33333333-3333-4333-8333-333333333333#item-run:7
+- paragraph:
+  - text: Cited in
+  - link "Pool size review":
+    - /url: /threads/22222222-2222-4222-8222-222222222222
+  - text: ","
+  - link /Payments \d+[hmsp]+/:
+    - /url: /threads/33333333-3333-4333-8333-333333333333

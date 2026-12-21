@@ -1,0 +1,8 @@
+- text: "Threads didn't load: Retry"
+- combobox [expanded]
+- listbox "Suggestions":
+  - alert:
+    - text: Threads did not load.
+    - button "Retry"
+  - group:
+    - option "New thread" [selected]

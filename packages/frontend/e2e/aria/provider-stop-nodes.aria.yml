@@ -1,0 +1,77 @@
+- heading "Provider stops, retries, resumes, interruptions and drift" [level=2]
+- text: limit-reset-known
+- list:
+  - listitem: /Usage limit reached\. Resumes \d+:\d+/
+- text: limit-reset-unknown
+- list:
+  - listitem: Usage limit reached
+- text: limit-rate
+- list:
+  - listitem: Codex's provider limited the request rate
+- text: limit-busy
+- list:
+  - listitem: Claude Code's provider was busy
+- text: blocked-out-of-credit
+- list:
+  - listitem: Claude Code is out of credit on its API account
+- text: blocked-key-rejected
+- list:
+  - listitem: Claude Code's API key was rejected
+- text: blocked-spend-cap
+- list:
+  - listitem: Your organization's spend cap was reached
+- text: resume-at-reset
+- list:
+  - listitem: /Resumes at \d+:\d+/
+- text: resume-next-try
+- list:
+  - listitem: /Next try \d+:\d+ \(try 2 of 5\)/
+- text: resume-gave-up
+- list:
+  - listitem: Stopped trying to resume
+- text: resumed-limit-reset
+- list:
+  - listitem: Resumed where it stopped
+- text: resumed-retry
+- list:
+  - listitem: Tried again
+- text: resumed-idle-compact
+- list:
+  - listitem: Compacted while idle
+- text: resumed-wake
+- list:
+  - listitem: Woke up
+- text: interrupted-restart
+- list:
+  - listitem: Interrupted by restart
+- text: interrupted-agent-exit
+- list:
+  - listitem: Interrupted by agent exit
+- text: interrupted-sign-in
+- list:
+  - listitem: "Interrupted: sign-in needed"
+- text: interrupted-sleep
+- list:
+  - listitem: Interrupted by sleep
+- text: interrupted-reopen
+- list:
+  - listitem: "Interrupted: the conversation didn't reopen"
+- text: interrupted-provider
+- list:
+  - listitem: "Interrupted: the provider refused the message"
+- text: retry-tried
+- list:
+  - listitem: /Retry 2\/5 · Provider busy · tried \d+:\d+/
+- text: retry-exhausted
+- list:
+  - listitem: Retry 5/5 · Rate limited · stopped retrying
+- text: drift-words
+- list:
+  - listitem:
+    - img "Not known to PrismaLens"
+    - text: available_modes_update plan, act
+- text: drift-bare
+- list:
+  - listitem:
+    - img "Not known to PrismaLens"
+    - text: usage_snapshot, not known to PrismaLens

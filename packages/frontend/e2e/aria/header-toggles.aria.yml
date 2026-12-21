@@ -1,0 +1,8 @@
+- 'heading "Header layout toggles: pressed, not pressed, no panel here" [level=2]'
+- text: "Panel open: pressed"
+- button "Close the panel" [expanded]
+- text: Panel closed, terminal hidden
+- button "Show the terminal"
+- button "Open the panel"
+- text: "No panel on this page: inert, its hint says why"
+- button "No panel on this page" [disabled]

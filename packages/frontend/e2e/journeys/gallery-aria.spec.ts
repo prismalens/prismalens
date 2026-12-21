@@ -8,7 +8,7 @@ import { expect, type Page } from "@playwright/test";
 import manifestText from "../../src/registry/registry.manifest.json" with {
 	type: "json",
 };
-import { unlisted } from "../../src/registry/status-words";
+import { drift, leadWord } from "../../src/registry/status-words";
 import { test } from "../steps/fixtures";
 import { galleryComplete } from "../steps/gallery";
 import { visit } from "../steps/product";
@@ -25,6 +25,8 @@ const NOW = new Date("2026-12-01T12:00:00Z");
 const SHOTS = process.env.DESIGN_SHOTS
 	? resolve(process.env.DESIGN_SHOTS_DIR ?? "design-shots", "states")
 	: null;
+// The gallery has finished drawing before any check; a missing snapshot waits this out once.
+const SNAPSHOT_MS = 2_000;
 const ids = (manifestText as { gallery: string[] }).gallery;
 
 test.use({ timezoneId: "UTC", locale: "en-US" });
@@ -34,25 +36,19 @@ const stateBox = (page: Page, id: string) =>
 		.locator(`[data-kit-state="${id}"], [data-gallery-state="${id}"]`)
 		.first();
 
-/** The words drawn as a status: a Status's word, or a status fact's name or text. */
+/** The word each kit Status draws; other `data-status` vocabularies (PR, check, tab) are not the thread's. */
 const statusWords = (page: Page) =>
-	page.evaluate(() =>
-		Array.from(
-			document.querySelectorAll('[data-status], [data-fact="status"]'),
-		).flatMap((el) => {
-			const named =
-				el.getAttribute("aria-label") ??
-				el.querySelector("[aria-label]")?.getAttribute("aria-label");
-			const word = (named ?? el.textContent ?? "").trim();
-			return word ? [word] : [];
-		}),
-	);
+	page
+		.locator("[data-status-word]")
+		.evaluateAll((els) => els.map((el) => el.textContent ?? ""))
+		.then((words) => words.map(leadWord).filter(Boolean));
 
 test("every gallery state matches its ARIA snapshot, and every status word drawn is on the list", async ({
 	page,
 }) => {
-	test.setTimeout(600_000);
+	test.setTimeout(120_000 + ids.length * 3_000);
 	await page.clock.setFixedTime(NOW);
+	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await visit(page, "/_design", "design-gallery");
 	await galleryComplete(page);
@@ -75,12 +71,18 @@ test("every gallery state matches its ARIA snapshot, and every status word drawn
 	for (const id of ids) {
 		const box = stateBox(page, id);
 		await box.scrollIntoViewIfNeeded({ timeout: 10_000 });
-		await expect.soft(box).toMatchAriaSnapshot({ name: `${id}.aria.yml` });
+		await expect.soft(box).toMatchAriaSnapshot({
+			name: `${id}.aria.yml`,
+			timeout: SNAPSHOT_MS,
+		});
 		if (SHOTS)
 			await box.screenshot({
 				path: join(SHOTS, `${id}.png`),
 				animations: "disabled",
 			});
 	}
-	expect(unlisted(await statusWords(page))).toEqual([]);
+	expect(drift(await statusWords(page))).toEqual({
+		unlisted: [],
+		staleOwed: [],
+	});
 });

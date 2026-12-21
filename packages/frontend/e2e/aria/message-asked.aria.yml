@@ -1,0 +1,6 @@
+- text: "Delivery: asked"
+- log:
+  - list:
+    - listitem:
+      - text: /You, \d+:\d+, asked/
+      - paragraph: Check whether the orders index still exists.

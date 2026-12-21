@@ -1,0 +1,15 @@
+- 'heading "A detached worktree: its tip, and a branch to make (pushable, then not)" [level=2]'
+- region "Details":
+  - button "Detached at 9f3c2ab"
+  - text: /Changes \+\d+ −3 acme\/shop/
+  - button "Open in VS Code"
+  - button "Open with"
+  - text: build-box · Linux
+  - button "Create branch and push"
+- region "Details":
+  - button "Detached at 9f3c2ab"
+  - text: /Changes \+\d+ −3 acme\/shop/
+  - button "Open in VS Code"
+  - button "Open with"
+  - text: build-box · Linux
+  - button "Create branch"

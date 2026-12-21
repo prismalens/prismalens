@@ -1,0 +1,48 @@
+- 'heading "Usage: cost with an unpriced model" [level=2]'
+- group "Range":
+  - button /\d+[hmsp]+/
+  - button "7d" [pressed]
+  - button "30d"
+- 'button "Project: All projects"'
+- 'button "Agent: All agents"'
+- tablist "Usage":
+  - tab "Tokens"
+  - tab "Cost" [selected]
+  - tab "Limits"
+- tabpanel "Cost":
+  - text: /≈ \$\d+\.\d+ \d+ threads \d+ turns unpriced/
+  - figure "Estimated cost per day":
+    - application: /Nov 5 Nov 6 Nov 7 Nov 8 Nov 9 Nov \d+ Nov \d+ Nov \d+ \$\d+\.\d+ \$\d+\.\d+ \$\d+\.\d+ \$\d+\.\d+ \$\d+\.\d+/
+  - heading "Breakdown" [level=3]
+  - group "Break down by":
+    - button "Model" [pressed]
+    - button "Day"
+  - table:
+    - rowgroup:
+      - row "Model Tokens Share Cost, estimate":
+        - columnheader "Model"
+        - columnheader "Tokens"
+        - columnheader "Share"
+        - columnheader "Cost, estimate"
+    - rowgroup:
+      - row /claude-sonnet-5-5 Claude Code [\d,.]+[bkmBKM]+ \d+% \$\d+\.\d+/:
+        - cell "claude-sonnet-5-5 Claude Code":
+          - button "claude-sonnet-5-5 Claude Code"
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /\d+%/
+        - cell /\$\d+\.\d+/
+      - row /claude-opus-5-5 Claude Code [\d,.]+[bkmBKM]+ \d+% \$\d+\.\d+/:
+        - cell "claude-opus-5-5 Claude Code":
+          - button "claude-opus-5-5 Claude Code"
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell /\d+%/
+        - cell /\$\d+\.\d+/
+      - row /gpt-6\.1-sol Codex [\d,.]+[bkmBKM]+ 0% Unpriced/:
+        - cell "gpt-6.1-sol Codex":
+          - button "gpt-6.1-sol Codex"
+        - cell /[\d,.]+[bkmBKM]+/
+        - cell "0%"
+        - cell "Unpriced"
+- list:
+  - listitem: Codex No cost or limits
+  - listitem: Cursor (legacy) Tokens only

@@ -1,0 +1,42 @@
+- heading "A sub-agent failed or stopped, and its read-only pane" [level=2]
+- text: Failed
+- list:
+  - listitem:
+    - 'img "Run: Failed"'
+    - text: Check the orders index
+- text: Stopped
+- list:
+  - listitem:
+    - 'img "Run: Stopped"'
+    - text: Check the orders index
+- text: Its pane while it works
+- 'img "Run: Working"'
+- heading "Check the orders index" [level=2]
+- text: Working
+- paragraph: Find whether orders_created_at exists on the primary.
+- button "Cancel"
+- log:
+  - list:
+    - listitem:
+      - paragraph: Looking for the index in the schema.
+    - listitem:
+      - button "Ran 1 command"
+    - listitem:
+      - paragraph: It is defined in db/schema.sql but missing on the primary.
+    - listitem:
+      - button "Copy"
+- text: Its pane once it is done
+- 'img "Run: Done"'
+- heading "Check the orders index" [level=2]
+- text: Done
+- button "Ask main agent about this"
+- log:
+  - list:
+    - listitem:
+      - paragraph: Looking for the index in the schema.
+    - listitem:
+      - button "Ran 1 command"
+    - listitem:
+      - paragraph: It is defined in db/schema.sql but missing on the primary.
+    - listitem:
+      - button "Copy"

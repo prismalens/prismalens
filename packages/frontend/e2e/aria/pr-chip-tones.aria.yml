@@ -1,0 +1,10 @@
+- 'heading "PR chip: every tone, then the stand-in before the PR is read" [level=2]'
+- 'button /PR #\d+, Ready, 6 of 6 checks passing\. Open it/': "/Ready #\\d+ 6\\/6 checks/"
+- 'button /PR #\d+, Open, 4 of 6 checks passing · 2 running\. Open it/': "/Open #\\d+ 4\\/6 checks · 2 running/"
+- 'button /PR #\d+, Draft\. Open it/': "/Draft #\\d+/"
+- 'button /PR #\d+, Needs attention, 6 of 6 checks passing\. Open it/': "/Needs attention #\\d+ 6\\/6 checks/"
+- 'button /PR #\d+, Failing, 7 of 9 checks passing · 1 failing · 1 running\. Open it/': "/Failing #\\d+ 7\\/9 checks · 1 failing · 1 running/"
+- 'button /PR #\d+, Merged, 6 of 6 checks passing\. Open it/': "/Merged #\\d+ 6\\/6 checks/"
+- 'button /PR #\d+, Closed\. Open it/': "/Closed #\\d+/"
+- 'button /PR #\d+, Unknown\. Open it/': "/Unknown #\\d+/"
+- 'button /PR #\d+, Open\. Open it/': "/Open #\\d+/"

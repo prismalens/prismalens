@@ -1,0 +1,9 @@
+- text: "Edit: conversation only Rewind conversation and send the edit?"
+- list:
+  - listitem: Folds 2 turns after this message. You can show or restore them.
+  - listitem: checkout-api works in your own checkout, so its files stay
+  - listitem: "Stays: the PR comment it posted"
+  - listitem: "A new session starts with the conversation up to this message. It can't cut the session: the turn before ended in a tool call."
+- paragraph: If an editor or process saves a file after its final safety check but before rewind, Undo, or Restore overwrites or deletes it, that save may be lost and may not be in the backup.
+- paragraph: Undo and Restore may normalize mixed or noncanonical line endings to the checkout format; they do not promise byte-for-byte recovery.
+- text: Cancel · Rewind conversation and send

@@ -1,0 +1,5 @@
+- text: "/Failed: Request timed out after \\d+ ms/"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: Claude Code answered \"Request timed out after \\d+ ms\"\\./"

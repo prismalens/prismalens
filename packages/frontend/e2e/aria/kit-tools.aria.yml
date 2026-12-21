@@ -1,0 +1,28 @@
+- 'heading "Kit: tool lines" [level=2]'
+- text: Lines, collapsed Read src/orders/query.ts
+- button /Ran kubectl logs checkout-\d+-0 --tail=\d+/
+- text: "/Opened PR #\\d+ Running pnpm test --filter orders/"
+- 'button "Failed Ran pnpm test exit 1: 1 test failed"':
+  - img "Failed"
+  - text: ""
+- text: "Help is opt-in: a ? that opens one line Notify me with"
+- button "About notify me with"
+- text: "After a response: Copy, Copy as text and Fork, quiet"
+- paragraph: /The pool sizing is the likely cause; v2\.\d+\.\d+ set it to 5\./
+- button "Copy"
+- button "Fork from here"
+- text: "Right-click a message: copies, Quote, Ask in a new thread, Fork"
+- button "Message actions" [expanded]
+- text: "Selected text: the bar's rows; right-click adds Copy"
+- button "Selection actions" [expanded]
+- text: A line, opened
+- button /Ran kubectl logs checkout-\d+-0 --tail=\d+/ [expanded]
+- text: /\d+-\d+-12T08:\d+:00Z level=error svc=checkout msg="pool exhausted" \d+-\d+-12T08:\d+:00Z level=info svc=checkout msg="retry 1"/
+- button "Wrap lines"
+- button "Copy output"
+- text: Consecutive actions, folded and opened
+- button "Ran 1 command, read 1 file, searched 1 pattern, edited 1 file"
+- button "Ran 1 command, read 1 file, searched 1 pattern, edited 1 file" [expanded]
+- text: Read src/orders/query.ts
+- button /Ran kubectl logs checkout-\d+-0 --tail=\d+/
+- text: Searched DB_POOL_SIZE Edited deploy/checkout.yaml

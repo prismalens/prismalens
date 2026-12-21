@@ -1,0 +1,14 @@
+- heading "A report draft under the agent's words, and its lines" [level=2]
+- text: The draft as the agent wrote it, folded
+- log:
+  - list:
+    - listitem:
+      - paragraph: Here is the report.
+      - group: Report draft as the agent wrote it
+    - listitem:
+      - button "Copy"
+- text: Drafted, and cut off
+- log:
+  - list:
+    - listitem: Report drafted
+    - listitem: Report draft cut off

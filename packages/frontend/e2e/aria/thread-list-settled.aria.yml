@@ -1,0 +1,322 @@
+- heading "Thread list, Settled open, a started thread selected" [level=2]
+- region "Needs you":
+  - heading "Needs you 8" [level=2]
+  - link /Question [\d,.]+[bkmBKM]+ Run the suit e \d+ times Run it with the race detector on\? Started by Flaky test in payments Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000012
+    - img "Question"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Started by Flaky test in payments"
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/payments Approval needed [\d,.]+[bkmBKM]+ Restart the checkout pods kubectl rollout restart deploy\/checkout -n prod Started by Checkout \d+[hmsp]+ after deploy Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000002
+    - img "Project acme/payments"
+    - img "Approval needed"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/payments Question [\d,.]+[bkmBKM]+ Which commit changed maxIdle\? Which commit changed maxIdle\? Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000006
+    - img "Project acme/payments"
+    - img "Question"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/checkout Approval needed [\d,.]+[bkmBKM]+ Rotate the staging secrets vault kv put secret\/staging\/api key=@new-key\.txt Branch fix\/checkout-pool-size Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000021
+    - img "Project acme/checkout"
+    - img "Approval needed"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Branch fix/checkout-pool-size": fix/checko…pool-size
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Project acme\/checkout Blocked [\d,.]+[bkmBKM]+ Investigate latency regression Automatic updates paused: daily ceiling Branch feat\/orders-index-restore-concurrently Codex · gpt-6\.1/':
+    - /url: /threads/00000000-0000-4000-8000-000000000025
+    - img "Project acme/checkout"
+    - img "Blocked"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
+    - img "Codex · gpt-6.1"
+  - link /Project acme\/checkout Blocked [\d,.]+[bkmBKM]+ Upgrade the API client API key rejected Started by Nightly dependency upgrade Branch agent\/flaky-payments-retry Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000017
+    - img "Project acme/checkout"
+    - img "Blocked"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Started by Nightly dependency upgrade"
+    - img "Branch agent/flaky-payments-retry": agent/flak…nts-retry
+    - img "Claude Code · claude-opus-5-5"
+  - button "Update key"
+  - link /Project acme\/checkout Failed [\d,.]+[bkmBKM]+ Rerun under load The load generator exited with code \d+ Started by Flaky test in payments Branch feat\/orders-index-restore-concurrently Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000013
+    - img "Project acme/checkout"
+    - img "Failed"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Started by Flaky test in payments"
+    - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/checkout Blocked [\d,.]+[bkmBKM]+ Raise the checkout timeout No disk space left for its worktree Branch agent\/flaky-payments-retry Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000041
+    - img "Project acme/checkout"
+    - img "Blocked"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Branch agent/flaky-payments-retry": agent/flak…nts-retry
+    - img "Claude Code · claude-opus-5-5"
+  - button "Free space"
+- region "Pinned":
+  - heading "Pinned" [level=2]
+  - link /Project booklogr\/api Done [\d,.]+[bkmBKM]+ Flaky test in payments Branch agent\/flaky-payments-retry Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000011
+    - img "Project booklogr/api"
+    - img "Done"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Branch agent/flaky-payments-retry": agent/flak…nts-retry
+    - img "Claude Code · claude-opus-5-5"
+- region "Threads":
+  - heading "Threads" [level=2]
+  - 'link /Project booklogr\/api Working [\d,.]+[bkmBKM]+ Bisect the deploy Started by Checkout \d+[hmsp]+ after deploy Branch fix\/checkout-pool-size 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
+    - /url: /threads/00000000-0000-4000-8000-000000000003
+    - img "Project booklogr/api"
+    - img "Working"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - img "Branch fix/checkout-pool-size": fix/checko…pool-size
+    - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Working [\d,.]+[bkmBKM]+ Write the upgrade notes 2 PRs, newest #\d+, checks failing Codex · gpt-6\.1/':
+    - /url: /threads/00000000-0000-4000-8000-000000000020
+    - img "Working"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
+    - img "Codex · gpt-6.1"
+  - 'link /Project acme\/payments Working [\d,.]+[bkmBKM]+ Why is the build cache cold\? 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
+    - /url: /threads/00000000-0000-4000-8000-000000000022
+    - img "Project acme/payments"
+    - img "Working"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Project acme\/payments Working [\d,.]+[bkmBKM]+ Run the t ype checks Started by Nightly dependency upgrade 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
+    - /url: /threads/00000000-0000-4000-8000-000000000018
+    - img "Project acme/payments"
+    - img "Working"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Started by Nightly dependency upgrade"
+    - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Project acme\/checkout Working [\d,.]+[bkmBKM]+ Checkout \d+[hmsp]+ after deploy Branch feat\/orders-index-restore-concurrently 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
+    - /url: /threads/00000000-0000-4000-8000-000000000001
+    - img "Project acme/checkout"
+    - img "Working"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
+    - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Working [\d,.]+[bkmBKM]+ Check replica lag Started by Checkout \d+[hmsp]+ after deploy Working, quiet for \d+ min 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
+    - /url: /threads/00000000-0000-4000-8000-000000000004
+    - img "Working"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - img /Working, quiet for \d+ min/: /[\d,.]+[bkmBKM]+/
+    - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Project booklogr\/api Waiting [\d,.]+[bkmBKM]+ Release n otes draft Wakes in \d+[hmsp]+ Branch feat\/orders-index-restore-concurrently Pull request #\d+, draft Claude Code · claude-opus-5-5/':
+    - /url: /threads/00000000-0000-4000-8000-000000000019
+    - img "Project booklogr/api"
+    - img "Waiting"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Wakes in \d+[hmsp]+/
+    - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
+    - 'img /Pull request #\d+, draft/'
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Limited in [\d,.]+[bkmBKM]+ Nightly dependen cy upgrade Resumes in [\d,.]+[bkmBKM]+ Pull request #\d+, draft Claude Code · claude-opus-5-5/':
+    - /url: /threads/00000000-0000-4000-8000-000000000016
+    - img "Limited"
+    - time: /in [\d,.]+[bkmBKM]+/
+    - text: ""
+    - 'img /Pull request #\d+, draft/'
+    - img "Claude Code · claude-opus-5-5"
+  - link /Failed [\d,.]+[bkmBKM]+ Profile the search endpoint The profiler could not attach Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000024
+    - img "Failed"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project booklogr\/api Done [\d,.]+[bkmBKM]+ Docs cleanup Branch agent\/flaky-payments-retry Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000023
+    - img "Project booklogr/api"
+    - img "Done"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Branch agent/flaky-payments-retry": agent/flak…nts-retry
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/payments Done \d+[hmsp]+ Plan step 1 Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000026
+    - img "Project acme/payments"
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project booklogr\/api Done \d+[hmsp]+ Plan step 2 Branch fix\/checkout-pool-size Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000027
+    - img "Project booklogr/api"
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Branch fix/checkout-pool-size": fix/checko…pool-size
+    - img "Claude Code · claude-opus-5-5"
+  - link /Done \d+[hmsp]+ Plan step 3 Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000028
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/checkout Done \d+[hmsp]+ Plan step 4 Branch agent\/flaky-payments-retry Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000029
+    - img "Project acme/checkout"
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Branch agent/flaky-payments-retry": agent/flak…nts-retry
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/payments Done \d+[hmsp]+ Plan step 5 Codex · gpt-6\.1/:
+    - /url: /threads/00000000-0000-4000-8000-000000000030
+    - img "Project acme/payments"
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Codex · gpt-6.1"
+  - link /Project booklogr\/api Done \d+[hmsp]+ Plan step 6 Branch feat\/orders-index-restore-concurrently Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000031
+    - img "Project booklogr/api"
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
+    - img "Claude Code · claude-opus-5-5"
+  - link /Done \d+[hmsp]+ Plan step 7 Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000032
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/checkout Done \d+[hmsp]+ Plan step 8 Branch fix\/checkout-pool-size Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000033
+    - img "Project acme/checkout"
+    - img "Done"
+    - time: /\d+[hmsp]+/
+    - text: ""
+    - img "Branch fix/checkout-pool-size": fix/checko…pool-size
+    - img "Claude Code · claude-opus-5-5"
+  - 'link /Project acme\/checkout Waiting [\d,.]+[bkmBKM]+ Draft the rollback PR Started by Checkout \d+[hmsp]+ after deploy Watching PR #\d+ checks Branch agent\/flaky-payments-retry Pull request #\d+, checks failing Codex · gpt-6\.1/':
+    - /url: /threads/00000000-0000-4000-8000-000000000005
+    - img "Project acme/checkout"
+    - img "Waiting"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - 'img /Watching PR #\d+ checks/'
+    - img "Branch agent/flaky-payments-retry": agent/flak…nts-retry
+    - 'img /Pull request #\d+, checks failing/'
+    - img "Codex · gpt-6.1"
+  - link /Project booklogr\/api Done [\d,.]+[bkmBKM]+ Summarise the timeline Started by Checkout \d+[hmsp]+ after deploy Branch feat\/orders-index-restore-concurrently Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000007
+    - img "Project booklogr/api"
+    - img "Done"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project booklogr\/api Waiting [\d,.]+[bkmBKM]+ Retry after the cache warms Started by Flaky test in payments Wakes in [\d,.]+[bkmBKM]+ Branch fix\/checkout-pool-size Codex · gpt-6\.1/:
+    - /url: /threads/00000000-0000-4000-8000-000000000015
+    - img "Project booklogr/api"
+    - img "Waiting"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Started by Flaky test in payments"
+    - img /Wakes in [\d,.]+[bkmBKM]+/
+    - img "Branch fix/checkout-pool-size": fix/checko…pool-size
+    - img "Codex · gpt-6.1"
+  - link /Project acme\/payments Waiting [\d,.]+[bkmBKM]+ Watch the nightly run Started by Flaky test in payments Every \d+ minutes, next in [\d,.]+[bkmBKM]+ Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000014
+    - img "Project acme/payments"
+    - img "Waiting"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img "Started by Flaky test in payments"
+    - img /Every \d+ minutes, next in [\d,.]+[bkmBKM]+/
+    - img "Claude Code · claude-opus-5-5"
+  - link /Done [\d,.]+[bkmBKM]+ Collect error samples 1 Started by Checkout \d+[hmsp]+ after deploy Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000008
+    - img "Done"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/checkout Done [\d,.]+[bkmBKM]+ Collect error samples 2 Started by Checkout \d+[hmsp]+ after deploy Branch fix\/checkout-pool-size Claude Code · claude-opus-5-5/:
+    - /url: /threads/00000000-0000-4000-8000-000000000009
+    - img "Project acme/checkout"
+    - img "Done"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - img "Branch fix/checkout-pool-size": fix/checko…pool-size
+    - img "Claude Code · claude-opus-5-5"
+  - link /Project acme\/payments Done [\d,.]+[bkmBKM]+ Collect error samples 3 Started by Checkout \d+[hmsp]+ after deploy Codex · gpt-6\.1/:
+    - /url: /threads/00000000-0000-4000-8000-000000000010
+    - img "Project acme/payments"
+    - img "Done"
+    - time: /[\d,.]+[bkmBKM]+/
+    - text: ""
+    - img /Started by Checkout \d+[hmsp]+ after deploy/
+    - img "Codex · gpt-6.1"
+- region "Settled":
+  - button "Settled 7" [expanded]
+  - 'link "Project acme/payments, Old: hous ekeeping 1 Done 2d"':
+    - /url: /threads/00000000-0000-4000-8000-000000000034
+    - text: ""
+    - img "Done"
+    - time: 2d
+  - 'link "Project booklogr/api, Old: hous ekeeping 2 Done 3d"':
+    - /url: /threads/00000000-0000-4000-8000-000000000035
+    - text: ""
+    - img "Done"
+    - time: 3d
+  - 'link "Old: hous ekeeping 3 Done 4d"':
+    - /url: /threads/00000000-0000-4000-8000-000000000036
+    - text: ""
+    - img "Done"
+    - time: 4d
+  - 'link "Project acme/checkout, Old: hous ekeeping 4 Done 4d"':
+    - /url: /threads/00000000-0000-4000-8000-000000000037
+    - text: ""
+    - img "Done"
+    - time: 4d
+  - 'link "Project acme/payments, Old: hous ekeeping 5 Done 5d"':
+    - /url: /threads/00000000-0000-4000-8000-000000000038
+    - text: ""
+    - img "Done"
+    - time: 5d
+  - 'link "Project booklogr/api, Old: hous ekeeping 6 Done 5d"':
+    - /url: /threads/00000000-0000-4000-8000-000000000039
+    - text: ""
+    - img "Done"
+    - time: 5d
+  - 'link "Old: hous ekeeping 7 Done 6d"':
+    - /url: /threads/00000000-0000-4000-8000-000000000040
+    - text: ""
+    - img "Done"
+    - time: 6d

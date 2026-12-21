@@ -1,0 +1,5 @@
+- text: Failed with no reason
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: The agent's session ended without giving a reason\\. Retry runs it again from here\\./"

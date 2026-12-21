@@ -1,0 +1,6 @@
+- text: Consecutive actions, folded and opened
+- button "Ran 1 command, read 1 file, searched 1 pattern, edited 1 file"
+- button "Ran 1 command, read 1 file, searched 1 pattern, edited 1 file" [expanded]
+- text: Read src/orders/query.ts
+- button /Ran kubectl logs checkout-\d+-0 --tail=\d+/
+- text: Searched DB_POOL_SIZE Edited deploy/checkout.yaml

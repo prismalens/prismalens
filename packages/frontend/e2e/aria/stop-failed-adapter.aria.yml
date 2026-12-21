@@ -1,0 +1,5 @@
+- text: "Failed turn: an adapter on PATH speaks another ACP protocol"
+- region "Turn failed":
+  - text: Failed Claude Code's ACP adapter at /usr/local/bin/claude-code-acp (0.9.1) uses protocol 2; this PrismaLens supports 1. Update or remove that adapter to use the one PrismaLens ships.
+  - link "Agent settings":
+    - /url: /settings?tab=agent&agent=claude-code

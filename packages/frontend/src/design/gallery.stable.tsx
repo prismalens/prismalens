@@ -45,16 +45,15 @@ const refused = (reason: string) => ({
 	}),
 });
 
-const pair = (
-	id: string,
-	title: string,
-	token: string,
-	redeem: { isError: boolean; error: Error | null },
-	operatorReason?: string,
-): GallerySection => ({
-	id,
-	title,
-	render: () => (
+// Returns only the render: each section names its id as a literal, the one the registry reads.
+const pair =
+	(
+		id: string,
+		token: string,
+		redeem: { isError: boolean; error: Error | null },
+		operatorReason?: string,
+	): GallerySection["render"] =>
+	() => (
 		// PairView paints a fixed full-page shell; a transformed box keeps it in its card.
 		<div
 			className="relative h-[420px] overflow-hidden [transform:translateZ(0)]"
@@ -62,8 +61,7 @@ const pair = (
 		>
 			<PairView token={token} operatorReason={operatorReason} redeem={redeem} />
 		</div>
-	),
-});
+	);
 
 // --- Welcome --------------------------------------------------------------
 
@@ -320,16 +318,44 @@ const access = (p: Partial<GitAccess>): GitAccess => ({
 });
 
 export const stableGallery: GallerySection[] = [
-	pair("pair-pairing", "Pair: redeeming a link", "fixture-token", idle),
-	pair("pair-nothing", "Pair: opened with no link", "", idle),
-	pair("pair-revoked", "Pair: this device was revoked", "", idle, "revoked"),
-	pair("pair-used", "Pair: the link was used", "t", refused("used")),
-	pair("pair-expired", "Pair: the link expired", "t", refused("expired")),
-	pair("pair-invalid", "Pair: the link is not valid", "t", refused("invalid")),
-	pair("pair-error", "Pair: the server failed", "t", {
-		isError: true,
-		error: new Error("PrismaLens is not answering."),
-	}),
+	{
+		id: "pair-pairing",
+		title: "Pair: redeeming a link",
+		render: pair("pair-pairing", "fixture-token", idle),
+	},
+	{
+		id: "pair-nothing",
+		title: "Pair: opened with no link",
+		render: pair("pair-nothing", "", idle),
+	},
+	{
+		id: "pair-revoked",
+		title: "Pair: this device was revoked",
+		render: pair("pair-revoked", "", idle, "revoked"),
+	},
+	{
+		id: "pair-used",
+		title: "Pair: the link was used",
+		render: pair("pair-used", "t", refused("used")),
+	},
+	{
+		id: "pair-expired",
+		title: "Pair: the link expired",
+		render: pair("pair-expired", "t", refused("expired")),
+	},
+	{
+		id: "pair-invalid",
+		title: "Pair: the link is not valid",
+		render: pair("pair-invalid", "t", refused("invalid")),
+	},
+	{
+		id: "pair-error",
+		title: "Pair: the server failed",
+		render: pair("pair-error", "t", {
+			isError: true,
+			error: new Error("PrismaLens is not answering."),
+		}),
+	},
 	{
 		id: "welcome-timed-out",
 		title: "Welcome: the scan ran out of time, nothing found",

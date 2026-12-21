@@ -1,0 +1,21 @@
+- heading "Markdown in the box, styled as typed" [level=2]
+- textbox "Composer example":
+  - paragraph: "Why does **checkout** time out? The pool is set in `db.ts`:"
+  - paragraph
+  - paragraph: "```ts"
+  - paragraph: "export const pool = createPool({ max: 5 });"
+  - paragraph: "```"
+  - paragraph
+  - paragraph: "- check _p99_ on [the dashboard](https://example.com/d/orders)"
+  - paragraph: "/- then ~~restart~~ raise `max` to \\d+/"
+- textbox "Composer example":
+  - paragraph:
+    - text: the p99 jumps here
+    - 'button "grafana.png: details"'
+    - text: /PNG, \d+ KB/
+    - button "Remove grafana.png"
+    - text: right after this deploy
+    - 'button "deploy.diff: details"'
+    - text: DIFF, 1 KB
+    - button "Remove deploy.diff"
+    - text: ", so compare the two"

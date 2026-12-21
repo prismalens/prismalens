@@ -1,0 +1,31 @@
+- 'heading "The panel frame: one pane, a view in its place, two tiled, loading" [level=2]'
+- text: "One pane: its name as the title, New tab beside Close"
+- heading "Changes" [level=2]
+- button "New tab"
+- button "Close panel"
+- region "Changes":
+  - paragraph: The diff
+- text: A sub-agent's view in place of the tabs
+- heading "Sub-agent" [level=2]
+- button "Close panel"
+- region "Sub-agent":
+  - paragraph: "/Read the pool settings: \\d+ steps/"
+- text: Two panes tiled, the lower one flagged
+- tablist "Panes":
+  - tab "Changes" [selected]
+  - tab "Files 2"
+- button "Close panel"
+- tabpanel "Changes":
+  - paragraph: The diff
+  - separator "Resize panes"
+  - region "Terminal":
+    - heading "Terminal" [level=3]
+    - button "Close Terminal"
+    - paragraph: $ pnpm test
+- text: A pane while it loads
+- tablist "Panes":
+  - tab "Details"
+  - tab "Files" [selected]
+- button "Close panel"
+- tabpanel "Files":
+  - status "Loading"

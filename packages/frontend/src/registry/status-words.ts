@@ -29,3 +29,55 @@ export const STATUS_WORDS: Readonly<Record<string, string>> = {
 export function unlisted(words: readonly string[]): string[] {
 	return [...new Set(words)].filter((w) => !Object.hasOwn(STATUS_WORDS, w));
 }
+
+/** A status word a caller overrode ("Failed: the agent exited") leads with its status: that part. */
+export const leadWord = (text: string): string =>
+	text.split(/[:,]\s/, 1)[0].trim();
+
+/**
+ * Words the kit Status draws today for other things (a PR, a check, a schedule run, a tab):
+ * not thread statuses, and owed a ruling on whether they join the list or get their own (#1101).
+ * The list only shrinks: `drift` fails a word here that nothing draws.
+ */
+export const STATUS_WORDS_OWED: readonly string[] = [
+	"Agent is using this tab",
+	"Branch is in a fork",
+	"Closed",
+	"Draft",
+	"Failing",
+	"Has a thread",
+	"Merged",
+	"Missed",
+	"Missed 3 runs",
+	"Missed many runs",
+	"Needs attention",
+	"Needs you",
+	"Not started",
+	"Nothing wrong found",
+	"Open",
+	"Paused",
+	"Ran late at 00:20 after sleep",
+	"Ready",
+	"Removes a check",
+	"Running now",
+	"Skipped",
+	"Skipped and paused",
+	"Tests failed (2 of 38)",
+	"Tests passed",
+	"Tests passed (38)",
+	"Two flaky tests in checkout; opened a fix.",
+	"Unknown",
+	"Usage limit",
+	"Waiting to start",
+];
+
+/** Drawn words neither listed nor owed, and owed words nothing drew. */
+export function drift(
+	words: readonly string[],
+	owed: readonly string[] = STATUS_WORDS_OWED,
+): { unlisted: string[]; staleOwed: string[] } {
+	return {
+		unlisted: unlisted(words).filter((w) => !owed.includes(w)),
+		staleOwed: owed.filter((w) => !words.includes(w)),
+	};
+}

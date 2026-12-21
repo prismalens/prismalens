@@ -1,0 +1,5 @@
+- text: No other thread
+- combobox [expanded]
+- listbox "Suggestions":
+  - group:
+    - option "New thread" [selected]

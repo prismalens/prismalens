@@ -1,0 +1,5 @@
+- heading "A thread that is not there" [level=2]
+- text: "Deleted or never existed: the way home"
+- paragraph: No thread here.
+- link "Back home":
+  - /url: /

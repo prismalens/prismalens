@@ -198,9 +198,13 @@ export function Status({
 				)}
 			</span>
 			{showWord ? (
-				<span className={cn("truncate font-medium", s.text)}>{text}</span>
+				<span className={cn("truncate font-medium", s.text)} data-status-word>
+					{text}
+				</span>
 			) : (
-				<span className="sr-only">{text}</span>
+				<span className="sr-only" data-status-word>
+					{text}
+				</span>
 			)}
 		</span>
 	);

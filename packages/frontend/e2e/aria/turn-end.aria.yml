@@ -1,0 +1,7 @@
+- heading "Turn summary and changed-files card" [level=2]
+- list:
+  - listitem:
+    - paragraph: "Ran 2 commands. PrismaLens: started 2 threads, watched 1 PR."
+    - button "Changed 2 files"
+    - button /\+\d+ −4/
+    - text: No tests run

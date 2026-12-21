@@ -1,0 +1,9 @@
+- 'heading /Quote in another thread: New thread, then any thread \(#\d+\)/ [level=2]'
+- combobox [expanded]
+- listbox "Suggestions":
+  - group:
+    - option "New thread" [selected]
+  - group "Threads":
+    - option "Checkout p99 after deploy"
+    - option "Pool size review"
+    - option /Payments \d+[hmsp]+/

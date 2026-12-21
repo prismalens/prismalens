@@ -1,0 +1,29 @@
+- 'heading "Browser pane: the agent acting, between actions, the user in control, no engine, a page loading, and a script''s ask" [level=2]'
+- text: Agent is using this tab Clicked "Save note"
+- button "Take control"
+- 'application "Page: Checkout latency"'
+- text: Agent is using this tab Went to grafana.example.com/d/checkout
+- button "Take control"
+- 'application "Page: Checkout latency"'
+- text: You have control
+- button "Hand back"
+- 'application "Page: Checkout latency"'
+- paragraph:
+  - text: Only the host can watch
+  - button "About only the host can watch"
+- paragraph:
+  - text: No browser engine found
+  - button "About no browser engine found"
+- text: Agent is using this tab
+- button "Take control"
+- paragraph: Loading the page
+- region "Claude Code asks":
+  - paragraph: Run a script on the page
+  - button "Reply instead"
+  - 'img "Reach: Other action"'
+  - code: "{ \"script\": \"() => [...document.querySelectorAll('.panel-title')].map((e) => e.textContent)\" }"
+  - paragraph: Asked because the agent's own mode asks first.
+  - button "Allow once"
+  - button "Deny"
+  - button "Deny with a reason"
+  - button "Skip"

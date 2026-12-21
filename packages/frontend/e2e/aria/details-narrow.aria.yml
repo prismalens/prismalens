@@ -1,0 +1,4 @@
+- text: "A narrow area: the card is a button"
+- paragraph: The orders list query lost its index in the last migration.
+- paragraph: "/I restored it and opened #\\d+; unit tests fail on one timing assertion\\./"
+- button "Details"

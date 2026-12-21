@@ -1,0 +1,7 @@
+- paragraph: Two done, one under way, two to go
+- list:
+  - listitem: Read the pool settings in db.ts
+  - listitem: Compare p99 before and after d37d888
+  - listitem: Restore the orders index the list query lost, with a migration that builds it concurrently so checkout keeps writing
+  - listitem: Run the checkout e2e
+  - listitem: Open a PR

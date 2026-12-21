@@ -1,0 +1,6 @@
+- text: "Failed: No disk space left to check out the worktree (needs 1.2 GB)"
+- log:
+  - list:
+    - listitem:
+      - paragraph: "/Failed at \\d+:\\d+: There was no disk space left for the thread's worktree, so the agent never started\\. Free some space, then send the message again\\./"
+      - group: What PrismaLens recorded

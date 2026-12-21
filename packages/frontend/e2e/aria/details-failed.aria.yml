@@ -1,0 +1,10 @@
+- 'heading "Details: the context, threads and steps reads failed" [level=2]'
+- alert:
+  - text: Details didn't load
+  - button "Retry"
+- alert:
+  - text: Threads didn't load
+  - button "Retry"
+- alert:
+  - text: Steps didn't load
+  - button "Retry"

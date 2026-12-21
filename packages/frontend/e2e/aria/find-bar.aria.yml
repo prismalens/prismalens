@@ -1,0 +1,91 @@
+- 'heading "Find in thread: each state of the bar" [level=2]'
+- text: "/Hits: the third of \\d+/"
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - text: /3\/\d+/
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match"
+  - button "Next match"
+  - button "Close find"
+- text: Counted, no move yet; Match case on, Tools only
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - text: /…\/\d+/
+  - group "Find in":
+    - button "All"
+    - button "Mine"
+    - button "Agent"
+    - button "Tools" [pressed]
+  - button "Match case" [pressed]
+  - button "Previous match"
+  - button "Next match"
+  - button "Close find"
+- text: Counting, nothing found yet
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - text: Counting…
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match" [disabled]
+  - button "Next match" [disabled]
+  - button "Close find"
+- text: Counting, the first page in
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - text: /1\/\d+/
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match"
+  - button "Next match"
+  - button "Close find"
+- text: No match
+- search "Find in thread":
+  - searchbox "Find in thread": zzz
+  - text: 0/0
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match" [disabled]
+  - button "Next match" [disabled]
+  - button "Close find"
+- text: "The search failed: Retry"
+- search "Find in thread":
+  - searchbox "Find in thread": orders_created_at
+  - button "Retry"
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match" [disabled]
+  - button "Next match" [disabled]
+  - button "Close find"
+- text: Opened, nothing typed
+- search "Find in thread":
+  - searchbox "Find in thread"
+  - group "Find in":
+    - button "All" [pressed]
+    - button "Mine"
+    - button "Agent"
+    - button "Tools"
+  - button "Match case"
+  - button "Previous match" [disabled]
+  - button "Next match" [disabled]
+  - button "Close find"
