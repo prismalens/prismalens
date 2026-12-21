@@ -1483,10 +1483,10 @@ export function deriveTranscript(
 				// A carried message is drawn by its card; its queued copy must not redraw it at the tail.
 				if (event.messageId) queued.delete(event.messageId);
 				// Another thread's brief opens this one: it stays the opening message, whose row names the starter.
-				const opening =
+				const isFirst =
 					!sawAgent && operators.length === 0 && !prior?.operators;
 				const fromThread =
-					opening && event.origin ? null : threadDelivery(event);
+					isFirst && event.origin ? null : threadDelivery(event);
 				if (
 					(event.messageId && carried.has(event.messageId)) ||
 					(fromThread && carriedText.has(fromThread.text))
