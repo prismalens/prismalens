@@ -345,11 +345,31 @@ describe("changing a project's repositories", () => {
 		});
 		await p.addFolder("/elsewhere/notes");
 		await until(() =>
-			expect(p.container.querySelector('[role="alert"]')?.textContent).toBe(
+			expect(p.at("add-project-error")?.textContent).toBe(
 				"That folder is not a Git repository.",
 			),
 		);
 		expect(p.labels()).toEqual(["api", "lib", "old"]);
+	});
+
+	it("clears a refused add's message once a removal goes through", async () => {
+		const p = await members({
+			refusal: "That folder is not a Git repository.",
+		});
+		await p.addFolder("/elsewhere/notes");
+		await until(() =>
+			expect(p.at("add-project-error")?.textContent).toBe(
+				"That folder is not a Git repository.",
+			),
+		);
+		await p.click(
+			Array.from(document.body.querySelectorAll("button")).find(
+				(b) => b.textContent === "Cancel",
+			),
+		);
+		await p.click(p.removeButtons()[0]);
+		await until(() => expect(p.labels()).toEqual(["api", "old"]));
+		expect(p.container.querySelector('[role="alert"]')).toBeNull();
 	});
 
 	it("offers no Add folder and no Remove to a client that cannot edit", async () => {

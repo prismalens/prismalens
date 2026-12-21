@@ -17,6 +17,7 @@ import {
 	useProjectSettings,
 } from "@/lib/api/hooks/use-project-settings-orpc";
 import { useRead } from "@/lib/api/read";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { BrowseButton } from "./AddProjectDialog";
 
 /** The Git repositories in the project's folder, looked for again while the page is open. */
@@ -34,11 +35,20 @@ export function ProjectRepositories({
 		kind !== "remote" && !!settings.data?.canEdit,
 	);
 	const { add, remove } = useProjectMembers();
+	// Each action clears the other's message, so what shows is about the last one.
 	const edit = {
-		add: (path: string) => add.mutate({ id, path }),
-		remove: (memberId: string) => remove.mutate({ id, memberId }),
+		add: (path: string) => {
+			remove.reset();
+			add.reset();
+			return add.mutateAsync({ id, path });
+		},
+		remove: (memberId: string) => {
+			add.reset();
+			remove.mutate({ id, memberId });
+		},
 		pending: add.isPending || remove.isPending,
-		error: add.error ?? remove.error,
+		addError: add.error ? getErrorMessage(add.error) : null,
+		error: remove.error,
 	};
 	if (kind === "remote") return null;
 	return (
@@ -69,9 +79,11 @@ export function RepositoryList({
 	members: readonly ProjectMember[];
 	/** Absent where this device can't change them. */
 	edit?: {
-		add: (path: string) => void;
+		/** Its promise keeps Add folder's dialog open, with the refusal shown there. */
+		add: (path: string) => Promise<unknown>;
 		remove: (memberId: string) => void;
 		pending: boolean;
+		addError: string | null;
 		error: Error | null;
 	};
 	plain: boolean;
@@ -90,6 +102,8 @@ export function RepositoryList({
 						folderOnly
 						label="Add folder"
 						disabled={edit.pending}
+						pending={edit.pending}
+						error={edit.addError}
 						onPick={edit.add}
 						testId="project-add-folder"
 					/>

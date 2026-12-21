@@ -75,7 +75,13 @@ export const projectsGallery: GallerySection[] = [
 				<RepositoryList
 					plain
 					partial
-					edit={{ add: noop, remove: noop, pending: false, error: null }}
+					edit={{
+						add: async () => {},
+						remove: noop,
+						pending: false,
+						addError: null,
+						error: null,
+					}}
 					members={[
 						member(1, "shop/api"),
 						member(2, "billing/api"),

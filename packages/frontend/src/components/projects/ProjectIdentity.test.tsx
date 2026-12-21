@@ -39,6 +39,7 @@ async function identity({
 	sourceKind = "folder" as "folder" | "url",
 	gone = false,
 	refusal = null as string | null,
+	hold = null as Promise<void> | null,
 } = {}) {
 	const renamed: unknown[] = [];
 	const opened: string[] = [];
@@ -54,8 +55,9 @@ async function identity({
 					scopes: host ? ["admin:access"] : [],
 					reason: null,
 				},
-				"projectSettings.rename": ({ params, body }: ApiRequest) => {
+				"projectSettings.rename": async ({ params, body }: ApiRequest) => {
 					renamed.push({ id: params.id, body });
+					await hold;
 					if (refusal) throw new Error(refusal);
 					return { name: (body as { name: string }).name };
 				},
@@ -114,6 +116,21 @@ describe("renaming a project", () => {
 		await p.click("project-setting-name-save");
 		await p.settled();
 		expect(p.renamed).toStrictEqual([{ id: ID, body: { name: "store" } }]);
+	});
+
+	it("keeps a name typed while the rename before it was saving", async () => {
+		let release = () => {};
+		const p = await identity({ hold: new Promise<void>((r) => (release = r)) });
+		await p.type("store");
+		await p.click("project-setting-name-save");
+		await until(() => expect(p.renamed).toHaveLength(1));
+		await p.type("warehouse");
+		release();
+		await p.settled();
+		expect([
+			p.input.value,
+			p.byId("project-setting-name-save")?.textContent,
+		]).toEqual(["warehouse", "Save"]);
 	});
 
 	it("keeps the typed name and shows the message when refused", async () => {

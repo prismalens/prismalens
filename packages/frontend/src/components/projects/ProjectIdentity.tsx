@@ -32,9 +32,11 @@ export function ProjectIdentity({
 	const next = name.trim();
 	const save = () => {
 		if (!next || next === project.fullName || rename.isPending) return;
+		const sent = draft;
+		// A name typed while this one saves is a new draft, not this one.
 		rename.mutate(
 			{ id: project.id, name: next },
-			{ onSuccess: () => setDraft(null) },
+			{ onSuccess: () => setDraft((now) => (now === sent ? null : now)) },
 		);
 	};
 	const openFolder = () => open.mutate({ id: project.id });
