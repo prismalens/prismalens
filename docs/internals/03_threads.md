@@ -22,7 +22,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before an agent's prompt cache expires (for agents whose registry entry says so), or when a schedule fires. A user's stop or settle ends the agent's wakes.
 
-**Every message says who sent it.** The sending code sets a typed origin, never the text, a client or an agent. One header line tells the agent when the sender isn't the user. A slash command only runs as its exact text, so it gets no header and a command job rides alone.
+**Every message says who sent it.** The sending code sets a typed origin, never the text, a client or an agent. One header line tells the agent when the sender isn't the user. A slash command only runs as its exact text, gets no header and its own turn, even in a batch.
 
 **Restarts.** A turn cut off by a backend restart resumes on its own only when it was recently active, its old agent process is gone and it isn't a crash loop.
 
