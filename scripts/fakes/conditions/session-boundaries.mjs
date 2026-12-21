@@ -115,10 +115,16 @@ async function reportCase() {
 			catchUpMinutes: 60,
 		},
 	});
-	const tick = await api(`/schedules/${schedule.id}/run`, { method: "POST" });
-	const id = tick.run.id;
-	threads.add(id);
-	await ended(id);
+	// The schedule exists only to start this run; it goes once the run ends.
+	let id;
+	try {
+		const tick = await api(`/schedules/${schedule.id}/run`, { method: "POST" });
+		id = tick.run.id;
+		threads.add(id);
+		await ended(id);
+	} finally {
+		await api(`/schedules/${schedule.id}`, { method: "DELETE" });
+	}
 	const evs = await events(api, id);
 	const first = evs.find((e) => e.kind === "session_opened");
 	check(

@@ -80,7 +80,7 @@ test("a startup link works once: a second browser opening it cannot pair", async
 	).toBeVisible({
 		timeout: 30_000,
 	});
-	expect((await page.request.get("/api/incidents")).status()).toBe(401);
+	expect((await page.request.get("/api/thread-records")).status()).toBe(401);
 	await context.close();
 });
 
@@ -111,7 +111,9 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 	const phonePage = await phone.newPage();
 	await phonePage.goto(`/pair#${token}`);
 	await expect(phonePage).toHaveURL(/\/new/, { timeout: 30_000 });
-	expect((await phonePage.request.get("/api/incidents")).status()).toBe(200);
+	expect((await phonePage.request.get("/api/thread-records")).status()).toBe(
+		200,
+	);
 
 	const mint = await phonePage.request.post("/api/pairing/links", { data: {} });
 	expect(mint.status()).toBe(403);
@@ -125,8 +127,10 @@ test("a second device pairs, cannot manage pairing, and is refused once revoked"
 
 	const revoke = await host.request.delete(`/api/pairing/devices/${other}`);
 	expect(revoke.status()).toBe(200);
-	expect((await phonePage.request.get("/api/incidents")).status()).toBe(401);
-	expect((await host.request.get("/api/incidents")).status()).toBe(200);
+	expect((await phonePage.request.get("/api/thread-records")).status()).toBe(
+		401,
+	);
+	expect((await host.request.get("/api/thread-records")).status()).toBe(200);
 	await host.close();
 	await phone.close();
 });

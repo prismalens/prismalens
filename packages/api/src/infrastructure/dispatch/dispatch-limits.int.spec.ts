@@ -151,11 +151,13 @@ async function finishedThread(harness: string) {
 	return id;
 }
 
+let incidentNo = 0;
+
 /** A pending investigation queued as an alert starts one: its job names no agent. */
 async function alertRun(title: string) {
 	const id = randomUUID();
 	const prisma = await pl.prisma();
-	const incident = await pl.api<{ id: string }>("/incidents", { method: "POST", body: { title } });
+	const incident = await prisma.incident.create({ data: { number: ++incidentNo, title } });
 	await prisma.investigation.create({
 		data: { id, incidentId: incident.id, kind: "report", status: "pending", title },
 	});

@@ -61,7 +61,7 @@ describe("OpenAPI thread route wire", () => {
 		spec = await buildOpenApiSpec([{ url: "/api", description: "test" }]);
 	});
 
-	it("documents exactly the signed contract methods and paths and keeps both unchanged routes", () => {
+	it("documents exactly the signed contract methods and paths, keeps /restart and documents no /investigations or /incidents route", () => {
 		const paths = spec.paths ?? {};
 		const methods = ["get", "post", "patch", "delete", "put", "head", "options", "trace"] as const;
 		const moved = Object.entries(paths).flatMap(([path, operations]) => {

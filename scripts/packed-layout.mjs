@@ -77,7 +77,8 @@ async function main(
 
 	const from = Date.now();
 	const app = await guard.adopt(
-		await openPackedTarget({ ...config, tgz, env }, log),
+		// The report starts from a schedule, which only the owner creates.
+		await openPackedTarget({ ...config, tgz, env, operator: true }, log),
 	);
 	const home = /** @type {string} */ (app.workspace);
 	const marker = { version: tarballVersion(tgz), from, to: Date.now() };
