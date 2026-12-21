@@ -78,6 +78,18 @@ describe("OpenCode at supervised asks before the user's own MCP tools", () => {
 		]).toEqual(["allow", "deny", "ask"]);
 	});
 
+	it("keeps a home allow for a tool outside both project patterns", () => {
+		const files = {
+			...jira({ permission: { "*_delete": "deny", "other_*": "allow" } }),
+			"repo/opencode.json": { permission: { "*remove*": "deny", "jira_*": "ask" } },
+		};
+		expect([
+			verdict({ files }, "build", "other_delete"),
+			verdict({ files }, "build", "other_remove"),
+			verdict({ files }, "build", "jira_delete"),
+		]).toEqual(["allow", "deny", "deny"]);
+	});
+
 	it("keeps a project deny on a server that the replay of a home exception would cover", () => {
 		const setup = {
 			files: {

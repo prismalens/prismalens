@@ -144,7 +144,6 @@ function tightened(own: readonly Rule[], project: readonly Rule[]): Rule[] {
 				const asks = action === "ask" && answer !== "deny";
 				if (on === mine && !covers(pattern, mine) && answer !== "deny") {
 					const undone = denies.filter((d) => meets(d, mine));
-					if (undone.some((d) => meets(d, pattern))) return;
 					for (const d of undone) again.add(d);
 				}
 				out.push([on, asks && meets(on, pattern) ? "ask" : answer]);
@@ -232,9 +231,10 @@ function builtInRules(
 		let key = `${tool} *`;
 		for (let at = tool.length - 1; taken(key) && at >= 0; at--)
 			key = `${tool.slice(0, at).padEnd(tool.length, "?")} *`;
-		if (taken(key) || !alone(key)) continue;
+		// With no safe spelling left, the tool's own key: an agent's map comes after every top-level rule.
+		if (taken(key) || !alone(key)) key = tool;
 		// A "?" spelling matches other names too, so there it may only tighten.
-		const exact = key === `${tool} *`;
+		const exact = key === `${tool} *` || key === tool;
 		const map: JsonObject = {};
 		const own = { "*": level[tool], ...asMap(ours[tool]) };
 		for (const [pattern, action] of tightened(Object.entries(own), theirs))

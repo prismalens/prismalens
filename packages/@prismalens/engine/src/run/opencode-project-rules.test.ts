@@ -161,7 +161,7 @@ describe("OpenCode with rules a key spelling could hide", () => {
 		]);
 	});
 
-	it("asks for bash at auto, not denies, when the project's edit deny has no edit-only key spelling left", () => {
+	it("asks for bash and keeps the edit deny at auto when the project's edit deny has no edit-only key spelling left", () => {
 		const setup = project(
 			{
 				permission: {
@@ -174,7 +174,10 @@ describe("OpenCode with rules a key spelling could hide", () => {
 			},
 			"auto",
 		);
-		expect(verdict(setup, "build", "bash", "secretly")).toBe("ask");
+		expect([verdict(setup, "build", "bash", "secretly"), verdict(setup, "build", "edit", "secretly")]).toEqual([
+			"ask",
+			"deny",
+		]);
 	});
 
 	it('keeps a project bash deny at supervised when home uses the key "bash *"', () => {
