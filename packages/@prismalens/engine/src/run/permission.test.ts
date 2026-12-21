@@ -601,18 +601,14 @@ describe("levelPolicy", () => {
 			});
 		});
 
-		it("edit, delete, and move are allowed at auto-edits as plain objects", () => {
+		it.each(["edit", "delete", "move"])("%s naming no path opens a card at auto-edits", (kind) => {
 			const channel = createAskChannel({ timeoutMs: 5000 });
-			const policy = levelPolicy("auto-edits", channel);
-
-			for (const kind of ["edit", "delete", "move"]) {
-				const verdict = policy(makeReq(kind), ctx);
-				expect(verdict).toEqual({
-					allow: true,
-					optionId: "allow_1",
-					outcome: "allowed",
-				});
-			}
+			const folder: ThreadFolder = { roots: ["/w"], cwd: "/w", platform: "linux", real: (p) => p, scripts: () => null };
+			const policy = levelPolicy("auto-edits", channel, { folder: () => folder });
+			const askCtx: AskContext = { askId: `ask_${kind}`, signal: new AbortController().signal };
+			void policy(makeReq(kind), askCtx);
+			expect(channel.pending().map((p) => p.askId)).toEqual([`ask_${kind}`]);
+			expect(askCtx.why).toBe("not_an_edit");
 		});
 
 		it("execute returns card verdict (Promise) at auto-edits", async () => {
@@ -1269,3 +1265,87 @@ describe("AskChannel answers (#1024)", () => {
 	});
 });
 
+
+describe("levelPolicy bounds: edits stay in the folder, credential reads are asked", () => {
+	const links: Record<string, string> = { "/w/app/out": "/etc" };
+	const folder: ThreadFolder = {
+		roots: ["/w/app", "/w/extra"],
+		cwd: "/w/app",
+		platform: "linux",
+		real: (p) => links[p] ?? p,
+		scripts: () => null,
+	};
+	const options = [
+		{ optionId: "allow_1", kind: "allow_once" },
+		{ optionId: "reject_1", kind: "reject_once" },
+	];
+	const req = (kind: string, paths: string[], rawInput: unknown = {}): PermissionRequest => ({
+		toolCall: { toolCallId: "tc", title: `${kind} ${paths.join(" ")}`, kind, rawInput, locations: paths.map((path) => ({ path })) },
+		options,
+	});
+	const ALLOWED = { allow: true, optionId: "allow_1", outcome: "allowed" };
+	const CARD = { allow: false, optionId: "reject_1", outcome: "denied" };
+	const run = (level: "auto-edits" | "supervised", r: PermissionRequest, unattended = false) => {
+		const card = vi.fn(() => CARD);
+		const askCtx: AskContext = { askId: "a", signal: new AbortController().signal };
+		const verdict = levelPolicy(level, { policy: card }, { folder: () => folder, unattended })(r, askCtx);
+		return { verdict, carded: card.mock.calls.length, why: askCtx.why };
+	};
+
+	it.each([
+		["an edit inside the workspace", req("edit", ["/w/app/src/a.ts"])],
+		["an edit in a chosen folder", req("edit", ["/w/extra/b.ts"])],
+		["a move with both ends inside", req("move", ["/w/app/a.ts", "/w/app/b.ts"])],
+	])("auto-edits allows %s without a card", (_n, r) => {
+		expect(run("auto-edits", r)).toEqual({ verdict: ALLOWED, carded: 0, why: undefined });
+	});
+
+	it.each([
+		["an edit outside the workspace", req("edit", ["/home/me/.bashrc"])],
+		["an edit through a symlink that leaves it", req("edit", ["/w/app/out/passwd"])],
+		["a move with one end outside", req("move", ["/w/app/a.ts", "/tmp/a.ts"])],
+		["a delete with one end outside named in its input", req("delete", ["/w/app/a.ts"], { path: "../../b.ts" })],
+		["an edit with no path", req("edit", [])],
+	])("auto-edits sends %s to the person as not_an_edit", (_n, r) => {
+		expect(run("auto-edits", r)).toEqual({ verdict: CARD, carded: 1, why: "not_an_edit" });
+	});
+
+	it("auto-edits sends an edit to the person when the run has no folder", () => {
+		const card = vi.fn(() => CARD);
+		const askCtx: AskContext = { askId: "a", signal: new AbortController().signal };
+		expect(levelPolicy("auto-edits", { policy: card })(req("edit", ["/w/app/a.ts"]), askCtx)).toEqual(CARD);
+		expect(askCtx.why).toBe("not_an_edit");
+	});
+
+	it.each([".env", ".env.local", "id_rsa", "server.pem", ".npmrc"])(
+		"a read of %s goes to the person on a watched run",
+		(name) => {
+			expect(run("supervised", req("read", [`/w/app/${name}`]))).toEqual({ verdict: CARD, carded: 1, why: "credential" });
+		},
+	);
+
+	it("a read of .env named only in its input goes to the person", () => {
+		expect(run("supervised", req("read", [], { filePath: "/w/app/.env" }))).toEqual({ verdict: CARD, carded: 1, why: "credential" });
+	});
+
+	it("a read of .env is refused on an unattended run without a card", () => {
+		expect(run("supervised", req("read", ["/w/app/.env"]), true)).toEqual({
+			verdict: {
+				allow: false,
+				optionId: "reject_1",
+				outcome: "unattended",
+				why: "an alert started this run and nobody was there to answer",
+			},
+			carded: 0,
+			why: "unattended",
+		});
+	});
+
+	it.each([
+		["an ordinary read", req("read", ["/w/app/src/a.ts"])],
+		["a read of .env.example", req("read", ["/w/app/.env.example"])],
+		["a search", req("search", ["/w/app"])],
+	])("%s stays allowed on an unattended run", (_n, r) => {
+		expect(run("supervised", r, true)).toEqual({ verdict: ALLOWED, carded: 0, why: undefined });
+	});
+});

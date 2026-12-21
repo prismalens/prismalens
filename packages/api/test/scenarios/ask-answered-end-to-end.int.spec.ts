@@ -68,7 +68,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		if (!askEvent || askEvent.kind !== "permission_ask") {
 			throw new Error("expected permission_ask event");
 		}
-		expect(askEvent.title).toBe("Write /tmp/pl-ask-probe.txt");
+		expect(askEvent.title).toBe("Write pl-ask-probe.txt");
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(
@@ -121,7 +121,7 @@ describe("Walk: an ask answered end to end (#673 w21)", () => {
 		if (!askEvent || askEvent.kind !== "permission_ask") {
 			throw new Error("expected permission_ask event");
 		}
-		expect(askEvent.title).toBe("Write /tmp/pl-ask-probe.txt");
+		expect(askEvent.title).toBe("Write pl-ask-probe.txt");
 		const askId = askEvent.askId;
 
 		const answer = await pl.api<{ outcome: string }>(

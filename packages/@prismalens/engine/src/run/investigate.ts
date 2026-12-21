@@ -84,6 +84,7 @@ import {
 	type ReopenPath,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
+import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import {
 	ATTACHED_IMAGE_GUARD,
@@ -153,7 +154,7 @@ import {
 	initOf,
 } from "./sdk-init.js";
 import type { RunShared } from "./shared-set.js";
-import { threadFolder } from "./thread-folder.js";
+import { sessionFolder, threadFolder } from "./thread-folder.js";
 
 const authenticateOf = (
 	row: Parameters<typeof authenticateMethod>[0],
@@ -1383,6 +1384,8 @@ async function* sessionRun(
 					{
 						unattended: !!opts.unattended,
 						reviewer: autoReviewer,
+						folder: (): ThreadFolder =>
+							sessionFolder(opts, session.takesDirectories),
 						...(opts.waitForAsks ? { waitForAsks: true } : {}),
 						...(opts.gateway ? { gateway: opts.gateway } : {}),
 						...(opts.alwaysAllow?.length

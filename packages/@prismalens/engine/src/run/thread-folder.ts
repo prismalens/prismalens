@@ -62,3 +62,21 @@ export const threadFolder = (
 	real,
 	scripts,
 });
+
+/** What a session may change: relative paths resolve from the cwd the agent was actually given. */
+export const sessionFolder = (
+	run: {
+		cwd: string;
+		roots?: { cwd?: string; additional?: readonly string[] };
+		attachmentsDir?: string;
+	},
+	takesDirectories: boolean,
+): ThreadFolder => ({
+	...threadFolder(run.cwd, (takesDirectories && run.roots?.cwd) || run.cwd),
+	roots: [
+		run.cwd,
+		...(run.roots?.cwd ? [run.roots.cwd] : []),
+		...(run.roots?.additional ?? []),
+		...(run.attachmentsDir ? [run.attachmentsDir] : []),
+	],
+});
