@@ -332,7 +332,7 @@ describe("a follow-up and the user's own Remove", () => {
 			serviceName: "shop-renamed",
 			serviceId: "id-shop",
 		});
-		expect(bound.serviceId).toBe("id-shop");
+		expect(bound.ownerId).toBe("id-shop");
 		await addRunWorktree(repo.dir, dest, repo.head, "r1");
 		expect(sidecar(dest).project).toBe("id-shop");
 		await end("r1");

@@ -274,6 +274,21 @@ describe("releaseWorkspace retention", () => {
 		expect(existsSync(ws.dir)).toBe(false);
 	}, 60_000);
 
+	it("keep-days keeps a commit made only on its own branch, whatever the branch prefix", async () => {
+		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-days", days: 2 } };
+		const named = (name: string): WorkspacePolicy => ({ ...policy, branch: { kind: "named", name } });
+		const made = [await create("k1", named("team/fix-k1")), await create("k2", named("pl/fix-k2"))];
+		// Distinct messages: two empty commits made in the same second would be the same commit.
+		for (const ws of made) sh(ws.dir, "commit", "-q", "--allow-empty", "-m", `work in ${ws.dir}`);
+		await releaseWorkspace({ ...owner, id: "k1", policy });
+		await releaseWorkspace({ ...owner, id: "k2", policy });
+		const recs = await sweepWorkspaces({ ...owner, policy, isLive: () => false, now: new Date(Date.now() + 3 * 86_400_000) });
+		expect(recs.map((r) => [r.id, r.removed]).sort()).toEqual([
+			["k1", false],
+			["k2", false],
+		]);
+	}, 60_000);
+
 	it("keep-until-resolved keeps until the incident is resolved", async () => {
 		const policy: WorkspacePolicy = { ...POLICY, retention: { kind: "keep-until-resolved" } };
 		await create("c6", policy);

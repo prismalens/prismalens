@@ -69,9 +69,13 @@ model Repository {
   iconKey       String?              // JSON of each logo tier found (host, repo file, owner, preview); "{}" when none (#1024)
   iconCheckedAt DateTime?
   removedAt     DateTime?            // the person removed it: hidden with its threads and schedules, back on re-add
+  overrides     String?              // JSON ProjectOverride: an absent key follows the app's setting; workIn has its own column
+  settingsRevision Int   @default(0) // each change to its settings or members moves it; a stale editor is refused
+  missingAt     DateTime?            // its folder was not on disk when last looked for
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
+  members       ProjectMember[]
   connection    Connection?         @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   services      ServiceRepository[]
   threads       Investigation[]     @relation("ProjectThreads")
@@ -79,6 +83,28 @@ model Repository {
 
   @@unique([connectionId, fullName])
   @@map("repositories")
+}
+
+/// A git repository of a project on this computer: its own folder, one found inside it, or one a person added.
+model ProjectMember {
+  id           String    @id @default(uuid())
+  repositoryId String
+  path         String    // its top folder, as the disk names it
+  gitDir       String    // the git directory its worktrees share: one repository joins a project once
+  destination  String    // its worktree's folder inside a thread's, with "/"; never changes
+  position     Int
+  added        Boolean   @default(false) // by a person, not a scan
+  ignored      Boolean   @default(false)
+  missingAt    DateTime?
+  overrides    String?   // JSON MemberOverride: an absent key follows the project
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  repository Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+
+  @@unique([repositoryId, path])
+  @@unique([repositoryId, destination])
+  @@map("project_members")
 }
 
 /// Junction table linking Services to Repositories (M:N with subPath for monorepos)

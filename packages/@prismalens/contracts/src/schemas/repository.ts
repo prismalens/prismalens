@@ -144,6 +144,8 @@ export const RepositorySchema = /* @__PURE__ */ lazySchema(() =>
 		plain: z.boolean(),
 		/** Where the project's next thread works; null is a new worktree (#1024). */
 		workIn: WorkInSchema.nullable().optional(),
+		/** Its folder was not on disk when last looked for. */
+		missing: z.boolean().optional(),
 		description: z.string().nullable(),
 		language: z.string().nullable(),
 		defaultBranch: z.string(),

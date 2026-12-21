@@ -46,6 +46,7 @@ const FIELD_KEYS = [
 	"copyIn",
 	"submodules",
 	"branch",
+	"branchPrefix",
 ];
 
 const settings: RunWorkspaceSettings = {
@@ -57,6 +58,7 @@ const settings: RunWorkspaceSettings = {
 	copyIn: [".env"],
 	submodules: "skip",
 	branch: "detached",
+	branchPrefix: "",
 };
 
 const globalRead = {

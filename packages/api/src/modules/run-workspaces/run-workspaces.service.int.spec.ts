@@ -45,6 +45,7 @@ afterEach(() => {
 describe("RunWorkspacesService.sweep", () => {
 	it("removes a resolved run's workspace, keeps a running one's, and warns of nothing (#1487)", async () => {
 		const prisma = {
+			withRemoved: { repository: { findMany: async () => [] } },
 			setting: {
 				findMany: async () => [],
 				findUnique: async () => null,

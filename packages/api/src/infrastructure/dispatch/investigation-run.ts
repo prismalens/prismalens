@@ -1022,6 +1022,7 @@ async function runFollowUp(
 			...(serviceId !== undefined ? { serviceId } : {}),
 			recorded: recorded.cwd,
 			project: data.thread?.name ?? null,
+			projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 		});
 		// The run keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
 		const newer = await ports.newerRun(id).catch(() => null);
@@ -2491,6 +2492,7 @@ export async function resolveWorkspace(
 		incidentId: data.incidentId,
 		serviceName: policyService(data, repos[0]?.services[0]),
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
+		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
 	const multi = repos.length > 1;
 	const names = multi ? folderNames(repos.map((r) => r.repo)) : ["repo"];

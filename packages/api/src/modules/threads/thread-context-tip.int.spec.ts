@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ThreadContextSchema } from "@prismalens/contracts";
+import { BranchPrefixSchema, ThreadContextSchema } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	newBranchName,
@@ -103,6 +103,12 @@ describe("worktreeTip and newBranchName (#1176 F2)", () => {
 	it("generates newBranchName from title slug and run id prefix", async () => {
 		const branch = await newBranchName(mainRepo, RUN_A, "Fix Shopping Cart Dropoff");
 		expect(branch).toBe("pl/fix-shopping-cart-dropoff-111111");
+	});
+
+	it("every branch prefix the settings accept starts a branch a thread can offer", async () => {
+		const accepted = ["team", "_team", "a.b/c"].filter((p) => BranchPrefixSchema.safeParse(p).success);
+		const named = await Promise.all(accepted.map((p) => newBranchName(mainRepo, RUN_A, "Fix", p)));
+		expect(named).toEqual(accepted.map((p) => `${p}/fix-111111`));
 	});
 
 	it("suggests a hyphenated branch when pl already exists", async () => {

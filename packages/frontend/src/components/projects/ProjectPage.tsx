@@ -4,6 +4,7 @@
 import {
 	type Investigation,
 	projectKindOf,
+	type Repository,
 	type ThreadStatus,
 } from "@prismalens/contracts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -19,8 +20,10 @@ import { Empty, Loading, NotFound, Problem } from "@/components/shared/State";
 import { LayoutToggles } from "@/components/shell/LayoutToggles";
 import { NewThread } from "@/components/thread/NewThread";
 import { Button } from "@/components/ui/button";
+import { useLandOnHash } from "@/hooks/use-land-on-hash";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
+import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
 	repositoryKeys,
 	runBaseLabel,
@@ -37,7 +40,11 @@ import { getErrorMessage } from "@/lib/get-error-message";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { isAskStatus, runStatusInfo } from "@/lib/thread-status";
 import { CredentialPicker } from "./CredentialPicker";
+import { ProjectGone } from "./ProjectGone";
+import { ProjectIdentity, RemoveProjectSection } from "./ProjectIdentity";
 import { KindMark } from "./ProjectList";
+import { ProjectRepositories } from "./ProjectRepositories";
+import { ProjectSettingsSection } from "./ProjectSettings";
 import { RemoveProject } from "./RemoveProject";
 
 const TONE = {
@@ -54,13 +61,7 @@ const TONE = {
  */
 export function ProjectPage({ id }: { id: string }) {
 	const repo = useRepository(id);
-	const check = useGitAccess(id);
-	const threads = useThreads({ repositoryId: id });
-	const { statusFor } = useThreadAskState();
-	const runBase = useRunBase(id);
-	const [removing, setRemoving] = useState(false);
 	useTerminalPlace({ project: id });
-	const navigate = useNavigate();
 	usePageTitle(repo.data ? `${repo.data.fullName}, Projects` : "Projects");
 	const back = (
 		<Button variant="text" size="sm" asChild>
@@ -83,9 +84,22 @@ export function ProjectPage({ id }: { id: string }) {
 			/>
 		);
 	}
-	const p = repo.data;
+	return <LoadedProject project={repo.data} />;
+}
+
+function LoadedProject({ project: p }: { project: Repository }) {
+	const id = p.id;
+	const settings = useProjectSettings(id);
+	const check = useGitAccess(id);
+	const threads = useThreads({ repositoryId: id });
+	const { statusFor } = useThreadAskState();
+	const runBase = useRunBase(id);
+	const [removing, setRemoving] = useState(false);
+	const navigate = useNavigate();
+	const frame = useLandOnHash();
 	const kind = projectKindOf(p);
 	const rows = threads.data?.data ?? [];
+	const gone = settings.data ? settings.data.missing : !!p.missing;
 	return (
 		<div className="flex h-full flex-col bg-canvas" data-testid="project-page">
 			<header
@@ -109,14 +123,6 @@ export function ProjectPage({ id }: { id: string }) {
 				>
 					{p.fullName}
 				</h1>
-				<Button
-					variant="text"
-					size="sm"
-					onClick={() => setRemoving(true)}
-					data-testid="project-remove"
-				>
-					Remove
-				</Button>
 				<LayoutToggles />
 			</header>
 			<RemoveProject
@@ -126,8 +132,8 @@ export function ProjectPage({ id }: { id: string }) {
 				onOpenChange={setRemoving}
 				onRemoved={() => void navigate({ to: "/" })}
 			/>
-			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
-				<div className="mx-auto grid max-w-(--reading-w) gap-5 pt-4">
+			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-5 pt-4 [&_section]:mt-0">
 					<section
 						aria-label="Code"
 						className="grid gap-1 rounded-pool bg-surface-2 px-3.5 py-3 text-body"
@@ -200,17 +206,25 @@ export function ProjectPage({ id }: { id: string }) {
 						<CredentialPicker repo={p} />
 						{kind === "folder" && <StartGit id={id} />}
 					</section>
-					<NewThread
-						subject={{ kind: "project", repositoryId: id }}
-						branch={runBaseLabel(runBase.data)}
-						runBase={runBase.data ?? undefined}
-						runBaseLoading={kind === "repo" && runBase.isPending}
-						onRetryRunBase={
-							runBase.isError ? () => void runBase.refetch() : undefined
-						}
-						onFocusBox={() => void runBase.refetch()}
-					/>
-					<PrDefaults projectId={id} />
+					{gone ? (
+						<ProjectGone
+							id={id}
+							path={p.url}
+							canLocate={!!settings.data?.canEdit}
+							onRemove={() => setRemoving(true)}
+						/>
+					) : (
+						<NewThread
+							subject={{ kind: "project", repositoryId: id }}
+							branch={runBaseLabel(runBase.data)}
+							runBase={runBase.data ?? undefined}
+							runBaseLoading={kind === "repo" && runBase.isPending}
+							onRetryRunBase={
+								runBase.isError ? () => void runBase.refetch() : undefined
+							}
+							onFocusBox={() => void runBase.refetch()}
+						/>
+					)}
 					<section aria-label="Threads" data-testid="project-threads">
 						<h2 className="mb-1.5 ml-1 text-heading text-text-2">Threads</h2>
 						{threads.isLoading ? (
@@ -234,6 +248,11 @@ export function ProjectPage({ id }: { id: string }) {
 							</ul>
 						)}
 					</section>
+					<ProjectIdentity project={p} gone={gone} />
+					<ProjectSettingsSection id={id} kind={kind} />
+					<PrDefaults projectId={id} />
+					<ProjectRepositories id={id} kind={kind} />
+					<RemoveProjectSection onRemove={() => setRemoving(true)} />
 				</div>
 			</div>
 		</div>

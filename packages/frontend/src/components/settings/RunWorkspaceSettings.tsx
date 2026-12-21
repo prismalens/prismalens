@@ -11,6 +11,7 @@ import {
 	type WorkspaceRemoval,
 } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { settingOf } from "@/components/kit/registry";
@@ -131,9 +132,22 @@ export function RunWorkspaceSettings() {
 			<SettingGroup
 				title="Workspace"
 				description={
-					canEdit
-						? "Where a run's checkout of the code lives and what happens to it afterwards. Each service can override any field."
-						: "Only the owner can change these: setup and teardown run commands on the host."
+					canEdit ? (
+						<>
+							Where a run's checkout of the code lives and what happens to it
+							afterwards. A{" "}
+							<Link
+								to="/settings"
+								search={{ tab: "projects" }}
+								className="text-accent"
+							>
+								project
+							</Link>{" "}
+							or a service can have its own.
+						</>
+					) : (
+						"Only the owner can change these: setup and teardown run commands on the host."
+					)
 				}
 				testId="run-workspace-settings"
 			>

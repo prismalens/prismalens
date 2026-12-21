@@ -30,6 +30,7 @@ import { client } from "@/lib/api/orpc-client";
 import { copyPending, copyText } from "@/lib/clipboard";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { lazyPart } from "@/lib/lazy";
+import { PROJECT_SETTINGS_ANCHOR } from "@/lib/project-source";
 import { settleEndsLine } from "@/lib/settle-holds";
 import { threadLink } from "@/lib/thread-rows";
 import { rowSettleable, rowSettled } from "@/lib/thread-status";
@@ -286,6 +287,14 @@ export function useThreadCtx(
 				from: scheduleFrom,
 			}),
 		),
+		projectSettings: done(() => {
+			if (thread.repositoryId)
+				void navigate({
+					to: "/projects/$id",
+					params: { id: thread.repositoryId },
+					hash: PROJECT_SETTINGS_ANCHOR,
+				});
+		}),
 		facts: {
 			is: {
 				pinned: !!thread.pinnedAt,
@@ -295,6 +304,7 @@ export function useThreadCtx(
 				settled: rowSettled(thread),
 				standalone,
 				naming,
+				inProject: !!thread.repositoryId,
 				project: standalone && !!thread.repositoryId,
 				canSchedule: operator.managesPairing,
 				scheduleLoading: operator.isPending,

@@ -246,9 +246,18 @@ async function hasLocalWork(
 	if (admin && !common) return true;
 	if (common && isManagedMirror(common)) return !(await pushed(common, opts));
 
-	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies.
+	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies,
+	// nor is the branch checked out here, whatever prefix named it.
+	const own = common
+		? (
+				await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
+					() => "",
+				)
+			).trim()
+		: "";
 	const branches = common
 		? [
+				...(own ? [`--exclude=${own}`] : []),
 				"--exclude=pl/*",
 				"--exclude=pl-*",
 				"--exclude=prismalens/*",
@@ -1084,6 +1093,17 @@ export function workspaceInfo(dir: string): WorkspaceInfo | null {
 		createdAt: side.createdAt,
 		...(side.keptAt ? { keptAt: side.keptAt } : {}),
 	};
+}
+
+/** A repository that moved still has worktrees linked to its old folder; git rewrites both ends. */
+export async function repairWorktrees(
+	repo: string,
+	dirs: readonly string[],
+): Promise<void> {
+	await git(["worktree", "repair", ...dirs], {
+		cwd: repo,
+		env: gitEnv(process.env),
+	});
 }
 
 /**

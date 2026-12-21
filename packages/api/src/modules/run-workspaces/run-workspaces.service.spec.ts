@@ -56,6 +56,12 @@ describe("RunWorkspacesService", () => {
 					return null;
 				}),
 			},
+			withRemoved: {
+				repository: {
+					findMany: vi.fn(async () => []),
+					findUnique: vi.fn(async () => null),
+				},
+			},
 			investigation: {
 				findMany: vi.fn(async () => []),
 				findUnique: vi.fn(async () => null),
@@ -264,6 +270,7 @@ describe("RunWorkspacesService", () => {
 			{ id: "x", dir: "/w/elsewhere", project: "svc-1", method: "worktree", createdAt: "t0", keptAt: "t1" },
 		]);
 		mockPrisma.service.findMany = vi.fn(async () => [{ id: "svc-1", name: "auth-service" }]);
+		mockPrisma.repository = { ...mockPrisma.repository, findMany: vi.fn(async () => []) };
 
 		expect(await service.listKept()).toEqual([
 			{
@@ -298,6 +305,7 @@ describe("RunWorkspacesService location history (#925 review)", () => {
 				}),
 				deleteMany: vi.fn(async () => ({ count: 0 })),
 			},
+			withRemoved: { repository: { findMany: vi.fn(async () => []) } },
 		};
 		const svc = new RunWorkspacesService(prisma as never);
 		const settings = { ...DEFAULT_RUN_WORKSPACE_SETTINGS, location: "/runs/d" };
@@ -321,6 +329,7 @@ describe("RunWorkspacesService cloned copies (#925)", () => {
 				}),
 				deleteMany: vi.fn(async () => ({ count: 0 })),
 			},
+			withRemoved: { repository: { findMany: vi.fn(async () => []) } },
 		};
 		const svc = new RunWorkspacesService(prisma as never);
 		const first = await svc.setCopies("/copies/a");

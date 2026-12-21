@@ -25,6 +25,7 @@ import {
 	RefreshCw,
 	RotateCcw,
 	Search,
+	Settings2,
 	SquareArrowOutUpRight,
 } from "lucide-react";
 import {
@@ -54,6 +55,8 @@ export interface ThreadCtx {
 	aside: () => void;
 	/** Add scheduled task: a follow-up schedule prefilled from this thread. */
 	schedule?: () => void;
+	/** The thread's project page, at its settings. */
+	projectSettings?: () => void;
 	facts: Facts<ThreadState>;
 }
 
@@ -85,6 +88,8 @@ export type ThreadState =
 	| "scheduleLoading"
 	/** A project's thread: its fork works in a fresh worktree. */
 	| "project"
+	/** The thread belongs to a project, however it was started. */
+	| "inProject"
 	| PageState;
 
 /** A phone header's facts: which folded controls apply, and which are on. */
@@ -347,4 +352,13 @@ export const threadWorktree = defineAction({
 		forkOff(f) ||
 		(f.is?.project ? false : "Only a project's thread has a repo to check out"),
 	run: (c) => c.fork(),
+});
+
+/** The one part of the menu that is about the thread's project, not the thread. */
+export const threadProjectSettings = defineAction({
+	id: "thread.projectSettings",
+	label: "Project settings",
+	icon: Settings2,
+	when: (f) => !!f.is?.inProject,
+	run: (c) => c.projectSettings?.(),
 });
