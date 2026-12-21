@@ -32,6 +32,7 @@ import { phoneGallery } from "@/design/gallery.phone";
 import { prGallery } from "@/design/gallery.pr";
 import { registryGallery } from "@/design/gallery.registry";
 import { settingsGallery } from "@/design/gallery.settings";
+import { stableGallery } from "@/design/gallery.stable";
 import { transcriptGallery } from "@/design/gallery.transcript";
 import { usageGallery } from "@/design/gallery.usage";
 import { pseudoLocalise } from "@/design/pseudo-loc";
@@ -63,6 +64,7 @@ const LANE_SECTIONS = [
 	...usageGallery,
 	...phoneGallery,
 	...registryGallery,
+	...stableGallery,
 ];
 
 const NOW = Date.parse("2026-11-05T12:00:00Z");
