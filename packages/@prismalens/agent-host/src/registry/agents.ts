@@ -167,6 +167,8 @@ export interface AgentDescriptor {
 		reaching?: RegExp;
 		/** The versions the isolation is known to hold for; outside `range` the card shows `refusal` with `<v>` filled in, and a run is refused. */
 		versions?: { range: string; refusal: string };
+		/** Where the agent keeps an instance's token outside its home: named when the login is removed, never deleted. */
+		keychain?: { platform: NodeJS.Platform; entry: string };
 	};
 	/** The agent's documented keys for in-session sub-agent limits; absent, the agent sets its own. */
 	subagentLimits?: {
