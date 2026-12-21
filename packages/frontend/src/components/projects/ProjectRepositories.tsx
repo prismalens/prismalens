@@ -128,6 +128,7 @@ export function RepositoryList({
 									)}
 								</>
 							}
+							wholeMeta
 							testId="project-repository"
 						/>
 					))}
