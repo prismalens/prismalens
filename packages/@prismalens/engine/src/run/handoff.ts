@@ -115,14 +115,14 @@ const RECORDED_CUT = ` … (cut when it was recorded: only the first ${count(RES
 function shorten(
 	text: string,
 	room: number,
-	{ indented = false, capped = false } = {},
+	{ indented = false, capped = false, lead = "" } = {},
 ): string {
 	const lay = indented ? indent : (t: string) => t;
-	const whole = `${lay(text)}${capped ? RECORDED_CUT : ""}`;
+	const whole = `${lead}${lay(text)}${capped ? RECORDED_CUT : ""}`;
 	if (whole.length <= room) return whole;
 	const mark = (n: number) =>
 		` … (cut: the first ${count(n)} of ${count(text.length)} ${capped ? "recorded characters" : "characters"})`;
-	let left = room - mark(text.length).length;
+	let left = room - lead.length - mark(text.length).length;
 	let n = 0;
 	// Never all of it: a capped text can fit where its closing mark does not.
 	while (n < text.length - 1) {
@@ -132,27 +132,35 @@ function shorten(
 	}
 	// Never half of a surrogate pair.
 	const kept = text.slice(0, n).replace(/[\uD800-\uDBFF]$/, "");
-	return `${lay(kept)}${mark(kept.length)}`;
+	return `${lead}${lay(kept)}${mark(kept.length)}`;
 }
 
-function partsOf(c: Call): { head: string; body: string; capped: boolean } {
+function partsOf(c: Call): {
+	head: string;
+	lead: string;
+	body: string;
+	capped: boolean;
+} {
 	const head = `- ${c.name} ${c.result?.source ?? JSON.stringify(c.args)}`;
-	if (!c.result) return { head, body: "(no result recorded)", capped: false };
+	if (!c.result)
+		return { head, lead: "", body: "(no result recorded)", capped: false };
 	const text = c.result.ok
 		? c.result.preview
 		: (c.result.error ?? c.result.preview);
-	const capped = text.length > RESULT_PREVIEW_CHARS;
+	// The ACP recorder's exact shape; other writers (workspace setup) keep longer text uncut.
+	const capped = text.length === RESULT_PREVIEW_CHARS + 1 && text.endsWith("…");
 	return {
 		head,
-		body: `${c.result.ok ? "" : "FAILED: "}${capped ? text.slice(0, RESULT_PREVIEW_CHARS) : text}`,
+		lead: c.result.ok ? "" : "FAILED: ",
+		body: capped ? text.slice(0, RESULT_PREVIEW_CHARS) : text,
 		capped,
 	};
 }
 
 /** The call with all that was recorded of its result. */
 function renderCall(c: Call): string {
-	const { head, body, capped } = partsOf(c);
-	return `${head}\n  ${indent(body)}${capped ? RECORDED_CUT : ""}`;
+	const { head, lead, body, capped } = partsOf(c);
+	return `${head}\n  ${lead}${indent(body)}${capped ? RECORDED_CUT : ""}`;
 }
 
 /** One reply or call of the note: whole, or shortened to at most `room` characters. */
@@ -169,9 +177,17 @@ const replyPiece = (text: string): Piece => ({
 const callPiece = (c: Call): Piece => ({
 	whole: renderCall(c),
 	cut: (room) => {
-		const { head, body, capped } = partsOf(c);
-		const command = shorten(head, Math.floor(room / 2));
-		return `${command}\n  ${shorten(body, room - command.length - 3, { indented: true, capped })}`;
+		const { head, lead, body, capped } = partsOf(c);
+		const result = shorten(body, Number.POSITIVE_INFINITY, {
+			indented: true,
+			capped,
+			lead,
+		});
+		const command = shorten(
+			head,
+			Math.max(Math.floor(room / 2), room - result.length - 3),
+		);
+		return `${command}\n  ${shorten(body, room - command.length - 3, { indented: true, capped, lead })}`;
 	},
 });
 

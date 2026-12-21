@@ -942,3 +942,35 @@ describe("buildHandoff: a result the recorder capped", () => {
 		},
 	);
 });
+
+describe("buildHandoff: review cases for shortened calls", () => {
+	it("a long result the recorder did not cap is carried whole with no recorder mark", () => {
+		const long = unique("w", 6_000);
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: long })]);
+		expect(h.text).toContain(long);
+		expect(h.text).not.toContain("cut when it was recorded");
+	});
+
+	it("counts a shortened failed capped result without its FAILED prefix", () => {
+		const capped = `${unique("f", 4_000)}…`;
+		const h = hand([said(1, "go"), ...tool(2, "c1", { error: capped })], {
+			budgetChars: 2_000,
+		});
+		const m = [...h.text.matchAll(CUT)];
+		expect(m.map((x) => x[2])).toEqual(["4,000"]);
+		const kept = Number(m[0]?.[1]?.replaceAll(",", ""));
+		expect(h.text).toContain(`FAILED: ${unique("f", 4_000).slice(0, kept)} … (cut`);
+	});
+
+	it.each([
+		{ result: "ok", marks: ["1,914/5,007"] },
+		{ result: unique("r", 5_000), marks: ["937/5,007", "936/5,000"] },
+	])("a long command with a result of $result.length characters gets the room the result leaves", ({ result, marks }) => {
+		const command = unique("c", 5_000);
+		const h = hand([said(1, "go"), ...tool(2, "c1", { command, preview: result })], {
+			budgetChars: 2_000,
+		});
+		expect([...h.text.matchAll(CUT)].map((x) => `${x[1]}/${x[2]}`)).toEqual(marks);
+		expect(budgetedOf(h.text).length).toBeLessThanOrEqual(2_000);
+	});
+});
