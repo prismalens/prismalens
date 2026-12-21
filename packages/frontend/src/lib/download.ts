@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** Hands the browser a text file to save, then releases the object URL. */
-export function download(
-	filename: string,
-	text: string,
-	type = "text/markdown;charset=utf-8",
-) {
-	const url = URL.createObjectURL(new Blob([text], { type }));
-	const a = document.createElement("a");
-	a.href = url;
-	a.download = filename;
-	a.click();
-	URL.revokeObjectURL(url);
+import { fileSave } from "browser-fs-access";
+
+/**
+ * Saves an HTML file where the person picks, or through the browser's own download where there is
+ * no picker. False when they cancel; throws when the file could not be written.
+ */
+export async function saveHtml(
+	fileName: string,
+	html: string,
+): Promise<boolean> {
+	try {
+		await fileSave(new Blob([html], { type: "text/html" }), {
+			fileName,
+			extensions: [".html"],
+			mimeTypes: ["text/html"],
+			description: "HTML page",
+			id: "save-page",
+		});
+		return true;
+	} catch (error) {
+		if (error instanceof DOMException && error.name === "AbortError")
+			return false;
+		throw error;
+	}
 }
