@@ -90,6 +90,7 @@ import {
 	usePersistedState,
 	writeStored,
 } from "@/hooks/use-persisted-state";
+import { levelsOffered } from "@/lib/access-levels";
 import { agentFacts as factsOf } from "@/lib/agent-facts";
 import { ratingNotice } from "@/lib/agent-rating";
 import { useCompactThread } from "@/lib/api/hooks/use-investigations-orpc";
@@ -1423,10 +1424,10 @@ export function Composer({
 			setHint(`Permission: ${modeName(harness, next, mapped ?? undefined)}`);
 			return;
 		}
+		const offered = levelsOffered(harness);
 		const next =
-			ACCESS_LEVELS[
-				(ACCESS_LEVELS.indexOf(choice.accessLevel) + 1) % ACCESS_LEVELS.length
-			] ?? "supervised";
+			offered[(offered.indexOf(choice.accessLevel) + 1) % offered.length] ??
+			"supervised";
 		onChoice({ accessLevel: next, agentMode: null });
 		setHint(`Permission: ${ACCESS_LEVEL_LABEL[next]}`);
 	};

@@ -23,14 +23,23 @@ export const codex = {
 	// codex-acp 2.2.2 src/AgentMode.ts, set through its `mode` config option. Before 2.0 there was
 	// no workspace-write (codex-acp#480); the fallback keeps an older PATH install working.
 	levels: {
-		supervised: { mode: "read-only", mechanism: "acp-config" },
+		supervised: {
+			mode: "read-only",
+			mechanism: "acp-config",
+			enforcement: "native",
+		},
 		"auto-edits": {
 			mode: "workspace-write",
 			fallbackMode: "read-only",
 			mechanism: "acp-config",
+			enforcement: "native",
 		},
-		auto: { mode: "agent", mechanism: "acp-config" },
-		"full-access": { mode: "agent-full-access", mechanism: "acp-config" },
+		auto: { mode: "agent", mechanism: "acp-config", enforcement: "native" },
+		"full-access": {
+			mode: "agent-full-access",
+			mechanism: "acp-config",
+			enforcement: "native",
+		},
 	},
 	autoReviewer: { mode: "agent" },
 	modeNames: {

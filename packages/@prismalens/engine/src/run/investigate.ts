@@ -21,6 +21,7 @@ import {
 	type HarnessDescriptor,
 	type HarnessId,
 	type HarnessRunEnv,
+	levelInForce,
 	levelOfAgentMode,
 	type ModelSource,
 	mergeConfigPatch,
@@ -1170,6 +1171,29 @@ async function* sessionRun(
 		!opts.agentMode &&
 		!opts.toolFree &&
 		!access.configPatch;
+	// The level asks are answered at: a run lowered to a narrower level answers at that one.
+	let answerLevel: AccessLevel = keepMode ? "supervised" : level;
+	let ranAt = level;
+	const policies = new Map<AccessLevel, PermissionPolicy>();
+	const answerAt = (at: AccessLevel): PermissionPolicy => {
+		const known = policies.get(at);
+		if (known) return known;
+		const made = levelPolicy(
+			at,
+			{ policy: opts.permission ?? denyAllPolicy },
+			{
+				unattended: !!opts.unattended,
+				reviewer: autoReviewer,
+				folder: (): ThreadFolder =>
+					sessionFolder(opts, session.takesDirectories),
+				...(opts.waitForAsks ? { waitForAsks: true } : {}),
+				...(opts.gateway ? { gateway: opts.gateway } : {}),
+				...(opts.alwaysAllow?.length ? { remembered: opts.alwaysAllow } : {}),
+			},
+		);
+		policies.set(at, made);
+		return made;
+	};
 	const askedMode = opts.agentMode ?? access.mode ?? null;
 	let fidelity = buildRunFidelity(
 		opts.harness,
@@ -1378,21 +1402,7 @@ async function* sessionRun(
 		...(opts.onSpawn ? { onSpawn: opts.onSpawn } : {}),
 		permission: opts.toolFree
 			? toolFreePolicy
-			: levelPolicy(
-					keepMode ? "supervised" : level,
-					{ policy: opts.permission ?? denyAllPolicy },
-					{
-						unattended: !!opts.unattended,
-						reviewer: autoReviewer,
-						folder: (): ThreadFolder =>
-							sessionFolder(opts, session.takesDirectories),
-						...(opts.waitForAsks ? { waitForAsks: true } : {}),
-						...(opts.gateway ? { gateway: opts.gateway } : {}),
-						...(opts.alwaysAllow?.length
-							? { remembered: opts.alwaysAllow }
-							: {}),
-					},
-				),
+			: (req, ctx) => answerAt(answerLevel)(req, ctx),
 		// An ask never outlives the launcher's kill: its window ends a minute before (#673 w21).
 		askWindow: () =>
 			askWindow(
@@ -1860,15 +1870,26 @@ async function* sessionRun(
 			!keepMode &&
 			!(opts.resume?.sessionId && session.offeredModes.length === 0)
 		) {
+			// A level the agent does not offer runs as the nearest narrower one it does, never wider.
+			const held = opts.agentMode
+				? null
+				: levelInForce(opts.harness, level, session.offeredModes);
+			const runs = held?.lowered
+				? resolveAccess(opts.harness, held.level)
+				: access;
 			const refused = await applyMode(session, {
 				label,
-				target: askedMode,
-				fallback: opts.agentMode ? undefined : access.fallbackMode,
+				target: opts.agentMode ?? runs.mode ?? null,
+				fallback: opts.agentMode ? undefined : runs.fallbackMode,
 			});
 			if (refused) {
 				yield* leftovers();
 				yield adapter.error(refused);
 				return;
+			}
+			if (held?.lowered) {
+				answerLevel = held.level;
+				ranAt = held.level;
 			}
 		}
 		if (!keepMode) heldMode = session.currentMode;
@@ -1880,7 +1901,7 @@ async function* sessionRun(
 		);
 		const ran = ranLevel(
 			opts.harness,
-			keepMode ? undefined : level,
+			keepMode ? undefined : ranAt,
 			session.currentMode ?? askedMode,
 		);
 		fidelity = {

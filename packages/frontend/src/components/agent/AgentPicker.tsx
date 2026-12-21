@@ -35,6 +35,13 @@ import {
 	modeLine,
 } from "@/components/kit/picker-icons";
 import { entryOf } from "@/components/kit/registry";
+import {
+	ASKS_NOTE,
+	heldLine,
+	levelHeld,
+	levelLine,
+	levelsOffered,
+} from "@/lib/access-levels";
 import { agentFacts } from "@/lib/agent-facts";
 import {
 	useCheckHarness,
@@ -696,20 +703,24 @@ export function ModeChip({
 	testId?: string;
 }) {
 	const modes = agentModes(harness);
+	const held = levelHeld(harness, level);
+	const lowered = heldLine(harness, level) ?? undefined;
 	if (!modes) {
 		return (
 			<Picker
 				label="Permission"
 				fact="access"
-				options={ACCESS_LEVELS.map((l) => ({
+				options={levelsOffered(harness).map((l) => ({
 					id: `level:${l}`,
 					name: ACCESS_LEVEL_LABEL[l],
-					description: ACCESS_LEVEL_LINE[l],
+					description: levelLine(harness, l),
 					warn: l === "full-access",
 					icon: LEVEL_ICON[l],
 					testId: `access-level-${l}`,
 				}))}
-				value={`level:${level}`}
+				value={`level:${held?.level ?? level}`}
+				hint={lowered}
+				reselect={!!held?.lowered}
 				onChange={(id) =>
 					onPick({
 						accessLevel: id.slice("level:".length) as AccessLevel,
@@ -725,6 +736,7 @@ export function ModeChip({
 			/>
 		);
 	}
+	const at = held?.level ?? level;
 	const shown = levelsOnly
 		? modes.filter((m) => levelOfMode(harness, m.id))
 		: modes;
@@ -734,11 +746,14 @@ export function ModeChip({
 			fact="access"
 			options={shown.map((m) => {
 				// A mode several levels run (OpenCode's build) is named for the level in force.
-				const name = modeName(harness, m, level);
-				const mapped = levelOfMode(harness, m.id, level);
+				const name = modeName(harness, m, at);
+				const mapped = levelOfMode(harness, m.id, at);
 				const own = m.description?.replace(/([^.!?])$/, "$1.");
 				const said = [
 					own ?? (mapped ? ACCESS_LEVEL_LINE[mapped] : modeLine(m.id)),
+					mapped && levelLine(harness, mapped) !== ACCESS_LEVEL_LINE[mapped]
+						? ASKS_NOTE
+						: null,
 					name !== m.name ? `The agent calls it ${m.name}.` : null,
 				]
 					.filter(Boolean)
@@ -752,9 +767,11 @@ export function ModeChip({
 					testId: `access-mode-${m.id}`,
 				};
 			})}
-			value={chosenMode(harness, level, agentMode) ?? ""}
+			value={chosenMode(harness, at, agentMode) ?? ""}
+			hint={agentMode ? undefined : lowered}
+			reselect={!agentMode && !!held?.lowered}
 			onChange={(id) => {
-				const mapped = levelOfMode(harness, id, level);
+				const mapped = levelOfMode(harness, id, at);
 				onPick(
 					mapped ? { accessLevel: mapped, agentMode: null } : { agentMode: id },
 				);

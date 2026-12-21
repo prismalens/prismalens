@@ -83,6 +83,7 @@ export function Picker({
 	fact,
 	rail,
 	hint,
+	reselect,
 }: {
 	/** The control's name for screen readers and the search placeholder. */
 	label: string;
@@ -119,6 +120,8 @@ export function Picker({
 	rail?: PickerRail;
 	/** Words after the name in the trigger's tip and label, such as the agent a model runs on. */
 	hint?: string;
+	/** Picking the current row still calls `onChange`: it shows a level other than the one stored. */
+	reselect?: boolean;
 }) {
 	const [own, setOwn] = useState(false);
 	const triggerRef = useRef<HTMLButtonElement>(null);
@@ -210,7 +213,7 @@ export function Picker({
 	const pick = (o: PickerOption) => {
 		setOpen(false);
 		if (o.run) o.run();
-		else if (!values.includes(o.id)) onChange(o.id);
+		else if (reselect || !values.includes(o.id)) onChange(o.id);
 	};
 	return (
 		<KitPopover
