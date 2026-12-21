@@ -55,6 +55,7 @@ import {
 	formOf,
 	type Preset,
 	recurrenceOf,
+	spanText,
 	type WhenForm,
 } from "./schedule-form";
 import { nextRunsText } from "./schedule-time";
@@ -85,6 +86,9 @@ const DAY_NAMES = [
 	"Saturday",
 ];
 const HOURS = [1, 2, 3, 4, 6, 8, 12];
+/** A stored interval off the list (15 minutes, 5 hours) stays selectable as itself. */
+const withCurrent = (list: number[], h: number) =>
+	list.includes(h) ? list : [...list, h].sort((a, b) => a - b);
 const HOST_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const CATCH_UP_MINUTES = 360;
 
@@ -555,9 +559,9 @@ export function ScheduleDialog({
 											<SelectValue />
 										</SelectTrigger>
 										<SelectContent>
-											{HOURS.map((h) => (
+											{withCurrent(HOURS, when.everyHours).map((h) => (
 												<SelectItem key={h} value={String(h)}>
-													{h === 1 ? "1 hour" : `${h} hours`}
+													{spanText(Math.round(h * 60))}
 												</SelectItem>
 											))}
 										</SelectContent>
