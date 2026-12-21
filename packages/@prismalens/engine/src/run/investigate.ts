@@ -2319,6 +2319,52 @@ async function* sessionRun(
 			const before = frame.before ?? [];
 			const after = frame.after ?? [];
 			const wrap = frame.wrap ?? ((m: string) => m);
+			const parts = said.parts ?? [];
+			// A batch's command still runs as a command: the parts before it lead, those after follow.
+			if (parts.length > 1 && parts.some((p) => commandOf(p))) {
+				const headed = (held: MessagePart[]) =>
+					withSender(held.map((p) => p.text).join("\n\n"), {
+						text: "",
+						parts: held,
+					});
+				let held: MessagePart[] = [];
+				let first = true;
+				let r: TurnEnd = { stop: "end_turn" };
+				for (const [at, part] of parts.entries()) {
+					if (!commandOf(part)) {
+						held.push(part);
+						continue;
+					}
+					const last = at === parts.length - 1;
+					r = yield* say(
+						part,
+						last ? context : undefined,
+						first ? attachments : undefined,
+						{
+							before: [
+								...(first ? before : []),
+								...(held.length ? [headed(held)] : []),
+							],
+							after: last ? after : [],
+							...(first && frame.wrap ? { wrap: frame.wrap } : {}),
+							...(first && frame.beforeCommand
+								? { beforeCommand: frame.beforeCommand }
+								: {}),
+						},
+					);
+					held = [];
+					first = false;
+					if (!("stop" in r) || r.stop === "cancelled") return r;
+				}
+				if (!held.length) return r;
+				return yield* turn(
+					promptParts(
+						[withAddendum(headed(held), context), ...after].join("\n\n"),
+						undefined,
+						linkOpts(),
+					),
+				);
+			}
 			const command = commandOf(said);
 			if (!command)
 				return yield* turn(
@@ -2449,7 +2495,7 @@ async function* sessionRun(
 					: yield* turn(promptParts(said.join("\n\n"), files, linkOpts()));
 			};
 			for (const [at, line] of lines.entries()) {
-				if (!commandOf(line)) {
+				if (!commandOf(line) && !line.parts?.some((p) => commandOf(p))) {
 					held.push(line);
 					continue;
 				}

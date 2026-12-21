@@ -20,6 +20,7 @@ import { harnessLaunch } from "@prismalens/config/harness-selection";
 import type {
 	CanonicalEvent,
 	InvestigationContext,
+	MessageOrigin,
 } from "@prismalens/contracts/schemas";
 import { ACCESS_LEVEL_LABEL, CanonicalEventSchema, heldSharedRevision } from "@prismalens/contracts/schemas";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,6 +35,7 @@ import {
 	createSteerChannel,
 	prepareRunEnv,
 	runInvestigation,
+	type SteerLine,
 } from "./investigate.js";
 import { PROVIDER_RETRY_NOTE } from "./provider-failure.js";
 import { RESTART_NOTE } from "./handoff.js";
@@ -2696,6 +2698,74 @@ describe("a command turn (#1024)", () => {
 			},
 		});
 		expect(promptsSent(runDir)).toEqual([[{ type: "text", text: "/compact" }]]);
+	});
+});
+
+describe("a batch that holds a command (#1334 X6 4b)", () => {
+	const compact = { origin: { kind: "schedule" as const, id: "c1", name: "tidy" }, text: "/compact" };
+	const rates = { origin: { kind: "schedule" as const, id: "c2", name: "rates" }, text: "read the rates" };
+	const logs = { origin: { kind: "schedule" as const, id: "c3", name: "logs" }, text: "check the logs" };
+	const batch = (...parts: { origin: MessageOrigin; text: string }[]) => ({
+		text: parts.map((p) => p.text).join("\n\n"),
+		origin: { kind: "system" as const },
+		parts,
+	});
+	const warm = { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1" };
+
+	it("a cron wake of /compact then a text job: the command alone first, then the text job headed, in that order", async () => {
+		const { runDir } = await collect("resume", {
+			env: warm,
+			resume: { sessionId: "ses_old", mode: "queue", heads: [], ...batch(compact, rates) },
+		});
+		expect(promptsSent(runDir)).toEqual([
+			[{ type: "text", text: "/compact" }],
+			[{ type: "text", text: '[From the schedule "rates", not the user]\nread the rates' }],
+		]);
+	});
+
+	it("text, command, text: the text before goes in the command's lead turn, the command alone, then the text after", async () => {
+		const { runDir } = await collect("resume", {
+			env: warm,
+			resume: { sessionId: "ses_old", mode: "queue", heads: [], ...batch(logs, compact, rates) },
+		});
+		expect(promptsSent(runDir)).toEqual([
+			[{ type: "text", text: `[From the schedule "logs", not the user]\ncheck the logs\n\n${COMMAND_LEAD}` }],
+			[{ type: "text", text: "/compact" }],
+			[{ type: "text", text: '[From the schedule "rates", not the user]\nread the rates' }],
+		]);
+	});
+
+	it("another thread's /compact in a batch stays headed text in one turn", async () => {
+		const peer = { origin: { kind: "thread" as const, id: "t9", name: "Peer" }, text: "/compact" };
+		const { runDir } = await collect("resume", {
+			env: warm,
+			resume: { sessionId: "ses_old", mode: "queue", heads: [], ...batch(peer, rates) },
+		});
+		expect(promptsSent(runDir)).toEqual([
+			[
+				{
+					type: "text",
+					text: '[From Peer, another thread, not the user]\n/compact\n\n[From the schedule "rates", not the user]\nread the rates',
+				},
+			],
+		]);
+	});
+
+	it("a queued batch line on a live thread splits the same way, after the turn it waited behind", async () => {
+		const queue: SteerLine[] = [batch(compact, rates)];
+		const { runDir, events } = await collect("steerable", {
+			brief: "Focus on the cache layer.",
+			steer: { next: () => queue.shift() ?? null, onNow: () => () => {} },
+		});
+		expect(promptsSent(runDir).slice(1)).toEqual([
+			[{ type: "text", text: "/compact" }],
+			[{ type: "text", text: '[From the schedule "rates", not the user]\nread the rates' }],
+		]);
+		const said = events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.delivered]] : []));
+		expect(said).toEqual([
+			["Focus on the cache layer.", true],
+			["/compact\n\nread the rates", true],
+		]);
 	});
 });
 
