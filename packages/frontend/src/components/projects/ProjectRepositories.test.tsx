@@ -269,6 +269,8 @@ describe("looking for repositories while the page is open", () => {
 				"5 /work/r5/api",
 			),
 		);
+		// The open's own reads must have landed, or one can settle over the 7 set below.
+		await until(() => expect(app.queryClient.isFetching()).toBe(0));
 		// A save answered 7 while this read was on its way with what the server held before it.
 		app.queryClient.setQueryData(
 			orpc.projectSettings.get.queryKey({ input: { id: ID } }),

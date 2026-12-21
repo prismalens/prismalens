@@ -47,7 +47,7 @@ import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import type { RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
-import { sessionLine, startsOver } from "./session-boundary";
+import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
 import {
 	deriveSubagents,
@@ -723,12 +723,12 @@ export type TranscriptItem =
 			text: string;
 			/** PrismaLens's restart gap, announced as a separator (#981). */
 			separator?: boolean;
-			/** A session boundary (#1166); `input` is the key of the turn input that shows what a new session got. */
+			/** A session boundary (#1166); `input` is the key of the item whose `inputs` show what a new session got. */
 			session?: SessionOpening;
 			input?: string;
 	  }
-	/** What PrismaLens sent the agent in one prompt, its body fetched when opened (#1166). */
-	| { kind: "input"; key: string; input: TurnInputRef }
+	/** What PrismaLens sent the agent in a turn no message started, such as an alert's first. */
+	| { kind: "input"; key: string; inputs: TurnInputRef[] }
 	/** Counts up from `since`, the last event that drew something, on the shared clock in its own leaf (#874). */
 	| {
 			kind: "thinking";
@@ -755,9 +755,12 @@ export type TranscriptItem =
 			restart?: RestartVia;
 			/** PrismaLens wrote it to resume (a limit's reset, a wake); never labelled "You" (#1193). */
 			system?: ResumeCause;
-			/** With `restart`: the session it resumed in, in words, and what the agent got (#1166). */
+			/** With `restart`: what was unusual about the session it resumed in, in words (#1166). */
 			session?: string;
-			input?: TurnInputRef;
+			/** The code a reopened session continued at. */
+			code?: string;
+			/** What the agent got for this message, one per try (#1166). */
+			inputs?: TurnInputRef[];
 			/** A wake, schedule, PR or thread delivered it: drawn as that source, never "You". */
 			inbound?: InboundRow;
 			/** Its event's seq: where its turn starts, for the turn's snapshot (#1110). */
@@ -784,7 +787,12 @@ export type TranscriptItem =
 	  }
 	| { kind: "empty"; key: string; text: string }
 	/** An event kind no branch here handles, drawn by a lane's registry entry (transcript/registry.ts). */
-	| { kind: "node"; key: string; event: CanonicalEvent }
+	| {
+			kind: "node";
+			key: string;
+			event: CanonicalEvent;
+			inputs?: TurnInputRef[];
+	  }
 	/** An incoming message, its states and provider retries folded into one row (#1101 cat 17 item 9). */
 	| { kind: "inbound"; key: string; row: InboundRow }
 	/** What became of a call that waited on your approval, never drawn as your message (#1101 cat 9). */
@@ -795,6 +803,7 @@ export type TranscriptItem =
 			verdict: OutcomeVerdict;
 			title: string;
 			text: string;
+			inputs?: TurnInputRef[];
 	  };
 
 /** A `turn_input` event as the transcript needs it (#1166). */
@@ -1190,6 +1199,16 @@ export function deriveTranscript(
 	const modelLines = new Set<string>();
 	/** An opening its own event drew since the last message: that message draws no legacy divider. */
 	let openedByEvent = false;
+	/** The last opening drawn or passed over; the next one is unusual only against it. */
+	let opening: SessionOpening | null = null;
+	/** What started the turn, which holds what the agent got; undefined before the window's first. */
+	let turnOwner: { inputs?: TurnInputRef[] } | null | undefined;
+	/** A carried message whose received row is recorded after its turn starts, and the row holding its input meanwhile. */
+	let awaiting: {
+		messageId?: string;
+		text?: string;
+		row?: Extract<TranscriptItem, { kind: "input" }>;
+	} | null = null;
 	// The run's first end (report, stop, failure) is its standing; any later end is a follow-up's.
 	let sawEnd = prior?.ended ?? false;
 	let standingAt = -1;
@@ -1440,9 +1459,25 @@ export function deriveTranscript(
 			case "operator_message": {
 				// A carried message is drawn by its card; its queued copy must not redraw it at the tail.
 				if (event.messageId) queued.delete(event.messageId);
-				if (event.messageId && carried.has(event.messageId)) break;
 				const fromThread = threadDelivery(event);
-				if (fromThread && carriedText.has(fromThread.text)) break;
+				if (
+					(event.messageId && carried.has(event.messageId)) ||
+					(fromThread && carriedText.has(fromThread.text))
+				) {
+					turnOwner =
+						items.findLast(
+							(i): i is Extract<TranscriptItem, { kind: "node" }> =>
+								i.kind === "node" &&
+								i.event.kind === "thread_message" &&
+								i.event.direction === "received" &&
+								(event.messageId && i.event.messageId
+									? i.event.messageId === event.messageId
+									: i.event.text === fromThread?.text),
+						) ?? null;
+					if (!turnOwner)
+						awaiting = { messageId: event.messageId, text: fromThread?.text };
+					break;
+				}
 				const env = deliveryEnvelope(event.text);
 				if (env?.from === "outcome") {
 					closeGroup();
@@ -1454,11 +1489,13 @@ export function deriveTranscript(
 						title: env.title,
 						text: env.text,
 					});
+					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
 				}
 				if (fromThread) {
 					closeGroup();
 					items.push({ kind: "node", key, event: fromThread });
+					turnOwner = items.at(-1) as typeof turnOwner;
 					break;
 				}
 				closeGroup();
@@ -1499,6 +1536,11 @@ export function deriveTranscript(
 					agent: opts.agentName ?? ((id: string) => id),
 					model: opts.modelName ?? ((id: string) => id),
 				};
+				const code = event.resumed ? pinnedTo({ repos: event.resumed }) : null;
+				const notice = via?.session
+					? sessionNotice(via.session, names, opening, code)
+					: null;
+				if (via?.session) opening = via.session;
 				if (via?.restart) {
 					// The resumed message's own row is the one restart line (#1101 cat 23).
 					const cut = items.findLastIndex(
@@ -1508,18 +1550,15 @@ export function deriveTranscript(
 				} else if (openedByEvent) {
 					// Its opening's own divider is already drawn (#1166).
 					openedByEvent = false;
-				} else if (via?.session)
-					items.push({
-						kind: "divider",
-						key: `session-${key}`,
-						text: sessionLine(
-							via.session,
-							names,
-							event.resumed ? pinnedTo({ repos: event.resumed }) : null,
-						),
-						session: via.session,
-					});
-				else if (event.resumed && via?.handoff)
+				} else if (via?.session) {
+					if (notice)
+						items.push({
+							kind: "divider",
+							key: `session-${key}`,
+							text: notice,
+							session: via.session,
+						});
+				} else if (event.resumed && via?.handoff)
 					items.push({
 						kind: "line",
 						key: `handoff-${key}`,
@@ -1557,9 +1596,8 @@ export function deriveTranscript(
 					...(!via?.restart && systemWritten(event) && via?.cause
 						? { system: via.cause }
 						: {}),
-					...(via?.restart && via.session
-						? { session: sessionLine(via.session, names) }
-						: {}),
+					...(via?.restart && notice ? { session: notice } : {}),
+					...(via?.session && code && !notice ? { code } : {}),
 					...(host?.kind === "inbound"
 						? {
 								inbound: event.delivered
@@ -1587,6 +1625,7 @@ export function deriveTranscript(
 				operators.push({ item, brief });
 				if (sawEnd) lastFollowUpAt = items.length;
 				items.push(item);
+				turnOwner = item;
 				break;
 			}
 			case "subagent":
@@ -1598,21 +1637,25 @@ export function deriveTranscript(
 				break;
 			case "session_opened": {
 				closeGroup();
-				// The divider names the model, so the config line that set it is not said again.
+				// An opening says a changed model itself, so the config line that set it is not said again.
 				for (let i = items.length - 1; i >= 0; i--)
 					if (modelLines.has(items[i]?.key ?? "")) cutItem(i);
 				modelLines.clear();
 				openedByEvent = event.carrier === "event";
-				if (event.carrier === "event")
-					items.push({
-						kind: "divider",
-						key,
-						text: sessionLine(event, {
+				if (event.carrier === "event") {
+					const notice = sessionNotice(
+						event,
+						{
 							agent: opts.agentName ?? ((id) => id),
 							model: opts.modelName ?? ((id) => id),
-						}),
-						session: event,
-					});
+						},
+						opening,
+					);
+					opening = event;
+					turnOwner = null;
+					if (notice)
+						items.push({ kind: "divider", key, text: notice, session: event });
+				}
 				break;
 			}
 			case "turn_input": {
@@ -1624,11 +1667,17 @@ export function deriveTranscript(
 					chars: event.chars,
 					recorded: event.recorded !== false,
 				};
-				// A restart's note is the prompt itself: its row opens to the body, never a second row.
-				const last = items.at(-1);
-				if (last?.kind === "operator" && last.restart && !last.input)
-					last.input = input;
-				else items.push({ kind: "input", key, input });
+				// A turn's tries share its message; a second first try is a later turn no message started.
+				if (turnOwner && (input.attempt > 1 || !turnOwner.inputs?.length)) {
+					turnOwner.inputs = [...(turnOwner.inputs ?? []), input];
+					break;
+				}
+				// The message that started this turn is on a page not loaded yet, and takes it when it is.
+				if (turnOwner === undefined && prior?.operators) break;
+				const row = { kind: "input" as const, key, inputs: [input] };
+				items.push(row);
+				turnOwner = row;
+				if (awaiting && !awaiting.row) awaiting.row = row;
 				break;
 			}
 			case "session_config":
@@ -1914,7 +1963,27 @@ export function deriveTranscript(
 						);
 						if (at >= 0) cutItem(at);
 					}
-					items.push({ kind: "node", key, event });
+					const node: Extract<TranscriptItem, { kind: "node" }> = {
+						kind: "node",
+						key,
+						event,
+					};
+					const held = awaiting?.row;
+					if (
+						held &&
+						event.kind === "thread_message" &&
+						event.direction === "received" &&
+						(awaiting?.messageId && event.messageId
+							? event.messageId === awaiting.messageId
+							: event.text === awaiting?.text)
+					) {
+						node.inputs = held.inputs;
+						const at = items.indexOf(held);
+						if (at >= 0) cutItem(at);
+						if (turnOwner === held) turnOwner = node;
+						awaiting = null;
+					}
+					items.push(node);
 				}
 			}
 		}
@@ -1925,7 +1994,9 @@ export function deriveTranscript(
 		const it = items[i];
 		if (it?.kind !== "divider" || !it.session || !startsOver(it.session))
 			continue;
-		const next = items.slice(i + 1).find((n) => n.kind === "input");
+		const next = items
+			.slice(i + 1)
+			.find((n) => "inputs" in n && n.inputs?.length);
 		if (next) it.input = next.key;
 	}
 
@@ -1990,7 +2061,11 @@ export function deriveTranscript(
 		const toolRunning = last?.kind === "tools" && last.running > 0;
 		if (run.stopRequested) {
 			items.push({ kind: "line", key: "stopping", text: "Stopping…" });
-		} else if (!sawAgent && !items.some((i) => i.kind !== "operator")) {
+		} else if (
+			!sawAgent &&
+			!opening &&
+			!items.some((i) => i.kind !== "operator")
+		) {
 			// Only a run with nothing past its first message is starting; after a tool call it is working.
 			items.push({ kind: "line", key: "starting", text: "Starting…" });
 		} else if (lastTs && !toolRunning && waiting.length === 0) {

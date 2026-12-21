@@ -623,6 +623,7 @@ describe("deriveTranscript: handoff record", () => {
 				cause: "limit",
 				harness: "claude-code",
 				model: "opus",
+				modelFrom: "sonnet",
 			},
 			{
 				kind: "message_inbound",
@@ -800,6 +801,7 @@ describe("deriveTranscript: handoff record", () => {
 				cause: "compact",
 				harness: "claude-code",
 				model: "opus",
+				modelFrom: "sonnet",
 			},
 			{
 				kind: "compaction",
@@ -1295,5 +1297,244 @@ describe("deriveTranscript: a set-aside turn leaves no mark in the transcript (#
 		const items = deriveTranscript([agentStep("run", 1, "Refused turn words."), last, aside], live);
 
 		expect(items.at(-1)).toEqual({ kind: "thinking", key: "thinking", since: last.ts });
+	});
+});
+
+describe("deriveTranscript: a quiet session and what the agent got (#1166)", () => {
+	const at = (seq: number) => ({
+		runId: RUN_ID,
+		branchId: "main",
+		path: [] as string[],
+		seq,
+		label: null,
+		ts: `2026-11-17T10:00:${String(seq).padStart(2, "0")}.000Z`,
+	});
+	const opening = (o: Record<string, unknown>) => ({
+		how: "new",
+		cause: "first",
+		harness: "claude-code",
+		model: "opus",
+		...o,
+	});
+	const via = (extra: Record<string, unknown> = {}) => ({
+		harness: "claude-code",
+		model: "opus",
+		accessLevel: null,
+		...extra,
+	});
+	const message = (seq: number, text: string, extra: Record<string, unknown> = {}) =>
+		({
+			kind: "operator_message",
+			...at(seq),
+			text,
+			mode: "queue",
+			delivered: true,
+			...extra,
+		}) as CanonicalEvent;
+	const input = (seq: number, inputId: string, attempt = 1, chars = 2040) =>
+		({
+			kind: "turn_input",
+			...at(seq),
+			inputId,
+			attempt,
+			chars,
+			partKinds: ["text"],
+		}) as CanonicalEvent;
+	const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+	const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+	const ref = (inputId: string, attempt = 1) => ({
+		runId: RUN_ID,
+		inputId,
+		attempt,
+		chars: 2040,
+		recorded: true,
+	});
+
+	it("draws no divider and no input item for a first start then a plain reload, and hands each message its own input", () => {
+		const items = deriveTranscript([
+			message(1, "Read the deploy note", { via: via({ session: opening({}) }) }),
+			input(2, A),
+			agentStep("main", 3, "Read it."),
+			message(4, "And the rollback?", {
+				resumed: [],
+				via: via({ session: opening({ how: "load", cause: "follow_up", replayed: 4 }) }),
+			}),
+			input(5, B),
+		]);
+		expect(items.filter((i) => i.kind === "divider")).toEqual([]);
+		expect(items.filter((i) => i.kind === "input")).toEqual([]);
+		const operators = items.filter((i) => i.kind === "operator");
+		expect(operators.map((o) => [o.text, o.inputs])).toEqual([
+			["Read the deploy note", [ref(A)]],
+			["And the rollback?", [ref(B)]],
+		]);
+	});
+
+	it("appends a retry's second attempt to the same message", () => {
+		const items = deriveTranscript([message(1, "Retry me"), input(2, A, 1), input(3, B, 2)]);
+		const operators = items.filter((i) => i.kind === "operator");
+		expect(operators).toHaveLength(1);
+		expect(operators[0]?.inputs).toEqual([ref(A, 1), ref(B, 2)]);
+		expect(items.filter((i) => i.kind === "input")).toEqual([]);
+	});
+
+	it("keeps a later turn's first prompt apart from the message before it", () => {
+		const items = deriveTranscript([
+			message(1, "Read the deploy note"),
+			input(2, A, 1),
+			agentStep("main", 3, "Read it."),
+			input(4, B, 1),
+		]);
+		const operators = items.filter((i) => i.kind === "operator");
+		expect(operators.map((o) => o.inputs)).toEqual([[ref(A)]]);
+		expect(items.filter((i) => i.kind === "input").map((i) => i.inputs)).toEqual([[ref(B)]]);
+	});
+
+	it("hands a carried message's input to its received row when that row is recorded after it", () => {
+		const messageId = "22222222-2222-4222-8222-222222222222";
+		const text = "[Message from Checkout 502s (/threads/peer)] Pool is saturated";
+		const items = deriveTranscript(
+			[
+				message(1, text, { messageId }),
+				input(2, A),
+				{
+					kind: "thread_message",
+					...at(3),
+					messageId,
+					direction: "received",
+					peerId: "peer",
+					peerLink: "/threads/peer",
+					peerTitle: "Checkout 502s",
+					mode: "queue",
+					text: "Pool is saturated",
+				} as CanonicalEvent,
+			],
+			{ nodes: () => true, prior: { agent: true, ended: false, operators: 1 } },
+		);
+		const nodes = items.filter((i) => i.kind === "node");
+		expect(nodes.map((n) => [n.event.kind, n.inputs])).toEqual([["thread_message", [ref(A)]]]);
+		expect(items.filter((i) => i.kind === "input")).toEqual([]);
+	});
+
+	it("hands a received thread message its input, and draws no operator row for it", () => {
+		const messageId = "11111111-1111-4111-8111-111111111111";
+		const items = deriveTranscript(
+			[
+				{
+					kind: "thread_message",
+					...at(1),
+					messageId,
+					direction: "received",
+					peerId: "peer",
+					peerLink: "/threads/peer",
+					peerTitle: "Checkout 502s",
+					mode: "queue",
+					text: "Pool is saturated",
+				} as CanonicalEvent,
+				message(2, "[Message from Checkout 502s (/threads/peer)] Pool is saturated", { messageId }),
+				input(3, A),
+			],
+			{ nodes: () => true },
+		);
+		const nodes = items.filter((i) => i.kind === "node");
+		expect(nodes).toHaveLength(1);
+		expect(nodes[0]?.inputs).toEqual([ref(A)]);
+		expect(items.filter((i) => i.kind === "operator")).toEqual([]);
+	});
+
+	it("hands a restart's message its input, with a session only when the restart opened an unusual one", () => {
+		const restart = { stoppedAt: "2026-11-17T09:00:00.000Z", resumedAt: "2026-11-17T09:05:00.000Z", by: "auto" };
+		const reload = deriveTranscript([
+			message(1, "Continue", {
+				via: via({ restart, session: opening({ how: "load", cause: "follow_up" }) }),
+			}),
+			input(2, A),
+		]).filter((i) => i.kind === "operator");
+		expect(reload).toHaveLength(1);
+		expect(reload[0]?.inputs).toEqual([ref(A)]);
+		expect("session" in (reload[0] as object)).toBe(false);
+
+		const handoff = deriveTranscript([
+			message(1, "Continue", {
+				via: via({
+					restart,
+					session: opening({ how: "handoff", cause: "follow_up", from: "opencode", carried: "the report" }),
+				}),
+			}),
+			input(2, A),
+		]).filter((i) => i.kind === "operator");
+		expect(handoff[0]?.inputs).toEqual([ref(A)]);
+		expect(handoff[0]?.session).toBe("New session · claude-code · opus · handed off from opencode. It got the report.");
+	});
+
+	it("keeps one input item for a turn no message started", () => {
+		const items = deriveTranscript([
+			{ kind: "session_opened", ...at(1), ...opening({ how: "load", cause: "wake" }), carrier: "event" } as CanonicalEvent,
+			input(2, A),
+		]);
+		expect(items.filter((i) => i.kind === "divider")).toEqual([]);
+		expect(items.filter((i) => i.kind === "operator")).toEqual([]);
+		const inputs = items.filter((i) => i.kind === "input");
+		expect(inputs).toEqual([{ kind: "input", key: "main-2", inputs: [ref(A)] }]);
+	});
+
+	it("draws nothing for an input whose message is on a page not loaded yet", () => {
+		const events = [input(7, A)];
+		expect(
+			deriveTranscript(events, { prior: { agent: true, ended: false, operators: 1 } }).map((i) => i.kind),
+		).toEqual(["empty"]);
+		expect(deriveTranscript(events).map((i) => i.kind)).toEqual(["input"]);
+	});
+
+	it("points a handoff's divider at the message that follows it", () => {
+		const items = deriveTranscript([
+			message(1, "First"),
+			input(2, A),
+			agentStep("main", 3, "Done."),
+			message(4, "Switch", {
+				resumed: [],
+				via: via({
+					harness: "opencode",
+					session: opening({ how: "handoff", cause: "follow_up", harness: "opencode", model: null, from: "claude-code", carried: "the report" }),
+				}),
+			}),
+			input(5, B),
+		]);
+		const dividers = items.filter((i) => i.kind === "divider");
+		expect(dividers).toHaveLength(1);
+		expect(dividers[0]?.text).toBe("New session · opencode · handed off from claude-code. It got the report.");
+		expect(dividers[0]?.input).toBe("main-4");
+		expect(items.find((i) => i.kind === "operator" && i.key === "main-4")?.kind).toBe("operator");
+	});
+
+	it("points a handoff's divider at a restart's message when that message carries the input", () => {
+		const items = deriveTranscript([
+			{
+				kind: "session_opened",
+				...at(1),
+				...opening({ how: "handoff", cause: "follow_up", from: "opencode", carried: "the report" }),
+				carrier: "event",
+			} as CanonicalEvent,
+			message(2, "Continue", {
+				via: via({ restart: { stoppedAt: "2026-11-17T09:00:00.000Z", resumedAt: "2026-11-17T09:05:00.000Z", by: "auto" } }),
+			}),
+			input(3, A),
+		]);
+		const dividers = items.filter((i) => i.kind === "divider");
+		expect(dividers.map((d) => [d.key, d.input])).toEqual([["main-1", "main-2"]]);
+		expect(items.find((i) => i.kind === "operator")?.inputs).toEqual([ref(A)]);
+	});
+
+	it("carries the code a quiet reopened message continued at, and no code when the reopening is not quiet", () => {
+		const resumed = [{ name: "app", head: "1a2b3c4d5e6f" }];
+		const quiet = deriveTranscript([
+			message(1, "More", { resumed, via: via({ session: opening({ how: "resume", cause: "follow_up" }) }) }),
+		]).filter((i) => i.kind === "operator");
+		expect(quiet[0]?.code).toBe("1a2b3c4");
+		const switched = deriveTranscript([
+			message(1, "More", { resumed, via: via({ session: opening({ how: "load", cause: "follow_up", modelFrom: "sonnet" }) }) }),
+		]);
+		expect(switched.find((i) => i.kind === "operator" && "code" in i)).toBeUndefined();
+		expect(switched.find((i) => i.kind === "divider")?.text).toBe("Switched from sonnet to opus");
 	});
 });

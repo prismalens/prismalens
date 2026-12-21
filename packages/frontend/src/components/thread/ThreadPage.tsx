@@ -2132,7 +2132,7 @@ export function ThreadPage({ id }: { id: string }) {
 						/>
 					)}
 					{run.eventsLoading || transcriptWaits ? (
-						<div className="mx-auto w-full max-w-(--lane-w) px-4 pt-5">
+						<div className="mx-auto w-full max-w-(--lane-w) pt-5 pr-4 pl-(--lane-pl)">
 							<Loading rows={5} />
 						</div>
 					) : win && run.eventsError ? (
@@ -2188,7 +2188,7 @@ export function ThreadPage({ id }: { id: string }) {
 					)}
 				</FaultBoundary>
 			</div>
-			<div className="shrink-0 px-4 pt-2 pb-3 max-md:pb-[calc(0.75rem+var(--kb-inset,0px))]">
+			<div className="shrink-0 pt-2 pr-4 pb-3 pl-(--lane-pl) max-md:pb-[calc(0.75rem+var(--kb-inset,0px))]">
 				<div className="relative mx-auto w-full max-w-(--lane-w)">
 					<AsideHost threadId={inv.id} />
 					{rewind.target && (
@@ -2390,7 +2390,12 @@ ${about}`
 								wrapCard={card.wrap}
 								className="pr-3"
 							>
-								<div className="flex h-full min-h-0 flex-col">{main}</div>
+								{/* Under 54rem the centred lane leaves the turn marks no room, so it keeps them a gutter. */}
+								<div className="@container/pane h-full min-h-0">
+									<div className="flex h-full min-h-0 flex-col sm:@min-[30rem]/pane:@max-[54rem]/pane:[--lane-pl:2.5rem]">
+										{main}
+									</div>
+								</div>
 							</DetailsDock>
 						</div>
 						<RightPanel
