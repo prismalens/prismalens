@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import {
+	createMemoryHistory,
+	createRootRoute,
+	createRoute,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithApp } from "@/test/render";
 import { type MenuThread, ThreadMenu } from "./ThreadMenu";
-
-const navigate = vi.hoisted(() => vi.fn());
-vi.mock("@tanstack/react-router", async (real) => ({
-	...(await real<object>()),
-	useNavigate: () => navigate,
-}));
 
 const thread = (over: Partial<MenuThread>): MenuThread => ({
 	id: "t-1",
@@ -26,20 +27,32 @@ const thread = (over: Partial<MenuThread>): MenuThread => ({
 	...over,
 });
 
+/** The menu on a page of a memory router that also knows a project's page, so a click really navigates. */
 async function openMenu(t: MenuThread, where: "row" | "header") {
-	navigate.mockClear();
-	const app = await renderWithApp(
-		<ThreadMenu thread={t} where={where} defaultOpen />,
-		{
-			api: {
-				"operator.whoami": {
-					via: "local",
-					scopes: ["admin:access"],
-					reason: null,
-				},
+	const root = createRootRoute();
+	const home = createRoute({
+		getParentRoute: () => root,
+		path: "/",
+		component: () => <ThreadMenu thread={t} where={where} defaultOpen />,
+	});
+	const projectPage = createRoute({
+		getParentRoute: () => root,
+		path: "/projects/$id",
+		component: () => null,
+	});
+	const router = createRouter({
+		routeTree: root.addChildren([home, projectPage]),
+		history: createMemoryHistory({ initialEntries: ["/"] }),
+	});
+	const app = await renderWithApp(<RouterProvider router={router} />, {
+		api: {
+			"operator.whoami": {
+				via: "local",
+				scopes: ["admin:access"],
+				reason: null,
 			},
 		},
-	);
+	});
 	const items = () =>
 		Array.from(
 			document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'),
@@ -54,7 +67,7 @@ async function openMenu(t: MenuThread, where: "row" | "header") {
 	});
 	const find = (label: string) =>
 		items().find((i) => i.textContent === label) ?? null;
-	return { labels, find };
+	return { labels, find, router };
 }
 
 describe.each(["row", "header"] as const)("the thread's %s menu", (where) => {
@@ -71,11 +84,12 @@ describe.each(["row", "header"] as const)("the thread's %s menu", (where) => {
 			const item = menu.find("Project settings");
 			expect(item?.textContent).toBe("Project settings");
 			await act(async () => item?.click());
-			expect(navigate).toHaveBeenCalledExactlyOnceWith({
-				to: "/projects/$id",
-				params: { id: "repo-1" },
-				hash: "project-settings",
-			});
+			await vi.waitFor(() =>
+				expect([
+					menu.router.state.location.pathname,
+					menu.router.state.location.hash,
+				]).toEqual(["/projects/repo-1", "project-settings"]),
+			);
 		},
 	);
 

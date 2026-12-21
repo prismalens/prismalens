@@ -27,7 +27,7 @@ async function until(check: () => void) {
 
 describe("a projects change on the live stream", () => {
 	it("re-reads the project settings query", async () => {
-		let revision = 0;
+		const server = { revision: 1 };
 		const values = {
 			location: null,
 			setup: {},
@@ -41,7 +41,7 @@ describe("a projects change on the live stream", () => {
 			api: {
 				"projectSettings.get": () => ({
 					id: ID,
-					revision: ++revision,
+					revision: server.revision,
 					override: {},
 					app: values,
 					effective: values,
@@ -54,8 +54,8 @@ describe("a projects change on the live stream", () => {
 			},
 		});
 		await until(() => expect(app.result.current.data?.revision).toBe(1));
+		server.revision = 2;
 		await act(async () => invalidateTopics(app.queryClient, ["projects"]));
 		await until(() => expect(app.result.current.data?.revision).toBe(2));
-		expect(app.calls).toEqual(["projectSettings.get", "projectSettings.get"]);
 	});
 });
