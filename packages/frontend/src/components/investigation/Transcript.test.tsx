@@ -1721,6 +1721,13 @@ describe("what the agent got, from a message's details (#1166)", () => {
 		act(async () => {
 			el?.click();
 		});
+	// The details body is lazy and fetches; let it land inside the test so React sees no late update.
+	const bodyShown = () =>
+		vi.waitFor(() =>
+			expect(q("turn-input-part")?.querySelector("pre")?.textContent).toBe(
+				"Read the deploy note",
+			),
+		);
 
 	it("opens from a button on the message, shows the label, and closes by that label with focus back on the message", async () => {
 		const scroll = Element.prototype.scrollIntoView;
@@ -1805,6 +1812,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 		expect(q("turn-input-label")?.textContent).toBe(
 			"What the agent got · about 510 tokens · exact",
 		);
+		await bodyShown();
 	});
 
 	it("opens the details from a handoff divider when the turn's message is PrismaLens's restart row", async () => {
@@ -1831,6 +1839,7 @@ describe("what the agent got, from a message's details (#1166)", () => {
 		expect(q("turn-input-label")?.textContent).toBe(
 			"What the agent got · about 510 tokens · exact",
 		);
+		await bodyShown();
 	});
 
 	it("gives a delivered row from another thread the same button", async () => {
@@ -1866,5 +1875,6 @@ describe("what the agent got, from a message's details (#1166)", () => {
 		expect(q("turn-input-label")?.textContent).toBe(
 			"What the agent got · about 510 tokens · exact",
 		);
+		await bodyShown();
 	});
 });
