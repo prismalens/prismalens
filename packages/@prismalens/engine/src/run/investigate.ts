@@ -99,7 +99,7 @@ import {
 	type SessionSeed,
 	sessionOpening,
 } from "./handoff.js";
-import { opencodeConfigLayers, opencodeUserConfig } from "./local-default.js";
+import { opencodeConfigLayers } from "./local-default.js";
 import {
 	type AutoReviewer,
 	abortOutcome,
@@ -892,7 +892,6 @@ export function prepareRunEnv(
 			: {}),
 		...(opts.harness === "opencode"
 			? {
-					userConfig: opencodeUserConfig({ ...host, ...stored }),
 					configLayers: opencodeConfigLayers({ ...host, ...stored }, opts.cwd),
 				}
 			: {}),
