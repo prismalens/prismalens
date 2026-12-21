@@ -303,6 +303,11 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		 */
 		models: z.object({
 			source: z.enum(["harness", "catalogue"]),
+			/**
+			 * `unknown`: no check has read the agent's list, so the catalogue is a placeholder.
+			 * `empty`: the agent listed none. `stale`: its config changed since. `confirmed`: as read.
+			 */
+			state: z.enum(["unknown", "empty", "stale", "confirmed"]).optional(),
 			asOf: z.string(),
 			/** Why the bundled entries may not run: the agent is pointed at another endpoint. */
 			endpointNote: z.string().optional(),

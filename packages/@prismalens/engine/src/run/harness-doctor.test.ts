@@ -85,6 +85,7 @@ describe("probeHarness", () => {
 			version: "0",
 			companionVersion: null,
 			// What it reported of itself, for the picker (R4.2, R4.3): nothing here.
+			models: [],
 			servedModel: null,
 			effort: null,
 			modes: null,
@@ -171,6 +172,11 @@ describe("probeHarness", () => {
 		expect([only.models, only.servedModel]).toEqual([[{ id: "lab/a", name: "Lab A" }], "lab/a"]);
 		const both = await read({ FAKE_MODELS: "new/b" });
 		expect([both.models?.map((m) => m.id), both.servedModel]).toEqual([["new/b"], "new/b"]);
+	});
+
+	it("reports an agent that answered with no models as an empty list, not an unread one", async () => {
+		const result = await probeHarness("opencode", { descriptor: descriptor("ok") });
+		expect([result.outcome, result.models]).toEqual(["answers-acp", []]);
 	});
 
 	it("lists the agent's own modes and effort levels by name (#673 w21)", async () => {

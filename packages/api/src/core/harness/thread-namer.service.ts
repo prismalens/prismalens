@@ -48,7 +48,9 @@ export class ThreadNamerService {
 	/** The model a title on `agent` would use; null when titles keep the instant one. */
 	modelFor(agent: HarnessId, s: ThreadTitleSettings): string | null {
 		if (s.enabled === false) return null;
-		const entries = this.models.modelsFor(agent)?.entries ?? [];
+		// The bundled catalogue is a placeholder, never proof the agent serves a model.
+		const listed = this.models.modelsFor(agent);
+		const entries = listed?.source === "harness" ? listed.entries : [];
 		return s.models?.[agent] ?? smallestModel(entries);
 	}
 
