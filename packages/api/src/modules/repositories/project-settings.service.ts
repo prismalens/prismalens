@@ -94,6 +94,7 @@ export class ProjectSettingsService {
 	async update(input: UpdateProjectSettingsInput): Promise<View> {
 		const { workIn, ...set } = input.set ?? {};
 		const reset = input.reset ?? [];
+		await this.workspaces.rememberLocations(set.location);
 		await this.change(input.id, input.revision, async (tx, project) => {
 			const own = edited(readProjectOverride(project.overrides), set, reset);
 			await tx.repository.update({

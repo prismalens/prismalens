@@ -256,6 +256,25 @@ describe("project settings", () => {
 		expect((await service.get(id)).effective.workIn).toBe("worktree");
 	});
 
+	it("a location edit whose history write fails changes nothing, and the same revision saves it next", async () => {
+		const id = await project(folder("history"), true);
+		const before = await revision(id);
+		const location = folder("history-location");
+		const upsert = vi.spyOn(prisma.setting, "upsert").mockRejectedValueOnce(new Error("disk full"));
+		try {
+			await expect(service.update({ id, revision: before, set: { location } })).rejects.toThrow("disk full");
+		} finally {
+			upsert.mockRestore();
+		}
+		const unchanged = await service.get(id);
+		const saved = await service.update({ id, revision: before, set: { location } });
+		expect([unchanged.revision, "location" in unchanged.override, saved.override.location]).toEqual([
+			before,
+			false,
+			location,
+		]);
+	});
+
 	it("bindRun with a projectId uses the project's location and branch prefix, without one the app's", async () => {
 		const appRoot = folder("app-root");
 		const ownRoot = folder("own-root");

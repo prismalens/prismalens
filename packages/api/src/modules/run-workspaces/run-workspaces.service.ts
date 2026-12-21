@@ -253,9 +253,12 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			select: PROJECT_OWN,
 		});
 		if (!row) return;
-		await this.remember(this.projects.get(id)?.own.location);
 		this.holdProject(row);
-		await this.remember(this.projects.get(id)?.own.location);
+	}
+
+	/** Stores a location before an edit that names it commits, so a sweep always looks there. */
+	rememberLocations(...named: (string | null | undefined)[]): Promise<void> {
+		return this.remember(...named);
 	}
 
 	/** The project's values with its own repository's exceptions on top; an older read never lands on a newer one. */
