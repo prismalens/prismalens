@@ -280,6 +280,13 @@ describe("looking for repositories while the page is open", () => {
 		await act(async () => {
 			await app.queryClient.refetchQueries();
 		});
+		// React Query tells React in a setTimeout batch, which a fake fetch's microtasks can outrun.
+		await until(() => expect(app.queryClient.isFetching()).toBe(0));
+		expect(
+			app.queryClient.getQueryData<ProjectSettings>(
+				orpc.projectSettings.get.queryKey({ input: { id: ID } }),
+			)?.revision,
+		).toBe(7);
 		expect(app.container.querySelector("output")?.textContent).toBe(
 			"7 /work/r7/api",
 		);
