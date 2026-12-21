@@ -908,12 +908,11 @@ export class AcpAdapter {
 		const meta = this.toolMeta.get(toolCallId);
 		const name = meta?.name ?? pickName(u);
 		const ok = u.status !== "failed";
-		const preview = ruleDenied(u._meta)
+		const output = ruleDenied(u._meta)
 			? RULE_DENIED
-			: truncate(
-					meta?.output ?? this.cleanOutput(toolOutputText(u)),
-					this.previewLimit,
-				);
+			: (meta?.output ?? this.cleanOutput(toolOutputText(u)));
+		const cut = output.length > this.previewLimit;
+		const preview = truncate(output, this.previewLimit);
 		return {
 			kind: "tool_result",
 			...this.base(),
@@ -925,6 +924,7 @@ export class AcpAdapter {
 				ok,
 				error: ok ? null : preview || "tool failed",
 				preview,
+				...(cut ? { cut: true as const } : {}),
 			},
 		};
 	}

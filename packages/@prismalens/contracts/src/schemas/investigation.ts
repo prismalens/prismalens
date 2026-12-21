@@ -909,6 +909,8 @@ export const StreamToolResultSchema = /* @__PURE__ */ lazySchema(() =>
 		error: z.string().nullable().optional(),
 		/** Truncated/sanitised result. */
 		preview: z.string(),
+		/** The recorder kept only the start of the result; `preview` ends in "…". */
+		cut: z.literal(true).optional(),
 	}),
 );
 

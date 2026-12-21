@@ -61,6 +61,7 @@ interface Call {
 		source: string;
 		preview: string;
 		error?: string | null;
+		cut?: true;
 	};
 }
 
@@ -147,12 +148,11 @@ function partsOf(c: Call): {
 	const text = c.result.ok
 		? c.result.preview
 		: (c.result.error ?? c.result.preview);
-	// The ACP recorder's exact shape; other writers (workspace setup) keep longer text uncut.
-	const capped = text.length === RESULT_PREVIEW_CHARS + 1 && text.endsWith("…");
+	const capped = c.result.cut === true;
 	return {
 		head,
 		lead: c.result.ok ? "" : "FAILED: ",
-		body: capped ? text.slice(0, RESULT_PREVIEW_CHARS) : text,
+		body: capped ? text.replace(/…$/, "") : text,
 		capped,
 	};
 }

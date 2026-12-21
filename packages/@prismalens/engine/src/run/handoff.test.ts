@@ -552,7 +552,7 @@ const reply = (seq: number, text: string): CanonicalEvent => ({
 const tool = (
 	seq: number,
 	id: string,
-	o: { command?: string; preview?: string; error?: string } = {},
+	o: { command?: string; preview?: string; error?: string; cut?: true } = {},
 ): CanonicalEvent[] => {
 	const command = o.command ?? `run ${id}`;
 	const step: CanonicalEvent = {
@@ -574,6 +574,7 @@ const tool = (
 				ok: o.error === undefined,
 				error: o.error ?? null,
 				preview: o.preview ?? "",
+				...(o.cut ? { cut: o.cut } : {}),
 			},
 		},
 	];
@@ -900,8 +901,8 @@ describe("buildHandoff: a result the recorder capped", () => {
 	const marked = /^…? ?… \(cut when it was recorded: only the first 4,000 characters were kept, and the full length is not known\)/;
 
 	it.each([
-		{ name: "successful", o: { preview: capped } },
-		{ name: "failed", o: { error: capped } },
+		{ name: "successful", o: { preview: capped, cut: true as const } },
+		{ name: "failed", o: { error: capped, cut: true as const } },
 	])("a $name one is whole and marked in the transcript and in the note", ({ o }) => {
 		const h = hand([said(1, "go"), ...tool(2, "c1", o)]);
 		expect(h.transcript).toContain("PL-FACT-AT-3900");
@@ -921,7 +922,7 @@ describe("buildHandoff: a result the recorder capped", () => {
 	});
 
 	it("says recorded characters when a capped one is shortened again for room", () => {
-		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped })], {
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped, cut: true })], {
 			budgetChars: 2_000,
 		});
 		expect(h.text).toMatch(/… \(cut: the first [\d,]+ of 4,000 recorded characters\)/);
@@ -934,7 +935,7 @@ describe("buildHandoff: a result the recorder capped", () => {
 	])(
 		"still says it was capped when the kept text fits $budgetChars characters but its mark does not",
 		({ budgetChars, first }) => {
-			const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped })], {
+			const h = hand([said(1, "go"), ...tool(2, "c1", { preview: capped, cut: true })], {
 				budgetChars,
 			});
 			expect(h.text).toContain(`… (cut: the first ${first} of 4,000 recorded characters)`);
@@ -951,9 +952,18 @@ describe("buildHandoff: review cases for shortened calls", () => {
 		expect(h.text).not.toContain("cut when it was recorded");
 	});
 
+	it("a 4,001-character result ending in … that the recorder did not cut is carried whole with no mark", () => {
+		const own = `${unique("s", 4_000)}…`;
+		const h = hand([said(1, "go"), ...tool(2, "c1", { preview: own })]);
+		expect(h.text).toContain(own);
+		expect(h.transcript).toContain(own);
+		expect(h.text).not.toContain("cut when it was recorded");
+		expect(h.transcript).not.toContain("cut when it was recorded");
+	});
+
 	it("counts a shortened failed capped result without its FAILED prefix", () => {
 		const capped = `${unique("f", 4_000)}…`;
-		const h = hand([said(1, "go"), ...tool(2, "c1", { error: capped })], {
+		const h = hand([said(1, "go"), ...tool(2, "c1", { error: capped, cut: true })], {
 			budgetChars: 2_000,
 		});
 		const m = [...h.text.matchAll(CUT)];
