@@ -36,7 +36,8 @@ const URL_ATTRS = new Set([
 	"action",
 ]);
 const LINK_TAGS = new Set(["a", "area"]);
-/** A part of the same page, or bytes it carries; a link gets neither, since both leave the frame. */
+/** A part of the same page, or bytes it carries; a link gets neither, since both leave the frame.
+ *  Firefox follows `href` on any MathML element, so each one counts as a link. */
 const INLINE_URL = /^\s*(?:#|data:image\/)/i;
 /** Only words the notice: the policy, not this pattern, stops the fetch. */
 const REMOTE_CSS = /@import|url\(\s*["']?\s*(?!["'#\s]|data:)/i;
@@ -81,7 +82,7 @@ function sanitizer(): DOMPurify {
 		const tag = node.nodeName.toLowerCase();
 		if (name.startsWith("on")) found.add("scripts");
 		else if (URL_ATTRS.has(name)) {
-			const link = LINK_TAGS.has(tag);
+			const link = LINK_TAGS.has(tag) || node.closest("math") !== null;
 			if (!link && INLINE_URL.test(data.attrValue)) return;
 			data.keepAttr = false;
 			if (link) found.add("links");

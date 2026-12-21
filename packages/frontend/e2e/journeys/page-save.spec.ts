@@ -191,6 +191,11 @@ const ROWS: [string, (s: string) => string, Word[]][] = [
 			),
 		["links"],
 	],
+	[
+		"a MathML href",
+		() => `<math><mi href="#sec">x</mi></math><p id="sec">S</p>`,
+		["links"],
+	],
 	["an SVG link", (s) => svg(`<a href="${s}/svg">${svgText}</a>`), ["links"]],
 	[
 		"an SVG animated href",
