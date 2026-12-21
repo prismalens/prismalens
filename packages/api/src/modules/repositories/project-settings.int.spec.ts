@@ -455,7 +455,9 @@ describe("repositories in a project's folder", () => {
 
 		const moved = join(folder("there"), "app");
 		renameSync(old, moved);
-		expect(() => git(dest, "log", "--format=%s")).toThrow(/not a git repository/);
+		expect(() => git(dest, "log", "--format=%s")).toThrow(
+			/not a git repository|does not point to a valid repository/,
+		);
 		const located = await service.locate(id, moved);
 		const named = top(moved);
 
