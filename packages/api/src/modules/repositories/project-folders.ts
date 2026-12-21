@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { lstat, readFile, realpath } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { lstat, readdir, readFile, realpath } from "node:fs/promises";
+import {
+	basename,
+	dirname,
+	isAbsolute,
+	join,
+	relative,
+	resolve,
+	sep,
+} from "node:path";
 import type { BrowseFoldersResult } from "@prismalens/contracts";
 import * as clock from "../../core/clock.js";
 import { browseFolders } from "./folder-browser.js";
@@ -36,6 +44,9 @@ function within<T>(op: Promise<T>, ms: number): Promise<T> {
 	]).finally(() => clock.clearTimeout(timer));
 }
 
+const pointer = (text: string | null) =>
+	text ? (/^gitdir:\s*(.+)$/m.exec(text)?.[1]?.trim() ?? null) : null;
+
 async function readGitFolder(path: string): Promise<GitFolder> {
 	const dotGit = join(path, ".git");
 	const st = await lstat(dotGit).catch((e) => {
@@ -52,9 +63,9 @@ async function readGitFolder(path: string): Promise<GitFolder> {
 	if (st.isDirectory())
 		return { kind: "repository", gitDir: await realpath(dotGit) };
 	if (!st.isFile()) return { kind: "none" };
-	const target = /^gitdir:\s*(.+)$/m.exec(await readFile(dotGit, "utf8"))?.[1];
+	const target = pointer(await readFile(dotGit, "utf8"));
 	if (!target) return { kind: "none" };
-	const gitDir = resolve(path, target.trim());
+	const gitDir = resolve(path, target);
 	const common = await readFile(join(gitDir, "commondir"), "utf8").catch(
 		(e) => {
 			if (absent(e)) return null;
@@ -201,3 +212,50 @@ export function destinationFor(
 	if (!clash(name)) return name;
 	for (let n = 2; ; n++) if (!clash(`${name}-${n}`)) return `${name}-${n}`;
 }
+
+/**
+ * Linked worktrees of `gitDir` whose `.git` no longer leads back to it, from git's own list, so
+ * one made before PrismaLens recorded its project counts too. A worktree listed under
+ * `moved.from` and not there any more is looked for at the same place under `moved.to`.
+ */
+export async function strayWorktrees(
+	gitDir: string,
+	moved?: { from: string; to: string },
+): Promise<string[]> {
+	const list = join(gitDir, "worktrees");
+	const names = await readdir(list).catch((e) => {
+		if (absent(e)) return [];
+		throw e;
+	});
+	const stray: string[] = [];
+	for (const name of names) {
+		const entry = join(list, name);
+		const listed = (
+			await readFile(join(entry, "gitdir"), "utf8").catch(() => null)
+		)?.trim();
+		if (!listed) continue;
+		let dir = dirname(resolve(entry, listed));
+		if (moved && !(await exists(dir))) {
+			const rel = below(moved.from, dir);
+			if (rel !== null)
+				dir = rel ? join(moved.to, ...rel.split("/")) : moved.to;
+		}
+		const target = pointer(
+			await readFile(join(dir, ".git"), "utf8").catch(() => null),
+		);
+		// A worktree whose folder is gone is git's to prune, not to repair.
+		if (!target) continue;
+		const at = await realpath(resolve(dir, target)).catch(() => null);
+		if (at !== (await realpath(entry))) stray.push(dir);
+	}
+	return stray;
+}
+
+const exists = (path: string) =>
+	lstat(path).then(
+		() => true,
+		(e) => {
+			if (absent(e)) return false;
+			throw e;
+		},
+	);

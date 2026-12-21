@@ -7,6 +7,7 @@ import {
 	BadRequestException,
 	ConflictException,
 	Injectable,
+	InternalServerErrorException,
 	Logger,
 	NotFoundException,
 } from "@nestjs/common";
@@ -28,7 +29,6 @@ import {
 	PlainFolderError,
 	RepoSourceService,
 } from "../../core/harness/repo-source.service.js";
-import { keptWorkspaces } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	CanonicalBusy,
@@ -45,6 +45,7 @@ import {
 	type FolderScan,
 	gitFolder,
 	scanFolder,
+	strayWorktrees,
 } from "./project-folders.js";
 
 type View = Omit<ProjectSettings, "canEdit">;
@@ -71,6 +72,9 @@ function edited<T extends object>(
 }
 
 /** A project's own settings, the repositories in its folder, and where that folder is. */
+/** How long one scan spends checking the folders of the repositories it already has. */
+const MEMBERS_MS = 3000;
+
 @Injectable()
 export class ProjectSettingsService {
 	private readonly logger = new Logger(ProjectSettingsService.name);
@@ -145,6 +149,13 @@ export class ProjectSettingsService {
 		const gone =
 			scan.root === "unknown" ? null : await this.goneMembers(project.members);
 		await this.saveScan(id, project.url, scan, gone);
+		// Finishes a repair Locate could not, or one cut short by a restart.
+		if (!project.plain && scan.root === "here")
+			await this.repairWorktrees(project.url).catch((e: Error) =>
+				this.logger.warn(
+					`Could not repair project ${id}'s worktrees: ${e.message}`,
+				),
+			);
 		return this.view(await this.project(id), !scan.complete);
 	}
 
@@ -153,8 +164,12 @@ export class ProjectSettingsService {
 		members: readonly ProjectMember[],
 	): Promise<Map<string, boolean>> {
 		const gone = new Map<string, boolean>();
+		// One budget for every member, so stalled drives cannot add up.
+		const deadline = clock.now() + MEMBERS_MS;
 		for (const m of members) {
-			const { kind } = await gitFolder(m.path);
+			const left = deadline - clock.now();
+			if (left <= 0) break;
+			const { kind } = await gitFolder(m.path, left);
 			if (kind !== "unknown")
 				gone.set(m.id, kind === "gone" || kind === "none");
 		}
@@ -355,21 +370,26 @@ export class ProjectSettingsService {
 				},
 			});
 		});
-		if (check) await this.repairWorktrees(id, url);
+		if (!check) return;
+		await this.repairWorktrees(url, { from: project.url, to: url }).catch(
+			(e: Error) => {
+				throw new InternalServerErrorException(
+					`The project now uses ${url}, but its worktrees could not be repaired: ${e.message.trim()} PrismaLens tries again each time it reads the project's folder.`,
+				);
+			},
+		);
 		this.logger.log(`Located project ${id}`);
 	}
 
 	/** A moved repository's worktrees still point at its old folder until git rewrites their links. */
-	private async repairWorktrees(id: string, url: string): Promise<void> {
-		const dirs = keptWorkspaces(undefined, true)
-			.filter((w) => w.project === id && w.method === "worktree")
-			.map((w) => w.dir);
-		if (!dirs.length) return;
-		await repairWorktrees(url, dirs).catch((e: Error) =>
-			this.logger.warn(
-				`Could not repair project ${id}'s worktrees: ${e.message}`,
-			),
-		);
+	private async repairWorktrees(
+		url: string,
+		moved?: { from: string; to: string },
+	): Promise<void> {
+		const self = await gitFolder(url);
+		if (!("gitDir" in self)) return;
+		const dirs = await strayWorktrees(self.gitDir, moved);
+		if (dirs.length) await repairWorktrees(url, dirs);
 	}
 
 	async rename(id: string, name: string): Promise<{ name: string }> {

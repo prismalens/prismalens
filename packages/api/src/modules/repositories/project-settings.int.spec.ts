@@ -35,6 +35,7 @@ vi.mock(import("./folder-browser.js"), async (original) => {
 
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	readFileSync,
@@ -467,6 +468,57 @@ describe("repositories in a project's folder", () => {
 		expect(git(dest, "log", "--format=%s")).toBe("init");
 		expect(git(dest, "status", "--porcelain")).toBe("");
 	});
+
+	it("locating a moved git folder repairs worktrees made before projects were bound and ones that moved with it", async () => {
+		const old = top(repo("here", "app"));
+		const id = await project(old, false);
+		const head = git(old, "rev-parse", "HEAD");
+		// Made by git alone, so no PrismaLens record names this project.
+		const unbound = join(folder("loose"), "wt");
+		git(old, "worktree", "add", "-q", "--detach", unbound, head);
+		const inside = join(old, ".worktrees", "wt");
+		git(old, "worktree", "add", "-q", "--detach", inside, head);
+
+		const moved = join(folder("there"), "app");
+		renameSync(old, moved);
+		await service.locate(id, moved);
+
+		const named = top(moved);
+		expect([
+			git(unbound, "log", "--format=%s"),
+			git(join(named, ".worktrees", "wt"), "log", "--format=%s"),
+		]).toEqual(["init", "init"]);
+	});
+
+	// chmod does not stop a write on Windows, so a refused repair cannot be set up there.
+	it.skipIf(process.platform === "win32")(
+		"a refused worktree repair fails Locate with the folder saved, and the next scan repairs it",
+		async () => {
+			const old = top(repo("here", "app"));
+			const id = await project(old, false);
+			const wt = join(folder("loose"), "wt");
+			git(old, "worktree", "add", "-q", "--detach", wt, git(old, "rev-parse", "HEAD"));
+			const moved = join(folder("there"), "app");
+			renameSync(old, moved);
+			const named = top(moved);
+			chmodSync(join(wt, ".git"), 0o444);
+			chmodSync(wt, 0o555);
+			try {
+				await expect(service.locate(id, moved)).rejects.toMatchObject({
+					status: 500,
+					message: expect.stringMatching(
+						/^The project now uses .+, but its worktrees could not be repaired: .+ PrismaLens tries again each time it reads the project's folder\.$/,
+					),
+				});
+			} finally {
+				chmodSync(wt, 0o755);
+				chmodSync(join(wt, ".git"), 0o644);
+			}
+			expect((await prisma.repository.findUnique({ where: { id } }))?.url).toBe(named);
+			await service.scan(id);
+			expect(git(wt, "log", "--format=%s")).toBe("init");
+		},
+	);
 
 	it("locating a moved parent folder keeps each repository's id and settings", async () => {
 		const parent = folder("parent");
