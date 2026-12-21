@@ -24,7 +24,16 @@ import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import { shippedVersion } from "@prismalens/config/harness-selection";
 import { firstValueFrom } from "rxjs";
 import { create } from "tar";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 import { AgentChannels } from "./agent-channels.js";
 import {
 	AgentInstallError,
@@ -35,6 +44,17 @@ import {
 import { useAgentProgram } from "./agent-use.js";
 import type { HarnessService } from "./harness.service.js";
 import { ManagedAgentsService } from "./managed-agents.service.js";
+
+/** The database client binds its file at import, so the scratch home it uses is fixed before the import. */
+const scratch = await vi.hoisted(async () => {
+	const fs = await import("node:fs");
+	const os = await import("node:os");
+	const path = await import("node:path");
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "pl-managed-agents-"));
+	process.env.PRISMALENS_HOME = path.join(root, "data");
+	return { root };
+});
+const { PrismaService } = await import("../prisma/prisma.service.js");
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -216,6 +236,7 @@ function bytes(component: string, version: string) {
 function setup(
 	qualify: (staged: StagedAgent) => Promise<void> = async () => {},
 	ownVersions?: () => Promise<{ cli?: string }>,
+	prisma: object = {},
 ) {
 	const channels = new AgentChannels({
 		home,
@@ -235,7 +256,7 @@ function setup(
 		channels,
 		installs,
 		harness as unknown as HarnessService,
-		{ get: () => ({}) } as unknown as ModuleRef,
+		{ get: () => prisma } as unknown as ModuleRef,
 	);
 	return { service, harness };
 }
@@ -837,10 +858,29 @@ describe("what the agent will run is checked before its copies change", () => {
 
 describe("applyWhenIdle (Install when idle)", () => {
 	const KEY = "opencode:cli@1.2.0";
+	const TRIED = "agents.autoApplied";
+	let db: InstanceType<typeof PrismaService>;
+	const withDb = () => setup(undefined, undefined, db);
+
+	beforeAll(async () => {
+		const { resolveMigrationsDir, runMigrations } = await import(
+			"@prismalens/database/migrator"
+		);
+		await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
+		db = new PrismaService();
+		await db.$connect();
+	});
+	afterAll(async () => {
+		await db.$disconnect();
+		rmSync(scratch.root, { recursive: true, force: true, maxRetries: 5 });
+	});
+	beforeEach(async () => {
+		await db.setting.deleteMany({ where: { key: TRIED } });
+	});
 
 	it("starts each offered update once and installs it with no run using the agent", async () => {
 		await opencode("1.0.0", "1.2.0");
-		const { service } = setup();
+		const { service } = withDb();
 		const outcome = firstValueFrom(service.outcomes);
 
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
@@ -856,7 +896,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 
 	it("starts a version only once: after a rollback offers it again, a second call starts nothing", async () => {
 		await opencode("1.0.0", "1.2.0");
-		const { service } = setup();
+		const { service } = withDb();
 		const outcome = firstValueFrom(service.outcomes);
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 		await outcome;
@@ -870,9 +910,65 @@ describe("applyWhenIdle (Install when idle)", () => {
 		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
 	});
 
+	it("keeps a rolled-back version skipped after a restart: a new service over the same database starts nothing", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const first = withDb().service;
+		const outcome = firstValueFrom(first.outcomes);
+		expect(await first.applyWhenIdle()).toEqual([KEY]);
+		await outcome;
+		await first.maintain("opencode", "rollback");
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+		expect(JSON.parse((await db.setting.findUnique({ where: { key: TRIED } }))?.value ?? "null")).toEqual([KEY]);
+
+		const restarted = withDb().service;
+
+		expect((await restarted.updates()).rows).toEqual([
+			row("opencode", "1.0.0", to("1.2.0")),
+		]);
+		expect(await restarted.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+	});
+
+	it("records a version only after its update starts: a refused start leaves nothing stored", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const release = hold("opencode");
+		const { operation, outcome } = await start(service, {
+			agent: "opencode",
+			version: "1.2.0",
+		});
+		await reaches(service, [{ ...operation, phase: "waiting" }]);
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+
+		expect(await db.setting.findUnique({ where: { key: TRIED } })).toBeNull();
+		service.cancel("opencode", operation.id);
+		await outcome;
+		release();
+	});
+
+	it.each([
+		["not JSON", "{oops"],
+		["not an array", '{"a":1}'],
+	])("treats a stored value that is %s as empty and rewrites it", async (_, value) => {
+		await opencode("1.0.0", "1.2.0");
+		await db.setting.create({
+			data: { key: TRIED, value, type: "json", category: "general" },
+		});
+		const { service } = withDb();
+		const outcome = firstValueFrom(service.outcomes);
+
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+
+		await outcome;
+		expect(
+			JSON.parse((await db.setting.findUnique({ where: { key: TRIED } }))?.value ?? "null"),
+		).toEqual([KEY]);
+	});
+
 	it("returns nothing and starts nothing when no update is offered", async () => {
 		await opencode("1.0.0");
-		const { service } = setup();
+		const { service } = withDb();
 
 		expect(await service.applyWhenIdle()).toEqual([]);
 
@@ -882,7 +978,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 
 	it("tries again on the next call after a busy refusal", async () => {
 		await opencode("1.0.0", "1.2.0");
-		const { service } = setup();
+		const { service } = withDb();
 		const release = hold("opencode");
 		const { operation, outcome } = await start(service, {
 			agent: "opencode",
@@ -903,7 +999,7 @@ describe("applyWhenIdle (Install when idle)", () => {
 
 	it("leaves the active copy alone while a run uses the agent and activates once it is released", async () => {
 		await opencode("1.0.0", "1.2.0");
-		const { service } = setup();
+		const { service } = withDb();
 		const before = bytes("opencode", "1.0.0");
 		const release = hold("opencode");
 		const outcome = firstValueFrom(service.outcomes);
