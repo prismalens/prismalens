@@ -19,6 +19,7 @@ import type {
 } from "@prismalens/contracts";
 import { Subject } from "rxjs";
 import * as clock from "../clock.js";
+import { PrismaService } from "../prisma/prisma.service.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { AgentInstallError } from "./agent-artifact.js";
 import { AgentChannels } from "./agent-channels.js";
@@ -44,6 +45,8 @@ type Attempt = Omit<Change, "kind" | "destination"> & {
 	waiting?: boolean;
 	outcome?: AgentInstallOutcome;
 };
+
+const TRIED_KEY = "agents.autoApplied";
 
 @Injectable()
 export class ManagedAgentsService {
@@ -304,11 +307,12 @@ export class ManagedAgentsService {
 	 */
 	async applyWhenIdle(): Promise<string[]> {
 		const { rows } = await this.updates();
+		const tried = await this.triedVersions();
 		const started: string[] = [];
 		for (const row of rows) {
 			if (!row.update) continue;
 			const key = `${row.agent}:${row.target}@${row.update.version}`;
-			if (this.autoTried.has(key)) continue;
+			if (tried.has(key)) continue;
 			try {
 				await this.update({
 					agent: row.agent,
@@ -316,7 +320,8 @@ export class ManagedAgentsService {
 					version: row.update.version,
 					...(row.update.pair ? { pair: row.update.pair } : {}),
 				});
-				this.autoTried.add(key);
+				tried.add(key);
+				await this.saveTried(tried);
 				started.push(key);
 			} catch {
 				// Busy with another change of this agent: the next tick tries again.
@@ -324,7 +329,29 @@ export class ManagedAgentsService {
 		}
 		return started;
 	}
-	private readonly autoTried = new Set<string>();
+	/** Kept in settings, so a version the person rolled back stays skipped after a restart. */
+	private async triedVersions(): Promise<Set<string>> {
+		const row = await this.db().setting.findUnique({
+			where: { key: TRIED_KEY },
+		});
+		try {
+			const keys: unknown = row ? JSON.parse(row.value) : [];
+			return new Set(Array.isArray(keys) ? keys.map(String) : []);
+		} catch {
+			return new Set();
+		}
+	}
+	private async saveTried(tried: Set<string>) {
+		const value = JSON.stringify([...tried]);
+		await this.db().setting.upsert({
+			where: { key: TRIED_KEY },
+			update: { value, type: "json" },
+			create: { key: TRIED_KEY, value, type: "json", category: "general" },
+		});
+	}
+	private db() {
+		return this.modules.get(PrismaService, { strict: false });
+	}
 
 	private refuseBusy(agent: HarnessId) {
 		if (isAgentProgramChanging(agent))
