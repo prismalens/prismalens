@@ -76,7 +76,6 @@ describe("SchedulesService (#979)", () => {
 		catchUpMinutes: 360,
 		repositoryId: null,
 		accessLevel: null,
-		report: true,
 		whenAsks: "decide" as const,
 		...over,
 	});

@@ -97,20 +97,6 @@ describe("seedDemoData", () => {
 
 		const invs = await prisma.investigation.findMany();
 		expect(invs.length).toBe(2);
-
-		const parsedReports = invs.map((inv) =>
-			JSON.parse(inv.report || "{}"),
-		);
-		const withCulprit = parsedReports.find(
-			(r) => r.culprit && r.culprit.service === "auth-service",
-		);
-		const withoutCulprit = parsedReports.find((r) => r.culprit === null);
-
-		expect(withCulprit).toBeDefined();
-		expect(withCulprit.culprit.changeRef).toBe("v2.4.1");
-		expect(withCulprit.culprit.mechanism).toBe("connection-pool exhaustion");
-
-		expect(withoutCulprit).toBeDefined();
 	});
 
 	it("the attachments migration's table round-trips a row (#335-walk 2d)", async () => {

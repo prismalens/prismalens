@@ -625,7 +625,6 @@ async function schedule(
 			brief: `${name} ${BRIEF_END}`,
 			recurrence: JSON.stringify(recurrence),
 			harness: "claude-code",
-			report: false,
 			bindingsHash: NONE_HASH,
 			nextRunAt: firstSlotAtOrAfter(recurrence, new Date()),
 		},
