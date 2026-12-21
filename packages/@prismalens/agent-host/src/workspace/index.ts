@@ -246,9 +246,18 @@ async function hasLocalWork(
 	if (admin && !common) return true;
 	if (common && isManagedMirror(common)) return !(await pushed(common, opts));
 
-	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies.
+	// Only a linked checkout leaves local branches behind. Run branches aren't independent copies,
+	// nor is the branch checked out here, whatever prefix named it.
+	const own = common
+		? (
+				await git(["symbolic-ref", "--quiet", "--short", "HEAD"], opts).catch(
+					() => "",
+				)
+			).trim()
+		: "";
 	const branches = common
 		? [
+				...(own ? [`--exclude=${own}`] : []),
 				"--exclude=pl/*",
 				"--exclude=pl-*",
 				"--exclude=prismalens/*",
