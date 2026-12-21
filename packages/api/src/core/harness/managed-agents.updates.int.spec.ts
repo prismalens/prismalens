@@ -834,3 +834,89 @@ describe("what the agent will run is checked before its copies change", () => {
 		},
 	);
 });
+
+describe("applyWhenIdle (Install when idle)", () => {
+	const KEY = "opencode:cli@1.2.0";
+
+	it("starts each offered update once and installs it with no run using the agent", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = setup();
+		const outcome = firstValueFrom(service.outcomes);
+
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+
+		expect(await outcome).toMatchObject({
+			agent: "opencode",
+			target: "cli",
+			version: "1.2.0",
+			result: "installed",
+		});
+		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+	});
+
+	it("starts a version only once: after a rollback offers it again, a second call starts nothing", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = setup();
+		const outcome = firstValueFrom(service.outcomes);
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		await outcome;
+		await service.maintain("opencode", "rollback");
+		expect((await service.updates()).rows).toEqual([
+			row("opencode", "1.0.0", to("1.2.0")),
+		]);
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: "1.2.0" });
+	});
+
+	it("returns nothing and starts nothing when no update is offered", async () => {
+		await opencode("1.0.0");
+		const { service } = setup();
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+
+		expect(service.status()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("tries again on the next call after a busy refusal", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = setup();
+		const release = hold("opencode");
+		const { operation, outcome } = await start(service, {
+			agent: "opencode",
+			version: "1.2.0",
+		});
+		await reaches(service, [{ ...operation, phase: "waiting" }]);
+
+		expect(await service.applyWhenIdle()).toEqual([]);
+
+		service.cancel("opencode", operation.id);
+		expect(await outcome).toMatchObject({ result: "cancelled" });
+		release();
+		const next = firstValueFrom(service.outcomes);
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		expect(await next).toMatchObject({ version: "1.2.0", result: "installed" });
+		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+	});
+
+	it("leaves the active copy alone while a run uses the agent and activates once it is released", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = setup();
+		const before = bytes("opencode", "1.0.0");
+		const release = hold("opencode");
+		const outcome = firstValueFrom(service.outcomes);
+
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+
+		await vi.waitFor(() =>
+			expect(service.status().map((job) => job.phase)).toEqual(["waiting"]),
+		);
+		expect(bytes("opencode", "1.0.0")).toEqual(before);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+		release();
+		expect(await outcome).toMatchObject({ version: "1.2.0", result: "installed" });
+		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+	});
+});

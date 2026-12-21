@@ -985,3 +985,22 @@ describe("AboutSettings desktop update", () => {
 		).toEqual([]);
 	});
 });
+
+describe("AboutSettings Updates row with Install when idle", () => {
+	it("says PrismaLens and the agents it installed update when no run uses them", async () => {
+		about.current = {
+			...baseAbout,
+			autoInstall: "idle",
+			checkForUpdates: true,
+		} as typeof baseAbout;
+		await act(async () => root.render(createElement(AboutSettings)));
+		const row = container.querySelector('[data-testid="about-updates-row"]');
+		expect(
+			row
+				?.querySelector("[aria-description]")
+				?.getAttribute("aria-description"),
+		).toBe(
+			"PrismaLens and the agents it installed update when no run uses them.",
+		);
+	});
+});
