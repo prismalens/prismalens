@@ -158,6 +158,7 @@ import { GitStateChip, GitStateStrip } from "./git/GitStateChip";
 import type { GitStateCtx } from "./git/git-state.actions";
 import { useGitAction } from "./git/use-git-action";
 import { ParentLink } from "./ParentLink";
+import { PagePane } from "./panel/PagePane";
 import { PanelStack } from "./panel/PanelStack";
 import { iconOf, PaneMenu } from "./panel/PaneMenu";
 import type { PullRequestView } from "./panel/PullRequests";
@@ -557,6 +558,7 @@ export function ThreadPage({ id }: { id: string }) {
 							scope: undefined,
 							turn: undefined,
 							view: undefined,
+							page: undefined,
 							...next,
 						}),
 						state: { stepFileOrigin },
@@ -579,6 +581,7 @@ export function ThreadPage({ id }: { id: string }) {
 				turn: undefined,
 				view: undefined,
 				split: undefined,
+				page: undefined,
 			}),
 			replace: true,
 		});
@@ -1113,6 +1116,7 @@ export function ThreadPage({ id }: { id: string }) {
 				panes.layout.opened.includes("files") ||
 				(!!workspace && (search.panel === "files" || search.split === "files")),
 			browser: browserOpened || panes.layout.opened.includes("browser"),
+			page: search.panel === "page" && !!search.page,
 			newTab: search.panel === "new",
 		}),
 		panes.layout,
@@ -1334,7 +1338,11 @@ export function ThreadPage({ id }: { id: string }) {
 			split: t,
 			opened: l.opened.includes(t) ? l.opened : [...l.opened, t],
 		}));
-		openPanel({ panel: top === t ? "thread" : top, split: t });
+		openPanel({
+			panel: top === t ? "thread" : top,
+			split: t,
+			...(top === "page" && search.page ? { page: search.page } : {}),
+		});
 	}
 	// One renderer per pane, so a tiled pane shows the same body as its tab (#1101 category 21).
 	const paneBody = (at: PanelId | null) =>
@@ -1397,6 +1405,15 @@ export function ThreadPage({ id }: { id: string }) {
 			</FilesPane>
 		) : at === "browser" ? (
 			<ThreadBrowser threadId={id} />
+		) : at === "page" && search.page ? (
+			<PagePane
+				key={search.page}
+				threadId={id}
+				pageKey={search.page}
+				events={run.events}
+				gen={win && win.store.gen >= 0 ? win.store.gen : undefined}
+				onClose={() => openPanel({ panel: rememberedTab(id) ?? "thread" })}
+			/>
 		) : at === "new" ? (
 			<NewTabPage
 				tools={panes.tools}

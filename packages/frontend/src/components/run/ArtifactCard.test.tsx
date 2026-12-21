@@ -179,5 +179,27 @@ describe("an artifact in the transcript", () => {
 		expect(items.map((i) => i.kind)).toEqual(["prose", "artifact", "prose"]);
 		const at = items[1];
 		expect(at?.kind === "artifact" && at.artifact.id).toBe("a1");
+		expect(at?.kind === "artifact" && at.at).toBe(`${base(2, 1).branchId}:2`);
+	});
+
+	it("offers Open beside the chat only with a panel, and hands over the button", async () => {
+		await mount(artifact);
+		expect(
+			container.querySelector('[data-testid="artifact-open-beside"]'),
+		).toBeNull();
+		const onOpenBeside = vi.fn();
+		await act(async () =>
+			root.render(
+				<ArtifactCard artifact={artifact} onOpenBeside={onOpenBeside} />,
+			),
+		);
+		const button = container.querySelector<HTMLButtonElement>(
+			'[data-testid="artifact-open-beside"]',
+		);
+		expect(button?.getAttribute("aria-label")).toBe(
+			"Open Pool timeline beside the chat",
+		);
+		await act(async () => button?.click());
+		expect(onOpenBeside).toHaveBeenCalledExactlyOnceWith(button);
 	});
 });

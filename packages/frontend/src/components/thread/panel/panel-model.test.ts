@@ -89,6 +89,16 @@ describe("panelTabs (#1024)", () => {
 			{ id: "new", label: "New tab" },
 		]);
 	});
+
+	it("shows Page after Browser only while a page is open", () => {
+		const base = { kind: null, thread: true, changes: false, browser: true };
+		expect(panelTabs({ ...base, page: true }).map((t) => t.label)).toEqual([
+			"Details",
+			"Browser",
+			"Page",
+		]);
+		expect(panelTabs(base).map((t) => t.label)).toEqual(["Details", "Browser"]);
+	});
 });
 
 describe("panelSearchOf (#1024)", () => {
@@ -106,6 +116,18 @@ describe("panelSearchOf (#1024)", () => {
 			path: "src/a.ts",
 			line: 12,
 		});
+	});
+
+	it("keeps a page named by branch and seq, and drops one without a seq or too long", () => {
+		expect(panelSearchOf({ panel: "page", page: "run:12" })).toEqual({
+			panel: "page",
+			page: "run:12",
+		});
+		expect(panelSearchOf({ panel: "page", page: "a1" })).toEqual({
+			panel: "page",
+		});
+		expect(panelSearchOf({ page: "run:" })).toEqual({});
+		expect(panelSearchOf({ page: `${"b".repeat(300)}:1` })).toEqual({});
 	});
 
 	it("drops panel bogus, line 0, and line x", () => {

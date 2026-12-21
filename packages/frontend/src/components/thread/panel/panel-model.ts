@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { ThreadContextKind } from "@prismalens/contracts";
+import { parseEventKey, type ThreadContextKind } from "@prismalens/contracts";
 
 /** The panes as the URL names them (#1024); none open shows the details card (sheet §3). */
 export const PANEL_IDS = [
@@ -10,6 +10,7 @@ export const PANEL_IDS = [
 	"changes",
 	"files",
 	"browser",
+	"page",
 	"new",
 ] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
@@ -26,6 +27,7 @@ export const PANE_VIEW: Readonly<
 	changes: { wide: true, tile: true },
 	files: { wide: false, tile: true },
 	browser: { wide: false, tile: true },
+	page: { wide: true, tile: false },
 	new: { wide: false, tile: false },
 };
 
@@ -79,6 +81,8 @@ export interface PanelSearch {
 	split?: PanelId;
 	/** Open find with this query: a palette hit lands with find at it (#1101 cat 13). */
 	find?: string;
+	/** The Page pane's page: its publishing event's `branch:seq`, never the gateway's reusable id. */
+	page?: string;
 }
 
 export function panelSearchOf(search: Record<string, unknown>): PanelSearch {
@@ -107,6 +111,11 @@ export function panelSearchOf(search: Record<string, unknown>): PanelSearch {
 		...(typeof search.find === "string" && search.find
 			? { find: search.find.slice(0, 200) }
 			: {}),
+		...(typeof search.page === "string" &&
+		search.page.length <= 300 &&
+		parseEventKey(search.page)
+			? { page: search.page }
+			: {}),
 	};
 }
 
@@ -132,6 +141,8 @@ export function panelTabs(o: {
 	changes: boolean;
 	browser: boolean;
 	files?: boolean;
+	/** A page an agent published, while one is open beside the chat. */
+	page?: boolean;
 	/** The New tab page, while it is the shown pane. */
 	newTab?: boolean;
 }): PanelTab[] {
@@ -142,6 +153,7 @@ export function panelTabs(o: {
 		...(o.changes ? [{ id: "changes" as const, label: "Changes" }] : []),
 		...(o.files ? [{ id: "files" as const, label: "Files" }] : []),
 		...(o.browser ? [{ id: "browser" as const, label: "Browser" }] : []),
+		...(o.page ? [{ id: "page" as const, label: "Page" }] : []),
 		...(o.newTab ? [{ id: "new" as const, label: "New tab" }] : []),
 	];
 }
@@ -156,7 +168,7 @@ const LAYOUT_KEY = "pl.panel.layout.";
 
 /** The last tab per thread, so the panel reopens where it was (URL first, then this). */
 export function rememberTab(threadId: string, tab: PanelId): void {
-	if (tab === "new") return;
+	if (tab === "new" || tab === "page") return;
 	try {
 		localStorage.setItem(LAST_KEY + threadId, tab);
 	} catch {}

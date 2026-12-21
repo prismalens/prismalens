@@ -87,6 +87,21 @@ describe("placeOf for LinkTarget types (#1024)", () => {
 		});
 	});
 
+	it("opens an artifact named by its event in the Page pane, on desktop and in a browser", () => {
+		const target: LinkTarget = {
+			type: "artifact",
+			id: "a1",
+			title: "Pool timeline",
+			key: "run:12",
+		};
+		const want = { to: "panel", search: { panel: "page", page: "run:12" } };
+		expect(placeOf(target, false)).toEqual(want);
+		expect(placeOf(target, true)).toEqual(want);
+		expect(hrefOf(target, "/threads/t1")).toBe(
+			"/threads/t1?panel=page&page=run%3A12",
+		);
+	});
+
 	it("maps localhost url to browser when desktop true and tab when desktop false", () => {
 		const target: LinkTarget = {
 			type: "url",

@@ -4,6 +4,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
 	FileCode2,
+	FileText,
 	FolderGit2,
 	FolderTree,
 	Globe,
@@ -34,6 +35,7 @@ const ICON: Record<PaneTool["id"], LucideIcon> = {
 	changes: FileCode2,
 	files: FolderTree,
 	browser: Globe,
+	page: FileText,
 	terminal: SquareTerminal,
 	new: Plus,
 };

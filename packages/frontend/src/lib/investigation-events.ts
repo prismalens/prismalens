@@ -26,6 +26,7 @@ import {
 	isPlServerName,
 	MODEL_REPORT_KEYS,
 	plToolName,
+	rowKey,
 	stopReasonOf,
 	systemWritten,
 } from "@prismalens/contracts";
@@ -716,7 +717,13 @@ export type TranscriptItem =
 	/** One node where a sub-agent started; its own steps live in its view (#1025). */
 	| { kind: "subagent"; key: string; at: string; agent: SubagentView }
 	/** A page the agent published, drawn where it was published (#871). */
-	| { kind: "artifact"; key: string; artifact: Artifact }
+	| {
+			kind: "artifact";
+			key: string;
+			/** The publishing event's `branch:seq`, the page's stable address. */
+			at: string;
+			artifact: Artifact;
+	  }
 	| {
 			kind: "divider";
 			key: string;
@@ -1646,7 +1653,12 @@ export function deriveTranscript(
 				break;
 			case "artifact_published":
 				closeGroup();
-				items.push({ kind: "artifact", key, artifact: event.artifact });
+				items.push({
+					kind: "artifact",
+					key,
+					at: rowKey(event.branchId, event.seq),
+					artifact: event.artifact,
+				});
 				break;
 			case "finding_recorded": {
 				const id = `${event.finding.type}:${event.finding.id}`;
