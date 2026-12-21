@@ -353,12 +353,13 @@ vi.mock("./panel/ThreadSidePanel", () => ({
 	ThreadSidePanel: (props: {
 		paneCtx?: (p: string) => { closeTab: () => void };
 		override?: ReactNode;
+		content?: ReactNode;
 		tab?: string;
 	}) => {
 		panelState.paneCtx = props.paneCtx ?? null;
 		return (
 			<div data-testid="thread-panel" data-tab={props.tab}>
-				{props.override}
+				{props.override || (props.tab === "browser" && props.content)}
 			</div>
 		);
 	},
@@ -387,6 +388,10 @@ vi.mock("./panel/use-thread-panes", () => ({
 
 vi.mock("./panel/KindTab", () => ({
 	KindTab: () => null,
+}));
+
+vi.mock("./panel/HostBrowserPane", () => ({
+	HostBrowserPane: () => <div data-testid="browser-pane" />,
 }));
 
 vi.mock("./panel/ThreadTab", () => ({
@@ -881,11 +886,17 @@ it("Show browser while a sub-agent's view fills the panel replaces that view", a
 		q("thread-panel")?.querySelector('[data-testid="subagent-pane"]'),
 	).not.toBeNull();
 	await act(async () => panelState.showBrowser?.());
-	expect(q("thread-panel")?.innerHTML).toBe("");
+	expect(q("subagent-pane")).toBeNull();
 	panelState.search = navigate.mock.calls
 		.at(-1)?.[0]
 		?.search(panelState.search);
 	await render();
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
 	expect(q("thread-panel")?.dataset.tab).toBe("browser");
-	expect(q("thread-panel")?.innerHTML).toBe("");
+	expect(
+		q("thread-panel")?.querySelector('[data-testid="browser-pane"]'),
+	).not.toBeNull();
+	expect(q("subagent-pane")).toBeNull();
 });
