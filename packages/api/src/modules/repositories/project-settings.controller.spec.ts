@@ -25,20 +25,29 @@ const procs = new ProjectSettingsController(
 	service as unknown as ProjectSettingsService,
 ).projectSettings() as Record<string, any>;
 
+const INPUT = { id: "p1", revision: 1, memberId: "m1", path: "/x" };
 const call = async (name: string, scopes: string[]) =>
 	procs[name]["~orpc"].handler({
-		input: { id: "p1", revision: 1, memberId: "m1", path: "/x" },
+		input: INPUT,
 		context: { request: request(scopes) },
 	});
 
-const CHANGES = ["update", "scan", "addMember", "updateMember", "removeMember", "locate"] as const;
+/** Each change and exactly what its service call is given. */
+const CHANGES = [
+	["update", [INPUT]],
+	["scan", ["p1"]],
+	["addMember", ["p1", "/x"]],
+	["updateMember", [INPUT]],
+	["removeMember", ["p1", "m1"]],
+	["locate", ["p1", "/x", "m1"]],
+] as const;
 
 beforeEach(() => {
 	for (const fn of Object.values(service)) fn.mockReset().mockResolvedValue(view);
 });
 
 describe("ProjectSettingsController", () => {
-	it.each(CHANGES)("%s is refused for a paired device and reaches the service for the owner", async (name) => {
+	it.each(CHANGES)("%s is refused for a paired device and reaches the service for the owner with its input", async (name, args) => {
 		await expect(call(name, [OPERATE_SCOPE])).rejects.toMatchObject({
 			code: "FORBIDDEN",
 			message: "Only the owner can change a project's settings.",
@@ -46,7 +55,7 @@ describe("ProjectSettingsController", () => {
 		expect(service[name]).not.toHaveBeenCalled();
 
 		expect(await call(name, [ACCESS_SCOPE])).toEqual({ ...view, canEdit: true });
-		expect(service[name]).toHaveBeenCalledTimes(1);
+		expect(service[name].mock.calls).toEqual([args]);
 	});
 
 	it("get answers canEdit false for a device that is not the owner, true for the owner", async () => {

@@ -162,15 +162,24 @@ describe("project settings", () => {
 		await appSettings({ branchPrefix: "one" });
 		await set(a, { branchPrefix: "mine" });
 
+		const seen: unknown[] = [];
 		for (const app of ["two", "three"]) {
 			await appSettings({ branchPrefix: app });
 			const viewA = await service.get(a);
 			const viewB = await service.get(b);
-			expect([viewA.effective.branchPrefix, viewA.app.branchPrefix]).toEqual(["mine", app]);
-			expect([viewB.effective.branchPrefix, viewB.override]).toEqual([app, {}]);
-			expect(settingsFor(a).branchPrefix).toBe("mine");
-			expect(settingsFor(b).branchPrefix).toBe(app);
+			seen.push([
+				viewA.effective.branchPrefix,
+				viewA.app.branchPrefix,
+				viewB.effective.branchPrefix,
+				viewB.override,
+				settingsFor(a).branchPrefix,
+				settingsFor(b).branchPrefix,
+			]);
 		}
+		expect(seen).toEqual([
+			["mine", "two", "two", {}, "mine", "two"],
+			["mine", "three", "three", {}, "mine", "three"],
+		]);
 
 		await service.update({ id: a, revision: await revision(a), reset: ["branchPrefix"] });
 		await restart();
@@ -358,11 +367,11 @@ describe("repositories in a project's folder", () => {
 		const rescan = await service.scan(id);
 		await restart();
 		const after = await service.scan(id);
-		for (const v of [rescan, after])
-			expect(v.members.map((m) => [m.path, m.id, m.ignored])).toEqual([
-				[one, at(view, one).id, false],
-				[two, at(view, two).id, true],
-			]);
+		const members = [
+			[one, at(view, one).id, false],
+			[two, at(view, two).id, true],
+		];
+		expect([rescan, after].map((v) => v.members.map((m) => [m.path, m.id, m.ignored]))).toEqual([members, members]);
 	});
 
 	it("marks a deleted clone missing, keeps it, and unmarks it when it returns", async () => {
