@@ -245,6 +245,19 @@ export function NewThread({
 				? firstRoots(repos)
 				: [];
 	const setRootIds = (ids: string[]) => setOwnRoots({ projectId, ids });
+	// A starting branch matters only to a new worktree; My checkout starts from the files as they are.
+	const [ownBases, setOwnBases] = useState<{
+		projectId?: string;
+		refs: Record<string, string>;
+	}>({ refs: {} });
+	const newWorktree =
+		"workIn" in workspaceNow && workspaceNow.workIn === "worktree";
+	const bases =
+		newWorktree && ownBases.projectId === projectId ? ownBases.refs : {};
+	const setBase = (id: string, ref: string | null) => {
+		const { [id]: _, ...rest } = bases;
+		setOwnBases({ projectId, refs: ref ? { ...rest, [id]: ref } : rest });
+	};
 	const missingNames = (repoList ?? [])
 		.filter((r) => r.missing && rootIds.includes(r.id))
 		.map((r) => r.name);
@@ -379,7 +392,10 @@ export function NewThread({
 				: {}),
 			...(offersRepos && repos
 				? {
-						roots: rootIds.map((memberId) => ({ memberId })),
+						roots: rootIds.map((memberId) => ({
+							memberId,
+							...(bases[memberId] ? { baseRef: bases[memberId] } : {}),
+						})),
 						projectRevision: repos.revision,
 					}
 				: many?.all
@@ -642,6 +658,11 @@ export function NewThread({
 									rows={repoList}
 									value={rootIds}
 									onChange={setRootIds}
+									bases={
+										newWorktree && projectId
+											? { projectId, value: bases, onChange: setBase }
+											: undefined
+									}
 								/>
 								<MissingRepos
 									rows={repoList}

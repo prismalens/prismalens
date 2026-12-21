@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import { repairWorktrees } from "@prismalens/agent-host";
 import {
+	type MemberBranches,
 	type ProjectSettings,
 	type ProjectValues,
 	resolveProjectValues,
@@ -22,6 +23,11 @@ import {
 } from "@prismalens/contracts";
 import type { Prisma, ProjectMember, Repository } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
+import { gitEnv } from "../../core/harness/git-env.js";
+import {
+	GIT_PROBE_TIMEOUT_MS,
+	spawnGit,
+} from "../../core/harness/git-spawn.js";
 import {
 	type FolderCheck,
 	NoHeadError,
@@ -85,6 +91,37 @@ export class ProjectSettingsService {
 
 	async get(id: string): Promise<View> {
 		return this.view(await this.project(id));
+	}
+
+	/** Local branches, newest commit first; a folder git can't read has none. */
+	async branches(id: string, memberId: string): Promise<MemberBranches> {
+		const member = (await this.project(id)).members.find(
+			(m) => m.id === memberId,
+		);
+		if (!member) throw new NotFoundException("No such repository here.");
+		const git = (args: string[]) =>
+			spawnGit(args, {
+				cwd: member.path,
+				env: gitEnv({ source: "machine" }),
+				timeoutMs: GIT_PROBE_TIMEOUT_MS,
+			}).then(
+				(o) => o.stdout.trim(),
+				() => "",
+			);
+		const [current, list] = await Promise.all([
+			git(["symbolic-ref", "--quiet", "--short", "HEAD"]),
+			git([
+				"for-each-ref",
+				"--sort=-committerdate",
+				"--count=200",
+				"--format=%(refname:short)",
+				"refs/heads",
+			]),
+		]);
+		return {
+			current: current || null,
+			branches: list ? list.split(/\r?\n/) : [],
+		};
 	}
 
 	/** One edit; a revision that is no longer the latest changes nothing. */

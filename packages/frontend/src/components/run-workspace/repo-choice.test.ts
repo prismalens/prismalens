@@ -72,4 +72,12 @@ describe("repoSummary", () => {
 	])("names %j as %s", (chosen, text) => {
 		expect(repoSummary(rows, chosen)).toBe(text);
 	});
+
+	it.each([
+		[{ [uuid(2)]: "fix/cart" }, [uuid(1), uuid(2)], "storefront, checkout-api from fix/cart"],
+		[{ [uuid(2)]: "fix/cart" }, [uuid(1), uuid(2), uuid(3)], "3 repositories, some from fix/cart"],
+		[{ [uuid(1)]: "a", [uuid(2)]: "b" }, [uuid(1), uuid(2), uuid(3)], "3 repositories, from several branches"],
+	])("names the starting branches %j of %j as %s", (bases, chosen, text) => {
+		expect(repoSummary(rows, chosen, bases)).toBe(text);
+	});
 });

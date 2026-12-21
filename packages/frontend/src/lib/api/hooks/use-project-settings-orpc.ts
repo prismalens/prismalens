@@ -33,6 +33,16 @@ export function useProjectSettings(id: string, enabled = true) {
 	});
 }
 
+/** A repository's local branches, read while its row is open in the picker. */
+export function useMemberBranches(id: string, memberId: string) {
+	return useQuery({
+		...orpc.projectSettings.branches.queryOptions({
+			input: { id, memberId },
+		}),
+		staleTime: 30_000,
+	});
+}
+
 export const SCAN_EVERY_MS = 60_000;
 
 /** Looks for repositories in the project's folder on open, on focus and each minute while visible. */

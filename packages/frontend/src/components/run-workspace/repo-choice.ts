@@ -47,8 +47,18 @@ export function firstRoots(
 export function repoSummary(
 	rows: readonly RepoRow[],
 	chosen: readonly string[],
+	bases: Readonly<Record<string, string>> = {},
 ): string {
-	const names = rows.filter((r) => chosen.includes(r.id)).map((r) => r.name);
+	const names = rows
+		.filter((r) => chosen.includes(r.id))
+		.map((r) => (bases[r.id] ? `${r.name} from ${bases[r.id]}` : r.name));
 	if (!names.length) return "No repositories";
-	return names.length <= 2 ? names.join(", ") : `${names.length} repositories`;
+	if (names.length <= 2) return names.join(", ");
+	const refs = [...new Set(chosen.flatMap((id) => bases[id] ?? []))];
+	const from = !refs.length
+		? ""
+		: refs.length === 1
+			? `, some from ${refs[0]}`
+			: ", from several branches";
+	return `${names.length} repositories${from}`;
 }

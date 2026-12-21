@@ -63,6 +63,11 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useForkThread: () => ({ mutateAsync: vi.fn() }),
 	useThreadSettings: () => ({ data: h.settings }),
 }));
+vi.mock("@/lib/api/hooks/use-project-settings-orpc", () => ({
+	useMemberBranches: () => ({
+		data: { current: "main", branches: ["main", "fix/cart"] },
+	}),
+}));
 vi.mock("@tanstack/react-router", () => ({ useNavigate: () => h.navigate }));
 vi.mock("./CarryLine", () => ({
 	CarryLine: ({ threadId }: { threadId: string }) => (
@@ -301,5 +306,71 @@ describe("the composer's repository chip", () => {
 		await sendMessage();
 		expect(sent().roots).toBeUndefined();
 		expect(sent().worktree).toBe("C:/work/shop-fix");
+	});
+});
+
+/** Opens a repository's branch menu, picks `branch`, and returns the names it offered. */
+async function chooseBase(memberId: string, branch: string) {
+	const mouse = { bubbles: true, button: 0, pointerType: "mouse" };
+	await act(async () => {
+		document
+			.querySelector(`[data-testid="repo-base"][data-member="${memberId}"]`)
+			?.dispatchEvent(new PointerEvent("pointerdown", mouse));
+	});
+	const options = [
+		...document.body.querySelectorAll<HTMLElement>('[role="option"]'),
+	];
+	const found = options.find((o) => o.textContent === branch);
+	if (!found) throw new Error(`no branch ${branch}`);
+	const names = options.map((o) => o.textContent);
+	await act(async () => {
+		found.dispatchEvent(new PointerEvent("pointerup", mouse));
+		found.click();
+	});
+	return names;
+}
+
+describe("a picked repository's starting branch", () => {
+	it("offers its branches, sends the one chosen as baseRef, and names it on the chip", async () => {
+		await act(async () => root.render(grouped(repos(["web", "api"]))));
+		await openRepos();
+		expect(await chooseBase(uuid(2), "fix/cart")).toEqual([
+			"Current branch (main)",
+			"main",
+			"fix/cart",
+		]);
+		expect(reposChip()?.textContent).toBe("web, api from fix/cart");
+		await sendMessage();
+		expect(sent().roots).toEqual([
+			{ memberId: uuid(1) },
+			{ memberId: uuid(2), baseRef: "fix/cart" },
+		]);
+	});
+
+	it("is not offered in My checkout, which uses the files as they are, and sends no baseRef there", async () => {
+		await act(async () => root.render(grouped(repos(["web", "api"]))));
+		await openRepos();
+		await chooseBase(uuid(2), "fix/cart");
+		await act(async () =>
+			container
+				.querySelector<HTMLElement>('[data-testid="composer-workspace"]')
+				?.click(),
+		);
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		await act(async () =>
+			document
+				.querySelector<HTMLElement>('[data-testid="workspace-checkout"]')
+				?.click(),
+		);
+		expect(reposChip()?.textContent).toBe("web, api");
+		await openRepos();
+		expect(document.querySelector('[data-testid="repo-base"]')).toBeNull();
+		await sendMessage();
+		expect(sent().roots).toEqual([
+			{ memberId: uuid(1) },
+			{ memberId: uuid(2) },
+		]);
 	});
 });

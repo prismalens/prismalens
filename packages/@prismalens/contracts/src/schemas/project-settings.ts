@@ -130,6 +130,16 @@ export const ProjectMemberParamSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ ...id, ...member }),
 );
 
+/** A repository's local branches, to pick where a new thread's worktree starts. */
+export const MemberBranchesSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** What its checkout has now; null when detached. */
+		current: z.string().nullable(),
+		branches: z.array(z.string()),
+	}),
+);
+export type MemberBranches = z.infer<typeof MemberBranchesSchema>;
+
 export const LocateProjectSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		...id,

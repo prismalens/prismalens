@@ -329,6 +329,31 @@ describe("repositories in a project's folder", () => {
 		expect((await service.get(id)).lastRoots).toEqual([web, api]);
 	});
 
+	it("lists a repository's local branches newest first with the one checked out, and none for a folder git can't read", async () => {
+		const parent = folder("parent");
+		const web = repo("parent", "web");
+		// Newer than main and later in the alphabet, so only the date order puts it first.
+		git(web, "checkout", "-q", "-b", "zeta");
+		writeFileSync(join(web, "b.txt"), "v2");
+		git(web, "add", "b.txt");
+		execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "fix"], {
+			cwd: web,
+			env: { ...process.env, GIT_COMMITTER_DATE: "2030-01-01T00:00:00Z" },
+		});
+		git(web, "checkout", "-q", "main");
+		const id = await project(parent, true);
+		const [member] = (await service.scan(id)).members;
+		expect(await service.branches(id, member?.id as string)).toEqual({
+			current: "main",
+			branches: ["zeta", "main"],
+		});
+		rmSync(join(web, ".git"), { recursive: true, force: true });
+		expect(await service.branches(id, member?.id as string)).toEqual({
+			current: null,
+			branches: [],
+		});
+	});
+
 	it("keeps two clones named api, each with its own destination, and .claude gets no dot", async () => {
 		const parent = folder("parent");
 		const a = repo("parent", "a", "api");

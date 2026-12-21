@@ -8,6 +8,7 @@ import { IdParamSchema } from "../schemas/common.js";
 import {
 	AddProjectMemberSchema,
 	LocateProjectSchema,
+	MemberBranchesSchema,
 	ProjectMemberParamSchema,
 	ProjectSettingsSchema,
 	RenameProjectSchema,
@@ -47,6 +48,17 @@ export const projectSettingsContract = {
 		})
 		.input(IdParamSchema)
 		.output(ProjectSettingsSchema),
+
+	branches: oc
+		.route({
+			method: "GET",
+			path: "/repositories/{id}/members/{memberId}/branches",
+			summary:
+				"A repository's local branches, to start a thread's worktree from",
+			tags,
+		})
+		.input(ProjectMemberParamSchema)
+		.output(MemberBranchesSchema),
 
 	addMember: oc
 		.route({
