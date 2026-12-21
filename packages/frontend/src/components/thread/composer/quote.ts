@@ -226,10 +226,9 @@ export function scrollToQuote(q: Quote) {
 
 export type NewThreadSearch = {
 	project?: string;
-	service?: string;
 	none?: true;
 };
-/** Null search: the page's own subject (the thread's project or service). `draft` keys the box's own draft. */
+/** Null search: the page's own subject (the thread's project). `draft` keys the box's own draft. */
 type Go = (search: NewThreadSearch | null, draft: string) => void;
 let go: Go | null = null;
 

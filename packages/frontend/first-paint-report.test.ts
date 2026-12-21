@@ -9,7 +9,7 @@ import {
 } from "./first-paint-report";
 
 const REASON =
-	"a code-host provider, which only Settings → Sources and Add project render";
+	"a code-host provider, which only Settings → Git hosts and Add project render";
 const PICKER_REASON =
 	"the agent picker, which a thread opens only from its composer";
 

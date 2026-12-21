@@ -47,10 +47,10 @@ describe("replayCalls", () => {
 	});
 
 	it("returns differs when a changed fake port produces different output", async () => {
-		let runbookContent = "initial content";
-		const runbooksRead = defineHarnessTool({
-			name: "pl_runbooks_read",
-			title: "Read runbook",
+		let attachmentText = "initial content";
+		const attachmentRead = defineHarnessTool({
+			name: "pl_attachment_read",
+			title: "Read attachment",
 			description: "desc",
 			group: "core",
 			serves: { subjects: EVERY_SUBJECT },
@@ -60,11 +60,11 @@ describe("replayCalls", () => {
 				value: {
 					ok: true,
 					path,
-					markdown: runbookContent,
+					markdown: attachmentText,
 				},
 			}),
 		});
-		const tools = [runbooksRead];
+		const tools = [attachmentRead];
 
 		const call1 = await executeTool(
 			tools[0],
@@ -76,7 +76,7 @@ describe("replayCalls", () => {
 		);
 
 		// Port returns changed content during replay
-		runbookContent = "modified content";
+		attachmentText = "modified content";
 
 		const recorded: RecordedCall[] = [
 			{
@@ -246,7 +246,7 @@ describe("fixturesFrom", () => {
 				output: "{}",
 			},
 			{
-				name: "pl_runbooks_list",
+				name: "pl_attachments_list",
 				input: { service: "web" },
 				output: "{}",
 			},
@@ -284,7 +284,7 @@ describe("fixturesFrom", () => {
 				afterTool: "$gw:pl_run_status",
 			},
 			response: {
-				toolCalls: [{ name: "$gw:pl_runbooks_list", arguments: { service: "web" } }],
+				toolCalls: [{ name: "$gw:pl_attachments_list", arguments: { service: "web" } }],
 			},
 		});
 
@@ -292,7 +292,7 @@ describe("fixturesFrom", () => {
 			match: {
 				inConversation: "test-marker",
 				toolResults: 2,
-				afterTool: "$gw:pl_runbooks_list",
+				afterTool: "$gw:pl_attachments_list",
 			},
 			response: {
 				toolCalls: [

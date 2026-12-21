@@ -1,6 +1,6 @@
 # Browser e2e
 
-Playwright, driving the real app against fake alert and agent sources. CI runs it as `e2e-browser.yml`, called by the `e2e` job of `ci.yml` whenever the plan says the app or the UI changed; `CI gate` waits on it.
+Playwright, driving the real app against fake agents. CI runs it as `e2e-browser.yml`, called by the `e2e` job of `ci.yml` whenever the plan says the app or the UI changed; `CI gate` waits on it.
 
 ## Where things live
 
@@ -14,7 +14,7 @@ Playwright, driving the real app against fake alert and agent sources. CI runs i
 | `e2e/pl-up/` | The packed-artifact specs |
 | `e2e/bar/`, `e2e/sim/` | Specs that run against a sim, not a stack; see Sim specs |
 | `e2e/conditions/helpers/` | Scripts the sim's conditions run |
-| `scripts/fakes/` | The fake Alertmanager and fake ACP agent, shared with `packages/api/test/scenarios/` |
+| `scripts/fakes/` | The fake ACP agent, shared with `packages/api/test/scenarios/` |
 | `e2e/.features-gen/` | Specs `bddgen` compiles from the features; generated and gitignored |
 
 ## Writing a journey
@@ -31,7 +31,7 @@ const made = await storedAlertCase(page, {
 });
 ```
 
-Fixtures from `steps/fixtures.ts`: `alertmanager`, `unique` (alert names unique per scenario, so parallel scenarios never see each other's), `agents` (install or hide the fake agents for one scenario), `release` and `hold` (let a held run go on to its report).
+Fixtures from `steps/fixtures.ts`: `unique` (alert names unique per scenario, so parallel scenarios never see each other's), `agents` (install or hide the fake agents for one scenario), `release` and `hold` (let a held run go on to its report).
 
 Tags:
 - `@responsive` also runs the feature on the `Pixel 7` and `iPad (gen 7)` projects, nightly in `e2e-browser-mobile.yml`. Tag a feature whose layout matters on a phone.
@@ -40,7 +40,6 @@ Tags:
 
 ## The fakes
 
-- `scripts/fakes/fake-alertmanager.mjs`: `fire(alert)` lists an alert, `clear(fingerprint)` drops it, `restart()` empties the list.
 - `scripts/fakes/fake-acp-agent.mjs`: on PATH as `opencode`, `claude-agent-acp` and `claude`, it replays `success` from `scripts/fakes/sessions/` by default. Put `fake-session:<name>` in an alert's name or annotations to pick another session for that run. A follow-up reopens the same session.
 
 ## Running

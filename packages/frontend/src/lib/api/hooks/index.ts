@@ -21,30 +21,9 @@ export {
 } from "./use-incidents-orpc";
 // Integration hooks
 export {
-	integrationsKeys,
-	serviceIntegrationsKeys,
-	useConnection,
 	useConnectionDeletionImpact,
-	useConnections,
-	useCreateConnection,
-	useCreateIntegration,
-	useCreateServiceIntegration,
 	useDeleteConnection,
-	useDeleteIntegration,
-	useDeleteServiceIntegration,
-	useIntegrationDeletionImpact,
-	useIntegrations,
-	// Service integration hooks
-	useServiceIntegrations,
-	useSetServiceIntegrationOrder,
-	useTemplate,
-	// New names (three-layer model)
-	useTemplates,
 	useTestConnection,
-	useUpdateConnection,
-	useUpdateConnectionConfig,
-	useUpdateIntegration,
-	useUpdateServiceIntegration,
 } from "./use-integrations-orpc";
 // Investigation hooks
 export {
@@ -64,28 +43,12 @@ export {
 	useAddRepositorySource,
 	useAllRepositories,
 	useDeleteRepository,
-	useLinkRepository,
 	useRepositories,
 	useRepository,
 	useSetRepositoryCredential,
 	useUnlinkedRepositoryCount,
-	useUnlinkRepository,
 } from "./use-repositories-orpc";
 
-// Service hooks
-export {
-	serviceKeys,
-	useAddServiceDependency,
-	useCreateService,
-	useDeleteService,
-	useRemoveServiceDependency,
-	useService,
-	useServices,
-	useServiceTeams,
-	useServiceTopology,
-	useUpdateService,
-	useUpdateServiceDependency,
-} from "./use-services-orpc";
 // Settings hooks
 export {
 	harnessKeys,

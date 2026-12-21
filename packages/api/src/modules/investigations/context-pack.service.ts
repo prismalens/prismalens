@@ -3,29 +3,13 @@
 
 import { Injectable, Logger } from "@nestjs/common";
 import {
-	type ChangeFact,
 	type ContextPack,
 	type NeighborService,
 	type UnavailableFamily,
 } from "@prismalens/contracts/schemas";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { computeWindow } from "../overlay/overlay.logic.js";
-
-/** Coerce a metadata value to a trimmed identifier string, or null. */
-function asIdentifier(value: unknown): string | null {
-	if (typeof value === "string") return value.trim() || null;
-	if (typeof value === "number") return String(value);
-	return null;
-}
-
-const KNOWN_CHANGE_KINDS = new Set<ChangeFact["kind"]>([
-	"deployment",
-	"config",
-	"migration",
-	"rollback",
-]);
 
 function errorMessage(e: unknown): string {
 	const msg = e instanceof Error ? e.message : String(e);
@@ -77,16 +61,6 @@ export class ContextPackService {
 	): Promise<ContextPack> {
 		const unavailable: UnavailableFamily[] = [];
 
-		let changes: ChangeFact[] = [];
-		try {
-			changes = await this.loadChanges(affected, window);
-		} catch (e) {
-			this.logger.warn(
-				`Context pack: changes family failed — ${errorMessage(e)}`,
-			);
-			unavailable.push({ family: "changes", reason: errorMessage(e) });
-		}
-
 		let neighbors: NeighborService[] = [];
 		try {
 			neighbors = await this.loadNeighbors(affected);
@@ -102,59 +76,10 @@ export class ContextPackService {
 				start: window.start.toISOString(),
 				end: window.end.toISOString(),
 			},
-			changes,
 			neighbors,
 			unavailable,
 			assembledAt: clock.date().toISOString(),
 		};
-	}
-
-	private async loadChanges(
-		affected: string[],
-		window: { start: Date; end: Date },
-	): Promise<ChangeFact[]> {
-		if (affected.length === 0) return [];
-		const rows = await this.prisma.changeEvent.findMany({
-			where: {
-				serviceId: { in: affected },
-				type: { in: [...KNOWN_CHANGE_KINDS] },
-				timestamp: { gte: window.start, lte: window.end },
-			},
-			orderBy: { timestamp: "desc" },
-			take: 20,
-		});
-		if (rows.length === 0) return [];
-
-		const serviceIds = [
-			...new Set(
-				rows.map((r) => r.serviceId).filter((id): id is string => Boolean(id)),
-			),
-		];
-		const services = serviceIds.length
-			? await this.prisma.service.findMany({
-					where: { id: { in: serviceIds } },
-					select: { id: true, name: true },
-				})
-			: [];
-		const nameById = new Map(services.map((s) => [s.id, s.name]));
-
-		const facts: ChangeFact[] = [];
-		for (const r of rows) {
-			const meta = safeParseJsonObject(r.metadata) ?? {};
-			const ref =
-				asIdentifier(meta.version) ??
-				asIdentifier(meta.sha) ??
-				asIdentifier(meta.commit);
-			facts.push({
-				kind: r.type as ChangeFact["kind"],
-				service: r.serviceId ? (nameById.get(r.serviceId) ?? null) : null,
-				at: r.timestamp.toISOString(),
-				source: r.source,
-				ref,
-				summary: (r.description ?? r.type).slice(0, 300),
-			});
-		}
-		return facts;
 	}
 
 	private async loadNeighbors(affected: string[]): Promise<NeighborService[]> {

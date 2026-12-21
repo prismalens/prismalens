@@ -64,7 +64,6 @@ import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { hasWildcard, likePattern } from "../../shared/utils/literal-like.js";
 import { consumeAfterSend, DraftsService } from "../composer/drafts.service.js";
 import { incidentSearch, stepText } from "../incidents/incidents.service.js";
-import { IntegrationsService } from "../integrations/integrations.service.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { workspaceCommits } from "../investigations/branch-commits.js";
 import { workspaceGitState } from "../investigations/git-state.js";
@@ -126,6 +125,8 @@ export interface TreePlacement {
 	title: string;
 	/** The pending action that started it: a retried start finds this thread again. */
 	actionId: string;
+	/** Runs in the start's transaction before this thread is placed, so a cap never counts it; a throw leaves no thread. */
+	admit?: (tx: Prisma.TransactionClient) => Promise<void>;
 	/** The commit or ref each repo is checked out at; absent takes the default branch. */
 	at?: (repo: { url: string }) => string | undefined;
 	/** Text the agent receives after the message: a fork's summary, a fix thread's evidence (#1176). */
@@ -240,7 +241,6 @@ export class ThreadsService {
 		private readonly dispatch: DispatchService,
 		private readonly harness: HarnessService,
 		private readonly attachments: AttachmentsService,
-		private readonly integrations: IntegrationsService,
 		private readonly drafts: DraftsService,
 		private readonly references: ReferencesService,
 		private readonly pullRequests: PullRequestsService,
@@ -366,9 +366,6 @@ export class ThreadsService {
 		const thread = tree
 			? { ...pinned, byAgent: true }
 			: { ...pinned, ...(checkout ? { checkout } : {}) };
-		const connections = ids.serviceId
-			? await this.integrations.getIntegrationsForService(ids.serviceId)
-			: [];
 		let jobId!: string;
 		const draftKey = input.draftKey;
 		const repositoryId = ids.repositoryId;
@@ -388,6 +385,7 @@ export class ThreadsService {
 			accessLevel: input.accessLevel ?? null,
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
+				await tree?.admit?.(tx);
 				if (repositoryId || ids.serviceId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
 					if (current.subject === "none" || !isDeepStrictEqual(current, plain))
@@ -443,9 +441,6 @@ export class ThreadsService {
 								? { startedBy: "person" as const }
 								: {}),
 							kind,
-							...(connections.length
-								? { connectionIds: connections.map((c) => c.connectionId) }
-								: {}),
 							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 							...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
 							...choice,

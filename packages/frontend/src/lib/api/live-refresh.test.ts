@@ -454,20 +454,16 @@ describe("live refresh and query invalidation (#1181)", () => {
 });
 
 describe("a projects hint (#1335)", () => {
-	it("re-reads fresh, shown project, service and thread queries, and leaves a shown incident query alone", async () => {
+	it("re-reads fresh, shown project and thread queries, and leaves a shown incident query alone", async () => {
 		const queryClient = new QueryClient({
 			defaultOptions: { queries: { staleTime: 60_000 } },
 		});
 		const projectsKey: readonly unknown[] = allRepositoriesOptions().queryKey;
-		const servicesKey: readonly unknown[] = orpc.services.list.queryOptions({
-			input: {},
-		}).queryKey;
 		const asksKey: readonly unknown[] = orpc.threads.asks.key({ input: {} });
 		const caseKey: readonly unknown[] = orpc.incidents.list.key({ input: {} });
 		const reads = () =>
 			vi.fn().mockResolvedValueOnce("before").mockResolvedValue("after");
 		const readProjects = reads();
-		const readServices = reads();
 		const readAsks = reads();
 		const readCases = reads();
 
@@ -476,10 +472,6 @@ describe("a projects hint (#1335)", () => {
 			queryFn: readProjects,
 			initialPageParam: 0,
 			getNextPageParam: () => undefined,
-		});
-		const services = new QueryObserver(queryClient, {
-			queryKey: servicesKey,
-			queryFn: readServices,
 		});
 		const asks = new QueryObserver(queryClient, {
 			queryKey: asksKey,
@@ -491,18 +483,15 @@ describe("a projects hint (#1335)", () => {
 		});
 		const off = [
 			projects.subscribe(() => {}),
-			services.subscribe(() => {}),
 			asks.subscribe(() => {}),
 			cases.subscribe(() => {}),
 		];
 		await vi.waitFor(() => {
 			expect(projects.getCurrentResult().data?.pages).toEqual(["before"]);
-			expect(services.getCurrentResult().data).toBe("before");
 			expect(asks.getCurrentResult().data).toBe("before");
 			expect(cases.getCurrentResult().data).toBe("before");
 		});
 		expect(projects.getCurrentResult().isStale).toBe(false);
-		expect(services.getCurrentResult().isStale).toBe(false);
 		expect(asks.getCurrentResult().isStale).toBe(false);
 		expect(cases.getCurrentResult().isStale).toBe(false);
 
@@ -512,16 +501,13 @@ describe("a projects hint (#1335)", () => {
 		});
 
 		expect(queryClient.getQueryState(projectsKey)?.isInvalidated).toBe(true);
-		expect(queryClient.getQueryState(servicesKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(asksKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
 		await vi.waitFor(() => {
 			expect(projects.getCurrentResult().data?.pages).toEqual(["after"]);
-			expect(services.getCurrentResult().data).toBe("after");
 			expect(asks.getCurrentResult().data).toBe("after");
 		});
 		expect(readProjects).toHaveBeenCalledTimes(2);
-		expect(readServices).toHaveBeenCalledTimes(2);
 		expect(readAsks).toHaveBeenCalledTimes(2);
 		expect(readCases).toHaveBeenCalledTimes(1);
 		expect(cases.getCurrentResult().data).toBe("before");

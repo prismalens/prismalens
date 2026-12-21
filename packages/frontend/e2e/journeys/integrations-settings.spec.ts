@@ -9,22 +9,21 @@ test.describe("C2 — Integrations, connections & system settings journey", () =
 	test("navigates settings tabs and integration configuration form", async ({
 		page,
 	}) => {
-		// 1. Navigate to /settings; git hosts live in Sources (#848)
+		// 1. Navigate to /settings; Git hosts holds the tokens (#848)
 		await page.goto("/settings");
 		await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible({
 			timeout: 15_000,
 		});
-		await expect(page.getByTestId("settings-nav-sources")).toBeVisible({
+		await expect(page.getByTestId("settings-nav-gitHosts")).toBeVisible({
 			timeout: 15_000,
 		});
 
-		// Sources holds git hosts; a token is added in three steps (#848).
-		await page.getByTestId("settings-nav-sources").click();
-		await page.getByTestId("sources-add").click();
-		const dialog = page.getByRole("dialog", { name: "Add a source" });
+		// A token for any host is added in three steps (#848).
+		await page.getByTestId("settings-nav-gitHosts").click();
+		await page.getByTestId("git-hosts-add").click();
+		const dialog = page.getByRole("dialog", { name: "Add a git host token" });
 		await dialog.getByTestId("source-kind-github").click();
 		await dialog.getByRole("button", { name: "Next" }).click();
-		await expect(dialog.getByTestId("source-credential-kind")).toHaveCount(0);
 		// Next fills in the code host's own address, so only the token is missing.
 		await expect(dialog.getByTestId("source-url")).toHaveValue(
 			"https://github.com",

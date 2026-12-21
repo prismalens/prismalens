@@ -1,7 +1,7 @@
 {
 	"row": "gateway-read",
 	"kind": "happy",
-	"title": "Reads the run status and a runbook through PrismaLens's core tools",
+	"title": "Reads the run status, then an attached file, through two PrismaLens tools in one turn",
 	"run": {},
 	"expect": "gateway",
 	"gateway": {
@@ -12,12 +12,11 @@
 				"outputHas": "ScenarioRepo"
 			},
 			{
-				"name": "pl_runbooks_read",
+				"name": "pl_attachment_read",
 				"ok": true,
-				"outputHas": "ScenarioRunbookStep",
+				"outputHas": "ScenarioAttachmentText",
 				"input": {
-					"path": "scenario/runbooks/restart.md",
-					"service": "scenario"
+					"id": "00000000-0000-4000-8000-0000000000d1"
 				}
 			}
 		]
@@ -47,10 +46,9 @@
 			"response": {
 				"toolCalls": [
 					{
-						"name": "$gw:pl_runbooks_read",
+						"name": "$gw:pl_attachment_read",
 						"arguments": {
-							"path": "scenario/runbooks/restart.md",
-							"service": "scenario"
+							"id": "00000000-0000-4000-8000-0000000000d1"
 						}
 					}
 				]
@@ -59,8 +57,8 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-read]",
-				"afterTool": "$gw:pl_runbooks_read",
-				"resultContains": "ScenarioRunbookStep"
+				"afterTool": "$gw:pl_attachment_read",
+				"resultContains": "ScenarioAttachmentText"
 			},
 			"response": {
 				"content": "SCENARIO-OK"

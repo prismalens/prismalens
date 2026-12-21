@@ -308,7 +308,7 @@ describe("summarySections (#811 data mapping)", () => {
 		});
 	});
 
-	it("marks fallback credentials and checkoutsSkipped in code rows (#848)", () => {
+	it("marks fallback credentials in code rows (#848)", () => {
 		const baseFacts = {
 			status: { text: "Concluded: likely cause", tone: "ok" as const },
 			started: { text: "Today 01:05 by PrismaLens" },
@@ -348,23 +348,6 @@ describe("summarySections (#811 data mapping)", () => {
 						},
 					],
 				},
-				preRun: {
-					state: "ready",
-					fetchedAt: "2026-10-25T00:00:00Z",
-					window: {
-						start: "2026-10-25T00:00:00Z",
-						end: "2026-10-25T01:00:00Z",
-					},
-					notConfigured: [],
-					runbooks: [],
-					files: [],
-					sources: [],
-					checkoutsSkipped: [
-						{ repo: "backend", reason: "budget exceeded", code: "budget" },
-						{ repo: "docs", reason: "clone failed", code: "failed" },
-						{ repo: "extra", reason: "guard limit", code: "guard" },
-					],
-				},
 			}),
 			baseFacts,
 		);
@@ -373,21 +356,6 @@ describe("summarySections (#811 data mapping)", () => {
 			expect.objectContaining({
 				label: "frontend",
 				flag: "Fell back",
-			}),
-			expect.objectContaining({
-				label: "backend",
-				text: "Skipped: the time for checkouts ran out",
-				tone: "warn",
-			}),
-			expect.objectContaining({
-				label: "docs",
-				text: "Not checked out",
-				tone: "warn",
-			}),
-			expect.objectContaining({
-				label: "extra",
-				text: "Skipped: over the 32-repository guard",
-				tone: "warn",
 			}),
 		]);
 	});

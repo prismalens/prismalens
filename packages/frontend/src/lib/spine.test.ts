@@ -119,8 +119,8 @@ describe("matchGateway (#1020)", () => {
 		const out = matchGateway([
 			deferred(0, "d1", "pl_thread_list"),
 			viaCall(1, "pl_thread_list", "2 threads"),
-			deferred(2, "d2", "pl_runbooks_list"),
-			viaCall(3, "pl_changes_list", "1 change"),
+			deferred(2, "d2", "pl_attachments_list"),
+			viaCall(3, "pl_cron_list", "1 schedule"),
 		]);
 		expect(out.byCall.get("d1")?.name).toBe("pl_thread_list");
 		expect(out.byCall.has("d2")).toBe(false);

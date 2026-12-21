@@ -22,7 +22,7 @@ export type ReferenceTrigger = z.infer<typeof ReferenceTriggerSchema>;
 
 /**
  * The kinds each trigger searches; no trigger searches them all. `@` mentions
- * anything, monitoring items included; `#` finds work items by number, key or title,
+ * anything; `#` finds work items by number, key or title,
  * and threads and their messages by words (#1195).
  */
 export const TRIGGER_KINDS: Record<ReferenceTrigger, readonly ReferenceKind[]> =
@@ -37,11 +37,8 @@ export const TRIGGER_KINDS: Record<ReferenceTrigger, readonly ReferenceKind[]> =
 			"schedule",
 			"attachment",
 			"artifact",
-			"runbook",
 			"pull_request",
 			"alert",
-			"silence",
-			"alert_rule",
 		],
 		"#": ["thread", "message", "pull_request", "issue"],
 	};

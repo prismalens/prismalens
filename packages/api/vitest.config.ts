@@ -146,8 +146,6 @@ export default defineConfig({
 				"src/modules/integrations/git-credential.service.ts":
 					NEW_CODE_THRESHOLD,
 				"src/modules/integrations/host-token.ts": NEW_CODE_THRESHOLD,
-				"src/modules/changes/change-events.service.ts": NEW_CODE_THRESHOLD,
-				"src/modules/changes/git-history.ts": NEW_CODE_THRESHOLD,
 				// #1122: the code-host adapters count with the module they moved out of
 				"src/modules/threads/{*,code-hosts/*}.ts": NEW_CODE_THRESHOLD,
 				"src/modules/composer/drafts.service.ts": NEW_CODE_THRESHOLD,
@@ -185,7 +183,6 @@ export default defineConfig({
 				"src/modules/investigations/tool-asks.service.ts": NEW_CODE_THRESHOLD,
 				"src/modules/investigations/subagent-sessions.ts": NEW_CODE_THRESHOLD,
 				"src/modules/gateway/tools/asks.ts": NEW_CODE_THRESHOLD,
-				"src/modules/references/monitoring.provider.ts": NEW_CODE_THRESHOLD,
 				"src/modules/references/work-items.provider.ts": NEW_CODE_THRESHOLD,
 				"src/modules/gateway/tools/watches.ts": NEW_CODE_THRESHOLD,
 			},

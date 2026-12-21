@@ -3,7 +3,6 @@
 
 export { AboutSettings, useAbout } from "./AboutSettings";
 export { AgentDetail } from "./AgentDetail";
-export { ConnectionFormDialog } from "./ConnectionFormDialog";
 export { DangerZoneSettings } from "./DangerZoneSettings";
 export { HarnessSettings } from "./HarnessSettings";
 export { NotificationsSettings } from "./NotificationsSettings";

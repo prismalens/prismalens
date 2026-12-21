@@ -5,7 +5,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { orpc } from "../orpc-client";
 import { repositoryKeys } from "./use-repositories-orpc";
-import { serviceKeys } from "./use-services-orpc";
 
 /** Whether this client may import (the host's own session), whether the card was put away, and the agents read. */
 export function useImportAvailability(enabled = true) {
@@ -39,7 +38,6 @@ export function useCommitImport() {
 		...orpc.projectImport.commitImport.mutationOptions(),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: repositoryKeys.lists() });
-			queryClient.invalidateQueries({ queryKey: serviceKeys.lists() });
 		},
 	});
 }

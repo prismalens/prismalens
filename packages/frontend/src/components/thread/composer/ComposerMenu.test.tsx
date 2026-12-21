@@ -190,7 +190,7 @@ describe("ComposerMenu (#1024)", () => {
 		expect(empty?.textContent).toBe("No matches");
 	});
 
-	it("renders Connect a source for # with empty query and nothing", async () => {
+	it("renders Connect a git host for # with empty query and nothing", async () => {
 		const result: ReferenceSearchResult = {
 			hits: [],
 			truncated: false,
@@ -211,7 +211,7 @@ describe("ComposerMenu (#1024)", () => {
 			);
 		});
 		const connect = q("composer-menu-connect");
-		expect(connect?.textContent).toContain("Connect a source");
+		expect(connect?.textContent).toContain("Connect a git host");
 	});
 
 	it("renders composer-menu-loading when loading with no result", async () => {

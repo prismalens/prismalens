@@ -56,7 +56,6 @@ export const categories = defineClosed(
 				"sidebar-waiting",
 				"chats-home",
 				"new",
-				"one-service-home",
 				"hover-row",
 				"focus-row",
 			],

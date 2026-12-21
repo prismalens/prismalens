@@ -480,12 +480,6 @@ importers:
 
   packages/api:
     dependencies:
-      '@lezer/highlight':
-        specifier: ^1.2.5
-        version: 1.2.5
-      '@lezer/lr':
-        specifier: ^1.4.14
-        version: 1.4.14
       '@lydell/node-pty':
         specifier: 1.2.0-beta.19
         version: 1.2.0-beta.19
@@ -552,9 +546,6 @@ importers:
       '@prismalens/logger':
         specifier: workspace:*
         version: link:../@prismalens/logger
-      '@prometheus-io/lezer-promql':
-        specifier: ^0.317.0
-        version: 0.317.0(@lezer/highlight@1.2.5)(@lezer/lr@1.4.14)
       class-transformer:
         specifier: ^0.5.1
         version: 0.5.1
@@ -621,9 +612,6 @@ importers:
       ws:
         specifier: '>=8.21.0'
         version: 8.23.2
-      yaml:
-        specifier: ^2.9.1
-        version: 2.9.1
       yauzl:
         specifier: 3.4.0
         version: 3.4.0
@@ -2299,18 +2287,6 @@ packages:
     peerDependencies:
       solid-js: ^1.9.4
 
-  '@lezer/common@1.5.3':
-    resolution: {integrity: sha512-H0iErY4e43LpXbYDyBci5W4v/RwTgGV3YzYOlJPiGZ8RY8w51kVE+xLn1tg3Z6UmSfyETvtsUK3r7YsgDQEI7Q==}
-
-  '@lezer/common@1.5.7':
-    resolution: {integrity: sha512-3+3PN+M/3xSjrlQz8/wBPOl+JYGJ+G37ZszHfnhphFwj41qPUPxsz4WEic3ZyVpL23rX1qefaGqz0lA7jGUqwg==}
-
-  '@lezer/highlight@1.2.5':
-    resolution: {integrity: sha512-O1GMVKgtf5YspFaRzpmqkVgMtIk2HG9uMAbH6wdAIdNh3TVzCsch/+cRi+6l2//UGDKe6NB9BW3cvuR5ezMQ0w==}
-
-  '@lezer/lr@1.4.14':
-    resolution: {integrity: sha512-f1RBJ41YrcpBXZZyQ29T47mF0QiMlkyPzmAfjejqBIl4pbtsF2lXMVcxI6KR4JjDvT4Jn3Jl2KlQECP74L8r3Q==}
-
   '@lukeed/csprng@1.1.0':
     resolution: {integrity: sha512-Z7C/xXCiGWsg0KuKsHTKJxbWhpI3Vs5GwLfOean7MGyVFGqdRgBbAjOCh6u4bbjPc/8MJ2pZmK/0DLdCbivLDA==}
     engines: {node: '>=8'}
@@ -2824,12 +2800,6 @@ packages:
       '@types/react': ^18.0.0 || ^19.0.0
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
-
-  '@prometheus-io/lezer-promql@0.317.0':
-    resolution: {integrity: sha512-bRJjb0gQwtlMcgn/7KCvsJtSSqqn6HDV05T1oKGORjqFYDMkRRL5oKHZbBsnoKJ5Yaf6A8R0NSFyXBlDh4utRg==}
-    peerDependencies:
-      '@lezer/highlight': ^1.1.2
-      '@lezer/lr': ^1.2.3
 
   '@publint/pack@0.1.7':
     resolution: {integrity: sha512-4EDEmvxWtgsCnnVeBvtFIFZtUhPPt1+bA9JrSwU4Sa//6oKtzCSlGGXYJr44OD9aGISymbieJ4mCKHUygUDU+g==}
@@ -10655,18 +10625,6 @@ snapshots:
       '@solid-primitives/utils': 6.4.1(solid-js@1.9.20)
       solid-js: 1.9.20
 
-  '@lezer/common@1.5.3': {}
-
-  '@lezer/common@1.5.7': {}
-
-  '@lezer/highlight@1.2.5':
-    dependencies:
-      '@lezer/common': 1.5.3
-
-  '@lezer/lr@1.4.14':
-    dependencies:
-      '@lezer/common': 1.5.7
-
   '@lukeed/csprng@1.1.0': {}
 
   '@lydell/node-pty-darwin-arm64@1.2.0-beta.19':
@@ -11322,11 +11280,6 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
     transitivePeerDependencies:
       - '@types/react-dom'
-
-  '@prometheus-io/lezer-promql@0.317.0(@lezer/highlight@1.2.5)(@lezer/lr@1.4.14)':
-    dependencies:
-      '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.14
 
   '@publint/pack@0.1.7':
     dependencies:

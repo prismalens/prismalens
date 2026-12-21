@@ -68,66 +68,6 @@
 			"controls": 10,
 			"tapOverlaps": 3
 		},
-		"empty-services-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
-		"empty-services-768-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
-		"empty-services-390-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 7,
-			"tapOverlaps": 1
-		},
-		"empty-services-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
-		"empty-services-768-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
-		"empty-services-390-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 7,
-			"tapOverlaps": 1
-		},
 		"settings-1280-dark": {
 			"contrastFails": 0,
 			"smallTargets": 0,
@@ -188,26 +128,6 @@
 			"controls": 13,
 			"tapOverlaps": 0
 		},
-		"dialog-add-service-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
-		"dialog-add-service-more-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
 		"palette-1280-dark": {
 			"contrastFails": 0,
 			"smallTargets": 0,
@@ -218,47 +138,7 @@
 			"controls": 10,
 			"tapOverlaps": 0
 		},
-		"dialog-add-service-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
-		"dialog-add-service-more-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 9,
-			"tapOverlaps": 0
-		},
 		"palette-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 0
-		},
-		"one-service-home-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 10,
-			"tapOverlaps": 0
-		},
-		"one-service-home-1280-light": {
 			"contrastFails": 0,
 			"smallTargets": 0,
 			"clipped": 0,
@@ -827,66 +707,6 @@
 			"otherAxe": 0,
 			"controls": 14,
 			"tapOverlaps": 0
-		},
-		"many-services-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 8,
-			"tapOverlaps": 0
-		},
-		"many-services-768-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 8,
-			"tapOverlaps": 0
-		},
-		"many-services-390-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 6,
-			"tapOverlaps": 3
-		},
-		"many-services-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 8,
-			"tapOverlaps": 0
-		},
-		"many-services-768-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 8,
-			"tapOverlaps": 0
-		},
-		"many-services-390-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 6,
-			"tapOverlaps": 3
 		},
 		"menu-action-1280-dark": {
 			"contrastFails": 0,

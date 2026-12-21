@@ -25,7 +25,6 @@ import {
 	type GitHttpServer,
 	startGitHttpServer,
 } from "./__fixtures__/git-http-server.js";
-import { readHistory } from "../../modules/changes/git-history.js";
 import { GitCredential } from "./git-credential.js";
 import { gitEnv } from "./git-env.js";
 import { GitFailure, scrubGitStderr } from "./git-failure.js";
@@ -894,22 +893,15 @@ describe("repo-source.service", () => {
 			const service = new RepoSourceService();
 			const first = join(tmp("pl-dest-"), "pl-tag1");
 			await service.snapshot(src, first, undefined, undefined, "tag1");
-			const committed = Number(git(["log", "-1", "--format=%ct"], first)) * 1000;
-			const history = () => readHistory({
-				gitDir: mirrorPathFor(url),
-				ref: headOf(first),
-				since: new Date(committed - 1000),
-				until: new Date(committed + 1000),
-				max: 1,
-			});
-			expect((await history()).map(change => change.tag)).toEqual(["v1"]);
+			const decorations = () => git(["log", "-1", "--format=%D", headOf(first)], mirrorPathFor(url));
+			expect(decorations()).toContain("tag: v1");
 			expect(git(["tag", "--list"], mirrorPathFor(url))).toBe("v1");
 			git(["push", "-q", "origin", ":refs/tags/v1"], work);
 
 			const second = join(tmp("pl-dest-"), "pl-tag2");
 			await service.snapshot(src, second, undefined, undefined, "tag2");
 
-			expect((await history()).map(change => change.tag)).toEqual([null]);
+			expect(decorations()).not.toContain("tag: v1");
 			expect(git(["tag", "--list"], mirrorPathFor(url))).toBe("");
 			expect(git(["log", "-1", "--format=%D"], second)).not.toContain("tag: v1");
 			await releaseWorktreesIn(first);

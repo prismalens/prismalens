@@ -3,16 +3,8 @@
 
 import { Module } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
-import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { IntegrationsModule } from "../integrations/integrations.module.js";
-import { IntegrationsService } from "../integrations/integrations.service.js";
-import { openSource } from "../integrations/open-source.js";
 import { ThreadSearchService } from "../investigations/thread-window/thread-search.service.js";
 import { MessagesProvider } from "../references/citations.js";
-import {
-	MONITORING_REQUEST,
-	monitoringProviders,
-} from "../references/monitoring.provider.js";
 import { REFERENCE_PROVIDERS } from "../references/reference-provider.js";
 import { ReferencesService } from "../references/references.service.js";
 import {
@@ -28,20 +20,15 @@ import { DraftsService } from "./drafts.service.js";
 
 /** Composer drafts and the reference search (#1024); PrismaModule is global. */
 @Module({
-	imports: [IntegrationsModule],
 	controllers: [DraftsController, ReferencesController],
 	providers: [
 		DraftsService,
 		ReferencesService,
 		{
-			// Live Alertmanager and Prometheus items under `@`, and the git hosts' work items under `#` (#1024 spec B).
+			// The git hosts' work items and message text under `#` (#1024 spec B).
 			provide: REFERENCE_PROVIDERS,
-			inject: [PrismaService, IntegrationsService, ModuleRef],
-			useFactory: (
-				prisma: PrismaService,
-				integrations: IntegrationsService,
-				refs: ModuleRef,
-			) => [
+			inject: [ModuleRef],
+			useFactory: (refs: ModuleRef) => [
 				// Message text across threads under `#`; the investigations module depends on this one (#1195).
 				new MessagesProvider(() => {
 					try {
@@ -56,17 +43,6 @@ import { DraftsService } from "./drafts.service.js";
 					} catch {
 						return null;
 					}
-				}),
-				...monitoringProviders({
-					connections: async (templateId) =>
-						(
-							await prisma.connection.findMany({
-								where: { status: "ACTIVE", integration: { templateId } },
-								select: { id: true, label: true },
-							})
-						).map((c) => ({ id: c.id, label: c.label || c.id })),
-					open: (src) => openSource(integrations, src, MONITORING_REQUEST),
-					baseUrl: (id) => integrations.connectionBaseUrl(id),
 				}),
 			],
 		},

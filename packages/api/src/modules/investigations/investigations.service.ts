@@ -26,9 +26,6 @@ import {
 	SUBAGENT_EVENTS_MAX,
 } from "@prismalens/contracts";
 import {
-	type PreRunDetail,
-	PreRunDetailSchema,
-	PreRunSnapshotSchema,
 	THREAD_TITLE_LENGTH,
 	type TurnInput,
 	type TurnInputPart,
@@ -56,36 +53,6 @@ import { runScope, sharesAdmission } from "./run-scope.js";
 import { recordLane, recordSubagent } from "./subagent-sessions.js";
 
 export type { Investigation };
-
-/**
- * The run's stored pre-run context without the files' text or the excerpts: a
- * snapshot reads as `ready`, a state marker as itself; null on a run from before #848.
- */
-export function preRunDetailOf(
-	raw: string | null | undefined,
-): PreRunDetail | null {
-	if (!raw) return null;
-	try {
-		const json: unknown = JSON.parse(raw);
-		if (typeof json === "object" && json !== null && "state" in json) {
-			const marker = PreRunDetailSchema.safeParse(json);
-			return marker.success && marker.data.state !== "ready"
-				? marker.data
-				: null;
-		}
-		const parsed = PreRunSnapshotSchema.safeParse(json);
-		if (!parsed.success) return null;
-		const snap = parsed.data;
-		return {
-			state: "ready",
-			...snap,
-			sources: snap.sources.map(({ excerpt: _excerpt, ...s }) => s),
-			files: snap.files.map(({ name, about }) => ({ name, about })),
-		};
-	} catch {
-		return null;
-	}
-}
 
 /**
  * Prisma P2003: a write referenced a row that does not exist. On this path it
@@ -1054,12 +1021,15 @@ export class InvestigationsService {
 		});
 	}
 
-	/** Every stored event of a run, in order. */
-	async allEvents(investigationId: string): Promise<CanonicalEvent[]> {
+	/** Every stored event of a run, in order; with `kinds`, only those are loaded. */
+	async allEvents(
+		investigationId: string,
+		kinds?: readonly CanonicalEvent["kind"][],
+	): Promise<CanonicalEvent[]> {
 		const all: CanonicalEvent[] = [];
 		let cursor: number | undefined;
 		do {
-			const page = await this.getEvents(investigationId, cursor, 1000);
+			const page = await this.getEvents(investigationId, cursor, 1000, kinds);
 			all.push(...page.events);
 			cursor = page.nextCursor ?? undefined;
 		} while (cursor !== undefined);
@@ -1070,11 +1040,16 @@ export class InvestigationsService {
 		investigationId: string,
 		cursor: number | undefined,
 		limit: number,
+		kinds?: readonly CanonicalEvent["kind"][],
 	): Promise<{ events: CanonicalEvent[]; nextCursor: number | null }> {
+		const ofKind = kinds
+			? { OR: kinds.map((k) => ({ event: { contains: `"kind":"${k}"` } })) }
+			: {};
 		const rows = await this.prisma.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
 				investigationId,
+				...ofKind,
 				...(cursor !== undefined ? { seq: { gt: cursor } } : {}),
 			},
 			orderBy: [{ seq: "asc" }, { branchId: "asc" }],
@@ -1091,7 +1066,12 @@ export class InvestigationsService {
 				// The whole fetch is one seq group wider than the limit: return the
 				// entire group rather than looping forever on the same cursor.
 				page = await this.prisma.investigationEvent.findMany({
-					where: { foldedBy: null, investigationId, seq: overflowSeq },
+					where: {
+						foldedBy: null,
+						investigationId,
+						seq: overflowSeq,
+						...ofKind,
+					},
 					orderBy: [{ branchId: "asc" }],
 				});
 			}
@@ -1103,7 +1083,9 @@ export class InvestigationsService {
 			const obj = safeParseJsonObject(row.event);
 			const parsed = obj ? CanonicalEventSchema.safeParse(obj) : null;
 			if (parsed?.success) {
-				events.push(parsed.data);
+				// The text match also finds a kind nested in a tool call's arguments.
+				if (!kinds || kinds.includes(parsed.data.kind))
+					events.push(parsed.data);
 			} else {
 				this.logger.warn(
 					`Dropped corrupt durable event row ${row.id} for investigation ${investigationId}`,

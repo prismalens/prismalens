@@ -58,27 +58,27 @@ describe("admit", () => {
 	it("keeps one run in flight and one queued, and a newer activation supersedes the queued run with its own arguments @behaviour:action#latest", async () => {
 		const held = gate();
 		const seen: string[] = [];
-		const first = admit("makeService.submit|repo-1", "latest", async () => {
+		const first = admit("demo.submit|repo-1", "latest", async () => {
 			seen.push("in-flight");
 			await held.promise;
 			return "first";
 		});
-		const queued = admit("makeService.submit|repo-1", "latest", async () => {
+		const queued = admit("demo.submit|repo-1", "latest", async () => {
 			seen.push("old");
 			return "old";
 		});
-		const newest = admit("makeService.submit|repo-1", "latest", async () => {
+		const newest = admit("demo.submit|repo-1", "latest", async () => {
 			seen.push("newest");
 			return "newest";
 		});
 		expect(await queued).toEqual({ status: "superseded" });
 		expect(seen).toEqual(["in-flight"]);
-		expect(isPending("makeService.submit|repo-1")).toBe(true);
+		expect(isPending("demo.submit|repo-1")).toBe(true);
 		held.release();
 		expect(await first).toEqual({ status: "done", value: "first" });
 		expect(await newest).toEqual({ status: "done", value: "newest" });
 		expect(seen).toEqual(["in-flight", "newest"]);
-		expect(isPending("makeService.submit|repo-1")).toBe(false);
+		expect(isPending("demo.submit|repo-1")).toBe(false);
 	});
 
 	it("admits every activation and does not keep a checkpoint when checkpoints were asked for @behaviour:action#every", async () => {
@@ -193,7 +193,7 @@ describe("admit", () => {
 		const held = gate();
 		let creates = 0;
 		const running = admit(
-			"makeService.submit|repo-1",
+			"demo.submit|repo-1",
 			"single",
 			async (io) => {
 				await io.step("create", () => {
@@ -205,19 +205,19 @@ describe("admit", () => {
 			},
 			{ checkpoints: true },
 		);
-		const during = await settledAttempt("makeService.submit|repo-1", "create");
+		const during = await settledAttempt("demo.submit|repo-1", "create");
 		expect(during).toEqual({ id: during?.id, steps: ["create"] });
 		expect(creates).toBe(1);
-		expect(isPending("makeService.submit|repo-1")).toBe(true);
+		expect(isPending("demo.submit|repo-1")).toBe(true);
 		held.release();
 		expect(await running).toEqual({
 			status: "failed",
 			error: new Error("link failed"),
 		});
-		expect(attemptOf("makeService.submit|repo-1")).toEqual(during);
+		expect(attemptOf("demo.submit|repo-1")).toEqual(during);
 		let resumed: string | undefined;
 		const retry: Outcome | null = await admit(
-			"makeService.submit|repo-1",
+			"demo.submit|repo-1",
 			"single",
 			async (io) => {
 				resumed = await io.step("create", () => {
@@ -234,12 +234,12 @@ describe("admit", () => {
 		});
 		expect(resumed).toBe("svc-1");
 		expect(creates).toBe(1);
-		expect(attemptOf("makeService.submit|repo-1")).toEqual(during);
+		expect(attemptOf("demo.submit|repo-1")).toEqual(during);
 	});
 
 	it("drops the attempt when the run succeeds, so nothing is left to resume @behaviour:action#checkpoint-cleared", async () => {
 		const done = await admit(
-			"makeService.submit|repo-1",
+			"demo.submit|repo-1",
 			"single",
 			async (io) => {
 				const id = await io.step("create", () => "svc-1");
@@ -249,18 +249,18 @@ describe("admit", () => {
 			{ checkpoints: true },
 		);
 		expect(done).toEqual({ status: "done", value: "svc-1" });
-		expect(attemptOf("makeService.submit|repo-1")).toBe(undefined);
-		expect(isPending("makeService.submit|repo-1")).toBe(false);
+		expect(attemptOf("demo.submit|repo-1")).toBe(undefined);
+		expect(isPending("demo.submit|repo-1")).toBe(false);
 	});
 
 	it("gives the next activation a new attempt id and calls every step again after a success @behaviour:action#checkpoint-fresh-attempt", async () => {
 		const ids: number[] = [];
 		const calls: number[] = [];
 		const first = await admit(
-			"makeService.submit|repo-1",
+			"demo.submit|repo-1",
 			"single",
 			async (io) => {
-				const current = attemptOf("makeService.submit|repo-1");
+				const current = attemptOf("demo.submit|repo-1");
 				ids.push(current ? current.id : 0);
 				await io.step("create", () => {
 					calls.push(1);
@@ -271,12 +271,12 @@ describe("admit", () => {
 			{ checkpoints: true },
 		);
 		expect(first).toEqual({ status: "done", value: "first" });
-		expect(attemptOf("makeService.submit|repo-1")).toBe(undefined);
+		expect(attemptOf("demo.submit|repo-1")).toBe(undefined);
 		const second = await admit(
-			"makeService.submit|repo-1",
+			"demo.submit|repo-1",
 			"single",
 			async (io) => {
-				const current = attemptOf("makeService.submit|repo-1");
+				const current = attemptOf("demo.submit|repo-1");
 				ids.push(current ? current.id : 0);
 				await io.step("create", () => {
 					calls.push(2);
@@ -290,6 +290,6 @@ describe("admit", () => {
 		expect(calls).toEqual([1, 2]);
 		expect(ids[0] === 0).toBe(false);
 		expect(ids[1]).toBe((ids[0] ?? 0) + 1);
-		expect(attemptOf("makeService.submit|repo-1")).toBe(undefined);
+		expect(attemptOf("demo.submit|repo-1")).toBe(undefined);
 	});
 });
