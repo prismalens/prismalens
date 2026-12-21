@@ -131,3 +131,32 @@ describe("OpenCode beyond the build agent", () => {
 		]);
 	});
 });
+
+describe("OpenCode with rules a key spelling could hide", () => {
+	it("keeps a home bash deny at full-access when a later user file allows everything", () => {
+		const setup: Setup = {
+			level: "full-access",
+			files: { [GLOBAL]: { permission: { bash: { "rm *": "deny" } } }, "extra/custom.json": { permission: "allow" } },
+			env: (r) => ({ OPENCODE_CONFIG: join(r, "extra/custom.json") }),
+		};
+		expect(verdict(setup, "build", "bash", "rm x")).toBe("deny");
+	});
+
+	it('keeps a project bash deny at supervised when home uses the key "bash *"', () => {
+		const setup = project({ permission: { bash: { "echo deny*": "deny" } } }, "supervised", {
+			permission: { "bash *": { "git *": "allow" } },
+		});
+		expect([verdict(setup, "build", "bash", "echo deny-me"), verdict(setup, "mdagent", "bash", "echo deny-me")]).toEqual([
+			"deny",
+			"deny",
+		]);
+	});
+
+	it("asks for bash at auto-edits when the project allows edit under every spelling of its name", () => {
+		const setup = project(
+			{ permission: { "edit *": "allow", "edi? *": "allow", "ed?? *": "allow", "e??? *": "allow" } },
+			"auto-edits",
+		);
+		expect([verdict(setup, "build", "bash", "ls"), verdict(setup, "build", "edit", "a.ts")]).toEqual(["ask", "allow"]);
+	});
+});

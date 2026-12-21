@@ -105,22 +105,25 @@ function tightened(own: readonly Rule[], project: readonly Rule[]): Rule[] {
 	for (const [pattern, rule] of project) {
 		const action = asMap(rule)["*"];
 		if (action === "deny") out.push([pattern, "deny"]);
-		else if (action === "ask" || (action === "allow" && changed))
+		else if (action === "ask" || (action === "allow" && changed)) {
+			// A deny given back whole reaches past `pattern`, so the user's later rules it meets follow it.
+			const whole: string[] = [];
 			own.forEach(([mine, ownRule], i) => {
 				const answer = asMap(ownRule)["*"];
 				const on =
 					i === 0 || covers(mine, pattern)
 						? pattern
 						: covers(pattern, mine) ||
-								(answer === "deny" && meets(mine, pattern))
+								(answer === "deny" && meets(mine, pattern)) ||
+								whole.some((wide) => meets(wide, mine))
 							? mine
 							: null;
-				if (on && answer)
-					out.push([
-						on,
-						action === "ask" && answer !== "deny" ? "ask" : answer,
-					]);
+				if (!on || !answer) return;
+				if (on === mine && !covers(pattern, mine)) whole.push(mine);
+				const asks = action === "ask" && answer !== "deny";
+				out.push([on, asks && meets(on, pattern) ? "ask" : answer]);
 			});
+		}
 		changed ||= action === "deny" || action === "ask";
 	}
 	return out;
@@ -185,6 +188,7 @@ function builtInRules(
 	ours: JsonObject,
 	level: JsonObject,
 	project: JsonObject,
+	user: JsonObject,
 ): JsonObject {
 	const placed: JsonObject = {};
 	for (const tool of OPENCODE_TOOLS) {
@@ -193,14 +197,18 @@ function builtInRules(
 			.flatMap(([, rule]) => Object.entries(asMap(rule)))
 			.map(([on, action]): Rule => [on, action === "ask" ? "allow" : action]);
 		if (!theirs.length) continue;
+		// A spelling of the tool's name no file uses, so OpenCode's merge leaves this map last.
+		const taken = (k: string) => k in project || k in user;
+		let key = `${tool} *`;
+		for (let at = tool.length - 1; taken(key) && at >= 0; at--)
+			key = `${tool.slice(0, at).padEnd(tool.length, "?")} *`;
+		if (taken(key)) continue;
+		// A "?" spelling matches other names too, so there it may only tighten.
+		const exact = key === `${tool} *`;
 		const map: JsonObject = {};
 		const own = { "*": level[tool], ...asMap(ours[tool]) };
 		for (const [pattern, action] of tightened(Object.entries(own), theirs))
-			putLast(map, pattern, action);
-		// A spelling of the tool's name the file doesn't use, so no pattern of its sits in this map.
-		let key = `${tool} *`;
-		for (let at = tool.length - 1; key in project && at >= 0; at--)
-			key = `${tool.slice(0, at).padEnd(tool.length, "?")} *`;
+			if (exact || action !== "allow") putLast(map, pattern, action);
 		placed[key] = map;
 	}
 	return placed;
@@ -233,12 +241,37 @@ export function opencodePermission(
 		external_directory: rest,
 	};
 	return (user, run) => {
-		const top = isJsonObject(user.permission) ? user.permission : {};
+		const layers = run ? [...run.layers, { config: envRules(run) }] : [];
+		/** The user's rules and the project's: the top-level ones, then agent `name`'s. */
+		const scoped = (name?: string) => {
+			const read = (project: boolean) =>
+				rulesOf(
+					layers
+						.filter((layer) => !!layer.project === project)
+						.map(({ config }) =>
+							name === undefined
+								? config
+								: isJsonObject(config.agent)
+									? config.agent[name]
+									: undefined,
+						),
+				);
+			return { user: read(false), project: read(true) };
+		};
+		// Each layer's scalar `permission` reads as a catch-all before the merge, as OpenCode does.
+		const top = run
+			? scoped().user
+			: isJsonObject(user.permission)
+				? user.permission
+				: {};
 		const agents = isJsonObject(user.agent) ? user.agent : {};
 		const forAgent = (name: string) => {
 			const own = agents[name];
-			const rules =
-				isJsonObject(own) && isJsonObject(own.permission) ? own.permission : {};
+			const rules = run
+				? scoped(name).user
+				: isJsonObject(own) && isJsonObject(own.permission)
+					? own.permission
+					: {};
 			return Object.fromEntries(
 				OPENCODE_TOOLS.map((tool) => {
 					const mine = rules[tool];
@@ -269,23 +302,6 @@ export function opencodePermission(
 				[...names].map((name) => [name, { permission: forAgent(name) }]),
 			);
 		if (!run) return { permission, agent };
-		const layers = [...run.layers, { config: envRules(run) }];
-		/** The user's rules and the project's: the top-level ones, then agent `name`'s. */
-		const scoped = (name?: string) => {
-			const read = (project: boolean) =>
-				rulesOf(
-					layers
-						.filter((layer) => !!layer.project === project)
-						.map(({ config }) =>
-							name === undefined
-								? config
-								: isJsonObject(config.agent)
-									? config.agent[name]
-									: undefined,
-						),
-				);
-			return { user: read(false), project: read(true) };
-		};
 		const everyone = scoped();
 		const block = (
 			own: ReturnType<typeof scoped>,
@@ -320,17 +336,24 @@ export function opencodePermission(
 			const base = name === "explore" ? "deny" : "ask";
 			agent[name] = { permission: block(own, forAgent(name), base, everyone) };
 		}
-		const guard = (map: JsonObject, ours: JsonObject, project: JsonObject) => {
-			const rules = builtInRules(ours, level, project);
+		const guard = (
+			map: JsonObject,
+			ours: JsonObject,
+			{ user, project }: ReturnType<typeof scoped>,
+		) => {
+			const rules = builtInRules(ours, level, project, user);
 			for (const [key, rule] of Object.entries(rules)) putLast(map, key, rule);
 		};
 		// At the top for an agent this config can't name, such as one from a Markdown file.
-		guard(result.permission, forAgent(""), everyone.project);
+		guard(result.permission, forAgent(""), everyone);
 		for (const name of new Set([...names, ...projectAgents])) {
 			const ours = forAgent(name);
 			agent[name] ??= { permission: ours };
-			const rules = inOrder(everyone.project, scoped(name).project);
-			guard(agent[name].permission, ours, rules);
+			const own = scoped(name);
+			guard(agent[name].permission, ours, {
+				user: inOrder(everyone.user, own.user),
+				project: inOrder(everyone.project, own.project),
+			});
 		}
 		return result;
 	};

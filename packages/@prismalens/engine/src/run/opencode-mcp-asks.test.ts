@@ -253,3 +253,19 @@ describe("OpenCode at supervised leaves a project's non-MCP rules alone", () => 
 		expect(verdict({ files, cwd: "repo/pkg", env }, "build", "jira_search")).toBe("deny");
 	});
 });
+
+describe("OpenCode at supervised with a project ask that overlaps a home deny", () => {
+	it("keeps the home exception the project's pattern doesn't reach", () => {
+		const setup = {
+			files: {
+				...jira({ permission: { "*_delete": "deny", other_delete: "allow" } }),
+				"repo/opencode.json": { permission: { "jira_*": "ask" } },
+			},
+		};
+		expect([
+			verdict(setup, "build", "other_delete"),
+			verdict(setup, "build", "jira_delete"),
+			verdict(setup, "build", "jira_search"),
+		]).toEqual(["allow", "deny", "ask"]);
+	});
+});
