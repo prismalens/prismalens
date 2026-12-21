@@ -5,8 +5,21 @@ import { FOLD_CLASSES, type FoldClass } from "@prismalens/contracts";
 import { defineKind } from "@prismalens/registry";
 import type { MarkId } from "@/components/kit/marks";
 import { defineBlock } from "../defines";
-import { galleryStates, labelled, renderedThroughBlock } from "../guards";
-import { fn, plainId, states, text, z } from "./schema";
+import {
+	FACT_GUARDS,
+	galleryStates,
+	labelled,
+	renderedThroughBlock,
+} from "../guards";
+import {
+	facts,
+	fn,
+	plainId,
+	type ScreenFacts,
+	states,
+	text,
+	z,
+} from "./schema";
 
 /** Where a block's text came from: Add to composer quotes it into the open thread's message. */
 export type BlockSource =
@@ -22,7 +35,7 @@ export type BlockSource =
 	| { kind: "log"; name: string };
 
 /** A copyable block: its exact copy text, where it came from, and the marks it shows. */
-export interface BlockSpec<D> {
+export interface BlockSpec<D> extends ScreenFacts {
 	/** The block kind, e.g. `tool.output`. */
 	id: string;
 	/** The block's accessible name, e.g. "Tool output". */
@@ -72,9 +85,15 @@ export const block = defineKind({
 		wrap: z.optional(z.boolean()),
 		marks: z.array(z.string()),
 		states,
+		...facts,
 	}),
-	refs: { marks: "mark" },
-	guards: [labelled, galleryStates, renderedThroughBlock],
+	refs: {
+		marks: "mark",
+		"words.status": "statusKind",
+		"words.marks": "mark",
+		"words.conditions": "condition",
+	},
+	guards: [labelled, galleryStates, renderedThroughBlock, ...FACT_GUARDS],
 	uses: { components: ["Block"], prop: "spec" },
 	define: defineBlock,
 	keywords: [

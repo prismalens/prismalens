@@ -50,6 +50,8 @@ export interface Config {
 	/** A module host's entry field that splits its barrel into one `registry.<value>.gen.ts` per value, so a reader imports only its own. */
 	readonly barrelBy?: string;
 	readonly gallery?: string;
+	/** Where the gallery's ARIA snapshots live, one `<gallery id>.aria.yml` each; `inspect` names them. */
+	readonly aria?: string;
 	/** The ratchet TSV, and the dirs whose text rules it counts. */
 	readonly ratchet?: string;
 	readonly ratchetDirs?: readonly string[];

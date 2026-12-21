@@ -23,6 +23,19 @@ Run `pnpm registry where "<thing>"` to see which kind it is, then `pnpm new <kin
 
 Fill the descriptor in, then run `pnpm registry gen`. Its guards name anything the entry still lacks. A member may skip a family check only through `skips: [{ case, reason }]`; the kit prints the reason in the test name.
 
+## Facts
+
+Surface, area and block entries say what they show and why, so `pnpm registry inspect <id> [--state <s>] [--json]` answers a question about a screen in one call. Each field has a guard:
+
+- `data`: what it reads, a contract procedure (`threads.feed`) or `src/<module>#<export>`; the symbol must exist.
+- `words`: the status kinds, marks and conditions it shows, as their ids.
+- `why`: one line and the issue that holds the story.
+- `tests`: the test files that assert it.
+
+`inspect` also names each gallery state's ARIA snapshot under `packages/frontend/e2e/aria/`. `packages/frontend/e2e/journeys/gallery-aria.spec.ts` writes them with a fixed clock, gates them in CI, and fails on a status word that `packages/frontend/src/registry/status-words.ts` does not list. `--update-snapshots` rewrites them.
+
+Entries older than the fields are listed in `packages/frontend/registry.owed.tsv` by fingerprint. A row covers its entry only until the entry changes; then it owes all four. Rows only leave the file.
+
 ## Add a kind
 
 `pnpm new kind <name>` scaffolds a frontend kind. A module kind is a `defineKind` file in the providers host's `src/kinds`. Every kind needs at least one guard, and the kernel adds four: unique, fresh, refs and populated. The `populated` guard means a kind lands together with its first entry.

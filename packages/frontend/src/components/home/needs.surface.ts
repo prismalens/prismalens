@@ -23,4 +23,28 @@ export const needsCard = defineSurface({
 	},
 	states: { default: "home-needs-fixes", phone: "home-needs-fixes" },
 	marks: ["status", "agent", "startedBy"],
+	data: [
+		"threads.feed",
+		"threads.asks",
+		"src/components/shell/ThreadList.tsx#useThreadListModel",
+	],
+	words: {
+		status: [
+			"approval",
+			"question",
+			"blocked",
+			"failed",
+			"interrupted",
+			"limited",
+		],
+		marks: ["status", "agent", "startedBy"],
+	},
+	why: {
+		line: "Where the sidebar's list is off screen, the Needs you badge opens these rows; each carries its status's one fix.",
+		issue: 1193,
+	},
+	tests: [
+		"src/components/shell/NeedsList.signin.test.tsx",
+		"src/components/shell/NeedsBadge.test.tsx",
+	],
 });

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+// Areas (#1419): @area:design
+
+import { mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { expect, type Page } from "@playwright/test";
+import manifestText from "../../src/registry/registry.manifest.json" with {
+	type: "json",
+};
+import { unlisted } from "../../src/registry/status-words";
+import { test } from "../steps/fixtures";
+import { galleryComplete } from "../steps/gallery";
+import { visit } from "../steps/product";
+
+/**
+ * Every gallery state as an ARIA snapshot (e2e/aria/<id>.aria.yml), the text form
+ * `pnpm registry inspect` points at; a changed word, role or name fails here. The
+ * clock, zone and locale are fixed so relative times read the same on every run.
+ * `pnpm --filter @prismalens/frontend exec playwright test gallery-aria --update-snapshots`
+ * rewrites them. With DESIGN_SHOTS=1 it also writes a PNG per state for the CI artifact.
+ */
+const NOW = new Date("2026-12-01T12:00:00Z");
+const SHOTS = process.env.DESIGN_SHOTS
+	? resolve(process.env.DESIGN_SHOTS_DIR ?? "design-shots", "states")
+	: null;
+const ids = (manifestText as { gallery: string[] }).gallery;
+
+test.use({ timezoneId: "UTC", locale: "en-US" });
+
+const stateBox = (page: Page, id: string) =>
+	page
+		.locator(`[data-kit-state="${id}"], [data-gallery-state="${id}"]`)
+		.first();
+
+/** The words drawn as a status: a Status's word, or a status fact's name or text. */
+const statusWords = (page: Page) =>
+	page.evaluate(() =>
+		Array.from(
+			document.querySelectorAll('[data-status], [data-fact="status"]'),
+		).flatMap((el) => {
+			const named =
+				el.getAttribute("aria-label") ??
+				el.querySelector("[aria-label]")?.getAttribute("aria-label");
+			const word = (named ?? el.textContent ?? "").trim();
+			return word ? [word] : [];
+		}),
+	);
+
+test("every gallery state matches its ARIA snapshot, and every status word drawn is on the list", async ({
+	page,
+}) => {
+	test.setTimeout(600_000);
+	await page.clock.setFixedTime(NOW);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await visit(page, "/_design", "design-gallery");
+	await galleryComplete(page);
+	if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+	for (const id of ids) {
+		const box = stateBox(page, id);
+		await box.scrollIntoViewIfNeeded();
+		await expect.soft(box).toMatchAriaSnapshot({ name: `${id}.aria.yml` });
+		if (SHOTS)
+			await box.screenshot({
+				path: join(SHOTS, `${id}.png`),
+				animations: "disabled",
+			});
+	}
+	expect(unlisted(await statusWords(page))).toEqual([]);
+});

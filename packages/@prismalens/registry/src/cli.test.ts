@@ -88,6 +88,49 @@ describe("ls", () => {
 	});
 });
 
+describe("inspect", () => {
+	const facts = `export const w2 = define.widget({ id: "w.two", label: "Two", states: { default: "two", phone: "two-phone" }, data: ["threads.feed"], why: { line: "Shows two.", issue: 7 }, tests: ["src/a/two.test.ts"] });`;
+
+	it("prints an entry's why, data, words, tests and each state's ARIA snapshot under the config's aria folder, returning 0", () => {
+		put("src/a/two.widgets.ts", facts);
+		put("e2e/aria/two-phone.aria.yml", "- text: Two\n");
+		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "e2e/aria" }));
+		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "w.two"])).toBe(0);
+		expect(log.mock.calls).toEqual([
+			[
+				[
+					"widget w.two: Two (src/a/two.widgets.ts)",
+					"  why: Shows two. (#7)",
+					"  data: threads.feed",
+					"  words: (none)",
+					"  tests: src/a/two.test.ts",
+					"  state default: gallery two, aria e2e/aria/two.aria.yml (not recorded)",
+					"  state phone: gallery two-phone, aria e2e/aria/two-phone.aria.yml",
+				].join("\n"),
+			],
+		]);
+	});
+
+	it("--state with --json prints only that state as JSON", () => {
+		put("src/a/two.widgets.ts", facts);
+		writeFileSync(cfgFile, JSON.stringify({ ...JSON.parse(readFileSync(cfgFile, "utf8")), aria: "e2e/aria" }));
+		const log = vi.spyOn(console, "log").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "w.two", "--state", "phone", "--json"])).toBe(0);
+		const out = JSON.parse(String(log.mock.calls[0]?.[0])) as { id: string; states: { name: string; aria: string; ariaExists: boolean }[] }[];
+		expect(out.map((f) => [f.id, f.states])).toEqual([
+			["w.two", [{ name: "phone", gallery: "two-phone", aria: "e2e/aria/two-phone.aria.yml", ariaExists: false }]],
+		]);
+	});
+
+	it("prints the problem to stderr and returns 1 for an unknown id or a missing id", () => {
+		const err = vi.spyOn(console, "error").mockReturnValue(undefined);
+		expect(main(["--config", cfgFile, "inspect", "w.none"])).toBe(1);
+		expect(main(["--config", cfgFile, "inspect"])).toBe(1);
+		expect(err.mock.calls).toEqual([['no entry "w.none"; `registry ls` lists them'], [USAGE]]);
+	});
+});
+
 describe("where", () => {
 	it("prints the kind info for a known thing and returns 0", () => {
 		const log = vi.spyOn(console, "log").mockReturnValue(undefined);

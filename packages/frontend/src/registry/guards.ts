@@ -18,6 +18,13 @@ import {
 	parentOf,
 	SPEC,
 } from "../../../../scripts/lib/area-ids.mjs";
+import {
+	type FactField,
+	fingerprint,
+	OWED_FILE,
+	type OwedRow,
+	parseOwed,
+} from "./owed";
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -371,3 +378,138 @@ export const areaCases = guard(
 		return [...untagged, ...unknown, ...uncovered];
 	},
 );
+
+const owedRows = () => parseOwed(read(OWED_FILE) ?? "");
+
+/** A missing fact fails unless registry.owed.tsv lists the unchanged entry; a row outlives nothing it owes. */
+export function owedProblems(
+	kind: string,
+	entries: readonly ManifestEntry[],
+	field: FactField,
+	owed: readonly OwedRow[],
+): string[] {
+	const mine = owed.filter((r) => r.kind === kind && r.fields.has(field));
+	const ids = new Set(entries.map((e) => e.id));
+	const lacking = entries.flatMap((e) => {
+		if (e.fields[field] !== undefined) return [];
+		const rows = mine.filter((r) => r.id === e.id);
+		if (!rows.length) return [`${kind} "${e.id}" has no ${field}`];
+		return rows.some((r) => r.print === fingerprint(e.fields))
+			? []
+			: [
+					`${kind} "${e.id}" has no ${field}; it changed since ${OWED_FILE} listed it, so it owes its facts now`,
+				];
+	});
+	const stale = entries
+		.filter(
+			(e) => e.fields[field] !== undefined && mine.some((r) => r.id === e.id),
+		)
+		.map(
+			(e) =>
+				`${OWED_FILE} still owes ${field} for ${kind} "${e.id}", which has it: remove ${field} from its row`,
+		);
+	const gone = [
+		...new Set(mine.filter((r) => !ids.has(r.id)).map((r) => r.id)),
+	].map(
+		(id) =>
+			`${OWED_FILE} owes facts for ${kind} "${id}", which no longer exists: remove its row`,
+	);
+	return [...lacking, ...stale, ...gone];
+}
+
+/** One guard per fact: present (or owed) and, where it names something, naming something real. */
+function factGuard(
+	field: FactField,
+	fix: string,
+	valid: (e: ManifestEntry, c: { kind: string }) => string[],
+) {
+	return guard(`facts-${field}`, fix, (c) => [
+		...owedProblems(c.kind, c.entries, field, owedRows()),
+		...c.entries
+			.filter((e) => e.fields[field] !== undefined)
+			.flatMap((e) => valid(e, c)),
+	]);
+}
+
+const CONTRACTS = "../@prismalens/contracts/src/contracts";
+/** `ns.proc[.sub]`: the router maps ns to a contract file, which declares each later segment as a key. */
+function contractProblem(path: string): string | null {
+	const [ns = "", ...rest] = path.split(".");
+	const index = read(`${CONTRACTS}/index.ts`) ?? "";
+	const name = index.match(new RegExp(`^\\t${ns}: (\\w+),$`, "m"))?.[1];
+	if (!name) return "names no contract in the router";
+	const file = index.match(
+		new RegExp(`import \\{ ${name} \\} from "\\./([\\w-]+)\\.js"`),
+	)?.[1];
+	const text = file ? (read(`${CONTRACTS}/${file}.ts`) ?? "") : "";
+	return rest.every((seg) => new RegExp(`^\\s+${seg}:`, "m").test(text))
+		? null
+		: `is not a procedure of the ${ns} contract`;
+}
+/** `src/…#name`: the module exists and exports the name. */
+function symbolProblem(path: string): string | null {
+	const [module = "", name = ""] = path.split("#");
+	const text = read(module);
+	if (text === null) return `${module} does not exist`;
+	const exported = new RegExp(
+		`export\\s+(?:async\\s+)?(?:function|const|class|let|type|interface)\\s+${name}\\b|export\\s*\\{[^}]*\\b${name}\\b`,
+	);
+	return exported.test(text) ? null : `${module} does not export ${name}`;
+}
+
+export const factsData = factGuard(
+	"data",
+	'Name what it reads: data: ["<contract>.<procedure>"] (e.g. "threads.feed") or ["src/<module>#<export>"] for a hook or a derived model.',
+	(e, c) =>
+		stringsIn(e.fields.data).flatMap((d) => {
+			const problem = d.includes("#") ? symbolProblem(d) : contractProblem(d);
+			if (!problem) return [];
+			return [
+				`${c.kind} "${e.id}" data "${d}"${d.includes("#") ? ":" : ""} ${problem}`,
+			];
+		}),
+);
+
+export const factsWords = factGuard(
+	"words",
+	"List the words it shows: words: { status: [<statusKind>], marks: [<mark>], conditions: [<condition>] }, or {} when it shows none.",
+	() => [],
+);
+
+export const factsWhy = factGuard(
+	"why",
+	'Say why it exists: why: { line: "<one sentence>", issue: <number of the issue that holds the story> }.',
+	(e, c) => {
+		const issue = fieldAt(e.fields, "why.issue");
+		return typeof issue === "number" && issue > 0
+			? []
+			: [
+					`${c.kind} "${e.id}" why names issue ${String(issue)}; give the issue that holds the story`,
+				];
+	},
+);
+
+const TEST_FILE = /\.(?:test|spec)\.[jt]sx?$|\.feature$/;
+export const factsTests = factGuard(
+	"tests",
+	'Name the test files that assert it: tests: ["src/…/X.test.tsx", "e2e/journeys/….spec.ts"], frontend-relative, or repo-relative from packages/.',
+	(e, c) =>
+		stringsIn(e.fields.tests).flatMap((t) => {
+			if (!TEST_FILE.test(t))
+				return [
+					`${c.kind} "${e.id}" tests "${t}" is not a test file (*.test.ts[x], *.spec.ts or *.feature)`,
+				];
+			const exists = t.startsWith("packages/")
+				? existsSync(join(repoRoot, t))
+				: read(t) !== null;
+			return exists ? [] : [`${c.kind} "${e.id}" tests "${t}" does not exist`];
+		}),
+);
+
+/** The fact guards every screen kind (surface, area, block) runs. */
+export const FACT_GUARDS = [
+	factsData,
+	factsWords,
+	factsWhy,
+	factsTests,
+] as const;

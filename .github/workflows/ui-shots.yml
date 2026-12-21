@@ -56,6 +56,24 @@ jobs:
           DESIGN_SHOTS_DIR: ${{ runner.temp }}/shots
         run: pnpm exec playwright test design-matrix --grep "design kit states" --project=chromium --workers=1 --reporter=list
 
+      # One PNG per gallery state, the pictures beside `pnpm registry inspect`'s ARIA snapshots;
+      # never committed or gated: the e2e run gates the snapshots themselves.
+      - name: Shoot every gallery state
+        if: ${{ !cancelled() }}
+        working-directory: packages/frontend
+        continue-on-error: true
+        env:
+          DESIGN_SHOTS: "1"
+          DESIGN_SHOTS_DIR: ${{ runner.temp }}/shots
+        run: pnpm exec playwright test gallery-aria --project=chromium --workers=1 --reporter=list
+
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-states-${{ github.event.pull_request.head.sha || github.sha }}
+          path: ${{ runner.temp }}/shots/states/*.png
+          retention-days: ${{ github.event_name == 'push' && 90 || 14 }}
+
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
