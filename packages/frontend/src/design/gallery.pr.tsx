@@ -5,6 +5,8 @@ import {
 	type CanonicalEvent,
 	type FixPreview,
 	type GitState,
+	NO_CHECKS,
+	PR_TONES,
 	type PrCheckRun,
 	type PrStatusMark,
 	prHostTerms,
@@ -656,6 +658,40 @@ const fixGallery: GallerySection[] = [
 	},
 ];
 
+/** Checks per tone as a header chip meets them; the stand-in has only what the transcript knew (no id). */
+const CHIP_CHECKS: Record<
+	(typeof PR_TONES)[number],
+	PullRequestView["checks"]
+> = {
+	ready: { state: "passing", total: 6, failed: 0, pending: 0 },
+	open: { state: "pending", total: 6, failed: 0, pending: 2 },
+	draft: NO_CHECKS,
+	attention: { state: "passing", total: 6, failed: 0, pending: 0 },
+	failing: { state: "failing", total: 9, failed: 1, pending: 1 },
+	merged: { state: "passing", total: 6, failed: 0, pending: 0 },
+	closed: NO_CHECKS,
+	unknown: NO_CHECKS,
+};
+
+/** The refresh line's states; it shows only with a thread, whose reads stay pending here. */
+const FRESHNESS: { id: string; caption: string; pr: PullRequestView }[] = [
+	{
+		id: "pr-view-stale",
+		caption: "The last read failed: Refresh failed, with the age of what shows",
+		pr: { ...FIXTURE_PR, reviewThreads: [], stale: true },
+	},
+	{
+		id: "pr-view-partial",
+		caption: "The host answered in part: Partial results",
+		pr: { ...FIXTURE_PR, reviewThreads: [], complete: false },
+	},
+	{
+		id: "pr-view-hours-old",
+		caption: "Read three hours ago",
+		pr: { ...FIXTURE_PR, reviewThreads: [] },
+	},
+];
+
 export const prGallery: GallerySection[] = [
 	{
 		id: "git-state-strip",
@@ -718,6 +754,60 @@ export const prGallery: GallerySection[] = [
 					prs={[{ ...FIXTURE_PR, reviewThreads: [] }]}
 					onOpen={noop}
 				/>
+			</div>
+		),
+	},
+	{
+		id: "pr-chip-tones",
+		title: "PR chip: every tone, then the stand-in before the PR is read",
+		render: () => (
+			<div
+				className="flex max-w-[760px] flex-wrap gap-2"
+				data-kit-state="pr-chip-tones"
+			>
+				{PR_TONES.map((tone, i) => (
+					<ThreadPrChip
+						key={tone}
+						pr={{
+							...FIXTURE_PR,
+							id: `pr-chip-${tone}`,
+							number: 420 + i,
+							tone,
+							checks: CHIP_CHECKS[tone],
+						}}
+						more={0}
+						onOpen={noop}
+					/>
+				))}
+				<ThreadPrChip
+					pr={{ id: "", number: 431, tone: "open", checks: NO_CHECKS }}
+					more={0}
+					onOpen={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "pr-view-freshness",
+		title: "PR view: refresh failed, partial results, read hours ago",
+		render: () => (
+			<div className="flex flex-wrap gap-4">
+				{FRESHNESS.map((f) => (
+					<div key={f.id} className="flex flex-col gap-2" data-kit-state={f.id}>
+						<span className="text-meta text-text-3">{f.caption}</span>
+						<div className={VIEW}>
+							<PrView
+								pr={{
+									...f.pr,
+									// The view reads ages against the clock, so only an age from now stays "3 h ago".
+									fetchedAt: new Date(Date.now() - 3 * 3_600_000).toISOString(),
+								}}
+								threadId="gallery-thread"
+								onDraft={noop}
+							/>
+						</div>
+					</div>
+				))}
 			</div>
 		),
 	},

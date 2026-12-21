@@ -518,6 +518,7 @@ function Pickers() {
 const detailsCtx = (
 	primary: GitAction | null,
 	host: DetailsCtx["host"] = "github",
+	also: { running?: boolean; notOwner?: boolean; commit?: boolean } = {},
 ): DetailsCtx => ({
 	branch: "fix/orders-index",
 	host,
@@ -531,6 +532,7 @@ const detailsCtx = (
 			...(primary ? { [primary]: true } : {}),
 			folder: true,
 			terminal: true,
+			...also,
 		},
 	},
 });
@@ -676,6 +678,13 @@ function Details() {
 						["resolveConflicts", "github"],
 						["markReady", "github"],
 						["viewPr", "gitlab"],
+						["update", "github"],
+						["compare", "github"],
+						["publish", "github"],
+						["commit", "github"],
+						["createBranch", "github"],
+						["restoreBranch", "github"],
+						["reread", "github"],
 					] as const
 				).map(([a, host]) => (
 					<Stage
@@ -687,6 +696,26 @@ function Details() {
 						<DetailsActions ctx={detailsCtx(a, host)} primary={a} />
 					</Stage>
 				))}
+				<Stage
+					id="details-actions-running"
+					caption="Push while a turn runs: inert, its hint says why"
+					className="w-full min-w-0 max-w-[280px]"
+				>
+					<DetailsActions
+						ctx={detailsCtx("push", "github", { running: true, commit: true })}
+						primary="push"
+					/>
+				</Stage>
+				<Stage
+					id="details-actions-not-owner"
+					caption="Another device: the owner's default, locked, under the chevron"
+					className="w-full min-w-0 max-w-[280px]"
+				>
+					<DetailsActions
+						ctx={detailsCtx("push", "github", { notOwner: true, commit: true })}
+						primary="push"
+					/>
+				</Stage>
 			</div>
 			<Stage
 				id="details-started"

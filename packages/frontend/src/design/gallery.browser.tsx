@@ -112,7 +112,7 @@ export const browserGallery: GallerySection[] = [
 	{
 		id: "browser",
 		title:
-			"Browser pane: the agent acting, between actions, the user in control, what a tab says of its sign-ins, and a script's ask",
+			"Browser pane: the agent acting, between actions, the user in control, what a tab says of its sign-ins, no engine, a page loading, and a script's ask",
 		render: () => (
 			<div className="grid max-w-[1040px] gap-3 md:grid-cols-2">
 				<div className={frameBox} data-testid="gallery-browser-agent">
@@ -179,6 +179,22 @@ export const browserGallery: GallerySection[] = [
 						title="Only the host can watch"
 						why="The browser may be signed in to your accounts, so its pages show only on the computer running PrismaLens."
 						testId="gallery-browser-host-only"
+					/>
+				</div>
+				<div className={box} data-kit-state="browser-no-engine">
+					<PaneUnavailable
+						title="No browser engine found"
+						why="PrismaLens drives Chromium, Chrome or Edge on this computer, and found none. Install one, for example with npx playwright-core install chromium, then open this pane again."
+						testId="gallery-browser-missing"
+					/>
+				</div>
+				<div className={frameBox} data-kit-state="browser-loading-page">
+					<LiveView
+						tab={{ ...TAB, loading: true, busy: false, lastAction: null }}
+						frame={null}
+						flash={null}
+						onControl={noop}
+						onInput={noop}
 					/>
 				</div>
 				<div className={box} data-testid="gallery-browser-script-ask">
