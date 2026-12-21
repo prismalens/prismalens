@@ -57,9 +57,7 @@ import {
 	type RunWorkspace,
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
-	recordedFindings,
 	ServiceInvestigationMetadataSchema,
-	serviceCheckContext,
 	type ThreadSubjectKind,
 	type TurnOutcome,
 	threadChatContext,
@@ -152,7 +150,6 @@ import {
 } from "./message-origin.js";
 import { createPrismaInvestigationStore } from "./prisma-investigation-store.js";
 import {
-	CONTINUE_TEXT,
 	composeRestartMessage,
 	NOT_RESUMED,
 	type RestartFacts,
@@ -239,12 +236,8 @@ function serviceIdOf(
 }
 
 /** A thread with no incident: its subject picks the PrismaLens tools it is offered (#1020). */
-/** What a run is about and owes, for its gateway tools (#1020); a legacy run keeps them all. */
-function toolScope(
-	data: InvestigationJobData,
-	kind: ThreadKind,
-	agent?: string,
-): HarnessScope {
+/** What a run is about, for its gateway tools (#1020). */
+function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 	// A schedule with no code gets what a no-subject thread gets (#1020).
 	const subject: ThreadSubjectKind | undefined = data.incidentId
 		? "incident"
@@ -255,7 +248,6 @@ function toolScope(
 			: data.thread?.subject;
 	return {
 		subject,
-		owes: kind === "chat" ? "answer" : "report",
 		// An alert's or schedule's run nobody waits on has no one to ask (#1024 spec B).
 		attended: !(data.unattended || data.scheduled) || !!data.waitForAsks,
 		dock: ASK_DOCK.shipped,
@@ -433,7 +425,6 @@ async function runJobInternal(
 		const alert = data.alerts?.[0];
 		const firstText =
 			data.chat?.text ??
-			data.brief ??
 			(alert ? (alert.annotations.summary ?? alert.alertname) : undefined);
 		if (job.attempts <= 1 && !data.toolFree && firstText)
 			ports.nameThread?.(data.threadId, selection.harness, firstText);
@@ -513,10 +504,9 @@ async function runJobInternal(
 			...(data.chat ? { chat: true } : {}),
 		});
 		const harness = selection.harness;
-		const kind: ThreadKind = data.chat ? "chat" : "report";
 		// A chat run's message is its whole first turn, with its own files (#673).
-		const brief = data.chat?.text ?? data.brief;
-		const attachments = data.chat ? data.chat.attachments : data.attachments;
+		const brief = data.chat?.text;
+		const attachments = data.chat?.attachments;
 		// A gateway that cannot lease leaves the run without PrismaLens tools, never stops it.
 		// A side question gets no PrismaLens tools: it answers from what it was given.
 		const gateway = await (data.toolFree ? undefined : ports.gateway)
@@ -525,7 +515,7 @@ async function runJobInternal(
 				workspace.toolsServer,
 				harness,
 				undefined,
-				toolScope(data, kind, harness),
+				toolScope(data, harness),
 				turnLimitMsOf(data, runtime),
 				workspace.repos,
 				io.signal,
@@ -562,7 +552,7 @@ async function runJobInternal(
 					: {}),
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...(attachments?.length ? { attachments } : {}),
-				...(data.chat ? { kind: "chat" as const } : {}),
+				kind: "chat",
 				// Never process.env: the launcher's allowlist plus this agent's provider keys and Settings rows, never PRISMALENS_* (#907).
 				...runOptionsOf(runtime, data),
 				...secrets,
@@ -600,9 +590,7 @@ async function runJobInternal(
 				...turnLimitsOf(data, runtime),
 				attachmentsDir: runAttachmentsDir(runId),
 				transcriptFile: runTranscriptFile(runId),
-				...((data.chat?.context ?? data.briefContext)
-					? { messageContext: data.chat?.context ?? data.briefContext }
-					: {}),
+				...(data.chat?.context ? { messageContext: data.chat.context } : {}),
 				...(brief ? { brief, origin: openingOrigin(data) } : {}),
 				onSession: (s) => keepSession(ports, runId, harness, s),
 			},
@@ -615,7 +603,7 @@ async function runJobInternal(
 			if (isShutdown(io.signal)) return interruptedResult(data);
 			logger.info(`Job ${job.id} cancelled`);
 			try {
-				await persistCancelled(data, ports, kind);
+				await persistCancelled(data, ports);
 			} catch (e) {
 				logger.error("Failed to persist cancelled status", e);
 			}
@@ -623,24 +611,15 @@ async function runJobInternal(
 		}
 		const owned = store.refused()
 			? await ownTheEnd(data, ports, {
-					stop: () => persistCancelled(data, ports, kind),
-					reject: (why) => persistRejected(data, ports, kind, why),
+					stop: () => persistCancelled(data, ports),
+					reject: (why) => persistRejected(data, ports, why),
 					own: outcome.error,
 				})
 			: null;
 		if (owned) return owned;
-		if (data.chat && !outcome.error) {
-			logger.info(`Job ${job.id} chat ended`);
-			return chatResult(data);
-		}
-		if (!outcome.report) {
-			return failureResult(
-				data,
-				outcome.error ?? "investigation produced no evidence",
-			);
-		}
-		logger.info(`Job ${job.id} completed`);
-		return successResult(data, outcome.report);
+		if (outcome.error) return failureResult(data, outcome.error);
+		logger.info(`Job ${job.id} chat ended`);
+		return chatResult(data);
 	} catch (error: unknown) {
 		// A cancel that lands before the harness starts (during the clone) is still a cancel (#605 edge 23).
 		const parsed = InvestigationJobDataSchema.safeParse(rawPayload);
@@ -649,11 +628,7 @@ async function runJobInternal(
 		if (io.signal.aborted && parsed.success) {
 			logger.info(`Job ${job.id} cancelled before the harness started`);
 			try {
-				await persistCancelled(
-					parsed.data,
-					ports,
-					parsed.data.chat ? "chat" : "report",
-				);
+				await persistCancelled(parsed.data, ports);
 			} catch (e) {
 				logger.error("Failed to persist cancelled status", e);
 			}
@@ -711,12 +686,7 @@ async function runJobInternal(
 				// Stop was asked for: the run can only end cancelled (#673 w59).
 				if (!applied && parsed.success) {
 					const owned = await ownTheEnd(parsed.data, ports, {
-						stop: () =>
-							persistCancelled(
-								parsed.data,
-								ports,
-								parsed.data.chat ? "chat" : "report",
-							),
+						stop: () => persistCancelled(parsed.data, ports),
 						reject: async () => {},
 					});
 					if (owned?.errorType === "cancelled") return owned;
@@ -725,7 +695,7 @@ async function runJobInternal(
 					await ports.createTimelineEntry({
 						incidentId,
 						type: "investigation_completed",
-						title: unvalidated?.chat ? "Chat error" : "Investigation failed",
+						title: "Chat error",
 						description: errorMessage,
 						source: "ai_worker",
 						metadata: { investigationId, error: errorMessage },
@@ -916,24 +886,18 @@ async function runFollowUp(
 	const data = InvestigationJobDataSchema.parse(rawPayload);
 	const resume = data.resume as NonNullable<InvestigationJobData["resume"]>;
 	const said = jobMessage(resume);
-	const continuing = resume.kind === "continue";
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;
 	const id = data.threadId;
 	const runDir = runDirFor(id);
-	let kind: ThreadKind = "report";
-	let report: InvestigationReport | null = null;
-	let storeRefused: () => boolean = () => false;
 	// The prompt reached the agent; before that every end puts the standing back (X1, #804 OBJ-026).
 	let delivered: () => boolean = () => false;
 	let end: { outcome: TurnOutcome; sentence: string | null };
-	let threw = false;
 	let preserveRecovery = false;
 	let seqStart = 0;
 	try {
 		seqStart = (await ports.lastEventSeq(id)) + 1;
 		const inv = await ports.findInvestigation(id);
-		if (inv?.kind === "chat") kind = "chat";
 		const own = HARNESS_IDS.find((h) => h === inv?.harness);
 		const harness = resume.to?.harness ?? own;
 		// A named instance wins; naming only an agent means its own login; naming neither keeps the thread's (#1398).
@@ -1059,11 +1023,7 @@ async function runFollowUp(
 		};
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
-		// A follow-up's job carries no kind (admitHeld), so the thread's own row says report or chat.
-		const context = await assembleInvestigationContext(incident, {
-			...data,
-			kind,
-		});
+		const context = await assembleInvestigationContext(incident, data);
 		const multi = workspaceContext(workspace);
 		if (multi) context.workspace = multi;
 
@@ -1074,10 +1034,9 @@ async function runFollowUp(
 			incidentId: data.incidentId,
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
-			resume: { note: workspace.note, continuing },
-			...(kind === "chat" ? { chat: true } : {}),
+			resume: { note: workspace.note },
+			chat: true,
 		});
-		storeRefused = base.refused;
 		delivered = base.delivered;
 		const store = base;
 		const asked = resume.to?.model !== undefined ? resume.to.model : undefined;
@@ -1151,7 +1110,7 @@ async function runFollowUp(
 				workspace.toolsServer,
 				harness,
 				clock.date(),
-				toolScope(data, kind, harness),
+				toolScope(data, harness),
 				turnLimitMsOf(data, runtime),
 				workspace.repos,
 				io.signal,
@@ -1163,11 +1122,6 @@ async function runFollowUp(
 				);
 				return null;
 			});
-		// A new lease starts empty; what earlier turns recorded is in the run's events (#930).
-		if (gateway?.restore)
-			await gateway.restore(async () =>
-				recordedFindings(await ports.events(id)),
-			);
 		const customModel = pick
 			? !!pick.customModel
 			: modelSource === "operator" &&
@@ -1307,7 +1261,7 @@ async function runFollowUp(
 							},
 						}
 					: {}),
-				...(kind === "chat" ? { kind: "chat" as const } : {}),
+				kind: "chat",
 				resume: {
 					...(resume.rewind && !fork && resume.rewind.why
 						? { rewindWhy: resume.rewind.why }
@@ -1437,9 +1391,6 @@ async function runFollowUp(
 						: { text: said.text, ...senderOf(said) }),
 					mode: resume.mode,
 					heads: workspace.repos.map((r) => ({ name: r.name, head: r.head })),
-					...(continuing
-						? { kind: "continue" as const, sawEvidence: !!resume.sawEvidence }
-						: {}),
 					// Offsets index the user's text; a note in its place would take the file mid-sentence.
 					...(resume.attachments?.length
 						? {
@@ -1507,7 +1458,6 @@ async function runFollowUp(
 		);
 		await usage.flush();
 		await io.streamDone();
-		report = outcome.report;
 		end =
 			outcome.failureKind === "cancelled"
 				? { outcome: "stopped", sentence: null }
@@ -1515,7 +1465,6 @@ async function runFollowUp(
 					? { outcome: "error", sentence: outcome.error }
 					: { outcome: "answered", sentence: null };
 	} catch (error: unknown) {
-		threw = true;
 		preserveRecovery =
 			!!resume.restart && error instanceof AgentProgramChangingError;
 		const message = io.signal.aborted
@@ -1539,9 +1488,7 @@ async function runFollowUp(
 	// PrismaLens is closing: no end is written, so boot reads this turn as interrupted (#981).
 	if (isShutdown(io.signal)) return interruptedResult(data);
 
-	// A `continue` that reached its agent ends as a run (I6-I8); everything else is settled here.
 	const ran = delivered();
-	const runEnds = continuing && ran;
 	const settle = async (
 		outcome: TurnOutcome,
 		sentence: string | null,
@@ -1553,7 +1500,7 @@ async function runFollowUp(
 			outcome === "error" &&
 			resume.restore.status === "failed";
 		const to = followUpEnd(
-			ran ? kind : null,
+			ran,
 			unprepared
 				? {
 						...resume.restore,
@@ -1587,27 +1534,11 @@ async function runFollowUp(
 				.catch((e) => logger.warn("Failed to record the follow-up's end", e));
 		return applied;
 	};
-	let refused: boolean;
-	if (!runEnds) refused = !(await settle(end.outcome, end.sentence));
-	else if (end.outcome === "stopped")
-		refused = !(await persistCancelled(data, ports, kind, "stopped").catch(
-			(e) => {
-				logger.error("Failed to persist cancelled status", e);
-				return false;
-			},
-		));
-	// A throw may skip the store's terminal write; ownTheEnd leaves a row already ended alone.
-	else refused = threw || storeRefused();
+	const refused = !(await settle(end.outcome, end.sentence));
 	const owned = refused
 		? await ownTheEnd(data, ports, {
-				stop: () =>
-					runEnds
-						? persistCancelled(data, ports, kind, "stopped")
-						: settle("stopped", null),
-				reject: (why) =>
-					runEnds
-						? persistRejected(data, ports, kind, why, "error")
-						: settle("error", why),
+				stop: () => settle("stopped", null),
+				reject: (why) => settle("error", why),
 				own: end.outcome === "error" ? end.sentence : null,
 			})
 		: null;
@@ -1615,20 +1546,18 @@ async function runFollowUp(
 	if (end.outcome === "stopped") return cancelledResult(data);
 	if (end.outcome === "error")
 		return failureResult(data, end.sentence ?? "the follow-up failed");
-	if (report) return successResult(data, report);
 	return chatResult(data);
 }
 
-export type ThreadKind = "report" | "chat";
+export type ThreadKind = "chat";
 
 /**
- * How a follow-up that is not a `continue` ends the row: the settlement
- * table, DESIGN §3.3 (#673 w59). An investigation keeps its standing (I1-I5);
- * a chat's standing is its latest outcome (C1-C3); a follow-up whose agent
- * never ran (`kind` null) puts the standing back (X1).
+ * How a follow-up ends the row: the settlement table, DESIGN §3.3 (#673 w59).
+ * A chat's standing is its latest outcome (C1-C3); a follow-up whose agent
+ * never ran puts the standing back (X1).
  */
 export function followUpEnd(
-	kind: ThreadKind | null,
+	ran: boolean,
 	restore: NonNullable<InvestigationJobData["resume"]>["restore"],
 	outcome: TurnOutcome,
 	sentence: string | null,
@@ -1648,21 +1577,8 @@ export function followUpEnd(
 		error: restore.error,
 		lastTurnOutcome: outcome,
 	};
-	if (kind === null) return { row: kept, timeline: null };
+	if (!ran) return { row: kept, timeline: null };
 	const said = sentence ?? "The agent stopped without saying why.";
-	if (kind === "report") {
-		if (outcome === "answered") return { row: kept, timeline: null };
-		return {
-			row: kept,
-			timeline:
-				outcome === "stopped"
-					? {
-							title: "Investigation stopped",
-							description: "You stopped the follow-up; the run is unchanged.",
-						}
-					: { title: "Investigation error", description: said },
-		};
-	}
 	if (outcome === "answered")
 		return {
 			row: {
@@ -2868,13 +2784,6 @@ function releaseLate({
 	);
 }
 
-/** An error's class and code, never its message: a driver's can carry a secret (#848). */
-function errorTag(e: unknown): string {
-	if (!(e instanceof Error)) return "not an Error";
-	const code = (e as { code?: unknown }).code;
-	return typeof code === "string" ? `${e.name} ${code}` : e.name;
-}
-
 function messageOf(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }
@@ -2996,23 +2905,19 @@ async function recordWorkspace(
 async function persistCancelled(
 	data: InvestigationJobData,
 	ports: RunPorts,
-	kind: ThreadKind,
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<boolean> {
-	const chat = kind === "chat";
 	const applied = await ports.updateStatus(data.threadId, {
 		status: "cancelled",
-		error: chat ? "Chat stopped" : "Investigation cancelled",
+		error: "Chat stopped",
 		...(lastTurnOutcome ? { lastTurnOutcome } : {}),
 	});
 	if (!applied) return false;
 	await ports.createTimelineEntry({
 		incidentId: data.incidentId,
 		type: "investigation_completed",
-		title: chat ? "Chat stopped" : "Investigation stopped",
-		description: chat
-			? "You stopped the agent before it answered."
-			: "The investigation was cancelled before it completed.",
+		title: "Chat stopped",
+		description: "You stopped the agent before it answered.",
 		source: "ai_worker",
 		metadata: { investigationId: data.threadId },
 	});
@@ -3023,7 +2928,6 @@ async function persistCancelled(
 async function persistRejected(
 	data: InvestigationJobData,
 	ports: RunPorts,
-	kind: ThreadKind,
 	why: string,
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<void> {
@@ -3036,7 +2940,7 @@ async function persistRejected(
 	await ports.createTimelineEntry({
 		incidentId: data.incidentId,
 		type: "investigation_completed",
-		title: kind === "chat" ? "Chat error" : "Investigation failed",
+		title: "Chat error",
 		description: why,
 		source: "ai_worker",
 		metadata: { investigationId: data.threadId, error: why },
@@ -3052,20 +2956,6 @@ async function assembleInvestigationContext(
 		// A coding chat: never an alert made up from nothing (#1020, OBJ-003).
 		const name = data.thread.name ?? undefined;
 		const place = data.thread.place ?? undefined;
-		// `/report`: a person's check of the subject, on the schedule's alert-free path.
-		if (data.kind === "report")
-			return serviceCheckContext(
-				data.thread.subject === "service" && name ? { name } : null,
-				{
-					by: "person",
-					...(data.thread.subject === "project" && name
-						? { project: name }
-						: {}),
-				},
-				{
-					...(contextPack ? { contextPack } : {}),
-				},
-			);
 		return threadChatContext(
 			{
 				subject: data.thread.subject,
@@ -3081,33 +2971,14 @@ async function assembleInvestigationContext(
 		);
 	}
 	if (data.scheduled && !data.incidentId) {
-		const notes = data.scheduled.serviceNotes?.trim();
 		const subject = data.scheduled.subject ?? "service";
 		const project = data.scheduled.projectName ?? undefined;
-		// Report off: the saved text opens a chat about the schedule's subject (#1020).
-		if (data.chat) {
-			const name = subject === "service" ? data.scheduled.serviceName : project;
-			return threadChatContext(
-				{ subject, ...(name ? { name } : {}) },
-				{
-					...(subject === "service" && name ? { service: { name } } : {}),
-					...(contextPack ? { contextPack } : {}),
-				},
-			);
-		}
-		return serviceCheckContext(
-			subject === "service"
-				? {
-						name: data.scheduled.serviceName,
-						...(notes ? { notes } : {}),
-					}
-				: null,
+		// The saved text opens a chat about the schedule's subject (#1020).
+		const name = subject === "service" ? data.scheduled.serviceName : project;
+		return threadChatContext(
+			{ subject, ...(name ? { name } : {}) },
 			{
-				...(data.brief ? { brief: data.brief } : {}),
-				runbook: data.scheduled.runbook,
-				...(subject === "project" && project ? { project } : {}),
-			},
-			{
+				...(subject === "service" && name ? { service: { name } } : {}),
 				...(contextPack ? { contextPack } : {}),
 			},
 		);
@@ -3189,21 +3060,6 @@ function incidentMeta(incident: Record<string, unknown>): IncidentContext {
 			: {}),
 		...(incident.severity ? { severity: String(incident.severity) } : {}),
 		...(startedAt ? { startedAt } : {}),
-	};
-}
-
-function successResult(
-	data: InvestigationJobData,
-	report: InvestigationReport,
-): InvestigationResult {
-	return {
-		success: true,
-		investigationId: data.threadId,
-		incidentId: data.incidentId,
-		findings: {
-			rootCause: report.rootCause ?? undefined,
-			summary: report.summary,
-		},
 	};
 }
 
@@ -3372,10 +3228,9 @@ function restartFacts(
 			: {}),
 		stoppedAt,
 		resumedAt,
-		turn: resume.kind === "continue" ? "report" : "answer",
-		// A provider note never quotes the message (#1334 OBJ-013); a report turn quotes only a message it carries.
-		...(restart.cause !== "provider" &&
-		(resume.kind !== "continue" || resume.text !== CONTINUE_TEXT)
+		turn: "answer",
+		// A provider note never quotes the message (#1334 OBJ-013).
+		...(restart.cause !== "provider"
 			? { question: withSender(resume.text, jobMessage(resume)) }
 			: {}),
 		deniedAsks: [...new Set(denied)],

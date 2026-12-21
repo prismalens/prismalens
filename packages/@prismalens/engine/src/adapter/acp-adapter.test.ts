@@ -444,19 +444,8 @@ describe("AcpAdapter.normalize", () => {
 		const step = adapter.normalize(lsToolCall); // 0
 		const result = adapter.normalize(lsToolUpdate); // 1
 		const done = adapter.branchDone("submitted"); // 2
-		const report = adapter.report({
-			summary: "ordered-evidence report",
-			rootCause: null,
-			rootCauseCategory: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: [], notQueried: [] },
-			nextSteps: [],
-		}); // 3
-		expect([step?.seq, result?.seq, done.seq, report.seq]).toEqual([
-			0, 1, 2, 3,
-		]);
-		for (const ev of [step, result, done, report]) {
+		expect([step?.seq, result?.seq, done.seq]).toEqual([0, 1, 2]);
+		for (const ev of [step, result, done]) {
 			expect(CanonicalEventSchema.safeParse(ev).success).toBe(true);
 		}
 	});

@@ -57,14 +57,6 @@ describe("thread rows (#1020)", () => {
 		);
 		expect(rowLine(row({ status: "failed" }))).toBe("Run failed");
 		expect(rowLine(row({ status: "cancelled" }))).toBe("Stopped by you");
-		expect(
-			rowLine(
-				row({ kind: "report", incidentId: "i1", rootCause: "bad deploy" }),
-			),
-		).toBe("Likely cause: bad deploy");
-		expect(rowLine(row({ kind: "report", incidentId: "i1" }))).toBe(
-			"No cause named",
-		);
 		expect(rowLine(row({ latestText: "yes" }))).toBe("yes");
 		expect(rowLine(row())).toBeNull();
 	});

@@ -76,13 +76,6 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const payload = JSON.parse(job!.payload);
 		expect(payload.unattended).toBe(true);
 
-		// A report with verified supporting evidence used to promote to an incident; it must now only finish.
-		const hasPromotionEvidence = (investigation.report?.hypotheses ?? []).some(
-			(h) =>
-				(h.status === "confirmed" || h.status === "supported") &&
-				h.evidence.some((e) => e.status === "verified" && e.direction === "supports"),
-		);
-		expect(hasPromotionEvidence).toBe(true);
 		expect(investigation.incidentId ?? null).toBeNull();
 
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });

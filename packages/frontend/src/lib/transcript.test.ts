@@ -841,7 +841,6 @@ describe("the spine's findings and PrismaLens calls (#1020)", () => {
 			gateway(1, "pl_run_status", "Running on the first turn"),
 			gateway(2, "pl_usage_read", "3 entries\nmore"),
 			gateway(3, "pl_service_get", "", true),
-			gateway(4, "pl_evidence_record", "ok"),
 		]);
 		const rows = items.filter((i) => i.kind === "gateway");
 		expect(rows).toEqual([

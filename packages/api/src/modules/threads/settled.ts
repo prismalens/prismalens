@@ -51,6 +51,5 @@ export function endedNote(line: string): string {
 		"SETTLED",
 		"What PrismaLens ended when the user settled this thread.",
 		sanitizeUntrustedLine(line),
-		"answer",
 	);
 }

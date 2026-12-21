@@ -236,7 +236,6 @@ export function runStateLabel(
 
 /** The status line's word for a live turn; a null turn reads plain Working. */
 export const LIVE_TURN_LABEL: Record<LiveTurn, string> = {
-	report: "Working toward a report",
 	answer: "Working on an answer",
 };
 

@@ -13,7 +13,6 @@ import {
 import {
 	type CanonicalEvent,
 	COLD_RESUME_TOKENS,
-	continuableRun,
 	failureLine,
 	isBlockedMode,
 	isRetryMode,
@@ -693,14 +692,7 @@ export class SessionLifecycleService implements OnModuleInit {
 			unread ? "" : resumeNoteFor(mode),
 			waiting,
 		);
-		const kind = continuableRun({
-			kind: row.kind,
-			status: row.status,
-			hasReport: row.report !== null,
-			sessionKept: followUpBlockedReason(row) === null,
-		})
-			? "continue"
-			: "chat";
+		const kind = "chat" as const;
 		// Unattended, a large context is compacted only by the agent's own command; never started fresh.
 		const command = compactCommandOf(this.facts(row.harness));
 		const session: FollowUpSession = {
@@ -806,7 +798,7 @@ export class SessionLifecycleService implements OnModuleInit {
 		row: ThreadRow,
 		now: Date,
 		said: OutgoingMessage,
-		kind: "chat" | "continue",
+		kind: "chat",
 		session: FollowUpSession,
 		reason: "limit_reset" | "retry" | "idle_compact" | "wake",
 	): Promise<void> {

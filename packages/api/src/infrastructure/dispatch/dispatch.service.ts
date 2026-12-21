@@ -338,8 +338,6 @@ export function reopenRefusalCut(
 const NO_CUT = "Only an interrupted turn can be resumed.";
 const SKIP_NOTE =
 	"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Reply in one line that you are ready.";
-const SKIP_REPORT_NOTE =
-	"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Continue the investigation from your last step.";
 const SKIP_FIRST_PROMPT =
 	"Nothing came before this message to carry on with. Resume sends it again.";
 const SKIP_NOT_PROVIDER =
@@ -371,18 +369,15 @@ function fromTurnOf(payload: string): string | null {
 	return null;
 }
 
-/** An unlinked check's frozen subject and brief from its stored snapshot, for its follow-up job (#979). */
+/** An unlinked check's frozen subject from its stored snapshot, for its follow-up job (#979). */
 function serviceCheckOf(
 	snapshot: string | null,
-): Pick<InvestigationJobData, "scheduled" | "brief"> {
+): Pick<InvestigationJobData, "scheduled"> {
 	try {
-		const raw = JSON.parse(snapshot ?? "null") as { brief?: unknown } | null;
-		const scheduled = ScheduledRunSchema.safeParse(raw);
-		if (!scheduled.success) return {};
-		return {
-			scheduled: scheduled.data,
-			...(typeof raw?.brief === "string" ? { brief: raw.brief } : {}),
-		};
+		const scheduled = ScheduledRunSchema.safeParse(
+			JSON.parse(snapshot ?? "null"),
+		);
+		return scheduled.success ? { scheduled: scheduled.data } : {};
 	} catch {
 		return {};
 	}
@@ -422,30 +417,16 @@ export function recoveryPayload(
 		harness: HarnessId;
 		agentInstance?: string | null;
 	},
-	turn: "report" | "answer",
 	restart: RestartRecovery,
-	sawEvidence = false,
 	ownSession = false,
-	briefPending = false,
 ): InvestigationJobData {
 	const { resume: prev, ...rest } = original;
-	// An answer is asked again in the agent's own words; a report turn carries on, or with a
-	// message a provider Resume sent again (#1334 L3-03).
-	const question =
-		turn === "answer"
-			? prev
-				? prev.text
-				: original.chat?.text
-			: // A `/report` stopped before its request reached the agent sends that request, every time.
-				briefPending
-				? original.brief
-				: prev?.restart && prev.text !== CONTINUE_TEXT
-					? prev.text
-					: undefined;
+	// The question is asked again in the agent's own words (#1334 L3-03).
+	const question = prev ? prev.text : original.chat?.text;
 	const said: OutgoingMessage =
 		question === undefined
 			? fromSystem(CONTINUE_TEXT)
-			: prev && !(turn === "report" && briefPending)
+			: prev
 				? jobMessage(prev)
 				: { text: question, origin: openingOrigin(original) };
 	// The note quotes the message, so an inline file's place in it no longer holds.
@@ -457,9 +438,6 @@ export function recoveryPayload(
 			text: said.text,
 			...senderOf(said),
 			mode: "queue",
-			kind: turn === "report" ? "continue" : "chat",
-			// Evidence from before the stop counts, or a report-only resume fails as "no tool ran" (#981).
-			...(turn === "report" ? { sawEvidence } : {}),
 			restore: prev?.restore ?? {
 				status: "failed",
 				completedAt: null,
@@ -480,7 +458,7 @@ export function recoveryPayload(
 			...(prev?.setAside && !ownSession ? { setAside: prev.setAside } : {}),
 			// The previous text keeps its identity, so its receipt names the wake it carried (#1179 D6).
 			// A first message has its attachments and context on `chat`, not `resume`.
-			...(turn === "answer" && !prev && original.chat
+			...(!prev && original.chat
 				? {
 						...(original.chat.attachments?.length
 							? { attachments: unplaced(original.chat.attachments) }
@@ -490,17 +468,7 @@ export function recoveryPayload(
 							: {}),
 					}
 				: {}),
-			...(turn === "report" && briefPending
-				? {
-						...(original.attachments?.length
-							? { attachments: unplaced(original.attachments) }
-							: {}),
-						...(original.briefContext
-							? { context: original.briefContext }
-							: {}),
-					}
-				: {}),
-			...(question !== undefined && prev && !(turn === "report" && briefPending)
+			...(question !== undefined && prev
 				? {
 						// The message whole: a fresh session has only this payload to read it from.
 						...(prev.attachments?.length
@@ -1829,29 +1797,12 @@ export class DispatchService
 			throw new FollowUpRefused(
 				`${plan.preflight.problem} ${plan.preflight.fix}`,
 			);
-		if (kind === "continue") {
-			if (row.kind === "chat")
-				throw new FollowUpRefused(
-					"A chat has no report to continue to. Ask, or start a report in a new thread.",
-				);
-			if (row.report !== null)
-				throw new FollowUpRefused(
-					row.incidentId
-						? "This run has its report. Investigate again starts a new run."
-						: "This run has its report. Start another report in a new thread.",
-				);
-			if (row.status !== "cancelled" && row.status !== "failed")
-				throw new FollowUpRefused(
-					"Only a stopped or failed run can be continued.",
-				);
-		}
 		const checkout = await this.borrowedCheckout(id, row.repositoryId);
 		if (checkout) await this.freeCheckout(checkout);
 		const accessLevel =
 			!person && startedByAlert(row.triggerType)
 				? (AccessLevelSchema.safeParse(row.accessLevel).data ?? "auto")
 				: (to.accessLevel ?? (await this.followUpLevel(row)));
-		const sawEvidence = kind === "continue" && (await this.hasToolResult(id));
 		const restore = {
 			status: row.status as WorkflowStatus,
 			completedAt: row.completedAt?.toISOString() ?? null,
@@ -1884,9 +1835,6 @@ export class DispatchService
 				...senderOf(said),
 				mode,
 				restore,
-				// Explicit on every follow-up so its intent never depends on a default.
-				kind,
-				...(kind === "continue" ? { sawEvidence } : {}),
 				...(attachments.length ? { attachments } : {}),
 				...(context ? { context } : {}),
 				to: {
@@ -1951,7 +1899,7 @@ export class DispatchService
 						completedAt: null,
 						error: null,
 						stopRequestedAt: null,
-						liveTurn: kind === "continue" ? "report" : "answer",
+						liveTurn: "answer",
 						...(noted ? { endedNote: null } : {}),
 						// A new message supersedes a cut turn: a later Resume of it is stale (#1334 L3).
 						cutTurnId: null,
@@ -2593,38 +2541,6 @@ export class DispatchService
 		return prompted > 0;
 	}
 
-	/** A `/report` whose request never reached the agent: no prompt was sent (`turn_input`), whatever the transcript holds. */
-	private async briefPending(
-		id: string,
-		original: InvestigationJobData,
-	): Promise<boolean> {
-		if (
-			original.kind !== "report" ||
-			!original.thread ||
-			(!original.brief?.trim() && !original.attachments?.length)
-		)
-			return false;
-		return (
-			(await this.prisma.investigationEvent.count({
-				where: {
-					investigationId: id,
-					event: { contains: '"kind":"turn_input"' },
-				},
-			})) === 0
-		);
-	}
-
-	private async hasToolResult(id: string): Promise<boolean> {
-		return (
-			(await this.prisma.investigationEvent.count({
-				where: {
-					investigationId: id,
-					event: { contains: '"kind":"tool_result"' },
-				},
-			})) > 0
-		);
-	}
-
 	/**
 	 * When the run's agent last did something: its newest step, tool result, ask or
 	 * report. PrismaLens's own lines (a restart message, a refusal) never count; with
@@ -2702,7 +2618,6 @@ export class DispatchService
 		const data = recoveryPayload(
 			original,
 			plan,
-			turn,
 			{
 				attempt: (prior?.attempt ?? 0) + 1,
 				// A crash's last heartbeat can be a minute early; the run's own last event bounds the stop (#981).
@@ -2712,9 +2627,7 @@ export class DispatchService
 				lastActivityAt: lastActivityAt.toISOString(),
 				by: "auto",
 			},
-			await this.hasToolResult(id),
 			await this.ownSession(id),
-			await this.briefPending(id, original),
 		);
 		const admitted = await this.rearm(
 			id,
@@ -2756,13 +2669,7 @@ export class DispatchService
 		const parsed = InvestigationJobDataSchema.safeParse(safeJson(job.payload));
 		if (!parsed.success) return null;
 		const original = parsed.data;
-		const turn: "report" | "answer" = original.resume
-			? original.resume.kind === "continue"
-				? "report"
-				: "answer"
-			: inv.kind === "chat"
-				? "answer"
-				: "report";
+		const turn = "answer" as const;
 		return { inv, job, original, turn };
 	}
 
@@ -2789,7 +2696,7 @@ export class DispatchService
 	private async rearm(
 		id: string,
 		incidentId: EnqueueJobInput["incidentId"],
-		turn: "report" | "answer",
+		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
 		from: "live" | { cut: string },
@@ -2802,7 +2709,7 @@ export class DispatchService
 	private async rearmHeld(
 		id: string,
 		incidentId: EnqueueJobInput["incidentId"],
-		turn: "report" | "answer",
+		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
 		from: "live" | { cut: string },
@@ -3221,7 +3128,6 @@ export class DispatchService
 		const data = recoveryPayload(
 			original,
 			plan,
-			turn,
 			{
 				attempt:
 					how.attempt === "next"
@@ -3232,9 +3138,7 @@ export class DispatchService
 				by: how.by,
 				...(how.cause !== "restart" ? { cause: how.cause } : {}),
 			},
-			await this.hasToolResult(id),
 			await this.ownSession(id),
-			await this.briefPending(id, original),
 		);
 		// A later refused prompt goes again as it was sent; after a tool ran, a note carries on
 		// without it, since the prompt may have taken effect (#1334 OBJ-013).
@@ -3416,7 +3320,7 @@ export class DispatchService
 			const found = await this.recoverable(id);
 			if (found?.inv.cutTurnId !== turnId)
 				throw new FollowUpRefused(await this.cutRefusal(id, turnId));
-			const { inv, turn } = found;
+			const { inv } = found;
 			const refused = await this.refusedPrompt(id);
 			const through = refused?.events.at(-1);
 			if (!refused || !through) throw new FollowUpRefused(NO_CUT);
@@ -3430,9 +3334,9 @@ export class DispatchService
 			// The marker commits with the admission (`setAsideTurn`): every later seed leaves the range out.
 			const ok = await this.admitHeld(
 				id,
-				fromSystem(turn === "report" ? SKIP_REPORT_NOTE : SKIP_NOTE),
+				fromSystem(SKIP_NOTE),
 				"queue",
-				turn === "report" ? "continue" : "chat",
+				"chat",
 				[],
 				{},
 				undefined,

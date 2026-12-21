@@ -9,8 +9,3 @@ export const SCOPED: HarnessServes = {
 	subjects: ["incident", "project", "service", "schedule"],
 };
 export const ANYWHERE: HarnessServes = { subjects: EVERY_SUBJECT };
-/** A report's own tools, on whatever it is about. */
-export const FOR_A_REPORT: HarnessServes = {
-	subjects: EVERY_SUBJECT,
-	owes: "report",
-};

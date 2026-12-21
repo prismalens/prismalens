@@ -21,7 +21,6 @@ import runInvestigationJob, {
 } from "./investigation-run.js";
 import type { ClaimedJob } from "./job-store.js";
 import { fromPerson } from "./message-origin.js";
-import { payloadTurn } from "./prisma-investigation-store.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 import type { RunPorts } from "./run-ports.js";
 
@@ -92,20 +91,6 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 					.catch((e) => logger.warn("Could not record the waiting ask", e));
 			},
 		});
-		const owes =
-			payloadTurn({
-				chat: !!payload.chat,
-				...(payload.resume
-					? {
-							resume: {
-								note: "",
-								continuing: payload.resume.kind === "continue",
-							},
-						}
-					: {}),
-			}) === "report"
-				? "continue"
-				: "chat";
 
 		// Idempotent: the run calls `streamDone` on every path it completes through,
 		// but a thrown error or the sticky-cancel skip (returns without ever
@@ -189,20 +174,17 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 			},
 			cancel: () => controller.abort(),
 			kill: () => controller.abort(SHUTDOWN_REASON),
-			// The turn this job runs answers only what it owes (#804 OBJ-032).
-			message: (said, mode, attachments, kind, id, context) =>
-				kind && kind !== owes
-					? "conflict"
-					: steer.send(
-							said,
-							// Going now ends the agent's step and its open ask, which only a person may answer.
-							said.origin.kind !== "person" && asks.pending().length
-								? "queue"
-								: mode,
-							attachments,
-							id,
-							context,
-						),
+			message: (said, mode, attachments, _kind, id, context) =>
+				steer.send(
+					said,
+					// Going now ends the agent's step and its open ask, which only a person may answer.
+					said.origin.kind !== "person" && asks.pending().length
+						? "queue"
+						: mode,
+					attachments,
+					id,
+					context,
+				),
 			answer: (askId, answer) => {
 				const result = asks.answer(askId, answer);
 				// ACP carries no reason on a rejection, so it follows as the next message (#1024).

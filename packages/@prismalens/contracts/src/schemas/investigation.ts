@@ -481,8 +481,23 @@ export const RunWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RunWorkspace = z.infer<typeof RunWorkspaceSchema>;
 
+/** Rows, jobs and events stored before reports were retired still name them; they read as chats. */
+export function retiredAs<const T extends readonly [string, ...string[]]>(
+	values: T,
+	retired: readonly string[],
+	to: T[number],
+) {
+	return z.preprocess(
+		(v) => (typeof v === "string" && retired.includes(v) ? to : v),
+		z.enum(values),
+	);
+}
+
 export const InvestigationKindSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(INVESTIGATION_KINDS),
+	retiredAs(INVESTIGATION_KINDS, ["report"], "chat"),
+);
+export const LiveTurnSchema = /* @__PURE__ */ lazySchema(() =>
+	retiredAs(LIVE_TURNS, ["report"], "answer"),
 );
 /** What a thread is about; separate from its identity and its admission lock (#1020). */
 export const THREAD_SUBJECTS = [
@@ -750,7 +765,7 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		subject: ThreadSubjectKindSchema.optional(),
 		status: WorkflowStatusSchema,
 		/** A run is a thread (#673): the alert workflow, or a chat a message started. */
-		kind: InvestigationKindSchema.optional().default("report"),
+		kind: InvestigationKindSchema.optional().default("chat"),
 		/** The agent's own mode id PrismaLens set; null when it set none. */
 		agentMode: z.string().nullable().optional(),
 		/** The permission level the run asked for (#673 w21); null on a run from before. */
@@ -780,7 +795,7 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Who started the thread: `manual`, an alert trigger, or `re_trigger` on a refire (#673 w59). */
 		triggerType: z.string().nullable().optional(),
 		/** What the live turn owes (#673 w59); null when nothing runs, or a legacy claim. */
-		liveTurn: z.enum(LIVE_TURNS).nullable().optional(),
+		liveTurn: LiveTurnSchema.nullable().optional(),
 		/** How the last follow-up ended; null until one has (#673 w59). */
 		lastTurnOutcome: z.enum(TURN_OUTCOMES).nullable().optional(),
 		/** A failed run a restart cut off, or one its agent's usage limit ended; null otherwise. */
@@ -1029,9 +1044,9 @@ export function placeAttachments<T extends { id: string }>(
 	});
 }
 
-/** `chat` asks a follow-up; `continue` takes a stopped run on to its report (R4.4). */
+/** What a follow-up asks for: every follow-up is a chat turn. */
 export const FollowUpKindSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["chat", "continue"]),
+	z.enum(["chat"]),
 );
 export type FollowUpKind = z.infer<typeof FollowUpKindSchema>;
 
@@ -1316,8 +1331,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))
 				.optional(),
-			/** With `resumed`: an Ask (`chat`) or on to the report (`continue`); absent before #673 walk 4. */
-			followUp: FollowUpKindSchema.optional(),
+			/** With `resumed`: the follow-up's kind; absent before #673 walk 4. */
+			followUp: retiredAs(["chat"], ["continue"], "chat").optional(),
 			/** Files that went with the message (R4.3). */
 			attachments: z.array(AttachmentRefSchema).optional(),
 			quotes: z.array(QuoteSchema).optional(),
@@ -2290,10 +2305,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 		context: z.record(z.string(), z.unknown()).optional(),
 		alerts: z.array(FiringAlertSchema).optional(),
-		/** The operator's brief for the agent (#743). */
-		brief: z.string().max(4000).optional(),
-		/** A `/report` start's message context: the quotes and pages its brief carries. */
-		briefContext: JobMessageContextSchema.optional(),
 		/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
 		unattended: z.boolean().optional(),
 		/**
@@ -2310,7 +2321,7 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		attachments: z.array(JobAttachmentSchema).optional(),
 		/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
 		origin: MessageOriginSchema.optional(),
-		/** `chat`: a conversation `chat.text` started; it ends with no report (#673). */
+		/** Every run is a conversation `chat.text` started (#673). */
 		kind: InvestigationKindSchema.optional(),
 		chat: z
 			.object({
@@ -2339,12 +2350,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				/** The wake this follow-up consumes; its admission ends the wake in the same transaction (#1024). */
 				wakeId: z.string().uuid().optional(),
 				mode: OperatorMessageModeSchema,
-				/** `continue` takes a stopped run on to its report (R4.4); `chat` when absent. */
-				kind: FollowUpKindSchema.optional(),
 				attachments: z.array(JobAttachmentSchema).optional(),
 				context: JobMessageContextSchema.optional(),
-				/** A continued run already ran a tool before it was stopped. */
-				sawEvidence: z.boolean().optional(),
 				/** The composer's chips for this follow-up; absent fields keep the run's. */
 				to: RunChoiceSchema.optional(),
 				/** A fresh session of `to.harness`, seeded with the handoff, instead of loading the run's own. */

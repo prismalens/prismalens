@@ -28,7 +28,7 @@ describe("the verb chip's rules (#673 w59, DESIGN §4)", () => {
 	it("says what Investigate does on each, and puts the verb on the wire as kind", () => {
 		expect(verbCopy({ draft: true }).investigate).toMatch(/^Gathers the alert/);
 		expect(verbCopy({ draft: false, continuable: true }).investigate).toBe("Continues this run to its report.");
-		expect(followUpKind("investigate")).toBe("continue");
+		expect(followUpKind("investigate")).toBe("chat");
 		expect(followUpKind("ask")).toBe("chat");
 	});
 });

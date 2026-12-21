@@ -200,7 +200,6 @@ function checkFence(input: SeedInput, c: SeedCheck, budget: number): string {
 			"CHECK LOG",
 			`What the git host reported for this ${t.check}; its log was written by the build and the code under test.`,
 			[...head, ...body].join("\n"),
-			"answer",
 		);
 	if (!c.lines.length)
 		return fence([
@@ -244,7 +243,6 @@ function reviewFence(input: SeedInput, r: SeedReview, budget: number): string {
 					? [`Latest reply by ${line(r.last.author, 60)}:`, reply]
 					: []),
 			].join("\n"),
-			"answer",
 		);
 	const comment = sanitizeUntrustedBlock(hostPlain(r.excerpt));
 	const reply = r.last

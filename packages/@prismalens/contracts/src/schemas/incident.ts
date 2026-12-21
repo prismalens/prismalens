@@ -21,14 +21,15 @@ import {
 	SeveritySchema,
 } from "./common.js";
 import { MessageContextShape } from "./composer.js";
-import { RunChoiceSchema, TurnCutSchema } from "./investigation.js";
+import {
+	InvestigationKindSchema,
+	LiveTurnSchema,
+	RunChoiceSchema,
+	TurnCutSchema,
+} from "./investigation.js";
 import { ServiceSchema } from "./service.js";
 import { AccessLevelSchema } from "./settings.js";
-import {
-	INVESTIGATION_KINDS,
-	LIVE_TURNS,
-	TURN_OUTCOMES,
-} from "./state-semantics.js";
+import { TURN_OUTCOMES } from "./state-semantics.js";
 
 // =============================================================================
 // INCIDENT SCHEMAS
@@ -148,7 +149,7 @@ const InvestigationRefSchema = /* @__PURE__ */ lazySchema(() =>
 		id: z.string().uuid(),
 		status: z.string(),
 		/** A run is a thread (#673); the run tabs read these without a second route. */
-		kind: z.enum(INVESTIGATION_KINDS).optional().default("report"),
+		kind: InvestigationKindSchema.optional().default("chat"),
 		agentMode: z.string().nullable().optional(),
 		accessLevel: AccessLevelSchema.nullable().optional(),
 		title: z.string().nullable().optional(),
@@ -163,7 +164,7 @@ const InvestigationRefSchema = /* @__PURE__ */ lazySchema(() =>
 		harness: z.string().nullable().optional(),
 		model: z.string().nullable().optional(),
 		stopRequestedAt: DateStringSchema.nullable().optional(),
-		liveTurn: z.enum(LIVE_TURNS).nullable().optional(),
+		liveTurn: LiveTurnSchema.nullable().optional(),
 		/** `interrupted` on a live run: it is a run a restart cut off, taken up again (#981). */
 		endReason: z.string().nullable().optional(),
 		/** The turn an interruption cut, until Resume continues it (#1334 L3). */

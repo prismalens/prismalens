@@ -225,8 +225,6 @@ const ALL_TOOLS = [
 	"pl_cron_create",
 	"pl_cron_delete",
 	"pl_cron_list",
-	"pl_evidence_record",
-	"pl_hypothesis_record",
 	"pl_pr_finish",
 	"pl_pr_link",
 	"pl_pr_subscribe",
@@ -234,7 +232,6 @@ const ALL_TOOLS = [
 	"pl_pr_unsubscribe",
 	"pl_pr_update",
 	"pl_propose_action",
-	"pl_report_validate",
 	"pl_run_status",
 	"pl_service_get",
 	"pl_thread_list",
@@ -275,13 +272,12 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		const entry = await gateway().lease(RUN_A, NAME);
 		expect([...(entry?.tools ?? [])].sort()).toEqual(ALL_TOOLS);
 		expect(entry?.promptLine).toContain("use the tools your own setup gives you");
-		expect(entry?.promptLine).toContain("`pl_evidence_record`, quoting the output exactly");
 		expect(entry?.promptLine).not.toMatch(/prometheus|loki|alertmanager|sources_list/);
 	});
 
-	it("a no-subject thread's lease includes linked PR actions and asks for no evidence (#1020)", async () => {
+	it("a no-subject thread's lease includes linked PR actions (#1020)", async () => {
 		const g = gateway();
-		const none = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "none", owes: "answer" });
+		const none = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "none" });
 		expect([...(none?.tools ?? [])].sort()).toEqual([
 			"pl_artifact_publish",
 			"pl_attachment_read",
@@ -301,16 +297,13 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			"pl_usage_read",
 			"pl_wakeup_schedule",
 		]);
-		expect(none?.promptLine).not.toContain("pl_evidence_record");
 		expect(none?.promptLine).not.toContain("pl_tools_search");
-		const incident = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", owes: "report" });
-		expect([...(incident?.tools ?? [])].sort()).toEqual(ALL_TOOLS);
 	});
 
 	it("Given no ask dock to answer them, Then neither ask tool is offered to any run (#1024 spec B)", async () => {
 		const g = gateway();
 		for (const agent of ["opencode", "claude-code", undefined]) {
-			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", owes: "report", attended: true, ...(agent ? { agent } : {}) });
+			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", attended: true, ...(agent ? { agent } : {}) });
 			expect(lease?.tools).not.toContain("pl_ask_user");
 			expect(lease?.tools).not.toContain("pl_secret_request");
 		}
@@ -318,15 +311,15 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 
 	it("Given a run nobody can answer, Then neither ask tool is offered; Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
 		const g = gateway();
-		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", owes: "report", attended: false, dock: true });
+		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", attended: false, dock: true });
 		expect(alone?.tools).not.toContain("pl_ask_user");
 		expect(alone?.tools).not.toContain("pl_secret_request");
 		for (const agent of ["claude-code", "codex"]) {
-			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", owes: "report", attended: true, agent, dock: true });
+			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", attended: true, agent, dock: true });
 			expect(own?.tools).not.toContain("pl_ask_user");
 			expect(own?.tools).toContain("pl_secret_request");
 		}
-		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "incident", owes: "report", attended: true, agent: "opencode", dock: true });
+		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "incident", attended: true, agent: "opencode", dock: true });
 		expect(open?.tools).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 		// Asking is never a card of its own, and never found by search.
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
@@ -335,9 +328,9 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	it("a project or service thread reads its own records (#1020)", async () => {
 		const g = gateway();
 		const records = ["pl_thread_list", "pl_thread_read", "pl_attachments_list"];
-		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project", owes: "answer" });
+		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project" });
 		expect(project?.tools).toEqual(expect.arrayContaining(records));
-		const service = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "answer" });
+		const service = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service" });
 		expect(service?.tools).toEqual(expect.arrayContaining(records));
 	});
 
@@ -349,15 +342,6 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(names).not.toEqual(expect.arrayContaining(["pl_thread_roster"]));
 		for (const n of names) expect(PL_TOOLS[n as keyof typeof PL_TOOLS].label.step, n).toMatch(/^[A-Z][a-z]+( [A-Za-z]+){1,4}$/);
 		expect(Object.keys(PL_TOOLS).sort()).toEqual([...names].sort());
-	});
-
-	it("a report's tools go by what the run owes, not by its subject (#1020)", async () => {
-		const g = gateway();
-		const report = ["pl_evidence_record", "pl_hypothesis_record", "pl_report_validate"];
-		const chat = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", owes: "answer" });
-		for (const n of report) expect(chat?.tools).not.toContain(n);
-		const check = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service", owes: "report" });
-		expect(check?.tools).toEqual(expect.arrayContaining(report));
 	});
 
 	it("toolsServer: lease carries the given serverName in the prompt line and entry", async () => {
@@ -408,214 +392,6 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 			code: -32602,
 			message: `Unknown tool: ${name}`,
 		});
-	});
-});
-
-describe("recording evidence and hypotheses (#930)", () => {
-	const dirs: string[] = [];
-	afterEach(() => {
-		for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
-	});
-
-	/** A live run whose workspace is a temp dir holding `repo/db.yaml`, with a file outside it. */
-	async function live() {
-		const root = mkdtempSync(join(tmpdir(), "pl-930-"));
-		dirs.push(root);
-		const cwd = join(root, "ws");
-		mkdirSync(join(cwd, "repo"), { recursive: true });
-		writeFileSync(join(cwd, "repo", "db.yaml"), "pool:\n  max: 50\n  idle: 5\n");
-		writeFileSync(join(root, "secret.txt"), "max: 50\n");
-		const workspace = JSON.stringify({ layout: "single", cwd, repos: [] });
-		const g = gateway({
-			...EMPTY,
-			investigation: { findUnique: async () => ({ workspace }) },
-		});
-		const entry = await g.lease(RUN_A, NAME);
-		if (!entry) throw new Error("no lease");
-		const found: RecordedFinding[] = [];
-		entry.onFinding?.((f) => found.push(f));
-		const call = async (name: string, args: Record<string, unknown>) => {
-			const res = await g.serve(
-				RUN_A,
-				rpc(RUN_A, "tools/call", { name, arguments: args }, entry.token),
-			);
-			if (res.status !== 200) throw new Error(`status ${res.status}`);
-			const r = (await body(res)).result as {
-				content: { text: string }[];
-				isError?: boolean;
-			};
-			const text = r.content[0]?.text ?? "{}";
-			return { isError: !!r.isError, text, value: resultValue(text) };
-		};
-		return { g, entry, found, call, root, cwd };
-	}
-
-	it("records evidence against a tool output the run saw, names the line, and never echoes the quote", async () => {
-		const { entry, found, call } = await live();
-		entry.sawOutput?.("toolu_1", "starting\nERROR pool exhausted: 50/50\n");
-		const out = await call("pl_evidence_record", {
-			observation: "the pool is full",
-			source: "kubectl logs api",
-			quote: "ERROR pool exhausted",
-		});
-		expect(out.isError).toBe(false);
-		expect(out.value).toEqual({
-			id: "e1",
-			anchor: { in: "tool-output", toolCallId: "toolu_1", line: 2 },
-		});
-		expect(out.text).not.toContain("ERROR pool exhausted");
-		expect(found).toEqual([
-			expect.objectContaining({
-				type: "evidence",
-				id: "e1",
-				direction: "supports",
-				quote: "ERROR pool exhausted",
-			}),
-		]);
-	});
-
-	it("a quote no output holds is recorded unanchored, with a note", async () => {
-		const { call } = await live();
-		const out = await call("pl_evidence_record", {
-			observation: "o",
-			source: "s",
-			quote: "never printed",
-		});
-		expect(out.value).toMatchObject({
-			id: "e1",
-			anchor: null,
-			note: expect.stringContaining("unanchored"),
-		});
-	});
-
-	it("an output landing after the record anchors it, and the run view hears the update", async () => {
-		const { entry, found, call } = await live();
-		await call("pl_evidence_record", { observation: "o", source: "s", quote: "late line" });
-		entry.sawOutput?.("toolu_9", "a\nlate line\n");
-		expect(found.map((f) => f.type === "evidence" && f.anchor)).toEqual([
-			null,
-			{ in: "tool-output", toolCallId: "toolu_9", line: 2 },
-		]);
-	});
-
-	it("a follow-up's lease restores what earlier turns recorded", async () => {
-		const g = gateway();
-		const first = await g.lease(RUN_A, NAME);
-		const earlier = {
-			evidence: [],
-			hypotheses: [
-				{ id: "rh1", statement: "pool", status: "speculative" as const, evidenceIds: [], at: "2026-10-28T10:00:00.000Z" },
-			],
-		};
-		await first?.restore?.(async () => earlier);
-		g.revoke(RUN_A);
-		const next = await g.lease(RUN_A, NAME);
-		expect(next?.findings?.()).toEqual({ evidence: [], hypotheses: [] });
-		await next?.restore?.(async () => earlier);
-		expect(next?.findings?.().hypotheses.map((h) => h.id)).toEqual(["rh1"]);
-	});
-
-	it("refuses to record while the run's history could not be read, and records once a retry reads it (OBJ-006)", async () => {
-		const { entry, found, call } = await live();
-		const e1: RecordedFinding = { type: "evidence", id: "e1", observation: "pool full", source: "logs", quote: "pool exhausted", direction: "supports", anchor: null, at: "2026-10-28T10:00:00.000Z" };
-		const stored: CanonicalEvent[] = [
-			{ kind: "finding_recorded", runId: RUN_A, branchId: "main", path: [], seq: 1, ts: "2026-10-28T10:00:00.000Z", finding: e1 },
-		];
-		let readable = false;
-		await entry.restore?.(async () => {
-			if (!readable) throw new Error("db busy");
-			return recordedFindings(stored);
-		});
-		const refused = await call("pl_evidence_record", { observation: "dns", source: "dig", quote: "SERVFAIL here" });
-		expect(refused.isError).toBe(true);
-		expect(refused.text).toMatch(/retry/i);
-		const hyp = await call("pl_hypothesis_record", { statement: "dns", status: "speculative" });
-		expect(hyp.isError).toBe(true);
-		expect(found).toEqual([]);
-		expect(entry.findings?.()).toEqual({ evidence: [], hypotheses: [] });
-		expect(recordedFindings(stored).evidence).toEqual([expect.objectContaining({ id: "e1", observation: "pool full" })]);
-		readable = true;
-		const ok = await call("pl_evidence_record", { observation: "dns", source: "dig", quote: "SERVFAIL here" });
-		expect(ok.value).toMatchObject({ id: "e2" });
-		expect(entry.findings?.().evidence.map((e) => e.id)).toEqual(["e1", "e2"]);
-	});
-
-	it("resolves a quote in a workspace file to its line, relative or absolute", async () => {
-		const { call, cwd } = await live();
-		const rel = await call("pl_evidence_record", {
-			observation: "max 50",
-			source: "config",
-			quote: "max: 50",
-			path: "repo/db.yaml",
-		});
-		expect(rel.value.anchor).toEqual({
-			in: "file",
-			path: join(cwd, "repo", "db.yaml"),
-			line: 2,
-		});
-		const abs = await call("pl_evidence_record", {
-			observation: "idle",
-			source: "config",
-			quote: "idle: 5",
-			path: join(cwd, "repo", "db.yaml"),
-		});
-		expect(abs.value.anchor).toMatchObject({ in: "file", line: 3 });
-	});
-
-	it("never reads a file outside the run's workspace", async () => {
-		const { call, root } = await live();
-		for (const path of ["../secret.txt", join(root, "secret.txt")]) {
-			const out = await call("pl_evidence_record", {
-				observation: "o",
-				source: "s",
-				quote: "max: 50",
-				path,
-			});
-			expect(out.value).toMatchObject({
-				anchor: null,
-				note: expect.stringContaining("not in that file"),
-			});
-		}
-	});
-
-	it("a hypothesis links recorded evidence by id and is updated by its id; unknown ids are refused", async () => {
-		const { entry, found, call } = await live();
-		await call("pl_evidence_record", { observation: "o", source: "s", quote: "q quote" });
-		const bad = await call("pl_hypothesis_record", {
-			statement: "pool",
-			status: "supported",
-			evidence: ["e2"],
-		});
-		expect(bad.isError).toBe(true);
-		const h = await call("pl_hypothesis_record", {
-			statement: "pool",
-			status: "speculative",
-			evidence: ["e1"],
-		});
-		expect(h.value).toEqual({ id: "rh1", evidence: ["e1"] });
-		await call("pl_hypothesis_record", {
-			id: "rh1",
-			statement: "pool exhausted",
-			status: "confirmed",
-		});
-		expect(
-			found.flatMap((f) => (f.type === "hypothesis" ? [f.status] : [])),
-		).toEqual(["speculative", "confirmed"]);
-		expect(entry.findings?.().hypotheses).toEqual([
-			expect.objectContaining({
-				id: "rh1",
-				statement: "pool exhausted",
-				evidenceIds: ["e1"],
-			}),
-		]);
-	});
-
-	it("nothing is recorded on a run that ended", async () => {
-		const { g, call } = await live();
-		g.revoke(RUN_A);
-		await expect(
-			call("pl_evidence_record", { observation: "o", source: "s", quote: "q quote" }),
-		).rejects.toThrow("status 401");
 	});
 });
 
@@ -705,8 +481,6 @@ describe("gateway views, search and the call record (#848)", () => {
 			"pl_cron_create",
 			"pl_cron_delete",
 			"pl_cron_list",
-			"pl_evidence_record",
-			"pl_hypothesis_record",
 			"pl_pr_finish",
 			"pl_pr_link",
 			"pl_pr_subscribe",
@@ -739,12 +513,6 @@ describe("gateway views, search and the call record (#848)", () => {
 		expect(textOf(out)).toEqual({ threads: [] });
 		expect(findMany).toHaveBeenCalledTimes(1);
 		expect(seen).toEqual(["pl_thread_list"]);
-		const refused = await send(g, RUN_A, a.token, "pl_tools_call", {
-			name: "pl_evidence_record",
-			arguments: { observation: "o", source: "s", quote: "abcd" },
-		});
-		expect(textOf(refused).error).toBe("not_found");
-		expect(a.findings?.().evidence).toEqual([]);
 	});
 });
 
@@ -1345,73 +1113,6 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 	});
 
-	describe("pl_report_validate", () => {
-		const valid = JSON.stringify({
-			summary: "checkout ran out of connections",
-			rootCause: null,
-			rootCauseCategory: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: ["logs"], notQueried: [] },
-			nextSteps: [],
-		});
-		const fenced = (json: string) => `Done.\n\n\`\`\`json\n${json}\n\`\`\`\n`;
-
-		it("says valid for a final answer that carries a valid report", async () => {
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced(valid),
-			});
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({ valid: true });
-		});
-
-		it("names each field that fails and what it expects", async () => {
-			const bad = JSON.stringify({ ...JSON.parse(valid), summary: 7 });
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced(bad),
-			});
-			expect(out.isError).toBe(false);
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems).toEqual([
-				{ field: "summary", expected: expect.stringContaining("string") },
-			]);
-			expect(out.value.next).toEqual(expect.any(String));
-		});
-
-		it("lists a missing field by its path", async () => {
-			const { coverage: _c, ...rest } = JSON.parse(valid);
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced(JSON.stringify(rest)),
-			});
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems?.map((p) => p.field)).toEqual(["coverage"]);
-		});
-
-		it("an answer with no json block has one problem about the block", async () => {
-			const out = await use(mocks(), "pl_report_validate", {
-				report: "All done.",
-			});
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems).toEqual([
-				{ field: "report", expected: expect.stringContaining("```json") },
-			]);
-		});
-
-		it("a block that is not JSON is a problem about the block", async () => {
-			const out = await use(mocks(), "pl_report_validate", {
-				report: fenced("{ not json"),
-			});
-			expect(out.value.valid).toBe(false);
-			expect(out.value.problems?.[0]?.field).toBe("report");
-		});
-
-		it("an empty answer is invalid_input", async () => {
-			const out = await use(mocks(), "pl_report_validate", { report: "" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("invalid_input"));
-		});
-	});
-
 	describe("pl_attachments_list", () => {
 		it("lists only the thread's attached files, newest first", async () => {
 			const m = mocks();
@@ -1613,7 +1314,6 @@ describe("read tools for the coding agent (#848)", () => {
 		const LANE_TOOLS = [
 			"pl_attachment_read",
 			"pl_attachments_list",
-			"pl_report_validate",
 			"pl_run_status",
 			"pl_service_get",
 			"pl_thread_list",
@@ -1684,8 +1384,8 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 });
 
-describe("recording closes before the report reads it (#848)", () => {
-	it("refuses evidence and pages once the engine stopped hearing the lease", async () => {
+describe("recording closes when the run ends (#848)", () => {
+	it("refuses pages once the engine stopped hearing the lease", async () => {
 		const g = gateway();
 		const a = await g.lease(RUN_A, NAME);
 		if (!a) throw new Error("no lease");
@@ -1699,17 +1399,9 @@ describe("recording closes before the report reads it (#848)", () => {
 					rpc(RUN_A, "tools/call", { name, arguments: args }, a.token),
 				),
 			);
-		const ev = await send("pl_evidence_record", {
-			observation: "o",
-			source: "s",
-			quote: "q quote",
-		});
 		const page = await send("pl_artifact_publish", { title: "t", html: "<p>x</p>" });
-		for (const out of [ev, page]) {
-			const text = (out.result as { content: { text: string }[] }).content[0]?.text ?? "";
-			expect(resultValue(text).error).toBe("run_ended");
-		}
-		expect(a.findings?.().evidence).toEqual([]);
+		const text = (page.result as { content: { text: string }[] }).content[0]?.text ?? "";
+		expect(resultValue(text).error).toBe("run_ended");
 		expect(pages).toEqual([]);
 	});
 });

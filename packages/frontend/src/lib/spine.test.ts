@@ -47,10 +47,7 @@ describe("stepNode (#1020): an ordinary call by what it names", () => {
 		expect(stepNode({ name: "mcp__pl__run_status", args: {}, gateway: "pl_run_status" })).toBe(
 			"knowledge",
 		);
-		expect(gatewayNode("pl_evidence_record")).toBe("evidence");
-		expect(gatewayNode("pl_hypothesis_record")).toBe("suspect");
 		expect(gatewayNode("pl_artifact_publish")).toBe("artifact");
-		expect(gatewayNode("pl_report_validate")).toBe("report");
 		expect(gatewayNode("pl_usage_read")).toBe("knowledge");
 	});
 });

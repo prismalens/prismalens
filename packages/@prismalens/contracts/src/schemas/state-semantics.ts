@@ -325,11 +325,11 @@ export function isRunStateLive(state: RunState): boolean {
 }
 
 /** A run is a thread (#673): the alert workflow, or a chat a person's message started. */
-export const INVESTIGATION_KINDS = ["report", "chat"] as const;
+export const INVESTIGATION_KINDS = ["chat"] as const;
 export type InvestigationKind = (typeof INVESTIGATION_KINDS)[number];
 
 /** What a live turn owes (#673 w59): a report, or an answer. */
-export const LIVE_TURNS = ["report", "answer"] as const;
+export const LIVE_TURNS = ["answer"] as const;
 export type LiveTurn = (typeof LIVE_TURNS)[number];
 
 /**
@@ -347,35 +347,6 @@ export type RunEndReason = (typeof RUN_END_REASONS)[number];
 /** How a thread's last message ended (#673 w59). */
 export const TURN_OUTCOMES = ["answered", "stopped", "error"] as const;
 export type TurnOutcome = (typeof TURN_OUTCOMES)[number];
-
-/** A live row's turn; a row claimed before the column existed reads by its kind. */
-export function effectiveLiveTurn(row: {
-	kind?: string | null;
-	liveTurn?: string | null;
-}): LiveTurn {
-	if (row.liveTurn === "report" || row.liveTurn === "answer")
-		return row.liveTurn;
-	return row.kind === "chat" ? "answer" : "report";
-}
-
-/**
- * A thread `Investigate` can take on to its report in place: an investigation
- * that stopped or failed before writing one, whose session can be reopened.
- */
-export function continuableRun(row: {
-	kind?: string | null;
-	status: string;
-	hasReport?: boolean | null;
-	/** The session was kept and can be loaded again. */
-	sessionKept: boolean;
-}): boolean {
-	return (
-		row.sessionKept &&
-		(row.kind ?? "report") === "report" &&
-		(row.status === "cancelled" || row.status === "failed") &&
-		!row.hasReport
-	);
-}
 
 /**
  * The incident's live row: at most one by the admission rule (#673 w59). Old

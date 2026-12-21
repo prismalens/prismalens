@@ -159,13 +159,16 @@ async function alertRun(title: string) {
 	const prisma = await pl.prisma();
 	const incident = await prisma.incident.create({ data: { number: ++incidentNo, title } });
 	await prisma.investigation.create({
-		data: { id, incidentId: incident.id, kind: "report", status: "pending", title },
+		data: { id, incidentId: incident.id, kind: "chat", status: "pending", title },
 	});
 	await pl.resolve<DispatchService>(DispatchService)!.addInvestigationJob({
 		incidentId: incident.id,
 		threadId: id,
 		origin: { kind: "system" },
 		startedBy: "alert",
+		// The fake agent holds the turn until a release names text in its prompt.
+		kind: "chat",
+		chat: { text: title },
 	});
 	const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
 	const payload = JSON.parse(job.payload) as Record<string, unknown>;

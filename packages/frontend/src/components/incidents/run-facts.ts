@@ -191,12 +191,9 @@ export function runEffort(
 	return set?.value ?? null;
 }
 
-/** The run a conversation opens on with no run in the URL: the latest investigation, else the latest Ask. */
+/** The run a conversation opens on with no run in the URL: its latest. */
 export function openRun<
 	R extends { createdAt: string | Date; kind?: string | null },
 >(runs: readonly R[]): R | null {
-	return (
-		latestRun({ investigations: runs }, { kind: "report" }) ??
-		latestRun({ investigations: runs })
-	);
+	return latestRun({ investigations: runs });
 }

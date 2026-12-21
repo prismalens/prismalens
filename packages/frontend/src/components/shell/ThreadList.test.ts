@@ -104,7 +104,7 @@ describe("feed rows (#1020)", () => {
 		expect(unitRow(unit([thread({ section: "active" })])).settled).toBe(false);
 	});
 	it("names an untitled case run by its case and opens its thread", () => {
-		const t = thread({ incidentId: "i1", title: null, kind: "report" });
+		const t = thread({ incidentId: "i1", title: null, kind: "chat" });
 		const row = unitRow({
 			section: "active",
 			incident: {
@@ -123,7 +123,7 @@ describe("feed rows (#1020)", () => {
 		});
 	});
 	it("opens a schedule's run on its thread page", () => {
-		const t = thread({ scheduleId: "s1", kind: "report" });
+		const t = thread({ scheduleId: "s1", kind: "chat" });
 		const row = unitRow(unit([t]));
 		expect(ORIGIN_WORD[row.origin]).toBe("Scheduled");
 		expect(row.link).toEqual({ to: "/threads/$id", params: { id: t.id } });

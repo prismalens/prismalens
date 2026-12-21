@@ -192,7 +192,7 @@ function randomRun(seed: number, length: number): CanonicalEvent[] {
 				...(r.next() < 0.1
 					? {
 							resumed: [{ name: "repo", head: "b".repeat(40) }],
-							followUp: r.pick(["chat", "continue"] as const),
+							followUp: "chat" as const,
 						}
 					: {}),
 			});

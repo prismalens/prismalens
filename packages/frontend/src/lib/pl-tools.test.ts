@@ -212,7 +212,6 @@ describe("pl-tools and spine registry guards (#1125)", () => {
 	it("gatewayNode maps specific tools to their expected spine node kinds", async () => {
 		const { gatewayNode } = await import("./spine");
 		expect(gatewayNode("pl_browser_navigate")).toBe("browse");
-		expect(gatewayNode("pl_evidence_record")).toBe("evidence");
 		expect(gatewayNode("pl_run_status")).toBe("knowledge");
 	});
 });

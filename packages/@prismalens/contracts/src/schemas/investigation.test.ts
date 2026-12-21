@@ -10,8 +10,10 @@ import {
 	CulpritSchema,
 	InvestigationContextSchema,
 	InvestigationJobDataSchema,
+	InvestigationKindSchema,
 	InvestigationReportSchema,
 	InvestigationSchema,
+	LiveTurnSchema,
 	RunChoiceSchema,
 	RunFidelitySchema,
 	SendInvestigationMessageSchema,
@@ -450,6 +452,19 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(CanonicalEventSchema.parse({ ...message, followUp: "chat" })).toMatchObject({ followUp: "chat" });
 		expect(CanonicalEventSchema.parse(message).followUp).toBeUndefined();
 		expect(() => CanonicalEventSchema.parse({ ...message, followUp: "other" })).toThrow();
+	});
+
+	it("reads a stored continue follow-up as a chat", () => {
+		expect(CanonicalEventSchema.parse({ ...message, followUp: "continue" })).toMatchObject({ followUp: "chat" });
+	});
+});
+
+describe("values stored before reports were retired read as chats", () => {
+	it("maps a report kind to chat and a report live turn to answer, and still refuses an unknown one", () => {
+		expect(InvestigationKindSchema.parse("report")).toBe("chat");
+		expect(LiveTurnSchema.parse("report")).toBe("answer");
+		expect(InvestigationKindSchema.safeParse("investigation").success).toBe(false);
+		expect(LiveTurnSchema.safeParse("other").success).toBe(false);
 	});
 });
 

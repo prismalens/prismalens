@@ -5,42 +5,42 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/thread-records",
-    "f43427742268310aab944a772cc9e8318e61723ac8f5babc4b8aa19606ae34e4",
+    "5e0bcc9dc514e4c581828450dcb965a9919d98d586e4349fb1c866d5811fa073",
   ],
   [
     "get",
     "/thread-records",
-    "35bd94bee80b2ba848f6a82a0668240fb83eceb92ffb3a45aa6bbbc17b966d36",
+    "190210d3a9a8c75ce281633dd00454550b7f346df0b51fb2234de314a27cce31",
   ],
   [
     "get",
     "/threads/{id}",
-    "259e14cba3a424acde7289cf1e1f253f5ef2a8d26d9faa2a92e5e2b500964da9",
+    "dae2ff9f3ecf4a05e9047df1d94fef7d497c947c59e78e34895838db74e6a4a6",
   ],
   [
     "get",
     "/threads/{id}/status",
-    "2ed34c60b202e3973c52ede286b084ec587e522f3d5a7b6237375adb140fb664",
+    "0483574c00a33ce008346b9b1a03ec8039d23d3d458e4cf2c1d5949cc9a3536b",
   ],
   [
     "patch",
     "/threads/{id}/status",
-    "d0d79f910044fbeebdda039ab788b57693a73d8b97d0f18b81d2841448641c3a",
+    "f6a73169c09413a315024ea21337469fa04fb054982da6affb6b0547a49a643b",
   ],
   [
     "get",
     "/threads/{id}/events",
-    "e13ed754796c716feaed47fc0687f41079fc5e482ade5b4795963a8b02809933",
+    "536fc2f33f45776d2aab60b80c9a3e92a533e9a4e7eac6355cc3843028ee9400",
   ],
   [
     "get",
     "/threads/{id}/window",
-    "d52894719115c653cfad6b6edc5c34b37e17d169b8edc83daf49992f7ecff0cd",
+    "3e543753c082e4d36702162611c7c7a460914572ff30e717806896c73983fa22",
   ],
   [
     "get",
     "/threads/{id}/window/page",
-    "99db1f423caef61aab4b77d25c14bf0ac84905e99ab3141bd5002a66c89192a1",
+    "2b66cf1741a1ae0bba7fa32ad36598f9ef9528272b1b56e5acf34a4227e6f8be",
   ],
   [
     "get",
@@ -50,7 +50,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/window/event",
-    "9fd92cc0f28f89acc80a1bda6c4f4b7d0e5eeb0c377e4845e7049f4be12b0d34",
+    "e0d501d1c8a60cf7d085748612f66b007e2e16f4ef22b40d554b686aec03ae7f",
   ],
   [
     "get",
@@ -65,12 +65,12 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/cancel",
-    "259e14cba3a424acde7289cf1e1f253f5ef2a8d26d9faa2a92e5e2b500964da9",
+    "dae2ff9f3ecf4a05e9047df1d94fef7d497c947c59e78e34895838db74e6a4a6",
   ],
   [
     "post",
     "/threads/{id}/messages",
-    "f86bfd730ea98622d929c654f48430e34fb3e19eeab013de92800ad616cb41a3",
+    "77d3fb7db12c20c44f7cb3795be2b9ecf81727cf6fe045ab8381781673af5037",
   ],
   [
     "patch",
@@ -100,7 +100,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "get",
     "/threads/{id}/subagents/{sessionId}/events",
-    "57a449d5e39208c6e8f5e6be42ace8a37b8e27a8334469f8f1e45c2af73c70e1",
+    "712748e06b00fea91974a40f92eacbed9d84ccc90529a2d3721be361ebc7df68",
   ],
   [
     "post",
@@ -110,7 +110,7 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/result",
-    "a6a2521677488cd8fcbe501b0153419891811e52112dcc9639cfb19201eab2cb",
+    "feb777503751bbf14c200f72488c2d8ee1a690f3c1d4acd48132dcb08540ba27",
   ],
   [
     "get",
@@ -155,22 +155,22 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/resume",
-    "20e036fff19f72c28cd2bfa7ab8d8dbd18aa063f8dd346741bbefffbbaa4758d",
+    "14b924c0babd5681195a72d760249ef48cbb09022a1bdd0087cbb5890e484ef3",
   ],
   [
     "post",
     "/threads/{id}/compact",
-    "0eef22ee3d9cf282f4b9b21c810705e776aaa731f9900886f80024fb17e71c40",
+    "13b47ffb8b44e127505ddd10fc29356c5aa63b9507615b7f71460a390fe02bc7",
   ],
   [
     "put",
     "/threads/{id}/auto-resume",
-    "c7552a30462c32dcb776ba8f9b9d839a6f994a1b6a82f46adb4486e9ca14adf5",
+    "69a96ddc317e15eb78566bc11d1bbd19e6762cb70c0531588aab4043406e096e",
   ],
   [
     "post",
     "/threads/{id}/retry-now",
-    "e3d89e839bc0e9f28ad35b37d7a6b96ebb71915e992b78a3d814a8e04d6faf6b",
+    "3ebfa313dc1a8e9e0627e0b40e7fa603c1bb765b82e1156b2fc651813ad537ca",
   ],
   [
     "get",

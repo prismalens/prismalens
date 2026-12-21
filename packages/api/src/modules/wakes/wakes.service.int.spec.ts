@@ -386,7 +386,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				{
 					id: t.id,
 					text: `${LIMIT_RESET_NOTE}\n\nWhy is checkout slow?`,
-					kind: "continue",
+					kind: "chat",
 					session: { wakeId: expect.any(String), wakeDoneAt: expect.any(Date), cause: "limit" },
 				},
 			]);

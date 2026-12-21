@@ -49,12 +49,8 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 		expect(job.thread?.subject).toBe("project");
 	});
 
-	it("accepts report kind on a start", () => {
-		expect(StartThreadSchema.parse({ subject: { kind: "none" }, text: "Look", kind: "report" })).toMatchObject({ kind: "report" });
-	});
-
-	it("rejects investigation kind on a start", () => {
-		expect(StartThreadSchema.safeParse({ subject: { kind: "none" }, text: "Look", kind: "investigation" }).success).toBe(false);
+	it("drops a kind sent on a start: every thread starts as a chat", () => {
+		expect(StartThreadSchema.parse({ subject: { kind: "none" }, text: "Look", kind: "report" })).not.toHaveProperty("kind");
 	});
 
 	it("starts with a subject and a message; files ride under a draft key", () => {

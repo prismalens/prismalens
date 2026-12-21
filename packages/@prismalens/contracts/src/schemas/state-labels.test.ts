@@ -94,10 +94,7 @@ describe("runStateLabel covers every kind × state (#673 w59)", () => {
 	});
 
 	it("names each live turn and each last-message outcome", () => {
-		expect(LIVE_TURN_LABEL).toEqual({
-			report: "Working toward a report",
-			answer: "Working on an answer",
-		});
+		expect(LIVE_TURN_LABEL).toEqual({ answer: "Working on an answer" });
 		expect(TURN_OUTCOME_LABEL.stopped).toBe("stopped by you");
 		expect(TURN_OUTCOME_LABEL.error).toBe("error");
 	});
