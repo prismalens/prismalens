@@ -24,14 +24,14 @@
 			{
 				"tool": {
 					"id": "toolu_02",
-					"title": "Write /tmp/pl-ask-probe.txt",
+					"title": "Write pl-ask-probe.txt",
 					"kind": "edit",
 					"rawInput": {
-						"file_path": "/tmp/pl-ask-probe.txt",
+						"file_path": "pl-ask-probe.txt",
 						"content": "probe"
 					},
 					"ask": true,
-					"output": "Wrote /tmp/pl-ask-probe.txt"
+					"output": "Wrote pl-ask-probe.txt"
 				}
 			},
 			{

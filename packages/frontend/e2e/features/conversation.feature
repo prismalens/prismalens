@@ -42,7 +42,7 @@ Feature: Messages and permissions
     Scenario: An ask waits for you: Approve
       Given a thread waits for approval
       Then the card shows "Waiting for your approval"
-      And the card names "Write /tmp/pl-ask-probe.txt"
+      And the card names "Write pl-ask-probe.txt"
       When I click "Allow once"
       Then the card reads "You approved it"
       And the ask leaves the dock
@@ -51,7 +51,7 @@ Feature: Messages and permissions
     Scenario: An ask waits for you: Deny
       Given a thread waits for approval
       Then the card shows "Waiting for your approval"
-      And the card names "Write /tmp/pl-ask-probe.txt"
+      And the card names "Write pl-ask-probe.txt"
       When I click "Deny"
       Then the card reads "You denied it"
       And the ask leaves the dock
@@ -59,7 +59,7 @@ Feature: Messages and permissions
 
     Scenario: Auto-accept edits approves the write
       Given a thread asks to edit at "Auto-accept edits"
-      Then the decision is "approved" for "Write /tmp/pl-ask-probe.txt"
+      Then the decision is "approved" for "Write pl-ask-probe.txt"
       And the thread completes
 
     Scenario: An agent's mode-switch request is refused
