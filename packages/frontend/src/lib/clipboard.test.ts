@@ -76,7 +76,7 @@ describe("a blocked copy whose toast code cannot load", () => {
 			["note.txt blob:copy"],
 			["pods restarted"],
 			[
-				"Not copied: The browser kept the clipboard closed, so PrismaLens saved the text as a file.",
+				"Not copied: The browser kept the clipboard closed. PrismaLens saved the text as a file instead.",
 			],
 		]);
 	});

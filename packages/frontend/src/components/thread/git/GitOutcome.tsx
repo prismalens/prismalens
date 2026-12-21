@@ -14,8 +14,8 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { toast } from "@/hooks/use-toast";
 import { compose } from "@/lib/compose";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { SendTurn } from "../send-turn";
 import { useGitAction } from "./use-git-action";
@@ -168,7 +168,7 @@ export function GitOutcome({
 								},
 							});
 							if (outcome.error) throw new Error(outcome.message);
-							toast({ title: outcome.message });
+							notice({ title: outcome.message });
 							close();
 						}}
 					/>

@@ -6,6 +6,7 @@ import type { About } from "@prismalens/contracts";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import { AboutSettings, resetCommand } from "./AboutSettings";
 
 (
@@ -85,7 +86,6 @@ const baseAbout = {
 
 const owner = { current: true };
 const toast = vi.fn();
-vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast }) }));
 
 const mutation: { error: Error | null } = { error: null };
 
@@ -190,6 +190,13 @@ afterEach(async () => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 });
+
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
 
 describe("AboutSettings (case 1)", () => {
 	it("renders Danger zone inside About", async () => {

@@ -21,8 +21,8 @@ import {
 } from "@/components/thread/diff/use-scoped-changes";
 import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Button } from "@/components/ui/button";
-import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import {
 	loadThreadSchemas,
 	threadSchemas,
@@ -236,7 +236,6 @@ function RewoundRow({ event }: TranscriptNodeProps) {
 function TurnRevertedRow({ event }: TranscriptNodeProps) {
 	const e = event as Extract<CanonicalEvent, { kind: "turn_reverted" }>;
 	const rows = useContext(RowsContext);
-	const { toast } = useToast();
 	const revert = useRevert(rows?.threadId ?? "");
 	const result = e.result;
 	const restoredAll =
@@ -262,7 +261,7 @@ function TurnRevertedRow({ event }: TranscriptNodeProps) {
 					onClick={async () => {
 						const restored = await revertOrSay(
 							revert,
-							toast,
+							notice,
 							"Not restored",
 						)({
 							repo: e.repo,
@@ -273,7 +272,7 @@ function TurnRevertedRow({ event }: TranscriptNodeProps) {
 							expect: {},
 						});
 						if (restored)
-							toast(
+							notice(
 								revertToast(restored, "Turn's changes back", "Not restored"),
 							);
 					}}

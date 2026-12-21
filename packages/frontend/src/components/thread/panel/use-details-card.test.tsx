@@ -10,6 +10,7 @@ import type {
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sendFeedbackTo } from "@/lib/feedback";
 import type { DetailsCtx } from "./details.actions";
 import { useDetailsCard } from "./use-details-card";
 
@@ -18,7 +19,6 @@ const h = vi.hoisted(() => ({ open: vi.fn(), toast: vi.fn() }));
 vi.mock("@/lib/api/orpc-client", () => ({
 	orpc: { runWorkspaces: { openInEditor: { call: h.open } } },
 }));
-vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
 vi.mock("./DetailsActions", () => ({
 	DetailsActions: ({ ctx }: { ctx: DetailsCtx }) => (
 		<div>
@@ -121,6 +121,13 @@ beforeEach(() => {
 	h.open.mockReset();
 	h.toast.mockReset();
 });
+
+beforeEach(() =>
+	sendFeedbackTo(({ onOpenChange: _, ...t }) => {
+		h.toast(t);
+		return { id: "t", dismiss: () => {}, update: () => {} };
+	}),
+);
 
 describe("useDetailsCard open failures (#1176)", () => {
 	it("names a missing editor, not the host, when the server answers not found", async () => {

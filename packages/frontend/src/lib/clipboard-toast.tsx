@@ -1,29 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
+import { failed } from "@/lib/feedback";
 
 /** A failed copy in product words, never the browser's error (#1101 23.4); `save` offers a file. */
-export function notCopied(text: string | null, save: (() => void) | null) {
-	toast({
-		title: "Not copied",
-		description:
-			text === null
-				? "PrismaLens couldn't load the text to copy. Try again."
-				: "The browser kept the clipboard closed to this page.",
-		variant: "destructive",
+export function notCopied(
+	text: string | null,
+	save: (() => void) | null,
+	key?: string,
+) {
+	failed({
+		key,
+		what: "Not copied",
+		...(text === null
+			? {
+					why: "PrismaLens couldn't load the text to copy.",
+					next: "Try again.",
+				}
+			: {
+					why: "The browser kept the clipboard closed to this page.",
+					next: save
+						? "Save the text as a file instead."
+						: "Copy it by hand from the page.",
+				}),
 		...(save
 			? {
-					action: (
-						<ToastAction
-							altText="Save it as a file"
-							onClick={save}
-							data-testid="copy-save-file"
-						>
-							Save as a file
-						</ToastAction>
-					),
+					action: {
+						label: "Save as a file",
+						onClick: save,
+						testId: "copy-save-file",
+					},
 				}
 			: {}),
 	});

@@ -6,7 +6,7 @@ import {
 	sendQuote,
 	sendReference,
 } from "@/components/thread/composer/quote";
-import { toast } from "@/hooks/use-toast";
+import { notice } from "@/lib/feedback";
 import { blockSourceView } from "./block-sources";
 import type { BlockSource } from "./blocks";
 
@@ -77,7 +77,7 @@ export function addToComposer(
 	linesText?: (start: number, end: number) => string | null,
 ) {
 	const done = (ok: boolean) =>
-		toast({
+		notice({
 			title: ok ? "Added to your message" : "Open the composer to add",
 		});
 	const view = blockSourceView(source);

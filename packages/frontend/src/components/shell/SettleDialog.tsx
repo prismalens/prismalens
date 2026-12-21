@@ -7,9 +7,9 @@ import { useEffect, useRef } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { Button } from "@/components/ui/button";
 import { ToastAction } from "@/components/ui/toast";
-import { toast } from "@/hooks/use-toast";
 import { useSettleThread } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 import {
 	endsNothing,
@@ -71,7 +71,7 @@ export function SettleHolds({ preview }: { preview: SettlePreview }) {
 
 /**
  * Settle from a thread's menu (#1101 category 20): what it ends first, then Settle. With
- * nothing to end it settles at once, as a row does; the toast's Undo restores it whole.
+ * nothing to end it settles at once, as a row does; the notice's Undo restores it whole.
  */
 export function SettleDialog({
 	thread,
@@ -112,7 +112,7 @@ export function SettleDialog({
 					const left = undoUntil
 						? Math.max(0, Date.parse(undoUntil) - Date.now())
 						: SETTLE_UNDO_MS;
-					toast({
+					notice({
 						title: "Settled",
 						description:
 							ended &&
@@ -135,7 +135,7 @@ export function SettleDialog({
 										.then(
 											() => onSettled?.(null),
 											(e: unknown) =>
-												toast({
+												notice({
 													title: "Not undone",
 													description: getErrorMessage(e),
 													variant: "destructive",

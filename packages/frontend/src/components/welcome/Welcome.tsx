@@ -12,13 +12,13 @@ import { TitleBarStrip } from "@/components/TitleBarStrip";
 import { Button } from "@/components/ui/button";
 import { useOperator } from "@/hooks/use-operator";
 import { usePageTitle } from "@/hooks/use-page-title";
-import { useToast } from "@/hooks/use-toast";
 import { useAddRepositorySource } from "@/lib/api/hooks";
 import {
 	useDismissImport,
 	useImportAvailability,
 } from "@/lib/api/hooks/use-project-import";
 import { orpc } from "@/lib/api/orpc-client";
+import { notice } from "@/lib/feedback";
 import { markFirstContent } from "@/lib/first-paint";
 import {
 	firstRunNext,
@@ -109,7 +109,6 @@ export function Welcome() {
 	// Read here, not by the route, so the app's first paint never carries the parser.
 	const search = welcomeSearch(useSearch({ strict: false }));
 	const queryClient = useQueryClient();
-	const { toast } = useToast();
 	const handOff = useImportHandOff();
 	const dismiss = useDismissImport();
 	const avail = useImportAvailability();
@@ -191,7 +190,7 @@ export function Welcome() {
 					autoStart
 					onDone={(done) => {
 						if (done.added > 1)
-							toast({ title: `Added ${done.added} projects` });
+							notice({ title: `Added ${done.added} projects` });
 						void leave(done);
 					}}
 					onChooseFolder={() => void chooseFolder()}

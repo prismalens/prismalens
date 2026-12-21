@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { createContext, useContext } from "react";
-import { toast } from "@/hooks/use-toast";
 import { compose } from "@/lib/compose";
+import { notice } from "@/lib/feedback";
 import { getErrorMessage } from "@/lib/get-error-message";
 
 export const SendTurn = createContext<
@@ -27,7 +27,7 @@ export function agentRequest(
 		const request = send(text)
 			.then(() => {})
 			.catch((error: unknown) => {
-				toast({
+				notice({
 					title: "Message not sent",
 					description: getErrorMessage(error),
 					variant: "destructive",
