@@ -20,6 +20,7 @@ const h = vi.hoisted(() => ({
 	setSettings: vi.fn(),
 }));
 vi.mock("@/hooks/use-toast", () => ({ toast: h.toast }));
+vi.mock("../live-refresh", () => ({ useLiveRefreshInterval: () => false }));
 vi.mock("../orpc-client", () => ({
 	client: { browser: h },
 	orpc: { browser: { status: { key: () => ["status"] } } },
