@@ -42,6 +42,7 @@ import type { SubagentView } from "@/lib/subagents";
 import { turnSummary } from "@/lib/turn-summary";
 import { cn } from "@/lib/utils";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const AT = "2026-11-05T12:00:00Z";
 const base = {
@@ -1117,7 +1118,7 @@ const shot = (
 const GRID = "grid gap-4 md:grid-cols-2";
 
 const artifact = (html: string) => ({
-	id: "a-edge",
+	id: fixtureId("a-edge"),
 	title: "Pool usage",
 	html,
 	at: "2026-11-13T09:40:00Z",

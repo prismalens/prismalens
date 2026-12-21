@@ -19,6 +19,7 @@ import { visit } from "../steps/product";
  * clock, zone and locale are fixed so relative times read the same on every run.
  * `pnpm --filter @prismalens/frontend exec playwright test gallery-aria --update-snapshots`
  * rewrites them. With DESIGN_SHOTS=1 it also writes a PNG per state for the CI artifact.
+ * A fixture whose `{ id, title }` reads as a state names its id with `fixtureId`.
  */
 const NOW = new Date("2026-12-01T12:00:00Z");
 const SHOTS = process.env.DESIGN_SHOTS
@@ -55,10 +56,25 @@ test("every gallery state matches its ARIA snapshot, and every status word drawn
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await visit(page, "/_design", "design-gallery");
 	await galleryComplete(page);
+	// The manifest's ids are what `inspect` names: each must draw, and each drawn state must be one.
+	const drawn = await page
+		.locator("[data-kit-state], [data-gallery-state]")
+		.evaluateAll((els) =>
+			els.map(
+				(e) =>
+					(e as HTMLElement).dataset.kitState ??
+					(e as HTMLElement).dataset.galleryState ??
+					"",
+			),
+		);
+	expect({
+		drawnNotRead: [...new Set(drawn)].filter((id) => !ids.includes(id)),
+		readNotDrawn: ids.filter((id) => !drawn.includes(id)),
+	}).toEqual({ drawnNotRead: [], readNotDrawn: [] });
 	if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 	for (const id of ids) {
 		const box = stateBox(page, id);
-		await box.scrollIntoViewIfNeeded();
+		await box.scrollIntoViewIfNeeded({ timeout: 10_000 });
 		await expect.soft(box).toMatchAriaSnapshot({ name: `${id}.aria.yml` });
 		if (SHOTS)
 			await box.screenshot({

@@ -41,6 +41,7 @@ import {
 import { ContextTable } from "@/components/thread/session/ContextMeter";
 import { CommandChip } from "@/components/ui/command-chip";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const noop = () => undefined;
 
@@ -188,7 +189,7 @@ function Blocks() {
 					<ul className="m-0 list-none p-0">
 						<ArtifactCard
 							artifact={{
-								id: "a1",
+								id: fixtureId("a1"),
 								title: "Pool usage",
 								html: "<h1>Pool usage</h1><p>5 of 5 busy</p>",
 								at: "2026-11-13T09:40:00Z",

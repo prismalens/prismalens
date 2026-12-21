@@ -432,17 +432,23 @@ function factGuard(
 }
 
 const CONTRACTS = "../@prismalens/contracts/src/contracts";
-/** `ns.proc[.sub]`: the router maps ns to a contract file, which declares each later segment as a key. */
+/** `ns.proc[.sub]`: the router maps ns to a contract object, whose own block declares each later segment. */
 function contractProblem(path: string): string | null {
 	const [ns = "", ...rest] = path.split(".");
 	const index = read(`${CONTRACTS}/index.ts`) ?? "";
 	const name = index.match(new RegExp(`^\\t${ns}: (\\w+),$`, "m"))?.[1];
 	if (!name) return "names no contract in the router";
+	// One file may hold several contracts, imported together: read only this one's object.
 	const file = index.match(
-		new RegExp(`import \\{ ${name} \\} from "\\./([\\w-]+)\\.js"`),
+		new RegExp(
+			`import \\{[^}]*\\b${name}\\b[^}]*\\} from "\\./([\\w-]+)\\.js"`,
+		),
 	)?.[1];
 	const text = file ? (read(`${CONTRACTS}/${file}.ts`) ?? "") : "";
-	return rest.every((seg) => new RegExp(`^\\s+${seg}:`, "m").test(text))
+	const start = text.indexOf(`export const ${name} = {`);
+	const end = text.indexOf("\nexport const ", start + 1);
+	const own = start < 0 ? "" : text.slice(start, end < 0 ? undefined : end);
+	return rest.every((seg) => new RegExp(`^\\s+${seg}:`, "m").test(own))
 		? null
 		: `is not a procedure of the ${ns} contract`;
 }

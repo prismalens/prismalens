@@ -51,6 +51,7 @@ import { ThreadSidePanel } from "@/components/thread/panel/ThreadSidePanel";
 import { startedCount } from "@/components/thread/panel/thread-details";
 import { levelModeId } from "@/lib/access-levels";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 import { GALLERY_HARNESS } from "./gallery.app";
 import { browserGallery } from "./gallery.browser";
 
@@ -117,7 +118,7 @@ const WATCHES: PrWatch[] = [
 
 const LINKS: ThreadLinks = {
 	startedBy: {
-		id: "t0",
+		id: fixtureId("t0"),
 		title: "Checkout 502s after deploy",
 		link: "/threads/t0",
 		state: "running",

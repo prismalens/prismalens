@@ -45,6 +45,7 @@ import type { DetailsCtx } from "@/components/thread/panel/details.actions";
 import type { GitAction } from "@/components/thread/panel/git-action";
 import { Button } from "@/components/ui/button";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const noop = () => undefined;
 const THREAD_BOX = DETAILS_LAYOUT.thread;
@@ -1110,7 +1111,7 @@ function TabsDemo() {
 
 const ASIDES: AsideEntry[] = [
 	{
-		id: "a1",
+		id: fixtureId("a1"),
 		question: "What does DB_POOL_SIZE default to?",
 		state: "done",
 		answer: <p>50, set in config/checkout.yaml; v2.14.1 overrides it to 5.</p>,

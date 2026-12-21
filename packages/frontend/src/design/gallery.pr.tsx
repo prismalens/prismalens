@@ -37,12 +37,13 @@ import {
 import { checkFixMessage } from "@/components/thread/panel/pr-fix";
 import { ThreadPrChip } from "@/components/thread/ThreadPrChip";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const SHA = "9f3c2ab71d0e4c55b8a1e2f3d4c5b6a798e0f1a2";
 
 /** A PR with failing, running and passing checks and an open review thread (#1101 category 15). */
 export const FIXTURE_PR: PullRequestView = {
-	id: "pr-1101",
+	id: fixtureId("pr-1101"),
 	url: "https://example.com/acme/shop/pull/412",
 	host: "github",
 	can: { rerunCheck: true },
@@ -417,7 +418,7 @@ const PREVIEW: FixPreview = {
 };
 
 const LINK = {
-	id: "t-fix",
+	id: fixtureId("t-fix"),
 	title: "Fix unit tests on PR #412",
 	link: "/threads/t-fix",
 	state: "running" as const,

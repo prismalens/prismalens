@@ -91,10 +91,11 @@ describe("the four fact fields on surface, area and block entries", () => {
 		const c = ctx([
 			surface("a.card", {
 				...FULL,
-				data: ["threads.feed", "attention.away", "threads.nope", "nothing.here", "src/lib/thread-list.ts#threadList", "src/lib/thread-list.ts#nope", "src/gone.ts#x"],
+				data: ["threads.feed", "attention.away", "drafts.get", "references.search", "references.get", "threads.nope", "nothing.here", "src/lib/thread-list.ts#threadList", "src/lib/thread-list.ts#nope", "src/gone.ts#x"],
 			}),
 		]);
 		expect(factsData.check(c)).toEqual([
+			'surface "a.card" data "references.get" is not a procedure of the references contract',
 			'surface "a.card" data "threads.nope" is not a procedure of the threads contract',
 			'surface "a.card" data "nothing.here" names no contract in the router',
 			'surface "a.card" data "src/lib/thread-list.ts#nope": src/lib/thread-list.ts does not export nope',

@@ -38,6 +38,7 @@ import type {
 } from "@/components/thread/find/use-thread-find";
 import { ContextMeter } from "@/components/thread/session/ContextMeter";
 import type { GallerySection } from "./gallery";
+import { fixtureId } from "./gallery";
 
 const THREAD = "00000000-0000-4000-8000-000000000001";
 const noop = () => {};
@@ -997,9 +998,13 @@ export const composerGallery: GallerySection[] = [
 			<div className="max-w-[520px] rounded-pool bg-surface-2">
 				<QuotePicker
 					threads={[
-						{ id: "t1", title: "Checkout p99 after deploy", kind: "chat" },
-						{ id: "t2", title: "Pool size review", kind: "report" },
-						{ id: "t3", title: "Payments 502s", kind: "chat" },
+						{
+							id: fixtureId("t1"),
+							title: "Checkout p99 after deploy",
+							kind: "chat",
+						},
+						{ id: fixtureId("t2"), title: "Pool size review", kind: "report" },
+						{ id: fixtureId("t3"), title: "Payments 502s", kind: "chat" },
 					]}
 					loading={false}
 					query=""
