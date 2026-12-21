@@ -4,6 +4,7 @@
 /** Which repositories a project's folder holds, on real git, and where their worktrees go. */
 import { execFileSync } from "node:child_process";
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -100,6 +101,31 @@ describe("scanFolder", () => {
 		},
 	);
 
+	it("finds a repository whose separate git directory sits under a folder named modules", async () => {
+		const root = folder("separate");
+		const store = folder("data", "modules");
+		const api = folder("separate", "api");
+		git(api, "init", "-q", `--separate-git-dir=${join(store, "api.git")}`);
+		expect(await gitFolder(api)).toEqual({ kind: "repository", gitDir: realpathSync.native(join(store, "api.git")) });
+		expect(paths(await scanFolder(root))).toEqual([api]);
+	});
+
+	// chmod does not stop a read on Windows, so there is no denied folder to set up there.
+	it.skipIf(process.platform === "win32")(
+		"answers incomplete when a repository two folders down cannot be searched",
+		async () => {
+			const root = folder("unsearchable");
+			const locked = repo("unsearchable", "group", "repo");
+			chmodSync(locked, 0o600);
+			try {
+				const scan = await scanFolder(root);
+				expect(scan).toEqual({ root: "here", found: [], complete: false });
+			} finally {
+				chmodSync(locked, 0o755);
+			}
+		},
+	);
+
 	it("says a folder that is not there is gone", async () => {
 		expect(await scanFolder(join(tmp, "nowhere"))).toEqual({ root: "gone", found: [], complete: true });
 	});
@@ -115,6 +141,7 @@ describe("destinationFor", () => {
 		["numbered past every taken one", null, "/x/api", ["api", "Api-2"], "api-3"],
 		["not holding a taken one", null, "/x/a", ["A/api"], "a-2"],
 		["not inside a taken one", "a/api", "/x/a/api", ["A"], "api"],
+		["no trailing dot left by the length cut", null, `/x/${"a".repeat(79)}.b`, [], "a".repeat(79)],
 	] as const)("%s", (_, rel, path, taken, expected) => {
 		expect(destinationFor(rel, path, taken)).toBe(expected);
 	});

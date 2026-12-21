@@ -66,12 +66,23 @@ async function readGitFolder(path: string): Promise<GitFolder> {
 			kind: "worktree",
 			gitDir: await realpath(resolve(gitDir, common.trim())),
 		};
-	if (/[\\/]modules[\\/]/.test(gitDir)) return { kind: "submodule" };
+	// git keeps a submodule's directory under its superproject's `.git/modules`.
+	if (/[\\/]\.git[\\/]modules[\\/]/.test(gitDir)) return { kind: "submodule" };
 	return { kind: "repository", gitDir: await realpath(gitDir) };
 }
 
+/** `.git` reads still running, answered or not: each holds a slot until it settles (#1020). */
+let outstanding = 0;
+const MAX_READS = 2;
+export const outstandingGitReads = () => outstanding;
+
 export function gitFolder(path: string, ms = 3000): Promise<GitFolder> {
-	return within(readGitFolder(path), ms).catch(() => ({ kind: "unknown" }));
+	if (outstanding >= MAX_READS) return Promise.resolve({ kind: "unknown" });
+	outstanding++;
+	const read = readGitFolder(path).finally(() => {
+		outstanding--;
+	});
+	return within(read, ms).catch(() => ({ kind: "unknown" }));
 }
 
 export interface FoundRepository {
@@ -162,8 +173,8 @@ function segment(name: string): string {
 	)
 		.join("")
 		.replace(/^\.+/, "")
-		.replace(/[. ]+$/, "")
-		.slice(0, 80);
+		.slice(0, 80)
+		.replace(/[. ]+$/, "");
 	if (!safe) return "repo";
 	return /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(safe) ? `_${safe}` : safe;
 }

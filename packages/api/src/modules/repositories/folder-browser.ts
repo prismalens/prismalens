@@ -59,6 +59,9 @@ async function hasGit(dir: string, b: Budget): Promise<boolean> {
 		return st.isDirectory() || st.isFile();
 	} catch (e) {
 		if (e instanceof ReadTimeout || e instanceof Busy) throw e;
+		// A folder that cannot be searched may hold a repository: the listing is then partial.
+		const code = (e as NodeJS.ErrnoException).code;
+		if (code === "EACCES" || code === "EPERM") throw e;
 		return false;
 	}
 }
