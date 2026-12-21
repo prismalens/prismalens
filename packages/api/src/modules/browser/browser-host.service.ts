@@ -181,6 +181,8 @@ export class BrowserHostService
 {
 	private engine: Engine | null = null;
 	private starting: Promise<Engine | null> | null = null;
+	private settingsQueue: Promise<unknown> = Promise.resolve();
+	private clearing: Promise<{ desktop: boolean; web: boolean }> | null = null;
 	private engineName: string | null = null;
 	private missing = false;
 	/** Why the last start failed; a timeout means the engine is there but slow (#1238). */
@@ -221,7 +223,16 @@ export class BrowserHostService
 		}
 	}
 
-	async setSettings(change: BrowserSettingsChange): Promise<BrowserSettings> {
+	setSettings(change: BrowserSettingsChange): Promise<BrowserSettings> {
+		// One at a time: each change merges into what the one before it wrote.
+		const done = this.settingsQueue.then(() => this.writeSettings(change));
+		this.settingsQueue = done.catch(() => {});
+		return done;
+	}
+
+	private async writeSettings(
+		change: BrowserSettingsChange,
+	): Promise<BrowserSettings> {
 		const next = BrowserSettingsSchema.parse({
 			...(await this.settings()),
 			...change,
@@ -278,7 +289,8 @@ export class BrowserHostService
 			engine.context.on("page", (page) => this.adoptPopup(page));
 			engine.context.on("close", () => {
 				if (this.engine === engine) this.engine = null;
-				for (const tab of [...this.tabs.values()]) this.dropTab(tab);
+				for (const tab of [...this.tabs.values()])
+					if (!tab.guest) this.dropTab(tab);
 			});
 			// A persistent context opens with one blank page; it belongs to no thread.
 			for (const p of engine.context.pages())
@@ -306,7 +318,15 @@ export class BrowserHostService
 	}
 
 	/** Signs out of both browsers; true only for the ones it did clear. */
-	async clear(): Promise<{ desktop: boolean; web: boolean }> {
+	/** A clear asked for while one runs shares its answer. */
+	clear(): Promise<{ desktop: boolean; web: boolean }> {
+		this.clearing ??= this.clearBoth().finally(() => {
+			this.clearing = null;
+		});
+		return this.clearing;
+	}
+
+	private async clearBoth(): Promise<{ desktop: boolean; web: boolean }> {
 		this.handAllToUser();
 		for (const tab of [...this.tabs.values()])
 			if (tab.guest) await this.closeTab(tab);
@@ -403,6 +423,14 @@ export class BrowserHostService
 		liveChanges.noteTopic("browser");
 	}
 
+	private overCap(threadId: string): boolean {
+		return (
+			this.tabs.size > BROWSER_TABS_PER_HOST ||
+			[...this.tabs.values()].filter((t) => t.threadId === threadId).length >
+				BROWSER_TABS_PER_THREAD
+		);
+	}
+
 	private capRefusal(threadId: string): string | null {
 		if (this.tabs.size >= BROWSER_TABS_PER_HOST)
 			return `The browser has ${BROWSER_TABS_PER_HOST} tabs open, its limit.`;
@@ -453,8 +481,12 @@ export class BrowserHostService
 		if (this.capRefusal(parent.threadId)) return;
 		const tab = await this.blank(parent.threadId, parent.owner);
 		if (!tab) return;
-		if (parent.owner === "agent") this.current.set(tab.threadId, tab.id);
-		else if (parent.listeners.size) this.askToShow(tab);
+		// Another popup may have taken the last place while this one opened.
+		if (this.overCap(tab.threadId)) return void this.closeTab(tab);
+		if (parent.owner === "agent") {
+			this.current.set(tab.threadId, tab.id);
+			this.use(tab);
+		} else if (parent.listeners.size) this.askToShow(tab);
 		void this.goByUser(tab, url);
 	}
 

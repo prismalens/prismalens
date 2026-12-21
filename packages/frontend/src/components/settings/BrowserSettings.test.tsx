@@ -132,6 +132,7 @@ describe("Settings, Browser", () => {
 		await render();
 		expect(by("agent-browser")?.disabled).toBe(true);
 		expect(by("browser-clear")?.disabled).toBe(true);
+		expect(by("browser-links")?.disabled).toBe(true);
 		const rows = [
 			...document.querySelectorAll('[data-testid="host-only"]'),
 		].map((why) => {

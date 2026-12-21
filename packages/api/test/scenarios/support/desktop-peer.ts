@@ -119,6 +119,12 @@ export class DesktopPeer {
 		this.tell({ type: "human-input", tab });
 	}
 
+	/** The page opens a window, as `window.open` or a link with a target. */
+	opensPopup(tab: string, url: string): void {
+		this.must(tab);
+		this.tell({ type: "popup", tab, url });
+	}
+
 	/** The guest is gone: its window reloaded or its page crashed. */
 	async lose(tab: string): Promise<void> {
 		const held = this.must(tab);

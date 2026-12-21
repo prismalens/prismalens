@@ -83,6 +83,7 @@ export class DesktopBrowser implements OnModuleDestroy {
 	private window = false;
 	private readonly held = new Map<string, Held>();
 	private clearing: ((ok: boolean) => void) | null = null;
+	private clearAnswer: Promise<boolean> | null = null;
 	private readonly channel: DesktopChannel | null;
 	private readonly off: (() => void) | undefined;
 	private serial = 0;
@@ -235,15 +236,21 @@ export class DesktopBrowser implements OnModuleDestroy {
 	}
 
 	/** Signs the desktop's browser out of every site; false when it did not. */
-	async clear(): Promise<boolean> {
-		if (!this.channel) return false;
-		const answer = new Promise<boolean>((resolve) => {
-			const timer = clock.setTimeout(() => resolve(false), CLEAR_MS);
-			this.clearing = (ok) => {
+	clear(): Promise<boolean> {
+		if (!this.channel) return Promise.resolve(false);
+		// A clear asked for while one runs shares its answer.
+		if (this.clearAnswer) return this.clearAnswer;
+		this.clearAnswer = new Promise<boolean>((resolve) => {
+			const settle = (ok: boolean) => {
 				clock.clearTimeout(timer);
+				this.clearing = null;
+				this.clearAnswer = null;
 				resolve(ok);
 			};
+			const timer = clock.setTimeout(() => settle(false), CLEAR_MS);
+			this.clearing = settle;
 		});
+		const answer = this.clearAnswer;
 		this.channel.send({ type: "clear" });
 		return answer;
 	}

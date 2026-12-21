@@ -186,6 +186,10 @@ try {
 	await start();
 	let tab = await open();
 	await shows("Sign in");
+	assert.equal(
+		(await api("POST", `/${tab}/control`, { to: "agent" })).owner,
+		"agent",
+	);
 	await read("document.getElementById('name').focus()");
 	await control.call({ op: "browser-type", text: NAME });
 	await until(
@@ -194,6 +198,12 @@ try {
 		10_000,
 	);
 	console.log("ok: typed keys reach the page");
+	await until(
+		async () => (await owner()) === "human",
+		"typing alone to take control",
+		10_000,
+	);
+	console.log("ok: typing alone took control");
 
 	assert.equal(
 		(await api("POST", `/${tab}/control`, { to: "agent" })).owner,

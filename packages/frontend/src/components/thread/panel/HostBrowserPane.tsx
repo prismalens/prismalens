@@ -113,7 +113,8 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 	const tabs = status.data?.tabs ?? [];
 	const [picked, setPicked] = useState<string | null>(null);
 	const agentTab = status.data?.agentTab ?? null;
-	useEffect(() => onBrowserPick(threadId, setPicked), [threadId]);
+	const [asked, setAsked] = useState<string | null>(null);
+	useEffect(() => onBrowserPick(threadId, setAsked), [threadId]);
 	// The pane follows the agent to the tab it switches to, until the user picks another.
 	const [followed, setFollowed] = useState(agentTab);
 	// An address being typed belongs to the tab it was started on.
@@ -121,6 +122,10 @@ export function HostBrowserPane({ threadId }: { threadId: string }) {
 	if (agentTab !== followed && !typing) {
 		setFollowed(agentTab);
 		if (agentTab) setPicked(agentTab);
+	}
+	if (asked && !typing) {
+		setAsked(null);
+		setPicked(asked);
 	}
 	const current =
 		tabs.find((t) => t.id === picked) ?? tabs[tabs.length - 1] ?? null;
@@ -639,7 +644,13 @@ export function LiveView({
 						{notice}
 					</p>
 					{slot &&
-						[LEAVE_HINT, tabNotice(live, false)].map(
+						[
+							...new Set([
+								LEAVE_HINT,
+								tabNotice(live, false),
+								tabNotice(live, true),
+							]),
+						].map(
 							(words) =>
 								words && (
 									<span

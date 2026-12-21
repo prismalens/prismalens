@@ -502,7 +502,8 @@ export class CdpRelay {
 				return pressed;
 			} finally {
 				clearTimeout(timer);
-				const back = await this.host.restore();
+				// A click in the page meanwhile ends the gap: the person wants the focus there.
+				const back = this.gap === gap && (await this.host.restore());
 				stop();
 				const keep = back && this.gap === gap;
 				this.gap = null;
@@ -571,6 +572,7 @@ export class CdpRelay {
 	private takeover(): void {
 		if (this.owner !== "agent") return;
 		this.owner = "human";
+		this.gap = null;
 		this.releaseLater();
 		this.out.humanInput();
 	}

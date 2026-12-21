@@ -318,10 +318,10 @@ async function main() {
 	);
 	await acts("panel open");
 	win.minimize();
-	await until(() => win.isMinimized());
+	check("the window minimises", await until(() => win.isMinimized()));
 	await acts("minimised");
 	win.restore();
-	await until(() => !win.isMinimized());
+	check("the window restores", await until(() => !win.isMinimized()));
 	win.close();
 	await until(() => !win.isVisible());
 	check(

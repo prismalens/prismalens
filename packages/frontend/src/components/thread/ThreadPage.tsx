@@ -1067,6 +1067,7 @@ export function ThreadPage({ id }: { id: string }) {
 	const threadPath = `/threads/${id}`;
 	const showBrowser = useCallback(() => {
 		setBrowserOpened(true);
+		setSubagentId(null);
 		openPanel({ panel: "browser" });
 	}, [openPanel]);
 	const links = useMemo(

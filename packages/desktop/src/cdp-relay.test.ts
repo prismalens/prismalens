@@ -43,7 +43,9 @@ async function open(owner: BrowserOwner = "agent") {
 			log.push(
 				method.startsWith("Input.")
 					? `${method} ${params.type ?? params.text}`
-					: method,
+					: method === "Runtime.evaluate"
+						? `${method} ${params.expression}`
+						: method,
 			);
 			// Electron reports debugger mouse input to the guest before the call resolves.
 			if (method === "Input.dispatchMouseEvent") {
@@ -421,6 +423,20 @@ describe("keys the person types while an agent's press has the focus", () => {
 		expect(app.take).toBeNull();
 	});
 
+	it("end when the person clicks the page: focus stays there, so later keys reach it", async () => {
+		const { host, app, mouseEvent, keyEvent, prevented, release, out } =
+			await pressing(true);
+		app.take?.(key("a"));
+		mouseEvent("mouseDown", 300, 400);
+		keyEvent(key("b"));
+		await release();
+		expect(out.humanInput).toHaveBeenCalledTimes(1);
+		expect(prevented).not.toHaveBeenCalled();
+		expect(host.restore).not.toHaveBeenCalled();
+		expect(host.replay).not.toHaveBeenCalled();
+		expect(app.take).toBeNull();
+	});
+
 	it("from the app page and the guest replay in the order they were typed", async () => {
 		const { host, app, keyEvent, release } = await pressing(true);
 		app.take?.(key("a"));
@@ -445,7 +461,9 @@ it("selects all in a page without focus by running script in it, after the key",
 		modifiers: 4,
 		commands: ["selectAll"],
 	});
-	expect(sent()).toEqual(["key rawKeyDown a", "Runtime.evaluate"]);
+	const [key, script] = sent();
+	expect(key).toBe("key rawKeyDown a");
+	expect(script).toContain('d.execCommand("selectAll")');
 });
 
 describe("messages past 64 MiB", () => {

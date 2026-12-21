@@ -171,7 +171,9 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 
 	describe("The same calls have the same outcomes (#1411)", () => {
 		it(`Then the agent's tab is held by the ${engine} engine`, () => {
-			const [tab] = host().threadTabs(thread);
+			const tabs = host().threadTabs(thread);
+			expect(tabs.map((t) => t.id)).toStrictEqual(["t1"]);
+			const [tab] = tabs;
 			expect(tab?.guest).toStrictEqual(
 				peer ? { temporary: null, refused: null, login: false, slot: [...peer.tabs.keys()][0] } : undefined,
 			);
@@ -185,7 +187,7 @@ describe.each(["streamed", "desktop"] as const)("On the %s engine", (engine) => 
 			expect(ran.result).toBe('"Deploy note"');
 		});
 
-		it("When a viewer watches a 900x640 tab, Then the first and the repainted frame are 900x640", async () => {
+		it("When a viewer watches a 900x640 tab, Then the first frame and those after the page changes are 900x640", async () => {
 			const id = `${engine}-frames`;
 			const tab = await openTab(id);
 			await host().resize(id, tab, PEER_SIZE);

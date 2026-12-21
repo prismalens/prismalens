@@ -15,6 +15,7 @@ import type { BrowserView } from "@/lib/api/hooks/use-browser-orpc";
 import { LEAVE_HINT } from "@/lib/desktop";
 import { setHeldGuests } from "@/lib/guest-slots";
 import { HostBrowserPane, LiveView } from "./HostBrowserPane";
+import { pickBrowserTab } from "./thread-browser";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -958,6 +959,18 @@ describe("what a tab says beside its page (#1411)", () => {
 		expect(find("browser-notice")?.textContent).toBe(LEAVE_HINT);
 	});
 
+	it("keeps the room of a refused address's notice with its way out, before the page has the keys", async () => {
+		await render(guest({ refused: "mailto:a@example.com" }), false);
+		const room = [
+			...(find("browser-notice")?.parentElement?.querySelectorAll(
+				'span[aria-hidden="true"].invisible',
+			) ?? []),
+		].map((s) => s.textContent);
+		expect(room).toContain(
+			`Not opened: mailto:a@example.com. PrismaLens opens only http and https pages here. ${LEAVE_HINT}`,
+		);
+	});
+
 	it.each([
 		{
 			of: "a temporary profile",
@@ -1057,6 +1070,17 @@ describe("an address being typed while the agent switches tabs (#1411)", () => {
 			[{ tab: "t1", to: "typed.example.com" }],
 		]);
 		expect(mockOpenMutate.mock.calls).toEqual([]);
+	});
+
+	it("stays on the tab when the agent asks to show another, and shows it once the edit ends", async () => {
+		await typeThenAgentMoves();
+		await act(async () => pickBrowserTab("th-1", "t2"));
+		await act(async () => field().form?.requestSubmit());
+		expect(mockNavigateMutate.mock.calls).toEqual([
+			[{ tab: "t1", to: "typed.example.com" }],
+		]);
+		await act(async () => field().blur());
+		expect(shown()).toBe("browser-tab-t2");
 	});
 
 	it("follows the agent once the edit ends", async () => {

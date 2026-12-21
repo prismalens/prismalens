@@ -184,6 +184,8 @@ jobs:
 
       - name: Type, paste, hand over and stay signed in, in the packed app's browser tab
         run: |
+          # A budget-recovery rebuild of an older tag has no such smoke.
+          [ -f packages/desktop/scripts/smoke-browser.mjs ] || { echo "No browser smoke in this revision"; exit 0; }
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run --auto-servernum node packages/desktop/scripts/smoke-browser.mjs
           else

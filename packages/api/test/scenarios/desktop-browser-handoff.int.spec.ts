@@ -212,6 +212,64 @@ describe("A later turn of the thread uses the tabs it left open (#1411)", () => 
 		expect(uses(theirs.slot as string)).toStrictEqual([]);
 		await end();
 	}, 150_000);
+
+	it("Given a turn in progress, When the agent's page opens a popup, Then the popup is in use too", async () => {
+		const id = await idleThread();
+		const { slot } = await open(id);
+		const end = await heldTurn(id);
+		await eventually(async () => uses(slot as string), (u) => u.length > 0, "the tab to be in use");
+		peer.opensPopup(slot as string, `${base}/blank`);
+		const popup = await eventually(
+			async () => host.threadTabs(id).find((t) => t.guest && t.guest.slot !== slot)?.guest?.slot,
+			(s) => s !== undefined,
+			"the popup to open",
+		);
+		await eventually(async () => uses(popup as string), (u) => u.length > 0, "the popup to be in use");
+		expect(uses(popup as string)).toStrictEqual([true]);
+		await end();
+	}, 150_000);
+});
+
+describe("Tabs past the thread's limit (#1411)", () => {
+	it("Given 7 tabs, When the page opens two popups at once, Then only one opens", async () => {
+		const id = "popups";
+		const { slot } = await open(id);
+		for (let i = 0; i < 6; i++) await open(id);
+		peer.opensPopup(slot as string, `${base}/blank`);
+		peer.opensPopup(slot as string, `${base}/blank`);
+		await eventually(async () => host.threadTabs(id).length, (n) => n >= 8, "a popup to open");
+		await new Promise((r) => setTimeout(r, 1_000));
+		expect(host.threadTabs(id)).toHaveLength(8);
+		for (const t of host.threadTabs(id)) await tool(id, { tool: "pl_browser_tabs", action: "close", tab: t.id });
+	});
+});
+
+describe("The host's own engine closing (#1411)", () => {
+	it("When it closes, Then the desktop's tabs stay open", async () => {
+		const id = "engine-close";
+		const { tab } = await open(id);
+		peer.setWindow(false);
+		await heard();
+		await open(id);
+		peer.setWindow(true);
+		await heard();
+		const engine = (host as unknown as { engine: { context: { close(): Promise<void> } } | null }).engine;
+		await engine?.context.close();
+		await heard();
+		expect(host.threadTabs(id).map((t) => t.id)).toStrictEqual([tab]);
+	});
+});
+
+describe("Browser settings changed at once (#1411)", () => {
+	it("When two changes arrive together, Then both are kept", async () => {
+		const before = await host.settings();
+		try {
+			await Promise.all([host.setSettings({ links: "thread" }), host.setSettings({ agentBrowser: false })]);
+			expect(await host.settings()).toMatchObject({ links: "thread", agentBrowser: false });
+		} finally {
+			await host.setSettings(before);
+		}
+	});
 });
 
 describe("A desktop window that cannot hold a tab (#1411)", () => {
@@ -299,6 +357,13 @@ describe("Clear signs out of both browsers (#1411)", () => {
 		peer.setWindow(true);
 		await heard();
 		expect(await read(id, "document.cookie")).toBe('""');
+	});
+
+	it("When two clears run at once, Then both hear the desktop's answer", async () => {
+		expect(await Promise.all([host.clear(), host.clear()])).toStrictEqual([
+			{ desktop: true, web: true },
+			{ desktop: true, web: true },
+		]);
 	});
 
 	it("When the desktop does not clear, Then the result names only the web browser", async () => {

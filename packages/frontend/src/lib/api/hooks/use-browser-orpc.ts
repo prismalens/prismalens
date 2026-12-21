@@ -17,19 +17,21 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { getErrorMessage } from "@/lib/get-error-message";
+import { useLiveRefreshInterval } from "../live-refresh";
 import { client, orpc } from "../orpc-client";
 
 /**
  * The engine and this thread's tabs in the host browser (#1061), polled while the pane shows.
- * `live`: the change stream alone refreshes it, for a mark that stays mounted.
+ * `live`: the change stream refreshes it, or a slow poll while that is down, for a mark that stays mounted.
  */
 export function useBrowserStatus(
 	threadId: string,
 	{ live = false }: { live?: boolean } = {},
 ) {
+	const liveInterval = useLiveRefreshInterval();
 	return useQuery({
 		...orpc.browser.status.queryOptions({ input: { id: threadId } }),
-		refetchInterval: live ? false : 3_000,
+		refetchInterval: live ? liveInterval : 3_000,
 	});
 }
 
