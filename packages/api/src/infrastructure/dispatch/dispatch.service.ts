@@ -3116,11 +3116,18 @@ export class DispatchService
 
 	/** Whether the run's last claim sent a prompt; with no claim on record it counts as sent. */
 	private async promptSent(id: string): Promise<boolean> {
-		const job = await this.prisma.job.findUnique({
-			where: { investigationId: id },
-			select: { claimedAt: true },
-		});
-		if (!job?.claimedAt) return true;
+		const [job, inv] = await Promise.all([
+			this.prisma.job.findUnique({
+				where: { investigationId: id },
+				select: { claimedAt: true },
+			}),
+			this.prisma.investigation.findUnique({
+				where: { id },
+				select: { eventsLost: true },
+			}),
+		]);
+		// Lost events may include its turn_input: a warned continuation is safe, a bare resend may repeat it.
+		if (!job?.claimedAt || inv?.eventsLost) return true;
 		return (
 			(await this.prisma.investigationEvent.count({
 				where: {

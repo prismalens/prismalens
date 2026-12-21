@@ -291,6 +291,26 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 		expect(sent[0]).not.toContain("sign-in expired");
 	});
 
+	it("a follow-up refused at reopen on a thread that lost events resumes with the sign-in warning, since its send cannot be ruled out", async () => {
+		const first = await completedThread("echo");
+		const text = `Check the reopen PL-REOPEN-LOST-${Date.now()}`;
+		setFakeOpenError({ code: -32000, message: "Authentication required" }, pl.fakeState);
+		await pl.api(`${threadPath(first.id)}/messages`, { method: "POST", body: { text } });
+		const cut = await eventually(() => row(first.id), (r) => settled(r), "the reopen to be refused", 25_000);
+		expect(cut.cutCause).toBe("sign_in");
+		await (await pl.prisma()).investigation.update({ where: { id: first.id }, data: { eventsLost: 3 } });
+
+		setFakeOpenError(null, pl.fakeState);
+		const res = await pl.fetchAs("POST", `${threadPath(first.id)}/resume`, { turnId: cut.cutTurnId });
+		expect(res.status).toBe(200);
+		await eventually(() => row(first.id), (r) => !["pending", "running"].includes(r.status) && r.liveTurn === null, "the resumed turn to settle", 25_000);
+
+		const sent = sessionPrompts(first.acpSessionId ?? "").filter((p) => p.includes(text));
+		expect(sent).toHaveLength(1);
+		expect(sent[0]).toContain(SIGN_IN_NOTE);
+		expect(sent[0]).toContain(CONFIRM_NOTE);
+	});
+
 	it("an agent on an API key that answers -32000 Authentication required mid-turn is blocked as key_rejected, with no cut and no run_interrupted event", async () => {
 		const key = HARNESS_REGISTRY.opencode.providerKeys[0];
 		if (!key) throw new Error("OpenCode has no provider key");
