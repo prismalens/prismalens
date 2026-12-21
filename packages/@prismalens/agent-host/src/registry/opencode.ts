@@ -115,7 +115,12 @@ function meets(a: string, b: string): boolean {
  * `own`, whose first rule is the catch-all, then `project`'s rules, the last match winning. A project
  * can only tighten: its allow gives back our own answer, where an earlier rule of its had changed it.
  */
-function tightened(own: readonly Rule[], project: readonly Rule[]): Rule[] {
+function tightened(
+	own: readonly Rule[],
+	project: readonly Rule[],
+	/** The patterns a given-back catch-all rule goes in under. */
+	narrow: (pattern: string) => string[] = (p) => [p],
+): Rule[] {
 	const out = [...own];
 	let changed = false;
 	const denies: string[] = [];
@@ -146,13 +151,23 @@ function tightened(own: readonly Rule[], project: readonly Rule[]): Rule[] {
 					const undone = denies.filter((d) => meets(d, mine));
 					for (const d of undone) again.add(d);
 				}
-				out.push([on, asks && meets(on, pattern) ? "ask" : answer]);
+				const given = asks && meets(on, pattern) ? "ask" : answer;
+				for (const spelled of i === 0 ? narrow(on) : [on])
+					out.push([spelled, given]);
 			});
 			for (const d of again) out.push([d, "deny"]);
 		}
 		changed ||= action === "deny" || action === "ask";
 	}
 	return out;
+}
+
+/** `pattern` narrowed to MCP names: one of its "*" must span the "_" (`read*` gives `read*_*`). */
+function mcpOnly(pattern: string): string[] {
+	if (pattern.includes("_")) return [pattern];
+	return [...pattern.matchAll(/\*/g)].map(
+		({ index }) => `${pattern.slice(0, index)}*_*${pattern.slice(index + 1)}`,
+	);
 }
 
 /** Sets `key` after every other key of `map`. */
@@ -190,7 +205,7 @@ function mcpRules(
 		own.push([`${gateway.replace(/[^a-zA-Z0-9_-]/g, "_")}_*`, "allow"]);
 	own.push(...listed.slice(at + 1).filter(([key]) => key !== "*"));
 
-	const out = tightened(own, named(project));
+	const out = tightened(own, named(project), mcpOnly);
 	out.push(["external_directory", externalDirectory]);
 
 	// OpenCode's merge leaves a key a file already has in its old place, so each goes in under a
@@ -356,13 +371,20 @@ export function opencodePermission(
 		// An agent's rules come after the top-level ones, so one given rules gets the block again.
 		// `explore` has no MCP tools of its own, so there the top-level ask goes back to a deny.
 		const asks = opts.mcpAsks && !run.unattended;
+		// OPENCODE_PERMISSION merges last, but a key already present keeps its place: "*" goes first.
+		const env = asMap(envRules(run).permission ?? {});
+		const first = "*" in env ? { "*": env["*"] } : {};
 		const result = {
-			permission: asks ? block(everyone, permission, "ask") : permission,
+			permission: asks
+				? { ...first, ...block(everyone, permission, "ask") }
+				: permission,
 			agent,
 		};
-		for (const name of asks ? new Set(["explore", ...projectAgents]) : []) {
+		for (const name of asks ? new Set(["explore", ...ruledAgents]) : []) {
 			const own = scoped(name);
-			if (name !== "explore" && !Object.keys(own.project).length) continue;
+			const ruled =
+				Object.keys(own.project).length || Object.keys(own.user).length;
+			if (name !== "explore" && !ruled) continue;
 			const base = name === "explore" ? "deny" : "ask";
 			agent[name] = { permission: block(own, forAgent(name), base, everyone) };
 		}
@@ -377,7 +399,7 @@ export function opencodePermission(
 		};
 		// At the top for an agent this config can't name, such as one from a Markdown file.
 		guard(result.permission, forAgent(""), everyone);
-		for (const name of new Set([...names, ...projectAgents])) {
+		for (const name of new Set([...names, ...ruledAgents])) {
 			const ours = forAgent(name);
 			agent[name] ??= { permission: ours };
 			const own = scoped(name);
