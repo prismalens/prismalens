@@ -534,6 +534,7 @@ export class DispatchService
 	private readonly logger = new Logger(DispatchService.name);
 	private readonly store: PrismaJobStore;
 	private readonly dispatcher: Dispatcher;
+	private readonly turnListeners: ((threadId: string) => void)[] = [];
 	private recheckTimer: ReturnType<typeof setInterval> | undefined;
 	private leaseRetry?: ReturnType<typeof setTimeout>;
 	/** Lines another module adds to a thread's next follow-up prompt, such as its started threads' status. */
@@ -991,6 +992,9 @@ export class DispatchService
 				// A claimed job waits out a rewind of its thread before it starts (#1193 R8).
 				beforeStart: (job) =>
 					this.withAdmission(job.investigationId, async () => {}),
+				onTurn: (threadId) => {
+					for (const listener of this.turnListeners) listener(threadId);
+				},
 				onSettled: (job, outcome) => {
 					this.logger.log(`Job ${job.id} settled (${job.investigationId})`);
 					// Tracked with the listeners, so shutdown waits for its cut before the database closes.
@@ -2411,6 +2415,14 @@ export class DispatchService
 	/** Runs this process holds, until each one's terminal write is done: the job row can say cancelled sooner. */
 	runsInFlight(): number {
 		return this.dispatcher.running;
+	}
+
+	turn(threadId: string): Promise<void> | null {
+		return this.dispatcher.turn(threadId);
+	}
+
+	onTurn(listener: (threadId: string) => void): void {
+		this.turnListeners.push(listener);
 	}
 
 	workingCount(): number {

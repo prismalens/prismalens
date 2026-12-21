@@ -359,7 +359,7 @@ export const PL_TOOL_DEFS = [
 		access: "act",
 		title: "Go to a page",
 		describe: withRules(
-			`Load an http(s) URL in your current tab, or go \`back\`, \`forward\` or \`reload\`; opens a tab when you have none. Use it when the task needs a real browser, such as a dashboard the user is signed in to; the browser keeps its own PrismaLens profile. Returns the tab id, URL and title once the page has loaded. ${BROWSER_TAKEN}`,
+			`Load an http(s) URL in your current tab, or go \`back\`, \`forward\` or \`reload\`; opens a tab when you have none. A tab works the same whether or not the user sees it; pass \`show\` only when the user should look at it, and the thread's browser panel opens on it. Use it when the task needs a real browser, such as a dashboard the user is signed in to; the browser keeps its own PrismaLens profile. Returns the tab id, URL and title once the page has loaded. ${BROWSER_TAKEN}`,
 			"fetching an API or a plain file: use your own tools.",
 		),
 	}),
@@ -393,9 +393,9 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_browser_tabs",
 		access: "act",
-		title: "List, open, switch or close tabs",
+		title: "List, open, show or close tabs",
 		describe: withRules(
-			"`list` this thread's tabs, `open` a new one at `url`, `switch` your current tab to `tab`, or `close` `tab`. Use it to keep two pages side by side, and close the tabs you opened when done. Returns the tabs with id, URL, title, who has control, and which is current.",
+			"`list` this thread's tabs, `open` a new one at `url`, `switch` your current tab to `tab`, `show` `tab` to the user in the thread's browser panel, or `close` `tab`. `open` takes `show` too; without it the tab opens unseen and works the same. Use it to keep two pages side by side, and close the tabs you opened when done. Returns the tabs with id, URL, title, who has control, which is current and which the user sees; `open` and `show` say if the tab is `shown`.",
 			"moving within one tab: use pl_browser_navigate.",
 		),
 	}),

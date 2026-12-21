@@ -26,6 +26,8 @@ export const LIVE_TOPICS = [
 	"visits",
 	/** A project or service changed, from any page, the CLI or another browser. */
 	"projects",
+	/** A thread's browser tabs opened, closed, changed hands, or were asked to show (#1411). */
+	"browser",
 ] as const;
 export const LiveTopicSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(LIVE_TOPICS),

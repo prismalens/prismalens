@@ -254,21 +254,6 @@ export const agentCompactIdle = define.setting({
 	sensitivity: "read",
 });
 
-export const agentAgentBrowser = define.setting({
-	id: "agent.agentBrowser",
-	page: "organizer",
-	anchor: "agent-browser-row",
-	label: "Agents can use the browser",
-	sentence: "Its own profile; take control any time",
-	also: "browser web agent",
-	description:
-		"Agents can drive PrismaLens's built-in browser in its own profile. Its asks follow each thread's permission level.",
-	default: { value: true },
-	scope: "server",
-	store: { kind: "settings", key: "browser.agent", path: "agentBrowser" },
-	sensitivity: "read",
-});
-
 export const agentOff = define.setting({
 	id: "agent.off",
 	page: "agent",

@@ -97,6 +97,7 @@ import { PHONE, useMediaQuery } from "@/hooks/use-media-query";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { toast } from "@/hooks/use-toast";
 import { knownAccessLevel } from "@/lib/access-levels";
+import { browserLinks } from "@/lib/api/hooks/use-browser-orpc";
 import {
 	useAnswerAsk,
 	useHandoffPreview,
@@ -148,6 +149,7 @@ import { useThreadSchemasReady } from "@/lib/thread-schemas-load";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
+import { BrowserMark } from "./BrowserMark";
 import type { ComposerState } from "./Composer";
 import { ComposerStandIn } from "./ComposerStandIn";
 import { decidedForYou } from "./composer/decided";
@@ -174,6 +176,7 @@ import {
 	rememberTab,
 	shownTab,
 } from "./panel/panel-model";
+import { openBeside } from "./panel/thread-browser";
 import { detailsOf } from "./panel/thread-details";
 import { useDetailsCard } from "./panel/use-details-card";
 import { useThreadPanes } from "./panel/use-thread-panes";
@@ -336,7 +339,7 @@ const PrView = lazyPart(
 	{ now: true },
 );
 const ThreadBrowser = lazyPart(
-	() => import("../run/BrowserTab").then((m) => m.ThreadBrowser),
+	() => import("./panel/HostBrowserPane").then((m) => m.HostBrowserPane),
 	<Loading />,
 	{ now: true },
 );
@@ -1051,12 +1054,21 @@ export function ThreadPage({ id }: { id: string }) {
 			.finally(() => setRetrying(false));
 	}, [forward, interceptors, inv?.kind, run.events]);
 	const threadPath = `/threads/${id}`;
+	const showBrowser = useCallback(() => {
+		setBrowserOpened(true);
+		setSubagentId(null);
+		openPanel({ panel: "browser" });
+	}, [openPanel]);
 	const links = useMemo(
 		() => ({
 			threadId: id,
 			href: (t: Parameters<typeof hrefOf>[0]) => hrefOf(t, threadPath, prLinks),
 			open: (t: Parameters<typeof hrefOf>[0]) => {
-				const place = placeOf(t, hasDesktopBrowser(), prLinks);
+				const place = placeOf(
+					t,
+					hasDesktopBrowser() && browserLinks(queryClient),
+					prLinks,
+				);
 				switch (place.to) {
 					case "panel":
 						return openPanel(place.search);
@@ -1072,15 +1084,23 @@ export function ThreadPage({ id }: { id: string }) {
 							.querySelector(`[data-artifact-id="${CSS.escape(place.id)}"]`)
 							?.scrollIntoView({ block: "center" });
 					case "browser":
-						desktopBridge()?.browser?.open(place.href);
-						setBrowserOpened(true);
-						return openPanel({ panel: "browser" });
+						void openBeside(id, place.href);
+						return showBrowser();
 					case "tab":
 						window.open(place.href, "_blank", "noreferrer");
 				}
 			},
 		}),
-		[id, threadPath, openPanel, prLinks, navigate, openSubagent],
+		[
+			id,
+			threadPath,
+			openPanel,
+			prLinks,
+			navigate,
+			openSubagent,
+			queryClient,
+			showBrowser,
+		],
 	);
 	// Only a project's git worktree keeps Changes and Files as standing tabs; elsewhere `+` adds them.
 	const projectCode =
@@ -1301,9 +1321,6 @@ export function ThreadPage({ id }: { id: string }) {
 			</span>
 		</Hint>
 	);
-	useEffect(() => {
-		desktopBridge()?.browser?.owner(`thread:${id}`);
-	}, [id]);
 
 	/** Closes tabs from their menu; the shown one hands over to the next kept, or the panel closes. */
 	function closeTabs(ids: PanelId[]) {
@@ -1750,6 +1767,14 @@ export function ThreadPage({ id }: { id: string }) {
 						<span className="text-meta text-text-3">Stopping</span>
 					)}
 				</span>
+			)}
+			{inv && (
+				<BrowserMark
+					threadId={inv.id}
+					shown={panelOpen && [tab, splitId].includes("browser")}
+					phone={phone}
+					onShow={showBrowser}
+				/>
 			)}
 			{!phone && inv && (
 				<FollowButton threadId={inv.id} running={run.isActive} />

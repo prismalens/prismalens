@@ -40,6 +40,8 @@ const timeoutFor = (mode: CheckMode) =>
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const DESKTOP_UPDATE_CHECK = "prismalens:desktop-update-check";
+/** The desktop app's browser tabs, on the same IPC as the update check (#1411); messages in contracts. */
+export const DESKTOP_BROWSER = "prismalens:desktop-browser";
 
 /** `{checkedAt, latest, channel}` — the whole of what is kept on disk. */
 export interface UpdateCheckCache {

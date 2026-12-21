@@ -13,6 +13,9 @@ const scratch = mkdtempSync(join(tmpdir(), "pl-browser-"));
 const script = fileURLToPath(
 	new URL("./browser-isolation.mjs", import.meta.url),
 );
+const agentScript = fileURLToPath(
+	new URL("./browser-agent.mjs", import.meta.url),
+);
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 const configEntry = import.meta.resolve("@prismalens/config");
@@ -47,13 +50,13 @@ try {
 	const home = env.PRISMALENS_HOME;
 	openHome(home);
 	// One Electron at a time, each phase a full start of the app.
-	const run = (phase, userData) => {
+	const run = (phase, userData, file = script) => {
 		const child = spawnSync(
 			electron,
 			[
 				...process.argv.slice(2),
 				`--user-data-dir=${join(scratch, userData)}`,
-				script,
+				file,
 				phase,
 			],
 			{ env, stdio: "inherit" },
@@ -82,7 +85,11 @@ try {
 			throw new Error(`the crashed holder did not hold: ${holder.stderr}`);
 		return run("rewrite", "profile") && run("reread", "profile");
 	};
-	run("write", "profile") && run("read", "profile") && locked() && crashed();
+	run("write", "profile") &&
+		run("read", "profile") &&
+		locked() &&
+		crashed() &&
+		run("agent", "profile-agent", agentScript);
 } finally {
 	release?.();
 	rmSync(scratch, { recursive: true, force: true, maxRetries: 5 });

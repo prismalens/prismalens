@@ -9,6 +9,7 @@ import { useBrowserActions } from "./use-browser-orpc";
 
 const send = vi.hoisted(() => vi.fn());
 const control = vi.hoisted(() => vi.fn());
+vi.mock("../live-refresh", () => ({ useLiveRefreshInterval: () => false }));
 vi.mock("../orpc-client", () => ({
 	client: { browser: { input: send, control } },
 	orpc: { browser: { status: { key: () => [] } } },

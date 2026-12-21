@@ -16,16 +16,11 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { useOperator } from "@/hooks/use-operator";
 import {
 	useTreeSettings,
 	useUpdateTreeSettings,
 } from "@/lib/api/hooks/use-app-settings-orpc";
-import {
-	useBrowserSettings,
-	useUpdateBrowserSettings,
-} from "@/lib/api/hooks/use-browser-orpc";
 import type { SettingDef } from "@/registry/kinds/setting";
 
 export const AGENTS_START_WORD: Record<AgentsStartThreads, string> = {
@@ -138,32 +133,9 @@ export function AgentThreadsGroup() {
 						</SelectContent>
 					</Select>
 				</SettingRow>
-				<AgentBrowserRow host={host} />
 			</Pool>
 			<ThreadCapRows />
 		</SettingGroup>
-	);
-}
-
-/** Agent → "Agents can use the browser" (#1061): on by default; asks follow each thread's level. */
-function AgentBrowserRow({ host }: { host: boolean }) {
-	const { data } = useBrowserSettings();
-	const update = useUpdateBrowserSettings();
-	const s = settingOf("agent.agentBrowser");
-	return (
-		<SettingRow
-			label={<label htmlFor="agent-browser">{s.label}</label>}
-			description={host ? s.sentence : HOST_ONLY}
-			testId={s.anchor}
-		>
-			<Switch
-				id="agent-browser"
-				checked={data?.agentBrowser !== false}
-				disabled={!data || update.isPending || !host}
-				onCheckedChange={(on) => update.mutate(on)}
-				data-testid="agent-browser"
-			/>
-		</SettingRow>
 	);
 }
 

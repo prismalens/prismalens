@@ -55,6 +55,9 @@ export const SETTINGS_PAGES: Record<SettingsTab, ReturnType<typeof page>> = {
 	shortcuts: page(() =>
 		import("./ShortcutsSettings").then((m) => () => <m.ShortcutsSettings />),
 	),
+	browser: page(() =>
+		import("./BrowserSettings").then((m) => () => <m.BrowserSettings />),
+	),
 	appearance: page(() =>
 		import("./AppearanceSettings").then((m) => () => <m.AppearanceSettings />),
 	),

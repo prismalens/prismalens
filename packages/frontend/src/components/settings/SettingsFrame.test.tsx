@@ -65,6 +65,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"Appearance",
 			"Notifications",
 			"Keyboard shortcuts",
+			"Browser",
 			"Usage",
 			"Runs",
 			"Git hosts",
@@ -84,6 +85,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 			"appearance",
 			"notifications",
 			"shortcuts",
+			"browser",
 			"usage",
 			"runs",
 			"gitHosts",
@@ -95,7 +97,7 @@ describe("SETTINGS_SECTIONS (case 1)", () => {
 });
 
 describe("the folded settings list (#1101 cat 18)", () => {
-	it("lists twelve entries beside each page", () => {
+	it("lists thirteen entries beside each page", () => {
 		expect(SETTINGS_NAV.map((n) => n.label)).toEqual([
 			"General",
 			"Projects",
@@ -106,6 +108,7 @@ describe("the folded settings list (#1101 cat 18)", () => {
 			"Appearance",
 			"Shortcuts",
 			"Notifications",
+			"Browser",
 			"Usage",
 			"Git hosts",
 			"About",

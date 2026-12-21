@@ -37,10 +37,22 @@ const h = vi.hoisted(() => {
 		cookieSets: [] as Array<Record<string, unknown>>,
 		/** An `/api/*` answer the boot's fetch stub tries first; undefined falls through. */
 		answer: undefined as undefined | ((url: URL, init?: RequestInit) => Response | undefined),
+		/** What main tells the window-hiding rule about quitting. */
+		quitting: null as null | (() => boolean),
 	};
 	return state;
 });
 
+vi.mock("./browser-guest.js", async (original) => {
+	const real = await original<typeof import("./browser-guest.js")>();
+	return {
+		...real,
+		hideWhileInUse: (...[window, quitting]: Parameters<typeof real.hideWhileInUse>) => {
+			h.quitting = quitting;
+			real.hideWhileInUse(window, quitting);
+		},
+	};
+});
 vi.mock("./browser-session.js", async (original) => ({
 	...(await original<Record<string, unknown>>()),
 	// Runs before `ready` in main; the real one takes the profile lock and moves sessionData.
@@ -608,4 +620,12 @@ it("prepares the browser session once, after userData and before ready", async (
 		"prepareBrowserSession",
 		"whenReady",
 	]);
+}, 60_000);
+
+// Connect and Disconnect leave through app.quit(), which fires before-quit before any window closes.
+it("tells the window-hiding rule it is quitting as soon as a quit starts", async () => {
+	await bootWindow(LOCAL);
+	const before = h.quitting?.();
+	for (const listener of h.appOn.get("before-quit") ?? []) listener({ preventDefault: () => {} });
+	expect({ before, after: h.quitting?.() }).toEqual({ before: false, after: true });
 }, 60_000);

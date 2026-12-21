@@ -13,6 +13,7 @@ import {
 	RuntimeFields,
 } from "@/components/settings/AgentDetail";
 import { AgentProgram } from "@/components/settings/AgentProgram";
+import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
 import { DevicesTab } from "@/components/settings/DevicesTab";
 import { GitHostsSettings } from "@/components/settings/GitHostsSettings";
@@ -418,6 +419,23 @@ const USES: Use[] = [
 		route: "settings.agentSetup.removeSharedServer",
 		sends: { name: "docs" },
 		opener: () => buttonNamed("Remove"),
+	},
+	{
+		name: "settings/BrowserSettings",
+		file: "components/settings/BrowserSettings.tsx",
+		mount: () => <BrowserSettings />,
+		api: {
+			"browser.getSettings": { agentBrowser: true, links: "system" },
+			"operator.whoami": { via: "token", scopes: ["admin:access"] },
+		},
+		route: "browser.clear",
+		sends: {},
+		result: { browsers: { desktop: false, web: true } },
+		// Held until the operator read says this is the host.
+		opener: () =>
+			document.querySelector<HTMLElement>(
+				'[data-testid="browser-clear"]:not([disabled])',
+			),
 	},
 	{
 		name: "settings/DangerZoneSettings reset",

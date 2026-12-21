@@ -27,6 +27,7 @@ Read in order.
 - [06 · Agent tools](internals/06_agent-tools.md)
 - [07 · CLI and desktop](internals/07_cli-and-desktop.md)
 - [08 · Trust](internals/08_trust.md)
+- [09 · The thread's browser](internals/09_browser.md)
 
 ## Working on it
 

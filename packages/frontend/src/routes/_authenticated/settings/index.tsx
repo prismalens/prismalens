@@ -49,6 +49,10 @@ const SECTIONS: Record<SettingsTab, { title: string; intro?: string }> = {
 		intro:
 			"Remaps are kept on this instance, so every device you pair reads them.",
 	},
+	browser: {
+		title: "Browser",
+		intro: "The browser beside a thread, which you and its agent share.",
+	},
 	appearance: { title: "Appearance" },
 	agent: {
 		title: "Agents",

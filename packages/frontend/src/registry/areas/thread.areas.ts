@@ -59,6 +59,10 @@ export const browser = define.area({
 	label: "The browser pane",
 	roots: [
 		"packages/frontend/src/components/thread/panel/HostBrowserPane.tsx",
+		"packages/frontend/src/components/thread/panel/thread-browser.ts",
+		"packages/frontend/src/components/thread/BrowserMark.tsx",
+		"packages/frontend/src/components/run/BrowserGuestLayer.tsx",
+		"packages/frontend/src/lib/guest-slots.ts",
 		"packages/frontend/src/components/thread/panel/browser.actions.ts",
 		"packages/frontend/src/components/thread/panel/browser.surface.ts",
 		"packages/api/src/modules/browser",

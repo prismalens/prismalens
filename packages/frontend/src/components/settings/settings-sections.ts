@@ -16,6 +16,7 @@ export type SettingsTab =
 	| "appearance"
 	| "notifications"
 	| "shortcuts"
+	| "browser"
 	| "usage"
 	| "runs"
 	| "gitHosts"
@@ -44,6 +45,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionItem[] = [
 	{ tab: "appearance", label: "Appearance" },
 	{ tab: "notifications", label: "Notifications" },
 	{ tab: "shortcuts", label: "Keyboard shortcuts" },
+	{ tab: "browser", label: "Browser" },
 	{ tab: "usage", label: "Usage" },
 	{ tab: "runs", label: "Runs" },
 	{ tab: "gitHosts", label: "Git hosts" },
