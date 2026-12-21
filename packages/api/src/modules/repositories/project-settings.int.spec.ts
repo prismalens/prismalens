@@ -312,6 +312,23 @@ describe("repositories in a project's folder", () => {
 		expect(await prisma.composerDraft.findUnique({ where: { scope } })).toEqual(draft);
 	});
 
+	it("reads grouped once a repository besides the folder is found, and the last selection in its saved order", async () => {
+		const parent = folder("parent");
+		const id = await project(parent, true);
+		const empty = await service.scan(id);
+		expect([empty.grouped, empty.lastRoots]).toEqual([false, null]);
+		repo("parent", "web");
+		repo("parent", "api");
+		const found = await service.scan(id);
+		expect(found.grouped).toBe(true);
+		const [api, web] = found.members.map((m) => m.id);
+		await prisma.repository.update({
+			where: { id },
+			data: { lastRoots: JSON.stringify([web, api]) },
+		});
+		expect((await service.get(id)).lastRoots).toEqual([web, api]);
+	});
+
 	it("keeps two clones named api, each with its own destination, and .claude gets no dot", async () => {
 		const parent = folder("parent");
 		const a = repo("parent", "a", "api");

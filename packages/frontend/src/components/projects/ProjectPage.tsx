@@ -216,6 +216,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 							subject={{ kind: "project", repositoryId: id }}
 							branch={runBaseLabel(runBase.data)}
 							runBase={runBase.data ?? undefined}
+							repos={settings.data}
 							runBaseLoading={kind === "repo" && runBase.isPending}
 							onRetryRunBase={
 								runBase.isError ? () => void runBase.refetch() : undefined

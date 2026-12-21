@@ -39,6 +39,7 @@ import {
 	readMemberOverride,
 	readProjectOverride,
 } from "../run-workspaces/run-workspaces.service.js";
+import { isGrouped, readLastRoots } from "../threads/thread-roots.js";
 import {
 	below,
 	destinationFor,
@@ -464,16 +465,20 @@ export class ProjectSettingsService {
 			defaultLocation,
 			missing: !!project.missingAt,
 			partial,
-			members: project.members.map((m) => ({
-				id: m.id,
-				path: m.path,
-				relative: below(project.url, m.path),
-				added: m.added,
-				ignored: m.ignored,
-				missing: !!m.missingAt,
-				destination: m.destination,
-				override: readMemberOverride(m.overrides),
-			})),
+			grouped: isGrouped(project),
+			lastRoots: readLastRoots(project.lastRoots),
+			members: [...project.members]
+				.sort((a, b) => a.position - b.position)
+				.map((m) => ({
+					id: m.id,
+					path: m.path,
+					relative: below(project.url, m.path),
+					added: m.added,
+					ignored: m.ignored,
+					missing: !!m.missingAt,
+					destination: m.destination,
+					override: readMemberOverride(m.overrides),
+				})),
 		};
 	}
 

@@ -5,6 +5,7 @@ import type { AccessLevel, HarnessId } from "@prismalens/config/harness";
 import type {
 	ComposerScope,
 	HelperPlace,
+	ProjectSettings,
 	RunBase,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
@@ -14,6 +15,7 @@ import {
 	type ReactNode,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -29,6 +31,11 @@ import {
 import { modeOnSwitch } from "@/components/agent/agent-modes";
 import { CHIP } from "@/components/agent/chip";
 import { InstancePicker } from "@/components/agent/InstancePicker";
+import {
+	MissingRepos,
+	RepoPicker,
+} from "@/components/run-workspace/RepoPicker";
+import { firstRoots, repoRows } from "@/components/run-workspace/repo-choice";
 import {
 	defaultWorkspace,
 	type WorkspacePick,
@@ -91,6 +98,7 @@ export function NewThread({
 	draft,
 	branch,
 	runBase,
+	repos,
 	runBaseLoading,
 	onRetryRunBase,
 	onFocusBox,
@@ -115,6 +123,8 @@ export function NewThread({
 	branch: string | null;
 	/** A project's run base: on a local git project the box offers where the thread works. */
 	runBase?: RunBase;
+	/** The project's settings: on a project of several repositories the box picks which open. */
+	repos?: ProjectSettings;
 	/** A local git project's run base is loading: the chip's row is held so the box doesn't shift. */
 	runBaseLoading?: boolean;
 	/** The run base failed to load: the box says so and offers this retry in the chip's place. */
@@ -214,6 +224,40 @@ export function NewThread({
 		all: boolean;
 	} | null>(null);
 	const many = choose?.projectId === projectId ? choose : null;
+	// Which repositories open, kept per project like the workspace pick; untouched, the default shows.
+	const repoList = useMemo(
+		() => (repos?.grouped ? repoRows(repos) : null),
+		[repos],
+	);
+	const [ownRoots, setOwnRoots] = useState<{
+		projectId?: string;
+		ids: string[];
+	} | null>(null);
+	const offersRepos =
+		!!repoList &&
+		offersWorkspace &&
+		!("worktree" in workspaceNow) &&
+		repos?.id === projectId;
+	const rootIds =
+		ownRoots?.projectId === projectId
+			? (ownRoots?.ids ?? [])
+			: repos
+				? firstRoots(repos)
+				: [];
+	const setRootIds = (ids: string[]) => setOwnRoots({ projectId, ids });
+	const missingNames = (repoList ?? [])
+		.filter((r) => r.missing && rootIds.includes(r.id))
+		.map((r) => r.name);
+	const repoBlock = !offersRepos
+		? undefined
+		: missingNames.length
+			? `${missingNames.join(", ")} ${missingNames.length > 1 ? "are" : "is"} not on this computer. Locate it or remove it from here.`
+			: rootIds.length
+				? undefined
+				: "Pick at least one repository.";
+	const locateRepos = () =>
+		projectId &&
+		void navigate({ to: "/projects/$id", params: { id: projectId } });
 	const fork = useForkThread();
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
 	// and a page that unloads mid-navigation must not keep the sent text in it (#1100).
@@ -333,7 +377,14 @@ export function NewThread({
 						...(workspace ? {} : { rememberWorkIn: false }),
 					}
 				: {}),
-			...(many?.all ? { roots: many.roots } : {}),
+			...(offersRepos && repos
+				? {
+						roots: rootIds.map((memberId) => ({ memberId })),
+						projectRevision: repos.revision,
+					}
+				: many?.all
+					? { roots: many.roots }
+					: {}),
 			...run,
 		};
 		// A draft can autosave between Cancel and retry even though the message didn't change.
@@ -533,7 +584,7 @@ export function NewThread({
 					? null
 					: branch
 			}
-			blockedReason={gate.blockedReason}
+			blockedReason={gate.blockedReason ?? repoBlock}
 			notice={harness?.replacementNotice || (quiet ? undefined : gate.warning)}
 			autoFocus={autoFocus}
 			top={
@@ -584,6 +635,21 @@ export function NewThread({
 								value={workspaceNow}
 								onChange={setWorkspace}
 							/>
+						)}
+						{offersRepos && repoList && (
+							<>
+								<RepoPicker
+									rows={repoList}
+									value={rootIds}
+									onChange={setRootIds}
+								/>
+								<MissingRepos
+									rows={repoList}
+									value={rootIds}
+									onChange={setRootIds}
+									onLocate={locateRepos}
+								/>
+							</>
 						)}
 						{gone && (
 							<Problem

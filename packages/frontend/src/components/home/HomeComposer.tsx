@@ -42,6 +42,7 @@ import {
 	useCheckHarness,
 	useServices,
 } from "@/lib/api/hooks";
+import { useProjectSettings } from "@/lib/api/hooks/use-project-settings-orpc";
 import {
 	runBaseLabel,
 	useRunBase,
@@ -175,6 +176,7 @@ export function HomeComposer({
 	}, [onlyId]);
 	const repo = repos.find((r) => r.id === picked.project);
 	const runBase = useRunBase(repo?.id);
+	const repoSettings = useProjectSettings(repo?.id ?? "", !!repo);
 	// A project with a same-name service lists once; the service's code chip still shows.
 	const service =
 		services.find((s) => s.id === picked.service) ??
@@ -278,6 +280,7 @@ export function HomeComposer({
 				draft={search.draft}
 				branch={runBaseLabel(runBase.data)}
 				runBase={runBase.data ?? undefined}
+				repos={repo ? repoSettings.data : undefined}
 				// A project named before the list arrives may be a git one: hold its row until either answers.
 				runBaseLoading={
 					repo

@@ -83,7 +83,7 @@ export function rootNames(paths: readonly string[]): string[] {
 	);
 }
 
-const readLast = (json: string | null): string[] | null => {
+export const readLastRoots = (json: string | null): string[] | null => {
 	try {
 		const ids: unknown = JSON.parse(json ?? "null");
 		return Array.isArray(ids) ? ids.filter((x) => typeof x === "string") : null;
@@ -122,7 +122,7 @@ export function pickRoots(
 			);
 		chosen = [...asked];
 	} else {
-		const last = readLast(project.lastRoots)?.filter((id) => byId.has(id));
+		const last = readLastRoots(project.lastRoots)?.filter((id) => byId.has(id));
 		const here = usable.filter((m) => !m.missingAt);
 		if (!last?.length && here.length > FIRST_ROOTS_MAX)
 			throw new RootChoiceError(

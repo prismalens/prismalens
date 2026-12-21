@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { FIRST_ROOTS_MAX, type ProjectSettings } from "@prismalens/contracts";
+import { shortPaths } from "./WorkspacePicker";
+
+/** One repository a new thread can open, in the project's order. */
+export interface RepoRow {
+	id: string;
+	name: string;
+	path: string;
+	missing: boolean;
+}
+
+/** The repositories a thread can open: the project's, less those it ignores. */
+export function repoRows(
+	settings: Pick<ProjectSettings, "members">,
+): RepoRow[] {
+	const usable = settings.members.filter((m) => !m.ignored);
+	const names = shortPaths(usable.map((m) => m.path));
+	return usable.map((m) => ({
+		id: m.id,
+		name: names.get(m.path) ?? m.path,
+		path: m.path,
+		missing: m.missing,
+	}));
+}
+
+/**
+ * What a new thread selects before the person touches it: the last selection here, else every
+ * repository on this computer while there are few. A repository found later never joins by itself.
+ */
+export function firstRoots(
+	settings: Pick<ProjectSettings, "members" | "lastRoots">,
+): string[] {
+	const rows = repoRows(settings);
+	if (settings.lastRoots?.length) {
+		const last = new Set(settings.lastRoots);
+		const kept = rows.filter((r) => last.has(r.id)).map((r) => r.id);
+		if (kept.length) return kept;
+	}
+	const here = rows.filter((r) => !r.missing);
+	return here.length > FIRST_ROOTS_MAX ? [] : here.map((r) => r.id);
+}
+
+/** One or two names, else a count. */
+export function repoSummary(
+	rows: readonly RepoRow[],
+	chosen: readonly string[],
+): string {
+	const names = rows.filter((r) => chosen.includes(r.id)).map((r) => r.name);
+	if (!names.length) return "No repositories";
+	return names.length <= 2 ? names.join(", ") : `${names.length} repositories`;
+}

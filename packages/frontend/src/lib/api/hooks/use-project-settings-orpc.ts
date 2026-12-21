@@ -24,9 +24,10 @@ function keep(queryClient: QueryClient, next: ProjectSettings) {
 }
 
 /** A project's settings, read again on open and focus so an app value is never an old one. */
-export function useProjectSettings(id: string) {
+export function useProjectSettings(id: string, enabled = true) {
 	return useQuery({
 		...orpc.projectSettings.get.queryOptions({ input: { id } }),
+		enabled,
 		refetchOnMount: "always",
 		refetchOnWindowFocus: "always",
 	});
