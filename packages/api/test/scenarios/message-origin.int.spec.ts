@@ -368,13 +368,14 @@ describe("Each sender's message keeps its origin and reaches the agent under its
 });
 
 describe("A cron job whose prompt is a slash command", () => {
-	it("due with another job, rides in one batch as text under its own header, oldest first", async () => {
+	it("due with another job, rides in the same wake but runs as a command, alone, before the later job", async () => {
 		const id = await finishedThread();
 		const t = Date.now();
 		await cronJob(id, "shrink", "/compact", new Date(t - 2000));
 		await cronJob(id, "rates", "read the rates", new Date(t - 1000));
-		expect(await runCron(id, 1)).toEqual([
-			'[From the schedule "shrink", not the user]\n/compact\n\n[From the schedule "rates", not the user]\nread the rates',
+		expect(await runCron(id, 2)).toEqual([
+			"/compact",
+			'[From the schedule "rates", not the user]\nread the rates',
 		]);
 	});
 
