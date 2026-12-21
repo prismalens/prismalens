@@ -15,6 +15,22 @@ const OPENCODE_TOOLS = [
 	"websearch",
 	"external_directory",
 ] as const;
+/** Every permission name OpenCode 1.19.6 checks for its built-in tools and agents (core permission/). */
+const OPENCODE_PERMISSIONS = [
+	...OPENCODE_TOOLS,
+	"read",
+	"glob",
+	"grep",
+	"list",
+	"task",
+	"todowrite",
+	"todoread",
+	"lsp",
+	"skill",
+	"question",
+	"codesearch",
+	"doom_loop",
+];
 /** Tools OpenCode 1.18.30 types as one action, never a pattern map (core v1/config/permission.ts). */
 const OPENCODE_ACTION_ONLY = new Set<string>(["webfetch", "websearch"]);
 /** The built-in agents that run tools: the run's own, and the subagents it can start. */
@@ -102,10 +118,15 @@ function meets(a: string, b: string): boolean {
 function tightened(own: readonly Rule[], project: readonly Rule[]): Rule[] {
 	const out = [...own];
 	let changed = false;
+	const denies: string[] = [];
 	for (const [pattern, rule] of project) {
 		const action = asMap(rule)["*"];
-		if (action === "deny") out.push([pattern, "deny"]);
-		else if (action === "ask" || (action === "allow" && changed)) {
+		if (action === "deny") {
+			out.push([pattern, "deny"]);
+			denies.push(pattern);
+		} else if (action === "ask" || (action === "allow" && changed)) {
+			// A project deny the replay reaches past `pattern` to undo goes in again after it.
+			const again = new Set<string>();
 			// A deny given back whole reaches past `pattern`, so the user's later rules it meets follow it.
 			const whole: string[] = [];
 			own.forEach(([mine, ownRule], i) => {
@@ -121,8 +142,14 @@ function tightened(own: readonly Rule[], project: readonly Rule[]): Rule[] {
 				if (!on || !answer) return;
 				if (on === mine && !covers(pattern, mine)) whole.push(mine);
 				const asks = action === "ask" && answer !== "deny";
+				if (on === mine && !covers(pattern, mine) && answer !== "deny") {
+					const undone = denies.filter((d) => meets(d, mine));
+					if (undone.some((d) => meets(d, pattern))) return;
+					for (const d of undone) again.add(d);
+				}
 				out.push([on, asks && meets(on, pattern) ? "ask" : answer]);
 			});
+			for (const d of again) out.push([d, "deny"]);
 		}
 		changed ||= action === "deny" || action === "ask";
 	}
@@ -199,10 +226,13 @@ function builtInRules(
 		if (!theirs.length) continue;
 		// A spelling of the tool's name no file uses, so OpenCode's merge leaves this map last.
 		const taken = (k: string) => k in project || k in user;
+		// A "?" spelling that also names another permission would carry this tool's rules to it.
+		const alone = (k: string) =>
+			!OPENCODE_PERMISSIONS.some((name) => name !== tool && covers(k, name));
 		let key = `${tool} *`;
 		for (let at = tool.length - 1; taken(key) && at >= 0; at--)
 			key = `${tool.slice(0, at).padEnd(tool.length, "?")} *`;
-		if (taken(key)) continue;
+		if (taken(key) || !alone(key)) continue;
 		// A "?" spelling matches other names too, so there it may only tighten.
 		const exact = key === `${tool} *`;
 		const map: JsonObject = {};
@@ -343,6 +373,7 @@ export function opencodePermission(
 		) => {
 			const rules = builtInRules(ours, level, project, user);
 			for (const [key, rule] of Object.entries(rules)) putLast(map, key, rule);
+			return Object.keys(rules);
 		};
 		// At the top for an agent this config can't name, such as one from a Markdown file.
 		guard(result.permission, forAgent(""), everyone);
@@ -350,10 +381,19 @@ export function opencodePermission(
 			const ours = forAgent(name);
 			agent[name] ??= { permission: ours };
 			const own = scoped(name);
-			guard(agent[name].permission, ours, {
-				user: inOrder(everyone.user, own.user),
-				project: inOrder(everyone.project, own.project),
-			});
+			const user = inOrder(everyone.user, own.user);
+			const project = inOrder(everyone.project, own.project);
+			const placed = guard(agent[name].permission, ours, { user, project });
+			// The agent's own key that also names a tool, such as "*", sits after the tool's key under the merge.
+			for (const tool of OPENCODE_TOOLS) {
+				const key = `${tool} *`;
+				const hidden = Object.keys(own.user).some(
+					(k) => k !== tool && covers(k, tool),
+				);
+				if (!hidden || placed.some((k) => covers(k, tool))) continue;
+				if (!(key in user || key in project))
+					putLast(agent[name].permission, key, ours[tool]);
+			}
 		}
 		return result;
 	};

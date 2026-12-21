@@ -142,6 +142,41 @@ describe("OpenCode with rules a key spelling could hide", () => {
 		expect(verdict(setup, "build", "bash", "rm x")).toBe("deny");
 	});
 
+	it("keeps a home agent.build bash deny at full-access when a later user file allows everything for build", () => {
+		const setup: Setup = {
+			level: "full-access",
+			files: { [GLOBAL]: onBuild({ bash: { "rm *": "deny" } }), "extra/custom.json": onBuild("allow") },
+			env: (r) => ({ OPENCODE_CONFIG: join(r, "extra/custom.json") }),
+		};
+		expect([verdict(setup, "build", "bash", "rm x"), verdict(setup, "build", "bash", "ls")]).toEqual(["deny", "allow"]);
+	});
+
+	it("keeps a project bash deny that a later project ask's replay of a home allow would cover", () => {
+		const setup = project({ permission: { bash: { "rm safe*": "deny", "rm x*": "ask" } } }, "supervised", {
+			permission: { bash: { "* -rf": "deny", "rm safe -rf": "allow" } },
+		});
+		expect([verdict(setup, "build", "bash", "rm safe -rf"), verdict(setup, "build", "bash", "rm x")]).toEqual([
+			"deny",
+			"ask",
+		]);
+	});
+
+	it("asks for bash at auto, not denies, when the project's edit deny has no edit-only key spelling left", () => {
+		const setup = project(
+			{
+				permission: {
+					"edit *": "allow",
+					"edi? *": "allow",
+					"ed?? *": "allow",
+					"e??? *": "allow",
+					edit: { "secret*": "deny" },
+				},
+			},
+			"auto",
+		);
+		expect(verdict(setup, "build", "bash", "secretly")).toBe("ask");
+	});
+
 	it('keeps a project bash deny at supervised when home uses the key "bash *"', () => {
 		const setup = project({ permission: { bash: { "echo deny*": "deny" } } }, "supervised", {
 			permission: { "bash *": { "git *": "allow" } },

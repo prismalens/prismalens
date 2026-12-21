@@ -77,6 +77,20 @@ describe("OpenCode at supervised asks before the user's own MCP tools", () => {
 			verdict(setup, "build", "other_x"),
 		]).toEqual(["allow", "deny", "ask"]);
 	});
+
+	it("keeps a project deny on a server that the replay of a home exception would cover", () => {
+		const setup = {
+			files: {
+				...jira({ permission: { "*_delete": "deny", other_delete: "allow" } }),
+				"repo/opencode.json": { permission: { "other_*": "deny", "jira_*": "ask" } },
+			},
+		};
+		expect([
+			verdict(setup, "build", "other_delete"),
+			verdict(setup, "build", "jira_delete"),
+			verdict(setup, "build", "jira_search"),
+		]).toEqual(["deny", "deny", "ask"]);
+	});
 });
 
 describe("OpenCode at supervised keeps what the user and OpenCode already decided", () => {
