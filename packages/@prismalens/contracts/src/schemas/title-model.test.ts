@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { describe, expect, it } from "vitest";
-import { titleModelOf } from "./settings.js";
+import { titleModelOf } from "./settings-values.js";
 
 const small = [
 	{ id: "test/large", name: "Large" },
