@@ -1862,7 +1862,7 @@ export const transcriptGallery: GallerySection[] = [
 								by: "auto",
 							},
 							session: sessionLine(opening({}), NAMES),
-							input: input(),
+							inputs: [input()],
 						}),
 					],
 				)}
@@ -1904,7 +1904,7 @@ export const transcriptGallery: GallerySection[] = [
 							session: opening({ cause: "limit" }),
 							input: "sd-in",
 						},
-						{ kind: "input", key: "sd-in", input: input() },
+						{ kind: "input", key: "sd-in", inputs: [input()] },
 					],
 				)}
 				{shot(
@@ -1937,16 +1937,16 @@ export const transcriptGallery: GallerySection[] = [
 						title: "What the agent got: exact, a second try, not recorded",
 					},
 					[
-						{ kind: "input", key: "ti-1", input: input() },
+						{ kind: "input", key: "ti-1", inputs: [input()] },
 						{
 							kind: "input",
 							key: "ti-2",
-							input: input({ inputId: "in-2", attempt: 2 }),
+							inputs: [input({ inputId: "in-2", attempt: 2 })],
 						},
 						{
 							kind: "input",
 							key: "ti-3",
-							input: input({ inputId: "in-3", recorded: false }),
+							inputs: [input({ inputId: "in-3", recorded: false })],
 						},
 					],
 					{ h: "h-[160px]" },
