@@ -535,6 +535,10 @@ export const TurnCutSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		turnId: z.string().min(1).max(80),
 		cause: z.enum(INTERRUPT_CAUSES),
+		/** A sign_in cut of a follow-up to another login: the login to sign in; absent is the thread's own. */
+		login: z
+			.object({ harness: z.string(), agentInstance: z.string().nullable() })
+			.optional(),
 	}),
 );
 export type TurnCut = z.infer<typeof TurnCutSchema>;

@@ -23,21 +23,26 @@ export function useNeedsCtx(node: ListNode, answer: () => void): NeedsCtx {
 	const resume = useResumeInvestigation();
 	const t = node.thread;
 	const cause = causeOf(node);
+	// A sign_in cut of a switch names the login it switched to; otherwise the thread's own.
+	const login = (cause === "sign_in" && node.info.login) || {
+		harness: t.harness,
+		agentInstance: t.agentInstance ?? null,
+	};
 	// Only an isolated login needs the list: its command names its own folder.
-	const harnesses = useHarnesses(cause === "sign_in" && !!t.agentInstance);
+	const harnesses = useHarnesses(cause === "sign_in" && !!login.agentInstance);
 	const stop = stopOf(node);
 	const view = stop ? stopCause(stop) : null;
 	const link = view?.account
 		? accountLink(t.harness, view.account.page, t.model)
 		: null;
 	const url = link?.url ?? null;
-	const command = t.agentInstance
+	const command = login.agentInstance
 		? (threadLogin(
-				harnesses.data?.harnesses.find((h) => h.id === t.harness),
+				harnesses.data?.harnesses.find((h) => h.id === login.harness),
 				harnesses.data?.instances,
-				t.agentInstance,
+				login.agentInstance,
 			)?.command ?? null)
-		: signInCommand(agentFacts(t.harness)?.loginHint);
+		: signInCommand(agentFacts(login.harness)?.loginHint);
 	return {
 		answer,
 		updateKey: () =>

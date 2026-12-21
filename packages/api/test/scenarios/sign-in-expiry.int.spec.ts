@@ -291,6 +291,31 @@ describe("A sign-in that expires mid-turn keeps the turn (#1334 L6)", () => {
 		expect(sent[0]).not.toContain("sign-in expired");
 	});
 
+	it("a follow-up back to an isolated login whose saved session is refused at reopen is cut as sign_in naming that login, while the thread keeps its own", async () => {
+		const instance = await pl.api<{ id: string }>("/settings/agent-instances", {
+			method: "POST",
+			body: { harness: "claude-code", label: "Switched" },
+		});
+		const first = await completedThread("echo");
+		const followUp = async (body: Record<string, unknown>) => {
+			await pl.api(`${threadPath(first.id)}/messages`, { method: "POST", body: { text: `Hop PL-HOP-${Date.now()}`, ...body } });
+			return eventually(() => row(first.id), (r) => !["pending", "running"].includes(r.status) && r.liveTurn === null, "the follow-up to end", 25_000);
+		};
+		expect(await followUp({ harness: "claude-code", agentInstance: instance.id })).toMatchObject({ status: "completed", agentInstance: instance.id });
+		expect(await followUp({ harness: first.harness })).toMatchObject({ status: "completed", harness: first.harness, agentInstance: null });
+
+		setFakeOpenError({ code: -32000, message: "Authentication required" }, pl.fakeState);
+		const cut = await followUp({ harness: "claude-code", agentInstance: instance.id });
+
+		expect(cut).toMatchObject({ cutCause: "sign_in", harness: first.harness, agentInstance: null });
+		const thread = await pl.api<{ cut: unknown }>(threadPath(first.id));
+		expect(thread.cut).toEqual({
+			turnId: cut.cutTurnId,
+			cause: "sign_in",
+			login: { harness: "claude-code", agentInstance: instance.id },
+		});
+	});
+
 	it("a follow-up refused at reopen on a thread that lost events resumes with the sign-in warning, since its send cannot be ruled out", async () => {
 		const first = await completedThread("echo");
 		const text = `Check the reopen PL-REOPEN-LOST-${Date.now()}`;

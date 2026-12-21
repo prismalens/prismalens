@@ -3618,6 +3618,7 @@ export class DispatchService
 				data: {
 					cutTurnId: turnId,
 					cutCause: cut.cause,
+					cutLogin: switchedLogin(parsed.data),
 					error: `${NOT_RESUMED}${cut.text}`,
 				},
 			});
@@ -3687,6 +3688,7 @@ export class DispatchService
 					data: {
 						cutTurnId: turnId,
 						cutCause: "sign_in",
+						cutLogin: switchedLogin(parsed.data),
 						endReason: "interrupted",
 						error: prompted
 							? `${NOT_RESUMED}${agent}'s sign-in expired during this turn. Sign in, then Resume carries on from the last step.`
@@ -3845,4 +3847,14 @@ export class DispatchService
 			error: job.lastError,
 		};
 	}
+}
+
+/** The login a follow-up switched to, as `turnCutOf` reads it; null when it named none. */
+function switchedLogin(data: InvestigationJobData): string | null {
+	const to = data.resume?.to;
+	if (!to?.harness && !to?.agentInstance) return null;
+	return JSON.stringify({
+		harness: to.harness,
+		agentInstance: to.agentInstance,
+	});
 }

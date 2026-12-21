@@ -133,4 +133,44 @@ describe("NeedsList sign-in cut row fix (#1334)", () => {
 		});
 		expect(writeText.mock.calls).toEqual([["codex login --home work"]]);
 	});
+
+	it("copies the command of the login a switch was cut on, not the thread's own (#1334 L6)", async () => {
+		const base = interruptedThread("hop", "sign_in");
+		const row = {
+			...base,
+			state: {
+				status: "interrupted",
+				turnId: "turn-hop",
+				cause: "sign_in",
+				login: { harness: "codex", agentInstance: "work" },
+			},
+		} as unknown as ThreadRow;
+		const model = threadList([unit(row)]);
+		const { container } = await renderWithApp(
+			<NeedsList needs={model.needs} asks={new Map()} now={NOW} />,
+			{
+				api: {
+					"settings.harnesses.getHarnesses": {
+						harnesses: [{ id: "codex", signIn: { command: "codex login" } }],
+						instances: [
+							{
+								id: "work",
+								harness: "codex",
+								signIn: { command: "codex login --home work" },
+							},
+						],
+					},
+				},
+			},
+		);
+		const fix = () =>
+			container.querySelector('[data-testid="needs-fix"]')?.textContent;
+		await act(async () => {
+			await vi.waitUntil(
+				() => fix() !== "Open" && fix() !== "Copy codex login",
+				{ timeout: 2_000 },
+			);
+		});
+		expect(fix()).toBe("Copy codex login --home work");
+	});
 });

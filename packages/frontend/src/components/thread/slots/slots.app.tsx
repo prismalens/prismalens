@@ -172,7 +172,15 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const interruptedDock = interrupted && inv && (
 		<InterruptedDock
 			cause={inv.cut?.cause}
-			signIn={threadLogin(agent, instances, inv.agentInstance)}
+			signIn={
+				inv.cut?.login
+					? threadLogin(
+							harnesses.find((h) => h.id === inv.cut?.login?.harness),
+							instances,
+							inv.cut.login.agentInstance,
+						)
+					: threadLogin(agent, instances, inv.agentInstance)
+			}
 			notResumed={notResumedReason(inv.error)}
 			pending={resume.isPending}
 			skipping={skipping}
