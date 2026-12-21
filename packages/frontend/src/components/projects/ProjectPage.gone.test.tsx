@@ -70,7 +70,7 @@ async function page({ canEdit = true, refusal = null as string | null } = {}) {
 		branchPrefix: "",
 		workIn: "worktree",
 	};
-	const server = { missing: true, located: [] as unknown[] };
+	const server = { missing: true, located: [] as unknown[], refusal };
 	const view = () => ({
 		id: ID,
 		revision: 2,
@@ -110,7 +110,7 @@ async function page({ canEdit = true, refusal = null as string | null } = {}) {
 			"projectSettings.get": view,
 			"projectSettings.locate": ({ body }: ApiRequest) => {
 				server.located.push(body);
-				if (refusal) throw new Error(refusal);
+				if (server.refusal) throw new Error(server.refusal);
 				server.missing = false;
 				return view();
 			},
@@ -167,15 +167,24 @@ describe("a project page whose folder is gone", () => {
 		).toHaveLength(1);
 	});
 
-	it("shows the server's message when the folder is refused", async () => {
+	it("keeps the picked folder and the message in Locate's dialog when it is refused, and Use tries again", async () => {
 		const p = await page({ refusal: "That folder holds another repository." });
 		await p.locate("C:/other");
 		await until(() =>
-			expect(
-				p.byId("project-gone")?.querySelector('[role="alert"]')?.textContent,
-			).toBe("That folder holds another repository."),
+			expect(p.byId("add-project-error")?.textContent).toBe(
+				"That folder holds another repository.",
+			),
 		);
-		expect(p.byId("message-box")).toBeNull();
+		expect((p.byId("add-project-source") as HTMLInputElement).value).toBe(
+			"C:/other",
+		);
+		p.server.refusal = null;
+		await p.click("add-project-submit");
+		await until(() => expect(p.byId("project-gone")).toBeNull());
+		expect(p.server.located).toStrictEqual([
+			{ path: "C:/other" },
+			{ path: "C:/other" },
+		]);
 	});
 
 	it("gives a non-owner no Locate, but still Remove project", async () => {

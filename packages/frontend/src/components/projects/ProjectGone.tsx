@@ -2,9 +2,9 @@
 // Copyright 2026 Sumit Patel
 
 import { FolderX } from "lucide-react";
-import { MutationError } from "@/components/shared/MutationError";
 import { Button } from "@/components/ui/button";
 import { useLocateProject } from "@/lib/api/hooks/use-project-settings-orpc";
+import { getErrorMessage } from "@/lib/get-error-message";
 import { BrowseButton } from "./AddProjectDialog";
 
 /** In place of the message box while the project's folder is not on disk: find it, or remove the project. */
@@ -41,7 +41,12 @@ export function ProjectGone({
 						folderOnly
 						label={locate.isPending ? "Looking" : "Locate"}
 						disabled={locate.isPending}
-						onPick={(to) => locate.mutate({ id, path: to })}
+						pending={locate.isPending}
+						error={locate.error ? getErrorMessage(locate.error) : null}
+						onPick={(to) => {
+							locate.reset();
+							return locate.mutateAsync({ id, path: to });
+						}}
 						testId="project-locate"
 					/>
 				)}
@@ -53,7 +58,6 @@ export function ProjectGone({
 					Remove project
 				</Button>
 			</div>
-			<MutationError error={locate.error} />
 		</section>
 	);
 }

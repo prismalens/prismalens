@@ -38,6 +38,8 @@ interface Server {
 	patches: unknown[];
 	/** Answer the next PATCH 409 with this message. */
 	conflict: string | null;
+	/** Holds every PATCH answer until it settles. */
+	hold: Promise<void> | null;
 }
 
 const fresh = (over: Partial<Server> = {}): Server => ({
@@ -47,6 +49,7 @@ const fresh = (over: Partial<Server> = {}): Server => ({
 	canEdit: true,
 	patches: [],
 	conflict: null,
+	hold: null,
 	...over,
 });
 
@@ -95,8 +98,9 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 		{
 			api: {
 				"projectSettings.get": () => view(server),
-				"projectSettings.update": ({ body }: ApiRequest) => {
+				"projectSettings.update": async ({ body }: ApiRequest) => {
 					server.patches.push(body);
+					await server.hold;
 					const b = body as {
 						set?: ProjectOverride;
 						reset?: (keyof ProjectValues)[];
@@ -108,6 +112,14 @@ async function open(over: Partial<Server> = {}, kind: ProjectKind = "repo") {
 					return view(server);
 				},
 				"repositories.pickFolderAvailable": { available: false },
+				"repositories.browseFolders": ({ body }: ApiRequest) => ({
+					ok: true,
+					path: (body as { path?: string }).path ?? "/home",
+					parent: null,
+					git: false,
+					entries: [],
+					truncated: false,
+				}),
 			},
 		},
 	);
@@ -319,6 +331,59 @@ describe("changing a project's settings", () => {
 			{ revision: 3, set: { branchPrefix: "feat" } },
 			{ revision: 9, set: { branchPrefix: "feat" } },
 		]);
+	});
+
+	it("saves a draft on the revision it was typed against, though a re-read brought a newer one", async () => {
+		const p = await open();
+		await p.type("Branch prefix", "feat");
+		p.server.revision = 5;
+		p.server.app = { ...APP, setup: { posix: "npm ci" } };
+		await p.reread();
+		await p.click(p.byId("project-setting-branchPrefix-save"));
+		await p.settled();
+		expect(p.server.patches).toStrictEqual([
+			{ revision: 3, set: { branchPrefix: "feat" } },
+		]);
+	});
+
+	it.each([
+		["Submodules", "submodules", "Recursive", { submodules: "recursive" }],
+		["New threads work in", "workIn", "My checkout", { workIn: "checkout" }],
+	] as const)(
+		"keeps a %s pick refused as stale, and Save sends it on the new revision",
+		async (label, key, option, set) => {
+			const p = await open();
+			p.server.conflict = "These settings changed. Check them and save again.";
+			p.server.revision = 9;
+			await p.pick(label, option);
+			await p.settled();
+			const shown = p.row(key)?.querySelector('[role="combobox"]')?.textContent;
+			await p.click(p.byId(`project-setting-${key}-save`));
+			await p.settled();
+			expect([shown, p.server.patches]).toStrictEqual([
+				option,
+				[
+					{ revision: 3, set },
+					{ revision: 9, set },
+				],
+			]);
+		},
+	);
+
+	it("offers no Browse for a location while one is saving", async () => {
+		let release = () => {};
+		const p = await open({ hold: new Promise<void>((r) => (release = r)) });
+		await p.type("Location", "/a");
+		await p.click(p.byId("project-setting-location-save"));
+		await until(() => expect(p.server.patches).toHaveLength(1));
+		const whileSaving = (p.byId("project-location-browse") as HTMLButtonElement)
+			.disabled;
+		release();
+		await p.settled();
+		expect([
+			whileSaving,
+			(p.byId("project-location-browse") as HTMLButtonElement).disabled,
+		]).toEqual([true, false]);
 	});
 
 	it("shows a changed app value on an inherited row, keeps an override's value and keeps a draft", async () => {
