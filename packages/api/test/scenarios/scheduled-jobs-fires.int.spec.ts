@@ -3,7 +3,6 @@
 
 /** One record, one outcome, for every time a cron job comes due. */
 import type { CronFirePage } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 import { DAY, holdAppLoops, hour, MINUTE, record, scheduledKit, shape } from "./support/scheduled.js";
@@ -139,8 +138,14 @@ describe("A fire's record", () => {
 			30_000,
 		);
 		expect((await kit.fires(id, gone.id)).map(shape)).toEqual([record(gone, due, "cancelled")]);
-		const all = JSON.stringify((await pl.api<{ events: unknown[] }>(`${threadPath(id)}/events?limit=200`)).events);
-		expect([all.includes("prompt of kept"), all.includes("prompt of gone")]).toEqual([true, false]);
+		const sent = (await kit.events(id)).flatMap((e) =>
+			e.kind === "operator_message" && e.origin?.kind === "schedule"
+				? [{ text: e.text, delivered: e.delivered, origin: e.origin }]
+				: [],
+		);
+		expect(sent).toEqual([
+			{ text: "prompt of kept", delivered: true, origin: { kind: "schedule", id: kept.id, name: "kept" } },
+		]);
 	});
 });
 
