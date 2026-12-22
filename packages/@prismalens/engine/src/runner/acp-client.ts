@@ -785,6 +785,8 @@ export type PromptPart =
 			size?: number;
 	  };
 
+const STOPPED_SETUP = "cancelled while the session was being set up";
+
 export class AcpSession {
 	private readonly launcher: HarnessLauncher;
 	private readonly ownsLauncher: boolean;
@@ -803,6 +805,8 @@ export class AcpSession {
 	private wake: (() => void) | null = null;
 	private closed = false;
 	private closing?: Promise<void>;
+	/** Stop was asked: no further setup request is sent. */
+	private stopped = false;
 	private exitMessage: string | null = null;
 	private readonly stderrChunks: string[] = [];
 	private readonly driftSeen = new Set<string>();
@@ -1172,6 +1176,7 @@ export class AcpSession {
 				return fail("the fork returned no session");
 			forked = answer.sessionId;
 		} catch (e) {
+			if (e instanceof OpenStopped) throw e;
 			return fail(
 				`the fork failed: ${e instanceof Error ? e.message : String(e)}`,
 			);
@@ -1525,14 +1530,15 @@ export class AcpSession {
 	 */
 	stop(reason?: unknown): void {
 		this.cancel(reason);
-		// A reopen the agent never answers would otherwise hold Stop until the init timeout.
-		// Its pending entry, not the replay flag: a replay marker clears `loading` before the answer.
-		const opening = this.pending.get(this.loadRequestId);
-		if (opening) {
-			this.pending.delete(this.loadRequestId);
-			opening.reject(new OpenStopped("cancelled while the session reopened"));
+		this.stopped = true;
+		if (!this.turnOpen) {
+			// A setup request the agent never answers would otherwise hold Stop until the init timeout.
+			const waiting = [...this.pending.values()];
+			this.pending.clear();
+			for (const p of waiting) p.reject(new OpenStopped(STOPPED_SETUP));
+			return;
 		}
-		if (!this.turnOpen || this.cancelTimer) return;
+		if (this.cancelTimer) return;
 		this.cancelTimer = clock.setTimeout(() => {
 			this.cancelTimer = null;
 			if (!this.turnOpen || this.closed) return;
@@ -1680,6 +1686,8 @@ export class AcpSession {
 		params: Record<string, unknown>,
 		timeoutMs: number | undefined,
 	): Promise<unknown> {
+		if (this.stopped && !this.turnOpen)
+			return Promise.reject(new OpenStopped(STOPPED_SETUP));
 		return new Promise<unknown>((resolve, reject) => {
 			const id = this.nextId++;
 			const timer =

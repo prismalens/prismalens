@@ -1630,8 +1630,10 @@ async function* sessionRun(
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();
 				if (flushed) yield flushed;
+				openElicits.add(item.askId);
 				yield adapter.askOpened(elicitedAsk(item));
 			} else if (item.kind === "elicit_closed") {
+				openElicits.delete(item.askId);
 				yield adapter.askClosed(
 					item.askId,
 					item.closed.outcome,
@@ -1673,6 +1675,14 @@ async function* sessionRun(
 
 	const sendNow: SteerLine[] = [];
 	const openAsks = new Set<string>();
+	const openElicits = new Set<string>();
+	/** The messages the next prompt carries: recorded once it went out, or once it never will. */
+	let unsentRows: OperatorRow[] = [];
+	const settleRows = function* (sent: boolean): Generator<CanonicalEvent> {
+		const rows = unsentRows;
+		unsentRows = [];
+		for (const row of rows) yield { ...row, delivered: sent };
+	};
 	const recordQueued = function* (): Generator<CanonicalEvent> {
 		for (const line of opts.steer?.queued?.() ?? [])
 			if (line.id)
@@ -1741,9 +1751,13 @@ async function* sessionRun(
 			firstPending = false;
 			yield openingMessage(adapter, opts);
 		}
+		yield* settleRows(false);
 		for (const askId of openAsks)
 			yield adapter.permissionAnswer(askId, abortOutcome(opts.signal));
 		openAsks.clear();
+		for (const askId of openElicits)
+			yield adapter.askClosed(askId, abortOutcome(opts.signal));
+		openElicits.clear();
 		unsubscribe?.();
 		unQueued?.();
 		unCancel?.();
@@ -1781,7 +1795,8 @@ async function* sessionRun(
 		session.inject({ kind: "harness_artifact", artifact }),
 	);
 	const onAbort = (): void => session.stop(opts.signal?.reason);
-	opts.signal?.addEventListener("abort", onAbort, { once: true });
+	if (opts.signal?.aborted) onAbort();
+	else opts.signal?.addEventListener("abort", onAbort, { once: true });
 	const label = HARNESS_REGISTRY[opts.harness]?.label ?? descriptor.binary;
 	const modelVia =
 		descriptor.modelVia ?? HARNESS_REGISTRY[opts.harness]?.modelVia;
@@ -2127,15 +2142,27 @@ async function* sessionRun(
 		let turns = 0;
 		// Ids of the delivered lines the next turn carries; its non-cancelled stop is their receipt (#1179).
 		let carried: string[] = [];
-		const carry = (e: CanonicalEvent): CanonicalEvent => {
-			if (e.kind === "operator_message" && e.delivered)
-				for (const id of [e.messageId, ...(e.delivers ?? [])])
-					if (id && UUID.test(id) && !carried.includes(id)) carried.push(id);
-			return e;
+		const carry = (e: OperatorRow): void => {
+			for (const id of [e.messageId, ...(e.delivers ?? [])])
+				if (id && UUID.test(id) && !carried.includes(id)) carried.push(id);
+		};
+		/** Queues a message's row for the next turn, which records whether it was sent. */
+		const sending = (e: CanonicalEvent): void => {
+			if (e.kind !== "operator_message") return;
+			unsentRows.push(e);
+			carry(e);
 		};
 		const turn = async function* (
 			parts: PromptPart[],
 			command = false,
+		): AsyncGenerator<CanonicalEvent, TurnEnd> {
+			const end = yield* runTurn(parts, command);
+			yield* settleRows(false);
+			return end;
+		};
+		const runTurn = async function* (
+			parts: PromptPart[],
+			command: boolean,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			responded = false;
 			const receipt = carried;
@@ -2198,6 +2225,7 @@ async function* sessionRun(
 					firstPending = false;
 					yield { ...openingRow, delivered: !unsent };
 				}
+				yield* settleRows(!unsent);
 				if (!unsent) for (const e of input) yield e;
 				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
@@ -2281,8 +2309,8 @@ async function* sessionRun(
 				before?: string[];
 				after?: string[];
 				wrap?: (message: string) => string;
-				/** The record of the command line, yielded just before its own turn goes out. */
-				beforeCommand?: () => CanonicalEvent | undefined;
+				/** Called once only the command's own turn is left to send. */
+				beforeCommand?: () => void;
 			} = {},
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			const before = frame.before ?? [];
@@ -2326,8 +2354,7 @@ async function* sessionRun(
 				);
 				if (!("stop" in lead) || lead.stop === "cancelled") return lead;
 			}
-			const record = frame.beforeCommand?.();
-			if (record) yield record;
+			frame.beforeCommand?.();
 			return yield* turn([{ type: "text", text: command }], true);
 		};
 
@@ -2381,26 +2408,23 @@ async function* sessionRun(
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			let r: TurnEnd = { stop: "end_turn" };
 			let held: SteerLine[] = [];
-			// A line is recorded as delivered when its turn is about to go out, never before.
-			const record = (line: SteerLine, sent: boolean) =>
-				carry(
-					adapter.operatorMessage(
-						line.text,
-						line === nowLine ? "now" : "queue",
-						sent,
-						undefined,
-						refsOf(line.attachments),
-						undefined,
-						line.id,
-						undefined,
-						line.context,
-						undefined,
-						line,
-					),
+			const record = (line: SteerLine) =>
+				adapter.operatorMessage(
+					line.text,
+					line === nowLine ? "now" : "queue",
+					false,
+					undefined,
+					refsOf(line.attachments),
+					undefined,
+					line.id,
+					undefined,
+					line.context,
+					undefined,
+					line,
 				);
 			let commandSent = false;
 			const flush = async function* (command: SteerLine | null) {
-				for (const l of held) yield record(l, true);
+				for (const l of held) sending(record(l));
 				const said = held.map((l) =>
 					withAddendum(
 						withSender(markPlaces(l.text, l.attachments), l),
@@ -2416,7 +2440,7 @@ async function* sessionRun(
 							before: said,
 							beforeCommand: () => {
 								commandSent = true;
-								return record(command, true);
+								sending(record(command));
 							},
 						})
 					: yield* turn(promptParts(said.join("\n\n"), files, linkOpts()));
@@ -2427,11 +2451,20 @@ async function* sessionRun(
 					continue;
 				}
 				commandSent = false;
-				r = yield* flush(line);
+				// What a failed turn left unsent, the command included, stays queued for a later resume.
+				const unsent = function* (): Generator<CanonicalEvent> {
+					yield* settleRows(false);
+					if (!commandSent) yield record(line);
+					for (const rest of lines.slice(at + 1)) yield record(rest);
+				};
+				try {
+					r = yield* flush(line);
+				} catch (e) {
+					yield* unsent();
+					throw e;
+				}
 				if (!("stop" in r) || r.stop === "cancelled") {
-					// What the failed turn left unsent, the command included, stays queued for a later resume.
-					if (!commandSent) yield record(line, false);
-					for (const rest of lines.slice(at + 1)) yield record(rest, false);
+					yield* unsent();
 					return r;
 				}
 			}
@@ -2490,9 +2523,10 @@ async function* sessionRun(
 				opts.resume.delivers,
 				opts.resume,
 			);
-			// A resumed command's receipt is its own turn's, never a lead prompt's before it.
+			// A resumed command's row and receipt are its own turn's, never a lead prompt's before it.
 			const resumedCommand = !!commandOf(opts.resume);
-			yield resumedCommand ? resumed : carry(resumed);
+			let resumedRow = resumedCommand ? resumed : null;
+			if (!resumedCommand) sending(resumed);
 			const seed = (said: string) =>
 				buildChatPrompt(opts.context, `${handoff}\n\n${said}`, {
 					noNetwork,
@@ -2500,7 +2534,7 @@ async function* sessionRun(
 					modeName,
 				});
 			carrying = !!missed;
-			outcome = yield* say(opts.resume, opts.resume.context, attachments, {
+			const sayResumed = say(opts.resume, opts.resume.context, attachments, {
 				before: [
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
@@ -2510,12 +2544,20 @@ async function* sessionRun(
 				...(resumedCommand
 					? {
 							beforeCommand: () => {
-								carry(resumed);
-								return undefined;
+								resumedRow = null;
+								sending(resumed);
 							},
 						}
 					: {}),
 			});
+			try {
+				outcome = yield* sayResumed;
+			} finally {
+				// The lead turn failed, so the command never had its own.
+				if (resumedRow?.kind === "operator_message")
+					unsentRows.push(resumedRow);
+			}
+			yield* settleRows(false);
 			carrying = false;
 			// After the turn, so history an agent streams late is counted too.
 			if (session.reopen) {
@@ -2568,6 +2610,10 @@ async function* sessionRun(
 		yield adapter.branchDone(mapStopReason(outcome.stop));
 	} catch (err) {
 		yield* leftovers();
+		if (opts.signal?.aborted || err instanceof OpenStopped) {
+			yield adapter.error(CANCELLED_MESSAGE);
+			return;
+		}
 		if (err instanceof AcpVersionRefused) {
 			yield {
 				...adapter.error(err.message),
@@ -2583,9 +2629,7 @@ async function* sessionRun(
 					kind: err.refusal.kind,
 					said: err.refusal.said,
 				})
-			: err instanceof OpenStopped
-				? adapter.error(CANCELLED_MESSAGE)
-				: adapter.error(err instanceof Error ? err.message : String(err));
+			: adapter.error(err instanceof Error ? err.message : String(err));
 	} finally {
 		unsubscribe?.();
 		unQueued?.();
@@ -2617,6 +2661,8 @@ function drain(steer: SteerPort | undefined): SteerLine[] {
 	for (let line = steer?.next(); line; line = steer?.next()) left.push(line);
 	return left;
 }
+
+type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
 
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =
