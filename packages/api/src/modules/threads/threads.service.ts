@@ -575,6 +575,7 @@ export class ThreadsService {
 		if (!query.repositoryId && !query.serviceId) return [];
 		const rows = await this.prisma.investigation.findMany({
 			where: {
+				deleteAt: null,
 				incidentId: null,
 				scheduleId: null,
 				...(query.repositoryId

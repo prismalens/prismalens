@@ -636,7 +636,7 @@ export class ThreadTreeService
 		if (!row) return null;
 		const starter = row.parentId ? await this.row(row.parentId) : null;
 		const started = await this.prisma.investigation.findMany({
-			where: { parentId: id },
+			where: { parentId: id, deleteAt: null },
 			orderBy: { createdAt: "asc" },
 			select: ROW,
 		});

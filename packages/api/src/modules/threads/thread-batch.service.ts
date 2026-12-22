@@ -306,6 +306,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			data: { items: JSON.stringify(items) },
 		});
 		liveChanges.noteTopic("threads");
+		liveChanges.noteTopic("attention");
 		return this.resultOf(batchId, action, items, undoUntil);
 	}
 
@@ -593,6 +594,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			}
 		});
 		liveChanges.noteTopic("threads");
+		liveChanges.noteTopic("attention");
 		return {
 			batchId,
 			restored: back.filter(([i]) => i.outcome === "done").length,
@@ -656,6 +658,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			}
 		}
 		liveChanges.noteTopic("threads");
+		liveChanges.noteTopic("attention");
 	}
 
 	/** These and every thread above them. */

@@ -819,7 +819,11 @@ export class GatewayService {
 		limit: number,
 		query?: string,
 	): Promise<{ threads: ThreadSummary[]; incomplete?: boolean }> {
-		const where = query ? { ...scope, title: { contains: query } } : scope;
+		const where = {
+			...scope,
+			deleteAt: null,
+			...(query ? { title: { contains: query } } : {}),
+		};
 		// SQLite LIKE treats _ and % as wildcards. Filter scoped candidates before counting matches.
 		const literal = query && hasWildcard(query) ? query.toLowerCase() : null;
 		const scanLimit = 500;
