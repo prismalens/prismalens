@@ -165,3 +165,62 @@ describe("a row's menu settles and unsettles as its row does", () => {
 		expect(list).not.toContain("settle");
 	});
 });
+
+describe("a row's menu offers Show in my threads", () => {
+	const by = (via: string, promoted?: boolean) =>
+		thread({
+			startedBy: {
+				id: "s-1",
+				title: "Starter",
+				link: "/threads/s-1",
+				via,
+				...(promoted === undefined ? {} : { promoted }),
+			},
+		} as Partial<MenuThread>);
+	const promote = async (
+		t: MenuThread,
+		surface: "thread.row" | "thread.header",
+	) => {
+		await ids(t);
+		return surfaceEntries(surface, "context", ctx).flatMap((e) =>
+			"separator" in e || e.id !== "thread.promote"
+				? []
+				: [[e.label, !!e.checked]],
+		);
+	};
+
+	it.each(["thread.row", "thread.header"] as const)(
+		"on the %s surface, only for a thread an agent started",
+		async (surface) => {
+			const offered = [];
+			for (const t of [
+				by("agent"),
+				by("fork"),
+				by("side"),
+				by("fix"),
+				thread(),
+			])
+				offered.push(await promote(t, surface));
+			expect(offered).toEqual([
+				[["Show in my threads", false]],
+				[],
+				[],
+				[],
+				[],
+			]);
+		},
+	);
+
+	it.each(["thread.row", "thread.header"] as const)(
+		"on the %s surface, ticked only while the thread is promoted",
+		async (surface) => {
+			expect([
+				await promote(by("agent", true), surface),
+				await promote(by("agent", false), surface),
+			]).toEqual([
+				[["Show in my threads", true]],
+				[["Show in my threads", false]],
+			]);
+		},
+	);
+});
