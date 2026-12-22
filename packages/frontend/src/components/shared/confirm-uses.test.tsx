@@ -12,6 +12,7 @@ import {
 	ModelsSection,
 	RuntimeFields,
 } from "@/components/settings/AgentDetail";
+import { AgentInstances } from "@/components/settings/AgentInstances";
 import { AgentProgram } from "@/components/settings/AgentProgram";
 import { BrowserSettings } from "@/components/settings/BrowserSettings";
 import { DangerZoneSettings } from "@/components/settings/DangerZoneSettings";
@@ -633,6 +634,32 @@ const USES: Use[] = [
 		route: "agents.managed.remove",
 		sends: { agent: "opencode", target: "cli" },
 		opener: () => buttonNamed("Remove PrismaLens's copy"),
+	},
+	{
+		name: "settings/AgentInstances",
+		file: "components/settings/AgentInstances.tsx",
+		mount: () => <AgentInstances agent={harness() as never} />,
+		api: {
+			"settings.harnesses.getHarnesses": {
+				harnesses: [harness()],
+				instances: [
+					{
+						id: "clwork",
+						harness: "claude-code",
+						label: "Work",
+						home: "/instances/clwork/home",
+						localDefault: { permission: null },
+						endpoint: null,
+						createdAt: "2026-01-01T00:00:00Z",
+						checked: null,
+					},
+				],
+				selection: { harness: "claude-code" },
+			},
+		},
+		route: "agents.instances.remove",
+		sends: { id: "clwork" },
+		opener: () => buttonNamed("Remove"),
 	},
 	{
 		name: "routes/schedules/$id",
