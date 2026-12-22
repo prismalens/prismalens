@@ -94,11 +94,11 @@ describe("POST /threads/batch/count", () => {
 
 	it("takes only threads that meet every filter condition", async () => {
 		const repo = await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: pl.localRepo(randomUUID().slice(0, 8)) } });
-		const base = { repositoryId: repo.id, title: "pool drain", lastActivityAt: ago(48 * HOUR), updatedAt: ago(48 * HOUR) };
+		const base = { repositoryId: repo.id, title: "pool drain", createdAt: ago(48 * HOUR) };
 		const hit = await thread(base);
 		const otherTitle = await thread({ ...base, title: "slow checkout" });
 		const otherRepo = await thread({ ...base, repositoryId: null });
-		const busy = await thread({ ...base, lastActivityAt: new Date(), updatedAt: new Date() });
+		const busy = await thread({ ...base, createdAt: new Date() });
 		const archived = await thread({ ...base, archivedAt: ago(HOUR) });
 
 		const counted = await count("archive", {
@@ -380,13 +380,14 @@ describe("delete", () => {
 		const kept = await thread({ status: "running" });
 		const result = await run("delete", [gone.id]);
 		const start = async (id: string) =>
-			(await toolClient(pl, id))("pl_thread_start", { title: "Sub", brief: "Look.", workspace: { kind: "same_project_fresh" }, requestId: randomUUID() });
+			(await toolClient(pl, id))("pl_thread_start", { title: "Sub", brief: "Find why the pool is exhausted and report the cause.", workspace: { kind: "same_project_fresh" }, requestId: randomUUID() });
 		const total = async () => (await db()).investigation.count();
 
 		const message = await send(`${threadPath(gone.id)}/messages`, { text: "hello" });
 		const refused = await start(gone.id);
 
 		expect([message.status, message.body.message]).toEqual([409, "This thread was deleted. Undo that first."]);
+		expect(refused.value).toMatchObject({ error: "run_ended", message: "The user deleted this thread." });
 		expect([refused.isError, await total()]).toEqual([true, 2]);
 		expect((await start(kept.id)).isError).toBe(false);
 		expect(await total()).toBe(3);
