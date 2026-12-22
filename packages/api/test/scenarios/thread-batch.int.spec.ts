@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createPairingLink, prismaPairingStore, READ_SCOPE } from "@prismalens/auth";
+import { executeTool, resultValue } from "@prismalens/integrations/harness";
+import type { AttentionEvents, AwayView, SearchMessages, ThreadLinks } from "@prismalens/contracts";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
@@ -442,4 +444,194 @@ describe("delete", () => {
 		expect(await feedIds()).toEqual([]);
 		expect((await pl.api<{ units: unknown[] }>("/threads/feed?limit=100&archived=true")).units).toEqual([]);
 	}, 120_000);
+});
+
+describe("a deleted thread while Undo is open", () => {
+	const remove = async (id: string) => run("delete", [id]);
+	/** Two threads with the same fields: the first is deleted, the second stays. */
+	const pair = async (data: Record<string, unknown> = {}) => [
+		(await thread({ title: "lists-mark gone", ...data })).id,
+		(await thread({ title: "lists-mark kept", ...data })).id,
+	] as const;
+	const unreadEvent = async (investigationId: string) =>
+		(await (await db()).attentionEvent.create({
+			data: { investigationId, kind: "finished", status: "completed", ordinal: 1, generation: 0, notify: true },
+		})).id;
+	const unique = (ids: string[]) => [...new Set(ids)].sort();
+
+	it("leaves What changed and the attention events and unread count, and returns on Undo", async () => {
+		const [gone, kept] = await pair();
+		await unreadEvent(gone);
+		await unreadEvent(kept);
+		const listed = async () => {
+			const away = await pl.api<AwayView>("/attention/away");
+			const page = await pl.api<AttentionEvents>("/attention/events?filter=unread&limit=50");
+			return {
+				away: unique(away.groups.map((g) => g.root.id)),
+				events: unique(page.events.map((e) => e.threadId)),
+				unread: page.unread,
+			};
+		};
+		const both = sorted(gone, kept);
+		expect(await listed()).toEqual({ away: both, events: both, unread: 2 });
+
+		const result = await remove(gone);
+		expect(await listed()).toEqual({ away: [kept], events: [kept], unread: 1 });
+
+		await undo(result.batchId);
+		expect(await listed()).toEqual({ away: both, events: both, unread: 2 });
+	});
+
+	it("tells the live stream that attention and threads changed, on delete and on Undo", async () => {
+		const [gone, kept] = await pair();
+		await unreadEvent(gone);
+		await unreadEvent(kept);
+		const { AttentionService } = await import("../../src/modules/attention/attention.service.js");
+		const attention = pl.resolve<InstanceType<typeof AttentionService>>(AttentionService)!;
+		const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		// The scan records the fixtures first, so it has nothing of its own to announce afterwards.
+		await attention.scan();
+		await attention.scan();
+		await pause(1_500);
+
+		const stop = new AbortController();
+		const res = await pl.fetchRaw("/live/changes", stop.signal, { accept: "text/event-stream" });
+		let stream = "";
+		const reading = (async () => {
+			const decoder = new TextDecoder();
+			for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) stream += decoder.decode(chunk, { stream: true });
+		})().catch(() => undefined);
+		/** Which of the two topics arrive in the 2 s after `act`. */
+		const after = async (act: () => Promise<unknown>) => {
+			const from = stream.length;
+			await act();
+			await pause(2_000);
+			const heard = [...stream.slice(from).matchAll(/"topics":\[([^\]]*)\]/g)].flatMap((m) => JSON.parse(`[${m[1]}]`) as string[]);
+			return unique(heard.filter((t) => t === "attention" || t === "threads"));
+		};
+		try {
+			await pause(500);
+			const counted = await count("delete", { ids: [gone] });
+			expect(await after(() => apply(counted.batchId))).toEqual(["attention", "threads"]);
+			expect(await after(() => undo(counted.batchId))).toEqual(["attention", "threads"]);
+		} finally {
+			stop.abort();
+			await reading;
+		}
+	});
+
+	it("is not a message search hit and is not counted in its total", async () => {
+		const [gone, kept] = await pair();
+		for (const investigationId of [gone, kept])
+			await (await db()).investigationEvent.create({
+				data: { investigationId, seq: 0, branchId: "run", event: JSON.stringify({ kind: "agent_step", text: "The zebrafish pool drained." }) },
+			});
+		const search = async () => {
+			const found = await pl.api<SearchMessages>("/threads/search-messages?q=zebrafish");
+			return { hits: unique(found.hits.map((h) => h.threadId)), total: found.total };
+		};
+		expect(await search()).toEqual({ hits: sorted(gone, kept), total: 2 });
+
+		await remove(gone);
+
+		expect(await search()).toEqual({ hits: [kept], total: 1 });
+	});
+
+	it.each([
+		["a query", "lists-mark"],
+		["an empty query", ""],
+	])("is not offered by the @ picker for %s", async (_name, q) => {
+		const [gone, kept] = await pair();
+		const offered = async () =>
+			unique(
+				(await pl.api<{ hits: { ref?: { kind: string; id: string } }[] }>(`/references/search?trigger=%40&limit=50&q=${q}`)).hits
+					.flatMap((h) => (h.ref?.kind === "thread" ? [h.ref.id] : [])),
+			);
+		expect(await offered()).toEqual(sorted(gone, kept));
+
+		await remove(gone);
+
+		expect(await offered()).toEqual([kept]);
+	});
+
+	const toolIds = async (runId: string, args: Record<string, unknown>) => {
+		const tool = (await pl.gateway()).tools.find((t) => t.name === "pl_thread_list");
+		if (!tool) throw new Error("no tool pl_thread_list");
+		const out = await executeTool(tool, args, { runId, signal: new AbortController().signal });
+		return unique((resultValue(out.output) as { threads: { id: string }[] }).threads.map((t) => t.id));
+	};
+
+	it.each([
+		["for its own services", {}],
+		["for a named service", { service: "lists-api" }],
+	])("is not in the agent's thread list %s", async (_name, args) => {
+		const prisma = await db();
+		const service = await prisma.service.upsert({ where: { name: "lists-api" }, create: { name: "lists-api" }, update: {} });
+		const [gone, kept] = await pair({ serviceId: service.id });
+		const caller = (await thread({ serviceId: service.id, status: "running" })).id;
+		expect(await toolIds(caller, args)).toEqual(sorted(gone, kept));
+
+		await remove(gone);
+
+		expect(await toolIds(caller, args)).toEqual([kept]);
+	});
+
+	it("is not in the agent's list of the threads it started", async () => {
+		const starter = await thread({ status: "running" });
+		const [gone, kept] = await pair({ parentId: starter.id, rootId: starter.id, depth: 1 });
+		expect(await toolIds(starter.id, { startedBy: "me" })).toEqual(sorted(gone, kept));
+
+		await remove(gone);
+
+		expect(await toolIds(starter.id, { startedBy: "me" })).toEqual([kept]);
+	});
+
+	it.each(["serviceId", "repositoryId"] as const)("is not listed by GET /threads for a %s", async (key) => {
+		const prisma = await db();
+		const id =
+			key === "serviceId"
+				? (await prisma.service.upsert({ where: { name: "lists-api" }, create: { name: "lists-api" }, update: {} })).id
+				: (await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: pl.localRepo(randomUUID().slice(0, 8)) } })).id;
+		const [gone, kept] = await pair({ [key]: id });
+		const listed = async () => unique((await pl.api<{ data: { id: string }[] }>(`/threads?${key}=${id}`)).data.map((t) => t.id));
+		expect(await listed()).toEqual(sorted(gone, kept));
+
+		await remove(gone);
+
+		expect(await listed()).toEqual([kept]);
+	});
+
+	it("is not among the threads its starter's details card links", async () => {
+		const starter = await thread();
+		const [gone, kept] = await pair({ parentId: starter.id, rootId: starter.id, depth: 1 });
+		const deep = (parentId: string) => thread({ parentId, rootId: starter.id, depth: 2 });
+		const goneDeep = (await deep(gone)).id;
+		const keptDeep = (await deep(kept)).id;
+		const linked = async () => {
+			const links = await pl.api<ThreadLinks>(`/threads/${starter.id}/links`);
+			return { started: unique(links.started.map((l) => l.id)), descendants: unique((links.descendants ?? []).map((l) => l.id)) };
+		};
+		expect(await linked()).toEqual({ started: sorted(gone, kept), descendants: sorted(goneDeep, keptDeep) });
+
+		await remove(gone);
+
+		expect(await linked()).toEqual({ started: [kept], descendants: [keptDeep] });
+	});
+
+	it("leaves the notifications a window is told are active", async () => {
+		const [gone, kept] = await pair();
+		const events = new Map([[await unreadEvent(gone), gone], [await unreadEvent(kept), kept]]);
+		const active = async () => {
+			const out = await pl.api<{ active: string[] }>("/attention/delivery", {
+				method: "POST",
+				body: { id: "lists-window", shell: false, focused: false, viewing: null },
+			});
+			return unique(out.active.flatMap((e) => events.get(e) ?? []));
+		};
+		expect(await active()).toEqual(sorted(gone, kept));
+
+		await remove(gone);
+
+		expect(await active()).toEqual([kept]);
+	});
 });
