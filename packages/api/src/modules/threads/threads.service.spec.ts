@@ -323,7 +323,6 @@ describe("ThreadsService (#1020)", () => {
 		);
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: null,
-			serviceId: null,
 			helperPlace: "services",
 		});
 		await service().start({
@@ -336,7 +335,6 @@ describe("ThreadsService (#1020)", () => {
 		).toBeUndefined();
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: REPO,
-			serviceId: null,
 			helperPlace: null,
 		});
 	});
