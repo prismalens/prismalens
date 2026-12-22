@@ -971,7 +971,7 @@ export class ThreadTreeService
 				started = await this.threads.start(
 					{
 						subject,
-						text: firstPrompt(caller, args.brief),
+						text: firstPrompt(caller, args.brief, args.report),
 						accessLevel: access,
 						...(agent ? { harness: agent as never } : {}),
 						...(model ? { model } : {}),
@@ -1508,8 +1508,13 @@ export class ThreadTreeService
 		});
 		const said = rows
 			.map((e) => safeParseJsonObject(e.event))
-			// A sub-agent's steps carry a path; they are not the thread's own words.
-			.find((e) => !Array.isArray(e?.path) || !e.path.length);
+			// A sub-agent's steps carry a path, and a tool call has no words of its own.
+			.find(
+				(e) =>
+					(!Array.isArray(e?.path) || !e.path.length) &&
+					(e?.kind === "operator_message" ||
+						(typeof e?.text === "string" && !!e.text.trim())),
+			);
 		return said?.kind === "agent_step" && typeof said.text === "string"
 			? said.text
 			: null;
@@ -1778,8 +1783,11 @@ export function firstPrompt(
 		typeof threadLink
 	>[0],
 	brief: string,
+	report: StartArgs["report"] = "on_end",
 ): string {
-	return [startedByLine(nameOf(starter), threadLink(starter)), "", brief].join(
-		"\n",
-	);
+	return [
+		startedByLine(nameOf(starter), threadLink(starter), report === "on_end"),
+		"",
+		brief,
+	].join("\n");
 }
