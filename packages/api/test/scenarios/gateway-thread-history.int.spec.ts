@@ -135,6 +135,18 @@ describe("pl_thread_read answers", () => {
 		expect(out.value).not.toHaveProperty("page");
 	});
 
+	it("Given a completed thread stored as a report before reports were retired, Then it reads as a chat with its last reply as the answer", async () => {
+		const reader = await chat(shared, "Reader", "running");
+		const done = await chat(shared, "Saved report");
+		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
+		await steps(done, [{ seq: 1, text: "Retries hold the pool's connections." }]);
+		const out = await read(reader, { threadId: done });
+		expect(out.value).toMatchObject({
+			kind: "chat",
+			answer: { seq: 1, text: "Retries hold the pool's connections." },
+		});
+	});
+
 	it("Given the final agent_step only called a tool, Then the answer is null, not an earlier step's text", async () => {
 		const reader = await chat(shared, "Reader", "running");
 		const done = await chat(shared, "Tool-only finish");

@@ -333,6 +333,7 @@ describe("harnessPromptLine", () => {
 
 		expect(line).not.toContain("pl_tools_search");
 		expect(line).not.toContain("record each piece of evidence");
+		expect(line).not.toContain("pl_evidence_record");
 		expect(line).toContain(
 			"For metrics, logs and other live data, use the tools your own setup gives you.",
 		);

@@ -178,7 +178,19 @@ export function splitAgentText(raw: string): {
 			rest = rest.slice(0, line.index);
 			break;
 		}
-	if (drafts.length === 0) return { text };
+	if (drafts.length === 0) {
+		// A retired report's JSON cut off mid-block never closes; it folds all the same (#805).
+		const cut =
+			/```(?:json)?[ \t]*\r?\n(?=\s*\{\s*"summary"\s*:)(?![\s\S]*^```[ \t]*$)/im.exec(
+				rest,
+			);
+		if (!cut) return { text };
+		const end = cut.index + cut[0].length;
+		return {
+			text: rest.slice(0, cut.index).trim(),
+			draft: rest.slice(end).trim(),
+		};
+	}
 	return { text: rest.trim(), draft: drafts.join("\n\n") };
 }
 

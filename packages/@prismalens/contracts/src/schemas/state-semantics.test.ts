@@ -216,6 +216,13 @@ describe("latestRun (#673: runs as threads)", () => {
 
 	it("filters by kind, and a row without one is a chat", () => {
 		expect(latestRun(incident, { kind: "chat" })?.id).toBe("chat-new");
+		const reportNewest = {
+			investigations: [
+				{ id: "old-report", kind: "report", createdAt: "2026-10-07T12:00:00Z" },
+				{ id: "older-chat", kind: "chat", createdAt: "2026-10-07T10:00:00Z" },
+			],
+		};
+		expect(latestRun(reportNewest, { kind: "chat" })?.id).toBe("older-chat");
 		expect(
 			latestRun(
 				{ investigations: [incident.investigations[2]] },

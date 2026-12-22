@@ -686,7 +686,10 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 	];
 	function mocks(over: { run?: unknown } = {}) {
-		return {
+		const m = {
+			$transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(m)),
+			// A finished thread's answer: none of these fixtures has a final reply.
+			$queryRaw: vi.fn(async () => []),
 			attachment: {
 				findMany: vi.fn(async ({ where, orderBy }: {
 					where: { investigationId: string };
@@ -762,6 +765,7 @@ describe("read tools for the coding agent (#848)", () => {
 			},
 			setting: { findUnique: async () => null },
 		};
+		return m;
 	}
 
 	type Result = {
@@ -817,7 +821,7 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: FINISHED,
 					link: `/threads/${FINISHED}`,
-					kind: "report",
+					kind: "chat",
 					status: "completed",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: "2026-10-20T10:09:00.000Z",
@@ -828,7 +832,7 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: LIVE,
 					link: `/threads/${LIVE}`,
-					kind: "report",
+					kind: "chat",
 					status: "running",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: null,
@@ -889,15 +893,16 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_thread_read", () => {
-		it("gives a finished report-kind thread's status with no steps", async () => {
+		it("gives a finished saved-report thread as a chat, with no answer when its last step has no reply", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_read", { threadId: FINISHED });
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				id: FINISHED,
-				kind: "report",
+				kind: "chat",
 				status: "completed",
 				steps: [],
+				answer: null,
 			});
 			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});

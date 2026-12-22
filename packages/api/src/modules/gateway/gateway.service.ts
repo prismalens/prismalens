@@ -119,6 +119,9 @@ const SUMMARY_SELECT = {
 	summary: true,
 } as const;
 
+/** A thread stored as a report before reports were retired reads as the chat it was. */
+const threadKind = (kind: string) => (kind === "report" ? "chat" : kind);
+
 /** A thread as pl_thread_list shows it, with the link to message it by. */
 function summaryOf(r: {
 	id: string;
@@ -137,7 +140,7 @@ function summaryOf(r: {
 		id: r.id,
 		title: r.title,
 		link: threadLink(r),
-		kind: r.kind,
+		kind: threadKind(r.kind),
 		status: r.status,
 		startedAt: r.startedAt?.toISOString() ?? null,
 		finishedAt: r.completedAt?.toISOString() ?? null,
@@ -926,7 +929,11 @@ export class GatewayService {
 			// A wake can resume the chat after the access check. Read completion and both projections together.
 			return this.prisma.$transaction(async (tx) => {
 				const chat = await tx.investigation.findUnique({
-					where: { id: threadId, kind: "chat", status: "completed" },
+					where: {
+						id: threadId,
+						kind: { in: ["chat", "report"] },
+						status: "completed",
+					},
 					select: { id: true, harness: true, model: true, eventsLost: true },
 				});
 				if (!chat) return null;
@@ -1014,7 +1021,7 @@ export class GatewayService {
 			)
 				return null;
 		} else if (!inScope(scope, row)) return null;
-		const head = { id: row.id, kind: row.kind, status: row.status };
+		const head = { id: row.id, kind: threadKind(row.kind), status: row.status };
 		if (row.status === "completed") return { ...head, steps: [], error: null };
 		// A live thread gives its status only: another run's unfinished reasoning is not evidence.
 		if (isWorkflowLive(row.status)) return { ...head, steps: [], error: null };

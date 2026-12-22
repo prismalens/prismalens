@@ -118,6 +118,15 @@ describe("deriveStreamView", () => {
 		expect(draft).toBe(json);
 	});
 
+	it("folds a retired report's JSON that was cut off mid-block, keeping the prose above it", () => {
+		const cut = '{"summary":"pool saturated","rootCause":"retr';
+		const { text, draft } = splitAgentText(
+			`The pool ran dry.\n\n\`\`\`json\n${cut}`,
+		);
+		expect(text).toBe("The pool ran dry.");
+		expect(draft).toBe(cut);
+	});
+
 	it("keeps JSON that is not the report visible", () => {
 		const config = 'Config:\n{"retries":3}';
 		const fenced = '```json\n{"status":"ok"}\n```';
