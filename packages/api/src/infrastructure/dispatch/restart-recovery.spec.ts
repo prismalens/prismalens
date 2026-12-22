@@ -201,7 +201,6 @@ describe("recoveryPayload (#1179 D6)", () => {
 	it("keeps wakeId, messageId and delivers on an answer turn", () => {
 		const original: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			resume: {
 				text: "what is happening?",
 				mode: "queue",
@@ -228,7 +227,6 @@ describe("recoveryPayload (#1179 D6)", () => {
 		const context = { addendum: "Use the attached log.", quotes: [] };
 		const original: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			resume: {
 				text: "why does the worker crash?",
 				mode: "queue",
@@ -256,7 +254,6 @@ describe("recoveryPayload (#1179 D6)", () => {
 		const context = { addendum: "Use the attached log.", quotes: [] };
 		const original: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			chat: { text: "why does the worker crash?", attachments: [attachment], context },
 		};
 
@@ -270,7 +267,6 @@ describe("recoveryPayload (#1179 D6)", () => {
 	it("does not set wake fields when absent in original", () => {
 		const noWake: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			resume: {
 				text: "what is happening?",
 				mode: "queue",
@@ -288,7 +284,6 @@ describe("recoveryPayload (#1179 D6)", () => {
 		handoff: boolean,
 	): InvestigationJobData => ({
 		threadId: "inv-1",
-		incidentId: "inc-1",
 		resume: {
 			text: "EDITED question",
 			mode: "queue",

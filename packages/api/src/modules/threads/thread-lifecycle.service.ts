@@ -104,19 +104,13 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		await this.ticking;
 	}
 
-	/** The settle's block: the thread, or every thread of its incident. */
+	/** The settle's block: the thread alone, or nothing when it is gone. */
 	async block(id: string): Promise<string[]> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
-			select: { incidentId: true },
-		});
-		if (!row) return [];
-		if (!row.incidentId) return [id];
-		const rows = await this.prisma.investigation.findMany({
-			where: { incidentId: row.incidentId },
 			select: { id: true },
 		});
-		return rows.map((r) => r.id);
+		return row ? [id] : [];
 	}
 
 	/** What settling `id`'s block would end, counted exactly, with a verdict per worktree. */
@@ -167,7 +161,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	async stopRunning(ids: readonly string[]): Promise<number> {
 		const live = await this.prisma.investigation.findMany({
 			where: { id: { in: [...ids] }, status: { in: LIVE } },
-			select: { id: true, status: true, incidentId: true },
+			select: { id: true, status: true },
 		});
 		const why = "Stopped when the thread was settled";
 		const asked: string[] = [];
@@ -176,26 +170,14 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 				row.status === "pending" &&
 				(await this.dispatch.cancelPendingJob(row.id))
 			) {
-				if (
-					!(await this.investigations.cancelPending(
-						row.id,
-						row.incidentId,
-						why,
-					))
-				)
+				if (!(await this.investigations.cancelPending(row.id)))
 					asked.push(row.id);
 				continue;
 			}
 			await this.investigations.markStopRequested(row.id);
 			if ((await this.dispatch.requestCancel(row.id)) === 0) {
 				await this.dispatch.cancelOrphanedRun(row.id);
-				if (
-					!(await this.investigations.cancelPending(
-						row.id,
-						row.incidentId,
-						why,
-					))
-				)
+				if (!(await this.investigations.cancelPending(row.id)))
 					asked.push(row.id);
 			} else asked.push(row.id);
 		}
@@ -365,7 +347,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/**
-	 * "Settle quiet threads": a thread with no incident, quiet for the settings' days,
+	 * "Settle quiet threads": a thread quiet for the settings' days,
 	 * ends what it holds at once, as no one is there to undo. Outstanding work keeps it.
 	 */
 	async autoSettle(now: Date = clock.date()): Promise<void> {
@@ -373,7 +355,6 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 		const quiet = new Date(now.getTime() - days * DAY_MS);
 		const candidates = await this.prisma.investigation.findMany({
 			where: {
-				incidentId: null,
 				teardownAt: null,
 				OR: [
 					{ lastActivityAt: { lt: quiet } },

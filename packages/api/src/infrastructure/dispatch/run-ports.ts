@@ -33,7 +33,6 @@ import type {
 	Snapshot,
 } from "../../core/harness/repo-source.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
-import type { TimelineWrite } from "../../modules/timeline/timeline.service.js";
 
 export interface TurnInputWrite {
 	id: string;
@@ -43,7 +42,7 @@ export interface TurnInputWrite {
 	parts: TurnInputPart[];
 }
 
-export interface IncidentRepo {
+export interface RunRepo {
 	/** "folder" or "url"; `url` holds the folder path for a folder. */
 	sourceKind: RepoSource["kind"];
 	url: string;
@@ -237,7 +236,7 @@ export interface RunPorts {
 		cwd: string,
 	): Promise<RunInvestigationOptions["shared"] | null>;
 	/**
-	 * The incident's newest run started after this one, with its `Run #N` and
+	 * The scope's newest run started after this one, with its `Run #N` and
 	 * the commits it looked at; null when there is none, or it kept no workspace (#673 w27).
 	 */
 	newerRun(id: string): Promise<{
@@ -257,7 +256,6 @@ export interface RunPorts {
 		id: string,
 		dto: InternalInvestigationResultDto,
 	): Promise<boolean>;
-	createTimelineEntry(dto: TimelineWrite): Promise<void>;
 	/** The agent a run resolved at start, so the dispatcher counts it there (#1334 L10). */
 	startedOn?(investigationId: string, harness: string): void;
 	/** Detect-and-report verdict plus the model and effort: the run's own, else Settings', per field (#673 w52). */
@@ -281,7 +279,6 @@ export interface RunPorts {
 	): Promise<AgentRuntime>;
 	/** Starts a new thread's generated title; never awaited, never throws (#1101). */
 	nameThread?(runId: string, harness: HarnessId, firstText: string): void;
-	getIncident(id: string): Promise<Record<string, unknown> | null>;
 	/** The run's MCP gateway bearer (#848): leased before the agent starts, revoked however the run ends. */
 	gateway?: {
 		lease(

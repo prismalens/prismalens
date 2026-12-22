@@ -368,7 +368,6 @@ function row(f: Fx): ThreadRow {
 function units(): ThreadUnit[] {
 	return FX.map(row).map((t) => ({
 		section: t.section === "settled" ? "settled" : "active",
-		incident: null,
 		threads: [t],
 	}));
 }

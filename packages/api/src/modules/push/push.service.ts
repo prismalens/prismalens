@@ -276,7 +276,7 @@ export class PushService
 	async askState(investigationId: string, askId: string) {
 		const run = await this.prisma.investigation.findUnique({
 			where: { id: investigationId },
-			select: { status: true, incidentId: true },
+			select: { status: true },
 		});
 		if (!run) throw new PushNotFoundError("No such run.");
 		const rows = await this.prisma.investigationEvent.findMany({
@@ -298,6 +298,6 @@ export class PushService
 		const live = (LIVE_WORKFLOW_STATUSES as readonly string[]).includes(
 			run.status,
 		);
-		return { ...askLinkState(events, live), incidentId: run.incidentId };
+		return askLinkState(events, live);
 	}
 }

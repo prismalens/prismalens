@@ -141,6 +141,7 @@ export class SettingsService {
 			await tx.investigation.deleteMany({});
 			await tx.timelineEntry.deleteMany({});
 			await tx.attachment.deleteMany({});
+			// Stored rows of retired tables, until the final migration drops them.
 			await tx.incident.deleteMany({});
 			await tx.alert.deleteMany({});
 			await tx.event.deleteMany({});
@@ -166,7 +167,7 @@ export class SettingsService {
 			await tx.investigation.deleteMany({});
 			await tx.timelineEntry.deleteMany({});
 			await tx.attachment.deleteMany({});
-			// Incident/Alert (after investigations, timelines)
+			// Stored rows of retired tables, until the final migration drops them.
 			await tx.incident.deleteMany({});
 			await tx.alert.deleteMany({});
 			await tx.event.deleteMany({});

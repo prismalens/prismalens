@@ -60,7 +60,7 @@ describe("SettingsService (#1066)", () => {
 		expect(existsSync(folder)).toBe(false);
 	});
 
-	it("factoryReset runs against a transaction without session, account, verification or user", async () => {
+	it("factoryReset runs against a transaction without session, account, verification or user, and erases the retired tables' rows", async () => {
 		const fakeTx = {
 			job: { count: vi.fn(async () => 0) },
 			investigation: {
@@ -101,6 +101,8 @@ describe("SettingsService (#1066)", () => {
 		expect("account" in fakeTx).toBe(false);
 		expect("verification" in fakeTx).toBe(false);
 		expect("user" in fakeTx).toBe(false);
+		const retired = [fakeTx.incident, fakeTx.alert, fakeTx.event, fakeTx.timelineEntry, fakeTx.service];
+		expect(retired.map((m) => m.deleteMany.mock.calls)).toEqual([[[{}]], [[{}]], [[{}]], [[{}]], [[{}]]]);
 	});
 
 	it("resetData also deletes the own-write ledger, which no relation reaches (#1179)", async () => {

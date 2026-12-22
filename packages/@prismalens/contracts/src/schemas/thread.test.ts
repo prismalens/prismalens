@@ -22,13 +22,12 @@ describe("threads on a project or nothing (#1020)", () => {
 		const built = threadChatContext({ subject: "project", name: "shop" });
 		expect(InvestigationContextSchema.parse(built)).toMatchObject({
 			mode: "project-chat",
-			alerts: [],
 			thread: { subject: "project", name: "shop" },
 		});
 	});
 
-	it("still refuses an incident context with no alert", () => {
-		expect(InvestigationContextSchema.safeParse({ alerts: [] }).success).toBe(false);
+	it("refuses a context with no mode", () => {
+		expect(InvestigationContextSchema.safeParse({}).success).toBe(false);
 	});
 
 	it("a job carries the thread's frozen subject", () => {

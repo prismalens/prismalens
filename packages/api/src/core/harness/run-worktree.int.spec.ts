@@ -67,7 +67,7 @@ async function run(
 	repo: { dir: string; head: string },
 	project: string | null = "svc",
 ) {
-	await bindRun(id, { incidentId: "inc", projectId: project ? `id-${project}` : null });
+	await bindRun(id, { projectId: project ? `id-${project}` : null });
 	const dest = runWorktreeDir(id);
 	const added = await addRunWorktree(repo.dir, dest, repo.head, id);
 	return { dest, added };
@@ -261,7 +261,7 @@ describe("a run a restart interrupted (#981)", () => {
 	it("a multi-repo run's folder survives the boot sweep too", async () => {
 		global = { ...global, retention: { kind: "always-remove" } };
 		const repo = initRepo();
-		await bindRun("r2", { incidentId: "inc", projectId: "id-svc" });
+		await bindRun("r2", { projectId: "id-svc" });
 		const child = join(runWorktreeDir("r2"), "api");
 		await addRunWorktree(repo.dir, child, repo.head, "r2");
 		unbindRun("r2");
@@ -271,12 +271,12 @@ describe("a run a restart interrupted (#981)", () => {
 });
 
 describe("method, branch and copy-in", () => {
-	it("clones a local folder, copies ignored files in, and names the branch after the incident and run", async () => {
+	it("clones a local folder, copies ignored files in, and names the branch after the run", async () => {
 		global = { ...global, method: "clone", branch: "named", copyIn: [".env"] };
 		const { dest } = await run("r1", initRepo());
 		expect(existsSync(join(dest, ".git", "HEAD"))).toBe(true);
 		expect(readFileSync(join(dest, ".env"), "utf8")).toBe("SECRET=1");
-		expect(git(["symbolic-ref", "--short", "HEAD"], dest)).toBe("pl/inc-r1");
+		expect(git(["symbolic-ref", "--short", "HEAD"], dest)).toBe("pl/r1");
 		await end("r1");
 		expect(existsSync(dest)).toBe(false);
 	});
@@ -314,7 +314,7 @@ describe("a follow-up and the user's own Remove", () => {
 		writeFileSync(join(dest, "a.txt"), "agent's edit");
 		await end("r1");
 		overrides.set("id-shop", { retention: { kind: "always-remove" } });
-		await bindRun("r1", { incidentId: null, project: "shop" });
+		await bindRun("r1", { project: "shop" });
 		await addRunWorktree(repo.dir, dest, repo.head, "r1");
 		expect(sidecar(dest).project).toBeUndefined();
 		await end("r1");
@@ -342,7 +342,7 @@ describe("a follow-up and the user's own Remove", () => {
 		});
 		const removal = removeKeptWorkspace(dest);
 		await vi.waitFor(() => expect(reads).toBe(1));
-		await bindRun("r1", { incidentId: null, project: "svc" });
+		await bindRun("r1", { project: "svc" });
 		const turn = addRunWorktree(repo.dir, dest, repo.head, "r1");
 		// Long enough for a turn that does not wait to have taken the folder up.
 		await new Promise((r) => setTimeout(r, 300));
@@ -471,12 +471,12 @@ describe("rebuilding a workspace that is gone", () => {
 		const commit = commitIn(dest);
 		await end("r1");
 		expect(existsSync(dest)).toBe(false);
-		expect(git(["rev-parse", "refs/heads/pl/inc-r1"], repo.dir)).toBe(commit);
+		expect(git(["rev-parse", "refs/heads/pl/r1"], repo.dir)).toBe(commit);
 
 		await run("r1", repo);
 
 		expect(existsSync(join(dest, "a.txt"))).toBe(true);
-		expect(git(["rev-parse", "refs/heads/pl/inc-r1"], repo.dir)).toBe(commit);
+		expect(git(["rev-parse", "refs/heads/pl/r1"], repo.dir)).toBe(commit);
 		await end("r1");
 	});
 });
@@ -500,13 +500,13 @@ describe("review round 1 (#925)", () => {
 		await end("r1");
 		global = { ...global, location: join(tmp, "new-runs") };
 		overrides.set("id-past", { location: old });
-		const bound = await bindRun("r1", { incidentId: "inc", recorded: dest });
+		const bound = await bindRun("r1", { recorded: dest });
 		expect(bound.root).toBe(old);
 		unbindRun("r1");
 	});
 
 	it("names a run with no incident (a scheduled check) after the run alone", async () => {
-		const bound = await bindRun("r12", { incidentId: null });
+		const bound = await bindRun("r12", {});
 		expect(bound.branch).toBe("pl/r12");
 		unbindRun("r12");
 	});
@@ -527,7 +527,7 @@ describe("Codex pass (#925)", () => {
 	it("never follows a linked multi-repo run folder into its target", async () => {
 		const target = join(tmp, "moved");
 		const repo = initRepo();
-		await bindRun("r9", { incidentId: "inc", projectId: "id-svc" });
+		await bindRun("r9", { projectId: "id-svc" });
 		await addRunWorktree(repo.dir, join(target, "api"), repo.head, "r9");
 		unbindRun("r9");
 		const link = join(tmp, "app", "worktrees", "pl-r9");
@@ -556,7 +556,7 @@ describe("review round 3 (#925)", () => {
 		global = { ...global, retention: { kind: "always-remove" } };
 		const repo = initRepo();
 		const folder = join(tmp, "app", "worktrees", "pl-r11");
-		await bindRun("r11", { incidentId: "inc", projectId: "id-svc" });
+		await bindRun("r11", { projectId: "id-svc" });
 		await addRunWorktree(repo.dir, join(folder, "api"), repo.head, "r11");
 		unbindRun("r11");
 		const foreign = join(folder, "personal");

@@ -9,7 +9,6 @@ it("matches the mounted thread-record contract and script mirror", () => {
 	expect(THREAD_RECORDS_PATH).toBe("/thread-records");
 	expect(threadPath("abc")).toBe("/threads/abc");
 	expect(THREAD_RECORDS_PATH).toBe(contract.investigations.list["~orpc"].route.path);
-	expect(THREAD_RECORDS_PATH).toBe(contract.investigations.create["~orpc"].route.path);
 	expect(threadPath("abc")).toBe(
 		contract.investigations.get["~orpc"].route.path?.replace("{id}", "abc"),
 	);

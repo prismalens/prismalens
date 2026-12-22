@@ -6,7 +6,6 @@ import { Test, type TestingModule } from "@nestjs/testing";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { Prisma } from "@prismalens/database";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
-import { TimelineService } from "../timeline/timeline.service.js";
 import { InvestigationsService } from "./investigations.service.js";
 import { SettingsService } from "../../core/settings/settings.service.js";
 
@@ -48,7 +47,6 @@ async function buildService(mockPrisma: ReturnType<typeof makeMockPrisma>) {
 		providers: [
 			InvestigationsService,
 			{ provide: PrismaService, useValue: mockPrisma },
-			{ provide: TimelineService, useValue: {} },
 			{ provide: SettingsService, useValue: { isResetting: () => false } },
 		],
 	}).compile();
