@@ -82,7 +82,7 @@ export class HarnessProbeService {
 		if (current && fresh && config !== undefined)
 			this.models.rememberConfig(key, config);
 		if (current && fresh && probed.outcome === "answers-acp")
-			this.models.remember(key, probed.models, config);
+			this.models.remember(key, probed.models, config, probed.modelsNote);
 		// The handshake passes signed out; the agent's own push says so (w8-9).
 		const result: typeof probed =
 			probed.outcome === "answers-acp" && probed.signedOut === true

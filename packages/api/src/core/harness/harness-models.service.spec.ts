@@ -117,6 +117,14 @@ describe("HarnessModelsService (#639)", () => {
 		expect(service.modelsFor("claude-code").entries.map((m) => m.id)).toEqual(["new"]);
 	});
 
+	it("says why a list may be unserved: the endpoint's note on the agent's list, a signed-out check on the catalogue", () => {
+		const note = "Codex's model provider lab did not answer http://h/v1/models (HTTP 503), so these models may not be served there.";
+		service.rememberCheck("codex", { outcome: "sign-in-needed" } as never);
+		expect(service.modelsFor("codex").note).toBe("Codex is signed out, so it listed no models; these are bundled suggestions.");
+		service.remember("codex", [{ id: "gemma", name: "gemma" }], undefined, note);
+		expect(service.modelsFor("codex")).toMatchObject({ source: "harness", note });
+	});
+
 	it("says nothing was checked until a check answers, then what the harness reported (R4.2, R4.3)", () => {
 		expect(service.checked("codex")).toBeNull();
 		service.rememberCheck("codex", {

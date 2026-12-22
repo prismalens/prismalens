@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFile } from "node:fs/promises";
+import { AGENT_REGISTRY } from "./agents.js";
+
+const OFFERED = [
+	{ id: "gemma4:31b-cloud", name: "gemma4:31b-cloud" },
+	{ id: "gpt-6.2-sol", name: "6.2 Sol" },
+	{ id: "gpt-6.2-astra", name: "6.2 Astra" },
+];
+const served = (offered: typeof OFFERED, env: Record<string, string>, current: string | null) =>
+	AGENT_REGISTRY.codex.servedModels?.(offered, {
+		env,
+		current,
+		readConfig: (file) => readFile(join(env.CODEX_HOME ?? "", file), "utf8").catch(() => null),
+	});
+
+describe("Codex with a custom model_provider lists that provider's models", () => {
+	let home: string;
+	let server: Server | undefined;
+	let seen: { url?: string; headers?: IncomingHttpHeaders } = {};
+	beforeEach(() => {
+		home = mkdtempSync(join(tmpdir(), "codex-home-"));
+		seen = {};
+	});
+	afterEach(async () => {
+		rmSync(home, { recursive: true, force: true });
+		await new Promise<void>((done) => (server ? server.close(() => done()) : done()));
+		server = undefined;
+	});
+
+	async function serve(body: unknown, status = 200): Promise<string> {
+		server = createServer((req, res) => {
+			seen = { url: req.url, headers: req.headers };
+			res.writeHead(status, { "content-type": "application/json" });
+			res.end(JSON.stringify(body));
+		});
+		await new Promise<void>((ready) => server?.listen(0, "127.0.0.1", ready));
+		return `http://127.0.0.1:${(server?.address() as AddressInfo).port}/v1`;
+	}
+
+	const config = (toml: string) => writeFileSync(join(home, "config.toml"), toml);
+
+	it("keeps only the models the provider serves, plus the configured one, and sends its env_key as a bearer", async () => {
+		const base = await serve({ data: [{ id: "gpt-6.2-sol" }, { id: "qwen3:8b" }] });
+		config(
+			`model = "gemma4:31b-cloud"\nmodel_provider = "mylab"\n[model_providers.mylab]\nname = "Lab"\nbase_url = "${base}"\nenv_key = "LAB_KEY"\n`,
+		);
+		const out = await served(OFFERED, { CODEX_HOME: home, LAB_KEY: "k1" }, "gemma4:31b-cloud");
+		expect(out).toEqual({
+			models: [
+				{ id: "gemma4:31b-cloud", name: "gemma4:31b-cloud" },
+				{ id: "gpt-6.2-sol", name: "6.2 Sol" },
+				{ id: "qwen3:8b", name: "qwen3:8b" },
+			],
+		});
+		expect(seen.url).toBe("/v1/models");
+		expect(seen.headers?.authorization).toBe("Bearer k1");
+	});
+
+	it("reads model_provider from the active profile", async () => {
+		const base = await serve({ data: [{ id: "gpt-6.2-astra" }] });
+		config(
+			`profile = "lab"\n[profiles.lab]\nmodel_provider = "mylab"\n[model_providers.mylab]\nbase_url = "${base}"\n`,
+		);
+		const out = await served(OFFERED, { CODEX_HOME: home }, null);
+		expect(out).toEqual({ models: [{ id: "gpt-6.2-astra", name: "6.2 Astra" }] });
+	});
+
+	it("keeps the agent's list and says the endpoint did not answer", async () => {
+		const base = await serve({ error: "nope" }, 503);
+		config(`model_provider = "mylab"\n[model_providers.mylab]\nbase_url = "${base}"\n`);
+		const out = await served(OFFERED, { CODEX_HOME: home }, "gemma4:31b-cloud");
+		expect(out).toEqual({
+			models: OFFERED,
+			note: `Codex's model provider mylab did not answer ${base}/models (HTTP 503), so these models may not be served there.`,
+		});
+	});
+
+	it("changes nothing for the default OpenAI provider or with no config", async () => {
+		expect(await served(OFFERED, { CODEX_HOME: home }, null)).toBeNull();
+		config(`model_provider = "openai"\n`);
+		expect(await served(OFFERED, { CODEX_HOME: home }, null)).toBeNull();
+	});
+});

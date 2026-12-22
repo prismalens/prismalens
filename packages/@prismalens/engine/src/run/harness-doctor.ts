@@ -15,6 +15,8 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify, stripVTControlCharacters } from "node:util";
 import {
@@ -96,6 +98,8 @@ export interface HarnessProbeResult {
 	companionVersion?: string | null;
 	/** The models the harness itself offered on `session/new`: empty when it listed none, absent when it did not answer. */
 	models?: AcpOfferedModel[];
+	/** Why `models` may not be what the agent's endpoint serves. */
+	modelsNote?: string;
 	/** What it reported as its current model, its effort option and whether it takes images (R4.2, R4.3). */
 	servedModel?: string | null;
 	/** The served model, when the agent's own config options list a Fast mode for it (#1180). */
@@ -392,6 +396,7 @@ export async function probeHarness(
 			| "providerAuth"
 			| "fastModeOption"
 			| "modelWindow"
+			| "servedModels"
 		>;
 		budgets?: ProbeInput["budgets"];
 		sandbox?: typeof checkSandbox;
@@ -507,8 +512,22 @@ export async function probeHarness(
 		const listed = offeredModels(options);
 		// The probe also reads the legacy `models` list, for an agent with no model option.
 		const legacy = listed.length ? null : probed.models;
-		const models = legacy?.available ?? listed;
 		const servedModel = selectedModel(options) ?? legacy?.current ?? null;
+		const served = await descriptor
+			.servedModels?.(legacy?.available ?? listed, {
+				env,
+				current: servedModel,
+				readConfig: (file) => {
+					const dir = HARNESS_REGISTRY[harness].configDir;
+					if (!dir) return Promise.resolve(null);
+					const root =
+						env[dir.envKey] ||
+						join(homedir(), dir.shownDefault.replace(/^~[/\\]?/, ""));
+					return readFile(join(root, file), "utf8").catch(() => null);
+				},
+			})
+			.catch(() => null);
+		const models = served?.models ?? legacy?.available ?? listed;
 		const switched = probed.model;
 		const modelOptions: Record<string, AcpModelOptions> = {};
 		const readOptions = (
@@ -557,6 +576,7 @@ export async function probeHarness(
 			...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 			companionVersion: await companion(),
 			models,
+			...(served?.note ? { modelsNote: served.note } : {}),
 			servedModel,
 			...(Object.keys(modelOptions).length ? { modelOptions } : {}),
 			...(switched
