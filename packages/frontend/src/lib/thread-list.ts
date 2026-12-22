@@ -57,9 +57,9 @@ export function nodesOf(
 	}));
 }
 
-/** An agent started it; a person's fork is not. */
+/** An agent started it and no person kept it; a person's fork is not. */
 export const agentStarted = (n: ListNode) =>
-	n.thread.startedBy?.via === "agent";
+	n.thread.startedBy?.via === "agent" && !n.thread.startedBy.promoted;
 
 /** Rows that need nothing recede once seen. */
 export function recedes(n: ListNode): boolean {

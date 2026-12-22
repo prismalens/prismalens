@@ -1829,6 +1829,7 @@ export function ThreadPage({ id }: { id: string }) {
 								settledAt,
 								pinnedAt: feedRow?.pinnedAt ?? null,
 								archivedAt: feedRow?.archivedAt ?? null,
+								startedBy: feedRow?.startedBy ?? null,
 							}}
 							page={page}
 							triggerClassName="flex size-8 shrink-0 items-center justify-center rounded-control text-text-2 hover:bg-surface-3 hover:text-text-1 max-sm:size-11"

@@ -16,6 +16,7 @@ import {
 	GitPullRequest,
 	Globe,
 	Link2,
+	ListPlus,
 	type LucideIcon,
 	MessageCircleQuestion,
 	PanelRight,
@@ -40,6 +41,8 @@ export interface ThreadCtx {
 	nameAgain: () => void;
 	togglePin: () => void;
 	toggleArchive: () => void;
+	/** Keeps an agent-started thread among the person's own, or puts it back. */
+	togglePromote?: () => void;
 	settle: () => void;
 	/** Takes a settled thread back to the open list, any time after the toast's Undo is gone. */
 	unsettle?: () => void;
@@ -81,6 +84,10 @@ export type ThreadState =
 	| "settleable"
 	| "settled"
 	| "standalone"
+	/** An agent started it, kept or not. */
+	| "agentStarted"
+	/** Kept with "Show in my threads". */
+	| "promoted"
 	/** A title is being made now. */
 	| "naming"
 	/** This device may add schedules; until the list loads, `scheduleLoading`. */
@@ -166,6 +173,15 @@ export const threadArchive = defineAction({
 	icon: (c: ThreadCtx) => (archived(c) ? ArchiveRestore : Archive),
 	disabled: (f) => (f.is?.live && !f.is?.archived ? STOP_FIRST : false),
 	run: (c) => c.toggleArchive(),
+});
+
+export const threadPromote = defineAction({
+	id: "thread.promote",
+	label: "Show in my threads",
+	icon: ListPlus,
+	when: (f) => !!f.is?.agentStarted,
+	checked: (c) => !!c.facts.is?.promoted,
+	run: (c) => c.togglePromote?.(),
 });
 
 export const threadTranscript = defineAction({

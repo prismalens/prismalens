@@ -223,6 +223,11 @@ export const threadMenuMutations = {
 			...orpc.threads.archive.mutationOptions(),
 			onSettled: () => refreshThreads(queryClient),
 		}),
+	promote: (queryClient: QueryClient) =>
+		new MutationObserver(queryClient, {
+			...orpc.threads.promote.mutationOptions(),
+			onSettled: () => refreshThreads(queryClient),
+		}),
 	settle: (queryClient: QueryClient) =>
 		new MutationObserver(queryClient, {
 			...orpc.threads.settle.mutationOptions(),
@@ -240,6 +245,15 @@ export function useForkThread() {
 	const queryClient = useQueryClient();
 	return useMutation({
 		...orpc.threads.fork.mutationOptions(),
+		onSettled: () => refreshThreads(queryClient),
+	});
+}
+
+/** Continue as thread: a new thread seeded from a sub-agent's record. */
+export function useContinueSubagent() {
+	const queryClient = useQueryClient();
+	return useMutation({
+		...orpc.threads.continueSubagent.mutationOptions(),
 		onSettled: () => refreshThreads(queryClient),
 	});
 }

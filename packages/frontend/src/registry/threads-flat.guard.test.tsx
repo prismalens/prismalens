@@ -5,7 +5,7 @@
 /**
  * The `threads.flat` lens's check: threads are flat siblings (#1101 decision, 2026-11-13).
  * One starter with many agent-started threads renders one row and one Home card per thread,
- * with no group, chevron or count around them. `ui:check:static` runs this file.
+ * with no group or chevron around them; the starter's own row alone says how many run. `ui:check:static` runs this file.
  */
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { act, createElement, type ReactNode } from "react";

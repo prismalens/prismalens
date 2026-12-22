@@ -375,9 +375,10 @@ export function ThreadList() {
 		if (feed.hasNextPage && !feed.isFetchingNextPage) void feed.fetchNextPage();
 	};
 	// Pinned threads list apart from Threads; hidden agent rows have no server count.
+	const counts = feed.data?.pages[0]?.counts;
 	const activeTotal = hideAgents
 		? undefined
-		: (feed.data?.pages[0]?.counts?.active ?? 0) - model.pinned.length;
+		: (counts?.active ?? 0) + (counts?.working ?? 0) - model.pinned.length;
 	// Agent-started rows that need nothing can be hidden; Needs you always shows them.
 	const keep = (n: ListNode) =>
 		n.id !== hidden && (!hideAgents || STARTED_BY_FILTERS.people.keep(n));

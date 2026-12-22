@@ -70,7 +70,10 @@ export type MenuThread = Pick<
 	| "archivedAt"
 > &
 	Partial<
-		Pick<ThreadRow, "section" | "state" | "waitingAsk" | "awaitingApprovalAt">
+		Pick<
+			ThreadRow,
+			"section" | "state" | "waitingAsk" | "awaitingApprovalAt" | "startedBy"
+		>
 	>;
 
 /** Why an item cannot run now, or null when it can. */
@@ -234,6 +237,19 @@ export function useThreadCtx(
 				.catch(() => {});
 		}),
 		toggleArchive: done(doArchive),
+		togglePromote: done(() => {
+			userMovedThreads([thread.id]);
+			void threadMenuMutations
+				.promote(queryClient)
+				.mutate({ id: thread.id, promoted: !thread.startedBy?.promoted })
+				.catch((e: unknown) =>
+					toast({
+						title: "Not changed",
+						description: getErrorMessage(e),
+						variant: "destructive",
+					}),
+				);
+		}),
 		settle: done(() => onSettle?.()),
 		unsettle: done(() => {
 			// The reader moved this row back to Threads: the list applies it now (#1247 D25).
@@ -304,6 +320,8 @@ export function useThreadCtx(
 				settleable: !!onSettle && (!row || rowSettleable(thread)),
 				settled: rowSettled(thread),
 				standalone,
+				agentStarted: thread.startedBy?.via === "agent",
+				promoted: !!thread.startedBy?.promoted,
 				naming,
 				inProject: !!thread.repositoryId,
 				project: standalone && !!thread.repositoryId,

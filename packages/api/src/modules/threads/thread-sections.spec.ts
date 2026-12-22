@@ -51,8 +51,8 @@ describe("threadSection (#1020)", () => {
 		).toBe(false);
 	});
 
-	it("lists a live thread as Active", () => {
-		expect(threadSection(facts({ status: "running" }), NOW, 3)).toBe("active");
+	it("lists a live thread as Working", () => {
+		expect(threadSection(facts({ status: "running" }), NOW, 3)).toBe("working");
 	});
 
 	it("settles on Settle, and returns to Active on new activity", () => {
