@@ -155,7 +155,7 @@ describe("ThreadMenuService fork", () => {
 		});
 	});
 
-	it("refuses fork from an incident thread with BAD_REQUEST", async () => {
+	it("forks a thread linked to an incident like any other, pointing back to it", async () => {
 		const prisma = await pl.prisma();
 		const incident = await prisma.incident.create({
 			data: { number: 9999, title: "incident title" },
@@ -164,11 +164,23 @@ describe("ThreadMenuService fork", () => {
 			incidentId: incident.id,
 		});
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
+		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
+		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
+			investigationId: "fork-incident-1",
+			jobId: "job-incident-1",
+			queued: true,
+		});
 		await expect(
 			menuService.fork(parentId, "fork", "carry on"),
-		).rejects.toMatchObject({
-			code: "BAD_REQUEST",
-			message: "Fork from the incident's own thread page.",
+		).resolves.toEqual({
+			investigationId: "fork-incident-1",
+			jobId: "job-incident-1",
+			queued: true,
+		});
+		expect(startSpy).toHaveBeenCalledTimes(1);
+		expect(startSpy.mock.calls[0]![1]).toMatchObject({
+			parentId,
+			role: "fork",
 		});
 	});
 
