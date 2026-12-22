@@ -884,14 +884,12 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	async function heldReportRun(tag: string, session = "provider-report-once") {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const incident = await pl.storedAlertCase(`books-${tag}`, `Slow fake-session:${session} ${hold}`);
-		await pl.api(`/incidents/${incident.id}/investigate`, { method: "POST", body: { accessLevel: "supervised" } });
-		const [started] = await eventually(() => pl.investigations(incident.id), (runs) => runs.length === 1, "the run started");
-		await heldAtTool(started.id);
-		return { id: started.id, hold };
+		const id = await pl.scheduledRun(`Books ${tag}`, `Slow books-${tag} fake-session:${session} ${hold}`, { report: true });
+		await heldAtTool(id);
+		return { id, hold };
 	}
 
-	/** Each held-run scenario on an ordinary chat and on an alert's report run. */
+	/** Each held-run scenario on an ordinary chat and on a scheduled report run. */
 	const TURNS = [
 		{
 			arm: "chat",
@@ -904,9 +902,9 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			restartLine: (text: string) => `You were answering: "${text}". Answer it.`,
 			followUp: {},
 		},
-		// Alert runs only: this arm, heldReportRun and SKIP_REPORT_NOTE.
+		// Report runs only: this arm, heldReportRun and SKIP_REPORT_NOTE.
 		{
-			arm: "alert report",
+			arm: "scheduled report",
 			start: heldReportRun,
 			ends: "with its report",
 			report: expect.stringContaining("ix_books_owner_lower_title"),
@@ -1290,7 +1288,8 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(sent[1]).toContain("BooksSlow");
 	}, 90_000);
 
-	it.each(TURNS)("a refused follow-up to a stopped first turn goes again with the shared instructions once and its file again ($arm)", async ({ arm, start, followUp }) => {
+	// A scheduled run takes no files, so only the chat carries one into its follow-up.
+	it.each(TURNS.filter((t) => t.arm === "chat"))("a refused follow-up to a stopped first turn goes again with the shared instructions once and its file again ($arm)", async ({ arm, start, followUp }) => {
 		// An agent with a system-prompt slot takes the instructions there; OpenCode takes them in its first prompt.
 		await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
 		const { id } = await start("continue-shared");

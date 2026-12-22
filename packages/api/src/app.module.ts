@@ -75,7 +75,6 @@ import { AttentionModule } from "./modules/attention/attention.module.js";
 import { BrowserModule } from "./modules/browser/browser.module.js";
 import { EventsModule } from "./modules/events/events.module.js";
 import { ImagesModule } from "./modules/images/images.module.js";
-import { IncidentsModule } from "./modules/incidents/incidents.module.js";
 import { IntegrationsModule } from "./modules/integrations/integrations.module.js";
 import { InvestigationsModule } from "./modules/investigations/investigations.module.js";
 import { OpenAPIModule } from "./modules/openapi/openapi.module.js";
@@ -183,7 +182,6 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		ServicesModule, // Service catalog
 		RepositoriesModule, // Repository management
 		ImagesModule, // The one image proxy (#1024 E)
-		IncidentsModule, // Incident management (primary entity)
 		InvestigationsModule, // AI investigation (replaces AnalysisModule)
 		TimelineModule, // Incident timeline
 		TerminalModule, // host-only shells (#931)

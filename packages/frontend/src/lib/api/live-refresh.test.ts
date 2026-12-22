@@ -383,12 +383,12 @@ describe("live refresh and query invalidation (#1181)", () => {
 		const getAKey = orpc.investigations.get.key({ input: { id: "a" } });
 		const getBKey = orpc.investigations.get.key({ input: { id: "b" } });
 		const listKey = orpc.investigations.list.key();
-		const caseKey = orpc.incidents.key();
+		const setupKey = orpc.setup.key();
 
 		queryClient.setQueryData(getAKey, { id: "a" });
 		queryClient.setQueryData(getBKey, { id: "b" });
 		queryClient.setQueryData(listKey, []);
-		queryClient.setQueryData(caseKey, []);
+		queryClient.setQueryData(setupKey, []);
 
 		// detail:["a"] refreshes only get({id:"a"}) and investigations.list
 		applyChange(queryClient, {
@@ -401,34 +401,34 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(queryClient.getQueryState(getBKey)?.isInvalidated).toBe(false);
 
 		// Frame with seq <= last is dropped
-		queryClient.setQueryData(caseKey, []);
-		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
+		queryClient.setQueryData(setupKey, []);
+		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(false);
 
 		applyChange(queryClient, {
 			cursor: "ep2.5",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(true);
 
-		queryClient.setQueryData(caseKey, []);
+		queryClient.setQueryData(setupKey, []);
 		applyChange(queryClient, {
 			cursor: "ep2.5",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(false);
 
 		applyChange(queryClient, {
 			cursor: "ep2.4",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(false);
 
 		// Frame replayed after a beat with lower cursor is applied (OBJ-012 regression)
 		applyChange(queryClient, {
 			cursor: "ep3.10",
 			reset: true,
 		});
-		queryClient.setQueryData(caseKey, []);
+		queryClient.setQueryData(setupKey, []);
 		applyChange(queryClient, {
 			beat: true,
 			cursor: "ep3.10",
@@ -437,7 +437,7 @@ describe("live refresh and query invalidation (#1181)", () => {
 			cursor: "ep3.11",
 			topics: ["alerts"],
 		});
-		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(true);
 
 		// Reset refreshes all topics and marks pl:live-reset
 		const markCountBefore = performance.getEntriesByName("pl:live-reset").length;
@@ -448,19 +448,19 @@ describe("live refresh and query invalidation (#1181)", () => {
 		expect(performance.getEntriesByName("pl:live-reset").length).toBe(
 			markCountBefore + 1,
 		);
-		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(true);
+		expect(queryClient.getQueryState(setupKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
 	});
 });
 
 describe("a projects hint (#1335)", () => {
-	it("re-reads fresh, shown project and thread queries, and leaves a shown incident query alone", async () => {
+	it("re-reads fresh, shown project and thread queries, and leaves a shown schedules query alone", async () => {
 		const queryClient = new QueryClient({
 			defaultOptions: { queries: { staleTime: 60_000 } },
 		});
 		const projectsKey: readonly unknown[] = allRepositoriesOptions().queryKey;
 		const asksKey: readonly unknown[] = orpc.threads.asks.key({ input: {} });
-		const caseKey: readonly unknown[] = orpc.incidents.list.key({ input: {} });
+		const otherKey: readonly unknown[] = orpc.schedules.list.key({ input: {} });
 		const reads = () =>
 			vi.fn().mockResolvedValueOnce("before").mockResolvedValue("after");
 		const readProjects = reads();
@@ -478,7 +478,7 @@ describe("a projects hint (#1335)", () => {
 			queryFn: readAsks,
 		});
 		const cases = new QueryObserver(queryClient, {
-			queryKey: caseKey,
+			queryKey: otherKey,
 			queryFn: readCases,
 		});
 		const off = [
@@ -502,7 +502,7 @@ describe("a projects hint (#1335)", () => {
 
 		expect(queryClient.getQueryState(projectsKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(asksKey)?.isInvalidated).toBe(true);
-		expect(queryClient.getQueryState(caseKey)?.isInvalidated).toBe(false);
+		expect(queryClient.getQueryState(otherKey)?.isInvalidated).toBe(false);
 		await vi.waitFor(() => {
 			expect(projects.getCurrentResult().data?.pages).toEqual(["after"]);
 			expect(asks.getCurrentResult().data).toBe("after");
@@ -559,14 +559,14 @@ describe("change hints and immutable investigation queries (#874)", () => {
 		const getBlobKey = orpc.investigations.getBlob.key({
 			input: { id, sha: "a".repeat(40), path: "src/a.ts" },
 		});
-		const incidentsListKey = orpc.incidents.list.key({ input: {} });
+		const schedulesListKey = orpc.schedules.list.key({ input: {} });
 
 		queryClient.setQueryData(getKey, { id });
 		queryClient.setQueryData(getStatusKey, { status: "running" });
 		queryClient.setQueryData(listKey, []);
 		queryClient.setQueryData(getEventsKey, []);
 		queryClient.setQueryData(getBlobKey, { content: "test" });
-		queryClient.setQueryData(incidentsListKey, []);
+		queryClient.setQueryData(schedulesListKey, []);
 
 		return {
 			getKey,
@@ -574,13 +574,13 @@ describe("change hints and immutable investigation queries (#874)", () => {
 			listKey,
 			getEventsKey,
 			getBlobKey,
-			incidentsListKey,
+			schedulesListKey,
 		};
 	}
 
-	it("invalidates mutable investigation and incident queries on investigations topic", () => {
+	it("invalidates mutable investigation and schedule queries on investigations topic", () => {
 		const queryClient = new QueryClient();
-		const { getKey, getStatusKey, listKey, incidentsListKey } =
+		const { getKey, getStatusKey, listKey, schedulesListKey } =
 			seedQueries(queryClient);
 
 		invalidateTopics(queryClient, ["investigations"]);
@@ -588,7 +588,7 @@ describe("change hints and immutable investigation queries (#874)", () => {
 		expect(queryClient.getQueryState(getKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(getStatusKey)?.isInvalidated).toBe(true);
 		expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
-		expect(queryClient.getQueryState(incidentsListKey)?.isInvalidated).toBe(
+		expect(queryClient.getQueryState(schedulesListKey)?.isInvalidated).toBe(
 			true,
 		);
 	});

@@ -9,8 +9,20 @@ export const incidents = define.area({
 	roots: [
 		"packages/frontend/src/components/incidents",
 		"packages/frontend/src/components/ai",
-		"packages/api/src/modules/incidents",
 		"packages/api/src/modules/timeline",
+	],
+	data: [
+		"src/components/incidents/run-facts.ts#runNumber",
+		"src/components/incidents/run-facts.ts#runAccessLine",
+	],
+	words: {},
+	why: {
+		line: "What is left of a case's record: the run facts and message parts threads still borrow, until the removal retires the rest.",
+		issue: 1526,
+	},
+	tests: [
+		"src/components/incidents/run-facts.test.ts",
+		"src/components/ai/message.test.tsx",
 	],
 });
 

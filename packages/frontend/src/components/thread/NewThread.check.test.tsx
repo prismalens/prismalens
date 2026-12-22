@@ -73,11 +73,7 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	}),
 	defaultAccessOf: () => ({ level: { level: "supervised" } }),
 }));
-vi.mock("@/lib/api/hooks", () => ({
-	useCreateIncident: () => ({ mutateAsync: vi.fn() }),
-	useInvestigateIncident: () => ({ mutateAsync: vi.fn() }),
-	useUpdateIncident: () => ({ mutateAsync: vi.fn() }),
-}));
+vi.mock("@/lib/api/hooks", () => ({}));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useStartThread: () => ({ mutateAsync: startThread }),
 	useForkThread: () => ({ mutateAsync: vi.fn() }),

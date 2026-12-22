@@ -91,7 +91,6 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		expect(await prisma.incident.count()).toBe(0);
 		expect(await prisma.timelineEntry.count()).toBe(0);
 		expect(await prisma.recommendation.count({ where: { investigationId: runId } })).toBe(0);
-		expect(await pl.incidents()).toEqual([]);
 	}, 60_000);
 
 	it("When a second run is triggered while one is live, Then it answers 409 CONFLICT; sequential runs make distinct ticks", async () => {

@@ -9,16 +9,6 @@
 
 // Re-export the oRPC client for direct usage
 export { client, orpc } from "../orpc-client";
-// Incident hooks
-export {
-	incidentKeys,
-	useCreateIncident,
-	useIncident,
-	useIncidents,
-	useInvestigateIncident,
-	useResolveIncident,
-	useUpdateIncident,
-} from "./use-incidents-orpc";
 // Integration hooks
 export {
 	useConnectionDeletionImpact,

@@ -254,7 +254,6 @@ const chrome: ApiMap = {
 	"runWorkspaces.get": {},
 	"drafts.get": null,
 	"threads.getSettings": {},
-	"incidents.list": { data: [], pagination: { total: 0 } },
 };
 const routePage = (route: { options: { component?: unknown } }) => () => {
 	const Page = route.options.component as () => ReactNode;

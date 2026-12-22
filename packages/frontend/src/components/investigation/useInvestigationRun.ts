@@ -18,7 +18,6 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { deriveSteps } from "@/components/run/run-steps";
-import { incidentKeys } from "@/lib/api/hooks/use-incidents-orpc";
 import { useInvestigationEventsHistory } from "@/lib/api/hooks/use-investigation-events";
 import { useInvestigationStream } from "@/lib/api/hooks/use-investigation-stream";
 import {
@@ -147,7 +146,6 @@ export function useInvestigationRun(
 	const refresh = useCallback(() => {
 		queryClient.invalidateQueries({ queryKey: investigationKeys.detail(id) });
 		queryClient.invalidateQueries({ queryKey: investigationKeys.lists() });
-		queryClient.invalidateQueries({ queryKey: incidentKeys.all() });
 	}, [queryClient, id]);
 	const win = useThreadWindow(id, {
 		enabled: windowed && !!investigation,
@@ -245,7 +243,6 @@ export function useInvestigationRun(
 				queryKey: investigationKeys.detail(id),
 			});
 			queryClient.invalidateQueries({ queryKey: investigationKeys.lists() });
-			queryClient.invalidateQueries({ queryKey: incidentKeys.all() });
 			catchUp().catch(() => {});
 		}
 	}, [windowed, stream.status, id, queryClient, catchUp]);
@@ -379,7 +376,6 @@ export function useInvestigationRun(
 			setStopRequestedFor(null);
 			setFollowUpFrom({ runId: id, seq: lastSeq });
 			queryClient.invalidateQueries({ queryKey: investigationKeys.detail(id) });
-			queryClient.invalidateQueries({ queryKey: incidentKeys.all() });
 			catchUp().catch(() => {});
 		},
 		[messageSend, id, queryClient, lastSeq, catchUp],

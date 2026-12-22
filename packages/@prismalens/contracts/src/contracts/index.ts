@@ -7,7 +7,6 @@ export { attentionContract } from "./attention.js";
 export { browserContract } from "./browser.js";
 export { draftsContract, referencesContract } from "./composer.js";
 export { eventsContract } from "./events.js";
-export { incidentsContract } from "./incidents.js";
 export { type InstanceInfo, instanceContract } from "./instance.js";
 export { integrationsContract } from "./integrations.js";
 export { investigationsContract } from "./investigations.js";
@@ -74,7 +73,6 @@ import { attentionContract } from "./attention.js";
 import { browserContract } from "./browser.js";
 import { draftsContract, referencesContract } from "./composer.js";
 import { eventsContract } from "./events.js";
-import { incidentsContract } from "./incidents.js";
 import { instanceContract } from "./instance.js";
 import { integrationsContract } from "./integrations.js";
 import { investigationsContract } from "./investigations.js";
@@ -108,7 +106,6 @@ export type Contract = {
 	attention: typeof attentionContract;
 	drafts: typeof draftsContract;
 	references: typeof referencesContract;
-	incidents: typeof incidentsContract;
 	investigations: typeof investigationsContract;
 	live: typeof liveContract;
 	projectImport: typeof projectImportContract;
@@ -140,7 +137,6 @@ export const contract: Contract = {
 	attention: attentionContract,
 	drafts: draftsContract,
 	references: referencesContract,
-	incidents: incidentsContract,
 	investigations: investigationsContract,
 	live: liveContract,
 	projectImport: projectImportContract,

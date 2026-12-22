@@ -225,9 +225,6 @@ vi.mock("@/lib/api/hooks/use-repositories-orpc", () => ({
 }));
 
 // The header reads an alert's thread as its incident (#1101).
-vi.mock("@/lib/api/hooks/use-incidents-orpc", () => ({
-	useIncident: () => ({ data: undefined }),
-}));
 
 vi.mock("@/components/shell/ThreadMenu", () => ({ ThreadMenu: () => null }));
 
