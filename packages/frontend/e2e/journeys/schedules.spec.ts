@@ -85,7 +85,7 @@ test.describe("#979 - schedules", () => {
 		await page.unrouteAll({ behavior: "ignoreErrors" });
 	});
 
-	test("a schedule is a saved composer: no project, Report off, Wait for me (#1020)", async ({
+	test("a schedule is a saved composer: no project, no Report toggle, Wait for me (#1020)", async ({
 		page,
 	}) => {
 		await page.goto("/settings?tab=triggers");
@@ -99,11 +99,7 @@ test.describe("#979 - schedules", () => {
 			box.locator("xpath=ancestor::form").getByTestId("access-chip"),
 		).toBeVisible();
 		await box.fill("Summarise what changed this week");
-		await dialog.getByTestId("schedule-report").click();
-		await expect(dialog.getByTestId("schedule-report")).toHaveAttribute(
-			"aria-pressed",
-			"false",
-		);
+		await expect(dialog.getByTestId("schedule-report")).toHaveCount(0);
 		await dialog.getByTestId("schedule-asks-wait").click();
 		await dialog.getByRole("button", { name: "Create schedule" }).click();
 		await expect(dialog).toBeHidden();
@@ -114,7 +110,6 @@ test.describe("#979 - schedules", () => {
 				id: string;
 				name: string;
 				subject: string;
-				report: boolean;
 				whenAsks: string;
 				serviceId: string | null;
 			}>
