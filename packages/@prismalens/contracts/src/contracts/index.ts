@@ -51,7 +51,6 @@ export {
 export { repositoriesContract } from "./repositories.js";
 export { runWorkspacesContract } from "./run-workspaces.js";
 export { schedulesContract } from "./schedules.js";
-export { servicesContract } from "./services.js";
 export { settingsContract } from "./settings.js";
 export {
 	SETUP_STEP_ORDER,
@@ -86,7 +85,6 @@ import { pushContract } from "./push.js";
 import { repositoriesContract } from "./repositories.js";
 import { runWorkspacesContract } from "./run-workspaces.js";
 import { schedulesContract } from "./schedules.js";
-import { servicesContract } from "./services.js";
 import { settingsContract } from "./settings.js";
 import { setupContract } from "./setup.js";
 import { sourcesContract } from "./sources.js";
@@ -113,7 +111,6 @@ export type Contract = {
 	repositories: typeof repositoriesContract;
 	runWorkspaces: typeof runWorkspacesContract;
 	schedules: typeof schedulesContract;
-	services: typeof servicesContract;
 	events: typeof eventsContract;
 	timeline: typeof timelineContract;
 	integrations: typeof integrationsContract;
@@ -144,7 +141,6 @@ export const contract: Contract = {
 	repositories: repositoriesContract,
 	runWorkspaces: runWorkspacesContract,
 	schedules: schedulesContract,
-	services: servicesContract,
 	events: eventsContract,
 	timeline: timelineContract,
 	integrations: integrationsContract,

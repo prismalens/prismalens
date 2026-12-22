@@ -1083,24 +1083,20 @@ describe("applying proposals (#1024 spec F)", () => {
 		return new ProposalsService(prisma, io, settings, repos as never, schedules as never);
 	}
 
-	it("applies a link, a project and a schedule through their services", async () => {
-		const linkToService = vi.fn(async () => ({}));
+	it("applies a project and a schedule through their services", async () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
-		const p = proposals({ linkToService, addSource }, { create });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const root = await thread({ harness: "claude-code", model: "m", effort: "high", serviceId: service.id });
+		const p = proposals({ addSource }, { create });
+		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
 			if ("error" in made) throw new Error(made.error);
 			return p.apply(root.id, made.id, "dev-1");
 		};
-		expect((await apply({ kind: "service_link", serviceId: "s", repositoryId: "r" })).outcome).toBe("Linked.");
-		expect(linkToService).toHaveBeenCalledWith("r", { serviceId: "s" });
 		expect((await apply({ kind: "project_add", source: "/code/shop" })).outcome).toBe("Added project repo-1.");
 		const schedule = { kind: "schedule" as const, name: "Daily", brief: "Check it", cron: "0 9 * * 1-5", timezone: "UTC" };
 		expect((await apply(schedule)).outcome).toBe("Scheduled sched-1.");
-		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: service.id, harness: "claude-code" }), "dev-1");
+		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: null, repositoryId: null, harness: "claude-code" }), "dev-1");
 	});
 
 	it("leaves a card open, not applying, when its stored change no longer parses", async () => {

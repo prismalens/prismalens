@@ -61,13 +61,13 @@ function initRepo(name = "repo"): { dir: string; head: string } {
 	return { dir, head: git(["rev-parse", "HEAD"], dir) };
 }
 
-/** A run of `service` with one local repo, checked out under the settings. */
+/** A run of project `id-<project>` with one local repo, checked out under the settings. */
 async function run(
 	id: string,
 	repo: { dir: string; head: string },
-	service: string | null = "svc",
+	project: string | null = "svc",
 ) {
-	await bindRun(id, { incidentId: "inc", serviceName: service });
+	await bindRun(id, { incidentId: "inc", projectId: project ? `id-${project}` : null });
 	const dest = runWorktreeDir(id);
 	const added = await addRunWorktree(repo.dir, dest, repo.head, id);
 	return { dest, added };
@@ -94,7 +94,6 @@ beforeEach(() => {
 		override: (id) => overrides.get(id),
 		locations: () =>
 			[...overrides.values()].flatMap((o) => (o.location ? [o.location] : [])),
-		serviceIdOf: async (name) => `id-${name}`,
 		record: (r) => recorded.push(...r),
 	});
 });
@@ -106,7 +105,7 @@ afterEach(() => {
 });
 
 describe("precedence", () => {
-	it("takes a service's own field over the global one, field by field", () => {
+	it("takes a project's own field over the global one, field by field", () => {
 		global = { ...global, method: "worktree", submodules: "recursive" };
 		overrides.set("id-svc", { method: "clone" });
 		const s = settingsFor("id-svc");
@@ -115,7 +114,7 @@ describe("precedence", () => {
 		expect(settingsFor("id-other").method).toBe("worktree");
 	});
 
-	it("puts a run's workspace in its service's location, and finds it there after the run", async () => {
+	it("puts a run's workspace in its project's location, and finds it there after the run", async () => {
 		const own = join(tmp, "svc-runs");
 		overrides.set("id-svc", { location: own });
 		const { dest } = await run("r1", initRepo());
@@ -223,7 +222,7 @@ describe("guards", () => {
 });
 
 describe("no automatic cap (#925)", () => {
-	it("never removes a kept workspace for count alone, past 10 for one service", async () => {
+	it("never removes a kept workspace for count alone, past 10 for one project", async () => {
 		global = { ...global, retention: { kind: "keep-days", days: 30 } };
 		const repo = initRepo();
 		const dests: string[] = [];
@@ -262,7 +261,7 @@ describe("a run a restart interrupted (#981)", () => {
 	it("a multi-repo run's folder survives the boot sweep too", async () => {
 		global = { ...global, retention: { kind: "always-remove" } };
 		const repo = initRepo();
-		await bindRun("r2", { incidentId: "inc", serviceName: "svc" });
+		await bindRun("r2", { incidentId: "inc", projectId: "id-svc" });
 		const child = join(runWorktreeDir("r2"), "api");
 		await addRunWorktree(repo.dir, child, repo.head, "r2");
 		unbindRun("r2");
@@ -308,34 +307,18 @@ describe("a follow-up and the user's own Remove", () => {
 		expect(existsSync(dest)).toBe(true);
 	});
 
-	it("a project follow-up drops the same-named service an older sidecar named, so that service's policy never removes its edits (#1020)", async () => {
+	it("a follow-up bound to no project drops the project an older sidecar named, so that policy never removes its edits (#1020)", async () => {
 		const repo = initRepo();
 		const { dest } = await run("r1", repo, "shop");
 		expect(sidecar(dest).project).toBe("id-shop");
 		writeFileSync(join(dest, "a.txt"), "agent's edit");
 		await end("r1");
 		overrides.set("id-shop", { retention: { kind: "always-remove" } });
-		await bindRun("r1", { incidentId: null, serviceName: null, project: "shop" });
+		await bindRun("r1", { incidentId: null, project: "shop" });
 		await addRunWorktree(repo.dir, dest, repo.head, "r1");
 		expect(sidecar(dest).project).toBeUndefined();
 		await end("r1");
 		expect(readFileSync(join(dest, "a.txt"), "utf8")).toBe("agent's edit");
-	});
-
-	it("a follow-up bound by service id keeps that service's policy after the service is renamed", async () => {
-		const repo = initRepo();
-		const { dest } = await run("r1", repo, "shop");
-		writeFileSync(join(dest, "a.txt"), "agent's edit");
-		await end("r1");
-		const bound = await bindRun("r1", {
-			incidentId: "inc",
-			serviceName: "shop-renamed",
-			serviceId: "id-shop",
-		});
-		expect(bound.ownerId).toBe("id-shop");
-		await addRunWorktree(repo.dir, dest, repo.head, "r1");
-		expect(sidecar(dest).project).toBe("id-shop");
-		await end("r1");
 	});
 
 	it("Remove takes a changed workspace away and says the user did it", async () => {
@@ -484,13 +467,13 @@ describe("review round 1 (#925)", () => {
 		await end("r1");
 		global = { ...global, location: join(tmp, "new-runs") };
 		overrides.set("id-past", { location: old });
-		const bound = await bindRun("r1", { incidentId: "inc", serviceName: null, recorded: dest });
+		const bound = await bindRun("r1", { incidentId: "inc", recorded: dest });
 		expect(bound.root).toBe(old);
 		unbindRun("r1");
 	});
 
 	it("names a run with no incident (a scheduled check) after the run alone", async () => {
-		const bound = await bindRun("r12", { incidentId: null, serviceName: null });
+		const bound = await bindRun("r12", { incidentId: null });
 		expect(bound.branch).toBe("pl/r12");
 		unbindRun("r12");
 	});
@@ -511,7 +494,7 @@ describe("Codex pass (#925)", () => {
 	it("never follows a linked multi-repo run folder into its target", async () => {
 		const target = join(tmp, "moved");
 		const repo = initRepo();
-		await bindRun("r9", { incidentId: "inc", serviceName: "svc" });
+		await bindRun("r9", { incidentId: "inc", projectId: "id-svc" });
 		await addRunWorktree(repo.dir, join(target, "api"), repo.head, "r9");
 		unbindRun("r9");
 		const link = join(tmp, "app", "worktrees", "pl-r9");
@@ -540,7 +523,7 @@ describe("review round 3 (#925)", () => {
 		global = { ...global, retention: { kind: "always-remove" } };
 		const repo = initRepo();
 		const folder = join(tmp, "app", "worktrees", "pl-r11");
-		await bindRun("r11", { incidentId: "inc", serviceName: "svc" });
+		await bindRun("r11", { incidentId: "inc", projectId: "id-svc" });
 		await addRunWorktree(repo.dir, join(folder, "api"), repo.head, "r11");
 		unbindRun("r11");
 		const foreign = join(folder, "personal");

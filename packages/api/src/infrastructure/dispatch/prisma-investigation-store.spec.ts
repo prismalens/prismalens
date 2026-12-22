@@ -62,7 +62,6 @@ function makePorts(
 			snap: { path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const },
 			credential: { source: "none" as const, label: "public", via: "none" },
 		})),
-		contextPack: vi.fn(async () => null),
 		...overrides,
 	};
 }

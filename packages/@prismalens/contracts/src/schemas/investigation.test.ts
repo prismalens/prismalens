@@ -193,63 +193,6 @@ describe("InvestigationSchema envelope record identity stamps", () => {
 });
 
 
-const ALERT = {
-	alertname: "HighLatency",
-	severity: "critical",
-	labels: {},
-	annotations: {},
-	startsAt: null,
-};
-
-function pack(overrides: Record<string, unknown> = {}) {
-	return {
-		window: { start: "2026-07-27T01:00:00Z", end: "2026-07-27T02:15:00Z" },
-		neighbors: [
-			{ name: "payments", relation: "dependent", criticality: "required" },
-		],
-		unavailable: [],
-		assembledAt: "2026-07-27T02:15:01Z",
-		...overrides,
-	};
-}
-
-describe("InvestigationContextSchema.contextPack", () => {
-	it("parses with NO contextPack — every pre-pack context stays valid", () => {
-		const parsed = InvestigationContextSchema.parse({
-			alerts: [ALERT],
-		});
-		expect(parsed.contextPack).toBeUndefined();
-	});
-
-	it("round-trips a full pack losslessly", () => {
-		const input = { alerts: [ALERT], contextPack: pack() };
-		expect(InvestigationContextSchema.parse(input)).toEqual(input);
-	});
-
-	it("parses a neighbour with relation 'dependency' and fails with 'sibling'", () => {
-		const valid = InvestigationContextSchema.parse({
-			alerts: [ALERT],
-			contextPack: pack({
-				neighbors: [
-					{ name: "postgres", relation: "dependency", criticality: null },
-				],
-			}),
-		});
-		expect(valid.contextPack?.neighbors[0].relation).toBe("dependency");
-
-		expect(() =>
-			InvestigationContextSchema.parse({
-				alerts: [ALERT],
-				contextPack: pack({
-					neighbors: [
-						{ name: "postgres", relation: "sibling", criticality: null },
-					],
-				}),
-			}),
-		).toThrow();
-	});
-});
-
 describe("toFiringAlert", () => {
 	it("parses JSON string labels/annotations and formats Date timestamps", () => {
 		const rawRow = {
