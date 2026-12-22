@@ -46,7 +46,7 @@ export function batchPieces(batch: BatchPiece): BatchPiece[] | null {
 	return runs.map((r, i) => pieceOf(batch, r.parts, files.get(i)));
 }
 
-/** The pieces a failed turn left, as one message again. */
+/** The pieces a failed turn left, as one message again; it lists its parts, even one. */
 export function joinPieces(
 	batch: BatchPiece,
 	pieces: readonly BatchPiece[],
@@ -62,7 +62,7 @@ export function joinPieces(
 		);
 		start += p.text.length + JOIN.length;
 	}
-	return pieceOf(batch, parts, files);
+	return { ...pieceOf(batch, parts, files), parts };
 }
 
 const textOf = (parts: readonly MessagePart[]) =>

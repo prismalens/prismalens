@@ -1088,6 +1088,7 @@ async function runFollowUp(
 						),
 					)
 				: null;
+		const outgoing = restartText ? inNote(resume, restartText) : resume;
 		// The new session's first usage lands after the old one is cleared (ruling 13).
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
@@ -1298,18 +1299,12 @@ async function runFollowUp(
 								}
 							: {}),
 					},
-					...(restartText
-						? fromSystem(restartText)
-						: { text: said.text, ...senderOf(said) }),
+					text: outgoing.text,
+					...senderOf(jobMessage(outgoing)),
 					mode: resume.mode,
 					heads: workspace.repos.map((r) => ({ name: r.name, head: r.head })),
-					// Offsets index the user's text; a note in its place would take the file mid-sentence.
-					...(resume.attachments?.length
-						? {
-								attachments: restartText
-									? resume.attachments.map(({ at: _at, ...f }) => f)
-									: resume.attachments,
-							}
+					...(outgoing.attachments?.length
+						? { attachments: outgoing.attachments }
 						: {}),
 					...(resume.context ? { context: resume.context } : {}),
 					...(moved ? { newer: moved } : {}),
@@ -3287,6 +3282,35 @@ async function gitIn(dir: string, args: string[]): Promise<string | null> {
 	}
 }
 
+/**
+ * A resume as the restart note tells it: the note stands in for the message, or for only the
+ * continue line when a refused batch still has parts that never went out.
+ */
+function inNote(
+	resume: NonNullable<InvestigationJobData["resume"]>,
+	note: string,
+): NonNullable<InvestigationJobData["resume"]> {
+	const [lead, ...unsent] = resume.parts ?? [];
+	if (lead?.text === CONTINUE_TEXT && unsent.length)
+		return {
+			...resume,
+			text: note + resume.text.slice(lead.text.length),
+			parts: [{ ...lead, text: note }, ...unsent],
+			attachments: resume.attachments?.map((f) =>
+				f.at === undefined
+					? f
+					: { ...f, at: f.at + note.length - lead.text.length },
+			),
+		};
+	const { parts: _p, asSent: _s, ...rest } = resume;
+	return {
+		...rest,
+		...fromSystem(note),
+		// Offsets index the user's text; a note in its place would take the file mid-sentence.
+		attachments: resume.attachments?.map(({ at: _at, ...f }) => f),
+	};
+}
+
 function restartFacts(
 	resume: NonNullable<InvestigationJobData["resume"]>,
 	resumedAt: Date,
@@ -3314,7 +3338,7 @@ function restartFacts(
 		resumedAt,
 		turn: "answer",
 		// A provider note never quotes the message (#1334 OBJ-013).
-		...(restart.cause !== "provider" && resume.text !== CONTINUE_TEXT
+		...(restart.cause !== "provider" && !resume.text.startsWith(CONTINUE_TEXT)
 			? { question: withSender(resume.text, jobMessage(resume)) }
 			: {}),
 		deniedAsks: [...new Set(denied)],
