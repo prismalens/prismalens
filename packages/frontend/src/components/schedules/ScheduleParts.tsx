@@ -103,7 +103,7 @@ export function LatestNote({
 
 export function Facts({ schedule: s }: { schedule: Schedule }) {
 	const items: Array<[string, string, string]> = [
-		["Runs", aboutText(s), s.runbook ? `Runbook ${s.runbook}` : ""],
+		["Runs", aboutText(s), ""],
 		[
 			"When",
 			scheduleWhen(s),
