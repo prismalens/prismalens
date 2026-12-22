@@ -15,11 +15,11 @@ Each criterion is five tests. Do every test in the running app, on every surface
 **Score = 9, less 0.5 for each test that breaks.** Add 0.5 or 1 only when all five hold and you name what beats the reference. Never adjust by feel. A fault counts once: in criterion 9, 10 or 11 if one names it, else in the first test it fits. The bar is 8.5 on every criterion, so at most one test breaks, fixed or accepted by name in the PR.
 
 1. **Constant shape**
-   - a. Open six unlike items in turn: no part moves, resizes, appears or vanishes.
+   - a. Open six unlike items in turn: no part moves, resizes, appears or vanishes; a button that cannot apply dims.
    - b. Answer, settle or fail one: its row keeps its height and slots, and the rows beside it stay while the pointer is there.
    - c. Every absent fact shows a dim "No …" in its place.
    - d. At three seconds a request, switch items: what was on screen stays, and what is missing is a grey bar.
-   - e. At 390 px, rows of one list and blocks of one box have one height.
+   - e. At 390 px, all rows of one list or box have one height.
 2. **What needs me**
    - a. With a dozen waiting, each is counted, marked on its row and visible through any fold.
    - b. Each names the project it is in.
@@ -54,7 +54,7 @@ Each criterion is five tests. Do every test in the running app, on every surface
    - a. An empty state is five words or fewer, with one action.
    - b. A failure says what happened, with its fix in place.
    - c. Loading never reads as empty.
-   - d. What removes or hides something offers Undo, or says first what is lost.
+   - d. What removes or hides something offers Undo or warns first.
    - e. A slow or dropped connection says so.
 8. **Hierarchy and taste**
    - a. On each surface the eye lands first on what matters most; name it.

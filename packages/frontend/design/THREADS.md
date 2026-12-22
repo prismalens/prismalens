@@ -1,6 +1,6 @@
 # Threads, the box and the panel
 
-What threads add to [GUIDELINES.md](GUIDELINES.md); its rules for every surface hold here too.
+What threads add to [GUIDELINES.md](GUIDELINES.md).
 
 ## Sidebar
 - Two lines, one set of slots, 50 px; a phone may use another height, the same for every row. First: status, title, time. Second: project, family count, pull request, agent.
@@ -37,8 +37,8 @@ Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each ju
    - a. The three blocks stand in order on every thread.
    - b. Each failing or blocked row shown carries its fix.
    - c. With a dozen waiting, a failure still has a row.
-   - d. Reorder, hide and Reset work by pointer and by keyboard, and hold on the next thread.
-   - e. At 800 and 390 px it opens in one press, and its button marks trouble inside.
+   - d. Reorder, hide and Reset work by pointer, keyboard and (390 px) touch, and last on the next thread.
+   - e. At 800 and 390 px it opens in one press, its button marked when a row inside waits, fails or needs attention.
 11. **Sub-agents**
    - a. The list shows the whole tree, live ones first.
    - b. Each result is on its row, enough to tell two with one name apart.
