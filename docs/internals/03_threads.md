@@ -12,7 +12,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 ## How it works
 
-**Runs live in the backend process.** The dispatcher starts runs in-process under a global cap, and an in-process event bus carries live events and cancels. When a cancel finds no listener, nothing holds the run, so the caller writes its end state.
+**Runs live in the backend process.** The dispatcher starts runs under a global cap, and an in-process event bus carries events and cancels. When a cancel finds no listener, nothing holds the run, so the caller writes its end state.
 
 **The engine is a library.** It drives one turn and reports through two outputs: a live stream that may drop events, and a durable store that must not. The backend owns concurrency, retries and what happens between turns. The engine also redacts secrets an agent echoes back and fences untrusted text before it reaches the agent.
 
@@ -26,7 +26,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Restarts.** A turn cut off by a backend restart resumes on its own only when it was recently active, its old agent process is gone and it isn't a crash loop.
 
-**Attention.** Status changes become notices. A thread the user is watching in the foreground stays quiet, and threads an agent started notify only when they need the user.
+**Attention.** Status changes become notices. A thread the user is watching stays quiet, and threads an agent started notify only when they need the user. Promoting one keeps its parent but makes it the user's own.
 
 ## Constraints
 
@@ -36,4 +36,4 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 ## Names
 
-A thread is stored as the `Investigation` model, and many functions and the engine's own README still say "investigation". Alert-started investigations are now one kind of thread among others.
+A thread is stored as the `Investigation` model, and many functions and the engine's own README still say "investigation".
