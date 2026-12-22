@@ -127,10 +127,22 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		await (await pl.prisma()).toolAsk.delete({ where: { askId } });
 	});
 
-	it("Then the starter's transcript shows each start, and no finish is sent back by itself", async () => {
+	it("Then the starter's transcript shows each start, and a started thread that reported by message sends no result", async () => {
 		const kinds = (await eventsOf(root)).map((e) => e.kind);
 		expect(kinds.filter((k) => k === "thread_started")).toHaveLength(2);
-		expect(await (await pl.prisma()).threadMessage.count({ where: { type: "result" } })).toBe(0);
+		const db = await pl.prisma();
+		const started = await eventually(
+			() => db.investigation.findMany({ where: { parentId: root }, select: { status: true, report: true } }),
+			(rows) => rows.every((r) => r.status === "completed"),
+			"both started threads to finish",
+			30_000,
+		);
+		expect(started.map((r) => r.report)).toEqual(["on_end", "on_end"]);
+		const { ThreadTreeService } = await import("../../src/modules/thread-tree/thread-tree.service.js");
+		const tree = pl.resolve<InstanceType<typeof ThreadTreeService>>(ThreadTreeService);
+		await tree?.tick();
+		await tree?.tick();
+		expect(await db.threadMessage.count({ where: { toId: root, type: "result" } })).toBe(0);
 	});
 
 	it("Then the starter is reopened for each report, which names its sender and link", async () => {
@@ -369,14 +381,14 @@ describe("Two calls that arrive together at one below a cap", () => {
 	const send = (to: string, requestId: string) => ({ to, text: `note ${requestId}`, mode: "queue", requestId });
 	const startArgs = (requestId: string) => ({ title: requestId, brief: "Check the cache settings for this service.", workspace: { kind: "same_project_fresh" }, requestId });
 
-	/** What the daily cap counts: agent starts, and messages neither held nor a stop notice, in 24 hours. */
+	/** What the daily cap counts: agent starts, and messages and results neither held nor a stop notice, in 24 hours. */
 	async function usedToday() {
 		const db = await pl.prisma();
 		const since = new Date(Date.now() - 24 * 60 * 60_000);
 		const starts = await db.investigation.count({
 			where: { parentId: { not: null }, createdAt: { gte: since }, OR: [{ role: null }, { role: { notIn: ["fork", "side_question"] } }] },
 		});
-		const messages = await db.threadMessage.count({ where: { createdAt: { gte: since }, state: { not: "held" }, type: "message" } });
+		const messages = await db.threadMessage.count({ where: { createdAt: { gte: since }, state: { not: "held" }, type: { not: "notice" } } });
 		return starts + messages;
 	}
 

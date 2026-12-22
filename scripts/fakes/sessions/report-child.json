@@ -1,0 +1,37 @@
+{
+	"description": "A started thread that reads, then closes with one sentence; a second turn closes with another.",
+	"agent": {
+		"name": "opencode",
+		"version": "1.18.30-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Reading the pool metrics.\n"
+			},
+			{
+				"tool": {
+					"id": "toolu_r1",
+					"title": "`ls`",
+					"rawInput": {
+						"command": "ls"
+					},
+					"output": "README.md"
+				}
+			},
+			{
+				"say": "The pool is exhausted by retries from the api."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "The pool is still exhausted."
+		}
+	],
+	"steer": [
+		{
+			"say": "The pool is still exhausted."
+		}
+	]
+}
