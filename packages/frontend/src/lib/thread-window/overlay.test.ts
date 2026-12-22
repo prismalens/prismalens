@@ -4,15 +4,10 @@
 import type {
 	CanonicalEvent,
 	PendingAsk,
-	RecordedHypothesis,
 	ThreadState,
 } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import {
-	overlayAsks,
-	overlayHypotheses,
-	queueEvents,
-} from "./overlay";
+import { overlayAsks, queueEvents } from "./overlay";
 
 const RUN_ID = "00000000-0000-0000-0000-000000000001";
 
@@ -55,25 +50,6 @@ function askClosed(askId: string): CanonicalEvent {
 		askId,
 		outcome: "answered",
 		ts: "2026-11-12T00:01:00Z",
-	};
-}
-
-function findingRecorded(id: string, statement: string): CanonicalEvent {
-	return {
-		kind: "finding_recorded",
-		runId: RUN_ID,
-		branchId: "main",
-		path: [],
-		seq: 3,
-		finding: {
-			type: "hypothesis",
-			id,
-			statement,
-			evidenceIds: [],
-			status: "confirmed",
-			at: "2026-11-12T00:02:00Z",
-		},
-		ts: "2026-11-12T00:02:00Z",
 	};
 }
 
@@ -151,22 +127,4 @@ describe("overlay", () => {
 		]);
 	});
 
-	it("overlayHypotheses: a delta finding_recorded for an existing hypothesis id replaces its statement.", () => {
-		const baseHypothesis: RecordedHypothesis = {
-			id: "hyp-1",
-			statement: "Initial statement",
-			evidenceIds: [],
-			status: "confirmed",
-			at: "2026-11-12T00:00:00Z",
-		};
-		const delta: CanonicalEvent[] = [
-			findingRecorded("hyp-1", "Updated statement from delta"),
-		];
-
-		const result = overlayHypotheses([baseHypothesis], delta);
-
-		expect(result.length).toBe(1);
-		expect(result[0]?.id).toBe("hyp-1");
-		expect(result[0]?.statement).toBe("Updated statement from delta");
-	});
 });

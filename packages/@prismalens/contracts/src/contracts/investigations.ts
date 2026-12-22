@@ -27,7 +27,6 @@ import {
 	IdParamSchema,
 	InvestigationEventsPageSchema,
 	InvestigationQuerySchema,
-	InvestigationReportMarkdownSchema,
 	InvestigationSchema,
 	InvestigationStatusSchema,
 	OpenThreadInputSchema,
@@ -63,7 +62,6 @@ import {
 	WorktreeFileQuerySchema,
 	WorktreePatchQuerySchema,
 	WorktreePatchSchema,
-	WriteInvestigationResultSchema,
 } from "../schemas/index.js";
 
 export const investigationsContract = {
@@ -390,34 +388,6 @@ export const investigationsContract = {
 		})
 		.input(UpdateInvestigationStatusSchema)
 		.output(InvestigationSchema),
-
-	/**
-	 * Write investigation result (Worker)
-	 * POST /threads/:id/result
-	 */
-	writeResult: oc
-		.route({
-			method: "POST",
-			path: "/threads/{id}/result",
-			summary: "Write investigation result",
-			tags: ["investigations"],
-		})
-		.input(WriteInvestigationResultSchema)
-		.output(InvestigationSchema),
-
-	/**
-	 * A completed investigation's report as Markdown
-	 * GET /threads/:id/report.md
-	 */
-	exportMarkdown: oc
-		.route({
-			method: "GET",
-			path: "/threads/{id}/report.md",
-			summary: "Export the report as Markdown",
-			tags: ["investigations"],
-		})
-		.input(IdParamSchema)
-		.output(InvestigationReportMarkdownSchema),
 
 	/**
 	 * A file the run read, at the commit it recorded: read-only, tracked blobs only

@@ -10,8 +10,6 @@ import { join } from "node:path";
 import {
 	type CanonicalEvent,
 	PL_TOOLS,
-	type RecordedFinding,
-	recordedFindings,
 } from "@prismalens/contracts/schemas";
 import { resultValue, TOOLS_CALL, TOOLS_SEARCH } from "@prismalens/integrations/harness";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -565,19 +563,7 @@ describe("read tools for the coding agent (#848)", () => {
 		triggeredAt: new Date("2026-10-24T09:00:00Z"),
 		serviceId: "svc-1",
 	};
-	const report = {
-		summary: "checkout ran out of connections",
-		rootCause: "pool max 50 is below the load",
-		rootCauseCategory: "config",
-		culprit: { service: "checkout", changeRef: "v2.1.0", mechanism: "pool" },
-		hypotheses: [
-			{ statement: "the pool is too small", status: "supported", evidence: [] },
-			{ statement: "a leak in the cart", status: "refuted", evidence: [] },
-		],
-		ruledOut: [],
-		coverage: { queried: ["logs"], notQueried: [] },
-		nextSteps: [{ title: "Raise the pool", detail: "max 50 to 100" }],
-	};
+	const SUMMARY = "checkout ran out of connections";
 	const thread = (id: string, over: Record<string, unknown> = {}) => ({
 		id,
 		kind: "report",
@@ -586,15 +572,13 @@ describe("read tools for the coding agent (#848)", () => {
 		completedAt: new Date("2026-10-20T10:09:00Z"),
 		harness: "claude-code",
 		model: "opus",
-		summary: report.summary,
-		rootCause: report.rootCause,
-		report: JSON.stringify(report),
+		summary: SUMMARY,
 		error: null,
 		incident: { id: "inc-1", number: 12, serviceId: "svc-1" },
 		...over,
 	});
 	const runRow = (over: Record<string, unknown> = {}) => ({
-		...thread(RUN_A, { status: "running", completedAt: null, report: null }),
+		...thread(RUN_A, { status: "running", completedAt: null }),
 		startedAt: new Date(NOW.getTime() - 60_000),
 		accessLevel: "supervised",
 		usage: JSON.stringify({
@@ -628,9 +612,7 @@ describe("read tools for the coding agent (#848)", () => {
 		[LIVE]: thread(LIVE, {
 			status: "running",
 			completedAt: null,
-			report: null,
 			summary: null,
-			rootCause: null,
 		}),
 		[ON_SERVICE]: thread(ON_SERVICE, {
 			incident: { id: "inc-7", number: 7, serviceId: "svc-2" },
@@ -704,7 +686,10 @@ describe("read tools for the coding agent (#848)", () => {
 		},
 	];
 	function mocks(over: { run?: unknown } = {}) {
-		return {
+		const m = {
+			$transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(m)),
+			// A finished thread's answer: none of these fixtures has a final reply.
+			$queryRaw: vi.fn(async () => []),
 			attachment: {
 				findMany: vi.fn(async ({ where, orderBy }: {
 					where: { investigationId: string };
@@ -780,6 +765,7 @@ describe("read tools for the coding agent (#848)", () => {
 			},
 			setting: { findUnique: async () => null },
 		};
+		return m;
 	}
 
 	type Result = {
@@ -835,18 +821,18 @@ describe("read tools for the coding agent (#848)", () => {
 				{
 					id: FINISHED,
 					link: `/threads/${FINISHED}`,
-					kind: "report",
+					kind: "chat",
 					status: "completed",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: "2026-10-20T10:09:00.000Z",
 					agent: "claude-code",
 					model: "opus",
-					summary: report.summary,
+					summary: SUMMARY,
 				},
 				{
 					id: LIVE,
 					link: `/threads/${LIVE}`,
-					kind: "report",
+					kind: "chat",
 					status: "running",
 					startedAt: "2026-10-20T10:00:00.000Z",
 					finishedAt: null,
@@ -907,22 +893,18 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_thread_read", () => {
-		it("returns a finished thread's report", async () => {
-			const out = await use(mocks(), "pl_thread_read", { threadId: FINISHED });
+		it("gives a finished saved-report thread as a chat, with no answer when its last step has no reply", async () => {
+			const m = mocks();
+			const out = await use(m, "pl_thread_read", { threadId: FINISHED });
 			expect(out.isError).toBe(false);
 			expect(out.value).toEqual({
 				id: FINISHED,
-				kind: "report",
+				kind: "chat",
 				status: "completed",
-				summary: report.summary,
-				rootCause: report.rootCause,
-				hypotheses: [
-					{ statement: "the pool is too small", status: "supported" },
-					{ statement: "a leak in the cart", status: "refuted" },
-				],
-				nextSteps: [{ title: "Raise the pool", detail: "max 50 to 100" }],
-				culprit: { service: "checkout", changeRef: "v2.1.0", mechanism: "pool" },
+				steps: [],
+				answer: null,
 			});
+			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
 		it("gives a running thread's status only: another run's unfinished reasoning is never read", async () => {

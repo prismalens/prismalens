@@ -26,20 +26,12 @@ function check(over: Record<string, unknown> = {}) {
 		serviceId: "svc-1",
 		scheduleId: "sch-1",
 		status: "completed",
-		kind: "report",
+		kind: "chat",
 		startedAt: now,
 		completedAt: now,
 		summary: "All quiet.",
 		rootCause: null,
 		rootCauseCategory: null,
-		report: JSON.stringify({
-			summary: "All quiet.",
-			rootCause: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: [], notQueried: [] },
-			nextSteps: [],
-		}),
 		overlay: null,
 		error: null,
 		triggerType: "scheduled",
@@ -81,13 +73,12 @@ describe("InvestigationsController on a service check with no incident (#979)", 
 		// biome-ignore lint/suspicious/noExplicitAny: procedure map is loosely typed.
 		(controller.investigations() as Record<string, any>)[name]["~orpc"].handler;
 
-	it("refuses a paired device that messages, re-statuses or writes a scheduled run, and lets the host (adversary OBJ-014)", async () => {
+	it("refuses a paired device that messages or re-statuses a scheduled run, and lets the host (adversary OBJ-014)", async () => {
 		service.findById.mockResolvedValue(check({ status: "running" }));
 		const phone = { request: { operator: { device: { id: "p", scopes: ["investigate:read", "investigate:operate"] } } } };
 		const calls: Array<[string, Record<string, unknown>]> = [
 			["message", { id: "inv-check", text: "hello", mode: "queue" }],
 			["updateStatus", { id: "inv-check", status: "failed" }],
-			["writeResult", { id: "inv-check", summary: "x" }],
 		];
 		for (const [name, input] of calls) {
 			const route = (controller.investigations() as Record<string, any>)[name]["~orpc"].handler;
@@ -122,15 +113,6 @@ describe("InvestigationsController on a service check with no incident (#979)", 
 		const out = await handler("get")({ input: { id: "inv-check" } });
 
 		expect(out).toMatchObject({ incidentId: "inc-1", incidentNumber: 9, serviceId: null, scheduleId: null });
-	});
-
-	it("exportMarkdown answers NOT_FOUND with where the report is", async () => {
-		service.findById.mockResolvedValue(check());
-
-		await expect(handler("exportMarkdown")({ input: { id: "inv-check" } })).rejects.toMatchObject({
-			code: "NOT_FOUND",
-			message: "This run has no incident yet; its report is on the schedule's page.",
-		});
 	});
 
 	it("refuses files on a scheduled follow-up", async () => {

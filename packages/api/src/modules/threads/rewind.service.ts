@@ -8,7 +8,6 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	CONVERSATION_BRANCHES,
-	INVESTIGATION_REPORT_BRANCH,
 	InvestigationJobDataSchema,
 	type JobMessageContext,
 	type KeepWhy,
@@ -235,8 +234,6 @@ export class RewindService {
 			return "not-yours";
 		if (await this.running(t)) return "running";
 		if (queuedOf(rows).length) return "queued";
-		const report = rows.find((r) => r.branchId === INVESTIGATION_REPORT_BRANCH);
-		if (report && report.ordinal > m.ordinal) return "before-report";
 		return null;
 	}
 

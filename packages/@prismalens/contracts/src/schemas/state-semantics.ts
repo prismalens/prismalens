@@ -392,7 +392,7 @@ export function latestRun<
 ): R | null {
 	let newest: R | null = null;
 	for (const run of incident.investigations ?? []) {
-		if (opts.kind && (run.kind ?? "report") !== opts.kind) continue;
+		if (opts.kind && (run.kind ?? "chat") !== opts.kind) continue;
 		if (!newest || time(run.createdAt) > time(newest.createdAt)) newest = run;
 	}
 	return newest;

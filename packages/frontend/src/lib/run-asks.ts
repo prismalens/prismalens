@@ -92,7 +92,6 @@ export function deriveAsks(
 		// The turn an ask waited in ended without its answer: a follow-up must not revive it.
 		if (
 			e.kind === "error" ||
-			e.kind === "report" ||
 			e.kind === "branch_done" ||
 			(e.kind === "operator_message" && e.resumed)
 		)

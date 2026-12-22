@@ -13,9 +13,7 @@ import {
 	CanonicalEventSchema,
 	MessageOriginSchema,
 	MessagePartSchema,
-	RecordedHypothesisSchema,
 } from "./investigation.js";
-import { INVESTIGATION_REPORT_BRANCH } from "./investigation-values.js";
 import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
 import {
@@ -26,9 +24,7 @@ import {
 
 /** The key a stored row carries, from its columns. */
 export function rowKey(branchId: string, seq: number): string {
-	return branchId === INVESTIGATION_REPORT_BRANCH
-		? `report:${seq}`
-		: `${branchId}:${seq}`;
+	return `${branchId}:${seq}`;
 }
 
 export const EventKeySchema = /* @__PURE__ */ lazySchema(() =>
@@ -66,7 +62,6 @@ export const RAIL_MARKS = [
 	"blocked",
 	"restart",
 	"error",
-	"report",
 	"child",
 	"pr",
 ] as const;
@@ -260,7 +255,6 @@ export const ThreadStateSchema = /* @__PURE__ */ lazySchema(() =>
 				at: z.string(),
 			}),
 		),
-		hypotheses: z.array(RecordedHypothesisSchema),
 		toolConnections: z
 			.object({
 				first: z.boolean().optional(),

@@ -6,9 +6,7 @@ import {
 	authorOf,
 	type CanonicalEvent,
 	eachPart,
-	type InvestigationReport,
 	originOf,
-	recordedFindings,
 	type SessionOpening,
 	withoutSetAside,
 } from "@prismalens/contracts/schemas";
@@ -31,7 +29,6 @@ export const HANDOFF_TRANSCRIPT_PATH = ".prismalens-handoff/transcript.md";
 
 export interface HandoffInput {
 	events: readonly CanonicalEvent[];
-	report: InvestigationReport | null;
 	accessLevel: AccessLevel;
 	/** The agent the run was in, for the opening line. */
 	from: string | null;
@@ -75,16 +72,6 @@ const list = (parts: string[]) =>
 	parts.length < 2
 		? (parts[0] ?? "")
 		: `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-
-function citedIds(report: InvestigationReport | null): Set<string> {
-	const ids = new Set<string>();
-	for (const e of [
-		...(report?.hypotheses ?? []).flatMap((h) => h.evidence ?? []),
-		...(report?.ruledOut ?? []).flatMap((r) => r.evidence ?? []),
-	])
-		if (e.toolCallId) ids.add(e.toolCallId);
-	return ids;
-}
 
 function callsOf(events: readonly CanonicalEvent[]): Call[] {
 	const calls = new Map<string, Call>();
@@ -239,35 +226,19 @@ function fill(
 	};
 }
 
-function renderReport(r: InvestigationReport): string {
-	const lines = [`Summary: ${r.summary}`];
-	if (r.rootCause) lines.push(`Root cause: ${r.rootCause}`);
-	lines.push("Hypotheses, most plausible first, with their status:");
-	for (const h of r.hypotheses ?? [])
-		lines.push(`- [${h.status}] ${h.statement}`);
-	for (const o of r.ruledOut ?? [])
-		lines.push(`- [ruled out] ${o.statement}: ${o.why}`);
-	return lines.join("\n");
-}
-
 /**
  * The context a fresh session needs to carry on a run another session started.
- * The request, every user message, the report with every hypothesis status and
- * the permission with its denials are never trimmed. A budget takes the cited calls,
- * then the failed ones, then the agent's replies and its other calls by halves.
+ * The request, every user message and the permission with its denials are never
+ * trimmed. A budget takes the failed calls, then the agent's replies and its other
+ * calls by halves.
  */
 export function buildHandoff(handed: HandoffInput): Handoff {
 	const input = { ...handed, events: withoutSetAside(handed.events) };
-	const { report: stored, since } = input;
+	const { since } = input;
 	const events =
 		since === undefined
 			? input.events
 			: input.events.filter((e) => e.seq > since);
-	// A delta carries the report only when it changed since the agent's last turn.
-	const report =
-		since === undefined || events.some((e) => e.kind === "report")
-			? stored
-			: null;
 	const said = events
 		.filter(
 			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
@@ -288,15 +259,9 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		else if (e.kind === "permission_answer" && e.outcome === "denied")
 			denials.push(asks.get(e.askId) ?? e.title ?? "a tool call");
 	}
-	const cited = citedIds(report);
 	const calls = callsOf(events).reverse();
-	const citedCalls = calls.filter((c) => cited.has(c.id));
-	const failedCalls = calls.filter(
-		(c) => !cited.has(c.id) && c.result && !c.result.ok,
-	);
-	const otherCalls = calls.filter(
-		(c) => !cited.has(c.id) && (!c.result || c.result.ok),
-	);
+	const failedCalls = calls.filter((c) => c.result && !c.result.ok);
+	const otherCalls = calls.filter((c) => !c.result || c.result.ok);
 	const turns = events
 		.filter(
 			(e): e is Extract<CanonicalEvent, { kind: "agent_step" }> =>
@@ -339,8 +304,6 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		kept.push(
 			`## PrismaLens's own messages\n${notes.map((m) => `- ${threadName(m)}${m.text}`).join("\n")}`,
 		);
-	if (report) kept.push(`## The current report\n${renderReport(report)}`);
-	else if (stored) kept.push("## The report\n(unchanged since your last turn)");
 
 	let room = input.budgetChars ?? HANDOFF_BUDGET_CHARS;
 	const take = (heading: string, pieces: readonly Piece[], limit = room) => {
@@ -348,10 +311,6 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		if (section.text) room -= section.text.length + 2;
 		return section;
 	};
-	const citedOut = take(
-		"## Tool calls the report cites, newest first",
-		citedCalls.map(callPiece),
-	);
 	const failedOut = take(
 		"## Tool calls that failed, newest first",
 		failedCalls.map(callPiece),
@@ -368,33 +327,25 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		),
 	);
 	const otherOut = take(otherHeading, otherPieces);
-	const sections = [citedOut, failedOut, turnsOut, otherOut];
+	const sections = [failedOut, turnsOut, otherOut];
 	const budgeted = sections.flatMap((x) => (x.text ? [x.text] : []));
 
-	const refuted = (report?.hypotheses ?? []).filter(
-		(h) => h.status === "refuted",
-	).length;
 	const carried = list([
 		...(since === undefined ? ["the conversation"] : []),
 		...(messages.length ? [plural(messages.length, "message")] : []),
-		...(report ? ["the report"] : []),
-		...(refuted
-			? [plural(refuted, "refuted hypothesis", "refuted hypotheses")]
-			: []),
 		...(denials.length ? [plural(denials.length, "denial")] : []),
 		...(turnsOut.carried ? [plural(turnsOut.carried, "agent turn")] : []),
-		...(citedOut.carried ? [plural(citedOut.carried, "cited call")] : []),
 		...(failedOut.carried ? [plural(failedOut.carried, "failed call")] : []),
 		...(otherOut.carried
 			? [
 					plural(
 						otherOut.carried,
-						citedOut.carried || failedOut.carried ? "other call" : "tool call",
+						failedOut.carried ? "other call" : "tool call",
 					),
 				]
 			: []),
 	]);
-	const callsOut = citedOut.carried + failedOut.carried + otherOut.carried;
+	const callsOut = failedOut.carried + otherOut.carried;
 	const leftCalls = calls.length - callsOut;
 	const leftTurns = turns.length - turnsOut.carried;
 	const shortened = sections.reduce((n, x) => n + x.shortened, 0);
@@ -483,12 +434,11 @@ const PATH_KEYS = [
 
 /**
  * The record a fresh session starts from when the user chose "Start fresh with a
- * summary" (#1024): the report or last answer, findings, files touched, open asks
+ * summary" (#1024): the last answer, files touched, open asks
  * and the last few messages each way. Built from PrismaLens's record; no model call.
  */
 export function buildFreshSummary(input: {
 	events: readonly CanonicalEvent[];
-	report: InvestigationReport | null;
 	from: string | null;
 	budgetChars?: number;
 	/** The line before the summary; a fork names its own (#1176). */
@@ -496,7 +446,6 @@ export function buildFreshSummary(input: {
 	/** What the summary left out, when it was not cut. */
 	omitted?: string;
 }): Handoff {
-	const { report } = input;
 	const events = withoutSetAside(input.events);
 	const answers = events.filter(
 		(e): e is Extract<CanonicalEvent, { kind: "agent_step" }> =>
@@ -518,23 +467,9 @@ export function buildFreshSummary(input: {
 			asked.set(e.askId, e.detail ? `${e.title} (${e.detail})` : e.title);
 		else if (e.kind === "permission_answer") asked.delete(e.askId);
 	}
-	const recorded = recordedFindings(events);
-	const findings = [
-		...recorded.hypotheses.map(
-			(h) => `- [suspect, ${h.status}] ${h.statement}`,
-		),
-		...recorded.evidence.map(
-			(e) => `- [evidence] ${e.observation}${e.path ? ` (${e.path})` : ""}`,
-		),
-	];
 	const last = answers[answers.length - 1];
 	const sections = [
-		report
-			? `## The report\n${renderReport(report)}`
-			: `## The agent's last answer\n${last ? last.text.trim() : "(none)"}`,
-		...(findings.length
-			? [`## Findings and suspects\n${findings.join("\n")}`]
-			: []),
+		`## The agent's last answer\n${last ? last.text.trim() : "(none)"}`,
 		...(files.size
 			? [`## Files touched\n${[...files].map((f) => `- ${f}`).join("\n")}`]
 			: []),
@@ -562,8 +497,7 @@ export function buildFreshSummary(input: {
 		)}`,
 		transcript: renderTranscript(events),
 		carried: list([
-			report ? "the report" : "the last answer",
-			...(findings.length ? [plural(findings.length, "finding")] : []),
+			"the last answer",
 			...(files.size ? [plural(files.size, "file")] : []),
 			...(asked.size ? [plural(asked.size, "open ask")] : []),
 			"the last messages",

@@ -3,11 +3,7 @@
 
 import { Logger } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
-import type {
-	CanonicalEvent,
-	InvestigationReport,
-} from "@prismalens/contracts";
-import { INVESTIGATION_REPORT_BRANCH } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/contracts";
 import { Prisma } from "@prismalens/database";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { TimelineService } from "../timeline/timeline.service.js";
@@ -16,16 +12,6 @@ import { SettingsService } from "../../core/settings/settings.service.js";
 
 const INV_ID = "11111111-1111-4111-8111-111111111111";
 const RUN_ID = "33333333-3333-4333-8333-333333333333";
-
-const REPORT: InvestigationReport = {
-	summary: "summary",
-	rootCause: null,
-	rootCauseCategory: null,
-	hypotheses: [],
-	ruledOut: [],
-	coverage: { queried: [], notQueried: [] },
-	nextSteps: [],
-};
 
 function stepEvent(seq: number, branchId = "branch-1"): CanonicalEvent {
 	return {
@@ -37,16 +23,6 @@ function stepEvent(seq: number, branchId = "branch-1"): CanonicalEvent {
 		ts: "2026-07-05T00:00:00.000Z",
 		text: "thinking",
 		toolCalls: [],
-	};
-}
-
-function reportEvent(seq: number): CanonicalEvent {
-	return {
-		kind: "report",
-		runId: RUN_ID,
-		seq,
-		ts: "2026-07-05T00:00:00.000Z",
-		report: REPORT,
 	};
 }
 
@@ -174,14 +150,6 @@ describe("InvestigationsService — durable event record", () => {
 				kind: "agent_step",
 				seq: 1,
 			});
-		});
-
-		it("stores the branchId-less terminal report event under the sentinel branch", async () => {
-			await service.appendEvents(INV_ID, [reportEvent(99)]);
-
-			expect(
-				mockPrisma.investigationEvent.create.mock.calls[0][0].data,
-			).toMatchObject({ seq: 99, branchId: INVESTIGATION_REPORT_BRANCH });
 		});
 
 		it("swallows a duplicate (P2002) as a no-op — a batch retry is idempotent", async () => {

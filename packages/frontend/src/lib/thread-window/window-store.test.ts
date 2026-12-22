@@ -98,24 +98,6 @@ function errorEvent(seq: number): CanonicalEvent {
 	};
 }
 
-function reportEvent(seq: number): CanonicalEvent {
-	return {
-		kind: "report",
-		runId: RUN_ID,
-		seq,
-		ts: "2026-11-12T00:00:00Z",
-		report: {
-			summary: "Report summary",
-			rootCause: "Cause",
-			rootCauseCategory: "code",
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: [], notQueried: [] },
-			nextSteps: [],
-		},
-	};
-}
-
 function makePage(
 	gen: number,
 	items: { key: string; ordinal: number | null; event: CanonicalEvent }[],
@@ -170,7 +152,6 @@ function makeOpen(
 		state: {
 			openAsks: [],
 			queue: [],
-			hypotheses: [],
 		},
 		landing: null,
 	};
@@ -611,10 +592,10 @@ describe("ThreadWindowStore", () => {
 		// Item 12: harness_tool_call
 		store.applyLive(1, harnessToolCall(12));
 
-		// Item 13: report
-		store.applyLive(1, reportEvent(13));
+		// Item 13: error
+		store.applyLive(1, errorEvent(13));
 
-		// Item 14: error
+		// Item 14: another error
 		store.applyLive(1, errorEvent(14));
 
 		// Fill remaining items up to LIVE_KEEP + 101 with empty agent steps

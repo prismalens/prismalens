@@ -29,7 +29,9 @@ const RELEASES_DOWNLOAD_URL =
 	"https://github.com/prismalens/prismalens/releases/download";
 export const RELEASES_URL = "https://github.com/prismalens/prismalens/releases";
 // Each listed release carries its notes and assets (about 40 KB); ten cover more than a week of nightlies.
+// Other prereleases can crowd a nightly off a page, so the lookup pages on, up to a limit.
 const RELEASES_LIST_SIZE = 10;
+const RELEASES_MAX_PAGES = 5;
 const RELEASES_API_URL = `https://api.github.com/repos/prismalens/prismalens/releases?per_page=${RELEASES_LIST_SIZE}`;
 const BACKGROUND_TIMEOUT_MS = 3_000;
 // A requested check and the release list both need room for a slow connection.
@@ -170,7 +172,7 @@ export async function lookupLatestVersion(
 	mode: CheckMode = "manual",
 ): Promise<LatestLookup> {
 	if (channel === "nightly")
-		return lookupNightlyVersion(fetchImpl, nightlyOnly);
+		return lookupNightlyVersion(fetchImpl, nightlyOnly, mode);
 	const timeout = timeoutFor(mode);
 	try {
 		const res = await fetchImpl(RELEASES_LATEST_URL, {
@@ -197,53 +199,69 @@ export async function lookupLatestVersion(
 }
 
 /**
- * The highest release with its `SHA256SUMS` attached among GitHub's newest ten, nightly or
- * stable, so a nightly install moves to a stable release once one overtakes it. No token.
+ * The highest release with its `SHA256SUMS` attached on the first page of GitHub's list that
+ * has one, nightly or stable, so a nightly install moves to a stable release once one
+ * overtakes it. No token.
  */
 async function lookupNightlyVersion(
 	fetchImpl: typeof fetch,
 	nightlyOnly: boolean,
+	mode: CheckMode,
 ): Promise<LatestLookup> {
-	let releases: {
-		tag_name?: unknown;
-		draft?: unknown;
-		assets?: { name?: unknown }[];
-	}[];
-	try {
-		const res = await fetchImpl(RELEASES_API_URL, {
-			headers: { accept: "application/vnd.github+json" },
-			signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
-		});
-		if (!res.ok) return { version: null, reason: httpReason(res) };
-		const body: unknown = await res.json();
-		if (!Array.isArray(body))
-			return { version: null, reason: "GitHub's release list was not a list" };
-		releases = body;
-	} catch (error) {
-		return { version: null, reason: fetchFailure(error, RELEASE_TIMEOUT_MS) };
+	const timeout = timeoutFor(mode);
+	let read = 0;
+	for (let page = 1; page <= RELEASES_MAX_PAGES; page++) {
+		let releases: {
+			tag_name?: unknown;
+			draft?: unknown;
+			assets?: { name?: unknown }[];
+		}[];
+		try {
+			const res = await fetchImpl(
+				page === 1 ? RELEASES_API_URL : `${RELEASES_API_URL}&page=${page}`,
+				{
+					headers: { accept: "application/vnd.github+json" },
+					signal: AbortSignal.timeout(timeout),
+				},
+			);
+			if (!res.ok) return { version: null, reason: httpReason(res) };
+			const body: unknown = await res.json();
+			if (!Array.isArray(body))
+				return {
+					version: null,
+					reason: "GitHub's release list was not a list",
+				};
+			releases = body;
+		} catch (error) {
+			return { version: null, reason: fetchFailure(error, timeout) };
+		}
+		read += releases.length;
+		// An entry that is not a release object with an asset list is skipped, never thrown on.
+		const candidates = releases
+			.filter(
+				(r) =>
+					typeof r === "object" &&
+					r !== null &&
+					r.draft === false &&
+					Array.isArray(r.assets) &&
+					r.assets.some((a) => a?.name === "SHA256SUMS"),
+			)
+			.map((r) => parseVersion(String(r.tag_name)))
+			.filter(
+				(v): v is string => v !== null && (!nightlyOnly || isNightlyVersion(v)),
+			);
+		const version = candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0];
+		if (version) return { version };
+		if (releases.length < RELEASES_LIST_SIZE)
+			return notFound(read, nightlyOnly);
 	}
-	// An entry that is not a release object with an asset list is skipped, never thrown on.
-	const candidates = releases
-		.filter(
-			(r) =>
-				typeof r === "object" &&
-				r !== null &&
-				r.draft === false &&
-				Array.isArray(r.assets) &&
-				r.assets.some((a) => a?.name === "SHA256SUMS"),
-		)
-		.map((r) => parseVersion(String(r.tag_name)))
-		.filter(
-			(v): v is string => v !== null && (!nightlyOnly || isNightlyVersion(v)),
-		);
-	const version = candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0];
-	return version
-		? { version }
-		: {
-				version: null,
-				reason: `none of GitHub's newest ${RELEASES_LIST_SIZE} releases is a ${nightlyOnly ? "nightly " : ""}release with its downloads attached`,
-			};
+	return notFound(read, nightlyOnly);
 }
+
+const notFound = (read: number, nightlyOnly: boolean): LatestLookup => ({
+	version: null,
+	reason: `none of GitHub's newest ${read} releases is a ${nightlyOnly ? "nightly " : ""}release with its downloads attached`,
+});
 
 /** An HTTP refusal in a person's words, with the rate limit's reset when that is the cause. */
 function httpReason(res: Response): string {

@@ -288,7 +288,7 @@ describe("harnessMcpServer", () => {
 });
 
 describe("harnessPromptLine", () => {
-	it("formats prompt line correctly with deferred tools and record tools", () => {
+	it("formats prompt line correctly with deferred tools, and never asks for recorded evidence", () => {
 		const tools = makeFakeTools();
 		const view = runView(tools, { search: true });
 		const line = harnessPromptLine(view, "test-server");
@@ -298,9 +298,7 @@ describe("harnessPromptLine", () => {
 			expect(line).toContain(`\`${t.name}\``);
 		}
 		expect(line).toContain("Find more PrismaLens tools with `pl_tools_search`.");
-		expect(line).toContain(
-			"record each piece of evidence with `pl_evidence_record`",
-		);
+		expect(line).not.toContain("record each piece of evidence");
 		expect(line).toContain(
 			"For metrics, logs and other live data, use the tools your own setup gives you.",
 		);
@@ -334,6 +332,7 @@ describe("harnessPromptLine", () => {
 		const line = harnessPromptLine(view, "test-server");
 
 		expect(line).not.toContain("pl_tools_search");
+		expect(line).not.toContain("record each piece of evidence");
 		expect(line).not.toContain("pl_evidence_record");
 		expect(line).toContain(
 			"For metrics, logs and other live data, use the tools your own setup gives you.",

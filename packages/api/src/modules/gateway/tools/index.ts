@@ -40,7 +40,6 @@ export type { RunStatusLookup, RunStatusView } from "./run.js";
 export type { ServiceLookup, ServiceView } from "./services.js";
 export type { ThreadTreeData } from "./thread-tree.js";
 export type {
-	ThreadReport,
 	ThreadSummary,
 	ThreadsData,
 	ThreadView,

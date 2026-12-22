@@ -3,7 +3,6 @@
 
 // Zod-free, so the shell reads these without loading a schema (#1130).
 import type { CanonicalEvent, InterruptCause } from "./investigation.js";
-import { INVESTIGATION_REPORT_BRANCH } from "./investigation-values.js";
 import type { FailureMode } from "./provider-failure.js";
 import { failureLine } from "./provider-failure-values.js";
 import { withoutStartedByLine } from "./thread-tree-values.js";
@@ -24,9 +23,9 @@ export function toolConnectionOf(event: CanonicalEvent) {
 
 // ---- identity and position ----
 
-/** An event's identity: `branch:seq`, or `report:seq` for the terminal report. */
+/** An event's identity: `branch:seq`. */
 export function eventKey(e: CanonicalEvent): string {
-	return e.kind === "report" ? `report:${e.seq}` : `${e.branchId}:${e.seq}`;
+	return `${e.branchId}:${e.seq}`;
 }
 
 /** A key's `(seq, branchId)`; the branch is everything before the last colon. */
@@ -40,11 +39,7 @@ export function parseEventKey(
 	if (!tail.trim()) return null;
 	const seq = Number(tail);
 	if (!Number.isInteger(seq)) return null;
-	const branch = key.slice(0, at);
-	return {
-		branchId: branch === "report" ? INVESTIGATION_REPORT_BRANCH : branch,
-		seq,
-	};
+	return { branchId: key.slice(0, at), seq };
 }
 
 /** Display order: `(seq, branchId)`, the order the record has always been read in. */
@@ -268,8 +263,6 @@ export function indexEntryOf(e: CanonicalEvent): IndexEntry | null {
 		}
 		case "resumed":
 			return null;
-		case "report":
-			return [key, "agent", "report", "Report", e.ts, null];
 		case "pull_request_linked":
 			return [key, "system", "pr", preview(e.url), e.ts, null];
 		default:

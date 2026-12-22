@@ -115,22 +115,6 @@ function walk8Run(): CanonicalEvent[] {
 	];
 }
 
-const report = (seq: number): CanonicalEvent => ({
-	kind: "report",
-	runId: RUN_ID,
-	seq,
-	ts: new Date(T0 + seq * 1000).toISOString(),
-	report: {
-		summary: "The pool ran dry",
-		rootCause: null,
-		rootCauseCategory: null,
-		hypotheses: [],
-		ruledOut: [],
-		coverage: { queried: [], notQueried: [] },
-		nextSteps: [],
-	},
-});
-
 /** Any event the derivation reads, in an order a run could plausibly record. */
 function randomRun(seed: number, length: number): CanonicalEvent[] {
 	const r = rng(seed);
@@ -232,19 +216,17 @@ function randomRun(seed: number, length: number): CanonicalEvent[] {
 			});
 		} else if (roll < 0.94) {
 			out.push({ kind: "branch_done", ...base(gap), reason: "submitted" });
-		} else if (roll < 0.97) {
-			out.push({ kind: "error", ...base(gap), message: r.pick(["boom", "investigation cancelled"]) });
 		} else {
-			out.push(report(base(gap).seq));
+			out.push({ kind: "error", ...base(gap), message: r.pick(["boom", "investigation cancelled"]) });
 		}
 	}
 	return out;
 }
 
 const RUNS: Record<string, Opts["run"]> = {
-	live: { id: RUN_ID, status: "running", live: true, kind: "report" },
+	live: { id: RUN_ID, status: "running", live: true },
 	stopping: { id: RUN_ID, status: "running", live: true, stopRequested: true },
-	completed: { id: RUN_ID, status: "completed", live: false, hasReport: true, continuable: true },
+	completed: { id: RUN_ID, status: "completed", live: false, continuable: true },
 	failed: { id: RUN_ID, status: "failed", live: false, error: "agent exited", completedAt: new Date(T0).toISOString() },
 	cancelled: {
 		id: RUN_ID,

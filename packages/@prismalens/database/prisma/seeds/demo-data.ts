@@ -288,69 +288,21 @@ export async function seedDemoData(prisma: SeedPrismaClient): Promise<void> {
 		});
 	}
 
-	const inv1Report = {
+	const inv1Result = {
 		summary:
 			"Database connection pool exhaustion caused cascading 5xx gateway errors.",
 		rootCause:
 			"Connection pool size in auth-service was misconfigured and capped at 10 pool connections after release v2.4.1.",
 		rootCauseCategory: "config",
-		culprit: {
-			service: "auth-service",
-			changeRef: "v2.4.1",
-			mechanism: "connection-pool exhaustion",
-		},
-		hypotheses: [
-			{
-				statement:
-					"Auth service DB connection pool limit reached under peak load",
-				status: "supported",
-				evidence: [
-					{
-						observation:
-							"Active connections metric spiked to pool limit (10/10)",
-						source: "prometheus:db_pool_active",
-						direction: "supports",
-						status: "verified",
-					},
-				],
-			},
-		],
-		ruledOut: [
-			{
-				statement:
-					"Network connectivity outage between gateway and auth service",
-				why: "Ping latency and HTTP connection metrics remained normal",
-				evidence: [
-					{
-						observation: "RTT latency between services remained below 1ms",
-						source: "network_probe",
-						direction: "contradicts",
-						status: "verified",
-					},
-				],
-			},
-		],
-		coverage: {
-			queried: ["prometheus", "application_logs", "deployment_history"],
-			notQueried: ["tracing_spans"],
-		},
-		nextSteps: [
-			{
-				title: "Increase auth-service DB connection pool",
-				detail: "Set AUTH_DB_POOL_MAX to 50 in deployment config",
-				priority: "high",
-			},
-		],
 	};
 
 	const inv1 = {
 		id: "d0111111-1111-4111-8111-111111111111",
 		incidentId: "b0111111-1111-4111-8111-111111111111",
 		status: "completed",
-		summary: inv1Report.summary,
-		rootCause: inv1Report.rootCause,
-		rootCauseCategory: inv1Report.rootCauseCategory,
-		report: JSON.stringify(inv1Report),
+		summary: inv1Result.summary,
+		rootCause: inv1Result.rootCause,
+		rootCauseCategory: inv1Result.rootCauseCategory,
 		triggerType: "auto_critical",
 		triggerReason: "Incident severity is critical",
 	};
@@ -362,48 +314,20 @@ export async function seedDemoData(prisma: SeedPrismaClient): Promise<void> {
 	});
 
 	// (b) Investigation with culprit: null (under Incident 2)
-	const inv2Report = {
+	const inv2Result = {
 		summary: "Payment service latency elevation under active investigation.",
 		rootCause:
 			"Upstream payment provider experiencing elevated processing latencies.",
 		rootCauseCategory: "external",
-		culprit: null,
-		hypotheses: [
-			{
-				statement: "External payment gateway API throttling or slowdown",
-				status: "supported",
-				evidence: [
-					{
-						observation: "Stripe API response times averaged 2300ms",
-						source: "payment_gateway_metrics",
-						direction: "supports",
-						status: "verified",
-					},
-				],
-			},
-		],
-		ruledOut: [],
-		coverage: {
-			queried: ["external_api_logs", "service_metrics"],
-			notQueried: ["db_queries"],
-		},
-		nextSteps: [
-			{
-				title: "Contact payment gateway vendor support",
-				detail: "Escalate latency ticket with payment provider",
-				priority: "medium",
-			},
-		],
 	};
 
 	const inv2 = {
 		id: "d0222222-2222-4222-8222-222222222222",
 		incidentId: "b0222222-2222-4222-8222-222222222222",
 		status: "completed",
-		summary: inv2Report.summary,
-		rootCause: inv2Report.rootCause,
-		rootCauseCategory: inv2Report.rootCauseCategory,
-		report: JSON.stringify(inv2Report),
+		summary: inv2Result.summary,
+		rootCause: inv2Result.rootCause,
+		rootCauseCategory: inv2Result.rootCauseCategory,
 		triggerType: "manual",
 		triggerReason: "Triggered by on-call engineer",
 	};

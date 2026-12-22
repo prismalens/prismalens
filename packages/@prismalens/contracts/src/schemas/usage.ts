@@ -188,22 +188,3 @@ export const ModelPricesSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ prices: z.array(ModelPriceSchema).max(MAX_MODEL_PRICES) }),
 );
 export type ModelPrices = z.infer<typeof ModelPricesSchema>;
-
-/** What an agent enforced at a level, from the runs it made (#1101 cat 18). */
-export const EnforcementRowSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		agent: z.string(),
-		access: AccessLevelSchema,
-		fidelity: z.enum(["enforced", "cooperative", "advisory"]),
-		mechanism: z.string(),
-		runs: z.number().int().positive(),
-		lastAt: z.string().datetime(),
-	}),
-);
-export type EnforcementRow = z.infer<typeof EnforcementRowSchema>;
-export const EnforcementSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		rows: z.array(EnforcementRowSchema),
-	}),
-);
-export type Enforcement = z.infer<typeof EnforcementSchema>;

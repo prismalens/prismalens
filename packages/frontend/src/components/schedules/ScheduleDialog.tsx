@@ -15,7 +15,6 @@ import {
 	type WhenAsks,
 } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { FileCheck2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgentChoice } from "@/components/agent/AgentPicker";
 import { InstancePicker } from "@/components/agent/InstancePicker";
@@ -123,8 +122,6 @@ export interface SchedulePrefill {
 	name?: string;
 	/** A template's cadence over the default. */
 	when?: Partial<WhenForm>;
-	/** Off: each run is a chat that owes an answer. */
-	report?: boolean;
 	harness?: HarnessId;
 	model?: string;
 	effort?: string | null;
@@ -168,8 +165,8 @@ export function nameFrom(text: string): string {
 }
 
 /**
- * New and Edit schedule (#979, #1020): a saved composer. Above the box what it is about and
- * Report; inside it the text and the agent chips; below, when it runs and when it asks.
+ * New and Edit schedule (#979, #1020): a saved composer. Above the box what it is about;
+ * inside it the text and the agent chips; below, when it runs and when it asks.
  */
 export function ScheduleDialog({
 	open,
@@ -202,7 +199,6 @@ export function ScheduleDialog({
 	const [agentInstance, setAgentInstance] = useState<string | null>(null);
 	const [effort, setEffort] = useState<string | null>(null);
 	const [accessLevel, setAccessLevel] = useState<AccessLevel | null>(null);
-	const [report, setReport] = useState(true);
 	const [whenAsks, setWhenAsks] = useState<WhenAsks>("decide");
 	const [missedPolicy, setMissedPolicy] = useState<"run_once" | "skip">(
 		"run_once",
@@ -244,7 +240,6 @@ export function ScheduleDialog({
 		);
 		setEffort(seed ? (seed.effort ?? null) : (prefill?.effort ?? null));
 		setAccessLevel(seed?.accessLevel ?? prefill?.accessLevel ?? null);
-		setReport(seed?.report ?? prefill?.report ?? true);
 		setWhenAsks(seed?.whenAsks ?? "decide");
 		setMissedPolicy(seed?.missedPolicy ?? "run_once");
 	}, [open, editing, copyOf, prefill, agents.effective?.id, agents.model]);
@@ -302,7 +297,6 @@ export function ScheduleDialog({
 					model: model || null,
 					effort,
 					accessLevel,
-					report,
 					whenAsks,
 					missedPolicy,
 					catchUpMinutes: catchUp,
@@ -478,21 +472,6 @@ export function ScheduleDialog({
 										className="py-0 text-meta"
 										failure={projectsQ.failure}
 									/>
-									<button
-										type="button"
-										aria-pressed={report}
-										onClick={() => setReport((r) => !r)}
-										className={cn(
-											"inline-flex h-7 items-center gap-1.5 rounded-control px-2 text-meta transition-colors duration-(--dur-instant)",
-											report
-												? "bg-surface-3 font-medium text-text-1"
-												: "bg-surface-2 text-text-2 hover:text-text-1",
-										)}
-										data-testid="schedule-report"
-									>
-										<FileCheck2 aria-hidden className="size-3.5" />
-										Report
-									</button>
 								</div>
 							}
 						/>

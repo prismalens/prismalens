@@ -173,10 +173,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.alertSourceAlert;
 	}
 
-	get recommendation() {
-		return db.recommendation;
-	}
-
 	get investigation() {
 		return db.investigation;
 	}
@@ -290,10 +286,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.agentInstance;
 	}
 
-	get changeEvent() {
-		return db.changeEvent;
-	}
-
 	get repository() {
 		return db.repository;
 	}
@@ -304,10 +296,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
 	get serviceRepository() {
 		return db.serviceRepository;
-	}
-
-	get incidentSimilarity() {
-		return db.incidentSimilarity;
 	}
 
 	get pairingLink() {

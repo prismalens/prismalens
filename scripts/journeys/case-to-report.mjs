@@ -31,7 +31,6 @@ export async function startLinkedReport(target, name) {
 			model: null,
 			effort: null,
 			accessLevel: "supervised",
-			report: true,
 			// The ask waits in the thread, so waitForRun answers it as the person would.
 			whenAsks: "wait",
 			missedPolicy: "run_once",

@@ -806,11 +806,7 @@ describe("Send now carries the queued message (#673 walk 4)", () => {
 });
 
 
-describe("the spine's findings and PrismaLens calls (#1020)", () => {
-	const finding = (
-		s: number,
-		f: Extract<CanonicalEvent, { kind: "finding_recorded" }>["finding"],
-	): CanonicalEvent => ({ kind: "finding_recorded", ...base(s), finding: f });
+describe("the spine's PrismaLens calls (#1020)", () => {
 	const gateway = (s: number, name: string, output: string, isError = false): CanonicalEvent => ({
 		kind: "harness_tool_call",
 		...base(s),
@@ -820,19 +816,6 @@ describe("the spine's findings and PrismaLens calls (#1020)", () => {
 		turn: "first",
 		output,
 		isError,
-	});
-
-	it("draws each finding once where it was first recorded, at its latest", () => {
-		const items = deriveTranscript([
-			step(0, "Looking"),
-			finding(1, { type: "hypothesis", id: "h1", statement: "Retry storm", status: "speculative", evidenceIds: [], at: at(1) }),
-			finding(2, { type: "evidence", id: "e1", observation: "No backoff", source: "retry.ts", quote: "x", direction: "supports", anchor: null, at: at(2) }),
-			finding(3, { type: "hypothesis", id: "h1", statement: "Retry storm", status: "supported", evidenceIds: ["e1"], at: at(3) }),
-		]);
-		const found = items.filter((i) => i.kind === "finding");
-		expect(found).toHaveLength(2);
-		expect(found[0]).toMatchObject({ finding: { id: "h1", status: "supported" } });
-		expect(found[1]).toMatchObject({ finding: { id: "e1", anchor: null } });
 	});
 
 	it("gives a PrismaLens call no step carries its own row with its outcome; a carried one stays the step", () => {

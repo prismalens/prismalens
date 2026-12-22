@@ -146,7 +146,6 @@ import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
 import { threadLogin } from "@/lib/thread-login";
 import { onPullThread } from "@/lib/thread-pull";
-import { useThreadSchemasReady } from "@/lib/thread-schemas-load";
 import { runStatusInfo, statusOf, statusWithAsks } from "@/lib/thread-status";
 import { ThreadWindowEvents } from "@/lib/thread-window/window-events-context";
 import { askAside, btwQuestion, onPrimeAside } from "./aside-bus";
@@ -481,11 +480,9 @@ export function ThreadPage({ id }: { id: string }) {
 			: null;
 	}, [search.path, search.line, workspace]);
 
-	const schemasReady = useThreadSchemasReady();
 	const items = useMemo(
 		() =>
 			deriveTranscript(run.events, {
-				schemasReady,
 				pending: run.pending,
 				...(win
 					? {
@@ -510,7 +507,6 @@ export function ThreadPage({ id }: { id: string }) {
 							startedAt: inv.startedAt,
 							completedAt: inv.completedAt,
 							kind: inv.kind,
-							hasReport: false,
 							continuable: false,
 							lastTurnOutcome: inv.lastTurnOutcome,
 							accessLevel: inv.accessLevel,
@@ -521,7 +517,6 @@ export function ThreadPage({ id }: { id: string }) {
 					: undefined,
 			}),
 		[
-			schemasReady,
 			run.events,
 			run.pending,
 			run.isActive,
@@ -2027,7 +2022,6 @@ export function ThreadPage({ id }: { id: string }) {
 		lastError?.kind === "error" && lastError.message === inv.error
 			? lastError.acpRefusal
 			: undefined;
-	const fidelity = inv.report?.fidelity;
 	const failure = {
 		agent:
 			harness && inv.agentInstance
@@ -2041,11 +2035,7 @@ export function ThreadPage({ id }: { id: string }) {
 		error: inv.error,
 		failedAt: inv.completedAt,
 		adapterPath: refusal?.adapterPath,
-		runVersion: refusal
-			? refusal.version
-			: fidelity?.harness === inv.harness
-				? fidelity?.harnessVersion
-				: undefined,
+		runVersion: refusal?.version,
 		cause,
 	};
 	// A scheduled run with no workspace to go back to runs its schedule again.

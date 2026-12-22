@@ -2,10 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act, type ReactNode, useRef, useState } from "react";
+import {
+	act,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useFocusLater } from "@/components/run/HypothesesCard";
 import {
 	BottomPanel,
 	PanelShell,
@@ -16,6 +22,20 @@ import {
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+/** The page's way to focus a control by id once it has re-rendered it. */
+function useFocusLater() {
+	const t = useRef<number | undefined>(undefined);
+	useEffect(() => () => window.clearTimeout(t.current), []);
+	return useCallback((id: string) => {
+		window.clearTimeout(t.current);
+		t.current = window.setTimeout(() => {
+			const el = document.getElementById(id);
+			el?.scrollIntoView({ block: "center" });
+			el?.focus();
+		}, 0);
+	}, []);
+}
 
 let width = 1440;
 const listeners = new Set<() => void>();

@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import {
-	type InvestigationReport,
-	TURN_OUTCOMES,
-	type TurnOutcome,
-} from "@prismalens/contracts";
+import { TURN_OUTCOMES, type TurnOutcome } from "@prismalens/contracts";
 import { IsEnum, IsIn, IsObject, IsOptional, IsString } from "class-validator";
 import {
 	RootCauseCategory,
@@ -45,10 +41,6 @@ export class InternalInvestigationResultDto {
 	@IsOptional()
 	@IsEnum(RootCauseCategory)
 	rootCauseCategory?: RootCauseCategory;
-
-	@IsOptional()
-	@IsObject()
-	report?: InvestigationReport;
 
 	/** Error message if failed */
 	@IsOptional()
