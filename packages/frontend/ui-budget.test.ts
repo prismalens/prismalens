@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -17,6 +17,9 @@ const dir = mkdtempSync(join(tmpdir(), "ui-budget-"));
 const over = { contrast: [], smallTargets: [], clipped: [], axeOther: [], consoleErrors: [], controls: 999 };
 writeFileSync(join(dir, "matrix.json"), JSON.stringify({ report: { "empty-home-1280-dark": over } }));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+/** What rules 22 to 25 measure, all clean. */
+const shape = { rowHeights: [], hoverShifts: [], looks: {}, boxBlocks: [] };
 
 /** The checker on a run in `from`, as if on `platform`. */
 const check = (platform: string, from = dir) =>
@@ -57,8 +60,42 @@ const clean = (width: number, windowScroll?: string[]) => ({
 	axeOther: [],
 	consoleErrors: [],
 	controls: 0,
+	...shape,
 	viewport: { width, height: 800 },
 	...(windowScroll ? { windowScroll } : {}),
+});
+
+describe("a run that did not measure a rule", () => {
+	const { rowHeights: _r, hoverShifts: _h, ...old } = clean(1280);
+	const from = mkdtempSync(join(tmpdir(), "ui-budget-old-"));
+	writeFileSync(
+		join(from, "matrix.json"),
+		JSON.stringify({ report: { "empty-home-1280-dark": old } }),
+	);
+	afterAll(() => rmSync(from, { recursive: true, force: true }));
+
+	it("fails the check, naming what is missing", () => {
+		const run = check("win32", from);
+		expect(run.status).toBe(1);
+		expect(run.stdout).toContain(
+			"not measured: rowHeights, hoverShifts; take the matrix again with pnpm ui:shots",
+		);
+	});
+
+	it("is refused as a source of ceilings, before the budget file is written", () => {
+		const before = readFileSync("ui-budget.json", "utf8");
+		const run = spawnSync(
+			process.execPath,
+			[join(process.cwd(), "scripts/ui-budget.mjs"), from],
+			{ encoding: "utf8", cwd: from },
+		);
+		expect(run.status).toBe(1);
+		expect(run.stderr).toContain(
+			"did not measure rowHeights, hoverShifts; take the matrix again with pnpm ui:shots",
+		);
+		expect(existsSync(join(from, "ui-budget.json"))).toBe(false);
+		expect(readFileSync("ui-budget.json", "utf8")).toBe(before);
+	});
 });
 
 describe("the ui budget's window scroll (rule 20)", () => {

@@ -26,7 +26,7 @@ import { designChat, fresh as it } from "./design-chat";
 import { walkOpenStates } from "./gallery-walk";
 import { hideQueryDevtools, installStreamDouble } from "./live-stream-fixtures";
 import { liveStreamOnce, seedLongThread } from "./long-thread-fixtures";
-import { measurePage } from "./page-measure";
+import { hoverShifts, measurePage, measureShape } from "./page-measure";
 import { type SlowLinkHandle, slowLink } from "./slow-link";
 import {
 	serveWatchThread,
@@ -119,6 +119,14 @@ interface Measure {
 	viewport: { width: number; height: number };
 	consoleErrors: string[];
 	axeOther: string[];
+	/** Rows whose height differs from the rest of their list (rule 22). */
+	rowHeights: string[];
+	/** The colours each state's mark has on the page (rule 24). */
+	looks: Record<string, string[]>;
+	/** The details box's blocks, top to bottom (rule 25). */
+	boxBlocks: string[];
+	/** Rows whose title moved under the pointer (rule 23); read only where a shot loads its page. */
+	hoverShifts?: string[];
 	/** Visible controls in the page's main area, for the budget's control ceiling. */
 	controls: number;
 	/** From navigation to the page's first-paint frame, when the shot navigated. */
@@ -336,6 +344,7 @@ async function measure(page: Page, errors: string[]): Promise<Measure> {
 		consoleErrors: errors.splice(0),
 		axeOther,
 		controls,
+		...(await page.evaluate(measureShape)),
 	};
 }
 
@@ -413,6 +422,8 @@ it("design coverage matrix", async ({ page, agents }) => {
 						...(await measure(page, errors)),
 						firstContentMs,
 						...timing,
+						// Last, since it moves the pointer; a phone has none.
+						...(size.w >= 768 ? { hoverShifts: await hoverShifts(page) } : {}),
 					};
 					save();
 				}
