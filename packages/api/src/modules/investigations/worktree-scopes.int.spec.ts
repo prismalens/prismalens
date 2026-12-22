@@ -6,6 +6,7 @@
  */
 import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	linkSync,
@@ -1993,6 +1994,95 @@ describe("worktree-scopes (#1101 category 16)", () => {
 					: JSON.stringify(outcome.value);
 			expect(shown).not.toContain("turn-");
 			expect("value" in outcome ? outcome.value.state : "threw").not.toBe("done");
+		});
+	});
+
+	it("the outside scope lists 700 files with long names, and no git call's arguments near Windows's 32k limit", async () => {
+		await snapshotTurn(ws, runId, "start", 1, sig, [loc]);
+		await snapshotTurn(ws, runId, "end", 1, sig, [loc]);
+		const names = Array.from({ length: 700 }, (_, i) => `made-outside-the-turn-${"x".repeat(40)}-${1000 + i}.txt`);
+		for (const n of names) writeFileSync(join(root, n), "x\n");
+		let longest = 0;
+		gitHook.before = (args) => {
+			longest = Math.max(longest, args.join(" ").length);
+		};
+
+		const repo = (await readScopedChanges(ws, "outside", undefined, ctx)).repos[0];
+		gitHook.before = null;
+
+		if (repo?.state !== "ok") throw new Error(`expected an ok diff, got ${JSON.stringify(repo)}`);
+		expect(repo.files.map((f) => f.path)).toEqual(names);
+		expect(longest).toBeLessThan(20_000);
+	});
+
+	describe("files a clean filter rewrites", () => {
+		const PLAIN = "plain secret\n";
+		const pointer = (body: string) =>
+			`version https://git-lfs.github.com/spec/v1\noid sha256:${createHash("sha256").update(body).digest("hex")}\nsize ${body.length}\n`;
+		/** Whether the store itself or the repo behind it holds these exact bytes. */
+		const holds = async (body: string) => {
+			const oid = execFileSync("git", ["hash-object", "--stdin"], { cwd: root, input: body, encoding: "utf8" }).trim();
+			const store = await openStore(runId, 0, ws.repos[0]!, [loc]);
+			return store.git(["cat-file", "-e", oid]).then(
+				() => true,
+				() => false,
+			);
+		};
+		const all = async () => {
+			const repo = (await readScopedChanges(ws, "all", undefined, ctx)).repos[0];
+			if (repo?.state !== "ok") throw new Error(`expected an ok diff, got ${JSON.stringify(repo)}`);
+			return repo;
+		};
+		const commit = () => {
+			git(["commit", "-q", "-m", "filtered"]);
+			ws.repos[0] = { ...ws.repos[0]!, head: git(["rev-parse", "HEAD"]) };
+		};
+
+		it("an encrypted file unchanged since checkout is not modified; edited or new ones are listed; their plain text is never stored", async () => {
+			git(["config", "filter.Crypt.clean", "sed s/plain/cipher/"]);
+			writeFileSync(join(root, ".gitattributes"), "*.key filter=Crypt\n");
+			writeFileSync(join(root, "a.key"), PLAIN);
+			git(["add", "-A"]);
+			commit();
+			expect(git(["show", "HEAD:a.key"])).toBe("cipher secret");
+
+			expect((await all()).files).toEqual([]);
+			expect(await holds(PLAIN)).toBe(false);
+
+			forgetNow(await openStore(runId, 0, ws.repos[0]!, [loc]));
+			writeFileSync(join(root, "a.key"), "plain secret, edited\n");
+			writeFileSync(join(root, "new.key"), "plain and new\n");
+			const after = await all();
+
+			expect(after.files.map((f) => [f.path, f.status])).toEqual([
+				["a.key", "modified"],
+				["new.key", "added"],
+			]);
+			expect(after.patch).not.toContain("plain secret, edited");
+			expect(after.patch).not.toContain("plain and new");
+			expect([await holds("plain secret, edited\n"), await holds("plain and new\n")]).toEqual([false, false]);
+		});
+
+		it("a Git LFS file rewritten with the same bytes is not modified, and an edit shows as its new pointer", async () => {
+			git(["config", "filter.lfs.clean", "false"]);
+			git(["config", "filter.lfs.process", ""]);
+			const oid = execFileSync("git", ["hash-object", "-w", "--stdin"], { cwd: root, input: pointer("big one"), encoding: "utf8" }).trim();
+			writeFileSync(join(root, ".gitattributes"), "*.bin filter=lfs\n");
+			git(["add", ".gitattributes"]);
+			git(["update-index", "--add", "--cacheinfo", `100644,${oid},big.bin`]);
+			commit();
+			writeFileSync(join(root, "big.bin"), "big one");
+
+			expect((await all()).files).toEqual([]);
+
+			forgetNow(await openStore(runId, 0, ws.repos[0]!, [loc]));
+			writeFileSync(join(root, "big.bin"), "big two");
+			const after = await all();
+
+			expect(after.files).toEqual([{ path: "big.bin", status: "modified", additions: 1, deletions: 1 }]);
+			const file = await readChangesFile(ws, runId, "repo", after.scoped!.to, "big.bin", [loc]);
+			expect(file).toEqual({ state: "ok", contents: pointer("big two") });
+			expect(await holds("big two")).toBe(false);
 		});
 	});
 });

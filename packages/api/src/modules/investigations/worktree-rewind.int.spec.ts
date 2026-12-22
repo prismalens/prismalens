@@ -31,6 +31,7 @@ import {
 } from "./worktree-snapshots.js";
 import {
 	interruptedWritten,
+	markOp,
 	markStoreOp,
 	type NamedPaths,
 	previewRestoreFiles,
@@ -363,7 +364,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		expect([...(ops.get(op)?.refs ?? [])].toSorted()).toEqual(["backup", "meta"]);
 	});
 
-	it("an operation interrupted after its meta ref is listed by its store with kind, rewind id and repo, and names no written path", async () => {
+	it("an operation interrupted after its meta ref is listed by its store with kind, rewind id, repo and place among the turns, and names no written path", async () => {
 		await agentTurn();
 		const p = await okPreview(NAMED);
 		writeFileSync(join(root, "README.md"), R1);
@@ -380,7 +381,14 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		const { gitDir } = await store();
 
 		const found = (await storeOps(gitDir)).get(op);
-		expect(found?.meta).toEqual({ kind: "rewind", rewindId, thread: runId, repo: "repo" });
+		expect(found?.meta).toEqual({
+			kind: "rewind",
+			rewindId,
+			thread: runId,
+			repo: "repo",
+			afterTurn: TURN_SEQ,
+			order: 0,
+		});
 		await markStoreOp(gitDir, op, "interrupted");
 		expect([...((await storeOps(gitDir)).get(op)?.refs ?? [])].toSorted()).toEqual([
 			"backup",
@@ -921,4 +929,132 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		expect(p.revert).toEqual([{ path: "a.txt", status: "modified" }]);
 		expect(p.duringTurn).toEqual(unnamed.slice(0, REWIND_PATHS_MAX));
 	});
+
+	/** Several turns and operations in one test, on a busy machine. */
+	const CHAIN_MS = 180_000;
+	/** Rewinds to `fromSeq` against a fresh preview, and commits it as RewindService does. */
+	const rewindTo = async (fromSeq: number, named: readonly NamedPaths[]) => {
+		const [p] = await previewRewindFiles(ws, fromSeq, named, ctx);
+		if (p?.state !== "ok") throw new Error(`expected an ok preview, got ${JSON.stringify(p)}`);
+		const op = randomUUID();
+		const r = done(
+			await rewindFiles(ws, "repo", ctx, {
+				op,
+				rewindId: randomUUID(),
+				fromSeq,
+				named,
+				include: new Set(),
+				expect: { head: p.head, tree: p.tree },
+			}),
+		);
+		await markOp(ws, "repo", ctx, op, "committed");
+		return { op, reverted: r.reverted.toSorted(), kept: r.kept };
+	};
+	const undoOf = async (of: string, afterSeq: number) => {
+		const op = randomUUID();
+		const r = done(await undoRewindFiles(ws, "repo", ctx, { op, of, rewindId: randomUUID(), afterSeq }));
+		await markOp(ws, "repo", ctx, op, "committed");
+		return { op, reverted: r.reverted.toSorted(), kept: r.kept };
+	};
+	const put = (p: string, body: string) => writeFileSync(join(root, p), body);
+
+	describe("where the disk holds no execute bit (core.fileMode false, as on Windows)", () => {
+		beforeEach(() => {
+			git(["config", "core.fileMode", "false"]);
+			put("run.sh", "echo 0\n");
+			git(["add", "-A"]);
+			git(["update-index", "--chmod=+x", "run.sh"]);
+			git(["commit", "-q", "-m", "script"]);
+			ws.repos[0] = { ...(ws.repos[0] as RunWorkspace["repos"][number]), head: git(["rev-parse", "HEAD"]) };
+		});
+		const SCRIPT: NamedPaths[] = [{ seq: 3, paths: ["run.sh"] }];
+
+		it("rewind sets back a file that is executable in HEAD, and Undo brings the agent's edit back", async () => {
+			await turn(2, () => put("run.sh", "echo 1\n"));
+
+			const r = await rewindTo(1, SCRIPT);
+
+			expect([r.reverted, r.kept, read("run.sh")]).toEqual([["run.sh"], [], "echo 0\n"]);
+			const u = await undoOf(r.op, 10);
+			expect([u.reverted, u.kept, read("run.sh")]).toEqual([["run.sh"], [], "echo 1\n"]);
+		}, CHAIN_MS);
+
+		it("an executable file the agent deleted comes back with no mode change in the diff, and Undo deletes it again", async () => {
+			await turn(2, () => rmSync(join(root, "run.sh")));
+
+			const r = await rewindTo(1, SCRIPT);
+
+			expect([r.reverted, r.kept, read("run.sh")]).toEqual([["run.sh"], [], "echo 0\n"]);
+			const diff = (await readScopedChanges(ws, "all", undefined, ctx)).repos[0];
+			expect(diff).toMatchObject({ state: "ok", files: [] });
+			const u = await undoOf(r.op, 10);
+			expect([u.reverted, u.kept, read("run.sh")]).toEqual([["run.sh"], [], null]);
+		}, CHAIN_MS);
+	});
+
+	it("Undo of rewind A, after a later rewind B was undone, restores A's backup though B's operations wrote the files since", async () => {
+		await turn(2, () => put("a.txt", A1));
+		const a = await rewindTo(1, [{ seq: 3, paths: ["a.txt"] }]);
+		await turn(11, () => put("a.txt", A2));
+		await turn(21, () => put("b.txt", NEW));
+		const b = await rewindTo(20, [{ seq: 22, paths: ["b.txt"] }]);
+		await turn(31, () => put("a.txt", "three\n"));
+		expect((await undoOf(b.op, 30)).reverted).toEqual(["a.txt", "b.txt"]);
+		expect([read("a.txt"), read("b.txt")]).toEqual([A2, NEW]);
+
+		const u = await undoOf(a.op, 10);
+
+		expect([u.reverted, u.kept]).toEqual([["a.txt", "b.txt"], []]);
+		expect([read("a.txt"), read("b.txt")]).toEqual([A1, null]);
+	}, CHAIN_MS);
+
+	it("a rewind further back sets back what the turn after an earlier rewind changed", async () => {
+		await turn(2, () => put("b.txt", NEW));
+		await turn(6, () => put("a.txt", A1));
+		await rewindTo(5, [{ seq: 7, paths: ["a.txt"] }]);
+		await turn(11, () => put("a.txt", A2));
+
+		const r = await rewindTo(1, [
+			{ seq: 3, paths: ["b.txt"] },
+			{ seq: 12, paths: ["a.txt"] },
+		]);
+
+		expect([r.reverted, r.kept]).toEqual([["a.txt", "b.txt"], []]);
+		expect([read("a.txt"), read("b.txt")]).toEqual([A0, null]);
+	}, CHAIN_MS);
+
+	it("content a rewind put back belongs to the turn that wrote it: a rewind before that turn sets it back too", async () => {
+		await turn(2, () => put("a.txt", A1));
+		await turn(6, () => put("a.txt", A2));
+		await rewindTo(5, [{ seq: 7, paths: ["a.txt"] }]);
+		expect(read("a.txt")).toBe(A1);
+
+		const r = await rewindTo(1, [{ seq: 3, paths: ["a.txt"] }]);
+
+		expect([r.reverted, r.kept, read("a.txt")]).toEqual([["a.txt"], [], A0]);
+	}, CHAIN_MS);
+
+	it("a user's save between a rewind and the next turn is still kept as both by a rewind further back", async () => {
+		await turn(2, () => put("a.txt", A1));
+		await turn(6, () => put("agent.txt", NEW));
+		await rewindTo(5, [{ seq: 7, paths: ["agent.txt"] }]);
+		put("a.txt", "saved by hand\n");
+		await turn(11, () => put("a.txt", A2));
+
+		const r = await rewindTo(1, [{ seq: 12, paths: ["a.txt"] }]);
+
+		expect([r.reverted, r.kept, read("a.txt")]).toEqual([[], [{ path: "a.txt", why: "both" }], A2]);
+	}, CHAIN_MS);
+
+	it("a rewind's own writes are not in the outside scope, and the user's save after it is", async () => {
+		await turn(2, () => put("a.txt", A1));
+		await turn(6, () => put("a.txt", A2));
+		await rewindTo(5, [{ seq: 7, paths: ["a.txt"] }]);
+		put("README.md", R1);
+
+		const diff = (await readScopedChanges(ws, "outside", undefined, ctx)).repos[0];
+
+		if (diff?.state !== "ok") throw new Error(`expected an ok diff, got ${JSON.stringify(diff)}`);
+		expect([diff.files.map((f) => f.path), diff.scoped?.outside]).toEqual([["README.md"], ["README.md"]]);
+	}, CHAIN_MS);
 });

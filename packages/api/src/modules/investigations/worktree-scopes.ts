@@ -56,6 +56,14 @@ import {
 	samePath,
 } from "./worktree-changes.js";
 import {
+	type FinishedOp,
+	finishedOps,
+	historyOf,
+	nextPlace,
+	opRef,
+	type ReceiptRow,
+} from "./worktree-history.js";
+import {
 	changedPaths,
 	forgetNow,
 	nowSnapshot,
@@ -63,11 +71,14 @@ import {
 	OP_REF,
 	openStore,
 	REVERT_REF,
+	rawDiff,
 	type Snapshot,
 	type SnapshotStore,
 	SnapshotUnavailable,
 	sameRoot,
+	sameState,
 	scratchIndex,
+	setEntries,
 	skippedOf,
 	statesAt,
 	storeGit,
@@ -168,20 +179,26 @@ async function endsOf(
 	return endsOf(store, "all", undefined, now, { turns, head });
 }
 
-/** Paths changed outside the agent's turns: in each gap between them, and after the last. */
-async function outsidePaths(
+/** `from` with only the `outside` paths set to their state at `now`: a diff to it needs no path list. */
+async function outsideTree(
 	store: SnapshotStore,
+	from: string,
 	now: string,
-	turns: TurnSnapshot[],
-): Promise<string[]> {
-	const out = new Set<string>();
-	for (let i = 0; i < turns.length; i++) {
-		const end = turns[i]?.end;
-		if (!end) continue;
-		const nextStart = turns.slice(i + 1).find((t) => t.start)?.start ?? now;
-		for (const p of await changedPaths(store, end, nextStart)) out.add(p);
+	outside: ReadonlySet<string>,
+): Promise<string> {
+	const states = new Map(
+		(await rawDiff(store, from, now)).flatMap((d) =>
+			outside.has(d.path) ? [[d.path, d.to] as const] : [],
+		),
+	);
+	const idx = await scratchIndex();
+	try {
+		await store.git(["read-tree", from], { index: idx.path });
+		await setEntries(store, states, { index: idx.path });
+		return (await store.git(["write-tree"], { index: idx.path })).trim();
+	} finally {
+		await idx.done();
 	}
-	return [...out];
 }
 
 /**
@@ -197,32 +214,24 @@ async function filesBetween(
 	scope: DiffScope,
 	from: string,
 	to: string,
-	only: readonly string[],
-	o: { magic: boolean; keep: boolean },
+	keep: boolean,
 ): Promise<WorktreeFile[]> {
-	const key = o.keep
+	const key = keep
 		? [
 				store.gitDir,
 				scope,
 				(await store.git(["rev-parse", `${from}^{tree}`, `${to}^{tree}`]))
 					.trim()
 					.replace(/\s+/g, " "),
-				...only,
 			].join("\0")
 		: null;
 	const kept = key ? await between.get(store.gitDir, key) : undefined;
 	if (kept) return kept;
 	const [statuses, counts] = await Promise.all([
 		store
-			.git(["diff", "--name-status", "-z", ...DIFF, from, to, ...only], {
-				magic: o.magic,
-			})
+			.git(["diff", "--name-status", "-z", ...DIFF, from, to])
 			.then(nameStatus),
-		store
-			.git(["diff", "--numstat", "-z", ...DIFF, from, to, ...only], {
-				magic: o.magic,
-			})
-			.then(numstat),
+		store.git(["diff", "--numstat", "-z", ...DIFF, from, to]).then(numstat),
 	]);
 	const files: WorktreeFile[] = statuses.map(({ path, code }) => {
 		const [additions, deletions] = counts.get(path) ?? [null, null];
@@ -248,10 +257,7 @@ async function filesBetween(
 async function warmSummary(store: SnapshotStore, end: string): Promise<void> {
 	const ends = await endsOf(store, "all", undefined, end);
 	if (!ends) return;
-	await filesBetween(store, "all", ends.from, ends.to, [], {
-		magic: false,
-		keep: true,
-	});
+	await filesBetween(store, "all", ends.from, ends.to, true);
 }
 
 async function repoScoped(
@@ -281,21 +287,18 @@ async function repoScoped(
 		if (!ends || (ends.live && over))
 			return unavailable(repo.name, "no-snapshot");
 		const { from, to } = ends;
-		const outside = await outsidePaths(store, now.commit, refs.turns);
-		// No outside path: an empty pathspec would mean every path.
-		const only =
-			scope === "outside"
-				? outside.length
-					? ["--", ...outside]
-					: ["--", ":(exclude,top)*"]
-				: [];
-		const magic = only.length > 0 && !outside.length;
+		const { outside } = await historyOf(
+			store,
+			refs.turns,
+			await finishedOps(store, refs),
+			now.commit,
+		);
+		const shown =
+			scope === "outside" ? await outsideTree(store, from, to, outside) : to;
 		const [files, fullPatch, toMessage] = await Promise.all([
-			filesBetween(store, scope, from, to, only, { magic, keep: !withPatch }),
+			filesBetween(store, scope, from, shown, !withPatch),
 			withPatch
-				? store.git(["diff", "--full-index", ...DIFF, from, to, ...only], {
-						magic,
-					})
+				? store.git(["diff", "--full-index", ...DIFF, from, shown])
 				: null,
 			store.git(["log", "-1", "--format=%B", to]),
 		]);
@@ -340,7 +343,7 @@ async function repoScoped(
 				turn: ends.turn,
 				live: ends.live,
 				states: Object.fromEntries(states),
-				outside,
+				outside: [...outside],
 				skipped,
 				turns: turns
 					.filter((t) => t.start)
@@ -873,14 +876,18 @@ async function prepareRevert(
 	if (linked.length) return refused("linked", linked);
 	// A path already at B is done (an interrupted revert's restore); one at neither A nor B moved.
 	const moved = paths.filter(
-		(p) => now.get(p) !== want.get(p) && now.get(p) !== next.get(p),
+		(p) =>
+			!sameState(store, now.get(p), want.get(p)) &&
+			!sameState(store, now.get(p), next.get(p)),
 	);
 	if (moved.length)
 		return refused(
 			t.kind === "turn" || t.kind === "undo" ? "conflict" : "stale",
 			moved,
 		);
-	paths = paths.filter((p) => now.get(p) !== next.get(p) || t.kind === "hunk");
+	paths = paths.filter(
+		(p) => !sameState(store, now.get(p), next.get(p)) || t.kind === "hunk",
+	);
 	if (!paths.length) return unchanged();
 	for (const p of paths)
 		if ((await linkedPath(store.root, p)) || (await collides(store.root, p)))
@@ -913,17 +920,11 @@ async function prepareRevert(
 					throw new HunkConflict();
 				});
 		} else {
-			// Mode 0 removes the entry: every path is set by one git process (#1154).
-			const info = paths.map((p) => {
-				const b = next.get(p) ?? "absent";
-				return b === "absent"
-					? `0 ${"0".repeat(before.commit.length)}\t${p}`
-					: `${b}\t${p}`;
-			});
-			await store.git(["update-index", "-z", "--index-info"], {
-				index: idx.path,
-				input: `${info.join("\0")}\0`,
-			});
+			await setEntries(
+				store,
+				new Map(paths.map((p) => [p, next.get(p) ?? "absent"])),
+				{ index: idx.path },
+			);
 		}
 		const tree = (await store.git(["write-tree"], { index: idx.path })).trim();
 		const final = await statesAt(store, tree, paths);
@@ -1041,14 +1042,6 @@ export type RewindKeep = { path: string; why: KeepWhy };
 export type RewindRepoRefusal =
 	"stale" | "linked" | "no-snapshot" | "gone" | "too-many";
 
-/** One write's journal row: the path, and the `mode blob` (or `absent`) it was set to. */
-export interface ReceiptRow {
-	path: string;
-	wrote: string;
-}
-
-const opRef = (op: string, k: string) => `${OP_REF}/${op}/${k}`;
-
 async function refOf(store: SnapshotStore, ref: string): Promise<string> {
 	return store
 		.git(["rev-parse", "--verify", "-q", ref])
@@ -1056,7 +1049,10 @@ async function refOf(store: SnapshotStore, ref: string): Promise<string> {
 		.catch(() => "");
 }
 
-/** The operation's first ref: what it is, so a boot that finds it half-done can name it. */
+/**
+ * The operation's first ref: what it is, so a boot that finds it half-done can name it, and
+ * its place among the turns, so its writes are never taken for the user's.
+ */
 async function writeMeta(
 	store: SnapshotStore,
 	op: string,
@@ -1069,7 +1065,11 @@ async function writeMeta(
 	const empty = (await store.git(["mktree"], { input: "" })).trim();
 	const commit = (
 		await store.git(["commit-tree", empty, "-F", "-"], {
-			input: JSON.stringify({ ...meta, repo: store.repo.name }),
+			input: JSON.stringify({
+				...meta,
+				...nextPlace(await storeRefs(store)),
+				repo: store.repo.name,
+			}),
 		})
 	).trim();
 	await store.git(["update-ref", opRef(op, "meta"), commit]);
@@ -1185,20 +1185,7 @@ export async function writeStates(
 	try {
 		const work = { work: true, index: idx.path } as const;
 		await store.git(["read-tree", o.base], { index: idx.path });
-		for (const p of paths) {
-			const b = o.targets.get(p) ?? "absent";
-			if (b === "absent")
-				await store.git(["update-index", "--force-remove", "--", p], {
-					index: idx.path,
-				});
-			else {
-				const [mode, oid] = b.split(" ");
-				await store.git(
-					["update-index", "--add", "--cacheinfo", `${mode},${oid},${p}`],
-					{ index: idx.path },
-				);
-			}
-		}
+		await setEntries(store, o.targets, { index: idx.path });
 		await sameRoot(store);
 		const undo = async () => {
 			// A linked ancestor mid-operation: what this call wrote goes back to the backup's states.
@@ -1212,7 +1199,7 @@ export async function writeStates(
 						stuck.push(r.path);
 						continue;
 					}
-					if ((await stateOnDisk(store, r.path)) !== r.wrote) {
+					if (!sameState(store, await stateOnDisk(store, r.path), r.wrote)) {
 						kept.push({ path: r.path, why: "changed-while-rewinding" });
 						continue;
 					}
@@ -1252,7 +1239,13 @@ export async function writeStates(
 			const from = REGULAR.test(target) ? o.exact?.(p) : undefined;
 			const own = from && (await blobOf(store, p, from)) === oid ? from : null;
 			// The last check before the path's one write: a save made until now is kept.
-			if ((await stateOnDisk(store, p)) !== (o.backup.get(p) ?? "absent")) {
+			if (
+				!sameState(
+					store,
+					await stateOnDisk(store, p),
+					o.backup.get(p) ?? "absent",
+				)
+			) {
 				kept.push({ path: p, why: "changed-while-rewinding" });
 				continue;
 			}
@@ -1320,16 +1313,15 @@ interface Classified {
 	linkedAncestor: boolean;
 }
 
-/** The turn each path's last change came from, and the paths those turns named. */
+/** What to do with each path changed since T, by who last wrote it and what those turns named. */
 async function classify(
 	store: SnapshotStore,
-	T: string,
+	{ T, after, ops }: Cut,
 	now: Snapshot,
-	after: TurnSnapshot[],
 	named: readonly NamedPaths[],
 	include: ReadonlySet<string>,
 ): Promise<Classified> {
-	const paths = await changedPaths(store, T, now.commit);
+	const changed = await rawDiff(store, T, now.commit);
 	const skipped = new Set([
 		...now.skipped,
 		...skippedOf((await store.git(["log", "-1", "--format=%B", T])).trim()),
@@ -1346,21 +1338,7 @@ async function classify(
 		}
 		namedBy.set(t.seq, set);
 	}
-	const changedBy = new Map<string, TurnSnapshot[]>();
-	const outside = new Set<string>();
-	for (const [i, t] of after.entries()) {
-		if (t.start && t.end)
-			for (const p of await changedPaths(store, t.start, t.end))
-				changedBy.set(p, [...(changedBy.get(p) ?? []), t]);
-		if (t.end) {
-			const next = after.slice(i + 1).find((x) => x.start)?.start ?? now.commit;
-			for (const p of await changedPaths(store, t.end, next)) outside.add(p);
-		}
-	}
-	const [atT, atNow] = await Promise.all([
-		statesAt(store, T, paths),
-		statesAt(store, now.commit, paths),
-	]);
+	const { outside, left } = await historyOf(store, after, ops, now.commit);
 	const out: Classified = {
 		revert: [],
 		duringTurn: [],
@@ -1368,9 +1346,8 @@ async function classify(
 		targets: new Map(),
 		linkedAncestor: false,
 	};
-	for (const p of paths) {
-		const turns = changedBy.get(p) ?? [];
-		const last = turns.at(-1);
+	for (const { path: p, from: before, to: nowState } of changed) {
+		const last = left.get(p);
 		// A changed path under a linked folder refuses the repo's whole operation (R17), not just that path.
 		if (!(await ancestorsPlain(store.root, p))) {
 			out.linkedAncestor = true;
@@ -1384,24 +1361,19 @@ async function classify(
 			out.kept.push({ path: p, why: "linked" });
 			continue;
 		}
-		if (!last) {
+		if (last?.turn == null) {
 			out.kept.push({ path: p, why: "yours" });
 			continue;
 		}
-		const endState = last.end
-			? (await statesAt(store, last.end, [p])).get(p)
-			: undefined;
-		if (outside.has(p) || endState !== atNow.get(p)) {
+		if (outside.has(p) || !sameState(store, last.state, nowState)) {
 			out.kept.push({ path: p, why: "both" });
 			continue;
 		}
-		const nameIt = namedBy.get(last.seq)?.has(p) ?? false;
+		const nameIt = namedBy.get(last.turn)?.has(p) ?? false;
 		if (!nameIt && !include.has(p)) {
 			out.duringTurn.push(p);
 			continue;
 		}
-		const before = atT.get(p) ?? "absent";
-		const nowState = atNow.get(p) ?? "absent";
 		out.targets.set(p, before);
 		out.revert.push({
 			path: p,
@@ -1442,15 +1414,26 @@ async function rewindStore(
 	return store;
 }
 
-/** The first turn snapshot after the message: the state its files go back to. */
+interface Cut {
+	/** The first turn snapshot after the message: the state its files go back to. */
+	T: string;
+	/** The turns since, folded ones included, and the operations that ran after one of them. */
+	after: TurnSnapshot[];
+	ops: FinishedOp[];
+}
+
 async function cutOf(
 	store: SnapshotStore,
 	fromSeq: number,
-): Promise<{ T: string; after: TurnSnapshot[] } | null> {
-	const turns = await turnSnapshots(store);
-	const after = turns.filter((t) => t.seq > fromSeq);
+): Promise<Cut | null> {
+	const refs = await storeRefs(store);
+	const after = refs.turns.filter((t) => t.seq > fromSeq);
 	const T = after.find((t) => t.start)?.start;
-	return T ? { T, after } : null;
+	if (!T) return null;
+	const ops = (await finishedOps(store, refs)).filter(
+		(o) => o.afterTurn > fromSeq,
+	);
+	return { T, after, ops };
 }
 
 async function tokenOf(
@@ -1486,7 +1469,7 @@ export async function previewRewindFiles(
 				continue;
 			}
 			const now = await nowSnapshot(store);
-			const c = await classify(store, cut.T, now, cut.after, named, new Set());
+			const c = await classify(store, cut, now, named, new Set());
 			if (c.linkedAncestor) {
 				out.push({ repo: name, state: "unavailable", reason: "linked" });
 				continue;
@@ -1573,19 +1556,7 @@ async function targetCommit(
 	const idx = await scratchIndex();
 	try {
 		await store.git(["read-tree", base], { index: idx.path });
-		for (const [p, b] of targets) {
-			if (b === "absent")
-				await store.git(["update-index", "--force-remove", "--", p], {
-					index: idx.path,
-				});
-			else {
-				const [mode, oid] = b.split(" ");
-				await store.git(
-					["update-index", "--add", "--cacheinfo", `${mode},${oid},${p}`],
-					{ index: idx.path },
-				);
-			}
-		}
+		await setEntries(store, targets, { index: idx.path });
 		const tree = (await store.git(["write-tree"], { index: idx.path })).trim();
 		const head = await worktreeHead(store);
 		return (
@@ -1611,28 +1582,6 @@ async function finish(
 	await store.git(["update-ref", opRef(op, "receipt"), blob]);
 	forgetNow(store);
 	await takeSnapshot(store, { ref: opRef(op, "after") });
-}
-
-/** The receipt an operation wrote: the paths it set and to what (R19). */
-async function receiptOf(
-	store: SnapshotStore,
-	op: string,
-): Promise<ReceiptRow[]> {
-	const blob = await refOf(store, opRef(op, "receipt"));
-	if (!blob) return [];
-	try {
-		const rows = JSON.parse(
-			await store.git(["cat-file", "blob", blob]),
-		) as unknown;
-		return Array.isArray(rows)
-			? rows.filter(
-					(r): r is ReceiptRow =>
-						typeof r?.path === "string" && typeof r?.wrote === "string",
-				)
-			: [];
-	} catch {
-		return [];
-	}
 }
 
 /**
@@ -1676,14 +1625,7 @@ export async function rewindFiles(
 		const token = await tokenOf(store, backup.commit);
 		if (token.head !== o.expect.head || token.tree !== o.expect.tree)
 			return { state: "refused", repo: repoName, reason: "stale", paths: [] };
-		const c = await classify(
-			store,
-			cut.T,
-			backup,
-			cut.after,
-			o.named,
-			o.include,
-		);
+		const c = await classify(store, cut, backup, o.named, o.include);
 		if (c.linkedAncestor)
 			return { state: "refused", repo: repoName, reason: "linked", paths: [] };
 		if (
@@ -1733,9 +1675,9 @@ export async function rewindFiles(
 }
 
 /**
- * Puts back what a rewind's operation `of` wrote, and what later turns changed (R5): each
- * path goes to its state in that rewind's backup, only where it still holds what the
- * rewind or the last later turn left. Its own operation, with its own backup.
+ * Puts back what operation `of` wrote, and what later turns and operations changed (R5): each
+ * path goes to its state in that operation's backup, only where it still holds what the last
+ * of them left. Its own operation, with its own backup.
  */
 export async function undoRewindFiles(
 	ws: RunWorkspace,
@@ -1748,40 +1690,16 @@ export async function undoRewindFiles(
 	if (typeof store === "string")
 		return { state: "refused", repo: repoName, reason: "gone", paths: [] };
 	return withStoreLock(store.gitDir, async () => {
-		const was = await refOf(store, opRef(o.of, "backup"));
-		if (!was)
+		const refs = await storeRefs(store);
+		const ops = await finishedOps(store, refs);
+		const of = ops.find((x) => x.op === o.of);
+		if (!of)
 			return {
 				state: "refused",
 				repo: repoName,
 				reason: "no-snapshot",
 				paths: [],
 			};
-		const receipt = await receiptOf(store, o.of);
-		const later = (await turnSnapshots(store)).filter(
-			(t) => t.seq > o.afterSeq && t.start && t.end,
-		);
-		const expected = new Map(receipt.map((r) => [r.path, r.wrote]));
-		const byTurn = new Set<string>();
-		// A path changed between turns is the user's too: a turn's end state alone can't vouch for it.
-		const between = new Set<string>();
-		let from = await refOf(store, opRef(o.of, "target"));
-		for (const t of later) {
-			if (from)
-				for (const p of await changedPaths(store, from, t.start as string))
-					between.add(p);
-			from = t.end as string;
-			for (const p of await changedPaths(
-				store,
-				t.start as string,
-				t.end as string,
-			)) {
-				byTurn.add(p);
-				expected.set(
-					p,
-					(await statesAt(store, t.end as string, [p])).get(p) ?? "absent",
-				);
-			}
-		}
 		await writeMeta(store, o.op, {
 			kind: "undo",
 			rewindId: o.rewindId,
@@ -1789,9 +1707,16 @@ export async function undoRewindFiles(
 		});
 		forgetNow(store);
 		const backup = await takeSnapshot(store, { ref: opRef(o.op, "backup") });
-		const paths = [...expected.keys()];
+		// A path changed between turns is the user's too: a turn's end state alone can't vouch for it.
+		const { outside, byTurn, left } = await historyOf(
+			store,
+			refs.turns.filter((t) => t.seq > o.afterSeq && t.start && t.end),
+			ops.filter((x) => x.order >= of.order),
+			backup.commit,
+		);
+		const paths = [...left.keys()];
 		const [desired, now] = await Promise.all([
-			statesAt(store, was, paths),
+			statesAt(store, of.backup, paths),
 			statesAt(store, backup.commit, paths),
 		]);
 		const targets = new Map<string, string>();
@@ -1802,11 +1727,11 @@ export async function undoRewindFiles(
 				kept.push({ path: p, why: "linked" });
 				continue;
 			}
-			if (now.get(p) !== expected.get(p) || between.has(p)) {
+			if (!sameState(store, now.get(p), left.get(p)?.state) || outside.has(p)) {
 				kept.push({ path: p, why: byTurn.has(p) ? "both" : "yours" });
 				continue;
 			}
-			if (now.get(p) !== desired.get(p))
+			if (!sameState(store, now.get(p), desired.get(p)))
 				targets.set(p, desired.get(p) ?? "absent");
 		}
 		await blobsPresent(store, targets);
@@ -1882,9 +1807,10 @@ async function restorePlan(
 		damaged: [],
 	};
 	for (const p of written) {
-		if (atNow.get(p) === atBackup.get(p)) continue;
+		if (sameState(store, atNow.get(p), atBackup.get(p))) continue;
 		if (atBackup.get(p) === "absent") plan.created.push(p);
-		else if (atNow.get(p) === atTarget.get(p)) plan.overwrite.push(p);
+		else if (sameState(store, atNow.get(p), atTarget.get(p)))
+			plan.overwrite.push(p);
 		else plan.damaged.push(p);
 	}
 	return plan;
