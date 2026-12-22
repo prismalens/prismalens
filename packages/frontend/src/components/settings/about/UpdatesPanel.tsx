@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
+import { Confirm } from "@/components/shared/Confirm";
 import { Ring } from "@/components/shared/Ring";
 import { SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -314,6 +315,17 @@ export function UpdateAvailable({
 			if (status.data.phase === "idle" || status.data.phase === "done")
 				window.location.reload();
 	}, [started, status.data, latest]);
+	const [choosing, setChoosing] = useState(false);
+	const liveTurns = about.update.install?.liveTurns ?? 0;
+	const idleFor = about.update.install?.idleFor;
+	const installAs = async (whenBusy: "idle" | "stop") => {
+		if (!latest) return;
+		await install.mutateAsync({ version: latest, whenBusy });
+		if (whenBusy === "idle") {
+			setStarted(false);
+			await queryClient.invalidateQueries({ queryKey: aboutKey() });
+		}
+	};
 	const phase = started ? (status.data?.phase ?? "restarting") : "idle";
 	const working = WORKING.has(phase) || phase === "done";
 	const blocker = about.update.install?.blockedBy;
@@ -328,7 +340,11 @@ export function UpdateAvailable({
 						disabled={
 							!canInstall(about) || working || install.isPending || !latest
 						}
-						onClick={() => latest && install.mutate({ version: latest })}
+						onClick={() =>
+							liveTurns > 0
+								? setChoosing(true)
+								: latest && install.mutate({ version: latest })
+						}
 						data-testid="about-install"
 					>
 						{working && <Ring className="size-4" />}
@@ -353,6 +369,14 @@ export function UpdateAvailable({
 								This copy follows stable
 							</span>
 						)}
+					{!working && idleFor === latest && (
+						<span
+							className="text-meta text-text-3"
+							data-testid="about-install-idle"
+						>
+							Installs when the running turns end
+						</span>
+					)}
 					{status.data?.draining && (
 						<span
 							className="text-meta text-text-3"
@@ -365,6 +389,19 @@ export function UpdateAvailable({
 			) : (
 				<CommandLine command={about.upgradeCommand} />
 			)}
+			<Confirm
+				open={choosing}
+				onOpenChange={setChoosing}
+				title="Stop the running turns and install?"
+				description={`${liveTurns === 1 ? "1 turn is" : `${liveTurns} turns are`} running. Installing now stops them; each continues once after the restart.`}
+				confirmLabel="Stop them and install"
+				onConfirm={() => installAs("stop")}
+				second={{
+					label: "Install when idle",
+					onConfirm: () => installAs("idle"),
+				}}
+				testId="about-install-choice"
+			/>
 			{(install.error || status.data?.error) && (
 				<p
 					className="text-meta text-danger"

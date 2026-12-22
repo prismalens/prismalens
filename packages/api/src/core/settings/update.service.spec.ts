@@ -169,14 +169,17 @@ describe("UpdateService.install refusals", () => {
 		await expect(s.install(NEXT, true)).rejects.toBeInstanceOf(UpdateRefused);
 	});
 
-	it("refuses while a run is live, and says why on About", async () => {
+	it("asks how to treat running turns before installing, and counts them on About", async () => {
 		const { s, installer } = service({ running: () => 1 });
-		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "busy" });
-		await expect(s.install(NEXT, true)).rejects.toMatchObject({ code: "CONFLICT" });
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true, liveTurns: 1 });
+		await expect(s.install(NEXT, true)).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "1 turn is running. Installing now stops them; each continues once after the restart.",
+		});
 		expect(installer).not.toHaveBeenCalled();
 	});
 
-	it("refuses installation when a run starts during update discovery", async () => {
+	it("asks again when a run starts during update discovery", async () => {
 		let running = 0;
 		const { s, about, installer } = service({ running: () => running });
 		const discovery = pauseDiscovery(about);
@@ -186,7 +189,7 @@ describe("UpdateService.install refusals", () => {
 		discovery.resume();
 		await expect(attempt).rejects.toMatchObject({
 			code: "CONFLICT",
-			message: "A run is live or an install is under way; try again once it ends.",
+			message: "1 turn is running. Installing now stops them; each continues once after the restart.",
 		});
 		expect(installer).not.toHaveBeenCalled();
 	});

@@ -136,6 +136,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	};
 	private quietSince = clock.now();
 	private nextAgentSweep = clock.now() + 3_600_000;
+	/** Install when idle, chosen on About; held in memory, so a restart drops it. */
+	private idleFor: string | null = null;
+	private cutting = false;
 	private timer: NodeJS.Timeout | undefined;
 
 	// Fields rather than constructor parameters: Nest would try to inject them. Tests set them.
@@ -214,11 +217,15 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 
 	/** A run is live: one this loop holds, or a row still marked running. */
 	private async live(): Promise<boolean> {
-		if ((this.admission?.running() ?? 0) > 0) return true;
+		return (await this.liveTurns()) > 0;
+	}
+
+	private async liveTurns(): Promise<number> {
+		const held = this.admission?.running() ?? 0;
 		const running = await this.prisma.investigation.count({
 			where: { status: "running" },
 		});
-		return running > 0;
+		return Math.max(held, running);
 	}
 
 	private inProgress(): boolean {
@@ -236,9 +243,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		if (!host) return { available: false, blockedBy: "not_host" };
 		if (!checksOnFor(prefs, this.env))
 			return { available: false, blockedBy: "disabled" };
-		if (this.inProgress() || (await this.live()))
-			return { available: false, blockedBy: "busy" };
-		return { available: true };
+		if (this.inProgress()) return { available: false, blockedBy: "busy" };
+		const liveTurns = await this.liveTurns();
+		return {
+			available: true,
+			...(liveTurns > 0 ? { liveTurns } : {}),
+			...(this.idleFor ? { idleFor: this.idleFor } : {}),
+		};
 	}
 
 	/** About, with the release notes, the install verdict for this caller and the preferences. */
@@ -305,7 +316,11 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	/** The button's path (#724): the caller's checks, then the same install the timer uses. */
-	async install(version: string, host: boolean): Promise<UpdateInstallStatus> {
+	async install(
+		version: string,
+		host: boolean,
+		whenBusy?: "idle" | "stop",
+	): Promise<UpdateInstallStatus> {
 		const prefs = await this.prefs();
 		const assertAvailable = async (settings: StoredPrefs) => {
 			const verdict = await this.availability(host, settings);
@@ -347,8 +362,21 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				"CONFLICT",
 				`The installer last installed ${ahead}, but this copy runs ${this.version}. Restart PrismaLens, or run the upgrade command from a terminal.`,
 			);
+		const turns = await this.liveTurns();
+		if (turns > 0 && !whenBusy)
+			throw new UpdateRefused(
+				"CONFLICT",
+				`${turns === 1 ? "1 turn is" : `${turns} turns are`} running. Installing now stops them; each continues once after the restart.`,
+			);
+		if (turns > 0 && whenBusy === "idle") {
+			this.idleFor = version;
+			return this.getStatus();
+		}
+		// Stop them and install: the exit cuts each turn, and boot recovery continues it once (#981).
+		this.cutting = turns > 0;
 		if (!this.start(version))
 			throw new UpdateRefused("CONFLICT", "An install is already under way.");
+		this.idleFor = null;
 		return this.getStatus();
 	}
 
@@ -383,6 +411,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			if (back) error = `${error} (${back})`;
 		}
 		this.admission?.restore();
+		this.cutting = false;
 		this.status = { phase: "failed", version, error };
 		this.logger.warn(`Update to ${version} failed: ${error}`);
 	}
@@ -408,7 +437,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			return this.fail(version, `The installer finished but ${pl} is missing.`);
 
 		// Admission was drained, so only work that bypassed dispatch can be live now.
-		if (await this.live())
+		if (!this.cutting && (await this.live()))
 			return this.fail(
 				version,
 				`A run started during the install, so PrismaLens kept running ${this.version}.`,
@@ -573,6 +602,29 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		});
 	}
 
+	/** The person's Install when idle: their version, on the first tick with no turn running. */
+	private async installHeld(version: string): Promise<boolean> {
+		const prefs = await this.tickPrefs();
+		if (!prefs) return false;
+		const { update, updateChannel } = await this.about.get({
+			checkEnabled: prefs.checkForUpdates,
+		});
+		if (update.latest !== version || !update.available) {
+			this.idleFor = null;
+			return false;
+		}
+		if (
+			updateChannel?.current !== this.selectedChannel() ||
+			this.receiptAhead() ||
+			(await this.live().catch(() => true)) ||
+			!this.start(version)
+		)
+			return false;
+		this.idleFor = null;
+		this.logger.log(`Installing ${version}: the turns it waited for ended`);
+		return true;
+	}
+
 	/** About's "Install automatically when idle": the same install, once quiet for 15 minutes. */
 	async autoInstallTick(): Promise<boolean> {
 		const now = this.now();
@@ -595,6 +647,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			this.quietSince = now;
 			return false;
 		}
+		if (this.idleFor) return this.installHeld(this.idleFor);
 		const blocked = (settings: StoredPrefs) =>
 			autoInstallBlockedBy({
 				preference: settings.autoInstall,
