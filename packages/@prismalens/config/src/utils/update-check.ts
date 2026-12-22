@@ -172,7 +172,7 @@ export async function lookupLatestVersion(
 	mode: CheckMode = "manual",
 ): Promise<LatestLookup> {
 	if (channel === "nightly")
-		return lookupNightlyVersion(fetchImpl, nightlyOnly);
+		return lookupNightlyVersion(fetchImpl, nightlyOnly, mode);
 	const timeout = timeoutFor(mode);
 	try {
 		const res = await fetchImpl(RELEASES_LATEST_URL, {
@@ -206,7 +206,10 @@ export async function lookupLatestVersion(
 async function lookupNightlyVersion(
 	fetchImpl: typeof fetch,
 	nightlyOnly: boolean,
+	mode: CheckMode,
 ): Promise<LatestLookup> {
+	const timeout = timeoutFor(mode);
+	let read = 0;
 	for (let page = 1; page <= RELEASES_MAX_PAGES; page++) {
 		let releases: {
 			tag_name?: unknown;
@@ -218,7 +221,7 @@ async function lookupNightlyVersion(
 				page === 1 ? RELEASES_API_URL : `${RELEASES_API_URL}&page=${page}`,
 				{
 					headers: { accept: "application/vnd.github+json" },
-					signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS),
+					signal: AbortSignal.timeout(timeout),
 				},
 			);
 			if (!res.ok) return { version: null, reason: httpReason(res) };
@@ -230,8 +233,9 @@ async function lookupNightlyVersion(
 				};
 			releases = body;
 		} catch (error) {
-			return { version: null, reason: fetchFailure(error, RELEASE_TIMEOUT_MS) };
+			return { version: null, reason: fetchFailure(error, timeout) };
 		}
+		read += releases.length;
 		// An entry that is not a release object with an asset list is skipped, never thrown on.
 		const candidates = releases
 			.filter(
@@ -249,14 +253,14 @@ async function lookupNightlyVersion(
 		const version = candidates.sort((a, b) => compareVersions(b, a) ?? 0)[0];
 		if (version) return { version };
 		if (releases.length < RELEASES_LIST_SIZE)
-			return notFound(page, nightlyOnly);
+			return notFound(read, nightlyOnly);
 	}
-	return notFound(RELEASES_MAX_PAGES, nightlyOnly);
+	return notFound(read, nightlyOnly);
 }
 
-const notFound = (pages: number, nightlyOnly: boolean): LatestLookup => ({
+const notFound = (read: number, nightlyOnly: boolean): LatestLookup => ({
 	version: null,
-	reason: `none of GitHub's newest ${pages * RELEASES_LIST_SIZE} releases is a ${nightlyOnly ? "nightly " : ""}release with its downloads attached`,
+	reason: `none of GitHub's newest ${read} releases is a ${nightlyOnly ? "nightly " : ""}release with its downloads attached`,
 });
 
 /** An HTTP refusal in a person's words, with the rate limit's reset when that is the cause. */
