@@ -147,7 +147,7 @@ export function RestartNotice({
 				{...hold}
 			>
 				<div className="flex min-w-0 flex-1 flex-col gap-1.5 py-2 text-meta">
-					<p>
+					<p className="[overflow-wrap:anywhere]">
 						<span className="font-semibold">{view.title}.</span>{" "}
 						<span className="text-text-2">
 							{[phone ? null : view.gap, view.resumed, view.skipped]
