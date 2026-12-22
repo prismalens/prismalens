@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import {
 	AttachmentRefSchema,
+	briefAsChat,
 	type CanonicalEvent,
 	type InvestigationJobData,
 } from "@prismalens/contracts";
@@ -70,7 +71,7 @@ export function createInProcessRunner(ports: RunPorts): JobRunner {
 		// Parse BEFORE running. A malformed payload is a permanent fault.
 		let payload: InvestigationJobData;
 		try {
-			payload = JSON.parse(job.payload) as InvestigationJobData;
+			payload = briefAsChat(JSON.parse(job.payload)) as InvestigationJobData;
 		} catch (error) {
 			throw new Error(
 				`Job ${job.id} has an unparseable payload: ${

@@ -2285,120 +2285,140 @@ const ForkSourceSchema = /* @__PURE__ */ lazySchema(() =>
 		}),
 	}),
 );
+/** A job queued before reports were retired carries its message as `brief`; it runs as `chat`. */
+export function briefAsChat(raw: unknown): unknown {
+	if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return raw;
+	const { brief, briefContext, ...rest } = raw as Record<string, unknown>;
+	if (rest.chat !== undefined || (brief === undefined && !rest.attachments))
+		return rest;
+	const { attachments, ...job } = rest;
+	return {
+		...job,
+		chat: {
+			text: typeof brief === "string" ? brief : "",
+			...(attachments ? { attachments } : {}),
+			...(briefContext ? { context: briefContext } : {}),
+		},
+	};
+}
+
 export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** Null for a scheduled service check (#979). */
-		incidentId: z.string().nullable(),
-		/** Set on a scheduled service check: its frozen subject and values (#979). */
-		scheduled: ScheduledRunSchema.optional(),
-		/** Set on a project, service or no-subject thread (#1020). */
-		thread: ThreadRunSchema.optional(),
-		threadId: z.string(),
-		/** This turn's id; `retries` counts in-place retries before its prompt; `from` names the cut turn a Resume continues (#1334 L3). */
-		turn: z
-			.object({
-				id: z.string().min(1).max(80),
-				retries: z.number().int().min(0),
-				from: z.string().min(1).max(80).optional(),
-			})
-			.optional(),
-		priority: z.enum(["low", "normal", "high", "critical"]).optional(),
-		context: z.record(z.string(), z.unknown()).optional(),
-		alerts: z.array(FiringAlertSchema).optional(),
-		/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
-		unattended: z.boolean().optional(),
-		/**
-		 * Wait for me (#1020): nobody watches, yet every ask past reads waits for a person, whatever
-		 * the level, and lapses after ASK_TIMEOUT_MS; set with `unattended` false.
-		 */
-		waitForAsks: z.boolean().optional(),
-		/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
-		toolFree: z.boolean().optional(),
-		/** Who started the thread (#1020): an alert's or a schedule's run gets no GitHub token unless the host allows it. */
-		startedBy: z.enum(["person", "alert", "schedule"]).optional(),
-		...RunChoiceSchema.shape,
-		/** Files that go with the brief, as the host stored them (R4.3). */
-		attachments: z.array(JobAttachmentSchema).optional(),
-		/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
-		origin: MessageOriginSchema.optional(),
-		/** Every run is a conversation `chat.text` started (#673). */
-		kind: InvestigationKindSchema.optional(),
-		chat: z
-			.object({
-				text: z.string().max(MESSAGE_TEXT_MAX),
-				attachments: z.array(JobAttachmentSchema).optional(),
-				context: JobMessageContextSchema.optional(),
-			})
-			.optional(),
-		/** A follow-up on a finished run: reopen its session and send this (#747). */
-		resume: z
-			.object({
-				// Server-written: a resume re-sends whole messages, each held to its own cap when it was
-				// admitted, so a batch of them has no cap of its own (#1024, #1334 L3-03).
-				text: z.string(),
-				/** Who sent it; absent on a job queued before #1334 L12. */
-				origin: MessageOriginSchema.optional(),
-				parts: z.array(MessagePartSchema).optional(),
-				/** A refused prompt going again whole: `text` already holds its sender's line. */
-				asSent: z.boolean().optional(),
-				/** The line's queue id: it is recorded as queued before a compaction that may fail (#1024). */
-				messageId: z.string().uuid().optional(),
-				/** Queued messages this line carries, so a later resume never sends them again (#1024). */
-				delivers: z.array(z.string().uuid()).optional(),
-				/** Why PrismaLens itself resumed the session, when it did (#1166). */
-				cause: z.enum(RESUME_CAUSES).optional(),
-				/** The wake this follow-up consumes; its admission ends the wake in the same transaction (#1024). */
-				wakeId: z.string().uuid().optional(),
-				mode: OperatorMessageModeSchema,
-				attachments: z.array(JobAttachmentSchema).optional(),
-				context: JobMessageContextSchema.optional(),
-				/** The composer's chips for this follow-up; absent fields keep the run's. */
-				to: RunChoiceSchema.optional(),
-				/** A fresh session of `to.harness`, seeded with the handoff, instead of loading the run's own. */
-				handoff: z.boolean().optional(),
-				/** With `handoff`: the seed is a summary of the record, not the whole handoff (#1024). */
-				fresh: z.boolean().optional(),
-				/** Compact with the agent's own command first; `only` sends `text` nowhere (#1024). */
-				compact: z
-					.object({
-						command: z.string().min(1).max(64),
-						instructions: z.string().max(2000).optional(),
-						only: z.boolean().optional(),
-					})
-					.optional(),
-				/** A rewind's edited message (#1193): never the thread's saved session; `fork` names its source. */
-				rewind: z
-					.object({
-						rewindId: z.string().uuid(),
-						fork: ForkSourceSchema.nullable(),
-						/** Why the session replays, for the divider; null with a fork. */
-						why: z.string().max(200).nullable().optional(),
-					})
-					.optional(),
-				/**
-				 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
-				 * stay out of any seed, and a fork names its source, as a rewind's does.
-				 */
-				setAside: z
-					.object({
-						fromSeq: z.number().int().nonnegative(),
-						throughSeq: z.number().int().nonnegative(),
-						fork: ForkSourceSchema.nullable(),
-					})
-					.optional(),
-				/** A restart cut the run off: the agent is told its last command may not have completed. */
-				afterRestart: z.boolean().optional(),
-				/** PrismaLens composes the message when the job is claimed, from what it finds then (#981). */
-				restart: RestartRecoverySchema.optional(),
-				/** What the row said before the follow-up; a follow-up never changes it. */
-				restore: z.object({
-					status: WorkflowStatusSchema,
-					completedAt: z.string().nullable(),
-					error: z.string().nullable(),
-				}),
-			})
-			.optional(),
-	}),
+	z.preprocess(
+		briefAsChat,
+		z.object({
+			/** Null for a scheduled service check (#979). */
+			incidentId: z.string().nullable(),
+			/** Set on a scheduled service check: its frozen subject and values (#979). */
+			scheduled: ScheduledRunSchema.optional(),
+			/** Set on a project, service or no-subject thread (#1020). */
+			thread: ThreadRunSchema.optional(),
+			threadId: z.string(),
+			/** This turn's id; `retries` counts in-place retries before its prompt; `from` names the cut turn a Resume continues (#1334 L3). */
+			turn: z
+				.object({
+					id: z.string().min(1).max(80),
+					retries: z.number().int().min(0),
+					from: z.string().min(1).max(80).optional(),
+				})
+				.optional(),
+			priority: z.enum(["low", "normal", "high", "critical"]).optional(),
+			context: z.record(z.string(), z.unknown()).optional(),
+			alerts: z.array(FiringAlertSchema).optional(),
+			/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
+			unattended: z.boolean().optional(),
+			/**
+			 * Wait for me (#1020): nobody watches, yet every ask past reads waits for a person, whatever
+			 * the level, and lapses after ASK_TIMEOUT_MS; set with `unattended` false.
+			 */
+			waitForAsks: z.boolean().optional(),
+			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
+			toolFree: z.boolean().optional(),
+			/** Who started the thread (#1020): an alert's or a schedule's run gets no GitHub token unless the host allows it. */
+			startedBy: z.enum(["person", "alert", "schedule"]).optional(),
+			...RunChoiceSchema.shape,
+			/** Files that go with the brief, as the host stored them (R4.3). */
+			attachments: z.array(JobAttachmentSchema).optional(),
+			/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
+			origin: MessageOriginSchema.optional(),
+			/** Every run is a conversation `chat.text` started (#673). */
+			kind: InvestigationKindSchema.optional(),
+			chat: z
+				.object({
+					text: z.string().max(MESSAGE_TEXT_MAX),
+					attachments: z.array(JobAttachmentSchema).optional(),
+					context: JobMessageContextSchema.optional(),
+				})
+				.optional(),
+			/** A follow-up on a finished run: reopen its session and send this (#747). */
+			resume: z
+				.object({
+					// Server-written: a resume re-sends whole messages, each held to its own cap when it was
+					// admitted, so a batch of them has no cap of its own (#1024, #1334 L3-03).
+					text: z.string(),
+					/** Who sent it; absent on a job queued before #1334 L12. */
+					origin: MessageOriginSchema.optional(),
+					parts: z.array(MessagePartSchema).optional(),
+					/** A refused prompt going again whole: `text` already holds its sender's line. */
+					asSent: z.boolean().optional(),
+					/** The line's queue id: it is recorded as queued before a compaction that may fail (#1024). */
+					messageId: z.string().uuid().optional(),
+					/** Queued messages this line carries, so a later resume never sends them again (#1024). */
+					delivers: z.array(z.string().uuid()).optional(),
+					/** Why PrismaLens itself resumed the session, when it did (#1166). */
+					cause: z.enum(RESUME_CAUSES).optional(),
+					/** The wake this follow-up consumes; its admission ends the wake in the same transaction (#1024). */
+					wakeId: z.string().uuid().optional(),
+					mode: OperatorMessageModeSchema,
+					attachments: z.array(JobAttachmentSchema).optional(),
+					context: JobMessageContextSchema.optional(),
+					/** The composer's chips for this follow-up; absent fields keep the run's. */
+					to: RunChoiceSchema.optional(),
+					/** A fresh session of `to.harness`, seeded with the handoff, instead of loading the run's own. */
+					handoff: z.boolean().optional(),
+					/** With `handoff`: the seed is a summary of the record, not the whole handoff (#1024). */
+					fresh: z.boolean().optional(),
+					/** Compact with the agent's own command first; `only` sends `text` nowhere (#1024). */
+					compact: z
+						.object({
+							command: z.string().min(1).max(64),
+							instructions: z.string().max(2000).optional(),
+							only: z.boolean().optional(),
+						})
+						.optional(),
+					/** A rewind's edited message (#1193): never the thread's saved session; `fork` names its source. */
+					rewind: z
+						.object({
+							rewindId: z.string().uuid(),
+							fork: ForkSourceSchema.nullable(),
+							/** Why the session replays, for the divider; null with a fork. */
+							why: z.string().max(200).nullable().optional(),
+						})
+						.optional(),
+					/**
+					 * A provider-refused turn set aside (#1334 L3-03): events `fromSeq` to `throughSeq`
+					 * stay out of any seed, and a fork names its source, as a rewind's does.
+					 */
+					setAside: z
+						.object({
+							fromSeq: z.number().int().nonnegative(),
+							throughSeq: z.number().int().nonnegative(),
+							fork: ForkSourceSchema.nullable(),
+						})
+						.optional(),
+					/** A restart cut the run off: the agent is told its last command may not have completed. */
+					afterRestart: z.boolean().optional(),
+					/** PrismaLens composes the message when the job is claimed, from what it finds then (#981). */
+					restart: RestartRecoverySchema.optional(),
+					/** What the row said before the follow-up; a follow-up never changes it. */
+					restore: z.object({
+						status: WorkflowStatusSchema,
+						completedAt: z.string().nullable(),
+						error: z.string().nullable(),
+					}),
+				})
+				.optional(),
+		}),
+	),
 );
 
 export type InvestigationJobData = z.infer<typeof InvestigationJobDataSchema>;

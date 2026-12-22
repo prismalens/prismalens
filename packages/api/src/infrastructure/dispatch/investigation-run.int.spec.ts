@@ -1714,7 +1714,7 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.accessLevel).toBe("auto");
 		expect(typeof opts.onSpawn).toBe("function");
 		expect(opts.resume.text).toMatch(/^PrismaLens stopped at .* and started again at /);
-		expect(opts.resume.text).toContain('You were answering: "[From PrismaLens, not the user]\nPrismaLens restarted.". Answer it.');
+		expect(opts.resume.text).toContain("Continue the investigation from your last step.");
 		expect(opts.resume.afterRestart).toBeUndefined();
 		expect(opts.resume.via.restart).toMatchObject({ by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z" });
 	});

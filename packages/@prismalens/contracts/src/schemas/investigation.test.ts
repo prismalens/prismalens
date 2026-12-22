@@ -435,6 +435,39 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(parsed.resume?.mode).toBe("now");
 	});
 
+	it("reads a job queued before reports were retired as its chat message", () => {
+		const file = {
+			id: "00000000-0000-4000-8000-000000000001",
+			name: "log.txt",
+			mimeType: "text/plain",
+			size: 3,
+			path: "/files/log.txt",
+		};
+		const parsed = InvestigationJobDataSchema.parse({
+			incidentId: null,
+			threadId: "v",
+			brief: "check the pool",
+			attachments: [file],
+			briefContext: { addendum: "pool full" },
+		});
+		expect(parsed.chat).toEqual({
+			text: "check the pool",
+			attachments: [file],
+			context: { addendum: "pool full" },
+		});
+		expect(parsed.attachments).toBeUndefined();
+	});
+
+	it("keeps a job's own chat message over a stray brief", () => {
+		const parsed = InvestigationJobDataSchema.parse({
+			incidentId: null,
+			threadId: "v",
+			brief: "old",
+			chat: { text: "new" },
+		});
+		expect(parsed.chat).toEqual({ text: "new" });
+	});
+
 	it("parses state resumed", () => {
 		expect(
 			SendInvestigationMessageResultSchema.parse({ state: "resumed" }).state,

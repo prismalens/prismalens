@@ -150,6 +150,7 @@ import {
 } from "./message-origin.js";
 import { createPrismaInvestigationStore } from "./prisma-investigation-store.js";
 import {
+	CONTINUE_TEXT,
 	composeRestartMessage,
 	NOT_RESUMED,
 	type RestartFacts,
@@ -3230,7 +3231,7 @@ function restartFacts(
 		resumedAt,
 		turn: "answer",
 		// A provider note never quotes the message (#1334 OBJ-013).
-		...(restart.cause !== "provider"
+		...(restart.cause !== "provider" && resume.text !== CONTINUE_TEXT
 			? { question: withSender(resume.text, jobMessage(resume)) }
 			: {}),
 		deniedAsks: [...new Set(denied)],
