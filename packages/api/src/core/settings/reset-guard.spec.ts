@@ -60,7 +60,11 @@ describe("the resetting flag", () => {
 					prOwnWrite: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
+					timelineEntry: { deleteMany: vi.fn() },
 					attachment: { deleteMany: vi.fn() },
+					incident: { deleteMany: vi.fn() },
+					alert: { deleteMany: vi.fn() },
+					event: { deleteMany: vi.fn() },
 				});
 			}),
 		);
@@ -81,7 +85,11 @@ describe("the resetting flag", () => {
 					prOwnWrite: { deleteMany: vi.fn() },
 					investigation: { deleteMany: vi.fn(), count: async () => 0 },
 					job: { count: async () => 0 },
+					timelineEntry: { deleteMany: vi.fn() },
 					attachment: { deleteMany: vi.fn() },
+					incident: { deleteMany: vi.fn() },
+					alert: { deleteMany: vi.fn() },
+					event: { deleteMany: vi.fn() },
 				});
 			}),
 		);
