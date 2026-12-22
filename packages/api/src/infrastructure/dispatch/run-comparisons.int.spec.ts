@@ -37,7 +37,6 @@ beforeEach(() => {
 			connectionId: null,
 			head: git(["rev-parse", "HEAD"], root),
 			branch: "main",
-			services: ["checkout"],
 		},
 	];
 });

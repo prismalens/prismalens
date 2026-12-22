@@ -1057,7 +1057,6 @@ export class GatewayService {
 				subPath: r.subPath,
 				branch: r.branch,
 				commit: r.head,
-				services: r.services,
 			})),
 		};
 	}

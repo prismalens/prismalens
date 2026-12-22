@@ -53,22 +53,8 @@ describe("LiveChanges (walk f27)", () => {
 		expect(change?.topics).toEqual(["threads"]);
 	});
 
-	it("writes to Service, ServiceRepository and Repository each send an unscoped projects topic", async () => {
-		// Project and service writes belong to no thread, so the hint carries no scope.
-		const liveService = new LiveChanges(5, 5);
-		const changeService = await firstChange(liveService, () => {
-			liveService.noteWrite("Service", "update");
-		});
-		expect(changeService?.topics).toEqual(["projects"]);
-		expect(changeService?.scope).toBeUndefined();
-
-		const liveRepo = new LiveChanges(5, 5);
-		const changeRepo = await firstChange(liveRepo, () => {
-			liveRepo.noteWrite("ServiceRepository", "delete");
-		});
-		expect(changeRepo?.topics).toEqual(["projects"]);
-		expect(changeRepo?.scope).toBeUndefined();
-
+	it("a write to Repository sends an unscoped projects topic", async () => {
+		// Project writes belong to no thread, so the hint carries no scope.
 		const liveStandaloneRepo = new LiveChanges(5, 5);
 		const changeStandaloneRepo = await firstChange(liveStandaloneRepo, () => {
 			liveStandaloneRepo.noteWrite("Repository", "create");

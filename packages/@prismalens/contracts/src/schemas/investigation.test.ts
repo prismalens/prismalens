@@ -473,10 +473,7 @@ describe("InvestigationContextSchema service-check mode (#979)", () => {
 	});
 
 	it("builds a service-check context without an alert", () => {
-		const built = serviceCheckContext(
-			{ name: "checkout" },
-			{ brief: "Look.", runbook: "rb.md" },
-		);
+		const built = serviceCheckContext({ brief: "Look.", runbook: "rb.md" });
 		expect(InvestigationContextSchema.parse(built)).toEqual(built);
 		expect(built.alerts).toEqual([]);
 	});

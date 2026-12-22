@@ -58,14 +58,11 @@ beforeAll(async () => {
 	git("remote", "add", "origin", "https://github.com/cli/cli.git");
 	git("add", ".");
 	git("commit", "-q", "-m", "init");
-	const project = await pl.api<{ id: string }>("/repositories/source", {
-		method: "POST",
-		body: { source: repo },
-	});
+	const link = { repositoryId: (await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: repo } })).id };
 	const started = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
 		body: {
-			subject: { kind: "project", repositoryId: project.id },
+			subject: { kind: "project", repositoryId: link.repositoryId },
 			text: "fake-session:pr Fix the alias command",
 		},
 	});

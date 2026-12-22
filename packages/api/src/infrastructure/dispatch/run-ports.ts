@@ -50,8 +50,6 @@ export interface IncidentRepo {
 	defaultBranch: string | null;
 	subPath: string | null;
 	connectionId: string | null;
-	/** The service that links it; one repo may come back once per service (#747). */
-	serviceName: string;
 	/** A folder with no git: only a thread a person starts runs in it, in place (#1020). */
 	plain?: boolean;
 	/** A child thread's commit or ref; absent takes the default branch's tip (#1024). */
@@ -284,11 +282,6 @@ export interface RunPorts {
 	/** Starts a new thread's generated title; never awaited, never throws (#1101). */
 	nameThread?(runId: string, harness: HarnessId, firstText: string): void;
 	getIncident(id: string): Promise<Record<string, unknown> | null>;
-	/**
-	 * The repos of the incident's service, then of each service its alerts name,
-	 * primary first. Not deduped. Empty means the run is unmapped.
-	 */
-	incidentRepos(incidentId: string): Promise<IncidentRepo[]>;
 	/** The run's MCP gateway bearer (#848): leased before the agent starts, revoked however the run ends. */
 	gateway?: {
 		lease(

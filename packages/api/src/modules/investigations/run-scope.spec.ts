@@ -11,16 +11,14 @@ import {
 
 describe("a thread's subject is apart from its admission lock (#1020)", () => {
 	const incident = { id: "r1", incidentId: "i1", scheduleId: "s1" };
-	const schedule = { id: "r2", incidentId: null, scheduleId: "s1", serviceId: "svc" };
+	const schedule = { id: "r2", incidentId: null, scheduleId: "s1" };
 	const project = { id: "r3", incidentId: null, repositoryId: "repo" };
-	const service = { id: "r4", incidentId: null, serviceId: "svc" };
 	const none = { id: "r5", incidentId: null };
 
 	it("names the subject from the ids, the incident first", () => {
 		expect(threadSubject(incident)).toBe("incident");
 		expect(threadSubject(schedule)).toBe("schedule");
 		expect(threadSubject(project)).toBe("project");
-		expect(threadSubject(service)).toBe("none");
 		expect(threadSubject(none)).toBe("none");
 	});
 
@@ -28,7 +26,6 @@ describe("a thread's subject is apart from its admission lock (#1020)", () => {
 		expect(sharesAdmission(incident)).toBe(true);
 		expect(sharesAdmission(schedule)).toBe(true);
 		expect(sharesAdmission(project)).toBe(false);
-		expect(sharesAdmission(service)).toBe(false);
 		expect(sharesAdmission(none)).toBe(false);
 		expect(runScope(incident)).toEqual({ incidentId: "i1" });
 		expect(runScope(schedule)).toEqual({ scheduleId: "s1" });
