@@ -238,9 +238,8 @@ describe("runInvestigation over a fake ACP harness", () => {
 			modelSource: "operator",
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy },
 		});
-		const report = events.at(-1);
-		if (report?.kind !== "report") throw new Error(`no report: ${JSON.stringify(report)}`);
-		expect(report.report.fidelity).toMatchObject({ model: "test/legacy", servedModel: "test/legacy" });
+		expect(events.at(-1)?.kind).toBe("branch_done");
+		expect(events.find((e) => e.kind === "session_opened")).toMatchObject({ model: "test/legacy" });
 		expect(events.find((e) => e.kind === "session_config")).toMatchObject({ option: "model", value: "test/legacy", accepted: true });
 		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
 		expect(wire).not.toContain("session/set_config_option");
@@ -255,10 +254,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 			modelSource: "operator",
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy },
 		});
-		expect(events.at(-1)).toMatchObject({
-			kind: "error",
-			message: "OpenCode would not switch to test/absent; it offered test/served",
-		});
+		expect(events.filter((e) => e.kind === "error")).toEqual([expect.objectContaining({ message: "OpenCode would not switch to test/absent; it offered test/served" })]);
 		expect(readFileSync(join(runDir, "transcript.jsonl"), "utf8")).not.toContain("session/prompt");
 	});
 
@@ -269,10 +265,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 			modelSource: "operator",
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy, FAKE_LEGACY_TAKES_ANY: "1" },
 		});
-		expect(events.at(-1)).toMatchObject({
-			kind: "error",
-			message: "OpenCode would not switch to test/absent; it offered test/served",
-		});
+		expect(events.filter((e) => e.kind === "error")).toEqual([expect.objectContaining({ message: "OpenCode would not switch to test/absent; it offered test/served" })]);
 		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
 		expect(wire).not.toContain("session/set_model");
 		expect(wire).not.toContain("session/prompt");
@@ -285,10 +278,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 			modelSource: "operator",
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy },
 		});
-		expect(events.at(-1)).toMatchObject({
-			kind: "error",
-			message: "OpenCode would not switch to test/old; it offered test/new",
-		});
+		expect(events.filter((e) => e.kind === "error")).toEqual([expect.objectContaining({ message: "OpenCode would not switch to test/old; it offered test/new" })]);
 		expect(readFileSync(join(runDir, "transcript.jsonl"), "utf8")).not.toContain("session/prompt");
 	});
 
@@ -314,7 +304,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 			modelSource: "operator",
 			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_MODELS: "test/served,test/asked", FAKE_SERVED_MODEL: "test/served", FAKE_LEGACY_MODELS: legacy },
 		});
-		expect(events.at(-1)?.kind).toBe("report");
+		expect(events.at(-1)?.kind).toBe("branch_done");
 		const wire = readFileSync(join(runDir, "transcript.jsonl"), "utf8");
 		expect(wire).toContain("session/set_config_option");
 		expect(wire).not.toContain("session/set_model");
