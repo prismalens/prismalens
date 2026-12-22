@@ -59,6 +59,17 @@ describe("isolated instance credentials", () => {
 		expect(env.ANTHROPIC_CONFIG_DIR).toBe(join("/instance home", "anthropic"));
 	});
 
+	it("keeps host ANTHROPIC_CUSTOM_HEADERS from an isolated Claude Code instance and passes them to the user's own login", () => {
+		const input = {
+			agent: "claude-code", level: "supervised", launch: { command: "claude-agent-acp" }, cwd: "/w", runDir: "/run",
+			policy: { userSetup: "inherit", github: "include", refuseEnvPrefixes: [], floor: { mode: "allowlist" } },
+			hostEnv: { ANTHROPIC_CUSTOM_HEADERS: "Authorization: Bearer host" },
+		} as const;
+		const isolated = planLaunch({ ...input, instanceHome: "/instance" }).env;
+		expect(Object.keys(isolated).filter((key) => key.toUpperCase() === "ANTHROPIC_CUSTOM_HEADERS")).toEqual([]);
+		expect(planLaunch(input).env.ANTHROPIC_CUSTOM_HEADERS).toBe("Authorization: Bearer host");
+	});
+
 	it("inherits Codex’s lowercase endpoint and unrelated access token, and strips host keys and the adapter authentication request", () => {
 		const env = planLaunch({
 			agent: "codex", level: "supervised",

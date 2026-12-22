@@ -474,10 +474,38 @@ describe("probeAgent behind a gateway that lists its models (Claude Code gateway
 
 	it("asks once and lists only the agent's own models when the user turned discovery off", async () => {
 		await serve(0);
-		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "0" });
+		const log = join(mkdtempSync(join(cwd, "log-")), "sessions");
+		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "0", FAKE_SESSION_LOG: log });
 		expect(ids(r)).toEqual(["default", "sonnet"]);
 		expect(listings).toBe(0);
+		expect(readFileSync(log, "utf8")).toBe("session/new\n");
 	});
+
+	it("keeps the first session when the second session/new is refused with a non-auth error", async () => {
+		await serve(0);
+		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1", FAKE_RELIST_ERROR: "other" });
+		expect(r.outcome).toBe("answers-acp");
+		expect(r.raw.session?.sessionId).toBe("s1");
+		expect(ids(r)).toEqual(["default", "sonnet"]);
+	});
+
+	it("reports sign-in-needed when the second session/new asks for a sign-in", async () => {
+		await serve(0);
+		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1", FAKE_RELIST_ERROR: "auth" });
+		expect(r.outcome).toBe("sign-in-needed");
+		expect(r.authRequired).toBe(true);
+	});
+
+	it("stops waiting for discovery as soon as the agent exits", async () => {
+		await serve(0);
+		const started = Date.now();
+		await run({
+			CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
+			CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "20000",
+			FAKE_EXIT_AFTER_SESSION: "1",
+		});
+		expect(Date.now() - started).toBeLessThan(10_000);
+	}, 40_000);
 });
 
 describe("offeredModes: ACP's order, config option first (#1101)", () => {

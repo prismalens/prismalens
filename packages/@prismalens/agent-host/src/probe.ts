@@ -613,18 +613,19 @@ export async function probeAgent(input: ProbeInput): Promise<ProbeResult> {
 		const discovery = AGENT_REGISTRY[input.agent].modelDiscoveryWaitMs?.(
 			input.env,
 		);
-		if (discovery) {
-			await new Promise<void>((resolve) => {
-				const wait = setTimeout(resolve, discovery);
-				input.signal?.addEventListener(
-					"abort",
-					() => (clearTimeout(wait), resolve()),
-					{ once: true },
-				);
-			});
+		// An abort kills the child, so `died` ends this wait too.
+		if (
+			discovery &&
+			(await race(new Promise(() => {}), discovery)) !== "died"
+		) {
 			input.signal?.throwIfAborted();
-			const relisted = await newSession();
-			if (relisted !== "died" && relisted !== "timeout") session = relisted;
+			// The first session already qualified the agent; only a sign-in refusal changes that.
+			const relisted = await newSession().catch((err: unknown) => {
+				if (err instanceof RequestError && err.code === AUTH_REQUIRED)
+					throw err;
+				return "refused" as const;
+			});
+			if (typeof relisted === "object") session = relisted;
 		}
 		result.raw.session = session;
 		const wait = input.authStatusWaitMs ?? 0;
