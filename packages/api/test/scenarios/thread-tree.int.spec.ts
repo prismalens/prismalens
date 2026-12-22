@@ -158,7 +158,7 @@ describe("Threads that start threads are siblings (#1101 cat 10)", () => {
 		const links = await pl.api<ThreadLinks>(`/threads/${root}/links`);
 		const child = links.started[0]?.id as string;
 		const row = await (await pl.prisma()).investigation.findUniqueOrThrow({ where: { id: child } });
-		expect(row).toMatchObject({ parentId: root, rootId: root, depth: 1, role: null, repositoryId: null, serviceId: null, incidentId: null });
+		expect(row).toMatchObject({ parentId: root, rootId: root, depth: 1, role: null, repositoryId: null });
 		const g = await pl.gateway();
 		const view = runView(servedTo(g.tools, { subject: "none", tree: true }), { search: true });
 		expect(view.direct.map((t) => t.name)).toEqual(expect.arrayContaining(["pl_thread_start", "pl_thread_send", "pl_thread_cancel"]));

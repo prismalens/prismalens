@@ -5,9 +5,6 @@
 //
 // To regenerate this file when updating Better Auth:
 //   npx @better-auth/cli generate --output prisma/sqlite/schema/auth.prisma
-//
-// NOTE: After regeneration, manually add app-specific User relations back:
-//   - assignedIncidents, timelineEntries, postmortems
 // =============================================================================
 
 /// User account - managed by Better Auth with PrismaLens extensions
@@ -28,10 +25,6 @@ model User {
   // Relations (Better Auth)
   sessions Session[]
   accounts Account[]
-
-  // Relations (PrismaLens) - ADD THESE BACK AFTER REGENERATION
-  assignedIncidents Incident[]      @relation("AssignedTo")
-  timelineEntries   TimelineEntry[]
 
   @@map("user")
 }

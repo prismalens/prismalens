@@ -23,8 +23,6 @@ const run = (over: Partial<NonNullable<ScheduleTick["run"]>> = {}) => ({
 	error: null,
 	startedAt: null,
 	completedAt: null,
-	incidentId: null,
-	incidentNumber: null,
 	...over,
 });
 const fmt = (iso: string) => iso.slice(11, 16);

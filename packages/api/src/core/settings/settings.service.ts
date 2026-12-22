@@ -139,12 +139,7 @@ export class SettingsService {
 			// No relation reaches it: it holds PR URLs, account names and text hashes (#1179).
 			await tx.prOwnWrite.deleteMany({});
 			await tx.investigation.deleteMany({});
-			await tx.timelineEntry.deleteMany({});
 			await tx.attachment.deleteMany({});
-			// Stored rows of retired tables, until the final migration drops them.
-			await tx.incident.deleteMany({});
-			await tx.alert.deleteMany({});
-			await tx.event.deleteMany({});
 		});
 		removeAllAttachmentFiles();
 
@@ -165,14 +160,7 @@ export class SettingsService {
 			// No relation reaches it: it holds PR URLs, account names and text hashes (#1179).
 			await tx.prOwnWrite.deleteMany({});
 			await tx.investigation.deleteMany({});
-			await tx.timelineEntry.deleteMany({});
 			await tx.attachment.deleteMany({});
-			// Stored rows of retired tables, until the final migration drops them.
-			await tx.incident.deleteMany({});
-			await tx.alert.deleteMany({});
-			await tx.event.deleteMany({});
-			// Cascades to service-only schedules and service links until the final migration drops them.
-			await tx.service.deleteMany({});
 			// Integrations
 			await tx.connection.deleteMany({});
 			// Registered integrations hold encrypted OAuth client secrets.

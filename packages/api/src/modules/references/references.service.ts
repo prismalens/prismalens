@@ -92,7 +92,6 @@ export const agentCommandsKey = (harness: string) =>
 interface Resolved {
 	threadId: string | null;
 	repositoryId: string | null;
-	incidentId: string | null;
 	root: string | null;
 	/** The thread's agent, or the new thread's chosen one. */
 	harness: string | null;
@@ -149,7 +148,6 @@ export class ReferencesService {
 		const base: ReferenceContext = {
 			...(ctx.threadId ? { threadId: ctx.threadId } : {}),
 			...(ctx.repositoryId ? { repositoryId: ctx.repositoryId } : {}),
-			...(ctx.incidentId ? { incidentId: ctx.incidentId } : {}),
 			root: ctx.root,
 			kinds,
 			limit: input.limit,
@@ -257,7 +255,6 @@ export class ReferencesService {
 		const at = {
 			threadId: ctx.threadId,
 			root: ctx.root,
-			incidentId: ctx.incidentId,
 			repositoryId: ctx.repositoryId,
 		};
 		const out: ReferenceSnapshot[] = [];
@@ -507,7 +504,6 @@ export class ReferencesService {
 		const empty: Resolved = {
 			threadId: null,
 			repositoryId: null,
-			incidentId: null,
 			root: null,
 			harness: null,
 			commands: { list: [], fromLastRun: false },
@@ -529,7 +525,6 @@ export class ReferencesService {
 				where: { id },
 				select: {
 					id: true,
-					incidentId: true,
 					repositoryId: true,
 					workspace: true,
 					harness: true,
@@ -552,7 +547,6 @@ export class ReferencesService {
 			return {
 				threadId: run.id,
 				repositoryId: run.repositoryId,
-				incidentId: run.incidentId,
 				root,
 				harness: run.harness,
 				commands,
@@ -570,8 +564,6 @@ export class ReferencesService {
 				root: repo?.sourceKind === "folder" ? repo.url : null,
 			};
 		}
-		if (scope?.startsWith("new:incident:"))
-			return { ...fresh, incidentId: idAfter(scope, "new:incident:") };
 		return fresh;
 	}
 

@@ -106,8 +106,6 @@ const run = (
 	error: null,
 	startedAt: at(-40),
 	completedAt: at(-35),
-	incidentId: null,
-	incidentNumber: null,
 	unseen: false,
 	limit: null,
 	...p,

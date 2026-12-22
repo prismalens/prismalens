@@ -206,7 +206,7 @@ describe("runMigrations — fresh database", () => {
 		expect(rows.map((r) => r.migration_name)).toContain(SHIPPED_INIT);
 		// Tables from the real init migration are present.
 		expect(tableNames(file)).toEqual(
-			expect.arrayContaining(["services", "repositories"]),
+			expect.arrayContaining(["threads", "repositories"]),
 		);
 
 		// Pinned to the checksum a real `prisma migrate deploy` recorded for this

@@ -52,11 +52,6 @@ reviews:
     # 100-file PR with a proof harness is refused outright ("109 files exceed the limit").
     - "!scripts/fakes/**"
     - "!packages/api/scripts/prove-*.ts"
-    # REMOVAL only: the final REMOVAL migration PR deletes these lines.
-    - "!**/*.spec.ts"
-    - "!**/*.spec.tsx"
-    - "!**/*.test.ts"
-    - "!**/*.test.tsx"
     - "!packages/api/scripts/fixture-*.ts"
   path_instructions:
     # CodeRabbit cannot execute code; CI at the head is the proof it reads (github-checks).
