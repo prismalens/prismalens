@@ -97,33 +97,6 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 		expect(ctx.scripts).toEqual([{ runner: "npm", name: "test", command: "npm run test" }]);
 	});
 
-	it("serves a service thread with tier, owner and dependencies", async () => {
-		const { svc } = service(
-			run({
-				serviceId: "s1",
-				service: {
-					id: "s1",
-					name: "cart",
-					displayName: "Cart",
-					tier: "tier_1",
-					team: "payments",
-					dependencies: [
-						{ dependency: { id: "s2", name: "db", displayName: null } },
-					],
-				},
-			}),
-		);
-		const ctx = parse(await svc.context(RUN, false));
-		if (ctx.kind !== "service") throw new Error("kind");
-		expect(ctx.service).toEqual({
-			id: "s1",
-			name: "Cart",
-			tier: "tier_1",
-			owner: "payments",
-			dependencies: [{ id: "s2", name: "db" }],
-		});
-	});
-
 	it("serves a schedule thread with its recurrence, next run and last runs", async () => {
 		const { svc } = service(run({ scheduleId: "c1" }), {
 			schedule: {

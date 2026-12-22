@@ -57,7 +57,6 @@ import {
 	gatewayTools,
 	type ProposalsData,
 	type RunStatusView,
-	type ServiceView,
 	THREAD_WATCHES,
 	type ThreadSummary,
 	type ThreadTreeData,
@@ -75,7 +74,6 @@ export const GATEWAY_ROUTE = "mcp/runs/:runId";
 const THREAD_STEPS = 20;
 const THREAD_STEP_ROWS = 60;
 const STEP_CHARS = 1_000;
-const SERVICE_LINKS = 50;
 /** Attachments one listing returns (#848). */
 const ATTACHMENTS_LISTED = 100;
 
@@ -95,17 +93,12 @@ function parseWith<T>(
 	}
 }
 
-/** A run's records: its incident, else its project, and the services in play (#1020). */
+/** A run's records: its incident, else its project (#1020). */
 interface RecordScope {
-	incident: {
-		id: string;
-		serviceId: string | null;
-	} | null;
+	incident: { id: string } | null;
 	repositoryId: string | null;
-	serviceIds: string[];
 }
 
-/** The runs a project or service thread may read: the project's, its services' and their incidents'. */
 const SUMMARY_SELECT = {
 	id: true,
 	title: true,
@@ -158,30 +151,11 @@ function summaryOf(r: {
 	};
 }
 
-function ownedBy(scope: RecordScope): Record<string, unknown>[] {
-	const ids = scope.serviceIds;
-	return [
-		...(scope.repositoryId ? [{ repositoryId: scope.repositoryId }] : []),
-		...(ids.length
-			? [{ serviceId: { in: ids } }, { incident: { serviceId: { in: ids } } }]
-			: []),
-	];
-}
-
 function inScope(
 	scope: RecordScope,
-	row: {
-		repositoryId: string | null;
-		serviceId: string | null;
-		incident: { serviceId: string | null } | null;
-	},
+	row: { repositoryId: string | null },
 ): boolean {
-	const ids = scope.serviceIds;
-	return (
-		(!!scope.repositoryId && row.repositoryId === scope.repositoryId) ||
-		(!!row.serviceId && ids.includes(row.serviceId)) ||
-		(!!row.incident?.serviceId && ids.includes(row.incident.serviceId))
-	);
+	return !!scope.repositoryId && row.repositoryId === scope.repositoryId;
 }
 
 const logger = new Logger({ context: "Gateway" });
@@ -662,7 +636,6 @@ export class GatewayService {
 			turn: (runId, threadId, key) =>
 				new Citations(this.prisma).turn(runId, threadId, key),
 		},
-		service: (name) => this.serviceView(name),
 		runStatus: (runId) => this.runStatus(runId),
 		attachments: {
 			list: (runId) => this.attachmentsOf(runId),
@@ -706,75 +679,24 @@ export class GatewayService {
 		},
 	};
 
-	/** The incident's own service and every alert's, not just the alerts shown (#848). */
-	private async serviceIdsOf(
-		incidentId: string,
-		serviceId: string | null,
-	): Promise<string[]> {
-		const alertServices = await this.prisma.alert.findMany({
-			where: { incidentId, serviceId: { not: null } },
-			select: { serviceId: true },
-			distinct: ["serviceId"],
-		});
-		return [
-			...new Set(
-				[serviceId, ...alertServices.map((a) => a.serviceId)].filter(
-					(id): id is string => !!id,
-				),
-			),
-		];
-	}
-
 	/**
-	 * What a run's records are about (#1020): its incident, else its project or service and
-	 * the services in play. Null for a run with nothing to read (no row, or no subject).
+	 * What a run's records are about (#1020): its incident, else its project.
+	 * Null for a run with nothing to read (no row, or no subject).
 	 */
 	private async scopeOf(runId: string): Promise<RecordScope | null> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: runId },
-			select: {
-				serviceId: true,
-				repositoryId: true,
-				incident: {
-					select: {
-						id: true,
-						serviceId: true,
-					},
-				},
-			},
+			select: { repositoryId: true, incident: { select: { id: true } } },
 		});
 		if (!row) return null;
-		if (row.incident)
-			return {
-				incident: row.incident,
-				repositoryId: null,
-				serviceIds: await this.serviceIdsOf(
-					row.incident.id,
-					row.incident.serviceId,
-				),
-			};
-		if (row.serviceId)
-			return {
-				incident: null,
-				repositoryId: null,
-				serviceIds: [row.serviceId],
-			};
+		if (row.incident) return { incident: row.incident, repositoryId: null };
 		if (!row.repositoryId) return null;
-		const linked = await this.prisma.serviceRepository.findMany({
-			where: { repositoryId: row.repositoryId },
-			select: { serviceId: true },
-		});
-		return {
-			incident: null,
-			repositoryId: row.repositoryId,
-			serviceIds: [...new Set(linked.map((l) => l.serviceId))],
-		};
+		return { incident: null, repositoryId: row.repositoryId };
 	}
 
 	private async listThreads(q: {
 		query?: string;
 		runId: string;
-		service?: string;
 		startedBy?: "me" | "starter";
 		limit: number;
 	}): Promise<
@@ -786,29 +708,9 @@ export class GatewayService {
 		if (!scope)
 			return { error: "This thread has no records to list threads from." };
 		const { incident } = scope;
-		let where: Record<string, unknown> = incident
+		const where: Record<string, unknown> = incident
 			? { id: { not: q.runId }, incidentId: incident.id }
-			: { id: { not: q.runId }, OR: ownedBy(scope) };
-		if (q.service) {
-			const service = await this.prisma.service.findUnique({
-				where: { name: q.service },
-				select: { id: true },
-			});
-			if (!service)
-				return { error: `PrismaLens has no service named "${q.service}".` };
-			// The scope pl_thread_read enforces, so every id listed can be read.
-			if (!scope.serviceIds.includes(service.id))
-				return { error: `"${q.service}" is not a service of this thread.` };
-			where = incident
-				? { id: { not: q.runId }, incident: { serviceId: service.id } }
-				: {
-						id: { not: q.runId },
-						OR: [
-							{ serviceId: service.id },
-							{ incident: { serviceId: service.id } },
-						],
-					};
-		}
+			: { id: { not: q.runId }, repositoryId: scope.repositoryId };
 		return this.threadSummaries(where, q.limit, q.query);
 	}
 
@@ -1022,9 +924,8 @@ export class GatewayService {
 				kind: true,
 				status: true,
 				error: true,
-				serviceId: true,
 				repositoryId: true,
-				incident: { select: { id: true, serviceId: true } },
+				incident: { select: { id: true } },
 			},
 		});
 		if (!row) return null;
@@ -1034,13 +935,7 @@ export class GatewayService {
 		} else if (own) {
 			// A scheduled check's run has no incident (#984), so no incident makes it readable.
 			if (!row.incident) return null;
-			// Readable on this run's incident, or on another incident of one of its services.
-			if (
-				row.incident.id !== own.id &&
-				(!row.incident.serviceId ||
-					!scope.serviceIds.includes(row.incident.serviceId))
-			)
-				return null;
+			if (row.incident.id !== own.id) return null;
 		} else if (!inScope(scope, row)) return null;
 		const head = { id: row.id, kind: threadKind(row.kind), status: row.status };
 		if (row.status === "completed") return { ...head, steps: [], error: null };
@@ -1068,73 +963,6 @@ export class GatewayService {
 			.slice(0, THREAD_STEPS)
 			.reverse();
 		return { ...head, steps, error: row.error };
-	}
-
-	private async serviceView(name: string): Promise<ServiceView | null> {
-		const s = await this.prisma.service.findUnique({
-			where: { name },
-			select: {
-				name: true,
-				displayName: true,
-				type: true,
-				tier: true,
-				team: true,
-				slackChannel: true,
-				tags: true,
-				repositories: {
-					select: {
-						subPath: true,
-						repository: { select: { fullName: true, defaultBranch: true } },
-					},
-					take: SERVICE_LINKS,
-				},
-				dependencies: {
-					select: {
-						criticality: true,
-						dependency: { select: { name: true } },
-					},
-					take: SERVICE_LINKS,
-				},
-				dependents: {
-					select: {
-						criticality: true,
-						dependent: { select: { name: true } },
-					},
-					take: SERVICE_LINKS,
-				},
-			},
-		});
-		if (!s) return null;
-		let tags: string[] = [];
-		try {
-			const parsed: unknown = s.tags ? JSON.parse(s.tags) : [];
-			if (Array.isArray(parsed))
-				tags = parsed.filter((t): t is string => typeof t === "string");
-		} catch {
-			// A tags column that is not JSON reads as no tags.
-		}
-		return {
-			name: s.name,
-			displayName: s.displayName,
-			type: s.type,
-			tier: s.tier,
-			team: s.team,
-			slackChannel: s.slackChannel,
-			tags,
-			repos: s.repositories.map((r) => ({
-				name: r.repository.fullName,
-				subPath: r.subPath,
-				branch: r.repository.defaultBranch,
-			})),
-			dependsOn: s.dependencies.map((d) => ({
-				name: d.dependency.name,
-				criticality: d.criticality,
-			})),
-			dependedOnBy: s.dependents.map((d) => ({
-				name: d.dependent.name,
-				criticality: d.criticality,
-			})),
-		};
 	}
 
 	private attachmentOwner(runId: string) {

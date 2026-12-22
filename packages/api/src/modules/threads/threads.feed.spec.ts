@@ -195,7 +195,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 			number: 7,
 			severity: "high",
 		});
-		expect(feed.units[0]?.threads[0]?.serviceName).toBe("checkout-api");
+		expect(feed.units[0]?.threads[0]).not.toHaveProperty("serviceName");
 		expect(feed.units[1]?.threads[0]?.projectName).toBe("acme/shop");
 	});
 

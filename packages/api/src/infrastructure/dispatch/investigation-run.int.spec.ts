@@ -1759,7 +1759,7 @@ describe("follow-up on a finished run (#747)", () => {
 			threadId: "inv-1",
 			incidentId: null,
 			startedBy: "person",
-			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [], byAgent: true },
+			thread: { subject: "none", repositoryId: null, name: null, repos: [], byAgent: true },
 			chat: { text: "try it the other way" },
 		};
 		const forkPorts = () => {
@@ -3594,16 +3594,6 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		expect(refused.layout).toBe("unmapped");
 		expect(refused.note).toContain("goes through a link");
 		rmSync(outside, { recursive: true, force: true });
-	});
-
-	it("a service thread names the service", async () => {
-		const ports = fakePorts();
-		const service = { ...thread, subject: "service" as const, repositoryId: null, serviceId: "svc-1", name: "checkout", repos: [] };
-
-		await runInvestigationJob({ id: "job-svc", investigationId: "inv-thread", attempts: 1 }, data({ thread: service }), io(), ports);
-
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown> }];
-		expect(opts.context).toMatchObject({ mode: "project-chat", service: { name: "checkout" }, thread: { subject: "service" } });
 	});
 });
 
