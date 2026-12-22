@@ -353,6 +353,9 @@ function row(f: Fx): ThreadRow {
 					via: "agent",
 				}
 			: null,
+		...(FX.some((x) => x.parent === f.n)
+			? { runningStarted: FX.filter((x) => x.parent === f.n).length }
+			: {}),
 		state: f.state,
 		pinnedAt: f.pinned ? ago(1) : null,
 		archivedAt: null,

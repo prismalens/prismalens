@@ -146,6 +146,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 					);
 				}),
 				findUnique: vi.fn(async () => null),
+				groupBy: vi.fn(async () => []),
 				updateMany: vi.fn(async () => ({ count: 1 })),
 			},
 			investigationEvent: {
@@ -187,6 +188,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		]);
 		expect(feed.counts).toEqual({
 			needs: 1,
+			working: 0,
 			active: 1,
 			settled: 1,
 			needsThreads: 1,
