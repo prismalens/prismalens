@@ -62,6 +62,8 @@ import {
 } from "./editors.js";
 
 const GLOBAL_KEY = "runWorkspace.global";
+// Read only: a service's saved override still governs the workspaces it kept (#1673).
+const SERVICE_OVERRIDE_PREFIX = "runWorkspace.service.";
 const REMOVALS_KEY = "runWorkspace.removals";
 const COPIES_KEY = "runWorkspace.copies";
 const CopiesSchema = z.object({
@@ -96,6 +98,7 @@ export class RunWorkspaceNotFoundError extends Error {}
 export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger(RunWorkspacesService.name);
 	private global: RunWorkspaceSettings = DEFAULT_RUN_WORKSPACE_SETTINGS;
+	private serviceOverrides = new Map<string, RunWorkspaceOverride>();
 	private projects = new Map<
 		string,
 		{ revision: number; own: RunWorkspaceOverride }
@@ -121,9 +124,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			override: (id) => this.overrideOf(id),
 			locations: () => [
 				...this.locations,
-				...[...this.projects.values()].flatMap((p) =>
-					p.own.location ? [p.own.location] : [],
-				),
+				...[
+					...this.serviceOverrides.values(),
+					...[...this.projects.values()].map((p) => p.own),
+				].flatMap((o) => (o.location ? [o.location] : [])),
 			],
 			record: (removals) => this.record(removals),
 			rootSettings: async (runId) =>
@@ -223,6 +227,13 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					...(value as object),
 				});
 				if (parsed.success) this.global = parsed.data;
+			} else if (row.key.startsWith(SERVICE_OVERRIDE_PREFIX)) {
+				const parsed = RunWorkspaceOverrideSchema.safeParse(value);
+				if (parsed.success)
+					this.serviceOverrides.set(
+						row.key.slice(SERVICE_OVERRIDE_PREFIX.length),
+						parsed.data,
+					);
 			}
 		}
 		// A removed project's kept worktrees are still swept by its own rules.
@@ -240,7 +251,9 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private overrideOf(ownerId: string): RunWorkspaceOverride | undefined {
-		return this.projects.get(ownerId)?.own;
+		return (
+			this.projects.get(ownerId)?.own ?? this.serviceOverrides.get(ownerId)
+		);
 	}
 
 	/** Reads a project's values again after a change to them, for the next checkout and every sweep. */
