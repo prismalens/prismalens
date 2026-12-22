@@ -9,4 +9,4 @@ Surface, area and block entries say what they show and why, so `pnpm registry in
 
 `inspect` also names each gallery state's ARIA snapshot under `packages/frontend/e2e/aria/`. `packages/frontend/e2e/journeys/gallery-aria.spec.ts` writes them with a fixed clock, gates them in CI, and fails on a status word that `packages/frontend/src/registry/status-words.ts` does not list. `--update-snapshots` rewrites them.
 
-Entries older than the fields are listed in `packages/frontend/registry.owed.tsv` by fingerprint. A row covers its entry only until the entry changes; then it owes all four. Rows only leave the file: `pnpm registry label-check` fails a new row, a new owed field or a changed fingerprint.
+Entries older than the fields are listed in `packages/frontend/registry.owed.tsv` by fingerprint. A row covers its entry only until the entry changes; then it owes all four. Rows only leave the file: `pnpm registry label-check`, which the Registry label check workflow runs on every PR, fails a new row, a new owed field or a changed fingerprint.

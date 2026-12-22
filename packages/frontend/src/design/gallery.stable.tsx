@@ -20,6 +20,7 @@ import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import {
 	Facts,
 	LatestNote,
+	ScheduleHeader,
 	TickRow,
 } from "@/components/schedules/ScheduleParts";
 import { ScheduleRow } from "@/components/schedules/SchedulesSection";
@@ -316,6 +317,17 @@ const access = (p: Partial<GitAccess>): GitAccess => ({
 	...p,
 });
 
+const headerCtx = (editable: boolean) => ({
+	href: "/schedules/s1",
+	open: noop,
+	runNow: noop,
+	setEnabled: noop,
+	edit: noop,
+	duplicate: noop,
+	remove: noop,
+	facts: { is: { enabled: true, editable, busy: false, page: true } },
+});
+
 export const stableGallery: GallerySection[] = [
 	{
 		id: "pair-pairing",
@@ -464,6 +476,32 @@ export const stableGallery: GallerySection[] = [
 					schedule={schedule({})}
 					canEdit
 					onRun={noop}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "schedule-header",
+		title: "Schedule page header: may edit, a run in flight, and view only",
+		render: () => (
+			<div className="grid gap-3">
+				<ScheduleHeader
+					name="Nightly dependency audit"
+					ctx={headerCtx(true)}
+					canEdit
+					running={false}
+				/>
+				<ScheduleHeader
+					name="A schedule whose name runs far past the width of the header row it sits in"
+					ctx={headerCtx(true)}
+					canEdit
+					running
+				/>
+				<ScheduleHeader
+					name="Nightly dependency audit"
+					ctx={headerCtx(false)}
+					canEdit={false}
+					running={false}
 				/>
 			</div>
 		),
