@@ -16,14 +16,14 @@ import {
 
 /**
  * #1020 S2: watching a thread work. The typed spine (commands, edits, PrismaLens
- * tools with their outcome), findings, the inline ask mirrored in the dock, the
+ * tools with their outcome), the inline ask mirrored in the dock, the
  * finished-turn fold, "answered", the status box and the right panel, both closed
  * until opened, and the live diff with its removed-workspace state.
  */
 test.describe("#1020 S2 — watch a thread work", () => {
 	test.beforeEach(({ page }) => hideQueryDevtools(page));
 
-	test("typed steps, a finding, the ask inline and in the dock; status box and panel only when opened", async ({
+	test("typed steps, the ask inline and in the dock; status box and panel only when opened", async ({
 		page,
 	}) => {
 		const state = waitingAskThreadState();
@@ -49,13 +49,6 @@ test.describe("#1020 S2 — watch a thread work", () => {
 		const pl = page.locator('[data-testid="step"][data-node="knowledge"]');
 		await expect(pl.getByTestId("step-outcome")).toHaveText(
 			"Running on the first turn",
-		);
-		const evidence = page.locator(
-			'[data-testid="transcript-finding"][data-type="evidence"]',
-		);
-		await expect(evidence).toContainText("Retries have no backoff");
-		await expect(evidence.getByTestId("finding-unverified")).toHaveText(
-			"Unverified",
 		);
 
 		// The ask waits in the dock; the transcript marks where it was asked and leads there.

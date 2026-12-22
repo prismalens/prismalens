@@ -136,8 +136,6 @@ export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 		effort: z.string().min(1).max(64).nullable(),
 		/** Null: the level alert-started runs use. */
 		accessLevel: AccessLevelSchema.nullable().default(null),
-		/** Off: each run is a chat that owes an answer, not a report. */
-		report: z.boolean().default(true),
 		whenAsks: WhenAsksSchema.default("decide"),
 		missedPolicy: MissedPolicySchema,
 		catchUpMinutes: z.number().int().min(15).max(1440),

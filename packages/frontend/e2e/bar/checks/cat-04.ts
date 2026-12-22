@@ -13,8 +13,6 @@ function makeThread(partial: Partial<AttentionThread> = {}): AttentionThread {
 		kind: "chat",
 		startedBy: null,
 		incident: null,
-		cause: null,
-		nextCommand: null,
 		answer: null,
 		status: null,
 		error: null,

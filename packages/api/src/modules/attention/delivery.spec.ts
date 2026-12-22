@@ -35,8 +35,6 @@ function ev(
 			kind: "chat",
 			startedBy: null,
 			incident: null,
-			cause: null,
-			nextCommand: null,
 			answer: null,
 			error: null,
 			endReason: null,

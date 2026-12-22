@@ -106,19 +106,18 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 	});
 
 	it("the result write skips: no timeline entry and null back", async () => {
-		const { service, tx } = serviceWith("report", new Date());
+		const { service, tx } = serviceWith("chat", new Date());
 
 		const written = await service.writeResultWithRelations("inv-1", {
 			incidentId: "inc-1",
 			status: "completed",
 			summary: "s",
-			report: { summary: "s" },
-		} as unknown as InternalInvestigationResultDto);
+		} as InternalInvestigationResultDto);
 
 		expect(written).toBeNull();
 		expect(tx.investigation.updateMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: expect.objectContaining({ stopRequestedAt: null, report: null }),
+				where: expect.objectContaining({ stopRequestedAt: null }),
 			}),
 		);
 		expect(tx.timelineEntry.create).not.toHaveBeenCalled();
@@ -126,7 +125,7 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 });
 
 describe("runs as threads (#673)", () => {
-	it("a chat that completes with no report says Chat ended", async () => {
+	it("a chat that completes says Chat ended", async () => {
 		const { service, tx } = serviceWith("chat");
 
 		await service.writeResultWithRelations("inv-1", {
@@ -136,7 +135,7 @@ describe("runs as threads (#673)", () => {
 
 		expect(tx.investigation.updateMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				data: expect.objectContaining({ status: "completed", report: null }),
+				data: expect.objectContaining({ status: "completed" }),
 			}),
 		);
 		expect(tx.timelineEntry.create).toHaveBeenCalledWith({

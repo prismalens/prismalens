@@ -52,6 +52,7 @@ export * from "./provider-failure-values.js";
 export * from "./pull-request.js";
 export * from "./pull-request-values.js";
 export * from "./references.js";
+export * from "./report-draft.js";
 export * from "./repository.js";
 export * from "./rewind.js";
 export * from "./rewind-values.js";

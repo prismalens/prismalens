@@ -168,7 +168,7 @@ export default defineChecks([
 			await open(`/threads/${runId}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			await expect(
-				page.getByText("The p99 rise follows d37d888").first(),
+				page.getByText("dropped an index the list query uses").first(),
 			).toBeVisible({ timeout: 40_000 });
 
 			const compactRes = await page.request.post(
@@ -226,7 +226,7 @@ export default defineChecks([
 			await open(`/threads/${failRunId}`);
 			await expect(page.getByTestId("thread-page")).toBeVisible();
 			await expect(
-				page.getByText("The p99 rise follows d37d888").first(),
+				page.getByText("dropped an index the list query uses").first(),
 			).toBeVisible({ timeout: 40_000 });
 
 			// Follow up with compact: true will hit the limit in fake-session:limit-follow-up
@@ -311,7 +311,7 @@ export default defineChecks([
 				timeout: 45_000,
 			});
 			await expect(
-				page.getByText("The p99 rise follows d37d888").first(),
+				page.getByText("dropped an index the list query uses").first(),
 			).toBeVisible({ timeout: 40_000 });
 
 			const ctrl = page.getByTestId("context-control");

@@ -2041,19 +2041,9 @@ describe("follow-up on a finished run (#747)", () => {
 		);
 	});
 
-	it("hands off to a fresh session of another agent, carrying every message and refuted hypothesis, at the run's own level or narrower", async () => {
+	it("hands off to a fresh session of another agent, carrying every message, at the run's own level or narrower", async () => {
 		for (const bin of ["codex", "codex.cmd"])
 			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
-		const report = {
-			summary: "Pool exhausted",
-			rootCause: null,
-			hypotheses: [
-				{ statement: "pool max=10", status: "supported", evidence: [] },
-				{ statement: "the cache", status: "refuted", evidence: [] },
-			],
-			ruledOut: [],
-			nextSteps: [],
-		};
 		const said = (text: string, seq: number): CanonicalEvent => ({
 			kind: "operator_message", runId: "inv-1", branchId: "run", path: [], seq, label: null, ts: new Date().toISOString(), text, mode: "queue", delivered: true,
 		});
@@ -2065,7 +2055,6 @@ describe("follow-up on a finished run (#747)", () => {
 				model: "opencode/some-model",
 				acpSessionId: "ses_abc",
 				workspace: recorded(join(tmp, "worktrees", "pl-inv-1")),
-				report: JSON.stringify(report),
 			})),
 			events: vi.fn(async () => [said("look at checkout", 1), said("not the cache", 2)]),
 			resolveHarness: vi.fn(async () => ({ selection: { runnable: true, harness: "codex", auto: false }, model: "gpt-x" })) as never,
@@ -2107,11 +2096,10 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.accessLevel).toBe("supervised");
 		expect(opts.resume.sessionId).toBeUndefined();
 		expect(opts.resume.handoff).toContain("1. look at checkout\n2. not the cache");
-		expect(opts.resume.handoff).toContain("- [refuted] the cache");
 		expect(opts.resume.handoff).toContain("may or may not have completed");
 		expect(opts.resume.via).toMatchObject({
 			harness: "codex",
-			handoff: { from: "opencode", carried: "the conversation, 2 messages, the report and 1 refuted hypothesis" },
+			handoff: { from: "opencode", carried: "the conversation and 2 messages" },
 		});
 	});
 
@@ -2157,13 +2145,6 @@ describe("follow-up on a finished run (#747)", () => {
 	it("refuses a recipient that is no longer runnable on handoff (handoff-L7)", async () => {
 		for (const bin of ["codex", "codex.cmd"])
 			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
-		const report = {
-			summary: "Pool exhausted",
-			rootCause: null,
-			hypotheses: [],
-			ruledOut: [],
-			nextSteps: [],
-		};
 		const ports = followUpPorts({
 			findInvestigation: vi.fn(async () => ({
 				id: "inv-1",
@@ -2172,7 +2153,6 @@ describe("follow-up on a finished run (#747)", () => {
 				model: "opencode/some-model",
 				acpSessionId: "ses_abc",
 				workspace: recorded(join(tmp, "worktrees", "pl-inv-1")),
-				report: JSON.stringify(report),
 			})),
 			events: vi.fn(async () => []),
 			resolveHarness: vi.fn(async () => ({
@@ -2379,7 +2359,7 @@ describe("follow-up on a finished run (#747)", () => {
 		const result = await runInvestigationJob({ id: "job-2", investigationId: "inv-1", attempts: 1 }, data, io(), ports);
 
 		expect(result.success).toBe(false);
-		expect(result.error).toBe("Local agent can't reopen a finished session, so a new run starts from the report.");
+		expect(result.error).toBe("Local agent can't reopen a finished session, so a new session starts from the thread's record.");
 		expect(mocks.conductRun).not.toHaveBeenCalled();
 		expect(ports.snapshotWith).not.toHaveBeenCalled();
 	});
@@ -2401,16 +2381,6 @@ describe("follow-up on a finished run (#747)", () => {
 	it("the new session's usage is written after the handoff is recorded (handoff-L8)", async () => {
 		for (const bin of ["codex", "codex.cmd"])
 			writeFileSync(join(tmp, "bin", bin), "#!/bin/sh\n", { mode: 0o755 });
-		const report = {
-			summary: "Pool exhausted",
-			rootCause: null,
-			hypotheses: [
-				{ statement: "pool max=10", status: "supported", evidence: [] },
-				{ statement: "the cache", status: "refuted", evidence: [] },
-			],
-			ruledOut: [],
-			nextSteps: [],
-		};
 		const said = (text: string, seq: number): CanonicalEvent => ({
 			kind: "operator_message", runId: "inv-1", branchId: "run", path: [], seq, label: null, ts: new Date().toISOString(), text, mode: "queue", delivered: true,
 		});
@@ -2427,7 +2397,6 @@ describe("follow-up on a finished run (#747)", () => {
 				model: "opencode/some-model",
 				acpSessionId: "ses_abc",
 				workspace: recorded(join(tmp, "worktrees", "pl-inv-1")),
-				report: JSON.stringify(report),
 			})),
 			events: vi.fn(async () => [said("look at checkout", 1), said("not the cache", 2)]),
 			resolveHarness: vi.fn(async () => ({

@@ -38,8 +38,6 @@
 - button "Copy as Markdown"
 - text: /A long diff in a message becomes a row 1 file \+\d+ −0/
 - button "Show here"
-- text: "Report evidence pg_stat_activity: 5 of 5 connections busy"
-- button "Copy evidence"
 - text: A next-step command
 - code: kubectl rollout undo deploy/checkout-api
 - button "Copy command"

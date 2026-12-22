@@ -930,12 +930,11 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 			status: "completed",
 			incidentId: inc.id,
 			summary: "pool exhausted",
-			report: { summary: "pool exhausted" } as never,
 		});
 
 		expect(applied).toBe(false);
 		expect(await prisma.timelineEntry.count({ where: { incidentId: inc.id } })).toBe(0);
-		expect((await read(row.id)).report).toBeNull();
+		expect((await read(row.id)).summary).toBeNull();
 	});
 
 	it("a result write on an ended row: false back, the row and its timeline untouched", async () => {
@@ -1749,22 +1748,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await boot({ previous: { startedAt: previousStart, lastAliveAt: new Date(Date.now() - 10_000), stoppedCleanly: false } });
 
 		expect((await read(row.id)).error).toMatch(/^Not resumed: PrismaLens stopped again within 2 minutes/);
-	});
-
-	it("a turn that recorded its report before the stop is not run again (OBJ-004)", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const j = await job(row.id, inc.id, {}, "running");
-		await prisma.job.update({ where: { id: j.id }, data: { claimedAt: new Date(Date.now() - 60_000) } });
-		await event(row.id, 9, { kind: "report", report: {} });
-
-		await boot();
-
-		expect(await read(row.id)).toMatchObject({ status: "failed", error: RESTART_REASON, endReason: "interrupted", cutTurnId: null });
-		// No cut, so Resume cannot run the finished turn again (#1334 L3-01).
-		await expect(recovering().service.resumeInterrupted(row.id, row.id)).rejects.toThrow(
-			new FollowUpRefused("Only an interrupted turn can be resumed."),
-		);
 	});
 
 	it("a recovery an earlier boot re-armed but never started is checked again (OBJ-013)", async () => {

@@ -64,12 +64,8 @@ describe("thread-window schemas and helpers", () => {
 	});
 
 	describe("parseEventKey", () => {
-		it('parseEventKey("main:12") returns {branchId:"main", seq:12}, and parseEventKey("report:3") returns {branchId:"__report__", seq:3}', () => {
+		it('parseEventKey("main:12") returns {branchId:"main", seq:12}', () => {
 			expect(parseEventKey("main:12")).toEqual({ branchId: "main", seq: 12 });
-			expect(parseEventKey("report:3")).toEqual({
-				branchId: "__report__",
-				seq: 3,
-			});
 		});
 
 		it('A branch holding a colon, "a:b:7", returns {branchId:"a:b", seq:7}', () => {

@@ -104,7 +104,7 @@ test.describe("First use on a fresh workspace (#1239)", {
 		const threadId = new URL(page.url()).pathname.split("/").pop();
 		// A run that ended before the page opened folds its work, so the answer is the one line every open shows.
 		await expect(page.getByTestId("transcript-prose").last()).toHaveText(
-			"The p99 rise follows d37d888, which dropped the index the book list query uses.",
+			/^Commit d37d888 dropped an index the list query uses:\s+GET \/books now scans the table\s+p99 rose right after the deploy\s*$/,
 			{ timeout: 30_000 },
 		);
 		const run = await page.request.get(`/api${threadPath(String(threadId))}`);

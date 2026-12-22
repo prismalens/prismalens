@@ -32,7 +32,6 @@ import {
 /** Words a row's fixture looks for in a tool's result to prove the real tool answered. */
 export const STUB_FACTS = {
 	threadSummary: "ScenarioPriorSummary",
-	threadCause: "ScenarioThreadCause",
 	team: "ScenarioTeamPlatform",
 	repo: "ScenarioRepo",
 	attachment: "ScenarioAttachment",
@@ -113,14 +112,15 @@ export async function startStubGateway(
 				threadId === STUB_THREAD
 					? {
 							id: STUB_THREAD,
-							kind: "report",
+							kind: "chat",
 							status: "completed",
-							report: {
-								summary: STUB_FACTS.threadSummary,
-								rootCause: STUB_FACTS.threadCause,
-								hypotheses: [],
-								nextSteps: [],
-								culprit: null,
+							answer: {
+								branchId: "main",
+								seq: 1,
+								text: STUB_FACTS.threadSummary,
+								truncated: false,
+								agent: "claude-code",
+								model: null,
 							},
 							steps: [],
 							error: null,

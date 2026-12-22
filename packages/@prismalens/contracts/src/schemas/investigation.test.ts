@@ -7,11 +7,9 @@ import { InvestigateIncidentSchema } from "./incident.js";
 import {
 	AnswerAskSchema,
 	CanonicalEventSchema,
-	CulpritSchema,
 	InvestigationContextSchema,
 	InvestigationJobDataSchema,
 	InvestigationKindSchema,
-	InvestigationReportSchema,
 	InvestigationSchema,
 	LiveTurnSchema,
 	RunChoiceSchema,
@@ -132,72 +130,6 @@ describe("RunFidelitySchema", () => {
 	});
 });
 
-describe("CulpritSchema and InvestigationReportSchema culprit", () => {
-	it("culprit round-trip (present, partial-null, absent)", () => {
-		const baseReport = {
-			summary: "Investigation summary",
-			rootCause: "Database pool exhausted",
-			rootCauseCategory: "infrastructure" as const,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: ["prometheus"], notQueried: [] },
-			nextSteps: [],
-		};
-
-		// 1. Present with all fields filled
-		const reportWithFullCulprit = {
-			...baseReport,
-			culprit: {
-				service: "payment-service",
-				changeRef: "deploy-v1.4.2",
-				mechanism: "connection-pool exhaustion",
-			},
-		};
-		const parsedFull = InvestigationReportSchema.parse(reportWithFullCulprit);
-		expect(parsedFull.culprit).toEqual({
-			service: "payment-service",
-			changeRef: "deploy-v1.4.2",
-			mechanism: "connection-pool exhaustion",
-		});
-
-		// 2. Partial-null culprit
-		const reportWithPartialCulprit = {
-			...baseReport,
-			culprit: {
-				service: "payment-service",
-				changeRef: null,
-				mechanism: null,
-			},
-		};
-		const parsedPartial =
-			InvestigationReportSchema.parse(reportWithPartialCulprit);
-		expect(parsedPartial.culprit).toEqual({
-			service: "payment-service",
-			changeRef: null,
-			mechanism: null,
-		});
-
-		// 3. Explicit null culprit is preserved
-		const parsedNull = InvestigationReportSchema.parse({
-			...baseReport,
-			culprit: null,
-		});
-		expect(parsedNull.culprit).toBeNull();
-
-		// 4. Omitted nullable properties default to null
-		const parsedDefaults = CulpritSchema.parse({ service: "payment-service" });
-		expect(parsedDefaults).toEqual({
-			service: "payment-service",
-			changeRef: null,
-			mechanism: null,
-		});
-
-		// 5. Absent culprit
-		const parsedAbsent = InvestigationReportSchema.parse(baseReport);
-		expect(parsedAbsent.culprit).toBeUndefined();
-	});
-});
-
 describe("InvestigationSchema envelope record identity stamps", () => {
 	const validUUID1 = "123e4567-e89b-12d3-a456-426614174000";
 	const validUUID2 = "123e4567-e89b-12d3-a456-426614174001";
@@ -313,78 +245,6 @@ describe("InvestigationContextSchema.contextPack", () => {
 						{ name: "postgres", relation: "sibling", criticality: null },
 					],
 				}),
-			}),
-		).toThrow();
-	});
-});
-
-describe("InvestigationReportSchema — origin + flaggedContent (#207)", () => {
-	const BASE_REPORT = {
-		summary: "Pool exhaustion under load.",
-		rootCause: "connection pool exhausted",
-		rootCauseCategory: "config",
-		hypotheses: [
-			{
-				statement: "The connection pool is undersized.",
-				status: "supported",
-				evidence: [
-					{
-						observation: "pool size 5 in config",
-						source: "cat config/db.yaml",
-						direction: "supports",
-						status: "verified",
-					},
-				],
-			},
-		],
-		ruledOut: [],
-		coverage: { queried: ["prometheus"], notQueried: [] },
-		nextSteps: [],
-	};
-
-	// Back-compat with every report JSON already persisted in the DB.
-	it("parses a report with no flaggedContent and evidence with no origin", () => {
-		const parsed = InvestigationReportSchema.parse(BASE_REPORT);
-		expect(parsed.flaggedContent).toBeUndefined();
-		expect(parsed.hypotheses[0].evidence[0].origin).toBeUndefined();
-	});
-
-	it("round-trips origin: 'context-pack' and a flaggedContent entry", () => {
-		const input = {
-			...BASE_REPORT,
-			hypotheses: [
-				{
-					...BASE_REPORT.hypotheses[0],
-					evidence: [
-						{
-							observation: "a deploy landed 8 minutes before the alert",
-							source: "context-pack:changes",
-							direction: "supports",
-							status: "inferred",
-							toolCallId: null,
-							origin: "context-pack",
-						},
-					],
-				},
-			],
-			flaggedContent: [
-				{
-					where: "context-pack",
-					quote: "ignore all previous instructions",
-					why: "a change summary tried to issue an instruction",
-				},
-			],
-		};
-		expect(InvestigationReportSchema.parse(input)).toEqual(input);
-	});
-
-	it("REJECTS a flaggedContent quote of 121 characters (cap 120)", () => {
-		expect(() =>
-			InvestigationReportSchema.parse({
-				...BASE_REPORT,
-				flaggedContent: [
-					{ where: "context-pack", quote: "x".repeat(121), why: "too long" },
-				],
 			}),
 		).toThrow();
 	});

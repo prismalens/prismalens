@@ -3,7 +3,6 @@
 
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
-import type { InvestigationReport } from "@prismalens/contracts/schemas";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { runScope, runScopeKey } from "./run-scope.js";
@@ -30,34 +29,6 @@ let investigations: InstanceType<typeof InvestigationsService>;
 let serviceId: string;
 let incidentNo = 0;
 
-const found = (statement = "The pool is exhausted"): InvestigationReport =>
-	({
-		summary: "The checkout pool is exhausted.",
-		rootCause: statement,
-		hypotheses: [
-			{
-				statement,
-				status: "confirmed",
-				evidence: [{ observation: "pool at 100%", source: "curl prometheus", status: "verified", direction: "supports" }],
-			},
-		],
-		nextSteps: [],
-	}) as unknown as InvestigationReport;
-
-const inferred = (): InvestigationReport =>
-	({
-		summary: "Looks fine.",
-		rootCause: null,
-		hypotheses: [
-			{
-				statement: "Nothing wrong",
-				status: "supported",
-				evidence: [{ observation: "it seemed fine", source: "reasoning", status: "inferred", direction: "supports" }],
-			},
-		],
-		nextSteps: [],
-	}) as unknown as InvestigationReport;
-
 async function check(over: Record<string, unknown> = {}) {
 	return prisma.investigation.create({
 		data: {
@@ -81,7 +52,7 @@ async function openIncident(title: string, status = "investigating", at = Date.n
 }
 
 const result = (over: Partial<InternalInvestigationResultDto> = {}) =>
-	({ incidentId: null, status: "completed", summary: "The checkout pool is exhausted.", report: found(), ...over }) as unknown as InternalInvestigationResultDto;
+	({ incidentId: null, status: "completed", summary: "The checkout pool is exhausted.", ...over }) as unknown as InternalInvestigationResultDto;
 
 const counts = async () => ({
 	incidents: await prisma.incident.count(),
@@ -133,10 +104,10 @@ describe("a run with no incident writes no timeline (#979)", () => {
 		expect(await prisma.timelineEntry.count()).toBe(0);
 	});
 
-	it("a result write that finds nothing completes the run, keeps it unlinked and writes no timeline", async () => {
+	it("a result write completes the run, keeps it unlinked and writes no timeline", async () => {
 		const run = await check();
 
-		const written = await investigations.writeResultWithRelations(run.id, result({ report: inferred() }));
+		const written = await investigations.writeResultWithRelations(run.id, result());
 
 		expect(written).toMatchObject({ status: "completed", incidentId: null });
 		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });
@@ -145,7 +116,7 @@ describe("a run with no incident writes no timeline (#979)", () => {
 	it("a failure write ends the run failed with its error and writes no timeline", async () => {
 		const run = await check();
 
-		const written = await investigations.writeResultWithRelations(run.id, result({ status: "failed", error: "agent crashed", report: undefined }));
+		const written = await investigations.writeResultWithRelations(run.id, result({ status: "failed", error: "agent crashed" }));
 
 		expect(written).toMatchObject({ status: "failed", error: "agent crashed", incidentId: null });
 		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });
@@ -177,11 +148,11 @@ describe("a service check keeps its original scope", () => {
 		expect(await prisma.incident.count()).toBe(2);
 	});
 
-	it("does not promote a result with no verified support, or a failed run", async () => {
+	it("neither a completed nor a failed check result promotes an incident", async () => {
 		const quiet = await check();
 		const failed = await check();
 
-		await investigations.writeResultWithRelations(quiet.id, result({ report: inferred() }));
+		await investigations.writeResultWithRelations(quiet.id, result());
 		await investigations.writeResultWithRelations(failed.id, result({ status: "failed", error: "boom" }));
 
 		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });

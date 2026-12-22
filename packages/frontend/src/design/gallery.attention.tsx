@@ -51,8 +51,6 @@ const thread = (
 	kind: "chat",
 	startedBy: null,
 	incident: null,
-	cause: null,
-	nextCommand: null,
 	answer: null,
 	error: null,
 	endReason: null,
@@ -82,10 +80,8 @@ const event = (
 });
 
 const INCIDENT = thread(1, "Checkout 502s after deploy", {
-	kind: "report",
 	incident: { id: uuid(90), number: 41, severity: "high" },
-	cause: "v2.14.1 cut the checkout DB pool from 50 to 5 connections.",
-	nextCommand: "kubectl set env deploy/checkout -n prod DB_POOL_SIZE=50",
+	answer: "v2.14.1 cut the checkout DB pool from 50 to 5 connections.",
 });
 const RESTART = thread(2, "Restart the checkout pods", {
 	startedBy: { id: uuid(1), title: INCIDENT.title },

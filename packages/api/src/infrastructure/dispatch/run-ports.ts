@@ -86,8 +86,6 @@ export interface RunPorts {
 		kind?: string | null;
 		/** Set once Stop was asked for; the run re-reads it to own its end (#673 w59). */
 		stopRequestedAt?: Date | string | null;
-		/** JSON InvestigationReport; a handoff carries it. */
-		report?: string | null;
 		/** JSON RunUsage; a compact turn records the context it started from (#1024). */
 		usage?: string | null;
 		/** JSON: each agent's own session in the thread (#1168). */

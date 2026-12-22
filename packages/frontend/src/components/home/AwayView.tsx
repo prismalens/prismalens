@@ -395,11 +395,7 @@ export function AwayCard({
 			statusWord={pending ? undefined : words?.word}
 			statusVocab="event"
 			detail={
-				pending
-					? showActions
-						? thread.cause
-						: pending.ask.title
-					: words?.detail
+				pending ? (showActions ? undefined : pending.ask.title) : words?.detail
 			}
 			footer={
 				entry ? (

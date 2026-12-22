@@ -99,7 +99,7 @@ describe("ReferencesService (#1024)", () => {
 		const svc = new ReferencesService(prisma() as never);
 		const { hits } = await svc.search({ q: "", trigger: "/", threadId: RUN, limit: 20 });
 		expect(hits.filter((h) => h.source === "app").map((h) => h.ref.label)).toEqual(
-			expect.arrayContaining(["/report", "/ask"]),
+			expect.arrayContaining(["/ask"]),
 		);
 		expect(hits.find((h) => h.source === "agent")).toMatchObject({
 			ref: { label: "/review" },

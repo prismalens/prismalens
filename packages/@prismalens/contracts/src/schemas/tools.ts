@@ -224,7 +224,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "Read one thread",
 		describe: withRules(
-			"One thread pl_thread_list returned, by id. A completed chat gives its last assistant answer with agent, model, branch, sequence and truncation flag, or null when the turn ended without text or `eventsLost` reports gaps in the transcript. A completed investigation gives its report: summary, root cause, hypotheses with status, next steps and culprit. A failed or stopped one gives its status, error and last 20 agent-step texts; a running one gives only its status. Readable: threads on this run's incident, project or services, its starter, the threads it started, and any thread it has messaged or heard from. Use it to see what a thread found; `afterSeq` and `limit` page a completed chat's or linked thread's steps, and `page.nextSeq` is the next `afterSeq`.",
+			"One thread pl_thread_list returned, by id. A completed chat gives its last assistant answer with agent, model, branch, sequence and truncation flag, or null when the turn ended without text or `eventsLost` reports gaps in the transcript. A failed or stopped one gives its status, error and last 20 agent-step texts; a running one gives only its status. Readable: threads on this run's incident, project or services, its starter, the threads it started, and any thread it has messaged or heard from. Use it to see what a thread found; `afterSeq` and `limit` page a completed chat's or linked thread's steps, and `page.nextSeq` is the next `afterSeq`.",
 			"this run itself.",
 		),
 	}),
