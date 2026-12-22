@@ -117,7 +117,10 @@ import {
 	activeTurns,
 	finishRevert,
 } from "../../modules/investigations/turn-revert.js";
-import { snapshotTurn } from "../../modules/investigations/worktree-scopes.js";
+import {
+	snapshotTurn,
+	warmSnapshots,
+} from "../../modules/investigations/worktree-scopes.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
@@ -261,6 +264,19 @@ export interface JobContext {
 	id: string;
 	investigationId: string;
 	attempts: number;
+}
+
+/** Fills cold snapshot indexes until the returned call: git left in a worktree blocks its release on Windows. */
+function warmWhileRunning(
+	ws: RunWorkspace | null,
+	runId: string,
+): () => Promise<void> {
+	const stop = new AbortController();
+	const warming = warmSnapshots(ws, runId, stop.signal);
+	return () => {
+		stop.abort();
+		return warming;
+	};
 }
 
 export default async function runInvestigationJob(
@@ -456,6 +472,7 @@ async function runJobInternal(
 			});
 		const usage = usageWriter(ports, runId);
 		const shared = await sharedOf(ports, selection.harness, workspace.cwd);
+		const warmed = warmWhileRunning(toRunWorkspace(workspace), runId);
 		const outcome = await conductRun(
 			{
 				runId,
@@ -522,7 +539,7 @@ async function runJobInternal(
 				onSession: (s) => keepSession(ports, runId, harness, s),
 			},
 			{ sink, store },
-		);
+		).finally(warmed);
 		await usage.flush();
 		await io.streamDone();
 
@@ -1092,6 +1109,7 @@ async function runFollowUp(
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
 		const shared = await sharedOf(ports, harness, workspace.cwd, id);
+		const warmed = warmWhileRunning(toRunWorkspace(workspace), id);
 		const outcome = await conductRun(
 			{
 				runId: id,
@@ -1367,7 +1385,7 @@ async function runFollowUp(
 				},
 				store,
 			},
-		);
+		).finally(warmed);
 		await usage.flush();
 		await io.streamDone();
 		end =
