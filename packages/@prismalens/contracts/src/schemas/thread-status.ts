@@ -8,9 +8,9 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { THREAD_STATUSES } from "./thread-status-values.js";
+import { HOST_STOPS, THREAD_STATUSES } from "./thread-status-values.js";
 
-export { THREAD_STATUSES };
+export { HOST_STOPS, THREAD_STATUSES };
 
 import { DateStringSchema } from "./common.js";
 import type { InterruptCause, TurnCut } from "./investigation.js";
@@ -32,8 +32,6 @@ export function bucketOf(
 	return s === "working" ? "working" : s === "waiting" ? "waiting" : "done";
 }
 
-/** Host conditions that stop a thread before its agent starts; each reads Blocked (#1101). */
-export const HOST_STOPS = ["disk_full", "folder_gone", "repo_failed"] as const;
 export const HostStopSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(HOST_STOPS),
 );
