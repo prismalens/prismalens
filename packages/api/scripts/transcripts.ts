@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { homeTree } from "@prismalens/config";
+import { HARNESS_IDS } from "@prismalens/config/harness";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { runMigrations } from "@prismalens/database/migrator";
 import {
@@ -32,12 +33,9 @@ import { comparable, recordingEvents } from "./transcript-events.js";
 const SEED = "transcripts";
 const threadId = (id: string) => seedId(SEED, id);
 const date = (s: string | null | undefined) => (s ? new Date(s) : null);
-/** The source's agent names that match one of ours; any other thread reads as Claude Code's. */
-const AGENTS: Record<string, string> = {
-	claudeAgent: "claude-code",
-	codex: "codex",
-	opencode: "opencode",
-};
+/** Our agent whose maker the source's name starts with, or null: the thread then names no agent. */
+const agentOf = (name: string | null | undefined) =>
+	HARNESS_IDS.find((id) => name?.startsWith(id.split("-")[0] ?? id)) ?? null;
 
 /** Refuses the home a person's own PrismaLens uses: an import clears and writes threads. */
 export function assertScratch(home: string | undefined): void {
@@ -79,7 +77,7 @@ async function writeThread(
 			...(failed ? { error: failed } : {}),
 			title: meta.title,
 			titleSetBy: "agent",
-			harness: AGENTS[meta.providerInstanceId] ?? "claude-code",
+			harness: agentOf(meta.providerInstanceId),
 			model: meta.modelSelection?.model ?? null,
 			accessLevel: "full",
 			triggerType: "manual",

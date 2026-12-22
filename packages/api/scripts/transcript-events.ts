@@ -35,7 +35,7 @@ const TRANSCRIPT = [
 ];
 
 /** The options the fake agent offers with a recorded ask. */
-const OPTIONS = [
+const OPTIONS: Parameters<AcpAdapter["permissionAsk"]>[5] = [
 	{ optionId: "allow", name: "Allow", kind: "allow_once" },
 	{ optionId: "reject", name: "Reject", kind: "reject_once" },
 ];
@@ -79,7 +79,7 @@ export function recordingEvents(
 						null,
 						false,
 						f.on,
-						OPTIONS as never,
+						OPTIONS,
 					),
 				);
 				now += f.ask.waitMs;
