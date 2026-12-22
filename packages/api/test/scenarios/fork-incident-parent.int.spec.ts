@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 
