@@ -35,3 +35,13 @@ it("factory reset removes an instance folder without a database row", async () =
 	await pl.api("/settings/danger/factory-reset", { method: "POST", body: { confirmation: "FACTORY RESET" } });
 	expect(existsSync(folder)).toBe(false);
 });
+
+it("factory reset erases stored services and the schedules saved on them", async () => {
+	const prisma = await pl.prisma();
+	const service = await prisma.$transaction((tx) => tx.service.create({ data: { name: "legacy-service" } }));
+	await prisma.schedule.create({
+		data: { name: "Legacy", serviceId: service.id, brief: "Old brief", recurrence: "{}", harness: "claude-code", bindingsHash: "old" },
+	});
+	await pl.api("/settings/danger/factory-reset", { method: "POST", body: { confirmation: "FACTORY RESET" } });
+	expect(await prisma.$transaction(async (tx) => [await tx.service.count(), await tx.schedule.count()])).toEqual([0, 0]);
+});

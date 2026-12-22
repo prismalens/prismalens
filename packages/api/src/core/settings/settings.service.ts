@@ -170,6 +170,8 @@ export class SettingsService {
 			await tx.incident.deleteMany({});
 			await tx.alert.deleteMany({});
 			await tx.event.deleteMany({});
+			// Cascades to service-only schedules and service links until the final migration drops them.
+			await tx.service.deleteMany({});
 			// Integrations
 			await tx.connection.deleteMany({});
 			// Registered integrations hold encrypted OAuth client secrets.
