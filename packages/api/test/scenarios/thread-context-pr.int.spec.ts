@@ -58,21 +58,14 @@ beforeAll(async () => {
 	git("remote", "add", "origin", "https://github.com/cli/cli.git");
 	git("add", ".");
 	git("commit", "-q", "-m", "init");
-	const service = await pl.api<{ id: string }>("/services", {
+	const project = await pl.api<{ id: string }>("/repositories/source", {
 		method: "POST",
-		body: { name: "cli" },
-	});
-	await pl.api("/repositories/source", {
-		method: "POST",
-		body: { serviceId: service.id, source: repo },
-	});
-	const link = await (await pl.prisma()).serviceRepository.findFirstOrThrow({
-		where: { serviceId: service.id },
+		body: { source: repo },
 	});
 	const started = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
 		body: {
-			subject: { kind: "project", repositoryId: link.repositoryId },
+			subject: { kind: "project", repositoryId: project.id },
 			text: "fake-session:pr Fix the alias command",
 		},
 	});

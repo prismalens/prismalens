@@ -20,12 +20,12 @@ const finished = (run?: { status: string } | null) =>
 	!!run && !["pending", "running"].includes(run.status);
 
 describe("Walk #979: scheduled checks run end to end", () => {
-	it("Given a service with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
-		const service = await pl.serviceWithRepo("books");
+	it("Given a project, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
+		const project = await pl.projectWithRepo("books");
 
 		const input: ScheduleInput = {
 			name: "Books health check",
-			serviceId: service.id,
+			serviceId: null,
 			runbook: null,
 			brief: "Check books API health and recent commit log",
 			recurrence: {
@@ -38,7 +38,7 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			effort: null,
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
-			repositoryId: null,
+			repositoryId: project.id,
 			accessLevel: null,
 			whenAsks: "decide",
 		};

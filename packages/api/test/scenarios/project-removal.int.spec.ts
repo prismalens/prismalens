@@ -122,16 +122,6 @@ describe("Remove a project (spec-project-removal row 1)", () => {
 			const statuses = (await (await pl.prisma()).investigation.findMany({ where: { repositoryId: p.id }, orderBy: { title: "asc" } })).map((t) => t.status);
 			expect(statuses).toEqual(["running", "pending", "completed"]);
 		});
-
-		it("refuses a project linked to a service with 409 and leaves it shown", async () => {
-			const service = await pl.serviceWithRepo(`linked-${++seq}`);
-			const prisma = await pl.prisma();
-			const link = await prisma.serviceRepository.findFirstOrThrow({ where: { serviceId: service.id } });
-			const r = await refused(remove(link.repositoryId));
-			expect(r.status).toBe(409);
-			expect(r.body.message).toBe("This project is linked to a service. Unlink it from the service first.");
-			expect(await removedAt(link.repositoryId)).toBeNull();
-		});
 	});
 
 	describe("stopping what runs", () => {
