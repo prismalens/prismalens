@@ -247,7 +247,10 @@ export async function playTurn(turn, opts) {
 	say("playing");
 	while (frame < turn.frames.length) {
 		const f = /** @type {Frame} */ (turn.frames[frame]);
-		const gap = f.at - (frame > 0 ? (turn.frames[frame - 1]?.at ?? 0) : 0);
+		const last = frame > 0 ? turn.frames[frame - 1] : undefined;
+		// Whoever answered a request already took its wait.
+		const answered = (last?.ask ?? last?.elicit)?.waitMs ?? 0;
+		const gap = Math.max(0, f.at - (last?.at ?? 0) - answered);
 		if (!(await wait(gap))) {
 			say("done");
 			return "cancelled";

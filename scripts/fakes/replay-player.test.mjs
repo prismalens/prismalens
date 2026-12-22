@@ -253,3 +253,36 @@ test("a stopped turn reports stopping and waits for the cancel, a failed one res
 	assert.equal(stopped.clock >= 800 && stopped.clock <= 820, true);
 	assert.deepStrictEqual(failed.result, end);
 });
+
+test("the wait after a request leaves out the time its answer took, never below zero", async () => {
+	const requests = {
+		ask: { toolCall: {}, answer: "approve", waitMs: 14_000 },
+		elicit: { message: "?", requestedSchema: {}, answer: null, waitMs: 14_000 },
+	};
+	const times = async (field, next, { from, ...control } = {}) => {
+		const frames = [
+			{ at: 6000, [field]: requests[field] },
+			chunk(next, "a"),
+			chunk(next + 3000, "b"),
+		];
+		const run = await play(turn(frames), { from, control: () => control });
+		return run.times;
+	};
+	const all = async (field) => ({
+		normal: await times(field, 25_000),
+		double: await times(field, 25_000, { speed: 2 }),
+		capped: await times(field, 25_000, { maxGapMs: 4000 }),
+		longer: await times(field, 12_000),
+		resumed: await times(field, 25_000, { from: 1 }),
+	});
+	const expected = {
+		normal: [6000, 11_000, 14_000],
+		double: [3000, 5500, 7000],
+		capped: [4000, 8000, 11_000],
+		longer: [6000, 6000, 9000],
+		resumed: [5000, 8000],
+	};
+
+	assert.deepStrictEqual(await all("ask"), expected);
+	assert.deepStrictEqual(await all("elicit"), expected);
+});
