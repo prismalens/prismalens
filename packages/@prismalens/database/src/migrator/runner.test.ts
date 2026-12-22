@@ -13,8 +13,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { backupsNewestFirst } from "@prismalens/config";
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
 import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
@@ -302,6 +303,23 @@ describe("runMigrations — partially migrated database", () => {
 		backup.close();
 		expect(cols).toEqual(["id", "name"]);
 		expect(preserved.name).toBe("spinner");
+	});
+
+	it("names a backup only once it is whole, and clears one cut short by the run before", async () => {
+		const file = dbFile();
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		const next = lineage([BASE, ADD_COLOUR]);
+		const cutShort = vi.spyOn(Database.prototype, "backup").mockImplementation(async (to: string) => {
+			writeFileSync(to, "half a data");
+			throw new Error("killed");
+		});
+		await expect(runMigrations({ databaseFile: file, migrationsDir: next })).rejects.toThrow("killed");
+		cutShort.mockRestore();
+		expect(backupsNewestFirst(join(scratch, "backups"))).toEqual([]);
+		expect(backupsIn(scratch)).toHaveLength(1);
+
+		const result = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(backupsIn(scratch).map((name) => join(scratch, "backups", name))).toEqual([result.backupFile]);
 	});
 });
 

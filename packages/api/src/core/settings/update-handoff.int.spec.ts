@@ -2,7 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { openHome } from "@prismalens/config";
+import { openHome, serviceUnitPath, WORKSPACE_LOCK_FILE } from "@prismalens/config";
+import { completePendingRestore } from "@prismalens/database/migrator";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,9 +11,9 @@ import {
 	type HandoffConfig,
 	type HandoffDeps,
 	readHandoffResult,
-	restoreBackup,
 	runHandoff,
 	spawnLauncher,
+	stageBackup,
 	switchWrappers,
 } from "./update-handoff.js";
 
@@ -50,6 +51,16 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+/** A launched version that exits when it is told to. */
+function stoppable(exited = false) {
+	return {
+		exited: () => exited,
+		kill: () => {
+			exited = true;
+		},
+	};
+}
+
 function deps(health: (n: number) => string | null, exits = false) {
 	let clock = 0;
 	let calls = 0;
@@ -64,7 +75,7 @@ function deps(health: (n: number) => string | null, exits = false) {
 		now: () => clock,
 		launch: (dir) => {
 			launched.push(dir);
-			return { exited: () => exits, kill: vi.fn() };
+			return stoppable(exits);
 		},
 		run: (argv) => {
 			ran.push(argv);
@@ -106,7 +117,7 @@ describe("runHandoff", () => {
 		const launch = vi.fn((dir: string) => {
 			launched.push(dir);
 			if (dir.endsWith("0.6.0")) throw new Error("spawn EACCES");
-			return { exited: () => false, kill: vi.fn() };
+			return stoppable();
 		});
 		const result = await runHandoff(cfg, { ...d, health, launch });
 		expect(result.result).toBe("failed");
@@ -120,7 +131,7 @@ describe("runHandoff", () => {
 		const { d } = deps(() => null);
 		const launch = vi.fn((dir: string) => {
 			if (dir.endsWith("0.5.1")) throw new Error("spawn EPERM");
-			return { exited: () => false, kill: vi.fn() };
+			return stoppable();
 		});
 		const result = await runHandoff(cfg, { ...d, launch });
 		expect(result.result).toBe("failed");
@@ -147,10 +158,101 @@ describe("runHandoff", () => {
 		]);
 	});
 
-	it("under launchd it kicks the agent", async () => {
+	it("under launchd it unloads the agent, which KeepAlive would restart, and loads it again after the rollback", async () => {
 		const { d, ran } = deps(() => null);
-		await runHandoff({ ...cfg, mode: "launchd" }, d);
-		expect(ran).toEqual([["launchctl", "kickstart", "-k", "gui/501/io.prismalens.server"]]);
+		await runHandoff({ ...cfg, mode: "launchd", platform: "darwin" }, d);
+		expect(ran).toEqual([
+			["launchctl", "bootout", "gui/501/io.prismalens.server"],
+			["launchctl", "bootstrap", "gui/501", serviceUnitPath("darwin")],
+			["launchctl", "kickstart", "gui/501/io.prismalens.server"],
+		]);
+	});
+
+	/** The new version, as a live process that holds the workspace: this test's parent. */
+	const holdWorkspace = () => {
+		mkdirSync(join(cfg.workspaceDir, "run"), { recursive: true });
+		const lock = join(cfg.workspaceDir, WORKSPACE_LOCK_FILE);
+		writeFileSync(lock, JSON.stringify({ pid: process.ppid, port: 3999, startedAt: "2026-01-01T00:00:00.000Z" }));
+		return lock;
+	};
+
+	it("leaves the database and the new version in place, and starts nothing, when the new version never lets go", async () => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		holdWorkspace();
+		const { d, launched } = deps(() => null);
+		const kill = vi.fn();
+		const result = await runHandoff(cfg, {
+			...d,
+			launch: (dir) => {
+				d.launch(dir, cfg);
+				return { exited: () => false, kill };
+			},
+		});
+		expect(result.result).toBe("failed");
+		expect(result.reason).toContain(
+			`; Another PrismaLens process (pid ${process.ppid}, port 3999`,
+		);
+		expect(result.reason).toMatch(/; the database and 0\.6\.0 were left in place$/);
+		expect(kill.mock.calls).toEqual([["SIGTERM"], ["SIGKILL"]]);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0")]);
+		expect(readHandoffResult(cfg.workspaceDir)?.reason).toBe(result.reason);
+	});
+
+	it("restores once a new version that ignored the first stop is killed", async () => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		const lock = holdWorkspace();
+		const { d } = deps(() => null);
+		const result = await runHandoff(cfg, {
+			...d,
+			launch: () => ({
+				exited: () => !existsSync(lock) || JSON.parse(readFileSync(lock, "utf8")).pid === process.pid,
+				kill: (signal) => signal === "SIGKILL" && rmSync(lock),
+			}),
+		});
+		expect(result.reason).toContain("database restored from prismalens.a-b.2000.db");
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("before 0.6.0");
+		expect(existsSync(lock)).toBe(false);
+	});
+
+	it("keeps the workspace until a new version that was still loading has exited, then starts the previous one", async () => {
+		const { d } = deps(() => null);
+		const lock = join(cfg.workspaceDir, WORKSPACE_LOCK_FILE);
+		let stoppedAt = 0;
+		const exited = () => stoppedAt > 0 && d.now() >= stoppedAt + 4_000;
+		const heldWhileStopping: boolean[] = [];
+		const previousStartedAfterExit: boolean[] = [];
+		await runHandoff(cfg, {
+			...d,
+			sleep: async (ms) => {
+				await d.sleep(ms);
+				if (stoppedAt > 0) heldWhileStopping.push(existsSync(lock));
+			},
+			launch: (dir) => {
+				if (dir.endsWith("0.5.1")) previousStartedAfterExit.push(exited());
+				return {
+					exited,
+					kill: () => {
+						stoppedAt = d.now();
+					},
+				};
+			},
+		});
+		expect(previousStartedAfterExit).toEqual([true]);
+		expect(new Set(heldWhileStopping)).toEqual(new Set([true]));
+		expect(existsSync(lock)).toBe(false);
+	});
+
+	it("starts the new version again when the backup can't be copied, since only it can open the database", async () => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		mkdirSync(join(cfg.workspaceDir, "data", "prismalens.db.restore.tmp", "in the way"), { recursive: true });
+		const { d, launched } = deps(() => null);
+		const result = await runHandoff(cfg, d);
+		expect(result.reason).toMatch(/; the database and 0\.6\.0 were left in place$/);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain(join(cfg.runtimeRoot, "0.6.0", "bin"));
+		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.6.0")]);
 	});
 
 	it("under the Windows task it stops, then starts it after a rollback, and records a failed start", async () => {
@@ -210,7 +312,7 @@ describe("runHandoff log rotation (#1487)", () => {
 			...d,
 			launch: () => {
 				atLaunch.push({ logExists: existsSync(cfg.logPath), rotated: size(`${cfg.logPath}.1`) });
-				return { exited: () => false, kill: vi.fn() };
+				return stoppable();
 			},
 		});
 		expect(atLaunch).toEqual([{ logExists: false, rotated: CAP + 1 }]);
@@ -238,20 +340,22 @@ describe("switchWrappers", () => {
 	});
 });
 
-describe("restoreBackup", () => {
-	it("restores the newest eligible backup and removes SQLite sidecars", () => {
+describe("stageBackup", () => {
+	it("restores the newest eligible backup and removes SQLite sidecars", async () => {
 		const data = join(cfg.workspaceDir, "data");
 		writeFileSync(join(data, "backups", "prismalens.20260301_z-20260401_y.1000.db"), "older");
 		writeFileSync(join(data, "backups", "prismalens.20260101_a-20260201_b.2000.db"), "newer");
 		writeFileSync(join(data, "prismalens.db-wal"), "wal");
 		writeFileSync(join(data, "prismalens.db-shm"), "shm");
-		expect(restoreBackup(cfg.workspaceDir, 1000)).toBe("prismalens.20260101_a-20260201_b.2000.db");
+		expect(await stageBackup(cfg.workspaceDir, 1000)).toBe("prismalens.20260101_a-20260201_b.2000.db");
+		expect(await completePendingRestore(join(data, "prismalens.db"))).toBe(true);
 		expect(readFileSync(join(data, "prismalens.db"), "utf8")).toBe("newer");
 		expect(existsSync(join(data, "prismalens.db-wal"))).toBe(false);
 		expect(existsSync(join(data, "prismalens.db-shm"))).toBe(false);
 	});
-	it("restores nothing when no backup is newer than the install", () => {
-		expect(restoreBackup(cfg.workspaceDir, 1_000)).toBeNull();
+	it("stages nothing when no backup is newer than the install", async () => {
+		expect(await stageBackup(cfg.workspaceDir, 1_000)).toBeNull();
+		expect(await completePendingRestore(join(cfg.workspaceDir, "data", "prismalens.db"))).toBe(false);
 	});
 });
 
