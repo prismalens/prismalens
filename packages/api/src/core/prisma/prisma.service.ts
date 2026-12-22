@@ -109,10 +109,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.user;
 	}
 
-	get alert() {
-		return db.alert;
-	}
-
 	get composerDraft() {
 		return db.composerDraft;
 	}
@@ -236,8 +232,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
 	get treeAllowance() {
 		return db.treeAllowance;
-	}
-
 	}
 
 	get integration() {

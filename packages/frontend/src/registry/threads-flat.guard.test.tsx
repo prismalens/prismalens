@@ -92,7 +92,6 @@ const threads = [
 ];
 const units: ThreadUnit[] = threads.map((t) => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 }));
 const model = threadList(units);

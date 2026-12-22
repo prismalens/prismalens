@@ -320,7 +320,7 @@ describe("live channel and election (#1181)", () => {
 		await vi.advanceTimersByTimeAsync(1000);
 
 		// Leader relays a frame
-		const frameChange: LiveChange = { cursor: "ep.1", topics: ["incidents"] };
+		const frameChange: LiveChange = { cursor: "ep.1", topics: ["schedules"] };
 		chLeader.relay({ kind: "frame", change: frameChange });
 		await vi.advanceTimersByTimeAsync(10);
 		expect(followed).toContainEqual({ kind: "frame", change: frameChange });

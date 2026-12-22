@@ -77,7 +77,7 @@ test.describe("#1020 — pages, titles, schedules", () => {
 					status: 200,
 					contentType: "application/json",
 					body: JSON.stringify({
-						units: [{ section: "active", incident: null, threads: [row] }],
+						units: [{ section: "active", threads: [row] }],
 						nextCursor: null,
 						counts: { needs: 0, active: 1, settled: 0 },
 					}),

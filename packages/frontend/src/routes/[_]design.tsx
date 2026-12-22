@@ -83,7 +83,6 @@ const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 const threadRow = (title: string, scheduled = false): ThreadRow =>
 	unitRow({
 		section: "active",
-		incident: null,
 		threads: [
 			{
 				id: `fixture-${title}`,

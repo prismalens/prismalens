@@ -86,7 +86,6 @@ describe("Home's what changed", () => {
 		readAt: null,
 		thread: {
 			id: threadId,
-			incident: null,
 			cause: null,
 			answer: null,
 			error: null,
