@@ -211,8 +211,13 @@ describe("SchedulesService (#979)", () => {
 			const saved = createHash("sha256").update(JSON.stringify({ subject: "project", repos: [ref] })).digest("hex");
 			await prisma.schedule.update({ where: { id: created.id }, data: { bindingsHash: saved } });
 			await s.evaluate(new Date("2026-07-07T09:00:05Z"));
-			expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["started"]);
+			const all = await ticks(created.id);
+			expect(all.map((t) => t.outcome)).toEqual(["started"]);
 			expect((await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } })).enabled).toBe(true);
+			const run = await prisma.investigation.findUniqueOrThrow({ where: { id: all[0]?.investigationId as string } });
+			expect(run).toMatchObject({ repositoryId: repo.id, scheduleId: created.id, kind: "chat", triggerType: "scheduled", title: "Morning check · 09:00" });
+			const job = await jobOf(all[0]?.investigationId);
+			expect(job.scheduled.repos).toEqual([expect.objectContaining({ url: repo.url, subPath: "apps/web" })]);
 		});
 
 		it("drops a saved service schedule's remembered asks on resume and on save, since it now runs on nothing", async () => {
