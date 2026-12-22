@@ -9,6 +9,7 @@ import { useOperator } from "@/hooks/use-operator";
 import { toast } from "@/hooks/use-toast";
 import { useThreadBatch } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
+import { useRead } from "@/lib/api/read";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { BATCH_DID, threadCount } from "@/lib/thread-batch-words";
 
@@ -67,16 +68,17 @@ export function useAlsoStop(startedBy: string) {
 			.mutateAsync({ action: "stop", filter: { startedBy } })
 			.catch(() => null);
 		if (!c?.threads) return;
+		// Pressing it closes the toast, so it runs once.
+		const stopThem = () =>
+			void apply
+				.mutateAsync({ batchId: c.batchId })
+				.then((r) => batchToast(r), refused);
 		toast({
 			title: `${threadCount(c.threads)} it started still ${c.threads === 1 ? "runs" : "run"}`,
 			action: (
 				<ToastAction
 					altText={`Also stop ${threadCount(c.threads)}`}
-					onClick={() =>
-						void apply
-							.mutateAsync({ batchId: c.batchId })
-							.then((r) => batchToast(r), refused)
-					}
+					onClick={stopThem}
 					data-testid="also-stop"
 				>
 					Also stop {c.threads}
@@ -89,14 +91,18 @@ export function useAlsoStop(startedBy: string) {
 /** An agent's bulk change gets the person's Undo too, wherever they are in the app. */
 export function AgentBatchToasts() {
 	const signedIn = useOperator().via !== null;
-	const { data } = useQuery({
-		...orpc.threads.undoableBatches.queryOptions({ input: {} }),
-		enabled: signedIn,
-	});
+	const undoable = useRead(
+		"batches",
+		useQuery({
+			...orpc.threads.undoableBatches.queryOptions({ input: {} }),
+			enabled: signedIn,
+		}),
+	);
 	const batchToast = useBatchToast();
 	const shown = useRef(new Set<string>());
 	useEffect(() => {
-		for (const b of data?.batches ?? []) {
+		if (undoable.status !== "ready") return;
+		for (const b of undoable.data.batches) {
 			if (shown.current.has(b.batchId)) continue;
 			shown.current.add(b.batchId);
 			batchToast(b, "An agent changed threads: ");
