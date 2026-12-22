@@ -1,0 +1,32 @@
+{
+	"description": "A starter that answers at once; a message naming HOLD- is held until released.",
+	"agent": {
+		"name": "opencode",
+		"version": "1.18.30-fake"
+	},
+	"turns": [
+		[
+			{
+				"say": "Ready."
+			}
+		]
+	],
+	"followUp": [
+		{
+			"say": "Noted."
+		}
+	],
+	"followUpWhen": [
+		{
+			"match": "HOLD-",
+			"steps": [
+				{
+					"waitForRelease": true
+				},
+				{
+					"say": "Answered."
+				}
+			]
+		}
+	]
+}
