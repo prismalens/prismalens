@@ -131,6 +131,7 @@ export const PR_SUB_PAUSES = [
 	"rate_limited",
 	"provider_limit",
 	"ceiling",
+	"stopped",
 ] as const;
 export type PrSubPause = (typeof PR_SUB_PAUSES)[number];
 
