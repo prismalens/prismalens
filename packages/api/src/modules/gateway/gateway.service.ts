@@ -679,6 +679,8 @@ export class GatewayService {
 					: NO_TREE(),
 			rewind: async (runId, input) =>
 				this.treePort ? this.treePort.tree.rewind(runId, input) : NO_TREE(),
+			batch: async (runId, input) =>
+				this.treePort ? this.treePort.tree.batch(runId, input) : NO_TREE(),
 		},
 		proposals: {
 			propose: async (runId, change, why) =>
