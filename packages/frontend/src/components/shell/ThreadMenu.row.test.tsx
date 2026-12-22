@@ -182,10 +182,13 @@ describe("a row's menu offers Show in my threads", () => {
 		surface: "thread.row" | "thread.header",
 	) => {
 		await ids(t);
-		return surfaceEntries(surface, "context", ctx).flatMap((e) =>
-			"separator" in e || e.id !== "thread.promote"
-				? []
-				: [[e.label, !!e.checked]],
+		// The header declares only a "more" menu.
+		return surfaceEntries(
+			surface,
+			surface === "thread.row" ? "context" : "more",
+			ctx,
+		).flatMap((e) =>
+			"separator" in e || e.id !== "promote" ? [] : [[e.label, !!e.checked]],
 		);
 	};
 
