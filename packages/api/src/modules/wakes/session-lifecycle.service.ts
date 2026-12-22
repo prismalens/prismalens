@@ -1064,7 +1064,7 @@ export type WakeSeen = "delivered" | "queued" | "lost" | "missing";
 
 /**
  * How the record shows a wake's message, following the lines that carry it (#1179 D23):
- * delivered; queued, not yet delivered; lost with a run that ended unread; or never sent.
+ * delivered; queued, not yet delivered (the rest of a cut batch too); lost with a run that ended unread; or never sent.
  * An id a live or pending job names (`carried`) is queued: that job sends it.
  */
 export function seenAs(
@@ -1083,7 +1083,7 @@ export function seenAs(
 		if (e.messageId) ids.add(e.messageId);
 		if (e.kind === "operator_message") {
 			if (e.delivered) return "delivered";
-			seen = "lost";
+			seen = e.rest ? "queued" : "lost";
 		} else seen = "queued";
 	}
 	return [...ids].some((i) => carried.has(i)) ? "queued" : seen;

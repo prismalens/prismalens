@@ -85,6 +85,7 @@ import {
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ThreadFolder } from "./auto-review.js";
+import { type BatchPiece, batchPieces, joinPieces } from "./batch.js";
 import type { ElicitationAsk } from "./elicitation.js";
 import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
 import { type GatewayEntry, gatewayOffer } from "./gateway.js";
@@ -1677,13 +1678,13 @@ async function* sessionRun(
 	const openAsks = new Set<string>();
 	const openElicits = new Set<string>();
 	/** The messages the next prompt carries: recorded once it went out, or once it never will. */
-	let unsentRows: OperatorRow[] = [];
+	let unsentRows: ({ row: OperatorRow } & RowTurn)[] = [];
 	const settleRows = function* (sent: boolean): Generator<CanonicalEvent> {
 		const rows = unsentRows;
 		unsentRows = [];
-		for (const row of rows) {
-			if (sent) adapter.turnIsFor(row.messageId);
-			yield { ...row, delivered: sent };
+		for (const { row, settled, turnOf } of rows) {
+			if (sent) adapter.turnIsFor(turnOf ?? row.messageId);
+			if (settled?.(sent) ?? true) yield { ...row, delivered: sent };
 		}
 	};
 	const recordQueued = function* (): Generator<CanonicalEvent> {
@@ -2149,10 +2150,12 @@ async function* sessionRun(
 			for (const id of [e.messageId, ...(e.delivers ?? [])])
 				if (id && UUID.test(id) && !carried.includes(id)) carried.push(id);
 		};
-		/** Queues a message's row for the next turn, which records whether it was sent. */
-		const sending = (e: CanonicalEvent): void => {
+		/**
+		 * Queues a message's row for the next turn, which records whether it was sent.
+		 */
+		const sending = (e: CanonicalEvent, of: RowTurn = {}): void => {
 			if (e.kind !== "operator_message") return;
-			unsentRows.push(e);
+			unsentRows.push({ row: e, ...of });
 			carry(e);
 		};
 		const turn = async function* (
@@ -2319,52 +2322,6 @@ async function* sessionRun(
 			const before = frame.before ?? [];
 			const after = frame.after ?? [];
 			const wrap = frame.wrap ?? ((m: string) => m);
-			const parts = said.parts ?? [];
-			// A batch's command still runs as a command: the parts before it lead, those after follow.
-			if (parts.length > 1 && parts.some((p) => commandOf(p))) {
-				const headed = (held: MessagePart[]) =>
-					withSender(held.map((p) => p.text).join("\n\n"), {
-						text: "",
-						parts: held,
-					});
-				let held: MessagePart[] = [];
-				let first = true;
-				let r: TurnEnd = { stop: "end_turn" };
-				for (const [at, part] of parts.entries()) {
-					if (!commandOf(part)) {
-						held.push(part);
-						continue;
-					}
-					const last = at === parts.length - 1;
-					r = yield* say(
-						part,
-						last ? context : undefined,
-						first ? attachments : undefined,
-						{
-							before: [
-								...(first ? before : []),
-								...(held.length ? [headed(held)] : []),
-							],
-							after: last ? after : [],
-							...(first && frame.wrap ? { wrap: frame.wrap } : {}),
-							...(first && frame.beforeCommand
-								? { beforeCommand: frame.beforeCommand }
-								: {}),
-						},
-					);
-					held = [];
-					first = false;
-					if (!("stop" in r) || r.stop === "cancelled") return r;
-				}
-				if (!held.length) return r;
-				return yield* turn(
-					promptParts(
-						[withAddendum(headed(held), context), ...after].join("\n\n"),
-						undefined,
-						linkOpts(),
-					),
-				);
-			}
 			const command = commandOf(said);
 			if (!command)
 				return yield* turn(
@@ -2405,6 +2362,104 @@ async function* sessionRun(
 			}
 			frame.beforeCommand?.();
 			return yield* turn([{ type: "text", text: command }], true);
+		};
+
+		/**
+		 * A batch that holds a command: each command alone after the text before it, then the rest.
+		 * Each piece is recorded with its own turn, the last with the batch's ids; what a failed
+		 * turn left unsent is one undelivered record under those ids, so a resume sends only that.
+		 */
+		const sayBatch = async function* (
+			batch: BatchPiece,
+			pieces: BatchPiece[],
+			frame: {
+				before: string[];
+				after?: string[];
+				wrap?: (message: string) => string;
+				context: JobMessageContext | undefined;
+				/** Files of the messages in `before`. */
+				files?: JobAttachment[];
+				/** The batch's own id: each of its turns is for it, though only the last record carries it. */
+				turnOf: string | undefined;
+			},
+			record: (
+				piece: BatchPiece,
+				at: { first: boolean; last: boolean },
+			) => CanonicalEvent,
+		): AsyncGenerator<CanonicalEvent, TurnEnd> {
+			let r: TurnEnd = { stop: "end_turn" };
+			let sent = 0;
+			const send = (i: number) => {
+				const piece = pieces[i];
+				if (piece)
+					sending(
+						record(piece, { first: i === 0, last: i === pieces.length - 1 }),
+						{
+							turnOf: frame.turnOf,
+							settled: (went) => {
+								if (went) sent = i + 1;
+								return went;
+							},
+						},
+					);
+			};
+			const unsent = function* (): Generator<CanonicalEvent> {
+				yield* settleRows(false);
+				if (sent >= pieces.length) return;
+				const left = record(joinPieces(batch, pieces.slice(sent)), {
+					first: sent === 0,
+					last: true,
+				});
+				if (left.kind !== "operator_message") return;
+				yield {
+					...left,
+					delivered: false,
+					// A resume finds what is left by its id, so it always has one.
+					...(sent
+						? { rest: true, messageId: left.messageId ?? randomUUID() }
+						: {}),
+				};
+			};
+			try {
+				for (let i = 0; i < pieces.length; ) {
+					const lead = pieces[i];
+					if (!lead) break;
+					const first = i === 0;
+					const next = commandOf(lead) ? undefined : pieces[i + 1];
+					const said = next ?? lead;
+					const at = next ? i + 1 : i;
+					const command = !!commandOf(said);
+					if (next || !command) send(i);
+					const last = at === pieces.length - 1;
+					r = yield* say(
+						said,
+						last ? frame.context : undefined,
+						[
+							...(first ? (frame.files ?? []) : []),
+							...(next ? (lead.attachments ?? []) : []),
+							...(said.attachments ?? []),
+						],
+						{
+							before: [
+								...(first ? frame.before : []),
+								...(next
+									? [withSender(markPlaces(lead.text, lead.attachments), lead)]
+									: []),
+							],
+							after: last ? frame.after : [],
+							...(first && frame.wrap ? { wrap: frame.wrap } : {}),
+							...(command ? { beforeCommand: () => send(at) } : {}),
+						},
+					);
+					i = at + 1;
+					if (!("stop" in r) || r.stop === "cancelled") break;
+				}
+			} catch (e) {
+				yield* unsent();
+				throw e;
+			}
+			yield* unsent();
+			return r;
 		};
 
 		/** The agent's own compact command as a turn, between two boundary events (#1024). */
@@ -2457,10 +2512,10 @@ async function* sessionRun(
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			let r: TurnEnd = { stop: "end_turn" };
 			let held: SteerLine[] = [];
-			const record = (line: SteerLine) =>
+			const record = (line: SteerLine, now = line === nowLine) =>
 				adapter.operatorMessage(
 					line.text,
-					line === nowLine ? "now" : "queue",
+					now ? "now" : "queue",
 					false,
 					undefined,
 					refsOf(line.attachments),
@@ -2471,15 +2526,15 @@ async function* sessionRun(
 					undefined,
 					line,
 				);
+			const saidOf = (l: SteerLine) =>
+				withAddendum(
+					withSender(markPlaces(l.text, l.attachments), l),
+					l.context,
+				);
 			let commandSent = false;
 			const flush = async function* (command: SteerLine | null) {
 				for (const l of held) sending(record(l));
-				const said = held.map((l) =>
-					withAddendum(
-						withSender(markPlaces(l.text, l.attachments), l),
-						l.context,
-					),
-				);
+				const said = held.map(saidOf);
 				const files = [...held, ...(command ? [command] : [])].flatMap(
 					(l) => l.attachments ?? [],
 				);
@@ -2494,8 +2549,32 @@ async function* sessionRun(
 						})
 					: yield* turn(promptParts(said.join("\n\n"), files, linkOpts()));
 			};
+			const flushBatch = async function* (
+				line: SteerLine,
+				pieces: BatchPiece[],
+			) {
+				for (const l of held) sending(record(l));
+				const before = held.map(saidOf);
+				const files = held.flatMap((l) => l.attachments ?? []);
+				held = [];
+				return yield* sayBatch(
+					line,
+					pieces,
+					{ before, context: line.context, files, turnOf: line.id },
+					(piece, { last }) =>
+						record(
+							{
+								...piece,
+								origin: piece.origin ?? line.origin,
+								...(last ? { id: line.id, context: line.context } : {}),
+							},
+							line === nowLine,
+						),
+				);
+			};
 			for (const [at, line] of lines.entries()) {
-				if (!commandOf(line) && !line.parts?.some((p) => commandOf(p))) {
+				const pieces = batchPieces(line);
+				if (!commandOf(line) && !pieces) {
 					held.push(line);
 					continue;
 				}
@@ -2503,11 +2582,11 @@ async function* sessionRun(
 				// What a failed turn left unsent, the command included, stays queued for a later resume.
 				const unsent = function* (): Generator<CanonicalEvent> {
 					yield* settleRows(false);
-					if (!commandSent) yield record(line);
+					if (!commandSent && !pieces) yield record(line);
 					for (const rest of lines.slice(at + 1)) yield record(rest);
 				};
 				try {
-					r = yield* flush(line);
+					r = pieces ? yield* flushBatch(line, pieces) : yield* flush(line);
 				} catch (e) {
 					yield* unsent();
 					throw e;
@@ -2545,41 +2624,47 @@ async function* sessionRun(
 		if (compacted && ("error" in compacted || opts.resume?.compact?.only)) {
 			outcome = compacted;
 		} else if (opts.resume) {
-			const { text: line, mode, heads, attachments, kind, newer } = opts.resume;
-			const { context, delivers } = opts.resume;
-			const sender = opts.resume;
+			const { mode, heads, attachments, kind, newer } = opts.resume;
 			const handoff = fresh?.text ?? opts.resume.handoff;
 			const via = opts.resume.via;
-			const resumedRow = () =>
+			const pieces = batchPieces(opts.resume);
+			const resumeOf = opts.resume;
+			/** The run's first record says how it resumed; the batch's last carries its ids. */
+			const recordResumed = (
+				said: BatchPiece,
+				{ first, last } = { first: true, last: true },
+			) =>
 				adapter.operatorMessage(
-					line,
+					said.text,
 					mode,
 					false,
-					heads,
-					refsOf(attachments),
-					kind ?? "chat",
-					lineId,
-					opened(
-						fresh && via
-							? {
-									...via,
-									handoff: {
-										from: fresh.from,
-										carried: fresh.carried,
-										omitted: fresh.omitted,
-									},
-								}
-							: via,
-					),
-					context,
-					delivers,
-					sender,
+					first ? heads : undefined,
+					refsOf(said.attachments),
+					first ? (kind ?? "chat") : undefined,
+					last ? lineId : undefined,
+					first
+						? opened(
+								fresh && via
+									? {
+											...via,
+											handoff: {
+												from: fresh.from,
+												carried: fresh.carried,
+												omitted: fresh.omitted,
+											},
+										}
+									: via,
+							)
+						: undefined,
+					last ? resumeOf.context : undefined,
+					last ? resumeOf.delivers : undefined,
+					{ ...said, origin: said.origin ?? resumeOf.origin },
 				);
 			// A resumed command's row, its sequence included, and its receipt are its own turn's,
 			// never a lead prompt's before it.
-			let commandWaits = !!commandOf(opts.resume);
+			let commandWaits = !pieces && !!commandOf(resumeOf);
 			if (commandWaits) adapter.turnIsFor(lineId);
-			else sending(resumedRow());
+			else if (!pieces) sending(recordResumed(resumeOf));
 			const seed = (said: string) =>
 				buildChatPrompt(opts.context, `${handoff}\n\n${said}`, {
 					noNetwork,
@@ -2587,23 +2672,33 @@ async function* sessionRun(
 					modeName,
 				});
 			carrying = !!missed;
-			const sayResumed = say(opts.resume, opts.resume.context, attachments, {
+			const frame = {
 				before: [
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
 				],
 				after: newer ? [newerRunNote(newer)] : [],
 				...(handoff ? { wrap: seed } : {}),
-				beforeCommand: () => {
-					commandWaits = false;
-					sending(resumedRow());
-				},
-			});
+			};
+			const sayResumed = pieces
+				? sayBatch(
+						resumeOf,
+						pieces,
+						{ ...frame, context: resumeOf.context, turnOf: lineId },
+						recordResumed,
+					)
+				: say(resumeOf, resumeOf.context, attachments, {
+						...frame,
+						beforeCommand: () => {
+							commandWaits = false;
+							sending(recordResumed(resumeOf));
+						},
+					});
 			try {
 				outcome = yield* sayResumed;
 			} finally {
 				// The lead turn failed, so the command never had its own.
-				if (commandWaits) sending(resumedRow());
+				if (commandWaits) sending(recordResumed(resumeOf));
 			}
 			yield* settleRows(false);
 			carrying = false;
@@ -2711,6 +2806,11 @@ function drain(steer: SteerPort | undefined): SteerLine[] {
 }
 
 type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
+/** What a queued row's turn is for: `settled` hears if it was sent, and false from it leaves the row out. */
+interface RowTurn {
+	turnOf?: string;
+	settled?: (sent: boolean) => boolean;
+}
 
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =

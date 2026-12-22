@@ -147,8 +147,13 @@ export function interruptedTurn(
 	const delivered = new Set<string>();
 	let last: SaidMessage | null = null;
 	let lastIds: string[] = [];
+	/** The batch part whose turn was cut, with the rest of its batch recorded right after it. */
+	let cut: { part: SaidMessage; rest: string } | null = null;
 	for (const e of events)
-		if (e.kind === "operator_message" && e.delivered) {
+		if (e.kind === "operator_message" && e.rest && last && e.messageId)
+			cut = { part: last, rest: e.messageId };
+		else if (e.kind === "operator_message" && e.delivered) {
+			cut = null;
 			if (e.messageId) delivered.add(e.messageId);
 			for (const id of e.delivers ?? []) delivered.add(id);
 			if (!e.via?.restart && e.text.trim()) {
@@ -165,7 +170,6 @@ export function interruptedTurn(
 	const queued: Array<
 		SaidMessage & { messageId: string; delivers?: string[] }
 	> = [];
-	const seen = new Set<string>();
 	for (const e of events) {
 		const line =
 			e.kind === "message_queued"
@@ -176,24 +180,29 @@ export function interruptedTurn(
 						e.messageId
 					? { ...e, messageId: e.messageId }
 					: null;
-		if (!line || delivered.has(line.messageId) || seen.has(line.messageId))
-			continue;
-		seen.add(line.messageId);
-		queued.push(line);
+		if (!line || delivered.has(line.messageId)) continue;
+		// A batch that went out in part is recorded again, undelivered, with only what is left.
+		const at = queued.findIndex((q) => q.messageId === line.messageId);
+		if (at < 0) queued.push(line);
+		else if (e.kind === "operator_message") queued[at] = line;
 	}
 	// A queued resume line already holds the messages it names; sending them beside it would repeat them.
 	const carried = new Set(queued.flatMap((e) => e.delivers ?? []));
 	const waiting = queued.filter((e) => !carried.has(e.messageId));
-	if (waiting.length)
+	if (waiting.length) {
+		const said = waiting.flatMap((e): SaidMessage[] =>
+			cut && e.messageId === cut.rest ? [cut.part, e] : [e],
+		);
 		return {
-			text: waiting.map((e) => e.text).join("\n\n"),
-			parts: waiting.flatMap(partsOf),
+			text: said.map((e) => e.text).join("\n\n"),
+			parts: said.flatMap(partsOf),
 			delivers: [
 				...new Set(
 					waiting.flatMap((e) => [e.messageId, ...(e.delivers ?? [])]),
 				),
 			],
 		};
+	}
 	return last
 		? { text: last.text, parts: partsOf(last), delivers: [...new Set(lastIds)] }
 		: null;

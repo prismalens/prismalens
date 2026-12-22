@@ -1136,7 +1136,8 @@ export class ThreadTreeService
 	): Promise<void> {
 		const ids = new Set<string>();
 		for (const e of events) {
-			if (e.kind !== "operator_message") continue;
+			// The rest of a cut batch goes out with that thread's own resume.
+			if (e.kind !== "operator_message" || e.rest) continue;
 			for (const id of [e.messageId, ...(e.delivers ?? [])]) {
 				if (!id) continue;
 				if (e.delivered) {

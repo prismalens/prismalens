@@ -1067,6 +1067,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			references: z.array(ReferenceRefSchema).optional(),
 			/** The `message_queued` this delivers or gives up on; absent before #820. */
 			messageId: z.string().uuid().optional(),
+			/** Undelivered: what a failed turn left of a batch whose earlier parts went out. A resume sends it. */
+			rest: z.literal(true).optional(),
 			/** Other queued messages this one carries, as a resume after a limit does (#1024). */
 			delivers: z.array(z.string().uuid()).optional(),
 			/** A follow-up's first message: the agent, model and level that took it, and what a handoff carried. */

@@ -3057,6 +3057,16 @@ export class DispatchService
 					origin: { kind: "system" },
 					...(restart ? { restart: { ...restart, toolRan: true } } : {}),
 				};
+				if (refused.rest)
+					data.resume = {
+						...data.resume,
+						...(await this.saidAgain(
+							id,
+							[refused.rest],
+							[{ origin: { kind: "system" }, text: CONTINUE_TEXT }],
+						)),
+						...idsOf(refused.rest),
+					};
 			} else if (refused)
 				data.resume = await this.resendRefused(
 					id,
@@ -3267,6 +3277,10 @@ export class DispatchService
 				e.seq > after &&
 				e.seq < input.seq,
 		);
+		const rest = events.find(
+			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
+				e.kind === "operator_message" && !!e.rest && e.seq > input.seq,
+		);
 		const job = await this.prisma.job.findUnique({
 			where: { investigationId: id },
 			select: { claimedAt: true, payload: true },
@@ -3316,11 +3330,67 @@ export class DispatchService
 			events,
 			input,
 			carried,
+			rest,
 			later,
 			toolRan,
 			// Across its Resume chain: no prompt went out before this message.
 			first: !inputs.some((e) => e.seq < setAsideFrom),
 			setAsideFrom,
+		};
+	}
+
+	/** Recorded messages as one to send again, in order, after what `lead` says. */
+	private async saidAgain(
+		id: string,
+		said: Extract<CanonicalEvent, { kind: "operator_message" }>[],
+		lead: MessagePart[] = [],
+	): Promise<
+		Pick<
+			NonNullable<InvestigationJobData["resume"]>,
+			"text" | "origin" | "parts" | "attachments" | "context"
+		>
+	> {
+		// Each message with its own quote text after it, as the batch first went: one message's
+		// cap holds per message, never for the batch.
+		const contexts = await Promise.all(
+			said.map((m) =>
+				m.quotes?.length || m.references?.length
+					? this.composeContext?.(
+							{ quotes: m.quotes ?? [], references: m.references ?? [] },
+							id,
+						)
+					: undefined,
+			),
+		);
+		const alone = said.length === 1 && !lead.length;
+		const one = alone ? contexts[0] : undefined;
+		const files: JobAttachment[] = [];
+		const parts: MessagePart[] = [...lead];
+		let text = lead.map((p) => p.text).join("\n\n");
+		for (const [i, m] of said.entries()) {
+			if (text) text += "\n\n";
+			for (const a of m.attachments ?? [])
+				files.push({
+					...a,
+					path: join(attachmentsDir(), a.id),
+					...(a.at !== undefined ? { at: a.at + text.length } : {}),
+				});
+			const own = partsOf(m).map((p) => ({ ...p }));
+			const addendum = alone ? undefined : contexts[i]?.addendum;
+			const last = own.at(-1);
+			if (addendum && last) last.text += `\n\n${addendum}`;
+			text += own.map((p) => p.text).join("\n\n");
+			parts.push(...own);
+		}
+		const whole = batchOf(
+			parts,
+			parts.some((p) => p.origin.kind === "person") ? "person" : "system",
+		);
+		return {
+			text: whole.text,
+			...senderOf(whole),
+			...(files.length ? { attachments: files } : {}),
+			...(one ? { context: one } : {}),
 		};
 	}
 
@@ -3334,7 +3404,10 @@ export class DispatchService
 		refused: NonNullable<Awaited<ReturnType<DispatchService["refusedPrompt"]>>>,
 		original: InvestigationJobData,
 	): Promise<NonNullable<InvestigationJobData["resume"]>> {
-		const said = refused.carried.filter((m) => !systemWritten(m));
+		// A batch goes on from the part that was refused, whoever wrote it.
+		const said = refused.rest
+			? [...refused.carried, refused.rest]
+			: refused.carried.filter((m) => !systemWritten(m));
 		// The job's own message is not what went out: those fields would carry it again.
 		const {
 			messageId: _m,
@@ -3346,50 +3419,12 @@ export class DispatchService
 			asSent: _s,
 			...kept
 		} = resume;
-		if (said.length) {
-			// Each message with its own quote text after it, as the batch first went: one message's
-			// cap holds per message, never for the batch.
-			const contexts = await Promise.all(
-				said.map((m) =>
-					m.quotes?.length || m.references?.length
-						? this.composeContext?.(
-								{ quotes: m.quotes ?? [], references: m.references ?? [] },
-								id,
-							)
-						: undefined,
-				),
-			);
-			const one = said.length === 1 ? contexts[0] : undefined;
-			const files: JobAttachment[] = [];
-			const parts: MessagePart[] = [];
-			let text = "";
-			for (const [i, m] of said.entries()) {
-				if (text) text += "\n\n";
-				for (const a of m.attachments ?? [])
-					files.push({
-						...a,
-						path: join(attachmentsDir(), a.id),
-						...(a.at !== undefined ? { at: a.at + text.length } : {}),
-					});
-				const own = partsOf(m).map((p) => ({ ...p }));
-				const addendum = said.length > 1 ? contexts[i]?.addendum : undefined;
-				const last = own.at(-1);
-				if (addendum && last) last.text += `\n\n${addendum}`;
-				text += own.map((p) => p.text).join("\n\n");
-				parts.push(...own);
-			}
-			const whole = batchOf(
-				parts,
-				parts.some((p) => p.origin.kind === "person") ? "person" : "system",
-			);
+		if (said.length)
 			return {
 				...kept,
-				text: whole.text,
-				...senderOf(whole),
-				...(files.length ? { attachments: files } : {}),
-				...(one ? { context: one } : {}),
+				...(await this.saidAgain(id, said)),
+				...(refused.rest ? idsOf(refused.rest) : {}),
 			};
-		}
 		// A prompt PrismaLens wrote (a report repair, a command turn) goes again as stored.
 		const body = await this.investigationsService.turnInput(
 			id,
@@ -3723,3 +3758,9 @@ function switchedLogin(data: InvestigationJobData): string | null {
 		agentInstance: to.agentInstance,
 	});
 }
+
+/** The ids a batch's record carries: its own and the messages it holds. */
+const idsOf = (e: Extract<CanonicalEvent, { kind: "operator_message" }>) => ({
+	...(e.messageId ? { messageId: e.messageId } : {}),
+	...(e.delivers?.length ? { delivers: e.delivers } : {}),
+});
