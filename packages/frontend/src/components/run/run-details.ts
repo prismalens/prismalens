@@ -144,14 +144,11 @@ function codeRows(inv: InvestigationWithRelations): DetailRow[] {
 					? `Cloned without a credential (${shortCredential(c)}) from ${r.url}.`
 					: `Cloned with ${c.label} from ${r.url}.`
 				: `From ${r.url}.`;
-			const maps = r.services.length
-				? ` Maps to ${r.services.join(", ")}.`
-				: "";
 			return {
 				label: r.name,
 				text: `${r.branch ?? "HEAD"} at ${r.head.slice(0, 7)}`,
 				mono: true,
-				sub: `${how}${maps}`,
+				sub: how,
 				// The next credential in the order was used; which and why stay in pl doctor (#848).
 				...(c?.fallbackFrom ? { flag: "Fell back" } : {}),
 			};

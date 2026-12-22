@@ -43,7 +43,7 @@ export function fixtureRepo(name: string, branch = "main"): string {
 
 /**
  * An empty workspace through Settings, Danger zone, Factory reset (it refuses while runs are live):
- * Reset data keeps services, and the stack's demo seed has some. The projects it leaves go too.
+ * The projects Reset data leaves go too.
  */
 export async function resetWorkspace(page: Page): Promise<void> {
 	await expect

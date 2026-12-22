@@ -304,7 +304,7 @@ describe("summarySections (#811 data mapping)", () => {
 		expect(out[2]?.rows[0]).toMatchObject({
 			label: "booklogr",
 			text: "main at a1b2c3d",
-			sub: "Cloned with machine git (gh, s) from https://github.com/x/booklogr. Maps to booklogr-api.",
+			sub: "Cloned with machine git (gh, s) from https://github.com/x/booklogr.",
 		});
 	});
 
