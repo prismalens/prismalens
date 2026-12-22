@@ -46,7 +46,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 	it("Given a variable name, Then only one shaped like an env var that PrismaLens does not set itself is taken", () => {
 		expect(secretNameRefusal("BOOKS_API_TOKEN")).toBeNull();
 		expect(secretNameRefusal("books token")).toMatch(/environment variable/);
-		for (const own of ["PATH", "HOME", "PRISMALENS_DB_URL", "GIT_ASKPASS", "GH_TOKEN"])
+		for (const own of ["PATH", "HOME", "PRISMALENS_DB_URL", "GIT_ASKPASS", "GH_TOKEN", "COPILOT_HOME", "OPENCODE_DB"])
 			expect(secretNameRefusal(own), own).toMatch(/PrismaLens sets itself/);
 	});
 

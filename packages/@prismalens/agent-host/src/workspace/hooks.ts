@@ -2,11 +2,16 @@
 // Copyright 2026 Sumit Patel
 
 import { spawn } from "node:child_process";
-import { killProcessTree } from "../process.js";
+import type { Socket } from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
+import { killProcessTreeAndWait } from "../process.js";
 
 /** A setup is cancelled after this much silence; a teardown is cut off after this long (#925). */
 export const SETUP_SILENCE_MS = 5 * 60_000;
 export const TEARDOWN_CAP_MS = 60_000;
+
+/** How long output still in the pipes is read once the shell has exited. */
+const DRAIN_MS = 500;
 
 /** A user's shell command per OS family; the one for this platform runs. */
 export interface OsCommands {
@@ -31,7 +36,10 @@ export function commandFor(
 	return cmd?.trim() ? cmd : undefined;
 }
 
-/** Runs the user's own command in their shell; `silenceMs` restarts on each output chunk, `capMs` does not. */
+/**
+ * Runs the user's own command in their shell; `silenceMs` restarts on each output chunk, `capMs` does not.
+ * Settles on the shell's exit, not on `close`: a process it left in the background can hold stdout for ever.
+ */
 export function runHook(
 	command: string,
 	opts: {
@@ -54,13 +62,10 @@ export function runHook(
 		});
 		let output = "";
 		let status: HookStatus | null = null;
-		const stop = (why: HookStatus) => {
-			status ??= why;
-			killProcessTree(child, "SIGKILL");
-		};
+		let ended = false;
 		let silence: NodeJS.Timeout | undefined;
 		const arm = () => {
-			if (!opts.silenceMs) return;
+			if (!opts.silenceMs || ended) return;
 			clearTimeout(silence);
 			silence = setTimeout(() => stop("silent"), opts.silenceMs);
 		};
@@ -77,22 +82,51 @@ export function runHook(
 		child.stderr.on("data", take);
 		arm();
 		const abort = () => stop("aborted");
-		opts.signal?.addEventListener("abort", abort, { once: true });
-		if (opts.signal?.aborted) abort();
-		const finish = (code: number | null) => {
+		const end = () => {
+			ended = true;
 			clearTimeout(silence);
 			clearTimeout(cap);
 			opts.signal?.removeEventListener("abort", abort);
+		};
+		const settle = (code: number | null) => {
+			end();
+			for (const pipe of [child.stdout, child.stderr]) {
+				// Still read, so a background process can go on writing, but no longer kept waiting for.
+				pipe.off("data", take);
+				pipe.resume();
+				(pipe as Socket).unref();
+			}
 			resolve({
 				status: status ?? (code === 0 ? "ok" : "failed"),
 				exitCode: code,
 				output,
 			});
 		};
+		const closed = new Promise<void>((done) =>
+			child.once("close", () => done()),
+		);
+		const drain = async (code: number | null) => {
+			await Promise.race([closed, delay(DRAIN_MS)]);
+			settle(code);
+		};
+		function stop(why: HookStatus) {
+			if (ended) return;
+			status = why;
+			end();
+			void killProcessTreeAndWait(child, "SIGKILL").then(() =>
+				drain(child.exitCode),
+			);
+		}
 		child.once("error", (err) => {
 			output += err.message;
-			finish(null);
+			settle(null);
 		});
-		child.once("close", finish);
+		child.once("exit", (code) => {
+			if (ended) return;
+			end();
+			void drain(code);
+		});
+		opts.signal?.addEventListener("abort", abort, { once: true });
+		if (opts.signal?.aborted) abort();
 	});
 }

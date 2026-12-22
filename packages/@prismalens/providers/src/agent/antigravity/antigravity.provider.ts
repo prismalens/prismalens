@@ -101,6 +101,5 @@ export const antigravity = defineAgent({
 		},
 		loginHint:
 			"Google sign-in, which Antigravity opens in your browser on its first check, or `GEMINI_API_KEY` in env",
-		loginEnvKeys: ["GEMINI_HOME"],
 	},
 });

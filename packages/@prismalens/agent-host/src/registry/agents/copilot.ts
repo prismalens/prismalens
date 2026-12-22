@@ -26,6 +26,7 @@ export const copilot = {
 	// 1.0.114 session/new offers no `model` option; COPILOT_MODEL in the user's env still applies.
 	modelVia: "unsupported",
 	configDir: { envKey: "COPILOT_HOME", shownDefault: "~/.copilot" },
+	loginEnvKeys: ["COPILOT_HOME"],
 	facts: probed({
 		loadSession: true,
 		images: true,
