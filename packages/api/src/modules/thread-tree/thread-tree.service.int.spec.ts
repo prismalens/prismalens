@@ -318,7 +318,7 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: root.id } })).rootId).toBeNull();
 		expect((await events(root.id)).map((e) => e.kind)).toEqual(["thread_started"]);
 		expect(starts[0]?.input.text).toBe(
-			`Started by root (/threads/${root.id}). If the brief asks you to report back, message it with pl_thread_send. Nothing is sent on your behalf.\n\nFind why the db pool is exhausted; return the cause.`,
+			`Started by root (/threads/${root.id}). When you finish, your closing message goes to it by itself. Use pl_thread_send only for what it needs sooner.\n\nFind why the db pool is exhausted; return the cause.`,
 		);
 	});
 	it("Given the same requestId twice, Then one thread starts and the retry gets the same answer", async () => {
