@@ -127,6 +127,15 @@ describe("deriveStreamView", () => {
 		expect(draft).toBe(cut);
 	});
 
+	it("folds a cut-off report draft in the transcript, and never takes it as the latest reply", () => {
+		const cut = '{"summary":"pool saturated","rootCause":"retr';
+		const step = agentStep("main", 1, `\`\`\`json\n${cut}`);
+		expect(deriveTranscript([step])).toEqual([
+			{ kind: "prose", key: "main-1", text: "", at: "2026-08-22T00:00:00Z", draft: cut },
+		]);
+		expect(latestAgentText([step])).toBeNull();
+	});
+
 	it("keeps JSON that is not the report visible", () => {
 		const config = 'Config:\n{"retries":3}';
 		const fenced = '```json\n{"status":"ok"}\n```';
