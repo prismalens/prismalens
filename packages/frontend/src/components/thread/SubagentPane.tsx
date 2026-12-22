@@ -15,22 +15,14 @@ import { Button } from "@/components/ui/button";
 import { useSubagentEvents } from "@/lib/api/hooks/use-subagent-events";
 import { orpc } from "@/lib/api/orpc-client";
 import { deriveTranscript } from "@/lib/investigation-events";
-import { lazyPart } from "@/lib/lazy";
 import {
 	SUBAGENT_WORD,
 	type SubagentView,
 	subagentEvents,
 } from "@/lib/subagents";
+import { ContinueSubagentDialog } from "./ContinueSubagentDialog";
 import { quoteOf, sendQuote } from "./composer/quote";
 import { SubagentMark } from "./SubagentNode";
-
-// The dialog loads when it opens.
-const ContinueDialog = lazyPart(
-	() =>
-		import("./ContinueSubagentDialog").then((m) => m.ContinueSubagentDialog),
-	null,
-	{ now: true },
-);
 
 const QUOTE_TASK = 240;
 
@@ -196,7 +188,7 @@ export function SubagentPane({
 				</div>
 			</Surface>
 			{continuing && (
-				<ContinueDialog
+				<ContinueSubagentDialog
 					runId={runId}
 					sessionId={agent.sessionId}
 					title={agent.title}

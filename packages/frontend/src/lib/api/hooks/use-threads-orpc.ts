@@ -215,15 +215,6 @@ export function useForkThread() {
 	});
 }
 
-/** Continue as thread: a new thread seeded from a sub-agent's record. */
-export function useContinueSubagent() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		...orpc.threads.continueSubagent.mutationOptions(),
-		onSettled: () => refreshThreads(queryClient),
-	});
-}
-
 /** Keep as thread: a side question becomes a listed fork. */
 export function useKeepAside() {
 	const queryClient = useQueryClient();
