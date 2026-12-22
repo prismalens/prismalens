@@ -164,7 +164,7 @@
 		},
 		"antigravity": {
 			"version": {
-				"binary": "1.5.2",
+				"binary": "1.6.1",
 				"companion": null,
 				"source": "agent-host agents/antigravity.ts, the version its comments name"
 			},
@@ -173,8 +173,7 @@
 			"modeVia": "modes",
 			"modes": [
 				{ "id": "default", "name": "Default" },
-				{ "id": "auto_edit", "name": "Auto Edit" },
-				{ "id": "yolo", "name": "YOLO" }
+				{ "id": "auto", "name": "Auto" }
 			],
 			"currentMode": "default",
 			"supervisedMode": "default",
