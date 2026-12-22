@@ -10,13 +10,9 @@ How a UI change is reviewed beyond `pnpm --filter @prismalens/frontend ui:check`
 
 ## Rubric
 
-Each criterion is five tests. Do every test in the running app, on every surface the change touches, and write pass, half or fail with a shot:
+Each criterion is five tests. Do every test in the running app, on every surface the change touches, and write holds or breaks with a shot and every place it breaks. One break, at any width or theme, breaks the test; how bad it is goes in the note, not the score. Name a test you could not do and mark its criterion provisional.
 
-- **Fail:** it breaks in two places or more, or held in no case you tried.
-- **Half:** it breaks in one place. A place is one surface, width or state, its hover card included; the same fault seen again there is one place.
-- **Not tested** is not a pass: name it and mark the criterion provisional.
-
-**Score = 9, less 1 for each fail and 0.5 for each half.** Add 0.5 or 1 only when all five pass and you name what beats the reference. Never adjust by feel. A fault counts once: in criterion 9, 10 or 11 if one names it, else in the first test it fits. The bar is 8.5 on every criterion.
+**Score = 9, less 0.5 for each test that breaks.** Add 0.5 or 1 only when all five hold and you name what beats the reference. Never adjust by feel. A fault counts once: in criterion 9, 10 or 11 if one names it, else in the first test it fits. The bar is 8.5 on every criterion, so at most one test breaks, fixed or accepted by name in the PR.
 
 1. **Constant shape**
    - a. Open six unlike items in turn: no part moves, resizes, appears or vanishes.
@@ -33,7 +29,7 @@ Each criterion is five tests. Do every test in the running app, on every surface
 3. **Said once**
    - a. No fact appears twice on one row, card, box or header.
    - b. No question can be answered in two visible places at once.
-   - c. No control only opens another that does the same.
+   - c. No control leads only to a second control for the same thing.
    - d. Each "N more" opens the rest.
    - e. No sentence stands where a label, count or icon says it.
 4. **One look per state**
@@ -58,12 +54,12 @@ Each criterion is five tests. Do every test in the running app, on every surface
    - a. An empty state is five words or fewer, with one action.
    - b. A failure says what happened, with its fix in place.
    - c. Loading never reads as empty.
-   - d. What can be undone offers Undo; the rest says what is lost.
+   - d. What removes or hides something offers Undo, or says first what is lost.
    - e. A slow or dropped connection says so.
 8. **Hierarchy and taste**
    - a. On each surface the eye lands first on what matters most; name it.
    - b. With a dozen waiting, the other rows still read.
-   - c. Left edges, icons and numbers line up.
+   - c. Left edges, icons and numbers line up to the pixel, measured.
    - d. Nothing is cut, covered or overlapped, at rest or on hover.
    - e. Dark and light both hold.
 
