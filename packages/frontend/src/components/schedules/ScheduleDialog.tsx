@@ -130,14 +130,23 @@ export interface SchedulePrefill {
 	agentInstance?: string | null;
 }
 
-/** The subject picker's value: `none` or `project:<id>`. */
-export function aboutOf(s: { repositoryId?: string | null }): string {
-	return s.repositoryId ? `project:${s.repositoryId}` : "none";
+/** The subject picker's value: `none`, `project:<id>` or a saved schedule's `service:<id>`. */
+export function aboutOf(s: {
+	serviceId?: string | null;
+	repositoryId?: string | null;
+}): string {
+	return s.repositoryId
+		? `project:${s.repositoryId}`
+		: s.serviceId
+			? `service:${s.serviceId}`
+			: "none";
 }
 
 /** What a saved schedule loses when its subject changes: the server clears its grants then. */
 export function droppedBy(s: Schedule, keepsGrants: boolean): string | null {
 	const lost = [
+		s.serviceId && `its link to ${s.serviceName}`,
+		s.runbook && "its runbook",
 		!keepsGrants && s.alwaysAllow.length > 0 && "what you always allowed",
 	].filter((l): l is string => !!l);
 	return lost.length
@@ -261,6 +270,8 @@ export function ScheduleDialog({
 	const catchUp = source?.catchUpMinutes ?? CATCH_UP_MINUTES;
 	const [kind, aboutId = null] = about.split(":");
 	const repositoryId = kind === "project" ? aboutId : null;
+	// Only a schedule saved with a service has one to keep.
+	const serviceId = kind === "service" ? aboutId : null;
 	const dropped =
 		source && about !== aboutOf(source) ? droppedBy(source, !editing) : null;
 	const project = projects.find((r) => r.id === repositoryId);
@@ -276,9 +287,9 @@ export function ScheduleDialog({
 		!unavailable
 			? {
 					name: name.trim(),
-					serviceId: null,
+					serviceId,
 					repositoryId,
-					runbook: null,
+					runbook: serviceId ? (source?.runbook ?? null) : null,
 					brief: text.trim(),
 					recurrence,
 					harness: harness as HarnessId,
@@ -432,6 +443,14 @@ export function ScheduleDialog({
 											>
 												No project
 											</SelectItem>
+											{source?.serviceId && (
+												<SelectItem
+													value={`service:${source.serviceId}`}
+													data-testid="schedule-subject-service"
+												>
+													{source.serviceName}
+												</SelectItem>
+											)}
 											{projects.length > 0 && (
 												<SelectGroup>
 													<SelectLabel>Projects</SelectLabel>
