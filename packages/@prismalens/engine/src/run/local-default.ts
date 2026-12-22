@@ -9,7 +9,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import type { ConfigLayer } from "@prismalens/agent-host";
 import {
 	type AccessLevel,
 	type HarnessId,
@@ -194,74 +193,4 @@ export function localDefault(
 		);
 		return NONE;
 	}
-}
-
-/**
- * OpenCode's global config as it merges it (opencode 1.18.30 config.ts loadGlobal):
- * config.json, opencode.json, then opencode.jsonc under $XDG_CONFIG_HOME/opencode. Never throws.
- */
-export function opencodeUserConfig(
-	env: NodeJS.ProcessEnv = process.env,
-	onDebug?: (message: string) => void,
-): Record<string, unknown> {
-	const home = env.HOME ?? homedir();
-	const dir = join(env.XDG_CONFIG_HOME || join(home, ".config"), "opencode");
-	let merged: Record<string, unknown> = {};
-	for (const file of ["config.json", "opencode.json", "opencode.jsonc"]) {
-		const config = readJsonc(join(dir, file), onDebug);
-		if (config) merged = mergeConfigPatch(merged, config);
-	}
-	return merged;
-}
-
-/**
- * Every config file OpenCode 1.19.6 merges for a session in `cwd`, in its order (config.ts
- * loadInstanceState). A remote or managed config is not read. Never throws.
- */
-export function opencodeConfigLayers(
-	env: NodeJS.ProcessEnv,
-	cwd: string,
-	onDebug?: (message: string) => void,
-): ConfigLayer[] {
-	const start = resolve(cwd);
-	// From the session's folder up to its checkout's root, or the drive's outside one.
-	const up = [start];
-	for (let dir = start; !existsSync(join(dir, ".git")); ) {
-		const parent = dirname(dir);
-		if (parent === dir) break;
-		up.push(parent);
-		dir = parent;
-	}
-	const project = !/^(1|true)$/i.test(
-		env.OPENCODE_DISABLE_PROJECT_CONFIG ?? "",
-	);
-	const pair = (dir: string) => [
-		join(dir, "opencode.json"),
-		join(dir, "opencode.jsonc"),
-	];
-	const yours = pair(join(env.HOME ?? homedir(), ".opencode"));
-	const inProject = project
-		? [
-				...[...up].reverse().flatMap(pair),
-				...up.flatMap((dir) => pair(join(dir, ".opencode"))),
-			]
-		: [];
-	const files = [
-		...(env.OPENCODE_CONFIG ? [resolve(start, env.OPENCODE_CONFIG)] : []),
-		...inProject,
-		...yours,
-		...(env.OPENCODE_CONFIG_DIR
-			? pair(resolve(start, env.OPENCODE_CONFIG_DIR))
-			: []),
-	];
-	return [
-		{ config: opencodeUserConfig(env, onDebug) },
-		// A file listed twice merges twice, as OpenCode does.
-		...files.flatMap((file) => {
-			const config = readJsonc(file, onDebug);
-			// Outside a checkout the walk up can pass the user's own ~/.opencode.
-			const own = !inProject.includes(file) || yours.includes(file);
-			return config ? [{ config, project: !own }] : [];
-		}),
-	];
 }

@@ -121,16 +121,6 @@ describe("levels", () => {
 		expect(levelOfAgentMode("claude-code", "acceptEdits")).toBe("auto-edits");
 		expect(levelOfAgentMode("codex", "nope")).toBeNull();
 	});
-
-	it("give the opencode overlay the user's deny rules back", () => {
-		const patch = resolveLevel("opencode", "full-access").configPatch?.({
-			permission: { bash: { "rm *": "deny" } },
-		});
-		expect(patch).toMatchObject({
-			permission: { bash: { "*": "allow" } },
-			agent: { build: { permission: { bash: { "*": "allow", "rm *": "deny" } } } },
-		});
-	});
 });
 
 describe("agent rows", () => {

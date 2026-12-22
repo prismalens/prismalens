@@ -87,7 +87,7 @@ describe("each agent's Auto line says who reviews", () => {
 	const claudeNamed = { modes: [{ id: "auto", name: "Auto mode" }, { id: "acceptEdits", name: "Accept Edits mode" }] };
 
 	it.each([
-		["agent.opencode", null, `OpenCode runs its build agent; ${RULES}`],
+		["agent.opencode", null, `The level decides what runs and overrides OpenCode's own permission rules; ${RULES}`],
 		[
 			"agent.claude-code",
 			null,

@@ -183,13 +183,13 @@ export const opencode = defineAgent({
 		nextFacts: { directories: true },
 		lines: {
 			supervised: () =>
-				"OpenCode runs its build agent; each tool's catch-all asks.",
+				"The level decides what runs and overrides OpenCode's own permission rules: every tool but reads asks, your MCP servers' tools included.",
 			"auto-edits": () =>
-				"OpenCode runs its build agent; edits are allowed and other tools ask.",
+				"The level decides what runs and overrides OpenCode's own permission rules: edits run, and every other tool but reads asks.",
 			auto: () =>
-				"OpenCode runs its build agent; PrismaLens's rules review what it asks and leave the rest to you.",
+				"The level decides what runs and overrides OpenCode's own permission rules; PrismaLens's rules review what it asks and leave the rest to you.",
 			"full-access": () =>
-				"OpenCode runs its build agent with each tool's catch-all allowed; your own deny rules stay.",
+				"The level decides what runs and overrides OpenCode's own permission rules: everything runs, even what your own rules deny.",
 		},
 		loginHint: "`opencode auth login`, or a provider key in env",
 		signInArgs: ["auth", "login"],
