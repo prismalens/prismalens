@@ -188,7 +188,7 @@ describe("RunWorkspacesService.record", () => {
 			git(["init", "-q", "-b", "main", repo], tmp);
 			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "init"], repo);
 			const dir = runWorktreeDir("r1");
-			await bindRun("r1", { incidentId: "inc", serviceName: "svc" });
+			await bindRun("r1", { incidentId: null, project: "svc" });
 			await addRunWorktree(repo, dir, git(["rev-parse", "HEAD"], repo), "r1");
 			await releaseWorktreesIn(dir);
 			unbindRun("r1");
