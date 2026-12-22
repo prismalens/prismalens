@@ -301,6 +301,11 @@ export const GALLERY_PROJECT_ICONS: ReadonlyMap<string, string> = new Map([
 function row(f: Fx): ThreadRow {
 	const project = projectOf(f.n);
 	const starter = f.parent ? FX.find((x) => x.n === f.parent) : undefined;
+	const running = FX.filter(
+		(x) =>
+			x.parent === f.n &&
+			["working", "approval", "question"].includes(x.state.status),
+	).length;
 	return {
 		id: uuid(f.n),
 		incidentId: null,
@@ -353,9 +358,7 @@ function row(f: Fx): ThreadRow {
 					via: "agent",
 				}
 			: null,
-		...(FX.some((x) => x.parent === f.n)
-			? { runningStarted: FX.filter((x) => x.parent === f.n).length }
-			: {}),
+		...(running ? { runningStarted: running } : {}),
 		state: f.state,
 		pinnedAt: f.pinned ? ago(1) : null,
 		archivedAt: null,

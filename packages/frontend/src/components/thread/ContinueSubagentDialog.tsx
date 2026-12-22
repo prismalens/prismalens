@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { FormDialog } from "@/components/shared/FormDialog";
 import { Textarea } from "@/components/ui/textarea";
-import { useContinueSubagent } from "@/lib/api/hooks/use-threads-orpc";
+import { orpc } from "@/lib/api/orpc-client";
 
 /** Asks for the new thread's first message, then opens it. */
 export function ContinueSubagentDialog({
@@ -19,7 +20,12 @@ export function ContinueSubagentDialog({
 	title: string;
 	onClose: () => void;
 }) {
-	const start = useContinueSubagent();
+	const queryClient = useQueryClient();
+	const start = useMutation({
+		...orpc.threads.continueSubagent.mutationOptions(),
+		onSettled: () =>
+			queryClient.invalidateQueries({ queryKey: orpc.threads.key() }),
+	});
 	const navigate = useNavigate();
 	const [text, setText] = useState("");
 	return (
