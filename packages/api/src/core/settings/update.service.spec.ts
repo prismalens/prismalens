@@ -292,6 +292,95 @@ describe("UpdateService.install", () => {
 	});
 });
 
+describe("UpdateService.install with turns running", () => {
+	const RUNNING_WORDS = (n: number) =>
+		`${n === 1 ? "1 turn is" : `${n} turns are`} running. Installing now stops them; each continues once after the restart.`;
+
+	it("reports liveTurns on About with turns running and a bare available with none", async () => {
+		let running = 2;
+		const { s } = service({ running: () => running });
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true, liveTurns: 2 });
+		running = 0;
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
+	});
+
+	it("refuses with no choice in the plural, naming the count, and starts no installer", async () => {
+		const { s, installer } = service({ running: () => 2 });
+		await expect(s.install(NEXT, true)).rejects.toMatchObject({ code: "CONFLICT", message: RUNNING_WORDS(2) });
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("holds an Install when idle, then installs on the very next tick once the runs end, without 15 quiet minutes or Install when idle on", async () => {
+		let running = 1;
+		const { s, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		expect(installer).not.toHaveBeenCalled();
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true, liveTurns: 1, idleFor: NEXT });
+		expect((await s.prefs()).autoInstall).toBe("notify");
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(true);
+		expect(installer).toHaveBeenCalledOnce();
+		expect(s.getStatus()).toMatchObject({ phase: "downloading", version: NEXT });
+		await settled(s);
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "busy" });
+	});
+
+	it("drops the hold and installs nothing when the offered latest is no longer the held version", async () => {
+		let running = 1;
+		const { s, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		writeFileSync(
+			join(workspace, "cache/update/check.json"),
+			JSON.stringify({ checkedAt: Date.now(), latest: "99.1.0" }),
+		);
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
+	});
+
+	it("Stop them and install starts at once and does not abort for the runs still live after the installer", async () => {
+		const { s, installer, handoff } = service({ running: () => 1 });
+		const first = await s.install(NEXT, true, "stop");
+		expect(first).toMatchObject({ phase: "downloading", version: NEXT });
+		expect(installer).toHaveBeenCalledOnce();
+		const end = await settled(s);
+		expect(end).toMatchObject({ phase: "restarting", version: NEXT });
+		expect(end.error).toBeUndefined();
+		expect(handoff).toHaveBeenCalledOnce();
+		expect(s.shutdown).toHaveBeenCalledOnce();
+	});
+
+	it("ignores whenBusy with nothing running and installs as before", async () => {
+		const { s, installer } = service({ running: () => 0 });
+		expect(await s.install(NEXT, true, "idle")).toMatchObject({ phase: "downloading", version: NEXT });
+		expect(installer).toHaveBeenCalledOnce();
+		expect((await settled(s)).phase).toBe("restarting");
+		const second = service({ running: () => 0 });
+		expect(await second.s.install(NEXT, true, "stop")).toMatchObject({ phase: "downloading", version: NEXT });
+		expect(second.installer).toHaveBeenCalledOnce();
+		expect((await settled(second.s)).phase).toBe("restarting");
+	});
+
+	it("still aborts for a run that started during an ordinary install with nothing running", async () => {
+		let live = 0;
+		const { s, handoff } = service({
+			running: () => live,
+			spawn: fakeInstaller(0, () => {
+				live = 1;
+			}),
+		});
+		await s.install(NEXT, true, "stop");
+		const end = await settled(s);
+		expect(end.phase).toBe("failed");
+		expect(end.error).toContain("A run started during the install");
+		expect(handoff).not.toHaveBeenCalled();
+	});
+});
+
 describe("About with the update controls", () => {
 	it("adds the notes, the install verdict and the preferences, defaulting to notify", async () => {
 		const { s } = service({});
