@@ -42,6 +42,11 @@ interface PeerTab {
 	serial: number;
 }
 
+// The leading message Playwright gives a navigation a later one or a close cut short;
+// anchored so a URL in the message cannot match.
+const ABORTED_NAVIGATION =
+	/^page\.\w+: (net::ERR_ABORTED|[Ff]rame was detached|Navigation failed because page was closed|Target page, context or browser has been closed)/;
+
 /**
  * The desktop app's side of the browser channel (#1411) over a real Chromium page: it shows
  * Playwright that one page and refuses the agent's input while the person has control.
@@ -176,12 +181,8 @@ export class DesktopPeer {
 							? held.page.reload()
 							: held.page.goto(c.to);
 			await go.catch((e: unknown) => {
-				if (
-					!/ERR_ABORTED|frame was detached|Target page, context or browser has been closed/.test(
-						String(e),
-					)
-				)
-					throw e;
+				const head = e instanceof Error ? (e.message.split("\n")[0] ?? "") : "";
+				if (!ABORTED_NAVIGATION.test(head)) throw e;
 			});
 		} else if (c.type === "input") {
 			const i = c.input;
