@@ -119,12 +119,10 @@ interface Measure {
 	viewport: { width: number; height: number };
 	consoleErrors: string[];
 	axeOther: string[];
-	/** Each height a list row has; more than one breaks rule 22. */
+	/** Rows whose height differs from the rest of their list (rule 22). */
 	rowHeights: string[];
-	/** Rows with no `thread-row-wrap`, whose full height nothing can read (rule 22). */
-	unwrappedRows: number;
-	/** States drawn in more than one colour on the page (rule 24). */
-	stateLooks: string[];
+	/** The colours each state's mark has on the page (rule 24). */
+	looks: Record<string, string[]>;
 	/** The details box's blocks, top to bottom (rule 25). */
 	boxBlocks: string[];
 	/** Rows whose title moved under the pointer (rule 23); read only where a shot loads its page. */
@@ -425,9 +423,7 @@ it("design coverage matrix", async ({ page, agents }) => {
 						firstContentMs,
 						...timing,
 						// Last, since it moves the pointer; a phone has none.
-						...(size.w >= 768 && name.startsWith("sidebar-")
-							? { hoverShifts: await hoverShifts(page) }
-							: {}),
+						...(size.w >= 768 ? { hoverShifts: await hoverShifts(page) } : {}),
 					};
 					save();
 				}

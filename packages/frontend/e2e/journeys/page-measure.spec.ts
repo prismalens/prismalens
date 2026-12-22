@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 // Areas (#1419): @area:core
 
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { test } from "../steps/fixtures";
 import { hoverShifts, measurePage, measureShape } from "./page-measure";
 
@@ -45,97 +45,98 @@ test("a control under a sticky header or a fixed composer is no tap overlap, and
 	expect(tapOverlaps).toEqual(["Copy / Fork 10x48"]);
 });
 
-// One list and one box, drawn right and then with one rule broken at a time.
-const threads = (o: {
-	tall?: boolean;
-	shove?: boolean;
-	cover?: boolean;
-	bare?: boolean;
-	pink?: boolean;
-}) => `<!doctype html><style>
+// A thread list, a plain list and a box, drawn right and then with one rule broken at a time.
+type Break = "tall" | "shove" | "cover" | "bare" | "pink" | "plain";
+const listPage = (broken?: Break) => `<!doctype html><style>
 	body { margin: 0; font: 14px sans-serif; }
-	a { display: flex; width: 300px; height: 50px; }
+	a, li { display: flex; width: 300px; height: 50px; }
+	ul { margin: 0; padding: 0; }
 	[data-testid=row-title] { flex: 1; }
 	i { display: none; width: 40px; }
-	${o.shove ? "a:hover i { display: block; }" : ""}
-	${o.cover ? "a { position: relative; } a:hover i { display: block; position: absolute; inset: 0 0 0 auto; width: 60px; background: #ddd; }" : ""}
 	svg { width: 14px; height: 14px; }
+	${broken === "shove" ? "a:hover i { display: block; }" : ""}
+	${broken === "cover" ? "a { position: relative; } a:hover i { display: block; position: absolute; inset: 0 0 0 auto; width: 60px; background: #ddd; }" : ""}
+	${broken === "plain" ? "li + li { height: 64px; } li:hover { padding-left: 6px; }" : ""}
 </style>
-${[
-	o.cover ? "Rotate the secrets in every region today" : "Rotate the secrets",
-	"Draft the rollback",
-]
+${["Rotate the secrets in every region today", "Draft the rollback"]
 	.map(
 		(title, n) => `<div data-testid="thread-row-wrap"><a href="#" data-list-row>
-	<span data-status="question" style="color: ${o.pink && n ? "rgb(255, 0, 128)" : "rgb(200, 120, 0)"}"><svg></svg></span>
-	<span data-testid="row-title">${title}</span><i>Settle</i></a>${o.tall && n ? "<p style='margin: 0; height: 20px'>Run it?</p>" : ""}</div>`,
+	<span data-status="question" style="color: ${broken === "pink" && n ? "rgb(255, 0, 128)" : "rgb(200, 120, 0)"}"><svg></svg></span>
+	<span data-testid="row-title">${title}</span><i>Settle</i></a>${broken === "tall" && n ? "<p style='margin: 0; height: 20px'></p>" : ""}</div>`,
 	)
 	.join("")
-	.replaceAll(o.bare ? /data-testid="[^"]*"/g : /$^/g, "")}
-<a data-status="active" style="color: red">Home</a><a data-status="active" style="color: blue">Settings</a>
+	.replaceAll(broken === "bare" ? /data-testid="[^"]*"/g : /$^/g, "")}
+<ul aria-label="Devices"><li><b>Laptop</b><button>Remove</button></li><li><b>Phone</b><button>Remove</button></li></ul>
+<ul data-at="1"><li><button>Copy</button></li><li style="height: 90px"><button>Copy</button></li></ul>
+<a data-status="active" style="color: red">Home</a>
 <section data-testid="details-card"><div data-block="workspace"></div><div data-block="code"></div></section>`;
 
-test.describe("the thread surfaces' constant shape", () => {
-	test("rows without the marks the measures read are named, not passed over", async ({
+test.describe("constant shape on every list", () => {
+	const read = async (page: Page, broken?: Break) => {
+		await page.setContent(listPage(broken));
+		const shape = await page.evaluate(measureShape);
+		return { ...shape, hover: await hoverShifts(page) };
+	};
+
+	test("lists of even rows with still titles have no fault, and a conversation's items may differ", async ({
 		page,
 	}) => {
-		await page.setContent(threads({ bare: true }));
-		const { unwrappedRows } = await page.evaluate(measureShape);
-		expect(unwrappedRows).toBe(2);
-		expect(await hoverShifts(page)).toEqual([
-			"Rotate the secrets: no row-title to read",
-			"Draft the rollback: no row-title to read",
+		expect(await read(page)).toEqual({
+			rowHeights: [],
+			looks: { question: ["rgb(200, 120, 0)"] },
+			boxBlocks: ["workspace", "code"],
+			hover: [],
+		});
+	});
+
+	test("a thread row that grows with its question is named with both heights", async ({
+		page,
+	}) => {
+		expect((await read(page, "tall")).rowHeights).toEqual([
+			"threads: 70 px beside 50 px: Draft the rollbackSettle",
 		]);
 	});
 
-	test("rows of one height, still titles and one colour a state measure as no fault", async ({
+	test("a plain list is held to the same rules as the threads", async ({
 		page,
 	}) => {
-		await page.setContent(threads({}));
-		expect(await page.evaluate(measureShape)).toEqual({
-			rowHeights: ["50 px: Rotate the secretsSettle"],
-			unwrappedRows: 0,
-			stateLooks: [],
-			boxBlocks: ["workspace", "code"],
-		});
-		expect(await hoverShifts(page)).toEqual([]);
-	});
-
-	test("a row that grows with its question is a second row height", async ({
-		page,
-	}) => {
-		await page.setContent(threads({ tall: true }));
-		const { rowHeights } = await page.evaluate(measureShape);
-		expect(rowHeights).toEqual([
-			"50 px: Rotate the secretsSettle",
-			"70 px: Draft the rollbackSettle",
+		const { rowHeights, hover } = await read(page, "plain");
+		expect(rowHeights).toEqual(["Devices: 64 px beside 50 px: PhoneRemove"]);
+		expect(hover).toEqual([
+			"Laptop: moved 6,0 px, width 0 px",
+			"Phone: moved 6,0 px, width 0 px",
 		]);
 	});
 
 	test("a title that hover buttons push narrower is a shift on each row", async ({
 		page,
 	}) => {
-		await page.setContent(threads({ shove: true }));
-		expect(await hoverShifts(page)).toEqual([
-			"Rotate the secrets: moved 0 px, width -40 px",
-			"Draft the rollback: moved 0 px, width -40 px",
+		expect((await read(page, "shove")).hover).toEqual([
+			"Rotate the secrets in every region today: moved 0,0 px, width -40 px",
+			"Draft the rollback: moved 0,0 px, width -40 px",
 		]);
 	});
 
 	test("a title whose end a hover button covers is named, and a short one beside it is not", async ({
 		page,
 	}) => {
-		await page.setContent(threads({ cover: true }));
-		expect(await hoverShifts(page)).toEqual([
+		expect((await read(page, "cover")).hover).toEqual([
 			"Rotate the secrets in every region today: covered",
 		]);
 	});
 
-	test("one state in two colours is named with both", async ({ page }) => {
-		await page.setContent(threads({ pink: true }));
-		const { stateLooks } = await page.evaluate(measureShape);
-		expect(stateLooks).toEqual([
-			"question: rgb(200, 120, 0) / rgb(255, 0, 128)",
+	test("thread rows without the mark their height is read on are named, not passed over", async ({
+		page,
+	}) => {
+		expect((await read(page, "bare")).rowHeights).toEqual([
+			"threads: no thread-row-wrap: Rotate the secrets in every region today",
+			"threads: no thread-row-wrap: Draft the rollbackSettle",
 		]);
+	});
+
+	test("one state in two colours is read with both", async ({ page }) => {
+		expect((await read(page, "pink")).looks).toEqual({
+			question: ["rgb(200, 120, 0)", "rgb(255, 0, 128)"],
+		});
 	});
 });

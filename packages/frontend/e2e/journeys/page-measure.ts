@@ -136,45 +136,88 @@ export function measurePage() {
 }
 
 /**
- * The thread surfaces' constant shape: rows of more than one height, a state drawn in more
- * than one colour, and the details box's blocks in order. Runs in the page, like `measurePage`.
+ * Constant shape on any page (GUIDELINES rules 22 to 24, THREADS rule 25): rows of one list with
+ * unlike heights, a state drawn in unlike colours, and the details box's blocks in order.
+ * Marks up to two rows of each list for `hoverShifts`. Runs in the page, like `measurePage`.
  */
 export function measureShape() {
 	const seen = (el: Element) => {
 		const r = el.getBoundingClientRect();
 		return r.width > 0 && r.height > 0;
 	};
-	const heights = new Map<number, string>();
-	let unwrapped = 0;
+	const words = (el: Element | null) =>
+		(el?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+	const lists: { name: string; rows: Element[] }[] = [];
+	const threads: Element[] = [];
+	const rowHeights: string[] = [];
 	for (const row of Array.from(document.querySelectorAll("[data-list-row]"))) {
+		if (!seen(row)) continue;
 		// The wrap holds what a state adds under the row's link, such as a fix. A row without
-		// one is named, since its own height can stay the same while the row grows.
+		// one is a fault: its own height can stay the same while the row grows.
 		const wrap = row.closest("[data-testid=thread-row-wrap]");
-		const box = wrap ?? row;
-		if (!wrap && seen(row)) unwrapped++;
-		if (!seen(box)) continue;
-		const h = Math.round(box.getBoundingClientRect().height);
-		if (!heights.has(h))
-			heights.set(h, (row.textContent ?? "").trim().slice(0, 40));
+		if (wrap) threads.push(wrap);
+		else rowHeights.push(`threads: no thread-row-wrap: ${words(row)}`);
+	}
+	lists.push({ name: "threads", rows: threads });
+	const control = "a, button, input, [role=option], [role=menuitem]";
+	for (const list of Array.from(
+		document.querySelectorAll(
+			"ul, ol, tbody, [role=list], [role=listbox], [role=menu]",
+		),
+	)) {
+		// A conversation and written prose are read, not scanned: their items differ by nature.
+		if (list.closest("[data-at], .list-disc, .list-decimal")) continue;
+		if (list.querySelector("[data-at], [data-list-row]")) continue;
+		const rows = Array.from(list.children).filter(
+			(el) =>
+				seen(el) &&
+				(el.matches(control) || el.querySelector(control)) &&
+				// An opened row shows its content below it.
+				!el.querySelector("ul, ol, table, [aria-expanded=true]"),
+		);
+		const tops = new Set(
+			rows.map((r) => Math.round(r.getBoundingClientRect().top)),
+		);
+		// Cards side by side are a grid, not rows.
+		if (rows.length < 2 || tops.size < rows.length) continue;
+		const labelled = list.closest("[aria-label], [data-testid]");
+		lists.push({
+			name:
+				labelled?.getAttribute("aria-label") ??
+				labelled?.getAttribute("data-testid") ??
+				words(rows[0] ?? null),
+			rows,
+		});
+	}
+	for (const { name, rows } of lists) {
+		const heights = new Map<number, Element>();
+		for (const row of rows) {
+			const h = Math.round(row.getBoundingClientRect().height);
+			if (![...heights.keys()].some((k) => Math.abs(k - h) <= 1))
+				heights.set(h, row);
+		}
+		const [first, ...others] = [...heights];
+		for (const [h, row] of others)
+			rowHeights.push(
+				`${name}: ${h} px beside ${first?.[0]} px: ${words(row)}`,
+			);
+		for (const row of rows.slice(0, 2))
+			row.setAttribute("data-shape-row", name);
 	}
 	const looks = new Map<string, Set<string>>();
-	const look = (state: string, el: Element) => {
-		const mark = el.querySelector("svg") ?? el.firstElementChild ?? el;
-		if (!seen(mark)) return;
-		const set = looks.get(state) ?? new Set<string>();
-		looks.set(state, set.add(getComputedStyle(mark).color));
-	};
 	// The router marks the open page's link data-status=active; that is no state of a thread.
 	for (const el of Array.from(
 		document.querySelectorAll<HTMLElement>("[data-status]:not(a)"),
-	))
-		look(el.dataset.status ?? "", el);
+	)) {
+		const mark = el.querySelector("svg") ?? el.firstElementChild ?? el;
+		if (!seen(mark)) continue;
+		const state = el.dataset.status ?? "";
+		const set = looks.get(state) ?? new Set<string>();
+		looks.set(state, set.add(getComputedStyle(mark).color));
+	}
 	return {
-		rowHeights: [...heights].map(([h, row]) => `${h} px: ${row}`),
-		unwrappedRows: unwrapped,
-		stateLooks: [...looks]
-			.filter(([, colours]) => colours.size > 1)
-			.map(([state, colours]) => `${state}: ${[...colours].join(" / ")}`),
+		rowHeights,
+		looks: Object.fromEntries([...looks].map(([s, set]) => [s, [...set]])),
 		boxBlocks: Array.from(
 			document.querySelectorAll<HTMLElement>(
 				"[data-testid=details-card] [data-block]",
@@ -184,49 +227,67 @@ export function measureShape() {
 	};
 }
 
-/** What lies on top at the end of a title's visible text, kept on `window` between two reads. */
-function titleEnd(title: Element) {
+/**
+ * A row's title and what lies on top at the end of its visible text; null when it has none.
+ * The title is `row-title`, or else the row's first element that holds text of its own.
+ */
+function readTitle(row: Element) {
+	const own = (el: Element) =>
+		Array.from(el.childNodes).some(
+			(n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+		);
+	const title =
+		row.querySelector("[data-testid=row-title]") ??
+		(row.matches(":has([data-list-row])")
+			? null
+			: [row, ...Array.from(row.querySelectorAll("*"))].find(
+					(el) => own(el) && el.getBoundingClientRect().width > 1,
+				));
+	if (!title) return null;
 	const text = document.createRange();
 	text.selectNodeContents(title);
 	const box = title.getBoundingClientRect();
 	const right = Math.min(box.right, text.getBoundingClientRect().right);
 	const top = document.elementFromPoint(right - 3, box.top + box.height / 2);
-	const w = window as unknown as { titleEnd?: Element | null };
-	const before = w.titleEnd;
-	w.titleEnd = top;
-	return (
-		!!top && top !== before && !top.contains(title) && !title.contains(top)
-	);
+	return {
+		name: (title.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40),
+		x: box.left,
+		y: box.top,
+		width: box.width,
+		clear: !!top && (top.contains(title) || title.contains(top)),
+	};
 }
 
-/** Points at up to `max` thread rows in turn; each whose title moved, changed width or was covered. */
-export async function hoverShifts(page: Page, max = 4): Promise<string[]> {
-	const rows = page.locator("[data-list-row]:visible");
+/** Points at up to `max` of the rows `measureShape` marked; each whose title moved, narrowed or was covered. */
+export async function hoverShifts(page: Page, max = 8): Promise<string[]> {
+	const rows = page.locator("[data-shape-row]:visible");
 	const out: string[] = [];
 	// At rest the pointer is off every row: the far corner, never 0,0, where a list may start.
 	const size = page.viewportSize() ?? { width: 1280, height: 800 };
 	const leave = () => page.mouse.move(size.width - 1, size.height - 1);
-	for (let i = 0; i < Math.min(max, await rows.count()); i++) {
-		const row = rows.nth(i);
-		const title = row.getByTestId("row-title").first();
-		if ((await title.count()) === 0) {
+	for (const row of (await rows.all()).slice(0, max)) {
+		await row.scrollIntoViewIfNeeded();
+		await leave();
+		await page.waitForTimeout(50);
+		const rest = await row.evaluate(readTitle);
+		const box = await row.boundingBox();
+		if (!rest || !box) {
 			out.push(`${(await row.innerText()).slice(0, 40)}: no row-title to read`);
 			continue;
 		}
-		await leave();
-		const rest = await title.boundingBox();
-		await title.evaluate(titleEnd);
-		await row.hover();
+		await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 		// Long enough for a hover transition to end.
 		await page.waitForTimeout(200);
-		const over = await title.boundingBox();
-		const covered = await title.evaluate(titleEnd);
-		if (!rest || !over) continue;
-		const dx = Math.round(over.x - rest.x);
-		const dw = Math.round(over.width - rest.width);
-		const name = (await title.innerText()).slice(0, 40);
-		if (dx || dw) out.push(`${name}: moved ${dx} px, width ${dw} px`);
-		else if (covered) out.push(`${name}: covered`);
+		const over = await row.evaluate(readTitle);
+		if (!over) continue;
+		const [dx, dy, dw] = [
+			over.x - rest.x,
+			over.y - rest.y,
+			over.width - rest.width,
+		].map(Math.round);
+		if (dx || dy || dw)
+			out.push(`${rest.name}: moved ${dx},${dy} px, width ${dw} px`);
+		else if (rest.clear && !over.clear) out.push(`${rest.name}: covered`);
 	}
 	await leave();
 	return out;

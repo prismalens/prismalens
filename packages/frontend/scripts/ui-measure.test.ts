@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { boxFaults, measures, shapeFaults } from "./ui-measure.mjs";
+import { boxFaults, lookFaults, measures, shapeFaults } from "./ui-measure.mjs";
 
 const shot = (over: object) => ({
 	contrast: [],
@@ -23,24 +23,28 @@ function run(report: object) {
 }
 
 describe("the constant-shape counts", () => {
-	it("counts row heights past the first, moved titles and states with two looks", () => {
+	it("counts odd row heights, moved titles and states with two colours", () => {
 		const { good, broken } = run({
-			good: shot({ rowHeights: ["50 px: a"], hoverShifts: [], stateLooks: [] }),
+			good: shot({ rowHeights: [], hoverShifts: [], looks: { failed: ["red"] } }),
 			broken: shot({
-				rowHeights: ["50 px: a", "70 px: b", "32 px: c"],
-				hoverShifts: ["a: moved 0 px, width -40 px"],
-				stateLooks: ["question: red / amber"],
+				rowHeights: ["threads: 70 px beside 50 px: b", "Devices: 64 px beside 50 px: c"],
+				hoverShifts: ["a: moved 0,0 px, width -40 px"],
+				looks: { failed: ["red"], question: ["red", "amber"] },
 			}),
 		});
 		expect(good).toMatchObject({ rowHeights: 0, hoverShifts: 0, stateLooks: 0 });
 		expect(broken).toMatchObject({ rowHeights: 2, hoverShifts: 1, stateLooks: 1 });
 	});
 
-	it("counts rows nothing can read the height of as one more fault", () => {
-		const { bare } = run({
-			bare: shot({ rowHeights: ["20 px: a"], unwrappedRows: 34 }),
-		});
-		expect(bare).toMatchObject({ rowHeights: 1 });
+	it("names a state whose colour differs between two pages of one theme, not between themes", () => {
+		const page = (colour: string) => shot({ looks: { failed: [colour] } });
+		expect(
+			lookFaults({
+				"home-1280-dark": page("red"),
+				"home-1280-light": page("crimson"),
+				"thread-1280-dark": page("pink"),
+			}),
+		).toEqual(["dark failed: red on home-1280-dark, pink on thread-1280-dark"]);
 	});
 
 	it("fails a state over its ceiling, and holds a state with no ceiling at 0", () => {

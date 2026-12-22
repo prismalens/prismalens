@@ -33,11 +33,10 @@ export function measures(dir) {
 			consoleErrors: state.startsWith("error-") ? m.consoleErrors.length : 0,
 			otherAxe: m.axeOther.length,
 			controls: m.controls ?? 0,
-			rowHeights:
-				Math.max(0, (m.rowHeights ?? []).length - 1) +
-				(m.unwrappedRows ? 1 : 0),
+			rowHeights: (m.rowHeights ?? []).length,
 			hoverShifts: (m.hoverShifts ?? []).length,
-			stateLooks: (m.stateLooks ?? []).length,
+			stateLooks: Object.values(m.looks ?? {}).filter((c) => c.length > 1)
+				.length,
 		};
 	}
 	return out;
@@ -53,6 +52,25 @@ export function shapeFaults(now, shape = {}) {
 			(f) => `${state} ${f}: ${shape[state]?.[f] ?? 0} -> ${m[f]}`,
 		),
 	);
+}
+
+/** Each state drawn in one colour on one page and in another on a second, in the same theme. */
+export function lookFaults(report) {
+	const first = {};
+	const out = new Set();
+	for (const [shot, m] of Object.entries(report)) {
+		const theme = shot.endsWith("-light") ? "light" : "dark";
+		for (const [state, colours] of Object.entries(m.looks ?? {}))
+			for (const colour of colours) {
+				first[`${theme} ${state}`] ??= { colour, shot };
+				const was = first[`${theme} ${state}`];
+				if (was.colour !== colour)
+					out.add(
+						`${theme} ${state}: ${was.colour} on ${was.shot}, ${colour} on ${shot}`,
+					);
+			}
+	}
+	return [...out];
 }
 
 /** Each shot whose details box has other blocks, or another order, than the first shot with a box. */

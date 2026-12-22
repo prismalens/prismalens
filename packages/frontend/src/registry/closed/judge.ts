@@ -26,7 +26,7 @@ const SCORES = {
 /** How a checkpoint's scores are merged and when the climb stops (#1101 Scores). */
 export const judgeRules = defineClosed(
 	"judgeRule",
-	["merge", "stop", "threads"] as const,
+	["merge", "stop", "tests"] as const,
 	{
 		merge: {
 			title: "Merge rule",
@@ -38,13 +38,13 @@ export const judgeRules = defineClosed(
 			text: "The bar is met only when every category is at 8.5 or above on two checkpoints in a row.",
 			said: SCORES,
 		},
-		threads: {
-			title: "Thread surfaces",
-			text: "The sidebar, the floating box, the right panel and sub-agents are also scored on the nine criteria in design/JUDGE-THREADS.md, each at 8.5 or above.",
+		tests: {
+			title: "Tests decide the score",
+			text: "A changed screen is also scored on the criteria in design/JUDGE.md, and a thread surface on those in design/THREADS.md: 9 less 1 for each failed test and 0.5 for each half, at 8.5 or above on every one.",
 			said: {
 				date: "2026-12-22",
 				quote:
-					"i am ok with you treating this as a hill climb for threads sidebar and the sub agent view, paired with the right workspace box",
+					"how do we make a better check, something that future agents can just follow",
 				where: "design trial of the thread surfaces",
 			},
 		},
