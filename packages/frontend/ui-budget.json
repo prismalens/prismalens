@@ -770,26 +770,6 @@
 			"controls": 17,
 			"tapOverlaps": 0
 		},
-		"away-board-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 36,
-			"tapOverlaps": 0
-		},
-		"away-board-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 36,
-			"tapOverlaps": 0
-		},
 		"live-run-1280-dark": {
 			"contrastFails": 0,
 			"smallTargets": 0,

@@ -36,7 +36,6 @@ test.describe("Hint: the only tooltip", () => {
 		page,
 	}) => {
 		for (const path of [
-			"/events",
 			"/settings?tab=projects",
 			"/settings?tab=usage",
 			"/settings",

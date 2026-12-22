@@ -92,29 +92,6 @@ export const AttentionEventsSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type AttentionEvents = z.infer<typeof AttentionEventsSchema>;
 
-/** Home's away view: unread changes grouped by thread, newest first. */
-export const AwayViewSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** When the operator was last here before this visit; null when never away. */
-		since: DateStringSchema.nullable(),
-		/** The gap was long enough for a card per thread. */
-		long: z.boolean(),
-		groups: z.array(
-			z.object({
-				root: AttentionThreadSchema,
-				/** The group's one thread and its newest unread events; started threads never roll up (#1101 cat 3). */
-				threads: z.array(
-					z.object({
-						thread: AttentionThreadSchema,
-						events: z.array(AttentionEventSchema),
-					}),
-				),
-			}),
-		),
-	}),
-);
-export type AwayView = z.infer<typeof AwayViewSchema>;
-
 export const ThreadReadSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** Where the operator read to; null when never opened. */

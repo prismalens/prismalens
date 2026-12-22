@@ -8,7 +8,6 @@ export const home = define.area({
 	label: "Home: the composer and needs",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/index.tsx",
-		"packages/frontend/src/routes/_authenticated/events.tsx",
 		"packages/frontend/src/components/home",
 		"packages/frontend/src/components/attention",
 		"packages/api/src/modules/attention",

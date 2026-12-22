@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { randomUUID } from "node:crypto";
-import type { AttentionKind, AwayView, Delivery } from "@prismalens/contracts";
+import type { AttentionEvents, AttentionKind, Delivery } from "@prismalens/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
 
@@ -64,12 +64,6 @@ async function unreadIds(threadId: string): Promise<string[]> {
 	return page.events.filter((e) => e.threadId === threadId).map((e) => e.id).sort();
 }
 
-async function awayIds(threadId: string): Promise<string[]> {
-	await pl.api("/attention/presence", { method: "POST", body: { threadId: null, visible: true } });
-	const away = await pl.api<AwayView>("/attention/away");
-	return away.groups.flatMap((g) => g.threads).filter((t) => t.thread.id === threadId).flatMap((t) => t.events.map((e) => e.id)).sort();
-}
-
 beforeAll(async () => {
 	await pl.boot();
 }, 60_000);
@@ -99,7 +93,6 @@ describe("attention: reading a turn keeps open causes (#1101 category 3)", () =>
 		expect(await pl.api("/attention/read", { method: "POST", body: { ids: [blocked] } })).toEqual({ marked: 1 });
 		const stillOpen = [needsYou, secondAnswer].sort();
 		expect(await unreadIds(threadId)).toEqual(stillOpen);
-		expect(await awayIds(threadId)).toEqual(stillOpen);
 
 		expect(await pl.api("/attention/read", { method: "POST", body: { ids: [secondAnswer] } })).toEqual({ marked: 1 });
 		expect(await unreadIds(threadId)).toEqual([needsYou]);
@@ -170,8 +163,8 @@ describe("attention delivery over HTTP", () => {
 	it("an event keeps the status it moved the thread to after the thread moves on", async () => {
 		const { threadId, ids } = await seed(["finished"]);
 		await (await pl.prisma()).attentionEvent.update({ where: { id: ids[0]! }, data: { status: "stopped" } });
-		const away = await pl.api<AwayView>("/attention/away");
-		const event = away.groups.flatMap((g) => g.threads).find((t) => t.thread.id === threadId)?.events[0];
+		const page = await pl.api<AttentionEvents>("/attention/events?filter=unread&limit=200");
+		const event = page.events.find((e) => e.threadId === threadId);
 		expect(event?.status).toBe("stopped");
 		expect(event?.thread.status).toBe("done");
 	});
