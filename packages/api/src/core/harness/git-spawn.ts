@@ -193,10 +193,25 @@ let sshConfig: {
 	value: Promise<string | null>;
 } | null = null;
 
-/** `core.sshCommand`, which `GIT_SSH_COMMAND` would otherwise override; read at most every 30 s. */
-function coreSshCommand(): Promise<string | null> {
+function readSshCommand(cwd?: string): Promise<string | null> {
+	return spawnGit(["config", "--get", "core.sshCommand"], {
+		cwd,
+		env: gitEnv({ source: "machine", coreSshCommand: null }),
+		timeoutMs: GIT_PROBE_TIMEOUT_MS,
+	}).then(
+		(r) => r.stdout.trim() || null,
+		() => null,
+	);
+}
+
+/**
+ * `core.sshCommand`, which `GIT_SSH_COMMAND` would otherwise override. A repo's own value and its
+ * `includeIf` rules apply only when read from that repo; without one, read at most every 30 s.
+ */
+function coreSshCommand(cwd?: string): Promise<string | null> {
 	if (process.env.GIT_SSH || process.env.GIT_SSH_COMMAND)
 		return Promise.resolve(null);
+	if (cwd) return readSshCommand(cwd);
 	const home = process.env.HOME;
 	if (
 		sshConfig &&
@@ -204,13 +219,7 @@ function coreSshCommand(): Promise<string | null> {
 		clock.now() - sshConfig.at < 30_000
 	)
 		return sshConfig.value;
-	const value = spawnGit(["config", "--get", "core.sshCommand"], {
-		env: gitEnv({ source: "machine", coreSshCommand: null }),
-		timeoutMs: GIT_PROBE_TIMEOUT_MS,
-	}).then(
-		(r) => r.stdout.trim() || null,
-		() => null,
-	);
+	const value = readSshCommand();
 	sshConfig = { at: clock.now(), home, value };
 	return value;
 }
@@ -250,9 +259,18 @@ export async function effectiveGitUrl(url: string): Promise<string> {
 	}
 }
 
-/** `gitEnv` for a call that may reach a remote over ssh. */
+/**
+ * `gitEnv` for a call that may reach a remote over ssh. `cwd` is the user's repo the call is for;
+ * a saved token never goes over ssh, so its env takes no command from a repo.
+ */
 export async function remoteGitEnv(
 	input: Pick<GitEnvInput, "source" | "authHeader" | "scope">,
+	cwd?: string,
 ): Promise<Record<string, string>> {
-	return gitEnv({ ...input, coreSshCommand: await coreSshCommand() });
+	return gitEnv({
+		...input,
+		coreSshCommand: await coreSshCommand(
+			input.source === "connection" ? undefined : cwd,
+		),
+	});
 }

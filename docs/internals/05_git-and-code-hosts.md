@@ -21,7 +21,7 @@ Host facts such as the CLI, API base and auth scheme live in `packages/@prismale
 
 **Credentials from the machine.** For each repository the backend tries, in order: a token pinned to it, saved tokens for the host, environment tokens, the host's CLI login (`gh`, `glab`, `twg`), git's own credential helper or SSH, then anonymous. The first that verifies and can read wins. A pinned token that has expired fails loudly; two saved tokens for one host with no pin is refused as ambiguous rather than guessed.
 
-**A token goes only to its own host.** The API origin comes from configuration, never from a pasted URL, and a pasted link must point at a repository already set up. A token is attached only to HTTPS requests to its own host, and it is held in a private field so logs and serialisation never show it.
+**A token goes only to its own host.** The API origin comes from configuration, never from a pasted URL, and a pasted link must point at a repository already set up. A token is attached only to HTTPS requests to its own host, and it is held in a private field so logs and serialisation never show it. Token pushes and fetches use a bare stand-in without the checkout's hooks; its `pre-push` hook runs first, without the token.
 
 **Pushes go where they say.** A push is refused if git's `insteadOf` would rewrite the destination, and an action is refused if the remote changed since the user confirmed it.
 

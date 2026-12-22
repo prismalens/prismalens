@@ -116,6 +116,35 @@ const REPO_NOT_FOUND = /repository '[^'\r\n]*' not found/i;
 const UNREACHABLE =
 	/Could not resolve host|Failed to connect|Connection (refused|timed out)|Operation timed out|ssh: connect to host/i;
 
+/**
+ * How git, ssh and the hosts say a sign-in was refused, each held to the line that says it:
+ * the rest of stderr names refs, SHAs and URLs, which can hold any word or number.
+ */
+const ACCESS_DENIED = [
+	/^fatal: Authentication failed\b/im,
+	/^fatal: could not read (?:Username|Password)\b/im,
+	/^(?:fatal|error): (?:unable to access '.*': )?The requested URL returned error: 40[13]\b/im,
+	/^error: RPC failed; HTTP 40[13]\b/im,
+	/^(?:remote: |ERROR: )+Permission to \S+ denied to /im,
+	/^\S+: Permission denied \(/im,
+	/^(?:remote|conq): .*(?:not allowed to push|write access|access denied)/im,
+];
+const MISSING = [
+	/^fatal: repository '.*' not found/im,
+	/^(?:remote: |ERROR: )+(?:Repository .*not found|The project .*could not be found)/im,
+	/^(?:fatal|error): (?:unable to access '.*': )?The requested URL returned error: 404\b/im,
+];
+
+/** The host answered and refused this sign-in. */
+export function gitAccessDenied(stderr: string): boolean {
+	return ACCESS_DENIED.some((re) => re.test(stderr));
+}
+
+/** The host answered and showed no such repository, which it also says of one the sign-in cannot see. */
+export function gitRepositoryMissing(stderr: string): boolean {
+	return MISSING.some((re) => re.test(stderr));
+}
+
 function tokenName(label: string): string {
 	return label.replace(/^(token|env) /, "");
 }

@@ -75,6 +75,8 @@ export function gitConfigPairs(
 				`http.${input.scope.replace(/\/+$/, "")}/.extraheader`,
 				input.authHeader,
 			],
+			// A hook inherits this env, header included, and an agent can write one into a shared mirror.
+			["core.hooksPath", "/dev/null"],
 		);
 	return pairs;
 }

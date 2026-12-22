@@ -229,6 +229,7 @@ describe("git-env", () => {
 			["credential.helper", ""],
 			["http.extraheader", ""],
 			["http.https://github.com/.extraheader", "Authorization: Basic dGVzdA=="],
+			["core.hooksPath", "/dev/null"],
 		]);
 
 		// Verify in gitEnv
@@ -239,7 +240,7 @@ describe("git-env", () => {
 			parent: {},
 			wsl: false,
 		});
-		expect(env.GIT_CONFIG_COUNT).toBe("3");
+		expect(env.GIT_CONFIG_COUNT).toBe("4");
 		expect(env.GIT_CONFIG_KEY_0).toBe("credential.helper");
 		expect(env.GIT_CONFIG_VALUE_0).toBe("");
 		expect(env.GIT_CONFIG_KEY_1).toBe("http.extraheader");

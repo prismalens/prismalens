@@ -544,15 +544,17 @@ describe("publishRepository", () => {
 describe("pushHead", () => {
 	const URL_ = "https://github.com/acme/shop.git";
 	const REF = "refs/heads/feat";
+	// A saved token's push needs a real repo: git-credential-reach.int.spec.ts.
+	const machine = () => ({ envInput: () => ({ source: "machine" }) }) as unknown as GitCredential;
 
 	it("refuses a push URL rewrite before contacting either remote",async()=>{
  probe.mockResolvedValueOnce("https://github.com/elsewhere/shop.git");
- await expect(pushHead("C:/work",URL_,"feat",SHA,credential())).rejects.toThrow("Git rewrites the destination. Check the repository URL before pushing.");
+ await expect(pushHead("C:/work",URL_,"feat",SHA,machine())).rejects.toThrow("Git rewrites the destination. Check the repository URL before pushing.");
  expect(spawn).not.toHaveBeenCalled();
  });
  it("pushes sha:ref when the remote has another sha", async () => {
 		spawn.mockResolvedValueOnce({ stdout: `${"b".repeat(40)}\t${REF}\n` }).mockResolvedValueOnce({ stdout: "" });
-		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		await pushHead("C:/work", URL_, "feat", SHA, machine());
 		expect(spawn.mock.calls[0]?.[0]).toEqual(["ls-remote", "--refs", "--", URL_, REF]);
 		expect(spawn.mock.calls[1]?.[0]).toEqual([
 			"push", "--no-follow-tags", "--recurse-submodules=no", "--", URL_, `${SHA}:${REF}`,
@@ -562,13 +564,13 @@ describe("pushHead", () => {
 
 	it.each(["", SHA+"\trefs/heads/archive/refs/heads/feat\n"])("pushes when the exact remote branch is absent (%s)", async (stdout) => {
 		spawn.mockResolvedValueOnce({ stdout }).mockResolvedValueOnce({ stdout: "" });
-		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		await pushHead("C:/work", URL_, "feat", SHA, machine());
 		expect(spawn.mock.calls[1]?.[0].at(-1)).toBe(SHA+":"+REF);
 	});
 
 	it("skips the push when the remote already has the same sha", async () => {
 		spawn.mockResolvedValueOnce({ stdout: `${SHA}\t${REF}\n` });
-		await pushHead("C:/work", URL_, "feat", SHA, credential());
+		await pushHead("C:/work", URL_, "feat", SHA, machine());
 		expect(spawn).toHaveBeenCalledTimes(1);
 	});
 
@@ -581,8 +583,18 @@ describe("pushHead", () => {
 		spawn
 			.mockResolvedValueOnce({ stdout: "" })
 			.mockRejectedValueOnce(new GitSpawnError("git failed", 128, stderr, false));
-		await expect(pushHead("C:/work", URL_, "feat", SHA, credential())).rejects.toBeInstanceOf(WriteDenied);
+		await expect(pushHead("C:/work", URL_, "feat", SHA, machine())).rejects.toBeInstanceOf(WriteDenied);
 		expect(spawn.mock.calls.map(([args]) => args[0])).toEqual(["ls-remote", "push"]);
+	});
+
+	it("reads a rejected push of a sha holding 401 and 403 as a push failure, not a refused sign-in", async () => {
+		const sha = "4014030".padEnd(40, "a");
+		const stderr = `To ${URL_}\n ! [rejected] ${sha} -> feat (fetch first)\nerror: failed to push some refs to '${URL_}'`;
+		spawn
+			.mockResolvedValueOnce({ stdout: "" })
+			.mockRejectedValueOnce(new GitSpawnError("git push failed (exit 1)", 1, stderr, false));
+		const error = await pushHead("C:/work", URL_, "feat", sha, machine()).catch((e) => e);
+		expect(error.constructor).toBe(GitActionError);
 	});
 
 	it("maps any other failure, including a failed ls-remote, to a fixed GitActionError", async () => {
@@ -590,13 +602,13 @@ describe("pushHead", () => {
 		spawn
 			.mockResolvedValueOnce({ stdout: "" })
 			.mockRejectedValueOnce(new GitSpawnError("x", 1, "non-fast-forward", false));
-		const a = await pushHead("C:/work", URL_, "feat", SHA, credential()).catch((e) => e);
+		const a = await pushHead("C:/work", URL_, "feat", SHA, machine()).catch((e) => e);
 		expect(a.constructor).toBe(GitActionError);
 		expect(a.message).toBe(msg);
 
 		spawn.mockReset();
 		spawn.mockRejectedValueOnce(new Error("boom"));
-		const b = await pushHead("C:/work", URL_, "feat", SHA, credential()).catch((e) => e);
+		const b = await pushHead("C:/work", URL_, "feat", SHA, machine()).catch((e) => e);
 		expect(b.constructor).toBe(GitActionError);
 		expect(b.message).toBe(msg);
 		expect(spawn).toHaveBeenCalledTimes(1);
