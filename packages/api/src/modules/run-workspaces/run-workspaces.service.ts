@@ -26,7 +26,6 @@ import {
 	RunWorkspaceSettingsSchema,
 	resolveRunWorkspaceSettings,
 	type ServiceKeptWorkspace,
-	type ServiceWorkspace,
 	type WorkspaceRemoval,
 	WorkspaceRemovalSchema,
 } from "@prismalens/contracts";
@@ -63,7 +62,6 @@ import {
 } from "./editors.js";
 
 const GLOBAL_KEY = "runWorkspace.global";
-const OVERRIDE_PREFIX = "runWorkspace.service.";
 const REMOVALS_KEY = "runWorkspace.removals";
 const COPIES_KEY = "runWorkspace.copies";
 const CopiesSchema = z.object({
@@ -90,7 +88,7 @@ interface ProjectOwn {
 export class RunWorkspaceNotFoundError extends Error {}
 
 /**
- * Run workspace settings (#925): the global ones and each project's and service's override, held in
+ * Run workspace settings (#925): the global ones and each project's override, held in
  * memory for the run path and the sweeps, which read them synchronously. Sweeps at boot
  * (from dispatch, once these are loaded) and hourly.
  */
@@ -98,7 +96,6 @@ export class RunWorkspaceNotFoundError extends Error {}
 export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private readonly logger = new Logger(RunWorkspacesService.name);
 	private global: RunWorkspaceSettings = DEFAULT_RUN_WORKSPACE_SETTINGS;
-	private overrides = new Map<string, RunWorkspaceOverride>();
 	private projects = new Map<
 		string,
 		{ revision: number; own: RunWorkspaceOverride }
@@ -125,18 +122,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			override: (id) => this.overrideOf(id),
 			locations: () => [
 				...this.locations,
-				...[
-					...this.overrides.values(),
-					...[...this.projects.values()].map((p) => p.own),
-				].flatMap((o) => (o.location ? [o.location] : [])),
+				...[...this.projects.values()].flatMap((p) =>
+					p.own.location ? [p.own.location] : [],
+				),
 			],
-			serviceIdOf: async (name) =>
-				(
-					await this.prisma.service.findUnique({
-						where: { name },
-						select: { id: true },
-					})
-				)?.id ?? null,
 			record: (removals) => this.record(removals),
 			rootSettings: async (runId) =>
 				new Map(
@@ -235,13 +224,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					...(value as object),
 				});
 				if (parsed.success) this.global = parsed.data;
-			} else if (row.key.startsWith(OVERRIDE_PREFIX)) {
-				const parsed = RunWorkspaceOverrideSchema.safeParse(value);
-				if (parsed.success)
-					this.overrides.set(
-						row.key.slice(OVERRIDE_PREFIX.length),
-						parsed.data,
-					);
 			}
 		}
 		// A removed project's kept worktrees are still swept by its own rules.
@@ -259,7 +241,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	private overrideOf(ownerId: string): RunWorkspaceOverride | undefined {
-		return this.projects.get(ownerId)?.own ?? this.overrides.get(ownerId);
+		return this.projects.get(ownerId)?.own;
 	}
 
 	/** Reads a project's values again after a change to them, for the next checkout and every sweep. */
@@ -393,49 +375,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		return this.getGlobal();
 	}
 
-	async getService(
-		serviceId: string,
-	): Promise<Omit<ServiceWorkspace, "canEdit">> {
-		await this.ready();
-		await this.requireService(serviceId);
-		const override = this.overrides.get(serviceId) ?? {};
-		const { effective, inherited } = resolveRunWorkspaceSettings(
-			this.global,
-			override,
-		);
-		return { serviceId, override, effective, inherited };
-	}
-
-	async setService(serviceId: string, override: RunWorkspaceOverride) {
-		await this.requireService(serviceId);
-		const own = Object.fromEntries(
-			Object.entries(override).filter(([, v]) => v !== undefined),
-		) as RunWorkspaceOverride;
-		const key = `${OVERRIDE_PREFIX}${serviceId}`;
-		if (Object.keys(own).length === 0) {
-			await this.remember(this.overrides.get(serviceId)?.location);
-			await this.prisma.setting.deleteMany({ where: { key } });
-			this.overrides.delete(serviceId);
-		} else {
-			await this.remember(
-				this.overrides.get(serviceId)?.location,
-				own.location,
-			);
-			await this.prisma.setting.upsert({
-				where: { key },
-				create: {
-					key,
-					value: JSON.stringify(own),
-					type: "json",
-					category: "runs",
-				},
-				update: { value: JSON.stringify(own) },
-			});
-			this.overrides.set(serviceId, own);
-		}
-		return this.getService(serviceId);
-	}
-
 	private async remember(
 		...named: (string | null | undefined)[]
 	): Promise<void> {
@@ -450,14 +389,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		});
 		// Only once stored: a failed write is retried by the next save.
 		this.locations = next;
-	}
-
-	private async requireService(id: string): Promise<void> {
-		const found = await this.prisma.service.findUnique({
-			where: { id },
-			select: { id: true },
-		});
-		if (!found) throw new RunWorkspaceNotFoundError("Service not found");
 	}
 
 	async removals(): Promise<WorkspaceRemoval[]> {
@@ -615,26 +546,19 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		return { workspaces, freeBytes: await freeBytesAt(defaultWorktreeRoot()) };
 	}
 
-	/** Every service's kept workspaces, for Settings' warning about a service holding too many. */
+	/** Every project's kept workspaces, for Settings' warning about a project holding too many. */
 	async listKept(): Promise<ServiceKeptWorkspace[]> {
 		const history = await this.removals();
 		const kept = keptWorkspaces().flatMap((w) => {
 			const runId = runIdOf(w.dir);
 			return runId && w.project ? [{ w, runId, serviceId: w.project }] : [];
 		});
-		const services = await this.prisma.service.findMany({
-			where: { id: { in: [...new Set(kept.map((k) => k.serviceId))] } },
-			select: { id: true, name: true },
-		});
 		const plain = await this.plainRuns(kept.map((k) => k.runId));
 		const projects = await this.prisma.repository.findMany({
 			where: { id: { in: [...new Set(kept.map((k) => k.serviceId))] } },
 			select: { id: true, fullName: true },
 		});
-		const names = new Map([
-			...services.map((s) => [s.id, s.name] as const),
-			...projects.map((p) => [p.id, p.fullName] as const),
-		]);
+		const names = new Map(projects.map((p) => [p.id, p.fullName] as const));
 		return kept.map(({ w, runId, serviceId }) => ({
 			...this.toKept(w, history, plain.has(runId)),
 			runId,

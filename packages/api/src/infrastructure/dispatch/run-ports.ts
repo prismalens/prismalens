@@ -20,7 +20,6 @@ import type {
 } from "@prismalens/contracts";
 import type {
 	AgentCommand,
-	ContextPack,
 	RunChoice,
 	RunCredential,
 	RunUsage,
@@ -43,9 +42,6 @@ export interface TurnInputWrite {
 	chars: number;
 	parts: TurnInputPart[];
 }
-
-/** An incident id, or the service a check with no incident is about (#979). */
-export type RunSubject = string | { serviceId: string };
 
 export interface IncidentRepo {
 	/** "folder" or "url"; `url` holds the folder path for a folder. */
@@ -293,11 +289,6 @@ export interface RunPorts {
 	 * primary first. Not deduped. Empty means the run is unmapped.
 	 */
 	incidentRepos(incidentId: string): Promise<IncidentRepo[]>;
-	/**
-	 * Host-assembled facts. Implemented by ContextPackService; null when the incident
-	 * does not exist.
-	 */
-	contextPack(subject: RunSubject): Promise<ContextPack | null>;
 	/** The run's MCP gateway bearer (#848): leased before the agent starts, revoked however the run ends. */
 	gateway?: {
 		lease(

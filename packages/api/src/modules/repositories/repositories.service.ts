@@ -20,7 +20,7 @@ import {
 	type RunBase,
 	WorkInSchema,
 } from "@prismalens/contracts";
-import type { Repository, ServiceRepository } from "@prismalens/database";
+import type { Repository } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import {
 	type GitCredential,
@@ -54,7 +54,6 @@ import {
 } from "../integrations/git-credential.service.js";
 import { ThreadLifecycleService } from "../threads/thread-lifecycle.service.js";
 import { isGrouped } from "../threads/thread-roots.js";
-import type { LinkRepositoryDto } from "./dto/index.js";
 import {
 	projectScripts,
 	type ScriptEdit,
@@ -64,7 +63,7 @@ import { StartGitRefused, startGit } from "./start-git.js";
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
-export type { Repository, ServiceRepository };
+export type { Repository };
 
 interface SyncFields {
 	syncBranch: string | null;
@@ -98,15 +97,6 @@ export class RepositoriesService {
 	) {}
 
 	async addSource(input: AddRepositorySourceInput): Promise<Repository> {
-		const serviceId = input.serviceId;
-		if (serviceId) {
-			const service = await this.prisma.service.findUnique({
-				where: { id: serviceId },
-				select: { id: true },
-			});
-			if (!service) throw new NotFoundException("Service not found");
-		}
-
 		let classified: ReturnType<typeof classifySource>;
 		try {
 			classified = classifySource(input.source);
@@ -121,7 +111,6 @@ export class RepositoriesService {
 		input: AddRepositorySourceInput,
 		classified: ReturnType<typeof classifySource>,
 	): Promise<Repository> {
-		const serviceId = input.serviceId;
 		let { kind, source } = classified;
 		// A folder is saved as the disk names it, so an alias is the same project (#1020).
 		if (kind === "folder")
@@ -177,13 +166,7 @@ export class RepositoriesService {
 			throw new BadRequestException(
 				"A folder with no git takes no sub-path. Add the folder you mean.",
 			);
-		// A service runs a plain folder unattended, so it needs git first (#1020).
-		if (plain && serviceId)
-			throw new BadRequestException(
-				"This folder has no git. Add it as a project and start git there first.",
-			);
-		// A service links the top folder and keeps its sub-path on the link; a project is the folder picked.
-		const own = serviceId ? null : subPath;
+		const own = subPath;
 		const fields = {
 			sourceKind: kind,
 			url: source,
@@ -209,43 +192,12 @@ export class RepositoriesService {
 					: await tx.repository.create({
 							data: { ...fields, fullName: own ? `${name}/${own}` : name },
 						});
-				// A project on its own has no service to link (#1020).
-				if (!serviceId) return repo;
-				await tx.serviceRepository.updateMany({
-					where: { serviceId },
-					data: { isPrimary: false },
-				});
-				const link = await tx.serviceRepository.findFirst({
-					where: { serviceId, repositoryId: repo.id, subPath },
-				});
-				if (link) {
-					await tx.serviceRepository.update({
-						where: { id: link.id },
-						data: { isPrimary: true },
-					});
-				} else {
-					await tx.serviceRepository.create({
-						data: {
-							serviceId,
-							repositoryId: repo.id,
-							subPath,
-							isPrimary: true,
-						},
-					});
-				}
 				return repo;
 			},
 		);
 		this.logger.log(
-			`${serviceId ? `Service ${serviceId}` : "Project"} repository → ${kind} ${repoLabel(source)}${sync.syncError ? ` (git: ${sync.syncError})` : ""}`,
+			`Project repository → ${kind} ${repoLabel(source)}${sync.syncError ? ` (git: ${sync.syncError})` : ""}`,
 		);
-		if (!serviceId) return repository;
-		// A service only becomes investigable once it has code behind it, so this
-		// is where "a service was added" is true. `folder`/`url` is the whole of
-		// what is sent — never the path or the repository name.
-		await this.telemetry.capture("service_added", {
-			source: kind === "folder" ? "local" : "git",
-		});
 		return repository;
 	}
 
@@ -377,16 +329,6 @@ export class RepositoriesService {
 	}
 
 	/**
-	 * Count repositories not linked to any service
-	 */
-	async countUnlinked(): Promise<number> {
-		const repos = await this.prisma.repository.findMany({
-			include: { services: { select: { id: true }, take: 1 } },
-		});
-		return repos.filter((r) => r.services.length === 0).length;
-	}
-
-	/**
 	 * List all repositories with optional filters
 	 */
 	async findAll(options?: {
@@ -410,7 +352,6 @@ export class RepositoriesService {
 		const [data, total] = await this.prisma.$transaction([
 			this.prisma.repository.findMany({
 				where,
-				include: { services: true },
 				orderBy: { fullName: "asc" },
 				take: options?.limit,
 				skip: options?.offset,
@@ -487,14 +428,8 @@ export class RepositoriesService {
 		};
 	}
 
-	/**
-	 * Find repository by ID with linked services
-	 */
 	async findById(id: string) {
-		const repo = await this.prisma.repository.findUnique({
-			where: { id },
-			include: { services: true },
-		});
+		const repo = await this.prisma.repository.findUnique({ where: { id } });
 		return repo?.removedAt ? null : repo;
 	}
 
@@ -532,45 +467,6 @@ export class RepositoriesService {
 		return projectScripts({ ...saved.repo, metadata: saved.metadata });
 	}
 
-	/**
-	 * Link a repository to a service
-	 */
-	async linkToService(
-		repositoryId: string,
-		dto: LinkRepositoryDto,
-	): Promise<ServiceRepository> {
-		const repo = await this.prisma.repository.findUnique({
-			where: { id: repositoryId },
-		});
-		if (!repo) throw new NotFoundException("Repository not found");
-		if (repo.plain)
-			throw new BadRequestException(
-				"This folder has no git. Start git here first.",
-			);
-
-		return this.prisma.serviceRepository.create({
-			data: {
-				serviceId: dto.serviceId,
-				repositoryId,
-				// A subfolder project's service runs in the same subfolder (#1020).
-				subPath: dto.subPath ?? repo.subPath ?? null,
-				isPrimary: dto.isPrimary ?? true,
-			},
-		});
-	}
-
-	/**
-	 * Unlink a repository from a service
-	 */
-	async unlinkFromService(
-		repositoryId: string,
-		serviceId: string,
-	): Promise<void> {
-		await this.prisma.serviceRepository.deleteMany({
-			where: { repositoryId, serviceId },
-		});
-	}
-
 	/** What Remove would stop and hide (spec-project-removal row 1). */
 	async removal(id: string): Promise<ProjectRemoval> {
 		const repo = await this.findById(id);
@@ -592,10 +488,6 @@ export class RepositoriesService {
 	async remove(id: string, opts: { stopRunning?: boolean } = {}) {
 		const repo = await this.findById(id);
 		if (!repo) throw new NotFoundException("Project not found");
-		if (repo.services.length > 0)
-			throw new ConflictException(
-				"This project is linked to a service. Unlink it from the service first.",
-			);
 		const live = () =>
 			this.prisma.investigation.findMany({
 				where: { repositoryId: id, status: { in: LIVE } },
@@ -626,18 +518,11 @@ export class RepositoriesService {
 			}
 			await lifecycle.endProcesses(ids);
 		}
-		// A thread or service link can arrive while the stops run: recheck with the hide, in one transaction.
+		// A thread can start while the stops run: recheck with the hide, in one transaction.
 		await this.prisma.$transaction(async (tx) => {
-			const [started, linked] = await Promise.all([
-				tx.investigation.count({
-					where: { repositoryId: id, status: { in: LIVE } },
-				}),
-				tx.serviceRepository.count({ where: { repositoryId: id } }),
-			]);
-			if (linked)
-				throw new ConflictException(
-					"This project is linked to a service. Unlink it from the service first.",
-				);
+			const started = await tx.investigation.count({
+				where: { repositoryId: id, status: { in: LIVE } },
+			});
 			if (started)
 				throw new ORPCError("CONFLICT", {
 					message: `Nothing was removed: a thread started in ${repo.fullName} while removing it. Remove it again to stop it.`,

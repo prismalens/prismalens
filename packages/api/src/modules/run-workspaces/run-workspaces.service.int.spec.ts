@@ -82,7 +82,7 @@ describe("RunWorkspacesService.sweep", () => {
 			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "init"], repo);
 			const head = git(["rev-parse", "HEAD"], repo);
 			for (const id of ["done", "live"]) {
-				await bindRun(id, { incidentId: "inc", serviceName: "svc" });
+				await bindRun(id, { incidentId: "inc", projectId: "svc" });
 				await addRunWorktree(repo, runWorktreeDir(id), head, id);
 				await releaseWorktreesIn(runWorktreeDir(id));
 				unbindRun(id);

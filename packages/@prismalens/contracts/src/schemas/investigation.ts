@@ -32,7 +32,6 @@ import {
 	QuoteSchema,
 	ReferenceRefSchema,
 } from "./composer.js";
-import { type ContextPack, ContextPackSchema } from "./context-pack.js";
 import {
 	ARTIFACT_HTML_CHARS,
 	INTERRUPT_CAUSES,
@@ -1785,7 +1784,6 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 			service: ServiceContextSchema.optional(),
 			/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
 			repos: z.array(z.string()).optional(),
-			contextPack: ContextPackSchema.optional(),
 			/** Several repos, each at its absolute `path` (#747, #918). */
 			workspace: z
 				.object({
@@ -1814,7 +1812,6 @@ export interface InvestigationContextExtras {
 	incident?: IncidentContext;
 	service?: ServiceContext;
 	repos?: string[];
-	contextPack?: ContextPack;
 }
 
 export function correlatedAlertsContext(
@@ -1833,7 +1830,6 @@ export function correlatedAlertsContext(
 		...(extras.incident ? { incident: extras.incident } : {}),
 		...(extras.service ? { service: extras.service } : {}),
 		...(extras.repos ? { repos: extras.repos } : {}),
-		...(extras.contextPack ? { contextPack: extras.contextPack } : {}),
 	};
 }
 
@@ -1855,7 +1851,6 @@ export function serviceCheckContext(
 		check,
 		...(service ? { service } : {}),
 		...(extras.repos ? { repos: extras.repos } : {}),
-		...(extras.contextPack ? { contextPack: extras.contextPack } : {}),
 	};
 }
 
@@ -1866,14 +1861,13 @@ export function threadChatContext(
 		name?: string;
 		place?: HelperPlace;
 	},
-	extras: Pick<InvestigationContextExtras, "contextPack" | "service"> = {},
+	extras: Pick<InvestigationContextExtras, "service"> = {},
 ): InvestigationContext {
 	return {
 		mode: "project-chat",
 		alerts: [],
 		thread,
 		...(extras.service ? { service: extras.service } : {}),
-		...(extras.contextPack ? { contextPack: extras.contextPack } : {}),
 	};
 }
 

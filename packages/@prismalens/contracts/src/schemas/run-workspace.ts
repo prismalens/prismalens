@@ -140,27 +140,6 @@ export const UpdateRunWorkspaceCopiesSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-export const ServiceWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string(),
-		override: RunWorkspaceOverrideSchema,
-		/** What a run of this service gets. */
-		effective: RunWorkspaceSettingsSchema,
-		/** Fields that read "From global settings". */
-		inherited: z.array(z.string()),
-		canEdit: z.boolean(),
-	}),
-);
-export type ServiceWorkspace = z.infer<typeof ServiceWorkspaceSchema>;
-
-export const UpdateServiceWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		serviceId: z.string(),
-		/** The whole override; a field left out inherits. */
-		override: RunWorkspaceOverrideSchema,
-	}),
-);
-
 export const HookResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		status: z.enum(["ok", "failed", "silent", "capped", "aborted"]),
