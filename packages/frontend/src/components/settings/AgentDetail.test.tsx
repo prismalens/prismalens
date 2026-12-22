@@ -100,6 +100,7 @@ const mockHarnesses: HarnessStatus[] = [
 ];
 
 vi.mock("@/lib/api/hooks", () => ({
+	useRemoveAgentInstance: () => ({ mutateAsync: vi.fn(), isPending: false }),
 	useCreateAgentInstance: () => ({
 		mutateAsync: createInstanceSpy,
 		isPending: false,
