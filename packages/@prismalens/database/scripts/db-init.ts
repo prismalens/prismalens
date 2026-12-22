@@ -6,7 +6,6 @@
 // SQLite runner an end user's `pl up` runs — never `prisma migrate deploy`,
 // and never mints an `init`: migration history is append-only (#335, #597).
 
-import { execSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -37,24 +36,6 @@ function sqliteDbPath(): string {
 	return homeTree.database();
 }
 
-function seed(): void {
-	const seedDemo =
-		process.env.PRISMALENS_SEED_DEMO === "1" ||
-		process.env.NODE_ENV === "development";
-	if (!seedDemo) {
-		console.log(
-			"⏭️  Skipping demo data (set PRISMALENS_SEED_DEMO=1 or NODE_ENV=development to provision it)",
-		);
-		return;
-	}
-	console.log("🌱 Provisioning demo data for new database...");
-	execSync("pnpm exec prisma db seed --config prisma.config.ts", {
-		cwd: DATABASE_PATH,
-		stdio: "inherit",
-		env: { ...process.env },
-	});
-}
-
 async function main() {
 	console.log("🔍 Checking database state...");
 	console.log("   Migrations path: prisma/sqlite/schema");
@@ -82,8 +63,6 @@ async function main() {
 	} else {
 		console.log("✅ All migrations are up to date");
 	}
-
-	if (wasFresh) seed();
 
 	console.log("✅ Database initialization complete");
 }

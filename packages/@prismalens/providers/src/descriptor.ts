@@ -4,12 +4,7 @@
 import { z } from "zod";
 
 /** The provider families. A member's id is `<family>.<member>`; the member part is what the database stores. */
-export const FAMILIES = [
-	"agent",
-	"code-host",
-	"telemetry",
-	"alert-intake",
-] as const;
+export const FAMILIES = ["agent", "code-host", "telemetry"] as const;
 export type Family = (typeof FAMILIES)[number];
 
 /**
@@ -63,7 +58,7 @@ export interface AuthScheme {
 
 /**
  * Which runs PrismaLens may start on a sign-in path, by its vendor's terms: every run,
- * only a person's (no alert or schedule), none, or terms not yet read (runs go ahead).
+ * only a person's (no schedule), none, or terms not yet read (runs go ahead).
  */
 export const TERMS_RUNS = [
 	"allowed",

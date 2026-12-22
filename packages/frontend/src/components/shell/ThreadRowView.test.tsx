@@ -65,7 +65,6 @@ const thread = (p: Partial<FeedRow> = {}) =>
 const unit = (threads: FeedRow[]) =>
 	({
 		section: threads[0]?.section ?? "settled",
-		incident: null,
 		threads,
 	}) as ThreadUnit;
 

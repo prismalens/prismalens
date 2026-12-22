@@ -19,7 +19,6 @@ export {
 export {
 	investigationKeys,
 	useCancelInvestigation,
-	useCreateInvestigation,
 	useInvestigation,
 	useInvestigationStatus,
 	useInvestigations,
