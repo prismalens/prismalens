@@ -37,8 +37,10 @@ import {
 import { ThreadsService } from "./threads.service.js";
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
-/** Rows one statement names, and writes one transaction holds. */
+/** Rows one statement names. */
 const CHUNK = 500;
+/** Writes one transaction holds: a loaded disk must finish them inside its 5 s limit. */
+const WRITES = 100;
 /** Names a confirm lists before it only counts. */
 const NAMED = 5;
 /** Folders read by git at once. */
@@ -476,7 +478,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		},
 		lost = "It changed meanwhile.",
 	): Promise<void> {
-		for (const part of chunks(writes)) {
+		for (const part of chunks(writes, WRITES)) {
 			const wrote = await this.prisma.$transaction(
 				part.map(([, row]) => {
 					const { where, data } = change(row);
@@ -597,7 +599,8 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 	private purgeIn(ms: number): void {
 		const timer = clock.setTimeout(() => {
 			this.timers.delete(timer);
-			void this.purge().catch((e: unknown) =>
+			const due = new Date(clock.now() - PURGE_GRACE_MS);
+			void this.purge(due).catch((e: unknown) =>
 				this.logger.warn(`Removing deleted threads failed: ${String(e)}`),
 			);
 		}, ms);
@@ -619,7 +622,7 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 			where: { createdAt: { lt: new Date(now.getTime() - KEEP_BATCHES_MS) } },
 		});
 		const due = await this.prisma.investigation.findMany({
-			where: { deleteAt: { lte: new Date(now.getTime() - PURGE_GRACE_MS) } },
+			where: { deleteAt: { lte: now } },
 			select: { id: true, depth: true },
 			// Deepest first: a crash part-way never leaves a thread whose root is gone.
 			orderBy: { depth: "desc" },

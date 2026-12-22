@@ -58,6 +58,7 @@ import {
 	DispatchService,
 	FollowUpRefused,
 	type FollowUpSession,
+	THREAD_DELETED,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromPerson } from "../../infrastructure/dispatch/message-origin.js";
 import type { RootCauseCategory as DtoRootCauseCategory } from "../../shared/enums/index.js";
@@ -733,6 +734,8 @@ export class InvestigationsController {
 						investigation,
 						context?.request as Request | undefined,
 					);
+					if (investigation.deleteAt)
+						throw new ORPCError("CONFLICT", { message: THREAD_DELETED });
 					const refuse = () =>
 						new ORPCError("CONFLICT", {
 							message: "The run ended before your message reached it.",
