@@ -342,7 +342,7 @@ describe("a follow-up and the user's own Remove", () => {
 		});
 		const removal = removeKeptWorkspace(dest);
 		await vi.waitFor(() => expect(reads).toBe(1));
-		await bindRun("r1", { incidentId: null, project: "svc" });
+		await bindRun("r1", { project: "svc" });
 		const turn = addRunWorktree(repo.dir, dest, repo.head, "r1");
 		// Long enough for a turn that does not wait to have taken the folder up.
 		await new Promise((r) => setTimeout(r, 300));
