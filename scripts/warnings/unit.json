@@ -47,6 +47,11 @@
 			"ref": "#1671"
 		},
 		{
+			"match": "^pino: \\[InvestigationProcessor\\] Job failed: no agent can run this thread$",
+			"why": "gateway.service.int.spec fails a run before its agent starts, to show the bearer is revoked",
+			"ref": "#1680"
+		},
+		{
 			"match": "^pino: Job failed: \\[",
 			"why": "the job-runner spec fails a job with a validation error",
 			"ref": "#1392"

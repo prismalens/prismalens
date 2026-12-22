@@ -189,8 +189,14 @@ describe("gateway bearer (#848)", () => {
 
 	it("a run revokes its bearer when it fails before the agent starts", async () => {
 		const revoke = vi.fn();
+		const reason = "no agent can run this thread";
 		const ports = new Proxy(
-			{ gateway: { lease: vi.fn(async () => null), revoke } },
+			{
+				gateway: { lease: vi.fn(async () => null), revoke },
+				resolveHarness: vi.fn(async () => ({
+					selection: { runnable: false, reason },
+				})),
+			},
 			{
 				get: (target, key) =>
 					key in target
@@ -209,7 +215,7 @@ describe("gateway bearer (#848)", () => {
 				},
 				ports,
 			),
-		).rejects.toThrow();
+		).rejects.toThrow(reason);
 		expect(revoke).toHaveBeenCalledWith(RUN_A);
 	});
 });
