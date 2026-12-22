@@ -25,7 +25,6 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 		);
 		expect(InvestigationContextSchema.parse(built)).toMatchObject({
 			mode: "project-chat",
-			alerts: [],
 			thread: { subject: "project", name: "shop" },
 		});
 		expect(built.service).toBeUndefined();
@@ -34,8 +33,8 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 		).toEqual({ name: "checkout" });
 	});
 
-	it("still refuses an incident context with no alert", () => {
-		expect(InvestigationContextSchema.safeParse({ alerts: [] }).success).toBe(false);
+	it("refuses a context with no mode", () => {
+		expect(InvestigationContextSchema.safeParse({}).success).toBe(false);
 	});
 
 	it("a job carries the thread's frozen subject", () => {

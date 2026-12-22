@@ -64,7 +64,7 @@ export function buildChatPrompt(
 ): string {
 	if (context.mode === "project-chat")
 		return buildThreadPrompt(context, text, options);
-	return `You are helping an on-call engineer with a live incident. Answer their message below; this is a conversation, not a report. Your job here is to answer, not to change the system.
+	return `You are helping an engineer look into how their system behaves. Answer their message below; this is a conversation, not a report. Your job here is to answer, not to change the system.
 
 SURFACES
 ${renderSurfaces(context).join("\n")}${toolsBlock(options)}

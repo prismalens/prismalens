@@ -93,10 +93,9 @@ function parseWith<T>(
 	}
 }
 
-/** A run's records: its incident, else its project (#1020). */
+/** A run's records: its project (#1020). */
 interface RecordScope {
-	incident: { id: string } | null;
-	repositoryId: string | null;
+	repositoryId: string;
 }
 
 const SUMMARY_SELECT = {
@@ -104,7 +103,6 @@ const SUMMARY_SELECT = {
 	title: true,
 	kind: true,
 	status: true,
-	incidentId: true,
 	scheduleId: true,
 	startedAt: true,
 	completedAt: true,
@@ -129,7 +127,6 @@ function summaryOf(r: {
 	title: string | null;
 	kind: string;
 	status: string;
-	incidentId: string | null;
 	scheduleId: string | null;
 	startedAt: Date | null;
 	completedAt: Date | null;
@@ -155,7 +152,7 @@ function inScope(
 	scope: RecordScope,
 	row: { repositoryId: string | null },
 ): boolean {
-	return !!scope.repositoryId && row.repositoryId === scope.repositoryId;
+	return row.repositoryId === scope.repositoryId;
 }
 
 const logger = new Logger({ context: "Gateway" });
@@ -198,7 +195,7 @@ interface RunState {
 	view: RunView;
 	/** Set for a follow-up turn, whose wall clock starts anew; the first turn's runs from the row's `startedAt`. */
 	turnStartedAt?: Date;
-	/** An alert's or a schedule's turn limit; a person's thread has none (#1334). */
+	/** A schedule's turn limit; a person's thread has none (#1334). */
 	turnLimitMs?: number;
 }
 
@@ -680,18 +677,16 @@ export class GatewayService {
 	};
 
 	/**
-	 * What a run's records are about (#1020): its incident, else its project.
+	 * What a run's records are about (#1020): its project.
 	 * Null for a run with nothing to read (no row, or no subject).
 	 */
 	private async scopeOf(runId: string): Promise<RecordScope | null> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: runId },
-			select: { repositoryId: true, incident: { select: { id: true } } },
+			select: { repositoryId: true },
 		});
-		if (!row) return null;
-		if (row.incident) return { incident: row.incident, repositoryId: null };
-		if (!row.repositoryId) return null;
-		return { incident: null, repositoryId: row.repositoryId };
+		if (!row?.repositoryId) return null;
+		return { repositoryId: row.repositoryId };
 	}
 
 	private async listThreads(q: {
@@ -707,10 +702,10 @@ export class GatewayService {
 		const scope = await this.scopeOf(q.runId);
 		if (!scope)
 			return { error: "This thread has no records to list threads from." };
-		const { incident } = scope;
-		const where: Record<string, unknown> = incident
-			? { id: { not: q.runId }, incidentId: incident.id }
-			: { id: { not: q.runId }, repositoryId: scope.repositoryId };
+		const where: Record<string, unknown> = {
+			id: { not: q.runId },
+			repositoryId: scope.repositoryId,
+		};
 		return this.threadSummaries(where, q.limit, q.query);
 	}
 
@@ -925,18 +920,11 @@ export class GatewayService {
 				status: true,
 				error: true,
 				repositoryId: true,
-				incident: { select: { id: true } },
 			},
 		});
 		if (!row) return null;
-		const own = scope?.incident;
-		if (!scope) {
-			// A linked thread: readable whatever its subject.
-		} else if (own) {
-			// A scheduled check's run has no incident (#984), so no incident makes it readable.
-			if (!row.incident) return null;
-			if (row.incident.id !== own.id) return null;
-		} else if (!inScope(scope, row)) return null;
+		// A linked thread (no scope) is readable whatever its subject.
+		if (scope && !inScope(scope, row)) return null;
 		const head = { id: row.id, kind: threadKind(row.kind), status: row.status };
 		if (row.status === "completed") return { ...head, steps: [], error: null };
 		// A live thread gives its status only: another run's unfinished reasoning is not evidence.

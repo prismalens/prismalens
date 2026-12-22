@@ -46,11 +46,10 @@ describe("openingOrigin", () => {
 	const thread = { byAgent: true } as InvestigationJobData["thread"];
 
 	it.each<[string, Partial<InvestigationJobData>, string]>([
-		["the recorded sender first", { origin: { kind: "pr" }, startedBy: "alert" }, "pr"],
-		["a thread an agent started", { thread, startedBy: "alert" }, "thread"],
+		["the recorded sender first", { origin: { kind: "pr" }, startedBy: "schedule" }, "pr"],
+		["a thread an agent started", { thread, startedBy: "schedule" }, "thread"],
 		["a person's own run on an agent's thread", { thread, startedBy: "person" }, "person"],
 		["a schedule's run", { startedBy: "schedule" }, "schedule"],
-		["an alert's run", { startedBy: "alert" }, "system"],
 		["an unattended run", { unattended: true }, "system"],
 		["a run a person started", { startedBy: "person" }, "person"],
 	])("names %s", (_, more, kind) => {

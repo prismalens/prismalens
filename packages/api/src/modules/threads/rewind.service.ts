@@ -96,7 +96,6 @@ type Thread = {
 	status: string;
 	harness: string | null;
 	workspace: string | null;
-	incidentId: string | null;
 	acpSessionId: string | null;
 	agentSessions: string | null;
 };
@@ -149,7 +148,6 @@ export class RewindService {
 				status: true,
 				harness: true,
 				workspace: true,
-				incidentId: true,
 				acpSessionId: true,
 				agentSessions: true,
 			},

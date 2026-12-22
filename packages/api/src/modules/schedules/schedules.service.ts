@@ -383,7 +383,6 @@ export class SchedulesService
 		// The saved text is the first message of a chat that owes an answer (#1020).
 		const run = await tx.investigation.create({
 			data: {
-				incidentId: null,
 				serviceId: s.serviceId,
 				repositoryId: s.repositoryId,
 				scheduleId: s.id,
@@ -416,7 +415,6 @@ export class SchedulesService
 			select: { id: true },
 		});
 		const data: OpeningJob = {
-			incidentId: null,
 			threadId: run.id,
 			origin: {
 				kind: "schedule",
@@ -439,7 +437,6 @@ export class SchedulesService
 		};
 		await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 			investigationId: run.id,
-			incidentId: null,
 			payload: JSON.stringify(data),
 			priority: SCHEDULED_PRIORITY,
 			kind: SCHEDULED_KIND,
@@ -1243,7 +1240,6 @@ export class SchedulesService
 				select: {
 					id: true,
 					status: true,
-					incidentId: true,
 					awaitingApprovalAt: true,
 					lastTurnOutcome: true,
 					lastVisitedAt: true,
@@ -1269,7 +1265,7 @@ export class SchedulesService
 			for (const d of [r.startedAt, r.completedAt, r.awaitingApprovalAt])
 				if (d && d > lastActivityAt) lastActivityAt = d;
 			out.set(r.id, {
-				unseen: isUnseen({ ...r, lastActivityAt, incident: null }),
+				unseen: isUnseen({ ...r, lastActivityAt }),
 				limit: limited.has(r.id)
 					? { resetsAt: r.limitResetsAt?.toISOString() ?? null }
 					: null,
@@ -1291,8 +1287,6 @@ export class SchedulesService
 						error: true,
 						startedAt: true,
 						completedAt: true,
-						incidentId: true,
-						incident: { select: { number: true } },
 					},
 				})
 			: null;
@@ -1313,8 +1307,9 @@ export class SchedulesService
 						error: run.error,
 						startedAt: run.startedAt?.toISOString() ?? null,
 						completedAt: run.completedAt?.toISOString() ?? null,
-						incidentId: run.incidentId,
-						incidentNumber: run.incident?.number ?? null,
+						// Schedule runs no longer link an incident; the schema drops these with its owner.
+						incidentId: null,
+						incidentNumber: null,
 						unseen: facts?.unseen ?? false,
 						limit: facts?.limit ?? null,
 					}

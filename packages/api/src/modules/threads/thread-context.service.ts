@@ -374,10 +374,9 @@ export class ThreadContextService {
 		};
 	}
 
-	/** The runs of the thread's unit: an incident's or a schedule's, else the thread alone. */
+	/** The runs of the thread's unit: a schedule's, else the thread alone. */
 	private async lineage(run: {
 		id: string;
-		incidentId: string | null;
 		scheduleId: string | null;
 		repositoryId: string | null;
 	}): Promise<ThreadContext["lineage"]> {

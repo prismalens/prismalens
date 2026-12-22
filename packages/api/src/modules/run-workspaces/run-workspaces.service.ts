@@ -50,7 +50,6 @@ import {
 } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
-import { alertStarted } from "../attention/alert-started.js";
 import { readThreadContextSettings } from "../threads/thread-context-settings.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
 import { folderBytes, freeBytesAt } from "./disk-usage.js";
@@ -277,18 +276,11 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			try {
 				await this.retainFiles();
 				await this.ready();
-				const [live, resolved] = await Promise.all([
-					this.prisma.investigation.findMany({
-						where: { status: { in: ["pending", "running"] } },
-						select: { id: true },
-					}),
-					this.prisma.investigation.findMany({
-						where: { incident: { status: { in: ["resolved", "closed"] } } },
-						select: { id: true },
-					}),
-				]);
+				const live = await this.prisma.investigation.findMany({
+					where: { status: { in: ["pending", "running"] } },
+					select: { id: true },
+				});
 				const liveIds = new Set(live.map((r) => r.id));
-				const resolvedIds = new Set(resolved.map((r) => r.id));
 				const interrupted = await interruptedRunIds(this.prisma);
 				await sweepRunWorktrees({
 					hasRun: async (id) =>
@@ -297,7 +289,6 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 							select: { id: true },
 						})),
 					isLive: (id) => liveIds.has(id),
-					isResolved: (id) => resolvedIds.has(id),
 					isInterrupted: (id) => interrupted.has(id),
 				});
 				await this.sweepCopies();
@@ -476,19 +467,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		);
 	}
 
-	/** The runs a person started, not an alert: their "until resolved" means until removed. */
+	/** The runs still stored: their "until resolved" means until removed. */
 	private async plainRuns(ids: string[]): Promise<Set<string>> {
 		if (!ids.length) return new Set();
 		const runs = await this.prisma.investigation.findMany({
 			where: { id: { in: [...new Set(ids)] } },
-			select: {
-				id: true,
-				triggerType: true,
-				scheduleId: true,
-				incidentId: true,
-			},
+			select: { id: true },
 		});
-		return new Set(runs.filter((r) => !alertStarted(r)).map((r) => r.id));
+		return new Set(runs.map((r) => r.id));
 	}
 
 	/**
@@ -509,15 +495,10 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			select: {
 				id: true,
 				title: true,
-				triggerType: true,
-				scheduleId: true,
-				incidentId: true,
 			},
 		});
 		const titles = new Map(runs.map((r) => [r.id, r.title]));
-		const plain = new Set(
-			runs.filter((r) => !alertStarted(r)).map((r) => r.id),
-		);
+		const plain = new Set(runs.map((r) => r.id));
 		const workspaces = await Promise.all(
 			found.map(async ({ w, runId }) => ({
 				...this.toKept(w, history, plain.has(runId)),
@@ -570,7 +551,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 			serviceId: w.project ?? null,
 			method: w.method,
 			keptAt: w.keptAt ?? w.createdAt,
-			// A person's thread has no alert to resolve, so it stays until removed (#1101).
+			// No thread has an incident to resolve, so it stays until removed (#1101).
 			reason:
 				plain && reason === "keep-until-resolved"
 					? "keep-until-removed"

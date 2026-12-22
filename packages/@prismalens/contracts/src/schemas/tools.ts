@@ -204,9 +204,9 @@ export const PL_TOOL_DEFS = [
 	defineTool({
 		name: "pl_thread_list",
 		access: "read",
-		title: "Threads on this incident or project",
+		title: "Threads on this project",
 		describe: withRules(
-			"Earlier investigations and chats (threads) on this run's incident or project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
+			"Earlier investigations and chats (threads) on this run's project, newest first: id, link, title, kind, status, start and finish time, agent and model, and a one-line summary when finished. Excludes this run. Pass `query` to search titles within that scope. Narrow the query if `incomplete` is true (over 500 candidates for a literal % or _). `startedBy: me` lists the threads this one started, `starter` the thread that started it. Use it to see what was already tried, or to find a thread to message; read one with pl_thread_read.",
 			"this run itself.",
 		),
 	}),
@@ -215,7 +215,7 @@ export const PL_TOOL_DEFS = [
 		access: "read",
 		title: "Read one thread",
 		describe: withRules(
-			"One thread pl_thread_list returned, by id. A completed chat gives its last assistant answer with agent, model, branch, sequence and truncation flag, or null when the turn ended without text or `eventsLost` reports gaps in the transcript. A failed or stopped one gives its status, error and last 20 agent-step texts; a running one gives only its status. Readable: threads on this run's incident or project, its starter, the threads it started, and any thread it has messaged or heard from. Use it to see what a thread found; `afterSeq` and `limit` page a completed chat's or linked thread's steps, and `page.nextSeq` is the next `afterSeq`.",
+			"One thread pl_thread_list returned, by id. A completed chat gives its last assistant answer with agent, model, branch, sequence and truncation flag, or null when the turn ended without text or `eventsLost` reports gaps in the transcript. A failed or stopped one gives its status, error and last 20 agent-step texts; a running one gives only its status. Readable: threads on this run's project, its starter, the threads it started, and any thread it has messaged or heard from. Use it to see what a thread found; `afterSeq` and `limit` page a completed chat's or linked thread's steps, and `page.nextSeq` is the next `afterSeq`.",
 			"this run itself.",
 		),
 	}),

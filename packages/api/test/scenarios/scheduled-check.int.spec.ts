@@ -75,13 +75,9 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const payload = JSON.parse(job!.payload);
 		expect(payload.unattended).toBe(true);
 
-		expect(investigation.incidentId ?? null).toBeNull();
-
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
 		expect(row.incidentId).toBeNull();
 		expect(row.overlay).toBeNull();
-		expect(await prisma.incident.count()).toBe(0);
-		expect(await prisma.timelineEntry.count()).toBe(0);
 	}, 60_000);
 
 	it("When a second run is triggered while one is live, Then it answers 409 CONFLICT; sequential runs make distinct ticks", async () => {

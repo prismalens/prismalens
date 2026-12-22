@@ -19,19 +19,15 @@ const env = await vi.hoisted(async () => {
 });
 
 const { PrismaService } = await import("../../core/prisma/prisma.service.js");
-const { TimelineService } = await import("../timeline/timeline.service.js");
 const { InvestigationsService } = await import("./investigations.service.js");
 
 let prisma: InstanceType<typeof PrismaService>;
-let timeline: InstanceType<typeof TimelineService>;
 let investigations: InstanceType<typeof InvestigationsService>;
 let serviceId: string;
-let incidentNo = 0;
 
 async function check(over: Record<string, unknown> = {}) {
 	return prisma.investigation.create({
 		data: {
-			incidentId: null,
 			serviceId,
 			scheduleId: "sch-1",
 			scheduleRevision: 1,
@@ -43,20 +39,8 @@ async function check(over: Record<string, unknown> = {}) {
 	});
 }
 
-async function openIncident(title: string, status = "investigating", at = Date.now()) {
-	incidentNo++;
-	return prisma.incident.create({
-		data: { number: 1000 + incidentNo, title, status, serviceId, createdAt: new Date(at) },
-	});
-}
-
 const result = (over: Partial<InternalInvestigationResultDto> = {}) =>
-	({ incidentId: null, status: "completed", summary: "The checkout pool is exhausted.", ...over }) as unknown as InternalInvestigationResultDto;
-
-const counts = async () => ({
-	incidents: await prisma.incident.count(),
-	timeline: await prisma.timelineEntry.count(),
-});
+	({ status: "completed", summary: "The checkout pool is exhausted.", ...over }) as unknown as InternalInvestigationResultDto;
 
 beforeAll(async () => {
 	const { resolveMigrationsDir, runMigrations } = await import("@prismalens/database/migrator");
@@ -64,10 +48,8 @@ beforeAll(async () => {
 	prisma = new PrismaService();
 	await prisma.$connect();
 	serviceId = (await prisma.service.create({ data: { name: `checkout-${randomUUID()}` } })).id;
-	timeline = new TimelineService(prisma);
 	investigations = new InvestigationsService(
 		prisma,
-		timeline,
 		{ isResetting: () => false, resetGeneration: () => 0, resetSince: () => false } as never,
 	);
 });
@@ -78,46 +60,36 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-	await prisma.timelineEntry.deleteMany();
 	await prisma.investigation.deleteMany();
-	await prisma.incident.deleteMany();
 });
 
-describe("a run with no incident writes no timeline (#979)", () => {
-	it("TimelineService.create answers null and writes nothing", async () => {
-		const entry = await timeline.create({ incidentId: null, type: "investigation_started", title: "x" } as never);
-
-		expect(entry).toBeNull();
-		expect(await prisma.timelineEntry.count()).toBe(0);
-	});
-
+describe("a scheduled run's writes (#979)", () => {
 	it("cancelling a pending run, and an orphaned one, ends each cancelled", async () => {
 		const pending = await check({ status: "pending" });
 		const orphan = await check({ status: "running" });
 
-		expect(await investigations.cancelPending(pending.id, null)).toMatchObject({ status: "cancelled" });
-		expect(await investigations.cancelPending(orphan.id, null, "The investigation was cancelled; no run held it.")).toMatchObject({
+		expect(await investigations.cancelPending(pending.id)).toMatchObject({ status: "cancelled" });
+		expect(await investigations.cancelPending(orphan.id)).toMatchObject({
 			status: "cancelled",
 		});
-		expect(await prisma.timelineEntry.count()).toBe(0);
 	});
 
-	it("a result write completes the run, keeps it unlinked and writes no timeline", async () => {
+	it("a result write completes the run", async () => {
 		const run = await check();
 
 		const written = await investigations.writeResultWithRelations(run.id, result());
 
-		expect(written).toMatchObject({ status: "completed", incidentId: null });
-		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });
+		expect(written).toMatchObject({ status: "completed" });
+		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("completed");
 	});
 
-	it("a failure write ends the run failed with its error and writes no timeline", async () => {
+	it("a failure write ends the run failed with its error", async () => {
 		const run = await check();
 
 		const written = await investigations.writeResultWithRelations(run.id, result({ status: "failed", error: "agent crashed" }));
 
-		expect(written).toMatchObject({ status: "failed", error: "agent crashed", incidentId: null });
-		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });
+		expect(written).toMatchObject({ status: "failed", error: "agent crashed" });
+		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } })).error).toBe("agent crashed");
 	});
 });
 
@@ -125,65 +97,27 @@ describe("a service check keeps its original scope", () => {
 	it("a repeated result write changes nothing", async () => {
 		const run = await check();
 		const first = await investigations.writeResultWithRelations(run.id, result());
-		const after = await counts();
 
 		const again = await investigations.writeResultWithRelations(run.id, result());
 
-		expect(first?.incidentId).toBeNull();
+		expect(first).toMatchObject({ status: "completed" });
 		expect(again).toBeNull();
-		expect(await counts()).toEqual(after);
-		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } })).incidentId).toBe(first?.incidentId);
-	});
-
-	it("a run already linked to an incident is left where it is", async () => {
-		const mine = await openIncident("mine");
-		await openIncident("newer open", "triggered", Date.now() + 5_000);
-		const run = await check({ incidentId: mine.id });
-
-		const written = await investigations.writeResultWithRelations(run.id, result({ incidentId: mine.id }));
-
-		expect(written?.incidentId).toBe(mine.id);
-		expect(await prisma.incident.count()).toBe(2);
-	});
-
-	it("neither a completed nor a failed check result promotes an incident", async () => {
-		const quiet = await check();
-		const failed = await check();
-
-		await investigations.writeResultWithRelations(quiet.id, result());
-		await investigations.writeResultWithRelations(failed.id, result({ status: "failed", error: "boom" }));
-
-		expect(await counts()).toEqual({ incidents: 0, timeline: 0 });
-		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: quiet.id } })).incidentId).toBeNull();
-	});
-
-	it("an incident-owned run's result write is unchanged", async () => {
-		const inc = await openIncident("mine");
-		const run = await check({ incidentId: inc.id, serviceId: null, scheduleId: null });
-
-		await investigations.writeResultWithRelations(run.id, result({ incidentId: inc.id }));
-
-		expect(await prisma.incident.count()).toBe(1);
-		expect((await prisma.timelineEntry.findMany()).map((t) => t.title)).toEqual(["Investigation completed"]);
+		expect((await prisma.investigation.findUniqueOrThrow({ where: { id: run.id } })).status).toBe("completed");
 	});
 });
 
 describe("runScope (#979)", () => {
-	it("scopes by incident when one is set, even if a schedule is too", () => {
-		expect(runScope({ incidentId: "inc-1", scheduleId: "sch-1" })).toEqual({ incidentId: "inc-1" });
+	it("scopes a run by its schedule", () => {
+		expect(runScope({ scheduleId: "sch-1" })).toEqual({ scheduleId: "sch-1" });
 	});
 
-	it("scopes an unlinked run by its schedule, never by incidentId null", () => {
-		expect(runScope({ incidentId: null, scheduleId: "sch-1" })).toEqual({ scheduleId: "sch-1" });
+	it("refuses a run that has neither, instead of matching every run", () => {
+		expect(() => runScope({})).toThrow();
+		expect(() => runScope({ scheduleId: null })).toThrow();
 	});
 
-	it("refuses a run that has neither, instead of matching every unlinked run", () => {
-		expect(() => runScope({ incidentId: null })).toThrow();
-		expect(() => runScope({ incidentId: null, scheduleId: null })).toThrow();
-	});
-
-	it("keys two schedules apart and an incident by its id", () => {
-		expect(runScopeKey({ incidentId: null, scheduleId: "a" })).not.toBe(runScopeKey({ incidentId: null, scheduleId: "b" }));
-		expect(runScopeKey({ incidentId: "inc-1", scheduleId: "a" })).toBe("inc-1");
+	it("keys two schedules apart and a run by its id", () => {
+		expect(runScopeKey({ scheduleId: "a" })).not.toBe(runScopeKey({ scheduleId: "b" }));
+		expect(runScopeKey({ id: "r-1" })).toBe("run:r-1");
 	});
 });

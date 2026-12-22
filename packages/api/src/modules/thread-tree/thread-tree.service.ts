@@ -131,7 +131,6 @@ type Row = Pick<
 	| "rootId"
 	| "depth"
 	| "status"
-	| "incidentId"
 	| "scheduleId"
 	| "createdAt"
 	| "startedAt"
@@ -156,7 +155,6 @@ const ROW = {
 	rootId: true,
 	depth: true,
 	status: true,
-	incidentId: true,
 	scheduleId: true,
 	createdAt: true,
 	startedAt: true,
@@ -758,7 +756,7 @@ export class ThreadTreeService
 		);
 	}
 
-	/** The new thread's subject: the starter's project or service; an incident's gets its service. */
+	/** The new thread's subject: the starter's project or service. */
 	private async subjectFor(callerId: string) {
 		const row = await this.prisma.investigation.findUniqueOrThrow({
 			where: { id: callerId },
@@ -1447,13 +1445,13 @@ export class ThreadTreeService
 			row.status === "pending" &&
 			(await this.dispatch.cancelPendingJob(id))
 		) {
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 			return;
 		}
 		await this.investigations.markStopRequested(id);
 		if ((await this.dispatch.requestCancel(id)) === 0) {
 			await this.dispatch.cancelOrphanedRun(id);
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 		}
 	}
 }

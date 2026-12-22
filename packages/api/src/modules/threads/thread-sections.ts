@@ -3,7 +3,7 @@
 
 /**
  * The thread list's rules (#1020): which section a thread sits in, and how
- * an incident's threads page as one unit. Pure, so the rules have tests.
+ * threads page as units. Pure, so the rules have tests.
  */
 import {
 	isNeedsYou,
@@ -18,7 +18,6 @@ const RANK: Record<ThreadSection, number> = { needs: 0, active: 1, settled: 2 };
 
 export interface SectionFacts {
 	status: string;
-	incidentId: string | null;
 	awaitingApprovalAt: Date | null;
 	lastTurnOutcome: string | null;
 	lastVisitedAt: Date | null;
@@ -28,8 +27,6 @@ export interface SectionFacts {
 	autoResume?: boolean | null;
 	/** A usage limit's known reset; without one a Limited thread can't resume by itself. */
 	limitResetsAt?: Date | null;
-	/** The thread's incident, when it has one. */
-	incident: { status: string; closedAt: Date | null } | null;
 	/** `never`: quiet days alone never settle it (#1334 L2). */
 	autoSettle?: string | null;
 	/** It still owes work (a pending wake, cron fire, PR watch or open ask), so quiet days don't settle it. */
@@ -77,14 +74,6 @@ export function threadSection(
 	if (t.settledAt && t.settledAt >= t.lastActivityAt) return "settled";
 	// Unread work never settles by quiet days alone: it waits to be read (#1101 category 2).
 	if (status && isUnseen(t)) return "active";
-	if (t.incident) {
-		const closedAt = t.incident.closedAt;
-		return t.incident.status === "closed" &&
-			closedAt &&
-			closedAt >= t.lastActivityAt
-			? "settled"
-			: "active";
-	}
 	return isQuiet(t, now, settleAfterDays) &&
 		t.autoSettle !== "never" &&
 		!t.holdsWork
@@ -92,7 +81,7 @@ export function threadSection(
 		: "active";
 }
 
-/** Past the quiet days with no settle and no incident: the only case `holdsWork` can change. */
+/** Past the quiet days with no settle: the only case `holdsWork` can change. */
 export function isQuiet(
 	t: Pick<SectionFacts, "lastActivityAt">,
 	now: Date,
@@ -103,48 +92,23 @@ export function isQuiet(
 
 export interface Sectioned {
 	id: string;
-	incidentId: string | null;
 	section: ThreadSection;
 	lastActivityAt: Date;
 }
 
 export interface Unit<T extends Sectioned> {
 	section: ThreadSection;
-	incidentId: string | null;
 	threads: T[];
 	lastActivityAt: Date;
 }
 
-/**
- * One unit per thread with no incident and one per incident; threads an agent started are
- * flat siblings with units of their own (#1101 cat 10). A unit takes its best section, so
- * one thread needing you lifts its whole incident.
- */
+/** One unit per thread; threads an agent started are flat siblings with units of their own (#1101 cat 10). */
 export function unitsOf<T extends Sectioned>(rows: T[]): Unit<T>[] {
-	const blocks = new Map<string, Unit<T>>();
-	const units: Unit<T>[] = [];
-	for (const row of rows) {
-		const key = row.incidentId ? `i:${row.incidentId}` : null;
-		let unit = key ? blocks.get(key) : undefined;
-		if (!unit) {
-			unit = {
-				section: row.section,
-				incidentId: row.incidentId,
-				threads: [],
-				lastActivityAt: row.lastActivityAt,
-			};
-			units.push(unit);
-			if (key) blocks.set(key, unit);
-		}
-		unit.threads.push(row);
-		if (RANK[row.section] < RANK[unit.section]) unit.section = row.section;
-		if (row.lastActivityAt > unit.lastActivityAt)
-			unit.lastActivityAt = row.lastActivityAt;
-	}
-	for (const u of units)
-		u.threads.sort(
-			(a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime(),
-		);
+	const units: Unit<T>[] = rows.map((row) => ({
+		section: row.section,
+		threads: [row],
+		lastActivityAt: row.lastActivityAt,
+	}));
 	return units.sort(
 		(a, b) =>
 			RANK[a.section] - RANK[b.section] ||

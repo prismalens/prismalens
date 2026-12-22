@@ -29,14 +29,12 @@ import {
 	CanonicalEventSchema,
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FailureModeSchema,
-	IncidentStatusSchema,
 	isWorkflowTerminal,
 	MESSAGE_ADDENDUM_MAX_CHARS,
 	pendingAsks,
 	placeAttachments,
 	RunWorkspaceSchema,
 	SETTLE_UNDO_MS,
-	SeveritySchema,
 	ThreadSettingsSchema,
 	WorkInSchema,
 } from "@prismalens/contracts";
@@ -112,17 +110,6 @@ const NOT_A_CHECKOUT =
 const FEED_CAP = 500;
 
 const FEED_INCLUDE = {
-	incident: {
-		select: {
-			id: true,
-			number: true,
-			title: true,
-			severity: true,
-			status: true,
-			closedAt: true,
-			alertCount: true,
-		},
-	},
 	repository: { select: { sourceKind: true, url: true, fullName: true } },
 } satisfies Prisma.InvestigationInclude;
 
@@ -224,7 +211,6 @@ export function branchOf(workspace: string | null | undefined): string | null {
 export function threadView(row: Investigation): InvestigationView {
 	return {
 		id: row.id,
-		incidentId: row.incidentId,
 		serviceId: row.serviceId,
 		scheduleId: row.scheduleId,
 		repositoryId: row.repositoryId,
@@ -404,7 +390,6 @@ export class ThreadsService {
 		for (const path of checkouts) await this.dispatch.freeCheckout(path);
 		signal?.throwIfAborted();
 		const { investigation, created } = await this.investigations.startOrGet({
-			incidentId: null,
 			...(input.attemptId ? { attemptId: input.attemptId } : {}),
 			...(ids.repositoryId ? { repositoryId: ids.repositoryId } : {}),
 			...(helperPlace ? { helperPlace } : {}),
@@ -476,7 +461,6 @@ export class ThreadsService {
 				try {
 					jobId = await this.dispatch.enqueueThreadJob(
 						{
-							incidentId: null,
 							threadId: id,
 							origin: tree?.origin ?? { kind: "person" },
 							thread,
@@ -702,7 +686,7 @@ export class ThreadsService {
 		return found.path;
 	}
 
-	/** A project's own threads, newest first; never its incidents' or schedules'. */
+	/** A project's own threads, newest first; never its schedules'. */
 	async list(query: {
 		repositoryId?: string;
 		limit: number;
@@ -710,7 +694,6 @@ export class ThreadsService {
 		if (!query.repositoryId) return [];
 		const rows = await this.prisma.investigation.findMany({
 			where: {
-				incidentId: null,
 				scheduleId: null,
 				repositoryId: query.repositoryId,
 			},
@@ -721,13 +704,11 @@ export class ThreadsService {
 	}
 
 	/**
-	 * Every thread in its section (#1020). Paged by unit: an incident's listed
-	 * threads are one unit, so a page never splits a block.
+	 * Every thread in its section (#1020), paged by unit.
 	 */
 	async feed(q: ThreadFeedQuery, now = clock.date()): Promise<ThreadFeed> {
 		const { settleAfterDays } = await this.getSettings();
 		const search = q.search?.trim();
-		const incidentMatch = incidentSearch(search);
 		const literal =
 			search && hasWildcard(search)
 				? await this.literalThreadIds(search, q)
@@ -751,9 +732,6 @@ export class ThreadsService {
 										{
 											repository: { is: { fullName: { contains: search } } },
 										},
-										...(incidentMatch
-											? [{ incident: { is: incidentMatch } }]
-											: []),
 										...prSearch(search),
 									],
 								}
@@ -783,7 +761,6 @@ export class ThreadsService {
 		const holding = await this.holdingWork(
 			rows.filter(
 				(row) =>
-					!row.incidentId &&
 					row.autoSettle !== "never" &&
 					isQuiet(
 						{ lastActivityAt: activityOf(row, lastEventAt.get(row.id)) },
@@ -804,7 +781,6 @@ export class ThreadsService {
 				return {
 					row,
 					id: row.id,
-					incidentId: row.incidentId,
 					lastActivityAt,
 					unseen: isUnseen(facts),
 					state,
@@ -855,22 +831,8 @@ export class ThreadsService {
 		);
 		return {
 			units: page.map((u) => {
-				const incident = u.threads[0]?.row.incident ?? null;
 				return {
 					section: u.section,
-					incident: incident
-						? {
-								id: incident.id,
-								number: incident.number,
-								title: incident.title,
-								severity:
-									SeveritySchema.safeParse(incident.severity).data ?? "medium",
-								status:
-									IncidentStatusSchema.safeParse(incident.status).data ??
-									"triggered",
-								alertCount: incident.alertCount,
-							}
-						: null,
 					threads: u.threads.map(
 						(t): ThreadRow => ({
 							...threadView(t.row),
@@ -933,7 +895,7 @@ export class ThreadsService {
 			(
 				await this.prisma.investigation.findMany({
 					where: { id: { in: ids } },
-					select: { id: true, title: true, incidentId: true, scheduleId: true },
+					select: { id: true, title: true, scheduleId: true },
 				})
 			).map((r) => [r.id, r]),
 		);
@@ -1056,10 +1018,9 @@ export class ThreadsService {
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
 			LEFT JOIN repositories r ON r.id = i.repositoryId
-			LEFT JOIN incidents n ON n.id = i.incidentId
 			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId})
 				AND (i.title LIKE ${like} ESCAPE '\\'
-					OR r.fullName LIKE ${like} ESCAPE '\\' OR n.title LIKE ${like} ESCAPE '\\')
+					OR r.fullName LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC
 			LIMIT ${FEED_CAP}`;
 		return rows.map((r) => r.id);
@@ -1175,8 +1136,8 @@ export class ThreadsService {
 	}
 
 	/**
-	 * Settling an incident's thread settles, and marks seen, every thread of that
-	 * incident; threads they started run on (#1101 cat 20). Jobs end when Undo's
+	 * Settling a thread settles it and marks it seen; threads it started run on
+	 * (#1101 cat 20). Jobs end when Undo's
 	 * window closes; a running run stops at once, and only with `stopRunning`.
 	 */
 	async settle(
@@ -1378,16 +1339,4 @@ function activityOf(row: FeedRow, lastEventAt: Date | null | undefined): Date {
 	])
 		if (d && d > at) at = d;
 	return at;
-}
-
-/** `INC-42`, `#42` or `42` matches the number; anything else the title (#1020). */
-function incidentSearch(
-	raw: string | undefined,
-): Prisma.IncidentWhereInput | null {
-	const q = raw?.trim();
-	if (!q) return null;
-	const n = /^(?:inc-?|#)?(\d{1,9})$/i.exec(q)?.[1];
-	return {
-		OR: [{ title: { contains: q } }, ...(n ? [{ number: Number(n) }] : [])],
-	};
 }

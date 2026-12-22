@@ -23,23 +23,19 @@ interface SeedDb {
 			where: { id: { in: string[] } };
 		}): Promise<{ count: number }>;
 	};
-	incident: {
-		deleteMany(a: { where: { id: { in: string[] } } }): Promise<unknown>;
-	};
 	composerDraft: {
 		deleteMany(a: { where: { scope: { in: string[] } } }): Promise<unknown>;
 	};
 }
 
 /**
- * Removes a previous run's threads and incidents. Every other row a seed writes
+ * Removes a previous run's threads. Every other row a seed writes
  * hangs off its thread and goes with it (onDelete: Cascade); asks and drafts have no
  * relation, and a draft kept for a reused id would hand the new thread the old chips.
  */
 export async function clearSeed(
 	prisma: SeedDb,
 	threads: string[],
-	incidents: string[] = [],
 ): Promise<number> {
 	await prisma.toolAsk.deleteMany({ where: { threadId: { in: threads } } });
 	await prisma.composerDraft.deleteMany({
@@ -48,7 +44,5 @@ export async function clearSeed(
 	const { count } = await prisma.investigation.deleteMany({
 		where: { id: { in: threads } },
 	});
-	if (incidents.length)
-		await prisma.incident.deleteMany({ where: { id: { in: incidents } } });
 	return count;
 }

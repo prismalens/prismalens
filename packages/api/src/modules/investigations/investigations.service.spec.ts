@@ -7,7 +7,6 @@ import { homeTree } from "@prismalens/config";
 import { describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
-import type { TimelineService } from "../timeline/timeline.service.js";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
 import { InvestigationsService } from "./investigations.service.js";
 
@@ -22,14 +21,11 @@ function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
 				count: refuses(where) ? 0 : 1,
 			})),
 		},
-		timelineEntry: { create: vi.fn() },
 		pushOutbox: { create: vi.fn() },
-		incident: { update: vi.fn(), updateMany: vi.fn() },
 	};
 	const prisma = {
 		investigation: {
 			findUnique: vi.fn(async () => ({
-				incidentId: "inc-1",
 				status: "running",
 				kind,
 			})),
@@ -45,31 +41,11 @@ function serviceWith(kind = "report", stopRequestedAt: Date | null = null) {
 	};
 	const service = new InvestigationsService(
 		prisma as unknown as PrismaService,
-		{ create: vi.fn() } as unknown as TimelineService,
 		{} as SettingsService,
 	);
 	vi.spyOn(service, "findById").mockResolvedValue(null);
 	return { service, tx, prisma };
 }
-
-describe("writeResultWithRelations", () => {
-	it.each(["completed", "failed"] as const)(
-		"a %s run leaves the incident's status alone (#673 w20)",
-		async (status) => {
-			const { service, tx } = serviceWith();
-
-			await service.writeResultWithRelations("inv-1", {
-				incidentId: "inc-1",
-				status,
-				rootCause: "a bad deploy",
-			} as InternalInvestigationResultDto);
-
-			expect(tx.investigation.updateMany).toHaveBeenCalled();
-			expect(tx.incident.update).not.toHaveBeenCalled();
-			expect(tx.incident.updateMany).not.toHaveBeenCalled();
-		},
-	);
-});
 
 describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () => {
 	it("the status write skips once stopRequestedAt is set and says so", async () => {
@@ -105,11 +81,10 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 		expect(args.where).not.toHaveProperty("stopRequestedAt");
 	});
 
-	it("the result write skips: no timeline entry and null back", async () => {
+	it("the result write skips and answers null", async () => {
 		const { service, tx } = serviceWith("chat", new Date());
 
 		const written = await service.writeResultWithRelations("inv-1", {
-			incidentId: "inc-1",
 			status: "completed",
 			summary: "s",
 		} as InternalInvestigationResultDto);
@@ -120,16 +95,14 @@ describe("a stop asked for wins every terminal write (#673 w59, OBJ-010 a)", () 
 				where: expect.objectContaining({ stopRequestedAt: null }),
 			}),
 		);
-		expect(tx.timelineEntry.create).not.toHaveBeenCalled();
 	});
 });
 
 describe("runs as threads (#673)", () => {
-	it("a chat that completes says Chat ended", async () => {
+	it("a chat that completes is written completed", async () => {
 		const { service, tx } = serviceWith("chat");
 
 		await service.writeResultWithRelations("inv-1", {
-			incidentId: "inc-1",
 			status: "completed",
 		} as InternalInvestigationResultDto);
 
@@ -138,22 +111,6 @@ describe("runs as threads (#673)", () => {
 				data: expect.objectContaining({ status: "completed" }),
 			}),
 		);
-		expect(tx.timelineEntry.create).toHaveBeenCalledWith({
-			data: expect.objectContaining({ title: "Chat ended" }),
-		});
-	});
-
-	it("lists only the incident's runs when asked for one incident", async () => {
-		const { service, prisma } = serviceWith();
-
-		await service.findAll({ incidentId: "inc-9", limit: 10, offset: 0 });
-
-		expect(prisma.investigation.findMany).toHaveBeenCalledWith(
-			expect.objectContaining({ where: { incidentId: "inc-9" } }),
-		);
-		expect(prisma.investigation.count).toHaveBeenCalledWith({
-			where: { incidentId: "inc-9" },
-		});
 	});
 });
 
@@ -168,7 +125,6 @@ describe("admission per subject (#1020)", () => {
 		const prisma = {
 			$transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
 		};
-		const timeline = { create: vi.fn() };
 		const settings = {
 			isResetting: () => false,
 			resetGeneration: () => 0,
@@ -176,52 +132,48 @@ describe("admission per subject (#1020)", () => {
 		};
 		const service = new InvestigationsService(
 			prisma as unknown as PrismaService,
-			timeline as unknown as TimelineService,
 			settings as unknown as SettingsService,
 		);
-		return { service, tx, timeline };
+		return { service, tx };
 	}
 
 	it("two project threads on one project never collide: no live lookup, a new run each time", async () => {
 		const { service, tx } = admitting({ id: "busy" });
 
-		const a = await service.startOrGet({ incidentId: null, repositoryId: "repo-1", kind: "chat" });
+		const a = await service.startOrGet({ repositoryId: "repo-1", kind: "chat" });
 
 		expect(a.created).toBe(true);
 		expect(tx.investigation.findFirst).not.toHaveBeenCalled();
 		expect(tx.investigation.create).toHaveBeenCalledWith({
-			data: expect.objectContaining({ incidentId: null, repositoryId: "repo-1", kind: "chat", liveTurn: "answer" }),
+			data: expect.objectContaining({ repositoryId: "repo-1", kind: "chat", liveTurn: "answer" }),
 		});
 	});
 
 	it("runs onCreate inside the create's transaction, and a throw there leaves no run behind", async () => {
-		const { service, tx, timeline } = admitting(null);
+		const { service, tx } = admitting(null);
 		const onCreate = vi.fn(async () => {});
-		await service.startOrGet({ incidentId: null, repositoryId: "repo-1", kind: "chat", onCreate });
+		await service.startOrGet({ repositoryId: "repo-1", kind: "chat", onCreate });
 		expect(onCreate).toHaveBeenCalledWith(tx, "new");
 
 		const failing = admitting(null);
 		await expect(
 			failing.service.startOrGet({
-				incidentId: null,
 				kind: "chat",
 				onCreate: async () => {
 					throw new Error("claimed elsewhere");
 				},
 			}),
 		).rejects.toThrow(/claimed elsewhere/);
-		expect(failing.timeline.create).not.toHaveBeenCalled();
-		expect(timeline.create).toHaveBeenCalled();
 	});
 
-	it("an incident still admits one live run", async () => {
+	it("a schedule still admits one live run", async () => {
 		const { service, tx } = admitting({ id: "busy" });
 
-		const got = await service.startOrGet({ incidentId: "inc-1", kind: "chat" });
+		const got = await service.startOrGet({ scheduleId: "sch-1", kind: "chat" });
 
 		expect(got).toEqual({ investigation: { id: "busy" }, created: false });
 		expect(tx.investigation.findFirst).toHaveBeenCalledWith(
-			expect.objectContaining({ where: expect.objectContaining({ incidentId: "inc-1" }) }),
+			expect.objectContaining({ where: expect.objectContaining({ scheduleId: "sch-1" }) }),
 		);
 		expect(tx.investigation.create).not.toHaveBeenCalled();
 	});
@@ -359,7 +311,6 @@ describe("delete (#1487)", () => {
 		};
 		const service = new InvestigationsService(
 			prisma as unknown as PrismaService,
-			{} as TimelineService,
 			{} as SettingsService,
 		);
 		return { service, rows, filesAtCommit };

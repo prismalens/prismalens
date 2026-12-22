@@ -9,7 +9,7 @@ import { lazySchema } from "../lazy-schema.js";
  * Read state belongs to the one local operator, not to a device.
  */
 import { THREAD_NOTICES } from "./attention-values.js";
-import { DateStringSchema, SeveritySchema } from "./common.js";
+import { DateStringSchema } from "./common.js";
 import { ThreadStatusSchema } from "./thread-status.js";
 
 /** What happened: a thread newly needs you, finished, failed, hit a limit, got blocked, or a trigger started it. */
@@ -41,13 +41,6 @@ export const AttentionThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The thread whose agent started it: a started thread's ask names its starter (#1101 cat 8). */
 		startedBy: z
 			.object({ id: z.string(), title: z.string().nullable() })
-			.nullable(),
-		incident: z
-			.object({
-				id: z.string(),
-				number: z.number().int().nullable(),
-				severity: SeveritySchema,
-			})
 			.nullable(),
 		/** The agent's last sentence, else the run's summary: a chat's answer. */
 		answer: z.string().nullable(),

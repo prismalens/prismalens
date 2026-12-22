@@ -45,10 +45,7 @@ import {
 	type BorrowedCheckout,
 	type CanonicalEvent,
 	type CheckoutSkipped,
-	correlatedAlertsContext,
 	FIRST_MESSAGE_LOST,
-	type FiringAlert,
-	type IncidentContext,
 	type InvestigationContext,
 	type InvestigationJobData,
 	InvestigationJobDataSchema,
@@ -61,7 +58,6 @@ import {
 	type ThreadSubjectKind,
 	type TurnOutcome,
 	threadChatContext,
-	toFiringAlert,
 	type WorkflowStatus,
 } from "@prismalens/contracts";
 import type { HostStop, RunUsage } from "@prismalens/contracts/schemas";
@@ -156,7 +152,7 @@ import {
 } from "./restart-recovery.js";
 import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
-import type { IncidentRepo, RunPorts } from "./run-ports.js";
+import type { RunPorts, RunRepo } from "./run-ports.js";
 import { TurnSecretFiles } from "./secret-files.js";
 import {
 	goneReason,
@@ -210,7 +206,6 @@ async function assembled<T>(
 	return fallback;
 }
 
-/** A service check names its service in the values it was admitted with; an incident run in its incident (#979). */
 /** A project thread takes the global workspace policy, never a same-named service's (#1020). */
 /** A project's thread or a project's schedule: its repo names no service (#1020). */
 function onProject(data: InvestigationJobData): boolean {
@@ -220,20 +215,17 @@ function onProject(data: InvestigationJobData): boolean {
 	);
 }
 
-/** A thread with no incident: its subject picks the PrismaLens tools it is offered (#1020). */
 /** What a run is about, for its gateway tools (#1020). */
 function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 	// A schedule with no code gets what a no-subject thread gets (#1020).
-	const subject: ThreadSubjectKind | undefined = data.incidentId
-		? "incident"
-		: data.scheduled
-			? data.scheduled.subject === "none"
-				? "none"
-				: "schedule"
-			: data.thread?.subject;
+	const subject: ThreadSubjectKind | undefined = data.scheduled
+		? data.scheduled.subject === "none"
+			? "none"
+			: "schedule"
+		: data.thread?.subject;
 	return {
 		subject,
-		// An alert's or schedule's run nobody waits on has no one to ask (#1024 spec B).
+		// A schedule's run nobody waits on has no one to ask (#1024 spec B).
 		attended: !(data.unattended || data.scheduled) || !!data.waitForAsks,
 		dock: ASK_DOCK.shipped,
 		...(agent ? { agent } : {}),
@@ -243,7 +235,6 @@ function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 export interface InvestigationResult {
 	success: boolean;
 	investigationId: string;
-	incidentId: string | null;
 	findings: { rootCause?: string; summary?: string };
 	error?: string;
 	errorType?: string;
@@ -315,7 +306,6 @@ export default async function runInvestigationJob(
 			context: {
 				job_id: job.id,
 				investigation_id: unvalidated?.threadId,
-				incident_id: unvalidated?.incidentId,
 			},
 		},
 	);
@@ -336,7 +326,6 @@ async function runJobInternal(
 		logger.info(`Processing job ${job.id} for investigation ${data.threadId}`);
 		enrichContext({
 			context: {
-				alert_count: data.alerts?.length ?? 0,
 				priority: data.priority,
 			},
 		});
@@ -394,14 +383,11 @@ async function runJobInternal(
 			runtime,
 			secrets,
 			data.unattended || (data.thread?.byAgent && data.startedBy !== "person")
-				? "alert"
+				? "schedule"
 				: startedByOf(data),
 		);
 		// Off the run's path: a slow or failing title never delays it (#1101).
-		const alert = data.alerts?.[0];
-		const firstText =
-			data.chat?.text ??
-			(alert ? (alert.annotations.summary ?? alert.alertname) : undefined);
+		const firstText = data.chat?.text;
 		if (job.attempts <= 1 && !data.toolFree && firstText)
 			ports.nameThread?.(data.threadId, selection.harness, firstText);
 		// The run's own chip, else Settings and the agent's default as resolved (#673 w21).
@@ -416,14 +402,7 @@ async function runJobInternal(
 			`harness: ${selection.harness} (${selection.auto ? "auto" : `pinned by ${selection.pinnedBy ?? "env"}`}), model: ${model ?? "harness default"} (${modelSource ?? "unknown"})`,
 		);
 
-		const incident = data.incidentId
-			? await assembled(
-					"the incident",
-					() => ports.getIncident(data.incidentId as string),
-					null,
-				)
-			: null;
-		const context = await assembleInvestigationContext(incident, data);
+		const context = assembleInvestigationContext(data);
 		const checkout = await resolveWorkspace(data, ports, io.signal);
 		await keepWorktrees(ports, data.threadId, checkout);
 		const workspace = {
@@ -435,7 +414,6 @@ async function runJobInternal(
 					? []
 					: await comparisonsFor(checkout.repos, io.signal),
 		};
-		await recordWorkspace(data, workspace, ports);
 		// A rerun of a first job (#1334 L3) finds its first attempt's events: it counts on past them.
 		const afterSetup =
 			(await logAllBorrowed(
@@ -457,7 +435,6 @@ async function runJobInternal(
 		};
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: data.threadId,
-			incidentId: data.incidentId,
 			runId,
 			harness: selection.harness,
 			agentInstance: instance,
@@ -602,7 +579,6 @@ async function runJobInternal(
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		logger.error(`Job failed: ${errorMessage}`, error);
 		const investigationId = unvalidated?.threadId;
-		const incidentId = unvalidated?.incidentId;
 		if (investigationId) {
 			let failure = errorMessage;
 			if (parsed.success && parsed.data.chat) {
@@ -655,16 +631,6 @@ async function runJobInternal(
 						reject: async () => {},
 					});
 					if (owned?.errorType === "cancelled") return owned;
-				}
-				if (applied && incidentId) {
-					await ports.createTimelineEntry({
-						incidentId,
-						type: "investigation_completed",
-						title: "Chat error",
-						description: errorMessage,
-						source: "ai_worker",
-						metadata: { investigationId, error: errorMessage },
-					});
 				}
 			} catch (e) {
 				logger.error("Failed to update failure status", e);
@@ -833,7 +799,7 @@ function keepSession(
 /**
  * A message on a finished run: the same harness session loaded again in the
  * first run's workspace, rebuilt at the same path and commits (#747). An Ask
- * never touches the report, the incident or deliveries; how it ends is
+ * never touches the report or deliveries; how it ends is
  * settled by {@link followUpEnd}. A `continue` on a reportless investigation
  * is the run again (R4.4): its store writes the end as a run's would.
  */
@@ -921,14 +887,14 @@ async function runFollowUp(
 			...(consent ? ([consent] as const) : []),
 		);
 		const secrets = await secretOptions(ports, id, runtime, files);
-		// A follow-up is a person's message; an alert run, or any run a restart recovers, is its starter's.
+		// A follow-up is a person's message; an unattended run, or any run a restart recovers, is its starter's.
 		refuseByTerms(
 			harness,
 			runtime,
 			secrets,
 			// A wake is refused even on a person's thread: the vendor's terms ask for a person (#1549).
 			resume.wakeId || data.unattended
-				? "alert"
+				? "schedule"
 				: resume.restart || said.origin.kind !== "person"
 					? startedByOf(data)
 					: "person",
@@ -940,15 +906,7 @@ async function runFollowUp(
 		const existed = new Map(
 			recorded.repos.map((r) => [r.dir, existsSync(r.dir)]),
 		);
-		const incident = data.incidentId
-			? await assembled(
-					"the incident",
-					() => ports.getIncident(data.incidentId as string),
-					null,
-				)
-			: null;
 		await bindRun(id, {
-			incidentId: data.incidentId,
 			recorded: recorded.cwd,
 			project: data.thread?.name ?? null,
 			projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
@@ -991,7 +949,7 @@ async function runFollowUp(
 		await keepWorktrees(ports, id, workspace);
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
-		const context = await assembleInvestigationContext(incident, data);
+		const context = assembleInvestigationContext(data);
 		const multi = workspaceContext(workspace);
 		if (multi) context.workspace = multi;
 
@@ -999,7 +957,6 @@ async function runFollowUp(
 		mkdirSync(dataRunDirFor(id), { recursive: true });
 		const base = createPrismaInvestigationStore(ports, {
 			investigationId: id,
-			incidentId: data.incidentId,
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
 			resume: { note: workspace.note },
@@ -1157,7 +1114,7 @@ async function runFollowUp(
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
 				...(accessLevel ? { accessLevel } : {}),
-				// A recovered alert-started run is still nobody's to answer (#818, #981).
+				// A recovered unattended run is still nobody's to answer (#818, #981).
 				...(data.unattended ? { unattended: true } : {}),
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...runOptionsOf(runtime, data),
@@ -1489,16 +1446,6 @@ async function runFollowUp(
 				logger.error("Failed to settle the follow-up", e);
 			}
 		}
-		if (applied && to.timeline)
-			await ports
-				.createTimelineEntry({
-					incidentId: data.incidentId,
-					type: "investigation_completed",
-					...to.timeline,
-					source: "ai_worker",
-					metadata: { investigationId: id },
-				})
-				.catch((e) => logger.warn("Failed to record the follow-up's end", e));
 		return applied;
 	};
 	const refused = !(await settle(end.outcome, end.sentence));
@@ -1540,7 +1487,6 @@ export function followUpEnd(
 		error: string | null;
 		lastTurnOutcome: TurnOutcome;
 	};
-	timeline: { title: string; description: string } | null;
 } {
 	const kept = {
 		status: restore.status,
@@ -1548,7 +1494,7 @@ export function followUpEnd(
 		error: restore.error,
 		lastTurnOutcome: outcome,
 	};
-	if (!ran) return { row: kept, timeline: null };
+	if (!ran) return { row: kept };
 	const said = sentence ?? "The agent stopped without saying why.";
 	if (outcome === "answered")
 		return {
@@ -1557,10 +1503,6 @@ export function followUpEnd(
 				completedAt: now,
 				error: null,
 				lastTurnOutcome: outcome,
-			},
-			timeline: {
-				title: "Chat ended",
-				description: "The agent answered; the conversation holds it.",
 			},
 		};
 	if (outcome === "stopped")
@@ -1571,10 +1513,6 @@ export function followUpEnd(
 				error: "Chat stopped",
 				lastTurnOutcome: outcome,
 			},
-			timeline: {
-				title: "Chat stopped",
-				description: "You stopped the agent before it answered.",
-			},
 		};
 	return {
 		row: {
@@ -1583,7 +1521,6 @@ export function followUpEnd(
 			error: said,
 			lastTurnOutcome: outcome,
 		},
-		timeline: { title: "Chat error", description: said },
 	};
 }
 
@@ -1654,7 +1591,7 @@ function refuseByTerms(
 	if (gate) throw new Error(gate.refuse);
 }
 
-/** How long an alert's or a schedule's turn may run, or null for a person's thread (#1334). */
+/** How long a schedule's turn may run, or null for a person's thread (#1334). */
 export function turnLimitMsOf(
 	data: InvestigationJobData,
 	runtime: Pick<AgentRuntime, "unattendedTurnLimitMs">,
@@ -1667,7 +1604,7 @@ export function turnLimitMsOf(
 
 /**
  * A person's thread has no turn clock and its asks wait until answered or
- * stopped; nobody can Stop an alert's or a schedule's turn, so it keeps one.
+ * stopped; nobody can Stop a schedule's turn, so it keeps one.
  */
 function turnLimitsOf(
 	data: InvestigationJobData,
@@ -1696,7 +1633,7 @@ function ratingConsent(data: InvestigationJobData) {
 export function startedByOf(data: InvestigationJobData): StartedBy {
 	return (
 		data.startedBy ??
-		(data.scheduled ? "schedule" : data.unattended ? "alert" : "person")
+		(data.scheduled || data.unattended ? "schedule" : "person")
 	);
 }
 
@@ -1706,7 +1643,7 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 	const github = githubFor(startedBy, runtime.unattendedGithub === true);
 	return {
 		env: runtime.env,
-		// R41: an alert's or a schedule's run gets no GitHub token unless the host allows it (#1020).
+		// R41: a schedule's run gets no GitHub token unless the host allows it (#1020).
 		policy: {
 			...policy,
 			github,
@@ -2235,11 +2172,11 @@ function rootsOf(
 }
 
 /** One entry per `(sourceKind, url)`, with every service that links it; the first sub-path wins. */
-function dedupeRepos(repos: IncidentRepo[]): {
-	repo: IncidentRepo;
+function dedupeRepos(repos: RunRepo[]): {
+	repo: RunRepo;
 	services: string[];
 }[] {
-	const byKey = new Map<string, { repo: IncidentRepo; services: string[] }>();
+	const byKey = new Map<string, { repo: RunRepo; services: string[] }>();
 	for (const repo of repos) {
 		const key = `${repo.sourceKind}\0${repo.url}`;
 		const seen = byKey.get(key);
@@ -2251,7 +2188,7 @@ function dedupeRepos(repos: IncidentRepo[]): {
 }
 
 /** The folder a repo gets under `repos/`: the last segment of its display name, unique, never dot-led (`repos/.gemini` would be the cwd's own agent config). */
-function folderNames(repos: IncidentRepo[]): string[] {
+function folderNames(repos: RunRepo[]): string[] {
 	const used = new Set<string>();
 	return repos.map((repo) => {
 		const base =
@@ -2345,7 +2282,7 @@ export class HostStopError extends Error {
 }
 
 /**
- * Fresh snapshots of the incident's repos: one repo is the workspace
+ * Fresh snapshots of the run's repos: one repo is the workspace
  * `<location>/pl-<run>` (#918), of its folder or of a URL's mirror (#925); several go under
  * `<location>/pl-<run>/<name>/` (#747). A repo not checked out in the budget is skipped
  * and named; with none, the run goes on (#848).
@@ -2356,26 +2293,13 @@ export async function resolveWorkspace(
 	signal?: AbortSignal,
 ): Promise<Workspace> {
 	const runDir = runDirFor(data.threadId);
-	let listed: IncidentRepo[] = [];
-	let unlisted: string | null = null;
+	let listed: RunRepo[] = [];
+	const unlisted: string | null = null;
 	if (data.scheduled) {
 		// The repositories the schedule was admitted with, never the service's live bindings (#979, OBJ-003).
 		listed = data.scheduled.repos;
 	} else if (data.thread) {
 		listed = data.thread.repos;
-	} else if (data.incidentId) {
-		try {
-			const got = await within(
-				ASSEMBLY_MS,
-				ports.incidentRepos(data.incidentId),
-			);
-			if (got === LATE) {
-				unlisted = `the repository list did not load in ${ASSEMBLY_MS / 1000} s`;
-				logger.warn(`Ran without code: ${unlisted}`);
-			} else listed = got;
-		} catch (e) {
-			logger.warn("Could not list the incident's repos", e);
-		}
 	}
 	const runId = data.threadId;
 	const roots = listed.flatMap((r) => (r.root ? [{ ...r, root: r.root }] : []));
@@ -2430,10 +2354,9 @@ export async function resolveWorkspace(
 							? "Ran without code: this schedule has no project."
 							: data.scheduled
 								? "Ran UNMAPPED: this service has no repository linked. Set the Repository field on the service to a folder path or git URL; findings below cannot describe its code."
-								: "Ran UNMAPPED: this incident's service has no repository linked. Set the Repository field on the service to a folder path or git URL; findings below cannot describe the code that alerted.",
+								: "Ran without code: this run has no repository.",
 		);
 	await bindRun(runId, {
-		incidentId: data.incidentId,
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
@@ -2559,7 +2482,7 @@ export async function resolveWorkspace(
 	};
 }
 
-type RootRepo = IncidentRepo & { root: NonNullable<IncidentRepo["root"]> };
+type RootRepo = RunRepo & { root: NonNullable<RunRepo["root"]> };
 
 /** Repositories one after another in the log's and the person's words. */
 const rootList = (repos: readonly RunWorkspaceRepo[]) =>
@@ -2609,7 +2532,6 @@ async function openRoots(
 	const runId = data.threadId;
 	await ports.rootFailed?.(runId, null);
 	await bindRun(runId, {
-		incidentId: null,
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
@@ -2834,17 +2756,16 @@ function ownedBy(runId: string): (path: string) => void {
 }
 
 interface Skip {
-	repo: IncidentRepo;
+	repo: RunRepo;
 	reason: string;
 }
 
-/** A thread a person started on its project; never an incident's, a schedule's or an unattended run (#1020, #1024). */
+/** A thread a person started on its project; never a schedule's or an unattended run (#1020, #1024). */
 export function personStarted(data: InvestigationJobData): boolean {
 	return (
 		data.thread?.subject === "project" &&
 		!data.thread.byAgent &&
 		!data.scheduled &&
-		!data.incidentId &&
 		!data.unattended &&
 		(data.startedBy === undefined || data.startedBy === "person")
 	);
@@ -2857,7 +2778,7 @@ export function personStarted(data: InvestigationJobData): boolean {
 async function borrowedWorkspace(
 	runDir: string,
 	root: string,
-	repo: IncidentRepo,
+	repo: RunRepo,
 ): Promise<Workspace> {
 	let now: string | null;
 	try {
@@ -3132,64 +3053,17 @@ export async function rebuildWorkspace(
 	};
 }
 
-async function recordWorkspace(
-	data: InvestigationJobData,
-	ws: Workspace,
-	ports: RunPorts,
-): Promise<void> {
-	const only = ws.repos[0];
-	try {
-		await ports.createTimelineEntry({
-			incidentId: data.incidentId,
-			type: "investigation_started",
-			title:
-				ws.layout === "multi"
-					? "Investigating the service's repositories"
-					: ws.layout === "single"
-						? "Investigating the service's repository"
-						: "No repository linked: the agent read no code",
-			description: ws.note,
-			source: "ai_worker",
-			metadata: {
-				investigationId: data.threadId,
-				cwd: ws.cwd,
-				mapped: ws.layout !== "unmapped",
-				...(ws.layout === "single" && only
-					? { repo: only.url, head: only.head }
-					: {}),
-				repos: ws.repos.map((r) => ({
-					name: r.name,
-					url: r.url,
-					head: r.head,
-				})),
-			},
-		});
-	} catch (e) {
-		logger.error("Failed to record the investigation workspace", e);
-	}
-}
-
 /** A stop ends the row cancelled, in the thread's own words (#673 w59). */
 async function persistCancelled(
 	data: InvestigationJobData,
 	ports: RunPorts,
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<boolean> {
-	const applied = await ports.updateStatus(data.threadId, {
+	return ports.updateStatus(data.threadId, {
 		status: "cancelled",
 		error: "Chat stopped",
 		...(lastTurnOutcome ? { lastTurnOutcome } : {}),
 	});
-	if (!applied) return false;
-	await ports.createTimelineEntry({
-		incidentId: data.incidentId,
-		type: "investigation_completed",
-		title: "Chat stopped",
-		description: "You stopped the agent before it answered.",
-		source: "ai_worker",
-		metadata: { investigationId: data.threadId },
-	});
-	return true;
 }
 
 /** A run whose end the row refused, with no Stop asked for, ends failed (#673 w59). */
@@ -3199,28 +3073,18 @@ async function persistRejected(
 	why: string,
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<void> {
-	const applied = await ports.updateStatus(data.threadId, {
+	await ports.updateStatus(data.threadId, {
 		status: "failed",
 		error: why,
 		...(lastTurnOutcome ? { lastTurnOutcome } : {}),
 	});
-	if (!applied) return;
-	await ports.createTimelineEntry({
-		incidentId: data.incidentId,
-		type: "investigation_completed",
-		title: "Chat error",
-		description: why,
-		source: "ai_worker",
-		metadata: { investigationId: data.threadId, error: why },
-	});
 }
 
-async function assembleInvestigationContext(
-	incident: Record<string, unknown> | null,
+function assembleInvestigationContext(
 	data: InvestigationJobData,
-): Promise<InvestigationContext> {
-	if (data.thread && !data.incidentId) {
-		// A coding chat: never an alert made up from nothing (#1020, OBJ-003).
+): InvestigationContext {
+	if (data.thread) {
+		// A coding chat: never a subject made up from nothing (#1020, OBJ-003).
 		const name = data.thread.name ?? undefined;
 		const place = data.thread.place ?? undefined;
 		return threadChatContext({
@@ -3229,7 +3093,7 @@ async function assembleInvestigationContext(
 			...(place ? { place } : {}),
 		});
 	}
-	if (data.scheduled && !data.incidentId) {
+	if (data.scheduled) {
 		const subject = data.scheduled.subject ?? "service";
 		const project = data.scheduled.projectName ?? undefined;
 		// The saved text opens a chat about the schedule's subject (#1020).
@@ -3241,33 +3105,7 @@ async function assembleInvestigationContext(
 			},
 		);
 	}
-	const rawAlerts = (
-		data.alerts && data.alerts.length > 0
-			? data.alerts
-			: Array.isArray(incident?.alerts) && incident.alerts.length > 0
-				? incident.alerts
-				: null
-	) as Record<string, unknown>[] | null;
-	const firingAlerts: FiringAlert[] = rawAlerts
-		? rawAlerts.map((a) => toFiringAlert(a as Record<string, unknown>))
-		: [incidentAsAlert(incident)];
-	const service = incident?.service as
-		| { name?: string; tier?: string; metadata?: unknown }
-		| null
-		| undefined;
-	const notes = serviceNotes(service?.metadata);
-	return correlatedAlertsContext(firingAlerts, {
-		incident: incident ? incidentMeta(incident) : undefined,
-		...(service?.name
-			? {
-					service: {
-						name: service.name,
-						...(service.tier ? { tier: service.tier } : {}),
-						...(notes ? { notes } : {}),
-					},
-				}
-			: {}),
-	});
+	return threadChatContext({ subject: "none" });
 }
 
 /** The service's `metadata.investigation.notes`, stored as JSON text or an object; null when absent or empty. */
@@ -3286,46 +3124,11 @@ export function serviceNotes(metadata: unknown): string | null {
 	return parsed.success ? parsed.data.notes?.trim() || null : null;
 }
 
-function toIsoString(value: unknown): string | null {
-	if (value instanceof Date) return value.toISOString();
-	if (typeof value === "string") return value;
-	return null;
-}
-
-/** Degenerate no-alerts case (hand-authored incident): the incident itself is the alert. */
-function incidentAsAlert(
-	incident: Record<string, unknown> | null,
-): FiringAlert {
-	const title = incident?.title ? String(incident.title) : "Incident";
-	return {
-		alertname: title,
-		severity: incident?.severity ? String(incident.severity) : "unknown",
-		labels: {},
-		annotations: incident?.description
-			? { description: String(incident.description) }
-			: {},
-		startsAt: toIsoString(incident?.triggeredAt),
-	};
-}
-
-function incidentMeta(incident: Record<string, unknown>): IncidentContext {
-	const startedAt = toIsoString(incident.triggeredAt);
-	return {
-		...(incident.title ? { title: String(incident.title) } : {}),
-		...(incident.description
-			? { description: String(incident.description) }
-			: {}),
-		...(incident.severity ? { severity: String(incident.severity) } : {}),
-		...(startedAt ? { startedAt } : {}),
-	};
-}
-
 /** A chat ended its turn: success, and nothing to report (#673). */
 function chatResult(data: InvestigationJobData): InvestigationResult {
 	return {
 		success: true,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 	};
 }
@@ -3337,7 +3140,6 @@ function failureResult(
 	return {
 		success: false,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 		error,
 	};
@@ -3550,12 +3352,11 @@ function restartFacts(
 
 /** PrismaLens's own exit cut the run off; nothing was written, boot settles it. */
 function interruptedResult(
-	data: Pick<InvestigationJobData, "threadId" | "incidentId">,
+	data: Pick<InvestigationJobData, "threadId">,
 ): InvestigationResult {
 	return {
 		success: false,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 		error: "PrismaLens stopped while the run was working",
 		errorType: "interrupted",
@@ -3566,7 +3367,6 @@ function cancelledResult(data: InvestigationJobData): InvestigationResult {
 	return {
 		success: false,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 		error: "Investigation cancelled",
 		errorType: "cancelled",

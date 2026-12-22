@@ -3,7 +3,7 @@
 	"version": "0.0.1",
 	"license": "Apache-2.0",
 	"private": true,
-	"description": "One descriptor per provider (agents, code hosts, telemetry, alert intake), read by the API, the engine and the UI, and the conformance kit each family's members pass",
+	"description": "One descriptor per provider (agents, code hosts, telemetry), read by the API, the engine and the UI, and the conformance kit each family's members pass",
 	"type": "module",
 	"exports": {
 		".": {

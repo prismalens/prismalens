@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe("RunWorkspacesService.sweep", () => {
-	it("removes a resolved run's workspace, keeps a running one's, and warns of nothing (#1487)", async () => {
+	it("keeps a finished run's workspace and a running one's, and warns of nothing (#1487)", async () => {
 		const prisma = {
 			withRemoved: { repository: { findMany: async () => [] } },
 			setting: {
@@ -57,10 +57,8 @@ describe("RunWorkspacesService.sweep", () => {
 			threadRoot: { findMany: async () => [] },
 			investigation: {
 				updateMany: async () => ({ count: 0 }),
-				findMany: async ({ where }: { where: { status?: unknown; incident?: unknown } }) => {
+				findMany: async ({ where }: { where: { status?: unknown } }) => {
 					if (where.status) return [{ id: "live" }];
-					// Both incidents are resolved, so only the running status keeps "live".
-					if (where.incident) return [{ id: "done" }, { id: "live" }];
 					return [];
 				},
 				findUnique: async ({ where }: { where: { id: string } }) => ({
@@ -80,7 +78,7 @@ describe("RunWorkspacesService.sweep", () => {
 			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "init"], repo);
 			const head = git(["rev-parse", "HEAD"], repo);
 			for (const id of ["done", "live"]) {
-				await bindRun(id, { incidentId: "inc", projectId: "svc" });
+				await bindRun(id, { projectId: "svc" });
 				await addRunWorktree(repo, runWorktreeDir(id), head, id);
 				await releaseWorktreesIn(runWorktreeDir(id));
 				unbindRun(id);
@@ -93,7 +91,7 @@ describe("RunWorkspacesService.sweep", () => {
 			await service.sweep();
 
 			expect(warn.mock.calls).toEqual([]);
-			expect([existsSync(done), existsSync(live)]).toEqual([false, true]);
+			expect([existsSync(done), existsSync(live)]).toEqual([true, true]);
 		} finally {
 			await service.onModuleDestroy();
 		}

@@ -181,7 +181,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 			git(["add", "a.txt"], repo);
 			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "init"], repo);
 			const head = git(["rev-parse", "HEAD"], repo).toString().trim();
-			await bindRun("run-next", { incidentId: "inc" });
+			await bindRun("run-next", {});
 			const dest = runWorktreeDir("run-next");
 			await addRunWorktree(repo, dest, head, "run-next");
 			await releaseWorktreesIn(dest);
@@ -270,7 +270,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 		});
 		const git = (cwd: string, ...args: string[]) =>
 			execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd }).toString().trim();
-		await bindRun(id, { incidentId: null });
+		await bindRun(id, {});
 		const top = runWorktreeDir(id);
 		const out: string[] = [];
 		for (const half of ["a", "b"]) {

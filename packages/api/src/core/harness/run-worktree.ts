@@ -131,8 +131,6 @@ const runs = new Map<string, RunBinding>();
 export async function bindRun(
 	runId: string,
 	opts: {
-		/** Null for a scheduled check with no incident (#979). */
-		incidentId: string | null;
 		/** A follow-up's recorded workspace path: its folder stays the run's even after the location changed. */
 		recorded?: string;
 		/** A project thread's project name, for its branch (#1020). */
@@ -174,10 +172,9 @@ export function ownBranch(rest: string, prefix = ""): string {
 
 export function runBranch(
 	runId: string,
-	opts: { incidentId: string | null; project?: string | null },
+	opts: { project?: string | null },
 	prefix = "",
 ): string {
-	if (opts.incidentId) return ownBranch(`${opts.incidentId}-${runId}`, prefix);
 	const slug = opts.project ? projectSlug(opts.project) : "";
 	return ownBranch(slug ? `${slug}-${runId}` : runId, prefix);
 }

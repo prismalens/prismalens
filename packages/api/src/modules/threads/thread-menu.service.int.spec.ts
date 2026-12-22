@@ -155,23 +155,6 @@ describe("ThreadMenuService fork", () => {
 		});
 	});
 
-	it("refuses fork from an incident thread with BAD_REQUEST", async () => {
-		const prisma = await pl.prisma();
-		const incident = await prisma.incident.create({
-			data: { number: 9999, title: "incident title" },
-		});
-		const parentId = await createThread("incident-parent", "completed", {
-			incidentId: incident.id,
-		});
-		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
-		await expect(
-			menuService.fork(parentId, "fork", "carry on"),
-		).rejects.toMatchObject({
-			code: "BAD_REQUEST",
-			message: "Fork from the incident's own thread page.",
-		});
-	});
-
 	it("forks a project thread preserving repository, quotes, access level, harness, model, and effort", async () => {
 		const prisma = await pl.prisma();
 		const repo = await prisma.repository.create({
