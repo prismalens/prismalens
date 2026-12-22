@@ -4,13 +4,17 @@
 /** The real handoff script, over real processes and a real SQLite database, when the new version fails. */
 
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:https";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { openHome } from "@prismalens/config";
 import { runMigrations } from "@prismalens/database/migrator";
+import { generate } from "selfsigned";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HandoffConfig } from "./update-handoff.js";
 
@@ -108,6 +112,27 @@ function handoff(cfgPath: string, killAt?: { nth: number; dir: string }): Promis
 async function until(what: string, ready: () => boolean) {
 	await vi.waitFor(() => expect(ready(), what).toBe(true), { timeout: 20_000, interval: 100 });
 }
+
+it("a new version that answers over HTTPS with a certificate for another name is kept", async () => {
+	const { private: key, cert } = await generate([{ name: "commonName", value: "prismalens.example" }]);
+	const server = createServer({ key, cert }, (_req, res) => res.end(JSON.stringify({ version: "0.6.1" })));
+	server.listen(0, "127.0.0.1");
+	await once(server, "listening");
+	try {
+		const { home, record, cfgPath } = install("https", "hold");
+		const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as HandoffConfig;
+		const { port } = server.address() as AddressInfo;
+		writeFileSync(cfgPath, JSON.stringify({ ...cfg, mode: "systemd", deadlineMs: 5_000, healthUrl: `https://127.0.0.1:${port}/health` }));
+		expect(await handoff(cfgPath)).toBe(0);
+		expect(JSON.parse(readFileSync(join(home, "state", "update", "result.json"), "utf8"))).toMatchObject({
+			to: "0.6.1",
+			result: "done",
+		});
+		expect(existsSync(`${record}.old`)).toBe(false);
+	} finally {
+		server.close();
+	}
+});
 
 describe("a failed upgrade's handoff", () => {
 	it("killed at any file change of the database restore, the next start finds the whole old or the whole new database", async () => {

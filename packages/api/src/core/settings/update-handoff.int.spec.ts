@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { openHome, serviceUnitPath, WORKSPACE_LOCK_FILE } from "@prismalens/config";
 import { completePendingRestore } from "@prismalens/database/migrator";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type HandoffConfig,
@@ -333,6 +333,13 @@ describe("switchWrappers", () => {
 		writeFileSync(join(cfg.binDir, "pl"), `exec "${join(cfg.runtimeRoot, "0.5.10", "bin", "pl")}"\n`);
 		switchWrappers(cfg.binDir, cfg.runtimeRoot, "0.5.1", "0.6.0", join(root, "data"));
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toContain("0.5.10");
+	});
+
+	it("switches a wrapper that finds the runtime from its own folder, as the Windows installer writes it", () => {
+		const wrapper = (v: string) => `@echo off\r\n"%~dp0..${sep}${join("runtime", v, "bin", "pl.cmd")}" %*\r\n`;
+		writeFileSync(join(cfg.binDir, "pl.cmd"), wrapper("0.6.0"));
+		expect(switchWrappers(cfg.binDir, cfg.runtimeRoot, "0.6.0", "0.5.1", join(root, "data"))).toBeNull();
+		expect(readFileSync(join(cfg.binDir, "pl.cmd"), "utf8")).toBe(wrapper("0.5.1"));
 	});
 
 	it("refuses a runtime that is gone", () => {

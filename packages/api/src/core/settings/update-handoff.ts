@@ -18,7 +18,7 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { join, sep } from "node:path";
+import { basename, join, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { killProcessTree } from "@prismalens/agent-host";
 import { spawnProgram } from "@prismalens/agent-host/spawn";
@@ -40,6 +40,7 @@ import {
 	completePendingRestore,
 	stageRestore,
 } from "@prismalens/database/migrator";
+import { Agent, fetch } from "undici";
 import { isProcessAlive } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
 
@@ -112,10 +113,10 @@ export function switchWrappers(
 		const path = join(binDir, name);
 		if (!existsSync(path)) continue;
 		const body = readFileSync(path, "utf8");
-		// With the separator, so 0.6.1 never matches inside 0.6.10.
-		const next = body
-			.split(`${join(runtimeRoot, from)}${sep}`)
-			.join(`${join(runtimeRoot, to)}${sep}`);
+		// The path may be relative to the wrapper. With the separators, 0.6.1 never matches in 0.6.10.
+		const runtime = (version: string) =>
+			`${sep}${join(basename(runtimeRoot), version)}${sep}`;
+		const next = body.split(runtime(from)).join(runtime(to));
 		if (next !== body) writeFileSync(path, next, { mode: 0o755 });
 	}
 	const receipt = join(dataDir, "receipt");
@@ -382,11 +383,17 @@ export function spawnLauncher(
 }
 
 /* v8 ignore start -- the real process glue; runHandoff is tested through HandoffDeps */
+// This machine's own server: its certificate names the host people open, not the loopback address.
+const ownServer = new Agent({ connect: { rejectUnauthorized: false } });
+
 const realDeps: HandoffDeps = {
 	alive: isProcessAlive,
 	async health(url) {
 		try {
-			const res = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+			const res = await fetch(url, {
+				signal: AbortSignal.timeout(2_000),
+				dispatcher: ownServer,
+			});
 			if (!res.ok) return null;
 			const body = (await res.json()) as { version?: unknown };
 			return typeof body.version === "string" ? body.version : null;

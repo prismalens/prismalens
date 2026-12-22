@@ -771,6 +771,15 @@ describe("UpdateService edges", () => {
 		expect(restartExitCode()).toBe(75);
 	});
 
+	it("checks the new version's health over HTTPS when the workspace serves it", async () => {
+		const { s } = service({});
+		s.env.PRISMALENS_PROTOCOL = "https";
+		await s.install(NEXT, true);
+		await settled(s);
+		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
+		expect(cfg.healthUrl).toBe("https://127.0.0.1:3999/health");
+	});
+
 	it("treats a user's own systemd unit as a terminal copy", async () => {
 		const { s } = service({});
 		s.env.INVOCATION_ID = "abc";
