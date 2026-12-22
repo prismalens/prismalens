@@ -27,7 +27,7 @@ Score each category 1 to 10. Evidence per score is the file and element plus a h
 
 Heuristics (cite the number): 1 Visibility of system status. 2 Match the real world. 3 User control and freedom. 4 Consistency and standards. 5 Error prevention. 6 Recognition rather than recall. 7 Flexibility and efficiency. 8 Aesthetic and minimalist design. 9 Help users recover from errors. 10 Help and documentation.
 
-A change to the sidebar, the floating box, the right panel or sub-agents is also scored as [THREADS.md](THREADS.md#judging) says.
+A change to the sidebar, the floating box, the right panel or sub-agents is also scored as [JUDGE-THREADS.md](JUDGE-THREADS.md) says.
 
 ## Acceptance test for an alert's thread
 

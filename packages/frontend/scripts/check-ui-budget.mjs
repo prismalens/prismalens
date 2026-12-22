@@ -10,7 +10,13 @@
  */
 import { readFileSync } from "node:fs";
 import { factCeiling, factRules, factTotal } from "./fact-repeats.mjs";
-import { boxFaults, heldOn, measures } from "./ui-measure.mjs";
+import {
+	boxFaults,
+	heldOn,
+	measures,
+	SHAPE,
+	shapeFaults,
+} from "./ui-measure.mjs";
 
 const dir = process.argv[2];
 if (!dir) {
@@ -35,13 +41,13 @@ for (const [state, m] of Object.entries(now)) {
 		continue;
 	}
 	for (const [field, value] of Object.entries(m))
-		if (value > (ceiling[field] ?? 0))
+		if (!SHAPE.includes(field) && value > (ceiling[field] ?? 0))
 			fails.push(`${state} ${field}: ${ceiling[field] ?? 0} -> ${value}`);
 }
 const missing = Object.keys(budget.states).filter((s) => !(s in now));
 if (missing.length) fails.push(`states not measured: ${missing.join(", ")}`);
 const { report } = JSON.parse(readFileSync(`${dir}/matrix.json`, "utf8"));
-fails.push(...boxFaults(report));
+fails.push(...shapeFaults(now, budget.shape), ...boxFaults(report));
 // Raising the row is an edit to registry.ratchet.tsv, the operator's call.
 const twice = factTotal(report, factRules("."));
 const ceiling = factCeiling(readFileSync("registry.ratchet.tsv", "utf8"));

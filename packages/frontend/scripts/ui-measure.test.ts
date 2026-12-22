@@ -5,7 +5,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { boxFaults, measures } from "./ui-measure.mjs";
+import { boxFaults, measures, shapeFaults } from "./ui-measure.mjs";
 
 const shot = (over: object) => ({
 	contrast: [],
@@ -34,6 +34,20 @@ describe("the constant-shape counts", () => {
 		});
 		expect(good).toMatchObject({ rowHeights: 0, hoverShifts: 0, stateLooks: 0 });
 		expect(broken).toMatchObject({ rowHeights: 2, hoverShifts: 1, stateLooks: 1 });
+	});
+
+	it("fails a state over its ceiling, and holds a state with no ceiling at 0", () => {
+		const state = (rowHeights: number) => ({
+			rowHeights,
+			hoverShifts: 0,
+			stateLooks: 0,
+		});
+		const shape = { waiting: { rowHeights: 2 } };
+		expect(shapeFaults({ waiting: state(2), rows: state(0) }, shape)).toEqual([]);
+		expect(shapeFaults({ waiting: state(3), rows: state(1) }, shape)).toEqual([
+			"waiting rowHeights: 2 -> 3",
+			"rows rowHeights: 0 -> 1",
+		]);
 	});
 
 	it("names the shot whose box has other blocks, and passes over a page with no box", () => {

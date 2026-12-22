@@ -26,7 +26,7 @@ const SCORES = {
 /** How a checkpoint's scores are merged and when the climb stops (#1101 Scores). */
 export const judgeRules = defineClosed(
 	"judgeRule",
-	["merge", "stop"] as const,
+	["merge", "stop", "threads"] as const,
 	{
 		merge: {
 			title: "Merge rule",
@@ -38,88 +38,17 @@ export const judgeRules = defineClosed(
 			text: "The bar is met only when every category is at 8.5 or above on two checkpoints in a row.",
 			said: SCORES,
 		},
+		threads: {
+			title: "Thread surfaces",
+			text: "The sidebar, the floating box, the right panel and sub-agents are also scored on the nine criteria in design/JUDGE-THREADS.md, each at 8.5 or above.",
+			said: {
+				date: "2026-12-22",
+				quote:
+					"i am ok with you treating this as a hill climb for threads sidebar and the sub agent view, paired with the right workspace box",
+				where: "design trial of the thread surfaces",
+			},
+		},
 	} satisfies Record<string, Rule>,
-);
-
-interface Criterion {
-	title: string;
-	/** What the judge asks of every surface it covers. */
-	ask: string;
-	/** What scores of 5, 8.5 and 10 look like. */
-	five: string;
-	par: string;
-	ten: string;
-}
-
-/** The criteria for the sidebar, the box, the panel and sub-agents; design/JUDGE.md says how to score them. */
-export const criteria = defineClosed(
-	"criterion",
-	["1", "2", "3", "4", "5", "6", "7", "8", "9"] as const,
-	{
-		"1": {
-			title: "Constant shape",
-			ask: "Switching threads or states, what moved?",
-			five: "Rows change height or parts by state; the box is laid out anew for each thread.",
-			par: "Every part keeps its place and size; only values and the list at the box's foot differ.",
-			ten: "Also holds with a dozen waiting, on a slow server, folded and on a phone.",
-		},
-		"2": {
-			title: "Finding what needs me",
-			ask: "At a glance: which threads wait, in which project, and why did others fail?",
-			five: "Findable, but a closed family or another surface hides one.",
-			par: "Counted, marked in place, visible through a closed family, and named with its project.",
-			ten: "Next clears them one after another without losing the thread you were reading.",
-		},
-		"3": {
-			title: "Said once",
-			ask: "Which words, facts or controls could go?",
-			five: "The same fact twice in one view, or buttons that only open another control.",
-			par: "Each fact once in a view; every control acts where it stands.",
-			ten: "Nothing can be removed without losing an answer someone needs.",
-		},
-		"4": {
-			title: "One look per state",
-			ask: "Does each state have one icon and colour, and do counts agree, on every surface?",
-			five: "A state has two looks, or two surfaces disagree about a thread.",
-			par: "One look per state; counts match their rows everywhere.",
-			ten: "A stranger names each state from its icon.",
-		},
-		"5": {
-			title: "Families",
-			ask: "Who started what, and what is happening inside a closed family?",
-			five: "Nesting shows, but depth is lost or a child's state is hidden.",
-			par: "Any depth reads; the closed row shows the count and the worst state, and goes there.",
-			ten: "Many open families stay easy to tell apart.",
-		},
-		"6": {
-			title: "The floating box",
-			ask: "Does one short look say where this thread stands and what to do next?",
-			five: "Facts are there, but the order or what matters is unclear.",
-			par: "Labelled blocks in a fixed order; the problem stands out with its fix on the same row.",
-			ten: "Reordering, hiding and reset work by pointer and keyboard, and are discoverable.",
-		},
-		"7": {
-			title: "Sub-agents",
-			ask: "Can I find one sub-agent, its state and its result, and get back?",
-			five: "A flat or partial list.",
-			par: "The whole tree, live ones first, searchable; one opens with its path and Back.",
-			ten: "Two with the same name are told apart without opening them.",
-		},
-		"8": {
-			title: "Every way in",
-			ask: "Do hover, right-click, keyboard and touch reach the same actions on every item?",
-			five: "One kind of item lacks what its siblings offer, or a card opens by accident.",
-			par: "The same actions on every kind; a quick pass opens nothing; focus is never lost.",
-			ten: "The keyboard alone is faster than the pointer.",
-		},
-		"9": {
-			title: "Taste",
-			ask: "What does the eye land on first, and is it the right thing?",
-			five: "Correct but flat, or a button outweighs what it is about.",
-			par: "Clear hierarchy; even type, spacing and alignment, in dark and light.",
-			ten: "A designer would point others to it.",
-		},
-	} satisfies Record<string, Criterion>,
 );
 
 interface FalseAlarm {

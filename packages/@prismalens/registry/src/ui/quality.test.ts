@@ -298,20 +298,6 @@ describe("the judge pack", () => {
 		]);
 	});
 
-	it("fills a {{criteria}} slot with each criterion's question and its 5, 8.5 and 10", () => {
-		const scored = {
-			...m,
-			closed: { ...m.closed, criterion: { file: "judge.ts", members: { "1": { title: "Shape", ask: "What moved?", five: "Rows", par: "Values", ten: "Nothing" } } } },
-		} as Manifest;
-		const { files, problems } = judgePack(scored, "cp4", [{ name: "judge.md", text: `{{criteria}}\n{{conditions}}${slots}` }], kit);
-		expect(problems).toEqual([]);
-		expect(files[0]?.text.split("\n").slice(0, 3)).toEqual([
-			"| # | Criterion | Ask | 5 | 8.5 | 10 |",
-			"| :-- | :-- | :-- | :-- | :-- | :-- |",
-			"| 1 | Shape | What moved? | Rows | Values | Nothing |",
-		]);
-	});
-
 	// Anchors with the references as columns are taken since 1cab4997a.
 	it("takes calibration anchors with the references as columns, and refuses a calibration prompt's folder table", () => {
 		const anchors = "| # | Category | Reference A | Reference B | Best |\n| :-- | :-- | :-: | :-: | :-: |\n| 7 | Chips | 4 | 3 | 4 |";

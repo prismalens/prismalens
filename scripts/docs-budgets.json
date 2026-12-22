@@ -52,7 +52,8 @@
 		"packages/frontend/design/CAPABILITIES.md": 950,
 		"packages/frontend/design/GUIDELINES.md": 840,
 		"packages/frontend/design/JUDGE.md": 690,
-		"packages/frontend/design/THREADS.md": 840,
+		"packages/frontend/design/JUDGE-THREADS.md": 820,
+		"packages/frontend/design/THREADS.md": 660,
 		"packages/frontend/e2e/README.md": 1110,
 		"scripts/fakes/real-agent-repo/README.md": 50,
 		"scripts/fakes/scenarios/rows/README.md": 170

@@ -7,6 +7,146 @@
 		"minContrast": 4.5,
 		"minTarget": 24
 	},
+	"shape": {
+		"ask-thread-1280-dark": {
+			"rowHeights": 1
+		},
+		"stop-api-rate-limit-1280-dark": {
+			"rowHeights": 1
+		},
+		"stop-api-key-rejected-1280-dark": {
+			"rowHeights": 1
+		},
+		"stop-api-overloaded-gave-up-1280-dark": {
+			"rowHeights": 2
+		},
+		"design-gallery-1280-dark": {
+			"rowHeights": 3
+		},
+		"design-gallery-768-dark": {
+			"rowHeights": 3
+		},
+		"design-gallery-390-dark": {
+			"rowHeights": 3
+		},
+		"menu-action-1280-dark": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-1280-dark": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-768-dark": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-390-dark": {
+			"rowHeights": 2
+		},
+		"thread-long-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-rail-hover-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-hits-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-none-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-counting-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-retry-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-page-retry-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-new-reconnecting-1280-dark": {
+			"rowHeights": 2
+		},
+		"sidebar-row-badges-1280-dark": {
+			"rowHeights": 2
+		},
+		"workspace-chip-open-1280-dark": {
+			"rowHeights": 2
+		},
+		"settings-projects-1280-dark": {
+			"rowHeights": 2
+		},
+		"ask-waiting-1280-dark": {
+			"rowHeights": 2
+		},
+		"ask-thread-1280-light": {
+			"rowHeights": 1
+		},
+		"stop-api-rate-limit-1280-light": {
+			"rowHeights": 1
+		},
+		"stop-api-key-rejected-1280-light": {
+			"rowHeights": 1
+		},
+		"stop-api-overloaded-gave-up-1280-light": {
+			"rowHeights": 2
+		},
+		"design-gallery-1280-light": {
+			"rowHeights": 3
+		},
+		"design-gallery-768-light": {
+			"rowHeights": 3
+		},
+		"design-gallery-390-light": {
+			"rowHeights": 3
+		},
+		"menu-action-1280-light": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-1280-light": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-768-light": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-390-light": {
+			"rowHeights": 2
+		},
+		"thread-long-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-rail-hover-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-hits-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-none-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-counting-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-retry-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-page-retry-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-new-reconnecting-1280-light": {
+			"rowHeights": 2
+		},
+		"sidebar-row-badges-1280-light": {
+			"rowHeights": 2
+		},
+		"workspace-chip-open-1280-light": {
+			"rowHeights": 2
+		},
+		"settings-projects-1280-light": {
+			"rowHeights": 2
+		},
+		"ask-waiting-1280-light": {
+			"rowHeights": 2
+		}
+	},
 	"states": {
 		"empty-home-1280-dark": {
 			"contrastFails": 0,

@@ -41,6 +41,18 @@ export function measures(dir) {
 	return out;
 }
 
+/** Rules 22 to 24, held on every state: 0 unless ui-budget.json's `shape` lists more. */
+export const SHAPE = ["rowHeights", "hoverShifts", "stateLooks"];
+
+/** Each state whose constant-shape count is over its ceiling. */
+export function shapeFaults(now, shape = {}) {
+	return Object.entries(now).flatMap(([state, m]) =>
+		SHAPE.filter((f) => m[f] > (shape[state]?.[f] ?? 0)).map(
+			(f) => `${state} ${f}: ${shape[state]?.[f] ?? 0} -> ${m[f]}`,
+		),
+	);
+}
+
 /** Each shot whose details box has other blocks, or another order, than the first shot with a box. */
 export function boxFaults(report) {
 	const boxes = Object.entries(report).filter(([, m]) => m.boxBlocks?.length);
