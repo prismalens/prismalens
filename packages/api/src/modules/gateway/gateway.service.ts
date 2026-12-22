@@ -51,6 +51,7 @@ import {
 	BROWSER_HOST,
 	BROWSER_TOOLS,
 	type BrowserData,
+	type CommandsData,
 	CRON_JOBS,
 	type CronData,
 	type GatewayToolData,
@@ -234,6 +235,7 @@ const NO_TOOLS: RunView = { direct: [], deferred: [] };
 export interface TreePort {
 	tree: ThreadTreeData;
 	proposals: ProposalsData;
+	commands: CommandsData;
 	/** "Agents may start threads" is Never: the act tools leave the run's view. */
 	actsOff(): Promise<boolean>;
 	/** One line on the threads this run started whose state it has not read, or null. */
@@ -257,6 +259,9 @@ const NO_TREE = () =>
 		"Agent-started threads are not running in this PrismaLens.",
 		"Do the work in this thread.",
 	);
+
+const NO_COMMANDS = () =>
+	fail("disabled", "PrismaLens cannot run a command here.", "Run it yourself.");
 
 /** Pages one run may publish (#871). */
 const ARTIFACTS_PER_RUN = 20;
@@ -684,6 +689,16 @@ export class GatewayService {
 				this.treePort ? this.treePort.tree.rewind(runId, input) : NO_TREE(),
 			batch: async (runId, input) =>
 				this.treePort ? this.treePort.tree.batch(runId, input) : NO_TREE(),
+		},
+		commands: {
+			start: async (runId, input) =>
+				this.treePort
+					? this.treePort.commands.start(runId, input)
+					: NO_COMMANDS(),
+			read: async (runId, id) =>
+				this.treePort ? this.treePort.commands.read(runId, id) : NO_COMMANDS(),
+			stop: async (runId, id) =>
+				this.treePort ? this.treePort.commands.stop(runId, id) : NO_COMMANDS(),
 		},
 		proposals: {
 			propose: async (runId, change, why) =>

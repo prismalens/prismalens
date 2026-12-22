@@ -16,6 +16,9 @@ const GONE = () =>
 		"Stop; nothing more can be done here.",
 	);
 
+const NO_COMMANDS = () =>
+	fail("disabled", "PrismaLens cannot run a command here.", "Run it yourself.");
+
 /** Gives the gateway's thread tools their data: this module depends on the gateway, not back. */
 @Injectable()
 export class TreeGateway implements OnModuleInit {
@@ -43,6 +46,11 @@ export class TreeGateway implements OnModuleInit {
 			proposals: {
 				propose: (runId, change, why) =>
 					this.proposals.propose(runId, change, why),
+			},
+			commands: {
+				start: async () => NO_COMMANDS(),
+				read: async () => NO_COMMANDS(),
+				stop: async () => NO_COMMANDS(),
 			},
 			tree: {
 				start: async (runId, input) => {

@@ -13,6 +13,7 @@ const emptyPreview: SettlePreview = {
 	running: 0,
 	watches: 0,
 	crons: 0,
+	commands: 0,
 	worktrees: [],
 };
 
@@ -22,6 +23,7 @@ describe("settleLine (#1024)", () => {
 			...emptyPreview,
 			watches: 2,
 			crons: 1,
+			commands: 0,
 		};
 		expect(settleLine("Fix login", p)).toBe(
 			"Settled Fix login. Ends 2 watches and 1 cron",
