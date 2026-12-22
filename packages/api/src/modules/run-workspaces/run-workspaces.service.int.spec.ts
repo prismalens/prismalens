@@ -100,6 +100,57 @@ describe("RunWorkspacesService.sweep", () => {
 			await service.onModuleDestroy();
 		}
 	});
+
+	it("a service's saved keep-days override keeps its resolved run's workspace at the override's location under a global always-remove (#1673)", async () => {
+		const location = join(tmp, "svc-runs");
+		const prisma = {
+			withRemoved: { repository: { findMany: async () => [] } },
+			setting: {
+				findMany: async () => [
+					{ key: "runWorkspace.global", value: JSON.stringify({ retention: { kind: "always-remove" } }) },
+					{
+						key: "runWorkspace.service.svc",
+						value: JSON.stringify({ retention: { kind: "keep-days", days: 30 }, location }),
+					},
+				],
+				findUnique: async () => null,
+				upsert: async () => ({}),
+				deleteMany: async () => ({ count: 0 }),
+			},
+			service: { findUnique: async () => null },
+			repository: { findMany: async () => [] },
+			threadRoot: { findMany: async () => [] },
+			investigation: {
+				updateMany: async () => ({ count: 0 }),
+				findMany: async ({ where }: { where: { status?: unknown; incident?: unknown } }) =>
+					where.incident && !where.status ? [{ id: "kept" }] : [],
+				findUnique: async ({ where }: { where: { id: string } }) => ({
+					id: where.id,
+					status: "completed",
+					endReason: null,
+				}),
+			},
+		};
+		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
+		await service.onModuleInit();
+		try {
+			const repo = join(tmp, "repo");
+			git(["init", "-q", "-b", "main", repo], tmp);
+			writeFileSync(join(repo, "a.txt"), "v1");
+			git(["add", "a.txt"], repo);
+			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "init"], repo);
+			await bindRun("kept", { incidentId: "inc", projectId: "svc" });
+			const dir = runWorktreeDir("kept");
+			await addRunWorktree(repo, dir, git(["rev-parse", "HEAD"], repo), "kept");
+			unbindRun("kept");
+
+			await service.sweep();
+
+			expect([dir, existsSync(join(dir, "a.txt"))]).toEqual([join(location, "pl-kept"), true]);
+		} finally {
+			await service.onModuleDestroy();
+		}
+	});
 });
 
 describe("RunWorkspacesService.record", () => {
