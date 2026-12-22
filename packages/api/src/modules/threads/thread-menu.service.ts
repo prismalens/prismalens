@@ -109,15 +109,22 @@ export class ThreadMenuService {
 	async promote(id: string, promoted: boolean) {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
-			select: { parentId: true, role: true, promotedAt: true },
+			select: { parentId: true, role: true, promotedAt: true, updatedAt: true },
 		});
 		if (!row) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
 		if (!row.parentId || NOT_AGENT_STARTED.includes(row.role ?? ""))
 			throw new ORPCError("CONFLICT", {
 				message: "No agent started this thread, so it is already yours.",
 			});
-		if (!!row.promotedAt !== promoted)
+		if (!!row.promotedAt !== promoted) {
 			await this.flag(id, "promotedAt", promoted);
+			// What finished while it was the person's own is not news to the thread that started it.
+			if (!promoted)
+				await this.prisma.investigation.updateMany({
+					where: { id, status: "completed" },
+					data: { reportedAt: clock.date(), updatedAt: row.updatedAt },
+				});
+		}
 		return { id, promoted };
 	}
 

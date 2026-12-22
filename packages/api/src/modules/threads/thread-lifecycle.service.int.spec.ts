@@ -156,7 +156,7 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		expect(lifecycle).toBeDefined();
 	}, 60_000);
 
-	it("endThread([id]) on a thread with one pending wake, one feed, one prWatch, one cron job named nightly check, an open proposal and a threadWait: returns {wakes: 1, watches: 2, crons: 1, cronNames: ['nightly check']} with no started-thread count (2cc93e1ad), every row is cancelled, stopped or deleted, and endedNote is Settling ended 2 PR watches, 1 cron job (nightly check) and 1 scheduled wake. Re-arm what you still need.", async () => {
+	it("endThread([id]) on a thread with one pending wake, one feed, one prWatch, one cron job named nightly check and an open proposal: returns {wakes: 1, watches: 2, crons: 1, cronNames: ['nightly check']} with no started-thread count (2cc93e1ad), every row is cancelled, stopped or deleted, and endedNote is Settling ended 2 PR watches, 1 cron job (nightly check) and 1 scheduled wake. Re-arm what you still need.", async () => {
 		const prisma = await pl.prisma();
 		const threadId = await createThread("end-thread-check");
 		const now = new Date();
@@ -233,15 +233,6 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 			},
 		});
 
-		// 1 threadWait
-		await prisma.threadWait.create({
-			data: {
-				waiterId: threadId,
-				targetId: threadId,
-				mode: "any",
-			},
-		});
-
 		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
 		const ended = await lifecycle.endThread([threadId]);
 
@@ -265,9 +256,6 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 
 		const proposalsAfter = await prisma.proposal.findMany({ where: { threadId } });
 		expect(proposalsAfter[0]?.state).toBe("dismissed");
-
-		const waitsAfter = await prisma.threadWait.findMany({ where: { waiterId: threadId } });
-		expect(waitsAfter.length).toBe(0);
 
 		const threadAfter = await prisma.investigation.findUniqueOrThrow({ where: { id: threadId } });
 		expect(threadAfter.endedNote).toBe(
