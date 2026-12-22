@@ -65,6 +65,7 @@ export class InvestigationFactory {
 			role: null,
 			depth: 0,
 			promotedAt: null,
+			deleteAt: null,
 			acpSessionId: null,
 			agentSessions: null,
 			workspace: null,
