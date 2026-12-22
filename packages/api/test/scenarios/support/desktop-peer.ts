@@ -166,7 +166,7 @@ export class DesktopPeer {
 			this.tell({ type: "detached", tab: c.tab });
 			await held.page.close();
 		} else if (c.type === "navigate") {
-			// A navigation a later one or a close aborts is dropped, as the browser host does.
+			// A navigation a later one or a close aborts is dropped; any other failure still surfaces.
 			const go =
 				c.to === "back"
 					? held.page.goBack()
@@ -175,7 +175,14 @@ export class DesktopPeer {
 						: c.to === "reload"
 							? held.page.reload()
 							: held.page.goto(c.to);
-			await go.catch(() => {});
+			await go.catch((e: unknown) => {
+				if (
+					!/ERR_ABORTED|frame was detached|Target page, context or browser has been closed/.test(
+						String(e),
+					)
+				)
+					throw e;
+			});
 		} else if (c.type === "input") {
 			const i = c.input;
 			if (i.kind === "click")
