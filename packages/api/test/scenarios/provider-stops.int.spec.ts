@@ -1368,9 +1368,10 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		);
 
 		expect((await resume(initial.id, cut.cutTurnId)).status).toBe(200);
-		await eventually(async () => promptsWith("Carry on from your last step."), (p) => p.length === 1, "the note to reach the agent", 25_000);
+		const notes = () => sessionPrompts(initial.acpSessionId ?? "").filter((p) => p.includes("Carry on from your last step."));
+		await eventually(async () => notes(), (p) => p.length === 1, "the note to reach the agent", 25_000);
 
-		const [note] = promptsWith("Carry on from your last step.");
+		const [note] = notes();
 		expect(note).toContain("Confirm a state-changing command did not take effect before repeating it.");
 		expect(note?.endsWith("Carry on from your last step.")).toBe(true);
 		expect(note).not.toContain(poison);
