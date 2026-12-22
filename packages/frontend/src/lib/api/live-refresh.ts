@@ -130,7 +130,6 @@ const KEYS_BY_TOPIC: Record<LiveTopic, () => unknown[][]> = {
 	projects: () => [
 		orpc.repositories.list.key(),
 		orpc.repositories.get.key(),
-		orpc.repositories.unlinkedCount.key(),
 		orpc.projectSettings.get.key(),
 		orpc.threads.key(),
 	],
