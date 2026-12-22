@@ -48,7 +48,7 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 		expect(said).not.toContain("pl_wakeup_schedule");
 	}, 180_000);
 
-	it("Given a thread with its agent's wake pending, When the user settles it, Then the wake waits out Undo's window and is then cancelled; and a wake left on a settled or stopped thread never takes it up again", async () => {
+	it("Given a thread with its agent's wake pending, When the user settles it, Then the wake waits out Undo's window and is then cancelled; a wake left on a settled thread is cancelled too, and one a Stop holds stays pending", async () => {
 		const runId = await pl.startChat("SettledSlow fake-session:wakeup");
 		await eventually(async () => (await pl.investigation(runId)).status, (s) => s === "completed", "the first turn ends", 60_000);
 		const db = await pl.prisma();
@@ -66,19 +66,22 @@ describe("Walk: the agent wakes its own thread later (#1024 spec B)", () => {
 		await lifecycle.teardownDue(new Date(Date.parse(settled.undoUntil) + 1));
 		expect(await pending()).toEqual([]);
 
-		// A wake that slipped past is ended at fire time, for a settled thread and for a stopped one.
-		for (const status of ["completed", "cancelled"]) {
+		// A wake that slipped past is ended at fire time on a settled thread, and kept for Resume on a stopped one.
+		for (const [status, stoppedAt, state] of [
+			["completed", null, "cancelled"],
+			["cancelled", new Date(), "pending"],
+		] as const) {
 			await db.investigation.update({
 				where: { id: runId },
-				data: { status, ...(status === "cancelled" ? { settledAt: null } : {}) },
+				data: { status, ...(stoppedAt ? { settledAt: null } : {}) },
 			});
 			const wake = await db.threadWake.create({
-				data: { investigationId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "stale", payload: "{}" },
+				data: { investigationId: runId, kind: "agent", at: new Date(Date.now() - 1000), reason: "stale", payload: "{}", stoppedAt },
 			});
 			const before = (await events(runId)).length;
 			await (await pl.sessions()).process();
 			await pl.tick();
-			expect((await db.threadWake.findUnique({ where: { id: wake.id } }))?.state).toBe("cancelled");
+			expect((await db.threadWake.findUnique({ where: { id: wake.id } }))?.state).toBe(state);
 			expect((await events(runId)).slice(before).some((e) => e.kind === "operator_message")).toBe(false);
 		}
 	}, 180_000);

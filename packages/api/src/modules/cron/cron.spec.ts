@@ -123,6 +123,7 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 						settledAt: threads.get(j.investigationId)?.settledAt ?? null,
 						lastActivityAt: threads.get(j.investigationId)?.lastActivityAt ?? null,
 						updatedAt: threads.get(j.investigationId)?.updatedAt ?? now,
+						status: "completed",
 					},
 				}));
 			}),
@@ -159,6 +160,12 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				}
 				return { count };
 			}),
+		},
+		// The records are asserted on the real database (scheduled-jobs-fires.int.spec.ts).
+		cronFire: {
+			findMany: vi.fn(async () => []),
+			updateMany: vi.fn(async () => ({ count: 0 })),
+			upsert: vi.fn(async ({ create }: { create: unknown }) => create),
 		},
 		setting: {
 			findUnique: vi.fn(async () => (settings.value === null ? null : { value: settings.value })),

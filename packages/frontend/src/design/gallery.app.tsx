@@ -22,6 +22,7 @@ import {
 	DiskDock,
 	FailedDock,
 	InterruptedDock,
+	PausedJobsDock,
 	ScheduledFailedDock,
 } from "@/components/thread/session/StopDocks";
 import { Button } from "@/components/ui/button";
@@ -457,6 +458,10 @@ export const appGallery: GallerySection[] = [
 						/>
 					</div>
 				))}
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">Jobs paused by a stop</span>
+					<PausedJobsDock count={3} onResume={noop} />
+				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>
 					<InterruptedDock onResume={noop} />

@@ -81,6 +81,9 @@ function StateWord({ s }: { s: PrSubscriptionView }) {
 		word = `Paused: ${cause.name}`;
 	} else if (s.paused?.reason === "settling") {
 		word = "Paused: settling";
+	} else if (s.paused?.reason === "stopped") {
+		word = "Paused: thread stopped";
+		hint = "Resume the thread's jobs to follow this again";
 	} else if (s.paused) {
 		const until = at(s.paused.until);
 		word = until ? `Paused until ${until}` : "Paused";

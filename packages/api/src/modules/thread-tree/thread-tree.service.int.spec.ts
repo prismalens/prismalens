@@ -124,6 +124,7 @@ const investigations = {
 			});
 		return { inserted: events.length, duplicates: 0 };
 	},
+	pauseForStop: vi.fn(async () => undefined),
 	cancelPending: vi.fn(async (id: string) =>
 		prisma.investigation.update({ where: { id }, data: { status: "cancelled", completedAt: new Date() } }),
 	),

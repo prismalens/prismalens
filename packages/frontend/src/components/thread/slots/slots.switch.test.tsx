@@ -57,6 +57,9 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useInvestigation: () => investigation,
 	useResumeInvestigation: () => idle,
 }));
+vi.mock("@/lib/api/hooks/use-scheduled-orpc", () => ({
+	useScheduledItems: () => ({ items: [], stopped: 0, resume: idle }),
+}));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
 	useSetAutoResume: () => idle,
