@@ -3,7 +3,7 @@
 
 import type { CanonicalEvent, HarnessStatus } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
-import type { RunRef } from "./record-context";
+import type { RunRef } from "./run-facts";
 import {
 	newerRunOf,
 	openRun,

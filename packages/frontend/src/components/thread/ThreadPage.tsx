@@ -906,7 +906,6 @@ export function ThreadPage({ id }: { id: string }) {
 	const slots = usePageSlots({
 		page: "thread",
 		threadId: inv?.id ?? null,
-		incidentId: null,
 		live: run.isActive,
 		asks: openAsks,
 		decided,
@@ -928,11 +927,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// A thread that kept no workspace can't take a follow-up: a send forks it into a fresh one.
 	const fork = useForkThread();
 	const startsFresh =
-		!!inv &&
-		run.ended &&
-		!run.resumable &&
-		inv.endReason !== "interrupted" &&
-		!inv.incidentId;
+		!!inv && run.ended && !run.resumable && inv.endReason !== "interrupted";
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
 	const previewing = !!switchTo && !run.isActive && !startsFresh;
@@ -1890,7 +1885,7 @@ export function ThreadPage({ id }: { id: string }) {
 	// Open asks come from the ask record: one outlives the run that opened it (#1024).
 	const asks = openAsksOf(run.asks, openAsks);
 	// Fork from a response: New thread opens with that response quoted, sent as a child (sheet §2).
-	const forkable = !(inv.incidentId || inv.scheduleId);
+	const forkable = !inv.scheduleId;
 	const forkFrom = (key: string) => {
 		const item = items.find((i) => i.key === key);
 		if (item?.kind !== "prose") return;
@@ -2162,7 +2157,6 @@ export function ThreadPage({ id }: { id: string }) {
 						>
 							<Transcript
 								items={shownItems}
-								incidentId={null}
 								cwd={workspace?.cwd}
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
 								runName={title}

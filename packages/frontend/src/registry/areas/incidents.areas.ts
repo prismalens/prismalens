@@ -6,14 +6,10 @@ import { define } from "@/registry/define";
 export const incidents = define.area({
 	id: "incidents",
 	label: "Incidents: an incident's record and its investigations",
-	roots: [
-		"packages/frontend/src/components/incidents",
-		"packages/frontend/src/components/ai",
-		"packages/api/src/modules/timeline",
-	],
+	roots: ["packages/frontend/src/components/ai"],
 	data: [
-		"src/components/incidents/run-facts.ts#runNumber",
-		"src/components/incidents/run-facts.ts#runAccessLine",
+		"src/components/run/run-facts.ts#runNumber",
+		"src/components/run/run-facts.ts#runAccessLine",
 	],
 	words: {},
 	why: {
@@ -21,7 +17,7 @@ export const incidents = define.area({
 		issue: 1526,
 	},
 	tests: [
-		"src/components/incidents/run-facts.test.ts",
+		"src/components/run/run-facts.test.ts",
 		"src/components/ai/message.test.tsx",
 	],
 });
