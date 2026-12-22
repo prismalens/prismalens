@@ -23,6 +23,15 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	loadRecording,
+	playTurn,
+	readControl,
+	readProgress,
+	recordingFor,
+	turnFor,
+	writeProgress,
+} from "./replay-player.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SESSIONS_DIR = join(HERE, "sessions");
@@ -408,6 +417,9 @@ function run() {
 		}).catch(() => {});
 	}
 	const cap = (/** @type {string} */ name) => existsSync(join(CAPS_DIR, name));
+	/** A picked script by name: a recording saved for this install, else one of the sessions. */
+	const scriptNamed = (/** @type {string} */ name) =>
+		loadRecording(PICKED_DIR, name) ?? loadSession(name);
 	const configOf = () =>
 		script.configOptions ? { configOptions: script.configOptions } : {};
 	/** The script's modes, or the default set, with the mode a switch took as current; null: it offers none. */
@@ -1008,8 +1020,74 @@ function run() {
 					});
 	}
 
+	/**
+	 * A recorded conversation's next turn (`pnpm sim replay`). How far each session is lives on disk,
+	 * because the app starts a new process for every follow-up and after a restart.
+	 * @param {string} sessionId
+	 * @param {string} prompt
+	 */
+	async function replayTurn(sessionId, prompt) {
+		cancelRequested = false;
+		const last = readProgress(PICKED_DIR, sessionId);
+		const at = turnFor(script, prompt, last);
+		if (!at) {
+			notify(sessionId, {
+				sessionUpdate: "agent_message_chunk",
+				content: text(agentReply(prompt)),
+			});
+			return { stopReason: "end_turn" };
+		}
+		/** Calls the person refused: they fail whatever the recording says. @type {Set<string>} */
+		const refused = new Set();
+		const end = await playTurn(script.replay[at.turn], {
+			index: at.turn,
+			from: at.from,
+			control: () => readControl(PICKED_DIR, sessionId),
+			cancelled: () => cancelRequested,
+			progress: (p) =>
+				writeProgress(PICKED_DIR, sessionId, { ...p, recording: scriptName }),
+			emit: async (frame) => {
+				const on = frame.on ?? sessionId;
+				if (frame.ask) {
+					const answer = await askPermission({
+						sessionId: on,
+						toolCall: frame.ask.toolCall,
+						options: [
+							{ optionId: "allow", name: "Allow", kind: "allow_once" },
+							{ optionId: "reject", name: "Reject", kind: "reject_once" },
+						],
+					});
+					if (answer.outcome?.optionId !== "allow")
+						refused.add(frame.ask.toolCall.toolCallId);
+				} else if (frame.elicit) {
+					const { message, requestedSchema } = frame.elicit;
+					if (clientElicits)
+						await elicit({
+							mode: "form",
+							sessionId: on,
+							message,
+							requestedSchema,
+						});
+				} else if (
+					frame.update?.status === "completed" &&
+					refused.has(frame.update.toolCallId)
+				)
+					notify(on, {
+						...frame.update,
+						status: "failed",
+						content: [
+							{ type: "content", content: text("You refused this call.") },
+						],
+					});
+				else notify(on, frame.update);
+			},
+		});
+		return typeof end === "object" ? end : { stopReason: end };
+	}
+
 	/** @param {string} sessionId @param {string} prompt */
 	async function turn(sessionId, prompt) {
+		if (script.replay) return replayTurn(sessionId, prompt);
 		// The agent's own compact command plays `compact` and is not one of the script's turns (#1024).
 		if (script.compact && prompt.trim().split(/\s+/)[0] === "/compact") {
 			const forced = await play(sessionId, script.compact, prompt);
@@ -1204,7 +1282,7 @@ function run() {
 					? readFileSync(pickedFile, "utf8")
 					: null;
 				if (named && named !== scriptName) {
-					script = loadSession(named);
+					script = scriptNamed(named);
 					scriptName = named;
 				}
 				// A reopened session is past its scripted turns: every prompt is a follow-up.
@@ -1283,7 +1361,7 @@ function run() {
 					? readFileSync(pickedFile, "utf8")
 					: null;
 				if (named && named !== scriptName) {
-					script = loadSession(named);
+					script = scriptNamed(named);
 					scriptName = named;
 				}
 				turns = (script.turns ?? []).length;
@@ -1340,13 +1418,15 @@ function run() {
 					});
 					return reply({ stopReason: "end_turn" });
 				}
-				if (turns === 0) {
+				if (turns === 0 && !script.replay) {
 					// The last one wins: a child's roster may quote its root's title, pick and all (#1024).
+					const recorded = recordingFor(PICKED_DIR, prompt);
 					const picked =
+						recorded ??
 						[...prompt.matchAll(/fake-session:([a-z0-9-]+)/g)].at(-1)?.[1] ??
 						sessionByPrompt(prompt);
 					if (picked && picked !== scriptName) {
-						script = loadSession(picked);
+						script = scriptNamed(picked);
 						scriptName = picked;
 						if (script.commands !== undefined) advertise();
 					}
@@ -1361,7 +1441,7 @@ function run() {
 					prompt,
 				);
 				// PL-RECALL answers the first PL-MARK this session was ever sent, its seed included (#1334 L3-02).
-				if (prompt.includes("PL-RECALL")) {
+				if (prompt.includes("PL-RECALL") && !script.replay) {
 					const log = join(PICKED_DIR, "prompts.jsonl");
 					const said = existsSync(log)
 						? readFileSync(log, "utf8")

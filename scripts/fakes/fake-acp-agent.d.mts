@@ -137,6 +137,8 @@ export interface FakeSession {
 	additionalDirectories?: boolean;
 	/** Offers `session/fork` and stamps agent messages with ids, for a rewind's fork (#1193). */
 	fork?: boolean;
+	/** A recorded conversation, one entry per user message; it plays instead of the steps above. */
+	replay?: import("../sim/transcripts/recording.mjs").RecordedTurn[];
 }
 
 export const SESSIONS_DIR: string;
