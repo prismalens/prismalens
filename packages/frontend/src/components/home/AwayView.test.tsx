@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { AwayView as AwayData } from "@prismalens/contracts";
+import type {
+	AttentionEvent,
+	AwayView as AwayData,
+} from "@prismalens/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AwayFold, digestLines } from "./AwayView";
+import { eventWords } from "@/lib/attention/notify-rules";
+import { AwayFold, currentEvent, digestLines, kindStatus } from "./AwayView";
 
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
@@ -126,5 +130,36 @@ describe("Home's what changed", () => {
 			]),
 		);
 		expect(lines.map((l) => l.id)).toEqual(["d", "c", "b", "a"]);
+	});
+
+	describe("a pl_tell_user note on Home", () => {
+		const ev = (kind: AttentionEvent["kind"], detail: string | null) =>
+			({
+				id: kind,
+				threadId: "t",
+				kind,
+				detail,
+				readAt: null,
+				thread: { id: "t", answer: "Merged the fix.", cause: null },
+			}) as unknown as AttentionEvent;
+
+		it("leads a finished thread's card with the note's own words, and keeps the thread's status", () => {
+			const events = [
+				ev("finished", null),
+				ev("note", "Kept the old API; see the PR."),
+			];
+			const lead = currentEvent(events, "done");
+			expect(lead?.kind).toBe("note");
+			expect(eventWords(lead as AttentionEvent)).toEqual({
+				word: "Note",
+				detail: "Kept the old API; see the PR.",
+			});
+			expect(kindStatus("note", "done")).toBe("done");
+		});
+
+		it("never outranks a thread that needs you", () => {
+			const events = [ev("note", "FYI"), ev("needs_you", "Which branch?")];
+			expect(currentEvent(events, "question")?.kind).toBe("needs_you");
+		});
 	});
 });

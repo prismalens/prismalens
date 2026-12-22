@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type AskQuestion, SECRET_ENV_NAME } from "@prismalens/contracts";
+import {
+	type AskQuestion,
+	SECRET_ENV_NAME,
+	TELL_USER_CHARS,
+} from "@prismalens/contracts";
 import {
 	defineHarnessTool,
 	fail,
@@ -30,6 +34,11 @@ export interface AsksData {
 		runId: string,
 		input: { name: string; reason: string; delivery?: "env" | "file" },
 	): Promise<{ requestId: string; name: string } | { error: string }>;
+	/** A note Home lists until the user reads it. */
+	tell(
+		runId: string,
+		text: string,
+	): Promise<{ noteId: string } | { error: string }>;
 }
 
 /**
@@ -135,6 +144,20 @@ export function askTools(data: AsksData): HarnessTool[] {
 								: `End your turn. The value will be in $${r.name} when the session opens again.`,
 					},
 				};
+			},
+		}),
+		defineHarnessTool({
+			...base,
+			...registered("pl_tell_user"),
+			serves: ANYWHERE,
+			input: z.object({
+				text: z.string().trim().min(1).max(TELL_USER_CHARS),
+			}),
+			run: async ({ text }, ctx) => {
+				const r = await data.tell(ctx.runId, text);
+				if ("error" in r)
+					return fail("run_ended", r.error, "Say it in the thread instead.");
+				return { value: { noteId: r.noteId, status: "left" } };
 			},
 		}),
 	];

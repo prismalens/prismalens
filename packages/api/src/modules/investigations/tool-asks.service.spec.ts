@@ -69,6 +69,7 @@ describe("pl_ask_user and pl_secret_request, their seams (#1024 spec B)", () => 
 		const data = {
 			question: vi.fn(async () => ({ error: "This run is gone." })),
 			secret: vi.fn(async () => ({ error: "PATH is one PrismaLens sets itself; pick another name." })),
+			tell: vi.fn(async () => ({ error: "This thread is gone." })),
 		};
 		const [ask, secret] = askTools(data);
 		expect(ask?.effect).toBe("ask");

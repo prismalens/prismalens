@@ -53,6 +53,8 @@ export function kindStatus(
 			return now === "stopped" ? "stopped" : "done";
 		case "started":
 			return "working";
+		case "note":
+			return now ?? "working";
 	}
 }
 
@@ -333,15 +335,20 @@ export function currentEvent(
 	events: AttentionEvent[],
 	now: ThreadStatus | null,
 ): AttentionEvent | undefined {
+	const urgent = (e: AttentionEvent) =>
+		e.kind === "needs_you" ||
+		e.kind === "failed" ||
+		e.kind === "blocked" ||
+		e.kind === "limited";
+	const match = events.find(
+		(e) => e.kind !== "note" && kindStatus(e.kind, e.status ?? now) === now,
+	);
+	// A note outranks an ending or a start, never something waiting on the person.
 	return (
-		events.find((e) => kindStatus(e.kind, e.status ?? now) === now) ??
-		events.find(
-			(e) =>
-				e.kind === "needs_you" ||
-				e.kind === "failed" ||
-				e.kind === "blocked" ||
-				e.kind === "limited",
-		) ??
+		(match && urgent(match) ? match : undefined) ??
+		events.find((e) => e.kind === "note") ??
+		match ??
+		events.find(urgent) ??
 		events.find((e) => e.kind === "finished") ??
 		events.find((e) => e.kind === "started") ??
 		events[0]

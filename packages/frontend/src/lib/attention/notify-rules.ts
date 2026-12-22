@@ -47,6 +47,7 @@ const KIND_WORD: Record<AttentionKind, string> = {
 	failed: statusWord("failed"),
 	finished: statusWord("done"),
 	started: "Started",
+	note: "Note",
 };
 
 /**
@@ -102,6 +103,8 @@ export function eventWords(
 					(t.answer && cardExcerpt(t.answer)) ||
 					(e.detail === "scheduled" ? "It ran on its schedule." : null),
 			};
+		case "note":
+			return { word: KIND_WORD.note, detail: e.detail };
 	}
 }
 

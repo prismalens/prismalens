@@ -90,6 +90,14 @@ export const THREAD_NOTICES = {
 		channels: [],
 		body: "A thread started.",
 	},
+	// pl_tell_user: Home lists it until read; it announces nothing of its own.
+	note: {
+		...automatic,
+		choice: null,
+		severity: "info",
+		channels: ["app"],
+		body: "A thread left you a note.",
+	},
 } as const satisfies Record<
 	AttentionKind,
 	{
