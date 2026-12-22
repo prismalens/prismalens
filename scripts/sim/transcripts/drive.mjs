@@ -87,7 +87,7 @@ export async function startReplay({ api, dir, recording, control }) {
 
 /**
  * Drives a replay to its end, or to where it holds when `hold` is set.
- * @param {{ api: Api, dir: string, replay: Replay, hold?: boolean, log?: (line: string) => void }} opts
+ * @param {{ api: Api, dir: string, replay: Replay, hold?: boolean, log?: (line: string) => void, lookMs?: number }} opts
  * @returns {Promise<"done" | "held">}
  */
 export async function driveReplay({
@@ -96,9 +96,14 @@ export async function driveReplay({
 	replay,
 	hold = false,
 	log = () => {},
+	lookMs = 5000,
 }) {
 	const { thread, session, recording } = replay;
 	const turns = recording.replay;
+	/** Where it last moved to, and when the thread is looked at next while it stands there. */
+	let place = "";
+	let lookAt = 0;
+	let ended = false;
 	/** The request or stop already dealt with, so a slow answer is not sent twice. */
 	let handled = "";
 	for (; ; await sleep(POLL_MS)) {
@@ -116,6 +121,22 @@ export async function driveReplay({
 					? c.jump.frame - p.frame
 					: 0;
 		if (p.state === "held" && ahead <= 0 && hold) return "held";
+		const here = `${p.turn}:${p.frame}:${p.state}`;
+		if (here !== place) {
+			place = here;
+			lookAt = performance.now() + lookMs;
+			ended = false;
+		} else if (p.state !== "done" && performance.now() > lookAt) {
+			// The app may refuse to resume a run after a restart; a look that fails is the app being down.
+			const run = await api(`/threads/${thread}`).catch(() => null);
+			const over = !!run && !LIVE.includes(run.status);
+			if (over && ended)
+				throw new Error(
+					`thread ${thread} is ${run.status} and stopped playing at ${p.turn + 1}:${p.frame}: the app did not resume it, so start the replay again`,
+				);
+			if (run) ended = over;
+			lookAt = performance.now() + lookMs;
+		}
 		if (p.state === "asking") {
 			if (c.paused && ahead <= 1) {
 				if (hold) return "held";
