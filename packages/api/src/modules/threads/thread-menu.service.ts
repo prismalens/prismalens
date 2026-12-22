@@ -8,21 +8,29 @@ import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	AccessLevelSchema,
 	type AutoSettle,
+	type CanonicalEvent,
 	type ForkPreview,
 	isWorkflowLive,
 	type Quote,
 	type RunChoice,
 	RunChoiceSchema,
+	RunWorkspaceSchema,
 	retryAttachments,
 	undeliveredFirstMessage,
 } from "@prismalens/contracts";
-import { buildFreshSummary, type Handoff } from "@prismalens/engine";
+import type { Investigation } from "@prismalens/database";
+import {
+	buildFreshSummary,
+	buildSubagentCarry,
+	type Handoff,
+} from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import { AttachmentsService } from "../investigations/attachments.service.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
+import { NOT_AGENT_STARTED } from "../thread-tree/tree-text.js";
 import { SIDE_QUESTION } from "./side-question.js";
 import { ThreadsService } from "./threads.service.js";
 
@@ -94,9 +102,59 @@ export class ThreadMenuService {
 		return this.flag(id, "archivedAt", on);
 	}
 
+	/**
+	 * "Show in my threads" (#1334 L8): the thread keeps its id, parent and root, since the root
+	 * is where a schedule's delegate is told apart; only who it counts for changes.
+	 */
+	async promote(id: string, promoted: boolean) {
+		const row = await this.prisma.investigation.findUnique({
+			where: { id },
+			select: { parentId: true, role: true, promotedAt: true },
+		});
+		if (!row) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
+		if (!row.parentId || NOT_AGENT_STARTED.includes(row.role ?? ""))
+			throw new ORPCError("CONFLICT", {
+				message: "No agent started this thread, so it is already yours.",
+			});
+		if (!!row.promotedAt !== promoted)
+			await this.flag(id, "promotedAt", promoted);
+		return { id, promoted };
+	}
+
+	/** "Continue as thread" (#1334 L8): a new thread seeded from a sub-agent's stored record. */
+	async continueSubagent(id: string, sessionId: string, text: string) {
+		const [parent, agent] = await Promise.all([
+			this.prisma.investigation.findUnique({ where: { id } }),
+			this.investigations.subagent(id, sessionId),
+		]);
+		if (!parent || !agent)
+			throw new ORPCError("NOT_FOUND", { message: "No such sub-agent" });
+		const { events, capped } = await this.investigations.subagentEvents(
+			id,
+			sessionId,
+		);
+		const about = await this.investigations.subagentReturn(id, sessionId);
+		const workspace = RunWorkspaceSchema.safeParse(
+			safeParseJsonObject(parent.workspace),
+		).data;
+		return this.startFrom(parent, "fork", text, {
+			title: agent.title,
+			carry: buildSubagentCarry({
+				title: agent.title,
+				task: agent.task,
+				state: agent.state,
+				events: events.map((e) => ({ ...e, path: [] }) as CanonicalEvent),
+				result: about.result,
+				folder: workspace?.cwd ?? null,
+				cut: capped || about.cut,
+				budgetChars: FORK_SUMMARY_CHARS,
+			}),
+		});
+	}
+
 	private async flag(
 		id: string,
-		field: "pinnedAt" | "archivedAt",
+		field: "pinnedAt" | "archivedAt" | "promotedAt",
 		on: boolean,
 	) {
 		const at = on ? clock.date() : null;
@@ -208,6 +266,41 @@ export class ThreadMenuService {
 				message: "Fork from the incident's own thread page.",
 			});
 		const title = parent.title?.trim() || "Thread";
+		if (
+			retryFirst &&
+			(parent.workspace || parent.kind !== "chat" || parent.status !== "failed")
+		)
+			throw new ORPCError("CONFLICT", {
+				message: "Reload the thread before retrying.",
+			});
+		const recovery = retryFirst ? await this.retryOpening(id, text) : undefined;
+		if (recovery?.accepted) return recovery.accepted;
+		const carry = retryFirst ? undefined : (await this.summary(parent)).text;
+		return this.startFrom(parent, mode, text, {
+			title: text.split("\n")[0]?.slice(0, 80) ?? title,
+			carry,
+			choice,
+			quotes,
+			input: recovery?.input,
+		});
+	}
+
+	/** Starts a thread beside `parent`, on its project, agent and level unless `choice` says otherwise. */
+	private startFrom(
+		parent: Investigation,
+		mode: "fork" | "side",
+		text: string,
+		from: {
+			title: string;
+			carry: string | undefined;
+			choice?: RunChoice;
+			quotes?: Quote[];
+			input?: NonNullable<
+				Awaited<ReturnType<ThreadMenuService["retryOpening"]>>["input"]
+			>;
+		},
+	) {
+		const { choice = {}, quotes } = from;
 		const access =
 			choice.accessLevel ??
 			AccessLevelSchema.safeParse(parent.accessLevel).data;
@@ -221,16 +314,6 @@ export class ThreadMenuService {
 			choice.model !== undefined ? choice.model : same ? parent.model : null;
 		const effort =
 			choice.effort !== undefined ? choice.effort : same ? parent.effort : null;
-		if (
-			retryFirst &&
-			(parent.workspace || parent.kind !== "chat" || parent.status !== "failed")
-		)
-			throw new ORPCError("CONFLICT", {
-				message: "Reload the thread before retrying.",
-			});
-		const recovery = retryFirst ? await this.retryOpening(id, text) : undefined;
-		if (recovery?.accepted) return recovery.accepted;
-		const carry = retryFirst ? undefined : (await this.summary(parent)).text;
 		return this.threads.start(
 			{
 				subject: parent.repositoryId
@@ -239,7 +322,7 @@ export class ThreadMenuService {
 						? { kind: "service", serviceId: parent.serviceId }
 						: { kind: "none" },
 				text,
-				...recovery?.input,
+				...from.input,
 				...(quotes?.length ? { quotes } : {}),
 				...(choice.acceptRating ? { acceptRating: true } : {}),
 				...(access ? { accessLevel: access } : {}),
@@ -249,14 +332,14 @@ export class ThreadMenuService {
 				...(effort ? { effort } : {}),
 			},
 			{
-				parentId: id,
+				parentId: parent.id,
 				rootId: null,
 				role: FORK_ROLE[mode],
 				depth: 0,
-				title: text.split("\n")[0]?.slice(0, 80) ?? title,
-				actionId: recovery?.input.attemptId ?? randomUUID(),
+				title: from.title,
+				actionId: from.input?.attemptId ?? randomUUID(),
 				origin: { kind: "person" },
-				carry,
+				carry: from.carry,
 			},
 		);
 	}

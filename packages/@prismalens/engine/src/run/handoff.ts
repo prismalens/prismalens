@@ -393,9 +393,9 @@ const threadName = (m: Parameters<typeof originOf>[0]) =>
 		: "";
 
 /** Every user message, agent turn and tool call in order, for the workspace file. */
-export function renderTranscript(events: readonly CanonicalEvent[]): string {
+function renderSteps(events: readonly CanonicalEvent[]): string {
 	const calls = new Map(callsOf(events).map((c) => [c.id, c]));
-	const out: string[] = ["# Previous session transcript"];
+	const out: string[] = [];
 	const shown = new Set<string>();
 	for (const e of events) {
 		if (e.kind === "operator_message")
@@ -414,10 +414,17 @@ export function renderTranscript(events: readonly CanonicalEvent[]): string {
 			}
 		} else if (e.kind === "error") out.push(`## Error\n${e.message}`);
 	}
+	return out.join("\n\n");
+}
+
+export function renderTranscript(events: readonly CanonicalEvent[]): string {
+	const steps = renderSteps(events);
 	return `${fenceUntrusted(
 		"PREVIOUS SESSION TRANSCRIPT",
 		"What the previous session ran and said, in order.",
-		sanitizeUntrustedBlock(out.join("\n\n")),
+		sanitizeUntrustedBlock(
+			`# Previous session transcript${steps ? `\n\n${steps}` : ""}`,
+		),
 	)}\n`;
 }
 
@@ -506,6 +513,65 @@ export function buildFreshSummary(input: {
 			? "the rest of the summary, cut to fit"
 			: (input.omitted ?? "earlier detail; it stays in the transcript file"),
 	};
+}
+
+/** What a thread that continues a sub-agent starts from: its task, steps and result, and what of them is missing. */
+export function buildSubagentCarry(input: {
+	title: string;
+	task: string;
+	state: string;
+	/** The sub-agent's own events, as if they were a run of their own. */
+	events: readonly CanonicalEvent[];
+	/** What it returned to the agent that started it; null when none was captured. */
+	result: string | null;
+	/** Where it worked; null when that is unknown. */
+	folder: string | null;
+	/** Some of its text or steps were not kept. */
+	cut: boolean;
+	budgetChars: number;
+}): string {
+	const steps = renderSteps(input.events);
+	const missing = [
+		...(input.task.trim() ? [] : ["Its task was not captured."]),
+		...(steps ? [] : ["Its steps were not captured."]),
+		...(input.result?.trim() ? [] : ["Its result was not captured."]),
+		...(input.state === "running"
+			? [
+					"It was still running when this thread started, so later work is missing.",
+				]
+			: []),
+		...(input.cut
+			? ["Its record was cut: some of its text or steps are missing."]
+			: []),
+		...(input.folder ? [] : ["The folder it worked in was not captured."]),
+	];
+	const opening = [
+		"You are continuing the work of a sub-agent another agent started. That agent's thread is unchanged.",
+		...(input.folder
+			? [
+					`It worked in ${input.folder}. This thread may work in another folder, so check for its changes there.`,
+				]
+			: []),
+		...missing,
+	].join("\n");
+	const head = [
+		`## Sub-agent\n${input.title}`,
+		...(input.task.trim() ? [`## Its task\n${input.task.trim()}`] : []),
+		...(input.result?.trim() ? [`## Its result\n${input.result.trim()}`] : []),
+	].join("\n\n");
+	// The task and result come first; the newest steps fill what room is left.
+	const room = Math.max(0, input.budgetChars - opening.length - head.length);
+	const kept =
+		steps.length > room
+			? `(earlier steps cut to fit)\n${room ? steps.slice(-room) : ""}`
+			: steps;
+	return `${opening}\n\n${fenceUntrusted(
+		"SUB-AGENT RECORD",
+		"What the sub-agent was asked, did and returned.",
+		sanitizeUntrustedBlock(
+			[head, ...(steps ? [`## Its steps\n${kept}`] : [])].join("\n\n"),
+		),
+	)}`;
 }
 
 /** The tail a reload's last replayed prompt must end with (#1168), whitespace collapsed. */
