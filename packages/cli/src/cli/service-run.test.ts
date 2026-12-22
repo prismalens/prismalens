@@ -66,7 +66,10 @@ describe("supervise", () => {
 		apps[0]?.emit("exit", 1);
 		await vi.advanceTimersByTimeAsync(5_000);
 		apps[1]?.emit("exit", 1);
-		await vi.advanceTimersByTimeAsync(10_000);
+		await vi.advanceTimersByTimeAsync(9_999);
+		expect(apps).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(apps).toHaveLength(3);
 		await vi.advanceTimersByTimeAsync(60_000);
 		apps[2]?.emit("exit", 1);
 		await vi.advanceTimersByTimeAsync(0);

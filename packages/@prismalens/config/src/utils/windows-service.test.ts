@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { parseServiceUnit, serviceUnitPath } from "./background-service.js";
 import { serviceCheck } from "./diagnostics.js";
 import {
+	endTaskByName,
 	removeTask,
 	renderTaskEnv,
 	renderTaskXml,
@@ -35,30 +36,68 @@ const unit: WindowsServiceUnit = {
 const UNIT = "C:\\s\\service.json";
 const up: SupervisorStatus = { pid: 7, state: "running", child: 8, starts: 1, lastExit: null };
 
-/** Task Scheduler and one supervisor: `/Run` starts it unless told to ignore the first runs. */
-function fake(opts: { running?: boolean; ignoreRuns?: number; deaf?: boolean; fails?: Record<string, string> } = {}) {
+/**
+ * Task Scheduler and one supervisor. `/Run` starts it unless told to ignore the first runs.
+ * While the task is enabled its trigger starts a stopped supervisor again by the next ask.
+ */
+function fake(
+	opts: {
+		running?: boolean;
+		registered?: boolean;
+		ignoreRuns?: number;
+		deaf?: boolean;
+		/** The request whose replies never arrive; a silent stop is not acted on. */
+		silent?: "stop" | "status";
+		/** `/End` leaves the supervisor running. */
+		unkillable?: boolean;
+		fails?: Record<string, string>;
+		/** The list query answers this many times, then fails. */
+		listAnswers?: number;
+	} = {},
+) {
 	let clock = 0;
 	let running = opts.running ?? false;
+	let enabled = true;
+	let triggerDue = false;
 	let ignore = opts.ignoreRuns ?? 0;
-	let exists = true;
+	let exists = opts.registered ?? true;
+	let lists = opts.listAnswers ?? Number.POSITIVE_INFINITY;
 	const calls: string[] = [];
+	const exes: string[] = [];
+	const halt = () => {
+		running = false;
+		triggerDue = true;
+	};
 	const deps: TaskDeps = {
 		async run(argv) {
-			const [exe, verb = "", ...rest] = argv;
-			expect(exe).toMatch(/\\System32\\schtasks\.exe$/);
+			const [exe = "", verb = "", ...rest] = argv;
+			exes.push(exe);
 			calls.push([verb, ...rest].join(" "));
 			const failed = opts.fails?.[verb];
 			if (failed) return { ok: false, out: failed };
+			if (verb === "/Create") {
+				enabled = true;
+				triggerDue = false;
+			}
+			if (verb === "/Change") enabled = false;
 			if (verb === "/Run" && ignore-- <= 0) running = true;
-			if (verb === "/End") running = false;
+			if (verb === "/End" && !opts.unkillable) halt();
 			if (verb === "/Delete") exists = false;
-			if (verb === "/Query") return { ok: true, out: exists ? '"\\PrismaLens-PC-me","N/A","Ready"' : "" };
+			if (verb === "/Query") {
+				if (lists-- <= 0) return { ok: false, out: "The RPC server is unavailable." };
+				return { ok: true, out: exists ? '"\\PrismaLens-PC-me","N/A","Ready"' : "" };
+			}
 			return { ok: true, out: "" };
 		},
 		async ask(_unit, request) {
 			calls.push(`ask ${request}`);
+			if (triggerDue && enabled && exists) {
+				running = true;
+				triggerDue = false;
+			}
 			if (!running) return "absent";
-			if (request === "stop" && !opts.deaf) running = false;
+			if (opts.silent === request) return "silent";
+			if (request === "stop" && !opts.deaf) halt();
 			return up;
 		},
 		sleep: async (ms) => {
@@ -66,19 +105,30 @@ function fake(opts: { running?: boolean; ignoreRuns?: number; deaf?: boolean; fa
 		},
 		now: () => clock,
 	};
-	return { deps, ran: () => calls.filter((c) => c.startsWith("/")), asked: () => calls.includes("ask stop") };
+	return {
+		deps,
+		calls,
+		exes,
+		ran: () => calls.filter((c) => c.startsWith("/")),
+		asked: () => calls.includes("ask stop"),
+		state: () => ({ running, enabled }),
+	};
 }
 const CREATE = "/Create /XML C:\\s\\task.xml /TN PrismaLens-PC-me /F";
 const RUN = "/Run /TN PrismaLens-PC-me";
 const DISABLE = "/Change /TN PrismaLens-PC-me /DISABLE";
 const END = "/End /TN PrismaLens-PC-me";
 const QUERY = "/Query /FO CSV /NH";
+const DELETE = "/Delete /TN PrismaLens-PC-me /F";
+const LIST_FAILED = "schtasks /Query failed: The RPC server is unavailable.";
+const SCHTASKS = expect.stringMatching(/\\System32\\schtasks\.exe$/);
 
 describe("the Windows task's steps", () => {
 	it("start registers the task, then runs it", async () => {
 		const f = fake();
 		expect(await startTask(unit, UNIT, f.deps)).toBeNull();
 		expect(f.ran()).toEqual([CREATE, RUN]);
+		expect(f.exes).toEqual([SCHTASKS, SCHTASKS]);
 	});
 
 	it("start asks again when Windows ignored a run, and leaves a running service alone", async () => {
@@ -102,8 +152,10 @@ describe("the Windows task's steps", () => {
 	it("stop disables the task before asking for a clean stop, and never ends it by force", async () => {
 		const f = fake({ running: true });
 		expect(await stopTask(unit, f.deps)).toBeNull();
+		expect(f.calls.slice(0, 2)).toEqual([DISABLE, "ask stop"]);
 		expect(f.ran()).toEqual([DISABLE]);
-		expect(f.asked()).toBe(true);
+		expect(await f.deps.ask(unit, "status")).toBe("absent");
+		expect(f.state()).toEqual({ running: false, enabled: false });
 	});
 
 	it("stop ends the task only when the supervisor doesn't stop in 30 s", async () => {
@@ -119,6 +171,33 @@ describe("the Windows task's steps", () => {
 		expect(f.asked()).toBe(false);
 	});
 
+	it("stop returns the list's error when the task can't be disabled or looked up, and null when the list lacks it", async () => {
+		const blind = fake({ fails: { "/Change": "denied", "/Query": "The RPC server is unavailable." } });
+		expect(await stopTask(unit, blind.deps)).toBe(LIST_FAILED);
+		expect(blind.asked()).toBe(false);
+		const gone = fake({ registered: false, fails: { "/Change": "denied" } });
+		expect(await stopTask(unit, gone.deps)).toBeNull();
+		expect(gone.ran()).toEqual([DISABLE, QUERY]);
+	});
+
+	it("stop ends a supervisor that didn't answer the stop, instead of counting it as stopped", async () => {
+		const f = fake({ running: true, silent: "stop" });
+		expect(await stopTask(unit, f.deps)).toBeNull();
+		expect(f.ran()).toEqual([DISABLE, END]);
+		expect(f.state()).toEqual({ running: false, enabled: false });
+		const stuck = fake({ running: true, silent: "stop", unkillable: true });
+		expect(await stopTask(unit, stuck.deps)).toBe("the supervisor didn't answer and didn't stop");
+		expect(stuck.ran()).toEqual([DISABLE, END]);
+		expect(stuck.deps.now()).toBe(30_000);
+	});
+
+	it("stop doesn't count a silent status reply as gone", async () => {
+		const f = fake({ running: true, deaf: true, silent: "status", unkillable: true });
+		expect(await stopTask(unit, f.deps)).toBe("the supervisor (pid 7) didn't stop");
+		expect(f.ran()).toEqual([DISABLE, END]);
+		expect(f.deps.now()).toBe(60_000);
+	});
+
 	it("restart stops, then registers and runs", async () => {
 		const f = fake({ running: true });
 		expect(await restartTask(unit, UNIT, f.deps)).toBeNull();
@@ -128,10 +207,34 @@ describe("the Windows task's steps", () => {
 	it("remove stops the service and deletes the task", async () => {
 		const f = fake({ running: true });
 		expect(await removeTask(unit, f.deps)).toBeNull();
-		expect(f.ran()).toEqual([DISABLE, QUERY, "/Delete /TN PrismaLens-PC-me /F"]);
+		expect(f.ran()).toEqual([DISABLE, QUERY, DELETE]);
 		expect(await removeTask(unit, fake({ fails: { "/Delete": "denied" } }).deps)).toBe(
 			"schtasks /Delete failed: denied",
 		);
+	});
+
+	it("remove reports a list query that fails, and deletes nothing it couldn't look up", async () => {
+		const f = fake({ running: true, listAnswers: 0 });
+		expect(await removeTask(unit, f.deps)).toBe(LIST_FAILED);
+		expect(f.ran()).toEqual([DISABLE, QUERY]);
+		const after = fake({ running: true, listAnswers: 1, fails: { "/Delete": "denied" } });
+		expect(await removeTask(unit, after.deps)).toBe(LIST_FAILED);
+		expect(after.ran()).toEqual([DISABLE, QUERY, DELETE, QUERY]);
+	});
+
+	it("ending by name does nothing to a task the list lacks", async () => {
+		const f = fake({ registered: false });
+		expect(await endTaskByName(unit.task, true, f.deps)).toBeNull();
+		expect(f.ran()).toEqual([QUERY]);
+	});
+
+	it("ending by name disables then ends a listed task, and deletes it only when asked", async () => {
+		const kept = fake({ running: true });
+		expect(await endTaskByName(unit.task, false, kept.deps)).toBeNull();
+		expect(kept.ran()).toEqual([QUERY, DISABLE, END]);
+		const removed = fake({ running: true });
+		expect(await endTaskByName(unit.task, true, removed.deps)).toBeNull();
+		expect(removed.ran()).toEqual([QUERY, DISABLE, END, QUERY, DELETE]);
 	});
 
 	it("reads the task as ready, disabled or missing; a disabled trigger is not a disabled task", async () => {
@@ -140,6 +243,14 @@ describe("the Windows task's steps", () => {
 		expect(await taskState(unit, reply(true, `<LogonTrigger>${off}</LogonTrigger><Settings></Settings>`))).toBe("ready");
 		expect(await taskState(unit, reply(true, `<Settings>\r\n${off}\r\n</Settings>`))).toBe("disabled");
 		expect(await taskState(unit, reply(false, "ERROR"))).toBe("missing");
+	});
+
+	it("reading the task's state throws, rather than say missing, when the list fails too", async () => {
+		const run = async (argv: string[]) => ({
+			ok: false,
+			out: argv.includes("/FO") ? "The RPC server is unavailable." : "ERROR",
+		});
+		await expect(taskState(unit, { run })).rejects.toThrow(/^schtasks \/Query failed: The RPC server is unavailable\.$/);
 	});
 });
 
@@ -181,6 +292,14 @@ describe("renderTaskXml", () => {
 		const env = { PATH: "C:\\bin", PRISMALENS_INSTALL_DIR: "D:\\new #1\\it's", HTTPS_PROXY: "http://p:1" };
 		const text = renderTaskEnv({ ...unit, env });
 		expect(parseEnv(text)).toEqual({ PRISMALENS_INSTALL_DIR: "D:\\new #1\\it's", HTTPS_PROXY: "http://p:1" });
+	});
+
+	it("keeps a value holding a backtick, and refuses one holding both ' and ` by its key", () => {
+		const env = { PRISMALENS_INSTALL_DIR: "D:\\a`b #1\\new" };
+		expect(parseEnv(renderTaskEnv({ env }))).toEqual(env);
+		expect(() => renderTaskEnv({ env: { PRISMALENS_INSTALL_DIR: "D:\\it's`store" } })).toThrow(
+			/^PRISMALENS_INSTALL_DIR holds both ' and `/,
+		);
 	});
 });
 
