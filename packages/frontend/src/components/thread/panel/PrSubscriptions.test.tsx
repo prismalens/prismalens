@@ -429,13 +429,7 @@ describe("Cancel visibility (#1179 §7)", () => {
 			delivery: "wake",
 			summary: "Failing checks",
 		};
-		await show(
-			<PrSubscriptionNode
-				event={startedLive}
-				runId="thread-1"
-				incidentId="inc-1"
-			/>,
-		);
+		await show(<PrSubscriptionNode event={startedLive} runId="thread-1" />);
 		expect(
 			container.querySelector('[data-testid="pr-subscription-cancel"]'),
 		).not.toBeNull();
@@ -446,13 +440,7 @@ describe("Cancel visibility (#1179 §7)", () => {
 			...startedLive,
 			subscriptionId: "sub-dead",
 		};
-		await show(
-			<PrSubscriptionNode
-				event={startedDead}
-				runId="thread-1"
-				incidentId="inc-1"
-			/>,
-		);
+		await show(<PrSubscriptionNode event={startedDead} runId="thread-1" />);
 		expect(
 			container.querySelector('[data-testid="pr-subscription-cancel"]'),
 		).toBeNull();
@@ -477,13 +465,7 @@ describe("Cancel visibility (#1179 §7)", () => {
 			reason: "merged",
 			summary: "Merged",
 		};
-		await show(
-			<PrSubscriptionNode
-				event={endedEvent}
-				runId="thread-1"
-				incidentId="inc-1"
-			/>,
-		);
+		await show(<PrSubscriptionNode event={endedEvent} runId="thread-1" />);
 		expect(
 			container.querySelector('[data-testid="pr-subscription-cancel"]'),
 		).toBeNull();

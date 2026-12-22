@@ -52,7 +52,6 @@ const render = async (over: Record<string, unknown>) => {
 			<TooltipProvider>
 				<PrStatusNode
 					event={{ ...base, ...over } as unknown as CanonicalEvent}
-					incidentId={null}
 				/>
 			</TooltipProvider>,
 		);

@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
 import { runAction, setActiveSurface } from "@/components/kit/registry";
-import type { IncidentCtx } from "../run/incident.actions";
+import type { PrCtx } from "../thread/panel/pr.actions";
 import { feedInput, projectOptions } from "./ThreadFilters";
 
 const h = vi.hoisted(() => ({
@@ -525,24 +525,21 @@ describe("an open palette's action rows follow admission (#1335)", () => {
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
 		});
-		const target: IncidentCtx = {
-			id: "inc-1",
-			toggleDetails: () => undefined,
-			detailsLabel: "Run details",
-			newConversation: () => undefined,
-			investigateAgain: () => held,
-			exportReport: () => undefined,
-			openMerged: () => undefined,
-			facts: { is: { canInvestigateAgain: true } },
+		const target: PrCtx = {
+			url: "https://example.test/pr/1",
+			openPanel: () => undefined,
+			refresh: () => held as unknown as void,
+			draftFix: () => undefined,
+			fixChecks: () => undefined,
+			fixComments: () => undefined,
+			facts: { is: { refreshable: true } },
 		};
-		runAction("incident.investigateAgain", target);
-		setActiveSurface({ id: "incident.header", ctx: () => target });
+		runAction("pr.refresh", target);
+		setActiveSurface({ id: "pr.chip", ctx: () => target });
 		const { Palette } = await import("./Palette");
 		await act(async () => root.render(<Palette onDone={() => {}} />));
 		const row = () =>
-			document.querySelector(
-				'[data-testid="palette-surface-action-investigateAgain"]',
-			);
+			document.querySelector('[data-testid="palette-surface-action-refresh"]');
 		expect(row()?.getAttribute("data-disabled")).toBe("true");
 
 		await act(async () => {

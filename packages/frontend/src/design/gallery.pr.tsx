@@ -935,7 +935,6 @@ export const prGallery: GallerySection[] = [
 								},
 							],
 						)}
-						incidentId={null}
 					/>
 				</li>
 				<li>
@@ -946,7 +945,6 @@ export const prGallery: GallerySection[] = [
 							2,
 							[{ kind: "review", state: "changes_requested", name: "dana" }],
 						)}
-						incidentId={null}
 					/>
 				</li>
 				<li>
@@ -969,7 +967,6 @@ export const prGallery: GallerySection[] = [
 							],
 							{ state: "passing", total: 9, failed: 0, pending: 0 },
 						)}
-						incidentId={null}
 					/>
 				</li>
 			</ul>
