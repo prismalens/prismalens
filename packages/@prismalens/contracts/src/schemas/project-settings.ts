@@ -122,8 +122,8 @@ const FolderSchema = z.string().trim().min(1).max(4096);
 export const AddProjectMemberSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ ...id, path: FolderSchema }),
 );
-export const ProjectMemberParamSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({ ...id, ...member }),
+export const RemoveProjectMemberSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ ...id, ...member, revision: z.number().int() }),
 );
 
 export const LocateProjectSchema = /* @__PURE__ */ lazySchema(() =>

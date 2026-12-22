@@ -49,6 +49,16 @@ import {
 } from "../../infrastructure/dispatch/job-store.js";
 import { type OpeningJob } from "../../infrastructure/dispatch/message-origin.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
+import {
+	isGrouped,
+	jobRepos,
+	type PickedRoot,
+	pickRoots,
+	ROOTS_PROJECT,
+	RootChoiceError,
+	saveScheduleRoots,
+	saveThreadRoots,
+} from "../threads/thread-roots.js";
 import { isUnseen } from "../threads/thread-sections.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
@@ -345,6 +355,8 @@ export class SchedulesService
 				d.startBy,
 				{ slot: d.slot, now },
 			);
+			if (frozen.roots)
+				await saveThreadRoots(tx, investigationId, frozen.roots);
 			await tx.scheduleTick.update({
 				where: { id: tick.id },
 				data: { investigationId },
@@ -451,7 +463,13 @@ export class SchedulesService
 			| "revision"
 			| "alwaysAllow"
 		>,
-	): Promise<{ hash: string; run: ScheduledRun; folder: boolean }> {
+		saving = false,
+	): Promise<{
+		hash: string;
+		run: ScheduledRun;
+		folder: boolean;
+		roots?: PickedRoot[];
+	}> {
 		const remembered = allowedAsks(s.alwaysAllow);
 		const common = {
 			scheduleId: s.id,
@@ -463,13 +481,10 @@ export class SchedulesService
 			const repo = await db.repository.findUnique({
 				where: { id: s.repositoryId },
 				select: {
-					sourceKind: true,
-					url: true,
+					...ROOTS_PROJECT,
 					fullName: true,
 					defaultBranch: true,
 					connectionId: true,
-					subPath: true,
-					plain: true,
 				},
 			});
 			if (!repo)
@@ -486,21 +501,43 @@ export class SchedulesService
 				serviceName: name,
 				...(repo.plain ? { plain: true } : {}),
 			};
+			const run = {
+				...common,
+				subject: "project" as const,
+				serviceId: null,
+				serviceName: "",
+				repositoryId: s.repositoryId,
+				projectName: name,
+				serviceNotes: null,
+			};
+			const roots = await this.rootsOf(db, s.id, repo, saving);
+			if (roots)
+				return {
+					hash: createHash("sha256")
+						.update(
+							JSON.stringify({
+								subject: "project",
+								subPath: ref.subPath,
+								roots: roots.map((r) => [
+									r.memberId,
+									r.path,
+									r.destination,
+									r.baseRef,
+									!!r.skipped,
+								]),
+							}),
+						)
+						.digest("hex"),
+					folder: false,
+					run: { ...run, ...jobRepos(roots, repo, name) },
+					roots,
+				};
 			return {
 				hash: createHash("sha256")
 					.update(JSON.stringify({ subject: "project", repos: [ref] }))
 					.digest("hex"),
 				folder: repo.plain,
-				run: {
-					...common,
-					subject: "project",
-					serviceId: null,
-					serviceName: "",
-					repositoryId: s.repositoryId,
-					projectName: name,
-					serviceNotes: null,
-					repos: [ref],
-				},
+				run: { ...run, repos: [ref] },
 			};
 		}
 		if (!s.serviceId)
@@ -573,6 +610,64 @@ export class SchedulesService
 			repos,
 		};
 		return { hash, run, folder: false };
+	}
+
+	/**
+	 * The repositories the schedule opens; null when it opens the project's one, as a schedule saved
+	 * before the project held several still does. A save keeps the saved ones that are still there.
+	 */
+	private async rootsOf(
+		db: Tx | PrismaService,
+		scheduleId: string,
+		project: Parameters<typeof pickRoots>[0],
+		saving: boolean,
+	): Promise<PickedRoot[] | null> {
+		const saved = scheduleId
+			? await db.scheduleRoot.findMany({
+					where: { scheduleId },
+					orderBy: { position: "asc" },
+				})
+			: [];
+		const usable = new Set(
+			project.members.filter((m) => !m.ignored).map((m) => m.id),
+		);
+		const kept = saved.filter((r) => usable.has(r.memberId));
+		if (!saving && !saved.length) return null;
+		// Resuming or editing never swaps a selection for others; only another project starts afresh.
+		if (saving && saved.length && !kept.length) {
+			const now = await db.schedule.findUnique({
+				where: { id: scheduleId },
+				select: { repositoryId: true },
+			});
+			if (now?.repositoryId === project.id)
+				throw new ScheduleError(
+					"BAD_REQUEST",
+					"None of this schedule's repositories is in its project now. Use one again on the project's page, or start a thread with the ones you want and save a new schedule.",
+				);
+		}
+		if (!kept.length && !(saving && isGrouped(project)))
+			return saving ? null : [];
+		try {
+			return kept.length
+				? pickRoots(
+						project,
+						kept.map(({ memberId, baseRef }) => ({
+							memberId,
+							...(baseRef ? { baseRef } : {}),
+						})),
+						{ keepMissing: true },
+					)
+				: pickRoots(project);
+		} catch (e) {
+			if (!(e instanceof RootChoiceError)) throw e;
+			if (!saving) return [];
+			throw new ScheduleError(
+				"BAD_REQUEST",
+				e.choose
+					? `This project has ${e.choose.length} repositories. Start a thread with the ones you want, then save the schedule.`
+					: e.message,
+			);
+		}
 	}
 
 	/** Scheduled jobs no slot took in time end as host-busy, and their tick says so (adversary OBJ-009). */
@@ -728,6 +823,7 @@ export class SchedulesService
 						nextRunAt: nextSlots(r, now, 1)[0] ?? null,
 					},
 				});
+				await saveScheduleRoots(tx, created.id, frozen.roots ?? null);
 				await tx.scheduleEvent.create({
 					data: {
 						scheduleId: created.id,
@@ -800,6 +896,7 @@ export class SchedulesService
 						"CONFLICT",
 						"This schedule changed since you opened it. Reload it to see the latest.",
 					);
+				await saveScheduleRoots(tx, id, frozen.roots ?? null);
 				await tx.scheduleEvent.create({
 					data: {
 						scheduleId: id,
@@ -827,10 +924,11 @@ export class SchedulesService
 		return this.serial(async () => {
 			const s = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!s) throw new ScheduleError("NOT_FOUND", "No such schedule.");
-			const frozen = enabled ? await this.freeze(this.prisma, s) : null;
+			const frozen = enabled ? await this.freeze(this.prisma, s, true) : null;
 			if (frozen?.folder)
 				throw new ScheduleError("BAD_REQUEST", FOLDER_REFUSED);
-			if (enabled && (await this.folderMoved(s)))
+			// Resuming saves the roots as they are now, so those are the ones that must be there.
+			if (enabled && (await this.folderMoved(s, frozen?.roots ?? [])))
 				throw new ScheduleError("BAD_REQUEST", FOLDER_MOVED);
 			const row = await this.prisma.$transaction(async (tx) => {
 				await tx.schedule.update({
@@ -850,6 +948,7 @@ export class SchedulesService
 							: {}),
 					},
 				});
+				if (frozen) await saveScheduleRoots(tx, id, frozen.roots ?? null);
 				await tx.scheduleEvent.create({
 					data: {
 						scheduleId: id,
@@ -927,16 +1026,37 @@ export class SchedulesService
 	 * A project schedule on a local folder: true unless the disk still names the saved path
 	 * as written (no link, junction or swap), read under the folder-read cap (CP4 OBJ-014).
 	 */
-	private async folderMoved(s: Pick<Row, "repositoryId">): Promise<boolean> {
+	private async folderMoved(
+		s: Pick<Row, "id" | "repositoryId">,
+		now?: readonly Pick<PickedRoot, "path" | "memberId">[],
+	): Promise<boolean> {
 		if (!s.repositoryId) return false;
 		const repo = await this.prisma.repository.findUnique({
 			where: { id: s.repositoryId },
-			select: { sourceKind: true, url: true },
+			select: {
+				sourceKind: true,
+				url: true,
+				members: { select: { id: true, missingAt: true } },
+			},
 		});
 		if (repo?.sourceKind !== "folder") return false;
+		const roots =
+			now ??
+			(await this.prisma.scheduleRoot.findMany({
+				where: { scheduleId: s.id },
+				select: { path: true, memberId: true },
+			}));
+		// One already known to be gone is in the hash, so a schedule saved without it still runs.
+		const known = new Set(
+			repo.members.filter((m) => m.missingAt).map((m) => m.id),
+		);
+		const saved = roots.filter((r) => !known.has(r.memberId));
 		try {
-			const real = await canonical(repo.url);
-			return real === null || !sameAsDisk(resolve(repo.url), real);
+			for (const path of new Set([repo.url, ...saved.map((r) => r.path)])) {
+				const real = await canonical(path);
+				if (real === null || !sameAsDisk(resolve(path), real)) return true;
+			}
+			return false;
 		} catch (e) {
 			// A busy read says nothing about the folder: do not pause on it; the next tick retries.
 			if (e instanceof CanonicalBusy) return false;
@@ -964,14 +1084,18 @@ export class SchedulesService
 				"BAD_REQUEST",
 				"Pick a project or a service, not both.",
 			);
-		const frozen = await this.freeze(this.prisma, {
-			id,
-			serviceId: input.serviceId,
-			repositoryId: input.repositoryId,
-			runbook: input.runbook,
-			revision,
-			alwaysAllow,
-		});
+		const frozen = await this.freeze(
+			this.prisma,
+			{
+				id,
+				serviceId: input.serviceId,
+				repositoryId: input.repositoryId,
+				runbook: input.runbook,
+				revision,
+				alwaysAllow,
+			},
+			true,
+		);
 		if (frozen.folder) throw new ScheduleError("BAD_REQUEST", FOLDER_REFUSED);
 		return frozen;
 	}

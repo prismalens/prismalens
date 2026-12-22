@@ -640,4 +640,141 @@ describe("SchedulesService (#979)", () => {
 		expect(tickList[2]?.run?.unseen).toBe(true);
 		expect(tickList[2]?.run?.limit).toEqual({ resetsAt: "2026-06-15T12:00:00.000Z" });
 	});
+
+	describe("a project of several repositories", () => {
+		/** A plain folder project on disk whose members are these folders. */
+		async function grouped(names: string[]) {
+			const top = realpathSync.native(mkdtempSync(join(tmpdir(), "pl-grouped-")));
+			const repo = await prisma.repository.create({
+				data: { fullName: `plat-${randomUUID()}`, sourceKind: "folder", plain: true, url: top },
+			});
+			const add = async (name: string, position: number) => {
+				const path = join(top, name);
+				mkdirSync(path);
+				return prisma.repository.update({
+					where: { id: repo.id },
+					data: { members: { create: { path, gitDir: join(path, ".git"), destination: name, position } } },
+				});
+			};
+			for (const [i, name] of names.entries()) await add(name, i);
+			const { members } = await prisma.repository.findUniqueOrThrow({
+				where: { id: repo.id },
+				include: { members: { orderBy: { position: "asc" } } },
+			});
+			return { top, id: repo.id, members, add };
+		}
+		const saved = async (scheduleId: string) =>
+			(await prisma.scheduleRoot.findMany({ where: { scheduleId }, orderBy: { position: "asc" } })).map((r) => r.name);
+		const jobRoots = async () =>
+			(
+				JSON.parse((await prisma.job.findFirstOrThrow()).payload) as {
+					scheduled: { repos: { root: { name: string } }[] };
+				}
+			).scheduled.repos.map((r) => r.root.name);
+		const made = (repositoryId: string) => scheduler().create(input({ serviceId: null, repositoryId }) as never, null);
+
+		it("saves its ScheduleRoots, and a repository discovered later changes nothing", async () => {
+			const p = await grouped(["a", "b"]);
+			try {
+				const s = await made(p.id);
+				expect(await saved(s.id)).toEqual(["a", "b"]);
+				await p.add("c", 2);
+				expect((await scheduler().runNow(s.id, null)).outcome).toBe("run_now");
+				expect(await jobRoots()).toEqual(["a", "b"]);
+				expect(await saved(s.id)).toEqual(["a", "b"]);
+			} finally {
+				rmSync(p.top, { recursive: true, force: true });
+			}
+		});
+
+		it("a schedule paused for a moved repository resumes once that repository is located, and saves where it is now", async () => {
+			const p = await grouped(["a", "b"]);
+			try {
+				const s = await made(p.id);
+				const [, b] = p.members;
+				const moved = join(p.top, "moved");
+				renameSync(b?.path as string, moved);
+				await scheduler().setEnabled(s.id, false, null);
+				await expect(scheduler().setEnabled(s.id, true, null)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+				await prisma.repository.update({
+					where: { id: p.id },
+					data: {
+						members: { update: { where: { id: b?.id }, data: { path: moved, gitDir: join(moved, ".git") } } },
+					},
+				});
+				expect((await scheduler().setEnabled(s.id, true, null)).enabled).toBe(true);
+				const now = await prisma.scheduleRoot.findMany({ where: { scheduleId: s.id }, orderBy: { position: "asc" } });
+				expect(now.map((r) => r.path)).toEqual([p.members[0]?.path, moved]);
+			} finally {
+				rmSync(p.top, { recursive: true, force: true });
+			}
+		});
+
+		it.each([
+			["the project's own repository", ["", "nested"]],
+			["another nested one", ["a", "b", "c"]],
+		])("a schedule none of whose repositories is left never resumes on %s", async (_other, all) => {
+			const p = await grouped(all.filter(Boolean));
+			try {
+				if (all.includes(""))
+					await prisma.repository.update({
+						where: { id: p.id },
+						data: {
+							plain: false,
+							members: { create: { path: p.top, gitDir: join(p.top, ".git"), destination: "own", position: 9 } },
+						},
+					});
+				const s = await made(p.id);
+				const roots = await prisma.scheduleRoot.findMany({ where: { scheduleId: s.id }, orderBy: { position: "asc" } });
+				expect(roots).toHaveLength(all.length);
+				const keep = all.includes("") ? roots : roots.slice(0, 2);
+				if (keep.length < roots.length)
+					await prisma.scheduleRoot.deleteMany({ where: { scheduleId: s.id, position: { gte: keep.length } } });
+				await prisma.repository.update({
+					where: { id: p.id },
+					data: {
+						members: { updateMany: { where: { id: { in: keep.map((r) => r.memberId) } }, data: { ignored: true } } },
+					},
+				});
+				await scheduler().setEnabled(s.id, false, null);
+				await expect(scheduler().setEnabled(s.id, true, null)).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+					message:
+						"None of this schedule's repositories is in its project now. Use one again on the project's page, or start a thread with the ones you want and save a new schedule.",
+				});
+				expect(
+					await prisma.scheduleRoot.findMany({ where: { scheduleId: s.id }, orderBy: { position: "asc" } }),
+				).toEqual(keep);
+				expect((await prisma.schedule.findUniqueOrThrow({ where: { id: s.id } })).enabled).toBe(false);
+			} finally {
+				rmSync(p.top, { recursive: true, force: true });
+			}
+		});
+
+		it.each([
+			["marked missing by a scan", true],
+			["deleted from disk, no scan since", false],
+		])("a saved repository %s pauses the schedule before any run starts", async (_how, scanned) => {
+			const p = await grouped(["a", "b"]);
+			try {
+				const s = await made(p.id);
+				const [, b] = p.members;
+				rmSync(b?.path as string, { recursive: true, force: true });
+				if (scanned)
+					await prisma.repository.update({
+						where: { id: p.id },
+						data: { members: { update: { where: { id: b?.id }, data: { missingAt: new Date() } } } },
+					});
+				const at = new Date(Date.now() + 2 * 86_400_000);
+				await prisma.schedule.update({ where: { id: s.id }, data: { nextRunAt: at } });
+				await scheduler().evaluate(at);
+				expect((await ticks(s.id)).map((t) => t.outcome)).toEqual(["skipped_bindings_changed"]);
+				expect((await prisma.schedule.findUniqueOrThrow({ where: { id: s.id } })).enabled).toBe(false);
+				expect(await prisma.investigation.count()).toBe(0);
+				expect(started).toEqual([]);
+			} finally {
+				rmSync(p.top, { recursive: true, force: true });
+			}
+		});
+	});
 });

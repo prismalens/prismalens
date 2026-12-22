@@ -11,6 +11,7 @@ import { DEFAULT_RUN_WORKSPACE_SETTINGS } from "@prismalens/contracts";
 import {
 	addRunWorktree,
 	bindRun,
+	keptWorkspaces,
 	releaseWorktreesIn,
 	runWorktreeDir,
 	setRunWorkspaceSource,
@@ -259,6 +260,67 @@ describe("sweepRunWorkspaces (#743)", () => {
 			expect(swept).toBe(0);
 		},
 	);
+
+	/** A thread's folder holding the worktrees `a/api` and `b/api`; `a/api` holds a change. */
+	async function nested(id: string) {
+		setRunWorkspaceSource({
+			global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),
+			override: () => undefined,
+			locations: () => [],
+			serviceIdOf: async () => null,
+			record: () => {},
+		});
+		const git = (cwd: string, ...args: string[]) =>
+			execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd }).toString().trim();
+		await bindRun(id, { incidentId: null });
+		const top = runWorktreeDir(id);
+		const out: string[] = [];
+		for (const half of ["a", "b"]) {
+			const repo = join(dir, `${id}-${half}`);
+			mkdirSync(repo);
+			writeFileSync(join(repo, "a.txt"), "v1");
+			git(repo, "init", "-q", "-b", "main");
+			git(repo, "add", "a.txt");
+			git(repo, "commit", "-q", "-m", "init");
+			const dest = join(top, half, "api");
+			await addRunWorktree(repo, dest, git(repo, "rev-parse", "HEAD"), id);
+			out.push(dest);
+		}
+		const [dirty, clean] = out as [string, string];
+		writeFileSync(join(dirty, "change.txt"), "work");
+		unbindRun(id);
+		return { top, dirty, clean };
+	}
+
+	it("nested destinations a/api and b/api: release keeps the dirty one and removes the clean one", async () => {
+		try {
+			const t = await nested("run-nested");
+			await releaseWorktreesIn(t.top);
+			expect([existsSync(join(t.dirty, "change.txt")), existsSync(t.clean)]).toEqual([true, false]);
+		} finally {
+			setRunWorkspaceSource(null);
+		}
+	});
+
+	it("nested destinations a/api and b/api: the sweep keeps the dirty one and removes the clean one", async () => {
+		try {
+			const t = await nested("run-swept");
+			expect(await sweepRunWorkspaces()).toBe(0);
+			expect([existsSync(join(t.dirty, "change.txt")), existsSync(t.clean)]).toEqual([true, false]);
+		} finally {
+			setRunWorkspaceSource(null);
+		}
+	});
+
+	it("lists a kept worktree nested in a thread's folder, so the person can see and remove it", async () => {
+		try {
+			const t = await nested("run-listed");
+			await releaseWorktreesIn(t.top);
+			expect(keptWorkspaces("run-listed", true).map((w) => w.dir)).toEqual([t.dirty]);
+		} finally {
+			setRunWorkspaceSource(null);
+		}
+	});
 
 	it("does nothing before any run exists", async () => {
 		expect(await sweepRunWorkspaces()).toBe(0);

@@ -477,7 +477,12 @@ describe("repositories in a project's folder", () => {
 		});
 		expect((await service.get(id)).members.map((m) => m.path)).toEqual([outside]);
 
-		const removed = await service.removeMember(id, added.members[0].id);
+		await expect(service.removeMember(id, added.members[0].id, added.revision - 1)).rejects.toMatchObject({
+			status: 409,
+			message: "These settings changed somewhere else. Look at them again, then make your change.",
+		});
+		expect((await service.get(id)).members.map((m) => m.path)).toEqual([outside]);
+		const removed = await service.removeMember(id, added.members[0].id, added.revision);
 		expect(removed.members).toEqual([]);
 		expect(readFileSync(join(outside, "a.txt"), "utf8")).toBe("v1");
 		expect(existsSync(join(outside, ".git"))).toBe(true);

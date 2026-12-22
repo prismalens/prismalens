@@ -13,6 +13,8 @@ import {
 	addRunWorktree,
 	bindRun,
 	releaseWorktreesIn,
+	removalsStored,
+	removeKeptWorkspace,
 	runWorktreeDir,
 	setRunWorkspaceSource,
 	unbindRun,
@@ -54,7 +56,9 @@ describe("RunWorkspacesService.sweep", () => {
 			},
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
+			threadRoot: { findMany: async () => [] },
 			investigation: {
+				updateMany: async () => ({ count: 0 }),
 				findMany: async ({ where }: { where: { status?: unknown; incident?: unknown } }) => {
 					if (where.status) return [{ id: "live" }];
 					// Both incidents are resolved, so only the running status keeps "live".
@@ -92,6 +96,61 @@ describe("RunWorkspacesService.sweep", () => {
 
 			expect(warn.mock.calls).toEqual([]);
 			expect([existsSync(done), existsSync(live)]).toEqual([false, true]);
+		} finally {
+			await service.onModuleDestroy();
+		}
+	});
+});
+
+describe("RunWorkspacesService.record", () => {
+	it("a removal whose write failed is written by the next read, and that read fails while it cannot be", async () => {
+		const thread = { id: "r1", keptWorktrees: "" };
+		let failures = 2;
+		const settings = new Map<string, string>();
+		const prisma = {
+			withRemoved: { repository: { findMany: async () => [] } },
+			setting: {
+				findMany: async () => [],
+				findUnique: async ({ where }: { where: { key: string } }) =>
+					settings.has(where.key) ? { value: settings.get(where.key) } : null,
+				upsert: async ({ create }: { create: { key: string; value: string } }) => settings.set(create.key, create.value),
+				deleteMany: async () => ({ count: 0 }),
+			},
+			service: { findUnique: async () => null },
+			repository: { findMany: async () => [] },
+			threadRoot: { findMany: async () => [] },
+			investigation: {
+				findMany: async () => [],
+				findUnique: async () => ({ ...thread, status: "completed", endReason: null }),
+				updateMany: async ({ data }: { data: { keptWorktrees: string } }) => {
+					if (failures-- > 0) throw new Error("database is locked");
+					thread.keptWorktrees = data.keptWorktrees;
+					return { count: 1 };
+				},
+			},
+		};
+		vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
+		const service = new RunWorkspacesService(prisma as unknown as PrismaService);
+		await service.onModuleInit();
+		try {
+			const repo = join(tmp, "repo");
+			git(["init", "-q", "-b", "main", repo], tmp);
+			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "--allow-empty", "-m", "init"], repo);
+			const dir = runWorktreeDir("r1");
+			await bindRun("r1", { incidentId: "inc", serviceName: "svc" });
+			await addRunWorktree(repo, dir, git(["rev-parse", "HEAD"], repo), "r1");
+			await releaseWorktreesIn(dir);
+			unbindRun("r1");
+			await removalsStored();
+			thread.keptWorktrees = JSON.stringify([dir, join(tmp, "other")]);
+
+			expect((await removeKeptWorkspace(dir)).removed).toBe(true);
+			await expect(removalsStored()).rejects.toThrow("database is locked");
+			expect(JSON.parse(thread.keptWorktrees)).toEqual([dir, join(tmp, "other")]);
+
+			await removalsStored();
+			expect(JSON.parse(thread.keptWorktrees)).toEqual([join(tmp, "other")]);
+			expect((await service.removals()).filter((r) => r.removed).map((r) => r.dir)).toEqual([dir]);
 		} finally {
 			await service.onModuleDestroy();
 		}

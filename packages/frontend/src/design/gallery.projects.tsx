@@ -4,7 +4,10 @@
 import type { ProjectSettings, ProjectValues } from "@prismalens/contracts";
 import { ProjectGone } from "@/components/projects/ProjectGone";
 import { RepositoryList } from "@/components/projects/ProjectRepositories";
-import { ProjectSettingsRows } from "@/components/projects/ProjectSettings";
+import {
+	MemberSettingsRows,
+	ProjectSettingsRows,
+} from "@/components/projects/ProjectSettings";
 import type { GallerySection } from "./gallery";
 
 const noop = () => {};
@@ -69,24 +72,41 @@ export const projectsGallery: GallerySection[] = [
 	},
 	{
 		id: "project-repositories",
-		title: "Repositories: equal names, one gone, a scan cut short",
+		title:
+			"Repositories: equal names, own commands, one gone, one ignored, a scan cut short",
 		render: () => (
 			<div className="grid max-w-[42rem] gap-5">
 				<RepositoryList
-					plain
 					partial
+					settings={settings}
 					edit={{
 						add: async () => {},
 						remove: noop,
+						ignore: noop,
+						locate: async () => {},
 						pending: false,
 						addError: null,
+						locateError: () => null,
 						error: null,
 					}}
 					members={[
-						member(1, "shop/api"),
+						{ ...member(1, "shop/api"), override: { copyIn: [".env"] } },
 						member(2, "billing/api"),
 						member(3, "mobile", true),
+						{ ...member(4, "vendor/fork"), ignored: true },
 					]}
+				/>
+			</div>
+		),
+	},
+	{
+		id: "project-repository-commands",
+		title: "One repository's own commands over the project's",
+		render: () => (
+			<div className="grid max-w-[42rem] gap-5">
+				<MemberSettingsRows
+					data={settings}
+					member={{ ...member(1, "shop/api"), override: { copyIn: [".env"] } }}
 				/>
 			</div>
 		),

@@ -290,6 +290,14 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.repository;
 	}
 
+	get threadRoot() {
+		return db.threadRoot;
+	}
+
+	get scheduleRoot() {
+		return db.scheduleRoot;
+	}
+
 	get checkoutLease() {
 		return db.checkoutLease;
 	}

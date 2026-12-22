@@ -195,12 +195,20 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Full commit sha the run saw. */
 		head: z.string(),
 		branch: z.string().nullable(),
+		/** Where a deleted worktree was made again; `head` stays the commit its changes are read from. */
+		recovered: z
+			.object({ head: z.string(), branch: z.string().nullable() })
+			.optional(),
 		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
 		from: z.string().optional(),
 		/** Service names that link this repo. */
 		services: z.array(z.string()),
 		/** Which credential cloned it (#673); absent on a run from before. */
 		credential: RunCredentialSchema.optional(),
+		/** The project's repository it is, in a thread that opened several. */
+		memberId: z.string().optional(),
+		/** Its checkout as it stood before the first turn, when an `in_place` thread borrowed several. */
+		borrowed: BorrowedCheckoutSchema.optional(),
 	}),
 );
 export type RunWorkspaceRepo = z.infer<typeof RunWorkspaceRepoSchema>;
@@ -221,6 +229,12 @@ export const BorrowedCheckoutSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type BorrowedCheckout = z.infer<typeof BorrowedCheckoutSchema>;
 
+/** A repository a thread did not open, and why (#848). */
+export const CheckoutSkippedSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ repo: z.string(), reason: z.string() }),
+);
+export type CheckoutSkipped = z.infer<typeof CheckoutSkippedSchema>;
+
 /** Where a run's harness worked, recorded so a follow-up can rebuild it (#747). */
 export const RunWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -237,6 +251,8 @@ export const RunWorkspaceSchema = /* @__PURE__ */ lazySchema(() =>
 		compare: z.array(RunComparisonSchema).optional(),
 		/** The user's checkout an `in_place` run borrowed, as it stood before the first turn (#1024). */
 		borrowed: BorrowedCheckoutSchema.optional(),
+		/** Repositories this thread did not open, each with its reason. */
+		skipped: z.array(CheckoutSkippedSchema).optional(),
 	}),
 );
 export type RunWorkspace = z.infer<typeof RunWorkspaceSchema>;
@@ -1781,6 +1797,8 @@ export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
 							head: z.string(),
 						}),
 					),
+					/** Repositories this run did not open, each with its reason. */
+					skipped: z.array(CheckoutSkippedSchema).optional(),
 				})
 				.optional(),
 		})
@@ -1912,8 +1930,20 @@ export const ScheduledRunSchema = /* @__PURE__ */ lazySchema(() =>
 					.string()
 					.regex(/^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/)
 					.optional(),
+				/** Set when the project opens several repositories: which one this is and where its worktree goes. */
+				root: z
+					.object({
+						memberId: z.string(),
+						name: z.string(),
+						destination: z.string(),
+						/** The person's own checkout, in a thread that works in it. */
+						checkout: z.string().optional(),
+					})
+					.optional(),
 			}),
 		),
+		/** Repositories of the project this run leaves out, each with its reason. */
+		skipped: z.array(CheckoutSkippedSchema).optional(),
 	}),
 );
 export type ScheduledRun = z.infer<typeof ScheduledRunSchema>;
@@ -1927,6 +1957,7 @@ export const ThreadRunSchema = /* @__PURE__ */ lazySchema(() =>
 		/** The project's or service's name; null on a no-subject thread. */
 		name: z.string().nullable(),
 		repos: ScheduledRunSchema.shape.repos,
+		skipped: ScheduledRunSchema.shape.skipped,
 		/** Set on a no-subject helper started from an empty page. */
 		place: HelperPlaceSchema.nullable().optional(),
 		/** Set when a person chose to work in their own checkout: its top level, as the disk names it (#1024). */
@@ -2110,6 +2141,16 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 							throughSeq: z.number().int().nonnegative(),
 							fork: ForkSourceSchema.nullable(),
 						})
+						.optional(),
+					/** Deleted worktrees the person chose to make again, and where each starts. */
+					recreate: z
+						.array(
+							z.object({
+								dir: z.string(),
+								branch: z.string().nullable(),
+								head: z.string(),
+							}),
+						)
 						.optional(),
 					/** A restart cut the run off: the agent is told its last command may not have completed. */
 					afterRestart: z.boolean().optional(),

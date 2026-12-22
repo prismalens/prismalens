@@ -40,6 +40,8 @@ export interface RepoSource {
 	/** An absolute folder path, or a git URL (https, ssh, scp-style). */
 	source: string;
 	defaultBranch?: string | null;
+	/** Checked out as this branch, instead of the run's own. */
+	branch?: string;
 	/** Who git authenticates as; absent means the machine's own git. */
 	credential?: GitCredential;
 }
@@ -256,6 +258,7 @@ export class RepoSourceService {
 		try {
 			added = await addRunWorktree(repo, dest, commit, runId ?? dest, signal, {
 				mirror,
+				...(src.branch ? { branch: src.branch } : {}),
 				...(onOutput ? { onOutput } : {}),
 			});
 		} catch (err) {
