@@ -80,7 +80,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	await prisma.timelineEntry.deleteMany();
-	await prisma.recommendation.deleteMany();
 	await prisma.investigation.deleteMany();
 	await prisma.incident.deleteMany();
 });

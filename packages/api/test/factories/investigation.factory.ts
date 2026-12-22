@@ -33,7 +33,6 @@ export class InvestigationFactory {
 				"external",
 				"unknown",
 			]),
-			report: null,
 			overlay: null,
 			harnessThreadId: null,
 			harness: null,

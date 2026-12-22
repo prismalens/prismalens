@@ -404,7 +404,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 	it("reopens a finished run as pending with an answer turn, and rearms its job with what to put back", async () => {
 		const { service, attach } = realDispatch();
 		const inc = await incident();
-		const done = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt), report: "{}" });
+		const done = await thread(inc.id, { completedAt: new Date(restoreDone.completedAt) });
 		await job(done.id, inc.id, {}, "succeeded");
 
 		expect(await service.resumeInvestigation(done.id, fromPerson("why the pool?"), "queue")).toBe(true);
@@ -848,7 +848,7 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 		// The run finishes between Cancel's live read and its writes.
 		await prisma.investigation.update({
 			where: { id: row.id },
-			data: { status: "completed", report: "{}", summary: "s", completedAt, liveTurn: null },
+			data: { status: "completed", summary: "s", completedAt, liveTurn: null },
 		});
 		timeline.create.mockClear();
 
@@ -857,7 +857,7 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 		const cancelled = await investigations.cancelPending(row.id, inc.id, "no run held it");
 
 		expect(cancelled).toBeNull();
-		expect(await read(row.id)).toMatchObject({ status: "completed", completedAt, stopRequestedAt: null, report: "{}" });
+		expect(await read(row.id)).toMatchObject({ status: "completed", completedAt, stopRequestedAt: null });
 		expect(timeline.create).not.toHaveBeenCalled();
 	});
 
@@ -865,7 +865,7 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 		const { service } = realDispatch();
 		const inc = await incident();
 		const completedAt = new Date(restoreDone.completedAt);
-		const row = await thread(inc.id, { status: "pending", liveTurn: "answer", report: "{}", summary: "s" });
+		const row = await thread(inc.id, { status: "pending", liveTurn: "answer", summary: "s" });
 		await job(row.id, inc.id, { resume: { text: "why?", mode: "queue", restore: restoreDone } }, "cancelled");
 		const seq = vi.spyOn(investigations, "lastEventSeq").mockRejectedValueOnce(new Error("SQLITE_BUSY"));
 
@@ -879,7 +879,6 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 			lastTurnOutcome: "stopped",
 			liveTurn: null,
 			stopRequestedAt: null,
-			report: "{}",
 		});
 	});
 
@@ -887,7 +886,7 @@ describe("a stale Stop never relabels a finished run (#804 OBJ-025)", () => {
 		const { service } = realDispatch();
 		const inc = await incident();
 		const completedAt = new Date("2026-10-08T17:40:00.000Z");
-		const row = await thread(inc.id, { status: "completed", report: "{}", completedAt, lastTurnOutcome: "answered" });
+		const row = await thread(inc.id, { status: "completed", completedAt, lastTurnOutcome: "answered" });
 		await job(row.id, inc.id, { resume: { text: "why?", mode: "queue", restore: restoreDone } }, "cancelled");
 
 		await service.restoreFollowUp(row.id, "Stopped before the follow-up started.", "stopped");
@@ -1087,7 +1086,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 
 	it("a pending follow-up whose job was cancelled is restored as stopped", async () => {
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "pending", liveTurn: "answer", report: "{}" });
+		const row = await thread(inc.id, { status: "pending", liveTurn: "answer" });
 		await job(row.id, inc.id, { resume: ask }, "cancelled");
 
 		await boot();
@@ -1132,10 +1131,10 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 
 	it.each([
 		["a first run settled cancelled", { status: "cancelled", error: "Investigation cancelled", completedAt: new Date() }, { resume: false }, "cancelled"],
-		["a first run settled completed", { status: "completed", report: "{}", completedAt: new Date() }, { resume: false }, "succeeded"],
-		["an Ask settled stopped", { status: "completed", report: "{}", lastTurnOutcome: "stopped" }, { resume: true }, "cancelled"],
-		["an Ask settled answered", { status: "completed", report: "{}", lastTurnOutcome: "answered" }, { resume: true }, "succeeded"],
-		["an Ask settled in error", { status: "completed", report: "{}", lastTurnOutcome: "error" }, { resume: true }, "failed"],
+		["a first run settled completed", { status: "completed", completedAt: new Date() }, { resume: false }, "succeeded"],
+		["an Ask settled stopped", { status: "completed", lastTurnOutcome: "stopped" }, { resume: true }, "cancelled"],
+		["an Ask settled answered", { status: "completed", lastTurnOutcome: "answered" }, { resume: true }, "succeeded"],
+		["an Ask settled in error", { status: "completed", lastTurnOutcome: "error" }, { resume: true }, "failed"],
 	] as const)(
 		"%s, killed before its job completed: the job takes the row's outcome, no restart failure (#804 OBJ-027)",
 		async (_name, settled, payload, outcome) => {
@@ -1154,7 +1153,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 
 	it("a follow-up whose Stop was recorded before the restart: standing put back, job cancelled (#804 OBJ-027)", async () => {
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}", stopRequestedAt: new Date() });
+		const row = await thread(inc.id, { status: "running", liveTurn: "answer", stopRequestedAt: new Date() });
 		await job(row.id, inc.id, { resume: ask }, "running");
 
 		await boot();
@@ -1199,7 +1198,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 
 	it("a follow-up cut off by a restart puts the finished run back with an error turn, and says so in the conversation", async () => {
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}" });
+		const row = await thread(inc.id, { status: "running", liveTurn: "answer" });
 		await job(row.id, inc.id, { resume: ask }, "running");
 
 		await boot();
@@ -1238,7 +1237,7 @@ describe("boot reconciliation of live rows against their jobs (T12, OBJ-020 wind
 
 	it("two live rows on one incident from old data: the newest stays, the other is settled", async () => {
 		const inc = await incident();
-		const older = await thread(inc.id, { status: "pending", liveTurn: "answer", report: "{}" }, Date.now() - 60_000);
+		const older = await thread(inc.id, { status: "pending", liveTurn: "answer" }, Date.now() - 60_000);
 		await job(older.id, inc.id, { resume: ask }, "pending");
 		const newer = await thread(inc.id, { status: "pending", liveTurn: "report" });
 		await job(newer.id, inc.id, {}, "pending");
@@ -1691,7 +1690,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 	it("an interrupted Ask on a finished run keeps the run's own standing to fall back to, and asks the question again (OBJ-012)", async () => {
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}" });
+		const row = await thread(inc.id, { status: "running", liveTurn: "answer" });
 		await job(row.id, inc.id, { resume: ask }, "running");
 
 		await boot();
@@ -2000,7 +1999,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	it("a follow-up a restart cut keeps its standing and its cut turn, and Resume continues that turn once (#1334 L3-01)", async () => {
 		const TURN = "6f1c2f9e-3f0a-4a54-9a51-0c2b9a8f0e11";
 		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "answer", report: "{}" });
+		const row = await thread(inc.id, { status: "running", liveTurn: "answer" });
 		await job(row.id, inc.id, { resume: ask, turn: { id: TURN, retries: 0 } }, "running");
 		const { service } = recovering({ enabled: false });
 		await service.onModuleInit();
