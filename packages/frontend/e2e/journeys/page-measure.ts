@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import type { Page } from "@playwright/test";
+
 /**
  * The design matrix's per-page measure (#1020): small targets, phone tap overlaps, clipped
  * text and the main area's control count. Runs in the page through `page.evaluate`, so it
@@ -131,4 +133,77 @@ export function measurePage() {
 		clipped: clip.slice(0, 20),
 		controls,
 	};
+}
+
+/**
+ * The thread surfaces' constant shape: rows of more than one height, a state drawn in more
+ * than one colour, and the details box's blocks in order. Runs in the page, like `measurePage`.
+ */
+export function measureShape() {
+	const seen = (el: Element) => {
+		const r = el.getBoundingClientRect();
+		return r.width > 0 && r.height > 0;
+	};
+	const heights = new Map<number, string>();
+	for (const row of Array.from(document.querySelectorAll("[data-list-row]"))) {
+		// The wrap holds what a state adds under the row's link, such as a fix.
+		const box = row.closest("[data-testid=thread-row-wrap]") ?? row;
+		if (!seen(box)) continue;
+		const h = Math.round(box.getBoundingClientRect().height);
+		if (!heights.has(h))
+			heights.set(h, (row.textContent ?? "").trim().slice(0, 40));
+	}
+	const looks = new Map<string, Set<string>>();
+	const look = (state: string, el: Element) => {
+		const mark = el.querySelector("svg") ?? el.firstElementChild ?? el;
+		if (!seen(mark)) return;
+		const set = looks.get(state) ?? new Set<string>();
+		looks.set(state, set.add(getComputedStyle(mark).color));
+	};
+	// The router marks the open page's link data-status=active; that is no state of a thread.
+	for (const el of Array.from(
+		document.querySelectorAll<HTMLElement>("[data-status]:not(a)"),
+	))
+		look(el.dataset.status ?? "", el);
+	return {
+		rowHeights: [...heights].map(([h, row]) => `${h} px: ${row}`),
+		stateLooks: [...looks]
+			.filter(([, colours]) => colours.size > 1)
+			.map(([state, colours]) => `${state}: ${[...colours].join(" / ")}`),
+		boxBlocks: Array.from(
+			document.querySelectorAll<HTMLElement>(
+				"[data-testid=details-card] [data-block]",
+			),
+			(b) => b.dataset.block ?? "",
+		),
+	};
+}
+
+/** Points at up to `max` thread rows in turn; each whose title moved or changed width, with by how much. */
+export async function hoverShifts(page: Page, max = 4): Promise<string[]> {
+	const rows = page.locator("[data-list-row]:visible");
+	const out: string[] = [];
+	// At rest the pointer is off every row: the far corner, never 0,0, where a list may start.
+	const size = page.viewportSize() ?? { width: 1280, height: 800 };
+	const leave = () => page.mouse.move(size.width - 1, size.height - 1);
+	for (let i = 0; i < Math.min(max, await rows.count()); i++) {
+		const row = rows.nth(i);
+		const title = row.getByTestId("row-title").first();
+		if ((await title.count()) === 0) continue;
+		await leave();
+		const rest = await title.boundingBox();
+		await row.hover();
+		// Long enough for a hover transition to end.
+		await page.waitForTimeout(200);
+		const over = await title.boundingBox();
+		if (!rest || !over) continue;
+		const dx = Math.round(over.x - rest.x);
+		const dw = Math.round(over.width - rest.width);
+		if (dx || dw)
+			out.push(
+				`${(await title.innerText()).slice(0, 40)}: moved ${dx} px, width ${dw} px`,
+			);
+	}
+	await leave();
+	return out;
 }

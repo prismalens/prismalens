@@ -8,10 +8,10 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `p
 
 1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you, an alert, a webhook or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "incident" for a thread the user started; never "investigation" in copy where "run" will do.
 2. **A count comes before the name it counts**, so truncation cuts the name.
-3. **One thing calls for attention.** Needs you sits above the threads with its full count. Colour marks state, never decoration.
+3. **One thing calls for attention.** What waits for you is counted above the list and marked on its row. Colour marks state, never decoration.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
-5. **The sidebar is the thread list**, the same on every page: Search and New, then Needs you, Pinned, Threads and a folded Settled group. There is no Threads page. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
-6. **The thread page is transcript first.** A thread with a run opens on its transcript. Details live in the right panel, opened by you or an agent's `show`. Completion never moves a reader or steals focus.
+5. **The sidebar is the thread list**, the same on every page: Search and New, the count bar, then Pinned, Threads and a folded Settled group. There is no Threads page. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
+6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box; the right panel opens what you ask for. Completion never moves a reader or steals focus.
 7. **Every async surface has a loading, content and empty or failed state.**
 8. **No glow;** only floating layers are translucent.
 
@@ -34,6 +34,8 @@ Plugin headers cite these numbers.
 21. Only `shared/Confirm` imports the alert dialog: `one-confirm.grit`.
 
 Plugins live in `biome-plugins/`. A plugin's exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
+
+Sidebar, box, panel and sub-agents: [THREADS.md](THREADS.md).
 
 ## Dialogs
 

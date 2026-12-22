@@ -4,7 +4,7 @@
 
 import { expect } from "@playwright/test";
 import { test } from "../steps/fixtures";
-import { measurePage } from "./page-measure";
+import { hoverShifts, measurePage, measureShape } from "./page-measure";
 
 // The matrix's tap-overlap count followed wherever the shot left the scroll: turn rows under the
 // sticky header or the composer counted against their controls (#1238). This page holds that
@@ -43,4 +43,70 @@ test("a control under a sticky header or a fixed composer is no tap overlap, and
 	await page.setContent(PAGE);
 	const { tapOverlaps } = await page.evaluate(measurePage);
 	expect(tapOverlaps).toEqual(["Copy / Fork 10x48"]);
+});
+
+// One list and one box, drawn right and then with one rule broken at a time.
+const threads = (o: {
+	tall?: boolean;
+	shove?: boolean;
+	pink?: boolean;
+}) => `<!doctype html><style>
+	body { margin: 0; font: 14px sans-serif; }
+	a { display: flex; width: 300px; height: 50px; }
+	[data-testid=row-title] { flex: 1; }
+	i { display: none; width: 40px; }
+	${o.shove ? "a:hover i { display: block; }" : ""}
+	svg { width: 14px; height: 14px; }
+</style>
+${["Rotate the secrets", "Draft the rollback"]
+	.map(
+		(title, n) => `<div data-testid="thread-row-wrap"><a href="#" data-list-row>
+	<span data-status="question" style="color: ${o.pink && n ? "rgb(255, 0, 128)" : "rgb(200, 120, 0)"}"><svg></svg></span>
+	<span data-testid="row-title">${title}</span><i>Settle</i></a>${o.tall && n ? "<p style='margin: 0; height: 20px'>Run it?</p>" : ""}</div>`,
+	)
+	.join("")}
+<a data-status="active" style="color: red">Home</a><a data-status="active" style="color: blue">Settings</a>
+<section data-testid="details-card"><div data-block="workspace"></div><div data-block="code"></div></section>`;
+
+test.describe("the thread surfaces' constant shape", () => {
+	test("rows of one height, still titles and one colour a state measure as no fault", async ({
+		page,
+	}) => {
+		await page.setContent(threads({}));
+		expect(await page.evaluate(measureShape)).toEqual({
+			rowHeights: ["50 px: Rotate the secretsSettle"],
+			stateLooks: [],
+			boxBlocks: ["workspace", "code"],
+		});
+		expect(await hoverShifts(page)).toEqual([]);
+	});
+
+	test("a row that grows with its question is a second row height", async ({
+		page,
+	}) => {
+		await page.setContent(threads({ tall: true }));
+		const { rowHeights } = await page.evaluate(measureShape);
+		expect(rowHeights).toEqual([
+			"50 px: Rotate the secretsSettle",
+			"70 px: Draft the rollbackSettle",
+		]);
+	});
+
+	test("a title that hover buttons push narrower is a shift on each row", async ({
+		page,
+	}) => {
+		await page.setContent(threads({ shove: true }));
+		expect(await hoverShifts(page)).toEqual([
+			"Rotate the secrets: moved 0 px, width -40 px",
+			"Draft the rollback: moved 0 px, width -40 px",
+		]);
+	});
+
+	test("one state in two colours is named with both", async ({ page }) => {
+		await page.setContent(threads({ pink: true }));
+		const { stateLooks } = await page.evaluate(measureShape);
+		expect(stateLooks).toEqual([
+			"question: rgb(200, 120, 0) / rgb(255, 0, 128)",
+		]);
+	});
 });

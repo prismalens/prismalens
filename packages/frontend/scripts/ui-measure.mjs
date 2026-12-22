@@ -33,9 +33,25 @@ export function measures(dir) {
 			consoleErrors: state.startsWith("error-") ? m.consoleErrors.length : 0,
 			otherAxe: m.axeOther.length,
 			controls: m.controls ?? 0,
+			rowHeights: Math.max(0, (m.rowHeights ?? []).length - 1),
+			hoverShifts: (m.hoverShifts ?? []).length,
+			stateLooks: (m.stateLooks ?? []).length,
 		};
 	}
 	return out;
+}
+
+/** Each shot whose details box has other blocks, or another order, than the first shot with a box. */
+export function boxFaults(report) {
+	const boxes = Object.entries(report).filter(([, m]) => m.boxBlocks?.length);
+	const [first, frame] = boxes[0] ?? [];
+	const want = frame?.boxBlocks.join(", ");
+	return boxes
+		.filter(([, m]) => m.boxBlocks.join(", ") !== want)
+		.map(
+			([state, m]) =>
+				`${state} box: ${m.boxBlocks.join(", ")}, but ${first} has ${want}`,
+		);
 }
 
 /** Whether a run on `platform` is held to `budget`: its counts move with the OS's fonts and scrollbars (#1238). */

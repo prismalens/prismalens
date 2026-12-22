@@ -581,6 +581,20 @@ export const KIT_SLOTS = {
 export const EVIDENCE_SLOT = "{{evidence}}";
 /** Optional, for the organizer's sheet: the merge and stop rules. Judges are not told the target. */
 export const RULES_SLOT = "{{rules}}";
+/** Optional: the scored criteria with their anchors, for a kit judging the thread surfaces. */
+export const CRITERIA_SLOT = "{{criteria}}";
+
+/** Each criterion with its question and what 5, 8.5 and 10 look like. */
+export function criteriaTable(m: Manifest): string {
+	return [
+		"| # | Criterion | Ask | 5 | 8.5 | 10 |",
+		"| :-- | :-- | :-- | :-- | :-- | :-- |",
+		...Object.entries(members(m, "criterion")).map(
+			([id, c]) =>
+				`| ${id} | ${cell(c.title)} | ${cell(c.ask)} | ${cell(c.five)} | ${cell(c.par)} | ${cell(c.ten)} |`,
+		),
+	].join("\n");
+}
 
 /** What a checkpoint's kit is filled from besides the registry; the CLI reads them from disk. */
 export interface KitInputs {
@@ -753,7 +767,7 @@ export function kitSheet(
 
 /**
  * Fills each judge template's slots: `{{conditions}}`, the kit slots, and `{{walks}}`,
- * `{{evidence}}` and `{{rules}}` when present. Refuses a kit missing an input, a template
+ * `{{evidence}}`, `{{rules}}` and `{{criteria}}` when present. Refuses a kit missing an input, a template
  * missing a required slot, or one naming a condition outside its slot.
  */
 export function judgePack(
@@ -781,6 +795,7 @@ export function judgePack(
 			(id) => `${id}:`,
 		),
 		[EVIDENCE_SLOT]: inputs.evidence ? evidenceText(inputs.evidence) : "",
+		[CRITERIA_SLOT]: criteriaTable(m),
 		[RULES_SLOT]: bullets(
 			members(m, "judgeRule"),
 			(_, v) => `${cell(v.title)}.`,
