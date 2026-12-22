@@ -55,7 +55,6 @@ async function create(
 		model: null,
 		effort: null,
 		accessLevel: "supervised",
-		report: true,
 		whenAsks: "wait",
 		missedPolicy: "run_once",
 		catchUpMinutes: 60,
@@ -124,7 +123,6 @@ async function twoGrants(initial: Schedule, input: ScheduleInput) {
 	const alternate = await update(initial, {
 		...input,
 		brief: "Check another path fake-session:ask-restart",
-		report: false,
 	});
 	const other = await grant(initial.id, [held]);
 	const schedule = await update(alternate, input);

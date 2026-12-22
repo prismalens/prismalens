@@ -49,9 +49,6 @@ export const AttentionThreadSchema = /* @__PURE__ */ lazySchema(() =>
 				severity: SeveritySchema,
 			})
 			.nullable(),
-		/** An incident's handover: the report's cause and its first next command. */
-		cause: z.string().nullable(),
-		nextCommand: z.string().nullable(),
 		/** The agent's last sentence, else the run's summary: a chat's answer. */
 		answer: z.string().nullable(),
 		/** A failed run's recorded error and why it ended, for the card's cause in words. */

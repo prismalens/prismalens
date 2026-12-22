@@ -19,10 +19,9 @@ describe("end-line sentences (#673 w59, DESIGN §3)", () => {
 		expect(endHint({ kind: "report", status: "failed" })).toBe("Start a new run.");
 	});
 
-	it("a chat, and a thread with a report, add nothing", () => {
+	it("a chat adds nothing", () => {
 		expect(endHint({ kind: "chat", status: "cancelled", continuable: false })).toBeNull();
 		expect(endHint({ kind: "chat", status: "failed" })).toBeNull();
-		expect(endHint({ kind: "report", status: "failed", continuable: true, hasReport: true })).toBeNull();
 	});
 
 	it("a follow-up's own end: a stop at its time, else the agent's sentence", () => {

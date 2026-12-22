@@ -133,7 +133,6 @@ describe("owner and operate checks", () => {
 		["editMessage", [READ_SCOPE], VIEW_ONLY],
 		["withdrawMessage", [READ_SCOPE], VIEW_ONLY],
 		["updateStatus", [READ_SCOPE, OPERATE_SCOPE], OWNER_ONLY],
-		["writeResult", [READ_SCOPE, OPERATE_SCOPE], OWNER_ONLY],
 	] as const)(
 		"investigations.%s refuses a device without the scope before reading the run",
 		async (name, scopes, message) => {

@@ -5,7 +5,6 @@ import {
 	type CanonicalEvent,
 	type CommitFrame,
 	eventKey,
-	INVESTIGATION_REPORT_BRANCH,
 	isWorkflowTerminal,
 	rowKey,
 } from "@prismalens/contracts";
@@ -178,8 +177,7 @@ export class ResumableStream {
 		if (this.committedSent.has(key) || this.liveSent.has(key)) return;
 		this.liveSent.add(key);
 		this.unacked.set(key, {
-			branchId:
-				"branchId" in event ? event.branchId : INVESTIGATION_REPORT_BRANCH,
+			branchId: event.branchId,
 			seq: event.seq,
 		});
 		if (this.unacked.size > SENT_KEYS)

@@ -115,7 +115,7 @@ export function lightEntry(
 		failed: event.kind === "tool_result" && !event.result.ok,
 		toolConnection: toolConnectionOf(event),
 		pl: event.kind === "harness_tool_call" ? event.name : null,
-		end: event.kind === "report" || event.kind === "error",
+		end: event.kind === "error",
 		prose,
 		fold: eventFold(event),
 	};

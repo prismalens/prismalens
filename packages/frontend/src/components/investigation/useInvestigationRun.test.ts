@@ -56,9 +56,9 @@ describe("followUpState (#747)", () => {
 			followUpState({
 				status: "failed",
 				resumable: false,
-				resumeBlockedReason: "Local agent can't reopen a finished session, so a new run starts from the report.",
+				resumeBlockedReason: "Local agent can't reopen a finished session, so a new session starts from the thread's record.",
 			}).resumeBlockedReason,
-		).toBe("Local agent can't reopen a finished session, so a new run starts from the report.");
+		).toBe("Local agent can't reopen a finished session, so a new session starts from the thread's record.");
 	});
 });
 

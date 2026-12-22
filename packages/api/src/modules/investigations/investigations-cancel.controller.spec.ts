@@ -42,7 +42,6 @@ function investigation(id: string, status: string) {
 		summary: null,
 		rootCause: null,
 		rootCauseCategory: null,
-		report: null,
 		overlay: null,
 		error: null,
 		createdAt: now,
@@ -192,7 +191,6 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 			.mockResolvedValueOnce(investigation("inv-5", "pending"))
 			.mockResolvedValueOnce({
 				...investigation("inv-5", "completed"),
-				report: JSON.stringify({ summary: "pool exhausted" }),
 				lastTurnOutcome: "stopped",
 				liveTurn: null,
 			});
@@ -210,7 +208,6 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 		expect(mockInvestigationsService.markStopRequested).not.toHaveBeenCalled();
 		expect(result).toMatchObject({
 			status: "completed",
-			hasReport: true,
 			lastTurnOutcome: "stopped",
 			liveTurn: null,
 		});
@@ -246,14 +243,14 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 	it("a Stop whose run finished meanwhile answers with the finished run, never a stale live one (#804 OBJ-025)", async () => {
 		mockInvestigationsService.findById
 			.mockResolvedValueOnce(investigation("inv-7", "running"))
-			.mockResolvedValueOnce({ ...investigation("inv-7", "completed"), report: JSON.stringify({ summary: "s" }) });
+			.mockResolvedValueOnce(investigation("inv-7", "completed"));
 		mockDispatchService.requestCancel.mockResolvedValue(0);
 		mockDispatchService.restoreFollowUp.mockResolvedValueOnce(false);
 		mockInvestigationsService.cancelPending.mockResolvedValueOnce(null);
 
 		const result = await cancelHandler()({ input: { id: "inv-7" } });
 
-		expect(result).toMatchObject({ status: "completed", hasReport: true });
+		expect(result).toMatchObject({ status: "completed" });
 	});
 
 	it("an orphaned follow-up (no run holds it) puts the standing back as a stop, not cancelled (#673 w59)", async () => {

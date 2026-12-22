@@ -27,18 +27,6 @@ export interface ThreadSummary {
 	summary?: string;
 }
 
-export interface ThreadReport {
-	summary: string | null;
-	rootCause: string | null;
-	hypotheses: { statement: string; status: string }[];
-	nextSteps: { title: string; detail: string }[];
-	culprit: {
-		service: string | null;
-		changeRef: string | null;
-		mechanism: string | null;
-	} | null;
-}
-
 export interface ThreadAnswer {
 	branchId: string;
 	seq: number;
@@ -54,8 +42,6 @@ export interface ThreadView {
 	id: string;
 	kind: string;
 	status: string;
-	/** Set on a completed investigation. */
-	report: ThreadReport | null;
 	/** The last agent-step texts of an unfinished thread, oldest first. */
 	steps: string[];
 	error: string | null;
@@ -150,12 +136,12 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 						`No thread "${threadId}" on this thread's incident, project or services.`,
 						"Call pl_thread_list and pass an id exactly as it returned it.",
 					);
-				const { report, steps, error, page, ...head } = t;
+				const { steps, error, page, ...head } = t;
 				return {
 					value: {
-						...(report
-							? { ...head, ...report }
-							: { ...head, ...(error ? { error } : {}), steps }),
+						...head,
+						...(error ? { error } : {}),
+						steps,
 						...(page ? { page } : {}),
 					},
 				};

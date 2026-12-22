@@ -137,7 +137,6 @@ const source = {
 	effort: "high",
 	accessLevel: null,
 	alwaysAllow: [],
-	report: true,
 	whenAsks: "decide",
 	missedPolicy: "skip",
 	catchUpMinutes: 90,
@@ -265,9 +264,9 @@ describe("ScheduleDialog (#979)", () => {
 		expect(document.body.textContent).toContain("back within 1 hour.");
 	});
 
-	it("Duplicate keeps the source's effort, catch-up window, subject, Report and When it asks", async () => {
+	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {
 		await render({
-			copyOf: { ...source, report: false, whenAsks: "wait" } as Schedule,
+			copyOf: { ...source, whenAsks: "wait" } as Schedule,
 		});
 		await send();
 		expect(create).toHaveBeenCalledWith(
@@ -277,7 +276,6 @@ describe("ScheduleDialog (#979)", () => {
 				catchUpMinutes: 90,
 				serviceId: null,
 				repositoryId: PROJECT,
-				report: false,
 				whenAsks: "wait",
 			}),
 		);
@@ -285,26 +283,24 @@ describe("ScheduleDialog (#979)", () => {
 });
 
 describe("a schedule is a saved composer (#1020)", () => {
-	it("puts the subject and Report above the box, the agent chips inside it, and no attach", async () => {
+	it("puts the subject above the box, the agent chips inside it, and no attach", async () => {
 		await render();
 		const box = q("composer-input")?.closest("form");
 		expect(box?.contains(q("chip"))).toBe(true);
 		expect(box?.contains(q("access-chip"))).toBe(true);
 		expect(q("access-chip")?.textContent).toBe("auto");
 		expect(box?.contains(q("schedule-subject"))).toBe(false);
-		expect(q("schedule-report")?.getAttribute("aria-pressed")).toBe("true");
 		expect(q("composer-attach")).toBeNull();
 		expect(q("schedule-asks-decide")?.getAttribute("data-state")).toBe(
 			"checked",
 		);
 	});
 
-	it("saves a schedule with no code, Report off, as a chat that waits for you", async () => {
+	it("saves a schedule with no code as a chat that waits for you", async () => {
 		agents = { ...agents, effective: claude, model: "sonnet" };
 		await render();
 		await typeIn(document.getElementById("sch-name"), "Weekly summary");
 		await typeIn(q("composer-input"), "Summarise the week");
-		await act(async () => (q("schedule-report") as HTMLButtonElement).click());
 		await act(async () =>
 			(q("schedule-asks-wait") as HTMLButtonElement).click(),
 		);
@@ -315,7 +311,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 				brief: "Summarise the week",
 				serviceId: null,
 				repositoryId: null,
-				report: false,
 				whenAsks: "wait",
 				runbook: null,
 				accessLevel: null,

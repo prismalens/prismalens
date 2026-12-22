@@ -9,7 +9,6 @@ export const REWIND_BLOCKS = [
 	"not-yours",
 	"running",
 	"queued",
-	"before-report",
 ] as const;
 export type RewindBlock = (typeof REWIND_BLOCKS)[number];
 
@@ -19,8 +18,6 @@ export const REWIND_BLOCK_WORDS: Readonly<Record<RewindBlock, string>> = {
 	"not-yours": "Only your own messages can be edited",
 	running: "Stop the thread first",
 	queued: "Send or withdraw your queued messages first",
-	"before-report":
-		"Messages before the report can't be edited. Fork from here instead.",
 };
 
 /** The branches a rewind folds: the edited message's own, and the asks it raised. */

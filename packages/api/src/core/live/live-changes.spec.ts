@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { INVESTIGATION_REPORT_BRANCH } from "@prismalens/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { TOOL_ASK_BRANCH } from "../../modules/asks/asks.service.js";
 import { TREE_BRANCH } from "../../modules/thread-tree/tree-text.js";
@@ -404,7 +403,6 @@ describe("InvestigationEvent create classification (#1181)", () => {
 				WATCHES_BRANCH,
 				TREE_BRANCH,
 				LINKS_BRANCH,
-				INVESTIGATION_REPORT_BRANCH,
 				"workspace",
 			]),
 		);

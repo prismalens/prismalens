@@ -300,7 +300,7 @@ export function refuseModel(
 export function resumeBlockedReason(harnessId: HarnessId): string | null {
 	const row = HARNESS_REGISTRY[harnessId];
 	if (reopens(row)) return null;
-	return `${row.label} can't reopen a finished session, so a new run starts from the report.`;
+	return `${row.label} can't reopen a finished session, so a new session starts from the thread's record.`;
 }
 
 /** A provider's name and its models.dev id compare equal: `Ollama Cloud` and `ollama-cloud`. */

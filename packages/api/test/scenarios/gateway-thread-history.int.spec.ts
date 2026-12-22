@@ -135,6 +135,46 @@ describe("pl_thread_read answers", () => {
 		expect(out.value).not.toHaveProperty("page");
 	});
 
+	it("Given a completed thread stored as a report before reports were retired, Then it reads as a chat with its last reply as the answer", async () => {
+		const reader = await chat(shared, "Reader", "running");
+		const done = await chat(shared, "Saved report");
+		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
+		await steps(done, [{ seq: 1, text: "Retries hold the pool's connections." }]);
+		const out = await read(reader, { threadId: done });
+		expect(out.value).toMatchObject({
+			kind: "chat",
+			answer: { seq: 1, text: "Retries hold the pool's connections." },
+		});
+	});
+
+	it.each([
+		["a fenced report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```', "The pool ran dry."],
+		["a cut-off report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool satu', "The pool ran dry."],
+		["only a bare report", '{"summary":"pool saturated","rootCause":"retries"}', null],
+		["a fenced report between prose", 'Before.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```\n\nAfter.', "Before."],
+		["a cut-off report with its fields reordered", 'Answer.\n```json\n{"rootCause":null,"summary":"pool satu', "Answer."],
+		["a report with its fields reordered", 'The pool ran dry.\n{"rootCause":null,"summary":"pool saturated"}', "The pool ran dry."],
+	])("Given a saved report thread whose last reply is %s, Then the answer keeps only the prose, never the report", async (_name, text, prose) => {
+		const reader = await chat(shared, "Reader", "running");
+		const done = await chat(shared, "Saved report");
+		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
+		await steps(done, [{ seq: 1, text }]);
+		const out = await read(reader, { threadId: done });
+		expect(out.isError).toBe(false);
+		expect(out.value).toHaveProperty("answer");
+		expect(out.value.answer?.text ?? null).toBe(prose);
+	});
+
+	it("Given a saved report thread, Then a sibling that is not linked gets no page of its steps", async () => {
+		const reader = await chat(shared, "Reader", "running");
+		const done = await chat(shared, "Saved report");
+		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
+		await steps(done, [{ seq: 1, text: "A step." }]);
+		const out = await read(reader, { threadId: done, limit: 2 });
+		expect(out.isError).toBe(false);
+		expect(out.value).not.toHaveProperty("page");
+	});
+
 	it("Given the final agent_step only called a tool, Then the answer is null, not an earlier step's text", async () => {
 		const reader = await chat(shared, "Reader", "running");
 		const done = await chat(shared, "Tool-only finish");

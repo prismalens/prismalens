@@ -191,7 +191,7 @@ describe("resumeBlockedReason (#747)", () => {
 		expect(resumeBlockedReason("claude-code")).toBeNull();
 		expect(resumeBlockedReason("copilot")).toBeNull();
 		expect(resumeBlockedReason("local")).toBe(
-			"Local agent can't reopen a finished session, so a new run starts from the report.",
+			"Local agent can't reopen a finished session, so a new session starts from the thread's record.",
 		);
 	});
 });

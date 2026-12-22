@@ -227,7 +227,6 @@ const AGENT_KINDS = [
 	"agent_step",
 	"tool_result",
 	"permission_ask",
-	"report",
 	"branch_done",
 ] as const;
 
@@ -291,7 +290,7 @@ function jobInput(data: InvestigationJobData) {
 const RESTART_REASON = "API restarted while the run was in flight";
 const UNQUEUED_REASON = "PrismaLens restarted before the run was queued";
 const FOLLOW_UP_RESTART_REASON =
-	"PrismaLens stopped before the follow-up finished. The report is unchanged.";
+	"PrismaLens stopped before the follow-up finished.";
 
 /** The job payload's follow-up, or undefined for a first run or a payload that does not parse. */
 function jobResume(payload: string): InvestigationJobData["resume"] {
@@ -579,7 +578,6 @@ export class DispatchService
 							workspace: investigation.workspace ?? null,
 							kind: investigation.kind,
 							stopRequestedAt: investigation.stopRequestedAt ?? null,
-							report: investigation.report ?? null,
 							usage: investigation.usage ?? null,
 							agentSessions: investigation.agentSessions ?? null,
 							accessLevel: investigation.accessLevel ?? null,
@@ -1748,7 +1746,6 @@ export class DispatchService
 				error: true,
 				accessLevel: true,
 				kind: true,
-				report: true,
 				triggerType: true,
 				harness: true,
 				agentInstance: true,
@@ -2680,10 +2677,7 @@ export class DispatchService
 			where: {
 				investigationId: id,
 				createdAt: { gte: since },
-				OR: [
-					{ event: { contains: '"kind":"report"' } },
-					{ event: { contains: '"kind":"branch_done"' } },
-				],
+				event: { contains: '"kind":"branch_done"' },
 			},
 		});
 		return ends > 0;

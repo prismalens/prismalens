@@ -120,7 +120,7 @@ const investigations = {
 	appendEvents: async (id: string, events: CanonicalEvent[]) => {
 		for (const e of events)
 			await prisma.investigationEvent.create({
-				data: { investigationId: id, seq: e.seq, branchId: "branchId" in e ? e.branchId : "__report__", event: JSON.stringify(e) },
+				data: { investigationId: id, seq: e.seq, branchId: e.branchId, event: JSON.stringify(e) },
 			});
 		return { inserted: events.length, duplicates: 0 };
 	},
@@ -1100,7 +1100,7 @@ describe("applying proposals (#1024 spec F)", () => {
 		expect((await apply({ kind: "project_add", source: "/code/shop" })).outcome).toBe("Added project repo-1.");
 		const schedule = { kind: "schedule" as const, name: "Daily", brief: "Check it", cron: "0 9 * * 1-5", timezone: "UTC" };
 		expect((await apply(schedule)).outcome).toBe("Scheduled sched-1.");
-		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: service.id, harness: "claude-code", report: false }), "dev-1");
+		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: service.id, harness: "claude-code" }), "dev-1");
 	});
 
 	it("leaves a card open, not applying, when its stored change no longer parses", async () => {

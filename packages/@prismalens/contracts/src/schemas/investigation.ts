@@ -81,97 +81,6 @@ import {
 	ThreadStartedShape,
 } from "./thread-tree.js";
 
-/** A line of a tool's output, or of a file in the run's workspace, that holds a recorded quote. */
-export const QuoteAnchorSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("in", [
-		z.object({
-			in: z.literal("tool-output"),
-			toolCallId: z.string(),
-			line: z.number().int().min(1),
-		}),
-		z.object({
-			in: z.literal("file"),
-			path: z.string(),
-			line: z.number().int().min(1),
-		}),
-	]),
-);
-export type QuoteAnchor = z.infer<typeof QuoteAnchorSchema>;
-
-export const EvidenceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** What was observed. */
-		observation: z.string().min(1),
-		/** Where it came from — the exact command or origin that produced it. */
-		source: z.string().min(1),
-		direction: EvidenceDirectionSchema,
-		status: EvidenceStatusSchema,
-		toolCallId: z.string().nullable().optional(),
-		/**
-		 * Where this evidence came from. "tool" = a command/query the harness ran
-		 * (the default and the only kind before the context pack). "context-pack" = a
-		 * fact the HOST supplied which the harness did not itself
-		 * observe. Context-pack evidence is coerced to status "inferred" with a null
-		 * toolCallId after synthesis — the model cannot promote a host fact to
-		 * "verified" without re-observing it with a tool and citing that tool.
-		 *
-		 * NOTE: this field is a LABEL, not the trigger. The deterministic coercion
-		 * keys off `source` matching the `context-pack:` prefix, because a model that
-		 * simply OMITS `origin` must not thereby escape the coercion. Optional, not
-		 * defaulted, so every persisted report already in the DB still parses;
-		 * absent ⇒ treat as "tool".
-		 */
-		origin: z.enum(["tool", "context-pack"]).optional(),
-		/** The agent's verbatim quote, when it recorded this through PrismaLens's tool (#930). */
-		quote: z.string().optional(),
-		/** Where code found `quote` (#740); null when it did not, and then it is never verified. */
-		anchor: QuoteAnchorSchema.nullable().optional(),
-	}),
-);
-
-export const HypothesisSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		statement: z.string().min(1),
-		status: HypothesisStatusSchema,
-		evidence: z.array(EvidenceSchema),
-		/** Short id ("h1") a later hypothesis names as its parent. Optional: older reports have none and render flat. */
-		id: z.string().min(1).max(64).optional(),
-		/** The `id` of the hypothesis this one refines; absent on a top-level idea. */
-		parentId: z.string().min(1).max(64).optional(),
-	}),
-);
-
-/**
- * What the agent recorded through PrismaLens's own tool while it worked (#930):
- * evidence with the quote code resolved, and hypotheses naming evidence by id.
- */
-export const RecordedEvidenceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string(),
-		observation: z.string(),
-		source: z.string(),
-		quote: z.string(),
-		direction: EvidenceDirectionSchema,
-		/** The file the agent said the quote is in, as it wrote it. */
-		path: z.string().optional(),
-		anchor: QuoteAnchorSchema.nullable(),
-		at: z.string(),
-	}),
-);
-export type RecordedEvidence = z.infer<typeof RecordedEvidenceSchema>;
-
-export const RecordedHypothesisSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string(),
-		statement: z.string(),
-		status: HypothesisStatusSchema,
-		evidenceIds: z.array(z.string()),
-		parentId: z.string().optional(),
-		at: z.string(),
-	}),
-);
-export type RecordedHypothesis = z.infer<typeof RecordedHypothesisSchema>;
-
 // Keep the tool and stored page on the same code-point cap (#871).
 export const ArtifactHtmlSchema = /* @__PURE__ */ lazySchema(() =>
 	z.string().min(1).max(ARTIFACT_HTML_CHARS),
@@ -187,51 +96,6 @@ export const ArtifactSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type Artifact = z.infer<typeof ArtifactSchema>;
-
-export const RecordedFindingSchema = /* @__PURE__ */ lazySchema(() =>
-	z.discriminatedUnion("type", [
-		RecordedEvidenceSchema.extend({ type: z.literal("evidence") }),
-		RecordedHypothesisSchema.extend({ type: z.literal("hypothesis") }),
-	]),
-);
-export type RecordedFinding = z.infer<typeof RecordedFindingSchema>;
-
-export const RuledOutSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		// A candidate cause never promoted to a ranked hypothesis. (A hypothesis that WAS
-		// considered then disproved stays in `hypotheses` with status "refuted".)
-		statement: z.string().min(1),
-		why: z.string().min(1),
-		/** The contradicting evidence that ruled it out (direction "contradicts"). */
-		evidence: z.array(EvidenceSchema),
-	}),
-);
-
-export const CoverageSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		queried: z.array(z.string()),
-		notQueried: z.array(z.string()),
-	}),
-);
-
-export const NextStepKindSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["stop-impact", "lasting", "probe"]),
-);
-export type NextStepKind = z.infer<typeof NextStepKindSchema>;
-
-export const NextStepSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		title: z.string().min(1),
-		detail: z.string().min(1),
-		priority: RecommendationPrioritySchema.nullable().optional(),
-		/** stop-impact: undo or switch off now (0 to 3); lasting: the fix that stops a recurrence (0 or 1); probe: what to check next. Absent reads as probe. */
-		kind: NextStepKindSchema.optional(),
-		/** One shell command the user copies and runs; nothing runs it. */
-		command: z.string().min(1).max(2000).optional(),
-		/** Up to three short facts beside the option; one states the undo, "No undo known" or "Not reversible". */
-		facts: z.array(z.string().min(1).max(300)).max(3).optional(),
-	}),
-);
 
 /**
  * The harness's last ACP `usage_update`: context in use, the window, and the
@@ -312,110 +176,6 @@ export const RunFidelitySchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type RunFidelity = z.infer<typeof RunFidelitySchema>;
 export type RunRuntimeNote = NonNullable<RunFidelity["runtime"]>;
-
-export const CulpritSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		/** The service the root cause lives in. */
-		service: z.string().nullable().default(null),
-		/** Deploy/commit/change-event reference. */
-		changeRef: z.string().nullable().default(null),
-		/** Short failure mechanism (e.g. "connection-pool exhaustion"). */
-		mechanism: z.string().nullable().default(null),
-	}),
-);
-
-export const InvestigationReportSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		summary: z.string().min(1),
-		rootCause: z.string().nullable(),
-		rootCauseCategory: RootCauseCategorySchema.nullable(),
-		culprit: CulpritSchema.nullable().optional(),
-		/** Ordered most → least plausible (array order is the ordering). */
-		hypotheses: z.array(HypothesisSchema),
-		ruledOut: z.array(RuledOutSchema),
-		coverage: CoverageSchema,
-		nextSteps: z.array(NextStepSchema),
-		fidelity: RunFidelitySchema.nullable().optional(),
-		/**
-		 * Content in the input that attempted to instruct the model rather than
-		 * inform it (#207). The correct response to an injection attempt is to
-		 * IGNORE the instruction, CONTINUE the investigation, and RECORD it here —
-		 * never to silently drop it. Absent/empty = nothing flagged.
-		 *
-		 * Unlike `fidelity` (deterministic, stamped post-synthesis), this one IS
-		 * LLM-authored — only the model can notice an instruction attempt.
-		 */
-		flaggedContent: z
-			.array(
-				z.object({
-					where: z.enum(["context-pack", "tool-output"]),
-					/**
-					 * The offending text, quoted and HARD-capped at 120 chars.
-					 * DANGER: this is a schema-blessed channel for copying an
-					 * attacker's payload verbatim into the NEXT model call (the
-					 * reduce merge serializes whole branch reports). The cap is the
-					 * first half of the mitigation; the sanitize-and-fence at the
-					 * merge boundary (synthesize.ts `mergePrompt`) is the second.
-					 * Never widen this cap.
-					 */
-					quote: z.string().max(120),
-					/** Why it was flagged — the model's own words, not the attacker's. */
-					why: z.string().max(300),
-				}),
-			)
-			.max(10)
-			.optional(),
-	}),
-);
-
-const step = NextStepSchema.shape;
-/** An option's optional extras that break their limits are dropped, not the whole report. */
-const ModelNextStepSchema = /* @__PURE__ */ lazySchema(() =>
-	NextStepSchema.extend({
-		kind: z.preprocess(
-			(v) => (NextStepKindSchema.safeParse(v).success ? v : undefined),
-			step.kind,
-		),
-		command: z.preprocess(
-			(v) => (step.command.safeParse(v).success ? v : undefined),
-			step.command,
-		),
-		facts: z.preprocess(
-			(v) =>
-				Array.isArray(v)
-					? v
-							.filter((f): f is string => typeof f === "string" && f.length > 0)
-							.map((f) => f.slice(0, 300))
-							.slice(0, 3)
-					: undefined,
-			step.facts,
-		),
-	}),
-);
-
-/**
- * The report as the model writes it: what the engine accepts and the transcript
- * hides, one schema for both (#673 w7-5). Host-stamped `fidelity` is omitted.
- */
-/** `quote` and `anchor` come only from the recording tool, so a report the model writes drops them. */
-const ModelEvidenceSchema = /* @__PURE__ */ lazySchema(() =>
-	EvidenceSchema.omit({ quote: true, anchor: true }),
-);
-
-export const ModelReportSchema = /* @__PURE__ */ lazySchema(() =>
-	InvestigationReportSchema.omit({
-		fidelity: true,
-	}).extend({
-		hypotheses: z.array(
-			HypothesisSchema.extend({ evidence: z.array(ModelEvidenceSchema) }),
-		),
-		ruledOut: z.array(
-			RuledOutSchema.extend({ evidence: z.array(ModelEvidenceSchema) }),
-		),
-		nextSteps: z.array(ModelNextStepSchema),
-	}),
-);
-export type ModelReport = z.infer<typeof ModelReportSchema>;
 
 // =============================================================================
 // INVESTIGATION SCHEMAS
@@ -772,14 +532,11 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		accessLevel: AccessLevelSchema.nullable().optional(),
 		/** Investigation: the brief's first line; chat: the message's first 120 characters. */
 		title: z.string().nullable().optional(),
-		/** The run left a report; a chat never does. */
-		hasReport: z.boolean().optional(),
 		startedAt: DateStringSchema.nullable(),
 		completedAt: DateStringSchema.nullable(),
 		summary: z.string().nullable(),
 		rootCause: z.string().nullable(),
 		rootCauseCategory: RootCauseCategorySchema.nullable(),
-		report: InvestigationReportSchema.nullable().optional(),
 		error: z.string().nullable(),
 		/** The harness and model the run started with; the report's fidelity says what actually ran (#743). */
 		harness: z.string().nullable().optional(),
@@ -839,15 +596,6 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		createdAt: DateStringSchema,
 		updatedAt: DateStringSchema,
 	}),
-);
-
-/** A completed report rendered as Markdown for download (#606). */
-export const InvestigationReportMarkdownSchema = /* @__PURE__ */ lazySchema(
-	() =>
-		z.object({
-			filename: z.string(),
-			markdown: z.string(),
-		}),
 );
 
 export const CreateInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
@@ -915,20 +663,6 @@ export const UpdateInvestigationStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		acpSessionId: z.string().min(1).max(200).optional(),
 		/** JSON {@link RunWorkspace}. */
 		workspace: z.string().optional(),
-	}),
-);
-
-export const WriteInvestigationResultSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		status: WorkflowStatusSchema,
-		summary: z.string().optional(),
-		rootCause: z.string().optional(),
-		rootCauseCategory: z.string().optional(),
-		report: InvestigationReportSchema.optional(),
-		error: z.string().optional(),
-		origin: z.string().optional(),
-		schemaVersion: z.number().int().optional(),
 	}),
 );
 
@@ -1528,12 +1262,6 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			artifact: ArtifactSchema,
 		}),
 		z.object({
-			/** The agent recorded evidence or a hypothesis through PrismaLens's tool (#930). */
-			kind: z.literal("finding_recorded"),
-			...StreamBaseShape,
-			finding: RecordedFindingSchema,
-		}),
-		z.object({
 			/** The agent asked before a tool call; the run waits on the operator (#673 w21). */
 			kind: z.literal("permission_ask"),
 			...StreamBaseShape,
@@ -1909,34 +1637,12 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			restored: z.array(RewindPathSchema).max(REWIND_PATHS_MAX),
 			kept: z.array(RewindKeptSchema).max(REWIND_PATHS_MAX),
 		}),
-		z.object({
-			kind: z.literal("report"),
-			runId: z.string().uuid(),
-			seq: z.number().int(),
-			ts: z.string().datetime(),
-			report: InvestigationReportSchema,
-		}),
 	]),
 );
 
 // ---- TYPE EXPORTS (ordered-evidence + canonical stream) ----
-export type Evidence = z.infer<typeof EvidenceSchema>;
-export type InvestigationReportMarkdown = z.infer<
-	typeof InvestigationReportMarkdownSchema
->;
-export type Hypothesis = z.infer<typeof HypothesisSchema>;
-export type RuledOut = z.infer<typeof RuledOutSchema>;
-export type Coverage = z.infer<typeof CoverageSchema>;
-export type NextStep = z.infer<typeof NextStepSchema>;
-export type Culprit = z.infer<typeof CulpritSchema>;
-export type InvestigationReport = z.infer<typeof InvestigationReportSchema>;
 export type StreamToolResult = z.infer<typeof StreamToolResultSchema>;
 export type CanonicalEvent = z.infer<typeof CanonicalEventSchema>;
-
-export interface RecordedFindings {
-	evidence: RecordedEvidence[];
-	hypotheses: RecordedHypothesis[];
-}
 
 /** The internal bulk-append body — a batch of raw events, each validated per-item. */
 export const AppendInvestigationEventsSchema = /* @__PURE__ */ lazySchema(() =>

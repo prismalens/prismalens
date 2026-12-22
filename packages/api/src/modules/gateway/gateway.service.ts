@@ -10,11 +10,11 @@ import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type Artifact,
-	InvestigationReportSchema,
 	isWorkflowLive,
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
+	reportDraftStart,
 } from "@prismalens/contracts/schemas";
 import type { Prisma } from "@prismalens/database";
 import {
@@ -120,6 +120,16 @@ const SUMMARY_SELECT = {
 	summary: true,
 } as const;
 
+/** A thread stored as a report before reports were retired reads as the chat it was. */
+const threadKind = (kind: string) => (kind === "report" ? "chat" : kind);
+/```(?:json)?[ \t]*\r?\n\s*\{\s*"summary"\s*:|^[ \t]*\{\s*"summary"\s*:/m;
+
+/** A saved report thread's answer: only the prose before its report JSON. */
+function reportPrefix(text: string): string {
+	const at = reportDraftStart(text);
+	return (at < 0 ? text : text.slice(0, at)).trim();
+}
+
 /** A thread as pl_thread_list shows it, with the link to message it by. */
 function summaryOf(r: {
 	id: string;
@@ -138,7 +148,7 @@ function summaryOf(r: {
 		id: r.id,
 		title: r.title,
 		link: threadLink(r),
-		kind: r.kind,
+		kind: threadKind(r.kind),
 		status: r.status,
 		startedAt: r.startedAt?.toISOString() ?? null,
 		finishedAt: r.completedAt?.toISOString() ?? null,
@@ -927,15 +937,29 @@ export class GatewayService {
 			// A wake can resume the chat after the access check. Read completion and both projections together.
 			return this.prisma.$transaction(async (tx) => {
 				const chat = await tx.investigation.findUnique({
-					where: { id: threadId, kind: "chat", status: "completed" },
-					select: { id: true, harness: true, model: true, eventsLost: true },
+					where: {
+						id: threadId,
+						kind: { in: ["chat", "report"] },
+						status: "completed",
+					},
+					select: {
+						id: true,
+						kind: true,
+						harness: true,
+						model: true,
+						eventsLost: true,
+					},
 				});
 				if (!chat) return null;
+				// A saved report's steps stay readable only to a linked thread, as before.
+				const saved = chat.kind === "report";
 				return {
 					...view,
 					answer: chat.eventsLost ? null : await this.chatAnswer(tx, chat),
 					...(chat.eventsLost ? { eventsLost: chat.eventsLost } : {}),
-					...(page ? { page: await this.stepsPage(threadId, page, tx) } : {}),
+					...(page && (member || !saved)
+						? { page: await this.stepsPage(threadId, page, tx) }
+						: {}),
 				};
 			});
 		}
@@ -948,6 +972,7 @@ export class GatewayService {
 		tx: Prisma.TransactionClient,
 		row: {
 			id: string;
+			kind: string;
 			harness: string | null;
 			model: string | null;
 		},
@@ -971,11 +996,13 @@ export class GatewayService {
 			step.toolCalls.length
 		)
 			return null;
+		const text = row.kind === "report" ? reportPrefix(step.text) : step.text;
+		if (!text) return null;
 		return {
 			branchId: last.branchId,
 			seq: Number(last.seq),
-			text: step.text.slice(0, STEP_CHARS),
-			truncated: step.text.length > STEP_CHARS,
+			text: text.slice(0, STEP_CHARS),
+			truncated: text.length > STEP_CHARS,
 			agent: row.harness,
 			model: row.model,
 		};
@@ -994,9 +1021,6 @@ export class GatewayService {
 				id: true,
 				kind: true,
 				status: true,
-				summary: true,
-				rootCause: true,
-				report: true,
 				error: true,
 				serviceId: true,
 				repositoryId: true,
@@ -1018,38 +1042,10 @@ export class GatewayService {
 			)
 				return null;
 		} else if (!inScope(scope, row)) return null;
-		const head = { id: row.id, kind: row.kind, status: row.status };
-		if (row.status === "completed") {
-			if (row.kind === "chat")
-				return {
-					...head,
-					report: null,
-					steps: [],
-					error: null,
-				};
-			const report = parseWith(InvestigationReportSchema, row.report);
-			return {
-				...head,
-				report: {
-					summary: report?.summary ?? row.summary,
-					rootCause: report?.rootCause ?? row.rootCause,
-					hypotheses: (report?.hypotheses ?? []).map((h) => ({
-						statement: h.statement,
-						status: h.status,
-					})),
-					nextSteps: (report?.nextSteps ?? []).map((n) => ({
-						title: n.title,
-						detail: n.detail,
-					})),
-					culprit: report?.culprit ?? null,
-				},
-				steps: [],
-				error: null,
-			};
-		}
+		const head = { id: row.id, kind: threadKind(row.kind), status: row.status };
+		if (row.status === "completed") return { ...head, steps: [], error: null };
 		// A live thread gives its status only: another run's unfinished reasoning is not evidence.
-		if (isWorkflowLive(row.status))
-			return { ...head, report: null, steps: [], error: null };
+		if (isWorkflowLive(row.status)) return { ...head, steps: [], error: null };
 		const events = await this.prisma.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
@@ -1071,7 +1067,7 @@ export class GatewayService {
 			})
 			.slice(0, THREAD_STEPS)
 			.reverse();
-		return { ...head, report: null, steps, error: row.error };
+		return { ...head, steps, error: row.error };
 	}
 
 	private async serviceView(name: string): Promise<ServiceView | null> {

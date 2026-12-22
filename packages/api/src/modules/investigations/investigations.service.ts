@@ -18,7 +18,6 @@ import type {
 import {
 	AllowedAskSchema,
 	CanonicalEventSchema,
-	INVESTIGATION_REPORT_BRANCH,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
 	SUBAGENT_EVENTS_MAX,
@@ -186,7 +185,7 @@ export class InvestigationsService {
 						...(dto.triggerType ? { triggerType: dto.triggerType } : {}),
 						...(dto.triggerReason ? { triggerReason: dto.triggerReason } : {}),
 						...(dto.kind ? { kind: dto.kind } : {}),
-						liveTurn: dto.kind === "chat" ? "answer" : "report",
+						liveTurn: "answer",
 						// One line from the first sentence; a small model may rename it later (#1101).
 						...(dto.title
 							? {
@@ -607,8 +606,8 @@ export class InvestigationsService {
 			if (!investigation) return null;
 			const chat = investigation.kind === "chat";
 
-			// One statement checks and writes (#673 w59): only a live row takes it, a
-			// stop asked for wins, and a thread's report is written once.
+			// One statement checks and writes (#673 w59): only a live row takes it,
+			// and a stop asked for wins.
 			const applied = await this.prisma.$transaction(async (tx) => {
 				// 1. Update investigation with results
 				const { count } = await tx.investigation.updateMany({
@@ -616,13 +615,11 @@ export class InvestigationsService {
 						id,
 						status: { in: [...LIVE_WORKFLOW_STATUSES] },
 						stopRequestedAt: null,
-						...(dto.report ? { report: null } : {}),
 					},
 					data: {
 						summary: dto.summary,
 						rootCause: dto.rootCause,
 						rootCauseCategory: dto.rootCauseCategory,
-						report: dto.report ? JSON.stringify(dto.report) : null,
 						error: dto.error,
 						status: dto.status,
 						completedAt: clock.date(),
@@ -730,8 +727,7 @@ export class InvestigationsService {
 	 * Append a batch of canonical events to the durable record
 	 * (`store.append`). Idempotent: each row is keyed on
 	 * `(investigationId, branchId, seq)`, so a duplicate from a batch retry is a
-	 * no-op (P2002 swallowed), not an error. The terminal `report` event carries no
-	 * `branchId`, so it lands under the {@link INVESTIGATION_REPORT_BRANCH} sentinel.
+	 * no-op (P2002 swallowed), not an error.
 	 *
 	 * Insert strategy — SQLite's `createMany` has no `skipDuplicates` (the generated
 	 * client omits it), so a per-row insert that swallows the unique violation is
@@ -782,8 +778,7 @@ export class InvestigationsService {
 		count: (n: { inserted: number; duplicates: number }) => void,
 	): Promise<void> {
 		for (const event of events) {
-			const branchId =
-				"branchId" in event ? event.branchId : INVESTIGATION_REPORT_BRANCH;
+			const { branchId } = event;
 			const data = {
 				investigationId,
 				seq: event.seq,

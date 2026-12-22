@@ -1,6 +1,0 @@
-- text: Evidence whose quote was not found
-- log:
-  - list:
-    - listitem:
-      - paragraph: Evidence Unverified deploy log
-      - paragraph: /The deploy log says the index was rebuilt at \d+:\d+\./

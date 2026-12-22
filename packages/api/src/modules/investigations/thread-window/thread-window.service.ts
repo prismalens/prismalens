@@ -11,7 +11,6 @@ import {
 	type OpenThread,
 	type OpenThreadInput,
 	type PageItem,
-	recordedFindings,
 	type ThreadIndex,
 	type ThreadPage,
 	type ThreadPageInput,
@@ -40,7 +39,7 @@ export const PAGE_BYTES = 192 * 1024;
 const EST_EVENT_BYTES = 6 * 1024;
 const CACHED_THREADS = 8;
 
-/** Kinds the thread-wide state reads: asks, their lifecycle, the queue and findings. */
+/** Kinds the thread-wide state reads: asks, their lifecycle and the queue. */
 const STATE_KINDS = new Set([
 	"ask_opened",
 	"ask_closed",
@@ -48,12 +47,10 @@ const STATE_KINDS = new Set([
 	"permission_answer",
 	"branch_done",
 	"error",
-	"report",
 	"operator_message",
 	"message_queued",
 	"message_edited",
 	"message_withdrawn",
-	"finding_recorded",
 ]);
 
 /** Answers a named position, e.g. `unread`, with the item a thread opens at (#1101 cat 3). */
@@ -671,7 +668,6 @@ export function stateOf(
 	for (const e of events) {
 		if (
 			e.kind === "error" ||
-			e.kind === "report" ||
 			e.kind === "branch_done" ||
 			(e.kind === "operator_message" && e.resumed)
 		) {
@@ -706,6 +702,5 @@ export function stateOf(
 	return {
 		openAsks,
 		queue: [...queue.values()],
-		hypotheses: recordedFindings(events).hypotheses,
 	};
 }

@@ -9,7 +9,7 @@
 			{
 				"name": "pl_thread_read",
 				"ok": true,
-				"outputHas": "ScenarioThreadCause"
+				"outputHas": "ScenarioPriorSummary"
 			}
 		]
 	},
@@ -71,7 +71,7 @@
 		{
 			"match": {
 				"inConversation": "[row:gateway-thread-read]",
-				"resultContains": "ScenarioThreadCause"
+				"resultContains": "ScenarioPriorSummary"
 			},
 			"response": {
 				"content": "SCENARIO-OK"

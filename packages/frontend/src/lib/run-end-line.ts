@@ -9,7 +9,6 @@ import { formatClock } from "./format-time";
 export interface EndLineRun {
 	kind?: string | null;
 	status: string;
-	hasReport?: boolean;
 	/** A reportless stopped or failed investigation whose session reopens. */
 	continuable?: boolean;
 }
@@ -21,7 +20,7 @@ export function isStopMessage(message: string): boolean {
 
 /** What the box can do next, said under the end line; null when there is nothing to add. */
 export function endHint(run: EndLineRun): string | null {
-	if (run.kind === "chat" || run.hasReport) return null;
+	if (run.kind === "chat") return null;
 	if (run.status === "cancelled")
 		return run.continuable
 			? "Continue to finish the report, or ask about what it found."

@@ -77,7 +77,6 @@ const THREAD_FIELDS = {
 	kind: true,
 	harness: true,
 	usage: true,
-	report: true,
 	workspace: true,
 	endReason: true,
 	error: true,
@@ -97,7 +96,6 @@ type ThreadRow = {
 	kind: string;
 	harness: string | null;
 	usage: string | null;
-	report: string | null;
 	workspace: string | null;
 	endReason: string | null;
 	error: string | null;

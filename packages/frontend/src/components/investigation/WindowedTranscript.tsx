@@ -85,7 +85,7 @@ export function itemEventKey(itemKey: string): string | null {
 	);
 	const m = /^(.*)-(\d+)$/.exec(k);
 	if (!m) return null;
-	return m[1] === "report" ? `report:${m[2]}` : `${m[1]}:${m[2]}`;
+	return `${m[1]}:${m[2]}`;
 }
 
 /** The last row at or before an event key: the row that shows it. */

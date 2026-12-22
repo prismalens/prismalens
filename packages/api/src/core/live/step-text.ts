@@ -4,7 +4,7 @@
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 
 /**
- * Branches whose events are not the agent's output: an ask, a watch, the tree, a link, the report,
+ * Branches whose events are not the agent's output: an ask, a watch, the tree, a link or
  * the workspace setup. Literals, as importing their modules cycles through PrismaService (#1181).
  */
 export const NON_AGENT_BRANCHES: ReadonlySet<string> = new Set([
@@ -12,7 +12,6 @@ export const NON_AGENT_BRANCHES: ReadonlySet<string> = new Set([
 	"watches",
 	"tree",
 	"__links__",
-	"__report__",
 	"workspace",
 ]);
 
