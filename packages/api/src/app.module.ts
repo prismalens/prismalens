@@ -81,7 +81,6 @@ import { OpenAPIModule } from "./modules/openapi/openapi.module.js";
 import { PushModule } from "./modules/push/push.module.js";
 import { RepositoriesModule } from "./modules/repositories/repositories.module.js";
 import { SchedulesModule } from "./modules/schedules/schedules.module.js";
-import { ServicesModule } from "./modules/services/services.module.js";
 import { TerminalModule } from "./modules/terminal/terminal.module.js";
 import { ThreadTreeModule } from "./modules/thread-tree/thread-tree.module.js";
 import { ThreadsModule } from "./modules/threads/threads.module.js";
@@ -179,7 +178,6 @@ const orpcLogger = new Logger({ context: "oRPC" });
 		EventsModule, // Raw event ingestion
 		SchedulesModule, // Scheduled tasks (#979)
 		WakesModule, // Wakes and the session lifecycle (#1024)
-		ServicesModule, // Service catalog
 		RepositoriesModule, // Repository management
 		ImagesModule, // The one image proxy (#1024 E)
 		InvestigationsModule, // AI investigation (replaces AnalysisModule)

@@ -289,14 +289,8 @@ describe("ThreadMenuService fork", () => {
 		startSpy.mockRestore();
 	});
 
-	it("starts a side question on a service thread falling back to default title when parent title is whitespace", async () => {
-		const prisma = await pl.prisma();
-		const service = await prisma.service.create({
-			data: { name: `svc-${randomUUID()}` },
-		});
-		const parentId = await createThread("   ", "completed", {
-			serviceId: service.id,
-		});
+	it("starts a side question on a thread with no subject falling back to default title when parent title is whitespace", async () => {
+		const parentId = await createThread("   ", "completed");
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
@@ -316,7 +310,7 @@ describe("ThreadMenuService fork", () => {
 		expect(startSpy).toHaveBeenCalledTimes(1);
 		const [input, tree] = startSpy.mock.calls[0]!;
 		expect(input).toEqual({
-			subject: { kind: "service", serviceId: service.id },
+			subject: { kind: "none" },
 			text: "Single line side question",
 		});
 		expect(tree!.parentId).toBe(parentId);

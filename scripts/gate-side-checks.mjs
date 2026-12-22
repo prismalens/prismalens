@@ -33,7 +33,8 @@
  *              linked from $XDG_RUNTIME_DIR, memory-capped.
  *   optout     (Linux) `pl service install` under DO_NOT_TRACK=1 keeps it in
  *              the unit and sends nothing; after a Settings opt-out and
- *              `pl service restart`, linking a repository sends nothing (#1243).
+ *              `pl service restart`, saving a git host token sends nothing,
+ *              though it sends integration_configured when on (#1243).
  *
  * PostHog and the GitHub releases endpoint are never reached: a preload
  * (NODE_OPTIONS=--import) points fetch() for those hosts at a local stub,
@@ -1277,17 +1278,30 @@ async function checkOptOut() {
 			`the service sent no ${event}: ${JSON.stringify(since(from))}`,
 		);
 	};
-	// Linking code to a service is a person's own action that sends `service_added`.
-	const linkRepo = async (call, serviceId, name) => {
-		const repo = join(sb.dir, `repo-${name}`);
-		mkdirSync(repo, { recursive: true });
-		writeFileSync(join(repo, "README.md"), `# ${name}\n`);
-		execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
-		const r = await call("/api/repositories/source", {
+	// Saving a git host token is a person's own action that sends integration_configured when on.
+	let integrationId = null;
+	const addToken = async (call, label) => {
+		if (!integrationId) {
+			const i = await call("/api/integrations", {
+				method: "POST",
+				body: JSON.stringify({
+					templateId: "git-host-token",
+					label: "Git host",
+				}),
+			});
+			assert(i.status < 300, `POST /api/integrations ${i.status}`);
+			integrationId = i.body.id;
+		}
+		const r = await call("/api/integrations/connections", {
 			method: "POST",
-			body: JSON.stringify({ serviceId, source: repo }),
+			body: JSON.stringify({
+				integrationId,
+				label,
+				credentials: { token: "gate-token" },
+				connectionConfig: { host: "github.com" },
+			}),
 		});
-		assert(r.status < 300, `POST /api/repositories/source ${r.status}`);
+		assert(r.status < 300, `POST /api/integrations/connections ${r.status}`);
 	};
 
 	// Choose on first, so the service's own boots may send. Under DO_NOT_TRACK this app can't send, so
@@ -1331,13 +1345,9 @@ async function checkOptOut() {
 		await install({});
 		await sent("install_active", atOn);
 		const call = api(base, await pairOperator(sb, base));
-		const project = await call("/api/services", {
-			method: "POST",
-			body: JSON.stringify({ name: "gate-optout" }),
-		});
-		assert(project.status < 300, `POST /api/services ${project.status}`);
-		await linkRepo(call, project.body.id, "on");
-		await sent("service_added", atOn);
+		const atToken = mark();
+		await addToken(call, "on");
+		await sent("integration_configured", atToken);
 
 		const off = await call("/api/settings/telemetry", {
 			method: "PUT",
@@ -1355,7 +1365,7 @@ async function checkOptOut() {
 		);
 		await healthy();
 		const after = api(base, await pairOperator(sb, base));
-		await linkRepo(after, project.body.id, "off");
+		await addToken(after, "off");
 		await sleep(5000);
 		assert(
 			since(atOff).length === 0,
@@ -1367,7 +1377,7 @@ async function checkOptOut() {
 				settings.body?.recentlySent?.length === 0,
 			`Settings after the restart: ${JSON.stringify(settings.body).slice(0, 300)}`,
 		);
-		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active and service_added arrive; opted out in Settings, restarted, linked a repository: 0 sent, Recently sent empty";
+		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active and integration_configured arrive; opted out in Settings, restarted, saved a token: 0 sent, Recently sent empty";
 	} finally {
 		await pl(["service", "uninstall"]);
 		await run(systemctl, ["--user", "stop", UNIT], env);

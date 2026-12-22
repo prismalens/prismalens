@@ -13,20 +13,18 @@ export interface ScopedRun {
 
 /**
  * What a thread is about, from its ids (#1020). A finding can link a schedule's run to an
- * incident later, so the incident wins; a service id alone is a service thread only
- * when no schedule admitted the run.
+ * incident later, so the incident wins.
  */
 export function threadSubject(run: ScopedRun): ThreadSubjectKind {
 	if (run.incidentId) return "incident";
 	if (run.scheduleId) return "schedule";
 	if (run.repositoryId) return "project";
-	if (run.serviceId) return "service";
 	return "none";
 }
 
 /**
  * The runs a run shares a thread list and an admission lock with: its incident's, else its
- * schedule's (#979). A project, service or no-subject thread is its own unit (#1020).
+ * schedule's (#979). A project or no-subject thread is its own unit (#1020).
  */
 export type RunScope =
 	{ incidentId: string } | { scheduleId: string } | { id: string };

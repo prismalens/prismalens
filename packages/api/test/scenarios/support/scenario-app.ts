@@ -425,17 +425,12 @@ export class ScenarioApp {
 		return repo;
 	}
 
-	async serviceWithRepo(name: string): Promise<{ id: string }> {
-		const repo = this.localRepo(name);
-		const service = await this.api<{ id: string }>("/services", {
+	/** A project: a local git repository added with no service. */
+	async projectWithRepo(name: string): Promise<{ id: string }> {
+		return this.api<{ id: string }>("/repositories/source", {
 			method: "POST",
-			body: { name },
+			body: { source: this.localRepo(name) },
 		});
-		await this.api("/repositories/source", {
-			method: "POST",
-			body: { serviceId: service.id, source: repo },
-		});
-		return service;
 	}
 
 	/** A run that ended limited or blocked, once its wake and stop events exist: the lifecycle listener writes them just after the row is terminal. */

@@ -49,11 +49,10 @@ export interface ThreadView {
 	page?: { steps: { seq: number; text: string }[]; nextSeq: number | null };
 }
 
-/** Threads are investigations and chats; a run reads only its incident's, project's and services'. */
+/** Threads are investigations and chats; a run reads only its incident's and project's. */
 export interface ThreadsData {
 	list(q: {
 		runId: string;
-		service?: string;
 		query?: string;
 		/** `me`: the threads this run started; `starter`: the thread that started it. */
 		startedBy?: "me" | "starter";
@@ -62,8 +61,8 @@ export interface ThreadsData {
 		{ threads: ThreadSummary[]; incomplete?: boolean } | { error: string }
 	>;
 	/**
-	 * Null when there is no such thread, or it is outside this run's incident, project and
-	 * services and not linked to it. `page` reads a linked thread's or completed chat's steps after `afterSeq`, oldest first.
+	 * Null when there is no such thread, or it is outside this run's incident and project
+	 * and not linked to it. `page` reads a linked thread's or completed chat's steps after `afterSeq`, oldest first.
 	 */
 	read(
 		runId: string,
@@ -87,26 +86,18 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 			serves: { ...SCOPED, tree: true },
 			input: z.object({
 				query: z.string().trim().min(1).max(200).optional(),
-				service: z.string().trim().min(1).max(200).optional(),
 				startedBy: z.enum(["me", "starter"]).optional(),
 				limit,
 			}),
-			run: async ({ service, query, startedBy, limit }, ctx) => {
+			run: async ({ query, startedBy, limit }, ctx) => {
 				const r = await data.list({
 					runId: ctx.runId,
 					...(query ? { query } : {}),
-					...(service ? { service } : {}),
 					...(startedBy ? { startedBy } : {}),
 					limit,
 				});
 				if (!("error" in r)) return { value: r };
-				return fail(
-					"not_found",
-					r.error,
-					service
-						? "Call pl_thread_list without `service`, or pass a service pl_service_get shows for this thread."
-						: "Answer without earlier threads.",
-				);
+				return fail("not_found", r.error, "Answer without earlier threads.");
 			},
 		}),
 		defineHarnessTool({
@@ -133,7 +124,7 @@ export function threadTools(data: ThreadsData): HarnessTool[] {
 				if (!t)
 					return fail(
 						"not_found",
-						`No thread "${threadId}" on this thread's incident, project or services.`,
+						`No thread "${threadId}" on this thread's incident or project.`,
 						"Call pl_thread_list and pass an id exactly as it returned it.",
 					);
 				const { steps, error, page, ...head } = t;

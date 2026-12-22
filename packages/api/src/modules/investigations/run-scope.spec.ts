@@ -20,7 +20,7 @@ describe("a thread's subject is apart from its admission lock (#1020)", () => {
 		expect(threadSubject(incident)).toBe("incident");
 		expect(threadSubject(schedule)).toBe("schedule");
 		expect(threadSubject(project)).toBe("project");
-		expect(threadSubject(service)).toBe("service");
+		expect(threadSubject(service)).toBe("none");
 		expect(threadSubject(none)).toBe("none");
 	});
 
