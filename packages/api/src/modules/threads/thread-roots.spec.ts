@@ -53,6 +53,23 @@ describe("pickRoots", () => {
 		expect(pickRoots(project(12, {}, ["m2"])).map((r) => r.memberId)).toEqual(["m2"]);
 	});
 
+	it("an earlier selection none of which is left asks again, naming only what is there now", () => {
+		const gone = project(3, { 1: { ignored: true } }, ["m1"]);
+		const error = thrown(() => pickRoots(gone)) as RootChoiceError;
+		expect(error).toBeInstanceOf(RootChoiceError);
+		expect(error.message).toBe(
+			"None of the repositories you opened last is in this project now. Open the 2 it has, or change the project.",
+		);
+		expect(error.choose).toEqual([
+			{ memberId: "m2", name: "r2" },
+			{ memberId: "m3", name: "r3" },
+		]);
+		const one = thrown(() => pickRoots(project(2, { 1: { ignored: true } }, ["m1"]))) as RootChoiceError;
+		expect(one.message).toBe(
+			"None of the repositories you opened last is in this project now. Open r2, or change the project.",
+		);
+	});
+
 	it("after every repository was opened, a new thread opens the ones added since", () => {
 		const all = lastRootsOf(project(9), names(9).map((_, i) => ({ memberId: `m${i + 1}` })));
 		expect(pickRoots({ ...project(10), lastRoots: all }).map((r) => r.name)).toEqual(names(10));

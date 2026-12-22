@@ -1011,16 +1011,17 @@ async function runFollowUp(
 			? newer
 			: null;
 		// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
-		const lost = resume.recreate
-			? null
-			: await missingWorktrees(
-					recorded,
-					(await ports.keptWorktrees?.(id)) ?? [],
-				);
-		if (lost && (lost.unreachable.length || lost.gone.length))
-			throw lost.unreachable.length
-				? new Error(unreachableReason(lost.unreachable))
-				: new HostStopError("folder_gone", goneReason(lost.gone));
+		const { gone, unreachable } = await missingWorktrees(
+			recorded,
+			(await ports.keptWorktrees?.(id)) ?? [],
+		);
+		if (unreachable.length) throw new Error(unreachableReason(unreachable));
+		// Only the ones the person was shown are theirs to make again.
+		const unasked = gone.filter(
+			(g) => !resume.recreate?.some((r) => r.dir === g.dir),
+		);
+		if (unasked.length)
+			throw new HostStopError("folder_gone", goneReason(unasked));
 		const workspace = {
 			...(await rebuildWorkspace(
 				recorded,
@@ -3127,7 +3128,8 @@ export async function rebuildWorkspace(
 		owned(repo.dir);
 		if (!/^[0-9a-f]{7,64}$/i.test(repo.head))
 			throw new Error(`Recorded commit is not a commit id: ${repo.head}`);
-		const again = recreate.find((r) => r.dir === repo.dir);
+		const asked = recreate.find((r) => r.dir === repo.dir);
+		const again = asked ?? repo.recovered;
 		const take = (branch?: string) =>
 			untilAborted(
 				ports.snapshotWith(
@@ -3159,7 +3161,11 @@ export async function rebuildWorkspace(
 		);
 		if (snap.setup) noteSetup(investigationId, repo.name, snap.setup);
 		inCheckout(investigationId, repo.dir, repo.subPath);
-		repos.push({ ...repo, credential });
+		repos.push({
+			...repo,
+			credential,
+			...(asked ? { recovered: { head: snap.head, branch: snap.branch } } : {}),
+		});
 	}
 	const runDir = runDirFor(investigationId);
 	if (ws.layout === "unmapped") unmappedDir(runDir);

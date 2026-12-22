@@ -1942,6 +1942,7 @@ export function ThreadPage({ id }: { id: string }) {
 				)
 			: -1;
 	const endItem = failedEndAt >= 0 ? items[failedEndAt] : undefined;
+	const stoppedAt = (endItem?.kind === "end" && endItem.at) || inv.completedAt;
 	// While the limit dock shows, it says the stop; the transcript's same line waits until it goes.
 	const limitDocked = !run.isActive && !!inv?.session?.limit;
 	const base: typeof items =
@@ -1955,8 +1956,8 @@ export function ThreadPage({ id }: { id: string }) {
 							? {
 									kind: "divider",
 									key: "disk-stop",
-									text: endItem.at
-										? `Stopped at ${formatClock(endItem.at)}, before the agent started`
+									text: stoppedAt
+										? `Stopped at ${formatClock(stoppedAt)}, before the agent started`
 										: "Stopped before the agent started",
 								}
 							: it,

@@ -1906,7 +1906,12 @@ export class DispatchService
 					);
 				}
 				const { count } = await tx.investigation.updateMany({
-					where: { id, status: row.status },
+					where: {
+						id,
+						status: row.status,
+						// A Stop that landed since has settled the missing folder.
+						...(session.recreate ? { endReason: "folder_gone" } : {}),
+					},
 					data: {
 						status: "pending",
 						completedAt: null,
@@ -2008,7 +2013,8 @@ export class DispatchService
 		const paths = await this.recordedCheckouts(id);
 		const [recorded] = paths;
 		if (!recorded) return [];
-		if (paths.length > 1) {
+		// A thread that opened a project's repositories borrowed theirs, never the project's own folder.
+		if (await this.prisma.threadRoot.count({ where: { threadId: id } })) {
 			const moved = await movedCheckout(paths).catch((e: unknown) => {
 				if (e instanceof CheckoutUnreadable)
 					throw new FollowUpRefused(e.message);
@@ -2041,6 +2047,13 @@ export class DispatchService
 		const refusal = await worktreeRefusal(this.prisma, id);
 		if (refusal?.gone) throw new CheckoutGone(refusal.message);
 		if (refusal) throw new FollowUpRefused(refusal.message);
+	}
+
+	/** A turn put back as completed is Blocked again if a folder it was to make is still missing. */
+	private async noteMissingWorktrees(id: string): Promise<void> {
+		await worktreeRefusal(this.prisma, id).catch((e) =>
+			this.logger.warn(`Could not look for the thread's worktrees: ${e}`),
+		);
 	}
 
 	/** The checkouts the thread borrowed (#1024): from its workspace, else its first turn's leases. */
@@ -2971,6 +2984,8 @@ export class DispatchService
 				tx.job as unknown as JobDelegate,
 			).cancelIfPending(id);
 		});
+		// A cut-off recovery may have left its folder still missing.
+		if (!failed) await this.noteMissingWorktrees(id);
 		try {
 			const seq = (await this.investigationsService.lastEventSeq(id)) + 1;
 			await this.investigationsService.appendEvents(
@@ -3769,6 +3784,7 @@ export class DispatchService
 			{ stopped: true },
 		);
 		if (!applied) return true;
+		if (resume.recreate) await this.noteMissingWorktrees(investigationId);
 		// The conversation line is best-effort; the standing is written first (#804 OBJ-031).
 		try {
 			const seq =

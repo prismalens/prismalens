@@ -31,7 +31,7 @@ A project is a folder the user added: usually a git repository, sometimes a plai
 
 **URL projects share a mirror.** Each git URL gets one bare mirror under app data, and its threads branch from it.
 
-**A thread opens a project's repositories as one set.** The list and its commands are saved with the thread or schedule, so a later project change never moves them. Forks and children inherit it at its committed work; a Fix opens only its pull request's repository.
+**A thread opens a project's repositories as one set.** The list is saved with the thread or schedule; a thread also keeps its commands, a schedule's run takes today's. Forks and children inherit it at its committed work; a Fix opens only its pull request's repository.
 
 **All of them open, or the thread does not start.** What the person leaves out is named in the thread and to the agent.
 

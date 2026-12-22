@@ -290,6 +290,12 @@ export class FixThreadsService {
 						(m) => !m.ignored && sameCheckout(m.path, project.url),
 					)
 				: undefined);
+		// Without this the thread would open its parent's repositories, not the pull request's.
+		if (!member && isGrouped(project))
+			return refusal(
+				"no-project",
+				"The project does not use this repository now.",
+			);
 		const code = member?.path ?? project.url;
 		if (project.plain && !member)
 			return refusal("plain-folder", "The project is a folder without git.");

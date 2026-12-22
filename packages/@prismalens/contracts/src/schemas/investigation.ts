@@ -195,6 +195,10 @@ export const RunWorkspaceRepoSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Full commit sha the run saw. */
 		head: z.string(),
 		branch: z.string().nullable(),
+		/** Where a deleted worktree was made again; `head` stays the commit its changes are read from. */
+		recovered: z
+			.object({ head: z.string(), branch: z.string().nullable() })
+			.optional(),
 		/** The source's branch the run's copy was cut from; absent on a run from before or a pinned follow-up. */
 		from: z.string().optional(),
 		/** Service names that link this repo. */

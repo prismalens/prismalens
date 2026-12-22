@@ -143,13 +143,17 @@ export function pickRoots(
 				? usable.map((m) => m.id)
 				: saved?.filter((id) => byId.has(id));
 		const here = usable.filter((m) => !m.missingAt);
+		const choose = () =>
+			here.map((m) => ({ memberId: m.id, name: nameOf.get(m.id) as string }));
+		if (saved?.length && !last?.length && here.length)
+			throw new RootChoiceError(
+				`None of the repositories you opened last is in this project now. Open ${here.length === 1 ? nameOf.get(here[0]?.id as string) : here.length > THREAD_ROOTS_MAX ? `the first ${THREAD_ROOTS_MAX}` : `the ${here.length} it has`}, or change the project.`,
+				choose(),
+			);
 		if (!last?.length && here.length > FIRST_ROOTS_MAX)
 			throw new RootChoiceError(
 				`This project has ${here.length} repositories. ${here.length > THREAD_ROOTS_MAX ? `Open the first ${THREAD_ROOTS_MAX}` : "Open all of them"}, or ignore some in the project.`,
-				here.map((m) => ({
-					memberId: m.id,
-					name: nameOf.get(m.id) as string,
-				})),
+				choose(),
 			);
 		chosen = (last?.length ? last : usable.map((m) => m.id)).map(
 			(memberId) => ({ memberId }),

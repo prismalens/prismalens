@@ -716,17 +716,16 @@ async function dropRegistration(
 
 /**
  * Where a deleted worktree of `repo` at `dir` stood: its branch or commit, from the entry git
- * keeps until a prune. Null once that entry is gone.
+ * keeps until a prune, else the tip of `branch` if it is still there. Null once both are gone;
+ * a repository git cannot read throws.
  */
 export async function lostWorktree(
 	repo: string,
 	dir: string,
+	branch?: string | null,
 ): Promise<{ branch: string | null; head: string } | null> {
-	const env = gitEnv(process.env);
-	const out = await git(["worktree", "list", "--porcelain", "-z"], {
-		cwd: repo,
-		env,
-	}).catch(() => "");
+	const opts = { cwd: repo, env: gitEnv(process.env) };
+	const out = await git(["worktree", "list", "--porcelain", "-z"], opts);
 	let parent = dirname(dir);
 	// The whole thread folder may be gone: resolve the nearest part that is still there.
 	const tail = [basename(dir)];
@@ -747,7 +746,15 @@ export async function lostWorktree(
 		const ref = fields.find((f) => f.startsWith("branch "))?.slice(7);
 		return { branch: ref?.replace(/^refs\/heads\//, "") ?? null, head };
 	}
-	return null;
+	if (!branch) return null;
+	const ref = `refs/heads/${branch}`;
+	const tips = await git(
+		["for-each-ref", "--format=%(objectname) %(refname)", ref],
+		opts,
+	);
+	// The pattern also matches every branch under `branch/`.
+	const tip = tips.split("\n").find((l) => l.endsWith(` ${ref}`));
+	return tip ? { branch, head: tip.slice(0, tip.indexOf(" ")) } : null;
 }
 
 export interface ReleaseInput extends WorkspaceOwner {
@@ -783,6 +790,7 @@ async function evictOverCap(
 	policy: WorkspacePolicy,
 	judge: Judge,
 	teardownCapMs: number,
+	policyFor: (id: string) => WorkspacePolicy = () => policy,
 ): Promise<RemovalRecord[]> {
 	if (!project) return [];
 	const cap = policy.keptPerProject ?? DEFAULT_KEPT_PER_PROJECT;
@@ -798,7 +806,7 @@ async function evictOverCap(
 				e.id,
 				"over-cap",
 				false,
-				policy,
+				policyFor(e.id),
 				judge,
 				teardownCapMs,
 			),
@@ -1034,7 +1042,14 @@ export async function sweepWorkspaces(
 	}
 	for (const project of projects)
 		out.push(
-			...(await evictOverCap(input, project, policyOf(project), judge, cap)),
+			...(await evictOverCap(
+				input,
+				project,
+				policyOf(project),
+				judge,
+				cap,
+				(id) => policyOf(project, id),
+			)),
 		);
 	return out;
 

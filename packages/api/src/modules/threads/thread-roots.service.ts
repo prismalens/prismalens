@@ -6,6 +6,7 @@ import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import {
 	InvestigationJobDataSchema,
+	type RunWorkspaceRepo,
 	type ThreadRoots,
 } from "@prismalens/contracts";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -81,9 +82,10 @@ export class ThreadRootsService {
 				failure: r.failure,
 				state: starting?.get(r.memberId) ?? null,
 			})),
-			gone: (await Promise.all(gone.map(recreateFrom))).map(
-				({ dir, ...from }) => ({ ...from, path: dir }),
-			),
+			gone: (await Promise.all(gone.map(startOf))).map(({ dir, ...from }) => ({
+				...from,
+				path: dir,
+			})),
 			unreachable: unreachable.map((r) => r.dir),
 			canStartAgain: startable(row),
 		};
@@ -200,7 +202,7 @@ export class ThreadRootsService {
 			await this.settle(id, "completed");
 			return { ok: true };
 		}
-		const made = await Promise.all(gone.map(recreateFrom));
+		const made = await Promise.all(gone.map(startOf));
 		const admitted = await this.dispatch
 			.resumeInvestigation(
 				id,
@@ -219,7 +221,8 @@ export class ThreadRootsService {
 				},
 			)
 			.catch(asConflict);
-		if (!admitted) throw conflict("This thread is already working.");
+		if (!admitted)
+			throw conflict("This thread was stopped, or is already working.");
 		return { ok: true };
 	}
 
@@ -239,6 +242,14 @@ export class ThreadRootsService {
 		});
 	}
 }
+
+/** An unread repository is never taken for one with nothing to bring back. */
+const startOf = (repo: RunWorkspaceRepo) =>
+	recreateFrom(repo).catch(() => {
+		throw conflict(
+			`Git could not read ${repo.url}, so what ${repo.name} held is not known. Check that repository, then try again.`,
+		);
+	});
 
 const asConflict = (e: unknown): never => {
 	throw e instanceof FollowUpRefused ? conflict(e.message) : e;

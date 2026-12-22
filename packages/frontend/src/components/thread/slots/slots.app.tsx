@@ -123,7 +123,9 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	};
 	const mode = limit ? stopMode(limit) : null;
 	const pending = autoResume.isPending || retry.isPending;
-	const stopDock = limit && (
+	// No reset brings a deleted folder back, so its dock goes in place of the limit's.
+	const folderGone = inv?.endReason === "folder_gone";
+	const stopDock = limit && !folderGone && (
 		<LimitDock
 			limit={limit}
 			snoozeKey={threadId ?? undefined}
@@ -229,7 +231,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	);
 	// No disk for its worktree: the agent never ran, so there is no session stop to dock.
 	const hostStop =
-		!live && threadId && !limit && inv?.status === "failed"
+		!live && threadId && inv?.status === "failed" && (!limit || folderGone)
 			? inv.endReason
 			: null;
 	const roots = useThreadRoots(

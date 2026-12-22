@@ -633,6 +633,18 @@ export class SchedulesService
 		);
 		const kept = saved.filter((r) => usable.has(r.memberId));
 		if (!saving && !saved.length) return null;
+		// Resuming or editing never swaps a selection for others; only another project starts afresh.
+		if (saving && saved.length && !kept.length) {
+			const now = await db.schedule.findUnique({
+				where: { id: scheduleId },
+				select: { repositoryId: true },
+			});
+			if (now?.repositoryId === project.id)
+				throw new ScheduleError(
+					"BAD_REQUEST",
+					"None of this schedule's repositories is in its project now. Use one again on the project's page, or start a thread with the ones you want and save a new schedule.",
+				);
+		}
 		if (!kept.length && !(saving && isGrouped(project)))
 			return saving ? null : [];
 		try {

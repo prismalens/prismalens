@@ -186,6 +186,7 @@ function MemberFieldRow({
 			data={data}
 			from={{
 				testId: `member-setting-${field}`,
+				anchor: `member-setting-${field}-${member.id}`,
 				own: member.override[field] !== undefined,
 				value: { ...data.effective, ...member.override },
 				base: data.effective,
@@ -313,6 +314,7 @@ function WorkInRow({ data }: { data: ProjectSettings }) {
 /** Where a field's value is kept, and what Reset brings back. */
 interface FieldSource {
 	testId: string;
+	anchor?: string;
 	own: boolean;
 	value: ProjectValues;
 	base: ProjectValues;
@@ -404,6 +406,7 @@ function FieldRow({
 				/>
 			}
 			testId={testId}
+			anchor={from.anchor}
 			wholeDescription
 			changed={own}
 			onReset={

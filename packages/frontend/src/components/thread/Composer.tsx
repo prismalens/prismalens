@@ -1466,8 +1466,11 @@ export function Composer({
 		editorKit().pickInto(v, trigger, { chip: "ref", ref: hit.ref });
 	};
 
+	// The warning the person chose to run past: another agent's, or a changed one, asks again.
+	const accepted = useRef<string | null>(null);
 	const submit = async (now: boolean, acceptRating = false) => {
 		if (!canSend || (rating?.broken && !acceptRating)) return;
+		accepted.current = rating?.broken ? rating.text : null;
 		const sentDocNow = docNow.current;
 		let sentText = parts.text;
 		let shift = 0;
@@ -1581,8 +1584,9 @@ export function Composer({
 	};
 
 	useEffect(() => {
-		// The refused send already passed a warned rating, so this one does too.
-		if (sendRef) sendRef.current = () => submit(false, !!rating?.broken);
+		if (sendRef)
+			sendRef.current = () =>
+				submit(false, !!rating?.broken && accepted.current === rating.text);
 	});
 
 	/** Up on an empty box, then Up and Down through sent messages with their chips (#1101 row 13). */

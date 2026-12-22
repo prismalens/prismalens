@@ -762,15 +762,15 @@ export async function removeKeptWorkspace(
 ): Promise<{ removed: boolean; reason: string }> {
 	const run = runIdOf(dir);
 	if (run && runs.has(run)) return { removed: false, reason: "live" };
+	// Marked before the first await: a turn that starts meanwhile waits for the removal.
 	const [r] = await whileRemoving(
 		dir,
-		releaseWorkspace({
-			...asWorkspace(dir),
-			policy: {
-				...(await policyForDir(dir)),
-				retention: { kind: "always-remove" },
-			},
-		}),
+		policyForDir(dir).then((policy) =>
+			releaseWorkspace({
+				...asWorkspace(dir),
+				policy: { ...policy, retention: { kind: "always-remove" } },
+			}),
+		),
 	);
 	if (!r) return { removed: false, reason: "gone" };
 	const reason = r.removed ? "removed-by-user" : r.reason;

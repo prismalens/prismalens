@@ -115,6 +115,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 	private retaining: Promise<number> | null = null;
 	private pending: WorkspaceRemoval[] = [];
 	private writing: Promise<void> = Promise.resolve();
+	private writeError: string | null = null;
 
 	constructor(private readonly prisma: PrismaService) {}
 
@@ -150,7 +151,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 							{},
 					]),
 				),
-			settled: () => this.writing,
+			settled: () => this.settled(),
 		});
 		this.timer = clock.setInterval(() => void this.sweep(), HOUR_MS);
 		this.timer.unref();
@@ -470,12 +471,24 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 		return parsed.success ? parsed.data : [];
 	}
 
+	/** Every removal stored; one whose write failed is tried again, and fails this if it must wait. */
+	private async settled(): Promise<void> {
+		await this.writing;
+		if (!this.pending.length) return;
+		this.record([]);
+		await this.writing;
+		if (this.pending.length)
+			throw new Error(
+				`Could not record workspace removals: ${this.writeError ?? "try again"}`,
+			);
+	}
+
 	/** Newest first, the last {@link REMOVALS_KEPT}; writes are queued so none is lost. */
 	private record(removals: WorkspaceRemoval[]): void {
 		this.pending.push(...removals);
 		this.writing = this.writing
 			.then(async () => {
-				const batch = this.pending.splice(0);
+				const batch = [...this.pending];
 				if (!batch.length) return;
 				// A folder PrismaLens removed itself is made again in silence, never reported as gone.
 				for (const r of batch) {
@@ -500,7 +513,7 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					.array(WorkspaceRemovalSchema)
 					.safeParse(parseJson(row?.value ?? "[]"));
 				const value = JSON.stringify(
-					[...batch.reverse(), ...(before.success ? before.data : [])].slice(
+					[...batch.toReversed(), ...(before.success ? before.data : [])].slice(
 						0,
 						REMOVALS_KEPT,
 					),
@@ -510,12 +523,14 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 					create: { key: REMOVALS_KEY, value, type: "json", category: "runs" },
 					update: { value },
 				});
+				this.pending.splice(0, batch.length);
 			})
-			.catch((e) =>
+			.catch((e) => {
+				this.writeError = (e as Error).message;
 				this.logger.warn(
-					`Could not record workspace removals: ${(e as Error).message}`,
-				),
-			);
+					`Could not record workspace removals: ${this.writeError}`,
+				);
+			});
 	}
 
 	/** A finished run's workspaces still on disk, kept by its rule or by a guard, with the latest reason recorded. */

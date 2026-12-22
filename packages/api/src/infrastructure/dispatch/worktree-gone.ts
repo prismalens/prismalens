@@ -104,7 +104,10 @@ export async function missingWorktrees(
 	return out;
 }
 
-/** Where a deleted worktree starts again. `start` is the commit the thread began at: commits made since are not found. */
+/**
+ * Where a deleted worktree starts again. `start` is the commit the thread began at, or was last
+ * made again at: commits made since are not found.
+ */
 export interface RecreateFrom {
 	dir: string;
 	name: string;
@@ -118,7 +121,13 @@ export async function recreateFrom(
 ): Promise<RecreateFrom> {
 	const source =
 		repo.sourceKind === "folder" ? repo.url : mirrorPathFor(repo.url);
-	const lost = await lostWorktree(source, repo.dir);
+	const last = repo.recovered ?? repo;
+	const lost = await lostWorktree(
+		source,
+		repo.dir,
+		// A mirror's branches are the remote's, never this thread's.
+		repo.sourceKind === "folder" ? last.branch : null,
+	);
 	const at = { dir: repo.dir, name: repo.name };
 	if (lost)
 		return {
@@ -127,7 +136,7 @@ export async function recreateFrom(
 			branch: lost.branch,
 			head: lost.head,
 		};
-	return { ...at, from: "start", branch: repo.branch, head: repo.head };
+	return { ...at, from: "start", branch: null, head: last.head };
 }
 
 export const goneReason = (gone: readonly { dir: string }[]): string =>

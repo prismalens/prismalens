@@ -202,10 +202,13 @@ export function NewThread({
 	// A first send on a project of many repositories: the server lists them instead of opening all.
 	const [choose, setChoose] = useState<{
 		projectId?: string;
+		/** The project as it was when the server listed these. */
+		revision?: number;
 		roots: { memberId: string }[];
+		first?: string;
 	} | null>(null);
 	const sendNow = useRef<(() => Promise<void>) | null>(null);
-	// Only for the send Open all makes: a later one asks the server again, so no stale list is kept.
+	// Taken by the next send that goes out: a warned agent holds Open all until Run anyway.
 	const openAll = useRef(false);
 	const many = choose?.projectId === projectId ? choose : null;
 	const fork = useForkThread();
@@ -297,6 +300,8 @@ export function NewThread({
 		const from = visit.current;
 		setFailedCheck(undefined);
 		const { text } = env;
+		const all = openAll.current ? many : null;
+		openAll.current = false;
 		if (seed?.forkOf) {
 			// A fork is a child of the thread it came from; its quote is the response.
 			const quotes = env.quotes?.length ? env.quotes : undefined;
@@ -326,7 +331,14 @@ export function NewThread({
 						...(workspace ? {} : { rememberWorkIn: false }),
 					}
 				: {}),
-			...(many && openAll.current ? { roots: many.roots } : {}),
+			...(all
+				? {
+						roots: all.roots,
+						...(all.revision === undefined
+							? {}
+							: { projectRevision: all.revision }),
+					}
+				: {}),
 			...run,
 		};
 		// A draft can autosave between Cancel and retry even though the message didn't change.
@@ -386,13 +398,19 @@ export function NewThread({
 			if (controller.signal.aborted) return "cancelled" as const;
 			const data = (
 				e as {
-					data?: { failure?: string; chooseRoots?: { memberId: string }[] };
+					data?: {
+						failure?: string;
+						chooseRoots?: { memberId: string; name: string }[];
+						revision?: number;
+					};
 				} | null
 			)?.data;
 			if (visit.current === from && data?.chooseRoots)
 				setChoose({
 					projectId,
+					revision: data.revision,
 					roots: data.chooseRoots.map(({ memberId }) => ({ memberId })),
+					first: data.chooseRoots[0]?.name,
 				});
 			if (visit.current === from && data?.failure === "not-ready")
 				setFailedCheck(hid);
@@ -459,16 +477,17 @@ export function NewThread({
 							type="button"
 							variant="text"
 							size="sm"
-							onClick={async () => {
+							onClick={() => {
 								openAll.current = true;
-								await sendNow.current?.();
-								openAll.current = false;
+								void sendNow.current?.();
 							}}
 							data-testid="composer-open-all"
 						>
 							{many.roots.length > THREAD_ROOTS_MAX
 								? `Open ${THREAD_ROOTS_MAX} of ${many.roots.length}`
-								: `Open all ${many.roots.length}`}
+								: many.roots.length === 1 && many.first
+									? `Open ${many.first}`
+									: `Open all ${many.roots.length}`}
 						</Button>
 						<Button
 							type="button"

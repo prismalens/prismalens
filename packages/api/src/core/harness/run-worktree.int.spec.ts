@@ -338,6 +338,40 @@ describe("a follow-up and the user's own Remove", () => {
 		await end("r1");
 	});
 
+	it("a turn that starts while Remove reads the settings waits for it, and gets a whole workspace", async () => {
+		const repo = initRepo();
+		const { dest } = await run("r1", repo);
+		writeFileSync(join(dest, "a.txt"), "edited");
+		await end("r1");
+		let read = () => {};
+		const reading = new Promise<void>((done) => (read = done));
+		let reads = 0;
+		setRunWorkspaceSource({
+			global: () => global,
+			override: () => undefined,
+			locations: () => [],
+			serviceIdOf: async (name) => `id-${name}`,
+			record: () => {},
+			// Only Remove's own read waits; the turn's is answered at once.
+			rootSettings: async () => {
+				if (reads++ === 0) await reading;
+				return new Map();
+			},
+		});
+		const removal = removeKeptWorkspace(dest);
+		await vi.waitFor(() => expect(reads).toBe(1));
+		await bindRun("r1", { incidentId: "inc", serviceName: "svc" });
+		const turn = addRunWorktree(repo.dir, dest, repo.head, "r1");
+		// Long enough for a turn that does not wait to have taken the folder up.
+		await new Promise((r) => setTimeout(r, 300));
+		read();
+		await turn;
+		expect(await removal).toEqual({ removed: true, reason: "removed-by-user" });
+		expect(git(["rev-parse", "HEAD"], dest)).toBe(repo.head);
+		expect(git(["status", "--porcelain"], dest)).toBe("");
+		await end("r1");
+	});
+
 	it("Remove takes a changed workspace away and says the user did it", async () => {
 		const repo = initRepo();
 		const { dest } = await run("r1", repo);

@@ -621,6 +621,24 @@ describe("ignoring, locating and commands of one repository", () => {
 		},
 	);
 
+	it("each repository's setting has its own link target", async () => {
+		const p = await several();
+		for (const name of ["api", "web"])
+			await p.click(
+				p
+					.rowOf(name)
+					.querySelector('[data-testid="project-repository-commands"]'),
+			);
+		const ids = Array.from(
+			p.container.querySelectorAll('[data-testid="member-setting-setup"]'),
+			(row) => (row.id ? row : row.querySelector("[id]"))?.id,
+		);
+		expect(ids).toEqual([
+			`member-setting-setup-${MEMBER(2)}`,
+			`member-setting-setup-${MEMBER(3)}`,
+		]);
+	});
+
 	it("Commands shows that repository's own values, and Reset sends reset for that field only", async () => {
 		const p = await several();
 		const row = p.rowOf("api");

@@ -4,7 +4,7 @@
 /** Threads on a plain project of two repositories, through the API with real git and the fake agent. */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/contracts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -133,6 +133,42 @@ describe("a grouped project's threads", () => {
 		});
 	});
 
+	it("A thread in the checkout of one repository of a plain project takes a follow-up there.", async () => {
+		const p = await plainProject("one-checkout");
+		const id = await start(p.id, { workIn: "checkout", roots: [{ memberId: p.b.id }] });
+		expect((await ended(id)).status).toBe("completed");
+		const before = (await agentEvents(id)).length;
+		const sent = await followUp(id);
+		expect({ status: sent.status, body: await sent.text() }).toMatchObject({ status: 202 });
+		const done = await ended(id);
+		expect({ status: done.status, error: done.error }).toEqual({ status: "completed", error: null });
+		expect((await agentEvents(id)).length).toBeGreaterThan(before);
+		expect(await dirs(id)).toEqual([p.b.path]);
+	});
+
+	it("A fork of a thread that works in clones starts at the commit only its clone holds.", async () => {
+		await pl.api("/settings/run-workspace", {
+			method: "PUT",
+			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, method: "clone" },
+		});
+		try {
+			const t = await workedThread("clone-fork");
+			git(t.b, "commit", "-q", "--allow-empty", "-m", "only in the clone");
+			const head = git(t.b, "rev-parse", "HEAD");
+			const refs = git(t.p.b.path, "for-each-ref");
+			const res = await pl.fetchAs("POST", `/threads/${t.id}/fork`, { mode: "fork", text: "Carry on" });
+			expect(res.status).toBe(200);
+			const fork = ((await res.json()) as { investigationId: string }).investigationId;
+			const done = await ended(fork);
+			expect({ status: done.status, error: done.error }).toEqual({ status: "completed", error: null });
+			const [, b] = (await dirs(fork)) as [string, string];
+			expect(git(b, "rev-parse", "HEAD")).toBe(head);
+			expect(git(t.p.b.path, "for-each-ref")).toBe(refs);
+		} finally {
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+
 	it("A repository without the chosen branch fails the start in words, not a git command line.", async () => {
 		const p = await plainProject("no-branch");
 		const id = await start(p.id, { roots: [{ memberId: p.a.id }, { memberId: p.b.id, baseRef: "gone-branch" }] });
@@ -240,10 +276,15 @@ describe("starting a thread again", () => {
 
 	it("startAgain without a repository that did not stop the last start is refused, and nothing starts.", async () => {
 		const { p, id } = await failedStart("stale");
+		await (await loop()).stop();
+		const jobs = async () => (await pl.prisma()).job.findMany({ where: { investigationId: id } });
+		const before = await jobs();
+		expect(before).toHaveLength(1);
 		const refused = await startAgain(id, [p.a.id]);
 		expect(refused.status).toBe(409);
 		expect(refused.body.message).toBe("a is not what stopped the last start. Look at this thread again.");
 		expect((await row(id)).endReason).toBe("repo_failed");
+		expect(await jobs()).toEqual(before);
 	});
 
 	it("startAgain without a repository marks it skipped, leaves it out of the job, lists it, and keeps the first message.", async () => {
@@ -347,6 +388,123 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		} finally {
 			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
 		}
+	});
+
+	it("a second worktree deleted while the first is being made again is reported, never made again.", async () => {
+		const t = await workedThread("two-gone");
+		rmSync(t.a, { recursive: true, force: true });
+		await followUp(t.id);
+		await (await loop()).stop();
+		expect((await continueInNew(t.id)).status).toBe(200);
+		rmSync(t.b, { recursive: true, force: true });
+		(await loop()).start();
+		const done = await ended(t.id);
+		expect({ status: done.status, endReason: done.endReason, error: done.error }).toEqual({
+			status: "failed",
+			endReason: "folder_gone",
+			error: `2 of this thread's folders are gone: ${t.a}, ${t.b}.`,
+		});
+		expect(existsSync(t.b)).toBe(false);
+	});
+
+	it("a worktree made again from a later commit comes back at that commit after a clean-up too.", async () => {
+		const t = await workedThread("later");
+		git(t.b, "commit", "-q", "--allow-empty", "-m", "later");
+		const head = git(t.b, "rev-parse", "HEAD");
+		rmSync(t.b, { recursive: true, force: true });
+		await followUp(t.id);
+		expect((await continueInNew(t.id)).status).toBe(200);
+		expect((await ended(t.id)).status).toBe("completed");
+		expect(git(t.b, "rev-parse", "HEAD")).toBe(head);
+
+		// What PrismaLens's own clean-up leaves: no folder, no registration, not on the kept list.
+		git(t.p.b.path, "worktree", "remove", "--force", "--force", t.b);
+		await (await pl.prisma()).investigation.update({
+			where: { id: t.id },
+			data: { keptWorktrees: JSON.stringify([t.a]) },
+		});
+		expect((await followUp(t.id)).status).toBe(202);
+		expect((await ended(t.id)).status).toBe("completed");
+		expect(git(t.b, "rev-parse", "HEAD")).toBe(head);
+	});
+
+	it("Stop pressed while Continue is being admitted wins: the thread stays stopped and no turn is queued.", async () => {
+		const t = await workedThread("stop-race");
+		rmSync(t.b, { recursive: true, force: true });
+		await followUp(t.id);
+		await (await loop()).stop();
+		const jobs = async () => (await pl.prisma()).job.findMany({ where: { investigationId: t.id } });
+		const before = await jobs();
+		const { DispatchService } = await import("../../infrastructure/dispatch/dispatch.service.js");
+		const real = DispatchService.prototype.resumeInvestigation;
+		let stopped = 0;
+		vi.spyOn(DispatchService.prototype, "resumeInvestigation").mockImplementation(async function (
+			this: InstanceType<typeof DispatchService>,
+			...args: Parameters<typeof real>
+		) {
+			stopped = (await pl.fetchAs("POST", `/threads/${t.id}/stop-gone`, {})).status;
+			return real.apply(this, args);
+		});
+		const refused = await continueInNew(t.id);
+		expect(stopped).toBe(200);
+		expect({ status: refused.status, message: refused.body.message }).toEqual({
+			status: 409,
+			message: "This thread was stopped, or is already working.",
+		});
+		const now = await row(t.id);
+		expect({ status: now.status, endReason: now.endReason }).toEqual({ status: "cancelled", endReason: null });
+		expect(await jobs()).toEqual(before);
+	});
+
+	it("a Continue cancelled before it starts leaves the thread waiting for its folder.", async () => {
+		const t = await workedThread("cancelled-continue");
+		rmSync(t.b, { recursive: true, force: true });
+		await followUp(t.id);
+		await (await loop()).stop();
+		expect((await continueInNew(t.id)).status).toBe(200);
+		expect((await pl.fetchAs("POST", `/threads/${t.id}/cancel`, {})).status).toBe(200);
+		const now = await ended(t.id);
+		expect({ status: now.status, endReason: now.endReason, error: now.error }).toEqual({
+			status: "failed",
+			endReason: "folder_gone",
+			error: `The folder ${t.b} is gone.`,
+		});
+	});
+
+	it("a deleted worktree git no longer lists comes back from its branch.", async () => {
+		await pl.api("/settings/run-workspace", {
+			method: "PUT",
+			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, branch: "named" },
+		});
+		try {
+			const t = await workedThread("pruned");
+			git(t.b, "commit", "-q", "--allow-empty", "-m", "later");
+			const head = git(t.b, "rev-parse", "HEAD");
+			const branch = git(t.b, "rev-parse", "--abbrev-ref", "HEAD");
+			rmSync(t.b, { recursive: true, force: true });
+			git(t.p.b.path, "worktree", "prune");
+			await followUp(t.id);
+			const read = await pl.api<ThreadRoots>(`/threads/${t.id}/roots`);
+			expect(read.gone.map((g) => [g.name, g.from, g.branch, g.head])).toEqual([["b", "branch", branch, head]]);
+		} finally {
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+
+	it("a repository git cannot read refuses Continue instead of starting at the first commit.", async () => {
+		const t = await workedThread("unreadable");
+		rmSync(t.b, { recursive: true, force: true });
+		await followUp(t.id);
+		renameSync(join(t.p.b.path, ".git"), join(t.p.b.path, "git-away"));
+		const said = `Git could not read ${t.p.b.path}, so what b held is not known. Check that repository, then try again.`;
+		const refused = await continueInNew(t.id);
+		expect({ status: refused.status, message: refused.body.message }).toEqual({ status: 409, message: said });
+		const read = await pl.fetchAs("GET", `/threads/${t.id}/roots`, undefined);
+		expect({ status: read.status, message: ((await read.json()) as { message: string }).message }).toEqual({
+			status: 409,
+			message: said,
+		});
+		expect((await row(t.id)).endReason).toBe("folder_gone");
 	});
 
 	it("A worktree PrismaLens can't reach is never gone, and continueInNew refuses it.", async () => {

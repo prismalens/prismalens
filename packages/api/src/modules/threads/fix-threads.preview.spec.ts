@@ -371,3 +371,28 @@ describe("FixThreadsService", () => {
 		expect(preview.failed[0]?.id).toBe("child-failed");
 	});
 });
+
+describe("FixThreadsService.preview in a project of several repositories", () => {
+	it("refuses a pull request of a repository the project ignores", async () => {
+		const { service } = setupService({
+			repositoryOverrides: {
+				sourceKind: "folder",
+				url: "/code/plat",
+				members: [
+					{ id: "m1", path: "/code/plat", ignored: true },
+					{ id: "m2", path: "/code/plat/web", ignored: false },
+				],
+			},
+		});
+		const preview = await service.preview({
+			id: RUN_ID,
+			prId: PR_ID,
+			items: [{ kind: "check", runId: "check-run-1" }],
+		});
+		expect(preview.place).toBeNull();
+		expect(preview.refusal).toEqual({
+			reason: "no-project",
+			detail: "The project does not use this repository now.",
+		});
+	});
+});

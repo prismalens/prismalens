@@ -711,6 +711,47 @@ describe("SchedulesService (#979)", () => {
 		});
 
 		it.each([
+			["the project's own repository", ["", "nested"]],
+			["another nested one", ["a", "b", "c"]],
+		])("a schedule none of whose repositories is left never resumes on %s", async (_other, all) => {
+			const p = await grouped(all.filter(Boolean));
+			try {
+				if (all.includes(""))
+					await prisma.repository.update({
+						where: { id: p.id },
+						data: {
+							plain: false,
+							members: { create: { path: p.top, gitDir: join(p.top, ".git"), destination: "own", position: 9 } },
+						},
+					});
+				const s = await made(p.id);
+				const roots = await prisma.scheduleRoot.findMany({ where: { scheduleId: s.id }, orderBy: { position: "asc" } });
+				expect(roots).toHaveLength(all.length);
+				const keep = all.includes("") ? roots : roots.slice(0, 2);
+				if (keep.length < roots.length)
+					await prisma.scheduleRoot.deleteMany({ where: { scheduleId: s.id, position: { gte: keep.length } } });
+				await prisma.repository.update({
+					where: { id: p.id },
+					data: {
+						members: { updateMany: { where: { id: { in: keep.map((r) => r.memberId) } }, data: { ignored: true } } },
+					},
+				});
+				await scheduler().setEnabled(s.id, false, null);
+				await expect(scheduler().setEnabled(s.id, true, null)).rejects.toMatchObject({
+					code: "BAD_REQUEST",
+					message:
+						"None of this schedule's repositories is in its project now. Use one again on the project's page, or start a thread with the ones you want and save a new schedule.",
+				});
+				expect(
+					await prisma.scheduleRoot.findMany({ where: { scheduleId: s.id }, orderBy: { position: "asc" } }),
+				).toEqual(keep);
+				expect((await prisma.schedule.findUniqueOrThrow({ where: { id: s.id } })).enabled).toBe(false);
+			} finally {
+				rmSync(p.top, { recursive: true, force: true });
+			}
+		});
+
+		it.each([
 			["marked missing by a scan", true],
 			["deleted from disk, no scan since", false],
 		])("a saved repository %s pauses the schedule before any run starts", async (_how, scanned) => {
