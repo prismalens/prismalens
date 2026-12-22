@@ -5,7 +5,6 @@
 import { Injectable } from "@nestjs/common";
 import { ORPCError } from "@orpc/nest";
 import {
-	type InvestigationJobData,
 	InvestigationJobDataSchema,
 	type ThreadRoots,
 } from "@prismalens/contracts";
@@ -15,6 +14,11 @@ import {
 	DispatchService,
 	FollowUpRefused,
 } from "../../infrastructure/dispatch/dispatch.service.js";
+import {
+	fromPerson,
+	type OpeningJob,
+	openingOrigin,
+} from "../../infrastructure/dispatch/message-origin.js";
 import { rootProgress } from "../../infrastructure/dispatch/root-progress.js";
 import {
 	parseWorkspace,
@@ -40,8 +44,6 @@ const ROW = {
 	workspace: true,
 	scheduleId: true,
 	repositoryId: true,
-	kind: true,
-	report: true,
 	roots: { orderBy: { position: "asc" } },
 } as const;
 
@@ -130,8 +132,9 @@ export class ThreadRootsService {
 				...(saved.thread.skipped ?? []),
 				...left.map((l) => l.skipped),
 			];
-			const data: InvestigationJobData = {
+			const data: OpeningJob = {
 				...first,
+				origin: openingOrigin(saved),
 				thread: {
 					...saved.thread,
 					repos,
@@ -188,13 +191,12 @@ export class ThreadRootsService {
 			return { ok: true };
 		}
 		const made = await Promise.all(gone.map(recreateFrom));
-		const report = row.kind !== "chat" && row.report === null;
 		const admitted = await this.dispatch
 			.resumeInvestigation(
 				id,
-				"Continue in a new worktree.",
+				fromPerson("Continue in a new worktree."),
 				"now",
-				report ? "continue" : "chat",
+				"chat",
 				[],
 				{},
 				{ addendum: recreatedNote(made) },

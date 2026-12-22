@@ -388,7 +388,10 @@ function FieldRow({
 		setDraft(d);
 		if (picked) save(d);
 	};
-	const value = { ...from.value, ...(draft && { [field]: draft.value[field] }) };
+	const value = {
+		...from.value,
+		...(draft && { [field]: draft.value[field] }),
+	};
 	return (
 		<SettingRow
 			label={label}

@@ -57,7 +57,7 @@ describe("pickRoots", () => {
 		const picked = pickRoots(project(3, { 2: { missingAt: new Date(0) } }));
 		expect(picked.map((r) => [r.name, r.skipped])).toEqual([
 			["r1", null],
-			["r2", { repo: "r2", reason: "/code/plat/r2 is gone", code: "failed" }],
+			["r2", { repo: "r2", reason: "/code/plat/r2 is gone" }],
 			["r3", null],
 		]);
 	});
@@ -68,8 +68,8 @@ describe("pickRoots", () => {
 		expect(picked.filter((r) => !r.skipped)).toHaveLength(32);
 		const reason = "a thread opens at most 32 repositories";
 		expect(picked.filter((r) => r.skipped).map((r) => r.skipped)).toEqual([
-			{ repo: "r33", reason, code: "guard" },
-			{ repo: "r34", reason, code: "guard" },
+			{ repo: "r33", reason },
+			{ repo: "r34", reason },
 		]);
 	});
 });
@@ -95,6 +95,6 @@ describe("a job's repository selection", () => {
 				root: { memberId: "m1", name: "r1", destination: "r1", checkout: "/code/plat/r1" },
 			},
 		]);
-		expect(parsed.thread?.skipped).toEqual([{ repo: "r2", reason: "/code/plat/r2 is gone", code: "failed" }]);
+		expect(parsed.thread?.skipped).toEqual([{ repo: "r2", reason: "/code/plat/r2 is gone" }]);
 	});
 });

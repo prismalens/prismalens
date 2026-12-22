@@ -44,6 +44,7 @@ import {
 	AttachmentRefSchema,
 	type BorrowedCheckout,
 	type CanonicalEvent,
+	type CheckoutSkipped,
 	correlatedAlertsContext,
 	FIRST_MESSAGE_LOST,
 	type FiringAlert,

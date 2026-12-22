@@ -231,7 +231,7 @@ describe("starting a thread again", () => {
 		const { p, id } = await failedStart("without");
 		await (await loop()).stop();
 		expect((await startAgain(id, [p.b.id])).status).toBe(200);
-		const left = { repo: "b", reason: "you started without it", code: "failed" };
+		const left = { repo: "b", reason: "you started without it" };
 		const job = await jobData(id);
 		expect(job.thread.repos.map((r) => r.root.memberId)).toEqual([p.a.id]);
 		expect(job.thread.skipped).toEqual([left]);
@@ -332,7 +332,6 @@ async function startChild(threadId: string) {
 	const gateway = await pl.gateway();
 	const lease = await gateway.lease(threadId, `prismalens-${threadId.slice(0, 8)}`, undefined, undefined, {
 		subject: "none",
-		owes: "answer",
 	});
 	const res = await gateway.serve(
 		threadId,
