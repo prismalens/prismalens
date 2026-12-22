@@ -241,6 +241,11 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 	const rootsPending = act.some((a) => a.isPending) || roots.isFetching;
 	const failedAct = act.find((a) => a.error)?.error ?? roots.error;
 	const rootsError = failedAct ? getErrorMessage(failedAct) : null;
+	const checkRoots = () => {
+		// An earlier action's refusal is about what this read replaces.
+		for (const a of act) a.reset();
+		void roots.refetch();
+	};
 	const again = (without?: string[]) =>
 		rootActions.startAgain.mutate({
 			id: threadId ?? "",
@@ -256,7 +261,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 					rootActions.continueInNew.mutate({ id: threadId ?? "" })
 				}
 				onStop={() => rootActions.stopGone.mutate({ id: threadId ?? "" })}
-				onCheck={() => void roots.refetch()}
+				onCheck={checkRoots}
 			/>
 		) : hostStop === "repo_failed" ? (
 			<RepoFailedDock
@@ -265,6 +270,7 @@ export function useAppSlots(ctx: SlotContext): LaneSlots {
 				error={rootsError}
 				onTryAgain={() => again()}
 				onWithout={(memberId) => again([memberId])}
+				onCheck={checkRoots}
 			/>
 		) : null;
 	const diskDock = hostStop === "disk_full" && (

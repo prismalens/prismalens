@@ -43,12 +43,14 @@ import {
 	defaultWorktreeRoot,
 	isRunBound,
 	keptWorkspaces,
+	readKept,
 	removeKeptWorkspace,
 	runIdOf,
 	setRunWorkspaceSource,
 	sweepRunWorktrees,
 } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
 import { alertStarted } from "../attention/alert-started.js";
 import { readThreadContextSettings } from "../threads/thread-context-settings.js";
 import { cleanStorage, LOCATIONS_KEY } from "./clean-storage.js";
@@ -476,14 +478,21 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 				const batch = this.pending.splice(0);
 				if (!batch.length) return;
 				// A folder PrismaLens removed itself is made again in silence, never reported as gone.
-				const gone = batch.flatMap((r) =>
-					r.removed && r.runId && r.reason !== "gone" ? [r.runId] : [],
-				);
-				if (gone.length)
-					await this.prisma.investigation.updateMany({
-						where: { id: { in: gone } },
-						data: { workspaceKeptAt: null },
+				for (const r of batch) {
+					if (!r.removed || !r.runId || r.reason === "gone") continue;
+					const row = await this.prisma.investigation.findUnique({
+						where: { id: r.runId },
+						select: { keptWorktrees: true },
 					});
+					if (!row?.keptWorktrees) continue;
+					const left = readKept(row.keptWorktrees).filter(
+						(dir) => !sameCheckout(dir, r.dir),
+					);
+					await this.prisma.investigation.updateMany({
+						where: { id: r.runId },
+						data: { keptWorktrees: JSON.stringify(left) },
+					});
+				}
 				const row = await this.prisma.setting.findUnique({
 					where: { key: REMOVALS_KEY },
 				});

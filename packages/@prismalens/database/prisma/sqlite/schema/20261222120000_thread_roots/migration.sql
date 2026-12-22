@@ -32,7 +32,7 @@ CREATE TABLE "schedule_roots" (
 
 -- AlterTable: added columns, not Prisma's table rebuild, which would cascade into schedules and threads.
 ALTER TABLE "repositories" ADD COLUMN "lastRoots" TEXT;
-ALTER TABLE "threads" ADD COLUMN "workspaceKeptAt" DATETIME;
+ALTER TABLE "threads" ADD COLUMN "keptWorktrees" TEXT;
 
 -- CreateIndex
 CREATE UNIQUE INDEX "thread_roots_threadId_position_key" ON "thread_roots"("threadId", "position");

@@ -67,7 +67,7 @@ export class InvestigationFactory {
 			acpSessionId: null,
 			agentSessions: null,
 			workspace: null,
-			workspaceKeptAt: null,
+			keptWorktrees: null,
 			startedAt: null,
 			completedAt: null,
 			error: null,

@@ -83,9 +83,24 @@ export function rootNames(paths: readonly string[]): string[] {
 	);
 }
 
-const readLast = (json: string | null): string[] | null => {
+const EVERY = "every";
+
+/** What `lastRoots` keeps: every repository, also one added later, or this selection. */
+export function lastRootsOf(
+	project: RootsProject,
+	asked: readonly ThreadRootChoice[],
+): string {
+	const ids = asked.map((a) => a.memberId);
+	const all = project.members.every(
+		(m) => m.ignored || m.missingAt || ids.includes(m.id),
+	);
+	return JSON.stringify(all ? EVERY : ids);
+}
+
+const readLast = (json: string | null): string[] | typeof EVERY | null => {
 	try {
 		const ids: unknown = JSON.parse(json ?? "null");
+		if (ids === EVERY) return EVERY;
 		return Array.isArray(ids) ? ids.filter((x) => typeof x === "string") : null;
 	} catch {
 		return null;
@@ -95,7 +110,7 @@ const readLast = (json: string | null): string[] | null => {
 /**
  * The repositories to open, in order: those asked for, else the person's last selection here, else
  * all of them while there are few. One that is missing or past the limit is kept as skipped, so
- * the thread can name it; nothing joins a saved selection by itself.
+ * the thread can name it; nothing joins a selection of some repositories by itself.
  */
 export function pickRoots(
 	project: RootsProject,
@@ -122,11 +137,15 @@ export function pickRoots(
 			);
 		chosen = [...asked];
 	} else {
-		const last = readLast(project.lastRoots)?.filter((id) => byId.has(id));
+		const saved = readLast(project.lastRoots);
+		const last =
+			saved === EVERY
+				? usable.map((m) => m.id)
+				: saved?.filter((id) => byId.has(id));
 		const here = usable.filter((m) => !m.missingAt);
 		if (!last?.length && here.length > FIRST_ROOTS_MAX)
 			throw new RootChoiceError(
-				`This project has ${here.length} repositories. Choose which to open.`,
+				`This project has ${here.length} repositories. ${here.length > THREAD_ROOTS_MAX ? `Open the first ${THREAD_ROOTS_MAX}` : "Open all of them"}, or ignore some in the project.`,
 				here.map((m) => ({
 					memberId: m.id,
 					name: nameOf.get(m.id) as string,

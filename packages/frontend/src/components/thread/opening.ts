@@ -10,6 +10,9 @@ const WORDS = {
 	failed: "failed",
 } as const;
 
+/** Past this many, only those not ready are named, and at most this many of them. */
+const NAMED_MAX = 4;
+
 /** How far each repository of a starting thread is; null when it opens only one. */
 export function openingLine(roots: ThreadRoots["roots"]): string | null {
 	const moving = roots.flatMap((r) =>
@@ -17,13 +20,27 @@ export function openingLine(roots: ThreadRoots["roots"]): string | null {
 	);
 	if (moving.length < 2) return null;
 	const ready = roots.filter((r) => r.state === "open").length;
-	return `Opening repositories, ${ready} of ${moving.length} ready: ${moving.join(", ")}`;
+	const left =
+		moving.length > NAMED_MAX
+			? roots.flatMap((r) =>
+					r.state && r.state !== "open" ? [`${r.name} ${WORDS[r.state]}`] : [],
+				)
+			: moving;
+	const shown = left.slice(0, NAMED_MAX);
+	if (left.length > shown.length)
+		shown.push(`${left.length - shown.length} more`);
+	const said = `Opening repositories, ${ready} of ${moving.length} ready`;
+	return shown.length ? `${said}: ${shown.join(", ")}` : said;
 }
 
 /** Every repository of the thread its agent does not have, with why. */
 export function notOpenedLine(roots: ThreadRoots["roots"]): string | null {
-	const left = roots.flatMap((r) =>
-		r.skipped ? [`${r.name} (${r.skipped})`] : [],
+	const why = new Map<string, string[]>();
+	for (const r of roots)
+		if (r.skipped) why.set(r.skipped, [...(why.get(r.skipped) ?? []), r.name]);
+	const left = Array.from(
+		why,
+		([reason, names]) => `${names.join(", ")} (${reason})`,
 	);
 	return left.length ? `Not opened: ${left.join(", ")}` : null;
 }

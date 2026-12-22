@@ -332,8 +332,10 @@ async function members({
 				server.revision++;
 				return view();
 			},
-			"projectSettings.removeMember": ({ params }: ApiRequest) => {
-				server.removed.push(`${params.id} ${params.memberId}`);
+			"projectSettings.removeMember": ({ params, body }: ApiRequest) => {
+				server.removed.push(
+					`${params.id} ${params.memberId} ${(body as { revision: number }).revision}`,
+				);
 				server.members = server.members.filter((m) => m.id !== params.memberId);
 				server.revision++;
 				return view();
@@ -394,7 +396,7 @@ describe("changing a project's repositories", () => {
 		await p.click(p.removeButtons()[0]);
 		await until(() => expect(p.labels()).toEqual(["api", "old"]));
 		expect(p.server.removed).toEqual([
-			`${ID} 00000000-0000-4000-8000-000000000002`,
+			`${ID} 00000000-0000-4000-8000-000000000002 5`,
 		]);
 	});
 
@@ -521,7 +523,11 @@ async function several(
 			app.container.querySelectorAll(`[data-testid="${testId}"]`),
 			(b) => b.getAttribute("aria-label") ?? b.textContent,
 		);
-	return { ...app, writes, rowOf, click, type, written, buttons };
+	/** The next answer has this repository ignored. */
+	const ignore = (path: string) => {
+		list = list.map((m) => (m.path === path ? { ...m, ignored: true } : m));
+	};
+	return { ...app, writes, rowOf, click, type, written, buttons, ignore };
 }
 
 describe("ignoring, locating and commands of one repository", () => {
@@ -661,6 +667,29 @@ describe("ignoring, locating and commands of one repository", () => {
 				'[data-testid^="member-setting-"][data-testid$="-reset"]',
 			),
 		).toHaveLength(0);
+	});
+
+	it("Ignore keeps the row where it is and closes its commands", async () => {
+		const p = await several();
+		const before = rows(p.container).map((r) => r.label);
+		const row = p.rowOf("api");
+		await p.click(
+			row.querySelector('[data-testid="project-repository-commands"]'),
+		);
+		expect(row.querySelector('[data-testid="member-settings"]')).not.toBeNull();
+		p.ignore("/work/shop/api");
+		await p.click(
+			row.querySelector('[data-testid="project-repository-ignore"]'),
+		);
+		await p.written(1);
+		expect(
+			p.rowOf("api").querySelector('[data-testid="project-repository-ignored"]')
+				?.textContent,
+		).toBe("Ignored");
+		expect(rows(p.container).map((r) => r.label)).toEqual(before);
+		expect(
+			p.rowOf("api").querySelector('[data-testid="member-settings"]'),
+		).toBeNull();
 	});
 
 	it("shows no Commands and no Ignore on a project holding only itself", async () => {

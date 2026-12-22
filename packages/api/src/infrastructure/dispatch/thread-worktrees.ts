@@ -7,9 +7,9 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
-import * as clock from "../../core/clock.js";
 import {
 	borrowedPaths,
+	readKept,
 	removalsStored,
 } from "../../core/harness/run-worktree.js";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -48,7 +48,7 @@ export function worktreePorts(
 ): Required<
 	Pick<
 		RunPorts,
-		"rootFailed" | "worktreesKept" | "hasKeptWorktrees" | "worktreeGone"
+		"rootFailed" | "worktreesKept" | "keptWorktrees" | "worktreeGone"
 	>
 > {
 	return {
@@ -58,27 +58,27 @@ export function worktreePorts(
 				data: { failure: failed?.reason ?? null },
 			});
 		},
-		worktreesKept: async (id) => {
+		worktreesKept: async (id, dirs) => {
 			await removalsStored();
 			await db.investigation.updateMany({
 				where: { id },
-				data: { workspaceKeptAt: clock.date() },
+				data: { keptWorktrees: JSON.stringify(dirs) },
 			});
 		},
-		hasKeptWorktrees: (id) => hasKept(db, id),
+		keptWorktrees: (id) => keptWorktrees(db, id),
 		worktreeGone: async (id, reason) => {
-			if (await hasKept(db, id, true)) await markGone(db, id, reason);
+			await markGone(db, id, reason);
 		},
 	};
 }
 
-async function hasKept(db: Db, id: string, running = false): Promise<boolean> {
+export async function keptWorktrees(db: Db, id: string): Promise<string[]> {
 	await removalsStored();
 	const row = await db.investigation.findUnique({
 		where: { id },
-		select: { workspaceKeptAt: true },
+		select: { keptWorktrees: true },
 	});
-	return running ? !!row : !!row?.workspaceKeptAt;
+	return readKept(row?.keptWorktrees);
 }
 
 /** An ended thread reads Blocked until the person continues it or stops it; a live one is left alone. */
@@ -104,8 +104,10 @@ export async function worktreeRefusal(
 	});
 	const ws = parseWorkspace(row?.workspace);
 	if (!ws) return null;
-	if (!(await hasKept(db, id))) return null;
-	const { gone, unreachable } = await missingWorktrees(ws);
+	const { gone, unreachable } = await missingWorktrees(
+		ws,
+		await keptWorktrees(db, id),
+	);
 	if (!gone.length && !unreachable.length) return null;
 	if (unreachable.length)
 		return { gone: false, message: unreachableReason(unreachable) };

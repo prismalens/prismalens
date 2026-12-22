@@ -85,6 +85,7 @@ import {
 	inherited,
 	isGrouped,
 	jobRepos,
+	lastRootsOf,
 	type PickedRoot,
 	pickOne,
 	pickRoots,
@@ -480,7 +481,7 @@ export class ThreadsService {
 					await tx.repository.update({
 						where: { id: repositoryId },
 						data: {
-							lastRoots: JSON.stringify(input.roots.map((r) => r.memberId)),
+							lastRoots: lastRootsOf(opened.project, input.roots),
 						},
 					});
 

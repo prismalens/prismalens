@@ -55,7 +55,7 @@ export function ProjectRepositories({
 		},
 		remove: (memberId) => {
 			only();
-			remove.mutate({ id, memberId });
+			remove.mutate({ id, memberId, revision });
 		},
 		ignore: (memberId, ignored) => {
 			only();
@@ -120,6 +120,10 @@ export function RepositoryList({
 }) {
 	const short = shortPaths(members.map((m) => m.path));
 	const several = opensSeveral(members);
+	// Ignored ones stand last as the page opened: a row never moves from under the pointer.
+	const [last] = useState(
+		() => new Set(members.filter((m) => m.ignored).map((m) => m.id)),
+	);
 	return (
 		<SettingGroup
 			title="Repositories"
@@ -147,7 +151,7 @@ export function RepositoryList({
 			{members.length ? (
 				<Pool>
 					{[...members]
-						.sort((a, b) => Number(a.ignored) - Number(b.ignored))
+						.sort((a, b) => Number(last.has(a.id)) - Number(last.has(b.id)))
 						.map((m) => (
 							<RepositoryRow
 								key={m.id}
@@ -190,6 +194,7 @@ function RepositoryRow({
 }) {
 	const [open, setOpen] = useState(false);
 	const own = Object.keys(m.override).length;
+	const commands = own ? `Commands (${own} changed)` : "Commands";
 	return (
 		<Row
 			lead={<FolderGit2 className="size-4 text-text-3" aria-hidden />}
@@ -220,17 +225,18 @@ function RepositoryRow({
 							variant="text"
 							size="sm"
 							aria-expanded={open}
-							aria-label={`Commands for ${name}`}
+							aria-label={`${commands} for ${name}`}
 							onClick={() => setOpen(!open)}
 							data-testid="project-repository-commands"
 						>
-							{own ? `Commands (${own} own)` : "Commands"}
+							{commands}
 						</Button>
 					)}
 					{edit && m.missing && (
 						<BrowseButton
 							folderOnly
 							label="Locate"
+							ariaLabel={`Locate ${name}`}
 							disabled={edit.pending}
 							pending={edit.pending}
 							error={edit.locateError(m.id)}
@@ -268,7 +274,9 @@ function RepositoryRow({
 					)}
 				</>
 			}
-			below={open && <MemberSettingsRows data={settings} member={m} />}
+			below={
+				open && !m.ignored && <MemberSettingsRows data={settings} member={m} />
+			}
 			testId="project-repository"
 		/>
 	);

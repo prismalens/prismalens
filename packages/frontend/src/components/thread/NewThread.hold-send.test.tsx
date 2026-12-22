@@ -227,7 +227,7 @@ describe("NewThread holds Send while runBaseLoading is true (COMP1)", () => {
 });
 
 describe("NewThread on a project of many repositories", () => {
-	it("keeps the typed text when asked to choose, and Open all sends every repository", async () => {
+	it("keeps the typed text when asked to choose, and Open all sends it to every repository", async () => {
 		startThread.mockRejectedValueOnce(
 			Object.assign(new Error("Choose which repositories to open."), {
 				data: {
@@ -251,7 +251,6 @@ describe("NewThread on a project of many repositories", () => {
 		);
 		expect(openAll?.textContent).toBe("Open all 2");
 		await act(async () => openAll?.click());
-		await act(async () => sendBtn()?.click());
 		expect(
 			(startThread.mock.calls as unknown as [Record<string, unknown>][]).map(
 				([input]) => [input.text, input.roots],

@@ -363,7 +363,7 @@ model Investigation {
   agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
   agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)
   workspace         String? // JSON RunWorkspace (#747)
-  workspaceKeptAt   DateTime? // its worktrees were left on disk; cleared when PrismaLens removes one, so a missing folder here was deleted outside it
+  keptWorktrees     String? // JSON folders of its worktrees; PrismaLens takes out one it removes, so a missing one here was deleted outside it
   origin            String    @default("local")
   schemaVersion     Int       @default(1)
   createdAt         DateTime  @default(now())

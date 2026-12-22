@@ -1014,7 +1014,11 @@ describe("GoneDock", () => {
 			/>,
 		);
 		expect(container.textContent).toContain(
-			"Committed work comes back. Uncommitted changes in the deleted folder don't. New worktree: api from fix/cart at 0123456; web from commit 0123456; lib from 0123456, where this thread started; later commits were not found.",
+			"Later commits were not found in lib. Other committed work comes back. Uncommitted changes in the deleted folders don't. New worktrees: api from fix/cart at 0123456; web from commit 0123456; 1 more",
+		);
+		await press("gone-dock", "1 more");
+		expect(container.textContent).toContain(
+			"web from commit 0123456; lib from 0123456, where this thread started.",
 		);
 		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
 			"Continue in a new worktree",
@@ -1026,6 +1030,32 @@ describe("GoneDock", () => {
 		await press("gone-dock", "Stop");
 		expect(on.onStop).toHaveBeenCalledTimes(1);
 		expect(on.onCheck).not.toHaveBeenCalled();
+	});
+
+	it("promises no committed work back when only the starting commit was found", async () => {
+		await draw(
+			<GoneDock
+				roots={{ gone: [gone("lib", "start", null)], unreachable: [] }}
+				{...calls()}
+			/>,
+		);
+		expect(container.textContent).not.toContain("ommitted work comes back");
+		expect(container.textContent).toContain(
+			"Later commits were not found. Uncommitted changes in the deleted folder don't come back. New worktree: lib from 0123456, where this thread started.",
+		);
+	});
+
+	it("when its repositories can't be read, shows why and offers only Check again", async () => {
+		const on = calls();
+		await draw(<GoneDock error="Could not reach PrismaLens" {...on} />);
+		expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+			"Could not reach PrismaLens",
+		);
+		expect(actionsOf("gone-dock").map((b) => b.textContent)).toEqual([
+			"Check again",
+		]);
+		await press("gone-dock", "Check again");
+		expect(on.onCheck).toHaveBeenCalledTimes(1);
 	});
 
 	it.each([
@@ -1087,18 +1117,22 @@ describe("RepoFailedDock", () => {
 				roots={{ roots: [repo("m1", "api"), failed], canStartAgain: true }}
 				onTryAgain={onTryAgain}
 				onWithout={onWithout}
+				onCheck={vi.fn()}
 			/>,
 		);
 		expect(container.textContent).toContain("Couldn't open web");
 		expect(container.textContent).toContain("fatal: invalid reference");
 		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
 			"Try again",
-			"Start without web",
+			"Start without it",
 		]);
+		expect(
+			actionsOf("repo-failed-dock").map((b) => b.getAttribute("aria-label")),
+		).toEqual([null, "Start without it: web"]);
 		await press("repo-failed-dock", "Try again");
 		expect(onTryAgain).toHaveBeenCalledTimes(1);
 		expect(onWithout).not.toHaveBeenCalled();
-		await press("repo-failed-dock", "Start without web");
+		await press("repo-failed-dock", "Start without it");
 		expect(onWithout.mock.calls).toEqual([["m2"]]);
 	});
 
@@ -1114,11 +1148,29 @@ describe("RepoFailedDock", () => {
 				roots={{ roots, canStartAgain: true }}
 				onTryAgain={vi.fn()}
 				onWithout={vi.fn()}
+				onCheck={vi.fn()}
 			/>,
 		);
 		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
 			"Try again",
 		]);
+	});
+
+	it("when its repositories can't be read, offers Check again", async () => {
+		const onCheck = vi.fn();
+		await draw(
+			<RepoFailedDock
+				error="Could not reach PrismaLens"
+				onTryAgain={vi.fn()}
+				onWithout={vi.fn()}
+				onCheck={onCheck}
+			/>,
+		);
+		expect(actionsOf("repo-failed-dock").map((b) => b.textContent)).toEqual([
+			"Check again",
+		]);
+		await press("repo-failed-dock", "Check again");
+		expect(onCheck).toHaveBeenCalledTimes(1);
 	});
 
 	it("offers no actions when the thread cannot start again", async () => {
@@ -1127,6 +1179,7 @@ describe("RepoFailedDock", () => {
 				roots={{ roots: [repo("m1", "api"), failed], canStartAgain: false }}
 				onTryAgain={vi.fn()}
 				onWithout={vi.fn()}
+				onCheck={vi.fn()}
 			/>,
 		);
 		expect(container.textContent).toContain("Couldn't open web");

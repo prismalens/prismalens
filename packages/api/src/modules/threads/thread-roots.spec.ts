@@ -4,7 +4,7 @@
 /** Which repositories a thread opens, and what its job keeps of that choice. */
 import { InvestigationJobDataSchema } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { jobRepos, pickRoots, RootChoiceError, type RootsProject } from "./thread-roots.js";
+import { jobRepos, lastRootsOf, pickRoots, RootChoiceError, type RootsProject } from "./thread-roots.js";
 
 const member = (n: number, over: Record<string, unknown> = {}) => ({
 	id: `m${n}`,
@@ -44,13 +44,27 @@ describe("pickRoots", () => {
 		expect(pickRoots(project(8)).map((r) => r.name)).toEqual(names(8));
 		const error = thrown(() => pickRoots(project(9))) as RootChoiceError;
 		expect(error).toBeInstanceOf(RootChoiceError);
-		expect(error.message).toBe("This project has 9 repositories. Choose which to open.");
+		expect(error.message).toBe("This project has 9 repositories. Open all of them, or ignore some in the project.");
 		expect(error.choose).toEqual(names(9).map((name, i) => ({ memberId: `m${i + 1}`, name })));
 	});
 
 	it("an earlier selection never grows by itself, and keeps its order", () => {
 		expect(pickRoots(project(3, {}, ["m2", "m1"])).map((r) => r.memberId)).toEqual(["m2", "m1"]);
 		expect(pickRoots(project(12, {}, ["m2"])).map((r) => r.memberId)).toEqual(["m2"]);
+	});
+
+	it("after every repository was opened, a new thread opens the ones added since", () => {
+		const all = lastRootsOf(project(9), names(9).map((_, i) => ({ memberId: `m${i + 1}` })));
+		expect(pickRoots({ ...project(10), lastRoots: all }).map((r) => r.name)).toEqual(names(10));
+	});
+
+	it("a repository missing at the time does not turn all of them into a selection", () => {
+		const all = lastRootsOf(project(3, { 2: { missingAt: new Date(0) } }), [{ memberId: "m1" }, { memberId: "m3" }]);
+		expect(pickRoots({ ...project(3), lastRoots: all }).map((r) => r.memberId)).toEqual(["m1", "m2", "m3"]);
+	});
+
+	it("a part of the repositories is remembered as that selection", () => {
+		expect(lastRootsOf(project(3), [{ memberId: "m3" }, { memberId: "m1" }])).toBe('["m3","m1"]');
 	});
 
 	it("a missing repository is skipped with a reason, not dropped", () => {

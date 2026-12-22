@@ -687,6 +687,29 @@ describe("SchedulesService (#979)", () => {
 			}
 		});
 
+		it("a schedule paused for a moved repository resumes once that repository is located, and saves where it is now", async () => {
+			const p = await grouped(["a", "b"]);
+			try {
+				const s = await made(p.id);
+				const [, b] = p.members;
+				const moved = join(p.top, "moved");
+				renameSync(b?.path as string, moved);
+				await scheduler().setEnabled(s.id, false, null);
+				await expect(scheduler().setEnabled(s.id, true, null)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+				await prisma.repository.update({
+					where: { id: p.id },
+					data: {
+						members: { update: { where: { id: b?.id }, data: { path: moved, gitDir: join(moved, ".git") } } },
+					},
+				});
+				expect((await scheduler().setEnabled(s.id, true, null)).enabled).toBe(true);
+				const now = await prisma.scheduleRoot.findMany({ where: { scheduleId: s.id }, orderBy: { position: "asc" } });
+				expect(now.map((r) => r.path)).toEqual([p.members[0]?.path, moved]);
+			} finally {
+				rmSync(p.top, { recursive: true, force: true });
+			}
+		});
+
 		it.each([
 			["marked missing by a scan", true],
 			["deleted from disk, no scan since", false],

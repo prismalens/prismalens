@@ -639,6 +639,7 @@ export function BrowseButton({
 	folderOnly = false,
 	disabled = false,
 	label = "Browse",
+	ariaLabel,
 	testId = "browse-folder",
 	pending = false,
 	error = null,
@@ -648,6 +649,8 @@ export function BrowseButton({
 	folderOnly?: boolean;
 	disabled?: boolean;
 	label?: string;
+	/** Names what it is for, where several stand on one page; starts with `label`. */
+	ariaLabel?: string;
 	testId?: string;
 	pending?: boolean;
 	error?: string | null;
@@ -658,6 +661,7 @@ export function BrowseButton({
 			<Button
 				type="button"
 				variant="secondary"
+				aria-label={ariaLabel}
 				disabled={disabled}
 				onClick={() => setOpen(true)}
 				data-testid={testId}

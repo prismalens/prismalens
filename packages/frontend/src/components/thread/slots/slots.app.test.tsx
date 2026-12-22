@@ -10,6 +10,18 @@ import { useAppSlots } from "./slots.app";
 
 const resume = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const idle = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const roots = vi.hoisted(() => ({
+	data: undefined,
+	error: null as Error | null,
+	isFetching: false,
+	refetch: vi.fn(),
+}));
+const startAgain = vi.hoisted(() => ({
+	mutate: vi.fn(),
+	reset: vi.fn(),
+	isPending: false,
+	error: null as Error | null,
+}));
 const choice = vi.hoisted(() => ({
 	harnesses: [] as unknown[],
 	instances: [] as unknown[],
@@ -21,7 +33,7 @@ const investigation = vi.hoisted(() => ({
 		agentInstance: null as string | null,
 		model: null,
 		status: "failed",
-		endReason: null,
+		endReason: null as string | null,
 		error: null,
 		session: undefined,
 		cut: { turnId: "turn-7", cause: "provider" } as Record<string, unknown>,
@@ -38,8 +50,8 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useResumeInvestigation: () => resume,
 }));
 vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
-	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
-	useThreadRootActions: () => ({}),
+	useThreadRoots: () => roots,
+	useThreadRootActions: () => ({ startAgain }),
 }));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
@@ -95,10 +107,11 @@ function Page({ threadId = "inv-1" }: { threadId?: string }) {
 		live: false,
 		asks: [],
 	});
-	const dock = slots.dock?.find((d) => d?.id === "interrupted");
+	const dock = (id: string) => slots.dock?.find((d) => d?.id === id)?.node;
 	return (
 		<>
-			{dock?.node}
+			{dock("interrupted")}
+			{dock("repositories")}
 			<OpenToasts />
 		</>
 	);
@@ -154,6 +167,24 @@ afterEach(async () => {
 	probe.remove();
 	toastStore({ title: "reset" }).dismiss();
 	vi.useRealTimers();
+});
+
+describe("the repositories dock, wired in useAppSlots", () => {
+	it("Check again clears an earlier action's error and reads the repositories again", async () => {
+		investigation.data.endReason = "repo_failed";
+		startAgain.error = new Error("This thread already started again.");
+		try {
+			await act(async () => root.render(<Page threadId="inv-2" />));
+			await click(
+				container.querySelector('[data-testid="repo-failed-dock-check"]'),
+			);
+			expect(startAgain.reset).toHaveBeenCalledTimes(1);
+			expect(roots.refetch).toHaveBeenCalledTimes(1);
+		} finally {
+			investigation.data.endReason = null;
+			startAgain.error = null;
+		}
+	});
 });
 
 describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () => {

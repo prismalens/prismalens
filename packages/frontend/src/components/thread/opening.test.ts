@@ -33,6 +33,30 @@ describe("openingLine", () => {
 		);
 	});
 
+	it("past 4 repositories names only the ones not ready", () => {
+		expect(
+			openingLine([
+				...["a", "b", "c", "d"].map((n) => root(n, { state: "open" })),
+				root("web", { state: "opening" }),
+				root("lib", { state: "waiting" }),
+			]),
+		).toBe(
+			"Opening repositories, 4 of 6 ready: web opening, lib waiting",
+		);
+	});
+
+	it("past 4 repositories left, counts the rest", () => {
+		expect(
+			openingLine(
+				["a", "b", "c", "d", "e", "f"].map((n) =>
+					root(n, { state: "waiting" }),
+				),
+			),
+		).toBe(
+			"Opening repositories, 0 of 6 ready: a waiting, b waiting, c waiting, d waiting, 2 more",
+		);
+	});
+
 	it.each([
 		["none", []],
 		["one", [root("api", { state: "opening" })]],
@@ -54,6 +78,16 @@ describe("notOpenedLine", () => {
 				root("lib", { skipped: "left out" }),
 			]),
 		).toBe("Not opened: web (not a Git repository), lib (left out)");
+	});
+
+	it("says a shared reason once", () => {
+		expect(
+			notOpenedLine([
+				root("web", { skipped: "too many" }),
+				root("lib", { skipped: "gone" }),
+				root("docs", { skipped: "too many" }),
+			]),
+		).toBe("Not opened: web, docs (too many), lib (gone)");
 	});
 
 	it("is null when nothing was skipped", () => {

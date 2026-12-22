@@ -72,6 +72,12 @@ const NO_SOURCE: RunWorkspaceSource = {
 };
 let source: RunWorkspaceSource = NO_SOURCE;
 
+/** The folders in a thread's `keptWorktrees`. */
+export function readKept(json: string | null | undefined): string[] {
+	const dirs: unknown = JSON.parse(json ?? "[]");
+	return Array.isArray(dirs) ? dirs.filter((d) => typeof d === "string") : [];
+}
+
 export const removalsStored = (): Promise<void> =>
 	source.settled?.() ?? Promise.resolve();
 

@@ -8,6 +8,7 @@ import type {
 	RunBase,
 	ThreadStartSubject,
 } from "@prismalens/contracts";
+import { THREAD_ROOTS_MAX } from "@prismalens/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	type ReactNode,
@@ -202,8 +203,10 @@ export function NewThread({
 	const [choose, setChoose] = useState<{
 		projectId?: string;
 		roots: { memberId: string }[];
-		all: boolean;
 	} | null>(null);
+	const sendNow = useRef<(() => Promise<void>) | null>(null);
+	// Only for the send Open all makes: a later one asks the server again, so no stale list is kept.
+	const openAll = useRef(false);
 	const many = choose?.projectId === projectId ? choose : null;
 	const fork = useForkThread();
 	// Each `void navigate` is not awaited: the box clears its kept draft when onSend settles,
@@ -323,7 +326,7 @@ export function NewThread({
 						...(workspace ? {} : { rememberWorkIn: false }),
 					}
 				: {}),
-			...(many?.all ? { roots: many.roots } : {}),
+			...(many && openAll.current ? { roots: many.roots } : {}),
 			...run,
 		};
 		// A draft can autosave between Cancel and retry even though the message didn't change.
@@ -389,7 +392,6 @@ export function NewThread({
 			if (visit.current === from && data?.chooseRoots)
 				setChoose({
 					projectId,
-					all: false,
 					roots: data.chooseRoots.map(({ memberId }) => ({ memberId })),
 				});
 			if (visit.current === from && data?.failure === "not-ready")
@@ -413,6 +415,7 @@ export function NewThread({
 			holdSend={reserveWorkspace || !!harness?.replacementNotice}
 			usageRing
 			lean={lean}
+			sendRef={sendNow}
 			onSend={onSend}
 			onText={onText}
 			scope={scope}
@@ -452,21 +455,21 @@ export function NewThread({
 					</Button>
 				) : many && projectId ? (
 					<div className="flex flex-wrap items-center gap-2 px-3 text-meta text-text-2">
-						{many.all ? (
-							<span role="status">
-								Opens all {many.roots.length} repositories. Send again.
-							</span>
-						) : (
-							<Button
-								type="button"
-								variant="text"
-								size="sm"
-								onClick={() => setChoose({ ...many, all: true })}
-								data-testid="composer-open-all"
-							>
-								Open all {many.roots.length}
-							</Button>
-						)}
+						<Button
+							type="button"
+							variant="text"
+							size="sm"
+							onClick={async () => {
+								openAll.current = true;
+								await sendNow.current?.();
+								openAll.current = false;
+							}}
+							data-testid="composer-open-all"
+						>
+							{many.roots.length > THREAD_ROOTS_MAX
+								? `Open ${THREAD_ROOTS_MAX} of ${many.roots.length}`
+								: `Open all ${many.roots.length}`}
+						</Button>
 						<Button
 							type="button"
 							variant="text"

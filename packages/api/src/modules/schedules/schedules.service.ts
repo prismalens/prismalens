@@ -915,7 +915,8 @@ export class SchedulesService
 			const frozen = enabled ? await this.freeze(this.prisma, s, true) : null;
 			if (frozen?.folder)
 				throw new ScheduleError("BAD_REQUEST", FOLDER_REFUSED);
-			if (enabled && (await this.folderMoved(s)))
+			// Resuming saves the roots as they are now, so those are the ones that must be there.
+			if (enabled && (await this.folderMoved(s, frozen?.roots ?? [])))
 				throw new ScheduleError("BAD_REQUEST", FOLDER_MOVED);
 			const row = await this.prisma.$transaction(async (tx) => {
 				await tx.schedule.update({
@@ -1015,6 +1016,7 @@ export class SchedulesService
 	 */
 	private async folderMoved(
 		s: Pick<Row, "id" | "repositoryId">,
+		now?: readonly Pick<PickedRoot, "path" | "memberId">[],
 	): Promise<boolean> {
 		if (!s.repositoryId) return false;
 		const repo = await this.prisma.repository.findUnique({
@@ -1026,10 +1028,12 @@ export class SchedulesService
 			},
 		});
 		if (repo?.sourceKind !== "folder") return false;
-		const roots = await this.prisma.scheduleRoot.findMany({
-			where: { scheduleId: s.id },
-			select: { path: true, memberId: true },
-		});
+		const roots =
+			now ??
+			(await this.prisma.scheduleRoot.findMany({
+				where: { scheduleId: s.id },
+				select: { path: true, memberId: true },
+			}));
 		// One already known to be gone is in the hash, so a schedule saved without it still runs.
 		const known = new Set(
 			repo.members.filter((m) => m.missingAt).map((m) => m.id),

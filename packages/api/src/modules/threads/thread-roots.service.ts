@@ -21,6 +21,7 @@ import {
 } from "../../infrastructure/dispatch/message-origin.js";
 import { rootProgress } from "../../infrastructure/dispatch/root-progress.js";
 import {
+	keptWorktrees,
 	parseWorkspace,
 	takeLeases,
 } from "../../infrastructure/dispatch/thread-worktrees.js";
@@ -69,7 +70,7 @@ export class ThreadRootsService {
 		const ws =
 			row.endReason === "folder_gone" ? parseWorkspace(row.workspace) : null;
 		const { gone, unreachable } = ws
-			? await missingWorktrees(ws)
+			? await missingWorktrees(ws, await keptWorktrees(this.prisma, id))
 			: { gone: [], unreachable: [] };
 		return {
 			roots: row.roots.map((r) => ({
@@ -103,6 +104,12 @@ export class ThreadRootsService {
 					throw new ORPCError("BAD_REQUEST", {
 						message: "That repository is not in this thread.",
 					});
+			// A dock left open in another tab may name one that has opened since.
+			const fixed = row.roots.find((r) => out.has(r.memberId) && !r.failure);
+			if (fixed)
+				throw conflict(
+					`${fixed.name} is not what stopped the last start. Look at this thread again.`,
+				);
 			const job = await this.prisma.job.findUnique({
 				where: { investigationId: id },
 				select: { payload: true },
@@ -184,7 +191,10 @@ export class ThreadRootsService {
 		const ws = parseWorkspace(row.workspace);
 		if (row.endReason !== "folder_gone" || !ws)
 			throw conflict("This thread's folder is not missing.");
-		const { gone, unreachable } = await missingWorktrees(ws);
+		const { gone, unreachable } = await missingWorktrees(
+			ws,
+			await keptWorktrees(this.prisma, id),
+		);
 		if (unreachable.length) throw conflict(unreachableReason(unreachable));
 		if (!gone.length) {
 			await this.settle(id, "completed");

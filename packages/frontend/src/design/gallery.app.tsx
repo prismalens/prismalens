@@ -55,6 +55,17 @@ const goneDocks: [string, Pick<ThreadRoots, "gone" | "unreachable">][] = [
 		},
 	],
 	[
+		"Several deleted, one without its later commits",
+		{
+			gone: [
+				goneRepo,
+				{ ...goneRepo, name: "web" },
+				{ ...goneRepo, name: "lib", from: "start", branch: null },
+			],
+			unreachable: [],
+		},
+	],
+	[
 		"Its worktree is on a drive that does not answer",
 		{ gone: [], unreachable: ["D:/worktrees/3f2a/api"] },
 	],
@@ -524,6 +535,7 @@ export const appGallery: GallerySection[] = [
 						}}
 						onTryAgain={noop}
 						onWithout={noop}
+						onCheck={noop}
 					/>
 				</div>
 				<div className="flex flex-col gap-1">

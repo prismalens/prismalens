@@ -470,6 +470,7 @@ async function runJobInternal(
 			contextPack,
 		);
 		const checkout = await resolveWorkspace(data, ports, io.signal);
+		await keepWorktrees(ports, data.threadId, checkout);
 		const workspace = {
 			...checkout,
 			toolsServer: newGatewayServerName(),
@@ -1010,10 +1011,12 @@ async function runFollowUp(
 			? newer
 			: null;
 		// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
-		const lost =
-			!resume.recreate && (await ports.hasKeptWorktrees?.(id))
-				? await missingWorktrees(recorded)
-				: null;
+		const lost = resume.recreate
+			? null
+			: await missingWorktrees(
+					recorded,
+					(await ports.keptWorktrees?.(id)) ?? [],
+				);
 		if (lost && (lost.unreachable.length || lost.gone.length))
 			throw lost.unreachable.length
 				? new Error(unreachableReason(lost.unreachable))
@@ -1035,6 +1038,7 @@ async function runFollowUp(
 			toolsServer: newGatewayServerName(),
 			...(recorded.compare ? { compare: recorded.compare } : {}),
 		};
+		await keepWorktrees(ports, id, workspace);
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
 		const context = await assembleInvestigationContext(incident, data);
@@ -3422,7 +3426,7 @@ function keepReceipt(runDir: string, pid: number | undefined): void {
  */
 export async function settleRun(
 	ports: Partial<
-		Pick<RunPorts, "releaseLease" | "findInvestigation" | "worktreesKept">
+		Pick<RunPorts, "releaseLease" | "findInvestigation" | "keptWorktrees">
 	>,
 	runId: string,
 	keepWorkspace: boolean,
@@ -3431,28 +3435,47 @@ export async function settleRun(
 		dropReceipt(runId, true);
 		return null;
 	}
-	const ws = ports.worktreesKept && (await recordedWorkspace(ports, runId));
 	// Looked at before PrismaLens's own release, which may remove one by its rule.
-	const before = ws ? await missingWorktrees(ws) : null;
+	const gone = await deletedWorktrees(ports, runId);
 	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.
 	void recordLeftovers(runDirFor(runId)).catch(() => {
 		recordRunWarning();
 		logger.warn(RUN_WARNING);
 	});
 	await clearRunWorkspace(runId);
-	if (ws?.repos.length && before && !before.gone.length) {
-		const after = await missingWorktrees(ws);
-		if (
-			(ws.layout === "single" || ws.layout === "multi") &&
-			!after.gone.length &&
-			!after.unreachable.length
-		)
-			await ports
-				.worktreesKept?.(runId)
-				.catch((e) => logger.warn("Could not record the kept worktrees", e));
-	}
 	dropReceipt(runId, !(await freeLease(ports, runId)));
-	return before?.gone.length ? goneReason(before.gone) : null;
+	return gone.length ? goneReason(gone) : null;
+}
+
+/** The thread's worktrees deleted outside PrismaLens; a read that failed never holds up the settle. */
+async function deletedWorktrees(
+	ports: Partial<Pick<RunPorts, "findInvestigation" | "keptWorktrees">>,
+	runId: string,
+): Promise<RunWorkspaceRepo[]> {
+	try {
+		const ws = ports.keptWorktrees && (await recordedWorkspace(ports, runId));
+		if (!ws) return [];
+		const kept = (await ports.keptWorktrees?.(runId)) ?? [];
+		return (await missingWorktrees(ws, kept)).gone;
+	} catch (e) {
+		logger.warn("Could not look for the thread's worktrees", e);
+		return [];
+	}
+}
+
+/** Every worktree of an open thread is on disk now: one missing later was deleted outside PrismaLens. */
+async function keepWorktrees(
+	ports: RunPorts,
+	id: string,
+	ws: Workspace,
+): Promise<void> {
+	if (ws.layout !== "single" && ws.layout !== "multi") return;
+	await ports
+		.worktreesKept?.(
+			id,
+			ws.repos.map((r) => r.dir),
+		)
+		.catch((e) => logger.warn("Could not record the thread's worktrees", e));
 }
 
 async function recordedWorkspace(

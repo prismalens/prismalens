@@ -9,6 +9,7 @@ import type {
 import { interruptedAt, interruptedLabel } from "@prismalens/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { actionById } from "@/components/kit/registry";
 import { Status } from "@/components/kit/Status";
 import { Strip, StripAction } from "@/components/kit/Strip";
@@ -388,7 +389,37 @@ const startsAt = (g: ThreadRoots["gone"][number]) =>
 		? `${g.name} from ${g.branch} at ${shortHead(g.head)}`
 		: g.from === "commit"
 			? `${g.name} from commit ${shortHead(g.head)}`
-			: `${g.name} from ${shortHead(g.head)}, where this thread started; later commits were not found`;
+			: `${g.name} from ${shortHead(g.head)}, where this thread started`;
+
+/** This many are named at once; the rest wait behind a count. */
+const NAMED_MAX = 2;
+
+/** What a new worktree holds, saying first what it can't. */
+function whatComesBack(gone: ThreadRoots["gone"]): string {
+	const lost = gone.filter((g) => g.from === "start");
+	const folders = gone.length > 1 ? "folders" : "folder";
+	if (lost.length === gone.length)
+		return `Later commits were not found. Uncommitted changes in the deleted ${folders} don't come back.`;
+	const back = `committed work comes back. Uncommitted changes in the deleted ${folders} don't.`;
+	return lost.length
+		? `Later commits were not found in ${lost.map((g) => g.name).join(", ")}. Other ${back}`
+		: `C${back.slice(1)}`;
+}
+
+function CheckAgain({
+	dock,
+	...rest
+}: {
+	dock: string;
+	disabled: boolean;
+	onClick: () => void;
+}) {
+	return (
+		<StripAction {...rest} testId={`${dock}-check`}>
+			Check again
+		</StripAction>
+	);
+}
 
 /**
  * The thread's worktree was deleted outside PrismaLens. A drive that does not answer offers no
@@ -413,6 +444,10 @@ export function GoneDock({
 	const cause = stopCause("folder_gone");
 	const away = !!roots?.unreachable.length;
 	const back = !!roots && !away && !roots.gone.length;
+	const [all, setAll] = useState(false);
+	const gone = roots?.gone ?? [];
+	const named = all ? gone : gone.slice(0, NAMED_MAX);
+	const more = gone.length - named.length;
 	return (
 		<div className="contents" data-testid="gone-dock">
 			<Strip
@@ -429,28 +464,51 @@ export function GoneDock({
 						<span className="text-danger" role="alert">
 							{error}
 						</span>
-					) : !roots ? null : away ? (
+					) : !roots ? (
+						"Checking…"
+					) : away ? (
 						"Reconnect the drive, then check again."
 					) : back ? (
 						"It is back. Continue to use it again."
 					) : (
 						<span className="[overflow-wrap:anywhere]">
-							Committed work comes back. Uncommitted changes in the deleted
-							folder don't. New worktree: {roots.gone.map(startsAt).join("; ")}.
+							{whatComesBack(gone)} New worktree{gone.length > 1 && "s"}:{" "}
+							{named.map(startsAt).join("; ")}
+							{more ? (
+								<>
+									{"; "}
+									<button
+										type="button"
+										className="underline underline-offset-2 hover:text-text-1"
+										onClick={() => setAll(true)}
+										data-testid="gone-dock-more"
+									>
+										{more} more
+									</button>
+								</>
+							) : (
+								"."
+							)}
 						</span>
 					)
 				}
 				actions={
-					roots && (
+					!roots ? (
+						error && (
+							<CheckAgain
+								dock="gone-dock"
+								disabled={pending}
+								onClick={onCheck}
+							/>
+						)
+					) : (
 						<>
 							{away ? (
-								<StripAction
+								<CheckAgain
+									dock="gone-dock"
 									disabled={pending}
 									onClick={onCheck}
-									testId="gone-dock-check"
-								>
-									Check again
-								</StripAction>
+								/>
 							) : (
 								<StripAction
 									disabled={pending}
@@ -480,12 +538,14 @@ export function RepoFailedDock({
 	roots,
 	onTryAgain,
 	onWithout,
+	onCheck,
 	pending = false,
 	error,
 }: {
 	roots?: Pick<ThreadRoots, "roots" | "canStartAgain">;
 	onTryAgain: () => void;
 	onWithout: (memberId: string) => void;
+	onCheck: () => void;
 	pending?: boolean;
 	error?: string | null;
 }) {
@@ -505,34 +565,44 @@ export function RepoFailedDock({
 							{error}
 						</span>
 					) : (
-						failed?.failure && (
+						(failed?.failure && (
 							<span className="line-clamp-2 [overflow-wrap:anywhere]">
 								{failed.failure}
 							</span>
-						)
+						)) ||
+						(!roots && "Checking…")
 					)
 				}
 				actions={
-					roots?.canStartAgain && (
-						<>
-							<StripAction
-								disabled={pending}
-								onClick={onTryAgain}
-								testId="repo-failed-dock-again"
-							>
-								Try again
-							</StripAction>
-							{failed && others && (
-								<StripAction
+					!roots
+						? error && (
+								<CheckAgain
+									dock="repo-failed-dock"
 									disabled={pending}
-									onClick={() => onWithout(failed.memberId)}
-									testId="repo-failed-dock-without"
-								>
-									Start without {failed.name}
-								</StripAction>
-							)}
-						</>
-					)
+									onClick={onCheck}
+								/>
+							)
+						: roots.canStartAgain && (
+								<>
+									<StripAction
+										disabled={pending}
+										onClick={onTryAgain}
+										testId="repo-failed-dock-again"
+									>
+										Try again
+									</StripAction>
+									{failed && others && (
+										<StripAction
+											disabled={pending}
+											onClick={() => onWithout(failed.memberId)}
+											testId="repo-failed-dock-without"
+											aria-label={`Start without it: ${failed.name}`}
+										>
+											Start without it
+										</StripAction>
+									)}
+								</>
+							)
 				}
 			/>
 		</div>

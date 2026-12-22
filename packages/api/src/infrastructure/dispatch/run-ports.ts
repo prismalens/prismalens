@@ -82,10 +82,10 @@ export interface RunPorts {
 		id: string,
 		failed: { memberId: string; reason: string } | null,
 	): Promise<void>;
-	/** The thread's worktrees were left on disk, so one missing later was deleted outside PrismaLens. */
-	worktreesKept?(id: string): Promise<void>;
-	/** Whether {@link worktreesKept} still holds: PrismaLens removed none of them since. */
-	hasKeptWorktrees?(id: string): Promise<boolean>;
+	/** The thread's worktrees are on disk now, so one missing later was deleted outside PrismaLens. */
+	worktreesKept?(id: string, dirs: readonly string[]): Promise<void>;
+	/** Those of {@link worktreesKept} that PrismaLens has not removed itself since. */
+	keptWorktrees?(id: string): Promise<string[]>;
 	/** An ended thread's worktree is gone: it reads Blocked until the person continues or stops. */
 	worktreeGone?(id: string, reason: string): Promise<void>;
 	findInvestigation(id: string): Promise<{

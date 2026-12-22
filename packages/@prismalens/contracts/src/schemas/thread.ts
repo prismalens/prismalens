@@ -38,7 +38,7 @@ import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
 import { ThreadStatusInfoSchema } from "./thread-status.js";
-import { STARTED_BY_VIAS } from "./thread-tree-values.js";
+import { STARTED_BY_VIAS, THREAD_ROOTS_MAX } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
 
 export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
@@ -50,8 +50,6 @@ export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadStartSubject = z.infer<typeof ThreadStartSubjectSchema>;
 
-/** At most this many repositories open in one thread. */
-export const THREAD_ROOTS_MAX = 32;
 /** A project with more repositories than this opens none by itself the first time. */
 export const FIRST_ROOTS_MAX = 8;
 

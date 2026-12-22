@@ -107,6 +107,8 @@ export function useProjectMembers() {
 		remove: useMutation({
 			...orpc.projectSettings.removeMember.mutationOptions(),
 			onSuccess,
+			onError: (_e, { id }) =>
+				void queryClient.invalidateQueries({ queryKey: keyOf(id) }),
 		}),
 	};
 }

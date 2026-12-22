@@ -4,7 +4,7 @@
 /** Threads on a plain project of two repositories, through the API with real git and the fake agent. */
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_RUN_WORKSPACE_SETTINGS, type ThreadRoots } from "@prismalens/contracts";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -238,6 +238,14 @@ describe("starting a thread again", () => {
 		expect(jobs.map((j) => j.status)).toEqual(["pending"]);
 	});
 
+	it("startAgain without a repository that did not stop the last start is refused, and nothing starts.", async () => {
+		const { p, id } = await failedStart("stale");
+		const refused = await startAgain(id, [p.a.id]);
+		expect(refused.status).toBe(409);
+		expect(refused.body.message).toBe("a is not what stopped the last start. Look at this thread again.");
+		expect((await row(id)).endReason).toBe("repo_failed");
+	});
+
 	it("startAgain without a repository marks it skipped, leaves it out of the job, lists it, and keeps the first message.", async () => {
 		const { p, id } = await failedStart("without");
 		await (await loop()).stop();
@@ -309,7 +317,39 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		expect(existsSync(join(t.b, "lost.txt"))).toBe(false);
 	});
 
-	it("A worktree on a root that does not exist is unreachable, never gone, and continueInNew refuses it.", async () => {
+	it("one repository PrismaLens cleaned up does not hide another deleted outside it.", async () => {
+		const settings = (retention: string) =>
+			pl.api("/settings/run-workspace", {
+				method: "PUT",
+				body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: retention } },
+			});
+		await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		const t = await workedThread("cleaned");
+		git(t.a, "commit", "-q", "--allow-empty", "-m", "later");
+		const head = git(t.a, "rev-parse", "HEAD");
+		writeFileSync(join(t.a, "draft.txt"), "uncommitted");
+		await settings("remove-unless-changed");
+		try {
+			await followUp(t.id);
+			await eventually(
+				async () => ({ status: (await row(t.id)).status, b: existsSync(t.b) }),
+				(now) => now.status === "completed" && !now.b,
+				"the clean worktree to be removed",
+				40_000,
+			);
+			expect(existsSync(t.a)).toBe(true);
+			rmSync(t.a, { recursive: true, force: true });
+
+			await followUp(t.id);
+			expect((await row(t.id)).endReason).toBe("folder_gone");
+			const read = await pl.api<ThreadRoots>(`/threads/${t.id}/roots`);
+			expect(read.gone.map((g) => [g.name, g.from, g.head])).toEqual([["a", "commit", head]]);
+		} finally {
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+
+	it("A worktree PrismaLens can't reach is never gone, and continueInNew refuses it.", async () => {
 		const drive = join(pl.workspace, "drive");
 		const t = await workedThread("unplugged", { location: drive });
 		const { worktreeState } = await import("../../infrastructure/dispatch/worktree-gone.js");
@@ -319,22 +359,27 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		await followUp(t.id);
 		expect((await row(t.id)).endReason).toBe("folder_gone");
 
-		renameSync(drive, `${drive}-unplugged`);
-		try {
-			expect(await worktreeState(t.a, [drive])).toBe("unreachable");
-			expect(await worktreeState(t.b, [drive])).toBe("unreachable");
-			const read = await pl.api<ThreadRoots>(`/threads/${t.id}/roots`);
-			expect({ gone: read.gone, unreachable: read.unreachable }).toEqual({ gone: [], unreachable: [t.a, t.b] });
-			const refused = await continueInNew(t.id);
-			expect(refused.status).toBe(409);
-			expect(refused.body.message).toBe(
-				`PrismaLens can't reach ${t.a}, ${t.b} now. Reconnect the drive, then send again.`,
-			);
-			expect((await row(t.id)).endReason).toBe("folder_gone");
-			expect(existsSync(drive)).toBe(false);
-		} finally {
-			renameSync(`${drive}-unplugged`, drive);
-		}
+		// A location nobody set up here stands in for a drive that is not plugged in.
+		const away = (dir: string) => dir.replace(drive, join(pl.workspace, "unplugged-drive"));
+		const prisma = await pl.prisma();
+		const saved = await row(t.id);
+		const moved = (json: string | null) =>
+			JSON.stringify(JSON.parse(json as string), (_k, v) => (typeof v === "string" ? away(v) : v));
+		await prisma.investigation.update({
+			where: { id: t.id },
+			data: { workspace: moved(saved.workspace), keptWorktrees: moved(saved.keptWorktrees) },
+		});
+		const read = await pl.api<ThreadRoots>(`/threads/${t.id}/roots`);
+		expect({ gone: read.gone, unreachable: read.unreachable }).toEqual({
+			gone: [],
+			unreachable: [away(t.a), away(t.b)],
+		});
+		const refused = await continueInNew(t.id);
+		expect(refused.status).toBe(409);
+		expect(refused.body.message).toBe(
+			`PrismaLens can't reach ${away(t.a)}, ${away(t.b)} now. Reconnect the drive, then send again.`,
+		);
+		expect((await row(t.id)).endReason).toBe("folder_gone");
 	});
 });
 
