@@ -741,8 +741,15 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.investigation.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: { plain: true } } },
+			select: { deleteAt: true, repository: { select: { plain: true } } },
 		});
+		// A thread it started now would outlive it, and lose the root its schedule is told by.
+		if (project?.deleteAt)
+			return fail(
+				"run_ended",
+				"The user deleted this thread.",
+				"Stop starting threads.",
+			);
 		if (project?.repository?.plain)
 			return fail(
 				"invalid_input",

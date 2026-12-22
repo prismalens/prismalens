@@ -23,6 +23,7 @@ import { LinksService } from "./links.service.js";
 import { PrFeedService } from "./pr-feed.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { RewindService } from "./rewind.service.js";
+import { ThreadBatchService } from "./thread-batch.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 import { ThreadMenuService } from "./thread-menu.service.js";
@@ -54,6 +55,7 @@ export class ThreadsController {
 		@Optional() private readonly fixes?: FixThreadsService,
 		@Optional() private readonly rewinds?: RewindService,
 		@Optional() private readonly gitActions?: GitActionsService,
+		@Optional() private readonly batches?: ThreadBatchService,
 	) {}
 
 	private need<T>(service: T | undefined): T {
@@ -240,6 +242,26 @@ export class ThreadsController {
 					...(input.stopRunning ? { stopRunning: true } : {}),
 					operate: canOperate(context.request),
 				}),
+			),
+
+			// POST /threads/batch/* - One action on many threads, counted first (#1334 L16)
+			countBatch: implement(threadsContract.countBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).count(input);
+				},
+			),
+			applyBatch: implement(threadsContract.applyBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).apply(input.batchId);
+				},
+			),
+			undoBatch: implement(threadsContract.undoBatch).handler(
+				({ input, context }) => {
+					requireOperate(context.request);
+					return this.need(this.batches).undo(input.batchId);
+				},
 			),
 
 			// POST /threads/:id/promote - Show an agent-started thread in my threads (#1334 L8)

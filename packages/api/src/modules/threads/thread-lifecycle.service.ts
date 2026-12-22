@@ -402,7 +402,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
  * Per directory the thread worked in: removed when clean and pushed, kept with why
  * otherwise. The user's own checkout is never touched; only its lease is released.
  */
-async function worktreeVerdicts(row: {
+export async function worktreeVerdicts(row: {
 	id: string;
 	workspace: string | null;
 }): Promise<WorktreeVerdict[]> {
@@ -419,6 +419,7 @@ async function worktreeVerdicts(row: {
 				dir,
 				action: "keep",
 				reason: "Your own folder: left as it is",
+				own: true,
 			});
 			continue;
 		}

@@ -36,6 +36,10 @@ export function removeAllAttachmentFiles(): void {
 	rmSync(attachmentsDir(), { recursive: true, force: true });
 }
 
+export function removeAttachmentFiles(ids: readonly string[]): void {
+	for (const id of ids) rmSync(join(attachmentsDir(), id), { force: true });
+}
+
 /**
  * The type the bytes are, never the type the client sent: an image must carry a
  * supported image's magic bytes and text must decode as UTF-8 (R4.3).

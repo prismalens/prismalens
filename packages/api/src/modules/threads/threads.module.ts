@@ -19,6 +19,7 @@ import { PrSubscriptionsController } from "./pr-subscriptions.controller.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { RemoteBranchesService } from "./remote-branches.service.js";
 import { RewindService } from "./rewind.service.js";
+import { ThreadBatchService } from "./thread-batch.service.js";
 import { ThreadContextService } from "./thread-context.service.js";
 import { ThreadContextSettingsController } from "./thread-context-settings.controller.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
@@ -56,6 +57,7 @@ import { ThreadsService } from "./threads.service.js";
 		ThreadLifecycleService,
 		ThreadStatusService,
 		ThreadMenuService,
+		ThreadBatchService,
 		FixThreadsService,
 		RewindService,
 		{ provide: THREAD_WATCHES, useExisting: ThreadWatchesService },
@@ -68,6 +70,7 @@ import { ThreadsService } from "./threads.service.js";
 		PrFeedService,
 		PrSubscriptionsService,
 		ThreadLifecycleService,
+		ThreadBatchService,
 		ThreadStatusService,
 		RewindService,
 		THREAD_WATCHES,
