@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import type { Schedule, ScheduleTick } from "@prismalens/contracts";
-import type { StatusKind } from "@/components/kit/Status";
+import { type StatusKind, statusWord } from "@/components/kit/Status";
 
 /** What a schedule is about, in the list and on its page (#1020). */
 export function aboutText(
@@ -156,3 +156,7 @@ export function latestNote(t: ScheduleTick): "failed" | "asleep" | null {
 	if (t.outcome === "late_started" && t.reason === "asleep") return "asleep";
 	return null;
 }
+
+/** A run row that shows its thread's own status says the thread's word, then why it stopped. */
+export const threadWord = (status: StatusKind, why: string | null) =>
+	[statusWord(status), why].filter(Boolean).join(": ");

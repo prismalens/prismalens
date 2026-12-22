@@ -10,8 +10,18 @@ import {
 	type ThreadStatusInfo,
 } from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
-import { Moon, Play, TriangleAlert } from "lucide-react";
-import { Status, statusWord } from "@/components/kit/Status";
+import {
+	ChevronLeft,
+	Lock,
+	Moon,
+	Pencil,
+	Play,
+	TriangleAlert,
+} from "lucide-react";
+import type { ReactNode } from "react";
+import type { SurfaceCtx } from "@/components/kit/actions";
+import { Status } from "@/components/kit/Status";
+import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { spanText } from "@/components/schedules/schedule-form";
 import {
 	clock,
@@ -21,6 +31,7 @@ import {
 import {
 	aboutText,
 	latestNote,
+	threadWord,
 	tickLine,
 } from "@/components/schedules/tick-copy";
 import { Button } from "@/components/ui/button";
@@ -166,7 +177,7 @@ export function TickRow({
 		? {
 				...base,
 				status: info.status,
-				text: [statusWord(info.status), why].filter(Boolean).join(": "),
+				text: threadWord(info.status, why),
 			}
 		: base;
 	const unseen = tick.run?.unseen === true;
@@ -211,5 +222,60 @@ export function TickRow({
 				)}
 			</span>
 		</div>
+	);
+}
+
+/** A schedule page's title row: Run now and Edit for whoever may edit, ⋯ and right-click list the rest. */
+export function ScheduleHeader({
+	name,
+	ctx,
+	canEdit,
+	running,
+	end,
+}: {
+	name: string;
+	ctx: SurfaceCtx<"schedule.header">;
+	canEdit: boolean;
+	running: boolean;
+	end?: ReactNode;
+}) {
+	return (
+		<Surface id="schedule.header" ctx={ctx}>
+			<header
+				data-title-row
+				className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2"
+			>
+				<Button
+					variant="ghost"
+					size="icon-lg"
+					aria-label="Back to Schedules"
+					asChild
+				>
+					<Link to="/schedules">
+						<ChevronLeft />
+					</Link>
+				</Button>
+				<h1 className="min-w-0 flex-1 truncate text-title">{name}</h1>
+				{canEdit ? (
+					<>
+						<Button variant="secondary" onClick={ctx.runNow} disabled={running}>
+							<Play />
+							<span className="max-sm:sr-only">Run now</span>
+						</Button>
+						<Button variant="secondary" onClick={ctx.edit}>
+							<Pencil />
+							<span className="max-sm:sr-only">Edit</span>
+						</Button>
+						<SurfaceMore id="schedule.header" ctx={ctx} align="end" />
+					</>
+				) : (
+					<span className="inline-flex items-center gap-1.5 text-meta text-text-3">
+						<Lock className="size-3.5" />
+						<span className="max-sm:sr-only">View only</span>
+					</span>
+				)}
+				{end}
+			</header>
+		</Surface>
 	);
 }
