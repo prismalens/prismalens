@@ -283,9 +283,12 @@ export function authorOf(m: SaidMessage): "you" | "thread" | "system" {
 /** `m` as one message per part of its batch, each with that part's sender and words. */
 export function eachPart<M extends SaidMessage>(m: M): M[] {
 	if ((m.parts?.length ?? 0) < 2) return [m];
-	const { parts, ...rest } = m;
+	// A batch replayed after a restart keeps `via.restart`, but each part names its own sender.
+	const { parts, via, ...rest } = m;
+	const { restart: _restart, ...kept } = via ?? {};
 	return (parts ?? []).map((p) => ({
 		...(rest as M),
+		...(via ? { via: kept } : {}),
 		origin: p.origin,
 		text: p.text,
 	}));

@@ -23,6 +23,8 @@ const makeThread = (over: Partial<MenuThread> = {}): MenuThread => ({
 	...over,
 });
 
+const TS0 = "2026-11-12T12:00:00.000Z";
+
 describe("ThreadMenu helpers (#1101 category 20)", () => {
 	it("disabledWhy for archive on a running thread ('Stop the run first')", () => {
 		const runningThread = makeThread({ status: "running" });
@@ -123,6 +125,44 @@ describe("ThreadMenu helpers (#1101 category 20)", () => {
 		]);
 		expect(text).toBe(
 			"PrismaLens: Carry on\n\nnightly: nightly run\n\nYou: my draft",
+		);
+	});
+
+	it("transcriptText keeps each sender of a batch replayed after a restart", () => {
+		const restart = {
+			stoppedAt: TS0,
+			resumedAt: TS0,
+			by: "auto" as const,
+			cause: "provider" as const,
+		};
+		const event = (seq: number, text: string, extra: object) => ({
+			runId: "11111111-1111-4111-8111-111111111111",
+			branchId: "main",
+			path: [],
+			ts: TS0,
+			kind: "operator_message" as const,
+			text,
+			mode: "queue" as const,
+			delivered: true,
+			seq,
+			via: { harness: "claude-code", model: null, accessLevel: null, restart },
+			...extra,
+		});
+		const text = transcriptText([
+			event(1, "nightly run\n\nmy draft", {
+				origin: { kind: "system" },
+				parts: [
+					{
+						origin: { kind: "schedule", name: "nightly" },
+						text: "nightly run",
+					},
+					{ origin: { kind: "person" }, text: "my draft" },
+				],
+			}),
+			event(2, "PrismaLens restarted", {}),
+		]);
+		expect(text).toBe(
+			"nightly: nightly run\n\nYou: my draft\n\nPrismaLens: PrismaLens restarted",
 		);
 	});
 });

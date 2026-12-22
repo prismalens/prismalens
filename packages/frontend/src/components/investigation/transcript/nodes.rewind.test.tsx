@@ -200,4 +200,51 @@ describe("a rewind's folded turns (#1193)", () => {
 			),
 		).toEqual(["PrismaLens: Carry on", "You: my draft"]);
 	});
+
+	it("keeps each sender of a batch replayed after a restart, and names a restart note PrismaLens", async () => {
+		const restart = {
+			stoppedAt: TS,
+			resumedAt: TS,
+			by: "auto" as const,
+			cause: "provider" as const,
+		};
+		await showFolded([
+			said(1, "nightly run\n\nmy draft", {
+				origin: { kind: "system" },
+				parts: [
+					{
+						origin: { kind: "schedule", name: "nightly" },
+						text: "nightly run",
+					},
+					{ origin: { kind: "person" }, text: "my draft" },
+				],
+				via: {
+					harness: "claude-code",
+					model: null,
+					accessLevel: null,
+					restart,
+				},
+			}),
+			said(2, "PrismaLens restarted", {
+				via: {
+					harness: "claude-code",
+					model: null,
+					accessLevel: null,
+					restart,
+				},
+			}),
+		]);
+		await vi.waitFor(() => expect(q("rewind-folded")).not.toBeNull(), {
+			timeout: 10_000,
+		});
+		expect(
+			[...document.querySelectorAll('[data-testid="rewind-folded"] li')].map(
+				(li) => li.textContent,
+			),
+		).toEqual([
+			"nightly: nightly run",
+			"You: my draft",
+			"PrismaLens: PrismaLens restarted",
+		]);
+	});
 });
