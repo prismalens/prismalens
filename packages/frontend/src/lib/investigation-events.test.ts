@@ -136,6 +136,26 @@ describe("deriveStreamView", () => {
 		expect(latestAgentText([step])).toBeNull();
 	});
 
+	it("folds a complete report draft and a cut-off retry in one step, keeping only the prose", () => {
+		const json = JSON.stringify(VALID_REPORT, null, 2);
+		const cut = '{"summary":"pool saturated","rootCause":"retr';
+		const step = agentStep(
+			"main",
+			1,
+			`The pool ran dry.\n\n\`\`\`json\n${json}\n\`\`\`\n\n\`\`\`json\n${cut}`,
+		);
+		expect(deriveTranscript([step])).toEqual([
+			{
+				kind: "prose",
+				key: "main-1",
+				text: "The pool ran dry.",
+				at: "2026-08-22T00:00:00Z",
+				draft: `${json}\n\n${cut}`,
+			},
+		]);
+		expect(latestAgentText([step])).toBe("The pool ran dry.");
+	});
+
 	it("keeps JSON that is not the report visible", () => {
 		const config = 'Config:\n{"retries":3}';
 		const fenced = '```json\n{"status":"ok"}\n```';

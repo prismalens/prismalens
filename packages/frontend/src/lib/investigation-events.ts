@@ -178,19 +178,16 @@ export function splitAgentText(raw: string): {
 			rest = rest.slice(0, line.index);
 			break;
 		}
-	if (drafts.length === 0) {
-		// A retired report's JSON cut off mid-block never closes; it folds all the same (#805).
-		const cut =
-			/```(?:json)?[ \t]*\r?\n(?=\s*\{\s*"summary"\s*:)(?![\s\S]*^```[ \t]*$)/im.exec(
-				rest,
-			);
-		if (!cut) return { text };
-		const end = cut.index + cut[0].length;
-		return {
-			text: rest.slice(0, cut.index).trim(),
-			draft: rest.slice(end).trim(),
-		};
+	// A retired report's JSON cut off mid-block never closes; it folds all the same (#805).
+	const cut =
+		/```(?:json)?[ \t]*\r?\n(?=\s*\{\s*"summary"\s*:)(?![\s\S]*^```[ \t]*$)/im.exec(
+			rest,
+		);
+	if (cut) {
+		drafts.push(rest.slice(cut.index + cut[0].length).trim());
+		rest = rest.slice(0, cut.index);
 	}
+	if (drafts.length === 0) return { text };
 	return { text: rest.trim(), draft: drafts.join("\n\n") };
 }
 
