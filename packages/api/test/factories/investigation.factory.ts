@@ -12,8 +12,6 @@ export class InvestigationFactory {
 		return {
 			id: faker.string.uuid(),
 			tenantId: null,
-			incidentId: null,
-			serviceId: null,
 			repositoryId: null,
 			scheduleId: null,
 			scheduleRevision: null,

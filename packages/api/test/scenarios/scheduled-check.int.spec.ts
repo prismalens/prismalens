@@ -75,7 +75,6 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		expect(payload.unattended).toBe(true);
 
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
-		expect(row.incidentId).toBeNull();
 		expect(row.overlay).toBeNull();
 	}, 60_000);
 

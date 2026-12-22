@@ -220,25 +220,6 @@ describe("SchedulesService (#979)", () => {
 			expect(job.scheduled.repos).toEqual([expect.objectContaining({ url: repo.url, subPath: "apps/web" })]);
 		});
 
-		it("drops a saved service schedule's remembered asks on resume and on save, since it now runs on nothing", async () => {
-			const ask = { kind: "execute" as const, identity: "b".repeat(64) };
-			const service = await prisma.$transaction((tx) => tx.service.create({ data: { name: `svc-${randomUUID()}` } }));
-			const s = scheduler();
-			const resumed = await s.create(input({ repositoryId: null }), "host", new Date("2026-07-08T08:00:00Z"));
-			const saved = await s.create(input({ repositoryId: null, name: "Saved" }), "host", new Date("2026-07-08T08:00:00Z"));
-			await prisma.schedule.updateMany({
-				where: { id: { in: [resumed.id, saved.id] } },
-				data: { serviceId: service.id, enabled: false, alwaysAllow: withAsk(null, ask) },
-			});
-			const afterResume = await s.setEnabled(resumed.id, true, null, new Date("2026-07-08T08:30:00Z"));
-			expect(afterResume.alwaysAllow).toEqual([]);
-			const before = await prisma.schedule.findUniqueOrThrow({ where: { id: saved.id } });
-			const afterSave = await s.update(saved.id, before.revision, input({ repositoryId: null, name: "Saved" }), null, new Date("2026-07-08T08:30:00Z"));
-			expect(afterSave.alwaysAllow).toEqual([]);
-			const rows = await prisma.schedule.findMany({ where: { id: { in: [resumed.id, saved.id] } }, select: { serviceId: true, alwaysAllow: true } });
-			expect(rows).toEqual([{ serviceId: null, alwaysAllow: null }, { serviceId: null, alwaysAllow: null }]);
-		});
-
 		it("refuses a Folder project on save, on resume and at its time", async () => {
 			const folder = await project({ sourceKind: "folder", url: `/tmp/${randomUUID()}`, plain: true, subPath: null });
 			const s = scheduler();
@@ -308,7 +289,7 @@ describe("SchedulesService (#979)", () => {
 		expect(tick?.scheduledFor).toEqual(new Date("2026-06-01T09:00:00Z"));
 		expect(lifecycle.observe).toHaveBeenCalled();
 		const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: tick?.investigationId as string } });
-		expect(job).toMatchObject({ kind: "scheduled", incidentId: null, priority: 5 });
+		expect(job).toMatchObject({ kind: "scheduled", priority: 5 });
 		expect(job.startBy).toEqual(new Date("2026-06-01T15:00:00Z"));
 		const payload = JSON.parse(job.payload);
 		expect(payload).toMatchObject({ unattended: true, accessLevel: "auto" });

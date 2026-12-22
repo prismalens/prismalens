@@ -378,8 +378,6 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(left.error).toBe("Not resumed: Resume after a restart is off in Settings.");
 		expect(left.cut?.cause).toBe("restart");
 
-		const db = await pl.prisma();
-		expect((await db.job.findUniqueOrThrow({ where: { investigationId: id } })).incidentId).toBeNull();
 		await pl.api(`${threadPath(id)}/resume`, {
 			method: "POST",
 			body: { turnId: left.cut?.turnId },

@@ -2,7 +2,7 @@
 // Copyright 2026 Sumit Patel
 
 import { TURN_OUTCOMES, type TurnOutcome } from "@prismalens/contracts";
-import { IsEnum, IsIn, IsObject, IsOptional, IsString } from "class-validator";
+import { IsEnum, IsIn, IsOptional, IsString } from "class-validator";
 import {
 	RootCauseCategory,
 	WorkflowStatus,
@@ -46,13 +46,4 @@ export class InternalInvestigationResultDto {
 	@IsOptional()
 	@IsIn(TURN_OUTCOMES)
 	lastTurnOutcome?: TurnOutcome;
-
-	/** Timeline entry for completion (optional - can be created separately) */
-	@IsOptional()
-	@IsObject()
-	timelineEntry?: {
-		title: string;
-		description?: string;
-		metadata?: Record<string, unknown>;
-	};
 }

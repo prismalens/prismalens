@@ -64,8 +64,6 @@ export const TickRunSchema = /* @__PURE__ */ lazySchema(() =>
 		error: z.string().nullable(),
 		startedAt: DateStringSchema.nullable(),
 		completedAt: DateStringSchema.nullable(),
-		incidentId: z.string().nullable(),
-		incidentNumber: z.number().int().nullable(),
 		/** The run's thread finished after it was last opened (#1101 category 22). */
 		unseen: z.boolean().optional(),
 		/** It waits on its agent's usage limit; `resetsAt` null when the agent gave no time. */
