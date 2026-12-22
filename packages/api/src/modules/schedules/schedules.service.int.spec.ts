@@ -4,7 +4,7 @@
 /**
  * The scheduler over a temp SQLite database (#979): what the operator asked to see proven.
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -201,6 +201,37 @@ describe("SchedulesService (#979)", () => {
 			const theirs = (await ticks(other.id))[0];
 			expect((await jobOf(mine?.investigationId)).scheduled.alwaysAllow).toEqual([{ kind: "execute", identity: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }]);
 			expect((await jobOf(theirs?.investigationId)).scheduled.alwaysAllow).toBeUndefined();
+		});
+
+		it("keeps running a project schedule saved before the service name left its fingerprint", async () => {
+			const repo = await project();
+			const s = scheduler();
+			const created = await s.create(input({ repositoryId: repo.id }), "host", new Date("2026-07-07T08:00:00Z"));
+			const ref = { sourceKind: "url", url: repo.url, defaultBranch: repo.defaultBranch, subPath: "apps/web", connectionId: null, serviceName: repo.fullName };
+			const saved = createHash("sha256").update(JSON.stringify({ subject: "project", repos: [ref] })).digest("hex");
+			await prisma.schedule.update({ where: { id: created.id }, data: { bindingsHash: saved } });
+			await s.evaluate(new Date("2026-07-07T09:00:05Z"));
+			expect((await ticks(created.id)).map((t) => t.outcome)).toEqual(["started"]);
+			expect((await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } })).enabled).toBe(true);
+		});
+
+		it("drops a saved service schedule's remembered asks on resume and on save, since it now runs on nothing", async () => {
+			const ask = { kind: "execute" as const, identity: "b".repeat(64) };
+			const service = await prisma.$transaction((tx) => tx.service.create({ data: { name: `svc-${randomUUID()}` } }));
+			const s = scheduler();
+			const resumed = await s.create(input({ repositoryId: null }), "host", new Date("2026-07-08T08:00:00Z"));
+			const saved = await s.create(input({ repositoryId: null, name: "Saved" }), "host", new Date("2026-07-08T08:00:00Z"));
+			await prisma.schedule.updateMany({
+				where: { id: { in: [resumed.id, saved.id] } },
+				data: { serviceId: service.id, enabled: false, alwaysAllow: withAsk(null, ask) },
+			});
+			const afterResume = await s.setEnabled(resumed.id, true, null, new Date("2026-07-08T08:30:00Z"));
+			expect(afterResume.alwaysAllow).toEqual([]);
+			const before = await prisma.schedule.findUniqueOrThrow({ where: { id: saved.id } });
+			const afterSave = await s.update(saved.id, before.revision, input({ repositoryId: null, name: "Saved" }), null, new Date("2026-07-08T08:30:00Z"));
+			expect(afterSave.alwaysAllow).toEqual([]);
+			const rows = await prisma.schedule.findMany({ where: { id: { in: [resumed.id, saved.id] } }, select: { serviceId: true, alwaysAllow: true } });
+			expect(rows).toEqual([{ serviceId: null, alwaysAllow: null }, { serviceId: null, alwaysAllow: null }]);
 		});
 
 		it("refuses a Folder project on save, on resume and at its time", async () => {

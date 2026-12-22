@@ -490,6 +490,13 @@ export class SchedulesService
 				connectionId: repo.connectionId ?? null,
 				...(repo.plain ? { plain: true } : {}),
 			};
+			// The hash keeps the name in its old place so saved schedules match (#1526).
+			const { plain, ...rest } = ref;
+			const hashed = {
+				...rest,
+				serviceName: name,
+				...(plain ? { plain } : {}),
+			};
 			const run = {
 				...common,
 				subject: "project" as const,
@@ -520,7 +527,7 @@ export class SchedulesService
 				};
 			return {
 				hash: createHash("sha256")
-					.update(JSON.stringify({ subject: "project", repos: [ref] }))
+					.update(JSON.stringify({ subject: "project", repos: [hashed] }))
 					.digest("hex"),
 				folder: repo.plain,
 				run: { ...run, repos: [ref] },
@@ -782,7 +789,9 @@ export class SchedulesService
 							agentInstance:
 								before.harness === edited.harness ? before.agentInstance : null,
 						};
+			// A retired service subject is a change of subject: its grants don't carry to nothing.
 			const changed =
+				before.serviceId !== null ||
 				before.repositoryId !== input.repositoryId ||
 				before.harness !== input.harness ||
 				before.agentInstance !== (input.agentInstance ?? null);
@@ -805,6 +814,7 @@ export class SchedulesService
 					where: { id, revision, alwaysAllow: before.alwaysAllow },
 					data: {
 						...this.columns(input),
+						serviceId: null,
 						alwaysAllow,
 						bindingsHash: frozen.hash,
 						nextRunAt: nextSlots(r, now, 1)[0] ?? null,
@@ -860,6 +870,10 @@ export class SchedulesService
 						revision: { increment: 1 },
 						consecutiveFailures: 0,
 						pausedReason: null,
+						// Resuming a retired service schedule runs it on nothing, without the service's grants.
+						...(enabled && s.serviceId
+							? { serviceId: null, alwaysAllow: null }
+							: {}),
 						// Resuming confirms the subject as it is now, and paused time is not missed (#979).
 						...(frozen
 							? {
