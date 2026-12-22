@@ -92,6 +92,7 @@ beforeAll(async () => {
 		method: "POST",
 		body: {
 			name: "Cart check",
+			serviceId: null,
 			repositoryId: added.id,
 			runbook: null,
 			// The echo session finds nothing, so the check stays a schedule thread with no incident.
