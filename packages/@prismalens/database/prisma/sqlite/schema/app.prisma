@@ -36,9 +36,6 @@ model Service {
 
   alerts       Alert[]
   incidents    Incident[]
-  dependencies ServiceDependency[]  @relation("DependentService")
-  dependents   ServiceDependency[]  @relation("DependencyService")
-  integrations ServiceIntegration[]
   repositories ServiceRepository[]
   schedules      Schedule[]
   investigations Investigation[] @relation("ServiceRuns")
@@ -166,22 +163,6 @@ model ServiceRepository {
   @@map("service_repositories")
 }
 
-/// Service dependency for topology-based correlation
-model ServiceDependency {
-  id             String   @id @default(uuid())
-  dependentId    String
-  dependencyId   String
-  dependencyType String   @default("runtime") // runtime, build, data
-  criticality    String   @default("required") // required, optional, degraded
-  createdAt      DateTime @default(now())
-
-  dependent  Service @relation("DependentService", fields: [dependentId], references: [id], onDelete: Cascade)
-  dependency Service @relation("DependencyService", fields: [dependencyId], references: [id], onDelete: Cascade)
-
-  @@unique([dependentId, dependencyId])
-  @@map("service_dependencies")
-}
-
 // =============================================================================
 // EVENTS - RAW INCOMING SIGNALS
 // =============================================================================
@@ -240,7 +221,6 @@ model Alert {
   updatedAt       DateTime  @updatedAt
 
   service    Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  members    AlertSourceAlert[]
   incidentId String?
   incident   Incident? @relation(fields: [incidentId], references: [id])
   events     Event[]
@@ -712,7 +692,7 @@ model ReferenceUse {
 // =============================================================================
 // INTEGRATIONS
 // =============================================================================
-// Integration models (Integration, Connection, ServiceIntegration, etc.)
+// Integration models (Integration, Connection, etc.)
 // are defined in integrations.prisma in the same schema directory.
 
 // =============================================================================
@@ -770,32 +750,6 @@ model Job {
   @@index([status, runAt, priority])
   @@index([status, heartbeatAt])
   @@map("jobs")
-}
-
-/// One Alertmanager alert (one fingerprint) folded into an Alert row by dedup.
-/// `dedupKey` deliberately excludes the fingerprint, so several source alerts
-/// share one row; without this table only the first fingerprint survives and the
-/// others can never resolve themselves (#595).
-model AlertSourceAlert {
-  id            String    @id @default(uuid())
-  alertId       String
-  /// The SOURCE system's alert id (Alertmanager `fingerprint`), matching
-  /// `Alert.externalId`. Not `Alert.fingerprint`, which is our own similarity
-  /// hash — the two are unrelated despite the upstream name.
-  sourceAlertId String
-  firstSeenAt   DateTime  @default(now())
-  lastSeenAt    DateTime  @default(now())
-  resolvedAt    DateTime?
-  /// Last time a connected Alertmanager listed this fingerprint. Only a listed
-  /// alert can later be resolved by its absence from every list (#605).
-  lastPulledAt  DateTime?
-
-  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
-
-  @@unique([alertId, sourceAlertId])
-  @@index([sourceAlertId])
-  @@index([alertId, resolvedAt])
-  @@map("alert_source_alerts")
 }
 
 /// Work the host runs on a schedule (#979). Only the host writes these.
