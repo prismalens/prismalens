@@ -4,7 +4,7 @@
 import { useEffect, useRef } from "react";
 import { Confirm } from "@/components/shared/Confirm";
 import { useThreadBatch } from "@/lib/api/hooks/use-threads-orpc";
-import { deleteLines } from "@/lib/thread-batch-words";
+import { deleteLines, whyNone } from "@/lib/thread-batch-words";
 import { useBatchToast } from "./batch-toast";
 
 /** Delete from a thread's menu: what goes with it first, then Delete, then Undo on the toast. */
@@ -47,7 +47,9 @@ export function DeleteThreadDialog({
 			confirmLabel="Delete"
 			onConfirm={async () => {
 				if (!counted) return;
-				batchToast(await apply.mutateAsync({ batchId: counted.batchId }));
+				const result = await apply.mutateAsync({ batchId: counted.batchId });
+				if (!result.done) throw new Error(whyNone(result));
+				batchToast([result]);
 				onClose();
 				onDeleted?.();
 			}}

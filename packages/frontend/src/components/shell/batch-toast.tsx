@@ -6,43 +6,53 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { ToastAction } from "@/components/ui/toast";
 import { useOperator } from "@/hooks/use-operator";
-import { toast } from "@/hooks/use-toast";
+import { toast, useToast } from "@/hooks/use-toast";
 import { useThreadBatch } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { useRead } from "@/lib/api/read";
 import { getErrorMessage } from "@/lib/get-error-message";
-import { BATCH_DID, threadCount } from "@/lib/thread-batch-words";
+import { BATCH_DID, threadCount, whyNone } from "@/lib/thread-batch-words";
 
-/** Says what a batch did, with Undo until its deadline. */
+interface AppliedBatch {
+	batchId: string;
+	action: ThreadBatchAction;
+	done: number;
+	undoUntil: string | null;
+}
+
+const did = (b: AppliedBatch) =>
+	`${threadCount(b.done)} ${BATCH_DID[b.action]}`;
+
+/** Says what these batches did, with one Undo for all of them until the first deadline. */
 export function useBatchToast() {
 	const { undo } = useThreadBatch();
 	const { mutateAsync } = undo;
-	return (
-		b: {
-			batchId: string;
-			action: ThreadBatchAction;
-			done: number;
-			undoUntil: string | null;
-		},
-		by = "",
-	) =>
-		toast({
-			title: `${by}${threadCount(b.done)} ${BATCH_DID[b.action]}`,
-			...(b.undoUntil
+	return (batches: readonly AppliedBatch[], by = "") => {
+		const said = batches.map(did).join(", ");
+		const until = batches.flatMap((b) =>
+			b.undoUntil ? [Date.parse(b.undoUntil)] : [],
+		);
+		const undoAll = async () => {
+			const got = await Promise.allSettled(
+				batches.map((b) => mutateAsync({ batchId: b.batchId })),
+			);
+			const failed = got.find((r) => r.status === "rejected");
+			if (failed)
+				toast({
+					title: "Not undone",
+					description: getErrorMessage(failed.reason),
+					variant: "destructive",
+				});
+		};
+		return toast({
+			title: `${by}${said}`,
+			...(until.length
 				? {
-						duration: Math.max(0, Date.parse(b.undoUntil) - Date.now()),
+						duration: Math.max(0, Math.min(...until) - Date.now()),
 						action: (
 							<ToastAction
-								altText={`Undo: ${threadCount(b.done)} ${BATCH_DID[b.action]}`}
-								onClick={() =>
-									void mutateAsync({ batchId: b.batchId }).catch((e: unknown) =>
-										toast({
-											title: "Not undone",
-											description: getErrorMessage(e),
-											variant: "destructive",
-										}),
-									)
-								}
+								altText={`Undo: ${said}`}
+								onClick={() => void undoAll()}
 								data-testid="batch-undo"
 							>
 								Undo
@@ -51,6 +61,7 @@ export function useBatchToast() {
 					}
 				: {}),
 		});
+	};
 }
 
 /** After a Stop: the threads this one's agent started run on, so stopping them is offered. */
@@ -72,7 +83,11 @@ export function useAlsoStop(startedBy: string) {
 		const stopThem = () =>
 			void apply
 				.mutateAsync({ batchId: c.batchId })
-				.then((r) => batchToast(r), refused);
+				.then((r) => {
+					if (r.done) batchToast([r]);
+					else refused(new Error(whyNone(r)));
+				})
+				.catch(refused);
 		toast({
 			title: `${threadCount(c.threads)} it started still ${c.threads === 1 ? "runs" : "run"}`,
 			action: (
@@ -99,14 +114,21 @@ export function AgentBatchToasts() {
 		}),
 	);
 	const batchToast = useBatchToast();
+	const { toasts } = useToast();
 	const shown = useRef(new Set<string>());
+	const last = useRef<{ id: string; batches: AppliedBatch[] } | null>(null);
 	useEffect(() => {
 		if (undoable.status !== "ready") return;
-		for (const b of undoable.data.batches) {
-			if (shown.current.has(b.batchId)) continue;
-			shown.current.add(b.batchId);
-			batchToast(b, "An agent changed threads: ");
-		}
+		const fresh = undoable.data.batches.filter(
+			(b) => !shown.current.has(b.batchId),
+		);
+		if (!fresh.length) return;
+		for (const b of fresh) shown.current.add(b.batchId);
+		// One toast shows at a time, so a new one takes over what the open one still offers.
+		const open = toasts.some((t) => t.id === last.current?.id && t.open);
+		const batches = [...((open && last.current?.batches) || []), ...fresh];
+		const { id } = batchToast(batches, "An agent changed threads: ");
+		last.current = { id, batches };
 	});
 	return null;
 }

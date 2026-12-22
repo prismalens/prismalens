@@ -4,6 +4,7 @@
 import type {
 	ThreadBatchAction,
 	ThreadBatchCount,
+	ThreadBatchResult,
 } from "@prismalens/contracts";
 
 export const BATCH_DID: Record<ThreadBatchAction, string> = {
@@ -35,3 +36,7 @@ export function deleteLines(c: ThreadBatchCount): string[] {
 		);
 	return lines;
 }
+
+/** Why a batch changed nothing. */
+export const whyNone = (r: ThreadBatchResult) =>
+	r.outcomes.find((o) => o.reason)?.reason ?? "Nothing was changed.";
