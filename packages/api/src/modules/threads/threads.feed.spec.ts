@@ -61,6 +61,7 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		investigation: {
 			findMany: ReturnType<typeof vi.fn>;
 			findUnique: ReturnType<typeof vi.fn>;
+			groupBy: ReturnType<typeof vi.fn>;
 			updateMany: ReturnType<typeof vi.fn>;
 		};
 		investigationEvent: {

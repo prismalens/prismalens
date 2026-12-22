@@ -142,7 +142,6 @@ async function append(id: string, bodies: Record<string, unknown>[]) {
 /** ThreadsService.start as far as starting sees it: one row, marked with who started it. */
 const starts: { input: Record<string, unknown>; tree: Record<string, unknown>; pinned?: string }[] = [];
 const threads = {
-	latestTexts: vi.fn(async () => new Map<string, string>()),
 	start: vi.fn(async (input: Record<string, unknown>, tree: { parentId: string; rootId: string | null; role: string | null; depth: number; title: string; actionId: string; at?: (r: { url: string }) => string | undefined }) => {
 		starts.push({ input, tree, pinned: tree.at?.({ url: "repo-url" }) });
 		const subject = input.subject as { kind: string; repositoryId?: string; serviceId?: string };
