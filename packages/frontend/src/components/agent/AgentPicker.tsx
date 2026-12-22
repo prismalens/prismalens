@@ -26,7 +26,7 @@ import {
 	ShieldOff,
 	Star,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
 import {
 	effortIcon,
@@ -212,8 +212,18 @@ export function ModelChip({
 	emptyName,
 	known,
 	scheduled,
+	trigger,
 }: {
 	scheduled?: boolean;
+	/** A trigger that names something else, such as Home's agent chip; the list is the same. */
+	trigger?: {
+		name: string;
+		mark: ReactNode;
+		label: string;
+		state: string;
+		testId: string;
+		actions?: PickerOption[];
+	};
 	harness: LoginHarness | undefined;
 	model: string;
 	/** Named while the agent list loads: a thread's recorded agent and model, or the default's last name. */
@@ -458,7 +468,7 @@ export function ModelChip({
 		<>
 			<Picker
 				label="Model"
-				fact="model"
+				{...(trigger ? {} : { fact: "model" as const })}
 				options={options}
 				onOpenChange={(open) => {
 					if (open) setTile(harness?.id ?? STARRED);
@@ -501,7 +511,8 @@ export function ModelChip({
 							? "No starred models"
 							: "No match"
 				}
-				{...(harness && !isLoading && modelState(harness) !== "own"
+				{...(trigger?.actions ? { actions: trigger.actions } : {})}
+				{...(!trigger && harness && !isLoading && modelState(harness) !== "own"
 					? { hint: `via ${harness.label}` }
 					: {})}
 				value={harness ? pickId(harness, current ?? "") : ""}
@@ -510,15 +521,18 @@ export function ModelChip({
 					const h = onList.find((x) => x.id === hid);
 					if (h) onPick(h, rest.join("::"));
 				}}
-				display={{
-					name: isLoading ? (early?.name ?? "…") : shown,
-					...(chipMark ? { mark: chipMark } : {}),
-				}}
+				display={
+					trigger ?? {
+						name: isLoading ? (early?.name ?? "…") : shown,
+						...(chipMark ? { mark: chipMark } : {}),
+					}
+				}
+				state={trigger?.state}
 				searchPlaceholder="Search all models"
-				short={shortModel}
+				short={trigger ? undefined : shortModel}
 				disabled={disabled}
 				side={side}
-				testId="agent-picker"
+				testId={trigger?.testId ?? "agent-picker"}
 				listTestId="agent-picker-list"
 			/>
 			{adding && <AddAgentDialog open onOpenChange={setAdding} />}

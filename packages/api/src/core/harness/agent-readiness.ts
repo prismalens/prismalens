@@ -11,6 +11,8 @@ import {
 	ratePair,
 } from "@prismalens/config/agent-compat";
 import {
+	type AccountStop,
+	accountStopFor,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
@@ -271,6 +273,7 @@ export function agentReadiness(input: {
 	checked: HarnessStatus["checked"];
 	model: string | null;
 	versionRefusal?: string | null;
+	stops?: readonly AccountStop[];
 }): AgentReadiness {
 	const { id, checked, model, missing } = input;
 	const method = harnessAuthPath(id, input.env)?.method;
@@ -299,6 +302,7 @@ export function agentReadiness(input: {
 	if (checked.outcome === "sign-in-needed") return verdict("sign-in-needed");
 	if (checked.outcome !== "answers-acp") return verdict("failed");
 	if (login === "signed-out") return verdict("sign-in-needed");
+	if (accountStopFor(id, input.stops, model)) return verdict("account-stopped");
 	if (login === "unchecked") return verdict("login-unread");
 	return verdict(
 		details.rating?.rating === "broken" ? "incompatible" : "ready",

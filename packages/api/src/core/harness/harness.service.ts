@@ -32,11 +32,15 @@ import {
 import {
 	ACCESS_LEVELS,
 	type AccessLevel,
+	type AccountStop,
+	accountProvider,
+	accountStopFor,
 	agentCommand,
 	HARNESS_IDS,
 	HARNESS_REGISTRY,
 	type HarnessId,
 	harnessEnvModel,
+	hostAccountKey,
 	instanceNote,
 	instanceVersionRefusal,
 	isSafeGatewayUrl,
@@ -803,7 +807,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			...(s.binaryPaths ? { binaryPaths: s.binaryPaths } : {}),
 			localAgent: s.localAgent ?? null,
 			isRunnable: (id) => !off.has(id) && this.checkPasses(id),
-			isSignedIn: (id) => this.providerKnown(id, s.models?.[id]),
+			isSignedIn: (id) =>
+				this.providerKnown(id, s.models?.[id]) &&
+				!this.isStopped(id, s.models?.[id]),
 			...(personStarted
 				? { readiness: (id: HarnessId) => this.readinessOf(id, s.models?.[id]) }
 				: {}),
@@ -813,6 +819,7 @@ export class HarnessService implements OnApplicationBootstrap {
 	/** Where a person-started Auto run ranks `id`, read against the model it would run. */
 	private readinessOf(id: HarnessId, model: string | undefined): AutoReadiness {
 		const c = this.models.checked(id);
+		if (this.isStopped(id, model)) return "account-stopped";
 		if (c?.outcome !== "answers-acp") return "unchecked";
 		const state = providerSignIn(id, c, model ?? this.runModelOf(id));
 		if (state === "signed-out") return "signed-out";
@@ -896,13 +903,79 @@ export class HarnessService implements OnApplicationBootstrap {
 
 	/** The model a run on `id` takes when none is starred or asked: one whose provider is signed in. */
 	runModelOf(id: HarnessId): string | null {
-		return this.models.runModel(id);
+		return this.models.runModel(id, id, this.accountStops(id));
+	}
+
+	/**
+	 * The provider accounts that stopped `id`'s last run on them: its own, and on the person's own
+	 * login those of an agent billing the same host env key.
+	 */
+	accountStops(id: HarnessId, key: string = id): AccountStop[] {
+		const found = new Map<string | null, AccountStop>();
+		for (const [owner, stops] of this.models.accountStops())
+			for (const s of stops) {
+				if (owner !== key && (key !== id || !this.readsHostKey(id, s.hostKey)))
+					continue;
+				let provider = s.provider;
+				// Another agent's stop, named as this agent names the same account.
+				if (owner !== key)
+					provider = HARNESS_REGISTRY[id].providerAuth
+						? (provider ?? HARNESS_REGISTRY[owner as HarnessId]?.vendor ?? null)
+						: null;
+				found.set(provider, { provider, mode: s.mode });
+			}
+		return [...found.values()];
+	}
+
+	/** Whether `id`'s own login bills the host env's `name`, with no value of its own saved in Settings. */
+	private readsHostKey(id: HarnessId, name: string | null): boolean {
+		return (
+			!!name &&
+			!this.lastSettings.envNames?.[id]?.includes(name) &&
+			(HARNESS_REGISTRY[id].providerAuth
+				? !!process.env[name] &&
+					HARNESS_REGISTRY[id].providerKeys.includes(name)
+				: hostAccountKey(id, null, process.env) === name)
+		);
+	}
+
+	private isStopped(id: HarnessId, model: string | undefined): boolean {
+		return !!accountStopFor(
+			id,
+			this.accountStops(id),
+			model ?? this.runModelOf(id),
+		);
+	}
+
+	/** A run ended: a stop on its provider account is kept, and a success clears one. */
+	async noteAccount(
+		run: { harness: HarnessId; instance?: string | null; model: string | null },
+		mode: AccountStop["mode"] | null,
+	): Promise<void> {
+		await this.launchSettings();
+		const key = run.instance ?? run.harness;
+		const model = run.model ?? this.models.checked(key)?.servedModel;
+		const provider = accountProvider(run.harness, model);
+		const host = run.instance
+			? null
+			: hostAccountKey(run.harness, provider, process.env);
+		const hostKey = host && this.readsHostKey(run.harness, host) ? host : null;
+		if (mode) this.models.rememberStop(key, { provider, mode, hostKey });
+		else if (
+			!this.models.dropStops(
+				(owner, s) =>
+					(owner === key && s.provider === provider) ||
+					(!!hostKey && s.hostKey === hostKey),
+			)
+		)
+			return;
+		await this.persistChecks();
 	}
 
 	/** A model to send when none is starred: only one that replaces the agent's own default, else null. */
 	runModelOverride(id: HarnessId, instance?: string | null): string | null {
 		const key = instance ?? id;
-		const model = this.models.runModel(id, key);
+		const model = this.models.runModel(id, key, this.accountStops(id, key));
 		return model && model !== this.models.checked(key)?.servedModel
 			? model
 			: null;
@@ -1194,6 +1267,9 @@ export class HarnessService implements OnApplicationBootstrap {
 		const release = useAgentProgram(id);
 		try {
 			const inputs = await this.probeInputs(inst);
+			// A person's own Check says the account may be fixed; a check never calls the model to prove it.
+			if (!opts.requireIsolation && !opts.model)
+				this.models.dropStops((owner) => owner === inst.key);
 			return await this.sharedProbe(
 				inst,
 				inputs,
@@ -2137,6 +2213,7 @@ export class HarnessService implements OnApplicationBootstrap {
 				const off = settings.off?.includes(h.id) ?? false;
 				const checked = this.models.checked(h.id);
 				const model = settings.models?.[h.id] ?? this.runModelOf(h.id);
+				const stops = this.accountStops(h.id);
 				const missing = pairs.get(h.id)?.missing ?? null;
 				const installed = h.installed && missing === null;
 				const readiness = agentReadiness({
@@ -2150,6 +2227,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					off,
 					checked,
 					model,
+					stops,
 				});
 				return {
 					...(lines[i] ?? {}),
@@ -2159,6 +2237,7 @@ export class HarnessService implements OnApplicationBootstrap {
 					installed,
 					runnable: installed && !off && this.checkPasses(h.id),
 					providerSignIn: providerSignIn(h.id, checked, model),
+					...(stops.length ? { accountStops: stops } : {}),
 					off,
 					added: settings.added?.includes(h.id) ?? false,
 					...(settings.unavailable?.[h.id]
@@ -2246,6 +2325,7 @@ export class HarnessService implements OnApplicationBootstrap {
 			checkRuntimeKey({ ...i, key: i.id }, s, {}, pair),
 		);
 		const versionRefusal = this.models.versionRefusal(i.harness, i.id);
+		const stops = this.accountStops(i.harness, i.id);
 		const models = this.models.offeredModels(i.harness, i.id, catalogue);
 		const readiness = agentReadiness({
 			launch: harnessLaunch(row, launchProbeOf(s, i.harness)) ?? undefined,
@@ -2257,7 +2337,9 @@ export class HarnessService implements OnApplicationBootstrap {
 			missing: pair.missing,
 			off: s.off?.includes(i.harness) ?? false,
 			checked,
-			model: s.models?.[i.harness] ?? this.models.runModel(i.harness, i.id),
+			model:
+				s.models?.[i.harness] ?? this.models.runModel(i.harness, i.id, stops),
+			stops,
 			versionRefusal,
 		});
 		const opts = {

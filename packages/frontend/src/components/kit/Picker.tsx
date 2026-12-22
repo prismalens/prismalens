@@ -85,6 +85,7 @@ export function Picker({
 	hint,
 	reselect,
 	inline,
+	state,
 }: {
 	/** The control's name for screen readers and the search placeholder. */
 	label: string;
@@ -101,7 +102,11 @@ export function Picker({
 		name: string;
 		icon?: LucideIcon;
 		mark?: ReactNode;
+		/** The trigger's whole label, when it says more than the control and the name. */
+		label?: string;
 	};
+	/** What the display's mark says, as `data-mark-state`; Radix owns `data-state`. */
+	state?: string;
 	/** Action rows under a hairline at the end, such as "Add agent". */
 	actions?: PickerOption[];
 	emptyText?: string;
@@ -152,10 +157,12 @@ export function Picker({
 			ref={triggerRef}
 			type="button"
 			aria-label={
-				inline && hint
+				display?.label ??
+				(inline && hint
 					? `${label}: ${hint}`
-					: `${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`
+					: `${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`)
 			}
+			data-mark-state={state}
 			aria-disabled={locked ? true : undefined}
 			disabled={disabled && !locked}
 			data-testid={testId}
@@ -235,11 +242,12 @@ export function Picker({
 			side={side}
 			label={label}
 			hint={
-				hint && inline
+				display?.label ??
+				(hint && inline
 					? `${label}: ${hint}`
 					: hint
 						? `${label}: ${shown?.name ?? "none"} · ${hint}`
-						: undefined
+						: undefined)
 			}
 			open={isOpen}
 			onOpenChange={setOpen}

@@ -145,7 +145,7 @@ describe("Switch agent on an account stop", () => {
 			await new Promise((r) => setTimeout(r, 0));
 		});
 		expect(send).toHaveBeenCalledExactlyOnceWith(
-			"Continue where you left off.",
+			"Take over from here and finish what I last asked for.",
 			{
 				harness: "opencode",
 			},

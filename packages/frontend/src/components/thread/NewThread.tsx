@@ -22,6 +22,7 @@ import {
 	useAgentChoice,
 } from "@/components/agent/AgentPicker";
 import {
+	accountStop,
 	composerGate,
 	defaultModel,
 	forLogin,
@@ -52,7 +53,7 @@ import { rememberSubject } from "@/lib/last-subject";
 import { randomId } from "@/lib/random-id";
 import { useTerminalPlace } from "@/lib/terminal/store";
 import { CarryLine } from "./CarryLine";
-import { Composer, type SlashCommand } from "./Composer";
+import { Composer, type ComposerProps, type SlashCommand } from "./Composer";
 import { takeNewThreadSeed } from "./composer/quote";
 
 /** The draft scope a new thread's box keeps its text under (#1024). */
@@ -65,6 +66,33 @@ export function newThreadScope(
 			? `new:project:${subject.repositoryId}`
 			: "new:home";
 	return (draft ? `${base}:${draft}` : base) as ComposerScope;
+}
+
+/**
+ * Settings' or Auto's agent, held once shown: a readiness check that lands later re-ranks Auto on
+ * the server, but the box changes agent only when the one it shows can't run.
+ */
+function useHeldDefault({
+	effective,
+	harnesses,
+	isLoading,
+	models,
+	setting,
+}: ReturnType<typeof useAgentChoice>) {
+	const [held, setHeld] = useState<string>();
+	const shown = harnesses.find((h) => h.id === held);
+	const runs =
+		setting === "auto" &&
+		!!shown?.runnable &&
+		!shown.replacementNotice &&
+		shown.readiness?.state !== "sign-in-needed" &&
+		!accountStop(shown, models[shown.id as HarnessId]);
+	const next = runs ? shown : effective;
+	const nextId = isLoading ? undefined : next?.id;
+	useEffect(() => {
+		if (nextId) setHeld(nextId);
+	}, [nextId]);
+	return next;
 }
 
 interface Picked {
@@ -135,9 +163,13 @@ export function NewThread({
 		id: string | undefined;
 		model: string;
 		checking?: boolean;
+		agentInstance?: string | null;
 	}) => void;
-	/** Switches the box to this agent in place, keeping its draft: first run's Set up an agent. */
-	agent?: string;
+	/**
+	 * Switches the box to this agent in place, keeping its draft: first run's Set up an agent,
+	 * or a pick of agent and model outside the box (a new object per pick).
+	 */
+	agent?: string | { id: HarnessId; model: string };
 	/** A panel beside the box already explains the agent's state, so the box only blocks. */
 	quiet?: boolean;
 }) {
@@ -242,8 +274,9 @@ export function NewThread({
 		...(seed?.harness ? { harness: seed.harness } : {}),
 		...(seed?.model ? { model: seed.model } : {}),
 	}));
+	const auto = useHeldDefault(choice);
 	const selected =
-		choice.harnesses.find((h) => h.id === picked.harness) ?? choice.effective;
+		choice.harnesses.find((h) => h.id === picked.harness) ?? auto;
 	const harness = forLogin(selected, choice.instances, picked.agentInstance);
 	// A picked agent is sent even before the agent list loads.
 	const hid = (picked.harness ?? harness?.id) as HarnessId | undefined;
@@ -258,11 +291,15 @@ export function NewThread({
 		onAgent?.({
 			id: hid,
 			model,
+			agentInstance: picked.agentInstance,
 			...(waiting?.label ? { checking: true } : {}),
 		});
-	}, [hid, model, waiting?.label, onAgent]);
+	}, [hid, model, waiting?.label, onAgent, picked.agentInstance]);
+	const pickAgent = useRef<ComposerProps["onChoice"]>(() => undefined);
 	useEffect(() => {
-		if (switchTo)
+		if (typeof switchTo === "object")
+			pickAgent.current({ harnessId: switchTo.id, model: switchTo.model });
+		else if (switchTo)
 			setPicked((p) => ({
 				...p,
 				harness: switchTo as HarnessId,
@@ -426,6 +463,29 @@ export function NewThread({
 		return "sent" as const;
 	};
 
+	pickAgent.current = (next) =>
+		setPicked((p) => ({
+			...p,
+			...(next.harnessId
+				? {
+						harness: next.harnessId,
+						// A model pick re-sends the same agent; only a new agent drops the instance.
+						...(next.harnessId !== hid ? { agentInstance: null } : {}),
+						effort: undefined,
+						agentMode: null,
+						...modeOnSwitch(
+							choice.harnesses.find((h) => h.id === next.harnessId),
+							accessLevel,
+							agentMode,
+						),
+					}
+				: {}),
+			...(next.agentMode !== undefined ? { agentMode: next.agentMode } : {}),
+			...(next.model !== undefined ? { model: next.model } : {}),
+			...(next.effort !== undefined ? { effort: next.effort } : {}),
+			...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
+		}));
+
 	const box = (
 		<Composer
 			state="ready"
@@ -509,31 +569,7 @@ export function NewThread({
 			seed={seed}
 			placeholder={placeholder ?? "Ask or describe a change"}
 			choice={{ harness, model, effort, accessLevel, agentMode }}
-			onChoice={(next) =>
-				setPicked((p) => ({
-					...p,
-					...(next.harnessId
-						? {
-								harness: next.harnessId,
-								// A model pick re-sends the same agent; only a new agent drops the instance.
-								...(next.harnessId !== hid ? { agentInstance: null } : {}),
-								effort: undefined,
-								agentMode: null,
-								...modeOnSwitch(
-									choice.harnesses.find((h) => h.id === next.harnessId),
-									accessLevel,
-									agentMode,
-								),
-							}
-						: {}),
-					...(next.agentMode !== undefined
-						? { agentMode: next.agentMode }
-						: {}),
-					...(next.model !== undefined ? { model: next.model } : {}),
-					...(next.effort !== undefined ? { effort: next.effort } : {}),
-					...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
-				}))
-			}
+			onChoice={pickAgent.current}
 			// "Run copy of <branch>" is true only of a new worktree; a checkout or an existing worktree is no copy.
 			branch={
 				offersWorkspace &&

@@ -51,6 +51,7 @@ const status = {
 	unchecked: "Not checked yet",
 	"sign-in-needed": "Sign-in needed",
 	"login-unread": "Sign-in not checked",
+	"account-stopped": "Provider account stopped it",
 	failed: "Check failed",
 	incompatible: "Incompatible",
 } satisfies Record<AgentReadiness["state"], string>;
