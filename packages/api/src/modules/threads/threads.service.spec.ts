@@ -167,7 +167,7 @@ describe("ThreadsService (#1020)", () => {
 		};
 	});
 
-	it("starts a project chat with no incident, its own run, the project's code and the draft's files", async () => {
+	it("starts a project chat with its own run, the project's code and the draft's files", async () => {
 		const out = await service().start({
 			subject: { kind: "project", repositoryId: REPO },
 			text: "Rename the retry helper",
@@ -179,7 +179,6 @@ describe("ThreadsService (#1020)", () => {
 		expect(out).toEqual({ investigationId: RUN, jobId: "job-1", queued: true });
 		expect(investigations.startOrGet).toHaveBeenCalledWith(
 			expect.objectContaining({
-				incidentId: null,
 				repositoryId: REPO,
 				kind: "chat",
 				title: "Rename the retry helper",
@@ -191,14 +190,12 @@ describe("ThreadsService (#1020)", () => {
 		const [job, tx] = dispatch.enqueueThreadJob.mock.calls[0] ?? [];
 		expect(tx).toBe(TX);
 		expect(job).toMatchObject({
-			incidentId: null,
 			threadId: RUN,
 			thread,
 			kind: "chat",
 			harness: "claude-code",
 			chat: { text: "Rename the retry helper", attachments: [{ id: "f1" }] },
 		});
-		expect(job.alerts).toBeUndefined();
 		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});
 
@@ -506,11 +503,11 @@ describe("ThreadsService (#1020)", () => {
 		expect(prisma.investigation.updateMany).toHaveBeenCalledTimes(3);
 	});
 
-	it("lists a project's own threads, never its incidents' or schedules'", async () => {
+	it("lists a project's own threads, never its schedules'", async () => {
 		const rows = await service().list({ repositoryId: REPO, limit: 10 });
 		expect(prisma.investigation.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { incidentId: null, scheduleId: null, repositoryId: REPO },
+				where: { scheduleId: null, repositoryId: REPO },
 				take: 10,
 			}),
 		);
