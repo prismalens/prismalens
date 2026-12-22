@@ -376,6 +376,8 @@ model Investigation {
   role     String? // the role its parent gave it
   depth    Int     @default(0)
   promotedAt DateTime? // a person kept it as their own ("Show in my threads"); parentId and rootId stay
+  report     String?   // on_end: PrismaLens sends each finished turn's result to parentId | none; null before reports existed
+  reportedAt DateTime? // the last finished turn was looked at for its result; a new turn clears it
 
   incident        Incident?            @relation(fields: [incidentId], references: [id], onDelete: Cascade)
   service         Service?             @relation("ServiceRuns", fields: [serviceId], references: [id], onDelete: SetNull)
