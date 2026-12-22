@@ -334,7 +334,13 @@ describe("delete (#1487)", () => {
 		}
 		const rows: Tables = { threads: new Set(ids), deliveries: new Set(ids) };
 		const filesAtCommit: boolean[][] = [];
+		const untracked = { deleteMany: (): Write => () => {} };
 		const prisma = {
+			job: untracked,
+			toolAsk: untracked,
+			composerDraft: untracked,
+			attachment: { ...untracked, findMany: async () => [] },
+			pushOutbox: untracked,
 			prDelivery: {
 				deleteMany:
 					({ where }: { where: { investigationId: string } }): Write =>
