@@ -119,57 +119,54 @@ describe.each(["row", "header"] as const)("the thread's %s menu", (where) => {
 	});
 });
 
-describe.each(["row", "header"] as const)(
-	"Show in my threads on the %s menu",
-	(where) => {
-		const started = (promoted: boolean) =>
-			thread({
-				startedBy: {
-					id: "s-1",
-					title: "Starter",
-					link: "/threads/s-1",
-					via: "agent",
-					promoted,
-				},
-			} as Partial<MenuThread>);
-		const pick = async (
-			promoted: boolean,
-			answer: (req: { params: unknown; body: unknown }) => unknown,
-		) => {
-			const menu = await openMenu(started(promoted), where, {
-				"threads.promote": answer,
-			});
-			const item = menu.find("Show in my threads");
-			expect(item?.textContent).toBe("Show in my threads");
-			await act(async () => item?.click());
-		};
-
-		it.each([
-			["promotes a thread that is not promoted", false, true],
-			["puts a promoted thread back", true, false],
-		])("%s", async (_, was, sends) => {
-			const asked: unknown[] = [];
-			await pick(was, ({ params, body }) => {
-				asked.push({ params, body });
-				return { id: "t-1", promoted: sends };
-			});
-			await vi.waitFor(() =>
-				expect(asked).toEqual([
-					{ params: { id: "t-1" }, body: { promoted: sends } },
-				]),
-			);
+describe("Show in my threads on the header menu", () => {
+	const started = (promoted: boolean) =>
+		thread({
+			startedBy: {
+				id: "s-1",
+				title: "Starter",
+				link: "/threads/s-1",
+				via: "agent",
+				promoted,
+			},
+		} as Partial<MenuThread>);
+	const pick = async (
+		promoted: boolean,
+		answer: (req: { params: unknown; body: unknown }) => unknown,
+	) => {
+		const menu = await openMenu(started(promoted), "header", {
+			"threads.promote": answer,
 		});
+		const item = menu.find("Show in my threads");
+		expect(item?.textContent).toBe("Show in my threads");
+		await act(async () => item?.click());
+	};
 
-		it("shows a Not changed toast with the server's message when refused", async () => {
-			toasts.length = 0;
-			await pick(false, () => {
-				throw new Error("No agent started this thread");
-			});
-			await vi.waitFor(() =>
-				expect(toasts.map((t) => [t.title, t.description])).toEqual([
-					["Not changed", "No agent started this thread"],
-				]),
-			);
+	it.each([
+		["promotes a thread that is not promoted", false, true],
+		["puts a promoted thread back", true, false],
+	])("%s", async (_, was, sends) => {
+		const asked: unknown[] = [];
+		await pick(was, ({ params, body }) => {
+			asked.push({ params, body });
+			return { id: "t-1", promoted: sends };
 		});
-	},
-);
+		await vi.waitFor(() =>
+			expect(asked).toEqual([
+				{ params: { id: "t-1" }, body: { promoted: sends } },
+			]),
+		);
+	});
+
+	it("shows a Not changed toast with the server's message when refused", async () => {
+		toasts.length = 0;
+		await pick(false, () => {
+			throw new Error("No agent started this thread");
+		});
+		await vi.waitFor(() =>
+			expect(toasts.map((t) => [t.title, t.description])).toEqual([
+				["Not changed", "No agent started this thread"],
+			]),
+		);
+	});
+});

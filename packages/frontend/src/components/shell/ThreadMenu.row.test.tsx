@@ -178,50 +178,37 @@ describe("a row's menu offers Show in my threads", () => {
 	const promote = async (
 		t: MenuThread,
 		surface: "thread.row" | "thread.header",
+		menu: "context" | "more",
 	) => {
 		await ids(t);
-		// The header declares only a "more" menu.
-		return surfaceEntries(
-			surface,
-			surface === "thread.row" ? "context" : "more",
-			ctx,
-		).flatMap((e) =>
+		return surfaceEntries(surface, menu, ctx).flatMap((e) =>
 			"separator" in e || e.id !== "promote" ? [] : [[e.label, !!e.checked]],
 		);
 	};
+	const header = (t: MenuThread) => promote(t, "thread.header", "more");
 
-	it.each(["thread.row", "thread.header"] as const)(
-		"on the %s surface, only for a thread an agent started",
-		async (surface) => {
-			const offered = [];
-			for (const t of [
-				by("agent"),
-				by("fork"),
-				by("side"),
-				by("fix"),
-				thread(),
-			])
-				offered.push(await promote(t, surface));
-			expect(offered).toEqual([
-				[["Show in my threads", false]],
-				[],
-				[],
-				[],
-				[],
-			]);
-		},
-	);
+	it("on the thread.header surface, only for a thread an agent started", async () => {
+		const offered = [];
+		for (const t of [by("agent"), by("fork"), by("side"), by("fix"), thread()])
+			offered.push(await header(t));
+		expect(offered).toEqual([[["Show in my threads", false]], [], [], [], []]);
+	});
 
-	it.each(["thread.row", "thread.header"] as const)(
-		"on the %s surface, ticked only while the thread is promoted",
-		async (surface) => {
-			expect([
-				await promote(by("agent", true), surface),
-				await promote(by("agent", false), surface),
-			]).toEqual([
-				[["Show in my threads", true]],
-				[["Show in my threads", false]],
-			]);
-		},
-	);
+	it("on the thread.header surface, ticked only while the thread is promoted", async () => {
+		expect([
+			await header(by("agent", true)),
+			await header(by("agent", false)),
+		]).toEqual([
+			[["Show in my threads", true]],
+			[["Show in my threads", false]],
+		]);
+	});
+
+	it("is not on the sidebar row's menus, promoted or not", async () => {
+		const offered = [];
+		for (const t of [by("agent", true), by("agent", false)])
+			for (const menu of ["context", "more"] as const)
+				offered.push(await promote(t, "thread.row", menu));
+		expect(offered).toEqual([[], [], [], []]);
+	});
 });
