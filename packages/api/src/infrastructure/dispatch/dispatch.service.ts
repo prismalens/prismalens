@@ -2115,11 +2115,10 @@ export class DispatchService
 		if (busy) throw new FollowUpRefused(await busyReason(tx, busy, id));
 	}
 
-	/** A project, service or no-subject thread's subject and code as they stand now (#1020). */
+	/** A project or no-subject thread's subject and code as they stand now (#1020). */
 	async threadRunOf(
 		row: {
 			repositoryId: string | null;
-			serviceId: string | null;
 			helperPlace?: string | null;
 		},
 		db: PrismaService | Prisma.TransactionClient = this.prisma,
@@ -2163,7 +2162,6 @@ export class DispatchService
 				return {
 					subject: "project",
 					repositoryId: row.repositoryId,
-					serviceId: null,
 					name,
 					repos: [
 						{
@@ -2174,33 +2172,10 @@ export class DispatchService
 				};
 			}
 		}
-		if (row.serviceId) {
-			const service = await db.service.findUnique({
-				where: { id: row.serviceId },
-				select: {
-					name: true,
-					repositories: {
-						orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-						select: { subPath: true, repository: { select: repoFields } },
-					},
-				},
-			});
-			if (service)
-				return {
-					subject: "service",
-					repositoryId: null,
-					serviceId: row.serviceId,
-					name: service.name,
-					repos: service.repositories.map((r) =>
-						ref(r.repository, r.subPath, service.name),
-					),
-				};
-		}
 		const place = HelperPlaceSchema.safeParse(row.helperPlace).data;
 		return {
 			subject: "none",
 			repositoryId: null,
-			serviceId: null,
 			name: null,
 			repos: [],
 			...(place ? { place } : {}),

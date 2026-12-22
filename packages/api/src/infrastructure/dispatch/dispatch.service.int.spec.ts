@@ -194,7 +194,6 @@ function realDispatch(
 		{} as never,
 		prisma,
 		{} as never,
-		{} as never,
 		telemetry as never,
 	);
 	vi.spyOn(service["dispatcher"], "tick").mockResolvedValue(undefined);
@@ -307,7 +306,6 @@ describe("DispatchService.resolveHarness: the run's chips over Settings (#673 w5
 			harnessService as any,
 			{} as any,
 			fakePrisma([]),
-			{} as any,
 			{} as any,
 			{} as any,
 		);
@@ -1546,7 +1544,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 			{} as never,
 			prisma,
 			{} as never,
-			{} as never,
 			{ isEnabled: vi.fn(async () => true), capture: vi.fn(async () => {}), captureFinished: vi.fn(async () => {}) } as never,
 			undefined,
 			undefined,
@@ -1959,13 +1956,13 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("an agent that had a session but left no pid receipt is not proven gone (OBJ-010)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never);
 		expect(await service.previousGone("no-receipt-run", "ses_1")).toBe(false);
 		expect(await service.previousGone("no-receipt-run", null)).toBe(true);
 	});
 
 	it("previousGone logs a missing receipt apart from an unreadable one (#1334 WINRR1)", async () => {
-		const service = new DispatchService(fakeBus() as never, {} as never, investigations, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never, {} as never);
+		const service = new DispatchService(fakeBus() as never, {} as never, investigations, timeline as never, {} as never, {} as never, prisma, {} as never, {} as never);
 		const warn = vi.spyOn(service["logger"], "warn").mockImplementation(() => {});
 		const { runDirFor } = await import("./investigation-run.js");
 		const { mkdirSync, writeFileSync } = await import("node:fs");
@@ -2353,45 +2350,25 @@ describe("project, service and no-subject threads (#1020)", () => {
 			const repo = await prisma.repository.create({
 				data: { sourceKind: "url", fullName, url: fullName, defaultBranch: "main" },
 			});
-			const run = await service.threadRunOf({ repositoryId: repo.id, serviceId: null });
+			const run = await service.threadRunOf({ repositoryId: repo.id });
 			const shown = JSON.stringify({ name: run.name, names: run.repos.map((r) => r.serviceName) });
 			for (const secret of secrets) expect(shown).not.toContain(secret);
 			await prisma.repository.delete({ where: { id: repo.id } });
 		}
 	});
 
-	it("reads a service thread's repositories, and gives a no-subject thread none", async () => {
+	it("gives a no-subject thread no repositories, and a deleted project's thread is no-subject", async () => {
 		const { service } = realDispatch();
-		const svc = await prisma.service.create({ data: { name: "checkout" } });
-		const repo = await prisma.repository.create({
-			data: { sourceKind: "url", fullName: "acme/checkout", url: "https://github.com/acme/checkout", defaultBranch: "main" },
-		});
-		await prisma.serviceRepository.create({ data: { serviceId: svc.id, repositoryId: repo.id, subPath: "api" } });
-
-		expect(await service.threadRunOf({ repositoryId: null, serviceId: svc.id })).toMatchObject({
-			subject: "service",
-			serviceId: svc.id,
-			name: "checkout",
-			repos: [{ sourceKind: "url", subPath: "api", serviceName: "checkout" }],
-		});
-		expect(await service.threadRunOf({ repositoryId: null, serviceId: null })).toEqual({
+		expect(await service.threadRunOf({ repositoryId: null })).toEqual({
 			subject: "none",
 			repositoryId: null,
-			serviceId: null,
 			name: null,
 			repos: [],
 		});
 		// A helper's page rides on a no-subject thread; an unknown value is dropped (#1020).
-		expect(
-			(await service.threadRunOf({ repositoryId: null, serviceId: null, helperPlace: "services" })).place,
-		).toBe("services");
-		expect(
-			await service.threadRunOf({ repositoryId: null, serviceId: null, helperPlace: "elsewhere" }),
-		).not.toHaveProperty("place");
-		// A project or service deleted since is a no-subject thread now.
-		expect((await service.threadRunOf({ repositoryId: "gone", serviceId: null })).subject).toBe("none");
-		await prisma.service.delete({ where: { id: svc.id } });
-		await prisma.repository.delete({ where: { id: repo.id } });
+		expect((await service.threadRunOf({ repositoryId: null, helperPlace: "services" })).place).toBe("services");
+		expect(await service.threadRunOf({ repositoryId: null, helperPlace: "elsewhere" })).not.toHaveProperty("place");
+		expect((await service.threadRunOf({ repositoryId: "gone" })).subject).toBe("none");
 	});
 });
 

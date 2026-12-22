@@ -44,7 +44,6 @@ import { QueryFlagSchema } from "./thread-window.js";
 export const ThreadStartSubjectSchema = /* @__PURE__ */ lazySchema(() =>
 	z.discriminatedUnion("kind", [
 		z.object({ kind: z.literal("project"), repositoryId: z.string().uuid() }),
-		z.object({ kind: z.literal("service"), serviceId: z.string().uuid() }),
 		z.object({ kind: z.literal("none") }),
 	]),
 );
@@ -178,7 +177,6 @@ export const StartThreadResponseSchema = /* @__PURE__ */ lazySchema(() =>
 export const ThreadListQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		repositoryId: z.string().uuid().optional(),
-		serviceId: z.string().uuid().optional(),
 		limit: z.coerce.number().int().min(1).max(100).default(50),
 	}),
 );
@@ -271,7 +269,6 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 		titleSetBy: z.enum(["agent", "user"]).nullable(),
 		/** `never`: quiet days never move it to Settled (#1334 L2). Absent on older APIs. */
 		autoSettle: AutoSettleSchema.optional(),
-		serviceName: z.string().nullable(),
 		/** The newest ask the thread waits on, for the row's approval preview (#1024). */
 		waitingAsk: z
 			.object({ kind: AskKindSchema, title: z.string() })

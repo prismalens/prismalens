@@ -3240,18 +3240,11 @@ async function assembleInvestigationContext(
 		// A coding chat: never an alert made up from nothing (#1020, OBJ-003).
 		const name = data.thread.name ?? undefined;
 		const place = data.thread.place ?? undefined;
-		return threadChatContext(
-			{
-				subject: data.thread.subject,
-				...(name ? { name } : {}),
-				...(place ? { place } : {}),
-			},
-			{
-				...(data.thread.subject === "service" && name
-					? { service: { name } }
-					: {}),
-			},
-		);
+		return threadChatContext({
+			subject: data.thread.subject,
+			...(name ? { name } : {}),
+			...(place ? { place } : {}),
+		});
 	}
 	if (data.scheduled && !data.incidentId) {
 		const subject = data.scheduled.subject ?? "service";

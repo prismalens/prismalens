@@ -248,9 +248,7 @@ export class ThreadMenuService {
 			{
 				subject: parent.repositoryId
 					? { kind: "project", repositoryId: parent.repositoryId }
-					: parent.serviceId
-						? { kind: "service", serviceId: parent.serviceId }
-						: { kind: "none" },
+					: { kind: "none" },
 				text,
 				...recovery?.input,
 				...(quotes?.length ? { quotes } : {}),

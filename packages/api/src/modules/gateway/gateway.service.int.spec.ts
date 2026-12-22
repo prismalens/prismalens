@@ -28,7 +28,6 @@ const NAME = "prismalens-abcdefgh23";
 const EMPTY = {
 	connection: { findMany: async () => [] },
 	setting: { findUnique: async () => null },
-	serviceRepository: { count: async () => 0 },
 	investigation: { findUnique: async () => null },
 };
 
@@ -233,7 +232,6 @@ const ALL_TOOLS = [
 	"pl_pr_update",
 	"pl_propose_action",
 	"pl_run_status",
-	"pl_service_get",
 	"pl_thread_list",
 	"pl_thread_read",
 	"pl_thread_title",
@@ -325,13 +323,11 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 	});
 
-	it("a project or service thread reads its own records (#1020)", async () => {
+	it("a project thread reads its own records (#1020)", async () => {
 		const g = gateway();
 		const records = ["pl_thread_list", "pl_thread_read", "pl_attachments_list"];
 		const project = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "project" });
 		expect(project?.tools).toEqual(expect.arrayContaining(records));
-		const service = await g.lease(RUN_B, NAME, undefined, undefined, { subject: "service" });
-		expect(service?.tools).toEqual(expect.arrayContaining(records));
 	});
 
 	it("every PrismaLens tool, search and call included, has a plain step name in PL_TOOLS (#1020; moved to the registry by #1125)", () => {
@@ -442,12 +438,9 @@ describe("gateway views, search and the call record (#848)", () => {
 	});
 
 	it("a failure reaches the agent as {error, message, next}", async () => {
-		const g = gateway({
-			...EMPTY,
-			service: { findUnique: async () => null },
-		});
+		const g = gateway(EMPTY);
 		const a = await leased(g, RUN_A);
-		const out = await send(g, RUN_A, a.token, "pl_service_get", { name: "absent" });
+		const out = await send(g, RUN_A, a.token, "pl_thread_read", { threadId: "absent" });
 		expect((out.result as { isError?: boolean }).isError).toBe(true);
 		expect(textOf(out)).toEqual({
 			error: "not_found",
@@ -639,28 +632,6 @@ describe("read tools for the coding agent (#848)", () => {
 			incident: { id: "inc-9", number: 9, serviceId: "svc-9" },
 		}),
 	};
-	const known = [
-		{ id: "svc-1", name: "checkout" },
-		{ id: "svc-2", name: "payments" },
-	];
-	const checkout = {
-		...known[0],
-		displayName: "Checkout",
-		type: "service",
-		tier: "tier_1",
-		team: "commerce",
-		slackChannel: "#checkout-oncall",
-		tags: JSON.stringify(["web", "revenue"]),
-		repositories: [
-			{
-				subPath: "svc",
-				repository: { fullName: "acme/checkout-api", defaultBranch: "main" },
-			},
-		],
-		dependencies: [{ criticality: "required", dependency: { name: "payments" } }],
-		dependents: [{ criticality: "degraded", dependent: { name: "storefront" } }],
-	};
-
 	type AttachmentRow = {
 		id: string;
 		investigationId: string;
@@ -755,29 +726,6 @@ describe("read tools for the coding agent (#848)", () => {
 					{ serviceId: "svc-2" },
 				]),
 			},
-			service: {
-				findUnique: vi.fn(async ({ where }: { where: { name: string } }) =>
-					where.name === "checkout"
-						? checkout
-						: where.name === "payments"
-							? { ...known[1], tier: "tier_2" }
-							: where.name === "ledger"
-								? { id: "svc-9", name: "ledger" }
-								: null,
-				),
-				findMany: vi.fn(
-					async ({
-						where,
-					}: {
-						where: { id?: { in: string[] }; name?: { in: string[] } };
-					}) =>
-						known.filter((s) =>
-							where.name
-								? where.name.in.includes(s.name)
-								: where.id?.in.includes(s.id),
-						),
-				),
-			},
 			setting: { findUnique: async () => null },
 		};
 	}
@@ -863,39 +811,7 @@ describe("read tools for the coding agent (#848)", () => {
 			);
 		});
 
-		it("lists a named service's threads across its incidents", async () => {
-			const m = mocks();
-			await use(m, "pl_thread_list", { service: "payments", limit: 3 });
-			expect(m.investigation.findMany).toHaveBeenCalledWith(
-				expect.objectContaining({
-					where: { id: { not: RUN_A }, incident: { serviceId: "svc-2" } },
-					take: 3,
-				}),
-			);
-		});
-
-		it("refuses a service outside the run's, since pl_thread_read would refuse its threads", async () => {
-			const m = mocks();
-			const out = await use(m, "pl_thread_list", { service: "ledger" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-			expect(m.investigation.findMany).not.toHaveBeenCalled();
-		});
-
-		it("with no incident, a named service is not_found too", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_thread_list", {
-				service: "payments",
-			});
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("an unknown service is not_found", async () => {
-			const out = await use(mocks(), "pl_thread_list", { service: "nope" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-		});
-
-		it("with no incident and no service is not_found", async () => {
+		it("with no incident and no project is not_found", async () => {
 			const out = await use(mocks({ run: { incident: null } }), "pl_thread_list");
 			expect(out.value).toEqual(failure("not_found"));
 		});
@@ -933,10 +849,10 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
-		it("reads a thread on another incident of a service of this run's incident", async () => {
+		it("refuses a thread on another incident, even one that named the same service", async () => {
 			const out = await use(mocks(), "pl_thread_read", { threadId: ON_SERVICE });
-			expect(out.isError).toBe(false);
-			expect(out.value.id).toBe(ON_SERVICE);
+			expect(out.isError).toBe(true);
+			expect(out.value).toEqual(failure("not_found"));
 		});
 
 		it("refuses a thread on an unrelated incident, and reads nothing of it", async () => {
@@ -996,38 +912,6 @@ describe("read tools for the coding agent (#848)", () => {
 				const out = await use(mocks(), "pl_thread_title", { title });
 				expect(out.value).toEqual(failure("invalid_input"));
 			}
-		});
-	});
-
-	describe("pl_service_get", () => {
-		it("returns the service's facts with dependencies both ways", async () => {
-			const out = await use(mocks(), "pl_service_get", { name: "checkout" });
-			expect(out.isError).toBe(false);
-			expect(out.value).toEqual({
-				name: "checkout",
-				displayName: "Checkout",
-				type: "service",
-				tier: "tier_1",
-				team: "commerce",
-				slackChannel: "#checkout-oncall",
-				tags: ["web", "revenue"],
-				repos: [{ name: "acme/checkout-api", subPath: "svc", branch: "main" }],
-				dependsOn: [{ name: "payments", criticality: "required" }],
-				dependedOnBy: [{ name: "storefront", criticality: "degraded" }],
-			});
-		});
-
-		it("an unknown service is not_found and points to tools every scoped thread has", async () => {
-			const out = await use(mocks(), "pl_service_get", { name: "nope" });
-			expect(out.isError).toBe(true);
-			expect(out.value).toEqual(failure("not_found"));
-			expect(out.value.next).toContain("pl_thread_list");
-			expect(JSON.stringify(out.value)).not.toContain("payments");
-		});
-
-		it("an empty name is invalid_input", async () => {
-			const out = await use(mocks(), "pl_service_get", { name: " " });
-			expect(out.value).toEqual(failure("invalid_input"));
 		});
 	});
 
@@ -1315,7 +1199,6 @@ describe("read tools for the coding agent (#848)", () => {
 			"pl_attachment_read",
 			"pl_attachments_list",
 			"pl_run_status",
-			"pl_service_get",
 			"pl_thread_list",
 			"pl_thread_read",
 			"pl_usage_read",

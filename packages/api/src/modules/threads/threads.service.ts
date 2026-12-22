@@ -120,11 +120,9 @@ const FEED_INCLUDE = {
 			status: true,
 			closedAt: true,
 			alertCount: true,
-			service: { select: { name: true, displayName: true } },
 		},
 	},
 	repository: { select: { sourceKind: true, url: true, fullName: true } },
-	service: { select: { name: true, displayName: true } },
 } satisfies Prisma.InvestigationInclude;
 
 type FeedRow = Prisma.InvestigationGetPayload<{
@@ -308,7 +306,6 @@ export class ThreadsService {
 		const subject = input.subject;
 		const ids = {
 			repositoryId: subject.kind === "project" ? subject.repositoryId : null,
-			serviceId: subject.kind === "service" ? subject.serviceId : null,
 		};
 		const kind = "chat" as const;
 		const helperPlace = subject.kind === "none" ? input.place : undefined;
@@ -339,14 +336,6 @@ export class ThreadsService {
 					: await this.checkoutFor(project, input.workIn);
 		} else if (input.workIn === "checkout" || input.worktree)
 			throw new ORPCError("BAD_REQUEST", { message: NOT_A_CHECKOUT });
-		if (ids.serviceId) {
-			const found = await this.prisma.service.findUnique({
-				where: { id: ids.serviceId },
-				select: { id: true },
-			});
-			if (!found)
-				throw new ORPCError("NOT_FOUND", { message: "Service not found" });
-		}
 		const files = input.attachments ?? [];
 		if (files.length && !input.draftKey)
 			throw new ORPCError("BAD_REQUEST", {
@@ -417,7 +406,6 @@ export class ThreadsService {
 			incidentId: null,
 			...(input.attemptId ? { attemptId: input.attemptId } : {}),
 			...(ids.repositoryId ? { repositoryId: ids.repositoryId } : {}),
-			...(ids.serviceId ? { serviceId: ids.serviceId } : {}),
 			...(helperPlace ? { helperPlace } : {}),
 			triggerType: "manual",
 			...(tree ? { triggerReason: actionReason(tree.actionId) } : {}),
@@ -428,7 +416,7 @@ export class ThreadsService {
 			onCreate: async (tx, id) => {
 				signal?.throwIfAborted();
 				await tree?.admit?.(tx);
-				if (repositoryId || ids.serviceId) {
+				if (repositoryId) {
 					const current = await this.dispatch.threadRunOf(source, tx, project);
 					if (current.subject === "none" || !isDeepStrictEqual(current, plain))
 						throw new ORPCError("CONFLICT", {
@@ -713,20 +701,17 @@ export class ThreadsService {
 		return found.path;
 	}
 
-	/** A project's or a service's own threads, newest first; never its incidents' or schedules'. */
+	/** A project's own threads, newest first; never its incidents' or schedules'. */
 	async list(query: {
 		repositoryId?: string;
-		serviceId?: string;
 		limit: number;
 	}): Promise<InvestigationView[]> {
-		if (!query.repositoryId && !query.serviceId) return [];
+		if (!query.repositoryId) return [];
 		const rows = await this.prisma.investigation.findMany({
 			where: {
 				incidentId: null,
 				scheduleId: null,
-				...(query.repositoryId
-					? { repositoryId: query.repositoryId }
-					: { serviceId: query.serviceId, repositoryId: null }),
+				repositoryId: query.repositoryId,
 			},
 			orderBy: { createdAt: "desc" },
 			take: query.limit,
@@ -762,7 +747,6 @@ export class ThreadsService {
 							? {
 									OR: [
 										{ title: { contains: search } },
-										{ service: { is: { name: { contains: search } } } },
 										{
 											repository: { is: { fullName: { contains: search } } },
 										},
@@ -899,7 +883,6 @@ export class ThreadsService {
 							projectName: t.row.repository
 								? shownFullName(t.row.repository)
 								: null,
-							serviceName: serviceNameOf(t.row),
 							startedBy: starters.get(t.id) ?? null,
 							titleSetBy:
 								t.row.titleSetBy === "user" || t.row.titleSetBy === "agent"
@@ -1071,11 +1054,10 @@ export class ThreadsService {
 		const repositoryId = q.repositoryId ?? null;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
-			LEFT JOIN services s ON s.id = i.serviceId
 			LEFT JOIN repositories r ON r.id = i.repositoryId
 			LEFT JOIN incidents n ON n.id = i.incidentId
 			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId})
-				AND (i.title LIKE ${like} ESCAPE '\\' OR s.name LIKE ${like} ESCAPE '\\'
+				AND (i.title LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\' OR n.title LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC
 			LIMIT ${FEED_CAP}`;
@@ -1395,11 +1377,6 @@ function activityOf(row: FeedRow, lastEventAt: Date | null | undefined): Date {
 	])
 		if (d && d > at) at = d;
 	return at;
-}
-
-function serviceNameOf(row: FeedRow): string | null {
-	const s = row.service ?? row.incident?.service ?? null;
-	return s ? s.displayName || s.name : null;
 }
 
 /** `INC-42`, `#42` or `42` matches the number; anything else the title (#1020). */
