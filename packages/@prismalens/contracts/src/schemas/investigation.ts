@@ -274,7 +274,6 @@ export const LiveTurnSchema = /* @__PURE__ */ lazySchema(() =>
 export const THREAD_SUBJECTS = [
 	"incident",
 	"project",
-	"service",
 	"schedule",
 	"none",
 ] as const;
@@ -1938,13 +1937,12 @@ export const ScheduledRunSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ScheduledRun = z.infer<typeof ScheduledRunSchema>;
 
-/** A project, service or no-subject thread's subject and code, frozen when it started (#1020). */
+/** A project or no-subject thread's subject and code, frozen when it started (#1020). */
 export const ThreadRunSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		subject: z.enum(["project", "service", "none"]),
+		subject: z.enum(["project", "none"]),
 		repositoryId: z.string().nullable(),
-		serviceId: z.string().nullable(),
-		/** The project's or service's name; null on a no-subject thread. */
+		/** The project's name; null on a no-subject thread. */
 		name: z.string().nullable(),
 		repos: ScheduledRunSchema.shape.repos,
 		skipped: ScheduledRunSchema.shape.skipped,

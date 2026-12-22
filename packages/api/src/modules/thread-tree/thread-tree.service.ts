@@ -764,21 +764,16 @@ export class ThreadTreeService
 			where: { id: callerId },
 			select: {
 				repositoryId: true,
-				serviceId: true,
 				accessLevel: true,
 				harness: true,
 				model: true,
 				effort: true,
 				workspace: true,
-				incident: { select: { serviceId: true } },
 			},
 		});
-		const serviceId = row.incident ? row.incident.serviceId : row.serviceId;
 		const subject = row.repositoryId
 			? { kind: "project" as const, repositoryId: row.repositoryId }
-			: serviceId
-				? { kind: "service" as const, serviceId }
-				: { kind: "none" as const };
+			: { kind: "none" as const };
 		return { row, subject };
 	}
 

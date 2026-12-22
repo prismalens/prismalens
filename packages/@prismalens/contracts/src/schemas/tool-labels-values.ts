@@ -104,15 +104,6 @@ export const PL_TOOL_FACES = {
 		kind: "lookup",
 		label: { step: "Checked the run" },
 	},
-	pl_service_get: {
-		kind: "lookup",
-		label: {
-			step: "Read a service",
-			ask: "Read a service",
-			running: "Reading service",
-			done: "Read service",
-		},
-	},
 	pl_thread_start: {
 		kind: "thread",
 		label: {

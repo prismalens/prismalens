@@ -98,11 +98,6 @@ describe("in-place runs on a git checkout (#1024)", () => {
 				job({ scheduled: { subject: "project" } as InvestigationJobData["scheduled"] }),
 			),
 		).toBe(false);
-		expect(
-			personStarted(
-				job({ thread: { ...job().thread, subject: "service" } as InvestigationJobData["thread"] }),
-			),
-		).toBe(false);
 	});
 
 	it("a person's thread works in the checkout's sub-path, with its state recorded before the first turn", async () => {
