@@ -127,7 +127,7 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		);
 	}, 60_000);
 
-	it("When a client calls the retired Slack delivery settings or the recommendations API, Then each route answers 404", async () => {
+	it("When a client calls the retired Slack delivery settings or the recommendations API, Then each route answers a route-level 404", async () => {
 		// The recommendations table is gone too, so any id serves.
 		const id = "00000000-0000-4000-8000-000000000001";
 		const calls: [string, string, unknown?][] = [
@@ -140,21 +140,20 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			["POST", `/recommendations/${id}/complete`, {}],
 			["POST", `/recommendations/${id}/dismiss`, {}],
 		];
-		const statuses: Record<string, number> = {};
+		const replies: Record<string, { status: number; message: unknown }> = {};
 		for (const [method, path, body] of calls) {
 			const res = await pl.fetchAs(method, path, body);
-			await res.text();
-			statuses[`${method} ${path}`] = res.status;
+			const json = (await res.json()) as { message?: unknown };
+			replies[`${method} ${path}`] = { status: res.status, message: json.message };
 		}
-		expect(statuses).toEqual({
-			"GET /settings/delivery": 404,
-			"PUT /settings/delivery": 404,
-			"GET /recommendations": 404,
-			"GET /recommendations/stats": 404,
-			[`GET /recommendations/${id}`]: 404,
-			[`PATCH /recommendations/${id}`]: 404,
-			[`POST /recommendations/${id}/complete`]: 404,
-			[`POST /recommendations/${id}/dismiss`]: 404,
-		});
+		// A route-level 404 names the route; a resource-level one would not.
+		expect(replies).toEqual(
+			Object.fromEntries(
+				calls.map(([method, path]) => [
+					`${method} ${path}`,
+					{ status: 404, message: `Cannot ${method} /api${path}` },
+				]),
+			),
+		);
 	});
 });
