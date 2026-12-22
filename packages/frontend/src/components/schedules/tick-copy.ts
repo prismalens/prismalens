@@ -6,8 +6,9 @@ import { type StatusKind, statusWord } from "@/components/kit/Status";
 
 /** What a schedule is about, in the list and on its page (#1020). */
 export function aboutText(
-	s: Pick<Schedule, "subject" | "repositoryName">,
+	s: Pick<Schedule, "subject" | "serviceName" | "repositoryName">,
 ): string {
+	if (s.subject === "service") return `Check ${s.serviceName}`;
 	if (s.subject === "project") return s.repositoryName ?? "A project";
 	return "No project";
 }
