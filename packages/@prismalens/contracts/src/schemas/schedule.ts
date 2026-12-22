@@ -123,6 +123,13 @@ export type ScheduleSubject = z.infer<typeof ScheduleSubjectSchema>;
 export const ScheduleInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		name: z.string().trim().min(1).max(120),
+		/** Retired: refused rather than dropped, so an older client's service schedule isn't saved on nothing. */
+		serviceId: z
+			.null({
+				message:
+					"Schedules no longer run on a service. Pick a project or none.",
+			})
+			.optional(),
 		/** Null: a schedule with no code. */
 		repositoryId: z.string().uuid().nullable().default(null),
 		runbook: z.string().trim().min(1).max(500).nullable(),
