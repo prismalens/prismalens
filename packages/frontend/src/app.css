@@ -62,10 +62,57 @@
   border-radius: var(--radius-pool);
 }
 
-* {
-  border-color: var(--hairline);
-  scrollbar-width: thin;
-  scrollbar-color: var(--surface-4) transparent;
+/* Element defaults stay in the base layer: outside every layer they would beat each utility
+   that names the same property, whatever its class says. */
+@layer base {
+  * {
+    border-color: var(--hairline);
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-4) transparent;
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--text-1);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :where(:root:not(.dark)) body {
+    letter-spacing: -0.005em;
+  }
+
+  code, pre, kbd, samp {
+    font-family: var(--font-mono);
+    font-size: 0.92em;
+  }
+
+  pre {
+    line-height: 1.6;
+  }
+
+  /* Inline code sits on the hover surface, at the size of the text around it. */
+  code {
+    background-color: var(--surface-3);
+    padding: 0.0625rem 0.3125rem;
+    border-radius: 4px;
+  }
+
+  /* In a display or title line, code is plain mono, no chip. */
+  :is(h1, h2, h3, .text-display, .text-title) code {
+    background: none;
+    padding: 0;
+    font-size: 0.95em;
+  }
+
+  pre code {
+    font-size: inherit;
+    background: none;
+    padding: 0;
+  }
 }
 
 /* Safari ignores scrollbar-color; Chromium uses the standard pair above and skips these. */
@@ -82,49 +129,6 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--text-3);
-}
-
-body {
-  background-color: var(--canvas);
-  color: var(--text-1);
-  font-family: var(--font-sans);
-  font-size: 13px;
-  line-height: 20px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-:where(:root:not(.dark)) body {
-  letter-spacing: -0.005em;
-}
-
-code, pre, kbd, samp {
-  font-family: var(--font-mono);
-  font-size: 0.92em;
-}
-
-pre {
-  line-height: 1.6;
-}
-
-/* Inline code sits on the hover surface, at the size of the text around it. */
-code {
-  background-color: var(--surface-3);
-  padding: 0.0625rem 0.3125rem;
-  border-radius: 4px;
-}
-
-/* In a display or title line, code is plain mono, no chip. */
-:is(h1, h2, h3, .text-display, .text-title) code {
-  background: none;
-  padding: 0;
-  font-size: 0.95em;
-}
-
-pre code {
-  font-size: inherit;
-  background: none;
-  padding: 0;
 }
 
 ::selection {
