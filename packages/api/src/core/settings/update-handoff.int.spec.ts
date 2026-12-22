@@ -158,7 +158,7 @@ describe("runHandoff", () => {
 		const task = d.task;
 		const result = await runHandoff(
 			{ ...cfg, mode: "schtasks" },
-			{ ...d, task: async (action) => (await task(action)) ?? (action === "start" ? "schtasks /Run failed: denied" : null) },
+			{ ...d, task: async (action, c) => (await task(action, c)) ?? (action === "start" ? "schtasks /Run failed: denied" : null) },
 		);
 		expect(launched).toEqual([]);
 		expect(ran).toEqual([["stop"], ["start"]]);

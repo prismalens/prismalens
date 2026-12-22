@@ -292,7 +292,7 @@ async function main() {
 	log.checkCapped("restart after a crash", seeded);
 	check(after.pid === before.pid, "the supervisor was replaced too");
 	ok("a killed app is started again by the same supervisor");
-	await log.forcedSweep(() => after.child);
+	await log.forcedSweep(async () => (await supervisor())?.child);
 
 	// A tick of the 5-minute trigger that finds the service running.
 	const { next } = taskInfo();

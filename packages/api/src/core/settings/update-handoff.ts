@@ -58,6 +58,8 @@ export interface HandoffConfig {
 	upArgs: string[];
 	platform: NodeJS.Platform;
 	uid: number;
+	/** The Windows service's token when the update began: the task the handoff may stop and start. */
+	serviceToken?: string;
 }
 
 export interface HandoffResult {
@@ -80,7 +82,7 @@ export interface HandoffDeps {
 	): { exited(): boolean; kill(): void };
 	run(argv: string[]): boolean;
 	/** Stops or starts the Windows task; null, or why it failed. */
-	task(action: "stop" | "start"): Promise<string | null>;
+	task(action: "stop" | "start", cfg: HandoffConfig): Promise<string | null>;
 }
 
 function launcher(runtimeDir: string, platform: NodeJS.Platform): string {
@@ -182,7 +184,7 @@ async function manage(
 	deps: HandoffDeps,
 	action: "stop" | "start",
 ): Promise<string | null> {
-	if (cfg.mode === "schtasks") return deps.task(action);
+	if (cfg.mode === "schtasks") return deps.task(action, cfg);
 	for (const argv of serviceArgv(cfg, action)) deps.run(argv);
 	return null;
 }
@@ -239,6 +241,18 @@ export async function runHandoff(
 
 	child?.kill();
 	const stopped = await manage(cfg, deps, "stop");
+	if (stopped) {
+		// The old version may still hold the database: restoring under it could corrupt it.
+		const kept: HandoffResult = {
+			from: cfg.from,
+			to: cfg.to,
+			result: "failed",
+			reason: `${reason}; ${stopped}; the database and ${cfg.to} were left in place`,
+			at: new Date(deps.now()).toISOString(),
+		};
+		writeResult(cfg.workspaceDir, kept);
+		return kept;
+	}
 	const restored = restoreBackup(cfg.workspaceDir, cfg.startedAt);
 	const switched = switchWrappers(
 		cfg.binDir,
@@ -253,7 +267,6 @@ export async function runHandoff(
 		result: "failed",
 		reason: [
 			reason,
-			stopped,
 			restored ? `database restored from ${restored}` : null,
 			switched,
 		]
@@ -343,10 +356,12 @@ const realDeps: HandoffDeps = {
 				.status === 0
 		);
 	},
-	async task(action) {
+	async task(action, cfg) {
 		const path = serviceUnitPath() ?? "";
 		const unit = readWindowsUnit(path);
 		if (!unit) return `${path} is missing or damaged`;
+		if (unit.token !== cfg.serviceToken)
+			return `${path} now names another service, so it was left alone`;
 		return action === "stop" ? stopTask(unit) : startTask(unit, path);
 	},
 };

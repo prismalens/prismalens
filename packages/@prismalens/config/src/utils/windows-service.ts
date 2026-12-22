@@ -94,16 +94,21 @@ export interface SupervisorStatus {
 
 type Request = "status" | "stop";
 
-/** One request to the supervisor; null when none is running or it doesn't answer. */
-export function askSupervisor(
+/** `absent`: no pipe, so no supervisor; `silent`: a pipe that didn't answer, which proves nothing. */
+export type SupervisorReply = SupervisorStatus | "absent" | "silent";
+
+export function querySupervisor(
 	unit: Pick<WindowsServiceUnit, "token">,
 	request: Request,
-): Promise<SupervisorStatus | null> {
+): Promise<SupervisorReply> {
 	return new Promise((resolve) => {
 		const socket = connect(servicePipe(unit));
 		let reply = "";
+		let absent = false;
 		socket.setTimeout(2_000, () => socket.destroy());
-		socket.on("error", () => {});
+		socket.on("error", (error: NodeJS.ErrnoException) => {
+			absent = error.code === "ENOENT";
+		});
 		socket.on("connect", () => socket.write(`${unit.token} ${request}\n`));
 		socket.on("data", (chunk) => {
 			reply += chunk.toString("utf8");
@@ -112,18 +117,24 @@ export function askSupervisor(
 			try {
 				resolve(JSON.parse(reply) as SupervisorStatus);
 			} catch {
-				resolve(null);
+				resolve(absent ? "absent" : "silent");
 			}
 		});
 	});
 }
 
+/** One request to the supervisor; null when none is running or it doesn't answer. */
+export async function askSupervisor(
+	unit: Pick<WindowsServiceUnit, "token">,
+	request: Request,
+): Promise<SupervisorStatus | null> {
+	const reply = await querySupervisor(unit, request);
+	return typeof reply === "string" ? null : reply;
+}
+
 export interface TaskDeps {
 	run(argv: string[]): Promise<{ ok: boolean; out: string }>;
-	ask(
-		unit: WindowsServiceUnit,
-		request: Request,
-	): Promise<SupervisorStatus | null>;
+	ask(unit: WindowsServiceUnit, request: Request): Promise<SupervisorReply>;
 	sleep(ms: number): Promise<void>;
 	now(): number;
 }
@@ -141,7 +152,7 @@ const realDeps: TaskDeps = {
 				}),
 			);
 		}),
-	ask: askSupervisor,
+	ask: querySupervisor,
 	sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 	now: Date.now,
 };
@@ -164,16 +175,28 @@ export async function startTask(
 	if (!created.ok) return `schtasks /Create failed: ${created.out}`;
 	const end = deps.now() + START_MS;
 	// Asked again: a run requested while the last one is still ending is ignored.
-	while (!(await deps.ask(unit, "status"))) {
+	const answers = async () =>
+		typeof (await deps.ask(unit, "status")) !== "string";
+	while (!(await answers())) {
 		if (deps.now() >= end)
 			return `the task "${unit.task}" started nothing within ${START_MS / 1000}s`;
 		const started = await deps.run(schtasks("/Run", "/TN", unit.task));
 		if (!started.ok) return `schtasks /Run failed: ${started.out}`;
 		const next = deps.now() + 5_000;
-		while (deps.now() < next && !(await deps.ask(unit, "status")))
-			await deps.sleep(250);
+		while (deps.now() < next && !(await answers())) await deps.sleep(250);
 	}
 	return null;
+}
+
+/** Whether the task is registered; a string when Task Scheduler couldn't be asked. */
+async function registered(
+	task: string,
+	deps: Pick<TaskDeps, "run">,
+): Promise<boolean | string> {
+	// The whole list, not /TN: a missing task and a failed query exit alike, in any language.
+	const listed = await deps.run(schtasks("/Query", "/FO", "CSV", "/NH"));
+	if (!listed.ok) return `schtasks /Query failed: ${listed.out}`;
+	return listed.out.includes(`"\\${task.replace(/^\\/, "")}"`);
 }
 
 /** Disables the task, or its repeating trigger would start it again, and waits for a clean stop. */
@@ -184,22 +207,30 @@ export async function stopTask(
 	const disabled = await deps.run(
 		schtasks("/Change", "/TN", unit.task, "/DISABLE"),
 	);
-	if (!disabled.ok && (await deps.run(schtasks("/Query", "/TN", unit.task))).ok)
-		return `schtasks /Change failed: ${disabled.out}`;
+	if (!disabled.ok) {
+		const found = await registered(unit.task, deps);
+		if (found !== false)
+			return typeof found === "string"
+				? found
+				: `schtasks /Change failed: ${disabled.out}`;
+	}
+	// Only a missing pipe is proof the supervisor is gone; a silent one may still be starting.
 	const gone = async () => {
 		const end = deps.now() + STOP_MS;
-		while (await deps.ask(unit, "status")) {
+		while ((await deps.ask(unit, "status")) !== "absent") {
 			if (deps.now() >= end) return false;
 			await deps.sleep(250);
 		}
 		return true;
 	};
 	const asked = await deps.ask(unit, "stop");
-	if (!asked || (await gone())) return null;
+	if (asked === "absent" || (typeof asked !== "string" && (await gone())))
+		return null;
 	// Ending the task closes the supervisor's console, its other reason to stop.
 	await deps.run(schtasks("/End", "/TN", unit.task));
-	return (await gone())
-		? null
+	if (await gone()) return null;
+	return typeof asked === "string"
+		? "the supervisor didn't answer and didn't stop"
 		: `the supervisor (pid ${asked.pid}) didn't stop`;
 }
 
@@ -211,28 +242,61 @@ export async function restartTask(
 	return (await stopTask(unit, deps)) ?? startTask(unit, unitPath, deps);
 }
 
+async function deleteTask(
+	task: string,
+	deps: Pick<TaskDeps, "run">,
+): Promise<string | null> {
+	const before = await registered(task, deps);
+	if (before !== true) return before || null;
+	const deleted = await deps.run(schtasks("/Delete", "/TN", task, "/F"));
+	if (deleted.ok) return null;
+	const after = await registered(task, deps);
+	return after === false
+		? null
+		: typeof after === "string"
+			? after
+			: `schtasks /Delete failed: ${deleted.out}`;
+}
+
 export async function removeTask(
 	unit: WindowsServiceUnit,
 	deps: TaskDeps = realDeps,
 ): Promise<string | null> {
-	const failed = await stopTask(unit, deps);
-	if (failed) return failed;
-	const query = async () =>
-		(await deps.run(schtasks("/Query", "/TN", unit.task))).ok;
-	if (!(await query())) return null;
-	const deleted = await deps.run(schtasks("/Delete", "/TN", unit.task, "/F"));
-	return deleted.ok || !(await query())
-		? null
-		: `schtasks /Delete failed: ${deleted.out}`;
+	return (await stopTask(unit, deps)) ?? deleteTask(unit.task, deps);
 }
 
-/** Whether Task Scheduler would start the task at the next sign-in. */
+/**
+ * For a service file that can't be read, so neither token nor pipe is known: disables
+ * and ends the task by name, and deletes it when asked. Ending its console stops the app.
+ */
+export async function endTaskByName(
+	task: string,
+	remove: boolean,
+	deps: Pick<TaskDeps, "run"> = realDeps,
+): Promise<string | null> {
+	const found = await registered(task, deps);
+	if (found !== true) return found || null;
+	const disabled = await deps.run(schtasks("/Change", "/TN", task, "/DISABLE"));
+	if (!disabled.ok) return `schtasks /Change failed: ${disabled.out}`;
+	await deps.run(schtasks("/End", "/TN", task));
+	return remove ? deleteTask(task, deps) : null;
+}
+
+/** Whether Task Scheduler would start the task at the next sign-in; throws when it couldn't be asked. */
 export async function taskState(
 	unit: WindowsServiceUnit,
 	deps: Pick<TaskDeps, "run"> = realDeps,
 ): Promise<"ready" | "disabled" | "missing"> {
 	const found = await deps.run(schtasks("/Query", "/TN", unit.task, "/XML"));
-	if (!found.ok) return "missing";
+	if (!found.ok) {
+		const listed = await registered(unit.task, deps);
+		if (listed === false) return "missing";
+		throw new Error(
+			typeof listed === "string"
+				? listed
+				: `schtasks /Query failed: ${found.out}`,
+		);
+	}
 	const settings = /<Settings>[\s\S]*<\/Settings>/.exec(
 		found.out.replaceAll("\0", ""),
 	)?.[0];
@@ -250,12 +314,17 @@ const quoted = (value: string): string =>
 	`"${value.replace(/\\+$/, (slashes) => slashes + slashes)}"`;
 
 /** The service's settings as a Node env file; PATH is left to the account's own. */
-export function renderTaskEnv(unit: WindowsServiceUnit): string {
+export function renderTaskEnv(unit: Pick<WindowsServiceUnit, "env">): string {
 	return Object.entries(unit.env)
 		.filter(([key]) => key !== "PATH")
 		.map(([key, value]) => {
-			// Double quotes would turn the \n of a path into a line break.
-			const quote = value.includes("'") ? "`" : "'";
+			// Double quotes would turn the \n of a path into a line break; a value
+			// holding both other quotes can't be written, as Node's parser has no escape.
+			const quote = ["'", "`"].find((q) => !value.includes(q));
+			if (!quote)
+				throw new Error(
+					`${key} holds both ' and \`, which a task's environment file can't carry: ${value}`,
+				);
 			return `${key}=${quote}${value}${quote}\n`;
 		})
 		.join("");

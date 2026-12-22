@@ -52,12 +52,12 @@ function fake(opts: { running?: boolean; ignoreRuns?: number; deaf?: boolean; fa
 			if (verb === "/Run" && ignore-- <= 0) running = true;
 			if (verb === "/End") running = false;
 			if (verb === "/Delete") exists = false;
-			if (verb === "/Query") return { ok: exists, out: "" };
+			if (verb === "/Query") return { ok: true, out: exists ? '"\\PrismaLens-PC-me","N/A","Ready"' : "" };
 			return { ok: true, out: "" };
 		},
 		async ask(_unit, request) {
 			calls.push(`ask ${request}`);
-			if (!running) return null;
+			if (!running) return "absent";
 			if (request === "stop" && !opts.deaf) running = false;
 			return up;
 		},
@@ -72,7 +72,7 @@ const CREATE = "/Create /XML C:\\s\\task.xml /TN PrismaLens-PC-me /F";
 const RUN = "/Run /TN PrismaLens-PC-me";
 const DISABLE = "/Change /TN PrismaLens-PC-me /DISABLE";
 const END = "/End /TN PrismaLens-PC-me";
-const QUERY = "/Query /TN PrismaLens-PC-me";
+const QUERY = "/Query /FO CSV /NH";
 
 describe("the Windows task's steps", () => {
 	it("start registers the task, then runs it", async () => {
@@ -135,7 +135,7 @@ describe("the Windows task's steps", () => {
 	});
 
 	it("reads the task as ready, disabled or missing; a disabled trigger is not a disabled task", async () => {
-		const reply = (ok: boolean, out: string) => ({ run: async () => ({ ok, out }) });
+		const reply = (ok: boolean, out: string) => ({ run: async (argv: string[]) => (argv.includes("/FO") ? { ok: true, out: "" } : { ok, out }) });
 		const off = "<Enabled>false</Enabled>";
 		expect(await taskState(unit, reply(true, `<LogonTrigger>${off}</LogonTrigger><Settings></Settings>`))).toBe("ready");
 		expect(await taskState(unit, reply(true, `<Settings>\r\n${off}\r\n</Settings>`))).toBe("disabled");

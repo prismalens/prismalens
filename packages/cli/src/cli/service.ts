@@ -15,10 +15,12 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
 	askSupervisor,
+	endTaskByName,
 	missingProgram,
 	readWindowsUnit,
 	reinstallCommand,
 	removeTask,
+	renderTaskEnv,
 	restartTask,
 	serviceUnitPath,
 	startTask,
@@ -135,10 +137,19 @@ export async function runAction(
 	if (kind === "schtasks") {
 		const unit = readWindowsUnit(unitPath);
 		if (!unit) {
-			consola.error(
-				`${unitPath} is missing or damaged. Repair it with: pl service install`,
-			);
-			return false;
+			// The task's name is this account's, so it can still be stopped without the file.
+			const failed =
+				action === "stop" || action === "remove"
+					? await endTaskByName(
+							windowsTaskName(process.env),
+							action === "remove",
+						)
+					: `${unitPath} is missing or damaged`;
+			if (failed)
+				consola.error(
+					`Couldn't ${action} the service: ${failed}. Repair it with: pl service uninstall, then pl service install`,
+				);
+			return !failed;
 		}
 		const failed = await {
 			start: () => startTask(unit, unitPath),
@@ -330,6 +341,28 @@ const install = defineCommand({
 			process.exit(1);
 		}
 
+		const plan = buildPlan({
+			launcher: windowsPl?.[0] ?? resolveLauncher(install),
+			workspace,
+			port,
+			host,
+			path: (windowsPl ? windowsServicePath : servicePath)(
+				process.env.PATH ?? "",
+				process.env.PRISMALENS_LAUNCHER_NODE ?? process.execPath,
+			),
+			env: process.env,
+			tailscaleServe: Boolean(args["tailscale-serve"]),
+			lan: Boolean(args.lan),
+		});
+		if (windowsPl) {
+			try {
+				renderTaskEnv(plan);
+			} catch (error) {
+				consola.error((error as Error).message);
+				process.exit(1);
+			}
+		}
+
 		// Refuse before stopping anything; when the unit is ours, stop it first so a
 		// lock still held afterwards is a foreground pl up (#735 review).
 		const existing = config.installedService();
@@ -359,19 +392,6 @@ const install = defineCommand({
 			await refuseIfHeld(wasActive);
 		}
 
-		const plan = buildPlan({
-			launcher: windowsPl?.[0] ?? resolveLauncher(install),
-			workspace,
-			port,
-			host,
-			path: (windowsPl ? windowsServicePath : servicePath)(
-				process.env.PATH ?? "",
-				process.env.PRISMALENS_LAUNCHER_NODE ?? process.execPath,
-			),
-			env: process.env,
-			tailscaleServe: Boolean(args["tailscale-serve"]),
-			lan: Boolean(args.lan),
-		});
 		for (const warning of plan.warnings) consola.warn(warning);
 		mkdirSync(dirname(unitPath), { recursive: true });
 		mkdirSync(dirname(plan.logPath), { recursive: true });
@@ -501,7 +521,7 @@ const STOP_HINT = `To stop it, use pl service stop. If you end its process by ha
 /** What only the Windows service has to say: its task, the `pl` it stores, and how to stop it. */
 export function windowsStatus(
 	unit: WindowsServiceUnit,
-	state: Awaited<ReturnType<typeof taskState>>,
+	state: Awaited<ReturnType<typeof taskState>> | "unknown",
 	missing: string[],
 	supervisor: Awaited<ReturnType<typeof askSupervisor>>,
 ): { lines: string[]; warnings: string[] } {
@@ -509,6 +529,7 @@ export function windowsStatus(
 		ready: "starts when you sign in",
 		disabled: "stopped, and won't start when you sign in",
 		missing: "gone from Task Scheduler",
+		unknown: "Task Scheduler didn't answer",
 	}[state];
 	return {
 		lines: [
@@ -564,7 +585,7 @@ const status = defineCommand({
 		const windows = unit
 			? windowsStatus(
 					unit,
-					await taskState(unit),
+					await taskState(unit).catch(() => "unknown" as const),
 					missingProgram(unit),
 					await askSupervisor(unit, "status"),
 				)

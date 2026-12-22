@@ -36,6 +36,7 @@ import {
 	setAsideHome,
 	setHomeCreator,
 	startTask,
+	taskState,
 	type UpdateChannel,
 	updateActionFor,
 	updateCheckDisabledBy,
@@ -673,6 +674,9 @@ async function boot(): Promise<void> {
 		lock: readWorkspaceLockState(dir),
 		service,
 		ownsWorkspace: serviceOwnsWorkspace(dir, service),
+		serviceDisabled: service
+			? await windowsTaskDisabled(service.unitPath)
+			: false,
 		storedPort: openHome(dir).port,
 		protocol: protocol(),
 	});
@@ -918,6 +922,12 @@ async function portHolder(target: Target): Promise<string | null> {
 	} catch {
 		return null;
 	}
+}
+
+async function windowsTaskDisabled(unitPath: string): Promise<boolean> {
+	const unit = serviceManagerKind() === "schtasks" && readWindowsUnit(unitPath);
+	if (!unit) return false;
+	return (await taskState(unit).catch(() => "ready")) === "disabled";
 }
 
 /** Start, never enable, the unit `pl service install` wrote (#763); Windows can't start a disabled task. */

@@ -357,11 +357,15 @@ export function resetConfig(): void {
 }
 export {
 	askSupervisor,
+	endTaskByName,
 	missingProgram,
 	parseWindowsUnit,
+	querySupervisor,
 	reinstallCommand,
 	removeTask,
+	renderTaskEnv,
 	restartTask,
+	type SupervisorReply,
 	type SupervisorStatus,
 	servicePipe,
 	startTask,
