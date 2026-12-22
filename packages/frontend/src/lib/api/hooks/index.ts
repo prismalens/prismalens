@@ -36,7 +36,6 @@ export {
 	useRepositories,
 	useRepository,
 	useSetRepositoryCredential,
-	useUnlinkedRepositoryCount,
 } from "./use-repositories-orpc";
 
 // Settings hooks

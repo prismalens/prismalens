@@ -33,7 +33,7 @@
  *              linked from $XDG_RUNTIME_DIR, memory-capped.
  *   optout     (Linux) `pl service install` under DO_NOT_TRACK=1 keeps it in
  *              the unit and sends nothing; after a Settings opt-out and
- *              `pl service restart`, linking a repository sends nothing (#1243).
+ *              `pl service restart`, adding a project sends nothing (#1243).
  *
  * PostHog and the GitHub releases endpoint are never reached: a preload
  * (NODE_OPTIONS=--import) points fetch() for those hosts at a local stub,
@@ -1277,15 +1277,15 @@ async function checkOptOut() {
 			`the service sent no ${event}: ${JSON.stringify(since(from))}`,
 		);
 	};
-	// Linking code to a service is a person's own action that sends `service_added`.
-	const linkRepo = async (call, serviceId, name) => {
+	// Adding a project is a person's own action; with telemetry off it must send nothing.
+	const addProject = async (call, name) => {
 		const repo = join(sb.dir, `repo-${name}`);
 		mkdirSync(repo, { recursive: true });
 		writeFileSync(join(repo, "README.md"), `# ${name}\n`);
 		execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repo });
 		const r = await call("/api/repositories/source", {
 			method: "POST",
-			body: JSON.stringify({ serviceId, source: repo }),
+			body: JSON.stringify({ source: repo }),
 		});
 		assert(r.status < 300, `POST /api/repositories/source ${r.status}`);
 	};
@@ -1331,13 +1331,7 @@ async function checkOptOut() {
 		await install({});
 		await sent("install_active", atOn);
 		const call = api(base, await pairOperator(sb, base));
-		const project = await call("/api/services", {
-			method: "POST",
-			body: JSON.stringify({ name: "gate-optout" }),
-		});
-		assert(project.status < 300, `POST /api/services ${project.status}`);
-		await linkRepo(call, project.body.id, "on");
-		await sent("service_added", atOn);
+		await addProject(call, "on");
 
 		const off = await call("/api/settings/telemetry", {
 			method: "PUT",
@@ -1355,7 +1349,7 @@ async function checkOptOut() {
 		);
 		await healthy();
 		const after = api(base, await pairOperator(sb, base));
-		await linkRepo(after, project.body.id, "off");
+		await addProject(after, "off");
 		await sleep(5000);
 		assert(
 			since(atOff).length === 0,
@@ -1367,7 +1361,7 @@ async function checkOptOut() {
 				settings.body?.recentlySent?.length === 0,
 			`Settings after the restart: ${JSON.stringify(settings.body).slice(0, 300)}`,
 		);
-		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active and service_added arrive; opted out in Settings, restarted, linked a repository: 0 sent, Recently sent empty";
+		return "unit installed under DO_NOT_TRACK=1 keeps it and sent 0; without it install_active arrives; opted out in Settings, restarted, added a project: 0 sent, Recently sent empty";
 	} finally {
 		await pl(["service", "uninstall"]);
 		await run(systemctl, ["--user", "stop", UNIT], env);

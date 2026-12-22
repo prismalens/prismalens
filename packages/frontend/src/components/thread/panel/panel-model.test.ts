@@ -21,13 +21,6 @@ describe("panelTabs (#1024)", () => {
 			],
 		],
 		[
-			"service",
-			[
-				{ id: "thread", label: "Details" },
-				{ id: "changes", label: "Changes" },
-			],
-		],
-		[
 			"project",
 			[
 				{ id: "kind", label: "Project" },
