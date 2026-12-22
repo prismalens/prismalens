@@ -5,6 +5,9 @@ import { PrismaJobStore } from "../../src/infrastructure/dispatch/job-store.js";
 import { liveChanges } from "../../src/core/live/live-changes.js";
 import { eventually, type Investigation, ScenarioApp } from "./support/scenario-app.js";
 import type { DispatchService } from "../../src/infrastructure/dispatch/dispatch.service.js";
+import { CONTINUE_TEXT } from "../../src/infrastructure/dispatch/restart-recovery.js";
+import type { CronService } from "../../src/modules/cron/cron.service.js";
+import type { SessionLifecycleService } from "../../src/modules/wakes/session-lifecycle.service.js";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import { HARNESS_REGISTRY, type HarnessId } from "@prismalens/config/harness";
 import { systemWritten } from "@prismalens/contracts";
@@ -1134,6 +1137,80 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		await eventually(() => row(id), (r) => settled(r, cut.cutTurnId), "the command to go again", 25_000);
 
 		expect(blocksWith(cmd)).toEqual([[{ type: "text", text: cmd }], [{ type: "text", text: cmd }]]);
+	}, 60_000);
+
+	/** A thread whose cron jobs `logs`, `/explain …` and `rates` fall due together, and the command turn is refused. */
+	async function refusedCronBatch(fixture: string, tag: string) {
+		const initial = await startOn(fixture, `PL-MARK-${tag}${Date.now()}`);
+		const id = initial.id;
+		const cmd = `/explain PL-POISON-${tag}-${Date.now()}`;
+		const db = await pl.prisma();
+		const t = Date.now();
+		const parts: { origin: { kind: "schedule"; id: string; name: string }; text: string }[] = [];
+		for (const [i, [name, prompt]] of ([["logs", `check the logs ${tag}`], ["explain", cmd], ["rates", `read the rates ${tag}`]] as const).entries()) {
+			const job = await db.cronJob.create({
+				data: {
+					investigationId: id,
+					name,
+					prompt,
+					schedule: "0 0 1 1 *",
+					recurring: true,
+					nextAt: new Date(t + 86_400_000),
+					pendingSince: new Date(t - 3000 + i * 1000),
+				},
+			});
+			parts.push({ origin: { kind: "schedule" as const, id: job.id, name }, text: prompt });
+		}
+		const { CronService: cronClass } = await import("../../src/modules/cron/cron.service.js");
+		const { SessionLifecycleService: lifecycleClass } = await import("../../src/modules/wakes/session-lifecycle.service.js");
+		await pl.resolve<CronService>(cronClass)?.tick(new Date());
+		await pl.resolve<SessionLifecycleService>(lifecycleClass)?.process(new Date());
+		const cut = await eventually(() => row(id), (r) => settled(r), "the batched command to be refused", 25_000);
+		const wake = await db.threadWake.findFirstOrThrow({ where: { investigationId: id, kind: "cron" } });
+		const [logs, command, rates] = parts as [(typeof parts)[0], (typeof parts)[0], (typeof parts)[0]];
+		return { id, cut, cmd, wakeId: wake.id, logs, command, rates, session: cut.acpSessionId ?? "" };
+	}
+
+	const resumeOfJob = async (id: string) =>
+		JSON.parse((await (await pl.prisma()).job.findUniqueOrThrow({ where: { investigationId: id } })).payload).resume as {
+			text: string;
+			parts?: { text: string; origin: { kind: string } }[];
+			messageId?: string;
+		};
+	const headedJob = (p: { origin: { name: string }; text: string }) =>
+		`[From the schedule "${p.origin.name}", not the user]\n${p.text}`;
+
+	it("Resume of a refused command turn in a batch sends the command and then the parts that never went out, each once, under the batch's messageId", async () => {
+		const b = await refusedCronBatch("provider-poison-once", "cronresume");
+		expect(sessionPrompts(b.session).slice(2)).toEqual([b.cmd]);
+
+		expect((await resume(b.id, b.cut.cutTurnId)).status).toBe(200);
+		await eventually(() => row(b.id), (r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId === null, "the resumed run to end", 25_000);
+
+		const again = await resumeOfJob(b.id);
+		expect({ text: again.text, parts: again.parts, messageId: again.messageId }).toEqual({
+			text: `${b.cmd}\n\n${b.rates.text}`,
+			parts: [b.command, b.rates],
+			messageId: b.wakeId,
+		});
+		expect(sessionPrompts(b.session).slice(2)).toEqual([b.cmd, b.cmd, headedJob(b.rates)]);
+		expect(promptsWith(b.logs.text)).toHaveLength(1);
+	}, 60_000);
+
+	it("Resume of a command turn in a batch refused after a tool ran sends the continue note and then the unsent parts, without the command", async () => {
+		const b = await refusedCronBatch("provider-poison-after-tool", "crontool");
+
+		expect((await resume(b.id, b.cut.cutTurnId)).status).toBe(200);
+		await eventually(() => row(b.id), (r) => !["pending", "running"].includes(r.status) && r.liveTurn === null && r.cutTurnId === null, "the resumed run to end", 25_000);
+
+		const again = await resumeOfJob(b.id);
+		expect(again.parts).toEqual([{ origin: { kind: "system" }, text: CONTINUE_TEXT }, b.rates]);
+		const after = sessionPrompts(b.session).slice(3).join("\n\n");
+		expect(after.split("Carry on from your last step.")).toHaveLength(2);
+		expect(after.split(headedJob(b.rates))).toHaveLength(2);
+		expect(after.indexOf("Carry on from your last step.")).toBeLessThan(after.indexOf(headedJob(b.rates)));
+		expect(promptsWith(b.cmd)).toHaveLength(1);
+		expect(promptsWith(b.logs.text)).toHaveLength(1);
 	}, 60_000);
 
 	it("Resume of a refused idle /compact sends a command turn whose only text is the command", async () => {

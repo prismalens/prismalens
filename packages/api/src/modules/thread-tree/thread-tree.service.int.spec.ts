@@ -1252,6 +1252,18 @@ describe("a message its receiver did not read is never lost", () => {
 		expect(await received(root)).toBe(1);
 	});
 
+	it.each([
+		["its messageId", (id: string) => ({ messageId: id })],
+		["its delivers", (id: string) => ({ messageId: randomUUID(), delivers: [id] })],
+	])("Given a batch cut part-way whose rest row names the message by %s, Then it is not queued again", async (_, names) => {
+		const { root, id } = await report("running");
+		live.add(root);
+		await tree.drain();
+		live.clear();
+		await append(root, [{ kind: "operator_message", text: "done", mode: "queue", delivered: false, rest: true, ...names(id) }]);
+		expect(await state(id)).toBe("delivered");
+	});
+
 	it("Given a turn the user stopped with the message unread, Then the receiver stays stopped and reads it at its next run", async () => {
 		const { root, id, text, origin } = await report("running");
 		live.add(root);

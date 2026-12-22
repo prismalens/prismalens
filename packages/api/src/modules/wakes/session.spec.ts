@@ -191,6 +191,75 @@ describe("what a limit resume sends (#1024)", () => {
 	});
 });
 
+describe("what a limit resume sends of a batch cut between its turns", () => {
+	const id = "6a1b7f0e-2a42-4c8e-9d36-0f7c1b2e3d4a";
+	const carried = "7b2c8a1f-3b53-4d9f-8e47-1a8d2c3f4e5b";
+	const logs = { origin: { kind: "schedule" as const, id: "c3", name: "logs" }, text: "check the logs" };
+	const compact = { origin: { kind: "schedule" as const, id: "c1", name: "tidy" }, text: "/compact" };
+	const rates = { origin: { kind: "schedule" as const, id: "c2", name: "rates" }, text: "read the rates" };
+	const queued = {
+		kind: "message_queued",
+		...base,
+		seq: 1,
+		messageId: id,
+		delivers: [carried],
+		text: "check the logs\n\n/compact\n\nread the rates",
+		origin: { kind: "schedule" },
+		parts: [logs, compact, rates],
+	} as CanonicalEvent;
+	const piece = (seq: number, part: typeof logs, extra: Record<string, unknown> = {}) =>
+		msg(seq, part.text, { origin: part.origin, ...extra });
+	const rest = (seq: number, ...parts: (typeof logs)[]) =>
+		msg(seq, parts.map((p) => p.text).join("\n\n"), {
+			delivered: false,
+			rest: true,
+			messageId: id,
+			delivers: [carried],
+			origin: { kind: "schedule" },
+			parts,
+		});
+
+	it("sends the cut piece and then the later row's parts, not the queued line's finished ones", () => {
+		expect(interruptedTurn([queued, piece(2, logs), piece(3, compact), rest(4, rates)])).toStrictEqual({
+			text: "/compact\n\nread the rates",
+			parts: [compact, rates],
+			delivers: [id, carried],
+		});
+	});
+
+	it.each([
+		["a queued line before it", [queued]],
+		["no queued line", []],
+	])("a limit on a lead turn resends that piece and then the rest, each once, with %s", (_, before) => {
+		expect(
+			interruptedTurn([msg(0, "Earlier."), ...before, piece(2, logs), rest(3, compact, rates)]),
+		).toStrictEqual({
+			text: "check the logs\n\n/compact\n\nread the rates",
+			parts: [logs, compact, rates],
+			delivers: [id, carried],
+		});
+	});
+
+	it("once a later message was delivered, only the rest waits", () => {
+		expect(interruptedTurn([piece(1, logs), rest(2, compact, rates), msg(3, "Why?")])).toStrictEqual({
+			text: "/compact\n\nread the rates",
+			parts: [compact, rates],
+			delivers: [id, carried],
+		});
+	});
+
+	it("when the last piece's own turn was cut, its delivered row is all the resume carries", () => {
+		expect(
+			interruptedTurn([
+				queued,
+				piece(2, logs),
+				piece(3, compact),
+				piece(4, rates, { messageId: id, delivers: [carried] }),
+			]),
+		).toStrictEqual({ text: "read the rates", parts: [rates], delivers: [id, carried] });
+	});
+});
+
 describe("the compact command", () => {
 	it("is the registry's, or `compact` when the agent advertised it", () => {
 		expect(compactCommandOf(registryFacts("codex"))).toBe("compact");

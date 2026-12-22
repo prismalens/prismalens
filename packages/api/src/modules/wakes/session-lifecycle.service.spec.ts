@@ -4,7 +4,7 @@
 import type { WakeKind } from "@prismalens/contracts";
 import type { OutgoingMessage } from "@prismalens/engine";
 import { describe, expect, it, vi } from "vitest";
-import { SessionLifecycleService } from "./session-lifecycle.service.js";
+import { seenAs, SessionLifecycleService } from "./session-lifecycle.service.js";
 import { WakesService } from "./wakes.service.js";
 
 interface MemInvestigation {
@@ -739,4 +739,19 @@ describe("SessionLifecycleService autonomous turns and holds (#1334 L10)", () =>
 		expect(gaveUpEvents).toHaveLength(0);
 	});
 
+});
+
+describe("how the record shows the wake of a batch cut between its turns", () => {
+	const unsent = (extra: Record<string, unknown>) =>
+		({ kind: "operator_message", text: "read the rates", mode: "queue", delivered: false, ...extra }) as never;
+
+	it.each([
+		["its messageId", { messageId: "w1" }],
+		["its delivers", { messageId: "other", delivers: ["w1"] }],
+	])("a rest row naming the wake by %s reads queued, the same row without rest lost", (_, names) => {
+		expect([seenAs([unsent({ ...names, rest: true })], "w1"), seenAs([unsent(names)], "w1")]).toEqual([
+			"queued",
+			"lost",
+		]);
+	});
 });

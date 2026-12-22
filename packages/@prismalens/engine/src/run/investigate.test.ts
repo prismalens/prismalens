@@ -38,6 +38,7 @@ import {
 	type SteerLine,
 } from "./investigate.js";
 import { PROVIDER_RETRY_NOTE } from "./provider-failure.js";
+import { renderAttachment } from "./fence.js";
 import { RESTART_NOTE } from "./handoff.js";
 import { createAskChannel, optionOf, type PermissionPolicy } from "./permission.js";
 import { COMMAND_LEAD } from "./prompt.js";
@@ -2764,7 +2765,249 @@ describe("a batch that holds a command (#1334 X6 4b)", () => {
 		const said = events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.delivered]] : []));
 		expect(said).toEqual([
 			["Focus on the cache layer.", true],
-			["/compact\n\nread the rates", true],
+			["/compact", true],
+			["read the rates", true],
+		]);
+	});
+
+	const errors = { origin: { kind: "schedule" as const, id: "c4", name: "errors" }, text: "count the errors" };
+	const ID = "11111111-1111-4111-8111-111111111111";
+	const D1 = "22222222-2222-4222-8222-222222222222";
+	const D2 = "33333333-3333-4333-8333-333333333333";
+	const lead = (name: string, text: string) => `[From the schedule "${name}", not the user]\n${text}`;
+	const resumeOf = (...parts: { origin: MessageOrigin; text: string }[]) => ({
+		sessionId: "ses_old",
+		mode: "queue" as const,
+		heads: [],
+		messageId: ID,
+		delivers: [D1, D2],
+		...batch(...parts),
+	});
+	const restOf = (e: CanonicalEvent) => (e as { rest?: boolean }).rest;
+	const rowsOf = (events: CanonicalEvent[]) =>
+		events.flatMap((e) =>
+			e.kind === "operator_message"
+				? [{
+						text: e.text,
+						delivered: e.delivered,
+						origin: e.origin,
+						parts: e.parts,
+						messageId: e.messageId,
+						delivers: e.delivers,
+						rest: restOf(e),
+					}]
+				: [],
+		);
+	const piece = (part: { origin: MessageOrigin; text: string }, delivered: boolean) => ({
+		text: part.text,
+		delivered,
+		origin: part.origin,
+		parts: undefined,
+		messageId: undefined,
+		delivers: undefined,
+		rest: undefined,
+	});
+	const ids = { messageId: ID, delivers: [D1, D2] };
+	/** The one undelivered row for what never got a turn; its own `origin` is not asserted. */
+	const unsentRow = (rest: true | undefined, ...parts: { origin: MessageOrigin; text: string }[]) => ({
+		text: parts.map((p) => p.text).join("\n\n"),
+		delivered: false,
+		origin: expect.anything(),
+		parts,
+		...ids,
+		rest,
+	});
+
+	it("records one delivered row per piece, with that part's text and origin, and the batch's ids on the last only", async () => {
+		const { events } = await collect("resume", { env: warm, resume: resumeOf(logs, compact, rates) });
+		expect(rowsOf(events)).toStrictEqual([
+			piece(logs, true),
+			piece(compact, true),
+			{ ...piece(rates, true), ...ids },
+		]);
+	});
+
+	it("records a run of texts between commands as one row with its parts, and a last command carries the ids", async () => {
+		const { events } = await collect("resume", { env: warm, resume: resumeOf(logs, errors, compact) });
+		expect(rowsOf(events)).toStrictEqual([
+			{
+				text: "check the logs\n\ncount the errors",
+				delivered: true,
+				origin: expect.anything(),
+				parts: [logs, errors],
+				messageId: undefined,
+				delivers: undefined,
+				rest: undefined,
+			},
+			{ ...piece(compact, true), ...ids },
+		]);
+	});
+
+	it("records each row with the turn that carries it, and receives the batch's ids only after the last piece's turn", async () => {
+		const { events } = await collect("resume", { env: warm, resume: resumeOf(logs, compact, rates) });
+		const order = events.flatMap((e) => {
+			if (e.kind === "operator_message") return [`row ${e.text}`];
+			if (e.kind === "turn_input") return ["prompt"];
+			if (e.kind === "message_received") return [`received ${e.messageIds.join(",")}`];
+			return [];
+		});
+		expect(order).toStrictEqual([
+			"row check the logs",
+			"prompt",
+			"row /compact",
+			"prompt",
+			"row read the rates",
+			"prompt",
+			`received ${ID},${D1},${D2}`,
+		]);
+	});
+
+	it("a refused command turn keeps the sent pieces delivered and records only the unsent ones, once, with the batch's ids", async () => {
+		const { events, runDir } = await collect("resume", {
+			env: { ...warm, FAKE_FAIL_ON: "/compact" },
+			resume: resumeOf(logs, compact, errors, rates),
+		});
+		expect(promptsSent(runDir)).toHaveLength(2);
+		expect(rowsOf(events)).toStrictEqual([piece(logs, true), piece(compact, true), unsentRow(true, errors, rates)]);
+		expect(events.filter((e) => e.kind === "message_received")).toStrictEqual([]);
+		expect(events.at(-1)?.kind).toBe("error");
+	});
+
+	it("a refused lead turn records its texts as delivered and the command onwards as one undelivered row", async () => {
+		const { events, runDir } = await collect("resume", {
+			env: { ...warm, FAKE_FAIL_ON: '[From the schedule "logs"' },
+			resume: resumeOf(logs, compact, rates),
+		});
+		expect(promptsSent(runDir)).toHaveLength(1);
+		expect(rowsOf(events)).toStrictEqual([piece(logs, true), unsentRow(true, compact, rates)]);
+		expect(events.filter((e) => e.kind === "message_received")).toStrictEqual([]);
+	});
+
+	const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+	it("a resumed batch with no messageId, cut part-way, gets a fresh uuid on its undelivered row", async () => {
+		const { messageId: _, delivers: __, ...resume } = resumeOf(logs, compact, rates);
+		const { events } = await collect("resume", { env: { ...warm, FAKE_FAIL_ON: "/compact" }, resume });
+		expect(rowsOf(events)).toStrictEqual([
+			piece(logs, true),
+			piece(compact, true),
+			{ ...unsentRow(true, rates), messageId: expect.stringMatching(UUID), delivers: undefined },
+		]);
+	});
+
+	it("a queued batch line with no id, cut part-way, gets a fresh uuid on its undelivered row", async () => {
+		const queue: SteerLine[] = [batch(compact, rates)];
+		const { events } = await collect("steerable", {
+			env: { ...process.env, FAKE_ACP_MODE: "steerable", FAKE_FAIL_ON: "/compact" },
+			steer: { next: () => queue.shift() ?? null, onNow: () => () => {} },
+		});
+		expect(rowsOf(events).slice(1)).toStrictEqual([
+			piece(compact, true),
+			{ ...unsentRow(true, rates), messageId: expect.stringMatching(UUID), delivers: undefined },
+		]);
+	});
+
+	it("a Stop before the command's turn records the command and what follows as undelivered", async () => {
+		const stop = new AbortController();
+		let starts = 0;
+		const { events, runDir } = await collect("resume", {
+			env: warm,
+			resume: resumeOf(logs, compact, rates),
+			signal: stop.signal,
+			onTurn: async (phase) => {
+				if (phase === "start" && ++starts === 2) stop.abort();
+			},
+		});
+		expect(promptsSent(runDir)).toHaveLength(1);
+		expect(rowsOf(events)).toStrictEqual([piece(logs, true), unsentRow(true, compact, rates)]);
+		expect(events.filter((e) => e.kind === "message_received")).toStrictEqual([]);
+	});
+
+	it("a Stop before any piece goes out records the whole batch as one undelivered row", async () => {
+		const stop = new AbortController();
+		const { events, runDir } = await collect("resume", {
+			env: warm,
+			resume: resumeOf(logs, compact, rates),
+			signal: stop.signal,
+			onTurn: async (phase) => {
+				if (phase === "start") stop.abort();
+			},
+		});
+		expect(promptsSent(runDir)).toStrictEqual([]);
+		expect(rowsOf(events)).toStrictEqual([unsentRow(undefined, logs, compact, rates)]);
+	});
+
+	it("a queued batch whose command turn fails records its unsent parts, then each line queued after it, undelivered", async () => {
+		let deliver: ((line: SteerLine) => void) | undefined;
+		const queue: SteerLine[] = [];
+		const events: CanonicalEvent[] = [];
+		const o = opts("steerable", {
+			env: { ...process.env, FAKE_ACP_MODE: "steerable", FAKE_WAIT_CANCEL: "1", FAKE_FAIL_ON: "/compact" },
+			steer: {
+				next: () => queue.shift() ?? null,
+				onNow: (d) => {
+					deliver = d;
+					return () => {
+						deliver = undefined;
+					};
+				},
+			},
+		});
+		for await (const ev of runInvestigation(o)) {
+			events.push(ev);
+			if (ev.kind === "tool_result" && ev.result.toolCallId === "t2") {
+				queue.push({ ...batch(compact, rates), id: ID }, { text: "after the batch", id: D1 });
+				deliver?.({ text: "Now last.", id: D2 });
+			}
+		}
+		const rows = events
+			.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.delivered, e.messageId, e.parts, restOf(e)]] : []))
+			.slice(1);
+		expect(rows).toStrictEqual([
+			["/compact", true, undefined, undefined, undefined],
+			["read the rates", false, ID, [rates], true],
+			["after the batch", false, D1, undefined, undefined],
+			["Now last.", false, D2, undefined, undefined],
+		]);
+	});
+
+	it("puts a placed file at its offset in the piece that holds it, relative to that piece, and an unplaced one with the first text piece", async () => {
+		const file = (id: string, name: string, body: string, at?: number) => {
+			const path = join(tmp("att"), name);
+			writeFileSync(path, body);
+			return { id, name, mimeType: "text/plain", size: body.length, path, ...(at !== undefined ? { at } : {}) };
+		};
+		const resume = resumeOf(logs, compact, errors, rates);
+		const piece3 = "count the errors\n\nread the rates";
+		const at = piece3.indexOf(" the rates");
+		const placed = file("44444444-4444-4444-8444-444444444444", "rates.log", "p99 4s", resume.text.indexOf(piece3) + at);
+		const loose = file("55555555-5555-4555-8555-555555555555", "notes.log", "deploy 13:58");
+		const { runDir, events } = await collect("resume", { env: warm, resume: { ...resume, attachments: [placed, loose] } });
+		expect(promptsSent(runDir)).toStrictEqual([
+			[{ type: "text", text: `${lead("logs", logs.text)}\n\n${COMMAND_LEAD}\n\n${renderAttachment("notes.log", "deploy 13:58")}` }],
+			[{ type: "text", text: "/compact" }],
+			[{
+				type: "text",
+				text: `${lead("errors", errors.text)}\n\n${lead("rates", "read")}\n\n${renderAttachment("rates.log", "p99 4s")}\n\n the rates`,
+			}],
+		]);
+		const ref = ({ path: _, ...rest }: ReturnType<typeof file>) => rest;
+		expect(
+			events.flatMap((e) => (e.kind === "operator_message" ? [[e.text, e.attachments]] : [])),
+		).toStrictEqual([
+			["check the logs", [ref(loose)]],
+			["/compact", undefined],
+			[piece3, [{ ...ref(placed), at }]],
+		]);
+	});
+
+	it("a batch without a command is one row with its parts and the ids, and one turn", async () => {
+		const { events, runDir } = await collect("resume", { env: warm, resume: resumeOf(logs, rates) });
+		expect(promptsSent(runDir)).toStrictEqual([
+			[{ type: "text", text: `${lead("logs", logs.text)}\n\n${lead("rates", rates.text)}` }],
+		]);
+		expect(rowsOf(events)).toStrictEqual([
+			{ text: "check the logs\n\nread the rates", delivered: true, origin: { kind: "system" }, parts: [logs, rates], ...ids, rest: undefined },
 		]);
 	});
 });

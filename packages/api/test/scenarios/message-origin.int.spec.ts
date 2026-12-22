@@ -371,11 +371,20 @@ describe("A cron job whose prompt is a slash command", () => {
 	it("due with another job, rides in the same wake but runs as a command, alone, before the later job", async () => {
 		const id = await finishedThread();
 		const t = Date.now();
-		await cronJob(id, "shrink", "/compact", new Date(t - 2000));
-		await cronJob(id, "rates", "read the rates", new Date(t - 1000));
+		const shrink = await cronJob(id, "shrink", "/compact", new Date(t - 2000));
+		const rates = await cronJob(id, "rates", "read the rates", new Date(t - 1000));
 		expect(await runCron(id, 2)).toEqual([
 			"/compact",
 			'[From the schedule "rates", not the user]\nread the rates',
+		]);
+		const wakes = await (await pl.prisma()).threadWake.findMany({
+			where: { investigationId: id, kind: "cron" },
+		});
+		expect(wakes.map((w) => JSON.parse(w.payload ?? "{}").parts)).toEqual([
+			[
+				{ origin: { kind: "schedule", id: shrink.id, name: "shrink" }, text: "/compact" },
+				{ origin: { kind: "schedule", id: rates.id, name: "rates" }, text: "read the rates" },
+			],
 		]);
 	});
 
