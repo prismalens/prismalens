@@ -376,7 +376,6 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 
 const panelKeys = () => keyText(bindingOf("app.rightPanel")).split("+");
 
-/** UI 3's states in the gallery (#1024, #1101). Only UI 3 edits this file. */
 /** Home's agent chip where it opens the picker, with no list behind it. */
 function HomeAgentPicker({
 	name,
@@ -396,6 +395,7 @@ function HomeAgentPicker({
 	);
 }
 
+/** UI 3's states in the gallery (#1024, #1101). Only UI 3 edits this file. */
 export const appGallery: GallerySection[] = [
 	{
 		id: "app-faults",
@@ -443,6 +443,32 @@ export const appGallery: GallerySection[] = [
 		render: () => (
 			<Stage id="app-marks" caption="Every state of the list marks">
 				<div className="flex flex-col gap-2">
+					{(
+						[
+							"agentReady",
+							"severity",
+							"firing",
+							"alert",
+							"code",
+							"reach",
+							"repeats",
+						] as const
+					).map((id) => (
+						<MarkRow key={id} id={id} />
+					))}
+				</div>
+			</Stage>
+		),
+	},
+	{
+		id: "app-home-chips",
+		title: "Home chips",
+		render: () => (
+			<Stage
+				id="app-home-chips"
+				caption="Agent picker ready and out of credit; agent ready, needs sign-in, not installed; no code linked"
+			>
+				<div className="flex flex-wrap items-center gap-0.5">
 					<HomeAgentPicker
 						agent="opencode"
 						name="OpenCode"

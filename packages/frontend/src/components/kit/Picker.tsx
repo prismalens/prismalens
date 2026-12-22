@@ -8,6 +8,7 @@ import { lazyModule } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { type FactId, fact as factAttr } from "./fact";
 import { KitPopover } from "./Popover";
+import { Text } from "./Text";
 
 const TOLD_MS = 3000;
 
@@ -150,6 +151,8 @@ export function Picker({
 	const values = Array.isArray(value) ? value : [value];
 	const current = options.find((o) => values.includes(o.id));
 	const shown = display ?? current;
+	const name = shown?.name ?? label;
+	const nameClass = cn(compact && "max-sm:sr-only", short && "max-sm:hidden");
 	// On a phone the trigger is as wide as its 48 px tap area, so that area never reaches a neighbour;
 	// `!` beats tokens.css's unlayered 36 px touch minimum.
 	const trigger = (
@@ -183,18 +186,23 @@ export function Picker({
 			)}
 		>
 			{!inline && <OptionIcon option={shown} />}
-			<span
-				className={cn(
-					"truncate",
-					compact && "max-sm:sr-only",
-					short && "max-sm:hidden",
-				)}
-			>
-				{shown?.name ?? label}
-			</span>
+			{locked ? (
+				<span className={cn("truncate", nameClass)}>{name}</span>
+			) : (
+				// On touch it stays one line: the tap opens the list, which names it whole.
+				<Text
+					overflow="truncate"
+					className={cn(
+						"pointer-coarse:whitespace-nowrap pointer-coarse:break-normal",
+						nameClass,
+					)}
+				>
+					{name}
+				</Text>
+			)}
 			{short && !compact && (
 				<span aria-hidden className="truncate sm:hidden">
-					{short(shown?.name ?? label)}
+					{short(name)}
 				</span>
 			)}
 			{locked ? (

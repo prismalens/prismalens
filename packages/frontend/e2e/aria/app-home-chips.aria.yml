@@ -1,5 +1,7 @@
 - heading "Home chips" [level=2]
-- text: Agent ready, needs sign-in, not installed; no code linked
+- text: Agent picker ready and out of credit; agent ready, needs sign-in, not installed; no code linked
+- 'button "Agent: OpenCode ready"': OpenCode
+- 'button "Agent: Claude Code is out of credit on its API account"': Claude Code
 - 'img "Agent: Claude Code ready"'
 - 'link "Agent: Codex needs a sign-in"':
   - /url: /settings?tab=agent
