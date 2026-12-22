@@ -32,6 +32,28 @@ beforeAll(async () => {
 	}
 });
 
+// Every file renders under act, so React must know it runs in a test (#1392).
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+// A file that turns that off again fails rather than printing React's warning.
+const actWarnings: string[] = [];
+const consoleError = console.error;
+console.error = (...args: unknown[]) => {
+	if (String(args[0]).includes("not configured to support act"))
+		actWarnings.push(String(args[0]));
+	consoleError(...args);
+};
+const checkAct = () => {
+	const seen = actWarnings.splice(0);
+	if (seen.length)
+		throw new Error(
+			`React ran outside an act environment: set IS_REACT_ACT_ENVIRONMENT (${seen.length}x)`,
+		);
+};
+afterEach(checkAct);
+afterAll(checkAct);
+
 // A unit test has no API: a request to the page's origin fails the test that made it (#1154).
 if (typeof window !== "undefined") {
 	const strays: string[] = [];
