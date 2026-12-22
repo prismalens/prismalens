@@ -218,7 +218,7 @@ describe("RunWorkspacesService", () => {
 
 		mockPrisma.investigation.findMany.mockImplementation(
 			async ({ where }: any) => {
-				if (where?.status?.in) {
+				if (where?.OR?.[0]?.status?.in) {
 					return [{ id: "run-pending" }, { id: "run-running" }];
 				}
 				if (where?.incident?.status?.in) {

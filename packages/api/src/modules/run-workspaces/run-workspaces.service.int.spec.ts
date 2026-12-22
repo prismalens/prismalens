@@ -55,8 +55,8 @@ describe("RunWorkspacesService.sweep", () => {
 			service: { findUnique: async () => null },
 			repository: { findMany: async () => [] },
 			investigation: {
-				findMany: async ({ where }: { where: { status?: unknown; incident?: unknown } }) => {
-					if (where.status) return [{ id: "live" }];
+				findMany: async ({ where }: { where: { OR?: unknown; incident?: unknown } }) => {
+					if (where.OR) return [{ id: "live" }];
 					// Both incidents are resolved, so only the running status keeps "live".
 					if (where.incident) return [{ id: "done" }, { id: "live" }];
 					return [];
