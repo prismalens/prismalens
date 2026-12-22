@@ -360,6 +360,8 @@ export {
 	endTaskByName,
 	missingProgram,
 	parseWindowsUnit,
+	pipeProof,
+	proofMatches,
 	querySupervisor,
 	reinstallCommand,
 	removeTask,

@@ -8,6 +8,7 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import {
 	appendFileSync,
 	closeSync,
@@ -22,6 +23,8 @@ import {
 	capServiceLog,
 	installedService,
 	LAUNCHER_STOP_MESSAGE,
+	pipeProof,
+	proofMatches,
 	readWindowsUnit,
 	type SupervisorStatus,
 	servicePipe,
@@ -145,22 +148,30 @@ export function supervise(deps: SuperviseDeps): Supervisor {
 }
 
 /**
- * Answers `status` and `stop` from callers that hold the service file's token. Windows lets
- * any account open a pipe for reading, so nothing is sent before the token arrives.
+ * Answers `status` and `stop` from callers that prove they hold the service file's token,
+ * and proves it holds it too (pipeProof). Only a random nonce is sent before that.
  */
 export function controlServer(token: string, supervisor: Supervisor): Server {
 	return createServer((socket) => {
 		socket.on("error", () => {});
 		socket.setTimeout(2_000, () => socket.destroy());
+		const mine = randomBytes(16).toString("hex");
+		socket.write(`${mine}\n`);
 		let asked = "";
 		socket.on("data", (chunk) => {
 			asked += chunk.toString("utf8");
 			if (asked.length > 1_024) return socket.destroy();
 			if (!asked.includes("\n")) return;
-			const [sent, request] = asked.trimEnd().split(" ");
-			if (sent !== token) return socket.destroy();
+			const [theirs = "", request = "", proof = ""] = asked
+				.trimEnd()
+				.split(" ");
+			const expected = pipeProof(token, "caller", mine, theirs, request);
+			if (!proofMatches(expected, proof)) return socket.destroy();
 			if (request === "stop") supervisor.stop();
-			socket.end(JSON.stringify(supervisor.status()));
+			const body = JSON.stringify(supervisor.status());
+			socket.end(
+				`${pipeProof(token, "supervisor", theirs, mine, body)} ${body}`,
+			);
 		});
 	});
 }

@@ -8,7 +8,12 @@
  */
 
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import {
+	createHash,
+	createHmac,
+	randomBytes,
+	timingSafeEqual,
+} from "node:crypto";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { connect } from "node:net";
@@ -97,27 +102,56 @@ type Request = "status" | "stop";
 /** `absent`: no pipe, so no supervisor; `silent`: a pipe that didn't answer, which proves nothing. */
 export type SupervisorReply = SupervisorStatus | "absent" | "silent";
 
+/**
+ * Both ends prove they hold the token without sending it: any account can create a pipe
+ * of this name while the service is stopped, so the caller checks the answer too.
+ */
+export function pipeProof(token: string, ...parts: string[]): string {
+	return createHmac("sha256", token).update(parts.join("|")).digest("hex");
+}
+
+export function proofMatches(expected: string, got: string): boolean {
+	const a = Buffer.from(expected);
+	const b = Buffer.from(got);
+	return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** The pipe protocol: the server sends a nonce; the caller sends `nonce request proof`; the answer is `proof json`. */
 export function querySupervisor(
 	unit: Pick<WindowsServiceUnit, "token">,
 	request: Request,
 ): Promise<SupervisorReply> {
 	return new Promise((resolve) => {
 		const socket = connect(servicePipe(unit));
+		const mine = randomBytes(16).toString("hex");
+		let theirs: string | null = null;
 		let reply = "";
 		let absent = false;
 		socket.setTimeout(2_000, () => socket.destroy());
 		socket.on("error", (error: NodeJS.ErrnoException) => {
 			absent = error.code === "ENOENT";
 		});
-		socket.on("connect", () => socket.write(`${unit.token} ${request}\n`));
 		socket.on("data", (chunk) => {
 			reply += chunk.toString("utf8");
+			if (theirs !== null || !reply.includes("\n")) return;
+			theirs = reply.slice(0, reply.indexOf("\n"));
+			reply = reply.slice(theirs.length + 1);
+			const proof = pipeProof(unit.token, "caller", theirs, mine, request);
+			socket.write(`${mine} ${request} ${proof}\n`);
 		});
 		socket.on("close", () => {
+			const space = reply.indexOf(" ");
+			const body = reply.slice(space + 1);
+			const expected =
+				theirs === null
+					? ""
+					: pipeProof(unit.token, "supervisor", mine, theirs, body);
+			if (space < 0 || !proofMatches(expected, reply.slice(0, space)))
+				return resolve(absent ? "absent" : "silent");
 			try {
-				resolve(JSON.parse(reply) as SupervisorStatus);
+				resolve(JSON.parse(body) as SupervisorStatus);
 			} catch {
-				resolve(absent ? "absent" : "silent");
+				resolve("silent");
 			}
 		});
 	});

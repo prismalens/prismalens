@@ -19,6 +19,7 @@ import {
 	managerPackage,
 	managerSwitchCommand,
 	parseVersion,
+	readWindowsUnit,
 	resolveWindowsPowerShell,
 	type UpdateChannel,
 	type UpdateOwner,
@@ -34,6 +35,7 @@ import {
 	runAction,
 	serviceFailed,
 } from "./service.js";
+import { windowsProgram } from "./service-unit.js";
 import {
 	isNewer,
 	lookupLatestVersion,
@@ -189,6 +191,29 @@ export function runSteps(
 		return { ok: false, failed: `${argv.join(" ")} (${why})`, undone };
 	}
 	return { ok: true };
+}
+
+/** The `pl` a Windows service runs when it isn't this install's own; null when it is. */
+export function foreignService(
+	config: Config,
+	unitPath: string,
+	exists: (path: string) => boolean = existsSync,
+): string | null {
+	const unit = readWindowsUnit(unitPath);
+	if (!unit) return null;
+	const mine = windowsProgram({
+		channel: config.installChannel(),
+		argv1: process.argv[1] ?? "",
+		execPath: process.execPath,
+		installerBinDir: installerBinDir(config),
+		npmLauncher: process.env.PRISMALENS_LAUNCHER,
+		npmLauncherNode: process.env.PRISMALENS_LAUNCHER_NODE,
+		exists,
+	});
+	const same =
+		mine.length === unit.program.length &&
+		mine.every((p, i) => p.toLowerCase() === unit.program[i]?.toLowerCase());
+	return same ? null : unit.program.join(" ");
 }
 
 /** How `channel` puts `version` back after a failed trial; a reason when it can't (#766). */
@@ -647,6 +672,17 @@ export default defineCommand({
 		const kind = config.serviceManagerKind();
 		const uid = process.getuid?.() ?? 0;
 		const viaService = kind !== null && service !== null;
+		const foreign =
+			viaService &&
+			kind === "schtasks" &&
+			foreignService(config, service.unitPath);
+		if (foreign) {
+			// The service file is the account's: it may run another copy, which this upgrade doesn't change.
+			consola.error(
+				`The background service runs ${foreign}, not this pl, so this upgrade would leave it on its version. Upgrade with that copy, or point the service here first with: pl service install`,
+			);
+			process.exit(1);
+		}
 		const startService = async () =>
 			!viaService || (await runAction(kind, "start", service.unitPath, uid));
 		const trialMs = Number(args["trial-seconds"] ?? 120) * 1000;
@@ -654,22 +690,21 @@ export default defineCommand({
 			consola.error("--trial-seconds takes a positive number.");
 			process.exit(1);
 		}
+		const serves = (version: string) =>
+			awaitTrial({
+				base: lockBase(service as { host?: string; port: number }),
+				instanceId: config.readHomeMarker(workspace)?.instanceId ?? "",
+				version,
+				deadlineMs: trialMs,
+				logPath: join(workspace, "logs", "service.log"),
+				serviceProbe: viaService ? () => serviceFailed(kind, uid) : undefined,
+			});
 		const settle = (trial: Trial) =>
 			settleUpgradeTrial({
 				deps: {
 					workspace,
 					trial,
-					check: () =>
-						awaitTrial({
-							base: lockBase(service as { host?: string; port: number }),
-							instanceId: config.readHomeMarker(workspace)?.instanceId ?? "",
-							version: trial.to,
-							deadlineMs: trialMs,
-							logPath: join(workspace, "logs", "service.log"),
-							serviceProbe: viaService
-								? () => serviceFailed(kind, uid)
-								: undefined,
-						}),
+					check: () => serves(trial.to),
 					stop: async () => {
 						if (
 							!(await runAction(
@@ -685,7 +720,9 @@ export default defineCommand({
 						await lockReleased(free);
 						return free();
 					},
-					start: startService,
+					// Rolled back only once the previous version serves this home again.
+					start: async () =>
+						(await startService()) && (await serves(trial.from)).ok,
 					switchBack: switchBackFor(config, trial),
 				},
 				receiptPath: join(config.installerDataDir(), "receipt"),

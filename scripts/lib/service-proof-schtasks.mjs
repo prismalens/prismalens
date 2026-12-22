@@ -133,21 +133,39 @@ function processes() {
 
 const unit = () => JSON.parse(readFileSync(unitPath, "utf8"));
 /** One request on the supervisor's pipe, with its token unless told otherwise; "" when refused. */
+/** The pipe's protocol (pipeProof in windows-service.ts): the reply's body, or "" when unproven. */
 async function ask(request, token = unit().token) {
-	const { createHash } = await import("node:crypto");
+	const { createHash, createHmac, randomBytes } = await import("node:crypto");
+	const proof = (key, ...parts) =>
+		createHmac("sha256", key).update(parts.join("|")).digest("hex");
 	const id = createHash("sha256")
 		.update(unit().token)
 		.digest("hex")
 		.slice(0, 32);
+	const mine = randomBytes(16).toString("hex");
 	return new Promise((done) => {
 		const socket = connect(`\\\\.\\pipe\\prismalens-service-${id}`);
 		let got = "";
+		let theirs = null;
 		socket.on("error", () => {});
 		socket.on("data", (d) => {
 			got += d;
+			if (theirs !== null || !got.includes("\n")) return;
+			theirs = got.slice(0, got.indexOf("\n"));
+			got = got.slice(theirs.length + 1);
+			socket.write(
+				`${mine} ${request} ${proof(token, "caller", theirs, mine, request)}\n`,
+			);
 		});
-		socket.on("close", () => done(got));
-		socket.write(`${token} ${request}\n`);
+		socket.on("close", () => {
+			const space = got.indexOf(" ");
+			const body = got.slice(space + 1);
+			const ok =
+				space > 0 &&
+				got.slice(0, space) ===
+					proof(unit().token, "supervisor", mine, theirs, body);
+			done(ok ? body : "");
+		});
 	});
 }
 async function supervisor() {
