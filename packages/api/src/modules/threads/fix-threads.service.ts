@@ -542,7 +542,6 @@ export class FixThreadsService {
 				triggerReason: true,
 				createdAt: true,
 				completedAt: true,
-				incidentId: true,
 				scheduleId: true,
 			},
 		});

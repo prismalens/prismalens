@@ -310,7 +310,9 @@ describe("SchedulesService (#979)", () => {
 		const job = await prisma.job.findUniqueOrThrow({ where: { investigationId: tick?.investigationId as string } });
 		expect(job).toMatchObject({ kind: "scheduled", incidentId: null, priority: 5 });
 		expect(job.startBy).toEqual(new Date("2026-06-01T15:00:00Z"));
-		expect(JSON.parse(job.payload)).toMatchObject({ unattended: true, accessLevel: "auto", incidentId: null });
+		const payload = JSON.parse(job.payload);
+		expect(payload).toMatchObject({ unattended: true, accessLevel: "auto" });
+		expect(payload).not.toHaveProperty("incidentId");
 		expect(started).toEqual([tick?.investigationId]);
 		const row = await prisma.schedule.findUniqueOrThrow({ where: { id: created.id } });
 		expect(row.nextRunAt).toEqual(new Date("2026-06-02T09:00:00Z"));

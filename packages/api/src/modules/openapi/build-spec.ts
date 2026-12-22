@@ -40,11 +40,7 @@ export function buildOpenApiSpec(
 		},
 		servers,
 		tags: [
-			{ name: "alerts", description: "Alert management" },
-			{ name: "incidents", description: "Incident management" },
 			{ name: "investigations", description: "AI-powered investigations" },
-			{ name: "events", description: "Event management" },
-			{ name: "timeline", description: "Incident timeline entries" },
 			{ name: "integrations", description: "External integrations" },
 			{
 				name: "threads",

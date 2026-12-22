@@ -33,7 +33,6 @@ const row = (over: Partial<ThreadRow> = {}): ThreadRow =>
 
 const unit = (t: ThreadRow): ThreadUnit => ({
 	section: t.section,
-	incident: null,
 	threads: [t],
 });
 

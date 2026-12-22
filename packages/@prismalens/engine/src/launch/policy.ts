@@ -16,11 +16,11 @@ export const PRISMALENS_OWN_SECRETS = {
 	names: ["PROMETHEUS_TOKEN", "ALERTMANAGER_TOKEN", "LOKI_TOKEN"],
 } as const;
 
-/** Who started the thread: a person, or PrismaLens for an alert or a schedule. */
-export type StartedBy = "person" | "alert" | "schedule";
+/** Who started the thread: a person, or PrismaLens for a schedule. */
+export type StartedBy = "person" | "schedule";
 
 /**
- * A run nobody started by hand reads text anyone can write (alerts), so it gets no
+ * A run nobody started by hand may read text anyone can write, so it gets no
  * GitHub token unless the host allows it; a person's thread keeps it (#1020 R41, #817).
  */
 export function githubFor(
@@ -32,7 +32,7 @@ export function githubFor(
 
 /**
  * The environment floor: a person's thread inherits the user's environment minus
- * PrismaLens's own secrets unless `strict`; an alert's or a schedule's run reads text
+ * PrismaLens's own secrets unless `strict`; a schedule's run reads text
  * anyone can write, so it always gets only the named variables (#817).
  */
 export function floorFor(

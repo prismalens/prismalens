@@ -28,7 +28,6 @@ const SYSTEM_TMP = TMP_VARS.map((k) => process.env[k]);
 export interface Investigation {
 	id: string;
 	/** Null for a scheduled check no finding linked yet (#979). */
-	incidentId: string | null;
 	status: string;
 	triggerType?: string | null;
 	/** The harness's own session id, kept only when it can be loaded again (#747). */

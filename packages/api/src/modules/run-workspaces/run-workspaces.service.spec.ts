@@ -177,7 +177,7 @@ describe("RunWorkspacesService", () => {
 		);
 	});
 
-	it("sweep() passes isLive true for pending/running ids and isResolved true for ids whose incident is resolved/closed", async () => {
+	it("sweep() passes isLive true for pending/running ids and no isResolved", async () => {
 		const { sweepRunWorktrees } = await import(
 			"../../core/harness/run-worktree.js" as any
 		);
@@ -186,9 +186,6 @@ describe("RunWorkspacesService", () => {
 			async ({ where }: any) => {
 				if (where?.status?.in) {
 					return [{ id: "run-pending" }, { id: "run-running" }];
-				}
-				if (where?.incident?.status?.in) {
-					return [{ id: "run-resolved" }, { id: "run-closed" }];
 				}
 				return [];
 			},
@@ -203,9 +200,7 @@ describe("RunWorkspacesService", () => {
 		expect(sweepOpts.isLive("run-running")).toBe(true);
 		expect(sweepOpts.isLive("run-other")).toBe(false);
 
-		expect(sweepOpts.isResolved("run-resolved")).toBe(true);
-		expect(sweepOpts.isResolved("run-closed")).toBe(true);
-		expect(sweepOpts.isResolved("run-pending")).toBe(false);
+		expect(sweepOpts.isResolved).toBeUndefined();
 	});
 
 	it("sweep() spares a run a restart interrupted until a follow-up resumed it (#981)", async () => {

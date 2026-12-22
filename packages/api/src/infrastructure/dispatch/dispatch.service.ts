@@ -47,7 +47,6 @@ import {
 	type CustomModel,
 	customModelsOf,
 	DISPATCH_CONCURRENCY_DEFAULT,
-	ENDED_INCIDENT_STATUSES,
 	effectiveAccess,
 	HelperPlaceSchema,
 	InvestigationJobDataSchema,
@@ -118,8 +117,6 @@ import {
 	RunWorkspacesService,
 } from "../../modules/run-workspaces/run-workspaces.service.js";
 import { endedNote } from "../../modules/threads/settled.js";
-import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
-import { TimelineService } from "../../modules/timeline/timeline.service.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
 import {
 	busyReason,
@@ -177,7 +174,6 @@ import {
 } from "./investigation-run.js";
 import {
 	type ClaimedJob,
-	type EnqueueJobInput,
 	FollowUpRefused,
 	type JobDelegate,
 	PrismaJobStore,
@@ -285,7 +281,6 @@ const PRIORITY_ORDER: Record<string, number> = {
 function jobInput(data: InvestigationJobData) {
 	return {
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		payload: JSON.stringify(data),
 		priority: PRIORITY_ORDER[data.priority ?? "normal"] ?? 3,
 	};
@@ -392,8 +387,8 @@ function serviceCheckOf(
  * a model never gets here with one set: the selection refused it first
  * (`refuseModel`, #639 rec 4), and it never claims a `modelSource`.
  */
-/** PrismaLens started the run on its own (the trigger service's types); a person's is `manual` or none. */
-function startedByAlert(triggerType: string | null): boolean {
+/** PrismaLens started the run on its own (a schedule); a person's is `manual` or none. */
+function startedByPrismaLens(triggerType: string | null): boolean {
 	return !!triggerType && triggerType !== "manual";
 }
 
@@ -546,7 +541,6 @@ export class DispatchService
 		@Inject(EVENT_BUS) private readonly bus: EventBus,
 		private readonly streamRelay: StreamRelayService,
 		private readonly investigationsService: InvestigationsService,
-		private readonly timelineService: TimelineService,
 		private readonly harnessService: HarnessService,
 		private readonly repoSource: RepoSourceService,
 		private readonly prisma: PrismaService,
@@ -799,7 +793,6 @@ export class DispatchService
 					where: { id },
 					select: {
 						id: true,
-						incidentId: true,
 						scheduleId: true,
 						createdAt: true,
 					},
@@ -847,12 +840,6 @@ export class DispatchService
 				await this.reportStatus(id, dto.status);
 				return true;
 			},
-			createTimelineEntry: async (dto: CreateTimelineEntryDto) => {
-				// An incident deleted under the run (P2003) has no timeline left to write to.
-				await this.timelineService.create(dto).catch((e: unknown) => {
-					if (!isForeignKeyViolation(e)) throw e;
-				});
-			},
 			resolveHarness: (requested) => this.resolveHarness(requested),
 			startedOn: (id, harness) =>
 				this.bus.publish<string>(runAgentTopic(id), harness),
@@ -896,15 +883,6 @@ export class DispatchService
 					);
 				const { problem: _problem, ...run } = credential;
 				return { snap, credential: run };
-			},
-			getIncident: async (id) => {
-				const incident = await this.prisma.incident.findUnique({
-					where: { id },
-					include: {
-						alerts: { orderBy: { triggeredAt: "desc" } },
-					},
-				});
-				return incident as unknown as Record<string, unknown> | null;
 			},
 			...(this.gateway ? { gateway: this.gateway } : {}),
 			...worktreePorts(this.prisma),
@@ -1274,7 +1252,7 @@ export class DispatchService
 			// be opened here: the buffer must exist before the run's first event.
 			this.streamRelay.attach(data.threadId);
 			this.logger.log(
-				`Enqueued investigation job ${jobId} for incident ${data.incidentId}`,
+				`Enqueued investigation job ${jobId} for thread ${data.threadId}`,
 			);
 			// Don't wait for the next tick to notice work that just arrived.
 			void this.dispatcher.tick();
@@ -1302,7 +1280,6 @@ export class DispatchService
 			where: { status: { in: [...LIVE_WORKFLOW_STATUSES] } },
 			select: {
 				id: true,
-				incidentId: true,
 				scheduleId: true,
 				kind: true,
 				stopRequestedAt: true,
@@ -1355,7 +1332,7 @@ export class DispatchService
 				),
 			);
 		}
-		// Old data can hold two live rows on one incident (or schedule): the newest keeps its claim.
+		// Old data can hold two live rows on one schedule: the newest keeps its claim.
 		const byScope = new Map<string, typeof rows>();
 		for (const row of waiting) {
 			const key = runScopeKey(row);
@@ -1680,7 +1657,6 @@ export class DispatchService
 		const row = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: {
-				incidentId: true,
 				scheduleId: true,
 				repositoryId: true,
 				configSnapshot: true,
@@ -1741,7 +1717,7 @@ export class DispatchService
 		if (!session.recreate) await this.requireWorktrees(id);
 		for (const path of checkouts) await this.freeCheckout(path);
 		const accessLevel =
-			!person && startedByAlert(row.triggerType)
+			!person && startedByPrismaLens(row.triggerType)
 				? (AccessLevelSchema.safeParse(row.accessLevel).data ?? "auto")
 				: (to.accessLevel ?? (await this.followUpLevel(row)));
 		const restore = {
@@ -1757,19 +1733,11 @@ export class DispatchService
 					: row.error,
 		};
 		const data: InvestigationJobData = {
-			incidentId: row.incidentId,
 			threadId: id,
-			// A person's message on an alert's or a schedule's thread: still no GitHub token (#1020 R41).
-			startedBy:
-				row.triggerType === "scheduled"
-					? "schedule"
-					: startedByAlert(row.triggerType)
-						? "alert"
-						: "person",
-			...(row.incidentId ? {} : serviceCheckOf(row.configSnapshot)),
-			...(row.incidentId || row.scheduleId
-				? {}
-				: { thread: await this.threadRunOf(row) }),
+			// A person's message on a schedule's thread: still no GitHub token (#1020 R41).
+			startedBy: startedByPrismaLens(row.triggerType) ? "schedule" : "person",
+			...serviceCheckOf(row.configSnapshot),
+			...(row.scheduleId ? {} : { thread: await this.threadRunOf(row) }),
 			...(accessLevel ? { accessLevel } : {}),
 			// A skip names the cut turn, so a second tab's skip reads as already resuming.
 			...(session.setAsideTurn
@@ -1921,7 +1889,6 @@ export class DispatchService
 				}
 				await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 					investigationId: id,
-					incidentId: row.incidentId,
 					payload: JSON.stringify(data),
 					priority: PRIORITY_ORDER.normal ?? 3,
 				});
@@ -2140,7 +2107,7 @@ export class DispatchService
 
 	/**
 	 * The run keeps the level it asked for; a row from before levels keeps the session's mode (#673 w21).
-	 * A person's follow-up on an alert-started run takes the person's level, not its Auto (#818).
+	 * A person's follow-up on a schedule's run takes the person's level, not its Auto (#818).
 	 */
 	async followUpLevel(row: {
 		triggerType: string | null;
@@ -2148,13 +2115,13 @@ export class DispatchService
 		agentInstance?: string | null;
 		accessLevel: string | null;
 	}): Promise<AccessLevel | undefined> {
-		const alertHarness =
-			startedByAlert(row.triggerType) &&
+		const unattendedHarness =
+			startedByPrismaLens(row.triggerType) &&
 			HARNESS_IDS.find((h) => h === row.harness);
-		return alertHarness
+		return unattendedHarness
 			? (
 					await this.harnessService.effectiveChoice(
-						alertHarness,
+						unattendedHarness,
 						false,
 						row.agentInstance,
 					)
@@ -2393,16 +2360,6 @@ export class DispatchService
 			contained.set(id, gone);
 			if (!gone) keep.add(id);
 		}
-		// A run a restart left for the operator keeps its files until its incident ends, whatever its retention (#981 OBJ-019).
-		const interrupted = await this.prisma.investigation.findMany({
-			where: {
-				endReason: "interrupted",
-				status: { notIn: [...LIVE_WORKFLOW_STATUSES] },
-				incident: { status: { notIn: [...ENDED_INCIDENT_STATUSES] } },
-			},
-			select: { id: true },
-		});
-		for (const { id } of interrupted) keep.add(id);
 		const prev = this.lifecycle?.lastRestart()?.previous ?? null;
 		const last = await this.restartSummary().catch(() => null);
 		const bootLoop =
@@ -2573,14 +2530,7 @@ export class DispatchService
 			},
 			await this.ownSession(id),
 		);
-		const admitted = await this.rearm(
-			id,
-			inv.incidentId,
-			turn,
-			data,
-			boot.now,
-			"live",
-		);
+		const admitted = await this.rearm(id, turn, data, boot.now, "live");
 		if (!admitted) return "it changed while PrismaLens was starting.";
 		boot.keep.add(id);
 		boot.resumed.push(id);
@@ -2593,7 +2543,6 @@ export class DispatchService
 		const inv = await this.prisma.investigation.findUnique({
 			where: { id },
 			select: {
-				incidentId: true,
 				kind: true,
 				harness: true,
 				agentInstance: true,
@@ -2636,20 +2585,18 @@ export class DispatchService
 	 */
 	private async rearm(
 		id: string,
-		incidentId: EnqueueJobInput["incidentId"],
 		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
 		from: "live" | { cut: string },
 	): Promise<boolean> {
 		return this.withAdmission(id, () =>
-			this.rearmHeld(id, incidentId, turn, data, runAt, from),
+			this.rearmHeld(id, turn, data, runAt, from),
 		);
 	}
 
 	private async rearmHeld(
 		id: string,
-		incidentId: EnqueueJobInput["incidentId"],
 		turn: "answer",
 		data: InvestigationJobData,
 		runAt: Date,
@@ -2678,13 +2625,12 @@ export class DispatchService
 				select: {
 					id: true,
 					repositoryId: true,
-					incidentId: true,
 					scheduleId: true,
 				},
 			});
 			if (own?.repositoryId && (await folderBusy(tx, own.repositoryId, id)))
 				throw new FollowUpRefused(FOLDER_BUSY);
-			// A cut on an ended row admits like a new message: one live run per incident or schedule.
+			// A cut on an ended row admits like a new message: one live run per schedule.
 			if (from !== "live" && own && sharesAdmission(own)) {
 				const other = await tx.investigation.findFirst({
 					where: {
@@ -2728,7 +2674,6 @@ export class DispatchService
 			const scheduled = prev?.kind === SCHEDULED_KIND;
 			await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 				investigationId: id,
-				incidentId,
 				payload: JSON.stringify(data),
 				priority: scheduled
 					? prev.priority
@@ -2923,19 +2868,13 @@ export class DispatchService
 		const ids = [...boot.resumed, ...boot.skipped.map((s) => s.id)];
 		const rows = await this.prisma.investigation.findMany({
 			where: { id: { in: ids } },
-			select: {
-				id: true,
-				incidentId: true,
-				incident: { select: { number: true, title: true } },
-			},
+			select: { id: true, title: true },
 		});
 		const ref = (id: string) => {
 			const r = rows.find((x) => x.id === id);
 			return {
 				investigationId: id,
-				incidentId: r?.incidentId ?? null,
-				incidentNumber: r?.incident?.number ?? null,
-				title: r?.incident?.title ?? "",
+				title: r?.title ?? "",
 			};
 		};
 		const summary: NonNullable<RestartSummary> = {
@@ -3127,9 +3066,7 @@ export class DispatchService
 		}
 		// A fresh id, so a later cut of it never matches a stale tab; `from` tells a duplicate click.
 		data.turn = { id: randomUUID(), retries: 0, from: turnId };
-		if (
-			!(await this.rearm(id, inv.incidentId, turn, data, now, { cut: turnId }))
-		)
+		if (!(await this.rearm(id, turn, data, now, { cut: turnId })))
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);
 		void this.dispatcher.tick();
@@ -3228,14 +3165,7 @@ export class DispatchService
 				turn: { ...original.turn, id: turnId, retries: retries + 1 },
 			};
 			if (
-				await this.rearm(
-					id,
-					found.inv.incidentId,
-					found.turn,
-					data,
-					clock.date(),
-					{ cut: turnId },
-				)
+				await this.rearm(id, found.turn, data, clock.date(), { cut: turnId })
 			) {
 				this.streamRelay.attach(id);
 				void this.dispatcher.tick();
@@ -3475,14 +3405,7 @@ export class DispatchService
 			turn: { id: randomUUID(), retries: 0, from: turnId },
 		};
 		if (
-			!(await this.rearm(
-				id,
-				found.inv.incidentId,
-				found.turn,
-				data,
-				clock.date(),
-				{ cut: turnId },
-			))
+			!(await this.rearm(id, found.turn, data, clock.date(), { cut: turnId }))
 		)
 			throw new FollowUpRefused(await this.cutRefusal(id, turnId));
 		this.streamRelay.attach(id);

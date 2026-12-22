@@ -50,7 +50,6 @@ const thread = (
 	title,
 	kind: "chat",
 	startedBy: null,
-	incident: null,
 	answer: null,
 	error: null,
 	endReason: null,
@@ -80,7 +79,6 @@ const event = (
 });
 
 const INCIDENT = thread(1, "Checkout 502s after deploy", {
-	incident: { id: uuid(90), number: 41, severity: "high" },
 	answer: "v2.14.1 cut the checkout DB pool from 50 to 5 connections.",
 });
 const RESTART = thread(2, "Restart the checkout pods", {

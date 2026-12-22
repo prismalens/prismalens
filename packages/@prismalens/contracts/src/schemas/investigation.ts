@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { HARNESS_IDS } from "@prismalens/config/harness";
+import {
+	HARNESS_IDS,
+	HARNESS_SELECTION_FAILURES,
+} from "@prismalens/config/harness";
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AgentInstanceIdSchema } from "./agent-instance.js";
@@ -273,12 +276,7 @@ export const LiveTurnSchema = /* @__PURE__ */ lazySchema(() =>
 	retiredAs(LIVE_TURNS, ["report"], "answer"),
 );
 /** What a thread is about; separate from its identity and its admission lock (#1020). */
-export const THREAD_SUBJECTS = [
-	"incident",
-	"project",
-	"schedule",
-	"none",
-] as const;
+export const THREAD_SUBJECTS = ["project", "schedule", "none"] as const;
 export const ThreadSubjectKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(THREAD_SUBJECTS),
 );
@@ -526,8 +524,6 @@ export type ThreadSession = z.infer<typeof ThreadSessionSchema>;
 export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
-		/** Null for a scheduled service check until a finding links it to an incident (#979). */
-		incidentId: z.string().uuid().nullable(),
 		scheduleId: z.string().nullable().optional(),
 		/** A project thread's repository (#1020); null otherwise. */
 		repositoryId: z.string().nullable().optional(),
@@ -599,18 +595,10 @@ export const InvestigationSchema = /* @__PURE__ */ lazySchema(() =>
 		awaitingApprovalAt: DateStringSchema.nullable().optional(),
 		/** The agent's last `available_commands_update`, validated (#1024). */
 		agentCommands: AgentCommandsSchema.nullable().optional(),
-		/** The incident's number, on list rows: a notification names `INC-n`. */
-		incidentNumber: z.number().int().nullable().optional(),
 		origin: z.string().optional().default("local"),
 		schemaVersion: z.number().int().optional().default(1),
 		createdAt: DateStringSchema,
 		updatedAt: DateStringSchema,
-	}),
-);
-
-export const CreateInvestigationSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		incidentId: z.string().uuid(),
 	}),
 );
 
@@ -639,7 +627,6 @@ export const InvestigationStatusSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const InvestigationQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		incidentId: z.string().uuid().optional(),
 		status: WorkflowStatusSchema.optional(),
 		limit: z.coerce.number().int().min(1).max(100).default(50),
 		offset: z.coerce.number().int().min(0).default(0),
@@ -651,9 +638,6 @@ export const InvestigationQuerySchema = /* @__PURE__ */ lazySchema(() =>
 // =============================================================================
 
 export type Investigation = z.infer<typeof InvestigationSchema>;
-export type CreateInvestigationInput = z.infer<
-	typeof CreateInvestigationSchema
->;
 /** A run as the API answers it; the API's own type of this name adds its rows. */
 export type InvestigationWithRelations = z.infer<typeof InvestigationSchema>;
 export type InvestigationStatus = z.infer<typeof InvestigationStatusSchema>;
@@ -1707,106 +1691,56 @@ export type InvestigationEventsPage = z.infer<
 	typeof InvestigationEventsPageSchema
 >;
 
-/** A firing alert, normalised from the Alertmanager v2 API. */
-export const FiringAlertSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		alertname: z.string(),
-		severity: z.string().nullable(),
-		labels: z.record(z.string(), z.string()),
-		annotations: z.record(z.string(), z.string()),
-		startsAt: z.string().nullable(),
-	}),
-);
-export type FiringAlert = z.infer<typeof FiringAlertSchema>;
-
-/** Incident meta for framing — no lifecycle fields. */
-export const IncidentContextSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		title: z.string().optional(),
-		description: z.string().optional(),
-		severity: z.string().optional(),
-		startedAt: z.string().optional(),
-	}),
-);
-export type IncidentContext = z.infer<typeof IncidentContextSchema>;
-
 export const InvestigationContextSchema = /* @__PURE__ */ lazySchema(() =>
-	z
-		.object({
-			/** ≥1 firing alert, unless `mode` is `service-check`. A single-alert run is the degenerate case, not empty. */
-			alerts: z.array(FiringAlertSchema),
-			/**
-			 * A scheduled check has no alert; the prompt frames it from `check` (#979).
-			 * A project or no-subject thread is a coding chat framed from `thread` (#1020).
-			 */
-			mode: z.enum(["service-check", "project-chat"]).optional(),
-			thread: z
-				.object({
-					subject: z.enum(["project", "none"]),
-					/** The project's name; absent on a no-subject thread. */
-					name: z.string().optional(),
-					/** A no-subject helper's page; the prompt describes it in fixed words, no page data. */
-					place: HelperPlaceSchema.optional(),
-				})
-				.optional(),
-			check: z
-				.object({
-					brief: z.string().optional(),
-					/** Who asked: a person's `/report`, or a schedule when absent. */
-					by: z.enum(["schedule", "person"]).optional(),
-					/** The runbook path the schedule names, if any. */
-					runbook: z.string().nullable().optional(),
-					/** A project schedule's project name (#1020). */
-					project: z.string().optional(),
-				})
-				.optional(),
-			incident: IncidentContextSchema.optional(),
-			/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
-			repos: z.array(z.string()).optional(),
-			/** Several repos, each at its absolute `path` (#747, #918). */
-			workspace: z
-				.object({
-					repos: z.array(
-						z.object({
-							path: z.string(),
-							subPath: z.string().nullable(),
-							head: z.string(),
-						}),
-					),
-					/** Repositories this run did not open, each with its reason. */
-					skipped: z.array(CheckoutSkippedSchema).optional(),
-				})
-				.optional(),
-		})
-		.refine((c) => c.mode !== undefined || c.alerts.length > 0, {
-			message: "at least one firing alert is required",
-			path: ["alerts"],
-		}),
+	z.object({
+		/**
+		 * A scheduled check has no alert; the prompt frames it from `check` (#979).
+		 * A project or no-subject thread is a coding chat framed from `thread` (#1020).
+		 */
+		mode: z.enum(["service-check", "project-chat"]),
+		thread: z
+			.object({
+				subject: z.enum(["project", "none"]),
+				/** The project's name; absent on a no-subject thread. */
+				name: z.string().optional(),
+				/** A no-subject helper's page; the prompt describes it in fixed words, no page data. */
+				place: HelperPlaceSchema.optional(),
+			})
+			.optional(),
+		check: z
+			.object({
+				brief: z.string().optional(),
+				/** Who asked: a person's `/report`, or a schedule when absent. */
+				by: z.enum(["schedule", "person"]).optional(),
+				/** The runbook path the schedule names, if any. */
+				runbook: z.string().nullable().optional(),
+				/** A project schedule's project name (#1020). */
+				project: z.string().optional(),
+			})
+			.optional(),
+		/** Repo slugs in play (owner/name); the harness cwd is the primary one. */
+		repos: z.array(z.string()).optional(),
+		/** Several repos, each at its absolute `path` (#747, #918). */
+		workspace: z
+			.object({
+				repos: z.array(
+					z.object({
+						path: z.string(),
+						subPath: z.string().nullable(),
+						head: z.string(),
+					}),
+				),
+				/** Repositories this run did not open, each with its reason. */
+				skipped: z.array(CheckoutSkippedSchema).optional(),
+			})
+			.optional(),
+	}),
 );
 export type InvestigationContext = z.infer<typeof InvestigationContextSchema>;
 
 /** Optional enrichments applied when assembling an InvestigationContext. */
 export interface InvestigationContextExtras {
-	incident?: IncidentContext;
 	repos?: string[];
-}
-
-export function correlatedAlertsContext(
-	alerts: readonly FiringAlert[],
-	extras: InvestigationContextExtras = {},
-): InvestigationContext {
-	// The schema's `.min(1)` would reject this downstream; throwing here names the
-	// actual mistake instead of surfacing it as a validation error far from source.
-	if (alerts.length === 0) {
-		throw new Error(
-			"correlatedAlertsContext: at least one firing alert is required",
-		);
-	}
-	return {
-		alerts: [...alerts],
-		...(extras.incident ? { incident: extras.incident } : {}),
-		...(extras.repos ? { repos: extras.repos } : {}),
-	};
 }
 
 /** A scheduled check: no alert, the schedule's brief and runbook instead (#979). */
@@ -1821,7 +1755,6 @@ export function serviceCheckContext(
 ): InvestigationContext {
 	return {
 		mode: "service-check",
-		alerts: [],
 		check,
 		...(extras.repos ? { repos: extras.repos } : {}),
 	};
@@ -1835,16 +1768,8 @@ export function threadChatContext(thread: {
 }): InvestigationContext {
 	return {
 		mode: "project-chat",
-		alerts: [],
 		thread,
 	};
-}
-
-export function singleAlertContext(
-	alert: FiringAlert,
-	extras: InvestigationContextExtras = {},
-): InvestigationContext {
-	return correlatedAlertsContext([alert], extras);
 }
 
 // =============================================================================
@@ -1946,9 +1871,6 @@ export type RestartRecovery = z.infer<typeof RestartRecoverySchema>;
 const RestartRunRefSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		investigationId: z.string(),
-		/** Null for a scheduled check with no incident (#984). */
-		incidentId: z.string().nullable(),
-		incidentNumber: z.number().int().nullable(),
 		title: z.string(),
 	}),
 );
@@ -2000,8 +1922,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 	z.preprocess(
 		briefAsChat,
 		z.object({
-			/** Null for a scheduled service check (#979). */
-			incidentId: z.string().nullable(),
 			/** Set on a scheduled service check: its frozen subject and values (#979). */
 			scheduled: ScheduledRunSchema.optional(),
 			/** Set on a project or no-subject thread (#1020). */
@@ -2017,7 +1937,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				.optional(),
 			priority: z.enum(["low", "normal", "high", "critical"]).optional(),
 			context: z.record(z.string(), z.unknown()).optional(),
-			alerts: z.array(FiringAlertSchema).optional(),
 			/** An alert started the run: nobody is there to answer an ask (#818 w5-29). */
 			unattended: z.boolean().optional(),
 			/**
@@ -2027,8 +1946,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 			waitForAsks: z.boolean().optional(),
 			/** A side question (#1101 sheet §2): no PrismaLens tools, the strictest level, every ask refused. */
 			toolFree: z.boolean().optional(),
-			/** Who started the thread (#1020): an alert's or a schedule's run gets no GitHub token unless the host allows it. */
-			startedBy: z.enum(["person", "alert", "schedule"]).optional(),
+			/** Who started the thread (#1020): a schedule's run gets no GitHub token unless the host allows it. */
+			startedBy: z.enum(["person", "schedule"]).optional(),
 			...RunChoiceSchema.shape,
 			/** Files that go with the brief, as the host stored them (R4.3). */
 			attachments: z.array(JobAttachmentSchema).optional(),
@@ -2127,53 +2046,6 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 
 export type InvestigationJobData = z.infer<typeof InvestigationJobDataSchema>;
 
-/** Map an alert object or DB alert row into a FiringAlert projection. */
-export function toFiringAlert(row: Record<string, unknown>): FiringAlert {
-	const rawLabels = row.labels;
-	let labels: Record<string, string> = {};
-	if (typeof rawLabels === "string") {
-		try {
-			labels = JSON.parse(rawLabels) as Record<string, string>;
-		} catch {
-			labels = {};
-		}
-	} else if (rawLabels && typeof rawLabels === "object") {
-		labels = rawLabels as Record<string, string>;
-	}
-
-	const rawAnnotations = row.annotations;
-	let annotations: Record<string, string> = {};
-	if (typeof rawAnnotations === "string") {
-		try {
-			annotations = JSON.parse(rawAnnotations) as Record<string, string>;
-		} catch {
-			annotations = {};
-		}
-	} else if (rawAnnotations && typeof rawAnnotations === "object") {
-		annotations = { ...(rawAnnotations as Record<string, string>) };
-	}
-
-	if (row.description && !annotations.summary && !annotations.description) {
-		annotations.summary = String(row.description);
-	}
-
-	const rawStartsAt = row.triggeredAt ?? row.startsAt ?? null;
-	const startsAt =
-		rawStartsAt instanceof Date
-			? rawStartsAt.toISOString()
-			: typeof rawStartsAt === "string"
-				? rawStartsAt
-				: null;
-
-	return {
-		alertname: (row.title as string) ?? (row.alertname as string) ?? "Alert",
-		severity: (row.severity as string) ?? labels.severity ?? null,
-		labels,
-		annotations,
-		startsAt,
-	};
-}
-
 /** Stored event rows, parsed; a corrupt or unknown row is skipped, never thrown (#1024). */
 export function parseEventRows(
 	rows: readonly { event: string }[],
@@ -2189,3 +2061,27 @@ export function parseEventRows(
 		return parsed.success ? [parsed.data] : [];
 	});
 }
+
+/**
+ * Derived from the config package's list rather than restated, so a code the
+ * selection logic can emit can never be missing here. The previous hand-written
+ * enum had drifted to the point of sharing exactly one member with it: it still
+ * advertised four codes from the retired LLM-provider model and omitted both
+ * codes a bare machine actually returns.
+ */
+export const HarnessSelectionFailureSchema = /* @__PURE__ */ lazySchema(() =>
+	z.enum(HARNESS_SELECTION_FAILURES),
+);
+
+export const InvestigationRefusalSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		failure: HarnessSelectionFailureSchema,
+		reason: z.string(),
+		harness: z.enum(HARNESS_IDS).optional(),
+	}),
+);
+
+export type HarnessSelectionFailure = z.infer<
+	typeof HarnessSelectionFailureSchema
+>;
+export type InvestigationRefusal = z.infer<typeof InvestigationRefusalSchema>;

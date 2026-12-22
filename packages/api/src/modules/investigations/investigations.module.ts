@@ -10,7 +10,6 @@ import { AsksService } from "../asks/asks.service.js";
 import { ComposerModule } from "../composer/composer.module.js";
 import { TOOL_ASKS } from "../gateway/tools/asks.js";
 import { IntegrationsModule } from "../integrations/integrations.module.js";
-import { TimelineModule } from "../timeline/timeline.module.js";
 import { AttachmentsService } from "./attachments.service.js";
 import { InvestigationStreamController } from "./investigation-stream.controller.js";
 import { InvestigationsController } from "./investigations.controller.js";
@@ -24,7 +23,6 @@ import { ToolAsksService } from "./tool-asks.service.js";
 	imports: [
 		ConfigModule,
 		HarnessModule,
-		forwardRef(() => TimelineModule),
 		SettingsModule,
 		IntegrationsModule,
 		ComposerModule,

@@ -73,54 +73,6 @@ describe("owner and operate checks", () => {
 		expect(threads.start).toHaveBeenCalledTimes(1);
 	});
 
-	it("investigations.create refuses a view-only device FORBIDDEN before the service is called", async () => {
-		const now = new Date();
-		const investigationsService = {
-			startOrGet: vi.fn(async () => ({
-				investigation: {
-					id: "inv-1",
-					incidentId: "inc-1",
-					status: "running",
-					createdAt: now,
-					updatedAt: now,
-				},
-				created: true,
-			})),
-		};
-		const controller = new InvestigationsController(
-			investigationsService as never,
-			{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-			{} as never,
-		);
-		const route = controller.investigations().create;
-		// biome-ignore lint/suspicious/noExplicitAny: invoke procedure handler directly
-		const handler = (route as any)["~orpc"].handler;
-
-		await expect(
-			handler({
-				input: { incidentId: "inc-1" },
-				context: { request: req([READ_SCOPE]) },
-			}),
-		).rejects.toMatchObject({
-			code: "FORBIDDEN",
-			message: VIEW_ONLY,
-		});
-		expect(investigationsService.startOrGet).not.toHaveBeenCalled();
-
-		const res = await handler({
-			input: { incidentId: "inc-1" },
-			context: { request: req([READ_SCOPE, OPERATE_SCOPE]) },
-		});
-		expect(res.id).toBe("inv-1");
-		expect(investigationsService.startOrGet).toHaveBeenCalledTimes(1);
-	});
-
 	it("isOwner and requireOwner check ACCESS_SCOPE", () => {
 		expect(isOwner(req([ACCESS_SCOPE]))).toBe(true);
 		expect(isOwner(req([READ_SCOPE]))).toBe(false);

@@ -75,7 +75,6 @@ const started = (id: string, status: string, at: string): ThreadRow =>
 
 const one = (t: ThreadRow): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [t],
 });
 const units: ThreadUnit[] = [

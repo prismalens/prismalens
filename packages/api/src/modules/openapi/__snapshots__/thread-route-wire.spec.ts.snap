@@ -3,29 +3,24 @@
 exports[`OpenAPI thread route wire > keeps the request and response schemas at their signed paths 1`] = `
 [
   [
-    "post",
-    "/thread-records",
-    "668947645fc60765b9563b971cd978abd8e8f2bade67ce4438d2935c1e77eb66",
-  ],
-  [
     "get",
     "/thread-records",
-    "25f0d671a4f2506de626bc7b0b73c463e2f91fd841c9d6059a2eaf3a9c7673c2",
+    "c717ddbaa42d0f09ef23ce27947347191e7b1a28eae6e5e2073cd9e46e411169",
   ],
   [
     "get",
     "/threads/{id}",
-    "33c709f6b04aa9634111ab047c23b37edd8cda028ecc50a6abe6c4f7c9548b47",
+    "58dc61a5ec4cc2f5c0329b7549d114ef175024c5bd8fdef0aec19db6e60dd8c3",
   ],
   [
     "get",
     "/threads/{id}/status",
-    "79f19c445ab7ee813e548cd2792a207a418e23d3a57cf7cfd40be5e243e4a9f7",
+    "f8a58a047184480c6dcc3047485a5b9378860d326f99c4b7d9083cf8fe6d68b0",
   ],
   [
     "patch",
     "/threads/{id}/status",
-    "3498f874727977e921fbb0d91a1381ab072768151802d3bfdb1bd1f00dcf7564",
+    "4f941e673fab2e99dd031553e4b1bcdf5654882da95789668416ba1de8ff45e9",
   ],
   [
     "get",
@@ -65,12 +60,12 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/cancel",
-    "33c709f6b04aa9634111ab047c23b37edd8cda028ecc50a6abe6c4f7c9548b47",
+    "58dc61a5ec4cc2f5c0329b7549d114ef175024c5bd8fdef0aec19db6e60dd8c3",
   ],
   [
     "post",
     "/threads/{id}/messages",
-    "b8637c658b11ea383cbfc518b8ab56262db66c44810c8553e858282f643a3e24",
+    "0a1347a0f9b7162fe2d5186d5dd7a6b84154141f8137bd6038c61641a4ce6ac6",
   ],
   [
     "patch",
@@ -145,22 +140,22 @@ exports[`OpenAPI thread route wire > keeps the request and response schemas at t
   [
     "post",
     "/threads/{id}/resume",
-    "c648df21a88d13e9f8f8629350561aed4e92b105bf185a1b7414a6ff7788bc2c",
+    "75968995b144529c83976741e1ddd5c7bd0403a79aa63cde8189bb4c1d2db716",
   ],
   [
     "post",
     "/threads/{id}/compact",
-    "63fc5ecf617764a39bae0c9fea9437c286828a3af29b2597566c2ae45d5e184c",
+    "50f679c3775daf27e051ba185158860576c3df9161252cd5e2ab7ba9217e95fd",
   ],
   [
     "put",
     "/threads/{id}/auto-resume",
-    "fb94edfaa48dc0a625142af4c694de56e44d91e505aca546dbd998fa6730dd46",
+    "0ce14a85fb412ed7d45d4548262afc2076f7569ace97b7a06ecd774fc7133077",
   ],
   [
     "post",
     "/threads/{id}/retry-now",
-    "602932e0465b8bdb64606de7e77046ebaa6a8bdc5deb566fd4e116d34b8f8e52",
+    "7baebb74835ebd9b447985345727954edc71af592f015e8189e4063630fe5c5a",
   ],
   [
     "get",

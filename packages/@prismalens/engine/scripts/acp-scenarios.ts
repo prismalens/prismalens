@@ -54,7 +54,6 @@ const DEFAULT_PROMPT_MS = 120_000;
 
 export const CONTEXT: InvestigationContext = {
 	mode: "project-chat",
-	alerts: [],
 	thread: { subject: "none" },
 };
 

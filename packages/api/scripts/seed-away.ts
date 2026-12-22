@@ -31,8 +31,7 @@ interface Spec {
 	/** What the agent said before the operator left, then overnight. */
 	before: string;
 	night: string[];
-	incident?: { severity: string; cause: string; command: string };
-	trigger?: "scheduled" | "alert_threshold";
+	trigger?: "scheduled";
 	command?: string;
 }
 
@@ -48,12 +47,6 @@ const SPECS: Spec[] = [
 			"The bisect points at v2.14.1: the connection pool size dropped from 50 to 5.",
 			"Rolling back the pool setting is the fastest fix; the report has the command.",
 		],
-		incident: {
-			severity: "high",
-			cause: "v2.14.1 cut the checkout DB pool from 50 to 5 connections.",
-			command: "kubectl set env deploy/checkout -n prod DB_POOL_SIZE=50",
-		},
-		trigger: "alert_threshold",
 	},
 	{
 		key: "I1",
@@ -221,12 +214,7 @@ async function main(): Promise<void> {
 	const left = new Date(now - HOURS * 60 * MIN);
 	const night = (h: number) => new Date(left.getTime() + h * 60 * MIN);
 	const ids = new Map(SPECS.map((s) => [s.key, seedId("away", s.key)]));
-	const incidentOf = (k: string) => seedId("away", `incident:${k}`);
-	await clearSeed(
-		prisma,
-		[...ids.values()],
-		SPECS.filter((s) => s.incident).map((s) => incidentOf(s.key)),
-	);
+	await clearSeed(prisma, [...ids.values()]);
 	const id = (k: string) => ids.get(k) as string;
 	for (const s of [...SPECS].sort(
 		(a, b) => (a.parent ? 1 : 0) - (b.parent ? 1 : 0),
@@ -238,41 +226,6 @@ async function main(): Promise<void> {
 			s.outcome === "question"
 				? "completed"
 				: "failed";
-		let incidentId: string | null = null;
-		if (s.incident) {
-			const top = await prisma.incident.aggregate({ _max: { number: true } });
-			incidentId = (
-				await prisma.incident.create({
-					data: {
-						id: incidentOf(s.key),
-						number: (top._max.number ?? 0) + 1,
-						title: s.title,
-						severity: s.incident.severity,
-						status: "investigating",
-						triggeredAt: new Date(left.getTime() - 30 * MIN),
-					},
-				})
-			).id;
-		}
-		const report = s.incident
-			? JSON.stringify({
-					summary: s.night.at(-1),
-					rootCause: s.incident.cause,
-					rootCauseCategory: null,
-					hypotheses: [],
-					ruledOut: [],
-					coverage: { queried: [], notQueried: [] },
-					nextSteps: [
-						{
-							title: "Restore the pool size",
-							detail:
-								"Sets the pool back to 50; the pods pick it up on restart.",
-							kind: "stop-impact",
-							command: s.incident.command,
-						},
-					],
-				})
-			: null;
 		const started =
 			s.trigger === "scheduled"
 				? night(s.at - 0.5)
@@ -280,10 +233,7 @@ async function main(): Promise<void> {
 		await prisma.investigation.create({
 			data: {
 				id: id(s.key),
-				kind: incidentId ? "report" : "chat",
-				...(incidentId
-					? { incidentId, rootCause: s.incident?.cause, report }
-					: {}),
+				kind: "chat",
 				status,
 				title: s.title,
 				titleSetBy: "agent",

@@ -26,22 +26,19 @@ export class SetupController {
 			getStatus: implement(setupContract.getStatus).handler(async () => {
 				// "Configured" means the ACTIVE provider is runnable, not that some
 				// key exists.
-				const [aiProvider, projects, incidents] = await Promise.all([
+				const [aiProvider, projects] = await Promise.all([
 					this.harnessService.resolveSelection().then((s) => s.runnable),
 					this.prisma.repository.count({ where: { removedAt: null } }),
-					this.prisma.incident.count(),
 				]);
 				const steps = {
 					aiProvider,
 					codeLocation: projects > 0,
-					firstIncident: incidents > 0,
 				};
 				// currentStep is the first incomplete step, in the contract's enum
 				// order.
 				let currentStep: SetupStep = "complete";
 				if (!steps.aiProvider) currentStep = "ai_provider";
 				else if (!steps.codeLocation) currentStep = "code_location";
-				else if (!steps.firstIncident) currentStep = "first_incident";
 				return { steps, currentStep };
 			}),
 		};
