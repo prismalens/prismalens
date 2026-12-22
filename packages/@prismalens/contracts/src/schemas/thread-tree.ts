@@ -70,6 +70,9 @@ export const FixRefSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type FixRef = z.infer<typeof FixRefSchema>;
 
+/** Most nested threads one thread's links carry. */
+export const THREAD_DESCENDANTS_MAX = 200;
+
 /** A thread at one end of a start: the one that started this one, or one it started. */
 export const ThreadLinkSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
@@ -87,6 +90,10 @@ export const ThreadLinkSchema = /* @__PURE__ */ lazySchema(() =>
 		via: StartedByViaSchema.optional(),
 		fix: FixRefSchema.optional(),
 		endedAt: z.string().nullable().optional(),
+		/** A person kept it with "Show in my threads": its starter no longer hears about it. */
+		promoted: z.boolean().optional(),
+		/** The agent's latest sentence; untrusted, shown as plain text. */
+		lastText: z.string().nullable().optional(),
 	}),
 );
 export type ThreadLink = z.infer<typeof ThreadLinkSchema>;
@@ -100,6 +107,8 @@ export const SubagentSummarySchema = /* @__PURE__ */ lazySchema(() =>
 		state: z.enum(SUBAGENT_STATES),
 		startedAt: z.string(),
 		endedAt: z.string().nullable(),
+		/** False for a sub-agent inside its agent's own session: it can only be continued as a thread. */
+		takesMessages: z.boolean().optional(),
 	}),
 );
 export type SubagentSummary = z.infer<typeof SubagentSummarySchema>;
@@ -122,6 +131,11 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 		startedBy: ThreadLinkSchema.extend({ via: StartedByViaSchema }).nullable(),
 		/** Every thread started from it, oldest first: agent starts, forks, side questions and fix threads. */
 		started: z.array(ThreadLinkSchema),
+		/** Threads below the started ones, each naming the thread it nests under, oldest first. */
+		descendants: z
+			.array(ThreadLinkSchema.extend({ parentId: z.string() }))
+			.max(THREAD_DESCENDANTS_MAX)
+			.optional(),
 		/** Sub-agents its agent ran, oldest first, read from stored state. */
 		subagents: z.array(SubagentSummarySchema).max(200).optional(),
 		/** "Allow for this chain" is in force (host only, revocable); keyed by where the chain began. */

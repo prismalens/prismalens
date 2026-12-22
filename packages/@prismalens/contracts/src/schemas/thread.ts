@@ -180,8 +180,13 @@ export const ThreadListSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 
-/** The thread list's sections, in rank order: Needs you outranks the rest. */
-export const THREAD_SECTIONS = ["needs", "active", "settled"] as const;
+/** The thread list's sections, in rank order: Needs you outranks the rest; Working is a live run that needs nothing. */
+export const THREAD_SECTIONS = [
+	"needs",
+	"working",
+	"active",
+	"settled",
+] as const;
 export const ThreadSectionSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(THREAD_SECTIONS),
 );
@@ -289,9 +294,13 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 				title: z.string().nullable(),
 				link: z.string(),
 				via: z.enum(STARTED_BY_VIAS),
+				/** A person kept it with "Show in my threads": it lists as theirs. */
+				promoted: z.boolean().optional(),
 			})
 			.nullable()
 			.optional(),
+		/** Live threads its agent started, promoted ones left out; absent at zero. */
+		runningStarted: z.number().int().positive().optional(),
 		/** Its one status and the reason behind it (#1101 category 2). */
 		state: ThreadStatusInfoSchema.optional(),
 		/** Pinned rows list first; null when not pinned (#1101 category 20). */
@@ -318,6 +327,7 @@ export const ThreadFeedSchema = /* @__PURE__ */ lazySchema(() =>
 		/** Units per section over the whole filtered list, never one page. */
 		counts: z.object({
 			needs: z.number().int(),
+			working: z.number().int(),
 			active: z.number().int(),
 			settled: z.number().int(),
 			/** Threads, not units, that need you: the list header's count (#1101 cat 1 item 2). */
@@ -351,6 +361,15 @@ export const SettleThreadSchema = /* @__PURE__ */ lazySchema(() =>
 		stopRunning: z.boolean().optional(),
 	}),
 );
+
+/** "Show in my threads": an agent-started thread becomes the person's own, with the same id, or goes back. */
+export const PromoteThreadSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ id: z.string().uuid(), promoted: z.boolean() }),
+);
+export const PromoteThreadResponseSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ id: z.string(), promoted: z.boolean() }),
+);
+export type PromoteThreadResponse = z.infer<typeof PromoteThreadResponseSchema>;
 
 /** What settling removes from one directory a thread worked in (#1024 surface F). */
 export const WorktreeVerdictSchema = /* @__PURE__ */ lazySchema(() =>
@@ -442,6 +461,16 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 	() => StartThreadResponseSchema,
 );
+
+/** "Continue as thread": a new thread seeded from a sub-agent; the thread it ran in is untouched. */
+export const ContinueSubagentSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		sessionId: z.string().min(1).max(200),
+		text: z.string().trim().min(1).max(MESSAGE_TEXT_MAX),
+	}),
+);
+export type ContinueSubagentInput = z.infer<typeof ContinueSubagentSchema>;
 
 /** `POST /threads/statuses`: the closed-set status of each named thread, for every surface (#1101 category 2). */
 export const ThreadStatusesInputSchema = /* @__PURE__ */ lazySchema(() =>
