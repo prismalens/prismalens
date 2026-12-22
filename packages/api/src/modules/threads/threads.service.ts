@@ -30,6 +30,7 @@ import {
 	DEFAULT_SETTLE_AFTER_DAYS,
 	FailureModeSchema,
 	isWorkflowTerminal,
+	LIVE_WORKFLOW_STATUSES,
 	MESSAGE_ADDENDUM_MAX_CHARS,
 	pendingAsks,
 	placeAttachments,
@@ -71,7 +72,7 @@ import { threadSubject } from "../investigations/run-scope.js";
 import { ReferencesService } from "../references/references.service.js";
 import { ProjectSettingsService } from "../repositories/project-settings.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
-import { threadLink } from "../thread-tree/tree-text.js";
+import { AGENT_STARTED, threadLink } from "../thread-tree/tree-text.js";
 import { nextTryOf } from "../wakes/session.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { PullRequestsService } from "./pull-requests.service.js";
@@ -831,9 +832,10 @@ export class ThreadsService {
 		);
 		const gits = new Map(looked.map((l) => [l.id, l.git]));
 		const commitCounts = new Map(looked.map((l) => [l.id, l.commits]));
-		const starters = await this.starters(
-			page.flatMap((u) => u.threads.map((t) => t.row)),
-		);
+		const [starters, running] = await Promise.all([
+			this.starters(page.flatMap((u) => u.threads.map((t) => t.row))),
+			this.runningStarted(pageIds),
+		]);
 		return {
 			units: page.map((u) => {
 				return {
@@ -852,6 +854,9 @@ export class ThreadsService {
 								? shownFullName(t.row.repository)
 								: null,
 							startedBy: starters.get(t.id) ?? null,
+							...(running.has(t.id)
+								? { runningStarted: running.get(t.id) }
+								: {}),
 							titleSetBy:
 								t.row.titleSetBy === "user" || t.row.titleSetBy === "agent"
 									? t.row.titleSetBy
@@ -890,6 +895,7 @@ export class ThreadsService {
 			parentId: string | null;
 			role: string | null;
 			triggerReason: string | null;
+			promotedAt: Date | null;
 		}[],
 	): Promise<Map<string, NonNullable<ThreadRow["startedBy"]>>> {
 		const ids = [
@@ -913,9 +919,27 @@ export class ThreadsService {
 				title: by.title,
 				link: threadLink(by),
 				via: startedVia(r),
+				...(r.promotedAt ? { promoted: true } : {}),
 			});
 		}
 		return out;
+	}
+
+	/** Live threads each one's agent started; a starter with none is absent. */
+	private async runningStarted(ids: string[]): Promise<Map<string, number>> {
+		if (!ids.length) return new Map();
+		const rows = await this.prisma.investigation.groupBy({
+			by: ["parentId"],
+			where: {
+				...AGENT_STARTED,
+				parentId: { in: ids },
+				status: { in: [...LIVE_WORKFLOW_STATUSES] },
+			},
+			_count: true,
+		});
+		return new Map(
+			rows.flatMap((r) => (r.parentId ? [[r.parentId, r._count]] : [])),
+		);
 	}
 
 	private async limits(
@@ -1042,7 +1066,7 @@ export class ThreadsService {
 		return new Set(held.map((r) => r.id));
 	}
 
-	private async latestTexts(ids: string[]): Promise<Map<string, string>> {
+	async latestTexts(ids: string[]): Promise<Map<string, string>> {
 		const found = await Promise.all(
 			ids.map((id) =>
 				this.prisma.investigationEvent.findFirst({

@@ -77,8 +77,15 @@ interface Activity {
 }
 
 /** A thread another thread's agent started; a person's fork or side question was not. */
-const agentStarted = (r: { parentId: string | null; role: string | null }) =>
-	!!r.parentId && r.role !== "fork" && r.role !== SIDE_QUESTION;
+const agentStarted = (r: {
+	parentId: string | null;
+	role: string | null;
+	promotedAt: Date | null;
+}) =>
+	!!r.parentId &&
+	!r.promotedAt &&
+	r.role !== "fork" &&
+	r.role !== SIDE_QUESTION;
 
 const THREAD_SELECT = {
 	id: true,
@@ -89,6 +96,7 @@ const THREAD_SELECT = {
 	rootId: true,
 	role: true,
 	depth: true,
+	promotedAt: true,
 	triggerType: true,
 	scheduleId: true,
 	createdAt: true,
@@ -533,7 +541,11 @@ export class AttentionService
 	 */
 	private async limitAlreadyTold(
 		kind: AttentionKind,
-		row: { parentId: string | null; role: string | null },
+		row: {
+			parentId: string | null;
+			role: string | null;
+			promotedAt: Date | null;
+		},
 		now: Date,
 		toldThisScan: boolean,
 	): Promise<boolean> {
@@ -556,6 +568,7 @@ export class AttentionService
 			id: string;
 			parentId: string | null;
 			role: string | null;
+			promotedAt: Date | null;
 			eventOrdinal: number;
 			eventGeneration: number;
 			limitResetsAt: Date | null;

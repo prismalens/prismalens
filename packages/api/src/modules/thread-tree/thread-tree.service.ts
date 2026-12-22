@@ -20,6 +20,7 @@ import {
 	type SubagentState,
 	startedByLine,
 	stopReasonOf,
+	THREAD_DESCENDANTS_MAX,
 	THREAD_MESSAGE_CHARS,
 	type ThreadLink,
 	type ThreadLinks,
@@ -68,7 +69,7 @@ import {
 } from "./stop-notices.js";
 import { isDuplicate, TreeIo } from "./tree-io.service.js";
 import { TreeSettings } from "./tree-settings.service.js";
-import { NOT_AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
+import { AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
 
 export { threadLink };
 
@@ -130,6 +131,7 @@ type Row = Pick<
 	| "parentId"
 	| "rootId"
 	| "depth"
+	| "promotedAt"
 	| "status"
 	| "scheduleId"
 	| "createdAt"
@@ -154,6 +156,7 @@ const ROW = {
 	parentId: true,
 	rootId: true,
 	depth: true,
+	promotedAt: true,
 	status: true,
 	scheduleId: true,
 	createdAt: true,
@@ -172,11 +175,6 @@ const ROW = {
 } as const;
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
-
-const AGENT_ROLE = {
-	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
-};
-const AGENT_STARTED = { parentId: { not: null }, ...AGENT_ROLE };
 
 export function nodeState(row: { status: string }): ThreadNodeState {
 	switch (row.status) {
@@ -599,6 +597,10 @@ export class ThreadTreeService
 			orderBy: { startedAt: "asc" },
 			take: 200,
 		});
+		const below = await this.below(started);
+		const texts = await this.threads.latestTexts(
+			[...started, ...below].map((r) => r.id),
+		);
 		// A turn that ended took its sub-agents with it (#1176 D16).
 		const ended = !(LIVE as string[]).includes(row.status);
 		const chainId = this.chainOf(row);
@@ -609,7 +611,7 @@ export class ThreadTreeService
 		// The list's status set, so an asking or limited thread never reads Done (#1101 cat 2).
 		const status = await this.statuses
 			?.statuses(
-				[...(starter ? [starter] : []), ...started].map((r) => ({
+				[...(starter ? [starter] : []), ...started, ...below].map((r) => ({
 					id: r.id,
 					status: r.status,
 					awaitingApprovalAt: r.awaitingApprovalAt,
@@ -634,6 +636,8 @@ export class ThreadTreeService
 						via: startedVia(m),
 						...(fix ? { fix } : {}),
 						endedAt: m.completedAt?.toISOString() ?? null,
+						...(m.promotedAt ? { promoted: true } : {}),
+						lastText: texts.get(m.id) ?? null,
 					};
 				}),
 			),
@@ -649,7 +653,19 @@ export class ThreadTreeService
 							: "running",
 				startedAt: a.startedAt.toISOString(),
 				endedAt: a.endedAt?.toISOString() ?? null,
+				// It runs inside its agent's session, so nothing but that agent can write to it.
+				takesMessages: false,
 			})),
+			descendants: await Promise.all(
+				below.map(async (m) => ({
+					...(await this.linkOf(m, status?.get(m.id)?.status)),
+					via: startedVia(m),
+					endedAt: m.completedAt?.toISOString() ?? null,
+					...(m.promotedAt ? { promoted: true } : {}),
+					lastText: texts.get(m.id) ?? null,
+					parentId: m.parentId as string,
+				})),
+			),
 			allowance: allowance
 				? { grantedAt: allowance.grantedAt.toISOString() }
 				: null,
@@ -662,6 +678,30 @@ export class ThreadTreeService
 				pairPerDay: s.pairPerDay,
 			},
 		};
+	}
+
+	/** Every thread under the given ones, oldest first, up to the most its links carry. */
+	private async below(started: Row[]): Promise<Row[]> {
+		const found = new Map<string, Row>();
+		const seen = new Set(started.map((r) => r.id));
+		let level = [...seen];
+		while (level.length && found.size < THREAD_DESCENDANTS_MAX) {
+			const rows = await this.prisma.investigation.findMany({
+				where: { parentId: { in: level } },
+				orderBy: { createdAt: "asc" },
+				take: THREAD_DESCENDANTS_MAX - found.size,
+				select: ROW,
+			});
+			const fresh = rows.filter((r) => !seen.has(r.id));
+			for (const r of fresh) {
+				seen.add(r.id);
+				found.set(r.id, r);
+			}
+			level = fresh.map((r) => r.id);
+		}
+		return [...found.values()].sort(
+			(a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+		);
 	}
 
 	/** Resolves `to` from an agent: a link, an id, or `starter`. */
@@ -713,7 +753,7 @@ export class ThreadTreeService
 		s: ThreadTreeSettings,
 	): Promise<Failure | null> {
 		const mine = await db.investigation.count({
-			where: { parentId: callerId, ...AGENT_ROLE, status: { in: LIVE } },
+			where: { ...AGENT_STARTED, parentId: callerId, status: { in: LIVE } },
 		});
 		if (mine >= s.children)
 			return fail(
@@ -841,7 +881,8 @@ export class ThreadTreeService
 						parentId: callerId,
 						rootId: this.chainOf(caller),
 						role: null,
-						depth: caller.depth + 1,
+						// A promoted thread is a person's own, so its starts begin a new count.
+						depth: (caller.promotedAt ? 0 : caller.depth) + 1,
 						title: args.title,
 						actionId,
 						origin: {
@@ -1336,7 +1377,7 @@ export class ThreadTreeService
 	 */
 	async statusLine(starter: string): Promise<string | null> {
 		const started = await this.prisma.investigation.findMany({
-			where: { parentId: starter, ...AGENT_ROLE },
+			where: { ...AGENT_STARTED, parentId: starter },
 			orderBy: { createdAt: "asc" },
 			select: ROW,
 		});

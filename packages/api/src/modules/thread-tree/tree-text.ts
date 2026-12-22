@@ -11,6 +11,13 @@ export const TREE_BRANCH = "tree";
 /** A person's fork and a side question also carry `parentId`; neither was started by an agent. */
 export const NOT_AGENT_STARTED = ["fork", SIDE_QUESTION];
 
+/** Threads that count for the agent that started them: a promoted one is the person's own (#1334 L8). */
+export const AGENT_STARTED = {
+	parentId: { not: null },
+	promotedAt: null,
+	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
+};
+
 /** The thread's path in the app: what an agent shows the user, never an id alone. */
 export function threadLink(row: {
 	id: string;
