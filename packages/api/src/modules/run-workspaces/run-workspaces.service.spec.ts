@@ -101,6 +101,23 @@ describe("RunWorkspacesService", () => {
 		expect(badRes.settings).toEqual(DEFAULT_RUN_WORKSPACE_SETTINGS);
 	});
 
+	it("a service's saved override still governs that service's kept workspaces and names its location for the sweep", async () => {
+		const { __getSourceCallback } = await import(
+			"../../core/harness/run-worktree.js" as any
+		);
+		const own = { retention: { kind: "keep-days", days: 30 }, location: "/svc/runs" };
+		mockPrisma.setting.findMany.mockResolvedValueOnce([
+			{ key: "runWorkspace.service.svc-1", value: JSON.stringify(own) },
+		]);
+		await service.onModuleInit();
+		await service.ready();
+
+		const source = __getSourceCallback();
+		expect(source.override("svc-1")).toEqual(own);
+		expect(source.locations()).toContain("/svc/runs");
+		expect(source.override("svc-2")).toBeUndefined();
+	});
+
 	it("the record passed to setRunWorkspaceSource stores newest first and keeps at most 100 (read back via removals())", async () => {
 		const { __getSourceCallback } = await import(
 			"../../core/harness/run-worktree.js" as any
