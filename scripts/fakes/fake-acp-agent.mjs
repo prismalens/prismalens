@@ -19,6 +19,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -319,7 +320,38 @@ export function installFakeAgent(binDir, opts = {}) {
 	return binaries.map((b) => join(binDir, b));
 }
 
+/** OpenCode's own session API on `--port`: takes each PATCH of a session's rules and echoes them. */
+function serveSessionRules() {
+	const at = process.argv.indexOf("--port");
+	const password = process.env.OPENCODE_SERVER_PASSWORD;
+	if (at < 0 || !password) return;
+	// An open connection would keep the process alive after ACP's stdin closes.
+	process.stdin.once("end", () => process.exit(0));
+	const expected = `Basic ${Buffer.from(`opencode:${password}`).toString("base64")}`;
+	createServer((req, res) => {
+		if (req.headers.authorization !== expected) return res.writeHead(401).end();
+		if (req.method === "GET" && req.url?.startsWith("/event")) {
+			res.writeHead(200, { "content-type": "text/event-stream" });
+			res.write(
+				`data: ${JSON.stringify({ type: "server.connected", properties: {} })}\n\n`,
+			);
+			return;
+		}
+		const id = /^\/session\/([^/?]+)/.exec(req.url ?? "")?.[1];
+		if (req.method !== "PATCH" || !id) return res.writeHead(404).end();
+		let body = "";
+		req.on("data", (c) => (body += c));
+		req.on("end", () => {
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end(JSON.stringify({ id, permission: JSON.parse(body).permission }));
+		});
+	})
+		.listen(Number(process.argv[at + 1]), "127.0.0.1")
+		.unref();
+}
+
 function run() {
+	serveSessionRules();
 	const sessionArg = process.argv.indexOf("--session");
 	const defaultName =
 		process.env.FAKE_ACP_MODE === "switch-mode"
