@@ -256,7 +256,7 @@ const OUTSIDE = [
 	[/^scripts\/(packed-upgrade-chain|lib\/upgrade-chain)(\.test)?\.mjs$/, []],
 	[/^scripts\/gate-side-checks(\.test)?\.mjs$/, ["full"]],
 	[
-		/^scripts\/lib\/(service-proof(-launchd|-log)?|service-stops|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
+		/^scripts\/lib\/(service-proof(-launchd|-schtasks|-log)?|service-stops|gate-portable|gate-service-sandbox)(\.test)?\.mjs$/,
 		["full"],
 	],
 	[

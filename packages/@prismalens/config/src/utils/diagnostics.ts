@@ -21,6 +21,7 @@ import { rmSync } from "../held-files.js";
 import {
 	type InstalledService,
 	installedService,
+	readWindowsUnit,
 	serviceOwnsWorkspace,
 } from "./background-service.js";
 import {
@@ -34,6 +35,7 @@ import {
 } from "./install-channel.js";
 import { nodeVersionProblem } from "./node-version.js";
 import { effectiveUpdateChannel, updateOwner } from "./update-channel.js";
+import { missingProgram, reinstallCommand } from "./windows-service.js";
 import { readWorkspaceLock } from "./workspace-lock.js";
 import { isWindowsMountPath, isWsl } from "./wsl.js";
 
@@ -349,23 +351,27 @@ export function gitChecks(
 	return checks;
 }
 
-/** Windows has no background service; the desktop app starts with Windows instead (#1024). */
-export const WINDOWS_START_AT_LOGIN =
-	"On Windows, turn on Start at login in the desktop app's tray menu.";
-
 export function serviceCheck(
 	service: InstalledService | null,
 	dir: string,
-	platform: NodeJS.Platform = process.platform,
 ): DiagnosticCheck {
+	const task = service && readWindowsUnit(service.unitPath);
+	const missing = task ? missingProgram(task) : [];
+	if (task && missing.length)
+		return {
+			id: "service",
+			label: "Background service",
+			status: "warn",
+			detail: `installed on port ${task.port}, but it starts ${missing.join(" and ")}, which is gone`,
+			fix: `Run ${reinstallCommand(task)}`,
+			required: false,
+		};
 	return {
 		id: "service",
 		label: "Background service",
 		status: "ok",
 		detail: !service
-			? platform === "win32"
-				? `not installed. ${WINDOWS_START_AT_LOGIN}`
-				: "not installed (pl service install runs PrismaLens in the background)"
+			? "not installed (pl service install runs PrismaLens in the background)"
 			: `installed on port ${service.port}${serviceOwnsWorkspace(dir, service) ? "" : `, for workspace ${service.workspace}`}; pl service status shows whether it is running`,
 		required: false,
 	};
@@ -396,6 +402,6 @@ export function runDiagnostics(input: DiagnosticsInput): DiagnosticCheck[] {
 			runVersion: input.runVersion,
 		}),
 		...gitChecks(input.git, service, input.gitScope),
-		serviceCheck(service, input.workspaceDir, platform),
+		serviceCheck(service, input.workspaceDir),
 	];
 }

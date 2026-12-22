@@ -911,6 +911,80 @@ function global:Copy-Item {
 		Get-Receipt | Should -Contain "desktop=0"
 	}
 
+	It "uninstall removes the background service first, and removes nothing when that fails" {
+		(Invoke-Installer $work $base $want).ExitCode | Should -Be 0
+		$local = Join-Path $work "local"
+		New-Item -ItemType Directory -Path (Join-Path $local "prismalens-service") -Force | Out-Null
+		Set-Content -Path (Join-Path $local "prismalens-service\service.json") -Value "{}"
+		$receipt = Join-Path $work "data\receipt"
+		$receiptBefore = Get-Content $receipt -Raw
+		$pl = Join-Path $work "data\runtime\$version\bin\pl.cmd"
+		$asked = Join-Path $work "asked.txt"
+		$setup = "`$env:LOCALAPPDATA = '$local'"
+
+		Set-Content -Path $pl -Encoding ASCII -Value "@echo %*>`"$asked`"&exit /b 1"
+		$run = Invoke-Installer $work $base $setup "-Uninstall"
+		$run.ExitCode | Should -Not -Be 0
+		$run.Stderr | Should -Match "Could not remove the background service"
+		Test-Path $pl | Should -BeTrue
+		Test-Path $app | Should -BeTrue
+		Get-Target $lnk | Should -BeExactly $app
+		Test-Path (Join-Path $work "bin\pl.cmd") | Should -BeTrue
+		Test-Path (Join-Path $work "bin\prismalens.cmd") | Should -BeTrue
+		Get-Content $receipt -Raw | Should -BeExactly $receiptBefore
+
+		Set-Content -Path $pl -Encoding ASCII -Value "@echo %*>`"$asked`"&exit /b 0"
+		$run = Invoke-Installer $work $base $setup "-Uninstall"
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Match "Removed the background service"
+		(Get-Content $asked).Trim() | Should -BeExactly "service uninstall"
+		Test-Path $pl | Should -BeFalse
+	}
+
+	It "uninstall leaves a background service that runs another install, and says so" {
+		(Invoke-Installer $work $base $want).ExitCode | Should -Be 0
+		$local = Join-Path $work "local"
+		New-Item -ItemType Directory -Path (Join-Path $local "prismalens-service"), (Join-Path $work "other") -Force | Out-Null
+		$other = Join-Path $work "other\pl.cmd"
+		$asked = Join-Path $work "asked.txt"
+		Set-Content -Path $other -Encoding ASCII -Value "@echo off"
+		$serviceFile = Join-Path $local "prismalens-service\service.json"
+		Set-Content -Path $serviceFile -Encoding ASCII -Value (@{ program = @($other) } | ConvertTo-Json)
+		$before = Get-Content $serviceFile -Raw
+		Set-Content -Path (Join-Path $work "data\runtime\$version\bin\pl.cmd") -Encoding ASCII -Value "@echo %*>`"$asked`""
+
+		$run = Invoke-Installer $work $base "`$env:LOCALAPPDATA = '$local'" "-Uninstall"
+
+		$run.ExitCode | Should -Be 0 -Because $run.Stderr
+		$run.Stderr | Should -Match ([regex]::Escape("The background service runs $other, not this install, so it was left as it is"))
+		Test-Path $asked | Should -BeFalse
+		Get-Content $serviceFile -Raw | Should -BeExactly $before
+		Test-Path (Join-Path $work "data") | Should -BeFalse
+	}
+
+	It "uninstall refuses, running and removing nothing, when the service's pl.cmd isn't this installer's" {
+		(Invoke-Installer $work $base $want).ExitCode | Should -Be 0
+		$local = Join-Path $work "local"
+		New-Item -ItemType Directory -Path (Join-Path $local "prismalens-service") -Force | Out-Null
+		$wrapper = Join-Path $work "bin\pl.cmd"
+		$asked = Join-Path $work "asked.txt"
+		Set-Content -Path $wrapper -Encoding ASCII -Value "@if `"%1`"==`"service`" echo %*>`"$asked`""
+		$wrapperBefore = Get-Content $wrapper -Raw
+		Set-Content -Path (Join-Path $local "prismalens-service\service.json") -Encoding ASCII -Value (@{ program = @($wrapper) } | ConvertTo-Json)
+
+		$run = Invoke-Installer $work $base "`$env:LOCALAPPDATA = '$local'" "-Uninstall"
+
+		$run.ExitCode | Should -Not -Be 0
+		$run.Stderr | Should -Match "isn't this installer's pl"
+		Test-Path $asked | Should -BeFalse
+		Get-Content $wrapper -Raw | Should -BeExactly $wrapperBefore
+		Test-Path (Join-Path $work "bin\prismalens.cmd") | Should -BeTrue
+		Test-Path (Join-Path $work "data\runtime\$version\bin\pl.cmd") | Should -BeTrue
+		Test-Path (Join-Path $work "data\receipt") | Should -BeTrue
+		Test-Path $app | Should -BeTrue
+		Get-Target $lnk | Should -BeExactly $app
+	}
+
 	It "uninstall removes the shortcut and the app, and leaves another copy's shortcut" {
 		(Invoke-Installer $work $base $want).ExitCode | Should -Be 0
 		$run = Invoke-Installer $work $base "" "-Uninstall"

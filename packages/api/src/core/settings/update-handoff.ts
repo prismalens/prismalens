@@ -26,7 +26,11 @@ import {
 	BACKUPS_DIR,
 	backupsNewestFirst,
 	DATABASE_FILE,
+	readWindowsUnit,
 	SERVICE_LOG_CAP,
+	serviceUnitPath,
+	startTask,
+	stopTask,
 	UPDATE_PATHS,
 } from "@prismalens/config";
 import { renameSync, rmSync } from "@prismalens/config/held-files";
@@ -38,7 +42,7 @@ export const RESULT_FILE = UPDATE_PATHS.result;
 export interface HandoffConfig {
 	/** The old server's pid; nothing starts until it has exited. */
 	pid: number;
-	mode: "terminal" | "systemd" | "launchd";
+	mode: "terminal" | "systemd" | "launchd" | "schtasks";
 	from: string;
 	to: string;
 	healthUrl: string;
@@ -54,6 +58,8 @@ export interface HandoffConfig {
 	upArgs: string[];
 	platform: NodeJS.Platform;
 	uid: number;
+	/** The Windows service's token when the update began: the task the handoff may stop and start. */
+	serviceToken?: string;
 }
 
 export interface HandoffResult {
@@ -75,6 +81,8 @@ export interface HandoffDeps {
 		cfg: HandoffConfig,
 	): { exited(): boolean; kill(): void };
 	run(argv: string[]): boolean;
+	/** Stops or starts the Windows task; null, or why it failed. */
+	task(action: "stop" | "start", cfg: HandoffConfig): Promise<string | null>;
 }
 
 function launcher(runtimeDir: string, platform: NodeJS.Platform): string {
@@ -170,6 +178,17 @@ function serviceArgv(cfg: HandoffConfig, action: "stop" | "start"): string[][] {
 	return [];
 }
 
+/** Tells the service's manager to stop or start it; null, or why Windows couldn't. */
+async function manage(
+	cfg: HandoffConfig,
+	deps: HandoffDeps,
+	action: "stop" | "start",
+): Promise<string | null> {
+	if (cfg.mode === "schtasks") return deps.task(action, cfg);
+	for (const argv of serviceArgv(cfg, action)) deps.run(argv);
+	return null;
+}
+
 function errorText(err: unknown): string {
 	return err instanceof Error ? err.message : String(err);
 }
@@ -221,7 +240,19 @@ export async function runHandoff(
 	}
 
 	child?.kill();
-	for (const argv of serviceArgv(cfg, "stop")) deps.run(argv);
+	const stopped = await manage(cfg, deps, "stop");
+	if (stopped) {
+		// The old version may still hold the database: restoring under it could corrupt it.
+		const kept: HandoffResult = {
+			from: cfg.from,
+			to: cfg.to,
+			result: "failed",
+			reason: `${reason}; ${stopped}; the database and ${cfg.to} were left in place`,
+			at: new Date(deps.now()).toISOString(),
+		};
+		writeResult(cfg.workspaceDir, kept);
+		return kept;
+	}
 	const restored = restoreBackup(cfg.workspaceDir, cfg.startedAt);
 	const switched = switchWrappers(
 		cfg.binDir,
@@ -254,7 +285,13 @@ export async function runHandoff(
 			};
 			writeResult(cfg.workspaceDir, failed);
 		}
-	} else for (const argv of serviceArgv(cfg, "start")) deps.run(argv);
+	} else {
+		const started = await manage(cfg, deps, "start");
+		if (started) {
+			failed = { ...failed, reason: `${failed.reason}; ${started}` };
+			writeResult(cfg.workspaceDir, failed);
+		}
+	}
 	return failed;
 }
 
@@ -318,6 +355,14 @@ const realDeps: HandoffDeps = {
 			spawnSync(argv[0], argv.slice(1), { windowsHide: true, stdio: "ignore" })
 				.status === 0
 		);
+	},
+	async task(action, cfg) {
+		const path = serviceUnitPath() ?? "";
+		const unit = readWindowsUnit(path);
+		if (!unit) return `${path} is missing or damaged`;
+		if (unit.token !== cfg.serviceToken)
+			return `${path} now names another service, so it was left alone`;
+		return action === "stop" ? stopTask(unit) : startTask(unit, path);
 	},
 };
 

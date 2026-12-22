@@ -512,14 +512,31 @@ if ($Uninstall) {
 	$ownId = $rec["desktop_app_id"]
 	if (Get-DesktopProcesses) { Fail "The PrismaLens app is running; quit it (tray icon, then Quit) and run this again. Nothing was removed." }
 	$dir = if ($rec["bin_dir"]) { $rec["bin_dir"] } else { $binDir }
+	$wrapper = Join-Path $dir "pl.cmd"
+	$ownWrapper = $rec["channel"] -eq "installer" -and $rec["bin_dir"] -and
+		(Test-Path -LiteralPath $wrapper -PathType Leaf) -and
+		-not ((Get-Item -LiteralPath $wrapper -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+		((Get-Content -LiteralPath $wrapper) -contains $marker)
+	# The service file is the account's, not this install's: only a service that runs this
+	# install's pl is removed here, and first, or its open files stay.
+	$serviceFile = Join-Path $localAppData "prismalens-service\service.json"
+	if (Test-Path -LiteralPath $serviceFile) {
+		$servicePl = $null
+		try { $servicePl = @((Get-Content -LiteralPath $serviceFile -Raw | ConvertFrom-Json).program)[0] } catch {}
+		if ($servicePl -and -not (Get-RealPath $servicePl).Equals((Get-RealPath $wrapper), [StringComparison]::OrdinalIgnoreCase)) {
+			Warn "The background service runs $servicePl, not this install, so it was left as it is"
+		} elseif (-not $ownWrapper) {
+			Fail "The background service may run this install, but $wrapper isn't this installer's pl. Run pl service uninstall, then this again. Nothing was removed."
+		} else {
+			& $wrapper service uninstall | Out-Null
+			if ($LASTEXITCODE -ne 0) { Fail "Could not remove the background service. Run pl service uninstall, then this again. Nothing was removed." }
+			Done "Removed the background service"
+		}
+	}
 	if ($Purge) {
 		# Pinned electron-builder AppInfo.updaterCacheDirName for @prismalens/desktop.
 		$cacheName = "@prismalensdesktop-updater"
-		$wrapper = Join-Path $dir "pl.cmd"
-		if ($rec["channel"] -ne "installer" -or -not $rec["bin_dir"] -or
-			-not (Test-Path -LiteralPath $wrapper -PathType Leaf) -or
-			((Get-Item -LiteralPath $wrapper -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
-			-not ((Get-Content -LiteralPath $wrapper) -contains $marker)) {
+		if (-not $ownWrapper) {
 			Fail "Purge requires this installer's receipt and pl wrapper."
 		}
 		$desktopData = @((Join-Path $env:APPDATA "PrismaLens"), (Join-Path $localAppData $cacheName))

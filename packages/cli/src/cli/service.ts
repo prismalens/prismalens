@@ -3,15 +3,34 @@
 
 /**
  * `pl service` — run PrismaLens as a background service for this user (#732): a
- * systemd user unit on Linux, a launchd agent on macOS. The service runs
+ * systemd user unit on Linux, a launchd agent on macOS, a Task Scheduler task on
+ * Windows (through `pl service run`). The service runs
  * `pl up --no-open`, so it holds the workspace lock like any `pl up`.
  */
 
 import { spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { WINDOWS_START_AT_LOGIN } from "@prismalens/config";
+import {
+	askSupervisor,
+	endTaskByName,
+	missingProgram,
+	readWindowsUnit,
+	reinstallCommand,
+	removeTask,
+	renderTaskEnv,
+	restartTask,
+	serviceUnitPath,
+	startTask,
+	stopTask,
+	system32,
+	TASK_RETRY_MINUTES,
+	taskState,
+	type WindowsServiceUnit,
+	writeTaskFiles,
+} from "@prismalens/config";
 import { rmSync } from "@prismalens/config/held-files";
 import { defineCommand } from "citty";
 import consola from "consola";
@@ -23,6 +42,7 @@ import {
 	type IdentityOutcome,
 	lockBase,
 } from "./instance-check.js";
+import serviceRun from "./service-run.js";
 import {
 	type Action,
 	activeProbe,
@@ -32,6 +52,11 @@ import {
 	resolveLauncher,
 	servicePath,
 	steps,
+	windowsPathProblem,
+	windowsProgram,
+	windowsServicePath,
+	windowsTaskName,
+	windowsUnit,
 } from "./service-unit.js";
 import { healthUrl, waitForReady } from "./up-console.js";
 import { fetchInstance, type Outcome, readOutcome } from "./upgrade-trial.js";
@@ -55,9 +80,7 @@ function exec(argv: string[]): { ok: boolean; out: string } {
 async function manager(config: Config) {
 	const kind = config.serviceManagerKind();
 	if (!kind) {
-		consola.error(
-			"A background service isn't supported on Windows. Use the desktop app and turn on Start at login in its tray menu.",
-		);
+		consola.error("A background service isn't supported on this system.");
 		process.exit(1);
 	}
 	if (
@@ -105,12 +128,38 @@ function safeRead(path: string): string {
 }
 
 /** Runs one action's steps; false when a required step failed. */
-export function runAction(
+export async function runAction(
 	kind: ReturnType<Config["serviceManagerKind"]> & string,
 	action: Action,
 	unitPath: string,
 	uid: number,
-): boolean {
+): Promise<boolean> {
+	if (kind === "schtasks") {
+		const unit = readWindowsUnit(unitPath);
+		if (!unit) {
+			// The task's name is this account's, so it can still be stopped without the file.
+			const failed =
+				action === "stop" || action === "remove"
+					? await endTaskByName(
+							windowsTaskName(process.env),
+							action === "remove",
+						)
+					: `${unitPath} is missing or damaged`;
+			if (failed)
+				consola.error(
+					`Couldn't ${action} the service: ${failed}. Repair it with: pl service uninstall, then pl service install`,
+				);
+			return !failed;
+		}
+		const failed = await {
+			start: () => startTask(unit, unitPath),
+			stop: () => stopTask(unit),
+			restart: () => restartTask(unit, unitPath),
+			remove: () => removeTask(unit),
+		}[action]();
+		if (failed) consola.error(`Couldn't ${action} the service: ${failed}`);
+		return !failed;
+	}
 	for (const step of steps(kind, action, unitPath, uid)) {
 		const result = exec(step.argv);
 		if (!result.ok && !step.optional) {
@@ -128,11 +177,15 @@ export function runAction(
  * or exited cleanly, which neither manager restarts (`Restart=on-failure`,
  * `SuccessfulExit=false`). A service still starting passes (#776 review).
  */
-export function serviceFailed(
+export async function serviceFailed(
 	kind: ReturnType<Config["serviceManagerKind"]> & string,
 	uid: number,
 	execImpl = exec,
-): boolean {
+	supervisor = currentSupervisor,
+): Promise<boolean> {
+	if (kind === "schtasks") {
+		return (await supervisor())?.state !== "running";
+	}
 	if (kind === "systemd") {
 		const out = execImpl([
 			"systemctl",
@@ -163,6 +216,20 @@ export function serviceFailed(
 		return exit !== "0" || /^\s*state = not running$/m.test(out.out);
 	}
 	return false;
+}
+
+async function currentSupervisor() {
+	const unitPath = serviceUnitPath();
+	const unit = unitPath && readWindowsUnit(unitPath);
+	return unit ? askSupervisor(unit, "status") : null;
+}
+
+/** This account's security ID, which a task can name whatever the sign-in is called. */
+function accountSid(): string {
+	const out = exec([system32("whoami.exe"), "/user", "/fo", "csv", "/nh"]).out;
+	const sid = /S-1-[\d-]+/.exec(out)?.[0];
+	if (!sid) throw new Error(`Couldn't read this account's ID: ${out}`);
+	return sid;
 }
 
 export function installerBinDir(config: Config): string | null {
@@ -253,41 +320,33 @@ const install = defineCommand({
 			(args.host ? String(args.host) : process.env.PRISMALENS_HOST) ||
 			undefined;
 
-		// Refuse before stopping anything; when the unit is ours, stop it first so a
-		// lock still held afterwards is a foreground pl up (#735 review).
-		const existing = config.installedService();
-		const ours = config.serviceOwnsWorkspace(workspace, existing);
-		const refuseIfHeld = (restart: boolean) => {
-			const lock = config.readWorkspaceLockState(workspace);
-			if (lock.kind !== "held") return;
-			consola.error(
-				`pl up is running on this workspace (pid ${lock.owner.pid}, port ${lock.owner.port}). Stop it, then install the service.`,
-			);
-			if (restart) runAction(kind, "start", unitPath, uid);
-			process.exit(1);
+		const install = {
+			channel: config.installChannel(),
+			argv1: process.argv[1],
+			installerBinDir: installerBinDir(config),
+			npmLauncher: process.env.PRISMALENS_LAUNCHER,
 		};
-		if (!ours) refuseIfHeld(false);
-		// Only a unit that was running before this install is started again on refusal.
-		const wasActive = existing !== null && exec(activeProbe(kind, uid)).ok;
-		if (existing) runAction(kind, "stop", unitPath, uid);
-		if (ours) {
-			await lockReleased(
-				() => config.readWorkspaceLockState(workspace).kind !== "held",
-			);
-			refuseIfHeld(wasActive);
+		const windowsPl =
+			kind === "schtasks"
+				? windowsProgram({
+						...install,
+						execPath: process.execPath,
+						npmLauncherNode: process.env.PRISMALENS_LAUNCHER_NODE,
+						exists: existsSync,
+					})
+				: null;
+		const problem = windowsPl && windowsPathProblem(windowsPl, workspace);
+		if (problem) {
+			consola.error(problem);
+			process.exit(1);
 		}
 
 		const plan = buildPlan({
-			launcher: resolveLauncher({
-				channel: config.installChannel(),
-				argv1: process.argv[1],
-				installerBinDir: installerBinDir(config),
-				npmLauncher: process.env.PRISMALENS_LAUNCHER,
-			}),
+			launcher: windowsPl?.[0] ?? resolveLauncher(install),
 			workspace,
 			port,
 			host,
-			path: servicePath(
+			path: (windowsPl ? windowsServicePath : servicePath)(
 				process.env.PATH ?? "",
 				process.env.PRISMALENS_LAUNCHER_NODE ?? process.execPath,
 			),
@@ -295,16 +354,69 @@ const install = defineCommand({
 			tailscaleServe: Boolean(args["tailscale-serve"]),
 			lan: Boolean(args.lan),
 		});
+		if (windowsPl) {
+			try {
+				renderTaskEnv(plan);
+			} catch (error) {
+				consola.error((error as Error).message);
+				process.exit(1);
+			}
+		}
+
+		// Refuse before stopping anything; when the unit is ours, stop it first so a
+		// lock still held afterwards is a foreground pl up (#735 review).
+		const existing = config.installedService();
+		const ours = config.serviceOwnsWorkspace(workspace, existing);
+		const refuseIfHeld = async (restart: boolean) => {
+			const lock = config.readWorkspaceLockState(workspace);
+			if (lock.kind !== "held") return;
+			consola.error(
+				`pl up is running on this workspace (pid ${lock.owner.pid}, port ${lock.owner.port}). Stop it, then install the service.`,
+			);
+			if (restart) await runAction(kind, "start", unitPath, uid);
+			process.exit(1);
+		};
+		if (!ours) await refuseIfHeld(false);
+		// Only a unit that was running before this install is started again on refusal.
+		const wasActive =
+			existing !== null &&
+			(kind === "schtasks"
+				? (await currentSupervisor()) !== null
+				: exec(activeProbe(kind, uid)).ok);
+		if (existing && !(await runAction(kind, "stop", unitPath, uid)))
+			process.exit(1);
+		if (ours) {
+			await lockReleased(
+				() => config.readWorkspaceLockState(workspace).kind !== "held",
+			);
+			await refuseIfHeld(wasActive);
+		}
+
 		for (const warning of plan.warnings) consola.warn(warning);
 		mkdirSync(dirname(unitPath), { recursive: true });
 		mkdirSync(dirname(plan.logPath), { recursive: true });
-		writeFileSync(
-			unitPath,
-			kind === "systemd"
-				? renderSystemdUnit(plan)
-				: renderLaunchdPlist(plan, homedir()),
-		);
-		if (!runAction(kind, "start", unitPath, uid)) process.exit(1);
+		if (windowsPl) {
+			const unit = windowsUnit(plan, {
+				task: windowsTaskName(process.env),
+				token: randomBytes(32).toString("hex"),
+				program: windowsPl,
+				workspace,
+				port,
+				host,
+			});
+			await writeTaskFiles(unit, {
+				sid: accountSid(),
+				home: homedir(),
+				unitPath,
+			});
+		} else
+			writeFileSync(
+				unitPath,
+				kind === "systemd"
+					? renderSystemdUnit(plan)
+					: renderLaunchdPlist(plan, homedir()),
+			);
+		if (!(await runAction(kind, "start", unitPath, uid))) process.exit(1);
 
 		consola.start(`Starting PrismaLens on port ${port}…`);
 		if (!(await waitForHealth({ host, port }))) {
@@ -401,11 +513,45 @@ export function upgradeLine(o: Outcome): string {
 	return `${o.from} → ${o.to} ${what} on ${when}: ${o.reason ?? "no reason recorded"}`;
 }
 
-/** `pl service status` with nothing installed; Windows has no service to install (#1024). */
-export function noServiceLine(platform: NodeJS.Platform): string {
-	return platform === "win32"
-		? `No background service runs on Windows. ${WINDOWS_START_AT_LOGIN}`
-		: "No background service is installed. Install one with: pl service install";
+const NO_SERVICE =
+	"No background service is installed. Install one with: pl service install";
+
+const STOP_HINT = `To stop it, use pl service stop. If you end its process by hand, Windows starts it again within ${TASK_RETRY_MINUTES} minutes.`;
+
+/** What only the Windows service has to say: its task, the `pl` it stores, and how to stop it. */
+export function windowsStatus(
+	unit: WindowsServiceUnit,
+	state: Awaited<ReturnType<typeof taskState>> | "unknown",
+	missing: string[],
+	supervisor: Awaited<ReturnType<typeof askSupervisor>>,
+): { lines: string[]; warnings: string[] } {
+	const task = {
+		ready: "starts when you sign in",
+		disabled: "stopped, and won't start when you sign in",
+		missing: "gone from Task Scheduler",
+		unknown: "Task Scheduler didn't answer",
+	}[state];
+	return {
+		lines: [
+			`Task:      ${unit.task} (${task})`,
+			`Starts:    ${unit.program.join(" ")}`,
+			...(supervisor?.state === "waiting"
+				? [
+						`Restarts:  PrismaLens exited (${supervisor.lastExit ?? "no exit code"}) and is being started again`,
+					]
+				: []),
+		],
+		warnings: [
+			...(missing.length
+				? [
+						`${missing.join(" and ")} is gone, so the service can't start. Repair it with: ${reinstallCommand(unit)}`,
+					]
+				: state !== "ready"
+					? ["Start it with: pl service start"]
+					: []),
+			...(supervisor ? [STOP_HINT] : []),
+		],
+	};
 }
 
 const status = defineCommand({
@@ -418,7 +564,7 @@ const status = defineCommand({
 		const kind = config.serviceManagerKind();
 		const service = config.installedService();
 		if (!kind || !service) {
-			consola.info(noServiceLine(process.platform));
+			consola.info(NO_SERVICE);
 			return;
 		}
 		const lock = config.readWorkspaceLockState(service.workspace);
@@ -435,9 +581,19 @@ const status = defineCommand({
 		const healthy = identity.kind === "ok";
 		const info = healthy ? await fetchInstance(base) : null;
 		const outcome = readOutcome(service.workspace);
+		const unit = readWindowsUnit(service.unitPath);
+		const windows = unit
+			? windowsStatus(
+					unit,
+					await taskState(unit).catch(() => "unknown" as const),
+					missingProgram(unit),
+					await askSupervisor(unit, "status"),
+				)
+			: null;
 		consola.log(
 			[
 				`Unit:      ${service.unitPath}`,
+				...(windows?.lines ?? []),
 				`Workspace: ${service.workspace}`,
 				`Port:      ${service.port}`,
 				`Running:   ${runningLine(identity, base, lock.kind === "held" ? lock.owner.pid : null, !healthy && unitInTransition(kind))}`,
@@ -450,21 +606,66 @@ const status = defineCommand({
 		);
 		const hint = lingerHint();
 		if (hint) consola.warn(hint);
+		for (const line of windows?.warnings ?? []) consola.info(line);
 		if (!healthy) process.exitCode = 1;
+	},
+});
+
+/** The installed service and its manager, or an exit saying there is none. */
+async function installed() {
+	const config = await loadConfig();
+	const on = await manager(config);
+	const service = config.installedService();
+	if (!service) {
+		consola.error(
+			existsSync(on.unitPath)
+				? `${on.unitPath} is damaged. Repair it with: pl service uninstall, then pl service install`
+				: NO_SERVICE,
+		);
+		process.exit(1);
+	}
+	return { ...on, service };
+}
+
+const stop = defineCommand({
+	meta: {
+		name: "stop",
+		description:
+			"Stop the background service and keep it installed. On Windows it stays stopped until `pl service start`; on Linux and macOS it starts again when you log in",
+	},
+	async run() {
+		const config = await loadConfig();
+		const { kind, unitPath, uid } = await manager(config);
+		// A damaged unit can still be stopped: runAction ends a Windows task by its name.
+		if (!config.installedService() && !existsSync(unitPath)) {
+			consola.error(NO_SERVICE);
+			process.exit(1);
+		}
+		if (!(await runAction(kind, "stop", unitPath, uid))) process.exit(1);
+		consola.success("Stopped. Start it again with: pl service start");
+	},
+});
+
+const start = defineCommand({
+	meta: { name: "start", description: "Start the installed service" },
+	async run() {
+		const { kind, unitPath, uid, service } = await installed();
+		if (!(await runAction(kind, "start", unitPath, uid))) process.exit(1);
+		if (!(await waitForHealth(service))) {
+			consola.error(
+				`The service didn't answer on port ${service.port}. Its log: ${join(service.workspace, "logs", "service.log")}`,
+			);
+			process.exit(1);
+		}
+		consola.success("Started.");
 	},
 });
 
 const restart = defineCommand({
 	meta: { name: "restart", description: "Restart the background service" },
 	async run() {
-		const config = await loadConfig();
-		const { kind, unitPath, uid } = await manager(config);
-		const service = config.installedService();
-		if (!service) {
-			consola.error("No background service is installed.");
-			process.exit(1);
-		}
-		if (!runAction(kind, "restart", unitPath, uid)) process.exit(1);
+		const { kind, unitPath, uid, service } = await installed();
+		if (!(await runAction(kind, "restart", unitPath, uid))) process.exit(1);
 		if (!(await waitForHealth(service))) {
 			consola.error(
 				`The service didn't come back on port ${service.port}. Its log: ${join(service.workspace, "logs", "service.log")}`,
@@ -488,8 +689,15 @@ const uninstall = defineCommand({
 			consola.info("No background service is installed.");
 			return;
 		}
-		runAction(kind, "remove", unitPath, uid);
+		// Without its files a task that is still there could no longer be stopped from here.
+		if (
+			!(await runAction(kind, "remove", unitPath, uid)) &&
+			kind === "schtasks"
+		)
+			process.exit(1);
 		rmSync(unitPath, { force: true });
+		if (kind === "schtasks")
+			rmSync(dirname(unitPath), { recursive: true, force: true });
 		if (kind === "systemd") exec(["systemctl", "--user", "daemon-reload"]);
 		consola.success(
 			"The background service is removed. Your workspace and its data are kept.",
@@ -501,7 +709,15 @@ export default defineCommand({
 	meta: {
 		name: "service",
 		description:
-			"Run PrismaLens in the background for this user (systemd on Linux, launchd on macOS)",
+			"Run PrismaLens in the background for this user (systemd on Linux, launchd on macOS, Task Scheduler on Windows). Stop it with `pl service stop`: ending its process by hand brings it back",
 	},
-	subCommands: { install, status, restart, uninstall },
+	subCommands: {
+		install,
+		status,
+		start,
+		stop,
+		restart,
+		uninstall,
+		run: serviceRun,
+	},
 });

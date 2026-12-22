@@ -17,7 +17,7 @@ import {
 	isOnPath,
 	resolveOnPath,
 	resolveWindowsPowerShell,
-	WINDOWS_START_AT_LOGIN,
+	serviceManagerKind,
 	windowsInstallOnPath,
 } from "@prismalens/config";
 import { rmSync } from "@prismalens/config/held-files";
@@ -389,7 +389,7 @@ export function hasIpv6(
 	);
 }
 
-/** How to keep PrismaLens running, for a foreground `pl up`: the service, or the tray on Windows. */
+/** How to keep PrismaLens running, for a foreground `pl up`. */
 export function serviceHint(input: {
 	platform: NodeJS.Platform;
 	env: NodeJS.ProcessEnv;
@@ -398,8 +398,6 @@ export function serviceHint(input: {
 	if (input.env.PRISMALENS_SERVICE === "1") return null;
 	if (input.env.PRISMALENS_RUN_MODE === "electron") return null;
 	if (input.serviceOwnsWorkspace) return null;
-	if (input.platform === "win32")
-		return `For a machine that should always be on: ${WINDOWS_START_AT_LOGIN}`;
-	if (input.platform !== "linux" && input.platform !== "darwin") return null;
+	if (!serviceManagerKind(input.platform)) return null;
 	return "For a machine that should always be on: pl service install";
 }

@@ -322,7 +322,7 @@ export interface TrialDeps {
 	check: () => Promise<{ ok: true } | { ok: false; reason: string }>;
 	/** Stops the trial; true only once nothing holds the database. */
 	stop: () => Promise<boolean> | boolean;
-	start: () => boolean;
+	start: () => Promise<boolean> | boolean;
 	/** Reinstates the previous runtime; a reason when this channel can't. */
 	switchBack: () => string | null;
 }
@@ -354,7 +354,7 @@ export async function settleTrial(deps: TrialDeps): Promise<Outcome> {
 	}
 	restoreSnapshot(workspace);
 	const blocked = deps.switchBack();
-	const restarted = blocked === null && deps.start();
+	const restarted = blocked === null && (await deps.start());
 	const outcome: Outcome = {
 		...pick(trial),
 		result: restarted ? "rolled-back" : "restored-only",
@@ -377,19 +377,29 @@ export function switchInstallerRuntime(input: {
 	dataDir: string;
 	binDir: string;
 	version: string;
+	platform?: NodeJS.Platform;
 }): string | null {
 	const runtime = join(input.dataDir, "runtime", input.version);
-	if (!existsSync(join(runtime, "bin", "pl"))) {
+	const windows = (input.platform ?? process.platform) === "win32";
+	if (!existsSync(join(runtime, "bin", windows ? "pl.cmd" : "pl"))) {
 		return `the installer no longer keeps ${input.version}`;
 	}
 	for (const name of ["pl", "prismalens"]) {
-		const path = join(input.binDir, name);
+		const file = windows ? `${name}.cmd` : name;
+		const path = join(input.binDir, file);
 		if (!existsSync(path)) continue;
-		const body = readFileSync(path, "utf8").replace(
-			/^exec ".*\/bin\/(pl|prismalens)"/m,
-			`exec "${join(runtime, "bin", name)}"`,
-		);
-		durableWrite(input.binDir, name, body, 0o755);
+		const body = readFileSync(path, "utf8");
+		// install.ps1 writes `"<...>runtime\<version>\bin\pl.cmd" %*`, sometimes relative to %~dp0.
+		const next = windows
+			? body.replace(
+					/runtime\\[^\\"]+\\bin\\(pl|prismalens)\.cmd"/,
+					(_, bin) => `runtime\\${input.version}\\bin\\${bin}.cmd"`,
+				)
+			: body.replace(
+					/^exec ".*\/bin\/(pl|prismalens)"/m,
+					`exec "${join(runtime, "bin", name)}"`,
+				);
+		durableWrite(input.binDir, file, next, 0o755);
 	}
 	const receipt = join(input.dataDir, "receipt");
 	if (existsSync(receipt)) {
