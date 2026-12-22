@@ -82,7 +82,7 @@ export interface RunPorts {
 		id: string,
 		failed: { memberId: string; reason: string } | null,
 	): Promise<void>;
-	/** The thread's worktrees are on disk now, so one missing later was deleted outside PrismaLens. */
+	/** The worktrees a turn that ended worked in: one missing later was deleted outside PrismaLens. */
 	worktreesKept?(id: string, dirs: readonly string[]): Promise<void>;
 	/** Those of {@link worktreesKept} that PrismaLens has not removed itself since. */
 	keptWorktrees?(id: string): Promise<string[]>;

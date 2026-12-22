@@ -470,7 +470,7 @@ async function runJobInternal(
 			contextPack,
 		);
 		const checkout = await resolveWorkspace(data, ports, io.signal);
-		await keepWorktrees(ports, data.threadId, checkout);
+		openWorktrees(data.threadId, checkout);
 		const workspace = {
 			...checkout,
 			toolsServer: newGatewayServerName(),
@@ -1038,7 +1038,7 @@ async function runFollowUp(
 			toolsServer: newGatewayServerName(),
 			...(recorded.compare ? { compare: recorded.compare } : {}),
 		};
-		await keepWorktrees(ports, id, workspace);
+		openWorktrees(id, workspace);
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
 		const context = await assembleInvestigationContext(incident, data);
@@ -3426,16 +3426,21 @@ function keepReceipt(runDir: string, pid: number | undefined): void {
  */
 export async function settleRun(
 	ports: Partial<
-		Pick<RunPorts, "releaseLease" | "findInvestigation" | "keptWorktrees">
+		Pick<
+			RunPorts,
+			"releaseLease" | "findInvestigation" | "keptWorktrees" | "worktreesKept"
+		>
 	>,
 	runId: string,
 	keepWorkspace: boolean,
 ): Promise<string | null> {
 	if (keepWorkspace) {
+		openedWorktrees.delete(runId);
 		dropReceipt(runId, true);
 		return null;
 	}
 	// Looked at before PrismaLens's own release, which may remove one by its rule.
+	await keepWorktrees(ports, runId);
 	const gone = await deletedWorktrees(ports, runId);
 	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.
 	void recordLeftovers(runDirFor(runId)).catch(() => {
@@ -3463,19 +3468,28 @@ async function deletedWorktrees(
 	}
 }
 
-/** Every worktree of an open thread is on disk now: one missing later was deleted outside PrismaLens. */
-async function keepWorktrees(
-	ports: RunPorts,
-	id: string,
-	ws: Workspace,
-): Promise<void> {
-	if (ws.layout !== "single" && ws.layout !== "multi") return;
-	await ports
-		.worktreesKept?.(
+/** The worktrees each running turn opened. */
+const openedWorktrees = new Map<string, string[]>();
+
+function openWorktrees(id: string, ws: Workspace): void {
+	if (ws.layout === "single" || ws.layout === "multi")
+		openedWorktrees.set(
 			id,
 			ws.repos.map((r) => r.dir),
-		)
-		.catch((e) => logger.warn("Could not record the thread's worktrees", e));
+		);
+}
+
+/** Stored as the turn ends, never as it opens: a run cut off by a restart rebuilds its worktrees. */
+async function keepWorktrees(
+	ports: Partial<Pick<RunPorts, "worktreesKept">>,
+	id: string,
+): Promise<void> {
+	const dirs = openedWorktrees.get(id);
+	openedWorktrees.delete(id);
+	if (dirs)
+		await ports
+			.worktreesKept?.(id, dirs)
+			.catch((e) => logger.warn("Could not record the thread's worktrees", e));
 }
 
 async function recordedWorkspace(
