@@ -145,9 +145,13 @@ export function measureShape() {
 		return r.width > 0 && r.height > 0;
 	};
 	const heights = new Map<number, string>();
+	let unwrapped = 0;
 	for (const row of Array.from(document.querySelectorAll("[data-list-row]"))) {
-		// The wrap holds what a state adds under the row's link, such as a fix.
-		const box = row.closest("[data-testid=thread-row-wrap]") ?? row;
+		// The wrap holds what a state adds under the row's link, such as a fix. A row without
+		// one is named, since its own height can stay the same while the row grows.
+		const wrap = row.closest("[data-testid=thread-row-wrap]");
+		const box = wrap ?? row;
+		if (!wrap && seen(row)) unwrapped++;
 		if (!seen(box)) continue;
 		const h = Math.round(box.getBoundingClientRect().height);
 		if (!heights.has(h))
@@ -167,6 +171,7 @@ export function measureShape() {
 		look(el.dataset.status ?? "", el);
 	return {
 		rowHeights: [...heights].map(([h, row]) => `${h} px: ${row}`),
+		unwrappedRows: unwrapped,
 		stateLooks: [...looks]
 			.filter(([, colours]) => colours.size > 1)
 			.map(([state, colours]) => `${state}: ${[...colours].join(" / ")}`),
@@ -179,7 +184,22 @@ export function measureShape() {
 	};
 }
 
-/** Points at up to `max` thread rows in turn; each whose title moved or changed width, with by how much. */
+/** What lies on top at the end of a title's visible text, kept on `window` between two reads. */
+function titleEnd(title: Element) {
+	const text = document.createRange();
+	text.selectNodeContents(title);
+	const box = title.getBoundingClientRect();
+	const right = Math.min(box.right, text.getBoundingClientRect().right);
+	const top = document.elementFromPoint(right - 3, box.top + box.height / 2);
+	const w = window as unknown as { titleEnd?: Element | null };
+	const before = w.titleEnd;
+	w.titleEnd = top;
+	return (
+		!!top && top !== before && !top.contains(title) && !title.contains(top)
+	);
+}
+
+/** Points at up to `max` thread rows in turn; each whose title moved, changed width or was covered. */
 export async function hoverShifts(page: Page, max = 4): Promise<string[]> {
 	const rows = page.locator("[data-list-row]:visible");
 	const out: string[] = [];
@@ -189,20 +209,24 @@ export async function hoverShifts(page: Page, max = 4): Promise<string[]> {
 	for (let i = 0; i < Math.min(max, await rows.count()); i++) {
 		const row = rows.nth(i);
 		const title = row.getByTestId("row-title").first();
-		if ((await title.count()) === 0) continue;
+		if ((await title.count()) === 0) {
+			out.push(`${(await row.innerText()).slice(0, 40)}: no row-title to read`);
+			continue;
+		}
 		await leave();
 		const rest = await title.boundingBox();
+		await title.evaluate(titleEnd);
 		await row.hover();
 		// Long enough for a hover transition to end.
 		await page.waitForTimeout(200);
 		const over = await title.boundingBox();
+		const covered = await title.evaluate(titleEnd);
 		if (!rest || !over) continue;
 		const dx = Math.round(over.x - rest.x);
 		const dw = Math.round(over.width - rest.width);
-		if (dx || dw)
-			out.push(
-				`${(await title.innerText()).slice(0, 40)}: moved ${dx} px, width ${dw} px`,
-			);
+		const name = (await title.innerText()).slice(0, 40);
+		if (dx || dw) out.push(`${name}: moved ${dx} px, width ${dw} px`);
+		else if (covered) out.push(`${name}: covered`);
 	}
 	await leave();
 	return out;

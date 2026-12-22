@@ -36,6 +36,13 @@ describe("the constant-shape counts", () => {
 		expect(broken).toMatchObject({ rowHeights: 2, hoverShifts: 1, stateLooks: 1 });
 	});
 
+	it("counts rows nothing can read the height of as one more fault", () => {
+		const { bare } = run({
+			bare: shot({ rowHeights: ["20 px: a"], unwrappedRows: 34 }),
+		});
+		expect(bare).toMatchObject({ rowHeights: 1 });
+	});
+
 	it("fails a state over its ceiling, and holds a state with no ceiling at 0", () => {
 		const state = (rowHeights: number) => ({
 			rowHeights,

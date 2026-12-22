@@ -33,10 +33,12 @@
 			"rowHeights": 2
 		},
 		"sidebar-waiting-1280-dark": {
-			"rowHeights": 2
+			"rowHeights": 2,
+			"hoverShifts": 2
 		},
 		"sidebar-waiting-768-dark": {
-			"rowHeights": 2
+			"rowHeights": 2,
+			"hoverShifts": 2
 		},
 		"sidebar-waiting-390-dark": {
 			"rowHeights": 2
@@ -66,7 +68,8 @@
 			"rowHeights": 2
 		},
 		"sidebar-row-badges-1280-dark": {
-			"rowHeights": 2
+			"rowHeights": 2,
+			"hoverShifts": 1
 		},
 		"workspace-chip-open-1280-dark": {
 			"rowHeights": 2
@@ -102,10 +105,12 @@
 			"rowHeights": 2
 		},
 		"sidebar-waiting-1280-light": {
-			"rowHeights": 2
+			"rowHeights": 2,
+			"hoverShifts": 2
 		},
 		"sidebar-waiting-768-light": {
-			"rowHeights": 2
+			"rowHeights": 2,
+			"hoverShifts": 2
 		},
 		"sidebar-waiting-390-light": {
 			"rowHeights": 2
@@ -135,7 +140,8 @@
 			"rowHeights": 2
 		},
 		"sidebar-row-badges-1280-light": {
-			"rowHeights": 2
+			"rowHeights": 2,
+			"hoverShifts": 1
 		},
 		"workspace-chip-open-1280-light": {
 			"rowHeights": 2

@@ -49,6 +49,8 @@ test("a control under a sticky header or a fixed composer is no tap overlap, and
 const threads = (o: {
 	tall?: boolean;
 	shove?: boolean;
+	cover?: boolean;
+	bare?: boolean;
 	pink?: boolean;
 }) => `<!doctype html><style>
 	body { margin: 0; font: 14px sans-serif; }
@@ -56,25 +58,43 @@ const threads = (o: {
 	[data-testid=row-title] { flex: 1; }
 	i { display: none; width: 40px; }
 	${o.shove ? "a:hover i { display: block; }" : ""}
+	${o.cover ? "a { position: relative; } a:hover i { display: block; position: absolute; inset: 0 0 0 auto; width: 60px; background: #ddd; }" : ""}
 	svg { width: 14px; height: 14px; }
 </style>
-${["Rotate the secrets", "Draft the rollback"]
+${[
+	o.cover ? "Rotate the secrets in every region today" : "Rotate the secrets",
+	"Draft the rollback",
+]
 	.map(
 		(title, n) => `<div data-testid="thread-row-wrap"><a href="#" data-list-row>
 	<span data-status="question" style="color: ${o.pink && n ? "rgb(255, 0, 128)" : "rgb(200, 120, 0)"}"><svg></svg></span>
 	<span data-testid="row-title">${title}</span><i>Settle</i></a>${o.tall && n ? "<p style='margin: 0; height: 20px'>Run it?</p>" : ""}</div>`,
 	)
-	.join("")}
+	.join("")
+	.replaceAll(o.bare ? /data-testid="[^"]*"/g : /$^/g, "")}
 <a data-status="active" style="color: red">Home</a><a data-status="active" style="color: blue">Settings</a>
 <section data-testid="details-card"><div data-block="workspace"></div><div data-block="code"></div></section>`;
 
 test.describe("the thread surfaces' constant shape", () => {
+	test("rows without the marks the measures read are named, not passed over", async ({
+		page,
+	}) => {
+		await page.setContent(threads({ bare: true }));
+		const { unwrappedRows } = await page.evaluate(measureShape);
+		expect(unwrappedRows).toBe(2);
+		expect(await hoverShifts(page)).toEqual([
+			"Rotate the secrets: no row-title to read",
+			"Draft the rollback: no row-title to read",
+		]);
+	});
+
 	test("rows of one height, still titles and one colour a state measure as no fault", async ({
 		page,
 	}) => {
 		await page.setContent(threads({}));
 		expect(await page.evaluate(measureShape)).toEqual({
 			rowHeights: ["50 px: Rotate the secretsSettle"],
+			unwrappedRows: 0,
 			stateLooks: [],
 			boxBlocks: ["workspace", "code"],
 		});
@@ -99,6 +119,15 @@ test.describe("the thread surfaces' constant shape", () => {
 		expect(await hoverShifts(page)).toEqual([
 			"Rotate the secrets: moved 0 px, width -40 px",
 			"Draft the rollback: moved 0 px, width -40 px",
+		]);
+	});
+
+	test("a title whose end a hover button covers is named, and a short one beside it is not", async ({
+		page,
+	}) => {
+		await page.setContent(threads({ cover: true }));
+		expect(await hoverShifts(page)).toEqual([
+			"Rotate the secrets in every region today: covered",
 		]);
 	});
 

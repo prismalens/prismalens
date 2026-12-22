@@ -33,7 +33,9 @@ export function measures(dir) {
 			consoleErrors: state.startsWith("error-") ? m.consoleErrors.length : 0,
 			otherAxe: m.axeOther.length,
 			controls: m.controls ?? 0,
-			rowHeights: Math.max(0, (m.rowHeights ?? []).length - 1),
+			rowHeights:
+				Math.max(0, (m.rowHeights ?? []).length - 1) +
+				(m.unwrappedRows ? 1 : 0),
 			hoverShifts: (m.hoverShifts ?? []).length,
 			stateLooks: (m.stateLooks ?? []).length,
 		};

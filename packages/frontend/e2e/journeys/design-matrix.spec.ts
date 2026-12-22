@@ -121,6 +121,8 @@ interface Measure {
 	axeOther: string[];
 	/** Each height a list row has; more than one breaks rule 22. */
 	rowHeights: string[];
+	/** Rows with no `thread-row-wrap`, whose full height nothing can read (rule 22). */
+	unwrappedRows: number;
 	/** States drawn in more than one colour on the page (rule 24). */
 	stateLooks: string[];
 	/** The details box's blocks, top to bottom (rule 25). */
