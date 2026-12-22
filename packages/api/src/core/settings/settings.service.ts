@@ -171,10 +171,8 @@ export class SettingsService {
 			await tx.alert.deleteMany({});
 			await tx.event.deleteMany({});
 			// Service hierarchy
-			await tx.serviceIntegration.deleteMany({});
-			await tx.serviceDependency.deleteMany({});
 			await tx.service.deleteMany({});
-			// Integrations (after serviceIntegrations)
+			// Integrations
 			await tx.connection.deleteMany({});
 			// Registered integrations hold encrypted OAuth client secrets.
 			await tx.integration.deleteMany({});
