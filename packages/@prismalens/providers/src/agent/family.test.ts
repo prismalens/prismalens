@@ -105,7 +105,11 @@ describe("each agent's Auto line says who reviews", () => {
 			"Codex runs in Agent mode, its own reviewer; what it still asks waits for you.",
 		],
 		["agent.cursor", null, `Cursor (legacy)'s modes are not permission levels; ${RULES}`],
-		["agent.antigravity", null, `Antigravity runs in Default; ${RULES}`],
+		[
+			"agent.antigravity",
+			null,
+			"Antigravity runs in Auto, its own reviewer; what it still asks waits for you.",
+		],
 		["agent.copilot", null, `GitHub Copilot's modes are not permission levels; ${RULES}`],
 		["agent.grok", null, `Grok Build has no modes; ${RULES}`],
 		["agent.local", null, `Local agent has no modes; ${RULES}`],

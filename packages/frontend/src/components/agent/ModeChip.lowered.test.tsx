@@ -11,9 +11,9 @@ import { ModeChip } from "./AgentPicker";
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const antigravity = {
-	id: "antigravity",
-	label: "Antigravity",
+const claude = {
+	id: "claude-code",
+	label: "Claude Code",
 	installed: true,
 	runnable: true,
 	localDefault: { permission: null },
@@ -27,7 +27,7 @@ const antigravity = {
 		effort: null,
 		modes: [
 			{ id: "default", name: "default" },
-			{ id: "yolo", name: "yolo" },
+			{ id: "bypassPermissions", name: "bypassPermissions" },
 		],
 		efforts: [],
 		images: true,
@@ -53,7 +53,7 @@ it("stores Ask always when the person picks it on a chip showing Auto-accept edi
 	await act(async () =>
 		createRoot(host).render(
 			<ModeChip
-				harness={antigravity}
+				harness={claude}
 				level="auto-edits"
 				onPick={onPick}
 				testId="chip"

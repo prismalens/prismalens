@@ -697,13 +697,13 @@ describe("the permission chip holds only levels the agent can", () => {
 	it("shows a stored level the agent lacks as the narrower one it runs, and says so", () => {
 		const html = renderToStaticMarkup(
 			React.createElement(ModeChip, {
-				harness: withModes("antigravity", "Antigravity", ["default", "yolo"]),
+				harness: withModes("claude-code", "Claude Code", ["default", "bypassPermissions"]),
 				level: "auto-edits",
 				onPick: () => {},
 			}),
 		);
 		expect(html).toContain(
-			'aria-label="Permission: Ask always · Antigravity doesn&#x27;t offer Auto-accept edits here"',
+			'aria-label="Permission: Ask always · Claude Code doesn&#x27;t offer Auto-accept edits here"',
 		);
 		expect(html).toMatch(/data-on="true"[^>]*data-testid="access-mode-default"/);
 	});
@@ -724,7 +724,7 @@ describe("the permission chip holds only levels the agent can", () => {
 	it("says nothing extra when the stored level runs as itself", () => {
 		const html = renderToStaticMarkup(
 			React.createElement(ModeChip, {
-				harness: withModes("antigravity", "Antigravity", ["default", "auto_edit", "yolo"]),
+				harness: withModes("antigravity", "Antigravity", ["default", "accept-edits", "auto", "plan"]),
 				level: "auto-edits",
 				onPick: () => {},
 			}),

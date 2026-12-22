@@ -67,9 +67,9 @@ describe("levels", () => {
 			},
 			antigravity: {
 				supervised: ["default", null, "acp-mode"],
-				"auto-edits": ["auto_edit", null, "acp-mode"],
-				auto: ["default", null, "acp-mode"],
-				"full-access": ["yolo", null, "acp-mode"],
+				"auto-edits": ["default", null, "acp-mode"],
+				auto: ["auto", null, "acp-mode"],
+				"full-access": ["default", null, "acp-mode"],
 			},
 			copilot: {
 				supervised: [null, null, "none"],
@@ -98,7 +98,7 @@ describe("levels", () => {
 			"claude-code": { mode: "auto" },
 			codex: { mode: "agent" },
 			cursor: null,
-			antigravity: null,
+			antigravity: { mode: "auto" },
 			copilot: null,
 			grok: null,
 			local: null,
