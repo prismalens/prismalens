@@ -240,7 +240,10 @@ export interface TreePort {
 	statusLine(runId: string): Promise<string | null>;
 }
 
-/** The tools that start, message and stop other threads: off with "Agents may start threads: Never". */
+/**
+ * The tools that start, message and stop other threads: off with "Agents may start threads: Never".
+ * `pl_thread_batch` stays: it follows the thread's own permission level.
+ */
 const TREE_TOOLS = new Set([
 	"pl_thread_start",
 	"pl_thread_send",

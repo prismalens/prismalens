@@ -736,7 +736,7 @@ export class ThreadTreeService
 		let level = [...seen];
 		while (level.length && found.size < THREAD_DESCENDANTS_MAX) {
 			const rows = await this.prisma.investigation.findMany({
-				where: { parentId: { in: level } },
+				where: { parentId: { in: level }, deleteAt: null },
 				orderBy: { createdAt: "asc" },
 				take: THREAD_DESCENDANTS_MAX - found.size,
 				select: ROW,

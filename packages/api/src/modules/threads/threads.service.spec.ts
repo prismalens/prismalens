@@ -529,7 +529,7 @@ describe("ThreadsService (#1020)", () => {
 		const rows = await service().list({ repositoryId: REPO, limit: 10 });
 		expect(prisma.investigation.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { incidentId: null, scheduleId: null, repositoryId: REPO },
+				where: { deleteAt: null, incidentId: null, scheduleId: null, repositoryId: REPO },
 				take: 10,
 			}),
 		);
@@ -543,6 +543,7 @@ describe("ThreadsService (#1020)", () => {
 		expect(prisma.investigation.findMany).toHaveBeenLastCalledWith(
 			expect.objectContaining({
 				where: {
+					deleteAt: null,
 					incidentId: null,
 					scheduleId: null,
 					serviceId: SERVICE,
