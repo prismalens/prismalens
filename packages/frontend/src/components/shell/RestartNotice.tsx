@@ -109,7 +109,7 @@ export function RestartNotice({
 		<Button
 			variant="secondary"
 			asChild
-			className="self-start"
+			className="max-w-full min-w-0 self-start"
 			data-testid="restart-notice-open"
 		>
 			<Link
@@ -117,7 +117,8 @@ export function RestartNotice({
 				params={{ id: view.open.investigationId }}
 				onClick={dismiss}
 			>
-				{view.open.label}
+				{/* A long thread title would widen a 320px phone page past its edge. */}
+				<span className="truncate">{view.open.label}</span>
 			</Link>
 		</Button>
 	);
