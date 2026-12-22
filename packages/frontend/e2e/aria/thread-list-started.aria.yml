@@ -69,14 +69,13 @@
   - button "Free space"
 - region "Pinned":
   - heading "Pinned" [level=2]
-  - link /Project booklogr\/api Done [\d,.]+[bkmBKM]+ Flaky test in payments Branch agent\/flaky-payments-retry 4 threads its agent started are running Claude Code · claude-opus-5-5/:
+  - link /Project booklogr\/api Done [\d,.]+[bkmBKM]+ Flaky test in payments Branch agent\/flaky-payments-retry Claude Code · claude-opus-5-5/:
     - /url: /threads/00000000-0000-4000-8000-000000000011
     - img "Project booklogr/api"
     - img "Done"
     - time: /[\d,.]+[bkmBKM]+/
     - text: ""
     - img "Branch agent/flaky-payments-retry": agent/flak…nts-retry
-    - img "4 threads its agent started are running": 4 running
     - img "Claude Code · claude-opus-5-5"
 - region "Threads":
   - heading "Threads" [level=2]
@@ -114,14 +113,13 @@
     - img "Started by Nightly dependency upgrade"
     - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
     - img "Claude Code · claude-opus-5-5"
-  - 'link /Project acme\/checkout Working [\d,.]+[bkmBKM]+ Checkout \d+[hmsp]+ after deploy Branch feat\/orders-index-restore-concurrently 8 threads its agent started are running 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
+  - 'link /Project acme\/checkout Working [\d,.]+[bkmBKM]+ Checkout \d+[hmsp]+ after deploy Branch feat\/orders-index-restore-concurrently 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
     - /url: /threads/00000000-0000-4000-8000-000000000001
     - img "Project acme/checkout"
     - img "Working"
     - time: /[\d,.]+[bkmBKM]+/
-    - text: /Checkout \d+[hmsp]+ after deploy/
+    - text: ""
     - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
-    - img "8 threads its agent started are running": 8 running
     - 'img /2 PRs, newest #\d+, checks failing/': /#\d+ \+1/
     - img "Claude Code · claude-opus-5-5"
   - 'link /Working [\d,.]+[bkmBKM]+ Check replica lag Started by Checkout \d+[hmsp]+ after deploy Working, quiet for \d+ min 2 PRs, newest #\d+, checks failing Claude Code · claude-opus-5-5/':
@@ -143,12 +141,11 @@
     - img "Branch feat/orders-index-restore-concurrently": feat/order…currently
     - 'img /Pull request #\d+, draft/'
     - img "Claude Code · claude-opus-5-5"
-  - 'link /Limited in [\d,.]+[bkmBKM]+ Nightly dependen cy upgrade Resumes in [\d,.]+[bkmBKM]+ 2 threads its agent started are running Pull request #\d+, draft Claude Code · claude-opus-5-5/':
+  - 'link /Limited in [\d,.]+[bkmBKM]+ Nightly dependen cy upgrade Resumes in [\d,.]+[bkmBKM]+ Pull request #\d+, draft Claude Code · claude-opus-5-5/':
     - /url: /threads/00000000-0000-4000-8000-000000000016
     - img "Limited"
     - time: /in [\d,.]+[bkmBKM]+/
     - text: ""
-    - img "2 threads its agent started are running": 2 running
     - 'img /Pull request #\d+, draft/'
     - img "Claude Code · claude-opus-5-5"
   - link /Failed [\d,.]+[bkmBKM]+ Profile the search endpoint The profiler could not attach Claude Code · claude-opus-5-5/:
