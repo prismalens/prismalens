@@ -118,7 +118,8 @@ describe("A fire's record", () => {
 		await harness("claude-code");
 		const due = new Date(Date.now() - 1000);
 		const gone = await kit.job(id, "gone", { nextAt: due });
-		const kept = await kit.job(id, "kept", { nextAt: due });
+		// One-shot: the beat far past the reset would otherwise bring every later due time with it.
+		const kept = await kit.job(id, "kept", { nextAt: due, recurring: false });
 
 		await kit.beat(id);
 		expect((await kit.fires(id, gone.id)).map(shape)).toEqual([record(gone, due, "held", { heldBy: "provider" })]);
@@ -145,7 +146,8 @@ describe("A fire's record", () => {
 
 describe("Fire history", () => {
 	async function old(threadId: string, job: { id: string; name: string }, count: number) {
-		const at = (i: number) => new Date(Date.now() - 30 * DAY + i * MINUTE);
+		const base = Date.now() - 30 * DAY;
+		const at = (i: number) => new Date(base + i * MINUTE);
 		await (await pl.prisma()).cronFire.createMany({
 			data: Array.from({ length: count }, (_, i) => ({
 				investigationId: threadId,

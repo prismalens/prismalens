@@ -165,18 +165,22 @@ export function scheduledKit(pl: ScenarioApp) {
 			.slice(1);
 	}
 
+	function provider<T>(token: { name: string }): T {
+		const found = pl.resolve<T>(token);
+		if (!found) throw new Error(`the app provides no ${token.name}`);
+		return found;
+	}
+
 	const tick = async (now: Date) =>
-		pl.resolve<CronService>((await appModules()).CronService)!.tick(now);
+		provider<CronService>((await appModules()).CronService).tick(now);
 
 	/** One cron pass and one wake pass at `now`, any turn they start, then the pass that records it. */
 	async function beat(id: string, now: Date = new Date()): Promise<void> {
 		await ended(id);
 		await tick(now);
-		await pl
-			.resolve<SessionLifecycleService>(
-				(await appModules()).SessionLifecycleService,
-			)!
-			.process(now);
+		await provider<SessionLifecycleService>(
+			(await appModules()).SessionLifecycleService,
+		).process(now);
 		await pl.tick();
 		await ended(id);
 		await tick(now);

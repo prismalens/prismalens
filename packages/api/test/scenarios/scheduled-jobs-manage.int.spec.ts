@@ -39,12 +39,14 @@ async function idle(): Promise<string> {
 /** Runs `work` with the jobs-per-thread limit at `jobs`. */
 async function withLimit(jobs: number, work: () => Promise<void>) {
 	const { setting } = await pl.prisma();
-	const value = JSON.stringify({ cron: { jobs } });
+	const before = await setting.findUnique({ where: { key: "threads.list" } });
+	const value = JSON.stringify({ settleAfterDays: 7, cron: { jobs } });
 	await setting.upsert({ where: { key: "threads.list" }, create: { key: "threads.list", value }, update: { value } });
 	try {
 		await work();
 	} finally {
-		await setting.delete({ where: { key: "threads.list" } });
+		if (before) await setting.update({ where: { key: "threads.list" }, data: { value: before.value } });
+		else await setting.delete({ where: { key: "threads.list" } });
 	}
 }
 
@@ -102,7 +104,7 @@ describe("POST a job", () => {
 		expect(made.next).toBe(hour(1).toISOString());
 		expect(await kit.jobs(id)).toEqual([made]);
 		const answer = await (await toolClient(pl, id))("pl_cron_create", create);
-		expect([answer.isError, answer.value.error]).toEqual([true, "The user has not written in this thread for 7 days."]);
+		expect([answer.isError, answer.value.error, answer.value.message]).toEqual([true, "disabled", "The user has not written in this thread for 7 days."]);
 	});
 
 	it("refuses a settled thread with 409", async () => {
