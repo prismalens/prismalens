@@ -77,6 +77,7 @@ import {
 import type { RunStep } from "@/components/run/run-steps";
 import { Hint } from "@/components/shared/Hint";
 import { Loading, NotFound, Problem } from "@/components/shared/State";
+import { useAlsoStop } from "@/components/shell/batch-toast";
 import { FaultBoundary } from "@/components/shell/Fault";
 import {
 	LayoutToggles,
@@ -698,6 +699,7 @@ export function ThreadPage({ id }: { id: string }) {
 		run.window?.delta,
 	);
 	const feedRow = useFeedRow(id);
+	const offerStarted = useAlsoStop(id);
 	// Opening the thread marks it seen, and again when its run ends (#1101 cat 2.2, 22.2).
 	// By the route's id: on a slow link the run may load after the person has left.
 	useVisitThread(id, !run.isActive);
@@ -2230,7 +2232,7 @@ ${about}`
 						}}
 						scope={`thread:${inv.id}`}
 						recallable={recallable}
-						onStop={() => run.stop()}
+						onStop={() => run.stop({ onSuccess: () => void offerStarted() })}
 						stopping={run.stopRequested}
 						onResume={() => {
 							setResumeError(null);

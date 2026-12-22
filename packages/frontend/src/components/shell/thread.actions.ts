@@ -28,6 +28,7 @@ import {
 	Search,
 	Settings2,
 	SquareArrowOutUpRight,
+	Trash2,
 } from "lucide-react";
 import {
 	defineAction,
@@ -43,6 +44,7 @@ export interface ThreadCtx {
 	toggleArchive: () => void;
 	/** Keeps an agent-started thread among the person's own, or puts it back. */
 	togglePromote?: () => void;
+	remove?: () => void;
 	settle: () => void;
 	/** Takes a settled thread back to the open list, any time after the toast's Undo is gone. */
 	unsettle?: () => void;
@@ -182,6 +184,14 @@ export const threadPromote = defineAction({
 	when: (f) => !!f.is?.agentStarted,
 	checked: (c) => !!c.facts.is?.promoted,
 	run: (c) => c.togglePromote?.(),
+});
+
+export const threadDelete = defineAction({
+	id: "thread.delete",
+	label: "Delete",
+	icon: Trash2,
+	destructive: true,
+	run: (c) => c.remove?.(),
 });
 
 export const threadTranscript = defineAction({

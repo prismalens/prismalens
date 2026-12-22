@@ -257,6 +257,9 @@ export class ThreadsController {
 					return this.need(this.batches).apply(input.batchId);
 				},
 			),
+			undoableBatches: implement(threadsContract.undoableBatches).handler(() =>
+				this.need(this.batches).undoable(),
+			),
 			undoBatch: implement(threadsContract.undoBatch).handler(
 				({ input, context }) => {
 					requireOperate(context.request);
