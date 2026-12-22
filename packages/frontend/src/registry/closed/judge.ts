@@ -40,7 +40,7 @@ export const judgeRules = defineClosed(
 		},
 		tests: {
 			title: "Tests decide the score",
-			text: "A changed screen is also scored on the criteria in design/JUDGE.md, and a thread surface on those in design/THREADS.md: 9 less 1 for each failed test and 0.5 for each half, at 8.5 or above on every one.",
+			text: "A changed screen is also scored on the criteria in design/JUDGE.md, and a thread surface on those in design/THREADS.md: each test holds or breaks, 9 less 0.5 for each break, at 8.5 or above on every one.",
 			said: {
 				date: "2026-12-22",
 				quote:

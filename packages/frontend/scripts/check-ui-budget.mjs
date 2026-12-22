@@ -17,6 +17,7 @@ import {
 	measures,
 	SHAPE,
 	shapeFaults,
+	unmeasured,
 } from "./ui-measure.mjs";
 
 const dir = process.argv[2];
@@ -48,6 +49,11 @@ for (const [state, m] of Object.entries(now)) {
 const missing = Object.keys(budget.states).filter((s) => !(s in now));
 if (missing.length) fails.push(`states not measured: ${missing.join(", ")}`);
 const { report } = JSON.parse(readFileSync(`${dir}/matrix.json`, "utf8"));
+const absent = unmeasured(report);
+if (absent.length)
+	fails.push(
+		`not measured: ${absent.join(", ")}; take the matrix again with pnpm ui:shots`,
+	);
 fails.push(
 	...shapeFaults(now, budget.shape),
 	...boxFaults(report),

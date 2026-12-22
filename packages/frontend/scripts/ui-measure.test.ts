@@ -47,6 +47,19 @@ describe("the constant-shape counts", () => {
 		).toEqual(["dark failed: red on home-1280-dark, pink on thread-1280-dark"]);
 	});
 
+	it("leaves two colours on one page to that page's ceiling", () => {
+		const page = (...colours: string[]) => shot({ looks: { failed: colours } });
+		const report = {
+			"home-1280-dark": page("red", "pink"),
+			"thread-1280-dark": page("red"),
+			"settings-1280-dark": page("blue"),
+		};
+		expect(shapeFaults(run(report), { "home-1280-dark": { stateLooks: 1 } })).toEqual([]);
+		expect(lookFaults(report)).toEqual([
+			"dark failed: red on thread-1280-dark, blue on settings-1280-dark",
+		]);
+	});
+
 	it("fails a state over its ceiling, and holds a state with no ceiling at 0", () => {
 		const state = (rowHeights: number) => ({
 			rowHeights,

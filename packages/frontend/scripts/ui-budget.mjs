@@ -8,12 +8,21 @@
  * reason in the PR; the check then holds every later run to it.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { measures, SHAPE } from "./ui-measure.mjs";
+import { measures, SHAPE, unmeasured } from "./ui-measure.mjs";
 
 const dirs = process.argv.slice(2);
 if (dirs.length === 0) {
 	console.error("usage: node scripts/ui-budget.mjs <matrix dir>...");
 	process.exit(2);
+}
+for (const dir of dirs) {
+	const { report } = JSON.parse(readFileSync(`${dir}/matrix.json`, "utf8"));
+	const absent = unmeasured(report);
+	if (absent.length === 0) continue;
+	console.error(
+		`${dir} did not measure ${absent.join(", ")}; take the matrix again with pnpm ui:shots`,
+	);
+	process.exit(1);
 }
 const previous = existsSync("ui-budget.json")
 	? JSON.parse(readFileSync("ui-budget.json", "utf8"))
