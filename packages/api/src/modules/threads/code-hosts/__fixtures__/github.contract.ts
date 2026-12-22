@@ -23,7 +23,7 @@ export const githubContract: ContractFixture = {
 			body: hostFixture("github-pull"),
 			etag: '"p1"',
 		},
-		[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: {
+		[`${GH}/pulls/14927/reviews`]: {
 			body: hostFixture("github-reviews"),
 			etag: '"r1"',
 		},
