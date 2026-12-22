@@ -150,7 +150,13 @@ it("puts a pending permission in Needs you before the feed refresh arrives", asy
 		pages: [
 			{
 				nextCursor: null,
-				counts: { needs: 0, active: 1, settled: 0, needsThreads: 0 },
+				counts: {
+					needs: 0,
+					working: 0,
+					active: 1,
+					settled: 0,
+					needsThreads: 0,
+				},
 				units: [
 					{ ...units[0], threads: [{ ...row, state: { status: "working" } }] },
 				],

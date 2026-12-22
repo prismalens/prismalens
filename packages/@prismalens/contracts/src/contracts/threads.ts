@@ -9,6 +9,7 @@ import { z } from "zod";
 import {
 	AttachmentSchema,
 	AutoSettleResponseSchema,
+	ContinueSubagentSchema,
 	DeleteCronJobSchema,
 	FixPreviewSchema,
 	FixThreadInputSchema,
@@ -26,6 +27,8 @@ import {
 	PrFilesSchema,
 	PrFinishInputSchema,
 	PrFinishResultSchema,
+	PromoteThreadResponseSchema,
+	PromoteThreadSchema,
 	PrRerunInputSchema,
 	PrRerunResultSchema,
 	PrReviewReplyInputSchema,
@@ -286,6 +289,45 @@ export const threadsContract = {
 			CONFLICT: {
 				data: SettleRefusalSchema,
 				message: "The thread cannot be settled as asked",
+			},
+		}),
+
+	/**
+	 * Keep an agent-started thread among the person's own, or put it back (#1334 L8)
+	 * POST /threads/:id/promote
+	 */
+	promote: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/promote",
+			summary: "Show an agent-started thread in my threads",
+			tags: ["threads"],
+		})
+		.input(PromoteThreadSchema)
+		.output(PromoteThreadResponseSchema)
+		.errors({
+			NOT_FOUND: { message: "No such thread" },
+			CONFLICT: { message: "No agent started this thread" },
+		}),
+
+	/**
+	 * A new thread seeded with a sub-agent's task, steps and result (#1334 L8)
+	 * POST /threads/:id/subagents/:sessionId/continue
+	 */
+	continueSubagent: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/subagents/{sessionId}/continue",
+			summary: "Continue a sub-agent as a thread",
+			tags: ["threads"],
+		})
+		.input(ContinueSubagentSchema)
+		.output(ForkThreadResponseSchema)
+		.errors({
+			NOT_FOUND: { message: "No such sub-agent" },
+			PRECONDITION_FAILED: {
+				data: InvestigationRefusalSchema,
+				message: "The new thread cannot be started",
 			},
 		}),
 
