@@ -45,7 +45,7 @@ interface PeerTab {
 // The leading message Playwright gives a navigation a later one or a close cut short;
 // anchored so a URL in the message cannot match.
 const ABORTED_NAVIGATION =
-	/^page\.\w+: (net::ERR_ABORTED|[Ff]rame was detached|Navigation failed because page was closed|Target page, context or browser has been closed)/;
+	/^page\.\w+: (net::ERR_ABORTED|[Ff]rame was detached|Navigation failed because page was closed|Target page, context or browser has been closed|Navigation to ".*" is interrupted by another navigation to ".*"$)/;
 
 /**
  * The desktop app's side of the browser channel (#1411) over a real Chromium page: it shows
