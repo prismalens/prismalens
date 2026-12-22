@@ -5,8 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	lastSubject,
-	onlyProject,
-	rememberSubject,
+	onlyProject, rememberSubject, shortName,
 	subjectMenu,
 } from "./last-subject";
 
@@ -56,5 +55,18 @@ describe("onlyProject", () => {
 		expect(onlyProject([{ id: "r1" }, { id: "r2" }], {})).toBeUndefined();
 		expect(onlyProject([{ id: "r1" }], { none: true })).toBeUndefined();
 		expect(onlyProject([{ id: "r1" }], { project: "r9" })).toBeUndefined();
+	});
+});
+
+describe("shortName", () => {
+	const named = (...names: string[]) => names.map((name) => ({ id: name, name }));
+	it("drops the owner, and keeps a name that has none", () => {
+		expect(shortName("acme/shop", named("acme/shop", "acme/api"))).toBe("shop");
+		expect(shortName("workbench", named("workbench"))).toBe("workbench");
+	});
+	it("keeps the owner when two projects share the last part", () => {
+		expect(shortName("acme/shop", named("acme/shop", "globex/shop"))).toBe(
+			"acme/shop",
+		);
 	});
 });

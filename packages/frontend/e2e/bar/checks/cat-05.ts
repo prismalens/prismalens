@@ -105,7 +105,7 @@ export default defineChecks([
 			if (count !== badgeCount)
 				fails.push(`the strip counts ${badgeCount}, its list holds ${count}`);
 			const onHome = await phone
-				.getByTestId("home-handover")
+				.getByTestId("home")
 				.getByTestId("needs-row")
 				.count();
 			if (onHome)

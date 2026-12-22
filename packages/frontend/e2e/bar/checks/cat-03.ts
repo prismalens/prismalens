@@ -9,52 +9,26 @@ export default defineChecks([
 	{
 		item: "3.1",
 		async run({ page, open, device, sim }) {
-			await open("/new");
-			const digest1 = page.getByTestId("away-digest");
-			await expect(digest1).toBeVisible();
-
+			await open("/events", "events-page");
 			const phone = await device();
-			await phone.goto(`${sim.url}/new`);
-			const digest2 = phone.getByTestId("away-digest");
-			await expect(digest2).toBeVisible();
-
-			const getDigestData = async (p: typeof page) => {
-				const link = p.getByTestId("away-digest-link");
-				const sinceText = (await link.textContent())?.trim() ?? "";
-				const lines = p.getByTestId("away-digest").getByTestId("away-line");
-				const titles = await lines.evaluateAll((els) =>
-					els.map(
-						(el) => el.querySelector(".text-text-1")?.textContent?.trim() ?? "",
-					),
+			await phone.goto(`${sim.url}/events`);
+			const titles = async (p: typeof page) => {
+				const rows = p.getByTestId("event-list").getByTestId("event-row");
+				await expect(rows.first()).toBeVisible();
+				return rows.evaluateAll((els) =>
+					els.map((el) => el.getAttribute("href") ?? el.textContent ?? ""),
 				);
-				return { sinceText, titles };
 			};
-
-			const desktop = await getDigestData(page);
-			const mobile = await getDigestData(phone);
+			const desktop = await titles(page);
+			const mobile = await titles(phone);
 			await phone.close();
-
-			const fails: string[] = [];
-			if (!desktop.sinceText) {
-				fails.push("desktop away digest has no 'Since ...' baseline link");
-			}
-			if (desktop.sinceText !== mobile.sinceText) {
-				fails.push(
-					`desktop baseline ("${desktop.sinceText}") disagrees with phone baseline ("${mobile.sinceText}")`,
-				);
-			}
-			if (desktop.titles.length === 0) {
-				fails.push("the away digest lists no changed threads to compare");
-			}
-			if (desktop.titles.join(",") !== mobile.titles.join(",")) {
-				fails.push(
-					`desktop (${desktop.titles.length} changed) disagrees with phone (${mobile.titles.length} changed) on changed threads`,
-				);
-			}
-
 			return verdict(
-				fails,
-				`desktop and phone agree on baseline "${desktop.sinceText}" and ${desktop.titles.length} changed threads`,
+				desktop.join() === mobile.join()
+					? []
+					: [
+							`desktop lists ${desktop.length} unread changes, the phone ${mobile.length}, or in another order`,
+						],
+				`desktop and phone list the same ${desktop.length} unread changes`,
 			);
 		},
 	},
@@ -62,72 +36,38 @@ export default defineChecks([
 		item: "3.2",
 		async run({ page, open }) {
 			await open("/new");
-			const digest = page.getByTestId("away-digest");
-			await expect(digest).toBeVisible();
-
-			const lines = digest.getByTestId("away-line");
-			const count = await lines.count();
-
+			const home = page.getByTestId("home");
+			await expect(home.getByTestId("composer-input")).toBeVisible();
 			const fails: string[] = [];
-			if (count === 0) {
-				fails.push("no changed threads listed in Home away digest");
-			}
-
-			const lineData = await lines.evaluateAll((els) =>
-				els.map((el) => {
-					const title =
-						el.querySelector(".text-text-1")?.textContent?.trim() ?? "";
-					const status = el.getAttribute("data-state") ?? "";
-					const detail =
-						el
-							.querySelector("span[dir=auto].text-text-3")
-							?.textContent?.trim() ||
-						el.querySelector(".max-sm\\:hidden")?.textContent?.trim() ||
-						"";
-					return { title, status, detail };
-				}),
-			);
-
-			for (const l of lineData) {
-				if (!l.title) {
-					fails.push("digest line is missing thread title");
-				}
-				if (!l.status) {
-					fails.push(`digest line "${l.title}" is missing status indicator`);
-				}
-				if (!l.detail) {
-					fails.push(
-						`digest line "${l.title}" is missing detail line (shows count or title alone)`,
-					);
-				}
-			}
-
-			const sample = lineData[0];
+			const links = await home.locator('a[href^="/threads/"]').count();
+			if (links > 0) fails.push(`Home lists ${links} threads`);
+			const unread = await page
+				.getByTestId("thread-tree")
+				.locator('[data-testid="thread-row"][data-unread]')
+				.count();
+			if (unread === 0) fails.push("no sidebar row is marked unread");
 			return verdict(
 				fails,
-				`Home lists ${lineData.length} changed threads with title, status and detail (e.g. "${sample?.title}: ${sample?.detail}")`,
+				`Home lists no threads; the sidebar marks ${unread} as unread`,
 			);
 		},
 	},
 	{
 		item: "3.3",
 		async run({ page, open }) {
-			await open("/new");
-			const digest = page.getByTestId("away-digest");
-			await expect(digest).toBeVisible();
+			await open("/events", "events-page");
+			const changes = page.getByTestId("event-list").getByTestId("event-row");
+			await expect(changes.first()).toBeVisible();
 
 			// Open the changed threads in turn until one lands on a divider.
-			const lineCount = await digest.getByTestId("away-line").count();
+			const lineCount = await changes.count();
 			const fails: string[] = [];
 			let text = "";
 			let inView = false;
 			let tried = 0;
 			for (let i = 0; i < Math.min(lineCount, 5) && !text; i++) {
-				if (i > 0) await open("/new");
-				const line = page
-					.getByTestId("away-digest")
-					.getByTestId("away-line")
-					.nth(i);
+				if (i > 0) await open("/events", "events-page");
+				const line = changes.nth(i);
 				await expect(line).toBeVisible();
 				await line.click();
 				tried++;
@@ -148,7 +88,7 @@ export default defineChecks([
 				}
 			}
 
-			if (lineCount === 0) fails.push("no changed thread on Home to open");
+			if (lineCount === 0) fails.push("no changed thread to open");
 			else if (!text) {
 				fails.push(
 					`none of ${tried} changed threads opened at an unseen divider`,

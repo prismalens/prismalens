@@ -5,11 +5,11 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Capability | Where | Interactions |
 | :- | :- | :-: |
 | Start a thread | Sidebar New icon or the mark, then the Home box | 1 |
-| Start it on a project | Home, the subject under the question | 1 |
+| Start it on a project | Home, the project named in the question | 1 |
 | Pick where a new thread works (new worktree, your checkout, an existing worktree) | Composer Workspace chip on a local git project; default in Settings, Runs | 1 |
 | Repeat a message as a schedule | Composer Repeat… beside Send (host only) | 1 |
 | Search threads, projects and pages | Sidebar Search icon | 1 |
-| Add a project | Search, Add project; Home subject menu, Add project | 2 |
+| Add a project | Search, Add project; Home project menu, Add project | 2 |
 | Add a project from a git host | Add project, the host switch | 1 |
 | Projects and their code | Settings, Projects | 2 |
 | Rename a project, its settings, repositories, removal | Its page under Settings, Projects; a thread row's menu, Project settings | 2 |
