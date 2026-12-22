@@ -32,12 +32,12 @@ export const subagentPane = defineSurface({
 		"investigations.subagentEvents",
 		"threads.continueSubagent",
 		"src/lib/api/hooks/use-subagent-events.ts#useSubagentEvents",
-		"src/lib/api/hooks/use-threads-orpc.ts#useContinueSubagent",
+		"src/components/thread/ContinueSubagentDialog.tsx#ContinueSubagentDialog",
 	],
 	words: { marks: ["run"] },
 	why: {
 		line: "A sub-agent runs inside its agent's session and takes no messages, so going on with it starts a new thread from its record.",
 		issue: 1334,
 	},
-	tests: ["src/components/thread/Subagents.test.tsx"],
+	tests: ["src/components/thread/SubagentContinue.test.tsx"],
 });
