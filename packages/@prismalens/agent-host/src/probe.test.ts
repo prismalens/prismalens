@@ -3,6 +3,8 @@
 
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import { setTimeout as realSleep } from "node:timers/promises";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
@@ -414,6 +416,96 @@ describe("probeAgent: sign-in-needed only on an auth signal (#1013)", () => {
 		expect(r.outcome).toBe("failed-to-start");
 		expect(r.detail).toContain("Unrecognized flag");
 	});
+});
+
+describe("probeAgent behind a gateway that lists its models (Claude Code gateway model discovery)", () => {
+	const GATEWAY_AGENT = resolve(import.meta.dirname, "__fixtures__/gateway-discovery-agent.mjs");
+	let gateway: Server;
+	let listings = 0;
+	let base = "";
+	afterEach(() => new Promise<void>((done) => gateway.close(() => done())));
+
+	async function serve(delayMs: number) {
+		listings = 0;
+		gateway = createServer((req, res) => {
+			if (!req.url?.startsWith("/v1/models")) return void res.writeHead(404).end();
+			listings += 1;
+			setTimeout(() => {
+				res.setHeader("content-type", "application/json");
+				res.end(
+					JSON.stringify({
+						data: [{ id: "claude-gw-alpha" }, { id: "vendor/claude-gw-beta" }, { id: "glm-4.6:cloud" }],
+						has_more: false,
+					}),
+				);
+			}, delayMs);
+		});
+		await new Promise<void>((ready) => gateway.listen(0, "127.0.0.1", ready));
+		base = `http://127.0.0.1:${(gateway.address() as AddressInfo).port}`;
+	}
+
+	const ids = (r: Awaited<ReturnType<typeof probeAgent>>) => r.models?.available.map((m) => m.id);
+	const run = (env: Record<string, string>) =>
+		probe(
+			{
+				CLAUDE_CONFIG_DIR: mkdtempSync(join(cwd, "cfg-")),
+				ANTHROPIC_BASE_URL: base,
+				ANTHROPIC_AUTH_TOKEN: "t",
+				...env,
+			},
+			{ args: [GATEWAY_AGENT] },
+		);
+
+	it("lists the gateway's models on the first check, once the agent has fetched them", async () => {
+		await serve(400);
+		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1" });
+		expect(r.outcome).toBe("answers-acp");
+		expect(ids(r)).toEqual(["default", "sonnet", "claude-gw-alpha", "vendor/claude-gw-beta"]);
+	});
+
+	it("waits as long as CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS allows for a slow gateway", async () => {
+		await serve(3_500);
+		const r = await run({
+			CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
+			CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "4500",
+		});
+		expect(ids(r)).toEqual(["default", "sonnet", "claude-gw-alpha", "vendor/claude-gw-beta"]);
+	}, 20_000);
+
+	it("asks once and lists only the agent's own models when the user turned discovery off", async () => {
+		await serve(0);
+		const log = join(mkdtempSync(join(cwd, "log-")), "sessions");
+		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "0", FAKE_SESSION_LOG: log });
+		expect(ids(r)).toEqual(["default", "sonnet"]);
+		expect(listings).toBe(0);
+		expect(readFileSync(log, "utf8")).toBe("session/new\n");
+	});
+
+	it("keeps the first session when the second session/new is refused with a non-auth error", async () => {
+		await serve(0);
+		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1", FAKE_RELIST_ERROR: "other" });
+		expect(r.outcome).toBe("answers-acp");
+		expect(r.raw.session?.sessionId).toBe("s1");
+		expect(ids(r)).toEqual(["default", "sonnet"]);
+	});
+
+	it("reports sign-in-needed when the second session/new asks for a sign-in", async () => {
+		await serve(0);
+		const r = await run({ CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1", FAKE_RELIST_ERROR: "auth" });
+		expect(r.outcome).toBe("sign-in-needed");
+		expect(r.authRequired).toBe(true);
+	});
+
+	it("stops waiting for discovery as soon as the agent exits", async () => {
+		await serve(0);
+		const started = Date.now();
+		await run({
+			CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
+			CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "20000",
+			FAKE_EXIT_AFTER_SESSION: "1",
+		});
+		expect(Date.now() - started).toBeLessThan(10_000);
+	}, 40_000);
 });
 
 describe("offeredModes: ACP's order, config option first (#1101)", () => {

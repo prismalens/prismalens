@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { endpointNote, modelConfigPaths } from "./agent-config.js";
+import { modelConfigPaths } from "./agent-config.js";
 
 describe("agent config the model list depends on", () => {
 	let dir: string;
@@ -22,25 +22,5 @@ describe("agent config the model list depends on", () => {
 			join(dir, "opencode", "opencode.json"),
 			join(dir, "opencode", "opencode.jsonc"),
 		]);
-	});
-
-	it("notes a non-Anthropic ANTHROPIC_BASE_URL from settings.json over the spawn env", async () => {
-		const note =
-			"Claude Code’s ANTHROPIC_BASE_URL points at another endpoint than Anthropic’s, so these bundled models may not be served there.";
-		expect(await endpointNote("claude-code", dir, { ANTHROPIC_BASE_URL: "http://localhost:11434" })).toBe(note);
-		writeFileSync(
-			join(dir, "settings.json"),
-			JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://api.anthropic.com" } }),
-		);
-		expect(await endpointNote("claude-code", dir, { ANTHROPIC_BASE_URL: "http://localhost:11434" })).toBeNull();
-		writeFileSync(join(dir, "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "http://localhost:11434/" } }));
-		expect(await endpointNote("claude-code", dir, {})).toBe(note);
-		writeFileSync(join(dir, "settings.json"), "{ not json");
-		expect(await endpointNote("claude-code", dir, {})).toBeNull();
-		expect(
-			await endpointNote("claude-code", dir, {
-				ANTHROPIC_BASE_URL: "http://localhost:11434",
-			}),
-		).toBe(note);
 	});
 });

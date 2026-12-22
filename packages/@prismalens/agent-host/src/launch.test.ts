@@ -263,6 +263,27 @@ describe("planLaunch env", () => {
 		});
 	});
 
+	it.each([
+		["nobody set it", {}, "1"],
+		["the host set 0", { hostEnv: { ...HOST, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "0" } }, "0"],
+		["the user stored 0", { stored: { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "0" } }, "0"],
+		["an override set 0", { overrides: { CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "0" } }, "0"],
+	] as const)("turns Claude Code's gateway model discovery on unless the user chose: %s", (_name, over, want) => {
+		expect(plan(over).env.CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY).toBe(want);
+	});
+
+	it("passes the host's gateway discovery timeout and custom headers to Claude Code", () => {
+		const p = plan({
+			hostEnv: {
+				...HOST,
+				CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS: "9000",
+				ANTHROPIC_CUSTOM_HEADERS: "x-team: blue",
+			},
+		});
+		expect(p.env.CLAUDE_CODE_GATEWAY_MODEL_DISCOVERY_TIMEOUT_MS).toBe("9000");
+		expect(p.env.ANTHROPIC_CUSTOM_HEADERS).toBe("x-team: blue");
+	});
+
 	it("lets a stored CLAUDE_CODE_AUTO_MODE_SERVER reach Claude Code under Anthropic's own host", () => {
 		expect(plan({ stored: { CLAUDE_CODE_AUTO_MODE_SERVER: "0" } }).env.CLAUDE_CODE_AUTO_MODE_SERVER).toBe("0");
 	});
