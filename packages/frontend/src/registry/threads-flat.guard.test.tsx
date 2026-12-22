@@ -198,4 +198,57 @@ describe("threads never nest (lens threads.flat, #1101 decision 2026-11-13)", ()
 		expect(rows.sort()).toEqual([...ids].sort());
 		expect(container.textContent).not.toMatch(/threads it started/);
 	});
+
+	it("puts the running count on the starter's own row, with the threads it started still sibling rows", async () => {
+		const counted = threadList(
+			units.map((u) => ({
+				...u,
+				threads: u.threads.map((t) =>
+					t.id === "0" ? { ...t, runningStarted: 3 } : t,
+				),
+			})),
+		);
+		await draw(
+			createElement(ThreadTreeView, {
+				model: counted,
+				asks: new Map(),
+				now: NOW,
+				currentId: null,
+			}),
+		);
+		const rows = Array.from(
+			container.querySelectorAll('[data-testid="thread-row"]'),
+		);
+		const badges = Array.from(
+			container.querySelectorAll('[data-testid="row-badge-running"]'),
+		);
+		// The row's box is the nearest ancestor of a badge that holds a thread row.
+		const owner = (el: Element) => {
+			let box: Element | null = el;
+			while (
+				box &&
+				!box.matches('[data-testid="thread-row"]') &&
+				!box.querySelector('[data-testid="thread-row"]')
+			)
+				box = box.parentElement;
+			const held = box?.matches('[data-testid="thread-row"]')
+				? [box]
+				: Array.from(box?.querySelectorAll('[data-testid="thread-row"]') ?? []);
+			return held.map((r) => r.getAttribute("data-id"));
+		};
+		expect(badges.map((b) => [b.textContent, owner(b)])).toEqual([
+			["3 running", ["0"]],
+		]);
+		expect(rows.map((r) => r.getAttribute("data-id")).sort()).toEqual(
+			threads.map((t) => t.id).sort(),
+		);
+		expect(
+			rows.filter((r) => r.querySelector('[data-testid="thread-row"]')),
+		).toEqual([]);
+		const folded = rows.flatMap((r) => {
+			const section = r.closest('[data-testid^="thread-section-"]');
+			return section ? wrappers(r, section) : ["no section"];
+		});
+		expect(folded).toEqual([]);
+	});
 });
