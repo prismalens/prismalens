@@ -133,6 +133,17 @@ describe("a grouped project's threads", () => {
 		});
 	});
 
+	it("A repository without the chosen branch fails the start in words, not a git command line.", async () => {
+		const p = await plainProject("no-branch");
+		const id = await start(p.id, { roots: [{ memberId: p.a.id }, { memberId: p.b.id, baseRef: "gone-branch" }] });
+		const done = await ended(id);
+		expect({ status: done.status, endReason: done.endReason, error: done.error }).toEqual({
+			status: "failed",
+			endReason: "repo_failed",
+			error: "Couldn't open b: it has no branch or commit gone-branch",
+		});
+	});
+
 	it("A failed second worktree never prompts the agent.", async () => {
 		const p = await plainProject("fails");
 		const heads = [git(p.a.path, "rev-parse", "HEAD"), git(p.b.path, "rev-parse", "HEAD")];

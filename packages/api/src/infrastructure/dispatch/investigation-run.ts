@@ -2792,7 +2792,11 @@ async function commitOf(repo: string, ref: string): Promise<string> {
 		"--verify",
 		"--quiet",
 		`${ref}^{commit}`,
-	]);
+	]).catch((e: unknown) => {
+		// Exit 1 is git's quiet "no such ref"; anything else is a repository it could not read.
+		if ((e as { code?: unknown }).code === 1) return null;
+		throw e;
+	});
 	if (!commit?.trim()) throw new Error(`it has no branch or commit ${ref}`);
 	return commit.trim();
 }
