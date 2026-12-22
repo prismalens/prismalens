@@ -45,7 +45,7 @@ describe("SettingsService (#1066)", () => {
 			investigation: { ...del(), count: vi.fn(async () => 0) },
 			prDelivery: del(), prOwnWrite: del(), timelineEntry: del(),
 			attachment: del(), incident: del(), alert: del(), event: del(),
-			connection: del(),
+			service: del(), connection: del(),
 			integration: del(), setting: del(),
 			agentInstance: { deleteMany: vi.fn(async () => { const count = rows.length; rows = []; return { count }; }) },
 		};
@@ -74,6 +74,7 @@ describe("SettingsService (#1066)", () => {
 			incident: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			alert: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			event: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+			service: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			connection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			integration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			setting: { deleteMany: vi.fn(async () => ({ count: 0 })) },
