@@ -81,20 +81,6 @@ export function useInvestigationStatus(
 }
 
 /**
- * Create (start) a new investigation
- */
-export function useCreateInvestigation() {
-	const queryClient = useQueryClient();
-
-	return useMutation({
-		...orpc.investigations.create.mutationOptions(),
-		onSuccess: (investigation) => {
-			queryClient.invalidateQueries({ queryKey: investigationKeys.lists() });
-		},
-	});
-}
-
-/**
  * Cancel an investigation
  */
 export function useCancelInvestigation() {

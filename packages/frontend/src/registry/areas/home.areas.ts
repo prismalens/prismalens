@@ -12,7 +12,6 @@ export const home = define.area({
 		"packages/frontend/src/components/home",
 		"packages/frontend/src/components/attention",
 		"packages/api/src/modules/attention",
-		"packages/api/src/modules/events",
 		"packages/api/src/modules/push",
 	],
 	data: [
