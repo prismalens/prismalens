@@ -17,20 +17,13 @@ import {
 
 const REPO = "11111111-1111-4111-8111-111111111111";
 
-describe("threads on a project, a service or nothing (#1020)", () => {
+describe("threads on a project or nothing (#1020)", () => {
 	it("a coding chat's context has no alert and needs none", () => {
-		const built = threadChatContext(
-			{ subject: "project", name: "shop" },
-			{ telemetry: { prometheusUrl: "http://prom:9090" } },
-		);
+		const built = threadChatContext({ subject: "project", name: "shop" });
 		expect(InvestigationContextSchema.parse(built)).toMatchObject({
 			mode: "project-chat",
 			thread: { subject: "project", name: "shop" },
 		});
-		expect(built.service).toBeUndefined();
-		expect(
-			threadChatContext({ subject: "service", name: "checkout" }, { service: { name: "checkout" } }).service,
-		).toEqual({ name: "checkout" });
 	});
 
 	it("refuses a context with no mode", () => {
@@ -62,17 +55,17 @@ describe("threads on a project, a service or nothing (#1020)", () => {
 	});
 
 	it("starts a helper from an empty page only with no subject (#1020)", () => {
-		expect(StartThreadSchema.parse({ subject: { kind: "none" }, text: "hi", place: "services" }).place).toBe("services");
+		expect(StartThreadSchema.parse({ subject: { kind: "none" }, text: "hi", place: "schedules" }).place).toBe("schedules");
 		expect(
-			StartThreadSchema.safeParse({ subject: { kind: "project", repositoryId: REPO }, text: "hi", place: "services" })
+			StartThreadSchema.safeParse({ subject: { kind: "project", repositoryId: REPO }, text: "hi", place: "schedules" })
 				.success,
 		).toBe(false);
 		expect(StartThreadSchema.safeParse({ subject: { kind: "none" }, text: "hi", place: "settings" }).success).toBe(
 			false,
 		);
-		expect(threadChatContext({ subject: "none", place: "services" }).thread).toEqual({
+		expect(threadChatContext({ subject: "none", place: "schedules" }).thread).toEqual({
 			subject: "none",
-			place: "services",
+			place: "schedules",
 		});
 	});
 

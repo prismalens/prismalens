@@ -54,7 +54,6 @@ import {
 	type RunWorkspace,
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
-	ServiceInvestigationMetadataSchema,
 	type ThreadSubjectKind,
 	type TurnOutcome,
 	threadChatContext,
@@ -204,15 +203,6 @@ async function assembled<T>(
 		logger.warn(`Could not load ${what}; the run goes on without it`, e);
 	}
 	return fallback;
-}
-
-/** A project thread takes the global workspace policy, never a same-named service's (#1020). */
-/** A project's thread or a project's schedule: its repo names no service (#1020). */
-function onProject(data: InvestigationJobData): boolean {
-	return (
-		data.thread?.subject === "project" ||
-		(!!data.scheduled && data.scheduled.subject === "project")
-	);
 }
 
 /** What a run is about, for its gateway tools (#1020). */
@@ -2147,7 +2137,6 @@ function workspaceContext(
 		repos: severalRoots(ws)
 			? ws.repos.map((r) => ({
 					path: r.dir,
-					services: r.services,
 					subPath: r.subPath,
 					head: r.head,
 				}))
@@ -2171,18 +2160,12 @@ function rootsOf(
 	};
 }
 
-/** One entry per `(sourceKind, url)`, with every service that links it; the first sub-path wins. */
-function dedupeRepos(repos: RunRepo[]): {
-	repo: RunRepo;
-	services: string[];
-}[] {
-	const byKey = new Map<string, { repo: RunRepo; services: string[] }>();
+/** One entry per `(sourceKind, url)`; the first sub-path wins. */
+function dedupeRepos(repos: RunRepo[]): { repo: RunRepo }[] {
+	const byKey = new Map<string, { repo: RunRepo }>();
 	for (const repo of repos) {
 		const key = `${repo.sourceKind}\0${repo.url}`;
-		const seen = byKey.get(key);
-		if (!seen) byKey.set(key, { repo, services: [repo.serviceName] });
-		else if (!seen.services.includes(repo.serviceName))
-			seen.services.push(repo.serviceName);
+		if (!byKey.has(key)) byKey.set(key, { repo });
 	}
 	return [...byKey.values()];
 }
@@ -2294,7 +2277,6 @@ export async function resolveWorkspace(
 ): Promise<Workspace> {
 	const runDir = runDirFor(data.threadId);
 	let listed: RunRepo[] = [];
-	const unlisted: string | null = null;
 	if (data.scheduled) {
 		// The repositories the schedule was admitted with, never the service's live bindings (#979, OBJ-003).
 		listed = data.scheduled.repos;
@@ -2313,10 +2295,7 @@ export async function resolveWorkspace(
 					ports,
 					signal,
 				);
-	// A project has no service: its display name never selects a service's policy (#1020).
-	const deduped = dedupeRepos(listed).map((r) =>
-		onProject(data) ? { ...r, services: [] } : r,
-	);
+	const deduped = dedupeRepos(listed);
 	// A plain folder, or a checkout a person chose (#1024), runs in place only in a thread a person started on its project (#1020).
 	const personal = personStarted(data);
 	const inPlace = personal ? deduped.find((r) => r.repo.plain) : undefined;
@@ -2344,17 +2323,15 @@ export async function resolveWorkspace(
 	if (repos.length === 0)
 		return unmappedWorkspace(
 			runDir,
-			unlisted
-				? `Ran without code: ${unlisted}.`
-				: guarded.length
-					? `Ran without code: ${guarded.map((k) => `${whereFrom(k.repo)} (${k.reason})`).join("; ")}.`
-					: data.thread
-						? "Ran without code: this thread has no project linked."
-						: data.scheduled?.subject === "none"
-							? "Ran without code: this schedule has no project."
-							: data.scheduled
-								? "Ran UNMAPPED: this service has no repository linked. Set the Repository field on the service to a folder path or git URL; findings below cannot describe its code."
-								: "Ran without code: this run has no repository.",
+			guarded.length
+				? `Ran without code: ${guarded.map((k) => `${whereFrom(k.repo)} (${k.reason})`).join("; ")}.`
+				: data.thread
+					? "Ran without code: this thread has no project linked."
+					: data.scheduled?.subject === "none"
+						? "Ran without code: this schedule has no project."
+						: data.scheduled
+							? "Ran without code: this schedule has no repository."
+							: "Ran without code: this run has no repository.",
 		);
 	await bindRun(runId, {
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
@@ -2391,7 +2368,7 @@ export async function resolveWorkspace(
 	const taken: RunWorkspaceRepo[] = [];
 	const skipped: Skip[] = [];
 	for (const [i, outcome] of outcomes.entries()) {
-		const { repo, services } = repos[i] as (typeof repos)[number];
+		const { repo } = repos[i] as (typeof repos)[number];
 		if (!outcome.ok) {
 			if (printed[i])
 				noteSetup(runId, names[i] as string, {
@@ -2420,7 +2397,6 @@ export async function resolveWorkspace(
 			head: snap.head,
 			branch: snap.branch,
 			...(snap.from ? { from: snap.from } : {}),
-			services,
 			credential,
 		});
 		logger.info(`Checked out ${whereFrom(repo)} with ${credential.label}`);
@@ -2622,7 +2598,6 @@ async function openRoots(
 			head: snap.head,
 			branch: snap.branch,
 			...(snap.from ? { from: snap.from } : {}),
-			services: [],
 			credential,
 			memberId: root.memberId,
 		});
@@ -2682,7 +2657,6 @@ async function borrowedRoots(
 				connectionId: null,
 				head: borrowed.head,
 				branch: borrowed.branch ?? null,
-				services: [],
 				memberId: repo.root.memberId,
 				borrowed,
 			});
@@ -2819,7 +2793,6 @@ async function borrowedWorkspace(
 				connectionId: null,
 				head: borrowed.head,
 				branch: borrowed.branch ?? null,
-				services: [],
 			},
 		],
 		borrowed,
@@ -3094,34 +3067,14 @@ function assembleInvestigationContext(
 		});
 	}
 	if (data.scheduled) {
-		const subject = data.scheduled.subject ?? "service";
-		const project = data.scheduled.projectName ?? undefined;
+		const subject = data.scheduled.subject ?? "none";
+		const name = data.scheduled.projectName ?? undefined;
 		// The saved text opens a chat about the schedule's subject (#1020).
-		const name = subject === "service" ? data.scheduled.serviceName : project;
-		return threadChatContext(
-			{ subject, ...(name ? { name } : {}) },
-			{
-				...(subject === "service" && name ? { service: { name } } : {}),
-			},
-		);
+		return threadChatContext({ subject, ...(name ? { name } : {}) });
 	}
 	return threadChatContext({ subject: "none" });
 }
 
-/** The service's `metadata.investigation.notes`, stored as JSON text or an object; null when absent or empty. */
-export function serviceNotes(metadata: unknown): string | null {
-	let value: unknown = metadata;
-	if (typeof value === "string") {
-		try {
-			value = JSON.parse(value);
-		} catch {
-			return null;
-		}
-	}
-	const parsed = ServiceInvestigationMetadataSchema.safeParse(
-		(value as { investigation?: unknown } | null)?.investigation,
-	);
-	return parsed.success ? parsed.data.notes?.trim() || null : null;
 }
 
 /** A chat ended its turn: success, and nothing to report (#673). */

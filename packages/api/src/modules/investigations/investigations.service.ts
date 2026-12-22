@@ -99,7 +99,6 @@ export class InvestigationsService {
 	async startOrGet(dto: {
 		attemptId?: string;
 		scheduleId?: string;
-		serviceId?: string;
 		/** A project thread's repository (#1020). */
 		repositoryId?: string;
 		/** A no-subject helper's empty page (#1020). */
@@ -145,7 +144,6 @@ export class InvestigationsService {
 					data: {
 						...(dto.attemptId ? { id: dto.attemptId } : {}),
 						...(dto.scheduleId ? { scheduleId: dto.scheduleId } : {}),
-						...(dto.serviceId ? { serviceId: dto.serviceId } : {}),
 						...(dto.repositoryId ? { repositoryId: dto.repositoryId } : {}),
 						...(dto.helperPlace ? { helperPlace: dto.helperPlace } : {}),
 						status: "pending",

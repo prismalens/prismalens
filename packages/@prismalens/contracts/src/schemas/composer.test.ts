@@ -128,10 +128,16 @@ describe("composer scopes and drafts (#1024)", () => {
 describe("reference search input (#1024)", () => {
 	it("`/` does, `@` mentions every record, `#` finds work items", () => {
 		expect(TRIGGER_KINDS["/"]).toEqual(["command"]);
-		expect(TRIGGER_KINDS["@"]).not.toContain("incident");
-		expect(TRIGGER_KINDS["@"]).toEqual(
-			expect.arrayContaining(["file", "thread", "schedule", "alert"]),
-		);
+		expect(TRIGGER_KINDS["@"]).toEqual([
+			"file",
+			"folder",
+			"thread",
+			"project",
+			"schedule",
+			"attachment",
+			"artifact",
+			"pull_request",
+		]);
 		expect(TRIGGER_KINDS["#"]).toEqual(["thread", "message", "pull_request", "issue"]);
 	});
 

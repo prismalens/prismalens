@@ -73,16 +73,13 @@ export type Quote = z.infer<typeof QuoteSchema>;
 export const REFERENCE_KINDS = [
 	"file",
 	"folder",
-	"service",
 	"project",
 	"attachment",
 	"artifact",
 	"thread",
-	"incident",
 	"schedule",
 	"pull_request",
 	"issue",
-	"alert",
 	"command",
 	"message",
 ] as const;

@@ -73,9 +73,9 @@ it("each isolated instance resumes its own session after reboot", async () => {
 
 it("refuses a schedule bound to an unknown instance", async () => {
 	const id = "clunknowninstance12345678";
-	const service = await pl.serviceWithRepo("instance-refusal");
+	const project = await pl.projectWithRepo("instance-refusal");
 	const response = await pl.fetchAs("POST", "/schedules", {
-		name: "Check", serviceId: service.id, runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", agentInstance: id, model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: null, accessLevel: null, report: true, whenAsks: "decide",
+		name: "Check", runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", agentInstance: id, model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: project.id, accessLevel: null, report: true, whenAsks: "decide",
 	});
 	expect(response.status).toBe(400);
 	expect(await response.json()).toMatchObject({ code: "BAD_REQUEST", message: `Agent instance ${id} does not exist. Choose another agent in Settings → Agents.` });
@@ -83,9 +83,9 @@ it("refuses a schedule bound to an unknown instance", async () => {
 
 it("a schedule bound to a gone instance refuses run-now with the exact message and starts nothing", async () => {
 	const id = "clunknowninstance12345678";
-	const service = await pl.serviceWithRepo("gone-instance-schedule");
+	const project = await pl.projectWithRepo("gone-instance-schedule");
 	const schedule = await pl.api<{ id: string }>("/schedules", { method: "POST", body: {
-		name: "Check", serviceId: service.id, runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: null, accessLevel: null, report: true, whenAsks: "decide",
+		name: "Check", runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: project.id, accessLevel: null, report: true, whenAsks: "decide",
 	} });
 	const prisma = await pl.prisma();
 	await prisma.schedule.update({ where: { id: schedule.id }, data: { agentInstance: id } });
@@ -100,10 +100,10 @@ it("a schedule bound to a gone instance refuses run-now with the exact message a
 });
 
 it("a schedule keeps its instance when the default agent changes", async () => {
-	const service = await pl.serviceWithRepo("instance-schedule");
+	const project = await pl.projectWithRepo("instance-schedule");
 	const instance = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Scheduled" } });
 	const schedule = await pl.api<{ id: string; agentInstance: string | null }>("/schedules", { method: "POST", body: {
-		name: "Check", serviceId: service.id, runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", agentInstance: instance.id, model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: null, accessLevel: null, report: true, whenAsks: "decide",
+		name: "Check", runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", agentInstance: instance.id, model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: project.id, accessLevel: null, report: true, whenAsks: "decide",
 	} });
 	expect(schedule.agentInstance).toBe(instance.id);
 	await pl.api("/settings/harness", { method: "PATCH", body: { harness: "opencode" } });
@@ -158,10 +158,10 @@ it("a background check refuses an unknown instance", async () => {
 });
 
 it("schedule updates retain, replace and clear the instance binding", async () => {
-	const service = await pl.serviceWithRepo("update-instance-schedule");
+	const project = await pl.projectWithRepo("update-instance-schedule");
 	const a = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Schedule A" } });
 	const b = await pl.api<{ id: string }>("/settings/agent-instances", { method: "POST", body: { harness: "claude-code", label: "Schedule B" } });
-	const input = { name: "Check", serviceId: service.id, runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: null, accessLevel: null, report: true, whenAsks: "decide" };
+	const input = { name: "Check", runbook: null, brief: "Check service", recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" }, harness: "claude-code", model: null, effort: null, missedPolicy: "run_once", catchUpMinutes: 60, repositoryId: project.id, accessLevel: null, report: true, whenAsks: "decide" };
 	const schedule = await pl.api<{ id: string; revision: number }>("/schedules", { method: "POST", body: { ...input, agentInstance: a.id } });
 	const read = () => pl.api<{ schedule: { agentInstance: string | null; revision: number } }>(`/schedules/${schedule.id}`);
 	await pl.api(`/schedules/${schedule.id}`, { method: "PUT", body: { revision: schedule.revision, schedule: input } });

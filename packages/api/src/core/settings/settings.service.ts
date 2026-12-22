@@ -161,8 +161,6 @@ export class SettingsService {
 			await tx.prOwnWrite.deleteMany({});
 			await tx.investigation.deleteMany({});
 			await tx.attachment.deleteMany({});
-			// Service hierarchy
-			await tx.service.deleteMany({});
 			// Integrations
 			await tx.connection.deleteMany({});
 			// Registered integrations hold encrypted OAuth client secrets.

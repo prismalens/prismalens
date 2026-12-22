@@ -58,17 +58,7 @@ beforeAll(async () => {
 	git("remote", "add", "origin", "https://github.com/cli/cli.git");
 	git("add", ".");
 	git("commit", "-q", "-m", "init");
-	const service = await pl.api<{ id: string }>("/services", {
-		method: "POST",
-		body: { name: "cli" },
-	});
-	await pl.api("/repositories/source", {
-		method: "POST",
-		body: { serviceId: service.id, source: repo },
-	});
-	const link = await (await pl.prisma()).serviceRepository.findFirstOrThrow({
-		where: { serviceId: service.id },
-	});
+	const link = { repositoryId: (await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: repo } })).id };
 	const started = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
 		body: {

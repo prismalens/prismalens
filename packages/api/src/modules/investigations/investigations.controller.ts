@@ -1183,7 +1183,6 @@ export class InvestigationsController {
 	private serializeInvestigation(investigation: Investigation) {
 		return {
 			id: investigation.id,
-			serviceId: investigation.serviceId ?? null,
 			scheduleId: investigation.scheduleId ?? null,
 			repositoryId: investigation.repositoryId ?? null,
 			subject: threadSubject(investigation),

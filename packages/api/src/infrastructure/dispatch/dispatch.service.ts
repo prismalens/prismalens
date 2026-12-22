@@ -1658,7 +1658,6 @@ export class DispatchService
 			where: { id },
 			select: {
 				scheduleId: true,
-				serviceId: true,
 				repositoryId: true,
 				configSnapshot: true,
 				status: true,
@@ -2047,7 +2046,6 @@ export class DispatchService
 				connectionId: string | null;
 			},
 			subPath: string | null,
-			serviceName: string,
 		) => ({
 			sourceKind:
 				r.sourceKind === "folder" ? ("folder" as const) : ("url" as const),
@@ -2055,7 +2053,6 @@ export class DispatchService
 			defaultBranch: r.defaultBranch,
 			subPath,
 			connectionId: r.connectionId,
-			serviceName,
 		});
 		if (row.repositoryId) {
 			const repo = await db.repository.findUnique({
@@ -2071,7 +2068,7 @@ export class DispatchService
 					name,
 					repos: [
 						{
-							...ref(repo, repo.subPath, name),
+							...ref(repo, repo.subPath),
 							...(repo.plain ? { plain: true } : {}),
 						},
 					],

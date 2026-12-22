@@ -238,8 +238,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.treeAllowance;
 	}
 
-	get service() {
-		return db.service;
 	}
 
 	get integration() {
@@ -276,10 +274,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
 	get checkoutLease() {
 		return db.checkoutLease;
-	}
-
-	get serviceRepository() {
-		return db.serviceRepository;
 	}
 
 	get pairingLink() {

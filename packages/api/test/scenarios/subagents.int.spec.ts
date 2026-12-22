@@ -42,7 +42,6 @@ async function run(
 		runId: "22222222-2222-4222-8222-222222222222",
 		context: {
 			mode: "service-check",
-			service: { name: "books" },
 		},
 		harness: "claude-code",
 		descriptor: {

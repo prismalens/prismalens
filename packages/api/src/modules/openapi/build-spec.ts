@@ -41,7 +41,6 @@ export function buildOpenApiSpec(
 		servers,
 		tags: [
 			{ name: "investigations", description: "AI-powered investigations" },
-			{ name: "services", description: "Service catalog management" },
 			{ name: "integrations", description: "External integrations" },
 			{
 				name: "threads",

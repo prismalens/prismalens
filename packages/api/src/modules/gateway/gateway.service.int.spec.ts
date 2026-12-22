@@ -587,7 +587,6 @@ describe("read tools for the coding agent (#848)", () => {
 					connectionId: null,
 					head: "abc1234def5678",
 					branch: "main",
-					services: ["checkout"],
 				},
 			],
 		}),
@@ -909,7 +908,6 @@ describe("read tools for the coding agent (#848)", () => {
 						subPath: "svc",
 						branch: "main",
 						commit: "abc1234def5678",
-						services: ["checkout"],
 					},
 				],
 			});

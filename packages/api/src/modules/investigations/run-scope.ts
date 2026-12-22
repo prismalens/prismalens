@@ -6,7 +6,6 @@ import type { ThreadSubjectKind } from "@prismalens/contracts";
 export interface ScopedRun {
 	id?: string;
 	scheduleId?: string | null;
-	serviceId?: string | null;
 	repositoryId?: string | null;
 }
 

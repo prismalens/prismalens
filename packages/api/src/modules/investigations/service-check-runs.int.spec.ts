@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
@@ -23,12 +22,10 @@ const { InvestigationsService } = await import("./investigations.service.js");
 
 let prisma: InstanceType<typeof PrismaService>;
 let investigations: InstanceType<typeof InvestigationsService>;
-let serviceId: string;
 
 async function check(over: Record<string, unknown> = {}) {
 	return prisma.investigation.create({
 		data: {
-			serviceId,
 			scheduleId: "sch-1",
 			scheduleRevision: 1,
 			status: "running",
@@ -47,7 +44,6 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	serviceId = (await prisma.service.create({ data: { name: `checkout-${randomUUID()}` } })).id;
 	investigations = new InvestigationsService(
 		prisma,
 		{ isResetting: () => false, resetGeneration: () => 0, resetSince: () => false } as never,
