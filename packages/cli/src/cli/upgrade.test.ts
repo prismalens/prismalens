@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import {
+	installerArgv,
 	nightlyBlockedBy,
 	nightlyBlockedText,
 	readUpdateChannel,
@@ -127,11 +128,7 @@ describe("launcherInfo", () => {
 describe("upgradeArgv", () => {
 	it("runs each channel's own upgrade", () => {
 		expect(upgradeArgv("npm", "0.5.1", "linux")).toEqual(["npm", "install", "-g", "prismalens@0.5.1"]);
-		expect(upgradeArgv("installer", "0.5.1", "darwin")).toEqual([
-			"sh",
-			"-c",
-			"curl -fsSL https://prismalens.io/install.sh | sh -s -- --version 0.5.1",
-		]);
+		expect(upgradeArgv("installer", "0.5.1", "darwin")).toEqual(installerArgv("0.5.1", "darwin"));
 		const root = process.env.SystemRoot;
 		const installed = root && win32.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 		const powershell = installed && process.platform === "win32" && existsSync(installed) ? installed : "powershell.exe";

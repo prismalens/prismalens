@@ -18,6 +18,7 @@ import {
 	system32,
 	type WindowsServiceUnit,
 } from "@prismalens/config";
+import { homebrewLauncher, viaOpt } from "./homebrew.js";
 
 /** The managers driven by commands alone; the Windows task is in config's windows-service.ts. */
 export type UnitManagerKind = Exclude<ServiceManagerKind, "schtasks">;
@@ -142,17 +143,26 @@ export function buildPlan(input: {
 	};
 }
 
-/** The stable `pl` to run: the installer's wrapper and npm's launcher survive upgrades; the runtime they exec does not. */
+/** The stable `pl` to run: the installer's wrapper, npm's launcher and Homebrew's links survive upgrades; the runtime they exec does not. */
 export function resolveLauncher(input: {
 	channel: string;
 	argv1: string;
 	installerBinDir: string | null;
 	npmLauncher?: string;
+	execPath?: string;
+	realpath?: (path: string) => string;
 }): string {
 	if (input.channel === "installer" && input.installerBinDir) {
 		return join(input.installerBinDir, "pl");
 	}
 	if (input.channel === "npm" && input.npmLauncher) return input.npmLauncher;
+	if (input.channel === "homebrew") {
+		const linked = homebrewLauncher(
+			input.execPath ?? process.execPath,
+			input.realpath,
+		);
+		if (linked) return linked;
+	}
 	return input.argv1;
 }
 
@@ -160,7 +170,7 @@ export function resolveLauncher(input: {
 export function servicePath(shellPath: string, execPath: string): string {
 	const dirs = [
 		...shellPath.split(":"),
-		dirname(execPath),
+		dirname(viaOpt(execPath)),
 		"/opt/homebrew/bin",
 		"/usr/local/bin",
 		"/usr/bin",

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { mkdtempSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,9 +121,7 @@ describe("restart handoff", () => {
 	});
 
 	it("runs the installer for a plain version only", () => {
-		expect(installerArgv("0.6.0", "linux").join(" ")).toContain(
-			"install.sh | sh -s -- --version 0.6.0",
-		);
+		expect(installerArgv("0.6.0", "linux")[2]).toContain("sh -s -- --version 0.6.0");
 		expect(installerArgv("0.6.0", "win32").join(" ")).toContain("-Version 0.6.0");
 		expect(installerArgv("0.6.0", "linux", "/ci/install.sh")).toEqual([
 			"sh",
@@ -131,6 +130,31 @@ describe("restart handoff", () => {
 			"0.6.0",
 		]);
 		expect(() => installerArgv("0.6.0; rm -rf /", "linux")).toThrow();
+	});
+
+	describe.skipIf(process.platform === "win32")("the POSIX download (skipped on Windows, which runs PowerShell)", () => {
+		/** Runs the installer argv with a `curl` that prints `script` and exits `status`. */
+		const install = (script: string, status: number) => {
+			writeFileSync(join(dir, "script"), script);
+			writeFileSync(join(dir, "curl"), `#!/bin/sh\ncat "${join(dir, "script")}"\nexit ${status}\n`);
+			chmodSync(join(dir, "curl"), 0o755);
+			const [command, ...args] = installerArgv("0.6.0", "linux");
+			return spawnSync(command, args, {
+				env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, OUT: join(dir, "out") },
+			}).status;
+		};
+
+		it("fails with curl's exit code when the download fails", () => {
+			expect(install("", 22)).toBe(22);
+		});
+		it("runs none of a script that was cut short", () => {
+			expect(install('echo ran >"$OUT"\n', 18)).toBe(18);
+			expect(existsSync(join(dir, "out"))).toBe(false);
+		});
+		it("passes the version to a whole script, unchanged, and returns its exit code", () => {
+			expect(install(`printf '%s\\n' "$*" >"$OUT"\nexit 3\n`, 0)).toBe(3);
+			expect(readFileSync(join(dir, "out"), "utf8")).toBe("--version 0.6.0\n");
+		});
 	});
 
 	it("drops PSModulePath on Windows only", () => {
