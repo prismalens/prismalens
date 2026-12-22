@@ -19,7 +19,23 @@ import {
 } from "@/components/agent/agent-choice";
 import { formatElapsed } from "@/lib/format-time";
 import { runElapsed, type Timed } from "@/lib/run-elapsed";
-import type { RunRef } from "./record-context";
+
+/** One run as a thread lists it. */
+export interface RunRef {
+	id: string;
+	status: string;
+	kind: InvestigationWithRelations["kind"];
+	title?: string | null;
+	startedAt?: string | null;
+	hasReport?: boolean;
+	rootCause: string | null;
+	error?: string | null;
+	harness?: string | null;
+	endReason?: string | null;
+	awaitingApprovalAt?: string | null;
+	createdAt: string;
+	completedAt: string | null;
+}
 
 /** Which agent and model a run used: what it started with, else the current choice. */
 export function useRunAgentModel(
@@ -84,7 +100,7 @@ export function runTimed(run: Timed): boolean {
 	return !!run.startedAt || !!run.completedAt || isWorkflowLive(run.status);
 }
 
-/** N in `Run N`, counted among the incident's investigations, Asks not counted (#811); `runs` is newest first. */
+/** N in `Run N`, counted among the thread's runs, Asks not counted (#811); `runs` is newest first. */
 export function runNumber(
 	runs: Pick<RunRef, "id" | "kind">[],
 	id: string,
@@ -94,7 +110,7 @@ export function runNumber(
 	return at < 0 ? runsOnly.length + 1 : runsOnly.length - at;
 }
 
-/** The incident's newest run when it started after `selected`, else null (#673 w27); `runs` are newest first. */
+/** The newest run when it started after `selected`, else null (#673 w27); `runs` are newest first. */
 export function newerRunOf(runs: RunRef[], selected: string): RunRef | null {
 	const [newest] = runs;
 	const self = runs.find((r) => r.id === selected);

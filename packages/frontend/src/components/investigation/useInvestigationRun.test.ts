@@ -82,7 +82,7 @@ describe("the follow-up divider (#747)", () => {
 		);
 		expect(items.map((i) => i.kind)).toEqual(["prose", "divider", "operator"]);
 		const html = renderToStaticMarkup(
-			createElement(TooltipProvider, null, createElement(Transcript, { items, incidentId: "inc-1", agent: "OpenCode" })),
+			createElement(TooltipProvider, null, createElement(Transcript, { items, agent: "OpenCode" })),
 		);
 		expect(html).not.toContain('data-testid="transcript-divider"');
 		const meta = /data-testid="message-meta">(.*?)<\/span><p/.exec(html)?.[1] ?? "";

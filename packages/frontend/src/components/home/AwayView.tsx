@@ -117,8 +117,6 @@ export function AwayDigest() {
 
 export interface DigestLine {
 	id: string;
-	/** A case's thread opens on its conversation until that route goes. */
-	incidentId: string | null;
 	title: string;
 	status: ThreadStatus;
 	detail: string | null;
@@ -135,7 +133,6 @@ export function digestLines(data: AwayData): DigestLine[] {
 			return [
 				{
 					id: thread.id,
-					incidentId: thread.incident?.id ?? null,
 					title: threadName(thread),
 					status: kindStatus(lead.kind, lead.status ?? thread.status),
 					detail: eventWords(lead).detail,
