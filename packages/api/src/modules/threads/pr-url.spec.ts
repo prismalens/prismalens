@@ -84,6 +84,27 @@ describe("trust (#1024 decision 2)", () => {
 		expect(apiBase({ host: "bitbucket.org", shape: "other" })).toBeNull();
 	});
 
+	it("drops an ssh remote's port and trusts the request on the web host", () => {
+		const remote = remoteOf("r3", "ssh://git@gitlab.example.com:2222/group/repo.git");
+		expect(remote?.host).toBe("gitlab.example.com");
+		const mr = parsePrUrl("https://gitlab.example.com/group/repo/-/merge_requests/7");
+		expect(mr && trustedRemote(mr, remote ? [remote] : [])?.repositoryId).toBe("r3");
+	});
+
+	it.each([
+		["ssh://git@ssh.github.com:443/acme/cart.git", "github.com"],
+		["ssh://git@altssh.gitlab.com:443/a/b.git", "gitlab.com"],
+	])("reads the ssh-over-443 remote %s as host %s", (gitUrl, host) => {
+		expect(remoteOf("r", gitUrl)?.host).toBe(host);
+	});
+
+	it("keeps an https remote's port and does not trust the same repo without it", () => {
+		const remote = remoteOf("r4", "https://git.example.com:8443/a/b.git");
+		expect(remote?.host).toBe("git.example.com:8443");
+		const mr = parsePrUrl("https://git.example.com/a/b/-/merge_requests/1");
+		expect(mr && trustedRemote(mr, remote ? [remote] : [])).toBeNull();
+	});
+
 	it("reads no remote from a path that names no repository", () => {
 		expect(remoteOf("x", "/home/me/folder")).toBeNull();
 	});

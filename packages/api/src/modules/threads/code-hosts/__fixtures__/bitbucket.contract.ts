@@ -87,6 +87,8 @@ export const bitbucketContract: ExtendedContractFixture = {
 				values: [
 					{
 						id: 12,
+						state: "OPEN",
+						updated_on: "2026-11-02T00:00:00.000Z",
 						links: { html: { href: WEB } },
 						source: { repository: { full_name: "team/repo" } },
 					},

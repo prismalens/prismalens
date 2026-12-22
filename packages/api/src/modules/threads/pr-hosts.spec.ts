@@ -31,7 +31,7 @@ const req = (impl: typeof fetch, base = "https://api.github.com") =>
 function githubRoutes() {
 	return {
 		[`${GH}/pulls/14927`]: { body: hostFixture("github-pull"), etag: '"p1"' },
-		[`${GH}/pulls/14927/reviews?per_page=100`]: {
+		[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: {
 			body: hostFixture("github-reviews"),
 			etag: '"r1"',
 		},
@@ -248,7 +248,7 @@ describe("readGithub against a recorded pull (cli/cli#14927)", () => {
 					requested_teams: [{ slug: "core" }],
 				},
 			},
-			[`${GH}/pulls/14927/reviews?per_page=100`]: {
+			[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: {
 				body: [
 					{ user: { login: "bo" }, state: "APPROVED" },
 					{ user: { login: "bo" }, state: "COMMENTED" },
@@ -551,7 +551,7 @@ describe("readReviewThreads", () => {
 				},
 			},
 		});
-		const threads = await readReviewThreads(req(host.impl), "github", "cli/cli", 14927);
+		const { threads } = await readReviewThreads(req(host.impl), "github", "cli/cli", 14927);
 		expect(threads).toEqual([
 			{
 				id: "thread-1",
@@ -672,7 +672,7 @@ describe("readReviewThreads", () => {
 				],
 			},
 		});
-		const threads = await readReviewThreads(
+		const { threads } = await readReviewThreads(
 			req(host.impl, "https://gitlab.com/api/v4"),
 			"gitlab",
 			"gitlab-org/cli",

@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import type { PrCheckRun } from "@prismalens/contracts";
-import { cutAtWord, hostPlain, retained } from "./common.js";
+import { cutAtWord, hostPlain, retained, writeRefusal } from "./common.js";
 
 describe("code-hosts common", () => {
 	describe("hostPlain", () => {
@@ -70,6 +70,20 @@ describe("code-hosts common", () => {
 			// hostPlain cutAtWord boundary
 			const plainCut = hostPlain(text, 15);
 			expect(plainCut).toBe("one two three…");
+		});
+	});
+
+	describe("writeRefusal", () => {
+		it.each([
+			[
+				"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.",
+				"rejected",
+				429,
+			],
+			["Resource not accessible by personal access token", "scope", 403],
+		])("reads a 403 saying %j as %s, status %i", async (message, failure, status) => {
+			const res = new Response(JSON.stringify({ message }), { status: 403 });
+			expect(await writeRefusal(res)).toMatchObject({ failure, status, message });
 		});
 	});
 

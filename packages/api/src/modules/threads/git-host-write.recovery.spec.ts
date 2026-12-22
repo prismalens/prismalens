@@ -56,7 +56,7 @@ describe("openRequest recovery when the create outcome is unknown", () => {
 		["a 500 response", () => new Response("boom", { status: 500 })],
 		["a lost response", () => Promise.reject(new TypeError("fetch failed"))],
 	])(
-		"links the pull request that %s left behind, without a second POST",
+		"links the pull request that %s left behind as created, without a second POST",
 		async (_name, failCreate) => {
 			fetchMock
 				.mockResolvedValueOnce(json([]))
@@ -65,7 +65,7 @@ describe("openRequest recovery when the create outcome is unknown", () => {
 					json([{ html_url: PR, number: 7, draft: false }]),
 				);
 			const out = await settle(openRequest(GH_URL, input(), credential()));
-			expect(out).toMatchObject({ value: { link: PR } });
+			expect(out).toMatchObject({ value: { link: PR, created: true } });
 			expect(methods()).toEqual(["GET", "POST", "GET"]);
 		},
 	);

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import { sourceRequestFn } from "../../integrations/source-request.js";
 import { fakeHost } from "../__fixtures__/fake-host.js";
+import { bitbucket } from "./bitbucket.js";
 import { HostWriteError } from "./common.js";
 import { github } from "./github.js";
 import { gitlab } from "./gitlab.js";
@@ -49,7 +50,7 @@ describe("code-hosts github & gitlab", () => {
 						base: { ref: "main" },
 					},
 				},
-				[`/repos/${repo}/pulls/10/reviews?per_page=100`]: {
+				[`/repos/${repo}/pulls/10/reviews?per_page=100&page=1`]: {
 					body: [],
 				},
 				[`/repos/${repo}/commits/${sha}/check-runs?per_page=100`]: {
@@ -100,7 +101,7 @@ describe("code-hosts github & gitlab", () => {
 						base: { ref: "main" },
 					},
 				},
-				[`/repos/${repo}/pulls/11/reviews?per_page=100`]: {
+				[`/repos/${repo}/pulls/11/reviews?per_page=100&page=1`]: {
 					body: [],
 				},
 				[`/repos/${repo}/commits/${sha}/check-runs?per_page=100`]: {
@@ -152,7 +153,7 @@ describe("code-hosts github & gitlab", () => {
 						base: { ref: "main" },
 					},
 				},
-				[`/repos/${repo}/pulls/12/reviews?per_page=100`]: {
+				[`/repos/${repo}/pulls/12/reviews?per_page=100&page=1`]: {
 					body: [],
 				},
 				[`/repos/${repo}/commits/${sha}/check-runs?per_page=100`]: {
@@ -200,6 +201,67 @@ describe("code-hosts github & gitlab", () => {
 				expect(err).toBeInstanceOf(HostWriteError);
 				expect((err as HostWriteError).failure).toBe("scope");
 			}
+		});
+
+		const reviewRows = [
+			...Array.from({ length: 99 }, (_, i) => ({
+				id: i + 1,
+				user: { login: "bot" },
+				state: "COMMENTED",
+			})),
+			{ id: 100, user: { login: "alice" }, state: "CHANGES_REQUESTED" },
+		];
+		const approval = [{ id: 101, user: { login: "alice" }, state: "APPROVED" }];
+		const reviewsPath = `/repos/${repo}/pulls/20/reviews?per_page=100`;
+		const pullRoutes = {
+			[`/repos/${repo}/pulls/20`]: {
+				body: {
+					title: "Many reviews",
+					state: "open",
+					head: { sha, ref: "feat", repo: { full_name: repo } },
+					base: { ref: "main" },
+				},
+			},
+			[`/repos/${repo}/commits/${sha}/check-runs?per_page=100`]: {
+				body: { total_count: 0, check_runs: [] },
+			},
+			[`/repos/${repo}/commits/${sha}/status`]: { body: { statuses: [] } },
+		};
+		const reviewRequests = (calls: { url: string }[]) =>
+			calls.map((c) => c.url).filter((u) => u.includes("/reviews"));
+
+		it("pages reviews oldest first until a short page, so a later approval wins", async () => {
+			const host = fakeHost({
+				...pullRoutes,
+				[reviewsPath]: { body: reviewRows },
+				[`${reviewsPath}&page=1`]: { body: reviewRows },
+				[`${reviewsPath}&page=2`]: { body: approval },
+			});
+			const read = await github.read(req(host.impl, "https://api.github.com"), repo, 20, {});
+			expect(read.review).toBe("approved");
+			expect(reviewRequests(host.calls)).toEqual([
+				`https://api.github.com${reviewsPath}&page=1`,
+				`https://api.github.com${reviewsPath}&page=2`,
+			]);
+		});
+
+		it("reads a newly added second page when the first answers 304", async () => {
+			const first = { body: reviewRows, etag: '"r1"' };
+			const routes = {
+				...pullRoutes,
+				[reviewsPath]: first,
+				[`${reviewsPath}&page=1`]: first,
+				[`${reviewsPath}&page=2`]: { body: [] as unknown[] },
+			};
+			const host = fakeHost(routes);
+			const client = req(host.impl, "https://api.github.com");
+			const cache = {};
+			expect((await github.read(client, repo, 20, cache)).review).toBe("changes_requested");
+			routes[`${reviewsPath}&page=2`] = { body: approval };
+			host.calls.length = 0;
+			expect((await github.read(client, repo, 20, cache)).review).toBe("approved");
+			const page1 = host.calls.find((c) => c.url.endsWith("/reviews?per_page=100&page=1"));
+			expect(page1?.headers["if-none-match"]).toBe('"r1"');
 		});
 
 		it("reads files with paging across pages", async () => {
@@ -280,6 +342,71 @@ describe("code-hosts github & gitlab", () => {
 			const clientSame = req(hostSame.impl, "https://gitlab.com/api/v4");
 			const readSame = await gitlab.read(clientSame, project, 6, {});
 			expect(readSame.headRepo).toBe(project);
+		});
+
+		it("reads an MR that is mid-merge (locked) as open", async () => {
+			const host = fakeHost({
+				[`/api/v4/projects/${encodedProject}/merge_requests/30`]: {
+					body: { title: "Merging", state: "locked", sha, pipeline: null },
+				},
+				[`/api/v4/projects/${encodedProject}/merge_requests/30/approvals`]: {
+					body: { approved: false, approvals_left: 0, approved_by: [] },
+				},
+			});
+			const read = await gitlab.read(req(host.impl, "https://gitlab.com/api/v4"), project, 30, {});
+			expect(read.state).toBe("open");
+		});
+
+		const discussions = `/api/v4/projects/${encodedProject}/merge_requests/31/discussions`;
+		const systemPage = Array.from({ length: 100 }, (_, i) => ({
+			id: `sys-${i}`,
+			notes: [{ id: i + 1, resolvable: false, body: "changed the description" }],
+		}));
+		const resolvable = (id: number) => ({
+			id: `disc-${id}`,
+			notes: [
+				{
+					id,
+					resolvable: true,
+					resolved: false,
+					body: "Fix this",
+					author: { username: "dave" },
+					position: { new_path: "src/a.ts", new_line: 1 },
+				},
+			],
+		});
+		const threadsOf = (host: ReturnType<typeof fakeHost>) =>
+			gitlab.readReviewThreads(req(host.impl, "https://gitlab.com/api/v4"), project, 31);
+		const pageUrl = (page: number) =>
+			`https://gitlab.com${discussions}?per_page=100${page > 1 ? `&page=${page}` : ""}`;
+
+		it("returns a resolvable discussion from page 2 with truncated false", async () => {
+			const host = fakeHost({
+				[`${discussions}?per_page=100`]: { body: systemPage },
+				[`${discussions}?per_page=100&page=2`]: { body: [resolvable(900)] },
+			});
+			const read = await threadsOf(host);
+			expect(read).toMatchObject({ threads: [{ id: "disc-900" }], truncated: false });
+			expect(read.threads).toHaveLength(1);
+			expect(host.calls.map((c) => c.url)).toEqual([pageUrl(1), pageUrl(2)]);
+		});
+
+		it("stops after 10 full pages of system notes and says truncated", async () => {
+			const host = fakeHost({ [discussions]: { body: systemPage } });
+			expect(await threadsOf(host)).toEqual({ threads: [], truncated: true });
+			expect(host.calls.map((c) => c.url)).toEqual(
+				Array.from({ length: 10 }, (_, i) => pageUrl(i + 1)),
+			);
+		});
+
+		it.each([60, 100])("holds 50 of %i threads, says truncated and asks for no further page", async (count) => {
+			const host = fakeHost({
+				[discussions]: { body: Array.from({ length: count }, (_, i) => resolvable(i + 1)) },
+			});
+			const read = await threadsOf(host);
+			expect(read.threads).toHaveLength(50);
+			expect(read.truncated).toBe(true);
+			expect(host.calls.map((c) => c.url)).toEqual([pageUrl(1)]);
 		});
 
 		it("gives a manual job no pipeline group so a failed job stays rerunnable", async () => {
@@ -445,5 +572,161 @@ describe("code-hosts github & gitlab", () => {
 			expect(res.truncated).toBe(false);
 			expect(res.files[100]?.status).toBe("added");
 		});
+	});
+});
+
+const SINCE = new Date("2026-11-10T00:00:00.000Z");
+const BEFORE = "2026-11-09T23:59:59.000Z";
+const AFTER = "2026-11-12T00:00:00.000Z";
+const LATER = "2026-11-14T00:00:00.000Z";
+
+interface Request {
+	n: number;
+	state: "open" | "merged" | "closed";
+	/** When it finished; an open one has none. */
+	at?: string;
+	fork?: boolean;
+}
+
+const BRANCH_HOSTS = [
+	{
+		adapter: github,
+		base: "https://api.github.com",
+		path: "/repos/org/repo/pulls",
+		url: (n: number) => `https://github.com/org/repo/pull/${n}`,
+		body: (rows: Request[]) =>
+			rows.map((r) => ({
+				state: r.state === "open" ? "open" : "closed",
+				closed_at: r.at ?? null,
+				merged_at: r.state === "merged" ? r.at : null,
+				head: { repo: { id: r.fork ? 2 : 1 } },
+				base: { repo: { id: 1 } },
+				html_url: `https://github.com/org/repo/pull/${r.n}`,
+			})),
+	},
+	{
+		adapter: gitlab,
+		base: "https://gitlab.com/api/v4",
+		path: "/api/v4/projects/org%2Frepo/merge_requests",
+		url: (n: number) => `https://gitlab.com/org/repo/-/merge_requests/${n}`,
+		body: (rows: Request[]) =>
+			rows.map((r) => ({
+				state: r.state === "open" ? "opened" : r.state,
+				merged_at: r.state === "merged" ? r.at : null,
+				closed_at: r.state === "closed" ? r.at : null,
+				source_project_id: r.fork ? 200 : 100,
+				target_project_id: 100,
+				web_url: `https://gitlab.com/org/repo/-/merge_requests/${r.n}`,
+			})),
+	},
+	{
+		adapter: bitbucket,
+		base: "https://api.bitbucket.org/2.0",
+		path: "/2.0/repositories/org/repo/pullrequests",
+		url: (n: number) => `https://bitbucket.org/org/repo/pull-requests/${n}`,
+		body: (rows: Request[]) => ({
+			values: rows.map((r) => ({
+				state: { open: "OPEN", merged: "MERGED", closed: "DECLINED" }[r.state],
+				updated_on: r.at ?? AFTER,
+				source: { repository: { full_name: r.fork ? "someone/repo" : "org/repo" } },
+				links: { html: { href: `https://bitbucket.org/org/repo/pull-requests/${r.n}` } },
+			})),
+		}),
+	},
+];
+
+// Rows are listed newest first, as the hosts list them.
+describe.each(BRANCH_HOSTS)("$adapter.kind findByBranch", ({ adapter, base, path, url, body }) => {
+	const cases: [string, Request[], number | null][] = [
+		[
+			"returns nothing when the branch's requests all finished before the thread began",
+			[
+				{ n: 6, state: "merged", at: BEFORE },
+				{ n: 5, state: "closed", at: BEFORE },
+			],
+			null,
+		],
+		[
+			"never returns a fork's request, open or finished",
+			[
+				{ n: 3, state: "open", fork: true },
+				{ n: 2, state: "merged", at: AFTER, fork: true },
+			],
+			null,
+		],
+		[
+			"returns an open request ahead of a newer finished one",
+			[
+				{ n: 8, state: "merged", at: LATER },
+				{ n: 7, state: "open" },
+			],
+			7,
+		],
+		[
+			"returns the newest of its own requests that finished after the thread began",
+			[
+				{ n: 9, state: "open", fork: true },
+				{ n: 8, state: "merged", at: LATER },
+				{ n: 7, state: "closed", at: AFTER },
+			],
+			8,
+		],
+		[
+			"returns a request that finished at the moment the thread began, not one before it",
+			[
+				{ n: 6, state: "closed", at: BEFORE },
+				{ n: 5, state: "merged", at: SINCE.toISOString() },
+			],
+			5,
+		],
+	];
+
+	it.each(cases)("%s", async (_name, rows, want) => {
+		const host = fakeHost({ [path]: { body: body(rows) } });
+		const found = await adapter.findByBranch(req(host.impl, base), "org/repo", "feat", SINCE);
+		expect(found).toBe(want === null ? null : url(want));
+	});
+});
+
+describe("gitlab findByBranch pages", () => {
+	const list = "/api/v4/projects/org%2Frepo/merge_requests";
+	const api = `https://gitlab.com${list}?per_page=20&source_branch=feat`;
+	const mr = (n: number, sourceProject: number, state = "opened", closedAt: string | null = null) => ({
+		state,
+		merged_at: null,
+		closed_at: closedAt,
+		source_project_id: sourceProject,
+		target_project_id: 100,
+		web_url: `https://gitlab.com/org/repo/-/merge_requests/${n}`,
+	});
+	const forks = (count: number) => Array.from({ length: count }, (_, i) => mr(i + 1, 200 + i));
+	const find = (host: ReturnType<typeof fakeHost>) =>
+		gitlab.findByBranch(req(host.impl, "https://gitlab.com/api/v4"), "org/repo", "feat", SINCE);
+
+	it("asks by source project when a full page holds only forks", async () => {
+		const host = fakeHost({
+			[list]: { body: forks(20) },
+			[`${list}?per_page=20&source_branch=feat&source_project_id=100`]: { body: [mr(77, 100)] },
+		});
+		expect(await find(host)).toBe("https://gitlab.com/org/repo/-/merge_requests/77");
+		expect(host.calls.map((c) => c.url)).toEqual([api, `${api}&source_project_id=100`]);
+	});
+
+	it.each([
+		["a short page of forks", forks(19)],
+		["a full page holding one of its own, finished too early", [...forks(19), mr(50, 100, "closed", BEFORE)]],
+	])("asks once after %s", async (_name, rows) => {
+		const host = fakeHost({ [list]: { body: rows } });
+		expect(await find(host)).toBeNull();
+		expect(host.calls.map((c) => c.url)).toEqual([api]);
+	});
+
+	it("counts a locked (mid-merge) request as open, ahead of a newer merged one", async () => {
+		const host = fakeHost({
+			[list]: {
+				body: [{ ...mr(8, 100, "merged"), merged_at: LATER }, mr(7, 100, "locked")],
+			},
+		});
+		expect(await find(host)).toBe("https://gitlab.com/org/repo/-/merge_requests/7");
 	});
 });

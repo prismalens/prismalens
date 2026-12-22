@@ -22,7 +22,7 @@ const CHECKS = `${GH}/commits/${SHA}/check-runs?per_page=100`;
 
 const routes = (over: Record<string, FakeRoute> = {}): Record<string, FakeRoute> => ({
 	[`${GH}/pulls/14927`]: { body: hostFixture("github-pull") },
-	[`${GH}/pulls/14927/reviews?per_page=100`]: { body: hostFixture("github-reviews") },
+	[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: { body: hostFixture("github-reviews") },
 	[CHECKS]: { body: hostFixture("github-check-runs") },
 	[`${GH}/commits/${SHA}/status`]: { body: { state: "success", statuses: [] } },
 	...over,

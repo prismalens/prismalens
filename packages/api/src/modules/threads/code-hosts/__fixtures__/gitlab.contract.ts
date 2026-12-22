@@ -75,9 +75,16 @@ export const gitlabContract: ContractFixture = {
 		[`${GL}/jobs/job-1500/trace`]: {
 			body: "Pipeline failed: tests exited with code 1",
 		},
-		[`${GL}/merge_requests?per_page=5&source_branch=feature-branch`]: {
+		[`${GL}/merge_requests?per_page=20&source_branch=feature-branch`]: {
 			body: [
-				{ web_url: "https://gitlab.com/gitlab-org/cli/-/merge_requests/1500" },
+				{
+					state: "opened",
+					merged_at: null,
+					closed_at: null,
+					source_project_id: 1,
+					target_project_id: 1,
+					web_url: "https://gitlab.com/gitlab-org/cli/-/merge_requests/1500",
+				},
 			],
 		},
 	}),

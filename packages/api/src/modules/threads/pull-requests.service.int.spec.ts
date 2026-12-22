@@ -21,6 +21,7 @@ import {
 	PullRequestsService,
 	pullRequestView,
 } from "./pull-requests.service.js";
+import { github } from "./code-hosts/github.js";
 
 vi.setConfig({ testTimeout: 5_000 }); // slowest test 713 ms; 3x, rounded up to the second, at least 5 s (#1154)
 
@@ -28,10 +29,18 @@ const RUN = "11111111-1111-4111-8111-111111111111";
 const SHA = "d43c4e3ad3c34332c803a568f85f116e3ee58f19";
 const GH = "/repos/cli/cli";
 const PR_URL = "https://github.com/cli/cli/pull/14927";
+const CREATED = new Date("2026-11-01T00:00:00.000Z");
+const OWN_OPEN = {
+	state: "open",
+	closed_at: null,
+	head: { repo: { id: 1 } },
+	base: { repo: { id: 1 } },
+	html_url: PR_URL,
+};
 
 const recorded = () => ({
 	[`${GH}/pulls/14927`]: { body: hostFixture("github-pull"), etag: '"p1"' },
-	[`${GH}/pulls/14927/reviews?per_page=100`]: { body: hostFixture("github-reviews") },
+	[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: { body: hostFixture("github-reviews") },
 	[`${GH}/commits/${SHA}/check-runs?per_page=100`]: {
 		body: hostFixture("github-check-runs"),
 	},
@@ -76,6 +85,7 @@ function setup(
 				workspace: opts.workspace ? JSON.stringify(opts.workspace) : null,
 				repositoryId: "repo-cli",
 				agentPlan: null,
+				createdAt: CREATED,
 			},
 		],
 		settings:
@@ -128,6 +138,24 @@ function setup(
 	);
 	return { db, host, svc, appended, investigations, credentials };
 }
+
+const branchWorkspace = (branch: string) => ({
+	layout: "single",
+	cwd: "/w/repo",
+	repos: [
+		{
+			name: "repo",
+			dir: "/w/repo",
+			sourceKind: "url",
+			url: "https://github.com/cli/cli.git",
+			subPath: null,
+			connectionId: null,
+			head: SHA,
+			branch,
+			services: [],
+		},
+	],
+});
 
 describe("PullRequestsService (#1024 decision 2)", () => {
 	it("registers for stored events on start", () => {
@@ -302,7 +330,7 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 			},
 			routes: {
 				...recorded(),
-				[`${GH}/pulls`]: { body: [{ html_url: PR_URL }] },
+				[`${GH}/pulls`]: { body: [OWN_OPEN] },
 			},
 		});
 		await svc.list(RUN);
@@ -314,6 +342,88 @@ describe("PullRequestsService (#1024 decision 2)", () => {
 		expect(host.calls.filter((c) => c.url.includes("/pulls?")).length).toBe(1);
 		expect(host.calls.length).toBe(n);
 	});
+
+	it("links nothing for a branch whose only PR closed before the thread was created", async () => {
+		const { svc, db, host } = setup({
+			workspace: branchWorkspace("fix/alias"),
+			routes: {
+				...recorded(),
+				[`${GH}/pulls`]: {
+					body: [{ ...OWN_OPEN, state: "closed", closed_at: "2026-10-31T23:59:59.000Z" }],
+				},
+			},
+		});
+		await svc.list(RUN);
+		expect(host.calls.filter((c) => c.url.includes("/pulls?"))).toHaveLength(1);
+		expect(db.prs).toEqual([]);
+	});
+
+	it.each(["user", "branch"])(
+		"keeps one row, one linked event and openedHere when a link races the branch lookup and the %s create loses",
+		async (loser) => {
+			const { svc, db, appended } = setup({
+				workspace: branchWorkspace("fix/alias"),
+				routes: { ...recorded(), [`${GH}/pulls`]: { body: [OWN_OPEN] } },
+			});
+			// Both first lookups wait for each other; the loser's create waits for the winner's.
+			const gate = () => {
+				let open = () => {};
+				const passed = new Promise<void>((resolve) => {
+					open = resolve;
+				});
+				return { open, wait: () => Promise.race([passed, new Promise((r) => setTimeout(r, 200))]) };
+			};
+			const bothLooked = gate();
+			const winnerCreated = gate();
+			let lookups = 0;
+			const table = db.pullRequest as any;
+			const findUnique = table.findUnique;
+			table.findUnique = async (args: any) => {
+				const found = await findUnique(args);
+				if (args.where.investigationId_url && ++lookups <= 2) {
+					if (lookups === 2) bothLooked.open();
+					await bothLooked.wait();
+				}
+				return found;
+			};
+			const create = table.create;
+			table.create = async (args: any) => {
+				if (args.data.source === loser) await winnerCreated.wait();
+				if (db.prs.some((p) => p.url === args.data.url))
+					throw Object.assign(new Error("Unique constraint failed"), { code: "P2002" });
+				const row = await create(args);
+				winnerCreated.open();
+				return row;
+			};
+			const remote = (await svc.remotes())[0];
+			if (!remote) throw new Error("no remote");
+			await Promise.all([
+				svc.linkFromUser(RUN, PR_URL, "user", { ...remote, openedHere: true }),
+				svc.list(RUN),
+			]);
+			expect(db.prs.map((p) => p.url)).toEqual([PR_URL]);
+			expect(appended.map((e) => e.kind)).toEqual(["pull_request_linked"]);
+			expect(JSON.parse(String(db.prs[0]?.detail)).openedHere).toBe(true);
+		},
+	);
+
+	it.each([true, false])(
+		"sets detail.reviewsTruncated to the host read's truncated: %s",
+		async (truncated) => {
+			const spy = vi
+				.spyOn(github, "readReviewThreads")
+				.mockResolvedValue({ threads: [], truncated } as never);
+			try {
+				const { svc, db } = setup();
+				await svc.linkFromUser(RUN, PR_URL);
+				const detail = JSON.parse(String(db.prs[0]?.detail));
+				expect(detail.reviewThreads).toEqual([]);
+				expect(detail.reviewsTruncated).toBe(truncated);
+			} finally {
+				spy.mockRestore();
+			}
+		},
+	);
 
 	it("never follows a redirect with the credential, to another origin or its own", async () => {
 		const off = setup({
