@@ -91,7 +91,6 @@ import {
 	pickOf,
 } from "../../modules/integrations/git-credential.service.js";
 import { attachmentsDir } from "../../modules/investigations/attachments.service.js";
-import { ContextPackService } from "../../modules/investigations/context-pack.service.js";
 import type { InternalInvestigationResultDto } from "../../modules/investigations/dto/index.js";
 import {
 	type AgentSessions,
@@ -553,7 +552,6 @@ export class DispatchService
 		private readonly repoSource: RepoSourceService,
 		private readonly prisma: PrismaService,
 		private readonly gitCredentials: GitCredentialService,
-		private readonly contextPackService: ContextPackService,
 		private readonly telemetry: TelemetryService,
 		@Optional() private readonly gateway?: GatewayService,
 		@Optional() private readonly runWorkspaces?: RunWorkspacesService,
@@ -968,10 +966,6 @@ export class DispatchService
 				});
 				return incident as unknown as Record<string, unknown> | null;
 			},
-			contextPack: (subject) =>
-				typeof subject === "string"
-					? this.contextPackService.assemble(subject)
-					: this.contextPackService.assembleForService(subject.serviceId),
 			...(this.gateway ? { gateway: this.gateway } : {}),
 			...worktreePorts(this.prisma),
 		};

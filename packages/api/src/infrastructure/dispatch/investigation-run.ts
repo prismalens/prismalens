@@ -65,11 +65,7 @@ import {
 	toFiringAlert,
 	type WorkflowStatus,
 } from "@prismalens/contracts";
-import type {
-	ContextPack,
-	HostStop,
-	RunUsage,
-} from "@prismalens/contracts/schemas";
+import type { HostStop, RunUsage } from "@prismalens/contracts/schemas";
 import {
 	heldSharedRevision,
 	UNATTENDED_TURN_DEFAULT_MINUTES,
@@ -161,7 +157,7 @@ import {
 } from "./restart-recovery.js";
 import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
-import type { IncidentRepo, RunPorts, RunSubject } from "./run-ports.js";
+import type { IncidentRepo, RunPorts } from "./run-ports.js";
 import { TurnSecretFiles } from "./secret-files.js";
 import {
 	goneReason,
@@ -217,32 +213,12 @@ async function assembled<T>(
 
 /** A service check names its service in the values it was admitted with; an incident run in its incident (#979). */
 /** A project thread takes the global workspace policy, never a same-named service's (#1020). */
-function policyService(
-	data: InvestigationJobData,
-	name: string | undefined,
-): string | null {
-	return onProject(data) ? null : (name ?? null);
-}
-
 /** A project's thread or a project's schedule: its repo names no service (#1020). */
 function onProject(data: InvestigationJobData): boolean {
 	return (
 		data.thread?.subject === "project" ||
 		(!!data.scheduled && data.scheduled.subject === "project")
 	);
-}
-
-function serviceIdOf(
-	incident: Record<string, unknown> | null,
-	data?: InvestigationJobData,
-): string | undefined {
-	if (data?.scheduled && !data.incidentId)
-		return data.scheduled.serviceId ?? undefined;
-	if (data?.thread && !data.incidentId)
-		return data.thread.serviceId ?? undefined;
-	return typeof incident?.serviceId === "string"
-		? incident.serviceId
-		: undefined;
 }
 
 /** A thread with no incident: its subject picks the PrismaLens tools it is offered (#1020). */
@@ -263,15 +239,6 @@ function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 		dock: ASK_DOCK.shipped,
 		...(agent ? { agent } : {}),
 	};
-}
-
-/** What the pre-run reads are keyed by: the incident, else the service a check is about (#979). */
-function subjectOf(data: InvestigationJobData): RunSubject | null {
-	if (data.incidentId) return data.incidentId;
-	if (data.thread?.serviceId) return { serviceId: data.thread.serviceId };
-	return data.scheduled?.serviceId
-		? { serviceId: data.scheduled.serviceId }
-		: null;
 }
 
 export interface InvestigationResult {
@@ -450,7 +417,6 @@ async function runJobInternal(
 			`harness: ${selection.harness} (${selection.auto ? "auto" : `pinned by ${selection.pinnedBy ?? "env"}`}), model: ${model ?? "harness default"} (${modelSource ?? "unknown"})`,
 		);
 
-		const subject = subjectOf(data);
 		const incident = data.incidentId
 			? await assembled(
 					"the incident",
@@ -458,18 +424,7 @@ async function runJobInternal(
 					null,
 				)
 			: null;
-		const contextPack = subject
-			? await assembled(
-					"the context pack",
-					() => ports.contextPack(subject),
-					null,
-				)
-			: null;
-		const context = await assembleInvestigationContext(
-			incident,
-			data,
-			contextPack,
-		);
+		const context = await assembleInvestigationContext(incident, data);
 		const checkout = await resolveWorkspace(data, ports, io.signal);
 		const workspace = {
 			...checkout,
@@ -1007,13 +962,8 @@ async function runFollowUp(
 					null,
 				)
 			: null;
-		// The recorded service name goes stale on a rename; the id does not.
-		const serviceId =
-			data.thread?.subject === "project" ? null : serviceIdOf(incident, data);
 		await bindRun(id, {
 			incidentId: data.incidentId,
-			serviceName: policyService(data, recorded.repos[0]?.services[0]),
-			...(serviceId !== undefined ? { serviceId } : {}),
 			recorded: recorded.cwd,
 			project: data.thread?.name ?? null,
 			projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
@@ -2501,7 +2451,6 @@ export async function resolveWorkspace(
 		);
 	await bindRun(runId, {
 		incidentId: data.incidentId,
-		serviceName: policyService(data, repos[0]?.services[0]),
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
@@ -3286,7 +3235,6 @@ async function persistRejected(
 async function assembleInvestigationContext(
 	incident: Record<string, unknown> | null,
 	data: InvestigationJobData,
-	contextPack: ContextPack | null = null,
 ): Promise<InvestigationContext> {
 	if (data.thread && !data.incidentId) {
 		// A coding chat: never an alert made up from nothing (#1020, OBJ-003).
@@ -3302,7 +3250,6 @@ async function assembleInvestigationContext(
 				...(data.thread.subject === "service" && name
 					? { service: { name } }
 					: {}),
-				...(contextPack ? { contextPack } : {}),
 			},
 		);
 	}
@@ -3315,7 +3262,6 @@ async function assembleInvestigationContext(
 			{ subject, ...(name ? { name } : {}) },
 			{
 				...(subject === "service" && name ? { service: { name } } : {}),
-				...(contextPack ? { contextPack } : {}),
 			},
 		);
 	}
@@ -3345,7 +3291,6 @@ async function assembleInvestigationContext(
 					},
 				}
 			: {}),
-		...(contextPack ? { contextPack } : {}),
 	});
 }
 

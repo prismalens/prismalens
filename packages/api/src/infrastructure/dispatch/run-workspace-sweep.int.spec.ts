@@ -171,7 +171,6 @@ describe("sweepRunWorkspaces (#743)", () => {
 			global: () => settings,
 			override: () => undefined,
 			locations: () => [],
-			serviceIdOf: async () => null,
 			record: () => {},
 		});
 		try {
@@ -182,7 +181,7 @@ describe("sweepRunWorkspaces (#743)", () => {
 			git(["add", "a.txt"], repo);
 			git(["-c", "user.email=t@t.local", "-c", "user.name=T", "commit", "-q", "-m", "init"], repo);
 			const head = git(["rev-parse", "HEAD"], repo).toString().trim();
-			await bindRun("run-next", { incidentId: "inc", serviceName: null });
+			await bindRun("run-next", { incidentId: "inc" });
 			const dest = runWorktreeDir("run-next");
 			await addRunWorktree(repo, dest, head, "run-next");
 			await releaseWorktreesIn(dest);
@@ -267,7 +266,6 @@ describe("sweepRunWorkspaces (#743)", () => {
 			global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),
 			override: () => undefined,
 			locations: () => [],
-			serviceIdOf: async () => null,
 			record: () => {},
 		});
 		const git = (cwd: string, ...args: string[]) =>

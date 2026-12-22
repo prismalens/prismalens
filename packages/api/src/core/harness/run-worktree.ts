@@ -5,7 +5,7 @@
  * A local-folder run works in a `git worktree` (or a clone) of the user's repo under
  * `<location>/pl-<run>`, so the trust the user gave that repo in their agent covers
  * the run (#918). The checkout is agent-host's workspace (#916), made and
- * released under the user's run workspace settings (#925): the app's, overridden per project or service.
+ * released under the user's run workspace settings (#925): the app's, overridden per project.
  */
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -49,11 +49,10 @@ const LOCK_PREFIX = "prismalens run ";
 /** Where the settings come from and where decisions go; the Nest service sets it at boot. */
 export interface RunWorkspaceSource {
 	global(): RunWorkspaceSettings;
-	/** A project's or a service's own values, by its id. */
+	/** A project's own values, by its id. */
 	override(ownerId: string): RunWorkspaceOverride | undefined;
-	/** Every location a project or service names or any setting ever named, so a sweep still finds their workspaces. */
+	/** Every location a project names or any setting ever named, so a sweep still finds their workspaces. */
 	locations(): string[];
-	serviceIdOf(serviceName: string): Promise<string | null>;
 	record(removals: WorkspaceRemoval[]): void;
 	/** What each repository of a thread that opened several uses, by its folder in the thread's, as saved at its start. */
 	rootSettings?(
@@ -67,7 +66,6 @@ const NO_SOURCE: RunWorkspaceSource = {
 	global: () => DEFAULT_RUN_WORKSPACE_SETTINGS,
 	override: () => undefined,
 	locations: () => [],
-	serviceIdOf: async () => null,
 	record: () => {},
 };
 let source: RunWorkspaceSource = NO_SOURCE;
@@ -122,32 +120,22 @@ const destinationOf = (runDir: string, dir: string) =>
 const runs = new Map<string, RunBinding>();
 
 /**
- * Fixes a run's settings before its checkouts: those of its project or its incident's
- * service, or the global ones. A follow-up whose workspace is still on disk keeps that workspace's folder.
+ * Fixes a run's settings before its checkouts: those of its project, or the global ones. A follow-up whose workspace is still on disk keeps that workspace's folder.
  */
 export async function bindRun(
 	runId: string,
 	opts: {
-		serviceName?: string | null;
-		/** The service's stable id when known (a rename breaks the name lookup); null is the global policy. */
-		serviceId?: string | null;
 		/** Null for a scheduled check with no incident (#979). */
 		incidentId: string | null;
 		/** A follow-up's recorded workspace path: its folder stays the run's even after the location changed. */
 		recorded?: string;
 		/** A project thread's project name, for its branch (#1020). */
 		project?: string | null;
-		/** The project whose settings apply; they win over a service's. */
+		/** The project whose settings apply; none takes the global ones. */
 		projectId?: string | null;
 	},
 ): Promise<RunBinding> {
-	const ownerId = opts.projectId
-		? opts.projectId
-		: opts.serviceId !== undefined
-			? opts.serviceId
-			: opts.serviceName
-				? await source.serviceIdOf(opts.serviceName).catch(() => null)
-				: null;
+	const ownerId = opts.projectId ?? null;
 	const settings = settingsFor(ownerId);
 	const binding: RunBinding = {
 		ownerId,

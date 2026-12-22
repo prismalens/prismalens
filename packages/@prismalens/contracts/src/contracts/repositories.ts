@@ -12,7 +12,6 @@ import {
 	BrowseFoldersResultSchema,
 	BrowseFoldersSchema,
 	IdParamSchema,
-	LinkRepositorySchema,
 	PaginationSchema,
 	PickFolderAvailabilitySchema,
 	PickFolderResultSchema,
@@ -20,9 +19,7 @@ import {
 	RemoveProjectSchema,
 	RemoveProjectScriptSchema,
 	RepositorySchema,
-	RepositoryWithServicesSchema,
 	RunBaseSchema,
-	ServiceRepositorySchema,
 	SetRepositoryCredentialSchema,
 	UpdateProjectScriptSchema,
 } from "../schemas/index.js";
@@ -129,24 +126,10 @@ export const repositoriesContract = {
 		)
 		.output(
 			z.object({
-				data: z.array(RepositoryWithServicesSchema),
+				data: z.array(RepositorySchema),
 				total: z.number().int(),
 			}),
 		),
-
-	/**
-	 * Count unlinked repositories (not linked to any service)
-	 * GET /repositories/unlinked-count
-	 */
-	unlinkedCount: oc
-		.route({
-			method: "GET",
-			path: "/repositories/unlinked-count",
-			summary: "Count repositories not linked to any service",
-			tags: ["repositories"],
-		})
-		.input(z.object({}))
-		.output(z.object({ count: z.number().int() })),
 
 	/**
 	 * Get a repository by ID
@@ -160,7 +143,7 @@ export const repositoriesContract = {
 			tags: ["repositories"],
 		})
 		.input(IdParamSchema)
-		.output(RepositoryWithServicesSchema),
+		.output(RepositorySchema),
 
 	/**
 	 * The branch and commit a new thread's copy starts from, read now (#1239)
@@ -175,34 +158,6 @@ export const repositoriesContract = {
 		})
 		.input(IdParamSchema)
 		.output(RunBaseSchema),
-
-	/**
-	 * Link a repository to a service
-	 * POST /repositories/:id/link
-	 */
-	link: oc
-		.route({
-			method: "POST",
-			path: "/repositories/{id}/link",
-			summary: "Link repository to service",
-			tags: ["repositories"],
-		})
-		.input(IdParamSchema.merge(LinkRepositorySchema))
-		.output(ServiceRepositorySchema),
-
-	/**
-	 * Unlink a repository from a service
-	 * DELETE /repositories/:id/unlink/:serviceId
-	 */
-	unlink: oc
-		.route({
-			method: "DELETE",
-			path: "/repositories/{id}/unlink/{serviceId}",
-			summary: "Unlink repository from service",
-			tags: ["repositories"],
-		})
-		.input(z.object({ id: z.string().uuid(), serviceId: z.string().uuid() }))
-		.output(z.void()),
 
 	/**
 	 * What removing a project would hide and stop

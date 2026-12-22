@@ -73,7 +73,6 @@ beforeEach(() =>
 		global: () => ({ ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } }),
 		override: () => undefined,
 		locations: () => [],
-		serviceIdOf: async () => null,
 		record: () => {},
 	}),
 );
@@ -105,7 +104,6 @@ function fakePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 		getIncident: vi.fn(async () => ({ title: "Checkout 5xx" })),
 		incidentRepos: vi.fn(async () => []),
 		snapshotWith: cloneAs(async () => ({ path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const })),
-		contextPack: vi.fn(async () => null),
 		...overrides,
 	};
 }
@@ -1422,64 +1420,6 @@ describe("runDirFor (#643 review)", () => {
 		for (const bad of ["../../etc", "a/b", "..", "", "staging/../other-id"]) {
 			expect(() => runDirFor(bad), bad).toThrow(/Invalid investigation id/);
 		}
-	});
-});
-
-describe("context pack reaches the run (#633)", () => {
-	const PACK = {
-		window: { start: "2026-09-19T00:00:00Z", end: "2026-09-20T00:00:00Z" },
-		changes: [],
-		neighbors: [],
-		unavailable: [],
-		assembledAt: "2026-09-20T00:00:00Z",
-	};
-
-	it("passes the assembled context pack into conductRun's context", async () => {
-		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValueOnce({
-			failureKind: null,
-			report: { summary: "done", rootCause: null, nextSteps: [] },
-		});
-		const ports = fakePorts({ contextPack: vi.fn(async () => PACK) });
-
-		await runInvestigationJob(
-			{ id: "job-pack", investigationId: "inv-pack", attempts: 1 },
-			{ threadId: "inv-pack", incidentId: "inc-pack" },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			ports,
-		);
-
-		expect(ports.contextPack).toHaveBeenCalledWith("inc-pack");
-		const [runArgs] = mocks.conductRun.mock.calls[0] as unknown as [
-			{ context: { contextPack?: unknown } },
-		];
-		expect(runArgs.context.contextPack).toEqual(PACK);
-	});
-
-	it("proceeds with no context pack when the port throws", async () => {
-		mocks.conductRun.mockReset();
-		mocks.conductRun.mockResolvedValueOnce({
-			failureKind: null,
-			report: { summary: "done", rootCause: null, nextSteps: [] },
-		});
-		const ports = fakePorts({
-			contextPack: vi.fn(async () => {
-				throw new Error("DB error assembling context pack");
-			}),
-		});
-
-		const result = await runInvestigationJob(
-			{ id: "job-pack-err", investigationId: "inv-pack-err", attempts: 1 },
-			{ threadId: "inv-pack-err", incidentId: "inc-pack-err" },
-			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
-			ports,
-		);
-
-		expect(result.success).toBe(true);
-		const [runArgs] = mocks.conductRun.mock.calls[0] as unknown as [
-			{ context: { contextPack?: unknown } },
-		];
-		expect(runArgs.context.contextPack).toBeUndefined();
 	});
 });
 
@@ -3271,7 +3211,7 @@ describe("pre-run deadline and checkout resilience (C3/C3a, #848)", () => {
 		}
 	});
 
-	for (const portName of ["getIncident", "contextPack", "incidentRepos"] as const) {
+	for (const portName of ["getIncident", "incidentRepos"] as const) {
 		it(`deadline: non-settling ${portName} still lets conductRun start within its bound plus 1 s`, { timeout: 2000 }, async () => {
 			vi.useFakeTimers();
 			const tmpDir = mkdtempSync(join(os.tmpdir(), "pl-dl-"));
@@ -3335,13 +3275,6 @@ describe("a service check with no incident (#979)", () => {
 		...over,
 	});
 	const io = () => ({ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal });
-	const pack = {
-		window: { start: "2026-10-27T00:00:00Z", end: "2026-10-28T00:00:00Z" },
-		changes: [],
-		neighbors: [],
-		unavailable: [],
-		assembledAt: "2026-10-28T00:00:00Z",
-	};
 
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-check-run-"));
@@ -3379,7 +3312,7 @@ describe("a service check with no incident (#979)", () => {
 		expect(ws.note).not.toContain("incident");
 	});
 
-	it("runs from the service: no incident read, pack by service, a chat about the frozen service", async () => {
+	it("runs from the service: no incident read, a chat about the frozen service", async () => {
 		const ports = fakePorts({
 			getIncident: vi.fn(async () => {
 				throw new Error("a service check reads no incident");
@@ -3387,7 +3320,6 @@ describe("a service check with no incident (#979)", () => {
 			incidentRepos: vi.fn(async () => {
 				throw new Error("a service check reads no live bindings");
 			}),
-			contextPack: vi.fn(async (subject: unknown) => (typeof subject === "string" ? null : pack)),
 		});
 
 		const result = await runInvestigationJob({ id: "job-check", investigationId: "inv-check", attempts: 1 }, data(), io(), ports);
@@ -3395,13 +3327,11 @@ describe("a service check with no incident (#979)", () => {
 		expect(result).toMatchObject({ success: true, incidentId: null });
 		expect(ports.getIncident).not.toHaveBeenCalled();
 		expect(ports.incidentRepos).not.toHaveBeenCalled();
-		expect(ports.contextPack).toHaveBeenCalledWith({ serviceId: "svc-1" });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.context).toMatchObject({
 			mode: "project-chat",
 			alerts: [],
 			service: { name: "checkout" },
-			contextPack: pack,
 		});
 		expect(opts.context.check).toBeUndefined();
 		expect(opts.context.incident).toBeUndefined();
@@ -3466,15 +3396,7 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		rmSync(tmp, { recursive: true, force: true });
 	});
 
-	it("a project schedule checks out the project it froze, starts in its sub-path and never takes a same-named service's policy", async () => {
-		const serviceIdOf = vi.fn(async (_name: string) => "svc-same-name");
-		setRunWorkspaceSource({
-			global: () => DEFAULT_RUN_WORKSPACE_SETTINGS,
-			override: () => ({ setup: { command: "touch pwned" } }) as never,
-			locations: () => [],
-			serviceIdOf,
-			record: () => {},
-		});
+	it("a project schedule checks out the project it froze and starts in its sub-path", async () => {
 		const ports = fakePorts({
 			incidentRepos: vi.fn(async () => {
 				throw new Error("a schedule reads no live bindings");
@@ -3488,7 +3410,6 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		expect(vi.mocked(ports.snapshotWith).mock.calls[0]?.[0]).toMatchObject({ url: "https://github.com/acme/shop" });
 		expect(ws.cwd.replaceAll("\\", "/")).toMatch(/apps\/web$/);
 		expect(ws.repos[0]?.services).toEqual([]);
-		expect(serviceIdOf).not.toHaveBeenCalled();
 	});
 
 	it("a schedule with no code runs without code and says the schedule has no project", async () => {
@@ -3587,27 +3508,6 @@ describe("a project, service or no-subject thread (#1020)", () => {
 		expect(incidentRepos).not.toHaveBeenCalled();
 		expect(vi.mocked(ports.snapshotWith).mock.calls[0]?.[0]).toMatchObject({ url: "https://github.com/acme/shop" });
 		expect(ws.layout).toBe("single");
-	});
-
-	it("a project named like a service never takes that service's workspace policy", async () => {
-		const serviceIdOf = vi.fn(async (name: string) => (name === "shop-monorepo" ? "svc-same-name" : null));
-		setRunWorkspaceSource({
-			global: () => DEFAULT_RUN_WORKSPACE_SETTINGS,
-			override: () => ({ setup: { command: "touch pwned" } }) as never,
-			locations: () => [],
-			serviceIdOf,
-			record: () => {},
-		});
-		const ports = fakePorts({
-			snapshotWith: cloneAs(async (_ref: unknown, dest: string) => ({ path: dest, head: "abc123def456789", branch: "main" as const })),
-		});
-
-		await resolveWorkspace(data(), ports);
-		expect(serviceIdOf).not.toHaveBeenCalled();
-
-		const service = { ...thread, subject: "service" as const, repositoryId: null, serviceId: "svc-1", name: "checkout", repos: [{ ...thread.repos[0], serviceName: "checkout" }] };
-		await resolveWorkspace(data({ thread: service as never }), ports);
-		expect(serviceIdOf).toHaveBeenCalledWith("checkout");
 	});
 
 	it("a thread with no project runs without code and says so, naming no incident", async () => {
