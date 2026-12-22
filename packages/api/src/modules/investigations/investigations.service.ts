@@ -42,6 +42,7 @@ import { withAsk } from "../schedules/allowed-asks.js";
 import { instantTitle } from "../threads/thread-titles.js";
 import { TimelineService } from "../timeline/timeline.service.js";
 import { endAgentWakes } from "../wakes/agent-wakes.js";
+import { removeAttachmentFiles } from "./attachments.service.js";
 import {
 	CreateInvestigationDto,
 	type InternalInvestigationResultDto,
@@ -1136,12 +1137,25 @@ export class InvestigationsService {
 	 */
 	async delete(id: string): Promise<boolean> {
 		try {
-			// pr_deliveries has no FK to the thread, so its payloads (host text) go explicitly (#1185).
+			const files = await this.prisma.attachment.findMany({
+				where: { investigationId: id },
+				select: { id: true },
+			});
+			// These have no FK to the thread and hold its words, files or host text (#1185).
 			await this.prisma.$transaction([
 				this.prisma.prDelivery.deleteMany({ where: { investigationId: id } }),
+				this.prisma.job.deleteMany({ where: { investigationId: id } }),
+				this.prisma.toolAsk.deleteMany({ where: { threadId: id } }),
+				this.prisma.composerDraft.deleteMany({
+					where: { scope: `thread:${id}` },
+				}),
+				this.prisma.attachment.deleteMany({ where: { investigationId: id } }),
+				this.prisma.pushOutbox.deleteMany({ where: { investigationId: id } }),
 				this.prisma.investigation.delete({ where: { id } }),
 			]);
-		} catch {
+			removeAttachmentFiles(files.map((f) => f.id));
+		} catch (error) {
+			this.logger.warn(`Could not delete thread ${id}: ${error}`);
 			return false;
 		}
 		await deleteRunData(getAppDataDir(), id).catch((error) =>

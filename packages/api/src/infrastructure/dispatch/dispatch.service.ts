@@ -1754,9 +1754,12 @@ export class DispatchService
 				agentSessions: true,
 				endReason: true,
 				endedNote: true,
+				deleteAt: true,
 			},
 		});
 		if (!row || !isWorkflowTerminal(row.status)) return false;
+		if (row.deleteAt)
+			throw new FollowUpRefused("This thread was deleted. Undo that first.");
 		// What a settle ended rides this turn once, fenced, so the agent can re-arm it (#1024 surface F).
 		// A slash command only runs as its exact text, so the note waits for the next message.
 		const noted = !!row.endedNote && !commandOf(said);
