@@ -151,6 +151,8 @@ describe("pl_thread_read answers", () => {
 		["a fenced report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```', "The pool ran dry."],
 		["a cut-off report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool satu', "The pool ran dry."],
 		["only a bare report", '{"summary":"pool saturated","rootCause":"retries"}', null],
+		["a fenced report between prose", 'Before.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```\n\nAfter.', "Before."],
+		["a cut-off report with its fields reordered", 'Answer.\n```json\n{"rootCause":null,"summary":"pool satu', "Answer."],
 		["a report with its fields reordered", 'The pool ran dry.\n{"rootCause":null,"summary":"pool saturated"}', "The pool ran dry."],
 	])("Given a saved report thread whose last reply is %s, Then the answer keeps only the prose, never the report", async (_name, text, prose) => {
 		const reader = await chat(shared, "Reader", "running");
@@ -158,6 +160,8 @@ describe("pl_thread_read answers", () => {
 		await (await pl.prisma()).investigation.update({ where: { id: done }, data: { kind: "report" } });
 		await steps(done, [{ seq: 1, text }]);
 		const out = await read(reader, { threadId: done });
+		expect(out.isError).toBe(false);
+		expect(out.value).toHaveProperty("answer");
 		expect(out.value.answer?.text ?? null).toBe(prose);
 	});
 

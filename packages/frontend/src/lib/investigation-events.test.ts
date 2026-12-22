@@ -156,6 +156,11 @@ describe("deriveStreamView", () => {
 		expect(latestAgentText([step])).toBe("The pool ran dry.");
 	});
 
+	it("folds a cut-off report draft whatever its field order", () => {
+		const cut = '{"rootCause":null,"summary":"pool satu';
+		expect(splitAgentText(`Answer.\n\`\`\`json\n${cut}`)).toEqual({ text: "Answer.", draft: cut });
+	});
+
 	it("keeps JSON that is not the report visible", () => {
 		const config = 'Config:\n{"retries":3}';
 		const fenced = '```json\n{"status":"ok"}\n```';

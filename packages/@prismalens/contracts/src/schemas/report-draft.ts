@@ -19,6 +19,31 @@ function isReportShaped(body: string): boolean {
 	return new Set(keys.filter((k) => REPORT_KEYS.has(k))).size >= 2;
 }
 
+/** A report cut off mid-object: it never closes, and opens with `summary` or names two report fields. */
+function isCutReport(body: string): boolean {
+	const trimmed = body.trim();
+	if (!trimmed.startsWith("{") || trimmed.endsWith("}")) return false;
+	if (/^\{\s*"summary"\s*:/.test(trimmed)) return true;
+	const keys = Array.from(trimmed.matchAll(/"(\w+)"\s*:/g), (m) => m[1] ?? "");
+	return new Set(keys.filter((k) => REPORT_KEYS.has(k))).size >= 2;
+}
+
+/** Where a retired report's JSON first starts in a step, fenced or bare, whole or cut off; -1 when none. */
+export function reportDraftStart(text: string): number {
+	const fences = Array.from(text.matchAll(/```(?:json)?[ \t]*\r?\n/gi), (m) => {
+		const start = (m.index ?? 0) + m[0].length;
+		const close = /^```[ \t]*$/m.exec(text.slice(start));
+		const body = text.slice(start, close ? start + close.index : undefined);
+		return isReportShaped(body) || isCutReport(body) ? (m.index ?? 0) : -1;
+	});
+	const bare = Array.from(text.matchAll(/^[ \t]*\{/gm), (m) => {
+		const body = text.slice(m.index);
+		return isReportShaped(body) || isCutReport(body) ? (m.index ?? 0) : -1;
+	});
+	const all = [...fences, ...bare].filter((i) => i >= 0);
+	return all.length ? Math.min(...all) : -1;
+}
+
 /** The text with a retired report's JSON, which old transcripts may still hold, moved to `draft`. */
 export function splitReportDraft(text: string): {
 	text: string;
@@ -51,11 +76,8 @@ export function splitReportDraft(text: string): {
 			break;
 		}
 	// A retired report's JSON cut off mid-block never closes; it folds all the same (#805).
-	const cut =
-		/```(?:json)?[ \t]*\r?\n(?=\s*\{\s*"summary"\s*:)(?![\s\S]*^```[ \t]*$)/im.exec(
-			rest,
-		);
-	if (cut) {
+	const cut = /```(?:json)?[ \t]*\r?\n(?![\s\S]*^```[ \t]*$)/im.exec(rest);
+	if (cut && isCutReport(rest.slice(cut.index + cut[0].length))) {
 		drafts.push(rest.slice(cut.index + cut[0].length).trim());
 		rest = rest.slice(0, cut.index);
 	}
