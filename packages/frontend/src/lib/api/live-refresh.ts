@@ -262,7 +262,8 @@ export function invalidateTopics(
 	refresh(
 		queryClient,
 		topics
-			.flatMap((t) => KEYS_BY_TOPIC[t]())
+			// An older tab can relay a topic this build retired; skip it, keep the rest.
+			.flatMap((t) => KEYS_BY_TOPIC[t]?.() ?? [])
 			.map((queryKey) => ({
 				queryKey,
 				predicate: (q: Query) => mutable(q) && !elsewhere(q),

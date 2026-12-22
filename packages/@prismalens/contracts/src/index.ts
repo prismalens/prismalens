@@ -10,13 +10,13 @@
  * @example
  * ```typescript
  * // Import schemas for validation
- * import { ThreadSchema } from '@prismalens/contracts/schemas'
+ * import { StartThreadSchema } from '@prismalens/contracts/schemas'
  *
  * // Import contracts for oRPC
  * import { contract } from '@prismalens/contracts/contracts'
  *
  * // Or import everything from root
- * import { contract, ThreadSchema } from '@prismalens/contracts'
+ * import { contract, StartThreadSchema } from '@prismalens/contracts'
  * ```
  */
 

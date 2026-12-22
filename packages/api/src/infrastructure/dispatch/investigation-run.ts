@@ -282,6 +282,9 @@ export default async function runInvestigationJob(
 	);
 }
 
+const RETIRED_ALERT_RUN =
+	"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.";
+
 async function runJobInternal(
 	job: JobContext,
 	rawPayload: InvestigationJobData,
@@ -289,6 +292,17 @@ async function runJobInternal(
 	ports: RunPorts,
 ): Promise<InvestigationResult> {
 	const unvalidated = rawPayload as Partial<InvestigationJobData> | undefined;
+	// A job an alert queued before the upgrade ends with a reason, not a validation dump (#1526).
+	if (
+		(unvalidated as { startedBy?: unknown } | undefined)?.startedBy === "alert"
+	) {
+		if (unvalidated?.threadId)
+			await ports.updateStatus(unvalidated.threadId, {
+				status: "failed",
+				error: RETIRED_ALERT_RUN,
+			});
+		throw new Error(RETIRED_ALERT_RUN);
+	}
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;

@@ -710,3 +710,16 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		]);
 	});
 });
+
+describe("a job queued before alert-started runs were retired (#1526)", () => {
+	it("ends the job and the row failed with a message that says alert-started runs were retired", async () => {
+		const updateStatus = vi.fn(async () => true);
+		const ports = makePorts({ updateStatus });
+		const legacy = { ...makeData("inv-1"), incidentId: "inc-1", startedBy: "alert" } as unknown as InvestigationJobData;
+
+		await expect(runInvestigationJob(makeJob("inv-1"), legacy, makeIo(new AbortController().signal), ports)).rejects.toThrow(
+			"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.",
+		);
+		expect(updateStatus).toHaveBeenCalledWith("inv-1", { status: "failed", error: "Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started." });
+	});
+});
