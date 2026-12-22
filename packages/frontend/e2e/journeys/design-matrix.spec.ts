@@ -436,11 +436,6 @@ it("design coverage matrix", async ({ page, agents }) => {
 	};
 
 	// Empty: a new install with an agent.
-	const seeded = (await (
-		await page.request.get("/api/services?limit=100")
-	).json()) as { data: { id: string }[] };
-	for (const s of seeded.data)
-		await page.request.delete(`/api/services/${s.id}`);
 	agents.install(["claude-agent-acp"], "claude");
 	await page.request.post("/api/settings/harness/check", {
 		data: { id: "claude-code" },
