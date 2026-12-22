@@ -255,7 +255,7 @@ test.describe("#1020 — project thread journeys", () => {
 			timeout: 15_000,
 		});
 		await expect(page.getByTestId("composer-subject")).toHaveAccessibleName(
-			"Project: No project",
+			"Project: Choose a project",
 		);
 		await page.getByTestId("composer-input").fill("Thread with no subject");
 		await page.getByTestId("composer-input").press("Enter");

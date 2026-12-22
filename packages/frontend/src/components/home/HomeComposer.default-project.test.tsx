@@ -127,7 +127,7 @@ describe("Home's question", () => {
 		await render();
 		expect(question()).toEqual({
 			text: "What should we work on in a project?",
-			full: "No project",
+			full: "Choose a project",
 		});
 	});
 	it("lists nothing under the box", async () => {

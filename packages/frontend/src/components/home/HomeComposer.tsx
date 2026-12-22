@@ -323,7 +323,7 @@ function SubjectPicker({
 				display={{
 					name: project ? shortName(project.name, projects) : "a project",
 				}}
-				hint={project?.name ?? "No project"}
+				hint={project?.name ?? "Choose a project"}
 				value={value}
 				onChange={onPick}
 				options={options}
