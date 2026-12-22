@@ -250,7 +250,7 @@ describe("SettingsController host-only update routes (#724)", () => {
 		await expect(
 			update.install["~orpc"].handler({ input: { version: "9.9.9" }, context: paired }),
 		).rejects.toMatchObject({ code: "FORBIDDEN", message: "host only" });
-		expect(install).toHaveBeenCalledWith("9.9.9", false);
+		expect(install).toHaveBeenCalledWith("9.9.9", false, undefined);
 	});
 });
 
