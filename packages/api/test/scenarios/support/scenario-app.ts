@@ -209,7 +209,6 @@ export class ScenarioApp {
 	async scheduledRun(name: string, brief: string): Promise<string> {
 		const input: ScheduleInput = {
 			name,
-			serviceId: null,
 			repositoryId: null,
 			runbook: null,
 			brief,
@@ -425,7 +424,6 @@ export class ScenarioApp {
 		return repo;
 	}
 
-	/** A project: a local git repository added with no service. */
 	async projectWithRepo(name: string): Promise<{ id: string }> {
 		return this.api<{ id: string }>("/repositories/source", {
 			method: "POST",

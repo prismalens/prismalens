@@ -156,7 +156,6 @@ const threads = {
 				role: tree.role,
 				depth: tree.depth,
 				accessLevel: (input.accessLevel as string) ?? null,
-				...(subject.kind === "service" ? { serviceId: subject.serviceId } : {}),
 				...(subject.kind === "project" ? { repositoryId: subject.repositoryId } : {}),
 			},
 		});
@@ -332,9 +331,8 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 
 	it("Given an incident's thread, Then its child has no subject, never the incident", async () => {
 		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
 		const incident = await prisma.incident.create({
-			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high", serviceId: service.id },
+			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high" },
 		});
 		const root = await thread({ incidentId: incident.id, kind: "report" });
 		const v = value(await start(root.id));
@@ -1086,12 +1084,7 @@ describe("applying proposals (#1024 spec F)", () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
 		const p = proposals({ addSource }, { create });
-		// An incident with a service: the schedule must not inherit it.
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const incident = await prisma.incident.create({
-			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high", serviceId: service.id },
-		});
-		const root = await thread({ harness: "claude-code", model: "m", effort: "high", incidentId: incident.id, serviceId: service.id });
+		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
 			if ("error" in made) throw new Error(made.error);
@@ -1100,7 +1093,7 @@ describe("applying proposals (#1024 spec F)", () => {
 		expect((await apply({ kind: "project_add", source: "/code/shop" })).outcome).toBe("Added project repo-1.");
 		const schedule = { kind: "schedule" as const, name: "Daily", brief: "Check it", cron: "0 9 * * 1-5", timezone: "UTC" };
 		expect((await apply(schedule)).outcome).toBe("Scheduled sched-1.");
-		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: null, repositoryId: null, harness: "claude-code" }), "dev-1");
+		expect(create).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: null, harness: "claude-code" }), "dev-1");
 	});
 
 	it("leaves a card open, not applying, when its stored change no longer parses", async () => {

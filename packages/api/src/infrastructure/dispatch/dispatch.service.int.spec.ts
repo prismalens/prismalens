@@ -977,7 +977,6 @@ describe("ports: refused and applied writes (T5, OBJ-010 a)", () => {
 							connectionId: null,
 							head,
 							branch: "main",
-							services: ["api"],
 						},
 					],
 				}),
@@ -1403,7 +1402,6 @@ describe("service checks with no incident never see each other (#979)", () => {
 				connectionId: null,
 				head: "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
 				branch: "main",
-				services: ["api"],
 			},
 		],
 	});
@@ -1480,14 +1478,12 @@ describe("service checks with no incident never see each other (#979)", () => {
 		);
 	});
 
-	it("a resume of a check carries its frozen subject, so the follow-up is still a service check", async () => {
+	it("a resume of a check carries its frozen subject, so the follow-up is still a scheduled check", async () => {
 		const { service } = realDispatch();
 		const scheduled = {
 			scheduleId: "sch-a",
 			revision: 2,
-			serviceId: "svc-1",
-			serviceName: "checkout",
-			serviceNotes: "Restart is safe.",
+			subject: "none" as const,
 			runbook: "runbooks/latency.md",
 			repos: [],
 		};
@@ -2313,7 +2309,7 @@ describe("project, service and no-subject threads (#1020)", () => {
 				subject: "project",
 				repositoryId: repo.id,
 				name: "shop",
-				repos: [{ sourceKind: "folder", url: "/code/shop", serviceName: "shop" }],
+				repos: [{ sourceKind: "folder", url: "/code/shop" }],
 			},
 		});
 		expect((await read(live.id)).status).toBe("running");
@@ -2333,7 +2329,7 @@ describe("project, service and no-subject threads (#1020)", () => {
 				data: { sourceKind: "url", fullName, url: fullName, defaultBranch: "main" },
 			});
 			const run = await service.threadRunOf({ repositoryId: repo.id });
-			const shown = JSON.stringify({ name: run.name, names: run.repos.map((r) => r.serviceName) });
+			const shown = JSON.stringify({ name: run.name });
 			for (const secret of secrets) expect(shown).not.toContain(secret);
 			await prisma.repository.delete({ where: { id: repo.id } });
 		}
@@ -2348,7 +2344,7 @@ describe("project, service and no-subject threads (#1020)", () => {
 			repos: [],
 		});
 		// A helper's page rides on a no-subject thread; an unknown value is dropped (#1020).
-		expect((await service.threadRunOf({ repositoryId: null, helperPlace: "services" })).place).toBe("services");
+		expect((await service.threadRunOf({ repositoryId: null, helperPlace: "schedules" })).place).toBe("schedules");
 		expect(await service.threadRunOf({ repositoryId: null, helperPlace: "elsewhere" })).not.toHaveProperty("place");
 		expect((await service.threadRunOf({ repositoryId: "gone" })).subject).toBe("none");
 	});

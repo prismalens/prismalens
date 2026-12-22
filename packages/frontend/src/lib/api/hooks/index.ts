@@ -19,11 +19,9 @@ export {
 export {
 	investigationKeys,
 	useCancelInvestigation,
-	useCreateInvestigation,
 	useInvestigation,
 	useInvestigationStatus,
 	useInvestigations,
-	useInvestigationsByIncident,
 	useRestartSummary,
 	useResumeInvestigation,
 } from "./use-investigations-orpc";

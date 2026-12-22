@@ -1,7 +1,7 @@
 # file	rule	count (only lowered; a rise is fixed in the code)
 kernel	closed-sets	25
 kernel	kinds	8
-kernel	object-kinds	31
+kernel	object-kinds	30
 measure/ci-minutes	agent-release-watch.yml	3
 measure/ci-minutes	agent-tests.yml	4
 measure/ci-minutes	build-desktop-app.yml	3

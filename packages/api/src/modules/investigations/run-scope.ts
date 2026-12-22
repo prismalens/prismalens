@@ -7,7 +7,6 @@ export interface ScopedRun {
 	id?: string;
 	incidentId: string | null;
 	scheduleId?: string | null;
-	serviceId?: string | null;
 	repositoryId?: string | null;
 }
 

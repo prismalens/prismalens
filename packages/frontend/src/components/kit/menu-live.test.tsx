@@ -5,7 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { IncidentCtx } from "../run/incident.actions";
+import type { PrCtx } from "../thread/panel/pr.actions";
 import { resetAdmission } from "./admission";
 import { Menu } from "./Menu";
 import { entryOf, runAction } from "./registry";
@@ -20,16 +20,15 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-function ctx(investigateAgain: () => unknown): IncidentCtx {
+function ctx(refresh: () => unknown): PrCtx {
 	return {
-		id: "inc-1",
-		toggleDetails: () => undefined,
-		detailsLabel: "Run details",
-		newConversation: () => undefined,
-		investigateAgain,
-		exportReport: () => undefined,
-		openMerged: () => undefined,
-		facts: { is: { canInvestigateAgain: true } },
+		url: "https://example.test/pr/1",
+		openPanel: () => undefined,
+		refresh: refresh as () => void,
+		draftFix: () => undefined,
+		fixChecks: () => undefined,
+		fixComments: () => undefined,
+		facts: { is: { refreshable: true } },
 	};
 }
 
@@ -56,24 +55,23 @@ describe("an open menu's rows follow admission", () => {
 			release = resolve;
 		});
 		const target = ctx(() => held);
-		runAction("incident.investigateAgain", target);
-		const entry = entryOf("incident.investigateAgain", target);
-		if (!entry) throw new Error("incident.investigateAgain has no entry");
+		runAction("pr.refresh", target);
+		const entry = entryOf("pr.refresh", target);
+		if (!entry) throw new Error("pr.refresh has no entry");
 
 		await act(async () =>
 			root.render(
 				<Menu
 					open
-					label="Incident"
+					label="Change request"
 					trigger={<button type="button">More</button>}
 					entries={[entry]}
 				/>,
 			),
 		);
-		const row = () =>
-			document.querySelector('[data-testid="menu-investigateAgain"]');
+		const row = () => document.querySelector('[data-testid="menu-refresh"]');
 		const why = () =>
-			document.querySelector('[data-testid="menu-investigateAgain-why"]');
+			document.querySelector('[data-testid="menu-refresh-why"]');
 		expect(row()?.hasAttribute("data-disabled")).toBe(true);
 		expect(why()?.textContent).toBe("Running");
 
@@ -82,7 +80,7 @@ describe("an open menu's rows follow admission", () => {
 			await new Promise((r) => setTimeout(r, 0));
 		});
 
-		expect(row()?.textContent).toBe("Investigate again");
+		expect(row()?.textContent).toBe("Refresh");
 		expect(row()?.hasAttribute("data-disabled")).toBe(false);
 		expect(why()).toBeNull();
 	});

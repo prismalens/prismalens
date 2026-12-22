@@ -119,12 +119,7 @@ export default defineChecks([
 					.locator("a")
 					.first()
 					.getAttribute("href");
-				if (
-					!href?.startsWith("/threads/") &&
-					!href?.startsWith("/incidents/")
-				) {
-					unlinked++;
-				}
+				if (!href?.startsWith("/threads/")) unlinked++;
 			}
 			if (unlinked > 0) fails.push(`${unlinked} of ${count} rows link nowhere`);
 			const fixes = await rows

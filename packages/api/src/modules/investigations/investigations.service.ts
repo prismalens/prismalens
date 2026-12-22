@@ -128,7 +128,6 @@ export class InvestigationsService {
 			incidentId: string | null;
 			attemptId?: string;
 			scheduleId?: string;
-			serviceId?: string;
 			/** A project thread's repository (#1020). */
 			repositoryId?: string;
 			/** A no-subject helper's empty page (#1020). */
@@ -178,7 +177,6 @@ export class InvestigationsService {
 						...(dto.attemptId ? { id: dto.attemptId } : {}),
 						incidentId: dto.incidentId,
 						...(dto.scheduleId ? { scheduleId: dto.scheduleId } : {}),
-						...(dto.serviceId ? { serviceId: dto.serviceId } : {}),
 						...(dto.repositoryId ? { repositoryId: dto.repositoryId } : {}),
 						...(dto.helperPlace ? { helperPlace: dto.helperPlace } : {}),
 						status: "pending",

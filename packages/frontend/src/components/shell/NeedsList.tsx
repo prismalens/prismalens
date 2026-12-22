@@ -114,10 +114,7 @@ function NeedsRow({
 	const [asking, setAsking] = useState(false);
 	const ctx = useNeedsCtx(node, () => setAsking(true));
 	const t = node.thread;
-	const title =
-		t.title?.trim() ||
-		node.unit.incident?.title ||
-		(t.kind === "chat" ? "Thread" : "Run");
+	const title = t.title?.trim() || (t.kind === "chat" ? "Thread" : "Run");
 	const agent = t.harness ? agentName(t.harness) : null;
 	const link = threadLink(t);
 	// The same registered fix as the sidebar row's (`RowFix`), by the same rule.

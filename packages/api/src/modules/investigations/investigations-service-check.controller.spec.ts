@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-/** The controller on a run whose subject is a service, with no incident yet (#979). */
+/** The controller on a scheduled run with no incident yet (#979). */
 
 import { forgetSharedReads } from "../../core/live/shared-read.js";
 import { Test, type TestingModule } from "@nestjs/testing";
@@ -23,7 +23,6 @@ function check(over: Record<string, unknown> = {}) {
 	return {
 		id: "inv-check",
 		incidentId: null,
-		serviceId: "svc-1",
 		scheduleId: "sch-1",
 		status: "completed",
 		kind: "chat",
@@ -44,7 +43,7 @@ function check(over: Record<string, unknown> = {}) {
 	};
 }
 
-describe("InvestigationsController on a service check with no incident (#979)", () => {
+describe("InvestigationsController on a scheduled run with no incident (#979)", () => {
 	let controller: InvestigationsController;
 
 	beforeEach(async () => {
@@ -86,12 +85,12 @@ describe("InvestigationsController on a service check with no incident (#979)", 
 		}
 	});
 
-	it("get serialises it with a null incident, its service and its schedule", async () => {
+	it("get serialises it with a null incident and its schedule", async () => {
 		service.findById.mockResolvedValue(check());
 
 		const out = await handler("get")({ input: { id: "inv-check" } });
 
-		expect(out).toMatchObject({ id: "inv-check", incidentId: null, incidentNumber: null, serviceId: "svc-1", scheduleId: "sch-1" });
+		expect(out).toMatchObject({ id: "inv-check", incidentId: null, incidentNumber: null, scheduleId: "sch-1" });
 	});
 
 	it("list serialises it beside incident-owned runs", async () => {
@@ -105,14 +104,14 @@ describe("InvestigationsController on a service check with no incident (#979)", 
 		expect(out.data.map((r: { incidentNumber: number | null }) => r.incidentNumber)).toEqual([null, 9]);
 	});
 
-	it("an incident-owned run still serialises without a service or schedule", async () => {
+	it("an incident-owned run still serialises without a schedule", async () => {
 		service.findById.mockResolvedValue(
-			check({ incidentId: "inc-1", serviceId: null, scheduleId: null, incident: { id: "inc-1", number: 9, title: "t", severity: "high", status: "open" } }),
+			check({ incidentId: "inc-1", scheduleId: null, incident: { id: "inc-1", number: 9, title: "t", severity: "high", status: "open" } }),
 		);
 
 		const out = await handler("get")({ input: { id: "inv-check" } });
 
-		expect(out).toMatchObject({ incidentId: "inc-1", incidentNumber: 9, serviceId: null, scheduleId: null });
+		expect(out).toMatchObject({ incidentId: "inc-1", incidentNumber: 9, scheduleId: null });
 	});
 
 	it("refuses files on a scheduled follow-up", async () => {

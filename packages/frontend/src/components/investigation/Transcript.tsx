@@ -287,7 +287,6 @@ export const Transcript = memo(function Transcript({
 	/** Fork a new thread from this response; the row shows Fork only when it is set. */
 	onFork?: (itemKey: string) => void;
 	items: TranscriptItem[];
-	incidentId?: string | null;
 	/** The run's workspace, shown as `repo/` (walk f16). */
 	cwd?: string | null;
 	agent: string;
@@ -1530,7 +1529,7 @@ const TranscriptRow = memo(function TranscriptRow({
 		case "node":
 			return (
 				<TurnInputAside itemKey={item.key} inputs={item.inputs} agent={agent}>
-					<TranscriptNode event={item.event} runId={runId} incidentId={null} />
+					<TranscriptNode event={item.event} runId={runId} />
 				</TurnInputAside>
 			);
 	}

@@ -50,7 +50,6 @@ async function run(
 					startsAt: null,
 				},
 			],
-			service: { name: "books" },
 		},
 		harness: "claude-code",
 		descriptor: {

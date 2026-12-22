@@ -54,7 +54,6 @@ const threadRow = (over: Record<string, unknown> = {}) => ({
 type Row = ReturnType<typeof threadRow>;
 interface Unit {
 	section: string;
-	incident: Record<string, unknown> | null;
 	threads: Row[];
 }
 
@@ -85,7 +84,7 @@ async function serveFeed(
 	);
 }
 const single = (rows: Row[]): Unit[] =>
-	rows.map((r) => ({ section: r.section, incident: null, threads: [r] }));
+	rows.map((r) => ({ section: r.section, threads: [r] }));
 
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const MIN = 60_000;

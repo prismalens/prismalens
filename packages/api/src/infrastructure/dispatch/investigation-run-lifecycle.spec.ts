@@ -9,7 +9,7 @@ import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
 import type { Snapshot } from "../../core/harness/repo-source.service.js";
-import type { RepoRef, RunPorts } from "./run-ports.js";
+import type { IncidentRepo, RepoRef, RunPorts } from "./run-ports.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 
 const CANCELLED_MESSAGE = "investigation cancelled by request";
@@ -66,6 +66,11 @@ function makeData(investigationId: string, incidentId: string) {
 	};
 }
 
+/** Feeds checkout its repositories the way a schedule's frozen set does. */
+function withRepos<T extends object>(data: T, repos: IncidentRepo[]) {
+	return { ...data, scheduled: { scheduleId: "sch-1", revision: 1, runbook: null, subject: "project" as const, repos } };
+}
+
 /** The dispatch-loop side of the run's channel, reduced to what the run consumes. */
 function makeIo(signal: AbortSignal) {
 	return { emit: vi.fn(), streamDone: vi.fn(), signal };
@@ -94,7 +99,6 @@ function makePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 			selection: { runnable: true as const, harness: "opencode" as const, auto: true },
 		})),
 		getIncident: vi.fn(async () => ({ id: "inc-1", title: "Boom" })),
-		incidentRepos: vi.fn(async () => []),
 		snapshotWith: cloneAs(async () => ({ path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const })),
 		...overrides,
 	};
@@ -207,9 +211,6 @@ describe("run CANCEL path", () => {
 			const updateStatus = vi.fn(async () => true);
 			const ports = makePorts({
 				updateStatus,
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: cloneAs(async (_src, _dest, signal?: AbortSignal) => {
 					controller.abort(SHUTDOWN_REASON);
 					throw signal?.reason;
@@ -217,7 +218,7 @@ describe("run CANCEL path", () => {
 			});
 			const result = await runInvestigationJob(
 				makeJob("inv-1"),
-				makeData("inv-1", "inc-1"),
+				withRepos(makeData("inv-1", "inc-1"), [{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null }]),
 				makeIo(controller.signal),
 				ports,
 			);
@@ -286,9 +287,6 @@ describe("cancel during the snapshot (#605 edge 23)", () => {
 			const updateStatus = vi.fn(async () => true);
 			const ports = makePorts({
 				updateStatus,
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: cloneAs(async (_src, _dest, signal?: AbortSignal) => {
 					controller.abort(new Error("aborted"));
 					throw signal?.reason;
@@ -297,7 +295,7 @@ describe("cancel during the snapshot (#605 edge 23)", () => {
 
 			const result = await runInvestigationJob(
 				makeJob("inv-1"),
-				makeData("inv-1", "inc-1"),
+				withRepos(makeData("inv-1", "inc-1"), [{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null }]),
 				makeIo(controller.signal),
 				ports,
 			);
@@ -332,15 +330,12 @@ describe("#331 workspace record (in-process run)", () => {
 			});
 			const ports = makePorts({
 				createTimelineEntry,
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: snapshot,
 			});
 
 			await runInvestigationJob(
 				makeJob("inv-1"),
-				makeData("inv-1", "inc-1"),
+				withRepos(makeData("inv-1", "inc-1"), [{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null }]),
 				makeIo(new AbortController().signal),
 				ports,
 			);
@@ -374,7 +369,6 @@ describe("#331 workspace record (in-process run)", () => {
 		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
 		const ports = makePorts({
 			createTimelineEntry,
-			incidentRepos: vi.fn(async () => []),
 		});
 
 		await runInvestigationJob(
@@ -396,15 +390,12 @@ describe("#331 workspace record (in-process run)", () => {
 		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
 		const ports = makePorts({
 			createTimelineEntry,
-			incidentRepos: vi.fn(async () => [
-				{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-			]),
 			snapshotWith: cloneAs(async () => ({ path: MAPPED, head: "abc123def456", branch: "main" as const })),
 		});
 
 		await runInvestigationJob(
 			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
+			withRepos(makeData("inv-1", "inc-1"), [{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null }]),
 			makeIo(new AbortController().signal),
 			ports,
 		);
@@ -424,15 +415,12 @@ describe("#331 workspace record (in-process run)", () => {
 			createTimelineEntry: vi.fn(async () => {
 				throw new Error("timeline down");
 			}),
-			incidentRepos: vi.fn(async () => [
-				{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-			]),
 			snapshotWith: cloneAs(async () => ({ path: MAPPED, head: "abc123def456", branch: "main" as const })),
 		});
 
 		const result = await runInvestigationJob(
 			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
+			withRepos(makeData("inv-1", "inc-1"), [{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null }]),
 			makeIo(new AbortController().signal),
 			ports,
 		);

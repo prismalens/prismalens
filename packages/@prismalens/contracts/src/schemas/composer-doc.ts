@@ -20,7 +20,6 @@ const HASH_KINDS = new Set<ReferenceRef["kind"]>([
 	"pull_request",
 	"issue",
 	"thread",
-	"incident",
 ]);
 
 /** How a chip reads as plain text: on the clipboard, in a recalled line, in `text`. */
