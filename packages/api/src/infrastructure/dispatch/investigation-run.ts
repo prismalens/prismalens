@@ -1015,7 +1015,13 @@ async function runFollowUp(
 			recorded,
 			(await ports.keptWorktrees?.(id)) ?? [],
 		);
-		if (unreachable.length) throw new Error(unreachableReason(unreachable));
+		if (unreachable.length) {
+			const reason = unreachableReason(unreachable);
+			// A recovery that cannot reach its folder is still waiting for it.
+			throw resume.recreate
+				? new HostStopError("folder_gone", reason)
+				: new Error(reason);
+		}
 		// Only the ones the person was shown are theirs to make again.
 		const unasked = gone.filter(
 			(g) => !resume.recreate?.some((r) => r.dir === g.dir),

@@ -324,7 +324,42 @@ const continueInNew = async (id: string) => {
 	return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 };
 
+/** Moves the thread's folders to a location nobody set up here, as on a drive that is not plugged in. */
+async function unplug(id: string, drive: string) {
+	const away = (dir: string) => dir.replace(drive, join(pl.workspace, "unplugged-drive"));
+	const saved = await row(id);
+	const moved = (json: string | null) =>
+		JSON.stringify(JSON.parse(json as string), (_k, v) => (typeof v === "string" ? away(v) : v));
+	await (await pl.prisma()).investigation.update({
+		where: { id },
+		data: { workspace: moved(saved.workspace), keptWorktrees: moved(saved.keptWorktrees) },
+	});
+	return away;
+}
+
 describe("a thread's worktree deleted outside PrismaLens", () => {
+	it.each(["runs", "is cancelled"])(
+		"a Continue whose drive is unplugged before it %s leaves the thread waiting for its folders.",
+		async (how) => {
+			const drive = join(pl.workspace, `drive-${how.replace(" ", "-")}`);
+			const t = await workedThread(`unplugged-${how.replace(" ", "-")}`, { location: drive });
+			rmSync(t.a, { recursive: true, force: true });
+			await followUp(t.id);
+			await (await loop()).stop();
+			expect((await continueInNew(t.id)).status).toBe(200);
+			const away = await unplug(t.id, drive);
+			if (how === "runs") (await loop()).start();
+			else expect((await pl.fetchAs("POST", `/threads/${t.id}/cancel`, {})).status).toBe(200);
+			const done = await ended(t.id);
+			// The mark lands just after the turn's own end.
+			const now = await eventually(() => row(t.id), (r) => r.status === "failed", `thread ${done.id} to be blocked`, 5_000);
+			expect({ endReason: now.endReason, error: now.error }).toEqual({
+				endReason: "folder_gone",
+				error: `PrismaLens can't reach ${away(t.a)}, ${away(t.b)} now. Reconnect the drive, then send again.`,
+			});
+		},
+	);
+
 	it("continueInNew brings the branch's commit back at the same path, tells the agent what is lost, and clears endReason.", async () => {
 		// Worktrees stand on a branch of their own, so there is one to bring back.
 		await pl.api("/settings/run-workspace", {
@@ -517,16 +552,7 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		await followUp(t.id);
 		expect((await row(t.id)).endReason).toBe("folder_gone");
 
-		// A location nobody set up here stands in for a drive that is not plugged in.
-		const away = (dir: string) => dir.replace(drive, join(pl.workspace, "unplugged-drive"));
-		const prisma = await pl.prisma();
-		const saved = await row(t.id);
-		const moved = (json: string | null) =>
-			JSON.stringify(JSON.parse(json as string), (_k, v) => (typeof v === "string" ? away(v) : v));
-		await prisma.investigation.update({
-			where: { id: t.id },
-			data: { workspace: moved(saved.workspace), keptWorktrees: moved(saved.keptWorktrees) },
-		});
+		const away = await unplug(t.id, drive);
 		const read = await pl.api<ThreadRoots>(`/threads/${t.id}/roots`);
 		expect({ gone: read.gone, unreachable: read.unreachable }).toEqual({
 			gone: [],

@@ -2050,10 +2050,17 @@ export class DispatchService
 	}
 
 	/** A turn put back as completed is Blocked again if a folder it was to make is still missing. */
-	private async noteMissingWorktrees(id: string): Promise<void> {
-		await worktreeRefusal(this.prisma, id).catch((e) =>
-			this.logger.warn(`Could not look for the thread's worktrees: ${e}`),
-		);
+	private async noteMissingWorktrees(
+		id: string,
+		recovering = false,
+	): Promise<void> {
+		try {
+			const refusal = await worktreeRefusal(this.prisma, id);
+			if (recovering && refusal && !refusal.gone)
+				await worktreePorts(this.prisma).worktreeGone(id, refusal.message);
+		} catch (e) {
+			this.logger.warn(`Could not look for the thread's worktrees: ${e}`);
+		}
 	}
 
 	/** The checkouts the thread borrowed (#1024): from its workspace, else its first turn's leases. */
@@ -3784,7 +3791,7 @@ export class DispatchService
 			{ stopped: true },
 		);
 		if (!applied) return true;
-		if (resume.recreate) await this.noteMissingWorktrees(investigationId);
+		if (resume.recreate) await this.noteMissingWorktrees(investigationId, true);
 		// The conversation line is best-effort; the standing is written first (#804 OBJ-031).
 		try {
 			const seq =
