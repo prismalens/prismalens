@@ -1277,13 +1277,17 @@ export class AcpSession {
 	 * serves; null when it refused or offers no way to select one.
 	 */
 	async setModel(model: string): Promise<string | null> {
+		if (
+			this.modelVia === "legacy" &&
+			!this.legacy?.available.some((m) => m.id === model)
+		)
+			return null;
 		if (this.servedModel === model && this.modelVia) return model;
 		if (this.modelVia === "config" && this.modelOptionId) {
 			const took = await this.setConfigOption(this.modelOptionId, model);
 			return typeof took === "string" ? took : null;
 		}
 		if (this.modelVia !== "legacy" || !this.currentSessionId) return null;
-		if (!this.legacy?.available.some((m) => m.id === model)) return null;
 		const ok = await this.request(
 			"session/set_model",
 			{ sessionId: this.currentSessionId, modelId: model },

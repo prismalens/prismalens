@@ -157,7 +157,7 @@ export function agentCurrentModel(h: HarnessStatus): NamedModel | null {
 	const raw = h.envModel?.model || h.checked?.servedModel || null;
 	if (!raw) return null;
 	if (!isFoldedId(h, raw)) return { id: raw, name: modelName(h, raw) ?? raw };
-	const said = h.models.entries.find((e) => e.id === raw)?.description;
+	const said = choosableModels(h.models).find((e) => e.id === raw)?.description;
 	const name = said ? modelName(h, said) : null;
 	if (!name) return null;
 	const listed = h.models.entries.find(
@@ -211,7 +211,9 @@ export function agentModelLabel(
 		agent: effective.label,
 		model:
 			defaultModel(effective, model)?.name ??
-			(needsModelList(effective) ? null : firstModel(effective)?.name) ??
+			(needsModelList(effective) || effective.models.state === "stale"
+				? null
+				: firstModel(effective)?.name) ??
 			"its default model",
 	};
 }

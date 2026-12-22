@@ -296,6 +296,20 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(wire).not.toContain("session/prompt");
 	});
 
+	it("refuses the legacy model the agent serves when its own list does not offer it", async () => {
+		const legacy = JSON.stringify({ currentModelId: "test/old", availableModels: [{ modelId: "test/new" }] });
+		const { events, runDir } = await collect("ok", {
+			model: "test/old",
+			modelSource: "operator",
+			env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_LEGACY_MODELS: legacy },
+		});
+		expect(events.at(-1)).toMatchObject({
+			kind: "error",
+			message: "OpenCode would not switch to test/old; it offered test/new",
+		});
+		expect(readFileSync(join(runDir, "transcript.jsonl"), "utf8")).not.toContain("session/prompt");
+	});
+
 	it("opens on the legacy model it switched to when an effort is set after it", async () => {
 		const legacy = JSON.stringify({
 			currentModelId: "test/served",
