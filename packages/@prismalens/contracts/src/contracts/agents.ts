@@ -85,7 +85,7 @@ const maintenance = (action: "rollback" | "repair" | "remove") =>
 
 export const agentsContract = {
 	instances: {
-		/** Deletes an added login's row, sign-in and history; refused while a run, schedule or live session uses it. */
+		/** Deletes an added login's row, sign-in and history; refused while a run, queued follow-up, schedule or live session uses it. */
 		remove: oc
 			.route({
 				method: "POST",

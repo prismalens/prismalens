@@ -742,6 +742,8 @@ export class HarnessService implements OnApplicationBootstrap {
 	private cacheEpoch = 0;
 	/** Per instance key, the last probe start number handed out (#1171). */
 	private readonly started = new Map<string, number>();
+	/** Removed logins: a check already running for one never publishes. Ids are never reused. */
+	private readonly removed = new Set<string>();
 	/** HARNESS_CHECKS writes, one at a time; each writes the maps as they are then. */
 	private persisting: Promise<void> = Promise.resolve();
 	private settingsWrites: Promise<void> = Promise.resolve();
@@ -1331,7 +1333,8 @@ export class HarnessService implements OnApplicationBootstrap {
 			}),
 			guard: {
 				key,
-				current: () => this.runtimeKey(inst),
+				current: () =>
+					this.removed.has(inst.key) ? null : this.runtimeKey(inst),
 			},
 		};
 	}
@@ -2229,11 +2232,13 @@ export class HarnessService implements OnApplicationBootstrap {
 		);
 	}
 
-	/** Removes an added login and drops its kept check, so nothing answers for it afterwards. */
+	/** Removes an added login and drops its kept check, saved one included, so nothing answers for it afterwards. */
 	async removeInstance(id: string): Promise<void> {
 		await this.instances.remove(id);
-		this.models.forget(id);
-		this.inFlight.delete(id);
+		this.removed.add(id);
+		this.models.drop(id);
+		this.dropInFlight(id);
+		await this.persistChecks();
 	}
 
 	private isChecking(key: string): boolean {

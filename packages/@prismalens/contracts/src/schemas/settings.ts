@@ -720,7 +720,7 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		note: z.string().nullable().optional(),
 		/** Why it cannot run on the version last checked; null when it can. */
 		versionRefusal: z.string().nullable().optional(),
-		/** The vendor keychain entry that may hold its token on this computer; removing the login leaves it. */
+		/** The start of the vendor keychain entry name that may hold its token on this computer; removing the login leaves it. */
 		keychain: z.string().nullable().optional(),
 	}),
 );

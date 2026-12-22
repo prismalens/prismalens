@@ -37,7 +37,7 @@ const work: AgentInstance = {
 	checked: null,
 };
 const KEYCHAIN_SENTENCE =
-	"Its token may also be in your keychain as “Claude Code-credentials”. PrismaLens leaves that entry; remove it there if you want it gone.";
+	"Its token may also be in your keychain, in an entry whose name starts with “Claude Code-credentials”. PrismaLens leaves that entry; remove it there if you want it gone.";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -102,18 +102,18 @@ describe("removing an added agent login", () => {
 		expect(byId("agent-instance-remove-confirm-clwork")).toBeNull();
 	});
 
-	it("asks 'Remove Work?' and names the folder without its trailing /home, with a Delete button and no keychain line", async () => {
+	it("asks 'Remove Work?' and names the folder without its trailing /home, with a Remove button and no keychain line", async () => {
 		await draw([work]);
 		await click("agent-instance-remove-clwork");
 
 		const dialog = must("agent-instance-remove-confirm-clwork");
 		expect(dialog.querySelector("h2")?.textContent).toBe("Remove Work?");
 		expect(dialog.textContent).toBe(
-			"Remove Work?Delete its sign-in and history (/instances/clwork)?CancelDelete",
+			"Remove Work?Delete its sign-in and history (/instances/clwork)?CancelRemove",
 		);
 		expect(dialog.textContent).not.toContain("keychain");
 		expect(must("agent-instance-remove-confirm-clwork-ok").textContent).toBe(
-			"Delete",
+			"Remove",
 		);
 		expect(
 			must("agent-instance-remove-confirm-clwork-cancel").textContent,
@@ -138,7 +138,7 @@ describe("removing an added agent login", () => {
 		);
 	});
 
-	it("sends the instance id on Delete and closes the dialog", async () => {
+	it("sends the instance id on Remove and closes the dialog", async () => {
 		await draw([work]);
 		await click("agent-instance-remove-clwork");
 		await click("agent-instance-remove-confirm-clwork-ok");

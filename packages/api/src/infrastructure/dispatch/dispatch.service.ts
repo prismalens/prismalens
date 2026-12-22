@@ -73,6 +73,7 @@ import {
 	type OutgoingMessage,
 	reapLiveHarnesses,
 } from "@prismalens/engine";
+import { missingInstance } from "../../core/harness/agent-instance.service.js";
 import { AgentSetupService } from "../../core/harness/agent-setup.service.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { RepoSourceService } from "../../core/harness/repo-source.service.js";
@@ -1919,6 +1920,8 @@ export class DispatchService
 		await this.store.waitForFinish(id);
 		const admitted = await this.prisma
 			.$transaction(async (tx) => {
+				const gone = await missingInstance(tx, plan.agentInstance);
+				if (gone) throw new FollowUpRefused(gone);
 				const other = sharesAdmission(row)
 					? await tx.investigation.findFirst({
 							where: {
@@ -2831,8 +2834,17 @@ export class DispatchService
 					repositoryId: true,
 					incidentId: true,
 					scheduleId: true,
+					agentInstance: true,
 				},
 			});
+			const to = data.resume?.to;
+			const gone = await missingInstance(
+				tx,
+				to?.harness || to?.agentInstance
+					? to.agentInstance
+					: own?.agentInstance,
+			);
+			if (gone) throw new FollowUpRefused(gone);
 			if (own?.repositoryId && (await folderBusy(tx, own.repositoryId, id)))
 				throw new FollowUpRefused(FOLDER_BUSY);
 			// A cut on an ended row admits like a new message: one live run per incident or schedule.

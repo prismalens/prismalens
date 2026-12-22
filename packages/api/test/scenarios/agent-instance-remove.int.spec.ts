@@ -2,11 +2,25 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
 
 vi.setConfig({ testTimeout: 30_000 });
+
+/** The one folder whose delete fails, as a file held open does on Windows. */
+const held = vi.hoisted(() => ({ folder: null as string | null }));
+vi.mock("@prismalens/config/held-files", async (original) => {
+	const real = await original<typeof import("@prismalens/config/held-files")>();
+	return {
+		...real,
+		rmSync: (...args: Parameters<typeof real.rmSync>) => {
+			if (held.folder !== null && resolve(String(args[0])) === held.folder) throw new Error("EPERM: held open");
+			return real.rmSync(...args);
+		},
+	};
+});
 const pl = new ScenarioApp();
 beforeAll(async () => { await pl.boot({ pauseDispatch: true }); }, 60_000);
 afterAll(async () => { await pl.dispose(); });
@@ -137,7 +151,7 @@ it("a retry with the row gone deletes the folder a failed delete left behind", a
 });
 
 it("a run starting at the same moment as a remove leaves one winner and no live run naming a missing login", async () => {
-	const outcomes: string[] = [];
+	const seen: { outcome: string; rowThere: boolean; live: number }[] = [];
 	for (let i = 0; i < 6; i++) {
 		const a = await login(`Race ${i}`);
 		const [start, gone_] = await Promise.all([
@@ -145,13 +159,73 @@ it("a run starting at the same moment as a remove leaves one winner and no live 
 			remove(a.id),
 		]);
 		const prisma = await pl.prisma();
-		const rowThere = (await listed()).includes(a.id);
-		const live = await prisma.investigation.count({ where: { agentInstance: a.id, status: { in: ["pending", "running"] } } });
-		outcomes.push(`${start.status}/${gone_.status}`);
-		// Either the thread started and the remove was refused, or the remove won and the start was refused.
-		expect(["200/409", "412/200"]).toContain(`${start.status}/${gone_.status}`);
-		expect({ rowThere, live: live > 0 }).not.toEqual({ rowThere: false, live: true });
-		expect(rowThere).toBe(gone_.status === 409);
+		seen.push({
+			outcome: `${start.status}/${gone_.status}`,
+			rowThere: (await listed()).includes(a.id),
+			live: await prisma.investigation.count({ where: { agentInstance: a.id, status: { in: ["pending", "running"] } } }),
+		});
 	}
-	expect(outcomes).toHaveLength(6);
+	// Either the thread started and the remove was refused, or the remove won and the start was refused.
+	const allowed = [
+		{ outcome: "200/409", rowThere: true, live: 1 },
+		{ outcome: "412/200", rowThere: false, live: 0 },
+	];
+	expect(seen).toHaveLength(6);
+	expect(seen.filter((s) => !allowed.some((a) => isDeepStrictEqual(a, s)))).toEqual([]);
+});
+
+it("keeps the login while its folder cannot be deleted, and removes both once it can", async () => {
+	const a = await login("Held open");
+	held.folder = resolve(a.folder);
+	const refused = await remove(a.id);
+	const after = { status: refused.status, body: await refused.json(), listed: (await listed()).includes(a.id), file: existsSync(join(a.home, "sign-in")) };
+	held.folder = null;
+	expect(after).toMatchObject({
+		status: 400,
+		body: {
+			code: "BAD_REQUEST",
+			message: `Its folder ${a.folder} could not be deleted (EPERM: held open), so the login is kept. Close anything using it, then remove it again.`,
+		},
+		listed: true,
+		file: true,
+	});
+
+	expect((await remove(a.id)).status).toBe(200);
+	expect(await listed()).not.toContain(a.id);
+	expect(existsSync(a.folder)).toBe(false);
+});
+
+/** An accepted follow-up: the thread row still names `from`, its job payload switches to `to`. */
+async function followUp(title: string, from: string, to: string, status: string) {
+	const t = await thread(title, from, status === "succeeded" ? "completed" : status);
+	const prisma = await pl.prisma();
+	await prisma.job.create({
+		data: {
+			investigationId: t.id,
+			status,
+			payload: JSON.stringify({
+				incidentId: null,
+				threadId: t.id,
+				resume: { text: "carry on", mode: "queue", kind: "chat", restore: { status: "completed", completedAt: null, error: null }, to: { harness: "claude-code", agentInstance: to } },
+			}),
+		},
+	});
+}
+
+it.each(["pending", "running"])("refuses while a %s follow-up job switches a thread to the login", async (status) => {
+	const from = await login(`From ${status}`);
+	const to = await login(`To ${status}`);
+	await followUp(`Switching ${status}`, from.id, to.id, status);
+	const response = await remove(to.id);
+	expect(response.status).toBe(409);
+	expect(await response.json()).toMatchObject({ code: "CONFLICT", message: inUse(`To ${status}`, `run “Switching ${status}”`) });
+	expect(await listed()).toContain(to.id);
+	expect(existsSync(join(to.home, "sign-in"))).toBe(true);
+});
+
+it("does not count a finished follow-up job that switched to the login", async () => {
+	const from = await login("From done");
+	const to = await login("To done");
+	await followUp("Switched", from.id, to.id, "succeeded");
+	expect((await remove(to.id)).status).toBe(200);
 });

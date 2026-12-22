@@ -644,10 +644,10 @@ const USES: Use[] = [
 				harnesses: [harness()],
 				instances: [
 					{
-						id: "clwork",
+						id: "cwork00000000000000000001",
 						harness: "claude-code",
 						label: "Work",
-						home: "/instances/clwork/home",
+						home: "/instances/cwork00000000000000000001/home",
 						localDefault: { permission: null },
 						endpoint: null,
 						createdAt: "2026-01-01T00:00:00Z",
@@ -658,7 +658,7 @@ const USES: Use[] = [
 			},
 		},
 		route: "agents.instances.remove",
-		sends: { id: "clwork" },
+		sends: { id: "cwork00000000000000000001" },
 		opener: () => buttonNamed("Remove"),
 	},
 	{

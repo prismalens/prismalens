@@ -210,14 +210,14 @@ function InstanceRow({ instance: i }: { instance: AgentInstance }) {
 							)?
 							{i.keychain && (
 								<span className="block">
-									Its token may also be in your keychain as “{i.keychain}”.
-									PrismaLens leaves that entry; remove it there if you want it
-									gone.
+									Its token may also be in your keychain, in an entry whose name
+									starts with “{i.keychain}”. PrismaLens leaves that entry;
+									remove it there if you want it gone.
 								</span>
 							)}
 						</>
 					}
-					confirmLabel="Delete"
+					confirmLabel="Remove"
 					onConfirm={async () => {
 						const outcome = await dispatchAction("agent.removeInstance", ctx);
 						if (outcome?.status === "failed") throw outcome.error;
