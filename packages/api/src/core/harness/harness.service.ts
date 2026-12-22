@@ -1467,7 +1467,7 @@ export class HarnessService implements OnApplicationBootstrap {
 		});
 
 	/**
-	 * A run's level where the request named none (#673 w21): an alert-started
+	 * A run's level where the request named none (#673 w21): an unattended
 	 * run Auto (#818); any other run Settings, then the agent's own default, then PrismaLens's.
 	 */
 	async effectiveChoice(

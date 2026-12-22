@@ -15,9 +15,6 @@ import { eventShape, NON_AGENT_BRANCHES } from "./step-text.js";
 
 /** Which list a write to each Prisma model changes; models not listed change none. */
 const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
-	Incident: "incidents",
-	TimelineEntry: "incidents",
-	Alert: "alerts",
 	Investigation: "investigations",
 	InvestigationEvent: "threads",
 	PullRequest: "threads",
@@ -26,8 +23,6 @@ const TOPIC_BY_MODEL: Readonly<Record<string, LiveTopic>> = {
 	ProjectMember: "projects",
 	Schedule: "schedules",
 	ScheduleTick: "schedules",
-	// A ticked Do now step is shared across browsers (study-v3 §3.2).
-	Recommendation: "incidents",
 };
 
 /** An agent's events come fast; the thread list re-reads for them at most once per slower window. */

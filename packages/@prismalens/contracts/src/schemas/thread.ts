@@ -8,12 +8,7 @@
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
 import { AskKindSchema, PendingAskSchema } from "./asks.js";
-import {
-	CoerceDateSchema,
-	DateStringSchema,
-	IncidentStatusSchema,
-	SeveritySchema,
-} from "./common.js";
+import { CoerceDateSchema, DateStringSchema } from "./common.js";
 import {
 	MAX_QUOTES_PER_MESSAGE,
 	MessageContextShape,
@@ -211,18 +206,6 @@ export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadFeedQuery = z.infer<typeof ThreadFeedQuerySchema>;
 
-export const ThreadIncidentChipSchema = /* @__PURE__ */ lazySchema(() =>
-	z.object({
-		id: z.string().uuid(),
-		number: z.number().int(),
-		title: z.string(),
-		severity: SeveritySchema,
-		status: IncidentStatusSchema,
-		/** Alerts grouped into the incident, for the row's alert badge (#1020). */
-		alertCount: z.number().int().nonnegative().optional(),
-	}),
-);
-
 /** A row: the run, its context names, and the plain-text line under its title. */
 /**
  * Automatic PR updates and cron fires held (#1024 surface F): `loop_guard` clears when the
@@ -319,11 +302,10 @@ export const ThreadRowSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type ThreadRow = z.infer<typeof ThreadRowSchema>;
 
-/** One thread, or every listed thread of one incident, which page as one. */
+/** One thread, which pages as one unit. */
 export const ThreadUnitSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		section: ThreadSectionSchema,
-		incident: ThreadIncidentChipSchema.nullable(),
 		threads: z.array(ThreadRowSchema).min(1),
 	}),
 );

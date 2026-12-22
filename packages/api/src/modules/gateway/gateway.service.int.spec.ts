@@ -299,7 +299,7 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 	it("Given no ask dock to answer them, Then neither ask tool is offered to any run (#1024 spec B)", async () => {
 		const g = gateway();
 		for (const agent of ["opencode", "claude-code", undefined]) {
-			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", attended: true, ...(agent ? { agent } : {}) });
+			const lease = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, ...(agent ? { agent } : {}) });
 			expect(lease?.tools).not.toContain("pl_ask_user");
 			expect(lease?.tools).not.toContain("pl_secret_request");
 		}
@@ -307,15 +307,15 @@ describe("gateway tools (#848 ruling 2026-10-24)", () => {
 
 	it("Given a run nobody can answer, Then neither ask tool is offered; Given Claude Code or Codex, Then pl_ask_user is left to their own question tool (#1024 spec B)", async () => {
 		const g = gateway();
-		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "incident", attended: false, dock: true });
+		const alone = await g.lease(RUN_A, NAME, undefined, undefined, { subject: "project", attended: false, dock: true });
 		expect(alone?.tools).not.toContain("pl_ask_user");
 		expect(alone?.tools).not.toContain("pl_secret_request");
 		for (const agent of ["claude-code", "codex"]) {
-			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "incident", attended: true, agent, dock: true });
+			const own = await g.lease(RUN_A, NAME, agent, undefined, { subject: "project", attended: true, agent, dock: true });
 			expect(own?.tools).not.toContain("pl_ask_user");
 			expect(own?.tools).toContain("pl_secret_request");
 		}
-		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "incident", attended: true, agent: "opencode", dock: true });
+		const open = await g.lease(RUN_A, NAME, "opencode", undefined, { subject: "project", attended: true, agent: "opencode", dock: true });
 		expect(open?.tools).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
 		// Asking is never a card of its own, and never found by search.
 		expect(open?.autoAllow).toEqual(expect.arrayContaining(["pl_ask_user", "pl_secret_request"]));
@@ -544,18 +544,12 @@ describe("pl_artifact_publish (#871)", () => {
 
 describe("read tools for the coding agent (#848)", () => {
 	const NOW = new Date("2026-10-25T09:00:00Z");
-	/** An alert's or a schedule's turn limit at its default (#1334). */
+	/** A schedule's turn limit at its default (#1334). */
 	const UNATTENDED_LIMIT_MS = 15 * 60_000;
 	const FINISHED = "33333333-3333-4333-8333-333333333333";
 	const LIVE = "44444444-4444-4444-8444-444444444444";
 	const ON_SERVICE = "55555555-5555-4555-8555-555555555555";
 	const UNRELATED = "66666666-6666-4666-8666-666666666666";
-	const incident = {
-		id: "inc-1",
-		number: 12,
-		triggeredAt: new Date("2026-10-24T09:00:00Z"),
-		serviceId: "svc-1",
-	};
 	const SUMMARY = "checkout ran out of connections";
 	const thread = (id: string, over: Record<string, unknown> = {}) => ({
 		id,
@@ -567,7 +561,7 @@ describe("read tools for the coding agent (#848)", () => {
 		model: "opus",
 		summary: SUMMARY,
 		error: null,
-		incident: { id: "inc-1", number: 12, serviceId: "svc-1" },
+		repositoryId: "repo-1",
 		...over,
 	});
 	const runRow = (over: Record<string, unknown> = {}) => ({
@@ -596,7 +590,6 @@ describe("read tools for the coding agent (#848)", () => {
 				},
 			],
 		}),
-		incident,
 		...over,
 	});
 	const rows: Record<string, unknown> = {
@@ -607,10 +600,10 @@ describe("read tools for the coding agent (#848)", () => {
 			summary: null,
 		}),
 		[ON_SERVICE]: thread(ON_SERVICE, {
-			incident: { id: "inc-7", number: 7, serviceId: "svc-2" },
+			repositoryId: "repo-7",
 		}),
 		[UNRELATED]: thread(UNRELATED, {
-			incident: { id: "inc-9", number: 9, serviceId: "svc-9" },
+			repositoryId: "repo-9",
 		}),
 	};
 	type AttachmentRow = {
@@ -760,7 +753,7 @@ describe("read tools for the coding agent (#848)", () => {
 	});
 
 	describe("pl_thread_list", () => {
-		it("lists the incident's other threads, newest first, with what a thread needs to be picked and the link to message it by (2cc93e1ad)", async () => {
+		it("lists the project's other threads, newest first, with what a thread needs to be picked and the link to message it by (2cc93e1ad)", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_list");
 			expect(out.isError).toBe(false);
@@ -789,15 +782,15 @@ describe("read tools for the coding agent (#848)", () => {
 			]);
 			expect(m.investigation.findMany).toHaveBeenCalledWith(
 				expect.objectContaining({
-					where: { id: { not: RUN_A }, incidentId: "inc-1" },
+					where: { id: { not: RUN_A }, repositoryId: "repo-1" },
 					orderBy: { createdAt: "desc" },
 					take: 10,
 				}),
 			);
 		});
 
-		it("with no incident and no project is not_found", async () => {
-			const out = await use(mocks({ run: { incident: null } }), "pl_thread_list");
+		it("with no project is not_found", async () => {
+			const out = await use(mocks({ run: { repositoryId: null } }), "pl_thread_list");
 			expect(out.value).toEqual(failure("not_found"));
 		});
 
@@ -830,13 +823,13 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
-		it("refuses a thread on another incident, even one that named the same service", async () => {
+		it("refuses a thread on another project", async () => {
 			const out = await use(mocks(), "pl_thread_read", { threadId: ON_SERVICE });
 			expect(out.isError).toBe(true);
 			expect(out.value).toEqual(failure("not_found"));
 		});
 
-		it("refuses a thread on an unrelated incident, and reads nothing of it", async () => {
+		it("refuses a thread on an unrelated project, and reads nothing of it", async () => {
 			const m = mocks();
 			const out = await use(m, "pl_thread_read", { threadId: UNRELATED });
 			expect(out.isError).toBe(true);
@@ -844,13 +837,13 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(m.investigationEvent.findMany).not.toHaveBeenCalled();
 		});
 
-		it("a thread with no incident, a scheduled check's (#984), is not_found", async () => {
+		it("a thread with no project, a scheduled check's (#984), is not_found", async () => {
 			const m = mocks();
 			m.investigation.findUnique.mockImplementation(
 				async ({ where }: { where: { id: string } }) =>
 					where.id === RUN_A
 						? runRow()
-						: thread("scheduled", { incident: null }),
+						: thread("scheduled", { repositoryId: null }),
 			);
 			const out = await use(m, "pl_thread_read", { threadId: "scheduled" });
 			expect(out.value).toEqual(failure("not_found"));
@@ -1016,8 +1009,8 @@ describe("read tools for the coding agent (#848)", () => {
 			expect(out.value).toEqual({ attachments: [] });
 		});
 
-		it("a run with no incident lists its own files, whatever its subject (#1024)", async () => {
-			const m = mocks({ run: { incident: null, serviceId: null, repositoryId: null } });
+		it("a run with no project lists its own files, whatever its subject (#1024)", async () => {
+			const m = mocks({ run: { serviceId: null, repositoryId: null } });
 			const out = await use(m, "pl_attachments_list");
 			expect(out.isError).toBe(false);
 			expect(out.value.attachments).toMatchObject([{ id: "att-1" }, { id: "att-2" }, { id: "att-big" }]);
@@ -1092,7 +1085,7 @@ describe("read tools for the coding agent (#848)", () => {
 		});
 
 		it("a thread with no subject reads its own file, and no other run's (#1024)", async () => {
-			const none = { incident: null, serviceId: null, repositoryId: null };
+			const none = { serviceId: null, repositoryId: null };
 			const own = await use(mocks({ run: none }), "pl_attachment_read", { id: "att-1" });
 			expect(own.isError).toBe(false);
 			expect(own.value.text).toBe("ERROR pool exhausted\n");

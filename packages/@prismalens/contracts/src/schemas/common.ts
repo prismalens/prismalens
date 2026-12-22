@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { ALERT_STATUSES, SEVERITIES } from "./common-values.js";
+import { SEVERITIES } from "./common-values.js";
 
 // =============================================================================
 // ENUMS - Mirroring Prisma schema enums
@@ -71,21 +71,6 @@ export const DependencyCriticalitySchema = /* @__PURE__ */ lazySchema(() =>
 // Alerts & Incidents
 export const SeveritySchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(SEVERITIES),
-);
-
-export const AlertStatusSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(ALERT_STATUSES),
-);
-
-export const IncidentStatusSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum([
-		"triggered",
-		"investigating",
-		"identified",
-		"monitoring",
-		"resolved",
-		"closed",
-	]),
 );
 
 export const PrioritySchema = /* @__PURE__ */ lazySchema(() =>
@@ -154,29 +139,6 @@ export const EffortEstimateSchema = /* @__PURE__ */ lazySchema(() =>
 
 export const RecommendationStatusSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(["pending", "in_progress", "completed", "rejected", "deferred"]),
-);
-
-// Timeline
-export const TimelineEntryTypeSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum([
-		"incident_created",
-		"alert_added",
-		"alert_removed",
-		"status_changed",
-		"severity_changed",
-		"assigned",
-		"investigation_started",
-		"investigation_completed",
-		"recommendation_added",
-		"recommendation_completed",
-		"comment",
-		"postmortem_created",
-		"custom",
-	]),
-);
-
-export const TimelineSourceSchema = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["system", "user", "ai_worker"]),
 );
 
 // Settings
@@ -296,8 +258,6 @@ export type ServiceTier = z.infer<typeof ServiceTierSchema>;
 export type DependencyType = z.infer<typeof DependencyTypeSchema>;
 export type DependencyCriticality = z.infer<typeof DependencyCriticalitySchema>;
 export type Severity = z.infer<typeof SeveritySchema>;
-export type AlertStatus = z.infer<typeof AlertStatusSchema>;
-export type IncidentStatus = z.infer<typeof IncidentStatusSchema>;
 export type Priority = z.infer<typeof PrioritySchema>;
 export type WorkflowStatus = z.infer<typeof WorkflowStatusSchema>;
 export type RootCauseCategory = z.infer<typeof RootCauseCategorySchema>;
@@ -315,8 +275,6 @@ export type RecommendationCategory = z.infer<
 export type Urgency = z.infer<typeof UrgencySchema>;
 export type EffortEstimate = z.infer<typeof EffortEstimateSchema>;
 export type RecommendationStatus = z.infer<typeof RecommendationStatusSchema>;
-export type TimelineEntryType = z.infer<typeof TimelineEntryTypeSchema>;
-export type TimelineSource = z.infer<typeof TimelineSourceSchema>;
 export type SettingType = z.infer<typeof SettingTypeSchema>;
 export type SettingCategory = z.infer<typeof SettingCategorySchema>;
 export type ConnectionStatus = z.infer<typeof ConnectionStatusSchema>;

@@ -329,20 +329,6 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect(starts).toHaveLength(1);
 	});
 
-	it("Given an incident's thread, Then its child has no subject, never the incident", async () => {
-		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		const incident = await prisma.incident.create({
-			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high" },
-		});
-		const root = await thread({ incidentId: incident.id, kind: "report" });
-		const v = value(await start(root.id));
-		expect(starts[0]?.input.subject).toEqual({ kind: "none" });
-		const child = await prisma.investigation.findUniqueOrThrow({ where: { id: v.id as string } });
-		expect(child.incidentId).toBeNull();
-		await prisma.investigation.deleteMany({ where: { incidentId: incident.id } });
-		await prisma.incident.delete({ where: { id: incident.id } });
-	});
-
 	it("Given a wider access than the parent's, Then the child is clamped to the parent's and told so", async () => {
 		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
 		const root = await thread({ accessLevel: "auto-edits" });
@@ -788,9 +774,8 @@ describe("start and stop edges (#1101 cat 10)", () => {
 	const fails = (o: ToolOutcome) => (isFailure(o) ? o.failure : null);
 
 	it("links each kind of thread where the app shows it, and rings each status", () => {
-		expect(threadLink({ id: "t", incidentId: "i", scheduleId: null })).toBe("/threads/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: "s" })).toBe("/schedules/s/runs/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: null })).toBe("/threads/t");
+		expect(threadLink({ id: "t", scheduleId: "s" })).toBe("/schedules/s/runs/t");
+		expect(threadLink({ id: "t", scheduleId: null })).toBe("/threads/t");
 		expect(["pending", "running", "completed", "failed", "cancelled"].map((status) => nodeState({ status }))).toEqual([
 			"queued",
 			"running",

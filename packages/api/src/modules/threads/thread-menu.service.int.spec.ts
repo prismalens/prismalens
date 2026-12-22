@@ -155,35 +155,6 @@ describe("ThreadMenuService fork", () => {
 		});
 	});
 
-	it("forks a thread linked to an incident like any other, pointing back to it", async () => {
-		const prisma = await pl.prisma();
-		const incident = await prisma.incident.create({
-			data: { number: 9999, title: "incident title" },
-		});
-		const parentId = await createThread("incident-parent", "completed", {
-			incidentId: incident.id,
-		});
-		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
-		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
-		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
-			investigationId: "fork-incident-1",
-			jobId: "job-incident-1",
-			queued: true,
-		});
-		await expect(
-			menuService.fork(parentId, "fork", "carry on"),
-		).resolves.toEqual({
-			investigationId: "fork-incident-1",
-			jobId: "job-incident-1",
-			queued: true,
-		});
-		expect(startSpy).toHaveBeenCalledTimes(1);
-		expect(startSpy.mock.calls[0]![1]).toMatchObject({
-			parentId,
-			role: "fork",
-		});
-	});
-
 	it("forks a project thread preserving repository, quotes, access level, harness, model, and effort", async () => {
 		const prisma = await pl.prisma();
 		const repo = await prisma.repository.create({

@@ -28,7 +28,7 @@ export async function owePush(tx: OutboxWriter, owed: OwedPush): Promise<void> {
 	});
 }
 
-/** The push an appended event owes: an ask now waiting, or one an alert-started run refused. */
+/** The push an appended event owes: an ask now waiting, or one an unattended run refused. */
 export function pushOwedBy(
 	investigationId: string,
 	event: CanonicalEvent,

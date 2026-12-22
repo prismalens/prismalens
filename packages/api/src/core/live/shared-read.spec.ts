@@ -57,7 +57,7 @@ describe("sharedRead (#1181)", () => {
 			expect(run).toHaveBeenCalledTimes(2);
 
 			// Miss after liveChanges.noteTopic
-			liveChanges.noteTopic("alerts");
+			liveChanges.noteTopic("schedules");
 			await sharedRead("route-miss", { id: "3" }, run);
 			expect(run).toHaveBeenCalledTimes(3);
 		} finally {
@@ -148,7 +148,7 @@ describe("sharedRead (#1181)", () => {
 			const p1 = sharedRead("route-version-bump", { id: "vb" }, run1);
 			expect(run1).toHaveBeenCalledTimes(1);
 
-			liveChanges.noteTopic("alerts");
+			liveChanges.noteTopic("schedules");
 
 			const run2 = vi.fn().mockResolvedValue("bumped-data");
 			const p2 = await sharedRead("route-version-bump", { id: "vb" }, run2);

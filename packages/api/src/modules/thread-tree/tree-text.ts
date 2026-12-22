@@ -14,10 +14,8 @@ export const NOT_AGENT_STARTED = ["fork", SIDE_QUESTION];
 /** The thread's path in the app: what an agent shows the user, never an id alone. */
 export function threadLink(row: {
 	id: string;
-	incidentId: string | null;
 	scheduleId: string | null;
 }): string {
-	if (row.incidentId) return `/threads/${row.id}`;
 	if (row.scheduleId) return `/schedules/${row.scheduleId}/runs/${row.id}`;
 	return `/threads/${row.id}`;
 }
@@ -35,7 +33,6 @@ export async function treeMessageText(
 		select: {
 			id: true,
 			title: true,
-			incidentId: true,
 			scheduleId: true,
 			parentId: true,
 			role: true,

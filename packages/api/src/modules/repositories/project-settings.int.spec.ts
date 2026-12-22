@@ -288,22 +288,20 @@ describe("project settings", () => {
 		const appRoot = folder("app-root");
 		const ownRoot = folder("own-root");
 		const id = await project(folder("p"), true);
-		const bind = async (runId: string, projectId: string | null, incidentId: string | null = "inc1") => {
-			const b = await bindRun(runId, { incidentId, projectId, project: "My Proj" });
+		const bind = async (runId: string, projectId: string | null) => {
+			const b = await bindRun(runId, { projectId, project: "My Proj" });
 			unbindRun(runId);
 			return [b.root, b.branch];
 		};
 
 		await appSettings({ location: appRoot });
-		expect(await bind("r1", null)).toEqual([appRoot, "pl/inc1-r1"]);
-		expect(await bind("r2", id)).toEqual([appRoot, "pl/inc1-r2"]);
-		expect(await bind("r3", id, null)).toEqual([appRoot, "pl/my-proj-r3"]);
+		expect(await bind("r1", null)).toEqual([appRoot, "pl/my-proj-r1"]);
+		expect(await bind("r2", id)).toEqual([appRoot, "pl/my-proj-r2"]);
 
 		await appSettings({ location: appRoot, branchPrefix: "app" });
 		await set(id, { location: ownRoot, branchPrefix: "team/sumit" });
-		expect(await bind("r4", id)).toEqual([ownRoot, "team/sumit/inc1-r4"]);
-		expect(await bind("r5", id, null)).toEqual([ownRoot, "team/sumit/my-proj-r5"]);
-		expect(await bind("r6", null)).toEqual([appRoot, "app/inc1-r6"]);
+		expect(await bind("r4", id)).toEqual([ownRoot, "team/sumit/my-proj-r4"]);
+		expect(await bind("r6", null)).toEqual([appRoot, "app/my-proj-r6"]);
 	});
 });
 
@@ -496,7 +494,7 @@ describe("repositories in a project's folder", () => {
 		expect(view.members.map((m) => [m.path, m.relative])).toEqual([[old, ""]]);
 
 		const runId = `loc${n}`;
-		await bindRun(runId, { incidentId: null, projectId: id, project: "app" });
+		await bindRun(runId, { projectId: id, project: "app" });
 		const dest = runWorktreeDir(runId);
 		await addRunWorktree(old, dest, git(old, "rev-parse", "HEAD"), runId);
 		unbindRun(runId);

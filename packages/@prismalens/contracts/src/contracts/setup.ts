@@ -6,10 +6,10 @@
  *
  * The on-ramp (#332). Three steps, in order:
  *
- *   ai_provider → code_location → first_incident → complete
+ *   ai_provider → code_location → complete
  *
  * The step a reload resumes on is DERIVED on the server from durable state
- * (a user row, a stored credential, a mapped checkout, an incident row) — the
+ * (a user row, a stored credential, a mapped checkout) — the
  * wizard stores no progress of its own. That is what makes the flow resumable
  * across a reload, a sign-in bounce, or a different browser without a
  * `SETUP_PROGRESS` row that can disagree with reality.
@@ -26,7 +26,7 @@ import { lazySchema } from "../lazy-schema.js";
 // =============================================================================
 
 export const SetupStepEnum = /* @__PURE__ */ lazySchema(() =>
-	z.enum(["ai_provider", "code_location", "first_incident", "complete"]),
+	z.enum(["ai_provider", "code_location", "complete"]),
 );
 
 const SetupStatusSchema = /* @__PURE__ */ lazySchema(() =>
@@ -36,8 +36,6 @@ const SetupStatusSchema = /* @__PURE__ */ lazySchema(() =>
 			aiProvider: z.boolean(),
 			/** At least one service has a repository linked. */
 			codeLocation: z.boolean(),
-			/** At least one incident exists — the thing there is to investigate. */
-			firstIncident: z.boolean(),
 		}),
 		/** The first incomplete step, or `complete` when none remain. */
 		currentStep: SetupStepEnum,
