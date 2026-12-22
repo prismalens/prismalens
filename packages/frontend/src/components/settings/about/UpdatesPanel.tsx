@@ -337,14 +337,14 @@ export function UpdateAvailable({
 			{installer ? (
 				<div className="flex flex-wrap items-center gap-3">
 					<Button
-						disabled={
-							!canInstall(about) || working || install.isPending || !latest
-						}
-						onClick={() =>
-							liveTurns > 0
-								? setChoosing(true)
-								: latest && install.mutate({ version: latest })
-						}
+						disabled={!canInstall(about) || !latest}
+						// Focusable while it works, so focus can come back here from the choice.
+						aria-disabled={working || install.isPending || undefined}
+						onClick={() => {
+							if (working || install.isPending) return;
+							if (liveTurns > 0) setChoosing(true);
+							else if (latest) install.mutate({ version: latest });
+						}}
 						data-testid="about-install"
 					>
 						{working && <Ring className="size-4" />}
