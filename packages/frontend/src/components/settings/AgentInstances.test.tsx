@@ -39,6 +39,10 @@ const work: AgentInstance = {
 const KEYCHAIN_SENTENCE =
 	"Its token may also be in your keychain as “Claude Code-credentials”. PrismaLens leaves that entry; remove it there if you want it gone.";
 
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
 let container: HTMLElement;
 let root: Root;
 
