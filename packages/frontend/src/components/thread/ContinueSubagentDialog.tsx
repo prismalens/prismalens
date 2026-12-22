@@ -28,6 +28,15 @@ export function ContinueSubagentDialog({
 	});
 	const navigate = useNavigate();
 	const [text, setText] = useState("");
+	// FormDialog admits one submit at a time and shows it pending.
+	const submit = async () => {
+		const { investigationId } = await start.mutateAsync({
+			id: runId,
+			sessionId,
+			text: text.trim(),
+		});
+		void navigate({ to: "/threads/$id", params: { id: investigationId } });
+	};
 	return (
 		<FormDialog
 			open
@@ -37,14 +46,7 @@ export function ContinueSubagentDialog({
 			submitLabel="Start thread"
 			submitDisabled={!text.trim()}
 			dirty={!!text.trim()}
-			onSubmit={async () => {
-				const { investigationId } = await start.mutateAsync({
-					id: runId,
-					sessionId,
-					text: text.trim(),
-				});
-				void navigate({ to: "/threads/$id", params: { id: investigationId } });
-			}}
+			onSubmit={submit}
 			testId="continue-subagent-dialog"
 		>
 			<Textarea
