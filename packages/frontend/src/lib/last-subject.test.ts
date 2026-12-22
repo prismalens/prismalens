@@ -64,6 +64,9 @@ describe("shortName", () => {
 		expect(shortName("acme/shop", named("acme/shop", "acme/api"))).toBe("shop");
 		expect(shortName("workbench", named("workbench"))).toBe("workbench");
 	});
+	it("keeps a name that ends in a slash whole", () => {
+		expect(shortName("work/", named("work/"))).toBe("work/");
+	});
 	it("keeps the owner when two projects share the last part", () => {
 		expect(shortName("acme/shop", named("acme/shop", "globex/shop"))).toBe(
 			"acme/shop",
