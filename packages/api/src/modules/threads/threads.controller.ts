@@ -339,6 +339,25 @@ export class ThreadsController {
 				},
 			),
 
+			createCron: implement(threadsContract.createCron).handler(() => {
+				throw new ORPCError("NOT_IMPLEMENTED");
+			}),
+			updateCron: implement(threadsContract.updateCron).handler(() => {
+				throw new ORPCError("NOT_IMPLEMENTED");
+			}),
+			runCron: implement(threadsContract.runCron).handler(() => {
+				throw new ORPCError("NOT_IMPLEMENTED");
+			}),
+			cronFires: implement(threadsContract.cronFires).handler(() => {
+				throw new ORPCError("NOT_IMPLEMENTED");
+			}),
+			scheduled: implement(threadsContract.scheduled).handler(() => {
+				throw new ORPCError("NOT_IMPLEMENTED");
+			}),
+			resumeScheduled: implement(threadsContract.resumeScheduled).handler(() => {
+				throw new ORPCError("NOT_IMPLEMENTED");
+			}),
+
 			// POST /threads/:id/title - The user names it; the agent never renames it after
 			rename: implement(threadsContract.rename).handler(({ input }) =>
 				this.threads.rename(input.id, input.title),
