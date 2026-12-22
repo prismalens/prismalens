@@ -12,7 +12,6 @@ export const threadRow = defineSurface({
 			"thread.rename",
 			"thread.nameAgain",
 			"thread.pin",
-			"thread.promote",
 			"-",
 			"thread.fork",
 			"thread.aside",
@@ -32,7 +31,6 @@ export const threadRow = defineSurface({
 			"thread.rename",
 			"thread.nameAgain",
 			"thread.pin",
-			"thread.promote",
 			"-",
 			"thread.fork",
 			"thread.aside",
@@ -61,22 +59,6 @@ export const threadRow = defineSurface({
 		"changeRequest",
 		"commits",
 	],
-	data: [
-		"threads.feed",
-		"threads.promote",
-		"src/components/shell/ThreadMenu.tsx#useThreadCtx",
-	],
-	words: {
-		marks: ["status", "agent", "startedBy", "reason", "changeRequest"],
-	},
-	why: {
-		line: "Every thread is its own row: what it needs, who started it, and how many threads its agent has running.",
-		issue: 1101,
-	},
-	tests: [
-		"src/registry/threads-flat.guard.test.tsx",
-		"src/components/shell/ThreadMenu.row.test.tsx",
-	],
 });
 
 /** The thread page's header ⋯: a phone folds the header's own controls in first, then the row's full set with the same keys (sheet §2, #1101 bar 20.1). */
@@ -96,10 +78,11 @@ export const threadHeader = defineSurface({
 			"thread.notify",
 			"thread.mute",
 			"-",
+			"thread.promote",
+			"-",
 			"thread.rename",
 			"thread.nameAgain",
 			"thread.pin",
-			"thread.promote",
 			"-",
 			"thread.fork",
 			"thread.aside",

@@ -16,10 +16,11 @@ export const threadsFlat = define.lens({
 	conditions: ["threads.many"],
 	check: {
 		script: "packages/frontend/src/registry/threads-flat.guard.test.tsx",
-		measure: "thread rows or Home cards inside another row, a fold or a group",
+		measure:
+			"thread rows or Home cards inside another row, a fold, a group or a starter's count",
 		budget: 0,
 	},
 	rubric:
-		"Every thread is its own row in the sidebar, Needs you and Home. Who started it is a mark on the row, never a container or chevron; the starter's own row may say how many are running. Many agent-started rows are sunk or filtered, not folded.",
+		"Every thread is its own row in the sidebar, Needs you and Home. Who started it is a mark on the row, never a container, chevron or count. Many agent-started rows are sunk or filtered, not folded.",
 	status: "active",
 });

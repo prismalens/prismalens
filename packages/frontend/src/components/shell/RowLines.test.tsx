@@ -280,31 +280,3 @@ describe("useRest", () => {
 		expect(open()).toBe("no");
 	});
 });
-
-describe("the running badge", () => {
-	const running = () => {
-		const badge = host.querySelector('[data-testid="row-badge-running"]');
-		return badge && [badge.textContent, badge.getAttribute("aria-label")];
-	};
-	const row = (runningStarted?: number) => (
-		<RowBadges t={{ ...t(), ...(runningStarted ? { runningStarted } : {}) }} />
-	);
-
-	it("counts several running threads its agent started", async () => {
-		await draw(row(3));
-		expect(running()).toEqual([
-			"3 running",
-			"3 threads its agent started are running",
-		]);
-	});
-
-	it("names one in the singular, and goes once none runs", async () => {
-		await draw(row(1));
-		expect(running()).toEqual([
-			"1 running",
-			"1 thread its agent started is running",
-		]);
-		await draw(row());
-		expect(running()).toBeNull();
-	});
-});

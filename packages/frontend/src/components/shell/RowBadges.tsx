@@ -58,7 +58,7 @@ export function RowBadges({
 	onPrEnter,
 	onPrLeave,
 }: {
-	t: Pick<ThreadRow, "pr" | "commits" | "harness" | "model" | "runningStarted">;
+	t: Pick<ThreadRow, "pr" | "commits" | "harness" | "model">;
 	onPrEnter?: (el: HTMLElement) => void;
 	onPrLeave?: () => void;
 }) {
@@ -67,14 +67,6 @@ export function RowBadges({
 	const more = (pr?.count ?? 1) - 1;
 	return (
 		<span className="flex shrink-0 items-center gap-2.5 text-meta text-text-3 tabular-nums">
-			{!!t.runningStarted && (
-				<Badge
-					kind="running"
-					label={`${plural(t.runningStarted, "thread")} its agent started ${t.runningStarted === 1 ? "is" : "are"} running`}
-				>
-					{t.runningStarted} running
-				</Badge>
-			)}
 			{pr && look && (
 				<Badge
 					kind="pr"
