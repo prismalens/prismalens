@@ -3,8 +3,8 @@
 
 import type { RunState } from "@prismalens/contracts";
 import { LogIn, TriangleAlert } from "lucide-react";
-import { RunDot } from "@/components/incidents/RunTree";
 import { Status, type StatusKind, statusWord } from "@/components/kit/Status";
+import { RunDot } from "@/components/run/RunDot";
 import { Hint } from "@/components/shared/Hint";
 import { Ring } from "@/components/shared/Ring";
 import { SignInButton } from "@/components/thread/session/SignInButton";

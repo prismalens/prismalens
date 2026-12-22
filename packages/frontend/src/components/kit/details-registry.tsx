@@ -5,7 +5,6 @@ import type { StartedByVia } from "@prismalens/contracts";
 import {
 	ArrowDown,
 	ArrowUp,
-	BellRing,
 	CalendarClock,
 	Eye,
 	FileDiff,
@@ -13,10 +12,7 @@ import {
 	GitBranch,
 	GitMerge,
 	GitPullRequest,
-	Lightbulb,
 	Monitor,
-	SignalHigh,
-	SquareTerminal,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Hint } from "@/components/shared/Hint";
@@ -113,18 +109,7 @@ export interface ThreadDetails {
 	open?: Partial<Record<"diff" | "pr" | "startedBy" | "started", () => void>>;
 }
 
-/** An incident thread: what an on-call reader needs first. */
-export interface IncidentDetails {
-	kind: "incident";
-	severity: { word: string; tone: "danger" | "sev-high" | "warn" | "sev-low" };
-	cause?: string;
-	next?: string;
-	alert?: { name: string; firing: boolean };
-	pr?: DetailsPr;
-	open?: Partial<Record<"alert" | "pr", () => void>>;
-}
-
-export type Details = ThreadDetails | IncidentDetails;
+export type Details = ThreadDetails;
 
 /** The PR's row, then its branch pair; the title truncates before any mark. */
 const prRows = (
@@ -358,61 +343,11 @@ function threadRows(d: ThreadDetails): DetailsRow[] {
 	return rows.filter((r): r is DetailsRow => Boolean(r));
 }
 
-function incidentRows(d: IncidentDetails): DetailsRow[] {
-	const rows: (DetailsRow | false | undefined)[] = [
-		{
-			id: "severity",
-			fact: "severity",
-			group: "finding",
-			priority: 1,
-			icon: SignalHigh,
-			tone: d.severity.tone,
-			label: "Severity",
-			value: <span className="text-text-2">{d.severity.word}</span>,
-		},
-		d.cause !== undefined && {
-			id: "cause",
-			fact: "cause",
-			group: "finding",
-			priority: 1,
-			icon: Lightbulb,
-			label: d.cause,
-			lines: 2,
-		},
-		d.next !== undefined && {
-			id: "next",
-			fact: "next",
-			group: "finding",
-			priority: 1,
-			icon: SquareTerminal,
-			label: d.next,
-			mono: true,
-		},
-		d.alert && {
-			id: "alert",
-			fact: "alert",
-			group: "source",
-			priority: 2,
-			icon: BellRing,
-			label: d.alert.name,
-			value: (
-				<span className="text-text-2">
-					{d.alert.firing ? "Firing" : "Resolved"}
-				</span>
-			),
-			onOpen: d.open?.alert,
-		},
-		...(d.pr ? prRows(d.pr, 2, d.open?.pr, "work") : []),
-	];
-	return rows.filter((r): r is DetailsRow => Boolean(r));
-}
-
 /** The per-kind registry (pattern sheet §3): a new kind adds one builder here. */
 export const DETAILS_REGISTRY: {
 	[K in Details["kind"]]: (d: Extract<Details, { kind: K }>) => DetailsRow[];
 } = {
 	thread: threadRows,
-	incident: incidentRows,
 };
 
 /**
@@ -426,11 +361,6 @@ export const DETAILS_LAYOUT: { [K in Details["kind"]]: readonly BoxSlot[] } = {
 		{ id: "place", rows: 2 },
 		{ id: "tail", rows: 1, scroll: true },
 	],
-	incident: [
-		{ id: "finding", rows: 4 },
-		{ id: "source", rows: 1 },
-		{ id: "work", rows: 1 },
-	],
 };
 
 /** One height for every kind's box, so the page never resizes it between threads. */
@@ -439,7 +369,5 @@ export const BOX_H = Math.max(
 );
 
 export function detailsRows(d: Details): DetailsRow[] {
-	return d.kind === "thread"
-		? DETAILS_REGISTRY.thread(d)
-		: DETAILS_REGISTRY.incident(d);
+	return DETAILS_REGISTRY[d.kind](d);
 }

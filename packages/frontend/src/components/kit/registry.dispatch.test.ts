@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { Severity } from "@prismalens/contracts";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { IncidentCtx } from "../run/incident.actions";
+import type { PrCtx } from "../thread/panel/pr.actions";
 import { resetAdmission } from "./admission";
 import { entryOf, runAction } from "./registry";
 
-const severity: Severity = "high";
-
-function ctx(investigateAgain: () => unknown): IncidentCtx {
+function ctx(refresh: () => unknown): PrCtx {
 	return {
-		id: "inc-1",
-		toggleDetails: () => undefined,
-		detailsLabel: "Run details",
-		newConversation: () => undefined,
-		investigateAgain,
-		exportReport: () => undefined,
-		openMerged: () => undefined,
-		facts: { is: { canInvestigateAgain: true } },
+		url: "https://example.test/pr/1",
+		openPanel: () => undefined,
+		refresh: refresh as () => void,
+		draftFix: () => undefined,
+		fixChecks: () => undefined,
+		fixComments: () => undefined,
+		facts: { is: { refreshable: true } },
 	};
 }
 
@@ -37,14 +33,14 @@ describe("runAction", () => {
 			calls += 1;
 			return held;
 		});
-		const first = runAction("incident.investigateAgain", target);
-		const second = runAction("incident.investigateAgain", target);
-		const entry = entryOf("incident.investigateAgain", target);
+		const first = runAction("pr.refresh", target);
+		const second = runAction("pr.refresh", target);
+		const entry = entryOf("pr.refresh", target);
 		expect(first).toBe(true);
 		expect(second).toBe(true);
 		expect(calls).toBe(1);
-		expect(entry?.id).toBe("investigateAgain");
-		expect(entry?.label).toBe("Investigate again");
+		expect(entry?.id).toBe("refresh");
+		expect(entry?.label).toBe("Refresh");
 		expect(entry?.disabled).toBe(true);
 		expect(entry?.pending).toBe(true);
 		expect(entry?.why).toBe("Running");

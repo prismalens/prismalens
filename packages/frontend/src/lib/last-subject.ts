@@ -48,13 +48,9 @@ export function onlyProject<T extends { id: string }>(
 	chosen: {
 		project?: string;
 		none?: boolean;
-		incident?: boolean;
 	},
 ): T | undefined {
-	return projects.length === 1 &&
-		!chosen.project &&
-		!chosen.none &&
-		!chosen.incident
+	return projects.length === 1 && !chosen.project && !chosen.none
 		? projects[0]
 		: undefined;
 }
