@@ -320,8 +320,6 @@ export const WorktreeVerdictSchema = /* @__PURE__ */ lazySchema(() =>
 		action: z.enum(["remove", "keep"]),
 		/** Why it is kept, e.g. "2 uncommitted files". */
 		reason: z.string().optional(),
-		/** A folder of the person's own, which PrismaLens never touches. */
-		own: z.boolean().optional(),
 	}),
 );
 export type WorktreeVerdict = z.infer<typeof WorktreeVerdictSchema>;

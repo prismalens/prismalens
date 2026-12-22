@@ -4,7 +4,9 @@
 import {
 	AccessLevelSchema,
 	THREAD_MESSAGE_CHARS,
+	ThreadBatchActionSchema,
 	ThreadMessageModeSchema,
+	ThreadSectionSchema,
 } from "@prismalens/contracts/schemas";
 import {
 	defineHarnessTool,
@@ -58,6 +60,35 @@ export const ThreadRewindInput = z.object({
 	requestId: REQUEST_ID,
 });
 
+export const ThreadBatchInput = z
+	.object({
+		action: ThreadBatchActionSchema,
+		threads: z.array(THREAD).min(1).max(200).optional(),
+		filter: z
+			.object({
+				startedByMe: z.boolean().optional(),
+				section: ThreadSectionSchema.optional(),
+				repositoryId: z.string().uuid().optional(),
+				archived: z.boolean().optional(),
+				search: z.string().trim().min(1).max(200).optional(),
+				/** No activity for this many days. */
+				quietDays: z.number().int().min(1).max(3_650).optional(),
+			})
+			.strict()
+			.refine(
+				(f) => Object.values(f).some((v) => v !== undefined && v !== false),
+				{
+					message: "Give at least one condition",
+				},
+			)
+			.optional(),
+		reason: z.string().trim().min(1).max(500),
+		requestId: REQUEST_ID,
+	})
+	.refine((v) => !!v.threads !== !!v.filter, {
+		message: "Pass `threads` or `filter`, not both",
+	});
+
 /** What the thread tools do; the api answers, gated by the host's approval. */
 export interface ThreadTreeData {
 	start(
@@ -78,6 +109,11 @@ export interface ThreadTreeData {
 	rewind(
 		runId: string,
 		input: z.output<typeof ThreadRewindInput>,
+	): Promise<ToolOutcome>;
+	/** Counted and fixed before the gate (#1334 L16). */
+	batch(
+		runId: string,
+		input: z.output<typeof ThreadBatchInput>,
 	): Promise<ToolOutcome>;
 }
 
@@ -116,6 +152,13 @@ export function threadTreeTools(data: ThreadTreeData): HarnessTool[] {
 			serves: ANYWHERE,
 			input: ThreadRewindInput,
 			run: (input, ctx) => data.rewind(ctx.runId, input),
+		}),
+		defineHarnessTool({
+			...registered("pl_thread_batch"),
+			group: "core",
+			serves: ANYWHERE,
+			input: ThreadBatchInput,
+			run: (input, ctx) => data.batch(ctx.runId, input),
 		}),
 	];
 }

@@ -53,6 +53,8 @@ const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 
 const plural = (n: number, one: string, many = `${one}s`) =>
 	`${n} ${n === 1 ? one : many}`;
+/** Why a folder the person chose stays: PrismaLens never touches it. */
+export const OWN_FOLDER = "Your own folder: left as it is";
 const NOTHING_ENDED: Ended = { wakes: 0, watches: 0, crons: 0, cronNames: [] };
 
 /**
@@ -418,8 +420,7 @@ export async function worktreeVerdicts(row: {
 				threadId: row.id,
 				dir,
 				action: "keep",
-				reason: "Your own folder: left as it is",
-				own: true,
+				reason: OWN_FOLDER,
 			});
 			continue;
 		}

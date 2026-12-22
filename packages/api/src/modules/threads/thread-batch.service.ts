@@ -29,6 +29,7 @@ import { stopThread } from "../investigations/stop-thread.js";
 import { AGENT_STARTED } from "../thread-tree/tree-text.js";
 import { isSettled } from "./settled.js";
 import {
+	OWN_FOLDER,
 	ThreadLifecycleService,
 	worktreeVerdicts,
 } from "./thread-lifecycle.service.js";
@@ -41,6 +42,7 @@ const CHUNK = 500;
 const NAMED = 5;
 /** Folders read by git at once. */
 const GIT_AT_ONCE = 8;
+const READ_AT_ONCE = 25;
 const PURGE_EVERY_MS = 30_000;
 /** After Undo's deadline, so an Undo already being written lands first. */
 const PURGE_GRACE_MS = 500;
@@ -118,25 +120,32 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 
 	// ---------- count ----------
 
-	/** Fixes the set and says what applying it would do. `byThread` is never in its own set. */
+	/** Fixes the set and says what applying it would do; an agent's holds only what it can read, never itself. */
 	async count(
 		input: CountThreadBatch,
-		byThread: string | null = null,
+		by?: { byThread: string; canRead: (id: string) => Promise<boolean> },
 	): Promise<ThreadBatchCount> {
+		const byThread = by?.byThread ?? null;
 		const { action, filter } = input;
 		const ids =
 			input.ids ??
 			(filter?.startedBy
 				? await this.startedBy(filter.startedBy, filter)
 				: await this.threads.matching(filter ?? {}));
-		const rows = (await this.rows([...new Set(ids)])).filter(
+		const found = (await this.rows([...new Set(ids)])).filter(
 			(r) =>
 				!r.deleteAt &&
 				r.id !== byThread &&
 				// A filter takes only what Stop can act on; a named thread gets its own answer.
 				(action !== "stop" || !!input.ids || isWorkflowLive(r.status)),
 		);
+		const rows = by ? await readable(found, by.canRead) : found;
 		const under = action === "delete" ? await this.under(rows) : [];
+		if (under.some((r) => r.id === byThread))
+			throw new ORPCError("CONFLICT", {
+				message:
+					"One of these started this thread, so deleting it would delete this thread too.",
+			});
 		const all = [...rows, ...under];
 		const subagents =
 			action === "stop" && filter?.startedBy
@@ -243,13 +252,20 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 					some.map((r) => worktreeVerdicts(r)),
 				))
 					for (const v of verdicts)
-						if (v.action === "keep" && !v.own)
+						if (v.action === "keep" && v.reason !== OWN_FOLDER)
 							out.push({ dir: v.dir, reason: v.reason ?? "" });
 		}
 		return out;
 	}
 
 	// ---------- apply ----------
+
+	async isCounted(batchId: string): Promise<boolean> {
+		return !!(await this.prisma.threadBatch.findFirst({
+			where: { id: batchId, state: "counted" },
+			select: { id: true },
+		}));
+	}
 
 	/** Applies a counted batch once; a repeat gets the first one's answer. */
 	async apply(batchId: string): Promise<ThreadBatchResult> {
@@ -616,6 +632,18 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		}
 		return out;
 	}
+}
+
+async function readable(
+	rows: readonly Row[],
+	canRead: (id: string) => Promise<boolean>,
+): Promise<Row[]> {
+	const out: Row[] = [];
+	for (const part of chunks(rows, READ_AT_ONCE)) {
+		const can = await Promise.all(part.map((r) => canRead(r.id)));
+		out.push(...part.filter((_, i) => can[i]));
+	}
+	return out;
 }
 
 const gone = () =>
