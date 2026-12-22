@@ -139,7 +139,7 @@ export function fireView(row: CronFireRow): CronFire {
 }
 
 export function cronView(row: CronJobRow): CronJob {
-	const paused = row.stoppedAt ? "stopped" : row.pausedAt ? "paused" : null;
+	const paused = row.pausedAt ? "paused" : row.stoppedAt ? "stopped" : null;
 	return {
 		id: row.id,
 		name: row.name,
@@ -339,18 +339,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 						? {}
 						: { pausedAt: paused ? (job.pausedAt ?? now) : null }),
 					...(schedule && schedule !== job.schedule
-						? {
-								schedule,
-								nextAt: nextFire(schedule, now),
-								// An edited job is wanted, so it lasts as long as a new one.
-								...(job.recurring
-									? {
-											expiresAt: new Date(
-												now.getTime() + limits.expiresDays * DAY_MS,
-											),
-										}
-									: {}),
-							}
+						? { schedule, nextAt: nextFire(schedule, now) }
 						: {}),
 				},
 			});
@@ -484,7 +473,9 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		);
 		return {
 			items: rows.map((r) => r.item),
-			stopped: [...jobs, ...wakes, ...subs].filter((r) => r.stoppedAt).length,
+			stopped: [...jobs.filter((j) => !j.pausedAt), ...wakes, ...subs].filter(
+				(r) => r.stoppedAt,
+			).length,
 		};
 	}
 
@@ -496,7 +487,9 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			const jobs = await tx.cronJob.findMany({ where });
 			for (const job of jobs)
 				if (!job.pausedAt) await this.catchUp(tx, job, now);
-			const cleared = await tx.cronJob.updateMany({
+			// One the person paused too stays paused, so it isn't back.
+			const back = jobs.filter((j) => !j.pausedAt).length;
+			await tx.cronJob.updateMany({
 				where,
 				data: { stoppedAt: null },
 			});
@@ -512,10 +505,11 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 				where: { investigationId: threadId, outcome: "held", heldBy: "stop" },
 				data: { outcome: "waiting", heldBy: null },
 			});
-			return cleared.count + subs.count + wakes.count;
+			return back + subs.count + wakes.count;
 		});
 		if (resumed) {
-			await this.sync(threadId, now);
+			// A one-shot that came due meanwhile fires here, to share the message with what waited.
+			await this.pass(now, threadId);
 			await this.send(threadId);
 		}
 		return { resumed };
@@ -637,9 +631,14 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 		await this.ticking;
 	}
 
-	private async pass(now: Date): Promise<void> {
+	private async pass(now: Date, investigationId?: string): Promise<void> {
 		const due = await this.prisma.cronJob.findMany({
-			where: { nextAt: { lte: now }, pausedAt: null, stoppedAt: null },
+			where: {
+				investigationId,
+				nextAt: { lte: now },
+				pausedAt: null,
+				stoppedAt: null,
+			},
 			include: {
 				investigation: {
 					select: {
@@ -659,7 +658,10 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			threads.add(job.investigationId);
 		}
 		const pending = await this.prisma.cronJob.findMany({
-			where: { OR: [{ pendingSince: { not: null } }, { nextAt: null }] },
+			where: {
+				investigationId,
+				OR: [{ pendingSince: { not: null } }, { nextAt: null }],
+			},
 			select: { investigationId: true },
 			distinct: ["investigationId"],
 		});
