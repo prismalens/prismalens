@@ -1,6 +1,7 @@
 -- Retire services, incidents, alerts and their maps: nothing reads them since the operations workflow left (#1526).
--- A service schedule runs on nothing from here, so the grants it held for its service go (as an edit or resume did).
-UPDATE "schedules" SET "alwaysAllow" = NULL WHERE "serviceId" IS NOT NULL;
+-- A service schedule runs on nothing from here, so the grants it held for its service go (as an edit or resume did),
+-- and its revision advances so an ask from a run before the upgrade cannot save one back.
+UPDATE "schedules" SET "alwaysAllow" = NULL, "revision" = "revision" + 1 WHERE "serviceId" IS NOT NULL;
 
 -- DropIndex
 DROP INDEX "alert_source_alerts_alertId_sourceAlertId_key";

@@ -53,6 +53,7 @@ async function migrateSeeded(): Promise<string> {
 		INSERT INTO turn_inputs (id, threadId, seq, attempt, parts, chars) VALUES ('ti1', 't1', 1, 0, '[]', 0);
 		INSERT INTO thread_roots (id, threadId, memberId, position, name, path, gitDir, destination, settings) VALUES ('tr1', 't1', 'm', 0, 'repo', '/r', '/r/.git', '/w', '{}');
 		INSERT INTO schedules (id, name, serviceId, brief, recurrence, harness, bindingsHash, alwaysAllow, updatedAt) VALUES ('s-svc', 'On service', 'svc', 'b', '{}', 'claude-code', 'h', '${GRANT}', 1);
+		UPDATE schedules SET revision = 4;
 		INSERT INTO schedules (id, name, repositoryId, brief, recurrence, harness, bindingsHash, alwaysAllow, updatedAt) VALUES ('s-repo', 'On project', 'repo', 'b', '{}', 'claude-code', 'h', '${GRANT}', 1);
 		INSERT INTO schedule_ticks (id, scheduleId, scheduledFor, outcome, revision) VALUES ('tick', 's-svc', 1, 'started', 1);
 		INSERT INTO schedule_roots (id, scheduleId, memberId, position, name, path, gitDir, destination) VALUES ('sr1', 's-repo', 'm', 0, 'repo', '/r', '/r/.git', '/w');
@@ -82,8 +83,10 @@ describe("the retired operations migration", () => {
 		expect(ids("schedule_roots")).toEqual(["sr1"]);
 		const columns = (table: string) =>
 			db.prepare(`SELECT name FROM pragma_table_info('${table}')`).pluck().all();
-		for (const table of ["threads", "jobs", "attachments", "schedules"])
-			expect([table, columns(table).filter((c) => c === "incidentId" || c === "serviceId")]).toEqual([table, []]);
+		const tables = ["threads", "jobs", "attachments", "schedules"];
+		expect(
+			tables.map((table) => [table, columns(table).filter((c) => c === "incidentId" || c === "serviceId")]),
+		).toEqual(tables.map((table) => [table, []]));
 		expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
 		db.close();
 	});
@@ -93,6 +96,15 @@ describe("the retired operations migration", () => {
 		expect(db.prepare("SELECT id, alwaysAllow FROM schedules ORDER BY id").all()).toEqual([
 			{ id: "s-repo", alwaysAllow: GRANT },
 			{ id: "s-svc", alwaysAllow: null },
+		]);
+		db.close();
+	});
+
+	it("advances a service schedule's revision, so an ask from a run before the upgrade cannot save a grant, and keeps a project schedule's", async () => {
+		const db = new Database(await migrateSeeded(), { readonly: true });
+		expect(db.prepare("SELECT id, revision FROM schedules ORDER BY id").all()).toEqual([
+			{ id: "s-repo", revision: 1 },
+			{ id: "s-svc", revision: 5 },
 		]);
 		db.close();
 	});
