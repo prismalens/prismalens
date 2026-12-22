@@ -2,13 +2,18 @@
 
 // Copyright 2026 Sumit Patel
 
-import { NO_CHECKS, PR_HOST_TERMS } from "@prismalens/contracts";
+import {
+	NO_CHECKS,
+	PR_HOST_TERMS,
+	PR_REVIEW_THREADS_MAX,
+} from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import type { GitCredential } from "../../../core/harness/git-credential.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
 	branchPair,
+	branchRequest,
 	cachedGet,
 	type EtagCache,
 	excerptOf,
@@ -307,7 +312,7 @@ export const bitbucket: CodeHostAdapter = {
 		),
 	readReviewThreads: async (req, repo, n) => {
 		const rows = await bitbucketComments(req, repo, n, {});
-		return rows.flatMap((c) => {
+		const threads = rows.flatMap((c) => {
 			const inline = obj(c.inline),
 				path = str(inline.path);
 			if (!path || c.parent || typeof c.id !== "number") return [];
@@ -335,6 +340,10 @@ export const bitbucket: CodeHostAdapter = {
 				},
 			];
 		});
+		return {
+			threads: threads.slice(0, PR_REVIEW_THREADS_MAX),
+			truncated: threads.length > PR_REVIEW_THREADS_MAX,
+		};
 	},
 	async replyToReviewThread(req, repo, n, id, body) {
 		if (!/^[1-9]\d*$/.test(id))
@@ -363,7 +372,7 @@ export const bitbucket: CodeHostAdapter = {
 		lines: [],
 		unavailable: "Open the build in Bitbucket to read its log.",
 	}),
-	findByBranch: (req, repo, branch) =>
+	findByBranch: (req, repo, branch, since) =>
 		cachedGet(
 			req,
 			pulls(repo) +
@@ -375,13 +384,21 @@ export const bitbucket: CodeHostAdapter = {
 				]),
 			{},
 			(b) =>
-				link(
-					arr(obj(b).values).find(
-						(v) =>
-							str(
-								obj(obj(obj(v).source).repository).full_name,
-							)?.toLowerCase() === repo.toLowerCase(),
-					),
+				branchRequest(
+					arr(obj(b).values)
+						.map(obj)
+						.filter(
+							(v) =>
+								str(obj(obj(v.source).repository).full_name)?.toLowerCase() ===
+								repo.toLowerCase(),
+						)
+						// Bitbucket names no end time; the last update is never before it.
+						.map((v) => ({
+							url: link(v),
+							open: v.state === "OPEN",
+							endedAt: str(v.updated_on),
+						})),
+					since,
 				),
 		).catch((error: unknown) => {
 			if (error instanceof HostReadError && error.status === 404) return null;

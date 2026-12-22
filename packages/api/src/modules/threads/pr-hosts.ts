@@ -6,10 +6,13 @@
  * adapter in `code-hosts/` (#1122). Every read is conditional on the ETag the
  * last one got. Image URLs are stored, never fetched here.
  */
-import type { PrReviewThread } from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import type { CodeHostKind } from "./code-hosts/adapter.js";
-import type { EtagCache, PrActivityItem } from "./code-hosts/common.js";
+import type {
+	EtagCache,
+	PrActivityItem,
+	ReviewThreadsRead,
+} from "./code-hosts/common.js";
 import { CODE_HOSTS } from "./code-hosts/registry.js";
 
 export type {
@@ -60,6 +63,6 @@ export function readReviewThreads(
 	number: number,
 	/** The API origin `req` is bound to, where a host serves threads beside it. */
 	apiBase?: string,
-): Promise<PrReviewThread[]> {
+): Promise<ReviewThreadsRead> {
 	return CODE_HOSTS[kind].readReviewThreads(req, repo, number, apiBase);
 }

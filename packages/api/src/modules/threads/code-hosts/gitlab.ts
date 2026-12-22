@@ -24,6 +24,7 @@ import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
 	branchPair,
+	branchRequest,
 	type CheckLogRead,
 	type ChecksRead,
 	cachedGet,
@@ -31,7 +32,6 @@ import {
 	excerptOf,
 	FILES_PAGES,
 	type FilesRead,
-	firstWebUrl,
 	type HeadRead,
 	type HostRead,
 	HostReadError,
@@ -44,12 +44,14 @@ import {
 	LOG_TAIL,
 	LOG_UNAVAILABLE,
 	type LogShape,
+	listOf,
 	logLines,
 	obj,
 	type PrActivityItem,
 	person,
 	prFile,
 	type ReplyPosted,
+	type ReviewThreadsRead,
 	run,
 	str,
 	tally,
@@ -164,9 +166,10 @@ export async function readGitlab(
 				state:
 					s === "merged"
 						? "merged"
-						: s === "closed" || s === "locked"
+						: s === "closed"
 							? "closed"
-							: s === "opened"
+							: // A merge in progress: open until GitLab says merged or reopens it.
+								s === "opened" || s === "locked"
 								? draft
 									? "draft"
 									: "open"
@@ -466,21 +469,39 @@ function readGitlabActivity(
 	);
 }
 
+const DISCUSSION_PAGES = 10;
+
 /** Resolvable discussions on a merge request, each named resolved or not. */
 async function readGitlabThreads(
 	req: AuthenticatedRequestFn,
 	project: string,
 	iid: number,
-): Promise<PrReviewThread[]> {
-	const body = await jsonOf(
-		await req(
-			"GET",
-			`projects/${encodeURIComponent(project)}/merge_requests/${iid}/discussions?per_page=100`,
-			{ headers: { Accept: "application/json" } },
-		),
-	);
+): Promise<ReviewThreadsRead> {
+	const path = `projects/${encodeURIComponent(project)}/merge_requests/${iid}/discussions?per_page=100`;
+	const threads: PrReviewThread[] = [];
+	// System notes are discussions too, so threads can start past the first page.
+	for (let page = 1; page <= DISCUSSION_PAGES; page++) {
+		const rows = arr(
+			await jsonOf(
+				await req("GET", page === 1 ? path : `${path}&page=${page}`, {
+					headers: { Accept: "application/json" },
+				}),
+			),
+		);
+		threads.push(...discussionThreads(rows));
+		if (threads.length >= PR_REVIEW_THREADS_MAX)
+			return {
+				threads: threads.slice(0, PR_REVIEW_THREADS_MAX),
+				truncated: true,
+			};
+		if (rows.length < 100) return { threads, truncated: false };
+	}
+	return { threads, truncated: true };
+}
+
+function discussionThreads(rows: unknown[]): PrReviewThread[] {
 	const out: PrReviewThread[] = [];
-	for (const d of arr(body)) {
+	for (const d of rows) {
 		const notes = arr(obj(d).notes).map(obj);
 		const first = notes[0];
 		if (first?.resolvable !== true) continue;
@@ -515,7 +536,6 @@ async function readGitlabThreads(
 					}
 				: {}),
 		});
-		if (out.length >= PR_REVIEW_THREADS_MAX) break;
 	}
 	return out;
 }
@@ -580,6 +600,37 @@ async function readGitlabHead(
 	}
 }
 
+const BRANCH_MRS = 20;
+
+/** The project's own merge request from `branch`; GitLab lists forks' requests from a same-named branch too. */
+async function findGitlabByBranch(
+	req: AuthenticatedRequestFn,
+	project: string,
+	branch: string,
+	since: Date,
+): Promise<string | null> {
+	const path = `projects/${encodeURIComponent(project)}/merge_requests?per_page=${BRANCH_MRS}&source_branch=${encodeURIComponent(branch)}`;
+	const own = (rows: Record<string, unknown>[]) =>
+		rows.filter(
+			(m) =>
+				typeof m.source_project_id === "number" &&
+				m.source_project_id === m.target_project_id,
+		);
+	const all = await listOf(req, path);
+	let mine = own(all);
+	const id = all[0]?.target_project_id;
+	if (!mine.length && all.length === BRANCH_MRS && typeof id === "number")
+		mine = own(await listOf(req, `${path}&source_project_id=${id}`));
+	return branchRequest(
+		mine.map((m) => ({
+			url: str(m.web_url),
+			open: m.state === "opened" || m.state === "locked",
+			endedAt: str(m.merged_at) ?? str(m.closed_at),
+		})),
+		since,
+	);
+}
+
 export const gitlab: CodeHostAdapter = {
 	kind: "gitlab",
 	terms: PR_HOST_TERMS.gitlab,
@@ -614,12 +665,7 @@ export const gitlab: CodeHostAdapter = {
 		readGitlabThreads(req, project, iid),
 	readCheckLog: (access, project, job) =>
 		readGitlabJobLog(access.req, project, job.id as string, access.shape),
-	findByBranch: (req, project, branch) =>
-		firstWebUrl(
-			req,
-			`projects/${encodeURIComponent(project)}/merge_requests?per_page=5&source_branch=${encodeURIComponent(branch)}`,
-			"web_url",
-		),
+	findByBranch: findGitlabByBranch,
 	rerunCheck: (req, project, job) =>
 		hostPost(
 			req,

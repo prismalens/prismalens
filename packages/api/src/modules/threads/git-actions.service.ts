@@ -22,6 +22,7 @@ import { originOf, supported } from "../integrations/git-access.js";
 import { GitCredentialService } from "../integrations/git-credential.service.js";
 import { forgetGitState } from "../investigations/git-state.js";
 import {
+	CreateUnconfirmed,
 	fetchBranch,
 	GitActionError,
 	markReady,
@@ -59,6 +60,9 @@ const urlOf = async (repo: RunWorkspaceRepo) =>
 
 @Injectable()
 export class GitActionsService {
+	/** Creates that reached the host but not the thread: the retry finds the request and still opened it here. */
+	private readonly unlinked = new Set<string>();
+
 	constructor(
 		private readonly prisma: PrismaService,
 		private readonly credentials: GitCredentialService,
@@ -388,18 +392,29 @@ export class GitActionsService {
 						if (command.action !== "createPr") return { message: progress };
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						progress += "Request not confirmed. ";
+						const opening = JSON.stringify([
+							id,
+							destination,
+							branch,
+							command.base,
+						]);
 						const pr = await openRequest(
 							url,
 							{ ...command, draft: prDraft },
 							credential,
 							signal,
-						);
+						).catch((e: unknown) => {
+							if (e instanceof CreateUnconfirmed) this.unlinked.add(opening);
+							throw e;
+						});
+						if (pr.created) this.unlinked.add(opening);
 						progress = "Opened " + pr.link + ". Retry to link it. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await this.prs.linkFromUser(id, pr.link, source, {
 							...known,
-							openedHere: pr.created,
+							openedHere: this.unlinked.has(opening),
 						});
+						this.unlinked.delete(opening);
 						progress = "Linked " + pr.link + ". Retry to add labels. ";
 						if (signal?.aborted) return failure(progress + "This turn ended.");
 						await pr.applyLabels();

@@ -100,10 +100,11 @@ function github(raw: unknown): WorkItem | null {
 function gitlab(raw: unknown, kind: WorkItem["kind"]): WorkItem | null {
 	const o = obj(raw);
 	const s = str(o.state);
+	// "locked" is a merge in progress, so it reads open until the host says merged.
 	const state: WorkItem["state"] =
 		s === "merged"
 			? "merged"
-			: s === "closed" || s === "locked"
+			: s === "closed"
 				? "closed"
 				: kind === "pull_request" && o.draft === true
 					? "draft"
