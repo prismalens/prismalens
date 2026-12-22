@@ -209,7 +209,6 @@ export function pickOne(project: RootsProject, memberId: string): PickedRoot[] {
 export function jobRepos(
 	roots: readonly PickedRoot[],
 	project: Pick<RootsProject, "url" | "subPath">,
-	name: string,
 	opts: {
 		at?: (r: PickedRoot) => string | undefined;
 		checkouts?: ReadonlyMap<string, string>;
@@ -228,7 +227,6 @@ export function jobRepos(
 					defaultBranch: null,
 					subPath: sameCheckout(r.path, project.url) ? project.subPath : null,
 					connectionId: null,
-					serviceName: name,
 					...(at ? { at } : {}),
 					root: {
 						memberId: r.memberId,

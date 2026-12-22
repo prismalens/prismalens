@@ -91,14 +91,14 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 		expect(prompt).not.toContain("```json");
 	});
 
-	it("names a service, says a no-subject thread has no code, and drops the network on a closed sandbox", () => {
-		const service = buildChatPrompt(
-			{ mode: "project-chat", alerts: [], thread: { subject: "service", name: "checkout" } },
+	it("names a project, says a no-subject thread has no code, and drops the network on a closed sandbox", () => {
+		const project = buildChatPrompt(
+			{ mode: "project-chat", alerts: [], thread: { subject: "project", name: "checkout" } },
 			"hi",
 		);
-		expect(service).toContain("on the service named in THREAD_SUBJECT");
-		expect(service).toMatch(/<<<THREAD_SUBJECT[\s\S]*Service: checkout/);
-		expect(service).toContain("Permission: Ask always");
+		expect(project).toContain("in the project named in THREAD_SUBJECT");
+		expect(project).toMatch(/<<<THREAD_SUBJECT[\s\S]*Project: checkout/);
+		expect(project).toContain("Permission: Ask always");
 		const none = buildChatPrompt(
 			{ mode: "project-chat", alerts: [], thread: { subject: "none" } },
 			"hi",
@@ -119,7 +119,7 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 				workspace: {
 					layout: "single",
 					cwd: "/w",
-					repos: [{ name: "repo", dir: "/w/repo", path: "repo", head: "abc123def456789", services: [hostile], subPath: null }],
+					repos: [{ name: "repo", dir: "/w/repo", path: "repo", head: "abc123def456789", subPath: null }],
 				} as never,
 			},
 			"hi",
@@ -137,7 +137,7 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 			{
 				mode: "project-chat",
 				alerts: [],
-				thread: { subject: "service", name: "orders" },
+				thread: { subject: "project", name: "orders" },
 				workspace: {
 					layout: "multi",
 					cwd: "/w",
@@ -147,7 +147,6 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 							dir: "/w/repo",
 							path: "my  repo",
 							head: "abc123def456789",
-							services: ["orders"],
 							subPath: "services/order  worker",
 						},
 					],
@@ -181,22 +180,15 @@ describe("buildChatPrompt on a project, service or no-subject thread (#1020, OBJ
 	});
 
 	it("describes the helper page only for a chat without a project (#1020, OBJ-001)", () => {
-		const services = buildChatPrompt(
-			{ mode: "project-chat", alerts: [], thread: { subject: "none", place: "services" } },
-			"How do I add a service?",
-		);
-		expect(services).toMatch(/THIS PAGE\n {2}The user started this chat from the Services page/);
-		expect(services).toContain("A service is something that runs and alerts");
-		expect(services).not.toContain("Copy token");
-		expect(services.trimEnd().endsWith("How do I add a service?")).toBe(true);
 		const schedules = buildChatPrompt(
 			{ mode: "project-chat", alerts: [], thread: { subject: "none", place: "schedules" } },
-			"hi",
+			"How do I add a schedule?",
 		);
 		expect(schedules).toMatch(/THIS PAGE\n {2}The user started this chat from Settings, Scheduled prompts in PrismaLens/);
 		expect(schedules).not.toContain("Copy token");
+		expect(schedules.trimEnd().endsWith("How do I add a schedule?")).toBe(true);
 		const project = buildChatPrompt(
-			{ mode: "project-chat", alerts: [], thread: { subject: "project", name: "shop", place: "services" } },
+			{ mode: "project-chat", alerts: [], thread: { subject: "project", name: "shop", place: "schedules" } },
 			"hi",
 		);
 		expect(project).not.toContain("THIS PAGE");

@@ -27,7 +27,6 @@ import {
 	RunChoiceSchema,
 	TurnCutSchema,
 } from "./investigation.js";
-import { ServiceSchema } from "./service.js";
 import { AccessLevelSchema } from "./settings.js";
 import { TURN_OUTCOMES } from "./state-semantics.js";
 
@@ -196,7 +195,6 @@ export type IncidentServiceRef = z.infer<typeof IncidentServiceRefSchema>;
 
 export const IncidentWithRelationsSchema = /* @__PURE__ */ lazySchema(() =>
 	IncidentSchema.extend({
-		service: ServiceSchema.nullable().optional(),
 		assignedTo: UserRefSchema.nullable().optional(),
 		alerts: z.array(AlertSchema).optional(),
 		investigations: z.array(InvestigationRefSchema).optional(),

@@ -57,7 +57,6 @@ const repo = (url: string) => ({
 	connectionId: null,
 	head: "abc123",
 	branch: "feat",
-	services: [],
 });
 const GITHUB = "https://github.com/acme/shop.git";
 const ready = { state: "ready", canPush: true, canOpenPr: true, account: "alice" };

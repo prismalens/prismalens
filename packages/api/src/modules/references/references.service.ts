@@ -93,7 +93,6 @@ interface Resolved {
 	threadId: string | null;
 	repositoryId: string | null;
 	incidentId: string | null;
-	serviceId: string | null;
 	root: string | null;
 	/** The thread's agent, or the new thread's chosen one. */
 	harness: string | null;
@@ -260,12 +259,11 @@ export class ReferencesService {
 			root: ctx.root,
 			incidentId: ctx.incidentId,
 			repositoryId: ctx.repositoryId,
-			serviceId: ctx.serviceId,
 		};
 		const out: ReferenceSnapshot[] = [];
 		for (const ref of refs) {
 			if (ref.kind === "command") continue;
-			// Several sources serve one kind (stored and live alerts): the first that knows the id answers.
+			// Several sources may serve one kind: the first that knows the id answers.
 			let snap: ReferenceSnapshot | null = null;
 			for (const provider of this.providers.filter((p) =>
 				p.kinds.includes(ref.kind),
@@ -510,7 +508,6 @@ export class ReferencesService {
 			threadId: null,
 			repositoryId: null,
 			incidentId: null,
-			serviceId: null,
 			root: null,
 			harness: null,
 			commands: { list: [], fromLastRun: false },
@@ -534,7 +531,6 @@ export class ReferencesService {
 					id: true,
 					incidentId: true,
 					repositoryId: true,
-					serviceId: true,
 					workspace: true,
 					harness: true,
 					agentCommands: true,
@@ -557,7 +553,6 @@ export class ReferencesService {
 				threadId: run.id,
 				repositoryId: run.repositoryId,
 				incidentId: run.incidentId,
-				serviceId: run.serviceId,
 				root,
 				harness: run.harness,
 				commands,
@@ -577,8 +572,6 @@ export class ReferencesService {
 		}
 		if (scope?.startsWith("new:incident:"))
 			return { ...fresh, incidentId: idAfter(scope, "new:incident:") };
-		if (scope?.startsWith("new:service:"))
-			return { ...fresh, serviceId: idAfter(scope, "new:service:") };
 		return fresh;
 	}
 

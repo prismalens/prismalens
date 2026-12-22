@@ -125,9 +125,7 @@ const codex: Agent = { id: "codex", label: "Codex" };
 const source = {
 	id: "s1",
 	name: "Morning check",
-	serviceId: null,
 	repositoryId: PROJECT,
-	serviceName: "",
 	runbook: null,
 	brief: "Look at the pool",
 	recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },
@@ -273,7 +271,6 @@ describe("ScheduleDialog (#979)", () => {
 				name: "Morning check (copy)",
 				effort: "high",
 				catchUpMinutes: 90,
-				serviceId: null,
 				repositoryId: PROJECT,
 				whenAsks: "wait",
 			}),
@@ -308,7 +305,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 			expect.objectContaining({
 				name: "Weekly summary",
 				brief: "Summarise the week",
-				serviceId: null,
 				repositoryId: null,
 				whenAsks: "wait",
 				runbook: null,
@@ -334,7 +330,6 @@ describe("a schedule is a saved composer (#1020)", () => {
 		expect(create).toHaveBeenCalledWith(
 			expect.objectContaining({
 				repositoryId: PROJECT,
-				serviceId: null,
 				accessLevel: "supervised",
 			}),
 		);

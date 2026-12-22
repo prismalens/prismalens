@@ -860,63 +860,6 @@ export class DispatchService
 			nameThread: (id, harness, first) => {
 				void this.threadNamer?.nameOnce(id, harness, first);
 			},
-			incidentRepos: async (incidentId) => {
-				const service = {
-					select: {
-						id: true,
-						name: true,
-						repositories: {
-							orderBy: [
-								{ isPrimary: "desc" as const },
-								{ createdAt: "asc" as const },
-							],
-							select: {
-								subPath: true,
-								repository: {
-									select: {
-										sourceKind: true,
-										url: true,
-										defaultBranch: true,
-										connectionId: true,
-									},
-								},
-							},
-						},
-					},
-				};
-				// The same set incidents.list shows: own service, then every alert's (#743).
-				const [incident, alerts] = await Promise.all([
-					this.prisma.incident.findUnique({
-						where: { id: incidentId },
-						select: { service },
-					}),
-					this.prisma.alert.findMany({
-						where: { incidentId, serviceId: { not: null } },
-						distinct: ["serviceId"],
-						orderBy: { createdAt: "asc" },
-						select: { service },
-					}),
-				]);
-				const services = new Map<
-					string,
-					NonNullable<NonNullable<typeof incident>["service"]>
-				>();
-				for (const s of [incident?.service, ...alerts.map((a) => a.service)])
-					if (s && !services.has(s.id)) services.set(s.id, s);
-				return [...services.values()].flatMap((s) =>
-					s.repositories.map((r) => ({
-						sourceKind:
-							r.repository.sourceKind === "folder"
-								? ("folder" as const)
-								: ("url" as const),
-						url: r.repository.url,
-						defaultBranch: r.repository.defaultBranch,
-						subPath: r.subPath,
-						connectionId: r.repository.connectionId,
-						serviceName: s.name,
-					})),
-				);
-			},
 			snapshotWith: async (ref, dest, signal, at, runId, onOutput) => {
 				signal?.throwIfAborted();
 				const row =
@@ -959,7 +902,6 @@ export class DispatchService
 					where: { id },
 					include: {
 						alerts: { orderBy: { triggeredAt: "desc" } },
-						service: true,
 					},
 				});
 				return incident as unknown as Record<string, unknown> | null;
@@ -1740,7 +1682,6 @@ export class DispatchService
 			select: {
 				incidentId: true,
 				scheduleId: true,
-				serviceId: true,
 				repositoryId: true,
 				configSnapshot: true,
 				status: true,
@@ -2138,7 +2079,6 @@ export class DispatchService
 				connectionId: string | null;
 			},
 			subPath: string | null,
-			serviceName: string,
 		) => ({
 			sourceKind:
 				r.sourceKind === "folder" ? ("folder" as const) : ("url" as const),
@@ -2146,7 +2086,6 @@ export class DispatchService
 			defaultBranch: r.defaultBranch,
 			subPath,
 			connectionId: r.connectionId,
-			serviceName,
 		});
 		if (row.repositoryId) {
 			const repo = await db.repository.findUnique({
@@ -2162,7 +2101,7 @@ export class DispatchService
 					name,
 					repos: [
 						{
-							...ref(repo, repo.subPath, name),
+							...ref(repo, repo.subPath),
 							...(repo.plain ? { plain: true } : {}),
 						},
 					],

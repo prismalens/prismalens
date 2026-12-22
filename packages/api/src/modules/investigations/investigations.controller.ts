@@ -1205,7 +1205,6 @@ export class InvestigationsController {
 		return {
 			id: investigation.id,
 			incidentId: investigation.incidentId,
-			serviceId: investigation.serviceId ?? null,
 			scheduleId: investigation.scheduleId ?? null,
 			repositoryId: investigation.repositoryId ?? null,
 			subject: threadSubject(investigation),

@@ -276,7 +276,6 @@ export function ScheduleDialog({
 		!unavailable
 			? {
 					name: name.trim(),
-					serviceId: null,
 					repositoryId,
 					runbook: null,
 					brief: text.trim(),

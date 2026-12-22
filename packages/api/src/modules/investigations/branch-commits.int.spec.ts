@@ -38,7 +38,6 @@ const ws = (from: string | undefined, dir = clone): RunWorkspace => ({
 				head: git(dir, "rev-parse", "HEAD"),
 				branch: "fix",
 				...(from ? { from } : {}),
-				services: [],
 			},
 		],
 });

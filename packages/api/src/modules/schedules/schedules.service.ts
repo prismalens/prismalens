@@ -41,7 +41,6 @@ import {
 	canonical,
 	sameAsDisk,
 } from "../../infrastructure/dispatch/folder-lock.js";
-import { serviceNotes } from "../../infrastructure/dispatch/investigation-run.js";
 import {
 	type JobDelegate,
 	PrismaJobStore,
@@ -113,11 +112,8 @@ const STARTING = new Set<TickOutcome>(["started", "late_started", "run_now"]);
 export const FOLDER_REFUSED =
 	"A Folder project can't run on a schedule. Start git here first.";
 
-function subjectOf(s: {
-	serviceId: string | null;
-	repositoryId: string | null;
-}): ScheduleSubject {
-	return s.repositoryId ? "project" : s.serviceId ? "service" : "none";
+function subjectOf(s: { repositoryId: string | null }): ScheduleSubject {
+	return s.repositoryId ? "project" : "none";
 }
 
 /** A project folder that now resolves elsewhere, through a link, or cannot be read in time (#1020). */
@@ -128,7 +124,7 @@ export const FOLDER_MOVED =
 function bindingsChanged(subject: ScheduleSubject, fix: string): string {
 	return subject === "project"
 		? `The project's code location changed since this schedule was saved. ${fix}`
-		: `The service's repositories or notes changed since this schedule was saved. ${fix}`;
+		: `What this schedule runs on changed since it was saved. ${fix}`;
 }
 
 export function parseRecurrence(json: string): Recurrence {
@@ -384,7 +380,6 @@ export class SchedulesService
 		const run = await tx.investigation.create({
 			data: {
 				incidentId: null,
-				serviceId: s.serviceId,
 				repositoryId: s.repositoryId,
 				scheduleId: s.id,
 				scheduleRevision: s.revision,
@@ -449,19 +444,14 @@ export class SchedulesService
 	}
 
 	/**
-	 * What the run may read, as values it uses, and their hash (adversary OBJ-003): a service's
-	 * bindings and notes, a project's code location (#1020), or nothing for a schedule with no code.
+	 * What the run may read, as values it uses, and their hash (adversary OBJ-003): a project's
+	 * code location (#1020), or nothing for a schedule with no code.
 	 */
 	private async freeze(
 		db: Tx | PrismaService,
 		s: Pick<
 			Row,
-			| "id"
-			| "serviceId"
-			| "repositoryId"
-			| "runbook"
-			| "revision"
-			| "alwaysAllow"
+			"id" | "repositoryId" | "runbook" | "revision" | "alwaysAllow"
 		>,
 		saving = false,
 	): Promise<{
@@ -498,17 +488,13 @@ export class SchedulesService
 				defaultBranch: repo.defaultBranch ?? null,
 				subPath: repo.subPath ?? null,
 				connectionId: repo.connectionId ?? null,
-				serviceName: name,
 				...(repo.plain ? { plain: true } : {}),
 			};
 			const run = {
 				...common,
 				subject: "project" as const,
-				serviceId: null,
-				serviceName: "",
 				repositoryId: s.repositoryId,
 				projectName: name,
-				serviceNotes: null,
 			};
 			const roots = await this.rootsOf(db, s.id, repo, saving);
 			if (roots)
@@ -529,7 +515,7 @@ export class SchedulesService
 						)
 						.digest("hex"),
 					folder: false,
-					run: { ...run, ...jobRepos(roots, repo, name) },
+					run: { ...run, ...jobRepos(roots, repo) },
 					roots,
 				};
 			return {
@@ -540,76 +526,13 @@ export class SchedulesService
 				run: { ...run, repos: [ref] },
 			};
 		}
-		if (!s.serviceId)
-			return {
-				hash: createHash("sha256")
-					.update(JSON.stringify({ subject: "none" }))
-					.digest("hex"),
-				folder: false,
-				run: {
-					...common,
-					subject: "none",
-					serviceId: null,
-					serviceName: "",
-					serviceNotes: null,
-					repos: [],
-				},
-			};
-		const service = await db.service.findUnique({
-			where: { id: s.serviceId },
-			select: {
-				id: true,
-				name: true,
-				metadata: true,
-				repositories: {
-					orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-					select: {
-						subPath: true,
-						isPrimary: true,
-						repository: {
-							select: {
-								sourceKind: true,
-								url: true,
-								defaultBranch: true,
-								connectionId: true,
-							},
-						},
-					},
-				},
-			},
-		});
-		if (!service)
-			throw new ScheduleError("NOT_FOUND", "That service no longer exists.");
-		const repos = service.repositories.map((r) => ({
-			sourceKind:
-				r.repository.sourceKind === "folder"
-					? ("folder" as const)
-					: ("url" as const),
-			url: r.repository.url,
-			defaultBranch: r.repository.defaultBranch ?? null,
-			subPath: r.subPath ?? null,
-			connectionId: r.repository.connectionId ?? null,
-			serviceName: service.name,
-		}));
-		const notes = serviceNotes(service.metadata);
-		const hash = createHash("sha256")
-			.update(
-				JSON.stringify({
-					repos,
-					primary: service.repositories.map((r) => r.isPrimary),
-					notes,
-				}),
-			)
-			.digest("hex");
-		const run: ScheduledRun = {
-			...common,
-			subject: "service",
-			serviceId: service.id,
-			serviceName: service.name,
-			serviceNotes: notes,
-			repos,
+		return {
+			hash: createHash("sha256")
+				.update(JSON.stringify({ subject: "none" }))
+				.digest("hex"),
+			folder: false,
+			run: { ...common, subject: "none", repos: [] },
 		};
-		return { hash, run, folder: false };
 	}
 
 	/**
@@ -848,7 +771,6 @@ export class SchedulesService
 								before.harness === edited.harness ? before.agentInstance : null,
 						};
 			const changed =
-				before.serviceId !== input.serviceId ||
 				before.repositoryId !== input.repositoryId ||
 				before.harness !== input.harness ||
 				before.agentInstance !== (input.agentInstance ?? null);
@@ -926,7 +848,7 @@ export class SchedulesService
 						revision: { increment: 1 },
 						consecutiveFailures: 0,
 						pausedReason: null,
-						// Resuming confirms the service as it is now, and paused time is not missed (#979).
+						// Resuming confirms the subject as it is now, and paused time is not missed (#979).
 						...(frozen
 							? {
 									bindingsHash: frozen.hash,
@@ -1067,16 +989,10 @@ export class SchedulesService
 				.catch((err: unknown) => {
 					throw new ScheduleError("BAD_REQUEST", (err as Error).message);
 				});
-		if (input.serviceId && input.repositoryId)
-			throw new ScheduleError(
-				"BAD_REQUEST",
-				"Pick a project or a service, not both.",
-			);
 		const frozen = await this.freeze(
 			this.prisma,
 			{
 				id,
-				serviceId: input.serviceId,
 				repositoryId: input.repositoryId,
 				runbook: input.runbook,
 				revision,
@@ -1133,7 +1049,6 @@ export class SchedulesService
 	private columns(input: ScheduleInput) {
 		return {
 			name: input.name,
-			serviceId: input.serviceId,
 			repositoryId: input.repositoryId,
 			runbook: input.runbook,
 			brief: input.brief,
@@ -1152,7 +1067,6 @@ export class SchedulesService
 	private inputOf(row: Row): ScheduleInput {
 		return {
 			name: row.name,
-			serviceId: row.serviceId,
 			repositoryId: row.repositoryId,
 			runbook: row.runbook,
 			brief: row.brief,
@@ -1170,13 +1084,7 @@ export class SchedulesService
 
 	private async toDto(row: Row): Promise<ScheduleDto> {
 		const r = parseRecurrence(row.recurrence);
-		const [service, repository, last, live, recent] = await Promise.all([
-			row.serviceId
-				? this.prisma.service.findUnique({
-						where: { id: row.serviceId },
-						select: { name: true },
-					})
-				: null,
+		const [repository, last, live, recent] = await Promise.all([
 			row.repositoryId
 				? this.prisma.repository.findUnique({
 						where: { id: row.repositoryId },
@@ -1209,7 +1117,6 @@ export class SchedulesService
 			...this.inputOf(row),
 			id: row.id,
 			subject: subjectOf(row),
-			serviceName: service?.name ?? "",
 			repositoryName: repository ? shownFullName(repository) : null,
 			alwaysAllow: allowedAsks(row.alwaysAllow),
 			description: describeRecurrence(r),
