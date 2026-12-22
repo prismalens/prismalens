@@ -39,11 +39,9 @@ const finished = (runId: string) =>
 	);
 
 async function create(name: string): Promise<{ schedule: Schedule; input: ScheduleInput }> {
-	const project = await pl.projectWithRepo(name);
 	const input: ScheduleInput = {
 		name: `${name} check`,
-		serviceId: null,
-		repositoryId: project.id,
+		repositoryId: (await pl.projectWithRepo(name)).id,
 		runbook: null,
 		brief: "Check the service fake-session:ask",
 		recurrence: { type: "cron", expr: "0 9 * * 1-5", timezone: "UTC" },

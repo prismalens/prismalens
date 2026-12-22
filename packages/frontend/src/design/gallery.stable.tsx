@@ -228,7 +228,6 @@ const EVERY_TICK: [ScheduleTick, ThreadStatusInfo?][] = [
 const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s-fixture",
 	name: "Nightly dependency check",
-	serviceId: null,
 	repositoryId: "p1",
 	runbook: null,
 	brief: "Check for outdated dependencies and open a PR.",
@@ -241,7 +240,6 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	missedPolicy: "run_once",
 	catchUpMinutes: 60,
 	subject: "project",
-	serviceName: "",
 	repositoryName: "acme/checkout",
 	alwaysAllow: [],
 	description: "Every day",

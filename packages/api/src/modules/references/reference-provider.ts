@@ -29,7 +29,6 @@ export interface SnapshotContext {
 	root: string | null;
 	incidentId?: string | null;
 	repositoryId?: string | null;
-	serviceId?: string | null;
 }
 
 /**

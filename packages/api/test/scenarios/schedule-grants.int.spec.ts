@@ -43,7 +43,6 @@ async function create(name: string): Promise<{ schedule: Schedule; input: Schedu
 	const project = await pl.projectWithRepo(name);
 	const input: ScheduleInput = {
 		name: `${name} check`,
-		serviceId: null,
 		repositoryId: project.id,
 		runbook: null,
 		brief: "Check the service fake-session:ask",

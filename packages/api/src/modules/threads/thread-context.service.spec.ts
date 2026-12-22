@@ -127,10 +127,10 @@ describe("ThreadContextService (#1024 decision 1)", () => {
 	});
 
 	it("serves a no-subject thread with its helper place, and a bad plan as none", async () => {
-		const { svc } = service(run({ helperPlace: "services", agentPlan: "{" }));
+		const { svc } = service(run({ helperPlace: "schedules", agentPlan: "{" }));
 		const ctx = parse(await svc.context(RUN, false));
 		expect(ctx.machine.isHost).toBe(false);
-		expect(ctx).toMatchObject({ kind: "none", helperPlace: "services", plan: null });
+		expect(ctx).toMatchObject({ kind: "none", helperPlace: "schedules", plan: null });
 	});
 
 	it("offers Undo only for the thread's own worktree, never a folder run's", async () => {

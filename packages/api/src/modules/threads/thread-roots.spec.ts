@@ -111,7 +111,7 @@ describe("a job's repository selection", () => {
 		const picked = pickRoots(p, [{ memberId: "m3", baseRef: "release" }, { memberId: "m2" }, { memberId: "m1" }], {
 			keepMissing: true,
 		});
-		const set = jobRepos(picked, p, "plat", { checkouts: new Map([["m1", "/code/plat/r1"]]) });
+		const set = jobRepos(picked, p, { checkouts: new Map([["m1", "/code/plat/r1"]]) });
 		const job = {
 			incidentId: null,
 			threadId: "11111111-1111-4111-8111-111111111111",

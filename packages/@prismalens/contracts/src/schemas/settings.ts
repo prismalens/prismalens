@@ -828,7 +828,6 @@ export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum([
 		"manual", // User clicks "Investigate" button
 		"auto_critical", // Auto-triggered for critical severity
-		"auto_tier", // Auto-triggered based on service tier
 		"alert_threshold", // Auto-triggered when alert count exceeds threshold
 		"scheduled", // Auto-triggered for stale incidents
 		"re_trigger", // A refire reopened the incident (#673 w25)

@@ -307,7 +307,7 @@ describe("thread-context schemas: tip, detached, pushable, suggestedBranch, mach
 				],
 				kept: [],
 			},
-			helperPlace: "services",
+			helperPlace: "schedules",
 		});
 		expect(parsed.success).toBe(true);
 		if (parsed.success && parsed.data.kind === "none") {

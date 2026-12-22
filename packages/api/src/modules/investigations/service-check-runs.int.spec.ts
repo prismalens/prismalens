@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InternalInvestigationResultDto } from "./dto/index.js";
@@ -25,14 +24,12 @@ const { InvestigationsService } = await import("./investigations.service.js");
 let prisma: InstanceType<typeof PrismaService>;
 let timeline: InstanceType<typeof TimelineService>;
 let investigations: InstanceType<typeof InvestigationsService>;
-let serviceId: string;
 let incidentNo = 0;
 
 async function check(over: Record<string, unknown> = {}) {
 	return prisma.investigation.create({
 		data: {
 			incidentId: null,
-			serviceId,
 			scheduleId: "sch-1",
 			scheduleRevision: 1,
 			status: "running",
@@ -46,7 +43,7 @@ async function check(over: Record<string, unknown> = {}) {
 async function openIncident(title: string, status = "investigating", at = Date.now()) {
 	incidentNo++;
 	return prisma.incident.create({
-		data: { number: 1000 + incidentNo, title, status, serviceId, createdAt: new Date(at) },
+		data: { number: 1000 + incidentNo, title, status, createdAt: new Date(at) },
 	});
 }
 
@@ -63,7 +60,6 @@ beforeAll(async () => {
 	await runMigrations({ migrationsDir: resolveMigrationsDir(), log: () => {} });
 	prisma = new PrismaService();
 	await prisma.$connect();
-	serviceId = (await prisma.service.create({ data: { name: `checkout-${randomUUID()}` } })).id;
 	timeline = new TimelineService(prisma);
 	investigations = new InvestigationsService(
 		prisma,
@@ -159,7 +155,7 @@ describe("a service check keeps its original scope", () => {
 
 	it("an incident-owned run's result write is unchanged", async () => {
 		const inc = await openIncident("mine");
-		const run = await check({ incidentId: inc.id, serviceId: null, scheduleId: null });
+		const run = await check({ incidentId: inc.id, scheduleId: null });
 
 		await investigations.writeResultWithRelations(run.id, result({ incidentId: inc.id }));
 
