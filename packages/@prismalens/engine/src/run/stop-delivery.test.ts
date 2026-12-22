@@ -2,12 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 /** What a run records when Stop or an error lands before a message was sent or an ask answered. */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CanonicalEvent } from "@prismalens/contracts/schemas";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { RESTART_NOTE } from "./handoff.js";
 import { createSteerChannel, runInvestigation } from "./investigate.js";
 
 type Options = Parameters<typeof runInvestigation>[0];
@@ -127,18 +128,96 @@ describe("a message whose turn never went out", () => {
 	}, 30_000);
 });
 
+describe("a resumed command that needs a lead turn first", () => {
+	const resume = { sessionId: "ses_old", text: "/review the diff", mode: "queue", messageId: COMMAND_ID, afterRestart: true } as const;
+
+	it("is recorded after the lead turn, in sequence order too", async () => {
+		const { events, prompts } = await run("resume", { resume }, { FAKE_LOAD_SESSION: "1" });
+		expect(prompts).toHaveLength(2);
+		expect(messages(events)).toEqual([{ text: "/review the diff", id: COMMAND_ID, delivered: true }]);
+		const row = events.findIndex((e) => e.kind === "operator_message");
+		const seqs = events.map((e) => e.seq);
+		const leadAnswer = events.findIndex((e) => e.kind === "agent_step");
+		expect(leadAnswer).toBeGreaterThan(-1);
+		expect(row).toBeGreaterThan(leadAnswer);
+		expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+	}, 30_000);
+
+	it("is recorded not delivered after a lead turn that failed, in sequence order too", async () => {
+		const { events, prompts } = await run(
+			"resume",
+			{ resume },
+			{ FAKE_LOAD_SESSION: "1", FAKE_PROMPT_ERROR: JSON.stringify({ code: -32603, message: "The lead failed" }) },
+		);
+		expect(prompts).toHaveLength(1);
+		expect(messages(events)).toEqual([{ text: "/review the diff", id: COMMAND_ID, delivered: false }]);
+		const seqs = events.map((e) => e.seq);
+		expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+	}, 30_000);
+});
+
+it("a retry of a resumed command's lead turn names the command", async () => {
+	const { events, prompts } = await run(
+		"resume",
+		{
+			sleep: async () => {},
+			resume: { sessionId: "ses_old", text: "/review the diff", mode: "queue", messageId: COMMAND_ID, afterRestart: true },
+		},
+		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: RESTART_NOTE },
+	);
+	expect(prompts).toHaveLength(3);
+	expect(events.flatMap((e) => (e.kind === "provider_retry" ? [{ phase: e.phase, id: e.messageId }] : []))).toEqual([
+		{ phase: "waiting", id: COMMAND_ID },
+		{ phase: "succeeded", id: COMMAND_ID },
+	]);
+}, 30_000);
+
+it("a retry of a queued message's turn names that message, not the follow-up before it", async () => {
+	const steer = createSteerChannel();
+	let queued = false;
+	const { events, prompts } = await run(
+		"resume",
+		{
+			steer: steer.port,
+			sleep: async () => {},
+			resume: { sessionId: "ses_old", text: "carry on", mode: "queue", messageId: COMMAND_ID },
+			onTurn: async (phase) => {
+				if (phase !== "start" || queued) return;
+				queued = true;
+				steer.send({ text: "second message" }, "queue", undefined, LINE_ID);
+			},
+		},
+		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: "second message" },
+	);
+	expect(prompts).toHaveLength(3);
+	expect(
+		events.flatMap((e) => (e.kind === "provider_retry" ? [{ phase: e.phase, id: e.messageId }] : [])),
+	).toEqual([
+		{ phase: "waiting", id: LINE_ID },
+		{ phase: "succeeded", id: LINE_ID },
+	]);
+}, 30_000);
+
 describe("Stop while the agent starts", () => {
 	it.each([
 		["session/new", "ok", { FAKE_SESSION_DELAY_MS: "60000" }],
 		["initialize", "hang", {}],
-	])("ends the run cancelled at once when %s never answers", async (_method, mode, env) => {
+	])("ends the run cancelled at once when %s never answers", async (method, mode, env) => {
 		const stop = new AbortController();
-		let stoppedAt = 0;
-		const timer = setTimeout(() => {
-			stoppedAt = Date.now();
-			stop.abort();
-		}, 1_500);
-		const { events } = await run(mode, { signal: stop.signal, initTimeoutMs: 20_000 }, env).finally(() => clearTimeout(timer));
+		const record = join(tmp("methods"), "methods.jsonl");
+		const running = run(mode, { signal: stop.signal, initTimeoutMs: 20_000 }, { ...env, FAKE_RECORD_METHODS: record });
+		const received = () =>
+			existsSync(record)
+				? readFileSync(record, "utf8")
+						.trim()
+						.split("\n")
+						.map((l) => (JSON.parse(l) as { method: string }).method)
+				: [];
+		await vi.waitFor(() => expect(received().at(-1)).toBe(method), { timeout: 15_000, interval: 50 });
+		const stoppedAt = Date.now();
+		stop.abort();
+		const { events } = await running;
+		expect(received().at(-1)).toBe(method);
 		// Closing the agent may take its own exit grace; the 20 s init timeout must not be waited out.
 		expect(Date.now() - stoppedAt).toBeLessThan(12_000);
 		expect(events.at(-1)).toMatchObject({ kind: "error", message: "investigation cancelled" });

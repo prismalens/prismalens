@@ -1681,7 +1681,10 @@ async function* sessionRun(
 	const settleRows = function* (sent: boolean): Generator<CanonicalEvent> {
 		const rows = unsentRows;
 		unsentRows = [];
-		for (const row of rows) yield { ...row, delivered: sent };
+		for (const row of rows) {
+			if (sent) adapter.turnIsFor(row.messageId);
+			yield { ...row, delivered: sent };
+		}
 	};
 	const recordQueued = function* (): Generator<CanonicalEvent> {
 		for (const line of opts.steer?.queued?.() ?? [])
@@ -2497,36 +2500,40 @@ async function* sessionRun(
 			outcome = compacted;
 		} else if (opts.resume) {
 			const { text: line, mode, heads, attachments, kind, newer } = opts.resume;
+			const { context, delivers } = opts.resume;
+			const sender = opts.resume;
 			const handoff = fresh?.text ?? opts.resume.handoff;
 			const via = opts.resume.via;
-			const resumed = adapter.operatorMessage(
-				line,
-				mode,
-				true,
-				heads,
-				refsOf(attachments),
-				kind ?? "chat",
-				lineId,
-				opened(
-					fresh && via
-						? {
-								...via,
-								handoff: {
-									from: fresh.from,
-									carried: fresh.carried,
-									omitted: fresh.omitted,
-								},
-							}
-						: via,
-				),
-				opts.resume.context,
-				opts.resume.delivers,
-				opts.resume,
-			);
-			// A resumed command's row and receipt are its own turn's, never a lead prompt's before it.
-			const resumedCommand = !!commandOf(opts.resume);
-			let resumedRow = resumedCommand ? resumed : null;
-			if (!resumedCommand) sending(resumed);
+			const resumedRow = () =>
+				adapter.operatorMessage(
+					line,
+					mode,
+					false,
+					heads,
+					refsOf(attachments),
+					kind ?? "chat",
+					lineId,
+					opened(
+						fresh && via
+							? {
+									...via,
+									handoff: {
+										from: fresh.from,
+										carried: fresh.carried,
+										omitted: fresh.omitted,
+									},
+								}
+							: via,
+					),
+					context,
+					delivers,
+					sender,
+				);
+			// A resumed command's row, its sequence included, and its receipt are its own turn's,
+			// never a lead prompt's before it.
+			let commandWaits = !!commandOf(opts.resume);
+			if (commandWaits) adapter.turnIsFor(lineId);
+			else sending(resumedRow());
 			const seed = (said: string) =>
 				buildChatPrompt(opts.context, `${handoff}\n\n${said}`, {
 					noNetwork,
@@ -2541,21 +2548,16 @@ async function* sessionRun(
 				],
 				after: newer ? [newerRunNote(newer)] : [],
 				...(handoff ? { wrap: seed } : {}),
-				...(resumedCommand
-					? {
-							beforeCommand: () => {
-								resumedRow = null;
-								sending(resumed);
-							},
-						}
-					: {}),
+				beforeCommand: () => {
+					commandWaits = false;
+					sending(resumedRow());
+				},
 			});
 			try {
 				outcome = yield* sayResumed;
 			} finally {
 				// The lead turn failed, so the command never had its own.
-				if (resumedRow?.kind === "operator_message")
-					unsentRows.push(resumedRow);
+				if (commandWaits) sending(resumedRow());
 			}
 			yield* settleRows(false);
 			carrying = false;

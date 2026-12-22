@@ -544,6 +544,11 @@ export class AcpAdapter {
 		};
 	}
 
+	/** The message the current turn is for: a provider retry names it. */
+	turnIsFor(messageId: string | undefined): void {
+		this.turnLine = messageId;
+	}
+
 	/** The agent's turn on these messages ended: their delivery is real (#1179). */
 	messagesReceived(ids: string[], sharedRevision?: string): CanonicalEvent {
 		return {
