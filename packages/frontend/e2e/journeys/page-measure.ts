@@ -166,7 +166,12 @@ export function measureShape() {
 		),
 	)) {
 		// A conversation and written prose are read, not scanned: their items differ by nature.
-		if (list.closest("[data-at], .list-disc, .list-decimal")) continue;
+		if (
+			list.closest(
+				"[data-at], [data-testid=transcript], .list-disc, .list-decimal",
+			)
+		)
+			continue;
 		if (list.querySelector("[data-at], [data-list-row]")) continue;
 		const rows = Array.from(list.children).filter(
 			(el) =>

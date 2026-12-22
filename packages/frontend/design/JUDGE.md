@@ -4,19 +4,19 @@ How a UI change is reviewed beyond `pnpm --filter @prismalens/frontend ui:check`
 
 ## What a judge sees
 
-- Native-resolution screenshots from `pnpm --filter @prismalens/frontend ui:shots` (every screen and state at 1280, 768 and 390 px, dark and light). Crop to the region in question; never shrink the page into a contact sheet.
-- `measures.md`, written from the same run: axe AA contrast, targets under 24 px, clipped text, sideways scroll, console errors. Judges use these numbers and never estimate contrast from pixels.
+- Native-resolution screenshots from `pnpm --filter @prismalens/frontend ui:shots` (every screen and state at 1280, 768 and 390 px, dark and light). Crop, never shrink.
+- `measures.md`, written from the same run: axe AA contrast, targets under 24 px, clipped text, sideways scroll, console errors. Judges use these, never an estimate from pixels.
 - Reference screenshots and calibration anchors supplied with the kit. A judge scores the references first, blind; the app is never scored against an absent baseline.
 
 ## Rubric
 
 Each criterion is five tests. Do every test in the running app, on every surface the change touches, and write pass, half or fail with a shot:
 
-- **Fail:** it breaks in two places or more.
-- **Half:** it breaks in one place. A place is one surface, width or state; the same fault seen again there is one place.
+- **Fail:** it breaks in two places or more, or held in no case you tried.
+- **Half:** it breaks in one place. A place is one surface, width or state, its hover card included; the same fault seen again there is one place.
 - **Not tested** is not a pass: name it and mark the criterion provisional.
 
-**Score = 9, less 1 for each fail and 0.5 for each half.** Add 0.5 or 1 only when all five pass and you name what beats the reference. Never adjust by feel. A fault counts once, in the first test it fits. The bar is 8.5 on every criterion.
+**Score = 9, less 1 for each fail and 0.5 for each half.** Add 0.5 or 1 only when all five pass and you name what beats the reference. Never adjust by feel. A fault counts once: in criterion 9, 10 or 11 if one names it, else in the first test it fits. The bar is 8.5 on every criterion.
 
 1. **Constant shape**
    - a. Open six unlike items in turn: no part moves, resizes, appears or vanishes.
@@ -40,7 +40,7 @@ Each criterion is five tests. Do every test in the running app, on every surface
    - a. Each state has one icon, colour and name on every surface.
    - b. Each total equals the parts shown beside it, or names the rest.
    - c. A count is the same on every surface, the browser tab's title included.
-   - d. One item shows the same facts on every surface.
+   - d. No fact about one item differs between surfaces; one may show fewer.
    - e. Colour marks only state, and `measures.md` or a tool finds no contrast fault.
 5. **Every way in**
    - a. Right-click on one item lists the same actions on every surface that shows it.

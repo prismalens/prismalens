@@ -68,6 +68,7 @@ ${["Rotate the secrets in every region today", "Draft the rollback"]
 	.replaceAll(broken === "bare" ? /data-testid="[^"]*"/g : /$^/g, "")}
 <ul aria-label="Devices"><li><b>Laptop</b><button>Remove</button></li><li><b>Phone</b><button>Remove</button></li></ul>
 <ul data-at="1"><li><button>Copy</button></li><li style="height: 90px"><button>Copy</button></li></ul>
+<ul data-testid="transcript"><li><button>Retry</button></li><li style="height: 90px"><button>Retry</button></li></ul>
 <a data-status="active" style="color: red">Home</a>
 <section data-testid="details-card"><div data-block="workspace"></div><div data-block="code"></div></section>`;
 

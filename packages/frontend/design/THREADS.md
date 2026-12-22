@@ -31,11 +31,11 @@ Three criteria beside the eight in [JUDGE.md](JUDGE.md), scored its way. Each ju
    - a. Each level reads as inside the one above.
    - b. A closed family shows its count, its worst state and any failure.
    - c. Pressing that state opens the thread it stands for.
-   - d. A nested thread that is pinned, settled or listed elsewhere names its starter.
-   - e. The order inside is needs you, failed, unread, working, rest.
+   - d. A nested thread that is pinned, settled or found by search names its starter.
+   - e. The order inside is needs you, failed, unread, working, rest, a closed family by its worst member.
 10. **The box**
    - a. The three blocks stand in order on every thread.
-   - b. A failing or blocked thing shows on its own row with its fix.
+   - b. Each failing or blocked row shown carries its fix.
    - c. With a dozen waiting, a failure still has a row.
    - d. Reorder, hide and Reset work by pointer and by keyboard, and hold on the next thread.
    - e. At 800 and 390 px it opens in one press, and its button marks trouble inside.
