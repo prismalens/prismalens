@@ -16,6 +16,7 @@ import {
 	type ThreadBatchCount,
 	type ThreadBatchOutcome,
 	type ThreadBatchResult,
+	type UndoableBatches,
 	type UndoThreadBatchResult,
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
@@ -507,6 +508,36 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 	}
 
 	// ---------- undo ----------
+
+	/** What agents did that a person can still take back. */
+	async undoable(): Promise<UndoableBatches> {
+		const rows = await this.prisma.threadBatch.findMany({
+			where: {
+				state: "applied",
+				byThread: { not: null },
+				undoUntil: { gt: clock.date() },
+			},
+			orderBy: { at: "asc" },
+		});
+		return {
+			batches: rows.flatMap((r) => {
+				const done = (JSON.parse(r.items) as Item[]).filter(
+					(i) => i.outcome === "done",
+				).length;
+				return done && r.byThread && r.undoUntil
+					? [
+							{
+								batchId: r.id,
+								action: r.action as ThreadBatchAction,
+								byThread: r.byThread,
+								done,
+								undoUntil: r.undoUntil.toISOString(),
+							},
+						]
+					: [];
+			}),
+		};
+	}
 
 	/** Writes back each thread this batch changed, where nothing has changed it since. */
 	async undo(batchId: string): Promise<UndoThreadBatchResult> {

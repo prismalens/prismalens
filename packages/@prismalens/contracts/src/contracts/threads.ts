@@ -78,6 +78,7 @@ import {
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
+	UndoableBatchesSchema,
 	UndoThreadBatchResultSchema,
 	UnlinkPullRequestSchema,
 	UploadDraftAttachmentSchema,
@@ -148,6 +149,16 @@ export const threadsContract = {
 		})
 		.input(ThreadBatchIdSchema)
 		.output(UndoThreadBatchResultSchema),
+
+	/** Agents' batches a person can still undo */
+	undoableBatches: oc
+		.route({
+			method: "GET",
+			path: "/threads/batch/undoable",
+			summary: "List the bulk changes agents made that can still be undone",
+			tags: ["threads"],
+		})
+		.output(UndoableBatchesSchema),
 
 	/** Message text across threads, newest activity first; `next` walks on past them (#1101 cat 13). */
 	searchMessages: oc

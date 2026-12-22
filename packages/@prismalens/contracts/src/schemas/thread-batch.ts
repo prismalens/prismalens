@@ -118,3 +118,20 @@ export const UndoThreadBatchResultSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({ batchId: z.string().uuid(), restored: z.number().int() }),
 );
 export type UndoThreadBatchResult = z.infer<typeof UndoThreadBatchResultSchema>;
+
+/** `GET /threads/batch/undoable`: what agents did that can still be undone, for the person's Undo. */
+export const UndoableBatchesSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		batches: z.array(
+			z.object({
+				batchId: z.string().uuid(),
+				action: ThreadBatchActionSchema,
+				/** The thread whose agent did it. */
+				byThread: z.string(),
+				done: z.number().int().nonnegative(),
+				undoUntil: DateStringSchema,
+			}),
+		),
+	}),
+);
+export type UndoableBatches = z.infer<typeof UndoableBatchesSchema>;
