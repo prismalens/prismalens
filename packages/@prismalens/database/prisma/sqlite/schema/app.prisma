@@ -374,6 +374,7 @@ model Investigation {
   rootId   String? // the tree's root; set on the root too once it has a child
   role     String? // the role its parent gave it
   depth    Int     @default(0)
+  promotedAt DateTime? // a person kept it as their own ("Show in my threads"); parentId and rootId stay
 
   incident        Incident?            @relation(fields: [incidentId], references: [id], onDelete: Cascade)
   service         Service?             @relation("ServiceRuns", fields: [serviceId], references: [id], onDelete: SetNull)

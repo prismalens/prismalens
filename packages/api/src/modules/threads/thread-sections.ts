@@ -14,7 +14,12 @@ import {
 } from "@prismalens/contracts";
 
 const DAY_MS = 86_400_000;
-const RANK: Record<ThreadSection, number> = { needs: 0, active: 1, settled: 2 };
+const RANK: Record<ThreadSection, number> = {
+	needs: 0,
+	working: 1,
+	active: 2,
+	settled: 3,
+};
 
 export interface SectionFacts {
 	status: string;

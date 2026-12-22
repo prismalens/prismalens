@@ -242,6 +242,18 @@ export class ThreadsController {
 				}),
 			),
 
+			// POST /threads/:id/promote - Show an agent-started thread in my threads (#1334 L8)
+			promote: implement(threadsContract.promote).handler(() => {
+				throw new ORPCError("NOT_IMPLEMENTED");
+			}),
+
+			// POST /threads/:id/subagents/:sessionId/continue (#1334 L8)
+			continueSubagent: implement(threadsContract.continueSubagent).handler(
+				() => {
+					throw new ORPCError("NOT_IMPLEMENTED");
+				},
+			),
+
 			// PUT /threads/:id/auto-settle
 			setAutoSettle: implement(threadsContract.setAutoSettle).handler(
 				({ input }) => this.need(this.menu).setAutoSettle(input.id, input.mode),
