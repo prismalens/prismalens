@@ -617,7 +617,11 @@ async function installed() {
 	const on = await manager(config);
 	const service = config.installedService();
 	if (!service) {
-		consola.error(NO_SERVICE);
+		consola.error(
+			existsSync(on.unitPath)
+				? `${on.unitPath} is damaged. Repair it with: pl service uninstall, then pl service install`
+				: NO_SERVICE,
+		);
 		process.exit(1);
 	}
 	return { ...on, service };
@@ -630,7 +634,13 @@ const stop = defineCommand({
 			"Stop the background service and keep it installed. On Windows it stays stopped until `pl service start`; on Linux and macOS it starts again when you log in",
 	},
 	async run() {
-		const { kind, unitPath, uid } = await installed();
+		const config = await loadConfig();
+		const { kind, unitPath, uid } = await manager(config);
+		// A damaged unit can still be stopped: runAction ends a Windows task by its name.
+		if (!config.installedService() && !existsSync(unitPath)) {
+			consola.error(NO_SERVICE);
+			process.exit(1);
+		}
 		if (!(await runAction(kind, "stop", unitPath, uid))) process.exit(1);
 		consola.success("Stopped. Start it again with: pl service start");
 	},
