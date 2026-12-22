@@ -169,10 +169,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.secretRequested;
 	}
 
-	get alertSourceAlert() {
-		return db.alertSourceAlert;
-	}
-
 	get investigation() {
 		return db.investigation;
 	}
@@ -258,10 +254,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 		return db.connection;
 	}
 
-	get serviceIntegration() {
-		return db.serviceIntegration;
-	}
-
 	get event() {
 		return db.event;
 	}
@@ -272,10 +264,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
 	get attachment() {
 		return db.attachment;
-	}
-
-	get serviceDependency() {
-		return db.serviceDependency;
 	}
 
 	get setting() {
