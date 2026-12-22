@@ -8,7 +8,6 @@ import { join } from "node:path";
 import type { CanonicalEvent } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
-import { onFakeTime } from "../../../test/support/fake-time.js";
 import type { Snapshot } from "../../core/harness/repo-source.service.js";
 import type { RepoRef, RunPorts } from "./run-ports.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
@@ -148,13 +147,13 @@ describe("run CANCEL path", () => {
 		expect(sawSignal?.aborted).toBe(true);
 		expect(updateStatus).toHaveBeenCalledWith("inv-1", {
 			status: "cancelled",
-			error: "Investigation cancelled",
+			error: "Chat stopped",
 		});
 		expect(createTimelineEntry).toHaveBeenCalledWith(
 			expect.objectContaining({
 				incidentId: "inc-1",
 				type: "investigation_completed",
-				title: "Investigation stopped",
+				title: "Chat stopped",
 				source: "ai_worker",
 				metadata: { investigationId: "inv-1" },
 			}),
@@ -528,11 +527,11 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1", "inc-1"), makeIo(new AbortController().signal), ports);
 
 		expect(result).toMatchObject({ success: false, errorType: "cancelled" });
-		expect(updateStatus).toHaveBeenCalledWith("inv-1", { status: "cancelled", error: "Investigation cancelled" });
+		expect(updateStatus).toHaveBeenCalledWith("inv-1", { status: "cancelled", error: "Chat stopped" });
 		expect(updateStatus).not.toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed" }));
 		const titles = createTimelineEntry.mock.calls.map(([dto]) => dto.title);
-		expect(titles).toContain("Investigation stopped");
-		expect(titles).not.toContain("Investigation failed");
+		expect(titles).toContain("Chat stopped");
+		expect(titles).not.toContain("Chat error");
 		expect(titles).not.toContain("Investigation completed");
 		// After a restart the same row ends cancelled too: dispatch.service.int.spec.ts, T12 "a running job whose row recorded a Stop".
 	});
@@ -573,7 +572,7 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 			["inv-1", expect.objectContaining({ status: "failed", error: why })],
 			["inv-1", { status: "failed", error: why }],
 		]);
-		expect(createTimelineEntry.mock.calls.map(([dto]) => [dto.title, dto.description])).toContainEqual(["Investigation failed", why]);
+		expect(createTimelineEntry.mock.calls.map(([dto]) => [dto.title, dto.description])).toContainEqual(["Chat error", why]);
 	});
 
 	it("an applied end is never read back: a follow-up admitted after it is left alone", async () => {
@@ -601,15 +600,6 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		cancelled: { status: "cancelled" as const, completedAt: "2026-10-08T17:04:00.000Z", error: "Investigation cancelled" },
 		failed: { status: "failed" as const, completedAt: "2026-10-08T17:04:00.000Z", error: "report did not validate" },
 	};
-	const report = {
-		summary: "pool exhausted",
-		rootCause: null,
-		rootCauseCategory: null,
-		hypotheses: [],
-		ruledOut: [],
-		coverage: { queried: [], notQueried: [] },
-		nextSteps: [{ title: "raise the pool", detail: "config.yml", priority: "high" }],
-	};
 	let tmp: string;
 	beforeEach(() => {
 		tmp = mkdtempSync(join(os.tmpdir(), "pl-settle-"));
@@ -635,7 +625,6 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		restore: (typeof R)[keyof typeof R],
 		outcome: Outcome,
 		opts: {
-			continuing?: boolean;
 			neverRan?: boolean;
 			/** The real X1 boundary: the row went live, then session/load failed before any prompt. */
 			loadFails?: boolean;
@@ -675,17 +664,13 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 					await run.store.fail("the agent crashed");
 					return { runId: "inv-1", report: null, error: "the agent crashed", failureKind: "error" };
 				}
-				if (opts.continuing) {
-					await run.store.finish(report);
-					return { runId: "inv-1", report, error: null, failureKind: "none" };
-				}
 				return { runId: "inv-1", report: null, error: null, failureKind: "none" };
 			},
 		);
 		const data = {
 			threadId: "inv-1",
 			incidentId: "inc-1",
-			resume: { text: "why?", mode: "queue" as const, restore, ...(opts.continuing ? { kind: "continue" as const } : {}) },
+			resume: { text: "why?", mode: "queue" as const, restore },
 		};
 		const result = await runInvestigationJob(makeJob("inv-1"), data, makeIo(new AbortController().signal), ports);
 		return { ports, result };
@@ -698,14 +683,8 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 	const titles = (ports: RunPorts) =>
 		vi.mocked(ports.createTimelineEntry).mock.calls.map(([d]) => d.title).filter((t) => !/resumed/.test(t));
 
-	// Follow-ups that are not a `continue`: one settleFollowUp write each, exactly these columns.
+	// Every follow-up: one settleFollowUp write each, exactly these columns.
 	it.each([
-		["I1", "report", R.completed, "answered", { ...kept(R.completed), lastTurnOutcome: "answered" }, []],
-		["I2", "report", R.completed, "stopped", { ...kept(R.completed), lastTurnOutcome: "stopped" }, ["Investigation stopped"]],
-		["I3", "report", R.completed, "error", { ...kept(R.completed), lastTurnOutcome: "error" }, ["Investigation error"]],
-		["I4", "report", R.cancelled, "answered", { ...kept(R.cancelled), lastTurnOutcome: "answered" }, []],
-		["I5 stopped", "report", R.failed, "stopped", { ...kept(R.failed), lastTurnOutcome: "stopped" }, ["Investigation stopped"]],
-		["I5 error", "report", R.cancelled, "error", { ...kept(R.cancelled), lastTurnOutcome: "error" }, ["Investigation error"]],
 		["C1", "chat", R.failed, "answered", { status: "completed", completedAt: NOW, error: null, lastTurnOutcome: "answered" }, ["Chat ended"]],
 		["C2", "chat", R.completed, "stopped", { status: "cancelled", completedAt: NOW, error: "Chat stopped", lastTurnOutcome: "stopped" }, ["Chat stopped"]],
 		["C3", "chat", R.completed, "error", { status: "failed", completedAt: NOW, error: "the agent crashed", lastTurnOutcome: "error" }, ["Chat error"]],
@@ -718,66 +697,23 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		expect(titles(ports)).toEqual(entries);
 	});
 
-	it("I6: a continue that reports writes the report once, completed now, answered", async () => {
-		const { ports, result } = await followUp("report", R.cancelled, "answered", { continuing: true });
+	it("a follow-up that throws after its agent heard it never leaves the row live: it settles failed with the error", async () => {
+		const { ports, result } = await followUp("chat", R.cancelled, "error", { throwsAfterDelivery: true });
 
-		expect(result.success).toBe(true);
-		expect(vi.mocked(ports.writeResult).mock.calls).toEqual([
-			[
-				"inv-1",
-				expect.objectContaining({
-					status: "completed",
-					lastTurnOutcome: "answered",
-					report,
-				}),
-			],
+		expect(result).toMatchObject({ success: false, error: "the stream broke" });
+		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
+			["inv-1", { status: "failed", completedAt: NOW, error: "the stream broke", lastTurnOutcome: "error" }, { stopped: false }],
 		]);
-		expect(ports.settleFollowUp).not.toHaveBeenCalled();
-	});
-
-	it("I7: a continue that is stopped ends cancelled, stopped", async () => {
-		const { ports, result } = await followUp("report", R.failed, "stopped", { continuing: true });
-
-		expect(result.errorType).toBe("cancelled");
-		expect(vi.mocked(ports.updateStatus).mock.calls.at(-1)).toEqual([
-			"inv-1",
-			{ status: "cancelled", error: "Investigation cancelled", lastTurnOutcome: "stopped" },
-		]);
-		expect(titles(ports)).toEqual(["Investigation stopped"]);
-		expect(ports.settleFollowUp).not.toHaveBeenCalled();
-	});
-
-	it("I8: a continue that errors ends failed with the sentence, error", async () => {
-		const { ports } = await followUp("report", R.cancelled, "error", { continuing: true });
-
-		expect(vi.mocked(ports.updateStatus).mock.calls.at(-1)).toEqual([
-			"inv-1",
-			{ status: "failed", error: "the agent crashed", lastTurnOutcome: "error" },
-		]);
-		expect(titles(ports)).toEqual(["Investigation failed"]);
-		expect(ports.settleFollowUp).not.toHaveBeenCalled();
-	});
-
-	it("a continue that throws after its agent heard it never leaves the row live: the run ends it failed", async () => {
-		const { ports, result } = await followUp("report", R.cancelled, "error", {
-			continuing: true,
-			throwsAfterDelivery: true,
-		});
-
-		expect(result.success).toBe(false);
-		expect(vi.mocked(ports.findInvestigation)).toHaveBeenCalledTimes(2);
-		expect(vi.mocked(ports.updateStatus).mock.calls.at(-1)?.[1]).toMatchObject({ status: "failed" });
-		expect(ports.settleFollowUp).not.toHaveBeenCalled();
+		expect(ports.updateStatus).not.toHaveBeenCalled();
 	});
 
 	it.each([
-		["an investigation Ask", "report", false],
-		["a continue", "report", true],
-		["a chat's Ask", "chat", false],
+		["a retired report row's Ask", "report"],
+		["a chat's Ask", "chat"],
 	] as const)(
 		"X1 at the real boundary: %s whose session/load fails after the row went live puts the standing back (#804 OBJ-026)",
-		async (_name, kind, continuing) => {
-			const { ports, result } = await followUp(kind, R.cancelled, "error", { continuing, loadFails: true });
+		async (_name, kind) => {
+			const { ports, result } = await followUp(kind, R.cancelled, "error", { loadFails: true });
 
 			expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
 				["inv-1", { ...kept(R.cancelled), lastTurnOutcome: "error" }, { stopped: false }],
@@ -788,11 +724,8 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		},
 	);
 
-	it.each([
-		["an Ask", false],
-		["a continue", true],
-	])("X1: %s whose agent never ran puts the standing back, error, and says so in the conversation", async (_name, continuing) => {
-		const { ports } = await followUp("report", R.cancelled, "error", { continuing, neverRan: true });
+	it("X1: an Ask whose agent never ran puts the standing back, error, and says so in the conversation", async () => {
+		const { ports } = await followUp("chat", R.cancelled, "error", { neverRan: true });
 
 		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
 			["inv-1", { ...kept(R.cancelled), lastTurnOutcome: "error" }, { stopped: false }],
@@ -808,7 +741,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			if (calls++ === 0) throw new Error("SQLITE_BUSY");
 			return true;
 		});
-		const { ports, result } = await followUp("report", R.completed, "answered", { ports: { settleFollowUp } });
+		const { ports, result } = await followUp("chat", R.completed, "answered", { ports: { settleFollowUp } });
 
 		expect(settleFollowUp).toHaveBeenCalledTimes(2);
 		expect(result.success).toBe(true);
@@ -820,7 +753,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		const settleFollowUp = vi.fn(async (_id: string, _end: { lastTurnOutcome: string }, _o: { stopped: boolean }): Promise<boolean> => {
 			throw new Error("SQLITE_BUSY");
 		});
-		const { ports, result } = await followUp("report", R.completed, "answered", { ports: { settleFollowUp } });
+		const { ports, result } = await followUp("chat", R.completed, "answered", { ports: { settleFollowUp } });
 
 		expect(result.success).toBe(false);
 		expect(result.error).toMatch(/^terminal write rejected/);
@@ -841,17 +774,17 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			return true;
 		});
 		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const { result } = await followUp("report", R.completed, "error", { ports: { settleFollowUp, createTimelineEntry } });
+		const { result } = await followUp("chat", R.completed, "error", { ports: { settleFollowUp, createTimelineEntry } });
 
 		expect(result).toMatchObject({ success: false, error: "the agent crashed" });
 		expect(settleFollowUp).toHaveBeenCalledTimes(3);
 		const ends = createTimelineEntry.mock.calls.filter(([dto]) => dto.type === "investigation_completed");
-		expect(ends.map(([dto]) => [dto.title, dto.description])).toEqual([["Investigation error", "the agent crashed"]]);
+		expect(ends.map(([dto]) => [dto.title, dto.description])).toEqual([["Chat error", "the agent crashed"]]);
 	});
 
 	it("a row that cannot be read back after a refused end is not success (#804 OBJ-024)", async () => {
 		let reads = 0;
-		const { result } = await followUp("report", R.completed, "answered", {
+		const { result } = await followUp("chat", R.completed, "answered", {
 			ports: {
 				settleFollowUp: vi.fn(async () => false),
 				findInvestigation: vi.fn(async () => {
@@ -874,7 +807,7 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 
 	it("a follow-up end refused because Stop was asked for is settled as stopped instead", async () => {
 		const settleFollowUp = vi.fn(async (_id: string, _end: unknown, o: { stopped: boolean }) => o.stopped);
-		const { ports, result } = await followUp("report", R.completed, "answered", {
+		const { ports, result } = await followUp("chat", R.completed, "answered", {
 			ports: {
 				settleFollowUp,
 				findInvestigation: vi.fn(async () => ({
@@ -896,23 +829,4 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			"stopped",
 		]);
 	});
-
-	// T9: an Ask never changes an investigation's standing, even with the terminal event batch dropped.
-	it.each(["answered", "stopped", "error"] as const)(
-		"Ask on a stopped reportless investigation ending %s: standing stays cancelled, lastTurnOutcome truthful, events dropped (T9)",
-		async (outcome) => {
-			const ended = followUp("report", R.cancelled, outcome, {
-				ports: { appendEvents: vi.fn(async () => { throw new Error("database is locked"); }) },
-			});
-			// Each end of the run retries the dropped batch after 250, 1 000 and 3 000 ms before it gives up.
-			const { ports } = await onFakeTime(ended);
-
-			expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([
-				["inv-1", { ...kept(R.cancelled), lastTurnOutcome: outcome }, { stopped: outcome === "stopped" }],
-			]);
-		},
-		// The store's real end-of-run retries (250 + 1000 + 3000 ms) run before it settles.
-		15_000,
-	);
-	// T9 restart: dispatch.service.int.spec.ts, T12 "an Ask on a stopped reportless run cut off by a restart keeps it cancelled".
 });

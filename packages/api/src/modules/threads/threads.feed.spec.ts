@@ -298,11 +298,10 @@ describe("ThreadsService feed, visit, settle (#1020)", () => {
 		);
 		expect(recent.units.map((u) => u.threads[0]?.id)).toEqual([fresh.id]);
 
-		await service().feed(query({ search: "INC-7", kind: "report" }), NOW);
+		await service().feed(query({ search: "INC-7" }), NOW);
 		const where = prisma.investigation.findMany.mock.calls
 			.map((c) => c[0]?.where)
-			.find((w) => w?.kind === "report");
-		expect(where.kind).toBe("report");
+			.find((w) => w?.OR?.some((o: { title?: unknown }) => o.title));
 		expect(where.OR).toContainEqual({ title: { contains: "INC-7" } });
 		expect(where.OR).toContainEqual({
 			incident: {

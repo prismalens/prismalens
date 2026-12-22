@@ -139,19 +139,11 @@ describe("runName (#811)", () => {
 describe("openRun", () => {
 	const run = (createdAt: string, kind: string) => ({ createdAt, kind });
 
-	it("opens the latest report run, not a newer chat", () => {
+	it("opens the latest run, even when an older one is a saved report", () => {
 		const oldReport = run("2026-10-09T12:00:00.000Z", "report");
-		const midReport = run("2026-10-09T13:00:00.000Z", "report");
 		const newChat = run("2026-10-09T14:00:00.000Z", "chat");
 
-		expect(openRun([newChat, oldReport, midReport])).toBe(midReport);
-	});
-
-	it("opens the latest run of any kind when there is no report run", () => {
-		const oldChat = run("2026-10-09T12:00:00.000Z", "chat");
-		const newChat = run("2026-10-09T14:00:00.000Z", "chat");
-
-		expect(openRun([oldChat, newChat])).toBe(newChat);
+		expect(openRun([oldReport, newChat])).toBe(newChat);
 	});
 
 	it("returns null with no runs", () => {

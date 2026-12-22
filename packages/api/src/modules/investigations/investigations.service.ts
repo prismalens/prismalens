@@ -18,10 +18,8 @@ import type {
 import {
 	AllowedAskSchema,
 	CanonicalEventSchema,
-	effectiveLiveTurn,
 	INVESTIGATION_REPORT_BRANCH,
 	isWorkflowTerminal,
-	LIVE_TURN_LABEL,
 	LIVE_WORKFLOW_STATUSES,
 	SUBAGENT_EVENTS_MAX,
 } from "@prismalens/contracts";
@@ -518,17 +516,10 @@ export class InvestigationsService {
 			Investigation,
 			"incidentId" | "scheduleId" | "createdAt" | "kind" | "liveTurn"
 		> & { id?: string },
-		kind: FollowUpKind,
+		_kind: FollowUpKind,
 	): Promise<string | null> {
-		const wants: LiveTurn = kind === "continue" ? "report" : "answer";
-		if (inv.liveTurn && effectiveLiveTurn(inv) === wants) return null;
-		const n = await this.runNumber(inv);
-		if (!inv.liveTurn) return `Run #${n} is starting; wait`;
-		const doing = LIVE_TURN_LABEL[effectiveLiveTurn(inv)].replace(
-			"Working",
-			"working",
-		);
-		return `Run #${n} is ${doing}; wait or stop it`;
+		if (inv.liveTurn) return null;
+		return `Run #${await this.runNumber(inv)} is starting; wait`;
 	}
 
 	/**

@@ -2,9 +2,6 @@
 // Copyright 2026 Sumit Patel
 
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { resolve, sep } from "node:path";
-import { reportCitedPaths } from "../lib/cited-paths.mjs";
 import { threadPath } from "../lib/thread-paths.mjs";
 import {
 	ended,
@@ -52,12 +49,12 @@ export async function startLinkedReport(target, name) {
 export const caseToReport = {
 	name: "case-to-report",
 	title:
-		"A scheduled report on a service's repository reports a hypothesis citing files in it",
+		"A scheduled run on a service's repository completes, its ask answered in the thread",
 	timeoutMs: 20 * 60_000,
 	async run(target, ctx) {
-		const { repo, id } = await startLinkedReport(target, "packed-intake");
+		const { id } = await startLinkedReport(target, "packed-intake");
 		ctx.investigations.push(id);
-		await checkReport(target, ctx, id, repo);
+		await checkCompleted(target, ctx, id);
 		if (target.agent !== "scripted") return;
 		const events = await eventsOf(target, id);
 		assert.deepEqual(
@@ -95,33 +92,13 @@ export async function waitForRun(target, id) {
 	);
 }
 
-/** @param {Target} target @param {JourneyContext} ctx @param {string} id @param {string} repo */
-export async function checkReport(target, ctx, id, repo) {
+/** @param {Target} target @param {JourneyContext} ctx @param {string} id */
+export async function checkCompleted(target, ctx, id) {
 	const finished = await waitForRun(target, id);
 	assert.equal(
 		finished.status,
 		"completed",
 		`investigation ${id} ended ${finished.status}: ${finished.error ?? ""}`,
 	);
-	assert.ok(finished.report, `investigation ${id} has no report`);
-	const hypotheses = finished.report.hypotheses ?? [];
-	assert.ok(
-		hypotheses.length > 0,
-		`investigation ${id} completed with no hypothesis`,
-	);
-	const cited = reportCitedPaths(finished.report);
-	assert.ok(
-		cited.size > 0,
-		`report for investigation ${id} cites no file path in any evidence source`,
-	);
-	// A path counts only inside the repo: an absolute path or a `..` escape is missing however real the file.
-	const root = resolve(repo) + sep;
-	const missing = [...cited].filter((p) => {
-		const abs = resolve(repo, p);
-		return !abs.startsWith(root) || !existsSync(abs);
-	});
-	assert.deepEqual(missing, [], `report cites paths absent from ${repo}`);
-	ctx.log(
-		`OK   report: ${hypotheses.length} hypothesis(es), ${cited.size} cited path(s) all present`,
-	);
+	ctx.log(`OK   run ${id} completed`);
 }

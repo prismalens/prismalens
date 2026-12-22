@@ -32,8 +32,8 @@ it("two isolated instances of one agent launch with their own config home", asyn
 		const started = detail.ticks.find((t) => t.outcome === "run_now")?.run;
 		if (!started) throw new Error("environment run missing");
 		const events = await pl.api<{ events: unknown[] }>(`${threadPath(started.id)}/events?limit=200`);
-		const run = await pl.api<{ report?: { fidelity?: { agentInstance?: string } } }>(`${threadPath(started.id)}`);
-		return { events: JSON.stringify(events), instance: run.report?.fidelity?.agentInstance };
+		const run = await pl.api<{ agentInstance: string | null }>(`${threadPath(started.id)}`);
+		return { events: JSON.stringify(events), instance: run.agentInstance };
 	}
 	const first = await run(a.id);
 	const second = await run(b.id);
@@ -41,7 +41,7 @@ it("two isolated instances of one agent launch with their own config home", asyn
 	expect(first.events).toContain(`INSTANCE_ENV=${a.home.replaceAll("\\", "\\\\")}|:END`);
 	expect(second.events).toContain(`INSTANCE_ENV=${b.home.replaceAll("\\", "\\\\")}|:END`);
 	expect(external.events).toContain(`INSTANCE_ENV=${override.replaceAll("\\", "\\\\")}|external-value:END`);
-	expect([first.instance, second.instance, external.instance]).toEqual([a.id, b.id, undefined]);
+	expect([first.instance, second.instance, external.instance]).toEqual([a.id, b.id, null]);
 }, 90_000);
 
 

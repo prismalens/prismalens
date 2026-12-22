@@ -69,8 +69,6 @@ const SUBJECT: Partial<Record<PlToolName, (i: Input) => string | null>> = {
 			: null,
 	pl_artifact_publish: (i) => quoted(str(i.title)),
 	pl_service_get: (i) => str(i.name),
-	pl_evidence_record: (i) => quoted(str(i.observation)),
-	pl_hypothesis_record: (i) => quoted(str(i.statement)),
 	pl_attachment_read: (i) => str(i.id),
 	pl_cron_create: (i) => quoted(str(i.prompt, 40)),
 };

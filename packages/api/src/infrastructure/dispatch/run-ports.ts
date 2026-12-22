@@ -290,7 +290,7 @@ export interface RunPorts {
 			harness?: string,
 			/** A follow-up's start, so `pl_run_status` counts its own wall clock. */
 			turnStartedAt?: Date,
-			/** What the run is about and owes; its tools follow (#1020). */
+			/** What the run is about; its tools follow (#1020). */
 			scope?: HarnessScope,
 			/** The turn's limit for `pl_run_status`; null or absent, the turn has none (#1334). */
 			turnLimitMs?: number | null,

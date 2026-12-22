@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { CanonicalEvent, InvestigationReport } from "@prismalens/contracts";
+import type { CanonicalEvent } from "@prismalens/contracts";
 import { Logger } from "@prismalens/logger";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
@@ -15,16 +15,6 @@ const RUN_ID = "33333333-3333-4333-8333-333333333333";
 
 /** At least the store's flush window, the next tick since the agent.runaway intake fix (#1101). */
 const FLUSH_INTERVAL_MS = 1_000;
-
-const REPORT: InvestigationReport = {
-	summary: "summary",
-	rootCause: null,
-	rootCauseCategory: null,
-	hypotheses: [],
-	ruledOut: [],
-	coverage: { queried: [], notQueried: [] },
-	nextSteps: [],
-};
 
 /** A minimal canonical event — the store only buffers/forwards it. */
 function evt(seq: number, branchId = "branch-1"): CanonicalEvent {
@@ -158,7 +148,7 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 
 		await store.append(evt(1));
 		await store.append(evt(2));
-		await store.finish(REPORT);
+		await store.finish();
 
 		expect(appendEvents).toHaveBeenCalledTimes(1);
 		expect(appendEvents.mock.calls[0][1]).toHaveLength(2);
@@ -167,22 +157,6 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 		expect(appendEvents.mock.invocationCallOrder[0]).toBeLessThan(
 			writeResult.mock.invocationCallOrder[0],
 		);
-	});
-
-	it("keeps the command on the report option", async () => {
-		const writeResult = vi.fn(async (_id: string, _dto: unknown) => true);
-		const { store } = makeStore(vi.fn(async () => {}), { writeResult });
-		await store.finish({
-			...REPORT,
-			nextSteps: [
-				{ title: "Roll back", detail: "v1.41", kind: "stop-impact", command: "kubectl rollout undo deploy/api" },
-				{ title: "Check pool", detail: "size" },
-			],
-		});
-		const dto = writeResult.mock.calls[0]?.[1] as {
-			report: { nextSteps: Array<{ command?: string }> };
-		};
-		expect(dto.report.nextSteps[0]?.command).toBe("kubectl rollout undo deploy/api");
 	});
 
 	it("drains buffered events on fail BEFORE writing the failed status", async () => {
@@ -260,7 +234,7 @@ describe("createPrismaInvestigationStore — batched durable append", () => {
 		expect(appendEvents).toHaveBeenCalledTimes(1);
 
 		// The run still completes: finish resolves and still writes the result.
-		await expect(onFakeTime(store.finish(REPORT))).resolves.toBeUndefined();
+		await expect(onFakeTime(store.finish())).resolves.toBeUndefined();
 		expect(writeResult).toHaveBeenCalledTimes(1);
 
 		// The drop was logged with a count (per-flush + the terminal total).
@@ -409,7 +383,7 @@ describe("createPrismaInvestigationStore — a follow-up's rebuilt workspace (#8
 });
 
 describe("createPrismaInvestigationStore — a chat run (#673)", () => {
-	it("says Chat started, and finish(null) completes the row with no report", async () => {
+	it("says Chat started, and finish() completes the row with no report", async () => {
 		const ports = makePorts(vi.fn(async () => {}));
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: INVESTIGATION_ID,
@@ -419,7 +393,7 @@ describe("createPrismaInvestigationStore — a chat run (#673)", () => {
 		});
 
 		await store.create();
-		await store.finish(null);
+		await store.finish();
 
 		expect(ports.createTimelineEntry).toHaveBeenCalledWith(
 			expect.objectContaining({ title: "Chat started" }),
@@ -440,8 +414,7 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		["a chat", { chat: true }, "answer", "Chat started"],
 		["an Ask with no kind", { resume: { note: "n" } }, "answer", "Investigation resumed"],
 		["an Ask on a chat", { chat: true, resume: { note: "n" } }, "answer", "Chat resumed"],
-		["a continue", { resume: { note: "n", continuing: true } }, "report", "Investigation resumed"],
-		["a first investigation", {}, "report", "Agent started"],
+		["a run with no chat flag", {}, "answer", "Agent started"],
 	] as const)("%s owes %s", async (_name, params, turn, title) => {
 		const ports = makePorts(vi.fn(async () => {}));
 		const store = createPrismaInvestigationStore(ports, {
@@ -499,7 +472,7 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 		expect(appendEvents).toHaveBeenCalledTimes(2);
 		expect(appendEvents.mock.calls[1][1]).toEqual([evt(1), evt(2)]);
 
-		await store.finish(REPORT);
+		await store.finish();
 		expect(ports.recordLostEvents).not.toHaveBeenCalled();
 	});
 
@@ -517,7 +490,7 @@ describe("claim initialises liveTurn from each legacy payload form (#673 w59, T1
 
 		await store.append(evt(1));
 		await store.append(evt(2));
-		await onFakeTime(store.finish(REPORT));
+		await onFakeTime(store.finish());
 
 		expect(ports.recordLostEvents).toHaveBeenCalledTimes(1);
 		expect(ports.recordLostEvents).toHaveBeenCalledWith(INVESTIGATION_ID, 2);

@@ -43,7 +43,7 @@ async function run(
 		context: {
 			alerts: [
 				{
-					alertname: `BooksSlow fake-session:${session}`,
+					alertname: "BooksSlow",
 					severity: "critical",
 					labels: {},
 					annotations: {},
@@ -64,6 +64,7 @@ async function run(
 		runDir: mkdtempSync(join(root, "run-")),
 		initTimeoutMs: 10_000,
 		promptTimeoutMs: 20_000,
+		brief: `BooksSlow fake-session:${session}`,
 		...(opts.permission ? { permission: opts.permission } : {}),
 		subagents: {
 			onCancel: (handler) => {
@@ -139,13 +140,13 @@ describe("Walk: an agent starts sub-agents in its session, and the thread shows 
 			source: { kind: "subagent", sessionId: "sub-deploys", title: "Check deploys" },
 		});
 
-		// The main agent's text, and so its report, holds none of the sub-agents' words.
+		// The main agent's text holds none of the sub-agents' words.
 		const top = events
 			.flatMap((e) => (e.kind === "agent_step" && e.path.length === 0 ? [e.text] : []))
 			.join("");
 		expect(top).toContain("Both helpers are back");
 		expect(top).not.toContain("Reading the deploy log");
-		expect(events.at(-1)?.kind).toBe("report");
+		expect(events.at(-1)?.kind).toBe("branch_done");
 	}, 60_000);
 
 	it("Given an agent that sends no sub-agent sessions, When its helper's steps carry parentToolUseId, Then they nest under that call and an unknown parent stays at the top", async () => {
@@ -164,6 +165,6 @@ describe("Walk: an agent starts sub-agents in its session, and the thread shows 
 			.flatMap((e) => (e.kind === "agent_step" && e.path.length === 0 ? [e.text] : []))
 			.join("");
 		expect(top).not.toContain("Reading the deploy log");
-		expect(events.at(-1)?.kind).toBe("report");
+		expect(events.at(-1)?.kind).toBe("branch_done");
 	}, 60_000);
 });

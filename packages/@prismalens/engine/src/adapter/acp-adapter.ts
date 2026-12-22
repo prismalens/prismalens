@@ -11,14 +11,12 @@ import type {
 	CanonicalEvent,
 	CompactionMethod,
 	FollowUpKind,
-	InvestigationReport,
 	LimitWindow,
 	OperatorMessageMode,
 	PendingAsk,
 	PermissionAskOutcome,
 	PlanEntry,
 	Quote,
-	RecordedFinding,
 	ReferenceRef,
 	ReopenRefusalKind,
 	RunFailure,
@@ -626,11 +624,6 @@ export class AcpAdapter {
 		return { kind: "artifact_published", ...this.base(), artifact };
 	}
 
-	/** Evidence or a hypothesis the agent recorded through PrismaLens's tool (#930). */
-	findingRecorded(finding: RecordedFinding): CanonicalEvent {
-		return { kind: "finding_recorded", ...this.base(), finding };
-	}
-
 	/** The turn's summary of PrismaLens's own tools: connected, and each tool called (#848). */
 	harnessTools(
 		server: string,
@@ -865,17 +858,6 @@ export class AcpAdapter {
 	/** What one turn consumed, as the agent reported it (#1101). */
 	turnUsage(usage: TurnUsage): CanonicalEvent {
 		return { kind: "turn_usage", ...this.base(), usage };
-	}
-
-	/** Terminal: the run-level reduced report. */
-	report(report: InvestigationReport): CanonicalEvent {
-		return {
-			kind: "report",
-			runId: this.ctx.runId,
-			seq: this.nextSeq(),
-			ts: this.now().toISOString(),
-			report,
-		};
 	}
 
 	// --- internals ---

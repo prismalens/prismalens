@@ -368,8 +368,7 @@ export class SchedulesService
 		const accessLevel =
 			AccessLevelSchema.safeParse(s.accessLevel).data ??
 			AUTO_START_ACCESS_LEVEL;
-		// Report off: the saved text is the first message of a chat that owes an answer (#1020).
-		const chat = !s.report;
+		// The saved text is the first message of a chat that owes an answer (#1020).
 		const run = await tx.investigation.create({
 			data: {
 				incidentId: null,
@@ -386,7 +385,7 @@ export class SchedulesService
 					effort: s.effort,
 				}),
 				status: "pending",
-				kind: chat ? "chat" : "report",
+				kind: "chat",
 				title: scheduledRunTitle(
 					s.name,
 					at.slot,
@@ -414,9 +413,8 @@ export class SchedulesService
 				link: `/schedules/${s.id}`,
 			},
 			scheduled,
-			...(chat
-				? { kind: "chat" as const, chat: { text: s.brief } }
-				: { brief: s.brief }),
+			kind: "chat",
+			chat: { text: s.brief },
 			// Wait for me: an ask waits in its thread and notifies, lapsing after ASK_TIMEOUT_MS (#1020).
 			unattended: s.whenAsks !== "wait",
 			...(s.whenAsks === "wait" ? { waitForAsks: true } : {}),

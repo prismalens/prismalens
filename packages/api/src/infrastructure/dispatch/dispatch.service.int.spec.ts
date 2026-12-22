@@ -416,7 +416,6 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			text: "why the pool?",
 			origin: { kind: "person" },
 			mode: "queue",
-			kind: "chat",
 			restore: restoreDone,
 			to: { harness: "opencode" },
 		});
@@ -600,9 +599,9 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 			const { service } = realDispatch();
 			const inc = await incident();
 			const cut = await thread(inc.id, { status: "failed", endReason: "interrupted", acpSessionId: null });
-			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "continue");
+			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "chat");
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: cut.id } })).payload);
-			expect(payload.resume).toMatchObject({ kind: "continue", handoff: true, afterRestart: true });
+			expect(payload.resume).toMatchObject({ handoff: true, afterRestart: true });
 		});
 
 		it("handoff-L9: omits afterRestart on follow-up when an earlier follow-up already ran", async () => {
@@ -617,7 +616,7 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 					event: JSON.stringify({ kind: "operator_message", resumed: [], text: "earlier", mode: "queue", delivered: true }),
 				},
 			});
-			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "continue");
+			await service.resumeInvestigation(cut.id, fromPerson("carry on"), "queue", "chat");
 			const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: cut.id } })).payload);
 			expect(payload.resume).not.toHaveProperty("afterRestart");
 		});
@@ -778,41 +777,6 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		const stillQueued = await prisma.threadMessage.findUniqueOrThrow({ where: { id: "claim-still-queued" } });
 		expect(stillQueued.state).toBe("queued");
 		expect(stillQueued.deliveredAt).toBeNull();
-	});
-
-	describe("continue is admitted only on a reportless stopped or failed investigation (T16)", () => {
-		it.each([
-			["a cancelled chat", { kind: "chat", status: "cancelled" }, "A chat has no report to continue to"],
-			["a completed investigation", { status: "completed", report: "{}" }, "This run has its report"],
-			["a stopped investigation that has a report", { status: "cancelled", report: "{}" }, "This run has its report"],
-		])("refuses %s", async (_name, data, sentence) => {
-			const { service } = realDispatch();
-			const inc = await incident();
-			const row = await thread(inc.id, data);
-
-			await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue", "continue")).rejects.toThrow(
-				sentence,
-			);
-			await expect(service.resumeInvestigation(row.id, fromPerson("go on"), "queue", "continue")).rejects.toBeInstanceOf(
-				FollowUpRefused,
-			);
-			expect((await read(row.id)).status).toBe(data.status);
-		});
-
-		it("admits a failed reportless investigation, owing a report", async () => {
-			const { service } = realDispatch();
-			const inc = await incident();
-			const row = await thread(inc.id, { status: "failed", error: "report did not validate" });
-
-			expect(await service.resumeInvestigation(row.id, fromPerson("try the report again"), "queue", "continue")).toBe(true);
-
-			expect(await read(row.id)).toMatchObject({ status: "pending", liveTurn: "report", error: null });
-			const queued = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
-			expect(JSON.parse(queued.payload).resume).toMatchObject({
-				kind: "continue",
-				restore: { status: "failed", error: "report did not validate" },
-			});
-		});
 	});
 
 	it("refuses a follow-up in a plain folder while another thread works in it or a folder inside it (#1020)", async () => {
@@ -1399,7 +1363,7 @@ describe("denyAsksLeftWaiting and answerAsk (#673 w21)", () => {
 });
 
 describe("pending jobs claimed after a boot (T14, OBJ-021)", () => {
-	it("one pending job of each form boots, claims, shows the right liveTurn, and refuses a mismatched explicit kind", async () => {
+	it("one pending job of each form boots, claims, and every form answers as a chat turn", async () => {
 		const { service, ports } = realDispatch();
 		await service.onModuleInit();
 		await service.beforeApplicationShutdown();
@@ -1418,21 +1382,13 @@ describe("pending jobs claimed after a boot (T14, OBJ-021)", () => {
 				incidentId: j.incidentId,
 				runId: j.investigationId,
 				...(payload.chat ? { chat: true } : {}),
-				...(payload.resume ? { resume: { note: "", continuing: payload.resume.kind === "continue" } } : {}),
+				...(payload.resume ? { resume: { note: "" } } : {}),
 			}).create();
 		}
 
-		expect((await read(legacy.initial)).liveTurn).toBe("report");
-		expect((await read(legacy.chat)).liveTurn).toBe("answer");
-		expect((await read(legacy.ask)).liveTurn).toBe("answer");
-		expect((await read(legacy.continue)).liveTurn).toBe("report");
-
-		expect(await investigations.liveKindRefusal(await read(legacy.ask), "continue")).toMatch(
-			/^Run #\d+ is working on an answer; wait or stop it$/,
-		);
-		expect(await investigations.liveKindRefusal(await read(legacy.continue), "chat")).toMatch(
-			/^Run #\d+ is working toward a report; wait or stop it$/,
-		);
+		// A report or continue job from before reports were retired runs as a chat turn.
+		for (const id of Object.values(legacy)) expect((await read(id)).liveTurn).toBe("answer");
+		expect(await investigations.liveKindRefusal(await read(legacy.continue), "chat")).toBeNull();
 		expect(await investigations.liveKindRefusal(await read(legacy.ask), "chat")).toBeNull();
 	});
 });
@@ -1549,7 +1505,8 @@ describe("service checks with no incident never see each other (#979)", () => {
 		expect(await service.resumeInvestigation(run.id, fromPerson("and now?"), "queue")).toBe(true);
 
 		const payload = JSON.parse((await prisma.job.findUniqueOrThrow({ where: { investigationId: run.id } })).payload);
-		expect(payload).toMatchObject({ incidentId: null, scheduled, brief: "Look at p99." });
+		expect(payload).toMatchObject({ incidentId: null, scheduled });
+		expect(payload).not.toHaveProperty("brief");
 	});
 
 	it("boot keeps one live run per schedule, not per null incident", async () => {
@@ -1648,7 +1605,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 
 		const service = await boot();
 
-		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", liveTurn: "report", error: null });
+		expect(await read(row.id)).toMatchObject({ status: "pending", endReason: "interrupted", liveTurn: "answer", error: null });
 		const j = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
 		expect(j.status).toBe("pending");
 		expect(j.runAt.getTime()).toBeLessThanOrEqual(Date.now());
@@ -1656,7 +1613,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		const p = await payloadOf(row.id);
 		expect(p.accessLevel).toBe("supervised");
 		expect(p.resume).toMatchObject({
-			kind: "continue",
+			text: "PrismaLens restarted.",
 			mode: "queue",
 			to: { harness: "opencode" },
 			restore: { status: "failed", error: RESTART_REASON },
@@ -1664,53 +1621,6 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		});
 		const summary = await service.restartSummary();
 		expect(summary?.resumed.find((r) => r.investigationId === row.id)).toMatchObject({ incidentNumber: inc.number, title: inc.title });
-	});
-
-	it("replays the report brief and its attachments and context when only the operator message was recorded", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		await job(row.id, inc.id, { kind: "report", brief: "Inspect latency", thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] }, attachments: [{ ...attachment, at: 5 }], briefContext: context }, "running");
-		await event(row.id, 1, { kind: "operator_message", text: "Inspect latency" });
-
-		await boot();
-
-		const resume = (await payloadOf(row.id)).resume;
-		expect(resume?.text).toBe("Inspect latency");
-		expect(resume?.attachments).toEqual([attachment]);
-		expect(resume?.context).toEqual(context);
-	});
-
-	it("replays attachments and context for an undelivered attachment-only report", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		await job(row.id, inc.id, { kind: "report", brief: "", thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] }, attachments: [{ ...attachment, at: 5 }], briefContext: context }, "running");
-
-		await boot();
-
-		const resume = (await payloadOf(row.id)).resume;
-		expect(resume?.attachments).toEqual([attachment]);
-		expect(resume?.context).toEqual(context);
-	});
-
-	it("continues without attachments or context when the report prompt was recorded as sent", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "running", liveTurn: "report" });
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		await job(row.id, inc.id, { kind: "report", brief: "Inspect latency", thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] }, attachments: [{ ...attachment, at: 5 }], briefContext: context }, "running");
-		await event(row.id, 1, { kind: "operator_message", text: "Inspect latency" });
-		await event(row.id, 2, { kind: "turn_input", text: "Inspect latency" });
-
-		await boot();
-
-		const resume = (await payloadOf(row.id)).resume;
-		expect(resume?.text).toBe("PrismaLens restarted.");
-		expect(resume?.attachments).toBeUndefined();
-		expect(resume?.context).toBeUndefined();
 	});
 
 	it("a crash's stop is no earlier than the run's last event, so the last minute is not called the gap", async () => {
@@ -1788,7 +1698,7 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 		await boot();
 
 		expect(await read(row.id)).toMatchObject({ status: "pending", liveTurn: "answer" });
-		expect((await payloadOf(row.id)).resume).toMatchObject({ kind: "chat", text: "why the pool?", restore: restoreDone, restart: { attempt: 1 } });
+		expect((await payloadOf(row.id)).resume).toMatchObject({ text: "why the pool?", restore: restoreDone, restart: { attempt: 1 } });
 	});
 
 	it("not resumed when the setting is off: interrupted, with the reason", async () => {

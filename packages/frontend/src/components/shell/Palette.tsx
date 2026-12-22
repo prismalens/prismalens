@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	CalendarClock,
-	FileText,
 	FolderGit2,
 	FolderPlus,
 	type LucideIcon,
@@ -205,7 +204,7 @@ export function Palette({
 				tab: "threads",
 				label: threadLabel(t),
 				sub: rowContext(t),
-				icon: t.kind === "report" ? FileText : MessageSquare,
+				icon: MessageSquare,
 				thread: t,
 				run: () => void navigate(threadLink(t)),
 				testId: "thread-search-result",

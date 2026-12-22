@@ -37,7 +37,6 @@ import { FailureModeSchema, NextTrySchema } from "./provider-failure.js";
 import { ThreadRowPrSchema } from "./pull-request.js";
 import { WorkInSchema } from "./repository.js";
 import { AccessLevelSchema } from "./settings.js";
-import { INVESTIGATION_KINDS } from "./state-semantics.js";
 import { ThreadStatusInfoSchema } from "./thread-status.js";
 import { STARTED_BY_VIAS } from "./thread-tree-values.js";
 import { QueryFlagSchema } from "./thread-window.js";
@@ -66,8 +65,6 @@ export const StartThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			draftKey: z.string().uuid().optional(),
 			/** A helper started from an empty page; only on a no-subject thread. */
 			place: HelperPlaceSchema.optional(),
-			/** `report` (`/report`) ends in a report; absent starts a chat. */
-			kind: z.enum(INVESTIGATION_KINDS).optional(),
 			...MessageContextShape,
 			/** Only on a local git project; absent takes the project's remembered choice (#1024). */
 			workIn: WorkInSchema.optional(),
@@ -121,7 +118,6 @@ export type ThreadSection = z.infer<typeof ThreadSectionSchema>;
 export const ThreadFeedQuerySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		search: z.string().trim().max(200).optional(),
-		kind: z.enum(INVESTIGATION_KINDS).optional(),
 		section: ThreadSectionSchema.optional(),
 		repositoryId: z.string().uuid().optional(),
 		/** Only threads with activity at or after this time. */

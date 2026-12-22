@@ -24,7 +24,6 @@ import type {
 import {
 	AccessLevelSchema,
 	ASK_REFUSAL,
-	continuableRun,
 	EMPTY_MESSAGE,
 	hasMessage,
 	InvestigationReportSchema,
@@ -846,11 +845,7 @@ export class InvestigationsController {
 						if (reason) throw new ORPCError("CONFLICT", { message: reason });
 						const chosen = await this.followUpSession(investigation, input);
 						const model = await this.askedModel(investigation, input);
-						const kind =
-							input.kind ??
-							(this.resumeState(investigation).continuable
-								? "continue"
-								: "chat");
+						const kind = "chat" as const;
 						const resumed = await this.dispatchService
 							.resumeInvestigation(
 								input.id,
@@ -1289,12 +1284,7 @@ export class InvestigationsController {
 		return {
 			resumable: reason === null,
 			resumeBlockedReason: reason,
-			continuable: continuableRun({
-				kind: investigation.kind,
-				status: investigation.status,
-				hasReport: investigation.report !== null,
-				sessionKept: reason === null,
-			}),
+			continuable: false,
 		};
 	}
 
@@ -1307,8 +1297,7 @@ export class InvestigationsController {
 			repositoryId: investigation.repositoryId ?? null,
 			subject: threadSubject(investigation),
 			status: investigation.status as WorkflowStatus,
-			kind:
-				investigation.kind === "chat" ? ("chat" as const) : ("report" as const),
+			kind: "chat" as const,
 			agentMode: investigation.agentMode ?? null,
 			accessLevel:
 				AccessLevelSchema.safeParse(investigation.accessLevel).data ?? null,

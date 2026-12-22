@@ -207,7 +207,7 @@ export function threadView(row: Investigation): InvestigationView {
 		repositoryId: row.repositoryId,
 		subject: threadSubject(row),
 		status: row.status as InvestigationView["status"],
-		kind: row.kind === "chat" ? "chat" : "report",
+		kind: "chat",
 		title: row.title,
 		accessLevel: AccessLevelSchema.safeParse(row.accessLevel).data ?? null,
 		harness: row.harness,
@@ -285,10 +285,8 @@ export class ThreadsService {
 			repositoryId: subject.kind === "project" ? subject.repositoryId : null,
 			serviceId: subject.kind === "service" ? subject.serviceId : null,
 		};
-		const kind = input.kind ?? "chat";
-		// A report reads the subject, never a page helper's place.
-		const helperPlace =
-			subject.kind === "none" && kind === "chat" ? input.place : undefined;
+		const kind = "chat" as const;
+		const helperPlace = subject.kind === "none" ? input.place : undefined;
 		const project = ids.repositoryId
 			? await this.prisma.repository.findUnique({
 					where: { id: ids.repositoryId },
@@ -448,19 +446,11 @@ export class ThreadsService {
 							...(input.accessLevel ? { accessLevel: input.accessLevel } : {}),
 							...(tree?.role === SIDE_QUESTION ? { toolFree: true } : {}),
 							...choice,
-							...(kind === "report"
-								? {
-										brief: input.text,
-										...(attachments.length ? { attachments } : {}),
-										...(context ? { briefContext: context } : {}),
-									}
-								: {
-										chat: {
-											text: input.text,
-											...(attachments.length ? { attachments } : {}),
-											...(context ? { context } : {}),
-										},
-									}),
+							chat: {
+								text: input.text,
+								...(attachments.length ? { attachments } : {}),
+								...(context ? { context } : {}),
+							},
 						},
 						tx,
 					);
@@ -613,7 +603,6 @@ export class ThreadsService {
 				: {
 						AND: [LISTED],
 						archivedAt: q.archived ? { not: null } : null,
-						...(q.kind ? { kind: q.kind } : {}),
 						...(q.repositoryId ? { repositoryId: q.repositoryId } : {}),
 						...(q.withPr ? { pullRequests: { some: {} } } : {}),
 						...(search
@@ -926,15 +915,13 @@ export class ThreadsService {
 		q: ThreadFeedQuery,
 	): Promise<string[]> {
 		const like = likePattern(search);
-		const kind = q.kind ?? null;
 		const repositoryId = q.repositoryId ?? null;
 		const rows = await this.prisma.$queryRaw<{ id: string }[]>`
 			SELECT i.id FROM threads i
 			LEFT JOIN services s ON s.id = i.serviceId
 			LEFT JOIN repositories r ON r.id = i.repositoryId
 			LEFT JOIN incidents n ON n.id = i.incidentId
-			WHERE (${kind} IS NULL OR i.kind = ${kind})
-				AND (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId})
+			WHERE (${repositoryId} IS NULL OR i.repositoryId = ${repositoryId})
 				AND (i.title LIKE ${like} ESCAPE '\\' OR s.name LIKE ${like} ESCAPE '\\'
 					OR r.fullName LIKE ${like} ESCAPE '\\' OR n.title LIKE ${like} ESCAPE '\\')
 			ORDER BY i.updatedAt DESC

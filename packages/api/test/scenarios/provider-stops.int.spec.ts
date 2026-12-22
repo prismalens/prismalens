@@ -301,8 +301,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 	const SKIP_NOTE =
 		"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Reply in one line that you are ready.";
 
-	const SKIP_REPORT_NOTE =
-		"Your previous request failed at the model provider and was set aside; it is not part of this conversation. Continue the investigation from your last step.";
 	const NOTHING_BEFORE = "Nothing came before this message to carry on with. Resume sends it again.";
 	const ALREADY_RESUMING = "This turn is already resuming.";
 
@@ -693,34 +691,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(await row(id)).toMatchObject({ cutTurnId: cut.cutTurnId, cutCause: "provider" });
 	}, 60_000);
 
-	it("Resume of a refused report-repair prompt sends the agent the exact repair text again, unwrapped, with no provider note", async () => {
-		const brief = "BooksListSlow fake-session:provider-repair-refused";
-		const id = await pl.scheduledRun("Repair", brief, { report: true });
-		const cut = await eventually(() => row(id), (r) => settled(r), "the repair prompt to be refused", 30_000);
-		expect(cut.cutCause).toBe("provider");
-		expect(cut.acpSessionId).toEqual(expect.any(String));
-
-		const [repair] = promptsWith("Your final message did not carry a valid report");
-		expect(repair).toContain("Reply with ONLY one fenced");
-		expect(said(await events(id)).filter((e) => e.kind === "operator_message" && e.delivered === true).map((e) => e.text)).toEqual([brief]);
-
-		const res = await pl.fetchAs("POST", `${threadPath(id)}/resume`, { turnId: cut.cutTurnId });
-		expect(res.status).toBeLessThan(300);
-		await eventually(
-			async () => promptsWith("Your final message did not carry a valid report"),
-			(p) => p.length === 2,
-			"the repair prompt to go again",
-			30_000,
-		);
-
-		const sent = promptsWith("Your final message did not carry a valid report");
-		expect(sent[1]).toBe(repair);
-		expect(sent[1]).not.toContain("The message it refused was");
-		expect(sent[1]).not.toContain("Your model provider refused");
-		expect(promptsWith("The message it refused was")).toEqual([]);
-		expect(promptsWith("Continue the investigation from your last step.")).toEqual([]);
-	}, 90_000);
-
 	it("a Start fresh with a summary after a skip seeds the new session without the refused message, and the refused text went out once", async () => {
 		const mark = `PL-MARK-fresh${Date.now()}`;
 		const poison = `PL-POISON-fresh-${Date.now()}`;
@@ -882,14 +852,14 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		return { id, hold };
 	}
 
-	async function heldReportRun(tag: string, session = "provider-report-once") {
+	async function heldScheduledRun(tag: string, session = "provider-report-once") {
 		const hold = `hold-${randomUUID().slice(0, 8)}`;
-		const id = await pl.scheduledRun(`Books ${tag}`, `Slow books-${tag} fake-session:${session} ${hold}`, { report: true });
+		const id = await pl.scheduledRun(`Books ${tag}`, `Slow books-${tag} fake-session:${session} ${hold}`);
 		await heldAtTool(id);
 		return { id, hold };
 	}
 
-	/** Each held-run scenario on an ordinary chat and on a scheduled report run. */
+	/** Each held-run scenario on an ordinary chat and on a scheduled run, which is a chat too. */
 	const TURNS = [
 		{
 			arm: "chat",
@@ -902,17 +872,16 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			restartLine: (text: string) => `You were answering: "${text}". Answer it.`,
 			followUp: {},
 		},
-		// Report runs only: this arm, heldReportRun and SKIP_REPORT_NOTE.
 		{
-			arm: "scheduled report",
-			start: heldReportRun,
-			ends: "with its report",
-			report: expect.stringContaining("ix_books_owner_lower_title"),
-			skipNote: SKIP_REPORT_NOTE,
-			// Its prompt carries the note, not the hold key.
-			skipReleasedBy: () => "Continue the investigation from your last step.",
-			restartLine: (text: string) => `You were acting on: "${text}". Carry on with it.`,
-			followUp: { kind: "continue" },
+			arm: "scheduled chat",
+			start: heldScheduledRun,
+			ends: "with no report",
+			report: null,
+			skipNote: SKIP_NOTE,
+			// The fresh session's seed quotes the saved text, hold key and all.
+			skipReleasedBy: (hold: string) => hold,
+			restartLine: (text: string) => `You were answering: "${text}". Answer it.`,
+			followUp: {},
 		},
 	];
 

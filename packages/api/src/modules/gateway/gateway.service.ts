@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
@@ -12,20 +12,15 @@ import {
 	type Artifact,
 	InvestigationReportSchema,
 	isWorkflowLive,
-	type QuoteAnchor,
-	type RecordedFinding,
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts/schemas";
 import type { Prisma } from "@prismalens/database";
 import {
-	type Findings,
-	FindingsLedger,
 	type GatewayCall,
 	type GatewayCallCount,
 	type GatewayEntry,
-	quoteLine,
 } from "@prismalens/engine";
 import {
 	autoAllowed,
@@ -210,11 +205,6 @@ interface RunState {
 	listeners: Set<(c: GatewayCall) => void>;
 	/** Every call this lease executed, for the engine's end-of-run read (#848). */
 	log: GatewayCall[];
-	ledger: FindingsLedger;
-	found: Set<(f: RecordedFinding) => void>;
-	/** The read of what earlier turns recorded, kept until it succeeds (#930 OBJ-006). */
-	history?: () => Promise<Findings>;
-	loading?: Promise<void>;
 	/** HTML pages the agent published, and who hears the next one (#871). */
 	artifacts: Artifact[];
 	published: Set<(a: Artifact) => void>;
@@ -255,13 +245,9 @@ const NO_TREE = () =>
 		"Do the work in this thread.",
 	);
 
-/** The largest file a recorded quote is looked up in. */
-const QUOTE_FILE_BYTES = 2_000_000;
 /** Pages one run may publish (#871). */
 const ARTIFACTS_PER_RUN = 20;
 const NOT_LIVE = "This run is not live, so nothing can be recorded on it";
-const NO_HISTORY =
-	"PrismaLens could not read what this run recorded earlier, so nothing was recorded; retry this call";
 
 /**
  * PrismaLens's MCP doorway for the agents it launches (#848): its own
@@ -350,8 +336,6 @@ export class GatewayService {
 			calls: new Map(),
 			listeners: new Set(),
 			log: [],
-			ledger: new FindingsLedger(),
-			found: new Set(),
 			artifacts: [],
 			published: new Set(),
 			recording: true,
@@ -386,7 +370,7 @@ export class GatewayService {
 				(tools.includes("pl_pr_create")
 					? "\nWhen asked to open a pull or merge request, create a local branch if detached, commit the changes and call " +
 						(dottedNames
-							? "tools." + serverName + ".pl_pr_create"
+							? `tools.${serverName}.pl_pr_create`
 							: "pl_pr_create") +
 						" directly with {title, head: branchName, base: targetBranch}. It pushes for you. A never-push origin is intentional."
 					: ""),
@@ -398,19 +382,6 @@ export class GatewayService {
 				return () => state.listeners.delete(listener);
 			},
 			calls: () => [...state.calls.values()].map((c) => ({ ...c })),
-			sawOutput: (toolCallId, text) => {
-				for (const e of state.ledger.sawOutput(toolCallId, text))
-					this.recorded(state, { type: "evidence", ...e });
-			},
-			restore: async (load) => {
-				state.history = load;
-				await this.loadHistory(state);
-			},
-			onFinding: (listener) => {
-				state.found.add(listener);
-				return () => state.found.delete(listener);
-			},
-			findings: () => state.ledger.snapshot(),
 			closeRecording: () => {
 				state.recording = false;
 			},
@@ -460,67 +431,7 @@ export class GatewayService {
 		this.runs.delete(runId);
 		for (const done of state?.waiters ?? []) done(false);
 		state?.listeners.clear();
-		state?.found.clear();
 		state?.published.clear();
-	}
-
-	/** False while earlier records are unread: numbering on an empty ledger would reissue their ids. */
-	private async loadHistory(state: RunState): Promise<boolean> {
-		const load = state.history;
-		if (!load) return true;
-		state.loading ??= load()
-			.then((found) => {
-				state.ledger.restore(found);
-				state.history = undefined;
-			})
-			.finally(() => {
-				state.loading = undefined;
-			});
-		return state.loading.then(
-			() => true,
-			(e) => {
-				logger.warn(
-					`gateway: could not read the run's recorded findings: ${e}`,
-				);
-				return false;
-			},
-		);
-	}
-
-	private recorded(state: RunState, finding: RecordedFinding): void {
-		for (const listener of [...state.found]) listener(finding);
-	}
-
-	/** The line of the workspace file at `path` holding the quote; null when it is not there or outside the run's workspace. */
-	private async fileAnchor(
-		runId: string,
-		path: string,
-		quote: string,
-	): Promise<QuoteAnchor | null> {
-		const ws = await this.workspaceOf(runId);
-		if (!ws) return null;
-		const file = isAbsolute(path) ? path : resolve(ws.cwd, path);
-		try {
-			const real = await realpath(file);
-			const roots = await Promise.all(
-				[ws.cwd, ...ws.repos.map((r) => r.dir)].map((d) =>
-					realpath(d).catch(() => null),
-				),
-			);
-			// A path the agent names is read only inside the run's own copy, never elsewhere on disk.
-			const inside = roots.some((root) => {
-				if (!root) return false;
-				const rel = relative(root, real);
-				return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-			});
-			if (!inside) return null;
-			const info = await stat(real);
-			if (!info.isFile() || info.size > QUOTE_FILE_BYTES) return null;
-			const line = quoteLine(await readFile(real, "utf8"), quote);
-			return line ? { in: "file", path: file, line } : null;
-		} catch {
-			return null;
-		}
 	}
 
 	private called(runId: string, call: GatewayCall): void {
@@ -783,45 +694,7 @@ export class GatewayService {
 				return { id: artifact.id };
 			},
 		},
-		findings: {
-			recordEvidence: async (runId, input) => {
-				const state = this.runs.get(runId);
-				if (!state?.recording) return { error: NOT_LIVE };
-				if (!(await this.loadHistory(state))) return { error: NO_HISTORY };
-				const file = input.path
-					? await this.fileAnchor(runId, input.path, input.quote)
-					: null;
-				// The run can end while the file is read; nothing is kept for an ended run.
-				if (this.runs.get(runId) !== state || !state.recording)
-					return { error: NOT_LIVE };
-				const r = state.ledger.addEvidence(
-					input,
-					file,
-					clock.date().toISOString(),
-				);
-				if (!("error" in r)) this.recorded(state, { type: "evidence", ...r });
-				return r;
-			},
-			recordHypothesis: async (runId, input) => {
-				const state = this.runs.get(runId);
-				if (!state?.recording) return { error: NOT_LIVE };
-				if (!(await this.loadHistory(state))) return { error: NO_HISTORY };
-				if (this.runs.get(runId) !== state || !state.recording)
-					return { error: NOT_LIVE };
-				const r = state.ledger.addHypothesis(input, clock.date().toISOString());
-				if (!("error" in r)) this.recorded(state, { type: "hypothesis", ...r });
-				return r;
-			},
-		},
 	};
-
-	private async workspaceOf(runId: string): Promise<RunWorkspace | null> {
-		const row = await this.prisma.investigation.findUnique({
-			where: { id: runId },
-			select: { workspace: true },
-		});
-		return parseWith(RunWorkspaceSchema, row?.workspace);
-	}
 
 	/** The incident's own service and every alert's, not just the alerts shown (#848). */
 	private async serviceIdsOf(

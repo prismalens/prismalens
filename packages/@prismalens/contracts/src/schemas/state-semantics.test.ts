@@ -12,8 +12,6 @@ import {
 } from "./common.js";
 import {
 	awaitingApproval,
-	continuableRun,
-	effectiveLiveTurn,
 	latestRun,
 	liveRun,
 	isAlertFiring,
@@ -298,31 +296,3 @@ describe("awaitingApproval (#673 w21)", () => {
 	});
 });
 
-describe("continuableRun: kind, status, session, report (#673 w59, OBJ-012)", () => {
-	const base = { kind: "report", status: "cancelled", hasReport: false, sessionKept: true };
-
-	it("admits a reportless stopped or failed investigation whose session was kept", () => {
-		expect(continuableRun(base)).toBe(true);
-		expect(continuableRun({ ...base, status: "failed" })).toBe(true);
-		expect(continuableRun({ ...base, kind: null })).toBe(true);
-	});
-
-	it.each([
-		["a chat", { kind: "chat" }],
-		["a completed run", { status: "completed" }],
-		["a live run", { status: "running" }],
-		["a run with a report", { hasReport: true }],
-		["a run with no session", { sessionKept: false }],
-	])("refuses %s", (_name, patch) => {
-		expect(continuableRun({ ...base, ...patch })).toBe(false);
-	});
-});
-
-describe("effectiveLiveTurn (#673 w59, OBJ-021)", () => {
-	it("reads the column, else the kind", () => {
-		expect(effectiveLiveTurn({ kind: "report", liveTurn: "answer" })).toBe("answer");
-		expect(effectiveLiveTurn({ kind: "chat", liveTurn: null })).toBe("answer");
-		expect(effectiveLiveTurn({ kind: "report", liveTurn: null })).toBe("report");
-		expect(effectiveLiveTurn({})).toBe("report");
-	});
-});

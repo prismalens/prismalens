@@ -967,7 +967,7 @@ describe("runInvestigationJob schema validation", () => {
 			expect.objectContaining({
 				incidentId: "inc-parse-fail",
 				type: "investigation_completed",
-				title: "Investigation failed",
+				title: "Chat error",
 				source: "ai_worker",
 				metadata: expect.objectContaining({ investigationId: "inv-parse-fail" }),
 			}),
@@ -1550,7 +1550,7 @@ describe("follow-up on a finished run (#747)", () => {
 		const recovery: InvestigationJobData = {
 			...data,
 			resume: {
-				text: "PrismaLens restarted.", mode: "queue", kind: "continue",
+				text: "PrismaLens restarted.", mode: "queue",
 				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
 				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
 			},
@@ -1598,7 +1598,6 @@ describe("follow-up on a finished run (#747)", () => {
 			resume: {
 				text: "PrismaLens restarted.",
 				mode: "queue",
-				kind: "continue",
 				to: { harness: "opencode", acceptRating: true },
 				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
 				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
@@ -1645,11 +1644,12 @@ describe("follow-up on a finished run (#747)", () => {
 		]);
 	});
 
-	it("a follow-up on a service check with no incident stays a service check and reads no incident (#979)", async () => {
+	it("a follow-up on a scheduled service chat with no incident stays a chat and reads no incident (#979)", async () => {
 		const check: InvestigationJobData = {
 			...data,
 			incidentId: null,
-			brief: "Look at p99.",
+			kind: "chat",
+			chat: { text: "Look at p99." },
 			scheduled: {
 				scheduleId: "sch-1",
 				revision: 1,
@@ -1675,29 +1675,9 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(result.success).toBe(true);
 		expect(ports.getIncident).not.toHaveBeenCalled();
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: { mode?: string; alerts: unknown[] } }];
-		expect(opts.context).toMatchObject({ mode: "service-check", alerts: [] });
+		expect(opts.context).toMatchObject({ mode: "project-chat", alerts: [] });
 	});
 
-
-	it("keeps a report thread's service-check framing on continuation", async () => {
-		const dir = join(tmp, "worktrees", "pl-inv-1");
-		const ports = followUpPorts({
-			findInvestigation: vi.fn(async () => ({ id: "inv-1", status: "pending", kind: "report", harness: "opencode", model: "opencode/some-model", acpSessionId: "ses_abc", workspace: recorded(dir) })),
-		});
-		mocks.conductRun.mockImplementation(async (_o, run: { store: { create(): Promise<void> } }) => {
-			await run.store.create();
-			return { runId: "inv-1", report: null, error: null, failureKind: "none" };
-		});
-		const job: InvestigationJobData = {
-			...data, incidentId: null,
-			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] },
-			resume: { ...data.resume!, kind: "continue", handoff: true },
-		};
-		const result = await runInvestigationJob({ id: "job-report", investigationId: "inv-1", attempts: 1 }, job, io(), ports);
-		expect(result.success).toBe(true);
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: unknown }];
-		expect(opts.context).toMatchObject({ mode: "service-check", check: { by: "person" } });
-	});
 
 	it("a recovery after a restart stays unattended, and sends PrismaLens's own message about the gap (#981)", async () => {
 		const ports = followUpPorts();
@@ -1712,7 +1692,6 @@ describe("follow-up on a finished run (#747)", () => {
 			resume: {
 				text: "PrismaLens restarted.",
 				mode: "queue",
-				kind: "continue",
 				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
 				afterRestart: true,
 				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
@@ -1751,7 +1730,6 @@ describe("follow-up on a finished run (#747)", () => {
 			resume: {
 				text: "PrismaLens restarted.",
 				mode: "queue",
-				kind: "continue",
 				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
 				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
 			},
@@ -1905,7 +1883,6 @@ describe("follow-up on a finished run (#747)", () => {
 			resume: {
 				text: "PrismaLens restarted.",
 				mode: "queue",
-				kind: "continue",
 				restore: { status: "failed", completedAt: null, error: "API restarted while the run was in flight" },
 				restart: { attempt: 1, by: "auto", stoppedAt: "2026-10-28T08:52:00.000Z", lastActivityAt: "2026-10-28T08:51:00.000Z" },
 			},
@@ -1948,7 +1925,7 @@ describe("follow-up on a finished run (#747)", () => {
 		expect(opts.resume).toMatchObject({ sessionId: "ses_abc", text: "why the pool?", heads: [{ name: "repo", head: HEAD }] });
 		expect(ports.createTimelineEntry).toHaveBeenCalledWith(
 			expect.objectContaining({
-				title: "Investigation resumed",
+				title: "Chat resumed",
 				description: "Continuing the same OpenCode session in a fresh workspace pinned to 1a2b3c4.",
 			}),
 		);
@@ -2245,7 +2222,7 @@ describe("follow-up on a finished run (#747)", () => {
 
 		const result = await runInvestigationJob(
 			{ id: "job-2", investigationId: "inv-1", attempts: 1 },
-			{ ...data, resume: { ...data.resume!, kind: "continue" } },
+			data,
 			io(),
 			ports,
 		);
@@ -2267,7 +2244,7 @@ describe("follow-up on a finished run (#747)", () => {
 
 		await runInvestigationJob(
 			{ id: "job-2", investigationId: "inv-1", attempts: 1 },
-			{ ...data, resume: { ...data.resume!, kind: "continue" } },
+			data,
 			io(),
 			ports,
 		);
@@ -2638,7 +2615,6 @@ describe("a chat run (#673)", () => {
 			{
 				threadId: "inv-chat",
 				incidentId: "inc-chat",
-				brief: "never sent",
 				kind: "chat",
 				chat: { text: "Is the pool still saturated?" },
 			},
@@ -2744,7 +2720,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
 			ports,
 		);
-		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), undefined, expect.objectContaining({ subject: "incident", owes: "report", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-ts-1", "prismalens", expect.any(String), undefined, expect.objectContaining({ subject: "incident", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
 		const leasedName = lease.mock.calls[0]?.[1];
 		const updateCall = findWorkspaceCall(updateStatus);
 		const parsed = JSON.parse(updateCall[1].workspace ?? "{}");
@@ -2826,7 +2802,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", owes: "report", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-followup", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
 		expect(parsed.toolsServer).toBe("prismalens");
@@ -2906,7 +2882,7 @@ describe("toolsServer per run and follow-up (#848)", () => {
 			ports,
 		);
 
-		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", owes: "report", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
+		expect(lease).toHaveBeenCalledWith("inv-legacy", "prismalens", expect.any(String), expect.any(Date), expect.objectContaining({ subject: "incident", attended: true }), null,expect.any(Array),expect.any(AbortSignal));
 		const leasedName = lease.mock.calls[0]?.[1];
 		const followUpCall = findWorkspaceCall(followUpStatus);
 		const parsed = JSON.parse(followUpCall[1].workspace ?? "{}");
@@ -3353,7 +3329,8 @@ describe("a service check with no incident (#979)", () => {
 		threadId: "inv-check",
 		incidentId: null,
 		scheduled,
-		brief: "Look at p99 for the last day.",
+		kind: "chat",
+		chat: { text: "Look at p99 for the last day." },
 		unattended: true,
 		...over,
 	});
@@ -3402,7 +3379,7 @@ describe("a service check with no incident (#979)", () => {
 		expect(ws.note).not.toContain("incident");
 	});
 
-	it("runs from the service: no incident read, pack by service, notes from the frozen values", async () => {
+	it("runs from the service: no incident read, pack by service, a chat about the frozen service", async () => {
 		const ports = fakePorts({
 			getIncident: vi.fn(async () => {
 				throw new Error("a service check reads no incident");
@@ -3421,12 +3398,12 @@ describe("a service check with no incident (#979)", () => {
 		expect(ports.contextPack).toHaveBeenCalledWith({ serviceId: "svc-1" });
 		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; brief?: string }];
 		expect(opts.context).toMatchObject({
-			mode: "service-check",
+			mode: "project-chat",
 			alerts: [],
-			service: { name: "checkout", notes: "Restart is safe." },
-			check: { brief: "Look at p99 for the last day.", runbook: "runbooks/latency.md" },
+			service: { name: "checkout" },
 			contextPack: pack,
 		});
+		expect(opts.context.check).toBeUndefined();
 		expect(opts.context.incident).toBeUndefined();
 	});
 
@@ -3469,7 +3446,8 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		threadId: "inv-sched",
 		incidentId: null,
 		scheduled: onProject,
-		brief: "Run the tests and say what broke.",
+		kind: "chat",
+		chat: { text: "Run the tests and say what broke." },
 		unattended: true,
 		startedBy: "schedule",
 		...over,
@@ -3519,25 +3497,11 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		expect(ws.note).toBe("Ran without code: this schedule has no project.");
 	});
 
-	it("Report on: a project's check names the project, owes a report, and its tools follow the project", async () => {
-		const ports = leased();
-		await runInvestigationJob({ id: "job-sched", investigationId: "inv-sched", attempts: 1 }, data(), io(), ports);
-		const [opts] = mocks.conductRun.mock.calls[0] as [{ context: Record<string, unknown>; kind?: string }];
-		expect(opts.kind).toBeUndefined();
-		expect(opts.context).toMatchObject({
-			mode: "service-check",
-			alerts: [],
-			check: { brief: "Run the tests and say what broke.", project: "shop-monorepo" },
-		});
-		expect(opts.context.service).toBeUndefined();
-		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "schedule", owes: "report", attended: false });
-	});
-
-	it("Report off: the saved text opens a chat about the subject, which owes an answer", async () => {
+	it("the saved text opens a chat about the schedule's subject", async () => {
 		const ports = leased();
 		await runInvestigationJob(
 			{ id: "job-sched", investigationId: "inv-sched", attempts: 1 },
-			data({ brief: undefined, kind: "chat", chat: { text: "Run the tests and say what broke." } }),
+			data(),
 			io(),
 			ports,
 		);
@@ -3545,13 +3509,13 @@ describe("a schedule on a project, a service or nothing (#1020)", () => {
 		expect(opts.kind).toBe("chat");
 		expect(opts.brief).toBe("Run the tests and say what broke.");
 		expect(opts.context).toMatchObject({ mode: "project-chat", thread: { subject: "project", name: "shop-monorepo" } });
-		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "schedule", owes: "answer", attended: false });
+		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "schedule", attended: false });
 	});
 
 	it("a no-code schedule's run is offered only the tools a no-subject thread gets", async () => {
 		const ports = leased();
 		await runInvestigationJob({ id: "job-sched", investigationId: "inv-sched", attempts: 1 }, data({ scheduled: onNothing }), io(), ports);
-		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "none", owes: "report", attended: false });
+		expect(vi.mocked(ports.gateway!.lease).mock.calls[0]?.[4]).toMatchObject({ subject: "none", attended: false });
 	});
 
 	it("hands the schedule's remembered asks to the run, and none when it has none", async () => {

@@ -43,8 +43,8 @@ export function verbCopy(thread: VerbThread): Record<RunVerb, string> {
 }
 
 /** What a follow-up's verb is on the wire. */
-export function followUpKind(verb: RunVerb): FollowUpKind {
-	return verb === "investigate" ? "continue" : "chat";
+export function followUpKind(_verb: RunVerb): FollowUpKind {
+	return "chat";
 }
 
 const RECHECK_CAP = 1500;

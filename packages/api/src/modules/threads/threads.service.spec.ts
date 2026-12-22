@@ -169,25 +169,6 @@ describe("ThreadsService (#1020)", () => {
 		};
 	});
 
-	it("starts a project report and queues its brief without a chat", async () => {
-		await service().start({ subject: { kind: "project", repositoryId: REPO }, text: "Inspect latency", kind: "report" } as never);
-		expect(investigations.startOrGet).toHaveBeenCalledWith(expect.objectContaining({ kind: "report" }));
-		const [job, tx] = dispatch.enqueueThreadJob.mock.calls[0] ?? [];
-		expect(tx).toBe(TX);
-		expect(job).toMatchObject({ kind: "report", brief: "Inspect latency", thread });
-		expect(job).not.toHaveProperty("chat");
-		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
-	});
-
-	it("queues a report with its message context as briefContext and no chat", async () => {
-		const context = { references: [{ kind: "file", id: "src/db.ts", label: "db.ts" }], addendum: "See db.ts" };
-		compose.mockResolvedValue(context);
-		await service().start({ subject: { kind: "none" }, text: "Inspect latency", kind: "report", references: context.references } as never);
-		const job = dispatch.enqueueThreadJob.mock.calls[0]?.[0];
-		expect(job).toMatchObject({ kind: "report", brief: "Inspect latency", briefContext: context });
-		expect(job).not.toHaveProperty("chat");
-	});
-
 	it("starts a project chat with no incident, its own run, the project's code and the draft's files", async () => {
 		const out = await service().start({
 			subject: { kind: "project", repositoryId: REPO },
@@ -650,7 +631,7 @@ describe("ThreadsService (#1020)", () => {
 		for (const c of teardowns) expect(c.data.updatedAt).toBe(updatedAt);
 	});
 
-	it("shows a row with an unknown level as none, and an investigation kind as such", () => {
+	it("shows a row with an unknown level as none, and a retired report row as a chat", () => {
 		const view = threadView(
 			row({
 				accessLevel: "bogus",
@@ -661,7 +642,7 @@ describe("ThreadsService (#1020)", () => {
 			}) as never,
 		);
 		expect(view.accessLevel).toBeNull();
-		expect(view.kind).toBe("report");
+		expect(view.kind).toBe("chat");
 		expect(view.completedAt).toBe("2026-11-03T00:02:00.000Z");
 		expect(view.awaitingApprovalAt).toBe("2026-11-03T00:01:30.000Z");
 	});
