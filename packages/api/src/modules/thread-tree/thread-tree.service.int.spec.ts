@@ -1086,7 +1086,12 @@ describe("applying proposals (#1024 spec F)", () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
 		const p = proposals({ addSource }, { create });
-		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
+		// An incident with a service: the schedule must not inherit it.
+		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
+		const incident = await prisma.incident.create({
+			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high", serviceId: service.id },
+		});
+		const root = await thread({ harness: "claude-code", model: "m", effort: "high", incidentId: incident.id, serviceId: service.id });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
 			if ("error" in made) throw new Error(made.error);
