@@ -67,3 +67,10 @@ it("replaces a database SQLite can't read, with the files beside it", async () =
 	expect(readdirSync(dir).sort()).toEqual(["backup.db", "prismalens.db"]);
 	expect(writer(live)).toBe("old");
 });
+
+it("restores when no database is left to replace", async () => {
+	await stageRestore(live, backup);
+	expect(await completePendingRestore(live)).toBe(true);
+	expect(readdirSync(dir).sort()).toEqual(["backup.db", "prismalens.db"]);
+	expect(writer(live)).toBe("old");
+});

@@ -21,6 +21,7 @@ import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
 	RELEASE_05_INIT,
 } from "./runner.js";
+import { stagedRestore, stageRestore } from "./restore.js";
 
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
@@ -320,6 +321,28 @@ describe("runMigrations — partially migrated database", () => {
 
 		const result = await runMigrations({ databaseFile: file, migrationsDir: next });
 		expect(backupsIn(scratch).map((name) => join(scratch, "backups", name))).toEqual([result.backupFile]);
+	});
+
+	it("finishes a committed restore before it reads the database, and the next upgrade keeps that backup", async () => {
+		const file = dbFile();
+		const old = lineage([BASE]);
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		const backup = upgraded.backupFile as string;
+		await stageRestore(file, backup);
+
+		// Read as it stands, the upgraded database is version skew to the old build.
+		const restored = await runMigrations({ databaseFile: file, migrationsDir: old });
+		expect(restored.applied).toEqual([]);
+		expect(readLedger(file).map((row) => row.migration_name)).toEqual([BASE]);
+		expect(existsSync(stagedRestore(file))).toBe(false);
+
+		const again = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(again.applied).toEqual([ADD_COLOUR]);
+		expect(backupsIn(scratch).map((name) => join(scratch, "backups", name)).sort()).toEqual(
+			[backup, again.backupFile].sort(),
+		);
 	});
 });
 

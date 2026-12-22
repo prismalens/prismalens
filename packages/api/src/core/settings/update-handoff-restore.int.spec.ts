@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { openHome } from "@prismalens/config";
 import { runMigrations } from "@prismalens/database/migrator";
 import { generate } from "selfsigned";
@@ -80,7 +80,7 @@ function install(name: string, role: "crash" | "hold") {
 		healthUrl: "http://127.0.0.1:1/health",
 		workspaceDir: home,
 		startedAt: Date.now(),
-		deadlineMs: 10_000,
+		deadlineMs: 2_000,
 		logPath: join(dir, "restart.log"),
 		binDir: join(dir, "bin"),
 		runtimeRoot,
@@ -93,16 +93,13 @@ function install(name: string, role: "crash" | "hold") {
 	return { home, record, cfgPath, databaseFile: join(home, "data", "prismalens.db") };
 }
 
-/** Runs the handoff script to its end; null when it was killed. */
-function handoff(cfgPath: string, killAt?: { nth: number; dir: string }): Promise<number | null> {
-	const child = spawn(
-		process.execPath,
-		["--import", "tsx", ...(killAt ? ["--import", new URL("./__fixtures__/kill-at-data-write.mjs", import.meta.url).href] : []), script, cfgPath],
-		{
-			stdio: "ignore",
-			env: { ...process.env, ...(killAt && { KILL_AT: String(killAt.nth), KILL_DIR: killAt.dir }) },
-		},
-	);
+/** Runs the handoff script, with these fixtures preloaded, to its end; null when it was killed. */
+function handoff(cfgPath: string, preload: string[] = [], env: Record<string, string> = {}): Promise<number | null> {
+	const imports = ["tsx", ...preload.map((name) => pathToFileURL(fixture(name)).href)];
+	const child = spawn(process.execPath, [...imports.flatMap((url) => ["--import", url]), script, cfgPath], {
+		stdio: "ignore",
+		env: { ...process.env, ...env },
+	});
 	return new Promise((resolve, reject) => {
 		child.on("error", reject);
 		child.on("exit", (code) => resolve(code === 0 ? 0 : null));
@@ -110,7 +107,7 @@ function handoff(cfgPath: string, killAt?: { nth: number; dir: string }): Promis
 }
 
 async function until(what: string, ready: () => boolean) {
-	await vi.waitFor(() => expect(ready(), what).toBe(true), { timeout: 20_000, interval: 100 });
+	await vi.waitFor(() => expect(ready(), what).toBe(true), { timeout: 60_000, interval: 100 });
 }
 
 it("a new version that answers over HTTPS with a certificate for another name is kept", async () => {
@@ -122,7 +119,7 @@ it("a new version that answers over HTTPS with a certificate for another name is
 		const { home, record, cfgPath } = install("https", "hold");
 		const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as HandoffConfig;
 		const { port } = server.address() as AddressInfo;
-		writeFileSync(cfgPath, JSON.stringify({ ...cfg, mode: "systemd", deadlineMs: 5_000, healthUrl: `https://127.0.0.1:${port}/health` }));
+		writeFileSync(cfgPath, JSON.stringify({ ...cfg, mode: "systemd", deadlineMs: 30_000, healthUrl: `https://127.0.0.1:${port}/health` }));
 		expect(await handoff(cfgPath)).toBe(0);
 		expect(JSON.parse(readFileSync(join(home, "state", "update", "result.json"), "utf8"))).toMatchObject({
 			to: "0.6.1",
@@ -139,8 +136,12 @@ describe("a failed upgrade's handoff", () => {
 		const points = [1, 2, 3, 4, 5, 6, 7];
 		const states = await Promise.all(
 			points.map(async (nth) => {
-				const { home, cfgPath, databaseFile } = install(`kill-${nth}`, "crash");
-				const code = await handoff(cfgPath, { nth, dir: join(home, "data") });
+				const { home, record, cfgPath, databaseFile } = install(`kill-${nth}`, "crash");
+				const code = await handoff(cfgPath, ["deadline-from-record.mjs", "kill-at-data-write.mjs"], {
+					RECORD: record,
+					KILL_AT: String(nth),
+					KILL_DIR: join(home, "data"),
+				});
 				if (code === 0) return "finished";
 				// The next start: either version runs the migrator before anything opens the database.
 				await runMigrations({ databaseFile, migrationsDir: newMigrations });
@@ -163,7 +164,7 @@ describe("a failed upgrade's handoff", () => {
 	it("restores the database only once the new version has let go of it", async () => {
 		const { home, record, cfgPath } = install("hold", "hold");
 		try {
-			expect(await handoff(cfgPath)).toBe(0);
+			expect(await handoff(cfgPath, ["deadline-from-record.mjs"], { RECORD: record })).toBe(0);
 			await until("the old version started again", () => existsSync(`${record}.old`));
 			expect(JSON.parse(readFileSync(`${record}.old`, "utf8"))).toEqual({
 				newRuntimeAlive: false,

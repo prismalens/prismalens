@@ -5,7 +5,7 @@
  * Stands in for an installed runtime: takes the workspace lock, migrates, opens the database.
  * usage: node handoff-runtime.mjs <crash|hold|old> <home> <migrations dir> <record file>
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { acquireWorkspaceLock, releaseWorkspaceLock } from "@prismalens/config";
@@ -30,7 +30,9 @@ if (role === "old") {
 	} catch (error) {
 		seen.error = error.message;
 	}
-	writeFileSync(`${record}.old`, JSON.stringify(seen));
+	// Named only once whole: the test reads it as soon as it appears.
+	writeFileSync(`${record}.tmp`, JSON.stringify(seen));
+	renameSync(`${record}.tmp`, `${record}.old`);
 	process.exit(0);
 }
 
