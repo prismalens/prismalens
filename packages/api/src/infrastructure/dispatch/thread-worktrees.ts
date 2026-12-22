@@ -7,7 +7,6 @@ import {
 	type RunWorkspace,
 	RunWorkspaceSchema,
 } from "@prismalens/contracts";
-import type { Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
 import {
 	borrowedPaths,
@@ -153,7 +152,7 @@ export const leaseOrder = (paths: readonly string[]): string[] =>
 
 /** Takes every checkout's lease, or none: the first one in use is answered and the caller rolls back. */
 export async function takeLeases(
-	tx: Pick<Prisma.TransactionClient, "checkoutLease" | "investigation">,
+	tx: Parameters<typeof checkoutBusy>[0],
 	paths: readonly string[],
 	id: string,
 ): Promise<string | null> {
