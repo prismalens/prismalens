@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { createHmac, randomUUID } from "node:crypto";
 import { EventEmitter, once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { querySupervisor, servicePipe } from "@prismalens/config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type AppProcess, appCommand, controlServer, retryDelay, serviceEnv, supervise } from "./service-run.js";
 
@@ -116,29 +118,80 @@ describe("supervise", () => {
 });
 
 describe("controlServer", () => {
-	it("stops on the token, and tells a caller without it nothing", async () => {
+	const status = { pid: 1, state: "running" as const, child: 2, starts: 1, lastExit: null };
+	/** What each end proves with, computed here rather than by the code under test. */
+	const proof = (token: string, ...parts: string[]) =>
+		createHmac("sha256", token).update(parts.join("|")).digest("hex");
+	const MINE = "c".repeat(32);
+
+	async function serving() {
+		const token = randomUUID();
 		const stop = vi.fn();
-		const status = { pid: 1, state: "running" as const, child: 2, starts: 1, lastExit: null };
-		const server = controlServer("tok", { status: () => status, stop, done: Promise.resolve() });
-		const path = process.platform === "win32" ? `\\\\.\\pipe\\pl-test-${process.pid}` : join(tmpdir(), `pl-test-${process.pid}.sock`);
+		const server = controlServer(token, { status: () => status, stop, done: Promise.resolve() });
+		const path = servicePipe({ token });
 		server.listen(path);
 		await once(server, "listening");
-		const ask = async (text: string) => {
-			const socket = connect(path);
-			let got = "";
-			socket.on("data", (d) => {
-				got += d;
-			});
-			socket.write(text);
-			await once(socket, "close");
-			return got;
-		};
+		return { token, stop, server, path };
+	}
+
+	/** One exchange: reads the server's nonce line, sends what `line` makes of it, returns both parts. */
+	async function ask(path: string, line: (nonce: string) => string) {
+		const socket = connect(path);
+		let got = "";
+		let sent = false;
+		socket.on("error", () => {});
+		socket.on("data", (d) => {
+			got += d;
+			if (sent || !got.includes("\n")) return;
+			sent = true;
+			socket.write(line(got.slice(0, got.indexOf("\n"))));
+		});
+		await once(socket, "close");
+		const newline = got.indexOf("\n");
+		return { nonce: got.slice(0, newline), reply: got.slice(newline + 1) };
+	}
+
+	const signed = (token: string, request: string) => (nonce: string) =>
+		`${MINE} ${request} ${proof(token, "caller", nonce, MINE, request)}\n`;
+
+	it("sends a nonce first, stops on a proven stop, and proves it holds the token in every answer", async () => {
+		const { token, stop, server, path } = await serving();
+		const body = JSON.stringify(status);
 		try {
-			expect(await ask("wrong stop\n")).toBe("");
+			const asked = await ask(path, signed(token, "status"));
+			expect(asked.nonce).toMatch(/^[0-9a-f]{32}$/);
+			expect(asked.reply).toBe(`${proof(token, "supervisor", MINE, asked.nonce, body)} ${body}`);
 			expect(stop).not.toHaveBeenCalled();
-			expect(JSON.parse(await ask("tok status\n"))).toEqual(status);
+			const stopped = await ask(path, signed(token, "stop"));
+			expect(stopped.reply).toBe(`${proof(token, "supervisor", MINE, stopped.nonce, body)} ${body}`);
+			expect(stopped.nonce).not.toBe(asked.nonce);
+			expect(stop).toHaveBeenCalledTimes(1);
+		} finally {
+			server.close();
+		}
+	});
+
+	it("destroys a caller holding the wrong token, or sending the token itself, without answering or stopping", async () => {
+		const { token, stop, server, path } = await serving();
+		try {
+			const wrong = await ask(path, signed("not-the-token", "stop"));
+			expect(wrong.nonce).toMatch(/^[0-9a-f]{32}$/);
+			expect(wrong.reply).toBe("");
+			const clear = await ask(path, () => `${token} stop\n`);
+			expect(clear.nonce).toMatch(/^[0-9a-f]{32}$/);
+			expect(clear.reply).toBe("");
 			expect(stop).not.toHaveBeenCalled();
-			await ask("tok stop\n");
+		} finally {
+			server.close();
+		}
+	});
+
+	it("answers querySupervisor with the status, and stops when it asks for a stop", async () => {
+		const { token, stop, server } = await serving();
+		try {
+			expect(await querySupervisor({ token }, "status")).toEqual(status);
+			expect(stop).not.toHaveBeenCalled();
+			expect(await querySupervisor({ token }, "stop")).toEqual(status);
 			expect(stop).toHaveBeenCalledTimes(1);
 		} finally {
 			server.close();

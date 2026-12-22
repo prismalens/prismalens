@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseEnv } from "node:util";
@@ -20,6 +23,8 @@ import {
 	type TaskDeps,
 	taskState,
 	type WindowsServiceUnit,
+	querySupervisor,
+	servicePipe,
 } from "./windows-service.js";
 
 const unit: WindowsServiceUnit = {
@@ -335,6 +340,38 @@ describe("the service file", () => {
 			});
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("querySupervisor and a pipe of this name that another account made", () => {
+	const NONCE = "f".repeat(32);
+	const body = JSON.stringify(up);
+
+	it.each([
+		["signs its answer with another token", () => `${"0".repeat(64)} ${body}`],
+		["reflects the caller's own proof", (line: string) => `${line.trim().split(" ")[2]} ${body}`],
+		["answers bare JSON", () => body],
+	])("never receives the token and reads as silent when it %s", async (_how, answer) => {
+		const token = randomUUID();
+		let received = "";
+		const impostor = createServer((socket) => {
+			socket.on("error", () => {});
+			socket.on("data", (chunk) => {
+				received += chunk.toString("utf8");
+				if (received.includes("\n")) socket.end(answer(received));
+			});
+			socket.write(`${NONCE}\n`);
+		});
+		impostor.listen(servicePipe({ token }));
+		await once(impostor, "listening");
+		try {
+			const reply = await querySupervisor({ token }, "status");
+			expect(received).not.toContain(token);
+			expect(received).toMatch(/^[0-9a-f]{32} status [0-9a-f]{64}\n$/);
+			expect(reply).toBe("silent");
+		} finally {
+			impostor.close();
 		}
 	});
 });
