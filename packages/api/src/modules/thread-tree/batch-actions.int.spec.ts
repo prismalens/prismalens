@@ -13,8 +13,15 @@ vi.setConfig({ testTimeout: 30_000 });
 const pl = new ScenarioApp({ mcp: true });
 const { db, ok, thread, row, clear } = batchHelpers(pl);
 
+/** The project the caller and its targets share, so it can read them; and one it is not in. */
+let project = "";
+let elsewhere = "";
+const addProject = async () =>
+	(await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: pl.localRepo(randomUUID().slice(0, 8)) } })).id;
 beforeAll(async () => {
 	await pl.boot();
+	project = await addProject();
+	elsewhere = await addProject();
 }, 60_000);
 afterAll(async () => {
 	await pl.dispose();
@@ -30,9 +37,9 @@ async function setting(agentsStartThreads: "allow" | "ask" | "never") {
 }
 
 const caller = (accessLevel: string, data: Record<string, unknown> = {}) =>
-	thread({ status: "running", title: "caller", accessLevel, ...data });
+	thread({ status: "running", title: "caller", accessLevel, repositoryId: project, ...data });
 const target = (action: Action, data: Record<string, unknown> = {}) =>
-	thread({ status: action === "stop" ? "running" : "completed", title: "target", ...data });
+	thread({ status: action === "stop" ? "running" : "completed", title: "target", repositoryId: project, ...data });
 const changed = async (action: Action, id: string) => {
 	const r = await row(id);
 	if (action === "stop") return r?.status === "cancelled";
@@ -168,13 +175,16 @@ describe("pl_thread_batch targets", () => {
 		expect([await changed("delete", other.id), await changed("delete", me.id)]).toEqual([true, false]);
 	});
 
-	it("answers not_found for a thread it cannot read, and changes none of the set", async () => {
+	it.each(["a thread in another project", "an unknown id"])("answers not_found for %s, and changes none of the set", async (which) => {
 		const me = await caller("full-access");
 		const t = await target("archive");
+		const foreign = await target("archive", { repositoryId: elsewhere });
+		const unreadable = which === "an unknown id" ? randomUUID() : foreign.id;
 
-		const res = await call(me.id, { action: "archive", threads: [t.id, randomUUID()] });
+		const res = await call(me.id, { action: "archive", threads: [t.id, unreadable] });
 
-		expect([res.isError, res.value.error, await changed("archive", t.id)]).toEqual([true, "not_found", false]);
+		expect([res.isError, res.value.error]).toEqual([true, "not_found"]);
+		expect([await changed("archive", t.id), await changed("archive", foreign.id)]).toEqual([false, false]);
 	});
 
 	it.each(["supervised", "full-access"])("refuses deleting a thread the caller sits under, at %s", async (level) => {
