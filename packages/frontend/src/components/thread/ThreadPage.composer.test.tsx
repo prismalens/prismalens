@@ -260,6 +260,8 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	}),
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
+	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
+	useThreadRootActions: () => ({}),
 }));
 vi.mock("./aside", () => ({
 	AsideHost: () => null,

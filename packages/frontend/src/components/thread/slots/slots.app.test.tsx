@@ -37,6 +37,10 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useInvestigation: () => investigation,
 	useResumeInvestigation: () => resume,
 }));
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
+	useThreadRootActions: () => ({}),
+}));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
 	useSetAutoResume: () => idle,
