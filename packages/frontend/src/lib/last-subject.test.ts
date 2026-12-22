@@ -57,7 +57,4 @@ describe("onlyProject", () => {
 		expect(onlyProject([{ id: "r1" }], { none: true })).toBeUndefined();
 		expect(onlyProject([{ id: "r1" }], { project: "r9" })).toBeUndefined();
 	});
-	it("names none when an incident was asked for, so the request is not turned into a plain thread", () => {
-		expect(onlyProject([{ id: "r1" }], { incident: true })).toBeUndefined();
-	});
 });

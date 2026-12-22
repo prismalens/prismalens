@@ -2,10 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	ALERT_STATUS_PHASE,
 	EVIDENCE_STATUS_PHASE,
 	HYPOTHESIS_STATUS_PHASE,
-	INCIDENT_STATUS_PHASE,
 	PRIORITY_WEIGHT,
 	RECOMMENDATION_PRIORITY_WEIGHT,
 	SEVERITY_WEIGHT,
@@ -14,10 +12,8 @@ import {
 import { describe, expect, it } from "vitest";
 import type { StateTone } from "@/components/shared/StateWord";
 import {
-	alertStatusTone,
 	evidenceStatusTone,
 	hypothesisStatusTone,
-	incidentStatusTone,
 	priorityTone,
 	recommendationPriorityTone,
 	runStateTone,
@@ -35,31 +31,6 @@ const DOMAINS: {
 	tone: (k: string) => StateTone;
 	expected: Expected;
 }[] = [
-	{
-		name: "incident status",
-		contract: Object.keys(INCIDENT_STATUS_PHASE),
-		tone: incidentStatusTone,
-		expected: {
-			triggered: "danger",
-			investigating: "neutral",
-			identified: "neutral",
-			monitoring: "neutral",
-			resolved: "ok",
-			closed: "quiet",
-		},
-	},
-	{
-		name: "alert status",
-		contract: Object.keys(ALERT_STATUS_PHASE),
-		tone: alertStatusTone,
-		expected: {
-			triggered: "danger",
-			acknowledged: "neutral",
-			correlated: "neutral",
-			resolved: "ok",
-			suppressed: "quiet",
-		},
-	},
 	{
 		name: "persisted run status",
 		contract: Object.keys(WORKFLOW_STATUS_PHASE),
@@ -186,8 +157,6 @@ describe("state tone coverage: every status the app renders has exactly one tone
 		);
 		expect(danger.sort()).toEqual(
 			[
-				"incident status:triggered",
-				"alert status:triggered",
 				"persisted run status:failed",
 				"hypothesis status:refuted",
 				"severity:critical",

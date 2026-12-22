@@ -10,9 +10,8 @@ import type { SendInterceptor } from "@/lib/composer-send";
 /** What a page tells every lane's slots. */
 export interface SlotContext {
 	page: "thread" | "run";
-	/** The run on screen; null on an incident's draft. */
+	/** The run on screen; null before it starts. */
 	threadId: string | null;
-	incidentId: string | null;
 	live: boolean;
 	/** Open asks from the durable ask record, whether or not the run is live. */
 	asks: PendingAsk[];

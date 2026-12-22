@@ -225,7 +225,6 @@ export function threadView(row: Investigation): InvestigationView {
 	return {
 		id: row.id,
 		incidentId: row.incidentId,
-		serviceId: row.serviceId,
 		scheduleId: row.scheduleId,
 		repositoryId: row.repositoryId,
 		subject: threadSubject(row),
@@ -384,7 +383,7 @@ export class ThreadsService {
 		const set = opened
 			? {
 					...plain,
-					...jobRepos(opened.roots, opened.project, plain.name ?? "", {
+					...jobRepos(opened.roots, opened.project, {
 						...(pin ? { at: (r) => pin({ url: r.path }) } : {}),
 						checkouts: opened.checkouts,
 					}),

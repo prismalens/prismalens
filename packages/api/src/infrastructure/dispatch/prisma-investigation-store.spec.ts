@@ -57,7 +57,6 @@ function makePorts(
 			selection: { runnable: true as const, harness: "opencode" as const, auto: true },
 		})),
 		getIncident: vi.fn(async () => null),
-		incidentRepos: vi.fn(async () => []),
 		snapshotWith: vi.fn(async () => ({
 			snap: { path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const },
 			credential: { source: "none" as const, label: "public", via: "none" },

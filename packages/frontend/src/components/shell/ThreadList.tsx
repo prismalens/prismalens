@@ -139,9 +139,7 @@ export function unitRow(unit: ThreadUnit): ThreadRow {
 	const live = unit.threads.find((t) => isWorkflowLive(t.status));
 	const origin: TriggerKind = first.scheduleId ? "schedule" : "you";
 	const title =
-		first.title?.trim() ||
-		unit.incident?.title ||
-		(first.kind === "chat" ? "Thread" : "Run");
+		first.title?.trim() || (first.kind === "chat" ? "Thread" : "Run");
 	return {
 		key: `t-${first.id}`,
 		title,
@@ -196,8 +194,6 @@ export function stateHint(t: FeedRow): string[] {
 /** What started a thread, in a word; a thread you started needs none (#1020). */
 export const ORIGIN_WORD: Record<TriggerKind, string | null> = {
 	you: null,
-	alert: "Alert",
-	webhook: "Webhook",
 	schedule: "Scheduled",
 };
 /** What a thread's agent work is doing, in words, never a lone glyph (#1020). */

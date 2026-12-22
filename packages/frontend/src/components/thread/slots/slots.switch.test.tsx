@@ -80,7 +80,6 @@ function Page() {
 	const slots = useAppSlots({
 		page: "thread",
 		threadId: "inv-1",
-		incidentId: null,
 		live: false,
 		asks: [],
 		send,

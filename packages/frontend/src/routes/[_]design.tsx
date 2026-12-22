@@ -215,7 +215,7 @@ function Sections() {
 
 			<Section title="Transcript: a folded tool group">
 				<div className="h-[420px] rounded-pool bg-canvas">
-					<Transcript items={ITEMS} incidentId={null} agent="The agent" />
+					<Transcript items={ITEMS} agent="The agent" />
 				</div>
 			</Section>
 

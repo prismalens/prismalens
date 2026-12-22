@@ -339,11 +339,9 @@ describe("PushService", () => {
 
 	it("words a push for a scheduled run with no incident using fixed copy without schedule or run text", async () => {
 		const push = new PushService(prisma);
-		const service = await prisma.service.create({ data: { name: `checkout-${randomUUID()}` } });
 		const schedule = await prisma.schedule.create({
 			data: {
 				name: "Nightly checkout check",
-				serviceId: service.id,
 				brief: "look for disk pressure",
 				recurrence: "{}",
 				harness: "claude",
@@ -351,7 +349,7 @@ describe("PushService", () => {
 			},
 		});
 		const inv = await prisma.investigation.create({
-			data: { serviceId: service.id, scheduleId: schedule.id, status: "running", title: "Disk pressure sweep" },
+			data: { scheduleId: schedule.id, status: "running", title: "Disk pressure sweep" },
 		});
 		await investigations.updateStatusInternal(inv.id, "failed");
 		const row = await prisma.pushOutbox.findFirstOrThrow({ where: { investigationId: inv.id } });

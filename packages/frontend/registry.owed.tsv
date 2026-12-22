@@ -22,7 +22,6 @@ surface	decision	46515bd0dc84	data,words,why,tests
 surface	diff.tree	09abafc5932e	tests
 surface	drift.row	5961f039ce15	tests
 surface	git.state	2f4d76419fc1	tests
-surface	incident.header	bc04f7ca4391	data,words,why,tests
 surface	sample.row	085305df69bf	data,words,why,tests
 surface	settings.row	ca9a8dbc4a8a	data,words,why,tests
 surface	thread.result	b25eaf52ec04	data,words,why,tests

@@ -2,17 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import {
-	isAlertFiring,
 	isRunStateLive,
 	type RunCredential,
 	type RunState,
 	runState,
 } from "@prismalens/contracts";
-import type { RunRef } from "@/components/incidents/record-context";
-import { runNumber } from "@/components/incidents/run-facts";
 import { ago } from "@/hooks/use-now";
 import { formatClock, formatDate, formatElapsed } from "@/lib/format-time";
-import { isEvent } from "@/lib/trigger";
+import { type RunRef, runNumber } from "./run-facts";
 import { startedByUser, triggerWhy } from "./trigger-types";
 
 /** `Run 2` for an investigation, `Ask` for a chat: the breadcrumb's last part (#811). */
@@ -139,32 +136,6 @@ export function codeChip(
 		text: `Code: ${short.join(", ")}${fell ? ", fell back" : ""}`,
 		title,
 		...(fell ? { warn: true } : {}),
-	};
-}
-
-/** The header's firing word: `Firing for 12h 48m`, `Not firing`, or nothing without alerts. */
-export function firingWord(
-	all: readonly {
-		status: string;
-		triggeredAt?: string | Date | null;
-		source?: string | null;
-	}[],
-	now: number | null,
-): { text: string; firing: boolean } | null {
-	const alerts = all.filter((a) => !isEvent(a));
-	if (alerts.length === 0) return null;
-	const firing = alerts.filter((a) => isAlertFiring(a.status));
-	if (firing.length === 0) return { text: "Not firing", firing: false };
-	const since = Math.min(
-		...firing.map((a) =>
-			a.triggeredAt ? new Date(a.triggeredAt).getTime() : Number.NaN,
-		),
-	);
-	if (now === null || Number.isNaN(since))
-		return { text: "Firing", firing: true };
-	return {
-		text: `Firing for ${formatElapsed((now - since) / 1000)}`,
-		firing: true,
 	};
 }
 

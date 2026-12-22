@@ -258,7 +258,6 @@ export class ProposalsService implements OnApplicationBootstrap {
 					.create(
 						{
 							name: change.name,
-							serviceId: null,
 							repositoryId: thread.repositoryId,
 							runbook: null,
 							brief: change.brief,

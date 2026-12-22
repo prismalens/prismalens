@@ -59,7 +59,6 @@ export * from "./run-workspace.js";
 export * from "./safe-url.js";
 export * from "./schedule.js";
 // Entity schemas
-export * from "./service.js";
 export * from "./settings.js";
 export * from "./settings-values.js";
 export * from "./state-labels.js";

@@ -92,7 +92,6 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 					connectionId: null,
 					head: git(["rev-parse", "HEAD"]),
 					branch: "main",
-					services: [],
 				},
 			],
 		};
@@ -116,7 +115,6 @@ describe("pl_turn_revert queues an undo that runs when the running turn ends", (
 			seqStart: RUNNING - 2,
 			context: {
 				alerts: [{ alertname: "Latency", severity: "critical", labels: {}, annotations: {}, startsAt: null }],
-				service: { name: "repo" },
 			},
 			harness: "opencode",
 			descriptor: {

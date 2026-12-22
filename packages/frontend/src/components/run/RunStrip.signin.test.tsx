@@ -18,7 +18,7 @@ let availability: TerminalAvailability | undefined = {
 vi.mock("@/lib/terminal/use-terminal-availability", () => ({
 	useTerminalAvailability: () => availability,
 }));
-vi.mock("@/components/incidents/RunTree", () => ({ RunDot: () => null }));
+vi.mock("@/components/run/RunDot", () => ({ RunDot: () => null }));
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
