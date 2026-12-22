@@ -39,8 +39,10 @@ import { ThreadsService } from "./threads.service.js";
 const LIVE = [...LIVE_WORKFLOW_STATUSES] as string[];
 /** Rows one statement names. */
 const CHUNK = 500;
-/** Writes one transaction holds: a loaded disk must finish them inside its 5 s limit. */
+/** Writes one transaction holds, so other writers get the database between them. */
 const WRITES = 100;
+/** The default 5 s fails a whole batch on a loaded disk. */
+const WRITE_LIMIT = { timeout: 60_000, maxWait: 60_000 };
 /** Names a confirm lists before it only counts. */
 const NAMED = 5;
 /** Folders read by git at once. */
@@ -479,17 +481,20 @@ export class ThreadBatchService implements OnModuleInit, OnModuleDestroy {
 		lost = "It changed meanwhile.",
 	): Promise<void> {
 		for (const part of chunks(writes, WRITES)) {
-			const wrote = await this.prisma.$transaction(
-				part.map(([, row]) => {
+			const wrote = await this.prisma.$transaction(async (tx) => {
+				const counts: number[] = [];
+				for (const [, row] of part) {
 					const { where, data } = change(row);
-					return this.prisma.investigation.updateMany({
+					const { count } = await tx.investigation.updateMany({
 						where,
 						data: { ...data, updatedAt: row.updatedAt },
 					});
-				}),
-			);
+					counts.push(count);
+				}
+				return counts;
+			}, WRITE_LIMIT);
 			for (const [i, [item]] of part.entries())
-				if (wrote[i]?.count) item.outcome = "done";
+				if (wrote[i]) item.outcome = "done";
 				else skip(item, lost);
 		}
 	}
