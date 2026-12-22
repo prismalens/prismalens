@@ -52,6 +52,7 @@ import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
+import { latestTexts } from "../threads/latest-texts.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
 import { fixOf, startedVia } from "../threads/started-via.js";
@@ -602,7 +603,8 @@ export class ThreadTreeService
 			take: 200,
 		});
 		const below = await this.below(started);
-		const texts = await this.threads.latestTexts(
+		const texts = await latestTexts(
+			this.prisma,
 			[...started, ...below].map((r) => r.id),
 		);
 		// A turn that ended took its sub-agents with it (#1176 D16).

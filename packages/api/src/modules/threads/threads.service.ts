@@ -47,7 +47,6 @@ import * as clock from "../../core/clock.js";
 import { HarnessService } from "../../core/harness/harness.service.js";
 import { requireReadyHarness } from "../../core/harness/ready-harness.js";
 import { liveChanges } from "../../core/live/live-changes.js";
-import { stepText } from "../../core/live/step-text.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
 import {
 	busyReason,
@@ -75,6 +74,7 @@ import { ReferencesService } from "../references/references.service.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { AGENT_STARTED, threadLink } from "../thread-tree/tree-text.js";
 import { nextTryOf } from "../wakes/session.js";
+import { latestTexts } from "./latest-texts.js";
 import { OUTSTANDING } from "./outstanding.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { isSettled } from "./settled.js";
@@ -690,7 +690,7 @@ export class ThreadsService {
 			: units;
 		const page = listed.slice(q.cursor, q.cursor + q.limit);
 		const pageIds = page.flatMap((u) => u.threads.map((t) => t.id));
-		const texts = await this.latestTexts(pageIds);
+		const texts = await latestTexts(this.prisma, pageIds);
 		const asks = await this.waitingAsks(
 			page.flatMap((u) =>
 				u.threads.filter((t) => t.row.awaitingApprovalAt).map((t) => t.id),
@@ -968,31 +968,6 @@ export class ThreadsService {
 			select: { id: true },
 		});
 		return new Set(held.map((r) => r.id));
-	}
-
-	async latestTexts(ids: string[]): Promise<Map<string, string>> {
-		const found = await Promise.all(
-			ids.map((id) =>
-				this.prisma.investigationEvent.findFirst({
-					where: {
-						foldedBy: null,
-						investigationId: id,
-						AND: [
-							{ event: { contains: '"kind":"agent_step"' } },
-							{ NOT: { event: { contains: '"text":""' } } },
-						],
-					},
-					orderBy: { seq: "desc" },
-					select: { investigationId: true, event: true },
-				}),
-			),
-		);
-		const texts = new Map<string, string>();
-		for (const e of found) {
-			const text = e ? stepText(e.event) : null;
-			if (e && text) texts.set(e.investigationId, text);
-		}
-		return texts;
 	}
 
 	async visit(id: string): Promise<{ lastVisitedAt: string }> {
