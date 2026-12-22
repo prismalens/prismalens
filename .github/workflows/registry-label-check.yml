@@ -35,6 +35,9 @@ jobs:
           cache: pnpm
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
+      # The registry's git calls load agent-host's built child env.
+      - name: Build agent-host
+        run: pnpm turbo run build --filter=@prismalens/agent-host
       - name: Nothing grows that the labels do not waive
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
