@@ -330,7 +330,7 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect(starts).toHaveLength(1);
 	});
 
-	it("Given an incident's thread, Then its child is about the incident's service, never the incident", async () => {
+	it("Given an incident's thread, Then its child has no subject, never the incident", async () => {
 		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
 		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
 		const incident = await prisma.incident.create({
@@ -338,7 +338,7 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		});
 		const root = await thread({ incidentId: incident.id, kind: "report" });
 		const v = value(await start(root.id));
-		expect(starts[0]?.input.subject).toEqual({ kind: "service", serviceId: service.id });
+		expect(starts[0]?.input.subject).toEqual({ kind: "none" });
 		const child = await prisma.investigation.findUniqueOrThrow({ where: { id: v.id as string } });
 		expect(child.incidentId).toBeNull();
 		await prisma.investigation.deleteMany({ where: { incidentId: incident.id } });
@@ -833,17 +833,16 @@ describe("start and stop edges (#1101 cat 10)", () => {
 		expect(starts.at(-1)?.pinned).toBeUndefined();
 	});
 
-	it("gives a project thread's start the project, and a service thread's the service", async () => {
+	it("gives a project thread's start the project, and a thread on nothing no subject", async () => {
 		await allow();
 		const repo = await prisma.repository.create({
 			data: { fullName: `org/r-${randomUUID()}`, sourceKind: "url", url: `https://example.test/${randomUUID()}.git` },
 		});
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
 		value(await startIn((await thread({ repositoryId: repo.id })).id));
-		value(await startIn((await thread({ serviceId: service.id })).id));
+		value(await startIn((await thread()).id));
 		expect(starts.map((s) => s.input.subject)).toEqual([
 			{ kind: "project", repositoryId: repo.id },
-			{ kind: "service", serviceId: service.id },
+			{ kind: "none" },
 		]);
 	});
 

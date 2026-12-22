@@ -459,7 +459,7 @@ describe("gateway views, search and the call record (#848)", () => {
 		const findMany = vi.fn(async () => []);
 		const g = gateway({
 			...EMPTY,
-			investigation: { findUnique: async () => ({ serviceId: "s1" }), findMany },
+			investigation: { findUnique: async () => ({ repositoryId: "r1" }), findMany },
 		});
 		g.toolSearch = () => true;
 		const a = await leased(g, RUN_A, "any");
