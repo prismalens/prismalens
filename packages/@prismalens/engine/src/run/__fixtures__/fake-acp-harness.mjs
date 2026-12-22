@@ -80,6 +80,7 @@ import { createInterface } from "node:readline";
 // `--port <n>` with OPENCODE_SERVER_PASSWORD serves OpenCode's session API on 127.0.0.1: PATCH
 // /session/:id and GET /event. FAKE_HTTP_LOG=<path>: each PATCH and each prompt, one JSON line each.
 // FAKE_CHILD=1: the first prompt announces a child session on /event and waits for its PATCH.
+// FAKE_HELD_RULES=<JSON array>: rules a reopened session already holds; a PATCH appends to them, as OpenCode does.
 const http = { subscribers: new Set(), patched: new Map(), waits: new Map() };
 const httpLog = (entry) => {
 	if (process.env.FAKE_HTTP_LOG)
@@ -112,10 +113,12 @@ if (portAt > 0 && process.env.OPENCODE_SERVER_PASSWORD) {
 		req.on("end", () => {
 			const { permission } = JSON.parse(body);
 			httpLog({ at: "patch", session: id, permission });
-			http.patched.set(id, permission);
+			const held =
+				http.patched.get(id) ?? JSON.parse(process.env.FAKE_HELD_RULES ?? "[]");
+			http.patched.set(id, [...held, ...permission]);
 			http.waits.get(id)?.();
 			res.writeHead(200, { "content-type": "application/json" });
-			res.end(JSON.stringify({ id, permission }));
+			res.end(JSON.stringify({ id, permission: http.patched.get(id) }));
 		});
 	}).listen(Number(process.argv[portAt + 1]), "127.0.0.1");
 }

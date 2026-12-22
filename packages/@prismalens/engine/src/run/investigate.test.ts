@@ -112,6 +112,19 @@ describe("OpenCode's permission level as session rules", () => {
 		expect(entries[0]?.permission).toEqual(opencodeSessionRules("auto-edits", {}));
 	});
 
+	it("runs a reopened session whose rules OpenCode appends after the ones it already held", async () => {
+		const log = join(tmp("http"), "http.jsonl");
+		const held = JSON.stringify(opencodeSessionRules("full-access", {}));
+		const { events } = await collect("resume", {
+			env: { ...process.env, FAKE_ACP_MODE: "resume", FAKE_LOAD_SESSION: "1", FAKE_HTTP_LOG: log, FAKE_HELD_RULES: held },
+			resume: { sessionId: "ses_old", text: "Carry on.", mode: "queue" },
+			accessLevel: "supervised",
+			permission: autoApprovePolicy,
+		});
+		expect(events.filter((e) => e.kind === "error")).toEqual([]);
+		expect(httpLog(log).map((e) => e.at)).toEqual(["patch", "prompt"]);
+	});
+
 	it("gives a sub-agent session the run's rules as soon as OpenCode announces it", async () => {
 		const log = join(tmp("http"), "http.jsonl");
 		await collect("ok", { accessLevel: "supervised", env: { ...process.env, FAKE_ACP_MODE: "ok", FAKE_HTTP_LOG: log, FAKE_CHILD: "1" } });

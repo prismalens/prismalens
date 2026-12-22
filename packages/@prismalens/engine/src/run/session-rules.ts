@@ -51,7 +51,10 @@ export class SessionRules {
 		};
 	}
 
-	/** Throws unless the agent answers with exactly the rules sent. */
+	/**
+	 * Throws unless the session's rules end with the ones sent. OpenCode appends to what a reopened
+	 * session held; it applies the last match, and each level's rules open with a catch-all.
+	 */
 	async set(sessionId: string): Promise<void> {
 		this.sessions.add(sessionId);
 		const res = await fetch(
@@ -69,9 +72,11 @@ export class SessionRules {
 		const body = (await res.json().catch(() => null)) as {
 			permission?: unknown;
 		} | null;
+		const held = Array.isArray(body?.permission) ? body.permission : [];
 		if (
 			!res.ok ||
-			JSON.stringify(body?.permission) !== JSON.stringify(this.plan.rules)
+			JSON.stringify(held.slice(-this.plan.rules.length)) !==
+				JSON.stringify(this.plan.rules)
 		)
 			throw new Error(
 				`the agent did not take the permission level's rules (HTTP ${res.status})`,
