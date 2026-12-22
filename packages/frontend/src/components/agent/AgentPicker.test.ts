@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import {
 	agentCurrentModel,
+	agentModelLabel,
 	chipModel,
 	shortModel,
 	defaultModel,
@@ -445,6 +446,14 @@ describe("the model a run uses with none picked, by its real name (#907)", () =>
 			checked: { ...(claude().checked as NonNullable<HarnessStatus["checked"]>), servedModel: "default" },
 		});
 		expect(agentCurrentModel(unlisted)).toEqual({ id: null, name: "Nova 9" });
+	});
+
+	it("names no model from a list a config edit made stale, by its default row or its first", () => {
+		const stale = { ...listed, state: "stale" as const };
+		const onStale = (servedModel: string | null) =>
+			claude({ models: stale, checked: { ...(claude().checked as NonNullable<HarnessStatus["checked"]>), servedModel } });
+		expect(defaultModel(onStale("default"), null)).toBeNull();
+		expect(agentModelLabel(onStale(null), "").model).toBe("its default model");
 	});
 
 	it("prefers the starred model, then the agent's, then the list's first; never the word Default", () => {

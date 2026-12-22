@@ -94,7 +94,7 @@ export interface HarnessProbeResult {
 	adapterPath?: string;
 	/** `<companion> --version` for a row whose adapter drives a separate CLI (#818). */
 	companionVersion?: string | null;
-	/** The models the harness itself offered on `session/new`; absent when it did not answer. */
+	/** The models the harness itself offered on `session/new`: empty when it listed none, absent when it did not answer. */
 	models?: AcpOfferedModel[];
 	/** What it reported as its current model, its effort option and whether it takes images (R4.2, R4.3). */
 	servedModel?: string | null;
@@ -556,7 +556,7 @@ export async function probeHarness(
 			version: agent.version,
 			...(prepared.adapterPath ? { adapterPath: prepared.adapterPath } : {}),
 			companionVersion: await companion(),
-			...(models.length ? { models } : {}),
+			models,
 			servedModel,
 			...(Object.keys(modelOptions).length ? { modelOptions } : {}),
 			...(switched

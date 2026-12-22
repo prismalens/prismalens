@@ -303,6 +303,11 @@ export const HarnessStatusSchema = /* @__PURE__ */ lazySchema(() =>
 		 */
 		models: z.object({
 			source: z.enum(["harness", "catalogue"]),
+			/**
+			 * `unknown`: no check has read the agent's list, so the catalogue is a placeholder.
+			 * `empty`: the agent listed none. `stale`: its config changed since. `confirmed`: as read.
+			 */
+			state: z.enum(["unknown", "empty", "stale", "confirmed"]).optional(),
 			asOf: z.string(),
 			/** Why the bundled entries may not run: the agent is pointed at another endpoint. */
 			endpointNote: z.string().optional(),
@@ -468,15 +473,6 @@ export const ThreadTitleSettingsSchema = /* @__PURE__ */ lazySchema(() =>
 	}),
 );
 export type ThreadTitleSettings = z.infer<typeof ThreadTitleSettingsSchema>;
-
-const SMALL_MODEL = /\b(haiku|mini|nano|flash|lite|small)\b/i;
-
-/** The agent's smallest listed model, by name; null when it lists none. */
-export function smallestModel(
-	models: readonly { id: string; name: string }[],
-): string | null {
-	return models.find((m) => SMALL_MODEL.test(`${m.id} ${m.name}`))?.id ?? null;
-}
 
 /**
  * Persisted harness choice; PRISMALENS_HARNESS wins over it. The model is

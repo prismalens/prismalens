@@ -39,7 +39,13 @@ export const OPERATOR_CATALOGUE_FILE = "model-catalogue.json";
 type Check = NonNullable<HarnessStatus["checked"]>;
 type OfferedModel = { id: string; name: string; description?: string };
 /** `config` stamps the agent's model config files as the probe that read this list started. */
-type Offered = { at: string; models: OfferedModel[]; config?: string };
+type Offered = {
+	at: string;
+	models: OfferedModel[];
+	config?: string;
+	/** A config file changed since: kept, but no longer what the agent offers for sure. */
+	stale?: boolean;
+};
 type Versions = { version: string | null; companionVersion: string | null };
 
 const KeptModelOptionsSchema = z.object({
@@ -112,20 +118,19 @@ export class HarnessModelsService {
 	/** The runtime key each kept check ran under (#1171). */
 	private readonly runtimes = new Map<string, string>();
 
-	/** Remember what a readiness check saw the harness offer. An empty list forgets. */
+	/** Remember what a readiness check saw the harness offer; an empty list is kept as empty, an unread one changes nothing. */
 	remember(id: string, models: OfferedModel[] | undefined, config?: string) {
-		if (models?.length)
-			this.offered.set(id, {
-				at: clock.date().toISOString(),
-				models,
-				...(config === undefined ? {} : { config }),
-			});
-		else this.offered.delete(id);
+		if (!models) return;
+		this.offered.set(id, {
+			at: clock.date().toISOString(),
+			models,
+			...(config === undefined ? {} : { config }),
+		});
 	}
 
 	/**
 	 * True when a config file changed since the probe that read the offered list or a confirmed
-	 * model's options: that list is dropped and those options are unconfirmed.
+	 * model's options: that list is marked stale and those options are unconfirmed.
 	 */
 	async configChanged(id: string, paths: string[]): Promise<boolean> {
 		const list = this.offered.get(id);
@@ -137,10 +142,11 @@ export class HarnessModelsService {
 		const now = await configStamp(paths);
 		// What a probe published during the stat is newer than `now`, so only what was read before it counts.
 		const listChanged =
+			!list?.stale &&
 			list?.config !== undefined &&
 			list.config !== now &&
 			this.offered.get(id) === list;
-		if (listChanged) this.offered.delete(id);
+		if (listChanged && list) this.offered.set(id, { ...list, stale: true });
 		const kept = this.options.get(id);
 		const stale = options.filter(
 			([model, entry]) => entry.config !== now && kept?.get(model) === entry,
@@ -289,12 +295,15 @@ export class HarnessModelsService {
 	/** Every kept check with its runtime and offered models, for the HARNESS_CHECKS row. */
 	snapshot(): ChecksSnapshot {
 		const agents: ChecksSnapshot["agents"] = {};
-		for (const [id, check] of this.checks)
+		for (const [id, check] of this.checks) {
+			// A stale list stays in memory only: an older build would read it as current.
+			const offered = this.offered.get(id);
 			agents[id] = {
 				check,
 				runtime: this.runtimes.get(id) ?? "",
-				offered: this.offered.get(id) ?? null,
+				offered: offered && !offered.stale ? offered : null,
 			};
+		}
 		return {
 			v: 1,
 			agents,
@@ -335,10 +344,11 @@ export class HarnessModelsService {
 	}
 
 	runModel(id: HarnessId, key: string = id): string | null {
+		const offered = this.offered.get(key);
 		return preferredModel(
 			id,
 			this.checked(key),
-			this.offered.get(key)?.models ?? [],
+			offered && !offered.stale ? offered.models : [],
 		);
 	}
 
@@ -380,6 +390,11 @@ export class HarnessModelsService {
 		if (!offered) return undefined;
 		return {
 			source: "harness",
+			state: offered.stale
+				? "stale"
+				: offered.models.length
+					? "confirmed"
+					: "empty",
 			asOf: offered.at,
 			entries: offered.models.map((m) => {
 				const note = annotateModel(catalogue, id, m.id);
@@ -403,6 +418,7 @@ export class HarnessModelsService {
 		return (
 			this.offeredModels(id, id, catalogue) ?? {
 				source: "catalogue",
+				state: "unknown",
 				asOf: catalogue.updatedAt,
 				...(endpointNote ? { endpointNote } : {}),
 				entries: catalogueModels(catalogue, id).map((m) => ({

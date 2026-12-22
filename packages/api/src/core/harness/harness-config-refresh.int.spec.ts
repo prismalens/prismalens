@@ -101,6 +101,7 @@ describe("a Settings read after the agent's config file changed", () => {
 		const row = (await svc.getStatus()).harnesses.find((h) => h.id === "codex");
 		return {
 			source: row?.models.source,
+			state: row?.models.state,
 			ids: row?.models.source === "harness" ? row.models.entries.map((m) => m.id) : [],
 			checking: row?.checking ?? false,
 		};
@@ -111,14 +112,14 @@ describe("a Settings read after the agent's config file changed", () => {
 		const svc = host();
 		mocks.probeHarness.mockResolvedValueOnce(answer("old"));
 		await svc.check("codex");
-		expect(await codex(svc)).toEqual({ source: "harness", ids: ["old"], checking: false });
+		expect(await codex(svc)).toEqual({ source: "harness", state: "confirmed", ids: ["old"], checking: false });
 		const next = held<ReturnType<typeof answer>>();
 		mocks.probeHarness.mockReturnValueOnce(next.promise);
 		edit();
-		expect(await codex(svc)).toEqual({ source: "catalogue", ids: [], checking: true });
+		expect(await codex(svc)).toEqual({ source: "harness", state: "stale", ids: ["old"], checking: true });
 		next.settle(answer("new"));
 		await vi.waitFor(async () =>
-			expect(await codex(svc)).toEqual({ source: "harness", ids: ["new"], checking: false }),
+			expect(await codex(svc)).toEqual({ source: "harness", state: "confirmed", ids: ["new"], checking: false }),
 		);
 		expect(mocks.probeHarness).toHaveBeenCalledTimes(2);
 	});
@@ -137,13 +138,13 @@ describe("a Settings read after the agent's config file changed", () => {
 			return read(inst);
 		});
 		edit();
-		expect(await codex(svc)).toEqual({ source: "catalogue", ids: [], checking: true });
+		expect(await codex(svc)).toEqual({ source: "harness", state: "stale", ids: ["old"], checking: true });
 		expect(mocks.probeHarness).toHaveBeenCalledTimes(1);
 		setup.settle();
 		const after =
 			end === "fails"
-				? { source: "catalogue", ids: [], checking: false }
-				: { source: "harness", ids: ["new"], checking: false };
+				? { source: "harness", state: "stale", ids: ["old"], checking: false }
+				: { source: "harness", state: "confirmed", ids: ["new"], checking: false };
 		await vi.waitFor(async () => expect(await codex(svc)).toEqual(after));
 		expect(warn.mock.calls).toEqual(
 			end === "fails" ? [["codex: check after a config edit failed: settings unreadable"]] : [],
@@ -246,13 +247,13 @@ describe("a Settings read after the agent's config file changed", () => {
 		expect(await checking()).toEqual([false, false]);
 	});
 
-	it("drops the old list when the check after the edit got no answer", async () => {
+	it("keeps the old list, stale, when the check after the edit got no answer", async () => {
 		const svc = host();
 		mocks.probeHarness.mockResolvedValueOnce(answer("old")).mockResolvedValue(silent);
 		await svc.check("codex");
 		edit();
 		await svc.check("codex");
-		expect((await codex(svc)).source).toBe("catalogue");
+		expect(await codex(svc)).toMatchObject({ source: "harness", state: "stale", ids: ["old"] });
 	});
 
 	it("checks again when the edit landed while a check was running", async () => {
@@ -270,7 +271,7 @@ describe("a Settings read after the agent's config file changed", () => {
 		expect(mocks.probeHarness).toHaveBeenCalledTimes(2);
 	});
 
-	it("drops a list restored at boot when the file changed while the host was down", async () => {
+	it("marks a list restored at boot stale when the file changed while the host was down", async () => {
 		const before = host();
 		mocks.probeHarness.mockResolvedValueOnce(answer("old"));
 		await before.check("codex");
@@ -282,7 +283,7 @@ describe("a Settings read after the agent's config file changed", () => {
 		const last = host();
 		await (last as unknown as { restoreChecks(): Promise<void> }).restoreChecks();
 		mocks.probeHarness.mockResolvedValue(silent);
-		expect((await codex(last)).source).toBe("catalogue");
+		expect(await codex(last)).toMatchObject({ source: "harness", state: "stale", ids: ["old"] });
 	});
 
 	it("refreshes an isolated instance from its own config.toml", async () => {
@@ -298,10 +299,10 @@ describe("a Settings read after the agent's config file changed", () => {
 		mocks.probeHarness.mockReturnValueOnce(next.promise);
 		writeFileSync(join(home, "config.toml"), "model_provider = 'lab'\n");
 		const seen = await read();
-		expect([seen?.models, seen?.checking]).toEqual([undefined, true]);
+		expect([seen?.models?.state, seen?.checking]).toEqual(["stale", true]);
 		next.settle(answer("new"));
 		await vi.waitFor(async () =>
 			expect((await read())?.models?.entries.map((m) => m.id)).toEqual(["new"]),
-		);
+		SLOW);
 	});
 });

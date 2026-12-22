@@ -25,6 +25,8 @@ vi.mock("../runner/acp-client.js", () => {
 				mocks.configs.push(config);
 			}
 			modelOptionId = "model";
+			modelVia = "config";
+			setModel = (model: string) => mocks.setConfigOption("model", model);
 			effort = null;
 			servedModel = "default";
 			open = mocks.open;

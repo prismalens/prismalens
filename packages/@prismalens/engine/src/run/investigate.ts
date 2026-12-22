@@ -1952,20 +1952,16 @@ async function* sessionRun(
 				: null;
 		let switchedFrom: string | null = null;
 		if (chosenModel) {
-			const configId = session.modelOptionId;
-			if (configId && session.servedModel !== chosenModel)
+			const via = session.modelVia;
+			if (via && session.servedModel !== chosenModel)
 				switchedFrom = session.servedModel ?? "";
-			const took = !configId
-				? null
-				: session.servedModel === chosenModel
-					? chosenModel
-					: await session.setConfigOption(configId, chosenModel);
+			const took = via ? await session.setModel(chosenModel) : null;
 			yield adapter.sessionConfig("model", chosenModel, took === chosenModel);
 			if (took !== chosenModel) {
 				const offered = session.models.map((m) => m.id).join(", ");
 				yield* toolsSummary();
 				yield adapter.error(
-					configId
+					via
 						? `${label} would not switch to ${chosenModel}; it offered ${offered || "no models"}`
 						: `${label} offers no model option, so it cannot take ${chosenModel}`,
 				);

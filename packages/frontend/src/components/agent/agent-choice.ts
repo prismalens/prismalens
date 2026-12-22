@@ -14,6 +14,7 @@ import {
 import {
 	type AgentInstance,
 	type AxisSource,
+	choosableModels,
 	effectiveAccess,
 	type HarnessSetting,
 	type HarnessStatus,
@@ -156,7 +157,7 @@ export function agentCurrentModel(h: HarnessStatus): NamedModel | null {
 	const raw = h.envModel?.model || h.checked?.servedModel || null;
 	if (!raw) return null;
 	if (!isFoldedId(h, raw)) return { id: raw, name: modelName(h, raw) ?? raw };
-	const said = h.models.entries.find((e) => e.id === raw)?.description;
+	const said = choosableModels(h.models).find((e) => e.id === raw)?.description;
 	const name = said ? modelName(h, said) : null;
 	if (!name) return null;
 	const listed = h.models.entries.find(
@@ -180,15 +181,13 @@ export function defaultModel(
 	const preferred = preferredModel(
 		h.id as HarnessId,
 		{ ...h.checked, servedModel: own?.id ?? null },
-		h.models.source === "harness"
-			? h.models.entries.filter((e) => !isAgentDefault(e))
-			: [],
+		choosableModels(h.models).filter((e) => !isAgentDefault(e)),
 	);
 	if (preferred && preferred !== own?.id)
 		return { id: preferred, name: modelName(h, preferred) ?? preferred };
 	if (own) return own;
 	// A catalogue can label a model, but its first row is not the agent's default.
-	if (h.models.source !== "harness") return null;
+	if (!choosableModels(h.models).length) return null;
 	return firstModel(h);
 }
 
@@ -212,7 +211,9 @@ export function agentModelLabel(
 		agent: effective.label,
 		model:
 			defaultModel(effective, model)?.name ??
-			(needsModelList(effective) ? null : firstModel(effective)?.name) ??
+			(needsModelList(effective) || effective.models.state === "stale"
+				? null
+				: firstModel(effective)?.name) ??
 			"its default model",
 	};
 }

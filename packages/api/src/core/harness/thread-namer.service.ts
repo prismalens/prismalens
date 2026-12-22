@@ -13,9 +13,9 @@ import {
 	type HarnessId,
 } from "@prismalens/config/harness";
 import {
-	smallestModel,
 	THREAD_TITLE_LENGTH,
 	type ThreadTitleSettings,
+	titleModelOf,
 } from "@prismalens/contracts/schemas";
 import { nameThread } from "@prismalens/engine";
 import {
@@ -48,8 +48,8 @@ export class ThreadNamerService {
 	/** The model a title on `agent` would use; null when titles keep the instant one. */
 	modelFor(agent: HarnessId, s: ThreadTitleSettings): string | null {
 		if (s.enabled === false) return null;
-		const entries = this.models.modelsFor(agent)?.entries ?? [];
-		return s.models?.[agent] ?? smallestModel(entries);
+		const listed = this.models.modelsFor(agent);
+		return s.models?.[agent] ?? (listed ? titleModelOf(listed) : null);
 	}
 
 	/**

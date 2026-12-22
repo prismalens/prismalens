@@ -42,6 +42,8 @@ function createService() {
 	};
 	const models = {
 		modelsFor: vi.fn(() => ({
+			source: "harness",
+			state: "confirmed",
 			entries: [{ id: "claude-haiku-4", name: "Claude Haiku" }],
 		})),
 	};
@@ -179,6 +181,7 @@ describe("ThreadNamerService (#1101)", () => {
 	it("returns no-model when no small model is listed and none is set", async () => {
 		const { svc, models } = createService();
 		models.modelsFor.mockReturnValue({
+			source: "harness",
 			entries: [{ id: "large-opus-model", name: "Opus" }],
 		} as never);
 		const outcome = await svc.nameOnce(
@@ -199,6 +202,7 @@ describe("ThreadNamerService (#1101)", () => {
 			},
 		});
 		models.modelsFor.mockReturnValue({
+			source: "harness",
 			entries: [{ id: "claude-haiku-4", name: "Claude Haiku" }],
 		} as never);
 		const outcome = await svc.nameOnce(
@@ -376,6 +380,16 @@ describe("ThreadNamerService edges (#1101)", () => {
 			throw "socket closed";
 		}) as never;
 		expect(await svc.nameOnce("run-1", "claude-code", "Fix the pool")).toBe("failed");
+	});
+
+	it("modelFor never names a title model from the bundled catalogue, which proves nothing is offered", () => {
+		const { svc, models } = createService();
+		models.modelsFor.mockReturnValue({
+			source: "catalogue",
+			state: "unknown",
+			entries: [{ id: "claude-haiku-4", name: "Claude Haiku" }],
+		} as never);
+		expect(svc.modelFor("claude-code", {})).toBeNull();
 	});
 
 	it("modelFor gives null when titles are off", () => {

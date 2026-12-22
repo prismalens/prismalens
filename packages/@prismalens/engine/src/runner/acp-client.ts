@@ -514,6 +514,37 @@ export function offeredModels(
 	return out;
 }
 
+/**
+ * The legacy unstable `models` field of a `session/new` or `session/load` answer, which an
+ * agent with no `model` config option may send; selected with `session/set_model`.
+ */
+export function legacyModels(
+	answer: unknown,
+): { current: string | null; available: AcpOfferedModel[] } | null {
+	const field = (answer as { models?: unknown } | null)?.models as
+		| { currentModelId?: unknown; availableModels?: unknown }
+		| undefined;
+	if (!field || !Array.isArray(field.availableModels)) return null;
+	const available = (
+		field.availableModels as Array<Record<string, unknown>>
+	).flatMap((m) =>
+		typeof m?.modelId === "string" && m.modelId
+			? [
+					{
+						id: m.modelId,
+						name: typeof m.name === "string" && m.name ? m.name : m.modelId,
+					},
+				]
+			: [],
+	);
+	if (!available.length) return null;
+	return {
+		current:
+			typeof field.currentModelId === "string" ? field.currentModelId : null,
+		available,
+	};
+}
+
 /** A permission mode as the agent's own ACP list names it (#673 w21). */
 export interface AcpOfferedMode {
 	id: string;
@@ -797,6 +828,10 @@ export class AcpSession {
 	effort: AcpOfferedEffort | null = null;
 	/** The id of the `model` config option; null when the harness offers none. */
 	modelOptionId: string | null = null;
+	/** How `setModel` selects: the `model` config option, else the legacy `session/set_model`. */
+	modelVia: "config" | "legacy" | null = null;
+	/** The legacy `models` field the session last opened with. */
+	private legacy: ReturnType<typeof legacyModels> = null;
 	/** `initialize` advertised `promptCapabilities.image` (R4.3). */
 	takesImages = false;
 	/** `initialize` advertised `sessionCapabilities.additionalDirectories` (#918, #1024). */
@@ -1063,6 +1098,7 @@ export class AcpSession {
 					this.reopenMs = Date.now() - started;
 				})) as Partial<LoadSessionResponse> | typeof FELL_BACK | null;
 			if (loaded !== FELL_BACK) {
+				this.legacy = legacyModels(loaded);
 				this.takeOptions(loaded?.configOptions);
 				this.modes = offeredModes(loaded);
 				return;
@@ -1081,6 +1117,7 @@ export class AcpSession {
 			throw new Error("ACP session/new returned no sessionId");
 		if (this.reopen === "fresh") this.reopenMs = Date.now() - started;
 		this.currentSessionId = session.sessionId;
+		this.legacy = legacyModels(session);
 		this.takeOptions(session.configOptions);
 		this.modes = offeredModes(session);
 	}
@@ -1172,6 +1209,7 @@ export class AcpSession {
 			);
 		if (last.text.trim() !== fork.tail.text.trim())
 			return fail("the fork's last message is not the one recorded");
+		this.legacy = legacyModels(loaded);
 		this.takeOptions(loaded?.configOptions);
 		this.modes = offeredModes(loaded);
 		return true;
@@ -1222,6 +1260,49 @@ export class AcpSession {
 		this.servedModel = selectedModel(options);
 		this.effort = offeredEffort(options);
 		this.modelOptionId = optionIdOf(options, "model");
+		this.modelVia = this.modelOptionId
+			? "config"
+			: this.legacy
+				? "legacy"
+				: null;
+		// The config option wins when both are sent, so a list is never doubled.
+		if (this.modelVia === "legacy" && this.legacy) {
+			this.models = this.legacy.available;
+			this.servedModel = this.legacy.current;
+		}
+	}
+
+	/**
+	 * Selects `model` the way the session listed it. Answers the model the agent then
+	 * serves; null when it refused or offers no way to select one.
+	 */
+	async setModel(model: string): Promise<string | null> {
+		if (
+			this.modelVia === "legacy" &&
+			!this.legacy?.available.some((m) => m.id === model)
+		)
+			return null;
+		if (this.servedModel === model && this.modelVia) return model;
+		if (this.modelVia === "config" && this.modelOptionId) {
+			const took = await this.setConfigOption(this.modelOptionId, model);
+			return typeof took === "string" ? took : null;
+		}
+		if (this.modelVia !== "legacy" || !this.currentSessionId) return null;
+		const ok = await this.request(
+			"session/set_model",
+			{ sessionId: this.currentSessionId, modelId: model },
+			this.config.initTimeoutMs ?? DEFAULT_INIT_TIMEOUT_MS,
+		).then(
+			() => true,
+			(err: unknown) => {
+				if (err instanceof AcpRpcError) return false;
+				throw err;
+			},
+		);
+		if (!ok) return null;
+		this.servedModel = model;
+		if (this.legacy) this.legacy = { ...this.legacy, current: model };
+		return model;
 	}
 
 	/**
