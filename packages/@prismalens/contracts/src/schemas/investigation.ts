@@ -659,6 +659,30 @@ export const INBOUND_SOURCES = [
 	"wake",
 ] as const;
 export type InboundSource = (typeof INBOUND_SOURCES)[number];
+/** Who can send a thread a message: a person, an inbound source, or PrismaLens itself (#1334 L12). */
+export const MESSAGE_ORIGINS = [
+	"person",
+	...INBOUND_SOURCES,
+	"system",
+] as const;
+export type MessageOriginKind = (typeof MESSAGE_ORIGINS)[number];
+/** Who sent a message. The code that sends it sets this; it is never read from the text. */
+export const MessageOriginSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		kind: z.enum(MESSAGE_ORIGINS),
+		/** The sending thread, cron job, schedule, wake or approval. */
+		id: z.string().min(1).max(200).optional(),
+		name: z.string().max(200).optional(),
+		/** The sender's path in the app. */
+		link: z.string().max(500).optional(),
+	}),
+);
+export type MessageOrigin = z.infer<typeof MessageOriginSchema>;
+/** One message of a batch: the batch's `text` is its parts' texts, a blank line between them. */
+export const MessagePartSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ origin: MessageOriginSchema, text: z.string() }),
+);
+export type MessagePart = z.infer<typeof MessagePartSchema>;
 /** waiting: kept for the agent's next turn; delivered: the agent took it; failed: it never will be. */
 export const INBOUND_STATES = ["waiting", "delivered", "failed"] as const;
 export type InboundState = (typeof INBOUND_STATES)[number];
@@ -1284,6 +1308,10 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			text: z.string(),
 			mode: OperatorMessageModeSchema,
 			delivered: z.boolean(),
+			/** Who sent it; absent before #1334 L12, when only the text's envelope said so (`originOf`). */
+			origin: MessageOriginSchema.optional(),
+			/** Set on a batch: each message it holds, with its own sender. */
+			parts: z.array(MessagePartSchema).optional(),
 			/** Only on a follow-up's first message: the repos it was rebuilt at (#747). */
 			resumed: z
 				.array(z.object({ name: z.string(), head: z.string() }))
@@ -1340,6 +1368,8 @@ export const CanonicalEventSchema = /* @__PURE__ */ lazySchema(() =>
 			...StreamBaseShape,
 			messageId: z.string().uuid(),
 			text: z.string(),
+			origin: MessageOriginSchema.optional(),
+			parts: z.array(MessagePartSchema).optional(),
 			/** Earlier queued messages this one carries and replaces, as a resume line does (#1024). */
 			delivers: z.array(z.string().uuid()).optional(),
 			attachments: z.array(AttachmentRefSchema).optional(),
@@ -2278,6 +2308,8 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 		...RunChoiceSchema.shape,
 		/** Files that go with the brief, as the host stored them (R4.3). */
 		attachments: z.array(JobAttachmentSchema).optional(),
+		/** Who sent the opening message (`chat.text` or `brief`); a follow-up's is on `resume`. */
+		origin: MessageOriginSchema.optional(),
 		/** `chat`: a conversation `chat.text` started; it ends with no report (#673). */
 		kind: InvestigationKindSchema.optional(),
 		chat: z
@@ -2293,6 +2325,11 @@ export const InvestigationJobDataSchema = /* @__PURE__ */ lazySchema(() =>
 				// Server-written: a resume re-sends whole messages, each held to its own cap when it was
 				// admitted, so a batch of them has no cap of its own (#1024, #1334 L3-03).
 				text: z.string(),
+				/** Who sent it; absent on a job queued before #1334 L12. */
+				origin: MessageOriginSchema.optional(),
+				parts: z.array(MessagePartSchema).optional(),
+				/** A refused prompt going again whole: `text` already holds its sender's line. */
+				asSent: z.boolean().optional(),
 				/** The line's queue id: it is recorded as queued before a compaction that may fail (#1024). */
 				messageId: z.string().uuid().optional(),
 				/** Queued messages this line carries, so a later resume never sends them again (#1024). */

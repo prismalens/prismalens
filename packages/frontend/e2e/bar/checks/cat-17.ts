@@ -555,23 +555,21 @@ export default defineChecks([
 					)
 					.toBe(3);
 				const all = await eventsOf(page, id);
+				type Part = { origin: { kind: string; name?: string } };
+				const reportsIn = (e: (typeof all)[number]) =>
+					((e.parts ?? []) as Part[]).filter((p) => p.origin.kind === "child");
 				const lines = all.filter(
 					(e) =>
 						e.kind === "operator_message" &&
 						e.delivered === true &&
-						String(e.text ?? "").includes("[Message from "),
+						reportsIn(e).length > 0,
 				);
 				if (lines.length !== 1)
 					fails.push(
 						`the reports reached the agent in ${lines.length} messages, not one resume`,
 					);
-				const order = REPORTERS.map((who) =>
-					String(lines[0]?.text ?? "").indexOf(`[Message from ${who} (`),
-				);
-				if (
-					order.some((i) => i < 0) ||
-					[...order].sort((a, b) => a - b).join() !== order.join()
-				)
+				const named = lines[0] ? reportsIn(lines[0]) : [];
+				if (named.map((p) => p.origin.name).join() !== [...REPORTERS].join())
 					fails.push(
 						"the resume does not carry the three reports oldest first",
 					);

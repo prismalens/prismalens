@@ -21,7 +21,7 @@ afterAll(async () => {
 });
 
 describe("Cron job fire scenario (#1024 surface F)", () => {
-	it("a cron job on a finished thread fires and resumes it with text starting Scheduled: <name>", async () => {
+	it("a cron job on a finished thread fires and resumes it with the job's prompt, from the schedule by name", async () => {
 		const { CronService } = await import("../../src/modules/cron/cron.service.js");
 		const { SessionLifecycleService } = await import("../../src/modules/wakes/session-lifecycle.service.js");
 
@@ -66,8 +66,7 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 			where: { investigationId: thread.id, kind: "cron", state: "pending" },
 		});
 		expect(scheduledWake).not.toBeNull();
-		const expectedFireText = `Scheduled: ${jobName}\n${promptText}`;
-		expect(scheduledWake?.reason).toBe(expectedFireText);
+		expect(scheduledWake?.reason).toBe(promptText);
 
 		// 2. Session lifecycle fires the wake and resumes the finished thread
 		const lifecycle = pl.resolve<SessionLifecycleService>(SessionLifecycleService)!;
@@ -85,16 +84,15 @@ describe("Cron job fire scenario (#1024 surface F)", () => {
 			30_000,
 		);
 
-		// Delivered text starts with Scheduled: <name>
 		const events = await prisma.investigationEvent.findMany({
 			where: { investigationId: thread.id },
 			orderBy: { seq: "asc" },
 		});
 		const msgEvent = events.find((e) => e.event.includes('"kind":"operator_message"'));
 		expect(msgEvent).toBeDefined();
-		const parsedEvent = JSON.parse(msgEvent?.event ?? "{}") as { text?: string };
-		expect(parsedEvent.text?.startsWith(`Scheduled: ${jobName}`)).toBe(true);
-		expect(parsedEvent.text).toBe(expectedFireText);
+		const parsedEvent = JSON.parse(msgEvent?.event ?? "{}") as { text?: string; origin?: unknown };
+		expect(parsedEvent.text).toBe(promptText);
+		expect(parsedEvent.origin).toEqual({ kind: "schedule", id: cronJob.id, name: jobName });
 	}, 90_000);
 });
 

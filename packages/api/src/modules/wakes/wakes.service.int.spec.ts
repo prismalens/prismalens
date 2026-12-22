@@ -6,6 +6,7 @@
  */
 import { rmSync } from "node:fs";
 import type { CanonicalEvent } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.setConfig({ testTimeout: 13_000 }); // slowest test 4279 ms; 3x, rounded up to the second, at least 5 s (#1154)
@@ -45,7 +46,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 			listener = fn;
 		},
 		resumeInvestigation: vi.fn(
-			async (id: string, text: string, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
+			async (id: string, { text }: OutgoingMessage, _mode: string, kind: string, _a: unknown, _to: unknown, _context: unknown, session: unknown) => {
 				if (refuse) throw refuse;
 				const { wakeId, wakeDoneAt } = (session ?? {}) as { wakeId?: string; wakeDoneAt?: Date };
 				if (wakeId) {
@@ -59,7 +60,7 @@ describe("WakesService and SessionLifecycleService (#1024)", () => {
 				return true;
 			},
 		),
-		sendMessage: vi.fn((id: string, text: string, _mode?: string, _a?: unknown, _k?: unknown, messageId?: string) => {
+		sendMessage: vi.fn((id: string, { text }: OutgoingMessage, _mode?: string, _a?: unknown, _k?: unknown, messageId?: string) => {
 			sent.push({ id, text, ...(messageId ? { messageId } : {}) });
 			return sendState;
 		}),

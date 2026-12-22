@@ -904,7 +904,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const channel = createSteerChannel();
 		const events: CanonicalEvent[] = [];
 		setTimeout(() => {
-			expect(channel.send("Also check the TTL revert.", "queue")).toBe("queued");
+			expect(channel.send({ text: "Also check the TTL revert.", origin: { kind: "person" } }, "queue")).toBe("queued");
 			stop.abort();
 		}, 200);
 		for await (const ev of runInvestigation(opts("silent", { signal: stop.signal, steer: channel.port }))) events.push(ev);
@@ -912,7 +912,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 			text: "Also check the TTL revert.",
 			delivered: false,
 		});
-		expect(channel.send("too late", "now")).toBeNull();
+		expect(channel.send({ text: "too late", origin: { kind: "person" } }, "now")).toBeNull();
 	});
 
 	it("records a queued message while the turn waits, and gives the same id to its end (#820)", async () => {
@@ -921,7 +921,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const id = "0d4f6f0e-3c1e-4f7e-9a51-2b1f6d1e9c11";
 		const events: CanonicalEvent[] = [];
 		setTimeout(() => {
-			expect(channel.send("Also check the TTL revert.", "queue", [], id)).toBe("queued");
+			expect(channel.send({ text: "Also check the TTL revert.", origin: { kind: "person" } }, "queue", [], id)).toBe("queued");
 		}, 150);
 		const failsafe = setTimeout(() => stop.abort(), 5_000);
 		for await (const ev of runInvestigation(opts("silent", { signal: stop.signal, steer: channel.port }))) {
@@ -941,7 +941,7 @@ describe("runInvestigation over a fake ACP harness", () => {
 		const channel = createSteerChannel();
 		const started = Date.now();
 		setTimeout(() => {
-			channel.send("Also check the TTL revert.", "queue");
+			channel.send({ text: "Also check the TTL revert.", origin: { kind: "person" } }, "queue");
 			stop.abort();
 		}, 50);
 		const { events, runDir } = await collect("silent", {

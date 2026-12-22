@@ -12,6 +12,7 @@ import {
 	type CronCreateInput,
 	type CronJob,
 	type CronLimits,
+	type MessagePart,
 	ThreadSettingsSchema,
 } from "@prismalens/contracts";
 import type { CronJob as CronJobRow } from "@prismalens/database";
@@ -319,12 +320,25 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 					});
 				return;
 			}
+			const parts = jobs.map(
+				(j): MessagePart => ({
+					origin: { kind: "schedule", id: j.id, name: j.name.slice(0, 200) },
+					text: j.prompt,
+				}),
+			);
 			await this.wakes.schedule(
 				threadId,
 				"cron",
 				open?.at ?? now,
-				jobs.map(fireText).join("\n\n"),
-				{ from: "cron", jobs: carried, units: jobs.length },
+				parts.map((p) => p.text).join("\n\n"),
+				{
+					from: "cron",
+					jobs: carried,
+					units: jobs.length,
+					parts,
+					// The inbox line names each job; the agent is told by the message's own header.
+					summary: jobs.map(fireText).join("\n\n"),
+				},
 				1,
 				tx,
 			);

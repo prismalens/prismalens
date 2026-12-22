@@ -420,6 +420,7 @@ export class IncidentsController {
 		return this.dispatchService.addInvestigationJob({
 			incidentId: incident.id,
 			threadId: investigationId,
+			origin: { kind: "person" },
 			priority: this.mapPriorityToJobPriority(incident.priority),
 			context: {
 				title: incident.title,

@@ -3,11 +3,13 @@
 
 import type { AccessLevel } from "@prismalens/config/harness";
 import {
+	authorOf,
 	type CanonicalEvent,
+	eachPart,
 	type InvestigationReport,
+	originOf,
 	recordedFindings,
 	type SessionOpening,
-	systemWritten,
 	withoutSetAside,
 } from "@prismalens/contracts/schemas";
 import { RESULT_PREVIEW_CHARS } from "../adapter/acp-adapter.js";
@@ -266,14 +268,16 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		since === undefined || events.some((e) => e.kind === "report")
 			? stored
 			: null;
-	const said = events.filter(
-		(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
-			e.kind === "operator_message",
-	);
+	const said = events
+		.filter(
+			(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
+				e.kind === "operator_message",
+		)
+		.flatMap(eachPart);
 	// PrismaLens's own notes (a restart, a limit's resume, a wake, a skip) are not the user's words (#981).
-	const messages = said.filter((m) => !systemWritten(m));
+	const messages = said.filter((m) => authorOf(m) === "you");
 	const restarts = said.filter((m) => m.via?.restart);
-	const notes = said.filter((m) => systemWritten(m) && !m.via?.restart);
+	const notes = said.filter((m) => authorOf(m) !== "you" && !m.via?.restart);
 	const asks = new Map<string, string>();
 	const denials: string[] = [];
 	for (const e of input.events) {
@@ -333,7 +337,7 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 		);
 	if (notes.length)
 		kept.push(
-			`## PrismaLens's own messages\n${notes.map((m) => `- ${m.text}`).join("\n")}`,
+			`## PrismaLens's own messages\n${notes.map((m) => `- ${threadName(m)}${m.text}`).join("\n")}`,
 		);
 	if (report) kept.push(`## The current report\n${renderReport(report)}`);
 	else if (stored) kept.push("## The report\n(unchanged since your last turn)");
@@ -431,6 +435,12 @@ export function buildHandoff(handed: HandoffInput): Handoff {
 	};
 }
 
+/** Another thread's name before its words; nothing before PrismaLens's own. */
+const threadName = (m: Parameters<typeof originOf>[0]) =>
+	authorOf(m) === "thread"
+		? `From ${originOf(m).name ?? "another thread"}: `
+		: "";
+
 /** Every user message, agent turn and tool call in order, for the workspace file. */
 export function renderTranscript(events: readonly CanonicalEvent[]): string {
 	const calls = new Map(callsOf(events).map((c) => [c.id, c]));
@@ -438,7 +448,10 @@ export function renderTranscript(events: readonly CanonicalEvent[]): string {
 	const shown = new Set<string>();
 	for (const e of events) {
 		if (e.kind === "operator_message")
-			out.push(`## ${systemWritten(e) ? "PrismaLens" : "User"}\n${e.text}`);
+			for (const m of eachPart(e))
+				out.push(
+					`## ${{ you: "User", thread: `Message from ${originOf(m).name ?? "another thread"}`, system: "PrismaLens" }[authorOf(m)]}\n${m.text}`,
+				);
 		else if (e.kind === "agent_step") {
 			if (e.text.trim()) out.push(`## Agent\n${e.text}`);
 			for (const c of e.toolCalls) {
@@ -491,7 +504,7 @@ export function buildFreshSummary(input: {
 	);
 	const said = events.filter(
 		(e): e is Extract<CanonicalEvent, { kind: "operator_message" }> =>
-			e.kind === "operator_message" && !systemWritten(e) && !!e.text.trim(),
+			e.kind === "operator_message" && authorOf(e) === "you" && !!e.text.trim(),
 	);
 	const files = new Set<string>();
 	for (const e of events)

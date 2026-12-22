@@ -153,6 +153,16 @@ function contextRefs(c: MessageContextRefs | undefined): MessageContextRefs {
 	};
 }
 
+/** Who sent a message, as its events record it. */
+type SenderFields = Pick<
+	Extract<CanonicalEvent, { kind: "operator_message" }>,
+	"origin" | "parts"
+>;
+const senderFields = (s: SenderFields | undefined): SenderFields => ({
+	...(s?.origin ? { origin: s.origin } : {}),
+	...(s?.parts?.length ? { parts: s.parts } : {}),
+});
+
 export class AcpAdapter {
 	private seqCounter = 0;
 	private readonly now: () => Date;
@@ -513,6 +523,7 @@ export class AcpAdapter {
 		via?: Extract<CanonicalEvent, { kind: "operator_message" }>["via"],
 		context?: MessageContextRefs,
 		delivers?: string[],
+		sender?: SenderFields,
 	): CanonicalEvent {
 		// Each message the agent takes starts a turn, with its own thinking budget.
 		this.thoughtBytes = 0;
@@ -524,6 +535,7 @@ export class AcpAdapter {
 			text,
 			mode,
 			delivered,
+			...senderFields(sender),
 			...(resumed ? { resumed } : {}),
 			...(followUp ? { followUp } : {}),
 			...(attachments?.length ? { attachments } : {}),
@@ -551,12 +563,14 @@ export class AcpAdapter {
 		attachments?: AttachmentRef[],
 		context?: MessageContextRefs,
 		delivers?: string[],
+		sender?: SenderFields,
 	): CanonicalEvent {
 		return {
 			kind: "message_queued",
 			...this.base(),
 			messageId,
 			text,
+			...senderFields(sender),
 			...(attachments?.length ? { attachments } : {}),
 			...contextRefs(context),
 			...(delivers?.length ? { delivers } : {}),

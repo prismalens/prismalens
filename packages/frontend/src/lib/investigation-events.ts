@@ -6,6 +6,7 @@ import type {
 	Artifact,
 	AskTime,
 	CanonicalEvent,
+	MessageOrigin,
 	OutcomeVerdict,
 	PendingAsk,
 	Quote,
@@ -19,6 +20,7 @@ import type {
 import {
 	ACCESS_LEVEL_LABEL,
 	askTime,
+	authorOf,
 	deliveryEnvelope,
 	HARNESS_DATA_NOTE,
 	INTERRUPT_CAUSES,
@@ -28,6 +30,7 @@ import {
 	plToolName,
 	stopReasonOf,
 	systemWritten,
+	withEditedText,
 } from "@prismalens/contracts";
 import { defineClosed } from "@prismalens/registry";
 import { replaceEqualDeep } from "@tanstack/react-query";
@@ -47,6 +50,7 @@ import { addRetry, foldInbound, type InboundRow } from "./inbound-rows";
 import type { RestartVia } from "./restart";
 import { endHint, isStopMessage, messageEndLine } from "./run-end-line";
 import { STALE_AFTER_S } from "./run-staleness";
+import { senderName } from "./sender";
 import { sessionNotice, startsOver } from "./session-boundary";
 import { gatewayNode, matchGateway, type NodeKind, outcomeLine } from "./spine";
 import {
@@ -822,8 +826,8 @@ const THREAD_DELIVERY = /^\[Message from (.+?) \((\/[^)\s]+)\)\] ([\s\S]*)$/;
 const TREE_DELIVERY = /^\[FROM (.+?) #(\d+)\] ([a-z_]+): ([\s\S]*)$/;
 
 /**
- * A message another thread sent, from the text it was delivered as; null for your own
- * message. An old database's results arrive only this way, with no `thread_message` (#1101).
+ * A message another thread sent, by its recorded origin; null for any other message. One from
+ * before messages recorded an origin is read from the text it was delivered as (#1101).
  */
 export function threadDelivery(e: {
 	runId: string;
@@ -832,7 +836,26 @@ export function threadDelivery(e: {
 	seq: number;
 	ts: string;
 	text: string;
+	origin?: MessageOrigin;
 }): Extract<CanonicalEvent, { kind: "thread_message" }> | null {
+	if (e.origin) {
+		const { kind, id, name, link } = e.origin;
+		if (kind !== "thread" && kind !== "child") return null;
+		return {
+			kind: "thread_message",
+			runId: e.runId,
+			branchId: e.branchId,
+			path: e.path,
+			seq: e.seq,
+			ts: e.ts,
+			direction: "received",
+			peerId: id ?? "",
+			peerTitle: name ?? "A thread",
+			peerLink: link ?? "",
+			text: e.text.trim(),
+			mode: "queue",
+		};
+	}
 	const now = THREAD_DELIVERY.exec(e.text);
 	if (now)
 		return {
@@ -1459,7 +1482,11 @@ export function deriveTranscript(
 			case "operator_message": {
 				// A carried message is drawn by its card; its queued copy must not redraw it at the tail.
 				if (event.messageId) queued.delete(event.messageId);
-				const fromThread = threadDelivery(event);
+				// Another thread's brief opens this one: it stays the opening message, whose row names the starter.
+				const isFirst =
+					!sawAgent && operators.length === 0 && !prior?.operators;
+				const fromThread =
+					isFirst && event.origin ? null : threadDelivery(event);
 				if (
 					(event.messageId && carried.has(event.messageId)) ||
 					(fromThread && carriedText.has(fromThread.text))
@@ -1478,7 +1505,8 @@ export function deriveTranscript(
 						awaiting = { messageId: event.messageId, text: fromThread?.text };
 					break;
 				}
-				const env = deliveryEnvelope(event.text);
+				const env =
+					authorOf(event) === "system" ? deliveryEnvelope(event.text) : null;
 				if (env?.from === "outcome") {
 					closeGroup();
 					items.push({
@@ -2282,6 +2310,8 @@ export function queuedMessages(
 	key: string;
 	/** The server's id; absent until the API answers a just-sent message. */
 	messageId?: string;
+	/** Who sent it, when that isn't you. */
+	from?: string;
 	text: string;
 	attachments: AttachmentView[];
 }[] {
@@ -2293,7 +2323,7 @@ export function queuedMessages(
 		if (e.kind === "message_queued") open.set(e.messageId, e);
 		else if (e.kind === "message_edited") {
 			const q = open.get(e.messageId);
-			if (q) open.set(e.messageId, { ...q, text: e.text });
+			if (q) open.set(e.messageId, withEditedText(q, e.text));
 		} else if (
 			e.kind === "message_withdrawn" ||
 			(e.kind === "operator_message" && e.messageId)
@@ -2304,6 +2334,7 @@ export function queuedMessages(
 		...Array.from(open.values()).map((q) => ({
 			key: q.messageId,
 			messageId: q.messageId,
+			...(authorOf(q) === "you" ? {} : { from: senderName(q) }),
 			text: q.text,
 			attachments: q.attachments ?? [],
 		})),

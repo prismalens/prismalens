@@ -118,7 +118,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 		const result = await messageHandler()({ input: { id: "inv-1", text: "check the TTL", mode: "queue" } });
 
-		expect(mockDispatchService.sendMessage).toHaveBeenCalledWith("inv-1", "check the TTL", "queue", [], undefined, expect.any(String));
+		expect(mockDispatchService.sendMessage).toHaveBeenCalledWith("inv-1", { text: "check the TTL", origin: { kind: "person" } }, "queue", [], undefined, expect.any(String));
 		expect(mockInvestigationsService.personSpoke).toHaveBeenCalledWith("inv-1");
 		// The id its message_queued and operator_message events carry (#820).
 		expect(result).toEqual({ state: "queued", messageId: expect.any(String) });
@@ -192,7 +192,7 @@ describe("InvestigationsController.message (#743)", () => {
 			const result = await messageHandler()({ input: { id: "inv-1", text: "why the pool?", mode: "queue" } });
 
 			expect(result).toEqual({ state: "resumed" });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", "why the pool?", "queue", "chat", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", { text: "why the pool?", origin: { kind: "person" } }, "queue", "chat", [], {});
 			expect(mockDispatchService.sendMessage).not.toHaveBeenCalled();
 			expect(mockInvestigationsService.personSpoke).toHaveBeenCalledWith("inv-1");
 		});
@@ -205,7 +205,7 @@ describe("InvestigationsController.message (#743)", () => {
 				input: { id: "inv-1", text: "fix it", mode: "queue", accessLevel: "full-access" },
 			});
 
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", "fix it", "queue", "chat", [], {
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith("inv-1", { text: "fix it", origin: { kind: "person" } }, "queue", "chat", [], {
 				accessLevel: "full-access",
 			});
 		});
@@ -214,11 +214,11 @@ describe("InvestigationsController.message (#743)", () => {
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), harness: "codex" });
 			await messageHandler()({ input: { id: "inv-1", text: "still slow?", mode: "queue", compact: true } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", "still slow?", "queue", "chat", [], {}, undefined, {
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "still slow?", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, {
 				compact: { command: "compact" },
 			});
 			await messageHandler()({ input: { id: "inv-1", text: "fresh look", mode: "queue", fresh: true } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", "fresh look", "queue", "chat", [], {}, undefined, {
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "fresh look", origin: { kind: "person" } }, "queue", "chat", [], {}, undefined, {
 				fresh: true,
 			});
 		});
@@ -252,7 +252,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 			expect(mockDispatchService.resumeInvestigation).toHaveBeenCalledWith(
 				"inv-1",
-				"only the 14:02 deploy",
+				{ text: "only the 14:02 deploy", origin: { kind: "person" } },
 				"queue",
 				"continue",
 				[],
@@ -279,7 +279,7 @@ describe("InvestigationsController.message (#743)", () => {
 
 			expect(result).toEqual({ state: "resumed" });
 
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", "hi", "queue", "chat", [], {
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "hi", origin: { kind: "person" } }, "queue", "chat", [], {
 				harness: "codex",
 				model: "gpt-x",
 			});
@@ -303,7 +303,7 @@ describe("InvestigationsController.message (#743)", () => {
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 
 			await messageHandler()({ input: { id: "inv-1", text: "and then?", mode: "queue" } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", "and then?", "queue", "chat", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "and then?", origin: { kind: "person" } }, "queue", "chat", [], {});
 
 			mockDispatchService.resumeInvestigation.mockRejectedValue(
 				new FollowUpRefused("A chat has no report to continue to. Ask, or start a new run to investigate."),
@@ -317,11 +317,11 @@ describe("InvestigationsController.message (#743)", () => {
 			mockDispatchService.resumeInvestigation.mockResolvedValue(true);
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), status: "failed", error: "boom" });
 			await messageHandler()({ input: { id: "inv-1", text: "try again", mode: "queue" } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", "try again", "queue", "continue", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "try again", origin: { kind: "person" } }, "queue", "continue", [], {});
 
 			mockInvestigationsService.findById.mockResolvedValue({ ...finished("opencode"), report: "{}" });
 			await messageHandler()({ input: { id: "inv-1", text: "why?", mode: "queue" } });
-			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", "why?", "queue", "chat", [], {});
+			expect(mockDispatchService.resumeInvestigation).toHaveBeenLastCalledWith("inv-1", { text: "why?", origin: { kind: "person" } }, "queue", "chat", [], {});
 		});
 
 		it("refuses a second follow-up while the first holds the run", async () => {

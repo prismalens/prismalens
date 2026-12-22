@@ -11,10 +11,15 @@ import {
 	isWorkflowTerminal,
 	LIMIT_WINDOWS,
 	type LimitWindow,
+	type MessagePart,
 	PROVIDER_RETRY_ATTEMPTS,
+	partsOf,
+	type SaidMessage,
 	type SessionCacheState,
 	type ThreadSession,
 } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
+import { batchOf } from "../../infrastructure/dispatch/message-origin.js";
 import type { Wake } from "./wakes.service.js";
 
 /** What PrismaLens tells the agent when it resumes after a limit (#1024). */
@@ -116,6 +121,8 @@ export function needsResumePrompt(
 /** What a limit cut off, and the queued messages it carries. */
 export interface InterruptedTurn {
 	text: string;
+	/** Each message it holds, with its sender. */
+	parts: MessagePart[];
 	delivers: string[];
 }
 
@@ -138,14 +145,14 @@ export function interruptedTurn(
 	events: readonly CanonicalEvent[],
 ): InterruptedTurn | null {
 	const delivered = new Set<string>();
-	let last: string | null = null;
+	let last: SaidMessage | null = null;
 	let lastIds: string[] = [];
 	for (const e of events)
 		if (e.kind === "operator_message" && e.delivered) {
 			if (e.messageId) delivered.add(e.messageId);
 			for (const id of e.delivers ?? []) delivered.add(id);
 			if (!e.via?.restart && e.text.trim()) {
-				last = e.text;
+				last = e;
 				// The limit resume's receipt then names what it re-sends, a PR wake too (#1179 OBJ-019).
 				lastIds = [
 					...(e.messageId ? [e.messageId] : []),
@@ -155,11 +162,9 @@ export function interruptedTurn(
 		}
 	// A line the run never read is recorded undelivered at its end, sometimes with no
 	// `message_queued` before it (the limit beat the queue's nudge): it waits all the same.
-	const queued: Array<{
-		messageId: string;
-		text: string;
-		delivers?: string[];
-	}> = [];
+	const queued: Array<
+		SaidMessage & { messageId: string; delivers?: string[] }
+	> = [];
 	const seen = new Set<string>();
 	for (const e of events) {
 		const line =
@@ -182,13 +187,16 @@ export function interruptedTurn(
 	if (waiting.length)
 		return {
 			text: waiting.map((e) => e.text).join("\n\n"),
+			parts: waiting.flatMap(partsOf),
 			delivers: [
 				...new Set(
 					waiting.flatMap((e) => [e.messageId, ...(e.delivers ?? [])]),
 				),
 			],
 		};
-	return last ? { text: last, delivers: [...new Set(lastIds)] } : null;
+	return last
+		? { text: last.text, parts: partsOf(last), delivers: [...new Set(lastIds)] }
+		: null;
 }
 
 /**
@@ -199,13 +207,21 @@ export function limitResumeText(
 	turn: InterruptedTurn | null,
 	draft: string | undefined,
 	note: string = LIMIT_RESET_NOTE,
-	carried: readonly string[] = [],
-): string {
+	carried: readonly OutgoingMessage[] = [],
+): OutgoingMessage {
 	// A line an earlier resume queued already opens with a note.
 	const noted = NOTES.some((n) => turn?.text.startsWith(n) ?? false);
-	return [noted ? null : note, turn?.text, ...carried, draft]
-		.filter((p): p is string => !!p?.trim())
-		.join("\n\n");
+	const parts: MessagePart[] = [
+		...(noted ? [] : [{ origin: { kind: "system" as const }, text: note }]),
+		...(turn?.parts ?? []),
+		...carried.flatMap((m) => m.parts ?? [{ text: m.text, origin: m.origin }]),
+		...(draft ? [{ origin: { kind: "person" as const }, text: draft }] : []),
+	];
+	// PrismaLens resumes the thread, so the batch is its own even where it carries the user's words.
+	return batchOf(
+		parts.filter((p) => p.text.trim()),
+		"system",
+	);
 }
 
 /** When a limit wake fires, and whether the retries are spent. */

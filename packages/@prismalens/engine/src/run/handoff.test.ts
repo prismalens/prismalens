@@ -11,6 +11,7 @@ import {
 	checkpointOf,
 	replayHolds,
 	RESTART_NOTE,
+	renderTranscript,
 	sessionOpening,
 } from "./handoff.js";
 
@@ -387,6 +388,29 @@ describe("buildHandoff: PrismaLens's own notes (#1334)", () => {
 			expect(ownPart).toContain(`- ${text}`);
 		},
 	);
+});
+
+describe("a batch keeps each part's sender (#1334 L12)", () => {
+	const batch: CanonicalEvent = {
+		...(said(1, "mine\n\ndone") as Extract<CanonicalEvent, { kind: "operator_message" }>),
+		origin: { kind: "person" },
+		parts: [
+			{ origin: { kind: "person" }, text: "mine" },
+			{ origin: { kind: "child", name: "Pool", link: "/threads/t2" }, text: "done" },
+		],
+	};
+
+	it("lists the user's part among the user's messages and the thread's part under PrismaLens's own, by name", () => {
+		const h = buildHandoff({ events: [batch], report: null, accessLevel: "auto-edits", from: "Claude Code" });
+		const [userPart, ownPart] = h.text.split("## PrismaLens's own messages\n");
+		expect(userPart).toContain("1. mine\n");
+		expect(userPart).not.toContain("done");
+		expect(ownPart).toContain("- From Pool: done");
+	});
+
+	it("writes each part in the transcript under its own sender", () => {
+		expect(renderTranscript([batch])).toContain("## User\nmine\n\n## Message from Pool\ndone\n");
+	});
 });
 
 describe("buildHandoff returns (#1168)", () => {

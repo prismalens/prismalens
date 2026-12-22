@@ -11,6 +11,8 @@ import { PendingAskSchema } from "./asks.js";
 import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
+	MessageOriginSchema,
+	MessagePartSchema,
 	RecordedHypothesisSchema,
 } from "./investigation.js";
 import { INVESTIGATION_REPORT_BRANCH } from "./investigation-values.js";
@@ -253,6 +255,8 @@ export const ThreadStateSchema = /* @__PURE__ */ lazySchema(() =>
 			z.object({
 				messageId: z.string(),
 				text: z.string(),
+				origin: MessageOriginSchema.optional(),
+				parts: z.array(MessagePartSchema).optional(),
 				at: z.string(),
 			}),
 		),

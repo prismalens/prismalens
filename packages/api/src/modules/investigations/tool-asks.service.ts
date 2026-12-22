@@ -11,6 +11,7 @@ import {
 	questionTimeoutFrom,
 	SECRET_ENV_NAME,
 } from "@prismalens/contracts";
+import type { OutgoingMessage } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -21,6 +22,10 @@ import {
 	QUESTION_TIMEOUT_SETTING,
 } from "../../infrastructure/dispatch/dispatch.service.js";
 import { FOLDER_BUSY } from "../../infrastructure/dispatch/folder-lock.js";
+import {
+	fromPerson,
+	fromSystem,
+} from "../../infrastructure/dispatch/message-origin.js";
 import {
 	ASK_USER,
 	AskConflict,
@@ -144,7 +149,9 @@ export class ToolAsksService {
 		const names = rows.map(({ name }) => `$${name}`).join(", ");
 		return this.dispatch.resumeInvestigation(
 			threadId,
-			`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
+			fromPerson(
+				`The user supplied the requested secrets. These variables point to private files for this turn: ${names}. Delete each file immediately after reading it. Never print its contents.`,
+			),
 			"queue",
 			"chat",
 		);
@@ -266,7 +273,9 @@ export class ToolAsksService {
 		}
 		await this.deliver(
 			threadId,
-			`The user gave the secret you asked for. It is in the environment variable ${row.name} from the next time this session opens; refer to it by that name and never print its value.`,
+			fromPerson(
+				`The user gave the secret you asked for. It is in the environment variable ${row.name} from the next time this session opens; refer to it by that name and never print its value.`,
+			),
 		).catch((e) =>
 			logger.warn(`Could not tell the agent its secret is set: ${String(e)}`),
 		);
@@ -285,20 +294,21 @@ export class ToolAsksService {
 		this.asks.onClosed(askId, (closed) => {
 			const text = answerText(closed);
 			// A question nobody answered does not start the agent again; one that was answered does.
+			const answered = closed.outcome === "answered";
 			void this.deliver(
 				closed.ask.threadId,
-				text,
-				closed.outcome === "answered",
+				answered ? fromPerson(text) : fromSystem(text),
+				answered,
 			).catch((e) =>
 				logger.warn(`Could not hand the agent its answer: ${String(e)}`),
 			);
 		});
 	}
 
-	/** Queue `text` to a live run, or continue a finished one with it. */
+	/** Queue `said` to a live run, or continue a finished one with it. */
 	private async deliver(
 		threadId: string,
-		text: string,
+		said: OutgoingMessage,
 		resume = true,
 	): Promise<void> {
 		const run = await this.investigations.findById(threadId);
@@ -306,7 +316,7 @@ export class ToolAsksService {
 		if (!TERMINAL.has(run.status)) {
 			const state = this.dispatch.sendMessage(
 				threadId,
-				text,
+				said,
 				"queue",
 				[],
 				undefined,
@@ -316,6 +326,6 @@ export class ToolAsksService {
 			// The run ended between the read and the send: continue it instead.
 		}
 		if (!resume) return;
-		await this.dispatch.resumeInvestigation(threadId, text, "queue", "chat");
+		await this.dispatch.resumeInvestigation(threadId, said, "queue", "chat");
 	}
 }

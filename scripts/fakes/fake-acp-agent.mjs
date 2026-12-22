@@ -65,6 +65,7 @@ const FENCE =
 export function spokenPart(/** @type {string} */ prompt) {
 	return prompt
 		.replace(FENCE, "")
+		.replace(/^\[From [^\]\n]*\]\n/gm, "")
 		.replace(/fake-session:[a-z0-9-]+|delay-ms:\d+/g, "")
 		.trim();
 }
@@ -484,7 +485,7 @@ function run() {
 				"{{from}}",
 				[
 					...prompt.matchAll(
-						/\[Message from [^\]]*\((\/threads\/[0-9a-f-]{36})\)\]/g,
+						/^\[From [^\]]*\((\/threads\/[0-9a-f-]{36})\), (?:a|another) thread[^\]]*\]$/gm,
 					),
 				].at(-1)?.[1] ?? "starter",
 			)

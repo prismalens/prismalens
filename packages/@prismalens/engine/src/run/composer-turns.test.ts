@@ -16,8 +16,8 @@ import {
 describe("queued messages can be edited or withdrawn until claimed (#1024)", () => {
 	it("edits and withdraws a queued line; once claimed, a change returns null", () => {
 		const ch = createSteerChannel();
-		ch.send("first", "queue", undefined, "m1");
-		ch.send("second", "queue", undefined, "m2");
+		ch.send({ text: "first", origin: { kind: "person" } }, "queue", undefined, "m1");
+		ch.send({ text: "second", origin: { kind: "person" } }, "queue", undefined, "m2");
 		ch.port.queued?.();
 		expect(ch.change("m1", "first, edited")).toBe("edited");
 		expect(ch.change("m2", null)).toBe("withdrawn");
@@ -33,7 +33,7 @@ describe("queued messages can be edited or withdrawn until claimed (#1024)", () 
 
 	it("a line changed before it was recorded is recorded as it now stands, with no change event", () => {
 		const ch = createSteerChannel();
-		ch.send("draft", "queue", undefined, "m1");
+		ch.send({ text: "draft", origin: { kind: "person" } }, "queue", undefined, "m1");
 		expect(ch.change("m1", "final")).toBe("edited");
 		expect(ch.port.changes?.()).toEqual([]);
 		expect(ch.port.queued?.().map((l) => l.text)).toEqual(["final"]);

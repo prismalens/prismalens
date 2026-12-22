@@ -132,8 +132,8 @@ function controllableRunner() {
 		return {
 			done,
 			cancel: () => cancelled.push(j.id),
-			message: (text, mode) => {
-				messages.push(`${mode}:${text}`);
+			message: (said, mode) => {
+				messages.push(`${mode}:${said.text}`);
 				return mode === "now" ? "sent" : "queued";
 			},
 			answer: (askId, answer) => {
@@ -351,7 +351,7 @@ describe("Dispatcher", () => {
 			await dispatcher.tick();
 			const answers: Array<string | null> = [];
 			bus.publish(runMessageTopic("inv-1"), {
-				text: "check the TTL",
+				said: { text: "check the TTL", origin: { kind: "person" } },
 				mode: "now",
 				reply: (s: string | null) => answers.push(s),
 			});

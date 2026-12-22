@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type CanonicalEvent, systemWritten } from "@prismalens/contracts";
+import { authorOf, type CanonicalEvent, eachPart } from "@prismalens/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { History, TriangleAlert, Undo2 } from "lucide-react";
 import {
@@ -23,6 +23,7 @@ import type { RewindTarget } from "@/components/thread/use-rewind";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { orpc } from "@/lib/api/orpc-client";
+import { senderName } from "@/lib/sender";
 import {
 	loadThreadSchemas,
 	threadSchemas,
@@ -136,7 +137,7 @@ function FoldedTurns({
 		const p = schemas.CanonicalEventSchema.safeParse(raw);
 		return p.success ? [p.data] : [];
 	});
-	// A message another thread, a schedule or a PR sent: its inbound event names the sender.
+	// From before messages recorded their origin, only the inbound event names a schedule or a PR.
 	const senders = new Map(
 		events.flatMap((e) =>
 			e.kind === "message_inbound"
@@ -150,12 +151,14 @@ function FoldedTurns({
 		),
 	);
 	const lines = events.flatMap((e, i) => {
-		if (e.kind === "operator_message") {
-			const who = systemWritten(e)
-				? "PrismaLens"
-				: ((e.messageId && senders.get(e.messageId)) ?? "You");
-			return [{ key: `${i}`, who, text: e.text }];
-		}
+		if (e.kind === "operator_message")
+			return eachPart(e).map((m, j) => ({
+				key: `${i}-${j}`,
+				who:
+					(authorOf(m) === "you" && m.messageId && senders.get(m.messageId)) ||
+					senderName(m),
+				text: m.text,
+			}));
 		if (e.kind === "agent_step" && e.text.trim())
 			return [{ key: `${i}`, who: "Agent", text: e.text.trim() }];
 		return [];
