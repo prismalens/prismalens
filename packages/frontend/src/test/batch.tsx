@@ -43,23 +43,25 @@ export const counted = (action: "stop" | "delete", threads: number) => ({
 	worktrees: [],
 });
 
-export const applied = (
+export function applied(
 	action: "stop" | "delete",
 	outcome: "done" | "refused" = "done",
-) => ({
-	batchId: BATCH,
-	action,
-	outcomes: [
-		{
-			id: THREAD,
-			title: "Fix login",
-			outcome,
-			...(outcome === "done" ? {} : { reason: "The host refused" }),
-		},
-	],
-	done: outcome === "done" ? 1 : 0,
-	undoUntil: outcome === "done" && action === "delete" ? later() : null,
-});
+) {
+	return {
+		batchId: BATCH,
+		action,
+		outcomes: [
+			{
+				id: THREAD,
+				title: "Fix login",
+				outcome,
+				...(outcome === "done" ? {} : { reason: "The host refused" }),
+			},
+		],
+		done: outcome === "done" ? 1 : 0,
+		undoUntil: outcome === "done" && action === "delete" ? later() : null,
+	};
+}
 
 /** A route that fails with this message. */
 export const refuse = (message: string) => () => {
