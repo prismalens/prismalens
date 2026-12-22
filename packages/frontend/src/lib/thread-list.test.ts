@@ -3,7 +3,11 @@
 
 import type { ThreadRow, ThreadUnit } from "@prismalens/contracts";
 import { describe, expect, it } from "vitest";
-import { threadList } from "./thread-list.js";
+import {
+	agentStarted,
+	STARTED_BY_FILTERS,
+	threadList,
+} from "./thread-list.js";
 
 const makeThread = (over: Partial<ThreadRow> = {}): ThreadRow =>
 	({
@@ -126,5 +130,36 @@ describe("threadList (#1101 category 1, 561805422)", () => {
 		const model = threadList([makeUnit([a, b])]);
 
 		expect(model.active.map((n) => n.id)).toEqual(["inc-b", "inc-a"]);
+	});
+});
+
+describe('a thread kept with "Show in my threads"', () => {
+	const by = { id: "s", title: "Starter", link: "/threads/s", via: "agent" as const };
+	const node = (id: string, hour: string, startedBy?: ThreadRow["startedBy"]) =>
+		makeThread({ id, lastActivityAt: `2026-11-12T${hour}:00:00.000Z`, startedBy, state: { status: "done" } });
+	const promoted = node("promoted", "12", { ...by, promoted: true });
+	const mine = node("mine", "08");
+	const agents = node("agents", "10", by);
+	const model = threadList([agents, mine, promoted].map((t) => makeUnit([t])));
+	const ids = (keep: (n: (typeof model.active)[number]) => boolean) =>
+		model.active.filter(keep).map((n) => n.id).sort();
+
+	it("is not agent-started", () => {
+		expect(model.active.map((n) => [n.id, agentStarted(n)]).sort()).toEqual([
+			["agents", true],
+			["mine", false],
+			["promoted", false],
+		]);
+	});
+
+	it("is kept by the People filter and dropped by the Agents filter", () => {
+		expect([ids(STARTED_BY_FILTERS.people.keep), ids(STARTED_BY_FILTERS.agents.keep)]).toEqual([
+			["mine", "promoted"],
+			["agents"],
+		]);
+	});
+
+	it("does not sink below the person's own rows when quiet", () => {
+		expect(model.active.map((n) => n.id)).toEqual(["promoted", "mine", "agents"]);
 	});
 });
