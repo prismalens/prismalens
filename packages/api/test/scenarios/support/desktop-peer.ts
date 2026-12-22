@@ -166,10 +166,16 @@ export class DesktopPeer {
 			this.tell({ type: "detached", tab: c.tab });
 			await held.page.close();
 		} else if (c.type === "navigate") {
-			if (c.to === "back") await held.page.goBack();
-			else if (c.to === "forward") await held.page.goForward();
-			else if (c.to === "reload") await held.page.reload();
-			else await held.page.goto(c.to);
+			// A navigation a later one or a close aborts is dropped, as the browser host does.
+			const go =
+				c.to === "back"
+					? held.page.goBack()
+					: c.to === "forward"
+						? held.page.goForward()
+						: c.to === "reload"
+							? held.page.reload()
+							: held.page.goto(c.to);
+			await go.catch(() => {});
 		} else if (c.type === "input") {
 			const i = c.input;
 			if (i.kind === "click")
