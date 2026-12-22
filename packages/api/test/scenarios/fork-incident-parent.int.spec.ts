@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ScenarioApp } from "./support/scenario-app.js";
+
+// Scenario boot dominates; matches the other scenario files (#1154).
+vi.setConfig({ testTimeout: 53_000 });
 
 const pl = new ScenarioApp();
 
