@@ -61,7 +61,6 @@ export const falseAlarms = defineClosed(
 		"fixture-text",
 		"phone-chips-scroll",
 		"browser-under-load",
-		"away-once",
 		"shared-server",
 		"server-clock-ahead",
 	] as const,
@@ -77,15 +76,6 @@ export const falseAlarms = defineClosed(
 		"browser-under-load": {
 			text: "ERR_INSUFFICIENT_RESOURCES and 'Failed to fetch dynamically imported module' come from a browser under load on the shared machine, not from the app; reload once and note it.",
 			said: ROUND1,
-		},
-		"away-once": {
-			text: "The away view opens on the first visible tab after a long absence, once; a later visit, or another judge's visit first, finds it spent. Its shot is in the evidence folder.",
-			said: {
-				date: "2026-11-05",
-				quote:
-					"only first visit after being away shows it, so 768/390 Home shots lack it",
-				where: "hill climb 1 scoring prompt",
-			},
 		},
 		"shared-server": {
 			text: "Drafts follow the operator across devices by design: on a server shared with another judge, Home's draft changes under you. Each judge runs on their own sim; a thread's state changing under you means another walk on the same thread, so use another thread of the same kind and note it.",

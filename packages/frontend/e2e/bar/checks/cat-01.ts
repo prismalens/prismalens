@@ -175,7 +175,7 @@ export default defineChecks([
 				);
 			// Home never lists Needs you: the sidebar does, or its badge where the list is off screen (#1247 D25).
 			const homeBeside = await page
-				.getByTestId("home-handover")
+				.getByTestId("home")
 				.getByTestId("needs-row")
 				.count();
 			if (homeBeside)

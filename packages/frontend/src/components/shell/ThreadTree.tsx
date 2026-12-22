@@ -887,6 +887,7 @@ function ListRowView({
 						data-state={mark}
 						data-started-by={by?.via}
 						data-quiet={quiet || undefined}
+						data-unread={unread || undefined}
 					>
 						{oneLine ? (
 							<span

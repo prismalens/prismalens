@@ -712,11 +712,14 @@ it("design coverage matrix", async ({ page, agents }) => {
 		(p) => expect(p.getByTestId("transcript")).toBeVisible(),
 		{ widths: [DESK] },
 	);
-	// Home after time away reads the server's unread events (#1101 category 3); 546388e43 made it one digest.
+	// What changed while the person was away, from the server's unread events (#1101 category 3).
 	await shoot(
 		"away-board",
-		"/new",
-		(p) => expect(p.getByTestId("away-digest")).toBeVisible(),
+		"/events",
+		(p) =>
+			expect(
+				p.getByTestId("event-list").getByTestId("event-row").first(),
+			).toBeVisible(),
 		{ widths: [DESK] },
 	);
 	await shoot("live-run", runningChat, (p) =>

@@ -82,6 +82,7 @@ const FRAMES: [RegExp, string][] = [
 	[/^\/threads\/[^/?]+/, "thread-page"],
 	[/^\/threads/, "threads-page"],
 	[/^\/settings(\?|$)/, "settings-frame"],
+	[/^\/events/, "event-list"],
 	[/^\/welcome/, "welcome"],
 ];
 

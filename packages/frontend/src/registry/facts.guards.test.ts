@@ -17,7 +17,7 @@ const FULL = {
 	data: ["threads.feed", "src/lib/thread-list.ts#threadList"],
 	words: { status: ["failed"] },
 	why: { line: "Shows each thread once.", issue: 1101 },
-	tests: ["src/components/home/AwayView.test.tsx"],
+	tests: ["src/components/home/HomeComposer.default-project.test.tsx"],
 };
 const surface = (id: string, extra: Record<string, unknown> = {}): ManifestEntry => ({
 	id,
@@ -108,9 +108,9 @@ describe("the four fact fields on surface, area and block entries", () => {
 	});
 
 	it("tests name test files that exist", () => {
-		const c = ctx([surface("a.card", { ...FULL, tests: ["src/components/home/AwayView.test.tsx", "src/components/home/AwayView.tsx", "src/none.test.ts", "e2e/journeys/design-matrix.spec.ts"] })]);
+		const c = ctx([surface("a.card", { ...FULL, tests: ["src/components/home/HomeComposer.default-project.test.tsx", "src/components/home/HomeComposer.tsx", "src/none.test.ts", "e2e/journeys/design-matrix.spec.ts"] })]);
 		expect(factsTests.check(c)).toEqual([
-			'surface "a.card" tests "src/components/home/AwayView.tsx" is not a test file (*.test.ts[x], *.spec.ts or *.feature)',
+			'surface "a.card" tests "src/components/home/HomeComposer.tsx" is not a test file (*.test.ts[x], *.spec.ts or *.feature)',
 			'surface "a.card" tests "src/none.test.ts" does not exist',
 		]);
 	});

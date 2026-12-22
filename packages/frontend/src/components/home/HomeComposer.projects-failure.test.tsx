@@ -111,7 +111,6 @@ vi.mock("@/components/usage/UsageLimitsPanel", async (importOriginal) => ({
 	>()),
 	ComposerUsageRing: () => null,
 }));
-vi.mock("./HomeHandover", () => ({ HomeHandover: () => null }));
 vi.mock("@/components/shell/RestartNotice", () => ({
 	RestartNotice: () => null,
 }));
