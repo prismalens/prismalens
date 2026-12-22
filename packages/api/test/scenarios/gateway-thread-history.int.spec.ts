@@ -148,9 +148,10 @@ describe("pl_thread_read answers", () => {
 	});
 
 	it.each([
-		["a fenced report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool saturated"}\n```', "The pool ran dry."],
+		["a fenced report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool saturated","rootCause":"retries"}\n```', "The pool ran dry."],
 		["a cut-off report after prose", 'The pool ran dry.\n\n```json\n{"summary":"pool satu', "The pool ran dry."],
-		["only a bare report", '{"summary":"pool saturated"}', null],
+		["only a bare report", '{"summary":"pool saturated","rootCause":"retries"}', null],
+		["a report with its fields reordered", 'The pool ran dry.\n{"rootCause":null,"summary":"pool saturated"}', "The pool ran dry."],
 	])("Given a saved report thread whose last reply is %s, Then the answer keeps only the prose, never the report", async (_name, text, prose) => {
 		const reader = await chat(shared, "Reader", "running");
 		const done = await chat(shared, "Saved report");

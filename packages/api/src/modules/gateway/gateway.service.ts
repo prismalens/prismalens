@@ -14,6 +14,7 @@ import {
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
+	splitReportDraft,
 } from "@prismalens/contracts/schemas";
 import type { Prisma } from "@prismalens/database";
 import {
@@ -121,9 +122,7 @@ const SUMMARY_SELECT = {
 
 /** A thread stored as a report before reports were retired reads as the chat it was. */
 const threadKind = (kind: string) => (kind === "report" ? "chat" : kind);
-/** Where a saved report's JSON starts in a step, fenced or bare; the answer stops there. */
-const REPORT_JSON =
-	/```(?:json)?[ \t]*\r?\n\s*\{\s*"summary"\s*:|^[ \t]*\{\s*"summary"\s*:/m;
+/```(?:json)?[ \t]*\r?\n\s*\{\s*"summary"\s*:|^[ \t]*\{\s*"summary"\s*:/m;
 
 /** A thread as pl_thread_list shows it, with the link to message it by. */
 function summaryOf(r: {
@@ -991,8 +990,8 @@ export class GatewayService {
 			step.toolCalls.length
 		)
 			return null;
-		const cut = row.kind === "report" ? REPORT_JSON.exec(step.text) : null;
-		const text = cut ? step.text.slice(0, cut.index).trim() : step.text;
+		const text =
+			row.kind === "report" ? splitReportDraft(step.text).text : step.text;
 		if (!text) return null;
 		return {
 			branchId: last.branchId,
