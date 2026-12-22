@@ -3,6 +3,7 @@
 
 import { Module } from "@nestjs/common";
 import { PrismaModule } from "../../core/prisma/prisma.module.js";
+import { CommandsModule } from "../commands/commands.module.js";
 import { GatewayModule } from "../gateway/gateway.module.js";
 import { InvestigationsModule } from "../investigations/investigations.module.js";
 import { RepositoriesModule } from "../repositories/repositories.module.js";
@@ -21,6 +22,7 @@ import { TreeSettings } from "./tree-settings.service.js";
 	imports: [
 		PrismaModule,
 		GatewayModule,
+		CommandsModule,
 		InvestigationsModule,
 		ThreadsModule,
 		RepositoriesModule,

@@ -3,6 +3,7 @@
 
 import { Module } from "@nestjs/common";
 import { HarnessModule } from "../../core/harness/harness.module.js";
+import { CommandsModule } from "../commands/commands.module.js";
 import { CronModule } from "../cron/cron.module.js";
 import { THREAD_WATCHES } from "../gateway/tools/watches.js";
 import { ImagesModule } from "../images/images.module.js";
@@ -38,6 +39,7 @@ import { ThreadsService } from "./threads.service.js";
 		RunWorkspacesModule,
 		ImagesModule,
 		CronModule,
+		CommandsModule,
 	],
 	controllers: [
 		ThreadsController,

@@ -281,7 +281,12 @@ export class RunWorkspacesService implements OnModuleInit, OnModuleDestroy {
 				await this.ready();
 				const [live, resolved] = await Promise.all([
 					this.prisma.investigation.findMany({
-						where: { status: { in: ["pending", "running"] } },
+						where: {
+							OR: [
+								{ status: { in: ["pending", "running"] } },
+								{ commands: { some: { state: "running" } } },
+							],
+						},
 						select: { id: true },
 					}),
 					this.prisma.investigation.findMany({

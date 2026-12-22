@@ -49,6 +49,8 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { DispatchService } from "../../infrastructure/dispatch/dispatch.service.js";
 import { fromSystem } from "../../infrastructure/dispatch/message-origin.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { commandExecutor } from "../commands/command-actions.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import {
 	InvestigationsService,
 	isForeignKeyViolation,
@@ -324,6 +326,7 @@ export class ThreadTreeService
 		@Optional() private readonly statuses?: ThreadStatusService,
 		@Optional() private readonly rewinds?: RewindService,
 		@Optional() private readonly batches?: ThreadBatchService,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {
 		// The starter's next prompt carries what changed in the threads it started.
 		dispatch.addPromptNote?.((id) => this.statusLine(id));
@@ -349,6 +352,8 @@ export class ThreadTreeService
 		});
 		this.rewindExecutor();
 		if (batches) actions.register("pl_thread_batch", batchExecutor(batches));
+		if (commands)
+			actions.register("pl_command_start", commandExecutor(commands));
 		actions.register("pl_thread_cancel", {
 			check: (caller, args) =>
 				this.cancelRefusal(caller, (args as { id: string }).id),
@@ -1755,6 +1760,7 @@ export class ThreadTreeService
 			`Stopped by ${caller ? nameOf(caller) : "a thread"}: ${cap(args.reason, 200)}`,
 		);
 		await this.actions.cancelFor(target.id);
+		await this.commands?.stop([target.id]);
 		return { value: { status: "stopping", link: threadLink(target) } };
 	}
 

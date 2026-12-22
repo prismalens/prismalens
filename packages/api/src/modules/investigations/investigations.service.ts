@@ -2,7 +2,13 @@
 // Copyright 2026 Sumit Patel
 
 import { EventEmitter } from "node:events";
-import { forwardRef, Inject, Injectable, Logger } from "@nestjs/common";
+import {
+	forwardRef,
+	Inject,
+	Injectable,
+	Logger,
+	Optional,
+} from "@nestjs/common";
 import { deleteRunData, getAppDataDir } from "@prismalens/config";
 import type { AccessLevel } from "@prismalens/config/harness";
 import type {
@@ -37,6 +43,7 @@ import {
 } from "../../core/settings/settings.service.js";
 import { TimelineEntryType, TimelineSource } from "../../shared/enums/index.js";
 import { safeParseJsonObject } from "../../shared/utils/json-utils.js";
+import { ThreadCommandsService } from "../commands/thread-commands.service.js";
 import { owePush, pushOwedBy } from "../push/push-outbox.js";
 import { withAsk } from "../schedules/allowed-asks.js";
 import { instantTitle } from "../threads/thread-titles.js";
@@ -114,6 +121,7 @@ export class InvestigationsService {
 		@Inject(forwardRef(() => TimelineService))
 		private readonly timelineService: TimelineService,
 		private readonly settingsService: SettingsService,
+		@Optional() private readonly commands?: ThreadCommandsService,
 	) {}
 
 	/**
@@ -816,8 +824,12 @@ export class InvestigationsService {
 	}
 
 	/** The user stopped this thread: its agent's own wakes and PR watches end. */
-	endAgentWakes(id: string): Promise<void> {
-		return endAgentWakes(this.prisma, [id]);
+	async endAgentWakes(id: string): Promise<void> {
+		await endAgentWakes(this.prisma, [id]);
+		// Ending a tree of processes can take seconds; the stop does not wait on it.
+		void this.commands
+			?.stop([id])
+			.catch((e) => this.logger.warn(`Could not end the commands of ${id}`, e));
 	}
 
 	/** Every parked PR delivery of the thread goes out again, with its same id (#1179 D21). */
