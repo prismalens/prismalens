@@ -99,7 +99,6 @@ async function serveFeed(
 				body: JSON.stringify({
 					units: list.map((r) => ({
 						section: r.section,
-						incident: null,
 						threads: [r],
 					})),
 					nextCursor: nextCursor(params),
@@ -364,7 +363,6 @@ test.describe("#1020 — thread list and Home", () => {
 					body: JSON.stringify({
 						units: list.map((r) => ({
 							section: r.section,
-							incident: null,
 							threads: [r],
 						})),
 						nextCursor: null,

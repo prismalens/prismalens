@@ -48,7 +48,6 @@ const node = (t: ThreadRow): ListNode => ({
 	at: Date.parse(t.lastActivityAt),
 	unit: {
 		section: "active",
-		incident: null,
 		threads: [t],
 	} as ThreadUnit,
 });

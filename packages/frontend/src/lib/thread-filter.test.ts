@@ -43,7 +43,7 @@ const makeNode = (overThread: Partial<ThreadRow> = {}, overNode: Partial<ListNod
 		thread,
 		info: { status: "waiting" },
 		at: Date.parse(thread.lastActivityAt),
-		unit: { section: "active", incident: null, threads: [thread] },
+		unit: { section: "active", threads: [thread] },
 		...overNode,
 	};
 };

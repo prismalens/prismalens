@@ -29,7 +29,6 @@ function makeEvent(over: Partial<AttentionEvent> = {}): AttentionEvent {
 			title: "Investigation 1",
 			kind: "incident",
 			startedBy: null,
-			incident: null,
 			answer: null,
 			status: "working",
 			follow: null,
@@ -64,7 +63,7 @@ function makeTab(over: Partial<TabFacts> = {}): TabFacts {
 
 describe("notify-rules (#1101 category 4)", () => {
 	it("names untitled report and chat threads", () => {
-		const base = { title: null, incident: null, startedBy: null };
+		const base = { title: null, startedBy: null };
 		expect(threadName({ ...base, kind: "report" })).toBe("Report");
 		expect(threadName({ ...base, kind: "chat" })).toBe("Chat");
 	});
@@ -415,7 +414,6 @@ describe("notify-rules (#1101 category 4)", () => {
 					title: "Fail test",
 					kind: "chat",
 					startedBy: null,
-					incident: null,
 					answer: "fallback answer",
 					status: "failed",
 					follow: null,
@@ -468,7 +466,6 @@ describe("notify-rules (#1101 category 4)", () => {
 					title: "SECRET-TITLE acme-prod",
 					kind: "incident",
 					startedBy: { id: "parent-SECRET", title: "SECRET-PARENT" },
-					incident: { id: "inc-SECRET", number: 42, severity: "high" },
 					answer: "SECRET-ANSWER /home/u/repo/.env",
 					status: "working",
 					follow: null,
@@ -514,7 +511,7 @@ describe("notify-rules (#1101 category 4)", () => {
 			});
 		});
 
-		it("finished incident thread with severity and title -> PrismaLens, A thread finished.", () => {
+		it("finished thread with a title -> PrismaLens, A thread finished.", () => {
 			expect(
 				notificationText(sensitive({ kind: "finished" }), fixedClock),
 			).toEqual({

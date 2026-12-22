@@ -186,25 +186,6 @@ async function within<T>(
 	}
 }
 
-/** A pre-run read that never fails the run: `fallback` when it throws or is late. */
-async function assembled<T>(
-	what: string,
-	work: () => Promise<T>,
-	fallback: T,
-	ms = ASSEMBLY_MS,
-): Promise<T> {
-	try {
-		const got = await within(ms, Promise.resolve().then(work));
-		if (got !== LATE) return got;
-		logger.warn(
-			`${what} did not load in ${ms / 1000} s; the run goes on without it`,
-		);
-	} catch (e) {
-		logger.warn(`Could not load ${what}; the run goes on without it`, e);
-	}
-	return fallback;
-}
-
 /** What a run is about, for its gateway tools (#1020). */
 function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 	// A schedule with no code gets what a no-subject thread gets (#1020).
@@ -3073,8 +3054,6 @@ function assembleInvestigationContext(
 		return threadChatContext({ subject, ...(name ? { name } : {}) });
 	}
 	return threadChatContext({ subject: "none" });
-}
-
 }
 
 /** A chat ended its turn: success, and nothing to report (#673). */
