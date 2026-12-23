@@ -186,14 +186,16 @@ beforeAll(async () => {
 			source: "user",
 		},
 	});
-	// The run's own late writes are in before a test compares what is stored.
+	// The run's own late writes are in before a test compares what is stored. The question's push
+	// is settled by a job that runs every few seconds, so rows that stand still are not enough.
 	let last = "";
 	await eventually(
 		async () => {
 			const now = JSON.stringify(await stored());
 			const same = now === last;
 			last = now;
-			return same;
+			const owed = await (await pl.prisma()).pushOutbox.count({ where: { deliveredAt: null } });
+			return same && owed === 0;
 		},
 		(same) => same,
 		"the stored rows to stop changing",
