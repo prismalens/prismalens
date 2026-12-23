@@ -84,37 +84,10 @@ const click = async (el: Element | null | undefined) => {
 	await flush();
 };
 
-const openDialog = async () => {
-	await click(q("subagent-continue"));
-	expect(q("continue-subagent-dialog")?.getAttribute("role")).toBe("dialog");
-};
-
-/** The dialog's textarea by the name a screen reader gives it. */
-const message = () =>
-	Array.from(
-		q("continue-subagent-dialog")?.querySelectorAll("textarea") ?? [],
-	).find(
-		(t) =>
-			(t.getAttribute("aria-label") ?? t.labels?.[0]?.textContent) ===
-			"First message",
-	);
-
-const submit = () =>
-	Array.from(
-		q("continue-subagent-dialog")?.querySelectorAll("button") ?? [],
-	).find((b) => b.textContent === "Continue as thread");
-
-async function type(text: string) {
-	const box = message();
-	expect(box?.tagName).toBe("TEXTAREA");
-	await act(async () => {
-		Object.getOwnPropertyDescriptor(
-			HTMLTextAreaElement.prototype,
-			"value",
-		)?.set?.call(box, text);
-		box?.dispatchEvent(new Event("input", { bubbles: true }));
-	});
-}
+const NO_DIALOG = () => [
+	document.body.querySelector("textarea"),
+	document.body.querySelector('[role="dialog"]'),
+];
 
 describe("a sub-agent's Continue as thread", () => {
 	it.each(["running", "completed", "failed", "cancelled"] as const)(
@@ -125,64 +98,69 @@ describe("a sub-agent's Continue as thread", () => {
 		},
 	);
 
-	it("opens a dialog for the first message, the pane holding no textarea before that", async () => {
-		await open();
-		expect(q("subagent-continue")?.textContent).toBe("Continue as thread");
-		expect(document.body.querySelector("textarea")).toBeNull();
-		await openDialog();
-		expect(message()?.value).toBe("");
-		expect(submit()?.textContent).toBe("Continue as thread");
-	});
-
-	it("holds Continue as thread while the message is blank", async () => {
-		await open();
-		await openDialog();
-		const held = [submit()?.disabled];
-		await type("  \n ");
-		held.push(submit()?.disabled);
-		await type("Go on");
-		held.push(submit()?.disabled);
-		expect(held).toEqual([true, true, false]);
-	});
-
-	it("sends the trimmed text for this sub-agent and goes to the new thread", async () => {
+	it("sends this sub-agent with no text on one click and goes to the new thread, opening no dialog", async () => {
 		const asked: unknown[] = [];
 		const router = await open("completed", {
 			"threads.continueSubagent": ({ params, body }) => {
-				asked.push({ params, body });
-				return { investigationId: NEW_ID, jobId: "job-1", queued: true };
+				asked.push({ params, sent: Object.keys(body ?? {}) });
+				return { investigationId: NEW_ID };
 			},
 		});
-		await openDialog();
-		await type("  Check the replica too  ");
-		await click(submit());
+
+		await click(q("subagent-continue"));
+
 		await vi.waitFor(() =>
 			expect(router.state.location.pathname).toBe(`/threads/${NEW_ID}`),
 		);
 		expect(asked).toEqual([
-			{
-				params: { id: RUN_ID, sessionId: "s1" },
-				body: { text: "Check the replica too" },
-			},
+			{ params: { id: RUN_ID, sessionId: "s1" }, sent: [] },
 		]);
+		expect(NO_DIALOG()).toEqual([null, null]);
 	});
 
-	it("shows a refusal in the dialog, which stays open with its text", async () => {
+	it("sends one request for two fast clicks", async () => {
+		let answer: (v: unknown) => void = () => {};
+		const asked: unknown[] = [];
+		const router = await open("completed", {
+			"threads.continueSubagent": () => {
+				asked.push(1);
+				return new Promise((r) => {
+					answer = r;
+				});
+			},
+		});
+		const button = q("subagent-continue");
+
+		await act(async () => {
+			button?.click();
+			button?.click();
+		});
+		await flush();
+		await click(q("subagent-continue"));
+
+		expect(asked).toHaveLength(1);
+		await act(async () => answer({ investigationId: NEW_ID }));
+		await vi.waitFor(() =>
+			expect(router.state.location.pathname).toBe(`/threads/${NEW_ID}`),
+		);
+		expect(asked).toHaveLength(1);
+	});
+
+	it("shows a refusal in the pane with its message and stays on the page", async () => {
 		const router = await open("completed", {
 			"threads.continueSubagent": () => {
 				throw new Error("No such sub-agent");
 			},
 		});
-		await openDialog();
-		await type("Check the replica too");
-		await click(submit());
+
+		await click(q("subagent-continue"));
+
 		await vi.waitFor(() =>
 			expect(
-				q("continue-subagent-dialog")?.querySelector('[role="alert"]')
-					?.textContent,
+				q("subagent-pane")?.querySelector('[role="alert"]')?.textContent,
 			).toBe("No such sub-agent"),
 		);
-		expect(message()?.value).toBe("Check the replica too");
 		expect(router.state.location.pathname).toBe("/");
+		expect(NO_DIALOG()).toEqual([null, null]);
 	});
 });
