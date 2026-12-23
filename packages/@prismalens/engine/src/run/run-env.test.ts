@@ -51,3 +51,26 @@ describe("the gateway run file (#848, OBJ-029)", () => {
 		}
 	});
 });
+
+describe("a run behind a proxy", () => {
+	const planned = (url?: string) =>
+		prepareRunEnv({
+			harness: runFileAgent.id,
+			descriptor: runFileAgent,
+			cwd: tmpdir(),
+			runDir: mkdtempSync(join(tmpdir(), "pl-run-env-")),
+			hostEnv: { HTTPS_PROXY: "http://proxy.corp:3128", NO_PROXY: "corp.example" },
+			...(url ? { gateway: { ...gateway, url } } : {}),
+		}).env.NO_PROXY;
+
+	it.each([
+		["http://192.168.1.7:4000/api/mcp/runs/r1", "corp.example,127.0.0.1,localhost,::1,192.168.1.7"],
+		["http://[fd00::7]:4000/api/mcp/runs/r1", "corp.example,127.0.0.1,localhost,::1,fd00::7"],
+		["http://127.0.0.1:4000/api/mcp/runs/r1", "corp.example,127.0.0.1,localhost,::1"],
+	])("reaches PrismaLens directly at %s", (url, expected) => {
+		expect(planned(url)).toBe(expected);
+	});
+	it("keeps the person's own list when it has no gateway", () => {
+		expect(planned()).toBe("corp.example");
+	});
+});
