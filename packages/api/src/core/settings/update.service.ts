@@ -557,7 +557,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				: "127.0.0.1";
 		const protocol =
 			this.env.PRISMALENS_PROTOCOL === "https" ? "https" : "http";
-		return `${protocol}://${host.includes(":") ? `[${host}]` : host}:${port}/health`;
+		return `${protocol}://${host.includes(":") ? `[${host}]` : host}:${port}/api/instance`;
 	}
 
 	/** `pl up`'s own arguments, opened without a browser: the old page reloads itself. */

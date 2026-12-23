@@ -3,7 +3,7 @@
 
 /**
  * Preload: kills this process at its KILL_AT-th file change under KILL_DIR, before the change
- * happens, or half way through it when the change is a copy.
+ * happens, or half way through it when the change is a copy. Writes the file KILLED first.
  */
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -23,6 +23,7 @@ function dieIfDue(name, args) {
 		fs.writeSync(fd, bytes, 0, bytes.length >> 1);
 		fs.closeSync(fd);
 	}
+	fs.closeSync(fs.openSync(process.env.KILLED, "w"));
 	process.kill(process.pid, "SIGKILL");
 	for (;;) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1_000);
 }

@@ -2,10 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { openHome, serviceUnitPath, WORKSPACE_LOCK_FILE } from "@prismalens/config";
+import { openHome, readHomeMarker, serviceUnitPath, WORKSPACE_LOCK_FILE } from "@prismalens/config";
 import { completePendingRestore } from "@prismalens/database/migrator";
 import { tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type HandoffConfig,
@@ -37,7 +37,7 @@ beforeEach(() => {
 		mode: "terminal",
 		from: "0.5.1",
 		to: "0.6.0",
-		healthUrl: "http://127.0.0.1:3999/health",
+		healthUrl: "http://127.0.0.1:3999/api/instance",
 		workspaceDir: join(root, "ws"),
 		startedAt: 1_000,
 		deadlineMs: 5_000,
@@ -68,7 +68,10 @@ function deps(health: (n: number) => string | null, exits = false) {
 	const ran: string[][] = [];
 	const d: HandoffDeps = {
 		alive: () => clock < 500,
-		health: async () => health(calls++),
+		health: async () => {
+			const version = health(calls++);
+			return version === null ? null : { version, instanceId: readHomeMarker(cfg.workspaceDir)?.instanceId };
+		},
 		sleep: async (ms) => {
 			clock += ms;
 		},
@@ -96,6 +99,25 @@ describe("runHandoff", () => {
 		expect(result.result).toBe("done");
 		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0")]);
 		expect(readHandoffResult(cfg.workspaceDir)?.result).toBe("done");
+	});
+
+	it("another home's server on the port, on the new version, doesn't count as the new version", async () => {
+		const { d } = deps(() => null);
+		const result = await runHandoff(cfg, { ...d, health: async () => ({ version: "0.6.0", instanceId: "another home" }) });
+		expect(result.result).toBe("failed");
+		expect(result.reason).toMatch(/^0\.6\.0 didn't answer on http:\/\/127\.0\.0\.1:3999\/api\/instance within 5s/);
+	});
+
+	it("restores the database, starts the previous version and frees the workspace when a wrapper can't be switched", async () => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		rmSync(join(cfg.binDir, "pl"));
+		mkdirSync(join(cfg.binDir, "pl"));
+		const { d, launched } = deps(() => null);
+		const result = await runHandoff(cfg, d);
+		expect(result.reason).toMatch(/; database restored from prismalens\.a-b\.2000\.db; pl still starts 0\.6\.0: EISDIR/);
+		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("before 0.6.0");
+		expect(launched).toEqual([join(cfg.runtimeRoot, "0.6.0"), join(cfg.runtimeRoot, "0.5.1")]);
+		expect(existsSync(join(cfg.workspaceDir, WORKSPACE_LOCK_FILE))).toBe(false);
 	});
 
 	it("rolls back wrappers and the database and starts the previous version when the new one never answers", async () => {
@@ -166,6 +188,23 @@ describe("runHandoff", () => {
 			["launchctl", "bootstrap", "gui/501", serviceUnitPath("darwin")],
 			["launchctl", "kickstart", "gui/501/io.prismalens.server"],
 		]);
+	});
+
+	it("under launchd it leaves the agent, the database and the new version alone once the agent runs another home", async () => {
+		writeFileSync(join(cfg.workspaceDir, "data", "backups", "prismalens.a-b.2000.db"), "before 0.6.0");
+		const plist = serviceUnitPath("darwin") as string;
+		mkdirSync(dirname(plist), { recursive: true });
+		const env = { PRISMALENS_HOME: "/another/home", PRISMALENS_PORT: "4000" };
+		writeFileSync(plist, Object.entries(env).map(([k, v]) => `<key>${k}</key><string>${v}</string>`).join("\n"));
+		try {
+			const { d, ran } = deps(() => null);
+			const result = await runHandoff({ ...cfg, mode: "launchd", platform: "darwin" }, d);
+			expect(ran).toEqual([]);
+			expect(result.reason?.endsWith(`; ${plist} now runs another home, so it was left alone; the database and 0.6.0 were left in place`)).toBe(true);
+			expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
+		} finally {
+			rmSync(plist);
+		}
 	});
 
 	/** The new version, as a live process that holds the workspace: this test's parent. */
@@ -286,7 +325,7 @@ describe("runHandoff", () => {
 		expect(launched).toEqual([]);
 		expect(result.result).toBe("failed");
 		expect(result.reason).toBe(
-			"0.6.0 didn't answer on http://127.0.0.1:3999/health within 5s; the supervisor (pid 7) didn't stop; the database and 0.6.0 were left in place",
+			"0.6.0 didn't answer on http://127.0.0.1:3999/api/instance within 5s; the supervisor (pid 7) didn't stop; the database and 0.6.0 were left in place",
 		);
 		expect(readFileSync(join(cfg.workspaceDir, "data", "prismalens.db"), "utf8")).toBe("migrated by 0.6.0");
 		expect(readFileSync(join(cfg.binDir, "pl"), "utf8")).toBe(

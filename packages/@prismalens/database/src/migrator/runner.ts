@@ -48,7 +48,11 @@ import {
 	type ShippedMigration,
 } from "./migration-source.js";
 import { migratePrKeys } from "./pr-keys.js";
-import { completePendingRestore, stagedRestore } from "./restore.js";
+import {
+	completePendingRestore,
+	fsyncFolderOf,
+	stagedRestore,
+} from "./restore.js";
 
 const MIGRATIONS_TABLE = "_prisma_migrations";
 /** First migration of the pre-0.5.0 lineage; its presence marks a pre-release database. */
@@ -325,6 +329,7 @@ async function backupDatabase(
 		source.close();
 	}
 	await rename(`${backupFile}${PARTIAL}`, backupFile);
+	await fsyncFolderOf(backupFile);
 	return backupFile;
 }
 

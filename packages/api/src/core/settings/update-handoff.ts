@@ -4,7 +4,7 @@
 /**
  * The detached half of Install and restart (#724). The old server starts this
  * with its own Node and exits; this waits for it, brings the new version up
- * (a terminal copy) or lets the service manager do it, and watches `/health`.
+ * (a terminal copy) or lets the service manager do it, and watches `/api/instance`.
  * If the new version never reports itself, it stops it, takes the workspace lock
  * and puts the previous runtime, and the database backup the new version's
  * migration took, back, then starts the previous version again.
@@ -27,8 +27,11 @@ import {
 	BACKUPS_DIR,
 	backupsNewestFirst,
 	DATABASE_FILE,
+	installedService,
+	readHomeMarker,
 	readWindowsUnit,
 	SERVICE_LOG_CAP,
+	serviceOwnsWorkspace,
 	serviceUnitPath,
 	startTask,
 	stopTask,
@@ -83,7 +86,10 @@ export interface HandoffResult {
 
 export interface HandoffDeps {
 	alive(pid: number): boolean;
-	health(url: string): Promise<string | null>;
+	/** What the server at `url` says it is; null when nothing answers. */
+	health(
+		url: string,
+	): Promise<{ version?: unknown; instanceId?: unknown } | null>;
 	sleep(ms: number): Promise<void>;
 	now(): number;
 	/** Starts a detached `pl up`; returns a probe that is true once it has exited. */
@@ -230,13 +236,17 @@ async function claimWorkspace(
 	}
 }
 
-/** Tells the service's manager to stop or start it; null, or why Windows couldn't. */
+/** Tells the service's manager to stop or start it; null, or why it wasn't told. */
 async function manage(
 	cfg: HandoffConfig,
 	deps: HandoffDeps,
 	action: "stop" | "start",
 ): Promise<string | null> {
 	if (cfg.mode === "schtasks") return deps.task(action, cfg);
+	// One service per user: installing it for another home takes this name over.
+	const service = installedService(cfg.platform);
+	if (service && !serviceOwnsWorkspace(cfg.workspaceDir, service))
+		return `${service.unitPath} now runs another home, so it was left alone`;
 	for (const argv of serviceArgv(cfg, action)) deps.run(argv);
 	return null;
 }
@@ -268,13 +278,15 @@ export async function runHandoff(
 			launchError = `could not start ${cfg.to}: ${errorText(err)}`;
 		}
 	}
+	const instanceId = readHomeMarker(cfg.workspaceDir)?.instanceId;
 	const deadline = deps.now() + cfg.deadlineMs;
 	let reason =
 		launchError ??
 		`${cfg.to} didn't answer on ${cfg.healthUrl} within ${Math.round(cfg.deadlineMs / 1000)}s`;
 	while (!launchError && deps.now() < deadline) {
-		const version = await deps.health(cfg.healthUrl);
-		if (version === cfg.to) {
+		const server = await deps.health(cfg.healthUrl);
+		// Another home's server can be on the port, on the same version.
+		if (server?.version === cfg.to && server.instanceId === instanceId) {
 			const done: HandoffResult = {
 				from: cfg.from,
 				to: cfg.to,
@@ -309,8 +321,7 @@ export async function runHandoff(
 	const claim = await claimWorkspace(cfg, deps, child);
 	if ("heldBy" in claim) return settle(claim.heldBy, leftInPlace);
 
-	const rollback = await rollBack(cfg, settle);
-	claim.release();
+	const rollback = await rollBack(cfg, settle).finally(claim.release);
 	const failed = settle(...rollback.notes);
 	if (cfg.mode !== "terminal") {
 		const startFailed = await manage(cfg, deps, "start");
@@ -349,13 +360,18 @@ async function rollBack(
 	}
 	// On record before the swap, for the version that finishes it.
 	if (backup) settle(`restoring the database from ${backup}`);
-	const switched = switchWrappers(
-		cfg.binDir,
-		cfg.runtimeRoot,
-		cfg.to,
-		cfg.from,
-		join(cfg.runtimeRoot, ".."),
-	);
+	let switched: string | null;
+	try {
+		switched = switchWrappers(
+			cfg.binDir,
+			cfg.runtimeRoot,
+			cfg.to,
+			cfg.from,
+			join(cfg.runtimeRoot, ".."),
+		);
+	} catch (err) {
+		switched = `pl still starts ${cfg.to}: ${errorText(err)}`;
+	}
 	let restored = backup && `database restored from ${backup}`;
 	try {
 		await completePendingRestore(databaseFile);
@@ -395,8 +411,7 @@ const realDeps: HandoffDeps = {
 				dispatcher: ownServer,
 			});
 			if (!res.ok) return null;
-			const body = (await res.json()) as { version?: unknown };
-			return typeof body.version === "string" ? body.version : null;
+			return (await res.json()) as { version?: unknown; instanceId?: unknown };
 		} catch {
 			return null;
 		}

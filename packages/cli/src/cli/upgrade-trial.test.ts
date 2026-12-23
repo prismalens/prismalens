@@ -176,6 +176,17 @@ describe("snapshot", () => {
 		expect(existsSync(join(ws, "data", "prismalens.db-shm"))).toBe(false);
 	});
 
+	it("snapshots the database a staged restore is about to put back, not the one it replaces", () => {
+		writeFileSync(join(ws, "data", "prismalens.db.restore"), "restored-db");
+		takeSnapshot(ws, trial);
+		// What the trial does: finishes the staged restore, then migrates.
+		rmSync(join(ws, "data", "prismalens.db.restore"));
+		writeFileSync(join(ws, "data", "prismalens.db"), "new-db");
+		restoreSnapshot(ws);
+		expect(read("prismalens.db")).toBe("restored-db");
+		expect(existsSync(join(ws, "data", "prismalens.db-wal"))).toBe(false);
+	});
+
 	it("keeps the first snapshot of an unfinished upgrade", () => {
 		takeSnapshot(ws, trial);
 		migrate();

@@ -10,6 +10,7 @@
 import type { Stats } from "node:fs";
 import { chmod, copyFile, open, stat } from "node:fs/promises";
 import { dirname } from "node:path";
+import { acquireWorkspaceLock, readWorkspaceLock } from "@prismalens/config";
 import { rename, rm } from "@prismalens/config/held-files";
 import Database from "better-sqlite3";
 
@@ -38,7 +39,7 @@ async function fsyncPath(path: string, flags: "r" | "r+"): Promise<void> {
 }
 
 /** Makes a rename durable. Windows can't open a folder to sync it. */
-async function fsyncFolderOf(file: string): Promise<void> {
+export async function fsyncFolderOf(file: string): Promise<void> {
 	if (process.platform !== "win32") await fsyncPath(dirname(file), "r");
 }
 
@@ -54,11 +55,13 @@ export async function stageRestore(
 		if (live) await chmod(tmp, live.mode & 0o777);
 		await fsyncPath(tmp, "r+");
 		await rename(tmp, stagedRestore(databaseFile));
+		await fsyncFolderOf(databaseFile);
 	} catch (error) {
+		// A failed call leaves no restore due: the caller goes on with the database as it is.
+		await rm(stagedRestore(databaseFile), { force: true });
 		await rm(tmp, { recursive: true, force: true });
 		throw error;
 	}
-	await fsyncFolderOf(databaseFile);
 }
 
 /**
@@ -82,16 +85,36 @@ async function closeOut(databaseFile: string): Promise<void> {
 		await rm(`${databaseFile}${side}`, { force: true });
 }
 
+const finishing = new Map<string, Promise<boolean>>();
+
 /**
- * Finishes a committed restore; false when none was due. The caller holds the workspace lock.
- * Rejects when another process still has the database open: the restore stays due.
+ * Finishes a committed restore; false when none was due. Callers in this process share one run,
+ * under the workspace lock. Rejects while another process has the lock or the database: it stays due.
  */
-export async function completePendingRestore(
-	databaseFile: string,
-): Promise<boolean> {
+export function completePendingRestore(databaseFile: string): Promise<boolean> {
+	const running = finishing.get(databaseFile);
+	if (running) return running;
+	const run = finishRestore(databaseFile).finally(() =>
+		finishing.delete(databaseFile),
+	);
+	finishing.set(databaseFile, run);
+	return run;
+}
+
+async function finishRestore(databaseFile: string): Promise<boolean> {
 	if (!(await statIfPresent(stagedRestore(databaseFile)))) return false;
-	await closeOut(databaseFile);
-	await rename(stagedRestore(databaseFile), databaseFile);
-	await fsyncFolderOf(databaseFile);
-	return true;
+	// `H/data/prismalens.db`: the lock belongs to the home, two levels up.
+	const home = dirname(dirname(databaseFile));
+	const held = readWorkspaceLock(home)?.pid === process.pid;
+	const release = held ? null : acquireWorkspaceLock(home, { port: 0 });
+	try {
+		// The process that had the lock may have finished it.
+		if (!(await statIfPresent(stagedRestore(databaseFile)))) return false;
+		await closeOut(databaseFile);
+		await rename(stagedRestore(databaseFile), databaseFile);
+		await fsyncFolderOf(databaseFile);
+		return true;
+	} finally {
+		release?.();
+	}
 }

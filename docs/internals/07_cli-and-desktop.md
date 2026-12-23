@@ -22,7 +22,7 @@
 
 **npm carries a launcher, not the app.** The npm package downloads and verifies a standalone runtime and keeps a pointer to it. Nightlies are runtimes the pointer can switch to; they are never published to npm.
 
-**Upgrade is a trial.** `pl upgrade` snapshots the database and keeps the new version only if it answers with this home's id and its own version; otherwise it restores. The app's Install and restart uses the new version's pre-migration backup. A restore waits until the new version is gone, and the next start finishes one cut short. Stable refuses a database a nightly migrated past it, so switching back waits for a newer stable.
+**Upgrade is a trial.** `pl upgrade` and the app's Install and restart keep the new version only if it answers with this home's id and its version; otherwise they restore: `pl upgrade` its snapshot, the app the new version's pre-migration backup. A restore waits until the new version is gone, and the next start finishes one cut short. Stable refuses a database a nightly migrated past it, so switching back waits for a newer stable.
 
 **The Windows service** is a scheduled task running `pl service run`, which supervises `pl up`: Task Scheduler sees no exit code from a windowless console. Stopping disables the task and its trigger.
 

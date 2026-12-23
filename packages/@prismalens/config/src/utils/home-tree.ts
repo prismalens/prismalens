@@ -37,6 +37,8 @@ const browser = (kind: "web" | "desktop"): string => {
 
 /** Relative to a home given by path, for code that reads a home it doesn't open. */
 export const DATABASE_FILE = join("data", "prismalens.db");
+/** A whole database waiting to replace `DATABASE_FILE`: the next migration run finishes that restore. */
+export const STAGED_RESTORE_FILE = `${DATABASE_FILE}.restore`;
 export const BACKUPS_DIR = join("data", "backups");
 export const SERVICE_LOG_CAP = 8 * 1024 * 1024;
 /** Rows 9-10 of fslayout1 §4, relative to a home: the update code is handed the home's path. */

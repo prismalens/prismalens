@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { openHome } from "@prismalens/config";
+import { openHome, readHomeMarker } from "@prismalens/config";
 import { runMigrations } from "@prismalens/database/migrator";
 import { generate } from "selfsigned";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -77,7 +77,7 @@ function install(name: string, role: "crash" | "hold") {
 		mode: "terminal",
 		from: "0.6.0",
 		to: "0.6.1",
-		healthUrl: "http://127.0.0.1:1/health",
+		healthUrl: "http://127.0.0.1:1/api/instance",
 		workspaceDir: home,
 		startedAt: Date.now(),
 		deadlineMs: 2_000,
@@ -93,7 +93,7 @@ function install(name: string, role: "crash" | "hold") {
 	return { home, record, cfgPath, databaseFile: join(home, "data", "prismalens.db") };
 }
 
-/** Runs the handoff script, with these fixtures preloaded, to its end; null when it was killed. */
+/** Runs the handoff script, with these fixtures preloaded, to its end; its exit code, or null for a signal. */
 function handoff(cfgPath: string, preload: string[] = [], env: Record<string, string> = {}): Promise<number | null> {
 	const imports = ["tsx", ...preload.map((name) => pathToFileURL(fixture(name)).href)];
 	const child = spawn(process.execPath, [...imports.flatMap((url) => ["--import", url]), script, cfgPath], {
@@ -102,7 +102,7 @@ function handoff(cfgPath: string, preload: string[] = [], env: Record<string, st
 	});
 	return new Promise((resolve, reject) => {
 		child.on("error", reject);
-		child.on("exit", (code) => resolve(code === 0 ? 0 : null));
+		child.on("exit", resolve);
 	});
 }
 
@@ -112,14 +112,15 @@ async function until(what: string, ready: () => boolean) {
 
 it("a new version that answers over HTTPS with a certificate for another name is kept", async () => {
 	const { private: key, cert } = await generate([{ name: "commonName", value: "prismalens.example" }]);
-	const server = createServer({ key, cert }, (_req, res) => res.end(JSON.stringify({ version: "0.6.1" })));
+	const instanceId = readHomeMarker(seed)?.instanceId;
+	const server = createServer({ key, cert }, (_req, res) => res.end(JSON.stringify({ instanceId, version: "0.6.1" })));
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	try {
 		const { home, record, cfgPath } = install("https", "hold");
 		const cfg = JSON.parse(readFileSync(cfgPath, "utf8")) as HandoffConfig;
 		const { port } = server.address() as AddressInfo;
-		writeFileSync(cfgPath, JSON.stringify({ ...cfg, mode: "systemd", deadlineMs: 30_000, healthUrl: `https://127.0.0.1:${port}/health` }));
+		writeFileSync(cfgPath, JSON.stringify({ ...cfg, mode: "systemd", deadlineMs: 30_000, healthUrl: `https://127.0.0.1:${port}/api/instance` }));
 		expect(await handoff(cfgPath)).toBe(0);
 		expect(JSON.parse(readFileSync(join(home, "state", "update", "result.json"), "utf8"))).toMatchObject({
 			to: "0.6.1",
@@ -141,8 +142,9 @@ describe("a failed upgrade's handoff", () => {
 					RECORD: record,
 					KILL_AT: String(nth),
 					KILL_DIR: join(home, "data"),
+					KILLED: `${record}.killed`,
 				});
-				if (code === 0) return "finished";
+				if (!existsSync(`${record}.killed`)) return code === 0 ? "finished" : `exited ${code}`;
 				// The next start: either version runs the migrator before anything opens the database.
 				await runMigrations({ databaseFile, migrationsDir: newMigrations });
 				const db = new DatabaseSync(databaseFile);
@@ -154,11 +156,8 @@ describe("a failed upgrade's handoff", () => {
 			}),
 		);
 		const whole = { old: `ok, ${ITEMS} items, 0 notes`, new: `ok, ${ITEMS} items, 50 notes` };
-		const killed = states.filter((state) => state !== "finished");
-		expect(killed.filter((state) => state !== whole.old && state !== whole.new)).toEqual([]);
-		// Both sides of the swap were hit, and the last point is past the restore's last change.
-		expect(new Set(killed)).toEqual(new Set([whole.old, whole.new]));
-		expect(states.at(-1)).toBe("finished");
+		// The first change is the staged copy; its rename commits the restore. The last point is past every change.
+		expect(states).toEqual([whole.new, whole.new, whole.old, whole.old, whole.old, whole.old, "finished"]);
 	});
 
 	it("restores the database only once the new version has let go of it", async () => {

@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { completePendingRestore, stagedRestore, stageRestore } from "./restore.js";
+
+const disk = vi.hoisted(() => ({ folderSyncFails: false }));
+vi.mock("node:fs/promises", async (original) => {
+	const real = await original<typeof import("node:fs/promises")>();
+	const open: typeof real.open = async (path, flags, mode) => {
+		if (disk.folderSyncFails && flags === "r") throw new Error("EIO: folder sync");
+		return real.open(path, flags, mode);
+	};
+	return { ...real, open };
+});
 
 let dir: string;
 let live: string;
@@ -31,12 +41,17 @@ function writer(file: string): string {
 }
 
 beforeEach(() => {
-	dir = mkdtempSync(join(tmpdir(), "pl-restore-"));
+	dir = join(mkdtempSync(join(tmpdir(), "pl-restore-")), "data");
+	mkdirSync(dir);
 	live = join(dir, "prismalens.db");
 	backup = join(dir, "backup.db");
 	database(backup, "old").close();
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+	disk.folderSyncFails = false;
+	vi.unstubAllGlobals();
+	rmSync(dirname(dir), { recursive: true, force: true });
+});
 
 it("refuses while another connection has the database open, and finishes once it closes", async () => {
 	const holder = database(live, "new");
@@ -56,6 +71,16 @@ it("a backup it can't copy stages nothing and leaves the database", async () => 
 	await expect(stageRestore(live, join(dir, "missing.db"))).rejects.toThrow("ENOENT");
 	expect(readdirSync(dir).sort()).toEqual(["backup.db", "prismalens.db"]);
 	expect(await completePendingRestore(live)).toBe(false);
+	expect(writer(live)).toBe("new");
+});
+
+it("a staged copy whose folder can't be synced is withdrawn, so no later start replaces the database", async () => {
+	database(live, "new").close();
+	// Windows has no folder sync to fail.
+	vi.stubGlobal("process", Object.create(process, { platform: { value: "linux" } }));
+	disk.folderSyncFails = true;
+	await expect(stageRestore(live, backup)).rejects.toThrow("EIO: folder sync");
+	expect(readdirSync(dir).sort()).toEqual(["backup.db", "prismalens.db"]);
 	expect(writer(live)).toBe("new");
 });
 

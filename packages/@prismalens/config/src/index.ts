@@ -146,6 +146,7 @@ export {
 	type RunClass,
 	retainHomeFiles,
 	SERVICE_LOG_CAP,
+	STAGED_RESTORE_FILE,
 	UPDATE_PATHS,
 } from "./utils/home-tree.js";
 export {

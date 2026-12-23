@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { backupsNewestFirst } from "@prismalens/config";
+import { backupsNewestFirst, WORKSPACE_LOCK_FILE } from "@prismalens/config";
 import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
@@ -543,6 +543,41 @@ describe("runMigrations — refuses incompatible histories", () => {
 });
 
 describe("runMigrations — concurrency", () => {
+	/** An upgraded database with the old one staged to go back over it. */
+	async function restoreDue(): Promise<{ file: string; old: string }> {
+		mkdirSync(join(scratch, "data"));
+		const file = dbFile(join("data", "prismalens.db"));
+		const old = lineage([BASE]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE, ADD_COLOUR]) });
+		await stageRestore(file, upgraded.backupFile as string);
+		return { file, old };
+	}
+
+	it("runs that find the same staged restore at once all succeed on the restored database, and free the workspace", async () => {
+		const { file, old } = await restoreDue();
+		const run = () => runMigrations({ databaseFile: file, migrationsDir: old });
+		const results = await Promise.all(Array.from({ length: 8 }, run)); // two rarely meet at the rename
+		expect(results.map((r) => r.alreadyApplied)).toEqual(Array(8).fill([BASE]));
+		expect(readLedger(file).map((row) => row.migration_name)).toEqual([BASE]);
+		expect(existsSync(stagedRestore(file))).toBe(false);
+		expect(existsSync(join(scratch, WORKSPACE_LOCK_FILE))).toBe(false);
+	});
+
+	it("leaves a staged restore to the process that holds the workspace", async () => {
+		const { file, old } = await restoreDue();
+		mkdirSync(join(scratch, "run"), { recursive: true });
+		writeFileSync(
+			join(scratch, WORKSPACE_LOCK_FILE),
+			JSON.stringify({ pid: process.ppid, port: 3999, startedAt: "2026-01-01T00:00:00.000Z" }),
+		);
+		await expect(runMigrations({ databaseFile: file, migrationsDir: old })).rejects.toMatchObject({
+			name: "WorkspaceLockedError",
+		});
+		expect(readLedger(file).map((row) => row.migration_name)).toEqual([BASE, ADD_COLOUR]);
+		expect(existsSync(stagedRestore(file))).toBe(true);
+	});
+
 	it("lets exactly one of two concurrent runs apply, and the other no-ops", async () => {
 		const migrationsDir = lineage([BASE, ADD_COLOUR]);
 		const file = dbFile();
