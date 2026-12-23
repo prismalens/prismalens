@@ -298,35 +298,46 @@ export function UpdateAvailable({
 	const liveRuns = given ?? counted;
 	const queryClient = useQueryClient();
 	const [started, setStarted] = useState(false);
+	const [choosing, setChoosing] = useState(false);
 	const latest = about.update.latest;
+	const idleFor = about.update.install?.idleFor;
 	const install = useMutation({
 		...orpc.settings.update.install.mutationOptions(),
-		onSuccess: () => setStarted(true),
+		onSuccess: (next) => {
+			if (next.phase !== "idle") setStarted(true);
+		},
+		// About may be an hour old: a turn that started since makes the server refuse, so ask again.
+		onError: async (error) => {
+			if ((error as { code?: string }).code !== "CONFLICT") return;
+			await queryClient.refetchQueries({ queryKey: aboutKey() });
+			const fresh = queryClient.getQueryData<About>(aboutKey());
+			if ((fresh?.update.install?.liveTurns ?? 0) > 0) setChoosing(true);
+		},
 	});
+	// A held install starts on the server's tick, so watch it as closely as one started here.
+	const tracking = started || (!!latest && idleFor === latest);
 	const status = useQuery({
 		...orpc.settings.update.status.queryOptions(),
-		enabled: started,
+		enabled: tracking,
 		// The server goes away while it restarts; keep asking until it answers on the new version.
-		refetchInterval: started ? 1500 : false,
+		refetchInterval: tracking ? 1500 : false,
 		retry: true,
 	});
 	useEffect(() => {
-		if (started && status.data && latest && status.data.version === latest)
+		if (tracking && status.data && latest && status.data.version === latest)
 			if (status.data.phase === "idle" || status.data.phase === "done")
 				window.location.reload();
-	}, [started, status.data, latest]);
-	const [choosing, setChoosing] = useState(false);
+	}, [tracking, status.data, latest]);
 	const liveTurns = about.update.install?.liveTurns ?? 0;
-	const idleFor = about.update.install?.idleFor;
 	const installAs = async (whenBusy: "idle" | "stop") => {
 		if (!latest) return;
-		await install.mutateAsync({ version: latest, whenBusy });
-		if (whenBusy === "idle") {
-			setStarted(false);
+		const next = await install.mutateAsync({ version: latest, whenBusy });
+		if (next.phase === "idle")
 			await queryClient.invalidateQueries({ queryKey: aboutKey() });
-		}
 	};
-	const phase = started ? (status.data?.phase ?? "restarting") : "idle";
+	const phase = tracking
+		? (status.data?.phase ?? (started ? "restarting" : "idle"))
+		: "idle";
 	const working = WORKING.has(phase) || phase === "done";
 	const blocker = about.update.install?.blockedBy;
 	const installer = about.update.install && blocker !== "not_installer";

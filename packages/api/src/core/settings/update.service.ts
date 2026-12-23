@@ -262,6 +262,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			checkEnabled: prefs.checkForUpdates,
 			force,
 		});
+		// Any other offer drops the hold, so it never installs a version the person didn't pick.
+		if (
+			this.idleFor &&
+			about.update.check === "checked" &&
+			about.update.latest !== this.idleFor
+		)
+			this.idleFor = null;
 		const notes =
 			about.update.available && about.update.latest
 				? await releaseNotesFor(
@@ -376,16 +383,16 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			return this.getStatus();
 		}
 		// Stop them and install: the exit cuts each turn, and boot recovery continues it once (#981).
-		this.cutting = turns > 0;
-		if (!this.start(version))
+		if (!this.start(version, turns > 0))
 			throw new UpdateRefused("CONFLICT", "An install is already under way.");
 		this.idleFor = null;
 		return this.getStatus();
 	}
 
 	/** Checks and claims in one synchronous step: the awaits before it let a second caller in. */
-	private start(version: string): boolean {
+	private start(version: string, cutting = false): boolean {
 		if (this.inProgress()) return false;
+		this.cutting = cutting;
 		this.admission?.drain();
 		this.status = { phase: "downloading", version };
 		void this.runInstall(version);
@@ -615,7 +622,10 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			this.idleFor = null;
 			return false;
 		}
+		const now = await this.tickPrefs();
 		if (
+			!now ||
+			!checksOnFor(now, this.env) ||
 			updateChannel?.current !== this.selectedChannel() ||
 			this.receiptAhead() ||
 			(await this.live().catch(() => true)) ||
