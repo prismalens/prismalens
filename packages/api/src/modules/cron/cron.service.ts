@@ -16,6 +16,7 @@ import {
 	ThreadSettingsSchema,
 } from "@prismalens/contracts";
 import type { CronJob as CronJobRow } from "@prismalens/database";
+import { commandOf } from "@prismalens/engine";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -100,10 +101,22 @@ interface CronWakeJob {
 	since: string;
 }
 
+const partOf = (j: CronJobRow): MessagePart => ({
+	origin: { kind: "schedule", id: j.id, name: j.name.slice(0, 200) },
+	text: j.prompt,
+});
+
+/** The jobs the next wake carries: those before the first slash command, or that command alone. */
+function nextBatch(pending: readonly CronJobRow[]): readonly CronJobRow[] {
+	const command = pending.findIndex((j) => commandOf(partOf(j)));
+	return command < 0 ? pending : pending.slice(0, Math.max(command, 1));
+}
+
 /**
  * A thread's cron jobs (#1024 surface F): a recurring prompt the agent set on its
- * own thread. A due job is marked pending; every pending job rides one `cron`
- * wake, which is sealed once sent. A job is cleared only once its wake is done.
+ * own thread. A due job is marked pending and rides one `cron` wake at a time, sealed
+ * once sent; a slash command rides alone, since an agent runs one only as a whole message.
+ * A job is cleared only once its wake is done.
  */
 @Injectable()
 export class CronService implements OnModuleInit, OnModuleDestroy {
@@ -282,7 +295,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 
 	/**
 	 * Brings the thread's cron wake up to date: a done wake clears the jobs it carried,
-	 * an unsent one carries every pending job once, and a sealed one waits.
+	 * an unsent one carries the next batch of pending jobs, and a sealed one waits.
 	 */
 	async sync(threadId: string, now: Date): Promise<void> {
 		await this.prisma.$transaction(async (tx) => {
@@ -299,10 +312,12 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 			});
 			if (wake?.state === "pending" && wake.payload.sentTo !== undefined)
 				return;
-			const jobs = await tx.cronJob.findMany({
+			// Jobs due in one pass share their `pendingSince`.
+			const pending = await tx.cronJob.findMany({
 				where: { investigationId: threadId, pendingSince: { not: null } },
-				orderBy: { pendingSince: "asc" },
+				orderBy: [{ pendingSince: "asc" }, { createdAt: "asc" }, { id: "asc" }],
 			});
+			const jobs = nextBatch(pending);
 			const carried: CronWakeJob[] = jobs.map((j) => ({
 				id: j.id,
 				since: (j.pendingSince as Date).toISOString(),
@@ -320,12 +335,7 @@ export class CronService implements OnModuleInit, OnModuleDestroy {
 					});
 				return;
 			}
-			const parts = jobs.map(
-				(j): MessagePart => ({
-					origin: { kind: "schedule", id: j.id, name: j.name.slice(0, 200) },
-					text: j.prompt,
-				}),
-			);
+			const parts = jobs.map(partOf);
 			await this.wakes.schedule(
 				threadId,
 				"cron",
