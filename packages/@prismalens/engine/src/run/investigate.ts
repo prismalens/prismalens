@@ -2389,6 +2389,7 @@ async function* sessionRun(
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			let r: TurnEnd = { stop: "end_turn" };
 			let sent = 0;
+			adapter.turnIsFor(frame.turnOf);
 			const send = (i: number) => {
 				const piece = pieces[i];
 				if (piece)

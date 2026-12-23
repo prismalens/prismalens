@@ -172,6 +172,33 @@ it("a retry of a resumed command's lead turn names the command", async () => {
 	]);
 }, 30_000);
 
+it.each([
+	["the note before its first command", RESTART_NOTE, true, ["/review the diff", "read the rates"]],
+	["a piece before its last", '[From the schedule "job 0"', false, ["check the logs", "/review the diff", "read the rates"]],
+])("a retry of a batch's turn on %s names the batch", async (_name, limitedOn, afterRestart, texts) => {
+	const { events } = await run(
+		"resume",
+		{
+			sleep: async () => {},
+			resume: {
+				sessionId: "ses_old",
+				heads: [],
+				text: texts.join("\n\n"),
+				parts: texts.map((text, i) => ({ origin: { kind: "schedule", id: `c${i}`, name: `job ${i}` }, text })),
+				mode: "queue",
+				messageId: COMMAND_ID,
+				afterRestart,
+			},
+		},
+		{ FAKE_LOAD_SESSION: "1", FAKE_RATE_LIMIT_ON: limitedOn },
+	);
+	expect(messages(events).map((m) => [m.text, m.delivered])).toEqual(texts.map((text) => [text, true]));
+	expect(events.flatMap((e) => (e.kind === "provider_retry" ? [{ phase: e.phase, id: e.messageId }] : []))).toEqual([
+		{ phase: "waiting", id: COMMAND_ID },
+		{ phase: "succeeded", id: COMMAND_ID },
+	]);
+}, 30_000);
+
 it("a retry of a queued message's turn names that message, not the follow-up before it", async () => {
 	const steer = createSteerChannel();
 	let queued = false;
