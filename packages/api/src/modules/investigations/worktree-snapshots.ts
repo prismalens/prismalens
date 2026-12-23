@@ -6,6 +6,7 @@
  * The store reads the workspace's objects through alternates and writes only to itself: the
  * user's repository, refs and index are never written. Only paths `linkedPath` passes are added.
  */
+import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import {
 	lstat,
@@ -117,6 +118,20 @@ async function inWorktree(root: string, args: string[]): Promise<string> {
 	).stdout.trim();
 }
 
+/** Writes a store file whole and only when it changed: git may be reading the store for another caller. */
+async function putFile(path: string, content: string | Buffer): Promise<void> {
+	const now = await readFile(path).catch(() => null);
+	if (now?.equals(Buffer.from(content))) return;
+	const temp = `${path}.${randomUUID()}`;
+	try {
+		await writeFile(temp, content, { flag: "wx" });
+		await rename(temp, path);
+	} catch (e) {
+		await rm(temp, { force: true }).catch(() => {});
+		throw e;
+	}
+}
+
 /** Opens (and on first use makes) the store for one repo of the run. */
 export async function openStore(
 	runId: string,
@@ -148,28 +163,25 @@ export async function openStore(
 	if (!(await exists(join(gitDir, "HEAD")))) {
 		await mkdir(join(gitDir, "objects", "info"), { recursive: true });
 		await mkdir(join(gitDir, "refs", "heads"), { recursive: true });
-		await writeFile(join(gitDir, "HEAD"), "ref: refs/heads/snapshots\n");
-		await writeFile(join(gitDir, "empty"), "");
+		await putFile(join(gitDir, "empty"), "");
+		await putFile(join(gitDir, "HEAD"), "ref: refs/heads/snapshots\n");
 	}
 	const q = (p: string) => JSON.stringify(p.replaceAll("\\", "/"));
 	const empty = join(gitDir, "empty");
 	// The workspace's own excludes become ours; the host's global ignore file is the user's.
 	await mkdir(join(gitDir, "info"), { recursive: true });
-	await writeFile(
+	await putFile(
 		join(gitDir, "info", "exclude"),
 		await readFile(exclude).catch(() => ""),
 	);
-	// Rewritten on each open: a workspace recreated at the same path brings its own objects.
-	await writeFile(
+	// Checked on each open: a workspace recreated at the same path brings its own objects.
+	await putFile(
 		join(gitDir, "config"),
 		`${config.mirrored}\tfsync = objects,reference\n\tattributesFile = ${q(empty)}\n\texcludesFile = ${q(
 			globalIgnore ?? empty,
 		)}\n\thooksPath = ${q(empty)}\n[gc]\n\tauto = 0\n`,
 	);
-	await writeFile(
-		join(gitDir, "objects", "info", "alternates"),
-		`${objects}\n`,
-	);
+	await putFile(join(gitDir, "objects", "info", "alternates"), `${objects}\n`);
 	const env = {
 		...baseEnv(),
 		GIT_DIR: gitDir,
