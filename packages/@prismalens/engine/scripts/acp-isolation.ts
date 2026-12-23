@@ -6,7 +6,7 @@
  * agent's own home and the session's folder, fire them once with no isolation (the positive
  * control), then assert none fires under a check path (`probe`) or a clean-profile turn (`clean`).
  */
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AGENT_REGISTRY, versionOf } from "@prismalens/agent-host";
