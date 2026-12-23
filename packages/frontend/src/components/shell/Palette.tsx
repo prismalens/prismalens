@@ -19,7 +19,7 @@ import {
 	type KeyboardEvent,
 	type ReactNode,
 	useDeferredValue,
-	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 	useSyncExternalStore,
@@ -128,12 +128,12 @@ export function Palette({
 	const { theme, setTheme } = useTheme();
 	const phone = useMediaQuery(PHONE);
 	const now = useNow(30_000) ?? 0;
-	const [query, setQuery] = useState(() => takeTyped?.() ?? "");
-	// Keys that came between the first render and the input's focus.
+	const [query, setQuery] = useState("");
+	// Taking clears them, so it waits for a drawn palette: React may throw a first render away.
 	const take = useRef(takeTyped);
-	useEffect(() => {
-		const more = take.current?.();
-		if (more) setQuery((q) => q + more);
+	useLayoutEffect(() => {
+		const typed = take.current?.();
+		if (typed) setQuery((q) => q + typed);
 	}, []);
 	const [tab, setTab] = useState<PaletteTab>(firstTab);
 	const [active, setActive] = useState("");

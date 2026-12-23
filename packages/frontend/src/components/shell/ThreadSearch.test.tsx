@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { act } from "react";
+import { act, Suspense, use } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdmission } from "@/components/kit/admission";
@@ -113,6 +113,38 @@ afterEach(async () => {
 });
 
 describe("the search palette (#1101 category 19)", () => {
+	it("keeps the words it opened on when React draws it twice before showing it", async () => {
+		const { Palette } = await import("./Palette");
+		let ready = () => {};
+		const loading = new Promise<void>((r) => {
+			ready = r;
+		});
+		const Late = () => {
+			use(loading);
+			return null;
+		};
+		let words = "cache";
+		const takeTyped = () => {
+			const typed = words;
+			words = "";
+			return typed;
+		};
+		await act(async () =>
+			root.render(
+				<Suspense>
+					<Palette onDone={() => {}} takeTyped={takeTyped} />
+					<Late />
+				</Suspense>,
+			),
+		);
+		await act(async () => ready());
+		expect(
+			container.querySelector<HTMLInputElement>(
+				'[data-testid="thread-search-input"]',
+			)?.value,
+		).toBe("cache");
+	});
+
 	it("gives every item a mark, with Recent threads and Actions at rest", async () => {
 		const { ThreadSearch } = await import("./SearchHost");
 		await act(async () =>
