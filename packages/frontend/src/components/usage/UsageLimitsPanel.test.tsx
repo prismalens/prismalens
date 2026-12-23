@@ -47,7 +47,7 @@ let client: QueryClient;
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(NOW);
-	readLimits.mockClear();
+	readLimits.mockReset();
 	client = new QueryClient();
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -144,6 +144,104 @@ describe("UsageLimitsPanel limit reads on open (#1180)", () => {
 		});
 		expect(text("limits-checked-claude-code")).toBe("Checked 3m ago");
 		expect(text("limits-tried-claude-code")).toBe("Last try failed 1m ago");
+	});
+});
+
+describe("UsageLimitsPanel Refresh", () => {
+	it("reads an agent on Refresh even when its read is fresh, and offers none for an agent with no read", async () => {
+		let settle = () => {};
+		readLimits.mockImplementationOnce(
+			(input) =>
+				new Promise((r) => {
+					settle = () => r({ agent: input.agent, windows: [] });
+				}),
+		);
+		await render(
+			{
+				agents: [
+					{
+						agent: "claude-code",
+						windows: [],
+						empty: "no-run-yet",
+						checkedAt: ago(1),
+					},
+					{ agent: "opencode", windows: [], empty: "not-reported" },
+				],
+			},
+			true,
+		);
+		expect(readLimits).not.toHaveBeenCalled();
+		expect(
+			container.querySelector('[data-testid="limits-refresh-opencode"]'),
+		).toBe(null);
+		const button = container.querySelector<HTMLButtonElement>(
+			'[data-testid="limits-refresh-claude-code"]',
+		);
+		expect(button?.textContent).toBe("Refresh");
+		await act(async () => button?.click());
+		expect(readLimits.mock.calls.map((c) => c[0])).toEqual([
+			{ agent: "claude-code" },
+		]);
+		expect(text("limits-refresh-claude-code")).toBe("Reading…");
+		expect(button?.disabled).toBe(true);
+		await act(async () => settle());
+		expect(text("limits-refresh-claude-code")).toBe("Refresh");
+	});
+});
+
+describe("UsageLimitsPanel reads of two agents at once", () => {
+	it("returns both buttons to Refresh once both reads settle, one of them failed", async () => {
+		const settle: Record<string, () => void> = {};
+		readLimits.mockImplementation(
+			(input) =>
+				new Promise((resolve, reject) => {
+					settle[input.agent] =
+						input.agent === "codex"
+							? () => reject(new Error("read failed"))
+							: () => resolve({ agent: input.agent, windows: [] });
+				}),
+		);
+		await render(
+			{
+				agents: [
+					{
+						agent: "claude-code",
+						windows: [],
+						empty: "no-run-yet",
+						checkedAt: ago(9),
+					},
+					{
+						agent: "codex",
+						windows: [],
+						empty: "no-run-yet",
+						checkedAt: ago(9),
+					},
+				],
+			},
+			true,
+		);
+		expect(readLimits.mock.calls.map((c) => c[0])).toEqual([
+			{ agent: "claude-code" },
+			{ agent: "codex" },
+		]);
+		expect(text("limits-refresh-claude-code")).toBe("Reading…");
+		expect(text("limits-refresh-codex")).toBe("Reading…");
+		await act(async () => {
+			settle["claude-code"]?.();
+			settle.codex?.();
+		});
+		const button = (agent: string) =>
+			container.querySelector<HTMLButtonElement>(
+				`[data-testid="limits-refresh-${agent}"]`,
+			);
+		expect([
+			button("claude-code")?.textContent,
+			button("claude-code")?.disabled,
+		]).toEqual(["Refresh", false]);
+		expect([button("codex")?.textContent, button("codex")?.disabled]).toEqual([
+			"Refresh",
+			false,
+		]);
 	});
 });
 
