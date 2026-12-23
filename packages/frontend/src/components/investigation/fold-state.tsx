@@ -5,14 +5,16 @@ import {
 	createContext,
 	useCallback,
 	useContext,
+	useEffect,
 	useMemo,
 	useState,
 } from "react";
+import { keepThreadView, threadView } from "@/lib/reading-place";
 import type { TranscriptView } from "@/lib/transcript-view";
 
 /**
  * The thread's folds (#1101 cat 12 item 6): the view level decides each fold's default,
- * and a fold opened or closed by hand keeps that until the thread unmounts; never saved.
+ * and a fold opened or closed by hand keeps that while the app is open; never saved.
  */
 export interface FoldState {
 	level: TranscriptView;
@@ -29,8 +31,12 @@ const Ctx = createContext<FoldState>({
 	open: () => {},
 });
 
-export function useFoldState(level: TranscriptView): FoldState {
-	const [hand, setHand] = useState<ReadonlyMap<string, boolean>>(new Map());
+export function useFoldState(
+	level: TranscriptView,
+	thread?: string,
+): FoldState {
+	const [hand, setHand] = useState(() => threadView(thread).folds);
+	useEffect(() => keepThreadView(thread, { folds: hand }), [thread, hand]);
 	const set = useCallback(
 		(key: string, open: boolean) => setHand((m) => new Map(m).set(key, open)),
 		[],

@@ -483,6 +483,7 @@ export class ThreadWindowService {
 					seconds: turn.summary.seconds,
 					hidden,
 					...(pl.length ? { pl } : {}),
+					...(turn.did ? { did: turn.did } : {}),
 				});
 		}
 		return { hide, folded };

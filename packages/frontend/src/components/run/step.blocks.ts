@@ -56,7 +56,6 @@ export const toolInputBlock = define.block<ToolTextData>({
 
 export const toolOutputBlock = define.block<ToolTextData>({
 	id: "tool.output",
-	wrap: true,
 	label: "Tool output",
 	copyLabel: "Copy output",
 	fold: "work",
@@ -76,10 +75,26 @@ export const toolOutputBlock = define.block<ToolTextData>({
 	tests: ["src/components/kit/ToolLine.test.tsx"],
 });
 
+export const toolChangeBlock = define.block<ToolTextData>({
+	id: "tool.change",
+	label: "Edit",
+	copyLabel: "Copy change",
+	fold: "work",
+	text: (d) => d.text,
+	source: () => ({ kind: "thread", item: "tool_output" }),
+	marks: [],
+	states: { default: "block-tool-output", phone: "block-tool-output" },
+	data: ["src/components/run/run-steps.ts#deriveSteps"],
+	words: {},
+	why: {
+		line: "An opened edit shows the lines it took out and put in, and Copy takes them.",
+		issue: 1101,
+	},
+});
+
 /** A failed call's output: what it wrote to stderr, or the last of its log. */
 export const logTailBlock = define.block<ToolTextData>({
 	id: "log.tail",
-	wrap: true,
 	label: "Error output",
 	copyLabel: "Copy output",
 	fold: "work",
@@ -90,7 +105,7 @@ export const logTailBlock = define.block<ToolTextData>({
 	data: ["src/components/run/run-steps.ts#deriveSteps"],
 	words: {},
 	why: {
-		line: "A failed call's output shows what it wrote to stderr, or the last of its log, in the danger colour.",
+		line: "A failed call's output shows what it wrote to stderr, or the last of its log, under a name in the danger colour.",
 		issue: 1101,
 	},
 });

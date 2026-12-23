@@ -29,8 +29,11 @@ export function restartDivider(
 	r: RestartVia,
 	now: number,
 	opened?: string,
+	/** The line above already says that it stopped, and why. */
+	stopSaid = false,
 ): string {
-	return `Stopped at ${formatDayClock(r.stoppedAt, now)}, resumed at ${formatDayClock(r.resumedAt, now)}${opened ? ` · ${opened}` : ""}`;
+	const resumed = formatDayClock(r.resumedAt, now);
+	return `${stopSaid ? `Resumed at ${resumed}` : `Stopped at ${formatDayClock(r.stoppedAt, now)}, resumed at ${resumed}`}${opened ? ` · ${opened}` : ""}`;
 }
 
 /** What follows `PrismaLens` on the message: `, sent automatically at 09:14`. */
