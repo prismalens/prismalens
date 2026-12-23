@@ -36,12 +36,12 @@ import {
 	borrowedPaths,
 	worktreeRoots,
 } from "../../core/harness/run-worktree.js";
+import { inBatches } from "../../core/in-batches.js";
 import {
 	type FilterGit,
 	filteredBy,
 	filteredStates,
 } from "./worktree-filters.js";
-import { inBatches } from "../../core/in-batches.js";
 
 const READ_TIMEOUT_MS = 30_000;
 const NULL_FILE = "/dev/null";

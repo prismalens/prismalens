@@ -67,6 +67,7 @@ import {
 } from "./worktree-history.js";
 import {
 	changedPaths,
+	filteredOf,
 	forgetNow,
 	nowSnapshot,
 	nowWithRefs,
@@ -184,26 +185,36 @@ async function endsOf(
 	return endsOf(store, "all", undefined, now, { turns, head });
 }
 
-/** `from` with only the `outside` paths set to their state at `now`: a diff to it needs no path list. */
-async function outsideTree(
+/**
+ * Two trees holding the `outside` paths alone, as they are at `from` and at `now`: a diff of them
+ * needs no path list, and a path outside put a folder over brings no deletion of its own.
+ */
+async function outsideTrees(
 	store: SnapshotStore,
 	from: string,
 	now: string,
 	outside: ReadonlySet<string>,
-): Promise<string> {
-	const states = new Map(
-		(await rawDiff(store, from, now)).flatMap((d) =>
-			outside.has(d.path) ? [[d.path, d.to] as const] : [],
-		),
+): Promise<{ from: string; to: string }> {
+	const rows = (await rawDiff(store, from, now)).filter((d) =>
+		outside.has(d.path),
 	);
-	const idx = await scratchIndex();
-	try {
-		await store.git(["read-tree", from], { index: idx.path });
-		await setEntries(store, states, { index: idx.path });
-		return (await store.git(["write-tree"], { index: idx.path })).trim();
-	} finally {
-		await idx.done();
-	}
+	const treeOf = async (side: "from" | "to") => {
+		const idx = await scratchIndex();
+		try {
+			const states = new Map(
+				rows.flatMap((d) =>
+					d[side] === "absent" ? [] : [[d.path, d[side]] as const],
+				),
+			);
+			await store.git(["read-tree", "--empty"], { index: idx.path });
+			await setEntries(store, states, { index: idx.path });
+			return (await store.git(["write-tree"], { index: idx.path })).trim();
+		} finally {
+			await idx.done();
+		}
+	};
+	const [a, b] = await Promise.all([treeOf("from"), treeOf("to")]);
+	return { from: a, to: b };
 }
 
 /**
@@ -299,11 +310,13 @@ async function repoScoped(
 			now.commit,
 		);
 		const shown =
-			scope === "outside" ? await outsideTree(store, from, to, outside) : to;
+			scope === "outside"
+				? await outsideTrees(store, from, to, outside)
+				: { from, to };
 		const [files, fullPatch, toMessage] = await Promise.all([
-			filesBetween(store, scope, from, shown, !withPatch),
+			filesBetween(store, scope, shown.from, shown.to, !withPatch),
 			withPatch
-				? store.git(["diff", "--full-index", ...DIFF, from, shown])
+				? store.git(["diff", "--full-index", ...DIFF, shown.from, shown.to])
 				: null,
 			store.git(["log", "-1", "--format=%B", to]),
 		]);
@@ -982,7 +995,7 @@ async function prepareRevert(
 			throw new SnapshotUnavailable("commit-gone");
 		// The journal is down before the first write: an interrupted revert can be undone.
 		// A filtered path is never written, and its worktree bytes may be a decrypted secret.
-		const filtered = await filteredPaths(store, paths);
+		const filtered = await neverWritten(store, sources, paths);
 		if ((group || t.kind === "turn") && filtered.size)
 			return refused("conflict", [...filtered]);
 		await keepExact(
@@ -1000,6 +1013,7 @@ async function prepareRevert(
 				if (!restore.size) return;
 				const back = await writeStates(store, {
 					base: target,
+					sources: [before.commit],
 					targets: restore,
 					backup: final,
 					exact: (p) => exactCopy(store, id, p),
@@ -1013,6 +1027,7 @@ async function prepareRevert(
 			apply: async () => {
 				const written = await writeStates(store, {
 					base: before.commit,
+					sources,
 					targets: final,
 					backup: now,
 					onWritten: (p) => restore.set(p, now.get(p) ?? "absent"),
@@ -1173,6 +1188,24 @@ async function filteredPaths(
 }
 
 /**
+ * The paths no write may set from `sources`: filtered now, or when one of those snapshots was
+ * taken, so its blob is a stand-in for bytes it never held.
+ */
+async function neverWritten(
+	store: SnapshotStore,
+	sources: readonly string[],
+	paths: readonly string[],
+): Promise<Set<string>> {
+	const [out, ...notes] = await Promise.all([
+		filteredPaths(store, paths),
+		...sources.map((c) => store.git(["log", "-1", "--format=%B", c])),
+	]);
+	const then = new Set(notes.flatMap((n) => filteredOf(n.trim())));
+	for (const p of paths) if (then.has(p)) out.add(p);
+	return out;
+}
+
+/**
  * A delete that only an already-missing file may skip: any other failure stops the writes.
  * Not retried: a user may edit the file before a retry, so `no-bare-file-move` skips this module.
  */
@@ -1200,6 +1233,8 @@ export async function writeStates(
 	o: {
 		/** The commit the scratch index starts from: the operation's backup. */
 		base: string;
+		/** The commits the targets' states were read from. */
+		sources: readonly string[];
 		/** `mode blob` or `absent` per path. */
 		targets: Map<string, string>;
 		/** Each path's state in the backup: a path that differs now was saved meanwhile. */
@@ -1212,7 +1247,7 @@ export async function writeStates(
 	const kept: RevertKept[] = [];
 	const receipt: ReceiptRow[] = [];
 	const paths = [...o.targets.keys()];
-	const filtered = await filteredPaths(store, paths);
+	const filtered = await neverWritten(store, o.sources, paths);
 	const idx = await scratchIndex();
 	try {
 		const work = { work: true, index: idx.path } as const;
@@ -1661,6 +1696,7 @@ export async function rewindFiles(
 		const states = await statesAt(store, backup.commit, [...c.targets.keys()]);
 		const written = await writeStates(store, {
 			base: backup.commit,
+			sources: [cut.T],
 			targets: c.targets,
 			backup: states,
 		});
@@ -1724,13 +1760,13 @@ export async function undoRewindFiles(
 		forgetNow(store);
 		const backup = await takeSnapshot(store, { ref: opRef(o.op, "backup") });
 		// A path changed between turns is the user's too: a turn's end state alone can't vouch for it.
-		const { outside, byTurn, left } = await historyOf(
+		const { outside, byTurn, undoable } = await historyOf(
 			store,
 			refs.turns.filter((t) => t.seq > o.afterSeq && t.start && t.end),
 			ops.filter((x) => x.order >= of.order),
 			backup.commit,
 		);
-		const paths = [...left.keys()];
+		const paths = [...undoable.keys()];
 		const [desired, now] = await Promise.all([
 			statesAt(store, of.backup, paths),
 			statesAt(store, backup.commit, paths),
@@ -1743,7 +1779,7 @@ export async function undoRewindFiles(
 				kept.push({ path: p, why: "linked" });
 				continue;
 			}
-			if (!sameState(store, now.get(p), left.get(p)?.state) || outside.has(p)) {
+			if (!sameState(store, now.get(p), undoable.get(p)) || outside.has(p)) {
 				kept.push({ path: p, why: byTurn.has(p) ? "both" : "yours" });
 				continue;
 			}
@@ -1760,6 +1796,7 @@ export async function undoRewindFiles(
 		await store.git(["update-ref", opRef(o.op, "target"), target]);
 		const written = await writeStates(store, {
 			base: backup.commit,
+			sources: [of.backup],
 			targets,
 			backup: now,
 		});
@@ -1957,6 +1994,7 @@ export async function restoreFiles(
 		await store.git(["update-ref", opRef(o.op, "target"), target]);
 		const written = await writeStates(store, {
 			base: backup.commit,
+			sources: [plan.backup],
 			targets,
 			backup: now,
 		});

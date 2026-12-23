@@ -36,6 +36,7 @@ export function nextPlace(refs: StoreRefs): OpPlace {
 /** An operation that finished its writes, whether it was then committed or dropped. */
 export interface FinishedOp extends OpPlace {
 	op: string;
+	kind: "rewind" | "undo" | "restore";
 	backup: string;
 	after: string;
 	receipt: ReceiptRow[];
@@ -91,7 +92,7 @@ export async function finishedOps(
 			const commit = texts[i * 2] as string;
 			const place = JSON.parse(
 				commit.slice(commit.indexOf("\n\n") + 2),
-			) as Partial<OpPlace>;
+			) as Partial<OpPlace> & Pick<FinishedOp, "kind">;
 			const { afterTurn, order } =
 				place.order === undefined && known?.op === op
 					? {
@@ -103,7 +104,9 @@ export async function finishedOps(
 					: place;
 			if (afterTurn === undefined || order === undefined) return [];
 			const receipt = JSON.parse(texts[i * 2 + 1] as string) as ReceiptRow[];
-			return [{ op, backup, after, afterTurn, order, receipt }];
+			return [
+				{ op, kind: place.kind, backup, after, afterTurn, order, receipt },
+			];
 		})
 		.sort((a, b) => a.order - b.order);
 }
@@ -118,6 +121,8 @@ export interface PathHistory {
 	 * from: an operation puts back a turn's earlier content, or content from before them all (null).
 	 */
 	left: Map<string, { state: string; turn: number | null }>;
+	/** `left`'s states with every Restore set aside: a person ran it on its own, so Undo never reverses it. */
+	undoable: Map<string, string>;
 }
 
 /** Walks `turns` and `ops` in the order they ran, then up to the files `now`. */
@@ -130,6 +135,7 @@ export async function historyOf(
 	const outside = new Set<string>();
 	const byTurn = new Set<string>();
 	const left: PathHistory["left"] = new Map();
+	const undoable: PathHistory["undoable"] = new Map();
 	const past = new Map<string, { state: string; turn: number }[]>();
 	let at: string | null = null;
 	const gapTo = async (to: string) => {
@@ -151,13 +157,15 @@ export async function historyOf(
 			// A save made while the operation wrote is the user's.
 			for (const d of await rawDiff(store, op.backup, op.after))
 				if (!sameState(store, d.to, wrote.get(d.path))) outside.add(d.path);
-			for (const [path, state] of wrote)
+			for (const [path, state] of wrote) {
+				if (op.kind !== "restore") undoable.set(path, state);
 				left.set(path, {
 					state,
 					turn:
 						past.get(path)?.findLast((x) => sameState(store, x.state, state))
 							?.turn ?? null,
 				});
+			}
 			at = op.after;
 			continue;
 		}
@@ -168,10 +176,11 @@ export async function historyOf(
 				byTurn.add(d.path);
 				const now = { state: d.to, turn: turn.seq };
 				left.set(d.path, now);
+				undoable.set(d.path, d.to);
 				past.set(d.path, [...(past.get(d.path) ?? []), now]);
 			}
 		at = turn.end;
 	}
 	await gapTo(now);
-	return { outside, byTurn, left };
+	return { outside, byTurn, left, undoable };
 }

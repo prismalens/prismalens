@@ -285,17 +285,24 @@ export interface Snapshot {
 	skipped: string[];
 }
 
-export function skippedOf(message: string): string[] {
+/** One list of paths from a snapshot's note; empty for a commit that is not a snapshot. */
+function notedPaths(message: string, key: "skipped" | "filtered"): string[] {
 	const m = /\n\n(\{[\s\S]*\})\s*$/.exec(message);
 	try {
-		const v = m ? (JSON.parse(m[1] as string) as { skipped?: unknown }) : null;
-		return Array.isArray(v?.skipped)
-			? v.skipped.filter((p): p is string => typeof p === "string")
+		const v = (m ? JSON.parse(m[1] as string) : {}) as Record<string, unknown>;
+		const paths = v[key];
+		return Array.isArray(paths)
+			? paths.filter((p): p is string => typeof p === "string")
 			: [];
 	} catch {
 		return [];
 	}
 }
+
+export const skippedOf = (message: string) => notedPaths(message, "skipped");
+
+/** The paths a snapshot holds by Git's view of them, not by their bytes: never a state to write. */
+export const filteredOf = (message: string) => notedPaths(message, "filtered");
 
 const zsplit = (s: string) => s.split("\0").filter(Boolean);
 
@@ -481,7 +488,7 @@ async function captureSnapshot(
 	const tree = (await store.git(["write-tree"], work)).trim();
 	const commit = (
 		await store.git(["commit-tree", tree, "-p", head, "-F", "-"], {
-			input: `${NOTE}\n\n${JSON.stringify({ skipped })}\n`,
+			input: `${NOTE}\n\n${JSON.stringify({ skipped, filtered: [...opaque.keys()] })}\n`,
 			signal,
 		})
 	).trim();

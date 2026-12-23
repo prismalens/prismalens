@@ -569,7 +569,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 			const states = await statesAt(s, backup.commit, ["a.txt"]);
 			const target = await statesAt(s, ws.repos[0]?.head as string, ["a.txt"]);
 			writeFileSync(join(root, "a.txt"), "saved during the rewind\n");
-			return writeStates(s, { base: backup.commit, targets: target, backup: states });
+			return writeStates(s, { base: backup.commit, sources: [], targets: target, backup: states });
 		});
 
 		expect(result).toEqual({
@@ -598,7 +598,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 			const target = new Map(paths.map((p) => [p, a0]));
 			rmSync(join(root, "sub"), { recursive: true });
 			dirLink(outside, join(root, "sub"));
-			return writeStates(s, { base: backup.commit, targets: target, backup: states });
+			return writeStates(s, { base: backup.commit, sources: [], targets: target, backup: states });
 		});
 
 		expect(result).toEqual({ receipt: [], kept: [], linked: "sub/f.txt" });
@@ -634,6 +634,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 			};
 			return writeStates(racing, {
 				base: backup.commit,
+				sources: [],
 				targets: new Map(paths.map((p) => [p, a0])),
 				backup: states,
 			});
@@ -658,6 +659,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 			const target = await statesAt(s, ws.repos[0]?.head as string, ["a.txt"]);
 			return writeStates(s, {
 				base: backup.commit,
+				sources: [],
 				targets: target,
 				backup: states,
 				exact: () => {
@@ -687,7 +689,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 				git: (args, o) =>
 					args[0] === "check-attr" ? Promise.reject(new Error("spawn E2BIG")) : s.git(args, o),
 			};
-			return writeStates(failing, { base: backup.commit, targets: target, backup: states });
+			return writeStates(failing, { base: backup.commit, sources: [], targets: target, backup: states });
 		});
 
 		await expect(run).rejects.toThrow("spawn E2BIG");
