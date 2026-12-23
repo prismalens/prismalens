@@ -5,7 +5,7 @@ import type { HTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Identifiers read in the mono face: incident numbers, tool and metric names,
+ * Identifiers read in the mono face: PR numbers, tool and metric names,
  * versions, hashes, keys. Dates, durations, counts and display names stay in
  * the sans face with `tabular-nums`.
  */

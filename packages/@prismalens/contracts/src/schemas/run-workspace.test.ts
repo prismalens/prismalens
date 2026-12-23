@@ -9,7 +9,7 @@ import {
 } from "./run-workspace.js";
 
 describe("run workspace settings (#925)", () => {
-	it("keeps a run's workspace until its incident is resolved by default", () => {
+	it("keeps a run's workspace until it is resolved by default", () => {
 		expect(DEFAULT_RUN_WORKSPACE_SETTINGS.retention).toEqual({
 			kind: "keep-until-resolved",
 		});

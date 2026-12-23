@@ -27,7 +27,7 @@ function makeEvent(over: Partial<AttentionEvent> = {}): AttentionEvent {
 		thread: {
 			id: "thread-1",
 			title: "Investigation 1",
-			kind: "incident",
+			kind: "chat",
 			startedBy: null,
 			answer: null,
 			status: "working",
@@ -464,7 +464,7 @@ describe("notify-rules (#1101 category 4)", () => {
 				thread: {
 					id: "thread-SECRET",
 					title: "SECRET-TITLE acme-prod",
-					kind: "incident",
+					kind: "chat",
 					startedBy: { id: "parent-SECRET", title: "SECRET-PARENT" },
 					answer: "SECRET-ANSWER /home/u/repo/.env",
 					status: "working",

@@ -242,7 +242,7 @@ describe("PushService", () => {
 		expect((await prisma.pushSubscription.findFirstOrThrow()).lastDeliveryAt).not.toBeNull();
 	});
 
-	it("a payload carries ids only, never the incident's text", async () => {
+	it("a payload carries ids only, never the thread's text", async () => {
 		const push = new PushService(prisma);
 		await subscribe(push);
 		const inv = await run();
@@ -285,7 +285,7 @@ describe("PushService", () => {
 		["finding_ready", "A thread finished."],
 		["run_failed", "A thread failed."],
 	] as const)(
-		"words %s for an incident run with fixed privacy-safe copy and links its thread and any ask",
+		"words %s for a run with fixed privacy-safe copy and links its thread and any ask",
 		async (kind, expectedBody) => {
 			const push = new PushService(prisma);
 			const inv = await run();
@@ -331,7 +331,7 @@ describe("PushService", () => {
 		},
 	);
 
-	it("words a push for a scheduled run with no incident using fixed copy without schedule or run text", async () => {
+	it("words a push for a scheduled run using fixed copy without schedule or run text", async () => {
 		const push = new PushService(prisma);
 		const schedule = await prisma.schedule.create({
 			data: {
