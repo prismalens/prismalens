@@ -6,6 +6,7 @@ import {
 	ProposalChangeSchema,
 	THREAD_TREE_DEFAULTS,
 	THREAD_TREE_RANGES,
+	ThreadLinksSchema,
 	ThreadTreeSettingsSchema,
 } from "./thread-tree.js";
 
@@ -63,5 +64,33 @@ describe("a proposal to change a threads setting", () => {
 				pairPerDay: THREAD_TREE_RANGES.pairPerDay.max + 1,
 			}).success,
 		).toBe(false);
+	});
+});
+
+describe("a thread's links", () => {
+	const subagent = (i: number, state: "completed" | "running" = "completed") => ({
+		sessionId: `s${i}`,
+		parentSessionId: null,
+		title: `sub ${i}`,
+		state,
+		startedAt: "2026-11-18T00:00:00.000Z",
+		endedAt: null,
+	});
+	const links = (count: number, total: number) => ({
+		startedBy: null,
+		started: [],
+		subagents: Array.from({ length: count }, (_, i) => subagent(i)),
+		subagentsTotal: total,
+		allowance: null,
+		chainId: "root",
+		limits: { agentsStartThreads: "ask", perStarter: 4, total: 10, turnsPerDay: 1000, pairPerDay: 200 },
+	});
+
+	it("takes more than 200 sub-agents, still running ones past the newest 200, and keeps their total", () => {
+		const subagents = [...links(200, 230).subagents, subagent(200, "running")];
+		const parsed = ThreadLinksSchema.safeParse({ ...links(0, 230), subagents });
+		expect(parsed.success).toBe(true);
+		expect(parsed.data?.subagents).toEqual(subagents);
+		expect((parsed.data as { subagentsTotal?: number } | undefined)?.subagentsTotal).toBe(230);
 	});
 });

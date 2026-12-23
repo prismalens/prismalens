@@ -1002,6 +1002,10 @@ export const UpdateInstallAvailabilitySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		available: z.boolean(),
 		blockedBy: z.enum(UPDATE_INSTALL_BLOCKERS).optional(),
+		/** Turns running now: Install then asks to wait for them or stop them (now-rulings RUNSURVIVE1). */
+		liveTurns: z.number().int().positive().optional(),
+		/** The version Install when idle holds for the turns to end. */
+		idleFor: z.string().optional(),
 	}),
 );
 export type UpdateInstallAvailability = z.infer<
@@ -1160,6 +1164,8 @@ export const InstallUpdateInputSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		/** The version the card offered; refused when the check now says otherwise. */
 		version: z.string().regex(/^\d+\.\d+\.\d+$/),
+		/** With turns running: install once they end, or stop them (each can continue once after the restart). */
+		whenBusy: z.enum(["idle", "stop"]).optional(),
 	}),
 );
 

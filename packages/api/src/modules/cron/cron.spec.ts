@@ -101,7 +101,7 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 				jobs.set(row.id, row);
 				return { ...row };
 			}),
-			findMany: vi.fn(async (args?: { where?: Record<string, unknown> }) => {
+			findMany: vi.fn(async (args?: { where?: Record<string, unknown>; orderBy?: Record<string, unknown> | Record<string, unknown>[] }) => {
 				let list = [...jobs.values()];
 				const where = args?.where;
 				if (where) {
@@ -117,6 +117,21 @@ function harness(now: Date = new Date("2026-11-11T12:00:00.000Z")) {
 						list = list.filter((j) => j.pendingSince !== null || j.nextAt === null);
 					}
 				}
+				const order = args?.orderBy ? [args.orderBy].flat() : [];
+				list.sort((a, b) => {
+					for (const by of order) {
+						for (const [key, dir] of Object.entries(by)) {
+							const value = (j: MemCronJob) => {
+								const v = j[key as keyof MemCronJob];
+								return v instanceof Date ? v.getTime() : (v ?? 0);
+							};
+							const x = value(a);
+							const y = value(b);
+							if (x !== y) return (x < y ? -1 : 1) * (dir === "desc" ? -1 : 1);
+						}
+					}
+					return 0;
+				});
 				return list.map((j) => ({
 					...j,
 					investigation: {
@@ -479,5 +494,114 @@ describe("CronService (#1024 surface F)", () => {
 		await h.svc.tick(t9);
 
 		expect(job.skipped).toBe(1);
+	});
+});
+
+describe("A cron job whose prompt is a slash command takes a wake of its own", () => {
+	const t0 = new Date("2026-11-11T12:00:00.000Z");
+	const at = (seconds: number) => new Date(t0.getTime() + seconds * 1000);
+
+	/** A job already pending since `since`, created at `created`; its next fire is far off. */
+	async function pending(h: ReturnType<typeof harness>, prompt: string, since: Date, created: Date = since) {
+		const row = await h.prisma.cronJob.create({
+			data: {
+				investigationId: h.THREAD,
+				name: `name of ${prompt}`,
+				schedule: "0 4 * * *",
+				prompt,
+				recurring: true,
+				nextAt: at(86_400),
+				expiresAt: null,
+			},
+		});
+		Object.assign(h.jobs.get(row.id)!, { pendingSince: since, createdAt: created });
+		return row.id;
+	}
+
+	const part = (id: string, prompt: string) => ({
+		origin: { kind: "schedule", id, name: `name of ${prompt}` },
+		text: prompt,
+	});
+
+	/** Delivers each pending cron wake in turn and returns what every one of them carried. */
+	async function drain(h: ReturnType<typeof harness>, now: Date) {
+		const carried: Array<{ jobs: string[]; parts: unknown; units: unknown }> = [];
+		// Bounded, so a wake that keeps coming back ends the test instead of hanging it.
+		while (carried.length < 6) {
+			const open = h.wakes.filter((w) => w.kind === "cron" && w.state === "pending");
+			if (open.length === 0) break;
+			if (open.length > 1) throw new Error(`${open.length} cron wakes pending at once`);
+			const wake = open[0]!;
+			carried.push({
+				jobs: (wake.payload.jobs as Array<{ id: string }>).map((j) => j.id),
+				parts: wake.payload.parts,
+				units: wake.payload.units,
+			});
+			wake.state = "done";
+			wake.doneAt = now;
+			await h.svc.tick(now);
+		}
+		return carried;
+	}
+
+	it("pending text, /compact, text go as three wakes, oldest first, each with its own job", async () => {
+		const h = harness(t0);
+		const after = await pending(h, "read the errors", at(3));
+		const command = await pending(h, "/compact", at(2));
+		const before = await pending(h, "read the rates", at(1));
+
+		await h.svc.sync(h.THREAD, at(10));
+
+		expect(await drain(h, at(10))).toEqual([
+			{ jobs: [before], parts: [part(before, "read the rates")], units: 1 },
+			{ jobs: [command], parts: [part(command, "/compact")], units: 1 },
+			{ jobs: [after], parts: [part(after, "read the errors")], units: 1 },
+		]);
+	});
+
+	it("two pending commands go as two wakes", async () => {
+		const h = harness(t0);
+		const first = await pending(h, "/compact", at(1));
+		const second = await pending(h, "/review", at(2));
+
+		await h.svc.sync(h.THREAD, at(10));
+
+		expect(await drain(h, at(10))).toEqual([
+			{ jobs: [first], parts: [part(first, "/compact")], units: 1 },
+			{ jobs: [second], parts: [part(second, "/review")], units: 1 },
+		]);
+	});
+
+	it("a job that comes due again while it waits behind a command is skipped once and goes in one wake", async () => {
+		const h = harness(t0);
+		const command = await pending(h, "/compact", at(1));
+		const waiting = await pending(h, "read the rates", at(2));
+		await h.svc.sync(h.THREAD, at(10));
+		h.jobs.get(waiting)!.nextAt = at(60);
+
+		await h.svc.tick(at(60));
+
+		expect(h.jobs.get(waiting)!.skipped).toBe(1);
+		expect(h.jobs.get(waiting)!.pendingSince).toEqual(at(2));
+		expect((await drain(h, at(60))).map((w) => w.jobs)).toEqual([[command], [waiting]]);
+		expect(h.jobs.get(waiting)!.skipped).toBe(1);
+	});
+
+	it("jobs due in the same tick go in the order they were created", async () => {
+		const h = harness(t0);
+		// Stored newest first, so only the creation time can put them right.
+		const fifth = await pending(h, "fifth", at(5), at(-1));
+		const fourth = await pending(h, "fourth", at(5), at(-2));
+		const command = await pending(h, "/compact", at(5), at(-3));
+		const second = await pending(h, "second", at(5), at(-4));
+		const first = await pending(h, "first", at(5), at(-5));
+
+		await h.svc.sync(h.THREAD, at(10));
+
+		expect((await drain(h, at(10))).map((w) => w.jobs)).toEqual([
+			[first, second],
+			[command],
+			[fourth, fifth],
+		]);
 	});
 });

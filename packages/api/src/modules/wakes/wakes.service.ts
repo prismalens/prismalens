@@ -71,10 +71,19 @@ export class WakesService {
 				where: { investigationId: threadId, kind, state: "pending" },
 				data: { state: "cancelled", doneAt: clock.date() },
 			});
+			// `latest` goes by creation: two in one millisecond, or a clock set back, must not tie or invert.
+			const prior = await tx.threadWake.findFirst({
+				where: { investigationId: threadId, kind },
+				orderBy: { createdAt: "desc" },
+				select: { createdAt: true },
+			});
 			const row = await tx.threadWake.create({
 				data: {
 					investigationId: threadId,
 					kind,
+					createdAt: new Date(
+						Math.max(clock.now(), (prior?.createdAt.getTime() ?? 0) + 1),
+					),
 					at,
 					reason,
 					payload: JSON.stringify(payload),

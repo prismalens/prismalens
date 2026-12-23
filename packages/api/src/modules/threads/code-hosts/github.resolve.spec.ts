@@ -171,7 +171,7 @@ describe("github.readReviewThreads canResolve", () => {
 				}),
 			),
 		);
-		const got = await github.readReviewThreads(client, "acme/cart", 7, BASE);
+		const { threads: got } = await github.readReviewThreads(client, "acme/cart", 7, BASE);
 		expect(got).toMatchObject([
 			{ id: "T_open", resolved: false, canResolve: true },
 			{ id: "T_done", resolved: true, canResolve: true },
@@ -185,7 +185,7 @@ describe("github.readReviewThreads canResolve", () => {
 				threadNode({ id: "T_missing" }),
 			),
 		);
-		const got = await github.readReviewThreads(client, "acme/cart", 7, BASE);
+		const { threads: got } = await github.readReviewThreads(client, "acme/cart", 7, BASE);
 		expect(got).toMatchObject([
 			{ id: "T_no", canResolve: false },
 			{ id: "T_missing", canResolve: false },

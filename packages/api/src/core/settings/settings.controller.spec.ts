@@ -250,7 +250,26 @@ describe("SettingsController host-only update routes (#724)", () => {
 		await expect(
 			update.install["~orpc"].handler({ input: { version: "9.9.9" }, context: paired }),
 		).rejects.toMatchObject({ code: "FORBIDDEN", message: "host only" });
-		expect(install).toHaveBeenCalledWith("9.9.9", false);
+		expect(install).toHaveBeenCalledWith("9.9.9", false, undefined);
+	});
+
+	it("passes who is asking to take back a held install, and maps a refusal to its status", async () => {
+		const { UpdateRefused } = await import("./update.service.js");
+		const status = { phase: "idle" as const, version: "1.0.0", draining: false, upgradeCommand: "pl upgrade" };
+		const cancelHeld = vi
+			.fn<UpdateService["cancelHeld"]>()
+			.mockImplementationOnce(() => {
+				throw new UpdateRefused("FORBIDDEN", "host only");
+			})
+			.mockReturnValue(status);
+		const update = controller({ cancelHeld }, {}).update() as unknown as Record<string, Proc>;
+		await expect(
+			update.cancelHeld["~orpc"].handler({ input: undefined, context: paired }),
+		).rejects.toMatchObject({ code: "FORBIDDEN", message: "host only" });
+		await expect(
+			update.cancelHeld["~orpc"].handler({ input: undefined, context: host }),
+		).resolves.toStrictEqual(status);
+		expect(cancelHeld.mock.calls).toStrictEqual([[false], [true]]);
 	});
 });
 

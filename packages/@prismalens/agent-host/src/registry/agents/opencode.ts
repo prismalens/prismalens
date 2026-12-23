@@ -3,7 +3,7 @@
 
 import type { AgentDescriptor } from "../agents.js";
 import { opencodeProbeIsolation } from "../isolation.js";
-import { opencodePermission } from "../opencode.js";
+import { opencodeSessionRules } from "../opencode.js";
 import { probed } from "../row.js";
 
 const PROVIDER_KEYS = [
@@ -42,29 +42,34 @@ export const opencode = {
 		"{xdgConfig}/opencode/opencode.json",
 		"{xdgConfig}/opencode/opencode.jsonc",
 	],
-	// OpenCode offers its agents as the ACP `mode` config option; a level is a catch-all overlay on its rules.
+	// OpenCode offers its agents as the ACP `mode` config option; a level is the session's own rules.
+	permissionServer: {
+		args: (port) => ["--hostname", "127.0.0.1", "--port", String(port)],
+		passwordEnv: "OPENCODE_SERVER_PASSWORD",
+		username: "opencode",
+	},
 	levels: {
 		supervised: {
 			mode: "build",
-			configPatch: opencodePermission("ask", "ask", { mcpAsks: true }),
+			sessionRules: (run) => opencodeSessionRules("supervised", run),
 			mechanism: "opencode-permission",
 			enforcement: "native",
 		},
 		"auto-edits": {
 			mode: "build",
-			configPatch: opencodePermission("allow", "ask"),
+			sessionRules: (run) => opencodeSessionRules("auto-edits", run),
 			mechanism: "opencode-permission",
 			enforcement: "native",
 		},
 		auto: {
 			mode: "build",
-			configPatch: opencodePermission("ask", "ask"),
+			sessionRules: (run) => opencodeSessionRules("auto", run),
 			mechanism: "opencode-permission",
 			enforcement: "asks",
 		},
 		"full-access": {
 			mode: "build",
-			configPatch: opencodePermission("allow", "allow"),
+			sessionRules: (run) => opencodeSessionRules("full-access", run),
 			mechanism: "opencode-permission",
 			enforcement: "native",
 		},

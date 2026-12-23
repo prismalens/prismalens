@@ -508,6 +508,27 @@ describe("checkout leases (#1024)", () => {
 		expect(await lease.checkoutWorktrees(shop)).toEqual([]);
 	}, 30_000);
 
+	it("lists a locked worktree whose folder is deleted at git's own path, along with all the others", async () => {
+		const trees = repo("trees-locked");
+		const first = join(env.root, "trees-locked-a");
+		const gone = join(env.root, "trees-locked-b");
+		const last = join(env.root, "trees-locked-c");
+		git(trees, "worktree", "add", "-q", "-b", "a", first);
+		git(trees, "worktree", "add", "-q", "-b", "b", gone);
+		git(trees, "worktree", "add", "-q", "-b", "c", last);
+		git(trees, "worktree", "lock", gone);
+		const named = git(trees, "worktree", "list", "--porcelain")
+			.split("\n")
+			.find((line) => line.endsWith("trees-locked-b"))
+			?.slice("worktree ".length);
+		rmSync(gone, { recursive: true, force: true });
+		expect(await lease.checkoutWorktrees(trees)).toEqual([
+			{ path: await canonical(first), branch: "a" },
+			{ path: named, branch: "b" },
+			{ path: await canonical(last), branch: "c" },
+		]);
+	}, 60_000);
+
 	it("a project added at a linked worktree still lists the main checkout, and not itself", async () => {
 		const trees = repo("trees-linked");
 		const fix = join(env.root, "trees-linked-fix");

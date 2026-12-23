@@ -2,13 +2,18 @@
 
 // Copyright 2026 Sumit Patel
 
-import { NO_CHECKS, PR_HOST_TERMS } from "@prismalens/contracts";
+import {
+	NO_CHECKS,
+	PR_HOST_TERMS,
+	PR_REVIEW_THREADS_MAX,
+} from "@prismalens/contracts";
 import type { AuthenticatedRequestFn } from "@prismalens/integrations";
 import type { GitCredential } from "../../../core/harness/git-credential.js";
 import type { CodeHostAdapter } from "./adapter.js";
 import {
 	arr,
 	branchPair,
+	branchRequest,
 	cachedGet,
 	type EtagCache,
 	excerptOf,
@@ -307,7 +312,7 @@ export const bitbucket: CodeHostAdapter = {
 		),
 	readReviewThreads: async (req, repo, n) => {
 		const rows = await bitbucketComments(req, repo, n, {});
-		return rows.flatMap((c) => {
+		const threads = rows.flatMap((c) => {
 			const inline = obj(c.inline),
 				path = str(inline.path);
 			if (!path || c.parent || typeof c.id !== "number") return [];
@@ -335,6 +340,10 @@ export const bitbucket: CodeHostAdapter = {
 				},
 			];
 		});
+		return {
+			threads: threads.slice(0, PR_REVIEW_THREADS_MAX),
+			truncated: threads.length > PR_REVIEW_THREADS_MAX,
+		};
 	},
 	async replyToReviewThread(req, repo, n, id, body) {
 		if (!/^[1-9]\d*$/.test(id))
@@ -363,28 +372,49 @@ export const bitbucket: CodeHostAdapter = {
 		lines: [],
 		unavailable: "Open the build in Bitbucket to read its log.",
 	}),
-	findByBranch: (req, repo, branch) =>
-		cachedGet(
-			req,
-			pulls(repo) +
-				"?" +
-				new URLSearchParams([
-					["q", "source.branch.name = " + JSON.stringify(branch)],
-					["sort", "-updated_on"],
-					...states.map((state) => ["state", state]),
-				]),
-			{},
-			(b) =>
-				link(
-					arr(obj(b).values).find(
+	async findByBranch(req, repo, branch, since) {
+		const from = "source.branch.name = " + JSON.stringify(branch);
+		const own =
+			from + " AND source.repository.full_name = " + JSON.stringify(repo);
+		const page = (q: string) =>
+			cachedGet(
+				req,
+				pulls(repo) +
+					"?" +
+					new URLSearchParams([
+						["q", q],
+						["sort", "-updated_on"],
+						...states.map((state) => ["state", state]),
+					]),
+				{},
+				(b) => ({ rows: arr(obj(b).values).map(obj), more: !!obj(b).next }),
+			);
+		try {
+			const first = await page(from);
+			let rows = first.rows;
+			// More pages can hide the repository's own requests behind forks', and an open one behind finished ones.
+			if (first.more)
+				rows = (
+					await Promise.all([page(own + ' AND state = "OPEN"'), page(own)])
+				).flatMap((p) => p.rows);
+			return branchRequest(
+				rows
+					.filter(
 						(v) =>
-							str(
-								obj(obj(obj(v).source).repository).full_name,
-							)?.toLowerCase() === repo.toLowerCase(),
-					),
-				),
-		).catch((error: unknown) => {
+							str(obj(obj(v.source).repository).full_name)?.toLowerCase() ===
+							repo.toLowerCase(),
+					)
+					// Bitbucket names no end time; the last update is never before it.
+					.map((v) => ({
+						url: link(v),
+						open: v.state === "OPEN",
+						endedAt: str(v.updated_on),
+					})),
+				since,
+			);
+		} catch (error) {
 			if (error instanceof HostReadError && error.status === 404) return null;
 			throw error;
-		}),
+		}
+	},
 };
