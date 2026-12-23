@@ -31,8 +31,6 @@ export function useSharedSet(enabled = true) {
 	return useQuery({
 		...orpc.settings.agentSetup.sharedSet.queryOptions({ input: {} }),
 		enabled,
-		// Signing in ends in another tab; coming back shows it.
-		refetchOnWindowFocus: "always",
 	});
 }
 

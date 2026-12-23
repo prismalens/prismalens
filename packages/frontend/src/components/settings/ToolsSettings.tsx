@@ -27,7 +27,7 @@ import {
 	useSharedSet,
 	useSharedSources,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
-import { useRead } from "@/lib/api/read";
+import { all, useRead } from "@/lib/api/read";
 import { cn } from "@/lib/utils";
 import { PageActions } from "./PageTop";
 import { type ShareRequest, ShareServerDialog } from "./ShareServerDialog";
@@ -412,7 +412,7 @@ export function ToolsView({
 				<AddTool
 					agents={agents}
 					taken={set.servers.map((s) => s.name)}
-					signIn={set.signIn}
+					signIn={!!set.signIn}
 					onAdd={onAdd}
 					onClose={() => onAdding(false)}
 				/>
@@ -499,10 +499,13 @@ export function ToolsSettings({
 	signIn?: "done" | "failed";
 }) {
 	const navigate = useNavigate();
-	const tools = useRead("tools", useSharedSet());
+	// Both before the page: a server added while the agents were still loading would reach none of them.
+	const tools = all({
+		set: useRead("tools", useSharedSet()),
+		agents: useRead("agents", useHarnesses()),
+	});
 	const own = useRead("own servers", useSharedSources());
 	const sources = own.status === "ready" ? own.data : [];
-	const harnesses = useHarnesses().data?.harnesses ?? [];
 	const { managesPairing } = useOperator();
 	// The API takes a new server only from the host's own browser, which opens the app on localhost.
 	const onHost = managesPairing && LOOPBACK.test(window.location.hostname);
@@ -510,9 +513,6 @@ export function ToolsSettings({
 	const approve = useApproveSharedServer();
 	const [adding, setAdding] = useState(false);
 	const [sharing, setSharing] = useState<ShareRequest | null>(null);
-	const labelOf = (id: string) =>
-		harnesses.find((h) => h.id === id)?.label ?? id;
-	const agents = installedAgents(harnesses);
 	return (
 		<Read
 			read={tools}
@@ -520,7 +520,10 @@ export function ToolsSettings({
 			empty={null}
 			loading={<Loading rows={3} />}
 		>
-			{(set) => {
+			{({ set, agents: { harnesses } }) => {
+				const labelOf = (id: string) =>
+					harnesses.find((h) => h.id === id)?.label ?? id;
+				const agents = installedAgents(harnesses);
 				const shown = set.servers.find((s) => s.name === open);
 				return (
 					<>

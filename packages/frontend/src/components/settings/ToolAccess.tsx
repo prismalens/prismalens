@@ -50,7 +50,7 @@ function Field({
 }) {
 	const id = useId();
 	return (
-		<div className="flex w-64 max-w-full flex-col gap-1">
+		<div className="flex w-56 max-w-full flex-col gap-1">
 			<label htmlFor={id} className="text-meta text-text-2">
 				{label}
 			</label>
@@ -199,12 +199,18 @@ export function ClientForm({
 			}}
 		>
 			{returnAddress && (
-				<div className="flex min-w-0 flex-wrap items-center gap-2 text-meta text-text-2">
-					<span>
-						Create an app at the service with this return address:{" "}
-						<Mono className="wrap-anywhere text-text-1">{returnAddress}</Mono>
+				<div className="flex min-w-0 flex-col gap-1 text-meta text-text-2">
+					Create an app at the service with this return address:
+					<span className="flex min-w-0 items-center gap-2">
+						<Mono className="min-w-0 wrap-anywhere text-text-1">
+							{returnAddress}
+						</Mono>
+						<CopyButton
+							value={returnAddress}
+							className="shrink-0"
+							testId="tool-return-copy"
+						/>
 					</span>
-					<CopyButton value={returnAddress} testId="tool-return-copy" />
 				</div>
 			)}
 			<div className="flex flex-wrap items-end gap-2">
@@ -502,6 +508,7 @@ export function ToolAccess({
 									<Button
 										variant="text"
 										size="sm"
+										aria-expanded={access.open !== null}
 										onClick={() => access.setOpen(access.open ? null : "key")}
 										data-testid="tool-enter-key"
 									>
