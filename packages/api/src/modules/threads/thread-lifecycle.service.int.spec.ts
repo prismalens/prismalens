@@ -157,9 +157,13 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		expect(lifecycle).toBeDefined();
 	}, 60_000);
 
-	it("endThread([id]) on a thread with one pending wake, one feed, one prWatch, one cron job named nightly check, an open proposal and a threadWait: returns {wakes: 1, watches: 2, crons: 1, cronNames: ['nightly check']} with no started-thread count (2cc93e1ad), every row is cancelled, stopped or deleted, and endedNote is Settling ended 2 PR watches, 1 cron job (nightly check) and 1 scheduled wake. Re-arm what you still need.", async () => {
+	it("endThread([id]) on a settled thread past its deadline with one pending wake, one feed, one prWatch, one cron job named nightly check, an open proposal and a threadWait: returns {wakes: 1, watches: 2, crons: 1, cronNames: ['nightly check']} with no started-thread count (2cc93e1ad), every row is cancelled, stopped or deleted, and endedNote is Settling ended 2 PR watches, 1 cron job (nightly check) and 1 scheduled wake. Re-arm what you still need.", async () => {
 		const prisma = await pl.prisma();
-		const threadId = await createThread("end-thread-check");
+		const threadId = await createThread("end-thread-check", "completed", {
+			lastActivityAt: new Date(SETTLED.getTime() - 60_000),
+			settledAt: SETTLED,
+			teardownAt: DEADLINE,
+		});
 		const now = new Date();
 
 		// 1 pending wake
@@ -244,7 +248,7 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		});
 
 		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
-		const ended = await lifecycle.endThread([threadId]);
+		const ended = await lifecycle.endThread([threadId], TEARDOWN_NOW);
 
 		expect(ended).toEqual({
 			wakes: 1,
@@ -566,18 +570,33 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 		expect([row.teardownAt, crons, wake.state]).toEqual([null, [], "cancelled"]);
 	});
 
-	it("teardownDue() keeps the cron job and pending wake of a thread the person messages right after the pass's first committed write", async () => {
+	/** Once, runs `before` when the next transaction is asked for, and only then starts it. */
+	async function beforeNextTransaction(before: () => Promise<void>) {
+		const prisma = await pl.prisma();
+		const real = prisma.$transaction.bind(prisma) as (...args: unknown[]) => Promise<unknown>;
+		let armed = true;
+		return vi.spyOn(prisma, "$transaction", "get").mockReturnValue((async (...args: unknown[]) => {
+			if (armed) {
+				armed = false;
+				await before();
+			}
+			return real(...args);
+		}) as never);
+	}
+
+	it.each([
+		["messages", 202, (id: string) => pl.fetchAs("POST", `${threadPath(id)}/messages`, { text: "I am back" })],
+		["reopens", 200, (id: string) => pl.fetchAs("POST", `/threads/${id}/settle`, { settled: false })],
+	] as const)("teardownDue() keeps the cron job and pending wake of a thread the person %s after the pass picked it and before it ends anything", async (name, status, act) => {
 		const prisma = await pl.prisma();
 		const lifecycle = pl.resolve<ThreadLifecycleService>(ThreadLifecycleService)!;
-		const { id, cronId, wakeId } = await seedDueSettledThread("follow-up-mid-teardown");
+		const { id, cronId, wakeId } = await seedDueSettledThread(`${name}-mid-teardown`);
 		await lifecycle.tick();
 
-		// The follow-up is the real message route; it lands only if the pass has work left, which a one-transaction teardown never has.
-		let followUpStatus: number | null = null;
-		const spy = await afterNextCommit(async () => {
-			if ((await prisma.cronJob.count({ where: { investigationId: id } })) === 0) return;
-			followUpStatus = (await pl.fetchAs("POST", `${threadPath(id)}/messages`, { text: "I am back" })).status;
-		}, false);
+		let answered: number | null = null;
+		const spy = await beforeNextTransaction(async () => {
+			answered = (await act(id)).status;
+		});
 		try {
 			await lifecycle.teardownDue(TEARDOWN_NOW);
 		} finally {
@@ -586,10 +605,7 @@ describe("ThreadLifecycleService and thread lifecycle (#1024 surface F)", () => 
 
 		const crons = await prisma.cronJob.findMany({ where: { investigationId: id }, select: { id: true } });
 		const wake = await prisma.threadWake.findUniqueOrThrow({ where: { id: wakeId }, select: { state: true } });
-		const survived = followUpStatus === 202;
-		expect([followUpStatus, crons, wake.state]).toEqual(
-			survived ? [202, [{ id: cronId }], "pending"] : [null, [], "cancelled"],
-		);
+		expect([answered, crons, wake.state]).toEqual([status, [{ id: cronId }], "pending"]);
 	});
 
 	it("autoSettle() ends a quiet thread whose only cron row is retired and has nothing outstanding, even while a thread it started runs, writing a jobs_ended event (2cc93e1ad)", async () => {

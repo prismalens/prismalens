@@ -226,7 +226,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 	 * Ends everything these threads started (#1024 surface F): every pending wake,
 	 * PR watch, feed and cron job, open proposals, old waits, and its chain's allowance.
 	 * The summary rides the thread's next turn and is written into the thread.
-	 * A settled thread ends only while its settle stands and is due; one never settled ends outright.
+	 * Only a thread whose settle still stands and is due; one reopened since keeps everything.
 	 */
 	async endThread(
 		ids: readonly string[],
@@ -269,7 +269,7 @@ export class ThreadLifecycleService implements OnModuleInit, OnModuleDestroy {
 			});
 			if (only === "due") {
 				list = rows
-					.filter((r) => !r.settledAt || (isDue(r, now) && isSettled(r)))
+					.filter((r) => isDue(r, now) && isSettled(r))
 					.map((r) => r.id);
 				if (!list.length) return NOTHING_ENDED;
 			}
