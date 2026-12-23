@@ -178,20 +178,21 @@ test("Steps filters by command, file and failure and opens the selected step", a
 	await expect(step2.getByTestId("step-body")).toBeVisible();
 });
 test("jumping to a hidden tool unfolds its group", async ({ page }) => {
-	await serveChat(page, makeToolStepEvents(10, false));
+	await serveChat(page, makeToolStepEvents(40, false));
 	await page.goto(url);
 
+	await page.getByTestId("tools-expand").click({ timeout: 15_000 });
 	const unfold = page.getByTestId("steps-unfold");
-	await expect(unfold.first()).toBeVisible({ timeout: 15_000 });
+	await expect(unfold).toHaveText("20 more");
 
-	const step6 = page.locator('[data-testid="step"][data-step="6"]');
-	await expect(step6).toBeHidden();
+	const step16 = page.locator('[data-testid="step"][data-step="16"]');
+	await expect(step16).toBeHidden();
 	await page.getByTestId("panel-toggle").click();
-	await page.locator("#steps-row-6").click();
+	await page.locator("#steps-row-16").click();
 	await expect(unfold).toHaveCount(0);
-	await expect(step6).toBeVisible();
-	await expect(step6).toHaveAttribute("data-highlight", "");
-	await expect(step6.getByTestId("step-body")).toBeVisible();
+	await expect(step16).toBeVisible();
+	await expect(step16).toHaveAttribute("data-highlight", "");
+	await expect(step16.getByTestId("step-body")).toBeVisible();
 });
 
 test("phone Details warns when tools did not reach the model", async ({

@@ -154,7 +154,7 @@ Then(
 			for (const tab of SECTIONS) {
 				await visit(page, `/settings?tab=${tab}`);
 				const frame = page.getByTestId("settings-frame");
-				await expect(frame.locator("h2").first()).toBeVisible();
+				await expect(frame.locator("h1")).toBeVisible();
 				await page.waitForTimeout(400);
 				// One system: headings and rows, no framed box drawn inside a section.
 				const boxed = await frame.evaluate((root) => {
@@ -231,7 +231,7 @@ async function show(page: Page, tile: string): Promise<boolean> {
 	await expect(page.getByTestId("picker-rail")).toBeVisible();
 	const tab = page
 		.getByTestId("picker-rail")
-		.getByRole("tab", { name: tile, exact: true });
+		.getByRole("tab", { name: new RegExp(`^${tile}(:|$)`) });
 	if ((await tab.count()) === 0) return false;
 	await tab.click();
 	await expect(tab).toHaveAttribute("aria-selected", "true");
@@ -282,7 +282,10 @@ Then(
 		const names = await page
 			.getByTestId("picker-rail")
 			.getByRole("tab")
-			.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+			// A tile adds what its agent needs after its name ("OpenCode: sign-in not checked").
+			.evaluateAll((els) =>
+				els.map((e) => e.getAttribute("aria-label")?.split(":")[0]),
+			);
 		expect(names[0]).toBe("Starred");
 		expect(new Set(names)).toEqual(
 			new Set(["Starred", "OpenCode", "Claude Code", "Codex"]),

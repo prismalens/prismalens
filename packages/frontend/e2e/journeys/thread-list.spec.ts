@@ -129,8 +129,8 @@ test.describe("#1020 — thread list and Home", () => {
 	}) => {
 		const started = await captureStart(page);
 		const projectId = await addProject(page);
-		await page.getByTestId("nav-new").click();
-		await expect(page).toHaveURL(/\/new/);
+		// The project's page takes the whole window, so New is back on the sidebar's pages.
+		await page.goto("/new");
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId("composer-subject").click();
 		// The question names the project; it is a searchable picker (#1101): No project, the projects, then Add project.
@@ -423,6 +423,9 @@ test.describe("#1020 — thread list and Home", () => {
 	}) => {
 		await page.goto("/new");
 		await hydrated(page);
+		// The box takes focus on Home, and there "[" is a typed letter.
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+		await page.getByTestId("composer-input").blur();
 		await page.keyboard.press("[");
 		await expect(page.getByTestId("sidebar")).toHaveCount(0);
 		await expect(page.getByTestId("sidebar-show")).toBeVisible();
@@ -542,14 +545,13 @@ test.describe("#1020 — thread list and Home", () => {
 				}),
 			),
 		);
-		await page.goto("/settings");
+		await page.goto("/new");
 		const rows = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
 		await expect(rows).toHaveCount(3);
-		await page.evaluate(() =>
-			(document.activeElement as HTMLElement | null)?.blur(),
-		);
+		await expect(page.getByTestId("composer-input")).toBeFocused();
+		await page.getByTestId("composer-input").blur();
 		await page.keyboard.press("j");
 		await expect(rows.nth(0)).toBeFocused();
 		await page.keyboard.press("j");

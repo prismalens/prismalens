@@ -173,7 +173,7 @@ test.describe("Home on a new workspace", () => {
 		await trigger.click();
 		await page.keyboard.press("ArrowLeft");
 		await expect(activeTab).toBeFocused();
-		await page.keyboard.press("ArrowDown");
+		await page.keyboard.press("ArrowUp");
 		await page.keyboard.press("Shift+Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(

@@ -17,6 +17,16 @@
 				}
 			},
 			{
+				"tool": {
+					"id": "s0",
+					"title": "`make survey`",
+					"rawInput": {
+						"command": "make survey"
+					},
+					"output": "survey done"
+				}
+			},
+			{
 				"waitForRelease": true
 			},
 			{
