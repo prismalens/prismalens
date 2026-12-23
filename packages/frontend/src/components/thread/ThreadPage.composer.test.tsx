@@ -298,6 +298,13 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
 	useThreadRootActions: () => ({}),
 }));
+// A file added to the box is uploaded at once; no API answers here.
+vi.mock("@/lib/attachments", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/attachments")>()),
+	uploadThreadAttachment: vi.fn(async () => ({
+		id: "00000000-0000-4000-8000-0000000000f1",
+	})),
+}));
 const asideQueries = new QueryClient();
 vi.mock("./aside", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("./aside")>();
@@ -1006,19 +1013,29 @@ describe("outside text never replaces the message box", () => {
 	const FIRST = "pool size was halved";
 	const SECOND = "p99 climbed to 4s";
 	const quote = (text: string) =>
-		quoteOf(text, { threadId: "inv-1", kind: "transcript" }) as QuoteChip;
+		quoteOf(text, {
+			threadId: "00000000-0000-4000-8000-000000000001",
+			kind: "transcript",
+		}) as QuoteChip;
 	const box = () => {
 		const field = q("composer-input");
 		if (!field) throw new Error("no composer input");
 		return field;
 	};
-	/** The box's words without its chips, one line per paragraph. */
+	/** The box's words without its chips; a paragraph or a line break starts a new line. */
 	const words = () =>
 		Array.from(box().querySelectorAll("p"), (p) => {
 			const line = p.cloneNode(true) as HTMLElement;
-			for (const chip of line.querySelectorAll(".composer-chip")) chip.remove();
-			return (line.textContent ?? "").replace(/\s+/g, " ").trim();
+			for (const extra of line.querySelectorAll(
+				".composer-chip, br.ProseMirror-trailingBreak",
+			))
+				extra.remove();
+			for (const br of line.querySelectorAll("br")) br.replaceWith("\n");
+			return line.textContent ?? "";
 		})
+			.join("\n")
+			.split("\n")
+			.map((line) => line.replace(/[^\S\n]+/g, " ").trim())
 			.join("\n")
 			.trim();
 	const chips = (id: "composer-quote" | "composer-file") =>
@@ -1039,10 +1056,12 @@ describe("outside text never replaces the message box", () => {
 		});
 		await typeIn(box(), text);
 	};
-	const addQuote = (text: string) =>
-		act(async () => {
+	const addQuote = async (text: string) => {
+		await act(async () => {
 			expect(sendQuote("inv-1", quote(text))).toBe(true);
 		});
+		expect(chips("composer-quote")).toContain(text);
+	};
 	const addFile = async () => {
 		const input = q("composer-file-input") as HTMLInputElement;
 		Object.defineProperty(input, "files", {
@@ -1111,7 +1130,11 @@ describe("outside text never replaces the message box", () => {
 		expect(words()).toBe("my own words\n\nResolve the conflicts in pool.ts");
 		expect(chips("composer-quote")).toEqual([FIRST]);
 		expect(chips("composer-file")).toEqual(["latency.txt"]);
-		const added = Array.from(box().querySelectorAll("p")).at(-1) as Node;
+		const walker = document.createTreeWalker(box(), NodeFilter.SHOW_TEXT);
+		let added = walker.nextNode();
+		while (added && !added.textContent?.includes("Resolve the conflicts"))
+			added = walker.nextNode();
+		if (!added) throw new Error("the composed text is not in the box");
 		expect(
 			Array.from(box().querySelectorAll(".composer-chip"), (chip) =>
 				chip.compareDocumentPosition(added),
