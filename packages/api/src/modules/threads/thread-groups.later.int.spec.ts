@@ -15,6 +15,7 @@ import { threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+import { AttentionService } from "../attention/attention.service.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 import { ThreadLifecycleService } from "./thread-lifecycle.service.js";
 
@@ -280,7 +281,12 @@ describe("What a group settle tells another window", () => {
 		const g = await group("Heard");
 		await seed(g, [["A", 40], ["B", 30]]);
 		const [single] = Object.values(await seed(null, [["Single", 20]]));
+		const attention = pl.resolve<AttentionService>(AttentionService)!;
 		const topicsAfter = async (act: () => Promise<unknown>) => {
+			// An earlier test's finished run is announced by a background scan. The first call may join one
+			// already under way; the second starts after it, so nothing is left to announce.
+			await attention.scan();
+			await attention.scan();
 			const quiet = watchWindow();
 			await flushed(quiet);
 			quiet.stop();
