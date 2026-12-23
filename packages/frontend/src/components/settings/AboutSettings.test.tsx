@@ -987,7 +987,7 @@ describe("AboutSettings desktop update", () => {
 });
 
 describe("AboutSettings Updates row with Install when idle", () => {
-	it("says PrismaLens and the agents it installed update when no run uses them", async () => {
+	it("says PrismaLens installs when no turn runs and each agent it installed when no turn uses it", async () => {
 		about.current = {
 			...baseAbout,
 			autoInstall: "idle",
@@ -1000,7 +1000,7 @@ describe("AboutSettings Updates row with Install when idle", () => {
 				?.querySelector("[aria-description]")
 				?.getAttribute("aria-description"),
 		).toBe(
-			"PrismaLens and the agents it installed update when no run uses them.",
+			"PrismaLens installs when no turn is running; each agent it installed, when no turn uses it.",
 		);
 	});
 });
