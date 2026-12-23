@@ -897,6 +897,84 @@ describe("UpdateService concurrency", () => {
 	});
 });
 
+describe("UpdateService overlapping and held installs", () => {
+	it("leaves a running install's policy alone when it refuses a second Stop them and install, so a live run still aborts it", async () => {
+		let live = 0;
+		let counts = 0;
+		let reached = () => {};
+		let release = (_turns: number) => {};
+		const atTurnCount = new Promise<void>((resolve) => { reached = resolve; });
+		const held = new Promise<number>((resolve) => { release = resolve; });
+		const { s, installer, handoff } = service({
+			// The second request's third count is the one it reads its turns from.
+			running: () => {
+				counts += 1;
+				if (counts !== 3) return live;
+				reached();
+				return held as unknown as number;
+			},
+			spawn: fakeInstaller(0, () => {
+				live = 1;
+			}),
+		});
+		const second = s.install(NEXT, true, "stop");
+		const refused = expect(second).rejects.toMatchObject({
+			code: "CONFLICT",
+			message: "An install is already under way.",
+		});
+		await atTurnCount;
+		expect(await s.install(NEXT, true)).toMatchObject({ phase: "downloading", version: NEXT });
+		release(1);
+		await refused;
+		expect(await settled(s)).toMatchObject({
+			phase: "failed",
+			error: `A run started during the install, so PrismaLens kept running ${CURRENT}.`,
+		});
+		expect(installer).toHaveBeenCalledOnce();
+		expect(handoff).not.toHaveBeenCalled();
+	});
+
+	it("does not start a held install when checks are turned off while the tick is discovering", async () => {
+		let running = 1;
+		const { s, about, installer } = service({ running: () => running });
+		await s.install(NEXT, true, "idle");
+		running = 0;
+		const discovery = pauseDiscovery(about);
+		const attempt = s.autoInstallTick();
+		await discovery.checking;
+		await s.setPrefs({ checkForUpdates: false }, true);
+		discovery.resume();
+		expect(await attempt).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+		expect(s.getStatus().phase).toBe("idle");
+	});
+
+	it("drops the hold when About sees another offer while turns run, and does not revive it when the offer returns", async () => {
+		let running = 1;
+		const { s, about, installer } = service({ running: () => running });
+		let offer = NEXT;
+		about.fetchImpl = vi.fn<typeof fetch>(async (url) =>
+			String(url).endsWith("/SHA256SUMS")
+				? new Response(null, { status: 302 })
+				: new Response(null, {
+					status: 302,
+					headers: { location: `https://github.com/prismalens/prismalens/releases/tag/v${offer}` },
+				}),
+		);
+		s.fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status: 404 }));
+		await s.install(NEXT, true, "idle");
+		offer = "99.1.0";
+		const seen = await s.aboutFor(true, true);
+		expect(seen.update.latest).toBe("99.1.0");
+		expect(seen.update.install).toEqual({ available: true, liveTurns: 1 });
+		offer = NEXT;
+		expect((await s.aboutFor(true, true)).update.latest).toBe(NEXT);
+		running = 0;
+		expect(await s.autoInstallTick()).toBe(false);
+		expect(installer).not.toHaveBeenCalled();
+	});
+});
+
 describe("UpdateService keeps the running runtime", () => {
 	it("refuses when the installer's receipt is ahead of the running copy", async () => {
 		mkdirSync(dataDir, { recursive: true });

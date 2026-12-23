@@ -2,18 +2,28 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ORPCError } from "@orpc/client";
 import type { About } from "@prismalens/contracts";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+	QueryClient,
+	QueryClientProvider,
+	useQuery,
+} from "@tanstack/react-query";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { orpc } from "@/lib/api/orpc-client";
 import { UpdateAvailable } from "./UpdatesPanel";
 
 (
 	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const posted = vi.hoisted(() => ({ install: vi.fn() }));
+const posted = vi.hoisted(() => ({
+	install: vi.fn(),
+	status: vi.fn(),
+	about: vi.fn(),
+}));
 
 vi.mock("@tanstack/react-router", () => ({
 	useLocation: () => ({ hash: "" }),
@@ -29,6 +39,23 @@ vi.mock("@/lib/api/orpc-client", async (original) => {
 				if (key !== "settings") return Reflect.get(target, key, receiver);
 				return new Proxy(target.settings, {
 					get(settings, name, settingsReceiver) {
+						if (name === "about")
+							return new Proxy(settings.about, {
+								get(group, prop, groupReceiver) {
+									if (prop !== "get")
+										return Reflect.get(group, prop, groupReceiver);
+									return new Proxy(group.get, {
+										get(get, method, getReceiver) {
+											if (method !== "queryOptions")
+												return Reflect.get(get, method, getReceiver);
+											return () => ({
+												queryKey: get.queryKey(),
+												queryFn: () => posted.about(),
+											});
+										},
+									});
+								},
+							});
 						if (name !== "update")
 							return Reflect.get(settings, name, settingsReceiver);
 						return new Proxy(settings.update, {
@@ -44,7 +71,7 @@ vi.mock("@/lib/api/orpc-client", async (original) => {
 									return {
 										queryOptions: () => ({
 											queryKey: ["update-status"],
-											queryFn: async () => null,
+											queryFn: () => posted.status(),
 										}),
 									};
 								return Reflect.get(update, prop, updateReceiver);
@@ -83,6 +110,9 @@ let root: Root;
 
 beforeEach(() => {
 	posted.install.mockReset();
+	posted.status.mockReset();
+	posted.status.mockResolvedValue(null);
+	posted.about.mockReset();
 	posted.install.mockResolvedValue({ phase: "downloading", version: LATEST });
 	container = document.createElement("div");
 	document.body.appendChild(container);
@@ -93,6 +123,7 @@ afterEach(async () => {
 	await act(async () => root.unmount());
 	container.remove();
 	document.body.innerHTML = "";
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
 
@@ -187,5 +218,84 @@ describe("UpdateAvailable waiting for idle", () => {
 			aboutWith({ available: true, liveTurns: 2, idleFor: "0.5.9" }),
 		);
 		expect(byId("about-install-idle")).toBeNull();
+	});
+});
+
+/** UpdateAvailable fed by the About query, as the settings page feeds it. */
+function FromAboutQuery() {
+	const { data } = useQuery(orpc.settings.about.get.queryOptions());
+	return data
+		? createElement(UpdateAvailable, { about: data, liveRuns: 0 })
+		: null;
+}
+
+const tick = (ms: number) =>
+	act(async () => {
+		await vi.advanceTimersByTimeAsync(ms);
+	});
+
+async function renderFromQuery() {
+	vi.useFakeTimers();
+	await act(async () =>
+		root.render(
+			createElement(
+				QueryClientProvider,
+				{ client: new QueryClient() },
+				createElement(FromAboutQuery),
+			),
+		),
+	);
+	await tick(10);
+}
+
+describe("UpdateAvailable when the server knows more than the loaded About", () => {
+	it("refetches About on a turns-running CONFLICT and opens the choice with the new count", async () => {
+		posted.about.mockResolvedValueOnce(aboutWith({ available: true }));
+		posted.about.mockResolvedValue(
+			aboutWith({ available: true, liveTurns: 2 }),
+		);
+		posted.install.mockRejectedValue(
+			new ORPCError("CONFLICT", {
+				message:
+					"2 turns are running. Installing now stops them; each continues once after the restart.",
+			}),
+		);
+		await renderFromQuery();
+		await click("about-install");
+		await tick(10);
+		expect(posted.install.mock.calls.map((c) => c[0])).toEqual([
+			{ version: LATEST },
+		]);
+		expect(byId("about-install-choice")?.textContent ?? "").toContain(
+			"2 turns are running. Installing now stops them; each continues once after the restart.",
+		);
+	});
+
+	it("tracks the install when Install when idle is answered with downloading", async () => {
+		posted.about.mockResolvedValueOnce(
+			aboutWith({ available: true, liveTurns: 2 }),
+		);
+		posted.about.mockResolvedValue(
+			aboutWith({ available: false, blockedBy: "busy" }),
+		);
+		posted.status.mockResolvedValue({ phase: "downloading", version: LATEST });
+		await renderFromQuery();
+		await click("about-install");
+		await click("about-install-choice-second");
+		await tick(1600);
+		expect(posted.status).toHaveBeenCalled();
+		expect(byId("about-install")?.textContent).toBe("Downloading");
+	});
+
+	it("shows the working phase once a held install starts on the server", async () => {
+		posted.about.mockResolvedValue(
+			aboutWith({ available: true, liveTurns: 2, idleFor: LATEST }),
+		);
+		posted.status.mockResolvedValue({ phase: "idle", version: "0.5.2" });
+		await renderFromQuery();
+		expect(byId("about-install")?.textContent).toBe("Install and restart");
+		posted.status.mockResolvedValue({ phase: "downloading", version: LATEST });
+		await tick(1600);
+		expect(byId("about-install")?.textContent).toBe("Downloading");
 	});
 });
