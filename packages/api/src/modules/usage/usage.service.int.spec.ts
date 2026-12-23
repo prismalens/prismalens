@@ -1070,6 +1070,17 @@ describe("API estimates for unpriced turns (#1180)", () => {
 		).toEqual([["claude-code", "claude-sonnet-5-5", 3]]);
 	});
 
+	it("filters by the agent that ran each turn, not the agent the thread has now", async () => {
+		await turn("codex", { inputTokens: 1_000 }, [opened("claude-sonnet-5-5")]);
+		const tokens = async (agent: string) =>
+			(
+				await new UsageService(prisma).summary({ range: "24h", agent }, NOW)
+			).totals.tokens.input;
+		expect([await tokens("claude-code"), await tokens("codex")]).toEqual([
+			1_000, 0,
+		]);
+	});
+
 	it("prices no turn by a model that an opening with none replaced", async () => {
 		await new UsageService(prisma).setPrices({
 			prices: [price("claude-code", null, "claude-sonnet-5-5", 3, 15)],

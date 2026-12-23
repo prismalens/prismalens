@@ -70,14 +70,26 @@ export function matchPrice(
 	);
 }
 
-/** Tokens x price / 1e6; cache tokens without their own price go at the input price, thoughts at output. */
+/**
+ * Tokens x price / 1e6; cache tokens without their own price go at the input price, thoughts
+ * at output. Some agents count reasoning inside output: a total that leaves no room for
+ * thoughts says so, and they are not charged twice.
+ */
 export function estimateCost(usage: TurnUsage, price: ModelPrice): number {
 	const m = price.perMillion;
+	const input = usage.inputTokens ?? 0;
+	const output = usage.outputTokens ?? 0;
+	const cacheRead = usage.cacheReadTokens ?? 0;
+	const cacheWrite = usage.cacheWriteTokens ?? 0;
+	const thought = usage.thoughtTokens ?? 0;
+	const inside =
+		usage.totalTokens != null &&
+		usage.totalTokens < input + output + cacheRead + cacheWrite + thought;
 	return (
-		((usage.inputTokens ?? 0) * m.input +
-			((usage.outputTokens ?? 0) + (usage.thoughtTokens ?? 0)) * m.output +
-			(usage.cacheReadTokens ?? 0) * (m.cacheRead ?? m.input) +
-			(usage.cacheWriteTokens ?? 0) * (m.cacheWrite ?? m.input)) /
+		(input * m.input +
+			(output + (inside ? 0 : thought)) * m.output +
+			cacheRead * (m.cacheRead ?? m.input) +
+			cacheWrite * (m.cacheWrite ?? m.input)) /
 		1e6
 	);
 }

@@ -69,12 +69,10 @@ export class UsageService {
 	): Promise<UsageSummary> {
 		const span = RANGE_SPAN[query.range];
 		const since = new Date(now.getTime() - span.ms);
-		const scoped = !!(query.project || query.agent);
+		// The agent filter reads each turn's own agent: a thread can change agent between turns.
+		const scoped = !!query.project;
 		const threads = await this.prisma.investigation.findMany({
-			where: {
-				...(query.project ? { repositoryId: query.project } : {}),
-				...(query.agent ? { harness: query.agent } : {}),
-			},
+			where: query.project ? { repositoryId: query.project } : {},
 			select: { id: true, harness: true, updatedAt: true },
 		});
 		const byId = new Map(threads.map((t) => [t.id, t]));
@@ -119,6 +117,7 @@ export class UsageService {
 				thread?.harness ?? null,
 			);
 			const agent = identity.agent.value;
+			if (query.agent && agent !== query.agent) continue;
 			const model = identity.model.value ?? "unknown";
 			const key = bucketKey(e.createdAt, span.step);
 			seenThreads.add(e.investigationId);
@@ -144,7 +143,12 @@ export class UsageService {
 
 		const ran = new Set(
 			threads
-				.filter((t) => t.harness && t.updatedAt >= since)
+				.filter(
+					(t) =>
+						t.harness &&
+						t.updatedAt >= since &&
+						(!query.agent || t.harness === query.agent),
+				)
 				.map((t) => t.harness as string),
 		);
 		const modelRows: UsageModel[] = [...models.entries()]
