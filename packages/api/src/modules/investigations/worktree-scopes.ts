@@ -44,6 +44,7 @@ import {
 	type WorktreePatch,
 	type WorktreeRepoChanges,
 } from "@prismalens/contracts";
+import { pathAsWritten } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import {
 	borrowedPaths,
@@ -1279,32 +1280,13 @@ async function writeOwn(from: string, to: string, mode: string) {
 	}
 }
 
-/** A path, made relative to the repo root when a tool named it absolutely. */
-function repoRelative(root: string, raw: string): string | null {
-	const slashed = raw.replaceAll("\\", "/");
-	if (!isAbsolute(raw) && !/^[A-Za-z]:\//.test(slashed))
-		return isSafeRepoPath(slashed.replace(/^\.\//, ""))
-			? slashed.replace(/^\.\//, "")
-			: null;
-	const under = (p: string) => relative(root, p).replaceAll("\\", "/");
-	const rel = under(raw);
-	if (isSafeRepoPath(rel)) return rel;
-	// The root is a real path; a tool names it as the agent's cwd, which may sit behind a link.
-	const real = under(realThrough(raw));
-	return isSafeRepoPath(real) ? real : null;
-}
-
-/** The path with its nearest existing folder made real: the named file may be deleted. */
-function realThrough(p: string): string {
-	const rest: string[] = [];
-	for (let at = resolve(p); ; at = dirname(at)) {
-		try {
-			return join(realpathSync(at), ...rest);
-		} catch {
-			if (dirname(at) === at) return resolve(p);
-			rest.unshift(basename(at));
-		}
-	}
+/** A path a tool named, from the repo's top; judged as text, so one outside is never looked up on disk. */
+function repoRelative(store: SnapshotStore, raw: string): string | null {
+	const rel = pathAsWritten(
+		{ root: store.repo.dir, realRoot: store.root },
+		raw,
+	);
+	return rel !== null && isSafeRepoPath(rel) ? rel : null;
 }
 
 interface Classified {
@@ -1336,7 +1318,7 @@ async function classify(
 		if (!t) continue;
 		const set = namedBy.get(t.seq) ?? new Set<string>();
 		for (const raw of n.paths) {
-			const rel = repoRelative(store.root, raw);
+			const rel = repoRelative(store, raw);
 			if (rel) set.add(rel);
 		}
 		namedBy.set(t.seq, set);

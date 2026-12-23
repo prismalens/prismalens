@@ -50,9 +50,42 @@ import {
 } from "./worktree-scopes.js";
 
 /** Runs before each lstat the code under test makes, so a test can act at a check. */
-const fsHooks = vi.hoisted(() => ({ lstat: null as ((path: string) => void) | null }));
+const fsHooks = vi.hoisted(() => ({
+	lstat: null as ((path: string) => void) | null,
+	/** Every file call on a path that holds `pl-outside-name`; the call is answered here and never made. */
+	outside: [] as string[],
+	watch<T extends object>(fs: T, names: readonly (keyof T)[]): T {
+		const watched = names.map((name) => {
+			const real = fs[name] as (...a: unknown[]) => unknown;
+			const call = (...a: unknown[]) => {
+				if (!String(a[0]).includes("pl-outside-name")) return real(...a);
+				this.outside.push(`${String(name)} ${String(a[0])}`);
+				throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+			};
+			return [name, Object.assign(call, real)] as const;
+		});
+		return { ...fs, ...Object.fromEntries(watched) };
+	},
+}));
+vi.mock("node:fs", async (importOriginal) =>
+	fsHooks.watch(await importOriginal<typeof import("node:fs")>(), [
+		"existsSync",
+		"lstatSync",
+		"openSync",
+		"readFileSync",
+		"realpathSync",
+		"statSync",
+	]),
+);
 vi.mock("node:fs/promises", async (importOriginal) => {
-	const fs = await importOriginal<typeof import("node:fs/promises")>();
+	const fs = fsHooks.watch(await importOriginal<typeof import("node:fs/promises")>(), [
+		"access",
+		"lstat",
+		"open",
+		"readFile",
+		"realpath",
+		"stat",
+	]);
 	const lstat = (...a: Parameters<typeof fs.lstat>) => {
 		fsHooks.lstat?.(String(a[0]));
 		return fs.lstat(...a);
@@ -164,6 +197,7 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 	afterEach(() => {
 		restoreHome();
 		fsHooks.lstat = null;
+		fsHooks.outside.length = 0;
 		rmSync(baseDir, { recursive: true, force: true });
 	});
 
@@ -206,14 +240,17 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 		expect(p.revert).toEqual([{ path: "agent.txt", status: "added" }]);
 	});
 
-	it("a path a tool named through a link to the worktree counts as named, as macOS's /var to /private/var", async () => {
+	it("a path a tool named through the worktree's folder as recorded, behind a link, counts as named, as macOS's /var to /private/var", async () => {
 		const via = join(baseDir, "via");
 		dirLink(baseDir, via);
+		loc = join(via, "wt");
+		ctx = { ...ctx, roots: [loc] };
+		const linked = join(loc, `pl-${runId}`);
+		ws.repos[0] = { ...(ws.repos[0] as RunWorkspace["repos"][number]), dir: linked };
 		await turn(TURN_SEQ, () => {
 			writeFileSync(join(root, "a.txt"), A1);
 			rmSync(join(root, "README.md"));
 		});
-		const linked = join(via, "wt", `pl-${runId}`);
 		const p = await okPreview([
 			{ seq: TURN_SEQ, paths: [join(linked, "a.txt"), join(linked, "README.md")] },
 		]);
@@ -222,6 +259,21 @@ describe("rewind, undo and restore of a thread's files (#1193)", () => {
 			{ path: "README.md", status: "deleted" },
 			{ path: "a.txt", status: "modified" },
 		]);
+	});
+
+	it("a path a tool named outside the worktree is left out as text, with no file call on it", async () => {
+		await agentTurn();
+		const outside = [
+			"\\\\pl-outside-name\\share\\a.txt",
+			"//pl-outside-name/share/a.txt",
+			"\\\\?\\UNC\\pl-outside-name\\share\\a.txt",
+			join(baseDir, "pl-outside-name", "a.txt"),
+		];
+
+		const p = await okPreview([{ seq: TURN_SEQ + 1, paths: [...outside, "agent.txt"] }]);
+
+		expect(fsHooks.outside).toEqual([]);
+		expect([p.revert, p.duringTurn]).toEqual([[{ path: "agent.txt", status: "added" }], ["a.txt"]]);
 	});
 
 	it("a path a turn changed but no tool call named is kept as during-turn, and set back only when included", async () => {
