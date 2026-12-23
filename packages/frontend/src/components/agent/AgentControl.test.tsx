@@ -1,0 +1,328 @@
+// @vitest-environment happy-dom
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import type { HarnessStatus } from "@prismalens/contracts";
+import { act, type ComponentProps } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { pickerList } from "@/components/kit/Picker";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { AgentControl } from "./AgentControl";
+
+const h = vi.hoisted(() => ({ harnesses: [] as unknown[] }));
+
+vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@/lib/api/hooks", () => ({
+	useHarnesses: () => ({ data: { harnesses: h.harnesses }, isLoading: false }),
+	useHarnessSettings: () => ({ data: {}, isLoading: false }),
+	useUpdateHarnessSettings: () => ({ mutate: vi.fn(), isPending: false }),
+	useCheckHarness: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
+(
+	globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const level = (id: string, name: string, isDefault = false) => ({
+	id,
+	name,
+	default: isDefault,
+});
+const make = (
+	id: string,
+	label: string,
+	facts: object,
+	modes: string[] | null = null,
+) =>
+	({
+		id,
+		label,
+		installed: true,
+		runnable: true,
+		localDefault: { permission: null },
+		modelVia: "acp",
+		loginHint: "",
+		providerSignIn: "na",
+		models: {
+			source: "harness",
+			asOf: "",
+			entries: [{ id: "nova", name: "Nova", status: null }],
+		},
+		checked: {
+			outcome: "answers-acp",
+			servedModel: "nova",
+			efforts: [],
+			modes: modes?.map((m) => ({ id: m, name: m })) ?? null,
+		},
+		modelFacts: { nova: facts },
+	}) as unknown as HarnessStatus;
+
+const claude = make("claude-code", "Claude Code", {
+	efforts: [
+		level("default", "Default", true),
+		level("low", "Low"),
+		level("high", "High"),
+	],
+	fast: false,
+});
+const antigravity = make(
+	"antigravity",
+	"Antigravity",
+	{ efforts: [], fast: null },
+	["default", "yolo"],
+);
+
+let host: HTMLDivElement;
+let root: Root;
+beforeAll(async () =>
+	pickerList.prime(await import("@/components/kit/PickerList")),
+);
+beforeEach(() => {
+	h.harnesses = [claude, antigravity];
+	host = document.createElement("div");
+	document.body.appendChild(host);
+	root = createRoot(host);
+});
+afterEach(async () => {
+	await act(async () => root.unmount());
+	document.body.innerHTML = "";
+});
+
+type Props = ComponentProps<typeof AgentControl>;
+const draw = async (over: Partial<Props> = {}) => {
+	const calls = {
+		onPick: vi.fn(),
+		onEffort: vi.fn(),
+		onFast: vi.fn(),
+		onLevel: vi.fn(),
+	};
+	await act(async () =>
+		root.render(
+			<TooltipProvider>
+				<AgentControl
+					harness={claude}
+					model="nova"
+					effort="high"
+					fast={null}
+					level="supervised"
+					{...calls}
+					{...over}
+				/>
+			</TooltipProvider>,
+		),
+	);
+	return calls;
+};
+
+const q = (id: string) =>
+	document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+const press = async (id: string) => {
+	await act(async () => q(id)!.click());
+	await act(async () => {
+		await vi.dynamicImportSettled();
+	});
+};
+const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+const radios = (menu: string) => [
+	...(q(menu)?.querySelectorAll<HTMLElement>('[role="radio"]') ?? []),
+];
+const names = (menu: string) =>
+	radios(menu).map((r) => r.getAttribute("aria-label"));
+const off = (menu: string) =>
+	radios(menu)
+		.filter((r) => r.getAttribute("aria-disabled") === "true")
+		.map((r) => r.getAttribute("aria-label"));
+const checked = (menu: string) =>
+	radios(menu)
+		.filter((r) => r.getAttribute("aria-checked") === "true")
+		.map((r) => r.getAttribute("aria-label"));
+const label = (id: string) => q(id)?.getAttribute("aria-label");
+
+describe("the closed control", () => {
+	it("is one group naming the model, the effort as a word and the permission", async () => {
+		await draw();
+		const group = q("agent-control")!;
+		expect([
+			group.getAttribute("role"),
+			group.getAttribute("aria-label"),
+		]).toEqual(["group", "Agent, model, effort, speed and permission"]);
+		expect(label("agent-picker")).toBe("Model: Nova · via Claude Code");
+		expect(q("effort-chip")?.textContent).toBe("High");
+		expect(label("effort-chip")).toBe("Effort: High");
+		expect(label("access-chip")).toBe("Permission: Ask always");
+		expect(q("speed-chip")).toBeNull();
+	});
+
+	it("shows Fast only while it is on", async () => {
+		await draw({ fast: true });
+		expect(label("speed-chip")).toBe("Speed: Fast");
+	});
+
+	it("has no effort word for a model without levels, and says a lowered permission", async () => {
+		await draw({ harness: antigravity, level: "auto-edits" });
+		expect(q("effort-chip")).toBeNull();
+		expect(label("access-chip")).toBe(
+			"Permission: Ask always · Antigravity doesn't offer Auto-accept edits here",
+		);
+	});
+
+	it("shows only the agent and model when lean", async () => {
+		await draw({ lean: true, fast: true });
+		expect(
+			[...q("agent-control")!.querySelectorAll("button")].map((b) =>
+				b.getAttribute("data-testid"),
+			),
+		).toEqual(["agent-picker"]);
+	});
+
+	it("opens nothing while locked", async () => {
+		await draw({ locked: "The agent is working" });
+		await press("effort-chip");
+		expect(dialog()).toBeNull();
+		expect(q("access-chip")?.getAttribute("aria-disabled")).toBe("true");
+	});
+});
+
+describe("the dialog", () => {
+	it("opens from each button, stays open on a pick and closes on the same button", async () => {
+		const calls = await draw();
+		await press("effort-chip");
+		await act(async () => q("speed-fast")!.click());
+		await act(async () => q("access-level-full-access")!.click());
+		expect(dialog()).not.toBeNull();
+		expect(calls.onFast.mock.calls).toEqual([[true]]);
+		expect(calls.onLevel.mock.calls).toEqual([["full-access"]]);
+		await press("effort-chip");
+		expect(dialog()).toBeNull();
+	});
+
+	it("closes on one Escape from an option and returns focus to the opener", async () => {
+		await draw();
+		await press("access-chip");
+		expect(document.activeElement).toBe(q("access-level-supervised"));
+		await act(async () => {
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		});
+		await vi.waitFor(() => expect(dialog()).toBeNull());
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(q("access-chip")),
+		);
+	});
+
+	it("has six efforts, two speeds and four permissions, with what is missing disabled in place", async () => {
+		await draw();
+		await press("agent-picker");
+		expect(names("effort-menu")).toEqual([
+			"Low",
+			"Medium",
+			"High",
+			"Extra high",
+			"Max",
+			"Ultra",
+		]);
+		expect(radios("effort-menu").map((r) => r.textContent)).toEqual([
+			"Low",
+			"Medium",
+			"High",
+			"Extra",
+			"Max",
+			"Ultra",
+		]);
+		expect(off("effort-menu")).toEqual([
+			"Medium",
+			"Extra high",
+			"Max",
+			"Ultra",
+		]);
+		expect(names("speed-menu")).toEqual(["Standard", "Fast"]);
+		expect(off("speed-menu")).toEqual([]);
+		expect(names("access-menu")).toEqual([
+			"Ask always",
+			"Auto-accept edits",
+			"Auto",
+			"Full access",
+		]);
+		expect(radios("access-menu").map((r) => r.textContent)).toEqual([
+			"Ask",
+			"Edits",
+			"Auto",
+			"Full",
+		]);
+	});
+
+	it("keeps the rows for an agent with no levels and no Fast, and says who sets the effort", async () => {
+		const calls = await draw({ harness: antigravity, level: "auto-edits" });
+		await press("agent-picker");
+		expect(q("effort-menu")).toBeNull();
+		expect(dialog()?.textContent).toContain("Set by Antigravity");
+		expect(off("speed-menu")).toEqual(["Fast"]);
+		expect(names("access-menu")).toHaveLength(4);
+		expect(off("access-menu")).toEqual(["Auto-accept edits"]);
+		await act(async () => q("speed-fast")!.click());
+		expect(calls.onFast).not.toHaveBeenCalled();
+		// The shown level stands for the stored one that was lowered, so pressing it stores it.
+		await act(async () => q("access-level-supervised")!.click());
+		expect(calls.onLevel.mock.calls).toEqual([["supervised"]]);
+	});
+
+	it("disables the permission alone when only it is locked", async () => {
+		await draw({ permissionLocked: "Kept from the run" });
+		await press("agent-picker");
+		expect(off("access-menu")).toHaveLength(4);
+		expect(off("speed-menu")).toEqual([]);
+	});
+
+	it("reads Default with no level checked for Claude Code's own default", async () => {
+		await draw({ effort: null });
+		expect(q("effort-chip")?.textContent).toBe("Default");
+		await press("effort-chip");
+		expect(checked("effort-menu")).toEqual([]);
+		expect(
+			document.querySelector('[aria-label="Back to Claude Code\'s default"]'),
+		).toBeNull();
+	});
+
+	it("returns to the default from beside the label once a level is picked", async () => {
+		const calls = await draw();
+		await press("effort-chip");
+		await act(async () =>
+			document
+				.querySelector<HTMLElement>(
+					'[aria-label="Back to Claude Code\'s default"]',
+				)!
+				.click(),
+		);
+		expect(calls.onEffort.mock.calls).toEqual([["default"]]);
+	});
+
+	it("never reorders the agent rail for the agent chosen", async () => {
+		const rail = () =>
+			[...document.querySelectorAll('[data-testid^="rail-"]')].map((t) =>
+				t.getAttribute("data-testid"),
+			);
+		const order = [
+			"rail-starred",
+			"rail-claude-code",
+			"rail-antigravity",
+			"rail-add-agent",
+		];
+		await draw();
+		await press("agent-picker");
+		expect(rail()).toEqual(order);
+		await press("agent-picker");
+		await draw({ harness: antigravity });
+		await press("agent-picker");
+		expect(rail()).toEqual(order);
+	});
+});

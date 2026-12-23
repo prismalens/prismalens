@@ -432,6 +432,7 @@ export const ForkThreadSchema = /* @__PURE__ */ lazySchema(() =>
 			harness: RunChoiceSchema.shape.harness,
 			model: RunChoiceSchema.shape.model,
 			effort: RunChoiceSchema.shape.effort,
+			fast: RunChoiceSchema.shape.fast,
 			accessLevel: RunChoiceSchema.shape.accessLevel,
 		})
 		.refine(

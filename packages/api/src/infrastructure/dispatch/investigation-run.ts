@@ -441,6 +441,7 @@ async function runJobInternal(
 			agentInstance: instance,
 			...(model ? { model } : {}),
 			...(effort ? { effort } : {}),
+			...(data.fast !== undefined ? { fast: data.fast } : {}),
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
 			...(agentMode ? { agentMode } : {}),
 			accessLevel,
@@ -486,6 +487,7 @@ async function runJobInternal(
 				...(modelSource ? { modelSource } : {}),
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
+				...(data.fast !== undefined ? { fast: data.fast } : {}),
 				accessLevel,
 				...(data.agentMode ? { agentMode: data.agentMode } : {}),
 				...(data.unattended ? { unattended: true } : {}),
@@ -1030,6 +1032,11 @@ async function runFollowUp(
 				: resume.to?.effort !== undefined
 					? resume.to.effort
 					: (inv.effort ?? null);
+		// Another agent's new session starts at its own speed; the thread's was the last agent's.
+		const fast =
+			resume.to?.fast ??
+			(returning ? entry?.fast : switched ? null : inv.fast) ??
+			null;
 		const modelBefore = back ? (entry?.model ?? null) : inv.model;
 		const modelSource = pick
 			? pick.modelSource
@@ -1123,6 +1130,7 @@ async function runFollowUp(
 				...(modelSource ? { modelSource } : {}),
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
+				...(fast !== null ? { fast } : {}),
 				...(accessLevel ? { accessLevel } : {}),
 				// A recovered unattended run is still nobody's to answer (#818, #981).
 				...(data.unattended ? { unattended: true } : {}),
@@ -1184,6 +1192,7 @@ async function runFollowUp(
 										agentInstance: instance,
 										model,
 										effort,
+										fast,
 										acpSessionId:
 											s.loadSession && reopens(row) ? s.sessionId : null,
 									})
@@ -1361,9 +1370,13 @@ async function runFollowUp(
 								event.option === "effort" &&
 								event.accepted
 							? { effort: event.value }
-							: event.kind === "session_opened" && event.model
-								? { model: event.model }
-								: null;
+							: event.kind === "session_config" &&
+									event.option === "speed" &&
+									event.accepted
+								? { fast: event.value === "fast" }
+								: event.kind === "session_opened" && event.model
+									? { model: event.model }
+									: null;
 					if (accepted)
 						await ports
 							.recordAccepted?.(id, harness, accepted, instance)

@@ -27,6 +27,7 @@ export type FactId =
 	| "agent"
 	| "model"
 	| "effort"
+	| "speed"
 	| "access"
 	| "host"
 	| "folder"
@@ -140,7 +141,7 @@ export const factPlaces = defineClosed(
 			title: "The message box and its pickers",
 			match:
 				'[data-testid="thread-composer"], [data-testid="docked-composer"], form:has([data-testid="agent-picker"])',
-			facts: ["agent", "model", "effort", "access", "context"],
+			facts: ["agent", "model", "effort", "speed", "access", "context"],
 		},
 		transcript: {
 			title: "The transcript",
@@ -182,6 +183,7 @@ export const facts = defineClosed(
 		"agent",
 		"model",
 		"effort",
+		"speed",
 		"access",
 		"host",
 		"folder",
@@ -247,6 +249,7 @@ export const facts = defineClosed(
 		},
 		model: { label: "Model", home: "composer" },
 		effort: { label: "Effort", home: "composer" },
+		speed: { label: "Speed", home: "composer" },
 		access: { label: "Permission mode", home: "composer" },
 		host: { label: "Host", home: "thread.box" },
 		folder: { label: "Folder or worktree", home: "thread.box" },

@@ -34,16 +34,15 @@ import {
 } from "./composer/editor/test-helpers";
 import { sendQuote } from "./composer/quote";
 
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: (p: { model: string; level: string; lean?: boolean }) => (
+		<span data-testid="agent-control">
+			<span data-testid="model-chip">{p.model}</span>
+			{!p.lean && <span data-testid="access-chip">{p.level}</span>}
+		</span>
+	),
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: ({ model }: { model: string }) => (
-		<span data-testid="model-chip">{model}</span>
-	),
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: ({ level }: { level: string }) => (
-		<span data-testid="access-chip">{level}</span>
-	),
-	effortLevels: (h?: { checked?: { efforts?: unknown[] } }) =>
-		h?.checked?.efforts ?? [],
 	useAgentChoice: () => ({ axes: { accessLevels: {} } }),
 	defaultAccessOf: () => ({
 		level: { level: "supervised", from: "prismalens" },
@@ -237,20 +236,6 @@ describe("the one composer (#1020)", () => {
 		await render({ branch: null, blockedReason: "Claude Code is not ready" });
 		expect(q("composer-blocked")?.textContent).toBe("Claude Code is not ready");
 		expect(shell?.lastElementChild).toBe(q("composer-blocked"));
-	});
-
-	it("shows the effort control on an agent with a context window, and on one with levels", async () => {
-		await render();
-		expect(q("effort-chip")).not.toBeNull();
-		await render({
-			choice: {
-				harness: agent([{ id: "high", name: "High", default: true }]),
-				model: "sonnet",
-				effort: "high",
-				accessLevel: "supervised",
-			},
-		});
-		expect(q("effort-chip")).not.toBeNull();
 	});
 
 	it("turns Send into Stop while the agent works, and into Resume on a cut-off run", async () => {
@@ -1212,16 +1197,14 @@ describe("dropping files on the box (#1101 7, row 13)", () => {
 });
 
 describe("an empty page's quick question (#1101)", () => {
-	it("keeps the model alone in the footer: no effort or permission picker", async () => {
+	it("asks the control for the agent and model alone", async () => {
 		await render({ lean: true });
 		expect(q("model-chip")?.textContent).toBe("sonnet");
-		expect(q("effort-chip")).toBeNull();
 		expect(q("access-chip")).toBeNull();
 	});
 
-	it("keeps both pickers in an ordinary box", async () => {
+	it("asks for the whole control in an ordinary box", async () => {
 		await render();
-		expect(q("effort-chip")?.tagName).toBe("SPAN");
 		expect(q("access-chip")?.textContent).toBe("auto-edits");
 	});
 });
@@ -1270,7 +1253,6 @@ describe("a schedule's composer (#1020)", () => {
 		});
 		expect(props.onChoice).toHaveBeenCalledWith({
 			accessLevel: "auto",
-			agentMode: null,
 		});
 		expect(q("composer-hint")?.textContent).toBe("Permission: Auto");
 		const described = box.getAttribute("aria-describedby") ?? "";
@@ -1279,30 +1261,29 @@ describe("a schedule's composer (#1020)", () => {
 		);
 	});
 
-	it("Shift+Tab steps through the agent's own modes, sending a mode no level maps to as the agent's mode", async () => {
+	it("Shift+Tab cycles only the levels the agent offers, wrapping past the last", async () => {
 		const props = await render({
 			choice: {
 				harness: {
-					id: "claude-code",
-					label: "Claude Code",
+					id: "antigravity",
+					label: "Antigravity",
 					checked: {
 						outcome: "answers-acp",
 						images: true,
 						efforts: [],
 						modes: [
-							{ id: "default", name: "Manual" },
-							{ id: "plan", name: "Plan" },
+							{ id: "default", name: "default" },
+							{ id: "yolo", name: "yolo" },
 						],
 					},
 				} as unknown as HarnessStatus,
 				model: "sonnet",
 				effort: null,
-				accessLevel: "supervised",
+				accessLevel: "full-access",
 			},
 		});
-		const box = q("composer-input") as HTMLElement;
 		await act(async () => {
-			box.dispatchEvent(
+			q("composer-input")?.dispatchEvent(
 				new KeyboardEvent("keydown", {
 					key: "Tab",
 					shiftKey: true,
@@ -1311,52 +1292,10 @@ describe("a schedule's composer (#1020)", () => {
 				}),
 			);
 		});
-		expect(props.onChoice).toHaveBeenCalledWith({ agentMode: "plan" });
-		expect(q("composer-hint")?.textContent).toBe("Permission: Plan");
-	});
-
-	it("with levelModesOnly and an unmapped mode, Shift+Tab skips the unmapped mode and never sends an agentMode id", async () => {
-		const props = await render({
-			levelModesOnly: true,
-			choice: {
-				harness: {
-					id: "claude-code",
-					label: "Claude Code",
-					checked: {
-						outcome: "answers-acp",
-						images: true,
-						efforts: [],
-						modes: [
-							{ id: "default", name: "Manual" },
-							{ id: "plan", name: "Plan" },
-							{ id: "acceptEdits", name: "Accept edits" },
-						],
-					},
-				} as unknown as HarnessStatus,
-				model: "sonnet",
-				effort: null,
-				accessLevel: "supervised",
-			},
+		expect(props.onChoice).toHaveBeenCalledExactlyOnceWith({
+			accessLevel: "supervised",
 		});
-		const box = q("composer-input") as HTMLElement;
-		await act(async () => {
-			box.dispatchEvent(
-				new KeyboardEvent("keydown", {
-					key: "Tab",
-					shiftKey: true,
-					bubbles: true,
-					cancelable: true,
-				}),
-			);
-		});
-		expect(props.onChoice).toHaveBeenCalledTimes(1);
-		expect(props.onChoice).toHaveBeenCalledWith({
-			accessLevel: "auto-edits",
-			agentMode: null,
-		});
-		expect(q("composer-hint")?.textContent).toBe(
-			"Permission: Auto-accept edits",
-		);
+		expect(q("composer-hint")?.textContent).toBe("Permission: Ask always");
 	});
 });
 

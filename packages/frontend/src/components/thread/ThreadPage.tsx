@@ -45,6 +45,7 @@ import {
 	modelName,
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
+import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
 import { runFollowUpLevel } from "@/components/investigation/follow-up-level";
 import { Transcript } from "@/components/investigation/Transcript";
@@ -933,6 +934,7 @@ export function ThreadPage({ id }: { id: string }) {
 		harness?: HarnessId;
 		model?: string;
 		effort?: string | null;
+		fast?: boolean;
 		/** The next turn's permission; it stays the thread's after the send. */
 		accessLevel?: AccessLevel;
 	}>({});
@@ -946,6 +948,20 @@ export function ThreadPage({ id }: { id: string }) {
 		!!inv && run.ended && !run.resumable && inv.endReason !== "interrupted";
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
+	// Another agent starts at its own effort and speed, not at the last one's.
+	const standingEffort = nextChoice.harness ? null : (inv?.effort ?? null);
+	const nextSend = useMemo(
+		() => ({
+			...nextChoice,
+			...sentChoices(
+				switchTo ?? boxHarness,
+				nextChoice.model ?? lastModel,
+				nextChoice,
+				standingEffort,
+			),
+		}),
+		[nextChoice, switchTo, boxHarness, lastModel, standingEffort],
+	);
 	const previewing = !!switchTo && !run.isActive && !startsFresh;
 	const preview = useHandoffPreview(
 		inv?.id ?? "",
@@ -1011,7 +1027,7 @@ export function ThreadPage({ id }: { id: string }) {
 					text: env.text,
 					...(env.acceptRating ? { acceptRating: true } : {}),
 					...(env.quotes.length ? { quotes: env.quotes } : {}),
-					...nextChoice,
+					...nextSend,
 				});
 				await navigate({
 					to: "/threads/$id",
@@ -1030,7 +1046,7 @@ export function ThreadPage({ id }: { id: string }) {
 					...(retryFirst && env.attachmentsAt?.length
 						? { attachmentsAt: env.attachmentsAt }
 						: {}),
-					...nextChoice,
+					...nextSend,
 				},
 			});
 			// Refused: the pick stays, since the thread is still on its own agent.
@@ -1051,6 +1067,7 @@ export function ThreadPage({ id }: { id: string }) {
 			id,
 			sendMessage,
 			nextChoice,
+			nextSend,
 			startsFresh,
 			fork,
 			navigate,
@@ -2311,7 +2328,8 @@ ${about}`
 							effort:
 								nextChoice.effort !== undefined
 									? nextChoice.effort
-									: (inv.effort ?? null),
+									: standingEffort,
+							fast: nextChoice.fast ?? (nextChoice.harness ? null : inv.fast),
 							// What the next send runs at: on an alert's thread, the person's own level (#818).
 							accessLevel:
 								nextChoice.accessLevel ??
@@ -2340,6 +2358,7 @@ ${about}`
 								...c,
 								...(next.model !== undefined ? { model: next.model } : {}),
 								...(next.effort !== undefined ? { effort: next.effort } : {}),
+								...(typeof next.fast === "boolean" ? { fast: next.fast } : {}),
 								...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 							}));
 						}}
@@ -2347,10 +2366,11 @@ ${about}`
 						nextSession={nextLine?.line ?? null}
 						nextSessionDetail={nextLine?.detail ?? null}
 						sharedEvents={run.events}
-						levelModesOnly
 						dock={dock}
 						strip={slots.strip}
 						blockedReason={blocked ?? switchBlocked}
+						// A handoff that can't go is undone by picking another agent.
+						blockedByAgent={!blocked}
 						blockedQuiet={!!failedDock}
 						text={draft}
 						onText={onDraft}

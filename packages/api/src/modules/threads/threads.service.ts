@@ -156,6 +156,7 @@ function runChoice({
 	agentInstance,
 	model,
 	effort,
+	fast,
 	agentMode,
 }: RunChoice): RunChoice {
 	return {
@@ -164,6 +165,7 @@ function runChoice({
 		...(agentInstance ? { agentInstance } : {}),
 		...(model !== undefined ? { model } : {}),
 		...(effort !== undefined ? { effort } : {}),
+		...(fast !== undefined ? { fast } : {}),
 		...(agentMode ? { agentMode } : {}),
 	};
 }
@@ -221,6 +223,7 @@ export function threadView(row: Investigation): InvestigationView {
 		harness: row.harness,
 		model: row.model,
 		effort: row.effort,
+		fast: row.fast,
 		startedAt: row.startedAt?.toISOString() ?? null,
 		completedAt: row.completedAt?.toISOString() ?? null,
 		summary: null,

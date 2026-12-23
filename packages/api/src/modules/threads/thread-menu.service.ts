@@ -218,6 +218,7 @@ export class ThreadMenuService {
 			choice.model !== undefined ? choice.model : same ? parent.model : null;
 		const effort =
 			choice.effort !== undefined ? choice.effort : same ? parent.effort : null;
+		const fast = choice.fast ?? (same ? parent.fast : null);
 		if (
 			retryFirst &&
 			(parent.workspace || parent.kind !== "chat" || parent.status !== "failed")
@@ -248,6 +249,7 @@ export class ThreadMenuService {
 				...(harness && agentInstance ? { agentInstance } : {}),
 				...(model ? { model } : {}),
 				...(effort ? { effort } : {}),
+				...(fast !== null ? { fast } : {}),
 			},
 			{
 				parentId: id,

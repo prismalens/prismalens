@@ -82,6 +82,7 @@ import {
 	isKnownUpdate,
 	type PromptPart,
 	type ReopenPath,
+	ULTRA,
 } from "../runner/acp-client.js";
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ThreadFolder } from "./auto-review.js";
@@ -185,7 +186,12 @@ export interface RunInvestigationOptions {
 		Partial<
 			Pick<
 				HarnessDescriptor,
-				"modelVia" | "adapterPackage" | "gatewayDelivery" | "facts"
+				| "modelVia"
+				| "adapterPackage"
+				| "gatewayDelivery"
+				| "facts"
+				| "fastModeOption"
+				| "ultraOption"
 			>
 		>;
 	cwd: string;
@@ -203,6 +209,8 @@ export interface RunInvestigationOptions {
 	customModel?: boolean;
 	/** A value of the harness's `thought_level` option; set before every prompt (R4.2). */
 	effort?: string;
+	/** The agent's Fast mode on or off; absent leaves it as the agent has it. */
+	fast?: boolean;
 	/** Files that go with the brief (R4.3). */
 	attachments?: JobAttachment[];
 	/**
@@ -1911,10 +1919,32 @@ async function* sessionRun(
 			fidelity = { ...fidelity, servedModel: session.servedModel };
 		}
 		const effortId = opts.effort ? (session.effort?.id ?? null) : null;
-		const sendEffort = async (): Promise<boolean> =>
-			!opts.effort ||
-			(!!effortId &&
-				(await session.setConfigOption(effortId, opts.effort)) === opts.effort);
+		const ultra = descriptor.ultraOption;
+		// Ultra is the agent's own level where it lists one, else its option beside the row's level.
+		const viaUltra =
+			opts.effort === ULTRA && !session.effort?.values.includes(ULTRA)
+				? ultra
+				: undefined;
+		const ownEffort = viaUltra?.effort ?? opts.effort;
+		const sendEffort = async (): Promise<boolean> => {
+			if (!ownEffort) return true;
+			if (!effortId || (viaUltra && session.switchedOn(viaUltra.id) === null))
+				return false;
+			if ((await session.setConfigOption(effortId, ownEffort)) !== ownEffort)
+				return false;
+			// Any other level turns a standing Ultra off, or the level shown is not what runs.
+			if (ultra && (viaUltra || session.switchedOn(ultra.id)))
+				return session.switchOption(ultra.id, !!viaUltra);
+			return true;
+		};
+		const fastId = descriptor.fastModeOption;
+		/** Null when there is nothing to say: none asked, or standard speed on a model with no Fast. */
+		const sendFast = async (): Promise<boolean | null> => {
+			if (opts.fast === undefined) return null;
+			const now = fastId ? session.switchedOn(fastId) : null;
+			if (!fastId || now === null) return opts.fast ? false : null;
+			return now === opts.fast || session.switchOption(fastId, opts.fast);
+		};
 		if (opts.effort) {
 			const ok = await sendEffort();
 			yield adapter.sessionConfig("effort", opts.effort, ok);
@@ -1928,6 +1958,14 @@ async function* sessionRun(
 			}
 			fidelity = { ...fidelity, effort: opts.effort };
 		}
+		// A model with no Fast still answers, so the refusal is a line and never ends the run.
+		const fastTook = await sendFast();
+		if (fastTook !== null)
+			yield adapter.sessionConfig(
+				"speed",
+				opts.fast ? "fast" : "standard",
+				fastTook,
+			);
 		const seed = opts.resume?.seed;
 		const back = opts.resume?.back;
 		const got =
@@ -2176,6 +2214,8 @@ async function* sessionRun(
 			yield* recordQueued();
 			if (turns++ > 0 && opts.effort && !(await sendEffort()))
 				opts.onPolicyWarning?.(`${label} did not keep ${opts.effort} effort`);
+			if (turns > 1 && fastTook && !(await sendFast()))
+				opts.onPolicyWarning?.(`${label} did not keep its speed`);
 			// The set's instructions open the first prompt after the session opens (§3.3, `first-message`);
 			// a command keeps its turn to itself.
 			// Owed until a turn is received: a `cancelled` stop may mean the prompt never went in.
