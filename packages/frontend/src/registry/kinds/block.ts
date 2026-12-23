@@ -28,7 +28,7 @@ export type BlockSource =
 	/** Something the thread said or ran. */
 	| {
 			kind: "thread";
-			item: "transcript" | "report" | "tool_output";
+			item: "transcript" | "tool_output";
 			seq?: number;
 	  }
 	/** A log that is not the thread's own, named, such as a CI check. */

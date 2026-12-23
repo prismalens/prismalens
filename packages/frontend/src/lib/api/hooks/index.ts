@@ -19,11 +19,9 @@ export {
 export {
 	investigationKeys,
 	useCancelInvestigation,
-	useCreateInvestigation,
 	useInvestigation,
 	useInvestigationStatus,
 	useInvestigations,
-	useInvestigationsByIncident,
 	useRestartSummary,
 	useResumeInvestigation,
 } from "./use-investigations-orpc";
@@ -36,7 +34,6 @@ export {
 	useRepositories,
 	useRepository,
 	useSetRepositoryCredential,
-	useUnlinkedRepositoryCount,
 } from "./use-repositories-orpc";
 
 // Settings hooks
@@ -49,6 +46,7 @@ export {
 	useHarnesses,
 	useHarnessSettings,
 	useInvestigationReadiness,
+	useRemoveAgentInstance,
 	useResetData,
 	useUpdateHarnessSettings,
 } from "./use-settings-orpc";

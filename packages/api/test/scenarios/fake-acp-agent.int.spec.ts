@@ -28,8 +28,7 @@ async function run(
 	for await (const ev of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: {
-			alerts: [{ alertname: "BooksSlow", severity: "critical", labels: {}, annotations: {}, startsAt: null }],
-			service: { name: "books" },
+			mode: "service-check",
 		},
 		harness: "claude-code",
 		descriptor: {
@@ -70,17 +69,15 @@ describe("the fake ACP agent through the real engine", () => {
 		const { events } = await run("BooksSlow fake-session:failure");
 		const last = events.at(-1);
 		expect(last?.kind).toBe("error");
-		expect(events.some((e) => e.kind === "report")).toBe(false);
 	});
 
-	it("Given a finished session, When a follow-up reopens it, Then the answer streams with no new report", async () => {
+	it("Given a finished session, When a follow-up reopens it, Then the answer streams and the turn ends", async () => {
 		const first = await run("BooksSlow");
 		expect(first.sessionId).not.toBe("");
 		const { events } = await run("BooksSlow", {
 			sessionId: first.sessionId,
 			text: "Was anything else deployed?",
 		});
-		expect(events.some((e) => e.kind === "report")).toBe(false);
 		expect(JSON.stringify(events)).toContain("Was anything else deployed?");
 		expect(events.at(-1)?.kind).toBe("branch_done");
 	});

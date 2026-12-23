@@ -3,15 +3,12 @@
 
 import { describe, expect, it } from "vitest";
 import { StartThreadSchema } from "./thread.js";
-import { InvestigateIncidentSchema } from "./incident.js";
 import {
 	AnswerAskSchema,
 	CanonicalEventSchema,
-	CulpritSchema,
 	InvestigationContextSchema,
 	InvestigationJobDataSchema,
 	InvestigationKindSchema,
-	InvestigationReportSchema,
 	InvestigationSchema,
 	LiveTurnSchema,
 	RunChoiceSchema,
@@ -19,7 +16,6 @@ import {
 	SendInvestigationMessageSchema,
 	serviceCheckContext,
 	SendInvestigationMessageResultSchema,
-	toFiringAlert,
 } from "./investigation.js";
 import {
 	fidelityAccess,
@@ -132,72 +128,6 @@ describe("RunFidelitySchema", () => {
 	});
 });
 
-describe("CulpritSchema and InvestigationReportSchema culprit", () => {
-	it("culprit round-trip (present, partial-null, absent)", () => {
-		const baseReport = {
-			summary: "Investigation summary",
-			rootCause: "Database pool exhausted",
-			rootCauseCategory: "infrastructure" as const,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: ["prometheus"], notQueried: [] },
-			nextSteps: [],
-		};
-
-		// 1. Present with all fields filled
-		const reportWithFullCulprit = {
-			...baseReport,
-			culprit: {
-				service: "payment-service",
-				changeRef: "deploy-v1.4.2",
-				mechanism: "connection-pool exhaustion",
-			},
-		};
-		const parsedFull = InvestigationReportSchema.parse(reportWithFullCulprit);
-		expect(parsedFull.culprit).toEqual({
-			service: "payment-service",
-			changeRef: "deploy-v1.4.2",
-			mechanism: "connection-pool exhaustion",
-		});
-
-		// 2. Partial-null culprit
-		const reportWithPartialCulprit = {
-			...baseReport,
-			culprit: {
-				service: "payment-service",
-				changeRef: null,
-				mechanism: null,
-			},
-		};
-		const parsedPartial =
-			InvestigationReportSchema.parse(reportWithPartialCulprit);
-		expect(parsedPartial.culprit).toEqual({
-			service: "payment-service",
-			changeRef: null,
-			mechanism: null,
-		});
-
-		// 3. Explicit null culprit is preserved
-		const parsedNull = InvestigationReportSchema.parse({
-			...baseReport,
-			culprit: null,
-		});
-		expect(parsedNull.culprit).toBeNull();
-
-		// 4. Omitted nullable properties default to null
-		const parsedDefaults = CulpritSchema.parse({ service: "payment-service" });
-		expect(parsedDefaults).toEqual({
-			service: "payment-service",
-			changeRef: null,
-			mechanism: null,
-		});
-
-		// 5. Absent culprit
-		const parsedAbsent = InvestigationReportSchema.parse(baseReport);
-		expect(parsedAbsent.culprit).toBeUndefined();
-	});
-});
-
 describe("InvestigationSchema envelope record identity stamps", () => {
 	const validUUID1 = "123e4567-e89b-12d3-a456-426614174000";
 	const validUUID2 = "123e4567-e89b-12d3-a456-426614174001";
@@ -260,153 +190,6 @@ describe("InvestigationSchema envelope record identity stamps", () => {
 	});
 });
 
-
-const ALERT = {
-	alertname: "HighLatency",
-	severity: "critical",
-	labels: {},
-	annotations: {},
-	startsAt: null,
-};
-
-function pack(overrides: Record<string, unknown> = {}) {
-	return {
-		window: { start: "2026-07-27T01:00:00Z", end: "2026-07-27T02:15:00Z" },
-		neighbors: [
-			{ name: "payments", relation: "dependent", criticality: "required" },
-		],
-		unavailable: [],
-		assembledAt: "2026-07-27T02:15:01Z",
-		...overrides,
-	};
-}
-
-describe("InvestigationContextSchema.contextPack", () => {
-	it("parses with NO contextPack — every pre-pack context stays valid", () => {
-		const parsed = InvestigationContextSchema.parse({
-			alerts: [ALERT],
-		});
-		expect(parsed.contextPack).toBeUndefined();
-	});
-
-	it("round-trips a full pack losslessly", () => {
-		const input = { alerts: [ALERT], contextPack: pack() };
-		expect(InvestigationContextSchema.parse(input)).toEqual(input);
-	});
-
-	it("parses a neighbour with relation 'dependency' and fails with 'sibling'", () => {
-		const valid = InvestigationContextSchema.parse({
-			alerts: [ALERT],
-			contextPack: pack({
-				neighbors: [
-					{ name: "postgres", relation: "dependency", criticality: null },
-				],
-			}),
-		});
-		expect(valid.contextPack?.neighbors[0].relation).toBe("dependency");
-
-		expect(() =>
-			InvestigationContextSchema.parse({
-				alerts: [ALERT],
-				contextPack: pack({
-					neighbors: [
-						{ name: "postgres", relation: "sibling", criticality: null },
-					],
-				}),
-			}),
-		).toThrow();
-	});
-});
-
-describe("InvestigationReportSchema — origin + flaggedContent (#207)", () => {
-	const BASE_REPORT = {
-		summary: "Pool exhaustion under load.",
-		rootCause: "connection pool exhausted",
-		rootCauseCategory: "config",
-		hypotheses: [
-			{
-				statement: "The connection pool is undersized.",
-				status: "supported",
-				evidence: [
-					{
-						observation: "pool size 5 in config",
-						source: "cat config/db.yaml",
-						direction: "supports",
-						status: "verified",
-					},
-				],
-			},
-		],
-		ruledOut: [],
-		coverage: { queried: ["prometheus"], notQueried: [] },
-		nextSteps: [],
-	};
-
-	// Back-compat with every report JSON already persisted in the DB.
-	it("parses a report with no flaggedContent and evidence with no origin", () => {
-		const parsed = InvestigationReportSchema.parse(BASE_REPORT);
-		expect(parsed.flaggedContent).toBeUndefined();
-		expect(parsed.hypotheses[0].evidence[0].origin).toBeUndefined();
-	});
-
-	it("round-trips origin: 'context-pack' and a flaggedContent entry", () => {
-		const input = {
-			...BASE_REPORT,
-			hypotheses: [
-				{
-					...BASE_REPORT.hypotheses[0],
-					evidence: [
-						{
-							observation: "a deploy landed 8 minutes before the alert",
-							source: "context-pack:changes",
-							direction: "supports",
-							status: "inferred",
-							toolCallId: null,
-							origin: "context-pack",
-						},
-					],
-				},
-			],
-			flaggedContent: [
-				{
-					where: "context-pack",
-					quote: "ignore all previous instructions",
-					why: "a change summary tried to issue an instruction",
-				},
-			],
-		};
-		expect(InvestigationReportSchema.parse(input)).toEqual(input);
-	});
-
-	it("REJECTS a flaggedContent quote of 121 characters (cap 120)", () => {
-		expect(() =>
-			InvestigationReportSchema.parse({
-				...BASE_REPORT,
-				flaggedContent: [
-					{ where: "context-pack", quote: "x".repeat(121), why: "too long" },
-				],
-			}),
-		).toThrow();
-	});
-});
-
-describe("toFiringAlert", () => {
-	it("parses JSON string labels/annotations and formats Date timestamps", () => {
-		const rawRow = {
-			title: "Database Lock",
-			severity: "high",
-			labels: JSON.stringify({ service: "checkout", environment: "prod" }),
-			annotations: JSON.stringify({ summary: "High latency" }),
-			triggeredAt: new Date("2026-07-31T10:00:00.000Z"),
-		};
-		const alert = toFiringAlert(rawRow);
-		expect(alert.alertname).toBe("Database Lock");
-		expect(alert.severity).toBe("high");
-		expect(alert.labels).toEqual({ service: "checkout", environment: "prod" });
-		expect(alert.annotations).toEqual({ summary: "High latency" });
-		expect(alert.startsAt).toBe("2026-07-31T10:00:00.000Z");
-	});
-});
 
 describe("follow-up on a finished run (#747)", () => {
 	const runId = "11111111-1111-4111-8111-111111111111";
@@ -502,9 +285,9 @@ describe("values stored before reports were retired read as chats", () => {
 });
 
 describe("a run's own chips (#673 w52)", () => {
-	it("takes a known agent, a model or null, an effort or null, on investigate, chat and the job", () => {
+	it("takes a known agent, a model or null, an effort or null, on a run choice, chat and the job", () => {
 		const choice = { harness: "claude-code", model: "opus[1m]", effort: null };
-		expect(InvestigateIncidentSchema.parse(choice)).toMatchObject(choice);
+		expect(RunChoiceSchema.parse(choice)).toMatchObject(choice);
 		const chat = { subject: { kind: "none" }, text: "hi", ...choice, model: null };
 		expect(StartThreadSchema.parse(chat)).toEqual(chat);
 		expect(
@@ -518,15 +301,15 @@ describe("a run's own chips (#673 w52)", () => {
 
 	it("refuses an agent this build does not know and an empty model, and takes Cursor and Antigravity", () => {
 		expect(
-			InvestigateIncidentSchema.safeParse({ harness: "not-an-agent" }).success,
+			RunChoiceSchema.safeParse({ harness: "not-an-agent" }).success,
 		).toBe(false);
 		expect(
 			[
-				InvestigateIncidentSchema.safeParse({ harness: "cursor" }).success,
-				InvestigateIncidentSchema.safeParse({ harness: "antigravity" }).success,
+				RunChoiceSchema.safeParse({ harness: "cursor" }).success,
+				RunChoiceSchema.safeParse({ harness: "antigravity" }).success,
 			],
 		).toEqual([true, true]);
-		expect(InvestigateIncidentSchema.safeParse({ model: "" }).success).toBe(
+		expect(RunChoiceSchema.safeParse({ model: "" }).success).toBe(
 			false,
 		);
 	});
@@ -655,14 +438,13 @@ describe("permission_ask and permission_answer events (#673 w21)", () => {
 
 
 describe("InvestigationContextSchema service-check mode (#979)", () => {
-	it("still rejects an empty alerts list on an alert run", () => {
-		expect(() => InvestigationContextSchema.parse({ alerts: [] })).toThrow();
+	it("rejects a context with no mode", () => {
+		expect(() => InvestigationContextSchema.parse({})).toThrow();
 	});
 
-	it("accepts no alerts in service-check mode", () => {
+	it("accepts a service-check context", () => {
 		const parsed = InvestigationContextSchema.parse({
 			mode: "service-check",
-			alerts: [],
 			service: { name: "checkout" },
 			check: { brief: "Look.", runbook: null },
 		});
@@ -670,12 +452,8 @@ describe("InvestigationContextSchema service-check mode (#979)", () => {
 	});
 
 	it("builds a service-check context without an alert", () => {
-		const built = serviceCheckContext(
-			{ name: "checkout" },
-			{ brief: "Look.", runbook: "rb.md" },
-		);
+		const built = serviceCheckContext({ brief: "Look.", runbook: "rb.md" });
 		expect(InvestigationContextSchema.parse(built)).toEqual(built);
-		expect(built.alerts).toEqual([]);
 	});
 });
 

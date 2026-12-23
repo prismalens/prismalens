@@ -312,7 +312,6 @@ export class Citations {
 					id: true,
 					title: true,
 					status: true,
-					incidentId: true,
 					scheduleId: true,
 					pullRequests: {
 						select: {

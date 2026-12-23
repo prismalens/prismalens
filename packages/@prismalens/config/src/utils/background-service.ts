@@ -3,24 +3,29 @@
 
 /**
  * Where `pl service install` puts the background service (#732): a systemd user
- * unit on Linux, a launchd agent on macOS. Read here so `pl up`, `pl upgrade`,
+ * unit on Linux, a launchd agent on macOS, a scheduled task on Windows. Read here so `pl up`, `pl upgrade`,
  * `pl doctor` and Settings can tell whether a service owns a workspace.
  */
 
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { posix, resolve } from "node:path";
+import { posix, resolve, win32 } from "node:path";
+import {
+	parseWindowsUnit,
+	type WindowsServiceUnit,
+} from "./windows-service.js";
 
 export const SYSTEMD_UNIT_NAME = "prismalens.service";
 export const LAUNCHD_LABEL = "io.prismalens.server";
 
-export type ServiceManagerKind = "systemd" | "launchd";
+export type ServiceManagerKind = "systemd" | "launchd" | "schtasks";
 
 export function serviceManagerKind(
 	platform: NodeJS.Platform = process.platform,
 ): ServiceManagerKind | null {
 	if (platform === "linux") return "systemd";
 	if (platform === "darwin") return "launchd";
+	if (platform === "win32") return "schtasks";
 	return null;
 }
 
@@ -45,6 +50,12 @@ export function serviceUnitPath(
 				"Library",
 				"LaunchAgents",
 				`${LAUNCHD_LABEL}.plist`,
+			);
+		case "schtasks":
+			return win32.join(
+				env.LOCALAPPDATA || win32.join(home, "AppData", "Local"),
+				"prismalens-service",
+				"service.json",
 			);
 		default:
 			return null;
@@ -71,10 +82,24 @@ export function installedService(
 	return parseServiceUnit(readFileSync(unitPath, "utf8"), unitPath);
 }
 
+/** The service file behind an installed Windows task; null for any other unit. */
+export function readWindowsUnit(unitPath: string): WindowsServiceUnit | null {
+	if (!existsSync(unitPath)) return null;
+	return parseWindowsUnit(readFileSync(unitPath, "utf8"));
+}
+
 export function parseServiceUnit(
 	contents: string,
 	unitPath: string,
 ): InstalledService | null {
+	const task = parseWindowsUnit(contents);
+	if (task)
+		return {
+			unitPath,
+			workspace: task.workspace,
+			port: task.port,
+			...(task.host ? { host: task.host } : {}),
+		};
 	const workspace =
 		/^Environment="?PRISMALENS_HOME=([^"\n]*)"?$/m
 			.exec(contents)?.[1]

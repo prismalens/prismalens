@@ -44,31 +44,22 @@ import {
 	AttachmentRefSchema,
 	type BorrowedCheckout,
 	type CanonicalEvent,
-	correlatedAlertsContext,
+	type CheckoutSkipped,
 	FIRST_MESSAGE_LOST,
-	type FiringAlert,
-	type IncidentContext,
 	type InvestigationContext,
 	type InvestigationJobData,
 	InvestigationJobDataSchema,
-	type InvestigationReport,
 	isWorkflowLive,
 	type RunComparison,
 	type RunWorkspace,
 	type RunWorkspaceRepo,
 	RunWorkspaceSchema,
-	ServiceInvestigationMetadataSchema,
 	type ThreadSubjectKind,
 	type TurnOutcome,
 	threadChatContext,
-	toFiringAlert,
 	type WorkflowStatus,
 } from "@prismalens/contracts";
-import type {
-	ContextPack,
-	HostStop,
-	RunUsage,
-} from "@prismalens/contracts/schemas";
+import type { HostStop, RunUsage } from "@prismalens/contracts/schemas";
 import {
 	heldSharedRevision,
 	UNATTENDED_TURN_DEFAULT_MINUTES,
@@ -103,6 +94,8 @@ import type { AgentRuntime } from "../../core/harness/harness.service.js";
 import { displayNameFor } from "../../core/harness/repo-source.service.js";
 import {
 	bindRun,
+	borrowedPaths,
+	releaseWorktree,
 	releaseWorktreesIn,
 	runWorktreeDir,
 	type SweepOptions,
@@ -156,9 +149,15 @@ import {
 	type RestartFacts,
 	type WorkspaceState,
 } from "./restart-recovery.js";
+import { forgetRoots, noteRoot } from "./root-progress.js";
 import { isShutdown } from "./run-abort.js";
-import type { IncidentRepo, RunPorts, RunSubject } from "./run-ports.js";
+import type { RunPorts, RunRepo } from "./run-ports.js";
 import { TurnSecretFiles } from "./secret-files.js";
+import {
+	goneReason,
+	missingWorktrees,
+	unreachableReason,
+} from "./worktree-gone.js";
 
 const logger = new Logger({ context: "InvestigationProcessor" });
 
@@ -187,88 +186,26 @@ async function within<T>(
 	}
 }
 
-/** A pre-run read that never fails the run: `fallback` when it throws or is late. */
-async function assembled<T>(
-	what: string,
-	work: () => Promise<T>,
-	fallback: T,
-	ms = ASSEMBLY_MS,
-): Promise<T> {
-	try {
-		const got = await within(ms, Promise.resolve().then(work));
-		if (got !== LATE) return got;
-		logger.warn(
-			`${what} did not load in ${ms / 1000} s; the run goes on without it`,
-		);
-	} catch (e) {
-		logger.warn(`Could not load ${what}; the run goes on without it`, e);
-	}
-	return fallback;
-}
-
-/** A service check names its service in the values it was admitted with; an incident run in its incident (#979). */
-/** A project thread takes the global workspace policy, never a same-named service's (#1020). */
-function policyService(
-	data: InvestigationJobData,
-	name: string | undefined,
-): string | null {
-	return onProject(data) ? null : (name ?? null);
-}
-
-/** A project's thread or a project's schedule: its repo names no service (#1020). */
-function onProject(data: InvestigationJobData): boolean {
-	return (
-		data.thread?.subject === "project" ||
-		(!!data.scheduled && data.scheduled.subject === "project")
-	);
-}
-
-function serviceIdOf(
-	incident: Record<string, unknown> | null,
-	data?: InvestigationJobData,
-): string | undefined {
-	if (data?.scheduled && !data.incidentId)
-		return data.scheduled.serviceId ?? undefined;
-	if (data?.thread && !data.incidentId)
-		return data.thread.serviceId ?? undefined;
-	return typeof incident?.serviceId === "string"
-		? incident.serviceId
-		: undefined;
-}
-
-/** A thread with no incident: its subject picks the PrismaLens tools it is offered (#1020). */
 /** What a run is about, for its gateway tools (#1020). */
 function toolScope(data: InvestigationJobData, agent?: string): HarnessScope {
 	// A schedule with no code gets what a no-subject thread gets (#1020).
-	const subject: ThreadSubjectKind | undefined = data.incidentId
-		? "incident"
-		: data.scheduled
-			? data.scheduled.subject === "none"
-				? "none"
-				: "schedule"
-			: data.thread?.subject;
+	const subject: ThreadSubjectKind | undefined = data.scheduled
+		? data.scheduled.subject === "none"
+			? "none"
+			: "schedule"
+		: data.thread?.subject;
 	return {
 		subject,
-		// An alert's or schedule's run nobody waits on has no one to ask (#1024 spec B).
+		// A schedule's run nobody waits on has no one to ask (#1024 spec B).
 		attended: !(data.unattended || data.scheduled) || !!data.waitForAsks,
 		dock: ASK_DOCK.shipped,
 		...(agent ? { agent } : {}),
 	};
 }
 
-/** What the pre-run reads are keyed by: the incident, else the service a check is about (#979). */
-function subjectOf(data: InvestigationJobData): RunSubject | null {
-	if (data.incidentId) return data.incidentId;
-	if (data.thread?.serviceId) return { serviceId: data.thread.serviceId };
-	return data.scheduled?.serviceId
-		? { serviceId: data.scheduled.serviceId }
-		: null;
-}
-
 export interface InvestigationResult {
 	success: boolean;
 	investigationId: string;
-	incidentId: string | null;
 	findings: { rootCause?: string; summary?: string };
 	error?: string;
 	errorType?: string;
@@ -340,11 +277,13 @@ export default async function runInvestigationJob(
 			context: {
 				job_id: job.id,
 				investigation_id: unvalidated?.threadId,
-				incident_id: unvalidated?.incidentId,
 			},
 		},
 	);
 }
+
+const RETIRED_ALERT_RUN =
+	"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.";
 
 async function runJobInternal(
 	job: JobContext,
@@ -353,6 +292,17 @@ async function runJobInternal(
 	ports: RunPorts,
 ): Promise<InvestigationResult> {
 	const unvalidated = rawPayload as Partial<InvestigationJobData> | undefined;
+	// A job an alert queued before the upgrade ends with a reason, not a validation dump (#1526).
+	if (
+		(unvalidated as { startedBy?: unknown } | undefined)?.startedBy === "alert"
+	) {
+		if (unvalidated?.threadId)
+			await ports.updateStatus(unvalidated.threadId, {
+				status: "failed",
+				error: RETIRED_ALERT_RUN,
+			});
+		throw new Error(RETIRED_ALERT_RUN);
+	}
 	if (unvalidated?.resume) return runFollowUp(rawPayload, io, ports);
 	const files = new TurnSecretFiles();
 	let releaseProgram: (() => void) | undefined;
@@ -361,7 +311,6 @@ async function runJobInternal(
 		logger.info(`Processing job ${job.id} for investigation ${data.threadId}`);
 		enrichContext({
 			context: {
-				alert_count: data.alerts?.length ?? 0,
 				priority: data.priority,
 			},
 		});
@@ -419,14 +368,11 @@ async function runJobInternal(
 			runtime,
 			secrets,
 			data.unattended || (data.thread?.byAgent && data.startedBy !== "person")
-				? "alert"
+				? "schedule"
 				: startedByOf(data),
 		);
 		// Off the run's path: a slow or failing title never delays it (#1101).
-		const alert = data.alerts?.[0];
-		const firstText =
-			data.chat?.text ??
-			(alert ? (alert.annotations.summary ?? alert.alertname) : undefined);
+		const firstText = data.chat?.text;
 		if (job.attempts <= 1 && !data.toolFree && firstText)
 			ports.nameThread?.(data.threadId, selection.harness, firstText);
 		// The run's own chip, else Settings and the agent's default as resolved (#673 w21).
@@ -441,27 +387,9 @@ async function runJobInternal(
 			`harness: ${selection.harness} (${selection.auto ? "auto" : `pinned by ${selection.pinnedBy ?? "env"}`}), model: ${model ?? "harness default"} (${modelSource ?? "unknown"})`,
 		);
 
-		const subject = subjectOf(data);
-		const incident = data.incidentId
-			? await assembled(
-					"the incident",
-					() => ports.getIncident(data.incidentId as string),
-					null,
-				)
-			: null;
-		const contextPack = subject
-			? await assembled(
-					"the context pack",
-					() => ports.contextPack(subject),
-					null,
-				)
-			: null;
-		const context = await assembleInvestigationContext(
-			incident,
-			data,
-			contextPack,
-		);
+		const context = assembleInvestigationContext(data);
 		const checkout = await resolveWorkspace(data, ports, io.signal);
+		openWorktrees(data.threadId, checkout);
 		const workspace = {
 			...checkout,
 			toolsServer: newGatewayServerName(),
@@ -471,14 +399,13 @@ async function runJobInternal(
 					? []
 					: await comparisonsFor(checkout.repos, io.signal),
 		};
-		await recordWorkspace(data, workspace, ports);
 		// A rerun of a first job (#1334 L3) finds its first attempt's events: it counts on past them.
 		const afterSetup =
-			(await logBorrowed(
+			(await logAllBorrowed(
 				data.threadId,
 				io,
 				ports,
-				workspace.borrowed,
+				workspace,
 				await logWorkspaceSetup(data.threadId, io, ports),
 			)) ?? (await ports.lastEventSeq(data.threadId)) + 1;
 		const multi = workspaceContext(workspace);
@@ -493,7 +420,6 @@ async function runJobInternal(
 		};
 		const store = createPrismaInvestigationStore(ports, {
 			investigationId: data.threadId,
-			incidentId: data.incidentId,
 			runId,
 			harness: selection.harness,
 			agentInstance: instance,
@@ -638,7 +564,6 @@ async function runJobInternal(
 		const errorMessage = error instanceof Error ? error.message : String(error);
 		logger.error(`Job failed: ${errorMessage}`, error);
 		const investigationId = unvalidated?.threadId;
-		const incidentId = unvalidated?.incidentId;
 		if (investigationId) {
 			let failure = errorMessage;
 			if (parsed.success && parsed.data.chat) {
@@ -692,16 +617,6 @@ async function runJobInternal(
 					});
 					if (owned?.errorType === "cancelled") return owned;
 				}
-				if (applied && incidentId) {
-					await ports.createTimelineEntry({
-						incidentId,
-						type: "investigation_completed",
-						title: "Chat error",
-						description: errorMessage,
-						source: "ai_worker",
-						metadata: { investigationId, error: errorMessage },
-					});
-				}
 			} catch (e) {
 				logger.error("Failed to update failure status", e);
 			}
@@ -717,7 +632,16 @@ async function runJobInternal(
 			activeTurns.delete(unvalidated.threadId);
 			ports.gateway?.revoke(unvalidated.threadId);
 			// A run PrismaLens's own exit cut off keeps its workspace and pid for auto-resume (#981).
-			await settleRun(ports, unvalidated.threadId, isShutdown(io.signal));
+			const gone = await settleRun(
+				ports,
+				unvalidated.threadId,
+				isShutdown(io.signal),
+			);
+			forgetRoots(unvalidated.threadId);
+			if (gone)
+				await ports
+					.worktreeGone?.(unvalidated.threadId, gone)
+					.catch((e) => logger.warn("Could not record the missing folder", e));
 		}
 	}
 }
@@ -844,21 +768,6 @@ function contextOf(raw: string | null | undefined): number | undefined {
 	}
 }
 
-/** Read as stored, not re-validated: a report an older schema wrote still hands off its hypotheses. */
-function storedReport(
-	raw: string | null | undefined,
-): InvestigationReport | null {
-	if (!raw) return null;
-	try {
-		const parsed: unknown = JSON.parse(raw);
-		return parsed && typeof parsed === "object"
-			? (parsed as InvestigationReport)
-			: null;
-	} catch {
-		return null;
-	}
-}
-
 /** Only a session the harness can load again is worth keeping (#747). */
 function keepSession(
 	ports: RunPorts,
@@ -875,7 +784,7 @@ function keepSession(
 /**
  * A message on a finished run: the same harness session loaded again in the
  * first run's workspace, rebuilt at the same path and commits (#747). An Ask
- * never touches the report, the incident or deliveries; how it ends is
+ * never touches the report or deliveries; how it ends is
  * settled by {@link followUpEnd}. A `continue` on a reportless investigation
  * is the run again (R4.4): its store writes the end as a run's would.
  */
@@ -895,6 +804,7 @@ async function runFollowUp(
 	let delivered: () => boolean = () => false;
 	let end: { outcome: TurnOutcome; sentence: string | null };
 	let preserveRecovery = false;
+	let goneNow: string | null = null;
 	let seqStart = 0;
 	try {
 		seqStart = (await ports.lastEventSeq(id)) + 1;
@@ -952,7 +862,7 @@ async function runFollowUp(
 		const row = HARNESS_REGISTRY[harness];
 		if (!handoff && !reopens(row))
 			throw new Error(
-				`${row.label} can't reopen a finished session, so a new run starts from the report.`,
+				`${row.label} can't reopen a finished session, so a new session starts from the thread's record.`,
 			);
 		const consent = ratingConsent(data);
 		releaseProgram = useAgentProgram(harness);
@@ -962,14 +872,14 @@ async function runFollowUp(
 			...(consent ? ([consent] as const) : []),
 		);
 		const secrets = await secretOptions(ports, id, runtime, files);
-		// A follow-up is a person's message; an alert run, or any run a restart recovers, is its starter's.
+		// A follow-up is a person's message; an unattended run, or any run a restart recovers, is its starter's.
 		refuseByTerms(
 			harness,
 			runtime,
 			secrets,
 			// A wake is refused even on a person's thread: the vendor's terms ask for a person (#1549).
 			resume.wakeId || data.unattended
-				? "alert"
+				? "schedule"
 				: resume.restart || said.origin.kind !== "person"
 					? startedByOf(data)
 					: "person",
@@ -981,20 +891,7 @@ async function runFollowUp(
 		const existed = new Map(
 			recorded.repos.map((r) => [r.dir, existsSync(r.dir)]),
 		);
-		const incident = data.incidentId
-			? await assembled(
-					"the incident",
-					() => ports.getIncident(data.incidentId as string),
-					null,
-				)
-			: null;
-		// The recorded service name goes stale on a rename; the id does not.
-		const serviceId =
-			data.thread?.subject === "project" ? null : serviceIdOf(incident, data);
 		await bindRun(id, {
-			incidentId: data.incidentId,
-			serviceName: policyService(data, recorded.repos[0]?.services[0]),
-			...(serviceId !== undefined ? { serviceId } : {}),
 			recorded: recorded.cwd,
 			project: data.thread?.name ?? null,
 			projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
@@ -1006,6 +903,24 @@ async function runFollowUp(
 		)
 			? newer
 			: null;
+		// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
+		const { gone, unreachable } = await missingWorktrees(
+			recorded,
+			(await ports.keptWorktrees?.(id)) ?? [],
+		);
+		if (unreachable.length) {
+			const reason = unreachableReason(unreachable);
+			// A recovery that cannot reach its folder is still waiting for it.
+			throw resume.recreate
+				? new HostStopError("folder_gone", reason)
+				: new Error(reason);
+		}
+		// Only the ones the person was shown are theirs to make again.
+		const unasked = gone.filter(
+			(g) => !resume.recreate?.some((r) => r.dir === g.dir),
+		);
+		if (unasked.length)
+			throw new HostStopError("folder_gone", goneReason(unasked));
 		const workspace = {
 			...(await rebuildWorkspace(
 				recorded,
@@ -1017,14 +932,16 @@ async function runFollowUp(
 				recorded.layout === "in_place"
 					? (data.thread?.repos.find((r) => !r.plain)?.url ?? null)
 					: (data.thread?.repos.find((r) => r.plain)?.url ?? null),
+				resume.recreate,
 			)),
 			// Every run, an older one's follow-up too, serves as `prismalens` now (#1101).
 			toolsServer: newGatewayServerName(),
 			...(recorded.compare ? { compare: recorded.compare } : {}),
 		};
+		openWorktrees(id, workspace);
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
-		const context = await assembleInvestigationContext(incident, data);
+		const context = assembleInvestigationContext(data);
 		const multi = workspaceContext(workspace);
 		if (multi) context.workspace = multi;
 
@@ -1032,7 +949,6 @@ async function runFollowUp(
 		mkdirSync(dataRunDirFor(id), { recursive: true });
 		const base = createPrismaInvestigationStore(ports, {
 			investigationId: id,
-			incidentId: data.incidentId,
 			runId: id,
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
 			resume: { note: workspace.note },
@@ -1142,12 +1058,10 @@ async function runFollowUp(
 			: resume.fresh
 				? buildFreshSummary({
 						events: await ports.events(id),
-						report: storedReport(inv.report),
 						from: own ? HARNESS_REGISTRY[own].label : null,
 					})
 				: buildHandoff({
 						events: await ports.events(id),
-						report: storedReport(inv.report),
 						accessLevel: inheritedLevel(runLevel),
 						from: own ? HARNESS_REGISTRY[own].label : null,
 						afterRestart: !!resume.afterRestart,
@@ -1155,7 +1069,6 @@ async function runFollowUp(
 		if (seed) writeHandoffTranscript(workspace, seed.transcript);
 		const missed = sessionId
 			? await missedSince(entry, sessionId, harness, own, ports, id, {
-					report: storedReport(inv.report),
 					accessLevel: inheritedLevel(runLevel),
 					afterRestart: !!resume.afterRestart,
 				})
@@ -1193,7 +1106,7 @@ async function runFollowUp(
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
 				...(accessLevel ? { accessLevel } : {}),
-				// A recovered alert-started run is still nobody's to answer (#818, #981).
+				// A recovered unattended run is still nobody's to answer (#818, #981).
 				...(data.unattended ? { unattended: true } : {}),
 				onSpawn: (pid) => keepReceipt(runDir, pid),
 				...runOptionsOf(runtime, data),
@@ -1274,7 +1187,6 @@ async function runFollowUp(
 								fresh: async () => {
 									const fresh = buildHandoff({
 										events: await ports.events(id),
-										report: storedReport(inv.report),
 										accessLevel: inheritedLevel(runLevel),
 										from: row.label,
 										afterRestart: !!resume.afterRestart,
@@ -1304,7 +1216,6 @@ async function runFollowUp(
 								fresh: async () => {
 									const fresh = buildHandoff({
 										events: await ports.events(id),
-										report: storedReport(inv.report),
 										accessLevel: inheritedLevel(runLevel),
 										from: returning ? (missed?.from ?? null) : row.label,
 										afterRestart: !!resume.afterRestart,
@@ -1468,6 +1379,8 @@ async function runFollowUp(
 	} catch (error: unknown) {
 		preserveRecovery =
 			!!resume.restart && error instanceof AgentProgramChangingError;
+		if (error instanceof HostStopError && error.host === "folder_gone")
+			goneNow = error.message;
 		const message = io.signal.aborted
 			? "investigation cancelled"
 			: error instanceof Error
@@ -1484,7 +1397,9 @@ async function runFollowUp(
 		releaseProgram?.();
 		activeTurns.delete(id);
 		ports.gateway?.revoke(id);
-		await settleRun(ports, id, isShutdown(io.signal) || preserveRecovery);
+		goneNow =
+			(await settleRun(ports, id, isShutdown(io.signal) || preserveRecovery)) ??
+			goneNow;
 	}
 	// PrismaLens is closing: no end is written, so boot reads this turn as interrupted (#981).
 	if (isShutdown(io.signal)) return interruptedResult(data);
@@ -1523,16 +1438,6 @@ async function runFollowUp(
 				logger.error("Failed to settle the follow-up", e);
 			}
 		}
-		if (applied && to.timeline)
-			await ports
-				.createTimelineEntry({
-					incidentId: data.incidentId,
-					type: "investigation_completed",
-					...to.timeline,
-					source: "ai_worker",
-					metadata: { investigationId: id },
-				})
-				.catch((e) => logger.warn("Failed to record the follow-up's end", e));
 		return applied;
 	};
 	const refused = !(await settle(end.outcome, end.sentence));
@@ -1543,6 +1448,10 @@ async function runFollowUp(
 				own: end.outcome === "error" ? end.sentence : null,
 			})
 		: null;
+	if (goneNow)
+		await ports
+			.worktreeGone?.(id, goneNow)
+			.catch((e) => logger.warn("Could not record the missing folder", e));
 	if (owned) return owned;
 	if (end.outcome === "stopped") return cancelledResult(data);
 	if (end.outcome === "error")
@@ -1570,7 +1479,6 @@ export function followUpEnd(
 		error: string | null;
 		lastTurnOutcome: TurnOutcome;
 	};
-	timeline: { title: string; description: string } | null;
 } {
 	const kept = {
 		status: restore.status,
@@ -1578,7 +1486,7 @@ export function followUpEnd(
 		error: restore.error,
 		lastTurnOutcome: outcome,
 	};
-	if (!ran) return { row: kept, timeline: null };
+	if (!ran) return { row: kept };
 	const said = sentence ?? "The agent stopped without saying why.";
 	if (outcome === "answered")
 		return {
@@ -1587,10 +1495,6 @@ export function followUpEnd(
 				completedAt: now,
 				error: null,
 				lastTurnOutcome: outcome,
-			},
-			timeline: {
-				title: "Chat ended",
-				description: "The agent answered; the conversation holds it.",
 			},
 		};
 	if (outcome === "stopped")
@@ -1601,10 +1505,6 @@ export function followUpEnd(
 				error: "Chat stopped",
 				lastTurnOutcome: outcome,
 			},
-			timeline: {
-				title: "Chat stopped",
-				description: "You stopped the agent before it answered.",
-			},
 		};
 	return {
 		row: {
@@ -1613,7 +1513,6 @@ export function followUpEnd(
 			error: said,
 			lastTurnOutcome: outcome,
 		},
-		timeline: { title: "Chat error", description: said },
 	};
 }
 
@@ -1684,7 +1583,7 @@ function refuseByTerms(
 	if (gate) throw new Error(gate.refuse);
 }
 
-/** How long an alert's or a schedule's turn may run, or null for a person's thread (#1334). */
+/** How long a schedule's turn may run, or null for a person's thread (#1334). */
 export function turnLimitMsOf(
 	data: InvestigationJobData,
 	runtime: Pick<AgentRuntime, "unattendedTurnLimitMs">,
@@ -1697,7 +1596,7 @@ export function turnLimitMsOf(
 
 /**
  * A person's thread has no turn clock and its asks wait until answered or
- * stopped; nobody can Stop an alert's or a schedule's turn, so it keeps one.
+ * stopped; nobody can Stop a schedule's turn, so it keeps one.
  */
 function turnLimitsOf(
 	data: InvestigationJobData,
@@ -1726,7 +1625,7 @@ function ratingConsent(data: InvestigationJobData) {
 export function startedByOf(data: InvestigationJobData): StartedBy {
 	return (
 		data.startedBy ??
-		(data.scheduled ? "schedule" : data.unattended ? "alert" : "person")
+		(data.scheduled || data.unattended ? "schedule" : "person")
 	);
 }
 
@@ -1736,7 +1635,7 @@ function runOptionsOf(runtime: AgentRuntime, data: InvestigationJobData) {
 	const github = githubFor(startedBy, runtime.unattendedGithub === true);
 	return {
 		env: runtime.env,
-		// R41: an alert's or a schedule's run gets no GitHub token unless the host allows it (#1020).
+		// R41: a schedule's run gets no GitHub token unless the host allows it (#1020).
 		policy: {
 			...policy,
 			github,
@@ -1785,7 +1684,7 @@ async function missedSince(
 	own: HarnessId | undefined,
 	ports: RunPorts,
 	id: string,
-	input: Pick<HandoffInput, "report" | "accessLevel" | "afterRestart">,
+	input: Pick<HandoffInput, "accessLevel" | "afterRestart">,
 ): Promise<{
 	from: string | null;
 	delta?: NonNullable<
@@ -2022,6 +1921,8 @@ export async function logBorrowed(
 	ports: RunPorts,
 	borrowed: BorrowedCheckout | undefined,
 	after: number | null,
+	/** Tells several checkouts' records apart. */
+	key = "",
 ): Promise<number | null> {
 	if (!borrowed) return after;
 	let seq = after;
@@ -2037,7 +1938,7 @@ export async function logBorrowed(
 			ts: clock.date().toISOString(),
 			result: {
 				name: "workspace_borrowed",
-				toolCallId: "workspace-borrowed",
+				toolCallId: `workspace-borrowed${key}`,
 				source: `Working in your checkout ${borrowed.path}`,
 				ok: true,
 				error: null,
@@ -2058,6 +1959,29 @@ export async function logBorrowed(
 			`Did not start: PrismaLens could not record the state of your checkout ${borrowed.path} (${messageOf(e)}). Nothing in it was changed.`,
 		);
 	}
+	return seq;
+}
+
+/** One record per borrowed checkout, in the thread's order. */
+async function logAllBorrowed(
+	runId: string,
+	io: JobIo,
+	ports: RunPorts,
+	ws: RunWorkspace,
+	after: number | null,
+): Promise<number | null> {
+	const several = ws.repos.filter((r) => r.borrowed);
+	if (!several.length) return logBorrowed(runId, io, ports, ws.borrowed, after);
+	let seq = after;
+	for (const r of several)
+		seq = await logBorrowed(
+			runId,
+			io,
+			ports,
+			r.borrowed,
+			seq,
+			`-${r.memberId}`,
+		);
 	return seq;
 }
 
@@ -2202,18 +2126,24 @@ function toRunWorkspace({ note: _note, ...ws }: Workspace): RunWorkspace {
 	return ws;
 }
 
-/** The prompt lists each repo only when there are several (#747). */
+const severalRoots = (ws: RunWorkspace) =>
+	ws.layout === "multi" || (ws.layout === "in_place" && ws.repos.length > 1);
+
+/** The prompt lists each repo only when there are several (#747), and any that was not opened. */
 function workspaceContext(
 	ws: RunWorkspace,
 ): InvestigationContext["workspace"] | undefined {
-	if (ws.layout !== "multi") return undefined;
+	const skipped = ws.skipped ?? [];
+	if (!severalRoots(ws) && !skipped.length) return undefined;
 	return {
-		repos: ws.repos.map((r) => ({
-			path: r.dir,
-			services: r.services,
-			subPath: r.subPath,
-			head: r.head,
-		})),
+		repos: severalRoots(ws)
+			? ws.repos.map((r) => ({
+					path: r.dir,
+					subPath: r.subPath,
+					head: r.head,
+				}))
+			: [],
+		...(skipped.length ? { skipped } : {}),
 	};
 }
 
@@ -2225,31 +2155,25 @@ function rootsOf(
 	ws: RunWorkspace,
 ): { cwd: string; additional: string[] } | undefined {
 	const [primary, ...rest] = ws.repos;
-	if (ws.layout !== "multi" || !primary) return undefined;
+	if (!severalRoots(ws) || !primary) return undefined;
 	return {
 		cwd: inside(primary.dir, primary.subPath),
 		additional: rest.map((r) => r.dir),
 	};
 }
 
-/** One entry per `(sourceKind, url)`, with every service that links it; the first sub-path wins. */
-function dedupeRepos(repos: IncidentRepo[]): {
-	repo: IncidentRepo;
-	services: string[];
-}[] {
-	const byKey = new Map<string, { repo: IncidentRepo; services: string[] }>();
+/** One entry per `(sourceKind, url)`; the first sub-path wins. */
+function dedupeRepos(repos: RunRepo[]): { repo: RunRepo }[] {
+	const byKey = new Map<string, { repo: RunRepo }>();
 	for (const repo of repos) {
 		const key = `${repo.sourceKind}\0${repo.url}`;
-		const seen = byKey.get(key);
-		if (!seen) byKey.set(key, { repo, services: [repo.serviceName] });
-		else if (!seen.services.includes(repo.serviceName))
-			seen.services.push(repo.serviceName);
+		if (!byKey.has(key)) byKey.set(key, { repo });
 	}
 	return [...byKey.values()];
 }
 
 /** The folder a repo gets under `repos/`: the last segment of its display name, unique, never dot-led (`repos/.gemini` would be the cwd's own agent config). */
-function folderNames(repos: IncidentRepo[]): string[] {
+function folderNames(repos: RunRepo[]): string[] {
 	const used = new Set<string>();
 	return repos.map((repo) => {
 		const base =
@@ -2343,7 +2267,7 @@ export class HostStopError extends Error {
 }
 
 /**
- * Fresh snapshots of the incident's repos: one repo is the workspace
+ * Fresh snapshots of the run's repos: one repo is the workspace
  * `<location>/pl-<run>` (#918), of its folder or of a URL's mirror (#925); several go under
  * `<location>/pl-<run>/<name>/` (#747). A repo not checked out in the budget is skipped
  * and named; with none, the run goes on (#848).
@@ -2354,32 +2278,26 @@ export async function resolveWorkspace(
 	signal?: AbortSignal,
 ): Promise<Workspace> {
 	const runDir = runDirFor(data.threadId);
-	let listed: IncidentRepo[] = [];
-	let unlisted: string | null = null;
+	let listed: RunRepo[] = [];
 	if (data.scheduled) {
 		// The repositories the schedule was admitted with, never the service's live bindings (#979, OBJ-003).
 		listed = data.scheduled.repos;
 	} else if (data.thread) {
 		listed = data.thread.repos;
-	} else if (data.incidentId) {
-		try {
-			const got = await within(
-				ASSEMBLY_MS,
-				ports.incidentRepos(data.incidentId),
-			);
-			if (got === LATE) {
-				unlisted = `the repository list did not load in ${ASSEMBLY_MS / 1000} s`;
-				logger.warn(`Ran without code: ${unlisted}`);
-			} else listed = got;
-		} catch (e) {
-			logger.warn("Could not list the incident's repos", e);
-		}
 	}
 	const runId = data.threadId;
-	// A project has no service: its display name never selects a service's policy (#1020).
-	const deduped = dedupeRepos(listed).map((r) =>
-		onProject(data) ? { ...r, services: [] } : r,
-	);
+	const roots = listed.flatMap((r) => (r.root ? [{ ...r, root: r.root }] : []));
+	if (roots.length)
+		return personStarted(data) && roots.every((r) => r.root.checkout)
+			? borrowedRoots(runId, roots, data.thread?.skipped ?? [], ports)
+			: openRoots(
+					data,
+					roots,
+					(data.scheduled ?? data.thread)?.skipped ?? [],
+					ports,
+					signal,
+				);
+	const deduped = dedupeRepos(listed);
 	// A plain folder, or a checkout a person chose (#1024), runs in place only in a thread a person started on its project (#1020).
 	const personal = personStarted(data);
 	const inPlace = personal ? deduped.find((r) => r.repo.plain) : undefined;
@@ -2407,21 +2325,17 @@ export async function resolveWorkspace(
 	if (repos.length === 0)
 		return unmappedWorkspace(
 			runDir,
-			unlisted
-				? `Ran without code: ${unlisted}.`
-				: guarded.length
-					? `Ran without code: ${guarded.map((k) => `${whereFrom(k.repo)} (${k.reason})`).join("; ")}.`
-					: data.thread
-						? "Ran without code: this thread has no project linked."
-						: data.scheduled?.subject === "none"
-							? "Ran without code: this schedule has no project."
-							: data.scheduled
-								? "Ran UNMAPPED: this service has no repository linked. Set the Repository field on the service to a folder path or git URL; findings below cannot describe its code."
-								: "Ran UNMAPPED: this incident's service has no repository linked. Set the Repository field on the service to a folder path or git URL; findings below cannot describe the code that alerted.",
+			guarded.length
+				? `Ran without code: ${guarded.map((k) => `${whereFrom(k.repo)} (${k.reason})`).join("; ")}.`
+				: data.thread
+					? "Ran without code: this thread has no project linked."
+					: data.scheduled?.subject === "none"
+						? "Ran without code: this schedule has no project."
+						: data.scheduled
+							? "Ran without code: this schedule has no repository."
+							: "Ran without code: this run has no repository.",
 		);
 	await bindRun(runId, {
-		incidentId: data.incidentId,
-		serviceName: policyService(data, repos[0]?.services[0]),
 		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
 		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
 	});
@@ -2456,7 +2370,7 @@ export async function resolveWorkspace(
 	const taken: RunWorkspaceRepo[] = [];
 	const skipped: Skip[] = [];
 	for (const [i, outcome] of outcomes.entries()) {
-		const { repo, services } = repos[i] as (typeof repos)[number];
+		const { repo } = repos[i] as (typeof repos)[number];
 		if (!outcome.ok) {
 			if (printed[i])
 				noteSetup(runId, names[i] as string, {
@@ -2485,7 +2399,6 @@ export async function resolveWorkspace(
 			head: snap.head,
 			branch: snap.branch,
 			...(snap.from ? { from: snap.from } : {}),
-			services,
 			credential,
 		});
 		logger.info(`Checked out ${whereFrom(repo)} with ${credential.label}`);
@@ -2547,6 +2460,224 @@ export async function resolveWorkspace(
 	};
 }
 
+type RootRepo = RunRepo & { root: NonNullable<RunRepo["root"]> };
+
+/** Repositories one after another in the log's and the person's words. */
+const rootList = (repos: readonly RunWorkspaceRepo[]) =>
+	repos
+		.map(
+			(r) =>
+				`${r.name} at ${r.branch ? `${r.branch} ` : ""}${r.head.slice(0, 7)}`,
+		)
+		.join(", ");
+
+const leftOut = (skipped: readonly CheckoutSkipped[]) =>
+	skipped.length
+		? ` Not opened: ${skipped.map((s) => `${s.repo} (${s.reason})`).join("; ")}.`
+		: "";
+
+/** One repository stops the start: none is left half open, and the thread says which and why. */
+async function rootStopped(
+	ports: RunPorts,
+	threadId: string,
+	root: RootRepo["root"],
+	reason: string,
+): Promise<HostStopError> {
+	noteRoot(threadId, root.memberId, "failed");
+	await ports
+		.rootFailed?.(threadId, { memberId: root.memberId, reason })
+		.catch((e) => logger.warn("Could not record the failed repository", e));
+	return DISK_FULL.test(reason)
+		? new HostStopError(
+				"disk_full",
+				`No disk space left to open ${root.name}. Free some space, then send the message again.`,
+			)
+		: new HostStopError("repo_failed", `Couldn't open ${root.name}: ${reason}`);
+}
+
+/**
+ * The project's chosen repositories, each in its own worktree at its place in the thread's folder.
+ * All of them open or the thread does not start: a new worktree with no change in it is removed
+ * again, and an agent never works beside a repository that silently isn't there.
+ */
+async function openRoots(
+	data: InvestigationJobData,
+	repos: RootRepo[],
+	skipped: CheckoutSkipped[],
+	ports: RunPorts,
+	signal?: AbortSignal,
+): Promise<Workspace> {
+	const runId = data.threadId;
+	await ports.rootFailed?.(runId, null);
+	await bindRun(runId, {
+		project: data.thread?.name ?? data.scheduled?.projectName ?? null,
+		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
+	});
+	const top = runWorktreeDir(runId);
+	for (const { root } of repos) noteRoot(runId, root.memberId, "waiting");
+	const made: { dir: string; lock?: string }[] = [];
+	const printed: string[] = repos.map(() => "");
+	const stop = new AbortController();
+	let failed: { root: RootRepo["root"]; reason: string } | null = null;
+	const cancel = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+	const undo = (dir: string, lock?: string) =>
+		releaseWorktree(dir, lock, "if-clean").catch((e) =>
+			logger.warn(`Could not release ${dir} after a start that failed`, e),
+		);
+	const open = async (i: number, own: AbortSignal) => {
+		const repo = repos[i] as RootRepo;
+		noteRoot(runId, repo.root.memberId, "opening");
+		try {
+			const at = repo.at ? await commitOf(repo.url, repo.at) : undefined;
+			const got = await ports.snapshotWith(
+				{
+					sourceKind: repo.sourceKind,
+					url: repo.url,
+					connectionId: repo.connectionId,
+					defaultBranch: repo.defaultBranch,
+				},
+				join(top, ...repo.root.destination.split("/")),
+				own,
+				at,
+				runId,
+				(chunk) => {
+					printed[i] = (printed[i] + chunk).slice(-SETUP_OUTPUT_TAIL);
+				},
+			);
+			if (own.aborted) return got;
+			made.push({
+				dir: got.snap.path,
+				...(got.snap.lock ? { lock: got.snap.lock } : {}),
+			});
+			inCheckout(runId, got.snap.path, repo.subPath);
+			noteRoot(runId, repo.root.memberId, "open");
+			return got;
+		} catch (e) {
+			if (!own.aborted && !failed) {
+				failed = { root: repo.root, reason: messageOf(e) };
+				stop.abort(new Error("another repository could not be opened"));
+			}
+			throw e;
+		}
+	};
+	let outcomes: Awaited<ReturnType<typeof checkoutAll<Opened>>>;
+	try {
+		outcomes = await checkoutAll(repos.length, open, cancel, ({ snap }) => {
+			void undo(snap.path, snap.lock);
+		});
+	} catch (e) {
+		for (const m of made) await undo(m.dir, m.lock);
+		if (signal?.aborted || !failed) throw e;
+		const { root, reason } = failed as {
+			root: RootRepo["root"];
+			reason: string;
+		};
+		throw await rootStopped(ports, runId, root, reason);
+	}
+	const taken: RunWorkspaceRepo[] = [];
+	for (const [i, outcome] of outcomes.entries()) {
+		const repo = repos[i] as RootRepo;
+		const { root } = repo;
+		if (!outcome.ok) {
+			if (printed[i])
+				noteSetup(runId, root.name, {
+					status: "aborted",
+					exitCode: null,
+					output: printed[i] as string,
+				});
+			for (const m of made) await undo(m.dir, m.lock);
+			throw await rootStopped(ports, runId, root, outcome.reason);
+		}
+		const { snap, credential } = outcome.value;
+		if (snap.setup) noteSetup(runId, root.name, snap.setup);
+		taken.push({
+			name: root.name,
+			dir: snap.path,
+			sourceKind: repo.sourceKind,
+			url: repo.url,
+			subPath: repo.subPath,
+			connectionId: repo.connectionId,
+			head: snap.head,
+			branch: snap.branch,
+			...(snap.from ? { from: snap.from } : {}),
+			credential,
+			memberId: root.memberId,
+		});
+	}
+	return {
+		layout: "multi",
+		cwd: top,
+		repos: taken,
+		...(skipped.length ? { skipped } : {}),
+		note: `Working in new worktrees: ${rootList(taken)}. Uncommitted changes are not included.${leftOut(skipped)}`,
+	};
+}
+
+type Opened = Awaited<ReturnType<RunPorts["snapshotWith"]>>;
+
+/** A branch or tag as the commit it names now, so every later rebuild starts at the same one. */
+async function commitOf(repo: string, ref: string): Promise<string> {
+	if (/^[0-9a-f]{40,64}$/i.test(ref)) return ref;
+	const commit = await gitIn(repo, [
+		"rev-parse",
+		"--verify",
+		"--quiet",
+		`${ref}^{commit}`,
+	]).catch((e: unknown) => {
+		// Exit 1 is git's quiet "no such ref"; anything else is a repository it could not read.
+		if ((e as { code?: unknown }).code === 1) return null;
+		throw e;
+	});
+	if (!commit?.trim()) throw new Error(`it has no branch or commit ${ref}`);
+	return commit.trim();
+}
+
+/** The person's own checkouts, each as it stands: nothing is set up, copied or reset in them. */
+async function borrowedRoots(
+	runId: string,
+	repos: RootRepo[],
+	skipped: CheckoutSkipped[],
+	ports: RunPorts,
+): Promise<Workspace> {
+	await ports.rootFailed?.(runId, null);
+	const taken: RunWorkspaceRepo[] = [];
+	for (const repo of repos) {
+		const path = repo.root.checkout as string;
+		noteRoot(runId, repo.root.memberId, "opening");
+		try {
+			const now = await checkoutRoot(repo.url);
+			if (!now || !sameCheckout(now, path))
+				throw new Error("it is gone or is now somewhere else");
+			const borrowed = await checkoutState(path);
+			onDisk(path, inside(path, repo.subPath), repo.subPath ?? ".");
+			taken.push({
+				name: repo.root.name,
+				dir: path,
+				sourceKind: "folder",
+				url: repo.url,
+				subPath: repo.subPath,
+				connectionId: null,
+				head: borrowed.head,
+				branch: borrowed.branch ?? null,
+				memberId: repo.root.memberId,
+				borrowed,
+			});
+		} catch (e) {
+			throw await rootStopped(ports, runId, repo.root, messageOf(e));
+		}
+		noteRoot(runId, repo.root.memberId, "open");
+	}
+	const first = taken[0] as RunWorkspaceRepo;
+	return {
+		layout: "in_place",
+		cwd: inside(first.dir, first.subPath),
+		repos: taken,
+		...(first.borrowed ? { borrowed: first.borrowed } : {}),
+		...(skipped.length ? { skipped } : {}),
+		note: `Working in your checkouts: ${rootList(taken)}. PrismaLens cannot undo changes made there.${leftOut(skipped)}`,
+	};
+}
+
 /**
  * A follow-up reopens in the same checkout (#1024): no workspace is rebuilt, and one that
  * is gone or now resolves elsewhere is refused, never replaced.
@@ -2555,6 +2686,20 @@ async function reopenCheckout(
 	ws: RunWorkspace,
 	folder?: string | null,
 ): Promise<Workspace> {
+	const several = ws.repos.filter((r) => r.borrowed);
+	if (several.length) {
+		for (const r of several) {
+			const now = await checkoutRoot(r.url);
+			if (!now || !sameCheckout(now, r.dir))
+				throw new Error(checkoutGoneReason(r.dir));
+		}
+		const first = several[0] as RunWorkspaceRepo;
+		onDisk(first.dir, ws.cwd, relative(first.dir, ws.cwd));
+		return {
+			...ws,
+			note: `Continuing in your checkouts: ${rootList(several)}. PrismaLens cannot undo changes made there.`,
+		};
+	}
 	const root = ws.borrowed?.path;
 	const now = folder ? await checkoutRoot(folder) : null;
 	if (!root || !now || !sameCheckout(now, root))
@@ -2587,17 +2732,16 @@ function ownedBy(runId: string): (path: string) => void {
 }
 
 interface Skip {
-	repo: IncidentRepo;
+	repo: RunRepo;
 	reason: string;
 }
 
-/** A thread a person started on its project; never an incident's, a schedule's or an unattended run (#1020, #1024). */
+/** A thread a person started on its project; never a schedule's or an unattended run (#1020, #1024). */
 export function personStarted(data: InvestigationJobData): boolean {
 	return (
 		data.thread?.subject === "project" &&
 		!data.thread.byAgent &&
 		!data.scheduled &&
-		!data.incidentId &&
 		!data.unattended &&
 		(data.startedBy === undefined || data.startedBy === "person")
 	);
@@ -2610,7 +2754,7 @@ export function personStarted(data: InvestigationJobData): boolean {
 async function borrowedWorkspace(
 	runDir: string,
 	root: string,
-	repo: IncidentRepo,
+	repo: RunRepo,
 ): Promise<Workspace> {
 	let now: string | null;
 	try {
@@ -2651,7 +2795,6 @@ async function borrowedWorkspace(
 				connectionId: null,
 				head: borrowed.head,
 				branch: borrowed.branch ?? null,
-				services: [],
 			},
 		],
 		borrowed,
@@ -2785,6 +2928,8 @@ function releaseLate({
 	);
 }
 
+const BRANCH_IN_USE = /already (checked out|used by worktree)/i;
+
 function messageOf(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }
@@ -2802,6 +2947,9 @@ export async function rebuildWorkspace(
 	signal?: AbortSignal,
 	handoff = false,
 	folder?: string | null,
+	recreate: NonNullable<
+		NonNullable<InvestigationJobData["resume"]>["recreate"]
+	> = [],
 ): Promise<Workspace> {
 	if (ws.layout === "folder") {
 		// Only the project's plain folder as it stands now; Start git there ends in-place runs.
@@ -2824,24 +2972,44 @@ export async function rebuildWorkspace(
 		owned(repo.dir);
 		if (!/^[0-9a-f]{7,64}$/i.test(repo.head))
 			throw new Error(`Recorded commit is not a commit id: ${repo.head}`);
-		const { snap, credential } = await untilAborted(
-			ports.snapshotWith(
-				{
-					sourceKind: repo.sourceKind,
-					url: repo.url,
-					connectionId: repo.connectionId,
-				},
-				repo.dir,
+		const asked = recreate.find((r) => r.dir === repo.dir);
+		const again = asked ?? repo.recovered;
+		const take = (branch?: string) =>
+			untilAborted(
+				ports.snapshotWith(
+					{
+						sourceKind: repo.sourceKind,
+						url: repo.url,
+						connectionId: repo.connectionId,
+						...(branch ? { branch } : {}),
+					},
+					repo.dir,
+					bounded,
+					again?.head ?? repo.head,
+					investigationId,
+				),
 				bounded,
-				repo.head,
-				investigationId,
-			),
-			bounded,
-			releaseLate,
+				releaseLate,
+			);
+		const { snap, credential } = await take(again?.branch ?? undefined).catch(
+			(e) => {
+				// The branch moved on to another checkout: its commit is still the work to continue from.
+				if (
+					again?.branch &&
+					!bounded.aborted &&
+					BRANCH_IN_USE.test(messageOf(e))
+				)
+					return take();
+				throw e;
+			},
 		);
 		if (snap.setup) noteSetup(investigationId, repo.name, snap.setup);
 		inCheckout(investigationId, repo.dir, repo.subPath);
-		repos.push({ ...repo, credential });
+		repos.push({
+			...repo,
+			credential,
+			...(asked ? { recovered: { head: snap.head, branch: snap.branch } } : {}),
+		});
 	}
 	const runDir = runDirFor(investigationId);
 	if (ws.layout === "unmapped") unmappedDir(runDir);
@@ -2865,64 +3033,17 @@ export async function rebuildWorkspace(
 	};
 }
 
-async function recordWorkspace(
-	data: InvestigationJobData,
-	ws: Workspace,
-	ports: RunPorts,
-): Promise<void> {
-	const only = ws.repos[0];
-	try {
-		await ports.createTimelineEntry({
-			incidentId: data.incidentId,
-			type: "investigation_started",
-			title:
-				ws.layout === "multi"
-					? "Investigating the service's repositories"
-					: ws.layout === "single"
-						? "Investigating the service's repository"
-						: "No repository linked: the agent read no code",
-			description: ws.note,
-			source: "ai_worker",
-			metadata: {
-				investigationId: data.threadId,
-				cwd: ws.cwd,
-				mapped: ws.layout !== "unmapped",
-				...(ws.layout === "single" && only
-					? { repo: only.url, head: only.head }
-					: {}),
-				repos: ws.repos.map((r) => ({
-					name: r.name,
-					url: r.url,
-					head: r.head,
-				})),
-			},
-		});
-	} catch (e) {
-		logger.error("Failed to record the investigation workspace", e);
-	}
-}
-
 /** A stop ends the row cancelled, in the thread's own words (#673 w59). */
 async function persistCancelled(
 	data: InvestigationJobData,
 	ports: RunPorts,
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<boolean> {
-	const applied = await ports.updateStatus(data.threadId, {
+	return ports.updateStatus(data.threadId, {
 		status: "cancelled",
 		error: "Chat stopped",
 		...(lastTurnOutcome ? { lastTurnOutcome } : {}),
 	});
-	if (!applied) return false;
-	await ports.createTimelineEntry({
-		incidentId: data.incidentId,
-		type: "investigation_completed",
-		title: "Chat stopped",
-		description: "You stopped the agent before it answered.",
-		source: "ai_worker",
-		metadata: { investigationId: data.threadId },
-	});
-	return true;
 }
 
 /** A run whose end the row refused, with no Stop asked for, ends failed (#673 w59). */
@@ -2932,136 +3053,33 @@ async function persistRejected(
 	why: string,
 	lastTurnOutcome?: TurnOutcome,
 ): Promise<void> {
-	const applied = await ports.updateStatus(data.threadId, {
+	await ports.updateStatus(data.threadId, {
 		status: "failed",
 		error: why,
 		...(lastTurnOutcome ? { lastTurnOutcome } : {}),
 	});
-	if (!applied) return;
-	await ports.createTimelineEntry({
-		incidentId: data.incidentId,
-		type: "investigation_completed",
-		title: "Chat error",
-		description: why,
-		source: "ai_worker",
-		metadata: { investigationId: data.threadId, error: why },
-	});
 }
 
-async function assembleInvestigationContext(
-	incident: Record<string, unknown> | null,
+function assembleInvestigationContext(
 	data: InvestigationJobData,
-	contextPack: ContextPack | null = null,
-): Promise<InvestigationContext> {
-	if (data.thread && !data.incidentId) {
-		// A coding chat: never an alert made up from nothing (#1020, OBJ-003).
+): InvestigationContext {
+	if (data.thread) {
+		// A coding chat: never a subject made up from nothing (#1020, OBJ-003).
 		const name = data.thread.name ?? undefined;
 		const place = data.thread.place ?? undefined;
-		return threadChatContext(
-			{
-				subject: data.thread.subject,
-				...(name ? { name } : {}),
-				...(place ? { place } : {}),
-			},
-			{
-				...(data.thread.subject === "service" && name
-					? { service: { name } }
-					: {}),
-				...(contextPack ? { contextPack } : {}),
-			},
-		);
+		return threadChatContext({
+			subject: data.thread.subject,
+			...(name ? { name } : {}),
+			...(place ? { place } : {}),
+		});
 	}
-	if (data.scheduled && !data.incidentId) {
-		const subject = data.scheduled.subject ?? "service";
-		const project = data.scheduled.projectName ?? undefined;
+	if (data.scheduled) {
+		const subject = data.scheduled.subject ?? "none";
+		const name = data.scheduled.projectName ?? undefined;
 		// The saved text opens a chat about the schedule's subject (#1020).
-		const name = subject === "service" ? data.scheduled.serviceName : project;
-		return threadChatContext(
-			{ subject, ...(name ? { name } : {}) },
-			{
-				...(subject === "service" && name ? { service: { name } } : {}),
-				...(contextPack ? { contextPack } : {}),
-			},
-		);
+		return threadChatContext({ subject, ...(name ? { name } : {}) });
 	}
-	const rawAlerts = (
-		data.alerts && data.alerts.length > 0
-			? data.alerts
-			: Array.isArray(incident?.alerts) && incident.alerts.length > 0
-				? incident.alerts
-				: null
-	) as Record<string, unknown>[] | null;
-	const firingAlerts: FiringAlert[] = rawAlerts
-		? rawAlerts.map((a) => toFiringAlert(a as Record<string, unknown>))
-		: [incidentAsAlert(incident)];
-	const service = incident?.service as
-		| { name?: string; tier?: string; metadata?: unknown }
-		| null
-		| undefined;
-	const notes = serviceNotes(service?.metadata);
-	return correlatedAlertsContext(firingAlerts, {
-		incident: incident ? incidentMeta(incident) : undefined,
-		...(service?.name
-			? {
-					service: {
-						name: service.name,
-						...(service.tier ? { tier: service.tier } : {}),
-						...(notes ? { notes } : {}),
-					},
-				}
-			: {}),
-		...(contextPack ? { contextPack } : {}),
-	});
-}
-
-/** The service's `metadata.investigation.notes`, stored as JSON text or an object; null when absent or empty. */
-export function serviceNotes(metadata: unknown): string | null {
-	let value: unknown = metadata;
-	if (typeof value === "string") {
-		try {
-			value = JSON.parse(value);
-		} catch {
-			return null;
-		}
-	}
-	const parsed = ServiceInvestigationMetadataSchema.safeParse(
-		(value as { investigation?: unknown } | null)?.investigation,
-	);
-	return parsed.success ? parsed.data.notes?.trim() || null : null;
-}
-
-function toIsoString(value: unknown): string | null {
-	if (value instanceof Date) return value.toISOString();
-	if (typeof value === "string") return value;
-	return null;
-}
-
-/** Degenerate no-alerts case (hand-authored incident): the incident itself is the alert. */
-function incidentAsAlert(
-	incident: Record<string, unknown> | null,
-): FiringAlert {
-	const title = incident?.title ? String(incident.title) : "Incident";
-	return {
-		alertname: title,
-		severity: incident?.severity ? String(incident.severity) : "unknown",
-		labels: {},
-		annotations: incident?.description
-			? { description: String(incident.description) }
-			: {},
-		startsAt: toIsoString(incident?.triggeredAt),
-	};
-}
-
-function incidentMeta(incident: Record<string, unknown>): IncidentContext {
-	const startedAt = toIsoString(incident.triggeredAt);
-	return {
-		...(incident.title ? { title: String(incident.title) } : {}),
-		...(incident.description
-			? { description: String(incident.description) }
-			: {}),
-		...(incident.severity ? { severity: String(incident.severity) } : {}),
-		...(startedAt ? { startedAt } : {}),
-	};
+	return threadChatContext({ subject: "none" });
 }
 
 /** A chat ended its turn: success, and nothing to report (#673). */
@@ -3069,7 +3087,6 @@ function chatResult(data: InvestigationJobData): InvestigationResult {
 	return {
 		success: true,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 	};
 }
@@ -3081,7 +3098,6 @@ function failureResult(
 	return {
 		success: false,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 		error,
 	};
@@ -3107,11 +3123,23 @@ function keepReceipt(runDir: string, pid: number | undefined): void {
  * keep all three. A lease the release missed keeps the receipt, so `previousGone` can still prove the agent gone (#1024).
  */
 export async function settleRun(
-	ports: Pick<RunPorts, "releaseLease">,
+	ports: Partial<
+		Pick<
+			RunPorts,
+			"releaseLease" | "findInvestigation" | "keptWorktrees" | "worktreesKept"
+		>
+	>,
 	runId: string,
 	keepWorkspace: boolean,
-): Promise<void> {
-	if (keepWorkspace) return dropReceipt(runId, true);
+): Promise<string | null> {
+	if (keepWorkspace) {
+		openedWorktrees.delete(runId);
+		dropReceipt(runId, true);
+		return null;
+	}
+	// Looked at before PrismaLens's own release, which may remove one by its rule.
+	await keepWorktrees(ports, runId);
+	const gone = await deletedWorktrees(ports, runId);
 	// Not awaited: Windows' listing can take its full timeout on a loaded machine, and the turn's end waits on this.
 	void recordLeftovers(runDirFor(runId)).catch(() => {
 		recordRunWarning();
@@ -3119,6 +3147,61 @@ export async function settleRun(
 	});
 	await clearRunWorkspace(runId);
 	dropReceipt(runId, !(await freeLease(ports, runId)));
+	return gone.length ? goneReason(gone) : null;
+}
+
+/** The thread's worktrees deleted outside PrismaLens; a read that failed never holds up the settle. */
+async function deletedWorktrees(
+	ports: Partial<Pick<RunPorts, "findInvestigation" | "keptWorktrees">>,
+	runId: string,
+): Promise<RunWorkspaceRepo[]> {
+	try {
+		const ws = ports.keptWorktrees && (await recordedWorkspace(ports, runId));
+		if (!ws) return [];
+		const kept = (await ports.keptWorktrees?.(runId)) ?? [];
+		return (await missingWorktrees(ws, kept)).gone;
+	} catch (e) {
+		logger.warn("Could not look for the thread's worktrees", e);
+		return [];
+	}
+}
+
+/** The worktrees each running turn opened. */
+const openedWorktrees = new Map<string, string[]>();
+
+function openWorktrees(id: string, ws: Workspace): void {
+	if (ws.layout === "single" || ws.layout === "multi")
+		openedWorktrees.set(
+			id,
+			ws.repos.map((r) => r.dir),
+		);
+}
+
+/** Stored as the turn ends, never as it opens: a run cut off by a restart rebuilds its worktrees. */
+async function keepWorktrees(
+	ports: Partial<Pick<RunPorts, "worktreesKept">>,
+	id: string,
+): Promise<void> {
+	const dirs = openedWorktrees.get(id);
+	openedWorktrees.delete(id);
+	if (dirs)
+		await ports
+			.worktreesKept?.(id, dirs)
+			.catch((e) => logger.warn("Could not record the thread's worktrees", e));
+}
+
+async function recordedWorkspace(
+	ports: Partial<Pick<RunPorts, "findInvestigation">>,
+	runId: string,
+): Promise<RunWorkspace | null> {
+	try {
+		const row = await ports.findInvestigation?.(runId);
+		return row?.workspace
+			? (RunWorkspaceSchema.safeParse(JSON.parse(row.workspace)).data ?? null)
+			: null;
+	} catch {
+		return null;
+	}
 }
 
 /** True once the lease is gone; one retry, since a missed release blocks the checkout until boot. */
@@ -3241,12 +3324,11 @@ function restartFacts(
 
 /** PrismaLens's own exit cut the run off; nothing was written, boot settles it. */
 function interruptedResult(
-	data: Pick<InvestigationJobData, "threadId" | "incidentId">,
+	data: Pick<InvestigationJobData, "threadId">,
 ): InvestigationResult {
 	return {
 		success: false,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 		error: "PrismaLens stopped while the run was working",
 		errorType: "interrupted",
@@ -3257,7 +3339,6 @@ function cancelledResult(data: InvestigationJobData): InvestigationResult {
 	return {
 		success: false,
 		investigationId: data.threadId,
-		incidentId: data.incidentId,
 		findings: {},
 		error: "Investigation cancelled",
 		errorType: "cancelled",

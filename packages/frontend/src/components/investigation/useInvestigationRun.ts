@@ -34,11 +34,7 @@ import {
 	queuedMessages,
 } from "@/lib/investigation-events";
 import { deriveAsks } from "@/lib/run-asks";
-import {
-	overlayAsks,
-	overlayHypotheses,
-	queueEvents,
-} from "@/lib/thread-window/overlay";
+import { overlayAsks, queueEvents } from "@/lib/thread-window/overlay";
 import { useThreadWindow } from "@/lib/thread-window/use-thread-window";
 
 /** The API answered 409: the run ended before the message reached it. */
@@ -59,8 +55,7 @@ export function mergeRunEvents(
 	const seen = new Set<string>();
 	const out: CanonicalEvent[] = [];
 	for (const e of [...history, ...live]) {
-		const key =
-			e.kind === "report" ? `report:${e.seq}` : `${e.branchId}:${e.seq}`;
+		const key = `${e.branchId}:${e.seq}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(e);
@@ -400,11 +395,6 @@ export function useInvestigationRun(
 				: null,
 		[windowed, id, winState, winEvents, winDelta],
 	);
-	const hypotheses = useMemo(
-		() =>
-			windowed ? overlayHypotheses(winState?.hypotheses ?? [], winDelta) : null,
-		[windowed, winState, winDelta],
-	);
 	const stepsBefore = windowed ? win.context.stepsBefore : 0;
 	const cwd = investigation?.workspace?.cwd;
 	const steps = useShared(
@@ -439,9 +429,8 @@ export function useInvestigationRun(
 			: history.isError,
 		/** The windowed record (#1101 cat 12); null on pages that read it whole. */
 		window: windowed ? win : null,
-		/** Windowed: the open asks and hypotheses of the whole thread, not just the window. */
+		/** Windowed: the open asks of the whole thread, not just the window. */
 		openAsks,
-		hypotheses,
 		latestText,
 		lastEventAt,
 		state,

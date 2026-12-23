@@ -134,7 +134,7 @@ function excludeTransientFiles(home: string): void {
 		);
 }
 
-async function capServiceLog(home: string): Promise<number> {
+export async function capServiceLog(home: string): Promise<number> {
 	const logs = join(home, "logs");
 	if (!entry(logs)?.isDirectory()) return 0;
 	const log = join(logs, "service.log");

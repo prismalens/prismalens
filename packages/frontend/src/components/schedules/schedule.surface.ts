@@ -69,7 +69,7 @@ export const scheduleHeader = defineSurface({
 			"schedule.delete",
 		],
 	},
-	states: { default: "schedule-ticks", phone: "schedule-ticks" },
+	states: { default: "schedule-header", phone: "schedule-header" },
 	marks: ["status"],
 	data: [
 		"schedules.get",

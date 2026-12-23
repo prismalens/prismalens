@@ -420,7 +420,7 @@ export class ThreadWindowStore {
 			if (!gone.has(it.key)) continue;
 			const e = it.event;
 			context.stepsBefore += stepsOf(e);
-			if (e.kind === "report" || e.kind === "error") context.endsBefore++;
+			if (e.kind === "error") context.endsBefore++;
 			if (e.kind === "operator_message") context.operatorsBefore++;
 			if (e.kind === "agent_step" && !e.path.length && e.text.trim())
 				context.agentBefore = true;

@@ -140,6 +140,7 @@ function setupService(overrides: {
 					fullName: "prismalens/prismalens",
 					sourceKind: "folder",
 					plain: false,
+					members: [],
 					url: "/path/to/repo",
 				};
 			}),
@@ -272,6 +273,7 @@ describe("FixThreadsService: Refusals in spec order (#1176 D4)", () => {
 				fullName: "prismalens/prismalens",
 				sourceKind: "folder",
 				plain: true,
+				members: [],
 				url: "/plain/dir",
 			},
 		});
@@ -368,6 +370,7 @@ describe("FixThreadsService: Push URL, workspace method, and coverage states (#1
 				fullName: "prismalens/prismalens",
 				sourceKind: "url", // URL repository uses clone method
 				plain: false,
+				members: [],
 				url: "https://github.com/prismalens/prismalens.git",
 			},
 		});

@@ -26,7 +26,6 @@ export {
 	type Details,
 	type DetailsPr,
 	detailsRows,
-	type IncidentDetails,
 	type ThreadDetails,
 } from "./details-registry";
 export { Help } from "./Help";

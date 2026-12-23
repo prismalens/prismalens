@@ -14,7 +14,6 @@ import { fact } from "@/components/kit/fact";
 import { StartedByMark, startedByLabel } from "@/components/kit/MarkBadges";
 import { statusWord } from "@/components/kit/Status";
 import { SurfaceMore } from "@/components/kit/Surface";
-import type { IncidentCtx } from "@/components/run/incident.actions";
 import type { RowAskEntry } from "@/components/shell/RowAsk";
 import { RowProjectIcons } from "@/components/shell/RowLines";
 import { ThreadMenu } from "@/components/shell/ThreadMenu";
@@ -369,7 +368,6 @@ function row(f: Fx): ThreadRow {
 function units(): ThreadUnit[] {
 	return FX.map(row).map((t) => ({
 		section: t.section === "settled" ? "settled" : "active",
-		incident: null,
 		threads: [t],
 	}));
 }
@@ -625,15 +623,6 @@ export const listGallery: GallerySection[] = [
 		),
 	},
 	{
-		id: "incident-header-menu",
-		title: "An incident page's ⋯: details, new runs and the report's export",
-		render: () => (
-			<div className="flex justify-end" style={{ height: 520 }}>
-				<SurfaceMore id="incident.header" ctx={INCIDENT_CTX} open align="end" />
-			</div>
-		),
-	},
-	{
 		id: "thread-result-menu",
 		title: "A palette result's actions (Alt+Enter)",
 		render: () => (
@@ -645,24 +634,6 @@ export const listGallery: GallerySection[] = [
 ];
 
 const noop = () => {};
-/** A standalone, unpinned thread that can settle. */
-const INCIDENT_CTX: IncidentCtx = {
-	id: "gallery-incident",
-	toggleDetails: noop,
-	detailsLabel: "Run details",
-	newConversation: noop,
-	investigateAgain: noop,
-	exportReport: noop,
-	openMerged: noop,
-	facts: {
-		is: {
-			hasRun: true,
-			canInvestigateAgain: true,
-			hasReport: true,
-		},
-	},
-};
-
 const RESULT_CTX: ThreadCtx = {
 	rename: noop,
 	nameAgain: noop,

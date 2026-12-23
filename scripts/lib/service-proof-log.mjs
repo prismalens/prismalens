@@ -162,7 +162,7 @@ export function logProof({ work, logPath, ok }) {
 	/** An oversized log under a running service is capped by the hourly sweep, with no restart. */
 	async function forcedSweep(pid) {
 		const name = "forced hourly sweep";
-		const before = pid();
+		const before = await pid();
 		// Lets the boot sweeps finish, so the cap seen below is the tick's.
 		await sleep(10_000);
 		const seeded = seed(name);
@@ -183,7 +183,7 @@ export function logProof({ work, logPath, ok }) {
 			readFileSync(logPath, "utf8").includes(line),
 		);
 		checkCapped(name, seeded);
-		check(pid() === before, `${name}: the service restarted`);
+		check((await pid()) === before, `${name}: the service restarted`);
 	}
 
 	return {

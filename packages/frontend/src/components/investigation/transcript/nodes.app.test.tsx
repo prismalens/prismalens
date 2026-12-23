@@ -61,9 +61,7 @@ describe("appNodes transcript registry (#1024, #1101)", () => {
 		} as unknown as CanonicalEvent;
 
 		await act(async () => {
-			root.render(
-				<TranscriptNode event={event} incidentId={null} nodes={appNodes} />,
-			);
+			root.render(<TranscriptNode event={event} nodes={appNodes} />);
 		});
 
 		const el = container.querySelector('[data-testid="node-provider_retry"]');

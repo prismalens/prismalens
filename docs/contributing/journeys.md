@@ -1,6 +1,6 @@
 # Core journeys
 
-A journey exercises the public HTTP API without product imports. The manual case checks a report against its repository. The sender checks delivery and refiring. A separate chat checks restart recovery. The targets share the steps in `scripts/journeys/`:
+A journey exercises the public HTTP API without product imports. A scheduled run checks an ask answered in its thread. The sender checks delivery and refiring. A separate chat checks restart recovery. The targets share the steps in `scripts/journeys/`:
 
 | Target | Runs it |
 | --- | --- |

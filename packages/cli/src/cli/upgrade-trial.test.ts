@@ -263,6 +263,53 @@ describe("switchInstallerRuntime", () => {
 		},
 	);
 
+	// install.ps1's wrappers: relative to %~dp0 inside the data root, absolute outside it.
+	describe.each([
+		["relative to %~dp0", (version: string, name: string) => `%~dp0..\\runtime\\${version}\\bin\\${name}.cmd`],
+		[
+			"absolute",
+			(version: string, name: string) =>
+				`C:\\Users\\ada\\AppData\\Local\\prismalens\\runtime\\${version}\\bin\\${name}.cmd`,
+		],
+	])("on Windows, with wrappers %s", (_form, target) => {
+		const wrapper = (version: string, name: string) =>
+			`@echo off\r\nrem Added by the PrismaLens installer\r\n"${target(version, name)}" %*\r\n`;
+		const receipt = (version: string) => `version=${version}\r\nchannel=installer\r\n`;
+		const read = (...path: string[]) => readFileSync(join(...path), "utf8");
+
+		function installed() {
+			const data = join(ws, "data");
+			const bin = join(ws, "bin");
+			mkdirSync(join(data, "runtime", "0.6.0", "bin"), { recursive: true });
+			writeFileSync(join(data, "runtime", "0.6.0", "bin", "pl.cmd"), "");
+			mkdirSync(bin);
+			for (const name of ["pl", "prismalens"]) writeFileSync(join(bin, `${name}.cmd`), wrapper("0.6.1", name));
+			writeFileSync(join(data, "receipt"), receipt("0.6.1"));
+			return { data, bin };
+		}
+
+		it("points both .cmd wrappers and the receipt at the kept runtime", () => {
+			const { data, bin } = installed();
+			expect(switchInstallerRuntime({ dataDir: data, binDir: bin, version: "0.6.0", platform: "win32" })).toBe(null);
+			expect(read(bin, "pl.cmd")).toBe(wrapper("0.6.0", "pl"));
+			expect(read(bin, "prismalens.cmd")).toBe(wrapper("0.6.0", "prismalens"));
+			expect(read(data, "receipt")).toBe(receipt("0.6.0"));
+		});
+
+		it("says the runtime is gone and changes nothing without its pl.cmd", () => {
+			const { data, bin } = installed();
+			rmSync(join(data, "runtime", "0.6.0", "bin", "pl.cmd"));
+			// An sh wrapper beside it must not count on Windows.
+			writeFileSync(join(data, "runtime", "0.6.0", "bin", "pl"), "");
+			expect(switchInstallerRuntime({ dataDir: data, binDir: bin, version: "0.6.0", platform: "win32" })).toBe(
+				"the installer no longer keeps 0.6.0",
+			);
+			expect(read(bin, "pl.cmd")).toBe(wrapper("0.6.1", "pl"));
+			expect(read(bin, "prismalens.cmd")).toBe(wrapper("0.6.1", "prismalens"));
+			expect(read(data, "receipt")).toBe(receipt("0.6.1"));
+		});
+	});
+
 	it("says so when the previous runtime is gone", () => {
 		expect(
 			switchInstallerRuntime({ dataDir: ws, binDir: ws, version: "0.4.0" }),

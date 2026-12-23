@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import type { SettingsService } from "../../core/settings/settings.service.js";
 import { onFakeTime } from "../../../test/support/fake-time.js";
-import type { TimelineService } from "../timeline/timeline.service.js";
 import { InvestigationsService } from "./investigations.service.js";
 
 const ID = "inv-status-1";
@@ -31,7 +30,6 @@ function serviceWhere(outcomes: Array<Error | { count: number }>) {
 	};
 	const service = new InvestigationsService(
 		prisma as unknown as PrismaService,
-		{} as unknown as TimelineService,
 		{} as SettingsService,
 	);
 	return { service, updateMany, row };

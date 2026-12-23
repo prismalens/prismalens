@@ -8,12 +8,23 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `p
 
 1. **Vocabulary.** A *thread* is any conversation with an agent, whoever started it. A *trigger* is what started it: you, an alert, a webhook or a schedule. A *run* is one agent session in a thread; a *report* is what a run concludes. A *project* is code the agent works in. Never "incident" for a thread the user started; never "investigation" in copy where "run" will do.
 2. **A count comes before the name it counts**, so truncation cuts the name.
-3. **One thing calls for attention.** Needs you sits above the threads with its full count. Colour marks state, never decoration.
+3. **One thing calls for attention.** What waits for you is counted above the list and marked on its row. Colour marks state, never decoration.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
-5. **The sidebar is the thread list**, the same on every page: Search and New, then Needs you, Pinned, Threads and a folded Settled group. There is no Threads page. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
-6. **The thread page is transcript first.** A thread with a run opens on its transcript. Details live in the right panel, opened by you or an agent's `show`. Completion never moves a reader or steals focus.
+5. **The sidebar is the thread list**, the same on every page: Search and New, the count bar, then Pinned, Threads and a folded Settled group. There is no Threads page. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
+6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box; the right panel opens what you ask for. Completion never moves a reader or steals focus.
 7. **Every async surface has a loading, content and empty or failed state.**
 8. **No glow;** only floating layers are translucent.
+
+## Every surface
+
+These hold on every page, list, card, box, panel and dialog, at every width. A rule applied to one surface is checked on all.
+
+- **The shape never changes, only its values do.** Switching items or states moves, resizes and removes nothing. An absent fact keeps its place as a dim "No …", a loading one is a grey bar, and a count of zero stays, dimmed. In a list row an absent slot stays blank.
+- **Said once.** A fact appears once on a surface. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
+- **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. A total equals its shown parts, and two surfaces never disagree.
+- **A problem carries its fix** on its own row, as plain coloured words.
+- **Every way in.** An item offers the same actions on every surface, by hover, right-click, keyboard and touch. Focus never falls to the page; Back returns to the same place.
+- **Aligned, with one thing first.** Text shares its left edges, numbers their right. The eye lands first on what matters most, and nothing is cut, covered or overlapped.
 
 ## Enforced rules
 
@@ -32,15 +43,20 @@ Plugin headers cite these numbers.
 19. AA contrast, a visible focus ring, targets of 24 px, no sideways scroll at 390 px except a row marked `data-scroll-x`: design matrix with `ui-budget.json`. On touch a button draws 36 px in a 48 px tap area (`tapOverlaps`).
 20. From 768 px no window scrolls whole: not the document, not a dialog's box; a region inside scrolls (`DialogBody`). Design matrix `windowScroll`, budget 0.
 21. Only `shared/Confirm` imports the alert dialog: `one-confirm.grit`.
+22. The rows of a list share one height, whatever their state: design matrix `rowHeights`. A conversation, prose and card grids are not lists.
+23. Pointing at a row never moves, narrows or covers its title: design matrix `hoverShifts`.
+24. A state's mark has one colour on every page of a theme: design matrix `looks`.
 
 Plugins live in `biome-plugins/`. A plugin's exclusions in `biome.json` only shrink; a new one names its reason in the PR. `nursery/noTailwindRestyledComponents` keeps classes on a design-system component to layout only.
+
+Threads add [THREADS.md](THREADS.md).
 
 ## Dialogs
 
 | Need | Use |
 | :- | :- |
 | It can be undone | Do it, then a notice with Undo |
-| PrismaLens needs an answer | A card in the thread and Needs you, never a dialog |
+| PrismaLens needs an answer | A request on the thread, never a dialog |
 | It loses work, stops an agent or lowers safety | `shared/Confirm` |
 | The person fills something in | `shared/FormDialog` |
 | A quick look or pick | Popover or menu |

@@ -64,7 +64,7 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 	});
 
 	describe("chipText", () => {
-		it("chipText for ref with # kinds (pull_request, issue, thread, incident)", () => {
+		it("chipText for ref with # kinds (pull_request, issue, thread)", () => {
 			const pr: ChipAttrs = {
 				chip: "ref",
 				ref: { kind: "pull_request", id: "101", label: "101" },
@@ -77,15 +77,10 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 				chip: "ref",
 				ref: { kind: "thread", id: "th-1", label: "th-1" },
 			};
-			const incident: ChipAttrs = {
-				chip: "ref",
-				ref: { kind: "incident", id: "inc-1", label: "inc-1" },
-			};
 
 			expect(chipText(pr)).toBe("#101");
 			expect(chipText(issue)).toBe("#42");
 			expect(chipText(thread)).toBe("#th-1");
-			expect(chipText(incident)).toBe("#inc-1");
 		});
 
 		it("chipText for ref with @ kinds", () => {
@@ -93,23 +88,13 @@ describe("composer-doc schemas and utilities (#1101)", () => {
 				chip: "ref",
 				ref: { kind: "file", id: "f1", label: "main.ts" },
 			};
-			const service: ChipAttrs = {
-				chip: "ref",
-				ref: { kind: "service", id: "s1", label: "api" },
-			};
 			const project: ChipAttrs = {
 				chip: "ref",
 				ref: { kind: "project", id: "p1", label: "prismalens" },
 			};
-			const alert: ChipAttrs = {
-				chip: "ref",
-				ref: { kind: "alert", id: "a1", label: "cpu-high" },
-			};
 
 			expect(chipText(file)).toBe("@main.ts");
-			expect(chipText(service)).toBe("@api");
 			expect(chipText(project)).toBe("@prismalens");
-			expect(chipText(alert)).toBe("@cpu-high");
 		});
 
 		it("chipText for ref with a label starting with #, @, or /", () => {

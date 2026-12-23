@@ -20,12 +20,11 @@ const finished = (run?: { status: string } | null) =>
 	!!run && !["pending", "running"].includes(run.status);
 
 describe("Walk #979: scheduled checks run end to end", () => {
-	it("Given a service with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
-		const service = await pl.serviceWithRepo("books");
+	it("Given a project with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
+		const project = await pl.projectWithRepo("books");
 
 		const input: ScheduleInput = {
 			name: "Books health check",
-			serviceId: service.id,
 			runbook: null,
 			brief: "Check books API health and recent commit log",
 			recurrence: {
@@ -38,9 +37,8 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			effort: null,
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
-			repositoryId: null,
+			repositoryId: project.id,
 			accessLevel: null,
-			report: true,
 			whenAsks: "decide",
 		};
 
@@ -76,14 +74,8 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const payload = JSON.parse(job!.payload);
 		expect(payload.unattended).toBe(true);
 
-		expect(investigation.incidentId ?? null).toBeNull();
-
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
-		expect(row.incidentId).toBeNull();
 		expect(row.overlay).toBeNull();
-		expect(await prisma.incident.count()).toBe(0);
-		expect(await prisma.timelineEntry.count()).toBe(0);
-		expect(await prisma.recommendation.count({ where: { investigationId: runId } })).toBe(0);
 	}, 60_000);
 
 	it("When a second run is triggered while one is live, Then it answers 409 CONFLICT; sequential runs make distinct ticks", async () => {
@@ -129,13 +121,9 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		);
 	}, 60_000);
 
-	it("When a client calls the retired Slack delivery settings or the recommendations API, Then each route answers 404", async () => {
-		// A stored row, so a 404 means the route is gone, not that the id is unknown.
-		const { prisma } = await import("@prismalens/database");
-		const run = await prisma.investigation.create({ data: { kind: "chat", status: "completed" } });
-		const { id } = await prisma.recommendation.create({
-			data: { investigationId: run.id, title: "Retired route probe" },
-		});
+	it("When a client calls the retired Slack delivery settings or the recommendations API, Then each route answers a route-level 404", async () => {
+		// The recommendations table is gone too, so any id serves.
+		const id = "00000000-0000-4000-8000-000000000001";
 		const calls: [string, string, unknown?][] = [
 			["GET", "/settings/delivery"],
 			["PUT", "/settings/delivery", { slackWebhookUrl: null }],
@@ -146,21 +134,20 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			["POST", `/recommendations/${id}/complete`, {}],
 			["POST", `/recommendations/${id}/dismiss`, {}],
 		];
-		const statuses: Record<string, number> = {};
+		const replies: Record<string, { status: number; message: unknown }> = {};
 		for (const [method, path, body] of calls) {
 			const res = await pl.fetchAs(method, path, body);
-			await res.text();
-			statuses[`${method} ${path}`] = res.status;
+			const json = (await res.json()) as { message?: unknown };
+			replies[`${method} ${path}`] = { status: res.status, message: json.message };
 		}
-		expect(statuses).toEqual({
-			"GET /settings/delivery": 404,
-			"PUT /settings/delivery": 404,
-			"GET /recommendations": 404,
-			"GET /recommendations/stats": 404,
-			[`GET /recommendations/${id}`]: 404,
-			[`PATCH /recommendations/${id}`]: 404,
-			[`POST /recommendations/${id}/complete`]: 404,
-			[`POST /recommendations/${id}/dismiss`]: 404,
-		});
+		// A route-level 404 names the route; a resource-level one would not.
+		expect(replies).toEqual(
+			Object.fromEntries(
+				calls.map(([method, path]) => [
+					`${method} ${path}`,
+					{ status: 404, message: `Cannot ${method} /api${path}` },
+				]),
+			),
+		);
 	});
 });

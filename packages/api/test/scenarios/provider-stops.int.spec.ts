@@ -864,8 +864,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		{
 			arm: "chat",
 			start: heldChat,
-			ends: "with no report",
-			report: null,
 			skipNote: SKIP_NOTE,
 			// The fresh session's seed quotes the first message, hold key and all.
 			skipReleasedBy: (hold: string) => hold,
@@ -875,8 +873,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		{
 			arm: "scheduled chat",
 			start: heldScheduledRun,
-			ends: "with no report",
-			report: null,
 			skipNote: SKIP_NOTE,
 			// The fresh session's seed quotes the saved text, hold key and all.
 			skipReleasedBy: (hold: string) => hold,
@@ -887,7 +883,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	const ended = (r: { status: string; liveTurn: unknown }) => !["pending", "running"].includes(r.status) && r.liveTurn === null;
 
-	it.each(TURNS)("Resume of a message sent Now during a held first turn and refused (CodeRabbit r4881342749) sends the message again verbatim with no restart note, and the run ends completed $ends ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("Resume of a message sent Now during a held first turn and refused (CodeRabbit r4881342749) sends the message again verbatim with no restart note, and the run ends completed ($arm)", async ({ start }) => {
 		const { id } = await start("resume");
 		const b = `PL-POISON-B-report-${Date.now()}`;
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: b, mode: "now" } });
@@ -906,10 +902,9 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(sent[1]).not.toContain("PrismaLens is sending it again");
 		expect(sent[1]).toBe(first);
 		expect(done).toMatchObject({ status: "completed", cutTurnId: null, error: null });
-		expect(done.report).toEqual(report);
 	}, 90_000);
 
-	it.each(TURNS)("skip: true on a message refused during a held first turn sends the skip note once and completes $ends, and the row shows no refusal text once no cut exists ($arm)", async ({ start, report, skipNote, skipReleasedBy }) => {
+	it.each(TURNS)("skip: true on a message refused during a held first turn sends the skip note once and completes, and the row shows no refusal text once no cut exists ($arm)", async ({ start, skipNote, skipReleasedBy }) => {
 		const { id, hold } = await start("skip");
 		const b = `PL-POISON-B-skip-${Date.now()}`;
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: b, mode: "now" } });
@@ -937,14 +932,12 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(promptsWith(b)).toHaveLength(1);
 		expect(seen.filter((r) => r.cutTurnId === null && /refused/i.test(r.error ?? ""))).toEqual([]);
 		expect(done).toMatchObject({ status: "completed", error: null });
-		expect(done.report).toEqual(report);
 	}, 90_000);
 
-	it.each(TURNS)("an ordinary message after a provider cut on a thread whose first turn completed $ends settles with error null ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("an ordinary message after a provider cut on a thread whose first turn completed settles with error null ($arm)", async ({ start }) => {
 		const { id, hold } = await start("after-first");
 		releaseRun(hold, pl.fakeState);
 		const first = await eventually(() => row(id), (r) => r.status === "completed" && r.liveTurn === null, "the first turn to complete", 40_000);
-		expect(first.report).toEqual(report);
 		const b = `PL-POISON-after-first-${Date.now()}`;
 		await pl.api(`${threadPath(id)}/messages`, { method: "POST", body: { text: b } });
 		const cut = await eventually(() => row(id), (r) => settled(r), "the follow-up to be refused", 30_000);
@@ -957,7 +950,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(done).toMatchObject({ status: "completed", cutTurnId: null, cutCause: null, error: null });
 	}, 120_000);
 
-	it.each(TURNS)("a follow-up sent while the first turn's job is still running returns 202 resumed, reaches the agent once on the same job and ends completed $ends ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("a follow-up sent while the first turn's job is still running returns 202 resumed, reaches the agent once on the same job and ends completed ($arm)", async ({ start }) => {
 		const { id, hold } = await start("job-finishing");
 		const prisma = await pl.prisma();
 		const jobRow = () => prisma.job.findUniqueOrThrow({ where: { investigationId: id } });
@@ -1020,7 +1013,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 			);
 			expect(done.job.id).toBe(old.id);
 			expect(done.run).toMatchObject({ status: "completed", liveTurn: null, cutTurnId: null, cutCause: null, error: null });
-			expect(done.run.report).toEqual(report);
 			expect(promptsWith(followUp).filter((p) => !p.startsWith("You name threads."))).toHaveLength(1);
 		} finally {
 			release();
@@ -1634,7 +1626,7 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 
 	// ----- r9: CodeRabbit r4881997285 and r4882022172 -----
 
-	it.each(TURNS)("Resume of a message queued during the first turn and refused (CodeRabbit r4881997285) sends it again verbatim with no note, and the run ends completed $ends ($arm)", async ({ start, report }) => {
+	it.each(TURNS)("Resume of a message queued during the first turn and refused (CodeRabbit r4881997285) sends it again verbatim with no note, and the run ends completed ($arm)", async ({ start }) => {
 		const { id, hold } = await start("resume-queued");
 		const b = `PL-POISON-B-queued-${Date.now()}`;
 		await send(id, { text: b, mode: "queue" });
@@ -1653,7 +1645,6 @@ describe("L3-03: provider-refused turn resume or skip (#1334)", () => {
 		expect(sent[1]).not.toContain("PrismaLens is sending it again");
 		expect(sent[1]).toBe(first);
 		expect(done).toMatchObject({ status: "completed", cutTurnId: null, error: null });
-		expect(done.report).toEqual(report);
 	}, 120_000);
 
 	it("Resume of a later prompt queued while the first turn was held, with an image and a reference (CodeRabbit r4882022172), sends the image and the reference's composed text again", async () => {

@@ -47,7 +47,6 @@ export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
 			brief:
 				"Summarize what changed since yesterday: incidents, alerts, deploys and open pull requests. Lead with anything that needs me.",
 			when: { preset: "weekdays", time: "09:00", days: [1, 2, 3, 4, 5] },
-			report: false,
 		}),
 	},
 	{
@@ -60,7 +59,6 @@ export const SCHEDULE_TEMPLATES: ScheduleTemplate[] = [
 			subject,
 			brief: `Re-check the pull request ${prUrl ?? "(paste its link here)"}: its checks, open review threads and merge state. Say what blocks the merge and the next command.`,
 			when: { preset: "hours", everyHours: 1 },
-			report: false,
 		}),
 	},
 ];
@@ -140,7 +138,6 @@ export function AddScheduleFromThread({
 				subject,
 				brief: `Follow up on the thread "${title ?? "untitled"}": check whether what it found still holds, and say what changed since.`,
 				when: { preset: "daily", time: "09:00" },
-				report: false,
 			};
 	return (
 		<>

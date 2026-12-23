@@ -69,6 +69,13 @@ describe("supervisor", () => {
 			});
 		});
 
+		it("spawns on the stored port rather than start a service that was stopped and disabled", () => {
+			expect(planLaunch({ ...base, service, ownsWorkspace: true, serviceDisabled: true })).toEqual({
+				kind: "spawn",
+				target: { protocol: "http", host: "127.0.0.1", port: 6473 },
+			});
+		});
+
 		it("spawns on the stored port otherwise, whatever the lock's other states", () => {
 			const locks: WorkspaceLockState[] = [
 				{ kind: "free" },

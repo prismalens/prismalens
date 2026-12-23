@@ -110,7 +110,6 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 			connectionId: null,
 			head,
 			branch: "main",
-			services: [],
 		};
 	});
 

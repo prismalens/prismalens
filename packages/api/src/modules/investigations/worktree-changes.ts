@@ -32,7 +32,10 @@ import {
 	GitSpawnError,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
-import { worktreeRoots } from "../../core/harness/run-worktree.js";
+import {
+	borrowedPaths,
+	worktreeRoots,
+} from "../../core/harness/run-worktree.js";
 import {
 	type FilterGit,
 	filteredBy,
@@ -881,10 +884,9 @@ export async function readWorktreeChanges(
 ): Promise<WorktreeChanges> {
 	const repos: WorktreeRepoChanges[] = [];
 	// A borrowed checkout (#1024) is read where the user keeps it, against the HEAD it had at start.
-	const borrowed =
-		workspace?.layout === "in_place" ? workspace.borrowed?.path : undefined;
-	const roots = borrowed
-		? [dirname(borrowed)]
+	const borrowed = workspace ? borrowedPaths(workspace) : [];
+	const roots = borrowed.length
+		? borrowed.map((path) => dirname(path))
 		: (opts.roots ?? worktreeRoots());
 	const deadlineMs = opts.deadlineMs ?? READ_TIMEOUT_MS;
 	for (const repo of workspace?.repos ?? [])

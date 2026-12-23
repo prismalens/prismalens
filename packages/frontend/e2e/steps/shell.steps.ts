@@ -302,8 +302,8 @@ When("I open Home for a project", async ({ page }) => {
 	expect(added.ok(), await added.text()).toBe(true);
 	const project = (await added.json()) as { id: string; fullName: string };
 	await visit(page, `/new?project=${project.id}`);
-	await expect(page.getByTestId("composer-subject")).toContainText(
-		project.fullName,
+	await expect(page.getByTestId("composer-subject")).toHaveAccessibleName(
+		`Project: ${project.fullName}`,
 	);
 	await expect(page.getByTestId("composer-input")).toBeVisible();
 });

@@ -74,25 +74,6 @@ export class RunWorkspacesController {
 					};
 				},
 			),
-			getService: implement(runWorkspacesContract.getService).handler(
-				async ({ input, context }) => ({
-					...(await notFoundAsync(() =>
-						this.service.getService(input.serviceId),
-					)),
-					canEdit: isOwner(context.request),
-				}),
-			),
-			updateService: implement(runWorkspacesContract.updateService).handler(
-				async ({ input, context }) => {
-					requireOwner(context.request, RUN_WORKSPACES_OWNER_ONLY);
-					return {
-						...(await notFoundAsync(() =>
-							this.service.setService(input.serviceId, input.override),
-						)),
-						canEdit: true,
-					};
-				},
-			),
 			removals: implement(runWorkspacesContract.removals).handler(async () => ({
 				removals: await this.service.removalHistory(),
 			})),

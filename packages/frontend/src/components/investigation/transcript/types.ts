@@ -7,7 +7,6 @@ import type { ComponentType } from "react";
 export interface TranscriptNodeProps {
 	event: CanonicalEvent;
 	runId?: string;
-	incidentId: string | null;
 }
 
 /** One event kind the transcript's own branches leave unhandled, drawn by a lane. */

@@ -116,7 +116,6 @@ function ws(dir = run, head = base): RunWorkspace {
 				connectionId: null,
 				head,
 				branch: "prismalens/shop-run",
-				services: [],
 			},
 		],
 	};

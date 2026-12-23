@@ -12,7 +12,7 @@ import { MESSAGE_KEY, UUID_PATTERN } from "./composer-values.js";
 import { AccessLevelSchema, AgentModeIdSchema } from "./settings.js";
 
 /**
- * `thread:<id>`, `new:home`, or `new:project|service|incident:<id>`. A new thread opened with
+ * `thread:<id>`, `new:home`, or `new:project|service:<id>`. A new thread opened with
  * a seed (Ask in a new thread, `/new`) adds `:<draft id>`, so it never shares the page's draft.
  */
 export const ComposerScopeSchema = /* @__PURE__ */ lazySchema(() =>
@@ -20,7 +20,7 @@ export const ComposerScopeSchema = /* @__PURE__ */ lazySchema(() =>
 		.string()
 		.regex(
 			new RegExp(
-				`^(thread:${UUID_PATTERN}|new:home(:${UUID_PATTERN})?|new:(project|service|incident):${UUID_PATTERN}(:${UUID_PATTERN})?)$`,
+				`^(thread:${UUID_PATTERN}|new:home(:${UUID_PATTERN})?|new:(project|service):${UUID_PATTERN}(:${UUID_PATTERN})?)$`,
 			),
 			"Not a composer scope.",
 		),
@@ -73,16 +73,13 @@ export type Quote = z.infer<typeof QuoteSchema>;
 export const REFERENCE_KINDS = [
 	"file",
 	"folder",
-	"service",
 	"project",
 	"attachment",
 	"artifact",
 	"thread",
-	"incident",
 	"schedule",
 	"pull_request",
 	"issue",
-	"alert",
 	"command",
 	"message",
 ] as const;
@@ -144,8 +141,6 @@ export const DraftChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 		accessLevel: AccessLevelSchema.optional(),
 		agentMode: AgentModeIdSchema.nullable().optional(),
 		verb: z.enum(["investigate", "ask"]).optional(),
-		/** The new thread's Incident toggle. */
-		incident: z.boolean().optional(),
 	}),
 );
 export type DraftChoice = z.infer<typeof DraftChoiceSchema>;

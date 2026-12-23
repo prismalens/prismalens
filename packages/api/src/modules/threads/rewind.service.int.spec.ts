@@ -324,39 +324,6 @@ describe("RewindService (#1193)", () => {
 		expect((await visible(id)).some((e) => e.kind === "thread_rewound")).toBe(false);
 	});
 
-	it("Edit is refused before-report on a message before the thread's report, and its files stay", async () => {
-		const { id, cwd } = await fixture();
-		const seq = await seqOf(id, MESSAGE_2);
-		const last = Math.max(...(await visible(id)).map((e) => e.seq));
-		const report: CanonicalEvent = {
-			kind: "report",
-			runId: id,
-			seq: last + 1,
-			ts: new Date(0).toISOString(),
-			report: {
-				summary: "Retries were too low.",
-				rootCause: null,
-				rootCauseCategory: null,
-				hypotheses: [],
-				ruledOut: [],
-				coverage: { queried: [], notQueried: [] },
-				nextSteps: [],
-			},
-		};
-		await (pl.resolve<InvestigationsService>(InvestigationsService) as InvestigationsService).appendEvents(id, [report]);
-		const p = await rewinds().preview(id, seq, true);
-		expect(p.block).toBe("before-report");
-
-		const r = await rewinds().rewind(
-			{ id, seq, text: "Set the retries to 5", expect: expectOf(p), include: [] },
-			{ kind: "you" },
-			true,
-		);
-
-		expect(r).toEqual({ state: "refused", reason: "before-report", paths: [] });
-		expect(read(cwd, "src/app.txt")).toBe(APP_TURN_2);
-	});
-
 	it("the session continues new for the first message; an OpenCode thread replays with its agent's reason, and any thread with the setting's reason when the setting is replay", async () => {
 		const { id } = await fixture();
 		const first = (await visible(id)).find((e) => e.kind === "operator_message");

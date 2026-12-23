@@ -107,19 +107,6 @@ function events(): CanonicalEvent[] {
 			});
 			out.push({ kind: "branch_done", ...base(seq++), reason: "submitted" });
 		}
-		if (t === 9)
-			out.push({
-				kind: "finding_recorded",
-				...base(seq++),
-				finding: {
-					type: "hypothesis",
-					id: "h1",
-					statement: "The pool is too small",
-					status: "supported",
-					evidenceIds: [],
-					at: at(seq),
-				},
-			});
 		out.push({
 			kind: "agent_step",
 			...base(seq++),
@@ -147,7 +134,7 @@ async function insert(id: string, list: CanonicalEvent[]) {
 			data: {
 				investigationId: id,
 				seq: e.seq,
-				branchId: "branchId" in e ? e.branchId : "__report__",
+				branchId: e.branchId,
 				event: JSON.stringify(e),
 			},
 		});
@@ -212,9 +199,6 @@ describe("The thread window on SQLite (#1101)", () => {
 		]);
 		// The ask's turn ended unanswered: it no longer waits.
 		expect(open.state.openAsks).toEqual([]);
-		expect(open.state.hypotheses.map((h) => h.statement)).toEqual([
-			"The pool is too small",
-		]);
 	});
 
 	it("pages back from the window's start, with a late result beside its earlier call", async () => {

@@ -3,8 +3,6 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
-	AlertStatusSchema,
-	IncidentStatusSchema,
 	PrioritySchema,
 	RecommendationPrioritySchema,
 	SeveritySchema,
@@ -14,24 +12,10 @@ import {
 	awaitingApproval,
 	latestRun,
 	liveRun,
-	isAlertFiring,
-	ALERT_STATUS_PHASE,
-	canIncidentAction,
-	canSetIncidentStatus,
-	ENDED_INCIDENT_STATUSES,
-	incidentAttention,
-	INCIDENT_ACTION_FROM,
-	INCIDENT_ATTENTIONS,
-	isFlapReopen,
-	INCIDENT_STATUS_SET_FROM,
-	INCIDENT_STATUS_PHASE,
-	isIncidentOpen,
 	isRunStateLive,
 	isWorkflowLive,
 	isWorkflowTerminal,
 	LIVE_WORKFLOW_STATUSES,
-	OPEN_ALERT_STATUSES,
-	OPEN_INCIDENT_STATUSES,
 	PRIORITY_WEIGHT,
 	runState,
 	RECOMMENDATION_PRIORITY_WEIGHT,
@@ -51,25 +35,9 @@ describe("state semantics", () => {
 		expect(Object.keys(RECOMMENDATION_PRIORITY_WEIGHT).sort()).toEqual(
 			[...RecommendationPrioritySchema.options].sort(),
 		);
-		expect(Object.keys(INCIDENT_STATUS_PHASE).sort()).toEqual(
-			[...IncidentStatusSchema.options].sort(),
-		);
-		expect(Object.keys(ALERT_STATUS_PHASE).sort()).toEqual(
-			[...AlertStatusSchema.options].sort(),
-		);
 		expect(Object.keys(WORKFLOW_STATUS_PHASE).sort()).toEqual(
 			[...WorkflowStatusSchema.options].sort(),
 		);
-	});
-
-	it("splits incident statuses into open and ended with nothing left over", () => {
-		expect([...OPEN_INCIDENT_STATUSES, ...ENDED_INCIDENT_STATUSES].sort()).toEqual(
-			[...IncidentStatusSchema.options].sort(),
-		);
-		expect(ENDED_INCIDENT_STATUSES).toEqual(["resolved", "closed"]);
-		expect(isIncidentOpen("investigating")).toBe(true);
-		expect(isIncidentOpen("closed")).toBe(false);
-		expect(isIncidentOpen("nonsense")).toBe(false);
 	});
 
 	it("splits run statuses into live and terminal with nothing left over", () => {
@@ -81,109 +49,6 @@ describe("state semantics", () => {
 		expect(isWorkflowLive("running")).toBe(true);
 		expect(isWorkflowTerminal("cancelled")).toBe(true);
 		expect(isWorkflowTerminal("running")).toBe(false);
-	});
-
-	it("counts a correlated alert as firing until it resolves (walk f14)", () => {
-		expect(isAlertFiring("triggered")).toBe(true);
-		expect(isAlertFiring("acknowledged")).toBe(true);
-		expect(isAlertFiring("correlated")).toBe(true);
-		expect(isAlertFiring("resolved")).toBe(false);
-		expect(isAlertFiring("suppressed")).toBe(false);
-	});
-
-	it("keeps alerts open until they resolve or are suppressed", () => {
-		expect(OPEN_ALERT_STATUSES).toEqual(["triggered", "acknowledged", "correlated"]);
-	});
-
-	it("admits each operator action only from the statuses that make sense", () => {
-		for (const statuses of Object.values(INCIDENT_ACTION_FROM)) {
-			for (const s of statuses) expect(IncidentStatusSchema.options).toContain(s);
-		}
-		// One-step Resolve (R1a d2): from every open status and from Alerts cleared.
-		expect(canIncidentAction("close", "triggered")).toBe(true);
-		expect(canIncidentAction("close", "resolved")).toBe(true);
-		expect(canIncidentAction("close", "investigating")).toBe(true);
-		expect(canIncidentAction("close", "closed")).toBe(false);
-		expect(canIncidentAction("investigate", "monitoring")).toBe(true);
-		expect(canIncidentAction("investigate", "closed")).toBe(true);
-		expect(canIncidentAction("investigate", "resolved")).toBe(true);
-		expect(canIncidentAction("acknowledge", "identified")).toBe(false);
-	});
-
-	it("lets a generic update move only forward through the working phases", () => {
-		for (const statuses of Object.values(INCIDENT_STATUS_SET_FROM)) {
-			for (const s of statuses) expect(IncidentStatusSchema.options).toContain(s);
-		}
-		expect(canSetIncidentStatus("triggered", "investigating")).toBe(true);
-		expect(canSetIncidentStatus("investigating", "identified")).toBe(true);
-		expect(canSetIncidentStatus("monitoring", "investigating")).toBe(true);
-		expect(canSetIncidentStatus("identified", "identified")).toBe(true);
-		expect(canSetIncidentStatus("investigating", "triggered")).toBe(false);
-		expect(canSetIncidentStatus("triggered", "closed")).toBe(true);
-		expect(canSetIncidentStatus("resolved", "closed")).toBe(true);
-		expect(canSetIncidentStatus("resolved", "investigating")).toBe(true);
-		// A closed incident reopens into investigating and nowhere else (walk u18).
-		expect(canSetIncidentStatus("closed", "investigating")).toBe(true);
-		expect(canSetIncidentStatus("closed", "triggered")).toBe(false);
-		expect(canSetIncidentStatus("closed", "identified")).toBe(false);
-		// Reopen undoes the operator's Resolve only; Alerts cleared has nothing to reopen.
-		expect(canIncidentAction("reopen", "resolved")).toBe(false);
-		expect(canIncidentAction("reopen", "closed")).toBe(true);
-		expect(canSetIncidentStatus("triggered", "bogus")).toBe(false);
-	});
-
-	it("reads a reopen by the operator as needing them until a run starts (R1a d4)", () => {
-		const at = "2026-10-02T17:00:00Z";
-		expect(
-			incidentAttention("investigating", "completed", {
-				reason: "operator",
-				at,
-				latestRunAt: "2026-10-02T16:00:00Z",
-			}),
-		).toBe("reopened");
-		expect(
-			incidentAttention("investigating", null, { reason: "operator", at }),
-		).toBe("reopened");
-		expect(
-			incidentAttention("investigating", "running", {
-				reason: "operator",
-				at,
-				latestRunAt: "2026-10-02T17:01:00Z",
-			}),
-		).toBeNull();
-		expect(
-			incidentAttention("triggered", null, { reason: "flap", at }),
-		).toBe("unacknowledged");
-		expect(isFlapReopen({ reason: "flap", at })).toBe(true);
-		expect(isFlapReopen({ reason: "operator", at })).toBe(false);
-		expect(isFlapReopen(null)).toBe(false);
-		expect(INCIDENT_ATTENTIONS).toEqual([
-			"unacknowledged",
-			"awaiting_approval",
-			"failed_run",
-			"reopened",
-			"awaiting_close",
-		]);
-	});
-
-	it("names why an incident wants a human: a failed run first while open, closing once resolved", () => {
-		expect(incidentAttention("triggered", null)).toBe("unacknowledged");
-		expect(incidentAttention("resolved", "failed")).toBe("awaiting_close");
-		expect(incidentAttention("triggered", "failed")).toBe("failed_run");
-		expect(incidentAttention("investigating", "cancelled")).toBeNull();
-		expect(incidentAttention("investigating", "completed")).toBeNull();
-		expect(incidentAttention("investigating", "running")).toBeNull();
-		expect(incidentAttention("resolved", null)).toBe("awaiting_close");
-		expect(incidentAttention("closed", "failed")).toBeNull();
-		expect(incidentAttention("resolved", null, null, true)).toBe(
-			"awaiting_approval",
-		);
-		expect(incidentAttention("resolved", "failed", null, true)).toBe(
-			"awaiting_approval",
-		);
-		expect(incidentAttention("investigating", "running", null, true)).toBe(
-			"awaiting_approval",
-		);
 	});
 
 	it("says what a run is doing in the run's own words, apart from the incident", () => {
@@ -214,12 +79,19 @@ describe("latestRun (#673: runs as threads)", () => {
 		expect(latestRun(incident)?.id).toBe("chat-new");
 	});
 
-	it("filters by kind, and a row without one is an investigation", () => {
-		expect(latestRun(incident, { kind: "report" })?.id).toBe("inv");
+	it("filters by kind, and a row without one is a chat", () => {
+		expect(latestRun(incident, { kind: "chat" })?.id).toBe("chat-new");
+		const reportNewest = {
+			investigations: [
+				{ id: "old-report", kind: "report", createdAt: "2026-10-07T12:00:00Z" },
+				{ id: "older-chat", kind: "chat", createdAt: "2026-10-07T10:00:00Z" },
+			],
+		};
+		expect(latestRun(reportNewest, { kind: "chat" })?.id).toBe("older-chat");
 		expect(
 			latestRun(
 				{ investigations: [incident.investigations[2]] },
-				{ kind: "report" },
+				{ kind: "chat" },
 			)?.id,
 		).toBe("legacy");
 		expect(latestRun({ investigations: [] }, { kind: "chat" })).toBeNull();

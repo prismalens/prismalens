@@ -168,7 +168,6 @@ const at = (m: number) =>
 const schedule = (p: Partial<Schedule>): Schedule => ({
 	id: "s1",
 	name: "Watch checkout",
-	serviceId: null,
 	repositoryId: null,
 	runbook: null,
 	brief: "Check checkout's errors and deploys.",
@@ -177,12 +176,10 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 	model: null,
 	effort: null,
 	accessLevel: null,
-	report: true,
 	whenAsks: "decide",
 	missedPolicy: "run_once",
 	catchUpMinutes: 360,
 	subject: "project",
-	serviceName: "",
 	repositoryName: "acme/checkout",
 	alwaysAllow: [],
 	description: "Every 2 hours",
@@ -205,8 +202,6 @@ const schedule = (p: Partial<Schedule>): Schedule => ({
 			error: null,
 			startedAt: at(-40),
 			completedAt: at(-35),
-			incidentId: null,
-			incidentNumber: null,
 			unseen: true,
 			limit: null,
 		},
@@ -223,7 +218,6 @@ const LIMITED = schedule({
 	id: "s2",
 	name: "Daily digest",
 	subject: "none",
-	serviceName: "",
 	description: "Weekdays at 09:00",
 	unreadRuns: 0,
 	lastTick: {
@@ -241,8 +235,6 @@ const LIMITED = schedule({
 			error: "Usage limit reached",
 			startedAt: at(-30),
 			completedAt: at(-28),
-			incidentId: null,
-			incidentNumber: null,
 			unseen: false,
 			limit: { resetsAt: at(140) },
 		},
@@ -939,7 +931,6 @@ export const prGallery: GallerySection[] = [
 								},
 							],
 						)}
-						incidentId={null}
 					/>
 				</li>
 				<li>
@@ -950,7 +941,6 @@ export const prGallery: GallerySection[] = [
 							2,
 							[{ kind: "review", state: "changes_requested", name: "dana" }],
 						)}
-						incidentId={null}
 					/>
 				</li>
 				<li>
@@ -973,7 +963,6 @@ export const prGallery: GallerySection[] = [
 							],
 							{ state: "passing", total: 9, failed: 0, pending: 0 },
 						)}
-						incidentId={null}
 					/>
 				</li>
 			</ul>
