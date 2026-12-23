@@ -286,6 +286,46 @@ describe("SettingsController PrismaLens set routes (#1180 §3.3)", () => {
 		expect(await call("revealSharedServerRow", { source: SOURCE, row: 0 }, local)).toEqual({ shown: "row" });
 	});
 
+	it("lets only an owner change a server's agents, on this computer or another", async () => {
+		const setServerAgents = vi.fn(async () => ({ name: "docs" }));
+		const route = new SettingsController(
+			{} as SettingsService,
+			{} as HarnessService,
+			telemetryStub(),
+			{} as UpdateService,
+			{} as DiagnosticsService,
+			{} as HarnessRefreshService,
+			{ setServerAgents } as unknown as AgentSetupService,
+		).setToolServerAgents() as unknown as Proc;
+		const input = { name: "docs", agents: ["codex"] };
+		const call = async (context: unknown) => route["~orpc"].handler({ input, context });
+		await expect(call(paired)).rejects.toMatchObject({ code: "FORBIDDEN" });
+		expect(setServerAgents.mock.calls).toEqual([]);
+		const remoteOwner = { request: { ...host.request, socket: { remoteAddress: "192.168.1.20", localPort: 3000 }, headers: {} } };
+		expect(await call(remoteOwner)).toEqual({ name: "docs" });
+		expect(setServerAgents.mock.calls).toEqual([["docs", ["codex"]]]);
+	});
+
+	it("reads a server's definition only to the owner's own session on this computer", async () => {
+		const serverDefinition = vi.fn(async () => ({ type: "stdio" }));
+		const route = new SettingsController(
+			{} as SettingsService,
+			{} as HarnessService,
+			telemetryStub(),
+			{} as UpdateService,
+			{} as DiagnosticsService,
+			{} as HarnessRefreshService,
+			{ serverDefinition } as unknown as AgentSetupService,
+		).toolServerDefinition() as unknown as Proc;
+		const call = async (context: unknown) => route["~orpc"].handler({ input: { name: "docs" }, context });
+		const remoteOwner = { request: { ...host.request, socket: { remoteAddress: "192.168.1.20", localPort: 3000 }, headers: {} } };
+		await expect(call(paired)).rejects.toMatchObject({ code: "FORBIDDEN" });
+		await expect(call(remoteOwner)).rejects.toMatchObject({ code: "FORBIDDEN", message: "This only works on the computer running PrismaLens." });
+		expect(serverDefinition.mock.calls).toEqual([]);
+		expect(await call(local)).toEqual({ type: "stdio" });
+		expect(serverDefinition.mock.calls).toEqual([["docs"]]);
+	});
+
 	it("refuses approving a shared server to an owner session that is not the host's own", async () => {
 		const approveSharedServer = vi.fn(async () => ({}));
 		const routes = new SettingsController(

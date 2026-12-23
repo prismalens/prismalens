@@ -11,12 +11,13 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
+import { Read } from "@/components/kit/Read";
 import { Confirm } from "@/components/shared/Confirm";
 import { Mono } from "@/components/shared/Mono";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
 import { SettingGroup } from "@/components/shared/SettingRow";
-import { Loading, Problem } from "@/components/shared/State";
+import { Loading } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -24,13 +25,13 @@ import {
 	useSetToolServerAgents,
 	useToolServerDefinition,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
+import { useRead } from "@/lib/api/read";
 import type { ShareRequest } from "./ShareServerDialog";
 import { ToolMark, ToolState } from "./ToolsSettings";
 import { type AgentChoice, definitionLines, serverLine } from "./tool-text";
 
-/** What runs, as typed; bars while it is read. */
-export function ToolDefinition({ def }: { def: SharedMcpDef | undefined }) {
-	if (!def) return <Loading rows={1} />;
+/** What runs, as typed. */
+export function ToolDefinition({ def }: { def: SharedMcpDef }) {
 	return (
 		<Mono
 			className="block rounded-control bg-surface-3 px-3 py-2 text-meta wrap-anywhere whitespace-pre-wrap text-text-1"
@@ -42,11 +43,16 @@ export function ToolDefinition({ def }: { def: SharedMcpDef | undefined }) {
 }
 
 function ReadDefinition({ name }: { name: string }) {
-	const { data, error, refetch } = useToolServerDefinition(name);
-	return error ? (
-		<Problem text="Could not read it" onRetry={() => void refetch()} />
-	) : (
-		<ToolDefinition def={data} />
+	const read = useRead("definition", useToolServerDefinition(name));
+	return (
+		<Read
+			read={read}
+			failed="Could not read it"
+			empty={null}
+			loading={<Loading rows={1} />}
+		>
+			{(def) => <ToolDefinition def={def} />}
+		</Read>
 	);
 }
 

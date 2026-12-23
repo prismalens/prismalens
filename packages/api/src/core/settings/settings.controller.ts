@@ -301,23 +301,27 @@ export class SettingsController {
 		};
 	}
 
-	/** The Tools page's own changes to one shared server. */
-	@Implement(settingsContract.toolServers)
-	toolServersRoutes() {
-		const c = settingsContract.toolServers;
-		return {
-			setAgents: implement(c.setAgents).handler(({ input, context }) => {
+	@Implement(settingsContract.toolServers.setAgents)
+	setToolServerAgents() {
+		return implement(settingsContract.toolServers.setAgents).handler(
+			({ input, context }) => {
 				requireOwner(context.request);
 				return setupErrors(() =>
 					this.agentSetup.setServerAgents(input.name, input.agents),
 				);
-			}),
-			// An argument nobody marked secret can still hold a key.
-			definition: implement(c.definition).handler(({ input, context }) => {
+			},
+		);
+	}
+
+	/** This computer only: an argument nobody marked secret can still hold a key. */
+	@Implement(settingsContract.toolServers.definition)
+	toolServerDefinition() {
+		return implement(settingsContract.toolServers.definition).handler(
+			({ input, context }) => {
 				requireHostOwner(context.request);
 				return setupErrors(() => this.agentSetup.serverDefinition(input.name));
-			}),
-		};
+			},
+		);
 	}
 
 	/**

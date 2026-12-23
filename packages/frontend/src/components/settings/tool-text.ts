@@ -16,8 +16,11 @@ export interface AgentChoice {
 	label: string;
 }
 
-export const installedAgents = (hs: readonly HarnessStatus[]): AgentChoice[] =>
-	hs.filter((h) => h.installed).map((h) => ({ id: h.id, label: h.label }));
+export function installedAgents(hs: readonly HarnessStatus[]): AgentChoice[] {
+	return hs
+		.filter((h) => h.installed)
+		.map((h) => ({ id: h.id, label: h.label }));
+}
 
 const NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 

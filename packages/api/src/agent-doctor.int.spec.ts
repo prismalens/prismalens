@@ -273,7 +273,7 @@ describe("agentDoctor (#1486)", () => {
 		expect(probeHarness).not.toHaveBeenCalled();
 	});
 
-	const UNREADABLE = "PrismaLens set: can't be read by this version; nothing is sent until it is.";
+	const UNREADABLE = "Shared tools: can't be read by this version; nothing is sent until it is.";
 	const DELIVERY = "This affects shared servers only. Saved instructions still go to their recipients.";
 	const sharedServer = {
 		name: "docs",
@@ -301,7 +301,7 @@ describe("agentDoctor (#1486)", () => {
 		}
 		const before = structuredClone(store);
 		const lines = await doctor();
-		expect([lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions")), store]).toEqual([expected, before]);
+		expect([lines.filter((l) => l.includes("Shared tools") || l.includes("Saved instructions")), store]).toEqual([expected, before]);
 	});
 
 	it("does not promise instruction delivery when the stored servers cannot be decrypted", async () => {
@@ -310,7 +310,7 @@ describe("agentDoctor (#1486)", () => {
 		const value = TokenVault.fromHex("cd".repeat(32)).encryptJSON([sharedServer]).toString("base64");
 		store.AGENT_SHARED_SERVERS = { key: "AGENT_SHARED_SERVERS", value, type: "encrypted" };
 		const lines = await doctor();
-		expect(lines.filter((l) => l.includes("PrismaLens set") || l.includes("Saved instructions"))).toEqual([UNREADABLE]);
+		expect(lines.filter((l) => l.includes("Shared tools") || l.includes("Saved instructions"))).toEqual([UNREADABLE]);
 	});
 
 	it.each([

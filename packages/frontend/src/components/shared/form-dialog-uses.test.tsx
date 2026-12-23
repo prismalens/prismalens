@@ -7,7 +7,7 @@ import { act, type ReactNode, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AddAgentDialog } from "@/components/settings/AddAgentDialog";
 import { CustomModelDialog } from "@/components/settings/CustomModelDialog";
-import { ShareServerDialog } from "@/components/settings/SharedSetSettings";
+import { ShareServerDialog } from "@/components/settings/ShareServerDialog";
 import { SourceConnectDialog } from "@/components/settings/SourceConnectDialog";
 import { useThreadCtx } from "@/components/shell/ThreadMenu";
 import { GitDialog } from "@/components/thread/panel/GitDialog";
@@ -185,6 +185,12 @@ function RenameFromMenu() {
 	);
 }
 
+const shareSource = j(
+	'{"agent":"claude-code","path":"~/.claude.json","key":"docs"}',
+);
+const sharePreview = j(
+	'{"source":{"agent":"claude-code","path":"~/.claude.json","key":"docs"},"transport":"stdio","command":"node","args":[],"origin":null,"hasPath":false,"removed":[],"env":[],"headers":[],"revision":"rev-1"}',
+);
 const gitPreview = j(
 	'{"files":["a.ts"],"message":"Fix the thing","head":"abcdef1234","branch":"feat","base":"main","title":"","body":"","host":"github","destination":"origin","revision":"r1","accounts":[]}',
 );
@@ -269,21 +275,29 @@ const USES: Use[] = [
 		},
 	},
 	{
-		name: "settings/SharedSetSettings ShareServerDialog",
-		file: "components/settings/SharedSetSettings.tsx",
+		name: "settings/ShareServerDialog",
+		file: "components/settings/ShareServerDialog.tsx",
 		mount: () => (
 			<Opener>
-				{(open, set) => <ShareServerDialog open={open} onOpenChange={set} />}
+				{(open, set) => (
+					<ShareServerDialog
+						request={open ? { source: shareSource } : null}
+						onClose={() => set(false)}
+					/>
+				)}
 			</Opener>
 		),
 		api: {
 			...harnessApi([harness]),
-			"settings.agentSetup.sharedSources": [],
+			"settings.agentSetup.sharedSet": j(
+				'{"unreadable":false,"decided":"shared","instructions":"","instructionsFor":[],"revision":"r1","servers":[]}',
+			),
+			"settings.agentSetup.previewSharedServer": sharePreview,
 		},
 		route: "settings.agentSetup.approveSharedServer",
+		// Share is off until the source has been read.
 		fill: async () => {
-			await typeInto_("share-name", "docs");
-			await typeInto_("share-typed-command", "node");
+			await until(() => submitButton()?.hasAttribute("disabled") === false);
 		},
 	},
 	{

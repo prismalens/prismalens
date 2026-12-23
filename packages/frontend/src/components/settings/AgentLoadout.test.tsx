@@ -441,11 +441,13 @@ describe("AgentLoadout", () => {
 		});
 	});
 
-	it("labels the Use PrismaLens set switch from agent.useSharedSet and sends this agent's membership", async () => {
+	it("labels the shared tools switch from agent.useSharedSet and sends this agent's membership", async () => {
 		await render(<AgentLoadout agent={agent} />);
 		await open();
 		const row = byId("agent-use-shared-set");
-		expect(text(row?.querySelector("label"))).toBe("Use PrismaLens set");
+		expect(text(row?.querySelector("label"))).toBe(
+			"Use shared tools and instructions",
+		);
 		const sw = byId("agent-use-shared-set-switch");
 		expect(sw?.getAttribute("aria-checked")).toBe("false");
 		await act(async () => sw?.click());

@@ -11,6 +11,7 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { ChevronRight, Plug, Plus, SquareTerminal } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
+import { Read } from "@/components/kit/Read";
 import { settingOf } from "@/components/kit/registry";
 import { MutationError } from "@/components/shared/MutationError";
 import { Pool, Row } from "@/components/shared/Row";
@@ -25,6 +26,7 @@ import {
 	useSharedSet,
 	useSharedSources,
 } from "@/lib/api/hooks/use-agent-setup-orpc";
+import { useRead } from "@/lib/api/read";
 import { cn } from "@/lib/utils";
 import { PageActions } from "./PageTop";
 import { type ShareRequest, ShareServerDialog } from "./ShareServerDialog";
@@ -423,65 +425,73 @@ export function ToolsView({
 }
 
 export function ToolsSettings({ server: open }: { server?: string }) {
-	const set = useSharedSet();
+	const tools = useRead("tools", useSharedSet());
+	const own = useRead("own servers", useSharedSources());
+	const sources = own.status === "ready" ? own.data : [];
 	const harnesses = useHarnesses().data?.harnesses ?? [];
 	const { managesPairing } = useOperator();
 	// The API takes a new server only from the host's own browser, which opens the app on localhost.
 	const onHost = managesPairing && LOOPBACK.test(window.location.hostname);
 	const owner = useHarnessSettings().data?.canEditRuntime !== false;
-	const sources = useSharedSources();
 	const approve = useApproveSharedServer();
 	const [adding, setAdding] = useState(false);
 	const [sharing, setSharing] = useState<ShareRequest | null>(null);
 	const labelOf = (id: string) =>
 		harnesses.find((h) => h.id === id)?.label ?? id;
-	if (set.isError)
-		return (
-			<Problem
-				text="Could not read your tools"
-				onRetry={() => void set.refetch()}
-			/>
-		);
-	if (!set.data) return <Loading rows={3} />;
 	const agents = installedAgents(harnesses);
-	const shown = set.data.servers.find((s) => s.name === open);
 	return (
-		<>
-			{open ? (
-				<ToolDetail
-					name={open}
-					server={shown}
-					source={shown && copySource(sources.data ?? [], shown)}
-					agents={agents}
-					labelOf={labelOf}
-					onHost={onHost}
-					owner={owner}
-					onShare={setSharing}
-				/>
-			) : (
-				<>
-					<ToolsView
-						set={set.data}
-						sources={sources.data ?? []}
-						agents={agents}
-						labelOf={labelOf}
-						onHost={onHost}
-						adding={adding}
-						onAdding={setAdding}
-						onAdd={approve.mutateAsync}
-						onShare={setSharing}
-					/>
-					{sources.isError && (
-						<div className="mt-8">
-							<Problem
-								text="Could not read your agents' own servers"
-								onRetry={() => void sources.refetch()}
+		<Read
+			read={tools}
+			failed="Could not read your tools"
+			empty={null}
+			loading={<Loading rows={3} />}
+		>
+			{(set) => {
+				const shown = set.servers.find((s) => s.name === open);
+				return (
+					<>
+						{open ? (
+							<ToolDetail
+								name={open}
+								server={shown}
+								source={shown && copySource(sources, shown)}
+								agents={agents}
+								labelOf={labelOf}
+								onHost={onHost}
+								owner={owner}
+								onShare={setSharing}
 							/>
-						</div>
-					)}
-				</>
-			)}
-			<ShareServerDialog request={sharing} onClose={() => setSharing(null)} />
-		</>
+						) : (
+							<>
+								<ToolsView
+									set={set}
+									sources={sources}
+									agents={agents}
+									labelOf={labelOf}
+									onHost={onHost}
+									adding={adding}
+									onAdding={setAdding}
+									onAdd={approve.mutateAsync}
+									onShare={setSharing}
+								/>
+								{own.status === "loading" && <Loading rows={2} />}
+								{own.status !== "disabled" && own.failed.length > 0 && (
+									<div className="mt-8">
+										<Problem
+											text="Could not read your agents' own servers"
+											onRetry={own.retry}
+										/>
+									</div>
+								)}
+							</>
+						)}
+						<ShareServerDialog
+							request={sharing}
+							onClose={() => setSharing(null)}
+						/>
+					</>
+				);
+			}}
+		</Read>
 	);
 }

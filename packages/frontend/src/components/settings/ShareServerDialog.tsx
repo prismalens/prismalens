@@ -430,7 +430,7 @@ export function ShareServerForm({
 	preview,
 	...form
 }: {
-	preview: SharedServerPreview | null;
+	preview: SharedServerPreview | null | undefined;
 	agents: readonly AgentChoice[];
 	taken: readonly string[];
 	/** The shared server Copy again replaces; a new share has none. */
@@ -511,7 +511,7 @@ export function ShareServerDialog({
 		>
 			{source && (
 				<ShareServerForm
-					preview={preview.data ?? null}
+					preview={preview.data}
 					agents={installedAgents(harnesses)}
 					taken={taken}
 					replace={request.replace}

@@ -41,6 +41,14 @@ export function SharedInstructionsView({
 	const text = draft ?? set.instructions;
 	return (
 		<SettingGroup title={s.label} description={s.sentence} testId={s.anchor}>
+			{set.unreadable && (
+				<p role="status" className="pt-2.5 text-meta text-text-2">
+					<span className="text-warn">
+						This version can't read your saved tools.
+					</span>{" "}
+					These can't be changed until it can.
+				</p>
+			)}
 			<div className="flex flex-col items-end gap-2 pt-2.5 pb-1">
 				<Textarea
 					readOnly={set.unreadable}
