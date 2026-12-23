@@ -3,6 +3,7 @@
 	"biome.json": 1,
 	"docs/contributing/release-pipeline.md": 1,
 	"docs/contributing/testing.md": 1,
+	"docs/internals/04_projects-and-worktrees.md": 1,
 	"package.json": 1,
 	"packages/@prismalens/agent-host/src/workspace/workspace.test.ts": 1,
 	"packages/@prismalens/contracts/src/contracts/settings.ts": 1,
