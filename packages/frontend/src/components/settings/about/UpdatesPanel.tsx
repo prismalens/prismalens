@@ -314,8 +314,21 @@ export function UpdateAvailable({
 			if ((fresh?.update.install?.liveTurns ?? 0) > 0) setChoosing(true);
 		},
 	});
-	// A held install starts on the server's tick, so watch it as closely as one started here.
-	const tracking = started || (!!latest && idleFor === latest);
+	// A held install starts on the server's tick, so watch it as closely as one started here,
+	// and keep watching after About stops showing the hold, until it's taken back.
+	const [watching, setWatching] = useState(false);
+	const held = !!latest && idleFor === latest;
+	useEffect(() => {
+		if (held) setWatching(true);
+	}, [held]);
+	const cancelHeld = useMutation({
+		...orpc.settings.update.cancelHeld.mutationOptions(),
+		onSuccess: async () => {
+			setWatching(false);
+			await queryClient.invalidateQueries({ queryKey: aboutKey() });
+		},
+	});
+	const tracking = started || watching || held;
 	const status = useQuery({
 		...orpc.settings.update.status.queryOptions(),
 		enabled: tracking,
@@ -395,6 +408,30 @@ export function UpdateAvailable({
 							data-testid="about-install-idle"
 						>
 							Installs when the running turns end
+						</span>
+					)}
+					{!working && held && (
+						<ActionButton
+							action="setting.cancelHeldUpdate"
+							ctx={{
+								link: "#about-install",
+								facts: {},
+								cancelHeld: () => cancelHeld.mutateAsync({}).catch(() => {}),
+							}}
+							size="sm"
+							variant="ghost"
+							data-testid="about-install-idle-cancel"
+						>
+							Cancel
+						</ActionButton>
+					)}
+					{cancelHeld.error && (
+						<span
+							className="text-meta text-text-3"
+							role="status"
+							data-testid="about-install-cancel-error"
+						>
+							{getErrorMessage(cancelHeld.error)}
 						</span>
 					)}
 					{status.data?.draining && (

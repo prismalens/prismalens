@@ -110,6 +110,12 @@ export class SettingsController {
 						),
 					),
 			),
+			cancelHeld: implement(settingsContract.update.cancelHeld).handler(
+				({ context }) =>
+					refusals(async () =>
+						this.updateService.cancelHeld(isOwner(context.request)),
+					),
+			),
 			status: implement(settingsContract.update.status).handler(() =>
 				this.updateService.getStatus(),
 			),

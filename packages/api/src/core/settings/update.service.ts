@@ -389,6 +389,22 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		return this.getStatus();
 	}
 
+	/** Takes back Install when idle; once the held install has begun it can't be. */
+	cancelHeld(host: boolean): UpdateInstallStatus {
+		if (!host)
+			throw new UpdateRefused(
+				"FORBIDDEN",
+				"Only the owner can install an update.",
+			);
+		if (this.inProgress())
+			throw new UpdateRefused(
+				"CONFLICT",
+				"The turns ended and the install has begun, so it can't be cancelled now.",
+			);
+		this.idleFor = null;
+		return this.getStatus();
+	}
+
 	/** Checks and claims in one synchronous step: the awaits before it let a second caller in. */
 	private start(version: string, cutting = false): boolean {
 		if (this.inProgress()) return false;
