@@ -44,6 +44,10 @@ type Attempt = Omit<Change, "kind" | "destination"> & {
 	controller: AbortController;
 	waiting?: boolean;
 	outcome?: AgentInstallOutcome;
+	/** Install when idle's key for an update it started itself. */
+	auto?: string;
+	/** Its copy was checked and refused, so that version is skipped for good. */
+	refused?: boolean;
 };
 
 const TRIED_KEY = "agents.autoApplied";
@@ -56,6 +60,8 @@ export class ManagedAgentsService {
 	private readonly attempts = new Map<HarnessId, Attempt>();
 	/** Releases whose check found a protocol this PrismaLens doesn't speak. */
 	private readonly needsApp = new Set<string>();
+	/** Install when idle: a failed download waits this long before its next try. */
+	private readonly retryAt = new Map<string, number>();
 	constructor(
 		private readonly channels: AgentChannels,
 		private readonly installs: AgentInstallService,
@@ -256,12 +262,15 @@ export class ManagedAgentsService {
 		return { rows: rows.flat() };
 	}
 
-	async update({
-		agent,
-		target = "cli",
-		version,
-		pair,
-	}: Pick<Change, "agent" | "target" | "version" | "pair">) {
+	async update(
+		{
+			agent,
+			target = "cli",
+			version,
+			pair,
+		}: Pick<Change, "agent" | "target" | "version" | "pair">,
+		auto?: string,
+	) {
 		const { rows } = await this.updates();
 		const offered = rows.find(
 			(row) => row.agent === agent && row.target === target,
@@ -285,6 +294,7 @@ export class ManagedAgentsService {
 			component,
 			{
 				...(pair && other ? { pair: { component: other, version: pair } } : {}),
+				...(auto ? { auto } : {}),
 				// The person may have switched to their own copy while this one waited.
 				verify: async () => {
 					const { cli, adapter } = await this.installs.halves(agent);
@@ -302,32 +312,49 @@ export class ManagedAgentsService {
 	}
 
 	/**
-	 * Install when idle: starts each offered update once per version. Its new copy becomes
+	 * Install when idle: starts each offered update until it installs, its copy is refused or the
+	 * person cancels it; a failed download is tried again an hour later. The new copy becomes
 	 * active only when no run uses that agent (`changeAgentProgramWhenIdle`).
 	 */
 	async applyWhenIdle(): Promise<string[]> {
 		const { rows } = await this.updates();
-		const tried = await this.triedVersions();
+		const done = await this.triedVersions();
 		const started: string[] = [];
 		for (const row of rows) {
 			if (!row.update) continue;
 			const key = `${row.agent}:${row.target}@${row.update.version}`;
-			if (tried.has(key)) continue;
+			if (done.has(key) || (this.retryAt.get(key) ?? 0) > clock.now()) continue;
 			try {
-				await this.update({
-					agent: row.agent,
-					target: row.target,
-					version: row.update.version,
-					...(row.update.pair ? { pair: row.update.pair } : {}),
-				});
-				tried.add(key);
-				await this.saveTried(tried);
+				await this.update(
+					{
+						agent: row.agent,
+						target: row.target,
+						version: row.update.version,
+						...(row.update.pair ? { pair: row.update.pair } : {}),
+					},
+					key,
+				);
+				this.retryAt.delete(key);
 				started.push(key);
 			} catch {
 				// Busy with another change of this agent: the next tick tries again.
 			}
 		}
 		return started;
+	}
+	private async settleAuto(
+		attempt: Attempt,
+		result: AgentInstallOutcome["result"],
+	) {
+		const key = attempt.auto;
+		if (!key) return;
+		if (result === "failed" && !attempt.refused) {
+			this.retryAt.set(key, clock.now() + 3_600_000);
+			return;
+		}
+		const done = await this.triedVersions();
+		done.add(key);
+		await this.saveTried(done);
 	}
 	/** Kept in settings, so a version the person rolled back stays skipped after a restart. */
 	private async triedVersions(): Promise<Set<string>> {
@@ -390,6 +417,7 @@ export class ManagedAgentsService {
 			pair?: { component: ComponentId; version: string };
 			/** Asked just before the new copy is used; false leaves everything as it was. */
 			verify?: () => Promise<boolean>;
+			auto?: string;
 		},
 	) {
 		const operation = { ...change, id: randomUUID() };
@@ -397,6 +425,7 @@ export class ManagedAgentsService {
 			...operation,
 			component,
 			controller: new AbortController(),
+			...(options.auto ? { auto: options.auto } : {}),
 		};
 		this.attempts.set(change.agent, attempt);
 		void this.run(attempt, options);
@@ -451,6 +480,17 @@ export class ManagedAgentsService {
 					const release = error.release ?? { component, version };
 					this.needsApp.add(`${release.component}@${release.version}`);
 				}
+				const code = error instanceof AgentInstallError ? error.code : null;
+				attempt.refused =
+					!installed &&
+					(tooNew ||
+						[
+							"stale",
+							"qualification",
+							"integrity",
+							"version",
+							"archive",
+						].includes(code ?? ""));
 				reason = installed
 					? "Installed, but couldn't select this copy. Check the agent in Settings."
 					: tooNew
@@ -473,6 +513,7 @@ export class ManagedAgentsService {
 			result,
 			reason,
 		};
+		await this.settleAuto(attempt, result).catch(() => {});
 		this.settled.next(attempt.outcome);
 	}
 }

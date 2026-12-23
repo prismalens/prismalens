@@ -997,6 +997,82 @@ describe("applyWhenIdle (Install when idle)", () => {
 		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
 	});
 
+	const HOUR = 3_600_000;
+	const stored = async () =>
+		JSON.parse((await db.setting.findUnique({ where: { key: TRIED } }))?.value ?? "[]");
+
+	it("tries a failed download again after an hour and not before, and stores nothing for it", async () => {
+		vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-01T10:00:00Z") });
+		try {
+			await opencode("1.0.0", "1.2.0");
+			const tarball = "/-/opencode-host-1.2.0.tgz";
+			const bytes = routes.get(tarball);
+			routes.delete(tarball);
+			const { service } = withDb();
+			const failed = firstValueFrom(service.outcomes);
+			expect(await service.applyWhenIdle()).toEqual([KEY]);
+			expect(await failed).toMatchObject({ result: "failed", reason: "Couldn't download this copy." });
+			expect(await stored()).toEqual([]);
+
+			vi.setSystemTime(new Date("2026-12-01T10:59:00Z"));
+			expect(await service.applyWhenIdle()).toEqual([]);
+
+			routes.set(tarball, bytes as Buffer);
+			vi.setSystemTime(new Date(Date.parse("2026-12-01T10:00:00Z") + HOUR));
+			const next = firstValueFrom(service.outcomes);
+			expect(await service.applyWhenIdle()).toEqual([KEY]);
+			expect(await next).toMatchObject({ version: "1.2.0", result: "installed" });
+			expect(await stored()).toEqual([KEY]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("tries again after a restart in the middle of an update", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const never = new Promise<void>(() => {});
+		const first = setup(() => never, undefined, db).service;
+		expect(await first.applyWhenIdle()).toEqual([KEY]);
+		await vi.waitFor(() => expect(first.status().map((job) => job.phase)).toEqual(["checking"]), { timeout: 10_000 });
+		expect(await stored()).toEqual([]);
+
+		const restarted = withDb().service;
+		const outcome = firstValueFrom(restarted.outcomes);
+		expect(await restarted.applyWhenIdle()).toEqual([KEY]);
+		expect(await outcome).toMatchObject({ version: "1.2.0", result: "installed" });
+		expect(state("opencode")).toEqual({ active: "1.2.0", previous: "1.0.0" });
+	});
+
+	it("skips a refused copy for good, also after a restart", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = setup(async () => {
+			throw new AgentInstallError("qualification", "no answer");
+		}, undefined, db);
+		const refused = firstValueFrom(service.outcomes);
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		expect(await refused).toMatchObject({ result: "failed", reason: "This copy didn't pass verification." });
+		expect(await stored()).toEqual([KEY]);
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(await withDb().service.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
+	it("skips a version for good once the person cancels the update it started", async () => {
+		await opencode("1.0.0", "1.2.0");
+		const { service } = withDb();
+		const release = hold("opencode");
+		const cancelled = firstValueFrom(service.outcomes);
+		expect(await service.applyWhenIdle()).toEqual([KEY]);
+		await vi.waitFor(() => expect(service.status().map((job) => job.phase)).toEqual(["waiting"]), { timeout: 10_000 });
+		const [job] = service.status();
+		service.cancel("opencode", job?.id ?? "");
+		expect(await cancelled).toMatchObject({ result: "cancelled" });
+		release();
+		expect(await stored()).toEqual([KEY]);
+		expect(await service.applyWhenIdle()).toEqual([]);
+		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
+	});
+
 	it("leaves the active copy alone while a run uses the agent and activates once it is released", async () => {
 		await opencode("1.0.0", "1.2.0");
 		const { service } = withDb();
@@ -1006,8 +1082,9 @@ describe("applyWhenIdle (Install when idle)", () => {
 
 		expect(await service.applyWhenIdle()).toEqual([KEY]);
 
-		await vi.waitFor(() =>
-			expect(service.status().map((job) => job.phase)).toEqual(["waiting"]),
+		await vi.waitFor(
+			() => expect(service.status().map((job) => job.phase)).toEqual(["waiting"]),
+			{ timeout: 10_000 },
 		);
 		expect(bytes("opencode", "1.0.0")).toEqual(before);
 		expect(state("opencode")).toEqual({ active: "1.0.0", previous: null });
