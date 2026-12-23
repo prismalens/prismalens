@@ -28,6 +28,7 @@ import {
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
+import { missingInstance } from "../../core/harness/agent-instance.service.js";
 import {
 	HarnessService,
 	HarnessSettingsError,
@@ -743,6 +744,7 @@ export class SchedulesService
 				);
 			const frozen = await this.saveable(input, "", 1, null);
 			const row = await this.prisma.$transaction(async (tx) => {
+				await this.loginStill(tx, input);
 				const created = await tx.schedule.create({
 					data: {
 						...this.columns(input),
@@ -805,6 +807,7 @@ export class SchedulesService
 				alwaysAllow,
 			);
 			const row = await this.prisma.$transaction(async (tx) => {
+				await this.loginStill(tx, input);
 				const { count } = await tx.schedule.updateMany({
 					where: { id, revision, alwaysAllow: before.alwaysAllow },
 					data: {
@@ -991,6 +994,15 @@ export class SchedulesService
 	}
 
 	/** One subject at most, and never a Folder project; the values a save confirms. */
+	/** Read in the write transaction: a login removed since `saveable` resolved it refuses the save. */
+	private async loginStill(
+		tx: Prisma.TransactionClient,
+		input: ScheduleInput,
+	): Promise<void> {
+		const gone = await missingInstance(tx, input.agentInstance);
+		if (gone) throw new ScheduleError("BAD_REQUEST", gone);
+	}
+
 	private async saveable(
 		input: ScheduleInput,
 		id: string,

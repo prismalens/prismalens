@@ -46,6 +46,7 @@ export {
 	useHarnesses,
 	useHarnessSettings,
 	useInvestigationReadiness,
+	useRemoveAgentInstance,
 	useResetData,
 	useUpdateHarnessSettings,
 } from "./use-settings-orpc";
