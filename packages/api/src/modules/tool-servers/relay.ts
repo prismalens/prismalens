@@ -12,6 +12,7 @@ import {
 	isStrictScopeSuperset,
 	OAuthError,
 	refreshAuthorization,
+	selectClientAuthMethod,
 } from "@modelcontextprotocol/client";
 import { Logger } from "@prismalens/logger";
 import * as clock from "../../core/clock.js";
@@ -24,7 +25,14 @@ import {
 	type ServerPlace,
 	wasSent,
 } from "./outbound.js";
-import type { Kept, ServerRef, SignIn, SignIns, Tokens } from "./sign-ins.js";
+import type {
+	Kept,
+	NewSignIn,
+	ServerRef,
+	SignIn,
+	SignIns,
+	Tokens,
+} from "./sign-ins.js";
 
 const logger = new Logger({ context: "ToolRelay" });
 
@@ -493,14 +501,10 @@ export class ToolRelay {
 			return (await signIns.end(server, now.id)) ? "ended" : "changed";
 		}
 		const life = Number(tokens.expires_in);
-		return (await signIns.renewed(
-			server,
-			now.id,
-			tokens,
-			life > 0 ? clock.now() + life * 1000 : null,
-		))
-			? "ok"
-			: "changed";
+		const expiresAt = life > 0 ? clock.now() + life * 1000 : null;
+		if (await signIns.renewed(server, now.id, tokens, expiresAt)) return "ok";
+		void giveBack(this.deps, server, before, { ...now, tokens });
+		return "changed";
 	}
 
 	/** Whether a 403 asks for access this sign-in doesn't have; kept for the person, tool by tool. */
@@ -701,6 +705,83 @@ export async function firstReach(
 		k.inside === null ? { ...k, inside } : null,
 	);
 	return signIns.read(server);
+}
+
+type Held = Pick<NewSignIn, "client" | "service" | "tokens">;
+
+/** Asks the service to forget a sign-in; true when it says it has. */
+export async function revoke(
+	outbound: Outbound,
+	place: ServerPlace,
+	{ client, service, tokens }: Held,
+): Promise<boolean> {
+	const said = service.metadata as
+		| {
+				revocation_endpoint?: string;
+				revocation_endpoint_auth_methods_supported?: string[];
+				token_endpoint_auth_methods_supported?: string[];
+		  }
+		| undefined;
+	if (!said?.revocation_endpoint) return false;
+	const { client_id: id, client_secret: secret } = client;
+	const how = selectClientAuthMethod(
+		client as never,
+		said.revocation_endpoint_auth_methods_supported ??
+			said.token_endpoint_auth_methods_supported ??
+			[],
+	);
+	const headers = new Headers({
+		"content-type": "application/x-www-form-urlencoded",
+	});
+	const body = new URLSearchParams({
+		token: tokens.refresh_token ?? tokens.access_token,
+		token_type_hint: tokens.refresh_token ? "refresh_token" : "access_token",
+	});
+	if (how === "client_secret_basic")
+		headers.set(
+			"authorization",
+			`Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret ?? "")}`).toString("base64")}`,
+		);
+	else {
+		body.set("client_id", id);
+		if (secret) body.set("client_secret", secret);
+	}
+	try {
+		const res = await outbound.fetch(
+			place,
+			"service",
+			said.revocation_endpoint,
+			{
+				method: "POST",
+				headers: Object.fromEntries(headers),
+				body: body.toString(),
+				signal: AbortSignal.timeout(10_000),
+			},
+		);
+		await res.body?.cancel();
+		return res.status === 200;
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Has the service forget tokens that came too late to keep. Some services end every sign-in of a
+ * client with one token, so they stay when the sign-in held now has the same client. Never throws.
+ */
+export async function giveBack(
+	{ signIns, outbound }: Pick<RelayDeps, "signIns" | "outbound">,
+	server: ServerRef & { url: string },
+	before: Kept | null,
+	late: Held,
+): Promise<boolean> {
+	try {
+		const now = (await signIns.read(server))?.signIn;
+		if (now?.client.client_id === late.client.client_id) return false;
+		return await revoke(outbound, placeOf(server, before), late);
+	} catch {
+		return false;
+	}
 }
 
 /** Adds a refused address to what the person is asked, once. */

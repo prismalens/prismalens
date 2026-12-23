@@ -7,11 +7,13 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { createPairingLink, DEVICE_SCOPES, prismaPairingStore } from "@prismalens/auth";
 import { HARNESS_IDS } from "@prismalens/config/harness";
 import { threadPath } from "@prismalens/contracts/thread-paths";
 import type { SharedMcpServerView, SharedSet } from "@prismalens/contracts/schemas";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { releaseRun } from "../../../../scripts/fakes/fake-acp-agent.mjs";
+import { liveChanges } from "../../src/core/live/live-changes.js";
 import type { ServerRef, SignIns } from "../../src/modules/tool-servers/sign-ins.js";
 import { eventually, ScenarioApp } from "./support/scenario-app.js";
 
@@ -110,15 +112,23 @@ async function add(name: string, over: { query?: string[]; headers?: string[]; v
 const call = <T>(path: string, body: object, method = "POST") => pl.api<T>(`/settings/tool-servers${path}`, { method, body });
 const revision = (r: SharedMcpServerView) => r.live?.revision ?? "";
 
-/** Presses Sign in and plays the browser, which holds no session with PrismaLens. */
-async function signIn(name: string) {
+/** Presses Sign in and plays the browser, which holds no session with PrismaLens; the answer is its way back. */
+async function begin(name: string) {
 	const { url } = await call<{ url: string }>("/sign-in", { name, revision: revision(await row(name)) });
 	const went = await fetch(url, { redirect: "manual" });
 	const to = new URL(went.headers.get("location") ?? "");
 	const cookie = went.headers.getSetCookie()[0]?.split(";")[0] ?? "";
 	const back = new URL(to.searchParams.get("redirect_uri") ?? "");
 	back.search = new URLSearchParams({ code: "c", state: to.searchParams.get("state") ?? "" }).toString();
-	return fetch(back, { redirect: "manual", headers: { cookie } });
+	return () => fetch(back, { redirect: "manual", headers: { cookie } });
+}
+const signIn = async (name: string) => (await begin(name))();
+
+async function tools() {
+	const { ToolServersService } = await import("../../src/modules/tool-servers/tool-servers.service.js");
+	const found = pl.resolve<{ signIns: SignIns; server(name: string): Promise<ServerRef> }>(ToolServersService);
+	if (!found) throw new Error("no tool servers");
+	return found;
 }
 
 /** What one run's agent was given for `name`, and a call as that agent makes it. */
@@ -238,6 +248,59 @@ describe("a person signs in to a tool server", () => {
 	});
 });
 
+describe("what is held for one server can't be opened", () => {
+	it("asks for that sign-in again, and changes nothing for the others", async () => {
+		await add("lost");
+		await add("fine");
+		await signIn("lost");
+		await signIn("fine");
+		const { setting } = await pl.prisma();
+		const where = { key: `TOOL_SERVER_SIGN_IN:${revision(await row("lost"))}` };
+		await setting.update({ where, data: { value: "bm90IHNlYWxlZA==" } });
+		expect([(await row("lost")).live?.state, (await row("fine")).live?.state]).toEqual(["sign-in-ended", "signed-in"]);
+		const live = await chat();
+		expect(await said(await asAgent(await given("lost"), TOOL))).toBe("The sign-in to lost has ended. Ask the person to sign in again in Settings, Tools. Then call the tool again.");
+		expect(await said(await asAgent(await given("fine"), TOOL))).toBe("made it");
+		expect((await setting.findUniqueOrThrow({ where })).value).toBe("bm90IHNlYWxlZA==");
+		await signIn("lost");
+		expect((await row("lost")).live?.state).toBe("signed-in");
+		expect(await said(await asAgent(await given("lost"), TOOL))).toBe("made it");
+		await live.end();
+	});
+	it("nor does a moment when nothing can be read: the run gets its servers, which work after it", async () => {
+		await signIn("fine");
+		const read = vi.spyOn((await tools()).signIns, "read").mockRejectedValue(new Error("busy"));
+		const live = await chat();
+		read.mockRestore();
+		const s = await given("fine");
+		expect(s?.url).toBe(`${pl.url}/api/mcp/runs/${live.id}/servers/fine`);
+		expect(await said(await asAgent(s, TOOL))).toBe("made it");
+		await live.end();
+	});
+});
+
+describe("the Tools page is told at once", () => {
+	it("of each change, so the tab that pressed Sign in needs no polling", async () => {
+		const note = vi.spyOn(liveChanges, "noteTopic");
+		/** Whether `act` told the page, which reads the list again on it. */
+		const told = async (act: () => Promise<unknown>) => {
+			note.mockClear();
+			await act();
+			return note.mock.calls.some(([topic]) => topic === "tools");
+		};
+		let back: () => Promise<unknown> = async () => undefined;
+		expect(await told(() => add("page"))).toBe(true);
+		expect(await told(async () => (back = await begin("page")))).toBe(true);
+		expect(await told(() => back())).toBe(true);
+		expect((await row("page")).live?.state).toBe("signed-in");
+		expect(await told(() => row("page"))).toBe(false);
+		expect(await told(() => call("/sign-out", { name: "page" }))).toBe(true);
+		await begin("page");
+		expect(await told(() => call("/sign-in/cancel", { name: "page" }))).toBe(true);
+		note.mockRestore();
+	});
+});
+
 describe("the answer reaches the agent as the service sends it", () => {
 	it("one event at a time, and an agent that leaves ends the service's side", async () => {
 		await add("feed");
@@ -337,12 +400,10 @@ describe("a key", () => {
 
 describe("what the service or the network says later", () => {
 	const held = async (name: string, over: object) => {
-		const { ToolServersService } = await import("../../src/modules/tool-servers/tool-servers.service.js");
-		const tools = pl.resolve<{ signIns: SignIns; server(name: string): Promise<ServerRef> }>(ToolServersService);
-		if (!tools) throw new Error("no tool servers");
-		const at = await tools.server(name);
-		await tools.signIns.change(at, (k) => ({ ...k, ...over }));
-		return () => tools.signIns.read(at);
+		const its = await tools();
+		const at = await its.server(name);
+		await its.signIns.change(at, (k) => ({ ...k, ...over }));
+		return () => its.signIns.read(at);
 	};
 
 	it("shows a refused key, until the person saves one the service takes", async () => {
@@ -388,6 +449,25 @@ describe("what the service or the network says later", () => {
 });
 
 describe("who may ask, and for which server", () => {
+	it("shows a device that isn't the owner's no network address, return address or client", async () => {
+		const added = await add("shown");
+		const network = [{ id: "q1", host: "auth.internal", port: 443, address: "10.0.0.9", what: "sign-in" }];
+		await call("/client", { name: "shown", revision: revision(added), client: { id: "my-client", secret: "my-client-secret" } }, "PUT");
+		const its = await tools();
+		await its.signIns.change(await its.server("shown"), (k) => ({ ...k, asks: network as typeof k.asks }));
+		expect((await row("shown")).live).toMatchObject({ network, client: { id: "my-client", hasSecret: true }, returnAddress: `${pl.url}/api/mcp/sign-in/${revision(added)}/return` });
+		const link = await createPairingLink(prismaPairingStore(await pl.prisma()), { label: "phone", scopes: DEVICE_SCOPES });
+		const paired = await fetch(`${pl.url}/api/pairing/redeem`, {
+			method: "POST",
+			headers: { "content-type": "application/json", origin: pl.url },
+			body: JSON.stringify({ token: link.token, name: "phone" }),
+		});
+		const cookie = paired.headers.getSetCookie().find((c) => c.startsWith("prismalens.device."))?.split(";")[0] ?? "";
+		const set = (await (await fetch(`${pl.url}/api/settings/agents/shared-set`, { headers: { cookie } })).json()) as SharedSet;
+		expect(set.can?.because).toBe("not-owner");
+		expect(set.servers.find((s) => s.name === "shown")?.live).toMatchObject({ state: "not-checked", network: [], client: null, returnAddress: null });
+		expect(JSON.stringify(set)).not.toMatch(/10\.0\.0\.9|my-client|sign-in\/.*\/return/);
+	});
 	it("refuses a call for a server that changed since it was shown", async () => {
 		const res = await pl.fetchAs("POST", "/settings/tool-servers/sign-in", { name: "board", revision: "older" });
 		expect([res.status, ((await res.json()) as { data: unknown }).data]).toEqual([409, { reason: "changed" }]);

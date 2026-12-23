@@ -7,7 +7,7 @@ import { createServer, type Server } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Outbound } from "./outbound.js";
 import { SignInFlow, type SignInServer } from "./sign-in-flow.js";
 import { type SettingRows, SignIns } from "./sign-ins.js";
@@ -28,6 +28,8 @@ let outbound: Outbound;
 let flow: SignInFlow;
 let server: SignInServer;
 let issued: number;
+/** What happens while the service makes the tokens. */
+let during: () => Promise<unknown>;
 
 beforeAll(async () => {
 	service = createServer((req, res) => {
@@ -58,7 +60,8 @@ beforeAll(async () => {
 			if (path === "/register") return json(201, { ...JSON.parse(body), client_id: "made-here" });
 			if (path === "/token") {
 				issued += 1;
-				return json(200, { access_token: `access-${issued}`, refresh_token: `refresh-${issued}`, token_type: "Bearer", expires_in: 3600 });
+				const n = issued;
+				return void during().then(() => json(200, { access_token: `access-${n}`, refresh_token: `refresh-${n}`, token_type: "Bearer", expires_in: 3600 }));
 			}
 			if (path === "/revoke") return res.writeHead(200).end();
 			return res.writeHead(404).end();
@@ -78,6 +81,7 @@ beforeEach(() => {
 	says = {};
 	answers = {};
 	issued = 0;
+	during = async () => undefined;
 	names = {};
 	dir = mkdtempSync(join(tmpdir(), "pl-flow-"));
 	const rows = new Map<string, { key: string; value: string }>();
@@ -305,6 +309,22 @@ describe("signing out at the service", () => {
 		const was = await signIns.signOut(server);
 		expect(was && (await flow.revoke(server, was))).toBe(true);
 		expect(posts.at(-1)).toEqual({ path: "/revoke", body, authorization });
+	});
+	it.each([
+		["signed out", () => signIns.signOut(server)],
+		["pressed Sign in again", async () => void start()],
+	])("asks it to forget tokens that came after the person %s", async (_how, act) => {
+		const { state, cookie } = await press();
+		during = act;
+		expect(await back(state, cookie)).toEqual({ to: FAILED });
+		await vi.waitFor(() => expect(posts.filter((p) => p.path === "/revoke")).toEqual([{ path: "/revoke", body: "token=refresh-1&token_type_hint=refresh_token&client_id=made-here", authorization: undefined }]));
+		expect((await kept())?.signIn).toBeNull();
+	});
+	it("asks it to forget tokens that couldn't be saved", async () => {
+		const { state, cookie } = await press();
+		vi.spyOn(signIns, "save").mockRejectedValue(new Error("the disk is full"));
+		expect(await back(state, cookie)).toEqual({ to: FAILED });
+		await vi.waitFor(() => expect(posts.at(-1)?.path).toBe("/revoke"));
 	});
 	it("says when the service didn't confirm it", async () => {
 		const { state, cookie } = await press();

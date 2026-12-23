@@ -15,13 +15,12 @@ import {
 	type OAuthClientProvider,
 	OAuthError,
 	RegistrationRejectedError,
-	selectClientAuthMethod,
 } from "@modelcontextprotocol/client";
 import { Logger } from "@prismalens/logger";
 import { readCookie } from "../../core/auth/device-cookie.js";
 import * as clock from "../../core/clock.js";
 import { causeOf, type Outbound, problemOf, sameSite } from "./outbound.js";
-import { firstReach, keepAsk, placeOf } from "./relay.js";
+import { firstReach, giveBack, keepAsk, placeOf, revoke } from "./relay.js";
 import type {
 	Kept,
 	NewSignIn,
@@ -89,7 +88,8 @@ export class SignInFlow {
 
 	constructor(
 		private readonly deps: { signIns: SignIns; outbound: Outbound },
-		private readonly changed: (name: string) => void = () => undefined,
+		/** Called when a sign-in starts or stops going on. */
+		private readonly changed: () => void = () => undefined,
 	) {}
 
 	/** When the person pressed Sign in, while that goes on; null otherwise. */
@@ -125,6 +125,7 @@ export class SignInFlow {
 			),
 		};
 		this.attempts.set(attempt.id, attempt);
+		this.changed();
 		attempt.ready = this.prepare(attempt, o.moreAccess).then(
 			(to) => ({ to }),
 			async (e) => {
@@ -203,6 +204,8 @@ export class SignInFlow {
 						: "refused-by-service",
 				);
 			if (!query.code) throw new Failed("refused-by-service");
+			const { signIns } = this.deps;
+			const before = await signIns.read(attempt.server);
 			await auth(attempt.provider, {
 				serverUrl: attempt.server.url,
 				authorizationCode: query.code,
@@ -212,12 +215,18 @@ export class SignInFlow {
 				fetchFn: await this.fetchFor(attempt.server),
 			});
 			const { made } = attempt.provider;
-			const kept = await this.deps.signIns.save(attempt.server, attempt.press, {
+			const late = {
 				...(made as NewSignIn),
 				scope:
 					(made.tokens?.scope as string | undefined) ?? attempt.scope ?? null,
-			});
-			this.changed(name);
+			};
+			let kept = false;
+			try {
+				kept = await signIns.save(attempt.server, attempt.press, late);
+			} finally {
+				if (!kept) void giveBack(this.deps, attempt.server, before, late);
+			}
+			this.changed();
 			return { to: toolsPage(name, kept) };
 		} catch (e) {
 			await this.keepProblem(attempt, await this.problemOf(attempt, e, true));
@@ -229,6 +238,7 @@ export class SignInFlow {
 	cancel(server: ServerRef): void {
 		this.deps.signIns.cancel(server);
 		this.drop(server);
+		this.changed();
 	}
 
 	private drop(server: ServerRef): void {
@@ -257,7 +267,7 @@ export class SignInFlow {
 			await this.deps.signIns
 				.change(server, (k) => ({ ...k, problem }))
 				.catch(() => logger.warn("Could not keep why a sign-in failed"));
-		this.changed(server.name);
+		this.changed();
 	}
 
 	/** Asks the server and its sign-in service what they need; answers where the person goes. */
@@ -267,6 +277,7 @@ export class SignInFlow {
 	): Promise<string> {
 		const { signIns, outbound } = this.deps;
 		const { server } = attempt;
+		await signIns.startOver(server);
 		const kept = await firstReach(this.deps, server);
 		const place = placeOf(server, kept);
 		const probe = await outbound.fetch(place, "server", server.url, {
@@ -315,7 +326,6 @@ export class SignInFlow {
 			signsIn: true,
 			signsInAt: sameSite(at, new URL(server.url).hostname) ? null : at,
 		}));
-		this.changed(server.name);
 		const provider = this.providerFor(attempt, found, kept?.client ?? null);
 		attempt.provider = provider;
 		await auth(provider, {
@@ -426,58 +436,10 @@ export class SignInFlow {
 
 	/** Asks the service to forget a sign-in that was held; true when it says it has. */
 	async revoke(server: SignInServer, held: Kept): Promise<boolean> {
-		const was = held.signIn;
-		if (!was) return false;
-		const service = was.service.metadata as
-			| {
-					revocation_endpoint?: string;
-					revocation_endpoint_auth_methods_supported?: string[];
-					token_endpoint_auth_methods_supported?: string[];
-			  }
-			| undefined;
-		if (!service?.revocation_endpoint) return false;
-		const { client_id: id, client_secret: secret } = was.client;
-		const how = selectClientAuthMethod(
-			was.client as never,
-			service.revocation_endpoint_auth_methods_supported ??
-				service.token_endpoint_auth_methods_supported ??
-				[],
+		return (
+			!!held.signIn &&
+			revoke(this.deps.outbound, placeOf(server, held), held.signIn)
 		);
-		const headers = new Headers({
-			"content-type": "application/x-www-form-urlencoded",
-		});
-		const body = new URLSearchParams({
-			token: was.tokens.refresh_token ?? was.tokens.access_token,
-			token_type_hint: was.tokens.refresh_token
-				? "refresh_token"
-				: "access_token",
-		});
-		if (how === "client_secret_basic")
-			headers.set(
-				"authorization",
-				`Basic ${Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(secret ?? "")}`).toString("base64")}`,
-			);
-		else {
-			body.set("client_id", id);
-			if (secret) body.set("client_secret", secret);
-		}
-		try {
-			const res = await this.deps.outbound.fetch(
-				placeOf(server, held),
-				"service",
-				service.revocation_endpoint,
-				{
-					method: "POST",
-					headers: Object.fromEntries(headers),
-					body: body.toString(),
-					signal: AbortSignal.timeout(10_000),
-				},
-			);
-			await res.body?.cancel();
-			return res.status === 200;
-		} catch {
-			return false;
-		}
 	}
 }
 
