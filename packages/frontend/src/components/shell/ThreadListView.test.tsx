@@ -111,6 +111,17 @@ const rowsIn = (section: string) =>
 		),
 	].map((r) => r.getAttribute("data-id"));
 const press = (el: HTMLElement | null) => act(async () => el?.click());
+/** Waits for `check` while code loads and draws by itself, as it does outside a test's `act`. */
+async function until(check: () => void) {
+	const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	env.IS_REACT_ACT_ENVIRONMENT = false;
+	try {
+		await vi.waitFor(check, { timeout: 3000 });
+	} finally {
+		env.IS_REACT_ACT_ENVIRONMENT = true;
+	}
+	await act(async () => new Promise((r) => setTimeout(r, 20)));
+}
 
 beforeEach(() => {
 	answer.mockReset();
@@ -163,11 +174,11 @@ describe("the list's sections", () => {
 		);
 		const onMore = vi.fn();
 		await draw({ model: many, total: 70, hasMore: true, onMore });
-		await vi.waitFor(() => expect(rowsIn("threads")).toHaveLength(25));
+		await until(() => expect(rowsIn("threads")).toHaveLength(25));
 		expect(q("threads-show-more")?.textContent).toBe("Show 45 more");
 		expect(onMore).not.toHaveBeenCalled();
 		await press(q("threads-show-more"));
-		await vi.waitFor(() => expect(rowsIn("threads")).toHaveLength(30));
+		await until(() => expect(rowsIn("threads")).toHaveLength(30));
 		expect(onMore).toHaveBeenCalled();
 	});
 });
@@ -200,11 +211,11 @@ describe("the bar", () => {
 		);
 		const { router } = await draw({ model, asks: asksFor("a") });
 		await press(q("needs-bar-next"));
-		await vi.waitFor(() => expect(q("row-ask-card")).not.toBeNull());
+		await until(() => expect(q("row-ask-card")).not.toBeNull());
 		expect(q("row-ask-card")?.textContent).toContain("Run a");
 		expect(router.state.location.pathname).toBe("/");
 		await press(q("needs-bar-next"));
-		await vi.waitFor(() =>
+		await until(() =>
 			expect(router.state.location.pathname).toBe("/threads/f"),
 		);
 	});
@@ -216,13 +227,13 @@ describe("the bar", () => {
 			asks: asksFor("a", "b"),
 		});
 		await press(q("needs-bar-next"));
-		await vi.waitFor(() => expect(q("row-ask-card")).not.toBeNull());
+		await until(() => expect(q("row-ask-card")).not.toBeNull());
 		await act(async () => {
 			document.activeElement?.dispatchEvent(
 				new KeyboardEvent("keydown", { key: "y", bubbles: true }),
 			);
 		});
-		await vi.waitFor(() =>
+		await until(() =>
 			expect(answer.mock.calls[0]?.[0]).toMatchObject({
 				id: "a",
 				answer: { decision: "approve" },
@@ -232,9 +243,8 @@ describe("the bar", () => {
 			model: listOf(row("a", "done", 0), b),
 			asks: asksFor("b"),
 		});
-		await vi.waitFor(
-			() => expect(q("row-ask-card")?.textContent).toContain("Run b"),
-			{ timeout: 3000 },
+		await until(() =>
+			expect(q("row-ask-card")?.textContent).toContain("Run b"),
 		);
 	});
 });

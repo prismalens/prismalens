@@ -107,6 +107,17 @@ async function draw(first: Props) {
 const q = <T extends HTMLElement = HTMLElement>(id: string) =>
 	document.querySelector<T>(`[data-testid="${id}"]`);
 const press = (el: HTMLElement | null) => act(async () => el?.click());
+/** Waits for `check` while code loads and draws by itself, as it does outside a test's `act`. */
+async function until(check: () => void) {
+	const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+	env.IS_REACT_ACT_ENVIRONMENT = false;
+	try {
+		await vi.waitFor(check, { timeout: 3000 });
+	} finally {
+		env.IS_REACT_ACT_ENVIRONMENT = true;
+	}
+	await act(async () => new Promise((r) => setTimeout(r, 20)));
+}
 
 it("keeps an ask answerable when its card's code does not load", async () => {
 	vi.spyOn(Element.prototype, "getClientRects").mockReturnValue([
@@ -117,9 +128,7 @@ it("keeps an ask answerable when its card's code does not load", async () => {
 		asks: asksFor("a"),
 	});
 	await press(q("needs-bar-next"));
-	await vi.waitFor(() => expect(q("row-ask-failed")).not.toBeNull(), {
-		timeout: 3000,
-	});
+	await until(() => expect(q("row-ask-failed")).not.toBeNull());
 	expect(q("row-ask-failed")?.textContent).toBe(
 		"The ask did not load.RetryOpen to answer",
 	);

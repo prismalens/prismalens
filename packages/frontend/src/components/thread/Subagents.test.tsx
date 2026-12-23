@@ -3,6 +3,11 @@
 // Copyright 2026 Sumit Patel
 
 import type { CanonicalEvent } from "@prismalens/contracts";
+import {
+	createRootRoute,
+	createRouter,
+	RouterContextProvider,
+} from "@tanstack/react-router";
 import { act, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RunSubagentPanel } from "@/components/run/RunSubagentPanel";
@@ -98,9 +103,13 @@ const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
 const all = (id: string) =>
 	Array.from(container.querySelectorAll(`[data-testid="${id}"]`));
 
+const router = createRouter({ routeTree: createRootRoute() });
 async function render(node: ReactNode) {
-	if (app) await app.rerender(node);
-	else app = await renderWithApp(node, { api });
+	const routed = (
+		<RouterContextProvider router={router}>{node}</RouterContextProvider>
+	);
+	if (app) await app.rerender(routed);
+	else app = await renderWithApp(routed, { api });
 	container = app.container;
 	await act(async () => new Promise((r) => setTimeout(r, 10)));
 }
