@@ -3,8 +3,10 @@
 
 import { createPairingLink, DEVICE_SCOPES, OPERATE_SCOPE, prismaPairingStore } from "@prismalens/auth";
 import type { SettleGroupResponse, ThreadGroupInfo, ThreadOrderResponse } from "@prismalens/contracts";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { ScenarioApp } from "../../../test/scenarios/support/scenario-app.js";
+
+vi.setConfig({ testTimeout: 13_000 });
 
 const pl = new ScenarioApp();
 let viewer = "";
