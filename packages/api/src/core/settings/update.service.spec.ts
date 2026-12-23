@@ -748,7 +748,10 @@ describe("autoInstallTick applies managed agent updates", () => {
 	const notify = '{"autoInstall":"notify","checkForUpdates":true}';
 	const checksOff = '{"autoInstall":"idle","checkForUpdates":false}';
 
-	function withManaged(applyWhenIdle: () => Promise<string[]>, running = 0) {
+	function withManaged(
+		applyWhenIdle: (stillWanted?: () => Promise<boolean>) => Promise<string[]>,
+		running = 0,
+	) {
 		const managed = { applyWhenIdle: vi.fn(applyWhenIdle) };
 		const made = service({ managed, running: () => running });
 		const noNetwork = vi.fn<typeof fetch>(async () => {
@@ -766,9 +769,12 @@ describe("autoInstallTick applies managed agent updates", () => {
 		const { s, settings, managed } = withManaged(async () => [], running);
 		settings.set("update.prefs", idle);
 		await s.autoInstallTick();
-		expect(managed.applyWhenIdle.mock.calls).toEqual([[]]);
+		expect(managed.applyWhenIdle.mock.calls).toEqual([[expect.any(Function)]]);
 		await s.autoInstallTick();
-		expect(managed.applyWhenIdle.mock.calls).toEqual([[], []]);
+		expect(managed.applyWhenIdle.mock.calls).toEqual([
+			[expect.any(Function)],
+			[expect.any(Function)],
+		]);
 	});
 
 	it.each([
@@ -782,6 +788,19 @@ describe("autoInstallTick applies managed agent updates", () => {
 		expect(managed.applyWhenIdle.mock.calls).toEqual([]);
 	});
 
+	it.each([
+		["Notify me", notify, false],
+		["update checks off", checksOff, false],
+		["Install when idle still", idle, true],
+	])("asks before each start whether agent updates are still wanted: %s saved meanwhile gives %s", async (_name, saved, wanted) => {
+		const { s, settings, managed } = withManaged(async () => []);
+		settings.set("update.prefs", idle);
+		await s.autoInstallTick();
+		const stillWanted = managed.applyWhenIdle.mock.calls[0]?.[0];
+		settings.set("update.prefs", saved);
+		expect(await stillWanted?.()).toBe(wanted);
+	});
+
 	it("logs a rejected applyWhenIdle and still resolves false", async () => {
 		const { s, settings, managed } = withManaged(async () => {
 			throw new Error("agent store locked");
@@ -793,7 +812,7 @@ describe("autoInstallTick applies managed agent updates", () => {
 			await vi.waitFor(() =>
 				expect(warn.mock.calls).toEqual([["Could not apply agent updates: Error: agent store locked"]]),
 			);
-			expect(managed.applyWhenIdle.mock.calls).toEqual([[]]);
+			expect(managed.applyWhenIdle.mock.calls).toEqual([[expect.any(Function)]]);
 		} finally {
 			warn.mockRestore();
 		}

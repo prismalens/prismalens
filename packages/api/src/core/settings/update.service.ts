@@ -685,7 +685,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				);
 		if (prefs?.autoInstall === "idle" && checksOnFor(prefs, this.env))
 			void this.managed
-				?.applyWhenIdle()
+				?.applyWhenIdle(async () => {
+					// Asked before each start: "Notify me" saved meanwhile stops the rest.
+					const latest = await this.tickPrefs();
+					return (
+						latest?.autoInstall === "idle" && checksOnFor(latest, this.env)
+					);
+				})
 				.catch((error) =>
 					this.logger.warn(`Could not apply agent updates: ${String(error)}`),
 				);

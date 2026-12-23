@@ -46,11 +46,13 @@ type Attempt = Omit<Change, "kind" | "destination"> & {
 	outcome?: AgentInstallOutcome;
 	/** Install when idle's key for an update it started itself. */
 	auto?: string;
-	/** Its copy was checked and refused, so that version is skipped for good. */
-	refused?: boolean;
+	/** The `agent:target@version` of a copy that was checked and refused: skipped for good. */
+	refused?: string;
 };
 
 const TRIED_KEY = "agents.autoApplied";
+const RETRY_KEY = "agents.autoRetryAt";
+const HOUR = 3_600_000;
 
 @Injectable()
 export class ManagedAgentsService {
@@ -60,8 +62,10 @@ export class ManagedAgentsService {
 	private readonly attempts = new Map<HarnessId, Attempt>();
 	/** Releases whose check found a protocol this PrismaLens doesn't speak. */
 	private readonly needsApp = new Set<string>();
-	/** Install when idle: a failed download waits this long before its next try. */
-	private readonly retryAt = new Map<string, number>();
+	/** Skip records not yet saved; read with the stored ones and saved again on the next write. */
+	private readonly unsaved = new Set<string>();
+	/** One write at a time to the shared skip and retry settings, whichever agent writes. */
+	private ledger: Promise<unknown> = Promise.resolve();
 	constructor(
 		private readonly channels: AgentChannels,
 		private readonly installs: AgentInstallService,
@@ -117,8 +121,8 @@ export class ManagedAgentsService {
 							? { component: other, expected: swap.pair }
 							: undefined,
 					);
-					// The rollback is done either way; failing to remember it can't undo it.
-					await this.rememberRolledBack(agent, before).catch(() => {});
+					// The rollback is done either way; an unsaved record is kept and saved later.
+					await this.rememberRolledBack(agent, before);
 				} else await this.installs[action](component);
 				if (
 					(action === "rollback" ||
@@ -319,47 +323,64 @@ export class ManagedAgentsService {
 	 * person cancels it; a failed download is tried again an hour later. The new copy becomes
 	 * active only when no run uses that agent (`changeAgentProgramWhenIdle`).
 	 */
-	async applyWhenIdle(): Promise<string[]> {
+	async applyWhenIdle(
+		stillWanted: () => Promise<boolean> = async () => true,
+	): Promise<string[]> {
+		await this.remember([]).catch(() => {});
 		const { rows } = await this.updates();
-		const done = await this.triedVersions();
 		const started: string[] = [];
 		for (const row of rows) {
 			if (!row.update) continue;
-			const key = `${row.agent}:${row.target}@${row.update.version}`;
-			if (done.has(key) || (this.retryAt.get(key) ?? 0) > clock.now()) continue;
-			try {
+			const { version, pair } = row.update;
+			const key = `${row.agent}:${row.target}@${version}`;
+			const other = row.target === "cli" ? "adapter" : "cli";
+			const keys = pair ? [key, `${row.agent}:${other}@${pair}`] : [key];
+			// Checked and started under the ledger, so an outcome saved meanwhile is seen.
+			const begun = await this.locked(async () => {
+				if (!(await stillWanted())) return false;
+				const [done, retry] = [
+					await this.triedVersions(),
+					await this.retries(),
+				];
+				if (keys.some((k) => done.has(k)) || (retry[key] ?? 0) > clock.now())
+					return false;
 				await this.update(
 					{
 						agent: row.agent,
 						target: row.target,
-						version: row.update.version,
-						...(row.update.pair ? { pair: row.update.pair } : {}),
+						version,
+						...(pair ? { pair } : {}),
 					},
 					key,
 				);
-				this.retryAt.delete(key);
-				started.push(key);
-			} catch {
-				// Busy with another change of this agent: the next tick tries again.
-			}
+				return true;
+			}).catch(() => false); // Busy with another change of this agent: the next tick tries again.
+			if (begun) started.push(key);
 		}
 		return started;
 	}
-	private async settleAuto(
+	/**
+	 * Records an update's end for Install when idle, whoever started it: a refused copy or a
+	 * cancel is skipped for good, a failed download waits an hour, an installed copy clears it.
+	 */
+	private async settle(
 		attempt: Attempt,
 		result: AgentInstallOutcome["result"],
 	) {
-		const key = attempt.auto;
-		if (!key) return;
-		if (result === "failed" && !attempt.refused) {
-			this.retryAt.set(key, clock.now() + 3_600_000);
-			return;
+		const { agent, target, version, pair } = attempt;
+		if (!target) return;
+		const key = `${agent}:${target}@${version}`;
+		if (attempt.refused) return this.remember([attempt.refused]);
+		if (result === "cancelled") {
+			const other = target === "cli" ? "adapter" : "cli";
+			return this.remember(pair ? [key, `${agent}:${other}@${pair}`] : [key]);
 		}
-		// An installed copy is no longer offered; a rollback remembers it (rememberRolledBack).
-		if (result === "installed") return;
-		const done = await this.triedVersions();
-		done.add(key);
-		await this.saveTried(done);
+		return this.locked(async () => {
+			const retry = await this.retries();
+			if (result === "failed") retry[key] = clock.now() + HOUR;
+			else delete retry[key];
+			await this.saveJson(RETRY_KEY, retry);
+		});
 	}
 	/** A rolled-back version stays rolled back: Install when idle won't offer it again. */
 	private async rememberRolledBack(
@@ -367,32 +388,63 @@ export class ManagedAgentsService {
 		before: Awaited<ReturnType<AgentInstallService["halves"]>>,
 	) {
 		const after = await this.installs.halves(agent);
-		const done = await this.triedVersions();
+		const keys: string[] = [];
 		for (const target of ["cli", "adapter"] as const) {
 			const was = before[target]?.active;
 			if (was && was !== after[target]?.active)
-				done.add(`${agent}:${target}@${was}`);
+				keys.push(`${agent}:${target}@${was}`);
 		}
-		await this.saveTried(done);
+		await this.remember(keys).catch(() => {});
+	}
+	/** Adds skip records; one that fails to save stays in memory and is saved with the next write. */
+	private remember(keys: string[]) {
+		for (const key of keys) this.unsaved.add(key);
+		if (!this.unsaved.size) return Promise.resolve();
+		return this.locked(async () => {
+			const pending = [...this.unsaved];
+			const done = await this.triedVersions();
+			await this.saveJson(TRIED_KEY, [...done]);
+			for (const key of pending) this.unsaved.delete(key);
+		});
+	}
+	private locked<T>(work: () => Promise<T>): Promise<T> {
+		const next = this.ledger.then(work, work);
+		this.ledger = next.catch(() => {});
+		return next;
 	}
 	/** Kept in settings, so a version the person rolled back stays skipped after a restart. */
 	private async triedVersions(): Promise<Set<string>> {
-		const row = await this.db().setting.findUnique({
-			where: { key: TRIED_KEY },
-		});
+		const keys = await this.readJson(TRIED_KEY);
+		return new Set([
+			...(Array.isArray(keys) ? keys.map(String) : []),
+			...this.unsaved,
+		]);
+	}
+	/** When each failed download may be tried again; kept so a restart doesn't retry early. */
+	private async retries(): Promise<Record<string, number>> {
+		const value = await this.readJson(RETRY_KEY);
+		return value && typeof value === "object" && !Array.isArray(value)
+			? Object.fromEntries(
+					Object.entries(value).filter(
+						(entry): entry is [string, number] => typeof entry[1] === "number",
+					),
+				)
+			: {};
+	}
+	private async readJson(key: string): Promise<unknown> {
+		const row = await this.db().setting.findUnique({ where: { key } });
 		try {
-			const keys: unknown = row ? JSON.parse(row.value) : [];
-			return new Set(Array.isArray(keys) ? keys.map(String) : []);
+			return row ? JSON.parse(row.value) : null;
 		} catch {
-			return new Set();
+			return null;
 		}
 	}
-	private async saveTried(tried: Set<string>) {
-		const value = JSON.stringify([...tried]);
+	private async saveJson(key: string, data: unknown) {
+		const value = JSON.stringify(data);
 		await this.db().setting.upsert({
-			where: { key: TRIED_KEY },
+			where: { key },
 			update: { value, type: "json" },
-			create: { key: TRIED_KEY, value, type: "json", category: "general" },
+			create: { key, value, type: "json", category: "general" },
 		});
 	}
 	private db() {
@@ -500,7 +552,7 @@ export class ManagedAgentsService {
 					this.needsApp.add(`${release.component}@${release.version}`);
 				}
 				const code = error instanceof AgentInstallError ? error.code : null;
-				attempt.refused =
+				if (
 					!installed &&
 					(tooNew ||
 						[
@@ -509,7 +561,19 @@ export class ManagedAgentsService {
 							"integrity",
 							"version",
 							"archive",
-						].includes(code ?? ""));
+						].includes(code ?? ""))
+				) {
+					// Keyed on the release that failed, so a pair's other half stays eligible.
+					const release = (error instanceof AgentInstallError &&
+						error.release) || {
+						component,
+						version,
+					};
+					const halves = this.components(agent);
+					const target =
+						release.component === halves.adapter ? "adapter" : "cli";
+					attempt.refused = `${agent}:${target}@${release.version}`;
+				}
 				reason = installed
 					? "Installed, but couldn't select this copy. Check the agent in Settings."
 					: tooNew
@@ -532,7 +596,7 @@ export class ManagedAgentsService {
 			result,
 			reason,
 		};
-		await this.settleAuto(attempt, result).catch(() => {});
+		await this.settle(attempt, result).catch(() => {});
 		this.settled.next(attempt.outcome);
 	}
 }
