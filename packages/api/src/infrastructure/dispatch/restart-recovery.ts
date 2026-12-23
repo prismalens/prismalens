@@ -9,7 +9,7 @@
 
 /** A run resumes on its own only within this long of its last activity: older state has moved on. */
 export const RESUME_WITHIN_MS = 24 * 60 * 60_000;
-/** Consecutive recoveries of one run; T3 Code stops at three continuations per chain. */
+/** Consecutive recoveries of one run before it stops and waits for the person. */
 export const RESTART_ATTEMPT_CAP = 3;
 /** A start this soon after the last one that resumed runs is read as a crash loop. */
 export const BOOT_LOOP_MS = 2 * 60_000;

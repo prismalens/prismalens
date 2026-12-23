@@ -10,17 +10,17 @@ Before a UI PR, run `pnpm --filter @prismalens/frontend ui:check:static`, and `p
 2. **A count comes before the name it counts**, so truncation cuts the name.
 3. **One thing calls for attention.** What waits for you is counted above the list and marked on its row. Colour marks state, never decoration.
 4. **A finding is qualified where it is stated.** A cause that rests on code alone says so beside it; "likely" is never dropped.
-5. **The sidebar is the thread list**, the same on every page: Search and New, the count bar, then Pinned, Threads and a folded Settled group. There is no Threads page. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
-6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box; the right panel opens what you ask for. Completion never moves a reader or steals focus.
+5. **The sidebar is the thread list**, the same on every page: Search and New, the count bar, then Pinned, groups, Threads and a folded Settled. Below 1280 px it folds to a labelled rail; on a phone it is a Menu drawer.
+6. **The thread page is transcript first.** A thread with a run opens on its transcript. Its facts live in the floating box. Completion never moves a reader or steals focus.
 7. **Every async surface has a loading, content and empty or failed state.**
 8. **No glow;** only floating layers are translucent.
 
 ## Every surface
 
-These hold on every page, list, card, box, panel and dialog, at every width. A rule applied to one surface is checked on all.
+These hold on every page, list, card, box, panel and dialog, at every width.
 
 - **The shape never changes, only its values do.** Switching items or states moves, resizes and removes nothing. An absent fact keeps its place as a dim "No …", a loading one is a grey bar, and a count of zero stays, dimmed. In a list row an absent slot stays blank.
-- **Said once.** A fact appears once on a surface. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
+- **Said once.** A fact appears once on the whole screen, not once per surface. Only a list row may share facts with the page it opens, where the page acts on them. A control acts where it stands: a button that only opens another control goes. "N more" opens the rest.
 - **One look per state.** A state has one icon, colour and name everywhere. Red: failed or blocked. Amber: waits for you or needs attention. Green: healthy. Grey: draft or absent. Bold: wants you; bright: unread; read recedes. A total equals its shown parts, and two surfaces never disagree.
 - **A problem carries its fix** on its own row, as plain coloured words.
 - **Every way in.** An item offers the same actions on every surface, by hover, right-click, keyboard and touch. Focus never falls to the page; Back returns to the same place.
@@ -33,7 +33,7 @@ Plugin headers cite these numbers.
 9. Empty-state text is five words or fewer: `scripts/ui-gates.sh`.
 10. No em dashes, sparkles, trailing arrows or uppercase mini-headings: `scripts/ui-gates.sh`.
 11. Only alerts fire (a webhook event arrives, a schedule runs): `lib/trigger.ts` `isEvent`, tested in `run/run-labels.test.ts`.
-12. One status per row, from `thread-status.ts` in `@prismalens/contracts`: `ThreadRowView.test.tsx`, `lib/thread-list.test.ts`.
+12. One status per row, from `thread-status.ts` in `@prismalens/contracts`: `lib/thread-list.test.ts`.
 13. Tokens only, from `styles/tokens.css`: Biome plugin `token-colours.grit` and `nursery/noTailwindRawColors`.
 14. Edges are hairlines, not borders: `hairline-edges.grit`, `scripts/lint-look.sh`.
 15. One spinner, `shared/Ring` (`shared/RingTick` when the work ends in a tick or a cross): `one-spinner.grit`.
@@ -75,7 +75,7 @@ Use these, never a variant.
 | :- | :- |
 | Empty, loading or failed state | `shared/State` (`Empty`, `Loading`, `Problem`, `Blank`) |
 | Page top bar | `shell/PageHeader`, `run/IncidentHeader` |
-| Thread row and its mark | `shell/ThreadTree` (`ThreadTreeView`, `StatusMark`) |
+| Thread row and its mark | `shell/ListRow`, `shell/ThreadStatus` (`StatusMark`) |
 | Working indicator | `shared/Ring` |
 | Composer | `thread/Composer` (Home wraps it in `home/HomeComposer`) |
 | Search palette | `shell/SearchHost` |

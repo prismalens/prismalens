@@ -163,6 +163,9 @@ test("Retry after a model refusal sends the first message and its file on the ne
 		.locator(`[data-testid="model-option"][data-value$="claude-code::${NEW}"]`)
 		.click();
 	await expect(picker).toContainText("Sonnet");
+	// A pick leaves the panel open, over the thread.
+	await page.keyboard.press("Escape");
+	await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 
 	const since = Date.now();
 	await page.getByRole("button", { name: /^Retry( run)?$/ }).click();

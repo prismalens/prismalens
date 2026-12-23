@@ -55,8 +55,8 @@ async function main() {
 		// The first time on screen: some sit in a collapsed or clipped pane.
 		const onScreen = await page.locator("time").evaluateAll((els) =>
 			els.findIndex((el) => {
-				// A list row's age hides on hover for its actions; the row's own hint carries it.
-				if (el.closest('[data-testid="row-slot"]')) return false;
+				// A list row's age hides on hover for its actions and has no hint of its own.
+				if (el.closest('[data-testid="thread-row-wrap"]')) return false;
 				const r = el.getBoundingClientRect();
 				return (
 					r.width > 0 &&
@@ -67,16 +67,12 @@ async function main() {
 				);
 			}),
 		);
-		// With no other time on screen, the first list row's title: its hint carries the row's time.
-		await (onScreen > -1
-			? page.locator("time").nth(onScreen)
-			: page
-					.locator('[data-testid="thread-row"]:has([data-testid="row-age"])')
-					.first()
-					.getByTestId("row-title")
-		)
-			.hover({ timeout: 5_000 })
-			.catch(() => {});
+		if (onScreen > -1)
+			await page
+				.locator("time")
+				.nth(onScreen)
+				.hover({ timeout: 5_000 })
+				.catch(() => {});
 		const hover = await page
 			.getByRole("tooltip")
 			.first()

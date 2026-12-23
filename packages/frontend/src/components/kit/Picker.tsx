@@ -8,6 +8,7 @@ import { lazyModule } from "@/lib/lazy";
 import { cn } from "@/lib/utils";
 import { type FactId, fact as factAttr } from "./fact";
 import { KitPopover } from "./Popover";
+import { Text } from "./Text";
 
 const TOLD_MS = 3000;
 
@@ -83,8 +84,8 @@ export function Picker({
 	fact,
 	rail,
 	hint,
-	reselect,
 	inline,
+	state,
 }: {
 	/** The control's name for screen readers and the search placeholder. */
 	label: string;
@@ -101,7 +102,11 @@ export function Picker({
 		name: string;
 		icon?: LucideIcon;
 		mark?: ReactNode;
+		/** The trigger's whole label, when it says more than the control and the name. */
+		label?: string;
 	};
+	/** What the display's mark says, as `data-mark-state`; Radix owns `data-state`. */
+	state?: string;
 	/** Action rows under a hairline at the end, such as "Add agent". */
 	actions?: PickerOption[];
 	emptyText?: string;
@@ -121,8 +126,6 @@ export function Picker({
 	rail?: PickerRail;
 	/** Words after the name in the trigger's tip and label, such as the agent a model runs on. */
 	hint?: string;
-	/** Picking the current row still calls `onChange`: it shows a level other than the one stored. */
-	reselect?: boolean;
 	/** The trigger is words inside a sentence, in its type and size; `blank` when nothing is chosen yet. */
 	inline?: "chosen" | "blank";
 }) {
@@ -145,17 +148,23 @@ export function Picker({
 	const values = Array.isArray(value) ? value : [value];
 	const current = options.find((o) => values.includes(o.id));
 	const shown = display ?? current;
+	const name = shown?.name ?? label;
+	const tip =
+		display?.label ??
+		(hint && inline
+			? `${label}: ${hint}`
+			: hint
+				? `${label}: ${shown?.name ?? "none"} · ${hint}`
+				: undefined);
+	const nameClass = cn(compact && "max-sm:sr-only", short && "max-sm:hidden");
 	// On a phone the trigger is as wide as its 48 px tap area, so that area never reaches a neighbour;
 	// `!` beats tokens.css's unlayered 36 px touch minimum.
 	const trigger = (
 		<button
 			ref={triggerRef}
 			type="button"
-			aria-label={
-				inline && hint
-					? `${label}: ${hint}`
-					: `${label}: ${shown?.name ?? "none"}${hint ? ` · ${hint}` : ""}`
-			}
+			aria-label={tip ?? `${label}: ${shown?.name ?? "none"}`}
+			data-mark-state={state}
 			aria-disabled={locked ? true : undefined}
 			disabled={disabled && !locked}
 			data-testid={testId}
@@ -176,18 +185,24 @@ export function Picker({
 			)}
 		>
 			{!inline && <OptionIcon option={shown} />}
-			<span
-				className={cn(
-					"truncate",
-					compact && "max-sm:sr-only",
-					short && "max-sm:hidden",
-				)}
-			>
-				{shown?.name ?? label}
-			</span>
+			{locked ? (
+				<span className={cn("truncate", nameClass)}>{name}</span>
+			) : (
+				// On touch it stays one line: the tap opens the list, which names it whole.
+				<Text
+					overflow="truncate"
+					told={!!tip}
+					className={cn(
+						"pointer-coarse:whitespace-nowrap pointer-coarse:break-normal",
+						nameClass,
+					)}
+				>
+					{name}
+				</Text>
+			)}
 			{short && !compact && (
 				<span aria-hidden className="truncate sm:hidden">
-					{short(shown?.name ?? label)}
+					{short(name)}
 				</span>
 			)}
 			{locked ? (
@@ -226,7 +241,7 @@ export function Picker({
 	const pick = (o: PickerOption) => {
 		setOpen(false);
 		if (o.run) o.run();
-		else if (reselect || !values.includes(o.id)) onChange(o.id);
+		else if (!values.includes(o.id)) onChange(o.id);
 	};
 	return (
 		<KitPopover
@@ -234,13 +249,7 @@ export function Picker({
 			family={rail ? "rail" : "picker"}
 			side={side}
 			label={label}
-			hint={
-				hint && inline
-					? `${label}: ${hint}`
-					: hint
-						? `${label}: ${shown?.name ?? "none"} · ${hint}`
-						: undefined
-			}
+			hint={tip}
 			open={isOpen}
 			onOpenChange={setOpen}
 			dismiss="tab-out"

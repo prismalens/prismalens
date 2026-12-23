@@ -45,6 +45,7 @@ import {
 	modelName,
 	useAgentChoice,
 } from "@/components/agent/agent-choice";
+import { sentChoices } from "@/components/agent/run-choices";
 import { useThreadFollow } from "@/components/attention/thread-follow";
 import { runFollowUpLevel } from "@/components/investigation/follow-up-level";
 import { Transcript } from "@/components/investigation/Transcript";
@@ -84,7 +85,7 @@ import {
 	useRightPanelControl,
 } from "@/components/shell/LayoutToggles";
 import { RightPanel, useRightPanelWidth } from "@/components/shell/PanelShell";
-import { StatusLabel } from "@/components/shell/ThreadTree";
+import { StatusLabel } from "@/components/shell/ThreadStatus";
 import type {
 	PageState,
 	ThreadPageControls,
@@ -143,6 +144,11 @@ import { formatClock, formatDayClock } from "@/lib/format-time";
 import { getErrorMessage } from "@/lib/get-error-message";
 import { deriveTranscript } from "@/lib/investigation-events";
 import { lazyPart, useAfterFirstContent, useAfterFirstPaint } from "@/lib/lazy";
+import {
+	keepThreadView,
+	type ReadingPlace,
+	threadView,
+} from "@/lib/reading-place";
 import { openAsksOf } from "@/lib/run-asks";
 import { fileFromParam, fileParam, touchedFiles } from "@/lib/run-panel";
 import { deriveSubagents } from "@/lib/subagents";
@@ -192,8 +198,9 @@ import {
 } from "./session/StopDocks";
 import { usePageSlots } from "./slots";
 import { headerPr, PrSurface, ThreadPrChip } from "./ThreadPrChip";
-import { threadLanding } from "./thread-landing";
+import { itemFromHash, threadLanding } from "./thread-landing";
 import { useRewind } from "./use-rewind";
+import { useSentSwitch } from "./use-sent-switch";
 import { useTranscriptJumps } from "./use-transcript-jumps";
 
 declare module "@tanstack/react-router" {
@@ -398,7 +405,10 @@ export function ThreadPage({ id }: { id: string }) {
 	// then (#1101 category 12).
 	const afterFirst = useAfterFirstContent();
 	const transcriptWaits = !afterFirst && firstContentOf() === "diff";
-	const [landing] = useState(threadLanding);
+	const [landing] = useState(() => threadLanding(id));
+	// A link goes to its item; without one, a thread left mid-way reopens at that place.
+	const [linked] = useState(itemFromHash);
+	const [leftAt] = useState(() => (linked ? null : threadView(id).place));
 	// With no link, the thread opens at its first unseen event (#1101 category 3).
 	const run = useInvestigationRun(id, {
 		windowed: landing,
@@ -421,7 +431,12 @@ export function ThreadPage({ id }: { id: string }) {
 	const navigate = useNavigate();
 	const panelOpen = !!search.panel;
 	const [browserOpened, setBrowserOpened] = useState(false);
-	const [openSteps, setOpenSteps] = useState<ReadonlySet<number>>(new Set());
+	const [openSteps, setOpenSteps] = useState(() => threadView(id).steps);
+	useEffect(() => keepThreadView(id, { steps: openSteps }), [id, openSteps]);
+	const keepPlace = useCallback(
+		(place: ReadingPlace | null) => keepThreadView(id, { place }),
+		[id],
+	);
 	const [subagentId, setSubagentId] = useState<string | null>(null);
 	const [draft, setDraft] = useState("");
 	// Why a rewind kept its edited text in the box unsent; it goes when the box empties.
@@ -463,9 +478,16 @@ export function ThreadPage({ id }: { id: string }) {
 	usePageTitle(title);
 	const harness = harnesses.find((h) => h.id === inv?.harness);
 	// A thread whose agent never started recorded none: its next send runs the default (#1101 6).
-	const boxHarness = inv?.harness
-		? forLogin(harness, instances, inv.agentInstance)
-		: effective;
+	const [sentSwitch, setSentSwitch] = useSentSwitch({
+		harness: inv?.harness,
+		active: run.isActive,
+		refresh: run.refetch,
+	});
+	const boxHarness = sentSwitch
+		? harnesses.find((h) => h.id === sentSwitch.harness)
+		: inv?.harness
+			? forLogin(harness, instances, inv.agentInstance)
+			: effective;
 	const repo = useRepository(inv?.repositoryId ?? "");
 	const workspace = inv?.workspace;
 	const context = useThreadContext(inv?.id ?? null, run.isActive);
@@ -644,9 +666,9 @@ export function ThreadPage({ id }: { id: string }) {
 	const jumps = useTranscriptJumps(
 		win,
 		run.steps,
-		landing.at ?? win?.landing ?? undefined,
+		leftAt ? undefined : (linked ?? win?.landing ?? undefined),
 		setOpenSteps,
-		!!landing.at,
+		!!linked,
 	);
 	const steps = useMemo(
 		() => ({
@@ -690,9 +712,15 @@ export function ThreadPage({ id }: { id: string }) {
 
 	const { sendMessage } = run;
 	const sendWith = useCallback(
-		(text: string, fields: { model?: string; harness?: HarnessId }) =>
-			sendMessage(text, "queue", { kind: "chat", to: fields }),
-		[sendMessage],
+		async (text: string, fields: { model?: string; harness?: HarnessId }) => {
+			const taken = await sendMessage(text, "queue", {
+				kind: "chat",
+				to: fields,
+			});
+			if (taken && fields.harness)
+				setSentSwitch({ harness: fields.harness, model: fields.model });
+		},
+		[sendMessage, setSentSwitch],
 	);
 	const { openAsks, answeredHere } = useOpenThreadAsks(
 		id,
@@ -875,7 +903,6 @@ export function ThreadPage({ id }: { id: string }) {
 						trimmed: win.trimmed,
 						hasAfter: win.hasAfter,
 						edges: win.edges,
-						change: win.change,
 						onBefore: () => void win.loadBefore(),
 						onAfter: () => void win.loadAfter(),
 						folded: win.folded,
@@ -891,9 +918,19 @@ export function ThreadPage({ id }: { id: string }) {
 						lost: win.lost,
 						fullFor: jumps.fullFor,
 						divider,
+						left: leftAt,
+						onPlace: keepPlace,
 					}
 				: undefined,
-		[win, jumps.target, jumps.setRange, jumps.fullFor, divider],
+		[
+			win,
+			jumps.target,
+			jumps.setRange,
+			jumps.fullFor,
+			divider,
+			leftAt,
+			keepPlace,
+		],
 	);
 	const decided = useMemo(() => decidedForYou(run.events), [run.events]);
 	const agentSaid = useMemo(() => {
@@ -919,17 +956,34 @@ export function ThreadPage({ id }: { id: string }) {
 		harness?: HarnessId;
 		model?: string;
 		effort?: string | null;
+		fast?: boolean;
 		/** The next turn's permission; it stays the thread's after the send. */
 		accessLevel?: AccessLevel;
 	}>({});
 	// An accepted follow-up pick is persisted on the thread, so its model is the thread's own (#1166).
-	const lastModel = inv?.model ?? null;
+	const lastModel = sentSwitch
+		? (sentSwitch.model ?? null)
+		: (inv?.model ?? null);
 	// A thread that kept no workspace can't take a follow-up: a send forks it into a fresh one.
 	const fork = useForkThread();
 	const startsFresh =
 		!!inv && run.ended && !run.resumable && inv.endReason !== "interrupted";
 	// Another agent picked: the preview says what its new session gets, or why it can't (#1166).
 	const switchTo = harnesses.find((h) => h.id === nextChoice.harness);
+	// Another agent starts at its own effort and speed, not at the last one's.
+	const standingEffort = nextChoice.harness ? null : (inv?.effort ?? null);
+	const nextSend = useMemo(
+		() => ({
+			...nextChoice,
+			...sentChoices(
+				switchTo ?? boxHarness,
+				nextChoice.model ?? lastModel,
+				nextChoice,
+				standingEffort,
+			),
+		}),
+		[nextChoice, switchTo, boxHarness, lastModel, standingEffort],
+	);
 	const previewing = !!switchTo && !run.isActive && !startsFresh;
 	const preview = useHandoffPreview(
 		inv?.id ?? "",
@@ -995,7 +1049,7 @@ export function ThreadPage({ id }: { id: string }) {
 					text: env.text,
 					...(env.acceptRating ? { acceptRating: true } : {}),
 					...(env.quotes.length ? { quotes: env.quotes } : {}),
-					...nextChoice,
+					...nextSend,
 				});
 				await navigate({
 					to: "/threads/$id",
@@ -1006,7 +1060,7 @@ export function ThreadPage({ id }: { id: string }) {
 			const attachments = await uploadEach(env.attachments, (f) =>
 				uploadThreadAttachment({ runId: id }, f),
 			);
-			await sendMessage(env.text, now ? "now" : "queue", {
+			const taken = await sendMessage(env.text, now ? "now" : "queue", {
 				attachments,
 				kind: "chat",
 				fields: {
@@ -1014,17 +1068,34 @@ export function ThreadPage({ id }: { id: string }) {
 					...(retryFirst && env.attachmentsAt?.length
 						? { attachmentsAt: env.attachmentsAt }
 						: {}),
-					...nextChoice,
+					...nextSend,
 				},
 			});
+			// Refused: the pick stays, since the thread is still on its own agent.
+			if (!taken) return;
 			// The chip's turn and the source's "Cited in" come from the rows this send kept (#1195).
 			if (env.quotes.length || env.references.length)
 				void queryClient?.invalidateQueries({
 					queryKey: orpc.references.citations.key(),
 				});
+			if (nextChoice.harness)
+				setSentSwitch({
+					harness: nextChoice.harness,
+					model: nextChoice.model,
+				});
 			setNextChoice({});
 		},
-		[id, sendMessage, nextChoice, startsFresh, fork, navigate, queryClient],
+		[
+			id,
+			sendMessage,
+			nextChoice,
+			nextSend,
+			startsFresh,
+			fork,
+			navigate,
+			queryClient,
+			setSentSwitch,
+		],
 	);
 	const { interceptors } = slots;
 	const onSend = useCallback(
@@ -2005,6 +2076,19 @@ export function ThreadPage({ id }: { id: string }) {
 					: i,
 			),
 	];
+	// Another thread's words open one an agent started or one holding copied work: never "You" (#1101 cat 10).
+	const starter = startLinks.data?.startedBy;
+	const openedOn = run.events.find((e) => e.kind === "operator_message");
+	const source =
+		openedOn?.kind === "operator_message" && openedOn.origin?.kind === "thread"
+			? openedOn.origin
+			: undefined;
+	const [briefBy, briefFrom] =
+		starter?.via === "agent"
+			? [starter.title ?? "Its starter", starter.id]
+			: source
+				? [source.name ?? "Its source thread", source.id]
+				: [];
 	// A settled thread ends on the line that says so (#1101 category 20).
 	const shownItems: typeof items =
 		settledAt && !run.isActive
@@ -2161,17 +2245,8 @@ export function ThreadPage({ id }: { id: string }) {
 								agent={[agentLabel, inv.model].filter(Boolean).join(", ")}
 								runName={title}
 								chat={inv.kind === "chat"}
-								// A thread an agent started opens on its starter's words, never "You" (#1101 cat 10).
-								briefBy={
-									startLinks.data?.startedBy?.via === "agent"
-										? (startLinks.data.startedBy.title ?? "Its starter")
-										: undefined
-								}
-								briefFrom={
-									startLinks.data?.startedBy?.via === "agent"
-										? startLinks.data.startedBy.id
-										: undefined
-								}
+								briefBy={briefBy}
+								briefFrom={briefFrom}
 								steps={steps}
 								runId={inv.id}
 								foldTurns={{ live: run.isActive }}
@@ -2272,14 +2347,15 @@ ${about}`
 							harness:
 								harnesses.find((h) => h.id === nextChoice.harness) ??
 								boxHarness,
-							...(inv.harness
+							...(inv.harness && !sentSwitch
 								? { recorded: { agent: inv.harness, model: inv.model } }
 								: {}),
 							model: nextChoice.model ?? lastModel ?? "",
 							effort:
 								nextChoice.effort !== undefined
 									? nextChoice.effort
-									: (inv.effort ?? null),
+									: standingEffort,
+							fast: nextChoice.fast ?? (nextChoice.harness ? null : inv.fast),
 							// What the next send runs at: on an alert's thread, the person's own level (#818).
 							accessLevel:
 								nextChoice.accessLevel ??
@@ -2308,6 +2384,7 @@ ${about}`
 								...c,
 								...(next.model !== undefined ? { model: next.model } : {}),
 								...(next.effort !== undefined ? { effort: next.effort } : {}),
+								...(typeof next.fast === "boolean" ? { fast: next.fast } : {}),
 								...(next.accessLevel ? { accessLevel: next.accessLevel } : {}),
 							}));
 						}}
@@ -2315,15 +2392,18 @@ ${about}`
 						nextSession={nextLine?.line ?? null}
 						nextSessionDetail={nextLine?.detail ?? null}
 						sharedEvents={run.events}
-						levelModesOnly
 						dock={dock}
 						strip={slots.strip}
 						blockedReason={blocked ?? switchBlocked}
+						// A handoff that can't go is undone by picking another agent.
+						blockedByAgent={!blocked}
 						blockedQuiet={!!failedDock}
 						text={draft}
 						onText={onDraft}
 						append={keptText}
 						notice={keptWhy ?? undefined}
+						// A thread that has not started waits for its first message.
+						autoFocus={run.resumable && !inv.startedAt && !inv.workspace}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
 						usageRing

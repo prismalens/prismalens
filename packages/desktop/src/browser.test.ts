@@ -17,7 +17,7 @@ describe("browserUrl", () => {
 		"http://localhost:3000/",
 		"http://10.0.0.5/health",
 		"http://[::1]:8080/",
-	])("opens %s, as T3 Code and Traycer do", (url) => {
+	])("opens %s", (url) => {
 		expect(browserUrl(url)?.href).toBe(new URL(url).href);
 	});
 

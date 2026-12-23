@@ -20,6 +20,7 @@ import {
 	type SpawnGitOptions,
 	spawnGit,
 } from "../../core/harness/git-spawn.js";
+import { inBatches } from "../../core/in-batches.js";
 import type { PrismaService } from "../../core/prisma/prisma.service.js";
 import { checkoutStatus } from "./checkout-status.js";
 import { busyAt, CanonicalBusy, canonical, overlaps } from "./folder-lock.js";
@@ -149,6 +150,9 @@ export function parseWorktrees(porcelain: string): CheckoutWorktree[] {
 	});
 }
 
+/** Half of CANONICAL_MAX, so one long listing leaves room for a run's own folder checks. */
+const TREES_AT_ONCE = 4;
+
 /**
  * The checkout's other working trees, each at its canonical path. `folder` itself is left out by
  * path, so a project added at a linked worktree still lists the main checkout.
@@ -162,11 +166,10 @@ export async function checkoutWorktrees(
 		folder,
 	);
 	const self = (await canonical(folder)) ?? folder;
-	const trees = await Promise.all(
-		parseWorktrees(out.stdout).map(async (t) => ({
-			...t,
-			path: (await canonical(t.path)) ?? t.path,
-		})),
+	const trees = await inBatches(
+		parseWorktrees(out.stdout),
+		TREES_AT_ONCE,
+		async (t) => ({ ...t, path: (await canonical(t.path)) ?? t.path }),
 	);
 	return trees.filter((t) => t.path !== self);
 }

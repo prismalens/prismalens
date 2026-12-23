@@ -28,9 +28,9 @@ import {
 import { Help } from "@/components/kit/Help";
 import { ListCard, ListGrid } from "@/components/kit/ListCard";
 import { ContextMenu, Menu, type MenuEntry } from "@/components/kit/Menu";
+import { markLook } from "@/components/kit/marks";
 import { Picker, type PickerOption } from "@/components/kit/Picker";
 import { KitPopover } from "@/components/kit/Popover";
-import { effortIcon, modeIcon } from "@/components/kit/picker-icons";
 import { Rail, type RailBreak, type RailItem } from "@/components/kit/Rail";
 import { ResponseActions } from "@/components/kit/ResponseActions";
 import { Status, type StatusKind, statusKinds } from "@/components/kit/Status";
@@ -310,28 +310,22 @@ const EFFORT_OPTIONS: PickerOption[] = ["low", "medium", "high", "max"].map(
 	(id) => ({
 		id,
 		name: id.charAt(0).toUpperCase() + id.slice(1),
-		icon: effortIcon(id),
 	}),
 );
-/** The agent's own modes, as ACP reports them (pattern sheet §5). */
-const MODE_OPTIONS: PickerOption[] = [
-	{
-		id: "default",
-		name: "Default",
-		description: "Asks before edits and commands",
-	},
-	{
-		id: "acceptEdits",
-		name: "Accept edits",
-		description: "Edits run; commands ask",
-	},
-	{ id: "plan", name: "Plan", description: "Reads only, then proposes" },
-	{
-		id: "bypassPermissions",
-		name: "Bypass permissions",
-		description: "Nothing asks",
-	},
-].map((o) => ({ ...o, icon: modeIcon(o.id) }));
+/** A choice whose rows carry an icon and a sentence. */
+const MODE_OPTIONS: PickerOption[] = (
+	[
+		["default", "supervised", "Default", "Asks before edits and commands"],
+		["acceptEdits", "auto-edits", "Accept edits", "Edits run; commands ask"],
+		["auto", "auto", "Auto", "Acts within the agent's own checks"],
+		["bypassPermissions", "full-access", "Full access", "Nothing asks"],
+	] as const
+).map(([id, level, name, description]) => ({
+	id,
+	name,
+	description,
+	icon: markLook("permission", level).icon,
+}));
 
 function PickerStage({
 	id,
@@ -472,7 +466,7 @@ function Pickers() {
 				<Picker
 					label="Permission"
 					options={MODE_OPTIONS}
-					value="plan"
+					value="auto"
 					onChange={noop}
 					locked="Set when the run started"
 					testId="kit-picker-locked"

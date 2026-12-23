@@ -117,7 +117,10 @@ import {
 	activeTurns,
 	finishRevert,
 } from "../../modules/investigations/turn-revert.js";
-import { snapshotTurn } from "../../modules/investigations/worktree-scopes.js";
+import {
+	snapshotTurn,
+	warmSnapshots,
+} from "../../modules/investigations/worktree-scopes.js";
 import { RUN_WARNING, recordRunWarning } from "../../run-warning.js";
 import {
 	CheckoutUnreadable,
@@ -261,6 +264,19 @@ export interface JobContext {
 	id: string;
 	investigationId: string;
 	attempts: number;
+}
+
+/** Fills cold snapshot indexes until the returned call: git left in a worktree blocks its release on Windows. */
+function warmWhileRunning(
+	ws: RunWorkspace | null,
+	runId: string,
+): () => Promise<void> {
+	const stop = new AbortController();
+	const warming = warmSnapshots(ws, runId, stop.signal);
+	return () => {
+		stop.abort();
+		return warming;
+	};
 }
 
 export default async function runInvestigationJob(
@@ -425,6 +441,7 @@ async function runJobInternal(
 			agentInstance: instance,
 			...(model ? { model } : {}),
 			...(effort ? { effort } : {}),
+			...(data.fast !== undefined ? { fast: data.fast } : {}),
 			workspace: JSON.stringify(toRunWorkspace(workspace)),
 			...(agentMode ? { agentMode } : {}),
 			accessLevel,
@@ -456,6 +473,7 @@ async function runJobInternal(
 			});
 		const usage = usageWriter(ports, runId);
 		const shared = await sharedOf(ports, selection.harness, workspace.cwd);
+		const warmed = warmWhileRunning(toRunWorkspace(workspace), runId);
 		const outcome = await conductRun(
 			{
 				runId,
@@ -469,6 +487,7 @@ async function runJobInternal(
 				...(modelSource ? { modelSource } : {}),
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
+				...(data.fast !== undefined ? { fast: data.fast } : {}),
 				accessLevel,
 				...(data.agentMode ? { agentMode: data.agentMode } : {}),
 				...(data.unattended ? { unattended: true } : {}),
@@ -522,7 +541,7 @@ async function runJobInternal(
 				onSession: (s) => keepSession(ports, runId, harness, s),
 			},
 			{ sink, store },
-		);
+		).finally(warmed);
 		await usage.flush();
 		await io.streamDone();
 
@@ -781,6 +800,99 @@ function keepSession(
 		.catch((e) => logger.warn("Failed to keep the harness session id", e));
 }
 
+/** The workspace a finished run recorded, taken up again, and what changed about it since. */
+async function reopenWorkspace(
+	stored: string,
+	{
+		data,
+		resume,
+		agent,
+		handoff,
+		ports,
+		signal,
+	}: {
+		data: InvestigationJobData;
+		resume: NonNullable<InvestigationJobData["resume"]>;
+		agent: string;
+		handoff: boolean;
+		ports: RunPorts;
+		signal: AbortSignal;
+	},
+) {
+	const id = data.threadId;
+	const recorded = RunWorkspaceSchema.parse(JSON.parse(stored));
+	// Before the rebuild: a workspace still on disk is taken up as is, a missing one is rebuilt (#981).
+	const existed = new Map(
+		recorded.repos.map((r) => [r.dir, existsSync(r.dir)]),
+	);
+	await bindRun(id, {
+		recorded: recorded.cwd,
+		project: data.thread?.name ?? null,
+		projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
+	});
+	// The run keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
+	const newer = await ports.newerRun(id).catch(() => null);
+	const moved = newer?.heads.some(
+		(h) => recorded.repos.find((r) => r.name === h.name)?.head !== h.head,
+	)
+		? newer
+		: null;
+	// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
+	const { gone, unreachable } = await missingWorktrees(
+		recorded,
+		(await ports.keptWorktrees?.(id)) ?? [],
+	);
+	if (unreachable.length) {
+		const reason = unreachableReason(unreachable);
+		// A recovery that cannot reach its folder is still waiting for it.
+		throw resume.recreate
+			? new HostStopError("folder_gone", reason)
+			: new Error(reason);
+	}
+	// Only the ones the person was shown are theirs to make again.
+	const unasked = gone.filter(
+		(g) => !resume.recreate?.some((r) => r.dir === g.dir),
+	);
+	if (unasked.length)
+		throw new HostStopError("folder_gone", goneReason(unasked));
+	const workspace = {
+		...(await rebuildWorkspace(
+			recorded,
+			id,
+			agent,
+			ports,
+			signal,
+			handoff,
+			recorded.layout === "in_place"
+				? (data.thread?.repos.find((r) => !r.plain)?.url ?? null)
+				: (data.thread?.repos.find((r) => r.plain)?.url ?? null),
+			resume.recreate,
+		)),
+		// Every run, an older one's follow-up too, serves as `prismalens` now (#1101).
+		toolsServer: newGatewayServerName(),
+		...(recorded.compare ? { compare: recorded.compare } : {}),
+	};
+	return { workspace, existed, moved };
+}
+
+/** The workspace of a thread opened from another's work: its first message makes it. */
+async function firstWorkspace(
+	data: InvestigationJobData,
+	ports: RunPorts,
+	signal: AbortSignal,
+) {
+	const made = await resolveWorkspace(data, ports, signal);
+	return {
+		workspace: {
+			...made,
+			toolsServer: newGatewayServerName(),
+			compare: await comparisonsFor(made.repos, signal),
+		},
+		existed: new Map<string, boolean>(),
+		moved: null,
+	};
+}
+
 /**
  * A message on a finished run: the same harness session loaded again in the
  * first run's workspace, rebuilt at the same path and commits (#747). An Ask
@@ -854,10 +966,10 @@ async function runFollowUp(
 				? "it names no agent"
 				: !handoff && !sessionId && !fork
 					? "its agent kept no session to reopen"
-					: !inv.workspace
+					: !inv.workspace && data.thread?.carry === undefined
 						? "its working copy was not kept"
 						: null;
-		if (blocked || !inv?.workspace || !harness)
+		if (blocked || !inv || !harness)
 			throw new Error(`This run cannot be continued: ${blocked}.`);
 		const row = HARNESS_REGISTRY[harness];
 		if (!handoff && !reopens(row))
@@ -886,58 +998,16 @@ async function runFollowUp(
 		);
 		if (!runtime.launch && !harnessLaunch(row, launchProbeOfRuntime(runtime)))
 			throw new Error(`${row.label} is no longer installed.`);
-		const recorded = RunWorkspaceSchema.parse(JSON.parse(inv.workspace));
-		// Before the rebuild: a workspace still on disk is taken up as is, a missing one is rebuilt (#981).
-		const existed = new Map(
-			recorded.repos.map((r) => [r.dir, existsSync(r.dir)]),
-		);
-		await bindRun(id, {
-			recorded: recorded.cwd,
-			project: data.thread?.name ?? null,
-			projectId: data.thread?.repositoryId ?? data.scheduled?.repositoryId,
-		});
-		// The run keeps the pinned commit; the agent is told when a newer run saw others (#673 w27).
-		const newer = await ports.newerRun(id).catch(() => null);
-		const moved = newer?.heads.some(
-			(h) => recorded.repos.find((r) => r.name === h.name)?.head !== h.head,
-		)
-			? newer
-			: null;
-		// Nothing is made again in silence: the person, or the unattended run's reader, is told first.
-		const { gone, unreachable } = await missingWorktrees(
-			recorded,
-			(await ports.keptWorktrees?.(id)) ?? [],
-		);
-		if (unreachable.length) {
-			const reason = unreachableReason(unreachable);
-			// A recovery that cannot reach its folder is still waiting for it.
-			throw resume.recreate
-				? new HostStopError("folder_gone", reason)
-				: new Error(reason);
-		}
-		// Only the ones the person was shown are theirs to make again.
-		const unasked = gone.filter(
-			(g) => !resume.recreate?.some((r) => r.dir === g.dir),
-		);
-		if (unasked.length)
-			throw new HostStopError("folder_gone", goneReason(unasked));
-		const workspace = {
-			...(await rebuildWorkspace(
-				recorded,
-				id,
-				row.label,
-				ports,
-				io.signal,
-				handoff,
-				recorded.layout === "in_place"
-					? (data.thread?.repos.find((r) => !r.plain)?.url ?? null)
-					: (data.thread?.repos.find((r) => r.plain)?.url ?? null),
-				resume.recreate,
-			)),
-			// Every run, an older one's follow-up too, serves as `prismalens` now (#1101).
-			toolsServer: newGatewayServerName(),
-			...(recorded.compare ? { compare: recorded.compare } : {}),
-		};
+		const { workspace, existed, moved } = inv.workspace
+			? await reopenWorkspace(inv.workspace, {
+					data,
+					resume,
+					agent: row.label,
+					handoff,
+					ports,
+					signal: io.signal,
+				})
+			: await firstWorkspace(data, ports, io.signal);
 		openWorktrees(id, workspace);
 		seqStart = (await logWorkspaceSetup(id, io, ports)) ?? seqStart;
 
@@ -1013,6 +1083,11 @@ async function runFollowUp(
 				: resume.to?.effort !== undefined
 					? resume.to.effort
 					: (inv.effort ?? null);
+		// Another agent's new session starts at its own speed; the thread's was the last agent's.
+		const fast =
+			resume.to?.fast ??
+			(returning ? entry?.fast : switched ? null : inv.fast) ??
+			null;
 		const modelBefore = back ? (entry?.model ?? null) : inv.model;
 		const modelSource = pick
 			? pick.modelSource
@@ -1092,6 +1167,7 @@ async function runFollowUp(
 		let handedOff: Promise<void> = Promise.resolve();
 		const usage = usageWriter(ports, id, () => handedOff);
 		const shared = await sharedOf(ports, harness, workspace.cwd, id);
+		const warmed = warmWhileRunning(toRunWorkspace(workspace), id);
 		const outcome = await conductRun(
 			{
 				runId: id,
@@ -1105,6 +1181,7 @@ async function runFollowUp(
 				...(modelSource ? { modelSource } : {}),
 				...(customModel ? { customModel } : {}),
 				...(effort ? { effort } : {}),
+				...(fast !== null ? { fast } : {}),
 				...(accessLevel ? { accessLevel } : {}),
 				// A recovered unattended run is still nobody's to answer (#818, #981).
 				...(data.unattended ? { unattended: true } : {}),
@@ -1166,6 +1243,7 @@ async function runFollowUp(
 										agentInstance: instance,
 										model,
 										effort,
+										fast,
 										acpSessionId:
 											s.loadSession && reopens(row) ? s.sessionId : null,
 									})
@@ -1343,9 +1421,13 @@ async function runFollowUp(
 								event.option === "effort" &&
 								event.accepted
 							? { effort: event.value }
-							: event.kind === "session_opened" && event.model
-								? { model: event.model }
-								: null;
+							: event.kind === "session_config" &&
+									event.option === "speed" &&
+									event.accepted
+								? { fast: event.value === "fast" }
+								: event.kind === "session_opened" && event.model
+									? { model: event.model }
+									: null;
 					if (accepted)
 						await ports
 							.recordAccepted?.(id, harness, accepted, instance)
@@ -1367,7 +1449,7 @@ async function runFollowUp(
 				},
 				store,
 			},
-		);
+		).finally(warmed);
 		await usage.flush();
 		await io.streamDone();
 		end =

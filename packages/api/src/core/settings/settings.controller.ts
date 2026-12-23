@@ -114,7 +114,17 @@ export class SettingsController {
 			install: implement(settingsContract.update.install).handler(
 				({ input, context }) =>
 					refusals(() =>
-						this.updateService.install(input.version, isOwner(context.request)),
+						this.updateService.install(
+							input.version,
+							isOwner(context.request),
+							input.whenBusy,
+						),
+					),
+			),
+			cancelHeld: implement(settingsContract.update.cancelHeld).handler(
+				({ context }) =>
+					refusals(async () =>
+						this.updateService.cancelHeld(isOwner(context.request)),
 					),
 			),
 			status: implement(settingsContract.update.status).handler(() =>

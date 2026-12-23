@@ -9,12 +9,12 @@ import type {
 import { Link } from "@tanstack/react-router";
 import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { AgentReadyChip } from "@/components/home/HomeComposer";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, type MarkId } from "@/components/kit/marks";
 import { keyText } from "@/components/kit/menu-entries";
+import { Picker } from "@/components/kit/Picker";
 import { NotFound } from "@/components/shared/State";
 import { FaultNotice } from "@/components/shell/Fault";
 import { faultPlaces } from "@/components/shell/fault-places";
@@ -444,26 +444,8 @@ export const appGallery: GallerySection[] = [
 		id: "app-home-chips",
 		title: "Home chips",
 		render: () => (
-			<Stage
-				id="app-home-chips"
-				caption="Agent ready, needs sign-in, not installed; no code linked"
-			>
-				<div className="flex items-center gap-0.5">
-					<AgentReadyChip
-						agent="claude-code"
-						state="ready"
-						word="Claude Code ready"
-					/>
-					<AgentReadyChip
-						agent="codex"
-						state="signIn"
-						word="Codex needs a sign-in"
-					/>
-					<AgentReadyChip
-						agent={null}
-						state="missing"
-						word="No agent installed"
-					/>
+			<Stage id="app-home-chips" caption="No code linked">
+				<div className="flex flex-wrap items-center gap-0.5">
 					<span className="inline-flex h-8 items-center px-2">
 						<Mark id="code" state="missing" word="No code linked" />
 					</span>

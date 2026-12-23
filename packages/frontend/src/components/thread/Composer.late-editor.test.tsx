@@ -9,10 +9,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 // The editor's code is not loaded at mount here: the box starts as the stand-in.
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: () => null,
+}));
 vi.mock("@/components/agent/AgentPicker", () => ({
-	ModelChip: () => <span data-testid="model-chip" />,
-	EffortChip: () => <span data-testid="effort-chip" />,
-	ModeChip: () => <span data-testid="access-chip" />,
 	effortLevels: () => [],
 	useAgentChoice: () => ({ axes: { accessLevels: {} } }),
 	defaultAccessOf: () => ({

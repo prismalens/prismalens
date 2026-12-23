@@ -167,13 +167,13 @@ describe("resolveHarnessSelection by readiness (#1215, #1239)", () => {
 	const SECOND = { runnable: true, harness: "claude-code", auto: true };
 	const NONE = { runnable: false, failure: "no-harness" };
 
-	it("ranks ready, then login-unread, then unchecked, then signed-out", () => {
-		expect(AUTO_READINESS_ORDER).toEqual(["ready", "login-unread", "unchecked", "signed-out"]);
+	it("ranks ready, then login-unread, then unchecked, then signed-out, then stopped by its account", () => {
+		expect(AUTO_READINESS_ORDER).toEqual(["ready", "login-unread", "unchecked", "signed-out", "account-stopped"]);
 	});
 
 	it("exports the readiness order from the package root", async () => {
 		const root = await import("./index.js");
-		expect(root.AUTO_READINESS_ORDER).toEqual(["ready", "login-unread", "unchecked", "signed-out"]);
+		expect(root.AUTO_READINESS_ORDER).toEqual(["ready", "login-unread", "unchecked", "signed-out", "account-stopped"]);
 	});
 
 	it.each<[State, State, object]>([

@@ -40,14 +40,20 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 	defaultAccessOf: () => ({
 		level: { level: "supervised", from: "prismalens" },
 	}),
-	ModelChip: ({
+}));
+vi.mock("@/components/agent/AgentControl", () => ({
+	AgentControl: ({
 		harness,
 		model,
 		onPick,
+		level,
+		onLevel,
 	}: {
 		harness?: Agent;
 		model: string;
 		onPick: (agent: Agent, model: string) => void;
+		level: string;
+		onLevel: (level: string) => void;
 	}) => (
 		<>
 			<button
@@ -64,13 +70,17 @@ vi.mock("@/components/agent/AgentPicker", () => ({
 			>
 				Claude Sonnet
 			</button>
+			<span data-testid="access-chip">{level}</span>
+			{["supervised", "auto-edits", "auto", "full-access"].map((l) => (
+				<button
+					key={l}
+					type="button"
+					data-testid={`level-${l}`}
+					onClick={() => onLevel(l)}
+				/>
+			))}
 		</>
 	),
-	EffortChip: () => null,
-	ModeChip: ({ level }: { level: string }) => (
-		<span data-testid="access-chip">{level}</span>
-	),
-	effortLevels: () => [],
 }));
 vi.mock("@/components/shared/Hint", () => ({
 	Hint: ({ children }: { children: ReactNode }) => children,
@@ -259,6 +269,36 @@ describe("ScheduleDialog (#979)", () => {
 
 		await render({ copyOf: { ...source, catchUpMinutes: 60 } as Schedule });
 		expect(document.body.textContent).toContain("back within 1 hour.");
+	});
+
+	it.each(["supervised", "auto-edits", "auto", "full-access"])(
+		"saves the picked level %s and shows it",
+		async (level) => {
+			await render({ copyOf: source });
+			await act(async () =>
+				(q(`level-${level}`) as HTMLButtonElement | null)?.click(),
+			);
+			expect(q("access-chip")?.textContent).toBe(level);
+			await send();
+			expect(create).toHaveBeenCalledWith(
+				expect.objectContaining({ accessLevel: level }),
+			);
+		},
+	);
+
+	it("Duplicate keeps the source's Fast, and a schedule with no speed picked saves null", async () => {
+		await render({ copyOf: { ...source, fast: true } as Schedule });
+		await send();
+		expect(create).toHaveBeenLastCalledWith(
+			expect.objectContaining({ harness: "claude-code", fast: true }),
+		);
+		act(() => root.unmount());
+		root = createRoot(document.body.appendChild(document.createElement("div")));
+		await render({ copyOf: source });
+		await send();
+		expect(create).toHaveBeenLastCalledWith(
+			expect.objectContaining({ harness: "claude-code", fast: null }),
+		);
 	});
 
 	it("Duplicate keeps the source's effort, catch-up window, subject and When it asks", async () => {

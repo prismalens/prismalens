@@ -138,6 +138,7 @@ export const DraftChoiceSchema = /* @__PURE__ */ lazySchema(() =>
 		harness: z.enum(HARNESS_IDS).optional(),
 		model: z.string().min(1).max(256).nullable().optional(),
 		effort: z.string().min(1).max(64).nullable().optional(),
+		fast: z.boolean().optional(),
 		accessLevel: AccessLevelSchema.optional(),
 		agentMode: AgentModeIdSchema.nullable().optional(),
 		verb: z.enum(["investigate", "ask"]).optional(),

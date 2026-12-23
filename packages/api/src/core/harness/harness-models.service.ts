@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { Injectable, Logger } from "@nestjs/common";
 import { getAppDataDir } from "@prismalens/config";
 import {
+	type AccountStop,
 	annotateModel,
 	catalogueModels,
 	HARNESS_IDS,
@@ -25,11 +26,13 @@ import {
 	preferredModel,
 } from "@prismalens/config/harness";
 import {
+	AccountStopSchema,
 	type HarnessStatus,
 	HarnessStatusSchema,
 	type ModelOptions,
 	ModelOptionsSchema,
 } from "@prismalens/contracts/schemas";
+import { modelFactsOf } from "@prismalens/engine";
 import { z } from "zod";
 import * as clock from "../clock.js";
 import { configStamp } from "./agent-config.js";
@@ -63,6 +66,16 @@ const KeptModelOptionsSchema = z.object({
 });
 export type KeptModelOptions = z.infer<typeof KeptModelOptionsSchema>;
 
+const KeptStopSchema = z.object({
+	...AccountStopSchema.shape,
+	at: z.string(),
+	/** The host env key it billed, by name: another agent reading that key meets the same stop. */
+	hostKey: z.string().nullable(),
+	/** The login's account when it stopped (`accountKey`): another account there does not meet it. */
+	account: z.string(),
+});
+export type KeptStop = z.infer<typeof KeptStopSchema>;
+
 /** The Setting row HARNESS_CHECKS (#1171): each agent's last check, the runtime it ran, and its models. */
 export const ChecksSnapshotSchema = z.object({
 	v: z.literal(1),
@@ -91,6 +104,8 @@ export const ChecksSnapshotSchema = z.object({
 	modelOptions: z
 		.record(z.string(), z.record(z.string(), KeptModelOptionsSchema))
 		.optional(),
+	/** By instance key: provider accounts that stopped the last run on them. */
+	accountStops: z.record(z.string(), z.array(KeptStopSchema)).optional(),
 });
 export type ChecksSnapshot = z.infer<typeof ChecksSnapshotSchema>;
 
@@ -109,6 +124,8 @@ export class HarnessModelsService {
 	private readonly configs = new Map<string, string>();
 	/** By instance key, the stamp a status read last saw change and how many changes it has seen. */
 	private readonly seen = new Map<string, { gen: number; config: string }>();
+	/** By instance key. */
+	private readonly stops = new Map<string, KeptStop[]>();
 	private lastWarning: string | undefined;
 
 	/** Where the operator's drop-in lives; a field so a test can point it elsewhere. */
@@ -209,9 +226,45 @@ export class HarnessModelsService {
 		if (config !== undefined) this.unconfirmOptions(id, { config });
 	}
 
+	accountStops(): ReadonlyMap<string, readonly KeptStop[]> {
+		return this.stops;
+	}
+
+	rememberStop(id: string, stop: Omit<KeptStop, "at">): void {
+		this.stops.set(id, [
+			...(this.stops.get(id) ?? []).filter((s) => s.provider !== stop.provider),
+			{ ...stop, at: clock.date().toISOString() },
+		]);
+	}
+
+	/** Drops the stops `match` picks; true when any went. */
+	dropStops(match: (id: string, stop: KeptStop) => boolean): boolean {
+		let dropped = false;
+		for (const [id, kept] of this.stops) {
+			const left = kept.filter((s) => !match(id, s));
+			if (left.length === kept.length) continue;
+			dropped = true;
+			if (left.length) this.stops.set(id, left);
+			else this.stops.delete(id);
+		}
+		return dropped;
+	}
+
 	/** Null until a check selected `model` on this login. */
 	modelOptions(id: string, model: string): KeptModelOptions | null {
 		return this.options.get(id)?.get(model) ?? null;
+	}
+
+	/** What each checked model offers on this login; absent before any check. */
+	factsOf(id: string, harness: HarnessId): HarnessStatus["modelFacts"] {
+		const kept = this.options.get(id);
+		if (!kept?.size) return undefined;
+		return Object.fromEntries(
+			[...kept].map(([model, { options }]) => [
+				model,
+				modelFactsOf(options, HARNESS_REGISTRY[harness]),
+			]),
+		);
 	}
 
 	/** Marks kept options unconfirmed: all of them, one model's, or those another version or config listed. */
@@ -291,7 +344,7 @@ export class HarnessModelsService {
 
 	/**
 	 * Drops what the last check saw, after a runtime field changed what the next run starts (#907).
-	 * Each model's options stay, unconfirmed.
+	 * Each model's options stay, unconfirmed; account stops stay too, since a new program bills the same account.
 	 */
 	forget(id: string): void {
 		this.unconfirmOptions(id);
@@ -304,6 +357,7 @@ export class HarnessModelsService {
 	/** Drops everything kept for a removed login, its model options included. */
 	drop(id: string): void {
 		this.forget(id);
+		this.stops.delete(id);
 		this.options.delete(id);
 	}
 
@@ -325,6 +379,7 @@ export class HarnessModelsService {
 			modelOptions: Object.fromEntries(
 				[...this.options].map(([id, kept]) => [id, Object.fromEntries(kept)]),
 			),
+			accountStops: Object.fromEntries(this.stops),
 		};
 	}
 
@@ -336,6 +391,8 @@ export class HarnessModelsService {
 		snapshot: ChecksSnapshot,
 		/** Null for a key that is neither a harness nor a live instance: its entry is dropped. */
 		currentRuntime: (key: string) => string | null,
+		/** The key's account now (`accountKey`); a stop met on another one is dropped. */
+		currentAccount: (key: string) => string | null = () => null,
 	): void {
 		for (const [key, entry] of Object.entries(snapshot.agents)) {
 			if (currentRuntime(key) !== entry.runtime) continue;
@@ -349,6 +406,11 @@ export class HarnessModelsService {
 			this.options.set(key, new Map(Object.entries(kept)));
 			if (snapshot.agents[key]?.runtime !== runtime) this.unconfirmOptions(key);
 		}
+		for (const [key, kept] of Object.entries(snapshot.accountStops ?? {})) {
+			const account = currentAccount(key);
+			const held = kept.filter((s) => s.account === account);
+			if (held.length) this.stops.set(key, held);
+		}
 	}
 
 	/** Null until a readiness check has answered for this instance key. */
@@ -358,12 +420,17 @@ export class HarnessModelsService {
 		return this.checks.get(id) ?? null;
 	}
 
-	runModel(id: HarnessId, key: string = id): string | null {
+	runModel(
+		id: HarnessId,
+		key: string = id,
+		stops: readonly AccountStop[] = [],
+	): string | null {
 		const offered = this.offered.get(key);
 		return preferredModel(
 			id,
 			this.checked(key),
 			offered && !offered.stale ? offered.models : [],
+			stops,
 		);
 	}
 

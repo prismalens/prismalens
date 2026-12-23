@@ -64,7 +64,9 @@ export function QuotePopover({
 	useEffect(() => {
 		const onMenu = (e: MouseEvent) => {
 			const now = readSelection(threadId);
-			const range = window.getSelection()?.getRangeAt(0);
+			const sel = window.getSelection();
+			// With nothing selected there is no range, and asking for one throws.
+			const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
 			if (!now || !range || !(e.target instanceof Node)) return;
 			if (!range.intersectsNode(e.target)) return;
 			e.preventDefault();

@@ -46,14 +46,34 @@ const h = vi.hoisted(() => ({
 	importResult: vi.fn(),
 	toast: vi.fn(),
 	accessLevels: {} as Record<string, string>,
+	/** More agents than the thread's own and Codex. */
+	agents: [] as object[],
 	asks: new Map<string, ThreadAsks["asks"]>(),
 	status: undefined as ThreadStatusInfo | undefined,
 	openSubagent: null as null | ((sessionId: string) => void),
 }));
 
-vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
-	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
-	ModelChip: () => null,
+// The real control over a list of one: the agent and model the composer runs next, and Codex.
+vi.mock("@/components/agent/model-rail", () => ({
+	useModelRail: ({
+		harness,
+		model,
+		onPick,
+	}: Parameters<
+		typeof import("@/components/agent/model-rail").useModelRail
+	>[0]) => ({
+		name: `${harness?.label} ${model}`,
+		value: "",
+		options: [{ id: "codex", name: "Codex", testId: "model-option" }],
+		pick: () =>
+			onPick({ id: "codex" } as Parameters<typeof onPick>[0], "gpt-x"),
+		reset: () => undefined,
+		emptyText: "",
+		isLoading: false,
+	}),
+}));
+vi.mock("@/components/agent/use-model-facts", () => ({
+	useModelFacts: () => undefined,
 }));
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
@@ -123,7 +143,7 @@ vi.mock("./slots", () => ({
 	usePageSlots: () => slotState.slots,
 }));
 
-const sendMessage = vi.fn().mockResolvedValue(undefined);
+const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
 );
@@ -136,6 +156,7 @@ const panelState = vi.hoisted(() => ({
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
+	startedBy: undefined as Record<string, unknown> | undefined,
 }));
 const invState = vi.hoisted(() => ({
 	investigation: {
@@ -143,7 +164,7 @@ const invState = vi.hoisted(() => ({
 		title: "Thread Investigation",
 		status: "running" as const,
 		kind: "chat",
-		harness: "mock-harness",
+		harness: "claude-code",
 		model: "base-model",
 		effort: null,
 		accessLevel: "auto-edits",
@@ -185,11 +206,20 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 	useAgentChoice: () => ({
 		harnesses: [
 			{
-				id: "mock-harness",
+				id: "claude-code",
 				label: "Agent",
+				installed: true,
+				models: { source: "harness", asOf: "", entries: [] },
 				checked: { outcome: "answers-acp" },
 			},
-			{ id: "codex", label: "Codex", checked: { outcome: "answers-acp" } },
+			{
+				id: "codex",
+				label: "Codex",
+				installed: true,
+				models: { source: "harness", asOf: "", entries: [] },
+				checked: { outcome: "answers-acp" },
+			},
+			...h.agents,
 		],
 		effective: undefined,
 		model: "base-model",
@@ -273,9 +303,13 @@ vi.mock("./aside", () => ({
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({
-		data: panelState.subagents
-			? { subagents: panelState.subagents }
-			: undefined,
+		data:
+			panelState.subagents || panelState.startedBy
+				? {
+						subagents: panelState.subagents,
+						startedBy: panelState.startedBy,
+					}
+				: undefined,
 	}),
 	useLinksFollowSubagents: () => undefined,
 }));
@@ -311,7 +345,23 @@ vi.mock("@/hooks/use-page-title", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: ReactNode }) => children,
+	// Only the opening message's starter link is drawn as an anchor, so its target can be read.
+	Link: (props: {
+		children: ReactNode;
+		to?: string;
+		params?: { id?: string };
+		"data-testid"?: string;
+	}) =>
+		props["data-testid"] === "transcript-starter" ? (
+			<a
+				data-testid="transcript-starter"
+				href={props.to?.replace("$id", props.params?.id ?? "")}
+			>
+				{props.children}
+			</a>
+		) : (
+			props.children
+		),
 	useSearch: () => panelState.search,
 	useLocation: () => null,
 	useNavigate: () => navigate,
@@ -474,6 +524,7 @@ beforeEach(() => {
 	h.asks = new Map();
 	h.status = undefined;
 	panelState.subagents = undefined;
+	panelState.startedBy = undefined;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -583,6 +634,94 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		expect(sent).toEqual({ accessLevel: "full-access" });
 	});
 
+	it.each(
+		(
+			[
+				["antigravity", ["default", "accept-edits", "auto", "plan"]],
+				["opencode", ["build", "plan"]],
+			] as const
+		).flatMap(([agent, modes]) =>
+			(
+				[
+					["supervised", "Ask always"],
+					["auto-edits", "Auto-accept edits"],
+					["auto", "Auto"],
+					["full-access", "Full access"],
+				] as const
+			).map(([level, name]) => [agent, level, name, modes] as const),
+		),
+	)(
+		"on a finished %s thread sends a pick of %s and reads %s",
+		async (agent, level, name, modes) => {
+			const own = invState.investigation;
+			h.agents = [
+				{
+					id: agent,
+					label: "Its agent",
+					installed: true,
+					models: { source: "harness", asOf: "", entries: [] },
+					checked: {
+						outcome: "answers-acp",
+						modes: modes.map((id) => ({ id, name: id })),
+					},
+				},
+			];
+			try {
+				finished();
+				invState.investigation = { ...invState.investigation, harness: agent };
+				await render();
+				await act(async () => q("access-chip")?.click());
+				await act(async () => {
+					await vi.dynamicImportSettled();
+				});
+				await act(async () => q(`access-level-${level}`)?.click());
+				expect(q("access-chip")?.getAttribute("aria-label")).toBe(
+					`Permission: ${name}`,
+				);
+				const field = q("composer-input");
+				if (!field) throw new Error("no composer input");
+				await typeIn(field, "go on");
+				await act(async () => q("composer-send")?.click());
+				expect(sendMessage).toHaveBeenCalledTimes(1);
+				const options = sendMessage.mock.calls[0]?.[2] as {
+					fields?: { accessLevel?: string };
+					to?: { accessLevel?: string };
+				};
+				expect({ ...options.to, ...options.fields }.accessLevel).toBe(level);
+			} finally {
+				h.agents = [];
+				invState.investigation = own;
+			}
+		},
+	);
+
+	it("on a finished thread sends a Fast pick as fast true", async () => {
+		finished();
+		await render();
+		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const fast = q("speed-fast");
+		if (!fast) throw new Error("the panel did not open");
+		await act(async () => fast.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "fix it");
+		await act(async () => q("composer-send")?.click());
+
+		expect(sendMessage).toHaveBeenCalledTimes(1);
+		const options = sendMessage.mock.calls[0]?.[2] as {
+			to?: object;
+			fields?: object;
+		};
+		const { draftScope: _scope, ...sent } = {
+			...options.to,
+			...options.fields,
+		} as Record<string, unknown>;
+		expect(sent).toEqual({ fast: true });
+	});
+
 	it('while the run is active is locked and says "The agent is working. Change it when the turn ends."', async () => {
 		await render();
 		const chip = q("access-chip");
@@ -598,12 +737,59 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 	});
 
 	it("on a finished alert thread shows Settings' non-default Auto-accept edits level rather than the alert's Auto level", async () => {
-		h.accessLevels = { "mock-harness": "auto-edits" };
+		h.accessLevels = { "claude-code": "auto-edits" };
 		finished({ triggerType: "auto_critical", accessLevel: "auto" });
 		await render();
 		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
 			"Permission: Auto-accept edits",
 		);
+	});
+});
+
+describe("a finished thread sent to another agent", () => {
+	const agent = () => q("agent-picker")?.getAttribute("aria-label");
+	const sendToCodex = async () => {
+		await act(async () => q("agent-picker")?.click());
+		await act(async () => {
+			await vi.dynamicImportSettled();
+		});
+		const codex = q("model-option");
+		if (!codex) throw new Error("the list did not open");
+		await act(async () => codex.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "carry on");
+		await act(async () => q("composer-send")?.click());
+	};
+
+	it("shows the new agent before the thread's row names it, and the thread's own again when that run ends without switching", async () => {
+		finished();
+		await render();
+		expect(agent()).toBe("Model: Agent base-model");
+		await sendToCodex();
+		expect(sendMessage.mock.calls[0]?.[2].fields.harness).toBe("codex");
+		expect(agent()).toBe("Model: Codex gpt-x");
+		invState.isActive = true;
+		await render();
+		expect(agent()).toBe("Model: Codex gpt-x");
+		finished();
+		await render();
+		expect(agent()).toBe("Model: Agent base-model");
+	});
+
+	it("keeps the pick unsent when the API refuses the message, so the next send asks for that agent again", async () => {
+		sendMessage.mockResolvedValueOnce(false);
+		finished();
+		await render();
+		await sendToCodex();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "again");
+		await act(async () => q("composer-send")?.click());
+		expect(sendMessage.mock.calls.map(([, , o]) => o.fields.harness)).toEqual([
+			"codex",
+			"codex",
+		]);
 	});
 });
 
@@ -684,6 +870,81 @@ describe("the thread page's view level (COMP1)", () => {
 			title: "Focus view",
 		});
 		expect(q("transcript")?.getAttribute("data-level")).toBe("focus");
+	});
+});
+
+describe("the thread page's opening message", () => {
+	const source = "00000000-0000-4000-8000-0000000000aa";
+
+	async function open(opening: CanonicalEvent) {
+		finished();
+		h.realTranscript = true;
+		invState.events = [opening];
+		await render();
+		const row = q("transcript-operator");
+		if (!row) throw new Error("no opening message");
+		return row;
+	}
+
+	/** The thread "Continue as thread" makes: a person's fork, opening on the source thread's words. */
+	function openContinued() {
+		panelState.startedBy = {
+			id: source,
+			title: "Fix the retries",
+			link: `/threads/${source}`,
+			state: "idle",
+			unread: 0,
+			via: "fork",
+		};
+		return open({
+			...said(1, "Read the retry code"),
+			origin: {
+				kind: "thread",
+				id: source,
+				name: "Fix the retries",
+				link: `/threads/${source}`,
+			},
+		} as CanonicalEvent);
+	}
+
+	/** The message menu's Edit entry, read once the menu has drawn its Copy entry. */
+	async function menuEdit(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await vi.waitFor(() =>
+			expect(q("menu-copy")?.textContent).toContain("Copy"),
+		);
+		return q("menu-edit");
+	}
+
+	it("names the source thread and links to it, not You, on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("Fix the retries");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
+		expect(row.textContent).not.toContain("You");
+	});
+
+	it("does not offer Edit on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it("has no starter link and offers Edit when the person wrote it", async () => {
+		const row = await open(said(1, "Read the retry code"));
+		expect(row.querySelector('[data-testid="transcript-starter"]')).toBeNull();
+		expect(row.querySelector('[data-testid="message-meta"]')?.textContent).toBe(
+			`You, ${formatClock("2026-11-26T05:00:00.000Z")}, sent`,
+		);
+		expect((await menuEdit(row))?.textContent).toBe("Edit");
 	});
 });
 

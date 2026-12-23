@@ -104,6 +104,7 @@ async function serveFeed(
 					nextCursor: nextCursor(params),
 					counts: {
 						needs: count("needs"),
+						working: count("working"),
 						active: count("active"),
 						settled: count("settled"),
 					},
@@ -113,9 +114,8 @@ async function serveFeed(
 	);
 }
 
-/** A sidebar row's title: the row's link also carries its state words for screen readers. */
-const rowTitle = (page: Page) =>
-	page.getByTestId("thread-row").getByTestId("row-title");
+/** A sidebar row's link says its title and nothing else. */
+const rowTitle = (page: Page) => page.getByTestId("thread-row");
 
 /** The list renders only once the app has hydrated and read the feed, so keys and clicks land. */
 const hydrated = (page: Page) =>
@@ -129,8 +129,8 @@ test.describe("#1020 — thread list and Home", () => {
 	}) => {
 		const started = await captureStart(page);
 		const projectId = await addProject(page);
-		await page.getByTestId("nav-new").click();
-		await expect(page).toHaveURL(/\/new/);
+		// The project's page takes the whole window, so New is back on the sidebar's pages.
+		await page.goto("/new");
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId("composer-subject").click();
 		// The question names the project; it is a searchable picker (#1101): No project, the projects, then Add project.
@@ -144,6 +144,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await page.getByTestId(`subject-project-${projectId}`).click();
 		await expect(page).toHaveURL(new RegExp(`project=${projectId}`));
 		await page.getByTestId("composer-input").fill("Tidy the retry helper");
+		// Send waits for the project's branch and worktrees, which a repository with many reads slowly.
+		await expect(page.getByTestId("composer-send")).toBeEnabled();
 		await page.getByTestId("composer-input").press("Enter");
 		await expect(page).toHaveURL(new RegExp(`/threads/${THREAD_ID}`));
 		expect(started[0]).toMatchObject({
@@ -186,7 +188,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("composer-slash-note")).toHaveCount(0);
 	});
 
-	test("c. a thread settles from its row, and Undo brings it back", async ({
+	test("c. a thread settles from its row, and Undo pressed before Settle answers brings it back", async ({
 		page,
 	}) => {
 		let settledAt: string | null = null;
@@ -227,17 +229,18 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(row).toHaveAttribute("data-id", RUN_ID);
 		await recents.getByTestId("thread-row-wrap").hover();
 		await recents.getByTestId("thread-settle").click();
-		// Undo waits for Settle's answer: without it, it would not know what to restore.
-		await expect(page.getByTestId("settle-undo")).toBeDisabled();
-		await expect(row).toHaveCount(0);
-		answer();
-		await expect(page.getByTestId("settle-undo")).toBeEnabled();
+		// The list holds still under the pointer, so the row stays in place and wears Settled's mark.
+		await expect(row).toHaveAttribute("data-state", "settled");
 		await expect(page.getByTestId("settle-undo-line")).toContainText(
 			"Settled Why does checkout cache miss",
 		);
-		await expect(row).toHaveCount(0);
 		await page.getByTestId("settle-undo").click();
-		await expect(row).toBeVisible();
+		await expect(page.getByTestId("settle-undo")).toBeDisabled();
+		// The restore needs the states Settle answers with, so nothing more is sent yet.
+		expect(settles).toEqual([{ settled: true }]);
+		await expect(row).toHaveAttribute("data-state", "settled");
+		answer();
+		await expect(row).toHaveAttribute("data-state", "done");
 		await expect(page.getByTestId("settle-undo-line")).toHaveCount(0);
 		// Undo sends back what Settle answered, so each thread returns exactly (#1020).
 		expect(settles).toEqual([
@@ -247,13 +250,21 @@ test.describe("#1020 — thread list and Home", () => {
 	});
 
 	// The row's Stop went with #1101's row actions; a working thread stops from its own page.
-	test("c2. a live thread offers no Settle on its row", async ({ page }) => {
+	test("c2. a live thread's Settle stands dim, says to stop the run first and sends nothing", async ({
+		page,
+	}) => {
+		const settles: string[] = [];
+		page.on("request", (r) => {
+			if (r.method() !== "GET" && /\/settle$/.test(new URL(r.url()).pathname))
+				settles.push(r.url());
+		});
 		await serveFeed(page, () => [
 			threadRow({
 				status: "running",
 				completedAt: null,
 				startedAt: new Date().toISOString(),
 				unseen: false,
+				section: "working",
 			}),
 		]);
 		await page.goto("/new");
@@ -266,18 +277,34 @@ test.describe("#1020 — thread list and Home", () => {
 		);
 		await wrap.hover();
 		await expect(wrap.getByTestId("thread-menu")).toBeEnabled();
-		await expect(wrap.getByTestId("thread-settle")).toHaveCount(0);
+		const settle = wrap.getByTestId("thread-settle");
+		await expect(settle).toHaveAttribute("aria-disabled", "true");
+		await settle.hover();
+		await expect(page.getByRole("tooltip")).toHaveText("Stop the run first");
+		await settle.click({ force: true });
+		await expect(page.getByTestId("settle-undo-line")).toHaveCount(0);
+		await expect(wrap.getByTestId("thread-row")).toHaveAttribute(
+			"data-state",
+			"working",
+		);
+		expect(settles).toEqual([]);
 	});
 
-	test("d. Search finds a thread and places by name", async ({ page }) => {
+	test("d. the list's search hands its words on to Search, which finds a thread and places by name", async ({
+		page,
+	}) => {
 		await serveFeed(page, (params) =>
 			params.get("search") === "cache" ? [threadRow()] : [],
 		);
 		await page.goto("/new");
 		await hydrated(page);
-		await page.getByTestId("nav-search").click();
+		await page.getByTestId("list-search").fill("cache");
+		await expect(page.getByTestId("list-search-none")).toHaveText(
+			"No thread matches",
+		);
+		await page.getByTestId("list-search-all").click();
 		await expect(page.getByTestId("thread-search")).toBeVisible();
-		await page.getByTestId("thread-search-input").fill("cache");
+		await expect(page.getByTestId("thread-search-input")).toHaveValue("cache");
 		await expect(page.getByTestId("thread-search-result")).toHaveText(
 			/Why does checkout cache miss/,
 		);
@@ -366,7 +393,12 @@ test.describe("#1020 — thread list and Home", () => {
 							threads: [r],
 						})),
 						nextCursor: null,
-						counts: { needs: 0, active: list.length, settled: 0 },
+						counts: {
+							needs: 0,
+							working: 0,
+							active: list.length,
+							settled: 0,
+						},
 					}),
 				});
 			},
@@ -391,7 +423,7 @@ test.describe("#1020 — thread list and Home", () => {
 	}) => {
 		await page.goto("/new");
 		await hydrated(page);
-		await page.keyboard.press("[");
+		await page.getByRole("button", { name: "Hide the sidebar" }).click();
 		await expect(page.getByTestId("sidebar")).toHaveCount(0);
 		await expect(page.getByTestId("sidebar-show")).toBeVisible();
 		await page.keyboard.press("Control+k");
@@ -477,7 +509,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(menu).toBeEnabled();
 			await row.hover();
 			await menu.click();
-			await page.getByRole("menuitem", { name: "Rename" }).click();
+			await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
 		};
 		await rename();
 		const input = page.getByTestId("thread-rename-input");
@@ -510,16 +542,13 @@ test.describe("#1020 — thread list and Home", () => {
 				}),
 			),
 		);
-		await page.goto("/settings");
+		await page.goto("/new");
 		const rows = page
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
 		await expect(rows).toHaveCount(3);
-		await page.evaluate(() =>
-			(document.activeElement as HTMLElement | null)?.blur(),
-		);
-		await page.keyboard.press("j");
-		await expect(rows.nth(0)).toBeFocused();
+		// With no row focused a letter goes to the message box.
+		await rows.nth(0).focus();
 		await page.keyboard.press("j");
 		await expect(rows.nth(1)).toBeFocused();
 		await page.keyboard.press("j");
@@ -534,7 +563,7 @@ test.describe("#1020 — thread list and Home", () => {
 	test.describe("on a phone", () => {
 		test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-		test("g. the menu opens Search, which reaches Automation by touch", async ({
+		test("g. the menu's search opens Search, which reaches Automation by touch", async ({
 			page,
 		}) => {
 			await page.goto("/new");
@@ -547,7 +576,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await strip.getByTestId("strip-menu").tap();
 			await expect(menu).toBeVisible();
 			// The menu holds the thread list itself, so it has no Threads door (#1101 sheet §1).
-			for (const id of ["menu-search", "menu-settings"])
+			for (const id of ["list-search", "menu-settings"])
 				await expect(menu.getByTestId(id)).toBeVisible();
 			// Home is the strip's New and the mark; Projects and Triggers are Settings pages.
 			for (const id of [
@@ -558,7 +587,8 @@ test.describe("#1020 — thread list and Home", () => {
 			])
 				await expect(menu.getByTestId(id)).toHaveCount(0);
 			await expect(menu.getByTestId("thread-list")).toBeVisible();
-			await menu.getByTestId("menu-search").tap();
+			await menu.getByTestId("list-search").fill("t");
+			await menu.getByTestId("list-search-all").tap();
 			await expect(menu).toHaveCount(0);
 			await expect(page.getByTestId("thread-search")).toBeVisible();
 			// A phone has no bottom panel, so Terminal is not offered.
@@ -582,7 +612,7 @@ test.describe("#1020 — thread list and Home", () => {
 			await expect(page.getByTestId("automation-page")).toBeVisible();
 		});
 
-		// The Threads page is gone (#1101 sheet §1): the count opens the menu, where Needs you heads the list.
+		// The Threads page is gone (#1101 sheet §1): the count opens the list of what waits.
 		test("g2. the strip shows what waits on you and lists it by urgency", async ({
 			page,
 		}) => {
@@ -596,16 +626,50 @@ test.describe("#1020 — thread list and Home", () => {
 			]);
 			await page.goto("/new");
 			const waiting = page.getByTestId("strip-waiting");
-			// The count is the most urgent status's mark and a number; its words are the label (#1247 D25).
+			// The count is the most pressing kind's mark and a number; its words are the label.
 			await expect(waiting).toHaveText("1");
-			await expect(waiting).toHaveAttribute("aria-label", "1 waiting for you");
-			await expect(waiting).toHaveAttribute("data-urgent", "approval");
+			await expect(waiting).toHaveAttribute("aria-label", "1 to answer");
+			await expect(waiting).toHaveAttribute("data-asks", "true");
 			await waiting.tap();
 			const needs = page.getByTestId("needs-popover");
 			await expect(needs.getByTestId("needs-row")).toHaveAttribute(
 				"data-id",
 				RUN_ID,
 			);
+		});
+
+		test("g3. holding a row opens its menu, and lifting the finger leaves it open on the same page", async ({
+			page,
+		}) => {
+			await serveFeed(page, () => [threadRow({ unseen: false })]);
+			await page.goto("/new");
+			await expect(page.getByTestId("composer-input")).toBeVisible();
+			await page.getByTestId("strip-menu").tap();
+			const row = page
+				.getByTestId("phone-menu")
+				.locator('[data-testid="thread-row-wrap"][data-surface="thread.row"]');
+			await expect(row).toBeVisible();
+			const box = await row.boundingBox();
+			if (!box) throw new Error("the row has no box");
+			// `tap` cannot hold, so the finger goes down and up by itself.
+			const cdp = await page.context().newCDPSession(page);
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchStart",
+				touchPoints: [{ x: box.x + box.width / 2, y: box.y + 14 }],
+			});
+			const rename = page.getByRole("menuitem", {
+				name: "Rename",
+				exact: true,
+			});
+			await expect(rename).toBeVisible();
+			await cdp.send("Input.dispatchTouchEvent", {
+				type: "touchEnd",
+				touchPoints: [],
+			});
+			// The click a lift makes comes within a frame or two of it.
+			await page.waitForTimeout(300);
+			await expect(rename).toBeVisible();
+			await expect(page).toHaveURL(/\/new$/);
 		});
 	});
 });

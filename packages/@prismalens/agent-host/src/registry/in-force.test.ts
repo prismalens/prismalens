@@ -15,9 +15,9 @@ describe("supportedLevels", () => {
 		expect(shapes.flat()).toHaveLength(AGENT_IDS.length * 4);
 	});
 
-	it("records Antigravity's Auto and every level of a mode-less agent as answered asks", () => {
-		expect(AGENT_REGISTRY.antigravity.levels.auto.enforcement).toBe("asks");
-		expect(AGENT_REGISTRY.antigravity.levels["full-access"].enforcement).toBe("native");
+	it("records Antigravity's Auto-accept edits and every level of a mode-less agent as answered asks", () => {
+		expect(AGENT_REGISTRY.antigravity.levels["auto-edits"].enforcement).toBe("asks");
+		expect(AGENT_REGISTRY.antigravity.levels.auto.enforcement).toBe("native");
 		expect(Object.values(AGENT_REGISTRY.grok.levels).map((l) => l.enforcement)).toEqual([
 			"asks",
 			"asks",
@@ -35,27 +35,42 @@ describe("supportedLevels", () => {
 		]);
 	});
 
-	it("drops an Antigravity level whose mode its session did not advertise", () => {
-		expect(supportedLevels("antigravity", modes("default", "yolo"))).toEqual([
+	// Antigravity 1.6.1 advertises these four and refuses any other id with -32602 Unknown mode.
+	it("holds every level on the modes Antigravity 1.6.1 advertises", () => {
+		expect(supportedLevels("antigravity", modes("default", "accept-edits", "auto", "plan"))).toEqual([
 			"supervised",
+			"auto-edits",
 			"auto",
 			"full-access",
 		]);
+	});
+
+	it("drops a Claude level whose mode and fallback its session did not advertise", () => {
+		expect(supportedLevels("claude-code", modes("default", "plan"))).toEqual(["supervised"]);
 	});
 });
 
 describe("levelInForce", () => {
 	it("runs a level the agent offers as itself, with its enforcement", () => {
-		expect(levelInForce("antigravity", "auto", modes("default", "auto_edit", "yolo"))).toEqual({
+		expect(levelInForce("antigravity", "auto", modes("default", "auto", "plan"))).toEqual({
 			asked: "auto",
 			level: "auto",
-			enforcement: "asks",
+			enforcement: "native",
 			lowered: false,
 		});
 	});
 
+	it("lowers Antigravity's Auto to Auto-accept edits, held by answering its asks, on a version without Auto", () => {
+		expect(levelInForce("antigravity", "auto", modes("default", "plan"))).toEqual({
+			asked: "auto",
+			level: "auto-edits",
+			enforcement: "asks",
+			lowered: true,
+		});
+	});
+
 	it("lowers a stored level the agent does not advertise to the nearest narrower one", () => {
-		expect(levelInForce("antigravity", "auto-edits", modes("default", "yolo"))).toEqual({
+		expect(levelInForce("claude-code", "auto-edits", modes("default", "plan"))).toEqual({
 			asked: "auto-edits",
 			level: "supervised",
 			enforcement: "native",
@@ -64,7 +79,7 @@ describe("levelInForce", () => {
 	});
 
 	it("never raises: with nothing narrower offered it refuses", () => {
-		expect(levelInForce("antigravity", "supervised", modes("yolo"))).toBeNull();
+		expect(levelInForce("antigravity", "supervised", modes("plan"))).toBeNull();
 	});
 
 	it("shows Codex's read-only fallback as Ask always, the level that mode runs", () => {

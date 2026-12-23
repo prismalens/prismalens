@@ -17,6 +17,10 @@ export {
 	type ShippedMigration,
 } from "./migration-source.js";
 export {
+	completePendingRestore,
+	stageRestore,
+} from "./restore.js";
+export {
 	CREATE_MIGRATIONS_TABLE_SQL,
 	defaultDatabaseFile,
 	MigrationError,

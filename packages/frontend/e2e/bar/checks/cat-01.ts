@@ -3,12 +3,16 @@
 
 import { expect, type Locator, type Page } from "@playwright/test";
 import { defineChecks, notSetUp, verdict } from "../bar";
+import { needsCount } from "./help-L4";
 
 /** Active threads the server holds beyond the `shown` the sidebar drew: it loads one feed page (#1101 cat 1). */
 async function activeBeyond(page: Page, shown: number): Promise<number> {
 	const res = await page.request.get("/api/threads/feed?cursor=0");
-	const feed = (await res.json()) as { counts: { active: number } };
-	return feed.counts.active - shown;
+	const feed = (await res.json()) as {
+		counts: { needs: number; working: number; active: number };
+	};
+	const { needs, working, active } = feed.counts;
+	return needs + working + active - shown;
 }
 
 /** #1101 category 1, Thread list: the sidebar on the sim's threads.many list. */
@@ -17,10 +21,9 @@ export default defineChecks([
 		item: "1.1",
 		async run({ page, open }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
-			// The first frame draws only the Needs you rows; Threads fills after it (#1101 cat 1).
 			await expect(
 				tree
 					.getByTestId("thread-section-threads")
@@ -56,7 +59,7 @@ export default defineChecks([
 					const status = el.getAttribute("data-state") || "";
 					const title =
 						wrap
-							.querySelector('[data-testid="row-title"]')
+							.querySelector('[data-testid="thread-row"]')
 							?.textContent?.trim() ?? "";
 					return {
 						hasNestedRow,
@@ -124,54 +127,48 @@ export default defineChecks([
 		item: "1.2",
 		async run({ page, open, sim }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
-			const needsSection = page.getByTestId("thread-section-needs");
-			await expect(needsSection).toBeVisible();
-
-			// Check that Needs you section sits above regular Threads and Settled.
-			const orderOk = await tree.evaluate((el) => {
-				const sections = Array.from(el.querySelectorAll("section"));
-				const needsIdx = sections.findIndex(
-					(s) => s.getAttribute("data-testid") === "thread-section-needs",
-				);
-				const threadsIdx = sections.findIndex(
-					(s) => s.getAttribute("data-testid") === "thread-section-threads",
-				);
-				return needsIdx === 0 && (threadsIdx === -1 || needsIdx < threadsIdx);
-			});
-
 			const fails: string[] = [];
-			if (!orderOk) {
-				fails.push("needs-you section does not sit on top of the list");
-			}
+			await expect(page.getByTestId("needs-bar")).toBeVisible();
+			const headerCount = await needsCount(page);
+			if (!(headerCount > 0)) fails.push(`the bar counts ${headerCount}`);
 
-			const countEl = page.getByTestId("thread-section-needs-count");
-			await expect(countEl).toBeVisible();
-			const countText = (await countEl.textContent())?.trim() ?? "";
-			const headerCount = Number.parseInt(countText, 10);
-			if (Number.isNaN(headerCount) || headerCount <= 0) {
-				fails.push(`section header count is invalid: "${countText}"`);
-			}
-
-			const needsRows = needsSection.getByTestId("thread-row");
-			const rowsCount = await needsRows.count();
-			if (rowsCount !== headerCount) {
+			// What needs you: every ask, and every stop the bar's look count holds.
+			const rows = tree
+				.getByTestId("thread-section-threads")
+				.getByTestId("thread-row");
+			await expect(rows.first()).toBeVisible({ timeout: 30_000 });
+			const states = await rows.evaluateAll((els) =>
+				els.map((e) => e.getAttribute("data-state") ?? ""),
+			);
+			const asking = (s: string) => s === "approval" || s === "question";
+			const top = states.slice(0, headerCount);
+			const late = states.slice(headerCount).filter(asking);
+			if (late.length)
 				fails.push(
-					`section header count (${headerCount}) does not match visible rows count (${rowsCount})`,
+					`${late.length} asks sit below the first ${headerCount} rows`,
 				);
-			}
+			const calm = top.filter(
+				(s) => !asking(s) && !["failed", "blocked", "limited"].includes(s),
+			);
+			if (calm.length)
+				fails.push(
+					`rows that need nothing (${calm.join(", ")}) sit among the first ${headerCount}`,
+				);
+			const firstStop = top.findIndex((s) => !asking(s));
+			if (firstStop >= 0 && top.slice(firstStop).some(asking))
+				fails.push("an ask sits below a stopped thread");
 
 			// A Limited thread with auto-resume armed stays out of Needs you, on the sidebar and Home alike (operator, 2026-11-15).
 			const limitId = sim.thread("limit.mid-turn").split("/").pop() ?? "";
-			if (
-				(await needsSection
-					.locator(`[data-testid="thread-row"][data-id="${limitId}"]`)
-					.count()) > 0
-			)
+			const rowIds = await rows.evaluateAll((els) =>
+				els.map((e) => e.getAttribute("data-id") ?? ""),
+			);
+			if (rowIds.slice(0, headerCount).includes(limitId))
 				fails.push(
-					"the armed limit thread (limit.mid-turn) sits in the sidebar's Needs you",
+					"the armed limit thread (limit.mid-turn) sits among the rows that need you",
 				);
 			// Home never lists Needs you: the sidebar does, or its badge where the list is off screen (#1247 D25).
 			const homeBeside = await page
@@ -179,12 +176,12 @@ export default defineChecks([
 				.getByTestId("needs-row")
 				.count();
 			if (homeBeside)
-				fails.push("Home lists Needs you beside the sidebar's own Needs you");
+				fails.push("Home lists what needs you beside the sidebar");
 			const ids = (rows: Locator) =>
 				rows.evaluateAll((els) =>
 					els.map((e) => e.getAttribute("data-id") ?? "").sort(),
 				);
-			const sidebarIds = await ids(needsRows);
+			const sidebarIds = rowIds.slice(0, headerCount).sort();
 			// With the sidebar hidden, its badge keeps the count and opens the same threads.
 			await page.getByTestId("sidebar-hide").click();
 			const badge = page.getByTestId("hidden-needs");
@@ -215,11 +212,11 @@ export default defineChecks([
 				);
 			await page.keyboard.press("Escape");
 			await page.getByTestId("sidebar-show").click();
-			await expect(needsSection).toBeVisible();
+			await expect(page.getByTestId("needs-bar")).toBeVisible();
 
 			return verdict(
 				fails,
-				`needs-you section sits on top with full count ${headerCount} matching ${rowsCount} rows; Home ${homeBeside ? "repeats it" : "leaves it out"}; with the sidebar hidden its badge counts ${homeCount} and lists the same ${homeIds.length} threads; the armed limit thread is out of Needs you`,
+				`the first ${headerCount} rows are the ones that need you, asks before stops, and the bar counts them; Home ${homeBeside ? "repeats it" : "leaves it out"}; with the sidebar hidden its badge counts ${homeCount} and lists the same ${homeIds.length} threads; the armed limit thread is out of Needs you`,
 			);
 		},
 	},
@@ -227,7 +224,7 @@ export default defineChecks([
 		item: "1.4",
 		async run({ page, open }) {
 			await open("/new");
-			const rows = page.getByTestId("thread-tree").getByTestId("thread-row");
+			const rows = page.getByTestId("thread-list").getByTestId("thread-row");
 			await expect(rows.first()).toBeVisible();
 			const seen = await rows.evaluateAll((els) =>
 				els.map((el) => {
@@ -236,7 +233,7 @@ export default defineChecks([
 						wrap.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ??
 						"";
 					return {
-						title: text("row-title"),
+						title: text("thread-row"),
 						// The status says itself by its icon, named by its word (#1101 cat 2).
 						word:
 							wrap
@@ -338,7 +335,7 @@ export default defineChecks([
 		item: "1.6",
 		async run({ page, open }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
 			const fails: string[] = [];
@@ -349,9 +346,9 @@ export default defineChecks([
 				.getByTestId("thread-row");
 			await expect(activeRows.first()).toBeVisible();
 
-			// Pick an idle row with no ask
-			const idleRow = activeRows
-				.filter({ hasNot: page.locator('[data-testid="row-answer"]') })
+			// A row with nothing to answer
+			const idleRow = tree
+				.locator('[data-testid="thread-row"][data-state="done"]')
 				.first();
 			await idleRow.scrollIntoViewIfNeeded();
 			await idleRow.hover();
@@ -359,7 +356,7 @@ export default defineChecks([
 			await idleRow.focus();
 			await page.keyboard.press("Space");
 
-			const peek = page.getByTestId("row-peek");
+			const peek = page.getByTestId("row-rest-card");
 			const peekVisible = await expect(peek)
 				.toBeVisible({ timeout: 20_000 })
 				.then(
@@ -367,7 +364,7 @@ export default defineChecks([
 					() => false,
 				);
 			if (!peekVisible) {
-				fails.push("Space on idle row did not open row-peek");
+				fails.push("Space on idle row did not open its card");
 			} else {
 				const latestText = await page
 					.getByTestId("peek-latest")
@@ -382,12 +379,12 @@ export default defineChecks([
 			}
 
 			// 2. Needs-you row: Space peeks pending ask
-			const needsRows = tree
-				.getByTestId("thread-section-needs")
-				.getByTestId("thread-row");
-			await expect(needsRows.first()).toBeVisible();
-
-			const askRow = needsRows.first();
+			const askRow = tree
+				.locator(
+					'[data-testid="thread-row"]:is([data-state="approval"], [data-state="question"])',
+				)
+				.first();
+			await expect(askRow).toBeVisible();
 			await askRow.scrollIntoViewIfNeeded();
 			await askRow.hover();
 			await page.waitForTimeout(300);
@@ -422,7 +419,7 @@ export default defineChecks([
 		item: "1.7",
 		async run({ page, open }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
 			const fails: string[] = [];
@@ -479,7 +476,7 @@ export default defineChecks([
 		item: "1.8",
 		async run({ page, open }) {
 			await open("/new");
-			const tree = page.getByTestId("thread-tree");
+			const tree = page.getByTestId("thread-list");
 			await expect(tree).toBeVisible();
 
 			// Expand active and settled rows to get 40+ rows
@@ -561,7 +558,7 @@ export default defineChecks([
 
 				// The nearest ancestor of the rows that really scrolls.
 				let list: HTMLElement | null = document.querySelector<HTMLElement>(
-					'[data-testid="thread-tree"]',
+					'[data-testid="thread-list"]',
 				);
 				while (
 					list &&
