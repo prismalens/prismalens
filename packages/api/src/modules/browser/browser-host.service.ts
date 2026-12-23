@@ -1404,11 +1404,24 @@ export class BrowserHostService
 		const queue: BrowserStreamEvent[] = [];
 		let wake: (() => void) | null = null;
 		let frame: BrowserStreamEvent | null = null;
+		let framed = false;
+		let left = false;
 		const listener = (e: BrowserStreamEvent) => {
 			// Only the newest frame waits: a slow viewer skips frames, never queues them.
-			if (e.kind === "frame") frame = e;
-			else queue.push(e);
+			if (e.kind === "frame") {
+				frame = e;
+				framed = true;
+			} else queue.push(e);
 			wake?.();
+		};
+		// A still page may cast nothing, so it is captured until the viewer has a frame from either.
+		const wanted = () => !framed && !left && this.tabs.has(tab.id);
+		const firstFrame = async () => {
+			while (wanted()) {
+				const first = await this.captureFrame(tab.page).catch(() => null);
+				if (first && wanted()) listener(first);
+				else if (wanted()) await new Promise((r) => clock.setTimeout(r, 500));
+			}
 		};
 		tab.listeners.add(listener);
 		tab.onWatched?.();
@@ -1418,8 +1431,7 @@ export class BrowserHostService
 		try {
 			if (frames) await this.cast(tab).catch(() => {});
 			yield { kind: "tab", tab: this.view(tab) };
-			const first = frames ? await this.captureFrame(tab.page) : null;
-			if (first) yield first;
+			if (frames) void firstFrame();
 			while (!signal?.aborted && this.tabs.has(tab.id)) {
 				if (!queue.length && !frame)
 					await new Promise<void>((r) => {
@@ -1437,6 +1449,7 @@ export class BrowserHostService
 			}
 			if (!this.tabs.has(tab.id)) yield { kind: "closed" };
 		} finally {
+			left = true;
 			signal?.removeEventListener("abort", stop);
 			tab.listeners.delete(listener);
 			if (frames && --tab.framed === 0) await this.uncast(tab);
