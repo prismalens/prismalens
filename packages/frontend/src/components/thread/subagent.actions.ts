@@ -12,9 +12,11 @@ import { copyText } from "@/lib/clipboard";
 /** A sub-agent's node in the transcript, whose click is Open, or its pane. */
 export interface SubagentCtx {
 	title: string;
+	/** The sub-agent this runs on, so a second click opens no second thread. */
+	target?: string;
 	onOpen?: () => void;
-	/** Its pane asks for the new thread's first message. */
-	onContinue?: () => void;
+	/** Opens a new thread that holds its work. */
+	onContinue?: () => Promise<void>;
 	facts: Facts<"openable">;
 }
 
@@ -40,5 +42,6 @@ export const subagentContinue = defineAction({
 	id: "subagent.continue",
 	label: "Continue as thread",
 	icon: MessageSquarePlus,
+	target: (c) => c.target ?? "",
 	run: (c) => c.onContinue?.(),
 });

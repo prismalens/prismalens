@@ -18,6 +18,8 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **Switching agent or model.** A message to a finished turn is a follow-up, and it can change the agent, model, effort or permission level. `follow-up-route.ts` picks how to continue: reopen the same agent's session, return to another agent's earlier session with only what happened since, or hand off to a fresh session seeded with a summary of the thread. A handoff keeps the thread's permission level. A live turn takes messages but not a switch. The conversation notes a switch only when the agent, model or context changes.
 
+**A thread can open from another's work.** It holds its own copy of that work and stays idle until its first message, which starts the agent and makes its workspace. The source is never changed, even while it runs. Continuing a sub-agent works this way, because a sub-agent takes no messages of its own.
+
 **Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
 
 **Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. A user's stop or settle ends the agent's wakes.
@@ -30,7 +32,7 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 ## Constraints
 
-- A follow-up needs the thread's workspace to still exist (for any thread backed by a project or scratch workspace).
+- A follow-up needs the thread's workspace to still exist (for any thread backed by a project or scratch workspace). A thread that has never run makes its own.
 - A thread never moves between the user's checkout and a worktree; that needs a new thread.
 - Threads started by something other than a person get a stricter environment and no GitHub token (see [trust](08_trust.md)).
 

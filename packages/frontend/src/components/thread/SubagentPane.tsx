@@ -3,6 +3,7 @@
 
 import type { CanonicalEvent, SubagentSummary } from "@prismalens/contracts";
 import { useMutation } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { MessageSquarePlus, MessageSquareQuote } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { Transcript } from "@/components/investigation/Transcript";
@@ -13,6 +14,7 @@ import { MutationError } from "@/components/shared/MutationError";
 import { Empty, Loading, Problem } from "@/components/shared/State";
 import { Button } from "@/components/ui/button";
 import { useSubagentEvents } from "@/lib/api/hooks/use-subagent-events";
+import { useContinueSubagent } from "@/lib/api/hooks/use-threads-orpc";
 import { orpc } from "@/lib/api/orpc-client";
 import { deriveTranscript } from "@/lib/investigation-events";
 import {
@@ -20,7 +22,6 @@ import {
 	type SubagentView,
 	subagentEvents,
 } from "@/lib/subagents";
-import { ContinueSubagentDialog } from "./ContinueSubagentDialog";
 import { quoteOf, sendQuote } from "./composer/quote";
 import { SubagentMark } from "./SubagentNode";
 
@@ -97,10 +98,18 @@ export function SubagentPane({
 		}),
 		[all, open, onToggle],
 	);
-	const [continuing, setContinuing] = useState(false);
+	const continued = useContinueSubagent();
+	const navigate = useNavigate();
 	const ctx = {
 		title: agent.title,
-		onContinue: () => setContinuing(true),
+		target: `${runId}:${agent.sessionId}`,
+		onContinue: async () => {
+			const { investigationId } = await continued.mutateAsync({
+				id: runId,
+				sessionId: agent.sessionId,
+			});
+			await navigate({ to: "/threads/$id", params: { id: investigationId } });
+		},
 		facts: {},
 	};
 	const cancellable = live && agent.state === "running" && agent.canCancel;
@@ -184,16 +193,9 @@ export function SubagentPane({
 							</Button>
 						)}
 					</div>
-					<MutationError error={cancel.error} />
+					<MutationError error={continued.error ?? cancel.error} />
 				</div>
 			</Surface>
-			{continuing && (
-				<ContinueSubagentDialog
-					runId={runId}
-					sessionId={agent.sessionId}
-					onClose={() => setContinuing(false)}
-				/>
-			)}
 			<div className="min-h-0 flex-1">
 				{!windowed.length && stored.isError ? (
 					<div className="px-3" data-testid="subagent-steps-failed">

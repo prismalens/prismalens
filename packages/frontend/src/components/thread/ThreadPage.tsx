@@ -2324,6 +2324,8 @@ ${about}`
 						onText={onDraft}
 						append={keptText}
 						notice={keptWhy ?? undefined}
+						// A thread that has not started waits for its first message.
+						autoFocus={run.resumable && !inv.startedAt && !inv.workspace}
 						focusSignal={focusSignal}
 						footer={slots.composerFooter}
 						usageRing

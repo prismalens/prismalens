@@ -276,11 +276,7 @@ export class ThreadsController {
 			// POST /threads/:id/subagents/:sessionId/continue (#1334 L8)
 			continueSubagent: implement(threadsContract.continueSubagent).handler(
 				({ input }) =>
-					this.need(this.menu).continueSubagent(
-						input.id,
-						input.sessionId,
-						input.text,
-					),
+					this.need(this.menu).continueSubagent(input.id, input.sessionId),
 			),
 
 			// PUT /threads/:id/auto-settle

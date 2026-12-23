@@ -21,6 +21,7 @@ import {
 	GitResultSchema,
 	InvestigationRefusalSchema,
 	LinkPullRequestSchema,
+	OpenedThreadSchema,
 	PrCheckFullLogSchema,
 	PrCheckLogInputSchema,
 	PrCheckLogSchema,
@@ -337,7 +338,7 @@ export const threadsContract = {
 		}),
 
 	/**
-	 * A new thread seeded with a sub-agent's task, steps and result (#1334 L8)
+	 * A new idle thread holding a sub-agent's task, steps and result (#1334 L8)
 	 * POST /threads/:id/subagents/:sessionId/continue
 	 */
 	continueSubagent: oc
@@ -348,13 +349,9 @@ export const threadsContract = {
 			tags: ["threads"],
 		})
 		.input(ContinueSubagentSchema)
-		.output(ForkThreadResponseSchema)
+		.output(OpenedThreadSchema)
 		.errors({
 			NOT_FOUND: { message: "No such sub-agent" },
-			PRECONDITION_FAILED: {
-				data: InvestigationRefusalSchema,
-				message: "The new thread cannot be started",
-			},
 		}),
 
 	/**

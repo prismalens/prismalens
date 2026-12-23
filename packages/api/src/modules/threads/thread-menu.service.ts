@@ -19,11 +19,7 @@ import {
 	undeliveredFirstMessage,
 } from "@prismalens/contracts";
 import type { Investigation } from "@prismalens/database";
-import {
-	buildFreshSummary,
-	buildSubagentCarry,
-	type Handoff,
-} from "@prismalens/engine";
+import { buildFreshSummary, type Handoff } from "@prismalens/engine";
 import * as clock from "../../core/clock.js";
 import { liveChanges } from "../../core/live/live-changes.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
@@ -32,6 +28,7 @@ import { AttachmentsService } from "../investigations/attachments.service.js";
 import { InvestigationsService } from "../investigations/investigations.service.js";
 import { committedHeads } from "./committed-heads.js";
 import { SIDE_QUESTION } from "./side-question.js";
+import { subagentNote, subagentRecord } from "./subagent-record.js";
 import { ThreadsService } from "./threads.service.js";
 
 const FORK_ROLE = { fork: "fork", side: SIDE_QUESTION } as const;
@@ -102,35 +99,35 @@ export class ThreadMenuService {
 		return this.flag(id, "archivedAt", on);
 	}
 
-	/** "Continue as thread" (#1334 L8): a new thread seeded from a sub-agent's stored record. */
-	async continueSubagent(id: string, sessionId: string, text: string) {
+	/** "Continue as thread" (#1334 L8): a new idle thread that holds a sub-agent's stored record as its own. */
+	async continueSubagent(id: string, sessionId: string) {
 		const [parent, agent] = await Promise.all([
 			this.prisma.investigation.findUnique({ where: { id } }),
 			this.investigations.subagent(id, sessionId),
 		]);
 		if (!parent || !agent)
 			throw new ORPCError("NOT_FOUND", { message: "No such sub-agent" });
-		const { events, capped } = await this.investigations.subagentEvents(
-			id,
-			sessionId,
-		);
-		const about = await this.investigations.subagentReturn(id, sessionId);
-		const workspace = RunWorkspaceSchema.safeParse(
-			safeParseJsonObject(parent.workspace),
-		).data;
-		return this.startFrom(parent, "fork", text, {
+		const [{ events, capped }, { result, cut }] = await Promise.all([
+			this.investigations.subagentEvents(id, sessionId),
+			this.investigations.subagentReturn(id, sessionId),
+		]);
+		const work = {
+			parent: { id, title: parent.title },
+			agent,
+			events,
+			result,
+			cut: capped || cut,
+			folder:
+				RunWorkspaceSchema.safeParse(safeParseJsonObject(parent.workspace)).data
+					?.cwd ?? null,
+		};
+		const { investigationId } = await this.startFrom(parent, "fork", "", {
 			title: agent.title,
-			carry: buildSubagentCarry({
-				title: agent.title,
-				task: agent.task,
-				state: agent.state,
-				events: events.map((e) => ({ ...e, path: [] }) as CanonicalEvent),
-				result: about.result,
-				folder: workspace?.cwd ?? null,
-				cut: capped || about.cut,
-				budgetChars: FORK_SUMMARY_CHARS,
-			}),
+			carry: subagentNote(work),
+			holding: subagentRecord(work),
 		});
+		liveChanges.noteTopic("threads");
+		return { investigationId };
 	}
 
 	private async flag(
@@ -270,6 +267,7 @@ export class ThreadMenuService {
 		from: {
 			title: string;
 			carry: string | undefined;
+			holding?: CanonicalEvent[];
 			choice?: RunChoice;
 			quotes?: Quote[];
 			input?: NonNullable<
@@ -321,6 +319,7 @@ export class ThreadMenuService {
 				actionId: from.input?.attemptId ?? randomUUID(),
 				origin: { kind: "person" },
 				carry: from.carry,
+				...(from.holding ? { holding: from.holding } : {}),
 				...(heads ? { at: (r) => heads.get(r.url) } : {}),
 			},
 		);

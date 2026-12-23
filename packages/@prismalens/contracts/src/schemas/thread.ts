@@ -449,15 +449,18 @@ export const ForkThreadResponseSchema = /* @__PURE__ */ lazySchema(
 	() => StartThreadResponseSchema,
 );
 
-/** "Continue as thread": a new thread seeded from a sub-agent; the thread it ran in is untouched. */
+/** "Continue as thread": a new idle thread holding a sub-agent's work; the thread it ran in is untouched. */
 export const ContinueSubagentSchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
 		id: z.string().uuid(),
 		sessionId: z.string().min(1).max(200),
-		text: z.string().trim().min(1).max(MESSAGE_TEXT_MAX),
 	}),
 );
 export type ContinueSubagentInput = z.infer<typeof ContinueSubagentSchema>;
+/** A thread opened from another's work: nothing runs until its first message. */
+export const OpenedThreadSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({ investigationId: z.string().uuid() }),
+);
 
 /** `POST /threads/statuses`: the closed-set status of each named thread, for every surface (#1101 category 2). */
 export const ThreadStatusesInputSchema = /* @__PURE__ */ lazySchema(() =>
