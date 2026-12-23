@@ -20,6 +20,8 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 **A group has no owner.** Any thread may join or leave, and none carries another's state. Who started a thread decides only what two agents may read and send. Sub-agents belong to their thread, which shows their state, questions and results.
 
+**A sub-agent's work can continue in a new thread.** It holds a copy and stays idle; its first message starts the agent and makes its workspace. The source never changes.
+
 **Status is one value.** A thread has one ranked status, computed from open asks, how the agent stopped and what the thread is waiting on. "Settled" is derived too: a thread is settled when the user settled it and nothing has happened since. Settling ends the thread's wakes, pull request watches and schedules.
 
 **Wakes resume threads.** A wake is a scheduled resume: after a usage limit resets, before a prompt cache expires where the agent's registry entry says so, or when a schedule fires. A user's stop or settle ends the agent's wakes.

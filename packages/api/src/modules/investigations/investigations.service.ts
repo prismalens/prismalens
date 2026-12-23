@@ -58,14 +58,23 @@ export function isForeignKeyViolation(error: unknown): boolean {
 	);
 }
 
+/** A thread opened from another's work that no message has started yet. */
+export function isUnstarted(
+	inv: Pick<Investigation, "workspace" | "status" | "startedAt">,
+): boolean {
+	return !inv.workspace && !inv.startedAt && inv.status === "completed";
+}
+
 /**
  * Why a finished run cannot take a follow-up, or null when it can (#747): only
  * a run that kept no workspace. A session that cannot be loaded is handed off.
  */
 export function followUpBlockedReason(
-	inv: Pick<Investigation, "workspace">,
+	inv: Pick<Investigation, "workspace" | "status" | "startedAt">,
 ): string | null {
-	return inv.workspace ? null : "No workspace to continue in";
+	return inv.workspace || isUnstarted(inv)
+		? null
+		: "No workspace to continue in";
 }
 
 export type InvestigationWithRelations = Investigation;
@@ -702,6 +711,44 @@ export class InvestigationsService {
 			events.push(e);
 		}
 		return { events, capped: false };
+	}
+
+	/** What a sub-agent returned to the agent that called it, and whether any of its text was not kept. */
+	async subagentReturn(
+		investigationId: string,
+		sessionId: string,
+	): Promise<{ result: string | null; cut: boolean }> {
+		const rows = await this.prisma.investigationEvent.findMany({
+			where: {
+				foldedBy: null,
+				investigationId,
+				event: { contains: JSON.stringify(sessionId) },
+				OR: [
+					{ event: { contains: '"kind":"tool_result"' } },
+					{ event: { contains: '"textCapped":true' } },
+				],
+			},
+			orderBy: { seq: "asc" },
+			select: { event: true },
+		});
+		let result: string | null = null;
+		let cut = false;
+		for (const r of rows) {
+			const e = CanonicalEventSchema.safeParse(
+				safeParseJsonObject(r.event),
+			).data;
+			if (e?.kind === "subagent" && e.sessionId === sessionId && e.textCapped)
+				cut = true;
+			if (
+				e?.kind !== "tool_result" ||
+				e.path.length ||
+				e.result.toolCallId !== sessionId
+			)
+				continue;
+			result = e.result.preview.trim() || null;
+			if (e.result.cut) cut = true;
+		}
+		return { result, cut };
 	}
 
 	/** One sub-agent the run's agent started, as its events last left it (#1025). */
