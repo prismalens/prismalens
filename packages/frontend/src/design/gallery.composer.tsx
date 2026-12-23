@@ -390,7 +390,7 @@ const ACTIONS: { id: string; title: string; action: unknown }[] = [
 		title: "Open a pull request",
 		action: { kind: "open_pr", ...SHOP, title: "Round cart totals per line" },
 	},
-	{ id: "ask-action-push", caption: "Push", action: { kind: "push", ...SHOP } },
+	{ id: "ask-action-push", title: "Push", action: { kind: "push", ...SHOP } },
 	{
 		id: "ask-action-undo",
 		title: "Undo a turn",

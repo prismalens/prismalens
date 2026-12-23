@@ -1,0 +1,13 @@
+- text: Mark ready for review
+- region "Codex asks":
+  - 'region "Mark PR #7 ready for review"':
+    - img "PrismaLens tools always ask the host first."
+    - strong: Round cart totals per line
+    - 'button "PR #7, checks passed"': /#7 \d+/
+    - button "Fold for now"
+    - button "From fix/cart-totals"
+    - text: 4 commits
+    - button "Into main"
+    - 'button /Changes: 3 files, \d+ added, 8 removed/': /\+\d+ −8/
+    - button "Decline"
+    - button "Mark ready"
