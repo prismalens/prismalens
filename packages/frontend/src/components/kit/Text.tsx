@@ -16,9 +16,12 @@ export function Text({
 	className,
 	testId,
 	id,
+	told,
 }: {
 	children: string;
 	overflow: "truncate" | "wrap";
+	/** The control around it shows the whole text in its own hint, so this opens none. */
+	told?: boolean;
 	className?: string;
 	testId?: string;
 	/** For a control that names itself by this text (aria-labelledby). */
@@ -39,6 +42,7 @@ export function Text({
 	return (
 		<Hint
 			label={children}
+			when={!told}
 			skip={() =>
 				!el.current || el.current.scrollWidth <= el.current.clientWidth
 			}

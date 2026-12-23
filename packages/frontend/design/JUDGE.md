@@ -27,7 +27,7 @@ Each criterion is five tests. Do every test in the running app, on every surface
    - d. Finished and unread differs from finished and read.
    - e. Three can be cleared in a row without leaving the item being read.
 3. **Said once**
-   - a. No fact appears twice on one row, card, box or header.
+   - a. No fact or list appears twice on the whole screen, sidebar to panel. Allowed: a list row and the page it opens, if the page acts on it.
    - b. No question can be answered in two visible places at once.
    - c. No control leads only to a second control for the same thing.
    - d. Each "N more" opens the rest.
@@ -73,13 +73,13 @@ With every panel closed, at 1280, 768 and 390 px, can an operator tell what is a
 
 ## Judges and merging
 
-Two judges, each a fresh delegate given only the files above, never the author's context:
+Two judges, each a fresh delegate given only the files above:
 
 - A strong reviewer model at high effort, read-only.
-- A second model from another family.
+- One from another family.
 
-Where they differ on a test, the one with the shot decides, and the score follows from the merged tests. Disagreements that persist go to the maintainer. A release-shaping UI change needs 8.5 on every criterion after the merge.
+Where they differ on a test, the one with the shot decides, and the score follows from the merged tests. The maintainer settles the rest. A release-shaping UI change needs 8.5 on every criterion after the merge.
 
 ## Task walks
 
-When navigation or a whole screen changes, add a stranger walk: a fresh delegate with no context gets five tasks (start a chat; find the thread an alert started; approve what is waiting; find where schedules live; find which project a thread works in) and reports its clicks, wrong turns and **what looked odd, misled or confused it**, not only whether it finished.
+When navigation or a whole screen changes, add a stranger walk: a fresh delegate gets five tasks (start a chat; find the thread a schedule started; approve what is waiting; find where schedules live; find which project a thread works in) and reports its clicks, wrong turns and **what looked odd, misled or confused it**.

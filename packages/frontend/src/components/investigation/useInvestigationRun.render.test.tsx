@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { ORPCError } from "@orpc/client";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
@@ -13,6 +14,7 @@ const h = vi.hoisted(() => ({
 	isLoading: false,
 	isError: false,
 	catchUp: vi.fn(async () => {}),
+	send: vi.fn(),
 	/** Succeeded mutations by key, as useMutationState reads them. */
 	succeeded: {} as Record<string, number[]>,
 }));
@@ -62,7 +64,7 @@ vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	investigationKeys: { detail: () => [], lists: () => [] },
 	useCancelInvestigation: () => ({ mutate: vi.fn(), isPending: false }),
 	useSendInvestigationMessage: () => ({
-		mutateAsync: vi.fn(),
+		mutateAsync: h.send,
 		isPending: false,
 	}),
 }));
@@ -191,4 +193,23 @@ describe("useInvestigationRun: an ended thread's own rows (#1193)", () => {
 			await act(async () => root.unmount());
 		},
 	);
+});
+
+describe("useInvestigationRun: sending a message", () => {
+	it("answers true when the API took it, and false when a 409 refused it", async () => {
+		const root = createRoot(document.createElement("div"));
+		await act(async () => root.render(<Capture />));
+		const sent = async () => {
+			let taken: boolean | undefined;
+			await act(async () => {
+				taken = await captured?.sendMessage("carry on", "queue");
+			});
+			return taken;
+		};
+		h.send.mockResolvedValueOnce({ state: "queued", messageId: "m1" });
+		expect(await sent()).toBe(true);
+		h.send.mockRejectedValueOnce(new ORPCError("CONFLICT"));
+		expect(await sent()).toBe(false);
+		await act(async () => root.unmount());
+	});
 });

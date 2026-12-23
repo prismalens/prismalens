@@ -245,7 +245,7 @@ describe("UpdateService.install", () => {
 		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg).toMatchObject({ from: CURRENT, to: NEXT, mode: "terminal", pid: process.pid });
 		expect(cfg.upArgs).toContain("--no-open");
-		expect(cfg.healthUrl).toBe("http://127.0.0.1:3999/health");
+		expect(cfg.healthUrl).toBe("http://127.0.0.1:3999/api/instance");
 		expect(restartExitCode()).toBe(0);
 		expect(s.shutdown).toHaveBeenCalledOnce();
 	});
@@ -769,6 +769,15 @@ describe("UpdateService edges", () => {
 		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
 		expect(cfg.mode).toBe(mode);
 		expect(restartExitCode()).toBe(75);
+	});
+
+	it("gives the handoff an HTTPS address to check when the workspace serves HTTPS", async () => {
+		const { s } = service({});
+		s.env.PRISMALENS_PROTOCOL = "https";
+		await s.install(NEXT, true);
+		await settled(s);
+		const cfg = JSON.parse(readFileSync(join(workspace, "state/update/handoff.json"), "utf8"));
+		expect(cfg.healthUrl).toBe("https://127.0.0.1:3999/api/instance");
 	});
 
 	it("treats a user's own systemd unit as a terminal copy", async () => {

@@ -13,13 +13,15 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { backupsNewestFirst, WORKSPACE_LOCK_FILE } from "@prismalens/config";
 import Database from "better-sqlite3";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveMigrationsDir } from "./migration-source.js";
 import { defaultDatabaseFile, MigrationError, runMigrations,
 	PRE_RELEASE_INIT,
 	RELEASE_05_INIT,
 } from "./runner.js";
+import { stagedRestore, stageRestore } from "./restore.js";
 
 const SCRATCH_ROOT = join(tmpdir(), "migrator-tests");
 
@@ -303,6 +305,45 @@ describe("runMigrations — partially migrated database", () => {
 		expect(cols).toEqual(["id", "name"]);
 		expect(preserved.name).toBe("spinner");
 	});
+
+	it("names a backup only once it is whole, and clears one cut short by the run before", async () => {
+		const file = dbFile();
+		await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE]) });
+		const next = lineage([BASE, ADD_COLOUR]);
+		const cutShort = vi.spyOn(Database.prototype, "backup").mockImplementation(async (to: string) => {
+			writeFileSync(to, "half a data");
+			throw new Error("killed");
+		});
+		await expect(runMigrations({ databaseFile: file, migrationsDir: next })).rejects.toThrow("killed");
+		cutShort.mockRestore();
+		expect(backupsNewestFirst(join(scratch, "backups"))).toEqual([]);
+		expect(backupsIn(scratch)).toHaveLength(1);
+
+		const result = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(backupsIn(scratch).map((name) => join(scratch, "backups", name))).toEqual([result.backupFile]);
+	});
+
+	it("finishes a committed restore before it reads the database, and the next upgrade keeps that backup", async () => {
+		const file = dbFile();
+		const old = lineage([BASE]);
+		const next = lineage([BASE, ADD_COLOUR]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: next });
+		const backup = upgraded.backupFile as string;
+		await stageRestore(file, backup);
+
+		// Read as it stands, the upgraded database is version skew to the old build.
+		const restored = await runMigrations({ databaseFile: file, migrationsDir: old });
+		expect(restored.applied).toEqual([]);
+		expect(readLedger(file).map((row) => row.migration_name)).toEqual([BASE]);
+		expect(existsSync(stagedRestore(file))).toBe(false);
+
+		const again = await runMigrations({ databaseFile: file, migrationsDir: next });
+		expect(again.applied).toEqual([ADD_COLOUR]);
+		expect(backupsIn(scratch).map((name) => join(scratch, "backups", name)).sort()).toEqual(
+			[backup, again.backupFile].sort(),
+		);
+	});
 });
 
 describe("runMigrations — refuses incompatible histories", () => {
@@ -502,6 +543,41 @@ describe("runMigrations — refuses incompatible histories", () => {
 });
 
 describe("runMigrations — concurrency", () => {
+	/** An upgraded database with the old one staged to go back over it. */
+	async function restoreDue(): Promise<{ file: string; old: string }> {
+		mkdirSync(join(scratch, "data"));
+		const file = dbFile(join("data", "prismalens.db"));
+		const old = lineage([BASE]);
+		await runMigrations({ databaseFile: file, migrationsDir: old });
+		const upgraded = await runMigrations({ databaseFile: file, migrationsDir: lineage([BASE, ADD_COLOUR]) });
+		await stageRestore(file, upgraded.backupFile as string);
+		return { file, old };
+	}
+
+	it("runs that find the same staged restore at once all succeed on the restored database, and free the workspace", async () => {
+		const { file, old } = await restoreDue();
+		const run = () => runMigrations({ databaseFile: file, migrationsDir: old });
+		const results = await Promise.all(Array.from({ length: 8 }, run)); // two rarely meet at the rename
+		expect(results.map((r) => r.alreadyApplied)).toEqual(Array(8).fill([BASE]));
+		expect(readLedger(file).map((row) => row.migration_name)).toEqual([BASE]);
+		expect(existsSync(stagedRestore(file))).toBe(false);
+		expect(existsSync(join(scratch, WORKSPACE_LOCK_FILE))).toBe(false);
+	});
+
+	it("leaves a staged restore to the process that holds the workspace", async () => {
+		const { file, old } = await restoreDue();
+		mkdirSync(join(scratch, "run"), { recursive: true });
+		writeFileSync(
+			join(scratch, WORKSPACE_LOCK_FILE),
+			JSON.stringify({ pid: process.ppid, port: 3999, startedAt: "2026-01-01T00:00:00.000Z" }),
+		);
+		await expect(runMigrations({ databaseFile: file, migrationsDir: old })).rejects.toMatchObject({
+			name: "WorkspaceLockedError",
+		});
+		expect(readLedger(file).map((row) => row.migration_name)).toEqual([BASE, ADD_COLOUR]);
+		expect(existsSync(stagedRestore(file))).toBe(true);
+	});
+
 	it("lets exactly one of two concurrent runs apply, and the other no-ops", async () => {
 		const migrationsDir = lineage([BASE, ADD_COLOUR]);
 		const file = dbFile();

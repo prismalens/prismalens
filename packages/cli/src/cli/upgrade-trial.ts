@@ -23,7 +23,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { UPDATE_PATHS } from "@prismalens/config";
+import { STAGED_RESTORE_FILE, UPDATE_PATHS } from "@prismalens/config";
 import { renameSync, rmSync } from "@prismalens/config/held-files";
 import { instanceUrl } from "./instance-check.js";
 
@@ -124,10 +124,14 @@ export function takeSnapshot(workspace: string, trial: Trial): Trial {
 	const dir = join(workspace, SNAPSHOT_DIR);
 	rmSync(dir, { recursive: true, force: true });
 	mkdirSync(dir, { recursive: true });
-	for (const name of DB_FILES) {
-		const src = join(workspace, DB_DIR, name);
-		if (existsSync(src)) durableCopy(src, dir, name);
-	}
+	// A staged restore replaces the database on the next start, so it is the one to come back to.
+	const staged = join(workspace, STAGED_RESTORE_FILE);
+	if (existsSync(staged)) durableCopy(staged, dir, DB_FILES[0]);
+	else
+		for (const name of DB_FILES) {
+			const src = join(workspace, DB_DIR, name);
+			if (existsSync(src)) durableCopy(src, dir, name);
+		}
 	// trial.json last: its presence means the snapshot is whole.
 	durableWrite(dir, TRIAL_FILE, JSON.stringify(trial));
 	return trial;

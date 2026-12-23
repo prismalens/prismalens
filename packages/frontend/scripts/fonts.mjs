@@ -34,7 +34,8 @@ const UI = [
 	[0x2193, 0x2193],
 	[0x2212, 0x2212],
 ];
-/** The UI's weights: normal, medium and semibold. */
+/** The UI's weights: normal, medium and semibold. Every face declares this one range, since the
+ *  browser matches a glyph only among faces that share a weight range. */
 const WEIGHTS = { min: 400, max: 600 };
 /** Fontsource's Latin range less UI: the full Latin file loads only for these, accented letters among them. */
 const REST =
@@ -68,11 +69,11 @@ writeFileSync(
 	cut,
 );
 
-const face = (src, unicodeRange, weight = "100 700") => `@font-face {
+const face = (src, unicodeRange) => `@font-face {
   font-family: 'IBM Plex Sans Variable';
   font-style: normal;
   font-display: swap;
-  font-weight: ${weight};
+  font-weight: ${WEIGHTS.min} ${WEIGHTS.max};
   src: url(${src}) format('woff2-variations');
   unicode-range: ${unicodeRange};
 }`;
@@ -84,7 +85,7 @@ writeFileSync(
 	new URL("../src/styles/fonts.css", import.meta.url),
 	`/* Written by scripts/fonts.mjs; edit that, not this. The UI's glyphs come from a ${cut.length}-byte
    cut of IBM Plex Sans, and the fallback is sized to its metrics so the swap moves nothing. */
-${face("../assets/fonts/ibm-plex-sans-ui.woff2", range, `${WEIGHTS.min} ${WEIGHTS.max}`)}
+${face("../assets/fonts/ibm-plex-sans-ui.woff2", range)}
 
 ${face(`${files}/ibm-plex-sans-latin-wght-normal.woff2`, REST)}
 
