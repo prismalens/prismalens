@@ -174,19 +174,15 @@ describe("GET /threads/feed: working", () => {
 		expect((await feedRow(idle.id)).runningStarted).toBeUndefined();
 	});
 
-	it("lists a pending or running thread as working, counts one per unit, and ?section=working filters to them", async () => {
+	it("lists a pending or running thread as working, counts them, and ?section=working filters to them", async () => {
 		const running = await thread({ status: "running" });
 		const pending = await thread({ status: "pending" });
 		await thread({ status: "completed" });
-		// Two threads of one incident are one unit.
-		const incident = await (await db()).incident.create({ data: { number: 1, title: "Checkout slow" } });
-		const first = await thread({ status: "running", incidentId: incident.id });
-		const second = await thread({ status: "running", incidentId: incident.id });
-		const live = [running.id, pending.id, first.id, second.id].sort();
+		const live = [running.id, pending.id].sort();
 
 		const all = await feed();
 		expect([(await feedRow(running.id)).section, (await feedRow(pending.id)).section]).toEqual(["working", "working"]);
-		expect(all.counts.working).toBe(3);
+		expect(all.counts.working).toBe(2);
 		const only = await feed("&section=working");
 		expect(rows(only).map((t) => t.id).sort()).toEqual(live);
 	});

@@ -70,7 +70,7 @@ export const FixRefSchema = /* @__PURE__ */ lazySchema(() =>
 );
 export type FixRef = z.infer<typeof FixRefSchema>;
 
-/** Most nested threads one thread's links carry. */
+/** Nested threads one thread's links list before older finished ones are left out. */
 export const THREAD_DESCENDANTS_MAX = 200;
 
 /** A thread at one end of a start: the one that started this one, or one it started. */
@@ -131,11 +131,15 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 		startedBy: ThreadLinkSchema.extend({ via: StartedByViaSchema }).nullable(),
 		/** Every thread started from it, oldest first: agent starts, forks, side questions and fix threads. */
 		started: z.array(ThreadLinkSchema),
-		/** Threads below the started ones, each naming the thread it nests under, oldest first. */
+		/**
+		 * Threads below the started ones, newest first: every live one, then the newest up to
+		 * THREAD_DESCENDANTS_MAX. The nested parents of a listed thread are listed too.
+		 */
 		descendants: z
 			.array(ThreadLinkSchema.extend({ parentId: z.string() }))
-			.max(THREAD_DESCENDANTS_MAX)
 			.optional(),
+		/** How many threads are below the started ones, listed or not. */
+		descendantCount: z.number().int().min(0).optional(),
 		/** Sub-agents its agent ran, oldest first, read from stored state. */
 		subagents: z.array(SubagentSummarySchema).max(200).optional(),
 		/** "Allow for this chain" is in force (host only, revocable); keyed by where the chain began. */

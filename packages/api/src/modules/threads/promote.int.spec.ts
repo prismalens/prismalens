@@ -80,7 +80,7 @@ const starts: { input: Record<string, unknown>; tree: Record<string, unknown>; p
 const threads = {
 	start: vi.fn(async (input: Record<string, unknown>, tree: { parentId: string; rootId: string | null; role: string | null; depth: number; title: string; actionId: string; at?: (r: { url: string }) => string | undefined }) => {
 		starts.push({ input, tree, pinned: tree.at?.({ url: "repo-url" }) });
-		const subject = input.subject as { kind: string; repositoryId?: string; serviceId?: string };
+		const subject = input.subject as { kind: string; repositoryId?: string };
 		const row = await prisma.investigation.create({
 			data: {
 				status: "pending",
@@ -92,7 +92,6 @@ const threads = {
 				role: tree.role,
 				depth: tree.depth,
 				accessLevel: (input.accessLevel as string) ?? null,
-				...(subject.kind === "service" ? { serviceId: subject.serviceId } : {}),
 				...(subject.kind === "project" ? { repositoryId: subject.repositoryId } : {}),
 			},
 		});
