@@ -28,7 +28,7 @@ export function Row({
 	trailing?: ReactNode;
 	/** Full width under the row: an input that needs the room, an error. */
 	below?: ReactNode;
-	/** On a phone the trailing control drops under the label. */
+	/** On a phone a trailing control too wide for the label's line drops under it. */
 	stackOnPhone?: boolean;
 	/** Show every line of `meta`: for text the row exists to show, such as a search result's sentence. */
 	wholeMeta?: boolean;
@@ -53,7 +53,7 @@ export function Row({
 			<div
 				className={cn(
 					"flex min-w-0 items-center gap-4",
-					stackOnPhone && "max-sm:flex-col max-sm:items-stretch max-sm:gap-2",
+					stackOnPhone && "max-sm:flex-wrap max-sm:gap-y-1",
 				)}
 			>
 				{lead && (
@@ -61,7 +61,12 @@ export function Row({
 						{lead}
 					</span>
 				)}
-				<div className="min-w-0 max-w-[36rem] flex-1">
+				<div
+					className={cn(
+						"min-w-0 max-w-[36rem] flex-1",
+						stackOnPhone && "max-sm:basis-40",
+					)}
+				>
 					<div data-row-label="" className="text-body font-medium text-text-1">
 						{label}
 					</div>
@@ -77,7 +82,7 @@ export function Row({
 					)}
 				</div>
 				{trailing && (
-					<div className="flex min-w-0 flex-wrap items-center gap-2 sm:ml-auto sm:shrink-0 sm:flex-nowrap sm:justify-end">
+					<div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 sm:shrink-0 sm:flex-nowrap has-[[role=combobox]:last-child]:-mr-2">
 						{trailing}
 					</div>
 				)}

@@ -114,7 +114,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 			<div ref={frame} className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
 				<div className="mx-auto grid max-w-(--reading-w) grid-cols-1 gap-8 [&_section]:mt-0">
 					<PageTop
-						className="md:-mb-3"
+						className="md:-mb-6"
 						title={p.fullName}
 						titleTestId="project-name"
 						mark={<ProjectMark name={p.fullName} iconUrl={p.iconUrl} />}
@@ -126,7 +126,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 					/>
 					<section
 						aria-label="Code"
-						className="grid gap-1 rounded-pool bg-surface-2 px-3.5 py-3 text-body"
+						className="grid gap-1 text-body"
 						data-testid="project-code"
 					>
 						{/* A folder's path is its Folder row below. */}
@@ -171,6 +171,7 @@ function LoadedProject({ project: p }: { project: Repository }) {
 					) : (
 						<NewThread
 							subject={{ kind: "project", repositoryId: id }}
+							autoFocus={false}
 							branch={runBaseLabel(runBase.data)}
 							runBase={runBase.data ?? undefined}
 							runBaseLoading={kind === "repo" && runBase.isPending}

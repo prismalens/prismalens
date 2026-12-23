@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { Fragment } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,3 +28,13 @@ export function PathTail({
 		</span>
 	);
 }
+
+/** The whole path, over as many lines as it needs, broken after a slash where it can be. */
+export const PathWhole = ({ path }: { path: string }) =>
+	path.split(/(?<=[\\/])/).map((part, i) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: a path's parts never reorder.
+		<Fragment key={i}>
+			{part}
+			<wbr />
+		</Fragment>
+	));

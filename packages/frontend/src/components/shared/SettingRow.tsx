@@ -34,7 +34,7 @@ export interface SettingRowProps {
 
 /**
  * One setting: a Row whose meta says what it does or what it is set to, the
- * control on the right; on a phone the control drops under the label.
+ * control on the right; on a phone a wide control drops under the label.
  */
 export function SettingRow({
 	label,

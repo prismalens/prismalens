@@ -9,7 +9,7 @@ import { Help } from "@/components/kit/Help";
 import { useLandOnHash } from "@/hooks/use-land-on-hash";
 import { usePageTitle } from "@/hooks/use-page-title";
 import { cn } from "@/lib/utils";
-import { BackMark, PageTop } from "./PageTop";
+import { BackMark, PageActionsSlot, PageTop } from "./PageTop";
 import {
 	SettingsResults,
 	SettingsSearchBox,
@@ -35,6 +35,7 @@ export function SettingsFrame({
 	const query = useSettingsQuery();
 	usePageTitle(`${title}, Settings`);
 	const frame = useLandOnHash();
+	const [slot, setSlot] = useState<HTMLElement | null>(null);
 	return (
 		<div
 			className="h-full overflow-y-auto bg-canvas"
@@ -63,8 +64,13 @@ export function SettingsFrame({
 				>
 					<SavedMark />
 					{actions}
+					<span ref={setSlot} className="contents" />
 				</PageTop>
-				{query ? <SettingsResults query={query} /> : children}
+				{query ? (
+					<SettingsResults query={query} />
+				) : (
+					<PageActionsSlot value={slot}>{children}</PageActionsSlot>
+				)}
 			</div>
 		</div>
 	);
@@ -132,7 +138,7 @@ export function SectionList({ current }: { current?: SettingsTab }) {
 				<section
 					key={group}
 					aria-label={group}
-					className="mt-3 grid gap-0.5 border-t border-hairline pt-4 first-of-type:mt-4 first-of-type:border-t-0 first-of-type:pt-0"
+					className="relative mt-3 grid gap-0.5 pt-4 before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-hairline first-of-type:mt-4 first-of-type:pt-0 first-of-type:before:hidden"
 				>
 					<h2 className="px-3 text-body font-semibold text-text-1">{group}</h2>
 					{pages.map(({ tab, label }) => (

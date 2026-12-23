@@ -2,7 +2,14 @@
 // Copyright 2026 Sumit Patel
 
 import { ChevronLeft } from "lucide-react";
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import {
+	type ComponentProps,
+	createContext,
+	type ReactElement,
+	type ReactNode,
+	useContext,
+} from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +70,17 @@ export function PageTop({
 			</span>
 		</header>
 	);
+}
+
+const Slot = createContext<HTMLElement | null>(null);
+
+/** Holds the page title's line open for a `PageActions` anywhere in the page. */
+export const PageActionsSlot = Slot.Provider;
+
+/** Puts a page's own actions on its title's line; with no page around it, they stay in place. */
+export function PageActions({ children }: { children: ReactNode }) {
+	const at = useContext(Slot);
+	return at ? createPortal(children, at) : children;
 }
 
 export const BackMark = () => <ChevronLeft aria-hidden />;
