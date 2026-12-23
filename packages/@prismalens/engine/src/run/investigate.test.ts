@@ -8,6 +8,7 @@ import {
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -458,7 +459,8 @@ describe("runInvestigation over a fake ACP harness", () => {
 		expect(kinds.at(-1)).toBe("branch_done");
 		expect(events.find((e) => e.kind === "session_opened")).toMatchObject({ harness: "opencode" });
 		const read = events.flatMap((e) => (e.kind === "tool_result" ? [e.result] : [])).find((r) => r.toolCallId === "t1");
-		expect(read).toMatchObject({ ok: true, preview: cwd });
+		// The agent prints its own cwd, which macOS resolves from /var to /private/var.
+		expect(read).toMatchObject({ ok: true, preview: realpathSync(cwd) });
 		const results = events.filter((e) => e.kind === "tool_result");
 		expect(results.map((r) => (r.kind === "tool_result" ? r.result.ok : null))).toEqual([true, true]);
 		const decisions = readFileSync(join(runDir, "transcript.jsonl"), "utf8")

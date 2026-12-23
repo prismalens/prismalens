@@ -34,6 +34,8 @@ export * from "./git-state.js";
 export * from "./integration.js";
 export * from "./investigation.js";
 export * from "./investigation-values.js";
+export * from "./message-state.js";
+export * from "./message-state-values.js";
 export * from "./plain-text.js";
 export * from "./pr-subscription.js";
 export * from "./pr-subscription-values.js";
