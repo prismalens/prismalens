@@ -546,9 +546,8 @@ describe("DispatchService.resumeInvestigation (#747, #673 w59)", () => {
 		{ login: "the thread's own login, the follow-up naming none", row: "cgone00000000000000000001", to: {} },
 	])("refuses when $login was removed, and leaves the thread and its job as they were", async ({ row, to }) => {
 		const { service } = realDispatch();
-		const inc = await incident();
-		const done = await thread(inc.id, { agentInstance: row });
-		await job(done.id, inc.id, {}, "succeeded");
+		const done = await thread({ agentInstance: row });
+		await job(done.id, {}, "succeeded");
 		const jobBefore = await prisma.job.findUniqueOrThrow({ where: { investigationId: done.id } });
 
 		const outcome = await service
@@ -1856,9 +1855,8 @@ describe("boot takes up the runs a restart cut off (#981)", () => {
 	});
 
 	it("Resume refuses a thread whose login was removed, and leaves the thread and its job as they were", async () => {
-		const inc = await incident();
-		const row = await thread(inc.id, { status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x", agentInstance: "cgone00000000000000000001" });
-		await job(row.id, inc.id, {}, "failed");
+		const row = await thread({ status: "failed", endReason: "interrupted", cutTurnId: "turn-1", cutCause: "restart", error: "Not resumed: x", agentInstance: "cgone00000000000000000001" });
+		await job(row.id, {}, "failed");
 		const jobBefore = await prisma.job.findUniqueOrThrow({ where: { investigationId: row.id } });
 		const { service } = recovering();
 
