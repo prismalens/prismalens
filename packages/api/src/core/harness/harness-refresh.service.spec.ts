@@ -46,6 +46,7 @@ function port(over: Partial<RefreshPort> & { minutes?: () => Promise<RefreshMinu
 			order.push(`limits ${id}`);
 		},
 		safeCheck: (id) => id !== "cursor",
+		readsInBackground: () => true,
 		...over,
 	};
 	return { p, checked, read, order };
@@ -183,6 +184,26 @@ describe("HarnessRefreshService (#1180 §1.4)", () => {
 		expect(mocks.probeHarness.mock.calls[0]?.[1]).toMatchObject({ requireIsolation: true });
 		expect(all.map((r) => r.id)).toEqual(["codex"]);
 		expect(models.checked("cursor")).toEqual(before);
+	});
+
+	it("a pass reads Codex's limits and never Claude Code's, whose read is made only when the person asks", async () => {
+		const read: string[] = [];
+		const p = harnessRefreshPort(
+			{
+				installedIds: async () => ["codex", "claude-code"],
+				getSettings: async () => ({}),
+				check: async (id) => answered(id),
+			} as Parameters<typeof harnessRefreshPort>[0],
+			{
+				readLimits: async (id: string) => {
+					read.push(id);
+					return null;
+				},
+			} as unknown as Parameters<typeof harnessRefreshPort>[1],
+		);
+		svc = new HarnessRefreshService(p);
+		await svc.pass();
+		expect(read).toEqual(["codex"]);
 	});
 
 	it("a no-answer after a pass keeps answers-acp, with the failed try beside it", async () => {
