@@ -7,11 +7,7 @@ import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import {
-	detailsRows,
-	type IncidentDetails,
-	type ThreadDetails,
-} from "./details-registry";
+import { detailsRows, type ThreadDetails } from "./details-registry";
 
 describe("detailsRows for thread", () => {
 	// 24043161c: the box has fixed slots; the agent and model are the composer's.
@@ -155,35 +151,6 @@ describe("detailsRows for thread", () => {
 		const rows = detailsRows(thread);
 		const placeRow = rows.find((r) => r.id === "place");
 		expect(placeRow?.value).toBe(fakeFolderEl);
-	});
-});
-
-describe("detailsRows for incident", () => {
-	it("returns ids severity, cause, next, alert, pr, cause row with lines: 2, severity tinted by its own tone and a firing alert left untinted", () => {
-		const incident: IncidentDetails = {
-			kind: "incident",
-			severity: { word: "High", tone: "sev-high" },
-			cause: "Connection pool exhausted",
-			next: "pl doctor",
-			alert: { name: "HighLatency", firing: true },
-			pr: { number: 88, word: "Passing", tone: "passing" },
-		};
-
-		const rows = detailsRows(incident);
-		expect(rows.map((r) => r.id)).toEqual([
-			"severity",
-			"cause",
-			"next",
-			"alert",
-			"pr",
-		]);
-
-		const causeRow = rows.find((r) => r.id === "cause");
-		expect(causeRow?.lines).toBe(2);
-
-		expect(rows.find((r) => r.id === "severity")?.tone).toBe("sev-high");
-		// Only needs-you and failed carry colour; the word "Firing" says it (sheet §9.1).
-		expect(rows.find((r) => r.id === "alert")?.tone).toBeUndefined();
 	});
 });
 

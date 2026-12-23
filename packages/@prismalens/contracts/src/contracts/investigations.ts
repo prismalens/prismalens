@@ -15,7 +15,6 @@ import {
 	CancelSubagentSchema,
 	CanonicalEventSchema,
 	CompactInvestigationSchema,
-	CreateInvestigationSchema,
 	EditQueuedMessageSchema,
 	EventFullInputSchema,
 	EventFullSchema,
@@ -65,20 +64,6 @@ import {
 } from "../schemas/index.js";
 
 export const investigationsContract = {
-	/**
-	 * Create a new investigation
-	 * POST /thread-records
-	 */
-	create: oc
-		.route({
-			method: "POST",
-			path: "/thread-records",
-			summary: "Create a new investigation",
-			tags: ["investigations"],
-		})
-		.input(CreateInvestigationSchema)
-		.output(InvestigationSchema),
-
 	/**
 	 * List investigations with filtering
 	 * GET /thread-records

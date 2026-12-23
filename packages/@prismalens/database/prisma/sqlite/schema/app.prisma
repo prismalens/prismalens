@@ -5,46 +5,11 @@
 // NOTE: SQLite does not support native enums. All enum fields are String types
 // with comments documenting valid values.
 //
-// ARCHITECTURE: Incident-Centric Event Management
-// ------------------------------------------------
-// This schema follows industry patterns (PagerDuty, Datadog, BigPanda) for
-// incident management, where multiple alerts are correlated into incidents.
-//
 // =============================================================================
 
 // =============================================================================
-// SERVICE CATALOG
+// PROJECTS
 // =============================================================================
-
-/// Service represents a monitored component (API, database, queue, etc.)
-/// A Service is a pure logical entity — source tracking lives in Repository and Deployment.
-model Service {
-  id           String  @id @default(uuid())
-  tenantId     String?
-  name         String  @unique
-  displayName  String?
-  description  String?
-  type         String  @default("service") // service, database, queue, cache, gateway, external, infrastructure
-  tier         String  @default("tier_3") // tier_1, tier_2, tier_3, tier_4
-  team         String?
-  slackChannel String?
-  tags     String? // JSON array
-  metadata String? // JSON object
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  alerts       Alert[]
-  incidents    Incident[]
-  dependencies ServiceDependency[]  @relation("DependentService")
-  dependents   ServiceDependency[]  @relation("DependencyService")
-  integrations ServiceIntegration[]
-  repositories ServiceRepository[]
-  schedules      Schedule[]
-  investigations Investigation[] @relation("ServiceRuns")
-
-  @@map("services")
-}
 
 model Repository {
   id            String   @id @default(uuid())
@@ -71,12 +36,12 @@ model Repository {
   overrides     String?              // JSON ProjectOverride: an absent key follows the app's setting; workIn has its own column
   settingsRevision Int   @default(0) // each change to its settings or members moves it; a stale editor is refused
   missingAt     DateTime?            // its folder was not on disk when last looked for
+  lastRoots     String?              // JSON member ids: the repositories a person's last thread here opened
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
   members       ProjectMember[]
   connection    Connection?         @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  services      ServiceRepository[]
   threads       Investigation[]     @relation("ProjectThreads")
   schedules     Schedule[]
 
@@ -106,171 +71,57 @@ model ProjectMember {
   @@map("project_members")
 }
 
-/// Junction table linking Services to Repositories (M:N with subPath for monorepos)
-model ServiceRepository {
-  id            String   @id @default(uuid())
-  serviceId     String
-  repositoryId  String
-  subPath       String?              // "packages/api" for monorepos
-  isPrimary     Boolean  @default(true)
-  createdAt     DateTime @default(now())
+/// One repository a thread opens, as it stood when the thread started. memberId has no foreign key:
+/// the thread keeps its repositories after the project's list changes.
+model ThreadRoot {
+  id          String   @id @default(uuid())
+  threadId    String
+  memberId    String
+  position    Int
+  name        String
+  path        String
+  gitDir      String
+  destination String
+  baseRef     String?  // the branch it starts from; null is the checkout's own HEAD
+  settings    String   // JSON ProjectValues at the start: teardown runs from here, never from the agent-writable worktree
+  skipped     String?  // JSON CheckoutSkipped: why it was not opened
+  failure     String?  // why it stopped the thread's last start
+  createdAt   DateTime @default(now())
 
-  service       Service    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  repository    Repository @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
+  thread Investigation @relation(fields: [threadId], references: [id], onDelete: Cascade)
 
-  @@unique([serviceId, repositoryId, subPath])
-  @@map("service_repositories")
+  @@unique([threadId, position])
+  @@unique([threadId, memberId])
+  @@map("thread_roots")
 }
 
-/// Service dependency for topology-based correlation
-model ServiceDependency {
-  id             String   @id @default(uuid())
-  dependentId    String
-  dependencyId   String
-  dependencyType String   @default("runtime") // runtime, build, data
-  criticality    String   @default("required") // required, optional, degraded
-  createdAt      DateTime @default(now())
+/// One repository each run of a schedule opens; never grows by itself.
+model ScheduleRoot {
+  id          String  @id @default(uuid())
+  scheduleId  String
+  memberId    String
+  position    Int
+  name        String
+  path        String
+  gitDir      String
+  destination String
+  baseRef     String?
 
-  dependent  Service @relation("DependentService", fields: [dependentId], references: [id], onDelete: Cascade)
-  dependency Service @relation("DependencyService", fields: [dependencyId], references: [id], onDelete: Cascade)
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
 
-  @@unique([dependentId, dependencyId])
-  @@map("service_dependencies")
-}
-
-// =============================================================================
-// EVENTS - RAW INCOMING SIGNALS
-// =============================================================================
-
-/// Raw event from monitoring systems (immutable)
-model Event {
-  id            String    @id @default(uuid())
-  tenantId      String?
-  source        String // prometheus, github, render, generic
-  sourceEventId String?
-  idempotencyKey String?  @unique
-  eventType     String // alert, deployment, commit
-  payload       String // Full raw JSON
-  receivedAt    DateTime  @default(now())
-  eventTime     DateTime?
-  processed     Boolean   @default(false)
-  alertId       String?
-
-  alert Alert? @relation(fields: [alertId], references: [id])
-
-  @@index([source, sourceEventId])
-  @@index([receivedAt])
-  @@index([processed])
-  @@map("events")
-}
-
-// =============================================================================
-// ALERTS - DEDUPLICATED, NORMALIZED SIGNALS
-// =============================================================================
-
-/// Deduplicated, normalized alert
-model Alert {
-  id              String    @id @default(uuid())
-  tenantId        String?
-  // Deliberately NOT unique: a refire outside the flap window opens a NEW
-  // episode row under the same key, so reads take the newest row (#231).
-  dedupKey        String // Hash for deduplication
-  fingerprint     String? // Content fingerprint for similarity
-  externalId      String?
-  title           String
-  description     String?
-  severity        String    @default("medium") // critical, high, medium, low, info
-  status          String    @default("triggered") // triggered, acknowledged, correlated, resolved, suppressed
-  source          String?
-  sourceUrl       String?
-  serviceId       String?
-  tags            String? // JSON array
-  labels          String? // JSON object
-  triggeredAt     DateTime  @default(now())
-  acknowledgedAt  DateTime?
-  resolvedAt      DateTime?
-  occurrenceCount Int       @default(1)
-  lastOccurrence  DateTime  @default(now())
-  rawPayload      String?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  service    Service?  @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  members    AlertSourceAlert[]
-  incidentId String?
-  incident   Incident? @relation(fields: [incidentId], references: [id])
-  events     Event[]
-
-  @@index([status])
-  @@index([severity])
-  @@index([serviceId])
-  @@index([incidentId])
-  @@index([triggeredAt])
-  @@index([fingerprint])
-  @@index([dedupKey])
-  @@index([externalId])
-  @@map("alerts")
+  @@unique([scheduleId, position])
+  @@unique([scheduleId, memberId])
+  @@map("schedule_roots")
 }
 
 // =============================================================================
 // INCIDENTS - CORRELATED ALERTS (THE MAIN WORK UNIT)
 // =============================================================================
 
-/// Incident - correlated alerts representing a single business problem
-model Incident {
-  id                String    @id @default(uuid())
-  tenantId          String?
-  number            Int       @unique // Managed by application (no autoincrement in SQLite)
-  title             String
-  description       String?
-  severity          String    @default("medium") // critical, high, medium, low, info
-  status            String    @default("triggered") // triggered, investigating, identified, monitoring, resolved, closed
-  priority          String    @default("p3") // p1, p2, p3, p4, p5
-  serviceId         String?
-  assignedToId      String?
-  correlationReason String?
-  tags              String? // JSON array
-  customerImpact    String?
-  actualCause       String? // what the responder recorded as the real cause on close (#338)
-  actualCauseCategory String? // code, config, infrastructure, external, unknown
-  affectedSystems   String? // JSON array
-  triggeredAt       DateTime  @default(now())
-  acknowledgedAt    DateTime?
-  resolvedAt        DateTime?
-  alertCount        Int       @default(0)
-  timeToAcknowledge Int? // Seconds
-  timeToResolve     Int? // Seconds
-  reopenedAt        DateTime? // R1a d4: the operator's Reopen or a flap refire
-  reopenReason      String? // flap, operator
-  closedAt          DateTime? // the operator's Resolve; resolvedAt is when the alerts cleared
-  timeToClose       Int? // Seconds, first alert to the operator's Resolve
-  priorIncidentId   String? // the ended incident whose alert fired again as this one (R1a d5)
-  mergedIntoId      String? // the incident this one's alerts were merged into (#673 w37)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
-
-  service        Service?        @relation(fields: [serviceId], references: [id], onDelete: SetNull)
-  assignedTo     User?           @relation("AssignedTo", fields: [assignedToId], references: [id])
-  alerts         Alert[]
-  investigations Investigation[]
-  timeline       TimelineEntry[]
-  attachments    Attachment[]
-
-  @@index([status])
-  @@index([severity])
-  @@index([priority])
-  @@index([serviceId])
-  @@index([triggeredAt])
-  @@index([priorIncidentId])
-  @@index([mergedIntoId])
-  @@map("incidents")
-}
-
 /// A file the operator attached for the agent (R4.3). The bytes live under
 /// <workspace>/attachments/<id>, outside every run's snapshot.
 model Attachment {
   id              String   @id @default(uuid())
-  incidentId      String? // null on a project, service or no-subject thread's file (#1020)
   investigationId String? @map("threadId") // the run whose message carried it, once one did
   draftKey        String? // a thread's file before its run exists; the run claims it (#1020)
   name            String
@@ -279,9 +130,7 @@ model Attachment {
   sha256          String
   createdAt       DateTime @default(now())
 
-  incident Incident? @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
-  @@index([incidentId])
   @@index([investigationId])
   @@index([draftKey])
   @@map("attachments")
@@ -291,12 +140,10 @@ model Attachment {
 // INVESTIGATION - AI WORKER ANALYSIS
 // =============================================================================
 
-/// AI-driven investigation of an incident
+/// A thread: a chat or a report run by an agent
 model Investigation {
   id                String    @id @default(uuid())
   tenantId          String?
-  incidentId        String? // null for a scheduled service check until a finding links it (#979)
-  serviceId         String? // a scheduled service check's subject (#979)
   repositoryId      String? // a project thread's subject (#1020)
   scheduleId        String?
   scheduleRevision  Int?
@@ -319,6 +166,7 @@ model Investigation {
   agentSessions     String? // JSON { [instance key]: its own session and the last event it saw } (#1168)
   agentInstance     String? // the isolated agent instance it runs under; null is the harness's external login (#1398)
   workspace         String? // JSON RunWorkspace (#747)
+  keptWorktrees     String? // JSON folders of its worktrees; PrismaLens takes out one it removes, so a missing one here was deleted outside it
   origin            String    @default("local")
   schemaVersion     Int       @default(1)
   createdAt         DateTime  @default(now())
@@ -375,8 +223,6 @@ model Investigation {
   role     String? // the role its parent gave it
   depth    Int     @default(0)
 
-  incident        Incident?            @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  service         Service?             @relation("ServiceRuns", fields: [serviceId], references: [id], onDelete: SetNull)
   repository      Repository?          @relation("ProjectThreads", fields: [repositoryId], references: [id], onDelete: SetNull)
   events          InvestigationEvent[]
   turnInputs      TurnInput[]
@@ -401,14 +247,12 @@ model Investigation {
   cronJobs         CronJob[]
   secretsRequested SecretRequested[]
   checkoutLeases  CheckoutLease[]
+  roots           ThreadRoot[]
 
   @@index([rootId])
   @@index([parentId])
-  @@index([incidentId])
   @@index([scheduleId, createdAt])
-  @@index([serviceId])
   @@index([repositoryId, createdAt])
-  @@index([incidentId, createdAt])
   @@index([status])
   @@map("threads")
 }
@@ -567,30 +411,6 @@ model TurnInput {
 }
 
 // =============================================================================
-// TIMELINE - INCIDENT ACTIVITY LOG
-// =============================================================================
-
-/// Timeline entry for tracking incident activity
-model TimelineEntry {
-  id          String   @id @default(uuid())
-  incidentId  String
-  type        String // incident_created, alert_added, status_changed, etc.
-  title       String
-  description String?
-  metadata    String? // JSON
-  source      String   @default("system") // system, user, ai_worker
-  userId      String?
-  occurredAt  DateTime @default(now())
-
-  incident Incident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  user     User?    @relation(fields: [userId], references: [id])
-
-  @@index([incidentId])
-  @@index([occurredAt])
-  @@map("timeline_entries")
-}
-
-// =============================================================================
 // SETTINGS - SYSTEM CONFIGURATION
 // =============================================================================
 
@@ -666,7 +486,7 @@ model ReferenceUse {
 // =============================================================================
 // INTEGRATIONS
 // =============================================================================
-// Integration models (Integration, Connection, ServiceIntegration, etc.)
+// Integration models (Integration, Connection)
 // are defined in integrations.prisma in the same schema directory.
 
 // =============================================================================
@@ -696,7 +516,6 @@ model Job {
   kind            String @default("thread-run")
   /// One live job per investigation — the dedupe key that replaced the queue's job id.
   investigationId String @map("threadId") @unique
-  incidentId      String?
   payload         String // JSON: InvestigationJobData
   /// 1 critical … 4 low. Ordering only — NOT a fairness key.
   priority        Int    @default(3)
@@ -726,39 +545,12 @@ model Job {
   @@map("jobs")
 }
 
-/// One Alertmanager alert (one fingerprint) folded into an Alert row by dedup.
-/// `dedupKey` deliberately excludes the fingerprint, so several source alerts
-/// share one row; without this table only the first fingerprint survives and the
-/// others can never resolve themselves (#595).
-model AlertSourceAlert {
-  id            String    @id @default(uuid())
-  alertId       String
-  /// The SOURCE system's alert id (Alertmanager `fingerprint`), matching
-  /// `Alert.externalId`. Not `Alert.fingerprint`, which is our own similarity
-  /// hash — the two are unrelated despite the upstream name.
-  sourceAlertId String
-  firstSeenAt   DateTime  @default(now())
-  lastSeenAt    DateTime  @default(now())
-  resolvedAt    DateTime?
-  /// Last time a connected Alertmanager listed this fingerprint. Only a listed
-  /// alert can later be resolved by its absence from every list (#605).
-  lastPulledAt  DateTime?
-
-  alert Alert @relation(fields: [alertId], references: [id], onDelete: Cascade)
-
-  @@unique([alertId, sourceAlertId])
-  @@index([sourceAlertId])
-  @@index([alertId, resolvedAt])
-  @@map("alert_source_alerts")
-}
-
 /// Work the host runs on a schedule (#979). Only the host writes these.
 model Schedule {
   id             String  @id @default(uuid())
   name           String
   kind           String  @default("service_check")
-  /// What it is about (#1020): a service, a project (repositoryId), or neither.
-  serviceId      String?
+  /// What it is about (#1020): a project (repositoryId), or neither.
   repositoryId   String?
   runbook        String? // a runbook path in the service's repo
   brief          String
@@ -785,9 +577,9 @@ model Schedule {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  service    Service?       @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   repository Repository?    @relation(fields: [repositoryId], references: [id], onDelete: Cascade)
   ticks      ScheduleTick[]
+  roots      ScheduleRoot[]
 
   @@index([enabled, nextRunAt])
   @@index([repositoryId])

@@ -61,7 +61,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 	let repositoriesService: InstanceType<typeof RepositoriesService>;
 	let telemetryService: InstanceType<typeof TelemetryService>;
 
-	let testServiceId: string;
 	const tempDirs: string[] = [];
 
 	function mktemp(prefix: string): string {
@@ -154,14 +153,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 				`[http]\n\tsslCAInfo = ${server.caFile.replaceAll("\\", "/")}\n`,
 			);
 		}
-
-		// Create a test service in SQLite
-		const svc = await prisma.service.create({
-			data: {
-				name: "Integration Test Service",
-			},
-		});
-		testServiceId = svc.id;
 	});
 
 	afterAll(async () => {
@@ -179,7 +170,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		const head = server.headOf("public-repo");
 
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -206,7 +196,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		const repoUrl = server.addRepo("private-repo-no-conn", { kind: "reject-401" });
 
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -250,7 +239,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		gitCredentialService.invalidate();
 		const repoUrl = `${server.url}/private-repo-no-conn.git`;
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -276,7 +264,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		const repoUrl = server.addRepo("missing-repo", { kind: "missing-404" });
 
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -351,7 +338,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		});
 
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -391,11 +377,11 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		const urlA = server.addRepo("team-a", { kind: "basic", user: "oauth2", pass: "secret-token-a" });
 		const urlB = server.addRepo("team-b", { kind: "basic", user: "oauth2", pass: "secret-token-b" });
 		const repoA = await repositoriesService.setCredential(
-			(await repositoriesService.addSource({ serviceId: testServiceId, source: urlA })).id,
+			(await repositoriesService.addSource({ source: urlA })).id,
 			connA.id,
 		);
 		const repoB = await repositoriesService.setCredential(
-			(await repositoriesService.addSource({ serviceId: testServiceId, source: urlB })).id,
+			(await repositoriesService.addSource({ source: urlB })).id,
 			connB.id,
 		);
 		gitCredentialService.invalidate();
@@ -435,7 +421,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		});
 
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -463,7 +448,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 
 		gitCredentialService.invalidate();
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -506,7 +490,6 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 	it("S13: Pinned repository, deleting the connection clears the pick and repository survives with Auto", async () => {
 		const repoUrl = server.addRepo("pinned-delete-repo", { kind: "anonymous" });
 		const repo = await repositoriesService.addSource({
-			serviceId: testServiceId,
 			source: repoUrl,
 		});
 
@@ -530,11 +513,5 @@ describe("Git Credential Integration Scenarios (S1-S8, S8b, S11, S13)", { timeou
 		pinnedRepo = await prisma.repository.findUnique({ where: { id: repo.id } });
 		expect(pinnedRepo).not.toBeNull();
 		expect(pickOf(pinnedRepo?.metadata)).toBeNull();
-
-		// Link to service survives
-		const links = await prisma.serviceRepository.findMany({
-			where: { repositoryId: repo.id },
-		});
-		expect(links.length).toBe(1);
 	});
 });

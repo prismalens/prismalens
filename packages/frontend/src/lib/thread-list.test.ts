@@ -32,7 +32,6 @@ const makeUnit = (
 	section: "needs" | "active" | "settled" = "active",
 ): ThreadUnit => ({
 	section,
-	incident: null,
 	threads,
 });
 

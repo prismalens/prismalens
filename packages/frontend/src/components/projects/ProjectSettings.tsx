@@ -4,6 +4,7 @@
 import {
 	DEFAULT_RUN_WORKSPACE_SETTINGS,
 	type ProjectKind,
+	type ProjectMember,
 	type ProjectSettingKey,
 	type ProjectSettings,
 	type ProjectValues,
@@ -31,6 +32,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import {
+	useProjectMembers,
 	useProjectSettings,
 	useUpdateProjectSettings,
 } from "@/lib/api/hooks/use-project-settings-orpc";
@@ -38,6 +40,14 @@ import { useRead } from "@/lib/api/read";
 import { BrowseButton } from "./AddProjectDialog";
 
 type FieldKey = Exclude<ProjectSettingKey, "workIn">;
+
+/** One repository may set its own; the others are the project's. */
+const MEMBER_FIELDS = ["setup", "teardown", "copyIn"] as const;
+type MemberField = (typeof MEMBER_FIELDS)[number];
+
+/** The project opens repositories as a set: it holds one besides its own folder. */
+export const opensSeveral = (members: readonly ProjectMember[]) =>
+	members.some((m) => !m.ignored && m.relative !== "");
 
 /** Saved as picked; the other fields are typed, so they wait for Save. */
 const PICKED: readonly FieldKey[] = ["submodules"];
@@ -70,8 +80,13 @@ export function ProjectSettingsSection({
 	id: string;
 	kind: ProjectKind;
 }) {
-	const read = useRead("Project settings", useProjectSettings(id));
-	if (kind === "folder")
+	const settings = useProjectSettings(id);
+	const read = useRead("Project settings", settings);
+	if (
+		kind === "folder" &&
+		settings.data &&
+		!opensSeveral(settings.data.members)
+	)
 		return (
 			<SettingGroup
 				title="New threads"
@@ -95,7 +110,7 @@ export function ProjectSettingsRows({
 	data: ProjectSettings;
 	kind: ProjectKind;
 }) {
-	const local = kind === "repo";
+	const local = kind !== "remote";
 	return (
 		<>
 			{local && (
@@ -129,11 +144,61 @@ export function ProjectSettingsRows({
 			>
 				<Pool>
 					{ORDER.filter((f) => local || f !== "copyIn").map((field) => (
-						<FieldRow key={field} field={field} data={data} />
+						<ProjectFieldRow key={field} field={field} data={data} />
 					))}
 				</Pool>
 			</SettingGroup>
 		</>
+	);
+}
+
+/** One repository's own commands over the project's. */
+export function MemberSettingsRows({
+	data,
+	member,
+}: {
+	data: ProjectSettings;
+	member: ProjectMember;
+}) {
+	return (
+		<div data-testid="member-settings">
+			{MEMBER_FIELDS.map((field) => (
+				<MemberFieldRow key={field} field={field} data={data} member={member} />
+			))}
+		</div>
+	);
+}
+
+function MemberFieldRow({
+	field,
+	data,
+	member,
+}: {
+	field: MemberField;
+	data: ProjectSettings;
+	member: ProjectMember;
+}) {
+	const { update } = useProjectMembers();
+	const at = { id: data.id, memberId: member.id, revision: data.revision };
+	return (
+		<FieldRow
+			field={field}
+			data={data}
+			from={{
+				testId: `member-setting-${field}`,
+				anchor: `member-setting-${field}-${member.id}`,
+				own: member.override[field] !== undefined,
+				value: { ...data.effective, ...member.override },
+				base: data.effective,
+				words: ["From project", "Repository override. Project"],
+				save: (set, base, on) =>
+					update.mutate({ ...at, revision: base ?? at.revision, set }, on),
+				reset: (done) =>
+					update.mutate({ ...at, reset: [field] }, { onSuccess: done }),
+				pending: update.isPending,
+				error: update.error,
+			}}
+		/>
 	);
 }
 
@@ -142,15 +207,17 @@ function Origin({
 	own,
 	app,
 	help,
+	words: [inherits, overrides] = ["From app", "Project override. App"],
 }: {
 	own: boolean;
 	app: string;
 	help: string;
+	words?: readonly [string, string];
 }) {
 	return (
 		<>
 			<span className="text-text-2" data-testid="setting-origin">
-				{own ? `Project override. App: ${app}` : "From app"}
+				{own ? `${overrides}: ${app}` : inherits}
 			</span>
 			<span className="block">{help}</span>
 		</>
@@ -244,12 +311,67 @@ function WorkInRow({ data }: { data: ProjectSettings }) {
 	);
 }
 
-function FieldRow({ field, data }: { field: FieldKey; data: ProjectSettings }) {
+/** Where a field's value is kept, and what Reset brings back. */
+interface FieldSource {
+	testId: string;
+	anchor?: string;
+	own: boolean;
+	value: ProjectValues;
+	base: ProjectValues;
+	words?: readonly [string, string];
+	/** `base` is the revision the edit was made on; null sends the current one. */
+	save: (
+		set: Partial<ProjectValues>,
+		base: number | null,
+		on: { onSuccess: () => void; onError: () => void },
+	) => void;
+	reset: (done: () => void) => void;
+	pending: boolean;
+	error: Error | null;
+}
+
+function ProjectFieldRow({
+	field,
+	data,
+}: {
+	field: FieldKey;
+	data: ProjectSettings;
+}) {
 	const update = useUpdateProjectSettings(data.id);
-	const { id, revision, canEdit, defaultLocation } = data;
+	const { id, revision } = data;
+	return (
+		<FieldRow
+			field={field}
+			data={data}
+			from={{
+				testId: `project-setting-${field}`,
+				own: data.override[field] !== undefined,
+				value: data.effective,
+				base: data.app,
+				save: (set, base, on) =>
+					update.mutate({ id, revision: base ?? revision, set }, on),
+				reset: (done) =>
+					update.mutate({ id, revision, reset: [field] }, { onSuccess: done }),
+				pending: update.isPending,
+				error: update.error,
+			}}
+		/>
+	);
+}
+
+function FieldRow({
+	field,
+	data,
+	from,
+}: {
+	field: FieldKey;
+	data: ProjectSettings;
+	from: FieldSource;
+}) {
+	const { canEdit, defaultLocation } = data;
+	const { own, pending, testId } = from;
 	const label = FIELDS.find((f) => f.key === field)?.label ?? field;
-	const own = data.override[field] !== undefined;
-	const saved = JSON.stringify(data.effective[field]);
+	const saved = JSON.stringify(from.value[field]);
 	// Null until something is typed, so a value changed elsewhere shows unless it would cover a draft.
 	const [draft, setDraft] = useState<Pending<ProjectValues> | null>(null);
 	const dirty = !!draft && JSON.stringify(draft.value[field]) !== saved;
@@ -257,22 +379,19 @@ function FieldRow({ field, data }: { field: FieldKey; data: ProjectSettings }) {
 		if (draft && JSON.stringify(draft.value[field]) === saved) setDraft(null);
 	}, [draft, field, saved]);
 	const save = (d: Pending<ProjectValues>) =>
-		update.mutate(
-			{ id, revision: d.base ?? revision, set: { [field]: d.value[field] } },
-			{
-				onSuccess: () => setDraft((now) => (now === d ? null : now)),
-				onError: () =>
-					setDraft((now) => (now === d ? { ...d, base: null } : now)),
-			},
-		);
+		from.save({ [field]: d.value[field] }, d.base, {
+			onSuccess: () => setDraft((now) => (now === d ? null : now)),
+			onError: () =>
+				setDraft((now) => (now === d ? { ...d, base: null } : now)),
+		});
 	const picked = PICKED.includes(field);
 	const change = (values: ProjectValues) => {
-		const d = { value: values, base: draft ? draft.base : revision };
+		const d = { value: values, base: draft ? draft.base : data.revision };
 		setDraft(d);
 		if (picked) save(d);
 	};
 	const value = {
-		...data.effective,
+		...from.value,
 		...(draft && { [field]: draft.value[field] }),
 	};
 	return (
@@ -281,21 +400,17 @@ function FieldRow({ field, data }: { field: FieldKey; data: ProjectSettings }) {
 			description={
 				<Origin
 					own={own}
-					app={describeField(field, shared(data.app), defaultLocation)}
+					app={describeField(field, shared(from.base), defaultLocation)}
 					help={HELP[field]}
+					words={from.words}
 				/>
 			}
-			testId={`project-setting-${field}`}
+			testId={testId}
+			anchor={from.anchor}
 			wholeDescription
 			changed={own}
 			onReset={
-				canEdit && !update.isPending
-					? () =>
-							update.mutate(
-								{ id, revision, reset: [field] },
-								{ onSuccess: () => setDraft(null) },
-							)
-					: undefined
+				canEdit && !pending ? () => from.reset(() => setDraft(null)) : undefined
 			}
 			below={
 				<div className="mt-2 grid gap-2">
@@ -306,39 +421,39 @@ function FieldRow({ field, data }: { field: FieldKey; data: ProjectSettings }) {
 								value={shared(value)}
 								defaultLocation={defaultLocation}
 								onChange={(k, v) => change({ ...value, [k]: v })}
-								disabled={!canEdit || update.isPending}
+								disabled={!canEdit || pending}
 							/>
 						</div>
 						{field === "location" && canEdit && (
 							<BrowseButton
 								folderOnly
-								disabled={update.isPending}
+								disabled={pending}
 								onPick={(location) => change({ ...value, location })}
 								testId="project-location-browse"
 							/>
 						)}
 					</div>
-					{dirty && !(picked && update.isPending) && (
+					{dirty && !(picked && pending) && (
 						<div className="flex items-center gap-2">
 							<Button
 								size="sm"
-								disabled={update.isPending}
+								disabled={pending}
 								onClick={() => draft && save(draft)}
-								data-testid={`project-setting-${field}-save`}
+								data-testid={`${testId}-save`}
 							>
 								Save
 							</Button>
 							<Button
 								size="sm"
 								variant="text"
-								disabled={update.isPending}
+								disabled={pending}
 								onClick={() => setDraft(null)}
 							>
 								Discard
 							</Button>
 						</div>
 					)}
-					<MutationError error={update.error} />
+					<MutationError error={from.error} />
 				</div>
 			}
 		/>

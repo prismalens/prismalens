@@ -96,7 +96,7 @@ it("keeps Redo available for kept paths and disables Restored after a complete r
 		});
 	const app = await renderWithApp(
 		<RewindRowsProvider value={rows}>
-			<Turn event={event} incidentId={null} />
+			<Turn event={event} />
 		</RewindRowsProvider>,
 		{ api: { "investigations.revertChanges": redo } },
 	);
@@ -118,7 +118,7 @@ it("keeps Redo available for kept paths and disables Restored after a complete r
 async function showFolded(events: unknown[]) {
 	await renderWithApp(
 		<RewindRowsProvider value={rows}>
-			<Row event={rewound} incidentId={null} />
+			<Row event={rewound} />
 		</RewindRowsProvider>,
 		{ api: { "threads.rewindFolded": { events } } },
 	);

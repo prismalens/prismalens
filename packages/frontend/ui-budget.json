@@ -7,6 +7,208 @@
 		"minContrast": 4.5,
 		"minTarget": 24
 	},
+	"shape": {
+		"dialog-import-long-1280x800-dark": {
+			"rowHeights": 1
+		},
+		"dialog-import-long-1280x600-dark": {
+			"rowHeights": 1
+		},
+		"dialog-add-project-1280x800-dark": {
+			"rowHeights": 1
+		},
+		"dialog-add-project-1280x600-dark": {
+			"rowHeights": 1
+		},
+		"chat-finished-1280-dark": {
+			"hoverShifts": 1
+		},
+		"chat-thread-1280-dark": {
+			"hoverShifts": 1
+		},
+		"ask-thread-1280-dark": {
+			"rowHeights": 1
+		},
+		"stop-limit-mid-turn-1280-dark": {
+			"hoverShifts": 1
+		},
+		"stop-api-rate-limit-1280-dark": {
+			"rowHeights": 1,
+			"hoverShifts": 2
+		},
+		"stop-api-key-rejected-1280-dark": {
+			"rowHeights": 1,
+			"hoverShifts": 2
+		},
+		"stop-api-overloaded-gave-up-1280-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"design-gallery-1280-dark": {
+			"rowHeights": 16
+		},
+		"design-gallery-768-dark": {
+			"rowHeights": 16
+		},
+		"design-gallery-390-dark": {
+			"rowHeights": 24
+		},
+		"menu-action-1280-dark": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-1280-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"sidebar-waiting-768-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"sidebar-waiting-390-dark": {
+			"rowHeights": 2
+		},
+		"thread-long-1280-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"thread-rail-hover-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-hits-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-none-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-counting-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-find-retry-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-page-retry-1280-dark": {
+			"rowHeights": 2
+		},
+		"thread-new-reconnecting-1280-dark": {
+			"rowHeights": 2
+		},
+		"sidebar-row-badges-1280-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"workspace-chip-open-1280-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"settings-projects-1280-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"ask-waiting-1280-dark": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"dialog-import-long-1280x800-light": {
+			"rowHeights": 1
+		},
+		"dialog-import-long-1280x600-light": {
+			"rowHeights": 1
+		},
+		"dialog-add-project-1280x800-light": {
+			"rowHeights": 1
+		},
+		"dialog-add-project-1280x600-light": {
+			"rowHeights": 1
+		},
+		"ask-thread-1280-light": {
+			"rowHeights": 1
+		},
+		"stop-limit-mid-turn-1280-light": {
+			"hoverShifts": 1
+		},
+		"stop-api-rate-limit-1280-light": {
+			"rowHeights": 1,
+			"hoverShifts": 2
+		},
+		"stop-api-key-rejected-1280-light": {
+			"rowHeights": 1,
+			"hoverShifts": 2
+		},
+		"stop-api-overloaded-gave-up-1280-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"design-gallery-1280-light": {
+			"rowHeights": 16
+		},
+		"design-gallery-768-light": {
+			"rowHeights": 16
+		},
+		"design-gallery-390-light": {
+			"rowHeights": 24
+		},
+		"menu-action-1280-light": {
+			"rowHeights": 2
+		},
+		"sidebar-waiting-1280-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"sidebar-waiting-768-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"sidebar-waiting-390-light": {
+			"rowHeights": 2
+		},
+		"thread-long-1280-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"thread-rail-hover-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-hits-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-none-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-counting-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-find-retry-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-page-retry-1280-light": {
+			"rowHeights": 2
+		},
+		"thread-new-reconnecting-1280-light": {
+			"rowHeights": 2
+		},
+		"sidebar-row-badges-1280-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"workspace-chip-open-1280-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"settings-projects-1280-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"ask-waiting-1280-light": {
+			"rowHeights": 2,
+			"hoverShifts": 1
+		},
+		"chat-finished-1280-light": {
+			"hoverShifts": 1
+		},
+		"chat-thread-1280-light": {
+			"hoverShifts": 1
+		}
+	},
 	"states": {
 		"empty-home-1280-dark": {
 			"contrastFails": 0,
@@ -566,26 +768,6 @@
 			"consoleErrors": 0,
 			"otherAxe": 0,
 			"controls": 17,
-			"tapOverlaps": 0
-		},
-		"away-board-1280-dark": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 36,
-			"tapOverlaps": 0
-		},
-		"away-board-1280-light": {
-			"contrastFails": 0,
-			"smallTargets": 0,
-			"clipped": 0,
-			"sideways": 0,
-			"consoleErrors": 0,
-			"otherAxe": 0,
-			"controls": 36,
 			"tapOverlaps": 0
 		},
 		"live-run-1280-dark": {

@@ -35,8 +35,7 @@ let repoId: string | undefined;
 /** One local git project for the suite: its folder can be registered once. */
 const projectId = async () => {
 	if (!repoId) {
-		await pl.serviceWithRepo("cart");
-		repoId = (await (await pl.prisma()).repository.findFirstOrThrow()).id;
+		repoId = (await pl.projectWithRepo("cart")).id;
 	}
 	return repoId;
 };

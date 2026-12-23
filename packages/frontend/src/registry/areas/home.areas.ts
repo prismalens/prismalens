@@ -8,18 +8,15 @@ export const home = define.area({
 	label: "Home: the composer and needs",
 	roots: [
 		"packages/frontend/src/routes/_authenticated/index.tsx",
-		"packages/frontend/src/routes/_authenticated/events.tsx",
 		"packages/frontend/src/components/home",
 		"packages/frontend/src/components/attention",
 		"packages/api/src/modules/attention",
-		"packages/api/src/modules/events",
 		"packages/api/src/modules/push",
 	],
 	data: [
-		"attention.away",
 		"attention.events",
 		"threads.start",
-		"src/components/home/AwayView.tsx#digestLines",
+		"src/components/attention/current-event.ts#currentEvent",
 	],
 	words: {
 		status: [
@@ -32,14 +29,14 @@ export const home = define.area({
 			"done",
 			"stopped",
 		],
-		marks: ["agentReady", "away"],
+		marks: ["agentReady"],
 	},
 	why: {
-		line: "Home is the composer first, then What changed since you were last here; / and /threads land on it, and the sidebar holds the needs queue.",
+		line: "Home is one question that names its project, and the composer. Nothing lists threads under it: the sidebar marks what waits, failed or finished unread.",
 		issue: 1101,
 	},
 	tests: [
-		"src/components/home/AwayView.test.tsx",
+		"src/components/attention/current-event.test.ts",
 		"src/components/home/HomeComposer.agent-ready.test.tsx",
 		"e2e/journeys/home-composer.spec.ts",
 		"e2e/journeys/thread-list-more.spec.ts",

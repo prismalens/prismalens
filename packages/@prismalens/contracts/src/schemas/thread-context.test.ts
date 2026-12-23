@@ -20,18 +20,6 @@ describe("ThreadContextSchema (#1024)", () => {
 	it.each([
 		["project", { project: { id: "r", name: "acme/cart" }, scripts: [] }],
 		[
-			"service",
-			{
-				service: {
-					id: "s",
-					name: "cart",
-					tier: "tier_1",
-					owner: null,
-					dependencies: [],
-				},
-			},
-		],
-		[
 			"schedule",
 			{
 				schedule: {
@@ -43,7 +31,7 @@ describe("ThreadContextSchema (#1024)", () => {
 				},
 			},
 		],
-		["none", { helperPlace: "services" }],
+		["none", { helperPlace: "schedules" }],
 	])("parses a %s thread", (kind, extra) => {
 		expect(ThreadContextSchema.safeParse({ kind, ...base, ...extra }).success).toBe(
 			true,
@@ -52,7 +40,7 @@ describe("ThreadContextSchema (#1024)", () => {
 
 	it("refuses a kind's payload under another kind", () => {
 		expect(
-			ThreadContextSchema.safeParse({ kind: "service", ...base, helperPlace: null })
+			ThreadContextSchema.safeParse({ kind: "project", ...base, helperPlace: null })
 				.success,
 		).toBe(false);
 	});

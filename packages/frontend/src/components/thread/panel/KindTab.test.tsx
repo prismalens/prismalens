@@ -374,26 +374,6 @@ describe("KindTab (#1024)", () => {
 		expect(removeSpy).toHaveBeenCalledWith({ op: "remove", scriptId: "s-1" });
 	});
 
-	it("renders nothing when context kind is service, a service's thread having no kind tab", async () => {
-		const context: ThreadContext = {
-			...baseContext,
-			kind: "service",
-			service: {
-				id: "svc-1",
-				name: "checkout",
-				tier: "1",
-				owner: null,
-				dependencies: [],
-			},
-		};
-
-		await act(async () => {
-			root.render(<KindTab context={context} />);
-		});
-
-		expect(container.innerHTML).toBe("");
-	});
-
 	it("renders nothing when context kind is none", async () => {
 		const context: ThreadContext = {
 			...baseContext,

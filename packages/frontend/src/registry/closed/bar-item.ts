@@ -44,7 +44,6 @@ export const barItems = defineClosed(
 		"3.1",
 		"3.2",
 		"3.3",
-		"3.4",
 		"3.5",
 		"3.6",
 		"3.7",
@@ -279,17 +278,12 @@ export const barItems = defineClosed(
 		"3.2": {
 			category: "3",
 			mark: "checked",
-			text: "Home lists what changed by thread: finished (with its answer or cause), failed, newly needs you, started by a trigger. Counts alone are never the content.",
+			text: "The sidebar marks each thread that finished, failed or newly needs you since you last opened it. Home is the question and the composer, and lists no threads under them.",
 		},
 		"3.3": {
 			category: "3",
 			mark: "checked",
 			text: 'Opening a thread with new activity lands at the first unseen event, under an "N new since 14:02" divider.',
-		},
-		"3.4": {
-			category: "3",
-			mark: "judged",
-			text: "After a long gap, each thread gets a short card: what finished, what is blocked, and the one thing waiting on the user, answerable inside the card.",
 		},
 		"3.5": {
 			category: "3",

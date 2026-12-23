@@ -7,7 +7,6 @@ import { ThreadsController } from "./threads.controller.js";
 import { ThreadsService, threadView } from "./threads.service.js";
 
 const REPO = "11111111-1111-4111-8111-111111111111";
-const SERVICE = "22222222-2222-4222-8222-222222222222";
 const DRAFT = "33333333-3333-4333-8333-333333333333";
 const RUN = "44444444-4444-4444-8444-444444444444";
 const TX = {
@@ -21,6 +20,7 @@ const TX = {
 		})),
 	},
 	investigation: {
+		findFirst: vi.fn(async () => null),
 		findMany: vi.fn(async (): Promise<unknown[]> => []),
 	},
 };
@@ -59,7 +59,6 @@ describe("ThreadsService (#1020)", () => {
 	};
 	let prisma: {
 		repository: { findUnique: ReturnType<typeof vi.fn> };
-		service: { findUnique: ReturnType<typeof vi.fn> };
 		threadWake: { updateMany: ReturnType<typeof vi.fn> };
 		prWatch: { deleteMany: ReturnType<typeof vi.fn> };
 		investigation: {
@@ -133,7 +132,6 @@ describe("ThreadsService (#1020)", () => {
 					updatedAt: row().updatedAt,
 				})),
 			},
-			service: { findUnique: vi.fn(async () => ({ id: SERVICE })) },
 			investigation: {
 				findMany: vi.fn(async () => [row()]),
 				findUnique: vi.fn(async () => ({ updatedAt: row().updatedAt })),
@@ -169,7 +167,7 @@ describe("ThreadsService (#1020)", () => {
 		};
 	});
 
-	it("starts a project chat with no incident, its own run, the project's code and the draft's files", async () => {
+	it("starts a project chat with its own run, the project's code and the draft's files", async () => {
 		const out = await service().start({
 			subject: { kind: "project", repositoryId: REPO },
 			text: "Rename the retry helper",
@@ -181,7 +179,6 @@ describe("ThreadsService (#1020)", () => {
 		expect(out).toEqual({ investigationId: RUN, jobId: "job-1", queued: true });
 		expect(investigations.startOrGet).toHaveBeenCalledWith(
 			expect.objectContaining({
-				incidentId: null,
 				repositoryId: REPO,
 				kind: "chat",
 				title: "Rename the retry helper",
@@ -193,14 +190,12 @@ describe("ThreadsService (#1020)", () => {
 		const [job, tx] = dispatch.enqueueThreadJob.mock.calls[0] ?? [];
 		expect(tx).toBe(TX);
 		expect(job).toMatchObject({
-			incidentId: null,
 			threadId: RUN,
 			thread,
 			kind: "chat",
 			harness: "claude-code",
 			chat: { text: "Rename the retry helper", attachments: [{ id: "f1" }] },
 		});
-		expect(job.alerts).toBeUndefined();
 		expect(dispatch.startAdmitted).toHaveBeenCalledWith(RUN);
 	});
 
@@ -280,18 +275,10 @@ describe("ThreadsService (#1020)", () => {
 		expect(child).not.toHaveProperty("startedBy", "person");
 	});
 
-	it("binds a service chat to its service, and a no-subject chat to nothing", async () => {
-		await service().start({
-			subject: { kind: "service", serviceId: SERVICE },
-			text: "Why is p99 up?",
-		});
-		expect(investigations.startOrGet).toHaveBeenCalledWith(
-			expect.objectContaining({ serviceId: SERVICE }),
-		);
+	it("binds a no-subject chat to nothing", async () => {
 		await service().start({ subject: { kind: "none" }, text: "hello" });
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: null,
-			serviceId: null,
 			helperPlace: null,
 		});
 	});
@@ -326,32 +313,30 @@ describe("ThreadsService (#1020)", () => {
 		await service().start({
 			subject: { kind: "none" },
 			text: "hi",
-			place: "services",
+			place: "schedules",
 		});
 		expect(investigations.startOrGet).toHaveBeenLastCalledWith(
-			expect.objectContaining({ helperPlace: "services" }),
+			expect.objectContaining({ helperPlace: "schedules" }),
 		);
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: null,
-			serviceId: null,
-			helperPlace: "services",
+			helperPlace: "schedules",
 		});
 		await service().start({
 			subject: { kind: "project", repositoryId: REPO },
 			text: "hi",
-			place: "services",
+			place: "schedules",
 		});
 		expect(
 			investigations.startOrGet.mock.lastCall?.[0].helperPlace,
 		).toBeUndefined();
 		expect(dispatch.threadRunOf.mock.lastCall?.[0]).toEqual({
 			repositoryId: REPO,
-			serviceId: null,
 			helperPlace: null,
 		});
 	});
 
-	it("refuses before writing anything: a missing project or service, files with no draft, an agent that cannot run", async () => {
+	it("refuses before writing anything: a missing project, files with no draft, an agent that cannot run", async () => {
 		prisma.repository.findUnique.mockResolvedValueOnce(null);
 		await expect(
 			service().start({
@@ -359,13 +344,6 @@ describe("ThreadsService (#1020)", () => {
 				text: "x",
 			}),
 		).rejects.toThrow(/Project not found/);
-		prisma.service.findUnique.mockResolvedValueOnce(null);
-		await expect(
-			service().start({
-				subject: { kind: "service", serviceId: SERVICE },
-				text: "x",
-			}),
-		).rejects.toThrow(/Service not found/);
 		await expect(
 			service().start({
 				subject: { kind: "none" },
@@ -525,11 +503,11 @@ describe("ThreadsService (#1020)", () => {
 		expect(prisma.investigation.updateMany).toHaveBeenCalledTimes(3);
 	});
 
-	it("lists a project's or a service's own threads, never its incidents' or schedules'", async () => {
+	it("lists a project's own threads, never its schedules'", async () => {
 		const rows = await service().list({ repositoryId: REPO, limit: 10 });
 		expect(prisma.investigation.findMany).toHaveBeenCalledWith(
 			expect.objectContaining({
-				where: { incidentId: null, scheduleId: null, repositoryId: REPO },
+				where: { scheduleId: null, repositoryId: REPO },
 				take: 10,
 			}),
 		);
@@ -539,17 +517,6 @@ describe("ThreadsService (#1020)", () => {
 			kind: "chat",
 			title: "Rename the retry helper",
 		});
-		await service().list({ serviceId: SERVICE, limit: 5 });
-		expect(prisma.investigation.findMany).toHaveBeenLastCalledWith(
-			expect.objectContaining({
-				where: {
-					incidentId: null,
-					scheduleId: null,
-					serviceId: SERVICE,
-					repositoryId: null,
-				},
-			}),
-		);
 		await expect(service().list({ limit: 5 })).resolves.toEqual([]);
 	});
 

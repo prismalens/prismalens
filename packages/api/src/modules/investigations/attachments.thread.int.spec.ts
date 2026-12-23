@@ -48,11 +48,11 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		investigation: {
 			findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
 				where.id === OTHER_RUN
-					? { incidentId: null }
+					? {}
 					: where.id === INCIDENT_RUN || where.id === RUN
-						? { incidentId: "i1" }
+						? {}
 						: where.id === SCHEDULED_RUN
-							? { incidentId: null, scheduleId: "s1" }
+							? { scheduleId: "s1" }
 							: null,
 			),
 		},
@@ -96,7 +96,6 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 				const row = {
 					id: `a000000${rows.length}-0000-4000-8000-000000000000`,
 					createdAt: new Date(),
-					incidentId: null,
 					investigationId: null,
 					draftKey: null,
 					...data,
@@ -121,9 +120,9 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		rmSync(dir, { recursive: true, force: true });
 	});
 
-	it("keeps a draft's file under its key with no incident, then hands it to the run that starts with it", async () => {
+	it("keeps a draft's file under its key, then hands it to the run that starts with it", async () => {
 		const made = await service().uploadDraft(DRAFT, text("todo"));
-		expect(rows[0]).toMatchObject({ draftKey: DRAFT, incidentId: null });
+		expect(rows[0]).toMatchObject({ draftKey: DRAFT });
 		await service().checkDraft(DRAFT, [made.id]);
 		const [job] = await service().claimDraft(DRAFT, [made.id], RUN);
 		expect(readFileSync(job?.path ?? "", "utf8")).toBe("todo");
@@ -154,7 +153,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		expect(await file.body.text()).toBe("b");
 	});
 
-	it("serves sandboxed XML, inline images and only the owning thread's files even on the same incident over HTTP", async () => {
+	it("serves sandboxed XML, inline images and only the owning thread's files over HTTP", async () => {
 		const xml = await service().uploadForRun(
 			RUN,
 			new File(
@@ -208,7 +207,7 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 			/not found/,
 		);
 		const added = await service().uploadForRun(INCIDENT_RUN, text("after"));
-		expect(rows[0]).toMatchObject({ investigationId: INCIDENT_RUN, incidentId: null });
+		expect(rows[0]).toMatchObject({ investigationId: INCIDENT_RUN });
 		const sent = await service().forRun(INCIDENT_RUN, [added.id]);
 		expect(sent.map((item) => item.id)).toEqual([added.id]);
 	});
@@ -264,7 +263,6 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		rows.push({
 			id: "a-other",
 			investigationId: OTHER_RUN,
-			incidentId: null,
 			draftKey: null,
 			size: ATTACHMENT_TOTAL_MAX_BYTES,
 		});
@@ -273,7 +271,6 @@ describe("AttachmentsService: a thread's files are its run's (#1020)", () => {
 		rows.push({
 			id: "a-mine",
 			investigationId: RUN,
-			incidentId: null,
 			draftKey: null,
 			size: ATTACHMENT_TOTAL_MAX_BYTES - 10,
 		});

@@ -32,7 +32,7 @@ function node(
 		error,
 		state: info,
 	} as unknown as ThreadRow;
-	const unit: ThreadUnit = { section: "needs", incident: null, threads: [thread] };
+	const unit: ThreadUnit = { section: "needs", threads: [thread] };
 	return { id: thread.id, thread, info, at: 0, unit };
 }
 

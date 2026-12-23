@@ -5,11 +5,10 @@ import { openTestHome } from "../../../../../vitest.home.fixture.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
-import type { CanonicalEvent } from "@prismalens/contracts";
+import type { CanonicalEvent, InvestigationJobData } from "@prismalens/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CreateTimelineEntryDto } from "../../modules/timeline/dto/index.js";
 import type { Snapshot } from "../../core/harness/repo-source.service.js";
-import type { RepoRef, RunPorts } from "./run-ports.js";
+import type { RepoRef, RunPorts, RunRepo } from "./run-ports.js";
 import { SHUTDOWN_REASON } from "./run-abort.js";
 
 const CANCELLED_MESSAGE = "investigation cancelled by request";
@@ -57,12 +56,13 @@ function makeJob(investigationId: string, attempts = 1) {
 	return { id: `job-${investigationId}`, investigationId, attempts };
 }
 
-function makeData(investigationId: string, incidentId: string) {
+const CHECKOUT_REPO = { sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" };
+
+function makeData(investigationId: string, repos: RunRepo[] = []): InvestigationJobData {
 	return {
 		threadId: investigationId,
-		incidentId,
-		alerts: [],
 		priority: "normal" as const,
+		...(repos.length ? { thread: { subject: "none" as const, repositoryId: null, name: null, repos, byAgent: false } } : {}),
 	};
 }
 
@@ -88,15 +88,11 @@ function makePorts(overrides: Partial<RunPorts> = {}): RunPorts {
 		markAwaitingApproval: vi.fn(async () => {}),
 		newerRun: vi.fn(async () => null),
 		writeResult: vi.fn(async () => true),
-		createTimelineEntry: vi.fn(async (_dto: CreateTimelineEntryDto) => {}),
 		agentRuntime: vi.fn(async () => ({ env: {}, note: null })),
 		resolveHarness: vi.fn(async () => ({
 			selection: { runnable: true as const, harness: "opencode" as const, auto: true },
 		})),
-		getIncident: vi.fn(async () => ({ id: "inc-1", title: "Boom" })),
-		incidentRepos: vi.fn(async () => []),
 		snapshotWith: cloneAs(async () => ({ path: "/app-data/repos/clone", head: "abc123def456", branch: "main" as const })),
-		contextPack: vi.fn(async () => null),
 		...overrides,
 	};
 }
@@ -125,14 +121,13 @@ describe("run CANCEL path", () => {
 		);
 
 		const updateStatus = vi.fn(async () => true);
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const ports = makePorts({ updateStatus, createTimelineEntry });
+		const ports = makePorts({ updateStatus });
 
 		const controller = new AbortController();
 		const io = makeIo(controller.signal);
 		const done = runInvestigationJob(
 			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
+			makeData("inv-1"),
 			io,
 			ports,
 		);
@@ -149,15 +144,6 @@ describe("run CANCEL path", () => {
 			status: "cancelled",
 			error: "Chat stopped",
 		});
-		expect(createTimelineEntry).toHaveBeenCalledWith(
-			expect.objectContaining({
-				incidentId: "inc-1",
-				type: "investigation_completed",
-				title: "Chat stopped",
-				source: "ai_worker",
-				metadata: { investigationId: "inv-1" },
-			}),
-		);
 
 		// Returned (not thrown), distinguishably cancelled — the caller settles it, no rerun.
 		expect(io.streamDone).toHaveBeenCalled();
@@ -181,12 +167,11 @@ describe("run CANCEL path", () => {
 			},
 		);
 		const updateStatus = vi.fn(async () => true);
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const ports = makePorts({ updateStatus, createTimelineEntry });
+		const ports = makePorts({ updateStatus });
 		const controller = new AbortController();
 		const done = runInvestigationJob(
 			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
+			makeData("inv-1"),
 			makeIo(controller.signal),
 			ports,
 		);
@@ -195,7 +180,6 @@ describe("run CANCEL path", () => {
 
 		const result = await done;
 		expect(updateStatus).not.toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "cancelled" }));
-		expect(createTimelineEntry).not.toHaveBeenCalledWith(expect.objectContaining({ type: "investigation_completed" }));
 		expect(result.errorType).toBe("interrupted");
 	});
 
@@ -208,9 +192,6 @@ describe("run CANCEL path", () => {
 			const updateStatus = vi.fn(async () => true);
 			const ports = makePorts({
 				updateStatus,
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: cloneAs(async (_src, _dest, signal?: AbortSignal) => {
 					controller.abort(SHUTDOWN_REASON);
 					throw signal?.reason;
@@ -218,7 +199,7 @@ describe("run CANCEL path", () => {
 			});
 			const result = await runInvestigationJob(
 				makeJob("inv-1"),
-				makeData("inv-1", "inc-1"),
+				makeData("inv-1", [CHECKOUT_REPO]),
 				makeIo(controller.signal),
 				ports,
 			);
@@ -248,7 +229,7 @@ describe("run CANCEL path", () => {
 
 		const result = await runInvestigationJob(
 			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
+			makeData("inv-1"),
 			makeIo(new AbortController().signal),
 			ports,
 		);
@@ -264,7 +245,7 @@ describe("run CANCEL path", () => {
 
 		const result = await runInvestigationJob(
 			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
+			makeData("inv-1"),
 			makeIo(new AbortController().signal),
 			ports,
 		);
@@ -287,9 +268,6 @@ describe("cancel during the snapshot (#605 edge 23)", () => {
 			const updateStatus = vi.fn(async () => true);
 			const ports = makePorts({
 				updateStatus,
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: cloneAs(async (_src, _dest, signal?: AbortSignal) => {
 					controller.abort(new Error("aborted"));
 					throw signal?.reason;
@@ -298,7 +276,7 @@ describe("cancel during the snapshot (#605 edge 23)", () => {
 
 			const result = await runInvestigationJob(
 				makeJob("inv-1"),
-				makeData("inv-1", "inc-1"),
+				makeData("inv-1", [CHECKOUT_REPO]),
 				makeIo(controller.signal),
 				ports,
 			);
@@ -322,26 +300,21 @@ describe("#331 workspace record (in-process run)", () => {
 		});
 	});
 
-	it("a mapped service: the timeline names the directory, and says it was mapped", async () => {
+	it("a mapped repository is snapshotted into the run's worktree", async () => {
 		const tmp = mkdtempSync(join(os.tmpdir(), "pl-appdata-"));
 		openTestHome(tmp);
 		try {
-			const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
 			const snapshot = cloneAs(async (_src, dest) => {
 				mkdirSync(dest, { recursive: true });
 				return { path: dest, head: "abc123def456", branch: "main" as const };
 			});
 			const ports = makePorts({
-				createTimelineEntry,
-				incidentRepos: vi.fn(async () => [
-					{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-				]),
 				snapshotWith: snapshot,
 			});
 
 			await runInvestigationJob(
 				makeJob("inv-1"),
-				makeData("inv-1", "inc-1"),
+				makeData("inv-1", [CHECKOUT_REPO]),
 				makeIo(new AbortController().signal),
 				ports,
 			);
@@ -354,93 +327,14 @@ describe("#331 workspace record (in-process run)", () => {
 				"inv-1",
 				expect.any(Function),
 			);
-
-			const entry = createTimelineEntry.mock.calls
-				.map(([dto]) => dto)
-				.find((dto) => dto.type === "investigation_started");
-			if (!entry) throw new Error("no investigation_started timeline entry was recorded");
-			expect(entry.incidentId).toBe("inc-1");
-			expect(entry.metadata).toMatchObject({
-				investigationId: "inv-1",
-				cwd: join(tmp, "worktrees", "pl-inv-1"),
-				mapped: true,
-			});
 		} finally {
 			vi.unstubAllEnvs();
 			rmSync(tmp, { recursive: true, force: true });
 		}
 	});
 
-	it("an UNMAPPED service is allowed but never silent — the timeline admits it", async () => {
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const ports = makePorts({
-			createTimelineEntry,
-			incidentRepos: vi.fn(async () => []),
-		});
 
-		await runInvestigationJob(
-			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
-			makeIo(new AbortController().signal),
-			ports,
-		);
 
-		const entry = createTimelineEntry.mock.calls
-			.map(([dto]) => dto)
-			.find((dto) => dto.type === "investigation_started");
-		if (!entry) throw new Error("no investigation_started timeline entry was recorded");
-		expect(entry.metadata).toMatchObject({ mapped: false });
-		expect(String(entry.title)).toContain("No repository linked");
-	});
-
-	it("the record lands BEFORE the harness runs, not after", async () => {
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const ports = makePorts({
-			createTimelineEntry,
-			incidentRepos: vi.fn(async () => [
-				{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-			]),
-			snapshotWith: cloneAs(async () => ({ path: MAPPED, head: "abc123def456", branch: "main" as const })),
-		});
-
-		await runInvestigationJob(
-			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
-			makeIo(new AbortController().signal),
-			ports,
-		);
-
-		const workspaceCallOrder = createTimelineEntry.mock.invocationCallOrder[
-			createTimelineEntry.mock.calls.findIndex(
-				([dto]) => dto.type === "investigation_started",
-			)
-		];
-		const conductedAt = mocks.conductRun.mock.invocationCallOrder[0];
-		expect(workspaceCallOrder).toBeDefined();
-		expect(workspaceCallOrder).toBeLessThan(conductedAt);
-	});
-
-	it("a timeline failure does not fail an otherwise-good investigation", async () => {
-		const ports = makePorts({
-			createTimelineEntry: vi.fn(async () => {
-				throw new Error("timeline down");
-			}),
-			incidentRepos: vi.fn(async () => [
-				{ sourceKind: "url" as const, url: "https://github.com/acme/api-gateway", defaultBranch: "main", subPath: null, connectionId: null, serviceName: "checkout" },
-			]),
-			snapshotWith: cloneAs(async () => ({ path: MAPPED, head: "abc123def456", branch: "main" as const })),
-		});
-
-		const result = await runInvestigationJob(
-			makeJob("inv-1"),
-			makeData("inv-1", "inc-1"),
-			makeIo(new AbortController().signal),
-			ports,
-		);
-
-		expect(result.success).toBe(true);
-		expect(mocks.conductRun).toHaveBeenCalled();
-	});
 });
 
 describe("rerun fresh-record path — defensive today, no live path (no reclaim)", () => {
@@ -460,7 +354,7 @@ describe("rerun fresh-record path — defensive today, no live path (no reclaim)
 
 		await runInvestigationJob(
 			makeJob("inv-1", 2),
-			makeData("inv-1", "inc-1"),
+			makeData("inv-1"),
 			makeIo(new AbortController().signal),
 			ports,
 		);
@@ -475,7 +369,7 @@ describe("rerun fresh-record path — defensive today, no live path (no reclaim)
 
 		await runInvestigationJob(
 			makeJob("inv-1", 1),
-			makeData("inv-1", "inc-1"),
+			makeData("inv-1"),
 			makeIo(new AbortController().signal),
 			ports,
 		);
@@ -508,11 +402,9 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 			return { runId: "inv-1", report, error: null, failureKind: "none" };
 		});
 		const updateStatus = vi.fn(async (_id: string, dto: { status: string }) => dto.status !== "failed");
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
 		const ports = makePorts({
 			writeResult: vi.fn(async () => false),
 			updateStatus,
-			createTimelineEntry,
 			findInvestigation: vi.fn(async () => ({
 				id: "inv-1",
 				status: "running",
@@ -524,15 +416,11 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 			})),
 		});
 
-		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1", "inc-1"), makeIo(new AbortController().signal), ports);
+		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1"), makeIo(new AbortController().signal), ports);
 
 		expect(result).toMatchObject({ success: false, errorType: "cancelled" });
 		expect(updateStatus).toHaveBeenCalledWith("inv-1", { status: "cancelled", error: "Chat stopped" });
 		expect(updateStatus).not.toHaveBeenCalledWith("inv-1", expect.objectContaining({ status: "failed" }));
-		const titles = createTimelineEntry.mock.calls.map(([dto]) => dto.title);
-		expect(titles).toContain("Chat stopped");
-		expect(titles).not.toContain("Chat error");
-		expect(titles).not.toContain("Investigation completed");
 		// After a restart the same row ends cancelled too: dispatch.service.int.spec.ts, T12 "a running job whose row recorded a Stop".
 	});
 
@@ -545,7 +433,7 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 		const updateStatus = vi.fn(async () => true);
 		const ports = makePorts({ writeResult: vi.fn(async () => false), updateStatus });
 
-		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1", "inc-1"), makeIo(new AbortController().signal), ports);
+		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1"), makeIo(new AbortController().signal), ports);
 
 		expect(result.success).toBe(false);
 		expect(result.error).toMatch(/^terminal write rejected/);
@@ -562,17 +450,15 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 		// The first failure write is not applied, as when its transaction could not start in time.
 		let failedWrites = 0;
 		const updateStatus = vi.fn(async (_id: string, dto: { status: string }) => dto.status !== "failed" || failedWrites++ > 0);
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const ports = makePorts({ updateStatus, createTimelineEntry });
+		const ports = makePorts({ updateStatus });
 
-		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1", "inc-1"), makeIo(new AbortController().signal), ports);
+		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1"), makeIo(new AbortController().signal), ports);
 
 		expect(result).toMatchObject({ success: false, error: why });
 		expect(updateStatus.mock.calls.filter(([, dto]) => dto.status === "failed")).toEqual([
 			["inv-1", expect.objectContaining({ status: "failed", error: why })],
 			["inv-1", { status: "failed", error: why }],
 		]);
-		expect(createTimelineEntry.mock.calls.map(([dto]) => [dto.title, dto.description])).toContainEqual(["Chat error", why]);
 	});
 
 	it("an applied end is never read back: a follow-up admitted after it is left alone", async () => {
@@ -584,7 +470,7 @@ describe("the run owns its row's end (#673 w59, OBJ-010 b)", () => {
 		const findInvestigation = vi.fn(async () => ({ id: "inv-1", status: "running", harness: null, model: null, acpSessionId: null, workspace: null }));
 		const ports = makePorts({ findInvestigation });
 
-		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1", "inc-1"), makeIo(new AbortController().signal), ports);
+		const result = await runInvestigationJob(makeJob("inv-1"), makeData("inv-1"), makeIo(new AbortController().signal), ports);
 
 		expect(result.success).toBe(true);
 		// Once before the run (sticky cancel), never after its applied end.
@@ -669,7 +555,6 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		);
 		const data = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			resume: { text: "why?", mode: "queue" as const, restore },
 		};
 		const result = await runInvestigationJob(makeJob("inv-1"), data, makeIo(new AbortController().signal), ports);
@@ -680,21 +565,18 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 		completedAt: r.completedAt ? new Date(r.completedAt) : null,
 		error: r.error,
 	});
-	const titles = (ports: RunPorts) =>
-		vi.mocked(ports.createTimelineEntry).mock.calls.map(([d]) => d.title).filter((t) => !/resumed/.test(t));
 
 	// Every follow-up: one settleFollowUp write each, exactly these columns.
 	it.each([
-		["C1", "chat", R.failed, "answered", { status: "completed", completedAt: NOW, error: null, lastTurnOutcome: "answered" }, ["Chat ended"]],
-		["C2", "chat", R.completed, "stopped", { status: "cancelled", completedAt: NOW, error: "Chat stopped", lastTurnOutcome: "stopped" }, ["Chat stopped"]],
-		["C3", "chat", R.completed, "error", { status: "failed", completedAt: NOW, error: "the agent crashed", lastTurnOutcome: "error" }, ["Chat error"]],
-	] as const)("%s: a %s follow-up ending %s writes exactly its row", async (_row, kind, restore, outcome, columns, entries) => {
+		["C1", "chat", R.failed, "answered", { status: "completed", completedAt: NOW, error: null, lastTurnOutcome: "answered" }],
+		["C2", "chat", R.completed, "stopped", { status: "cancelled", completedAt: NOW, error: "Chat stopped", lastTurnOutcome: "stopped" }],
+		["C3", "chat", R.completed, "error", { status: "failed", completedAt: NOW, error: "the agent crashed", lastTurnOutcome: "error" }],
+	] as const)("%s: a %s follow-up ending %s writes exactly its row", async (_row, kind, restore, outcome, columns) => {
 		const { ports } = await followUp(kind, restore, outcome);
 
 		expect(vi.mocked(ports.settleFollowUp).mock.calls).toEqual([["inv-1", columns, { stopped: outcome === "stopped" }]]);
 		expect(ports.updateStatus).not.toHaveBeenCalled();
 		expect(ports.writeResult).not.toHaveBeenCalled();
-		expect(titles(ports)).toEqual(entries);
 	});
 
 	it("a follow-up that throws after its agent heard it never leaves the row live: it settles failed with the error", async () => {
@@ -773,13 +655,11 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			if (calls++ < 2) throw new Error("Transaction API error: Unable to start a transaction in the given time.");
 			return true;
 		});
-		const createTimelineEntry = vi.fn(async (_dto: CreateTimelineEntryDto) => {});
-		const { result } = await followUp("chat", R.completed, "error", { ports: { settleFollowUp, createTimelineEntry } });
+		const { ports, result } = await followUp("chat", R.completed, "error", { ports: { settleFollowUp } });
 
 		expect(result).toMatchObject({ success: false, error: "the agent crashed" });
 		expect(settleFollowUp).toHaveBeenCalledTimes(3);
-		const ends = createTimelineEntry.mock.calls.filter(([dto]) => dto.type === "investigation_completed");
-		expect(ends.map(([dto]) => [dto.title, dto.description])).toEqual([["Chat error", "the agent crashed"]]);
+		expect(vi.mocked(ports.settleFollowUp).mock.calls.at(-1)?.[1]).toMatchObject({ status: "failed", error: "the agent crashed" });
 	});
 
 	it("a row that cannot be read back after a refused end is not success (#804 OBJ-024)", async () => {
@@ -828,5 +708,18 @@ describe("the settlement table, DESIGN §3.3 (#673 w59, T8, T9)", () => {
 			"answered",
 			"stopped",
 		]);
+	});
+});
+
+describe("a job queued before alert-started runs were retired (#1526)", () => {
+	it("ends the job and the row failed with a message that says alert-started runs were retired", async () => {
+		const updateStatus = vi.fn(async () => true);
+		const ports = makePorts({ updateStatus });
+		const legacy = { ...makeData("inv-1"), incidentId: "inc-1", startedBy: "alert" } as unknown as InvestigationJobData;
+
+		await expect(runInvestigationJob(makeJob("inv-1"), legacy, makeIo(new AbortController().signal), ports)).rejects.toThrow(
+			"Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started.",
+		);
+		expect(updateStatus).toHaveBeenCalledWith("inv-1", { status: "failed", error: "Alert-started runs were retired in 0.6.0; this run, queued before the upgrade, was not started." });
 	});
 });

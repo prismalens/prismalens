@@ -1,5 +1,5 @@
 # @prismalens/api
 
-The NestJS server behind `pl up`: threads, alert intake, incidents, settings and the web app's assets.
+The NestJS server behind `pl up`: threads, schedules, settings and the web app's assets.
 
 See https://docs.prismalens.io.

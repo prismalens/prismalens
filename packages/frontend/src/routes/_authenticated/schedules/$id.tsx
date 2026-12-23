@@ -2,15 +2,15 @@
 // Copyright 2026 Sumit Patel
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, Lock, Pencil, Play, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { Surface, SurfaceMore } from "@/components/kit/Surface";
 import { HostOnlyNote } from "@/components/schedules/HostOnlyNote";
 import { ScheduleDialog } from "@/components/schedules/ScheduleDialog";
 import {
 	Facts,
 	LatestNote,
 	Note,
+	ScheduleHeader,
 	TickRow,
 } from "@/components/schedules/ScheduleParts";
 import { whenText } from "@/components/schedules/schedule-time";
@@ -127,47 +127,13 @@ function ScheduleHistoryPage() {
 
 	return (
 		<div className="flex h-full min-h-0 flex-col">
-			<Surface id="schedule.header" ctx={headerCtx}>
-				<header
-					data-title-row
-					className="flex min-h-(--header-h) shrink-0 items-center gap-2 bg-surface-1 py-1.5 pr-3 pl-2"
-				>
-					<Button
-						variant="ghost"
-						size="icon-lg"
-						aria-label="Back to Schedules"
-						asChild
-					>
-						<Link to="/schedules">
-							<ChevronLeft />
-						</Link>
-					</Button>
-					<h1 className="min-w-0 flex-1 truncate text-title">{s.name}</h1>
-					{canEdit ? (
-						<>
-							<Button
-								variant="secondary"
-								onClick={start}
-								disabled={runNow.isPending || !!s.liveRunId}
-							>
-								<Play />
-								<span className="max-sm:sr-only">Run now</span>
-							</Button>
-							<Button variant="secondary" onClick={() => setEditing(true)}>
-								<Pencil />
-								<span className="max-sm:sr-only">Edit</span>
-							</Button>
-							<SurfaceMore id="schedule.header" ctx={headerCtx} align="end" />
-						</>
-					) : (
-						<span className="inline-flex items-center gap-1.5 text-meta text-text-3">
-							<Lock className="size-3.5" />
-							<span className="max-sm:sr-only">View only</span>
-						</span>
-					)}
-					<LayoutToggles />
-				</header>
-			</Surface>
+			<ScheduleHeader
+				name={s.name}
+				ctx={headerCtx}
+				canEdit={!!canEdit}
+				running={runNow.isPending || !!s.liveRunId}
+				end={<LayoutToggles />}
+			/>
 
 			<div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 @container">
 				<div className="mx-auto grid max-w-(--reading-w) gap-5 pt-1">

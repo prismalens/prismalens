@@ -45,9 +45,6 @@ describe("Legacy GitHub App upgrade path (§1.5.3, D9, S15)", () => {
 				update: vi.fn(),
 				updateMany: vi.fn(),
 			},
-			serviceRepository: {
-				findMany: vi.fn().mockResolvedValue([]),
-			},
 			$transaction: vi.fn(async (cb: (tx: any) => Promise<unknown>) => cb(mockPrisma)),
 		};
 

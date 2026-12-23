@@ -23,6 +23,8 @@ export interface SettingRowProps {
 	className?: string;
 	/** Also the row's anchor, so Settings search can land on it. */
 	testId?: string;
+	/** The row's own link target, where `testId` repeats on the page. */
+	anchor?: string;
 	/** Set away from its default: the row offers Reset (#1101 cat 18). */
 	changed?: boolean;
 	onReset?: () => void;
@@ -42,6 +44,7 @@ export function SettingRow({
 	below,
 	className,
 	testId,
+	anchor: ownAnchor,
 	changed,
 	onReset,
 	locked,
@@ -63,6 +66,7 @@ export function SettingRow({
 	const shown = explains ? undefined : description;
 	const canReset = !!(changed && onReset && !locked);
 	const anchor =
+		ownAnchor ??
 		testId ??
 		(typeof label === "string"
 			? `setting-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`

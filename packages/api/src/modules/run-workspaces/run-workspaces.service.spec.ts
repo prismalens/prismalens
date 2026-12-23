@@ -50,12 +50,6 @@ describe("RunWorkspacesService", () => {
 				})),
 				deleteMany: vi.fn(async () => ({ count: 1 })),
 			},
-			service: {
-				findUnique: vi.fn(async ({ where }: any) => {
-					if (where.id === "svc-1") return { id: "svc-1", name: "auth-service" };
-					return null;
-				}),
-			},
 			withRemoved: {
 				repository: {
 					findMany: vi.fn(async () => []),
@@ -63,6 +57,7 @@ describe("RunWorkspacesService", () => {
 				},
 			},
 			investigation: {
+				updateMany: vi.fn(async () => ({ count: 0 })),
 				findMany: vi.fn(async () => []),
 				findUnique: vi.fn(async () => null),
 			},
@@ -106,50 +101,21 @@ describe("RunWorkspacesService", () => {
 		expect(badRes.settings).toEqual(DEFAULT_RUN_WORKSPACE_SETTINGS);
 	});
 
-	it("setService stores only defined fields; getService returns inherited = the fields not set, and effective merges field by field", async () => {
-		await service.ready();
-
-		await service.setService("svc-1", {
-			method: "clone",
-			location: undefined,
-		});
-
-		expect(mockPrisma.setting.upsert).toHaveBeenCalledWith({
-			where: { key: "runWorkspace.service.svc-1" },
-			create: {
-				key: "runWorkspace.service.svc-1",
-				value: JSON.stringify({ method: "clone" }),
-				type: "json",
-				category: "runs",
-			},
-			update: { value: JSON.stringify({ method: "clone" }) },
-		});
-
-		const result = await service.getService("svc-1");
-		expect(result.override).toEqual({ method: "clone" });
-		expect(result.effective.method).toBe("clone");
-		expect(result.effective.location).toBe(DEFAULT_RUN_WORKSPACE_SETTINGS.location);
-		expect(result.inherited).toContain("location");
-		expect(result.inherited).not.toContain("method");
-	});
-
-	it("setService with {} deletes the row (deleteMany called with key runWorkspace.service.<id>)", async () => {
-		await service.ready();
-
-		await service.setService("svc-1", {});
-
-		expect(mockPrisma.setting.deleteMany).toHaveBeenCalledWith({
-			where: { key: "runWorkspace.service.svc-1" },
-		});
-	});
-
-	it("getService/setService on an unknown service throw RunWorkspaceNotFoundError", async () => {
-		await expect(service.getService("unknown-svc")).rejects.toThrow(
-			RunWorkspaceNotFoundError,
+	it("a service's saved override still governs that service's kept workspaces and names its location for the sweep", async () => {
+		const { __getSourceCallback } = await import(
+			"../../core/harness/run-worktree.js" as any
 		);
-		await expect(
-			service.setService("unknown-svc", { method: "clone" }),
-		).rejects.toThrow(RunWorkspaceNotFoundError);
+		const own = { retention: { kind: "keep-days", days: 30 }, location: "/svc/runs" };
+		mockPrisma.setting.findMany.mockResolvedValueOnce([
+			{ key: "runWorkspace.service.svc-1", value: JSON.stringify(own) },
+		]);
+		await service.onModuleInit();
+		await service.ready();
+
+		const source = __getSourceCallback();
+		expect(source.override("svc-1")).toEqual(own);
+		expect(source.locations()).toContain("/svc/runs");
+		expect(source.override("svc-2")).toBeUndefined();
 	});
 
 	it("the record passed to setRunWorkspaceSource stores newest first and keeps at most 100 (read back via removals())", async () => {
@@ -211,7 +177,7 @@ describe("RunWorkspacesService", () => {
 		);
 	});
 
-	it("sweep() passes isLive true for pending/running ids and isResolved true for ids whose incident is resolved/closed", async () => {
+	it("sweep() passes isLive true for pending/running ids and no isResolved", async () => {
 		const { sweepRunWorktrees } = await import(
 			"../../core/harness/run-worktree.js" as any
 		);
@@ -220,9 +186,6 @@ describe("RunWorkspacesService", () => {
 			async ({ where }: any) => {
 				if (where?.status?.in) {
 					return [{ id: "run-pending" }, { id: "run-running" }];
-				}
-				if (where?.incident?.status?.in) {
-					return [{ id: "run-resolved" }, { id: "run-closed" }];
 				}
 				return [];
 			},
@@ -237,9 +200,7 @@ describe("RunWorkspacesService", () => {
 		expect(sweepOpts.isLive("run-running")).toBe(true);
 		expect(sweepOpts.isLive("run-other")).toBe(false);
 
-		expect(sweepOpts.isResolved("run-resolved")).toBe(true);
-		expect(sweepOpts.isResolved("run-closed")).toBe(true);
-		expect(sweepOpts.isResolved("run-pending")).toBe(false);
+		expect(sweepOpts.isResolved).toBeUndefined();
 	});
 
 	it("sweep() spares a run a restart interrupted until a follow-up resumed it (#981)", async () => {
@@ -261,7 +222,7 @@ describe("RunWorkspacesService", () => {
 		expect(sweepOpts.isInterrupted("run-other")).toBe(false);
 	});
 
-	it("listKept() names each kept workspace's run and service, for the over-10 warning", async () => {
+	it("listKept() names each kept workspace's run and project, for the over-10 warning", async () => {
 		const { keptWorkspaces } = await import(
 			"../../core/harness/run-worktree.js" as any
 		);
@@ -269,14 +230,13 @@ describe("RunWorkspacesService", () => {
 			{ id: "pl-r1", dir: "/w/pl-r1", project: "svc-1", method: "worktree", createdAt: "t0", keptAt: "t1" },
 			{ id: "x", dir: "/w/elsewhere", project: "svc-1", method: "worktree", createdAt: "t0", keptAt: "t1" },
 		]);
-		mockPrisma.service.findMany = vi.fn(async () => [{ id: "svc-1", name: "auth-service" }]);
-		mockPrisma.repository = { ...mockPrisma.repository, findMany: vi.fn(async () => []) };
+		mockPrisma.repository = { ...mockPrisma.repository, findMany: vi.fn(async () => [{ id: "svc-1", fullName: "acme/auth" }]) };
 
 		expect(await service.listKept()).toEqual([
 			{
 				dir: "/w/pl-r1",
 				serviceId: "svc-1",
-				serviceName: "auth-service",
+				serviceName: "acme/auth",
 				runId: "r1",
 				method: "worktree",
 				keptAt: "t1",

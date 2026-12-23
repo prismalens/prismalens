@@ -5,14 +5,17 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Capability | Where | Interactions |
 | :- | :- | :-: |
 | Start a thread | Sidebar New icon or the mark, then the Home box | 1 |
-| Start it on a project | Home, the subject under the question | 1 |
+| Start it on a project | Home, the project named in the question | 1 |
 | Pick where a new thread works (new worktree, your checkout, an existing worktree) | Composer Workspace chip on a local git project; default in Settings, Runs | 1 |
 | Repeat a message as a schedule | Composer Repeat… beside Send (host only) | 1 |
 | Search threads, projects and pages | Sidebar Search icon | 1 |
-| Add a project | Search, Add project; Home subject menu, Add project | 2 |
+| Add a project | Search, Add project; Home project menu, Add project | 2 |
 | Add a project from a git host | Add project, the host switch | 1 |
 | Projects and their code | Settings, Projects | 2 |
 | Rename a project, its settings, repositories, removal | Its page under Settings, Projects; a thread row's menu, Project settings | 2 |
+| Ignore or restore a repository, point it at where it moved, or set its own setup, teardown and files to copy | Project page, Repositories, the repository's row (owner only) | 1 to 2 |
+| Start again, or without one repository, when a repository did not open | The strip above the message box | 1 |
+| Continue a thread whose folder was deleted in a new worktree, or stop it | The strip above the message box | 1 |
 | Point a project at a folder that moved | Project page, Locate (owner only) | 1 |
 | See every thread | Sidebar Threads group; on the rail, the Threads sheet | 1 |
 | Filter threads by who started them, status or project | Filter on the Threads heading | 1 |
@@ -30,7 +33,6 @@ A UI change keeps every capability below reachable without a shortcut, at most t
 | Hide or show the sidebar | Sidebar head button; page header Show | 1 |
 | Open a thread | Select its row to open `/threads/$id` | 1 |
 | A thread's status | Thread page header Status | 1 |
-| A service's own workspace fields | Settings, Runs, Overrides by service | 3 |
 | What a thread is about: a schedule's runs, a project and its scripts | Thread page header Panel, the kind tab (Runs or Project); `?panel=kind` | 1 to 2 |
 | A thread's pull requests and checks, the threads its agent started, its plan, steps, machine and agent | Panel, Thread tab; `?panel=thread` | 1 to 2 |
 | A thread's changed files and diff | Panel, Changes tab, or the status box's changes; `?panel=changes` | 1 to 2 |

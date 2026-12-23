@@ -63,7 +63,7 @@ describe("Issues and pull requests under # (#1024 spec B)", () => {
 
 	it("Given a host with no credential and one that answers, Then the menu has the answer and no line; with only the failing one, one line", async () => {
 		const svcWith = (byRepo: Record<string, WorkItem[] | Error>) => {
-			const prisma = new Proxy({ investigation: { findUnique: vi.fn(async () => ({ id: RUN, incidentId: null, repositoryId: null, serviceId: null, scheduleId: null, workspace: null, harness: null, agentCommands: null })), findMany: vi.fn(async () => []) } } as Record<string, unknown>, {
+			const prisma = new Proxy({ investigation: { findUnique: vi.fn(async () => ({ id: RUN, incidentId: null, repositoryId: null, scheduleId: null, workspace: null, harness: null, agentCommands: null })), findMany: vi.fn(async () => []) } } as Record<string, unknown>, {
 				get: (t, k: string) => t[k] ?? { findMany: async () => [], findUnique: async () => null, findFirst: async () => null },
 			});
 			return new ReferencesService(prisma as never, [new WorkItemsProvider(() => source(byRepo))]);

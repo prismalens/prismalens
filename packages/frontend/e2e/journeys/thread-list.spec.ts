@@ -99,7 +99,6 @@ async function serveFeed(
 				body: JSON.stringify({
 					units: list.map((r) => ({
 						section: r.section,
-						incident: null,
 						threads: [r],
 					})),
 					nextCursor: nextCursor(params),
@@ -134,8 +133,8 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page).toHaveURL(/\/new/);
 		await expect(page.getByTestId("home")).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId("composer-subject").click();
-		// The subject is a searchable picker (#1101): No project, the projects, then Add project.
-		const picker = page.getByRole("dialog", { name: "Subject" });
+		// The question names the project; it is a searchable picker (#1101): No project, the projects, then Add project.
+		const picker = page.getByRole("dialog", { name: "Project" });
 		await expect(
 			picker.getByRole("option", { name: /^No project/ }),
 		).toBeVisible();
@@ -364,7 +363,6 @@ test.describe("#1020 — thread list and Home", () => {
 					body: JSON.stringify({
 						units: list.map((r) => ({
 							section: r.section,
-							incident: null,
 							threads: [r],
 						})),
 						nextCursor: null,

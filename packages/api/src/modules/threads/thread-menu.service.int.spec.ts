@@ -155,23 +155,6 @@ describe("ThreadMenuService fork", () => {
 		});
 	});
 
-	it("refuses fork from an incident thread with BAD_REQUEST", async () => {
-		const prisma = await pl.prisma();
-		const incident = await prisma.incident.create({
-			data: { number: 9999, title: "incident title" },
-		});
-		const parentId = await createThread("incident-parent", "completed", {
-			incidentId: incident.id,
-		});
-		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
-		await expect(
-			menuService.fork(parentId, "fork", "carry on"),
-		).rejects.toMatchObject({
-			code: "BAD_REQUEST",
-			message: "Fork from the incident's own thread page.",
-		});
-	});
-
 	it("forks a project thread preserving repository, quotes, access level, harness, model, and effort", async () => {
 		const prisma = await pl.prisma();
 		const repo = await prisma.repository.create({
@@ -289,14 +272,8 @@ describe("ThreadMenuService fork", () => {
 		startSpy.mockRestore();
 	});
 
-	it("starts a side question on a service thread falling back to default title when parent title is whitespace", async () => {
-		const prisma = await pl.prisma();
-		const service = await prisma.service.create({
-			data: { name: `svc-${randomUUID()}` },
-		});
-		const parentId = await createThread("   ", "completed", {
-			serviceId: service.id,
-		});
+	it("starts a side question on a thread with no subject falling back to default title when parent title is whitespace", async () => {
+		const parentId = await createThread("   ", "completed");
 		const menuService = pl.resolve<ThreadMenuService>(ThreadMenuService)!;
 		const threadsService = pl.resolve<ThreadsService>(ThreadsService)!;
 		const startSpy = vi.spyOn(threadsService, "start").mockResolvedValueOnce({
@@ -316,7 +293,7 @@ describe("ThreadMenuService fork", () => {
 		expect(startSpy).toHaveBeenCalledTimes(1);
 		const [input, tree] = startSpy.mock.calls[0]!;
 		expect(input).toEqual({
-			subject: { kind: "service", serviceId: service.id },
+			subject: { kind: "none" },
 			text: "Single line side question",
 		});
 		expect(tree!.parentId).toBe(parentId);

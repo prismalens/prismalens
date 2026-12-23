@@ -12,8 +12,6 @@ export class InvestigationFactory {
 		return {
 			id: faker.string.uuid(),
 			tenantId: null,
-			incidentId: faker.string.uuid(),
-			serviceId: null,
 			repositoryId: null,
 			scheduleId: null,
 			scheduleRevision: null,
@@ -67,6 +65,7 @@ export class InvestigationFactory {
 			acpSessionId: null,
 			agentSessions: null,
 			workspace: null,
+			keptWorktrees: null,
 			startedAt: null,
 			completedAt: null,
 			error: null,

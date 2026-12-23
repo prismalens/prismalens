@@ -28,6 +28,7 @@ import {
 } from "@prismalens/contracts";
 import type { Prisma } from "@prismalens/database";
 import * as clock from "../../core/clock.js";
+import { missingInstance } from "../../core/harness/agent-instance.service.js";
 import {
 	HarnessService,
 	HarnessSettingsError,
@@ -41,7 +42,6 @@ import {
 	canonical,
 	sameAsDisk,
 } from "../../infrastructure/dispatch/folder-lock.js";
-import { serviceNotes } from "../../infrastructure/dispatch/investigation-run.js";
 import {
 	type JobDelegate,
 	PrismaJobStore,
@@ -49,6 +49,16 @@ import {
 } from "../../infrastructure/dispatch/job-store.js";
 import { type OpeningJob } from "../../infrastructure/dispatch/message-origin.js";
 import { shownFullName } from "../repositories/serialize-repository.js";
+import {
+	isGrouped,
+	jobRepos,
+	type PickedRoot,
+	pickRoots,
+	ROOTS_PROJECT,
+	RootChoiceError,
+	saveScheduleRoots,
+	saveThreadRoots,
+} from "../threads/thread-roots.js";
 import { isUnseen } from "../threads/thread-sections.js";
 import { SessionLifecycleService } from "../wakes/session-lifecycle.service.js";
 import { allowedAsks } from "./allowed-asks.js";
@@ -103,11 +113,8 @@ const STARTING = new Set<TickOutcome>(["started", "late_started", "run_now"]);
 export const FOLDER_REFUSED =
 	"A Folder project can't run on a schedule. Start git here first.";
 
-function subjectOf(s: {
-	serviceId: string | null;
-	repositoryId: string | null;
-}): ScheduleSubject {
-	return s.repositoryId ? "project" : s.serviceId ? "service" : "none";
+function subjectOf(s: { repositoryId: string | null }): ScheduleSubject {
+	return s.repositoryId ? "project" : "none";
 }
 
 /** A project folder that now resolves elsewhere, through a link, or cannot be read in time (#1020). */
@@ -118,7 +125,7 @@ export const FOLDER_MOVED =
 function bindingsChanged(subject: ScheduleSubject, fix: string): string {
 	return subject === "project"
 		? `The project's code location changed since this schedule was saved. ${fix}`
-		: `The service's repositories or notes changed since this schedule was saved. ${fix}`;
+		: `What this schedule runs on changed since it was saved. ${fix}`;
 }
 
 export function parseRecurrence(json: string): Recurrence {
@@ -345,6 +352,8 @@ export class SchedulesService
 				d.startBy,
 				{ slot: d.slot, now },
 			);
+			if (frozen.roots)
+				await saveThreadRoots(tx, investigationId, frozen.roots);
 			await tx.scheduleTick.update({
 				where: { id: tick.id },
 				data: { investigationId },
@@ -371,8 +380,6 @@ export class SchedulesService
 		// The saved text is the first message of a chat that owes an answer (#1020).
 		const run = await tx.investigation.create({
 			data: {
-				incidentId: null,
-				serviceId: s.serviceId,
 				repositoryId: s.repositoryId,
 				scheduleId: s.id,
 				scheduleRevision: s.revision,
@@ -404,7 +411,6 @@ export class SchedulesService
 			select: { id: true },
 		});
 		const data: OpeningJob = {
-			incidentId: null,
 			threadId: run.id,
 			origin: {
 				kind: "schedule",
@@ -427,7 +433,6 @@ export class SchedulesService
 		};
 		await new PrismaJobStore(tx.job as unknown as JobDelegate).enqueue({
 			investigationId: run.id,
-			incidentId: null,
 			payload: JSON.stringify(data),
 			priority: SCHEDULED_PRIORITY,
 			kind: SCHEDULED_KIND,
@@ -437,21 +442,22 @@ export class SchedulesService
 	}
 
 	/**
-	 * What the run may read, as values it uses, and their hash (adversary OBJ-003): a service's
-	 * bindings and notes, a project's code location (#1020), or nothing for a schedule with no code.
+	 * What the run may read, as values it uses, and their hash (adversary OBJ-003): a project's
+	 * code location (#1020), or nothing for a schedule with no code.
 	 */
 	private async freeze(
 		db: Tx | PrismaService,
 		s: Pick<
 			Row,
-			| "id"
-			| "serviceId"
-			| "repositoryId"
-			| "runbook"
-			| "revision"
-			| "alwaysAllow"
+			"id" | "repositoryId" | "runbook" | "revision" | "alwaysAllow"
 		>,
-	): Promise<{ hash: string; run: ScheduledRun; folder: boolean }> {
+		saving = false,
+	): Promise<{
+		hash: string;
+		run: ScheduledRun;
+		folder: boolean;
+		roots?: PickedRoot[];
+	}> {
 		const remembered = allowedAsks(s.alwaysAllow);
 		const common = {
 			scheduleId: s.id,
@@ -463,13 +469,10 @@ export class SchedulesService
 			const repo = await db.repository.findUnique({
 				where: { id: s.repositoryId },
 				select: {
-					sourceKind: true,
-					url: true,
+					...ROOTS_PROJECT,
 					fullName: true,
 					defaultBranch: true,
 					connectionId: true,
-					subPath: true,
-					plain: true,
 				},
 			});
 			if (!repo)
@@ -483,96 +486,116 @@ export class SchedulesService
 				defaultBranch: repo.defaultBranch ?? null,
 				subPath: repo.subPath ?? null,
 				connectionId: repo.connectionId ?? null,
-				serviceName: name,
 				...(repo.plain ? { plain: true } : {}),
 			};
+			// The hash keeps the name in its old place so saved schedules match (#1526).
+			const { plain, ...rest } = ref;
+			const hashed = {
+				...rest,
+				serviceName: name,
+				...(plain ? { plain } : {}),
+			};
+			const run = {
+				...common,
+				subject: "project" as const,
+				repositoryId: s.repositoryId,
+				projectName: name,
+			};
+			const roots = await this.rootsOf(db, s.id, repo, saving);
+			if (roots)
+				return {
+					hash: createHash("sha256")
+						.update(
+							JSON.stringify({
+								subject: "project",
+								subPath: ref.subPath,
+								roots: roots.map((r) => [
+									r.memberId,
+									r.path,
+									r.destination,
+									r.baseRef,
+									!!r.skipped,
+								]),
+							}),
+						)
+						.digest("hex"),
+					folder: false,
+					run: { ...run, ...jobRepos(roots, repo) },
+					roots,
+				};
 			return {
 				hash: createHash("sha256")
-					.update(JSON.stringify({ subject: "project", repos: [ref] }))
+					.update(JSON.stringify({ subject: "project", repos: [hashed] }))
 					.digest("hex"),
 				folder: repo.plain,
-				run: {
-					...common,
-					subject: "project",
-					serviceId: null,
-					serviceName: "",
-					repositoryId: s.repositoryId,
-					projectName: name,
-					serviceNotes: null,
-					repos: [ref],
-				},
+				run: { ...run, repos: [ref] },
 			};
 		}
-		if (!s.serviceId)
-			return {
-				hash: createHash("sha256")
-					.update(JSON.stringify({ subject: "none" }))
-					.digest("hex"),
-				folder: false,
-				run: {
-					...common,
-					subject: "none",
-					serviceId: null,
-					serviceName: "",
-					serviceNotes: null,
-					repos: [],
-				},
-			};
-		const service = await db.service.findUnique({
-			where: { id: s.serviceId },
-			select: {
-				id: true,
-				name: true,
-				metadata: true,
-				repositories: {
-					orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
-					select: {
-						subPath: true,
-						isPrimary: true,
-						repository: {
-							select: {
-								sourceKind: true,
-								url: true,
-								defaultBranch: true,
-								connectionId: true,
-							},
-						},
-					},
-				},
-			},
-		});
-		if (!service)
-			throw new ScheduleError("NOT_FOUND", "That service no longer exists.");
-		const repos = service.repositories.map((r) => ({
-			sourceKind:
-				r.repository.sourceKind === "folder"
-					? ("folder" as const)
-					: ("url" as const),
-			url: r.repository.url,
-			defaultBranch: r.repository.defaultBranch ?? null,
-			subPath: r.subPath ?? null,
-			connectionId: r.repository.connectionId ?? null,
-			serviceName: service.name,
-		}));
-		const notes = serviceNotes(service.metadata);
-		const hash = createHash("sha256")
-			.update(
-				JSON.stringify({
-					repos,
-					primary: service.repositories.map((r) => r.isPrimary),
-					notes,
-				}),
-			)
-			.digest("hex");
-		const run: ScheduledRun = {
-			...common,
-			subject: "service",
-			serviceId: service.id,
-			serviceName: service.name,
-			serviceNotes: notes,
-			repos,
+		return {
+			hash: createHash("sha256")
+				.update(JSON.stringify({ subject: "none" }))
+				.digest("hex"),
+			folder: false,
+			run: { ...common, subject: "none", repos: [] },
 		};
-		return { hash, run, folder: false };
+	}
+
+	/**
+	 * The repositories the schedule opens; null when it opens the project's one, as a schedule saved
+	 * before the project held several still does. A save keeps the saved ones that are still there.
+	 */
+	private async rootsOf(
+		db: Tx | PrismaService,
+		scheduleId: string,
+		project: Parameters<typeof pickRoots>[0],
+		saving: boolean,
+	): Promise<PickedRoot[] | null> {
+		const saved = scheduleId
+			? await db.scheduleRoot.findMany({
+					where: { scheduleId },
+					orderBy: { position: "asc" },
+				})
+			: [];
+		const usable = new Set(
+			project.members.filter((m) => !m.ignored).map((m) => m.id),
+		);
+		const kept = saved.filter((r) => usable.has(r.memberId));
+		if (!saving && !saved.length) return null;
+		// Resuming or editing never swaps a selection for others; only another project starts afresh.
+		if (saving && saved.length && !kept.length) {
+			const now = await db.schedule.findUnique({
+				where: { id: scheduleId },
+				select: { repositoryId: true },
+			});
+			if (now?.repositoryId === project.id)
+				throw new ScheduleError(
+					"BAD_REQUEST",
+					"None of this schedule's repositories is in its project now. Use one again on the project's page, or start a thread with the ones you want and save a new schedule.",
+				);
+		}
+		if (!kept.length && !(saving && isGrouped(project)))
+			return saving ? null : [];
+		try {
+			return kept.length
+				? pickRoots(
+						project,
+						kept.map(({ memberId, baseRef }) => ({
+							memberId,
+							...(baseRef ? { baseRef } : {}),
+						})),
+						{ keepMissing: true },
+					)
+				: pickRoots(project);
+		} catch (e) {
+			if (!(e instanceof RootChoiceError)) throw e;
+			if (!saving) return [];
+			throw new ScheduleError(
+				"BAD_REQUEST",
+				e.choose
+					? `This project has ${e.choose.length} repositories. Start a thread with the ones you want, then save the schedule.`
+					: e.message,
+			);
+		}
 	}
 
 	/** Scheduled jobs no slot took in time end as host-busy, and their tick says so (adversary OBJ-009). */
@@ -721,6 +744,7 @@ export class SchedulesService
 				);
 			const frozen = await this.saveable(input, "", 1, null);
 			const row = await this.prisma.$transaction(async (tx) => {
+				await this.loginStill(tx, input);
 				const created = await tx.schedule.create({
 					data: {
 						...this.columns(input),
@@ -728,6 +752,7 @@ export class SchedulesService
 						nextRunAt: nextSlots(r, now, 1)[0] ?? null,
 					},
 				});
+				await saveScheduleRoots(tx, created.id, frozen.roots ?? null);
 				await tx.scheduleEvent.create({
 					data: {
 						scheduleId: created.id,
@@ -764,7 +789,6 @@ export class SchedulesService
 								before.harness === edited.harness ? before.agentInstance : null,
 						};
 			const changed =
-				before.serviceId !== input.serviceId ||
 				before.repositoryId !== input.repositoryId ||
 				before.harness !== input.harness ||
 				before.agentInstance !== (input.agentInstance ?? null);
@@ -783,6 +807,7 @@ export class SchedulesService
 				alwaysAllow,
 			);
 			const row = await this.prisma.$transaction(async (tx) => {
+				await this.loginStill(tx, input);
 				const { count } = await tx.schedule.updateMany({
 					where: { id, revision, alwaysAllow: before.alwaysAllow },
 					data: {
@@ -800,6 +825,7 @@ export class SchedulesService
 						"CONFLICT",
 						"This schedule changed since you opened it. Reload it to see the latest.",
 					);
+				await saveScheduleRoots(tx, id, frozen.roots ?? null);
 				await tx.scheduleEvent.create({
 					data: {
 						scheduleId: id,
@@ -827,10 +853,11 @@ export class SchedulesService
 		return this.serial(async () => {
 			const s = await this.prisma.schedule.findUnique({ where: { id } });
 			if (!s) throw new ScheduleError("NOT_FOUND", "No such schedule.");
-			const frozen = enabled ? await this.freeze(this.prisma, s) : null;
+			const frozen = enabled ? await this.freeze(this.prisma, s, true) : null;
 			if (frozen?.folder)
 				throw new ScheduleError("BAD_REQUEST", FOLDER_REFUSED);
-			if (enabled && (await this.folderMoved(s)))
+			// Resuming saves the roots as they are now, so those are the ones that must be there.
+			if (enabled && (await this.folderMoved(s, frozen?.roots ?? [])))
 				throw new ScheduleError("BAD_REQUEST", FOLDER_MOVED);
 			const row = await this.prisma.$transaction(async (tx) => {
 				await tx.schedule.update({
@@ -840,7 +867,7 @@ export class SchedulesService
 						revision: { increment: 1 },
 						consecutiveFailures: 0,
 						pausedReason: null,
-						// Resuming confirms the service as it is now, and paused time is not missed (#979).
+						// Resuming confirms the subject as it is now, and paused time is not missed (#979).
 						...(frozen
 							? {
 									bindingsHash: frozen.hash,
@@ -850,6 +877,7 @@ export class SchedulesService
 							: {}),
 					},
 				});
+				if (frozen) await saveScheduleRoots(tx, id, frozen.roots ?? null);
 				await tx.scheduleEvent.create({
 					data: {
 						scheduleId: id,
@@ -927,16 +955,37 @@ export class SchedulesService
 	 * A project schedule on a local folder: true unless the disk still names the saved path
 	 * as written (no link, junction or swap), read under the folder-read cap (CP4 OBJ-014).
 	 */
-	private async folderMoved(s: Pick<Row, "repositoryId">): Promise<boolean> {
+	private async folderMoved(
+		s: Pick<Row, "id" | "repositoryId">,
+		now?: readonly Pick<PickedRoot, "path" | "memberId">[],
+	): Promise<boolean> {
 		if (!s.repositoryId) return false;
 		const repo = await this.prisma.repository.findUnique({
 			where: { id: s.repositoryId },
-			select: { sourceKind: true, url: true },
+			select: {
+				sourceKind: true,
+				url: true,
+				members: { select: { id: true, missingAt: true } },
+			},
 		});
 		if (repo?.sourceKind !== "folder") return false;
+		const roots =
+			now ??
+			(await this.prisma.scheduleRoot.findMany({
+				where: { scheduleId: s.id },
+				select: { path: true, memberId: true },
+			}));
+		// One already known to be gone is in the hash, so a schedule saved without it still runs.
+		const known = new Set(
+			repo.members.filter((m) => m.missingAt).map((m) => m.id),
+		);
+		const saved = roots.filter((r) => !known.has(r.memberId));
 		try {
-			const real = await canonical(repo.url);
-			return real === null || !sameAsDisk(resolve(repo.url), real);
+			for (const path of new Set([repo.url, ...saved.map((r) => r.path)])) {
+				const real = await canonical(path);
+				if (real === null || !sameAsDisk(resolve(path), real)) return true;
+			}
+			return false;
 		} catch (e) {
 			// A busy read says nothing about the folder: do not pause on it; the next tick retries.
 			if (e instanceof CanonicalBusy) return false;
@@ -945,6 +994,15 @@ export class SchedulesService
 	}
 
 	/** One subject at most, and never a Folder project; the values a save confirms. */
+	/** Read in the write transaction: a login removed since `saveable` resolved it refuses the save. */
+	private async loginStill(
+		tx: Prisma.TransactionClient,
+		input: ScheduleInput,
+	): Promise<void> {
+		const gone = await missingInstance(tx, input.agentInstance);
+		if (gone) throw new ScheduleError("BAD_REQUEST", gone);
+	}
+
 	private async saveable(
 		input: ScheduleInput,
 		id: string,
@@ -959,19 +1017,17 @@ export class SchedulesService
 				.catch((err: unknown) => {
 					throw new ScheduleError("BAD_REQUEST", (err as Error).message);
 				});
-		if (input.serviceId && input.repositoryId)
-			throw new ScheduleError(
-				"BAD_REQUEST",
-				"Pick a project or a service, not both.",
-			);
-		const frozen = await this.freeze(this.prisma, {
-			id,
-			serviceId: input.serviceId,
-			repositoryId: input.repositoryId,
-			runbook: input.runbook,
-			revision,
-			alwaysAllow,
-		});
+		const frozen = await this.freeze(
+			this.prisma,
+			{
+				id,
+				repositoryId: input.repositoryId,
+				runbook: input.runbook,
+				revision,
+				alwaysAllow,
+			},
+			true,
+		);
 		if (frozen.folder) throw new ScheduleError("BAD_REQUEST", FOLDER_REFUSED);
 		return frozen;
 	}
@@ -1021,7 +1077,6 @@ export class SchedulesService
 	private columns(input: ScheduleInput) {
 		return {
 			name: input.name,
-			serviceId: input.serviceId,
 			repositoryId: input.repositoryId,
 			runbook: input.runbook,
 			brief: input.brief,
@@ -1040,7 +1095,6 @@ export class SchedulesService
 	private inputOf(row: Row): ScheduleInput {
 		return {
 			name: row.name,
-			serviceId: row.serviceId,
 			repositoryId: row.repositoryId,
 			runbook: row.runbook,
 			brief: row.brief,
@@ -1058,13 +1112,7 @@ export class SchedulesService
 
 	private async toDto(row: Row): Promise<ScheduleDto> {
 		const r = parseRecurrence(row.recurrence);
-		const [service, repository, last, live, recent] = await Promise.all([
-			row.serviceId
-				? this.prisma.service.findUnique({
-						where: { id: row.serviceId },
-						select: { name: true },
-					})
-				: null,
+		const [repository, last, live, recent] = await Promise.all([
 			row.repositoryId
 				? this.prisma.repository.findUnique({
 						where: { id: row.repositoryId },
@@ -1097,7 +1145,6 @@ export class SchedulesService
 			...this.inputOf(row),
 			id: row.id,
 			subject: subjectOf(row),
-			serviceName: service?.name ?? "",
 			repositoryName: repository ? shownFullName(repository) : null,
 			alwaysAllow: allowedAsks(row.alwaysAllow),
 			description: describeRecurrence(r),
@@ -1131,7 +1178,6 @@ export class SchedulesService
 				select: {
 					id: true,
 					status: true,
-					incidentId: true,
 					awaitingApprovalAt: true,
 					lastTurnOutcome: true,
 					lastVisitedAt: true,
@@ -1157,7 +1203,7 @@ export class SchedulesService
 			for (const d of [r.startedAt, r.completedAt, r.awaitingApprovalAt])
 				if (d && d > lastActivityAt) lastActivityAt = d;
 			out.set(r.id, {
-				unseen: isUnseen({ ...r, lastActivityAt, incident: null }),
+				unseen: isUnseen({ ...r, lastActivityAt }),
 				limit: limited.has(r.id)
 					? { resetsAt: r.limitResetsAt?.toISOString() ?? null }
 					: null,
@@ -1179,8 +1225,6 @@ export class SchedulesService
 						error: true,
 						startedAt: true,
 						completedAt: true,
-						incidentId: true,
-						incident: { select: { number: true } },
 					},
 				})
 			: null;
@@ -1201,8 +1245,6 @@ export class SchedulesService
 						error: run.error,
 						startedAt: run.startedAt?.toISOString() ?? null,
 						completedAt: run.completedAt?.toISOString() ?? null,
-						incidentId: run.incidentId,
-						incidentNumber: run.incident?.number ?? null,
 						unseen: facts?.unseen ?? false,
 						limit: facts?.limit ?? null,
 					}

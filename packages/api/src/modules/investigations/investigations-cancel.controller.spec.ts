@@ -127,11 +127,7 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 
 		expect(mockDispatchService.requestCancel).toHaveBeenCalledTimes(3);
 		// Nobody will ever act on the dropped publish — the API owns the write.
-		expect(mockInvestigationsService.cancelPending).toHaveBeenCalledWith(
-			"inv-5",
-			"inc-1",
-			expect.stringContaining("no run held it"),
-		);
+		expect(mockInvestigationsService.cancelPending).toHaveBeenCalledWith("inv-5");
 		expect(result.status).toBe("cancelled");
 	});
 
@@ -177,10 +173,7 @@ describe("InvestigationsController.cancel (CANCEL slice)", () => {
 		// A pending run has nothing subscribed — cancelling the row is the reliable stop.
 		expect(mockDispatchService.cancelPendingJob).toHaveBeenCalledWith("inv-2");
 		// The API owns the terminal write for a pending cancel (nobody holds the run).
-		expect(mockInvestigationsService.cancelPending).toHaveBeenCalledWith(
-			"inv-2",
-			"inc-1",
-		);
+		expect(mockInvestigationsService.cancelPending).toHaveBeenCalledWith("inv-2");
 		// No fire-and-forget publish — it would be dropped with no subscriber.
 		expect(mockDispatchService.requestCancel).not.toHaveBeenCalled();
 		expect(result.status).toBe("cancelled");

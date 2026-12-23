@@ -292,6 +292,12 @@ export class HarnessModelsService {
 		this.runtimes.delete(id);
 	}
 
+	/** Drops everything kept for a removed login, its model options included. */
+	drop(id: string): void {
+		this.forget(id);
+		this.options.delete(id);
+	}
+
 	/** Every kept check with its runtime and offered models, for the HARNESS_CHECKS row. */
 	snapshot(): ChecksSnapshot {
 		const agents: ChecksSnapshot["agents"] = {};

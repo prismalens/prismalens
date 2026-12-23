@@ -177,28 +177,10 @@ export class InvestigationsController {
 	// Named: the inferred router type is too long for declaration emit (TS7056).
 	investigations(): Router<typeof investigationsContract, ORPCGlobalContext> {
 		return {
-			// POST /thread-records - Create a new investigation
-			create: implement(investigationsContract.create).handler(
-				async ({ input, context }) => {
-					requireOperate(context.request);
-					try {
-						const { investigation } =
-							await this.investigationsService.startOrGet(input);
-						return this.serializeInvestigation(investigation);
-					} catch (error) {
-						if (error instanceof ResetInProgressError) {
-							throw new ORPCError("CONFLICT", { message: error.message });
-						}
-						throw error;
-					}
-				},
-			),
-
 			// GET /thread-records - List investigations with filtering
 			list: implement(investigationsContract.list).handler(
 				async ({ input }) => {
 					const { data, total } = await this.investigationsService.findAll({
-						incidentId: input.incidentId,
 						status: input.status,
 						limit: input.limit,
 						offset: input.offset,
@@ -466,7 +448,6 @@ export class InvestigationsController {
 							}
 							const cancelled = await this.investigationsService.cancelPending(
 								input.id,
-								investigation.incidentId,
 							);
 							// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
 							return this.serializeInvestigation(
@@ -501,8 +482,6 @@ export class InvestigationsController {
 						}
 						const cancelled = await this.investigationsService.cancelPending(
 							input.id,
-							investigation.incidentId,
-							"The investigation was cancelled; no run held it.",
 						);
 						// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
 						return this.serializeInvestigation(
@@ -824,10 +803,10 @@ export class InvestigationsController {
 					const withContext = messageContext ? [messageContext] : [];
 					// A thread never moves between the user's checkout and a worktree (#1024).
 					if (input.workIn) {
-						const borrowed = await this.dispatchService.recordedCheckout(
-							input.id,
-						);
-						if ((input.workIn === "checkout") !== !!borrowed)
+						const borrowed = (
+							await this.dispatchService.recordedCheckouts(input.id)
+						).length;
+						if ((input.workIn === "checkout") !== borrowed > 0)
 							throw new ORPCError("CONFLICT", {
 								message: borrowed
 									? "This thread works in your checkout. Start a new thread to work in a new worktree."
@@ -1204,8 +1183,6 @@ export class InvestigationsController {
 	private serializeInvestigation(investigation: Investigation) {
 		return {
 			id: investigation.id,
-			incidentId: investigation.incidentId,
-			serviceId: investigation.serviceId ?? null,
 			scheduleId: investigation.scheduleId ?? null,
 			repositoryId: investigation.repositoryId ?? null,
 			subject: threadSubject(investigation),
@@ -1272,12 +1249,7 @@ export class InvestigationsController {
 	private serializeInvestigationWithRelations(
 		investigation: InvestigationWithRelations,
 	) {
-		const base = this.serializeInvestigation(investigation);
-
-		return {
-			...base,
-			incidentNumber: investigation.incident?.number ?? null,
-		};
+		return this.serializeInvestigation(investigation);
 	}
 }
 
@@ -1286,7 +1258,7 @@ export class InvestigationsController {
  * message it, rewrite its status or write its result; Stop stays open to every device (#979, #982).
  */
 /**
- * A run PrismaLens started (a schedule or an alert) waits on the host's answers only: a paired
+ * A run PrismaLens started (a schedule) waits on the host's answers only: a paired
  * device never approves what nobody on this machine asked for (#1020 R33).
  */
 function startedByPrismaLens(run: {

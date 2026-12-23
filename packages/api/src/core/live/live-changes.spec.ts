@@ -25,26 +25,26 @@ describe("LiveChanges (walk f27)", () => {
 	it("sends one hint for a burst of writes, naming each list once", async () => {
 		const live = new LiveChanges(10);
 		const change = await firstChange(live, () => {
-			live.noteWrite("Alert", "create");
-			live.noteWrite("Incident", "create");
-			live.noteWrite("TimelineEntry", "create");
+			live.noteWrite("Schedule", "create");
+			live.noteWrite("Repository", "create");
+			live.noteWrite("ScheduleTick", "create");
 			live.noteWrite("Investigation", "update");
 		});
 		expect(change?.topics.sort()).toEqual([
-			"alerts",
-			"incidents",
 			"investigations",
+			"projects",
+			"schedules",
 		]);
 	});
 
 	it("ignores reads and models no list shows", async () => {
 		const live = new LiveChanges(10);
 		const change = await firstChange(live, () => {
-			live.noteWrite("Incident", "findMany");
+			live.noteWrite("Repository", "findMany");
 			live.noteWrite("Setting", "update");
-			live.noteWrite("Incident", "update");
+			live.noteWrite("Repository", "update");
 		});
-		expect(change?.topics).toEqual(["incidents"]);
+		expect(change?.topics).toEqual(["projects"]);
 	});
 
 	it("sends a topic noted directly, for a shared model no list maps (#1020)", async () => {
@@ -53,36 +53,8 @@ describe("LiveChanges (walk f27)", () => {
 		expect(change?.topics).toEqual(["threads"]);
 	});
 
-	it("writes to Service, ServiceDependency, ServiceRepository, ServiceIntegration and Repository each send an unscoped projects topic", async () => {
-		// Project and service writes belong to no thread, so the hint carries no scope.
-		const liveService = new LiveChanges(5, 5);
-		const changeService = await firstChange(liveService, () => {
-			liveService.noteWrite("Service", "update");
-		});
-		expect(changeService?.topics).toEqual(["projects"]);
-		expect(changeService?.scope).toBeUndefined();
-
-		const liveDep = new LiveChanges(5, 5);
-		const changeDep = await firstChange(liveDep, () => {
-			liveDep.noteWrite("ServiceDependency", "create");
-		});
-		expect(changeDep?.topics).toEqual(["projects"]);
-		expect(changeDep?.scope).toBeUndefined();
-
-		const liveRepo = new LiveChanges(5, 5);
-		const changeRepo = await firstChange(liveRepo, () => {
-			liveRepo.noteWrite("ServiceRepository", "delete");
-		});
-		expect(changeRepo?.topics).toEqual(["projects"]);
-		expect(changeRepo?.scope).toBeUndefined();
-
-		const liveInteg = new LiveChanges(5, 5);
-		const changeInteg = await firstChange(liveInteg, () => {
-			liveInteg.noteWrite("ServiceIntegration", "update");
-		});
-		expect(changeInteg?.topics).toEqual(["projects"]);
-		expect(changeInteg?.scope).toBeUndefined();
-
+	it("a write to Repository sends an unscoped projects topic", async () => {
+		// Project writes belong to no thread, so the hint carries no scope.
 		const liveStandaloneRepo = new LiveChanges(5, 5);
 		const changeStandaloneRepo = await firstChange(liveStandaloneRepo, () => {
 			liveStandaloneRepo.noteWrite("Repository", "create");
@@ -106,11 +78,11 @@ describe("LiveChanges (walk f27)", () => {
 			live.noteWrite("InvestigationEvent", "create");
 			await vi.advanceTimersByTimeAsync(10);
 			live.noteWrite("InvestigationEvent", "create");
-			live.noteWrite("Alert", "create");
+			live.noteWrite("Schedule", "create");
 			await vi.advanceTimersByTimeAsync(10);
-			expect(seen).toEqual([["alerts"]]);
+			expect(seen).toEqual([["schedules"]]);
 			await vi.advanceTimersByTimeAsync(40);
-			expect(seen).toEqual([["alerts"], ["threads"]]);
+			expect(seen).toEqual([["schedules"], ["threads"]]);
 			controller.abort();
 			await reader;
 		} finally {
@@ -132,18 +104,18 @@ describe("LiveChanges (walk f27)", () => {
 		const controller = new AbortController();
 		const stream = live.subscribe(controller.signal);
 		const first = stream.next();
-		live.noteWrite("Alert", "create");
+		live.noteWrite("Schedule", "create");
 		await vi.advanceTimersByTimeAsync(5);
 		await first;
-		for (const model of ["Incident", "Alert", "Investigation", "Incident"]) {
+		for (const model of ["Repository", "Schedule", "Investigation", "Repository"]) {
 			live.noteWrite(model, "update");
 			await vi.advanceTimersByTimeAsync(5);
 		}
 		const { value } = await stream.next();
 		expect(value && "topics" in value ? value.topics.sort() : []).toEqual([
-			"alerts",
-			"incidents",
 			"investigations",
+			"projects",
+			"schedules",
 		]);
 		controller.abort();
 		await expect(stream.next()).resolves.toEqual({ done: true, value: undefined });
@@ -160,17 +132,17 @@ describe("LiveChanges (walk f27)", () => {
 		})();
 		await expect(
 			live.afterCommit(async () => {
-				live.noteWrite("Alert", "update");
+				live.noteWrite("Schedule", "update");
 				throw new Error("rolled back");
 			}),
 		).rejects.toThrow("rolled back");
 		await live.afterCommit(async () => {
-			live.noteWrite("Incident", "update");
+			live.noteWrite("Repository", "update");
 			await vi.advanceTimersByTimeAsync(20);
 			expect(seen).toEqual([]);
 		});
 		await vi.advanceTimersByTimeAsync(20);
-		expect(seen).toEqual([["incidents"]]);
+		expect(seen).toEqual([["projects"]]);
 		controller.abort();
 		await reader;
 	});
@@ -539,7 +511,7 @@ describe("Edges and topicVersion (#1181)", () => {
 			const initialVersion = live.topicVersion;
 
 			// Direct noted topic bumps topicVersion (and again on flush)
-			live.noteTopic("incidents");
+			live.noteTopic("projects");
 			expect(live.topicVersion).toBe(initialVersion + 1);
 			vi.advanceTimersByTime(10);
 			expect(live.topicVersion).toBe(initialVersion + 2);
@@ -594,7 +566,7 @@ describe("Replay and cursors (#1181)", () => {
 		})();
 		await vi.advanceTimersByTimeAsync(40);
 		expect(got).toBe(false);
-		live.noteTopic("alerts");
+		live.noteTopic("schedules");
 		await vi.advanceTimersByTimeAsync(40);
 		expect(got).toBe(true);
 		controller.abort();
@@ -604,17 +576,17 @@ describe("Replay and cursors (#1181)", () => {
 	it("subscribe with older cursor in ring yields one merged frame", async () => {
 		const live = new LiveChanges(5, 5);
 		const c0 = live.cursor();
-		live.noteTopic("alerts");
+		live.noteTopic("schedules");
 		await vi.advanceTimersByTimeAsync(15);
-		live.noteTopic("incidents");
+		live.noteTopic("projects");
 		await vi.advanceTimersByTimeAsync(15);
 
 		const controller = new AbortController();
 		const stream = live.subscribe(controller.signal, c0);
 		const { value } = await stream.next();
 		expect(value && "topics" in value ? value.topics.sort() : []).toEqual([
-			"alerts",
-			"incidents",
+			"projects",
+			"schedules",
 		]);
 		controller.abort();
 	});
@@ -658,11 +630,11 @@ describe("Replay and cursors (#1181)", () => {
 		const stream = live.subscribe(controller.signal, undefined, sent);
 
 		// Note write and flush before calling stream.next()
-		live.noteTopic("alerts");
+		live.noteTopic("schedules");
 		await vi.advanceTimersByTimeAsync(20);
 
 		const { value } = await stream.next();
-		expect(value && "topics" in value ? value.topics : []).toEqual(["alerts"]);
+		expect(value && "topics" in value ? value.topics : []).toEqual(["schedules"]);
 		controller.abort();
 	});
 
@@ -677,7 +649,7 @@ describe("Replay and cursors (#1181)", () => {
 		expect(sent.cursor).toBe((r1.value as { cursor: string }).cursor);
 
 		// Next is a frame
-		live.noteTopic("alerts");
+		live.noteTopic("schedules");
 		await vi.advanceTimersByTimeAsync(5);
 		const r2 = await stream.next();
 		expect(sent.cursor).toBe((r2.value as { cursor: string }).cursor);
@@ -719,16 +691,16 @@ describe("mergeChanges (#1181)", () => {
 	it("combines union of topics and detail", () => {
 		const a = {
 			cursor: "e.1",
-			topics: ["alerts" as const],
+			topics: ["schedules" as const],
 			detail: ["d1"],
 		};
 		const b = {
 			cursor: "e.2",
-			topics: ["incidents" as const],
+			topics: ["projects" as const],
 			detail: ["d2"],
 		};
 		const merged = mergeChanges(a, b);
-		expect(merged.topics.sort()).toEqual(["alerts", "incidents"]);
+		expect(merged.topics.sort()).toEqual(["projects", "schedules"]);
 		expect(merged.detail?.sort()).toEqual(["d1", "d2"]);
 		expect(merged.cursor).toBe("e.2");
 	});

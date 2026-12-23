@@ -279,6 +279,45 @@ describe("pinnedTo for newer-run line (#673 w27)", () => {
 	});
 });
 
+describe("deriveTranscript: a first message that starts again", () => {
+	const said = (seq: number, text: string, delivered: boolean) =>
+		({
+			kind: "operator_message",
+			runId: RUN_ID,
+			branchId: "run",
+			path: [],
+			seq,
+			label: null,
+			ts: "2026-08-22T00:00:00Z",
+			text,
+			mode: "queue",
+			delivered,
+		}) as CanonicalEvent;
+	const sent = (events: CanonicalEvent[]) =>
+		deriveTranscript(events).flatMap((i) =>
+			i.kind === "operator" ? [[i.text, i.state]] : [],
+		);
+
+	it("shows once, as started, when no agent ran before it", () => {
+		expect(sent([said(1, "go", false), said(2, "go", true)])).toEqual([
+			["go", "started"],
+		]);
+	});
+
+	it("keeps an undelivered message that says something else, or that follows an agent's step", () => {
+		expect(sent([said(1, "go", false), said(2, "stop", true)])).toEqual([
+			["go", "not_delivered"],
+			["stop", "delivered"],
+		]);
+		expect(
+			sent([agentStep("run", 1, "Hi"), said(2, "go", false), said(3, "go", true)]),
+		).toEqual([
+			["go", "not_delivered"],
+			["go", "delivered"],
+		]);
+	});
+});
+
 describe("deriveTranscript: handoff record", () => {
 	it("handoff-L3: resumed with via.handoff pushes a line item with the handoff record and no divider", () => {
 		const ts = "2026-08-22T14:31:00Z";

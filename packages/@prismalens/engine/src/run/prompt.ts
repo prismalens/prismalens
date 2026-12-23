@@ -23,14 +23,14 @@ function renderSurfaces(
 	const repos = context.workspace?.repos ?? [];
 	if (repos.length && reposIn) {
 		surfaces.push(
-			`  - Application SOURCE CODE: ${repos.length} repositories, one folder each, listed in ${reposIn} below.`,
+			`  - Application SOURCE CODE: ${repos.length === 1 ? "1 repository" : `${repos.length} repositories`}, one folder each, listed in ${reposIn} below.`,
 		);
 	} else if (repos.length) {
 		surfaces.push(
-			`  - Application SOURCE CODE: ${repos.length} repositories, one folder each:`,
+			`  - Application SOURCE CODE: ${repos.length === 1 ? "1 repository" : `${repos.length} repositories`}, one folder each:`,
 			...repos.map(
 				(r) =>
-					`      ${r.path}  services: ${r.services.join(", ")}  (at ${r.head.slice(0, 12)})${
+					`      ${r.path}  (at ${r.head.slice(0, 12)})${
 						r.subPath ? `  sub-path: ${r.subPath}` : ""
 					}`,
 			),
@@ -40,6 +40,16 @@ function renderSurfaces(
 			"  - Application SOURCE CODE is in your current working directory — ls / cat / grep / head / git log.",
 		);
 	}
+	// A project thread names these beside its folders instead, fenced as names the user chose.
+	const skipped = reposIn ? [] : (context.workspace?.skipped ?? []);
+	if (skipped.length)
+		surfaces.push(
+			"  - NOT AVAILABLE in this run, so say so if the answer depends on one:",
+			...skipped.map(
+				(s) =>
+					`      ${sanitizeUntrustedLine(s.repo)}  (${sanitizeUntrustedLine(s.reason)})`,
+			),
+		);
 	return surfaces;
 }
 
@@ -54,7 +64,7 @@ export function buildChatPrompt(
 ): string {
 	if (context.mode === "project-chat")
 		return buildThreadPrompt(context, text, options);
-	return `You are helping an on-call engineer with a live incident. Answer their message below; this is a conversation, not a report. Your job here is to answer, not to change the system.
+	return `You are helping an engineer look into how their system behaves. Answer their message below; this is a conversation, not a report. Your job here is to answer, not to change the system.
 
 SURFACES
 ${renderSurfaces(context).join("\n")}${toolsBlock(options)}
@@ -76,10 +86,8 @@ ${tools}`
 
 /** A helper's page in fixed words: no page data (#1020, OBJ-001). */
 const PLACE_LINES: Record<HelperPlace, string> = {
-	services:
-		"The user started this chat from the Services page in PrismaLens, which has no services yet. A service is something that runs and alerts: it names the code the agent reads, and alerts map to it by their service label. The user adds one with New service on that page.",
 	schedules:
-		"The user started this chat from Settings, Scheduled prompts in PrismaLens, which has no schedules yet. A schedule runs a prompt on a service at the times the user picks; only the host machine adds one, with New schedule on that page.",
+		"The user started this chat from Settings, Scheduled prompts in PrismaLens, which has no schedules yet. A schedule runs a prompt at the times the user picks; only the host machine adds one, with New schedule on that page.",
 };
 
 /** A plain greeting gets a plain answer: no tool is probed to look busy (#1020). */
@@ -87,7 +95,7 @@ const ANSWER_FIRST =
 	"Answer the message directly. Use a tool only when the message needs one: a greeting, or a question you can answer from what you know, gets a short reply and no tool calls, except naming the thread once the user's task is clear.";
 
 /**
- * A project, service or no-subject thread's first turn (#1020, OBJ-003): a coding
+ * A project or no-subject thread's first turn (#1020, OBJ-003): a coding
  * assistant that may change files within the level the user picked. No alert block:
  * none fired, and none is made up.
  */
@@ -100,9 +108,7 @@ function buildThreadPrompt(
 	const where =
 		t?.subject === "project" && t.name
 			? " in the project named in THREAD_SUBJECT below"
-			: t?.subject === "service" && t.name
-				? " on the service named in THREAD_SUBJECT below"
-				: "";
+			: "";
 	const surfaces =
 		t?.subject === "none"
 			? ["  - No project is linked: there is no code here to read."]
@@ -134,29 +140,29 @@ ${UNTRUSTED_DATA_CHAT_GUARD}
 ${text}`;
 }
 
-/** The thread's project or service name and its folders: user-chosen names, so fenced as data (#1020). */
+/** The thread's project name and its folders: user-chosen names, so fenced as data (#1020). */
 function renderThreadSubject(context: InvestigationContext): string {
 	const t = context.thread;
 	const repos = context.workspace?.repos ?? [];
 	const lines = [
 		...(t?.name && t.subject !== "none"
-			? [
-					sanitizeUntrustedLine(
-						`${t.subject === "project" ? "Project" : "Service"}: ${t.name}`,
-					),
-				]
+			? [sanitizeUntrustedLine(`Project: ${t.name}`)]
 			: []),
 		...repos.map(
 			(r) =>
-				`Folder ${quotedPath(r.path)}  services: ${sanitizeUntrustedLine(r.services.join(", "))}  (at ${sanitizeUntrustedLine(r.head.slice(0, 12))})${
+				`Folder ${quotedPath(r.path)}  (at ${sanitizeUntrustedLine(r.head.slice(0, 12))})${
 					r.subPath ? `  sub-path: ${quotedPath(r.subPath)}` : ""
 				}`,
+		),
+		...(context.workspace?.skipped ?? []).map(
+			(s) =>
+				`Not opened in this thread: ${sanitizeUntrustedLine(s.repo)} (${sanitizeUntrustedLine(s.reason)})`,
 		),
 	];
 	if (!lines.length) return "";
 	return `\n\n${fenceUntrusted(
 		"THREAD_SUBJECT",
-		"Names the user gave this thread's project, service and folders in PrismaLens. A folder or sub-path is a JSON string, not a shell-safe one: parse it, then shell-quote the result before putting it in a command.",
+		"Names the user gave this thread's project and folders in PrismaLens. A folder or sub-path is a JSON string, not a shell-safe one: parse it, then shell-quote the result before putting it in a command.",
 		lines.join("\n"),
 	)}`;
 }

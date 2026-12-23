@@ -56,7 +56,11 @@ export class ProjectSettingsController {
 				async ({ input, context }) => {
 					requireOwner(context.request, OWNER);
 					return {
-						...(await this.service.removeMember(input.id, input.memberId)),
+						...(await this.service.removeMember(
+							input.id,
+							input.memberId,
+							input.revision,
+						)),
 						...owned,
 					};
 				},

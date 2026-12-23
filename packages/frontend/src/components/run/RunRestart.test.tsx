@@ -24,7 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
 	useSearch: () => ({}),
 }));
 vi.mock("./RunsMenu", () => ({ RunsMenu: () => null }));
-vi.mock("@/components/incidents/RunTree", () => ({ RunDot: () => null }));
+vi.mock("@/components/run/RunDot", () => ({ RunDot: () => null }));
 
 if (typeof globalThis.ResizeObserver === "undefined") {
 	globalThis.ResizeObserver = class ResizeObserver {
@@ -89,14 +89,7 @@ async function renderTranscript(
 ) {
 	const items = deriveTranscript(events, { run });
 	await act(async () => {
-		renderIn(
-			<Transcript
-				items={items}
-				incidentId="inc-1"
-				agent="Claude Code"
-				{...extra}
-			/>,
-		);
+		renderIn(<Transcript items={items} agent="Claude Code" {...extra} />);
 	});
 }
 
@@ -314,7 +307,7 @@ describe("an interrupted run's ended card (#981)", () => {
 						detail="PrismaLens restarted, not resumed"
 						onResume={() => {}}
 					/>
-					<Transcript items={items} incidentId="inc-1" agent="Codex" />
+					<Transcript items={items} agent="Codex" />
 				</>,
 			);
 		});

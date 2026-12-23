@@ -42,20 +42,17 @@ export const scriptedSession = (target, session) =>
 	target.agent === "scripted" ? ` fake-session:${session}` : "";
 
 /**
- * A checkout the case's service points at: `target.repo`, else the built-in fixture.
+ * A project on a checkout: `target.repo`, else the built-in fixture.
  * @param {Target} target
+ * @param {string} name
  */
-export async function serviceWithRepo(target, name) {
+export async function projectWithRepo(target, name) {
 	const repo = target.repo ?? makeIntakeFixtureRepo(join(target.workDir, name));
-	const service = await target.api("/services", {
+	const project = await target.api("/repositories/source", {
 		method: "POST",
-		body: { name },
+		body: { source: repo },
 	});
-	await target.api("/repositories/source", {
-		method: "POST",
-		body: { serviceId: service.id, source: repo },
-	});
-	return { repo, service };
+	return { repo, project };
 }
 
 /**

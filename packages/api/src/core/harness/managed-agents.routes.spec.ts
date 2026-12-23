@@ -32,6 +32,7 @@ function invoke(verb: (typeof VERBS)[number], input: unknown, req: unknown) {
 	const service = { maintain: vi.fn(async () => ({})), program: vi.fn() };
 	const controller = new ManagedAgentsController(
 		service as unknown as ManagedAgentsService,
+		{} as never,
 	);
 	const procedure = (
 		controller as unknown as Record<string, () => Parameters<typeof call>[0]>
@@ -80,6 +81,7 @@ describe("managed agent routes", () => {
 		const service = { program: vi.fn(async () => copies) };
 		const controller = new ManagedAgentsController(
 			service as unknown as ManagedAgentsService,
+		{} as never,
 		);
 
 		const answer = await call(
@@ -155,6 +157,7 @@ function invokeUpdate(method: "updates" | "update", req: unknown) {
 	};
 	const controller = new ManagedAgentsController(
 		service as unknown as ManagedAgentsService,
+		{} as never,
 	);
 	const procedure = controller[method]() as Parameters<typeof call>[0];
 	const input = method === "update" ? change : undefined;

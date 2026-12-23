@@ -479,3 +479,46 @@ describe("a host that names its workspace", () => {
 		]);
 	});
 });
+
+describe("label-check", { timeout: 30_000 }, () => {
+	const commitAll = (rel: string, text: string) => {
+		put(rel, text);
+		git(["add", "-A"], { cwd: root });
+		git(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", rel], { cwd: root });
+		return git(["rev-parse", "HEAD"], { cwd: root }).trim();
+	};
+	const setup = () => {
+		writeFileSync(
+			cfgFile,
+			JSON.stringify({
+				src: "src",
+				kinds: "src/registry/kinds",
+				out: "src/registry",
+				gallery: "src/design",
+				protected: ["src/registry/kinds/"],
+			}),
+		);
+		git(["init", "-q"], { cwd: root });
+		const base = commitAll("README.md", "one\n");
+		const head = commitAll("src/registry/kinds/extra.ts", "export {};\n");
+		return { base, head };
+	};
+
+	it("asks for the label when the PR touches a guard path", () => {
+		const { base, head } = setup();
+		const err = vi.spyOn(console, "error").mockImplementation(() => {});
+		expect(main(["--config", cfgFile, "label-check", "--base", base, "--head", head])).toBe(1);
+		expect(err.mock.calls.flat().join("\n")).toContain(
+			'src/registry/kinds/extra.ts is a registry guard path. Fix: undo it, or ask the operator to add the "registry-approved" label.',
+		);
+	});
+
+	it("passes the same guard-path change with --no-paths", () => {
+		const { base, head } = setup();
+		const log = vi.spyOn(console, "log").mockImplementation(() => {});
+		expect(
+			main(["--config", cfgFile, "label-check", "--base", base, "--head", head, "--no-paths"]),
+		).toBe(0);
+		expect(log).toHaveBeenCalledWith("label check: passes");
+	});
+});

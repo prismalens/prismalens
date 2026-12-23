@@ -2,8 +2,8 @@
 // Copyright 2026 Sumit Patel
 
 /**
- * The attention API's hooks (#1101 categories 3 and 4): the event list, Home's
- * away view, each thread's read position, and the notification choices.
+ * The attention API's hooks (#1101 categories 3 and 4): the unread events, each
+ * thread's read position, and the notification choices.
  */
 import { DEFAULT_NOTIFY_PREFS, type NotifyPrefs } from "@prismalens/contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,22 +31,6 @@ export const useUnreadAttention = (enabled = true) =>
 	useAttentionEvents("unread", UNREAD_LIMIT, enabled);
 /** The API's most; the server's count covers every unread event. */
 const UNREAD_LIMIT = 200;
-
-export function useMarkEventsRead() {
-	const queryClient = useQueryClient();
-	return useMutation({
-		...orpc.attention.markRead.mutationOptions(),
-		onSettled: () =>
-			queryClient.invalidateQueries({ queryKey: orpc.attention.key() }),
-	});
-}
-
-export function useAwayView() {
-	return useQuery({
-		...orpc.attention.away.queryOptions({ input: {} }),
-		refetchInterval: useLiveRefreshInterval(),
-	});
-}
 
 export function useNotifyPrefs(): NotifyPrefs {
 	const q = useQuery(orpc.attention.prefs.queryOptions({ input: {} }));

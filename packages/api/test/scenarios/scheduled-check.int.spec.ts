@@ -20,12 +20,11 @@ const finished = (run?: { status: string } | null) =>
 	!!run && !["pending", "running"].includes(run.status);
 
 describe("Walk #979: scheduled checks run end to end", () => {
-	it("Given a service with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
-		const service = await pl.serviceWithRepo("books");
+	it("Given a project with a repository, When host creates a schedule and runs it now, Then the run reaches a terminal status with scheduled triggerType and unattended job", async () => {
+		const project = await pl.projectWithRepo("books");
 
 		const input: ScheduleInput = {
 			name: "Books health check",
-			serviceId: service.id,
 			runbook: null,
 			brief: "Check books API health and recent commit log",
 			recurrence: {
@@ -38,7 +37,7 @@ describe("Walk #979: scheduled checks run end to end", () => {
 			effort: null,
 			missedPolicy: "run_once",
 			catchUpMinutes: 60,
-			repositoryId: null,
+			repositoryId: project.id,
 			accessLevel: null,
 			whenAsks: "decide",
 		};
@@ -75,13 +74,8 @@ describe("Walk #979: scheduled checks run end to end", () => {
 		const payload = JSON.parse(job!.payload);
 		expect(payload.unattended).toBe(true);
 
-		expect(investigation.incidentId ?? null).toBeNull();
-
 		const row = await prisma.investigation.findUniqueOrThrow({ where: { id: runId } });
-		expect(row.incidentId).toBeNull();
 		expect(row.overlay).toBeNull();
-		expect(await prisma.incident.count()).toBe(0);
-		expect(await prisma.timelineEntry.count()).toBe(0);
 	}, 60_000);
 
 	it("When a second run is triggered while one is live, Then it answers 409 CONFLICT; sequential runs make distinct ticks", async () => {

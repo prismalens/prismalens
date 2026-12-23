@@ -40,11 +40,11 @@ describe("sign-in terms against the launch rows (#1252)", () => {
 		]).toEqual(["api-key", "login"]);
 	});
 
-	it("refuses Claude Code's Coding Plan key for an alert and accepts its regular key", () => {
-		expect(harnessTermsGate("claude-code", { ANTHROPIC_API_KEY: "sk-sp-1" }, "alert")).toEqual({
+	it("refuses Claude Code's Coding Plan key for a schedule and accepts its regular key", () => {
+		expect(harnessTermsGate("claude-code", { ANTHROPIC_API_KEY: "sk-sp-1" }, "schedule")).toEqual({
 			refuse:
-				'Alert and scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.',
+				'Scheduled runs can\'t use Claude Code on Alibaba Coding Plan key (sk-sp-): its terms say "Using API calls for automated scripts, custom application backends, or any non-interactive batch call scenarios is prohibited." (https://www.alibabacloud.com/help/en/model-studio/coding-plan). Start it yourself, or replace the plan key in ANTHROPIC_API_KEY with a key from outside the plan.',
 		});
-		expect(harnessTermsGate("claude-code", { ANTHROPIC_API_KEY: "sk-live" }, "alert")).toBeNull();
+		expect(harnessTermsGate("claude-code", { ANTHROPIC_API_KEY: "sk-live" }, "schedule")).toBeNull();
 	});
 });

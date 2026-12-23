@@ -33,7 +33,6 @@ const row = (over: Partial<ThreadRow> = {}): ThreadRow =>
 
 const unit = (t: ThreadRow): ThreadUnit => ({
 	section: t.section,
-	incident: null,
 	threads: [t],
 });
 
@@ -78,7 +77,6 @@ describe("thread rows (#1020)", () => {
 	});
 
 	it("opens each run on its own thread", () => {
-		expect(threadLink(row({ incidentId: "i1" }))).toEqual({ to: "/threads/$id", params: { id: "t1" } });
 		expect(threadLink(row({ scheduleId: "s1" }))).toEqual({ to: "/threads/$id", params: { id: "t1" } });
 		expect(threadLink(row())).toEqual({
 			to: "/threads/$id",

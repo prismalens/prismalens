@@ -21,7 +21,6 @@ import {
 	AttentionKindSchema,
 	type AttentionSignal,
 	type AttentionThread,
-	type AwayView,
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	DEFAULT_NOTIFY_PREFS,
@@ -35,7 +34,6 @@ import {
 	PendingAskSchema,
 	parseEventKey,
 	pendingAsks,
-	SeveritySchema,
 	STOP_REASONS,
 	type ThreadRead,
 	type ThreadStatus,
@@ -50,7 +48,6 @@ import { PrismaService } from "../../core/prisma/prisma.service.js";
 import { ThreadWindowService } from "../investigations/thread-window/thread-window.service.js";
 import { SIDE_QUESTION } from "../threads/side-question.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
-import { alertStarted } from "./alert-started.js";
 import { attentionKindOf, mayNotify, staleKinds } from "./attention-rules.js";
 import { DELIVERY_LIMIT, DeliveryDesk } from "./delivery.js";
 import { PRESENCE_TTL_MS, PresenceLeases } from "./presence.js";
@@ -65,8 +62,6 @@ const FRESH_MS = 2 * 60_000;
 const TICK_MS = 20_000;
 /** No visible tab for this long starts a new "away". */
 export const AWAY_GAP_MS = 15 * 60_000;
-/** Away this long, Home shows a card per thread instead of a line. */
-export const LONG_GAP_MS = 2 * 60 * 60_000;
 const STILL_GOING: ThreadStatus[] = [
 	"working",
 	"waiting",
@@ -96,7 +91,6 @@ const THREAD_SELECT = {
 	depth: true,
 	triggerType: true,
 	scheduleId: true,
-	incidentId: true,
 	createdAt: true,
 	updatedAt: true,
 	lastActivityAt: true,
@@ -110,21 +104,18 @@ const THREAD_SELECT = {
 	summary: true,
 	error: true,
 	endReason: true,
-	incident: { select: { id: true, number: true, severity: true, title: true } },
 	completedAt: true,
 	attention: { select: { lastStatus: true, follow: true, turnEndedAt: true } },
 } as const;
 
-/** A person started it: not an alert, a schedule, or another thread. */
+/** PrismaLens started it: a schedule, not a person. */
 export function triggered(row: {
 	triggerType: string | null;
 	scheduleId: string | null;
-	incidentId: string | null;
 }): boolean {
 	if (row.scheduleId) return true;
 	const t = row.triggerType;
-	if (t && t !== "manual" && t !== "re_trigger") return true;
-	return !!row.incidentId && !t;
+	return !!t && t !== "manual";
 }
 
 /** A last step that is the report itself reads as its summary, never as JSON. */
@@ -694,35 +685,6 @@ export class AttentionService
 		return count;
 	}
 
-	async away(): Promise<AwayView> {
-		const activity = await this.activity();
-		const rows = await this.prisma.attentionEvent.findMany({
-			where: { readAt: null, investigation: { archivedAt: null } },
-			orderBy: { createdAt: "desc" },
-			take: 200,
-		});
-		const events = await this.views(rows);
-		// One group per thread: a started thread is a sibling, never rolled into its starter (#1101 cat 3).
-		const byThread = new Map<string, AttentionEvent[]>();
-		for (const e of events)
-			byThread.set(e.thread.id, [...(byThread.get(e.thread.id) ?? []), e]);
-		const groups: AwayView["groups"] = [...byThread.values()].flatMap((list) =>
-			list[0]
-				? [
-						{
-							root: list[0].thread,
-							threads: [{ thread: list[0].thread, events: list }],
-						},
-					]
-				: [],
-		);
-		return {
-			since: activity.awaySince,
-			long: activity.gapMs >= LONG_GAP_MS,
-			groups,
-		};
-	}
-
 	private async views(
 		rows: Array<{
 			id: string;
@@ -802,23 +764,11 @@ export class AttentionService
 			const starterId = agentStarted(r) ? r.parentId : null;
 			return {
 				id: r.id,
-				// A run an alert started has no brief of its own: its incident's title names it.
-				title: r.title ?? r.incident?.title ?? null,
+				title: r.title ?? null,
 				kind: r.kind,
 				startedBy: starterId
 					? { id: starterId, title: starterTitles.get(starterId) ?? null }
 					: null,
-				// Severity is an alert's facet: a person's thread on an incident has none (#1101).
-				incident:
-					r.incident && alertStarted(r)
-						? {
-								id: r.incident.id,
-								number: r.incident.number,
-								severity:
-									SeveritySchema.safeParse(r.incident.severity).data ??
-									"medium",
-							}
-						: null,
 				// A scheduled run often records only its summary, no agent text (#1101 cat 3).
 				answer: answers.get(r.id) ?? r.summary ?? null,
 				error: r.status === "failed" ? r.error : null,

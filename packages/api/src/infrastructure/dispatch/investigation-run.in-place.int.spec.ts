@@ -57,7 +57,6 @@ const repo = {
 };
 const job = (over: Partial<InvestigationJobData> = {}): InvestigationJobData =>
 	({
-		incidentId: null,
 		threadId: "11111111-1111-4111-8111-111111111111",
 		startedBy: "person",
 		thread: {
@@ -89,18 +88,11 @@ afterAll(() => rmSync(env.root, { recursive: true, force: true }));
 describe("in-place runs on a git checkout (#1024)", () => {
 	it("only a thread a person started on its project counts as theirs", () => {
 		expect(personStarted(job())).toBe(true);
-		expect(personStarted(job({ incidentId: "i1" }))).toBe(false);
 		expect(personStarted(job({ unattended: true }))).toBe(false);
-		expect(personStarted(job({ startedBy: "alert" }))).toBe(false);
 		expect(personStarted(job({ startedBy: "schedule" }))).toBe(false);
 		expect(
 			personStarted(
 				job({ scheduled: { subject: "project" } as InvestigationJobData["scheduled"] }),
-			),
-		).toBe(false);
-		expect(
-			personStarted(
-				job({ thread: { ...job().thread, subject: "service" } as InvestigationJobData["thread"] }),
 			),
 		).toBe(false);
 	});

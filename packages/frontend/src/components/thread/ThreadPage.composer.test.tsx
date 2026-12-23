@@ -21,6 +21,7 @@ import {
 } from "vitest";
 import { runAppCommand } from "@/lib/app-commands";
 import type { SendInterceptor } from "@/lib/composer-send";
+import { formatClock } from "@/lib/format-time";
 import { setTranscriptView } from "@/lib/transcript-view";
 import { loadEditorKit } from "./composer/editor/load-kit";
 import { settleEditor, typeIn } from "./composer/editor/test-helpers";
@@ -260,6 +261,8 @@ vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
 	}),
 	useSettleThread: () => ({ mutate: vi.fn() }),
 	useForkThread: () => ({ mutateAsync: forkThread }),
+	useThreadRoots: () => ({ data: undefined, error: null, isFetching: false }),
+	useThreadRootActions: () => ({}),
 }));
 vi.mock("./aside", () => ({
 	AsideHost: () => null,
@@ -708,6 +711,26 @@ describe("the thread page's failure dock on a cut turn (#1334 L3)", () => {
 		await render();
 		expect(q("failed-dock-retry")?.textContent).toBe("Retry");
 	});
+});
+
+describe("the thread page's end line on a stop before the agent started", () => {
+	it.each(["repo_failed", "folder_gone"] as const)(
+		"says when a thread stopped by %s stopped",
+		async (endReason) => {
+			h.realTranscript = true;
+			finished({
+				status: "failed",
+				endReason,
+				error: "The folder is gone.",
+				completedAt: "2026-10-11T16:05:00.000Z",
+				cut: null,
+			});
+			await render();
+			expect(q("transcript")?.textContent).toContain(
+				`Stopped at ${formatClock("2026-10-11T16:05:00.000Z")}, before the agent started`,
+			);
+		},
+	);
 });
 
 describe("thread Git actions from a cached feed row", () => {

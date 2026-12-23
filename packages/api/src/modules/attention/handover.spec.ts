@@ -11,7 +11,6 @@ describe("triggered (#1101 category 4)", () => {
 				triggered({
 					scheduleId: "sched-123",
 					triggerType: null,
-					incidentId: null,
 				}),
 			).toBe(true);
 		});
@@ -21,17 +20,6 @@ describe("triggered (#1101 category 4)", () => {
 				triggered({
 					scheduleId: null,
 					triggerType: "manual",
-					incidentId: null,
-				}),
-			).toBe(false);
-		});
-
-		it("re_trigger -> false", () => {
-			expect(
-				triggered({
-					scheduleId: null,
-					triggerType: "re_trigger",
-					incidentId: null,
 				}),
 			).toBe(false);
 		});
@@ -41,17 +29,6 @@ describe("triggered (#1101 category 4)", () => {
 				triggered({
 					scheduleId: null,
 					triggerType: "auto_critical",
-					incidentId: null,
-				}),
-			).toBe(true);
-		});
-
-		it("incidentId set with triggerType null -> true", () => {
-			expect(
-				triggered({
-					scheduleId: null,
-					triggerType: null,
-					incidentId: "inc-123",
 				}),
 			).toBe(true);
 		});
@@ -61,7 +38,6 @@ describe("triggered (#1101 category 4)", () => {
 				triggered({
 					scheduleId: null,
 					triggerType: null,
-					incidentId: null,
 				}),
 			).toBe(false);
 		});

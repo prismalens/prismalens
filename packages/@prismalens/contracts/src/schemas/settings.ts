@@ -718,6 +718,8 @@ export const AgentInstanceSchema = /* @__PURE__ */ lazySchema(() =>
 		note: z.string().nullable().optional(),
 		/** Why it cannot run on the version last checked; null when it can. */
 		versionRefusal: z.string().nullable().optional(),
+		/** The start of the vendor keychain entry name that may hold its token on this computer; removing the login leaves it. */
+		keychain: z.string().nullable().optional(),
 	}),
 );
 export type AgentInstance = z.infer<typeof AgentInstanceSchema>;
@@ -828,7 +830,6 @@ export const InvestigationTriggerTypeSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum([
 		"manual", // User clicks "Investigate" button
 		"auto_critical", // Auto-triggered for critical severity
-		"auto_tier", // Auto-triggered based on service tier
 		"alert_threshold", // Auto-triggered when alert count exceeds threshold
 		"scheduled", // Auto-triggered for stale incidents
 		"re_trigger", // A refire reopened the incident (#673 w25)

@@ -43,9 +43,8 @@ describe("SettingsService (#1066)", () => {
 		const tx = {
 			job: { count: vi.fn(async () => 0) },
 			investigation: { ...del(), count: vi.fn(async () => 0) },
-			prDelivery: del(), prOwnWrite: del(), timelineEntry: del(),
-			attachment: del(), incident: del(), alert: del(), event: del(),
-			serviceIntegration: del(), serviceDependency: del(), service: del(), connection: del(),
+			prDelivery: del(), prOwnWrite: del(),
+			attachment: del(), connection: del(),
 			integration: del(), setting: del(),
 			agentInstance: { deleteMany: vi.fn(async () => { const count = rows.length; rows = []; return { count }; }) },
 		};
@@ -60,7 +59,7 @@ describe("SettingsService (#1066)", () => {
 		expect(existsSync(folder)).toBe(false);
 	});
 
-	it("factoryReset runs against a transaction without session, account, verification or user", async () => {
+	it("factoryReset runs against a transaction without session, account, verification or user,", async () => {
 		const fakeTx = {
 			job: { count: vi.fn(async () => 0) },
 			investigation: {
@@ -69,14 +68,7 @@ describe("SettingsService (#1066)", () => {
 			},
 			prDelivery: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			prOwnWrite: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			timelineEntry: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			attachment: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			incident: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			alert: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			event: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			serviceIntegration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			serviceDependency: { deleteMany: vi.fn(async () => ({ count: 0 })) },
-			service: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			connection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			integration: { deleteMany: vi.fn(async () => ({ count: 0 })) },
 			setting: { deleteMany: vi.fn(async () => ({ count: 0 })) },
@@ -103,6 +95,7 @@ describe("SettingsService (#1066)", () => {
 		expect("account" in fakeTx).toBe(false);
 		expect("verification" in fakeTx).toBe(false);
 		expect("user" in fakeTx).toBe(false);
+		expect(fakeTx.attachment.deleteMany.mock.calls).toEqual([[{}]]);
 	});
 
 	it("resetData also deletes the own-write ledger, which no relation reaches (#1179)", async () => {
@@ -112,11 +105,7 @@ describe("SettingsService (#1066)", () => {
 			job: { count: vi.fn(async () => 0) },
 			prDelivery: del(),
 			prOwnWrite: del(),
-			timelineEntry: del(),
 			attachment: del(),
-			incident: del(),
-			alert: del(),
-			event: del(),
 		};
 		const prisma = {
 			agentInstance: { findMany: vi.fn(async () => []) },

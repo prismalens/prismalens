@@ -16,7 +16,7 @@ export interface RecordSectionProps extends HTMLAttributes<HTMLElement> {
 }
 
 /**
- * One section of a service page or list (#673 w4): a quiet 13/500 heading,
+ * One section of a record page or list (#673 w4): a quiet 13/500 heading,
  * then its content on a `surface-1` pool, the way Settings groups its rows.
  */
 export function RecordSection({

@@ -128,6 +128,20 @@ const STOP_CAUSES: Record<StopCause, StopCauseView> = {
 		next: "Nothing happens by itself. Free space by removing old workspaces, then send your message again. Your draft is kept.",
 		fix: "needs.freeSpace",
 	},
+	folder_gone: {
+		state: "blocked",
+		source: "prismalens",
+		name: "Its folder is gone",
+		head: "Its folder is gone",
+		next: "Continue in a new worktree, or stop. Your draft is kept.",
+	},
+	repo_failed: {
+		state: "blocked",
+		source: "prismalens",
+		name: "A repository could not be opened",
+		head: "A repository could not be opened",
+		next: "Try again, or start without it. Your message is kept.",
+	},
 	ceiling: {
 		state: "blocked",
 		source: "prismalens",

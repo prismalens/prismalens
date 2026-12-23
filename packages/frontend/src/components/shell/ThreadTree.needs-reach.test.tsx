@@ -42,7 +42,6 @@ const NOW = Date.parse("2026-11-12T12:00:00.000Z");
 
 const unit = (id: string, status: string, at: string): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [
 		{
 			id,
