@@ -8,6 +8,7 @@ import { BUNDLED_MODEL_CATALOGUE } from "@prismalens/config/harness";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { configStamp } from "./agent-config.js";
 import {
+	ChecksSnapshotSchema,
 	HarnessModelsService,
 	OPERATOR_CATALOGUE_FILE,
 } from "./harness-models.service.js";
@@ -106,6 +107,19 @@ describe("HarnessModelsService (#639)", () => {
 		expect(back.modelsFor("claude-code").state).toBe("unknown");
 	});
 
+	it("keeps the endpoint note on a saved list through the snapshot schema", () => {
+		const note = "Codex's model provider lab did not answer http://h/v1/models (HTTP 503), so these models may not be served there.";
+		service.remember("codex", [{ id: "gemma", name: "gemma" }], undefined, note);
+		service.rememberCheck("codex", { servedModel: null } as never);
+		const saved = service.snapshot();
+		const offered = ChecksSnapshotSchema.shape.agents.valueType.shape.offered.parse(
+			JSON.parse(JSON.stringify(saved.agents.codex?.offered)),
+		);
+		const back = new HarnessModelsService();
+		back.restore({ ...saved, agents: { codex: { ...saved.agents.codex!, offered } } }, () => "");
+		expect(back.modelsFor("codex")).toMatchObject({ source: "harness", note });
+	});
+
 	it("keeps a list a probe published while the config files were being read", async () => {
 		const file = join(dir, "settings.json");
 		writeFileSync(file, "{}");
@@ -115,6 +129,17 @@ describe("HarnessModelsService (#639)", () => {
 		service.remember("claude-code", [{ id: "new", name: "New" }], fresh);
 		expect(await changed).toBe(false);
 		expect(service.modelsFor("claude-code").entries.map((m) => m.id)).toEqual(["new"]);
+	});
+
+	it("says why a list may be unserved: the endpoint's note on the agent's list, a signed-out check on the catalogue", () => {
+		const note = "Codex's model provider lab did not answer http://h/v1/models (HTTP 503), so these models may not be served there.";
+		service.rememberCheck("codex", { outcome: "sign-in-needed" } as never);
+		expect(service.modelsFor("codex")).toMatchObject({
+			source: "catalogue",
+			note: "Codex is signed out, so it listed no models; these are bundled suggestions.",
+		});
+		service.remember("codex", [{ id: "gemma", name: "gemma" }], undefined, note);
+		expect(service.modelsFor("codex")).toMatchObject({ source: "harness", note });
 	});
 
 	it("says nothing was checked until a check answers, then what the harness reported (R4.2, R4.3)", () => {

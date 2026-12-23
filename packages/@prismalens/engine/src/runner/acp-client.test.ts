@@ -828,7 +828,7 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		const caught = await opening as Error | null;
 		await session.close();
 		expect(caught?.constructor.name).toBe("OpenStopped");
-		expect(caught?.message).toBe("cancelled while the session reopened");
+		expect(caught?.message).toBe("cancelled while the session was being set up");
 		expect(countMethod(wire, "session/new")).toBe(0);
 	}, CANCEL_GRACE_MS + 20_000);
 
@@ -842,7 +842,7 @@ describe("AcpSession reopen refusals: one chooser (#1334 L3-04)", () => {
 		const elapsed = Date.now() - stoppedAt;
 		await session.close();
 		expect(caught?.constructor.name).toBe("OpenStopped");
-		expect(caught?.message).toBe("cancelled while the session reopened");
+		expect(caught?.message).toBe("cancelled while the session was being set up");
 		expect(elapsed).toBeLessThan(CANCEL_GRACE_MS + 1_000);
 		expect(countMethod(wire, "session/new")).toBe(0);
 	}, CANCEL_GRACE_MS + 20_000);

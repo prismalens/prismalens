@@ -566,7 +566,11 @@ ok("/health 200");
 // Route paths are the product's published HTTP contract; the Nest log text this
 // used to count is not (PR #394). An unregistered path answers the JSON 404
 // asserted below, so a module missing from `AppModule` reports itself by name.
-const BOOT_ROUTES = ["/api/thread-records", "/api/events", "/api/integrations"];
+const BOOT_ROUTES = [
+	"/api/thread-records",
+	"/api/repositories",
+	"/api/integrations",
+];
 const unregistered = [];
 for (const route of BOOT_ROUTES) {
 	let observed;
