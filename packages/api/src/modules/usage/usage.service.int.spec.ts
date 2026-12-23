@@ -1070,6 +1070,21 @@ describe("API estimates for unpriced turns (#1180)", () => {
 		).toEqual([["claude-code", "claude-sonnet-5-5", 3]]);
 	});
 
+	it("estimates a turn you gave no price by the built-in list, and a model it lacks has none", async () => {
+		await turn("codex", {
+			model: "gpt-5.5",
+			inputTokens: 1_000_000,
+			outputTokens: 100_000,
+		});
+		await turn("codex", { model: "not-a-listed-model", inputTokens: 1_000 });
+		expect(
+			(await summary()).models.map((m) => [m.model, m.cost.estimate]),
+		).toEqual([
+			["gpt-5.5", 8],
+			["not-a-listed-model", null],
+		]);
+	});
+
 	it("filters by the agent that ran each turn, not the agent the thread has now", async () => {
 		await turn("codex", { inputTokens: 1_000 }, [opened("claude-sonnet-5-5")]);
 		const tokens = async (agent: string) =>

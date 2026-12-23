@@ -382,13 +382,13 @@ export class UsageService {
 		return out;
 	}
 
-	/** The person's price over a turn with no reported cost, by the one match rule; else null. */
+	/** A turn's estimate when it reported no cost: your price, else the built-in one; else null. */
 	private estimate(
 		prices: readonly ModelPrice[],
 		usage: NonNullable<ReturnType<typeof readTurnUsage>>,
 		identity: ModelIdentity,
 	): number | null {
-		if (usage.cost || !prices.length) return null;
+		if (usage.cost) return null;
 		const price = matchPrice(prices, identity);
 		return price ? estimateCost(usage, price) : null;
 	}

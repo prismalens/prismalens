@@ -2,6 +2,10 @@
 // Copyright 2026 Sumit Patel
 
 import {
+	BUNDLED_MODEL_CATALOGUE,
+	type ModelCatalogue,
+} from "@prismalens/config/harness";
+import {
 	type ModelIdentity,
 	type ModelPrice,
 	type ModelPrices,
@@ -48,10 +52,12 @@ type Turn = Pick<ModelIdentity, "agent" | "provider" | "model">;
  * The one price-match rule (#1180), for estimates and the per-model rows alike: agent and
  * model equal the price's, the model `reported` or `selected`. A provider-specific price
  * needs that provider `reported` or `inferred` and beats an `Any route` (provider null) one.
+ * With none of yours, the model catalogue's price (models.dev, on the catalogue's date).
  */
 export function matchPrice(
 	prices: readonly ModelPrice[],
 	turn: Turn,
+	catalogue: ModelCatalogue = BUNDLED_MODEL_CATALOGUE,
 ): ModelPrice | null {
 	const agent = turn.agent.value;
 	const model = turn.model.value;
@@ -66,8 +72,19 @@ export function matchPrice(
 	return (
 		(provider && same.find((p) => p.provider === provider)) ||
 		same.find((p) => p.provider === null) ||
-		null
+		builtInPrice(catalogue, agent, model)
 	);
+}
+
+function builtInPrice(
+	catalogue: ModelCatalogue,
+	agent: string,
+	model: string,
+): ModelPrice | null {
+	const entry = catalogue.harnesses[agent]?.models.find((m) => m.id === model);
+	return entry?.price
+		? { agent, provider: null, model, perMillion: { ...entry.price } }
+		: null;
 }
 
 /**

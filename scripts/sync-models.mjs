@@ -27,6 +27,22 @@ const usable = (m) =>
 	(m.modalities?.input ?? ["text"]).includes("text") &&
 	(m.modalities?.output ?? ["text"]).includes("text");
 
+/** models.dev `cost` (USD per million tokens) as the catalogue's price, or none without input and output. */
+const priceOf = (cost) => {
+	if (typeof cost?.input !== "number" || typeof cost?.output !== "number")
+		return undefined;
+	return {
+		input: cost.input,
+		output: cost.output,
+		...(typeof cost.cache_read === "number"
+			? { cacheRead: cost.cache_read }
+			: {}),
+		...(typeof cost.cache_write === "number"
+			? { cacheWrite: cost.cache_write }
+			: {}),
+	};
+};
+
 export function build(api, sources, date) {
 	const cutoff = Date.parse(date) - WINDOW_DAYS * 86_400_000;
 	const makers = {};
@@ -50,6 +66,7 @@ export function build(api, sources, date) {
 					status: m.status === "deprecated" ? "legacy" : "current",
 					...(src.freeIsTraining && free ? { training: true } : {}),
 					maker: maker(m.canonical_model_id?.split("/")[0] ?? provider),
+					...(priceOf(m.cost) ? { price: priceOf(m.cost) } : {}),
 				});
 			}
 		}
