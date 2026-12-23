@@ -69,10 +69,10 @@ export function usePaint(
 }
 
 /** Which shell a command is written for, from its own words. */
-export function shellLang(command: string): "powershell" | "bash" {
+export function shellLang(command: string): "ps1" | "bash" {
 	return /\$env:|\b(?:Get|Set|New|Remove|Select|Where|ForEach|Start|Stop|Test|Write|Out)-[A-Z]\w+/.test(
 		command,
 	)
-		? "powershell"
+		? "ps1"
 		: "bash";
 }

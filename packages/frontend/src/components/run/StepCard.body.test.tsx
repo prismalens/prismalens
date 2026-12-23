@@ -38,7 +38,7 @@ beforeAll(async () => {
 	const { getSharedHighlighter } = await import("@pierre/diffs");
 	await getSharedHighlighter({
 		themes: Object.values(DIFF_THEMES),
-		langs: ["bash", "powershell", "typescript", "json", "html"],
+		langs: ["bash", "ps1", "typescript", "json", "html"],
 		preferredHighlighter: "shiki-js",
 	});
 }, 300_000);
@@ -183,23 +183,29 @@ describe("an opened command", () => {
 		expect(writeText.mock.calls).toEqual([[command]]);
 	});
 
-	it("is coloured, and keeps its text once it is", async () => {
-		const command = 'if true; then echo "hi"; fi';
-		const d = await draw({ ...plain, command });
-		const code = () => d.region("Command")?.querySelector("code");
-		await vi.waitFor(
-			() =>
-				expect(
-					code()?.querySelectorAll('span[style*="color"]').length,
-				).toBeGreaterThan(1),
-			{ timeout: 60_000 },
-		);
-		expect(code()?.textContent).toBe(command);
-	}, 90_000);
+	it.each([
+		["a bash", 'if true; then echo "hi"; fi'],
+		["a PowerShell", 'Get-ChildItem -Path "src" | Where-Object { $_ }'],
+	])(
+		"colours %s command, and keeps its text",
+		async (_case, command) => {
+			const d = await draw({ ...plain, command });
+			const code = () => d.region("Command")?.querySelector("code");
+			await vi.waitFor(
+				() =>
+					expect(
+						code()?.querySelectorAll('span[style*="color"]').length,
+					).toBeGreaterThan(1),
+				{ timeout: 60_000 },
+			);
+			expect(code()?.textContent).toBe(command);
+		},
+		90_000,
+	);
 
 	it.each([
-		["Get-ChildItem -Path .", "powershell"],
-		["echo $env:HOME", "powershell"],
+		["Get-ChildItem -Path .", "ps1"],
+		["echo $env:HOME", "ps1"],
 		["ls -la | grep get-child", "bash"],
 	])("reads %s as %s", (command, lang) => {
 		expect(shellLang(command)).toBe(lang);
