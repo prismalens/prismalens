@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Sumit Patel
+
+import { ChevronLeft } from "lucide-react";
+import type { ComponentProps, ReactElement, ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+/**
+ * A managing page's one heading, first in its scroller, with the page's actions on its line.
+ * On a phone it is the bar that stays on top and carries Back.
+ */
+export function PageTop({
+	title,
+	titleTestId,
+	back,
+	mark,
+	help,
+	className,
+	children,
+	...rest
+}: Omit<ComponentProps<"header">, "title"> & {
+	title: ReactNode;
+	titleTestId?: string;
+	/** The phone's way back: a link, or a button that leaves. */
+	back: ReactElement;
+	mark?: ReactNode;
+	help?: ReactNode;
+}) {
+	return (
+		<header
+			{...rest}
+			data-title-row
+			className={cn(
+				"flex min-w-0 items-center gap-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-4 max-md:mb-3 max-md:min-h-12 max-md:bg-surface-1 max-md:py-1.5 max-md:pr-3 max-md:pl-1 md:mb-6 md:pt-6",
+				className,
+			)}
+		>
+			<Button
+				variant="ghost"
+				size="icon-lg"
+				aria-label="Back"
+				className="md:hidden"
+				data-testid="settings-back"
+				asChild
+			>
+				{back}
+			</Button>
+			{mark}
+			<h1
+				// The terminal hands focus here when the button that opened it is gone.
+				tabIndex={-1}
+				className="min-w-0 truncate text-title outline-none md:text-display"
+				data-testid={titleTestId}
+			>
+				{title}
+			</h1>
+			{help}
+			<span className="ml-auto flex shrink-0 items-center gap-2">
+				{children}
+			</span>
+		</header>
+	);
+}
+
+export const BackMark = () => <ChevronLeft aria-hidden />;

@@ -5,7 +5,7 @@ import { allSettings, settingOf } from "@/components/kit/registry";
 import { desktopBridge } from "@/lib/desktop";
 import { shortcuts } from "@/lib/shortcuts";
 import { idleCompactionApplies } from "./ConversationSettings";
-import type { SettingsTab } from "./SettingsFrame";
+import type { SettingsTab } from "./settings-sections";
 
 /** One search result: a setting's page, the row's anchor, its name and one plain sentence. */
 export interface SettingResult {
