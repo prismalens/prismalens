@@ -2,7 +2,7 @@
 	"name": "@prismalens/engine",
 	"version": "0.2.1",
 	"private": true,
-	"description": "Two-tier AI investigation engine for PrismaLens — a supervisor that rents a coding-agent harness and reduces its evidence into an ordered-hypothesis report",
+	"description": "PrismaLens's run engine: drives a coding agent over the Agent Client Protocol",
 	"license": "Apache-2.0",
 	"type": "module",
 	"main": "./dist/index.js",
@@ -25,10 +25,6 @@
 	"homepage": "https://prismalens.io",
 	"bugs": "https://github.com/prismalens/prismalens/issues",
 	"keywords": [
-		"sre",
-		"incident-response",
-		"root-cause-analysis",
-		"investigation",
 		"ai",
 		"agent"
 	],

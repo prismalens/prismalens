@@ -36,4 +36,4 @@ A thread is a conversation with one agent at a time. The user sends a message, t
 
 ## Names
 
-A thread is stored as the `Investigation` model, and many functions and the engine's own README still say "investigation". Alert-started investigations are now one kind of thread among others.
+A thread is stored as the `Investigation` model, and many functions and the engine's own README still say "investigation".

@@ -49,7 +49,7 @@ export { type AutoDecision, decidedForYou, docksHere } from "./decided";
 const DECIDED_WHY: Record<AutoDecision["why"], string> = {
 	mode: "Approved without asking: the thread's mode or a rule allows it",
 	"mode-kept": "Blocked: the thread stays in its mode",
-	unattended: "Blocked: an alert started this run and nobody was there",
+	unattended: "Blocked: nobody was watching this run",
 };
 
 /** The list shows this many; the counts cover them all. */
