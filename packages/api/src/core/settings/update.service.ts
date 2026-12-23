@@ -236,7 +236,7 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		host: boolean,
 		prefs: StoredPrefs,
 	): Promise<UpdateInstallAvailability> {
-		if (installChannel(this.env) !== "installer")
+		if (installChannel(this.env) !== "installer" || this.inOwnUnit())
 			return { available: false, blockedBy: "not_installer" };
 		if (!host) return { available: false, blockedBy: "not_host" };
 		if (!checksOnFor(prefs, this.env))
@@ -244,6 +244,18 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 		if (this.inProgress() || (await this.live()))
 			return { available: false, blockedBy: "busy" };
 		return { available: true };
+	}
+
+	/**
+	 * True as the main process of a systemd unit `pl service` didn't write: systemd kills the
+	 * handoff with the unit, and nothing here knows how to start that unit again.
+	 */
+	private inOwnUnit(): boolean {
+		return (
+			this.platform === "linux" &&
+			!underServiceManager(this.env) &&
+			this.env.SYSTEMD_EXEC_PID === String(process.pid)
+		);
 	}
 
 	/** About, with the release notes, the install verdict for this caller and the preferences. */
@@ -316,8 +328,9 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 			const verdict = await this.availability(host, settings);
 			if (verdict.available) return;
 			const message = {
-				not_installer:
-					"Only an installer copy installs from here; run the upgrade command instead.",
+				not_installer: this.inOwnUnit()
+					? `PrismaLens runs in your own systemd unit, which would stop the update partway. Stop the unit, run \`${this.getStatus().upgradeCommand}\`, then start it again.`
+					: "Only an installer copy installs from here; run the upgrade command instead.",
 				not_host: "Only the owner can install an update.",
 				disabled: "Update checks are off.",
 				busy: "A run is live or an install is under way; try again once it ends.",
@@ -639,7 +652,13 @@ export class UpdateService implements OnModuleInit, OnModuleDestroy {
 				installing: this.inProgress() || this.status.phase === "failed",
 				now,
 			});
-		if (!prefs || blocked(prefs) !== null || this.receiptAhead()) return false;
+		if (
+			!prefs ||
+			blocked(prefs) !== null ||
+			this.inOwnUnit() ||
+			this.receiptAhead()
+		)
+			return false;
 		const { update, updateChannel } = await this.about.get({
 			checkEnabled: prefs.checkForUpdates,
 		});

@@ -449,6 +449,18 @@ describe("autoInstallTick", () => {
 		expect(await attempt).toBe(false);
 		expect(installer).not.toHaveBeenCalled();
 	});
+
+	it("never installs when idle as the main process of someone's own systemd unit", async () => {
+		const { s, installer } = service({ env: { SYSTEMD_EXEC_PID: String(process.pid) } });
+		s.platform = "linux";
+		await s.setPrefs({ autoInstall: "idle" }, true);
+		s.now = () => Date.now() + 16 * 60_000;
+		expect(await s.autoInstallTick()).toBe(false);
+		s.env.SYSTEMD_EXEC_PID = undefined;
+		expect(await s.autoInstallTick()).toBe(true);
+		expect(installer).toHaveBeenCalledTimes(1);
+	});
+
 	it("checks for and installs an idle update without a browser or a cached release", async () => {
 		const { s, about, installer, settings } = service({});
 		settings.set("update.prefs", JSON.stringify({ autoInstall: "idle", checkForUpdates: true }));
@@ -801,6 +813,23 @@ describe("UpdateService edges", () => {
 		]);
 		expect(handoff).not.toHaveBeenCalled();
 		expect(s.shutdown).toHaveBeenCalledTimes(1);
+	});
+
+	it("doesn't install from the app when it is the main process of someone's own systemd unit", async () => {
+		const { s, installer } = service({ env: { SYSTEMD_EXEC_PID: String(process.pid) } });
+		s.platform = "linux";
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: false, blockedBy: "not_installer" });
+		const refusal = await s.install(NEXT, true).catch((e: Error) => e.message);
+		expect(refusal).toBe(
+			`PrismaLens runs in your own systemd unit, which would stop the update partway. Stop the unit, run \`${s.getStatus().upgradeCommand}\`, then start it again.`,
+		);
+		expect(installer).not.toHaveBeenCalled();
+	});
+
+	it("installs from the app in a terminal that a systemd unit opened", async () => {
+		const { s } = service({ env: { SYSTEMD_EXEC_PID: String(process.pid + 1), INVOCATION_ID: "abc" } });
+		s.platform = "linux";
+		expect((await s.aboutFor(true)).update.install).toEqual({ available: true });
 	});
 
 	it("keeps running when systemd refuses to start the handoff", async () => {

@@ -11,7 +11,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
 	workspace: "",
-	spawnSync: vi.fn((_cmd: string, _args: string[]) => ({ status: 0, stdout: "", stderr: "" })),
+	// launchd has let the stopped job go: it has nothing to print.
+	spawnSync: vi.fn((_cmd: string, args: string[]) => ({ status: args[0] === "print" ? 113 : 0, stdout: "", stderr: "" })),
 	log: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), success: vi.fn(), start: vi.fn() },
 }));
 

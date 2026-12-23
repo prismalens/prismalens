@@ -28,6 +28,7 @@ import {
 	backupsNewestFirst,
 	DATABASE_FILE,
 	installedService,
+	loadLaunchdAgent,
 	readHomeMarker,
 	readWindowsUnit,
 	SERVICE_LOG_CAP,
@@ -52,7 +53,6 @@ export const RESULT_FILE = UPDATE_PATHS.result;
 /** An ordinary shutdown forces itself to exit after 10 s; past this, the new version is killed. */
 const STOP_GRACE_MS = 15_000;
 const RELEASE_DEADLINE_MS = 30_000;
-const SERVICE_START_DEADLINE_MS = 30_000;
 
 export interface HandoffConfig {
 	/** The old server's pid; nothing starts until it has exited. */
@@ -216,32 +216,18 @@ async function startService(
 	cfg: HandoffConfig,
 	deps: HandoffDeps,
 ): Promise<string | null> {
-	const until = deps.now() + SERVICE_START_DEADLINE_MS;
-	let start = ["systemctl", "--user", "start", "prismalens.service"];
-	if (cfg.mode === "systemd")
-		deps.run(["systemctl", "--user", "reset-failed", "prismalens.service"]);
-	else {
-		start = [
-			"launchctl",
-			"bootstrap",
-			`gui/${cfg.uid}`,
-			serviceUnitPath(cfg.platform) ?? "",
-		];
-		// Nothing says bootout waits for the job to close, nor that a closing job can be loaded.
-		while (
-			deps.run(["launchctl", "print", launchdTarget(cfg)]) &&
-			deps.now() < until
-		)
-			await deps.sleep(500);
-	}
-	while (!deps.run(start)) {
-		if (deps.now() >= until)
-			return `could not start the service again: ${start.join(" ")} failed`;
-		await deps.sleep(1_000);
-	}
-	if (cfg.mode === "launchd")
+	const failed = (argv: string[]) =>
+		`could not start the service again: ${argv.join(" ")} failed`;
+	if (cfg.mode === "launchd") {
+		const plist = serviceUnitPath(cfg.platform) ?? "";
+		if (!(await loadLaunchdAgent(cfg.uid, plist, deps)))
+			return failed(["launchctl", "bootstrap", `gui/${cfg.uid}`, plist]);
 		deps.run(["launchctl", "kickstart", launchdTarget(cfg)]);
-	return null;
+		return null;
+	}
+	const start = ["systemctl", "--user", "start", "prismalens.service"];
+	deps.run(["systemctl", "--user", "reset-failed", "prismalens.service"]);
+	return deps.run(start) ? null : failed(start);
 }
 
 /**
