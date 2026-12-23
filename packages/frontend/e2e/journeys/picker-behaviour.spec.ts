@@ -28,8 +28,8 @@ const EFFORT = ["Low", "Medium", "High Current", "Max"] as const;
 const MODE = [
 	"Default Current",
 	"Accept edits",
-	"Plan",
-	"Bypass permissions",
+	"Auto",
+	"Full access",
 ] as const;
 
 const RAIL = [

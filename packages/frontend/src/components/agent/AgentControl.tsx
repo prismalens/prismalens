@@ -165,7 +165,8 @@ export function AgentControl({
 			state?: string;
 		},
 	) => (
-		<Hint label={o.label} side={side} when={!isOpen && !locked}>
+		// `skip`, not `when`: opening or closing must not rebuild the button Tab moves on from.
+		<Hint label={o.label} side={side} when={!locked} skip={() => isOpen}>
 			<button
 				ref={(el) => {
 					buttons.current[part] = el;

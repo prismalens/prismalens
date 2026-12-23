@@ -219,6 +219,21 @@ describe("the dialog", () => {
 		);
 	});
 
+	it("keeps its opener in the page as Tab leaves, so the browser moves on from it", async () => {
+		await draw();
+		const opener = q("agent-picker");
+		await press("agent-picker");
+		await act(async () => {
+			q("access-level-supervised")?.focus();
+			document.activeElement?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+			);
+		});
+		await vi.waitFor(() => expect(dialog()).toBeNull());
+		expect(opener?.isConnected).toBe(true);
+		expect(document.activeElement).toBe(opener);
+	});
+
 	it("has six efforts, two speeds and four permissions, with what is missing disabled in place", async () => {
 		await draw();
 		await press("agent-picker");
