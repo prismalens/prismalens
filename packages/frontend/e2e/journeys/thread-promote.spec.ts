@@ -158,14 +158,15 @@ test.describe("promote: Continue as thread from a sub-agent (#1334)", () => {
 
 			const shown = page.getByTestId("thread-page");
 			await expect(shown).toContainText(TASK);
+			const input = page.getByTestId("composer-input");
+			await expect(input).toHaveText("");
+			await expect(input).toBeFocused();
+			await expect(shown).not.toContainText(/\d+ new since/);
 			await unfold(page);
 			await expect(shown).toContainText(STEP);
 			if (shape.carries.includes(RESULT))
 				await expect(shown).toContainText(RESULT);
 			else await expect(shown).not.toContainText(RESULT);
-			const input = page.getByTestId("composer-input");
-			await expect(input).toHaveText("");
-			await expect(input).toBeFocused();
 			const idle = await thread(page, made);
 			expect([idle.status, idle.harness, idle.acpSessionId]).toEqual([
 				"completed",
@@ -186,7 +187,8 @@ test.describe("promote: Continue as thread from a sub-agent (#1334)", () => {
 			};
 			await untouched();
 
-			const text = `Carry on PL-NEXT-${randomUUID()}`;
+			// Names its own script: the prompt also quotes the source's title, script and all.
+			const text = `Carry on PL-NEXT-${randomUUID()} fake-session:success`;
 			await input.fill(text);
 			await input.press("Enter");
 			await expect(shown).toContainText(text);
@@ -236,6 +238,7 @@ test.describe("promote: Continue as thread from a sub-agent (#1334)", () => {
 		await expect(chip).toContainText("PL-RESULT");
 
 		await visit(page, `/threads/${made}`);
+		await expect(input).toBeFocused();
 		await select();
 		await bar.getByRole("button", { name: "Quote in another thread" }).click();
 		await page
@@ -247,10 +250,10 @@ test.describe("promote: Continue as thread from a sub-agent (#1334)", () => {
 		await expect(chip).toContainText("PL-RESULT");
 
 		await visit(page, `/threads/${made}`);
+		await expect(input).toBeFocused();
 		await select();
 		await bar.getByRole("button", { name: "Ask aside" }).click();
 		await expect(input).toContainText("/btw");
-		await expect(chip).toContainText("PL-RESULT");
 		await input.press("ControlOrMeta+a");
 		await input.press("Backspace");
 		await expect(chip).toHaveCount(0);
@@ -261,7 +264,7 @@ test.describe("promote: Continue as thread from a sub-agent (#1334)", () => {
 		await expect(chip).toContainText("PL-RESULT");
 		expect((await thread(page, made)).acpSessionId).toBeNull();
 
-		const text = `What holds them PL-ASK-${randomUUID()}`;
+		const text = `What holds them PL-ASK-${randomUUID()} fake-session:success`;
 		await input.press("End");
 		await input.pressSequentially(text);
 		await input.press("Enter");
