@@ -695,6 +695,15 @@
 				"!packages/frontend/src/**/*.test.ts",
 				"!packages/frontend/src/**/*.test.tsx"
 			]
+		},
+		{
+			"path": "./packages/frontend/biome-plugins/registry/l1-panelTab.grit",
+			"includes": [
+				"packages/frontend/src/**",
+				"!packages/frontend/src/**/*.panelTabs.ts",
+				"!packages/frontend/src/**/*.test.ts",
+				"!packages/frontend/src/**/*.test.tsx"
+			]
 		}
 	]
 }
