@@ -168,12 +168,15 @@ test.describe("Home on a new workspace", () => {
 			page.getByRole("button", { name: "Attach a file" }),
 		).toBeFocused();
 
-		// Showing another agent's tile and leaving picks nothing: the control still names its model.
+		// Moving along the rail and leaving picks nothing: the control still names its model.
 		const label = await trigger.getAttribute("aria-label");
 		await trigger.click();
 		await page.keyboard.press("ArrowLeft");
 		await expect(activeTab).toBeFocused();
 		await page.keyboard.press("ArrowUp");
+		await expect(page.getByTestId("rail-add-agent")).toBeFocused();
+		await page.keyboard.press("Shift+Tab");
+		await expect(activeTab).toBeFocused();
 		await page.keyboard.press("Shift+Tab");
 		await expect(page.getByTestId("agent-picker-list")).toHaveCount(0);
 		await expect(

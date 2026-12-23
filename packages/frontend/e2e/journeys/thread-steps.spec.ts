@@ -181,9 +181,8 @@ test("jumping to a hidden tool unfolds its group", async ({ page }) => {
 	await serveChat(page, makeToolStepEvents(40, false));
 	await page.goto(url);
 
-	await page.getByTestId("tools-expand").click({ timeout: 15_000 });
 	const unfold = page.getByTestId("steps-unfold");
-	await expect(unfold).toHaveText("20 more");
+	await expect(unfold).toHaveText("20 more", { timeout: 15_000 });
 
 	const step16 = page.locator('[data-testid="step"][data-step="16"]');
 	await expect(step16).toBeHidden();

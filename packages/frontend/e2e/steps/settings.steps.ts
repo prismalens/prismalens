@@ -602,7 +602,11 @@ Then(
 		await openDraft(page);
 		await expect(
 			page.getByTestId("home").getByTestId("agent-picker"),
-		).toHaveAttribute("aria-label", `Model: ${name} · via OpenCode`);
+			// A sign-in the agent can't confirm is said after the name.
+		).toHaveAttribute(
+			"aria-label",
+			new RegExp(`^Model: ${name} · via OpenCode(\\. |$)`),
+		);
 	},
 );
 

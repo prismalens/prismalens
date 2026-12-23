@@ -423,10 +423,7 @@ test.describe("#1020 — thread list and Home", () => {
 	}) => {
 		await page.goto("/new");
 		await hydrated(page);
-		// The box takes focus on Home, and there "[" is a typed letter.
-		await expect(page.getByTestId("composer-input")).toBeFocused();
-		await page.getByTestId("composer-input").blur();
-		await page.keyboard.press("[");
+		await page.getByRole("button", { name: "Hide the sidebar" }).click();
 		await expect(page.getByTestId("sidebar")).toHaveCount(0);
 		await expect(page.getByTestId("sidebar-show")).toBeVisible();
 		await page.keyboard.press("Control+k");
@@ -550,10 +547,8 @@ test.describe("#1020 — thread list and Home", () => {
 			.getByTestId("thread-section-threads")
 			.getByTestId("thread-row");
 		await expect(rows).toHaveCount(3);
-		await expect(page.getByTestId("composer-input")).toBeFocused();
-		await page.getByTestId("composer-input").blur();
-		await page.keyboard.press("j");
-		await expect(rows.nth(0)).toBeFocused();
+		// With no row focused a letter goes to the message box.
+		await rows.nth(0).focus();
 		await page.keyboard.press("j");
 		await expect(rows.nth(1)).toBeFocused();
 		await page.keyboard.press("j");
