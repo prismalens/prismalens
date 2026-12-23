@@ -46,6 +46,8 @@ export interface HarnessScope {
 	tree?: boolean;
 	/** False for a run nobody can answer; unknown keeps every tool. */
 	attended?: boolean;
+	/** A scheduled run whose every ask waits for a person, whatever its level (#1020). */
+	waitForAsks?: boolean;
 	/** The agent the run is in. */
 	agent?: string;
 	/** The UI can answer a tool's question or secret ask. */

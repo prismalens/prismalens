@@ -189,9 +189,9 @@ const REPOS = [{ name: "shop", dir: "C:/work/shop" }] as never;
 /** A run of `agent` on the thread, calling PrismaLens's tools as that agent does. */
 async function run(
 	id: string,
-	{ agent, prompted, attended = true, level = "supervised" }: { agent: string; prompted: boolean; attended?: boolean; level?: AccessLevel },
+	{ agent, prompted, attended = true, waitForAsks, level = "supervised" }: { agent: string; prompted: boolean; attended?: boolean; waitForAsks?: boolean; level?: AccessLevel },
 ) {
-	const lease = await gateway.lease(id, SERVER, agent, undefined, { subject: "project", attended, agent, dock: false }, null, REPOS);
+	const lease = await gateway.lease(id, SERVER, agent, undefined, { subject: "project", attended, waitForAsks, agent, dock: false }, null, REPOS);
 	if (!lease) throw new Error("no lease");
 	/** The agent's own approval cards, each answered Allow. */
 	const own: string[] = [];
@@ -378,6 +378,14 @@ describe("what decides is the thread's stored level", () => {
 		const id = await thread(stored);
 		const { call } = await run(id, direct);
 		expect(await call("pl_pr_finish", MERGE)).toMatchObject({ body: { status: "pending_approval" } });
+		expect(ran).toEqual([]);
+	});
+
+	it.each(ACTIONS)("a scheduled run set to wait for the person asks to $does at Full access too", async (action) => {
+		const id = await thread("full-access");
+		const { call } = await run(id, { ...direct, level: "full-access", waitForAsks: true });
+		expect(await call(action.tool, action.args)).toMatchObject({ body: { status: "pending_approval" } });
+		expect((await cards(id)).map((c) => c.permission?.why)).toEqual(["wait_for_me"]);
 		expect(ran).toEqual([]);
 	});
 

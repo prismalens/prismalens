@@ -206,6 +206,8 @@ interface RunState {
 	turnSignal?: AbortSignal;
 	/** False for a run nobody can answer. */
 	attended?: boolean;
+	/** Every ask waits for a person, at Full access too. */
+	waitForAsks?: boolean;
 	connected: boolean;
 	waiters: Set<(ok: boolean) => void>;
 	calls: Map<string, GatewayCallCount>;
@@ -354,13 +356,16 @@ export class GatewayService {
 			);
 		const level =
 			AccessLevelSchema.safeParse(row.accessLevel).data ?? "supervised";
-		// Before "nobody is there": Full access has nothing to wait for.
-		if (level === "full-access") return tool.run(input, ctx);
+		const state = this.runs.get(ctx.runId);
+		// Before "nobody is there": Full access has nothing to wait for, unless the run waits for a person.
+		if (level === "full-access" && !state?.waitForAsks)
+			return tool.run(input, ctx);
 		const answer = levelVerdict(
 			{
 				level,
 				reviewer: null,
-				unattended: this.runs.get(ctx.runId)?.attended === false,
+				unattended: state?.attended === false,
+				waitForAsks: state?.waitForAsks,
 			},
 			{},
 		);
@@ -432,6 +437,7 @@ export class GatewayService {
 		const state: RunState = {
 			turnSignal,
 			attended: scope.attended,
+			waitForAsks: scope.waitForAsks,
 			connected: false,
 			waiters: new Set(),
 			calls: new Map(),
