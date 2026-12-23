@@ -136,6 +136,7 @@ const panelState = vi.hoisted(() => ({
 	/** What the page handed the browser mark, and the sub-agents the thread stored. */
 	showBrowser: null as null | (() => void),
 	subagents: undefined as undefined | Array<Record<string, unknown>>,
+	startedBy: undefined as Record<string, unknown> | undefined,
 }));
 const invState = vi.hoisted(() => ({
 	investigation: {
@@ -273,9 +274,13 @@ vi.mock("./aside", () => ({
 
 vi.mock("@/lib/api/hooks/use-thread-tree-orpc", () => ({
 	useThreadLinks: () => ({
-		data: panelState.subagents
-			? { subagents: panelState.subagents }
-			: undefined,
+		data:
+			panelState.subagents || panelState.startedBy
+				? {
+						subagents: panelState.subagents,
+						startedBy: panelState.startedBy,
+					}
+				: undefined,
 	}),
 	useLinksFollowSubagents: () => undefined,
 }));
@@ -311,7 +316,23 @@ vi.mock("@/hooks/use-page-title", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children }: { children: ReactNode }) => children,
+	// Only the opening message's starter link is drawn as an anchor, so its target can be read.
+	Link: (props: {
+		children: ReactNode;
+		to?: string;
+		params?: { id?: string };
+		"data-testid"?: string;
+	}) =>
+		props["data-testid"] === "transcript-starter" ? (
+			<a
+				data-testid="transcript-starter"
+				href={props.to?.replace("$id", props.params?.id ?? "")}
+			>
+				{props.children}
+			</a>
+		) : (
+			props.children
+		),
 	useSearch: () => panelState.search,
 	useLocation: () => null,
 	useNavigate: () => navigate,
@@ -474,6 +495,7 @@ beforeEach(() => {
 	h.asks = new Map();
 	h.status = undefined;
 	panelState.subagents = undefined;
+	panelState.startedBy = undefined;
 	sendMessage.mockClear();
 	invState.events = [];
 	invState.isActive = true;
@@ -684,6 +706,81 @@ describe("the thread page's view level (COMP1)", () => {
 			title: "Focus view",
 		});
 		expect(q("transcript")?.getAttribute("data-level")).toBe("focus");
+	});
+});
+
+describe("the thread page's opening message", () => {
+	const source = "00000000-0000-4000-8000-0000000000aa";
+
+	async function open(opening: CanonicalEvent) {
+		finished();
+		h.realTranscript = true;
+		invState.events = [opening];
+		await render();
+		const row = q("transcript-operator");
+		if (!row) throw new Error("no opening message");
+		return row;
+	}
+
+	/** The thread "Continue as thread" makes: a person's fork, opening on the source thread's words. */
+	function openContinued() {
+		panelState.startedBy = {
+			id: source,
+			title: "Fix the retries",
+			link: `/threads/${source}`,
+			state: "idle",
+			unread: 0,
+			via: "fork",
+		};
+		return open({
+			...said(1, "Read the retry code"),
+			origin: {
+				kind: "thread",
+				id: source,
+				name: "Fix the retries",
+				link: `/threads/${source}`,
+			},
+		} as CanonicalEvent);
+	}
+
+	/** The message menu's Edit entry, read once the menu has drawn its Copy entry. */
+	async function menuEdit(row: HTMLElement) {
+		await act(async () => {
+			row.dispatchEvent(
+				new MouseEvent("contextmenu", {
+					bubbles: true,
+					cancelable: true,
+					clientX: 10,
+					clientY: 10,
+				}),
+			);
+		});
+		await vi.waitFor(() =>
+			expect(q("menu-copy")?.textContent).toContain("Copy"),
+		);
+		return q("menu-edit");
+	}
+
+	it("names the source thread and links to it, not You, on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		const starter = row.querySelector('[data-testid="transcript-starter"]');
+		expect(starter?.textContent).toBe("Fix the retries");
+		expect(starter?.getAttribute("href")).toBe(`/threads/${source}`);
+		expect(row.textContent).not.toContain("You");
+	});
+
+	it("does not offer Edit on a thread continued from a sub-agent", async () => {
+		const row = await openContinued();
+		expect(await menuEdit(row)).toBeNull();
+	});
+
+	it("has no starter link and offers Edit when the person wrote it", async () => {
+		const row = await open(said(1, "Read the retry code"));
+		expect(row.querySelector('[data-testid="transcript-starter"]')).toBeNull();
+		expect(row.querySelector('[data-testid="message-meta"]')?.textContent).toBe(
+			`You, ${formatClock("2026-11-26T05:00:00.000Z")}, sent`,
+		);
+		expect((await menuEdit(row))?.textContent).toBe("Edit");
 	});
 });
 
