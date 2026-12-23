@@ -500,8 +500,7 @@ export const threadsContract = {
 		.route({
 			method: "GET",
 			path: "/threads/{id}/context",
-			summary:
-				"Read what a thread is about: machine, code, PRs, incident or schedule",
+			summary: "Read what a thread is about: machine, code, PRs or schedule",
 			tags: ["threads"],
 		})
 		.input(ThreadIdSchema)

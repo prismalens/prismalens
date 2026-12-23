@@ -23,7 +23,7 @@ describe("SCHEDULE_TEMPLATES (#1101)", () => {
 		});
 		expect(prefill.subject).toEqual(subject);
 		expect(prefill.brief).toBe(
-			"Summarize what changed since yesterday: incidents, alerts, deploys and open pull requests. Lead with anything that needs me.",
+			"Summarize what changed since yesterday: commits, deploys and open pull requests. Lead with anything that needs me.",
 		);
 	});
 
