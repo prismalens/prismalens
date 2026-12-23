@@ -532,6 +532,8 @@ describe("gitCertificateRefused", () => {
 		"server certificate verification failed. CAfile: none CRLfile: none",
 		"schannel: SEC_E_UNTRUSTED_ROOT (0x80090325) - The certificate chain was issued by an authority that is not trusted.",
 		"schannel: CertGetCertificateChain trust error CERT_TRUST_IS_UNTRUSTED_ROOT",
+		"schannel: the certificate or certificate chain is based on an untrusted root",
+		"SSL certificate OpenSSL verify result: self-signed certificate (18)",
 	])("is true when git says: %s", (reason) => {
 		expect(gitCertificateRefused(access(reason))).toBe(true);
 	});
@@ -540,6 +542,8 @@ describe("gitCertificateRefused", () => {
 		"Could not resolve host: git.example.com",
 		"The requested URL returned error: 403",
 		"could not load PEM client certificate from client.pem, no password set?",
+		"OpenSSL SSL_read: tlsv13 alert certificate required, errno 0",
+		"error setting certificate verify locations:  CAfile: missing.pem CApath: none",
 	])("is false when git says: %s", (reason) => {
 		expect(gitCertificateRefused(access(reason))).toBe(false);
 	});
