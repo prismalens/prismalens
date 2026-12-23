@@ -2,7 +2,7 @@
 - text: "Three questions: one pick, several, or other"
 - region "Codex asks":
   - paragraph: Before I change the pool, three questions
-  - button "Reply instead"
+  - button "Fold for now"
   - group "Which environment should I check first?":
     - text: ""
     - button "Production Where the p99 rise was seen. Reading its pool metrics needs the read-only Grafana token, and nothing there is changed; the query plan is read with EXPLAIN only, never ANALYZE, so no statement runs twice."
@@ -18,17 +18,17 @@
     - button /\d+/
     - button /\d+/
     - textbox "Other"
-  - button "Answer"
+  - button "Send" [disabled]
   - button "Skip"
 - text: "Its run ended: nothing to answer"
 - region "Codex asks":
   - paragraph: Which environment should I check?
-  - button "Reply instead"
+  - button "Fold for now"
   - paragraph: Ended with its run; nothing to answer
 - text: "The agent's last words already ask it: the mark, not the words again"
 - region "Codex asks":
   - paragraph: "Question : Which environment should I check?"
-  - button "Reply instead"
+  - button "Fold for now"
   - group:
     - button "Production"
     - button "Staging"
