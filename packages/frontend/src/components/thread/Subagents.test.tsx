@@ -17,7 +17,7 @@ import {
 import { ThreadSidePanel } from "./panel/ThreadSidePanel";
 import { SubagentList } from "./StatusBox";
 import { SubagentNode } from "./SubagentNode";
-import { askMainQuote, SubagentPane } from "./SubagentPane";
+import { SubagentPane } from "./SubagentPane";
 
 const state = vi.hoisted(() => ({
 	cancelled: [] as unknown[],
@@ -187,10 +187,7 @@ describe("the sub-agent list (#1025)", () => {
 describe("a sub-agent's read-only view (#1025)", () => {
 	const pane = (
 		over: Partial<SubagentView> = {},
-		opts: {
-			live?: boolean;
-			onAskMain?: ((q: string) => void) | null;
-		} = {},
+		opts: { live?: boolean } = {},
 	) => (
 		<SubagentPane
 			runId={RUN_ID}
@@ -200,9 +197,6 @@ describe("a sub-agent's read-only view (#1025)", () => {
 				words(["s1"], "Sub-agent words.", 1),
 			]}
 			live={opts.live ?? true}
-			onAskMain={
-				opts.onAskMain === null ? undefined : (opts.onAskMain ?? vi.fn())
-			}
 		/>
 	);
 
@@ -265,31 +259,6 @@ describe("a sub-agent's read-only view (#1025)", () => {
 		expect(q("subagent-pane")).not.toBeNull();
 	});
 
-	it("hands the main composer a quote of it", async () => {
-		const onAskMain = vi.fn();
-		await render(pane({}, { onAskMain }));
-		await act(async () =>
-			(q("subagent-ask-main") as HTMLButtonElement).click(),
-		);
-		expect(onAskMain).toHaveBeenCalledWith(
-			'> Sub-agent "Check deploys": List deploys in the last hour\n\n',
-		);
-	});
-
-	it("offers no Ask main agent where the page has no composer", async () => {
-		await render(pane({}, { onAskMain: null }));
-		expect(q("subagent-ask-main")).toBeNull();
-		expect(q("subagent-cancel")).not.toBeNull();
-	});
-
-	it("keeps the quote to one short line", () => {
-		const quote = askMainQuote({ title: "A", task: `x\n${"y".repeat(400)}` });
-		expect(quote.split("\n")[0]?.length).toBeLessThan(260);
-		expect(askMainQuote({ title: "A", task: null })).toBe(
-			'> Sub-agent "A"\n\n',
-		);
-	});
-
 	it("opens in the thread panel's sub-agent surface", async () => {
 		await render(
 			<ThreadSidePanel
@@ -321,11 +290,10 @@ describe("a sub-agent on the incident run page (#1025)", () => {
 				events={[words(["s1"], "Sub-agent words.", 1)]}
 				live
 				onBack={onBack}
-				onAskMain={vi.fn()}
 			/>,
 		);
 		expect(q("subagent-pane")).not.toBeNull();
-		expect(q("subagent-ask-main")).not.toBeNull();
+		expect(q("subagent-continue")).not.toBeNull();
 		await act(async () =>
 			(q("run-subagent-back") as HTMLButtonElement).click(),
 		);
