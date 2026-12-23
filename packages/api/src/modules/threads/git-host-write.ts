@@ -61,10 +61,11 @@ async function transport<T>(
 			"Git rewrites the destination. Check the repository URL before pushing.",
 		);
 	const input = credential.envInput(url);
-	const env = await remoteGitEnv(input, cwd);
-	return input.source === "connection"
-		? withStandInRepo(cwd, url, env, (standIn) => use(standIn, true))
-		: use(env, false);
+	if (input.source !== "connection")
+		return use(await remoteGitEnv(input, cwd), false);
+	return withStandInRepo(cwd, url, await remoteGitEnv(input), (standIn) =>
+		use(standIn, true),
+	);
 }
 // Pushing to a checked URL bypasses Git's usual update of origin's tracking ref.
 async function rememberTip(

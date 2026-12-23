@@ -26,6 +26,7 @@ import {
 	GIT_TIMEOUT_MS,
 	GitMissingError,
 	GitSpawnError,
+	outsideRepository,
 	remoteGitEnv,
 	spawnGit,
 } from "./git-spawn.js";
@@ -342,7 +343,6 @@ export class RepoSourceService {
 
 	private async syncMirror(src: RepoSource, path: string): Promise<string> {
 		const input = (src.credential ?? MACHINE_CREDENTIAL).envInput(src.source);
-		const env = await remoteGitEnv(input);
 		try {
 			let tips: string[];
 			const refresh = existsSync(join(path, "HEAD"));
@@ -350,7 +350,10 @@ export class RepoSourceService {
 				mkdirSync(join(path, ".."), { recursive: true });
 				await spawnGit(
 					["clone", "--mirror", "--quiet", "--", src.source, path],
-					{ env, timeoutMs: GIT_TIMEOUT_MS },
+					{
+						...outsideRepository(await remoteGitEnv(input)),
+						timeoutMs: GIT_TIMEOUT_MS,
+					},
 				);
 			}
 			// A mirror's default fetch updates and prunes refs/heads, including branches
@@ -370,11 +373,11 @@ export class RepoSourceService {
 			);
 			if (refresh) {
 				if (input.source === "connection")
-					await fetchMirror(path, src.source, env);
+					await fetchMirror(path, src.source, await remoteGitEnv(input));
 				else
 					await spawnGit(["fetch", "--prune", "--quiet", "origin"], {
 						cwd: path,
-						env,
+						env: await remoteGitEnv(input),
 						timeoutMs: GIT_TIMEOUT_MS,
 					});
 				await writeFile(join(path, "prismalens-tracking"), "1");

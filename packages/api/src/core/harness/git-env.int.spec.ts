@@ -22,7 +22,12 @@ import {
 	tokenUsernameFor,
 	urlHost,
 } from "./git-credential.js";
-import { gitConfigPairs, gitEnv, sshCommandFor } from "./git-env.js";
+import {
+	type GitEnvInput,
+	gitConfigPairs,
+	gitEnv,
+	sshCommandFor,
+} from "./git-env.js";
 import {
 	GitSpawnError,
 	effectiveGitUrl,
@@ -239,7 +244,7 @@ describe("git-env", () => {
 			scope: "https://github.com:8443",
 			parent: {},
 			wsl: false,
-		});
+		}) as unknown as Record<string, string>;
 		expect(env.GIT_CONFIG_COUNT).toBe("4");
 		expect(env.GIT_CONFIG_KEY_0).toBe("credential.helper");
 		expect(env.GIT_CONFIG_VALUE_0).toBe("");
@@ -406,13 +411,13 @@ describe("git-credential", () => {
 			{ host: "github.com" },
 		);
 
-		const input = cred.envInput("https://github.com/owner/repo.git");
+		const input: GitEnvInput = cred.envInput("https://github.com/owner/repo.git");
 		expect(input.source).toBe("connection");
 		expect(input.authHeader).toContain("Authorization: Basic ");
 		expect(input.scope).toBe("https://github.com");
 
 		// Non-matching host
-		const inputOther = cred.envInput("https://gitlab.com/owner/repo.git");
+		const inputOther: GitEnvInput = cred.envInput("https://gitlab.com/owner/repo.git");
 		expect(inputOther.source).toBe("none");
 		expect(inputOther.authHeader).toBeUndefined();
 

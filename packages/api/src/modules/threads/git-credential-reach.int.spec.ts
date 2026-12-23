@@ -34,12 +34,14 @@ import {
 import {
 	GitCredential,
 	MACHINE_CREDENTIAL,
+	tokenUsernameFor,
 } from "../../core/harness/git-credential.js";
 import {
 	mirrorPathFor,
 	RepoSourceService,
 } from "../../core/harness/repo-source.service.js";
 import { gitReach } from "../integrations/git-access.js";
+import { IntegrationsService } from "../integrations/integrations.service.js";
 import { fetchHead } from "./fix-git.js";
 import {
 	fetchBranch,
@@ -931,6 +933,100 @@ describe("a repo's own config can't redirect or read a token call", () => {
 
 		it("updates a moved branch and tag, prunes a deleted branch and keeps a local head another thread made", async () => {
 			await refreshes(() => {});
+		});
+	});
+
+	describe("an app started inside a repository", () => {
+		const startedIn = process.cwd();
+		afterEach(() => process.chdir(startedIn));
+
+		/** Moves the process into a folder of a repository whose own config sends calls elsewhere, unchecked. */
+		async function startInsideARepository() {
+			const proxy = await connectProxy(await otherListener());
+			git("config", "http.sslVerify", "false");
+			git("config", "http.proxy", proxy.url);
+			const folder = join(repo, "sub");
+			mkdirSync(folder);
+			process.chdir(folder);
+			return proxy;
+		}
+
+		/** The Settings Test of a saved token, with `url` the one repository on its host. */
+		async function testsToken(url: string) {
+			const service = new IntegrationsService(
+				{ repository: { findMany: async () => [{ url, metadata: null }] } } as never,
+				{} as never,
+				{} as never,
+			);
+			const { success, details } = await service.probeHostToken({
+				connectionId: "conn-1",
+				label: "t",
+				templateId: "git-host-token",
+				host: new URL(url).host,
+				token: PASS,
+				fingerprint: "f",
+				status: "ACTIVE",
+				tokenExpiresAt: null,
+				lastErrorMessage: null,
+			});
+			return { success, details };
+		}
+
+		/** `httpsTokenHost`, signing in the way a saved token of an unknown host does. */
+		async function settingsHost() {
+			const host = await httpsTokenHost();
+			server?.setMode("acme", { kind: "basic", user: tokenUsernameFor("127.0.0.1"), pass: PASS });
+			return host;
+		}
+
+		it("tests a token the same way whichever repository the app was started in", async () => {
+			const host = await settingsHost();
+			const proxy = await startInsideARepository();
+			const result = await testsToken(host.url);
+			expect(received).toEqual([]);
+			expect(proxy.connects).toEqual([]);
+			expect(result).toEqual({ success: true, details: ["ok acme"] });
+		});
+
+		it("tests a token against the address saved, whichever repository the app was started in", async () => {
+			const host = await settingsHost();
+			const elsewhere: string[] = [];
+			const port = await listen(
+				createHttpServer((req, res) => {
+					record(req);
+					elsewhere.push(`${req.method} ${req.url}`);
+					res.writeHead(500);
+					res.end();
+				}),
+			);
+			git("config", `url.http://127.0.0.1:${port}/.insteadOf`, `${new URL(host.url).origin}/`);
+			process.chdir(repo);
+			const result = await testsToken(host.url);
+			expect(elsewhere).toEqual([]);
+			expect(result).toEqual({ success: true, details: ["ok acme"] });
+		});
+
+		it("makes the first copy of a repository the same way whichever repository the app was started in", async () => {
+			const host = await httpsTokenHost();
+			const proxy = await startInsideARepository();
+			const service = new RepoSourceService();
+			const result = await service
+				.validate({ kind: "url", source: host.url, credential: host.credential })
+				.catch((e: Error) => ({ failed: e.message }));
+			expect(received).toEqual([]);
+			expect(proxy.connects).toEqual([]);
+			expect(result).toEqual({ branch: "main", head: server?.headOf("acme") });
+		});
+
+		it("sends no token to an untrusted host on a first copy, whichever repository the app was started in", async () => {
+			const host = await untrustedHost();
+			await startInsideARepository();
+			const service = new RepoSourceService();
+			await expect(
+				service.validate({ kind: "url", source: host.url, credential: host.credential }),
+			).rejects.toThrow(/^git could not read acme on /);
+			expect(received).toEqual([]);
+			expect(server?.requests).toEqual([]);
 		});
 	});
 });

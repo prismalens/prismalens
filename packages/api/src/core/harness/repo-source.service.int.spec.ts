@@ -265,7 +265,7 @@ describe("repo-source.service", () => {
 				...token().envInput("https://github.com/acme/api.git"),
 				parent: {},
 				wsl: false,
-			});
+			}) as unknown as Record<string, string>;
 			expect(env.GIT_CONFIG_KEY_0).toBe("credential.helper");
 			expect(env.GIT_CONFIG_KEY_2).toBe("http.https://github.com/.extraheader");
 			expect(env.GIT_CONFIG_VALUE_2).toBe(

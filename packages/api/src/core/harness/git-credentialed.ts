@@ -11,7 +11,7 @@ import {
 import { join } from "node:path";
 import { homeTree } from "@prismalens/config";
 import { rm } from "@prismalens/config/held-files";
-import { gitEnv } from "./git-env.js";
+import { gitEnv, type TokenEnv } from "./git-env.js";
 import {
 	GIT_PROBE_TIMEOUT_MS,
 	GIT_TIMEOUT_MS,
@@ -142,7 +142,7 @@ async function checksTls(url: string, env: Record<string, string>) {
 export async function withStandInRepo<T>(
 	cwd: string,
 	url: string,
-	env: Record<string, string>,
+	tokenEnv: TokenEnv,
 	use: (env: Record<string, string>) => Promise<T>,
 	personal = true,
 ): Promise<T> {
@@ -185,7 +185,11 @@ export async function withStandInRepo<T>(
 			if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
 		});
 		const carried = carriedConfig(config, url, personal);
-		const standIn = { ...env, GIT_DIR: dir, GIT_OBJECT_DIRECTORY: objects };
+		const standIn = {
+			...(tokenEnv as unknown as Record<string, string>),
+			GIT_DIR: dir,
+			GIT_OBJECT_DIRECTORY: objects,
+		};
 		// gc must stay off: these refs miss reflogs and worktree HEADs, so it would prune live objects.
 		await writeFile(
 			join(dir, "config"),
@@ -219,7 +223,7 @@ const TAGS = "+refs/tags/*:refs/tags/*";
 export async function fetchMirror(
 	mirror: string,
 	url: string,
-	env: Record<string, string>,
+	env: TokenEnv,
 ): Promise<void> {
 	const fetch = (
 		from: string,

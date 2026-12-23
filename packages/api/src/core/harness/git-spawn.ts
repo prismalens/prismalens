@@ -7,7 +7,7 @@ import { dirname } from "node:path";
 import { homeTree } from "@prismalens/config";
 import { signalProcess } from "../../infrastructure/dispatch/process-signals.js";
 import * as clock from "../clock.js";
-import { type GitEnvInput, gitEnv } from "./git-env.js";
+import { type GitSignIn, gitEnv, type TokenEnv } from "./git-env.js";
 import { scrubGitStderr } from "./git-failure.js";
 
 const MAX_OUTPUT = 16 * 1024 * 1024;
@@ -194,9 +194,9 @@ let sshConfig: {
 } | null = null;
 
 function readSshCommand(cwd?: string): Promise<string | null> {
+	const env = gitEnv({ source: "machine", coreSshCommand: null });
 	return spawnGit(["config", "--get", "core.sshCommand"], {
-		cwd,
-		env: gitEnv({ source: "machine", coreSshCommand: null }),
+		...(cwd ? { cwd, env } : outsideRepository(env)),
 		timeoutMs: GIT_PROBE_TIMEOUT_MS,
 	}).then(
 		(r) => r.stdout.trim() || null,
@@ -225,15 +225,21 @@ function coreSshCommand(cwd?: string): Promise<string | null> {
 }
 
 /**
- * Where a git probe of the user's own config runs: `H/tmp`, with discovery stopped at `H`,
+ * Where a git call that belongs to no repository runs: `H/tmp`, with discovery stopped at `H`,
  * so a home inside a checkout never reads that checkout's config, helpers or includeIf rules.
  */
-export function outsideRepository(env: Record<string, string>): {
+export function outsideRepository(env: Record<string, string> | TokenEnv): {
 	cwd: string;
 	env: Record<string, string>;
 } {
 	const cwd = homeTree.tmp();
-	return { cwd, env: { ...env, GIT_CEILING_DIRECTORIES: dirname(cwd) } };
+	return {
+		cwd,
+		env: {
+			...(env as Record<string, string>),
+			GIT_CEILING_DIRECTORIES: dirname(cwd),
+		},
+	};
 }
 
 /** A read of the user's git config, outside any repository so a checkout's own config cannot steer it. */
@@ -264,9 +270,17 @@ export async function effectiveGitUrl(url: string): Promise<string> {
  * a saved token never goes over ssh, so its env takes no command from a repo.
  */
 export async function remoteGitEnv(
-	input: Pick<GitEnvInput, "source" | "authHeader" | "scope">,
+	input: { source: "machine" | "none" },
 	cwd?: string,
-): Promise<Record<string, string>> {
+): Promise<Record<string, string>>;
+export async function remoteGitEnv(
+	input: GitSignIn,
+	cwd?: string,
+): Promise<TokenEnv>;
+export async function remoteGitEnv(
+	input: GitSignIn,
+	cwd?: string,
+): Promise<Record<string, string> | TokenEnv> {
 	return gitEnv({
 		...input,
 		coreSshCommand: await coreSshCommand(
