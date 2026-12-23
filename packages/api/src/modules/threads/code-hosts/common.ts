@@ -13,6 +13,7 @@ import type {
 	PrPerson,
 	PrReplyFailure,
 	PrReview,
+	PrReviewThread,
 	PrState,
 } from "@prismalens/contracts";
 import {
@@ -74,19 +75,37 @@ export class HostWriteError extends Error {
 	}
 }
 
-/** An HTTP refusal of a write: no credential or scope, a locked conversation, or a plain no. */
+/** GitHub answers a secondary limit with a 403 whose message alone may name it. */
+export function rateLimited(res: Response, said: string): boolean {
+	return (
+		res.status === 429 ||
+		(res.status === 403 &&
+			(rateLimitRetryAt(res) !== undefined ||
+				res.headers.get("x-ratelimit-remaining") === "0" ||
+				/rate limit/i.test(said)))
+	);
+}
+
+/** An HTTP refusal of a write: a rate limit, no credential or scope, a locked conversation, or a plain no. */
 export async function writeRefusal(res: Response): Promise<HostWriteError> {
 	const text = (await res.text().catch(() => "")).slice(0, 2000);
 	const said =
 		/"(?:message|error_description|error)"\s*:\s*"([^"]{1,300})"/.exec(
 			text,
 		)?.[1] ?? `The git host answered ${res.status}.`;
+	if (rateLimited(res, text)) return new HostWriteError("rejected", said, 429);
 	if (/lock/i.test(text)) return new HostWriteError("locked", said, res.status);
 	if (res.status === 401 || res.status === 403)
 		return new HostWriteError("scope", said, res.status);
 	if (res.status >= 500)
 		return new HostWriteError("unreachable", said, res.status);
 	return new HostWriteError("rejected", said, res.status);
+}
+
+/** A change request's review threads, and whether the host holds more than were read. */
+export interface ReviewThreadsRead {
+	threads: PrReviewThread[];
+	truncated: boolean;
 }
 
 export class HostReadError extends Error {
@@ -682,20 +701,34 @@ export type LogLocate = (
 	path: string,
 ) => Promise<{ status: number; location: string | null }>;
 
-/** The first item's web URL from a host's list answer; null when it has none or the host refused. */
-export async function firstWebUrl(
+/** The rows of a host's list answer; none when the host refused. */
+export async function listOf(
 	req: AuthenticatedRequestFn,
 	path: string,
-	field: string,
-): Promise<string | null> {
+): Promise<Record<string, unknown>[]> {
 	const res = await req("GET", path, {
 		headers: { Accept: "application/json" },
 	});
 	if (!res.ok) {
 		await res.body?.cancel();
-		return null;
+		return [];
 	}
-	const list = (await res.json().catch(() => [])) as unknown;
-	const url = obj(arr(list)[0])[field];
-	return typeof url === "string" ? url : null;
+	return arr(await res.json().catch(() => [])).map(obj);
+}
+
+/** How many requests a branch lookup reads before it asks for the open ones by themselves. */
+export const BRANCH_REQUESTS = 20;
+
+/**
+ * The request a thread's branch stands for, from the repository's own, newest first: an open
+ * one, else the newest that finished since the thread began. A reused name's older request is not it.
+ */
+export function branchRequest(
+	own: { url: string | null; open: boolean; endedAt: string | null }[],
+	since: Date,
+): string | null {
+	const found =
+		own.find((r) => r.open) ??
+		own.find((r) => !!r.endedAt && Date.parse(r.endedAt) >= since.getTime());
+	return found?.url ?? null;
 }

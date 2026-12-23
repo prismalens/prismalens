@@ -724,6 +724,37 @@ describe("resolveWorkspace (per-investigation harness cwd)", () => {
 			expect(opts.context.workspace?.repos.map((r) => r.path)).toEqual([join(parent, "api"), join(parent, "worker")]);
 		});
 
+		it("fills the workspace's snapshot index while the agent starts, before any turn asks for one", async () => {
+			openTestHome(mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
+			const ports = fakePorts({
+				snapshotWith: cloneAs(async (_src: unknown, dest: string) => {
+					mkdirSync(dest, { recursive: true });
+					const git = (...args: string[]) =>
+						execFileSync("git", ["-c", "user.email=t@t.local", "-c", "user.name=T", ...args], { cwd: dest, encoding: "utf8" }).trim();
+					git("init", "-q", "-b", "main");
+					writeFileSync(join(dest, "a.txt"), "one\n");
+					git("add", "-A");
+					git("commit", "-q", "-m", "init");
+					return { ...at(dest), head: git("rev-parse", "HEAD") };
+				}),
+			});
+			const base = join(process.env.PRISMALENS_HOME ?? "", "data", "snapshots", "inv-1", "0.git", "pl-index-base");
+			mocks.conductRun.mockReset();
+			mocks.conductRun.mockImplementation(async (_o, io: { store: { create(): Promise<void> } }) => {
+				await io.store.create();
+				await vi.waitFor(() => expect(existsSync(base)).toBe(true), { timeout: 6_000 });
+				return { report: { summary: "done", rootCause: null, nextSteps: [] } };
+			});
+			await runInvestigationJob(
+				{ id: "job-1", investigationId: "inv-1", attempts: 1 },
+				minimalData({ thread: threadWith([repo("git@github.com:o/api.git")]) }),
+				{ emit: vi.fn(), streamDone: vi.fn(), signal: new AbortController().signal },
+				ports,
+			);
+			expect(mocks.conductRun).toHaveBeenCalledTimes(1);
+			expect(existsSync(base)).toBe(true);
+		});
+
 		it("keeps the harness's last usage_update on the row, and writes nothing for a harness that sends none", async () => {
 			openTestHome(mkdtempSync(join(os.tmpdir(), "pl-appdata-")));
 			const usage = (used: number) => ({ used, size: 400_000, at: "2026-10-20T09:00:00.000Z" });

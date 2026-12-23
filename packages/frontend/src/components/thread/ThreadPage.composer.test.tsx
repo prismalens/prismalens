@@ -53,7 +53,24 @@ const h = vi.hoisted(() => ({
 
 vi.mock("@/components/agent/AgentPicker", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/components/agent/AgentPicker")>()),
-	ModelChip: () => null,
+	// The chip alone: the agent and model the composer runs next, and a pick of Codex.
+	ModelChip: ({
+		harness,
+		model,
+		onPick,
+	}: Parameters<
+		typeof import("@/components/agent/AgentPicker").ModelChip
+	>[0]) => (
+		<button
+			type="button"
+			data-testid="agent-picker"
+			onClick={() =>
+				onPick({ id: "codex" } as Parameters<typeof onPick>[0], "gpt-x")
+			}
+		>
+			{harness?.label} {model}
+		</button>
+	),
 }));
 vi.mock("@/components/usage/UsageLimitsPanel", () => ({
 	ComposerUsageRing: () => null,
@@ -123,7 +140,7 @@ vi.mock("./slots", () => ({
 	usePageSlots: () => slotState.slots,
 }));
 
-const sendMessage = vi.fn().mockResolvedValue(undefined);
+const sendMessage = vi.fn().mockResolvedValue(true);
 const forkThread = vi.hoisted(() =>
 	vi.fn().mockResolvedValue({ investigationId: "inv-fork" }),
 );
@@ -190,7 +207,11 @@ vi.mock("@/components/agent/agent-choice", async (importOriginal) => ({
 				label: "Agent",
 				checked: { outcome: "answers-acp" },
 			},
-			{ id: "codex", label: "Codex", checked: { outcome: "answers-acp" } },
+			{
+				id: "codex",
+				label: "Codex",
+				checked: { outcome: "answers-acp" },
+			},
 		],
 		effective: undefined,
 		model: "base-model",
@@ -626,6 +647,47 @@ describe("the thread page's permission chip on a follow-up (COMP1)", () => {
 		expect(q("access-chip")?.getAttribute("aria-label")).toBe(
 			"Permission: Auto-accept edits",
 		);
+	});
+});
+
+describe("a finished thread sent to another agent", () => {
+	const agent = () => q("agent-picker")?.textContent;
+	const sendToCodex = async () => {
+		await act(async () => q("agent-picker")?.click());
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "carry on");
+		await act(async () => q("composer-send")?.click());
+	};
+
+	it("shows the new agent before the thread's row names it, and the thread's own again when that run ends without switching", async () => {
+		finished();
+		await render();
+		expect(agent()).toBe("Agent base-model");
+		await sendToCodex();
+		expect(sendMessage.mock.calls[0]?.[2].fields.harness).toBe("codex");
+		expect(agent()).toBe("Codex gpt-x");
+		invState.isActive = true;
+		await render();
+		expect(agent()).toBe("Codex gpt-x");
+		finished();
+		await render();
+		expect(agent()).toBe("Agent base-model");
+	});
+
+	it("keeps the pick unsent when the API refuses the message, so the next send asks for that agent again", async () => {
+		sendMessage.mockResolvedValueOnce(false);
+		finished();
+		await render();
+		await sendToCodex();
+		const field = q("composer-input");
+		if (!field) throw new Error("no composer input");
+		await typeIn(field, "again");
+		await act(async () => q("composer-send")?.click());
+		expect(sendMessage.mock.calls.map(([, , o]) => o.fields.harness)).toEqual([
+			"codex",
+			"codex",
+		]);
 	});
 });
 
