@@ -145,6 +145,15 @@ export function gitRepositoryMissing(stderr: string): boolean {
 	return MISSING.some((re) => re.test(stderr));
 }
 
+/** How git's TLS backends say the host's certificate is not trusted; a client certificate's faults differ. */
+const CERTIFICATE_REFUSED =
+	/^fatal: unable to access '[^'\n]*': .*(?:SSL certificate problem|certificate subject name|server (?:certificate )?verification failed|SEC_E_(?:UNTRUSTED_ROOT|WRONG_PRINCIPAL|CERT_)|CERT_(?:TRUST|E)_|CRYPT_E_)/im;
+
+/** Git did not trust the host's certificate, so nothing was sent to it. */
+export function gitCertificateRefused(stderr: string): boolean {
+	return CERTIFICATE_REFUSED.test(stderr);
+}
+
 function tokenName(label: string): string {
 	return label.replace(/^(token|env) /, "");
 }

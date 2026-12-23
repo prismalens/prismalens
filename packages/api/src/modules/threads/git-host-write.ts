@@ -13,11 +13,13 @@ import {
 } from "../../core/harness/git-credential.js";
 import {
 	PrePushRefused,
-	RepoTlsUnused,
 	runPrePush,
 	withStandInRepo,
 } from "../../core/harness/git-credentialed.js";
-import { gitAccessDenied } from "../../core/harness/git-failure.js";
+import {
+	gitAccessDenied,
+	gitCertificateRefused,
+} from "../../core/harness/git-failure.js";
 import {
 	GIT_TIMEOUT_MS,
 	GitSpawnError,
@@ -38,12 +40,6 @@ export class WriteDenied extends Error {}
 export class GitActionError extends Error {}
 /** The host took a create whose outcome it never confirmed, so a request found later is ours. */
 export class CreateUnconfirmed extends GitActionError {}
-
-// "If you set it": an agent can write the repo's config, and a certificate it chose must not be made global.
-const tlsUnused = (e: RepoTlsUnused, url: string) =>
-	new GitActionError(
-		`Git does not trust the certificate of ${urlHost(url) ?? "the host"}. This repository's own ${e.setting} is not used with a saved token. If you set it yourself, move it to your global Git config, then retry.`,
-	);
 
 /** Runs `use` with the env that signs in to `url`; `tokenInEnv` says a program git starts could read the token. */
 async function transport<T>(
@@ -204,12 +200,12 @@ export async function pushHead(
 	} catch (e) {
 		if (e instanceof GitActionError) throw e;
 		if (e instanceof PrePushRefused)
-			throw new GitActionError(
-				"The repository's pre-push hook stopped the push. Fix what it reports, then retry.",
-			);
-		if (e instanceof RepoTlsUnused) throw tlsUnused(e, url);
-		if (e instanceof GitSpawnError && gitAccessDenied(e.stderr))
-			throw new WriteDenied();
+			throw new GitActionError("The pre-push hook stopped the push.");
+		if (e instanceof GitSpawnError) {
+			if (gitCertificateRefused(e.stderr))
+				throw new GitActionError("Git doesn't trust this host's certificate.");
+			if (gitAccessDenied(e.stderr)) throw new WriteDenied();
+		}
 		throw new GitActionError(
 			"Git could not push. Check the remote branch and your Git access, then retry.",
 		);
@@ -473,9 +469,11 @@ export async function fetchBranch(
 		});
 	} catch (e) {
 		if (e instanceof GitActionError) throw e;
-		if (e instanceof RepoTlsUnused) throw tlsUnused(e, url);
-		if (e instanceof GitSpawnError && gitAccessDenied(e.stderr))
-			throw new WriteDenied();
+		if (e instanceof GitSpawnError) {
+			if (gitCertificateRefused(e.stderr))
+				throw new GitActionError("Git doesn't trust this host's certificate.");
+			if (gitAccessDenied(e.stderr)) throw new WriteDenied();
+		}
 		throw new GitActionError(
 			"Could not fetch " + branch + ". Check Git access and retry.",
 		);

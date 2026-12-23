@@ -73,8 +73,8 @@ vi.mock("../../core/harness/git-spawn.js", async (importOriginal) => {
 const PASS = "pl-reach-secret-7c1f";
 const SECRET = Buffer.from(`bot:${PASS}`).toString("base64");
 const ZEROS = "0".repeat(40);
-const STOPPED =
-	"The repository's pre-push hook stopped the push. Fix what it reports, then retry.";
+const STOPPED = "The pre-push hook stopped the push.";
+const UNTRUSTED = "Git doesn't trust this host's certificate.";
 const COULD_NOT_PUSH =
 	"Git could not push. Check the remote branch and your Git access, then retry.";
 
@@ -559,7 +559,6 @@ describe("ssh with a core.sshCommand", () => {
 
 describe("a repo's own config can't redirect or read a token call", () => {
 	const OTHER_HOST = "git.example.test";
-	const FETCH_FAILED = "Could not fetch main. Check Git access and retry.";
 	let otherCert: { key: string; cert: string; caFile: string };
 	let certDir: string;
 	let closers: (() => Promise<unknown>)[] = [];
@@ -667,11 +666,7 @@ describe("a repo's own config can't redirect or read a token call", () => {
 		push: ({ url, credential }: Target) => pushHead(repo, url, "feat", git("rev-parse", "HEAD"), credential),
 		fetch: ({ url, credential }: Target) => fetchBranch(repo, url, "main", credential),
 	};
-	const failures = { push: COULD_NOT_PUSH, fetch: FETCH_FAILED };
 	const names = ["push", "fetch"] as const;
-	/** What a call says when the host is not trusted and the repo's own `key` was left out. */
-	const notTrusted = (url: string, key: string) =>
-		`Git does not trust the certificate of ${new URL(url).host}. This repository's own ${key} is not used with a saved token. If you set it yourself, move it to your global Git config, then retry.`;
 	const failure = (operation: (typeof names)[number], target: Target) =>
 		operations[operation](target).then(
 			() => null,
@@ -685,55 +680,47 @@ describe("a repo's own config can't redirect or read a token call", () => {
 		return host;
 	}
 
-	/** A config of the repo's own, and the setting of it the refusal names. */
+	/** A config of the repo's own that sends its calls to another host and turns off the check that would notice. */
 	const repoConfigs = {
-		"repo scope": async () => ({
-			target: await viaProxy((_, proxy) => {
+		"repo scope": () =>
+			viaProxy((_, proxy) => {
 				git("config", "http.sslVerify", "false");
 				git("config", "http.proxy", proxy);
 			}),
-			key: () => "http.sslverify",
-		}),
-		"URL-scoped keys": async () => ({
-			target: await viaProxy((origin, proxy) => {
+		"URL-scoped keys": () =>
+			viaProxy((origin, proxy) => {
 				git("config", `http.${origin}/.sslVerify`, "false");
 				git("config", `http.${origin}/.proxy`, proxy);
 			}),
-			key: (url: string) => `http.${new URL(url).origin}/.sslverify`,
-		}),
-		"worktree scope": async () => ({
-			target: await viaProxy((_, proxy) => {
+		"worktree scope": () =>
+			viaProxy((_, proxy) => {
 				git("config", "extensions.worktreeConfig", "true");
 				git("config", "--worktree", "http.sslVerify", "false");
 				git("config", "--worktree", "http.proxy", proxy);
 			}),
-			key: () => "http.sslverify",
-		}),
-		"an included file": async () => ({
-			target: await viaProxy((_, proxy) => {
+		"an included file": () =>
+			viaProxy((_, proxy) => {
 				const included = slash(join(root, "extra.gitconfig"));
 				git("config", "--file", included, "http.sslVerify", "false");
 				git("config", "--file", included, "http.proxy", proxy);
 				git("config", "include.path", included);
 			}),
-			key: () => "http.sslverify",
-		}),
 		"a replaced trust store": async () => {
 			const target = await namedHost();
 			git("config", "http.sslCAInfo", otherCert.caFile);
 			git("config", "http.curloptResolve", target.resolve);
-			return { target, key: () => "http.sslcainfo" };
+			return target;
 		},
 	};
 	const cases = (Object.keys(repoConfigs) as (keyof typeof repoConfigs)[]).flatMap((label) =>
 		names.map((operation) => ({ label, operation })),
 	);
 
-	it.each(cases)("$operation sends the token nowhere else and says which setting was not used: $label", async ({ label, operation }) => {
-		const { target, key } = await repoConfigs[label]();
+	it.each(cases)("$operation sends the token nowhere else and says the host's certificate isn't trusted: $label", async ({ label, operation }) => {
+		const target = await repoConfigs[label]();
 		const error = await failure(operation, target);
 		expect(received).toEqual([]);
-		expect(error).toEqual({ type: GitActionError, message: notTrusted(target.url, key(target.url)) });
+		expect(error).toEqual({ type: GitActionError, message: UNTRUSTED });
 	});
 
 	const personalChoices = {
@@ -779,7 +766,7 @@ describe("a repo's own config can't redirect or read a token call", () => {
 	} as const;
 
 	it.each(Object.keys(unusedSettings) as (keyof typeof unusedSettings)[])(
-		"says the repo's own trust setting was not used: %s",
+		"doesn't take trust from the repo's own config: %s",
 		async (name) => {
 			const { operation, set, scoped } = unusedSettings[name];
 			const host = await untrustedHost();
@@ -787,7 +774,7 @@ describe("a repo's own config can't redirect or read a token call", () => {
 			git("config", `${section}.${set}`, set === "sslCAInfo" ? host.caFile : "false");
 			expect(await failure(operation, host)).toEqual({
 				type: GitActionError,
-				message: notTrusted(host.url, `${section}.${set.toLowerCase()}`),
+				message: UNTRUSTED,
 			});
 		},
 	);
@@ -797,7 +784,7 @@ describe("a repo's own config can't redirect or read a token call", () => {
 		git("config", "http.sslCAInfo", host.caFile);
 		expect(await failure("push", host)).toEqual({
 			type: GitActionError,
-			message: notTrusted(host.url, "http.sslcainfo"),
+			message: UNTRUSTED,
 		});
 		git("config", "--unset", "http.sslCAInfo");
 		git("config", "--global", "http.sslCAInfo", host.caFile);
@@ -805,9 +792,9 @@ describe("a repo's own config can't redirect or read a token call", () => {
 		expect(remoteTip(host.bare, "feat")).toBe(git("rev-parse", "HEAD"));
 	});
 
-	it.each(names)("keeps the ordinary %s message for an untrusted host when the repo has no trust setting", async (operation) => {
+	it.each(names)("says on %s that the host's certificate isn't trusted when the repo has no trust setting", async (operation) => {
 		const host = await untrustedHost();
-		expect(await failure(operation, host)).toEqual({ type: GitActionError, message: failures[operation] });
+		expect(await failure(operation, host)).toEqual({ type: GitActionError, message: UNTRUSTED });
 	});
 
 	it("pushes to a plain-http host without taking the repo's own routing", async () => {

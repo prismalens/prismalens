@@ -55,20 +55,6 @@ const REPO_ROUTE = new Set([
 	"proxysslkey",
 ]);
 
-/** How git and its TLS backends say the host's certificate is not trusted. */
-const CERTIFICATE_REFUSED =
-	/^fatal: unable to access '[^'\n]*': .*(?:certificate|CERT_|SEC_E_|CRYPT_E_)/im;
-
-/** The host's certificate was refused, and the repo's own `setting`, left out of token calls, may be why. */
-export class RepoTlsUnused extends GitSpawnError {
-	constructor(
-		cause: GitSpawnError,
-		readonly setting: string,
-	) {
-		super(cause.message, cause.exitCode, cause.stderr, cause.timedOut);
-	}
-}
-
 const quoted = (value: string) =>
 	`"${value.replace(/[\\"]/g, "\\$&").replaceAll("\n", "\\n")}"`;
 
@@ -88,11 +74,10 @@ function carriedConfig(
 	entries: string,
 	url: string,
 	personal: boolean,
-): { text: string; route: string; unusedTls?: string } {
+): { text: string; route: string } {
 	const fields = entries.split("\0");
 	let text = "";
 	let route = "";
-	let unusedTls: string | undefined;
 	let filter: string | undefined;
 	let promisor = false;
 	for (let i = 0; i + 1 < fields.length; i += 2) {
@@ -107,7 +92,6 @@ function carriedConfig(
 				if (!personal) continue;
 				if (REPO_HTTP.has(name)) text += section(key, value);
 				else if (REPO_ROUTE.has(name)) route += section(key, value);
-				else if (/^(?:ssl|schannel)/.test(name)) unusedTls ??= key;
 			}
 			// The user's own config is read again by git, and a header listed twice is sent twice.
 			else if (name !== "extraheader") text += section(key, value);
@@ -116,7 +100,7 @@ function carriedConfig(
 	}
 	if (promisor)
 		text += `[extensions]\n\tpartialClone = origin\n[remote "origin"]\n\tpromisor = true\n\turl = ${quoted(url)}\n${filter ? `\tpartialCloneFilter = ${quoted(filter)}\n` : ""}`;
-	return { text, route, unusedTls };
+	return { text, route };
 }
 
 /** Whether git, as the user set it up, checks who answers at `url`. */
@@ -197,17 +181,7 @@ export async function withStandInRepo<T>(
 		);
 		if (carried.route && (await checksTls(url, standIn)))
 			await appendFile(join(dir, "config"), carried.route);
-		try {
-			return await use(standIn);
-		} catch (e) {
-			if (
-				carried.unusedTls &&
-				e instanceof GitSpawnError &&
-				CERTIFICATE_REFUSED.test(e.stderr)
-			)
-				throw new RepoTlsUnused(e, carried.unusedTls);
-			throw e;
-		}
+		return await use(standIn);
 	} finally {
 		await rm(dir, { recursive: true, force: true }).catch(() => {});
 	}

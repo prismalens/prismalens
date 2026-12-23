@@ -6,6 +6,7 @@ import {
 	GitFailure,
 	diagnoseGitFailure,
 	formatDay,
+	gitCertificateRefused,
 	scrubGitStderr,
 } from "./git-failure.js";
 
@@ -518,5 +519,36 @@ describe("git-failure", () => {
 			expect(res.code).toBe("other");
 			expect(res.message).toBe("git could not read acme/repo on example.com.");
 		});
+	});
+});
+
+describe("gitCertificateRefused", () => {
+	const access = (reason: string) =>
+		`fatal: unable to access 'https://git.example.com/acme/app.git/': ${reason}\n`;
+
+	it.each([
+		"SSL certificate problem: self-signed certificate",
+		"SSL: no alternative certificate subject name matches target hostname 'git.example.com'",
+		"server certificate verification failed. CAfile: none CRLfile: none",
+		"schannel: SEC_E_UNTRUSTED_ROOT (0x80090325) - The certificate chain was issued by an authority that is not trusted.",
+		"schannel: CertGetCertificateChain trust error CERT_TRUST_IS_UNTRUSTED_ROOT",
+	])("is true when git says: %s", (reason) => {
+		expect(gitCertificateRefused(access(reason))).toBe(true);
+	});
+
+	it.each([
+		"Could not resolve host: git.example.com",
+		"The requested URL returned error: 403",
+		"could not load PEM client certificate from client.pem, no password set?",
+	])("is false when git says: %s", (reason) => {
+		expect(gitCertificateRefused(access(reason))).toBe(false);
+	});
+
+	it("is false when only a branch name speaks of a certificate", () => {
+		expect(
+			gitCertificateRefused(
+				" ! [rejected]  abc -> fix/SEC_E_UNTRUSTED_ROOT (fetch first)\n",
+			),
+		).toBe(false);
 	});
 });
