@@ -1264,6 +1264,11 @@ export class DispatchService
 		});
 	}
 
+	/** Whether this thread opened from another's work and waits for its first message. */
+	async holdsThreadJob(id: string): Promise<boolean> {
+		return !!(await this.heldThread(id));
+	}
+
 	/** What {@link holdThreadJob} kept for a thread that has not started; its repositories stay as they were pinned. */
 	private async heldThread(id: string): Promise<ThreadRun | null> {
 		const job = await this.prisma.job.findUnique({

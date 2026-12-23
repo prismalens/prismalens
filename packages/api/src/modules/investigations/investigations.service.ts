@@ -58,23 +58,14 @@ export function isForeignKeyViolation(error: unknown): boolean {
 	);
 }
 
-/** A thread opened from another's work that no message has started yet. */
-export function isUnstarted(
-	inv: Pick<Investigation, "workspace" | "status" | "startedAt">,
-): boolean {
-	return !inv.workspace && !inv.startedAt && inv.status === "completed";
-}
-
 /**
  * Why a finished run cannot take a follow-up, or null when it can (#747): only
  * a run that kept no workspace. A session that cannot be loaded is handed off.
  */
 export function followUpBlockedReason(
-	inv: Pick<Investigation, "workspace" | "status" | "startedAt">,
+	inv: Pick<Investigation, "workspace">,
 ): string | null {
-	return inv.workspace || isUnstarted(inv)
-		? null
-		: "No workspace to continue in";
+	return inv.workspace ? null : "No workspace to continue in";
 }
 
 export type InvestigationWithRelations = Investigation;

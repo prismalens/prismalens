@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CanonicalEvent, ThreadFeed, ThreadRow } from "@prismalens/contracts";
-import { threadPath } from "@prismalens/contracts/thread-paths";
+import { THREAD_RECORDS_PATH, threadPath } from "@prismalens/contracts/thread-paths";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { installFakeAgent, setFakeCapability } from "../../../../scripts/fakes/fake-acp-agent.mjs";
 import type { CronService } from "../../src/modules/cron/cron.service.js";
@@ -373,6 +373,54 @@ describe("an idle continued thread", () => {
 		const from = await withSubagent({ state: "completed", result: true, source });
 		return { ...from, id: await idle(from.source.id) };
 	}
+
+	it("is the only workspace-less, never-started completed thread that takes a follow-up: one that just looks like it is refused", async () => {
+		const { id: copy } = await made();
+		// A thread with no run that never started, then marked completed by hand.
+		const other = await thread({ status: "pending", lastTurnOutcome: null });
+		expect((await pl.fetchAs("PATCH", `${threadPath(other.id)}/status`, { status: "completed" })).status).toBe(200);
+		for (const id of [copy, other.id])
+			expect(await row(id)).toMatchObject({ status: "completed", workspace: null, startedAt: null });
+		const resume = ({ resumable, resumeBlockedReason }: { resumable: boolean; resumeBlockedReason: string | null }) => ({
+			resumable,
+			resumeBlockedReason,
+		});
+		type Shown = Parameters<typeof resume>[0] & { id: string };
+		const one = async (id: string) => resume(await pl.api<Shown>(threadPath(id)));
+		const listed = async (id: string) => {
+			const found = (await pl.api<{ data: Shown[] }>(`${THREAD_RECORDS_PATH}?limit=100`)).data.find((t) => t.id === id);
+			return found && resume(found);
+		};
+		const takes = { resumable: true, resumeBlockedReason: null };
+		const refused = { resumable: false, resumeBlockedReason: "No workspace to continue in" };
+
+		expect(await one(copy)).toEqual(takes);
+		expect(await listed(copy)).toEqual(takes);
+
+		// Soft, so one run reports every surface that lets the look-alike through.
+		expect.soft(await one(other.id)).toEqual(refused);
+		expect.soft(await listed(other.id)).toEqual(refused);
+
+		const refusal = async (res: Response) => ({
+			status: res.status,
+			message: ((await res.json()) as { message?: string }).message,
+		});
+		const conflict = { status: 409, message: "No workspace to continue in" };
+		const stored = async () => ({
+			status: (await row(other.id)).status,
+			jobs: await (await db()).job.count({ where: { investigationId: other.id } }),
+			events: (await eventsOf(other.id)).length,
+		});
+		const before = await stored();
+
+		expect.soft(await refusal(await pl.fetchAs("GET", `${threadPath(other.id)}/handoff`, undefined))).toEqual(conflict);
+		expect.soft(await refusal(await post(other.id, `Carry on PL-OTHER-${randomUUID()}`))).toEqual(conflict);
+		await pl.tick();
+		expect.soft(await stored()).toEqual(before);
+		expect(before).toEqual({ status: "completed", jobs: 0, events: 0 });
+		// Lets a turn that did start finish before the next test clears the database.
+		await ended(other.id);
+	});
 
 	it("lists as active and seen, neither working nor waiting for you", async () => {
 		const { id } = await made();
