@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import {
 	Injectable,
 	type OnApplicationBootstrap,
@@ -17,10 +15,11 @@ import {
 	REWIND_BLOCK_WORDS,
 	type RewindBlock,
 	type RewindPreview,
-	RunWorkspaceSchema,
 	STOP_REASONS,
 	SUBAGENT_STATES,
 	type SubagentState,
+	type SubagentSummary,
+	type SubagentsPage,
 	startedByLine,
 	stopReasonOf,
 	THREAD_MESSAGE_CHARS,
@@ -34,6 +33,7 @@ import {
 import type {
 	Investigation,
 	Prisma,
+	SubagentSession,
 	ThreadMessage as ThreadMessageRow,
 } from "@prismalens/database";
 import {
@@ -51,9 +51,11 @@ import {
 	InvestigationsService,
 	isForeignKeyViolation,
 } from "../investigations/investigations.service.js";
+import { committedHeads } from "../threads/committed-heads.js";
 import { RewindService } from "../threads/rewind.service.js";
 import { isSettled } from "../threads/settled.js";
 import { fixOf, startedVia } from "../threads/started-via.js";
+import { isGrouped, ROOTS_PROJECT } from "../threads/thread-roots.js";
 import { ThreadStatusService } from "../threads/thread-status.service.js";
 import { actionReason, ThreadsService } from "../threads/threads.service.js";
 import { InboxService } from "../wakes/inbox.service.js";
@@ -73,7 +75,6 @@ import { NOT_AGENT_STARTED, threadLink, treeMessageText } from "./tree-text.js";
 
 export { threadLink };
 
-const git = promisify(execFile);
 const logger = new Logger({ context: "ThreadTree" });
 
 /** How often queued messages and approved actions are looked at. */
@@ -133,7 +134,6 @@ type Row = Pick<
 	| "rootId"
 	| "depth"
 	| "status"
-	| "incidentId"
 	| "scheduleId"
 	| "createdAt"
 	| "startedAt"
@@ -158,7 +158,6 @@ const ROW = {
 	rootId: true,
 	depth: true,
 	status: true,
-	incidentId: true,
 	scheduleId: true,
 	createdAt: true,
 	startedAt: true,
@@ -176,6 +175,13 @@ const ROW = {
 } as const;
 
 const LIVE = [...LIVE_WORKFLOW_STATUSES];
+/** The newest sub-agents a thread's links carry; running ones come on top. */
+const SUBAGENTS_LISTED = 200;
+/** The id settles rows that started in the same millisecond, so a page never skips or repeats one. */
+const SUBAGENTS_NEWEST = [
+	{ startedAt: "desc" },
+	{ id: "desc" },
+] satisfies Prisma.SubagentSessionOrderByWithRelationInput[];
 
 const AGENT_ROLE = {
 	OR: [{ role: null }, { role: { notIn: NOT_AGENT_STARTED } }],
@@ -237,7 +243,6 @@ function rewindBlockFailure(block: RewindBlock | null): Failure | null {
 		"not-yours": "Pick a message the user sent; pass a larger `back`.",
 		running: "Stop it first with pl_thread_cancel.",
 		queued: "Wait until its queued messages are sent, then call again.",
-		"before-report": "Start a fork with pl_thread_start instead.",
 	};
 	return fail("invalid_input", REWIND_BLOCK_WORDS[block], next[block]);
 }
@@ -599,13 +604,7 @@ export class ThreadTreeService
 			orderBy: { createdAt: "asc" },
 			select: ROW,
 		});
-		const subagents = await this.prisma.subagentSession.findMany({
-			where: { investigationId: id },
-			orderBy: { startedAt: "asc" },
-			take: 200,
-		});
-		// A turn that ended took its sub-agents with it (#1176 D16).
-		const ended = !(LIVE as string[]).includes(row.status);
+		const subagents = await this.subagentLinks(row);
 		const chainId = this.chainOf(row);
 		const allowance = await this.prisma.treeAllowance.findUnique({
 			where: { rootId: chainId },
@@ -642,19 +641,7 @@ export class ThreadTreeService
 					};
 				}),
 			),
-			subagents: subagents.map((a) => ({
-				sessionId: a.sessionId.slice(0, 200),
-				parentSessionId: a.parentSessionId?.slice(0, 200) ?? null,
-				title: a.title.slice(0, 200),
-				state:
-					ended && a.state === "running"
-						? "cancelled"
-						: (SUBAGENT_STATES as readonly string[]).includes(a.state)
-							? (a.state as SubagentState)
-							: "running",
-				startedAt: a.startedAt.toISOString(),
-				endedAt: a.endedAt?.toISOString() ?? null,
-			})),
+			...subagents,
 			allowance: allowance
 				? { grantedAt: allowance.grantedAt.toISOString() }
 				: null,
@@ -667,6 +654,121 @@ export class ThreadTreeService
 				pairPerDay: s.pairPerDay,
 			},
 		};
+	}
+
+	/** The newest sub-agents, plus every running one with the ancestors it sits under. */
+	private async subagentLinks(row: Row) {
+		const where = { investigationId: row.id };
+		const live = (LIVE as string[]).includes(row.status);
+		const [newest, running, subagentsTotal, subagentsDirect] =
+			await Promise.all([
+				this.prisma.subagentSession.findMany({
+					where,
+					orderBy: SUBAGENTS_NEWEST,
+					take: SUBAGENTS_LISTED,
+				}),
+				live
+					? this.prisma.subagentSession.findMany({
+							where: { ...where, state: "running" },
+						})
+					: [],
+				this.prisma.subagentSession.count({ where }),
+				this.prisma.subagentSession.count({
+					where: { ...where, parentSessionId: null },
+				}),
+			]);
+		const kept = new Map([...newest, ...running].map((a) => [a.sessionId, a]));
+		const walked = new Set<string>();
+		let level = running;
+		while (level.length) {
+			const up = level.flatMap((a) =>
+				a.parentSessionId && !walked.has(a.parentSessionId)
+					? [a.parentSessionId]
+					: [],
+			);
+			for (const p of up) walked.add(p);
+			const missing = [...new Set(up)].filter((p) => !kept.has(p));
+			const found = missing.length
+				? await this.prisma.subagentSession.findMany({
+						where: { ...where, sessionId: { in: missing } },
+					})
+				: [];
+			for (const a of found) kept.set(a.sessionId, a);
+			level = [...new Set(up)].flatMap((p) => kept.get(p) ?? []);
+		}
+		const rows = [...kept.values()].sort(
+			(a, b) =>
+				a.startedAt.getTime() - b.startedAt.getTime() || (a.id < b.id ? -1 : 1),
+		);
+		return {
+			subagents: await this.subagentRows(row, rows),
+			subagentsTotal,
+			subagentsDirect,
+		};
+	}
+
+	/** One level of a thread's sub-agents, newest first; null when the thread is gone. */
+	async subagents(
+		id: string,
+		page: { parent?: string; before?: string; limit: number },
+	): Promise<SubagentsPage | null> {
+		const row = await this.row(id);
+		if (!row) return null;
+		const where = { investigationId: id, parentSessionId: page.parent ?? null };
+		const [found, total] = await Promise.all([
+			this.prisma.subagentSession.findMany({
+				where,
+				orderBy: SUBAGENTS_NEWEST,
+				take: page.limit + 1,
+				...(page.before
+					? {
+							cursor: {
+								investigationId_sessionId: {
+									investigationId: id,
+									sessionId: page.before,
+								},
+							},
+							skip: 1,
+						}
+					: {}),
+			}),
+			this.prisma.subagentSession.count({ where }),
+		]);
+		const rows = found.slice(0, page.limit);
+		return {
+			subagents: await this.subagentRows(row, rows),
+			total,
+			next:
+				found.length > rows.length ? (rows.at(-1)?.sessionId ?? null) : null,
+		};
+	}
+
+	private async subagentRows(
+		thread: Row,
+		rows: SubagentSession[],
+	): Promise<SubagentSummary[]> {
+		// A turn that ended took its sub-agents with it (#1176 D16).
+		const ended = !(LIVE as string[]).includes(thread.status);
+		const counts = await this.prisma.subagentSession.groupBy({
+			by: ["parentSessionId"],
+			where: { investigationId: thread.id, parentSessionId: { not: null } },
+			_count: true,
+		});
+		const children = new Map(counts.map((c) => [c.parentSessionId, c._count]));
+		return rows.map((a) => ({
+			sessionId: a.sessionId,
+			parentSessionId: a.parentSessionId,
+			title: a.title.slice(0, 200),
+			state:
+				ended && a.state === "running"
+					? "cancelled"
+					: (SUBAGENT_STATES as readonly string[]).includes(a.state)
+						? (a.state as SubagentState)
+						: "running",
+			startedAt: a.startedAt.toISOString(),
+			endedAt: a.endedAt?.toISOString() ?? null,
+			children: children.get(a.sessionId) ?? 0,
+		}));
 	}
 
 	/** Resolves `to` from an agent: a link, an id, or `starter`. */
@@ -700,9 +802,9 @@ export class ThreadTreeService
 		// A plain folder has no commits to branch from, so a new thread would share this thread's folder.
 		const project = await this.prisma.investigation.findUnique({
 			where: { id: callerId },
-			select: { repository: { select: { plain: true } } },
+			select: { repository: { select: ROOTS_PROJECT } },
 		});
-		if (project?.repository?.plain)
+		if (project?.repository?.plain && !isGrouped(project.repository))
 			return fail(
 				"invalid_input",
 				"This project is a plain folder with no git, so a new thread would work in the same folder as this one.",
@@ -761,27 +863,22 @@ export class ThreadTreeService
 		);
 	}
 
-	/** The new thread's subject: the starter's project or service; an incident's gets its service. */
+	/** The new thread's subject: the starter's project or service. */
 	private async subjectFor(callerId: string) {
 		const row = await this.prisma.investigation.findUniqueOrThrow({
 			where: { id: callerId },
 			select: {
 				repositoryId: true,
-				serviceId: true,
 				accessLevel: true,
 				harness: true,
 				model: true,
 				effort: true,
 				workspace: true,
-				incident: { select: { serviceId: true } },
 			},
 		});
-		const serviceId = row.incident ? row.incident.serviceId : row.serviceId;
 		const subject = row.repositoryId
 			? { kind: "project" as const, repositoryId: row.repositoryId }
-			: serviceId
-				? { kind: "service" as const, serviceId }
-				: { kind: "none" as const };
+			: { kind: "none" as const };
 		return { row, subject };
 	}
 
@@ -793,25 +890,7 @@ export class ThreadTreeService
 	): Promise<Map<string, string> | string | undefined> {
 		if (kind === "same_project_fresh") return undefined;
 		if (kind === "new_from_ref") return ref;
-		const ws = workspace
-			? RunWorkspaceSchema.safeParse(JSON.parse(workspace))
-			: null;
-		if (!ws?.success) return undefined;
-		const pins = new Map<string, string>();
-		for (const repo of ws.data.repos) {
-			let head = repo.head;
-			// A folder's worktree shares its objects, so a commit the starter made is reachable.
-			if (repo.sourceKind === "folder")
-				head =
-					(
-						await git("git", ["-C", repo.dir, "rev-parse", "HEAD"], {
-							windowsHide: true,
-							timeout: 5_000,
-						}).catch(() => ({ stdout: head }))
-					).stdout.trim() || head;
-			pins.set(repo.url, head);
-		}
-		return pins;
+		return committedHeads(workspace);
 	}
 
 	private async startThread(
@@ -1417,8 +1496,14 @@ export class ThreadTreeService
 		for (const c of cancelled) await this.actions.cancelFor(c.id);
 	}
 
-	async revokeAllowance(chainId: string): Promise<void> {
-		await this.prisma.treeAllowance.deleteMany({ where: { rootId: chainId } });
+	/** Ends the allowance of the chain this thread is in; false when the thread is gone. */
+	async revokeAllowance(id: string): Promise<boolean> {
+		const row = await this.row(id);
+		if (!row) return false;
+		await this.prisma.treeAllowance.deleteMany({
+			where: { rootId: this.chainOf(row) },
+		});
+		return true;
 	}
 
 	// ---------- pl_thread_cancel ----------
@@ -1473,13 +1558,13 @@ export class ThreadTreeService
 			row.status === "pending" &&
 			(await this.dispatch.cancelPendingJob(id))
 		) {
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 			return;
 		}
 		await this.investigations.markStopRequested(id);
 		if ((await this.dispatch.requestCancel(id)) === 0) {
 			await this.dispatch.cancelOrphanedRun(id);
-			await this.investigations.cancelPending(id, row.incidentId, why);
+			await this.investigations.cancelPending(id);
 		}
 	}
 }

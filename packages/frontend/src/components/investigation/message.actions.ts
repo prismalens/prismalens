@@ -24,8 +24,7 @@ import { copyPending } from "@/lib/clipboard";
 const markdown = () => import("@/lib/markdown");
 
 /** What the message menu can tell about Edit before the server's preview (#1193). */
-type EditState =
-	"editable" | "editRunning" | "editQueued" | "editReport" | "editViewOnly";
+type EditState = "editable" | "editRunning" | "editQueued" | "editViewOnly";
 type MessageState = "forkable" | "quotable" | "received" | EditState;
 
 /** A user's sent message: Edit opens it in place, or why it can't now. */
@@ -124,9 +123,7 @@ export const messageEdit = defineAction({
 				? REWIND_BLOCK_WORDS.running
 				: f.is?.editQueued
 					? REWIND_BLOCK_WORDS.queued
-					: f.is?.editReport
-						? REWIND_BLOCK_WORDS["before-report"]
-						: false,
+					: false,
 	run: (c) => c.edit?.run(),
 });
 
@@ -174,7 +171,6 @@ export function messageCtx(
 					editable: !!edit,
 					editRunning: b === "running",
 					editQueued: b === "queued",
-					editReport: b === "before-report",
 					editViewOnly: b === "view-only",
 				};
 			},

@@ -37,6 +37,7 @@ import {
 	SAFE_ENV_ALLOWLIST,
 	writeLaunchFiles,
 } from "./launch.js";
+import { opencodeSessionRules } from "./registry/opencode.js";
 
 const POLICY: LaunchPolicy = {
 	userSetup: "inherit",
@@ -444,7 +445,7 @@ describe('github: "exclude" on a case-insensitive environment (#1020, CP4 OBJ-01
 });
 
 describe("launch files", () => {
-	it("puts OpenCode's config inline with the level's overlay, and leaves the user's OPENCODE_CONFIG_DIR alone", () => {
+	it("starts OpenCode's own server on loopback with the level's session rules, and leaves the user's OPENCODE_CONFIG_DIR alone", () => {
 		const runDir = mkdtempSync(join(tmpdir(), "ah-launch-"));
 		dirs.push(runDir);
 		const p = planLaunch({
@@ -455,14 +456,22 @@ describe("launch files", () => {
 			cwd: "/w",
 			runDir,
 			hostEnv: { ...HOST, OPENCODE_CONFIG_DIR: "/home/u/my-opencode" },
+			permissionServer: { port: 41234, password: "pw-1" },
 		});
 		writeLaunchFiles(p);
 		expect(existsSync(join(runDir, "config", "opencode.json"))).toBe(false);
 		const json = JSON.parse(p.env.OPENCODE_CONFIG_CONTENT as string);
 		expect(json.share).toBe("disabled");
-		expect(json.permission.edit).toEqual({ "*": "allow" });
+		expect(json.permission).toBeUndefined();
 		expect(p.env.OPENCODE_CONFIG_DIR).toBe("/home/u/my-opencode");
-		expect(p.args).toEqual(["acp"]);
+		expect(p.env.OPENCODE_SERVER_PASSWORD).toBe("pw-1");
+		expect(p.args).toEqual(["acp", "--hostname", "127.0.0.1", "--port", "41234"]);
+		expect(p.sessionRules).toEqual({
+			url: "http://127.0.0.1:41234",
+			username: "opencode",
+			password: "pw-1",
+			rules: opencodeSessionRules("auto-edits", {}),
+		});
 		expect(p.cwd).toBe("/w");
 		expect(p.level?.mode).toEqual({ id: "build", name: "Build" });
 	});
@@ -477,30 +486,12 @@ describe("launch files", () => {
 		});
 		const json = JSON.parse(p.env.OPENCODE_CONFIG_CONTENT as string);
 		expect(json.model).toBe("mine/m");
-		expect(json.agent.build.permission.bash["rm *"]).toBe("deny");
+		expect(json.permission).toEqual(user.permission);
+		expect(json.agent).toBeUndefined();
 		expect(json.share).toBe("disabled");
 		expect(() =>
 			plan({ agent: "opencode", launch: { command: "opencode" }, stored: { OPENCODE_CONFIG_CONTENT: "{ model: x" } }),
 		).toThrow(/OPENCODE_CONFIG_CONTENT/);
-	});
-
-	it("lists the user's inline deny rules after the level's catch-all at full-access", () => {
-		const user = { permission: { bash: { "rm *": "deny" } }, agent: { build: { permission: { bash: { "git push *": "deny" } } } } };
-		const p = plan({
-			agent: "opencode",
-			level: "full-access",
-			launch: { command: "opencode" },
-			stored: { OPENCODE_CONFIG_CONTENT: JSON.stringify(user) },
-		});
-		const json = JSON.parse(p.env.OPENCODE_CONFIG_CONTENT as string);
-		expect(Object.entries(json.agent.explore.permission.bash)).toEqual([
-			["*", "allow"],
-			["rm *", "deny"],
-		]);
-		expect(Object.entries(json.agent.build.permission.bash)).toEqual([
-			["rm *", "deny"],
-			["git push *", "deny"],
-		]);
 	});
 
 	function gatewayRunFile() {

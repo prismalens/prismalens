@@ -8,7 +8,6 @@ import { threadList } from "./thread-list";
 
 const row = (id: string, status: string, at: string, over = {}): ThreadUnit => ({
 	section: "active",
-	incident: null,
 	threads: [
 		{
 			id,

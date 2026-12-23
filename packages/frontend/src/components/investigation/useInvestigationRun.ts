@@ -34,11 +34,7 @@ import {
 	queuedMessages,
 } from "@/lib/investigation-events";
 import { deriveAsks } from "@/lib/run-asks";
-import {
-	overlayAsks,
-	overlayHypotheses,
-	queueEvents,
-} from "@/lib/thread-window/overlay";
+import { overlayAsks, queueEvents } from "@/lib/thread-window/overlay";
 import { useThreadWindow } from "@/lib/thread-window/use-thread-window";
 
 /** The API answered 409: the run ended before the message reached it. */
@@ -59,8 +55,7 @@ export function mergeRunEvents(
 	const seen = new Set<string>();
 	const out: CanonicalEvent[] = [];
 	for (const e of [...history, ...live]) {
-		const key =
-			e.kind === "report" ? `report:${e.seq}` : `${e.branchId}:${e.seq}`;
+		const key = `${e.branchId}:${e.seq}`;
 		if (seen.has(key)) continue;
 		seen.add(key);
 		out.push(e);
@@ -300,7 +295,7 @@ export function useInvestigationRun(
 
 	const { mutateAsync: messageSend } = message;
 	/**
-	 * Settles once the API answered: a 409 resolves (the text waits as undeliverable),
+	 * Settles once the API answered: true when it took the message, false on a 409 (the text waits as undeliverable);
 	 * any other failure rejects so the box keeps what was typed.
 	 */
 	const sendMessage = useCallback(
@@ -317,7 +312,7 @@ export function useInvestigationRun(
 				/** The envelope's quotes, references, draft and cold-dock choices (lib/composer-send.ts). */
 				fields?: MessageFields;
 			},
-		): Promise<void> => {
+		): Promise<boolean> => {
 			const places = opts?.fields?.attachmentsAt;
 			const attachments = (opts?.attachments ?? []).map((a, i) =>
 				places?.[i] === undefined ? a : { ...a, at: places[i] },
@@ -354,7 +349,7 @@ export function useInvestigationRun(
 						),
 					}));
 					setUndeliverable(text);
-					return;
+					return false;
 				}
 				setPending((p) => ({
 					runId: p.runId,
@@ -371,12 +366,13 @@ export function useInvestigationRun(
 					),
 				}));
 			// A follow-up reopened the run: refetch so it reads live and the stream connects.
-			if (result.state !== "resumed") return;
+			if (result.state !== "resumed") return true;
 			// A stop on the finished run must not read as a stop on its follow-up.
 			setStopRequestedFor(null);
 			setFollowUpFrom({ runId: id, seq: lastSeq });
 			queryClient.invalidateQueries({ queryKey: investigationKeys.detail(id) });
 			catchUp().catch(() => {});
+			return true;
 		},
 		[messageSend, id, queryClient, lastSeq, catchUp],
 	);
@@ -399,11 +395,6 @@ export function useInvestigationRun(
 				? overlayAsks(id, winState?.openAsks ?? [], [...winEvents, ...winDelta])
 				: null,
 		[windowed, id, winState, winEvents, winDelta],
-	);
-	const hypotheses = useMemo(
-		() =>
-			windowed ? overlayHypotheses(winState?.hypotheses ?? [], winDelta) : null,
-		[windowed, winState, winDelta],
 	);
 	const stepsBefore = windowed ? win.context.stepsBefore : 0;
 	const cwd = investigation?.workspace?.cwd;
@@ -439,9 +430,8 @@ export function useInvestigationRun(
 			: history.isError,
 		/** The windowed record (#1101 cat 12); null on pages that read it whole. */
 		window: windowed ? win : null,
-		/** Windowed: the open asks and hypotheses of the whole thread, not just the window. */
+		/** Windowed: the open asks of the whole thread, not just the window. */
 		openAsks,
-		hypotheses,
 		latestText,
 		lastEventAt,
 		state,

@@ -462,7 +462,7 @@ const json = (path, init) =>
 	}
 	const db = new DatabaseSync(join(workspaceDir, "data", "prismalens.db"), { readOnly: true });
 	try {
-		for (const table of ["events", "alerts", "incidents", "threads", "jobs", "change_events"]) {
+		for (const table of ["threads", "jobs"]) {
 			const { n } = db.prepare("SELECT count(*) AS n FROM " + table).get();
 			if (n !== 0) bad(table, "expected no admission, found " + n);
 			else ok(table + " empty after retired requests");

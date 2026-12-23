@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ActionButton } from "@/components/kit/ActionButton";
+import { Confirm } from "@/components/shared/Confirm";
 import { Ring } from "@/components/shared/Ring";
 import { SettingRow } from "@/components/shared/SettingRow";
 import { Button } from "@/components/ui/button";
@@ -297,24 +298,77 @@ export function UpdateAvailable({
 	const liveRuns = given ?? counted;
 	const queryClient = useQueryClient();
 	const [started, setStarted] = useState(false);
+	const [choosing, setChoosing] = useState(false);
 	const latest = about.update.latest;
+	const idleFor = about.update.install?.idleFor;
 	const install = useMutation({
 		...orpc.settings.update.install.mutationOptions(),
-		onSuccess: () => setStarted(true),
+		onSuccess: (next) => {
+			if (next.phase !== "idle") setStarted(true);
+		},
+		// About may be an hour old: a turn that started since makes the server refuse, so ask again.
+		onError: async (error) => {
+			if ((error as { code?: string }).code !== "CONFLICT") return;
+			await queryClient.refetchQueries({ queryKey: aboutKey() });
+			const fresh = queryClient.getQueryData<About>(aboutKey());
+			if ((fresh?.update.install?.liveTurns ?? 0) > 0) setChoosing(true);
+		},
 	});
+	// A held install starts on the server's tick, so watch it as closely as one started here,
+	// and keep watching after About stops showing the hold, until it's taken back.
+	const [watching, setWatching] = useState(false);
+	const held = !!latest && idleFor === latest;
+	useEffect(() => {
+		if (held) setWatching(true);
+	}, [held]);
+	const cancelHeld = useMutation({
+		...orpc.settings.update.cancelHeld.mutationOptions(),
+		onSuccess: async () => {
+			setWatching(false);
+			await queryClient.invalidateQueries({ queryKey: aboutKey() });
+		},
+	});
+	const tracking = started || watching || held;
 	const status = useQuery({
 		...orpc.settings.update.status.queryOptions(),
-		enabled: started,
+		enabled: tracking,
 		// The server goes away while it restarts; keep asking until it answers on the new version.
-		refetchInterval: started ? 1500 : false,
+		refetchInterval: tracking ? 1500 : false,
 		retry: true,
 	});
 	useEffect(() => {
-		if (started && status.data && latest && status.data.version === latest)
+		if (tracking && status.data && latest && status.data.version === latest)
 			if (status.data.phase === "idle" || status.data.phase === "done")
 				window.location.reload();
-	}, [started, status.data, latest]);
-	const phase = started ? (status.data?.phase ?? "restarting") : "idle";
+	}, [tracking, status.data, latest]);
+	const liveTurns = about.update.install?.liveTurns ?? 0;
+	// Turn hints don't refresh About, so the open choice asks for the count itself.
+	useEffect(() => {
+		if (!choosing) return;
+		const timer = setInterval(
+			() => void queryClient.refetchQueries({ queryKey: aboutKey() }),
+			2000,
+		);
+		return () => clearInterval(timer);
+	}, [choosing, queryClient]);
+	// The server can drop a hold on its own (another offer), and the status doesn't say so.
+	useEffect(() => {
+		if (!held) return;
+		const timer = setInterval(
+			() => void queryClient.refetchQueries({ queryKey: aboutKey() }),
+			5000,
+		);
+		return () => clearInterval(timer);
+	}, [held, queryClient]);
+	const installAs = async (whenBusy: "idle" | "stop") => {
+		if (!latest) return;
+		const next = await install.mutateAsync({ version: latest, whenBusy });
+		if (next.phase === "idle")
+			await queryClient.invalidateQueries({ queryKey: aboutKey() });
+	};
+	const phase = tracking
+		? (status.data?.phase ?? (started ? "restarting" : "idle"))
+		: "idle";
 	const working = WORKING.has(phase) || phase === "done";
 	const blocker = about.update.install?.blockedBy;
 	const installer = about.update.install && blocker !== "not_installer";
@@ -325,10 +379,14 @@ export function UpdateAvailable({
 			{installer ? (
 				<div className="flex flex-wrap items-center gap-3">
 					<Button
-						disabled={
-							!canInstall(about) || working || install.isPending || !latest
-						}
-						onClick={() => latest && install.mutate({ version: latest })}
+						disabled={!canInstall(about) || !latest}
+						// Focusable while it works, so focus can come back here from the choice.
+						aria-disabled={working || install.isPending || undefined}
+						onClick={() => {
+							if (working || install.isPending) return;
+							if (liveTurns > 0) setChoosing(true);
+							else if (latest) install.mutate({ version: latest });
+						}}
 						data-testid="about-install"
 					>
 						{working && <Ring className="size-4" />}
@@ -353,6 +411,38 @@ export function UpdateAvailable({
 								This copy follows stable
 							</span>
 						)}
+					{!working && idleFor === latest && (
+						<span
+							className="text-meta text-text-3"
+							data-testid="about-install-idle"
+						>
+							Installs when the running turns end
+						</span>
+					)}
+					{!working && held && (
+						<ActionButton
+							action="setting.cancelHeldUpdate"
+							ctx={{
+								link: "#about-install",
+								facts: {},
+								cancelHeld: () => cancelHeld.mutateAsync({}).catch(() => {}),
+							}}
+							size="sm"
+							variant="ghost"
+							data-testid="about-install-idle-cancel"
+						>
+							Cancel
+						</ActionButton>
+					)}
+					{cancelHeld.error && (
+						<span
+							className="text-meta text-text-3"
+							role="status"
+							data-testid="about-install-cancel-error"
+						>
+							{getErrorMessage(cancelHeld.error)}
+						</span>
+					)}
 					{status.data?.draining && (
 						<span
 							className="text-meta text-text-3"
@@ -365,6 +455,19 @@ export function UpdateAvailable({
 			) : (
 				<CommandLine command={about.upgradeCommand} />
 			)}
+			<Confirm
+				open={choosing}
+				onOpenChange={setChoosing}
+				title="Stop the running turns and install?"
+				description={`${liveTurns === 1 ? "1 turn is" : `${liveTurns} turns are`} running. Installing now stops them; each can continue once after the restart.`}
+				confirmLabel="Stop them and install"
+				onConfirm={() => installAs("stop")}
+				second={{
+					label: "Install when idle",
+					onConfirm: () => installAs("idle"),
+				}}
+				testId="about-install-choice"
+			/>
 			{(install.error || status.data?.error) && (
 				<p
 					className="text-meta text-danger"

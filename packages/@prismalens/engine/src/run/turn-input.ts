@@ -19,13 +19,9 @@ function base64Bytes(data: string): number {
 
 export function turnInputOf(
 	sent: readonly PromptPart[],
-	system: string | null,
 	hidden: readonly string[],
 ): TurnInputBody {
 	const parts: TurnInputPart[] = [
-		...(system
-			? [{ type: "system" as const, text: scrub(system, hidden) }]
-			: []),
 		...sent.map((p): TurnInputPart => {
 			if (p.type === "text")
 				return { type: "text", text: scrub(p.text, hidden) };

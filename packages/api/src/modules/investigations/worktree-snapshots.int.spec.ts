@@ -110,7 +110,6 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 			connectionId: null,
 			head,
 			branch: "main",
-			services: [],
 		};
 	});
 
@@ -153,6 +152,27 @@ describe("worktree-snapshots (#1101 category 16)", () => {
 		const { commit } = await nowSnapshot(store);
 		expect(await store.git(["cat-file", "blob", `${commit}:file.txt`])).toBe("hello world\n");
 		expect(await store.git(["cat-file", "blob", `${commit}:new.txt`])).toBe("after the interrupted capture\n");
+	});
+
+	it("a first snapshot re-adds only the files that differ from HEAD, not every tracked file", async () => {
+		for (let i = 0; i < 40; i++) writeFileSync(join(root, `f${i}.txt`), `${i}\n`);
+		git(["add", "-A"]);
+		git(["commit", "-q", "-m", "more"]);
+		writeFileSync(join(root, "f3.txt"), "edited\n");
+		writeFileSync(join(root, "new.txt"), "new\n");
+		const store = await openStore(runId, 0, repo, [loc]);
+		const real = store.git;
+		const added: string[][] = [];
+		store.git = (args, options) => {
+			if (args[0] === "add") added.push((options?.input ?? "").split("\0").filter(Boolean));
+			return real(args, options);
+		};
+		const { commit, head } = await takeSnapshot(store, {
+			ref: "refs/pl/turn/1/start",
+			signal: new AbortController().signal,
+		});
+		expect(added).toEqual([["f3.txt", "new.txt"]]);
+		expect(await changedPaths(store, head, commit)).toEqual(["f3.txt", "new.txt"]);
 	});
 
 	it("captures a same-size edit when Git's cached file stat still matches", async () => {

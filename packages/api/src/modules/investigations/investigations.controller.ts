@@ -14,7 +14,6 @@ import { OPERATE_SCOPE } from "@prismalens/auth";
 import { HARNESS_IDS, HARNESS_REGISTRY } from "@prismalens/config/harness";
 import type {
 	AnswerAskResult,
-	InvestigationReport,
 	LiveTurn,
 	RootCauseCategory,
 	RunChoice,
@@ -24,10 +23,8 @@ import type {
 import {
 	AccessLevelSchema,
 	ASK_REFUSAL,
-	continuableRun,
 	EMPTY_MESSAGE,
 	hasMessage,
-	InvestigationReportSchema,
 	investigationsContract,
 	placeAttachments,
 	RunEndReasonSchema,
@@ -104,7 +101,6 @@ import {
 	InvestigationsService,
 	type InvestigationWithRelations,
 } from "./investigations.service.js";
-import { reportFilename, reportToMarkdown } from "./report-markdown.js";
 import { threadSubject } from "./run-scope.js";
 import { readRunDiff, readRunTree } from "./run-views.js";
 import { ThreadSearchService } from "./thread-window/thread-search.service.js";
@@ -181,28 +177,10 @@ export class InvestigationsController {
 	// Named: the inferred router type is too long for declaration emit (TS7056).
 	investigations(): Router<typeof investigationsContract, ORPCGlobalContext> {
 		return {
-			// POST /thread-records - Create a new investigation
-			create: implement(investigationsContract.create).handler(
-				async ({ input, context }) => {
-					requireOperate(context.request);
-					try {
-						const { investigation } =
-							await this.investigationsService.startOrGet(input);
-						return this.serializeInvestigation(investigation);
-					} catch (error) {
-						if (error instanceof ResetInProgressError) {
-							throw new ORPCError("CONFLICT", { message: error.message });
-						}
-						throw error;
-					}
-				},
-			),
-
 			// GET /thread-records - List investigations with filtering
 			list: implement(investigationsContract.list).handler(
 				async ({ input }) => {
 					const { data, total } = await this.investigationsService.findAll({
-						incidentId: input.incidentId,
 						status: input.status,
 						limit: input.limit,
 						offset: input.offset,
@@ -460,7 +438,7 @@ export class InvestigationsController {
 							// A follow-up is put back, never cancelled as a first run (#804 OBJ-031).
 							const restoredFollowUp = await this.restoreStoppedFollowUp(
 								input.id,
-								"Stopped before the follow-up started. The report is unchanged.",
+								"Stopped before the follow-up started.",
 							);
 							if (restoredFollowUp) {
 								const restored = await this.investigationsService.findById(
@@ -470,7 +448,6 @@ export class InvestigationsController {
 							}
 							const cancelled = await this.investigationsService.cancelPending(
 								input.id,
-								investigation.incidentId,
 							);
 							// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
 							return this.serializeInvestigation(
@@ -505,8 +482,6 @@ export class InvestigationsController {
 						}
 						const cancelled = await this.investigationsService.cancelPending(
 							input.id,
-							investigation.incidentId,
-							"The investigation was cancelled; no run held it.",
 						);
 						// Refused: the row ended on its own meanwhile; say what it is now (#804 OBJ-025).
 						return this.serializeInvestigation(
@@ -587,9 +562,6 @@ export class InvestigationsController {
 							: undefined;
 					const seed = buildHandoff({
 						events: await this.investigationsService.allEvents(inv.id),
-						report:
-							(safeParseJsonObject(inv.report) as InvestigationReport | null) ??
-							null,
 						accessLevel: inheritedLevel(level),
 						from: own ? HARNESS_REGISTRY[own].label : null,
 						afterRestart,
@@ -831,10 +803,10 @@ export class InvestigationsController {
 					const withContext = messageContext ? [messageContext] : [];
 					// A thread never moves between the user's checkout and a worktree (#1024).
 					if (input.workIn) {
-						const borrowed = await this.dispatchService.recordedCheckout(
-							input.id,
-						);
-						if ((input.workIn === "checkout") !== !!borrowed)
+						const borrowed = (
+							await this.dispatchService.recordedCheckouts(input.id)
+						).length;
+						if ((input.workIn === "checkout") !== borrowed > 0)
 							throw new ORPCError("CONFLICT", {
 								message: borrowed
 									? "This thread works in your checkout. Start a new thread to work in a new worktree."
@@ -846,11 +818,7 @@ export class InvestigationsController {
 						if (reason) throw new ORPCError("CONFLICT", { message: reason });
 						const chosen = await this.followUpSession(investigation, input);
 						const model = await this.askedModel(investigation, input);
-						const kind =
-							input.kind ??
-							(this.resumeState(investigation).continuable
-								? "continue"
-								: "chat");
+						const kind = "chat" as const;
 						const resumed = await this.dispatchService
 							.resumeInvestigation(
 								input.id,
@@ -986,45 +954,6 @@ export class InvestigationsController {
 				},
 			),
 
-			// GET /threads/:id/report.md - Report as Markdown (#606)
-			exportMarkdown: implement(investigationsContract.exportMarkdown).handler(
-				async ({ input }) => {
-					const investigation = await this.investigationsService.findById(
-						input.id,
-					);
-					if (investigation && !investigation.incident)
-						throw new ORPCError("NOT_FOUND", {
-							message:
-								"This run has no incident yet; its report is on the schedule's page.",
-						});
-					// Validated, not cast: a persisted report that no longer matches
-					// the schema must read as "no report", not throw inside the
-					// renderer when it reaches hypotheses or coverage.
-					const parsed = InvestigationReportSchema.safeParse(
-						safeParseJsonObject(investigation?.report),
-					);
-					const report = parsed.success ? parsed.data : null;
-					if (!investigation?.incident || !report) {
-						throw new ORPCError("NOT_FOUND", {
-							message: `Investigation ${input.id} has no report`,
-						});
-					}
-					// That a report left the app, and by which route. No filename,
-					// no incident number, no content (#602).
-					await this.telemetry.capture("report_exported", {
-						target: "markdown",
-					});
-					return {
-						filename: reportFilename(investigation.incident.number),
-						markdown: reportToMarkdown({
-							incident: investigation.incident,
-							report,
-							completedAt: investigation.completedAt,
-						}),
-					};
-				},
-			),
-
 			// GET /threads/:id/blob - A file the run read, at its recorded commit
 			getBlob: implement(investigationsContract.getBlob).handler(
 				async ({ input }) => {
@@ -1121,48 +1050,6 @@ export class InvestigationsController {
 							input,
 							this.scopeContext(input.id, row, context.request),
 						),
-					);
-				},
-			),
-
-			// POST /threads/:id/result - Write result (Worker)
-			writeResult: implement(investigationsContract.writeResult).handler(
-				async ({ input, context }) => {
-					requireOwner(context.request);
-					const investigation = await this.investigationsService.findById(
-						input.id,
-					);
-					if (!investigation) {
-						throw new ORPCError("NOT_FOUND", {
-							message: `Thread ${input.id} not found`,
-						});
-					}
-					scheduledRunHostOnly(
-						investigation,
-						context?.request as Request | undefined,
-					);
-
-					// Map input to InternalInvestigationResultDto structure
-					// Note: The input is already validated by Zod schema in contract
-					const resultDto: InternalInvestigationResultDto = {
-						status: input.status as "completed" | "failed",
-						incidentId: investigation.incidentId,
-						summary: input.summary,
-						rootCause: input.rootCause,
-						rootCauseCategory: input.rootCauseCategory as
-							| DtoRootCauseCategory
-							| undefined,
-						report: input.report,
-						error: input.error,
-					};
-
-					const updated =
-						await this.investigationsService.writeResultWithRelations(
-							input.id,
-							resultDto,
-						);
-					return this.serializeInvestigationWithRelations(
-						updated || investigation,
 					);
 				},
 			),
@@ -1289,41 +1176,28 @@ export class InvestigationsController {
 		return {
 			resumable: reason === null,
 			resumeBlockedReason: reason,
-			continuable: continuableRun({
-				kind: investigation.kind,
-				status: investigation.status,
-				hasReport: investigation.report !== null,
-				sessionKept: reason === null,
-			}),
+			continuable: false,
 		};
 	}
 
 	private serializeInvestigation(investigation: Investigation) {
 		return {
 			id: investigation.id,
-			incidentId: investigation.incidentId,
-			serviceId: investigation.serviceId ?? null,
 			scheduleId: investigation.scheduleId ?? null,
 			repositoryId: investigation.repositoryId ?? null,
 			subject: threadSubject(investigation),
 			status: investigation.status as WorkflowStatus,
-			kind:
-				investigation.kind === "chat" ? ("chat" as const) : ("report" as const),
+			kind: "chat" as const,
 			agentMode: investigation.agentMode ?? null,
 			accessLevel:
 				AccessLevelSchema.safeParse(investigation.accessLevel).data ?? null,
 			title: investigation.title ?? null,
-			hasReport: investigation.report !== null,
 			startedAt: investigation.startedAt?.toISOString() ?? null,
 			completedAt: investigation.completedAt?.toISOString() ?? null,
 			summary: investigation.summary ?? null,
 			rootCause: investigation.rootCause ?? null,
 			rootCauseCategory:
 				(investigation.rootCauseCategory as RootCauseCategory | null) ?? null,
-			report:
-				(safeParseJsonObject(
-					investigation.report,
-				) as InvestigationReport | null) ?? null,
 			error: investigation.error ?? null,
 			harness: investigation.harness ?? null,
 			agentInstance: investigation.agentInstance ?? null,
@@ -1359,14 +1233,8 @@ export class InvestigationsController {
 				message: `Thread ${id} not found`,
 			});
 		}
-		// The report page polls this route, so the event is deduplicated per
-		// investigation rather than sent per request, and only once a report
-		// actually exists to look at.
-		if (investigation.report) {
-			await this.telemetry.captureReportViewed(investigation.id);
-		}
 		const base = this.serializeInvestigationWithRelations(investigation);
-		const agentMode = base.report?.fidelity?.mode ?? base.agentMode ?? null;
+		const agentMode = base.agentMode ?? null;
 		return {
 			...base,
 			session: await this.sessions.sessionOf(investigation),
@@ -1381,12 +1249,7 @@ export class InvestigationsController {
 	private serializeInvestigationWithRelations(
 		investigation: InvestigationWithRelations,
 	) {
-		const base = this.serializeInvestigation(investigation);
-
-		return {
-			...base,
-			incidentNumber: investigation.incident?.number ?? null,
-		};
+		return this.serializeInvestigation(investigation);
 	}
 }
 
@@ -1395,7 +1258,7 @@ export class InvestigationsController {
  * message it, rewrite its status or write its result; Stop stays open to every device (#979, #982).
  */
 /**
- * A run PrismaLens started (a schedule or an alert) waits on the host's answers only: a paired
+ * A run PrismaLens started (a schedule) waits on the host's answers only: a paired
  * device never approves what nobody on this machine asked for (#1020 R33).
  */
 function startedByPrismaLens(run: {

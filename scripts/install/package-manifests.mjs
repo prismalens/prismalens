@@ -13,14 +13,14 @@ import { parseArgs } from "node:util";
 
 const REPO = "prismalens/prismalens";
 const DESCRIPTION =
-	"Investigates a firing alert with your coding agent and returns ordered evidence";
+	"Runs your coding agents in threads, each in its own git worktree";
 const UNIX_TARGETS = ["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64"];
 const WINDOWS_TARGET = "win32-x64";
 /** build-desktop-app.yml's zips; each holds one folder, electron-builder's unpacked app. */
 export const MAC_APP_ZIP = "PrismaLens-macOS-ARM64-unsigned.zip";
 export const WINDOWS_APP_ZIP = "PrismaLens-Windows-X64-unsigned.zip";
 const APP_DESCRIPTION =
-	"Desktop app for PrismaLens: investigates a firing alert with your coding agent";
+	"Desktop app for PrismaLens: your coding agents in threads";
 const isNightly = (version) => version.includes("-nightly.");
 const cliName = (version) =>
 	isNightly(version) ? "prismalens-nightly" : "prismalens";

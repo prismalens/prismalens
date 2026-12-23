@@ -30,6 +30,11 @@ import {
 	resolveLauncher,
 	servicePath,
 	steps,
+	windowsPathProblem,
+	windowsProgram,
+	windowsServicePath,
+	windowsTaskName,
+	windowsUnit,
 } from "./service-unit.js";
 
 const plan = buildPlan({
@@ -409,5 +414,56 @@ describe("service log prelude (#1487)", () => {
 			start();
 			expect(existsSync(`${log}.1`)).toBe(false);
 		}, 30_000);
+	});
+});
+
+describe("the Windows service file", () => {
+	const base = {
+		argv1: "C:\\s\\current\\app\\dist\\bin\\prismalens.js",
+		execPath: "C:\\s\\node.exe",
+		installerBinDir: null,
+		exists: () => false,
+	};
+
+	it("stores a pl that survives an upgrade: the wrapper, npm's launcher with its Node, or Scoop's current", () => {
+		expect(windowsProgram({ ...base, channel: "installer", installerBinDir: "C:\\b" })).toEqual(["C:\\b\\pl.cmd"]);
+		expect(
+			windowsProgram({ ...base, channel: "npm", npmLauncher: "C:\\g\\pl.js", npmLauncherNode: "C:\\n\\node.exe" }),
+		).toEqual(["C:\\n\\node.exe", "C:\\g\\pl.js"]);
+		const shim = "C:\\s\\current\\bin\\pl.cmd";
+		expect(windowsProgram({ ...base, channel: "scoop", exists: (p) => p === shim })).toEqual([shim]);
+		expect(windowsProgram({ ...base, channel: "scoop" })).toEqual([base.execPath, base.argv1]);
+	});
+
+	it("keeps absolute PATH folders once and adds Node's and System32", () => {
+		expect(windowsServicePath("C:\\a;.\\bin;;C:\\a", "C:\\n\\node.exe", { SystemRoot: "C:\\W" })).toBe(
+			"C:\\a;C:\\n;C:\\W\\System32",
+		);
+	});
+
+	it("names the task after the account, without characters a task name can't hold", () => {
+		expect(windowsTaskName({ USERDOMAIN: "PC", USERNAME: "me:x" })).toBe("PrismaLens-PC-me_x");
+	});
+
+	it("refuses a % that cmd.exe would expand, and only there", () => {
+		expect(windowsPathProblem(["C:\\b\\pl.cmd"], "C:\\100%")).toContain("C:\\100%");
+		expect(windowsPathProblem(["C:\\n\\node.exe", "C:\\g\\pl.js"], "C:\\100%")).toBeNull();
+		expect(windowsPathProblem(["C:\\b\\pl.cmd"], "C:\\ok")).toBeNull();
+	});
+
+	it("carries pl up's flags and environment, and logs in the workspace", () => {
+		const workspace = "C:\\w s";
+		const lan = buildPlan({ launcher: "C:\\b\\pl.cmd", workspace, port: 3170, path: "C:\\a", lan: true });
+		expect(windowsUnit(lan, { task: "T", token: "k", program: ["C:\\b\\pl.cmd"], workspace, port: 3170 })).toEqual({
+			manager: "schtasks",
+			task: "T",
+			token: "k",
+			program: ["C:\\b\\pl.cmd"],
+			workspace,
+			port: 3170,
+			args: ["up", "--no-open", "--lan"],
+			env: { PATH: "C:\\a", PRISMALENS_HOME: workspace, PRISMALENS_PORT: "3170", PRISMALENS_SERVICE: "1" },
+			logPath: "C:\\w s\\logs\\service.log",
+		});
 	});
 });

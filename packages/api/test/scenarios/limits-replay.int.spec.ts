@@ -118,8 +118,7 @@ describe("the reference schedule set over 13 days (#1334 L10)", () => {
 		git("remote", "add", "origin", "https://github.com/acme/shop.git");
 		git("add", ".");
 		git("commit", "-q", "-m", "init");
-		const service = await pl.api<{ id: string }>("/services", { method: "POST", body: { name: "shop" } });
-		await pl.api("/repositories/source", { method: "POST", body: { serviceId: service.id, source: repo } });
+		await pl.api("/repositories/source", { method: "POST", body: { source: repo } });
 
 		await replay.begin();
 		const { investigationId: id } = await pl.api<{ investigationId: string }>("/threads", {

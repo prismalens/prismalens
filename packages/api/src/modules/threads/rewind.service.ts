@@ -8,7 +8,6 @@ import {
 	type CanonicalEvent,
 	CanonicalEventSchema,
 	CONVERSATION_BRANCHES,
-	INVESTIGATION_REPORT_BRANCH,
 	InvestigationJobDataSchema,
 	type JobMessageContext,
 	type KeepWhy,
@@ -97,7 +96,6 @@ type Thread = {
 	status: string;
 	harness: string | null;
 	workspace: string | null;
-	incidentId: string | null;
 	acpSessionId: string | null;
 	agentSessions: string | null;
 };
@@ -150,7 +148,6 @@ export class RewindService {
 				status: true,
 				harness: true,
 				workspace: true,
-				incidentId: true,
 				acpSessionId: true,
 				agentSessions: true,
 			},
@@ -235,8 +232,6 @@ export class RewindService {
 			return "not-yours";
 		if (await this.running(t)) return "running";
 		if (queuedOf(rows).length) return "queued";
-		const report = rows.find((r) => r.branchId === INVESTIGATION_REPORT_BRANCH);
-		if (report && report.ordinal > m.ordinal) return "before-report";
 		return null;
 	}
 
@@ -464,26 +459,7 @@ export class RewindService {
 		const ws = look.ws;
 		const ctx = this.ctx(t, canWrite);
 		const done: Extract<RepoOpResult, { state: "done" }>[] = [];
-		/** Sets each completed repo back; false when one could not be, so its op stays unsettled. */
-		const compensate = async (): Promise<boolean> => {
-			let all = true;
-			for (const d of done) {
-				if (!ws) break;
-				const back = await undoRewindFiles(ws, d.repo, ctx, {
-					op: randomUUID(),
-					of: d.op,
-					rewindId,
-					afterSeq: Number.POSITIVE_INFINITY,
-				}).catch(() => null);
-				if (back?.state !== "done") {
-					all = false;
-					continue;
-				}
-				await markOp(ws, d.repo, ctx, d.op, "dropped").catch(() => {});
-				await markOp(ws, d.repo, ctx, back.op, "dropped").catch(() => {});
-			}
-			return all;
-		};
+		const compensate = () => this.setBack(ws, ctx, rewindId, done);
 		const interrupted = async () => {
 			await this.markInterrupted(t.id);
 			return refused("interrupted");
@@ -859,21 +835,7 @@ export class RewindService {
 		const ws = this.ws(t);
 		const ctx = this.ctx(t, canWrite);
 		const done: Extract<RepoOpResult, { state: "done" }>[] = [];
-		/** Puts each repo this Undo wrote back to its backup through Restore's writer; false when one could not be. */
-		const compensate = async (): Promise<boolean> => {
-			let all = true;
-			for (const d of done) {
-				if (!ws) break;
-				const back = await this.restoreBackup(ws, d.repo, ctx, d.op);
-				if (!back) {
-					all = false;
-					continue;
-				}
-				await markOp(ws, d.repo, ctx, d.op, "dropped").catch(() => {});
-				await markOp(ws, d.repo, ctx, back, "dropped").catch(() => {});
-			}
-			return all;
-		};
+		const compensate = () => this.setBack(ws, ctx, rewindId, done);
 		// What compensation could not set back stays for Restore: marked now, never dropped.
 		const interrupted = async () => {
 			await this.markInterrupted(id);
@@ -1004,33 +966,38 @@ export class RewindService {
 		});
 	}
 
-	/** Restores `of`'s backup for the paths still at its target; the new op's id, or null when it could not. */
-	private async restoreBackup(
-		ws: RunWorkspace,
-		repo: string,
+	/**
+	 * Puts each repo an unrecorded rewind or Undo wrote back to how it was, files it re-created
+	 * included; a path saved since is left alone. False when one could not be: its operation
+	 * then stays unsettled, for Restore.
+	 */
+	private async setBack(
+		ws: RunWorkspace | null,
 		ctx: ScopeContext,
-		of: string,
-	): Promise<string | null> {
-		const op = randomUUID();
-		try {
-			const plan = await previewRestoreFiles(ws, repo, ctx, of);
-			if (typeof plan === "string") return null;
-			// Created and damaged paths are the user's since the backup: never ticked here.
-			const r = await restoreFiles(ws, repo, ctx, {
-				op,
-				of,
-				expect: { head: plan.head, tree: plan.tree },
-				include: new Set(),
+		rewindId: string,
+		done: readonly { repo: string; op: string }[],
+	): Promise<boolean> {
+		let all = true;
+		for (const d of ws ? done : []) {
+			const back = await undoRewindFiles(ws as RunWorkspace, d.repo, ctx, {
+				op: randomUUID(),
+				of: d.op,
+				rewindId,
+				afterSeq: Number.POSITIVE_INFINITY,
+			}).catch((e: unknown) => {
+				logger.warn(`Setting back ${d.repo} failed: ${(e as Error).message}`);
+				return null;
 			});
-			if (r.state === "done") return op;
-			await markOp(ws, repo, ctx, op, "dropped").catch(() => {});
-			return null;
-		} catch (e) {
-			logger.warn(
-				`Setting back ${repo} after a failed Undo failed: ${(e as Error).message}`,
-			);
-			return null;
+			if (back?.state !== "done") {
+				all = false;
+				continue;
+			}
+			for (const op of [d.op, back.op])
+				await markOp(ws as RunWorkspace, d.repo, ctx, op, "dropped").catch(
+					() => {},
+				);
 		}
+		return all;
 	}
 
 	private async interrupted(id: string, op: string) {

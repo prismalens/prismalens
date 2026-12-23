@@ -6,17 +6,14 @@ import { projectSlug, runBranch } from "./run-worktree.js";
 
 describe("a run's branch name (#1020)", () => {
 	it("is pl/<project>-<run> on a project thread", () => {
-		expect(runBranch("r1", { incidentId: null, project: "shop-monorepo" })).toBe(
+		expect(runBranch("r1", { project: "shop-monorepo" })).toBe(
 			"pl/shop-monorepo-r1",
 		);
 	});
 
-	it("keeps the incident's form on an incident run, and the bare run on any other", () => {
-		expect(runBranch("r1", { incidentId: "i1", project: "shop" })).toBe(
-			"pl/i1-r1",
-		);
-		expect(runBranch("r1", { incidentId: null })).toBe("pl/r1");
-		expect(runBranch("r1", { incidentId: null, project: "///" })).toBe(
+	it("is the bare run with no project, or one whose name leaves no slug", () => {
+		expect(runBranch("r1", {})).toBe("pl/r1");
+		expect(runBranch("r1", { project: "///" })).toBe(
 			"pl/r1",
 		);
 	});

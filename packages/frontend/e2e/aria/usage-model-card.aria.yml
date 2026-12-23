@@ -16,4 +16,4 @@
 - term: Total tokens
 - definition: /[\d,.]+[bkmBKM]+/
 - figure "Tokens over time for claude-sonnet-5-5":
-  - application: /Nov 5 Nov 6 Nov 7 Nov 8 Nov 9 Nov \d+ 0 [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+/
+  - application: /Nov 5 Nov 6 Nov 7 Nov 8 Nov 9 Nov \d+ Nov \d+ 0 [\d,.]+[bkmBKM]+ [\d,.]+[bkmBKM]+/

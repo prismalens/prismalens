@@ -444,19 +444,8 @@ describe("AcpAdapter.normalize", () => {
 		const step = adapter.normalize(lsToolCall); // 0
 		const result = adapter.normalize(lsToolUpdate); // 1
 		const done = adapter.branchDone("submitted"); // 2
-		const report = adapter.report({
-			summary: "ordered-evidence report",
-			rootCause: null,
-			rootCauseCategory: null,
-			hypotheses: [],
-			ruledOut: [],
-			coverage: { queried: [], notQueried: [] },
-			nextSteps: [],
-		}); // 3
-		expect([step?.seq, result?.seq, done.seq, report.seq]).toEqual([
-			0, 1, 2, 3,
-		]);
-		for (const ev of [step, result, done, report]) {
+		expect([step?.seq, result?.seq, done.seq]).toEqual([0, 1, 2]);
+		for (const ev of [step, result, done]) {
 			expect(CanonicalEventSchema.safeParse(ev).success).toBe(true);
 		}
 	});
@@ -850,6 +839,47 @@ describe("AcpAdapter sub-agents (#1025)", () => {
 	});
 });
 
+
+describe("AcpAdapter nested calls with no sub-agent session (#1025)", () => {
+	const under = (parent: string | null, u: AcpUpdate): AcpUpdate =>
+		parent ? { ...u, _meta: { claudeCode: { parentToolUseId: parent } } } : u;
+	const call = (id: string, title: string, parent: string | null, status = "pending"): AcpUpdate =>
+		under(parent, { sessionUpdate: "tool_call", toolCallId: id, kind: "think", status, title } as AcpUpdate);
+	const done = (id: string, parent: string | null, status: "completed" | "failed"): AcpUpdate =>
+		under(parent, {
+			sessionUpdate: "tool_call_update",
+			toolCallId: id,
+			status,
+			content: [{ type: "content", content: { type: "text", text: `${id} ${status}` } }],
+		} as AcpUpdate);
+
+	it("Given a call three levels deep, Then each step and result carries the whole chain of calls above it, and the label is its own call's", () => {
+		const a = new AcpAdapter(ctx);
+		const all = [
+			...a.events(call("OUTER", "Task: outer", null)),
+			...a.events(call("INNER_A", "Task: inner a", "OUTER")),
+			...a.events(call("READ_A", "Task: read a", "INNER_A")),
+			...a.events(done("READ_A", "INNER_A", "completed")),
+			...a.events(done("INNER_A", "OUTER", "failed")),
+			...a.events(done("OUTER", null, "completed")),
+		];
+		const seen = all.flatMap((e) =>
+			e.kind === "agent_step"
+				? [["step", e.toolCalls.map((t) => t.toolCallId).join(), e.path, e.label]]
+				: e.kind === "tool_result"
+					? [["result", e.result.toolCallId, e.path, e.label, e.result.ok]]
+					: [],
+		);
+		expect(seen).toEqual([
+			["step", "OUTER", [], null],
+			["step", "INNER_A", ["OUTER"], "Task: outer"],
+			["step", "READ_A", ["OUTER", "INNER_A"], "Task: inner a"],
+			["result", "READ_A", ["OUTER", "INNER_A"], "Task: inner a", true],
+			["result", "INNER_A", ["OUTER"], "Task: outer", false],
+			["result", "OUTER", [], null, true],
+		]);
+	});
+});
 
 describe("AcpAdapter thinking with sub-agents (#1025)", () => {
 	const think = (text: string): AcpUpdate => ({

@@ -74,7 +74,7 @@ export function webUrl(raw: string): URL | null {
 export function browserUrl(raw: string): URL | null {
 	const text = raw.trim();
 	if (!text) return null;
-	// `localhost:3000` is a host and port, not a scheme; a typed loopback address is http, as in T3 Code (#977 OBJ-014).
+	// `localhost:3000` is a host and port, not a scheme; a typed loopback address is http (#977).
 	const scheme =
 		/^[a-z][a-z0-9+.-]*:/i.test(text) &&
 		!/^[a-z0-9.-]+:\d{1,5}(\/|$)/i.test(text);

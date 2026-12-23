@@ -120,7 +120,7 @@ const investigations = {
 	appendEvents: async (id: string, events: CanonicalEvent[]) => {
 		for (const e of events)
 			await prisma.investigationEvent.create({
-				data: { investigationId: id, seq: e.seq, branchId: "branchId" in e ? e.branchId : "__report__", event: JSON.stringify(e) },
+				data: { investigationId: id, seq: e.seq, branchId: e.branchId, event: JSON.stringify(e) },
 			});
 		return { inserted: events.length, duplicates: 0 };
 	},
@@ -156,7 +156,6 @@ const threads = {
 				role: tree.role,
 				depth: tree.depth,
 				accessLevel: (input.accessLevel as string) ?? null,
-				...(subject.kind === "service" ? { serviceId: subject.serviceId } : {}),
 				...(subject.kind === "project" ? { repositoryId: subject.repositoryId } : {}),
 			},
 		});
@@ -330,21 +329,6 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect(starts).toHaveLength(1);
 	});
 
-	it("Given an incident's thread, Then its child is about the incident's service, never the incident", async () => {
-		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const incident = await prisma.incident.create({
-			data: { number: Math.floor(Math.random() * 1e6), title: "boom", severity: "high", serviceId: service.id },
-		});
-		const root = await thread({ incidentId: incident.id, kind: "report" });
-		const v = value(await start(root.id));
-		expect(starts[0]?.input.subject).toEqual({ kind: "service", serviceId: service.id });
-		const child = await prisma.investigation.findUniqueOrThrow({ where: { id: v.id as string } });
-		expect(child.incidentId).toBeNull();
-		await prisma.investigation.deleteMany({ where: { incidentId: incident.id } });
-		await prisma.incident.delete({ where: { id: incident.id } });
-	});
-
 	it("Given a wider access than the parent's, Then the child is clamped to the parent's and told so", async () => {
 		await settings.set({ agentsStartThreads: "allow", children: 4, perTree: 10, turnsPerDay: 200 });
 		const root = await thread({ accessLevel: "auto-edits" });
@@ -424,8 +408,10 @@ describe("pl_thread_start behind the host's approval (#1024 spec F)", () => {
 		expect(await prisma.treeAllowance.findUnique({ where: { rootId: root.id } })).not.toBeNull();
 		const second = value(await startIn(root.id));
 		expect(second.status).toBe("started");
-		await tree.revokeAllowance(root.id);
+		// From any thread in the chain, not only where it began.
+		expect(await tree.revokeAllowance(second.id as string)).toBe(true);
 		expect(value(await startIn(root.id)).status).toBe("pending_approval");
+		expect(await tree.revokeAllowance("no-such-thread")).toBe(false);
 	});
 
 	it("Given a restart between approval and execution, Then boot runs it once", async () => {
@@ -755,6 +741,246 @@ describe("messages between sibling threads (#1101 cat 10, 2cc93e1ad)", () => {
 		});
 	});
 
+	// 230 sub-agents; the oldest and the 11th still read "running", as does the newest.
+	const manySubagents = async (investigationId: string) => {
+		const running = new Set([0, 10, 229]);
+		await prisma.subagentSession.createMany({
+			data: Array.from({ length: 230 }, (_, i) => ({
+				investigationId,
+				sessionId: `s${String(i).padStart(3, "0")}`,
+				title: `sub ${i}`,
+				task: `task ${i}`,
+				state: running.has(i) ? "running" : "completed",
+				startedAt: new Date(Date.UTC(2026, 10, 18, 0, i)),
+				endedAt: running.has(i) ? null : new Date(Date.UTC(2026, 10, 18, 0, i, 30)),
+			})),
+		});
+	};
+	const ids = (from: number, to: number) =>
+		Array.from({ length: to - from + 1 }, (_, i) => `s${String(from + i).padStart(3, "0")}`);
+
+	it("links: a live thread lists its newest 200 sub-agents and every one still running, with the total", async () => {
+		const live = await thread({ status: "running" });
+		await manySubagents(live.id);
+		const l = (await tree.links(live.id)) as (Awaited<ReturnType<typeof tree.links>> & { subagentsTotal?: number }) | null;
+		expect(l?.subagents?.map((a) => a.sessionId)).toEqual(["s000", "s010", ...ids(30, 229)]);
+		expect(l?.subagents?.filter((a) => a.state === "running").map((a) => a.sessionId)).toEqual(["s000", "s010", "s229"]);
+		expect(l?.subagentsTotal).toBe(230);
+	});
+
+	it("links: an ended thread lists exactly its newest 200 sub-agents, running ones read cancelled, with the total", async () => {
+		const ended = await thread({ status: "completed" });
+		await manySubagents(ended.id);
+		const l = (await tree.links(ended.id)) as (Awaited<ReturnType<typeof tree.links>> & { subagentsTotal?: number }) | null;
+		expect(l?.subagents?.map((a) => a.sessionId)).toEqual(ids(30, 229));
+		expect(l?.subagents?.at(-1)).toMatchObject({ sessionId: "s229", state: "cancelled" });
+		expect(l?.subagentsTotal).toBe(230);
+	});
+
+	type Seeded = { id: string; parent?: string; at: number; state?: string };
+	const seed = (investigationId: string, rows: Seeded[]) =>
+		prisma.subagentSession.createMany({
+			data: rows.map((r) => ({
+				investigationId,
+				sessionId: r.id,
+				parentSessionId: r.parent ?? null,
+				title: r.id,
+				task: "",
+				state: r.state ?? "completed",
+				startedAt: new Date(Date.UTC(2026, 10, 18, 0, r.at)),
+			})),
+		});
+	type Counted = {
+		subagents?: { sessionId: string; state: string; children?: number }[];
+		subagentsDirect?: number;
+	};
+	const counted = async (id: string) => (await tree.links(id)) as Counted | null;
+
+	it("links: each sub-agent says how many it started and the thread how many the main agent started, counted over every stored row", async () => {
+		const t = await thread({ status: "running" });
+		const other = await thread({ status: "running" });
+		await seed(t.id, [
+			{ id: "m1", at: 1 },
+			{ id: "m2", at: 2 },
+			{ id: "m3", at: 3 },
+			{ id: "c1", parent: "m1", at: 4 },
+			{ id: "c2", parent: "m1", at: 5 },
+			{ id: "g1", parent: "c1", at: 6 },
+		]);
+		await seed(other.id, ["x1", "x2", "x3", "x4", "x5"].map((id, i) => ({ id, parent: "m1", at: 10 + i })));
+		await seed(other.id, [{ id: "m1", at: 9 }]);
+		const l = await counted(t.id);
+		expect(l?.subagentsDirect).toBe(3);
+		expect(l?.subagents?.map((a) => [a.sessionId, a.children])).toEqual([
+			["m1", 2],
+			["m2", 0],
+			["m3", 0],
+			["c1", 1],
+			["c2", 0],
+			["g1", 0],
+		]);
+	});
+
+	it("links: a kept sub-agent counts the ones it started that the list leaves out", async () => {
+		const t = await thread({ status: "running" });
+		const other = await thread({ status: "running" });
+		const rows: Seeded[] = Array.from({ length: 230 }, (_, i) => ({
+			id: `s${String(i).padStart(3, "0")}`,
+			at: i,
+			// s000 still runs and started s001..s005; s229 started s030, so its children are inside the list.
+			...(i === 0 ? { state: "running" } : {}),
+			...(i >= 1 && i <= 5 ? { parent: "s000" } : {}),
+		}));
+		await seed(t.id, rows);
+		await seed(other.id, [{ id: "s000", at: 0 }, ...["o1", "o2", "o3", "o4", "o5", "o6", "o7"].map((id, i) => ({ id, parent: "s000", at: 1 + i }))]);
+		const l = await counted(t.id);
+		expect(l?.subagents?.map((a) => a.sessionId)).toEqual(["s000", ...ids(30, 229)]);
+		expect(l?.subagents?.[0]).toMatchObject({ sessionId: "s000", state: "running", children: 5 });
+		expect(l?.subagents?.slice(1).every((a) => a.children === 0)).toBe(true);
+		expect(l?.subagentsDirect).toBe(225);
+	});
+
+	// s001 > s002 > s003 > s004 (running, depth 3), all older than the newest 200; s019 > s020 is an old finished pair.
+	const chained = (): Seeded[] =>
+		Array.from({ length: 230 }, (_, i) => ({
+			id: `s${String(i).padStart(3, "0")}`,
+			at: i,
+			...(i === 2 || i === 3 || i === 4 ? { parent: `s${String(i - 1).padStart(3, "0")}` } : {}),
+			...(i === 20 ? { parent: "s019" } : {}),
+			...(i === 4 ? { state: "running" } : {}),
+		}));
+
+	it("links: a live thread also lists every ancestor of a running sub-agent, and no other old row", async () => {
+		const live = await thread({ status: "running" });
+		await seed(live.id, chained());
+		const l = await counted(live.id);
+		expect(l?.subagents?.map((a) => a.sessionId)).toEqual(["s001", "s002", "s003", "s004", ...ids(30, 229)]);
+		expect(l?.subagents?.filter((a) => a.state === "running").map((a) => a.sessionId)).toEqual(["s004"]);
+	});
+
+	it("links: an ended thread lists no ancestor of a sub-agent that was running", async () => {
+		const ended = await thread({ status: "completed" });
+		await seed(ended.id, chained());
+		const l = await counted(ended.id);
+		expect(l?.subagents?.map((a) => a.sessionId)).toEqual(ids(30, 229));
+	});
+
+	type Page = { subagents: { sessionId: string; parentSessionId: string | null; state: string; startedAt: string; children?: number }[]; total: number; next: string | null } | null;
+	const page = (id: string, args: { parent?: string; before?: string; limit: number }) =>
+		(tree as unknown as { subagents(id: string, a: typeof args): Promise<Page> }).subagents(id, args);
+
+	it("subagents: pages of a parent's direct children, newest first, each row once, next null on the last page", async () => {
+		const t = await thread({ status: "running" });
+		await seed(t.id, [
+			{ id: "R1", at: 0 },
+			{ id: "R2", at: 1 },
+			{ id: "R3", at: 1 },
+			{ id: "R4", at: 1 },
+			{ id: "R5", at: 2 },
+			{ id: "K1", parent: "R1", at: 3 },
+			{ id: "K2", parent: "R1", at: 4 },
+			{ id: "K3", parent: "R1", at: 5 },
+			{ id: "K4", parent: "R1", at: 6 },
+			{ id: "G1", parent: "K1", at: 7 },
+			{ id: "Z1", parent: "R2", at: 8 },
+		]);
+		const whole = await page(t.id, { limit: 200 });
+		expect(whole?.total).toBe(5);
+		expect(whole?.next).toBeNull();
+		const order = whole?.subagents.map((a) => a.sessionId) ?? [];
+		expect(order[0]).toBe("R5");
+		expect(order.at(-1)).toBe("R1");
+		expect([...order].sort()).toEqual(["R1", "R2", "R3", "R4", "R5"]);
+		expect(whole?.subagents.map((a) => [a.sessionId, a.children])).toEqual(order.map((id) => [id, id === "R1" ? 4 : id === "R2" ? 1 : 0]));
+
+		const walked: string[] = [];
+		const nexts: (string | null)[] = [];
+		const totals: (number | undefined)[] = [];
+		let before: string | undefined;
+		for (let i = 0; i < 5; i++) {
+			const p = await page(t.id, { limit: 2, ...(before ? { before } : {}) });
+			totals.push(p?.total);
+			walked.push(...(p?.subagents.map((a) => a.sessionId) ?? []));
+			nexts.push(p?.next ?? null);
+			if (!p?.next) break;
+			before = p.next;
+		}
+		expect(walked).toEqual(order);
+		expect(nexts).toEqual([order[1], order[3], null]);
+		expect(totals).toEqual([5, 5, 5]);
+	});
+
+	it("subagents: rows that arrive between pages never repeat or lose a row that existed at the first page", async () => {
+		const t = await thread({ status: "running" });
+		const existing = ["R1", "R2", "R3", "R4", "R5", "R6"];
+		await seed(t.id, existing.map((id, i) => ({ id, at: [0, 1, 1, 1, 1, 2][i] as number })));
+		const first = await page(t.id, { limit: 2 });
+		const lastAt = first?.subagents.at(-1)?.startedAt;
+		await seed(t.id, [{ id: "AAA", at: 9 }]);
+		await prisma.subagentSession.createMany({
+			data: ["AAA-same", "zzz-same"].map((sessionId) => ({
+				investigationId: t.id,
+				sessionId,
+				title: sessionId,
+				task: "",
+				state: "completed",
+				startedAt: new Date(lastAt ?? ""),
+			})),
+		});
+		const walked = first?.subagents.map((a) => a.sessionId) ?? [];
+		let next = first?.next;
+		for (let i = 0; next && i < 10; i++) {
+			const p = await page(t.id, { limit: 2, before: next });
+			walked.push(...(p?.subagents.map((a) => a.sessionId) ?? []));
+			next = p?.next;
+		}
+		expect(next).toBeNull();
+		expect(walked.filter((w) => existing.includes(w)).sort()).toEqual(existing);
+		expect(new Set(walked).size).toBe(walked.length);
+	});
+
+	it("subagents: a nested parent returns only its own direct children, and an exact-multiple last page has no next", async () => {
+		const t = await thread({ status: "running" });
+		await seed(t.id, [
+			{ id: "R1", at: 0 },
+			{ id: "R2", at: 1 },
+			{ id: "K1", parent: "R1", at: 3 },
+			{ id: "K2", parent: "R1", at: 4 },
+			{ id: "K3", parent: "R1", at: 5 },
+			{ id: "K4", parent: "R1", at: 6 },
+			{ id: "G1", parent: "K1", at: 7 },
+			{ id: "Z1", parent: "R2", at: 8 },
+		]);
+		const first = await page(t.id, { parent: "R1", limit: 2 });
+		expect(first?.subagents.map((a) => [a.sessionId, a.parentSessionId, a.children])).toEqual([
+			["K4", "R1", 0],
+			["K3", "R1", 0],
+		]);
+		expect(first).toMatchObject({ total: 4, next: "K3" });
+		const last = await page(t.id, { parent: "R1", limit: 2, before: "K3" });
+		expect(last?.subagents.map((a) => [a.sessionId, a.children])).toEqual([
+			["K2", 0],
+			["K1", 1],
+		]);
+		expect(last).toMatchObject({ total: 4, next: null });
+		expect((await page(t.id, { parent: "K1", limit: 50 }))?.subagents.map((a) => a.sessionId)).toEqual(["G1"]);
+	});
+
+	it("subagents: an unknown parent is an empty list with total 0, an unknown thread is null", async () => {
+		const t = await thread({ status: "running" });
+		await seed(t.id, [{ id: "R1", at: 0 }]);
+		expect(await page(t.id, { parent: "nope", limit: 50 })).toEqual({ subagents: [], total: 0, next: null });
+		expect(await page(randomUUID(), { limit: 50 })).toBeNull();
+	});
+
+	it("subagents: a running row reads running on a live thread and cancelled on an ended one", async () => {
+		const live = await thread({ status: "running" });
+		const ended = await thread({ status: "completed" });
+		for (const t of [live, ended]) await seed(t.id, [{ id: "R1", at: 0, state: "running" }, { id: "D1", at: 1 }]);
+		expect((await page(live.id, { limit: 50 }))?.subagents.map((a) => [a.sessionId, a.state])).toEqual([["D1", "completed"], ["R1", "running"]]);
+		expect((await page(ended.id, { limit: 50 }))?.subagents.map((a) => [a.sessionId, a.state])).toEqual([["D1", "completed"], ["R1", "cancelled"]]);
+	});
+
 	it("stops any thread it can read, as the Stop button does, but not one it cannot read or itself", async () => {
 		const f = await family();
 		const stop = (caller: string, id: string, requestId: string) =>
@@ -790,9 +1016,8 @@ describe("start and stop edges (#1101 cat 10)", () => {
 	const fails = (o: ToolOutcome) => (isFailure(o) ? o.failure : null);
 
 	it("links each kind of thread where the app shows it, and rings each status", () => {
-		expect(threadLink({ id: "t", incidentId: "i", scheduleId: null })).toBe("/threads/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: "s" })).toBe("/schedules/s/runs/t");
-		expect(threadLink({ id: "t", incidentId: null, scheduleId: null })).toBe("/threads/t");
+		expect(threadLink({ id: "t", scheduleId: "s" })).toBe("/schedules/s/runs/t");
+		expect(threadLink({ id: "t", scheduleId: null })).toBe("/threads/t");
 		expect(["pending", "running", "completed", "failed", "cancelled"].map((status) => nodeState({ status }))).toEqual([
 			"queued",
 			"running",
@@ -833,17 +1058,16 @@ describe("start and stop edges (#1101 cat 10)", () => {
 		expect(starts.at(-1)?.pinned).toBeUndefined();
 	});
 
-	it("gives a project thread's start the project, and a service thread's the service", async () => {
+	it("gives a project thread's start the project, and a thread on nothing no subject", async () => {
 		await allow();
 		const repo = await prisma.repository.create({
 			data: { fullName: `org/r-${randomUUID()}`, sourceKind: "url", url: `https://example.test/${randomUUID()}.git` },
 		});
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
 		value(await startIn((await thread({ repositoryId: repo.id })).id));
-		value(await startIn((await thread({ serviceId: service.id })).id));
+		value(await startIn((await thread()).id));
 		expect(starts.map((s) => s.input.subject)).toEqual([
 			{ kind: "project", repositoryId: repo.id },
-			{ kind: "service", serviceId: service.id },
+			{ kind: "none" },
 		]);
 	});
 
@@ -1083,24 +1307,20 @@ describe("applying proposals (#1024 spec F)", () => {
 		return new ProposalsService(prisma, io, settings, repos as never, schedules as never);
 	}
 
-	it("applies a link, a project and a schedule through their services", async () => {
-		const linkToService = vi.fn(async () => ({}));
+	it("applies a project and a schedule through their services", async () => {
 		const addSource = vi.fn(async () => ({ id: "repo-1" }));
 		const create = vi.fn(async () => ({ id: "sched-1" }));
-		const p = proposals({ linkToService, addSource }, { create });
-		const service = await prisma.service.create({ data: { name: `svc-${randomUUID()}` } });
-		const root = await thread({ harness: "claude-code", model: "m", effort: "high", serviceId: service.id });
+		const p = proposals({ addSource }, { create });
+		const root = await thread({ harness: "claude-code", model: "m", effort: "high" });
 		const apply = async (change: Parameters<typeof p.propose>[1]) => {
 			const made = await p.propose(root.id, change, "because");
 			if ("error" in made) throw new Error(made.error);
 			return p.apply(root.id, made.id, "dev-1");
 		};
-		expect((await apply({ kind: "service_link", serviceId: "s", repositoryId: "r" })).outcome).toBe("Linked.");
-		expect(linkToService).toHaveBeenCalledWith("r", { serviceId: "s" });
 		expect((await apply({ kind: "project_add", source: "/code/shop" })).outcome).toBe("Added project repo-1.");
 		const schedule = { kind: "schedule" as const, name: "Daily", brief: "Check it", cron: "0 9 * * 1-5", timezone: "UTC" };
 		expect((await apply(schedule)).outcome).toBe("Scheduled sched-1.");
-		expect(create).toHaveBeenCalledWith(expect.objectContaining({ serviceId: service.id, harness: "claude-code", report: false }), "dev-1");
+		expect(create).toHaveBeenCalledWith(expect.objectContaining({ repositoryId: null, harness: "claude-code" }), "dev-1");
 	});
 
 	it("leaves a card open, not applying, when its stored change no longer parses", async () => {

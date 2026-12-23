@@ -9,7 +9,6 @@ import { BlockThread } from "@/components/kit/blocks";
 import { SurfaceMore } from "@/components/kit/Surface";
 import { ToolLine } from "@/components/kit/ToolLine";
 import { ArtifactCard } from "@/components/run/ArtifactCard";
-import { evidenceBlock } from "@/components/run/report.blocks";
 import { commandBlock, logTailBlock } from "@/components/run/step.blocks";
 
 const TABLE_MD = [
@@ -171,16 +170,6 @@ function Blocks() {
 					caption="A long diff in a message becomes a row"
 				>
 					<MessageResponse>{LONG_DIFF_MD}</MessageResponse>
-				</Stage>
-				<Stage id="block-evidence" caption="Report evidence">
-					<Block
-						spec={evidenceBlock}
-						data={{ text: "pg_stat_activity: 5 of 5 connections busy" }}
-					>
-						<span className="block pr-8 font-mono text-mono">
-							pg_stat_activity: 5 of 5 connections busy
-						</span>
-					</Block>
 				</Stage>
 				<Stage id="block-next-command" caption="A next-step command">
 					<CommandChip command="kubectl rollout undo deploy/checkout-api" />
@@ -401,7 +390,6 @@ function Rewind() {
 				<Stage id="rewind-fold" caption="The fold row">
 					<div>
 						<Fold
-							incidentId={null}
 							event={{
 								...base,
 								seq: 1,
@@ -423,7 +411,6 @@ function Rewind() {
 				</Stage>
 				<Stage id="rewind-interrupted" caption="An interrupted rewind">
 					<Interrupted
-						incidentId={null}
 						event={{
 							...base,
 							seq: 2,

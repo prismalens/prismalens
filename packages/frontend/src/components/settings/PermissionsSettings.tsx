@@ -9,10 +9,8 @@ import {
 import {
 	ACCESS_LEVEL_LABEL,
 	ACCESS_LEVEL_LINE,
-	type EnforcementRow,
 	type HarnessStatus,
 } from "@prismalens/contracts";
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { AgentMark } from "@/components/agent/AgentMark";
 import {
@@ -31,7 +29,6 @@ import {
 	permissionLine,
 } from "@/lib/access-levels";
 import { useUpdateHarnessSettings } from "@/lib/api/hooks";
-import { orpc } from "@/lib/api/orpc-client";
 import { AxisSelect, LEVEL_OPTIONS } from "./HarnessSettings";
 
 /** The one level whose risk the row states and a second confirm guards. */
@@ -39,20 +36,9 @@ const DANGEROUS: AccessLevel = "full-access";
 const FULL_ACCESS_RISK =
 	"Risk: nothing asks first; the agent can delete files, push and run any command as you.";
 
-const FIDELITY_WORD: Record<EnforcementRow["fidelity"], string> = {
-	enforced: "enforced by its sandbox",
-	cooperative: "held by the agent's own mode",
-	advisory: "asked of the agent, not enforced",
-};
-
 /** Settings → Permissions (#1101 cat 18): the ladder, each agent's default and unattended GitHub access. */
 export function PermissionsSettings() {
 	const { harnesses } = useAgentChoice();
-	const enforcement = useQuery(
-		orpc.usage.enforcement.queryOptions({ input: {} }),
-	);
-	const rows = enforcement.data?.rows ?? [];
-	const label = (id: string) => harnesses.find((h) => h.id === id)?.label ?? id;
 	const listed = harnesses.filter((h) => h.runnable);
 	return (
 		<div data-testid="permissions-settings">
@@ -62,36 +48,21 @@ export function PermissionsSettings() {
 				testId={settingOf("permissions.permissionLevels").anchor}
 			>
 				<Pool>
-					{ACCESS_LEVELS.map((level) => {
-						const seen = rows.filter((r) => r.access === level);
-						return (
-							<SettingRow
-								key={level}
-								label={ACCESS_LEVEL_LABEL[level]}
-								description={
-									<>
-										{ACCESS_LEVEL_LINE[level]}
-										{level === DANGEROUS && (
-											<span className="block text-warn">
-												{FULL_ACCESS_RISK}
-											</span>
-										)}
-										{seen.map((r) => (
-											<span
-												key={r.agent}
-												className="block text-text-3"
-												data-testid={`permissions-enforced-${level}-${r.agent}`}
-											>
-												{label(r.agent)}: {FIDELITY_WORD[r.fidelity]}, {r.runs}{" "}
-												{r.runs === 1 ? "run" : "runs"}
-											</span>
-										))}
-									</>
-								}
-								testId={`permissions-level-${level}`}
-							/>
-						);
-					})}
+					{ACCESS_LEVELS.map((level) => (
+						<SettingRow
+							key={level}
+							label={ACCESS_LEVEL_LABEL[level]}
+							description={
+								<>
+									{ACCESS_LEVEL_LINE[level]}
+									{level === DANGEROUS && (
+										<span className="block text-warn">{FULL_ACCESS_RISK}</span>
+									)}
+								</>
+							}
+							testId={`permissions-level-${level}`}
+						/>
+					))}
 				</Pool>
 			</SettingGroup>
 

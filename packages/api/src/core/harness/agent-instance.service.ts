@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { type Dirent, readdirSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { Injectable } from "@nestjs/common";
@@ -109,6 +109,75 @@ export class AgentInstanceService {
 		};
 	}
 
+	/**
+	 * Deletes an added login's row and folder in one transaction: a run, schedule, wake or queued
+	 * follow-up committed first refuses it, and a folder that cannot be deleted keeps the row.
+	 * With no row, a retry only deletes a folder left without one.
+	 */
+	async remove(id: string): Promise<void> {
+		const dir = homePaths().agentInstance(id);
+		const removed = await this.prisma.$transaction(
+			async (tx) => {
+				const row = await tx.agentInstance.findUnique({ where: { id } });
+				if (!row) return false;
+				const named = `"agentInstance":${JSON.stringify(id)}`;
+				const [runs, schedules, sessions, queued] = await Promise.all([
+					tx.investigation.findMany({
+						where: {
+							agentInstance: id,
+							status: { in: ["pending", "running"] },
+						},
+						select: { id: true, title: true },
+					}),
+					tx.schedule.findMany({
+						where: { agentInstance: id },
+						select: { name: true },
+					}),
+					tx.investigation.findMany({
+						where: {
+							agentInstance: id,
+							status: { notIn: ["pending", "running"] },
+							wakes: { some: { state: "pending" } },
+						},
+						select: { id: true, title: true },
+					}),
+					// A follow-up switching to this login names it only in its job until the worker starts it.
+					tx.job.findMany({
+						where: {
+							status: { in: ["pending", "running"] },
+							payload: { contains: named },
+						},
+						select: { investigationId: true },
+					}),
+				]);
+				const counted = new Set(runs.map((r) => r.id));
+				const switching = await tx.investigation.findMany({
+					where: {
+						id: {
+							in: queued
+								.map((j) => j.investigationId)
+								.filter((i) => !counted.has(i)),
+						},
+					},
+					select: { id: true, title: true },
+				});
+				const users = [
+					...[...runs, ...switching].map((r) => `run “${r.title ?? r.id}”`),
+					...schedules.map((s) => `schedule “${s.name}”`),
+					...sessions.map((r) => `live session “${r.title ?? r.id}”`),
+				];
+				if (users.length) throw new InstanceInUseError(row.label, users);
+				await tx.agentInstance.delete({ where: { id } });
+				deleteFolder(id, dir, ", so the login is kept");
+				return true;
+			},
+			{ timeout: 60_000 },
+		);
+		if (removed) return;
+		if (!existsSync(dir)) throw gone(id);
+		deleteFolder(id, dir, "");
+	}
+
 	private resolved(id: string, harness: HarnessId): ResolvedInstance {
 		return { key: id, harness, id, home: homeOf(id) };
 	}
@@ -137,6 +206,49 @@ export function removeInstanceDirs(): void {
 		throw err;
 	}
 	for (const e of entries) if (e.isDirectory()) removeInstanceDir(e.name);
+}
+
+/** Something still names the login; each user is listed by name. */
+export class InstanceInUseError extends Error {
+	constructor(
+		label: string,
+		readonly users: string[],
+	) {
+		super(
+			`${label} is in use by ${users.join(", ")}. Stop or change ${users.length > 1 ? "them" : "it"}, then remove the login again.`,
+		);
+	}
+}
+
+function deleteFolder(id: string, dir: string, kept: string): void {
+	try {
+		removeInstanceDir(id);
+	} catch (err) {
+		throw new HarnessSettingsError(
+			`Its folder ${dir} could not be deleted (${(err as Error).message})${kept}. Close anything using it, then remove it again.`,
+		);
+	}
+}
+
+/** The refusal for a login that no longer exists, or null; read inside a write transaction it fences removal. */
+export async function missingInstance(
+	db: {
+		agentInstance: {
+			findUnique(args: {
+				where: { id: string };
+				select: { id: true };
+			}): Promise<{ id: string } | null>;
+		};
+	},
+	id: string | null | undefined,
+): Promise<string | null> {
+	if (!id) return null;
+	return (await db.agentInstance.findUnique({
+		where: { id },
+		select: { id: true },
+	}))
+		? null
+		: gone(id).message;
 }
 
 function gone(id: string): HarnessSettingsError {

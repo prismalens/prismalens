@@ -48,13 +48,16 @@ export function onlyProject<T extends { id: string }>(
 	chosen: {
 		project?: string;
 		none?: boolean;
-		incident?: boolean;
 	},
 ): T | undefined {
-	return projects.length === 1 &&
-		!chosen.project &&
-		!chosen.none &&
-		!chosen.incident
+	return projects.length === 1 && !chosen.project && !chosen.none
 		? projects[0]
 		: undefined;
+}
+
+/** A project's name without its owner, so a long one never outweighs the question; whole when two share it. */
+export function shortName(name: string, projects: Named[]): string {
+	const last = (n: string) => n.slice(n.lastIndexOf("/") + 1) || n;
+	const same = projects.filter((p) => last(p.name) === last(name));
+	return same.length > 1 ? name : last(name);
 }

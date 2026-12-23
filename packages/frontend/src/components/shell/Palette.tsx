@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
 	CalendarClock,
-	FileText,
 	FolderGit2,
 	FolderPlus,
 	type LucideIcon,
@@ -176,16 +175,7 @@ export function Palette({
 	const named = (label: string) => !q || label.toLowerCase().includes(q);
 
 	const units = feed.data?.pages.flatMap((p) => p.units) ?? [];
-	// An untitled case run reads as its case, as in the list.
-	const caseTitle = new Map(
-		units.flatMap((u) =>
-			u.incident
-				? u.threads.map((t) => [t.id, u.incident?.title] as const)
-				: [],
-		),
-	);
-	const threadLabel = (t: ThreadRow) =>
-		t.title?.trim() || caseTitle.get(t.id) || "Thread";
+	const threadLabel = (t: ThreadRow) => t.title?.trim() || "Thread";
 	// Until the server answers the typed words, the previous feed shows only the rows they name.
 	const staleFeed = feed.isPlaceholderData || typed !== query.trim();
 	const threads = units
@@ -205,7 +195,7 @@ export function Palette({
 				tab: "threads",
 				label: threadLabel(t),
 				sub: rowContext(t),
-				icon: t.kind === "report" ? FileText : MessageSquare,
+				icon: MessageSquare,
 				thread: t,
 				run: () => void navigate(threadLink(t)),
 				testId: "thread-search-result",
@@ -230,10 +220,10 @@ export function Palette({
 						<look.icon aria-hidden className={cn("size-4", look.className)} />
 					),
 					thread: t,
-					// A case's or a schedule's thread opens where it lives; a plain one on its PR.
+					// A schedule's thread opens where it lives; a plain one on its PR.
 					run: () =>
 						void navigate(
-							t.incidentId || t.scheduleId
+							t.scheduleId
 								? threadLink(t)
 								: {
 										to: "/threads/$id",

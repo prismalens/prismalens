@@ -12,10 +12,7 @@ import { type BrowserData, browserTools } from "./browser.js";
 import { type CitationsData, citationTools } from "./citations.js";
 import { type CronData, cronTools } from "./cron.js";
 import { type ProposalsData, proposeTools } from "./propose.js";
-import { type FindingsData, recordTools } from "./record.js";
-import { reportTools } from "./report.js";
 import { type RunStatusLookup, runTools } from "./run.js";
-import { type ServiceLookup, serviceTools } from "./services.js";
 import { type ThreadTreeData, threadTreeTools } from "./thread-tree.js";
 import { type ThreadsData, threadTools } from "./threads.js";
 import { type UsageData, usageTools } from "./usage.js";
@@ -38,12 +35,9 @@ export {
 export type { CitationsData, CitedTurnView } from "./citations.js";
 export { CRON_JOBS, type CronData } from "./cron.js";
 export type { ProposalsData } from "./propose.js";
-export type { FindingsData } from "./record.js";
 export type { RunStatusLookup, RunStatusView } from "./run.js";
-export type { ServiceLookup, ServiceView } from "./services.js";
 export type { ThreadTreeData } from "./thread-tree.js";
 export type {
-	ThreadReport,
 	ThreadSummary,
 	ThreadsData,
 	ThreadView,
@@ -53,11 +47,9 @@ export { THREAD_WATCHES, type WatchesData } from "./watches.js";
 
 /** What the tools read; the api answers from its own database. */
 export interface GatewayToolData {
-	findings: FindingsData;
 	artifacts: ArtifactsData;
 	threads: ThreadsData;
 	citations: CitationsData;
-	service: ServiceLookup;
 	runStatus: RunStatusLookup;
 	attachments: AttachmentsData;
 	tree: ThreadTreeData;
@@ -76,13 +68,10 @@ export interface GatewayToolData {
 export function gatewayTools(data: GatewayToolData): readonly HarnessTool[] {
 	const registry = new HarnessRegistry();
 	for (const tool of [
-		...recordTools(data.findings),
 		...artifactTools(data.artifacts),
 		...threadTools(data.threads),
 		...citationTools(data.citations),
-		...serviceTools(data.service),
 		...runTools(data.runStatus),
-		...reportTools(),
 		...attachmentTools(data.attachments),
 		...threadTreeTools(data.tree),
 		...proposeTools(data.proposals),

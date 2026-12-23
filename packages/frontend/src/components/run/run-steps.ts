@@ -3,7 +3,6 @@
 
 import {
 	type CanonicalEvent,
-	type InvestigationReport,
 	plToolName,
 	type StreamToolResult,
 } from "@prismalens/contracts";
@@ -326,34 +325,6 @@ export function stepTook(seconds: number | null): string {
 	if (seconds < 60) return `${Math.round(seconds)}s`;
 	const s = Math.round(seconds);
 	return `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, "0")}s`;
-}
-
-const squash = (s: string) =>
-	s
-		.replace(/\s+/g, " ")
-		.replace(/^["'“]|["'”…]$/g, "")
-		.trim()
-		.toLowerCase();
-
-/**
- * The step whose output carried a flagged quote (#207): the report quotes at
- * most 120 characters, so the first 40 of them find the line.
- */
-export function flaggedSteps(
-	steps: readonly RunStep[],
-	flagged: InvestigationReport["flaggedContent"],
-): Map<number, number> {
-	const out = new Map<number, number>();
-	(flagged ?? []).forEach((f, i) => {
-		if (f.where !== "tool-output") return;
-		const needle = squash(f.quote).slice(0, 40);
-		if (!needle) return;
-		const hit = steps.find(
-			(s) => s.output && squash(s.output).includes(needle),
-		);
-		if (hit) out.set(i, hit.n);
-	});
-	return out;
 }
 
 /** The step a tool call id is, for evidence links (`evidence.toolCallId`). */

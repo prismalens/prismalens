@@ -8,7 +8,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { agentFacts } from "@/lib/agent-facts";
 import { orpc } from "../orpc-client";
 
@@ -35,20 +35,31 @@ export const LIMIT_READ_AFTER_MS = 5 * 60 * 1000;
 
 /**
  * On open, one limit read per agent that has one before a run and whose newest read, kept
- * or failed, is absent or older than five minutes; never twice in one mount.
+ * or failed, is absent or older than five minutes; never twice in one mount. `refresh` reads
+ * one agent now, whatever its age; `reading` lists the agents with a read in flight.
  */
 export function useLimitReadsOnOpen(
 	limits: UsageLimits | undefined,
 	now: () => number = Date.now,
 ) {
 	const client = useQueryClient();
-	const read = useMutation({
+	const [reading, setReading] = useState<readonly string[]>([]);
+	const { mutate } = useMutation({
 		...orpc.usage.readLimits.mutationOptions(),
-		onSettled: () =>
-			client.invalidateQueries({ queryKey: orpc.usage.limits.key() }),
+		// Per-call callbacks fire only for the latest mutate; this one runs for every read.
+		onSettled: (_d, _e, { agent }) => {
+			setReading((r) => r.filter((a) => a !== agent));
+			return client.invalidateQueries({ queryKey: orpc.usage.limits.key() });
+		},
 	});
+	const refresh = useCallback(
+		(agent: string) => {
+			setReading((r) => (r.includes(agent) ? r : [...r, agent]));
+			mutate({ agent });
+		},
+		[mutate],
+	);
 	const asked = useRef(new Set<string>());
-	const mutate = read.mutate;
 	useEffect(() => {
 		for (const a of limits?.agents ?? []) {
 			if (asked.current.has(a.agent)) continue;
@@ -59,9 +70,10 @@ export function useLimitReadsOnOpen(
 			);
 			if (newest && now() - newest < LIMIT_READ_AFTER_MS) continue;
 			asked.current.add(a.agent);
-			mutate({ agent: a.agent });
+			refresh(a.agent);
 		}
-	}, [limits, mutate, now]);
+	}, [limits, refresh, now]);
+	return { refresh, reading };
 }
 
 /** The person's API prices for models their agents report no cost for (#1180). */

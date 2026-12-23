@@ -9,6 +9,7 @@ import {
 	AGENT_REGISTRY,
 	AgentHostError,
 	authenticateMethod,
+	type LaunchPlan,
 	type LaunchPolicy,
 	type PlanLaunchInput,
 	planLaunch,
@@ -55,7 +56,6 @@ import {
 	type PendingAsk,
 	PROVIDER_RETRY_ATTEMPTS,
 	QUESTION_ASK_TIMEOUT_MS,
-	type RecordedFinding,
 	type RunFailure,
 	type RunFidelity,
 	type RunRuntimeNote,
@@ -67,12 +67,10 @@ import {
 } from "@prismalens/contracts/schemas";
 import {
 	AcpAdapter,
-	type AcpUpdate,
 	flattenAcpContent,
 	type HarnessToolsTurn,
 	mapStopReason,
 	parentToolUseOf,
-	toolOutputText,
 } from "../adapter/acp-adapter.js";
 import * as clock from "../clock.js";
 import { prismalensLaunchPolicy } from "../launch/policy.js";
@@ -89,12 +87,7 @@ import {
 import { OpenStopped, ReopenRefused } from "../runner/reopen-refusal.js";
 import type { ThreadFolder } from "./auto-review.js";
 import type { ElicitationAsk } from "./elicitation.js";
-import {
-	ATTACHED_IMAGE_GUARD,
-	type FenceOwes,
-	renderAttachment,
-} from "./fence.js";
-import { withFindings } from "./findings.js";
+import { ATTACHED_IMAGE_GUARD, renderAttachment } from "./fence.js";
 import { type GatewayEntry, gatewayOffer } from "./gateway.js";
 import {
 	checkpointOf,
@@ -103,7 +96,6 @@ import {
 	type SessionSeed,
 	sessionOpening,
 } from "./handoff.js";
-import { opencodeConfigLayers } from "./local-default.js";
 import {
 	commandOf,
 	type OutgoingMessage,
@@ -124,9 +116,7 @@ import {
 } from "./permission.js";
 import {
 	buildChatPrompt,
-	buildInvestigationPrompt,
 	COMMAND_LEAD,
-	investigationPromptParts,
 	type NewerRun,
 	newerRunNote,
 } from "./prompt.js";
@@ -146,13 +136,6 @@ import {
 	scrub,
 	secretForms,
 } from "./redact.js";
-import {
-	parseReport,
-	retryBudgetKey,
-	retryPrompt,
-	stampReport,
-} from "./report.js";
-import { withCwdRelativeSources } from "./report-paths.js";
 import { userServerByOurName } from "./reserved-name.js";
 import { checkSandbox } from "./sandbox-check.js";
 import {
@@ -161,6 +144,7 @@ import {
 	initItems,
 	initOf,
 } from "./sdk-init.js";
+import { permissionServer, SessionRules } from "./session-rules.js";
 import type { RunShared } from "./shared-set.js";
 import { sessionFolder, threadFolder } from "./thread-folder.js";
 
@@ -363,11 +347,8 @@ export interface RunInvestigationOptions {
 		asSent?: boolean;
 		mode: OperatorMessageMode;
 		heads: { name: string; head: string }[];
-		/** `continue` takes a stopped run on to its report (R4.4); `chat` when absent. */
 		kind?: FollowUpKind;
 		attachments?: JobAttachment[];
-		/** The stopped run already ran a tool, so its report has evidence behind it. */
-		sawEvidence?: boolean;
 		/** Its quotes and references, and the text they add (#1024). */
 		context?: JobMessageContext;
 		/** A newer run on the incident saw other commits; the prompt says so (#673 w27). */
@@ -649,8 +630,6 @@ export interface PromptLink {
 	dir: string | null;
 	/** The adapter joins every text block once a file goes as a link, so links keep the old layout. */
 	regroupsLinks?: boolean;
-	/** What this run owes, which a fenced file's wording follows. */
-	owes?: FenceOwes;
 }
 
 /**
@@ -702,7 +681,7 @@ export function promptParts(
 			});
 			placedImage = true;
 		} else
-			body += `\n\n${renderAttachment(a.name, bytes.toString("utf8"), link.owes)}\n\n`;
+			body += `\n\n${renderAttachment(a.name, bytes.toString("utf8"))}\n\n`;
 	}
 	const fenced: string[] = [];
 	const images: PromptPart[] = [];
@@ -720,8 +699,7 @@ export function promptParts(
 				data: bytes.toString("base64"),
 				mimeType: a.mimeType,
 			});
-		else
-			fenced.push(renderAttachment(a.name, bytes.toString("utf8"), link.owes));
+		else fenced.push(renderAttachment(a.name, bytes.toString("utf8")));
 	}
 	if (images.length || placedImage) fenced.push(ATTACHED_IMAGE_GUARD);
 	if (links.length || placedLink) fenced.push(LINKED_FILES_NOTE);
@@ -818,7 +796,10 @@ export type PrepareRunEnvOptions = Pick<
 	| "subagentLimits"
 	| "cleanProfile"
 	| "instanceHome"
->;
+> & {
+	/** Where the agent's own server takes the level's session rules; chosen per run. */
+	permissionServer?: { port: number; password: string };
+};
 
 /** The clean profile's isolation input to `planLaunch`; none unless asked for. */
 function cleanProfileInput(
@@ -848,6 +829,7 @@ export function prepareRunEnv(
 	adapterPath?: string;
 	/** The clean profile's session `_meta`, merged over the row's; absent without one. */
 	sessionMeta?: Record<string, unknown>;
+	sessionRules?: LaunchPlan["sessionRules"];
 } {
 	const descriptor = opts.descriptor ?? HARNESS_REGISTRY[opts.harness];
 	// A swapped-in binary (tests, admission) runs as given; a row nobody installed fails to start.
@@ -909,10 +891,8 @@ export function prepareRunEnv(
 		...(opts.customModel && opts.model && customKey
 			? { overrides: { [customKey]: opts.model } }
 			: {}),
-		...(opts.harness === "opencode"
-			? {
-					configLayers: opencodeConfigLayers({ ...host, ...stored }, opts.cwd),
-				}
+		...(opts.permissionServer
+			? { permissionServer: opts.permissionServer }
 			: {}),
 		...(opts.unattended ? { unattended: true } : {}),
 		...(opts.gateway
@@ -948,6 +928,7 @@ export function prepareRunEnv(
 		...(opts.cleanProfile && plan.sessionMeta
 			? { sessionMeta: plan.sessionMeta }
 			: {}),
+		...(plan.sessionRules ? { sessionRules: plan.sessionRules } : {}),
 	};
 }
 
@@ -1189,7 +1170,7 @@ async function* sessionRun(
 		!opts.accessLevel &&
 		!opts.agentMode &&
 		!opts.toolFree &&
-		!access.configPatch;
+		!access.sessionRules;
 	// The level asks are answered at: a run lowered to a narrower level answers at that one.
 	let answerLevel: AccessLevel = keepMode ? "supervised" : level;
 	let ranAt = level;
@@ -1225,11 +1206,14 @@ async function* sessionRun(
 	try {
 		prepared = prepareRunEnv({
 			...opts,
+			...(access.sessionRules && !keepMode
+				? { permissionServer: await permissionServer() }
+				: {}),
 			requireAdapter: true,
 			...(keepMode ? { accessLevel: undefined } : { accessLevel: level }),
 		});
 	} catch (error) {
-		if (opts.kind === "chat" && !opts.resume)
+		if (!opts.resume)
 			yield openingMessage(
 				new AcpAdapter({
 					runId: opts.runId,
@@ -1247,6 +1231,7 @@ async function* sessionRun(
 		runEnv,
 		adapterPath,
 		sessionMeta: cleanMeta,
+		sessionRules: rulesPlan,
 	} = prepared;
 	const keyed = apiKeyIn(env, HARNESS_REGISTRY[opts.harness]?.providerKeys);
 	const reservedBy = opts.gateway
@@ -1339,19 +1324,6 @@ async function* sessionRun(
 		loadoutSent = true;
 		return adapter.agentLoadout(loadout);
 	};
-	// The brief rides the session, new and load alike, so the first prompt carries only the turn (#817).
-	const brief =
-		descriptor.facts?.systemPromptVia?.value === "claude-meta" &&
-		opts.kind !== "chat" &&
-		(opts.context.alerts.length > 0 || opts.context.mode === "service-check")
-			? investigationPromptParts(opts.context, { level }).brief
-			: null;
-	const investigationPrompt = (
-		o: Parameters<typeof buildInvestigationPrompt>[1],
-	) =>
-		brief
-			? investigationPromptParts(opts.context, o).turn
-			: buildInvestigationPrompt(opts.context, o);
 	// The run's ask policy decides: an unattended run declines at once (#1024).
 	const elicit = (
 		ask: ElicitationAsk,
@@ -1379,9 +1351,6 @@ async function* sessionRun(
 				? opts.attachmentsDir
 				: null,
 		regroupsLinks: !!descriptor.facts?.regroupsLinks?.value,
-		owes: (opts.resume ? opts.resume.kind === "continue" : opts.kind !== "chat")
-			? "report"
-			: "answer",
 	});
 	// Auto can fall back to a mode with no reviewer, so this reads the mode the session is in.
 	const autoReviewer = (): AutoReviewer => {
@@ -1438,9 +1407,7 @@ async function* sessionRun(
 						cleanMeta as Parameters<typeof mergeConfigPatch>[1],
 					)
 				: descriptor.sessionMeta?.(),
-			[brief, inSystemPrompt ? sharedText : null].filter(
-				(t): t is string => !!t,
-			),
+			inSystemPrompt && sharedText ? [sharedText] : [],
 			reportsInit && !!opts.shared,
 		),
 		...authenticateOf(descriptor, env),
@@ -1484,10 +1451,7 @@ async function* sessionRun(
 		},
 	});
 
-	let text = "";
-	let sawEvidence = false;
 	let responded = false;
-	const ownCalls = new Set<string>();
 	/** The context the agent last reported, and whether PrismaLens's own compact turn runs (#1024). */
 	let lastUsed: number | undefined = opts.resume?.compact?.before;
 	/** The session's cumulative cost and model, as the agent last reported them (#1101). */
@@ -1537,9 +1501,8 @@ async function* sessionRun(
 					responded = true;
 				if (main && u.sessionUpdate === "agent_message_chunk") {
 					const chunk = u.content;
-					const words = flattenAcpContent(chunk);
-					text += words;
-					responded ||= !!words.trim() || hasNonTextContent(chunk);
+					responded ||=
+						!!flattenAcpContent(chunk).trim() || hasNonTextContent(chunk);
 				}
 				if (main && u.sessionUpdate === "usage_update") {
 					const usage = parseUsageUpdate(u);
@@ -1593,18 +1556,6 @@ async function* sessionRun(
 				}
 				if (u.sessionUpdate === "tool_call")
 					lastCall = { title: u.title, toolCallId: u.toolCallId };
-				if (u.toolCallId && opts.gateway?.sawOutput) {
-					// A call to PrismaLens's own tools carries the quote it records, so it never anchors one (#930).
-					if (namesServer(u, opts.gateway.serverName))
-						ownCalls.add(u.toolCallId);
-					const done =
-						u.sessionUpdate === "tool_call_update" ||
-						u.status === "completed" ||
-						u.status === "failed";
-					const out = done ? toolOutputText(u) : "";
-					if (out && !ownCalls.has(u.toolCallId))
-						opts.gateway.sawOutput(u.toolCallId, out);
-				}
 				if (
 					main &&
 					u.sessionUpdate === "available_commands_update" &&
@@ -1629,7 +1580,6 @@ async function* sessionRun(
 					}
 				}
 				for (const ev of adapter.events(u, item.sessionId)) {
-					if (ev.kind === "tool_result") sawEvidence = true;
 					yield ev;
 				}
 				// An agent can switch with no ask, so the mode update is the only sign (#673 w7-4).
@@ -1688,8 +1638,10 @@ async function* sessionRun(
 			} else if (item.kind === "elicit_asked") {
 				const flushed = adapter.flushText();
 				if (flushed) yield flushed;
+				openElicits.add(item.askId);
 				yield adapter.askOpened(elicitedAsk(item));
 			} else if (item.kind === "elicit_closed") {
+				openElicits.delete(item.askId);
 				yield adapter.askClosed(
 					item.askId,
 					item.closed.outcome,
@@ -1705,9 +1657,6 @@ async function* sessionRun(
 						item.call,
 						toolsTurn,
 					);
-			} else if (item.kind === "harness_finding") {
-				if (shown(findingKey(item.finding)))
-					yield adapter.findingRecorded(item.finding);
 			} else if (item.kind === "harness_artifact") {
 				if (!shownPages.has(item.artifact.id)) {
 					shownPages.add(item.artifact.id);
@@ -1734,6 +1683,17 @@ async function* sessionRun(
 
 	const sendNow: SteerLine[] = [];
 	const openAsks = new Set<string>();
+	const openElicits = new Set<string>();
+	/** The messages the next prompt carries: recorded once it went out, or once it never will. */
+	let unsentRows: OperatorRow[] = [];
+	const settleRows = function* (sent: boolean): Generator<CanonicalEvent> {
+		const rows = unsentRows;
+		unsentRows = [];
+		for (const row of rows) {
+			if (sent) adapter.turnIsFor(row.messageId);
+			yield { ...row, delivered: sent };
+		}
+	};
 	const recordQueued = function* (): Generator<CanonicalEvent> {
 		for (const line of opts.steer?.queued?.() ?? [])
 			if (line.id)
@@ -1771,12 +1731,8 @@ async function* sessionRun(
 	const seen = new Set<string>();
 	/** True the first time `key` is seen this run. */
 	const shown = (key: string): boolean => !seen.has(key) && !!seen.add(key);
-	// The anchor is in the key so evidence that anchors after its first emission shows again.
-	const findingKey = (f: RecordedFinding) =>
-		`finding:${f.type}:${f.id}:${f.at}:${JSON.stringify(f.type === "evidence" ? (f.anchor ?? null) : null)}`;
 	const toolsSummary = function* (): Generator<CanonicalEvent> {
 		unCalled?.();
-		unFound?.();
 		unPublished?.();
 		opts.gateway?.closeRecording?.();
 		// What was acknowledged after the turn's last item was read is still recorded, once.
@@ -1784,18 +1740,6 @@ async function* sessionRun(
 		for (const call of gw?.callLog?.() ?? [])
 			if (gw && call.callId && shown(`call:${call.callId}`))
 				yield adapter.harnessToolCall(gw.serverName, call, toolsTurn);
-		const found = gw?.findings?.();
-		for (const f of [
-			...(found?.evidence ?? []).map((e) => ({
-				type: "evidence" as const,
-				...e,
-			})),
-			...(found?.hypotheses ?? []).map((h) => ({
-				type: "hypothesis" as const,
-				...h,
-			})),
-		])
-			if (shown(findingKey(f))) yield adapter.findingRecorded(f);
 		for (const page of gw?.artifacts?.() ?? [])
 			if (!shownPages.has(page.id)) {
 				shownPages.add(page.id);
@@ -1812,15 +1756,19 @@ async function* sessionRun(
 			);
 		}
 	};
-	let firstPending = opts.kind === "chat" && !opts.resume;
+	let firstPending = !opts.resume;
 	const leftovers = function* (tools = true): Generator<CanonicalEvent> {
 		if (firstPending) {
 			firstPending = false;
 			yield openingMessage(adapter, opts);
 		}
+		yield* settleRows(false);
 		for (const askId of openAsks)
 			yield adapter.permissionAnswer(askId, abortOutcome(opts.signal));
 		openAsks.clear();
+		for (const askId of openElicits)
+			yield adapter.askClosed(askId, abortOutcome(opts.signal));
+		openElicits.clear();
 		unsubscribe?.();
 		unQueued?.();
 		unCancel?.();
@@ -1854,18 +1802,29 @@ async function* sessionRun(
 	const unCalled = opts.gateway?.onCall((c) =>
 		session.inject({ kind: "harness_tool_call", call: c }),
 	);
-	const unFound = opts.gateway?.onFinding?.((finding) =>
-		session.inject({ kind: "harness_finding", finding }),
-	);
 	const unPublished = opts.gateway?.onArtifact?.((artifact) =>
 		session.inject({ kind: "harness_artifact", artifact }),
 	);
 	const onAbort = (): void => session.stop(opts.signal?.reason);
-	opts.signal?.addEventListener("abort", onAbort, { once: true });
+	if (opts.signal?.aborted) onAbort();
+	else opts.signal?.addEventListener("abort", onAbort, { once: true });
 	const label = HARNESS_REGISTRY[opts.harness]?.label ?? descriptor.binary;
 	const modelVia =
 		descriptor.modelVia ?? HARNESS_REGISTRY[opts.harness]?.modelVia;
 
+	// A sub-agent left without the level's rules, or a lost event stream, ends the run.
+	let rulesFailed: Error | null = null;
+	const rules = rulesPlan
+		? new SessionRules(
+				rulesPlan,
+				opts.cwd,
+				(error) => {
+					rulesFailed ??= error;
+					session.stop(error);
+				},
+				opts.signal,
+			)
+		: null;
 	try {
 		spawnedAt = Date.now();
 		await session.open();
@@ -1913,6 +1872,22 @@ async function* sessionRun(
 			if (held?.lowered) {
 				answerLevel = held.level;
 				ranAt = held.level;
+			}
+		}
+		// The level lives in the session's own rules; none is prompted before they hold.
+		if (rules && session.sessionId) {
+			try {
+				await rules.follow();
+				await rules.set(session.sessionId);
+				if (rulesFailed) throw rulesFailed;
+			} catch (error) {
+				yield* leftovers();
+				yield adapter.error(
+					opts.signal?.aborted
+						? CANCELLED_MESSAGE
+						: `${label}: ${(error as Error).message}`,
+				);
+				return;
 			}
 		}
 		if (!keepMode) heldMode = session.currentMode;
@@ -2040,13 +2015,7 @@ async function* sessionRun(
 			model: session.servedModel ?? opts.model ?? null,
 		};
 		// The run's first message carries the opening; a run that sends none first, or compacts first, draws it here.
-		const carrier = (
-			opts.resume
-				? !opts.resume.compact
-				: opts.kind === "chat" ||
-					!!opts.brief?.trim() ||
-					!!opts.attachments?.length
-		)
+		const carrier = (opts.resume ? !opts.resume.compact : true)
 			? "message"
 			: "event";
 		// A reopened session keeps what it holds: Claude its first system prompt, any other agent
@@ -2116,13 +2085,11 @@ async function* sessionRun(
 				...(seed?.before !== undefined ? { before: seed.before } : {}),
 				summary: scrub(opts.resume.handoff, hidden),
 			});
-		let systemSent = false;
 		const recordInput = async function* (
 			sent: PromptPart[],
 			attempt: number,
 		): AsyncGenerator<CanonicalEvent> {
-			const body = turnInputOf(sent, systemSent ? null : brief, hidden);
-			systemSent = true;
+			const body = turnInputOf(sent, hidden);
 			const id = randomUUID();
 			let recorded = false;
 			const store = opts.onTurnInput;
@@ -2215,15 +2182,27 @@ async function* sessionRun(
 		let turns = 0;
 		// Ids of the delivered lines the next turn carries; its non-cancelled stop is their receipt (#1179).
 		let carried: string[] = [];
-		const carry = (e: CanonicalEvent): CanonicalEvent => {
-			if (e.kind === "operator_message" && e.delivered)
-				for (const id of [e.messageId, ...(e.delivers ?? [])])
-					if (id && UUID.test(id) && !carried.includes(id)) carried.push(id);
-			return e;
+		const carry = (e: OperatorRow): void => {
+			for (const id of [e.messageId, ...(e.delivers ?? [])])
+				if (id && UUID.test(id) && !carried.includes(id)) carried.push(id);
+		};
+		/** Queues a message's row for the next turn, which records whether it was sent. */
+		const sending = (e: CanonicalEvent): void => {
+			if (e.kind !== "operator_message") return;
+			unsentRows.push(e);
+			carry(e);
 		};
 		const turn = async function* (
 			parts: PromptPart[],
 			command = false,
+		): AsyncGenerator<CanonicalEvent, TurnEnd> {
+			const end = yield* runTurn(parts, command);
+			yield* settleRows(false);
+			return end;
+		};
+		const runTurn = async function* (
+			parts: PromptPart[],
+			command: boolean,
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			responded = false;
 			const receipt = carried;
@@ -2286,6 +2265,7 @@ async function* sessionRun(
 					firstPending = false;
 					yield { ...openingRow, delivered: !unsent };
 				}
+				yield* settleRows(!unsent);
 				if (!unsent) for (const e of input) yield e;
 				const end = yield* consume(resumed(turn, first));
 				// A stop other than cancelled is the receipt; claude-agent-acp's `cancelled` may mean the
@@ -2305,13 +2285,16 @@ async function* sessionRun(
 						if (session.sessionId) await delivered(session.sessionId, sent);
 					}
 				}
+				// A turn that already failed keeps its own cause; the agent exiting also ends the stream.
+				if (rulesFailed && "stop" in end)
+					return yield* ended({
+						error: `${label}: ${(rulesFailed as Error).message}`,
+					});
 				if ("stop" in end) {
 					if (
 						end.stop === "end_turn" &&
 						!command &&
 						!opts.signal?.aborted &&
-						(opts.kind === "chat" ||
-							(opts.resume && opts.resume.kind !== "continue")) &&
 						!responded
 					)
 						return yield* ended({
@@ -2371,8 +2354,8 @@ async function* sessionRun(
 				before?: string[];
 				after?: string[];
 				wrap?: (message: string) => string;
-				/** The record of the command line, yielded just before its own turn goes out. */
-				beforeCommand?: () => CanonicalEvent | undefined;
+				/** Called once only the command's own turn is left to send. */
+				beforeCommand?: () => void;
 			} = {},
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			const before = frame.before ?? [];
@@ -2415,10 +2398,8 @@ async function* sessionRun(
 					),
 				);
 				if (!("stop" in lead) || lead.stop === "cancelled") return lead;
-				text = "";
 			}
-			const record = frame.beforeCommand?.();
-			if (record) yield record;
+			frame.beforeCommand?.();
 			return yield* turn([{ type: "text", text: command }], true);
 		};
 
@@ -2452,7 +2433,6 @@ async function* sessionRun(
 			}
 			const flushed = adapter.flushText();
 			if (flushed) yield flushed;
-			text = "";
 			const ok = "stop" in r && r.stop !== "cancelled";
 			// The divider shows the end event, so the focus it kept rides it too (#1101 cat 11.3).
 			yield adapter.compaction(ok ? "completed" : "failed", "agent_command", {
@@ -2473,26 +2453,23 @@ async function* sessionRun(
 		): AsyncGenerator<CanonicalEvent, TurnEnd> {
 			let r: TurnEnd = { stop: "end_turn" };
 			let held: SteerLine[] = [];
-			// A line is recorded as delivered when its turn is about to go out, never before.
-			const record = (line: SteerLine, sent: boolean) =>
-				carry(
-					adapter.operatorMessage(
-						line.text,
-						line === nowLine ? "now" : "queue",
-						sent,
-						undefined,
-						refsOf(line.attachments),
-						undefined,
-						line.id,
-						undefined,
-						line.context,
-						undefined,
-						line,
-					),
+			const record = (line: SteerLine) =>
+				adapter.operatorMessage(
+					line.text,
+					line === nowLine ? "now" : "queue",
+					false,
+					undefined,
+					refsOf(line.attachments),
+					undefined,
+					line.id,
+					undefined,
+					line.context,
+					undefined,
+					line,
 				);
 			let commandSent = false;
 			const flush = async function* (command: SteerLine | null) {
-				for (const l of held) yield record(l, true);
+				for (const l of held) sending(record(l));
 				const said = held.map((l) =>
 					withAddendum(
 						withSender(markPlaces(l.text, l.attachments), l),
@@ -2508,7 +2485,7 @@ async function* sessionRun(
 							before: said,
 							beforeCommand: () => {
 								commandSent = true;
-								return record(command, true);
+								sending(record(command));
 							},
 						})
 					: yield* turn(promptParts(said.join("\n\n"), files, linkOpts()));
@@ -2519,11 +2496,20 @@ async function* sessionRun(
 					continue;
 				}
 				commandSent = false;
-				r = yield* flush(line);
+				// What a failed turn left unsent, the command included, stays queued for a later resume.
+				const unsent = function* (): Generator<CanonicalEvent> {
+					yield* settleRows(false);
+					if (!commandSent) yield record(line);
+					for (const rest of lines.slice(at + 1)) yield record(rest);
+				};
+				try {
+					r = yield* flush(line);
+				} catch (e) {
+					yield* unsent();
+					throw e;
+				}
 				if (!("stop" in r) || r.stop === "cancelled") {
-					// What the failed turn left unsent, the command included, stays queued for a later resume.
-					if (!commandSent) yield record(line, false);
-					for (const rest of lines.slice(at + 1)) yield record(rest, false);
+					yield* unsent();
 					return r;
 				}
 			}
@@ -2556,60 +2542,66 @@ async function* sessionRun(
 			outcome = compacted;
 		} else if (opts.resume) {
 			const { text: line, mode, heads, attachments, kind, newer } = opts.resume;
+			const { context, delivers } = opts.resume;
+			const sender = opts.resume;
 			const handoff = fresh?.text ?? opts.resume.handoff;
 			const via = opts.resume.via;
-			const resumed = adapter.operatorMessage(
-				line,
-				mode,
-				true,
-				heads,
-				refsOf(attachments),
-				kind ?? "chat",
-				lineId,
-				opened(
-					fresh && via
-						? {
-								...via,
-								handoff: {
-									from: fresh.from,
-									carried: fresh.carried,
-									omitted: fresh.omitted,
-								},
-							}
-						: via,
-				),
-				opts.resume.context,
-				opts.resume.delivers,
-				opts.resume,
-			);
-			// A resumed command's receipt is its own turn's, never a lead prompt's before it.
-			const resumedCommand = !!commandOf(opts.resume);
-			yield resumedCommand ? resumed : carry(resumed);
+			const resumedRow = () =>
+				adapter.operatorMessage(
+					line,
+					mode,
+					false,
+					heads,
+					refsOf(attachments),
+					kind ?? "chat",
+					lineId,
+					opened(
+						fresh && via
+							? {
+									...via,
+									handoff: {
+										from: fresh.from,
+										carried: fresh.carried,
+										omitted: fresh.omitted,
+									},
+								}
+							: via,
+					),
+					context,
+					delivers,
+					sender,
+				);
+			// A resumed command's row, its sequence included, and its receipt are its own turn's,
+			// never a lead prompt's before it.
+			let commandWaits = !!commandOf(opts.resume);
+			if (commandWaits) adapter.turnIsFor(lineId);
+			else sending(resumedRow());
 			const seed = (said: string) =>
-				kind === "continue"
-					? `${investigationPrompt({ modeName, noNetwork, level })}\n\n${handoff}\n\n${said}`
-					: buildChatPrompt(opts.context, `${handoff}\n\n${said}`, {
-							noNetwork,
-							level,
-							modeName,
-						});
+				buildChatPrompt(opts.context, `${handoff}\n\n${said}`, {
+					noNetwork,
+					level,
+					modeName,
+				});
 			carrying = !!missed;
-			outcome = yield* say(opts.resume, opts.resume.context, attachments, {
+			const sayResumed = say(opts.resume, opts.resume.context, attachments, {
 				before: [
 					...(opts.resume.afterRestart && !handoff ? [RESTART_NOTE] : []),
 					...(missed ? [missed.text] : []),
 				],
 				after: newer ? [newerRunNote(newer)] : [],
 				...(handoff ? { wrap: seed } : {}),
-				...(resumedCommand
-					? {
-							beforeCommand: () => {
-								carry(resumed);
-								return undefined;
-							},
-						}
-					: {}),
+				beforeCommand: () => {
+					commandWaits = false;
+					sending(resumedRow());
+				},
 			});
+			try {
+				outcome = yield* sayResumed;
+			} finally {
+				// The lead turn failed, so the command never had its own.
+				if (commandWaits) sending(resumedRow());
+			}
+			yield* settleRows(false);
 			carrying = false;
 			// After the turn, so history an agent streams late is counted too.
 			if (session.reopen) {
@@ -2621,7 +2613,7 @@ async function* sessionRun(
 				wire("in", JSON.stringify({ reopen }));
 				opts.onReopen?.(reopen);
 			}
-		} else if (opts.kind === "chat") {
+		} else {
 			const opening = { text: opts.brief?.trim() ?? "", origin: briefSender };
 			outcome = yield* say(opening, opts.messageContext, opts.attachments, {
 				wrap: (said) =>
@@ -2632,40 +2624,6 @@ async function* sessionRun(
 						tools: toolsLine,
 					}),
 			});
-		} else {
-			const brief = opts.brief?.trim();
-			if (brief || opts.attachments?.length)
-				yield adapter.operatorMessage(
-					brief ?? "",
-					"queue",
-					true,
-					undefined,
-					refsOf(opts.attachments),
-					undefined,
-					undefined,
-					opened(undefined),
-					opts.messageContext,
-					undefined,
-					opts,
-				);
-			outcome = yield* turn(
-				promptParts(
-					investigationPrompt({
-						modeName,
-						noNetwork,
-						level,
-					}) +
-						toolsLine +
-						// A schedule's check prompt already holds its brief (#979); a `/report` brief rides here.
-						((brief || opts.messageContext?.addendum) &&
-						!opts.context.check?.brief
-							? `\n\n${withAddendum(brief ? withSender(markPlaces(brief, opts.attachments), { text: brief, origin: briefSender }) : "", opts.messageContext).trim()}`
-							: "") +
-						(opts.promptSuffix ? `\n\n${opts.promptSuffix}` : ""),
-					opts.attachments,
-					linkOpts(),
-				),
-			);
 		}
 
 		while ("stop" in outcome && !opts.signal?.aborted) {
@@ -2676,10 +2634,8 @@ async function* sessionRun(
 				(l): l is SteerLine => l !== null,
 			);
 			if (lines.length === 0) break;
-			text = "";
 			outcome = yield* sayLines(lines, now ?? null);
 		}
-		// Report repair turns still reach the tools, so their calls count until the end (#848).
 		yield* leftovers(false);
 
 		if ("error" in outcome) {
@@ -2694,69 +2650,14 @@ async function* sessionRun(
 			yield adapter.error(CANCELLED_MESSAGE);
 			return;
 		}
-		// A follow-up is chat only: its answer lives in the stream, never in a report (#747).
-		// Continuing a stopped run finishes it as the run it was, report and all (R4.4).
-		if (
-			opts.kind === "chat" ||
-			(opts.resume && opts.resume.kind !== "continue")
-		) {
-			yield* toolsSummary();
-			yield adapter.branchDone(mapStopReason(outcome.stop));
-			return;
-		}
-		if (opts.resume?.sawEvidence) sawEvidence = true;
-
-		let parsed = parseReport(text);
-		const spent = { extraction: false, schema: false };
-		let retries = 0;
-		while (!parsed.ok) {
-			const key = retryBudgetKey(parsed);
-			if (spent[key]) break;
-			spent[key] = true;
-			retries += 1;
-			text = "";
-			const retry = yield* turn([{ type: "text", text: retryPrompt(parsed) }]);
-			// A stop during the retry is a stop, never a report that did not validate (#673 w34).
-			if (
-				opts.signal?.aborted ||
-				("stop" in retry && retry.stop === "cancelled")
-			) {
-				yield* toolsSummary();
-				yield adapter.error(CANCELLED_MESSAGE);
-				return;
-			}
-			if ("error" in retry) {
-				yield* toolsSummary();
-				yield stopError(retry, label);
-				return;
-			}
-			parsed = parseReport(text);
-		}
-		if (!parsed.ok) {
-			yield* toolsSummary();
-			yield adapter.error(
-				`report did not validate after ${retries === 1 ? "one retry" : "two retries"} (${parsed.reason}: ${parsed.detail})`,
-			);
-			return;
-		}
-		if (!sawEvidence) {
-			yield* toolsSummary();
-			yield adapter.error("investigation produced no evidence: no tool ran");
-			return;
-		}
 		yield* toolsSummary();
 		yield adapter.branchDone(mapStopReason(outcome.stop));
-		const found = opts.gateway?.findings?.();
-		const merged = found ? withFindings(parsed.report, found) : parsed.report;
-		// One repository: the prompt asks for cwd-relative paths, so no answer or recorded finding may name the worktree.
-		const answered =
-			(opts.context.workspace?.repos.length ?? 0) > 1
-				? merged
-				: withCwdRelativeSources(merged, opts.cwd);
-		const gapped = noNetwork ? withSandboxGap(answered, label) : answered;
-		yield adapter.report(stampReport(gapped, fidelity));
 	} catch (err) {
 		yield* leftovers();
+		if (opts.signal?.aborted || err instanceof OpenStopped) {
+			yield adapter.error(CANCELLED_MESSAGE);
+			return;
+		}
 		if (err instanceof AcpVersionRefused) {
 			yield {
 				...adapter.error(err.message),
@@ -2772,14 +2673,13 @@ async function* sessionRun(
 					kind: err.refusal.kind,
 					said: err.refusal.said,
 				})
-			: err instanceof OpenStopped
-				? adapter.error(CANCELLED_MESSAGE)
-				: adapter.error(err instanceof Error ? err.message : String(err));
+			: adapter.error(err instanceof Error ? err.message : String(err));
 	} finally {
 		unsubscribe?.();
 		unQueued?.();
 		unCancel?.();
 		opts.signal?.removeEventListener("abort", onAbort);
+		rules?.close();
 		await session.close();
 	}
 }
@@ -2801,40 +2701,13 @@ async function applyMode(
 		: `${run.label} did not offer mode "${run.target}"; run a check in Settings, Agent`;
 }
 
-/** A call to the run's own MCP server, by its title, Claude Code's `_meta`, or its input's `server`. */
-function namesServer(u: AcpUpdate, server: string): boolean {
-	const meta = u._meta as
-		| { claudeCode?: { mcpServer?: { name?: unknown } } }
-		| undefined;
-	const raw = u.rawInput as { server?: unknown } | undefined;
-	return (
-		(typeof u.title === "string" && u.title.includes(server)) ||
-		meta?.claudeCode?.mcpServer?.name === server ||
-		raw?.server === server
-	);
-}
-
-/** An agent sandbox with no network is named under What we could not check (#778). */
-function withSandboxGap<R extends { coverage: { notQueried: string[] } }>(
-	report: R,
-	label: string,
-): R {
-	const gap = `${label}'s sandbox allows no network`;
-	if (report.coverage.notQueried.includes(gap)) return report;
-	return {
-		...report,
-		coverage: {
-			...report.coverage,
-			notQueried: [...report.coverage.notQueried, gap],
-		},
-	};
-}
-
 function drain(steer: SteerPort | undefined): SteerLine[] {
 	const left: SteerLine[] = [];
 	for (let line = steer?.next(); line; line = steer?.next()) left.push(line);
 	return left;
 }
+
+type OperatorRow = Extract<CanonicalEvent, { kind: "operator_message" }>;
 
 /** How a turn ended: its stop reason and reported usage, or its error and the provider stop it was. */
 type TurnEnd =

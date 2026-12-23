@@ -53,6 +53,7 @@ import {
 	SettleRefusalSchema,
 	SettleResponseSchema,
 	SettleThreadSchema,
+	StartAgainSchema,
 	StartFixThreadResponseSchema,
 	StartFixThreadSchema,
 	StartThreadResponseSchema,
@@ -68,6 +69,7 @@ import {
 	ThreadListQuerySchema,
 	ThreadListSchema,
 	ThreadPullRequestsSchema,
+	ThreadRootsSchema,
 	ThreadSettingsSchema,
 	ThreadStatusesInputSchema,
 	ThreadStatusesSchema,
@@ -106,6 +108,50 @@ export const threadsContract = {
 				message: "The thread cannot be started",
 			},
 		}),
+
+	/** The repositories the thread opens, and its worktrees that are missing from disk. */
+	roots: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/roots",
+			summary: "Read a thread's repositories and missing worktrees",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(ThreadRootsSchema),
+
+	/** A first message whose repositories did not open, sent again in the same thread. */
+	startAgain: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/start-again",
+			summary: "Start a thread again after its repositories did not open",
+			tags: ["threads"],
+		})
+		.input(StartAgainSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	/** Makes each deleted worktree again at its path and tells the agent. */
+	continueInNewWorktree: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/new-worktree",
+			summary: "Continue a thread whose worktree was deleted in a new one",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
+
+	/** Leaves a thread whose worktree was deleted stopped. */
+	stopGone: oc
+		.route({
+			method: "POST",
+			path: "/threads/{id}/stop-gone",
+			summary: "Stop a thread whose worktree was deleted",
+			tags: ["threads"],
+		})
+		.input(ThreadIdSchema)
+		.output(z.object({ ok: z.literal(true) })),
 
 	/** Message text across threads, newest activity first; `next` walks on past them (#1101 cat 13). */
 	searchMessages: oc
@@ -434,8 +480,7 @@ export const threadsContract = {
 		.route({
 			method: "GET",
 			path: "/threads/{id}/context",
-			summary:
-				"Read what a thread is about: machine, code, PRs, incident or schedule",
+			summary: "Read what a thread is about: machine, code, PRs or schedule",
 			tags: ["threads"],
 		})
 		.input(ThreadIdSchema)

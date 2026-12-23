@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import type { HarnessStatus, ThreadSession } from "@prismalens/contracts";
+import type {
+	HarnessStatus,
+	ThreadRoots,
+	ThreadSession,
+} from "@prismalens/contracts";
 import { Link } from "@tanstack/react-router";
 import { PanelBottom, PanelRight } from "lucide-react";
 import type { ReactNode } from "react";
-import { AgentReadyChip } from "@/components/home/HomeComposer";
+import { AgentReadyChip, agentTrigger } from "@/components/home/HomeComposer";
 import { InboundRowView } from "@/components/investigation/transcript/InboundRow";
 import { ListGrid } from "@/components/kit/ListCard";
 import { Mark } from "@/components/kit/Mark";
 import { MARKS, type MarkId } from "@/components/kit/marks";
 import { keyText } from "@/components/kit/menu-entries";
+import { Picker } from "@/components/kit/Picker";
 import { NotFound } from "@/components/shared/State";
 import { FaultNotice } from "@/components/shell/Fault";
 import { faultPlaces } from "@/components/shell/fault-places";
@@ -21,7 +26,9 @@ import {
 	ConnectionDock,
 	DiskDock,
 	FailedDock,
+	GoneDock,
 	InterruptedDock,
+	RepoFailedDock,
 	ScheduledFailedDock,
 } from "@/components/thread/session/StopDocks";
 import { Button } from "@/components/ui/button";
@@ -31,6 +38,39 @@ import { bindingOf } from "@/lib/shortcuts";
 import type { GallerySection } from "./gallery";
 
 const noop = () => undefined;
+
+const goneRepo = {
+	name: "api",
+	path: "~/.prismalens/worktrees/3f2a/api",
+	from: "branch" as const,
+	branch: "prismalens/3f2a",
+	head: "1a2b3c4d5e6f",
+};
+const goneDocks: [string, Pick<ThreadRoots, "gone" | "unreachable">][] = [
+	["Its worktree was deleted", { gone: [goneRepo], unreachable: [] }],
+	[
+		"Deleted, with no branch or commit found",
+		{
+			gone: [{ ...goneRepo, from: "start", branch: null }],
+			unreachable: [],
+		},
+	],
+	[
+		"Several deleted, one without its later commits",
+		{
+			gone: [
+				goneRepo,
+				{ ...goneRepo, name: "web" },
+				{ ...goneRepo, name: "lib", from: "start", branch: null },
+			],
+			unreachable: [],
+		},
+	],
+	[
+		"Its worktree is on a drive that does not answer",
+		{ gone: [], unreachable: ["D:/worktrees/3f2a/api"] },
+	],
+];
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (m: number) => new Date(NOW - m * 60_000).toISOString();
 
@@ -336,6 +376,25 @@ const MORE_STOPS: { id: string; title: string; dock: ReactNode }[] = [
 
 const panelKeys = () => keyText(bindingOf("app.rightPanel")).split("+");
 
+/** Home's agent chip where it opens the picker, with no list behind it. */
+function HomeAgentPicker({
+	name,
+	...chip
+}: Parameters<typeof agentTrigger>[0] & { name: string }) {
+	const { state, ...display } = agentTrigger(chip, name);
+	return (
+		<Picker
+			label="Model"
+			options={[]}
+			value=""
+			onChange={() => undefined}
+			display={display}
+			state={state}
+			side="bottom"
+		/>
+	);
+}
+
 /** UI 3's states in the gallery (#1024, #1101). Only UI 3 edits this file. */
 export const appGallery: GallerySection[] = [
 	{
@@ -407,9 +466,21 @@ export const appGallery: GallerySection[] = [
 		render: () => (
 			<Stage
 				id="app-home-chips"
-				caption="Agent ready, needs sign-in, not installed; no code linked"
+				caption="Agent picker ready and out of credit; agent ready, needs sign-in, not installed; no code linked"
 			>
-				<div className="flex items-center gap-0.5">
+				<div className="flex flex-wrap items-center gap-0.5">
+					<HomeAgentPicker
+						agent="opencode"
+						name="OpenCode"
+						state="ready"
+						word="OpenCode ready"
+					/>
+					<HomeAgentPicker
+						agent="claude-code"
+						name="Claude Code"
+						state="signIn"
+						word="Claude Code is out of credit on its API account"
+					/>
 					<AgentReadyChip
 						agent="claude-code"
 						state="ready"
@@ -457,6 +528,54 @@ export const appGallery: GallerySection[] = [
 						/>
 					</div>
 				))}
+				{goneDocks.map(([name, roots]) => (
+					<div key={name} className="flex flex-col gap-1">
+						<span className="text-meta text-text-3">{name}</span>
+						<GoneDock
+							roots={roots}
+							onContinue={noop}
+							onStop={noop}
+							onCheck={noop}
+						/>
+					</div>
+				))}
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						A repository did not open
+					</span>
+					<RepoFailedDock
+						roots={{
+							canStartAgain: true,
+							roots: [
+								{
+									memberId: "a",
+									name: "api",
+									path: "~/code/shop/api",
+									skipped: null,
+									failure: null,
+									state: null,
+								},
+								{
+									memberId: "b",
+									name: "web",
+									path: "~/code/shop/web",
+									skipped: null,
+									failure: "its setup command ended with exit code 1",
+									state: null,
+								},
+							],
+						}}
+						onTryAgain={noop}
+						onWithout={noop}
+						onCheck={noop}
+					/>
+				</div>
+				<div className="flex flex-col gap-1">
+					<span className="text-meta text-text-3">
+						No disk space for its worktrees
+					</span>
+					<DiskDock onFreeSpace={noop} onTryAgain={noop} />
+				</div>
 				<div className="flex flex-col gap-1">
 					<span className="text-meta text-text-3">Interrupted by restart</span>
 					<InterruptedDock onResume={noop} />

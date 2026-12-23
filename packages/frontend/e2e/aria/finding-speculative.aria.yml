@@ -1,6 +1,0 @@
-- text: "A suspect: Speculative"
-- log:
-  - list:
-    - listitem:
-      - paragraph: Suspect Speculative
-      - paragraph: Retries from checkout double the load on the pool.

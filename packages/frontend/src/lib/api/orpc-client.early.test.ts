@@ -57,7 +57,7 @@ describe("the HTML's early response and the change stream (#1181)", () => {
 	it("a query begun after the join that takes an early answer from before it reads again, once", async () => {
 		const path = await pathOf();
 		const qc = new QueryClient();
-		applyChange(qc, { cursor: "ep1.10", topics: ["incidents"] });
+		applyChange(qc, { cursor: "ep1.10", topics: ["schedules"] });
 		win.__plEarly = {
 			at: Date.now(),
 			res: { [path]: Promise.resolve(answer("ep1.4", "early")) },
@@ -72,7 +72,7 @@ describe("the HTML's early response and the change stream (#1181)", () => {
 	it("an early answer one frame short of the join frame is read again: no query existed to re-read for that frame", async () => {
 		const path = await pathOf();
 		const qc = new QueryClient();
-		applyChange(qc, { cursor: "ep1.10", topics: ["incidents"] });
+		applyChange(qc, { cursor: "ep1.10", topics: ["schedules"] });
 		win.__plEarly = {
 			at: Date.now(),
 			res: { [path]: Promise.resolve(answer("ep1.9", "early")) },
@@ -88,8 +88,8 @@ describe("the HTML's early response and the change stream (#1181)", () => {
 		const path = await pathOf();
 		const qc = new QueryClient();
 		// The read began at ep1.10; the page joined at ep1.10 and heard ep1.11 with no query to re-read.
-		applyChange(qc, { cursor: "ep1.10", topics: ["incidents"] });
-		applyChange(qc, { cursor: "ep1.11", topics: ["incidents"] });
+		applyChange(qc, { cursor: "ep1.10", topics: ["schedules"] });
+		applyChange(qc, { cursor: "ep1.11", topics: ["schedules"] });
 		win.__plEarly = {
 			at: Date.now(),
 			res: { [path]: Promise.resolve(answer("ep1.10", "early")) },
@@ -100,7 +100,7 @@ describe("the HTML's early response and the change stream (#1181)", () => {
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 
 		// Later frames re-read nothing by themselves: the query settled at the network's cursor.
-		applyChange(qc, { cursor: "ep1.12", topics: ["alerts"] });
+		applyChange(qc, { cursor: "ep1.12", topics: ["schedules"] });
 		await new Promise((r) => setTimeout(r, 20));
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 	});
@@ -108,8 +108,8 @@ describe("the HTML's early response and the change stream (#1181)", () => {
 	it("an early answer at the newest applied frame is used as is, with no fetch", async () => {
 		const path = await pathOf();
 		const qc = new QueryClient();
-		applyChange(qc, { cursor: "ep1.10", topics: ["incidents"] });
-		applyChange(qc, { cursor: "ep1.11", topics: ["incidents"] });
+		applyChange(qc, { cursor: "ep1.10", topics: ["schedules"] });
+		applyChange(qc, { cursor: "ep1.11", topics: ["schedules"] });
 		win.__plEarly = {
 			at: Date.now(),
 			res: { [path]: Promise.resolve(answer("ep1.11", "early")) },
@@ -124,7 +124,7 @@ describe("the HTML's early response and the change stream (#1181)", () => {
 	it("an early answer from after the join is used as is, with no fetch", async () => {
 		const path = await pathOf();
 		const qc = new QueryClient();
-		applyChange(qc, { cursor: "ep1.10", topics: ["incidents"] });
+		applyChange(qc, { cursor: "ep1.10", topics: ["schedules"] });
 		win.__plEarly = {
 			at: Date.now(),
 			res: { [path]: Promise.resolve(answer("ep1.10", "early")) },

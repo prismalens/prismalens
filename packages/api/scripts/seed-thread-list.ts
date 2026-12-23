@@ -4,7 +4,7 @@
 
 // Dev fixture for #1101 categories 1, 2, 8, 19 and 20: 40 flat threads, 12 of them started
 // by 3 starters, in every status (Approval needed, Question, Blocked, Failed, Limited,
-// Working, Waiting, Done), asks waiting in several threads, an incident, pinned and settled.
+// Working, Waiting, Done), asks waiting in several threads, pinned and settled.
 //   PRISMALENS_HOME=<dir> pnpm --filter @prismalens/api seed:thread-list [--stamp]
 // `--stamp` writes threads.many's stamp (`pnpm sim up` passes it).
 // Run it while the server is up: a boot treats a seeded running run as cut off by a restart.
@@ -40,8 +40,6 @@ interface Spec {
 	seen?: boolean;
 	settled?: boolean;
 	pinned?: boolean;
-	/** An alert-started incident thread: its row shows severity and likely cause. */
-	incident?: boolean;
 }
 
 const SPECS: Spec[] = [
@@ -302,7 +300,6 @@ const SPECS: Spec[] = [
 		title: "Checkout API 5xx spike",
 		ago: 10,
 		say: "The pool limit change in v2.14.0 is the likely cause.",
-		incident: true,
 	},
 	{
 		key: "L",
@@ -515,12 +512,7 @@ async function main(): Promise<void> {
 	const now = Date.now();
 	const ids = new Map(SPECS.map((s) => [s.key, seedId("thread-list", s.key)]));
 	const id = (k: string) => ids.get(k) as string;
-	const incidentOf = (k: string) => seedId("thread-list", `incident:${k}`);
-	await clearSeed(
-		prisma,
-		[...ids.values()],
-		SPECS.filter((s) => s.incident).map((s) => incidentOf(s.key)),
-	);
+	await clearSeed(prisma, [...ids.values()]);
 	// 12 of the 40 were started by an agent: 5 by A, 4 by B and 3 by C (#1101 cat 1 item 1).
 	const STARTERS: Record<string, number> = { A: 5, B: 4, C: 3 };
 	const startedBy = new Map(
@@ -539,32 +531,16 @@ async function main(): Promise<void> {
 		const at = new Date(now - s.ago * MIN);
 		const status = s.status ?? (s.limit ? "failed" : "completed");
 		const by = startedBy.get(s.key);
-		let incidentId: string | null = null;
-		if (s.incident) {
-			const top = await prisma.incident.aggregate({ _max: { number: true } });
-			const inc = await prisma.incident.create({
-				data: {
-					id: incidentOf(s.key),
-					number: (top._max.number ?? 0) + 1,
-					title: s.title,
-					severity: "high",
-					status: "investigating",
-					triggeredAt: at,
-				},
-			});
-			incidentId = inc.id;
-		}
 		await prisma.investigation.create({
 			data: {
 				id: id(s.key),
-				kind: incidentId ? "report" : "chat",
-				...(incidentId ? { incidentId, rootCause: s.say } : {}),
+				kind: "chat",
 				status,
 				title: s.title,
 				titleSetBy: "agent",
 				harness: AGENTS[SPECS.indexOf(s) % AGENTS.length],
 				accessLevel: "supervised",
-				triggerType: incidentId ? "alert_threshold" : "manual",
+				triggerType: "manual",
 				...(status === "completed" ? { lastTurnOutcome: "answered" } : {}),
 				// The composer's context meter reads used / size; spread so some rows near compaction.
 				usage: JSON.stringify({

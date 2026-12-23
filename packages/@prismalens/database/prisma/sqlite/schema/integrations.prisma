@@ -5,7 +5,7 @@
 // with comments documenting valid values.
 //
 // Three-layer integration architecture:
-//   Integration (OAuth client creds) → Connection (user tokens) → ServiceIntegration (per-service mapping)
+//   Integration (OAuth client creds) → Connection (user tokens)
 // Templates are in TypeScript code (@prismalens/integrations), not DB rows.
 // =============================================================================
 
@@ -63,7 +63,6 @@ model Connection {
   updatedAt           DateTime @updatedAt
 
   integration     Integration          @relation(fields: [integrationId], references: [id], onDelete: Cascade)
-  serviceMappings ServiceIntegration[]
   repositories    Repository[]
 
   @@index([integrationId, userId])
@@ -78,26 +77,3 @@ model Connection {
 // =============================================================================
 
 
-// =============================================================================
-// SERVICE INTEGRATION - Per-service overrides
-// =============================================================================
-
-/// Service-to-connection mapping with optional per-service config overrides.
-model ServiceIntegration {
-  id           String   @id @default(uuid())
-  serviceId    String
-  connectionId String
-  priority     Int      @default(0)
-  config       String?  // Service-specific overrides JSON
-  isEnabled    Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
-
-  service    Service    @relation(fields: [serviceId], references: [id], onDelete: Cascade)
-  connection Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-
-  @@unique([serviceId, connectionId])
-  @@index([serviceId])
-  @@index([connectionId])
-  @@map("service_integrations")
-}

@@ -117,7 +117,6 @@ export function citationBlock(
 			"CITED_MESSAGE",
 			"Text the user cited from another PrismaLens thread; that thread's agent or tools may have written it.",
 			body,
-			"answer",
 		),
 	].join("\n");
 }
@@ -313,7 +312,6 @@ export class Citations {
 					id: true,
 					title: true,
 					status: true,
-					incidentId: true,
 					scheduleId: true,
 					pullRequests: {
 						select: {
@@ -442,7 +440,6 @@ export class Citations {
 				"CITED_TURN",
 				`Turn ${span.turn} of another PrismaLens thread (status ${thread.status}), around the message the user cited; its agent and tools wrote it.${folded}`,
 				sanitizeUntrustedBlock(lines.join("\n\n")),
-				"answer",
 			),
 		};
 	}

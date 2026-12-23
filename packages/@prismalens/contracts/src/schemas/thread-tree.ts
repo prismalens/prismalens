@@ -94,15 +94,41 @@ export type ThreadLink = z.infer<typeof ThreadLinkSchema>;
 /** A sub-agent the thread's agent ran inside its session, from stored state (#1176). */
 export const SubagentSummarySchema = /* @__PURE__ */ lazySchema(() =>
 	z.object({
-		sessionId: z.string().max(200),
-		parentSessionId: z.string().max(200).nullable(),
+		/** Whole, whatever its length: a page's `parent` and `before` name a row by it. */
+		sessionId: z.string(),
+		parentSessionId: z.string().nullable(),
 		title: z.string().max(200),
 		state: z.enum(SUBAGENT_STATES),
 		startedAt: z.string(),
 		endedAt: z.string().nullable(),
+		/** How many sub-agents it started itself, counted over every stored one. */
+		children: z.number().int().min(0).optional(),
 	}),
 );
 export type SubagentSummary = z.infer<typeof SubagentSummarySchema>;
+
+/** One level of a thread's sub-agents: those `parent` started, or the main agent's own without it. */
+export const SubagentsQuerySchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		id: z.string().uuid(),
+		parent: z.string().min(1).optional(),
+		/** The last page's `next`. */
+		before: z.string().min(1).optional(),
+		limit: z.coerce.number().int().min(1).max(200).default(50),
+	}),
+);
+
+export const SubagentsPageSchema = /* @__PURE__ */ lazySchema(() =>
+	z.object({
+		/** Newest first. */
+		subagents: z.array(SubagentSummarySchema),
+		/** All under that parent, whatever the page. */
+		total: z.number().int().min(0),
+		/** Opaque; pass it as `before`. Null on the last page. */
+		next: z.string().nullable(),
+	}),
+);
+export type SubagentsPage = z.infer<typeof SubagentsPageSchema>;
 
 /** Settings → Agent → Agent-started threads, as a thread runs under them. */
 export const ThreadLimitsSchema = /* @__PURE__ */ lazySchema(() =>
@@ -122,8 +148,12 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 		startedBy: ThreadLinkSchema.extend({ via: StartedByViaSchema }).nullable(),
 		/** Every thread started from it, oldest first: agent starts, forks, side questions and fix threads. */
 		started: z.array(ThreadLinkSchema),
-		/** Sub-agents its agent ran, oldest first, read from stored state. */
-		subagents: z.array(SubagentSummarySchema).max(200).optional(),
+		/** Its newest 200 sub-agents, plus every running one with its ancestors, oldest first. */
+		subagents: z.array(SubagentSummarySchema).optional(),
+		/** Every sub-agent stored, listed above or not. */
+		subagentsTotal: z.number().int().min(0).optional(),
+		/** Those the thread's own agent started. */
+		subagentsDirect: z.number().int().min(0).optional(),
 		/** "Allow for this chain" is in force (host only, revocable); keyed by where the chain began. */
 		allowance: z.object({ grantedAt: z.string() }).nullable(),
 		/** Where the start chain began: the allowance's key. */
@@ -134,12 +164,7 @@ export const ThreadLinksSchema = /* @__PURE__ */ lazySchema(() =>
 export type ThreadLinks = z.infer<typeof ThreadLinksSchema>;
 
 /** What `pl_propose_action` may propose; the user's click applies it through the normal API. */
-export const PROPOSAL_KINDS = [
-	"setting",
-	"schedule",
-	"service_link",
-	"project_add",
-] as const;
+export const PROPOSAL_KINDS = ["setting", "schedule", "project_add"] as const;
 export const ProposalKindSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(PROPOSAL_KINDS),
 );
@@ -190,11 +215,6 @@ export const ProposalChangeSchema = /* @__PURE__ */ lazySchema(() =>
 			/** Five-field cron, in `timezone`. */
 			cron: z.string().trim().min(9).max(100),
 			timezone: z.string().trim().min(1).max(64).default("UTC"),
-		}),
-		z.object({
-			kind: z.literal("service_link"),
-			serviceId: z.string().min(1).max(100),
-			repositoryId: z.string().min(1).max(100),
 		}),
 		z.object({
 			kind: z.literal("project_add"),

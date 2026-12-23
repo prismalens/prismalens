@@ -36,7 +36,7 @@ export function onThreadSchemas(l: () => void): () => void {
 	return () => listeners.delete(l);
 }
 
-/** True once the schemas have loaded: a memo that reads reports lists it, to re-derive then. */
+/** True once the schemas have loaded: a view that parses with them lists it, to re-derive then. */
 export function useThreadSchemasReady(): boolean {
 	return useSyncExternalStore(onThreadSchemas, () => loaded !== null);
 }

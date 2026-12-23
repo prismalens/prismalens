@@ -20,7 +20,7 @@ installFakeAgent(binDir, { session: "success" });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 async function run(
-	alertname: string,
+	message: string,
 	resume?: { sessionId: string; text: string },
 ): Promise<{ events: CanonicalEvent[]; sessionId: string }> {
 	const events: CanonicalEvent[] = [];
@@ -28,8 +28,7 @@ async function run(
 	for await (const ev of runInvestigation({
 		runId: "11111111-1111-4111-8111-111111111111",
 		context: {
-			alerts: [{ alertname, severity: "critical", labels: {}, annotations: {}, startsAt: null }],
-			service: { name: "books" },
+			mode: "service-check",
 		},
 		harness: "claude-code",
 		descriptor: {
@@ -43,6 +42,7 @@ async function run(
 		runDir: mkdtempSync(join(root, "run-")),
 		initTimeoutMs: 10_000,
 		promptTimeoutMs: 10_000,
+		brief: message,
 		onSession: (s) => {
 			sessionId = s.sessionId;
 		},
@@ -57,32 +57,27 @@ const toolResults = (events: CanonicalEvent[]) =>
 	events.flatMap((e) => (e.kind === "tool_result" ? [e.result] : []));
 
 describe("the fake ACP agent through the real engine", () => {
-	it("Given the success session, Then the run streams a filled-in tool call and ends with a validated report", async () => {
+	it("Given the success session, Then the run streams a filled-in tool call and ends its turn", async () => {
 		const { events } = await run("BooksSlow");
 		const results = toolResults(events);
 		expect(results).toHaveLength(1);
 		expect(results[0]).toMatchObject({ ok: true, name: "`git log --oneline -5`" });
-		const report = events.at(-1);
-		if (report?.kind !== "report") throw new Error(`last event ${report?.kind}`);
-		expect(report.report.rootCauseCategory).toBe("code");
-		expect(report.report.fidelity?.harnessVersion).toBe("0.85.1-fake");
+		expect(events.at(-1)?.kind).toBe("branch_done");
 	});
 
 	it("Given `fake-session:failure`, Then the run ends in an error naming the agent's exit", async () => {
 		const { events } = await run("BooksSlow fake-session:failure");
 		const last = events.at(-1);
 		expect(last?.kind).toBe("error");
-		expect(events.some((e) => e.kind === "report")).toBe(false);
 	});
 
-	it("Given a finished session, When a follow-up reopens it, Then the answer streams with no new report", async () => {
+	it("Given a finished session, When a follow-up reopens it, Then the answer streams and the turn ends", async () => {
 		const first = await run("BooksSlow");
 		expect(first.sessionId).not.toBe("");
 		const { events } = await run("BooksSlow", {
 			sessionId: first.sessionId,
 			text: "Was anything else deployed?",
 		});
-		expect(events.some((e) => e.kind === "report")).toBe(false);
 		expect(JSON.stringify(events)).toContain("Was anything else deployed?");
 		expect(events.at(-1)?.kind).toBe("branch_done");
 	});

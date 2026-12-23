@@ -139,9 +139,7 @@ export function unitRow(unit: ThreadUnit): ThreadRow {
 	const live = unit.threads.find((t) => isWorkflowLive(t.status));
 	const origin: TriggerKind = first.scheduleId ? "schedule" : "you";
 	const title =
-		first.title?.trim() ||
-		unit.incident?.title ||
-		(first.kind === "chat" ? "Thread" : "Run");
+		first.title?.trim() || (first.kind === "chat" ? "Thread" : "Run");
 	return {
 		key: `t-${first.id}`,
 		title,
@@ -196,8 +194,6 @@ export function stateHint(t: FeedRow): string[] {
 /** What started a thread, in a word; a thread you started needs none (#1020). */
 export const ORIGIN_WORD: Record<TriggerKind, string | null> = {
 	you: null,
-	alert: "Alert",
-	webhook: "Webhook",
 	schedule: "Scheduled",
 };
 /** What a thread's agent work is doing, in words, never a lone glyph (#1020). */
@@ -410,11 +406,12 @@ export function ThreadList() {
 					className="sticky top-0 z-10 flex h-7 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2"
 					data-testid="settle-undo-line"
 				>
-					<span className="min-w-0 truncate">Settled {undo.title}</span>
+					<span className="min-w-0 truncate">
+						{undo.failed ? "Not undone:" : "Settled"} {undo.title}
+					</span>
 					<button
 						type="button"
-						// Until Settle answers there is nothing exact to restore (#1020).
-						disabled={!undo.previous || undo.restoring}
+						disabled={undo.restoring || undo.wanted}
 						onClick={restore}
 						className="ml-auto shrink-0 rounded-control px-1.5 font-medium text-text-1 hover:bg-surface-3 disabled:text-text-3"
 						data-testid="settle-undo"

@@ -47,7 +47,7 @@ import {
 import { shownFullName } from "../repositories/serialize-repository.js";
 import { RunWorkspacesService } from "../run-workspaces/run-workspaces.service.js";
 import { addTurn, emptyBucket, readTurnUsage } from "../usage/usage.js";
-import { remoteOf } from "./pr-url.js";
+import { destinationOf, remoteOf } from "./pr-url.js";
 import { PullRequestsService } from "./pull-requests.service.js";
 
 /** Layouts whose kept worktree is the thread's own copy; a folder or in-place run has nothing to undo. */
@@ -142,7 +142,7 @@ export async function worktreeTip(
 	return {
 		...out,
 		...live,
-		pushable: !!a && !!b && a.host === b.host && a.repo === b.repo,
+		pushable: !!a && !!b && destinationOf(a) === destinationOf(b),
 	};
 }
 
@@ -200,17 +200,6 @@ export class ThreadContextService {
 			where: { id },
 			include: {
 				repository: true,
-				service: {
-					include: {
-						dependencies: {
-							include: {
-								dependency: {
-									select: { id: true, name: true, displayName: true },
-								},
-							},
-						},
-					},
-				},
 			},
 		});
 		if (!run) throw new ORPCError("NOT_FOUND", { message: "Thread not found" });
@@ -224,12 +213,7 @@ export class ThreadContextService {
 			// The controller passes isOwner(request) as isHost: the host is the owner's computer.
 			machine: { hostName: hostname(), os: osName(), isHost, isOwner: isHost },
 			agent: { harness: run.harness, model: run.model, effort: run.effort },
-			workspace: await this.workspace(
-				run.id,
-				ws,
-				run.title,
-				run.repositoryId ?? run.serviceId,
-			),
+			workspace: await this.workspace(run.id, ws, run.title, run.repositoryId),
 			git: await workspaceGitState(ws),
 			lineage: await this.lineage(run),
 			plan: AgentPlanSchema.safeParse(parseJson(run.agentPlan)).data ?? null,
@@ -281,23 +265,6 @@ export class ThreadContextService {
 					...storedScripts(repo.metadata),
 					...(folder ? await detectScripts(folder) : []),
 				],
-			};
-		}
-		if (kind === "service" && run.service) {
-			const s = run.service;
-			return {
-				kind,
-				...base,
-				service: {
-					id: s.id,
-					name: s.displayName || s.name,
-					tier: s.tier,
-					owner: s.team,
-					dependencies: s.dependencies.map((d) => ({
-						id: d.dependency.id,
-						name: d.dependency.displayName || d.dependency.name,
-					})),
-				},
 			};
 		}
 		return {
@@ -407,13 +374,11 @@ export class ThreadContextService {
 		};
 	}
 
-	/** The runs of the thread's unit: an incident's or a schedule's, else the thread alone. */
+	/** The runs of the thread's unit: a schedule's, else the thread alone. */
 	private async lineage(run: {
 		id: string;
-		incidentId: string | null;
 		scheduleId: string | null;
 		repositoryId: string | null;
-		serviceId: string | null;
 	}): Promise<ThreadContext["lineage"]> {
 		const rows = await this.prisma.investigation.findMany({
 			where: runScope(run),
@@ -432,7 +397,7 @@ export class ThreadContextService {
 		});
 		return rows.map((r) => ({
 			id: r.id,
-			kind: r.kind === "chat" ? "chat" : "report",
+			kind: "chat" as const,
 			harness: r.harness,
 			model: r.model,
 			status: r.status,

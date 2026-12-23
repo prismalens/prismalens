@@ -8,9 +8,9 @@
  */
 import { z } from "zod";
 import { lazySchema } from "../lazy-schema.js";
-import { THREAD_STATUSES } from "./thread-status-values.js";
+import { HOST_STOPS, THREAD_STATUSES } from "./thread-status-values.js";
 
-export { THREAD_STATUSES };
+export { HOST_STOPS, THREAD_STATUSES };
 
 import { DateStringSchema } from "./common.js";
 import type { InterruptCause, TurnCut } from "./investigation.js";
@@ -32,8 +32,6 @@ export function bucketOf(
 	return s === "working" ? "working" : s === "waiting" ? "waiting" : "done";
 }
 
-/** Host conditions that stop a thread before its agent starts; each reads Blocked (#1101). */
-export const HOST_STOPS = ["disk_full"] as const;
 export const HostStopSchema = /* @__PURE__ */ lazySchema(() =>
 	z.enum(HOST_STOPS),
 );
@@ -41,6 +39,8 @@ export type HostStop = z.infer<typeof HostStopSchema>;
 /** The reason line each host stop reads under Blocked. */
 export const HOST_STOP_WORDS: Readonly<Record<HostStop, string>> = {
 	disk_full: "No disk space left for its worktree",
+	folder_gone: "Its folder is gone",
+	repo_failed: "A repository could not be opened",
 };
 
 /** What a Waiting thread waits on (#1101 category 2 item 3). */

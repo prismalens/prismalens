@@ -34,7 +34,6 @@ export function noticeLine(
 	r: {
 		id: string;
 		title: string | null;
-		incidentId: string | null;
 		scheduleId: string | null;
 	},
 	reason: ThreadStopReason,

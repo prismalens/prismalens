@@ -181,8 +181,8 @@ describe("Walk #1365: an ask a restart cut off is closed, and only a fresh one a
 	}, WALK_TEST_MS);
 });
 
-// #1334: OpenCode holds its Ask-always rules in its launch config, not its session, so a resumed
-// process without them runs the cut command unasked. This fake asks only when the config says so.
+// #1334: a resumed OpenCode process runs the cut command unasked unless the reopened session gets
+// its Ask-always rules again. This fake asks only when the session's rules or its config say so.
 describe("Walk #1334: a resumed turn never runs a call its closed ask was gating", () => {
 	it("Given OpenCode in Ask always and a supervised thread, When PrismaLens restarts with its ask pending, Then the resumed agent asks again and runs nothing until that ask is approved", async () => {
 		const probes = () =>
@@ -378,11 +378,6 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(left.error).toBe("Not resumed: Resume after a restart is off in Settings.");
 		expect(left.cut?.cause).toBe("restart");
 
-		const db = await pl.prisma();
-		expect((await db.job.findUniqueOrThrow({ where: { investigationId: id } })).incidentId).toBeNull();
-		await db.alert.create({
-			data: { dedupKey: "unlinked", title: "Someone else's alert", triggeredAt: new Date() },
-		});
 		await pl.api(`${threadPath(id)}/resume`, {
 			method: "POST",
 			body: { turnId: left.cut?.turnId },
@@ -391,7 +386,6 @@ describe("Walk #981: runs a restart cut off are taken up again", () => {
 		expect(done.status).toBe("completed");
 		const [message] = restartMessages(await eventsOf(id));
 		expect(message.via?.restart?.by).toBe("operator");
-		expect(message.text).not.toContain("Someone else's alert");
 		expect(message.text).not.toContain("ALERTS_WHILE_STOPPED");
 
 		await pl.api("/settings/harness", {

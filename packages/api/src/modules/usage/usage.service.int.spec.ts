@@ -111,7 +111,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread1.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: threeDaysAgo,
 					event: JSON.stringify({
@@ -131,7 +131,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread1.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 2,
 					createdAt: tenDaysAgo,
 					event: JSON.stringify({
@@ -151,7 +151,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread2.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: threeDaysAgo,
 					event: JSON.stringify({
@@ -247,7 +247,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: threadA.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: recent,
 					event: JSON.stringify({
@@ -266,7 +266,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: threadA.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 2,
 					createdAt: recent,
 					event: JSON.stringify({
@@ -280,7 +280,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: threadB.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: recent,
 					event: JSON.stringify({
@@ -330,7 +330,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: older,
 					event: JSON.stringify({
@@ -345,7 +345,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 2,
 					createdAt: newer,
 					event: JSON.stringify({
@@ -379,7 +379,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: now,
 					event: JSON.stringify({
@@ -395,7 +395,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 2,
 					createdAt: now,
 					event: JSON.stringify({
@@ -410,7 +410,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 3,
 					createdAt: now,
 					event: JSON.stringify({
@@ -439,7 +439,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: threadWithHarness.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: now,
 					event: "{not-valid-json",
@@ -450,7 +450,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: threadWithoutHarness.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					createdAt: now,
 					event: JSON.stringify({
@@ -465,7 +465,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: threadWithHarness.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 2,
 					createdAt: now,
 					event: JSON.stringify({
@@ -481,144 +481,6 @@ describe("UsageService", () => {
 			expect(claude?.windows.length).toBe(1);
 			expect(claude?.windows[0]?.usedPercent).toBe(75);
 			expect(limits.agents.find((a) => a.agent === null)).toBeUndefined();
-		});
-	});
-
-	describe("enforcement", () => {
-		it("groups reports with fidelity by agent and level with runs counted, skipping reports without fidelity", async () => {
-			// Run 1: codex with supervised
-			await prisma.investigation.create({
-				data: {
-					status: "completed",
-					kind: "chat",
-					harness: "codex",
-					report: JSON.stringify({
-						fidelity: {
-							harness: "codex",
-							mode: "full",
-							fidelity: "enforced",
-							mechanism: "sandbox",
-							ranAccess: "supervised",
-						},
-					}),
-				},
-			});
-
-			// Run 2: codex with supervised again
-			await prisma.investigation.create({
-				data: {
-					status: "completed",
-					kind: "chat",
-					harness: "codex",
-					report: JSON.stringify({
-						fidelity: {
-							harness: "codex",
-							mode: "full",
-							fidelity: "enforced",
-							mechanism: "sandbox",
-							ranAccess: "supervised",
-						},
-					}),
-				},
-			});
-
-			// Run 3: claude-code with full access
-			await prisma.investigation.create({
-				data: {
-					status: "completed",
-					kind: "chat",
-					harness: "claude-code",
-					report: JSON.stringify({
-						fidelity: {
-							harness: "claude-code",
-							mode: "bypass",
-							fidelity: "advisory",
-							mechanism: "none",
-							ranAccess: "full-access",
-						},
-					}),
-				},
-			});
-
-			// Run 4: report without fidelity (should be skipped)
-			await prisma.investigation.create({
-				data: {
-					status: "completed",
-					kind: "chat",
-					harness: "opencode",
-					report: JSON.stringify({ summary: "No fidelity here" }),
-				},
-			});
-
-			const enforcement = await usageService.enforcement();
-			expect(enforcement.rows.length).toBe(2);
-
-			const codexRow = enforcement.rows.find((r) => r.agent === "codex");
-			expect(codexRow).toBeDefined();
-			expect(codexRow?.access).toBe("supervised");
-			expect(codexRow?.runs).toBe(2);
-			expect(codexRow?.fidelity).toBe("enforced");
-			expect(codexRow?.mechanism).toBe("sandbox");
-
-			const claudeRow = enforcement.rows.find((r) => r.agent === "claude-code");
-			expect(claudeRow).toBeDefined();
-			expect(claudeRow?.access).toBe("full-access");
-			expect(claudeRow?.runs).toBe(1);
-			expect(claudeRow?.fidelity).toBe("advisory");
-			expect(claudeRow?.mechanism).toBe("none");
-		});
-
-		it("skips a report that is not JSON, and one whose fidelity lacks both access and ranAccess; a report with access only groups under access", async () => {
-			// Run 1: report is not JSON (unparsable)
-			await prisma.investigation.create({
-				data: {
-					status: "completed",
-					kind: "chat",
-					harness: "codex",
-					report: "not-json{",
-				},
-			});
-
-			// Run 2: fidelity lacks both access and ranAccess (access is null/undefined, ranAccess is null/undefined)
-			await prisma.investigation.create({
-				data: {
-					status: "completed",
-					kind: "chat",
-					harness: "codex",
-					report: JSON.stringify({
-						fidelity: {
-							harness: "codex",
-							mode: "full",
-							fidelity: "enforced",
-							mechanism: "sandbox",
-						},
-					}),
-				},
-			});
-
-			// Run 3: report with access only (no ranAccess) groups under access
-			await prisma.investigation.create({
-				data: {
-					status: "completed",
-					kind: "chat",
-					harness: "codex",
-					report: JSON.stringify({
-						fidelity: {
-							harness: "codex",
-							mode: "full",
-							fidelity: "enforced",
-							mechanism: "sandbox",
-							access: "auto",
-						},
-					}),
-				},
-			});
-
-			const enforcement = await usageService.enforcement();
-			expect(enforcement.rows.length).toBe(1);
-			expect(enforcement.rows[0]?.agent).toBe("codex");
-			expect(enforcement.rows[0]?.access).toBe("auto");
-			expect(enforcement.rows[0]?.runs).toBe(1);
 		});
 	});
 
@@ -689,7 +551,7 @@ describe("UsageService", () => {
 			await prisma.investigationEvent.create({
 				data: {
 					investigationId: thread.id,
-					branchId: "__report__",
+					branchId: "main",
 					seq: 1,
 					event: JSON.stringify({
 						kind: "agent_quota",
@@ -777,6 +639,28 @@ describe("limit reads before a run (#1180)", () => {
 		};
 		return { source: harnessLimitSource(harness, models, read), read };
 	}
+
+	it("a read starts the copy a run would start, PrismaLens's managed one included", async () => {
+		const launch = {
+			source: "managed" as const,
+			version: "2.1.0",
+			adapter: null,
+			companionPath: "/pl/agents/claude/bin/claude",
+			command: "/pl/agents/claude/bin/claude-acp",
+			args: [],
+			env: { PL_MANAGED: "1" },
+			shipped: false,
+		};
+		const harness = {
+			configurationFor: async () => ({ env: { A: "1" }, note: null, launch }),
+			runtimeKey: () => "rt-1",
+		};
+		const s = harnessLimitSource(harness, { checked: () => null });
+		expect(await s.inputs("claude-code")).toEqual({
+			runtime: { env: { A: "1" }, launch },
+			key: "rt-1",
+		});
+	});
 
 	const claudeOf = <A extends { agent: string }>(l: { agents: A[] }) =>
 		l.agents.find((a) => a.agent === "claude-code");

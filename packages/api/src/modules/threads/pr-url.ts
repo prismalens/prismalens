@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
+import { codeHostNamed } from "@prismalens/config/code-hosts";
 import type { PrHost } from "@prismalens/contracts";
-import { repoPath, urlHost } from "../../core/harness/git-credential.js";
+import {
+	isSshUrl,
+	repoPath,
+	urlHost,
+} from "../../core/harness/git-credential.js";
 import { CODE_HOSTS, codeHost } from "./code-hosts/registry.js";
 
 /** A pull request URL as written; nothing about it is trusted yet. */
@@ -83,18 +88,44 @@ export interface KnownRemote {
 	repositoryId: string;
 	host: string;
 	repo: string;
+	/** An SSH server's own port: it can lead to another repository of the same name, though the web host is one. */
+	sshPort?: string;
 	/** The remote as git reaches it, for the credential lookup. */
 	gitUrl: string;
+}
+
+/**
+ * The web host behind a remote. An SSH port is the SSH server's, never the site's, and
+ * `ssh.github.com` or `altssh.gitlab.com` is the cloud host's SSH-over-443 name.
+ */
+function hostOf(gitUrl: string): Pick<KnownRemote, "host" | "sshPort"> | null {
+	const host = urlHost(gitUrl);
+	if (!host) return null;
+	if (!isSshUrl(gitUrl)) return { host };
+	const [name = host, port] = host.split(/:(?=\d+$)/);
+	const cloud = name.replace(/^(?:alt)?ssh\./, "");
+	const known = codeHostNamed(cloud) ? cloud : name;
+	const usual = known === name ? "22" : "443";
+	return port && port !== "22" && port !== usual
+		? { host: known, sshPort: port }
+		: { host: known };
 }
 
 export function remoteOf(
 	repositoryId: string,
 	gitUrl: string,
 ): KnownRemote | null {
-	const host = urlHost(gitUrl);
+	const at = hostOf(gitUrl);
 	const repo = repoPath(gitUrl);
-	if (!host || !repo.includes("/") || repo.includes(" ")) return null;
-	return { repositoryId, host, repo: repo.toLowerCase(), gitUrl };
+	if (!at || !repo.includes("/") || repo.includes(" ")) return null;
+	return { repositoryId, ...at, repo: repo.toLowerCase(), gitUrl };
+}
+
+/** Where git itself reads or writes: two remotes are one place only when these agree. */
+export function destinationOf(
+	r: Pick<KnownRemote, "host" | "sshPort" | "repo">,
+): string {
+	return `${r.host}${r.sshPort ? `:${r.sshPort}` : ""}/${r.repo}`;
 }
 
 /**

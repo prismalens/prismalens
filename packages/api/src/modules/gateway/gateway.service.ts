@@ -1,31 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Sumit Patel
 
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { Injectable, Optional } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { HARNESS_REGISTRY } from "@prismalens/config/harness";
 import {
 	type Artifact,
-	InvestigationReportSchema,
 	isWorkflowLive,
-	type QuoteAnchor,
-	type RecordedFinding,
 	RunUsageSchema,
 	type RunWorkspace,
 	RunWorkspaceSchema,
+	reportDraftStart,
 } from "@prismalens/contracts/schemas";
 import type { Prisma } from "@prismalens/database";
 import {
-	type Findings,
-	FindingsLedger,
 	type GatewayCall,
 	type GatewayCallCount,
 	type GatewayEntry,
-	quoteLine,
 } from "@prismalens/engine";
 import {
 	autoAllowed,
@@ -62,7 +57,6 @@ import {
 	gatewayTools,
 	type ProposalsData,
 	type RunStatusView,
-	type ServiceView,
 	THREAD_WATCHES,
 	type ThreadSummary,
 	type ThreadTreeData,
@@ -80,7 +74,6 @@ export const GATEWAY_ROUTE = "mcp/runs/:runId";
 const THREAD_STEPS = 20;
 const THREAD_STEP_ROWS = 60;
 const STEP_CHARS = 1_000;
-const SERVICE_LINKS = 50;
 /** Attachments one listing returns (#848). */
 const ATTACHMENTS_LISTED = 100;
 
@@ -100,23 +93,16 @@ function parseWith<T>(
 	}
 }
 
-/** A run's records: its incident, else its project, and the services in play (#1020). */
+/** A run's records: its project (#1020). */
 interface RecordScope {
-	incident: {
-		id: string;
-		serviceId: string | null;
-	} | null;
-	repositoryId: string | null;
-	serviceIds: string[];
+	repositoryId: string;
 }
 
-/** The runs a project or service thread may read: the project's, its services' and their incidents'. */
 const SUMMARY_SELECT = {
 	id: true,
 	title: true,
 	kind: true,
 	status: true,
-	incidentId: true,
 	scheduleId: true,
 	startedAt: true,
 	completedAt: true,
@@ -125,13 +111,39 @@ const SUMMARY_SELECT = {
 	summary: true,
 } as const;
 
+/** What a thread's read decides from, in one row. */
+const THREAD_BODY = {
+	id: true,
+	kind: true,
+	status: true,
+	error: true,
+	repositoryId: true,
+	harness: true,
+	model: true,
+	eventsLost: true,
+} as const;
+
+type ThreadBodyRow = Prisma.InvestigationGetPayload<{
+	select: typeof THREAD_BODY;
+}>;
+type Db = Prisma.TransactionClient | PrismaService;
+
+/** A thread stored as a report before reports were retired reads as the chat it was. */
+const threadKind = (kind: string) => (kind === "report" ? "chat" : kind);
+/```(?:json)?[ \t]*\r?\n\s*\{\s*"summary"\s*:|^[ \t]*\{\s*"summary"\s*:/m;
+
+/** A saved report thread's answer: only the prose before its report JSON. */
+function reportPrefix(text: string): string {
+	const at = reportDraftStart(text);
+	return (at < 0 ? text : text.slice(0, at)).trim();
+}
+
 /** A thread as pl_thread_list shows it, with the link to message it by. */
 function summaryOf(r: {
 	id: string;
 	title: string | null;
 	kind: string;
 	status: string;
-	incidentId: string | null;
 	scheduleId: string | null;
 	startedAt: Date | null;
 	completedAt: Date | null;
@@ -143,7 +155,7 @@ function summaryOf(r: {
 		id: r.id,
 		title: r.title,
 		link: threadLink(r),
-		kind: r.kind,
+		kind: threadKind(r.kind),
 		status: r.status,
 		startedAt: r.startedAt?.toISOString() ?? null,
 		finishedAt: r.completedAt?.toISOString() ?? null,
@@ -153,30 +165,11 @@ function summaryOf(r: {
 	};
 }
 
-function ownedBy(scope: RecordScope): Record<string, unknown>[] {
-	const ids = scope.serviceIds;
-	return [
-		...(scope.repositoryId ? [{ repositoryId: scope.repositoryId }] : []),
-		...(ids.length
-			? [{ serviceId: { in: ids } }, { incident: { serviceId: { in: ids } } }]
-			: []),
-	];
-}
-
 function inScope(
 	scope: RecordScope,
-	row: {
-		repositoryId: string | null;
-		serviceId: string | null;
-		incident: { serviceId: string | null } | null;
-	},
+	row: { repositoryId: string | null },
 ): boolean {
-	const ids = scope.serviceIds;
-	return (
-		(!!scope.repositoryId && row.repositoryId === scope.repositoryId) ||
-		(!!row.serviceId && ids.includes(row.serviceId)) ||
-		(!!row.incident?.serviceId && ids.includes(row.incident.serviceId))
-	);
+	return row.repositoryId === scope.repositoryId;
 }
 
 const logger = new Logger({ context: "Gateway" });
@@ -210,11 +203,6 @@ interface RunState {
 	listeners: Set<(c: GatewayCall) => void>;
 	/** Every call this lease executed, for the engine's end-of-run read (#848). */
 	log: GatewayCall[];
-	ledger: FindingsLedger;
-	found: Set<(f: RecordedFinding) => void>;
-	/** The read of what earlier turns recorded, kept until it succeeds (#930 OBJ-006). */
-	history?: () => Promise<Findings>;
-	loading?: Promise<void>;
 	/** HTML pages the agent published, and who hears the next one (#871). */
 	artifacts: Artifact[];
 	published: Set<(a: Artifact) => void>;
@@ -224,7 +212,7 @@ interface RunState {
 	view: RunView;
 	/** Set for a follow-up turn, whose wall clock starts anew; the first turn's runs from the row's `startedAt`. */
 	turnStartedAt?: Date;
-	/** An alert's or a schedule's turn limit; a person's thread has none (#1334). */
+	/** A schedule's turn limit; a person's thread has none (#1334). */
 	turnLimitMs?: number;
 }
 
@@ -255,13 +243,9 @@ const NO_TREE = () =>
 		"Do the work in this thread.",
 	);
 
-/** The largest file a recorded quote is looked up in. */
-const QUOTE_FILE_BYTES = 2_000_000;
 /** Pages one run may publish (#871). */
 const ARTIFACTS_PER_RUN = 20;
 const NOT_LIVE = "This run is not live, so nothing can be recorded on it";
-const NO_HISTORY =
-	"PrismaLens could not read what this run recorded earlier, so nothing was recorded; retry this call";
 
 /**
  * PrismaLens's MCP doorway for the agents it launches (#848): its own
@@ -350,8 +334,6 @@ export class GatewayService {
 			calls: new Map(),
 			listeners: new Set(),
 			log: [],
-			ledger: new FindingsLedger(),
-			found: new Set(),
 			artifacts: [],
 			published: new Set(),
 			recording: true,
@@ -386,7 +368,7 @@ export class GatewayService {
 				(tools.includes("pl_pr_create")
 					? "\nWhen asked to open a pull or merge request, create a local branch if detached, commit the changes and call " +
 						(dottedNames
-							? "tools." + serverName + ".pl_pr_create"
+							? `tools.${serverName}.pl_pr_create`
 							: "pl_pr_create") +
 						" directly with {title, head: branchName, base: targetBranch}. It pushes for you. A never-push origin is intentional."
 					: ""),
@@ -398,19 +380,6 @@ export class GatewayService {
 				return () => state.listeners.delete(listener);
 			},
 			calls: () => [...state.calls.values()].map((c) => ({ ...c })),
-			sawOutput: (toolCallId, text) => {
-				for (const e of state.ledger.sawOutput(toolCallId, text))
-					this.recorded(state, { type: "evidence", ...e });
-			},
-			restore: async (load) => {
-				state.history = load;
-				await this.loadHistory(state);
-			},
-			onFinding: (listener) => {
-				state.found.add(listener);
-				return () => state.found.delete(listener);
-			},
-			findings: () => state.ledger.snapshot(),
 			closeRecording: () => {
 				state.recording = false;
 			},
@@ -460,67 +429,7 @@ export class GatewayService {
 		this.runs.delete(runId);
 		for (const done of state?.waiters ?? []) done(false);
 		state?.listeners.clear();
-		state?.found.clear();
 		state?.published.clear();
-	}
-
-	/** False while earlier records are unread: numbering on an empty ledger would reissue their ids. */
-	private async loadHistory(state: RunState): Promise<boolean> {
-		const load = state.history;
-		if (!load) return true;
-		state.loading ??= load()
-			.then((found) => {
-				state.ledger.restore(found);
-				state.history = undefined;
-			})
-			.finally(() => {
-				state.loading = undefined;
-			});
-		return state.loading.then(
-			() => true,
-			(e) => {
-				logger.warn(
-					`gateway: could not read the run's recorded findings: ${e}`,
-				);
-				return false;
-			},
-		);
-	}
-
-	private recorded(state: RunState, finding: RecordedFinding): void {
-		for (const listener of [...state.found]) listener(finding);
-	}
-
-	/** The line of the workspace file at `path` holding the quote; null when it is not there or outside the run's workspace. */
-	private async fileAnchor(
-		runId: string,
-		path: string,
-		quote: string,
-	): Promise<QuoteAnchor | null> {
-		const ws = await this.workspaceOf(runId);
-		if (!ws) return null;
-		const file = isAbsolute(path) ? path : resolve(ws.cwd, path);
-		try {
-			const real = await realpath(file);
-			const roots = await Promise.all(
-				[ws.cwd, ...ws.repos.map((r) => r.dir)].map((d) =>
-					realpath(d).catch(() => null),
-				),
-			);
-			// A path the agent names is read only inside the run's own copy, never elsewhere on disk.
-			const inside = roots.some((root) => {
-				if (!root) return false;
-				const rel = relative(root, real);
-				return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
-			});
-			if (!inside) return null;
-			const info = await stat(real);
-			if (!info.isFile() || info.size > QUOTE_FILE_BYTES) return null;
-			const line = quoteLine(await readFile(real, "utf8"), quote);
-			return line ? { in: "file", path: file, line } : null;
-		} catch {
-			return null;
-		}
 	}
 
 	private called(runId: string, call: GatewayCall): void {
@@ -741,7 +650,6 @@ export class GatewayService {
 			turn: (runId, threadId, key) =>
 				new Citations(this.prisma).turn(runId, threadId, key),
 		},
-		service: (name) => this.serviceView(name),
 		runStatus: (runId) => this.runStatus(runId),
 		attachments: {
 			list: (runId) => this.attachmentsOf(runId),
@@ -783,115 +691,24 @@ export class GatewayService {
 				return { id: artifact.id };
 			},
 		},
-		findings: {
-			recordEvidence: async (runId, input) => {
-				const state = this.runs.get(runId);
-				if (!state?.recording) return { error: NOT_LIVE };
-				if (!(await this.loadHistory(state))) return { error: NO_HISTORY };
-				const file = input.path
-					? await this.fileAnchor(runId, input.path, input.quote)
-					: null;
-				// The run can end while the file is read; nothing is kept for an ended run.
-				if (this.runs.get(runId) !== state || !state.recording)
-					return { error: NOT_LIVE };
-				const r = state.ledger.addEvidence(
-					input,
-					file,
-					clock.date().toISOString(),
-				);
-				if (!("error" in r)) this.recorded(state, { type: "evidence", ...r });
-				return r;
-			},
-			recordHypothesis: async (runId, input) => {
-				const state = this.runs.get(runId);
-				if (!state?.recording) return { error: NOT_LIVE };
-				if (!(await this.loadHistory(state))) return { error: NO_HISTORY };
-				if (this.runs.get(runId) !== state || !state.recording)
-					return { error: NOT_LIVE };
-				const r = state.ledger.addHypothesis(input, clock.date().toISOString());
-				if (!("error" in r)) this.recorded(state, { type: "hypothesis", ...r });
-				return r;
-			},
-		},
 	};
 
-	private async workspaceOf(runId: string): Promise<RunWorkspace | null> {
-		const row = await this.prisma.investigation.findUnique({
-			where: { id: runId },
-			select: { workspace: true },
-		});
-		return parseWith(RunWorkspaceSchema, row?.workspace);
-	}
-
-	/** The incident's own service and every alert's, not just the alerts shown (#848). */
-	private async serviceIdsOf(
-		incidentId: string,
-		serviceId: string | null,
-	): Promise<string[]> {
-		const alertServices = await this.prisma.alert.findMany({
-			where: { incidentId, serviceId: { not: null } },
-			select: { serviceId: true },
-			distinct: ["serviceId"],
-		});
-		return [
-			...new Set(
-				[serviceId, ...alertServices.map((a) => a.serviceId)].filter(
-					(id): id is string => !!id,
-				),
-			),
-		];
-	}
-
 	/**
-	 * What a run's records are about (#1020): its incident, else its project or service and
-	 * the services in play. Null for a run with nothing to read (no row, or no subject).
+	 * What a run's records are about (#1020): its project.
+	 * Null for a run with nothing to read (no row, or no subject).
 	 */
 	private async scopeOf(runId: string): Promise<RecordScope | null> {
 		const row = await this.prisma.investigation.findUnique({
 			where: { id: runId },
-			select: {
-				serviceId: true,
-				repositoryId: true,
-				incident: {
-					select: {
-						id: true,
-						serviceId: true,
-					},
-				},
-			},
+			select: { repositoryId: true },
 		});
-		if (!row) return null;
-		if (row.incident)
-			return {
-				incident: row.incident,
-				repositoryId: null,
-				serviceIds: await this.serviceIdsOf(
-					row.incident.id,
-					row.incident.serviceId,
-				),
-			};
-		if (row.serviceId)
-			return {
-				incident: null,
-				repositoryId: null,
-				serviceIds: [row.serviceId],
-			};
-		if (!row.repositoryId) return null;
-		const linked = await this.prisma.serviceRepository.findMany({
-			where: { repositoryId: row.repositoryId },
-			select: { serviceId: true },
-		});
-		return {
-			incident: null,
-			repositoryId: row.repositoryId,
-			serviceIds: [...new Set(linked.map((l) => l.serviceId))],
-		};
+		if (!row?.repositoryId) return null;
+		return { repositoryId: row.repositoryId };
 	}
 
 	private async listThreads(q: {
 		query?: string;
 		runId: string;
-		service?: string;
 		startedBy?: "me" | "starter";
 		limit: number;
 	}): Promise<
@@ -902,30 +719,10 @@ export class GatewayService {
 		const scope = await this.scopeOf(q.runId);
 		if (!scope)
 			return { error: "This thread has no records to list threads from." };
-		const { incident } = scope;
-		let where: Record<string, unknown> = incident
-			? { id: { not: q.runId }, incidentId: incident.id }
-			: { id: { not: q.runId }, OR: ownedBy(scope) };
-		if (q.service) {
-			const service = await this.prisma.service.findUnique({
-				where: { name: q.service },
-				select: { id: true },
-			});
-			if (!service)
-				return { error: `PrismaLens has no service named "${q.service}".` };
-			// The scope pl_thread_read enforces, so every id listed can be read.
-			if (!scope.serviceIds.includes(service.id))
-				return { error: `"${q.service}" is not a service of this thread.` };
-			where = incident
-				? { id: { not: q.runId }, incident: { serviceId: service.id } }
-				: {
-						id: { not: q.runId },
-						OR: [
-							{ serviceId: service.id },
-							{ incident: { serviceId: service.id } },
-						],
-					};
-		}
+		const where: Record<string, unknown> = {
+			id: { not: q.runId },
+			repositoryId: scope.repositoryId,
+		};
 		return this.threadSummaries(where, q.limit, q.query);
 	}
 
@@ -1008,14 +805,15 @@ export class GatewayService {
 
 	/** Whether `runId` may read `threadId`: pl_thread_read's rule, which messaging and Stop follow too. */
 	async canRead(runId: string, threadId: string): Promise<boolean> {
-		return !!(await this.readThread(runId, threadId));
+		const find = await this.reader(runId, threadId);
+		return !!(await find?.(this.prisma));
 	}
 
 	/** Sequence numbers are local to a branch. Page the engine branch in order. */
 	private async stepsPage(
 		id: string,
 		page: { afterSeq?: number; limit: number },
-		db: Prisma.TransactionClient | PrismaService = this.prisma,
+		db: Db,
 	): Promise<NonNullable<ThreadView["page"]>> {
 		const rows = await db.investigationEvent.findMany({
 			where: {
@@ -1047,40 +845,58 @@ export class GatewayService {
 		threadId: string,
 		page?: { afterSeq?: number; limit: number },
 	): Promise<ThreadView | null> {
-		const member = await this.linked(runId, threadId);
-		const view = await this.threadBody(runId, threadId, member);
-		if (!view) return null;
-		if (view.kind === "chat" && view.status === "completed") {
-			// A wake can resume the chat after the access check. Read completion and both projections together.
-			return this.prisma.$transaction(async (tx) => {
-				const chat = await tx.investigation.findUnique({
-					where: { id: threadId, kind: "chat", status: "completed" },
-					select: { id: true, harness: true, model: true, eventsLost: true },
-				});
-				if (!chat) return null;
-				return {
-					...view,
-					answer: chat.eventsLost ? null : await this.chatAnswer(tx, chat),
-					...(chat.eventsLost ? { eventsLost: chat.eventsLost } : {}),
-					...(page ? { page: await this.stepsPage(threadId, page, tx) } : {}),
-				};
-			});
-		}
-		return page && member
-			? { ...view, page: await this.stepsPage(view.id, page) }
+		const find = await this.reader(runId, threadId);
+		const seen = await find?.(this.prisma);
+		if (!find || !seen) return null;
+		// Only an answer needs a transaction, which takes the database's one write lock.
+		if (seen.row.status !== "completed")
+			return this.threadView(this.prisma, seen, page);
+		// A message can reopen the thread before this second read, so the view follows what it finds.
+		return this.prisma.$transaction(async (tx) => {
+			const now = await find(tx);
+			return now && this.threadView(tx, now, page);
+		});
+	}
+
+	private async threadView(
+		db: Db,
+		{ row, member }: { row: ThreadBodyRow; member: boolean },
+		page?: { afterSeq?: number; limit: number },
+	): Promise<ThreadView> {
+		const view = await this.threadBody(db, row);
+		// A saved report's steps stay readable only to a linked thread, as before.
+		const paged = member || (row.status === "completed" && row.kind === "chat");
+		return page && paged
+			? { ...view, page: await this.stepsPage(row.id, page, db) }
 			: view;
 	}
 
+	/** Reads the thread's row wherever it is asked to; null when this run may not read it. */
+	private async reader(runId: string, threadId: string) {
+		const member = await this.linked(runId, threadId);
+		const scope = member ? null : await this.scopeOf(runId);
+		if (!scope && !member) return null;
+		return async (db: Db) => {
+			const row = await db.investigation.findUnique({
+				where: { id: threadId },
+				select: THREAD_BODY,
+			});
+			// A linked thread (no scope) is readable whatever its subject.
+			return row && (!scope || inScope(scope, row)) ? { row, member } : null;
+		};
+	}
+
 	private async chatAnswer(
-		tx: Prisma.TransactionClient,
+		db: Db,
 		row: {
 			id: string;
+			kind: string;
 			harness: string | null;
 			model: string | null;
 		},
 	): Promise<NonNullable<ThreadView["answer"]> | null> {
 		// A prompt or tool call can end a turn without a reply. Never reach past it for older prose.
-		const [last] = await tx.$queryRaw<
+		const [last] = await db.$queryRaw<
 			{ seq: bigint; branchId: string; event: string }[]
 		>`
 			SELECT seq, branchId, event FROM thread_events
@@ -1098,86 +914,30 @@ export class GatewayService {
 			step.toolCalls.length
 		)
 			return null;
+		const text = row.kind === "report" ? reportPrefix(step.text) : step.text;
+		if (!text) return null;
 		return {
 			branchId: last.branchId,
 			seq: Number(last.seq),
-			text: step.text.slice(0, STEP_CHARS),
-			truncated: step.text.length > STEP_CHARS,
+			text: text.slice(0, STEP_CHARS),
+			truncated: text.length > STEP_CHARS,
 			agent: row.harness,
 			model: row.model,
 		};
 	}
 
-	private async threadBody(
-		runId: string,
-		threadId: string,
-		member: boolean,
-	): Promise<ThreadView | null> {
-		const scope = member ? null : await this.scopeOf(runId);
-		if (!scope && !member) return null;
-		const row = await this.prisma.investigation.findUnique({
-			where: { id: threadId },
-			select: {
-				id: true,
-				kind: true,
-				status: true,
-				summary: true,
-				rootCause: true,
-				report: true,
-				error: true,
-				serviceId: true,
-				repositoryId: true,
-				incident: { select: { id: true, serviceId: true } },
-			},
-		});
-		if (!row) return null;
-		const own = scope?.incident;
-		if (!scope) {
-			// A linked thread: readable whatever its subject.
-		} else if (own) {
-			// A scheduled check's run has no incident (#984), so no incident makes it readable.
-			if (!row.incident) return null;
-			// Readable on this run's incident, or on another incident of one of its services.
-			if (
-				row.incident.id !== own.id &&
-				(!row.incident.serviceId ||
-					!scope.serviceIds.includes(row.incident.serviceId))
-			)
-				return null;
-		} else if (!inScope(scope, row)) return null;
-		const head = { id: row.id, kind: row.kind, status: row.status };
-		if (row.status === "completed") {
-			if (row.kind === "chat")
-				return {
-					...head,
-					report: null,
-					steps: [],
-					error: null,
-				};
-			const report = parseWith(InvestigationReportSchema, row.report);
+	private async threadBody(db: Db, row: ThreadBodyRow): Promise<ThreadView> {
+		const head = { id: row.id, kind: threadKind(row.kind), status: row.status };
+		const bare = { ...head, steps: [], error: null };
+		if (row.status === "completed" && head.kind === "chat")
 			return {
-				...head,
-				report: {
-					summary: report?.summary ?? row.summary,
-					rootCause: report?.rootCause ?? row.rootCause,
-					hypotheses: (report?.hypotheses ?? []).map((h) => ({
-						statement: h.statement,
-						status: h.status,
-					})),
-					nextSteps: (report?.nextSteps ?? []).map((n) => ({
-						title: n.title,
-						detail: n.detail,
-					})),
-					culprit: report?.culprit ?? null,
-				},
-				steps: [],
-				error: null,
+				...bare,
+				answer: row.eventsLost ? null : await this.chatAnswer(db, row),
+				...(row.eventsLost ? { eventsLost: row.eventsLost } : {}),
 			};
-		}
 		// A live thread gives its status only: another run's unfinished reasoning is not evidence.
-		if (isWorkflowLive(row.status))
-			return { ...head, report: null, steps: [], error: null };
-		const events = await this.prisma.investigationEvent.findMany({
+		if (row.status === "completed" || isWorkflowLive(row.status)) return bare;
+		const events = await db.investigationEvent.findMany({
 			where: {
 				foldedBy: null,
 				investigationId: row.id,
@@ -1198,74 +958,7 @@ export class GatewayService {
 			})
 			.slice(0, THREAD_STEPS)
 			.reverse();
-		return { ...head, report: null, steps, error: row.error };
-	}
-
-	private async serviceView(name: string): Promise<ServiceView | null> {
-		const s = await this.prisma.service.findUnique({
-			where: { name },
-			select: {
-				name: true,
-				displayName: true,
-				type: true,
-				tier: true,
-				team: true,
-				slackChannel: true,
-				tags: true,
-				repositories: {
-					select: {
-						subPath: true,
-						repository: { select: { fullName: true, defaultBranch: true } },
-					},
-					take: SERVICE_LINKS,
-				},
-				dependencies: {
-					select: {
-						criticality: true,
-						dependency: { select: { name: true } },
-					},
-					take: SERVICE_LINKS,
-				},
-				dependents: {
-					select: {
-						criticality: true,
-						dependent: { select: { name: true } },
-					},
-					take: SERVICE_LINKS,
-				},
-			},
-		});
-		if (!s) return null;
-		let tags: string[] = [];
-		try {
-			const parsed: unknown = s.tags ? JSON.parse(s.tags) : [];
-			if (Array.isArray(parsed))
-				tags = parsed.filter((t): t is string => typeof t === "string");
-		} catch {
-			// A tags column that is not JSON reads as no tags.
-		}
-		return {
-			name: s.name,
-			displayName: s.displayName,
-			type: s.type,
-			tier: s.tier,
-			team: s.team,
-			slackChannel: s.slackChannel,
-			tags,
-			repos: s.repositories.map((r) => ({
-				name: r.repository.fullName,
-				subPath: r.subPath,
-				branch: r.repository.defaultBranch,
-			})),
-			dependsOn: s.dependencies.map((d) => ({
-				name: d.dependency.name,
-				criticality: d.criticality,
-			})),
-			dependedOnBy: s.dependents.map((d) => ({
-				name: d.dependent.name,
-				criticality: d.criticality,
-			})),
-		};
+		return { ...head, steps, error: row.error };
 	}
 
 	private attachmentOwner(runId: string) {
@@ -1360,7 +1053,6 @@ export class GatewayService {
 				subPath: r.subPath,
 				branch: r.branch,
 				commit: r.head,
-				services: r.services,
 			})),
 		};
 	}

@@ -10,6 +10,18 @@ import { useAppSlots } from "./slots.app";
 
 const resume = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
 const idle = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false }));
+const roots = vi.hoisted(() => ({
+	data: undefined as unknown,
+	error: null as Error | null,
+	isFetching: false,
+	refetch: vi.fn(),
+}));
+const startAgain = vi.hoisted(() => ({
+	mutate: vi.fn(),
+	reset: vi.fn(),
+	isPending: false,
+	error: null as Error | null,
+}));
 const choice = vi.hoisted(() => ({
 	harnesses: [] as unknown[],
 	instances: [] as unknown[],
@@ -21,9 +33,9 @@ const investigation = vi.hoisted(() => ({
 		agentInstance: null as string | null,
 		model: null,
 		status: "failed",
-		endReason: null,
+		endReason: null as string | null,
 		error: null,
-		session: undefined,
+		session: undefined as unknown,
 		cut: { turnId: "turn-7", cause: "provider" } as Record<string, unknown>,
 	},
 }));
@@ -36,6 +48,10 @@ vi.mock("@/components/agent/agent-choice", () => ({
 vi.mock("@/lib/api/hooks/use-investigations-orpc", () => ({
 	useInvestigation: () => investigation,
 	useResumeInvestigation: () => resume,
+}));
+vi.mock("@/lib/api/hooks/use-threads-orpc", () => ({
+	useThreadRoots: () => roots,
+	useThreadRootActions: () => ({ startAgain }),
 }));
 vi.mock("@/lib/api/hooks/use-session-orpc", () => ({
 	useRetryNow: () => idle,
@@ -87,14 +103,15 @@ function Page({ threadId = "inv-1" }: { threadId?: string }) {
 	const slots = useAppSlots({
 		page: "thread",
 		threadId,
-		incidentId: null,
 		live: false,
 		asks: [],
 	});
-	const dock = slots.dock?.find((d) => d?.id === "interrupted");
+	const dock = (id: string) => slots.dock?.find((d) => d?.id === id)?.node;
 	return (
 		<>
-			{dock?.node}
+			{dock("interrupted")}
+			{dock("repositories")}
+			{dock("usage-limit")}
 			<OpenToasts />
 		</>
 	);
@@ -150,6 +167,74 @@ afterEach(async () => {
 	probe.remove();
 	toastStore({ title: "reset" }).dismiss();
 	vi.useRealTimers();
+});
+
+describe("the repositories dock, wired in useAppSlots", () => {
+	it("Check again clears an earlier action's error and reads the repositories again", async () => {
+		investigation.data.endReason = "repo_failed";
+		const failed = (name: string) => ({
+			roots: [
+				{
+					memberId: name,
+					name,
+					path: `/work/${name}`,
+					skipped: null,
+					failure: `${name} has no branch dev`,
+					state: null,
+				},
+			],
+			gone: [],
+			unreachable: [],
+			canStartAgain: true,
+		});
+		startAgain.error = new Error("This thread already started again.");
+		const draw = () => root.render(<Page threadId="inv-2" />);
+		// As the real hooks do: reset drops the error, and a read brings the new list.
+		startAgain.reset.mockImplementation(() => {
+			startAgain.error = null;
+			draw();
+		});
+		roots.refetch.mockImplementation(() => {
+			roots.data = failed("web");
+			draw();
+		});
+		try {
+			await act(async () => draw());
+			expect(container.textContent).toContain(
+				"This thread already started again.",
+			);
+			await click(
+				container.querySelector('[data-testid="repo-failed-dock-check"]'),
+			);
+			expect(container.textContent).not.toContain(
+				"This thread already started again.",
+			);
+			expect(container.textContent).toContain("web has no branch dev");
+		} finally {
+			investigation.data.endReason = null;
+			startAgain.error = null;
+			startAgain.reset.mockReset();
+			roots.refetch.mockReset();
+			roots.data = undefined;
+		}
+	});
+
+	it("a deleted folder takes the place of a usage limit that is still waiting", async () => {
+		investigation.data.endReason = "folder_gone";
+		investigation.data.session = {
+			limit: { kind: "usage_limit", resetsAt: null, autoResume: null },
+		};
+		try {
+			await act(async () => root.render(<Page threadId="inv-3" />));
+			expect(
+				container.querySelector('[data-testid="gone-dock"]'),
+			).not.toBeNull();
+			expect(container.querySelector('[data-testid="limit-dock"]')).toBeNull();
+		} finally {
+			investigation.data.endReason = null;
+			investigation.data.session = undefined;
+		}
+	});
 });
 
 describe("the interrupted dock's skip, wired in useAppSlots (#1334 L3-03)", () => {

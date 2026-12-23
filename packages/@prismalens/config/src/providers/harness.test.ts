@@ -191,7 +191,7 @@ describe("resumeBlockedReason (#747)", () => {
 		expect(resumeBlockedReason("claude-code")).toBeNull();
 		expect(resumeBlockedReason("copilot")).toBeNull();
 		expect(resumeBlockedReason("local")).toBe(
-			"Local agent can't reopen a finished session, so a new run starts from the report.",
+			"Local agent can't reopen a finished session, so a new session starts from the thread's record.",
 		);
 	});
 });
@@ -261,68 +261,6 @@ describe("permission levels (#673 w21 ruling 2026-10-10)", () => {
 			expect(levelOfAgentMode(harnessId, "unknown-mode-id")).toBeNull();
 			expect(levelOfAgentMode(harnessId, null)).toBeNull();
 		}
-	});
-
-	describe("OpenCode levels keep the user's own rules (#809)", () => {
-		type Json = Record<string, unknown>;
-		// OpenCode 1.18.30: the global file merges first (remeda mergeDeep keeps its key order), then
-		// the agent's rules = its top-level rules then agent.<name>.permission; the last match wins.
-		function effective(user: Json, level: AccessLevel, agent: string, tool: string, input: string): unknown {
-			const generated = JSON.parse(
-				HARNESS_REGISTRY.opencode.configFiles?.({ cwd: "/r", configDir: "/c", dataDir: "/d" })["opencode.json"] ?? "{}",
-			);
-			const ours = mergeConfigPatch(generated, HARNESS_REGISTRY.opencode.access[level].configPatch?.(user) ?? {});
-			const merged = mergeConfigPatch(user, ours) as {
-				permission?: Json;
-				agent?: Record<string, { permission?: Json }>;
-			};
-			const rules = (map: Json | undefined) =>
-				Object.entries(map?.[tool] === undefined ? {} : typeof map[tool] === "string" ? { "*": map[tool] } : (map[tool] as Json));
-			const escape = (t: string) => t.replace(/[.+?^$(){}|[\]\\]/g, "\\$&");
-			const glob = (p: string) => new RegExp(`^${p.split("*").map(escape).join(".*")}$`);
-			const all = [...rules(merged.permission), ...rules(merged.agent?.[agent]?.permission)];
-			return all.findLast(([pattern]) => glob(pattern).test(input))?.[1];
-		}
-
-		it("a deny pattern in the global config stays at every level, on the run's agent and its subagents", () => {
-			const user = { permission: { bash: { "rm -rf *": "deny" } } };
-			for (const level of ACCESS_LEVELS) {
-				for (const agent of ["build", "general", "explore"]) {
-					expect(effective(user, level, agent, "bash", "rm -rf /srv"), `${level} ${agent}`).toBe("deny");
-				}
-			}
-			expect(effective(user, "full-access", "build", "bash", "ls")).toBe("allow");
-			expect(effective(user, "supervised", "build", "bash", "ls")).toBe("ask");
-		});
-
-		it("the level replaces the user's own allow catch-all, and their patterns stay", () => {
-			const user = { permission: { bash: { "*": "allow", "git status*": "allow" }, edit: "allow" } };
-			expect(effective(user, "supervised", "build", "bash", "ls")).toBe("ask");
-			expect(effective(user, "supervised", "build", "bash", "git status")).toBe("allow");
-			expect(effective(user, "supervised", "build", "edit", "a.ts")).toBe("ask");
-		});
-
-		it("webfetch and websearch stay single actions, as OpenCode's schema requires", () => {
-			for (const level of ACCESS_LEVELS) {
-				const patch = HARNESS_REGISTRY.opencode.access[level].configPatch?.({}) as {
-					permission: Record<string, unknown>;
-					agent: Record<string, { permission: Record<string, unknown> }>;
-				};
-				for (const map of [patch.permission, ...Object.values(patch.agent).map((a) => a.permission)]) {
-					expect(typeof map.webfetch, level).toBe("string");
-					expect(typeof map.websearch, level).toBe("string");
-				}
-			}
-		});
-
-		it("a deny catch-all stays, and so do agent rules written without one", () => {
-			expect(effective({ permission: { webfetch: "deny" } }, "full-access", "build", "webfetch", "https://x")).toBe("deny");
-			const user = { agent: { build: { permission: { bash: { "rm *": "deny" } } } } };
-			expect(effective(user, "full-access", "build", "bash", "rm x")).toBe("deny");
-			expect(effective(user, "full-access", "build", "bash", "ls")).toBe("allow");
-			const custom = { agent: { triage: { permission: { bash: { "kubectl delete*": "deny" } } } } };
-			expect(effective(custom, "auto", "triage", "bash", "kubectl delete pod x")).toBe("deny");
-		});
 	});
 
 	it("contains no inspiration names", () => {

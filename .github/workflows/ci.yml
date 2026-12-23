@@ -607,7 +607,7 @@ jobs:
           name: npm-tarballs
           path: tarballs
 
-      - name: Manual report, alert delivery and restart recovery
+      - name: Packed run and restart recovery
         if: runner.os == 'Linux'
         env:
           PACKED_INTAKE_AGENT: fake

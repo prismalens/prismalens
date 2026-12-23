@@ -9,6 +9,8 @@ import { oc } from "@orpc/contract";
 import {
 	ProposalIdSchema,
 	ProposalSchema,
+	SubagentsPageSchema,
+	SubagentsQuerySchema,
 	ThreadLinksSchema,
 	ThreadTreeIdSchema,
 	ThreadTreeSettingsSchema,
@@ -28,6 +30,20 @@ export const threadTreeContract = {
 		})
 		.input(ThreadTreeIdSchema)
 		.output(ThreadLinksSchema),
+
+	/**
+	 * Every sub-agent the thread's agent ever ran, one parent and one page at a time
+	 * GET /threads/:id/subagents
+	 */
+	subagents: oc
+		.route({
+			method: "GET",
+			path: "/threads/{id}/subagents",
+			summary: "Read a thread's sub-agents by parent",
+			tags: ["threads"],
+		})
+		.input(SubagentsQuerySchema)
+		.output(SubagentsPageSchema),
 
 	/**
 	 * Apply what the agent proposed, through the normal API for its kind. Host only.

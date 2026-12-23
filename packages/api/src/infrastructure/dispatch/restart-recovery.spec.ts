@@ -198,59 +198,19 @@ describe("recoveryPayload (#1179 D6)", () => {
 	};
 
 
-	it("replays an undelivered report brief with its unplaced attachments and context", () => {
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		const original: InvestigationJobData = {
-			threadId: "inv-1", incidentId: null, kind: "report", brief: "Inspect latency",
-			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] },
-			attachments: [{ ...attachment, at: 5 }], briefContext: context,
-		};
-		const recovered = recoveryPayload(original, plan, "report", restart, false, false, true);
-		expect(recovered.resume?.text).toBe("Inspect latency");
-		expect(recovered.resume?.attachments).toEqual([attachment]);
-		expect(recovered.resume?.context).toEqual(context);
-		expect(recovered.resume?.kind).toBe("continue");
-		const delivered = recoveryPayload(original, plan, "report", restart, false, false, false);
-		expect(delivered.resume?.text).toBe("PrismaLens restarted.");
-		expect(delivered.resume?.attachments).toBeUndefined();
-		expect(delivered.resume?.context).toBeUndefined();
-	});
-
-	it("replays a pending brief equal to the continuation text through two recoveries", () => {
-		const attachment = { id: "2f6f4a1e-8a1b-4c3d-9e0f-112233445566", name: "worker.log", mimeType: "text/plain", size: 2048, path: "/data/worker.log" };
-		const context = { addendum: "Use the attached log.", quotes: [] };
-		const original: InvestigationJobData = {
-			threadId: "inv-1", incidentId: null, kind: "report", brief: "PrismaLens restarted.",
-			thread: { subject: "none", repositoryId: null, serviceId: null, name: null, repos: [] },
-			attachments: [{ ...attachment, at: 5 }], briefContext: context,
-		};
-		const first = recoveryPayload(original, plan, "report", restart, false, false, true);
-		const second = recoveryPayload(first, plan, "report", restart, false, false, true);
-		expect(second.resume?.text).toBe("PrismaLens restarted.");
-		expect(second.resume?.attachments).toEqual([attachment]);
-		expect(second.resume?.context).toEqual(context);
-		const delivered = recoveryPayload(first, plan, "report", restart, false, false, false);
-		expect(delivered.resume?.text).toBe("PrismaLens restarted.");
-		expect(delivered.resume?.attachments).toBeUndefined();
-		expect(delivered.resume?.context).toBeUndefined();
-	});
-
 	it("keeps wakeId, messageId and delivers on an answer turn", () => {
 		const original: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			resume: {
 				text: "what is happening?",
 				mode: "queue",
-				kind: "chat",
 				restore: { status: "completed", completedAt: null, error: null },
 				wakeId: "wake-123",
 				messageId: "msg-456",
 				delivers: ["del-789", "del-012"],
 			},
 		};
-		const recovered = recoveryPayload(original, plan, "answer", restart);
+		const recovered = recoveryPayload(original, plan, restart);
 		expect(recovered.resume?.wakeId).toBe("wake-123");
 		expect(recovered.resume?.messageId).toBe("msg-456");
 		expect(recovered.resume?.delivers).toEqual(["del-789", "del-012"]);
@@ -267,23 +227,20 @@ describe("recoveryPayload (#1179 D6)", () => {
 		const context = { addendum: "Use the attached log.", quotes: [] };
 		const original: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			resume: {
 				text: "why does the worker crash?",
 				mode: "queue",
-				kind: "chat",
 				restore: { status: "completed", completedAt: null, error: null },
 				attachments: [attachment],
 				context,
 			},
 		};
 
-		const recovered = recoveryPayload(original, plan, "answer", restart);
+		const recovered = recoveryPayload(original, plan, restart);
 
 		expect(recovered.resume?.text).toBe("why does the worker crash?");
 		expect(recovered.resume?.attachments).toEqual([attachment]);
 		expect(recovered.resume?.context).toEqual(context);
-		expect(recoveryPayload(original, plan, "report", restart).resume?.attachments).toBeUndefined();
 	});
 
 	it("asks a cut first message again with its attachments and context from chat (#1334 L3)", () => {
@@ -297,47 +254,26 @@ describe("recoveryPayload (#1179 D6)", () => {
 		const context = { addendum: "Use the attached log.", quotes: [] };
 		const original: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			chat: { text: "why does the worker crash?", attachments: [attachment], context },
 		};
 
-		const recovered = recoveryPayload(original, plan, "answer", restart);
+		const recovered = recoveryPayload(original, plan, restart);
 
 		expect(recovered.resume?.text).toBe("why does the worker crash?");
 		expect(recovered.resume?.attachments).toEqual([attachment]);
 		expect(recovered.resume?.context).toEqual(context);
 	});
 
-	it("does not set wake fields on report turn or when absent in original", () => {
-		const original: InvestigationJobData = {
-			threadId: "inv-1",
-			incidentId: "inc-1",
-			resume: {
-				text: "what is happening?",
-				mode: "queue",
-				kind: "chat",
-				restore: { status: "completed", completedAt: null, error: null },
-				wakeId: "wake-123",
-				messageId: "msg-456",
-				delivers: ["del-789"],
-			},
-		};
-		const reportRecovered = recoveryPayload(original, plan, "report", restart);
-		expect(reportRecovered.resume?.wakeId).toBeUndefined();
-		expect(reportRecovered.resume?.messageId).toBeUndefined();
-		expect(reportRecovered.resume?.delivers).toBeUndefined();
-
+	it("does not set wake fields when absent in original", () => {
 		const noWake: InvestigationJobData = {
 			threadId: "inv-1",
-			incidentId: "inc-1",
 			resume: {
 				text: "what is happening?",
 				mode: "queue",
-				kind: "chat",
 				restore: { status: "completed", completedAt: null, error: null },
 			},
 		};
-		const recoveredNoWake = recoveryPayload(noWake, plan, "answer", restart);
+		const recoveredNoWake = recoveryPayload(noWake, plan, restart);
 		expect(recoveredNoWake.resume?.wakeId).toBeUndefined();
 		expect(recoveredNoWake.resume?.messageId).toBeUndefined();
 		expect(recoveredNoWake.resume?.delivers).toBeUndefined();
@@ -348,11 +284,9 @@ describe("recoveryPayload (#1179 D6)", () => {
 		handoff: boolean,
 	): InvestigationJobData => ({
 		threadId: "inv-1",
-		incidentId: "inc-1",
 		resume: {
 			text: "EDITED question",
 			mode: "queue",
-			kind: "chat",
 			restore: { status: "completed", completedAt: null, error: null },
 			...(handoff ? { handoff } : {}),
 			...(rewind ? { rewind } : {}),
@@ -368,7 +302,6 @@ describe("recoveryPayload (#1179 D6)", () => {
 		const recovered = recoveryPayload(
 			rewound(rewind, true),
 			plan,
-			"answer",
 			restart,
 		);
 		expect(recovered.resume?.rewind).toEqual(rewind);
@@ -388,7 +321,6 @@ describe("recoveryPayload (#1179 D6)", () => {
 		const recovered = recoveryPayload(
 			rewound(rewind, false),
 			plan,
-			"report",
 			restart,
 		);
 		expect(recovered.resume?.rewind).toEqual(rewind);
@@ -399,21 +331,20 @@ describe("recoveryPayload (#1179 D6)", () => {
 		const recovered = recoveryPayload(
 			rewound(undefined, true),
 			plan,
-			"answer",
 			restart,
 		);
 		expect(recovered.resume?.handoff).toBe(true);
 	});
 
-	it.each(["answer", "report"] as const)(
-		"keeps the set-aside range of a skipped turn on the recovered %s turn (#1334 L3-03)",
-		(turn) => {
+	it(
+		"keeps the set-aside range of a skipped turn on the recovered turn (#1334 L3-03)",
+		() => {
 			const setAside = { fromSeq: 12, throughSeq: 19, fork: null };
 			const original = rewound(undefined, false);
 			if (!original.resume) throw new Error("no resume");
 			original.resume.setAside = setAside;
 
-			const recovered = recoveryPayload(original, plan, turn, restart);
+			const recovered = recoveryPayload(original, plan, restart);
 
 			expect(recovered.resume?.setAside).toEqual(setAside);
 		},

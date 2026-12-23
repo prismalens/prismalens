@@ -6,6 +6,7 @@
  * and the reason line under it. Agent text stays plain strings for text nodes.
  */
 import {
+	HOST_STOPS,
 	interruptedStatus,
 	isNeedsYou,
 	isWorkflowLive,
@@ -265,7 +266,8 @@ export function runStatusInfo(
 					? "interrupted"
 					: endReason === "limited"
 						? "limited"
-						: endReason === "blocked" || endReason === "disk_full"
+						: endReason === "blocked" ||
+								(HOST_STOPS as readonly string[]).includes(endReason ?? "")
 							? "blocked"
 							: "failed",
 		};

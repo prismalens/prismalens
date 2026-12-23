@@ -12,9 +12,9 @@
 
 ## How it works
 
-**A home and an install root.** The home (`PRISMALENS_HOME`, by default `~/.prismalens`) holds data, secrets, logs and worktrees. The install root (`PRISMALENS_INSTALL_DIR`) holds runtimes. They must not nest. A source checkout gets its own dev home, so development never touches an installed one. The launcher, both install scripts and the config package share one precedence, pinned in `scripts/install/home-roots.json`.
+**A home and an install root.** The home (`PRISMALENS_HOME`, by default `~/.prismalens`) holds data, secrets, logs and worktrees. The install root (`PRISMALENS_INSTALL_DIR`) holds runtimes. They must not nest. A source checkout gets its own dev home, never an installed one. The launcher, install scripts and config package share one precedence, pinned in `scripts/install/home-roots.json`.
 
-**A home is marked.** `home.json` is the first file written in a home. An unmarked folder that isn't empty is inspected read-only and refused, and the CLI checks this before any command runs, so a refusal changes nothing.
+**A home is marked.** `home.json` is the first file written in a home. An unmarked folder that isn't empty is inspected read-only and refused before any command runs.
 
 **One backend per home.** A lock records the running backend's process and port. A second launcher attaches to it instead of starting another, and the desktop app does the same.
 
@@ -22,7 +22,9 @@
 
 **npm carries a launcher, not the app.** The npm package downloads and verifies a standalone runtime and keeps a pointer to it. Nightlies are runtimes the pointer can switch to; they are never published to npm.
 
-**Upgrade is a trial.** `pl upgrade` snapshots the database, starts the new version and keeps it only if the backend answers with this home's id and the new version. Otherwise it restores the snapshot. A nightly may migrate the database past what stable reads, so stable refuses that database, and switching a nightly install back to stable waits for a newer stable rather than downgrading.
+**Upgrade is a trial.** `pl upgrade` and the app's Install and restart keep the new version only if it answers with this home's id and its version; otherwise they restore: `pl upgrade` its snapshot, the app the new version's pre-migration backup. A restore waits until the new version is gone, and the next start finishes one cut short. Stable refuses a database a nightly migrated past it, so switching back waits for a newer stable.
+
+**The Windows service** is a scheduled task running `pl service run`, which supervises `pl up`: Task Scheduler sees no exit code from a windowless console. Stopping disables the task and its trigger.
 
 **`pl doctor`** runs the same diagnostics as the About page; only required checks fail it.
 

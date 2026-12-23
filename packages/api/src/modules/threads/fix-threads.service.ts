@@ -27,6 +27,7 @@ import * as clock from "../../core/clock.js";
 import { shownRepoUrl } from "../../core/harness/git-credential.js";
 import { settingsFor } from "../../core/harness/run-worktree.js";
 import { PrismaService } from "../../core/prisma/prisma.service.js";
+import { sameCheckout } from "../../infrastructure/dispatch/checkout-lease.js";
 import { threadLink } from "../thread-tree/tree-text.js";
 import { checkRef, fetchHead, hasCommit, pushUrls } from "./fix-git.js";
 import {
@@ -41,9 +42,10 @@ import {
 	safeRef,
 	safeRepo,
 } from "./fix-seed.js";
-import { parsePrUrl, remoteOf } from "./pr-url.js";
+import { destinationOf, parsePrUrl, remoteOf } from "./pr-url.js";
 import { keyedQueue, PullRequestsService } from "./pull-requests.service.js";
 import { readThreadContextSettings } from "./thread-context-settings.js";
+import { isGrouped } from "./thread-roots.js";
 import { ThreadsService, type TreePlacement } from "./threads.service.js";
 
 /** An unadmitted fix thread this young is still starting, so it covers its items (OBJ-006). */
@@ -65,6 +67,8 @@ interface Computed {
 	ref: FixRef | null;
 	folder: string | null;
 	repoUrl: string | null;
+	/** The one repository of its project the fix opens, when the project holds several. */
+	member: string | null;
 }
 
 const refusal = (
@@ -87,6 +91,7 @@ const refusal = (
 	ref: null,
 	folder: null,
 	repoUrl: null,
+	member: null,
 });
 
 function nodeState(status: string): ThreadLink["state"] {
@@ -130,7 +135,7 @@ export class FixThreadsService {
 			await this.pullRequests
 				.refreshOne(input.id, input.prId)
 				.catch(() => null);
-			const { preview, stale, ref, folder, repoUrl } =
+			const { preview, stale, ref, folder, repoUrl, member } =
 				await this.compute(input);
 			if (preview.refusal)
 				throw new ORPCError("BAD_REQUEST", {
@@ -183,6 +188,7 @@ export class FixThreadsService {
 				origin: { kind: "person" },
 				carry: preview.evidence,
 				at: (r) => (r.url === repoUrl ? place.headSha : undefined),
+				...(member ? { only: member } : {}),
 			};
 			return this.threads.start(
 				{
@@ -271,11 +277,27 @@ export class FixThreadsService {
 				sourceKind: true,
 				plain: true,
 				url: true,
+				members: { select: { id: true, path: true, ignored: true } },
 			},
 		});
 		if (!project)
 			return refusal("no-project", "No project has this repository.");
-		if (project.plain)
+		// In a project of several, the fix opens the pull request's own repository and no other.
+		const member =
+			remote.member ??
+			(isGrouped(project)
+				? project.members.find(
+						(m) => !m.ignored && sameCheckout(m.path, project.url),
+					)
+				: undefined);
+		// Without this the thread would open its parent's repositories, not the pull request's.
+		if (!member && isGrouped(project))
+			return refusal(
+				"no-project",
+				"The project does not use this repository now.",
+			);
+		const code = member?.path ?? project.url;
+		if (project.plain && !member)
 			return refusal("plain-folder", "The project is a folder without git.");
 		if (!safeRepo(remote.repo))
 			return refusal("no-project", "The repository's name can't be used.");
@@ -283,7 +305,7 @@ export class FixThreadsService {
 		const items = this.requested(pr, input);
 		if ("reason" in items) return refusal(items.reason, items.detail);
 
-		const folder = project.sourceKind === "folder" ? project.url : null;
+		const folder = project.sourceKind === "folder" ? code : null;
 		let fetch = false;
 		const okRef = safeRef(headRef) && (await checkRef(headRef));
 		if (folder && !(await hasCommit(folder, headSha))) {
@@ -312,7 +334,7 @@ export class FixThreadsService {
 		else {
 			const urls = await pushUrls(folder);
 			const at = urls.length === 1 && urls[0] ? remoteOf("", urls[0]) : null;
-			if (at && at.host === remote.host && at.repo === remote.repo) {
+			if (at && destinationOf(at) === destinationOf(remote)) {
 				push = "branch";
 				pushUrl = shownRepoUrl("url", urls[0] as string);
 			} else pushNote = "push-elsewhere";
@@ -388,7 +410,8 @@ export class FixThreadsService {
 				stale,
 				ref: null,
 				folder,
-				repoUrl: project.url,
+				repoUrl: code,
+				member: member?.id ?? null,
 			};
 		const text = fixText(seedInput);
 		const evidence = fixEvidence(seedInput);
@@ -412,7 +435,8 @@ export class FixThreadsService {
 				items: open.map((i) => ({ kind: i.kind, ident: i.ident })),
 			},
 			folder,
-			repoUrl: project.url,
+			repoUrl: code,
+			member: member?.id ?? null,
 		};
 	}
 
@@ -518,7 +542,6 @@ export class FixThreadsService {
 				triggerReason: true,
 				createdAt: true,
 				completedAt: true,
-				incidentId: true,
 				scheduleId: true,
 			},
 		});

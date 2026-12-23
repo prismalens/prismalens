@@ -22,7 +22,6 @@ import {
 	type AgentDescriptor,
 	type AgentId,
 	type AgentRunEnv,
-	type ConfigLayer,
 	isJsonObject,
 	isSafeGatewayUrl,
 	type JsonObject,
@@ -30,6 +29,7 @@ import {
 	mergeConfigPatch,
 	type ResolvedLevel,
 	resolveLevel,
+	type SessionRule,
 	type SubagentLimitKey,
 	type SubagentStopChoice,
 	type UserSetup,
@@ -207,8 +207,8 @@ export interface PlanLaunchInput {
 	stored?: Readonly<Record<string, string>>;
 	/** The caller's last word, e.g. a custom model key. Still subject to every refusal. */
 	overrides?: Readonly<Record<string, string>>;
-	/** Every config file the agent merges, in its order, that the level's overlay keeps rules from (OpenCode); the product reads them. */
-	configLayers?: readonly ConfigLayer[];
+	/** The loopback port and password for a row's `permissionServer`; without them it gets no session rules. */
+	permissionServer?: { port: number; password: string };
 	/** Nobody is there to answer an ask. */
 	unattended?: boolean;
 	/** The product's MCP gateway; reaches the run only on a row with `gatewayDelivery` (#848). */
@@ -353,6 +353,13 @@ export interface LaunchPlan {
 	/** Each variable the row reads or the user stored: Not set, Key set, or From environment. */
 	envState: Record<string, EnvVarState>;
 	level: ResolvedLevel | null;
+	/** The level's rules and where to set them on each session, for a row with a `permissionServer`. */
+	sessionRules?: {
+		url: string;
+		username: string;
+		password: string;
+		rules: SessionRule[];
+	};
 	sessionMeta?: Record<string, unknown>;
 	runEnv: AgentRunEnv;
 	/** Absolute path → content; `writeLaunchFiles` writes them. */
@@ -385,39 +392,6 @@ function userConfigEnv(key: string, value: string | undefined): JsonObject {
 		"bad-config-env",
 		`${key} must hold a JSON object for the run's config to merge into it`,
 	);
-}
-
-/**
- * `user` without the permission tool maps `run` rewrites: the run re-lists their patterns after its
- * catch-all, and a key already in `user` would keep its earlier place under the merge (#916).
- */
-function withoutRewrittenPermissions(
-	user: JsonObject,
-	run: JsonObject,
-): JsonObject {
-	const strip = (own: unknown, rewritten: unknown): unknown => {
-		if (!isJsonObject(own) || !isJsonObject(rewritten)) return own;
-		return Object.fromEntries(
-			Object.entries(own).filter(([tool]) => !(tool in rewritten)),
-		);
-	};
-	const out: JsonObject = { ...user };
-	const runPermission = isJsonObject(run.permission) ? run.permission : {};
-	if ("permission" in out)
-		out.permission = strip(out.permission, runPermission);
-	const runAgents = isJsonObject(run.agent) ? run.agent : {};
-	if (isJsonObject(out.agent))
-		out.agent = Object.fromEntries(
-			Object.entries(out.agent).map(([name, own]) => {
-				const rewritten = runAgents[name];
-				if (!isJsonObject(own) || !isJsonObject(rewritten)) return [name, own];
-				return [
-					name,
-					{ ...own, permission: strip(own.permission, rewritten.permission) },
-				];
-			}),
-		);
-	return out;
 }
 
 /** A later layer wins. On Windows a name differing only in case is the same variable, and a child gets just one of them. */
@@ -496,21 +470,6 @@ export function instanceSideEnv(
 	for (const [key, rel] of Object.entries(row.instanceCredentials?.dirs ?? {}))
 		env[key] = join(home, rel);
 	return env;
-}
-
-/** The row's JSON config files with the level's overlay merged into each. */
-function levelFiles(
-	files: Record<string, string>,
-	patch: JsonObject | undefined,
-): Record<string, string> {
-	if (!patch) return files;
-	return Object.fromEntries(
-		Object.entries(files).map(([rel, content]) => {
-			if (!rel.endsWith(".json")) return [rel, content];
-			const base = JSON.parse(content) as JsonObject;
-			return [rel, JSON.stringify(mergeConfigPatch(base, patch), null, 2)];
-		}),
-	);
 }
 
 export function planLaunch(input: PlanLaunchInput): LaunchPlan {
@@ -640,34 +599,25 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	const inline = row.configEnv
 		? userConfigEnv(row.configEnv.key, env[row.configEnv.key])
 		: {};
-	const layers = [...(input.configLayers ?? []), { config: inline }];
-	const patch = level?.configPatch?.(
-		layers
-			.filter((layer) => !layer.project)
-			.reduce<JsonObject>((all, l) => mergeConfigPatch(all, l.config), {}),
-		{
-			layers,
-			env,
-			...(input.unattended ? { unattended: true } : {}),
-			...(input.gateway ? { gateway: input.gateway.name } : {}),
-		},
-	);
+	const server =
+		row.permissionServer && level?.sessionRules && input.permissionServer
+			? { row: row.permissionServer, ...input.permissionServer }
+			: null;
+	if (server) env[server.row.passwordEnv] = server.password;
 	const planned = Object.fromEntries(
-		Object.entries(levelFiles(row.configFiles?.(runEnv) ?? {}, patch)).map(
-			([rel, content]) => {
-				const limit = limits.files[rel];
-				return [
-					rel,
-					limit
-						? JSON.stringify(
-								mergeConfigPatch(JSON.parse(content) as JsonObject, limit),
-								null,
-								2,
-							)
-						: content,
-				];
-			},
-		),
+		Object.entries(row.configFiles?.(runEnv) ?? {}).map(([rel, content]) => {
+			const limit = limits.files[rel];
+			return [
+				rel,
+				limit
+					? JSON.stringify(
+							mergeConfigPatch(JSON.parse(content) as JsonObject, limit),
+							null,
+							2,
+						)
+					: content,
+			];
+		}),
 	);
 	// The run file holds each shared server as env references; dcode expands them (#1180 §3.3).
 	if (runFile) {
@@ -682,9 +632,7 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	if (row.configEnv && planned[row.configEnv.file] !== undefined) {
 		const { file, key } = row.configEnv;
 		const run = JSON.parse(planned[file] as string) as JsonObject;
-		env[key] = JSON.stringify(
-			mergeConfigPatch(withoutRewrittenPermissions(inline, run), run),
-		);
+		env[key] = JSON.stringify(mergeConfigPatch(inline, run));
 		delete planned[file];
 	}
 	const files = Object.fromEntries(
@@ -701,11 +649,27 @@ export function planLaunch(input: PlanLaunchInput): LaunchPlan {
 	const built: LaunchPlan = {
 		agent: input.agent,
 		command: input.launch.command,
-		args: [...(input.launch.args ?? []), ...row.acpArgs(runEnv)],
+		args: [
+			...(input.launch.args ?? []),
+			...row.acpArgs(runEnv),
+			...(server ? server.row.args(server.port) : []),
+		],
 		cwd: input.cwd,
 		env,
 		envState,
 		level,
+		...(server && level?.sessionRules
+			? {
+					sessionRules: {
+						url: `http://127.0.0.1:${server.port}`,
+						username: server.row.username,
+						password: server.password,
+						rules: level.sessionRules(
+							input.gateway ? { gateway: input.gateway.name } : {},
+						),
+					},
+				}
+			: {}),
 		...(sessionMeta ? { sessionMeta } : {}),
 		runEnv,
 		files,

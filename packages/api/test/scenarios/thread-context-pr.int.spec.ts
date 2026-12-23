@@ -29,7 +29,7 @@ let thread = "";
 const realFetch = globalThis.fetch;
 const routes: Record<string, unknown> = {
 	[`${GH}/pulls/14927`]: hostFixture("github-pull"),
-	[`${GH}/pulls/14927/reviews?per_page=100`]: hostFixture("github-reviews"),
+	[`${GH}/pulls/14927/reviews?per_page=100&page=1`]: hostFixture("github-reviews"),
 	[`${GH}/commits/${SHA}/check-runs?per_page=100`]: hostFixture("github-check-runs"),
 	[`${GH}/pulls`]: [],
 };
@@ -58,17 +58,7 @@ beforeAll(async () => {
 	git("remote", "add", "origin", "https://github.com/cli/cli.git");
 	git("add", ".");
 	git("commit", "-q", "-m", "init");
-	const service = await pl.api<{ id: string }>("/services", {
-		method: "POST",
-		body: { name: "cli" },
-	});
-	await pl.api("/repositories/source", {
-		method: "POST",
-		body: { serviceId: service.id, source: repo },
-	});
-	const link = await (await pl.prisma()).serviceRepository.findFirstOrThrow({
-		where: { serviceId: service.id },
-	});
+	const link = { repositoryId: (await pl.api<{ id: string }>("/repositories/source", { method: "POST", body: { source: repo } })).id };
 	const started = await pl.api<{ investigationId: string }>("/threads", {
 		method: "POST",
 		body: {
