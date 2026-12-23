@@ -12,6 +12,20 @@ import { eventually, ScenarioApp } from "../../../test/scenarios/support/scenari
 
 vi.setConfig({ testTimeout: 60_000 }); // real runs; 3x the slowest (#1154)
 
+/** While set, a worktree PrismaLens removed is off the disk but its removal is not reported yet. */
+const removal = vi.hoisted(() => ({ held: null as Promise<void> | null }));
+vi.mock("@prismalens/agent-host", async (original) => {
+	const real = await original<typeof import("@prismalens/agent-host")>();
+	return {
+		...real,
+		releaseWorkspace: async (input: Parameters<typeof real.releaseWorkspace>[0]) => {
+			const records = await real.releaseWorkspace(input);
+			if (records[0]?.removed && records[0].reason !== "gone") await removal.held;
+			return records;
+		},
+	};
+});
+
 const pl = new ScenarioApp();
 
 beforeAll(async () => {
@@ -393,6 +407,39 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		expect(existsSync(join(t.b, "lost.txt"))).toBe(false);
 	});
 
+	it("a message sent while PrismaLens is still removing the finished turn's worktrees is answered.", async () => {
+		await pl.api("/settings/run-workspace", {
+			method: "PUT",
+			body: { ...DEFAULT_RUN_WORKSPACE_SETTINGS, retention: { kind: "remove-unless-changed" } },
+		});
+		let reported = () => {};
+		removal.held = new Promise((done) => {
+			reported = done;
+		});
+		try {
+			const t = await workedThread("reply-at-once");
+			await eventually(async () => existsSync(t.a), (there) => !there, "the first worktree to be removed", 20_000);
+			const before = (await agentEvents(t.id)).length;
+			const sending = followUp(t.id);
+			// A refusal comes back at once; a send that waits for the removal needs it to end.
+			await Promise.race([sending, new Promise((r) => setTimeout(r, 2_000))]);
+			reported();
+			const sent = await sending;
+			expect({ status: sent.status, body: await sent.text() }).toMatchObject({ status: 202 });
+			const done = await ended(t.id);
+			expect({ status: done.status, endReason: done.endReason, error: done.error }).toEqual({
+				status: "completed",
+				endReason: null,
+				error: null,
+			});
+			expect((await agentEvents(t.id)).length).toBeGreaterThan(before);
+		} finally {
+			reported();
+			removal.held = null;
+			await pl.api("/settings/run-workspace", { method: "PUT", body: DEFAULT_RUN_WORKSPACE_SETTINGS });
+		}
+	});
+
 	it("one repository PrismaLens cleaned up does not hide another deleted outside it.", async () => {
 		const settings = (retention: string) =>
 			pl.api("/settings/run-workspace", {
@@ -406,9 +453,13 @@ describe("a thread's worktree deleted outside PrismaLens", () => {
 		writeFileSync(join(t.a, "draft.txt"), "uncommitted");
 		await settings("remove-unless-changed");
 		try {
-			await followUp(t.id);
+			const sent = await followUp(t.id);
+			expect({ status: sent.status, body: await sent.text() }).toMatchObject({ status: 202 });
 			await eventually(
-				async () => ({ status: (await row(t.id)).status, b: existsSync(t.b) }),
+				async () => {
+					const { status, error } = await row(t.id);
+					return { status, error, b: existsSync(t.b) };
+				},
 				(now) => now.status === "completed" && !now.b,
 				"the clean worktree to be removed",
 				40_000,
