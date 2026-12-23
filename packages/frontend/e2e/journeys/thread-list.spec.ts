@@ -386,7 +386,7 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(results.nth(1)).toContainText("Nightly flush job");
 	});
 
-	test("f. Search opens with the sidebar hidden and on Settings, which offers no terminal", async ({
+	test("f. Search opens with the sidebar hidden, reaches the terminal, and offers none on Settings", async ({
 		page,
 	}) => {
 		await page.goto("/new");
@@ -402,11 +402,20 @@ test.describe("#1020 — thread list and Home", () => {
 		await expect(page.getByTestId("thread-search")).toBeHidden();
 		await page.getByTestId("sidebar-show").click();
 
+		const terminal = page
+			.getByTestId("panel-bottom")
+			.getByTestId("terminal-panel");
+		await page.keyboard.press("Control+k");
+		await page.getByTestId("thread-search-input").fill("term");
+		await page.getByTestId("thread-search-action-terminal").click();
+		await expect(terminal).toBeVisible();
+
 		await page.getByTestId("nav-settings").click();
 		await expect(page.getByTestId("settings-frame")).toBeVisible({
 			timeout: 15_000,
 		});
 		await expect(page.getByTestId("sidebar")).toBeHidden();
+		await expect(terminal).toBeHidden();
 		await page.keyboard.press("Control+k");
 		await expect(page.getByTestId("thread-search")).toBeVisible();
 		// An action that is offered proves the list is drawn before the absent one is read.
