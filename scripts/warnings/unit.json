@@ -22,6 +22,11 @@
 			"ref": "#1392"
 		},
 		{
+			"match": "^console: src/components/Sidebar\\.test\\.tsx: The tag <search> is unrecognized in this browser",
+			"why": "the test DOM does not know the HTML search element; browsers do",
+			"ref": "#1392"
+		},
+		{
 			"match": "^console: src/components/usage/UsageReport\\.test\\.tsx: The width\\(-?\\d+\\) and height\\(-?\\d+\\) of chart should be greater than 0",
 			"why": "jsdom lays out no size, so the chart library warns",
 			"ref": "#1392"
