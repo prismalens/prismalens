@@ -32,6 +32,8 @@ export interface UndoEntry {
 	restoring?: boolean;
 	/** Undo was pressed before Settle answered: it runs as soon as it can. */
 	wanted?: boolean;
+	/** The last Undo was refused; the line says so and Undo can be pressed again. */
+	failed?: boolean;
 	/** When Undo closes, from the server, never a timer started on arrival. */
 	until?: number;
 }
@@ -40,6 +42,12 @@ export interface SettleUndo {
 	settle: (t: ThreadRow) => void;
 	restore: () => void;
 }
+
+/** Only this refusal is safe to follow with a plain unsettle; any other may protect a newer change. */
+const windowEnded = (e: unknown) =>
+	e instanceof ORPCError &&
+	e.code === "CONFLICT" &&
+	(e.data as { reason?: string } | undefined)?.reason === "ended";
 
 /**
  * Settle with one Undo line. The window opens once Settle returns the exact states to put
@@ -89,16 +97,17 @@ export function useSettleUndo(
 		const done = () => setUndo((u) => (u?.id === id ? null : u));
 		const failed = () =>
 			setUndo((u) =>
-				u?.id === id ? { ...u, restoring: false, wanted: false } : u,
+				u?.id === id
+					? { ...u, restoring: false, wanted: false, failed: true }
+					: u,
 			);
-		setUndo({ ...undo, restoring: true });
+		setUndo({ ...undo, restoring: true, failed: false });
 		mutate(
 			{ id, settled: false, restore: previous },
 			{
 				onSuccess: done,
 				onError: (e) => {
-					if (!(e instanceof ORPCError) || e.code !== "CONFLICT")
-						return failed();
+					if (!windowEnded(e)) return failed();
 					// Past the server's window the exact state is gone; the thread still comes back.
 					mutate({ id, settled: false }, { onSuccess: done, onError: failed });
 				},

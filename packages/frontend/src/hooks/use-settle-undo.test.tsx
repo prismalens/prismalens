@@ -114,14 +114,42 @@ describe("Settle and Undo on the thread list (#1020)", () => {
 		expect(calls[1]?.vars).toEqual({ id: "t1", settled: false, restore: prev });
 	});
 
-	it("an Undo refused with CONFLICT after the server's window still unsettles the thread", async () => {
+	it.each([
+		["a CONFLICT with another reason", { reason: "changed" }],
+		["a CONFLICT with no reason", undefined],
+	])(
+		"an Undo refused by %s sends nothing more and says it failed",
+		async (_, data) => {
+			await act(async () => hook.settle(row));
+			await act(async () =>
+				calls[0]?.opts.onSuccess?.({ ids: ["t1"], previous: prev }),
+			);
+			await act(async () => hook.restore());
+			await act(async () =>
+				calls[1]?.opts.onError?.(new ORPCError("CONFLICT", { data })),
+			);
+			expect(calls).toHaveLength(2);
+			expect(hook.undo).toEqual({
+				id: "t1",
+				title: "Pool",
+				previous: prev,
+				restoring: false,
+				wanted: false,
+				failed: true,
+			});
+		},
+	);
+
+	it("an Undo refused as ended, past the server's window, still unsettles the thread", async () => {
 		await act(async () => hook.settle(row));
 		await act(async () =>
 			calls[0]?.opts.onSuccess?.({ ids: ["t1"], previous: prev }),
 		);
 		await act(async () => hook.restore());
 		await act(async () =>
-			calls[1]?.opts.onError?.(new ORPCError("CONFLICT", { message: "Ended" })),
+			calls[1]?.opts.onError?.(
+				new ORPCError("CONFLICT", { data: { reason: "ended" } }),
+			),
 		);
 		expect(calls[2]?.vars).toEqual({ id: "t1", settled: false });
 		await act(async () =>

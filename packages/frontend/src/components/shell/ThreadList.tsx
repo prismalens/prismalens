@@ -406,7 +406,9 @@ export function ThreadList() {
 					className="sticky top-0 z-10 flex h-7 items-center gap-2 rounded-control bg-surface-2 px-2.5 text-meta text-text-2"
 					data-testid="settle-undo-line"
 				>
-					<span className="min-w-0 truncate">Settled {undo.title}</span>
+					<span className="min-w-0 truncate">
+						{undo.failed ? "Not undone:" : "Settled"} {undo.title}
+					</span>
 					<button
 						type="button"
 						disabled={undo.restoring || undo.wanted}
