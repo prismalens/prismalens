@@ -108,6 +108,28 @@ export function paceElapsed(
 	return Math.max(0, Math.min(1, 1 - left / WINDOW_MS[window]));
 }
 
+export type RunOut =
+	{ kind: "lasts" } | { kind: "runsOut"; inMs: number; beforeResetMs: number };
+
+/** At the window's average rate so far: lasts to the reset, or runs out how soon; null when unmeasurable. */
+export function runOut(
+	usedPercent: number | null,
+	window: LimitWindow | null,
+	resetsAt: string | null,
+	now: number,
+): RunOut | null {
+	if (usedPercent === null || usedPercent <= 0 || usedPercent >= 100)
+		return null;
+	const elapsed = paceElapsed(window, resetsAt, now);
+	if (!window || !resetsAt || !elapsed) return null;
+	const elapsedMs = elapsed * WINDOW_MS[window];
+	const toReset = Date.parse(resetsAt) - now;
+	const inMs = ((100 - usedPercent) / usedPercent) * elapsedMs;
+	return inMs >= toReset
+		? { kind: "lasts" }
+		: { kind: "runsOut", inMs, beforeResetMs: toReset - inMs };
+}
+
 /** How usage compares with the clock: more used than elapsed (by 5 points or more) is ahead. */
 export function paceWord(
 	usedPercent: number | null,
