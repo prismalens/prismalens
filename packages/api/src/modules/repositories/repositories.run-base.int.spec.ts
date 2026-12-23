@@ -173,6 +173,23 @@ describe("repositories.runBase (#1239 PR D)", () => {
 		]);
 	});
 
+	it("lists all 12 linked worktrees of a folder project, in git's order, and none as unread", async () => {
+		const dir = folderRepo("many-trees", "main");
+		const names = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+		const tree = (n: string) => join(env.root, "w", `many-trees-${n}`);
+		for (const n of names) git(dir, "worktree", "add", "-q", "-b", `wt/${n}`, tree(n));
+		const added = await repos.addSource({ source: dir });
+		const worktrees: { path: string | null; branch: string }[] = [];
+		for (const n of names) worktrees.push({ path: await canonical(tree(n)), branch: `wt/${n}` });
+
+		expect(await runBase(added.id)).toEqual({
+			workspace: "worktree",
+			branch: "main",
+			head: git(dir, "rev-parse", "HEAD"),
+			worktrees,
+		});
+	}, 180_000);
+
 	it("lists the main checkout, and not itself, for a project added at a linked worktree", async () => {
 		const dir = folderRepo("linked-main", "main");
 		const fix = join(env.root, "w", "linked-main-fix");

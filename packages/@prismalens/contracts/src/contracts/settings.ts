@@ -128,6 +128,18 @@ export const settingsContract = {
 			.input(InstallUpdateInputSchema)
 			.output(UpdateInstallStatusSchema),
 		/**
+		 * Take back Install when idle. Host only; refused once the held install has begun.
+		 * POST /settings/update/install/cancel
+		 */
+		cancelHeld: oc
+			.route({
+				method: "POST",
+				path: "/settings/update/install/cancel",
+				summary: "Take back an install waiting for the running turns",
+				tags: ["settings"],
+			})
+			.output(UpdateInstallStatusSchema),
+		/**
 		 * Where an install stands
 		 * GET /settings/update/status
 		 */

@@ -71,6 +71,16 @@ describe("work items for the # menu (#1024 decision 2)", () => {
 		expect(hits.at(-1)?.kind).toBe("issue");
 	});
 
+	it("reads a GitLab MR that is mid-merge (locked) as open", async () => {
+		const p = "/api/v4/projects/gitlab-org%2Fcli";
+		const mr = hostFixture("gitlab-mr") as Record<string, unknown>;
+		const host = fakeHost({
+			[`${p}/merge_requests/1`]: { body: { ...mr, state: "locked", draft: false } },
+		});
+		const found = await byNumber(req(host.impl, "https://gitlab.com/api/v4"), "gitlab", "gitlab-org/cli", 1);
+		expect(found.map((i) => [i.kind, i.state])).toEqual([["pull_request", "open"]]);
+	});
+
 	it("reads a Bitbucket pull request, declined as closed, with its author but no email-hash avatar", async () => {
 		const p = "/2.0/repositories/atlassian/atlassian-connect-express";
 		const host = fakeHost({

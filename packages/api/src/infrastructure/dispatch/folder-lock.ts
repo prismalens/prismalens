@@ -26,14 +26,20 @@ const CANONICAL_MS = 3000;
 let pending = 0;
 export const CANONICAL_MAX = 8;
 export const pendingCanonical = () => pending;
+/** How long a read waits for a free place: listings on a healthy disk free one in milliseconds. */
+export const CANONICAL_WAIT_MS = 1000;
+/** Reads waiting for a place, in the order they came. */
+const waiting: Array<() => void> = [];
 /** Live runs a lock check reads one at a time; more than this answers busy. */
 const FANOUT_MAX = 16;
 
 /**
  * Transaction budget for the folder checks (#1020): live runs are read one at a time,
- * each lookup capped at CANONICAL_MS, plus Prisma's 5 s default for the queries.
+ * each lookup capped at its wait plus CANONICAL_MS, plus Prisma's 5 s default for the queries.
  */
-export const FOLDER_TX = { timeout: (FANOUT_MAX + 1) * CANONICAL_MS + 5000 };
+export const FOLDER_TX = {
+	timeout: (FANOUT_MAX + 1) * (CANONICAL_WAIT_MS + CANONICAL_MS) + 5000,
+};
 
 /** Too many folder reads are still waiting on the disk. */
 export class CanonicalBusy extends Error {
@@ -42,21 +48,41 @@ export class CanonicalBusy extends Error {
 	}
 }
 
+/** Waits to be handed a place; throws CanonicalBusy when none frees in CANONICAL_WAIT_MS. */
+function placeFrees(): Promise<void> {
+	return new Promise<void>((resolve, reject) => {
+		const turn = () => {
+			clock.clearTimeout(timer);
+			resolve();
+		};
+		const timer = clock.setTimeout(() => {
+			waiting.splice(waiting.indexOf(turn), 1);
+			reject(new CanonicalBusy());
+		}, CANONICAL_WAIT_MS);
+		waiting.push(turn);
+	});
+}
+
+/** Hands the place to the longest waiting read, or frees it. */
+function leavePlace(): void {
+	const next = waiting.shift();
+	if (next) next();
+	else pending--;
+}
+
 /**
  * The folder as the disk names it (links, junctions and short names resolved); null if unknown.
- * Throws CanonicalBusy past CANONICAL_MAX pending reads (#1020).
+ * Throws CanonicalBusy when CANONICAL_MAX reads stay pending past the wait (#1020).
  */
 export async function canonical(
 	p: string,
 	ms = CANONICAL_MS,
 ): Promise<string | null> {
-	if (pending >= CANONICAL_MAX) throw new CanonicalBusy();
-	pending++;
+	if (pending < CANONICAL_MAX) pending++;
+	else await placeFrees();
 	let timer: NodeJS.Timeout | undefined;
 	const op = realpath(p);
-	op.catch(() => {}).finally(() => {
-		pending--;
-	});
+	op.catch(() => {}).finally(leavePlace);
 	try {
 		return await Promise.race([
 			op,

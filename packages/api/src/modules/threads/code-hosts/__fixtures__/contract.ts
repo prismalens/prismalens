@@ -191,7 +191,7 @@ const extendedGithub: ExtendedContractFixture = {
 				requested_reviewers: [{ login: "carol" }],
 			},
 		},
-		"/repos/cli/cli/pulls/14927/reviews?per_page=100": {
+		"/repos/cli/cli/pulls/14927/reviews": {
 			body: [],
 		},
 		"/repos/cli/cli/commits/d43c4e3ad3c34332c803a568f85f116e3ee58f19/check-runs?per_page=100":
@@ -219,7 +219,7 @@ const extendedGithub: ExtendedContractFixture = {
 				requested_reviewers: [],
 			},
 		},
-		"/repos/cli/cli/pulls/14927/reviews?per_page=100": {
+		"/repos/cli/cli/pulls/14927/reviews": {
 			body: [
 				{
 					id: 1,
@@ -285,7 +285,7 @@ const extendedGithub: ExtendedContractFixture = {
 		url: "https://github.com/cli/cli/pull/14927#discussion_r11",
 	},
 	verdictActivityRoutes: {
-		"/repos/cli/cli/pulls/14927/reviews?per_page=100": {
+		"/repos/cli/cli/pulls/14927/reviews": {
 			body: [
 				{
 					id: 10,
