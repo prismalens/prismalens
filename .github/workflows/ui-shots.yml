@@ -48,13 +48,13 @@ jobs:
         working-directory: packages/frontend
         run: pnpm exec playwright install --with-deps chromium
 
-      # One project and one worker, so shots never race; the spec disables animations.
+      # One test per theme and width, each with its own worker, stack and browser, so shots never race.
       - name: Shoot the kit gallery
         working-directory: packages/frontend
         env:
           DESIGN_SHOTS: "1"
           DESIGN_SHOTS_DIR: ${{ runner.temp }}/shots
-        run: pnpm exec playwright test design-matrix --grep "design kit states" --project=chromium --workers=1 --reporter=list
+        run: pnpm exec playwright test design-matrix --grep "design kit states" --project=chromium --workers=4 --reporter=list
 
       - if: github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
